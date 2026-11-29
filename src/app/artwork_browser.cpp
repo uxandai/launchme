@@ -279,15 +279,15 @@ void Launcher::refreshArtworkSet() {
         state.custom[i] = selectedArtworkId(state.game, artwork_ui::kinds[i], cache) != 0 || cachedArtworkAvailable(state.game, artwork_ui::kinds[i], cache, false);
 }
 
-void Launcher::openArtworkBrowser(const Game& game) {
+void Launcher::openArtworkBrowser(const Game& game, std::optional<ArtworkKind> initial) {
     if (!isGame(game) || gameKey(game).empty() || pending_launch_) return;
     desktopLeaveLibrary(); rememberPlace();
     artwork_return_ = screen_;
     artwork_return_selected_ = selected_;
     artwork_return_scroll_ = grid_scroll_;
-    // Open on the artwork displayed by the current home layout. The desktop window's grid shows
-    // posters (the square cover only stands in for a missing one), whichever page it was opened from.
-    const auto opened_from = desktop_mode_ || library_view::posterArt(libraryPresentation()) ? ArtworkKind::poster :
+    // Open on the explicitly requested slot (from Właściwości gry → Grafika), else the artwork displayed by the current layout.
+    const auto opened_from = initial ? *initial :
+        desktop_mode_ || library_view::posterArt(libraryPresentation()) ? ArtworkKind::poster :
         libraryLandscape() ? ArtworkKind::landscape : flixActive() && selected_ < flix_card_rows_.size() ?
         (flix_card_rows_[selected_] == 0 ? ArtworkKind::landscape : ArtworkKind::poster) :
         metroActive() && selected_ < metro_tiles_.size() ?
@@ -415,11 +415,13 @@ void Launcher::closeArtworkBrowser() {
         return;
     }
     rebuildCards(false);
-    if (screen_ == ScreenMode::details) { requestDetails(); return; }
-    if (!cards_.empty()) navigate(static_cast<int>(std::min(artwork_return_selected_, cards_.size() - 1)) - static_cast<int>(selected_), false);
+    if (screen_ == ScreenMode::details) requestDetails();
+    else if (!cards_.empty()) navigate(static_cast<int>(std::min(artwork_return_selected_, cards_.size() - 1)) - static_cast<int>(selected_), false);
+    propsReturnIfPending();
 }
 
 void Launcher::closeEditorsFor(const std::function<bool(const Game&)>& gone) {
+    if (props_return_game_ && gone(*props_return_game_)) props_return_game_.reset();
     if (artworkOpen() && !artwork_state_.picker() && gone(artwork_state_.game)) closeArtworkBrowser();
     if (cropOpen() && !crop_games_.empty() && gone(crop_games_[0])) closeCropEditor();
 }

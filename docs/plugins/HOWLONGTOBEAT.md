@@ -9,7 +9,7 @@ Built and shipped together with the launcher, enabled by default on first instal
 `Your time / main story`, a percentage and a comparison bar. Example: `2 h / 8 h · 25%`.
 Percentage = our playtime / main story time × 100; it can exceed 100%.
 This is a time comparison, not actual story progress. A missing base time or
-own playtime is shown as “—”, without guessing a percentage.
+own playtime is shown as “-”, without guessing a percentage.
 
 The **active-game widget** in the right drawer shows the game's name, the percentage and abbreviated
 times (e.g. `150%`, `3h / 2h`). It applies to the running game, not the one selected in the library.

@@ -411,13 +411,13 @@ int LauncherUiTest::companionReplyLength(HWND window) {
     app.companionFlush(); app.companionSend(L"Jeszcze raz");
     if (!wait() || body().find("50 słów") == std::string::npos || app.companion_.reply_length != Length::full) return 8111;
     app.companionFlush();
-    // "Pisze…" (Settings): no words appearing one by one — her reply waits whole behind the typing
+    // "Pisze…" (Settings): no words appearing one by one - her reply waits whole behind the typing
     // dots, then each message appears at once.
     {
         app.buildSettingsRows();
         if (std::none_of(app.settings_rows_.begin(), app.settings_rows_.end(), [](const auto& row) { return row.id == settings_ui::Id::companion_typing && row.control == settings_ui::Control::toggle; }))
             return 8117;
-        // Who she talks with: your name and gender in Settings, named in her prompt — never "gracz".
+        // Who she talks with: your name and gender in Settings, named in her prompt - never "gracz".
         if (std::none_of(app.settings_rows_.begin(), app.settings_rows_.end(), [](const auto& row) { return row.id == settings_ui::Id::companion_user_name && row.control == settings_ui::Control::text; }) ||
             std::none_of(app.settings_rows_.begin(), app.settings_rows_.end(), [](const auto& row) { return row.id == settings_ui::Id::companion_user_gender && row.control == settings_ui::Control::choice && row.choices.size() == 3; }))
             return 8120;
@@ -1387,7 +1387,7 @@ int LauncherUiTest::companionChat(HWND window) {
     {
         // Her curiosity is on the graph: what she asked back (a lit thought, never masked) and the question for later.
         using Kind = CompanionView::MindNode::Kind;
-        const auto asked = std::find_if(view.mind_nodes.begin(), view.mind_nodes.end(), [](const auto& n) { return n.label == L"Dopytała — czeka na ciebie"; });
+        const auto asked = std::find_if(view.mind_nodes.begin(), view.mind_nodes.end(), [](const auto& n) { return n.label == L"Dopytała - czeka na ciebie"; });
         const auto later = std::find_if(view.mind_nodes.begin(), view.mind_nodes.end(), [](const auto& n) { return n.label == L"Zapytam cię (później)"; });
         if (asked == view.mind_nodes.end() || asked->kind != Kind::thought || !asked->excited || asked->masked || asked->revealable ||
             asked->category != L"Ciekawość · dopytanie" || asked->detail.find(L"chodzi ci o pracę czy o grę") == std::wstring::npos ||
@@ -1395,7 +1395,7 @@ int LauncherUiTest::companionChat(HWND window) {
         app.companionMindFilter(companion_ui::MindFilter::thoughts);
         const auto thoughts = app.companionMindNodes();
         if (std::none_of(thoughts.begin(), thoughts.end(), [](const auto& n) { return n.matches_filter && n.label == L"Zapytam cię (później)"; })) return 8009;
-        chat.mind_selected = static_cast<int>(std::find_if(thoughts.begin(), thoughts.end(), [](const auto& n) { return n.label == L"Dopytała — czeka na ciebie"; }) - thoughts.begin());
+        chat.mind_selected = static_cast<int>(std::find_if(thoughts.begin(), thoughts.end(), [](const auto& n) { return n.label == L"Dopytała - czeka na ciebie"; }) - thoughts.begin());
         settle(6);
         if (!capture(L"companion-mind-curiosity.png")) return 8010;
         app.companionMindFilter(companion_ui::MindFilter::all);
@@ -1502,8 +1502,8 @@ int LauncherUiTest::companionChat(HWND window) {
         if (seen->last.find("5 dni z rz") == std::string::npos) return 7172;
         app.companionView(view);
         if (view.streak != 5) return 7173;
-        // Her boundary ([granica], below level 50, alone): a yellow card first — nothing lost, a card
-        // on her badge — then, while it is live, a red one with a small penalty that keeps the level;
+        // Her boundary ([granica], below level 50, alone): a yellow card first - nothing lost, a card
+        // on her badge - then, while it is live, a red one with a small penalty that keeps the level;
         // her prompt knows she is cooler now.
         {
             const std::string key(companion::lookKey(app.companionLook()));

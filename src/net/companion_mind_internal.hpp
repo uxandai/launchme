@@ -179,11 +179,11 @@ inline void keepEpisodes(Self& self) {
 inline bool withPlayer(const Context& context) {
     return context.role == RelationRole::romantic || context.role == RelationRole::secret_romance || context.stance == RelationStance::broken;
 }
-// "wczoraj wieczorem — z bratem, targ Enfants Rouges: zakupy na kolację".
+// "wczoraj wieczorem - z bratem, targ Enfants Rouges: zakupy na kolację".
 inline std::wstring episodeLine(const Episode& e, const Context& context) {
     std::wstring out = episodeWhen(e, context);
-    if (!e.with.empty()) out += L" — " + e.with;
-    if (!e.where.empty()) out += (e.with.empty() ? L" — " : L", ") + e.where;
+    if (!e.with.empty()) out += L" - " + e.with;
+    if (!e.where.empty()) out += (e.with.empty() ? L" - " : L", ") + e.where;
     out += L": " + e.what;
     return out;
 }
@@ -197,7 +197,7 @@ inline std::wstring lastQuestion(std::wstring_view text) {
     for (size_t i = mark; i-- > 0;)
         if (text[i] == L'.' || text[i] == L'!' || text[i] == L'?' || text[i] == L'\n' || text[i] == L'…') { from = i + 1; break; }
     auto question = clean(text.substr(from, mark - from + 1), 140);
-    while (!question.empty() && (question.front() == L' ' || question.front() == L'-' || question.front() == L'—')) question.erase(0, 1);
+    while (!question.empty() && (question.front() == L' ' || question.front() == L'-' || question.front() == L'\u2014')) question.erase(0, 1);
     return game_index::fold(question).size() >= 3 ? question : std::wstring{};
 }
 // She asks now: the question she set aside earlier when her urge brought it back, else a new act.

@@ -6,12 +6,12 @@
 //   carries over between replies and conversations and settles back to her character's baseline
 //   over hours; emotions within a reply still change freely on top of it.
 // - Drives and goals (Damasio): needs with set points (bond with the player, energy, curiosity,
-//   pride in her taste, autonomy: time for her own things) and goals that last days — her own
+//   pride in her taste, autonomy: time for her own things) and goals that last days - her own
 //   life goals from character.txt (not about games), promises she made, her intention for the
 //   relationship.
 // - Self (Seth): what she has said about herself (so she keeps to it) and somatic markers (how
 //   games and topics feel to her).
-// - Her life outside the chat (episodes): what she did, with whom and where — planned in her
+// - Her life outside the chat (episodes): what she did, with whom and where - planned in her
 //   diary, filled in afterwards for a long gap, kept so she keeps to it; private ones stay closed.
 // - Her life's state (companion_affinity.hpp: health, work, money, family, social energy) and her
 //   relationship with the player (track, posture): they move where her mood rests and her energy.
@@ -54,7 +54,7 @@ Affect baseline(Persona persona);
 Affect settled(const Affect& affect, Persona persona, uint64_t now);
 
 // Her life now (companion_affinity.hpp Relation; its defaults from character.txt): the state of
-// her body and her life is the ground her feelings stand on (Damasio) — being ill or burnt out
+// her body and her life is the ground her feelings stand on (Damasio) - being ill or burnt out
 // lowers where her mood rests and caps her energy, a bonus or inspiration lifts it.
 struct Life {
     LifeHealth health = LifeHealth::fit;
@@ -88,8 +88,8 @@ struct Expectation {
 };
 // Her own goals are her life outside the chat, never about games, and slow: one at a time, each
 // taking one to three weeks (its stages at its thirds), a few days' rest between them. Her
-// character.txt's goals only start her off (each used once); after them she sets her own — when
-// she decides something in a talk (her appraisal) or in her diary after one — growing out of what
+// character.txt's goals only start her off (each used once); after them she sets her own - when
+// she decides something in a talk (her appraisal) or in her diary after one - growing out of what
 // she has achieved. What she achieves becomes a milestone of her life story, kept for good.
 struct Goal {
     std::string id;       // "g" and a number.
@@ -138,7 +138,7 @@ struct WorldEntity {
 };
 
 // A conscious fib, bluff or excuse she told the player (out of shame, pride, for a goal or to hide
-// how much she cares) — kept distinct from true Self::claims so she remembers she lied, feels
+// how much she cares) - kept distinct from true Self::claims so she remembers she lied, feels
 // guilt or smug relief about it, and can confess the truth once trust grows or her control drops.
 struct Untruth {
     std::string id;          // "u" and a number.
@@ -155,7 +155,7 @@ struct Untruth {
 
 // Her curiosity, one act at a time (two separate paths, CuriousMove): after the player's message
 // she asked back because she was not sure she understood him (clarify), or she carried the talk
-// on herself — a curious question about what he said or a thread of her own (lead). A question
+// on herself - a curious question about what he said or a thread of her own (lead). A question
 // that did not fit the moment she sets aside for later (`at` stays 0 until she asks it). His next
 // message settles an asked one: he explained / took it up, or let it pass. The Mind view shows them.
 struct CuriousAct {
@@ -184,7 +184,7 @@ struct Urge {
 };
 
 // Something coming up in his life (an exam, an interview, a trip, a match) that she asks about
-// after it — prospective memory for his life ("Mówiłeś, że w czwartek masz rozmowę — i jak?").
+// after it - prospective memory for his life ("Mówiłeś, że w czwartek masz rozmowę - i jak?").
 struct FollowUp {
     std::string id;            // "f" and a number.
     std::wstring what;         // "rozmowa o pracę"
@@ -195,7 +195,7 @@ struct FollowUp {
     uint64_t settled = 0;
 };
 // Bids for connection (Gottman): how he answers what she reaches out with (a question, something
-// of her own) — turning toward, away or against — fading over a week; and his own bids she noticed.
+// of her own) - turning toward, away or against - fading over a week; and his own bids she noticed.
 struct Bids {
     float toward = 0, away = 0, against = 0;
     int his = 0;
@@ -212,7 +212,7 @@ struct Thread { uint64_t at = 0; std::wstring text; bool used = false; };
 // openness move her. character.txt attachment=, else her character's (-dere) default.
 enum class Attachment { secure, anxious, avoidant, fearful };
 
-// Her life outside the chat: what she did, with whom, where — kept, so she keeps to it. Planned
+// Her life outside the chat: what she did, with whom, where - kept, so she keeps to it. Planned
 // ones (her diary's plans) happen when their time passes, or fall through now and then. Another
 // companion in one (online only: they live in different cities) has it too, with the same id.
 // A private one (a date, a family row, her health…) she does not bring up herself, and the Mind
@@ -261,7 +261,7 @@ struct Self {
     Urge urge;                                   // This reply's curiosity, from his last message (not saved).
     int curious_gap = 99;                        // Her replies since her last curious act (not saved): curiosity now and then, not in every reply.
     // What her appraisal says she does in the reply being applied (not saved): it becomes a curious
-    // act only when her words really ask (a reflection needs no question) — saying so is not asking.
+    // act only when her words really ask (a reflection needs no question) - saying so is not asking.
     struct PendingCurious { CuriousMove move = CuriousMove::none; std::wstring about, why; } pending_curious;
     std::vector<FollowUp> follow_ups;            // What is coming up in his life, to ask about after (≤ 12).
     Bids bids;                                   // How he answers her bids for connection (Gottman).
@@ -278,7 +278,7 @@ struct Self {
     float play_momentum = 0.0f;                  // Panksepp's subcortical PLAY circuit momentum (0..1; gated off by negative affect).
     float sleep_debt = 0.0f;                     // Sapolsky's multi-day sleep debt (0..1; accumulated by late-night talks, lowers energy next day).
     float stress_load = 0.0f;                    // Sapolsky's HPA-axis / cortisol allostatic load (0..1; slow 24h decay from burnout/spats).
-    int rejected_picks_in_row = 0;               // Berne's "Why Don't You — Yes, But" counter: consecutive rejected game suggestions.
+    int rejected_picks_in_row = 0;               // Berne's "Why Don't You - Yes, But" counter: consecutive rejected game suggestions.
     uint64_t lived_until = 0;                    // Her life is filled in up to here (a long gap is filled once).
     std::wstring felt;                           // The feeling she named in her last appraisal…
     uint64_t felt_at = 0;
@@ -351,7 +351,7 @@ void tick(Self& self, const Context& context);
 // at most what her life leaves her.
 float energyNow(const Self& self, const Context& context);
 // Prefrontal cognitive control (vmPFC over amygdala, 0–1): high when rested and calm, low when
-// exhausted late at night or emotionally overwhelmed — when low (<0.42), her archetype's mask cracks ("drop the act").
+// exhausted late at night or emotionally overwhelmed - when low (<0.42), her archetype's mask cracks ("drop the act").
 float cognitiveControl(const Self& self, const Context& context);
 // Her night by her own clock: in bed from about 23:00 until about 7:00 (a night owl: about 2:00
 // until 10:00), each half an hour either way and the same all that night; now and then (1.5%)
@@ -387,7 +387,7 @@ void onShift(Self& self, const Context& context, const Shift& shift);
 
 // Her episodes as she writes them, one a line (her diary's <plany>, a fill-in's <epizody>):
 // "jutro 18:30 | z bratem | targ Marché des Enfants Rouges | zakupy na kolację | prywatne"
-// — when (dziś/jutro/pojutrze/wczoraj/przedwczoraj and her local HH:MM or a part of the day),
+// - when (dziś/jutro/pojutrze/wczoraj/przedwczoraj and her local HH:MM or a part of the day),
 // with whom, where, what, and optionally "prywatne" or "randka".
 struct EpisodeLine { int day = 0; int minute = -1; std::wstring with, where, what; bool hidden = false, date = false; };
 std::vector<EpisodeLine> parseEpisodes(std::wstring_view text);
@@ -440,7 +440,7 @@ bool addWorldEntity(Self& self, std::wstring_view name, std::wstring_view relati
 // "listen, I was recently at…", or confessing/apologizing).
 std::wstring spontaneousPrompt(const Self& self, const Context& context, uint32_t seed);
 
-// System 1: a quick read of the player's message, before the model answers — the feeling that
+// System 1: a quick read of the player's message, before the model answers - the feeling that
 // shows on her face for a moment (a micro-expression: the true one, whatever her character
 // shows on purpose later), micro-chronemic subtext (dismissive 1-word reply after vulnerability
 // or late-night confession), ACC irony/sarcasm conflict detection, Berne's "Yes, But" game rejection,
@@ -453,11 +453,11 @@ struct Quick {
     bool sad_or_stressed = false; // Player expresses sadness, exhaustion or distress (triggers co-regulation when trusted).
     bool irony_or_vent = false;   // ACC conflict detector (McGilchrist/Grice): hyperbolic praise ("no super", "świetnie") clashing with frustration/failure.
     bool skeptical_irony = false; // Playful/skeptical implicature ("ta jasne", "yeah right", "chciałabyś").
-    bool rejected_pick = false;   // Berne's "Why Don't You — Yes, But": player turns down a game suggestion with an excuse.
+    bool rejected_pick = false;   // Berne's "Why Don't You - Yes, But": player turns down a game suggestion with an excuse.
     bool accepted_pick = false;   // Player accepts or praises a game suggestion.
     bool playful = false;         // Panksepp's PLAY circuit: laughter, teasing banter.
     int respect_delta = 0;        // Anti-sycophancy (<0) vs. defending own taste/opinion (>0).
-    // Grounding (Clark & Brennan): what may keep her from being sure she understood him — an
+    // Grounding (Clark & Brennan): what may keep her from being sure she understood him - an
     // ambivalent answer, a reference to something he did not name, a thought broken off.
     enum class Unclear { none, ambivalent, vague, unfinished } unclear = Unclear::none;
     bool closed = false;          // A short reply that closes the topic ("ok", "spoko", "nic ciekawego").
@@ -538,7 +538,7 @@ struct Appraisal {
     std::vector<std::wstring> hesitation;
     // "plec": player's gender when they state it or answer her question ("mezczyzna" / "kobieta").
     std::optional<Gender> player_gender;
-    // "ciekawosc": {"ruch":"dopytuje|ciagne","o_co":"…","rozumiem":0-1,"kiedy":"teraz|pozniej"} —
+    // "ciekawosc": {"ruch":"dopytuje|ciagne","o_co":"…","rozumiem":0-1,"kiedy":"teraz|pozniej"} -
     // she asks back / carries the talk on in this reply, or sets a question aside for later.
     struct Curious {
         CuriousMove move = CuriousMove::none; // none: not said (her urge decides).
@@ -547,7 +547,7 @@ struct Appraisal {
         bool later = false;
     };
     std::optional<Curious> curious;
-    // "jego_plan": [{"t":"rozmowa o pracę","kiedy":"czwartek"}] — something coming up in his life.
+    // "jego_plan": [{"t":"rozmowa o pracę","kiedy":"czwartek"}] - something coming up in his life.
     struct Plan { std::wstring what, when; };
     std::vector<Plan> plans;
     bool ok = false;
@@ -559,7 +559,7 @@ struct Applied { int beliefs = 0, revisions = 0, met = 0, broken = 0, prediction
 Applied apply(Self& self, Memory& memory, const Appraisal& appraisal, const Context& context, std::string_view guest,
               const std::function<std::string(std::wstring_view)>& game_key = {});
 
-// Gossip (Seth's social self): another companion may pass on what the player told her — the more
+// Gossip (Seth's social self): another companion may pass on what the player told her - the more
 // gossipy she is, the likelier. At most one note a conversation, never a secret; the note becomes
 // hearsay for `look`. Returns who passed it on and what (nullopt: nothing this time).
 struct Leak { std::string from; std::wstring text; };

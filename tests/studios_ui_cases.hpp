@@ -248,7 +248,14 @@ int LauncherUiTest::studioLibraries(HWND window) {
     app.openContextMenu();
     app.menu_selected_ = context_menu::row(context_menu::Item::metadata, menu);
     app.menuAccept();
-    if (!app.metadataOpen() || app.topModal() != Modal::metadata || app.menu_open_) return 9838;
+    // Item::metadata now opens unified Właściwości gry on the Ogólne tab with the same metadata fields.
+    if (!app.customEditorOpen() || app.topModal() != Modal::custom_editor || !app.custom_editor_.general() || app.menu_open_) return 9838;
+    if (app.custom_editor_.fields[custom_game_ui::meta_dev_field] != L"Capcom" ||
+        app.custom_editor_.fields[custom_game_ui::meta_pub_field] != L"Sega") return 9839;
+    app.closeCustomEditor();
+    // Standalone TV metadata dialog also stays covered.
+    app.openMetadata(mist);
+    if (!app.metadataOpen() || app.topModal() != Modal::metadata) return 9838;
     if (app.desktop_meta_.fields[2] != L"Capcom" || app.desktop_meta_.fields[3] != L"Sega") return 9839; // Developer and publisher as the index knows them.
     app.pad_input_ = true;
     app.metadataKey(VK_DOWN, false); app.metadataKey(VK_DOWN, false); // Opis, then Producent.

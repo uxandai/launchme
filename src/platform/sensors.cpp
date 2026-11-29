@@ -78,7 +78,7 @@ bool parseAfterburner(const void* memory, size_t size, Reading& reading) {
 }
 
 std::wstring formatMemory(std::optional<int> used_mb, std::optional<int> total_mb) {
-    if (!used_mb || !total_mb || *total_mb <= 0 || *used_mb < 0) return L"\u2014";
+    if (!used_mb || !total_mb || *total_mb <= 0 || *used_mb < 0) return L"-";
     const auto gigabytes = [](int mb) {
         const double value = mb / 1024.0;
         wchar_t text[32];
@@ -89,7 +89,7 @@ std::wstring formatMemory(std::optional<int> used_mb, std::optional<int> total_m
 }
 
 std::wstring format(std::optional<int> celsius) {
-    return celsius ? std::to_wstring(*celsius) + L" \u00B0C" : std::wstring(L"\u2014");
+    return celsius ? std::to_wstring(*celsius) + L" \u00B0C" : std::wstring(L"-");
 }
 
 std::optional<int> celsiusFromMilli(int64_t millidegrees, int minimum) {

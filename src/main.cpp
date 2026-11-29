@@ -577,7 +577,7 @@ int WINAPI wWinMain(HINSTANCE instance, HINSTANCE, PWSTR, int show_command) {
         std::error_code ec; companion_copy = std::filesystem::weakly_canonical(companion_copy, ec);
         const auto restored = ec ? companion::backup::Result{} : companion::backup::openCopy(companion_copy);
         if (!restored.ok || !SetEnvironmentVariableW(L"LAUNCHME_CONFIG_DIR", restored.path.c_str())) {
-            MessageBoxW(nullptr, restored.error.empty() ? L"Cannot open companion backup." : restored.error.c_str(), L"Launchme — companion backup", MB_ICONERROR | MB_OK);
+            MessageBoxW(nullptr, restored.error.empty() ? L"Cannot open companion backup." : restored.error.c_str(), L"Launchme - companion backup", MB_ICONERROR | MB_OK);
             return 1;
         }
     }
@@ -904,7 +904,7 @@ int main(int argc, char** argv) {
         std::error_code ec; companion_copy = std::filesystem::weakly_canonical(companion_copy, ec);
         const auto restored = ec ? companion::backup::Result{} : companion::backup::openCopy(companion_copy);
         if (!restored.ok || !SetEnvironmentVariableW(L"LAUNCHME_CONFIG_DIR", restored.path.wstring().c_str())) {
-            MessageBoxW(nullptr, restored.error.empty() ? L"Cannot open companion backup." : restored.error.c_str(), L"Launchme — companion backup", MB_ICONERROR | MB_OK);
+            MessageBoxW(nullptr, restored.error.empty() ? L"Cannot open companion backup." : restored.error.c_str(), L"Launchme - companion backup", MB_ICONERROR | MB_OK);
             return 1;
         }
     }

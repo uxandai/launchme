@@ -50,21 +50,20 @@ int LauncherUiTest::nfcCartridges(HWND window) {
     const auto key2 = gameKey(second);
     auto& editor = app.custom_editor_;
 
-    // 1. Tryb TV: Opcje uruchamiania shows Uruchamianie, Skrypty, Mody, NFC (4 tabs).
+    // 1. Tryb TV: Właściwości gry shows Ogólne, Grafika, Uruchamianie, Skrypty, Mody, Zapisy i Skróty (6 tabs).
     app.openLaunchEditor(first);
-    if (!app.customEditorOpen() || !editor.nfc_offered || editor.tabCount() != 4) return 24101;
-    // Step right to NFC tab (after Skrypty and Mody).
-    app.customEditorTabStep(1);
-    app.customEditorTabStep(1);
-    app.customEditorTabStep(1);
-    if (!editor.nfc() || editor.focus != Item::tab_nfc) return 24102;
+    if (!app.customEditorOpen() || !editor.nfc_offered || editor.tabCount() != 6) return 24101;
+    // Step to Zapisy i Skróty tab (last tab).
+    app.customEditorTab(ui::Tab::extras);
+    if (!editor.nfc() || editor.focus != Item::tab_extras) return 24102;
     if (!editor.nfc_reader.empty() || !editor.nfc_uid.empty() || editor.nfc_pairing) return 24103;
 
     // Reader connects.
     app.onNfcEvent({nfc::Event::Kind::reader_changed, {}, L"ACS ACR122 0"});
     if (editor.nfc_reader != L"ACS ACR122 0") return 24104;
-    // Down from tab_nfc goes to nfc_bind ("Powiąż kartę").
-    app.customEditorKey(VK_DOWN, false);
+    // Right enters Zapisy i Skróty content, then Down reaches nfc_bind ("Powiąż kartę").
+    app.customEditorKey(VK_RIGHT, false);
+    for (int i = 0; i < 10 && editor.focus != Item::nfc_bind; ++i) app.customEditorKey(VK_DOWN, false);
     if (editor.focus != Item::nfc_bind) return 24105;
     if (!capture(L"nfc-tv-unbound.png")) return 24106;
 
@@ -113,7 +112,7 @@ int LauncherUiTest::nfcCartridges(HWND window) {
     app.back();
     settle();
     app.openLaunchEditor(first);
-    app.customEditorTab(ui::Tab::nfc);
+    app.customEditorTab(ui::Tab::extras);
     if (!editor.nfc() || editor.nfc_uid != L"04:A2:3F:11:9B:5C:80") return 24116;
     if (!capture(L"nfc-desktop-bound.png")) return 24117;
     app.nfcPanelUnbind();
@@ -124,9 +123,9 @@ int LauncherUiTest::nfcCartridges(HWND window) {
 
     // 3. Re-bind tag to first, then move same tag to second (must unbind from first).
     app.nfcBind(key1, "04:A2:3F:11:9B:5C:80");
-    app.openLaunchEditor(second); // No install folder → 3 tabs (Uruchamianie, Skrypty, NFC).
-    if (!editor.nfc_offered || editor.mods_offered || editor.tabCount() != 3) return 24119;
-    app.customEditorTab(ui::Tab::nfc);
+    app.openLaunchEditor(second); // No install folder → 5 tabs (Ogólne, Grafika, Uruchamianie, Skrypty, Zapisy i Skróty).
+    if (!editor.nfc_offered || editor.mods_offered || editor.tabCount() != 5) return 24119;
+    app.customEditorTab(ui::Tab::extras);
     app.nfcPanelTogglePair();
     app.onNfcEvent({nfc::Event::Kind::card_present, "04:A2:3F:11:9B:5C:80", L"ACS ACR122 0"});
     if (!app.nfcTagForGame(key1).empty() || app.nfcTagForGame(key2) != "04:A2:3F:11:9B:5C:80") return 24120;

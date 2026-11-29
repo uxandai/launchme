@@ -9,10 +9,18 @@
 void Renderer::bindCustomPoster() {
     if (custom_poster_.pixels != context_->custom_poster) { custom_poster_ = {}; custom_poster_.pixels = context_->custom_poster; }
     if (custom_poster_.loaded() && !custom_poster_.bitmap) createBitmap(custom_poster_); // Uploaded once decoded.
+    for (size_t i = 0; i < props_art_.size(); ++i) {
+        if (props_art_[i].pixels != context_->props_art[i]) { props_art_[i] = {}; props_art_[i].pixels = context_->props_art[i]; }
+        if (props_art_[i].loaded() && !props_art_[i].bitmap) createBitmap(props_art_[i]);
+    }
 }
 
 void Renderer::drawCustomGameEditor() {
-    if (!context_->custom_editor || !context_->custom_editor->open) { if (custom_poster_.loaded()) custom_poster_ = {}; return; }
+    if (!context_->custom_editor || !context_->custom_editor->open) {
+        if (custom_poster_.loaded()) custom_poster_ = {};
+        for (auto& slot : props_art_) if (slot.loaded()) slot = {};
+        return;
+    }
     if (desktopDialogs()) { drawDesktopCustomEditor(); return; } // Desktop mode: desktop_dialogs_renderer.cpp.
     using namespace custom_game_ui;
     using Rect = settings_ui::Rect;
@@ -68,27 +76,46 @@ void Renderer::drawCustomGameEditor() {
     dialogScrim(gray(0, 0.80f));
     const auto panel = layout.panel();
     const DialogMotion motion(*this, panel); // Its entrance and exit (ViewContext::editor_motion).
-    // The heading as Settings' pages: the game (or "Dodaj grę"), under it what starts the game.
+    // The heading as Settings' pages: small square cover beside the game title (when tabbed), or "Dodaj grę".
     const std::wstring heading = ui.launchOptions() ? ui.title : ui.editing() ? ui.art_name : std::wstring(tr(L"Dodaj grę"));
     std::wstring subtitle = ui.managed;
-    if (subtitle.empty() && (ui.launchOptions() || ui.editing())) subtitle = tr(L"Opcje uruchamiania");
-    tvDialogFrame(panel, heading, subtitle);
-
+    if (subtitle.empty() && (ui.launchOptions() || ui.editing())) subtitle = tr(L"Właściwości gry");
     if (layout.tabs) {
-        // "Uruchamianie" / "Skrypty" / "Mody" / "NFC" in one track, the shown one on a lighter pill.
-        const auto track = layout.tabTrack();
-        fill(track, gray(1, 0.045f), (track.bottom - track.top) * 0.5f);
+        bindCustomPoster();
+        tvDialogFrame(panel, L"", L"");
+        const auto cov = layout.headerCover();
+        fill(cov, gray(0.03f), 10);
+        if (props_art_[0].bitmap) fillImage(props_art_[0], rect(cov), 10, 1.0f, false, nullptr, false);
+        else if (custom_poster_.bitmap) fillImage(custom_poster_, rect(cov), 10, 1.0f, false, nullptr, false);
+        outline(cov, gray(1, 0.14f), 1.0f, 10);
+        textGroup(heading, subtitle, cov.right + 18, middle(cov), panel.right - cov.right - 58,
+                  settings_heading_font_.Get(), gray(0.96f), settings_body_font_.Get(), gray(0.58f), 1);
+        // Subtle header divider and vertical divider beside the left tab rail.
+        brush(gray(1, 0.08f));
+        target_->FillRectangle(D2D1::RectF(panel.left + 24, layout.bodyTop() - 16, panel.right - 24, layout.bodyTop() - 15), solid_.Get());
+        target_->FillRectangle(D2D1::RectF(panel.left + Layout::pad + Layout::nav_width + Layout::nav_gap * 0.5f, layout.bodyTop(),
+                                           panel.left + Layout::pad + Layout::nav_width + Layout::nav_gap * 0.5f + 1, panel.bottom - 32), solid_.Get());
+        // Left vertical navigation list, matching TV Settings.
         for (int which = 0; which < layout.tab_count; ++which) {
             const auto r = layout.tab(which);
             const auto tab = layout.tab_order[static_cast<size_t>(which)];
             const bool shown = ui.tab == tab;
-            if (shown) fill(r, gray(1, 0.13f), (r.bottom - r.top) * 0.5f);
-            const std::wstring label = tab == Tab::nfc ? std::wstring(L"NFC") :
+            if (shown) {
+                fill(r, gray(1, 0.11f), 14);
+                fill({r.left, r.top + 12, r.left + 4, r.bottom - 12}, accent, 2);
+            } else {
+                fill(r, gray(1, 0.03f), 14);
+            }
+            const std::wstring label = tab == Tab::general ? std::wstring(tr(L"Ogólne")) :
+                                       tab == Tab::artwork ? std::wstring(tr(L"Grafika")) :
+                                       tab == Tab::extras ? std::wstring(tr(L"Zapisy i Skróty")) :
                                        tab == Tab::mods ? std::wstring(tr(L"Mody")) :
                                        tab == Tab::scripts ? std::wstring(tr(L"Skrypty")) : std::wstring(tr(L"Uruchamianie"));
-            textLine(label, r.left + 8, middle(r), r.right - r.left - 16,
-                     menu_font_.Get(), shown ? gray(0.96f) : gray(0.60f), DWRITE_TEXT_ALIGNMENT_CENTER);
+            textLine(label, r.left + 20, middle(r), r.right - r.left - 32,
+                     menu_font_.Get(), shown ? gray(0.98f) : gray(0.62f));
         }
+    } else {
+        tvDialogFrame(panel, heading, subtitle);
     }
 
     if (layout.pills) {
@@ -96,9 +123,11 @@ void Renderer::drawCustomGameEditor() {
         button(layout.pill(0), tr(L"Wskaż plik"));
         button(layout.pill(1), tr(L"Wskaż folder"));
     }
-    const std::array<const wchar_t*, field_count> labels{tr(L"Tytuł"), tr(L"Plik"), tr(L"Opcje uruchamiania"), tr(L"Folder roboczy"),
-                                                         L"WINEDLLOVERRIDES", tr(L"Opcje Protona i Wine (jak w Steamie)"), tr(L"Platforma"),
-                                                         tr(L"Przed uruchomieniem gry (Launchme czeka, aż skończy)"), tr(L"Po uruchomieniu gry"), tr(L"Po wyjściu z gry")};
+    const std::array<const wchar_t*, field_count> labels{
+        tr(L"Tytuł"), tr(L"Plik"), tr(L"Opcje uruchamiania"), tr(L"Folder roboczy"),
+        L"WINEDLLOVERRIDES", tr(L"Opcje Protona i Wine (jak w Steamie)"), tr(L"Platforma"),
+        tr(L"Przed uruchomieniem gry (Launchme czeka, aż skończy)"), tr(L"Po uruchomieniu gry"), tr(L"Po wyjściu z gry"),
+        tr(L"Tytuł"), tr(L"Opis"), tr(L"Developer"), tr(L"Wydawca"), tr(L"Premiera"), tr(L"Gatunek"), tr(L"Czas gry")};
     for (int index = 0; index < field_count; ++index) {
         if (!ui.shows(index)) continue;
         card(layout.fieldRow(index));
@@ -138,6 +167,8 @@ void Renderer::drawCustomGameEditor() {
                 else if (index == arguments_field && ui.launchOptions()) hint = tr(L"Np. -windowed -skipintro");
                 else if (index == dll_field) hint = tr(L"Np. dinput8=n,b;winhttp=n,b");
                 else if (index == wine_field) hint = tr(L"Np. PROTON_USE_WINED3D=1 gamemoderun %command% -dx11");
+                else if (index == meta_release_field) hint = L"RRRR-MM-DD";
+                else if (index == meta_playtime_field) hint = ui.meta_playtime_note.empty() ? tr(L"Np. 12,5 albo 12:30") : ui.meta_playtime_note.c_str();
                 else if (scriptField(index)) hint = scriptHint(index);
             }
             if (hint) textLine(hint, left, y, visible, body, gray(0.40f));
@@ -204,35 +235,78 @@ void Renderer::drawCustomGameEditor() {
         }
     }
 
-    if (layout.nfc) {
-        // NFC: the reader's state, the bound tag with "Odepnij" / "Powiąż kartę", and the suspend switch.
-        const auto reader = layout.nfcReaderRow();
-        card(reader);
-        const bool has_reader = !ui.nfc_reader.empty();
-        textGroup(tr(L"Czytnik NFC"), has_reader ? ui.nfc_reader : std::wstring(tr(L"Nie wykryto czytnika NFC (PC/SC)")),
-                  reader.left + 24, middle(reader), reader.right - reader.left - 48, title_font, gray(0.93f), body,
-                  has_reader ? uiAccent(0.95f) : gray(0.55f), 1);
+    if (layout.general && (layout.meta_identify || layout.meta_overridden)) {
+        if (layout.meta_identify) button(layout.metaIdentifyButton(), tr(L"Zidentyfikuj grę…"));
+        if (layout.meta_overridden)
+            button(layout.metaRestoreButton(), ui.meta_confirm_restore ? tr(L"Potwierdź przywrócenie") : tr(L"Przywróć automatyczne"), true, ui.meta_confirm_restore);
+        if (!ui.meta_identity.empty()) {
+            const auto row = layout.metaActionsRow();
+            const float x = (layout.meta_overridden ? layout.metaRestoreButton().right : layout.metaIdentifyButton().right) + 20;
+            if (row.right - x > 80) textLine(ui.meta_identity, x, middle(row), row.right - x - 12, body, gray(0.55f), DWRITE_TEXT_ALIGNMENT_TRAILING);
+        }
+    }
 
-        const auto tag = layout.nfcCardRow();
-        card(tag);
-        const bool bound = !ui.nfc_uid.empty();
-        const float buttons_left = bound && !ui.nfc_pairing ? layout.nfcUnbindButton().left : layout.nfcBindButton().left;
-        const std::wstring tag_status = ui.nfc_pairing ? std::wstring(tr(L"Przyłóż kartę NFC do czytnika…")) :
-                                        bound ? (L"UID: " + ui.nfc_uid) : std::wstring(tr(L"Brak powiązanej karty"));
-        textGroup(tr(L"Powiązana karta"), tag_status, tag.left + 24, middle(tag), buttons_left - tag.left - 36, title_font,
-                  gray(0.93f), body, (ui.nfc_pairing || bound) ? uiAccent(0.95f) : gray(0.55f), 1);
-        if (bound && !ui.nfc_pairing) button(layout.nfcUnbindButton(), tr(L"Odepnij"), true, true);
-        button(layout.nfcBindButton(), ui.nfc_pairing ? tr(L"Anuluj") : bound ? tr(L"Zmień kartę") : tr(L"Powiąż kartę"));
+    if (layout.artwork) {
+        bindCustomPoster();
+        const std::array<const wchar_t*, 4> slot_names{tr(L"Okładka"), tr(L"Plakat"), tr(L"Tło"), tr(L"Logo")};
+        for (int i = 0; i < 4; ++i) {
+            const auto r = layout.artSlot(i);
+            card(r);
+            const auto preview = D2D1::RectF(r.left + 12, r.top + 12, r.right - 12, r.bottom - 48);
+            fill({preview.left, preview.top, preview.right, preview.bottom}, gray(0.025f), 10);
+            auto& art = props_art_[static_cast<size_t>(i)];
+            if (art.bitmap) {
+                fillImage(art, preview, 10, 1.0f, false, nullptr, i == 3);
+            } else {
+                textLine(tr(L"Brak"), preview.left + 8, (preview.top + preview.bottom) * 0.5f, preview.right - preview.left - 16, body, gray(0.45f), DWRITE_TEXT_ALIGNMENT_CENTER);
+            }
+            outline({preview.left, preview.top, preview.right, preview.bottom}, gray(1, 0.08f), 1.0f, 10);
+            textLine(slot_names[static_cast<size_t>(i)], r.left + 14, r.bottom - 24, r.right - r.left - 28, menu_font_.Get(), gray(0.94f), DWRITE_TEXT_ALIGNMENT_CENTER);
+        }
+        button(layout.artAction(0), tr(L"Kadruj okładkę"));
+        button(layout.artAction(1), tr(L"Kadruj tło"));
+        button(layout.artAction(2), tr(L"Pobierz grafiki ponownie"));
+    }
 
-        const auto suspend = layout.nfcSuspendRow();
-        card(suspend);
-        const float suspend_right = suspend.right - 24;
-        toggle(suspend_right, middle(suspend), ui.nfc_suspend);
-        const std::wstring suspend_hint = ui.nfc_quick_resume
-            ? tr(L"Szybkie wznawianie wstrzymuje grę po zdjęciu karty")
-            : tr(L"Wymaga Szybkiego wznawiania (Ustawienia → System → Funkcje)");
-        textGroup(tr(L"Wstrzymaj grę po zdjęciu karty"), suspend_hint, suspend.left + 24, middle(suspend),
-                  suspend_right - 66 - 148 - 12 - suspend.left - 24, title_font, gray(0.93f), body, gray(0.55f), 1);
+    if (layout.extras) {
+        for (int i = 0; i < ui.extraCount(); ++i) {
+            const auto& ex = ui.extra_rows[static_cast<size_t>(i)];
+            const auto r = layout.extraRow(i);
+            card(r);
+            const float cy = middle(r);
+            if (ex.toggle) {
+                const float right = r.right - 24;
+                toggle(right, cy, ex.on);
+                textGroup(ex.label, ex.status, r.left + 24, cy, right - 66 - 148 - 12 - r.left - 24, title_font, gray(0.93f), body, gray(0.55f), 1);
+            } else {
+                const auto btn = layout.extraAction(i);
+                button(btn, ex.action, ex.enabled);
+                textGroup(ex.label, ex.status, r.left + 24, cy, btn.left - 20 - r.left - 24, title_font, gray(ex.enabled ? 0.93f : 0.48f), body, gray(0.55f), 1);
+            }
+        }
+        if (layout.nfc) {
+            const auto tag = layout.nfcCardRow();
+            card(tag);
+            const bool bound = !ui.nfc_uid.empty();
+            const float buttons_left = bound && !ui.nfc_pairing ? layout.nfcUnbindButton().left : layout.nfcBindButton().left;
+            const std::wstring reader_info = ui.nfc_reader.empty() ? std::wstring(tr(L"Brak czytnika PC/SC")) : ui.nfc_reader;
+            const std::wstring tag_status = ui.nfc_pairing ? std::wstring(tr(L"Przyłóż kartę NFC do czytnika…")) :
+                                            bound ? (L"UID: " + ui.nfc_uid + L" · " + reader_info) : reader_info;
+            textGroup(tr(L"Powiązana karta NFC"), tag_status, tag.left + 24, middle(tag), buttons_left - tag.left - 36, title_font,
+                      gray(0.93f), body, (ui.nfc_pairing || bound) ? uiAccent(0.95f) : gray(0.55f), 1);
+            if (bound && !ui.nfc_pairing) button(layout.nfcUnbindButton(), tr(L"Odepnij"), true, true);
+            button(layout.nfcBindButton(), ui.nfc_pairing ? tr(L"Anuluj") : bound ? tr(L"Zmień kartę") : tr(L"Powiąż kartę"));
+
+            const auto suspend = layout.nfcSuspendRow();
+            card(suspend);
+            const float suspend_right = suspend.right - 24;
+            toggle(suspend_right, middle(suspend), ui.nfc_suspend);
+            const std::wstring suspend_hint = ui.nfc_quick_resume
+                ? tr(L"Szybkie wznawianie wstrzymuje grę po zdjęciu karty")
+                : tr(L"Wymaga Szybkiego wznawiania (Ustawienia → Granie i Kontrolery)");
+            textGroup(tr(L"Wstrzymaj grę po zdjęciu karty"), suspend_hint, suspend.left + 24, middle(suspend),
+                      suspend_right - 66 - 148 - 12 - suspend.left - 24, title_font, gray(0.93f), body, gray(0.55f), 1);
+        }
     }
 
     if (ui.posterVisible()) {

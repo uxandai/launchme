@@ -62,7 +62,7 @@ if (process.argv.includes('--verify')) {
       if (!result.ok || result.ack.length !== 1 || store.collectionsFromStorage.size !== count) return {stage:'retry-created-duplicate'};
       for (const change of [
         {kind:'member',collection:id,app:appid,value:true},
-        {kind:'name',collection:id,name:${JSON.stringify(name + ' — test "nazwy"')}},
+        {kind:'name',collection:id,name:${JSON.stringify(name + ' - test "nazwy"')}},
         {kind:'member',collection:id,app:appid,value:false},
         {kind:'member',collection:'user-collections.favorite',app:appid,value:store.BIsFavorite(appid)},
         {kind:'hidden',app:appid,value:store.BIsHidden(appid)}

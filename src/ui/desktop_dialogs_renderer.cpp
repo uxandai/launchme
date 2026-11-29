@@ -254,8 +254,10 @@ void Renderer::drawDesktopCustomEditor() {
         desktopGlyph(glyph::chevron_down, r.right - 16, middle(r), 10, enabled ? gray(0.75f) : palette::muted());
     };
     const auto body = [&](const custom_game_ui::State& state) {
+        if (state.general()) return 5.0f * 68.0f + ((state.meta_identify_offered || state.meta_overridden) ? 50.0f : 0.0f);
+        if (state.artwork()) return 296.0f;
         if (state.mods()) return 66.0f + static_cast<float>(state.modCount()) * mod_step;
-        if (state.nfc()) return 3.0f * 68.0f;
+        if (state.extras()) return static_cast<float>(state.extraCount()) * 58.0f + (state.nfc() ? 2.0f * 64.0f : 0.0f);
         int fields = 0;
         for (int index = 0; index < custom_game_ui::field_count; ++index) fields += state.shows(index);
         return static_cast<float>(fields) * field_step + static_cast<float>(state.optionCount()) * option_step + (state.optionCount() ? 8.0f : 0.0f) +
@@ -263,7 +265,7 @@ void Renderer::drawDesktopCustomEditor() {
     };
     float content = body(ui);
     if (ui.tabs()) {
-        std::array<custom_game_ui::Tab, 4> order{};
+        std::array<custom_game_ui::Tab, custom_game_ui::max_tabs> order{};
         const int count = ui.tabOrder(order);
         for (int i = 0; i < count; ++i) {
             auto other = ui;
@@ -271,28 +273,83 @@ void Renderer::drawDesktopCustomEditor() {
             content = std::max(content, body(other));
         }
     }
-    // Launch options of a library game: its name under the panel's title, then what starts it.
-    const float subtitle = (ui.launchOptions() ? 24.0f : 0.0f) + (ui.managed.empty() ? 0.0f : 22.0f);
+    // When tabbed (Właściwości gry), the game title + small square cover sit in the header and tabs sit in a left rail.
+    const bool tabbed = ui.tabs();
+    constexpr float nav_w = 200.0f;
+    const float subtitle = tabbed ? 0.0f : (ui.launchOptions() ? 24.0f : 0.0f) + (ui.managed.empty() ? 0.0f : 22.0f);
     // A user-added game: its poster (matched by the typed name) and "Zidentyfikuj grę" on the right.
     const bool poster = ui.posterVisible();
     constexpr float poster_w = 150, poster_column = poster_w + 22;
-    // A new game: "Wskaż plik" / "Wskaż folder" above the fields; a game with a key: the tabs.
-    const float pills = ui.pills() ? 52.0f : 0.0f, tabs = ui.tabs() ? 52.0f : 0.0f;
+    // A new game: "Wskaż plik" / "Wskaż folder" above the fields.
+    const float pills = ui.pills() ? 52.0f : 0.0f;
     const bool note = !ui.error.empty() || !ui.note.empty();
-    const float height = sheet_header + 16 + subtitle + tabs + content + (note ? 26.0f : 0.0f) + 64;
+    const float min_body = tabbed ? 280.0f : 0.0f;
+    const float height = sheet_header + 16 + subtitle + std::max(content, min_body) + (note ? 26.0f : 0.0f) + 64;
     // A Windows game on Linux: its Wine/Proton options are long; scripts too (the sheet keeps its width across the tabs).
     float width = (ui.compat ? 760.0f : 620.0f) + (ui.posterShown() ? poster_column : 0.0f);
-    if (ui.tabs()) width = std::max(width, 820.0f);
+    if (tabbed) width = std::max(width, 940.0f);
     std::optional<DialogMotion> motion;
     const auto p = desktopDialogFrame(view, width, height,
-                                      ui.launchOptions() || ui.editing() ? tr(L"Właściwości gry") : tr(L"Dodaj grę"), false, &motion);
+                                      tabbed ? std::wstring{} : std::wstring(ui.launchOptions() || ui.editing() ? tr(L"Właściwości gry") : tr(L"Dodaj grę")), false, &motion);
+    const float content_left = tabbed ? p.left + nav_w + 22.0f : p.left + 22.0f;
     const float fields_right = p.right - 22 - (poster ? poster_column : 0.0f);
-    const std::array<const wchar_t*, custom_game_ui::field_count> labels{trKey(L"Tytuł"), trKey(L"Plik"), trKey(L"Opcje uruchamiania"), trKey(L"Folder roboczy"),
-                                                                         L"WINEDLLOVERRIDES", trKey(L"Opcje Protona i Wine (jak w Steamie)"), trKey(L"Platforma"),
-                                                                         trKey(L"Przed uruchomieniem gry (Launchme czeka, aż skończy)"), trKey(L"Po uruchomieniu gry"),
-                                                                         trKey(L"Po wyjściu z gry")};
+    const std::array<const wchar_t*, custom_game_ui::field_count> labels{
+        trKey(L"Tytuł"), trKey(L"Plik"), trKey(L"Opcje uruchamiania"), trKey(L"Folder roboczy"),
+        L"WINEDLLOVERRIDES", trKey(L"Opcje Protona i Wine (jak w Steamie)"), trKey(L"Platforma"),
+        trKey(L"Przed uruchomieniem gry (Launchme czeka, aż skończy)"), trKey(L"Po uruchomieniu gry"), trKey(L"Po wyjściu z gry"),
+        trKey(L"Tytuł"), trKey(L"Opis"), trKey(L"Developer"), trKey(L"Wydawca"), trKey(L"Premiera"), trKey(L"Gatunek"), trKey(L"Czas gry")};
     const int focused_field = custom_game_ui::field(ui.focus);
     float y = p.top + sheet_header + 14;
+    if (tabbed) {
+        // Header: small square cover beside the game title and subtitle ("Właściwości gry").
+        bindCustomPoster();
+        const Rect cov{p.left + 16, p.top + 8, p.left + 56, p.top + 48};
+        desktopFill(cov, 7, gray(1, 0.05f));
+        if (props_art_[0].bitmap) fillImage(props_art_[0], D2D1::RectF(cov.left, cov.top, cov.right, cov.bottom), 7, 1.0f, false, nullptr, false);
+        else if (custom_poster_.bitmap) fillImage(custom_poster_, D2D1::RectF(cov.left, cov.top, cov.right, cov.bottom), 7, 1.0f, false, nullptr, false);
+        else desktopGlyph(glyph::game, (cov.left + cov.right) * 0.5f, middle(cov), 16, palette::muted());
+        desktopStroke(cov, 7, gray(1, 0.14f));
+        const std::wstring head_title = !ui.title.empty() ? ui.title : !ui.art_name.empty() ? ui.art_name : std::wstring(tr(L"Właściwości gry"));
+        const std::wstring head_sub = ui.managed.empty() ? std::wstring(tr(L"Właściwości gry")) : (ui.managed + L" · " + tr(L"Właściwości gry"));
+        const float head_w = p.right - 60 - (cov.right + 12);
+        textLine(head_title, cov.right + 12, p.top + 20, head_w, desktop_strong_font_.Get(), palette::text());
+        textLine(head_sub, cov.right + 12, p.top + 38, head_w, desktop_small_font_.Get(), palette::muted());
+        // Left navigation rail, matching Desktop Settings.
+        brush(gray(1, 0.06f));
+        target_->FillRectangle(D2D1::RectF(p.left + nav_w, p.top + sheet_header, p.left + nav_w + 1, p.bottom - 1), solid_.Get());
+        std::array<custom_game_ui::Tab, custom_game_ui::max_tabs> order{};
+        const int count = ui.tabOrder(order);
+        float ny = p.top + sheet_header + 12;
+        for (int i = 0; i < count; ++i) {
+            const auto tab = order[static_cast<size_t>(i)];
+            const Item item = ui.tabItemOf(tab);
+            const bool shown = tab == ui.tab;
+            const Rect r{p.left + 10, ny, p.left + nav_w - 10, ny + 38};
+            const SheetHit hit{Kind::action, static_cast<int>(item)};
+            if (shown) {
+                desktopFill(r, 8, gray(1, 0.085f));
+                desktopFill({r.left, r.top + 9, r.left + 3, r.bottom - 9}, 1.5f, uiAccent(0.95f));
+            } else if (hover == hit) {
+                desktopFill(r, 8, gray(1, 0.045f));
+            }
+            const std::wstring label = tab == custom_game_ui::Tab::general ? std::wstring(tr(L"Ogólne")) :
+                                       tab == custom_game_ui::Tab::artwork ? std::wstring(tr(L"Grafika")) :
+                                       tab == custom_game_ui::Tab::extras ? std::wstring(tr(L"Zapisy i Skróty")) :
+                                       tab == custom_game_ui::Tab::mods ? std::wstring(tr(L"Mody")) :
+                                       tab == custom_game_ui::Tab::scripts ? std::wstring(tr(L"Skrypty")) : std::wstring(tr(L"Uruchamianie"));
+            const wchar_t icon = tab == custom_game_ui::Tab::general ? glyph::info :
+                                 tab == custom_game_ui::Tab::artwork ? glyph::picture :
+                                 tab == custom_game_ui::Tab::extras ? glyph::sync :
+                                 tab == custom_game_ui::Tab::mods ? glyph::settings :
+                                 tab == custom_game_ui::Tab::scripts ? glyph::edit : glyph::play;
+            desktopGlyph(icon, r.left + 20, middle(r), 14, shown ? palette::text() : gray(0.62f));
+            textLine(label, r.left + 40, middle(r), r.right - r.left - 48,
+                     shown ? desktop_strong_font_.Get() : desktop_font_.Get(), shown ? palette::text() : gray(0.80f));
+            if (ui.focus == item) desktopFocusRing(r, 8);
+            desktopModalHot(hit, r);
+            ny += 42;
+        }
+    }
     if (poster) {
         bindCustomPoster();
         const Rect box{p.right - 22 - poster_w, y + 20, p.right - 22, y + 20 + poster_w * 1.5f};
@@ -316,52 +373,109 @@ void Renderer::drawDesktopCustomEditor() {
         if (ui.focus == Item::identify) desktopFocusRing(b, 8);
         desktopModalHot({Kind::action, static_cast<int>(Item::identify)}, b);
     }
-    if (ui.launchOptions()) { textLine(ui.title, p.left + 22, y + 6, fields_right - p.left - 22, desktop_strong_font_.Get(), palette::text()); y += 24; }
-    if (!ui.managed.empty()) { textLine(ui.managed, p.left + 22, y + 6, fields_right - p.left - 22, desktop_small_font_.Get(), palette::muted()); y += 22; }
-    if (ui.tabs()) {
-        // "Uruchamianie" / "Skrypty" / "Mody" / "NFC": the shown tab filled, the others plain.
-        float left = p.left + 22;
-        std::array<custom_game_ui::Tab, 4> order{};
-        const int count = ui.tabOrder(order);
-        for (int i = 0; i < count; ++i) {
-            const auto tab = order[static_cast<size_t>(i)];
-            const Item item = ui.tabItemOf(tab);
-            const bool shown = tab == ui.tab;
-            const std::wstring label = tab == custom_game_ui::Tab::nfc ? std::wstring(L"NFC") :
-                                       tab == custom_game_ui::Tab::mods ? std::wstring(tr(L"Mody")) :
-                                       tab == custom_game_ui::Tab::scripts ? std::wstring(tr(L"Skrypty")) : std::wstring(tr(L"Uruchamianie"));
-            const wchar_t icon = tab == custom_game_ui::Tab::nfc ? glyph::tag :
-                                 tab == custom_game_ui::Tab::mods ? glyph::settings :
-                                 tab == custom_game_ui::Tab::scripts ? glyph::edit : glyph::play;
-            const float w = std::max(120.0f, textAdvance(label, desktop_button_font_.Get()) + 52);
-            const Rect r{left, y + 8, left + w, y + 44};
-            desktopButton(r, shown ? 2 : 1, hover == SheetHit{Kind::action, static_cast<int>(item)} ? 1.0f : 0.0f, false, true, icon, label);
-            if (ui.focus == item) desktopFocusRing(r, 8);
-            desktopModalHot({Kind::action, static_cast<int>(item)}, r);
-            left = r.right + 10;
-        }
-        y += tabs;
-    }
+    if (!tabbed && ui.launchOptions()) { textLine(ui.title, content_left, y + 6, fields_right - content_left, desktop_strong_font_.Get(), palette::text()); y += 24; }
+    if (!tabbed && !ui.managed.empty()) { textLine(ui.managed, content_left, y + 6, fields_right - content_left, desktop_small_font_.Get(), palette::muted()); y += 22; }
     if (ui.pills()) {
-        const float w = (fields_right - p.left - 22 - 10) * 0.5f;
+        const float w = (fields_right - content_left - 10) * 0.5f;
         const auto pill = [&](Item item, float left, wchar_t icon, const wchar_t* label) {
             const Rect r{left, y + 8, left + w, y + 44};
             desktopButton(r, 1, hover == SheetHit{Kind::action, static_cast<int>(item)} ? 1.0f : 0.0f, false, true, icon, label);
             if (ui.focus == item) desktopFocusRing(r, 8);
             desktopModalHot({Kind::action, static_cast<int>(item)}, r);
         };
-        pill(Item::pick_file, p.left + 22, glyph::folder_open, tr(L"Wskaż plik"));
-        pill(Item::pick_folder, p.left + 22 + w + 10, glyph::folder_open, tr(L"Wskaż folder"));
+        pill(Item::pick_file, content_left, glyph::folder_open, tr(L"Wskaż plik"));
+        pill(Item::pick_folder, content_left + w + 10, glyph::folder_open, tr(L"Wskaż folder"));
         y += pills;
     }
-    for (int index = 0; index < custom_game_ui::field_count; ++index) {
+    if (ui.general()) {
+        // Compact 2-column layout for Ogólne so all 7 metadata fields + actions fit comfortably without scrolling.
+        const float col_w = (fields_right - content_left - 14) * 0.5f;
+        const auto drawMetaField = [&](int idx, float fx, float fw, const wchar_t* placeholder = L"") {
+            textLine(tr(labels[static_cast<size_t>(idx)]), fx, y + 8, fw, desktop_label_font_.Get(), gray(0.62f));
+            const Rect f{fx, y + 20, fx + fw, y + 58};
+            desktopTextField(f, ui.fields[static_cast<size_t>(idx)], placeholder,
+                             ui.caret, focused_field == idx, ui.selected, hover == SheetHit{Kind::field, idx} ? 1.0f : 0.0f);
+            desktopModalHot({Kind::field, idx}, f);
+        };
+        const float full_w = fields_right - content_left;
+        drawMetaField(custom_game_ui::meta_title_field, content_left, full_w); y += 68;
+        drawMetaField(custom_game_ui::meta_desc_field, content_left, full_w, tr(L"Krótki opis gry…")); y += 68;
+        drawMetaField(custom_game_ui::meta_dev_field, content_left, col_w);
+        drawMetaField(custom_game_ui::meta_pub_field, content_left + col_w + 14, col_w); y += 68;
+        drawMetaField(custom_game_ui::meta_release_field, content_left, col_w, L"RRRR-MM-DD");
+        drawMetaField(custom_game_ui::meta_playtime_field, content_left + col_w + 14, col_w,
+                      ui.meta_playtime_note.empty() ? tr(L"Np. 12,5 albo 12:30") : ui.meta_playtime_note.c_str()); y += 68;
+        drawMetaField(custom_game_ui::meta_genres_field, content_left, full_w); y += 68;
+        if (ui.meta_identify_offered || ui.meta_overridden) {
+            float bx = content_left;
+            if (ui.meta_identify_offered) {
+                const auto lbl = std::wstring(tr(L"Zidentyfikuj grę…"));
+                const Rect r{bx, y + 8, bx + std::max(150.0f, textAdvance(lbl, desktop_button_font_.Get()) + 48), y + 44};
+                desktopButton(r, 1, hover == SheetHit{Kind::action, static_cast<int>(Item::meta_identify)} ? 1.0f : 0.0f, false, true, glyph::search, lbl);
+                if (ui.focus == Item::meta_identify) desktopFocusRing(r, 8);
+                desktopModalHot({Kind::action, static_cast<int>(Item::meta_identify)}, r);
+                bx = r.right + 10;
+            }
+            if (ui.meta_overridden) {
+                const auto lbl = ui.meta_confirm_restore ? std::wstring(tr(L"Potwierdź przywrócenie")) : std::wstring(tr(L"Przywróć automatyczne"));
+                const Rect r{bx, y + 8, bx + std::max(170.0f, textAdvance(lbl, desktop_button_font_.Get()) + 48), y + 44};
+                desktopButton(r, 1, hover == SheetHit{Kind::action, static_cast<int>(Item::meta_restore)} ? 1.0f : 0.0f, false, true, glyph::refresh, lbl);
+                if (ui.meta_confirm_restore) desktopStroke(r, 8, palette::danger(0.75f), 1.5f);
+                if (ui.focus == Item::meta_restore) desktopFocusRing(r, 8);
+                desktopModalHot({Kind::action, static_cast<int>(Item::meta_restore)}, r);
+                bx = r.right + 12;
+            }
+            if (!ui.meta_identity.empty() && fields_right - bx > 80)
+                textLine(ui.meta_identity, bx, y + 26, fields_right - bx, desktop_small_font_.Get(), palette::muted(), DWRITE_TEXT_ALIGNMENT_TRAILING);
+            y += 50;
+        }
+    } else if (ui.artwork()) {
+        // Grafika: 4 preview slots (Okładka, Plakat, Tło, Logo) that open the full gallery on that slot + 3 action buttons.
+        bindCustomPoster();
+        const float total_w = fields_right - content_left;
+        const float slot_gap = 12, slot_w = (total_w - 3 * slot_gap) * 0.25f, slot_h = 224;
+        const std::array<const wchar_t*, 4> slot_names{tr(L"Okładka"), tr(L"Plakat"), tr(L"Tło"), tr(L"Logo")};
+        constexpr Item slot_items[4] = {Item::art_cover, Item::art_poster, Item::art_hero, Item::art_logo};
+        for (int i = 0; i < 4; ++i) {
+            const float sx = content_left + static_cast<float>(i) * (slot_w + slot_gap);
+            const Rect card_r{sx, y + 8, sx + slot_w, y + 8 + slot_h};
+            const SheetHit hit{Kind::action, static_cast<int>(slot_items[i])};
+            const float hv = hover == hit ? 1.0f : 0.0f;
+            desktopFill(card_r, 10, gray(1, 0.035f + 0.03f * hv));
+            const Rect prev{card_r.left + 10, card_r.top + 10, card_r.right - 10, card_r.bottom - 44};
+            desktopFill(prev, 8, gray(0.02f));
+            auto& art = props_art_[static_cast<size_t>(i)];
+            if (art.bitmap) fillImage(art, D2D1::RectF(prev.left, prev.top, prev.right, prev.bottom), 8, 1.0f, false, nullptr, i == 3);
+            else textLine(tr(L"Brak"), prev.left + 6, middle(prev), prev.right - prev.left - 12, desktop_small_font_.Get(), palette::muted(), DWRITE_TEXT_ALIGNMENT_CENTER);
+            desktopStroke(card_r, 10, hv > 0 ? uiAccent(0.65f) : gray(1, 0.08f), hv > 0 ? 1.5f : 1.0f);
+            textLine(slot_names[static_cast<size_t>(i)], card_r.left + 10, card_r.bottom - 22, card_r.right - card_r.left - 20,
+                     desktop_strong_font_.Get(), palette::text(), DWRITE_TEXT_ALIGNMENT_CENTER);
+            if (ui.focus == slot_items[i]) desktopFocusRing(card_r, 10);
+            desktopModalHot(hit, card_r);
+        }
+        y += slot_h + 22;
+        const float btn_w = (total_w - 2 * 12.0f) / 3.0f;
+        const struct { Item item; wchar_t icon; const wchar_t* label; } art_btns[3] = {
+            {Item::art_crop_cover, glyph::edit, tr(L"Kadruj okładkę")},
+            {Item::art_crop_hero, glyph::edit, tr(L"Kadruj tło")},
+            {Item::art_retry, glyph::refresh, tr(L"Pobierz grafiki ponownie")},
+        };
+        for (int i = 0; i < 3; ++i) {
+            const float bx = content_left + static_cast<float>(i) * (btn_w + 12.0f);
+            const Rect r{bx, y, bx + btn_w, y + 40};
+            desktopButton(r, 1, hover == SheetHit{Kind::action, static_cast<int>(art_btns[i].item)} ? 1.0f : 0.0f, false, true, art_btns[i].icon, art_btns[i].label);
+            if (ui.focus == art_btns[i].item) desktopFocusRing(r, 8);
+            desktopModalHot({Kind::action, static_cast<int>(art_btns[i].item)}, r);
+        }
+        y += 50;
+    } else for (int index = 0; index < custom_game_ui::field_count; ++index) {
         if (!ui.shows(index)) continue;
-        textLine(custom_game_ui::emulatedLabel(ui, index, tr(labels[static_cast<size_t>(index)])), p.left + 22, y + 8, fields_right - p.left - 22, desktop_label_font_.Get(), gray(0.62f));
+        textLine(custom_game_ui::emulatedLabel(ui, index, tr(labels[static_cast<size_t>(index)])), content_left, y + 8, fields_right - content_left, desktop_label_font_.Get(), gray(0.62f));
         const bool browse = custom_game_ui::browseRow(index) && ui.browses(index);
         const bool page = index == custom_game_ui::wine_field; // "Proton / Wine…": the game's page.
         const bool test = custom_game_ui::scriptField(index);  // "Testuj": the script runs now.
         const float field_right = fields_right - (browse ? (page ? 170.0f : test ? 140.0f : 120.0f) : 0.0f);
-        const Rect f{p.left + 22, y + 20, field_right, y + 60};
+        const Rect f{content_left, y + 20, field_right, y + 60};
         const wchar_t* placeholder = custom_game_ui::emulatedHint(ui, index) ? custom_game_ui::emulatedHint(ui, index) : index == custom_game_ui::directory_field ? tr(L"Domyślnie: folder pliku") :
             index == custom_game_ui::arguments_field && ui.launchOptions() ? tr(L"Np. -windowed -skipintro") :
             index == custom_game_ui::dll_field ? tr(L"Np. dinput8=n,b;winhttp=n,b") :
@@ -384,9 +498,9 @@ void Renderer::drawDesktopCustomEditor() {
         // Mody: the program's folder ("Zmień…"; an emulator's is fixed), then a row per mod: its name and
         // state, the method (‹ › halves step it), install/update, and "Usuń" for Launchme's own.
         const bool emulator = !ui.mod_target.empty();
-        textLine(emulator ? ui.mod_target : std::wstring(tr(L"Folder programu gry")), p.left + 22, y + 8, fields_right - p.left - 22, desktop_label_font_.Get(), gray(0.62f));
+        textLine(emulator ? ui.mod_target : std::wstring(tr(L"Folder programu gry")), content_left, y + 8, fields_right - content_left, desktop_label_font_.Get(), gray(0.62f));
         const float folder_right = emulator ? fields_right : fields_right - 130;
-        const Rect f{p.left + 22, y + 20, folder_right, y + 56};
+        const Rect f{content_left, y + 20, folder_right, y + 56};
         desktopFill(f, 8, gray(1, 0.035f));
         textLine(elideStart(ui.mod_folder, f.right - f.left - 24, desktop_font_.Get()), f.left + 12, middle(f), f.right - f.left - 24, desktop_font_.Get(), palette::text());
         if (!emulator) {
@@ -399,15 +513,15 @@ void Renderer::drawDesktopCustomEditor() {
         for (int row = 0; row < ui.modCount(); ++row) {
             const auto& mod = ui.mod_rows[static_cast<size_t>(row)];
             const bool current = row == ui.mod_row;
-            if (row) { const Rect rule{p.left + 22, y, fields_right, y + 1}; desktopFill(rule, 0, gray(1, 0.06f)); }
+            if (row) { const Rect rule{content_left, y, fields_right, y + 1}; desktopFill(rule, 0, gray(1, 0.06f)); }
             // The method, "Usuń" for Launchme's own, install at the row's end.
             const float remove_w = 104, action_w = 140, method_w = 220;
             const Rect action{fields_right - action_w, y + 10, fields_right, y + 44};
             const Rect remove{action.left - 10 - remove_w, y + 10, action.left - 10, y + 44};
             const Rect method{remove.left - 10 - method_w, y + 10, remove.left - 10, y + 44};
-            const float text_w = method.left - 12 - p.left - 22;
-            textLine(mod.name, p.left + 22, y + 18, text_w, desktop_strong_font_.Get(), mod.available || mod.installed ? palette::text() : palette::muted());
-            textLine(mod.status, p.left + 22, y + 37, text_w, desktop_small_font_.Get(), mod.installed ? uiAccent() : palette::muted());
+            const float text_w = method.left - 12 - content_left;
+            textLine(mod.name, content_left, y + 18, text_w, desktop_strong_font_.Get(), mod.available || mod.installed ? palette::text() : palette::muted());
+            textLine(mod.status, content_left, y + 37, text_w, desktop_small_font_.Get(), mod.installed ? uiAccent() : palette::muted());
             if (mod.methods) {
                 const SheetHit hit{Kind::action, static_cast<int>(Item::mod_method), row};
                 picker(method, mod.method, hover == hit ? 1.0f : 0.0f, !ui.mod_busy);
@@ -431,65 +545,84 @@ void Renderer::drawDesktopCustomEditor() {
             y += mod_step;
         }
     }
-    if (ui.nfc()) {
-        // NFC: reader state, bound card with bind/unbind buttons, and suspend-on-remove switch.
-        const float nfc_h = 56, row_step = 68;
-        const Rect r_reader{p.left + 22, y + 6, fields_right, y + 6 + nfc_h};
-        desktopFill(r_reader, 8, gray(1, 0.035f));
-        const bool has_reader = !ui.nfc_reader.empty();
-        textLine(tr(L"Czytnik NFC"), r_reader.left + 12, r_reader.top + 19, r_reader.right - r_reader.left - 24, desktop_strong_font_.Get(), palette::text());
-        textLine(has_reader ? ui.nfc_reader : std::wstring(tr(L"Nie wykryto czytnika NFC (PC/SC)")),
-                 r_reader.left + 12, r_reader.top + 39, r_reader.right - r_reader.left - 24, desktop_small_font_.Get(),
-                 has_reader ? uiAccent() : palette::muted());
-        y += row_step;
-
-        const Rect r_card{p.left + 22, y + 6, fields_right, y + 6 + nfc_h};
-        desktopFill(r_card, 8, gray(1, 0.035f));
-        const bool bound = !ui.nfc_uid.empty();
-        const float bind_w = 148, unbind_w = 110;
-        const Rect b_bind{r_card.right - 10 - bind_w, r_card.top + 10, r_card.right - 10, r_card.bottom - 10};
-        const Rect b_unbind{b_bind.left - 10 - unbind_w, r_card.top + 10, b_bind.left - 10, r_card.bottom - 10};
-        const float text_w = (bound && !ui.nfc_pairing ? b_unbind.left : b_bind.left) - 12 - (r_card.left + 12);
-        const std::wstring card_status = ui.nfc_pairing ? std::wstring(tr(L"Przyłóż kartę NFC do czytnika…")) :
-                                         bound ? (L"UID: " + ui.nfc_uid) : std::wstring(tr(L"Brak powiązanej karty"));
-        textLine(tr(L"Powiązana karta"), r_card.left + 12, r_card.top + 19, text_w, desktop_strong_font_.Get(), palette::text());
-        textLine(card_status, r_card.left + 12, r_card.top + 39, text_w, desktop_small_font_.Get(),
-                 (ui.nfc_pairing || bound) ? uiAccent() : palette::muted());
-        if (bound && !ui.nfc_pairing) {
-            const SheetHit unbind_hit{Kind::action, static_cast<int>(Item::nfc_unbind)};
-            desktopButton(b_unbind, 1, hover == unbind_hit ? 1.0f : 0.0f, false, true, glyph::remove, tr(L"Odepnij"));
-            desktopStroke(b_unbind, 8, palette::danger(0.55f), 1.0f);
-            if (ui.focus == Item::nfc_unbind) desktopFocusRing(b_unbind, 8);
-            desktopModalHot(unbind_hit, b_unbind);
+    if (ui.extras()) {
+        // Zapisy i Skróty: Ludusavi, Aurelia Cloud, Shortcuts toggles, then compact NFC rows.
+        for (int row = 0; row < ui.extraCount(); ++row) {
+            const auto& ex = ui.extra_rows[static_cast<size_t>(row)];
+            const Rect r{content_left, y + 4, fields_right, y + 54};
+            const SheetHit hit{Kind::action, static_cast<int>(Item::extra_row), row};
+            const float hv = hover == hit ? 1.0f : 0.0f;
+            desktopFill(r, 8, gray(1, 0.035f + (ex.toggle ? 0.025f * hv : 0.0f)));
+            if (ex.toggle) {
+                desktopSwitch({r.right - 50, middle(r) - 11, r.right - 10, middle(r) + 11}, ex.on ? 1.0f : 0.0f, false, hv);
+                const float tw = r.right - 64 - (r.left + 12);
+                textLine(ex.label, r.left + 12, r.top + 17, tw, desktop_strong_font_.Get(), palette::text());
+                textLine(ex.status, r.left + 12, r.top + 36, tw, desktop_small_font_.Get(), palette::muted());
+                if (ui.focus == Item::extra_row && ui.extra_row == row) desktopFocusRing(r, 8);
+                desktopModalHot(hit, r);
+            } else {
+                const float bw = std::max(148.0f, textAdvance(ex.action, desktop_button_font_.Get()) + 36);
+                const Rect btn{r.right - 10 - bw, r.top + 7, r.right - 10, r.bottom - 7};
+                const float tw = btn.left - 12 - (r.left + 12);
+                textLine(ex.label, r.left + 12, r.top + 17, tw, desktop_strong_font_.Get(), ex.enabled ? palette::text() : palette::muted());
+                textLine(ex.status, r.left + 12, r.top + 36, tw, desktop_small_font_.Get(), palette::muted());
+                desktopButton(btn, 1, hv, false, ex.enabled, 0, ex.action);
+                if (ui.focus == Item::extra_row && ui.extra_row == row) desktopFocusRing(btn, 8);
+                if (ex.enabled) desktopModalHot(hit, btn);
+            }
+            y += 58;
         }
-        const SheetHit bind_hit{Kind::action, static_cast<int>(Item::nfc_bind)};
-        desktopButton(b_bind, ui.nfc_pairing ? 2 : 1, hover == bind_hit ? 1.0f : 0.0f, false, true, glyph::tag,
-                      ui.nfc_pairing ? tr(L"Anuluj") : bound ? tr(L"Zmień kartę") : tr(L"Powiąż kartę"));
-        if (ui.focus == Item::nfc_bind) desktopFocusRing(b_bind, 8);
-        desktopModalHot(bind_hit, b_bind);
-        y += row_step;
+        if (ui.nfc()) {
+            const float nfc_h = 54, row_step = 64;
+            const Rect r_card{content_left, y + 4, fields_right, y + 4 + nfc_h};
+            desktopFill(r_card, 8, gray(1, 0.035f));
+            const bool bound = !ui.nfc_uid.empty();
+            const float bind_w = 148, unbind_w = 110;
+            const Rect b_bind{r_card.right - 10 - bind_w, r_card.top + 9, r_card.right - 10, r_card.bottom - 9};
+            const Rect b_unbind{b_bind.left - 10 - unbind_w, r_card.top + 9, b_bind.left - 10, r_card.bottom - 9};
+            const float text_w = (bound && !ui.nfc_pairing ? b_unbind.left : b_bind.left) - 12 - (r_card.left + 12);
+            const std::wstring reader_info = ui.nfc_reader.empty() ? std::wstring(tr(L"Brak czytnika PC/SC")) : ui.nfc_reader;
+            const std::wstring card_status = ui.nfc_pairing ? std::wstring(tr(L"Przyłóż kartę NFC do czytnika…")) :
+                                             bound ? (L"UID: " + ui.nfc_uid + L" · " + reader_info) : reader_info;
+            textLine(tr(L"Powiązana karta NFC"), r_card.left + 12, r_card.top + 18, text_w, desktop_strong_font_.Get(), palette::text());
+            textLine(card_status, r_card.left + 12, r_card.top + 37, text_w, desktop_small_font_.Get(),
+                     (ui.nfc_pairing || bound) ? uiAccent() : palette::muted());
+            if (bound && !ui.nfc_pairing) {
+                const SheetHit unbind_hit{Kind::action, static_cast<int>(Item::nfc_unbind)};
+                desktopButton(b_unbind, 1, hover == unbind_hit ? 1.0f : 0.0f, false, true, glyph::remove, tr(L"Odepnij"));
+                desktopStroke(b_unbind, 8, palette::danger(0.55f), 1.0f);
+                if (ui.focus == Item::nfc_unbind) desktopFocusRing(b_unbind, 8);
+                desktopModalHot(unbind_hit, b_unbind);
+            }
+            const SheetHit bind_hit{Kind::action, static_cast<int>(Item::nfc_bind)};
+            desktopButton(b_bind, ui.nfc_pairing ? 2 : 1, hover == bind_hit ? 1.0f : 0.0f, false, true, glyph::tag,
+                          ui.nfc_pairing ? tr(L"Anuluj") : bound ? tr(L"Zmień kartę") : tr(L"Powiąż kartę"));
+            if (ui.focus == Item::nfc_bind) desktopFocusRing(b_bind, 8);
+            desktopModalHot(bind_hit, b_bind);
+            y += row_step;
 
-        const Rect r_suspend{p.left + 22, y + 6, fields_right, y + 6 + nfc_h};
-        const SheetHit suspend_hit{Kind::action, static_cast<int>(Item::nfc_suspend)};
-        const float hv = hover == suspend_hit ? 1.0f : 0.0f;
-        desktopFill(r_suspend, 8, gray(1, 0.035f + 0.025f * hv));
-        desktopSwitch({r_suspend.right - 50, middle(r_suspend) - 11, r_suspend.right - 10, middle(r_suspend) + 11}, ui.nfc_suspend ? 1.0f : 0.0f, false, hv);
-        const float suspend_w = r_suspend.right - 64 - (r_suspend.left + 12);
-        const std::wstring suspend_hint = ui.nfc_quick_resume
-            ? tr(L"Szybkie wznawianie wstrzymuje grę po zdjęciu karty")
-            : tr(L"Wymaga Szybkiego wznawiania (Ustawienia → System → Funkcje)");
-        textLine(tr(L"Wstrzymaj grę po zdjęciu karty"), r_suspend.left + 12, r_suspend.top + 19, suspend_w, desktop_strong_font_.Get(), palette::text());
-        textLine(suspend_hint, r_suspend.left + 12, r_suspend.top + 39, suspend_w, desktop_small_font_.Get(), palette::muted());
-        if (ui.focus == Item::nfc_suspend) desktopFocusRing(r_suspend, 8);
-        desktopModalHot(suspend_hit, r_suspend);
-        y += row_step;
+            const Rect r_suspend{content_left, y + 4, fields_right, y + 4 + nfc_h};
+            const SheetHit suspend_hit{Kind::action, static_cast<int>(Item::nfc_suspend)};
+            const float hv = hover == suspend_hit ? 1.0f : 0.0f;
+            desktopFill(r_suspend, 8, gray(1, 0.035f + 0.025f * hv));
+            desktopSwitch({r_suspend.right - 50, middle(r_suspend) - 11, r_suspend.right - 10, middle(r_suspend) + 11}, ui.nfc_suspend ? 1.0f : 0.0f, false, hv);
+            const float suspend_w = r_suspend.right - 64 - (r_suspend.left + 12);
+            const std::wstring suspend_hint = ui.nfc_quick_resume
+                ? tr(L"Szybkie wznawianie wstrzymuje grę po zdjęciu karty")
+                : tr(L"Wymaga Szybkiego wznawiania (Ustawienia → Granie i Kontrolery)");
+            textLine(tr(L"Wstrzymaj grę po zdjęciu karty"), r_suspend.left + 12, r_suspend.top + 18, suspend_w, desktop_strong_font_.Get(), palette::text());
+            textLine(suspend_hint, r_suspend.left + 12, r_suspend.top + 37, suspend_w, desktop_small_font_.Get(), palette::muted());
+            if (ui.focus == Item::nfc_suspend) desktopFocusRing(r_suspend, 8);
+            desktopModalHot(suspend_hit, r_suspend);
+            y += row_step;
+        }
     }
     if (const int count = ui.optionCount()) {
         // The options, a row each over the width: a choice's list (a click opens it), a switch (a click
         // anywhere on the row flips it) and Aurelia's "…" (Zarządzaj · Aurelia).
         for (int index = 0; index < count; ++index) {
             const auto& option = ui.options[static_cast<size_t>(index)];
-            const Rect r{p.left + 22, y + 8 + static_cast<float>(index) * option_step, fields_right, y + 8 + static_cast<float>(index) * option_step + 40};
+            const Rect r{content_left, y + 8 + static_cast<float>(index) * option_step, fields_right, y + 8 + static_cast<float>(index) * option_step + 40};
             const SheetHit hit{Kind::action, static_cast<int>(Item::option), index};
             const float hv = hover == hit ? 1.0f : 0.0f;
             const bool focused = ui.focus == Item::option && ui.option == index;
@@ -519,14 +652,18 @@ void Renderer::drawDesktopCustomEditor() {
         }
         y += static_cast<float>(count) * option_step + 8;
     }
-    y = std::max(y, p.top + sheet_header + 14 + subtitle + tabs + content); // The shorter tab: its note where the taller one's would be.
+    y = std::max(y, p.top + sheet_header + 14 + subtitle + std::max(content, min_body)); // The shorter tab: its note where the taller one's would be.
     if (note) {
         const bool danger = !ui.error.empty() || ui.note_failed;
-        textLine(ui.error.empty() ? ui.note : ui.error, p.left + 22, y + 6, p.right - p.left - 44, desktop_small_font_.Get(), danger ? palette::danger() : palette::muted());
+        textLine(ui.error.empty() ? ui.note : ui.error, content_left, y + 6, p.right - 22 - content_left, desktop_small_font_.Get(), danger ? palette::danger() : palette::muted());
         y += 26;
     }
     const bool kb = (context_->desktop && context_->desktop->keyboard) || (context_->desktop_sheet && context_->desktop_sheet->keyboard);
     const float by = p.bottom - 20 - 36;
+    if (tabbed) {
+        brush(gray(1, 0.06f));
+        target_->FillRectangle(D2D1::RectF(p.left + nav_w + 1, by - 14, p.right - 1, by - 13), solid_.Get());
+    }
     const auto button = [&](Item item, Rect r, int style, wchar_t icon, const std::wstring& label) {
         desktopButton(r, style, hover == SheetHit{Kind::action, static_cast<int>(item)} ? 1.0f : 0.0f, false, true, icon, label);
         if (kb && ui.focus == item) desktopFocusRing(r, 8);
@@ -534,14 +671,14 @@ void Renderer::drawDesktopCustomEditor() {
     };
     if (ui.folderButton()) { // A folder of games or a ROM folder instead of one file.
         const auto label = std::wstring(tr(L"Dodaj folder jako bibliotekę"));
-        button(Item::pick_folder, {p.left + 22, by, p.left + 22 + std::max(110.0f, textAdvance(label, desktop_button_font_.Get()) + 52), by + 36}, 1, glyph::folder_open, label);
+        button(Item::pick_folder, {content_left, by, content_left + std::max(110.0f, textAdvance(label, desktop_button_font_.Get()) + 52), by + 36}, 1, glyph::folder_open, label);
     }
     button(Item::save, {p.right - 22 - 120, by, p.right - 22, by + 36}, 2, 0, ui.instantTab() ? tr(L"Gotowe") : tr(L"Zapisz"));
     if (!ui.instantTab())
         button(Item::cancel, {p.right - 22 - 120 - 10 - 110, by, p.right - 22 - 130, by + 36}, 1, 0, tr(L"Anuluj"));
     if (ui.editing()) { // Only the entry goes; the game's file stays.
         const auto label = ui.confirm_remove ? std::wstring(tr(L"Potwierdź usunięcie")) : std::wstring(tr(L"Usuń z biblioteki"));
-        const Rect r{p.left + 22, by, p.left + 22 + std::max(110.0f, textAdvance(label, desktop_button_font_.Get()) + 52), by + 36};
+        const Rect r{content_left, by, content_left + std::max(110.0f, textAdvance(label, desktop_button_font_.Get()) + 52), by + 36};
         button(Item::remove, r, 1, glyph::remove, label);
         desktopStroke(r, 8, palette::danger(ui.confirm_remove ? 0.8f : 0.45f), ui.confirm_remove ? 1.5f : 1.0f);
     }

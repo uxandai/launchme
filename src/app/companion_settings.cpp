@@ -142,7 +142,7 @@ std::vector<settings_ui::Row> Launcher::companionSettingsRows() const {
         tr(L"Druga towarzyszka może wpaść do czatu: sama raz dziennie po kilku wiadomościach albo na zawołanie z menu „…”. Wyłączone: zawsze rozmawiasz tylko z jedną."), {},
         settings_.companion_guests});
     if (show_advanced_controls) rows.push_back({Id::companion_gamification, Control::toggle, tr(L"Grywalizacja"),
-        tr(L"Poziom sympatii każdej towarzyszki (do 50, każdy kolejny trochę trudniej — szczyt to ok. trzy miesiące codziennych rozmów). Rośnie za rozmowy, codzienne wizyty z rzędu i granie w gry, które poleciła, albo z kupki wstydu. Wyznacza etap waszej relacji: obcy, od 5 lekki flirt, od 10 śmielszy flirt, od 20 przyjaciele z flirtem, od 30 zauroczenie, a na 50 związek na odległość. Odblokowuje stroje i katalogi zdjęć. Poniżej poziomu 30 mocne przegięcie (nie flirt) daje żółtą kartkę, a kolejne czerwoną i małą karę, która nigdy nie zabiera poziomu. Reset: menu „…” w czacie."), {},
+        tr(L"Poziom sympatii każdej towarzyszki (do 50, każdy kolejny trochę trudniej - szczyt to ok. trzy miesiące codziennych rozmów). Rośnie za rozmowy, codzienne wizyty z rzędu i granie w gry, które poleciła, albo z kupki wstydu. Wyznacza etap waszej relacji: obcy, od 5 lekki flirt, od 10 śmielszy flirt, od 20 przyjaciele z flirtem, od 30 zauroczenie, a na 50 związek na odległość. Odblokowuje stroje i katalogi zdjęć. Poniżej poziomu 30 mocne przegięcie (nie flirt) daje żółtą kartkę, a kolejne czerwoną i małą karę, która nigdy nie zabiera poziomu. Reset: menu „…” w czacie."), {},
         settings_.companion_gamification});
     // Her services, each a tile with its page: the model that answers, her voice and the phone.
     const auto tile = [&](Page page, const wchar_t* title, std::wstring description, std::wstring value) {
@@ -157,7 +157,7 @@ std::vector<settings_ui::Row> Launcher::companionSettingsRows() const {
         const auto connection = access.resolve();
         tile(Page::companion_model, tr(L"Model AI"),
              connection.ready() ? connection.label() + L" · " + tr(L"dostawca, model, klucz i wyszukiwanie w sieci.") :
-                                  std::wstring(tr(L"Brak klucza lub adresu — mówi wtedy z głowy, bez modelu.")),
+                                  std::wstring(tr(L"Brak klucza lub adresu - mówi wtedy z głowy, bez modelu.")),
              names[std::clamp(static_cast<int>(access.provider), 0, companion::provider_count - 1)]);
         section(tr(L"Usługi"));
     }
@@ -176,7 +176,7 @@ std::vector<settings_ui::Row> Launcher::companionSettingsRows() const {
         std::wstring value;
         if (companion_.semantic) {
             const auto progress = companion_.semantic->progress();
-            value = progress.state == companion::semantic::Progress::State::unavailable ? tr(L"Niedostępna — działa pamięć słów") :
+            value = progress.state == companion::semantic::Progress::State::unavailable ? tr(L"Niedostępna - działa pamięć słów") :
                 !progress.error.empty() ? tr(L"Indeks działa, ale zapis na dysku się nie powiódł.") :
                 std::wstring(tr(L"Zaindeksowane wspomnienia: ")) + std::to_wstring(progress.indexed) + L" / " + std::to_wstring(progress.total);
         }
@@ -247,8 +247,8 @@ std::vector<settings_ui::Row> Launcher::companionModelRows() const {
     std::vector<Row> rows;
     const auto access = companionAccess();
     static constexpr std::array<const wchar_t*, companion::provider_count> providers{
-        trKey(L"Foundry — Gemini lub Grok przez proxy"), trKey(L"Gemini — klucz API Google"), trKey(L"Claude — klucz API Anthropic"), trKey(L"Ollama — własny serwer"),
-        trKey(L"Grok — klucz API xAI")};
+        trKey(L"Foundry - Gemini lub Grok przez proxy"), trKey(L"Gemini - klucz API Google"), trKey(L"Claude - klucz API Anthropic"), trKey(L"Ollama - własny serwer"),
+        trKey(L"Grok - klucz API xAI")};
     Row provider{Id::companion_provider, Control::choice, tr(L"Dostawca modelu"),
         tr(L"Kto za nią odpowiada: Foundry, twój klucz Gemini, Claude lub xAI (Grok) albo serwer Ollama (na tym komputerze, w sieci domowej lub w chmurze).")};
     for (const auto* item : providers) provider.choices.push_back({tr(item)});
@@ -329,7 +329,7 @@ std::vector<settings_ui::Row> Launcher::companionModelRows() const {
     }
     }
     rows.push_back({Id::companion_test, Control::action, tr(L"Sprawdź połączenie"),
-        connection.ready() ? tr(L"Jedno krótkie pytanie do modelu; odpowiedź usłyszysz od niej.") : tr(L"Brak klucza lub adresu — mówi wtedy z głowy, bez modelu."),
+        connection.ready() ? tr(L"Jedno krótkie pytanie do modelu; odpowiedź usłyszysz od niej.") : tr(L"Brak klucza lub adresu - mówi wtedy z głowy, bez modelu."),
         tr(L"Sprawdź")});
     if (show_advanced_controls) rows.push_back({Id::companion_model_info, Control::toggle, tr(L"Pokaż model w czacie"),
         tr(L"Nazwa modelu i dostawcy w nagłówku czatu. Problemy z połączeniem są pokazywane zawsze."), {}, settings_.companion_model_info});
@@ -353,7 +353,7 @@ std::vector<settings_ui::Row> Launcher::companionVoiceRows() const {
     std::vector<Row> rows;
     std::wstring status;
     if (!on) status = tr(L"Mówi głosem z ElevenLabs (elevenlabs.io) w języku interfejsu, w duecie każda swoim. Potrzebny klucz API.");
-    else if (key.empty()) status = tr(L"Brak klucza API ElevenLabs — wpisz go poniżej albo ustaw ELEVENLABS_API_KEY.");
+    else if (key.empty()) status = tr(L"Brak klucza API ElevenLabs - wpisz go poniżej albo ustaw ELEVENLABS_API_KEY.");
     else if (voice.engine == Engine::ready) status = tr(L"ElevenLabs działa: mówi w języku interfejsu, w duecie każda swoim głosem.");
     else if (voice.engine == Engine::failed) status = std::wstring(L"ElevenLabs: ") + companionVoiceProblem() + L".";
     else status = tr(L"Sprawdzanie ElevenLabs…");
@@ -385,7 +385,7 @@ std::vector<settings_ui::Row> Launcher::companionVoiceRows() const {
     model.choice = 0;
     for (size_t i = 0; i < elevenlabs::models.size(); ++i) {
         if (settings_.companion_voice_model == elevenlabs::models[i].id) model.choice = static_cast<int>(model.choices.size());
-        model.choices.push_back({std::wstring(elevenlabs::models[i].label) + L" — " + tr(model_notes[i])});
+        model.choices.push_back({std::wstring(elevenlabs::models[i].label) + L" - " + tr(model_notes[i])});
     }
     if (!settings_.companion_voice_model.empty() && model.choice == 0) { // An ID of hers not on the list.
         model.choice = static_cast<int>(model.choices.size());
@@ -513,7 +513,7 @@ bool Launcher::companionSetting(const Row& row) {
             const bool valid = name.size() < 160 && std::all_of(name.begin(), name.end(), [](wchar_t ch) {
                 return (ch >= L'a' && ch <= L'z') || (ch >= L'A' && ch <= L'Z') || (ch >= L'0' && ch <= L'9') || ch == L'-' || ch == L'.' || ch == L'_' || ch == L':' || ch == L'/'; });
             if (!valid) {
-                showNotification(NotificationKind::error, tr(L"Nieprawidłowa nazwa modelu"), tr(L"Np. llama3.1:8b albo qwen3 — jak w „ollama list”."));
+                showNotification(NotificationKind::error, tr(L"Nieprawidłowa nazwa modelu"), tr(L"Np. llama3.1:8b albo qwen3 - jak w „ollama list”."));
                 return false;
             }
             settings_.companion_ollama_model = text_encoding::utf8(name); // Empty: the first one the server has.

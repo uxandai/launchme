@@ -60,7 +60,7 @@ void Renderer::drawFriendsPage(float progress) {
     target_->SetTransform(D2D1::Matrix3x2F::Scale(viewport_.scale, viewport_.scale) *
                           D2D1::Matrix3x2F::Translation(context_->friends_dock_left * desk.scale, context_->friends_dock_top * desk.scale));
     target_->PushAxisAlignedClip(D2D1::RectF(0, 0, w, h), D2D1_ANTIALIAS_MODE_ALIASED);
-    const auto bg = desktop_theme::current().app;
+    const auto bg = desktop_theme::current().panel;
     brush(D2D1::ColorF(bg.r, bg.g, bg.b, std::min(1.0f, progress * 1.6f)));
     target_->FillRectangle(D2D1::RectF(0, 0, w, h), solid_.Get());
     const float list = friends_layout::drawer_width;
@@ -191,9 +191,9 @@ void Renderer::drawFriendsList(float x) {
         textLine(tr(L"Znajomi"), back.right + 18, (back.top + back.bottom) * 0.5f, width - (back.right - x) - 40,
                  createProfileFonts() ? profile_title_font_.Get() : category_font_.Get(), palette::text());
     } else {
-    brush(drawButton(D2D1::RectF(back.left, back.top, back.right, back.bottom), back_focus ? 1.0f : 0.0f, 1, false));
-    target_->FillEllipse(D2D1::Ellipse(D2D1::Point2F((back.left + back.right) * 0.5f, (back.top + back.bottom) * 0.5f), 3, 3), solid_.Get());
-    textLine(tr(L"ZNAJOMI"), back.right + 14, (back.top + back.bottom) * 0.5f, width - (back.right - x) - 40, category_font_.Get(), color(0.93f, 0.93f, 0.93f));
+        const auto back_r = D2D1::RectF(back.left, back.top, back.right, back.bottom);
+        drawBackArrow(back_r, drawButton(back_r, back_focus ? 1.0f : 0.0f, 1, false), 6.0f);
+        textLine(tr(L"ZNAJOMI"), back.right + 14, (back.top + back.bottom) * 0.5f, width - (back.right - x) - 40, category_font_.Get(), color(0.93f, 0.93f, 0.93f));
     }
     if (context_->friends_loading) {
         text(tr(L"Pobieranie ze Steam…"), x + 26, 121, width - 50, 34,

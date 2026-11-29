@@ -188,9 +188,9 @@ void Launcher::desktopListLabels() {
     desktop_list_playtime_.reserve(cards_.size());
     for (const auto& card : cards_) {
         const auto& game = card.game;
-        desktop_list_played_.push_back(game.last_played ? desktopPlayedWhen(game.last_played) : std::wstring(L"—"));
+        desktop_list_played_.push_back(game.last_played ? desktopPlayedWhen(game.last_played) : std::wstring(L"-"));
         const auto minutes = gamePlaytime(game);
-        desktop_list_playtime_.push_back(minutes && *minutes ? formatPlaytime(*minutes) : std::wstring(L"—"));
+        desktop_list_playtime_.push_back(minutes && *minutes ? formatPlaytime(*minutes) : std::wstring(L"-"));
     }
 }
 

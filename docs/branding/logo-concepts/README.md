@@ -1,18 +1,18 @@
-# New launchme logo — choosing a direction
+# New launchme logo - choosing a direction
 
-**Recommendation: A — Rebound.** The letter L and the tile breaking away from it refer both to the name and to launching a game. The mark works on its own, without an outline and without color.
+**Recommendation: A - Rebound.** The letter L and the tile breaking away from it refer both to the name and to launching a game. The mark works on its own, without an outline and without color.
 
 ## Preview
 
-- [Open the comparison of the three directions](index.html) — standalone HTML, works locally, without a network connection; includes links to the SVGs.
+- [Open the comparison of the three directions](index.html) - standalone HTML, works locally, without a network connection; includes links to the SVGs.
 - [PNG board](concepts.png).
 - [Brief and idea selection](BRIEF.md).
 
 | Direction | Mark alone | Mark with name | Character / trade-off |
 | --- | --- | --- | --- |
-| **A — Rebound** | [SVG](a-odskok-v2.svg) | [SVG](a-odskok-lockup.svg) | A distinctive initial and motion. The association with a tile breaking away is abstract. |
-| B — Shared Library | [SVG](b-wspolna-biblioteka-v2.svg) | [SVG](b-wspolna-biblioteka-lockup.svg) | Calm, friendly; may be associated with a book or a reading app. |
-| C — LM | [SVG](c-monogram-v2.svg) | [SVG](c-monogram-lockup.svg) | Compact and technical; the tightest counters at 16 px. |
+| **A - Rebound** | [SVG](a-odskok-v2.svg) | [SVG](a-odskok-lockup.svg) | A distinctive initial and motion. The association with a tile breaking away is abstract. |
+| B - Shared Library | [SVG](b-wspolna-biblioteka-v2.svg) | [SVG](b-wspolna-biblioteka-lockup.svg) | Calm, friendly; may be associated with a book or a reading app. |
+| C - LM | [SVG](c-monogram-v2.svg) | [SVG](c-monogram-lockup.svg) | Compact and technical; the tightest counters at 16 px. |
 
 The `*-v1.svg` files preserve the first iteration. `*-v2.svg` are the refined versions shown on the board.
 
@@ -40,8 +40,8 @@ Observations: in A, the separated tile and the letter remain distinct at 16 px; 
 Working boards and tests are in the ignored `build/temp/`:
 
 - `launchme-logo-round-1.png`, `launchme-logo-round-2.png`;
-- `launchme-logo-tests.html` and `.png` — the reviewed, compact overview;
-- `launchme-logo-skill-tests.html` — an additional sheet generated with the skill's tool.
+- `launchme-logo-tests.html` and `.png` - the reviewed, compact overview;
+- `launchme-logo-skill-tests.html` - an additional sheet generated with the skill's tool.
 
 Process and tools: [logo-design-skill](https://github.com/kaankiziltug/logo-design-skill), the version specified in the brief. The SVG audit assesses the technical construction heuristically; it does not measure the quality of the idea or user preferences.
 

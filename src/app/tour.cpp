@@ -331,7 +331,7 @@ void Launcher::tourView(TourView& view) const {
     case Step::suspend:
         view.title = tr(L"Wstrzymywanie gier");
         view.tag = tr(L"Eksperymentalne");
-        how = tr(L"Uruchomioną grę można zamrozić z menu gry i wrócić do niej później, także po uruchomieniu innej. Włączysz to w Ustawieniach → System → Szybkie wznawianie. Gry online mogą się rozłączyć.");
+        how = tr(L"Uruchomioną grę można zamrozić z menu gry i wrócić do niej później, także po uruchomieniu innej. Włączysz to w Ustawieniach → Granie i Kontrolery → Szybkie wznawianie. Gry online mogą się rozłączyć.");
         break;
     case Step::layout:
         view.title = tr(L"Układ ekranu głównego");

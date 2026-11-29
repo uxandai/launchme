@@ -69,7 +69,9 @@ int LauncherUiTest::pcSettings(HWND window) {
     app.retryStore();
     if (gog->commands.size() != 2 || !epic->commands.empty()) return 2006; // F5 refreshes only the open account.
     if (!select(Id::gog_logout)) return 2007;
-    app.settingsActivate();
+    app.settingsActivate(); // First press arms sign-out confirmation.
+    if (app.gog_state_.account.empty()) return 2008;
+    app.settingsActivate(); // Second press signs out.
     if (!app.gog_state_.account.empty() || app.settings_rows_.size() != 6 || app.settings_state_.platform() != GameSource::gog) return 2008;
     app.back(); if (!overview() || app.settings_state_.row() != position(GameSource::gog)) return 2009;
     // Pad/keyboard uses Right -> cog -> Enter, and Back restores a scrolled list.

@@ -289,7 +289,7 @@ void Renderer::drawCompanionFace(companion::Look look, const avatar::Pose& pose,
     target_->DrawGeometry(circle.Get(), solid_.Get(), 1);
 }
 
-// Flix: a slim pill — her face in a circle, her name and her key.
+// Flix: a slim pill - her face in a circle, her name and her key.
 void Renderer::drawCompanionPill(D2D1_RECT_F rect, float alpha, float hover) {
     const auto& view = *context_->companion;
     drawWidgetPill(rect, alpha, hover);

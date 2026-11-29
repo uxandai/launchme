@@ -1,7 +1,7 @@
 #pragma once
 // Her weekly small talk (with Settings → Pamięć on): about once a week, as a conversation starts,
-// she knows roughly what the player did since the last time — the games they played most, new
-// games in the library, a suggestion of hers they took — and may mention it in passing, like a
+// she knows roughly what the player did since the last time - the games they played most, new
+// games in the library, a suggestion of hers they took - and may mention it in passing, like a
 // friend who noticed, never as a report (no numbers: "a few hours", "quite a lot").
 // <config>/companion_week.txt keeps the snapshot it compares with: "day=<yyyymmdd>" and
 // "<gameKey> <minutes>" per owned game. Pure logic here; the app reads the index and the file on
@@ -125,8 +125,8 @@ inline std::wstring text(const Snapshot& before, const std::vector<Game>& games,
     std::wstring list;
     for (size_t i = 0; i < parts.size(); ++i) list += (i == 0 ? L"" : i + 1 == parts.size() ? (english ? L" and " : L" i ") : L", ") + parts[i];
     return english ? L"\n(Small talk for this week: since about a week ago ‹he|she|they› " + list +
-                         L". If it fits, mention it once, in passing, like a friend who happened to notice — no numbers, no lists, nothing like a report.)"
+                         L". If it fits, mention it once, in passing, like a friend who happened to notice - no numbers, no lists, nothing like a report.)"
                    : L"\n(Na small talk o tym tygodniu: od mniej więcej tygodnia ‹on|ona› " + list +
-                         L". Jeśli pasuje, wspomnij o tym raz, mimochodem, jak koleżanka, która przypadkiem to zauważyła — bez liczb, bez wyliczania, nic w stylu raportu.)";
+                         L". Jeśli pasuje, wspomnij o tym raz, mimochodem, jak koleżanka, która przypadkiem to zauważyła - bez liczb, bez wyliczania, nic w stylu raportu.)";
 }
 }

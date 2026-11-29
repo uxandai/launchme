@@ -29,7 +29,7 @@ UTF-8 (a BOM does no harm), `key=value` lines (spaces around `=` allowed), `#` i
 
 ```
 order=8                       order of the cards in Settings (ascending; without it: at the end)
-name=Hana                     name (in the chat, menu and prompt) — required
+name=Hana                     name (in the chat, menu and prompt) - required
 color=#FF9FC8                 her color: name, speech-bubble outline, glow (#RRGGBB only)
 persona=kuudere               her fixed personality: genki tsundere yandere kuudere dandere deredere himedere kichidere kanedere
 card_pl=Różowe włosy · mundurek       caption on the card in Settings
@@ -59,17 +59,17 @@ origin_pl=Pochodzisz z …      where she comes from and what her family home / 
 origin_en=You come from …
 occupation_pl=Studiujesz …    what she does (job, studies, earnings, standard of living)
 occupation_en=You study …
-home_pl=Paryż, Le Marais — …  where she lives: a real city and district, the city first, up to the comma (her
-home_en=Paris, Le Marais — …  searches for “what's happening in the city”, plans and episodes in real places)
+home_pl=Paryż, Le Marais - …  where she lives: a real city and district, the city first, up to the comma (her
+home_en=Paris, Le Marais - …  searches for “what's happening in the city”, plans and episodes in real places)
 timezone=+01:00               her time zone in winter time (the clock in the prompt, when she sleeps, when she browsed the web)
 dst=eu                        daylight saving time: eu | us | au | nz | none
                               (Settings → Companion → Where they live may move her to another city: its clock, weather and
                               coordinates replace home_*, timezone=, dst= and location=; the model makes up her district there)
-chronotype=night              night: sleeps approx. 2:00–10:00 (sleepy in the morning); day: sleeps approx. 23:00–7:00 — her time, each time ±30 min
+chronotype=night              night: sleeps approx. 2:00–10:00 (sleepy in the morning); day: sleeps approx. 23:00–7:00 - her time, each time ±30 min
                               per night, 1.5% of nights sleepless; while asleep she doesn't chat (the chat waits until morning, in the evening she says
                               “good night”), doesn't drop in as a guest and doesn't comment on the home screen; without timezone= she doesn't sleep at all
 favorites_pl=Muzyka: … | …    real things she loves (category: list | …); only existing bands, brands,
-favorites_en=Music: … | …     films and places — examples in the prompt and topics of her own searches
+favorites_en=Music: … | …     films and places - examples in the prompt and topics of her own searches
 goals_pl=cel 1 | cel 2 | …    her own starting goals outside games (the mind takes one at a time, each for 1–3 weeks;
 goals_en=goal 1 | goal 2 | …  then she sets new ones herself); achieved ones remain as milestones of her life
 gossip=0.4                    how readily she passes on to the other companions what she heard from him/her (0 never – 1 always;
@@ -100,7 +100,7 @@ Templates: any of the existing characters, e.g. `saki/character.txt`.
 
 - a key outside the rules above (including `day`, `streak`, `pick`, `card`),
 - no `name=` line,
-- no `costume_00/cool.png` (unless `status=soon`) — every fallback for a missing image ends at this face,
+- no `costume_00/cool.png` (unless `status=soon`) - every fallback for a missing image ends at this face,
 - the 21st character and beyond, the 33rd costume and beyond, a costume folder with an invalid name.
 
 A skipped character does not shift the other characters' images (character index = her images in the exe).
@@ -112,7 +112,7 @@ A skipped character does not shift the other characters' images (character index
   is on. Without gamification all costumes are available. `costume_01` = right away.
 - `_<name>` – optional, letters/digits/`_`/`-` only; without `costume.txt` it becomes the name in the menu
   (`costume_10_school-uniform` → “School uniform”; without a name: “Outfit 10”).
-- Selection: in the chat “…” → “Change outfit” — tiles with a thumbnail (her `smile` in that costume) and the name,
+- Selection: in the chat “…” → “Change outfit” - tiles with a thumbnail (her `smile` in that costume) and the name,
   locked ones greyed out with “from level NN”, the one being worn with an accent outline and “Wearing”.
 
 ### costume.txt (optional)
@@ -146,7 +146,7 @@ of drink, with a controller) → `smile.png`, `angry.png`, … Other names are i
 Format: transparent PNG **560×560** (a shared square canvas, `companion_ui::sprite_width/height`; any other size
 will be stretched). The bust, from the top of the head to the waist (with room for a can in hand and a waving hand), stands with its flat
 bottom cut on the bottom edge, centered. Manpu marks and head rotation are measured from the face in `faces.txt`.
-Generation (ComfyUI, the same models and LoRA as the photos; a local tool, not published in this repository): `tools/companion_gen/feed_v2.py` — `poses`, `bases`,
+Generation (ComfyUI, the same models and LoRA as the photos; a local tool, not published in this repository): `tools/companion_gen/feed_v2.py` - `poses`, `bases`,
 `emotions`, `pack` (background of any color cut out, `pose.png` with its feet on the bottom edge).
 
 ## Photos from her (no rebuild)

@@ -215,7 +215,9 @@ void Launcher::desktopPageActivate(const SheetHit& hit, bool double_click) {
         case K::dialog: return;
         case K::action: detail_action_ = hit.index; launch(); return;
         case K::tile:
-            if (hit.sub == static_cast<int>(DetailsExtra::more)) {
+            if (hit.sub == static_cast<int>(DetailsExtra::properties)) {
+                openLaunchEditor(game);
+            } else if (hit.sub == static_cast<int>(DetailsExtra::more)) {
                 // The game's menu under "…", for this game alone (the grid's marks are not its targets here).
                 const auto spot = std::find_if(renderer_.desktopHotspots().begin(), renderer_.desktopHotspots().end(),
                                                [&](const auto& item) { return item.hit == hit; });

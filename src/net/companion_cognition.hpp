@@ -133,7 +133,7 @@ struct State {
     std::wstring prompt(const Memory& memory, std::string_view look, std::wstring_view query, uint64_t now, bool english,
                         const std::function<std::wstring(std::string_view)>& look_name = {}) const;
     // The same, as candidates for her global workspace (companion_mind.hpp): her attitude, latest
-    // reflections, last thought, associations `query` lights up, readings and gossip — including
+    // reflections, last thought, associations `query` lights up, readings and gossip - including
     // what another companion let slip about the player (kind "secret", to `look` as other_look).
     std::vector<mind::Candidate> candidates(const Memory& memory, std::string_view look, std::wstring_view query, uint64_t now, bool english,
                                             const std::function<std::wstring(std::string_view)>& look_name = {}) const;
@@ -159,9 +159,9 @@ std::vector<std::wstring> dailyReadingQueries(Look look, const Memory& memory, s
 std::wstring summarizeTavilyResult(const json::Value& response);
 
 // Prompt for the end-of-chat "Sleep" consolidation request, written in her diary as herself
-// (produces <podsumowanie>, <refleksja>, <nastawienie>; with `life` — her own goal and milestones,
-// mind::lifeStory — and `invite_goal`, also <nowy_cel>: a new goal of her own growing out of them;
-// with `plan_rules` — mind::episodeRules — also <plany>: her plans for the next day).
+// (produces <podsumowanie>, <refleksja>, <nastawienie>; with `life` - her own goal and milestones,
+// mind::lifeStory - and `invite_goal`, also <nowy_cel>: a new goal of her own growing out of them;
+// with `plan_rules` - mind::episodeRules - also <plany>: her plans for the next day).
 std::wstring sleepConsolidationPrompt(bool english, std::wstring_view telemetry_hint = {}, std::wstring_view current_disposition = {},
                                       std::wstring_view life = {}, bool invite_goal = false, std::wstring_view plan_rules = {});
 

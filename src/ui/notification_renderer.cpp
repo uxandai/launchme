@@ -171,6 +171,6 @@ void Renderer::drawVolumeIndicator() {
         brush(gray(0.97f, alpha)); target_->FillRoundedRectangle(D2D1::RoundedRect(D2D1::RectF(x, y - 2, end, y + 2), 2, 2), solid_.Get());
     }
     drawAudioIcon(x - 28, y, notice.input, notice.muted, gray(0.88f, alpha));
-    textLine(notice.muted ? L"—" : std::to_wstring(static_cast<int>(notice.level * 100 + 0.5f)), x + width + 12, y, 42,
+    textLine(notice.muted ? L"-" : std::to_wstring(static_cast<int>(notice.level * 100 + 0.5f)), x + width + 12, y, 42,
              button_font_.Get(), gray(0.84f, alpha));
 }

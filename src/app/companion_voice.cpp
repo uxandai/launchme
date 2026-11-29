@@ -4,7 +4,7 @@
 // line is synthesized chunk by chunk on a worker: the first sentence releases her text, later
 // chunks queue behind it in Audio, and the loudness of what plays moves the speaker's mouth
 // (avatar::Rig::voice). A voice her plan refuses (Voice Library voices on a free account) gives
-// way to the next in her chain — her character.txt's free fallback, then a built-in voice.
+// way to the next in her chain - her character.txt's free fallback, then a built-in voice.
 #include "launcher.hpp"
 #include "../platform/text_encoding.hpp"
 #include "../platform/wav.hpp"
@@ -43,11 +43,11 @@ std::wstring Launcher::companionVoiceProblem() const {
     switch (voice.problem) {
     case Problem::none: return {};
     case Problem::no_key: return tr(L"brak klucza API (Ustawienia → Asystent)");
-    case Problem::key_refused: return tr(L"klucz API odrzucony — sprawdź go w Ustawieniach");
+    case Problem::key_refused: return tr(L"klucz API odrzucony - sprawdź go w Ustawieniach");
     case Problem::permission: return tr(L"klucz bez uprawnienia Text to Speech");
     case Problem::quota: return tr(L"wyczerpany limit znaków w tym miesiącu");
     case Problem::paid_voice: return tr(L"jej głosy wymagają płatnego planu");
-    case Problem::busy: return tr(L"za dużo zapytań naraz — spróbuj za chwilę");
+    case Problem::busy: return tr(L"za dużo zapytań naraz - spróbuj za chwilę");
     case Problem::offline: return tr(L"brak połączenia");
     case Problem::failed: return voice.status ? std::wstring(L"HTTP ") + std::to_wstring(voice.status) : std::wstring(tr(L"błąd syntezy"));
     }

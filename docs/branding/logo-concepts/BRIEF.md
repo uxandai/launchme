@@ -1,4 +1,4 @@
-# launchme — new logo directions
+# launchme - new logo directions
 
 Stage: concepts to choose from, 2026-10-20.
 

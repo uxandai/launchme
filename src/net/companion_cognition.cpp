@@ -359,7 +359,7 @@ std::wstring State::prompt(const Memory& memory, std::string_view look, std::wst
         for (auto it = own_refs.rbegin(); it != own_refs.rend(); ++it) {
             out += L"- " + (*it)->text;
             if (!(*it)->evolved_from.empty())
-                out += (english ? L" (evolved from your earlier view: \"" : L" (zmieniłaś zdanie — wcześniej myślałaś: „") + (*it)->evolved_from + (english ? L"\")" : L"”)");
+                out += (english ? L" (evolved from your earlier view: \"" : L" (zmieniłaś zdanie - wcześniej myślałaś: „") + (*it)->evolved_from + (english ? L"\")" : L"”)");
             out += L"\n";
         }
     }
@@ -442,7 +442,7 @@ std::vector<mind::Candidate> State::candidates(const Memory& memory, std::string
         if (shown < 2) {
             std::wstring text = (english ? L"Your insight about ‹him|her|them›: " : L"Twój wniosek o ‹nim|niej›: ") + it->text;
             if (!it->evolved_from.empty()) text += english ? L" (you changed your mind: earlier you thought \"" + it->evolved_from + L"\")"
-                                                           : L" (zmieniłaś zdanie — wcześniej myślałaś: „" + it->evolved_from + L"”)";
+                                                           : L" (zmieniłaś zdanie - wcześniej myślałaś: „" + it->evolved_from + L"”)";
             out.push_back({"reflection", std::move(text), shown == 0 ? 0.45f : 0.3f, Status::guess});
             ++shown;
         } else if (it->evolved_from.empty() && it->at && now >= it->at + 3 * 86400 &&
@@ -471,8 +471,8 @@ std::vector<mind::Candidate> State::candidates(const Memory& memory, std::string
             const auto a = std::string_view(pair_key).substr(0, colon), b = std::string_view(pair_key).substr(colon + 1);
             if (a != look && b != look) continue;
             const auto other_name = who(a == look ? b : a);
-            out.push_back({"peer", english ? L"You currently have friction/tension with " + other_name + L" (a recent spat or rivalry — you may be prickly about her)."
-                                           : L"Masz teraz na pieńku z " + other_name + L" (ostatnie spięcie lub rywalizacja — możesz być wobec niej uszczypliwa).",
+            out.push_back({"peer", english ? L"You currently have friction/tension with " + other_name + L" (a recent spat or rivalry - you may be prickly about her)."
+                                           : L"Masz teraz na pieńku z " + other_name + L" (ostatnie spięcie lub rywalizacja - możesz być wobec niej uszczypliwa).",
                            0.32f + 0.004f * static_cast<float>(tension_val), Status::feel});
             break;
         }
@@ -513,8 +513,8 @@ std::vector<mind::Candidate> State::candidates(const Memory& memory, std::string
             float salience = 0.4f;
             if (it->kind == "secret") {
                 if (it->other_look != look) continue;
-                text = english ? subject + L" let slip to you something about the person you're chatting with: " + it->detail + L" (gossip — you are not sure it is true; you may give away that you know, or keep it)"
-                               : subject + L" wygadała ci o ‹nim|niej›: " + it->detail + L" (plotka — nie wiesz, czy to prawda; możesz się zdradzić, że wiesz, albo to zachować)";
+                text = english ? subject + L" let slip to you something about the person you're chatting with: " + it->detail + L" (gossip - you are not sure it is true; you may give away that you know, or keep it)"
+                               : subject + L" wygadała ci o ‹nim|niej›: " + it->detail + L" (plotka - nie wiesz, czy to prawda; możesz się zdradzić, że wiesz, albo to zachować)";
                 salience = 0.6f;
             } else if (it->subject_look == look) continue;
             else if (it->kind == "level")
@@ -794,9 +794,9 @@ std::wstring sleepConsolidationPrompt(bool english, std::wstring_view telemetry_
     if (!life.empty()) extra += L" (" + std::wstring(life) + L")";
     std::wstring goal;
     if (invite_goal)
-        goal = english ? L"\n4) <new_goal>Only if it comes naturally: one new goal of your own for the coming weeks — from your life and what you have achieved, "
+        goal = english ? L"\n4) <new_goal>Only if it comes naturally: one new goal of your own for the coming weeks - from your life and what you have achieved, "
                          L"never about games, something real and doable (a skill, a purchase you save for, a trip, a project), one short sentence.</new_goal>"
-                       : L"\n4) <nowy_cel>Tylko jeśli przyjdzie naturalnie: jeden nowy własny cel na najbliższe tygodnie — z twojego życia i tego, co już osiągnęłaś, "
+                       : L"\n4) <nowy_cel>Tylko jeśli przyjdzie naturalnie: jeden nowy własny cel na najbliższe tygodnie - z twojego życia i tego, co już osiągnęłaś, "
                          L"nigdy o grach, coś realnego i wykonalnego (umiejętność, zakup, na który odkładasz, wyjazd, projekt), jedno krótkie zdanie.</nowy_cel>";
     if (!plan_rules.empty())
         goal += english ? L"\n5) <plans>1–3 of your plans for the coming day (what you are going to do outside this chat), each on its own line. " + std::wstring(plan_rules) + L"</plans>"
@@ -808,14 +808,14 @@ std::wstring sleepConsolidationPrompt(bool english, std::wstring_view telemetry_
                       L"\n7) <nasz_zart>Opcjonalnie: jeśli w tej rozmowie narodził się wasz wspólny żart, przezwisko lub powiedzonko (tylko dla was dwojga), zapisz je krótko.</nasz_zart>"
                       L"\n8) <wazne_wspomnienie>Opcjonalnie: tylko jeśli ta rozmowa była prawdziwym punktem zwrotnym, głębokim zwierzeniem albo niezapomnianą chwilą między wami, zapisz ją w 1 krótkim zdaniu jako ważne wspomnienie na stałe.</wazne_wspomnienie>";
     if (english)
-        return L"(The chat is over. Write in your diary, as yourself — your view, your feelings, your biases are fine. Consolidate your memory in these tags:\n"
+        return L"(The chat is over. Write in your diary, as yourself - your view, your feelings, your biases are fine. Consolidate your memory in these tags:\n"
                L"1) <summary>1-2 short sentences on what you talked about and what ‹he|she|they› said about ‹himself|herself|themselves› (name games and topics); remember it the way "
                L"people do: by its strongest moment and by how it ended, not by its average.</summary>\n"
                L"2) <reflection>1 short sentence of higher-order psychological insight about ‹his|her|their› current mood, habits, or any gap between what ‹he says|she says|they say› and what ‹he actually plays|she actually plays|they actually play› (or a re-conceptualization of an older topic after time).</reflection>\n"
                L"3) <attitude>1 short sentence in first person updating how you emotionally feel about ‹him|her|them› long-term after this talk (inside jokes, soft spots, jealousy, warmth).</attitude>" +
                goal + extra + L" No emotion tags, no [[ ]]. If nothing is worth remembering, answer just: -)";
-    return L"(Rozmowa się skończyła. Zapisz to w swoim pamiętniku, jako ty — z twojej perspektywy, z twoimi uczuciami i uprzedzeniami. Skonsoliduj pamięć w znacznikach:\n"
-           L"1) <podsumowanie>1–2 krótkie zdania: co ‹on powiedział|ona powiedziała› o sobie i o czym rozmawialiście (nazwij gry i tematy); zapamiętaj to tak jak ludzie — "
+    return L"(Rozmowa się skończyła. Zapisz to w swoim pamiętniku, jako ty - z twojej perspektywy, z twoimi uczuciami i uprzedzeniami. Skonsoliduj pamięć w znacznikach:\n"
+           L"1) <podsumowanie>1–2 krótkie zdania: co ‹on powiedział|ona powiedziała› o sobie i o czym rozmawialiście (nazwij gry i tematy); zapamiętaj to tak jak ludzie - "
            L"przez najmocniejszy moment rozmowy i to, jak się skończyła, a nie przez średnią.</podsumowanie>\n"
            L"2) <refleksja>1 krótkie zdanie głębszego wniosku o ‹jego|jej› nastroju, nawykach, różnicy między deklaracjami a zachowaniem lub ponownego przemyślenia dawnego tematu po czasie.</refleksja>\n"
            L"3) <nastawienie>1 krótkie zdanie w pierwszej osobie aktualizujące twoje długofalowe emocjonalne nastawienie do ‹niego|niej› po tej rozmowie (wasze inside-joke'i, słabości, o co jesteś zazdrosna, co cię ujęło lub zirytowało).</nastawienie>" +
@@ -971,7 +971,7 @@ std::wstring summarizeTavilyResult(const json::Value& response) {
         const auto& first = res->elements.front();
         const auto title = first.get("title") ? text_encoding::wideLenient(first.get("title")->stringOr()) : std::wstring{};
         const auto content = first.get("content") ? text_encoding::wideLenient(first.get("content")->stringOr()) : std::wstring{};
-        if (!title.empty() && !content.empty()) return cleanLine(title + L" — " + content, 260);
+        if (!title.empty() && !content.empty()) return cleanLine(title + L" - " + content, 260);
         if (!content.empty()) return cleanLine(content, 260);
         if (!title.empty()) return cleanLine(title, 260);
     }

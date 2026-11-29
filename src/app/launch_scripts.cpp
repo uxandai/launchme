@@ -112,19 +112,22 @@ void Launcher::launchScriptsEnded(const std::string& key) {
 void Launcher::customEditorTab(custom_game_ui::Tab tab) {
     auto& ui = custom_editor_;
     if (!ui.open || !ui.tabs()) return;
+    if (tab == custom_game_ui::Tab::general && !ui.general_offered) return;
+    if (tab == custom_game_ui::Tab::artwork && !ui.artwork_offered) return;
     if (tab == custom_game_ui::Tab::mods && !ui.mods_offered) return;
-    if (tab == custom_game_ui::Tab::nfc && !ui.nfc_offered) return;
+    if (tab == custom_game_ui::Tab::extras && !ui.nfc_offered && ui.extra_rows.empty()) return;
     const auto item = ui.tabItemOf(tab);
     if (ui.tab == tab && ui.focus == item) return;
     if (ui.tab != tab) {
         if (nfc_.pairing) { nfc_.pairing = false; ui.nfc_pairing = false; ui.note.clear(); }
+        ui.confirm_discard = false;
         audio_.navigate();
     }
     ui.tab = tab;
     ui.focus = item;
-    ui.selected = ui.confirm_remove = false;
+    ui.selected = ui.confirm_remove = ui.meta_confirm_restore = false;
     if (tab == custom_game_ui::Tab::mods) modsPanelRefresh(true);
-    if (tab == custom_game_ui::Tab::nfc) nfcPanelRefresh();
+    if (tab == custom_game_ui::Tab::extras) { propsRefreshExtras(); nfcPanelRefresh(); }
     InvalidateRect(hwnd_, nullptr, FALSE);
 }
 

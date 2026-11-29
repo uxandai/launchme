@@ -35,7 +35,7 @@ inline constexpr int64_t dailyBonus(int streak) { return 20 + 5 * std::clamp(str
 
 // Points from one level to the next, growing every level: 240 at level 1, 260 at 2, 280 at 3 …
 // (level 5 ≈ 1 100 points, 10 ≈ 2 900, 20 ≈ 8 000, 30 ≈ 15 000, the top at 50 ≈ 35 300: with about
-// 400 points a day — some thirty messages, the streak and a game — about three months).
+// 400 points a day - some thirty messages, the streak and a game - about three months).
 inline constexpr int64_t step(int level) {
     const int64_t k = level - 1;
     return 240 + 20 * k;
@@ -63,7 +63,7 @@ inline int level(int64_t points) { return standing(points).level; }
 
 // The stage of their relationship (companion_prompt_character.cpp words it for her prompt; her mind reads it too):
 // strangers, a light flirt from 5, more flirt from 10, flirty friends from 20, a crush from 30 and,
-// at the top, a long-distance relationship — they stop there (she lives in her own city). Non-romantic
+// at the top, a long-distance relationship - they stop there (she lives in her own city). Non-romantic
 // tracks (friend, coworker) word the same six steps their own way.
 enum class Stage { strangers, light_flirt, flirt, friends, crush, long_distance };
 inline constexpr int stage_count = 6;
@@ -77,7 +77,7 @@ inline constexpr Stage stage(int level) {
 }
 // Gamification off: no level, so a middle stage (flirty friends) stands in for her mind's gates.
 inline constexpr Stage unlevelled_stage = Stage::friends;
-// How strongly she may feel about him at a stage — her tender feelings in her hidden appraisal
+// How strongly she may feel about him at a stage - her tender feelings in her hidden appraisal
 // (affection, longing, jealousy): nobody adores a near stranger. No ceiling from a crush on.
 inline constexpr float feelingCap(Stage stage) {
     switch (stage) {
@@ -180,7 +180,7 @@ inline bool dayAfter(int last, int today) { return daysBetween(last, today) == 1
 
 // How much jealousy fits now, from the stage and her stance on exclusivity (character.txt
 // exclusivity=, companion.hpp Exclusivity): none with a near stranger; a joke while they flirt; real
-// but light among flirty friends for a monogamous one; real in a crush — and less again the nearer
+// but light among flirty friends for a monogamous one; real in a crush - and less again the nearer
 // she gets to the top, where she feels sure of him. An open one never minds beyond a playful act
 // (at the top not even that); a fluid one is undecided, her day (`day`) tips it.
 enum class Jealousy { none, joke, light, real };
@@ -201,7 +201,7 @@ inline constexpr Jealousy jealousy(Stage stage, Exclusivity exclusivity, int lev
 }
 
 // He keeps her at a distance ([relacja:dystans], the chat's "…" menu): her stage stops where it is
-// now — at least a light flirt's top (level 9), at most a flirt's (19).
+// now - at least a light flirt's top (level 9), at most a flirt's (19).
 inline constexpr int distanceCap(int level) { return std::clamp(level, 9, 19); }
 
 // Her boundaries (her [granica] tag, companion_reply.cpp): below this level (a crush and beyond) someone

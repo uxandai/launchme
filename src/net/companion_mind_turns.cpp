@@ -72,7 +72,7 @@ Quick quick(std::wstring_view message, const Self& self, int stage) {
         set(Emotion::smug, 0.04f, 0.08f);
     }
 
-    // Item 4: Berne's "Why Don't You — Yes, But" game rejection vs. acceptance detector.
+    // Item 4: Berne's "Why Don't You - Yes, But" game rejection vs. acceptance detector.
     if (hasAny(words, {L"nie mam ochoty", L"nie chce mi sie", L"za dluga", L"za dlugie", L"za trudna", L"za trudne", L"za nudna", L"za nudne",
                        L"nie teraz", L"nie dzis", L"nie dzisiaj", L"cos innego", L"raczej nie", L"odpada", L"nie bardzo", L"nie mam nastroju",
                        L"nie mam sily na", L"not in the mood", L"too long", L"too hard", L"too boring", L"something else", L"not now", L"not today",
@@ -132,7 +132,7 @@ Quick quick(std::wstring_view message, const Self& self, int stage) {
         while (!tail.empty() && std::iswspace(tail.back())) tail.remove_suffix(1);
         if (tail.ends_with(L"...") || tail.ends_with(L"…")) out.unclear = Quick::Unclear::unfinished; // Broken off mid-thought.
     }
-    // Closed: nothing but acknowledgements ("ok spoko", "nic ciekawego", "nie wiem", "haha") — every word one of them.
+    // Closed: nothing but acknowledgements ("ok spoko", "nic ciekawego", "nie wiem", "haha") - every word one of them.
     if (!out.asks && word_count >= 1 && word_count <= 4) {
         static constexpr const wchar_t* closing[]{
             L"ok", L"okej", L"okay", L"oki", L"k", L"spoko", L"dobra", L"dobrze", L"fajnie", L"fajne", L"aha", L"aa", L"no", L"nom", L"mhm", L"jasne",
@@ -163,7 +163,7 @@ Quick quick(std::wstring_view message, const Self& self, int stage) {
         // Someone or something from his world she already knows of: worth asking about.
         const auto folded = game_index::fold(message);
         for (const auto& w : self.player_world) {
-            const auto head = game_index::fold(w.name.substr(0, w.name.find_first_of(L" (-—:")));
+            const auto head = game_index::fold(w.name.substr(0, w.name.find_first_of(L" (--:")));
             if (head.size() >= 3 && folded.find(head) != std::wstring::npos) { out.hook = true; break; }
         }
     }
@@ -184,7 +184,7 @@ Urge curiosityUrge(const Self& self, const Context& context, const Quick& quick,
     const float energy = energyNow(self, context);
     const float tired = energy < 0.3f ? 0.5f : 1.0f;
     const float roll = static_cast<float>((seed >> 7) % 1000) / 1000.0f;
-    // Path 1 — asking back: his message leaves her unsure what he meant.
+    // Path 1 - asking back: his message leaves her unsure what he meant.
     if (quick.unclear != Quick::Unclear::none) {
         float p = context.persona == Persona::kuudere || context.persona == Persona::himedere ? 0.55f : 0.7f; // The proud ones admit it less.
         p *= 0.6f + 0.4f * tired;
@@ -193,10 +193,10 @@ Urge curiosityUrge(const Self& self, const Context& context, const Quick& quick,
         out.gentle = quick.sad_or_stressed || quick.confession;
         switch (quick.unclear) {
             case Quick::Unclear::ambivalent:
-                out.why = en ? L"‹his|her|their› answer was ambivalent — you can't tell which way ‹he leans|she leans|they lean›" : L"‹odpowiedział|odpowiedziała› niejednoznacznie — nie wiesz, w którą stronę się skłania";
+                out.why = en ? L"‹his|her|their› answer was ambivalent - you can't tell which way ‹he leans|she leans|they lean›" : L"‹odpowiedział|odpowiedziała› niejednoznacznie - nie wiesz, w którą stronę się skłania";
                 break;
             case Quick::Unclear::vague:
-                out.why = en ? L"‹he refers|she refers|they refer› to something ‹he|she|they› didn't name — you aren't sure what ‹he means|she means|they mean›" : L"odwołuje się do czegoś, czego nie ‹nazwał|nazwała› — nie masz pewności, o co ‹mu|jej› chodzi";
+                out.why = en ? L"‹he refers|she refers|they refer› to something ‹he|she|they› didn't name - you aren't sure what ‹he means|she means|they mean›" : L"odwołuje się do czegoś, czego nie ‹nazwał|nazwała› - nie masz pewności, o co ‹mu|jej› chodzi";
                 break;
             default:
                 out.why = en ? L"‹he|she|they› broke off mid-thought" : L"‹urwał|urwała› myśl w pół zdania";
@@ -207,7 +207,7 @@ Urge curiosityUrge(const Self& self, const Context& context, const Quick& quick,
     // Not when he asked her something (she answers that).
     if (quick.asks) return out;
     const bool down = quick.sad_or_stressed || quick.confession;
-    // Path 3 — reflecting (active listening, Rogers): he opened up; before advice, comfort or a
+    // Path 3 - reflecting (active listening, Rogers): he opened up; before advice, comfort or a
     // story of her own she gives back in her words what she heard and the feeling in it.
     if (down) {
         float listen = 0.55f;
@@ -224,7 +224,7 @@ Urge curiosityUrge(const Self& self, const Context& context, const Quick& quick,
             return out;
         }
     }
-    // Path 2 — carrying the talk on.
+    // Path 2 - carrying the talk on.
     float persona = 1.0f;
     switch (context.persona) {
         case Persona::genki: case Persona::yandere: persona = 1.15f; break;
@@ -324,43 +324,43 @@ void onPlayerMessage(Self& self, const Context& context, const Quick& quick, std
     self.respect_delta += quick.respect_delta;
     if (quick.dismissive) {
         self.subtext_note = context.english
-            ? L"You just opened up emotionally and ‹he|she|they› brushed you off with a cold one-word reply — you feel a sting of hurt and pull your guard back up."
-            : L"Właśnie się przed ‹nim|nią› otworzyłaś, a ‹on zbył|ona zbyła› cię jednym chłodnym słowem — poczułaś ukłucie zawodu i znów chowasz się za pancerzem.";
+            ? L"You just opened up emotionally and ‹he|she|they› brushed you off with a cold one-word reply - you feel a sting of hurt and pull your guard back up."
+            : L"Właśnie się przed ‹nim|nią› otworzyłaś, a ‹on zbył|ona zbyła› cię jednym chłodnym słowem - poczułaś ukłucie zawodu i znów chowasz się za pancerzem.";
         self.subtext_at = context.now;
         self.trust_delta -= 3;
     } else if (quick.confession) {
         // Co-regulation: when the player opens up or is distressed, even energetic personas calm down and ground them.
         if (context.trust >= 45) self.affect.arousal = std::min(self.affect.arousal, 0.35f);
         self.subtext_note = context.english
-            ? L"‹He|She|They› just poured out a long, personal message — co-regulate: lower your energy, put teasing and noise aside, listen closely and answer with calm, genuine care."
-            : L"‹On właśnie napisał|Ona właśnie napisała› długą, osobistą wiadomość — wycisz swoje pobudzenie (ko-regulacja), odłóż zaczepki i hałas na bok, wysłuchaj ‹go|jej› uważnie i odpowiedz ze spokojną, szczerą troską.";
+            ? L"‹He|She|They› just poured out a long, personal message - co-regulate: lower your energy, put teasing and noise aside, listen closely and answer with calm, genuine care."
+            : L"‹On właśnie napisał|Ona właśnie napisała› długą, osobistą wiadomość - wycisz swoje pobudzenie (ko-regulacja), odłóż zaczepki i hałas na bok, wysłuchaj ‹go|jej› uważnie i odpowiedz ze spokojną, szczerą troską.";
         self.subtext_at = context.now;
         self.trust_delta += 3;
         self.security_delta += 2;
     } else if (quick.sad_or_stressed && context.trust >= 45) {
         self.affect.arousal = std::min(self.affect.arousal, 0.35f);
         self.subtext_note = context.english
-            ? L"‹He sounds|She sounds|They sound› down or exhausted — instead of mirroring stress or staying hyper, calm your tone down and be a quiet, supportive anchor for ‹him|her|them›."
-            : L"‹On brzmi na przygaszonego lub zmęczonego|Ona brzmi na przygaszoną lub zmęczoną› — zamiast nakręcać tempo albo żartować na siłę, wyhamuj swoje emocje i bądź dla ‹niego|niej› spokojnym oparciem.";
+            ? L"‹He sounds|She sounds|They sound› down or exhausted - instead of mirroring stress or staying hyper, calm your tone down and be a quiet, supportive anchor for ‹him|her|them›."
+            : L"‹On brzmi na przygaszonego lub zmęczonego|Ona brzmi na przygaszoną lub zmęczoną› - zamiast nakręcać tempo albo żartować na siłę, wyhamuj swoje emocje i bądź dla ‹niego|niej› spokojnym oparciem.";
         self.subtext_at = context.now;
     } else if (quick.irony_or_vent) {
         self.subtext_note = context.english
-            ? L"‹He|She|They› used bitter sarcasm/irony because ‹he is|she is|they are› frustrated (e.g. a crash, bug or loss) — do NOT take words like 'great/super' literally! Catch the irony and respond with understanding or dry, supportive humor."
-            : L"‹On użył|Ona użyła› gorzkiej ironii/sarkazmu, bo coś poszło nie tak (np. crash, błąd albo porażka) — NIE bierz słów „super/świetnie” dosłownie! Wyczuj ironię i zareaguj ze zrozumieniem albo lekkim, wspierającym humorem.";
+            ? L"‹He|She|They› used bitter sarcasm/irony because ‹he is|she is|they are› frustrated (e.g. a crash, bug or loss) - do NOT take words like 'great/super' literally! Catch the irony and respond with understanding or dry, supportive humor."
+            : L"‹On użył|Ona użyła› gorzkiej ironii/sarkazmu, bo coś poszło nie tak (np. crash, błąd albo porażka) - NIE bierz słów „super/świetnie” dosłownie! Wyczuj ironię i zareaguj ze zrozumieniem albo lekkim, wspierającym humorem.";
         self.subtext_at = context.now;
     } else if (quick.skeptical_irony) {
         self.subtext_note = context.english
-            ? L"‹He|She|They› replied with playful, skeptical irony — read the subtext between the lines and banter back in your style."
-            : L"‹On odpowiedział|Ona odpowiedziała› z przekorną ironią i niedowierzaniem — odczytaj podtekst między wierszami i odbij piłeczkę w swoim stylu.";
+            ? L"‹He|She|They› replied with playful, skeptical irony - read the subtext between the lines and banter back in your style."
+            : L"‹On odpowiedział|Ona odpowiedziała› z przekorną ironią i niedowierzaniem - odczytaj podtekst między wierszami i odbij piłeczkę w swoim stylu.";
         self.subtext_at = context.now;
     }
-    // Item 6: Panksepp's subcortical PLAY circuit — gated off immediately by sadness, dismissal, frustration or negative affect.
+    // Item 6: Panksepp's subcortical PLAY circuit - gated off immediately by sadness, dismissal, frustration or negative affect.
     if (quick.sad_or_stressed || quick.dismissive || quick.irony_or_vent || quick.valence < -0.1f) {
         self.play_momentum = 0.0f;
     } else if (quick.playful) {
         self.play_momentum = clamp01(self.play_momentum + 0.28f);
     }
-    // Item 4: Berne's "Why Don't You — Yes, But" counter.
+    // Item 4: Berne's "Why Don't You - Yes, But" counter.
     if (quick.accepted_pick) {
         self.rejected_picks_in_row = 0;
     } else if (quick.rejected_pick) {
@@ -368,7 +368,7 @@ void onPlayerMessage(Self& self, const Context& context, const Quick& quick, std
                                      std::any_of(self.expectations.begin(), self.expectations.end(), [](const Expectation& e) { return e.outcome == -1 && e.suggestion; });
         if (had_suggestions || self.rejected_picks_in_row > 0) ++self.rejected_picks_in_row;
     }
-    // Item 7: Sapolsky's sleep debt — staying up talking during her night or late hours accumulates sleep debt for tomorrow.
+    // Item 7: Sapolsky's sleep debt - staying up talking during her night or late hours accumulates sleep debt for tomorrow.
     if (asleep(context)) {
         self.sleep_debt = clamp01(self.sleep_debt + 0.09f);
     } else if (context.character) {
@@ -479,7 +479,7 @@ void onPlayerMessage(Self& self, const Context& context, const Quick& quick, std
             self.affect.arousal = clamp01(self.affect.arousal + 0.04f);
         } else if (self.interest_rpe < -0.25f) self.affect.valence = std::clamp(self.affect.valence - 0.02f, -1.0f, 1.0f);
     }
-    // He opened up about himself; right after she did (or she does next): a reciprocal disclosure —
+    // He opened up about himself; right after she did (or she does next): a reciprocal disclosure -
     // closeness and calm (the hyperpersonal effect; trust over the fear of a stranger).
     if (quick.confession || (quick.hook && quick.words >= 10) || quick.sad_or_stressed) {
         self.his_open_at = context.now;
@@ -575,8 +575,8 @@ void onReply(Self& self, const Context& context, bool about_games, std::wstring_
                 if (shared >= 3 && part >= 0.6f) { self.retold = true; break; }
             }
     }
-    // Her curiosity in this reply, as her words show it: what her appraisal says she does, or —
-    // when it said nothing — her urge, counts only when she really asks (a reflection needs no
+    // Her curiosity in this reply, as her words show it: what her appraisal says she does, or -
+    // when it said nothing - her urge, counts only when she really asks (a reflection needs no
     // question). An appraisal that only claims curiosity is not an act (and does not hold back the next).
     const auto question = lastQuestion(reply_text);
     bool acted = false;

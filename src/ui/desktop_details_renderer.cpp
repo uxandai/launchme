@@ -32,11 +32,9 @@ void Renderer::drawDesktopDetails() {
     desktop_hotspots_.clear();
     const auto sheet = detailsSheet(viewport_.width, viewport_.height, sheetDock());
     const auto* achievements = context_->achievements;
-    // Only show ← when drilled into Achievements; top-level Szczegóły uses ✕ like Ustawienia.
-    const bool back_arrow = achievements != nullptr;
-    drawDesktopSheetFrame(sheet, view, achievements ? std::wstring(tr(L"Osiągnięcia")) : std::wstring(tr(L"Szczegóły")), back_arrow);
-    desktopHot({Kind::close}, sheet.close());
-    if (back_arrow) desktopHot({Kind::back}, sheet.back());
+    // Consistent left-aligned ← back button on Szczegóły and Osiągnięcia (no duplicate ✕ on the right).
+    drawDesktopSheetFrame(sheet, view, achievements ? std::wstring(tr(L"Osiągnięcia")) : std::wstring(tr(L"Szczegóły")), true, false);
+    desktopHot({Kind::back}, sheet.back());
     const auto p = sheet.panel(), h = sheet.header();
     if (!cards_ || cards_->empty()) return;
     const auto& game = (*cards_)[0].game;
@@ -46,6 +44,11 @@ void Renderer::drawDesktopDetails() {
     if (achievements) {
         drawDesktopAchievements(*achievements, left, right, top);
         target_->PopAxisAlignedClip();
+        if (const float max_scroll = desktop_sheet_height_ - (p.bottom - h.bottom); max_scroll > 1) {
+            const float track = p.bottom - h.bottom - 16, thumb = std::max(32.0f, track * track / (track + max_scroll));
+            const float ty = h.bottom + 8 + (track - thumb) * std::clamp(s / max_scroll, 0.0f, 1.0f);
+            desktopFill({p.right - 9, ty, p.right - 5, ty + thumb}, 2, gray(1, 0.22f));
+        }
         if (achievements->card && achievements->selected >= 0 && achievements->selected < static_cast<int>(achievements->items.size()))
             drawDesktopAchievementCard(*achievements);
         return;
@@ -109,7 +112,7 @@ void Renderer::drawDesktopDetails() {
     float y = banner.bottom + 30;
     textLine(game.name, left, y, right - left, desktop_heading_font_.Get(), palette::text());
     y += 28;
-    // Platform, year, developer — and the rating, which opens its source.
+    // Platform, year, developer - and the rating, which opens its source.
     const auto* details = context_->game_details;
     std::wstring meta = activePlatformName(game);
     if (details) {
@@ -175,24 +178,16 @@ void Renderer::drawDesktopDetails() {
         outline(context_->detail_versions_action, desktop_ui::glyph::swap, tr(L"Zmień wersję")); // Beside Graj.
         // While the game runs: Zamknij grę right after Wróć (the same close as its menu's).
         outline(context_->detail_close_action, desktop_ui::glyph::stop, tr(L"Zamknij grę"));
-        outline(context_->detail_collections_action, desktop_ui::glyph::folder, tr(L"Kolekcje"));
-        outline(context_->detail_identify, desktop_ui::glyph::tag, tr(L"Zidentyfikuj"));
         const auto extra = [&](DetailsExtra which, wchar_t icon, const std::wstring& label, bool enabled) {
             const SheetHit hit{Kind::tile, -1, static_cast<int>(which)};
             const auto r = place(textAdvance(label, desktop_button_font_.Get()) + 58);
             desktopButton(r, 1, enabled ? hover(hit) : 0.0f, pressed(hit), enabled, icon, label);
             if (enabled) desktopHot(hit, r);
         };
-        extra(DetailsExtra::artwork, desktop_ui::glyph::picture, tr(L"Grafika"), true);
-        extra(DetailsExtra::folder, desktop_ui::glyph::folder_open, tr(L"Folder"), view.folder);
-        if (view.hideable) extra(DetailsExtra::hide, view.hidden ? desktop_ui::glyph::view : desktop_ui::glyph::hide, view.hidden ? tr(L"Pokaż") : tr(L"Ukryj"), true);
-        { // "…": the game's whole menu (as the pane's), dropping down from it.
-            const SheetHit hit{Kind::tile, -1, static_cast<int>(DetailsExtra::more)};
-            const auto r = place(bh);
-            desktopButton(r, 1, hover(hit), pressed(hit), true, 0, {});
-            desktopGlyph(desktop_ui::glyph::more, (r.left + r.right) * 0.5f, middle(r), 14, gray(0.88f));
-            desktopHot(hit, r);
-        }
+        // Clean primary row: Właściwości opens the unified Game Properties dialog; secondary actions
+        // (Grafika, Folder, Kolekcje, Zidentyfikuj, Ukryj, etc.) live cleanly under "… Więcej".
+        extra(DetailsExtra::properties, desktop_ui::glyph::settings, tr(L"Właściwości"), !gameKey(game).empty());
+        extra(DetailsExtra::more, desktop_ui::glyph::more, tr(L"Więcej…"), true);
         // Cloud saves of a game Aurelia manages: its state, a click opens its page.
         outline(context_->detail_cloud_action, 0xE753, context_->aurelia_cloud.empty() ? std::wstring(tr(L"Zapisy w chmurze")) : context_->aurelia_cloud);
         y = row_top + bh + 28;
@@ -250,7 +245,7 @@ void Renderer::drawDesktopDetails() {
         const float half = (card.right - card.left) * 0.5f;
         const auto stat = [&](float x, const wchar_t* label, const std::wstring& value) {
             textLine(upper(tr(label)), x, card.top + 24, half - 28, desktop_label_font_.Get(), palette::muted());
-            textLine(value.empty() ? L"—" : value, x, card.top + 50, half - 28, desktop_strong_font_.Get(), palette::text());
+            textLine(value.empty() ? L"-" : value, x, card.top + 50, half - 28, desktop_strong_font_.Get(), palette::text());
         };
         stat(card.left + 16, trKey(L"Czas gry"), view.playtime);
         stat(card.left + half + 8, trKey(L"Ostatnio"), view.last_played);
@@ -266,7 +261,7 @@ void Renderer::drawDesktopDetails() {
         desktopStroke(card, 10, gray(1, 0.05f + 0.08f * hover(hit)));
         textLine(upper(tr(L"Osiągnięcia")), card.left + 16, card.top + 24, card.right - card.left - 32, desktop_label_font_.Get(), palette::muted());
         const auto total = details->achievements_total, got = details->achievements_unlocked;
-        textLine(total ? std::to_wstring(got) + L" / " + std::to_wstring(total) : std::wstring(L"—"), card.left + 16, card.top + 52,
+        textLine(total ? std::to_wstring(got) + L" / " + std::to_wstring(total) : std::wstring(L"-"), card.left + 16, card.top + 52,
                  card.right - card.left - 32, desktop_title_font_.Get(), palette::text());
         const float bar_l = card.left + 16, bar_r = card.right - 16, by = card.top + 76;
         desktopFill({bar_l, by - 2, bar_r, by + 2}, 2, gray(1, 0.1f));

@@ -166,23 +166,27 @@ int LauncherUiTest::customGames(HWND window) {
     if (!app.library_state_.last_played.contains("local/" + key) || !listed(app.categories_[0].games) ||
         !listed(app.public_library_) || !listed(searchPublicGames(app.public_library_, L"pirates"))) return 622;
 
-    // Edit from Settings: Ctrl+A replaces the options, a new name keeps the ID and history.
+    // Edit from Settings: Ctrl+A replaces title and options, a new name keeps the ID and history.
     app.art_.at(key).cover = shareImage(pixel()); app.art_.resize(key);
     if (!settingsRow(settings_ui::Id::custom_game, id)) return 623;
     app.settingsActivate();
-    if (!app.customEditorOpen() || !editor.editing() || editor.focus != Item::name ||
+    if (!app.customEditorOpen() || !editor.editing() || editor.focus != Item::meta_title ||
         editor.fields[ui::arguments_field] != L"-windowed -skipintro") return 624;
     pressWithControl(app, 'A');
     for (const wchar_t ch : std::wstring(L"Space Pirates II")) app.onCharacter(ch);
-    app.customEditorKey(VK_TAB, false); app.customEditorKey(VK_TAB, false); app.customEditorKey(VK_TAB, false);
+    app.customEditorTab(ui::Tab::launch);
+    app.customEditorFocus(Item::arguments);
     if (editor.focus != Item::arguments) return 625;
     pressWithControl(app, 'A');
     for (const wchar_t ch : std::wstring(L"-dx12")) app.onCharacter(ch);
-    app.customEditorKey(VK_ESCAPE, false); // Cancel keeps the saved definition.
+    app.customEditorKey(VK_ESCAPE, false); // Dirty form: first Esc asks to discard, second closes.
+    if (!app.customEditorOpen() || !editor.confirm_discard) return 626;
+    app.customEditorKey(VK_ESCAPE, false);
     if (app.customEditorOpen() || app.custom_games_[0].arguments != L"-windowed -skipintro") return 626;
     app.settingsActivate();
     pressWithControl(app, 'A');
     for (const wchar_t ch : std::wstring(L"Space Pirates II")) app.onCharacter(ch);
+    app.customEditorTab(ui::Tab::launch);
     app.customEditorFocus(Item::arguments);
     pressWithControl(app, 'A');
     for (const wchar_t ch : std::wstring(L"-dx12")) app.onCharacter(ch);
@@ -301,7 +305,7 @@ int LauncherUiTest::customGames(HWND window) {
             app.steam_accounts_cache_at_ = 0;
             const bool aurelia = app.aurelia_active_;
             app.aurelia_active_ = true;
-            app.openLaunchEditor(steam_game);
+            app.openLaunchEditor(steam_game, ui::Tab::launch);
             const auto find = [&](ui::Option::Kind kind) {
                 return static_cast<int>(std::find_if(editor.options.begin(), editor.options.end(), [&](const auto& o) { return o.kind == kind; }) - editor.options.begin());
             };
@@ -335,21 +339,23 @@ int LauncherUiTest::customGames(HWND window) {
             app.customEditorKey(VK_DOWN, false);
             app.customEditorKey(VK_RETURN, false);
             if (editor.dropdown.open || editor.options[static_cast<size_t>(account)].value != L"Second" ||
-                app.settings_.steam_launch_accounts.contains(std::to_string(steam_game.app_id))) return 675;
+                !app.settings_.steam_launch_accounts.contains(std::to_string(steam_game.app_id))) return 675;
             app.customEditorOption(managed);
             app.customEditorKey(VK_RIGHT, false); // Right from Aurelia's switch: its "…".
             if (editor.focus != Item::option_more || editor.option != managed) return 676;
             if (!capture(L"launch-options-steam-aurelia.png")) return 677;
-            app.closeCustomEditor(); // Anuluj: nothing kept.
+            app.closeCustomEditor();
+            app.settings_.steam_launch_accounts.erase(std::to_string(steam_game.app_id));
+            app.library_state_.launch_flags.erase(gameKey(steam_game));
             app.aurelia_active_ = aurelia;
             app.steam_accounts_ = accounts; app.steam_accounts_cache_at_ = 0;
         }
-        app.openLaunchEditor(steam_game);
+        app.openLaunchEditor(steam_game, ui::Tab::launch);
         if (!app.customEditorOpen() || editor.target != ui::Target::steam || editor.focus != Item::arguments || editor.editing() ||
             editor.shows(ui::file_field) || editor.shows(ui::name_field) || !editor.shows(ui::arguments_field)) return 651;
         app.customEditorKey(VK_UP, false);
-        if (editor.focus != Item::tab_launch || editor.scripts()) return 652; // Above it: the tabs.
-        app.customEditorKey(VK_DOWN, false);
+        if (editor.focus != Item::tab_launch || editor.scripts()) return 652; // Left rail tab.
+        app.customEditorKey(VK_RIGHT, false);
         if (editor.focus != Item::arguments) return 652;
         app.customEditorInsert(L"-dx11 -skipintro");
         if (!capture(L"launch-options-steam.png")) return 653;
@@ -367,7 +373,7 @@ int LauncherUiTest::customGames(HWND window) {
         if (custom_launches.size() != 1 || custom_launches[0].target != L"C:\\Steam\\steam.exe" ||
             custom_launches[0].arguments != L"-applaunch 9100 -dx11 -skipintro") return 656;
         // Emptied, the game starts through its plain link again.
-        app.openLaunchEditor(steam_game);
+        app.openLaunchEditor(steam_game, ui::Tab::launch);
         if (editor.fields[ui::arguments_field] != L"-dx11 -skipintro") return 657;
         pressWithControl(app, 'A'); app.customEditorKey(VK_BACK, false);
         app.customEditorSave();
@@ -384,7 +390,7 @@ int LauncherUiTest::customGames(HWND window) {
         app.rebuildDrmLibrary();
         const auto game = drm_free::makeGame(entry);
         if (!app.launchEditable(game)) return 659;
-        app.openLaunchEditor(game);
+        app.openLaunchEditor(game, ui::Tab::launch);
         if (!app.customEditorOpen() || editor.target != ui::Target::drm_free || editor.focus != Item::file || editor.shows(ui::name_field) ||
             !editor.shows(ui::directory_field) || editor.fields[ui::arguments_field] != L"-gog") return 660;
         app.customEditorKey(VK_DOWN, false);
@@ -396,21 +402,27 @@ int LauncherUiTest::customGames(HWND window) {
         if (app.customEditorOpen() || saved.arguments != L"-gog -windowed" || !saved.manual_executable ||
             drm_free::action(saved).arguments != L"-gog -windowed" || drm_free::load(userConfigDirectory() / L"drm-free.json").catalog.games.empty()) return 663;
         // The file's "Wybierz…" keeps the options typed beside it.
-        app.openLaunchEditor(drm_free::makeGame(saved));
+        app.openLaunchEditor(drm_free::makeGame(saved), ui::Tab::launch);
         app.customEditorFocus(Item::file_browse); app.customEditorAccept();
         if (editor.fields[ui::arguments_field] != L"-gog -windowed" || editor.fields[ui::file_field] != exe.native()) return 664;
         app.closeCustomEditor();
     }
-    // Another store's game: Zapisuj logi and HDR na czas gry alone. A launch with them writes
+    // Another store's game: FPS limit + Zapisuj logi and HDR na czas gry. A launch with them writes
     // logs/games/<slug>/<time>.log and switches HDR on (a fake display), back off when it ends.
     {
         Game gog; gog.source = GameSource::gog; gog.kind = GameKind::store; gog.source_id = "77"; gog.name = L"Wiedźmin: Dziki Gon"; gog.installed = true;
-        app.openLaunchEditor(gog);
-        if (!app.customEditorOpen() || editor.target != ui::Target::other || editor.focus != Item::option || editor.optionCount() != 2 ||
-            editor.option != 0 || editor.shows(ui::arguments_field) || editor.managed.empty()) return 665;
+        app.openLaunchEditor(gog, ui::Tab::launch);
+        const auto findOpt = [&](ui::Option::Kind kind) {
+            return static_cast<int>(std::find_if(editor.options.begin(), editor.options.end(), [&](const auto& o) { return o.kind == kind; }) - editor.options.begin());
+        };
+        const int log_opt = findOpt(ui::Option::Kind::log), hdr_opt = findOpt(ui::Option::Kind::hdr);
+        if (!app.customEditorOpen() || editor.target != ui::Target::other || editor.focus != Item::option || editor.optionCount() != 3 ||
+            log_opt != 1 || hdr_opt != 2 || editor.option != 0 || editor.shows(ui::arguments_field) || editor.managed.empty()) return 665;
+        app.customEditorKey(VK_DOWN, false); // Past Limit FPS to Zapisuj logi.
+        if (editor.focus != Item::option || editor.option != log_opt) return 666;
         app.customEditorAccept(); // Zapisuj logi on.
         app.customEditorKey(VK_DOWN, false); // Each option a row of its own.
-        if (editor.focus != Item::option || editor.option != 1) return 666;
+        if (editor.focus != Item::option || editor.option != hdr_opt) return 666;
         app.customEditorAccept(); // HDR on.
         if (!editor.switchOn(ui::Option::Kind::log) || !editor.switchOn(ui::Option::Kind::hdr)) return 666;
         if (!capture(L"launch-options-switches.png")) return 667;
@@ -431,8 +443,9 @@ int LauncherUiTest::customGames(HWND window) {
             text.find("Target: goggalaxy://openGameView/77") == std::string::npos || text.find("HDR: switched on") == std::string::npos ||
             text.find("HDR: switched back off") == std::string::npos) return 670;
         // Both switched off again: nothing of the game stays in the library state.
-        app.openLaunchEditor(gog);
-        app.customEditorAccept(); app.customEditorKey(VK_DOWN, false); app.customEditorAccept();
+        app.openLaunchEditor(gog, ui::Tab::launch);
+        app.customEditorKey(VK_DOWN, false); app.customEditorAccept();
+        app.customEditorKey(VK_DOWN, false); app.customEditorAccept();
         app.customEditorSave();
         if (app.library_state_.launch_flags.contains(gameKey(gog))) return 671;
         app.hdr_ = {};

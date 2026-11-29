@@ -51,7 +51,7 @@ json::Value gameJson(const Game& game) {
     return result;
 }
 std::string duration(uint32_t seconds, bool pl) {
-    if (!seconds) return "—";
+    if (!seconds) return "-";
     const auto minutes = (static_cast<uint64_t>(seconds) + 30) / 60;
     if (minutes < 60) return std::to_string(std::max<uint64_t>(1, minutes)) + " min";
     return std::to_string(minutes / 60) + (pl ? " godz." : " h") + (minutes % 60 ? " " + std::to_string(minutes % 60) + " min" : "");

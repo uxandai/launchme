@@ -80,7 +80,7 @@ struct Memory {
     void suggested(std::string key, std::wstring title, uint64_t now, std::string look = {});
     // A new fact: false when empty, too long, a duplicate (case and punctuation aside; it then
     // learns who else knows it), sensitive-looking or too weak to retain in a full archive. A note that expands an existing one updates
-    // it in place; one that says the opposite (a "nie"/"not" more or less) replaces it — the newer
+    // it in place; one that says the opposite (a "nie"/"not" more or less) replaces it - the newer
     // word wins; notes with different numbers stay apart.
     bool note(std::wstring_view text, uint64_t now, std::string look = {}, std::string emotion = {}, std::wstring feeling = {});
     bool note(std::wstring_view text, uint64_t now, const Facts& facts);

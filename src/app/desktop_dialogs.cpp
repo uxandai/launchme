@@ -74,7 +74,7 @@ bool Launcher::desktopModalClick(float mouse_x, float mouse_y, bool double_click
     case Modal::custom_editor: {
         using custom_game_ui::Item;
         auto& ui = custom_editor_;
-        if (hit.kind == K::close) { closeCustomEditor(); return true; }
+        if (hit.kind == K::close) { customEditorCancel(); return true; }
         if (ui.dropdown.open) { // An open list: a row picks, anywhere else closes it.
             if (hit.kind == K::dropdown_item) customEditorDropdownChoose(hit.index);
             else if (hit.kind != K::dialog) customEditorDropdownClose();
@@ -117,8 +117,11 @@ bool Launcher::desktopModalClick(float mouse_x, float mouse_y, bool double_click
                 if (hit.sub != ui.mod_row) mods_.remove_row = mods_.anticheat_row = -1;
                 ui.mod_row = hit.sub;
             }
+            if (item == Item::extra_row && hit.sub >= 0 && hit.sub < ui.extraCount()) ui.extra_row = hit.sub;
             ui.focus = item;
             if (ui.focus != Item::remove) ui.confirm_remove = false;
+            if (ui.focus != Item::meta_restore) ui.meta_confirm_restore = false;
+            if (ui.focus != Item::cancel) ui.confirm_discard = false;
             customEditorAccept();
         }
         return true;

@@ -126,7 +126,7 @@ int main(int argc,char** argv) {
         SendMessageW(browser.handle(),WM_LBUTTONUP,0,MAKELPARAM(play.x,play.y));
         if (!wait([&] { return query(browser,L"window.testToggle") == L"true"; })) return 35;
         browser.command(BrowserWindow::Command::reload);
-        if (!wait([&] { return query(browser,L"document.title") == L"\"YouTube — Launchme\""; })) return 27;
+        if (!wait([&] { return query(browser,L"document.title") == L"\"YouTube - Launchme\""; })) return 27;
     }
     const auto pid=browser.processForTest();
     HANDLE process=pid ? OpenProcess(SYNCHRONIZE,FALSE,pid) : nullptr;

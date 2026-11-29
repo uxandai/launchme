@@ -109,9 +109,9 @@ int units() {
     if (library.recent.size() != 3 || library.recent[0].title != L"Elden Ring" || library.untouched.size() != 1 || library.backlog.size() != 1) return 121;
     if (!library.find(L"portal 2") || !library.find(L"PORTAL-2") || library.find(L"Doom")) return 122;
     const auto text = library.text(false, 1'760'100'000);
-    if (text.find(L"Elden Ring [Steam] — wczoraj, 120 godz., osiągnięcia 23/42 (54%)") == std::wstring::npos ||
+    if (text.find(L"Elden Ring [Steam] - wczoraj, 120 godz., osiągnięcia 23/42 (54%)") == std::wstring::npos ||
         text.find(L"Zainstalowane, ale nigdy nieuruchomione: Hades") == std::wstring::npos || text.find(L"Disco Elysium") == std::wstring::npos) return 123;
-    if (library.text(true, 1'760'100'000).find(L"Elden Ring [Steam] — yesterday, 120 h") == std::wstring::npos) return 124;
+    if (library.text(true, 1'760'100'000).find(L"Elden Ring [Steam] - yesterday, 120 h") == std::wstring::npos) return 124;
     const auto prompt = systemPrompt(Persona::tsundere, rin_look, library, false, 1'760'100'000, 3, 21);
     if (prompt.find(L"Rin") == std::wstring::npos || prompt.find(L"tsundere") == std::wstring::npos || prompt.find(L"[[Tytuł]]") == std::wstring::npos ||
         prompt.find(L"środa, godz. 21:00") == std::wstring::npos || prompt.find(L"Cyberpunk 2077") == std::wstring::npos) return 125;
@@ -1160,7 +1160,7 @@ int liveDuo() {
     return 0;
 }
 
-// Manual: where the time goes on the real model — the same chat turn three times each with the
+// Manual: where the time goes on the real model - the same chat turn three times each with the
 // default model, her tools declared, the Japanese voice line asked for, a guest, and other models.
 int liveLatency() {
     using namespace companion;
@@ -1886,7 +1886,7 @@ int mindAndLife() {
     if (!mind::shareEpisode(rin, added[2], "hana", L"Hana") || mind::shareEpisode(rin, added[2], "hana", L"Hana") ||
         rin.episodes.size() != 1 || rin.episodes[0].id != added[2].id || rin.episodes[0].partner != "hana" || rin.episodes[0].with != L"Hana") return 1327;
 
-    // Their time passes: they happened (or fell through) — the same way in both minds.
+    // Their time passes: they happened (or fell through) - the same way in both minds.
     auto later = ctx;
     later.now = now + 2 * 86400;
     mind::tick(self, later);
@@ -2252,7 +2252,7 @@ int mindAndLife() {
             return 1357;
     }
 
-    // 1358: Item 10 — ACC Irony / Sarcasm & Skeptical Implicature detector (McGilchrist & Grice).
+    // 1358: Item 10 - ACC Irony / Sarcasm & Skeptical Implicature detector (McGilchrist & Grice).
     {
         mind::Self iron_self;
         const auto q_sarcasm = mind::quick(L"No super, znowu wywaliło mi grę do pulpitu i straciłem zapis!", iron_self);
@@ -2264,7 +2264,7 @@ int mindAndLife() {
         if (!q_skept.skeptical_irony || q_skept.flash != Emotion::smug) return 1358;
     }
 
-    // 1359: Item 4 — Eric Berne's "Why Don't You — Yes, But" game rejection detector.
+    // 1359: Item 4 - Eric Berne's "Why Don't You - Yes, But" game rejection detector.
     {
         mind::Self berne;
         mind::onSuggested(berne, ctx, {{"steam:1", L"Hades"}, {"steam:2", L"Celeste"}});
@@ -2283,7 +2283,7 @@ int mindAndLife() {
         if (berne.rejected_picks_in_row != 0) return 1359;
     }
 
-    // 1360: Item 3 — Altman & Taylor's Disclosure Reciprocity (non-equal, persona-dependent asymmetry).
+    // 1360: Item 3 - Altman & Taylor's Disclosure Reciprocity (non-equal, persona-dependent asymmetry).
     {
         mind::Self disc;
         disc.untruths.push_back({"u1", now - 3600, L"A", L"B", "shame", "guilt", 50, true, false});
@@ -2303,7 +2303,7 @@ int mindAndLife() {
             return 1360;
     }
 
-    // 1361: Item 5 — Richard Schwartz's Internal Family Systems (IFS: Exile sore spot vs. Firefighter / Self-unblending).
+    // 1361: Item 5 - Richard Schwartz's Internal Family Systems (IFS: Exile sore spot vs. Firefighter / Self-unblending).
     {
         mind::Self ifs_self;
         auto low_trust = ctx;
@@ -2322,7 +2322,7 @@ int mindAndLife() {
             })) return 1361;
     }
 
-    // 1362: Item 6 & 7 — Panksepp's PLAY circuit (momentum & gating) + Sapolsky's sleep_debt & HPA stress_load.
+    // 1362: Item 6 & 7 - Panksepp's PLAY circuit (momentum & gating) + Sapolsky's sleep_debt & HPA stress_load.
     {
         mind::Self play_self;
         const auto q1 = mind::quick(L"Hahaha no nie mogę xd", play_self);
@@ -2352,7 +2352,7 @@ int mindAndLife() {
             })) return 1362;
     }
 
-    // 1363: Item 8 & 9 — McAdams/Tulving Key Memories (FIFO protection & Mental Time Travel) + Hawkins' Player World Reference Frame.
+    // 1363: Item 8 & 9 - McAdams/Tulving Key Memories (FIFO protection & Mental Time Travel) + Hawkins' Player World Reference Frame.
     {
         Memory mem_fifo;
         // First summary for "hana" is automatically marked important (foundational memory) and survives FIFO eviction!
@@ -2401,7 +2401,7 @@ int mindAndLife() {
             return 1363;
     }
 
-    // 1364: Curiosity — two separate paths after his message: asking back when she is not sure she
+    // 1364: Curiosity - two separate paths after his message: asking back when she is not sure she
     // understood him (clarify) and carrying the talk on herself (lead); a question set aside for later.
     {
         // System 1: what may leave her unsure, what closes a topic, what opens one of his life.
@@ -2544,7 +2544,7 @@ int mindAndLife() {
         if (!(spent.drives.curiosity > 0.28f)) return 1364;
     }
 
-    // 1365: Conversation craft — follow-ups on his life, reflecting, bids (Gottman), coming back to an
+    // 1365: Conversation craft - follow-ups on his life, reflecting, bids (Gottman), coming back to an
     // unanswered question, accommodation, topic fatigue and threads, what he knows about her,
     // attachment, interest (reward prediction error), reciprocal disclosure, natural closing, metrics.
     {
@@ -2557,7 +2557,7 @@ int mindAndLife() {
         // When something he mentioned is over by (now: a Thursday).
         if (mind::eventDue(L"jutro", now) != now + 86400 + 6 * 3600 || mind::eventDue(L"w piątek", now) != now + 86400 + 6 * 3600 ||
             mind::eventDue(L"w czwartek", now) != now + 7 * 86400 + 6 * 3600 || mind::eventDue(L"w weekend", now) != now + 3 * 86400 + 6 * 3600) return 1365;
-        // 1. Follow-up: luck before it, "how did it go?" after it — carried by a lead and settled by her question.
+        // 1. Follow-up: luck before it, "how did it go?" after it - carried by a lead and settled by her question.
         mind::Self f_self;
         const auto plan = mind::parseAppraisal(L"{\"jego_plan\":[{\"t\":\"rozmowa o pracę\",\"kiedy\":\"jutro\"}]}");
         if (plan.plans.size() != 1) return 1365;
@@ -2581,7 +2581,7 @@ int mindAndLife() {
         if (!has(systemPrompt(Persona::genki, companion_fixture::hana, {}, false, now, 1, 20, rx), L"Tym razem ODBIJ")) return 1365;
         mind::onReply(listener, cctx, false, L"Czyli najbardziej dobiło cię to, że nikt nie docenił twojej pracy.", true);
         if (listener.curious.size() != 1 || listener.curious[0].move != CuriousMove::reflect || !has(listener.curious[0].about, L"Czyli")) return 1365;
-        // Reciprocal disclosure: she opened up, he opens up right after — closeness and calm.
+        // Reciprocal disclosure: she opened up, he opens up right after - closeness and calm.
         mind::onPlayerMessage(listener, after, mind::quick(tired, listener), tired);
         if (listener.curious[0].outcome != 1 || listener.bonded_at != after.now || listener.trust_delta <= 0 ||
             !has_source(mind::candidates(listener, after, mem, {}), "bonding", nullptr)) return 1365;
@@ -2648,7 +2648,7 @@ int mindAndLife() {
         mind::Self distant;
         distant.opened_at = now - 10 * 3600;
         if (!has_source(mind::candidates(distant, ctx, mem, {}), "attachment", L"dystans")) return 1365;
-        // Gemini: interest as a reward prediction error — a reply richer than expected intrigues her.
+        // Gemini: interest as a reward prediction error - a reply richer than expected intrigues her.
         mind::Self curious_one;
         const std::wstring rich = L"Wczoraj byłem z bratem na koncercie w Krakowie i było naprawdę świetnie";
         mind::onPlayerMessage(curious_one, cctx, mind::quick(rich, curious_one), rich);
@@ -2738,7 +2738,7 @@ int mindAndLife() {
         for (size_t i = 0; i < list.size(); ++i) {
             if (i && list[i - 1].utc_offset > list[i].utc_offset) return 1367; // West to east.
             if (cityFromKey(list[i].key) != &list[i] || list[i].home_pl.empty() || list[i].home_en.empty() ||
-                list[i].home_en.find_first_of(L"-–—(;:") != std::wstring::npos) return 1367; // Unique; the weather's lookup ends at the first comma.
+                list[i].home_en.find_first_of(L"-–-(;:") != std::wstring::npos) return 1367; // Unique; the weather's lookup ends at the first comma.
         }
         Character own;
         own.key = "zed"; own.home_en = L"Kraków, Kazimierz - a flat"; own.home_pl = L"Kraków, Kazimierz - mieszkanie";

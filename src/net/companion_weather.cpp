@@ -28,7 +28,7 @@ bool dailyHas(const json::Value* daily, const char* name, size_t index) {
 
 std::wstring homeCity(const Character& character) {
     const auto& home = character.home(true); // English first, else Polish; a city from Settings first of all.
-    const auto end = home.find_first_of(L",-–—(;:");
+    const auto end = home.find_first_of(L",-–-(;:");
     std::wstring city = home.substr(0, end == std::wstring::npos ? home.size() : end);
     while (!city.empty() && city.back() == L' ') city.pop_back();
     while (!city.empty() && city.front() == L' ') city.erase(0, 1);
@@ -131,9 +131,9 @@ std::wstring text(const Report& report, bool english) {
     out += english ? L"; today " + whole(n.today_min) + L"–" + whole(n.today_max) + L"°C" : L"; dziś " + whole(n.today_min) + L"–" + whole(n.today_max) + L"°C";
     if (n.tomorrow)
         out += (english ? L"; tomorrow " : L"; jutro ") + describe(n.tomorrow_code, english) + L", " + whole(n.tomorrow_min) + L"–" + whole(n.tomorrow_max) + L"°C";
-    out += english ? L". Speak of the weather only as it really is (never invent other weather or old clichés about your city), and only when it fits — the way a "
+    out += english ? L". Speak of the weather only as it really is (never invent other weather or old clichés about your city), and only when it fits - the way a "
                      L"person mentions it (the rain on the window, the cold on the way home), not like a forecast."
-                   : L". O pogodzie mów tylko zgodnie z tym (nie wymyślaj innej ani stereotypów o swoim mieście) i tylko, gdy pasuje — tak, jak wspomina ją człowiek "
+                   : L". O pogodzie mów tylko zgodnie z tym (nie wymyślaj innej ani stereotypów o swoim mieście) i tylko, gdy pasuje - tak, jak wspomina ją człowiek "
                      L"(deszcz za oknem, zimno w drodze do domu), a nie jak prognoza.";
     return out;
 }
@@ -151,8 +151,8 @@ std::wstring notable(const Report& report, bool english) {
     else if (n.temperature <= -8) what = english ? L"a hard frost, " + whole(n.temperature) + L"°C" : L"siarczysty mróz, " + whole(n.temperature) + L"°C";
     else if (n.wind >= 50) what = english ? L"a gale, " + whole(n.wind) + L" km/h" : L"wichura, " + whole(n.wind) + L" km/h";
     if (what.empty()) return {};
-    return english ? L"Outside your window right now: " + what + L" — it's on your mind; you may mention it in your own way."
-                   : L"Za twoim oknem właśnie: " + what + L" — siedzi ci to w głowie; możesz o tym po swojemu wspomnieć.";
+    return english ? L"Outside your window right now: " + what + L" - it's on your mind; you may mention it in your own way."
+                   : L"Za twoim oknem właśnie: " + what + L" - siedzi ci to w głowie; możesz o tym po swojemu wspomnieć.";
 }
 
 std::optional<Report> fetch(const Get& get, std::wstring_view place, std::optional<std::pair<double, double>> coordinates, bool english, uint64_t now) {

@@ -372,7 +372,7 @@ int LauncherUiTest::emulationSettings(HWND window) {
         if (app.library_state_.game_emulators.contains(key) || back == app.rom_library_.end() || back->play_action.target != system_target) return 19975;
         // Opcje uruchamiania of the same game: "Emulator" first among its options, kept until Zapisz; the line
         // under the title says what starts it.
-        app.openLaunchEditor(*back);
+        app.openLaunchEditor(*back, custom_game_ui::Tab::launch);
         auto& editor = app.custom_editor_;
         if (!app.customEditorOpen() || editor.target != custom_game_ui::Target::other || editor.options.empty() ||
             editor.options[0].kind != custom_game_ui::Option::Kind::emulator || editor.focus != custom_game_ui::Item::option ||
@@ -389,15 +389,15 @@ int LauncherUiTest::emulationSettings(HWND window) {
         app.customEditorKey(VK_RETURN, false); // The list, "Inny program…" in it…
         if (!editor.dropdown.open || editor.dropdown.chosen != editor.dropdown.focus) return 19982;
         if (!capture(L"emulation-game-emulator-list.png")) return 19983;
-        app.customEditorKey(VK_RETURN, false); // …picks it: the picker; Zapisz keeps it.
-        if (app.library_state_.game_emulators.contains(key) || editor.options[0].value != own.filename().wstring()) return 19979;
+        app.customEditorKey(VK_RETURN, false); // …picks it: auto-saved immediately on selection.
+        if (!app.library_state_.game_emulators.contains(key) || editor.options[0].value != own.filename().wstring()) return 19979;
         app.customEditorSave();
         if (app.customEditorOpen() || app.library_state_.game_emulators[key].program != own.wstring()) return 19980;
         app.setGameEmulator(game, std::nullopt);
-        // The desktop window's dialog: a click on the row opens the list, a click on "Inny program…" the picker.
+        // The desktop window's dialog: a click on the row opens the list, a click on "Inny program…" the picker and auto-saves it.
         {
             app.desktop_mode_ = true;
-            app.openLaunchEditor(*back);
+            app.openLaunchEditor(*back, custom_game_ui::Tab::launch);
             editor.desktop = true;
             const float scale = app.renderer_.desktopViewport().scale;
             const auto click = [&](desktop_ui::SheetHit wanted) {
@@ -416,7 +416,7 @@ int LauncherUiTest::emulationSettings(HWND window) {
             if (!list_shot || !click({HitKind::dropdown_item, other}) || editor.dropdown.open || editor.options[0].value != own.filename().wstring()) return 19985;
             app.closeCustomEditor();
             app.desktop_mode_ = false;
-            if (app.library_state_.game_emulators.contains(key)) return 19986; // Anuluj: nothing kept.
+            if (!app.library_state_.game_emulators.contains(key) || app.library_state_.game_emulators[key].program != own.wstring()) return 19986; // Auto-saved on pick.
         }
     }
     std::filesystem::remove_all(root, error);

@@ -219,7 +219,7 @@ std::optional<std::vector<Voice>> parseVoices(std::string_view text) {
 std::wstring shortName(std::wstring_view name) {
     auto cut = name.find(L" - ");
     if (cut == std::wstring_view::npos) cut = name.find(L" – ");
-    if (cut == std::wstring_view::npos) cut = name.find(L" — ");
+    if (cut == std::wstring_view::npos) cut = name.find(L" - ");
     return trimmed(name.substr(0, cut));
 }
 

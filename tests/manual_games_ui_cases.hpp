@@ -73,23 +73,14 @@ int LauncherUiTest::manualGames(HWND window) {
     // "Wskaż plik": its editor at the file's "Wybierz…" (one press picks it); nothing is started.
     app.focusCard(0); app.launch();
     if (!app.customEditorOpen() || editor.id != id || editor.focus != Item::file_browse || app.pending_launch_ || !dispatched.empty()) return 9510;
-    // Its saved name: its own artwork.
-    if (asked.size() != 2 || asked[1].first != key || !asked[1].second) return 9511;
-
-    // Right at the end of the name reaches "Zidentyfikuj grę" under the poster; Left goes back.
-    app.customEditorFocus(Item::name); app.customEditorKey(VK_END, false); app.customEditorKey(VK_RIGHT, false);
-    if (editor.focus != Item::identify) return 9512;
-    app.customEditorKey(VK_LEFT, false);
-    if (editor.focus != Item::name) return 9513;
-    app.customEditorFocus(Item::file_browse); app.customEditorKey(VK_RIGHT, false);
-    if (editor.focus != Item::identify) return 9514;
-    app.customEditorKey(VK_DOWN, false);
-    if (editor.focus != Item::save) return 9515;
-    app.customEditorFocus(Item::identify);
+    // Unified Właściwości gry: Ogólne holds "Zidentyfikuj grę…" and returns to Ogólne after identification.
+    app.customEditorTab(ui::Tab::general);
+    if (!editor.general() || !editor.meta_identify_offered) return 9511;
+    app.customEditorFocus(Item::meta_identify);
+    if (editor.focus != Item::meta_identify) return 9512;
     if (!capture(app, L"manual-game-editor-identify.png")) return 9516;
-    // Zidentyfikuj grę opens over the panel, which waits beneath it.
     app.customEditorKey(VK_RETURN, false);
-    if (!app.identifyOpen() || !app.customEditorOpen() || app.topModal() != Launcher::Modal::identify || app.identify_state_.query != L"FL_2025" ||
+    if (!app.identifyOpen() || app.topModal() != Launcher::Modal::identify || app.identify_state_.query != L"FL_2025" ||
         gameKey(app.identify_state_.game) != key) return 9517;
     app.identifyManual();
     auto search = std::make_unique<IdentifyMessage>(); search->generation = app.identify_token_->load();
@@ -103,9 +94,9 @@ int LauncherUiTest::manualGames(HWND window) {
     metadata.details.developer = L"Fixture Studio";
     identified->metadata = metadata;
     app.onIdentify(std::move(identified));
-    // The panel again, its poster now the identified game's own artwork.
-    if (app.identifyOpen() || !app.customEditorOpen() || app.topModal() != Launcher::Modal::custom_editor || editor.art_name != L"FL_2025" ||
-        !app.rawg_metadata_.contains(key) || asked.size() != 3 || asked[2].first != key || !asked[2].second || editor.poster != ui::Poster::shown) return 9520;
+    // Closing Identify returns straight to Właściwości gry → Ogólne with the identified metadata applied.
+    if (app.identifyOpen() || !app.customEditorOpen() || app.topModal() != Launcher::Modal::custom_editor || !editor.general() ||
+        !app.rawg_metadata_.contains(key) || editor.fields[ui::meta_dev_field] != L"Fixture Studio") return 9520;
     // The removal in the panel is named for what it does.
     app.customEditorFocus(Item::remove);
     if (!capture(app, L"manual-game-editor-remove.png")) return 9521;
@@ -128,6 +119,9 @@ int LauncherUiTest::manualGames(HWND window) {
     metadata.id = 9503; metadata.name = L"Ghost Game"; identified->metadata = metadata;
     app.onIdentify(std::move(identified));
     if (!editor.identified_new || !app.rawg_metadata_.contains(ghost)) return 9524;
+    // Unsaved text triggers a discard warning on first Esc; second Esc closes and discards.
+    app.customEditorKey(VK_ESCAPE, false);
+    if (!app.customEditorOpen() || !editor.confirm_discard) return 9525;
     app.customEditorKey(VK_ESCAPE, false);
     if (app.customEditorOpen() || app.rawg_metadata_.contains(ghost) || app.custom_games_.size() != 1) return 9525;
     // A name typed without a lookup yet: an empty one asks for nothing.
@@ -249,28 +243,31 @@ int LauncherUiTest::manualGames(HWND window) {
         const auto* remove = item(desktop_ui::Action::remove_game);
         const auto* edit = item(desktop_ui::Action::launch_options);
         const auto* play = item(desktop_ui::Action::play);
-        if (!remove || !remove->danger || &desk.desktop_menu_->items.back() != remove || !edit || edit->label != L"Opcje uruchamiania…" ||
+        if (!remove || !remove->danger || &desk.desktop_menu_->items.back() != remove || !edit || edit->label != L"Właściwości gry…" ||
             !play || play->label != L"Wskaż plik" || !play->enabled || item(desktop_ui::Action::uninstall)) return 9544;
         if (!capture(desk, L"manual-game-desktop-menu.png")) return 9545;
         desk.desktopMenuPick(*remove, false);
         if (!desk.exit_prompt_ || desk.prompt_kind_ != Launcher::PromptKind::remove) return 9546;
         if (!capture(desk, L"manual-game-desktop-remove-prompt.png")) return 9547;
         desk.exitPromptKey(VK_ESCAPE, false);
-        // Wskaż plik: the editor at the file field, the poster beside it.
+        // Wskaż plik: unified Właściwości gry at the Uruchamianie file field.
         desk.desktopLaunchSelected();
-        if (!desk.customEditorOpen() || desk.custom_editor_.focus != Item::file || desk.custom_editor_.poster != ui::Poster::shown) return 9548;
+        if (!desk.customEditorOpen() || desk.custom_editor_.focus != Item::file) return 9548;
         if (!capture(desk, L"manual-game-desktop-editor.png")) return 9549;
-        // A click on "Zidentyfikuj grę" (as the dialog recorded it) opens it over the editor.
+        // Switching to Ogólne and clicking "Zidentyfikuj grę…" opens Identify, and closing it returns to Właściwości gry.
+        desk.customEditorTab(ui::Tab::general);
         desk.paint();
         const auto& spots = desk.renderer_.desktopModalHotspots();
         const auto identify = std::find_if(spots.begin(), spots.end(), [](const auto& spot) {
-            return spot.hit == desktop_ui::SheetHit{desktop_ui::SheetHit::Kind::action, static_cast<int>(Item::identify)};
+            return spot.hit == desktop_ui::SheetHit{desktop_ui::SheetHit::Kind::action, static_cast<int>(Item::meta_identify)};
         });
         if (identify == spots.end()) return 9550;
         const float scale = desk.renderer_.desktopViewport().scale;
         desk.desktopModalClick((identify->rect.left + identify->rect.right) * 0.5f * scale, (identify->rect.top + identify->rect.bottom) * 0.5f * scale, false);
-        if (!desk.identifyOpen() || !desk.customEditorOpen()) return 9551;
-        desk.closeIdentify(); desk.closeCustomEditor();
+        if (!desk.identifyOpen()) return 9551;
+        desk.closeIdentify();
+        if (!desk.customEditorOpen() || !desk.custom_editor_.general()) return 9551;
+        desk.closeCustomEditor();
         desk.desktopMetaOpen(wished);
         if (!desk.desktop_meta_.open || !desk.desktop_meta_.identify) return 9552;
         if (!capture(desk, L"manual-game-desktop-metadata.png")) return 9553;

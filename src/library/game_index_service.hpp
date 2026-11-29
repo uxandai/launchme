@@ -1,8 +1,8 @@
 #pragma once
 // The game index's worker (src/app/game_index.cpp starts it on BackgroundWork): loads the saved
 // index, follows library snapshots, reads every cached description of each game once per start
-// (and again when a cache is touched), and slowly fills the gaps in the background — the Steam
-// store page, GOG's product page, RAWG for the rest — one request every few seconds, paused
+// (and again when a cache is touched), and slowly fills the gaps in the background - the Steam
+// store page, GOG's product page, RAWG for the rest - one request every few seconds, paused
 // while a game runs. Readers on any thread use read(). The network and the clock are injected.
 #include "game_index.hpp"
 #include "game_index_sources.hpp"

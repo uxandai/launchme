@@ -100,6 +100,7 @@ void Launcher::closeIdentify() {
     if (identify_state_.applying) return;
     ++*identify_token_; identify_state_ = {};
     InvalidateRect(hwnd_, nullptr, FALSE);
+    propsReturnIfPending();
 }
 void Launcher::identifySearch() {
     using Source = identify_ui::State::Source;
@@ -332,6 +333,7 @@ void Launcher::identifyApplied(const Game& game, IdentifyMessage& message) {
         rawg_metadata_.erase(key);
         emulation_metadata_[key] = message.picked->details;
         emulation_names_[key] = message.picked->name;
+        desktop_details_key_.clear();
         manual_names_.insert(key); // The player's pick: its name shows even with ROM titles off.
         if (screen_ == ScreenMode::details && !detail_games_.empty() && gameKey(detail_games_[0]) == key) details_ = message.picked->details;
         const auto failures = coverCacheDirectory().parent_path() / L"artwork" / L"failures";
@@ -353,6 +355,7 @@ void Launcher::identifyApplied(const Game& game, IdentifyMessage& message) {
     }
     if (!message.metadata) return;
     rawg_metadata_[key] = std::move(*message.metadata);
+    desktop_details_key_.clear();
     if (screen_ == ScreenMode::details && !detail_games_.empty() && gameKey(detail_games_[0]) == key) details_ = rawg_metadata_[key].details;
     for (auto& image : message.artwork.images) {
         const auto kind = image.kind == ArtworkKind::cover ? CoverMessage::Kind::cover :

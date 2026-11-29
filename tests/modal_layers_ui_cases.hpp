@@ -37,8 +37,11 @@ int LauncherUiTest::modalLayers(HWND window) {
         open(true);
         if (app.topModal() != modal || app.homeOverlayAvailable()) return 6902;
         ViewContext context; app.inputHints(context);
-        // The case in the hand says what its buttons do (the manual, turning, its inside); the rest none.
-        if (!context.hints.empty() && modal != Modal::game_case) return 6903;
+        // Modals with their own chrome (tour, tarot, profile, theme studio, companion picker) show no bottom hints;
+        // standard TV dialogs and game case show contextual button hints (unless tour_.open is also active below).
+        const bool quiet = app.tour_.open || modal == Modal::tour || modal == Modal::tarot || modal == Modal::profile ||
+                           modal == Modal::theme_studio || modal == Modal::companion_picker;
+        if (quiet ? !context.hints.empty() : context.hints.empty()) return 6903;
     }
     if (app.topDialog() != Modal::whats_new) return 6904; // Back and typing skip the prompts and the tour.
     for (auto layer = layers.rbegin(); layer != layers.rend(); ++layer) {

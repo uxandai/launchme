@@ -1,5 +1,5 @@
 // Her mind in the app (src/net/companion_mind.hpp): the state that lives between and within her
-// conversations — affect, drives, goals, expectations, what she said about herself — loaded on
+// conversations - affect, drives, goals, expectations, what she said about herself - loaded on
 // first use from companion_mind.dat (DPAPI) and saved on a worker in order. The moments that move
 // it: the player's message (her quick read shows on her face before the model answers), her reply
 // (her inner appraisal: mood, what she learned, what she expects, promises and goals), a
@@ -139,7 +139,7 @@ std::vector<companion::mind::Candidate> Launcher::companionMindCandidates(compan
         auto more = companionCognition().candidates(companionMemory(), context.look, query, context.now, context.english, nameOf);
         out.insert(out.end(), std::make_move_iterator(more.begin()), std::make_move_iterator(more.end()));
     }
-    // How she feels as this conversation started (companion_mood.hpp): strong, said once — in her
+    // How she feels as this conversation started (companion_mood.hpp): strong, said once - in her
     // first reply of the conversation only.
     if (chatting && !companion_.mood.empty() && !companion_.mood_spent) out.push_back({"mood", companion_.mood, 0.7f, Status::feel});
     // What may be on her mind today (character.txt topics): stronger when she wants her own topics.
@@ -183,7 +183,7 @@ void Launcher::companionMindHeard(const std::wstring& text) {
         if (companionMemory().reconsolidate(context.look, text, self.affect.valence, em, {}, context.now) > 0)
             saveCompanionMemory();
     }
-    // Her curiosity for this reply (now and then): she is not sure she understood him — ask back —
+    // Her curiosity for this reply (now and then): she is not sure she understood him - ask back -
     // or she carries the talk on herself. Not on her goodbye, not with a guest (requestCompanion).
     const uint32_t seed = (companion_.seed ^ static_cast<uint32_t>(context.now)) * 2654435761u + static_cast<uint32_t>(text.size());
     self.urge = companion_.closing ? companion::mind::Urge{} : companion::mind::curiosityUrge(self, context, quick, seed);
@@ -749,12 +749,12 @@ std::vector<Launcher::CompanionMindItem> Launcher::companionMindItems(companion:
             std::wstring label;
             if (c.deferred()) label = en ? L"I'll ask you (later)" : L"Zapytam cię (później)";
             else if (c.outcome == 2) label = en ? L"Never got to ask" : L"Nie zdążyła zapytać";
-            else if (c.outcome == -1) label = clarify ? (en ? L"Asked back — waiting" : L"Dopytała — czeka na ciebie") : reflect ? (en ? L"Reflected — listening" : L"Odbiła twoje słowa — słucha")
-                                                      : (en ? L"Carried on — waiting" : L"Ciągnie rozmowę — czeka");
-            else if (c.outcome == 1) label = clarify ? (en ? L"Asked back — you explained" : L"Dopytała — już rozumie") : reflect ? (en ? L"Reflected — you went on" : L"Odbiła — usłyszała więcej")
-                                                     : (en ? L"Carried on — you took it up" : L"Pociągnęła — temat podjęty");
-            else label = clarify ? (en ? L"Asked back — no answer" : L"Dopytała — bez odpowiedzi") : reflect ? (en ? L"Reflected — you closed up" : L"Odbiła — temat zamknięty")
-                                 : (en ? L"Carried on — you let it pass" : L"Pociągnęła — temat zbyty");
+            else if (c.outcome == -1) label = clarify ? (en ? L"Asked back - waiting" : L"Dopytała - czeka na ciebie") : reflect ? (en ? L"Reflected - listening" : L"Odbiła twoje słowa - słucha")
+                                                      : (en ? L"Carried on - waiting" : L"Ciągnie rozmowę - czeka");
+            else if (c.outcome == 1) label = clarify ? (en ? L"Asked back - you explained" : L"Dopytała - już rozumie") : reflect ? (en ? L"Reflected - you went on" : L"Odbiła - usłyszała więcej")
+                                                     : (en ? L"Carried on - you took it up" : L"Pociągnęła - temat podjęty");
+            else label = clarify ? (en ? L"Asked back - no answer" : L"Dopytała - bez odpowiedzi") : reflect ? (en ? L"Reflected - you closed up" : L"Odbiła - temat zamknięty")
+                                 : (en ? L"Carried on - you let it pass" : L"Pociągnęła - temat zbyty");
             if (c.returned && c.outcome == 0) label += en ? L" (came back to it)" : L" (wróciła)";
             std::wstring detail;
             if (!c.about.empty())
@@ -764,7 +764,7 @@ std::vector<Launcher::CompanionMindItem> Launcher::companionMindItems(companion:
             if (!c.why.empty()) detail += (detail.empty() ? L"" : L" · ") + std::wstring(en ? L"Why: " : L"Dlaczego: ") + c.why;
             if (c.deferred()) detail += en ? L" · Not the right moment: she set it aside for later." : L" · To nie była dobra chwila: odłożyła to pytanie na później.";
             else if (c.outcome == -1) detail += en ? L" · Waiting for your answer." : L" · Czeka na twoją odpowiedź.";
-            else if (c.outcome == 1) detail += clarify ? (en ? L" · You explained; now she understands." : L" · ‹Wyjaśniłeś|Wyjaśniłaś› — teraz rozumie.")
+            else if (c.outcome == 1) detail += clarify ? (en ? L" · You explained; now she understands." : L" · ‹Wyjaśniłeś|Wyjaśniłaś› - teraz rozumie.")
                                              : reflect ? (en ? L" · She got you right: you told her more." : L" · Trafiła: ‹powiedziałeś|powiedziałaś› więcej.") : (en ? L" · You took it up." : L" · ‹Podjąłeś|Podjęłaś› temat.");
             else if (c.outcome == 0) detail += clarify ? (en ? L" · You didn't clear it up." : L" · Nie ‹wyjaśniłeś|wyjaśniłaś› tego.") : (en ? L" · You let it pass." : L" · ‹Zbyłeś|Zbyłaś› to krótko.");
             else detail += en ? L" · The right moment never came." : L" · Nie było dobrej chwili.";
@@ -856,7 +856,7 @@ std::vector<Launcher::CompanionMindItem> Launcher::companionMindItems(companion:
     }
     if (self->bonded_at && context.now <= self->bonded_at + 86400) {
         CompanionMindItem item{en ? L"A moment of closeness" : L"Chwila bliskości", en ? L"Reciprocal disclosure" : L"Wzajemne zwierzenie",
-                               en ? L"You both shared something personal — she felt close and calm." : L"‹Oboje powiedzieliście|Obie powiedziałyście› coś osobistego — poczuła bliskość i spokój.", {}, self->bonded_at};
+                               en ? L"You both shared something personal - she felt close and calm." : L"‹Oboje powiedzieliście|Obie powiedziałyście› coś osobistego - poczuła bliskość i spokój.", {}, self->bonded_at};
         item.inner = item.short_term = true;
         out.push_back(std::move(item));
     }
@@ -874,13 +874,13 @@ std::vector<Launcher::CompanionMindItem> Launcher::companionMindItems(companion:
             item.label = en ? L"Hidden bluff" : L"Ukryta wymówka";
             item.category = en ? L"Her hidden bluff" : L"Jej ukryta wymówka";
             item.detail = (en ? L"She told you: \"" : L"Powiedziała ci: „") + u.said +
-                          (en ? L"\" — but she is hiding the real truth." : L"” — ale ukrywa przed tobą, jak było naprawdę.");
+                          (en ? L"\" - but she is hiding the real truth." : L"” - ale ukrywa przed tobą, jak było naprawdę.");
         } else {
             item.label = u.said;
             item.category = u.caught ? (en ? L"Caught fib" : L"Przyłapana na kłamstewku")
                           : u.confessed ? (en ? L"Confessed fib" : L"Wyznane kłamstewko") : (en ? L"Uncovered bluff" : L"Odkryta wymówka");
             item.detail = (en ? L"She claimed: \"" : L"Powiedziała: „") + u.said + (en ? L"\" · Truth: " : L"” · Prawda: ") + u.truth;
-            item.detail += u.caught ? (en ? L" · You confronted her with the truth; she didn't confess it herself." : L" · ‹Wytknąłeś|Wytknęłaś› jej prawdę — sama się nie przyznała.")
+            item.detail += u.caught ? (en ? L" · You confronted her with the truth; she didn't confess it herself." : L" · ‹Wytknąłeś|Wytknęłaś› jej prawdę - sama się nie przyznała.")
                          : u.confessed ? (en ? L" · She confessed the truth to you." : L" · Sama przyznała ci się do prawdy.")
                                        : (en ? L" · You uncovered it; she doesn't know." : L" · ‹Zajrzałeś|Zajrzałaś›; ona o tym nie wie.");
         }
@@ -893,7 +893,7 @@ std::vector<Launcher::CompanionMindItem> Launcher::companionMindItems(companion:
         const std::wstring category = goal.kind == Kind::own ? (en ? L"Her goal" : L"Jej cel") : goal.kind == Kind::promise ? (en ? L"Her promise" : L"Jej obietnica")
                                                                                                                        : (en ? L"Her intention" : L"Jej zamiar");
         std::wstring detail = goal.text;
-        if (goal.kind == Kind::own) detail += L" — " + companion::mind::goalStage(goal, en);
+        if (goal.kind == Kind::own) detail += L" - " + companion::mind::goalStage(goal, en);
         if (!goal.progress.empty()) detail += (en ? L" · Lately: " : L" · Ostatnio: ") + goal.progress;
         CompanionMindItem item{goal.text, category, std::move(detail), {}, goal.updated};
         item.short_term = goal.kind != Kind::own; // Own multi-week goals are long-term; promises & turn intentions are short-term.
@@ -907,7 +907,7 @@ std::vector<Launcher::CompanionMindItem> Launcher::companionMindItems(companion:
         out.push_back({it->text, en ? L"Her milestone" : L"Jej osiągnięcie", it->text, {}, it->at});
     int world_items = 0;
     for (auto it = self->player_world.rbegin(); it != self->player_world.rend() && world_items < 4; ++it, ++world_items) {
-        const std::wstring detail = it->relation.empty() ? it->name : it->name + L" — " + it->relation;
+        const std::wstring detail = it->relation.empty() ? it->name : it->name + L" - " + it->relation;
         out.push_back({it->name, en ? L"Your world" : L"Twój świat", detail, {}, it->at});
     }
     int idioms = 0;
@@ -915,7 +915,7 @@ std::vector<Launcher::CompanionMindItem> Launcher::companionMindItems(companion:
         out.push_back({it->text, en ? L"Inside joke" : L"Wspólny żart", it->text, {}, it->at});
     int concepts = 0;
     for (auto it = self->learned_concepts.rbegin(); it != self->learned_concepts.rend() && concepts < 2; ++it, ++concepts) {
-        const std::wstring detail = it->meaning.empty() ? it->term : it->term + L" — " + it->meaning;
+        const std::wstring detail = it->meaning.empty() ? it->term : it->term + L" - " + it->meaning;
         out.push_back({it->term, en ? L"Learned from you" : L"Nauczone od ciebie", detail, {}, it->at});
     }
     if (!self->rethought.empty()) {
@@ -950,17 +950,17 @@ std::vector<Launcher::CompanionMindItem> Launcher::companionMindItems(companion:
             item.locked = true;
             item.label = en ? L"Private" : L"Prywatne";
             item.category = en ? L"Her private matter" : L"Jej prywatna sprawa";
-            item.detail = (en ? L"Something private — " : L"Coś prywatnego — ") + when + (en ? L". She hasn't told you about it." : L". Nie mówiła ci o tym.");
+            item.detail = (en ? L"Something private - " : L"Coś prywatnego - ") + when + (en ? L". She hasn't told you about it." : L". Nie mówiła ci o tym.");
         } else {
             item.label = e.what;
             item.category = e.state == State::planned ? (en ? L"Her plan" : L"Jej plan") : e.state == State::fell_through ? (en ? L"Fell through" : L"Nie wyszło")
                                                                                                                           : (en ? L"What she did" : L"Co robiła");
             item.detail = when;
-            if (!e.with.empty()) item.detail += L" — " + e.with;
-            if (!e.where.empty()) item.detail += (e.with.empty() ? L" — " : L", ") + e.where;
+            if (!e.with.empty()) item.detail += L" - " + e.with;
+            if (!e.where.empty()) item.detail += (e.with.empty() ? L" - " : L", ") + e.where;
             item.detail += L": " + e.what;
-            if (e.hidden) item.detail += e.told ? (en ? L" · Private — she told you herself." : L" · Prywatne — sama ci powiedziała.")
-                                                : (en ? L" · Private — you looked; she doesn't know." : L" · Prywatne — ‹zajrzałeś|zajrzałaś›; ona o tym nie wie.");
+            if (e.hidden) item.detail += e.told ? (en ? L" · Private - she told you herself." : L" · Prywatne - sama ci powiedziała.")
+                                                : (en ? L" · Private - you looked; she doesn't know." : L" · Prywatne - ‹zajrzałeś|zajrzałaś›; ona o tym nie wie.");
         }
         out.push_back(std::move(item));
         ++episodes;

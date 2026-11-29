@@ -174,7 +174,7 @@ bool Launcher::actionEnabled(const Game& game) const {
     const Game& effective = resolved ? *resolved : game;
     // GOG / Epic account titles are installed, and Launchme-installed Epic titles started, by the
     // launcher itself (launch(): openGogInstall, openEpicInstall, startEpicGame), not through a
-    // URI action — those have none, yet the action works.
+    // URI action - those have none, yet the action works.
     if (effective.kind != GameKind::catalog && !effective.installed && (!effective.account_id.empty() || effective.installation.active()) &&
         ((effective.source == GameSource::gog && !gog_state_.account.empty()) || (effective.source == GameSource::epic && !epic_state_.account.empty()) ||
          (effective.source == GameSource::amazon && amazonConnected()) || (xboxOwnInstall(effective) && xboxConnected())))

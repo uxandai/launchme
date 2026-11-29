@@ -92,8 +92,9 @@ constexpr bool visible(Item entry, Rows options) {
     }
     if (options.detail_options || options.full) return (entry == Item::aurelia && options.aurelia) || (entry == Item::identify && options.identify) ||
         (entry == Item::steam_account && options.steam_account) ||
-        (entry == Item::plugin && options.plugins > 0) || entry == Item::artwork || entry == Item::retry || (entry == Item::launch && options.launch) ||
-        (entry == Item::compat && options.compat) || (entry == Item::shortcuts && options.shortcuts) || (entry == Item::saves && options.saves) ||
+        (entry == Item::plugin && options.plugins > 0) || entry == Item::artwork || (entry == Item::retry && options.detail_options && options.metadata) ||
+        (entry == Item::launch && options.launch) ||
+        (entry == Item::compat && options.compat) || (entry == Item::shortcuts && options.shortcuts) || (entry == Item::saves && options.detail_options && options.saves) ||
         (entry == Item::metadata && options.metadata) || (entry == Item::folder && options.folder) ||
         (entry == Item::hide && options.hide) || (entry == Item::exclude && options.exclude) || (entry == Item::uninstall && options.uninstall) ||
         (entry == Item::remove && options.remove);

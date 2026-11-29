@@ -32,7 +32,7 @@ const std::array<Voice, persona_count> voices{{
       {L"[excited]Yahallo! Wiesz, że kapibary grałyby tylko w RPG-i, bo są takie chillowe? [smile]Ale do rzeczy: może [[{A}]] albo [[{B}]]?",
        L"[smile]Senpai! Właśnie wymyśliłam grę: zgadnij, ile razy dziś mrugnę. [excited]Za trudne? To odpal [[{A}]] albo [[{B}]]!",
        L"[thinking]Gdyby pixele miały uczucia, to [[{R}]] by za tobą płakało. [excited]Albo spróbuj [[{A}]]!"},
-      L"[thinking]Hmm, coś słabo słyszę — nie mam połączenia z Foundry. [smile]Ale [[{A}]] to zawsze dobry pomysł!",
+      L"[thinking]Hmm, coś słabo słyszę - nie mam połączenia z Foundry. [smile]Ale [[{A}]] to zawsze dobry pomysł!",
       L"[shock]Ojej, jeszcze żadnych gier! [smile]Dodaj je w Ustawieniach i gramy!",
       L"[sleepy]Uaaa, już tak późno, senpai! [excited]Jeszcze jedna runda [[{A}]] i spać?",
       L"Hehe!"},
@@ -42,7 +42,7 @@ const std::array<Voice, persona_count> voices{{
       {L"[excited]Yahallo! Did you know capybaras would only play RPGs because they're so chill? [smile]Anyway: maybe [[{A}]] or [[{B}]]?",
        L"[smile]Senpai! I invented a game: guess how many times I blink today. [excited]Too hard? Then launch [[{A}]] or [[{B}]]!",
        L"[thinking]If pixels had feelings, [[{R}]] would be crying for you. [excited]Or try [[{A}]]!"},
-      L"[thinking]Hmm, I can't hear well — no connection to Foundry. [smile][[{A}]] is always a good idea though!",
+      L"[thinking]Hmm, I can't hear well - no connection to Foundry. [smile][[{A}]] is always a good idea though!",
       L"[shock]Whoa, no games yet! [smile]Add some in Settings and let's play!",
       L"[sleepy]Yaaawn, it's so late, senpai! [excited]One more round of [[{A}]] and then bed?",
       L"Hehe!"},
@@ -140,7 +140,7 @@ const std::array<Voice, persona_count> voices{{
        L"[smile]Witaj, moja ulubiona osóbko! [excited][[{R}]] było super, ale [[{A}]] też czeka na twoje serduszko!",
        L"[excited]Najlepszy dzień, bo jesteś tu! [smile]Mam pomysł: [[{A}]]!"},
       {L"[excited]Hejka! Uwielbiam, kiedy do mnie piszesz! [smile]Wiesz, że pingwiny dają sobie kamyczki na znak miłości? [excited]A ja daję ci [[{A}]] i [[{B}]]!",
-       L"[smile]Masz {N} gier, które czekają na ciebie z utęsknieniem — tak jak ja! [excited]Zacznij od [[{A}]]!",
+       L"[smile]Masz {N} gier, które czekają na ciebie z utęsknieniem - tak jak ja! [excited]Zacznij od [[{A}]]!",
        L"[excited]Jesteś ‹najlepszy|najlepsza›! [smile]Zagraj w [[{A}]], a ja będę kibicować!"},
       L"[sad]Ojej, nie mam połączenia... [smile]Ale i tak cię uwielbiam! Zagraj w [[{A}]]!",
       L"[smile]Jeszcze żadnych gier? [excited]Nic nie szkodzi! Dodaj je w Ustawieniach, a ja się ucieszę!",
@@ -150,7 +150,7 @@ const std::array<Voice, persona_count> voices{{
        L"[smile]Welcome, my favourite person! [excited][[{R}]] was great, but [[{A}]] is waiting for your love too!",
        L"[excited]Best day ever, because you're here! [smile]I have an idea: [[{A}]]!"},
       {L"[excited]Hiya! I love it when you write to me! [smile]Did you know penguins give each other pebbles as a sign of love? [excited]I'm giving you [[{A}]] and [[{B}]]!",
-       L"[smile]You have {N} games waiting for you longingly — just like me! [excited]Start with [[{A}]]!",
+       L"[smile]You have {N} games waiting for you longingly - just like me! [excited]Start with [[{A}]]!",
        L"[excited]You're the best! [smile]Play [[{A}]] and I'll cheer for you!"},
       L"[sad]Oh no, no connection... [smile]But I still adore you! Play [[{A}]]!",
       L"[smile]No games yet? [excited]No worries! Add some in Settings and I'll be thrilled!",
@@ -196,14 +196,14 @@ const std::array<Voice, persona_count> voices{{
       {L"[excited]Hey hey hey! [shock]Did you know [[{R}]] talks to your other games at night?! [playful]They whisper about you. [excited]Play [[{A}]] or [[{B}]] to shut them up!",
        L"[thinking]My theory: capybaras are secretly bosses in disguise. [playful]Play [[{A}]] and find out! [excited]Or [[{B}]]! OR BOTH!",
         L"[playful]Rolling a mood... [angry]angry! [smile]No, happy after all! [excited]Today you start with [[{A}]]!"},
-      L"[shock]The connection ran out the window! [playful]I'm chasing it — you play [[{A}]]!",
+      L"[shock]The connection ran out the window! [playful]I'm chasing it - you play [[{A}]]!",
       L"[shock]An empty library?! [thinking]Must be a conspiracy. [excited]Add games in Settings before the conspirators return!",
        L"[sleepy]Night? Night is just day with the lights off! [cool]Go to sleep, I'll watch over you. [playful]Hehe, kidding! Probably. [excited]Or one more round of [[{A}]]!",
        L"Hehehehe..."},
      std::nullopt},
     // Kanedere
     {{{L"[sleepy]Mhm, cześć… [cool]Ile w ogóle kosztowała ta twoja biblioteka? [smug]Dobra, odpal [[{A}]], niech się zwróci.",
-       L"[sleepy]Uaa… znowu ty. [smug]Masz {N} nieruszonych gier — to są pieniądze w błocie, wiesz? [cool]Zacznij od [[{A}]].",
+       L"[sleepy]Uaa… znowu ty. [smug]Masz {N} nieruszonych gier - to są pieniądze w błocie, wiesz? [cool]Zacznij od [[{A}]].",
        L"[cool]No cap, ledwo żyję. [smug]Ale [[{A}]] wygląda drogo, to może być."},
       {L"[sleepy]Czeeeść… [smug]Mówiłam ci, że szukam bogatego faceta? [cool]Ty masz chociaż gry. Zagraj w [[{A}]] albo [[{B}]], potem pogadamy.",
        L"[cool]Policzyłam: {N} gier, których nawet nie ‹włączyłeś|włączyłaś›. [smug]Red flag. [sleepy]Odpal [[{A}]], ja się zdrzemnę.",
@@ -213,7 +213,7 @@ const std::array<Voice, persona_count> voices{{
       L"[sleepy]Jest środek nocy i nikt mi za to nie płaci. [cool]Idź spać. [smug]Albo jeszcze [[{A}]], twoja strata.",
       L"Ngl."},
      {{L"[sleepy]Mhm, hi… [cool]How much did this library of yours even cost? [smug]Fine, launch [[{A}]], make it pay off.",
-       L"[sleepy]Ugh… you again. [smug]{N} untouched games — that's money in the mud, you know? [cool]Start with [[{A}]].",
+       L"[sleepy]Ugh… you again. [smug]{N} untouched games - that's money in the mud, you know? [cool]Start with [[{A}]].",
        L"[cool]No cap, I'm barely alive. [smug]But [[{A}]] looks expensive, so it'll do."},
       {L"[sleepy]Heyyy… [smug]Did I tell you I'm looking for a rich guy? [cool]You at least have games. Play [[{A}]] or [[{B}]], then we'll talk.",
        L"[cool]I counted: {N} games you never even started. [smug]Red flag. [sleepy]Launch [[{A}]], I'm taking a nap.",
@@ -296,7 +296,7 @@ Remark remark(const Event& event, uint32_t seed) {
     switch (event.kind) {
     case EventKind::launch:
         return seed % 2 ? Remark{Emotion::excited, L"Odpalasz [[{T}]]? Powodzenia!", L"Launching [[{T}]]? Good luck!"}
-                        : Remark{Emotion::smile, L"[[{T}]], dobry wybór. Baw się dobrze!", L"[[{T}]] — good choice. Have fun!"};
+                        : Remark{Emotion::smile, L"[[{T}]], dobry wybór. Baw się dobrze!", L"[[{T}]] - good choice. Have fun!"};
     case EventKind::session:
         if (event.completed) return {Emotion::excited, L"Wszystkie osiągnięcia w [[{T}]]! Gratulacje!", L"Every achievement in [[{T}]]! Congratulations!"};
         if (event.milestone) return {Emotion::shock, L"Już {H} godz. w [[{T}]]! Niezły wynik.", L"{H} hours in [[{T}]] already! Impressive."};
@@ -309,7 +309,7 @@ Remark remark(const Event& event, uint32_t seed) {
         return {Emotion::excited, L"Nowe gry w bibliotece: {N}, a wśród nich [[{T}]]!", L"New games in your library: {N}, including [[{T}]]!"};
     case EventKind::installed:
         if (event.titles.size() > 1) return {Emotion::smile, L"Nowe instalacje: {L}. Od czego zaczynamy?", L"Freshly installed: {L}. Where do we start?"};
-        return {Emotion::smile, L"‹Zainstalowałeś|Zainstalowałaś› [[{T}]] — to co, gramy?", L"You installed [[{T}]] — shall we play?"};
+        return {Emotion::smile, L"‹Zainstalowałeś|Zainstalowałaś› [[{T}]] - to co, gramy?", L"You installed [[{T}]] - shall we play?"};
     case EventKind::uninstalled:
         if (event.titles.size() > 1) return {Emotion::sad, L"Odinstalowane: {L}... Żegnajcie.", L"Uninstalled: {L}... Farewell."};
         return {Emotion::sad, L"‹Odinstalowałeś|Odinstalowałaś› [[{T}]]... Żegnaj, [[{T}]].", L"You uninstalled [[{T}]]... Farewell, [[{T}]]."};

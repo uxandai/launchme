@@ -216,7 +216,7 @@ int LauncherUiTest::profilePage(HWND window) {
     if (!capture(L"desktop-meta-playtime.png")) return 9741;
     meta.focus = static_cast<int>(desktop_ui::MetaItem::playtime); meta.fields[7] = L"zła"; meta.caret = 3;
     app.desktopMetaActivate(static_cast<int>(desktop_ui::MetaItem::save));
-    if (!meta.open || app.notifications_.empty()) return 9742; // Not a time: it says so and stays.
+    if (!meta.open || meta.error.empty()) return 9742; // Not a time: inline error, stays open.
     meta.fields[7] = L"10:30";
     app.desktopMetaActivate(static_cast<int>(desktop_ui::MetaItem::save));
     if (meta.open || app.gamePlaytime(minecraft, std::nullopt) != 630u) return 9743;

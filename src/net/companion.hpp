@@ -45,7 +45,7 @@ enum class RelationStyle { balanced, traditional, casual };
 enum class RelationRole { auto_role, friend_role, coworker, romantic, secret_romance };
 enum class RelationStance { open, dilemma, distanced, broken };
 // Who she talks with (Settings → Asystent; companion_person.hpp words and personalizes it): how
-// he or she wants to be called and his or her gender — never "the player" in her prompts.
+// he or she wants to be called and his or her gender - never "the player" in her prompts.
 struct Person {
     Gender gender = Gender::unknown;
     std::wstring name; // A name or a nickname; empty: unknown.
@@ -217,7 +217,7 @@ struct Turn { bool user = true; std::wstring text; };
 struct Guest { Look look{}; Persona persona = Persona::yandere; };
 // Her curiosity after the player's message (companion_mind.hpp CuriousAct): she asks back because
 // she is not sure she understood him (clarify), she carries the talk on herself with a curious
-// question or a thread of her own (lead), or — when he opens up — she gives back in her own words
+// question or a thread of her own (lead), or - when he opens up - she gives back in her own words
 // what she heard and the feeling in it (reflect: active listening).
 enum class CuriousMove { none, clarify, lead, reflect };
 // What a lead may bring back instead of a new thread: a question she set aside, how something in
@@ -280,7 +280,7 @@ struct PromptExtras {
     // This reply's curiosity (mind::curiosityUrge; alone in the chat only): ask back (clarify),
     // carry the talk on (lead) or reflect what he said (reflect); `curiosity_why`: what prompted it,
     // worded; `curiosity_deeper`: lead by digging into what he just said (else he closed the topic: a
-    // thread of her own); `curiosity_gentle`: he is down or opened up — softly, no questioning;
+    // thread of her own); `curiosity_gentle`: he is down or opened up - softly, no questioning;
     // `curiosity_carry`: what the lead may bring back instead (its kind, worded; question when unset).
     CuriousMove curiosity = CuriousMove::none;
     std::wstring curiosity_why, curiosity_carry;
@@ -288,7 +288,7 @@ struct PromptExtras {
     bool curiosity_deeper = false, curiosity_gentle = false;
     // A few messages before her break (natural closing): she may signal it's winding down, not end it.
     bool pre_closing = false;
-    // The real weather where she is (companion_weather.hpp text), already worded; empty: unknown —
+    // The real weather where she is (companion_weather.hpp text), already worded; empty: unknown -
     // then her city's usual sights and sounds stand in, never a made-up forecast.
     std::wstring weather;
     uint64_t utc = 0; // Unix seconds now: her own local time where she lives (0: not told).
@@ -317,7 +317,7 @@ enum class GuestMoment { drop_in, called, leave, dismissed, gone };
 // The hidden turn telling the model about it (after the player's message, or on its own).
 std::wstring guestKickoff(GuestMoment moment, Look host, Look guest, bool english);
 // The hidden turn when she sends the player her photo (companion_photos): what it shows (its <stem>.txt),
-// so she says something about it in character — and remembers it if the player asks.
+// so she says something about it in character - and remembers it if the player asks.
 std::wstring photoKickoff(std::wstring_view description, bool english);
 
 // Her tools for one request (companion_tools.hpp): their declarations and who answers a call.

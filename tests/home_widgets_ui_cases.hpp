@@ -62,7 +62,7 @@ int LauncherUiTest::homeWidgets(HWND window) {
     app.onLibrary(std::move(library));
     layout(AppSettings::HomeLayout::shelves);
 
-    // Default home: unchanged — her tile atop the right column, Glance under it.
+    // Default home: unchanged - her tile atop the right column, Glance under it.
     {
         const auto spots = app.homeWidgetSpots();
         if (app.homeWidgets() != Placement::column || !spots.glance || !spots.companion ||

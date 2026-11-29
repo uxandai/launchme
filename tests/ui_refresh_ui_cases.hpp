@@ -132,6 +132,9 @@ int LauncherUiTest::uiRefresh(HWND window) {
         const auto sleep = geometry.row(2);
         if (geometry.hit(sleep.left + 10, (sleep.top + sleep.bottom) * 0.5f) != 2) return 7741;
         if (!capture(L"refresh-power.png")) return 7742;
+        // Destructive power actions require two clicks (confirmation on first click).
+        app.click((sleep.left + 10) * view.scale, (sleep.top + sleep.bottom) * 0.5f * view.scale, false);
+        if (!app.powerMenuOpen() || !requested.empty()) return 7743;
         app.click((sleep.left + 10) * view.scale, (sleep.top + sleep.bottom) * 0.5f * view.scale, false);
         if (app.powerMenuOpen() || requested != std::vector<PowerAction>{PowerAction::sleep}) return 7743;
     }

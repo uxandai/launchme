@@ -1,5 +1,5 @@
 // A guest in her chat: another companion for a while (CompanionGuest). The player calls one from
-// the chat's "…" menu — she stays until sent off with "Pożegnaj" — or, once a day, one drops in by
+// the chat's "…" menu - she stays until sent off with "Pożegnaj" - or, once a day, one drops in by
 // herself after the player's 4th–6th message and runs off again two or three messages later (or
 // after a long quiet). Meanwhile the model writes both of them, each message signed with a name
 // (companion::lines); the guest stands behind the host, smaller, and both shrink to fit

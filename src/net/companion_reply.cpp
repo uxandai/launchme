@@ -294,7 +294,7 @@ size_t trailingQuestion(std::wstring_view text) {
 }
 
 // Her last message ends with a question after something else: the question becomes a message of
-// its own, the way people write in a messenger (the answer, then — as its own bubble — the
+// its own, the way people write in a messenger (the answer, then - as its own bubble - the
 // question back). Its feeling, game mentions and voice cues follow it.
 void splitTrailingQuestion(std::vector<Line>& out) {
     if (out.empty()) return;
@@ -334,7 +334,7 @@ std::vector<Line> lines(std::wstring_view raw, Look host, std::optional<Look> gu
         if (end == std::wstring::npos) end = text.size();
         auto line = trim(std::wstring_view(text).substr(start, end - start));
         start = end + 1;
-        // "- Akane:", "**Akane**:", "[smug] Akane:" — the name signs the message; a leading tag stays with it.
+        // "- Akane:", "**Akane**:", "[smug] Akane:" - the name signs the message; a leading tag stays with it.
         std::wstring_view rest = line;
         while (!rest.empty() && (rest.front() == L'-' || rest.front() == L'*' || rest.front() == L'•' || rest.front() == L' ')) rest.remove_prefix(1);
         std::wstring lead;

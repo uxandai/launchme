@@ -38,6 +38,7 @@ set(LAUNCHME_APP_SOURCES
     src/app/launch_scripts.cpp
     src/app/game_mods.cpp
     src/app/game_mods_panel.cpp
+    src/app/game_properties.cpp
     src/app/nfc.cpp
     src/app/game_launch.cpp
     src/app/pointer.cpp

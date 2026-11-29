@@ -318,7 +318,7 @@ void Launcher::steamGameRows() {
     }
     Row options{Id::steam_game_options, Control::text, tr(L"Opcje uruchamiania Steama"),
         tr(L"Cała linia, jak we właściwościach gry w Steamie: zmienne i polecenia przed %command%, argumenty gry po nim."),
-        launch.empty() ? std::wstring(L"—") : wide(launch)};
+        launch.empty() ? std::wstring(L"-") : wide(launch)};
     options.lines = 3;
     settings_rows_.push_back(std::move(options));
 }

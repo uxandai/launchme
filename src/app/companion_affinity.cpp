@@ -141,11 +141,11 @@ void Launcher::companionLevelUp(companion::Look look, int from, int level) {
         // Subtle and natural: only when a whole stage threshold is crossed or an outfit unlocks,
         // and never mentioning numbers or "levels" out loud.
         if (stage_crossed || !unlocked.empty()) {
-            std::wstring note = en ? L"(Subtle inner shift: you feel a little closer and more at ease with ‹him|her|them› now — let a touch more warmth show in your tone, as far as your stage goes, but NEVER mention levels, points or 'leveling up' out loud.)"
-                                   : L"(Subtelna zmiana w tobie: czujesz, że znasz ‹go|ją› trochę lepiej i jest ci przy ‹nim|niej› swobodniej — niech w twoim tonie pojawi się odrobina więcej ciepła, na miarę waszego etapu, ale NIGDY nie wspominaj na głos o żadnych poziomach, punktach ani awansie relacji.)";
+            std::wstring note = en ? L"(Subtle inner shift: you feel a little closer and more at ease with ‹him|her|them› now - let a touch more warmth show in your tone, as far as your stage goes, but NEVER mention levels, points or 'leveling up' out loud.)"
+                                   : L"(Subtelna zmiana w tobie: czujesz, że znasz ‹go|ją› trochę lepiej i jest ci przy ‹nim|niej› swobodniej - niech w twoim tonie pojawi się odrobina więcej ciepła, na miarę waszego etapu, ale NIGDY nie wspominaj na głos o żadnych poziomach, punktach ani awansie relacji.)";
             if (!unlocked.empty())
-                note += en ? L" (You also feel like wearing your outfit soon: " + unlocked.front() + L" — you may mention it casually as clothes from your wardrobe, never as an 'unlock'.)"
-                           : L" (Masz też ochotę założyć niedługo swój strój: " + unlocked.front() + L" — możesz o nim lekko napomknąć jak o ciuchu z szafy, nigdy o „odblokowaniu”.)";
+                note += en ? L" (You also feel like wearing your outfit soon: " + unlocked.front() + L" - you may mention it casually as clothes from your wardrobe, never as an 'unlock'.)"
+                           : L" (Masz też ochotę założyć niedługo swój strój: " + unlocked.front() + L" - możesz o nim lekko napomknąć jak o ciuchu z szafy, nigdy o „odblokowaniu”.)";
             companion_.turns.push_back({true, std::move(note)});
         }
     } else if (stage_crossed || !unlocked.empty()) {
@@ -183,7 +183,7 @@ void Launcher::companionBoundary() {
     std::wstring title = companion::name(look) + std::wstring(L" · ") + (red ? tr(L"Czerwona kartka") : tr(L"Żółta kartka"));
     if (booked.lost) title += L" · \u2212" + std::to_wstring(booked.lost) + L" " + tr(L"pkt sympatii");
     showNotification(NotificationKind::launch, std::move(title),
-                     red ? tr(L"Znowu przesadzasz — jest wobec ciebie chłodniejsza") : tr(L"Za mocno się spoufalasz — następnym razem kosztuje sympatię"));
+                     red ? tr(L"Znowu przesadzasz - jest wobec ciebie chłodniejsza") : tr(L"Za mocno się spoufalasz - następnym razem kosztuje sympatię"));
     audio_.context();
 }
 
@@ -256,13 +256,13 @@ void Launcher::companionRelationshipShift(const companion::Reply& reply) {
         const wchar_t* sub = tr(L"Waha się między dotychczasową granicą a uczuciami");
         if (*reply.stance_change == companion::RelationStance::distanced) {
             head = tr(L"Złapała dystans");
-            sub = tr(L"Wycofała się o krok — potrzebuje czasu i spokoju");
+            sub = tr(L"Wycofała się o krok - potrzebuje czasu i spokoju");
         } else if (*reply.stance_change == companion::RelationStance::broken) {
             head = tr(L"Przełamanie granicy!");
             sub = tr(L"Dotychczasowa bariera między wami pękła");
         } else if (*reply.stance_change == companion::RelationStance::open) {
             head = tr(L"Znów się otwiera");
-            sub = tr(L"Dystans minął — znów czuje się przy tobie swobodnie");
+            sub = tr(L"Dystans minął - znów czuje się przy tobie swobodnie");
         }
         showNotification(NotificationKind::launch, companion::name(look) + std::wstring(L" · ") + head, sub);
         if (settings_.companion_memory && companion_.persist) {

@@ -349,6 +349,7 @@ struct ViewContext {
     const desktop_ui::MetaView* tv_meta = nullptr; // Tryb TV: Edytuj metadane (the desktop dialog, on the TV canvas).
     const custom_game_ui::State* custom_editor = nullptr; // Settings → Library add/edit panel.
     ImageBytes custom_poster; // Its poster beside the fields (custom_game_ui::State::poster says why there is none).
+    std::array<ImageBytes, 4> props_art; // Unified Game Properties → Grafika: cover, poster, hero, logo previews.
     ImageBytes meta_poster;   // Edytuj metadane: the game's poster (else its cover) beside the fields.
     bool meta_shown = false;  // Edytuj metadane is drawn (open or fading away), in Tryb TV or the window.
     float meta_motion = 1, editor_motion = 1; // Edytuj metadane's and Dodaj / Edytuj grę's entrance and exit, 0..1.

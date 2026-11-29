@@ -636,7 +636,7 @@ public:
                 app.settingsActivate();
                 return true;
             };
-            for (const auto page : {Page::home_rows, Page::library_visibility, Page::library_views, Page::launching, Page::save_games})
+            for (const auto page : {Page::home_rows, Page::library_visibility, Page::library_views})
                 if (tileOf(page) < 0) return 7001;
             for (const auto id : {Id::collections_open, Id::updated_row, Id::studio_publishers, Id::uninstalled, Id::accept_action, Id::default_view_console})
                 if (rowOf(id) >= 0) return 7570;
@@ -1329,15 +1329,16 @@ public:
         dispatched.clear();
         app.openContextMenu();
         if (!app.pluginContext(crop_game).empty() || context_menu::item(1, app.menuRows()) != context_menu::Item::details) return 128;
-        // Kolekcje third, after Graj and Szczegóły: the game's own collections, ticked, in their dialog.
-        if (context_menu::item(2, app.menuRows()) != context_menu::Item::collections) return 2943;
-        app.menu_selected_ = 2; app.menuAccept();
+        // Ulubione third, Kolekcje fourth, after Graj and Szczegóły: the game's own collections, ticked, in their dialog.
+        if (context_menu::item(2, app.menuRows()) != context_menu::Item::favorite ||
+            context_menu::item(3, app.menuRows()) != context_menu::Item::collections) return 2943;
+        app.menu_selected_ = 3; app.menuAccept();
         if (app.menu_open_ || !app.libraryDialogOpen() || app.library_dialog_.page != library_manager_ui::Page::membership ||
             gameKey(app.library_dialog_.game) != gameKey(crop_game)) return 2944;
         app.back();
         if (app.libraryDialogOpen()) return 2944;
         app.openContextMenu();
-        app.menuMove(10);
+        app.menuMove(30);
         // Every option at once (no Więcej opcji), Odinstaluj among them for an installed Steam game.
         const auto own_rows = app.menuRows();
         if (!own_rows.full || own_rows.uninstall != app.canUninstall(app.cards_[app.selected_].game) ||
@@ -2048,9 +2049,10 @@ int LauncherUiTest::quickResume(HWND window) {
     if (app.sessionState(first) != SessionState::running || app.actionLabel(first) != L"Wróć") return 303;
     app.openContextMenu();
     const auto live = app.menuRows();
-    // A running game: Wróć, Wstrzymaj, Zamknij grę, Szczegóły, then its other options (never Odinstaluj or Usuń z ostatnio granych).
+    // A running game: Wróć, Wstrzymaj, Zamknij grę, Szczegóły, Ulubione, Kolekcje, then its other options (never Odinstaluj or Usuń z ostatnio granych).
     if (!live.suspend || context_menu::item(1, live) != context_menu::Item::suspend || context_menu::item(2, live) != context_menu::Item::close ||
-        context_menu::item(3, live) != context_menu::Item::details || context_menu::item(4, live) != context_menu::Item::collections ||
+        context_menu::item(3, live) != context_menu::Item::details || context_menu::item(4, live) != context_menu::Item::favorite ||
+        context_menu::item(5, live) != context_menu::Item::collections ||
         context_menu::row(context_menu::Item::uninstall, live) != -1 || context_menu::row(context_menu::Item::forget_recent, live) != -1 ||
         context_menu::row(context_menu::Item::more, live) != -1) return 304;
     if (!capture(L"quick-resume-running.png")) return 305;
@@ -2126,7 +2128,7 @@ int LauncherUiTest::quickResume(HWND window) {
     if (::sessionState(next.game_sessions_, "steam:3001") != SessionState::frozen || next.game_sessions_.size() != 1) return 320;
     log.clear();
     next.openSettings();
-    next.settings_state_.selectCategory(static_cast<int>(settings_ui::Category::system));
+    next.settings_state_.selectCategory(static_cast<int>(settings_ui::Category::controllers));
     next.buildSettingsRows();
     {
         const auto resume_row = std::find_if(next.settings_rows_.begin(), next.settings_rows_.end(),
@@ -2216,10 +2218,14 @@ int LauncherUiTest::power(HWND window) {
     if (app.power_items_.front() != power_menu::Item::tv_mode || app.power_items_[1] != power_menu::Item::exit || app.power_menu_ != 0) return 401;
     if (std::wstring(power_menu::label(power_menu::Item::tv_mode)) != L"Wyjdź z trybu TV" ||
         std::wstring(power_menu::label(power_menu::Item::tv_mode, true)) != L"Przejdź do trybu TV") return 401;
-    app.powerMenuKey(VK_DOWN, false); app.powerMenuKey(VK_DOWN, false); app.powerMenuKey(VK_DOWN, false); app.powerMenuKey(VK_RETURN, false);
+    app.powerMenuKey(VK_DOWN, false); app.powerMenuKey(VK_DOWN, false); app.powerMenuKey(VK_DOWN, false);
+    // Destructive power actions confirm on first press and execute on second.
+    app.powerMenuKey(VK_RETURN, false);
+    if (!app.powerMenuOpen() || !requested.empty()) return 402;
+    app.powerMenuKey(VK_RETURN, false);
     if (app.powerMenuOpen() || requested != std::vector<PowerAction>{PowerAction::restart}) return 402;
     // A refused command becomes a notification, not a silent no-op.
-    app.openPowerMenu(); app.power_menu_ = 4; app.powerMenuAccept();
+    app.openPowerMenu(); app.power_menu_ = 4; app.powerMenuAccept(); app.powerMenuAccept();
     if (requested.back() != PowerAction::shutdown || app.notifications_.empty()) return 403;
     // Esc cancels; "Zamknij launcher" uses the normal WM_CLOSE path.
     app.openPowerMenu(); app.powerMenuKey(VK_ESCAPE, false);
@@ -2322,8 +2328,7 @@ int LauncherUiTest::language(HWND window) {
     const auto* language_row = english_row(settings_ui::Id::language);
     if (app.settings_rows_.size() < 2 || !language_row || language_row->title != L"Language" || language_row->value != L"English" ||
         app.settings_rows_[0].id != settings_ui::Id::update || app.settings_rows_[0].section != L"Updates" || app.settings_rows_[0].value != L"Check now" ||
-        !english_row(settings_ui::Id::windowed) || english_row(settings_ui::Id::windowed)->title != L"TV mode in a window" ||
-        english_row(settings_ui::Id::windowed)->section != L"Window and language" ||
+        language_row->section != L"Window and language" ||
         app.settings_rows_.size() < 2 || app.settings_rows_[app.settings_rows_.size() - 2].title != L"Walkthrough" ||
         app.settings_rows_[app.settings_rows_.size() - 2].value != L"Show" ||
         app.settings_rows_.back().id != settings_ui::Id::discord || app.settings_rows_.back().title != L"Discord" || app.settings_rows_.back().value != L"Open" ||
@@ -2417,10 +2422,9 @@ int LauncherUiTest::language(HWND window) {
     if (!choose(1)) return 515;
     // Aurelia adds a section: assert the language/window rows by identity, not ordinal.
     const auto* polish_language = english_row(settings_ui::Id::language);
-    const auto* polish_window = english_row(settings_ui::Id::windowed);
-    if (i18n::language() != i18n::Language::pl || !polish_language || !polish_window ||
+    if (i18n::language() != i18n::Language::pl || !polish_language ||
         app.settings_rows_[0].section != L"Aktualizacje" || app.settings_rows_[0].value != L"Sprawdź teraz" ||
-        polish_window->section != L"Okno i język" || polish_window->title != L"Tryb TV w oknie" ||
+        polish_language->section != L"Okno i język" || polish_language->title != L"Język" ||
         app.categories_[0].title != L"Ostatnio grane" || stand_in() != L"Ładowanie nazwy…" ||
         app.actionLabel(app.installed_library_[0]) != L"Graj") return 516;
     // "Systemowy" follows the Windows display language.

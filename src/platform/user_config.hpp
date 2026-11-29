@@ -82,7 +82,7 @@ struct AppSettings {
     // installed anywhere Launchme looks); empty: only the ones found on their own.
     std::filesystem::path multimc_path;
     float music_volume = 0.075f;
-    int music_theme = 1; // An index of music_themes.hpp (saved by its id); 1: Launchme — Horizons.
+    int music_theme = 1; // An index of music_themes.hpp (saved by its id); 1: Launchme - Horizons.
     // Settings → Dźwięk → "Folder dźwięków": its audio files can be picked by name. music_file /
     // boot_file (a file name in that folder) win over music_theme / boot_sound while the folder
     // still holds them; otherwise the built-in choice plays.
@@ -153,7 +153,7 @@ struct AppSettings {
     bool companion_gamification = true;
     // Who she talks with (src/net/companion_person.hpp): the name or nickname she may call you by
     // (empty: she doesn't know it yet) and your gender (auto: what she learns from the chat), so she
-    // says "on"/"ona" — never "the player".
+    // says "on"/"ona" - never "the player".
     std::wstring companion_user_name;
     enum class CompanionUserGender { automatic, male, female };
     CompanionUserGender companion_user_gender = CompanionUserGender::automatic;
@@ -175,7 +175,7 @@ struct AppSettings {
     std::wstring companion_ollama_host;                 // Empty: OLLAMA_HOST or http://127.0.0.1:11434.
     bool companion_model_info = false;                  // The model's name in her chat header (hidden by default).
     companion::ReplyLength companion_reply_length = companion::ReplyLength::full; // Visible chat reply length; applied on the next request.
-    // "Pisze…" as in a messenger: no streamed words or typewriter — the typing dots while she writes,
+    // "Pisze…" as in a messenger: no streamed words or typewriter - the typing dots while she writes,
     // then each message appears whole (its typing time grows with its length).
     bool companion_typing = false;
     // The real weather where she is (Open-Meteo, no key; only her city goes out): on by default.

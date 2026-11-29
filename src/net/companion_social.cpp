@@ -325,7 +325,7 @@ std::wstring State::prompt(uint64_t now, bool english) const {
         if (it->status == CommitmentStatus::done || it->status == CommitmentStatus::cancelled || it->status == CommitmentStatus::declined) continue;
         out += L"#" + text_encoding::wideLenient(it->id) + L" " + it->text + L" [" + text_encoding::wideLenient(std::string(commitment_names[static_cast<size_t>(it->status)])) +
             (it->due ? L", UTC " + utc(it->due) : (english ? L", date not agreed" : L", termin nieuzgodniony")) +
-            (it->due && it->due <= now ? (english ? L", date passed — outcome unknown" : L", termin minął — wynik nieznany") : L"") + L"]\n";
+            (it->due && it->due <= now ? (english ? L", date passed - outcome unknown" : L", termin minął - wynik nieznany") : L"") + L"]\n";
         ++shown;
     }
     if (out.size() > 1800) out.resize(1800);

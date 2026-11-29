@@ -116,22 +116,22 @@ inline std::wstring begin(State& state, std::string_view look, uint64_t now, boo
         const auto other = name(rival);
         std::wstring feel;
         switch (closeness.jealousy) {
-        case 0: feel = english ? L"You don't mind at all — at most you are curious how it went." : L"Wcale ci to nie przeszkadza — najwyżej ciekawi cię, jak było."; break;
-        case 1: feel = english ? L"You may tease ‹him|her|them› about it once, with a theatrical, playful jealousy — no real hurt." : L"Możesz raz ‹go|ją› o to zaczepić z teatralną, żartobliwą zazdrością — bez prawdziwej urazy."; break;
-        case 3: feel = english ? L"It stung a little — let real jealousy show once, your way, without a scene." : L"Trochę cię to ukłuło — okaż raz prawdziwą zazdrość, po swojemu, bez scen."; break;
+        case 0: feel = english ? L"You don't mind at all - at most you are curious how it went." : L"Wcale ci to nie przeszkadza - najwyżej ciekawi cię, jak było."; break;
+        case 1: feel = english ? L"You may tease ‹him|her|them› about it once, with a theatrical, playful jealousy - no real hurt." : L"Możesz raz ‹go|ją› o to zaczepić z teatralną, żartobliwą zazdrością - bez prawdziwej urazy."; break;
+        case 3: feel = english ? L"It stung a little - let real jealousy show once, your way, without a scene." : L"Trochę cię to ukłuło - okaż raz prawdziwą zazdrość, po swojemu, bez scen."; break;
         default: feel = english ? L"Let a little jealousy show once, lightly and in your own way." : L"Okaż raz odrobinę zazdrości, lekko i po swojemu."; break;
         }
         out += english ? L"\n(How you feel as this conversation starts: since your last talk ‹he|she|they› chatted with " + other +
-                             L", another of the launcher's companions — you noticed. " + feel + L")"
+                             L", another of the launcher's companions - you noticed. " + feel + L")"
                        : L"\n(Jak się czujesz na starcie tej rozmowy: od waszej ostatniej rozmowy ‹gadał|gadała› z " + other +
-                             L" — inną towarzyszką launchera — i zauważyłaś to. " + feel + L")";
+                             L" - inną towarzyszką launchera - i zauważyłaś to. " + feel + L")";
     } else if (last && now >= last + missed_after && closeness.stage >= 1) {
         // A light flirt notices the absence; from flirting on she missed him a little; from friends on, really.
         if (closeness.stage == 1)
             out += english ? L"\n(How you feel as this conversation starts: ‹he hasn't|she hasn't|they haven't› written for " + days +
-                                 L" days — you noticed and you are glad ‹he is|she is|they are› back; mention it once at most, lightly, without longing.)"
+                                 L" days - you noticed and you are glad ‹he is|she is|they are› back; mention it once at most, lightly, without longing.)"
                            : L"\n(Jak się czujesz na starcie tej rozmowy: nie ‹pisał|pisała› od " + days +
-                                 L" dni — zauważyłaś to i cieszysz się, że ‹wrócił|wróciła›; najwyżej raz o tym lekko wspomnij, bez tęsknoty.)";
+                                 L" dni - zauważyłaś to i cieszysz się, że ‹wrócił|wróciła›; najwyżej raz o tym lekko wspomnij, bez tęsknoty.)";
         else if (closeness.stage == 2)
             out += english ? L"\n(How you feel as this conversation starts: ‹he hasn't|she hasn't|they haven't› talked with you for " + days +
                                  L" days and you missed ‹him|her|them› a little. Show it once, lightly and playfully, without reproach.)"
@@ -157,13 +157,13 @@ inline std::wstring begin(State& state, std::string_view look, uint64_t now, boo
         out += english ? L"\n(‹He|She|They› recently played [[" + pleased->title + L"]], the game you suggested to ‹him|her|them›. You're pleased; you may mention it once, in your own way.)"
                        : L"\n(‹Zagrał|Zagrała› niedawno w [[" + pleased->title + L"]], grę, którą ‹mu|jej› poleciłaś. Cieszy cię to; możesz raz o tym wspomnieć, po swojemu.)";
     else if (late)
-        out += english ? L"\n(‹He was|She was|They were› gaming late into the night recently. You're a little worried; you may bring it up once, gently and in your own way — no lecture.)"
-                       : L"\n(Niedawno ‹grał|grała› do późna w nocy. Trochę się martwisz; możesz raz o tym wspomnieć, łagodnie i po swojemu — bez kazań.)";
+        out += english ? L"\n(‹He was|She was|They were› gaming late into the night recently. You're a little worried; you may bring it up once, gently and in your own way - no lecture.)"
+                       : L"\n(Niedawno ‹grał|grała› do późna w nocy. Trochę się martwisz; możesz raz o tym wspomnieć, łagodnie i po swojemu - bez kazań.)";
     if (duo)
         out += english ? L"\n(You recently dropped into the chat while ‹he was|she was|they were› talking with " + duo->title +
-                             L" — you remember that three-way conversation and may refer to it once, in character.)"
+                             L" - you remember that three-way conversation and may refer to it once, in character.)"
                        : L"\n(Niedawno wpadłaś do czatu, gdy ‹rozmawiał|rozmawiała› z " + duo->title +
-                             L" — pamiętasz tamtą rozmowę we trójkę i możesz raz do niej nawiązać, w swoim charakterze.)";
+                             L" - pamiętasz tamtą rozmowę we trójkę i możesz raz do niej nawiązać, w swoim charakterze.)";
     std::erase_if(state.notes, [&](const Note& note) { return note.look == look || now > note.at + note_life; });
     state.talked[std::string(look)] = now;
     return out;

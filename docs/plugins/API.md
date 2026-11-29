@@ -70,7 +70,7 @@ language or plugin version has its own response identity.
 
 ### Library snapshot
 
-A manifest with `"library": true` receives `params.library` with `command` and `widget` — an array
+A manifest with `"library": true` receives `params.library` with `command` and `widget` - an array
 of DTOs in the `game` format from the example. It contains public games, including uninstalled ones;
 without hidden/private entries, account tokens, disk paths or personal data.
 `shortcut: true` denotes a non-Steam shortcut/emulation. `appId` is a Steam identifier
@@ -357,7 +357,7 @@ Optional page fields (added in v1; older plugins do not need them):
   `command` with `params.query` (up to 100 characters). `query` is the text shown in the field.
   Backspace in an empty field acts like Esc/B.
 - `back`: a command (same format as an item's `command`) sent instead of leaving the view via
-  Esc/B, the Back button or Backspace in an empty field — one level up within the plugin.
+  Esc/B, the Back button or Backspace in an empty field - one level up within the plugin.
   Without this field, Esc/B closes the view as before.
 - `dialog: true`: a centered decision panel. Navigation, scrolling and hit-testing use
   the panel's geometry; `back` lets the user skip optional choices without cancelling the download.

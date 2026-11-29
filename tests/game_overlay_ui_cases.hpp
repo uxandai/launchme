@@ -441,7 +441,7 @@ int LauncherUiTest::gameOverlay(HWND window) {
         app.settings_.game_fps = true; app.settings_.fps_limiter = true; app.settings_.fps_limit = 60; app.settings_.fps_graph = true;
         app.overlay_snapshot_ = snapshot;
         app.screen_ = ScreenMode::settings;
-        app.settings_state_.selectCategory(static_cast<int>(settings_ui::Category::system));
+        app.settings_state_.selectCategory(static_cast<int>(settings_ui::Category::controllers));
         app.buildSettingsRows();
         if (!app.revealSetting(Id::fps_limiter) || !app.settings_state_.at(settings_ui::Page::fps_limiter)) return 1994;
         const auto find = [&](Id id) { return std::find_if(app.settings_rows_.begin(), app.settings_rows_.end(), [&](const auto& row) { return row.id == id; }); };

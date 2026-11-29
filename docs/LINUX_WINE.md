@@ -137,10 +137,10 @@ most once a minute; a failed or rate-limited answer returns the cached list as `
 | `proton-cachyos` | CachyOS/proton-cachyos | `-x86_64_v3.tar.xz` on x86-64-v3 CPUs, else `-x86_64.tar.xz` | `.sha512sum` |
 | `wine-staging-tkg-kron4ek` | Kron4ek/Wine-Builds | `wine-<v>-staging-tkg-amd64-wow64.tar.xz` | `sha256sums.txt` |
 | `wine-kron4ek` | Kron4ek/Wine-Builds | `wine-<v>-amd64-wow64.tar.xz` | `sha256sums.txt` |
-| `dxvk` | doitsujin/dxvk | `dxvk-<v>.tar.gz` | — |
-| `vkd3d-proton` | HansKristian-Work/vkd3d-proton | `vkd3d-proton-<v>.tar.zst` | — |
-| `dxvk-nvapi` | jp7677/dxvk-nvapi | `dxvk-nvapi-v<v>.tar.gz` | — |
-| `umu-launcher` | Open-Wine-Components/umu-launcher | `umu-launcher-<v>-zipapp.tar` | — |
+| `dxvk` | doitsujin/dxvk | `dxvk-<v>.tar.gz` | - |
+| `vkd3d-proton` | HansKristian-Work/vkd3d-proton | `vkd3d-proton-<v>.tar.zst` | - |
+| `dxvk-nvapi` | jp7677/dxvk-nvapi | `dxvk-nvapi-v<v>.tar.gz` | - |
+| `umu-launcher` | Open-Wine-Components/umu-launcher | `umu-launcher-<v>-zipapp.tar` | - |
 
 Wine-GE is deprecated (replaced by GE-Proton through umu) and not offered. Drafts and prereleases
 are skipped; download URLs must be `https://github.com/` (redirects only to `*.githubusercontent.com`).

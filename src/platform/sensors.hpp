@@ -47,9 +47,9 @@ std::optional<int> hottest(std::span<const std::optional<int>> values);
 bool parseAfterburner(const void* memory, size_t size, Reading& reading);
 // Opens the mapping, if Afterburner is running, and merges what it knows into `reading`. Windows; elsewhere false.
 bool readAfterburner(Reading& reading);
-// "54 °C", or "—" for no reading.
+// "54 °C", or "-" for no reading.
 std::wstring format(std::optional<int> celsius);
-// "5.1 / 8 GB" (MB in, one decimal below 10 GB, none above), or "—" without both numbers.
+// "5.1 / 8 GB" (MB in, one decimal below 10 GB, none above), or "-" without both numbers.
 std::wstring formatMemory(std::optional<int> used_mb, std::optional<int> total_mb);
 
 // Linux: the CPU package (Tdie/Tctl, "Package id N"; ACPI thermal zones only without a CPU

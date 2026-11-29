@@ -21,12 +21,12 @@ std::wstring normalized(const std::string& name) {
     return out;
 }
 std::string userTime(std::optional<uint64_t> value, bool pl) {
-    if (!value) return "—";
+    if (!value) return "-";
     if (*value < 60) return "0 min";
     return duration(static_cast<uint32_t>(std::min<uint64_t>(*value, UINT32_MAX)), pl);
 }
 std::string percent(std::optional<uint64_t> played, uint32_t reference) {
-    return played && reference ? std::to_string(static_cast<uint64_t>(std::min(1e12, std::round(static_cast<double>(*played) * 100 / reference)))) + "%" : "—";
+    return played && reference ? std::to_string(static_cast<uint64_t>(std::min(1e12, std::round(static_cast<double>(*played) * 100 / reference)))) + "%" : "-";
 }
 }
 uint64_t Service::now() { return static_cast<uint64_t>(std::chrono::duration_cast<std::chrono::seconds>(std::chrono::system_clock::now().time_since_epoch()).count()); }

@@ -203,7 +203,7 @@ void Launcher::requestCompanion(CompanionMessage::Purpose purpose, std::wstring 
     const float mind_control = companion::mind::cognitiveControl(mind_self, mind_ctx);
     const bool mind_deliberate = chatting && companion::mind::needsDeliberation(mind_self, mind_ctx);
     // Her curiosity for this answer (System 1 decided it as he wrote, companionMindHeard): ask back
-    // or carry the talk on. Alone with him and answering his own message only — not on her goodbye.
+    // or carry the talk on. Alone with him and answering his own message only - not on her goodbye.
     const bool his_message = answer && !turns.back().text.starts_with(L"(");
     companion::mind::Urge curiosity;
     if (chatting && his_message && !guest && !companion_.closing) curiosity = mind_self.urge;

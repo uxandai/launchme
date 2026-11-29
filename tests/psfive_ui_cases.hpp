@@ -283,13 +283,15 @@ int LauncherUiTest::psfive(HWND window) {
     app.navigate(1); app.enterDown(false);
     if (!app.menu_open_ || !app.libraryMenuAnchor() || app.enter_held_) return 4915;
     using MenuItem = context_menu::Item;
-    if (context_menu::item(0, app.menuRows()) != MenuItem::details || context_menu::item(1, app.menuRows()) != MenuItem::collections ||
+    if (context_menu::item(0, app.menuRows()) != MenuItem::details || context_menu::item(1, app.menuRows()) != MenuItem::favorite ||
+        context_menu::item(2, app.menuRows()) != MenuItem::collections ||
         context_menu::row(MenuItem::primary, app.menuRows()) != -1 || app.menu_selected_ != 0) return 5051;
     // Details stays first with a live session; every other option follows (plugins' too), no Więcej opcji.
     auto session_menu = app.menuRows(); session_menu.suspend = session_menu.session = true; session_menu.plugins = 2;
     if (context_menu::item(0, session_menu) != MenuItem::details || context_menu::item(1, session_menu) != MenuItem::suspend ||
-        context_menu::item(2, session_menu) != MenuItem::close || context_menu::item(3, session_menu) != MenuItem::collections ||
-        context_menu::row(MenuItem::plugin, session_menu) < 4 ||
+        context_menu::item(2, session_menu) != MenuItem::close || context_menu::item(3, session_menu) != MenuItem::favorite ||
+        context_menu::item(4, session_menu) != MenuItem::collections ||
+        context_menu::row(MenuItem::plugin, session_menu) < 5 ||
         context_menu::row(MenuItem::more, session_menu) != -1) return 5052;
     app.menu_progress_ = 1; settle();
     const auto menu = context_menu::bounds(app.cards_[app.selected_], app.menuRows(), app.menuBeside(), view.width, view.height, app.libraryMenuAnchor());

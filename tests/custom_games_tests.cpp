@@ -21,7 +21,7 @@ int main() {
 
     // (1) Round trip, including JSON escapes, Unicode and an empty (default) directory.
     const std::vector<Entry> games{
-        entry("0123456789abcdef", L"Wiedźmin 3 — \"GOTY\"", L"C:\\Gry\\Wiedźmin\\witcher3.exe", L"-config \"C:\\cfg\\a b.ini\" -fullscreen"),
+        entry("0123456789abcdef", L"Wiedźmin 3 - \"GOTY\"", L"C:\\Gry\\Wiedźmin\\witcher3.exe", L"-config \"C:\\cfg\\a b.ini\" -fullscreen"),
         entry("fedcba9876543210", L"Emulator", L"D:\\Tools\\start.bat", {}, L"D:\\Tools\\data"),
         entry("00000000000000ff", L"Link", L"\\\\server\\share\\Games\\Game.lnk")};
     for (const auto& game : games) if (validate(game) != Problem::none) return 1;

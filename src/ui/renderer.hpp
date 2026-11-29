@@ -286,7 +286,11 @@ public:
     // The file picker's image preview (src/ui/file_browser_renderer.cpp); empty bytes clear it.
     void setFileBrowserPreview(std::vector<uint8_t> bytes);
     // Dodaj / Edytuj grę: its poster still decoding (the launcher paints until it shows).
-    bool customPosterPending() const { return custom_poster_.loaded() && !custom_poster_.bitmap; }
+    bool customPosterPending() const {
+        if (custom_poster_.loaded() && !custom_poster_.bitmap) return true;
+        for (const auto& slot : props_art_) if (slot.loaded() && !slot.bitmap) return true;
+        return false;
+    }
     bool dialogImagesPending() const {
         if (meta_poster_.loaded() && !meta_poster_.bitmap) return true;
         for (const auto& image : find_thumbs_) if (image.loaded() && !image.bitmap) return true;
@@ -1081,7 +1085,7 @@ private:
     void drawDesktopWindowBar(const desktop_ui::SheetView& view, bool background = true);
     void captureDesktopBackdrop();
     bool drawDesktopBackdrop(float dim); // The library behind a dialog or page; false before there is one.
-    void drawDesktopSheetFrame(const desktop_ui::Sheet& sheet, const desktop_ui::SheetView& view, const std::wstring& title, bool back);
+    void drawDesktopSheetFrame(const desktop_ui::Sheet& sheet, const desktop_ui::SheetView& view, const std::wstring& title, bool back, bool show_close = true);
     void drawDesktopSettings();
     void drawDesktopDetails();
     void drawDesktopAchievements(const achievements_ui::State& list, float left, float right, float top);
@@ -1104,7 +1108,7 @@ private:
     void drawDesktopCollectionsDialog();
     void drawDesktopCustomEditor();
     void drawDesktopIdentify();
-    void bindCustomPoster(); // ViewContext::custom_poster into custom_poster_ (decoded once per picture).
+    void bindCustomPoster(); // ViewContext::custom_poster and props_art into Cover slots (decoded once per picture).
     void drawDesktopPrompts(); // Zasilanie and the question before closing.
     void drawDesktopGogInstall();
     void drawDesktopBulkCovers();
@@ -1325,6 +1329,7 @@ private:
     Cover notification_cover_;
     Cover snitch_avatar_; // Snitch: the profile shortcut's picture (ViewContext::snitch_avatar).
     Cover custom_poster_; // Dodaj / Edytuj grę: the poster beside the fields (ViewContext::custom_poster).
+    std::array<Cover, 4> props_art_; // Właściwości gry → Grafika: cover, poster, hero, logo previews.
     Cover meta_poster_;   // Edytuj metadane: the game's poster beside the fields (ViewContext::meta_poster).
     std::vector<Cover> find_thumbs_ = std::vector<Cover>(meta_find::visible); // Identyfikuj grę: each row's picture.
     std::vector<Cover> band_covers_; // Siatka's collection tiles: three covers each (ViewContext::band_tiles).
@@ -1490,8 +1495,8 @@ private:
     // Tessellated once per mark and device scale (ID2D1DeviceContext1), not on every frame.
     std::unordered_map<std::string, Microsoft::WRL::ComPtr<ID2D1GeometryRealization>> brand_realizations_;
     // Desktop posters: the tile shape tessellated once per poster size, tile shape and scale
-    // (every poster of the grid has the same size) — its fill, 1-DIP outline and the four soft
-    // shadow layers — and drawn translated, instead of new geometry on every frame.
+    // (every poster of the grid has the same size) - its fill, 1-DIP outline and the four soft
+    // shadow layers - and drawn translated, instead of new geometry on every frame.
     struct PosterShape {
         Microsoft::WRL::ComPtr<ID2D1Geometry> geometry; // At the origin, the poster's size.
         Microsoft::WRL::ComPtr<ID2D1GeometryRealization> fill, outline;

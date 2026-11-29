@@ -82,7 +82,7 @@ void Launcher::companionMindDeletePick(bool remove) {
         // Odkryj: her private matter opens for the player (she does not know he looked).
         if (!nodes.empty() && nodes[static_cast<size_t>(idx)].locked) {
             if (companionMindPeek(nodes[static_cast<size_t>(idx)].entry_key))
-                showNotification(NotificationKind::launch, tr(L"Umysł i pamięć"), tr(L"Odkryte — ona nie wie, że zajrzałeś"));
+                showNotification(NotificationKind::launch, tr(L"Umysł i pamięć"), tr(L"Odkryte - ona nie wie, że zajrzałeś"));
             audio_.context();
             InvalidateRect(hwnd_, nullptr, FALSE);
             return;
@@ -241,7 +241,7 @@ std::vector<CompanionView::MindNode> Launcher::companionMindNodes() const {
             item.detail = item.label;
             if (it->intensity) item.detail += (en ? L" · Model-rated intensity: " : L" · Natężenie według modelu: ") + std::to_wstring(static_cast<int>(*it->intensity * 100)) + L"%";
             else item.detail += en ? L" · Intensity not specified" : L" · Natężenie niepodane";
-            if (!it->reason.empty()) item.detail += L" — " + it->reason;
+            if (!it->reason.empty()) item.detail += L" - " + it->reason;
             if (it->inferred) item.detail += en ? L" (recognized from an older text label)" : L" (rozpoznane ze starszego opisu tekstowego)";
             item.memory_tier = now_sec <= it->at + 45 * 60 ? stm_tier : ltm_tier;
             item.when = ago(it->at); item.entry_at = it->at; item.parent = 0; item.weight = 1.3f;
@@ -261,7 +261,7 @@ std::vector<CompanionView::MindNode> Launcher::companionMindNodes() const {
         item.label = companion_.last_session->titles.front();
         item.when = item.category = en ? L"Last session" : L"Ostatnia sesja";
         item.memory_tier = stm_tier;
-        item.detail = (en ? L"Played for " : L"Sesja gry: ") + std::to_wstring(companion_.last_session->minutes) + L" min — " + item.label;
+        item.detail = (en ? L"Played for " : L"Sesja gry: ") + std::to_wstring(companion_.last_session->minutes) + L" min - " + item.label;
         item.weight = 1.25f;
         item.parent = 0;
         context_nodes.push_back(std::move(item));
@@ -302,7 +302,7 @@ std::vector<CompanionView::MindNode> Launcher::companionMindNodes() const {
             item.category = rd.asked ? (en ? L"Looked up for you" : L"Sprawdziła dla ciebie") : (en ? L"Searched online" : L"Szukała w sieci");
             item.memory_tier = stm_tier;
             item.when = ago(rd.at);
-            item.detail = rd.topic.empty() ? rd.summary : (en ? L"Searched: " : L"Szukała: ") + rd.topic + L" — " + rd.summary;
+            item.detail = rd.topic.empty() ? rd.summary : (en ? L"Searched: " : L"Szukała: ") + rd.topic + L" - " + rd.summary;
             item.weight = 1.15f;
             item.parent = 0;
             item.deletable = true;
@@ -310,8 +310,8 @@ std::vector<CompanionView::MindNode> Launcher::companionMindNodes() const {
             context_nodes.push_back(std::move(item));
         }
     }
-    // Her mind (companion_mind.cpp): her mood on the inner shell; her life — goals, promises,
-    // milestones, what she expects, what she did and plans (a private one closed) — on its own.
+    // Her mind (companion_mind.cpp): her mood on the inner shell; her life - goals, promises,
+    // milestones, what she expects, what she did and plans (a private one closed) - on its own.
     std::vector<Node> life_nodes;
     for (const auto& mind_item : companionMindItems(look)) {
         Node item;
@@ -397,7 +397,7 @@ std::vector<CompanionView::MindNode> Launcher::companionMindNodes() const {
             item.when = ago(notes[i].at);
             item.detail = notes[i].text;
             if (!notes[i].feeling.empty() && (notes[i].look.empty() || notes[i].look == look_key))
-                item.detail += (en ? L" — How she felt: " : L" — Jak się poczuła: ") + notes[i].feeling;
+                item.detail += (en ? L" - How she felt: " : L" - Jak się poczuła: ") + notes[i].feeling;
             item.weight = notes[i].important ? 1.35f : 1.1f;
             item.parent = 0;
             item.deletable = true;
@@ -566,7 +566,7 @@ CompanionView::MindTelemetry Launcher::companionMindTelemetry() const {
     if (const auto* c = companion::character(look)) {
         const auto card = en ? (c->card_en.empty() ? c->card_pl : c->card_en) : c->card_pl;
         const auto about = c->about(en, false);
-        tel.bio = about.empty() ? card : card + L" — " + about;
+        tel.bio = about.empty() ? card : card + L" - " + about;
         tel.likes = c->likes;
         tel.dislikes = c->dislikes;
     }

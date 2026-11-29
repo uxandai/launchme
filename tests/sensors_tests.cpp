@@ -30,7 +30,7 @@ int main() {
     if (sensors::hottest(zones) != 63 || sensors::hottest(none) || sensors::hottest(std::span<const std::optional<int>>{}) ||
         sensors::hottest(adapters) != 66) return 5;
     // Display: whole degrees or an em dash.
-    if (sensors::format(54) != L"54 \u00B0C" || sensors::format(std::nullopt) != L"\u2014") return 6;
+    if (sensors::format(54) != L"54 \u00B0C" || sensors::format(std::nullopt) != L"-") return 6;
     // Readings compare by value (the UI repaints only on change).
     const sensors::Reading a{true, 50, std::nullopt};
     auto b = a;
@@ -70,7 +70,7 @@ int main() {
             if (value && (*value < 0 || *value > sensors::plausible_max)) return 9;
         // Memory in use: gigabytes with a decimal below ten, whole above; a dash without both numbers.
         if (sensors::formatMemory(5222, 8192) != L"5.1 / 8 GB" || sensors::formatMemory(12000, 32768) != L"12 / 32 GB" ||
-            sensors::formatMemory(std::nullopt, 8192) != L"—" || sensors::formatMemory(100, 0) != L"—") return 10;
+            sensors::formatMemory(std::nullopt, 8192) != L"-" || sensors::formatMemory(100, 0) != L"-") return 10;
         if (reading.ram_total && (!reading.ram_used || *reading.ram_used > *reading.ram_total)) return 11;
         if (reading.vram_total && (!reading.vram_used || *reading.vram_used > *reading.vram_total)) return 12;
         std::cout << "CPU " << (reading.cpu ? std::to_string(*reading.cpu) + " C" : "no sensor")

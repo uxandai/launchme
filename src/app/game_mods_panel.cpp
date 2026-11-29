@@ -283,7 +283,7 @@ void Launcher::modsPanelFolder() {
 void Launcher::customEditorTabStep(int step) {
     auto& ui = custom_editor_;
     if (!ui.open || !ui.tabs()) return;
-    std::array<custom_game_ui::Tab, 4> order{};
+    std::array<custom_game_ui::Tab, custom_game_ui::max_tabs> order{};
     const int count = ui.tabOrder(order);
     const auto at = static_cast<int>(std::find(order.begin(), order.begin() + count, ui.tab) - order.begin());
     const int next = at + step;

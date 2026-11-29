@@ -4,12 +4,12 @@
 // (no network workers), the renderer's decoder workers and its uploads, as in the app.
 // LAUNCHME_PERF_ART_DIR=<folder with posters\ and covers\ *.img> takes real images (hard-linked
 // round-robin); without it, synthetic 600×900 JPEGs. Phases, each measured on its own:
-//   open    — the grid appears; until every visible poster is shown;
-//   wheel   — steady wheel notches down (LAUNCHME_PERF_SECONDS long, 20 notches/s);
-//   settle  — after the wheel stops, until every visible poster is shown;
-//   drag    — the scrollbar dragged across 2/3 of the library in 1.5 s, then settle;
-//   flick   — a free-spinning wheel, 60 notches/s for 2 s, then settle;
-//   return  — a jump back into rows passed during `wheel`, until every visible poster is shown.
+//   open    - the grid appears; until every visible poster is shown;
+//   wheel   - steady wheel notches down (LAUNCHME_PERF_SECONDS long, 20 notches/s);
+//   settle  - after the wheel stops, until every visible poster is shown;
+//   drag    - the scrollbar dragged across 2/3 of the library in 1.5 s, then settle;
+//   flick   - a free-spinning wheel, 60 notches/s for 2 s, then settle;
+//   return  - a jump back into rows passed during `wheel`, until every visible poster is shown.
 // Per phase: frame intervals (p50/p95/p99/max, hitches above 1.5 refresh periods), tick and paint
 // CPU, bitmap uploads, the visible rows' art/poster coverage while moving, and the time to a
 // complete view. Stdout and the optional `<LAUNCHME_PERF_TRACE>.desktop.csv` carry no titles.

@@ -54,7 +54,7 @@ enum class Id { font, home_layout, ui_accent, accent, uninstalled, emulation, mu
                   desktop_theme, desktop_poster_glow, desktop_accent, desktop_button,
                   // Towarzyszka: the Tavily key for her web search (szukaj_w_sieci).
                    companion_web_key, companion_feed_folder, companion_backup, companion_reply_length, companion_import_folder, companion_typing, companion_weather,
-                   // Towarzyszka: who she talks with — your name or nickname and your gender (she says "on"/"ona").
+                   // Towarzyszka: who she talks with - your name or nickname and your gender (she says "on"/"ona").
                    companion_user_name, companion_user_gender,
                    // Towarzyszka: her chat and Launchfeed in a phone's browser (companion_remote.cpp).
                    companion_remote, companion_remote_address,
@@ -257,10 +257,10 @@ inline constexpr auto categories = std::to_array<CategoryInfo>({
 #endif
     {trKey(L"Media i dane"), trKey(L"Filmy w tle, dane emulacji i klucze usług.")},
     {trKey(L"Dźwięk"), trKey(L"Urządzenia audio, głośność, muzyka i dźwięki interfejsu.")},
-    {trKey(L"Kontrolery"), trKey(L"Połączone pady, parowanie i przycisk Guide.")},
+    {trKey(L"Granie i Kontrolery"), trKey(L"Pady, nakładka, uruchamianie, zapisy gier i limiter FPS.")},
     {trKey(L"Pluginy"), trKey(L"Rozszerzenia launchera i ich ustawienia.")},
     {trKey(L"Asystent"), trKey(L"Postać, model AI, głos, zdjęcia i Launchfeed.")},
-    {trKey(L"System"), trKey(L"Okno, język, wygaszacz i funkcje systemowe.")}
+    {trKey(L"System"), trKey(L"Aktualizacje, okno, język, wygaszacz, kopia i wydajność.")}
 });
 // Indexed like AppSettings::HintGlyphs.
 inline constexpr std::array<const wchar_t*, 4> hint_glyph_styles{trKey(L"Automatycznie"), L"Xbox", L"PlayStation", L"Nintendo"};

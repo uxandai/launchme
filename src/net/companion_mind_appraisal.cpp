@@ -168,7 +168,7 @@ Appraisal parseAppraisal(std::wstring_view text) {
                 w.relation = str(item->get("opis") ? item->get("opis") : item->get("relacja") ? item->get("relacja") : item->get("relation"), 80);
             } else if (item->type == json::Value::Type::string) {
                 const auto whole = clean(wide(item->text), 120);
-                const auto sep = whole.find_first_of(L":-—");
+                const auto sep = whole.find_first_of(L":--");
                 w.name = clean(sep == std::wstring::npos ? whole : whole.substr(0, sep), 36);
                 if (sep != std::wstring::npos) w.relation = clean(whole.substr(sep + 1), 80);
             }
@@ -364,7 +364,7 @@ Applied apply(Self& self, Memory& memory, const Appraisal& appraisal, const Cont
         if (!progress.note.empty()) found->progress = progress.note;
         found->updated = now;
         // Life takes time: her own goal is done at the earliest halfway through its span (before
-        // that, "done" is only progress — and the finale is near).
+        // that, "done" is only progress - and the finale is near).
         const bool ripe = found->kind != Goal::Kind::own || herDaysSince(found->made, context) * 2 >= std::max(found->span, 2);
         if (progress.done && ripe) {
             if (found->kind == Goal::Kind::own) finishOwnGoal(self, *found, context, context.english, progress.result);

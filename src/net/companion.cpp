@@ -617,7 +617,7 @@ std::wstring Digest::text(bool english, uint64_t now) const {
     if (!recent.empty()) {
         out += english ? L"Recently played (newest first):\n" : L"Ostatnio grane (od najnowszej):\n";
         for (const auto& game : recent) {
-            out += L"- " + game.title + L" [" + game.store + L"] — " + ago(game.last_played) + L", " + played(game);
+            out += L"- " + game.title + L" [" + game.store + L"] - " + ago(game.last_played) + L", " + played(game);
             if (game.achievements_total) {
                 out += english ? L", achievements " : L", osiągnięcia ";
                 out += std::to_wstring(game.achievements_unlocked) + L"/" + std::to_wstring(game.achievements_total) +

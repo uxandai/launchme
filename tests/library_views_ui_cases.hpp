@@ -522,7 +522,7 @@ int LauncherUiTest::libraryViews(HWND window) {
     {
         app.focusCard(1); settle();
         const auto other_name = app.cards_[1].game.name;
-        app.cards_[1].game.name = L"A very long game title — The Complete Definitive Anniversary Edition with Additional Chapters";
+        app.cards_[1].game.name = L"A very long game title - The Complete Definitive Anniversary Edition with Additional Chapters";
         if (!capture(L"library-detailed-title-fallback.png")) return 2808;
         app.cards_[1].game.name = other_name;
         app.focusCard(0); settle();

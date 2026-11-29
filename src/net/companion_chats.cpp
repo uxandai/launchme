@@ -384,22 +384,22 @@ uint64_t restSeconds(Persona persona, int level, uint32_t seed) {
 std::wstring farewellKickoff(bool english, bool bedtime) {
     if (bedtime)
         return english ? L"(The conversation is coming to an end: this is your last answer in it. It is late where you are and you are going to bed now. Answer "
-                         L"‹his|her|their› message, then say goodnight briefly and in your own way — you will be back in the morning. Ask no more questions.)"
+                         L"‹his|her|their› message, then say goodnight briefly and in your own way - you will be back in the morning. Ask no more questions.)"
                        : L"(Rozmowa dobiega końca: to twoja ostatnia odpowiedź w niej. U ciebie jest już późno i idziesz teraz spać. Odpowiedz na ‹jego|jej› wiadomość, "
-                         L"a potem powiedz krótko i po swojemu dobranoc — wrócisz rano. Nie zadawaj już pytań.)";
+                         L"a potem powiedz krótko i po swojemu dobranoc - wrócisz rano. Nie zadawaj już pytań.)";
     // A thread left open for next time (the Zeigarnik effect): a talk that ends with something to come back to.
     return english ? L"(The conversation is coming to an end: this is your last answer in it. Answer ‹his|her|their› message, then say goodbye briefly and in your own "
-                     L"way — you need to rest now and will be back later. Leave one small thing open for next time (something you'll tell ‹him|her|them› or want to hear about "
-                     L"later — as a promise, not a question) and note it in <ocena> as \"obiecuje\" or \"ciekawosc\" with \"kiedy\":\"pozniej\". Ask no more questions.)"
-                   : L"(Rozmowa dobiega końca: to twoja ostatnia odpowiedź w niej. Odpowiedz na ‹jego|jej› wiadomość, a potem pożegnaj się krótko i po swojemu — "
+                     L"way - you need to rest now and will be back later. Leave one small thing open for next time (something you'll tell ‹him|her|them› or want to hear about "
+                     L"later - as a promise, not a question) and note it in <ocena> as \"obiecuje\" or \"ciekawosc\" with \"kiedy\":\"pozniej\". Ask no more questions.)"
+                   : L"(Rozmowa dobiega końca: to twoja ostatnia odpowiedź w niej. Odpowiedz na ‹jego|jej› wiadomość, a potem pożegnaj się krótko i po swojemu - "
                      L"musisz teraz odpocząć, wrócisz później. Zostaw jedną drobną rzecz otwartą na następny raz (coś, co ‹mu|jej› opowiesz albo o czym chcesz potem "
-                     L"usłyszeć — jako zapowiedź, nie pytanie) i zapisz ją w <ocena> jako \"obiecuje\" albo \"ciekawosc\" z \"kiedy\":\"pozniej\". Nie zadawaj już pytań.)";
+                     L"usłyszeć - jako zapowiedź, nie pytanie) i zapisz ją w <ocena> jako \"obiecuje\" albo \"ciekawosc\" z \"kiedy\":\"pozniej\". Nie zadawaj już pytań.)";
 }
 
 std::wstring bedtimeKickoff(bool english) {
-    return english ? L"(‹He has|She has|They have› gone quiet, and it is late where you are: you are going to bed. Say goodnight briefly and in your own way — you will be back in "
+    return english ? L"(‹He has|She has|They have› gone quiet, and it is late where you are: you are going to bed. Say goodnight briefly and in your own way - you will be back in "
                      L"the morning. This is your last message in this conversation; ask no more questions.)"
-                   : L"(‹On|Ona› od chwili milczy, a u ciebie zrobiło się późno: idziesz spać. Powiedz krótko i po swojemu dobranoc — wrócisz rano. To twoja ostatnia "
+                   : L"(‹On|Ona› od chwili milczy, a u ciebie zrobiło się późno: idziesz spać. Powiedz krótko i po swojemu dobranoc - wrócisz rano. To twoja ostatnia "
                      L"wiadomość w tej rozmowie; nie zadawaj już pytań.)";
 }
 
@@ -407,21 +407,21 @@ std::wstring farewellLine(Persona persona, bool english, uint32_t seed, bool bed
     struct Goodnight { const wchar_t* pl; const wchar_t* en; };
     if (bedtime) { // Goodnight, in her style.
         static constexpr Goodnight night[]{
-            {L"[sleepy]Oczy mi się kleją... [wave]Idę spać — dobranoc! Jutro gadamy dalej!", L"[sleepy]My eyes are closing... [wave]Off to bed — goodnight! We'll talk more tomorrow!"},           // genki
+            {L"[sleepy]Oczy mi się kleją... [wave]Idę spać - dobranoc! Jutro gadamy dalej!", L"[sleepy]My eyes are closing... [wave]Off to bed - goodnight! We'll talk more tomorrow!"},           // genki
             {L"[angry]Już późno, idę spać! [shy]...d-dobranoc. Nie siedź za długo.", L"[angry]It's late, I'm going to bed! [shy]...g-goodnight. Don't stay up too long."},                         // tsundere
             {L"[sleepy]Muszę już spać... [smile]ale będziesz mi się śnić. Dobranoc~", L"[sleepy]I have to sleep now... [smile]but I'll dream of you. Goodnight~"},                                  // yandere
             {L"[cool]Pora spać. Dobranoc. Do rana.", L"[cool]Time to sleep. Goodnight. See you in the morning."},                                                                                      // kuudere
             {L"[shy]U-um... robi się późno... [sleepy]pójdę spać. Dobranoc...", L"[shy]U-um... it's getting late... [sleepy]I'll go to sleep. Goodnight..."},                                         // dandere
-            {L"[love]Dziękuję za dzisiaj! [sleepy]Idę spać — śpij dobrze i do jutra!", L"[love]Thank you for today! [sleepy]Off to bed — sleep well, see you tomorrow!"},                            // deredere
+            {L"[love]Dziękuję za dzisiaj! [sleepy]Idę spać - śpij dobrze i do jutra!", L"[love]Thank you for today! [sleepy]Off to bed - sleep well, see you tomorrow!"},                            // deredere
             {L"[smug]Księżniczka udaje się na spoczynek. [smile]Dobranoc, ‹poddany|poddana›.", L"[smug]The princess retires for the night. [smile]Goodnight, subject."},                                       // himedere
             {L"[sleepy]Mój mózg się wyłącza... [playful]idę śnić o kosmicznych kanapkach. Dobranoc~", L"[sleepy]My brain is shutting down... [playful]off to dream of space sandwiches. Night~"},  // kichidere
-            {L"[smug]Sen to najlepsza inwestycja. [sleepy]Dobranoc — rano wracam do interesów.", L"[smug]Sleep is the best investment. [sleepy]Goodnight — back to business in the morning."}};     // kanedere
+            {L"[smug]Sen to najlepsza inwestycja. [sleepy]Dobranoc - rano wracam do interesów.", L"[smug]Sleep is the best investment. [sleepy]Goodnight - back to business in the morning."}};     // kanedere
         const auto& line = night[static_cast<size_t>(persona) % std::size(night)];
         return english ? line.en : line.pl;
     }
     struct Pair { const wchar_t* pl; const wchar_t* en; };
     static constexpr Pair genki[] = {
-        {L"[laugh]Uff, ale się nagadałam! [wave]Lecę naładować baterie — zaraz wracam z nowymi pomysłami!", L"[laugh]Phew, I talked so much! [wave]Off to recharge — back soon with new ideas!"},
+        {L"[laugh]Uff, ale się nagadałam! [wave]Lecę naładować baterie - zaraz wracam z nowymi pomysłami!", L"[laugh]Phew, I talked so much! [wave]Off to recharge - back soon with new ideas!"},
         {L"[excited]To była super rozmowa! [wave]Muszę chwilę odsapnąć. Pa, pa!", L"[excited]That was a great talk! [wave]I need a breather. Bye-bye!"}};
     static constexpr Pair tsundere[] = {
         {L"[angry]Dobra, wystarczy na dziś! [shy]N-nie żebym się z tobą dobrze bawiła czy coś... Pa.", L"[angry]Okay, that's enough! [shy]N-not that I had fun with you or anything... Bye."},
@@ -437,7 +437,7 @@ std::wstring farewellLine(Persona persona, bool english, uint32_t seed, bool bed
         {L"[shy]To było dużo słów jak na mnie... [sleepy]pójdę się położyć. Pa...", L"[shy]That was a lot of words for me... [sleepy]I'll go lie down. Bye..."}};
     static constexpr Pair deredere[] = {
         {L"[love]Kocham nasze rozmowy! [smile]Odpocznę chwilkę i zaraz znowu pogadamy, dobrze?", L"[love]I love our talks! [smile]I'll rest a bit and then we'll talk again, okay?"},
-        {L"[smile]Ojej, już tyle ‹napisaliśmy|napisałyśmy›! [wave]Idę odpocząć — tęsknij za mną!", L"[smile]Oh, we've written so much! [wave]Off to rest — miss me!"}};
+        {L"[smile]Ojej, już tyle ‹napisaliśmy|napisałyśmy›! [wave]Idę odpocząć - tęsknij za mną!", L"[smile]Oh, we've written so much! [wave]Off to rest - miss me!"}};
     static constexpr Pair himedere[] = {
         {L"[smug]Księżniczka udziela audiencji tylko do pewnej pory. [smile]Możesz wrócić później, ‹poddany|poddana›.", L"[smug]A princess grants audiences only so long. [smile]You may return later, subject."},
         {L"[smug]Wystarczy na dziś mojej łaskawości. [smile]Odpoczywam. Czekaj cierpliwie.", L"[smug]Enough of my kindness for now. [smile]I'm resting. Wait patiently."}};
@@ -445,7 +445,7 @@ std::wstring farewellLine(Persona persona, bool english, uint32_t seed, bool bed
         {L"[playful]Mój mózg właśnie się przegrzał! [excited]Idę go schłodzić w lodówce. Hehe~", L"[playful]My brain just overheated! [excited]Going to cool it in the fridge. Hehe~"},
         {L"[excited]Koniec gadania, czas na drzemkę na suficie! [playful]Nie szukaj mnie~", L"[excited]Talking's over, nap time on the ceiling! [playful]Don't look for me~"}};
     static constexpr Pair kanedere[] = {
-        {L"[smug]Czas to pieniądz, a ty ‹zużyłeś|zużyłaś› dziś sporo mojego. [smile]Odpocznę — następna rozmowa na twój rachunek.", L"[smug]Time is money, and you've spent a lot of mine. [smile]I'll rest — the next talk is on your tab."},
+        {L"[smug]Czas to pieniądz, a ty ‹zużyłeś|zużyłaś› dziś sporo mojego. [smile]Odpocznę - następna rozmowa na twój rachunek.", L"[smug]Time is money, and you've spent a lot of mine. [smile]I'll rest - the next talk is on your tab."},
         {L"[thinking]Limit rozmowy wyczerpany. [smug]Wróć później, może dam ci zniżkę.", L"[thinking]Conversation limit reached. [smug]Come back later, maybe I'll give you a discount."}};
     const auto pick = [&](const Pair (&lines)[2]) { const auto& line = lines[seed % 2]; return std::wstring(english ? line.en : line.pl); };
     switch (persona) {

@@ -1,7 +1,7 @@
 #pragma once
 // Towarzyszka's tools (Gemini function calling): instead of the whole library in her prompt, the
-// model asks the local game index — search with filters and sorting, one game's details, library
-// statistics, similar games — and may note something about the player (memory). Declarations go
+// model asks the local game index - search with filters and sorting, one game's details, library
+// statistics, similar games - and may note something about the player (memory). Declarations go
 // into generateContent's "tools"; run() answers one call with a compact JSON object (≤ 20 games).
 // Pure: no network, no window; the caller holds the index's lock.
 #include "json.hpp"

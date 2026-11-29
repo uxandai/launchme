@@ -210,7 +210,7 @@ std::vector<Memory::Entry> entries(const json::Value* list, size_t limit) {
 }
 std::filesystem::path file(const std::filesystem::path& config) { return config / L"companion_memory.dat"; }
 
-// How she knows a note, for her prompt: "słyszałaś", "przypuszczasz, pewność 40%", "plotka od Miki", "przez mgłę — dopytaj szczegółu".
+// How she knows a note, for her prompt: "słyszałaś", "przypuszczasz, pewność 40%", "plotka od Miki", "przez mgłę - dopytaj szczegółu".
 std::wstring status(const Memory::Entry& note, std::string_view look, uint64_t now, bool english, const std::function<std::wstring(std::string_view)>& name) {
     std::wstring out;
     if (const auto* k = Memory::knower(note, look); k && k->hearsay) {
@@ -224,7 +224,7 @@ std::wstring status(const Memory::Entry& note, std::string_view look, uint64_t n
     if (note.secret) out += english ? L", a secret" : L", w sekrecie";
     if (note.important) out += english ? L", key memory" : L", ważne wspomnienie";
     else if (note.topic != "place" && note.at > 0 && now > note.at + 6 * 86400 && (note.confidence <= 0.0f || note.confidence < 0.85f))
-        out += english ? L", hazy — ask if you remember the detail right" : L", przez mgłę — dopytaj, czy dobrze kojarzysz szczegół";
+        out += english ? L", hazy - ask if you remember the detail right" : L", przez mgłę - dopytaj, czy dobrze kojarzysz szczegół";
     return out;
 }
 } // namespace
@@ -509,8 +509,8 @@ std::wstring Memory::prompt(bool english, uint64_t now, bool short_term, bool lo
         for (auto it = picks.rbegin(); it != picks.rend() && picked.size() < 12; ++it) if (recent(it->at)) picked.push_back(&*it);
     }
     if (!said_lately.empty() || !picked.empty()) {
-        out += english ? L"Your memory — what you said lately (do not repeat yourself; find new topics, jokes and games):\n"
-                       : L"Twoja pamięć — co ostatnio mówiłaś (nie powtarzaj się; szukaj nowych tematów, żartów i gier):\n";
+        out += english ? L"Your memory - what you said lately (do not repeat yourself; find new topics, jokes and games):\n"
+                       : L"Twoja pamięć - co ostatnio mówiłaś (nie powtarzaj się; szukaj nowych tematów, żartów i gier):\n";
         for (auto it = said_lately.rbegin(); it != said_lately.rend(); ++it) out += L"- " + ago((*it)->at, now, english) + L": " + (*it)->text + L"\n";
         if (!picked.empty()) {
             out += english ? L"Games you suggested lately (suggest others unless asked):" : L"Gry, które ostatnio proponowałaś (proponuj inne, chyba że ‹on|ona› o nie pyta):";
@@ -564,9 +564,9 @@ std::wstring Memory::prompt(bool english, uint64_t now, bool short_term, bool lo
     }
     if (long_term && (!shown_notes.empty() || !latest.empty())) {
         if (!shown_notes.empty())
-            out += english ? L"What you know about ‹him|her|them› (in brackets: the note's #id, for you only — never say it — and how you know it; speak surely only of what you "
+            out += english ? L"What you know about ‹him|her|them› (in brackets: the note's #id, for you only - never say it - and how you know it; speak surely only of what you "
                              L"know or heard, carefully of guesses and gossip):\n"
-                           : L"Co wiesz o ‹nim|niej› (w nawiasie: #id notatki, tylko dla ciebie — nigdy nie wypowiadaj tego #id — i skąd to wiesz; pewnie mów tylko o tym, co wiesz "
+                           : L"Co wiesz o ‹nim|niej› (w nawiasie: #id notatki, tylko dla ciebie - nigdy nie wypowiadaj tego #id - i skąd to wiesz; pewnie mów tylko o tym, co wiesz "
                              L"albo słyszałaś, ostrożnie o przypuszczeniach i plotkach):\n";
         else out += english ? L"What you know about ‹him|her|them› (from earlier talks):\n" : L"Co wiesz o ‹nim|niej› (z wcześniejszych rozmów):\n";
         for (const auto* note : shown_notes) {

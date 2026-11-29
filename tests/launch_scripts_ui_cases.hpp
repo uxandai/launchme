@@ -50,17 +50,17 @@ int LauncherUiTest::launchScripts(HWND window) {
     const auto key = gameKey(steam);
     auto& editor = app.custom_editor_;
 
-    // Tryb TV: the tabs above the field; Up from it reaches them, Right shows "Skrypty".
-    app.openLaunchEditor(steam);
+    // Tryb TV: left navigation tabs beside the fields; Left from an empty field reaches them, Down shows "Skrypty", Right enters it.
+    app.openLaunchEditor(steam, ui::Tab::launch);
     if (!app.customEditorOpen() || !editor.tabs() || editor.scripts() || editor.focus != Item::arguments || editor.shows(ui::before_field)) return 8701;
     const auto panel = ui::Layout::of(editor, app.renderer_.viewport().width, app.renderer_.viewport().height).panel();
-    app.customEditorKey(VK_UP, false);
+    app.customEditorFocus(Item::tab_launch);
     if (editor.focus != Item::tab_launch) return 8702;
-    app.customEditorKey(VK_RIGHT, false);
+    app.customEditorKey(VK_DOWN, false);
     if (!editor.scripts() || editor.focus != Item::tab_scripts || editor.shows(ui::arguments_field) || !editor.shows(ui::exited_field) || editor.optionCount()) return 8703;
     const auto scripts_panel = ui::Layout::of(editor, app.renderer_.viewport().width, app.renderer_.viewport().height).panel();
     if (scripts_panel.top != panel.top || scripts_panel.bottom != panel.bottom) return 8704; // The panel keeps its size.
-    app.customEditorKey(VK_DOWN, false);
+    app.customEditorKey(VK_RIGHT, false);
     if (editor.focus != Item::before) return 8705;
     app.customEditorInsert(L"C:\\Narzędzia\\Rozdzielczość.bat 1920 1080");
     app.customEditorKey(VK_RIGHT, false); // At the text's end: on to "Testuj".
@@ -140,7 +140,7 @@ int LauncherUiTest::launchScripts(HWND window) {
     if (!capture(L"launch-scripts-new-game-launch.png")) return 8733;
     app.customEditorKey(VK_UP, false);
     if (editor.focus != Item::tab_launch) return 8727;
-    app.customEditorKey(VK_RIGHT, false);
+    app.customEditorKey(VK_DOWN, false);
     if (!editor.scripts() || editor.pills() || editor.shows(ui::name_field) || !editor.shows(ui::before_field)) return 8728;
     if (!capture(L"launch-scripts-new-game.png")) return 8729;
     editor.fields[ui::exited_field] = L"Stop-Process -Name trener";

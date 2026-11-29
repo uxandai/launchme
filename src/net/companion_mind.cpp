@@ -381,7 +381,7 @@ void tick(Self& self, const Context& context) {
         self.expectations.erase(old != self.expectations.end() ? old : self.expectations.begin());
     }
 
-    // Her plans whose time has come: they happened, or (now and then) fell through — more often
+    // Her plans whose time has come: they happened, or (now and then) fell through - more often
     // when she is unwell or swamped. A shared one goes the same way in both minds (its id decides).
     for (auto& e : self.episodes) {
         if (e.state != Episode::State::planned || e.at > now) continue;
@@ -432,7 +432,7 @@ void tick(Self& self, const Context& context) {
         for (auto it = self.untruths.rbegin(); it != self.untruths.rend(); ++it) {
             if (!it->confessed && (it->feeling == "guilt" || it->reason == "shame" || it->reason == "care")) {
                 rumination = english
-                    ? L"While you were away, that little fib you told (" + it->said + L" — when really: " + it->truth + L") kept bothering your conscience."
+                    ? L"While you were away, that little fib you told (" + it->said + L" - when really: " + it->truth + L") kept bothering your conscience."
                     : L"Gdy ‹go|jej› nie było, cały czas gryzło cię to drobne kłamstwo („" + it->said + L"”, chociaż naprawdę: „" + it->truth + L"”) i zastanawiałaś się, czy ‹mu|jej› się nie przyznać.";
                 break;
             }
@@ -471,8 +471,8 @@ void onShift(Self& self, const Context& context, const Shift& shift) {
             break;
         case RelationStance::broken: {
             add(0.35f, 0.3f);
-            const std::wstring ms = en ? L"I let my guard down — something more than friendship began between us"
-                                       : L"Przełamałam się — między nami zaczęło się coś więcej niż przyjaźń";
+            const std::wstring ms = en ? L"I let my guard down - something more than friendship began between us"
+                                       : L"Przełamałam się - między nami zaczęło się coś więcej niż przyjaźń";
             addMilestone(self, ms, now);
             addKeyMemory(self, ms, now);
             break;

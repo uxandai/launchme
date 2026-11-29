@@ -76,6 +76,20 @@ void Launcher::customEditorFlags(custom_game_ui::State& ui, const Game& game) {
         }
     }
     const unsigned bits = launchFlags(game);
+#ifdef _WIN32
+    // Per-game FPS limit right in Launch properties (instead of digging into System → FPS i limiter).
+    {
+        static constexpr int presets[] = {-1, 0, 30, 40, 45, 60, 72, 90, 120, 144, 165, 240};
+        choices.fps_limits.assign(std::begin(presets), std::end(presets));
+        choices.fps_index = 0;
+        if (const auto own = settings_.fps_game_limits.find(key); own != settings_.fps_game_limits.end()) {
+            const auto at = std::find(choices.fps_limits.begin() + 1, choices.fps_limits.end(), own->second);
+            if (at != choices.fps_limits.end()) choices.fps_index = static_cast<int>(at - choices.fps_limits.begin());
+            else { choices.fps_limits.push_back(own->second); choices.fps_index = static_cast<int>(choices.fps_limits.size()) - 1; }
+        }
+        ui.options.push_back({Kind::fps_limit, tr(L"Limit FPS")});
+    }
+#endif
     ui.options.push_back({Kind::log, tr(L"Zapisuj logi"), {}, (bits & launch_flag::log) != 0});
     // Aurelia's own output (-vv) of its launches and saves' syncs, where Aurelia can run the game.
     if (aurelia_active_ && aurelia::validGame(game) && (choices.aurelia_shown || choices.aurelia))
@@ -107,6 +121,10 @@ void Launcher::launchChoicesShow(custom_game_ui::State& ui) const {
             option.value = choice.pick && !choices.picked.empty() ? fileName(choices.picked) : choice.label;
         } else if (option.kind == Kind::steam_account && choices.account >= 0 && choices.account < static_cast<int>(choices.accounts.size())) {
             option.value = accountName(rememberedSteamAccounts(), choices.accounts[static_cast<size_t>(choices.account)]);
+        } else if (option.kind == Kind::fps_limit && choices.fps_index >= 0 && choices.fps_index < static_cast<int>(choices.fps_limits.size())) {
+            const int lim = choices.fps_limits[static_cast<size_t>(choices.fps_index)];
+            option.value = lim < 0 ? (settings_.fps_limit ? std::wstring(tr(L"Jak globalny")) + L" (" + std::to_wstring(settings_.fps_limit) + L" FPS)" : std::wstring(tr(L"Jak globalny")))
+                         : lim == 0 ? std::wstring(tr(L"Bez limitu")) : std::to_wstring(lim) + L" FPS";
         }
     }
     const bool aurelia = choices.aurelia_shown ? ui.switchOn(Kind::aurelia) : choices.aurelia;
@@ -155,6 +173,7 @@ void Launcher::customEditorOptionStep(int step) {
     };
     if (option.kind == Kind::emulator) { if (!walk(choices.emulator, static_cast<int>(choices.emulators.size()))) return; }
     else if (option.kind == Kind::steam_account) { if (!walk(choices.account, static_cast<int>(choices.accounts.size()))) return; }
+    else if (option.kind == Kind::fps_limit) { if (!walk(choices.fps_index, static_cast<int>(choices.fps_limits.size()))) return; }
     else option.on = !option.on;
     launchChoicesShow(ui);
     if (ui.flags && !ui.flags_key.empty()) {
@@ -195,6 +214,11 @@ void Launcher::customEditorDropdown(Item owner, int index) {
         } else if (kind == Kind::steam_account) {
             for (const auto id : choices.accounts) list.items.push_back(accountName(rememberedSteamAccounts(), id));
             list.chosen = choices.account;
+        } else if (kind == Kind::fps_limit) {
+            for (const int lim : choices.fps_limits)
+                list.items.push_back(lim < 0 ? (settings_.fps_limit ? std::wstring(tr(L"Jak globalny")) + L" (" + std::to_wstring(settings_.fps_limit) + L" FPS)" : std::wstring(tr(L"Jak globalny")))
+                                   : lim == 0 ? std::wstring(tr(L"Bez limitu")) : std::to_wstring(lim) + L" FPS");
+            list.chosen = choices.fps_index;
         } else return;
     }
     if (list.items.empty()) return;
@@ -242,6 +266,7 @@ void Launcher::customEditorDropdownChoose(int item) {
     auto& choices = launch_choices_;
     const auto kind = ui.options[static_cast<size_t>(list.index)].kind;
     if (kind == Kind::steam_account) choices.account = item;
+    else if (kind == Kind::fps_limit && item < static_cast<int>(choices.fps_limits.size())) choices.fps_index = item;
     else if (kind == Kind::emulator && item < static_cast<int>(choices.emulators.size())) {
         choices.emulator = item;
         if (choices.emulators[static_cast<size_t>(item)].pick) {
@@ -361,6 +386,18 @@ void Launcher::launchChoicesSave(const std::string& key) {
             settings_changed = true;
         } else if (wanted && found->second != choices.launch_provider) {
             found->second = choices.launch_provider; settings_changed = true;
+        }
+    }
+    if (choices.fps_index >= 0 && choices.fps_index < static_cast<int>(choices.fps_limits.size())) {
+        const int wanted = choices.fps_limits[static_cast<size_t>(choices.fps_index)];
+        const auto found = settings_.fps_game_limits.find(key);
+        const bool had = found != settings_.fps_game_limits.end();
+        if (wanted < 0) {
+            if (had) { settings_.fps_game_limits.erase(found); settings_changed = true; }
+        } else if (!had || found->second != wanted) {
+            settings_.fps_game_limits[key] = wanted;
+            if (!settings_.fps_limiter && wanted > 0) settings_.fps_limiter = true;
+            settings_changed = true;
         }
     }
     if (settings_changed) { settings_dirty_ = true; saveSettings(); }

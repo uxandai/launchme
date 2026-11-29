@@ -1,4 +1,4 @@
-// Her anime marks (manpu): drawn shapes around her head for the feeling she shows — an anger vein,
+// Her anime marks (manpu): drawn shapes around her head for the feeling she shows - an anger vein,
 // a sweat drop, gloom lines, "!", "?", sparkles, music notes, a glint, hearts, "Zzz", a star.
 // They are placed about her face (faces.txt; the caller's transform already moves it with her
 // head), pop in when the feeling starts and fade after a few seconds, except sleeping and thinking,

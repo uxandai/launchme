@@ -257,12 +257,12 @@ void Launcher::buildSettingsRows() {
                     tr(L"Logo platformy na białej plakietce pod nazwą gry, jak w PSfive, zamiast jej nazwy."), {}, settings_.xmb_platform_badge});
                 const int size = std::clamp(static_cast<int>(settings_.xmb_size), 0, 2);
                 add({Id::xmb_size, Control::slider, tr(L"Rozmiar kafelków XMB"),
-                    tr(L"Mały, domyślny lub duży — dla okładek, plakatów i poziomych kafli."), tr(xmb_sizes[size]), false, size / 2.0f});
+                    tr(L"Mały, domyślny lub duży - dla okładek, plakatów i poziomych kafli."), tr(xmb_sizes[size]), false, size / 2.0f});
             }
             if (settings_.home_layout == HomeLayout::flix) {
                 const int size = std::clamp(static_cast<int>(settings_.flix_size), 0, 1);
                 add({Id::flix_size, Control::slider, tr(L"Rozmiar kafelków Flix"),
-                    tr(L"Domyślny lub duży — dla plakatów i kafelków ostatnio granych."), tr(flix_sizes[size]), false, static_cast<float>(size)});
+                    tr(L"Domyślny lub duży - dla plakatów i kafelków ostatnio granych."), tr(flix_sizes[size]), false, static_cast<float>(size)});
                 add({Id::flix_category_all, Control::toggle, tr(L"Kafelek „Wszystkie” w rzędach"),
                     tr(L"Pierwszy w każdym rzędzie gier, z losowym tłem kategorii; otwiera jej bibliotekę."), {}, settings_.flix_category_all});
                 add({Id::flix_category_tabs, Control::toggle, tr(L"Pasek kategorii"),
@@ -290,7 +290,7 @@ void Launcher::buildSettingsRows() {
             if (settings_.home_layout == HomeLayout::psfive) {
                 const int size = std::clamp(static_cast<int>(settings_.psfive_size), 0, 2);
                 add({Id::psfive_size, Control::slider, tr(L"Rozmiar kafelków PSfive"),
-                    tr(L"Mały, domyślny lub duży — dla kafelków w rzędzie."), tr(xmb_sizes[size]), false, size / 2.0f});
+                    tr(L"Mały, domyślny lub duży - dla kafelków w rzędzie."), tr(xmb_sizes[size]), false, size / 2.0f});
                 add({Id::psfive_clock, Control::toggle, tr(L"Zegar"),
                     tr(L"Godzina w prawym górnym rogu."), {}, settings_.psfive_clock});
                 add({Id::psfive_dim, Control::slider, tr(L"Przyciemnienie tła"),
@@ -383,8 +383,8 @@ void Launcher::buildSettingsRows() {
             if (desktop_mode_) {
                 // Dostosuj wygląd (live preview, wallpaper, tiles, colours, fonts) works on Tryb TV's screens only.
                 add({Id::theme_studio, Control::action, tr(L"Wygląd trybu TV"),
-                    tr(L"Układ, tapetę, kafelki, kolory i czcionki ustawisz z podglądem na żywo po przejściu do trybu TV: Ustawienia → Interfejs → Dostosuj wygląd."),
-                    tr(L"Przejdź do trybu TV")});
+                    tr(L"Przełącza w tryb TV i od razu otwiera „Dostosuj wygląd” z podglądem na żywo: układ, tapeta, kafelki, kolory i czcionki."),
+                    tr(L"Otwórz w trybie TV")});
             } else {
                 Row layout{Id::home_layout, Control::layout, tr(L"Układ trybu TV"), tr(L"Półki, XMB, Flix, Metro, PSfive lub snitch z rzędem okładek i białymi ikonami.")};
                 layout.choice = std::clamp(static_cast<int>(settings_.home_layout), 0, static_cast<int>(home_layouts.size()) - 1);
@@ -594,37 +594,6 @@ void Launcher::buildSettingsRows() {
             break;
         }
         if (settings_state_.at(Page::library_views)) { viewRows(); break; }
-        if (settings_state_.at(Page::launching)) {
-            choiceRow(Id::accept_action, tr(L"Domyślna akcja gry"),
-                      tr(L"Wybranie gry w każdym widoku. Menu gry i ekran szczegółów zawsze uruchamiają."),
-                      accept_actions, static_cast<int>(settings_.accept_action));
-            // Opcje uruchamiania → Mody (game_mods.cpp): the badges and each mod's preferred method.
-            auto mods = gameModsSettingsRows();
-            if (!mods.empty()) section(tr(L"Mody gier"));
-            for (auto& row : mods) add(std::move(row));
-            break;
-        }
-        if (settings_state_.at(Page::save_games)) {
-            const auto program = ludusaviProgram();
-            add({Id::save_backups, Control::toggle, tr(L"Kopia zapisów po każdej grze"),
-                 tr(L"Ludusavi kopiuje zapisy gry, gdy ją zamkniesz. Przywrócisz je z menu gry → Zapisy."), {}, settings_.save_backup_after_game});
-            Row row{Id::ludusavi, Control::action, L"Ludusavi",
-                program.empty() ? std::wstring(tr(L"Program do kopii zapisów: wie, gdzie tysiące gier trzymają zapisy (PCGamingWiki). Pobierany z GitHuba."))
-                                : tr(L"Zainstalowany: ") + program.wstring() + L"\n" + tr(L"Folder kopii i chmurę ustawisz w jego oknie."),
-                ludusavi_busy_ ? tr(L"Pobieranie…") : program.empty() ? tr(L"Pobierz") : tr(L"Otwórz")};
-            row.locked = ludusavi_busy_;
-            add(std::move(row));
-            break;
-        }
-        if (settings_state_.at(Page::outside_shortcuts)) {
-            if (shortcutsEverywhere(false))
-                add({Id::shortcuts_all_menu, Control::action, shortcutPlaceName(ShortcutPlace::menu),
-                     tr(L"Dodaj tam wszystkie zainstalowane gry, które jeszcze nie mają skrótu. Każda startuje przez Launchme."), tr(L"Dodaj wszystkie")});
-            if (shortcutsEverywhere(true))
-                add({Id::shortcuts_all_steam, Control::action, L"Steam",
-                     tr(L"Gry spoza Steam jako skróty w bibliotece Steam (także w trybie gry na Steam Decku). Każda startuje przez Launchme."), tr(L"Dodaj wszystkie")});
-            break;
-        }
         if (settings_state_.at(Page::hidden_studios)) {
             // Ukryci wydawcy i developerzy: each one with a switch that shows it again, by name.
             add({Id::studio_show_all, Control::action, tr(L"Pokaż wszystkich"), tr(L"Przywraca każdego ukrytego wydawcę i developera."), tr(L"Pokaż")});
@@ -666,13 +635,6 @@ void Launcher::buildSettingsRows() {
         }
         pageRow(Page::library_views, tr(L"Widoki bibliotek"), tr(L"Domyślny widok bibliotek konsol, kolekcji, wydawców i developerów."),
                 library_view::label(library_view::viewFromPersisted(std::clamp(settings_.default_view_collection, 0, library_view::persisted_view_count - 1))));
-        section(tr(L"Granie"));
-        pageRow(Page::launching, tr(L"Uruchamianie"), tr(L"Co robi wybranie gry (szczegóły albo start) oraz mody gier."),
-                tr(accept_actions[std::clamp(static_cast<size_t>(settings_.accept_action), size_t{0}, accept_actions.size() - 1)]));
-        pageRow(Page::save_games, tr(L"Zapisy gier"), tr(L"Kopie zapisów każdej gry po jej zamknięciu (Ludusavi)."),
-                settings_.save_backup_after_game ? tr(L"Włączone") : tr(L"Wyłączone"));
-        if (shortcutsEverywhere(false) || shortcutsEverywhere(true))
-            pageRow(Page::outside_shortcuts, tr(L"Skróty poza Launchme"), tr(L"Menu Start i biblioteka Steam: skróty gier, które startują przez Launchme."), {});
         break;
     case settings_ui::Category::media: {
         if (settings_state_.at(Page::screenscraper)) {
@@ -898,65 +860,35 @@ void Launcher::buildSettingsRows() {
         break;
     }
     case settings_ui::Category::controllers: {
-        // Gallery: every pad with its picture (downloaded or drawn), battery and Bluetooth action.
-        section(tr(L"Połączone"));
-        Row pads{Id::controller_pads, Control::pads, tr(L"Kontrolery")};
-        const auto& list = settings_devices_ready_ && settings_device_panel_ == devices::Panel::controllers ? settings_devices_.controllers : connected_pads_;
-        for (const auto& pad : list) {
-            Tile tile;
-            tile.caption = pad.connection;
-            tile.title = pad.name;
-            tile.picture = pad.picture;
-            tile.connected = pad.connected;
-            tile.battery = pad.connected ? pad.battery : std::nullopt;
-            tile.charging = pad.charging;
-            tile.value = pad.connected ? devices::batteryLabel(pad) : std::wstring(pad.radio_off ? tr(L"wyłączony") : tr(L"Rozłączono"));
-            tile.key = pad.bluetooth_id;
-            if (!pad.bluetooth_id.empty()) tile.action = pad.connected ? tr(L"Rozłącz") : tr(L"Połącz");
-            else if (pad.connection == L"Bluetooth LE" || pad.radio_off) tile.action = tr(L"Ustawienia"); // Windows' Bluetooth settings.
-            pads.tiles.push_back(std::move(tile));
+        if (settings_state_.at(Page::launching)) {
+            choiceRow(Id::accept_action, tr(L"Domyślna akcja gry"),
+                      tr(L"Wybranie gry w każdym widoku. Menu gry i ekran szczegółów zawsze uruchamiają."),
+                      accept_actions, static_cast<int>(settings_.accept_action));
+            // Właściwości gry → Mody (game_mods.cpp): the badges and each mod's preferred method.
+            auto mods = gameModsSettingsRows();
+            if (!mods.empty()) section(tr(L"Mody gier"));
+            for (auto& row : mods) add(std::move(row));
+            break;
         }
-        Tile pair;
-        pair.pair = true;
-        pair.title = tr(L"Sparuj kontroler");
-        pair.caption = L"Bluetooth";
-        pair.value = list.empty() ? std::wstring(tr(L"Brak podłączonych kontrolerów")) : std::wstring{};
-        pair.action = tr(L"Sparuj");
-        pads.tiles.push_back(std::move(pair));
-        add(std::move(pads));
-        section(tr(L"Sterowanie i nakładka"));
-        add({Id::pad_cursor, Control::toggle, tr(L"Kursor na padzie (L3 + R3)"),
-            tr(L"W trybie TV L3 i R3 wciśnięte razem włączają i wyłączają kursor: lewa gałka go przesuwa, R2 klika, L2 cofa, prawa gałka przewija."),
-            {}, settings_.pad_cursor});
-        add({Id::guide_overlay, Control::toggle, tr(L"Nakładka w grze"),
-            tr(L"Widżety, menu i ustawienia nad grą w oknie lub bez ramek. Do Guide wyłącz go w Xbox Game Bar i Guide Button Focuses Steam w kontrolerze Steam."),
-            {}, settings_.guide_overlay});
-#ifdef _WIN32
-        if (settings_.guide_overlay) {
-            choiceRow(Id::overlay_key, tr(L"Skrót klawiaturowy nakładki"),
-                      tr(L"Otwiera i zamyka nakładkę nad grą z klawiatury. Zajęty tylko wtedy, gdy gra jest na pierwszym planie."),
-                      overlay_keys, static_cast<int>(settings_.overlay_key));
-            choiceRow(Id::overlay_pad, tr(L"Skrót na padzie nakładki"),
-                      tr(L"Guide / PS albo para przycisków wciśniętych razem, gdy Guide zajmuje Steam lub Xbox Game Bar. Gra też widzi tę parę."),
-                      overlay_pads, static_cast<int>(settings_.overlay_pad));
+        if (settings_state_.at(Page::save_games)) {
+            const auto program = ludusaviProgram();
+            add({Id::save_backups, Control::toggle, tr(L"Kopia zapisów po każdej grze"),
+                 tr(L"Ludusavi kopiuje zapisy gry, gdy ją zamkniesz. Przywrócisz je we Właściwościach gry → Zapisy i Skróty."), {}, settings_.save_backup_after_game});
+            Row row{Id::ludusavi, Control::action, L"Ludusavi",
+                program.empty() ? std::wstring(tr(L"Program do kopii zapisów: wie, gdzie tysiące gier trzymają zapisy (PCGamingWiki). Pobierany z GitHuba."))
+                                : tr(L"Zainstalowany: ") + program.wstring() + L"\n" + tr(L"Folder kopii i chmurę ustawisz w jego oknie."),
+                ludusavi_busy_ ? tr(L"Pobieranie…") : program.empty() ? tr(L"Pobierz") : tr(L"Otwórz")};
+            row.locked = ludusavi_busy_;
+            add(std::move(row));
+            break;
         }
-#endif
-        section(tr(L"Zaawansowane"));
-        add({Id::steam_controller, Control::toggle, tr(L"Steam Controller bez Steam"),
-            tr(L"Kontroler Steam (2026) bezpośrednio przez HID, bez Steam Input i ViGEm. Gdy Steam działa, steruje nim Steam."), {},
-            settings_.steam_controller});
-        break;
-    }
-    case settings_ui::Category::plugins:
-        pluginSettingsRows();
-        break;
-    case settings_ui::Category::companion:
-        for (auto& row : companionSettingsRows()) add(std::move(row)); // Her rows bring their own sections.
-        break;
-    case settings_ui::Category::system: {
-        if (transferPage()) {
-            transferMeasure(); // The parts' sizes, once.
-            for (auto& row : transferSettingsRows()) add(std::move(row)); // They bring their own sections.
+        if (settings_state_.at(Page::outside_shortcuts)) {
+            if (shortcutsEverywhere(false))
+                add({Id::shortcuts_all_menu, Control::action, shortcutPlaceName(ShortcutPlace::menu),
+                     tr(L"Dodaj tam wszystkie zainstalowane gry, które jeszcze nie mają skrótu. Każda startuje przez Launchme."), tr(L"Dodaj wszystkie")});
+            if (shortcutsEverywhere(true))
+                add({Id::shortcuts_all_steam, Control::action, L"Steam",
+                     tr(L"Gry spoza Steam jako skróty w bibliotece Steam (także w trybie gry na Steam Decku). Każda startuje przez Launchme."), tr(L"Dodaj wszystkie")});
             break;
         }
         if (settings_state_.at(Page::fps_limiter)) {
@@ -1092,6 +1024,80 @@ void Launcher::buildSettingsRows() {
 #endif
             break;
         }
+        // Gallery: every pad with its picture (downloaded or drawn), battery and Bluetooth action.
+        section(tr(L"Połączone"));
+        Row pads{Id::controller_pads, Control::pads, tr(L"Kontrolery")};
+        const auto& list = settings_devices_ready_ && settings_device_panel_ == devices::Panel::controllers ? settings_devices_.controllers : connected_pads_;
+        for (const auto& pad : list) {
+            Tile tile;
+            tile.caption = pad.connection;
+            tile.title = pad.name;
+            tile.picture = pad.picture;
+            tile.connected = pad.connected;
+            tile.battery = pad.connected ? pad.battery : std::nullopt;
+            tile.charging = pad.charging;
+            tile.value = pad.connected ? devices::batteryLabel(pad) : std::wstring(pad.radio_off ? tr(L"wyłączony") : tr(L"Rozłączono"));
+            tile.key = pad.bluetooth_id;
+            if (!pad.bluetooth_id.empty()) tile.action = pad.connected ? tr(L"Rozłącz") : tr(L"Połącz");
+            else if (pad.connection == L"Bluetooth LE" || pad.radio_off) tile.action = tr(L"Ustawienia"); // Windows' Bluetooth settings.
+            pads.tiles.push_back(std::move(tile));
+        }
+        Tile pair;
+        pair.pair = true;
+        pair.title = tr(L"Sparuj kontroler");
+        pair.caption = L"Bluetooth";
+        pair.value = list.empty() ? std::wstring(tr(L"Brak podłączonych kontrolerów")) : std::wstring{};
+        pair.action = tr(L"Sparuj");
+        pads.tiles.push_back(std::move(pair));
+        add(std::move(pads));
+        section(tr(L"Sterowanie i nakładka"));
+        add({Id::pad_cursor, Control::toggle, tr(L"Kursor na padzie (L3 + R3)"),
+            tr(L"W trybie TV L3 i R3 wciśnięte razem włączają i wyłączają kursor: lewa gałka go przesuwa, R2 klika, L2 cofa, prawa gałka przewija."),
+            {}, settings_.pad_cursor});
+        add({Id::guide_overlay, Control::toggle, tr(L"Nakładka w grze"),
+            tr(L"Widżety, menu i ustawienia nad grą w oknie lub bez ramek. Do Guide wyłącz go w Xbox Game Bar i Guide Button Focuses Steam w kontrolerze Steam."),
+            {}, settings_.guide_overlay});
+#ifdef _WIN32
+        if (settings_.guide_overlay) {
+            choiceRow(Id::overlay_key, tr(L"Skrót klawiaturowy nakładki"),
+                      tr(L"Otwiera i zamyka nakładkę nad grą z klawiatury. Zajęty tylko wtedy, gdy gra jest na pierwszym planie."),
+                      overlay_keys, static_cast<int>(settings_.overlay_key));
+            choiceRow(Id::overlay_pad, tr(L"Skrót na padzie nakładki"),
+                      tr(L"Guide / PS albo para przycisków wciśniętych razem, gdy Guide zajmuje Steam lub Xbox Game Bar. Gra też widzi tę parę."),
+                      overlay_pads, static_cast<int>(settings_.overlay_pad));
+        }
+#endif
+        section(tr(L"Granie i wydajność"));
+        pageRow(Page::launching, tr(L"Uruchamianie"), tr(L"Co robi wybranie gry (szczegóły albo start) oraz mody gier."),
+                tr(accept_actions[std::clamp(static_cast<size_t>(settings_.accept_action), size_t{0}, accept_actions.size() - 1)]));
+        pageRow(Page::fps_limiter, tr(L"FPS i limiter"),
+                tr(L"Widget FPS, wykres czasu klatek i limiter klatek (globalny lub osobno dla gry)."),
+                settings_.fps_limiter && settings_.fps_limit ? std::to_wstring(settings_.fps_limit) + L" FPS" :
+                settings_.game_fps ? std::wstring(tr(L"Widget włączony")) : std::wstring(tr(L"Wyłączony")));
+        add({Id::quick_resume, Control::toggle, tr(L"Szybkie wznawianie"),
+            tr(L"Wstrzymaj grę w jej menu i wróć do niej później. Gry online mogą się rozłączyć."), {}, settings_.quick_resume});
+        pageRow(Page::save_games, tr(L"Zapisy gier"), tr(L"Kopie zapisów każdej gry po jej zamknięciu (Ludusavi)."),
+                settings_.save_backup_after_game ? tr(L"Włączone") : tr(L"Wyłączone"));
+        if (shortcutsEverywhere(false) || shortcutsEverywhere(true))
+            pageRow(Page::outside_shortcuts, tr(L"Skróty poza Launchme"), tr(L"Menu Start i biblioteka Steam: skróty gier, które startują przez Launchme."), {});
+        section(tr(L"Zaawansowane"));
+        add({Id::steam_controller, Control::toggle, tr(L"Steam Controller bez Steam"),
+            tr(L"Kontroler Steam (2026) bezpośrednio przez HID, bez Steam Input i ViGEm. Gdy Steam działa, steruje nim Steam."), {},
+            settings_.steam_controller});
+        break;
+    }
+    case settings_ui::Category::plugins:
+        pluginSettingsRows();
+        break;
+    case settings_ui::Category::companion:
+        for (auto& row : companionSettingsRows()) add(std::move(row)); // Her rows bring their own sections.
+        break;
+    case settings_ui::Category::system: {
+        if (transferPage()) {
+            transferMeasure(); // The parts' sizes, once.
+            for (auto& row : transferSettingsRows()) add(std::move(row)); // They bring their own sections.
+            break;
+        }
         if (settings_state_.at(Page::screensaver)) {
             add({Id::screensaver, Control::toggle, tr(L"Wygaszacz ekranu"),
                 tr(L"Grafiki gier zapisane na dysku, gdy launcher jest bezczynny."), {}, settings_.screensaver});
@@ -1161,13 +1167,6 @@ void Launcher::buildSettingsRows() {
         pageRow(Page::transfer, tr(L"Kopia i przenoszenie"),
                 tr(L"Eksport i import ustawień, biblioteki, grafik i kluczy do pliku ZIP; import z Playnite."),
                 transfer_.restart_ready ? std::wstring(tr(L"Import gotowy")) : std::wstring{});
-        // Experimental features are features too: the same list, their descriptions say what is new.
-        add({Id::quick_resume, Control::toggle, tr(L"Szybkie wznawianie"),
-            tr(L"Wstrzymaj grę w jej menu i wróć do niej później. Gry online mogą się rozłączyć."), {}, settings_.quick_resume});
-        pageRow(Page::fps_limiter, tr(L"FPS i limiter"),
-                tr(L"Widget FPS, wykres czasu klatek i limiter klatek (globalny lub osobno dla gry)."),
-                settings_.fps_limiter && settings_.fps_limit ? std::to_wstring(settings_.fps_limit) + L" FPS" :
-                settings_.game_fps ? std::wstring(tr(L"Widget włączony")) : std::wstring(tr(L"Wyłączony")));
         section(tr(L"Wydajność"));
         add({Id::low_memory, Control::toggle, tr(L"Tryb niskiego zużycia RAM"),
             tr(L"Grafiki w rozmiarze z ekranu i mniej trzymanych w pamięci; gdy gra działa, launcher oddaje pamięć."),
@@ -1185,7 +1184,7 @@ void Launcher::buildSettingsRows() {
         add({Id::about, Control::action, L"Launchme " + diagnostics::version(),
             tr(L"Dane i raporty awarii (crashes): ") + userConfigDirectory().wstring(), tr(L"Otwórz folder")});
         add({Id::logs, Control::action, tr(L"Logi"),
-            tr(L"Uruchomienia i błędy Launchme z ostatnich 3 dni (logs/launchme-app) oraz logi gier, dla których je włączono w Opcjach uruchamiania (logs/games)."),
+            tr(L"Uruchomienia i błędy Launchme z ostatnich 3 dni (logs/launchme-app) oraz logi gier, dla których je włączono we Właściwościach gry (logs/games)."),
             tr(L"Otwórz folder logów")});
         // Przewodnik: one row in each face. The desktop window: the first steps' panel again, its progress reset
         // (src/app/getting_started.cpp); Tryb TV: the first-run walkthrough again (src/app/tour.cpp).

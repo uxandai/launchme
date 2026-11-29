@@ -102,9 +102,9 @@ void Launcher::gogInstallAccept() {
         if (epic && (ui.row == 0 || ui.row == 2)) return;
         if (ui.row == 0) { gogInstallKey(VK_RIGHT, false); return; }
         const bool game = ui.row == 1;
-        const std::wstring title = xbox ? tr(L"Wybierz folder nadrzędny gry — Launchme doda podfolder Xbox") : amazon ? tr(L"Wybierz folder nadrzędny gry — Launchme doda podfolder Amazon") :
-                                   epic ? tr(L"Wybierz folder nadrzędny gry — Launchme doda podfolder Epic") :
-                                   game ? tr(L"Wybierz folder nadrzędny gry — Launchme doda podfolder GOG") :
+        const std::wstring title = xbox ? tr(L"Wybierz folder nadrzędny gry - Launchme doda podfolder Xbox") : amazon ? tr(L"Wybierz folder nadrzędny gry - Launchme doda podfolder Amazon") :
+                                   epic ? tr(L"Wybierz folder nadrzędny gry - Launchme doda podfolder Epic") :
+                                   game ? tr(L"Wybierz folder nadrzędny gry - Launchme doda podfolder GOG") :
                                           tr(L"Wybierz folder na pobierane części instalatora");
         const auto initial = game ? ui.request.install_directory.parent_path() : ui.request.download_root;
         file_browser::Request request;

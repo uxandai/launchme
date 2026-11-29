@@ -173,6 +173,7 @@ void Launcher::closeCropEditor() {
     if (screen_ == ScreenMode::artwork) { InvalidateRect(hwnd_, nullptr, FALSE); return; } // Back on "Popraw kadr" in "Zmień grafikę".
     if (!cards_.empty()) navigate(static_cast<int>(std::min(crop_return_selected_, cards_.size() - 1)) - static_cast<int>(selected_), false);
     if (screen_ == ScreenMode::details) requestDetails();
+    propsReturnIfPending();
 }
 void Launcher::cropClick(float x, float y) {
     const auto layout = cropLayout();

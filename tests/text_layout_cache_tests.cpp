@@ -21,7 +21,7 @@ int main() {
     write->CreateEllipsisTrimmingSign(format.Get(), sign.GetAddressOf());
     format->SetTrimming(&trimming, sign.Get());
     TextLayoutCache cache;
-    const std::wstring label = L"Zażółć gęślą jaźń — a longer title\nsecond line";
+    const std::wstring label = L"Zażółć gęślą jaźń - a longer title\nsecond line";
     const auto render = [&](bool cached, float x, float width) {
         ComPtr<IWICBitmap> image;
         ComPtr<ID2D1RenderTarget> target;

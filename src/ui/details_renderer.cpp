@@ -294,7 +294,7 @@ void Renderer::drawDetails() {
         for (size_t i = 0; i < rows.size(); ++i) {
             const float y = top + step * (static_cast<float>(i) + 0.5f) - 4;
             textLine(rows[i].first, r.left + 24, y, label_width, settings_body_font_.Get(), palette::muted());
-            textLine(rows[i].second.empty() ? L"—" : rows[i].second, r.left + 24 + label_width + 12, y, r.right - r.left - 60 - label_width,
+            textLine(rows[i].second.empty() ? L"-" : rows[i].second, r.left + 24 + label_width + 12, y, r.right - r.left - 60 - label_width,
                      settings_body_font_.Get(), gray(0.95f));
         }
     }
@@ -361,7 +361,7 @@ void Renderer::drawTrophy(float cx, float cy, float alpha) {
 void Renderer::drawPlaytimeBody(settings_ui::Rect r, const std::wstring& playtime, const std::wstring& last_played,
                                 const plugins::TimeComparison* comparison, std::optional<uint64_t> played, float alpha) {
     const float inner = r.right - r.left - 48;
-    textLine(playtime.empty() ? std::wstring(L"\u2014") : playtime, r.left + 24, r.top + 80, inner, settings_heading_font_.Get(), gray(0.97f, alpha));
+    textLine(playtime.empty() ? std::wstring(L"-") : playtime, r.left + 24, r.top + 80, inner, settings_heading_font_.Get(), gray(0.97f, alpha));
     if (!last_played.empty())
         textLine(std::wstring(tr(L"Ostatnio")) + L" \u00b7 " + last_played, r.left + 24, r.top + 114, inner, settings_body_font_.Get(), palette::muted(alpha));
     if (!comparison) return;

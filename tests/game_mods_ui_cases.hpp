@@ -103,10 +103,10 @@ int LauncherUiTest::gameMods(HWND window) {
     const auto key = gameKey(steam);
     auto& editor = app.custom_editor_;
 
-    // Tryb TV: four tabs (Uruchamianie, Skrypty, Mody, NFC); RB twice reaches Mody, its rows come with the folder's scan.
+    // Tryb TV: six tabs (Ogólne, Grafika, Uruchamianie, Skrypty, Mody, Zapisy i Skróty); switching to Mody scans the folder.
     app.openLaunchEditor(steam);
-    if (!app.customEditorOpen() || !editor.mods_offered || editor.tabCount() != 4) return 23003;
-    app.customEditorTabStep(1); app.customEditorTabStep(1);
+    if (!app.customEditorOpen() || !editor.mods_offered || editor.tabCount() != 6) return 23003;
+    app.customEditorTab(ui::Tab::mods);
     if (!editor.mods() || editor.focus != Item::tab_mods || editor.shows(ui::arguments_field) || editor.optionCount()) return 23004;
     if (editor.modCount() != game_mods::mod_count) return 23005;
     if (!wait([&] { return app.mods_.scanned.contains(key) && editor.mod_rows[0].available; })) return 23006;
@@ -115,8 +115,8 @@ int LauncherUiTest::gameMods(HWND window) {
     const auto row_of = [&](game_mods::Mod mod) { return static_cast<int>(std::find(rows.begin(), rows.end(), mod) - rows.begin()); };
     if (!editor.mod_rows[static_cast<size_t>(row_of(game_mods::Mod::dlss))].available) return 23008; // Its own DLSS was found under the root.
     if (!editor.mod_rows[static_cast<size_t>(row_of(game_mods::Mod::dlss))].installed) return 23009; // Shown as what the game runs with.
-    // Down: the folder's "Zmień…", then ReShade's install; Left: its method, Right steps it.
-    app.customEditorKey(VK_DOWN, false);
+    // Right enters the tab: the folder's "Zmień…", then Down reaches ReShade's install; Left: its method, Right steps it.
+    app.customEditorKey(VK_RIGHT, false);
     if (editor.focus != Item::mods_folder) return 23010;
     app.customEditorKey(VK_DOWN, false);
     if (editor.focus != Item::mod_action || editor.mod_row != 0) return 23011;
@@ -193,14 +193,14 @@ int LauncherUiTest::gameMods(HWND window) {
     app.desktopFocus(static_cast<size_t>(at - app.cards_.begin()));
     app.desktopOpenGameMenu(300, 300, true);
     if (!app.desktop_menu_ || std::none_of(app.desktop_menu_->items.begin(), app.desktop_menu_->items.end(), [](const auto& item) {
-            return item.action == desktop_ui::Action::launch_options && item.label == tr(L"Opcje uruchamiania…"); })) return 23040;
+            return item.action == desktop_ui::Action::launch_options && item.label == tr(L"Właściwości gry…"); })) return 23040;
     app.desktop_menu_.reset();
     app.desktop_mode_ = false;
-    // A game found in a ROM folder (RPCS3's PS3_GAME): Opcje uruchamiania with its switches and scripts.
+    // A game found in a ROM folder (RPCS3's PS3_GAME): Właściwości gry → Uruchamianie with its switches and scripts.
     GameAction run; run.kind = ActionKind::play;
     const auto rom = emulation_scan::makeGame(L"Gra z PS3", L"PS3", root / L"roms" / L"BLES00001" / L"PS3_GAME" / L"USRDIR" / L"EBOOT.BIN", run);
     if (!app.launchEditable(rom)) return 23041;
-    app.openLaunchEditor(rom);
+    app.openLaunchEditor(rom, ui::Tab::launch);
     if (!app.customEditorOpen() || editor.target != ui::Target::other || !editor.flags || editor.key != gameKey(rom) ||
         editor.managed.empty() || editor.focus != Item::option) return 23042;
     app.closeCustomEditor();

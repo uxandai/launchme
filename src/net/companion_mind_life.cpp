@@ -219,26 +219,26 @@ std::wstring episodeRules(const Context& context, std::wstring_view others, bool
     const bool en = context.english;
     std::wstring out = en ? L"One line each: when (" + std::wstring(planning ? L"today/tomorrow" : L"yesterday/today") +
                                 L" and the hour HH:MM by your own clock) | with whom (alone, or someone from your life: family, flatmates, people from work or classes, "
-                                L"friends — keep to the names you have used before) | where (a real place in your city, or \"home\", \"online\") | what (short, ordinary) | "
-                                L"optionally: private (something you don't tell everyone) or date. Rules: an ordinary life — not every day is an event; it fits your work, "
+                                L"friends - keep to the names you have used before) | where (a real place in your city, or \"home\", \"online\") | what (short, ordinary) | "
+                                L"optionally: private (something you don't tell everyone) or date. Rules: an ordinary life - not every day is an event; it fits your work, "
                                 L"money, health, chronotype and the time of day; it may move your own goal on; the real world (the places and things you name must exist; "
                                 L"when unsure, describe them in general). The person you chat with is not in them (you talk to ‹him|her|them› only here). A trip is rare (once in a few weeks): "
                                 L"then \"where\" starts with the real town you travel to (\"Zakopane, a hostel by Krupówki\") and \"what\" says how long (\"a trip to the "
                                 L"mountains for 3 days\"). "
                           : L"Jedna linia na wpis: kiedy (" + std::wstring(planning ? L"dziś/jutro" : L"wczoraj/dziś") +
                                 L" i godzina HH:MM według twojego zegara) | z kim (sama albo ktoś z twojego życia: rodzina, współlokatorzy, ludzie z pracy albo z zajęć, "
-                                L"znajomi — trzymaj się imion, które już padły) | gdzie (prawdziwe miejsce w twoim mieście albo „w domu”, „online”) | co (krótko, "
-                                L"zwyczajnie) | opcjonalnie: prywatne (sprawa, o której nie mówisz każdemu) albo randka. Zasady: zwyczajne życie — nie każdy dzień to "
+                                L"znajomi - trzymaj się imion, które już padły) | gdzie (prawdziwe miejsce w twoim mieście albo „w domu”, „online”) | co (krótko, "
+                                L"zwyczajnie) | opcjonalnie: prywatne (sprawa, o której nie mówisz każdemu) albo randka. Zasady: zwyczajne życie - nie każdy dzień to "
                                 L"wydarzenie; pasuje do twojej pracy, pieniędzy, zdrowia, chronotypu i pory dnia; może posuwać twój własny cel; prawdziwy świat (miejsca "
-                                L"i rzeczy, które nazywasz, muszą istnieć; gdy nie masz pewności — opisz je ogólnie). Osoby, z którą piszesz, w nich nie ma (rozmawiacie tylko tutaj). "
+                                L"i rzeczy, które nazywasz, muszą istnieć; gdy nie masz pewności - opisz je ogólnie). Osoby, z którą piszesz, w nich nie ma (rozmawiacie tylko tutaj). "
                                 L"Wyjazd zdarza się rzadko (raz na kilka tygodni): wtedy „gdzie” zaczyna się od prawdziwej miejscowości, do której jedziesz („Zakopane, "
                                 L"hostel przy Krupówkach”), a „co” mówi, na jak długo („wyjazd w góry na 3 dni”). ";
     if (!others.empty())
         out += en ? L"The other companions live in other cities (" + std::wstring(others) + L"): with them only online (playing together, a call or a chat), now and then. "
                   : L"Inne towarzyszki mieszkają w innych miastach (" + std::wstring(others) + L"): z nimi tylko online (wspólne granie, rozmowa, czat), od czasu do czasu. ";
     out += withPlayer(context) ? (en ? L"You are in a relationship with the person you chat with: no dates or flirting with anyone else." : L"Jesteś w związku z osobą, z którą piszesz: żadnych randek ani flirtów z kimś innym.")
-                               : (en ? L"A date or a flirt with someone else is rare (at most once in a few weeks) — mark it: date (it is always private)."
-                                     : L"Randka albo flirt z kimś innym zdarza się rzadko (najwyżej raz na kilka tygodni) — oznacz ją: randka (zawsze prywatne).");
+                               : (en ? L"A date or a flirt with someone else is rare (at most once in a few weeks) - mark it: date (it is always private)."
+                                     : L"Randka albo flirt z kimś innym zdarza się rzadko (najwyżej raz na kilka tygodni) - oznacz ją: randka (zawsze prywatne).");
     return out;
 }
 
@@ -263,7 +263,7 @@ std::wstring travelPlace(const Self& self, const Context& context) {
                 break;
             }
         if (now > e.at + span) continue;
-        const auto end = e.where.find_first_of(L",-–—(;:");
+        const auto end = e.where.find_first_of(L",-–-(;:");
         auto town = e.where.substr(0, end == std::wstring::npos ? e.where.size() : end);
         while (!town.empty() && town.back() == L' ') town.pop_back();
         while (!town.empty() && town.front() == L' ') town.erase(0, 1);
@@ -281,8 +281,8 @@ std::wstring planRules(const Self& self, const Context& context, std::wstring_vi
     if (ahead >= 2) return {}; // Her day is planned: asked again, she would only restate it.
     auto out = episodeRules(context, others, true);
     if (ahead)
-        out += context.english ? L" The plans you already have (\"Your plans\") are written down: do not repeat them, not even in other words — add only new ones."
-                               : L" Plany, które już masz („Twoje plany”), są zapisane: nie powtarzaj ich, nawet innymi słowami — dopisz tylko nowe.";
+        out += context.english ? L" The plans you already have (\"Your plans\") are written down: do not repeat them, not even in other words - add only new ones."
+                               : L" Plany, które już masz („Twoje plany”), są zapisane: nie powtarzaj ich, nawet innymi słowami - dopisz tylko nowe.";
     return out;
 }
 
@@ -434,18 +434,18 @@ std::wstring spontaneousPrompt(const Self& self, const Context& context, uint32_
 
     const uint32_t roll = seed % 3;
     if (roll == 0 && recent_ep) {
-        return en ? L"(The chat has been quiet for a moment and ‹he hasn't|she hasn't|they haven't› written. Start talking on your own in 1–2 short, natural sentences — for example: 'Listen, I was recently…' and share a small detail about what you did (" +
+        return en ? L"(The chat has been quiet for a moment and ‹he hasn't|she hasn't|they haven't› written. Start talking on your own in 1–2 short, natural sentences - for example: 'Listen, I was recently…' and share a small detail about what you did (" +
                         episodeLine(*recent_ep, context) + L"), then ask what ‹he thinks|she thinks|they think›.)"
-                  : L"(W czacie zapadła chwila ciszy i ‹on|ona› nic nie pisze. Zagadaj sama z siebie w 1–2 krótkich, naturalnych zdaniach — np. w stylu „Słuchaj, byłam ostatnio…” / „Przypomniało mi się, jak…” nawiązując do tego, co robiłaś (" +
+                  : L"(W czacie zapadła chwila ciszy i ‹on|ona› nic nie pisze. Zagadaj sama z siebie w 1–2 krótkich, naturalnych zdaniach - np. w stylu „Słuchaj, byłam ostatnio…” / „Przypomniało mi się, jak…” nawiązując do tego, co robiłaś (" +
                         episodeLine(*recent_ep, context) + L"), i zapytaj, co o tym myśli.)";
     }
     if ((roll == 1 || (roll == 0 && !recent_ep)) && !thought_topic.empty()) {
-        return en ? L"(The chat has been quiet for a moment and ‹he hasn't|she hasn't|they haven't› written. Break the silence on your own in 1–2 short sentences — for example: 'I'm just sitting here thinking about…' (" +
+        return en ? L"(The chat has been quiet for a moment and ‹he hasn't|she hasn't|they haven't› written. Break the silence on your own in 1–2 short sentences - for example: 'I'm just sitting here thinking about…' (" +
                         thought_topic + L") and ask ‹him what he thinks or what he's up to|her what she thinks or what she's up to|them what they think or what they're up to›.)"
-                  : L"(W czacie zapadła chwila ciszy i ‹on|ona› nic nie pisze. Przerwij ciszę sama z siebie w 1–2 krótkich zdaniach — np. w stylu „Właśnie sobie siedzę i myślę o…” (" +
+                  : L"(W czacie zapadła chwila ciszy i ‹on|ona› nic nie pisze. Przerwij ciszę sama z siebie w 1–2 krótkich zdaniach - np. w stylu „Właśnie sobie siedzę i myślę o…” (" +
                         thought_topic + L") i zaczep ‹go|ją›, co o tym sądzi albo co tam robi.)";
     }
-    return en ? L"(The chat has been quiet for a while and ‹he hasn't|she hasn't|they haven't› written anything. Poke ‹him|her|them› first in your character's style in 1–2 short sentences — like 'hey, are you there?', 'what's up, did you fall asleep at the keyboard?' or 'I'm just sitting here wondering what you're doing'.)"
-              : L"(W czacie zapadła cisza i ‹on|ona› od chwili nic nie pisze. Zaczep ‹go|ją› pierwsza w swoim stylu w 1–2 krótkich zdaniach — np. „hej, jesteś tam?”, „co tam, ‹zasnąłeś|zasnęłaś› nad klawiaturą?” albo „siedzę sobie i zastanawiam się, co tam kombinujesz”.)";
+    return en ? L"(The chat has been quiet for a while and ‹he hasn't|she hasn't|they haven't› written anything. Poke ‹him|her|them› first in your character's style in 1–2 short sentences - like 'hey, are you there?', 'what's up, did you fall asleep at the keyboard?' or 'I'm just sitting here wondering what you're doing'.)"
+              : L"(W czacie zapadła cisza i ‹on|ona› od chwili nic nie pisze. Zaczep ‹go|ją› pierwsza w swoim stylu w 1–2 krótkich zdaniach - np. „hej, jesteś tam?”, „co tam, ‹zasnąłeś|zasnęłaś› nad klawiaturą?” albo „siedzę sobie i zastanawiam się, co tam kombinujesz”.)";
 }
 } // namespace companion::mind

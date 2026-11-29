@@ -1,6 +1,6 @@
 #pragma once
 // Towarzyszka's model providers on the wire: one request body, the model's tool calls, the
-// answers to them and her reply in words, for each dialect — Gemini (Foundry's proxy and Google's
+// answers to them and her reply in words, for each dialect - Gemini (Foundry's proxy and Google's
 // API share it), Claude (Anthropic Messages API), Ollama (/api/chat) and the Responses API (Grok,
 // from xAI or Foundry's xAI proxy). companion::ask() runs the same loop over all of them. Pure:
 // building and reading JSON only.

@@ -85,7 +85,7 @@ void Launcher::desktopActivate(const desktop_ui::Hit& hit) {
             if (const auto folder = gameFolder(game); !folder.empty())
                 if (execute_(hwnd_, GameAction{folder.wstring(), {}, {}, ActionKind::open_client}) <= 32)
                     showNotification(NotificationKind::error, tr(L"Nie można otworzyć folderu"), folder.wstring());
-        } else if (hit.index == 3 && !hideableCopies(game).empty()) toggleHidden(game);
+        } else if (hit.index == 3) openLaunchEditor(game);
         return;
     }
     case Target::pane_chip: {
@@ -309,6 +309,10 @@ void Launcher::desktopMarkRange(size_t from, size_t to) {
 std::vector<Game> Launcher::desktopGamesOf(const std::vector<std::string>& keys) const {
     std::vector<Game> games;
     const std::unordered_set<std::string> wanted(keys.begin(), keys.end());
+    if (screen_ == ScreenMode::details && !cards_.empty()) {
+        if (wanted.contains(library_view::selectionKey(cards_[0].game))) games.push_back(cards_[0].game);
+        return games;
+    }
     for (size_t i = 0; i < cards_.size() && i < desktop_keys_.size(); ++i) if (wanted.contains(desktop_keys_[i])) games.push_back(cards_[i].game);
     return games;
 }

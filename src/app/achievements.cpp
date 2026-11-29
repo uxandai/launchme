@@ -1,7 +1,7 @@
 // Szczegóły → Osiągnięcia: the signed-in account's achievements of one game over the details
 // screen. For Steam games a worker reads the Steam client's own files first (appcache/stats: the
 // full schema and the account's unlocks; else the cached game page), then the public shares of
-// players, or — only when the client has no schema — the Web API list with the user's key
+// players, or - only when the client has no schema - the Web API list with the user's key
 // (Ustawienia → Biblioteka). Other games get theirs from an achievements plugin
 // (plugin_achievements.cpp). Icons of the rows on screen are downloaded once into
 // achievements\<AppID or game cache key>\; a plugin may also point at a picture on this computer.

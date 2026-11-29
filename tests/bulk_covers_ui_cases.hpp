@@ -12,7 +12,7 @@ int LauncherUiTest::bulkCovers(HWND window) {
     auto calls = std::make_shared<std::atomic_int>(0);
     app.bulk_ops_ = bulk_covers::Operations{
         [](const Game&, ArtworkKind kind) { return kind == ArtworkKind::cover; },
-        [calls](const Game&, ArtworkKind) -> bulk_covers::Attempt { ++*calls; return {bulk_covers::Result::retry, 60, L"SteamGridDB — Retry-After"}; }
+        [calls](const Game&, ArtworkKind) -> bulk_covers::Attempt { ++*calls; return {bulk_covers::Result::retry, 60, L"SteamGridDB - Retry-After"}; }
     };
     const auto wait = [&](const auto& predicate) {
         const auto end = GetTickCount64() + 4000;
@@ -82,7 +82,7 @@ int LauncherUiTest::bulkCovers(HWND window) {
     const auto view = app.renderer_.viewport();
     const bulk_covers_ui::Layout done{view.width, view.height, 1}, active{view.width, view.height, 2};
     const auto removed = active.button(1);
-    if (app.hoverButton((removed.right - 10) * view.scale, (removed.top + 10) * view.scale)) return 2815;
+    if (app.hoverButton((removed.left + 10) * view.scale, (removed.top + 10) * view.scale)) return 2815;
     const auto close = done.button(0);
     app.mouse_transition_until_ = 0;
     app.click((close.left + 20) * view.scale, (close.top + 20) * view.scale, false);

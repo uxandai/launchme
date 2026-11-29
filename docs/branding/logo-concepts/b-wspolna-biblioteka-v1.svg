@@ -1,5 +1,5 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 256" width="256" height="256" role="img" aria-labelledby="title">
-  <title id="title">launchme — Shared Library, concept B</title>
+  <title id="title">launchme - Shared Library, concept B</title>
   <g fill="#111315">
     <path d="M32 48H72A40 40 0 0 1 112 88V216L64 200A48 48 0 0 1 32 154.75Z"/>
     <path d="M144 88A40 40 0 0 1 184 48H224V154.75A48 48 0 0 1 192 200L144 216Z"/>

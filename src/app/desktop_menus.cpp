@@ -60,8 +60,9 @@ void Launcher::desktopOpenGameMenu(float x, float y, bool keyboard, bool pane) {
         collections.submenu = true;
         items.push_back(std::move(collections));
         if (const auto* group = versions_.find(game); group && group->size() > 1) items.push_back({Action::versions, tr(L"Zmień wersję"), {}, glyph::swap});
+        if (launchEditable(game)) items.push_back({Action::launch_options, tr(L"Właściwości gry…"), {}, glyph::settings});
         separator();
-        // The rest in three groups, each a submenu: the game's data and art, how it starts, and the extras.
+        // The rest in three groups, each a submenu: the game's data and art, compat, and the extras.
         const wchar_t* submenu_names[] = {trKey(L"Dane i grafika"), trKey(L"Opcje gry"), trKey(L"Więcej")};
         const wchar_t group_icons[] = {glyph::picture, glyph::settings, glyph::more};
         for (int group = 0; group < 3; ++group) {
@@ -124,9 +125,7 @@ std::vector<MenuItem> Launcher::desktopGroupItems(const Game& game, int group) {
         items.push_back({Action::retry_art, tr(L"Pobierz grafiki ponownie"), {}, glyph::refresh});
         if (!gameKey(game).empty()) items.push_back({Action::metadata, tr(L"Edytuj metadane…"), {}, glyph::edit}); // Own title and details.
     } else if (group == 1) {
-        // Konto Steam, Aurelia and the emulator are in Opcje uruchamiania (launch_choices.cpp), not here.
-        if (launchEditable(game)) // A game added by hand: the file, name and options too.
-            items.push_back({Action::launch_options, tr(L"Właściwości gry…"), {}, glyph::settings});
+        // Właściwości gry… lives at the top level of the menu now; keep Proton / Wine… on Linux.
         if (compatMenu(game)) items.push_back({Action::compat_options, L"Proton / Wine…", {}, glyph::settings});
     } else {
         const auto line = [&] { if (!items.empty() && !items.back().separator) { MenuItem separator; separator.separator = true; items.push_back(separator); } };
@@ -469,7 +468,7 @@ void Launcher::desktopMenuPick(const desktop_ui::MenuItem& item, bool /*from_sub
     case Action::retry_art: for (const auto& each : games) retryGameArtwork(each, &each == &games.front()); return;
     case Action::missing_art: openBulkCovers(games); return; // Pobierz brakujące okładki, for these games only.
     case Action::identify: if (game) openIdentifyFor(*game); return;
-    case Action::metadata: if (game) desktopMetaOpen(*game); return;
+    case Action::metadata: if (game) openLaunchEditor(*game, custom_game_ui::Tab::general); return;
     case Action::aurelia: if (game) openAurelia(game); return;
     case Action::steam_account: if (game) cycleSteamAccount(*game); return;
     case Action::launch_options: if (game) openLaunchEditor(*game); return;

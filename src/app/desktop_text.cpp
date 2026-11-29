@@ -36,8 +36,16 @@ Launcher::DesktopText Launcher::desktopText() {
         }
     } else if (desktop_quick_.open) target = {&desktop_quick_.query, &desktop_quick_.caret, nullptr, 80, false, 2};
     else if (topModal() == Modal::custom_editor) {
-        if (const int field = custom_game_ui::field(custom_editor_.focus); field >= 0 && field != custom_game_ui::platform_field)
-            target = {&custom_editor_.fields[static_cast<size_t>(field)], &custom_editor_.caret, &custom_editor_.selected, 1024, false, 3};
+        if (const int field = custom_game_ui::field(custom_editor_.focus); field >= 0 && field != custom_game_ui::platform_field) {
+            const size_t limit = field == custom_game_ui::meta_desc_field ? 4000 :
+                (field == custom_game_ui::arguments_field || custom_game_ui::scriptField(field)) ? 2000 :
+                (field == custom_game_ui::name_field || field == custom_game_ui::meta_title_field) ? 200 : 1024;
+            target = {&custom_editor_.fields[static_cast<size_t>(field)], &custom_editor_.caret, &custom_editor_.selected, limit, false, 3};
+        }
+    } else if (topModal() == Modal::none && editingSecret()) {
+        const size_t limit = settings_rows_[settings_state_.row()].id == settings_ui::Id::battlenet_callback ? 262144 :
+                             settings_rows_[settings_state_.row()].id == settings_ui::Id::ea_callback ? 16384 : 8192;
+        target = {&settings_secret_input_, &settings_secret_caret_, &settings_secret_selected_, limit, false, 6};
     } else if (topModal() == Modal::none && desktopActive() && desktop_search_focus_)
         target = {&desktop_query_, &desktop_caret_, nullptr, 70, false, 4};
     if (target.text != desktop_text_field_) { desktop_text_field_ = target.text; desktop_text_anchor_ = none; desktop_text_drag_ = false; }
@@ -58,6 +66,7 @@ std::pair<size_t, size_t> Launcher::desktopTextSelection() const {
     else if (desktop_meta_.open) { caret = desktop_meta_.caret; all = desktop_meta_.selected; }
     else if (desktop_quick_.open) caret = desktop_quick_.caret;
     else if (desktop_text_field_ == &desktop_query_) caret = desktop_caret_;
+    else if (desktop_text_field_ == &settings_secret_input_) { caret = settings_secret_caret_; all = settings_secret_selected_; }
     else { caret = custom_editor_.caret; all = custom_editor_.selected; }
     if (all) return {0, text.size()};
     if (desktop_text_anchor_ == none) return {0, 0};
@@ -69,8 +78,9 @@ std::pair<size_t, size_t> Launcher::desktopTextSelection() const {
 void Launcher::desktopTextChanged(int owner) {
     switch (owner) {
     case 2: desktop_quick_.selected = 0; desktopQuickUpdate(); break;
-    case 3: custom_editor_.error.clear(); custom_editor_.confirm_remove = false; break;
+    case 3: custom_editor_.error.clear(); custom_editor_.confirm_remove = false; custom_editor_.dirty = true; custom_editor_.confirm_discard = false; break;
     case 4: desktop_query_dirty_ = true; desktop_query_edited_ = std::chrono::steady_clock::now(); break;
+    case 6: settingsSearchEdited(); break;
     default: break;
     }
     InvalidateRect(hwnd_, nullptr, FALSE);
@@ -82,7 +92,8 @@ bool Launcher::desktopTextKey(WPARAM key) {
     auto& text = *target.text;
     auto& caret = *target.caret;
     auto& anchor = desktop_text_anchor_;
-    const bool control = GetKeyState(VK_CONTROL) < 0, shift = GetKeyState(VK_SHIFT) < 0;
+    // AltGr reports Ctrl+Alt (Polish diacritics like AltGr+A -> ą): never treat it as Ctrl shortcuts.
+    const bool control = (GetKeyState(VK_CONTROL) & 0x8000) && !(GetKeyState(VK_MENU) & 0x8000), shift = GetKeyState(VK_SHIFT) < 0;
     if (target.all && *target.all) { anchor = 0; caret = text.size(); *target.all = false; } // "All" becomes a range.
     const size_t begin = anchor == none ? caret : std::min(caret, anchor), end = anchor == none ? caret : std::max(caret, anchor);
     const bool selection = begin < end;
@@ -123,6 +134,8 @@ bool Launcher::desktopTextKey(WPARAM key) {
         break;
     case 'C': case 'X':
         if (!control) return false;
+        // Never copy masked API keys/passwords to the clipboard.
+        if (target.owner == 6 && editingSecret() && settings_rows_[settings_state_.row()].control == settings_ui::Control::secret) break;
         if (selection) {
             copy(text.substr(begin, end - begin));
             if (key == 'X') { erase(); desktopTextChanged(target.owner); }

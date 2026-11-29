@@ -422,7 +422,7 @@ void Renderer::drawLibraryList() {
             context_->library_controls->action < 0 && !context_->library_controls->open()));
         if (plus) {
             const auto found = context_->library_rows.find(i);
-            const std::wstring time = found != context_->library_rows.end() && !found->second.playtime.empty() ? found->second.playtime : L"—";
+            const std::wstring time = found != context_->library_rows.end() && !found->second.playtime.empty() ? found->second.playtime : L"-";
             const auto ink = focused ? gray(0.06f, card.opacity) : palette::text(card.opacity * 0.82f);
             fadingLine(card.game.name, left + 18, top + list_layout::row_height * 0.5f, right - left - 138, menu_font_.Get(), ink, focused);
             textLine(time, right - 110, top + list_layout::row_height * 0.5f, 92, settings_body_font_.Get(),
@@ -463,7 +463,7 @@ void Renderer::drawLibraryList() {
             const auto found = context_->library_rows.find(i);
             const auto* facts = found == context_->library_rows.end() ? nullptr : &found->second;
             const auto value = [&](const std::wstring& text, settings_ui::Rect r, bool rating = false) {
-                textLine(text.empty() ? L"—" : text, r.left, top + list_layout::row_height * 0.5f, r.right - r.left,
+                textLine(text.empty() ? L"-" : text, r.left, top + list_layout::row_height * 0.5f, r.right - r.left,
                          settings_body_font_.Get(), text.empty() ? gray(0.35f, card.opacity) : rating ? uiAccent(card.opacity) : gray(focused ? 0.88f : 0.65f, card.opacity),
                          DWRITE_TEXT_ALIGNMENT_TRAILING);
             };
@@ -609,7 +609,7 @@ void Renderer::drawLibraryFacts(settings_ui::Rect rect, float alpha, bool metada
         textLine(upper(label), x, top, stat_width, friend_section_font_.Get(), palette::muted(alpha));
         textLine(value, x, top + 28, stat_width, category_font_.Get(), palette::text(alpha));
     };
-    stat(tr(L"Czas gry"), info && info->playtime_minutes ? formatPlaytime(*info->playtime_minutes) : L"—", left);
+    stat(tr(L"Czas gry"), info && info->playtime_minutes ? formatPlaytime(*info->playtime_minutes) : L"-", left);
     if (achievements) {
         const float x = left + stat_width + 24;
         stat(tr(L"Osiągnięcia"), std::to_wstring(info->achievements_unlocked) + L" / " + std::to_wstring(info->achievements_total), x);
@@ -1124,7 +1124,7 @@ void Renderer::drawOverviewPanel() {
     // Facts in two columns: playtime and achievements.
     struct Fact { std::wstring label, value; float share = -1; };
     std::vector<Fact> facts;
-    facts.push_back({tr(L"Czas gry"), info && info->playtime_minutes && *info->playtime_minutes ? formatPlaytime(*info->playtime_minutes) : std::wstring(L"—")});
+    facts.push_back({tr(L"Czas gry"), info && info->playtime_minutes && *info->playtime_minutes ? formatPlaytime(*info->playtime_minutes) : std::wstring(L"-")});
     if (info && info->achievements_total)
         facts.push_back({tr(L"Osiągnięcia"), std::to_wstring(info->achievements_unlocked) + L" / " + std::to_wstring(info->achievements_total),
                          std::clamp(static_cast<float>(info->achievements_unlocked) / info->achievements_total, 0.0f, 1.0f)});

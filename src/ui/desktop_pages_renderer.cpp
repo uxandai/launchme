@@ -389,6 +389,11 @@ void Renderer::drawDesktopStorePage() {
     }
     target_->PopAxisAlignedClip();
     desktop_sheet_height_ = page.total + 12;
+    if (const float max_scroll = desktop_sheet_height_ - (p.bottom - top); max_scroll > 1) {
+        const float track = p.bottom - top - 16, thumb = std::max(32.0f, track * track / (track + max_scroll));
+        const float ty = top + 8 + (track - thumb) * std::clamp(view.scroll / max_scroll, 0.0f, 1.0f);
+        desktopFill({p.right - 9, ty, p.right - 5, ty + thumb}, 2, gray(1, 0.22f));
+    }
 }
 
 void Renderer::drawDesktopStore() {
@@ -426,7 +431,7 @@ void Renderer::drawDesktopStore() {
             textLine(none ? tr(L"Brak wyników. Spróbuj innego tytułu.") : tr(L"Szukaj gier w sklepie"), p.left + 24, cy + 52, p.right - p.left - 48,
                      desktop_title_font_.Get(), palette::text(), DWRITE_TEXT_ALIGNMENT_CENTER);
             if (!none)
-                textLine(tr(L"Wpisz tytuł albo Steam AppID — wyniki pojawią się tutaj."), p.left + 24, cy + 78, p.right - p.left - 48, desktop_font_.Get(),
+                textLine(tr(L"Wpisz tytuł albo Steam AppID - wyniki pojawią się tutaj."), p.left + 24, cy + 78, p.right - p.left - 48, desktop_font_.Get(),
                          palette::muted(), DWRITE_TEXT_ALIGNMENT_CENTER);
         }
         target_->PopAxisAlignedClip();

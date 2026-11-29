@@ -17,9 +17,9 @@ using palette::gray;
 bool online(const SteamFriend& person) { return person.status > 0 || !person.game.empty(); }
 constexpr float tile_padding = 20.0f;
 constexpr int hot_celsius = 85; // Shown in the soft warning red used for destructive actions.
-std::wstring fpsNumber(double value) { return value > 0 ? std::to_wstring(static_cast<int>(std::lround(value))) : L"—"; }
+std::wstring fpsNumber(double value) { return value > 0 ? std::to_wstring(static_cast<int>(std::lround(value))) : L"-"; }
 std::wstring frametimeNumber(double ms) {
-    if (!(ms > 0)) return L"—";
+    if (!(ms > 0)) return L"-";
     wchar_t buf[32]{};
     swprintf_s(buf, L"%.1f", std::clamp(ms, 0.0, 999.9));
     return buf;
@@ -258,7 +258,7 @@ bool Renderer::paintHud(const ViewContext& context) {
             } else if (id == "fps" && context.fps_widget) {
                 const auto& reading = context.game_fps;
                 const bool ready = reading.status == game_fps::Status::ready;
-                Line line{L"FPS", ready ? fpsNumber(reading.fps) : std::wstring(L"—")};
+                Line line{L"FPS", ready ? fpsNumber(reading.fps) : std::wstring(L"-")};
                 if (ready && context.fps_low && reading.low > 0) line.value += L"   1% " + fpsNumber(reading.low);
                 const bool graph_here = context.fps_graph && !context.fps_frametime;
                 line.graph = graph_here; // The curve appears a few seconds into the game: its place is there from the start.
@@ -268,7 +268,7 @@ bool Renderer::paintHud(const ViewContext& context) {
                 lines.push_back(std::move(line));
                 if (context.fps_frametime) {
                     const double ms = reading.frametime_ms > 0 ? reading.frametime_ms : (reading.fps > 0 ? 1000.0 / reading.fps : 0.0);
-                    std::wstring ft_val = ready && ms > 0 ? frametimeNumber(ms) + L" ms" : std::wstring(L"—");
+                    std::wstring ft_val = ready && ms > 0 ? frametimeNumber(ms) + L" ms" : std::wstring(L"-");
                     if (ready && context.fps_frametime_spike && reading.frametime_max_ms > 0)
                         ft_val += L"   max " + frametimeNumber(reading.frametime_max_ms);
                     const bool hitch = ready && std::max(ms, context.fps_frametime_spike ? reading.frametime_max_ms : 0.0) > 33.3;

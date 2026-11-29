@@ -44,7 +44,7 @@ void Renderer::drawEmptyState() {
 }
 
 // No games after the scan: a frosted card saying why (no Steam here, Steam without an account, or
-// nothing installed) over three buttons — Dodaj grę, Platformy, Odśwież — with the focus pill on
+// nothing installed) over three buttons - Dodaj grę, Platformy, Odśwież - with the focus pill on
 // the pad's/keyboard's button and a lighter glass under the pointer.
 void Renderer::drawEmptyLibrary() {
     using namespace empty_library;

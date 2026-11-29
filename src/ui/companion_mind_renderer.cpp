@@ -1,6 +1,6 @@
 // Towarzyszka's "Umysł i pamięć" (her chat's "…" menu): the holographic sphere of her memories on
-// the left — it builds itself as the screen opens: the core ignites, ribbons draw, embers fly out,
-// her memories pop in shell by shell and threads reach them — and one column of cards on the right
+// the left - it builds itself as the screen opens: the core ignites, ribbons draw, embers fly out,
+// her memories pop in shell by shell and threads reach them - and one column of cards on the right
 // (her profile, four counters, the selected memory over the list of all of them). Her hidden
 // thoughts are masked there like spoilers until the player shows one (Pokaż). Geometry:
 // companion_ui::Layout (companion_view.hpp); the nodes and her telemetry: src/app/companion_mind_view.cpp.
@@ -706,11 +706,11 @@ void Renderer::drawCompanionMind(const companion_ui::Layout& layout, const compa
         }
     }
 
-    // Right: her profile, four counters and the memory card — one column of glass cards a shared
+    // Right: her profile, four counters and the memory card - one column of glass cards a shared
     // gap apart, each coming up in turn as the sphere builds.
     constexpr float pad = MindLayout::mind_padding;
     const float card_radius = desktop_style_ ? 12.0f : 18.0f;
-    // A card: flat — the frosted scene under an even tint (no sheen) and a faint hairline, barely
+    // A card: flat - the frosted scene under an even tint (no sheen) and a faint hairline, barely
     // there (a little stronger with Ramki paneli on).
     const auto card = [&](D2D1_RECT_F r) {
         const auto shape = D2D1::RoundedRect(r, card_radius, card_radius);
@@ -1005,7 +1005,7 @@ void Renderer::drawCompanionMind(const companion_ui::Layout& layout, const compa
         const auto& node = nodes[static_cast<size_t>(selected_idx)];
         if (node.locked) { // Her private matter: the player looks, she never learns he did.
             drawCompanionQuestion(layout.mindConfirm(), tr(L"Zajrzeć do jej prywatnej sprawy?"),
-                                  tr(L"Nie mówiła ci o tym. Ona się nie dowie, że zajrzałeś — ale jeśli o to zapytasz, może się zdziwić, skąd wiesz."),
+                                  tr(L"Nie mówiła ci o tym. Ona się nie dowie, że zajrzałeś - ale jeśli o to zapytasz, może się zdziwić, skąd wiesz."),
                                   tr(L"Odkryj"), chat.mind_confirm_focus, chat.mind_hover, alpha);
         } else {
             const bool english = i18n::english();

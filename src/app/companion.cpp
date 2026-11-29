@@ -302,7 +302,7 @@ bool Launcher::tickCompanion(float dt) {
         moving = true;
     }
     // Settled once the home has its games (or after a few seconds): her remarks may start. She no
-    // longer greets in a bubble of her own — the chat keeps the conversation, and a greeting there
+    // longer greets in a bubble of her own - the chat keeps the conversation, and a greeting there
     // would not know it. Asleep by her clock, she waits for her morning.
     const bool asleep = home && companionAsleep(companionLook());
     if (speaks && !companion_.greeted && !asleep && companion_.age > 1.2f && (!scanning_ || companion_.age > 6.0f)) {

@@ -59,7 +59,7 @@ void Launcher::companionBegin() {
             companion::chats::prune(config, look, companion::chats::keep);
         });
     // How she feels as it starts (memory on): she missed him, is jealous (as far as their stage and her
-    // stance allow), pleased with a played suggestion or worried after a late night — said once, in
+    // stance allow), pleased with a played suggestion or worried after a late night - said once, in
     // her first reply. The week is looked at by its first request.
     companion_.mood.clear(); companion_.week.clear(); companion_.week_asked = false; companion_.mood_spent = false;
     if (settings_.companion_gamification) companionAffinity(); // Her level and stage, before she feels anything about him.

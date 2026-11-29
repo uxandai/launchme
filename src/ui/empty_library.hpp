@@ -1,7 +1,7 @@
 #pragma once
 // The TV home with no games at all (Domyślny, Flix, PSfive and snitch fall back to it; XMB and Metro
-// always have their own tiles): why the library is empty — no Steam on this PC, Steam without a
-// signed-in account, or simply nothing installed — and three ways on, as buttons the pad, the
+// always have their own tiles): why the library is empty - no Steam on this PC, Steam without a
+// signed-in account, or simply nothing installed - and three ways on, as buttons the pad, the
 // keyboard and the mouse all reach. Shared by drawing (home_chrome_renderer.cpp) and input
 // (src/app/navigation.cpp, pointer.cpp).
 #include "settings_view.hpp"

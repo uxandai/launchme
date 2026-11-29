@@ -25,7 +25,7 @@ inline int dateKey(const SYSTEMTIME& time) { return time.wYear * 10000 + time.wM
 inline constexpr size_t solo_messages = 3, duo_messages = 6;
 // The typing pause before each waiting message of a reply, longer for a longer one.
 inline float typingPause(const companion_ui::Message& message) { return std::clamp(0.45f + 0.012f * static_cast<float>(message.text.size()), 0.6f, 1.3f); }
-// "Pisze…" (Settings: whole messages): how long the typing dots last before a message appears whole —
+// "Pisze…" (Settings: whole messages): how long the typing dots last before a message appears whole -
 // longer for a longer one, as a person types; never a random wait (no slot-machine suspense) and never long.
 inline float wholeTypingSeconds(const std::wstring& text) { return std::clamp(0.5f + static_cast<float>(text.size()) / 16.0f, 0.9f, 4.5f); }
 // Characters per second of her speech; sentence ends and commas pause.

@@ -926,7 +926,7 @@ void Launcher::desktopView(desktop_ui::View& view) {
             const auto reason = emptyLibraryReason();
             empty.title = empty_library::title(reason);
             empty.body = reason == empty_library::Reason::no_steam || reason == empty_library::Reason::no_account ? std::wstring(empty_library::body(reason)) :
-                std::wstring(tr(L"Połącz sklepy w Ustawieniach albo dodaj grę z dysku — możesz też upuścić tu plik .exe."));
+                std::wstring(tr(L"Połącz sklepy w Ustawieniach albo dodaj grę z dysku - możesz też upuścić tu plik .exe."));
             empty.primary = tr(L"Dodaj grę");
             empty.secondary = tr(L"Ustawienia biblioteki");
             view.library_empty = true;

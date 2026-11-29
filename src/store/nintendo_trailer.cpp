@@ -42,7 +42,7 @@ bool validPublicId(std::string_view id) {
 }
 
 bool separatorChar(wchar_t ch) {
-    return ch == L' ' || ch == L'\t' || ch == 0xA0 || ch == L'-' || ch == L'–' || ch == L'—' || ch == L':';
+    return ch == L' ' || ch == L'\t' || ch == 0xA0 || ch == L'-' || ch == L'–' || ch == L'\u2014' || ch == L':';
 }
 
 // Switch 2 re-releases append "– Nintendo Switch™ 2 Edition" (or "for Nintendo Switch 2"); stripping

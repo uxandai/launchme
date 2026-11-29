@@ -153,7 +153,7 @@ struct BrowserWindow::State : std::enable_shared_from_this<State> {
         if (failure) { error = tr(L"Nie można utworzyć profilu przeglądarki."); fallBack(Status::failed); return; }
         int pair[2]{-1, -1};
         if (::socketpair(AF_UNIX, SOCK_STREAM | SOCK_CLOEXEC, 0, pair) != 0) { fallBack(Status::failed); return; }
-        std::vector<std::string> arguments{helper.string(), "--profile", profile.string(), "--title", "Glance \u2014 Launchme",
+        std::vector<std::string> arguments{helper.string(), "--profile", profile.string(), "--title", "Glance - Launchme",
                                            "--language", utf8(i18n::localeName())};
         placement(arguments);
         if (low_memory) arguments.push_back("--low-memory");

@@ -158,7 +158,7 @@ void Renderer::drawDesktopPane(const Layout& layout, const View& view) {
             desktop_achievements_ = cell;
         }
         textLine(upper(tr(label)), cx, stats.top + 20, column - 20, desktop_label_font_.Get(), palette::muted());
-        textLine(value.empty() ? L"—" : value, cx, stats.top + 43, column - (link ? 36 : 20), desktop_strong_font_.Get(), palette::text());
+        textLine(value.empty() ? L"-" : value, cx, stats.top + 43, column - (link ? 36 : 20), desktop_strong_font_.Get(), palette::text());
         if (share >= 0) {
             desktopFill({cx, stats.bottom - 9, cx + column - 28, stats.bottom - 6}, 1.5f, gray(1, 0.1f));
             desktopFill({cx, stats.bottom - 9, cx + (column - 28) * share, stats.bottom - 6}, 1.5f, uiAccent());
@@ -168,12 +168,12 @@ void Renderer::drawDesktopPane(const Layout& layout, const View& view) {
     stat(0, trKey(L"Czas gry"), pane.playtime, -1);
     stat(1, trKey(L"Ostatnio"), pane.last_played, -1);
     stat(2, trKey(L"Osiągnięcia"), pane.achievements, pane.achievements_share, pane.achievements_link);
-    // Quick actions.
-    const wchar_t quick_glyphs[] = {glyph::info, glyph::picture, glyph::folder_open, pane.hidden ? glyph::view : glyph::hide};
-    const std::wstring quick_labels[] = {tr(L"Szczegóły"), tr(L"Grafika"), tr(L"Folder"), pane.hidden ? std::wstring(tr(L"Pokaż")) : std::wstring(tr(L"Ukryj"))};
+    // Quick actions: Szczegóły, Grafika, Folder, Właściwości (Ukryj lives cleanly in the "…" menu).
+    const wchar_t quick_glyphs[] = {glyph::info, glyph::picture, glyph::folder_open, glyph::settings};
+    const std::wstring quick_labels[] = {tr(L"Szczegóły"), tr(L"Grafika"), tr(L"Folder"), tr(L"Właściwości")};
     for (int i = 0; i < Layout::quick_count; ++i) {
         const auto r = layout.paneQuick(i, s);
-        const bool enabled = (i != 2 || pane.folder) && (i != 3 || pane.hideable);
+        const bool enabled = (i != 2 || pane.folder);
         const bool hover = enabled && view.hover == Hit{Target::pane_quick, i};
         desktopFill(r, 9, gray(1, hover ? 0.075f : 0.035f));
         if (hover && view.pressed == Hit{Target::pane_quick, i}) desktopFill(r, 9, gray(1, 0.04f));

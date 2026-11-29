@@ -387,9 +387,9 @@ std::wstring playingText(const Index& index, uint64_t now, bool english) {
     const std::wstring way = english ? (share < 35 ? L"near the start" : share < 70 ? L"about halfway" : L"near the end")
                                      : (share < 35 ? L"na początku" : share < 70 ? L"mniej więcej w połowie" : L"pod koniec");
     return english ? L"\n‹He is|She is|They are› in the middle of [[" + game.title + L"]], " + way + L" of its main story (" + wide(hours(played)) + L" played of about " +
-                         wide(hours(story)) + L", HowLongToBeat). Now and then you may ask how it's going or cheer ‹him|her|them› on — not in every reply."
+                         wide(hours(story)) + L", HowLongToBeat). Now and then you may ask how it's going or cheer ‹him|her|them› on - not in every reply."
                    : L"\n‹On jest|Ona jest› w trakcie [[" + game.title + L"]], " + way + L" głównej fabuły (" + wide(hours(played)) + L" z około " + wide(hours(story)) +
-                         L" wg HowLongToBeat). Czasem możesz zapytać, jak ‹mu|jej› idzie, albo ‹go|ją› dopingować — nie w każdej odpowiedzi.";
+                         L" wg HowLongToBeat). Czasem możesz zapytać, jak ‹mu|jej› idzie, albo ‹go|ją› dopingować - nie w każdej odpowiedzi.";
 }
 
 json::Value describe(const Record& record, const Context& context, bool full) {

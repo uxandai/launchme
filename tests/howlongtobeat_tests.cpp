@@ -57,7 +57,7 @@ int main(int argc, char** argv) {
     plugins::TimeComparison comparison{"fixture", 3600};
     if (plugins::timePercent(comparison, std::nullopt) || plugins::percentLabel(comparison, 0) != L"0%" || plugins::percentLabel(comparison, 5400) != L"150%") return 11;
     comparison.main_seconds = 0;
-    if (plugins::timePercent(comparison, 100) || plugins::percentLabel(comparison, 100) != L"—") return 12;
+    if (plugins::timePercent(comparison, 100) || plugins::percentLabel(comparison, 100) != L"-") return 12;
     if (plugins::parseTimeComparison(*json::parse(R"({"comparison":{"gameKey":"wrong","mainSeconds":3600}})"), "fixture") ||
         plugins::parseTimeComparison(*json::parse(R"({"comparison":{"gameKey":"fixture","mainSeconds":-1}})"), "fixture")) return 13;
     if (argc == 2 && std::string_view(argv[1]) == "--live") {
@@ -72,7 +72,7 @@ int main(int argc, char** argv) {
     if (!parsed.valid || parsed.games.size() != 1 || parsed.games[0].extra != 5400 || parsed.games[0].complete) return 1;
     if (hltb::parseResults("<html>unavailable</html>").valid || hltb::parseResults(R"({"error":"limited"})").valid) return 2;
     if (!hltb::parseResults(R"({"data":[]})").valid || !hltb::parseResults(R"({"data":[{"game_id":-1,"game_name":"bad"}]})").games.empty()) return 3;
-    if (hltb::duration(0, false) != "—" || hltb::duration(5400, true) != "1 godz. 30 min") return 4;
+    if (hltb::duration(0, false) != "-" || hltb::duration(5400, true) != "1 godz. 30 min") return 4;
     if (hltb::endpoint(R"(fetch("/api/other",{method:"POST"}))") != "") return 5;
     if (hltb::endpoint(R"(let searchTerms=[];fetch("/api/search/site",{method:"POST",body:JSON.stringify({searchTerms})}))") != "/api/search/site") return 6;
     const auto page = hltb::parseGamePage(R"(<script id="__NEXT_DATA__" type="application/json">{"props":{"pageProps":{"game":{"data":{"game":[{"game_id":123,"game_name":"Fixture","comp_main":3600}]}}}}}</script>)");

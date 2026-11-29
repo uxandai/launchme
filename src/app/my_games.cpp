@@ -24,7 +24,8 @@ constexpr uint64_t poster_delay_ms = 500; // The typed name rests this long befo
 constexpr size_t max_script = 1000; // Opcje uruchamiania → Skrypty: library-state.ini's fields (UTF-8 bytes, checked on save).
 constexpr size_t field_limits[custom_game_ui::field_count]{
     custom_games::max_name, custom_games::max_path, custom_games::max_arguments, custom_games::max_path, custom_games::max_arguments, custom_games::max_arguments,
-    custom_games::max_name, max_script, max_script, max_script};
+    custom_games::max_name, max_script, max_script, max_script,
+    200, 4000, 200, 200, 40, 240, 24};
 
 } // namespace
 
@@ -167,6 +168,12 @@ void Launcher::openCustomEditor(const std::string& id, std::optional<Item> focus
         const auto game = custom_games::makeGame(*found, true);
         modsPanelOpen(game);
         nfcPanelOpen(game);
+        propsPanelOpen(game, focus ? custom_game_ui::Tab::launch : custom_game_ui::Tab::general);
+        if (focus) {
+            custom_editor_.focus = *focus;
+            if (custom_editor_.focus == Item::file_browse && !custom_editor_.browses(custom_game_ui::file_field))
+                custom_editor_.focus = Item::pick_file;
+        }
     }
     // The Space/Enter that opened the panel already queued its WM_CHAR: it must not type.
     for (MSG typed{}; PeekMessageW(&typed, hwnd_, WM_CHAR, WM_CHAR, PM_REMOVE);) {}
@@ -289,9 +296,14 @@ bool Launcher::launchEditable(const Game& game) const {
     return isGame(game) && game.kind != GameKind::catalog && !gameKey(game).empty();
 }
 
-void Launcher::openLaunchEditor(const Game& game) {
+void Launcher::openLaunchEditor(const Game& game, custom_game_ui::Tab initial_tab) {
     if (!launchEditable(game)) return;
-    if (game.source == GameSource::custom && !game.source_id.empty()) { openCustomEditor(game.source_id); return; }
+    if (game.source == GameSource::custom && !game.source_id.empty()) {
+        openCustomEditor(game.source_id);
+        if (custom_editor_.open && custom_editor_.general_offered && initial_tab != custom_game_ui::Tab::general)
+            customEditorTab(initial_tab);
+        return;
+    }
     custom_game_ui::State ui;
     ui.title = game.name;
     if (game.source == GameSource::drmfree) {
@@ -325,6 +337,7 @@ void Launcher::openLaunchEditor(const Game& game) {
     custom_editor_ = std::move(ui);
     modsPanelOpen(game);
     nfcPanelOpen(game);
+    propsPanelOpen(game, initial_tab);
     for (MSG typed{}; PeekMessageW(&typed, hwnd_, WM_CHAR, WM_CHAR, PM_REMOVE);) {} // The key that opened it must not type.
     audio_.context();
     InvalidateRect(hwnd_, nullptr, FALSE);
@@ -354,6 +367,7 @@ void Launcher::closeCustomEditor() {
     if (ui.posterShown() && ui.open && runtime_started_) // Posters matched for typed names are not kept.
         work_.start([cache = posterPreviewCache()] { std::error_code ec; std::filesystem::remove_all(cache, ec); });
     custom_poster_ = {}; custom_poster_name_.clear(); custom_poster_at_ = 0; ++custom_poster_generation_;
+    props_art_ = {}; ++props_art_generation_;
     ++script_test_generation_; // A test still running reports to no one.
     mods_.key.clear();         // An install still running finishes; its toast says how.
     nfc_.key.clear();
@@ -369,9 +383,11 @@ void Launcher::customEditorInsert(std::wstring_view text) {
     if (!ui.open || index < 0 || index == custom_game_ui::platform_field) return;
     auto& value = ui.fields[index];
     if (ui.selected) { value.clear(); ui.caret = 0; ui.selected = false; }
-    std::wstring clean; // One line: tabs become spaces, other control characters are dropped.
+    while (!text.empty() && (text.back() == L'\r' || text.back() == L'\n')) text.remove_suffix(1);
+    std::wstring clean; // One line: tabs and inner newlines become spaces, other control characters are dropped.
     for (const wchar_t ch : text) {
-        if (ch == L'\t') clean += L' ';
+        if (ch == L'\r') continue;
+        if (ch == L'\t' || ch == L'\n') clean += L' ';
         else if (ch >= L' ' && ch != 127) clean += ch;
     }
     const auto room = field_limits[index] > value.size() ? field_limits[index] - value.size() : 0;
@@ -382,7 +398,7 @@ void Launcher::customEditorInsert(std::wstring_view text) {
     ui.caret = std::min(ui.caret, value.size());
     value.insert(ui.caret, clean);
     ui.caret += clean.size();
-    if (!clean.empty()) ui.error.clear();
+    if (!clean.empty()) { ui.error.clear(); ui.dirty = true; ui.confirm_discard = false; }
     InvalidateRect(hwnd_, nullptr, FALSE);
 }
 
@@ -462,7 +478,8 @@ void Launcher::customEditorSave() {
     const bool pending_free = custom_games::validId(ui.pending_id) &&
         std::none_of(custom_games_.begin(), custom_games_.end(), [&](const auto& item) { return item.id == ui.pending_id; });
     entry.id = ui.editing() ? ui.id : pending_free ? ui.pending_id : custom_games::newId(custom_games_);
-    entry.name = custom_games::trim(ui.fields[name_field]);
+    entry.name = custom_games::trim(ui.general_offered ? ui.fields[meta_title_field] : ui.fields[name_field]);
+    if (ui.general_offered) ui.fields[name_field] = entry.name;
     entry.path = custom_games::cleanPath(ui.fields[file_field]);
     entry.arguments = custom_games::trim(ui.fields[arguments_field]);
     entry.directory = custom_games::cleanPath(ui.fields[directory_field]);
@@ -470,7 +487,10 @@ void Launcher::customEditorSave() {
     if (!entry.platform.empty()) entry.directory.clear(); // An emulated game: its emulator's own folder.
     if (entry.id.empty()) { fail(tr(L"Nie udało się utworzyć identyfikatora gry."), Item::save); return; }
     switch (custom_games::validate(entry)) {
-    case custom_games::Problem::name: fail(tr(L"Wpisz nazwę gry (do 200 znaków)."), Item::name); return;
+    case custom_games::Problem::name:
+        if (ui.general_offered) { ui.tab = custom_game_ui::Tab::general; fail(tr(L"Wpisz nazwę gry (do 200 znaków)."), Item::meta_title); }
+        else fail(tr(L"Wpisz nazwę gry (do 200 znaków)."), Item::name);
+        return;
     case custom_games::Problem::path: fail(tr(L"Wybierz plik gry lub wpisz jego pełną ścieżkę."), Item::file); return;
     case custom_games::Problem::arguments: fail(tr(L"Opcje uruchamiania: jedna linia, do 2000 znaków."), Item::arguments); return;
     case custom_games::Problem::directory: fail(tr(L"Folder roboczy musi być pełną ścieżką."), Item::directory); return;
@@ -489,6 +509,7 @@ void Launcher::customEditorSave() {
     // Artwork was matched by title (or identified as one): a new name is matched again (the user's picks stay).
     if (!ui.art_name.empty() && ui.art_name != entry.name) forgetCustomArtwork(previous ? *previous : custom_games::makeGame(entry, false), false);
     ui.identified_new = false; // Saved: its identification stays with it.
+    if (ui.general_offered && !propsSaveMetadata()) return;
     compatEditorApply(ui, true, compat_error, compat_field);
     if (ui.flags) launchChoicesSave(ui.flags_key); // Its options and scripts.
     else if (ui.tabs()) setLaunchScripts(gameKey(custom_games::makeGame(entry, true)), customEditorScripts()); // A new game: the key it now has.
@@ -528,6 +549,7 @@ void Launcher::launchEditorSave() {
         customEditorFocus(focus);
         InvalidateRect(hwnd_, nullptr, FALSE);
     };
+    if (ui.general_offered && !propsSaveMetadata()) return;
     // A game of another store: its switches (and on Linux its Proton / Wine fields).
     if (ui.target == Target::other) {
         std::wstring compat_error;

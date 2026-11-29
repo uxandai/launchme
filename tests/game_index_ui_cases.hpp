@@ -187,7 +187,9 @@ int LauncherUiTest::gameKnowledge(HWND window) {
         app.ensureSettingVisible();
         if (!capture(L"companion-settings-memory.png")) return 7224;
         app.settings_state_.selected[app.settings_state_.category] = row(settings_ui::Id::companion_forget);
-        app.settingsActivate();
+        app.settingsActivate(); // First press asks for confirmation; memory stays intact.
+        if (app.companionMemory().empty()) return 7225;
+        app.settingsActivate(); // Second press clears memory.
         if (!app.companionMemory().empty()) return 7225;
         for (const auto end = GetTickCount64() + 3000; std::filesystem::exists(config / L"companion_memory.dat") && GetTickCount64() < end; Sleep(5)) {}
         if (std::filesystem::exists(config / L"companion_memory.dat")) return 7226;
@@ -248,8 +250,10 @@ int LauncherUiTest::gameKnowledge(HWND window) {
         if (!capture(L"companion-import-folder-picker.png")) return 7247;
         app.fileBrowserKey(VK_ESCAPE, false);
         if (app.fileBrowserOpen() || !app.editingSecret() || app.settings_secret_input_ != draft || !app.settings_.companion_import_folder.empty()) return 7248;
-        // Left from Save visits Cancel, then Browse; Enter / A opens the folder selector.
+        // On pad, Left from Save visits Cancel, then Browse; Enter / A opens the folder selector.
+        app.pad_input_ = true;
         app.settingsAdjust(-1); app.settingsAdjust(-1);
+        app.pad_input_ = false;
         if (!app.settings_secret_browse_ || app.settings_secret_cancel_) return 7249;
         app.settingsActivate();
         if (!app.fileBrowserOpen()) return 7250;

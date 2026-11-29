@@ -73,7 +73,7 @@ void Renderer::drawAudioDevices() {
         // Right: mute button with the level centred beneath it. Left: title and device as one
         // group, centred on that column.
         const float level_y = mute.bottom + 20;
-        textLine(channel.available ? std::to_wstring(static_cast<int>(channel.volume * 100 + 0.5f)) + L"%" : L"—",
+        textLine(channel.available ? std::to_wstring(static_cast<int>(channel.volume * 100 + 0.5f)) + L"%" : L"-",
                  mute.left - 24, level_y, mute.right - mute.left + 48, action_font_.Get(), channel.available ? gray(0.9f) : gray(0.4f));
         const float group_y = (mute.top + level_y + typeMetrics(action_font_.Get()).cap * 0.5f) * 0.5f;
         textGroup(column ? tr(L"Nagrywanie") : tr(L"Odtwarzanie"), name, card.left + 26, group_y, mute.left - 40 - card.left - 26,

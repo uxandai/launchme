@@ -30,7 +30,7 @@ inline std::optional<TimeComparison> parseTimeComparison(const json::Value& resp
     return result;
 }
 inline std::wstring playtimeLabel(std::optional<uint64_t> seconds) {
-    if (!seconds) return L"—";
+    if (!seconds) return L"-";
     const auto minutes = *seconds / 60;
     if (minutes < 60) return std::to_wstring(minutes) + tr(L" min");
     return std::to_wstring(minutes / 60) + tr(L" godz.") + (minutes % 60 ? L" " + std::to_wstring(minutes % 60) + tr(L" min") : L"");
@@ -40,14 +40,14 @@ inline std::optional<double> timePercent(const TimeComparison& value, std::optio
     return static_cast<double>(*played) * 100.0 / value.main_seconds;
 }
 inline std::wstring compactTime(std::optional<uint64_t> seconds) {
-    if (!seconds) return L"—";
+    if (!seconds) return L"-";
     const auto minutes = *seconds / 60;
     if (minutes < 60) return std::to_wstring(minutes) + L"m";
     return std::to_wstring(minutes / 60) + L"h" + (minutes % 60 ? std::to_wstring(minutes % 60) : L"");
 }
 inline std::wstring percentLabel(const TimeComparison& value, std::optional<uint64_t> played) {
     const auto percent = timePercent(value, played);
-    return percent ? std::to_wstring(static_cast<uint64_t>(std::min(1e12, std::round(*percent)))) + L"%" : L"—";
+    return percent ? std::to_wstring(static_cast<uint64_t>(std::min(1e12, std::round(*percent)))) + L"%" : L"-";
 }
 inline std::wstring comparisonLabel(const TimeComparison& value, std::optional<uint64_t> played) {
     return playtimeLabel(played) + L" / " + playtimeLabel(value.main_seconds ? std::optional<uint64_t>(value.main_seconds) : std::nullopt) + L" · " + percentLabel(value, played);

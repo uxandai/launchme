@@ -296,7 +296,7 @@ struct Layout {
     Rect feed() const { return {right() - 118, 38, right() - 64, 92}; }
     // The menu under "…", right-aligned, one row per item.
     static constexpr float menu_width = 340, menu_row = 52, menu_padding = 8;
-    // "Zmień strój": her costumes as tiles instead — her picture in each one and its name below,
+    // "Zmień strój": her costumes as tiles instead - her picture in each one and its name below,
     // under a title; several to a row, Left/Right and Up/Down between them.
     static constexpr float wardrobe_tile = 196, wardrobe_thumb = 168, wardrobe_caption = 58, wardrobe_gap = 12,
                            wardrobe_padding = 14, wardrobe_title = 46;

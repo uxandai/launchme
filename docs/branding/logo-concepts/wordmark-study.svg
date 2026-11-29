@@ -1,5 +1,5 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 650 133" width="650" height="133" role="img" aria-labelledby="title">
-  <title id="title">launchme — custom lettering for the logo concepts</title>
+  <title id="title">launchme - custom lettering for the logo concepts</title>
   <g id="wordmark" fill="#111315" transform="translate(16 16)">
     <path d="M0 0H16V100H0Z"/>
     <path fill-rule="evenodd" transform="translate(30 0)" d="M30 27C12 27 0 41 0 64C0 87 12 101 30 101C39 101 46 97 50 91V100H64V28H50V36C45 30 38 27 30 27ZM16 64C16 48 22 40 32 40C44 40 50 48 50 64C50 80 44 88 32 88C22 88 16 80 16 64Z"/>

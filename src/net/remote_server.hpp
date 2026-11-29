@@ -1,7 +1,7 @@
 #pragma once
 // Settings → Asystent → "Dostęp z telefonu": a tiny HTTP/1.1 server for her page in a phone's
 // browser (src/app/companion_remote.cpp). Every interface (LAN, Tailscale), one request per
-// connection, a thread per connection (at most a few); no TLS — Tailscale encrypts its tunnel.
+// connection, a thread per connection (at most a few); no TLS - Tailscale encrypts its tunnel.
 #include <atomic>
 #include <condition_variable>
 #include <cstdint>

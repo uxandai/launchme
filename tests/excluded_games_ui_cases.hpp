@@ -52,9 +52,10 @@ int LauncherUiTest::excludedGames(HWND window) {
     // (installed) uninstall last.
     {
         const auto rows = options() ? app.menuRows() : context_menu::Rows{};
-        std::vector<Item> expected{Item::launch, Item::artwork, Item::metadata};
+        std::vector<Item> expected{Item::launch, Item::artwork, Item::retry, Item::metadata};
         if (rows.identify) expected.push_back(Item::identify);
         expected.insert(expected.end(), {Item::folder, Item::shortcuts});
+        if (rows.saves) expected.push_back(Item::saves);
         if (rows.recent) expected.push_back(Item::forget_recent);
         expected.insert(expected.end(), {Item::hide, Item::exclude, Item::uninstall});
         std::vector<Item> shown;

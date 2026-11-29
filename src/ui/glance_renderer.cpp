@@ -35,7 +35,7 @@ void Renderer::drawGlanceTimelineCard(size_t index,settings_ui::Rect r,float alp
     const auto& state=*context_->glance; const auto& item=state.feed.items[index]; const auto& date=item.release;
     const glance_ui::Layout layout{viewport_.width,viewport_.height};
     if (layout.groupStart(static_cast<int>(index),state)) {
-        const auto* heading=date.recent ? tr(L"Ostatnie 7 dni — wydane") : date.group()==0 ? tr(L"Najbliższe 30 dni") : date.group()==1 ? tr(L"Przybliżone terminy") : tr(L"Bez ustalonej daty");
+        const auto* heading=date.recent ? tr(L"Ostatnie 7 dni - wydane") : date.group()==0 ? tr(L"Najbliższe 30 dni") : date.group()==1 ? tr(L"Przybliżone terminy") : tr(L"Bez ustalonej daty");
         textLine(heading,layout.left,r.top-18,viewport_.width-2*layout.left,settings_body_font_.Get(),gray(0.78f,alpha));
     }
     std::wstring primary,secondary;
@@ -111,7 +111,7 @@ void Renderer::drawGlanceShortcut() {
     if (alpha <= 0.003f) return;
     const float hover = context_->glance_hover;
     if (context_->home_widgets == home_widgets::Placement::pills) {
-        // Flix: a slim pill — the glyph, the name and the key.
+        // Flix: a slim pill - the glyph, the name and the key.
         const auto rect = box(context_->glance_spot);
         drawWidgetPill(rect,alpha,hover);
         const float cy = (rect.top+rect.bottom)*0.5f, key_x = rect.right-4-15;
@@ -190,7 +190,7 @@ void Renderer::drawGlance() {
         else status = tr(L"Ogłoszenia twórców · ") + std::to_wstring(state.feed.games_checked) + L" / " + std::to_wstring(state.feed.games_total) +
             tr(L" gier Steam · priorytet: ostatnio grane") + (state.feed.stale ? tr(L" · część źródeł niedostępna") : L"");
     }
-    else if (state.feed.stale) status = tr(L"Źródło niedostępne — ostatnio zapisane treści");
+    else if (state.feed.stale) status = tr(L"Źródło niedostępne - ostatnio zapisane treści");
     else if (state.feed.unavailable) status = tr(L"Nie udało się pobrać treści. Spróbuj odświeżyć.");
     else if (state.feed.items.empty()) status = tr(L"Brak nowych treści w tym źródle.");
     else if (state.timeline()) status = state.feed.dates_partial ? tr(L"Wybrane premiery · część katalogu Steam jest niedostępna") : tr(L"Wybrane premiery Steam · 30 dni wprzód · ostatnie 7 dni: do 12 gier");

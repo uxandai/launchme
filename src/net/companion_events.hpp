@@ -1,7 +1,7 @@
 #pragma once
 // Towarzyszka's reactions to the launcher and her game roulette, UI-free. What happened becomes an
-// Event (a game launched or finished — play time, new achievements, a completed game, an hours
-// milestone —, games added, installed or uninstalled, today's premieres, a late night); the
+// Event (a game launched or finished - play time, new achievements, a completed game, an hours
+// milestone -, games added, installed or uninstalled, today's premieres, a late night); the
 // EventQueue paces her remarks and LibraryWatch finds the library changes. src/app/
 // companion_events.cpp feeds them; she says each remark on the home in her bubble, through the
 // model (eventKickoff) or offline (eventLine, companion_lines.cpp).

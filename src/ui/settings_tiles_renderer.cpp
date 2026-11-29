@@ -89,7 +89,7 @@ void Renderer::drawSettingsTiles(const settings_ui::Layout& layout, const settin
                 if (end_x > bar_left) fill({bar_left, y - 2, end_x, y + 2}, tile.muted ? gray(0.45f) : accent, 2);
                 brush(gray(0.95f)); target_->FillEllipse(D2D1::Ellipse(D2D1::Point2F(end_x, y), 5, 5), solid_.Get());
             }
-            const std::wstring level = tile.level < 0 ? L"—" : tile.muted ? std::wstring(tr(L"Wyciszone")) :
+            const std::wstring level = tile.level < 0 ? L"-" : tile.muted ? std::wstring(tr(L"Wyciszone")) :
                                        std::to_wstring(static_cast<int>(std::lround(tile.level * 100))) + L"%";
             textLine(level, bar_right + 12, y, t.right - bar_right - 32, body, gray(0.8f), DWRITE_TEXT_ALIGNMENT_TRAILING);
             continue;

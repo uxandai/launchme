@@ -370,7 +370,7 @@ void families(ID2D1Factory* factory, IDWriteFactory* write) {
         s.label(caption.Get(), std::wstring(resolved.begin(), resolved.end()), 230, y + 6, D2D1::ColorF(0.5f, 0.55f, 0.6f));
         auto sample = makeFormat(write, name, 22, DWRITE_FONT_WEIGHT_NORMAL, std::wcsstr(name, L"Constantia") ? DWRITE_FONT_STYLE_ITALIC : DWRITE_FONT_STYLE_NORMAL);
         check(sample != nullptr, "CreateTextFormat succeeds for any family");
-        if (sample) s.label(sample.Get(), L"Zażółć gęślą jaźń 0123 — Ag", 420, y, D2D1::ColorF(0.95f, 0.95f, 0.97f));
+        if (sample) s.label(sample.Get(), L"Zażółć gęślą jaźń 0123 - Ag", 420, y, D2D1::ColorF(0.95f, 0.95f, 0.97f));
         y += 34;
     }
     UINT32 index = 0;
@@ -403,7 +403,7 @@ void transforms(ID2D1Factory* factory, IDWriteFactory* write) {
     Scene s(factory, "transforms");
     auto format = makeFormat(write, L"Segoe UI", 15);
     format->SetWordWrapping(DWRITE_WORD_WRAPPING_NO_WRAP);
-    auto layout = makeLayout(write, L"Measured once — Zażółć gęślą jaźń ✓", format.Get(), 400, 30);
+    auto layout = makeLayout(write, L"Measured once - Zażółć gęślą jaźń ✓", format.Get(), 400, 30);
     const auto m = metricsOf(layout.Get());
     const float scales[] = {1, 1.37f, 2, 3.1f};
     float y = 20;
@@ -425,7 +425,7 @@ void transforms(ID2D1Factory* factory, IDWriteFactory* write) {
 void identity(ID2D1Factory* factory, IDWriteFactory* write) {
     auto format = makeFormat(write, L"Segoe UI", 17);
     trim(write, format.Get());
-    const std::wstring label = L"Zażółć gęślą jaźń — a longer title\nsecond line";
+    const std::wstring label = L"Zażółć gęślą jaźń - a longer title\nsecond line";
     bool same = true;
     for (auto wrapping : {DWRITE_WORD_WRAPPING_NO_WRAP, DWRITE_WORD_WRAPPING_WRAP})
         for (auto alignment : {DWRITE_TEXT_ALIGNMENT_LEADING, DWRITE_TEXT_ALIGNMENT_CENTER, DWRITE_TEXT_ALIGNMENT_TRAILING})
@@ -455,7 +455,7 @@ void threads(IDWriteFactory* write) {
     auto format = makeFormat(write, L"Segoe UI", 15);
     const auto widths = [&] {
         std::vector<float> result;
-        for (int i = 0; i < 400; ++i) result.push_back(metricsOf(makeLayout(write, L"Label " + std::to_wstring(i) + L" — ąę", format.Get(), 300, 30).Get()).width);
+        for (int i = 0; i < 400; ++i) result.push_back(metricsOf(makeLayout(write, L"Label " + std::to_wstring(i) + L" - ąę", format.Get(), 300, 30).Get()).width);
         return result;
     };
     std::vector<float> worker_widths;
@@ -504,7 +504,7 @@ void timing(ID2D1Factory* factory, IDWriteFactory* write) {
     trim(write, format.Get());
     format->SetWordWrapping(DWRITE_WORD_WRAPPING_NO_WRAP);
     std::vector<std::wstring> labels;
-    for (int i = 0; i < 2000; ++i) labels.push_back(L"Gra numer " + std::to_wstring(i) + (i % 3 ? L" — żółw" : L" Settings"));
+    for (int i = 0; i < 2000; ++i) labels.push_back(L"Gra numer " + std::to_wstring(i) + (i % 3 ? L" - żółw" : L" Settings"));
     for (int round = 0; round < 2; ++round) {
         Scene s(factory, "_timing");
         const auto start = std::chrono::steady_clock::now();

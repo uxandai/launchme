@@ -521,8 +521,8 @@ public:
     companion::cognition::State& companionCognition();
     void saveCompanionCognition();
     // Her mind (src/app/companion_mind.cpp, net/companion_mind.hpp): its state per companion, its
-    // context and the moments that move it — the player's message (System 1, her face), her reply
-    // (her appraisal), a conversation's start (gossip leaks) and end, a game session — her workspace
+    // context and the moments that move it - the player's message (System 1, her face), her reply
+    // (her appraisal), a conversation's start (gossip leaks) and end, a game session - her workspace
     // candidates for a prompt, her background web reading, her life for her diary and her Mind view.
     companion::mind::State& companionMindState();
     void saveCompanionMind();
@@ -537,7 +537,7 @@ public:
     void companionMindEnd();
     void companionMindPlayed(const std::string& key, uint64_t played_ms);
     void companionDailyReading();
-    // Her life in the background, while the launcher runs: a look every ten minutes (tick) — her
+    // Her life in the background, while the launcher runs: a look every ten minutes (tick) - her
     // web reading when due, her diary filling in a long gap (companionLifeFill).
     void pollCompanionLife();
     void companionLifeFill();
@@ -642,8 +642,8 @@ public:
     elevenlabs::Speaker companionVoiceSpeaker(companion::Look look) const;
     std::wstring companionVoiceName(companion::Look look) const; // The voice she speaks with now ("Zofia").
     std::wstring companionVoiceProblem() const; // What went wrong, in words (empty: nothing).
-    // The game index (src/app/game_index.cpp): what the launcher knows about each library game —
-    // dates, genres, tags, studios, scores, HowLongToBeat — for her tools, Szczegóły and the
+    // The game index (src/app/game_index.cpp): what the launcher knows about each library game -
+    // dates, genres, tags, studios, scores, HowLongToBeat - for her tools, Szczegóły and the
     // library's year sort and genre filter. Its worker reads the caches and fills gaps slowly.
     void startGameIndex();
     void syncGameIndex();     // The library changed: a snapshot goes out once it settles.
@@ -2083,9 +2083,21 @@ private:
     void askRemoveFromLibrary(const Game& game);
     // "Opcje uruchamiania…" of a library game (my_games.cpp): user-added, DRM-free and Steam games.
     bool launchEditable(const Game& game) const;
-    void openLaunchEditor(const Game& game);
+    void openLaunchEditor(const Game& game, custom_game_ui::Tab initial_tab = custom_game_ui::Tab::general);
+    // Unified Game Properties helpers (src/app/game_properties.cpp): Ogólne, Grafika, Zapisy i Skróty.
+    void propsPanelOpen(const Game& game, custom_game_ui::Tab initial_tab);
+    void propsLoadMetadata(const Game& game);
+    bool propsSaveMetadata();
+    void propsRestoreMetadata();
+    void propsIdentify();
+    void propsLoadArtwork(const Game& game);
+    void propsArtAction(custom_game_ui::Item item);
+    void propsRefreshExtras();
+    void propsExtraAccept(int row);
+    void propsReturnIfPending();
+    void customEditorCancel(); // Warns once when text fields have unsaved edits.
     // Opcje uruchamiania → Uruchamianie's options (launch_choices.cpp): the emulator, the Steam account,
-    // Aurelia, the logs and HDR, kept until Zapisz; the game they belong to and what was chosen.
+    // FPS limit, Aurelia, the logs and HDR; the game they belong to and what was chosen.
     struct LaunchChoices {
         Game game;
         std::vector<EmulatorChoice> emulators;
@@ -2093,6 +2105,8 @@ private:
         std::filesystem::path picked; // "Inny program…", once picked.
         std::vector<uint64_t> accounts;
         int account = -1;
+        std::vector<int> fps_limits;  // -1 = global, 0 = unlimited, >0 = cap.
+        int fps_index = 0;
         bool aurelia = false, aurelia_shown = false;
         std::string launch_provider; // A plugin launch provider offered for the game (empty: none).
         bool launch_on = false;      // It is the chosen launch route.
@@ -2347,7 +2361,7 @@ private:
     json::Value pluginLibrary() const;
     bool storeEnabled() const;
     void initializeArtworkBrowser();
-    void openArtworkBrowser(const Game& game);
+    void openArtworkBrowser(const Game& game, std::optional<ArtworkKind> initial = std::nullopt);
     void closeArtworkBrowser();
     // A game that is gone (account change, removed folder or entry, excluded from Steam): the
     // artwork browser, then the crop editor showing it close.
@@ -3305,6 +3319,11 @@ private:
     uint64_t custom_poster_at_ = 0;
     uint64_t custom_poster_generation_ = 0;
     ImageBytes custom_poster_;
+    std::array<ImageBytes, 4> props_art_; // Unified Game Properties → Grafika: cover, poster, hero, logo previews.
+    uint64_t props_art_generation_ = 0;
+    // When Artwork Browser / Crop / Identify was launched from Game Properties, closing it returns here.
+    std::optional<Game> props_return_game_;
+    custom_game_ui::Tab props_return_tab_ = custom_game_ui::Tab::general;
     // Tests: answers a poster request at once instead of the artwork lookup (SteamGridDB, Steam store).
     std::function<std::vector<uint8_t>(const Game& game, bool own)> custom_poster_fetch_;
     file_browser::State file_browser_;

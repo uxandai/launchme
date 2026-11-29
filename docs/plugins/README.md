@@ -1,4 +1,4 @@
-# Launchme plugins — SDK v1 (Windows x64, Linux x64)
+# Launchme plugins - SDK v1 (Windows x64, Linux x64)
 
 A plugin is a **ZIP containing a `plugin.json` manifest and a native library** (a DLL on Windows; on Linux,
 where the launcher is highly experimental, a `.so` built for `linux-x64`). The launcher provides installation,
@@ -103,7 +103,7 @@ the same C ABI; C++ compiler compatibility and passing STL types are not require
   may contain any HTTP(S) links. There is no custom HTML, Direct2D rendering
   by the DLL, frame hooks, hotkeys or public HTTP server.
 
-Native plugins run inside the launcher process with the user's privileges — **this is not
+Native plugins run inside the launcher process with the user's privileges - **this is not
 a sandbox**. `library: true` controls what data is passed through the SDK, not the DLL's system
 permissions. Invalid JSON/API usage disables the module in question; memory corruption or hung native
 code cannot be safely isolated by this host. Authors should limit

@@ -239,7 +239,7 @@ void Launcher::companionRestart() {
 
 std::wstring Launcher::companionChatNote() const {
     const auto& chat = companion_.chat;
-    if (chat.archive) return tr(L"Archiwalna rozmowa — tylko do odczytu");
+    if (chat.archive) return tr(L"Archiwalna rozmowa - tylko do odczytu");
     if (!chat.ended) return {};
     const auto away = companionAway();
     const auto name = std::wstring(companion::name(companionLook()));

@@ -396,7 +396,7 @@ bool BrowserWindow::open(HWND owner,const std::wstring& url,const std::filesyste
     const int width=std::min(std::max(static_cast<LONG>(900*dpi),rect.right-rect.left-inset),work.right-work.left);
     const int height=std::min(std::max(static_cast<LONG>(600*dpi),rect.bottom-rect.top-inset),work.bottom-work.top);
     const int x=work.left+(work.right-work.left-width)/2,y=work.top+(work.bottom-work.top-height)/2;
-    if (!CreateWindowExW(0,type.lpszClassName,L"Glance — Launchme",WS_POPUP|WS_THICKFRAME|WS_SYSMENU|WS_MAXIMIZEBOX|WS_CLIPCHILDREN,x,y,width,height,owner,nullptr,type.hInstance,&s)) return false;
+    if (!CreateWindowExW(0,type.lpszClassName,L"Glance - Launchme",WS_POPUP|WS_THICKFRAME|WS_SYSMENU|WS_MAXIMIZEBOX|WS_CLIPCHILDREN,x,y,width,height,owner,nullptr,type.hInstance,&s)) return false;
     BOOL dark=TRUE; DwmSetWindowAttribute(s.window,DWMWA_USE_IMMERSIVE_DARK_MODE,&dark,sizeof(dark));
     s.owner_enabled=IsWindowEnabled(owner)!=FALSE;
     if (s.owner_enabled) EnableWindow(owner,FALSE);

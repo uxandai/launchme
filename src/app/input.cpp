@@ -79,8 +79,14 @@ bool Launcher::modalKey(WPARAM key, bool repeated) {
     case Modal::tour: tourKey(key, repeated); break;
     case Modal::file_browser: fileBrowserKey(key, repeated); break;
     case Modal::library_dialog: libraryDialogKey(key, repeated); break;
-    case Modal::custom_editor: customEditorKey(key, repeated); break;
-    case Modal::metadata: metadataKey(key, repeated); break;
+    case Modal::custom_editor:
+        if (desktop_mode_ && !custom_editor_.dropdown.open && desktopTextKey(key)) return true;
+        customEditorKey(key, repeated);
+        break;
+    case Modal::metadata:
+        if (desktop_mode_ && desktopTextKey(key)) return true;
+        metadataKey(key, repeated);
+        break;
     case Modal::bulk_covers: bulkCoversKey(key, repeated); break;
     case Modal::identify: identifyKey(key, repeated); break;
     case Modal::gog_install: gogInstallKey(key, repeated); break;

@@ -81,15 +81,17 @@ int LauncherUiTest::organization(HWND window) {
     app.library_dialog_.focus = 0; app.libraryDialogKey(VK_RETURN, false);
     if (app.detail_games_[0].source != GameSource::steam || !app.detail_version_selected_ || app.pending_launch_) return 3019;
     if (!capture(L"organization-details-versions.png")) return 3023;
-    // Actual Win32 window style and the first System control, on the test window only.
+    // Actual Win32 window style and Tryb TV w oknie (under Interfejs -> Tryb TV), on the test window only.
     const int system = static_cast<int>(settings_ui::Category::system);
     app.openSettings(); app.settings_state_.selectCategory(system); app.buildSettingsRows();
-    // Aktualizacje come first; the window's row heads "Okno i język".
+    if (app.settings_rows_.empty() || app.settings_rows_[0].id != settings_ui::Id::update) return 3024;
+    const int appearance = static_cast<int>(settings_ui::Category::appearance);
+    app.settings_state_.selectCategory(appearance); app.buildSettingsRows();
     const auto windowed = std::find_if(app.settings_rows_.begin(), app.settings_rows_.end(), [](const auto& r) { return r.id == settings_ui::Id::windowed; });
-    if (app.settings_rows_.empty() || app.settings_rows_[0].id != settings_ui::Id::update || windowed == app.settings_rows_.end()) return 3024;
+    if (windowed == app.settings_rows_.end()) return 3024;
     const auto style = GetWindowLongPtrW(window, GWL_STYLE); RECT original{}; GetWindowRect(window, &original);
     app.fullscreen_ = true; app.previous_rect_ = {100, 100, 1380, 820};
-    app.settings_state_.options = true; app.settings_state_.selected[system] = static_cast<int>(windowed - app.settings_rows_.begin()); app.settingsActivate();
+    app.settings_state_.options = true; app.settings_state_.selected[appearance] = static_cast<int>(windowed - app.settings_rows_.begin()); app.settingsActivate();
     if (!app.settings_.windowed || app.fullscreen_ || (GetWindowLongPtrW(window, GWL_STYLE) & WS_OVERLAPPEDWINDOW) != WS_OVERLAPPEDWINDOW) return 3025;
     app.toggleFullscreen();
     if (app.settings_.windowed || !app.fullscreen_ || !(GetWindowLongPtrW(window, GWL_STYLE) & WS_POPUP)) return 3026;

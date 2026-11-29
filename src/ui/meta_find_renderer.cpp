@@ -165,7 +165,7 @@ void Renderer::drawMetaFind(const desktop_ui::MetaView& meta, bool tv) {
                 const float name_w = tv ? 140.0f : 112.0f, left = check.right + 12;
                 textLine(tr(names[slot]), left, cy, name_w, body, text_ink);
                 const auto& value = result->values[static_cast<size_t>(slot)];
-                textLine(value.empty() ? std::wstring(L"—") : oneLine(value), left + name_w, cy, r.right - left - name_w - 8, fine, can ? muted : gray(0.35f));
+                textLine(value.empty() ? std::wstring(L"-") : oneLine(value), left + name_w, cy, r.right - left - name_w - 8, fine, can ? muted : gray(0.35f));
                 if (find.focus == id) focusRing(r, 8);
             }
         }

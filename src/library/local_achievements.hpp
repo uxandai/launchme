@@ -76,7 +76,7 @@ void applyShares(SteamAchievements& list, const std::vector<std::pair<std::strin
 // (newer icons are only under community_assets). Empty for a URL that is no Steam image.
 std::vector<std::wstring> iconUrls(const std::wstring& url, uint32_t app_id);
 // A game with a steam_settings folder but no schema of its own: the Web API's schema (English and,
-// when given, Polish names) written there as achievements.json, its icons downloaded into img\ —
+// when given, Polish names) written there as achievements.json, its icons downloaded into img\ -
 // what the game itself needs to unlock them. Nothing is replaced: false when the folder already
 // has a schema, cannot be written, or `stop` asked to end (icons already saved stay for next time).
 bool saveSchema(const Found& found, const SteamAchievements& english, const SteamAchievements& polish,

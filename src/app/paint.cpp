@@ -739,7 +739,7 @@ void Launcher::paint(bool overlay) {
             details_sheet.focus_right = psfive_focus_box_[2]; details_sheet.focus_bottom = psfive_focus_box_[3];
             // As on Szczegóły: the four main facts always (a dash when unknown), the others when known.
             const auto fact = [&](const wchar_t* label, const std::wstring& value) { if (!value.empty()) details_sheet.facts.push_back({tr(label), value}); };
-            const auto main_fact = [&](const wchar_t* label, const std::wstring& value) { details_sheet.facts.push_back({tr(label), value.empty() ? L"\u2014" : value}); };
+            const auto main_fact = [&](const wchar_t* label, const std::wstring& value) { details_sheet.facts.push_back({tr(label), value.empty() ? L"-" : value}); };
             main_fact(L"Developer", info.developer);
             main_fact(L"Wydawca", info.publisher);
             main_fact(L"Premiera", info.release_date.empty() ? std::wstring{} : game_index::releaseLabel(info.release_date, i18n::english()));
@@ -834,7 +834,7 @@ void Launcher::paint(bool overlay) {
     else if (runtime_started_ && !desktop_mode_ && aurelia_motion_ > 0.003f && aurelia_closing_.open) context.aurelia = &aurelia_closing_; // Fading away.
     context.aurelia_motion = runtime_started_ ? aurelia_motion_ : 1.0f;
     // Dodaj / Edytuj grę (also under Edytuj metadane opened from it), or its last state while it fades away.
-    if (custom_editor_.open) { context.custom_editor = &custom_editor_; context.custom_poster = custom_poster_; }
+    if (custom_editor_.open) { context.custom_editor = &custom_editor_; context.custom_poster = custom_poster_; context.props_art = props_art_; }
     else if (runtime_started_ && editor_motion_ > 0.003f && editor_closing_.open) { context.custom_editor = &editor_closing_; context.custom_poster = editor_closing_poster_; }
     context.editor_motion = runtime_started_ ? editor_motion_ : 1.0f; // UI tests draw no frames in between: shown at once.
     // Edytuj metadane: Tryb TV's; the window's here only over Dodaj / Edytuj grę (else the window draws it, desktop.cpp).
@@ -953,7 +953,7 @@ void Launcher::togglePerformance() {
 void Launcher::showNotification(NotificationKind kind, std::wstring title,
                                 std::wstring subtitle, float level) {
     if (kind == NotificationKind::volume) { showVolume(level, false); return; }
-    if (kind == NotificationKind::error) diagnostics::log("error", title + (subtitle.empty() ? std::wstring{} : L" — " + subtitle));
+    if (kind == NotificationKind::error) diagnostics::log("error", title + (subtitle.empty() ? std::wstring{} : L" - " + subtitle));
     // Closed into the tray (a game started from the icon's menu, say): an error shows by the icon too.
     if (kind == NotificationKind::error && tray_closed_) trayBalloon(title, subtitle);
     // The same message already waiting (e.g. a save retried every frame) is not queued twice.

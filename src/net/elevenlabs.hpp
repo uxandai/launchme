@@ -4,8 +4,8 @@
 // her own voice. Each character's voice comes from her character.txt (elevenlabs_* lines,
 // res/companion/README.md): a voice from the ElevenLabs Voice Library (paid plans only through the
 // API), a built-in one for free accounts, an optional model, voice settings and how she sounds
-// (an audio tag for the v3/v4 models). Her line is split into chunks — the first sentence alone,
-// so it plays early, then the rest of each message — and each chunk becomes 24 kHz 16-bit mono
+// (an audio tag for the v3/v4 models). Her line is split into chunks - the first sentence alone,
+// so it plays early, then the rest of each message - and each chunk becomes 24 kHz 16-bit mono
 // WAV (POST /v1/text-to-speech/<voice>?output_format=wav_24000). Network calls go through
 // `Request`, on workers only. The key: Settings (DPAPI) or ELEVENLABS_API_KEY.
 #include "companion.hpp"

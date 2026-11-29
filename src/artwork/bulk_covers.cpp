@@ -28,7 +28,7 @@ Operations operations(const std::filesystem::path& cache, const std::filesystem:
             const auto now = ss::unixMs(), until = emulated ? ss::pausedUntil(metadata) : 0;
             const auto seconds = until > now ? (until - now + 999) / 1000 : 0;
             if (seconds) return {Result::retry, seconds, tr(L"Przerwa ScreenScraper: limit lub niedostępność usługi")};
-            if (sgdb) return {Result::retry, sgdb, tr(L"Limit SteamGridDB — oczekiwanie na wznowienie")};
+            if (sgdb) return {Result::retry, sgdb, tr(L"Limit SteamGridDB - oczekiwanie na wznowienie")};
             return {};
         };
         MissingImagesOnly missing_only;
@@ -59,7 +59,7 @@ Operations operations(const std::filesystem::path& cache, const std::filesystem:
         if (image.empty() && emulated && !rom_first) screenScraper();
         if (exists(game, kind)) return {Result::saved};
         if (auto blocked = wait(); blocked.wait_seconds) return blocked;
-        if (consumeArtworkRetryableError()) return {Result::retry, 0, tr(L"Błąd połączenia lub zapisu — ponawianie")};
+        if (consumeArtworkRetryableError()) return {Result::retry, 0, tr(L"Błąd połączenia lub zapisu - ponawianie")};
         if (emulated && !ss::load().ready()) return {Result::failed, 0, tr(L"Brak konfiguracji ScreenScraper")};
         return {image.empty() ? Result::missing : Result::failed};
     }};

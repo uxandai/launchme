@@ -149,7 +149,7 @@ int main(int argc, char** argv) {
         browser.command(BrowserWindow::Command::accept);
         if (!wait([&] { return query(browser, L"window.testToggle") == L"true"; })) return 29;
         browser.command(BrowserWindow::Command::reload);
-        if (!wait([&] { return !browser.loadingForTest() && query(browser, L"document.title") == L"\"YouTube \u2014 Launchme\""; })) return 27;
+        if (!wait([&] { return !browser.loadingForTest() && query(browser, L"document.title") == L"\"YouTube - Launchme\""; })) return 27;
         if (query(browser, L"typeof window.testToggle") != L"\"undefined\"") return 30; // A fresh document.
         browser.command(BrowserWindow::Command::back);
         if (!wait([&] { return browser.urlForTest().starts_with(L"http://launchme.test/") && !browser.loadingForTest(); })) return 31;

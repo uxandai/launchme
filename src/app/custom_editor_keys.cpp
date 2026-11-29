@@ -27,11 +27,21 @@ void Launcher::customEditorFocus(Item item) {
     auto& ui = custom_editor_;
     if (!ui.open || ui.focus == item || (item == Item::remove && !ui.editing()) || (item == Item::identify && !ui.posterVisible()) || (item == Item::cancel && ui.instantTab())) return;
     if (custom_game_ui::tabItem(item)) { // A tab shows as soon as it is reached.
-        if (ui.tabs()) customEditorTab(item == Item::tab_nfc ? custom_game_ui::Tab::nfc :
-                                       item == Item::tab_mods ? custom_game_ui::Tab::mods :
-                                       item == Item::tab_scripts ? custom_game_ui::Tab::scripts : custom_game_ui::Tab::launch);
+        if (ui.tabs()) {
+            using custom_game_ui::Tab;
+            const auto target = item == Item::tab_general ? Tab::general :
+                                item == Item::tab_artwork ? Tab::artwork :
+                                item == Item::tab_extras ? Tab::extras :
+                                item == Item::tab_mods ? Tab::mods :
+                                item == Item::tab_scripts ? Tab::scripts : Tab::launch;
+            customEditorTab(target);
+        }
         return;
     }
+    if (item == Item::meta_identify && (!ui.general() || !ui.meta_identify_offered)) return;
+    if (item == Item::meta_restore && (!ui.general() || !ui.meta_overridden)) return;
+    if (custom_game_ui::artItem(item) && !ui.artwork()) return;
+    if (item == Item::extra_row && (!ui.extras() || ui.extra_row >= ui.extraCount())) return;
     if (custom_game_ui::nfcItem(item)) {
         if (!ui.nfc()) return;
         if (item == Item::nfc_unbind && (ui.nfc_uid.empty() || ui.nfc_pairing)) return;
@@ -50,7 +60,7 @@ void Launcher::customEditorFocus(Item item) {
     if (item == Item::identify) ui.identify_from = ui.focus;
     if (const int row = custom_game_ui::row(item); row < custom_game_ui::field_count && !ui.shows(row)) return;
     ui.focus = item;
-    ui.selected = ui.confirm_remove = false;
+    ui.selected = ui.confirm_remove = ui.meta_confirm_restore = ui.confirm_discard = false;
     if (const int index = custom_game_ui::field(item); index >= 0) ui.caret = ui.fields[index].size();
     audio_.navigate();
     InvalidateRect(hwnd_, nullptr, FALSE);
@@ -78,37 +88,102 @@ void Launcher::customEditorMove(int horizontal, int vertical) {
         return options ? Item::option : Item::save;
     };
     if (custom_game_ui::tabItem(focus)) {
-        // The tabs: Left/Right between them (each shows at once), Down into the tab, Up nowhere.
-        if (horizontal) customEditorTabStep(horizontal > 0 ? 1 : -1);
-        else if (vertical > 0 && custom_editor_.mods()) {
+        // Left vertical navigation rail: Up/Down switches tabs, Right enters the tab's content.
+        if (vertical) customEditorTabStep(vertical > 0 ? 1 : -1);
+        else if (horizontal > 0 && custom_editor_.artwork()) customEditorFocus(Item::art_cover);
+        else if (horizontal > 0 && custom_editor_.mods()) {
             if (mods_.emulator) { custom_editor_.mod_row = 0; customEditorFocus(Item::mod_action); }
             else customEditorFocus(Item::mods_folder);
         }
-        else if (vertical > 0 && custom_editor_.nfc()) customEditorFocus(Item::nfc_bind);
-        else if (vertical > 0) customEditorFocus(pills ? Item::pick_file : firstRow());
+        else if (horizontal > 0 && custom_editor_.extras()) {
+            if (custom_editor_.extraCount() > 0) { custom_editor_.extra_row = 0; customEditorFocus(Item::extra_row); }
+            else if (custom_editor_.nfc()) customEditorFocus(Item::nfc_bind);
+            else customEditorFocus(Item::save);
+        }
+        else if (horizontal > 0) customEditorFocus(pills ? Item::pick_file : firstRow());
         else navigationBoundary();
         return;
     }
-    if (custom_editor_.nfc() && (custom_game_ui::nfcItem(focus) || custom_game_ui::row(focus) == custom_game_ui::buttons_row)) {
-        const bool can_unbind = !custom_editor_.nfc_uid.empty() && !custom_editor_.nfc_pairing;
+    if (custom_editor_.artwork() && (custom_game_ui::artItem(focus) || custom_game_ui::row(focus) == custom_game_ui::buttons_row)) {
+        constexpr Item slots[4] = {Item::art_cover, Item::art_poster, Item::art_hero, Item::art_logo};
+        constexpr Item actions[3] = {Item::art_crop_cover, Item::art_crop_hero, Item::art_retry};
         if (custom_game_ui::row(focus) == custom_game_ui::buttons_row) {
-            if (vertical < 0) { customEditorFocus(Item::nfc_suspend); return; }
+            if (vertical < 0) { customEditorFocus(Item::art_crop_cover); return; }
+        } else if (custom_game_ui::artSlotItem(focus)) {
+            const int i = static_cast<int>(std::find(std::begin(slots), std::end(slots), focus) - std::begin(slots));
+            if (vertical < 0) navigationBoundary();
+            else if (vertical > 0) customEditorFocus(actions[std::min(i, 2)]);
+            else if (horizontal < 0 && i == 0 && tabs) customEditorFocus(Item::tab_artwork);
+            else if (horizontal && i + horizontal >= 0 && i + horizontal < 4) customEditorFocus(slots[i + horizontal]);
+            else navigationBoundary();
+            return;
         } else {
-            if (focus == Item::nfc_bind) {
-                if (vertical < 0) customEditorFocus(Item::tab_nfc);
-                else if (vertical > 0) customEditorFocus(Item::nfc_suspend);
-                else if (horizontal < 0 && can_unbind) customEditorFocus(Item::nfc_unbind);
-                else navigationBoundary();
+            const int i = static_cast<int>(std::find(std::begin(actions), std::end(actions), focus) - std::begin(actions));
+            if (vertical < 0) customEditorFocus(slots[std::min(i, 3)]);
+            else if (vertical > 0) customEditorFocus(Item::save);
+            else if (horizontal < 0 && i == 0 && tabs) customEditorFocus(Item::tab_artwork);
+            else if (horizontal && i + horizontal >= 0 && i + horizontal < 3) customEditorFocus(actions[i + horizontal]);
+            else navigationBoundary();
+            return;
+        }
+    }
+    if (custom_editor_.general() && (focus == Item::meta_identify || focus == Item::meta_restore ||
+        (vertical > 0 && focus == Item::meta_playtime) || (vertical < 0 && custom_game_ui::row(focus) == custom_game_ui::buttons_row))) {
+        const bool has_id = custom_editor_.meta_identify_offered, has_res = custom_editor_.meta_overridden;
+        if (focus == Item::meta_playtime && vertical > 0 && (has_id || has_res)) {
+            customEditorFocus(has_id ? Item::meta_identify : Item::meta_restore); return;
+        }
+        if (custom_game_ui::row(focus) == custom_game_ui::buttons_row && vertical < 0 && (has_id || has_res)) {
+            customEditorFocus(has_id ? Item::meta_identify : Item::meta_restore); return;
+        }
+        if (focus == Item::meta_identify || focus == Item::meta_restore) {
+            if (vertical < 0) customEditorFocus(Item::meta_playtime);
+            else if (vertical > 0) customEditorFocus(Item::save);
+            else if (focus == Item::meta_identify && horizontal > 0 && has_res) customEditorFocus(Item::meta_restore);
+            else if (focus == Item::meta_restore && horizontal < 0 && has_id) customEditorFocus(Item::meta_identify);
+            else if (horizontal < 0 && tabs) customEditorFocus(Item::tab_general);
+            else navigationBoundary();
+            return;
+        }
+    }
+    if (custom_editor_.extras() && (focus == Item::extra_row || custom_game_ui::nfcItem(focus) || custom_game_ui::row(focus) == custom_game_ui::buttons_row)) {
+        const int extras = custom_editor_.extraCount();
+        const bool has_nfc = custom_editor_.nfc();
+        const bool can_unbind = has_nfc && !custom_editor_.nfc_uid.empty() && !custom_editor_.nfc_pairing;
+        if (custom_game_ui::row(focus) == custom_game_ui::buttons_row) {
+            if (vertical < 0) {
+                if (has_nfc) customEditorFocus(Item::nfc_suspend);
+                else if (extras > 0) { custom_editor_.extra_row = extras - 1; customEditorFocus(Item::extra_row); }
                 return;
             }
-            if (focus == Item::nfc_unbind) {
-                if (vertical < 0) customEditorFocus(Item::tab_nfc);
-                else if (vertical > 0) customEditorFocus(Item::nfc_suspend);
-                else if (horizontal > 0) customEditorFocus(Item::nfc_bind);
+        } else if (focus == Item::extra_row) {
+            if (vertical < 0) {
+                if (custom_editor_.extra_row > 0) { --custom_editor_.extra_row; audio_.navigate(); InvalidateRect(hwnd_, nullptr, FALSE); }
                 else navigationBoundary();
-                return;
-            }
-            // Item::nfc_suspend
+            } else if (vertical > 0) {
+                if (custom_editor_.extra_row + 1 < extras) { ++custom_editor_.extra_row; audio_.navigate(); InvalidateRect(hwnd_, nullptr, FALSE); }
+                else if (has_nfc) customEditorFocus(Item::nfc_bind);
+                else customEditorFocus(Item::save);
+            } else if (horizontal < 0 && tabs) customEditorFocus(Item::tab_extras);
+            else navigationBoundary();
+            return;
+        } else if (focus == Item::nfc_bind) {
+            if (vertical < 0) {
+                if (extras > 0) { custom_editor_.extra_row = extras - 1; customEditorFocus(Item::extra_row); }
+                else customEditorFocus(Item::tab_extras);
+            } else if (vertical > 0) customEditorFocus(Item::nfc_suspend);
+            else if (horizontal < 0 && can_unbind) customEditorFocus(Item::nfc_unbind);
+            else navigationBoundary();
+            return;
+        } else if (focus == Item::nfc_unbind) {
+            if (vertical < 0) {
+                if (extras > 0) { custom_editor_.extra_row = extras - 1; customEditorFocus(Item::extra_row); }
+                else customEditorFocus(Item::tab_extras);
+            } else if (vertical > 0) customEditorFocus(Item::nfc_suspend);
+            else if (horizontal > 0) customEditorFocus(Item::nfc_bind);
+            else navigationBoundary();
+            return;
+        } else { // Item::nfc_suspend
             if (vertical < 0) customEditorFocus(Item::nfc_bind);
             else if (vertical > 0) customEditorFocus(Item::save);
             else navigationBoundary();
@@ -213,39 +288,40 @@ void Launcher::customEditorMove(int horizontal, int vertical) {
         do row += vertical; while (row >= 0 && row < custom_game_ui::field_count && !custom_editor_.shows(row));
         if (row < 0) {
             if (pills) { customEditorFocus(Item::pick_file); return; } // Up from the first field: the pills, then the tabs.
-            if (tabs) customEditorFocus(custom_editor_.scripts() ? Item::tab_scripts : Item::tab_launch);
+            if (tabs) customEditorFocus(custom_editor_.tabItemOf(custom_editor_.tab));
             return;
         }
         row = std::min(row, custom_game_ui::buttons_row);
         const bool right = focus == Item::file_browse || focus == Item::directory_browse || focus == Item::wine_page || focus == Item::save ||
                            custom_game_ui::testItem(focus);
-        switch (row) {
-        case 0: next = Item::name; break;
-        case 1: next = right && file_browse ? Item::file_browse : Item::file; break;
-        case 2: next = Item::arguments; break;
-        case 3: next = right ? Item::directory_browse : Item::directory; break;
-        case 4: next = Item::dll; break;
-        case 5: next = right ? Item::wine_page : Item::wine; break;
-        case 6: next = Item::platform; break;
-        case 7: case 8: case 9: next = right ? custom_game_ui::browseItem(row) : fieldItem(row); break;
-        default: if (custom_game_ui::row(focus) != custom_game_ui::buttons_row) next = Item::save; break;
+        if (row < custom_game_ui::field_count) {
+            next = right && custom_game_ui::browseRow(row) && custom_editor_.browses(row) ? custom_game_ui::browseItem(row) : fieldItem(row);
+        } else if (custom_game_ui::row(focus) != custom_game_ui::buttons_row) {
+            next = Item::save;
         }
     } else if (horizontal) {
         const bool forward = horizontal > 0;
         // The rightmost item of a field row continues to "Zidentyfikuj grę" under the poster.
         switch (focus) {
-        case Item::name: case Item::arguments: case Item::dll: case Item::platform: if (forward && poster) next = Item::identify; break;
-        case Item::file: if (forward) next = file_browse ? Item::file_browse : poster ? Item::identify : focus; break;
+        case Item::name: case Item::arguments: case Item::dll: case Item::platform:
+            if (forward && poster) next = Item::identify;
+            else if (!forward && tabs) next = custom_editor_.tabItemOf(custom_editor_.tab);
+            break;
+        case Item::meta_title: case Item::meta_desc: case Item::meta_dev: case Item::meta_pub:
+        case Item::meta_release: case Item::meta_genres: case Item::meta_playtime:
+            if (!forward && tabs) next = custom_editor_.tabItemOf(custom_editor_.tab);
+            break;
+        case Item::file: next = forward ? (file_browse ? Item::file_browse : poster ? Item::identify : focus) : (tabs ? custom_editor_.tabItemOf(custom_editor_.tab) : focus); break;
         case Item::file_browse: next = forward ? (poster ? Item::identify : focus) : Item::file; break;
-        case Item::directory: if (forward) next = Item::directory_browse; break;
+        case Item::directory: next = forward ? Item::directory_browse : (tabs ? custom_editor_.tabItemOf(custom_editor_.tab) : focus); break;
         case Item::directory_browse: next = forward ? (poster ? Item::identify : focus) : Item::directory; break;
-        case Item::wine: if (forward) next = Item::wine_page; break;
+        case Item::wine: next = forward ? Item::wine_page : (tabs ? custom_editor_.tabItemOf(custom_editor_.tab) : focus); break;
         case Item::wine_page: next = forward ? (poster ? Item::identify : focus) : Item::wine; break;
-        case Item::before: case Item::started: case Item::exited: if (forward) next = custom_game_ui::browseItem(custom_game_ui::row(focus)); break;
+        case Item::before: case Item::started: case Item::exited: next = forward ? custom_game_ui::browseItem(custom_game_ui::row(focus)) : (tabs ? custom_editor_.tabItemOf(custom_editor_.tab) : focus); break;
         case Item::test_before: case Item::test_started: case Item::test_exited: if (!forward) next = fieldItem(custom_game_ui::row(focus)); break;
-        case Item::remove: if (forward) next = custom_editor_.instantTab() ? Item::save : Item::cancel; break;
-        case Item::cancel: next = forward ? Item::save : custom_editor_.editing() ? Item::remove : Item::cancel; break;
-        case Item::save: if (!forward) next = custom_editor_.instantTab() ? (custom_editor_.editing() ? Item::remove : Item::save) : Item::cancel; break;
+        case Item::remove: next = forward ? (custom_editor_.instantTab() ? Item::save : Item::cancel) : (tabs ? custom_editor_.tabItemOf(custom_editor_.tab) : focus); break;
+        case Item::cancel: next = forward ? Item::save : custom_editor_.editing() ? Item::remove : (tabs ? custom_editor_.tabItemOf(custom_editor_.tab) : Item::cancel); break;
+        case Item::save: if (!forward) next = custom_editor_.instantTab() ? (custom_editor_.editing() ? Item::remove : (tabs ? custom_editor_.tabItemOf(custom_editor_.tab) : Item::save)) : Item::cancel; break;
         default: break;
         }
     }
@@ -267,7 +343,7 @@ void Launcher::customEditorKey(WPARAM key, bool repeated) {
         }
         return;
     }
-    if (key == VK_ESCAPE) { closeCustomEditor(); return; }
+    if (key == VK_ESCAPE) { customEditorCancel(); return; }
     // AltGr reports Ctrl+Alt: AltGr+A types "ą" and must not select the field.
     const bool control = (GetKeyState(VK_CONTROL) & 0x8000) && !(GetKeyState(VK_MENU) & 0x8000);
     const int index = custom_game_ui::field(ui.focus);
@@ -278,7 +354,7 @@ void Launcher::customEditorKey(WPARAM key, bool repeated) {
     } else if (index >= 0) {
         auto& text = ui.fields[index];
         ui.caret = std::min(ui.caret, text.size());
-        const auto edited = [&] { ui.error.clear(); InvalidateRect(hwnd_, nullptr, FALSE); };
+        const auto edited = [&] { ui.error.clear(); ui.dirty = true; ui.confirm_discard = false; InvalidateRect(hwnd_, nullptr, FALSE); };
         switch (key) {
         case 'V': if (control) { customEditorPaste(); return; } break;
         case 'A':
@@ -306,7 +382,7 @@ void Launcher::customEditorKey(WPARAM key, bool repeated) {
             break;
         default: break;
         }
-    } else if (key == VK_BACK) { closeCustomEditor(); return; }
+    } else if (key == VK_BACK) { customEditorCancel(); return; }
     switch (key) {
     case VK_UP: customEditorMove(0, -1); break;
     case VK_DOWN: customEditorMove(0, 1); break;
@@ -324,16 +400,28 @@ void Launcher::customEditorKey(WPARAM key, bool repeated) {
                 order.push_back(Item::mod_action);
             }
         }
-        if (ui.nfc()) {
-            if (!ui.nfc_uid.empty() && !ui.nfc_pairing) order.push_back(Item::nfc_unbind);
-            order.push_back(Item::nfc_bind);
-            order.push_back(Item::nfc_suspend);
+        if (ui.artwork()) {
+            for (const auto item : {Item::art_cover, Item::art_poster, Item::art_hero, Item::art_logo, Item::art_crop_cover, Item::art_crop_hero, Item::art_retry})
+                order.push_back(item);
+        }
+        if (ui.extras()) {
+            if (ui.extraCount() > 0) order.push_back(Item::extra_row);
+            if (ui.nfc()) {
+                if (!ui.nfc_uid.empty() && !ui.nfc_pairing) order.push_back(Item::nfc_unbind);
+                order.push_back(Item::nfc_bind);
+                order.push_back(Item::nfc_suspend);
+            }
         }
         if (ui.pills()) { order.push_back(Item::pick_file); order.push_back(Item::pick_folder); }
-        for (const auto item : {Item::name, Item::file, Item::file_browse, Item::arguments, Item::directory, Item::directory_browse,
+        for (const auto item : {Item::meta_title, Item::meta_desc, Item::meta_dev, Item::meta_pub, Item::meta_release, Item::meta_genres, Item::meta_playtime,
+                                Item::name, Item::file, Item::file_browse, Item::arguments, Item::directory, Item::directory_browse,
                                 Item::dll, Item::wine, Item::wine_page, Item::platform, Item::before, Item::test_before,
                                 Item::started, Item::test_started, Item::exited, Item::test_exited})
             if (ui.shows(custom_game_ui::row(item)) && (item != Item::file_browse || ui.browses(custom_game_ui::file_field))) order.push_back(item);
+        if (ui.general()) {
+            if (ui.meta_identify_offered) order.push_back(Item::meta_identify);
+            if (ui.meta_overridden) order.push_back(Item::meta_restore);
+        }
         if (ui.optionCount()) order.push_back(Item::option);
         if (ui.posterVisible()) order.push_back(Item::identify);
         if (ui.folderButton()) order.push_back(Item::pick_folder);
@@ -377,10 +465,17 @@ void Launcher::customEditorAccept() {
         break;
     }
     case Item::platform: customEditorCyclePlatform(1); break;
+    case Item::tab_general: customEditorTab(custom_game_ui::Tab::general); break;
+    case Item::tab_artwork: customEditorTab(custom_game_ui::Tab::artwork); break;
     case Item::tab_launch: customEditorTab(custom_game_ui::Tab::launch); break;
     case Item::tab_scripts: customEditorTab(custom_game_ui::Tab::scripts); break;
     case Item::tab_mods: customEditorTab(custom_game_ui::Tab::mods); break;
-    case Item::tab_nfc: customEditorTab(custom_game_ui::Tab::nfc); break;
+    case Item::tab_extras: customEditorTab(custom_game_ui::Tab::extras); break;
+    case Item::meta_identify: propsIdentify(); break;
+    case Item::meta_restore: propsRestoreMetadata(); break;
+    case Item::art_cover: case Item::art_poster: case Item::art_hero: case Item::art_logo:
+    case Item::art_crop_cover: case Item::art_crop_hero: case Item::art_retry: propsArtAction(ui.focus); break;
+    case Item::extra_row: propsExtraAccept(ui.extra_row); break;
     case Item::nfc_bind: nfcPanelTogglePair(); break;
     case Item::nfc_unbind: nfcPanelUnbind(); break;
     case Item::nfc_suspend: nfcPanelToggleSuspend(); break;
@@ -392,7 +487,7 @@ void Launcher::customEditorAccept() {
     case Item::option: customEditorOptionAccept(); break;
     case Item::option_more: customEditorOptionMore(); break;
     case Item::save: customEditorSave(); break;
-    case Item::cancel: closeCustomEditor(); break;
+    case Item::cancel: customEditorCancel(); break;
     case Item::identify: customEditorIdentify(); break;
     case Item::remove:
         if (ui.confirm_remove) { customEditorRemove(); break; }
@@ -423,6 +518,15 @@ void Launcher::customEditorClick(float x, float y) {
         if (row < 0) return;
         if (row != custom_editor_.mod_row) mods_.remove_row = mods_.anticheat_row = -1;
         custom_editor_.mod_row = row;
+        customEditorFocus(*hit);
+        customEditorAccept();
+        InvalidateRect(hwnd_, nullptr, FALSE);
+        return;
+    }
+    if (*hit == custom_game_ui::Item::extra_row) {
+        const int row = custom_game_ui::Layout::of(custom_editor_, view.width, view.height).extraAt(x, y);
+        if (row < 0) return;
+        custom_editor_.extra_row = row;
         customEditorFocus(*hit);
         customEditorAccept();
         InvalidateRect(hwnd_, nullptr, FALSE);

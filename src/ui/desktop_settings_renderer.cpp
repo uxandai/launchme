@@ -82,7 +82,7 @@ void Renderer::drawDesktopWindowBar(const SheetView& view, bool background) {
     }
 }
 
-void Renderer::drawDesktopSheetFrame(const Sheet& sheet, const SheetView& view, const std::wstring& title, bool back) {
+void Renderer::drawDesktopSheetFrame(const Sheet& sheet, const SheetView& view, const std::wstring& title, bool back, bool show_close) {
     if (sheet.dock > 0 && context_->desktop_chrome) {
         // Docked (Ustawienia): the library's sidebar and top bar stay, live; the page takes the rest.
         const auto& chrome = *context_->desktop_chrome;
@@ -103,11 +103,13 @@ void Renderer::drawDesktopSheetFrame(const Sheet& sheet, const SheetView& view, 
             desktopGlyph(0xE72B, (b.left + b.right) * 0.5f, middle(b), 14, gray(hover ? 0.98f : 0.8f));
             title_left = b.right + 10;
         }
-        textLine(title, title_left, middle(h), std::max(80.0f, p.right - title_left - 80), desktop_title_font_.Get(), palette::text());
-        const auto c = sheet.close();
-        const bool close_hover = view.hover.kind == SheetHit::Kind::close;
-        if (close_hover) desktopFill(c, 8, gray(1, 0.08f));
-        desktopGlyph(glyph::close, (c.left + c.right) * 0.5f, middle(c), 12, gray(close_hover ? 0.98f : 0.75f));
+        textLine(title, title_left, middle(h), std::max(80.0f, p.right - title_left - (show_close ? 80.0f : 28.0f)), desktop_title_font_.Get(), palette::text());
+        if (show_close) {
+            const auto c = sheet.close();
+            const bool close_hover = view.hover.kind == SheetHit::Kind::close;
+            if (close_hover) desktopFill(c, 8, gray(1, 0.08f));
+            desktopGlyph(glyph::close, (c.left + c.right) * 0.5f, middle(c), 12, gray(close_hover ? 0.98f : 0.75f));
+        }
         return;
     }
     // The library just left, barely dimmed, as behind a desktop app's dialog; before there is one (or
@@ -139,11 +141,13 @@ void Renderer::drawDesktopSheetFrame(const Sheet& sheet, const SheetView& view, 
         desktopGlyph(0xE72B, (b.left + b.right) * 0.5f, middle(b), 14, gray(hover ? 0.98f : 0.8f));
         title_left = b.right + 10;
     }
-    textLine(title, title_left, middle(h), std::max(80.0f, p.right - title_left - 80), desktop_title_font_.Get(), palette::text());
-    const auto c = sheet.close();
-    const bool close_hover = view.hover.kind == SheetHit::Kind::close;
-    if (close_hover) desktopFill(c, 8, gray(1, 0.08f));
-    desktopGlyph(glyph::close, (c.left + c.right) * 0.5f, middle(c), 12, gray(close_hover ? 0.98f : 0.75f));
+    textLine(title, title_left, middle(h), std::max(80.0f, p.right - title_left - (show_close ? 80.0f : 28.0f)), desktop_title_font_.Get(), palette::text());
+    if (show_close) {
+        const auto c = sheet.close();
+        const bool close_hover = view.hover.kind == SheetHit::Kind::close;
+        if (close_hover) desktopFill(c, 8, gray(1, 0.08f));
+        desktopGlyph(glyph::close, (c.left + c.right) * 0.5f, middle(c), 12, gray(close_hover ? 0.98f : 0.75f));
+    }
 }
 
 // ---- Controls ----------------------------------------------------------------------------------
@@ -494,7 +498,7 @@ void Renderer::drawDesktopSettings() {
                     desktopFill({bar_left, y - 2, bar_right, y + 2}, 2, gray(1, tile.level >= 0 ? 0.14f : 0.06f));
                     if (tile.level >= 0) desktopFill({bar_left, y - 2, std::lerp(bar_left, bar_right, std::clamp(tile.level, 0.0f, 1.0f)), y + 2}, 2,
                                                      tile.muted ? gray(0.45f) : uiAccent());
-                    const std::wstring level = tile.level < 0 ? L"—" : tile.muted ? std::wstring(tr(L"Wyciszone")) :
+                    const std::wstring level = tile.level < 0 ? L"-" : tile.muted ? std::wstring(tr(L"Wyciszone")) :
                                                std::to_wstring(static_cast<int>(std::lround(tile.level * 100))) + L"%";
                     textLine(level, bar_right + 16, y, t.right - bar_right - 30, desktop_small_font_.Get(), gray(0.75f), DWRITE_TEXT_ALIGNMENT_TRAILING);
                     if (picking && selected && state.tile == t_index) desktopStroke(inflate(t, 1), 11, uiAccent(0.9f), 1.5f);
