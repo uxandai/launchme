@@ -220,18 +220,28 @@ void Renderer::drawPsfiveTopBar() {
         const wchar_t icon = i < context_->psfive_tab_glyphs.size() ? context_->psfive_tab_glyphs[i] : 0;
         const float w = icon ? 34.0f : std::min(max_tab, textAdvance(tabs[i], psfive_tab_font_.Get()));
         psfive_tab_rects_[i] = {x - 16, top_center - 25, x + w + 16, top_center + 25};
+        if (bold) {
+            // Same frosted glass pill (and focused cover outline) as drawCategoryStrip.
+            const auto pill_rect = D2D1::RectF(x - 16, top_center - 22, x + w + 16, top_center + 22);
+            const auto shape = D2D1::RoundedRect(pill_rect, 22, 22);
+            glassFill(glassPanel(shape, 12), D2D1::ColorF(0.16f, 0.17f, 0.19f, 0.78f), opacity);
+            if (focused) {
+                Microsoft::WRL::ComPtr<ID2D1RoundedRectangleGeometry> outline;
+                if (SUCCEEDED(factory_->CreateRoundedRectangleGeometry(shape, outline.GetAddressOf())))
+                    drawCoverOutline(outline.Get(), D2D1::ColorF(0.94f, 0.96f, 0.97f), opacity, true);
+            }
+        }
         if (icon) { // Ikony zamiast nazw: the bold one in full, the others dimmed as the idle weight reads.
             desktopGlyph(icon, x + w * 0.5f, top_center, 28.0f, gray(0.97f, opacity * (bold ? 1.0f : 0.62f)));
-            if (shown) { // A small dot under the shown category's icon (the dimming alone is easy to miss).
-                brush(gray(0.97f, opacity));
-                target_->FillEllipse(D2D1::Ellipse(D2D1::Point2F(x + w * 0.5f, top_center + 25), 2.6f, 2.6f), solid_.Get());
-            }
-        } else if (i == context_->psfive_visible_tabs && textAdvance(tabs[i], font) > w) {
-            // Keep the overflow affordance visible even when a long category name is clipped.
-            const float dots = textAdvance(L"...", font);
-            textLine(tabs[i].substr(0, tabs[i].size() - 3), x, top_center, w - dots, font, gray(0.97f, opacity));
-            textLine(L"...", x + w - dots, top_center, dots + 4, font, gray(0.97f, opacity));
-        } else textLine(tabs[i], x, top_center, w + 4, font, gray(0.97f, opacity));
+        } else {
+            const auto ink = gray(0.97f, opacity * (bold ? 1.0f : 0.66f));
+            if (i == context_->psfive_visible_tabs && textAdvance(tabs[i], font) > w) {
+                // Keep the overflow affordance visible even when a long category name is clipped.
+                const float dots = textAdvance(L"...", font);
+                textLine(tabs[i].substr(0, tabs[i].size() - 3), x, top_center, w - dots, font, ink);
+                textLine(L"...", x + w - dots, top_center, dots + 4, font, ink);
+            } else textLine(tabs[i], x, top_center, w + 4, font, ink);
+        }
         x += w + tab_gap;
     }
     if (with_clock && !context_->psfive_clock.empty() && psfive_clock_font_) {

@@ -1,8 +1,8 @@
 // Emulator per gra: one emulated game's own emulator, over its system's (Settings → Emulacja → a
-// system). Details' "…" → Emulator (Tryb TV) and the desktop window's game menu walk the choices:
-// Automatycznie (the system's), every emulator of the system found on this PC, the game's own
-// program, and "Inny program…" (picks one). Kept by game key in library-state (game-emulator rows);
-// the ROM folder's scan and the games added by hand start through it (a typed command still wins).
+// system). Opcje uruchamiania's "Emulator" (launch_choices.cpp) lists the choices: Automatycznie (the
+// system's), every emulator of the system found on this PC, the game's own program, and "Inny
+// program…" (picks one). Kept by game key in library-state (game-emulator rows); the ROM folder's
+// scan and the games added by hand start through it (a typed command still wins).
 #include "launcher.hpp"
 #include "../library/emulators.hpp"
 #include "../platform/file_dialog.hpp"
@@ -44,11 +44,6 @@ bool Launcher::gameEmulatorEditable(const Game& game) const {
     return true;
 }
 
-std::wstring Launcher::gameEmulatorLabel(const Game& game) const {
-    const auto choices = gameEmulatorChoices(game);
-    return choices.empty() ? std::wstring{} : std::wstring(tr(L"Emulator: ")) + choices[static_cast<size_t>(gameEmulatorIndex(game, choices))].label;
-}
-
 GameAction Launcher::gameEmulatorAction(const Game& game) const {
     if (!emulation_setup_ || game.rom.empty()) return {};
     const auto own = library_state_.game_emulators.find(gameKey(game));
@@ -59,11 +54,16 @@ GameAction Launcher::gameEmulatorAction(const Game& game) const {
         const auto* found = emulation_setup_->found(text_encoding::wide(own->second.id));
         return found && found->found() ? emulation_scan::action(*rule, *emulation_setup_, game.rom, found) : GameAction{};
     }
-    // Its own program, with the arguments of the system's emulator (typed or its default).
+    // Its own program, with the arguments (typed or default) of the emulator its name says (Ryujinx.exe for a
+    // Switch game whose system starts Eden: Ryujinx's), else of the system's emulator.
     emulators::Found program;
-    program.id = rule->emulators.empty() ? std::wstring{} : rule->emulators.front();
+    program.id = std::wstring(emulators::forProgram(own->second.program));
+    if (program.id.empty()) {
+        const auto* system = emulation_setup_->emulatorFor(*rule);
+        program.id = system ? system->id : rule->emulators.empty() ? std::wstring{} : rule->emulators.front();
+    }
     program.via = emulators::Via::manual;
-    program.program = own->second.program;
+    program.program = program.target = own->second.program;
     return emulation_scan::action(*rule, *emulation_setup_, game.rom, &program);
 }
 
@@ -91,27 +91,7 @@ void Launcher::setGameEmulator(const Game& game, std::optional<LibraryState::Gam
     audio_.context();
 }
 
-void Launcher::cycleGameEmulator(const Game& game, int step) {
-    const auto choices = gameEmulatorChoices(game);
-    if (choices.empty() || !gameEmulatorEditable(game)) return;
-    const int count = static_cast<int>(choices.size());
-    const int next = ((gameEmulatorIndex(game, choices) + step) % count + count) % count;
-    const auto& choice = choices[static_cast<size_t>(next)];
-    if (!choice.pick) {
-        if (next == 0) setGameEmulator(game, std::nullopt);
-        else setGameEmulator(game, LibraryState::GameEmulator{choice.id, choice.program.wstring()});
-        return;
-    }
-    // "Inny program…": the game's own program, picked (cancelled: as it was).
-    std::filesystem::path initial;
-    if (const auto own = library_state_.game_emulators.find(gameKey(game)); own != library_state_.game_emulators.end()) initial = own->second.program;
-    pickGameEmulator(game, initial, [this, game](const std::filesystem::path& picked) {
-        if (picked.empty() || !picked.is_absolute()) { InvalidateRect(hwnd_, nullptr, FALSE); return; }
-        setGameEmulator(game, LibraryState::GameEmulator{{}, picked.wstring()});
-    });
-}
-
-// The game's own emulator program, picked (Opcje uruchamiania's "Emulator" too); cancelled: `done` never runs.
+// The game's own emulator program, picked (Opcje uruchamiania's "Emulator"); cancelled: `done` never runs.
 void Launcher::pickGameEmulator(const Game& game, const std::filesystem::path& initial, std::function<void(const std::filesystem::path&)> done) {
     if (pick_path_) { done(pick_path_(hwnd_, false, initial)); return; } // Tests: an injected picker answers at once.
     file_browser::Request request;

@@ -75,15 +75,18 @@ void Renderer::drawCustomGameEditor() {
     tvDialogFrame(panel, heading, subtitle);
 
     if (layout.tabs) {
-        // "Uruchamianie" / "Skrypty" / "Mody" in one track, the shown one on a lighter pill.
+        // "Uruchamianie" / "Skrypty" / "Mody" / "NFC" in one track, the shown one on a lighter pill.
         const auto track = layout.tabTrack();
         fill(track, gray(1, 0.045f), (track.bottom - track.top) * 0.5f);
         for (int which = 0; which < layout.tab_count; ++which) {
             const auto r = layout.tab(which);
-            const auto tab = which == 2 ? Tab::mods : which == 1 ? Tab::scripts : Tab::launch;
+            const auto tab = layout.tab_order[static_cast<size_t>(which)];
             const bool shown = ui.tab == tab;
             if (shown) fill(r, gray(1, 0.13f), (r.bottom - r.top) * 0.5f);
-            textLine(which == 2 ? tr(L"Mody") : which ? tr(L"Skrypty") : tr(L"Uruchamianie"), r.left + 8, middle(r), r.right - r.left - 16,
+            const std::wstring label = tab == Tab::nfc ? std::wstring(L"NFC") :
+                                       tab == Tab::mods ? std::wstring(tr(L"Mody")) :
+                                       tab == Tab::scripts ? std::wstring(tr(L"Skrypty")) : std::wstring(tr(L"Uruchamianie"));
+            textLine(label, r.left + 8, middle(r), r.right - r.left - 16,
                      menu_font_.Get(), shown ? gray(0.96f) : gray(0.60f), DWRITE_TEXT_ALIGNMENT_CENTER);
         }
     }
@@ -93,7 +96,7 @@ void Renderer::drawCustomGameEditor() {
         button(layout.pill(0), tr(L"Wskaż plik"));
         button(layout.pill(1), tr(L"Wskaż folder"));
     }
-    const std::array<const wchar_t*, field_count> labels{tr(L"Nazwa"), tr(L"Plik"), tr(L"Opcje uruchamiania"), tr(L"Folder roboczy"),
+    const std::array<const wchar_t*, field_count> labels{tr(L"Tytuł"), tr(L"Plik"), tr(L"Opcje uruchamiania"), tr(L"Folder roboczy"),
                                                          L"WINEDLLOVERRIDES", tr(L"Opcje Protona i Wine (jak w Steamie)"), tr(L"Platforma"),
                                                          tr(L"Przed uruchomieniem gry (Launchme czeka, aż skończy)"), tr(L"Po uruchomieniu gry"), tr(L"Po wyjściu z gry")};
     for (int index = 0; index < field_count; ++index) {
@@ -201,6 +204,37 @@ void Renderer::drawCustomGameEditor() {
         }
     }
 
+    if (layout.nfc) {
+        // NFC: the reader's state, the bound tag with "Odepnij" / "Powiąż kartę", and the suspend switch.
+        const auto reader = layout.nfcReaderRow();
+        card(reader);
+        const bool has_reader = !ui.nfc_reader.empty();
+        textGroup(tr(L"Czytnik NFC"), has_reader ? ui.nfc_reader : std::wstring(tr(L"Nie wykryto czytnika NFC (PC/SC)")),
+                  reader.left + 24, middle(reader), reader.right - reader.left - 48, title_font, gray(0.93f), body,
+                  has_reader ? uiAccent(0.95f) : gray(0.55f), 1);
+
+        const auto tag = layout.nfcCardRow();
+        card(tag);
+        const bool bound = !ui.nfc_uid.empty();
+        const float buttons_left = bound && !ui.nfc_pairing ? layout.nfcUnbindButton().left : layout.nfcBindButton().left;
+        const std::wstring tag_status = ui.nfc_pairing ? std::wstring(tr(L"Przyłóż kartę NFC do czytnika…")) :
+                                        bound ? (L"UID: " + ui.nfc_uid) : std::wstring(tr(L"Brak powiązanej karty"));
+        textGroup(tr(L"Powiązana karta"), tag_status, tag.left + 24, middle(tag), buttons_left - tag.left - 36, title_font,
+                  gray(0.93f), body, (ui.nfc_pairing || bound) ? uiAccent(0.95f) : gray(0.55f), 1);
+        if (bound && !ui.nfc_pairing) button(layout.nfcUnbindButton(), tr(L"Odepnij"), true, true);
+        button(layout.nfcBindButton(), ui.nfc_pairing ? tr(L"Anuluj") : bound ? tr(L"Zmień kartę") : tr(L"Powiąż kartę"));
+
+        const auto suspend = layout.nfcSuspendRow();
+        card(suspend);
+        const float suspend_right = suspend.right - 24;
+        toggle(suspend_right, middle(suspend), ui.nfc_suspend);
+        const std::wstring suspend_hint = ui.nfc_quick_resume
+            ? tr(L"Szybkie wznawianie wstrzymuje grę po zdjęciu karty")
+            : tr(L"Wymaga Szybkiego wznawiania (Ustawienia → System → Funkcje)");
+        textGroup(tr(L"Wstrzymaj grę po zdjęciu karty"), suspend_hint, suspend.left + 24, middle(suspend),
+                  suspend_right - 66 - 148 - 12 - suspend.left - 24, title_font, gray(0.93f), body, gray(0.55f), 1);
+    }
+
     if (ui.posterVisible()) {
         // The poster the typed name finds (or the game's own), "Zidentyfikuj grę" under it.
         bindCustomPoster();
@@ -229,8 +263,8 @@ void Renderer::drawCustomGameEditor() {
     }
     if (ui.editing()) // Only the entry goes; the game's file stays (red: it cannot be undone).
         button(layout.button(Item::remove), ui.confirm_remove ? tr(L"Potwierdź usunięcie") : tr(L"Usuń z biblioteki"), true, true);
-    button(layout.button(Item::cancel), tr(L"Anuluj"));
-    button(layout.button(Item::save), tr(L"Zapisz"));
+    if (!ui.instantTab()) button(layout.button(Item::cancel), tr(L"Anuluj"));
+    button(layout.button(Item::save), ui.instantTab() ? tr(L"Gotowe") : tr(L"Zapisz"));
 
     if (ui.dropdown.open && !ui.dropdown.items.empty()) {
         // The list a choice or a method opened, over everything: the chosen value ticked.

@@ -53,14 +53,16 @@ void Renderer::drawGrid() {
     const bool store = context_->screen == ScreenMode::store;
     if (store) { // The stores share one frame (plugin_ui::Layout): the same back circle as a plugin page's.
         const auto box = plugin_ui::Layout::backBox(viewport_.width);
-        const auto ink = drawButton(D2D1::RectF(box.left, box.top, box.right, box.bottom), context_->grid_back ? 1.0f : 0.0f, 1, false);
-        brush(ink); target_->FillEllipse(D2D1::Ellipse(D2D1::Point2F((box.left + box.right) * 0.5f, (box.top + box.bottom) * 0.5f), 3, 3), solid_.Get());
+        const auto r = D2D1::RectF(box.left, box.top, box.right, box.bottom);
+        drawBackArrow(r, drawButton(r, context_->grid_back ? 1.0f : 0.0f, 1, false));
     } else {
-    if (context_->library_controls) {
-        drawButtonGlass(D2D1::RectF(16, 35, 52, 71), 1, false);
-        brush(buttonInk(0));
-    } else brush(drawButton(D2D1::RectF(16, 35, 52, 71), context_->grid_back ? 1.0f : 0.0f, 1, false));
-    target_->FillEllipse(D2D1::Ellipse(D2D1::Point2F(34, 53), 3, 3), solid_.Get());
+        const auto r = D2D1::RectF(16, 35, 52, 71);
+        D2D1_COLOR_F back_ink;
+        if (context_->library_controls) {
+            drawButtonGlass(r, 1, false);
+            back_ink = buttonInk(0);
+        } else back_ink = drawButton(r, context_->grid_back ? 1.0f : 0.0f, 1, false);
+        drawBackArrow(r, back_ink, 6.0f);
     }
     const bool searching = context_->screen == ScreenMode::search || store;
     // The library's own search field: the header stays put while it is open, like the search screen.

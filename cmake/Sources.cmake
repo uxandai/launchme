@@ -38,6 +38,7 @@ set(LAUNCHME_APP_SOURCES
     src/app/launch_scripts.cpp
     src/app/game_mods.cpp
     src/app/game_mods_panel.cpp
+    src/app/nfc.cpp
     src/app/game_launch.cpp
     src/app/pointer.cpp
     src/app/friends.cpp
@@ -417,6 +418,7 @@ set(LAUNCHME_APP_SOURCES
     src/platform/hashing.cpp
     src/platform/library_state.cpp
     src/platform/launch_scripts.cpp
+    src/platform/nfc_reader_windows.cpp
     src/platform/zip_archive.cpp
     src/platform/password_crypto.cpp
     src/platform/profile_transfer.cpp

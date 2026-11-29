@@ -194,6 +194,7 @@ void Launcher::themeBuildOptions() {
         slider(Id::glow_level, L"Poświata", s.glow_level / 2.0f, percent(s.glow_level));
         cards(Id::glow_motion, Look::motion, L"Animacja poświaty", s.glow_pulse ? 1 : s.glow_trace ? 2 : 0,
               {{tr(motionName(0))}, {tr(motionName(1))}, {tr(motionName(2))}});
+        toggle(Id::cover_art_glow, L"Poświata z okładki", s.cover_art_glow);
         toggle(Id::focus_spring, L"Sprężysty obrys fokusu", s.focus_spring);
         toggle(Id::console_colors, L"Kolorowe kafelki konsol", s.console_colors);
         break;

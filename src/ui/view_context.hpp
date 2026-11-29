@@ -256,6 +256,7 @@ struct ViewContext {
     bool settings_save_failed = false;
     size_t secret_length = 0;
     std::wstring settings_text; // Only Control::text; secrets never reach the renderer.
+    size_t settings_text_caret = 0;
     bool secret_selected = false;
     bool secret_cancel = false; // The key/text dialog: Cancel has the focus instead of Save.
     bool secret_browse = false; // The import-path dialog: Browse has the focus.
@@ -400,7 +401,6 @@ struct ViewContext {
     int flix_rail_focus = -1, flix_rail_hover = -1, flix_rail_active = -1;
     std::optional<float> flix_rail_glide; // The white disc's place, a fractional icon (springs to flix_rail_focus).
     float flix_rail_alpha = 1;
-    std::wstring menu_emulator;      // Details' "…": "Emulator: Ryujinx" (Emulator per gra); empty: none.
     context_menu::Rows menu_rows{};  // The menu's rows as Launcher::menuRows builds them (every flag, the studio's too).
     std::wstring aurelia_cloud;
     // Szczegóły: the cloud icon after "…" (Aurelia-managed games), its state and its action's index.
@@ -427,6 +427,7 @@ struct ViewContext {
     std::wstring prompt_question;
     std::array<std::wstring, 3> prompt_labels;
     bool prompt_danger = false; // Its first answer destroys something (Usuń kolekcję): drawn red.
+    uint8_t prompt_danger_mask = 0; // Optional per-button danger bitmask (bit i = answer i is destructive).
     std::wstring prompt_body;   // What the answer changes, under the question (the desktop window's dialog).
     float exit_progress = -1; // -1 inactive, 0..1 one-shot fade to black.
     size_t frozen_games = 0;

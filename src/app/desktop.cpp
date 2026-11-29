@@ -90,6 +90,7 @@ std::vector<desktop_ui::Tool> Launcher::desktopTools() const {
 std::vector<desktop_ui::Tool> Launcher::desktopMoreTools() const {
     std::vector<Tool> tools{Tool::friends};
     if (settings_.tarot) tools.push_back(Tool::tarot);
+    tools.push_back(Tool::power);
     return tools;
 }
 

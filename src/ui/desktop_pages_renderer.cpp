@@ -107,6 +107,11 @@ void Renderer::drawDesktopDownloadsPage() {
     }
     desktop_sheet_height_ = y + s - h.bottom + 8;
     target_->PopAxisAlignedClip();
+    if (const float max_scroll = desktop_sheet_height_ - (p.bottom - h.bottom); max_scroll > 1) {
+        const float track = p.bottom - h.bottom - 16, thumb = std::max(32.0f, track * track / (track + max_scroll));
+        const float ty = h.bottom + 8 + (track - thumb) * std::clamp(s / max_scroll, 0.0f, 1.0f);
+        desktopFill({p.right - 8, ty, p.right - 4, ty + thumb}, 2, gray(1, 0.22f));
+    }
 }
 
 // ---- Glance -------------------------------------------------------------------------------------
@@ -461,4 +466,9 @@ void Renderer::drawDesktopStore() {
     }
     desktop_sheet_height_ = grid.height(count);
     target_->PopAxisAlignedClip();
+    if (const float max_scroll = desktop_sheet_height_ - (p.bottom - grid.top); max_scroll > 1) {
+        const float track = p.bottom - grid.top - 16, thumb = std::max(32.0f, track * track / (track + max_scroll));
+        const float ty = grid.top + 8 + (track - thumb) * std::clamp(view.scroll / max_scroll, 0.0f, 1.0f);
+        desktopFill({p.right - 8, ty, p.right - 4, ty + thumb}, 2, gray(1, 0.22f));
+    }
 }

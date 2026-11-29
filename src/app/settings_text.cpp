@@ -21,6 +21,7 @@ void Launcher::selectSecret() {
 void Launcher::clearSecretInput() {
     SecureZeroMemory(settings_secret_input_.data(), settings_secret_input_.size() * sizeof(wchar_t));
     settings_secret_input_.clear();
+    settings_secret_caret_ = 0;
     settings_secret_cancel_ = false; // A dialog opens (or is typed into) on Save.
     settings_secret_browse_ = false;
 }
@@ -39,6 +40,7 @@ void Launcher::settingsTextRow(std::wstring current, const std::function<bool(co
     } else {
         clearSecretInput();
         settings_secret_input_ = std::move(current);
+        settings_secret_caret_ = settings_secret_input_.size();
         settings_secret_selected_ = true;
         settings_state_.editing = true;
     }
@@ -51,8 +53,12 @@ void Launcher::eraseSecret() {
         artwork_state_.query_selected = false; editArtworkQuery(); return;
     }
     if (!editingSecret()) return;
+    settings_secret_caret_ = std::min(settings_secret_caret_, settings_secret_input_.size());
     if (settings_secret_selected_) clearSecretInput();
-    else if (!settings_secret_input_.empty()) { settings_secret_input_.back() = L'\0'; settings_secret_input_.pop_back(); }
+    else if (settings_secret_caret_ > 0) {
+        settings_secret_input_.erase(settings_secret_caret_ - 1, 1);
+        --settings_secret_caret_;
+    }
     settings_secret_selected_ = false;
     settingsSearchEdited();
     InvalidateRect(hwnd_, nullptr, FALSE);

@@ -583,10 +583,24 @@ std::optional<GameWindow> findWindowGame(HWND window, const std::vector<Game>& c
             for (const auto& game : candidates)
                 if (game.source == GameSource::multimc && isGame(game) && namesInstance(java.front().command, game)) return GameWindow{window, identity, gameKey(game)};
     }
+    const auto emulated = [](const Game& game) { return game.kind == GameKind::nonsteam && !game.rom.empty(); };
+    if (emulatorStem(normalized(std::filesystem::path(*path).stem().wstring()))) {
+        // An emulator's window (Cemu, RetroArch...): the game is the ROM its command line names,
+        // else the ROM or title in its window title. Every ROM of a system shares the emulator's EXE.
+        Handle reader{OpenProcess(PROCESS_QUERY_INFORMATION | PROCESS_VM_READ, FALSE, pid)};
+        const auto line = reader.value ? commandLine(reader.value) : std::nullopt;
+        wchar_t text[512]{};
+        const std::wstring title(text, std::max(0, GetWindowTextW(window, text, static_cast<int>(std::size(text)))));
+        for (const bool by_title : {false, true})
+            for (const auto& game : candidates) {
+                if (!isGame(game) || !game.installed || !emulated(game)) continue;
+                if (by_title ? mentionsRom(title, game, true) : line && mentionsRom(*line, game, false)) return GameWindow{window, identity, gameKey(game)};
+            }
+    }
     const Game* best = nullptr;
     size_t score = 0;
     for (const auto& game : candidates) {
-        if (!isGame(game) || !game.installed || game.installation.active()) continue;
+        if (!isGame(game) || !game.installed || game.installation.active() || emulated(game)) continue;
         const auto match = processMatch(game);
         if (!match) continue;
         const size_t next = !match->executable.empty() && *path == match->executable ? SIZE_MAX :

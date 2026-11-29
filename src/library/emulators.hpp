@@ -38,6 +38,10 @@ struct Info {
 };
 std::span<const Info> catalog();
 const Info* find(std::wstring_view id);
+// The catalogue's emulator a program is, by its file name: one of its programs (Ryujinx.exe,
+// xenia_canary.exe), else the longest start naming an emulator or a fork of one (Ryubing, suyu,
+// sudachi, pcsx2-qtx64-avx2, Orchid for Switch 2, Kyty for PS5). Empty: the name says nothing.
+std::wstring_view forProgram(const std::filesystem::path& program);
 
 enum class Via { manual, emudeck_script, emudeck_exe, esde_rule, registry, known_path, path_env, flatpak, appimage, none };
 struct Found {

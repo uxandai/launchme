@@ -88,11 +88,7 @@ void Renderer::drawFriendsPage(float progress) {
 void Renderer::pageBack(D2D1_RECT_F back, float focus, bool hovered) {
     drawButtonGlass(back, 1, false, hovered);
     drawButtonFocus(back, focus);
-    const auto ink = buttonInk(focus);
-    const float cx = (back.left + back.right) * 0.5f, cy = (back.top + back.bottom) * 0.5f;
-    line(cx - 7, cy, cx + 7, cy, ink, 2);
-    line(cx - 7, cy, cx - 1, cy - 6, ink, 2);
-    line(cx - 7, cy, cx - 1, cy + 6, ink, 2);
+    drawBackArrow(back, buttonInk(focus), 7.0f);
 }
 
 void Renderer::drawFriendChat(float x, float width) {
@@ -101,8 +97,7 @@ void Renderer::drawFriendChat(float x, float width) {
     const auto back = layout.back();
     const auto back_rect = D2D1::RectF(back.left, back.top, back.right, back.bottom);
     if (!layout.page) { // The page needs none: the list stays beside the conversation.
-        brush(drawButton(back_rect, s.back_focus ? 1.0f : 0.0f, 1, false, s.hover == 1));
-        target_->FillEllipse(D2D1::Ellipse(D2D1::Point2F((back.left + back.right) * 0.5f, (back.top + back.bottom) * 0.5f), 3, 3), solid_.Get());
+        drawBackArrow(back_rect, drawButton(back_rect, s.back_focus ? 1.0f : 0.0f, 1, false, s.hover == 1), 6.0f);
     }
     const float title_left = layout.page ? x + 26 : back.right + 14, title_width = x + layout.width - 24 - title_left;
     textLine(s.name, title_left, (back.top + back.bottom) * 0.5f, title_width, category_font_.Get(), color(0.95f, 0.95f, 0.95f));

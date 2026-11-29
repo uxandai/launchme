@@ -201,6 +201,7 @@ void Launcher::desktopToolPick(desktop_ui::Tool tool) {
     case Tool::downloads: desktopToggleDownloads(); return;
     case Tool::tv: setDesktopMode(false); return;
     case Tool::settings: openSettings(); return;
+    case Tool::power: openPowerMenu(); return;
     case Tool::more: desktopOpenToolsMenu(); return;
     case Tool::update: updateAction(); return; // Downloads, installs and restarts (or says why not now).
     }

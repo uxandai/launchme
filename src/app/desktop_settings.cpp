@@ -233,7 +233,17 @@ void Launcher::desktopPageActivate(const SheetHit& hit, bool double_click) {
             } else if (hit.sub == static_cast<int>(DetailsExtra::viewer)) detailsCloseShot();
             else if (hit.sub == static_cast<int>(DetailsExtra::viewer_previous)) detailsShotStep(-1);
             else if (hit.sub == static_cast<int>(DetailsExtra::viewer_next)) detailsShotStep(1);
-            else if (hit.sub == static_cast<int>(DetailsExtra::artwork)) openArtworkBrowser(game);
+            else if (hit.sub == static_cast<int>(DetailsExtra::protondb)) openProtonDb(game);
+            else if (hit.sub == static_cast<int>(DetailsExtra::hardware)) { desktop_hardware_open_ = !desktop_hardware_open_; InvalidateRect(hwnd_, nullptr, FALSE); }
+            else if (hit.sub == static_cast<int>(DetailsExtra::developer) || hit.sub == static_cast<int>(DetailsExtra::publisher)) {
+                const bool dev = hit.sub == static_cast<int>(DetailsExtra::developer);
+                const auto& value = dev ? details_.developer : details_.publisher;
+                if (!value.empty()) {
+                    const auto studio = value.substr(0, value.find(L", "));
+                    back();
+                    desktopFilterStudio(studio, dev ? studios::Role::developer : studios::Role::publisher);
+                }
+            } else if (hit.sub == static_cast<int>(DetailsExtra::artwork)) openArtworkBrowser(game);
             else if (hit.sub == static_cast<int>(DetailsExtra::folder)) {
                 if (const auto folder = gameFolder(game); !folder.empty() && execute_(hwnd_, GameAction{folder.wstring(), {}, {}, ActionKind::open_client}) <= 32)
                     showNotification(NotificationKind::error, tr(L"Nie można otworzyć folderu"), folder.wstring());
@@ -331,6 +341,7 @@ SheetHit Launcher::desktopSettingsHit(float x, float y) const {
     if (L.close().contains(x, y)) return {K::close};
     if (settings_state_.subpage() && L.back().contains(x, y)) return {K::back};
     if (settings_save_failed_ && L.saveStatus().contains(x, y)) return {K::save_status};
+    if (!settings_save_failed_ && !settings_state_.at(settings_ui::Page::settings_search) && L.searchButton().contains(x, y)) return {K::search};
     if (const int nav = L.hitNav(x, y); nav >= 0) return {K::nav, nav};
     const int index = L.hitRow(x, y, s);
     if (index < 0 || index >= static_cast<int>(settings_rows_.size())) return {};
@@ -426,10 +437,8 @@ void Launcher::desktopSettingsClick(float mouse_x, float mouse_y, bool double_cl
     }
     case K::dialog: case K::dialog_field: case K::dropdown: return;
     case K::none:
-        // A click beside an open list or dialog closes it, as Esc does.
-        if (color_editor_.open) closeColorEditor(false);
-        else if (editingSecret()) back();
-        else if (settingsPicking()) { settings_state_.editing = false; InvalidateRect(hwnd_, nullptr, FALSE); }
+        // A click beside an open choice dropdown closes it; form sub-dialogs (secret/color) require explicit Anuluj/Esc so typed keys aren't lost.
+        if (settingsPicking()) { settings_state_.editing = false; InvalidateRect(hwnd_, nullptr, FALSE); }
         return;
     default:
         desktop_sheet_pressed_ = hit;
@@ -485,6 +494,7 @@ void Launcher::desktopSettingsActivate(const SheetHit& hit) {
         return;
     case K::back: settings_state_.editing = false; back(); desktop_sheet_scroll_ = desktop_sheet_scroll_target_ = 0; return;
     case K::save_status: saveSettings(); return;
+    case K::search: openSettingsSearch(); return;
     case K::nav:
         settings_state_.selectCategory(hit.index);
         buildSettingsRows();

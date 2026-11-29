@@ -71,9 +71,10 @@ void Renderer::drawNotification() {
     }
     const float x = viewport_.width - width - 40;
     // Desktop mode: the bottom-right corner, clear of its top bar.
+    // TV mode: below the top-right status strip (PSfive clock, Snitch battery, Flix pills, Library buttons).
+    const float tv_top = context_->window_strip ? 92.0f + desktop_ui::strip_height * context_->window_dpi / viewport_.scale : 92.0f;
     const float y = context_->toast_bottom ? viewport_.height - height - 22 + 10 * (1 - notificationEase(notice.age / 0.23f))
-                                           : (context_->window_strip ? 34 + desktop_ui::strip_height * context_->window_dpi / viewport_.scale : 34.0f) -
-                                                 10 * (1 - notificationEase(notice.age / 0.23f));
+                                           : tv_top - 10 * (1 - notificationEase(notice.age / 0.23f));
     // A slightly lighter frosted panel for every toast, still without an outer frame or shadow.
     const auto panel = D2D1::RoundedRect(D2D1::RectF(x, y, x + width, y + height), 18, 18);
     const auto glass = glassPanel(panel, 18);

@@ -58,6 +58,7 @@ void Launcher::openSettings() {
 // A page opened from the focused row of the current category: that row and the list's scroll are
 // kept for Back, the page starts at its first row.
 void Launcher::openSettingsPage(Page page, std::string key, int value) {
+    settings_confirm_id_.reset(); settings_confirm_key_.clear();
     if (page == Page::emulation) { // Emulacja: a category of its own now, its rows focused.
         if (!settingsOpen()) { settings_state_.category = static_cast<int>(settings_ui::Category::emulation); openSettings(); }
         else settings_state_.selectCategory(static_cast<int>(settings_ui::Category::emulation));
@@ -79,6 +80,7 @@ void Launcher::openSettingsPage(Page page, std::string key, int value) {
 }
 
 void Launcher::closeSettingsPage() {
+    settings_confirm_id_.reset(); settings_confirm_key_.clear();
     settings_state_.close();
     settings_motion_.valid = false;
     buildSettingsRows(); settingsPreviewFocus();
@@ -130,6 +132,7 @@ void Launcher::settingsMove(int amount) {
     if (color_editor_.open) { colorEditorMove(amount); return; }
     if (editingSecret()) return;
     if (!drm_confirm_.empty()) { drm_confirm_.clear(); buildSettingsRows(); } // Moving away cancels "Potwierdź".
+    if (settings_confirm_id_) { settings_confirm_id_.reset(); settings_confirm_key_.clear(); buildSettingsRows(); }
 #ifndef _WIN32
     if (!compat_.confirm.empty() && !settings_state_.editing) { compat_.confirm.clear(); buildSettingsRows(); }
 #endif
@@ -166,7 +169,7 @@ void Launcher::settingsChanged(bool shelves) {
     applyAccentColors();
     renderer_.setDesktopTheme(settings_.desktop_theme);
     renderer_.setFocusGap(settings_.focus_gap);
-    renderer_.setGlow(settings_.glow_level, settings_.glow_pulse, settings_.glow_trace);
+    renderer_.setGlow(settings_.glow_level, settings_.glow_pulse, settings_.glow_trace, settings_.cover_art_glow);
     renderer_.setBackgroundGrid(settings_.background_grid, settings_.background_grid_style);
     renderer_.setWallpaperUpscale(settings_.wallpaper_upscale);
     setBackgrounds4k(settings_.backgrounds_4k);
@@ -253,6 +256,15 @@ void Launcher::settingsAdjust(int amount) {
     desktop_sheet_keyboard_ = true;
     if (color_editor_.open) { colorEditorAdjust(amount); return; }
     if (editingSecret()) {
+        // On keyboard in a plain text field, Left/Right move the text caret instead of flipping Cancel/Save.
+        if (!pad_input_ && settings_rows_[settings_state_.row()].control == Control::text) {
+            settings_secret_selected_ = false;
+            settings_secret_caret_ = std::min(settings_secret_caret_, settings_secret_input_.size());
+            if (amount < 0 && settings_secret_caret_ > 0) --settings_secret_caret_;
+            else if (amount > 0 && settings_secret_caret_ < settings_secret_input_.size()) ++settings_secret_caret_;
+            InvalidateRect(hwnd_, nullptr, FALSE);
+            return;
+        }
         if (settings_rows_[settings_state_.row()].id == Id::companion_import_folder) {
             const int current = settings_secret_browse_ ? 0 : settings_secret_cancel_ ? 1 : 2;
             const int next = std::clamp(current + (amount < 0 ? -1 : 1), 0, 2);
@@ -332,6 +344,21 @@ void Launcher::settingsActivate() {
     }
     if (settings_rows_.empty()) return;
     const auto row = settings_rows_[settings_state_.row()];
+    if (settingsNeedsConfirm(row)) {
+        if (settings_confirm_id_ != row.id || settings_confirm_key_ != row.key) {
+            settings_confirm_id_ = row.id;
+            settings_confirm_key_ = row.key;
+            buildSettingsRows();
+            audio_.context();
+            InvalidateRect(hwnd_, nullptr, FALSE);
+            return;
+        }
+        settings_confirm_id_.reset();
+        settings_confirm_key_.clear();
+    } else if (settings_confirm_id_) {
+        settings_confirm_id_.reset();
+        settings_confirm_key_.clear();
+    }
     if (row.id == Id::settings_search) { // Search in Settings: A types, A again goes down to the first result.
         settingsTextRow(settings_search_query_, [this](const std::wstring& value) {
             settings_search_query_ = value;
@@ -611,6 +638,27 @@ void Launcher::pickMusicFile() {
     request.extensions = {L".mp3", L".wav", L".flac"};
     if (!settings_.music_path.empty()) request.initial = settings_.music_path.parent_path();
     openFileBrowser(std::move(request), apply);
+}
+
+// High-consequence / destructive Settings actions require a second press ("Potwierdź") before executing.
+bool Launcher::settingsNeedsConfirm(const settings_ui::Row& row) const {
+    if (row.locked) return false;
+    switch (row.id) {
+    case Id::companion_forget:
+    case Id::plugin_remove:
+    case Id::gog_logout:
+    case Id::epic_logout:
+    case Id::amazon_logout:
+    case Id::xbox_logout:
+    case Id::ea_remove:
+    case Id::battlenet_remove:
+    case Id::screenscraper_clear:
+    case Id::mod_cache:
+        return true;
+    case Id::amazon_helper: return amazon_state_.helper;
+    case Id::xbox_helper: return xbox_state_.helper;
+    default: return false;
+    }
 }
 
 void Launcher::settingsChoose(const Row& row) {
@@ -916,6 +964,10 @@ void Launcher::settingsToggle(const Row& row) {
     else if (row.id == Id::glow_trace) {
         settings_.glow_trace = !settings_.glow_trace;
         if (settings_.glow_trace) settings_.glow_pulse = false;
+        settingsChanged(); audio_.context(); return; // Visual only: no shelf rebuild.
+    }
+    else if (row.id == Id::cover_art_glow) {
+        settings_.cover_art_glow = !settings_.cover_art_glow;
         settingsChanged(); audio_.context(); return; // Visual only: no shelf rebuild.
     }
     else if (row.id == Id::metro_3d) {

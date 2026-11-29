@@ -103,6 +103,16 @@ void Renderer::drawCard(const GameCard& card, size_t index) {
                                context_->screen == ScreenMode::details || context_->screen == ScreenMode::crop ? 1.0f : context_->screen != ScreenMode::shelves ?
                                (selected ? 1.0f : 0.86f) :
                                selected ? 1.0f : std::max(0.42f, 0.91f - 0.105f * std::abs(distance(index))));
+    // Optional TV artwork glow behind the focused tile (Ustawienia → Poświata z okładki).
+    if (cover_art_glow_ && selected && !platform_tile && index < covers_.size() && covers_[index].bitmap) {
+        const float glow_emphasis = context_->psfive ? card.emphasis :
+                                    1.0f - smoothFade(std::max(context_->quick_progress, context_->snitch_profile_progress));
+        if (glow_emphasis > 0.004f) {
+            target_->SetTransform(base);
+            drawArtGlow(covers_[index], D2D1::RectF(x, y, x + size, y + size),
+                        glow_emphasis * transparency * std::min(1.0f, (0.55f + 0.35f * glowAlpha()) * (0.88f + 0.12f * glowPulse())));
+        }
+    }
     // PSfive casts every shadow first, under the whole row (drawPsfive): the focused tile's own
     // must not fall on its neighbours, which sit closer than on the shelves.
     if (!context_->psfive && !context_->snitch) drawSquareShadow(x, y, size, selected, transparency);
@@ -183,9 +193,11 @@ void Renderer::drawCard(const GameCard& card, size_t index) {
             drawXmbTileIcon(card, index, x, y, size, transparency);
             target_->SetTransform(D2D1::Matrix3x2F::Scale(size, size) * D2D1::Matrix3x2F::Translation(x, y) * base);
         } else if (card.game.kind == GameKind::back) {
-            // Back: the launcher's back dot (as the glass Back buttons).
-            brush(color(0.96f, 0.96f, 0.96f, transparency * 0.88f));
-            target_->FillEllipse(D2D1::Ellipse(D2D1::Point2F(0.5f, 0.5f), 0.033f, 0.033f), solid_.Get());
+            // Back: a crisp left arrow inside the tile.
+            const auto ink = color(0.96f, 0.96f, 0.96f, transparency * 0.88f);
+            line(0.36f, 0.50f, 0.64f, 0.50f, ink, 0.045f);
+            line(0.36f, 0.50f, 0.48f, 0.38f, ink, 0.045f);
+            line(0.36f, 0.50f, 0.48f, 0.62f, ink, 0.045f);
         } else {
             target_->SetTransform(base);
             text(card.game.name, x + 10, y + size * (card.game.kind == GameKind::platform ? 0.34f : 0.42f),

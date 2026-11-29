@@ -47,9 +47,9 @@ Renderer::DialogMotion::~DialogMotion() {
 
 void Renderer::tvDialogFrame(settings_ui::Rect p, const std::wstring& heading, const std::wstring& subtitle) {
     const auto shape = D2D1::RoundedRect(box(p), 22, 22);
-    brush(gray(0.07f));
-    target_->FillRoundedRectangle(shape, solid_.Get());
-    if (panel_borders_) { brush(gray(1, 0.16f)); target_->DrawRoundedRectangle(shape, solid_.Get()); }
+    tvModalShadow(box(p), 22);
+    glassFill(glassPanel(shape), gray(0.055f, 0.94f));
+    if (panel_borders_) { brush(gray(1, 0.16f)); target_->DrawRoundedRectangle(shape, solid_.Get(), 1.0f); }
     textGroup(heading, subtitle, p.left + 40, p.top + 40, p.right - p.left - 80, settings_heading_font_.Get(), gray(0.96f), settings_body_font_.Get(),
               gray(0.58f), 1, true, heading_group_gap);
 }
@@ -66,6 +66,7 @@ void Renderer::desktopDialogSheet(settings_ui::Rect p, const std::wstring& title
     desktopFill(p, 14, desktop_theme::current().card);
     desktopStroke(p, 14, gray(1, 0.1f));
     textLine(title, p.left + 22, p.top + 28, p.right - p.left - 82, desktop_title_font_.Get(), palette::text());
+    line(p.left, p.top + 56, p.right, p.top + 56, gray(1, 0.06f), 1);
     const settings_ui::Rect c{p.right - 48, p.top + 10, p.right - 12, p.top + 46};
     if (close_hover) desktopFill(c, 8, gray(1, 0.08f));
     desktopGlyph(desktop_ui::glyph::close, (c.left + c.right) * 0.5f, (c.top + c.bottom) * 0.5f, 12, gray(close_hover ? 0.98f : 0.72f));
@@ -163,26 +164,30 @@ void Renderer::drawTvMeta(const desktop_ui::MetaView& meta) {
         if (!meta.identity.empty()) paragraph(meta.identity, q.left + 4, q.bottom + 12, q.right - q.left - 8, fine, gray(0.55f), 2);
     }
     {
-        // Znajdź metadane / Identyfikuj grę: the dialog's way to the databases, white, first in the row.
+        // Zidentyfikuj grę / Znajdź metadane: secondary glass pill (Zapisz is the single primary CTA).
         const auto b = layout.button(MetaItem::find);
         const int id = static_cast<int>(MetaItem::find);
-        const auto ink = drawButton(box(b), 1, 1, false, meta.hover == id, true);
-        const std::wstring label = meta.identify ? tr(L"Identyfikuj grę") : tr(L"Znajdź metadane");
+        const auto ink = drawButton(box(b), 0, 1, false, meta.hover == id, true);
+        const std::wstring label = meta.identify ? tr(L"Zidentyfikuj grę") : tr(L"Znajdź metadane");
         const float label_w = std::min(textAdvance(label, body), b.right - b.left - 76), start = (b.left + b.right - label_w - 26) * 0.5f;
         drawSearchGlyph(start + 7, middle(b), 7, ink, 2.0f);
         textLine(label, start + 26, middle(b), label_w + 2, body, ink);
         if (meta.focus == id) { ring = b; ring_radius = (b.bottom - b.top) * 0.5f; }
     }
 
-    const auto button = [&](MetaItem item, const std::wstring& label, bool enabled) {
+    const auto button = [&](MetaItem item, const std::wstring& label, bool enabled, bool primary = false) {
         const auto r = layout.button(item);
         const int id = static_cast<int>(item);
-        const auto ink = drawButton(box(r), 0, 1, false, meta.hover == id && enabled, enabled);
+        const auto ink = drawButton(box(r), primary ? 1.0f : 0.0f, 1, false, meta.hover == id && enabled, enabled);
         textLine(label, r.left + 12, middle(r), r.right - r.left - 24, body, ink, DWRITE_TEXT_ALIGNMENT_CENTER);
         if (meta.focus == id) { ring = r; ring_radius = (r.bottom - r.top) * 0.5f; }
     };
-    button(MetaItem::restore, tr(L"Przywróć automatyczne"), meta.overridden);
+    if (!meta.error.empty()) {
+        const auto b = layout.button(MetaItem::find);
+        textLine(meta.error, p.left + 40, b.top - 22, p.right - p.left - 80, body, palette::danger());
+    }
+    button(MetaItem::restore, meta.confirm_restore ? tr(L"Potwierdź przywrócenie") : tr(L"Przywróć automatyczne"), meta.overridden);
     button(MetaItem::cancel, tr(L"Anuluj"), true);
-    button(MetaItem::save, tr(L"Zapisz"), true);
+    button(MetaItem::save, tr(L"Zapisz"), true, true);
     if (ring) tvFocusRing(*ring, ring_radius, context_->meta_glide);
 }

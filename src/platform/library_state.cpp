@@ -1,5 +1,6 @@
 #include "library_state.hpp"
 #include "atomic_file.hpp"
+#include "nfc_reader.hpp"
 #include "text_encoding.hpp"
 #include "../library/smart_filter.hpp"
 #include <algorithm>
@@ -168,6 +169,10 @@ bool parseRow(const std::string& line, LibraryState& result) {
             auto wide = text_encoding::wide(folder);
             if (wide.empty()) return {};
             result.mod_folders[std::move(key)] = std::move(wide);
+        } else if (kind == "nfc-tag") {
+            std::string uid, key;
+            if (!field(row, uid) || !field(row, key) || !nfc::validUid(uid) || key.empty()) return {};
+            result.nfc_tags[std::move(uid)] = std::move(key);
         } else if (kind == "recent-hidden") {
             std::string key; uint64_t time = 0;
             if (!(field(row, key) && row >> time && !key.empty())) return {};
@@ -316,6 +321,11 @@ bool saveLibraryState(const LibraryState& state, const std::filesystem::path& fi
         const auto text = text_encoding::utf8(folder);
         if (key.empty() || !validField(key) || text.empty() || !validField(text)) return false;
         output << "mod-folder " << std::quoted(encoded(key)) << ' ' << std::quoted(encoded(text)) << '\n';
+        if (!bounded()) return false;
+    }
+    for (const auto& [uid, key] : state.nfc_tags) {
+        if (!nfc::validUid(uid) || key.empty() || !validField(uid) || !validField(key)) return false;
+        output << "nfc-tag " << std::quoted(encoded(uid)) << ' ' << std::quoted(encoded(key)) << '\n';
         if (!bounded()) return false;
     }
     for (const auto& [key, time] : state.recent_hidden) {

@@ -68,7 +68,7 @@ void Launcher::flixRailAccept(int index) {
         break;
     case Kind::search: openSearch(); break;
     case Kind::library: openLibrary(); break;
-    case Kind::profile: if (profileAvailable()) openProfile(); else if (companionAvailable()) openCompanion(); break;
+    case Kind::profile: if (companionAvailable()) openCompanion(); else if (profileAvailable()) openProfile(); break;
     case Kind::menu: openQuick(); break;
     case Kind::widgets: toggleFriendsDrawer(); break;
     }

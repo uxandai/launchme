@@ -508,7 +508,8 @@ std::wstring Launcher::desktopTooltip(const desktop_ui::Hit& hit) const {
         }
         case Tool::tv: return tr(L"Tryb TV");
         case Tool::settings: return tr(L"Ustawienia");
-        case Tool::more: return tr(L"Więcej · Widżety, Glance, Tarot, Sklep");
+        case Tool::power: return tr(L"Zasilanie");
+        case Tool::more: return settings_.tarot ? tr(L"Więcej · Widżety, Tarot, Zasilanie") : tr(L"Więcej · Widżety, Zasilanie");
         case Tool::update: return std::get<0>(updateRow()) + L" · " + std::get<2>(updateRow());
         }
         return {};

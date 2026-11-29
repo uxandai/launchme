@@ -210,7 +210,8 @@ void Launcher::click(float mouse_x, float mouse_y, bool double_click) {
     }
     if (menu_open_ && !cards_.empty() && menuDialog()) {
         // Duże menu gry: a row runs its action, a click outside the dialog closes it.
-        const context_menu::Dialog dialog{view.width, view.height, context_menu::rows(menuRows())};
+        const auto rows = menuRows();
+        const context_menu::Dialog dialog{view.width, view.height, context_menu::rows(rows), rows};
         if (const int row = dialog.hit(x, y, dialog.first(menu_selected_)); row >= 0) { menu_selected_ = row; menuAccept(); return; }
         if (!dialog.panel.contains(x, y)) dismissMenu();
         return;
@@ -301,7 +302,7 @@ bool Launcher::hoverButton(float mouse_x, float mouse_y) const {
     // The topmost layer: a hand where its click acts (as click() routes it), nothing beneath it.
     switch (modal) {
     case Modal::none: break;
-    case Modal::exit_prompt: return exit_prompt::Layout{view.width, view.height}.hit(x, y) >= 0;
+    case Modal::exit_prompt: return exit_prompt::Layout{view.width, view.height, promptHasBody()}.hit(x, y) >= 0;
     case Modal::power_menu: return powerMenuGeometryFor(view.width, view.height).hit(x, y) >= 0;
     case Modal::tour: {
         const tour::Layout layout{view.width, view.height, tourCardAtBottom(), tour::Layout::firstFor(static_cast<int>(settings_.home_layout))};
@@ -469,7 +470,8 @@ bool Launcher::hoverButton(float mouse_x, float mouse_y) const {
         return action >= -1 && (action != 0 || (!cards_.empty() && actionEnabled(cards_[0].game)));
     }
     if (menu_open_ && !cards_.empty() && menuDialog()) {
-        const context_menu::Dialog dialog{view.width, view.height, context_menu::rows(menuRows())};
+        const auto rows = menuRows();
+        const context_menu::Dialog dialog{view.width, view.height, context_menu::rows(rows), rows};
         return dialog.hit(x, y, dialog.first(menu_selected_)) >= 0;
     }
     if (menu_open_ && !cards_.empty()) {

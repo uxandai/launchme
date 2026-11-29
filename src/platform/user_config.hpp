@@ -113,6 +113,7 @@ struct AppSettings {
     float glow_level = 1.0f;
     bool glow_pulse = true;
     bool glow_trace = false;
+    bool cover_art_glow = false; // TV: blurred colour halo from the focused game's artwork behind its tile.
     // Black dot grid over the background video (hides low-resolution trailers): 0 = off.
     float background_grid = 0.5f;
     // Its pattern: dots (LED), horizontal lines (CRT scanlines) or a mesh around every "pixel".

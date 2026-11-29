@@ -51,7 +51,7 @@ void Launcher::gameSaves(const Game& game, bool restore, bool quiet) {
     if (key.empty() || !isGame(game)) return;
     const auto program = ludusaviProgram();
     if (program.empty()) {
-        if (!quiet) showNotification(NotificationKind::error, tr(L"Brak Ludusavi"), tr(L"Pobierz go w Ustawieniach → Biblioteka → Kopie zapisów."));
+        if (!quiet) showNotification(NotificationKind::error, tr(L"Brak Ludusavi"), tr(L"Pobierz go w Ustawieniach → Biblioteka → Zapisy gier."));
         return;
     }
     ludusavi::Query query;

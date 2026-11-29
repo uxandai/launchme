@@ -102,28 +102,33 @@ void Launcher::forgetModScans(const std::string& key) {
     if (key.empty()) mods_.scanned.clear(); else mods_.scanned.erase(key);
 }
 
-// The line of badges on a game's page: its mods (Windows, once its folder was scanned), then what its
-// launches switch on (Opcje uruchamiania: HDR, Logi).
+// The line of badges on a game's page: its mods (Windows, once its folder was scanned), what its
+// launches switch on (Opcje uruchamiania: HDR, Logi), and NFC when a cartridge is bound.
 std::vector<std::wstring> Launcher::modBadges(const Game& game) {
-    if (!settings_.mod_badges) return {};
     const auto key = gameKey(game);
     if (key.empty()) return {};
     std::vector<std::wstring> badges;
+    if (settings_.mod_badges) {
 #ifdef _WIN32
-    if (const auto found = mods_.scanned.find(key); found != mods_.scanned.end()) badges = game_mods::badges(found->second.state);
-    else requestModScan(game);
+        if (const auto found = mods_.scanned.find(key); found != mods_.scanned.end()) badges = game_mods::badges(found->second.state);
+        else requestModScan(game);
 #endif
-    const unsigned flags = launchFlags(game);
-    if (flags & launch_flag::hdr) badges.push_back(L"HDR");
-    if (flags & (launch_flag::log | launch_flag::aurelia_log)) badges.push_back(tr(L"Logi"));
+        const unsigned flags = launchFlags(game);
+        if (flags & launch_flag::hdr) badges.push_back(L"HDR");
+        if (flags & (launch_flag::log | launch_flag::aurelia_log)) badges.push_back(tr(L"Logi"));
+    }
+    if (!nfcTagForGame(key).empty()) badges.push_back(L"NFC");
     return badges;
 }
 
 bool Launcher::modBadgesShown(const Game& game) const {
-    if (!settings_.mod_badges || gameKey(game).empty()) return false;
-    if (launchFlags(game) & launch_flag::all) return true;
+    const auto key = gameKey(game);
+    if (key.empty()) return false;
+    if (!nfcTagForGame(key).empty()) return true;
+    if (!settings_.mod_badges) return false;
+    if (launchFlags(game) & (launch_flag::log | launch_flag::hdr | launch_flag::aurelia_log)) return true;
 #ifdef _WIN32
-    const auto found = mods_.scanned.find(gameKey(game));
+    const auto found = mods_.scanned.find(key);
     return found != mods_.scanned.end() && !game_mods::badges(found->second.state).empty();
 #else
     return false;

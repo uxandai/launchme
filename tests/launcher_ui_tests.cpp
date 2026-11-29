@@ -140,6 +140,7 @@ public:
     static int manualGames(HWND window); // manual_games_ui_cases.hpp
     static int launchScripts(HWND window); // launch_scripts_ui_cases.hpp
     static int gameMods(HWND window);      // game_mods_ui_cases.hpp
+    static int nfcCartridges(HWND window); // nfc_ui_cases.hpp
     static int metadataFind(HWND window); // metadata_find_ui_cases.hpp
     static int collectionBand(HWND window); // collection_band_ui_cases.hpp
     static int ux076(HWND window); // ux_076_ui_cases.hpp
@@ -2464,6 +2465,7 @@ int LauncherUiTest::language(HWND window) {
 #include "manual_games_ui_cases.hpp"
 #include "launch_scripts_ui_cases.hpp"
 #include "game_mods_ui_cases.hpp"
+#include "nfc_ui_cases.hpp"
 #include "metadata_find_ui_cases.hpp"
 #include "collection_band_ui_cases.hpp"
 #include "ux_076_ui_cases.hpp"
@@ -2797,6 +2799,15 @@ int main(int argc, char** argv) {
         CoUninitialize();
         if (code) std::cerr << "Game mods regression: " << code << '\n';
         else std::cout << "Game mods: tab, install, badges, remove, folder, settings passed\n";
+        return code;
+    }
+    if (argc == 2 && std::string_view(argv[1]) == "--nfc") {
+        std::filesystem::create_directories(root);
+        const auto code = window ? LauncherUiTest::nfcCartridges(window) : 99;
+        if (window) DestroyWindow(window);
+        CoUninitialize();
+        if (code) std::cerr << "NFC cartridges regression: " << code << '\n';
+        else std::cout << "NFC cartridges: tab, pairing, unbinding, move, launch and suspend passed\n";
         return code;
     }
     if (argc == 2 && std::string_view(argv[1]) == "--launch-scripts") {

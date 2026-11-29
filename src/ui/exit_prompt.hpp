@@ -14,14 +14,21 @@ inline constexpr std::array<const wchar_t*, 3> labels{trKey(L"Wznów gry"), trKe
 inline constexpr int count = static_cast<int>(labels.size());
 struct Layout {
     float width, height;
+    bool has_body = false;
+    static constexpr float button_height = 56, button_step = 66;
     settings_ui::Rect panel() const {
-        const float w = std::min(480.0f, width - 64), h = 264;
+        const float w = std::min(has_body ? 560.0f : 500.0f, width - 64);
+        const float h = has_body ? 378.0f : 302.0f;
         return {(width - w) * 0.5f, (height - h) * 0.5f, (width + w) * 0.5f, (height + h) * 0.5f};
+    }
+    settings_ui::Rect body() const {
+        const auto p = panel();
+        return {p.left + 28, p.top + 74, p.right - 28, p.top + 148};
     }
     settings_ui::Rect button(float index) const {
         const auto p = panel();
-        const float top = p.top + 88 + index * 54;
-        return {p.left + 24, top, p.right - 24, top + settings_ui::Layout::button_height};
+        const float top = p.top + (has_body ? 160.0f : 88.0f) + index * button_step;
+        return {p.left + 26, top, p.right - 26, top + button_height};
     }
     int hit(float x, float y) const {
         for (int i = 0; i < count; ++i) if (button(static_cast<float>(i)).contains(x, y)) return i;

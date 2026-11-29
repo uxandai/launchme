@@ -192,8 +192,9 @@ void Renderer::drawDesktopDrag(const Layout&, const View& view) {
     if (!view.drag_label.empty()) {
         const float lw = std::min(320.0f, textAdvance(view.drag_label, desktop_small_font_.Get()) + 22);
         const Rect pill{x - 4, y + h + 12, x - 4 + lw, y + h + 38};
+        const auto bg = desktop_theme::current().popup;
         desktopShadow(pill, 13, 0.6f);
-        desktopFill(pill, 13, view.drag_valid ? rgb(0.10f, 0.11f, 0.13f) : rgb(0.10f, 0.11f, 0.13f, 0.94f));
+        desktopFill(pill, 13, view.drag_valid ? bg : rgb(bg.r, bg.g, bg.b, 0.94f));
         desktopStroke(pill, 13, view.drag_valid ? uiAccent(0.85f) : gray(1, 0.12f));
         textLine(view.drag_label, pill.left + 11, (pill.top + pill.bottom) * 0.5f, lw - 20, desktop_small_font_.Get(),
                  view.drag_valid ? palette::text() : palette::muted());
@@ -209,9 +210,10 @@ void Renderer::drawDesktopTooltip(const Layout& layout, const View& view) {
     float y = a.bottom + 8 + (1 - alpha) * 3;
     if (y + h > layout.height - 8) y = a.top - 8 - h - (1 - alpha) * 3;
     const Rect r{x, y, x + w, y + h};
+    const auto tip_bg = desktop_theme::current().popup;
     desktopShadow(r, 7, 0.5f * alpha);
-    desktopFill(r, 7, rgb(0.15f, 0.16f, 0.185f, 0.98f * alpha));
-    desktopStroke(r, 7, gray(1, 0.1f * alpha));
+    desktopFill(r, 7, rgb(tip_bg.r, tip_bg.g, tip_bg.b, 0.98f * alpha));
+    desktopStroke(r, 7, gray(1, 0.12f * alpha));
     textLine(view.tooltip, x + 10, y + h * 0.5f, w - 20, desktop_small_font_.Get(), gray(0.95f, alpha));
 }
 
@@ -391,15 +393,30 @@ void Renderer::drawDesktopMeta(const MetaView& meta) {
         desktopStroke(q, 10, gray(1, 0.08f));
         if (!meta.identity.empty()) paragraph(meta.identity, q.left + 2, q.bottom + 10, q.right - q.left - 4, desktop_small_font_.Get(), palette::muted(), 2);
     }
+    const bool kb = (context_->desktop && context_->desktop->keyboard) || (context_->desktop_sheet && context_->desktop_sheet->keyboard);
     const auto button = [&](MetaItem item, int style, const std::wstring& label, bool enabled, wchar_t icon = 0) {
         const auto r = layout.button(item);
         const int id = static_cast<int>(item);
         desktopButton(r, style, meta.hover == id && enabled ? 1.0f : 0.0f, false, enabled, icon, label);
-        if (meta.focus == id) desktopFocusRing(r, 8);
+        if (kb && meta.focus == id) desktopFocusRing(r, 8);
     };
-    // Znajdź metadane / Identyfikuj grę first, white: the dialog's way to the databases.
-    button(MetaItem::find, 3, meta.identify ? tr(L"Identyfikuj grę") : tr(L"Znajdź metadane"), true, glyph::search);
-    button(MetaItem::restore, 0, tr(L"Przywróć automatyczne"), meta.overridden);
+    // Secondary outline action (Zapisz is the single primary CTA in this dialog).
+    if (!meta.error.empty()) {
+        const auto b = layout.button(MetaItem::find);
+        textLine(meta.error, p.left + 22, b.top - 16, p.right - p.left - 44, desktop_small_font_.Get(), palette::danger());
+    }
+    button(MetaItem::find, 1, meta.identify ? tr(L"Zidentyfikuj grę") : tr(L"Znajdź metadane"), true, glyph::search);
+    {
+        const auto r = layout.button(MetaItem::restore);
+        const int id = static_cast<int>(MetaItem::restore);
+        const std::wstring label = meta.confirm_restore ? tr(L"Potwierdź przywrócenie") : tr(L"Przywróć automatyczne");
+        if (meta.confirm_restore) {
+            desktopButton(r, 1, meta.hover == id ? 1.0f : 0.0f, false, true, 0, {});
+            desktopStroke(r, 8, palette::danger(0.75f), 1.5f);
+            textLine(label, r.left + 8, (r.top + r.bottom) * 0.5f, r.right - r.left - 16, desktop_button_font_.Get(), palette::danger(), DWRITE_TEXT_ALIGNMENT_CENTER);
+            if (kb && meta.focus == id) desktopFocusRing(r, 8);
+        } else button(MetaItem::restore, 0, label, meta.overridden);
+    }
     button(MetaItem::cancel, 1, tr(L"Anuluj"), true);
     button(MetaItem::save, 2, tr(L"Zapisz"), true);
 }

@@ -74,7 +74,7 @@ inline const wchar_t* caption(Action action) {
     case Action::switch_game: return tr(L"Przełącz grę");
     case Action::audio: return tr(L"Dźwięk");
     case Action::downloads: return tr(L"Pobierania");
-    case Action::widgets: return tr(L"Widgety");
+    case Action::widgets: return tr(L"Widżety");
     default: return tr(L"Zasilanie");
     }
 }

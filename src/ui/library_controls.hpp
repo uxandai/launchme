@@ -18,23 +18,32 @@ constexpr int installed_row = library_view::order_count;
 constexpr int first_filter_row = installed_row + 1;
 constexpr int filter_rows = first_filter_row + library_view::filter_count + 1;
 constexpr int clear_row = filter_rows - 1;
-// Zaawansowany filtr…: under the orders in the first column (the rule editor, smart_filter.hpp).
+// Zaawansowany filtr…: in the Filtry column (above Wyczyść filtry, the rule editor, smart_filter.hpp).
 constexpr int advanced_row = filter_rows;
 constexpr int menu_rows = advanced_row + 1;
-inline int filterColumn(int row) { return row < library_view::order_count || row == advanced_row ? 0 : 1; }
+constexpr int filter_column_count = library_view::filter_count + 3; // Installed + filters + Advanced + Clear.
+inline int filterColumn(int row) { return row < library_view::order_count ? 0 : 1; }
 // A row's place in its column, from the top.
-inline int filterPlace(int row) { return row == advanced_row ? library_view::order_count : filterColumn(row) ? row - installed_row : row; }
+inline int filterPlace(int row) {
+    if (row < library_view::order_count) return row;
+    if (row == advanced_row) return library_view::filter_count + 1;
+    if (row == clear_row) return library_view::filter_count + 2;
+    return row - installed_row;
+}
+inline int filterColumnRow(int place) {
+    if (place <= library_view::filter_count) return installed_row + place;
+    return place == library_view::filter_count + 1 ? advanced_row : clear_row;
+}
 // Up/Down within a column (no wrapping), Left/Right across to the row at the same height.
 inline int filterMove(int row, int dx, int dy) {
     const int column = filterColumn(row), place = filterPlace(row);
     if (dx) {
         if ((dx > 0) == (column == 1)) return row;
-        if (column == 0) return installed_row + place;
-        return place >= library_view::order_count ? advanced_row : place;
+        if (column == 0) return filterColumnRow(std::clamp(place, 0, filter_column_count - 1));
+        return std::clamp(place, 0, library_view::order_count - 1);
     }
-    if (column) return std::clamp(row + dy, installed_row, filter_rows - 1);
-    const int next = std::clamp(place + dy, 0, library_view::order_count);
-    return next == library_view::order_count ? advanced_row : next;
+    if (column) return filterColumnRow(std::clamp(place + dy, 0, filter_column_count - 1));
+    return std::clamp(place + dy, 0, library_view::order_count - 1);
 }
 struct State {
     library_view::Options options;
@@ -71,7 +80,7 @@ struct Layout {
     settings_ui::Rect menu() const {
         const auto f = filters();
         const float width = 2 * column_width + column_gap + 24;
-        return {f.right - width, 90, f.right, 90 + 16 + heading_height + (filter_rows - installed_row) * row_step + toggle_gap};
+        return {f.right - width, 90, f.right, 90 + 16 + heading_height + filter_column_count * row_step + toggle_gap};
     }
     settings_ui::Rect heading(int column) const {
         const auto m = menu();

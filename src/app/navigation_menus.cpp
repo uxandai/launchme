@@ -26,9 +26,11 @@ void Launcher::closeQuick() {
 }
 
 void Launcher::quickMove(int amount) {
-    if (!quick_open_) return;
-    const int next = std::clamp(quick_selected_ + amount, 0, quick_menu::count(quick_menu::store_slots) - 1);
-    if (next == quick_selected_) { navigationBoundary(); return; }
+    if (!quick_open_ || !amount) return;
+    const int count = quick_menu::count(quick_menu::store_slots);
+    if (count <= 1) return;
+    const int next = (quick_selected_ + amount % count + count) % count;
+    if (next == quick_selected_) return;
     quick_selected_ = next;
     audio_.navigate();
     InvalidateRect(hwnd_, nullptr, FALSE);
@@ -314,6 +316,9 @@ void Launcher::menuAccept() {
     case Item::remove: askRemoveFromLibrary(game); break;
     case Item::forget_recent: dismissMenu(); forgetRecent(game); break;
     case Item::collections: openCollectionManager(game); break; // Its collections, ticked (the menu closes).
+    case Item::favorite: dismissMenu(); toggleFavorite(game); break;
+    case Item::versions: dismissMenu(); openVersions(game, false); break;
+    case Item::saves: dismissMenu(); gameSaves(game, false, false); break;
     case Item::launch: dismissMenu(); openLaunchEditor(game); break;
     case Item::compat: dismissMenu(); openGameCompatSettings(game); break;
     case Item::shortcuts: dismissMenu(); openGameShortcuts(game); break;
@@ -324,7 +329,6 @@ void Launcher::menuAccept() {
     // A studio's logo: moved, the menu stays with it (its tile keeps the focus); hidden, the menu closes.
     case Item::studio_earlier: case Item::studio_later: moveStudio(text_encoding::utf8(game.platform), item == Item::studio_earlier ? -1 : 1); break;
     case Item::studio_hide: dismissMenu(); hideStudio(text_encoding::utf8(game.platform)); break;
-    case Item::emulator: cycleGameEmulator(game); break; // The menu stays: the row shows the next choice.
     case Item::more: // Więcej opcji: Details, its "…" open over it.
         openDetails(game);
         if (screen_ == ScreenMode::details) { detail_action_ = 1; openContextMenu(); }

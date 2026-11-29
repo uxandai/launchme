@@ -76,7 +76,8 @@ void Renderer::drawDesktopHeader(const Layout& layout, const View& view) {
         const float bx = chip.right - 34;
         brush(uiAccent());
         target_->FillEllipse(D2D1::Ellipse(D2D1::Point2F(bx, cy), 9, 9), solid_.Get());
-        textLine(std::to_wstring(view.filter_count), bx - 9, cy, 18, desktop_font_.Get(), gray(0.05f), DWRITE_TEXT_ALIGNMENT_CENTER);
+        textLine(std::to_wstring(view.filter_count), bx - 9, cy, 18, desktop_font_.Get(),
+                 darkInkOnColor(uiAccent()) ? gray(0.05f) : gray(0.98f), DWRITE_TEXT_ALIGNMENT_CENTER);
         label_right = bx - 13;
     }
     textLine(tr(L"Filtry"), chip.left + 30, cy, label_right - chip.left - 30, desktop_font_.Get(), gray(0.9f));
@@ -333,27 +334,7 @@ void Renderer::drawDesktopPoster(const Layout& layout, const View& view, size_t 
         return rgb(std::lerp(0.94f, glow_art->accent.r, shown), std::lerp(0.96f, glow_art->accent.g, shown), std::lerp(0.97f, glow_art->accent.b, shown));
     }();
     if (ringed && view.poster_glow && alpha > 0.01f) {
-        if (auto* blur = glow_art ? blurredArt(*glow_art) : nullptr) {
-            ComPtr<ID2D1BitmapBrush> spread;
-            const auto properties = D2D1::BitmapBrushProperties(D2D1_EXTEND_MODE_CLAMP, D2D1_EXTEND_MODE_CLAMP, D2D1_BITMAP_INTERPOLATION_MODE_LINEAR);
-            if (SUCCEEDED(target_->CreateBitmapBrush(blur, properties, &spread))) {
-                // Rings of the same picture, each a little larger and fainter: together a soft falloff.
-                const auto size = blur->GetSize();
-                const float strength = reveal(*glow_art) * alpha * picked;
-                for (int step = 5; step >= 1; --step) {
-                    const float grow = 5.0f * static_cast<float>(step);
-                    const auto r = box(inflate(poster, grow));
-                    spread->SetTransform(D2D1::Matrix3x2F::Scale((r.right - r.left) / std::max(1.0f, size.width), (r.bottom - r.top) / std::max(1.0f, size.height)) *
-                                         D2D1::Matrix3x2F::Translation(r.left, r.top));
-                    spread->SetOpacity(0.11f * strength);
-                    target_->FillRoundedRectangle(D2D1::RoundedRect(r, 10 + grow, 10 + grow), spread.Get());
-                }
-            }
-        }
-        if (ring_shape) { // The outline's own halo, still (no pulse on a desktop).
-            brush(rgb(ring_tint.r, ring_tint.g, ring_tint.b, 0.10f * alpha * picked)); target_->DrawGeometry(ring_shape.Get(), solid_.Get(), 13);
-            brush(rgb(ring_tint.r, ring_tint.g, ring_tint.b, 0.18f * alpha * picked)); target_->DrawGeometry(ring_shape.Get(), solid_.Get(), 7);
-        }
+        if (glow_art) drawArtGlow(*glow_art, rect, alpha * picked * 0.90f);
     }
     const float shadow = alpha * (0.35f + 0.65f * std::max(hover, 0.5f * picked));
     D2D1_MATRIX_3X2_F base{};

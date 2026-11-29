@@ -54,7 +54,7 @@ void Renderer::drawDevices() {
     drawDeviceFocus(state.panel == devices::Panel::audio && state.audio_edit_column >= 0);
     const auto back_ink = drawButton(box(back), state.selected == -1 ? arrival(context_->device_glide, back) : 0.0f, 1, false);
     const float back_y = (back.top + back.bottom) * 0.5f;
-    brush(back_ink); target_->FillEllipse(D2D1::Ellipse(D2D1::Point2F((back.left + back.right) * 0.5f, back_y), 3.5f, 3.5f), solid_.Get());
+    drawBackArrow(box(back), back_ink);
     const wchar_t* title = state.panel == devices::Panel::controllers ? tr(L"Kontrolery") : state.panel == devices::Panel::audio ? tr(L"Dźwięk systemowy") : L"Bluetooth";
     // The heading sits on the back button's centre line.
     textLine(title, layout.left() + 88, back_y, layout.panelWidth() - 88, settings_heading_font_.Get(), white);

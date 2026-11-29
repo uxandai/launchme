@@ -59,18 +59,19 @@ void Renderer::drawPowerMenu() {
     // The entrance: it rises a little from below as it fades in (the glass copies the scene first,
     // outside the fading layer, which a copy does not allow).
     const float entrance = smoothFade(context_->power_entrance);
-    brush(color(0, 0, 0, 0.62f * entrance));
+    brush(color(0, 0, 0, 0.72f * entrance));
     target_->FillRectangle(D2D1::RectF(0, 0, viewport_.width, viewport_.height), solid_.Get());
     D2D1_MATRIX_3X2_F base; target_->GetTransform(&base);
     target_->SetTransform(D2D1::Matrix3x2F::Translation(0, 26.0f * (1.0f - entrance)) * base);
-    const auto glass = glassPanel(D2D1::RoundedRect(panel, 26, 26));
+    tvModalShadow(panel, 22, entrance);
+    const auto glass = glassPanel(D2D1::RoundedRect(panel, 22, 22));
     const bool fading = entrance < 0.999f;
     if (fading) target_->PushLayer(D2D1::LayerParameters(D2D1::InfiniteRect(), nullptr, D2D1_ANTIALIAS_MODE_PER_PRIMITIVE, D2D1::IdentityMatrix(), entrance), nullptr);
     struct Restore { Renderer* self; bool fading; D2D1_MATRIX_3X2_F base; ~Restore() { if (fading) self->target_->PopLayer(); self->target_->SetTransform(base); } } restore{this, fading, base};
-    glassFill(glass, color(0.022f, 0.024f, 0.027f, 0.95f));
+    glassFill(glass, color(0.035f, 0.038f, 0.044f, 0.94f));
     if (panel_borders_) {
-        brush(color(0.90f, 0.90f, 0.90f, 0.5f));
-        target_->DrawRoundedRectangle(D2D1::RoundedRect(panel, 26, 26), solid_.Get(), 1.4f);
+        brush(color(1.0f, 1.0f, 1.0f, 0.16f));
+        target_->DrawRoundedRectangle(D2D1::RoundedRect(panel, 22, 22), solid_.Get(), 1.0f);
     }
     // Header: the power sign in a disc, the title and what it is for.
     const float header_left = panel.left + power_menu::Geometry::padding;
@@ -96,7 +97,8 @@ void Renderer::drawPowerMenu() {
             target_->FillRoundedRectangle(pill(box), solid_.Get());
         }
         const auto light = danger(i) ? palette::danger() : color(0.95f, 0.95f, 0.95f);
-        const auto tone = color(std::lerp(light.r, dark.r, focus), std::lerp(light.g, dark.g, focus), std::lerp(light.b, dark.b, focus), std::lerp(light.a, dark.a, focus));
+        const auto lit = danger(i) ? palette::dangerStrong() : dark;
+        const auto tone = color(std::lerp(light.r, lit.r, focus), std::lerp(light.g, lit.g, focus), std::lerp(light.b, lit.b, focus), std::lerp(light.a, lit.a, focus));
         const float cy = (box.top + box.bottom) * 0.5f, radius = std::min(23.0f, (box.bottom - box.top) * 0.5f - 6);
         const float cx = box.left + 21 + radius;
         brush(focus > 0.5f ? color(0, 0, 0, 0.08f) : color(1, 1, 1, 0.07f));
@@ -141,25 +143,31 @@ void Renderer::drawExitPrompt() {
     if (desktopDialogs() && (context_->power_menu >= 0 || context_->exit_prompt >= 0)) { drawDesktopPrompts(); return; }
     if (context_->power_menu >= 0) drawPowerMenu();
     if (context_->exit_prompt < 0) return;
-    const exit_prompt::Layout layout{viewport_.width, viewport_.height};
+    const bool has_body = !context_->prompt_body.empty();
+    const exit_prompt::Layout layout{viewport_.width, viewport_.height, has_body};
     const auto panel = layout.panel();
     const auto shape = [](settings_ui::Rect r, float radius) {
         return D2D1::RoundedRect(D2D1::RectF(r.left, r.top, r.right, r.bottom), radius, radius);
     };
-    const auto glass = glassPanel(shape(panel, 18)); // The scene before the dim, frosted in the panel.
-    brush(color(0, 0, 0, 0.78f));
+    brush(color(0, 0, 0, 0.72f));
     target_->FillRectangle(D2D1::RectF(0, 0, viewport_.width, viewport_.height), solid_.Get());
-    glassFill(glass, color(0.07f, 0.07f, 0.07f));
+    tvModalShadow(D2D1::RectF(panel.left, panel.top, panel.right, panel.bottom), 22);
+    const auto glass = glassPanel(shape(panel, 22));
+    glassFill(glass, color(0.045f, 0.048f, 0.056f, 0.94f));
     if (panel_borders_) {
         brush(color(1, 1, 1, 0.16f));
-        target_->DrawRoundedRectangle(shape(panel, 18), solid_.Get(), 1.0f);
+        target_->DrawRoundedRectangle(shape(panel, 22), solid_.Get(), 1.0f);
     }
     textLine(context_->prompt_question.empty() ? std::wstring(tr(exit_prompt::question)) : context_->prompt_question,
         panel.left + 24, panel.top + 42, panel.right - panel.left - 48,
         category_font_.Get(), color(0.95f, 0.95f, 0.95f), DWRITE_TEXT_ALIGNMENT_CENTER);
-    // What the answer changes (Wyklucz grę: where the game goes), under the panel.
-    if (!context_->prompt_body.empty())
-        paragraph(context_->prompt_body, panel.left + 12, panel.bottom + 22, panel.right - panel.left - 24, prompt_body_font_.Get(), color(0.86f, 0.86f, 0.86f), 3);
+    // Keep the consequence description inside the modal card (Gestalt common region).
+    if (has_body) {
+        const auto body = layout.body();
+        prompt_body_font_->SetTextAlignment(DWRITE_TEXT_ALIGNMENT_CENTER);
+        paragraph(context_->prompt_body, body.left, body.top, body.right - body.left, prompt_body_font_.Get(), palette::muted(0.95f), 3);
+        prompt_body_font_->SetTextAlignment(DWRITE_TEXT_ALIGNMENT_LEADING);
+    }
     // PSfive's pills inside the glass panel; the white one glides to the chosen answer.
     const auto rect = [](settings_ui::Rect r) { return D2D1::RectF(r.left, r.top, r.right, r.bottom); };
     for (int i = 0; i < exit_prompt::count; ++i) drawButtonGlass(rect(layout.button(static_cast<float>(i))), 1, false);
@@ -167,11 +175,11 @@ void Renderer::drawExitPrompt() {
     for (int i = 0; i < exit_prompt::count; ++i) {
         const auto r = layout.button(static_cast<float>(i));
         const bool focused = i == context_->exit_prompt;
-        // A destructive first answer (Usuń kolekcję) in red, darker on the white focus pill.
-        const auto ink = context_->prompt_danger && i == 0 ? (focused ? palette::dangerStrong() : palette::danger()) : buttonInk(focused ? 1.0f : 0.0f);
+        const bool is_danger = (context_->prompt_danger_mask & (1u << i)) != 0 || (context_->prompt_danger && i == 0);
+        const auto ink = is_danger ? (focused ? palette::dangerStrong() : palette::danger()) : buttonInk(focused ? 1.0f : 0.0f);
         textLine(context_->prompt_question.empty() ? std::wstring(tr(exit_prompt::labels[i])) : context_->prompt_labels[static_cast<size_t>(i)],
-            r.left + 22, (r.top + r.bottom) * 0.5f, r.right - r.left - 44,
-            settings_body_font_.Get(), ink, DWRITE_TEXT_ALIGNMENT_CENTER);
+            r.left + 24, (r.top + r.bottom) * 0.5f, r.right - r.left - 48,
+            action_font_.Get(), ink, DWRITE_TEXT_ALIGNMENT_CENTER);
     }
 }
 
@@ -206,11 +214,12 @@ void Renderer::drawContextMenu() {
             D2D1::Matrix3x2F::Translation(left - x, top - y) * menu_base);
     }
     // Frosted glass: the scene under the menu, blurred (it grows from its button with the transform).
-    glassFill(glassPanel(D2D1::RoundedRect(D2D1::RectF(x, y, x + width, y + height), 23, 23)), color(0.022f, 0.024f, 0.027f, 0.93f), alpha);
+    const auto menu_rect = D2D1::RectF(x, y, x + width, y + height);
+    tvModalShadow(menu_rect, 16, alpha);
+    glassFill(glassPanel(D2D1::RoundedRect(menu_rect, 16, 16)), color(0.035f, 0.038f, 0.044f, 0.94f), alpha);
     if (panel_borders_) {
-        brush(color(0.90f, 0.90f, 0.90f, 0.63f * alpha));
-        target_->DrawRoundedRectangle(D2D1::RoundedRect(
-            D2D1::RectF(x, y, x + width, y + height), 23, 23), solid_.Get(), 1.4f);
+        brush(color(1.0f, 1.0f, 1.0f, 0.16f * alpha));
+        target_->DrawRoundedRectangle(D2D1::RoundedRect(menu_rect, 16, 16), solid_.Get(), 1.0f);
     }
     const std::wstring account_label = tr(L"Konto Steam: ") + context_->menu_steam_account;
     const auto label = [&](context_menu::Item item) -> const wchar_t* {
@@ -220,14 +229,14 @@ void Renderer::drawContextMenu() {
         case context_menu::Item::plugin: return L"";
         case context_menu::Item::details: return tr(L"Szczegóły");
         case context_menu::Item::artwork: return tr(L"Zmień grafikę");
-        case context_menu::Item::retry: return tr(L"Ponów grafiki");
+        case context_menu::Item::retry: return tr(L"Pobierz grafiki ponownie");
         case context_menu::Item::close: return tr(L"Zamknij grę");
         case context_menu::Item::folder: return tr(L"Otwórz folder");
         case context_menu::Item::hide: return context_->menu_hidden ? tr(L"Pokaż") : tr(L"Ukryj");
         case context_menu::Item::exclude: return tr(L"Wyklucz");
         case context_menu::Item::uninstall: return tr(L"Odinstaluj");
         case context_menu::Item::update: return tr(L"Aktualizuj");
-        case context_menu::Item::launch: return tr(L"Opcje uruchamiania");
+        case context_menu::Item::launch: return tr(L"Właściwości gry");
         case context_menu::Item::remove: return tr(L"Usuń z biblioteki");
         case context_menu::Item::metadata: return tr(L"Edytuj metadane");
         case context_menu::Item::aurelia: return tr(L"Zarządzaj · Aurelia");
@@ -237,10 +246,12 @@ void Renderer::drawContextMenu() {
         case context_menu::Item::identify: return rows.identified ? tr(L"Zidentyfikuj ponownie…") : tr(L"Zidentyfikuj grę…");
         case context_menu::Item::forget_recent: return tr(L"Usuń z ostatnio granych");
         case context_menu::Item::collections: return tr(L"Kolekcje");
+        case context_menu::Item::favorite: return rows.favorited ? tr(L"Usuń z ulubionych") : tr(L"Dodaj do ulubionych");
+        case context_menu::Item::versions: return tr(L"Zmień wersję");
+        case context_menu::Item::saves: return tr(L"Zrób kopię zapisów");
         case context_menu::Item::studio_earlier: return tr(L"Przesuń wcześniej");
         case context_menu::Item::studio_later: return tr(L"Przesuń dalej");
         case context_menu::Item::studio_hide: return tr(L"Ukryj");
-        case context_menu::Item::emulator: return context_->menu_emulator.c_str();
         case context_menu::Item::more: return tr(L"Więcej opcji");
         }
         return L"";
@@ -253,7 +264,7 @@ void Renderer::drawContextMenu() {
         const float row_y = y + context_menu::rowTop(row, rows);
         const auto entry = context_menu::item(row, rows);
         // "Zamknij grę" and "Odinstaluj" are destructive: a soft red, as used for save errors in Settings.
-        const bool destructive = entry == context_menu::Item::close || entry == context_menu::Item::uninstall || entry == context_menu::Item::remove;
+        const bool destructive = entry == context_menu::Item::close || entry == context_menu::Item::exclude || entry == context_menu::Item::uninstall || entry == context_menu::Item::remove;
         text(entry == context_menu::Item::plugin ? context_->menu_plugins[row - context_menu::row(context_menu::Item::plugin, rows)].c_str() : label(entry), x + 32, row_y + 11, width - 50, 35,
              menu_font_.Get(), destructive ? palette::danger(alpha) :
              (entry != context_menu::Item::primary || context_->primary_enabled) ? color(0.96f, 0.96f, 0.96f, alpha) :

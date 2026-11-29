@@ -142,8 +142,7 @@ void Renderer::drawArtworkBrowser() {
     {
         const auto circle = backCircle(back.left, back.top, back.right, back.bottom);
         const auto back_ink = drawButton(circle, rail_focus && state.back_focus ? 1.0f : 0.0f, 1, false);
-        brush(back_ink);
-        target_->FillEllipse(D2D1::Ellipse(D2D1::Point2F((circle.left + circle.right) * 0.5f, (circle.top + circle.bottom) * 0.5f), 3.5f, 3.5f), solid_.Get());
+        drawBackArrow(circle, back_ink);
     }
     if (!type_focus) fillPill(base.rail(state.category), shade(1, 0.07f)); // The type in view.
     drawButtonGlass(box(layout.localButton()), 1, false);

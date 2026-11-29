@@ -125,6 +125,13 @@ void Renderer::drawRectangularCard(const GameCard& card, size_t index, float alp
     if (inner > 0.05f) if (auto inside = tileShape(rect, tile_shape_)) shape = inside;
     const float transparency = card.opacity * alpha * (context_->xmb ? 1.0f : 0.9f + 0.1f * emphasis);
     const auto& game = card.game;
+    if (cover_art_glow_ && emphasis > 0.004f && isGame(game)) {
+        Cover* glow_art = index < posters_.size() && posters_[index].bitmap ? &posters_[index] :
+                          index < covers_.size() && covers_[index].bitmap ? &covers_[index] : nullptr;
+        if (glow_art)
+            drawArtGlow(*glow_art, frame_rect,
+                        emphasis * transparency * std::min(1.0f, (0.55f + 0.35f * glowAlpha()) * (0.88f + 0.12f * glowPulse())));
+    }
     for (int layer = 6; layer >= 1; --layer) { // Half steps: wide ones showed as bands on bright pictures (#23).
         const float spread = layer * 0.5f * (3.0f + 2.0f * emphasis);
         brush(D2D1::ColorF(0, 0, 0, 0.5f * (0.045f + 0.025f * emphasis) * transparency));

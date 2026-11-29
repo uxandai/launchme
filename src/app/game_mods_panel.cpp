@@ -283,10 +283,10 @@ void Launcher::modsPanelFolder() {
 void Launcher::customEditorTabStep(int step) {
     auto& ui = custom_editor_;
     if (!ui.open || !ui.tabs()) return;
-    std::vector<custom_game_ui::Tab> tabs{custom_game_ui::Tab::launch, custom_game_ui::Tab::scripts};
-    if (ui.mods_offered) tabs.push_back(custom_game_ui::Tab::mods);
-    const auto at = static_cast<int>(std::find(tabs.begin(), tabs.end(), ui.tab) - tabs.begin());
+    std::array<custom_game_ui::Tab, 4> order{};
+    const int count = ui.tabOrder(order);
+    const auto at = static_cast<int>(std::find(order.begin(), order.begin() + count, ui.tab) - order.begin());
     const int next = at + step;
-    if (next < 0 || next >= static_cast<int>(tabs.size())) { navigationBoundary(); return; }
-    customEditorTab(tabs[static_cast<size_t>(next)]);
+    if (next < 0 || next >= count) { navigationBoundary(); return; }
+    customEditorTab(order[static_cast<size_t>(next)]);
 }

@@ -270,6 +270,7 @@ set(LAUNCHME_LINUX_SERVICE_SOURCES
     src/platform/sensors.cpp
     src/platform/sensors_linux.cpp
     src/platform/steam_downloads_linux.cpp
+    src/platform/nfc_reader_linux.cpp
 )
 # GDBus for systemd-logind (power_linux.cpp); dlopen for NVML (sensors_linux.cpp).
 pkg_check_modules(GIO REQUIRED IMPORTED_TARGET gio-2.0)
@@ -349,6 +350,7 @@ if(BUILD_TESTING)
     launchme_executable(failure_cache_tests TEST persistent_artwork_failure_cache SOURCES tests/failure_cache_tests.cpp)
     launchme_executable(launch_scripts_tests TEST launch_scripts_before_after_game SOURCES tests/launch_scripts_tests.cpp)
     launchme_executable(game_mods_tests TEST game_mods_install_and_detection SOURCES tests/game_mods_tests.cpp)
+    launchme_executable(nfc_tests TEST nfc_uid_parsing_and_state SOURCES tests/nfc_tests.cpp)
     launchme_executable(protondb_tests TEST protondb_and_steam_deck_ratings SOURCES tests/protondb_tests.cpp)
     launchme_executable(system_requirements_tests TEST system_requirements_and_hardware_ratings SOURCES tests/system_requirements_tests.cpp)
     launchme_executable(metadata_sources_tests TEST metadata_sources SOURCES tests/metadata_sources_tests.cpp)

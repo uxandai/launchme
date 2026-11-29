@@ -30,6 +30,8 @@ inline Surfaces make(int theme) {
     const auto& b = bases[static_cast<size_t>(std::clamp(theme, 0, count - 1))];
     const auto layer = [&](float step) { return D2D1::ColorF(b.r + step * b.tr, b.g + step * b.tg, b.b + step * b.tb, 1.0f); };
     // Grafit's steps: sidebar +0.014, panels +0.029, menus +0.04, cards and dialogs +0.044, popups +0.052.
+    // Czerń (OLED): keep pure black app background while lifting sidebar/panel slightly for clear figure-ground separation.
+    if (theme == 8) return {layer(0), layer(0.024f), layer(0.038f), layer(0.050f), layer(0.056f), layer(0.066f)};
     return {layer(0), layer(0.0135f), layer(0.0285f), layer(0.0395f), layer(0.0435f), layer(0.0515f)};
 }
 // The window's dialogs dim what is behind them by this much (Kolekcje, Zidentyfikuj grę, Edytuj metadane...).

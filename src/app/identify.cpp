@@ -135,7 +135,7 @@ void Launcher::identifySearch() {
                     break;
                 case ss::Status::rejected:
                     ss::pause(metadata, 60 * 60 * 1000);
-                    message->search.error = tr(L"ScreenScraper odrzucił dane dewelopera (devid/devpassword) lub konto. Sprawdź Ustawienia → Biblioteka."); break;
+                    message->search.error = tr(L"ScreenScraper odrzucił dane dewelopera (devid/devpassword) lub konto. Sprawdź Ustawienia → Media i dane → Klucze usług."); break;
                 case ss::Status::quota:
                     ss::pause(metadata, 12ull * 60 * 60 * 1000);
                     message->search.error = tr(L"Dzienny limit zapytań ScreenScraper wyczerpany. Spróbuję jutro."); break;

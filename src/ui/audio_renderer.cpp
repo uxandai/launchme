@@ -61,7 +61,7 @@ void Renderer::drawAudioDevices() {
         // look and the mute button turns white as the frame reaches it; without the frame the
         // focused item has a translucent fill (no outline).
         const bool mute_focus = selected_column && state.rows[state.selected].kind == device_ui::Kind::mute;
-        fill(card, gray(1, 0.045f)); outline(card, gray(1, 0.08f));
+        fill(card, gray(1, 0.045f)); if (panel_borders_) outline(card, gray(1, 0.08f));
         if (slider_focus) {
             const auto slider = layout.slider(column);
             const float half = (slider.bottom - slider.top) * 0.5f; // A pill, as the frame on it.

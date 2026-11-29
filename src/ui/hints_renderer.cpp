@@ -21,7 +21,7 @@ static std::wstring keyCaption(HintButton button) {
     case HintButton::home: return L"Home";
     case HintButton::shoulders: return L"PgUp PgDn";
     case HintButton::type: return L"A–Z";
-    case HintButton::menu: return L"Enter";
+    case HintButton::menu: return L"Menu";
     case HintButton::search: return L"F";
     case HintButton::stick_press: return L"O";
     }

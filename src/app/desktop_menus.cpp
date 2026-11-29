@@ -124,10 +124,9 @@ std::vector<MenuItem> Launcher::desktopGroupItems(const Game& game, int group) {
         items.push_back({Action::retry_art, tr(L"Pobierz grafiki ponownie"), {}, glyph::refresh});
         if (!gameKey(game).empty()) items.push_back({Action::metadata, tr(L"Edytuj metadane…"), {}, glyph::edit}); // Own title and details.
     } else if (group == 1) {
-        // Konto Steam and Aurelia are in Opcje uruchamiania (launch_choices.cpp), not here.
-        if (gameEmulatorEditable(game)) items.push_back({Action::emulator, gameEmulatorLabel(game), {}, glyph::game}); // Emulator per gra: the next choice.
+        // Konto Steam, Aurelia and the emulator are in Opcje uruchamiania (launch_choices.cpp), not here.
         if (launchEditable(game)) // A game added by hand: the file, name and options too.
-            items.push_back({Action::launch_options, tr(L"Opcje uruchamiania…"), {}, glyph::settings});
+            items.push_back({Action::launch_options, tr(L"Właściwości gry…"), {}, glyph::settings});
         if (compatMenu(game)) items.push_back({Action::compat_options, L"Proton / Wine…", {}, glyph::settings});
     } else {
         const auto line = [&] { if (!items.empty() && !items.back().separator) { MenuItem separator; separator.separator = true; items.push_back(separator); } };
@@ -221,7 +220,7 @@ void Launcher::desktopOpenSectionMenu(int entry_index, float x, float y) {
         std::vector<std::string> shown;
         for (const auto& item : desktop_entries_) if (item.kind == EntryKind::collection) shown.push_back(item.collection);
         const auto at = std::find(shown.begin(), shown.end(), collection->id);
-        add(Action::section_up, tr(L"Przenieś wyżej"), glyph::chevron_down).enabled = at != shown.begin();
+        add(Action::section_up, tr(L"Przenieś wyżej"), glyph::chevron_up).enabled = at != shown.begin();
         add(Action::section_down, tr(L"Przenieś niżej"), glyph::chevron_down).enabled = at != shown.end() && at + 1 != shown.end();
         menu.items.push_back(line);
         add(Action::section_delete, localCollection(*collection) ? tr(L"Usuń kolekcję…") : tr(L"Przywróć przypisania Steam…"), glyph::remove).danger = true;
@@ -236,7 +235,7 @@ void Launcher::desktopOpenSectionMenu(int entry_index, float x, float y) {
             menu.items.push_back(std::move(item));
             return menu.items.back();
         };
-        add(Action::section_up, tr(L"Przenieś wyżej"), glyph::chevron_down).enabled = at != shown.begin();
+        add(Action::section_up, tr(L"Przenieś wyżej"), glyph::chevron_up).enabled = at != shown.begin();
         add(Action::section_down, tr(L"Przenieś niżej"), glyph::chevron_down).enabled = at != shown.end() && at + 1 != shown.end();
         MenuItem line; line.separator = true; menu.items.push_back(line);
         add(Action::section_hide, tr(L"Ukryj"), glyph::hide);
@@ -312,6 +311,7 @@ void Launcher::desktopOpenToolsMenu() {
         case Tool::friends: item.label = tr(L"Widżety"); item.icon = glyph::people; break;
         case Tool::glance: item.label = L"Glance"; item.icon = glyph::info; break;
         case Tool::tarot: item.label = L"Tarot"; item.icon = glyph::star; break;
+        case Tool::power: item.label = tr(L"Zasilanie…"); item.icon = glyph::power; break;
         default: item.label = tr(L"Sklep"); item.icon = glyph::shop; break;
         }
         menu.items.push_back(std::move(item));
@@ -472,7 +472,6 @@ void Launcher::desktopMenuPick(const desktop_ui::MenuItem& item, bool /*from_sub
     case Action::metadata: if (game) desktopMetaOpen(*game); return;
     case Action::aurelia: if (game) openAurelia(game); return;
     case Action::steam_account: if (game) cycleSteamAccount(*game); return;
-    case Action::emulator: if (game) cycleGameEmulator(*game); return;
     case Action::launch_options: if (game) openLaunchEditor(*game); return;
     case Action::compat_options: if (game) openGameCompatSettings(*game); return;
     case Action::shortcuts: case Action::saves: case Action::group: return; // Their submenus.

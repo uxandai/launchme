@@ -211,12 +211,14 @@ void Launcher::openPowerMenu() {
     power_items_ = power_menu::items(power_actions_());
     if (gameOverlayOpen()) std::erase(power_items_, power_menu::Item::tv_mode); // Over a game: the window stays as it is.
     power_menu_ = 0;
+    power_confirm_.reset();
     audio_.context();
     InvalidateRect(hwnd_, nullptr, FALSE);
 }
 
 void Launcher::closePowerMenu() {
     power_menu_.reset();
+    power_confirm_.reset();
     hud_menu_ = false; hud_menu_rows_.clear();
     InvalidateRect(hwnd_, nullptr, FALSE);
 }
@@ -226,6 +228,7 @@ void Launcher::powerMenuMove(int amount) {
     const int next = std::clamp(*power_menu_ + amount, 0, static_cast<int>(powerMenuCount()) - 1);
     if (next == *power_menu_) { navigationBoundary(); return; }
     power_menu_ = next;
+    power_confirm_.reset();
     hudMenuFollow();
     audio_.navigate();
     InvalidateRect(hwnd_, nullptr, FALSE);
@@ -235,6 +238,12 @@ void Launcher::powerMenuAccept() {
     if (hud_menu_) { hudMenuApply(0); return; }
     if (!power_menu_ || *power_menu_ >= static_cast<int>(power_items_.size())) return;
     const auto item = power_items_[*power_menu_];
+    if (power_menu::systemAction(item) && power_confirm_ != item) {
+        power_confirm_ = item;
+        audio_.context();
+        InvalidateRect(hwnd_, nullptr, FALSE);
+        return;
+    }
     closePowerMenu();
     if (item == power_menu::Item::cancel) return;
     // Same path as the window's close button: suspended games still ask first.
@@ -624,13 +633,14 @@ bool Launcher::modalPad(const PadReading& state, WORD buttons, ULONGLONG now) {
     const auto modal = topModal();
     if (modal == Modal::exit_prompt || modal == Modal::power_menu) {
         const int direction = (buttons & XINPUT_GAMEPAD_DPAD_UP) || state.y > 16000 ? -2 : (buttons & XINPUT_GAMEPAD_DPAD_DOWN) || state.y < -16000 ? 2 : 0;
+        const bool power = modal == Modal::power_menu;
         if (direction != controller_direction_) controllerNavigate(0);
-        if (direction && direction != controller_direction_) {
+        if (direction && (direction != controller_direction_ || (power && now >= controller_repeat_))) {
             noteUserInput();
             controllerNavigate(direction);
+            controller_repeat_ = now + (direction != controller_direction_ ? 280 : 110);
         }
         controller_direction_ = direction;
-        const bool power = modal == Modal::power_menu;
         if (power && hud_menu_) { // The widget's options: Left / Right change the row's value or switch.
             if (pressed(XINPUT_GAMEPAD_DPAD_LEFT)) { noteUserInput(); hudMenuApply(-1); }
             else if (pressed(XINPUT_GAMEPAD_DPAD_RIGHT)) { noteUserInput(); hudMenuApply(1); }

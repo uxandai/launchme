@@ -165,8 +165,7 @@ void Renderer::drawSettings() {
             drawSettingsIcon(i, r.left + 34, y, ink);
             textLine(tr(categories[i].title), r.left + 62, y, r.right - r.left - 80, category_font_.Get(), ink);
         }
-        brush(gray(on_pill ? std::lerp(0.96f, 0.08f, solid) : 0.96f, 0.92f));
-        target_->FillEllipse(D2D1::Ellipse(D2D1::Point2F((back.left + back.right) * 0.5f, middle(back)), 4, 4), solid_.Get());
+        drawBackArrow(box(back), gray(on_pill ? std::lerp(0.96f, 0.08f, solid) : 0.96f, 0.92f), 6.0f);
     };
     labels(false);
     if (solid > 0.004f) {
@@ -385,7 +384,9 @@ void Renderer::drawSettings() {
     if (rows.empty()) {
         const Rect card{left, list_top, right, list_top + Layout::row_height};
         fill(card, gray(1, 0.034f));
-        textGroup(tr(L"Brak nazwanych kolekcji"), tr(L"Utwórz kolekcje w Steam. Pojawią się tutaj po odświeżeniu biblioteki."),
+        const bool collections = state.at(Page::home_rows);
+        textGroup(collections ? tr(L"Brak nazwanych kolekcji") : tr(L"Brak pozycji"),
+                  collections ? tr(L"Utwórz kolekcje w Steam. Pojawią się tutaj po odświeżeniu biblioteki.") : std::wstring{},
                   left + 24, middle(card), right - left - 48, category_font_.Get(), gray(0.82f), body, gray(0.53f));
     }
     target_->PopAxisAlignedClip();
@@ -407,11 +408,12 @@ void Renderer::drawSettings() {
 
     if (const auto* editor = context_->color_editor) {
         // "Inny…": the swatch with its hex, three gradient sliders, then Cancel and Save.
-        brush(gray(0, 0.80f));
+        brush(gray(0, 0.72f));
         target_->FillRectangle(D2D1::RectF(0, 0, viewport_.width, viewport_.height), solid_.Get());
         const auto panel = layout.colorPanel();
-        fill(panel, gray(0.07f), 18);
-        if (panel_borders_) outline(panel, gray(1, 0.16f), 1.0f, 18);
+        tvModalShadow(box(panel), 22);
+        glassFill(glassPanel(D2D1::RoundedRect(box(panel), 22, 22)), gray(0.055f, 0.94f));
+        if (panel_borders_) outline(panel, gray(1, 0.16f), 1.0f, 22);
         textGroup(editor->title, {}, panel.left + 28, panel.top + 28, panel.right - panel.left - 56,
                   category_font_.Get(), gray(0.96f), body, gray(0.62f), 1, true);
         const uint32_t current = editor->rgb();
@@ -468,8 +470,7 @@ void Renderer::drawSettings() {
         }
         const auto save = layout.colorSave(), cancel = layout.colorCancel();
         centered(tr(L"Zapisz"), save, button(save, editor->focus == settings_ui::ColorEditor::save, false));
-        brush(button(cancel, editor->focus == settings_ui::ColorEditor::cancel, false));
-        target_->FillEllipse(D2D1::Ellipse(D2D1::Point2F((cancel.left + cancel.right) * 0.5f, middle(cancel)), 3.5f, 3.5f), solid_.Get());
+        centered(tr(L"Anuluj"), cancel, button(cancel, editor->focus == settings_ui::ColorEditor::cancel, false));
         return;
     }
     if (rows.empty()) return;
@@ -477,11 +478,12 @@ void Renderer::drawSettings() {
     if (state.editing && (rows[state.row()].control == Control::secret || rows[state.row()].control == Control::text)) {
         const auto& item = rows[state.row()];
         const auto panel = layout.secretPanel();
-        const auto glass = glassPanel(D2D1::RoundedRect(D2D1::RectF(panel.left, panel.top, panel.right, panel.bottom), 18, 18));
-        brush(gray(0, 0.80f));
+        brush(gray(0, 0.72f));
         target_->FillRectangle(D2D1::RectF(0, 0, viewport_.width, viewport_.height), solid_.Get());
-        glassFill(glass, gray(0.07f));
-        if (panel_borders_) outline(panel, gray(1, 0.16f), 1.0f, 18);
+        tvModalShadow(box(panel), 22);
+        const auto glass = glassPanel(D2D1::RoundedRect(D2D1::RectF(panel.left, panel.top, panel.right, panel.bottom), 22, 22));
+        glassFill(glass, gray(0.055f, 0.94f));
+        if (panel_borders_) outline(panel, gray(1, 0.16f), 1.0f, 22);
         std::wstring hint;
         if (item.id == Id::gog_callback)
             hint = context_->secret_length ? tr(L"Wklejono znaków: ") + std::to_wstring(context_->secret_length) + tr(L" · adres ukryty, bez skracania") :
@@ -499,8 +501,12 @@ void Renderer::drawSettings() {
         outline(input, accent, 1.5f, round);
         // Masked input: one dot per character, on the field's centre line.
         brush(gray(0.80f));
-        if (item.control == Control::text)
-            text(context_->settings_text, input.left + 26, input.top + 16, input.right - input.left - 52, 40, body, gray(0.95f));
+        if (item.control == Control::text) {
+            const auto m = typeMetrics(body);
+            fieldText(context_->settings_text, std::min(context_->settings_text_caret, context_->settings_text.size()),
+                      !context_->secret_selected && std::fmod(elapsed_, 1.0f) < 0.6f,
+                      input.left + 26, middle(input) - m.line * 0.5f, input.right - input.left - 52, m.line, body, gray(0.95f));
+        }
         if (layout.import_help) paragraph(companionImportHelp(), panel.left + 28, input.bottom + 24, panel.right - panel.left - 56, body, gray(0.68f), 12);
         const int dots = item.control == Control::text ? 0 : static_cast<int>(std::min<size_t>(context_->secret_length, 34));
         for (int dot = 0; dot < dots; ++dot)
@@ -510,11 +516,8 @@ void Renderer::drawSettings() {
         if (layout.import_help) {
             const auto browse = layout.secretBrowse();
             centered(tr(L"Przeglądaj…"), browse, button(browse, context_->secret_browse, false));
-            centered(tr(L"Anuluj"), cancel, button(cancel, context_->secret_cancel, false));
-        } else {
-            brush(button(cancel, context_->secret_cancel, false));
-            target_->FillEllipse(D2D1::Ellipse(D2D1::Point2F((cancel.left + cancel.right) * 0.5f, middle(cancel)), 3.5f, 3.5f), solid_.Get());
         }
+        centered(tr(L"Anuluj"), cancel, button(cancel, context_->secret_cancel, false));
         return;
     }
     // Choice picker: fades and rises in on opening, fades out with its last list after closing
@@ -533,11 +536,12 @@ void Renderer::drawSettings() {
     const auto shift = [&](Rect r) { r.top += lift; r.bottom += lift; return r; };
     const auto faded = [&](float value, float alpha = 1) { return gray(value, alpha * ease); };
     const auto panel = shift(layout.picker(count));
-    const auto glass = glassPanel(D2D1::RoundedRect(D2D1::RectF(panel.left, panel.top, panel.right, panel.bottom), 18, 18));
-    brush(gray(0, 0.62f * ease));
+    brush(gray(0, 0.72f * ease));
     target_->FillRectangle(D2D1::RectF(0, 0, viewport_.width, viewport_.height), solid_.Get());
-    glassFill(glass, gray(0.07f), ease);
-    if (panel_borders_) outline(panel, faded(1, 0.16f), 1.0f, 18);
+    tvModalShadow(box(panel), 22, ease);
+    const auto glass = glassPanel(D2D1::RoundedRect(D2D1::RectF(panel.left, panel.top, panel.right, panel.bottom), 22, 22));
+    glassFill(glass, gray(0.055f, 0.94f), ease);
+    if (panel_borders_) outline(panel, faded(1, 0.16f), 1.0f, 22);
     textGroup(item.pickTitle(tile), {}, panel.left + 28, panel.top + 28, panel.right - panel.left - 56,
               category_font_.Get(), faded(0.95f), body, faded(0.62f), 1, true);
     const int picked = item.picked(tile);
@@ -564,7 +568,8 @@ void Renderer::drawSettings() {
             shapePreview(label_left, y, i);
             label_left += 50;
         }
-        const bool colour_list = item.id == Id::accent || item.id == Id::ui_accent || item.id == Id::button_color;
+        const bool colour_list = item.id == Id::accent || item.id == Id::ui_accent || item.id == Id::button_color ||
+                                 item.id == Id::desktop_accent || item.id == Id::desktop_button || item.id == Id::exit_color;
         if (colour_list && choices[i].custom) {
             // "Inny…": a small colour wheel.
             for (int segment = 0; segment < 12; ++segment) {

@@ -28,12 +28,12 @@ void Renderer::drawSearchGlyph(float cx, float cy, float radius, D2D1_COLOR_F in
     line(cx + reach * 0.62f, cy + reach * 0.62f, cx + radius * 1.25f, cy + radius * 1.25f, ink, stroke * 1.15f);
 }
 
-// The library's top bar opacity: it fades out as the grid scrolls unless pinned or in use.
+// The library's top bar opacity: stays legible and clickable even while scrolled so mouse users are never trapped.
 float Renderer::libraryBarAlpha() const {
     if (!context_->library_controls) return 1;
     const auto& state = *context_->library_controls;
     return state.focus >= 0 || state.open() || state.search || library_view::pinnedHeader(context_->library_mode) || context_->screen == ScreenMode::platform_games ?
-           1.0f : std::clamp(1 - context_->grid_scroll / 165, 0.0f, 1.0f);
+           1.0f : std::clamp(1.0f - context_->grid_scroll / 165.0f, 0.72f, 1.0f);
 }
 
 // Top bar of the library screens, right of the category tabs: the filters button (current order,
@@ -58,22 +58,22 @@ void Renderer::drawLibraryControls() {
             drawButtonFocus(r, alpha);
         }
         const auto ink = [&](int button) { return buttonInk(bar_focus && state.focus == button ? 1.0f : 0.0f, true, alpha); };
-        if (bar_focus) { // Back's dot over the pill (drawGrid drew its glass).
-            brush(ink(library_ui::back_button));
-            target_->FillEllipse(D2D1::Ellipse(D2D1::Point2F(34, 53), 3, 3), solid_.Get());
+        if (bar_focus) { // Back's arrow over the pill (drawGrid drew its glass).
+            drawBackArrow(D2D1::RectF(16, 35, 52, 71), ink(library_ui::back_button), 6.0f);
         }
         if (with_search) {
             const auto r = layout.search();
             // The magnifier takes the accent while its field is open.
             drawSearchGlyph((r.left + r.right) * 0.5f, (r.top + r.bottom) * 0.5f, 8.5f,
                             state.search && state.focus != library_ui::search_button ? uiAccent(alpha) : ink(library_ui::search_button), 2.2f);
+            // Layout / view switcher glyph (distinct from the 2x2 "Wszystkie gry" icon): sidebar + two stacked rows.
             const auto v = layout.views();
             const float cx = (v.left + v.right) * 0.5f, cy = (v.top + v.bottom) * 0.5f;
-            brush(state.panel == library_ui::Panel::views ? uiAccent(alpha) : ink(library_ui::views_button));
-            for (int cell = 0; cell < 4; ++cell) {
-                const float x = cx + (cell % 2 ? 2.0f : -10.0f), y = cy + (cell / 2 ? 2.0f : -10.0f);
-                target_->DrawRoundedRectangle(D2D1::RoundedRect(D2D1::RectF(x, y, x + 8, y + 8), 2, 2), solid_.Get(), 1.8f);
-            }
+            const auto v_ink = state.panel == library_ui::Panel::views ? uiAccent(alpha) : ink(library_ui::views_button);
+            brush(v_ink);
+            target_->DrawRoundedRectangle(D2D1::RoundedRect(D2D1::RectF(cx - 9.5f, cy - 8.5f, cx - 2.0f, cy + 8.5f), 2, 2), solid_.Get(), 1.8f);
+            target_->DrawRoundedRectangle(D2D1::RoundedRect(D2D1::RectF(cx + 1.0f, cy - 8.5f, cx + 9.5f, cy - 1.5f), 2, 2), solid_.Get(), 1.8f);
+            target_->DrawRoundedRectangle(D2D1::RoundedRect(D2D1::RectF(cx + 1.0f, cy + 1.5f, cx + 9.5f, cy + 8.5f), 2, 2), solid_.Get(), 1.8f);
         }
         const auto r = layout.filters();
         const auto filter_ink = ink(library_ui::filters_button);
@@ -111,11 +111,12 @@ void Renderer::drawFilterMenu() {
     const library_ui::Layout layout{viewport_.width};
     const float dy = (1.0f - alpha) * -12.0f;
     const auto panel = box(layout.menu(), dy);
-    // Frosted like the game menu; dense enough that the platform badge beneath stays a blur.
-    glassFill(glassPanel(D2D1::RoundedRect(panel, 23, 23)), D2D1::ColorF(0.022f, 0.024f, 0.027f, 0.93f), alpha);
+    // Frosted like the compact context menu: unified 16px radius, shadow and subtle border.
+    tvModalShadow(panel, 16, alpha);
+    glassFill(glassPanel(D2D1::RoundedRect(panel, 16, 16)), D2D1::ColorF(0.035f, 0.038f, 0.044f, 0.94f), alpha);
     if (panel_borders_) {
-        brush(gray(0.9f, 0.63f * alpha));
-        target_->DrawRoundedRectangle(D2D1::RoundedRect(panel, 23, 23), solid_.Get(), 1.4f);
+        brush(gray(1.0f, 0.16f * alpha));
+        target_->DrawRoundedRectangle(D2D1::RoundedRect(panel, 16, 16), solid_.Get(), 1.0f);
     }
     for (int column = 0; column < 2; ++column) {
         const auto h = box(layout.heading(column), dy);

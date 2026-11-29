@@ -17,7 +17,9 @@
 #include "../platform/device_service.hpp"
 #include "../platform/library_state.hpp"
 #include "../platform/launch_scripts.hpp"
+#include "../platform/nfc_reader.hpp"
 #include "game_mods_state.hpp"
+#include "nfc_state.hpp"
 #include "../friends/steam_friends.hpp"
 #include "../library/collections.hpp"
 #include "../library/versions.hpp"
@@ -743,6 +745,7 @@ public:
     // Stores: every "menu" plugin shares one dock entry / desktop tool. Its page carries a tab strip (as the
     // library's) that switches between the plugins; with none it is a page saying so.
     void openStores();
+    void openSearch();
     bool storeTabsShown() const;
     int storeTabIndex() const;
     void switchStoreTab(int amount);
@@ -795,6 +798,15 @@ public:
     void homeDown(bool repeated);
     void homeUp();
     bool powerMenuOpen() const { return power_menu_.has_value(); }
+    bool promptHasBody() const {
+        return prompt_kind_ == PromptKind::uninstall || prompt_kind_ == PromptKind::uninstall_prefix ||
+               prompt_kind_ == PromptKind::remove || prompt_kind_ == PromptKind::forget_search ||
+               prompt_kind_ == PromptKind::exclude || prompt_kind_ == PromptKind::delete_collection
+#ifndef _WIN32
+               || prompt_kind_ == PromptKind::steam_game_save
+#endif
+               ;
+    }
     void powerMenuKey(WPARAM key, bool repeated);
     // Right drawer (src/app/friends.cpp): dashboard tiles, the Steam friends list inside it.
     bool friendsOpen() const { return friends_open_; }
@@ -1441,16 +1453,15 @@ private:
     // Ulubione switched off (hidden like any collection, Biblioteka → Kolekcje): no stars, no Ulubione shelf
     // or desktop section, nothing to add to it; what it holds stays for when it is on again.
     bool favoritesShown() const;
-    // Emulator per gra (src/app/game_emulator.cpp): a ROM game's own emulator over its system's.
+    // Emulator per gra (src/app/game_emulator.cpp): a ROM game's own emulator over its system's, chosen in
+    // Opcje uruchamiania only (launch_choices.cpp).
     struct EmulatorChoice { std::wstring label; std::string id; std::filesystem::path program; bool pick = false; };
     std::vector<EmulatorChoice> gameEmulatorChoices(const Game& game) const; // Empty: no emulated game.
     int gameEmulatorIndex(const Game& game, const std::vector<EmulatorChoice>& choices) const;
     bool gameEmulatorEditable(const Game& game) const;
-    std::wstring gameEmulatorLabel(const Game& game) const; // "Emulator: Ryujinx"
     GameAction gameEmulatorAction(const Game& game) const;  // Its own emulator's command; empty: the system's.
     void applyGameEmulators(std::vector<Game>& games) const;
     void setGameEmulator(const Game& game, std::optional<LibraryState::GameEmulator> choice);
-    void cycleGameEmulator(const Game& game, int step = 1);
     void pickGameEmulator(const Game& game, const std::filesystem::path& initial, std::function<void(const std::filesystem::path&)> done);
     bool isFavorite(const Game& game) const;
     void toggleFavorite(const Game& game);
@@ -2175,7 +2186,6 @@ private:
     std::unordered_set<std::string> studioSearch(const std::wstring& typed, std::vector<std::pair<std::wstring, size_t>>* names = nullptr) const;
     bool studioBoard() const { return screen_ == ScreenMode::library && studioCategory(library_category_); }
     static bool studioCategory(const std::string& id) { return id == "publishers" || id == "developers"; }
-    void openSearch();
     // Szukaj gier: the last searches that opened a game (recent_searches.txt), listed under the empty field.
     static constexpr size_t recent_search_limit = 8;
     void loadRecentSearches();
@@ -2956,6 +2966,7 @@ private:
     std::shared_ptr<WakeSignal> steam_apps_wake_ = std::make_shared<WakeSignal>(); // Shutdown of the Steam Apps registry watch.
     ULONGLONG foreground_scan_at_ = 0; // foregroundChanged(): the next scan it may schedule.
     std::vector<std::string> running_candidate_keys_; // Keys of running_scan_->candidates.
+    std::vector<std::pair<std::string, std::filesystem::path>> overlay_rom_ids_; // ROM games handed to overlay_monitor_ (key, ROM).
     uint32_t running_version_ = 0;                     // running_scan_->version, read on the UI thread.
     std::shared_ptr<DashboardQueue> dashboard_jobs_ = std::make_shared<DashboardQueue>();
     std::shared_ptr<ScreensaverQueue> saver_jobs_ = std::make_shared<ScreensaverQueue>();
@@ -3427,7 +3438,11 @@ private:
     using TourState = launcher_state::TourState; // tour_state.hpp
     TourState tour_;
     std::chrono::steady_clock::time_point settings_edited_{};
+    bool settingsNeedsConfirm(const settings_ui::Row& row) const;
+    std::optional<settings_ui::Id> settings_confirm_id_;
+    std::string settings_confirm_key_;
     std::wstring settings_secret_input_;
+    size_t settings_secret_caret_ = 0;
     bool settings_secret_selected_ = false;
     bool settings_secret_cancel_ = false; // The key/text dialog's Cancel has the focus (Left), else Save.
     bool settings_secret_browse_ = false; // Import-path dialog: Browse, before Cancel and Save.
@@ -3550,6 +3565,7 @@ private:
     bool pad_echo_char_ = false;     // The key just dropped makes a WM_CHAR too (Enter, Tab, Esc…): drop it as well.
     // Power menu: selected row while open, rows offered on this machine.
     std::optional<int> power_menu_;
+    std::optional<power_menu::Item> power_confirm_;
     // Its entrance (rising from below as it fades in, as the game menu does): since when it is open.
     bool power_was_open_ = false;
     std::chrono::steady_clock::time_point power_opened_at_{};
@@ -3643,6 +3659,21 @@ private:
     // Tests: the network and the shell of an install (game_mods::defaultServices when empty).
     std::function<game_mods::Services(std::shared_ptr<std::atomic_bool>)> mod_services_;
     bool mods_wait_ = false; // Tests: run the install on the UI thread.
+    // Opcje uruchamiania → NFC (src/app/nfc.cpp, src/platform/nfc_reader.hpp): physical NFC cartridges.
+    void initializeNfc();
+    void shutdownNfc();
+    const Game* nfcFindGame(const std::string& key) const;
+    std::string nfcTagForGame(const std::string& key) const;
+    std::wstring nfcBind(const std::string& key, std::string_view raw_uid);
+    void nfcUnbindGame(const std::string& key);
+    void nfcPanelOpen(const Game& game);
+    void nfcPanelRefresh();
+    void nfcPanelTogglePair();
+    void nfcPanelUnbind();
+    void nfcPanelToggleSuspend();
+    void onNfcEvent(nfc::Event event);
+    NfcState nfc_;
+    nfc::Reader nfc_reader_;
     // Tests: runs a script instead of launch_scripts::run (no PowerShell or shell).
     std::function<launch_scripts::Result(std::wstring command, launch_scripts::Context context)> launch_script_run_;
     bool launch_script_wait_ = false;                   // The script before a launch runs: the launch waits.

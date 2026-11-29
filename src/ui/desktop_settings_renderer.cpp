@@ -103,7 +103,7 @@ void Renderer::drawDesktopSheetFrame(const Sheet& sheet, const SheetView& view, 
             desktopGlyph(0xE72B, (b.left + b.right) * 0.5f, middle(b), 14, gray(hover ? 0.98f : 0.8f));
             title_left = b.right + 10;
         }
-        textLine(title, title_left, middle(h), p.right - title_left - 400, desktop_title_font_.Get(), palette::text());
+        textLine(title, title_left, middle(h), std::max(80.0f, p.right - title_left - 80), desktop_title_font_.Get(), palette::text());
         const auto c = sheet.close();
         const bool close_hover = view.hover.kind == SheetHit::Kind::close;
         if (close_hover) desktopFill(c, 8, gray(1, 0.08f));
@@ -139,7 +139,7 @@ void Renderer::drawDesktopSheetFrame(const Sheet& sheet, const SheetView& view, 
         desktopGlyph(0xE72B, (b.left + b.right) * 0.5f, middle(b), 14, gray(hover ? 0.98f : 0.8f));
         title_left = b.right + 10;
     }
-    textLine(title, title_left, middle(h), p.right - title_left - 400, desktop_title_font_.Get(), palette::text());
+    textLine(title, title_left, middle(h), std::max(80.0f, p.right - title_left - 80), desktop_title_font_.Get(), palette::text());
     const auto c = sheet.close();
     const bool close_hover = view.hover.kind == SheetHit::Kind::close;
     if (close_hover) desktopFill(c, 8, gray(1, 0.08f));
@@ -199,6 +199,17 @@ void Renderer::drawDesktopSettings() {
         const bool hover = view.hover.kind == Kind::save_status;
         textLine(tr(L"Nie zapisano zmian · kliknij, aby ponowić"), r.left, middle(r), r.right - r.left, desktop_small_font_.Get(),
                  hover ? palette::dangerStrong() : palette::danger(), DWRITE_TEXT_ALIGNMENT_TRAILING);
+    } else if (!state.at(settings_ui::Page::settings_search)) {
+        const auto sbtn = L.searchButton();
+        const bool hover = view.hover.kind == Kind::search;
+        const bool pressed = view.pressed.kind == Kind::search;
+        desktopFill(sbtn, 8, gray(1, pressed ? 0.11f : hover ? 0.075f : 0.045f));
+        desktopStroke(sbtn, 8, gray(1, hover ? 0.16f : 0.09f));
+        desktopGlyph(glyph::search, sbtn.left + 16, middle(sbtn), 12, palette::muted());
+        textLine(tr(L"Szukaj ustawień…"), sbtn.left + 32, middle(sbtn), sbtn.right - sbtn.left - 88, desktop_small_font_.Get(), palette::muted());
+        const Rect cap{sbtn.right - 52, middle(sbtn) - 9, sbtn.right - 8, middle(sbtn) + 9};
+        desktopStroke(cap, 4, gray(1, 0.14f));
+        textLine(L"Ctrl+F", cap.left, middle(sbtn), cap.right - cap.left, desktop_label_font_.Get(), palette::muted(), DWRITE_TEXT_ALIGNMENT_CENTER);
     }
     // Categories: the active pill and its left bar glide on a spring.
     brush(gray(1, 0.06f));
@@ -348,10 +359,11 @@ void Renderer::drawDesktopSettings() {
             const auto f = L.field(i, s);
             // Colour rows show their colour ("Z okładki" has none of its own).
             const bool color_row = (item.id == settings_ui::Id::accent && item.choice != 0) || item.id == settings_ui::Id::ui_accent ||
-                                   item.id == settings_ui::Id::button_color;
+                                   item.id == settings_ui::Id::button_color || item.id == settings_ui::Id::desktop_accent ||
+                                   item.id == settings_ui::Id::desktop_button || item.id == settings_ui::Id::exit_color;
             uint32_t swatch = color_row && item.choice >= 0 && item.choice < static_cast<int>(item.choices.size()) ?
                               item.choices[static_cast<size_t>(item.choice)].color : 0;
-            if (item.id == settings_ui::Id::button_color && !swatch) swatch = ui_accent_; // As the interface accent.
+            if ((item.id == settings_ui::Id::button_color || item.id == settings_ui::Id::desktop_button) && !swatch) swatch = ui_accent_;
             desktopField(f, item.value, item.control == Control::choice ? glyph::chevron_down : glyph::edit,
                          std::max(hovered(Kind::field), hover_row ? 0.5f : 0.0f), selected && picking, swatch ? swatch : 0x010101u, color_row);
             break;
@@ -516,9 +528,11 @@ void Renderer::drawDesktopSettings() {
     if (rows.empty()) {
         const Rect card{left, top, right, top + 74};
         desktopFill(card, 10, gray(1, 0.03f));
-        textLine(tr(L"Brak nazwanych kolekcji"), left + 16, top + 24, right - left - 32, desktop_strong_font_.Get(), gray(0.85f));
-        textLine(tr(L"Utwórz kolekcje w Steam. Pojawią się tutaj po odświeżeniu biblioteki."), left + 16, top + 46, right - left - 32,
-                 desktop_small_font_.Get(), palette::muted());
+        const bool collections = state.at(settings_ui::Page::home_rows);
+        textLine(collections ? tr(L"Brak nazwanych kolekcji") : tr(L"Brak pozycji"), left + 16, top + 24, right - left - 32, desktop_strong_font_.Get(), gray(0.85f));
+        if (collections)
+            textLine(tr(L"Utwórz kolekcje w Steam. Pojawią się tutaj po odświeżeniu biblioteki."), left + 16, top + 46, right - left - 32,
+                     desktop_small_font_.Get(), palette::muted());
     }
     target_->PopAxisAlignedClip();
     // Scrolled: a soft edge under the heading, and the bar.
@@ -593,7 +607,8 @@ void Renderer::drawDesktopSettings() {
             const float w = std::min(textAdvance(shown, desktop_font_.Get()), f.right - f.left - 24);
             desktopFill({f.left + 11, middle(f) - 11, f.left + 13 + w, middle(f) + 11}, 3, uiAccent(0.35f));
         }
-        fieldText(shown, shown.size(), (GetTickCount64() / 530) % 2 == 0, f.left + 12, text_top, f.right - f.left - 24, m.line, desktop_font_.Get(), palette::text());
+        const size_t caret = item.control == Control::text ? std::min(context_->settings_text_caret, shown.size()) : shown.size();
+        fieldText(shown, caret, (GetTickCount64() / 530) % 2 == 0, f.left + 12, text_top, f.right - f.left - 24, m.line, desktop_font_.Get(), palette::text());
         if (L.import_help) paragraph(settings_ui::companionImportHelp(), d.left + 24, f.bottom + 20, d.right - d.left - 48,
                                      desktop_small_font_.Get(), palette::muted(), 12);
         const bool cancel_focus = context_->secret_cancel;

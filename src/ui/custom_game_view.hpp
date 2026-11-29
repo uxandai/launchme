@@ -36,17 +36,19 @@ namespace custom_game_ui {
 // tab_launch, tab_scripts: the tabs above the fields; before…exited: the scripts' fields, test_*: their "Testuj".
 enum class Item { name, file, file_browse, arguments, directory, directory_browse, dll, wine, wine_page, platform, identify, remove, cancel, save,
                   pick_file, pick_folder, option, option_more, tab_launch, tab_scripts, before, test_before, started, test_started, exited, test_exited,
-                  tab_mods, mods_folder, mod_method, mod_action, mod_remove };
+                  tab_mods, mods_folder, mod_method, mod_action, mod_remove,
+                  tab_nfc, nfc_bind, nfc_unbind, nfc_suspend };
 // mod_method, mod_action, mod_remove: the focused mod row's (State::mod_row) method, its install/update button and "Usuń".
 inline bool modItem(Item item) { return item == Item::mod_method || item == Item::mod_action || item == Item::mod_remove; }
-inline bool tabItem(Item item) { return item == Item::tab_launch || item == Item::tab_scripts || item == Item::tab_mods; }
+inline bool nfcItem(Item item) { return item == Item::nfc_bind || item == Item::nfc_unbind || item == Item::nfc_suspend; }
+inline bool tabItem(Item item) { return item == Item::tab_launch || item == Item::tab_scripts || item == Item::tab_mods || item == Item::tab_nfc; }
 // platform_field: an emulated game's console (Left/Right or Enter pick another; never typed). With it the
 // file is the ROM, the options an emulator command of its own and the working directory has no use.
 // before_field…exited_field: the "Skrypty" tab's (launch_scripts::Phase order).
 enum Field { name_field, file_field, arguments_field, directory_field, dll_field, wine_field, platform_field,
              before_field, started_field, exited_field, field_count };
 inline bool scriptField(int index) { return index >= before_field && index <= exited_field; }
-enum class Tab { launch, scripts, mods };
+enum class Tab { launch, scripts, mods, nfc };
 // One mod's row on the Mody tab, as the launcher describes it.
 struct ModRow {
     std::wstring name;    // "ReShade"
@@ -134,12 +136,32 @@ struct State {
     std::wstring mod_folder;  // The program's folder ("" while unknown).
     std::wstring mod_target;  // "Emulator: PCSX2" for an emulated game; empty for a game.
     bool mod_busy = false;    // An install or removal runs (the note says what).
+    // The NFC tab: offered for every game with a key; binds a physical NFC tag UID to launch/resume it.
+    bool nfc_offered = false;
+    std::wstring nfc_reader;   // Connected PC/SC reader name; empty when none.
+    std::wstring nfc_uid;      // Bound tag UID ("04:A2:..."); empty when unbound.
+    bool nfc_pairing = false;  // Waiting for a card tap to bind to this game.
+    bool nfc_suspend = false;  // Suspend running game when its tag is removed (requires Quick Resume).
+    bool nfc_quick_resume = false;
     bool tabs() const { return flags || (target == Target::custom && !editing()); }
     bool scripts() const { return tabs() && tab == Tab::scripts; }
     bool mods() const { return tabs() && mods_offered && tab == Tab::mods; }
-    int tabCount() const { return tabs() ? (mods_offered ? 3 : 2) : 0; }
-    Item tabItemOf(Tab which) const { return which == Tab::mods ? Item::tab_mods : which == Tab::scripts ? Item::tab_scripts : Item::tab_launch; }
-    int optionCount() const { return flags && !scripts() && !mods() ? static_cast<int>(options.size()) : 0; }
+    bool nfc() const { return tabs() && nfc_offered && tab == Tab::nfc; }
+    bool instantTab() const { return mods() || nfc() || (target == Target::other && !scripts() && !compat); }
+    int tabOrder(std::array<Tab, 4>& out) const {
+        if (!tabs()) return 0;
+        int n = 0;
+        out[static_cast<size_t>(n++)] = Tab::launch;
+        out[static_cast<size_t>(n++)] = Tab::scripts;
+        if (mods_offered) out[static_cast<size_t>(n++)] = Tab::mods;
+        if (nfc_offered) out[static_cast<size_t>(n++)] = Tab::nfc;
+        return n;
+    }
+    int tabCount() const { std::array<Tab, 4> order{}; return tabOrder(order); }
+    Item tabItemOf(Tab which) const {
+        return which == Tab::nfc ? Item::tab_nfc : which == Tab::mods ? Item::tab_mods : which == Tab::scripts ? Item::tab_scripts : Item::tab_launch;
+    }
+    int optionCount() const { return flags && !scripts() && !mods() && !nfc() ? static_cast<int>(options.size()) : 0; }
     Dropdown dropdown;
     bool editing() const { return !id.empty(); }
     bool launchOptions() const { return target != Target::custom; }
@@ -152,12 +174,12 @@ struct State {
     // The file row's "Wybierz…" (a game being edited; a new one has the pills).
     bool browses(int index) const { return index != file_field || !pills(); }
     bool posterShown() const { return target == Target::custom; }
-    bool posterVisible() const { return posterShown() && !scripts() && !mods(); } // The scripts' and mods' tabs use the whole width.
+    bool posterVisible() const { return posterShown() && !scripts() && !mods() && !nfc(); } // The scripts', mods' and NFC tabs use the whole width.
     const std::string& gameId() const { return editing() ? id : pending_id; }
     bool emulated() const { return target == Target::custom && !fields[platform_field].empty(); }
     bool shows(int index) const {
         if (scriptField(index)) return scripts();
-        if (scripts() || mods()) return false;
+        if (scripts() || mods() || nfc()) return false;
         if (index == dll_field || index == wine_field) return compat;
         if (index == platform_field) return emulated();
         if (index == directory_field && emulated()) return false;
@@ -216,7 +238,7 @@ inline int field(Item item) {
 }
 // Rows 0-9 hold the fields (1 and 3 with a browse button, 5 with "Proton / Wine…", 7-9 with "Testuj"),
 // then the buttons; "Zidentyfikuj grę" stands apart in the poster's column, the tabs above the fields.
-inline constexpr int buttons_row = field_count, identify_row = field_count + 1, tabs_row = field_count + 2, mods_row = field_count + 3;
+inline constexpr int buttons_row = field_count, identify_row = field_count + 1, tabs_row = field_count + 2, mods_row = field_count + 3, nfc_row = field_count + 4;
 inline int row(Item item) {
     switch (item) {
     case Item::name: return 0;
@@ -230,8 +252,9 @@ inline int row(Item item) {
     case Item::started: case Item::test_started: return started_field;
     case Item::exited: case Item::test_exited: return exited_field;
     case Item::identify: return identify_row;
-    case Item::tab_launch: case Item::tab_scripts: case Item::tab_mods: return tabs_row;
+    case Item::tab_launch: case Item::tab_scripts: case Item::tab_mods: case Item::tab_nfc: return tabs_row;
     case Item::mods_folder: case Item::mod_method: case Item::mod_action: case Item::mod_remove: return mods_row;
+    case Item::nfc_bind: case Item::nfc_unbind: case Item::nfc_suspend: return nfc_row;
     default: return buttons_row;
     }
 }
@@ -263,9 +286,13 @@ struct Layout {
     unsigned hidden = 0;   // State::hidden(): left-out fields; the others close up.
     bool poster = false;   // State::posterVisible(): the poster column on the right.
     bool pills = false;    // State::pills(): "Wskaż plik" / "Wskaż folder", the first row.
-    bool tabs = false;     // State::tabs(): "Uruchamianie" / "Skrypty" / "Mody" above the rows.
+    bool tabs = false;     // State::tabs(): "Uruchamianie" / "Skrypty" / "Mody" / "NFC" above the rows.
     int tab_count = 0;
+    std::array<Tab, 4> tab_order{Tab::launch, Tab::scripts, Tab::mods, Tab::nfc};
     bool mods = false;     // State::mods(): the Mody tab is shown.
+    bool nfc = false;      // State::nfc(): the NFC tab is shown.
+    bool nfc_bound = false, nfc_pairing = false;
+    bool instant = false;
     int mod_count = 0;
     int option_count = 0;
     std::vector<bool> removable, more; // Per mod row: its "Usuń"; per option: its "…".
@@ -278,14 +305,19 @@ struct Layout {
     static constexpr int drop_visible = 7;
     static int rowsOf(const State& s) {
         if (s.mods()) return 1 + s.modCount();
+        if (s.nfc()) return 3;
         int count = s.pills() ? 1 : 0;
         for (int index = 0; index < field_count; ++index) count += s.shows(index);
         return count + s.optionCount();
     }
     static Layout of(const State& state, float width, float height) {
         Layout layout{width, height, state.hidden(), state.posterVisible(), state.pills(), state.tabs()};
-        layout.tab_count = state.tabCount();
+        layout.tab_count = state.tabOrder(layout.tab_order);
         layout.mods = state.mods();
+        layout.nfc = state.nfc();
+        layout.nfc_bound = !state.nfc_uid.empty();
+        layout.nfc_pairing = state.nfc_pairing;
+        layout.instant = state.instantTab();
         layout.mod_count = state.modCount();
         layout.option_count = state.optionCount();
         for (const auto& row : state.mod_rows) layout.removable.push_back(row.removable);
@@ -293,10 +325,9 @@ struct Layout {
         layout.dropdown = state.dropdown;
         layout.rows = rowsOf(state);
         if (layout.tabs)
-            for (const auto which : {Tab::launch, Tab::scripts, Tab::mods}) {
-                if (which == Tab::mods && !state.mods_offered) continue;
+            for (int i = 0; i < layout.tab_count; ++i) {
                 auto other = state;
-                other.tab = which;
+                other.tab = layout.tab_order[static_cast<size_t>(i)];
                 layout.rows = std::max(layout.rows, rowsOf(other));
             }
         const float room = height - 40 - layout.bodyOffset() - bottom_space;
@@ -390,6 +421,16 @@ struct Layout {
         for (int row = 0; row < mod_count; ++row) if (modRow(row).contains(x, y)) return row;
         return -1;
     }
+    // The NFC tab: the reader's state, the bound tag with "Odepnij" / "Powiąż kartę", and the suspend switch.
+    settings_ui::Rect nfcReaderRow() const { return card(0); }
+    settings_ui::Rect nfcCardRow() const { return card(1); }
+    settings_ui::Rect nfcBindButton() const { return control(card(1), 0, button_width); }
+    settings_ui::Rect nfcUnbindButton() const { return control(card(1), button_width + gap, remove_width); }
+    settings_ui::Rect nfcSuspendRow() const { return card(2); }
+    int tabIndex(Tab which) const {
+        for (int i = 0; i < tab_count; ++i) if (tab_order[static_cast<size_t>(i)] == which) return i;
+        return -1;
+    }
     settings_ui::Rect button(Item item) const {
         const auto p = panel(); const float bottom = p.bottom - 32, top = bottom - 52;
         if (item == Item::remove) return {p.left + pad, top, p.left + pad + button_width + 70, bottom}; // "Usuń z biblioteki" is longer.
@@ -422,7 +463,10 @@ struct Layout {
     std::optional<Item> hit(float x, float y, bool editing) const {
         if (tabs)
             for (int which = 0; which < tab_count; ++which)
-                if (tab(which).contains(x, y)) return which == 2 ? Item::tab_mods : which ? Item::tab_scripts : Item::tab_launch;
+                if (tab(which).contains(x, y)) {
+                    const auto t = tab_order[static_cast<size_t>(which)];
+                    return t == Tab::nfc ? Item::tab_nfc : t == Tab::mods ? Item::tab_mods : t == Tab::scripts ? Item::tab_scripts : Item::tab_launch;
+                }
         if (mods) {
             if (modsFolderButton().contains(x, y)) return Item::mods_folder;
             for (int row = 0; row < mod_count; ++row) {
@@ -430,6 +474,11 @@ struct Layout {
                 if (modAction(row).contains(x, y)) return Item::mod_action;
                 if (row < static_cast<int>(removable.size()) && removable[static_cast<size_t>(row)] && modRemove(row).contains(x, y)) return Item::mod_remove;
             }
+        }
+        if (nfc) {
+            if (nfcBindButton().contains(x, y)) return Item::nfc_bind;
+            if (nfc_bound && !nfc_pairing && nfcUnbindButton().contains(x, y)) return Item::nfc_unbind;
+            if (nfcSuspendRow().contains(x, y)) return Item::nfc_suspend;
         }
         if (pills) {
             if (pill(0).contains(x, y)) return Item::pick_file;
@@ -443,16 +492,17 @@ struct Layout {
             return index < static_cast<int>(more.size()) && more[static_cast<size_t>(index)] && optionMore(index).contains(x, y) ? Item::option_more : Item::option;
         if (poster && (identify().contains(x, y) || posterBox().contains(x, y))) return Item::identify;
         for (const auto item : {Item::remove, Item::cancel, Item::save})
-            if ((item != Item::remove || editing) && button(item).contains(x, y)) return item;
+            if ((item != Item::remove || editing) && (item != Item::cancel || !instant) && button(item).contains(x, y)) return item;
         return std::nullopt;
     }
     // The focused item's place (the focus outline springs to it in Tryb TV); none while it is not drawn.
     std::optional<settings_ui::Rect> focusRect(const State& state) const {
         if (state.dropdown.open) return dropdownRow(state.dropdown.focus);
         switch (state.focus) {
-        case Item::tab_launch: return tab(0);
-        case Item::tab_scripts: return tab(1);
-        case Item::tab_mods: return tab(2);
+        case Item::tab_launch: if (const int i = tabIndex(Tab::launch); i >= 0) return tab(i); return std::nullopt;
+        case Item::tab_scripts: if (const int i = tabIndex(Tab::scripts); i >= 0) return tab(i); return std::nullopt;
+        case Item::tab_mods: if (const int i = tabIndex(Tab::mods); i >= 0) return tab(i); return std::nullopt;
+        case Item::tab_nfc: if (const int i = tabIndex(Tab::nfc); i >= 0) return tab(i); return std::nullopt;
         case Item::pick_file: if (pills) return pill(0); return std::nullopt;
         case Item::pick_folder: if (pills) return pill(1); return std::nullopt;
         case Item::identify: if (poster) return identify(); return std::nullopt;
@@ -462,6 +512,9 @@ struct Layout {
         case Item::mod_method: if (mods) return modMethod(state.mod_row); return std::nullopt;
         case Item::mod_action: if (mods) return modAction(state.mod_row); return std::nullopt;
         case Item::mod_remove: if (mods) return modRemove(state.mod_row); return std::nullopt;
+        case Item::nfc_bind: if (nfc) return nfcBindButton(); return std::nullopt;
+        case Item::nfc_unbind: if (nfc && nfc_bound && !nfc_pairing) return nfcUnbindButton(); return std::nullopt;
+        case Item::nfc_suspend: if (nfc) return nfcSuspendRow(); return std::nullopt;
         case Item::remove: case Item::cancel: case Item::save: return button(state.focus);
         case Item::file_browse: case Item::directory_browse: case Item::wine_page:
         case Item::test_before: case Item::test_started: case Item::test_exited: {

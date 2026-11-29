@@ -16,7 +16,9 @@ bool matches(DialogKind drawn, Launcher::Modal modal) {
            (drawn == DialogKind::power_menu && modal == Launcher::Modal::power_menu) ||
            (drawn == DialogKind::exit_prompt && modal == Launcher::Modal::exit_prompt) ||
            (drawn == DialogKind::gog_install && modal == Launcher::Modal::gog_install) ||
-           (drawn == DialogKind::aurelia && modal == Launcher::Modal::aurelia);
+           (drawn == DialogKind::aurelia && modal == Launcher::Modal::aurelia) ||
+           (drawn == DialogKind::bulk_covers && modal == Launcher::Modal::bulk_covers) ||
+           (drawn == DialogKind::whats_new && modal == Launcher::Modal::whats_new);
 }
 }
 
@@ -49,6 +51,13 @@ bool Launcher::desktopModalClick(float mouse_x, float mouse_y, bool double_click
     case Modal::gog_install:
         if (hit.kind == K::row && hit.index >= 0) { gog_install_ui_.row = hit.index; gogInstallAccept(); }
         else if (hit.kind == K::close) gogInstallKey(VK_ESCAPE, false);
+        return true;
+    case Modal::bulk_covers:
+        if (hit.kind == K::row && hit.index >= 0) { bulk_ui_.focus = hit.index; bulkCoversKey(VK_RETURN, false); }
+        else if (hit.kind == K::close) bulkCoversClose();
+        return true;
+    case Modal::whats_new:
+        if (hit.kind == K::row || hit.kind == K::close || hit.kind == K::none) closeWhatsNew();
         return true;
     case Modal::library_dialog: {
         auto& ui = library_dialog_;

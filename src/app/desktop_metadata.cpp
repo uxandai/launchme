@@ -278,15 +278,17 @@ void Launcher::desktopMetaSave() {
         const auto automatic = game ? automaticPlaytime(*game, desktopSteamPlaytime(*game)) : std::nullopt;
         if (typed.empty()) value.playtime.reset();
         else if (const auto minutes = metadata::parsePlaytime(typed); !minutes) {
-            showNotification(NotificationKind::error, tr(L"Nie rozpoznano czasu gry"), tr(L"Wpisz np. 12, 12,5 albo 12:30."));
+            meta.error = std::wstring(tr(L"Nie rozpoznano czasu gry")) + L" · " + tr(L"Wpisz np. 12, 12,5 albo 12:30.");
             meta.focus = static_cast<int>(playtime_field); meta.caret = meta.fields[playtime_field].size();
             InvalidateRect(hwnd_, nullptr, FALSE);
             return;
         } else if (!automatic) {
-            showNotification(NotificationKind::error, tr(L"Czas gry ze Steam jeszcze się wczytuje"), tr(L"Spróbuj ponownie za chwilę."));
+            meta.error = std::wstring(tr(L"Czas gry ze Steam jeszcze się wczytuje")) + L" · " + tr(L"Spróbuj ponownie za chwilę.");
+            InvalidateRect(hwnd_, nullptr, FALSE);
             return;
         } else { value.playtime = *minutes; value.playtime_base = *automatic; }
     }
+    meta.error.clear();
     const bool retitled = meta.fields[0] != meta.shown[0];
     const auto key = desktop_meta_key_;
     if (retitled) value.looked_up = !value.title.empty(); // Looked up afresh below.
@@ -301,16 +303,25 @@ void Launcher::desktopMetaSave() {
 }
 
 void Launcher::desktopMetaActivate(int item) {
+    if (static_cast<MetaItem>(item) != MetaItem::restore) desktop_meta_.confirm_restore = false;
     switch (static_cast<MetaItem>(item)) {
     case MetaItem::save: desktopMetaSave(); return;
     case MetaItem::restore: {
         if (!desktop_meta_.overridden) return;
+        if (!desktop_meta_.confirm_restore) {
+            desktop_meta_.confirm_restore = true;
+            audio_.context();
+            InvalidateRect(hwnd_, nullptr, FALSE);
+            return;
+        }
+        desktop_meta_.confirm_restore = false;
         const auto key = desktop_meta_key_;
         const auto* own = metadata_overrides_.find(key);
         const bool titled = own && !own->title.empty(); // Lookups made under that title go too.
         metadata_overrides_.erase(key);
         if (!metadata_overrides_.save(userConfigDirectory() / L"metadata_overrides.json")) {
-            showNotification(NotificationKind::error, tr(L"Nie udało się zapisać metadanych"), tr(L"Sprawdź dostęp do katalogu konfiguracji."));
+            desktop_meta_.error = tr(L"Nie udało się zapisać metadanych");
+            InvalidateRect(hwnd_, nullptr, FALSE);
             return;
         }
         desktopMetaClose();
@@ -326,6 +337,8 @@ void Launcher::desktopMetaActivate(int item) {
 
 void Launcher::desktopMetaInsert(std::wstring_view text) {
     auto& meta = desktop_meta_;
+    meta.confirm_restore = false;
+    meta.error.clear();
     if (meta.find.open) { metaFindText(text); return; }
     if (meta.focus < 0 || meta.focus >= meta_fields) return;
     const auto index = static_cast<size_t>(meta.focus);

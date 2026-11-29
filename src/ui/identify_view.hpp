@@ -66,8 +66,8 @@ struct Layout {
     settings_ui::Rect panel() const { return {width * 0.5f - 420, 70, width * 0.5f + 420, height - 70}; }
     settings_ui::Rect search() const { const auto p = panel(); return {p.left + 28, p.top + 86, p.right - 28, p.top + 140}; }
     settings_ui::Rect submit() const { const auto s = search(); return {s.right - 54, s.top, s.right, s.bottom}; }
-    settings_ui::Rect back() const { const auto p = panel(); return {p.right - 72, p.top + 20, p.right - 28, p.top + 64}; }
-    settings_ui::Rect source() const { const auto p = panel(); return {p.right - 330, p.top + 20, p.right - 88, p.top + 64}; }
+    settings_ui::Rect back() const { const auto p = panel(); return {p.left + 28, p.top + 20, p.left + 72, p.top + 64}; }
+    settings_ui::Rect source() const { const auto p = panel(); return {p.right - 270, p.top + 20, p.right - 28, p.top + 64}; }
     // "Dopasuj ręcznie": under the spinner while the game is looked up on its own.
     settings_ui::Rect manualButton() const { const auto p = panel(); const float cx = (p.left + p.right) * 0.5f; return {cx - 130, p.bottom - 110, cx + 130, p.bottom - 56}; }
     // The provider dropdown under the provider button (Tryb TV).

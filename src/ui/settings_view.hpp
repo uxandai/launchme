@@ -28,7 +28,7 @@ enum class Id { font, home_layout, ui_accent, accent, uninstalled, emulation, mu
                 plugin_install, plugin_enabled, plugin_setting, plugin_remove, pc_connect, pc_client, pc_refresh, pc_excluded, steam_sync,
                  drm_scan, drm_background, drm_add_root, drm_root, drm_game, show_private, drm_games, tour, start_reset, panel_borders,
                  flix_category_all, accept_action, console_colors, metro_3d, shelves_posters, shelves_steam, shelves_category_all, sound_folder, collection_manage, windowed,
-                 glow_level, glow_pulse, glow_trace, screenscraper, screenscraper_open, game_videos, video_folder, video_folder_reset, screenscraper_test, screenscraper_clear, video_delay, video_volume, steam_trailers, emulation_names, emulation_rom_art, trailer_space, background_grid, background_grid_style, psfive_size, psfive_clock, custom_games,
+                 glow_level, glow_pulse, glow_trace, cover_art_glow, screenscraper, screenscraper_open, game_videos, video_folder, video_folder_reset, screenscraper_test, screenscraper_clear, video_delay, video_volume, steam_trailers, emulation_names, emulation_rom_art, trailer_space, background_grid, background_grid_style, psfive_size, psfive_clock, custom_games,
                  // Settings 2.0.
                   glass, input_hints, hint_glyphs, audio_sources, system_volume, bt_audio, bt_devices, windows_sound, controller_pads, collections_open,
                   steam_silent_launch, steam_hide_launch_window, steam_account_switch, steam_install_dialog, gog_comet, gog_galaxy_service, gog_overlay, bulk_covers, screen_transitions, glance,
@@ -845,12 +845,12 @@ struct Layout {
     }
     Rect secretSave() const { const auto p = secretPanel(); return {p.right - 204, p.bottom - 72, p.right - 28, p.bottom - 28}; }
     Rect secretCancel() const {
-        const auto p = secretPanel(), s = secretSave();
-        return import_help ? Rect{s.left - 192, s.top, s.left - 16, s.bottom} : Rect{p.left + 28, p.bottom - 72, p.left + 72, p.bottom - 28};
+        const auto s = secretSave();
+        return {s.left - 192, s.top, s.left - 16, s.bottom};
     }
     Rect secretBrowse() const { const auto p = secretPanel(); return {p.left + 28, p.bottom - 72, p.left + 248, p.bottom - 28}; }
     // "Inny…" colour editor (ColorEditor): the swatch on the left with its hex below, three labelled
-    // sliders (label, track, readout), then Cancel (a frame with a dot) and Save at the bottom.
+    // sliders (label, track, readout), then Cancel and Save at the bottom right.
     Rect colorPanel() const { return {width * 0.5f - 390, height * 0.5f - 200, width * 0.5f + 390, height * 0.5f + 200}; }
     Rect colorSwatch() const { const auto p = colorPanel(); return {p.left + 28, p.top + 84, p.left + 188, p.top + 244}; }
     Rect colorLabel(int slider) const {
@@ -863,6 +863,6 @@ struct Layout {
     }
     Rect colorValue(int slider) const { const auto t = colorTrack(slider); return {t.right + 14, t.top, colorPanel().right - 28, t.bottom}; }
     Rect colorSave() const { const auto p = colorPanel(); return {p.right - 204, p.bottom - 72, p.right - 28, p.bottom - 28}; }
-    Rect colorCancel() const { const auto p = colorPanel(); return {p.left + 28, p.bottom - 72, p.left + 72, p.bottom - 28}; }
+    Rect colorCancel() const { const auto s = colorSave(); return {s.left - 192, s.top, s.left - 16, s.bottom}; }
 };
 } // namespace settings_ui

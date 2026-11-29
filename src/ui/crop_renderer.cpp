@@ -11,11 +11,11 @@ void Renderer::drawCropEditor() {
     const auto white = palette::text(), muted = palette::muted();
     if (!desktop) {
         const auto back = layout.back();
-        // Back: a glass circle with a dot, white while it has the focus (Up from "Automatyczny").
+        // Back: a glass circle with a back arrow, white while it has the focus (Up from "Automatyczny").
         const auto circle = backCircle(back.left, back.top, back.right, back.bottom);
         const auto back_ink = drawButton(circle, state.control == crop_ui::State::back ? 1.0f : 0.0f, 1, false);
         const float back_y = (back.top + back.bottom) * 0.5f;
-        brush(back_ink); target_->FillEllipse(D2D1::Ellipse(D2D1::Point2F((circle.left + circle.right) * 0.5f, back_y), 3.5f, 3.5f), solid_.Get());
+        drawBackArrow(circle, back_ink);
         // The heading sits on the back button's centre line (as in the device panels).
         textLine(state.background ? tr(L"Kadr tła") : tr(L"Kadr"), back.right + 28, back_y, 800, settings_heading_font_.Get(), white);
     }

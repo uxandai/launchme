@@ -51,9 +51,14 @@ void Renderer::drawPluginPage(float origin, bool drawer) {
     const float width = drawer ? friends_layout::drawer_width : viewport_.width;
     const plugin_ui::Layout layout{width, viewport_.height, drawer, page.dialog};
     if (layout.dialog) {
-        brush(palette::gray(0, 0.65f)); target_->FillRectangle(D2D1::RectF(0, 0, width, viewport_.height), solid_.Get());
-        brush(palette::gray(0.075f));
-        target_->FillRoundedRectangle(D2D1::RoundedRect(D2D1::RectF(layout.left - 32, layout.panelTop(), width - layout.left + 32, layout.bottom() + 24), 24, 24), solid_.Get());
+        brush(palette::gray(0, 0.72f)); target_->FillRectangle(D2D1::RectF(0, 0, width, viewport_.height), solid_.Get());
+        const auto dialog_rect = D2D1::RectF(layout.left - 32, layout.panelTop(), width - layout.left + 32, layout.bottom() + 24);
+        tvModalShadow(dialog_rect, 22);
+        glassFill(glassPanel(D2D1::RoundedRect(dialog_rect, 22, 22)), palette::gray(0.055f, 0.94f));
+        if (panel_borders_) {
+            brush(palette::gray(1, 0.16f));
+            target_->DrawRoundedRectangle(D2D1::RoundedRect(dialog_rect, 22, 22), solid_.Get(), 1.0f);
+        }
     }
     // A store page enters like the catalog beside it: its foreground eases in over the same backdrop.
     if (!drawer && !layout.dialog && !context_->store_tabs.empty()) beginScreenForeground();
@@ -61,9 +66,9 @@ void Renderer::drawPluginPage(float origin, bool drawer) {
     const float back_size = drawer ? 36.0f : 48.0f;
     const bool framed = layout.framed();
     const auto back = D2D1::RectF(origin + layout.backLeft(), layout.backTop(), origin + layout.backLeft() + back_size, layout.backTop() + back_size);
-    // Back: a round glass button with a dot (the drawer is frosted already), white with the focus.
+    // Back: a round glass button with a back arrow (the drawer is frosted already), white with the focus.
     const auto back_ink = drawButton(back, page.focus < 0 ? 1.0f : 0.0f, 1, false);
-    brush(back_ink); target_->FillEllipse(D2D1::Ellipse(D2D1::Point2F((back.left + back.right) * 0.5f, (back.top + back.bottom) * 0.5f), 3, 3), solid_.Get());
+    drawBackArrow(back, back_ink, drawer ? 5.5f : 6.5f);
     if (!drawer && !context_->store_tabs.empty())
         drawCategoryStrip(context_->store_tabs, static_cast<float>(context_->store_tab), true, 1.0f, false, plugin_ui::Layout::tabs_drop, true); // The Stores' tabs take the title's place.
     else textLine(page.title, back.right + 14, (back.top + back.bottom) * 0.5f, origin + width - layout.left - back.right - 14, category_font_.Get(), white);

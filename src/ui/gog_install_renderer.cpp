@@ -30,13 +30,14 @@ void Renderer::drawGogInstall() {
     const gog_install_ui::Layout layout{viewport_.width, viewport_.height, epic || steam};
     const auto panel = layout.panel();
     const auto rect = [](settings_ui::Rect r) { return D2D1::RectF(r.left, r.top, r.right, r.bottom); };
-    brush(D2D1::ColorF(0, 0.82f)); target_->FillRectangle(D2D1::RectF(0, 0, viewport_.width, viewport_.height), solid_.Get());
-    brush(D2D1::ColorF(0.055f, 0.065f, 0.075f)); target_->FillRoundedRectangle(D2D1::RoundedRect(rect(panel), 18, 18), solid_.Get());
-    if (panel_borders_) { brush(D2D1::ColorF(1, 1, 1, 0.16f)); target_->DrawRoundedRectangle(D2D1::RoundedRect(rect(panel), 18, 18), solid_.Get(), 1.0f); }
+    brush(D2D1::ColorF(0, 0.72f)); target_->FillRectangle(D2D1::RectF(0, 0, viewport_.width, viewport_.height), solid_.Get());
+    tvModalShadow(rect(panel), 22);
+    glassFill(glassPanel(D2D1::RoundedRect(rect(panel), 22, 22)), D2D1::ColorF(0.045f, 0.05f, 0.06f, 0.94f));
+    if (panel_borders_) { brush(D2D1::ColorF(1, 1, 1, 0.16f)); target_->DrawRoundedRectangle(D2D1::RoundedRect(rect(panel), 22, 22), solid_.Get(), 1.0f); }
     // Title with the status directly beneath; the capitals start at the 32 px padding line.
     textGroup(ui.game.name, steam ? gog_install_ui::steamInstallStatus(ui) : ui.game.source == GameSource::xbox ? xbox_account::installStatusText(state) : epic && !amazon ? epic::installStatusText(state) : gog::installStatusText(state),
-              panel.left + 32, panel.top + 32, 770, category_font_.Get(), D2D1::ColorF(0xffffff),
-              settings_body_font_.Get(), D2D1::ColorF(0xcbd3d9), 2, true);
+              panel.left + 32, panel.top + 32, 770, category_font_.Get(), palette::text(),
+              settings_body_font_.Get(), palette::muted(), 2, true);
     if (state.busy() || (steam && ui.steam_busy)) drawInstallDisc(panel.right - 48, panel.top + 48, 18, 1, true);
     if (state.state == gog::InstallState::downloading && state.total) {
         const float ratio = static_cast<float>(static_cast<double>(state.done) / state.total);
@@ -58,11 +59,16 @@ void Renderer::drawGogInstall() {
     for (int i = 0; i < 5; ++i) {
         if ((epic || steam) && i == 2) continue;
         const auto r = layout.row(i);
-        // Focus: a lighter fill, no outline (rows taller than 64 px keep 16 px corners).
-        brush(palette::gray(1, i == ui.row ? 0.10f : 0.035f)); target_->FillRoundedRectangle(D2D1::RoundedRect(rect(r), 16, 16), solid_.Get());
-        // Same row type as the device lists: title (menu_font_) with its value directly beneath.
-        textGroup(labels[i], i < 3 ? values[i] : std::wstring{}, r.left + 16, (r.top + r.bottom) * 0.5f, r.right - r.left - 32,
-                  menu_font_.Get(), D2D1::ColorF(0xffffff), settings_body_font_.Get(), D2D1::ColorF(0xaeb9c0), 1);
+        const bool action_row = i >= 3;
+        const bool focused = i == ui.row;
+        if (action_row) {
+            const auto ink = drawButton(rect(r), focused ? 1.0f : 0.0f, 1, false);
+            textLine(labels[i], r.left + 20, (r.top + r.bottom) * 0.5f, r.right - r.left - 40, menu_font_.Get(), ink, DWRITE_TEXT_ALIGNMENT_CENTER);
+        } else {
+            brush(palette::gray(1, focused ? 0.12f : 0.035f)); target_->FillRoundedRectangle(D2D1::RoundedRect(rect(r), 16, 16), solid_.Get());
+            textGroup(labels[i], values[i], r.left + 16, (r.top + r.bottom) * 0.5f, r.right - r.left - 32,
+                      menu_font_.Get(), palette::text(), settings_body_font_.Get(), palette::muted(), 1);
+        }
     }
     if (state.state == gog::InstallState::downloading && (!epic || amazon || state.total))
         textLine(epic && !amazon ? std::to_wstring(state.done / 100) + L"%" : std::to_wstring(state.done / (1024 * 1024)) + L" / " + std::to_wstring(state.total / (1024 * 1024)) + L" MiB",

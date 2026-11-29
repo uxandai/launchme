@@ -47,6 +47,28 @@ int main(int argc, char** argv) {
     const auto typed = commandAction(L"\"C:\\Emu\\pcsx2.exe\" -fullscreen %ROM%", L"D:\\Games\\a b.iso");
     if (typed.target != L"C:\\Emu\\pcsx2.exe" || typed.arguments != L"-fullscreen \"D:\\Games\\a b.iso\"") return 30;
     if (commandAction(L"\"C:\\Emu\\x.exe\"", L"D:\\r.bin").arguments != L"\"D:\\r.bin\"") return 31;
+    // A program picked for one game: the emulator its name says (its own program, a build or a fork).
+    {
+        const std::pair<const wchar_t*, std::wstring_view> programs[] = {
+            {L"K:\\Emulation\\custom_emulators\\ryujinx-1.3.3-win_x64\\publish\\Ryujinx.exe", L"ryujinx"},
+            {L"C:\\Emu\\Ryujinx.Ava.exe", L"ryujinx"}, {L"C:\\Emu\\Ryubing.exe", L"ryujinx"},
+            {L"/home/deck/Applications/Ryujinx-1.3.3-x64.AppImage", L"ryujinx"},
+            {L"C:\\Emu\\eden.exe", L"eden"}, {L"C:\\Emu\\citron.exe", L"citron"}, {L"C:\\Emu\\yuzu.exe", L"yuzu"},
+            {L"C:\\Emu\\suyu.exe", L"yuzu"}, {L"C:\\Emu\\sudachi.exe", L"yuzu"},
+            {L"K:\\Emulation\\custom_emulators\\switch2\\orchid-v0.7.0-windows-x86_64-pgo\\orchid.exe", L"switch2"},
+            {L"C:\\Emu\\Eglantine.exe", L"switch2"}, {L"C:\\Emu\\KytyPS5.exe", L"ps5"},
+            {L"C:\\Emu\\xenia_canary.exe", L"xenia"}, {L"C:\\Emu\\xenia.exe", L"xenia"},
+            {L"C:\\Emu\\pcsx2-qtx64-avx2.exe", L"pcsx2"}, {L"C:\\Emu\\rpcs3.exe", L"rpcs3"},
+            {L"C:\\Emu\\Dolphin.exe", L"dolphin"}, {L"C:\\Emu\\PrimeHack.exe", L"primehack"},
+            {L"C:\\Emu\\duckstation-qt-x64-ReleaseLTCG.exe", L"duckstation"}, {L"C:\\Emu\\shadPS4.exe", L"shadps4"},
+            {L"C:\\Emu\\Cemu.exe", L"cemu"}, {L"C:\\Emu\\citra-qt.exe", L"azahar"}, {L"/usr/bin/dolphin-emu", L"dolphin"},
+            {L"C:\\Emu\\my-emulator.exe", L""}, {L"", L""}};
+        for (const auto& [program, id] : programs)
+            if (emulators::forProgram(program) != id) {
+                std::cout << "forProgram: " << text_encoding::utf8Lenient(program) << '\n';
+                return 32;
+            }
+    }
     // Emulators found and set by hand (src/library/emulators.hpp), in a fixture folder only.
     {
         const auto root = std::filesystem::temp_directory_path() / L"launchme-emulators-fixture";

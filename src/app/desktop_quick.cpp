@@ -108,8 +108,13 @@ void Launcher::desktopQuickUpdate() {
         {"refresh", L"Odśwież biblioteki", glyph::refresh},
         {"downloads", L"Pobierania", glyph::download},
         {"store", L"Sklepy", glyph::shop},
+        {"glance", L"Glance", glyph::info},
+        {"friends", L"Znajomi", glyph::people},
+        {"profile", L"Profil", glyph::profile},
+        {"widgets", L"Widżety", glyph::people},
         {"settings", L"Ustawienia", glyph::settings},
         {"tv", L"Przejdź do trybu TV", glyph::tv},
+        {"power", L"Zasilanie", glyph::power},
     };
     for (const auto& action : actions) {
         const std::wstring title = tr(action.title);
@@ -168,8 +173,13 @@ void Launcher::desktopQuickRun(int index, bool play) {
         else if (item.target == "refresh") desktopRefreshLibraries();
         else if (item.target == "downloads") openDownloads();
         else if (item.target == "store") desktopToolPick(Tool::store);
+        else if (item.target == "glance") openGlance();
+        else if (item.target == "friends") desktopOpenFriends();
+        else if (item.target == "profile") openProfile();
+        else if (item.target == "widgets") toggleFriendsDrawer();
         else if (item.target == "settings") openSettings();
         else if (item.target == "tv") setDesktopMode(false);
+        else if (item.target == "power") openPowerMenu();
         return;
     }
 }

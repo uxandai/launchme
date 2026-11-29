@@ -320,6 +320,8 @@ void Launcher::buildSettingsRows() {
             choiceRow(Id::glow_motion, tr(L"Animacja poświaty"),
                       tr(L"Pulsowanie: blask rozjaśnia się i przygasa. Wędrujący obrys: jaśniejszy, grubszy fragment obiega ramkę."),
                       motions, settings_.glow_pulse ? 1 : settings_.glow_trace ? 2 : 0);
+            add({Id::cover_art_glow, Control::toggle, tr(L"Poświata z okładki"),
+                tr(L"Miękki kolorowy blask samej grafiki okładki rozlany za zaznaczonym kafelkiem."), {}, settings_.cover_art_glow});
             add({Id::focus_spring, Control::toggle, tr(L"Sprężysty obrys fokusu"),
                 tr(L"Obrys przeskakuje osobno od okładki i świeci od strony krawędzi listy, jak w PS5."), {}, settings_.focus_spring});
             choiceRow(Id::focus_gap, tr(L"Odstęp obrysu od grafiki"),
@@ -393,32 +395,26 @@ void Launcher::buildSettingsRows() {
                     tr(L"Układ, tapeta, kafelki, kolory i czcionki z podglądem na żywo. Wyglądy można zapisać, wczytać i usunąć."), tr(L"Otwórz")});
             }
             add({Id::launch_tv_mode, Control::toggle, tr(L"Uruchamiaj w trybie TV"),
-                tr(L"Po starcie pełny ekran z układem powyżej zamiast okna desktopowego. Przełączysz też ikoną telewizora lub w menu zasilania."),
+                desktop_mode_ ? tr(L"Po starcie pełny ekran w trybie TV zamiast okna desktopowego. Przełączysz też ikoną telewizora lub w menu zasilania.")
+                              : tr(L"Po starcie pełny ekran z układem powyżej zamiast okna desktopowego. Przełączysz też ikoną telewizora lub w menu zasilania."),
                 {}, settings_.launch_tv_mode});
+            add({Id::windowed, Control::toggle, tr(L"Tryb TV w oknie"), tr(L"Zamiast pełnego ekranu. Także F11."), {}, settings_.windowed});
             add({Id::handheld_mode, Control::toggle, tr(L"Tryb handhelda"),
                 tr(L"Tryb TV na małym ekranie (Steam Deck, ROG Ally, Legion Go): napisy, okładki i przyciski o jedną czwartą większe."),
                 {}, settings_.handheld_mode});
+            {
+                // Off, or on with the symbols of a pad family (automatically: the last used pad's).
+                Row hints{Id::input_hints, Control::choice, tr(L"Podpowiedzi przycisków"),
+                    tr(L"W prawym dolnym rogu trybu TV: przyciski pada po jego użyciu, klawisze po klawiaturze. Automatycznie: symbole aktywnego pada.")};
+                hints.choices.push_back({tr(L"Wyłączone")});
+                for (const auto* style : hint_glyph_styles) hints.choices.push_back({tr(style)});
+                hints.choice = settings_.input_hints ? 1 + std::clamp(static_cast<int>(settings_.hint_glyphs), 0, static_cast<int>(hint_glyph_styles.size()) - 1) : 0;
+                hints.value = hints.choices[hints.choice].label;
+                add(std::move(hints));
+            }
             add({Id::details_media, Control::toggle, tr(L"Zrzuty ekranu i podobne gry w szczegółach"),
                     tr(L"Pod kartami szczegółów gry zrzuty ekranu ze sklepu Steam i podobne gry z biblioteki. W trybie TV zjedź niżej, na pulpicie przewiń."),
                     {}, settings_.details_media});
-            add({Id::pad_cursor, Control::toggle, tr(L"Kursor na padzie (L3 + R3)"),
-                tr(L"W trybie TV L3 i R3 wciśnięte razem włączają i wyłączają kursor: lewa gałka go przesuwa, R2 klika, L2 cofa, prawa gałka przewija."),
-                {}, settings_.pad_cursor});
-            // Guide (or the shortcuts below) over a game in a window or borderless: widgets, the menu, Settings.
-            section(tr(L"Nakładka w grze"));
-            add({Id::guide_overlay, Control::toggle, tr(L"Nakładka w grze"),
-                tr(L"Widgety, menu i ustawienia nad grą w oknie lub bez ramek. Do Guide wyłącz go w Xbox Game Bar i Guide Button Focuses Steam w kontrolerze Steam."),
-                {}, settings_.guide_overlay});
-#ifdef _WIN32
-            if (settings_.guide_overlay) {
-                choiceRow(Id::overlay_key, tr(L"Skrót klawiaturowy nakładki"),
-                          tr(L"Otwiera i zamyka nakładkę nad grą z klawiatury. Zajęty tylko wtedy, gdy gra jest na pierwszym planie."),
-                          overlay_keys, static_cast<int>(settings_.overlay_key));
-                choiceRow(Id::overlay_pad, tr(L"Skrót na padzie nakładki"),
-                          tr(L"Guide / PS albo para przycisków wciśniętych razem, gdy Guide zajmuje Steam lub Xbox Game Bar. Gra też widzi tę parę."),
-                          overlay_pads, static_cast<int>(settings_.overlay_pad));
-            }
-#endif
             break;
         }
         // In the desktop window its own options come first; the console layouts (Tryb TV) follow.
@@ -671,7 +667,7 @@ void Launcher::buildSettingsRows() {
         pageRow(Page::library_views, tr(L"Widoki bibliotek"), tr(L"Domyślny widok bibliotek konsol, kolekcji, wydawców i developerów."),
                 library_view::label(library_view::viewFromPersisted(std::clamp(settings_.default_view_collection, 0, library_view::persisted_view_count - 1))));
         section(tr(L"Granie"));
-        pageRow(Page::launching, tr(L"Uruchamianie"), tr(L"Co robi wybranie gry i czy launcher chowa się do zasobnika podczas gry."),
+        pageRow(Page::launching, tr(L"Uruchamianie"), tr(L"Co robi wybranie gry (szczegóły albo start) oraz mody gier."),
                 tr(accept_actions[std::clamp(static_cast<size_t>(settings_.accept_action), size_t{0}, accept_actions.size() - 1)]));
         pageRow(Page::save_games, tr(L"Zapisy gier"), tr(L"Kopie zapisów każdej gry po jej zamknięciu (Ludusavi)."),
                 settings_.save_backup_after_game ? tr(L"Włączone") : tr(L"Wyłączone"));
@@ -928,6 +924,23 @@ void Launcher::buildSettingsRows() {
         pair.action = tr(L"Sparuj");
         pads.tiles.push_back(std::move(pair));
         add(std::move(pads));
+        section(tr(L"Sterowanie i nakładka"));
+        add({Id::pad_cursor, Control::toggle, tr(L"Kursor na padzie (L3 + R3)"),
+            tr(L"W trybie TV L3 i R3 wciśnięte razem włączają i wyłączają kursor: lewa gałka go przesuwa, R2 klika, L2 cofa, prawa gałka przewija."),
+            {}, settings_.pad_cursor});
+        add({Id::guide_overlay, Control::toggle, tr(L"Nakładka w grze"),
+            tr(L"Widżety, menu i ustawienia nad grą w oknie lub bez ramek. Do Guide wyłącz go w Xbox Game Bar i Guide Button Focuses Steam w kontrolerze Steam."),
+            {}, settings_.guide_overlay});
+#ifdef _WIN32
+        if (settings_.guide_overlay) {
+            choiceRow(Id::overlay_key, tr(L"Skrót klawiaturowy nakładki"),
+                      tr(L"Otwiera i zamyka nakładkę nad grą z klawiatury. Zajęty tylko wtedy, gdy gra jest na pierwszym planie."),
+                      overlay_keys, static_cast<int>(settings_.overlay_key));
+            choiceRow(Id::overlay_pad, tr(L"Skrót na padzie nakładki"),
+                      tr(L"Guide / PS albo para przycisków wciśniętych razem, gdy Guide zajmuje Steam lub Xbox Game Bar. Gra też widzi tę parę."),
+                      overlay_pads, static_cast<int>(settings_.overlay_pad));
+        }
+#endif
         section(tr(L"Zaawansowane"));
         add({Id::steam_controller, Control::toggle, tr(L"Steam Controller bez Steam"),
             tr(L"Kontroler Steam (2026) bezpośrednio przez HID, bez Steam Input i ViGEm. Gdy Steam działa, steruje nim Steam."), {},
@@ -1103,7 +1116,6 @@ void Launcher::buildSettingsRows() {
         add({Id::update_check, Control::toggle, tr(L"Sprawdzaj aktualizacje"),
             tr(L"Co kilka godzin pyta GitHub o nowe wydanie i powiadamia o nim."), {}, settings_.update_check});
         section(tr(L"Okno i język"));
-        add({Id::windowed, Control::toggle, tr(L"Tryb TV w oknie"), tr(L"Zamiast pełnego ekranu. Także F11."), {}, settings_.windowed});
         {
             Row language{Id::language, Control::choice, tr(L"Język"), tr(L"Systemowy: zgodnie z językiem Windows.")};
             language.choices = {{tr(L"Systemowy")}, {L"Polski"}, {L"English"}, {L"Português (Brasil)"}, {L"Español"}};
@@ -1208,6 +1220,10 @@ void Launcher::buildSettingsRows() {
     if (!settings_rows_.empty() && tiled(settings_rows_[std::clamp(settings_state_.row(), 0, static_cast<int>(settings_rows_.size()) - 1)].control)) {
         const auto& tiles = settings_rows_[std::clamp(settings_state_.row(), 0, static_cast<int>(settings_rows_.size()) - 1)].tiles;
         settings_state_.tile = std::clamp(settings_state_.tile, 0, std::max(0, static_cast<int>(tiles.size()) - 1));
+    }
+    if (settings_confirm_id_) {
+        for (auto& row : settings_rows_)
+            if (row.id == *settings_confirm_id_ && row.key == settings_confirm_key_) row.value = tr(L"Potwierdź");
     }
     settings_state_.clamp(static_cast<int>(settings_rows_.size()));
     renderer_.fitSettingsDescriptions(settings_rows_, settings_state_, desktop_mode_); // Heights before scrolling to the row.

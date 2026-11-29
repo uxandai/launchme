@@ -32,8 +32,8 @@ void Renderer::drawDesktopDetails() {
     desktop_hotspots_.clear();
     const auto sheet = detailsSheet(viewport_.width, viewport_.height, sheetDock());
     const auto* achievements = context_->achievements;
-    // In the library's place it is a page like any other: ← back to where it was opened from.
-    const bool back_arrow = achievements != nullptr || sheet.dock > 0;
+    // Only show ← when drilled into Achievements; top-level Szczegóły uses ✕ like Ustawienia.
+    const bool back_arrow = achievements != nullptr;
     drawDesktopSheetFrame(sheet, view, achievements ? std::wstring(tr(L"Osiągnięcia")) : std::wstring(tr(L"Szczegóły")), back_arrow);
     desktopHot({Kind::close}, sheet.close());
     if (back_arrow) desktopHot({Kind::back}, sheet.back());
@@ -224,9 +224,21 @@ void Renderer::drawDesktopDetails() {
             target_->FillRectangle(D2D1::RectF(left, main_y, main_right, main_y + 1), solid_.Get());
             const float label_w = std::min(130.0f, (main_right - left) * 0.32f);
             textLine(tr(label), left, main_y + 18, label_w, desktop_font_.Get(), palette::muted());
+            const int studio = value == &details->developer ? 0 : value == &details->publisher ? 1 : -1;
+            const SheetHit studio_hit{Kind::tile, -1, static_cast<int>(studio == 0 ? DetailsExtra::developer : DetailsExtra::publisher)};
+            const bool over_studio = studio >= 0 && hover(studio_hit) > 0;
+            const auto ink = studio < 0 ? gray(0.9f) : uiAccent(over_studio ? 1.0f : 0.85f);
             const auto m = typeMetrics(desktop_font_.Get());
-            const float hh = paragraph(*value, left + label_w + 12, main_y + 18 - m.baseline + m.cap * 0.5f, main_right - left - label_w - 12,
-                                       desktop_font_.Get(), gray(0.9f), 3);
+            const float val_x = left + label_w + 12, val_w = main_right - left - label_w - 12;
+            const float hh = paragraph(*value, val_x, main_y + 18 - m.baseline + m.cap * 0.5f, val_w, desktop_font_.Get(), ink, 3);
+            if (studio >= 0) {
+                const float tw = std::min(textAdvance(*value, desktop_font_.Get()) + 2, val_w);
+                if (hh < 30) {
+                    brush(over_studio ? uiAccent(0.7f) : gray(1, 0.22f));
+                    target_->FillRectangle(D2D1::RectF(val_x, main_y + 27, val_x + tw, main_y + 28), solid_.Get());
+                }
+                desktopHot(studio_hit, {val_x - 2, main_y + 2, val_x + tw + 2, main_y + std::max(34.0f, hh + 12)});
+            }
             main_y += std::max(36.0f, hh + 14);
         }
     }
@@ -292,10 +304,66 @@ void Renderer::drawDesktopDetails() {
         desktopHot(hit, card);
         side_y = card.bottom + 14;
     }
+    // ProtonDB (Linux): parity with the right pane.
+    if (!view.protondb.empty()) {
+        const SheetHit hit{Kind::tile, -1, static_cast<int>(DetailsExtra::protondb)};
+        const Rect card{side_left, side_y, right, side_y + 52};
+        const bool over = hover(hit) > 0;
+        desktopFill(card, 10, over ? rgb(1, 1, 1, 0.06f) : card_bg);
+        desktopStroke(card, 10, gray(1, 0.05f + 0.08f * (over ? 1.0f : 0.0f)));
+        textLine(view.protondb + L"  \u2197", card.left + 16, middle(card), card.right - card.left - 32, desktop_font_.Get(), uiAccent(over ? 1.0f : 0.88f));
+        desktopHot(hit, card);
+        side_y = card.bottom + 14;
+    }
+    // Hardware verdict ("Czy to u mnie zadziała"): parity with the right pane.
+    if (view.hardware.shown) {
+        const auto& hw = view.hardware;
+        const auto ink = [](int level) { return level == 1 ? rgb(0.36f, 0.80f, 0.46f) : level == 2 ? rgb(0.96f, 0.76f, 0.25f) : level == 3 ? rgb(0.92f, 0.34f, 0.30f) : gray(0.52f); };
+        const SheetHit hit{Kind::tile, -1, static_cast<int>(DetailsExtra::hardware)};
+        const bool over = !hw.loading && hover(hit) > 0;
+        const Rect chip{side_left, side_y, right, side_y + 44};
+        const float mid = middle(chip);
+        desktopFill(chip, 10, over ? rgb(1, 1, 1, 0.065f) : card_bg);
+        desktopStroke(chip, 10, gray(1, 0.05f + 0.08f * (over ? 1.0f : 0.0f)));
+        brush(ink(hw.level));
+        target_->FillEllipse(D2D1::Ellipse(D2D1::Point2F(chip.left + 18, mid), 5.0f, 5.0f), solid_.Get());
+        textLine(hw.summary, chip.left + 34, mid, chip.right - chip.left - 62, desktop_small_font_.Get(), hw.loading ? palette::muted() : gray(0.92f));
+        if (!hw.loading) {
+            const float arrow = chip.right - 18;
+            if (hw.open) { line(arrow - 5, mid + 2, arrow, mid - 3, gray(0.75f), 1.6f); line(arrow, mid - 3, arrow + 5, mid + 2, gray(0.75f), 1.6f); }
+            else desktopGlyph(desktop_ui::glyph::chevron_down, arrow, mid, 9, gray(over ? 0.95f : 0.65f));
+            desktopHot(hit, chip);
+        }
+        side_y = chip.bottom + 10;
+        if (hw.open && !hw.loading) {
+            const float indent = 16, key_width = 64, card_w = right - side_left - 28;
+            for (const auto& row : hw.rows) {
+                brush(ink(row.level));
+                target_->FillEllipse(D2D1::Ellipse(D2D1::Point2F(side_left + 10, side_y + 8), 3.5f, 3.5f), solid_.Get());
+                textLine(row.label, side_left + 10 + indent, side_y + 8, card_w - indent, desktop_small_font_.Get(), gray(0.95f));
+                side_y += 22;
+                const std::pair<const wchar_t*, const std::wstring*> cells[] = {{trKey(L"Masz"), &row.yours}, {trKey(L"Minimum"), &row.minimum}, {trKey(L"Zalecane"), &row.recommended}};
+                for (const auto& [label, value] : cells) {
+                    if (value->empty()) continue;
+                    textLine(tr(label), side_left + 10 + indent, side_y + 8, key_width, desktop_small_font_.Get(), palette::muted());
+                    const auto m = typeMetrics(desktop_small_font_.Get());
+                    const float h = paragraph(*value, side_left + 10 + indent + key_width, side_y + 8 - m.baseline + m.cap * 0.5f, card_w - indent - key_width, desktop_small_font_.Get(), gray(0.82f), 3);
+                    side_y += std::max(18.0f, h + 6);
+                }
+                side_y += 6;
+            }
+            side_y += 6;
+        }
+    }
     float end = std::max(main_y, side_y);
     if (context_->details_media) end = drawDesktopDetailsMedia(left, right, end + 12, view);
     desktop_sheet_height_ = end + s - h.bottom + 12;
     target_->PopAxisAlignedClip();
+    if (const float max_scroll = desktop_sheet_height_ - (p.bottom - h.bottom); max_scroll > 1) {
+        const float track = p.bottom - h.bottom - 16, thumb = std::max(32.0f, track * track / (track + max_scroll));
+        const float ty = h.bottom + 8 + (track - thumb) * std::clamp(s / max_scroll, 0.0f, 1.0f);
+        desktopFill({p.right - 8, ty, p.right - 4, ty + thumb}, 2, gray(1, 0.22f));
+    }
     // "…": the game's menu over the page, as the library's pane opens it.
     if (const auto* menu = context_->desktop_sheet_menu) {
         const auto view_port = desktopViewport();
@@ -387,8 +455,9 @@ void Renderer::drawDesktopAchievementCard(const achievements_ui::State& state) {
     const float w = std::min(600.0f, area.right - area.left - 64), h = std::min(400.0f, area.bottom - area.top - 48);
     const float cx = (area.left + area.right) * 0.5f, cy = (area.top + area.bottom) * 0.5f;
     const Rect c{std::round(cx - w * 0.5f), std::round(cy - h * 0.5f), std::round(cx + w * 0.5f), std::round(cy + h * 0.5f)};
-    desktopFill(c, 14, rgb(0.085f, 0.092f, 0.11f));
-    desktopStroke(c, 14, gray(1, 0.09f));
+    desktopShadow(c, 14, 1.4f);
+    desktopFill(c, 14, desktop_theme::current().card);
+    desktopStroke(c, 14, gray(1, 0.1f));
     desktopHot({Kind::dialog}, c);
     // The icon, larger; the name, state and description beside it.
     const float size = 96;

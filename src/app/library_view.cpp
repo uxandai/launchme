@@ -907,7 +907,8 @@ bool Launcher::libraryClick(float x, float y, bool double_click) {
         library_controls_.action = -1; library_controls_.focus = library_ui::search_button;
         InvalidateRect(hwnd_, nullptr, FALSE); return true;
     }
-    const bool bar = grid_scroll_ < 80 || screen_ == ScreenMode::platform_games || library_controls_.search || library_view::pinnedHeader(libraryView());
+    // Keep top-bar controls reachable regardless of scroll position so mouse users are never trapped.
+    const bool bar = true;
     if (bar) for (const int i : {library_ui::filters_button, library_ui::search_button, library_ui::views_button}) {
         if (i != library_ui::filters_button && screen_ != ScreenMode::library) continue;
         if (layout.button(i).contains(x, y)) { library_controls_.action = -1; library_controls_.focus = i; return libraryAccept(); }

@@ -47,7 +47,7 @@ void Launcher::buildSettingsSearchIndex() {
                 hit.value = row.control == Control::toggle ? row.checked ? std::wstring(tr(L"Włączone")) : std::wstring(tr(L"Wyłączone")) : row.value;
                 settings_hits_.push_back(std::move(hit));
             }
-            if (tile && depth < 2) {
+            if (tile && depth < 3) {
                 settings_state_.selected[category] = static_cast<int>(i);
                 settings_state_.open(row.page, {}, 0, RowRef::of(row));
                 buildSettingsRows();
@@ -65,6 +65,30 @@ void Launcher::buildSettingsSearchIndex() {
         settings_state_.options = settings_state_.editing = false;
         buildSettingsRows();
         walk(category, 0, {}, tr(categories[static_cast<size_t>(category)].title));
+    }
+    // Index ThemeStudio (Dostosuj wygląd) options so searching "tapeta", "szkło", "czcionka", "kolory", etc. finds them.
+    {
+        const int appearance = static_cast<int>(settings_ui::Category::appearance);
+        const std::wstring base_where = std::wstring(tr(categories[static_cast<size_t>(appearance)].title)) + L" › " + tr(L"Dostosuj wygląd");
+        const struct { const wchar_t* title; const wchar_t* desc; const wchar_t* tab; } studio_entries[] = {
+            {L"Tapeta i tło", L"Tapeta, przyciemnienie, siatka na tle, efekt szkła, Wallpaper Engine", L"Tapeta"},
+            {L"Efekt szkła i obramowania paneli", L"Przezroczystość szkła, ramki okien dialogowych i kart", L"Tapeta"},
+            {L"Kafelki i kształt okładek", L"Rozmiar kafli, kształt narożników, poświata okładek, poświata z okładki, odstęp focusu, pojawianie się kafli", L"Kafelki"},
+            {L"Kolory akcentu i przycisków", L"Kolor akcentu interfejsu, kolor przycisków, styl podpowiedzi przycisków", L"Kolory"},
+            {L"Czcionka interfejsu", L"Wybór kroju czcionki trybu TV", L"Czcionki"},
+            {L"Wideo startowe i animacja uruchomienia", L"Film przy starcie, animacja otwierania gry i wyjścia", L"Rozruch"},
+            {L"Widoki bibliotek i opcje układu TV", L"Półki, XMB, Flix, Metro, PSfive, Snitch, pasek kategorii", L"Układ"},
+        };
+        for (const auto& entry : studio_entries) {
+            SettingsHit hit;
+            hit.category = appearance;
+            hit.id = Id::theme_studio;
+            hit.title = tr(entry.title);
+            hit.description = tr(entry.desc);
+            hit.where = base_where + L" › " + tr(entry.tab);
+            hit.value = tr(L"Otwórz");
+            settings_hits_.push_back(std::move(hit));
+        }
     }
     settings_state_ = saved;
     platforms_all_ = platforms_all;

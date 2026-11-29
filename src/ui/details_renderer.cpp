@@ -136,11 +136,20 @@ void Renderer::drawDetails() {
 
     if (facts_width > 0) textLine(facts, facts_x, facts_y, facts_width + 4, menu_font_.Get(), gray(0.86f));
     if (actions.badges) drawModBadges(context_->mod_badges, layout.left(), layout.badgesCenter(actions), layout.right(), settings_body_font_.Get(), 34);
-    // The focused ✕ or cloud says what it is (Tryb TV has no tooltips), above the cards.
-    if (focus && focus->kind == details_layout::Kind::close)
-        textLine(tr(L"Zamknij grę"), layout.left(), layout.cardsTop() - 19, layout.right() - layout.left(), settings_body_font_.Get(), gray(0.86f));
-    else if (focus && focus->kind == details_layout::Kind::cloud && !context_->aurelia_cloud.empty())
-        textLine(context_->aurelia_cloud, layout.left(), layout.cardsTop() - 19, layout.right() - layout.left(), settings_body_font_.Get(), gray(0.86f));
+    // Icon-only buttons explain themselves directly underneath when focused (Gestalt proximity).
+    if (focus) {
+        std::wstring hint_label;
+        if (focus->kind == details_layout::Kind::close) hint_label = tr(L"Zamknij grę");
+        else if (focus->kind == details_layout::Kind::cloud && !context_->aurelia_cloud.empty()) hint_label = context_->aurelia_cloud;
+        else if (focus->kind == details_layout::Kind::favorite) hint_label = context_->detail_favorite ? tr(L"Usuń z ulubionych") : tr(L"Dodaj do ulubionych");
+        else if (focus->kind == details_layout::Kind::more) hint_label = tr(L"Więcej opcji");
+        if (!hint_label.empty()) {
+            const float w = std::min(320.0f, std::ceil(textAdvance(hint_label, settings_body_font_.Get())) + 8);
+            const float cx = (focus->rect.left + focus->rect.right) * 0.5f;
+            const float lx = std::clamp(cx - w * 0.5f, layout.left(), layout.right() - w);
+            textLine(hint_label, lx, layout.cardsTop() - 19, w, settings_body_font_.Get(), gray(0.86f), DWRITE_TEXT_ALIGNMENT_CENTER);
+        }
+    }
 
     // Drawn after the cards: their glass copies the scene without the buttons.
     const auto controls = [&] {
@@ -156,8 +165,7 @@ void Renderer::drawDetails() {
     }
     {
         const auto back = layout.back();
-        brush(buttonInk(focused(-1)));
-        target_->FillEllipse(D2D1::Ellipse(D2D1::Point2F((back.left + back.right) * 0.5f, (back.top + back.bottom) * 0.5f), 3.5f, 3.5f), solid_.Get());
+        drawBackArrow(box(back), buttonInk(focused(-1)));
     }
     if (actions.rating >= 0) {
         const auto r = layout.rating(actions);
@@ -252,12 +260,16 @@ void Renderer::drawDetails() {
     if (cards_shown) {
         const auto r = layout.description(actions);
         card(r, tr(L"Opis"));
-        if (focus && focus->kind == details_layout::Kind::description) { // Focused: lighter, as the other cards (Enter: all of it).
+        if (focus && focus->kind == details_layout::Kind::description) { // Focused: lighter fill plus crisp outline (Enter: all of it).
             auto h = box(focus->rect);
             if (context_->details_glide) { const auto& g = *context_->details_glide; h = D2D1::RectF(g.left, g.top, g.right, g.bottom); }
-            brush(gray(1, 0.12f));
-            target_->FillRoundedRectangle(D2D1::RoundedRect(h, 20, 20), solid_.Get());
+            const auto rr = D2D1::RoundedRect(h, 20, 20);
+            brush(gray(1, 0.14f));
+            target_->FillRoundedRectangle(rr, solid_.Get());
+            brush(gray(0.96f, 0.82f));
+            target_->DrawRoundedRectangle(rr, solid_.Get(), 2.0f);
         }
+        chevron(r, gray(0.8f));
         const auto description = context_->details_loading ? std::wstring(tr(L"Pobieranie opisu gry…")) :
             info && !info->description.empty() ? info->description :
             info && !info->error.empty() ? info->error : std::wstring(tr(L"Opis gry nie jest dostępny."));
@@ -291,8 +303,12 @@ void Renderer::drawDetails() {
         if (!focus || focus->action != action) return;
         auto r = box(focus->rect);
         if (context_->details_glide) { const auto& g = *context_->details_glide; r = D2D1::RectF(g.left, g.top, g.right, g.bottom); }
-        brush(gray(1, 0.12f));
-        target_->FillRoundedRectangle(D2D1::RoundedRect(r, std::min(20.0f, (r.bottom - r.top) * 0.5f), std::min(20.0f, (r.bottom - r.top) * 0.5f)), solid_.Get());
+        const float rad = std::min(20.0f, (r.bottom - r.top) * 0.5f);
+        const auto rr = D2D1::RoundedRect(r, rad, rad);
+        brush(gray(1, 0.14f));
+        target_->FillRoundedRectangle(rr, solid_.Get());
+        brush(gray(0.96f, 0.82f));
+        target_->DrawRoundedRectangle(rr, solid_.Get(), 2.0f);
     };
     // Achievements: unlocked of all, the share and its bar; it opens the list.
     if (cards_shown && actions.achievements >= 0 && info && info->achievements_total) {

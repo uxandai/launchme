@@ -302,9 +302,8 @@ bool Launcher::psfiveDetailsClick(float x, float y) {
     const auto cards = psfiveCards();
     for (size_t i = 0; i < cards.size(); ++i)
         if (const auto r = psfive_details::card(i, view.width, top, left); r.contains(x, y) && r.top >= psfive_details::open_top - 20) {
-            const bool again = psfive_details_ == 0 && psfive_card_ == i;
             psfive_details_ = 0; psfive_card_ = i;
-            if (again) psfiveDetailsAccept(); else { audio_.navigate(); InvalidateRect(hwnd_, nullptr, FALSE); }
+            psfiveDetailsAccept();
             return true;
         }
     for (size_t i = 0; i < psfive_shot_full_urls_.size(); ++i)

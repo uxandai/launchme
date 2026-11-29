@@ -16,10 +16,9 @@ void Renderer::drawAchievements() {
     brush(D2D1::ColorF(0.018f, 0.021f, 0.027f, 1.0f)); // Covers the details beneath completely.
     target_->FillRectangle(D2D1::RectF(0, 0, width, height), solid_.Get());
     const auto back = layout.back();
-    // Back: a glass circle with a dot, white while it has the focus (Up from the first row).
+    // Back: a glass circle with a back arrow, white while it has the focus (Up from the first row).
     const auto circle = backCircle(back.left, back.top, back.right, back.bottom);
-    brush(drawButton(circle, state.selected < 0 ? 1.0f : 0.0f, 1, false));
-    target_->FillEllipse(D2D1::Ellipse(D2D1::Point2F((circle.left + circle.right) * 0.5f, (back.top + back.bottom) * 0.5f), 3.5f, 3.5f), solid_.Get());
+    drawBackArrow(circle, drawButton(circle, state.selected < 0 ? 1.0f : 0.0f, 1, false));
     const float left = layout.left(), right = layout.right();
     textLine(tr(L"Osiągnięcia"), back.right + 22, (back.top + back.bottom) * 0.5f, right - back.right - 22, settings_heading_font_.Get(), gray(0.96f));
     // Game, count and progress.
@@ -93,15 +92,17 @@ void Renderer::drawAchievementCard(const achievements_ui::State& state, const ac
     brush(D2D1::ColorF(0, 0, 0, 0.62f));
     target_->FillRectangle(D2D1::RectF(0, 0, width, height), solid_.Get());
     const auto c = layout.card();
+    tvModalShadow(box(c), 22);
     brush(D2D1::ColorF(0.055f, 0.062f, 0.078f, 0.98f));
-    target_->FillRoundedRectangle(D2D1::RoundedRect(box(c), 24, 24), solid_.Get());
-    brush(gray(1, 0.08f));
-    target_->DrawRoundedRectangle(D2D1::RoundedRect(box(c), 24, 24), solid_.Get(), 1);
+    target_->FillRoundedRectangle(D2D1::RoundedRect(box(c), 22, 22), solid_.Get());
+    if (panel_borders_) {
+        brush(gray(1, 0.16f));
+        target_->DrawRoundedRectangle(D2D1::RoundedRect(box(c), 22, 22), solid_.Get(), 1);
+    }
     // Back: the card's only button, so it has the focus (Enter/A and Back both press it).
     const auto back = layout.cardBack();
     const auto circle = backCircle(back.left, back.top, back.right, back.bottom);
-    brush(drawButton(circle, 1.0f, 1, false));
-    target_->FillEllipse(D2D1::Ellipse(D2D1::Point2F((circle.left + circle.right) * 0.5f, (back.top + back.bottom) * 0.5f), 3.5f, 3.5f), solid_.Get());
+    drawBackArrow(circle, drawButton(circle, 1.0f, 1, false));
     // Where it is in the list, and whose it is.
     std::wstring where = std::to_wstring(index + 1) + L" / " + std::to_wstring(state.items.size());
     if (!state.source.empty()) where = state.source + L"  ·  " + where;

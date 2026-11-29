@@ -146,7 +146,7 @@ struct Layout {
         for (int i = 0; i < std::min(count, placeCapacity()); ++i) if (place(i).contains(x, y)) return i;
         return -1;
     }
-    settings_ui::Rect back() const { return base().backBar(); }
+    settings_ui::Rect back() const { return base().backButton(); }
     // Bottom bar, right-aligned: the last button sits at the content's right edge.
     settings_ui::Rect button(int index, int count) const {
         const auto bar = base().backBar();

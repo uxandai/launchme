@@ -248,13 +248,13 @@ void Renderer::drawDesktop() {
     companion_bubble_ = {};
     brush(app_bg);
     target_->FillRectangle(D2D1::RectF(0, 0, viewport_.width, viewport_.height), solid_.Get());
-    // The selected game's colours as a faint glow behind the grid, as the TV mode's backgrounds.
+    // The selected game's colours as a smooth optical glow behind the grid, as the TV mode's backgrounds.
     if (selected_ < heroes_.size() && heroes_[selected_].bitmap)
-        if (auto* tint = blurredArt(heroes_[selected_])) {
+        if (auto* tint = artGlow(heroes_[selected_])) {
             const auto m = layout.main();
-            target_->DrawBitmap(tint, D2D1::RectF(m.left - 60, m.top - 60, m.right + 60, m.top + (m.bottom - m.top) * 0.7f), 0.11f,
+            target_->DrawBitmap(tint, D2D1::RectF(m.left - 120, m.top - 120, m.right + 120, m.top + (m.bottom - m.top) * 0.78f), 0.18f,
                                 D2D1_BITMAP_INTERPOLATION_MODE_LINEAR);
-            if (auto* fade = desktopGradient(desktop_hero_fade_, rgb(app_bg.r, app_bg.g, app_bg.b, 0), app_bg, m.top + 120, m.top + (m.bottom - m.top) * 0.7f))
+            if (auto* fade = desktopGradient(desktop_hero_fade_, rgb(app_bg.r, app_bg.g, app_bg.b, 0), app_bg, m.top + 100, m.top + (m.bottom - m.top) * 0.72f))
                 target_->FillRectangle(D2D1::RectF(m.left, m.top, m.right, m.bottom), fade);
         }
     // No screen transition here: back from a dialog or page, the library is simply there again (the

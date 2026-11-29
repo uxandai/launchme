@@ -33,7 +33,6 @@ void Renderer::drawDesktopTitlebar(const Layout& layout, const View& view) {
         target_->DrawRoundedRectangle(D2D1::RoundedRect(frame, 2.5f, 2.5f), solid_.Get(), 1.4f);
         const float column = 6.0f - 2.5f * view.sidebar_narrow; // Narrower with the sidebar.
         target_->FillRectangle(D2D1::RectF(frame.left + 2.5f, frame.top + 2.5f, frame.left + 2.5f + column, frame.bottom - 2.5f), solid_.Get());
-        if (view.keyboard && view.hover.target == Target::sidebar_toggle) desktopFocusRing(toggle, 8);
     }
     const float narrow = std::clamp(view.sidebar_narrow, 0.0f, 1.0f);
     if (narrow < 1) drawLaunchmeLogo(layout.logoLeft(), cy, desktop_ui::logo_height, palette::text(ink_alpha * (1 - narrow)));
@@ -45,17 +44,17 @@ void Renderer::drawDesktopTitlebar(const Layout& layout, const View& view) {
     if (view.search_focus) desktopStroke(inflate(search, 1), 10, uiAccent(0.9f), 1.5f);
     else desktopStroke(search, 9, gray(1, search_hover ? 0.14f : 0.08f));
     desktopGlyph(glyph::search, search.left + 18, cy, 14, palette::muted(ink_alpha));
-    const float text_left = search.left + 36, text_right = search.right - (view.query.empty() ? 70 : 36);
+    const float text_left = search.left + 36, text_right = search.right - (view.query.empty() ? 104 : 36);
     const auto metrics = typeMetrics(desktop_font_.Get());
     const float text_top = cy - metrics.line * 0.5f;
     if (view.query.empty()) {
         textLine(tr(L"Szukaj w bibliotece"), text_left, cy, text_right - text_left, desktop_font_.Get(), palette::muted(0.85f * ink_alpha));
         if (view.search_focus && view.caret_on) text(L"│", text_left - 1, text_top, 8, metrics.line, desktop_font_.Get(), palette::text());
         else if (!view.search_focus) {
-            const Rect key{search.right - 62, cy - 10, search.right - 10, cy + 10};
+            const Rect key{search.right - 96, cy - 10, search.right - 10, cy + 10};
             desktopStroke(key, 5, gray(1, 0.12f));
-            // Ctrl+F types here (Ctrl+K opens the quick search over everything).
-            textLine(L"Ctrl+F", key.left, cy, key.right - key.left, desktop_small_font_.Get(), palette::muted(ink_alpha), DWRITE_TEXT_ALIGNMENT_CENTER);
+            // Ctrl+F filters the library; Ctrl+K opens global command/quick search.
+            textLine(L"Ctrl+F / K", key.left, cy, key.right - key.left, desktop_small_font_.Get(), palette::muted(ink_alpha), DWRITE_TEXT_ALIGNMENT_CENTER);
         }
     } else {
         if (view.search_focus) desktopSelection(view.query, text_left, cy, text_right - text_left, desktop_font_.Get());
@@ -285,6 +284,11 @@ void Renderer::drawDesktopSidebar(const Layout& layout, const View& view) {
     };
     if (view.sidebar_scroll > 1) fade(desktop_fade_top_, top, top + 18);
     if (view.sidebar_scroll < max_scroll - 1) fade(desktop_fade_bottom_, bottom, bottom - 18);
+    if (max_scroll > 1 && view.sidebar_narrow < 0.5f) {
+        const float h = bottom - top, thumb = std::max(28.0f, h * h / (h + max_scroll));
+        const float ty = top + (h - thumb) * std::clamp(view.sidebar_scroll / max_scroll, 0.0f, 1.0f);
+        desktopFill({side.right - 5, ty, side.right - 2, ty + thumb}, 1.5f, gray(1, 0.18f));
+    }
     drawDesktopStart(layout, view);
     drawDesktopCompanion(layout, view);
 }

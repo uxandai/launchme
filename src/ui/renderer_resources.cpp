@@ -362,10 +362,10 @@ void Renderer::discardTarget() {
     platform_aura_.Reset();
     platform_aura_name_.clear();
     // gray_failed may come from the lost target: the new one tries again.
-    for (auto& cover : covers_) { cover.bitmap.Reset(); cover.brush.Reset(); cover.gray_bitmap.Reset(); cover.gray_brush.Reset(); cover.gray_failed = false; cover.blurred.Reset(); cover.blurred_source.Reset(); cover.desaturated.Reset(); cover.desaturated_source.Reset(); }
+    for (auto& cover : covers_) { cover.bitmap.Reset(); cover.brush.Reset(); cover.gray_bitmap.Reset(); cover.gray_brush.Reset(); cover.gray_failed = false; cover.blurred.Reset(); cover.blurred_source.Reset(); cover.desaturated.Reset(); cover.desaturated_source.Reset(); cover.glow.Reset(); cover.glow_source.Reset(); }
     for (auto& logo : logos_) { logo.bitmap.Reset(); logo.brush.Reset(); }
-    for (auto& hero : heroes_) { hero.bitmap.Reset(); hero.brush.Reset(); hero.blurred.Reset(); hero.blurred_source.Reset(); hero.desaturated.Reset(); hero.desaturated_source.Reset(); }
-    for (auto& poster : posters_) { poster.bitmap.Reset(); poster.brush.Reset(); poster.gray_bitmap.Reset(); poster.gray_brush.Reset(); poster.gray_failed = false; poster.blurred.Reset(); poster.blurred_source.Reset(); poster.desaturated.Reset(); poster.desaturated_source.Reset(); }
+    for (auto& hero : heroes_) { hero.bitmap.Reset(); hero.brush.Reset(); hero.blurred.Reset(); hero.blurred_source.Reset(); hero.desaturated.Reset(); hero.desaturated_source.Reset(); hero.glow.Reset(); hero.glow_source.Reset(); }
+    for (auto& poster : posters_) { poster.bitmap.Reset(); poster.brush.Reset(); poster.gray_bitmap.Reset(); poster.gray_brush.Reset(); poster.gray_failed = false; poster.blurred.Reset(); poster.blurred_source.Reset(); poster.desaturated.Reset(); poster.desaturated_source.Reset(); poster.glow.Reset(); poster.glow_source.Reset(); }
     for (auto& disc : discs_) { disc.bitmap.Reset(); disc.brush.Reset(); disc.gray_bitmap.Reset(); disc.gray_brush.Reset(); disc.gray_failed = false; }
     for (auto* image : {&case_back_, &case_side_}) { image->bitmap.Reset(); image->brush.Reset(); image->gray_bitmap.Reset(); image->gray_brush.Reset(); image->gray_failed = false; }
     for (auto& page : manual_pages_) { page.bitmap.Reset(); page.brush.Reset(); }
@@ -519,7 +519,7 @@ void Renderer::upload(Cover& cover, bool reveal) {
     cover.bitmap = std::move(bitmap);
     if (replacing) {
         cover.brush.Reset(); cover.gray_bitmap.Reset(); cover.gray_brush.Reset(); cover.gray_failed = false;
-        cover.blurred.Reset(); cover.blurred_source.Reset(); cover.desaturated.Reset(); cover.desaturated_source.Reset();
+        cover.blurred.Reset(); cover.blurred_source.Reset(); cover.desaturated.Reset(); cover.desaturated_source.Reset(); cover.glow.Reset(); cover.glow_source.Reset();
         reveal = false;
     }
     if (!cover.hero && !cover.logo) cover.accent = color(image.accent[0], image.accent[1], image.accent[2]);

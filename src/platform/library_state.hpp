@@ -22,8 +22,9 @@ struct LibraryBookmark {
     bool operator==(const LibraryBookmark&) const = default;
 };
 // A game's switches in Opcje uruchamiania: its launches logged (logs/games/<slug>), HDR on while it runs (Windows),
-// Aurelia's own output of its launches and syncs logged (<time>.aurelia.log beside them).
-namespace launch_flag { inline constexpr unsigned log = 1, hdr = 2, aurelia_log = 4, all = log | hdr | aurelia_log; }
+// Aurelia's own output of its launches and syncs logged (<time>.aurelia.log beside them), and suspending the game
+// when its bound NFC card is removed (requires Quick Resume).
+namespace launch_flag { inline constexpr unsigned log = 1, hdr = 2, aurelia_log = 4, nfc_suspend = 8, all = log | hdr | aurelia_log | nfc_suspend; }
 struct LibraryState {
     std::optional<LibraryBookmark> bookmark;
     std::map<std::string, library_view::Options> options;
@@ -66,6 +67,9 @@ struct LibraryState {
     // Opcje uruchamiania → Mody: the folder a game's mods go into when it is not its program's own, by
     // gameKey (src/library/game_mods.hpp). Row: mod-folder "<key>" "<folder>".
     std::map<std::string, std::wstring> mod_folders;
+    // Opcje uruchamiania → NFC: physical NFC tag UID ("04:A2:...") mapped to gameKey (src/app/nfc.cpp).
+    // Row: nfc-tag "<uid>" "<key>".
+    std::map<std::string, std::string> nfc_tags;
     // Usuń z ostatnio granych, by gameKey: the game stays out of the recent rows until it is played
     // after this time (Steam's own play dates are never touched). Row: recent-hidden "<key>" <time>.
     std::map<std::string, uint64_t> recent_hidden;

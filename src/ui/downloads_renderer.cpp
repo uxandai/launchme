@@ -42,8 +42,7 @@ void Renderer::drawDownloads() {
     const auto back = layout.back();
     drawButtonGlass(box(back), 1, false);
     if (on_back) drawButtonFocus(glide(back));
-    brush(buttonInk(on_back ? 1.0f : 0.0f));
-    target_->FillEllipse(D2D1::Ellipse(D2D1::Point2F((back.left + back.right) * 0.5f, (back.top + back.bottom) * 0.5f), 3.5f, 3.5f), solid_.Get());
+    drawBackArrow(box(back), buttonInk(on_back ? 1.0f : 0.0f));
     textLine(tr(L"Pobierania"), back.right + 26, (back.top + back.bottom) * 0.5f, layout.right() - back.right - 26, settings_heading_font_.Get(), gray(0.96f));
     if (!count) {
         // Nothing downloading: a sad little cloud and one line, centred in the space under the heading.

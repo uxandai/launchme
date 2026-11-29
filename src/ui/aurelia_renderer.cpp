@@ -27,19 +27,19 @@ void Renderer::drawAurelia() {
     // As Tryb TV's other dialogs (Opcje uruchamiania, Edytuj metadane): the dim, the panel and their entrance
     // and exit (ViewContext::aurelia_motion), cards for the rows, glass buttons and one white ring that springs
     // to the focused item (ViewContext::aurelia_glide).
-    dialogScrim(gray(0, 0.80f));
+    dialogScrim(gray(0, 0.72f));
     const DialogMotion motion(*this, p);
     const auto shape = D2D1::RoundedRect(box(p), 22, 22);
-    brush(gray(0.07f)); target_->FillRoundedRectangle(shape, solid_.Get());
-    if (panel_borders_) { brush(gray(1, 0.16f)); target_->DrawRoundedRectangle(shape, solid_.Get()); }
+    tvModalShadow(box(p), 22);
+    glassFill(glassPanel(shape), gray(0.055f, 0.94f));
+    if (panel_borders_) { brush(gray(1, 0.16f)); target_->DrawRoundedRectangle(shape, solid_.Get(), 1.0f); }
     std::optional<Rect> ring;
     float ring_radius = 0;
     const auto focusOn = [&](Rect r, float radius) { ring = r; ring_radius = radius; };
     const auto drawRing = [&] { if (ring) tvFocusRing(*ring, ring_radius, context_->aurelia_glide); };
-    // Back (a glass circle with a dot) and the heading, the game beneath.
+    // Back (a glass circle with a back arrow) and the heading, the game beneath.
     const auto back = layout.back();
-    brush(drawButton(box(back), 0, 1, false, s.hover == -1));
-    target_->FillEllipse(D2D1::Ellipse(D2D1::Point2F((back.left + back.right) * 0.5f, middle(back)), 3, 3), solid_.Get());
+    drawBackArrow(box(back), drawButton(box(back), 0, 1, false, s.hover == -1));
     if (s.back_focus && !s.confirmation) focusOn(back, (back.bottom - back.top) * 0.5f);
     const float title_left = back.right + 20;
     textGroup(s.confirmation ? s.confirmation->title : s.title, s.confirmation ? std::wstring{} : s.subtitle, title_left, middle(back),

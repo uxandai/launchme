@@ -151,8 +151,25 @@ void Launcher::updateRunningCandidates() {
         if (key.empty() || !listed.insert(key).second) return;
         candidates.push_back(game); keys.push_back(std::move(key));
     };
-    for (const auto& game : public_library_) add(game);
-    for (const auto& game : private_category_.games) add(game);
+    // Guide also recognizes an emulator's window by the ROM it runs (findWindowGame); the
+    // running-game scan keeps leaving ROMs out (each one would rescan every emulator).
+    std::vector<Game> roms;
+    std::vector<std::pair<std::string, std::filesystem::path>> rom_ids;
+    const auto addRom = [&](const Game& game) {
+        if (!isGame(game) || !game.installed || game.kind != GameKind::nonsteam || game.rom.empty()) return;
+        auto key = gameKey(game);
+        if (key.empty() || !listed.insert(key).second) return;
+        roms.push_back(game); rom_ids.emplace_back(std::move(key), game.rom);
+    };
+    for (const auto* games : {&public_library_, &private_category_.games})
+        for (const auto& game : *games) { add(game); addRom(game); }
+    const bool roms_changed = rom_ids != overlay_rom_ids_;
+    if (roms_changed) overlay_rom_ids_ = std::move(rom_ids);
+    const auto updateOverlay = [&] {
+        auto all = candidates;
+        all.insert(all.end(), std::make_move_iterator(roms.begin()), std::make_move_iterator(roms.end()));
+        overlay_monitor_.candidates(all);
+    };
     std::lock_guard lock(running_scan_->mutex);
     // An unchanged ID can point to a moved/edited installation. The snapshot
     // also supplies names/privacy/account data when an external game is adopted.
@@ -163,9 +180,12 @@ void Launcher::updateRunningCandidates() {
             a.name == b.name && a.visibility == b.visibility && a.account_id == b.account_id;
     };
     if (keys == running_candidate_keys_ && std::equal(candidates.begin(), candidates.end(),
-        running_scan_->candidates.begin(), running_scan_->candidates.end(), same)) return;
+        running_scan_->candidates.begin(), running_scan_->candidates.end(), same)) {
+        if (roms_changed) updateOverlay();
+        return;
+    }
     running_candidate_keys_ = std::move(keys);
-    overlay_monitor_.candidates(candidates);
+    updateOverlay();
     running_scan_->candidates = std::move(candidates);
     if (!++running_scan_->version) ++running_scan_->version; // 0 means "no library yet".
     running_version_ = running_scan_->version;

@@ -41,13 +41,64 @@ void Launcher::inputHints(ViewContext& context) const {
     if (!settings_.input_hints || closing_ || tour_.open || screensaverActive() || launchAnimationActive() || pending_launch_) return;
     // Keep the corner clear until the bottom bar has finished sliding away, too.
     if (quick_open_ || quick_progress_ > 0.003f) return;
-    if (topModal() == Modal::game_case && !keyboard_.open) { gameCaseHints(context); return; }
-    if (topModal() != Modal::none || keyboard_.open || color_editor_.open || cropOpen() || artworkOpen() || achievementsOpen()) return;
+    if (desktop_mode_) return;
     const bool pad = pad_input_ && pad_connected_;
     context.hint_device = hintDevice();
     auto& hints = context.hints;
     const auto add = [&](HintButton button, std::wstring label) { hints.push_back({button, std::move(label)}); };
     const auto selectAndClose = [&] { add(HintButton::accept, tr(L"Wybierz")); add(HintButton::back, tr(L"Zamknij")); };
+    if (keyboard_.open) {
+        add(HintButton::accept, tr(L"Wpisz"));
+        if (pad) {
+            add(HintButton::back, tr(L"Usuń"));
+            add(HintButton::menu, tr(L"Spacja"));
+            add(HintButton::drawer, tr(L"Gotowe"));
+            add(HintButton::search, tr(L"Zamknij"));
+        } else add(HintButton::back, tr(L"Zamknij"));
+        return;
+    }
+    if (color_editor_.open) {
+        add(HintButton::accept, tr(L"Zapisz"));
+        add(HintButton::back, tr(L"Anuluj"));
+        return;
+    }
+    const auto modal = topModal();
+    if (modal == Modal::game_case) { gameCaseHints(context); return; }
+    if (modal == Modal::exit_prompt || modal == Modal::power_menu) {
+        add(HintButton::accept, tr(L"Wybierz"));
+        add(HintButton::back, tr(L"Anuluj"));
+        return;
+    }
+    if (modal == Modal::file_browser) {
+        add(HintButton::accept, tr(L"Wybierz"));
+        if (pad) {
+            if (file_browser_.request.mode == file_browser::Mode::folder) add(HintButton::search, tr(L"Ten folder"));
+            add(HintButton::menu, tr(L"Ukryte"));
+            add(HintButton::shoulders, tr(L"Strona"));
+            add(HintButton::back, tr(L"Wyżej"));
+        } else add(HintButton::back, tr(L"Zamknij"));
+        return;
+    }
+    if (modal == Modal::custom_editor || modal == Modal::metadata) {
+        add(HintButton::accept, tr(L"Wybierz"));
+        if (pad) {
+            if (modal == Modal::custom_editor) add(HintButton::shoulders, tr(L"Zakładki"));
+            add(HintButton::search, tr(L"Klawiatura"));
+        }
+        add(HintButton::back, tr(L"Anuluj"));
+        return;
+    }
+    if (modal == Modal::library_dialog || modal == Modal::identify || modal == Modal::gog_install || modal == Modal::bulk_covers || modal == Modal::aurelia) {
+        add(HintButton::accept, tr(L"Wybierz"));
+        add(HintButton::back, tr(L"Zamknij"));
+        return;
+    }
+    if (modal == Modal::whats_new) {
+        add(HintButton::accept, L"OK");
+        add(HintButton::back, tr(L"Zamknij"));
+        return;
+    }
+    if (modal != Modal::none || cropOpen() || artworkOpen() || achievementsOpen()) return;
     if (friendChatOpen()) { // A friend's conversation: Enter sends, Back returns to the list.
         const auto& chat = friend_chat_;
         if (chat.back_focus) add(HintButton::accept, tr(L"Wstecz"));
@@ -152,7 +203,7 @@ void Launcher::inputHints(ViewContext& context) const {
         if (row && row->control == settings_ui::Control::sources && !row->tiles.empty() &&
             row->tiles[std::clamp(settings_state_.tile, 0, static_cast<int>(row->tiles.size()) - 1)].level >= 0)
             add(HintButton::shoulders, tr(L"Głośność")); // The focused source's volume, LB/RB or PgUp/PgDn.
-        if (!settings_state_.at(settings_ui::Page::settings_search)) hints.push_back({HintButton::search, tr(L"Szukaj"), L"F3"});
+        if (!settings_state_.at(settings_ui::Page::settings_search)) hints.push_back({HintButton::menu, tr(L"Szukaj"), L"F3"});
         add(HintButton::back, tr(L"Wstecz"));
         return;
     }
@@ -166,7 +217,9 @@ void Launcher::inputHints(ViewContext& context) const {
         add(HintButton::back, tr(L"Wstecz"));
         return;
     case ScreenMode::devices:
-        add(HintButton::accept, tr(L"Wybierz")); add(HintButton::back, tr(L"Wstecz"));
+        add(HintButton::accept, tr(L"Wybierz"));
+        if (device_state_.panel == devices::Panel::audio) add(HintButton::shoulders, tr(L"Kolumna"));
+        add(HintButton::back, tr(L"Wstecz"));
         return;
     case ScreenMode::downloads:
         if (!downloads_state_.back && !downloads_games_.empty()) add(HintButton::accept, tr(L"Otwórz"));
@@ -199,11 +252,11 @@ void Launcher::inputHints(ViewContext& context) const {
             if (psfive_action_ == 0) { add(HintButton::accept, actionLabel(cards_[selected_].game)); if (pad) add(HintButton::menu, tr(L"Menu gry")); }
             else add(HintButton::accept, tr(L"Menu gry"));
         } else play();
-        if (pad) add(HintButton::search, tr(L"Szukaj"));
+        add(HintButton::search, tr(L"Szukaj"));
         // LB/RB, Page Up/Down: Metro's pages, the categories everywhere else (Snitch has none).
         if (metroActive()) add(HintButton::shoulders, tr(L"Strony"));
         else if (!snitchActive() && categories_.size() > 1 && !cards_.empty()) add(HintButton::shoulders, tr(L"Kategorie"));
-        add(HintButton::drawer, tr(L"Pulpit"));
+        add(HintButton::drawer, tr(L"Widżety"));
         add(HintButton::home, tr(L"Menu"));
         return;
     default:

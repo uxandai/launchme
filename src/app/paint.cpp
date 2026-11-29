@@ -254,7 +254,10 @@ void Launcher::paint(bool overlay) {
     if (quick_open_ || quick_progress_ > 0.003f || snitchActive()) context.downloads_moving = downloadsMoving(); // The bar's Pobierania count.
     context.settings_save_failed = settings_save_failed_;
     context.secret_length = settings_secret_input_.size();
-    if (editingSecret() && settings_rows_[settings_state_.row()].control == settings_ui::Control::text) context.settings_text = settings_secret_input_;
+    if (editingSecret() && settings_rows_[settings_state_.row()].control == settings_ui::Control::text) {
+        context.settings_text = settings_secret_input_;
+        context.settings_text_caret = std::min(settings_secret_caret_, settings_secret_input_.size());
+    }
     context.secret_selected = settings_secret_selected_;
     context.secret_cancel = settings_secret_cancel_;
     context.secret_browse = settings_secret_browse_;
@@ -342,7 +345,6 @@ void Launcher::paint(bool overlay) {
     context.menu_selected = menu_selected_;
     const auto menu_rows = menuRows();
     context.menu_rows = menu_rows;
-    if (menu_rows.emulator && selected_ < cards_.size()) context.menu_emulator = gameEmulatorLabel(cards_[selected_].game);
     context.menu_detail_options = menu_rows.detail_options;
     context.menu_folder = menu_rows.folder;
     context.menu_exclude = menu_rows.exclude;
@@ -416,6 +418,7 @@ void Launcher::paint(bool overlay) {
         context.prompt_labels = {std::wstring(tr(L"Usuń")), std::wstring(tr(L"Usuń wszystkie")), std::wstring(tr(L"Anuluj"))};
         context.prompt_body = tr(L"Gry zostają w bibliotece; znika tylko wpis z listy ostatnich wyszukiwań.");
         context.prompt_danger = true;
+        context.prompt_danger_mask = 0x03; // Both "Usuń" and "Usuń wszystkie" are destructive.
     }
     if (exit_prompt_ && prompt_kind_ == PromptKind::exclude) {
         context.prompt_question = std::wstring(tr(L"Wykluczyć grę?")) + L" " + exclude_game_.name;
@@ -470,7 +473,8 @@ void Launcher::paint(bool overlay) {
             }
         }
         for (const auto item : hud_menu_ ? std::vector<power_menu::Item>{} : power_items_) {
-            context.power_labels.emplace_back(power_menu::label(item, desktop_mode_));
+            const std::wstring base_label = power_menu::label(item, desktop_mode_);
+            context.power_labels.emplace_back(power_confirm_ == item ? std::wstring(tr(L"Potwierdź: ")) + base_label : base_label);
             context.power_danger.push_back(power_menu::danger(item));
             context.power_icons.push_back(power_menu::icon(item));
         }
@@ -884,6 +888,10 @@ void Launcher::paint(bool overlay) {
     }
     if (sheet) {
         desktopSheetView(sheet_view);
+        if (screen_ == ScreenMode::details && !cards_.empty()) {
+            sheet_view.protondb = protonDbLabel(cards_[0].game);
+            hardwareView(cards_[0].game, sheet_view.hardware);
+        }
         context.desktop_sheet = &sheet_view;
         if (desktop_menu_ && screen_ == ScreenMode::details) context.desktop_sheet_menu = &*desktop_menu_;
         context.hints.clear();

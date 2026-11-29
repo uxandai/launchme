@@ -27,7 +27,7 @@ namespace glyph {
 inline constexpr wchar_t library = 0xE8F1, history = 0xE81C, star = 0xE734, star_fill = 0xE735, game = 0xE7FC, profile = 0xE77B, list = 0xE8FD,
     hide = 0xED1A, view = 0xE890, shop = 0xE719, folder = 0xE8B7, folder_open = 0xE838, settings = 0xE713,
     download = 0xE896, tv = 0xE7F4, people = 0xE716, search = 0xE721, close = 0xE711, sort = 0xE8CB, check = 0xE73E,
-    add = 0xE710, chevron_down = 0xE70D, chevron_right = 0xE76C, chevron_left = 0xE76B, play = 0xE768, pause = 0xE769, more = 0xE712,
+    add = 0xE710, chevron_up = 0xE70E, chevron_down = 0xE70D, chevron_right = 0xE76C, chevron_left = 0xE76B, play = 0xE768, pause = 0xE769, more = 0xE712,
     info = 0xE946, picture = 0xE8B9, refresh = 0xE72C, edit = 0xE70F, remove = 0xE74D, open = 0xE8A7, tag = 0xE8EC,
     minimize = 0xE921, maximize = 0xE922, restore = 0xE923, window_close = 0xE8BB, power = 0xE7E8, sync = 0xE895,
     stop = 0xE71A, copy = 0xE8C8, filter = 0xE71C,
@@ -44,8 +44,8 @@ inline constexpr int group_count = 7;
 inline constexpr const char* group_names[group_count] = {"library", "recent", "platforms", "emulation", "collections", "publishers", "developers"};
 inline bool studioGroup(Group group) { return group == Group::publishers || group == Group::developers; }
 inline bool foldedByDefault(Group group) { return group != Group::library && group != Group::recent; }
-// Biblioteka, Platformy and Emulacja: a cog on the heading opens their place in Ustawienia.
-inline bool settingsGroup(Group group) { return group == Group::library || group == Group::platforms || group == Group::emulation; }
+// Platformy and Emulacja: a cog on the heading opens their place in Ustawienia (Ustawienia itself is already under Biblioteka).
+inline bool settingsGroup(Group group) { return group == Group::platforms || group == Group::emulation; }
 // friends, profile: Znajomi (the drawer's list) and Profil (a page in the library's place); game: a
 // recent game's shortcut. These three are not sections: a click acts, the grid stays as it is.
 // friends … store: Biblioteka's entries that act (a drawer, a page in the library's place) instead of listing games.
@@ -98,10 +98,12 @@ inline std::vector<Row> layoutRows(const std::vector<Entry>& entries, const std:
         if (!narrow) {
             rows.push_back({true, group, -1, y, heading_h});
             y += heading_h;
-            if (collapsed[g]) continue;
+            if (collapsed[g] && group != Group::library) continue;
         }
         for (int i = 0; i < static_cast<int>(entries.size()); ++i) {
             if (entries[i].group != group) continue;
+            // Folding BIBLIOTEKA hides only library sections (Wszystkie/Ulubione/Ukryte), never app navigation (Ustawienia, Pobierania…).
+            if (!narrow && group == Group::library && collapsed[g] && !actionEntry(entries[i].kind)) continue;
             const float h = entries[i].kind == EntryKind::game ? recent_row_h : row_h;
             // Biblioteka: Znajomi, Profil… are not parts of the library: a line sets them apart from Wszystkie/Ulubione/Ukryte.
             const bool divided = group == Group::library && actionEntry(entries[i].kind) && !rows.empty() && !rows.back().heading &&
@@ -121,7 +123,7 @@ enum class Action {
     none, play, suspend, close_game, details, favorite, collections, collection_toggle, collection_new, collection_manage,
     versions, artwork, retry_art, missing_art, identify, folder, hide, exclude, plugin, sort, section_rename, section_games,
     section_options, section_delete, section_up, section_down, section_tv, section_hide, clear_marks, select_all, store_page, downloads, metadata, companion_change, companion_mind,
-    companion_settings, uninstall, launch_options, aurelia, steam_account, emulator, remove_game,
+    companion_settings, uninstall, launch_options, aurelia, steam_account, remove_game,
     compat_options, // Linux: the game's Proton / Wine options (Launcher::openGameCompatSettings).
     shortcuts,      // Skróty ▸: the game's shortcuts outside Launchme (Launcher::setGameShortcut).
     shortcut_toggle, // One of them (value: ShortcutPlace), checked when it exists.
@@ -228,7 +230,7 @@ struct Hit {
     bool operator==(const Hit&) const = default;
 };
 // more: "…", the menu of the rest (Widżety, Glance, Tarot, Sklep).
-enum class Tool { glance, companion, store, friends, downloads, tv, settings, tarot, update, more }; // update: a newer Launchme waits.
+enum class Tool { glance, companion, store, friends, downloads, tv, settings, tarot, power, update, more }; // update: a newer Launchme waits.
 
 // ---- What the renderer draws -------------------------------------------------------------------
 
@@ -328,6 +330,8 @@ struct MetaView {
     bool selected = false;                       // Ctrl+A: typing replaces the field.
     int hover = -1;
     bool overridden = false;                     // Przywróć automatyczne has something to undo.
+    bool confirm_restore = false;                // Pressed once; the second press restores defaults.
+    std::wstring error;                          // Inline validation error (e.g. invalid playtime).
     bool identify = false;                       // The databases identify it (not Steam's own games: their AppID does).
     bool pad = false;                            // Tryb TV: its look and measures, the pad's hint under the heading.
     meta_find::State find;                       // Identyfikuj grę: its pane, in place of the fields while open.
@@ -563,14 +567,17 @@ struct Layout {
 
     // The section's heading with its controls; narrow, they move to a second line.
     float mainWidth() const { return gridEdge() - sidebarRight(); }
-    bool compactHeader() const { return mainWidth() < 700; }
+    bool compactHeader() const { return mainWidth() < 820; }
     float headerHeight() const { return compactHeader() ? 112 : 76; }
     float headerTitleY() const { return title_h + 38; }
     float controlsY() const { return compactHeader() ? title_h + 82 : headerTitleY(); }
     // The poster size (none in the list: its rows have one height).
-    Rect sizeSlider() const { const float r = main().right - grid_pad, y = controlsY(); return list ? Rect{r + 18, y - 14, r + 18, y + 14} : Rect{r - 104, y - 14, r, y + 14}; }
-    Rect installedChip() const { const auto s = sizeSlider(); return {s.left - 18 - 136, s.top - 2, s.left - 18, s.bottom + 2}; }
-    Rect sortButton() const { const auto c = installedChip(); return {c.left - 8 - 176, c.top, c.left - 8, c.bottom}; }
+    float sliderWidth() const { return mainWidth() < 580 ? 78.0f : 104.0f; }
+    float filtersWidth() const { return mainWidth() < 580 ? 118.0f : 136.0f; }
+    float sortWidth() const { return mainWidth() < 580 ? 150.0f : 176.0f; }
+    Rect sizeSlider() const { const float r = main().right - grid_pad, y = controlsY(); return list ? Rect{r + 14, y - 14, r + 14, y + 14} : Rect{r - sliderWidth(), y - 14, r, y + 14}; }
+    Rect installedChip() const { const auto s = sizeSlider(); const float gap = mainWidth() < 580 ? 12.0f : 18.0f; return {s.left - gap - filtersWidth(), s.top - 2, s.left - gap, s.bottom + 2}; }
+    Rect sortButton() const { const auto c = installedChip(); return {c.left - 8 - sortWidth(), c.top, c.left - 8, c.bottom}; }
     // The cells' shape: a glyph and its chevron; with room, "Widok: Plakaty" between them.
     bool viewLabel() const { return !compactHeader() && mainWidth() >= 980; }
     Rect viewButton() const { const auto s = sortButton(); return {s.left - 8 - (viewLabel() ? 156.0f : 52.0f), s.top, s.left - 8, s.bottom}; }
@@ -695,24 +702,22 @@ struct Layout {
     }
     Rect headingAdd(const Row& row, float scroll) const {
         const auto r = sidebarRow(row, scroll);
-        return {r.right - 28, r.top + 2, r.right - 2, r.bottom - 2};
+        return {r.right - 30, r.top + 1, r.right - 2, r.bottom - 1};
     }
     // Biblioteka's heading: the refresh button left of its "+".
     Rect headingRefresh(const Row& row, float scroll) const {
         const auto add = headingAdd(row, scroll);
-        return {add.left - 28, add.top, add.left - 2, add.bottom};
+        return {add.left - 32, add.top, add.left - 4, add.bottom};
     }
-    // The cog of Biblioteka (left of its refresh), Platformy and Emulacja (at the right).
+    // The cog of Platformy and Emulacja (at the right).
     Rect headingCog(const Row& row, float scroll) const {
-        if (row.group != Group::library) return headingAdd(row, scroll);
-        const auto refresh = headingRefresh(row, scroll);
-        return {refresh.left - 28, refresh.top, refresh.left - 2, refresh.bottom};
+        return headingAdd(row, scroll);
     }
     // The heading's chevron, left of its buttons.
     float headingChevronX(const Row& row, float scroll) const {
         const auto r = sidebarRow(row, scroll);
-        if (row.group == Group::library) return r.right - 96;
-        if (row.group == Group::collections || settingsGroup(row.group)) return r.right - 40;
+        if (row.group == Group::library) return r.right - 74;
+        if (row.group == Group::collections || settingsGroup(row.group)) return r.right - 42;
         return r.right - 14;
     }
     float sidebarMaxScroll(const std::vector<Row>& rows) const { return std::max(0.0f, rowsHeight(rows) - (sidebarBottom() - sidebarTop())); }
@@ -732,10 +737,11 @@ struct Layout {
     float paneTop(float scroll) const { return title_h - scroll; }
     Rect banner(float scroll) const { const float t = paneTop(scroll); return {paneLeft(), t, paneRight(), t + bannerHeight()}; }
     float paneY(float offset, float scroll) const { return paneTop(scroll) + bannerHeight() + offset; }
-    // Graj at most 320 wide (a dragged-wide pane stretched it over 600), the star and "…" beside it.
+    // Graj at most 320 wide (a dragged-wide pane stretched it over 600), with version/star/"…" beside it.
     Rect panePrimary(float scroll) const {
         const float y = paneY(74, scroll), left = paneLeft() + 20;
-        return {left, y, left + std::min(320.0f, paneRight() - 20 - (versions ? 3 : 2) * 48 - left), y + 42};
+        const int aux = (versions ? 1 : 0) + (favorite ? 1 : 0) + 1;
+        return {left, y, left + std::min(320.0f, paneRight() - 20 - aux * 48 - left), y + 42};
     }
     Rect paneVersions(float scroll) const { const auto p = panePrimary(scroll); return {p.right + 6, p.top, p.right + 48, p.bottom}; }
     Rect paneFavorite(float scroll) const { const auto p = versions ? paneVersions(scroll) : panePrimary(scroll); return {p.right + 6, p.top, p.right + 48, p.bottom}; }

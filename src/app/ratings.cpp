@@ -111,7 +111,7 @@ void screenscraperPass(const std::vector<Game>& games, const std::shared_ptr<std
             break;
         case ss::Status::invalid: break; // Unreadable answer: asked again next start.
         case ss::Status::rejected:
-            stop(60 * 60 * 1000, tr(L"ScreenScraper odrzucił dane dewelopera (devid/devpassword) lub konto. Sprawdź Ustawienia → Biblioteka."));
+            stop(60 * 60 * 1000, tr(L"ScreenScraper odrzucił dane dewelopera (devid/devpassword) lub konto. Sprawdź Ustawienia → Media i dane → Klucze usług."));
             return;
         case ss::Status::quota:
             stop(12ull * 60 * 60 * 1000, tr(L"Dzienny limit zapytań ScreenScraper wyczerpany. Spróbuję jutro."));

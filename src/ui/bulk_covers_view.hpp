@@ -51,7 +51,9 @@ struct Layout {
     settings_ui::Rect button(int i) const {
         if (i < 0 || i >= buttons) return {};
         const auto p = panel(); const float w = (p.right - p.left - 80) / 2;
-        const float x = buttons == 1 ? (p.left + p.right - w) / 2 : p.left + 32 + i * (w + 16);
+        // Standard button order: Anuluj (i = 1) on the left, Primary (i = 0) on the right.
+        const int slot = buttons == 1 ? 0 : (1 - i);
+        const float x = buttons == 1 ? (p.left + p.right - w) / 2 : p.left + 32 + slot * (w + 16);
         return {x, p.bottom-78, x+w, p.bottom-26};
     }
     int hit(float x, float y) const { for (int i=0;i<buttons;++i) if (button(i).contains(x,y)) return i; return -1; }

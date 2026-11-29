@@ -113,13 +113,18 @@ void Launcher::customEditorTab(custom_game_ui::Tab tab) {
     auto& ui = custom_editor_;
     if (!ui.open || !ui.tabs()) return;
     if (tab == custom_game_ui::Tab::mods && !ui.mods_offered) return;
+    if (tab == custom_game_ui::Tab::nfc && !ui.nfc_offered) return;
     const auto item = ui.tabItemOf(tab);
     if (ui.tab == tab && ui.focus == item) return;
-    if (ui.tab != tab) audio_.navigate();
+    if (ui.tab != tab) {
+        if (nfc_.pairing) { nfc_.pairing = false; ui.nfc_pairing = false; ui.note.clear(); }
+        audio_.navigate();
+    }
     ui.tab = tab;
     ui.focus = item;
     ui.selected = ui.confirm_remove = false;
     if (tab == custom_game_ui::Tab::mods) modsPanelRefresh(true);
+    if (tab == custom_game_ui::Tab::nfc) nfcPanelRefresh();
     InvalidateRect(hwnd_, nullptr, FALSE);
 }
 

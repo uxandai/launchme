@@ -125,6 +125,75 @@ ID2D1Bitmap* Renderer::blurredArt(Cover& image) {
     return image.blurred.Get();
 }
 
+// High-quality GPU Gaussian halo of a cover/poster/hero: downscaled with high-quality cubic
+// filtering inside a generous transparent margin, boosted slightly in saturation, then convolved
+// with a two-pass soft Gaussian blur so there is never stepping, banding or a clipped box edge.
+ID2D1Bitmap* Renderer::artGlow(Cover& image) {
+    if (!image.bitmap) return nullptr;
+    if (image.glow && image.glow_source == image.bitmap) return image.glow.Get();
+    image.glow.Reset(); image.glow_source.Reset();
+    const auto size = image.bitmap->GetSize();
+    if (size.width < 1 || size.height < 1) return nullptr;
+    constexpr float inner_max = 128.0f, pad = 64.0f;
+    const float scale = inner_max / std::max(size.width, size.height);
+    const float iw = std::max(16.0f, std::round(size.width * scale));
+    const float ih = std::max(16.0f, std::round(size.height * scale));
+    const float tw = iw + 2 * pad, th = ih + 2 * pad;
+    const auto px = D2D1::SizeU(static_cast<UINT32>(tw), static_cast<UINT32>(th));
+    Microsoft::WRL::ComPtr<ID2D1BitmapRenderTarget> src_rt, out_rt;
+    Microsoft::WRL::ComPtr<ID2D1DeviceContext> src_ctx, out_ctx;
+    if (FAILED(target_->CreateCompatibleRenderTarget(D2D1::SizeF(tw, th), px, src_rt.GetAddressOf())) ||
+        FAILED(target_->CreateCompatibleRenderTarget(D2D1::SizeF(tw, th), px, out_rt.GetAddressOf())) ||
+        FAILED(src_rt.As(&src_ctx)) || FAILED(out_rt.As(&out_ctx))) return nullptr;
+    src_rt->BeginDraw();
+    src_rt->Clear(D2D1::ColorF(0, 0, 0, 0));
+    const auto dest = D2D1::RectF(pad, pad, pad + iw, pad + ih);
+    src_ctx->DrawBitmap(image.bitmap.Get(), &dest, 1.0f, D2D1_INTERPOLATION_MODE_HIGH_QUALITY_CUBIC, nullptr, nullptr);
+    Microsoft::WRL::ComPtr<ID2D1Bitmap> padded;
+    if (FAILED(src_rt->EndDraw()) || FAILED(src_rt->GetBitmap(padded.GetAddressOf()))) return nullptr;
+
+    Microsoft::WRL::ComPtr<ID2D1Effect> sat, blur;
+    if (FAILED(out_ctx->CreateEffect(CLSID_D2D1GaussianBlur, blur.GetAddressOf()))) return nullptr;
+    if (SUCCEEDED(out_ctx->CreateEffect(CLSID_D2D1Saturation, sat.GetAddressOf()))) {
+        sat->SetInput(0, padded.Get());
+        sat->SetValue(D2D1_SATURATION_PROP_SATURATION, 1.38f);
+        blur->SetInputEffect(0, sat.Get());
+    } else {
+        blur->SetInput(0, padded.Get());
+    }
+    blur->SetValue(D2D1_GAUSSIANBLUR_PROP_BORDER_MODE, D2D1_BORDER_MODE_SOFT);
+    out_rt->BeginDraw();
+    out_rt->Clear(D2D1::ColorF(0, 0, 0, 0));
+    // Wide optical bloom + closer edge radiance: smooth falloff with rich edge colours.
+    blur->SetValue(D2D1_GAUSSIANBLUR_PROP_STANDARD_DEVIATION, 21.0f);
+    out_ctx->PushLayer(D2D1::LayerParameters1(D2D1::InfiniteRect(), nullptr, D2D1_ANTIALIAS_MODE_PER_PRIMITIVE,
+        D2D1::IdentityMatrix(), 0.78f), nullptr);
+    out_ctx->DrawImage(blur.Get());
+    out_ctx->PopLayer();
+    blur->SetValue(D2D1_GAUSSIANBLUR_PROP_STANDARD_DEVIATION, 8.5f);
+    out_ctx->PushLayer(D2D1::LayerParameters1(D2D1::InfiniteRect(), nullptr, D2D1_ANTIALIAS_MODE_PER_PRIMITIVE,
+        D2D1::IdentityMatrix(), 0.56f), nullptr);
+    out_ctx->DrawImage(blur.Get());
+    out_ctx->PopLayer();
+    if (FAILED(out_rt->EndDraw()) || FAILED(out_rt->GetBitmap(image.glow.GetAddressOf()))) { image.glow.Reset(); return nullptr; }
+    image.glow_source = image.bitmap;
+    image.glow_pad_x = pad / iw;
+    image.glow_pad_y = pad / ih;
+    return image.glow.Get();
+}
+
+void Renderer::drawArtGlow(Cover& image, D2D1_RECT_F rect, float alpha) {
+    if (alpha < 0.004f) return;
+    auto* glow = artGlow(image);
+    if (!glow) return;
+    const float rw = rect.right - rect.left, rh = rect.bottom - rect.top;
+    if (rw < 1 || rh < 1) return;
+    const float px = rw * image.glow_pad_x;
+    const float py = rh * image.glow_pad_y;
+    const auto dest = D2D1::RectF(rect.left - px, rect.top - py, rect.right + px, rect.bottom + py);
+    target_->DrawBitmap(glow, dest, std::clamp(alpha * reveal(image), 0.0f, 1.0f), D2D1_BITMAP_INTERPOLATION_MODE_LINEAR);
+}
+
 void Renderer::drawCoverflowDisc(const GameCard& card, size_t index) {
     if (card.disc < 0.003f || !visible(card, viewport_.width)) return;
     auto* image = index < posters_.size() && posters_[index].bitmap ? &posters_[index] :

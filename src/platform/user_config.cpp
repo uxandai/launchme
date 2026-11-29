@@ -269,6 +269,7 @@ constexpr FlagSetting flag_settings[] = {
     {"focus_spring", &AppSettings::focus_spring},
     {"glow_pulse", &AppSettings::glow_pulse},
     {"glow_trace", &AppSettings::glow_trace},
+    {"cover_art_glow", &AppSettings::cover_art_glow},
     {"screensaver", &AppSettings::screensaver},
     {"drmfree_background", &AppSettings::drm_background},
     {"tour_done", &AppSettings::tour_done},
@@ -1013,6 +1014,7 @@ bool saveAppSettings(const AppSettings& settings, const std::filesystem::path& f
            << "glow_level=" << std::clamp(settings.glow_level, 0.0f, 2.0f) << '\n'
            << "glow_pulse=" << (settings.glow_pulse && !settings.glow_trace) << '\n'
            << "glow_trace=" << settings.glow_trace << '\n'
+           << "cover_art_glow=" << settings.cover_art_glow << '\n'
            << "background_grid=" << std::clamp(settings.background_grid, 0.0f, 1.0f) << '\n'
            << "background_grid_style=" << (settings.background_grid_style == AppSettings::GridStyle::lines ? "lines" :
                                            settings.background_grid_style == AppSettings::GridStyle::mesh ? "mesh" : "dots") << '\n'

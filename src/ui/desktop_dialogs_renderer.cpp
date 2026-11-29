@@ -7,6 +7,8 @@
 #include "renderer_internal.hpp"
 #include "desktop_theme.hpp"
 #include "exit_prompt.hpp"
+#include "bulk_covers_view.hpp"
+#include "update_view.hpp"
 #include "../store/epic_account.hpp"
 #include "../store/amazon.hpp"
 #include "../store/xbox_account.hpp"
@@ -28,7 +30,7 @@ bool caretOn() { return (GetTickCount64() / 530) % 2 == 0; }
 }
 
 bool Renderer::desktopDialogs() const {
-    return context_ && context_->desktop_window && (context_->desktop || context_->desktop_sheet);
+    return context_ && context_->desktop_window && (context_->desktop || context_->desktop_sheet || context_->desktop_embed);
 }
 
 // The dim, the panel centred in the window, its title and close button (and Back on inner pages).
@@ -172,7 +174,7 @@ void Renderer::drawDesktopCollectionsDialog() {
         const Rect box{remember.left + 10, middle(remember) - 9, remember.left + 28, middle(remember) + 9};
         desktopFill(box, 4, ui.remember ? uiAccent() : gray(1, 0.06f));
         if (!ui.remember) desktopStroke(box, 4, gray(1, 0.3f));
-        else desktopGlyph(glyph::check, (box.left + box.right) * 0.5f, middle(box), 10, gray(0.06f));
+        else desktopGlyph(glyph::check, (box.left + box.right) * 0.5f, middle(box), 10, darkInkOnColor(uiAccent()) ? gray(0.06f) : gray(0.98f));
         textLine(tr(L"Zapamiętaj wybór"), box.right + 12, middle(remember), remember.right - box.right - 24, desktop_font_.Get(), palette::text());
         desktopModalHot({Kind::row, remember_index}, remember);
     } else {
@@ -253,6 +255,7 @@ void Renderer::drawDesktopCustomEditor() {
     };
     const auto body = [&](const custom_game_ui::State& state) {
         if (state.mods()) return 66.0f + static_cast<float>(state.modCount()) * mod_step;
+        if (state.nfc()) return 3.0f * 68.0f;
         int fields = 0;
         for (int index = 0; index < custom_game_ui::field_count; ++index) fields += state.shows(index);
         return static_cast<float>(fields) * field_step + static_cast<float>(state.optionCount()) * option_step + (state.optionCount() ? 8.0f : 0.0f) +
@@ -260,10 +263,11 @@ void Renderer::drawDesktopCustomEditor() {
     };
     float content = body(ui);
     if (ui.tabs()) {
-        for (const auto which : {custom_game_ui::Tab::launch, custom_game_ui::Tab::scripts, custom_game_ui::Tab::mods}) {
-            if (which == custom_game_ui::Tab::mods && !ui.mods_offered) continue;
+        std::array<custom_game_ui::Tab, 4> order{};
+        const int count = ui.tabOrder(order);
+        for (int i = 0; i < count; ++i) {
             auto other = ui;
-            other.tab = which;
+            other.tab = order[static_cast<size_t>(i)];
             content = std::max(content, body(other));
         }
     }
@@ -281,9 +285,9 @@ void Renderer::drawDesktopCustomEditor() {
     if (ui.tabs()) width = std::max(width, 820.0f);
     std::optional<DialogMotion> motion;
     const auto p = desktopDialogFrame(view, width, height,
-                                      ui.launchOptions() || ui.editing() ? tr(L"Opcje uruchamiania") : tr(L"Dodaj grę"), false, &motion);
+                                      ui.launchOptions() || ui.editing() ? tr(L"Właściwości gry") : tr(L"Dodaj grę"), false, &motion);
     const float fields_right = p.right - 22 - (poster ? poster_column : 0.0f);
-    const std::array<const wchar_t*, custom_game_ui::field_count> labels{trKey(L"Nazwa"), trKey(L"Plik"), trKey(L"Opcje uruchamiania"), trKey(L"Folder roboczy"),
+    const std::array<const wchar_t*, custom_game_ui::field_count> labels{trKey(L"Tytuł"), trKey(L"Plik"), trKey(L"Opcje uruchamiania"), trKey(L"Folder roboczy"),
                                                                          L"WINEDLLOVERRIDES", trKey(L"Opcje Protona i Wine (jak w Steamie)"), trKey(L"Platforma"),
                                                                          trKey(L"Przed uruchomieniem gry (Launchme czeka, aż skończy)"), trKey(L"Po uruchomieniu gry"),
                                                                          trKey(L"Po wyjściu z gry")};
@@ -315,16 +319,23 @@ void Renderer::drawDesktopCustomEditor() {
     if (ui.launchOptions()) { textLine(ui.title, p.left + 22, y + 6, fields_right - p.left - 22, desktop_strong_font_.Get(), palette::text()); y += 24; }
     if (!ui.managed.empty()) { textLine(ui.managed, p.left + 22, y + 6, fields_right - p.left - 22, desktop_small_font_.Get(), palette::muted()); y += 22; }
     if (ui.tabs()) {
-        // "Uruchamianie" / "Skrypty" / "Mody": the shown tab filled, the others plain.
+        // "Uruchamianie" / "Skrypty" / "Mody" / "NFC": the shown tab filled, the others plain.
         float left = p.left + 22;
-        for (const Item item : {Item::tab_launch, Item::tab_scripts, Item::tab_mods}) {
-            if (item == Item::tab_mods && !ui.mods_offered) continue;
-            const bool shown = item == ui.tabItemOf(ui.tab);
-            const std::wstring label = item == Item::tab_mods ? tr(L"Mody") : item == Item::tab_scripts ? tr(L"Skrypty") : tr(L"Uruchamianie");
-            const float w = std::max(130.0f, textAdvance(label, desktop_button_font_.Get()) + 52);
+        std::array<custom_game_ui::Tab, 4> order{};
+        const int count = ui.tabOrder(order);
+        for (int i = 0; i < count; ++i) {
+            const auto tab = order[static_cast<size_t>(i)];
+            const Item item = ui.tabItemOf(tab);
+            const bool shown = tab == ui.tab;
+            const std::wstring label = tab == custom_game_ui::Tab::nfc ? std::wstring(L"NFC") :
+                                       tab == custom_game_ui::Tab::mods ? std::wstring(tr(L"Mody")) :
+                                       tab == custom_game_ui::Tab::scripts ? std::wstring(tr(L"Skrypty")) : std::wstring(tr(L"Uruchamianie"));
+            const wchar_t icon = tab == custom_game_ui::Tab::nfc ? glyph::tag :
+                                 tab == custom_game_ui::Tab::mods ? glyph::settings :
+                                 tab == custom_game_ui::Tab::scripts ? glyph::edit : glyph::play;
+            const float w = std::max(120.0f, textAdvance(label, desktop_button_font_.Get()) + 52);
             const Rect r{left, y + 8, left + w, y + 44};
-            desktopButton(r, shown ? 2 : 1, hover == SheetHit{Kind::action, static_cast<int>(item)} ? 1.0f : 0.0f, false, true,
-                          item == Item::tab_mods ? glyph::settings : item == Item::tab_scripts ? glyph::edit : glyph::play, label);
+            desktopButton(r, shown ? 2 : 1, hover == SheetHit{Kind::action, static_cast<int>(item)} ? 1.0f : 0.0f, false, true, icon, label);
             if (ui.focus == item) desktopFocusRing(r, 8);
             desktopModalHot({Kind::action, static_cast<int>(item)}, r);
             left = r.right + 10;
@@ -420,6 +431,59 @@ void Renderer::drawDesktopCustomEditor() {
             y += mod_step;
         }
     }
+    if (ui.nfc()) {
+        // NFC: reader state, bound card with bind/unbind buttons, and suspend-on-remove switch.
+        const float nfc_h = 56, row_step = 68;
+        const Rect r_reader{p.left + 22, y + 6, fields_right, y + 6 + nfc_h};
+        desktopFill(r_reader, 8, gray(1, 0.035f));
+        const bool has_reader = !ui.nfc_reader.empty();
+        textLine(tr(L"Czytnik NFC"), r_reader.left + 12, r_reader.top + 19, r_reader.right - r_reader.left - 24, desktop_strong_font_.Get(), palette::text());
+        textLine(has_reader ? ui.nfc_reader : std::wstring(tr(L"Nie wykryto czytnika NFC (PC/SC)")),
+                 r_reader.left + 12, r_reader.top + 39, r_reader.right - r_reader.left - 24, desktop_small_font_.Get(),
+                 has_reader ? uiAccent() : palette::muted());
+        y += row_step;
+
+        const Rect r_card{p.left + 22, y + 6, fields_right, y + 6 + nfc_h};
+        desktopFill(r_card, 8, gray(1, 0.035f));
+        const bool bound = !ui.nfc_uid.empty();
+        const float bind_w = 148, unbind_w = 110;
+        const Rect b_bind{r_card.right - 10 - bind_w, r_card.top + 10, r_card.right - 10, r_card.bottom - 10};
+        const Rect b_unbind{b_bind.left - 10 - unbind_w, r_card.top + 10, b_bind.left - 10, r_card.bottom - 10};
+        const float text_w = (bound && !ui.nfc_pairing ? b_unbind.left : b_bind.left) - 12 - (r_card.left + 12);
+        const std::wstring card_status = ui.nfc_pairing ? std::wstring(tr(L"Przyłóż kartę NFC do czytnika…")) :
+                                         bound ? (L"UID: " + ui.nfc_uid) : std::wstring(tr(L"Brak powiązanej karty"));
+        textLine(tr(L"Powiązana karta"), r_card.left + 12, r_card.top + 19, text_w, desktop_strong_font_.Get(), palette::text());
+        textLine(card_status, r_card.left + 12, r_card.top + 39, text_w, desktop_small_font_.Get(),
+                 (ui.nfc_pairing || bound) ? uiAccent() : palette::muted());
+        if (bound && !ui.nfc_pairing) {
+            const SheetHit unbind_hit{Kind::action, static_cast<int>(Item::nfc_unbind)};
+            desktopButton(b_unbind, 1, hover == unbind_hit ? 1.0f : 0.0f, false, true, glyph::remove, tr(L"Odepnij"));
+            desktopStroke(b_unbind, 8, palette::danger(0.55f), 1.0f);
+            if (ui.focus == Item::nfc_unbind) desktopFocusRing(b_unbind, 8);
+            desktopModalHot(unbind_hit, b_unbind);
+        }
+        const SheetHit bind_hit{Kind::action, static_cast<int>(Item::nfc_bind)};
+        desktopButton(b_bind, ui.nfc_pairing ? 2 : 1, hover == bind_hit ? 1.0f : 0.0f, false, true, glyph::tag,
+                      ui.nfc_pairing ? tr(L"Anuluj") : bound ? tr(L"Zmień kartę") : tr(L"Powiąż kartę"));
+        if (ui.focus == Item::nfc_bind) desktopFocusRing(b_bind, 8);
+        desktopModalHot(bind_hit, b_bind);
+        y += row_step;
+
+        const Rect r_suspend{p.left + 22, y + 6, fields_right, y + 6 + nfc_h};
+        const SheetHit suspend_hit{Kind::action, static_cast<int>(Item::nfc_suspend)};
+        const float hv = hover == suspend_hit ? 1.0f : 0.0f;
+        desktopFill(r_suspend, 8, gray(1, 0.035f + 0.025f * hv));
+        desktopSwitch({r_suspend.right - 50, middle(r_suspend) - 11, r_suspend.right - 10, middle(r_suspend) + 11}, ui.nfc_suspend ? 1.0f : 0.0f, false, hv);
+        const float suspend_w = r_suspend.right - 64 - (r_suspend.left + 12);
+        const std::wstring suspend_hint = ui.nfc_quick_resume
+            ? tr(L"Szybkie wznawianie wstrzymuje grę po zdjęciu karty")
+            : tr(L"Wymaga Szybkiego wznawiania (Ustawienia → System → Funkcje)");
+        textLine(tr(L"Wstrzymaj grę po zdjęciu karty"), r_suspend.left + 12, r_suspend.top + 19, suspend_w, desktop_strong_font_.Get(), palette::text());
+        textLine(suspend_hint, r_suspend.left + 12, r_suspend.top + 39, suspend_w, desktop_small_font_.Get(), palette::muted());
+        if (ui.focus == Item::nfc_suspend) desktopFocusRing(r_suspend, 8);
+        desktopModalHot(suspend_hit, r_suspend);
+        y += row_step;
+    }
     if (const int count = ui.optionCount()) {
         // The options, a row each over the width: a choice's list (a click opens it), a switch (a click
         // anywhere on the row flips it) and Aurelia's "…" (Zarządzaj · Aurelia).
@@ -461,18 +525,20 @@ void Renderer::drawDesktopCustomEditor() {
         textLine(ui.error.empty() ? ui.note : ui.error, p.left + 22, y + 6, p.right - p.left - 44, desktop_small_font_.Get(), danger ? palette::danger() : palette::muted());
         y += 26;
     }
+    const bool kb = (context_->desktop && context_->desktop->keyboard) || (context_->desktop_sheet && context_->desktop_sheet->keyboard);
     const float by = p.bottom - 20 - 36;
     const auto button = [&](Item item, Rect r, int style, wchar_t icon, const std::wstring& label) {
         desktopButton(r, style, hover == SheetHit{Kind::action, static_cast<int>(item)} ? 1.0f : 0.0f, false, true, icon, label);
-        if (ui.focus == item) desktopFocusRing(r, 8);
+        if (kb && ui.focus == item) desktopFocusRing(r, 8);
         desktopModalHot({Kind::action, static_cast<int>(item)}, r);
     };
     if (ui.folderButton()) { // A folder of games or a ROM folder instead of one file.
         const auto label = std::wstring(tr(L"Dodaj folder jako bibliotekę"));
         button(Item::pick_folder, {p.left + 22, by, p.left + 22 + std::max(110.0f, textAdvance(label, desktop_button_font_.Get()) + 52), by + 36}, 1, glyph::folder_open, label);
     }
-    button(Item::save, {p.right - 22 - 120, by, p.right - 22, by + 36}, 2, 0, tr(L"Zapisz"));
-    button(Item::cancel, {p.right - 22 - 120 - 10 - 110, by, p.right - 22 - 130, by + 36}, 1, 0, tr(L"Anuluj"));
+    button(Item::save, {p.right - 22 - 120, by, p.right - 22, by + 36}, 2, 0, ui.instantTab() ? tr(L"Gotowe") : tr(L"Zapisz"));
+    if (!ui.instantTab())
+        button(Item::cancel, {p.right - 22 - 120 - 10 - 110, by, p.right - 22 - 130, by + 36}, 1, 0, tr(L"Anuluj"));
     if (ui.editing()) { // Only the entry goes; the game's file stays.
         const auto label = ui.confirm_remove ? std::wstring(tr(L"Potwierdź usunięcie")) : std::wstring(tr(L"Usuń z biblioteki"));
         const Rect r{p.left + 22, by, p.left + 22 + std::max(110.0f, textAdvance(label, desktop_button_font_.Get()) + 52), by + 36};
@@ -650,27 +716,35 @@ void Renderer::drawDesktopPrompts() {
         const bool body = !context_->prompt_body.empty();
         const auto p = desktopDialogFrame(view, 600, sheet_header + (body ? 150.0f : 110.0f), question, false);
         if (body) paragraph(context_->prompt_body, p.left + 22, p.top + sheet_header + 18, p.right - p.left - 44, desktop_font_.Get(), palette::muted(), 2);
-        // Buttons as wide as their labels (equal thirds cut "Ukryj na ekranie gło…"), right-aligned
-        // as Windows dialogs; equal widths again only when they would not fit.
+        // Buttons right-aligned in standard Desktop order: Anuluj (2) left, Secondary (1) middle, Primary/Danger (0) far right.
+        const bool kb = (context_->desktop && context_->desktop->keyboard) || (context_->desktop_sheet && context_->desktop_sheet->keyboard);
         const auto labelOf = [&](int i) {
             return context_->prompt_question.empty() ? std::wstring(tr(exit_prompt::labels[static_cast<size_t>(i)])) : context_->prompt_labels[static_cast<size_t>(i)];
         };
+        static constexpr int order[exit_prompt::count] = {2, 1, 0};
         float widths[exit_prompt::count]{}, total = 10.0f * (exit_prompt::count - 1);
-        for (int i = 0; i < exit_prompt::count; ++i) total += widths[i] = std::max(104.0f, textAdvance(labelOf(i), desktop_button_font_.Get()) + 40);
+        for (int slot = 0; slot < exit_prompt::count; ++slot) {
+            const int i = order[slot];
+            total += widths[slot] = std::max(116.0f, textAdvance(labelOf(i), desktop_button_font_.Get()) + 44);
+        }
         const float available = p.right - p.left - 40;
         if (total > available) for (auto& w : widths) w = (available - 10.0f * (exit_prompt::count - 1)) / exit_prompt::count;
         float bx = total > available ? p.left + 20 : p.right - 20 - total;
-        const float by = p.bottom - 24 - 38;
-        for (int i = 0; i < exit_prompt::count; ++i) {
-            const Rect r{bx, by, bx + widths[i], by + 38};
-            bx += widths[i] + 10;
+        const float by = p.bottom - 24 - 40;
+        for (int slot = 0; slot < exit_prompt::count; ++slot) {
+            const int i = order[slot];
+            const Rect r{bx, by, bx + widths[slot], by + 40};
+            bx += widths[slot] + 10;
             const auto label = labelOf(i);
-            if (context_->prompt_danger && i == 0) {
-                // A destructive first answer (Usuń kolekcję): an outlined button with red text, never the primary one.
-                desktopButton(r, 1, hover == SheetHit{Kind::row, i} ? 1.0f : 0.0f, false, true, 0, {});
-                textLine(label, r.left + 8, (r.top + r.bottom) * 0.5f, r.right - r.left - 16, desktop_button_font_.Get(), palette::danger(), DWRITE_TEXT_ALIGNMENT_CENTER);
-            } else desktopButton(r, i == 0 ? 2 : 1, hover == SheetHit{Kind::row, i} ? 1.0f : 0.0f, false, true, 0, label);
-            if (context_->exit_prompt == i) desktopFocusRing(r, 8);
+            const bool is_danger = (context_->prompt_danger_mask & (1u << i)) != 0 || (context_->prompt_danger && i == 0);
+            const bool over = hover == SheetHit{Kind::row, i};
+            if (is_danger) {
+                desktopFill(r, 8, i == 0 ? palette::dangerStrong(over ? 0.96f : 0.86f) : palette::danger(over ? 0.22f : 0.14f));
+                if (i != 0) desktopStroke(r, 8, palette::danger(0.50f));
+                textLine(label, r.left + 10, (r.top + r.bottom) * 0.5f, r.right - r.left - 20, desktop_button_font_.Get(),
+                         i == 0 ? gray(0.98f) : palette::danger(), DWRITE_TEXT_ALIGNMENT_CENTER);
+            } else desktopButton(r, i == 0 ? 2 : 1, over ? 1.0f : 0.0f, false, true, 0, label);
+            if (kb && context_->exit_prompt == i) desktopFocusRing(r, 8);
             desktopModalHot({Kind::row, i}, r);
         }
         desktop_modal_ = DialogKind::exit_prompt;
@@ -736,14 +810,100 @@ void Renderer::drawDesktopGogInstall() {
         y += 44;
     }
     // The store's action (Zainstaluj, Przerwij, …) and Powrót.
+    const bool kb = (context_->desktop && context_->desktop->keyboard) || (context_->desktop_sheet && context_->desktop_sheet->keyboard);
     const float by = p.bottom - 20 - 38;
     const Rect action{p.right - 22 - 170, by, p.right - 22, by + 38}, back{action.left - 10 - 120, by, action.left - 10, by + 38};
     desktopButton(action, 2, hover == SheetHit{Kind::row, 3} ? 1.0f : 0.0f, false, true, 0, gog_install_ui::action(ui));
     desktopButton(back, 1, hover == SheetHit{Kind::row, 4} ? 1.0f : 0.0f, false, true, 0, tr(L"Powrót"));
-    if (ui.row == 3) desktopFocusRing(action, 8);
-    if (ui.row == 4) desktopFocusRing(back, 8);
+    if (kb && ui.row == 3) desktopFocusRing(action, 8);
+    if (kb && ui.row == 4) desktopFocusRing(back, 8);
     desktopModalHot({Kind::row, 3}, action);
     desktopModalHot({Kind::row, 4}, back);
     desktop_modal_ = DialogKind::gog_install;
+    target_->SetTransform(saved);
+}
+
+// ---- Pobierz brakujące okładki (Desktop) -------------------------------------------------------
+
+void Renderer::drawDesktopBulkCovers() {
+    const auto& ui = *context_->bulk_covers;
+    const auto& state = ui.progress;
+    const auto& hover = context_->desktop_dialog_hover;
+    const bool kb = (context_->desktop && context_->desktop->keyboard) || (context_->desktop_sheet && context_->desktop_sheet->keyboard);
+    const auto view = desktopViewport();
+    D2D1_MATRIX_3X2_F saved{};
+    target_->GetTransform(&saved);
+    target_->SetTransform(D2D1::Matrix3x2F::Scale(view.scale, view.scale));
+    const auto p = desktopDialogFrame(view, 560, 290, tr(L"Pobierz brakujące okładki"), false);
+    const float x = p.left + 22, w = p.right - p.left - 44;
+    textLine(tr(L"Kwadratowe · pionowe · poziome"), x, p.top + sheet_header + 22, w, desktop_small_font_.Get(), palette::muted());
+    const bool running = state.phase == bulk_covers::Phase::running && !ui.paused && !ui.cancelling;
+    textLine(running && !state.current.empty() ? state.current : bulk_covers_ui::status(ui), x, p.top + sheet_header + 54, w, desktop_strong_font_.Get(), palette::text());
+    textLine(bulk_covers_ui::summary(ui), x, p.top + sheet_header + 80, w, desktop_font_.Get(), palette::muted());
+    const float ratio = state.total ? std::min(1.0f, static_cast<float>(state.completed()) / static_cast<float>(state.total)) : 0.0f;
+    const float bar_y = p.top + sheet_header + 108;
+    desktopFill({x, bar_y, x + w, bar_y + 6}, 3, gray(1, 0.1f));
+    if (ratio > 0) desktopFill({x, bar_y, x + w * ratio, bar_y + 6}, 3, uiAccent());
+    auto progress = std::to_wstring(state.completed()) + L" / " + std::to_wstring(state.total);
+    if (!state.terminal() && !ui.paused) {
+        if (state.wait_seconds) progress += std::wstring(L" · ") + tr(L"Ponowienie za: ") + bulk_covers_ui::duration(state.wait_seconds);
+        else if (state.eta_seconds) progress += std::wstring(L" · ") + tr(L"Pozostało: ") + bulk_covers_ui::duration(*state.eta_seconds);
+    }
+    textLine(progress, x, bar_y + 24, w, desktop_small_font_.Get(), palette::muted());
+    const float by = p.bottom - 20 - 38;
+    const Rect primary{p.right - 22 - 150, by, p.right - 22, by + 38};
+    const bool primary_enabled = !ui.cancelling && state.phase != bulk_covers::Phase::scanning;
+    desktopButton(primary, 2, hover == SheetHit{Kind::row, 0} ? 1.0f : 0.0f, false, primary_enabled, 0, bulk_covers_ui::primary(ui));
+    if (kb && ui.focus == 0) desktopFocusRing(primary, 8);
+    desktopModalHot({Kind::row, 0}, primary);
+    if (ui.buttons() > 1) {
+        const Rect cancel{primary.left - 10 - 120, by, primary.left - 10, by + 38};
+        desktopButton(cancel, 1, hover == SheetHit{Kind::row, 1} ? 1.0f : 0.0f, false, true, 0, tr(L"Anuluj"));
+        if (kb && ui.focus == 1) desktopFocusRing(cancel, 8);
+        desktopModalHot({Kind::row, 1}, cancel);
+    }
+    desktop_modal_ = DialogKind::bulk_covers;
+    target_->SetTransform(saved);
+}
+
+// ---- Co nowego (Desktop) -----------------------------------------------------------------------
+
+void Renderer::drawDesktopWhatsNew() {
+    auto& state = *context_->whats_new;
+    const auto& hover = context_->desktop_dialog_hover;
+    const bool kb = (context_->desktop && context_->desktop->keyboard) || (context_->desktop_sheet && context_->desktop_sheet->keyboard);
+    const auto view = desktopViewport();
+    D2D1_MATRIX_3X2_F saved{};
+    target_->GetTransform(&saved);
+    target_->SetTransform(D2D1::Matrix3x2F::Scale(view.scale, view.scale));
+    const auto p = desktopDialogFrame(view, 680, std::min(560.0f, view.height - 80), std::wstring(tr(L"Co nowego w Launchme ")) + state.version, false);
+    const float x = p.left + 22, w = p.right - p.left - 44;
+    textLine(tr(L"Zaktualizowano. Zmiany w tej wersji:"), x, p.top + sheet_header + 22, w, desktop_small_font_.Get(), palette::muted());
+    const Rect area{x, p.top + sheet_header + 44, p.right - 26, p.bottom - 76};
+    const auto& body = state.text.empty() ? std::wstring(tr(L"Brak opisu zmian.")) : state.text;
+    Microsoft::WRL::ComPtr<IDWriteTextLayout> layout;
+    desktop_font_->SetWordWrapping(DWRITE_WORD_WRAPPING_WRAP);
+    if (SUCCEEDED(dwrite_->CreateTextLayout(body.c_str(), static_cast<UINT32>(body.size()), desktop_font_.Get(), area.right - area.left - 10, 100000, layout.GetAddressOf()))) {
+        DWRITE_TEXT_METRICS metrics{};
+        layout->GetMetrics(&metrics);
+        state.content = metrics.height;
+        const float max_scroll = std::max(0.0f, state.content - (area.bottom - area.top));
+        state.scroll = std::clamp(state.scroll, 0.0f, max_scroll);
+        target_->PushAxisAlignedClip(D2D1::RectF(area.left, area.top, area.right, area.bottom), D2D1_ANTIALIAS_MODE_PER_PRIMITIVE);
+        brush(palette::text());
+        target_->DrawTextLayout(D2D1::Point2F(area.left, area.top - state.scroll), layout.Get(), solid_.Get());
+        target_->PopAxisAlignedClip();
+        if (max_scroll > 0) {
+            const float h = area.bottom - area.top, thumb = std::max(30.0f, h * h / (h + max_scroll));
+            const float ty = area.top + (h - thumb) * std::min(1.0f, state.scroll / max_scroll);
+            desktopFill({area.right + 4, ty, area.right + 8, ty + thumb}, 2, gray(1, 0.28f));
+        }
+    }
+    desktop_font_->SetWordWrapping(DWRITE_WORD_WRAPPING_NO_WRAP);
+    const Rect ok{p.right - 22 - 120, p.bottom - 20 - 38, p.right - 22, p.bottom - 20};
+    desktopButton(ok, 2, hover == SheetHit{Kind::row, 0} ? 1.0f : 0.0f, false, true, 0, L"OK");
+    if (kb) desktopFocusRing(ok, 8);
+    desktopModalHot({Kind::row, 0}, ok);
+    desktop_modal_ = DialogKind::whats_new;
     target_->SetTransform(saved);
 }

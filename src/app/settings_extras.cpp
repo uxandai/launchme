@@ -155,10 +155,10 @@ bool Launcher::settingsExtraActivate(const Row& row) {
         else buildSettingsRows();
         return true;
     }
-    if (row.id == Id::theme_studio) { // Interfejs → Dostosuj wygląd; in the desktop window: on to Tryb TV, where it has its preview.
+    if (row.id == Id::theme_studio) { // Interfejs → Dostosuj wygląd; in the desktop window: switch straight into Tryb TV with ThemeStudio open.
         if (desktop_mode_) {
             setDesktopMode(false);
-            showNotification(NotificationKind::launch, tr(L"Wygląd trybu TV"), tr(L"Ustawienia → Interfejs → Dostosuj wygląd."));
+            themeStudio(true);
         } else themeStudio(true);
         return true;
     }

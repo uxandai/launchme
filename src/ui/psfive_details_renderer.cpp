@@ -93,7 +93,10 @@ void Renderer::drawPsfiveDetails() {
         glassFill(glassPanel(D2D1::RoundedRect(box(r), 20, 20), 18), D2D1::ColorF(0.05f, 0.055f, 0.07f, 0.66f), alpha);
         const float x = r.left + 24 + (trophy ? 26.0f : 0.0f);
         if (trophy) drawTrophy(r.left + 32, r.top + 30, alpha); // As on Szczegóły.
-        textLine(upper(heading), x, r.top + 30, r.right - x - 24, friend_section_font_.Get(), gray(0.6f, alpha));
+        textLine(upper(heading), x, r.top + 30, r.right - x - 40, friend_section_font_.Get(), gray(0.6f, alpha));
+        const float cx = r.right - 26, cy = r.top + 30;
+        line(cx - 3, cy - 6, cx + 3, cy, gray(0.75f, alpha), 1.8f);
+        line(cx + 3, cy, cx - 3, cy + 6, gray(0.75f, alpha), 1.8f);
     };
     for (size_t i = 0; i < details.cards.size(); ++i) {
         const auto r = psfive_details::card(i, width, top, left);

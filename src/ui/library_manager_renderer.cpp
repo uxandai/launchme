@@ -9,10 +9,11 @@ void Renderer::drawLibraryManager() {
     const auto rect = [](settings_ui::Rect r) { return D2D1::RectF(r.left, r.top, r.right, r.bottom); };
     const D2D1_COLOR_F white = palette::text(), muted = palette::muted();
     const auto p = layout.panel();
-    const auto glass = glassPanel(D2D1::RoundedRect(rect(p), 18, 18)); // The scene before the dim, frosted in the panel.
-    brush(D2D1::ColorF(0, 0, 0, 0.8f)); target_->FillRectangle(D2D1::RectF(0, 0, viewport_.width, viewport_.height), solid_.Get());
-    glassFill(glass, D2D1::ColorF(0.06f, 0.07f, 0.08f));
-    if (panel_borders_) { brush(D2D1::ColorF(1, 1, 1, 0.16f)); target_->DrawRoundedRectangle(D2D1::RoundedRect(rect(p), 18, 18), solid_.Get()); }
+    brush(D2D1::ColorF(0, 0.72f)); target_->FillRectangle(D2D1::RectF(0, 0, viewport_.width, viewport_.height), solid_.Get());
+    tvModalShadow(rect(p), 22);
+    const auto glass = glassPanel(D2D1::RoundedRect(rect(p), 22, 22));
+    glassFill(glass, D2D1::ColorF(0.055f, 0.06f, 0.07f, 0.94f));
+    if (panel_borders_) { brush(D2D1::ColorF(1, 1, 1, 0.16f)); target_->DrawRoundedRectangle(D2D1::RoundedRect(rect(p), 22, 22), solid_.Get(), 1.0f); }
     // The focus glides (ViewContext::manager_glide): a white pill on Back, a lighter fill on a row,
     // a version card or "Zapamiętaj wybór". The text field keeps its accent outline instead.
     const bool versions = ui.page == library_manager_ui::Page::versions;
@@ -22,7 +23,7 @@ void Renderer::drawLibraryManager() {
         brush(palette::gray(1, card ? 0.10f : 0.12f));
         target_->FillRoundedRectangle(card ? D2D1::RoundedRect(r, 16, 16) : pill(r), solid_.Get());
     };
-    // Back: a glass circle with a dot (the panel is frosted already), white while focused.
+    // Back: a glass circle with a back arrow (the panel is frosted already), white while focused.
     const auto back = layout.back();
     const auto circle = backCircle(back.left, back.top, back.right, back.bottom);
     drawButtonGlass(circle, 1, false);
@@ -31,8 +32,7 @@ void Renderer::drawLibraryManager() {
         if (context_->manager_glide) { const auto& g = *context_->manager_glide; r = D2D1::RectF(g.left, g.top, g.right, g.bottom); }
         drawButtonFocus(r);
     }
-    brush(buttonInk(ui.focus == -1 ? 1.0f : 0.0f));
-    target_->FillEllipse(D2D1::Ellipse(D2D1::Point2F((circle.left + circle.right) / 2, (back.top + back.bottom) / 2), 3, 3), solid_.Get());
+    drawBackArrow(circle, buttonInk(ui.focus == -1 ? 1.0f : 0.0f));
     if (versions && ui.focus >= 0) {
         if (ui.focus == static_cast<int>(ui.versions.size())) highlight(layout.remember(), false);
         else if (ui.focus >= ui.scroll && ui.focus < ui.scroll + layout.versionCapacity()) highlight(layout.version(ui.focus - ui.scroll), true);

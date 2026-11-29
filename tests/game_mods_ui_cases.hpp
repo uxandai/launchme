@@ -103,9 +103,9 @@ int LauncherUiTest::gameMods(HWND window) {
     const auto key = gameKey(steam);
     auto& editor = app.custom_editor_;
 
-    // Tryb TV: three tabs; RB twice reaches Mody, its rows come with the folder's scan.
+    // Tryb TV: four tabs (Uruchamianie, Skrypty, Mody, NFC); RB twice reaches Mody, its rows come with the folder's scan.
     app.openLaunchEditor(steam);
-    if (!app.customEditorOpen() || !editor.mods_offered || editor.tabCount() != 3) return 23003;
+    if (!app.customEditorOpen() || !editor.mods_offered || editor.tabCount() != 4) return 23003;
     app.customEditorTabStep(1); app.customEditorTabStep(1);
     if (!editor.mods() || editor.focus != Item::tab_mods || editor.shows(ui::arguments_field) || editor.optionCount()) return 23004;
     if (editor.modCount() != game_mods::mod_count) return 23005;

@@ -3044,6 +3044,25 @@ constexpr Entry entries[] = {
      L"Baixa e mantém fundos de jogos em até 4K (3840×2160) do Steam e do SteamGridDB em vez de 1440p e cópias locais de 1920×620."},
     {L"Przygaszone ikony", L"Ícones esmaecidos"},
     {L"Kafle górnego rzędu poza zaznaczonym są półprzezroczyste, więc wybrany wyraźnie się wyróżnia.", L"Os blocos da fileira superior, exceto o selecionado, ficam translúcidos, então ele se destaca claramente."},
+    // Opcje uruchamiania → NFC (src/app/nfc.cpp).
+    {L"Czytnik NFC", L"Leitor NFC"},
+    {L"Nie wykryto czytnika NFC (PC/SC)", L"Nenhum leitor NFC (PC/SC) detectado"},
+    {L"Powiązana karta", L"Cartão vinculado"},
+    {L"Brak powiązanej karty", L"Nenhum cartão vinculado"},
+    {L"Powiąż kartę", L"Vincular cartão"},
+    {L"Zmień kartę", L"Trocar cartão"},
+    {L"Odepnij", L"Desvincular"},
+    {L"Przyłóż kartę NFC do czytnika…", L"Aproxime um cartão NFC do leitor…"},
+    {L"Podłącz czytnik NFC (PC/SC) i przyłóż kartę…", L"Conecte um leitor NFC (PC/SC) e aproxime um cartão…"},
+    {L"Odpięto kartę NFC.", L"Cartão NFC desvinculado."},
+    {L"Powiązano kartę NFC: ", L"Cartão NFC vinculado: "},
+    {L" (przeniesiono z: ", L" (movido de: "},
+    {L"Kartridż NFC", L"Cartucho NFC"},
+    {L"Niepowiązana karta: ", L"Cartão não vinculado: "},
+    {L"Nie znaleziono powiązanej gry.", L"Jogo vinculado não encontrado."},
+    {L"Wstrzymaj grę po zdjęciu karty", L"Suspender jogo ao remover o cartão"},
+    {L"Szybkie wznawianie wstrzymuje grę po zdjęciu karty", L"Retomada rápida suspende o jogo ao retirar o cartão"},
+    {L"Wymaga Szybkiego wznawiania (Ustawienia → Eksperymentalne)", L"Requer Retomada rápida (Configurações → Experimental)"},
 };
 } // namespace
 

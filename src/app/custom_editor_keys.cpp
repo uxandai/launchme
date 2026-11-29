@@ -25,10 +25,16 @@ size_t nextStop(const std::wstring& text, size_t caret) {
 
 void Launcher::customEditorFocus(Item item) {
     auto& ui = custom_editor_;
-    if (!ui.open || ui.focus == item || (item == Item::remove && !ui.editing()) || (item == Item::identify && !ui.posterVisible())) return;
+    if (!ui.open || ui.focus == item || (item == Item::remove && !ui.editing()) || (item == Item::identify && !ui.posterVisible()) || (item == Item::cancel && ui.instantTab())) return;
     if (custom_game_ui::tabItem(item)) { // A tab shows as soon as it is reached.
-        if (ui.tabs()) customEditorTab(item == Item::tab_mods ? custom_game_ui::Tab::mods : item == Item::tab_scripts ? custom_game_ui::Tab::scripts : custom_game_ui::Tab::launch);
+        if (ui.tabs()) customEditorTab(item == Item::tab_nfc ? custom_game_ui::Tab::nfc :
+                                       item == Item::tab_mods ? custom_game_ui::Tab::mods :
+                                       item == Item::tab_scripts ? custom_game_ui::Tab::scripts : custom_game_ui::Tab::launch);
         return;
+    }
+    if (custom_game_ui::nfcItem(item)) {
+        if (!ui.nfc()) return;
+        if (item == Item::nfc_unbind && (ui.nfc_uid.empty() || ui.nfc_pairing)) return;
     }
     if (item == Item::mods_folder || custom_game_ui::modItem(item)) { // The Mody tab's folder and its rows.
         if (!ui.mods() || (item == Item::mods_folder && mods_.emulator)) return;
@@ -78,9 +84,36 @@ void Launcher::customEditorMove(int horizontal, int vertical) {
             if (mods_.emulator) { custom_editor_.mod_row = 0; customEditorFocus(Item::mod_action); }
             else customEditorFocus(Item::mods_folder);
         }
+        else if (vertical > 0 && custom_editor_.nfc()) customEditorFocus(Item::nfc_bind);
         else if (vertical > 0) customEditorFocus(pills ? Item::pick_file : firstRow());
         else navigationBoundary();
         return;
+    }
+    if (custom_editor_.nfc() && (custom_game_ui::nfcItem(focus) || custom_game_ui::row(focus) == custom_game_ui::buttons_row)) {
+        const bool can_unbind = !custom_editor_.nfc_uid.empty() && !custom_editor_.nfc_pairing;
+        if (custom_game_ui::row(focus) == custom_game_ui::buttons_row) {
+            if (vertical < 0) { customEditorFocus(Item::nfc_suspend); return; }
+        } else {
+            if (focus == Item::nfc_bind) {
+                if (vertical < 0) customEditorFocus(Item::tab_nfc);
+                else if (vertical > 0) customEditorFocus(Item::nfc_suspend);
+                else if (horizontal < 0 && can_unbind) customEditorFocus(Item::nfc_unbind);
+                else navigationBoundary();
+                return;
+            }
+            if (focus == Item::nfc_unbind) {
+                if (vertical < 0) customEditorFocus(Item::tab_nfc);
+                else if (vertical > 0) customEditorFocus(Item::nfc_suspend);
+                else if (horizontal > 0) customEditorFocus(Item::nfc_bind);
+                else navigationBoundary();
+                return;
+            }
+            // Item::nfc_suspend
+            if (vertical < 0) customEditorFocus(Item::nfc_bind);
+            else if (vertical > 0) customEditorFocus(Item::save);
+            else navigationBoundary();
+            return;
+        }
     }
     if (custom_editor_.mods() && (focus == Item::mods_folder || custom_game_ui::modItem(focus) || custom_game_ui::row(focus) == custom_game_ui::buttons_row)) {
         // The Mody tab: the folder, then a row per mod (its method, install, "Usuń"), then the buttons.
@@ -210,9 +243,9 @@ void Launcher::customEditorMove(int horizontal, int vertical) {
         case Item::wine_page: next = forward ? (poster ? Item::identify : focus) : Item::wine; break;
         case Item::before: case Item::started: case Item::exited: if (forward) next = custom_game_ui::browseItem(custom_game_ui::row(focus)); break;
         case Item::test_before: case Item::test_started: case Item::test_exited: if (!forward) next = fieldItem(custom_game_ui::row(focus)); break;
-        case Item::remove: if (forward) next = Item::cancel; break;
+        case Item::remove: if (forward) next = custom_editor_.instantTab() ? Item::save : Item::cancel; break;
         case Item::cancel: next = forward ? Item::save : custom_editor_.editing() ? Item::remove : Item::cancel; break;
-        case Item::save: if (!forward) next = Item::cancel; break;
+        case Item::save: if (!forward) next = custom_editor_.instantTab() ? (custom_editor_.editing() ? Item::remove : Item::save) : Item::cancel; break;
         default: break;
         }
     }
@@ -291,6 +324,11 @@ void Launcher::customEditorKey(WPARAM key, bool repeated) {
                 order.push_back(Item::mod_action);
             }
         }
+        if (ui.nfc()) {
+            if (!ui.nfc_uid.empty() && !ui.nfc_pairing) order.push_back(Item::nfc_unbind);
+            order.push_back(Item::nfc_bind);
+            order.push_back(Item::nfc_suspend);
+        }
         if (ui.pills()) { order.push_back(Item::pick_file); order.push_back(Item::pick_folder); }
         for (const auto item : {Item::name, Item::file, Item::file_browse, Item::arguments, Item::directory, Item::directory_browse,
                                 Item::dll, Item::wine, Item::wine_page, Item::platform, Item::before, Item::test_before,
@@ -300,7 +338,8 @@ void Launcher::customEditorKey(WPARAM key, bool repeated) {
         if (ui.posterVisible()) order.push_back(Item::identify);
         if (ui.folderButton()) order.push_back(Item::pick_folder);
         if (ui.editing()) order.push_back(Item::remove);
-        order.push_back(Item::cancel); order.push_back(Item::save);
+        if (!ui.instantTab()) order.push_back(Item::cancel);
+        order.push_back(Item::save);
         const bool back = (GetKeyState(VK_SHIFT) & 0x8000) != 0;
         if (ui.focus == Item::option && (back ? ui.option > 0 : ui.option + 1 < ui.optionCount())) { // Each option in turn.
             customEditorOption(ui.option + (back ? -1 : 1));
@@ -341,6 +380,10 @@ void Launcher::customEditorAccept() {
     case Item::tab_launch: customEditorTab(custom_game_ui::Tab::launch); break;
     case Item::tab_scripts: customEditorTab(custom_game_ui::Tab::scripts); break;
     case Item::tab_mods: customEditorTab(custom_game_ui::Tab::mods); break;
+    case Item::tab_nfc: customEditorTab(custom_game_ui::Tab::nfc); break;
+    case Item::nfc_bind: nfcPanelTogglePair(); break;
+    case Item::nfc_unbind: nfcPanelUnbind(); break;
+    case Item::nfc_suspend: nfcPanelToggleSuspend(); break;
     case Item::mods_folder: modsPanelFolder(); break;
     case Item::mod_method: customEditorDropdown(Item::mod_method, ui.mod_row); break; // Its list; a pick goes on to the install.
     case Item::mod_action: modsPanelAction(false); break;
@@ -357,7 +400,10 @@ void Launcher::customEditorAccept() {
         audio_.context();
         InvalidateRect(hwnd_, nullptr, FALSE);
         break;
-    default: customEditorMove(0, 1); break; // A text field: on to the next row.
+    default:
+        if (pad_input_ && pad_connected_ && custom_game_ui::field(ui.focus) >= 0) openKeyboard();
+        else customEditorMove(0, 1);
+        break;
     }
 }
 

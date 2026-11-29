@@ -40,10 +40,12 @@ wchar_t icon(context_menu::Item item, bool hidden) {
     case context_menu::Item::identify: return glyph::search;
     case context_menu::Item::forget_recent: return glyph::hide;
     case context_menu::Item::collections: return glyph::folder;
+    case context_menu::Item::favorite: return glyph::star;
+    case context_menu::Item::versions: return glyph::swap;
+    case context_menu::Item::saves: return glyph::copy;
     case context_menu::Item::studio_earlier: return L'\uE70E'; // Chevron up.
     case context_menu::Item::studio_later: return glyph::chevron_down;
     case context_menu::Item::studio_hide: return glyph::hide;
-    case context_menu::Item::emulator: return glyph::game;
     case context_menu::Item::more: return glyph::more;
     }
     return glyph::more;
@@ -53,7 +55,7 @@ wchar_t icon(context_menu::Item item, bool hidden) {
 void Renderer::drawContextMenuDialog() {
     const auto& active = (*cards_)[selected_];
     const float alpha = smoothFade(context_->menu_progress);
-    auto rows = context_->menu_rows; // As Launcher::menuRows built them (identify, the studio's rows, the emulator...).
+    auto rows = context_->menu_rows; // As Launcher::menuRows built them (identify, the studio's rows...).
     rows.uninstall = context_->menu_uninstall;
     rows.remove = context_->menu_remove;
     rows.launch = context_->menu_launch;
@@ -63,16 +65,17 @@ void Renderer::drawContextMenuDialog() {
     rows.aurelia = context_->menu_aurelia;
     rows.steam_account = !context_->menu_steam_account.empty();
     const int count = context_menu::rows(rows);
-    const context_menu::Dialog dialog{viewport_.width, viewport_.height, count};
+    const context_menu::Dialog dialog{viewport_.width, viewport_.height, count, rows};
     // The home dims under it, as under the other dialogs.
-    brush(color(0, 0, 0, 0.62f * alpha));
+    brush(color(0, 0, 0, 0.72f * alpha));
     target_->FillRectangle(D2D1::RectF(0, 0, viewport_.width, viewport_.height), solid_.Get());
     const float rise = (1.0f - alpha) * 24.0f;
     const auto panel = D2D1::RectF(dialog.panel.left, dialog.panel.top + rise, dialog.panel.right, dialog.panel.bottom + rise);
-    glassFill(glassPanel(D2D1::RoundedRect(panel, 26, 26)), color(0.022f, 0.024f, 0.027f, 0.95f), alpha);
+    tvModalShadow(panel, 22, alpha);
+    glassFill(glassPanel(D2D1::RoundedRect(panel, 22, 22)), color(0.035f, 0.038f, 0.044f, 0.94f), alpha);
     if (panel_borders_) {
-        brush(color(0.90f, 0.90f, 0.90f, 0.5f * alpha));
-        target_->DrawRoundedRectangle(D2D1::RoundedRect(panel, 26, 26), solid_.Get(), 1.4f);
+        brush(color(1.0f, 1.0f, 1.0f, 0.16f * alpha));
+        target_->DrawRoundedRectangle(D2D1::RoundedRect(panel, 22, 22), solid_.Get(), 1.0f);
     }
     // Header: the cover (when decoded) and the game's name.
     const float header_left = panel.left + context_menu::Dialog::padding;
@@ -103,14 +106,14 @@ void Renderer::drawContextMenuDialog() {
         }
         case context_menu::Item::details: return tr(L"Szczegóły");
         case context_menu::Item::artwork: return tr(L"Zmień grafikę");
-        case context_menu::Item::retry: return tr(L"Ponów grafiki");
+        case context_menu::Item::retry: return tr(L"Pobierz grafiki ponownie");
         case context_menu::Item::close: return tr(L"Zamknij grę");
         case context_menu::Item::folder: return tr(L"Otwórz folder");
         case context_menu::Item::hide: return context_->menu_hidden ? tr(L"Pokaż") : tr(L"Ukryj");
         case context_menu::Item::exclude: return tr(L"Wyklucz");
         case context_menu::Item::uninstall: return tr(L"Odinstaluj");
         case context_menu::Item::update: return tr(L"Aktualizuj");
-        case context_menu::Item::launch: return tr(L"Opcje uruchamiania");
+        case context_menu::Item::launch: return tr(L"Właściwości gry");
         case context_menu::Item::remove: return tr(L"Usuń z biblioteki");
         case context_menu::Item::metadata: return tr(L"Edytuj metadane");
         case context_menu::Item::aurelia: return tr(L"Zarządzaj · Aurelia");
@@ -121,10 +124,12 @@ void Renderer::drawContextMenuDialog() {
         case context_menu::Item::more: return tr(L"Więcej opcji");
         case context_menu::Item::forget_recent: return tr(L"Usuń z ostatnio granych");
         case context_menu::Item::collections: return tr(L"Kolekcje");
+        case context_menu::Item::favorite: return rows.favorited ? tr(L"Usuń z ulubionych") : tr(L"Dodaj do ulubionych");
+        case context_menu::Item::versions: return tr(L"Zmień wersję");
+        case context_menu::Item::saves: return tr(L"Zrób kopię zapisów");
         case context_menu::Item::studio_earlier: return tr(L"Przesuń wcześniej");
         case context_menu::Item::studio_later: return tr(L"Przesuń dalej");
         case context_menu::Item::studio_hide: return tr(L"Ukryj");
-        case context_menu::Item::emulator: return context_->menu_emulator;
         }
         return {};
     };
@@ -134,11 +139,11 @@ void Renderer::drawContextMenuDialog() {
     const float first = count <= dialog.visible ? 0.0f :
         std::clamp(glide - static_cast<float>(dialog.visible / 2), 0.0f, static_cast<float>(count - dialog.visible));
     const auto rowBox = [&](float index) {
-        const float y = panel.top + context_menu::Dialog::header + (index - first) * context_menu::Dialog::row_step;
+        const float y = panel.top + context_menu::Dialog::header + dialog.rowOffset(index) - dialog.rowOffset(first);
         return D2D1::RectF(panel.left + context_menu::Dialog::padding, y, panel.right - context_menu::Dialog::padding, y + context_menu::Dialog::row_height);
     };
     const float list_top = panel.top + context_menu::Dialog::header - 6;
-    const float list_bottom = panel.top + context_menu::Dialog::header + dialog.visible * context_menu::Dialog::row_step;
+    const float list_bottom = panel.bottom - context_menu::Dialog::padding + 4;
     target_->PushAxisAlignedClip(D2D1::RectF(panel.left, list_top, panel.right, list_bottom), D2D1_ANTIALIAS_MODE_PER_PRIMITIVE);
     const auto dark = drawButton(rowBox(glide), 1.0f, alpha, false);
     const int from = std::max(0, static_cast<int>(std::floor(first))), to = std::min(count, static_cast<int>(std::ceil(first)) + dialog.visible + 1);
@@ -146,17 +151,18 @@ void Renderer::drawContextMenuDialog() {
         const auto box = rowBox(static_cast<float>(row));
         const auto entry = context_menu::item(row, rows);
         const float focus = std::clamp(1.0f - std::abs(static_cast<float>(row) - glide), 0.0f, 1.0f);
-        const bool destructive = entry == context_menu::Item::close || entry == context_menu::Item::uninstall || entry == context_menu::Item::remove;
+        const bool destructive = entry == context_menu::Item::close || entry == context_menu::Item::exclude || entry == context_menu::Item::uninstall || entry == context_menu::Item::remove;
         const bool enabled = entry != context_menu::Item::primary || context_->primary_enabled;
         // The others: a faint glass row, fading where the button passes.
         if (focus < 0.999f) {
             brush(color(1, 1, 1, 0.045f * alpha * (1.0f - focus)));
             target_->FillRoundedRectangle(pill(box), solid_.Get());
         }
-        const auto mix = [&](D2D1_COLOR_F light) {
-            return color(std::lerp(light.r, dark.r, focus), std::lerp(light.g, dark.g, focus), std::lerp(light.b, dark.b, focus), std::lerp(light.a, dark.a, focus));
+        const auto mix = [&](D2D1_COLOR_F light, D2D1_COLOR_F lit) {
+            return color(std::lerp(light.r, lit.r, focus), std::lerp(light.g, lit.g, focus), std::lerp(light.b, lit.b, focus), std::lerp(light.a, lit.a, focus));
         };
-        const auto tone = !enabled ? color(0.53f, 0.53f, 0.53f, 0.75f * alpha) : mix(destructive ? palette::danger(alpha) : color(0.95f, 0.95f, 0.95f, alpha));
+        const auto tone = !enabled ? color(0.53f, 0.53f, 0.53f, 0.75f * alpha) :
+                          destructive ? mix(palette::danger(alpha), palette::dangerStrong(alpha)) : mix(color(0.95f, 0.95f, 0.95f, alpha), dark);
         // The icon in a small disc on the left.
         const float cx = box.left + 44, cy = (box.top + box.bottom) * 0.5f;
         brush(focus > 0.5f ? color(0, 0, 0, 0.08f * alpha) : color(1, 1, 1, 0.07f * alpha));

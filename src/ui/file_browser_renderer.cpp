@@ -130,10 +130,10 @@ void Renderer::drawFileBrowser() {
         line(x + 2, y, x - 4, y + 6, ink, 1.8f);
     };
 
-    brush(D2D1::ColorF(0.022f, 0.024f, 0.030f));
-    target_->FillRectangle(D2D1::RectF(0, 0, viewport_.width, viewport_.height), solid_.Get());
+    drawBackground();
+    drawFrostedBackdrop(1.1f);
     const auto heading = settings_heading_font_.Get();
-    textGroup(tr(L"Miejsca"), {}, 62, settings_ui::Layout::heading_cap_top, base.railRight() - 68, heading, gray(0.96f), body, gray(0.55f), 1, true);
+    textGroup(tr(L"Miejsca"), {}, 108, settings_ui::Layout::heading_cap_top, base.railRight() - 114, heading, gray(0.96f), body, gray(0.55f), 1, true);
     const std::wstring where = ui.root() ? std::wstring(tr(L"Ten komputer")) : ui.folder.wstring();
     textGroup(ui.request.title, where, layout.listLeft(), settings_ui::Layout::heading_cap_top, base.contentRight() - layout.listLeft(),
               heading, gray(0.96f), body, gray(0.55f), 1, true, heading_group_gap);
@@ -153,8 +153,7 @@ void Renderer::drawFileBrowser() {
     }
     const auto back = layout.back();
     const bool back_focus = ui.focus == Focus::back;
-    brush(drawButton(box(back), back_focus ? 1.0f : 0.0f, 1, false));
-    target_->FillEllipse(D2D1::Ellipse(D2D1::Point2F((back.left + back.right) * 0.5f, middle(back)), 4, 4), solid_.Get());
+    drawBackArrow(box(back), drawButton(box(back), back_focus ? 1.0f : 0.0f, 1, false), 6.0f);
 
     // Rows.
     const float list_top = layout.listTop(), list_bottom = layout.listBottom();

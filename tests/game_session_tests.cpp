@@ -289,6 +289,88 @@ int emulatorPlaytime() {
     if (spawned.read(game) != GameActivity::running || !spawned.holding()) return 88;
     return 0;
 }
+// Window mode: stands in for an emulator's game window (a 1x1 popup off screen with the
+// given title), never touches anything, ends itself after 20 s.
+int emulatorWindow(const wchar_t* title) {
+    const auto window = CreateWindowExW(WS_EX_TOOLWINDOW | WS_EX_NOACTIVATE, L"STATIC", title, WS_POPUP | WS_VISIBLE,
+        -10000, -10000, 1, 1, nullptr, nullptr, GetModuleHandleW(nullptr), nullptr);
+    if (!window) return 1;
+    for (const auto started = GetTickCount64(); GetTickCount64() - started < 20000;) {
+        MSG message;
+        while (PeekMessageW(&message, nullptr, 0, 0, PM_REMOVE)) DispatchMessageW(&message);
+        Sleep(10);
+    }
+    return 0;
+}
+// Guide over an emulator: every ROM of a system runs in the same cemu.exe, so its window is
+// the game its command line names, else the one its title names.
+int emulatorWindowGame() {
+    wchar_t executable[32768]{};
+    GetModuleFileNameW(nullptr, executable, static_cast<DWORD>(std::size(executable)));
+    const auto folder = std::filesystem::temp_directory_path() / (L"launchme-emu-window-" + std::to_wstring(GetCurrentProcessId()));
+    std::error_code ec;
+    std::filesystem::create_directories(folder, ec);
+    const auto cemu = folder / L"Cemu.exe";
+    struct Cleanup {
+        std::filesystem::path folder;
+        PROCESS_INFORMATION by_line{}, by_title{};
+        ~Cleanup() {
+            for (auto* process : {&by_line, &by_title}) {
+                if (!process->hProcess) continue;
+                TerminateProcess(process->hProcess, 0);
+                WaitForSingleObject(process->hProcess, 5000);
+                CloseHandle(process->hProcess); CloseHandle(process->hThread);
+            }
+            std::error_code ignored;
+            std::filesystem::remove_all(folder, ignored);
+        }
+    } cleanup{folder};
+    if (!std::filesystem::copy_file(executable, cemu, std::filesystem::copy_options::overwrite_existing, ec)) return 90;
+    const auto rom = [&](const wchar_t* file, const wchar_t* name) {
+        Game game;
+        game.kind = GameKind::nonsteam; game.source = GameSource::custom; game.installed = true;
+        game.platform = L"Wii U"; game.rom = folder / file; game.name = name;
+        game.app_id = static_cast<uint32_t>(std::hash<std::wstring>{}(file) | 0x80000000u);
+        game.shortcut_id = (static_cast<uint64_t>(game.app_id) << 32) | 0x02000000ULL;
+        return game;
+    };
+    const auto yoshi = rom(L"Yoshis Woolly World (Europe).wux", L"Yoshi's Woolly World");
+    const auto zelda = rom(L"Zelda Breath of the Wild.wua", L"Zelda Breath of the Wild");
+    const auto mario = rom(L"Mario Kart 8.wua", L"Mario Kart 8");
+    if (gameKey(yoshi).empty() || gameKey(yoshi) == gameKey(zelda) || gameKey(zelda) == gameKey(mario)) return 91;
+    STARTUPINFOW startup{sizeof(startup)};
+    const auto start = [&](std::wstring line, PROCESS_INFORMATION& process) {
+        return CreateProcessW(cemu.c_str(), line.data(), nullptr, nullptr, FALSE, 0, nullptr, nullptr, &startup, &process) != FALSE;
+    };
+    const auto windowOf = [](DWORD pid) {
+        struct Search { DWORD pid; HWND found; } search{pid, nullptr};
+        for (int i = 0; i < 500 && !search.found; ++i) {
+            EnumWindows([](HWND window, LPARAM param) -> BOOL {
+                auto* search = reinterpret_cast<Search*>(param);
+                DWORD owner = 0;
+                if (IsWindowVisible(window) && GetWindowThreadProcessId(window, &owner) && owner == search->pid) { search->found = window; return FALSE; }
+                return TRUE;
+            }, reinterpret_cast<LPARAM>(&search));
+            if (!search.found) Sleep(10);
+        }
+        return search.found;
+    };
+    // The window title names no game; the command line names the ROM (as launchme starts Cemu).
+    if (!start(L"\"" + cemu.wstring() + L"\" --emu-window \"Cemu 2.8 - FPS: 30.05 [Vulkan]\" -f -g \"" + yoshi.rom.wstring() + L"\"", cleanup.by_line)) return 92;
+    const auto line_window = windowOf(cleanup.by_line.dwProcessId);
+    if (!line_window) return 93;
+    const std::vector<Game> candidates{zelda, yoshi, mario};
+    const auto by_line = findWindowGame(line_window, candidates);
+    if (!by_line || by_line->key != gameKey(yoshi) || by_line->process.pid != cleanup.by_line.dwProcessId || by_line->window != line_window) return 94;
+    if (findWindowGame(line_window, {zelda, mario})) return 95; // Another ROM's window is no game of these.
+    // Started without a ROM on its command line (from Cemu's own list): the title names the game.
+    if (!start(L"\"" + cemu.wstring() + L"\" --emu-window \"Cemu 2.8 - FPS: 59.94 [Vulkan] [TitleId: 00050000-101c9400] Mario Kart 8 [EU v64]\"", cleanup.by_title)) return 96;
+    const auto title_window = windowOf(cleanup.by_title.dwProcessId);
+    if (!title_window) return 97;
+    const auto by_title = findWindowGame(title_window, candidates);
+    if (!by_title || by_title->key != gameKey(mario)) return 98;
+    return 0;
+}
 #else
 // Redirect ~/.steam/registry.vdf (HOME) in this test process only; never read/write the user's Steam state.
 class SteamRegistry {
@@ -510,6 +592,7 @@ int emulatorPlaytime() {
 int wmain(int argc, wchar_t** argv) {
     if (argc == 3 && std::wstring(argv[1]) == L"--child") return child(argv[2]);
     if (argc == 2 && std::wstring(argv[1]) == L"--discovery-benchmark") return discoveryBenchmark();
+    if (argc >= 3 && std::wstring(argv[1]) == L"--emu-window") return emulatorWindow(argv[2]);
 #else
 int main(int argc, char** arguments) {
     std::vector<std::wstring> wide;
@@ -608,6 +691,9 @@ int main(int argc, char** arguments) {
     if (!missing || !missing->empty()) return 57;
 
     if (const int code = emulatorPlaytime()) { std::cerr << "Emulator playtime check failed: " << code << '\n'; return code; }
+#ifdef _WIN32
+    if (const int code = emulatorWindowGame()) { std::cerr << "Emulator window check failed: " << code << '\n'; return code; }
+#endif
     if (const int code = realSuspension()) { std::cerr << "Real process check failed: " << code << '\n'; return code; }
     std::cout << "Game start, exit debounce, unavailable telemetry, process identity and real suspend/resume passed\n";
     return 0;

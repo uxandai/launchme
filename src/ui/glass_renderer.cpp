@@ -276,3 +276,27 @@ void Renderer::drawKeyCap(D2D1_RECT_F r, float alpha, bool enabled) {
 D2D1_COLOR_F Renderer::keyCapInk(float alpha) const {
     return context_ && context_->hint_white ? gray(0.07f, alpha) : gray(0.94f, alpha);
 }
+
+bool Renderer::darkInkOnColor(D2D1_COLOR_F c) {
+    return darkInkOn(c);
+}
+
+void Renderer::drawBackArrow(D2D1_RECT_F r, D2D1_COLOR_F ink, float size) {
+    const float cx = (r.left + r.right) * 0.5f, cy = (r.top + r.bottom) * 0.5f;
+    const float wing = size * 0.85f;
+    line(cx - size, cy, cx + size, cy, ink, 2.0f);
+    line(cx - size, cy, cx - size + wing, cy - wing, ink, 2.0f);
+    line(cx - size, cy, cx - size + wing, cy + wing, ink, 2.0f);
+}
+
+void Renderer::tvModalShadow(D2D1_RECT_F r, float radius, float alpha) {
+    if (alpha <= 0.004f) return;
+    for (int step = 0; step < 4; ++step) {
+        const float grow = 4.0f + step * 5.0f;
+        const float drop = 4.0f + step * 3.5f;
+        brush(D2D1::ColorF(0, 0, 0, (0.20f - step * 0.04f) * alpha));
+        target_->FillRoundedRectangle(D2D1::RoundedRect(
+            D2D1::RectF(r.left - grow, r.top - grow * 0.4f + drop, r.right + grow, r.bottom + grow + drop),
+            radius + grow * 0.5f, radius + grow * 0.5f), solid_.Get());
+    }
+}

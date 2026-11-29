@@ -11,7 +11,7 @@ namespace {
 // One list for copying and comparing: every appearance field, by member.
 #define LAUNCHME_LOOK_FIELDS(X) \
     X(home_layout) X(font_family) X(cover_accent_rgb) X(ui_accent_rgb) X(button_rgb) X(button_idle) \
-    X(glow_level) X(glow_pulse) X(glow_trace) X(focus_spring) X(focus_gap) X(background_grid) \
+    X(glow_level) X(glow_pulse) X(glow_trace) X(cover_art_glow) X(focus_spring) X(focus_gap) X(background_grid) \
     X(background_grid_style) X(tile_shape) X(tile_entrance) X(console_colors) X(panel_borders) \
     X(screen_transitions) X(glass) X(hint_style) X(menu_dialog) X(search_art) X(home_tiles) X(add_game_tile) \
     X(show_categories) X(shelves_posters) X(shelves_steam) X(shelves_category_all) X(shelves_hero_facts) \

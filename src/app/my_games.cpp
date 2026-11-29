@@ -163,7 +163,11 @@ void Launcher::openCustomEditor(const std::string& id, std::optional<Item> focus
     const bool editing = ui.editing();
     custom_editor_ = std::move(ui);
     if (editing) if (const auto found = std::find_if(custom_games_.begin(), custom_games_.end(), [&](const auto& entry) { return entry.id == id; });
-                     found != custom_games_.end()) modsPanelOpen(custom_games::makeGame(*found, true));
+                     found != custom_games_.end()) {
+        const auto game = custom_games::makeGame(*found, true);
+        modsPanelOpen(game);
+        nfcPanelOpen(game);
+    }
     // The Space/Enter that opened the panel already queued its WM_CHAR: it must not type.
     for (MSG typed{}; PeekMessageW(&typed, hwnd_, WM_CHAR, WM_CHAR, PM_REMOVE);) {}
     pollCustomEditorPoster();
@@ -320,6 +324,7 @@ void Launcher::openLaunchEditor(const Game& game) {
     ui.open = true;
     custom_editor_ = std::move(ui);
     modsPanelOpen(game);
+    nfcPanelOpen(game);
     for (MSG typed{}; PeekMessageW(&typed, hwnd_, WM_CHAR, WM_CHAR, PM_REMOVE);) {} // The key that opened it must not type.
     audio_.context();
     InvalidateRect(hwnd_, nullptr, FALSE);
@@ -351,6 +356,8 @@ void Launcher::closeCustomEditor() {
     custom_poster_ = {}; custom_poster_name_.clear(); custom_poster_at_ = 0; ++custom_poster_generation_;
     ++script_test_generation_; // A test still running reports to no one.
     mods_.key.clear();         // An install still running finishes; its toast says how.
+    nfc_.key.clear();
+    nfc_.pairing = false;
     custom_editor_ = {};
     mouse_transition_until_ = GetTickCount64() + GetDoubleClickTime();
     InvalidateRect(hwnd_, nullptr, FALSE);

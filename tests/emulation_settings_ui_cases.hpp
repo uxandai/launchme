@@ -333,7 +333,7 @@ int LauncherUiTest::emulationSettings(HWND window) {
     if (app.rom_library_.size() != 2) return 19966;
     for (int i = 0; i < 8 && app.settingsOpen(); ++i) app.back();
     app.desktop_mode_ = false;
-    // Emulator per gra: Details' "…" → Emulator walks Automatycznie, the system's emulators found here and
+    // Emulator per gra (Opcje uruchamiania's "Emulator"): Automatycznie, the system's emulators found here and
     // "Inny program…" (picked: this game's own program); the system's games keep theirs.
     {
         const auto okami = std::find_if(app.rom_library_.begin(), app.rom_library_.end(), [](const Game& g) { return g.platform == L"Switch 2"; });
@@ -344,17 +344,26 @@ int LauncherUiTest::emulationSettings(HWND window) {
         if (choices.size() < 2 || !choices.back().pick || app.gameEmulatorIndex(game, choices) != 0 || !app.gameEmulatorEditable(game)) return 19971;
         const auto own = root / L"Separate drive" / L"switch2-nightly.exe";
         write(own, "exe");
-        answer = own;
-        app.cycleGameEmulator(game, -1); // From Automatycznie back to the last choice: "Inny program…".
+        app.setGameEmulator(game, LibraryState::GameEmulator{{}, own.wstring()});
         const auto key = gameKey(game);
-        const auto now = std::find_if(app.rom_library_.begin(), app.rom_library_.end(), [&](const Game& g) { return gameKey(g) == key; });
+        const auto started = [&]() -> const Game* {
+            const auto found = std::find_if(app.rom_library_.begin(), app.rom_library_.end(), [&](const Game& g) { return gameKey(g) == key; });
+            return found == app.rom_library_.end() ? nullptr : &*found;
+        };
         if (!app.library_state_.game_emulators.contains(key) || app.library_state_.game_emulators[key].program != own.wstring() ||
-            now == app.rom_library_.end() || now->play_action.target != own.wstring() ||
-            app.gameEmulatorLabel(game).find(L"switch2-nightly.exe") == std::wstring::npos) return 19972;
-        // Its details' "…" has the row, labelled with the choice.
-        app.back(); app.openDetails(*now); app.detail_action_ = 1; app.enterDown(false); app.enterUp();
+            !started() || started()->play_action.target != own.wstring()) return 19972;
+        // A program named after an emulator starts with that emulator's arguments, not the system's
+        // (Ryujinx.exe: --fullscreen; Eden's -f -g would take the game's path as the graphics backend).
+        const auto ryujinx = root / L"Separate drive" / L"ryujinx-1.3.3-win_x64" / L"publish" / L"Ryujinx.exe";
+        write(ryujinx, "exe");
+        app.setGameEmulator(game, LibraryState::GameEmulator{{}, ryujinx.wstring()});
+        if (!started() || started()->play_action.target != ryujinx.wstring() ||
+            started()->play_action.arguments != L"--fullscreen \"" + game.rom.wstring() + L"\"") return 19987;
+        app.setGameEmulator(game, LibraryState::GameEmulator{{}, own.wstring()});
+        // Its details' "…" has no Emulator row (Opcje uruchamiania holds it).
+        app.back(); app.openDetails(*started()); app.detail_action_ = 1; app.enterDown(false); app.enterUp();
         const auto menu = app.menuRows();
-        if (!app.menu_open_ || !menu.emulator || context_menu::row(context_menu::Item::emulator, menu) < 0) return 19973;
+        if (!app.menu_open_ || !menu.launch || context_menu::row(context_menu::Item::launch, menu) < 0) return 19973;
         settle();
         if (!capture(L"emulation-game-emulator-menu.png")) return 19974;
         app.dismissMenu(); app.back();

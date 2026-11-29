@@ -128,8 +128,8 @@ context_menu::Rows Launcher::menuRows() const {
         rows.compat = compatMenu(game);
         rows.shortcuts = shortcutAvailable(game, ShortcutPlace::desktop) || shortcutAvailable(game, ShortcutPlace::menu) ||
                          shortcutAvailable(game, ShortcutPlace::steam);
-        rows.emulator = gameEmulatorEditable(game);
         rows.metadata = isGame(game) && game.kind != GameKind::catalog && !gameKey(game).empty(); // Not a store's offer.
+        rows.saves = rows.metadata;
         // Zidentyfikuj grę… / ponownie… (an unidentified game also has Details' own button).
         rows.identify = rows.metadata && !steamArtwork(game);
         rows.identified = rows.identify && !unidentifiedGame(game);
@@ -154,9 +154,12 @@ context_menu::Rows Launcher::menuRows() const {
         rows.compat = compatMenu(game);
         rows.shortcuts = shortcutAvailable(game, ShortcutPlace::desktop) || shortcutAvailable(game, ShortcutPlace::menu) ||
                          shortcutAvailable(game, ShortcutPlace::steam);
-        rows.emulator = gameEmulatorEditable(game);
         rows.metadata = !gameKey(game).empty();
+        rows.saves = rows.metadata;
         rows.collections = rows.metadata;
+        rows.favorite = rows.metadata && favoritesShown();
+        rows.favorited = rows.favorite && isFavorite(game);
+        if (const auto* group = versions_.find(game); group && group->size() > 1) rows.versions = true;
         rows.identify = rows.metadata && !steamArtwork(game);
         rows.identified = rows.identify && !unidentifiedGame(game);
         rows.remove = canRemoveFromLibrary(game) && state == SessionState::none;
@@ -537,7 +540,7 @@ void Launcher::exitPromptKey(WPARAM key, bool repeated) {
 
 void Launcher::exitPromptClick(float x, float y) {
     const auto view = renderer_.viewport();
-    const exit_prompt::Layout layout{view.width, view.height};
+    const exit_prompt::Layout layout{view.width, view.height, promptHasBody()};
     const int choice = layout.hit(x, y);
     if (choice >= 0) { exit_prompt_ = choice; exitPromptAccept(); }
     else if (!layout.panel().contains(x, y)) { exit_prompt_.reset(); prompt_kind_ = PromptKind::exit; InvalidateRect(hwnd_, nullptr, FALSE); }

@@ -140,9 +140,11 @@ void Renderer::drawGameSwitcher() {
     if (switcher_covers_.size() != static_cast<size_t>(count)) switcher_covers_.resize(static_cast<size_t>(count));
     const float button_x = quick_menu::center(viewport_.width, 1, quick_menu::store_slots, true);
     const auto p = sw::panel(viewport_.width, viewport_.height, button_x, count, context_->quick_progress);
-    const auto panel = D2D1::RoundedRect(D2D1::RectF(p.left, p.top, p.right, p.bottom), 18, 18);
-    brush(color(0.07f, 0.075f, 0.085f, 0.94f * alpha)); target_->FillRoundedRectangle(panel, solid_.Get());
-    brush(color(1, 1, 1, 0.12f * alpha)); target_->DrawRoundedRectangle(panel, solid_.Get(), 1);
+    const auto p_rect = D2D1::RectF(p.left, p.top, p.right, p.bottom);
+    tvModalShadow(p_rect, 16, alpha);
+    const auto panel = D2D1::RoundedRect(p_rect, 16, 16);
+    brush(color(0.055f, 0.06f, 0.07f, 0.94f * alpha)); target_->FillRoundedRectangle(panel, solid_.Get());
+    if (panel_borders_) { brush(color(1, 1, 1, 0.16f * alpha)); target_->DrawRoundedRectangle(panel, solid_.Get(), 1); }
     // A small notch pointing down at the button.
     brush(color(0.07f, 0.075f, 0.085f, 0.94f * alpha));
     {

@@ -639,7 +639,6 @@ void Renderer::paint(const std::vector<GameCard>& cards, size_t selected, bool s
             if (context.aurelia) { drawFileBrowser(); drawKeyboard(); } // Inny folder… opens the picker over it.
             drawWhatsNew(); // After an update's restart: the top dialog; the walkthrough and prompts above it.
             drawTour(); // Over the panels it opens; notifications and the exit prompt stay above it.
-            drawHints();
             // Wallpaper screens animate only their foreground (above); opaque panels
             // retain the whole-screen entrance. A failed foreground target stays live.
             const bool wallpaper = context.desktop_sheet || context.desktop_embed || context.screen == ScreenMode::shelves || context.screen == ScreenMode::platform_games ||
@@ -650,6 +649,7 @@ void Renderer::paint(const std::vector<GameCard>& cards, size_t selected, bool s
             drawNotification();
             drawVolumeIndicator();
             drawExitPrompt();
+            drawHints();
             drawWindowStrip();
             drawPadCursor();
             if (!context.performance.empty()) {

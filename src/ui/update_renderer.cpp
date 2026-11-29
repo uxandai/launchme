@@ -14,20 +14,21 @@ using render_detail::box;
 
 void Renderer::drawWhatsNew() {
     if (!context_ || !context_->whats_new) return;
+    if (desktopDialogs()) { drawDesktopWhatsNew(); return; }
     auto& state = *context_->whats_new;
     const update_ui::WhatsNewLayout layout{viewport_.width, viewport_.height};
-    brush(D2D1::ColorF(0, 0, 0, 0.6f));
+    brush(D2D1::ColorF(0, 0, 0, 0.72f));
     target_->FillRectangle(D2D1::RectF(0, 0, viewport_.width, viewport_.height), solid_.Get());
     const auto p = layout.panel();
-    brush(D2D1::ColorF(0.055f, 0.062f, 0.078f, 0.985f));
-    target_->FillRoundedRectangle(D2D1::RoundedRect(box(p), 24, 24), solid_.Get());
-    brush(gray(1, 0.08f));
-    target_->DrawRoundedRectangle(D2D1::RoundedRect(box(p), 24, 24), solid_.Get(), 1);
-    // The heading: an accent mark, the version and where it came from.
-    brush(uiAccent());
-    target_->FillRoundedRectangle(D2D1::RoundedRect(D2D1::RectF(p.left + 44, p.top + 40, p.left + 50, p.top + 108), 3, 3), solid_.Get());
-    textLine(std::wstring(tr(L"Co nowego w Launchme ")) + state.version, p.left + 66, p.top + 58, p.right - p.left - 110, settings_heading_font_.Get(), gray(0.97f));
-    textLine(tr(L"Zaktualizowano. Zmiany w tej wersji:"), p.left + 66, p.top + 96, p.right - p.left - 110, settings_body_font_.Get(), gray(0.55f));
+    tvModalShadow(box(p), 22);
+    glassFill(glassPanel(D2D1::RoundedRect(box(p), 22, 22)), D2D1::ColorF(0.045f, 0.05f, 0.06f, 0.94f));
+    if (panel_borders_) {
+        brush(gray(1, 0.16f));
+        target_->DrawRoundedRectangle(D2D1::RoundedRect(box(p), 22, 22), solid_.Get(), 1.0f);
+    }
+    // Standard modal heading matching the other TV dialogs.
+    textLine(std::wstring(tr(L"Co nowego w Launchme ")) + state.version, p.left + 44, p.top + 56, p.right - p.left - 88, settings_heading_font_.Get(), palette::text());
+    textLine(tr(L"Zaktualizowano. Zmiany w tej wersji:"), p.left + 44, p.top + 96, p.right - p.left - 88, settings_body_font_.Get(), palette::muted());
     // The changes: wrapped, clipped to their area, scrolled.
     const auto area = layout.text();
     const float width = area.right - area.left;

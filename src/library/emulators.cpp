@@ -7,6 +7,7 @@
 #include <cwctype>
 #include <optional>
 #include <unordered_map>
+#include <utility>
 
 namespace emulators {
 namespace {
@@ -392,6 +393,40 @@ std::span<const Info> catalog() { return table; }
 const Info* find(std::wstring_view id) {
     for (const auto& info : table) if (info.id == id) return &info;
     return nullptr;
+}
+
+std::wstring_view forProgram(const path& program) {
+    // Forks and builds named after none of the catalogue's programs: the start of a name -> whose arguments it takes.
+    static constexpr std::pair<std::wstring_view, std::wstring_view> forks[] = {
+        {L"ryubing", L"ryujinx"},
+        {L"suyu", L"yuzu"}, {L"sudachi", L"yuzu"}, {L"torzu", L"yuzu"},
+        {L"lime3ds", L"azahar"}, {L"citra", L"azahar"},
+        {L"orchid", L"switch2"}, {L"eglantine", L"switch2"},
+        {L"kyty", L"ps5"},
+    };
+    const auto file = lower(program.filename().wstring());
+    const auto stem = lower(program.stem().wstring());
+    if (stem.empty()) return {};
+    for (const auto& info : table) {
+        if (info.shared_exe || info.manual_only) continue; // PrimeHack's Dolphin.exe is Dolphin's.
+        for (const auto exe : info.exe_names) if (!exe.empty() && wildcard(exe, file)) return info.id;
+        for (const auto name : info.linux_names) if (!name.empty() && wildcard(name, file)) return info.id;
+    }
+    std::wstring_view id;
+    size_t longest = 0;
+    const auto consider = [&](std::wstring_view key, std::wstring_view to) {
+        if (key.empty() || key.size() <= longest || key.find_first_of(L"*?") != std::wstring_view::npos) return;
+        if (stem.starts_with(lower(key))) { longest = key.size(); id = to; }
+    };
+    for (const auto& info : table) {
+        consider(info.id, info.id);
+        consider(info.name, info.id);
+        for (const auto name : info.linux_names) consider(name, info.id);
+        if (!info.shared_exe)
+            for (const auto exe : info.exe_names) consider(exe.substr(0, exe.rfind(L'.')), info.id);
+    }
+    for (const auto& [key, to] : forks) consider(key, to);
+    return id;
 }
 
 path scriptTarget(const path& script, const Context& context) {

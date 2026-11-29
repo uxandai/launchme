@@ -406,7 +406,11 @@ void Launcher::onCharacter(wchar_t character) {
         const auto id = settings_rows_[settings_state_.row()].id;
         const size_t limit = id == settings_ui::Id::battlenet_callback ? 262144u : id == settings_ui::Id::ea_callback ? 16384u :
                              id == settings_ui::Id::gog_callback || id == settings_ui::Id::amazon_callback ? 8192u : 512u;
-        if (settings_secret_input_.size() < limit) settings_secret_input_ += character;
+        if (settings_secret_input_.size() < limit) {
+            settings_secret_caret_ = std::min(settings_secret_caret_, settings_secret_input_.size());
+            settings_secret_input_.insert(settings_secret_caret_, 1, character);
+            ++settings_secret_caret_;
+        }
         settingsSearchEdited();
         InvalidateRect(hwnd_, nullptr, FALSE);
         return;

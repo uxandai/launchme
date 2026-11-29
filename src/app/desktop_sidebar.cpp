@@ -61,6 +61,10 @@ void Launcher::desktopRevealGame(const std::string& key) {
     const auto index = [&] { return static_cast<size_t>(std::find(desktop_keys_.begin(), desktop_keys_.end(), key) - desktop_keys_.begin()); };
     if (index() >= desktop_keys_.size()) {
         desktop_query_.clear(); desktop_caret_ = 0; desktop_query_dirty_ = false;
+        if (desktopFiltered()) {
+            settings_.desktop_installed = false; settings_.desktop_filters = 0; desktop_rules_.clear();
+            settings_dirty_ = true; settings_edited_ = std::chrono::steady_clock::now();
+        }
         desktopShowSection("all");
     }
     const size_t found = index();

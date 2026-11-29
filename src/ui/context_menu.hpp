@@ -27,7 +27,7 @@ namespace context_menu {
 // "update": Aktualizuj, a newer package of a game Launchme installed from Xbox (Launcher::xboxUpdateAvailable),
 // right after the play rows in every menu.
 enum class Item { primary, suspend, plugin, details, artwork, retry, close, folder, hide, exclude, uninstall, launch, metadata, aurelia, steam_account, remove, compat, shortcuts, identify,
-                  studio_earlier, studio_later, studio_hide, emulator, forget_recent, more, collections, update };
+                  studio_earlier, studio_later, studio_hide, forget_recent, more, collections, update, favorite, versions, saves };
 struct Rows {
     bool suspend = false;
     int plugins = 0;
@@ -45,54 +45,55 @@ struct Rows {
     bool identified = false;     // ...already identified: the row reads Zidentyfikuj ponownie….
     bool shortcuts = false;      // Details' "…": the game can have shortcuts (Launcher::shortcutAvailable).
     bool studio = false;         // A studio's logo tile: only its three rows.
-    bool emulator = false;       // Details' "…": an emulated game's own emulator (Launcher::gameEmulatorEditable).
     bool recent = false;         // The game stands in the recent rows (Launcher::inRecent): Usuń z ostatnio granych.
     bool full = false;           // The game's menu with every row (Details' "…" ones too) instead of Więcej opcji.
     bool collections = false;    // The game's menu: Kolekcje (a game with its own key).
     bool update = false;         // Aktualizuj (Launcher::xboxUpdateAvailable; never while the game runs).
+    bool favorite = false;       // Dodaj / Usuń z ulubionych (when favorites are enabled).
+    bool favorited = false;      // True when the game is currently in Favorites.
+    bool versions = false;       // Zmień wersję (when multiple merged copies exist).
+    bool saves = false;          // Zrób kopię zapisów (Ludusavi).
 };
-// The game's menu (a held A, Y, right click; PSfive's "…" without its own Graj): play, Szczegóły,
-// Usuń z ostatnio granych, Więcej opcji, Odinstaluj; a running game's Wstrzymaj / Zamknij grę too.
-// Details' "…" (detail_options) holds the rest, grouped: how the game starts, how it looks and is
-// named, its files, the plugins, its place in the library, then what removes it.
 constexpr auto order(Rows options) {
     using enum Item;
     if (options.full) return options.secondary_only ?
-        std::array{studio_earlier, studio_later, studio_hide, details, primary, suspend, close, update, collections, forget_recent,
-                   launch, steam_account, emulator, compat, aurelia, artwork, metadata, identify, folder, shortcuts, plugin,
-                   hide, exclude, uninstall, remove, retry, more} :
-        std::array{studio_earlier, studio_later, studio_hide, primary, suspend, close, update, details, collections, forget_recent,
-                   launch, steam_account, emulator, compat, aurelia, artwork, metadata, identify, folder, shortcuts, plugin,
-                   hide, exclude, uninstall, remove, retry, more};
+        std::array{studio_earlier, studio_later, studio_hide, details, primary, suspend, close, update, favorite, collections, versions, forget_recent,
+                   launch, steam_account, compat, aurelia, artwork, retry, metadata, identify, folder, shortcuts, saves, plugin,
+                   hide, exclude, uninstall, remove, more} :
+        std::array{studio_earlier, studio_later, studio_hide, primary, suspend, close, update, details, favorite, collections, versions, forget_recent,
+                   launch, steam_account, compat, aurelia, artwork, retry, metadata, identify, folder, shortcuts, saves, plugin,
+                   hide, exclude, uninstall, remove, more};
     return options.detail_options ?
         std::array{studio_earlier, studio_later, studio_hide, primary, suspend, close, update, details,
-                   launch, steam_account, emulator, compat, aurelia, artwork, metadata, identify, folder, shortcuts, plugin,
-                   forget_recent, hide, exclude, uninstall, remove, retry, more, collections} :
+                   launch, steam_account, compat, aurelia, artwork, retry, metadata, identify, folder, shortcuts, saves, plugin,
+                   forget_recent, hide, exclude, uninstall, remove, more, collections, favorite, versions} :
            options.secondary_only ?
         std::array{studio_earlier, studio_later, studio_hide, details, primary, suspend, close, update, forget_recent, more, uninstall,
-                   plugin, artwork, retry, folder, hide, exclude, launch, metadata, aurelia, steam_account, remove, compat, shortcuts, identify, emulator, collections} :
+                   plugin, artwork, retry, folder, hide, exclude, launch, metadata, aurelia, steam_account, remove, compat, shortcuts, identify, collections, favorite, versions, saves} :
         std::array{studio_earlier, studio_later, studio_hide, primary, suspend, close, update, details, forget_recent, more, uninstall,
-                   plugin, artwork, retry, folder, hide, exclude, launch, metadata, aurelia, steam_account, remove, compat, shortcuts, identify, emulator, collections};
+                   plugin, artwork, retry, folder, hide, exclude, launch, metadata, aurelia, steam_account, remove, compat, shortcuts, identify, collections, favorite, versions, saves};
 }
 constexpr bool visible(Item entry, Rows options) {
     const bool studio_item = entry == Item::studio_earlier || entry == Item::studio_later || entry == Item::studio_hide;
     if (options.studio || studio_item) return options.studio && studio_item;
     if (entry == Item::forget_recent) return options.recent && !options.session; // A game in play keeps its place.
     if (entry == Item::collections) return options.full && options.collections; // Details has its own Kolekcje button.
+    if (entry == Item::favorite) return options.full && options.favorite;
+    if (entry == Item::versions) return options.full && options.versions;
     if (entry == Item::update) return options.update && !options.session;
     if (options.full) switch (entry) {
         case Item::primary: return !options.secondary_only;
         case Item::suspend: return options.suspend;
         case Item::close: return options.session;
         case Item::details: return true;
-        case Item::more: case Item::retry: return false;
+        case Item::more: return false;
         case Item::uninstall: return options.uninstall && !options.session;
         default: break; // The rest as in Details' "…".
     }
     if (options.detail_options || options.full) return (entry == Item::aurelia && options.aurelia) || (entry == Item::identify && options.identify) ||
-        (entry == Item::steam_account && options.steam_account) || (entry == Item::emulator && options.emulator) ||
-        (entry == Item::plugin && options.plugins > 0) || entry == Item::artwork || (entry == Item::launch && options.launch) ||
-        (entry == Item::compat && options.compat) || (entry == Item::shortcuts && options.shortcuts) ||
+        (entry == Item::steam_account && options.steam_account) ||
+        (entry == Item::plugin && options.plugins > 0) || entry == Item::artwork || entry == Item::retry || (entry == Item::launch && options.launch) ||
+        (entry == Item::compat && options.compat) || (entry == Item::shortcuts && options.shortcuts) || (entry == Item::saves && options.saves) ||
         (entry == Item::metadata && options.metadata) || (entry == Item::folder && options.folder) ||
         (entry == Item::hide && options.hide) || (entry == Item::exclude && options.exclude) || (entry == Item::uninstall && options.uninstall) ||
         (entry == Item::remove && options.remove);
@@ -138,9 +139,9 @@ constexpr int row(Item entry, Rows options) {
 inline constexpr float row_step = 53.0f, group_gap = 10.0f;
 constexpr int group(Item entry) {
     switch (entry) {
-    case Item::launch: case Item::steam_account: case Item::emulator: case Item::compat: case Item::aurelia: return 1;
+    case Item::launch: case Item::steam_account: case Item::compat: case Item::aurelia: return 1;
     case Item::artwork: case Item::metadata: case Item::identify: case Item::retry: return 2;
-    case Item::folder: case Item::shortcuts: case Item::plugin: return 3;
+    case Item::folder: case Item::shortcuts: case Item::saves: case Item::plugin: return 3;
     case Item::hide: case Item::exclude: case Item::uninstall: case Item::remove: return 4;
     case Item::studio_earlier: case Item::studio_later: case Item::studio_hide: return 5;
     default: return 0;
@@ -197,17 +198,39 @@ inline settings_ui::Rect bounds(const GameCard& card, Rows rows, bool beside, fl
     return {x, y, x + w, y + h};
 }
 // Okna i podpowiedzi → Duże menu gry: the same rows as a large dialog in the middle of the screen,
-// an icon beside each, the game's name and cover in its header; long menus scroll.
+// an icon beside each, the game's name and cover in its header; logical groups separated by a band.
 struct Dialog {
-    static constexpr float max_width = 760, row_height = 70, row_step = 78, header = 150, padding = 26;
+    static constexpr float max_width = 760, row_height = 70, row_step = 78, group_band = 14, header = 150, padding = 26;
     settings_ui::Rect panel{};
     int rows = 0, visible = 0;
-    Dialog(float view_width, float view_height, int count) : rows(count) {
+    Rows options{};
+    bool grouped = false;
+    Dialog(float view_width, float view_height, int count, std::optional<Rows> row_options = {}) : rows(count) {
+        if (row_options) { options = *row_options; grouped = true; }
         const float w = std::min(max_width, view_width - 96);
+        const float max_bands = grouped && count > 1 ? static_cast<float>(gapsBefore(count - 1, options)) * group_band : 0.0f;
         const float room = std::max(row_step, view_height - 120 - header - padding);
-        visible = std::clamp(static_cast<int>(room / row_step), 1, std::max(1, count));
-        const float h = header + visible * row_step + padding;
-        panel = {(view_width - w) * 0.5f, (view_height - h) * 0.5f, (view_width + w) * 0.5f, (view_height + h) * 0.5f};
+        const float full_h = count * row_step + max_bands;
+        if (full_h <= room) {
+            visible = std::max(1, count);
+            const float h = header + full_h + padding;
+            panel = {(view_width - w) * 0.5f, (view_height - h) * 0.5f, (view_width + w) * 0.5f, (view_height + h) * 0.5f};
+        } else {
+            visible = std::clamp(static_cast<int>((room - group_band * 2) / row_step), 1, std::max(1, count));
+            const float h = header + visible * row_step + group_band * 2 + padding;
+            panel = {(view_width - w) * 0.5f, (view_height - h) * 0.5f, (view_width + w) * 0.5f, (view_height + h) * 0.5f};
+        }
+    }
+    float rowOffset(int index) const {
+        if (index <= 0) return 0.0f;
+        return index * row_step + (grouped ? gapsBefore(index, options) * group_band : 0.0f);
+    }
+    float rowOffset(float index) const {
+        if (rows <= 0) return 0.0f;
+        const float clamped = std::clamp(index, 0.0f, static_cast<float>(rows - 1));
+        const int below = static_cast<int>(clamped), above = std::min(below + 1, rows - 1);
+        const float t = clamped - static_cast<float>(below);
+        return rowOffset(below) + (rowOffset(above) - rowOffset(below)) * t;
     }
     // The first row shown: the selected one stays in view, a row of context above and below it.
     int first(int selected) const {
@@ -215,11 +238,14 @@ struct Dialog {
         return std::clamp(selected - visible / 2, 0, rows - visible);
     }
     settings_ui::Rect row(int index, int first_row) const {
-        const float y = panel.top + header + (index - first_row) * row_step;
+        const float y = panel.top + header + rowOffset(index) - rowOffset(first_row);
         return {panel.left + padding, y, panel.right - padding, y + row_height};
     }
     int hit(float x, float y, int first_row) const {
-        for (int i = first_row; i < std::min(rows, first_row + visible); ++i) if (row(i, first_row).contains(x, y)) return i;
+        for (int i = first_row; i < std::min(rows, first_row + visible + 1); ++i) {
+            const auto r = row(i, first_row);
+            if (r.bottom <= panel.bottom - padding + 4 && r.contains(x, y)) return i;
+        }
         return -1;
     }
 };

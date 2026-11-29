@@ -10,10 +10,14 @@ void Renderer::drawKeyboard() {
     const auto shape = [](settings_ui::Rect r, float radius) { return D2D1::RoundedRect(D2D1::RectF(r.left, r.top, r.right, r.bottom), radius, radius); };
     const float fade = std::clamp(progress, 0.0f, 1.0f);
     const auto panel = layout.panel(progress);
-    brush(D2D1::ColorF(0.05f, 0.055f, 0.06f, 0.96f * fade));
-    target_->FillRoundedRectangle(shape(panel, 18), solid_.Get());
-    brush(D2D1::ColorF(1, 1, 1, 0.14f * fade));
-    target_->DrawRoundedRectangle(shape(panel, 18), solid_.Get(), 1.0f);
+    const auto panel_rect = D2D1::RectF(panel.left, panel.top, panel.right, panel.bottom);
+    tvModalShadow(panel_rect, 20, fade);
+    brush(D2D1::ColorF(0.045f, 0.048f, 0.056f, 0.96f * fade));
+    target_->FillRoundedRectangle(shape(panel, 20), solid_.Get());
+    if (panel_borders_) {
+        brush(D2D1::ColorF(1, 1, 1, 0.16f * fade));
+        target_->DrawRoundedRectangle(shape(panel, 20), solid_.Get(), 1.0f);
+    }
     const auto rect = [](settings_ui::Rect r) { return D2D1::RectF(r.left, r.top, r.right, r.bottom); };
     // The field's text with a caret, its end kept in view; the field a pill.
     const auto preview = layout.previewRect(progress);
@@ -36,8 +40,8 @@ void Renderer::drawKeyboard() {
             const bool focused = row == state->row && i == state->key;
             const bool active = key.kind == osk::Kind::shift && state->shift;
             const bool special = key.kind != osk::Kind::character && key.kind != osk::Kind::space;
-            // Keys are pills without an outline; the focused one solid white with dark ink.
-            brush(focused ? palette::gray(0.96f, fade) : palette::gray(1, (active ? 0.28f : special ? 0.11f : 0.07f) * fade));
+            // Keys are pills without an outline; the focused one uses the themed button fill.
+            brush(focused ? buttonFill(fade) : palette::gray(1, (active ? 0.28f : special ? 0.11f : 0.07f) * fade));
             target_->FillRoundedRectangle(pill(rect(r)), solid_.Get());
             std::wstring label;
             switch (key.kind) {

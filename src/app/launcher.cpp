@@ -142,6 +142,7 @@ Launcher::~Launcher() {
     rememberPlace(); saveLibraryPreferences();
     if (settings_dirty_) saveSettings();
     alive_->store(false);
+    shutdownNfc();
     if (remote_) remote_->stop(); // Phone access: its requests waiting on this thread give up.
     steam_rescan_->wake(); pc_watch_wake_->wake(); steam_apps_wake_->wake(); // Workers sleeping on change notifications.
     controller_rescan_->wake(); headphones_rescan_->wake();
@@ -256,7 +257,7 @@ bool Launcher::initialize(HWND hwnd) {
     applyAccentColors();
     renderer_.setDesktopTheme(settings_.desktop_theme);
     renderer_.setFocusGap(settings_.focus_gap);
-    renderer_.setGlow(settings_.glow_level, settings_.glow_pulse, settings_.glow_trace);
+    renderer_.setGlow(settings_.glow_level, settings_.glow_pulse, settings_.glow_trace, settings_.cover_art_glow);
     renderer_.setBackgroundGrid(settings_.background_grid, settings_.background_grid_style);
     renderer_.setWallpaperUpscale(settings_.wallpaper_upscale);
     setBackgrounds4k(settings_.backgrounds_4k);
@@ -290,6 +291,7 @@ bool Launcher::initialize(HWND hwnd) {
     configureGameOverlay();
     initializeControllerMonitor();
     initializeHeadphoneMonitor();
+    initializeNfc();
     initializeStore();
     initializePlugins();
     if (aurelia_active_) preview_.start(work_, hwnd_, [invoke = aurelia_transport_, alive = alive_](uint32_t app, uint64_t) {

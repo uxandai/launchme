@@ -72,9 +72,9 @@ public:
     void setDesktopTheme(int theme); // The desktop window's colours (desktop_theme.hpp).
     // Settings → Interfejs → Zaznaczona okładka: an empty band between the focus outline and the picture.
     void setFocusGap(AppSettings::FocusGap gap) { focus_gap_ = gap; }
-    // Settings → Interfejs: halo strength (0..2) and mutually exclusive outline animations.
-    void setGlow(float level, bool pulse, bool trace = false) {
-        glow_level_ = std::clamp(level, 0.0f, 2.0f); glow_trace_ = trace; glow_pulse_ = pulse && !trace;
+    // Settings → Interfejs: halo strength (0..2), mutually exclusive outline animations, and optional TV artwork glow.
+    void setGlow(float level, bool pulse, bool trace = false, bool art_glow = false) {
+        glow_level_ = std::clamp(level, 0.0f, 2.0f); glow_trace_ = trace; glow_pulse_ = pulse && !trace; cover_art_glow_ = art_glow;
     }
     // Settings → Interfejs → Siatka na tle: strength of the dot grid over background video (0..1).
     void setBackgroundGrid(float level, AppSettings::GridStyle style = AppSettings::GridStyle::dots) {
@@ -485,6 +485,9 @@ private:
         Microsoft::WRL::ComPtr<ID2D1Bitmap> blurred, blurred_source;
         // Półka: `bitmap` without colour (made on the GPU on first use), and the bitmap it was made from.
         Microsoft::WRL::ComPtr<ID2D1Bitmap> desaturated, desaturated_source;
+        // High-quality GPU Gaussian halo of `bitmap` (Desktop selected poster glow and optional TV art glow).
+        Microsoft::WRL::ComPtr<ID2D1Bitmap> glow, glow_source;
+        float glow_pad_x = 0, glow_pad_y = 0;
     };
 
     // Swap chain frames (swap_chain.hpp): waited for before drawing, shown after EndDraw; a lost
@@ -884,6 +887,8 @@ private:
     void drawLibraryShelf();
     bool createShelfResources();
     ID2D1Bitmap* blurredArt(Cover& image); // Cover::blurred, made on first use.
+    ID2D1Bitmap* artGlow(Cover& image);    // Cover::glow: high-quality GPU Gaussian halo, made on first use.
+    void drawArtGlow(Cover& image, D2D1_RECT_F rect, float alpha);
     ID2D1Bitmap* desaturatedArt(Cover& image); // Cover::desaturated (Saturation effect), else the WIC grey copy.
     // Półka: a spine's print (the name; with a band, the platform's colour and logo at its top), cached.
     ID2D1Bitmap* shelfSpine(const std::wstring& name, const std::wstring& platform, std::optional<D2D1_COLOR_F> band,
@@ -1017,6 +1022,12 @@ private:
     static D2D1_RECT_F backCircle(float left, float top, float right, float bottom) {
         return D2D1::RectF(left, top, left + std::min(bottom - top, right - left), bottom);
     }
+    // Minimalist left-pointing back arrow centred in `r` (replaces the old back dot everywhere).
+    void drawBackArrow(D2D1_RECT_F r, D2D1_COLOR_F ink, float size = 6.5f);
+    // Soft multi-pass elevation shadow beneath TV modal panels.
+    void tvModalShadow(D2D1_RECT_F r, float radius, float alpha = 1.0f);
+    // True when dark text contrasts better than light text over `c` (WCAG relative luminance).
+    static bool darkInkOnColor(D2D1_COLOR_F c);
     // The glass of an unfocused button. hovered: a lighter tint under the pointer.
     void drawButtonGlass(D2D1_RECT_F r, float alpha = 1, bool frosted = true, bool hovered = false, bool enabled = true);
     // The focused button's white pill (it may glide between buttons on its own rectangle).
@@ -1096,6 +1107,8 @@ private:
     void bindCustomPoster(); // ViewContext::custom_poster into custom_poster_ (decoded once per picture).
     void drawDesktopPrompts(); // Zasilanie and the question before closing.
     void drawDesktopGogInstall();
+    void drawDesktopBulkCovers();
+    void drawDesktopWhatsNew();
     void desktopModalHot(desktop_ui::SheetHit hit, settings_ui::Rect rect) { desktop_modal_hotspots_.push_back({hit, rect}); }
     void desktopSwitch(settings_ui::Rect r, float on, bool locked, float hover);
     void desktopField(settings_ui::Rect r, const std::wstring& value, wchar_t glyph, float hover, bool open, uint32_t swatch, bool has_swatch);
@@ -1227,6 +1240,7 @@ private:
     float glow_level_ = AppSettings{}.glow_level;
     bool glow_pulse_ = AppSettings{}.glow_pulse;
     bool glow_trace_ = AppSettings{}.glow_trace;
+    bool cover_art_glow_ = AppSettings{}.cover_art_glow;
     float background_grid_ = AppSettings{}.background_grid;
     // The CRT filter (crt_renderer.cpp): the frame is drawn into crt_scene_, then through the effect into
     // the real target; with the phosphor, also into the history the next frame fades from.

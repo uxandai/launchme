@@ -157,6 +157,11 @@ void Launcher::customEditorOptionStep(int step) {
     else if (option.kind == Kind::steam_account) { if (!walk(choices.account, static_cast<int>(choices.accounts.size()))) return; }
     else option.on = !option.on;
     launchChoicesShow(ui);
+    if (ui.flags && !ui.flags_key.empty()) {
+        launchChoicesSave(ui.flags_key);
+        ui.note = tr(L"Zapisano");
+        ui.note_failed = false;
+    }
     audio_.navigate();
     InvalidateRect(hwnd_, nullptr, FALSE);
 }
@@ -244,11 +249,21 @@ void Launcher::customEditorDropdownChoose(int item) {
                 if (!custom_editor_.open || picked.empty() || !picked.is_absolute()) { InvalidateRect(hwnd_, nullptr, FALSE); return; }
                 launch_choices_.picked = picked;
                 launchChoicesShow(custom_editor_);
+                if (custom_editor_.flags && !custom_editor_.flags_key.empty()) {
+                    launchChoicesSave(custom_editor_.flags_key);
+                    custom_editor_.note = tr(L"Zapisano");
+                    custom_editor_.note_failed = false;
+                }
                 InvalidateRect(hwnd_, nullptr, FALSE);
             });
         }
     }
     launchChoicesShow(ui);
+    if (ui.flags && !ui.flags_key.empty()) {
+        launchChoicesSave(ui.flags_key);
+        ui.note = tr(L"Zapisano");
+        ui.note_failed = false;
+    }
 }
 
 void Launcher::customEditorOptionMore() {
@@ -291,7 +306,9 @@ unsigned Launcher::customEditorFlagBits() const {
     const bool offered = std::any_of(ui.options.begin(), ui.options.end(), [](const auto& o) { return o.kind == Kind::aurelia_log; });
     const unsigned aurelia_log = offered ? (ui.switchOn(Kind::aurelia_log) ? launch_flag::aurelia_log : 0u) :
                                            launchFlags(launch_choices_.game) & launch_flag::aurelia_log;
-    return (ui.switchOn(Kind::log) ? launch_flag::log : 0u) | (ui.switchOn(Kind::hdr) ? launch_flag::hdr : 0u) | aurelia_log;
+    const unsigned nfc_suspend = ui.nfc_offered ? (ui.nfc_suspend ? launch_flag::nfc_suspend : 0u) :
+                                                  launchFlags(launch_choices_.game) & launch_flag::nfc_suspend;
+    return (ui.switchOn(Kind::log) ? launch_flag::log : 0u) | (ui.switchOn(Kind::hdr) ? launch_flag::hdr : 0u) | aurelia_log | nfc_suspend;
 }
 
 // Zapisz: the switches, the scripts and the choices that changed.

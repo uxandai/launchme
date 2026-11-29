@@ -45,7 +45,8 @@ struct SheetHit {
     enum class Kind {
         none, close, back, nav, row, field, toggle, track, action, cog, up, down, layout, avatar, tile, tile_action,
         dropdown, dropdown_item, dialog, dialog_field, dialog_save, dialog_cancel, dialog_browse, color_track, save_status,
-        badge // A row's badge with Row::reset: back to the default.
+        badge, // A row's badge with Row::reset: back to the default.
+        search // Settings header: "Szukaj ustawień… [Ctrl+F]".
     } kind = Kind::none;
     int index = -1, sub = -1;
     bool operator==(const SheetHit&) const = default;
@@ -62,7 +63,8 @@ struct SheetView {
     int window_hover = -1; // Minimize, maximize, close of the top bar.
     bool max_hover = false;
     // Szczegóły: what the page offers beyond ViewContext's details fields.
-    std::wstring playtime, last_played;
+    std::wstring playtime, last_played, protondb;
+    Hardware hardware;
     bool folder = false, hideable = false, hidden = false;
     // Pobierania: each row's button ("Anuluj" for the launcher's own installs, else "Otwórz") and
     // the rows "Wyczyść listę" put away.
@@ -116,9 +118,9 @@ inline float storePageTop(const Sheet& sheet, bool field, bool state) {
 inline Sheet embedSheet(float width, float height) { Sheet sheet; sheet.width = width; sheet.height = height; sheet.max_width = 1240; sheet.max_height = 900; return sheet; }
 inline Rect embedBody(const Sheet& sheet) { const auto p = sheet.panel(); return {p.left + 1, p.top + sheet_header, p.right - 1, p.bottom - 1}; }
 // Extra hit indices of Szczegóły's buttons (SheetHit::Kind::tile, sub).
-enum class DetailsExtra { artwork, folder, hide, more, shot, similar, viewer, viewer_previous, viewer_next }; // more: "…", the game's menu; shot, similar: index = the item.
+enum class DetailsExtra { artwork, folder, hide, more, shot, similar, viewer, viewer_previous, viewer_next, protondb, hardware, developer, publisher }; // more: "…", the game's menu; shot, similar: index = the item.
 // Tryb TV's dialogs drawn as desktop dialogs over desktop pages (desktop_dialogs_renderer.cpp).
-enum class DialogKind { none, collections, custom_editor, identify, power_menu, exit_prompt, gog_install, aurelia };
+enum class DialogKind { none, collections, custom_editor, identify, power_menu, exit_prompt, gog_install, aurelia, bulk_covers, whats_new };
 
 namespace settings_sheet {
 using settings_ui::Control;
@@ -350,6 +352,7 @@ struct Layout : Sheet {
     Rect colorSave() const { const auto d = colorDialog(); return {d.right - 24 - 120, d.bottom - 24 - 36, d.right - 24, d.bottom - 24}; }
     Rect colorCancel() const { const auto s = colorSave(); return {s.left - 10 - 110, s.top, s.left - 10, s.bottom}; }
     Rect saveStatus() const { const auto h = header(); return {h.right - 60 - 300, h.top + 12, h.right - 60, h.bottom - 12}; }
+    Rect searchButton() const { const auto h = header(); return {h.right - 60 - 220, h.top + 11, h.right - 60, h.bottom - 11}; }
 };
 } // namespace settings_sheet
 } // namespace desktop_ui
