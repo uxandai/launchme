@@ -40,7 +40,7 @@ void Launcher::desktopOpenGameMenu(float x, float y, bool keyboard, bool pane) {
         const auto& game = games.front();
         // "Enter" beside what Enter does on the card: launch, or its details (the default game action).
         const bool enter_details = settings_.accept_action == AppSettings::AcceptAction::details;
-        if (pane) { // Graj is the button beside it: Szczegóły (the game's page in the library's place) first, unless that page is open.
+        if (pane) { // Graj is the button beside it: Szczegóły, then Właściwości gry….
             if (screen_ != ScreenMode::details)
                 items.push_back({Action::details, tr(L"Szczegóły"), enter_details ? std::wstring(tr(L"Enter")) : std::wstring{}, glyph::info});
         } else {
@@ -49,6 +49,7 @@ void Launcher::desktopOpenGameMenu(float x, float y, bool keyboard, bool pane) {
             items.push_back(std::move(play));
             items.push_back({Action::details, tr(L"Szczegóły"), enter_details ? std::wstring(tr(L"Enter")) : std::wstring{}, glyph::info}); // Second, under Graj.
         }
+        if (launchEditable(game)) items.push_back({Action::launch_options, tr(L"Właściwości gry…"), {}, glyph::settings});
         const auto session = sessionState(game);
         if (settings_.quick_resume && session == SessionState::running) items.push_back({Action::suspend, tr(L"Wstrzymaj"), {}, glyph::pause});
         if (session != SessionState::none) items.push_back({Action::close_game, tr(L"Zamknij grę"), {}, glyph::stop});
@@ -60,7 +61,6 @@ void Launcher::desktopOpenGameMenu(float x, float y, bool keyboard, bool pane) {
         collections.submenu = true;
         items.push_back(std::move(collections));
         if (const auto* group = versions_.find(game); group && group->size() > 1) items.push_back({Action::versions, tr(L"Zmień wersję"), {}, glyph::swap});
-        if (launchEditable(game)) items.push_back({Action::launch_options, tr(L"Właściwości gry…"), {}, glyph::settings});
         separator();
         // The rest in three groups, each a submenu: the game's data and art, compat, and the extras.
         const wchar_t* submenu_names[] = {trKey(L"Dane i grafika"), trKey(L"Opcje gry"), trKey(L"Więcej")};

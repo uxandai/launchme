@@ -383,13 +383,18 @@ int LauncherUiTest::emulationSettings(HWND window) {
         const bool desktop_shot = capture(L"emulation-game-launch-options-desktop.png");
         app.desktop_mode_ = false; editor.desktop = false;
         if (!desktop_shot) return 19981;
-        app.customEditorKey(VK_LEFT, false); // Automatycznie back to "Inny program…", not picked yet.
-        if (app.library_state_.game_emulators.contains(key) || editor.options[0].value != tr(L"Inny program…")) return 19978;
+        // Left from a choice dropdown returns focus to the left tab rail; Right re-enters; Enter opens the dropdown.
+        app.customEditorKey(VK_LEFT, false);
+        if (editor.focus != custom_game_ui::Item::tab_launch) return 19978;
+        app.customEditorKey(VK_RIGHT, false);
+        if (editor.focus != custom_game_ui::Item::option) return 19978;
         answer = own;
-        app.customEditorKey(VK_RETURN, false); // The list, "Inny program…" in it…
+        app.customEditorKey(VK_RETURN, false); // Opens the emulator dropdown list.
         if (!editor.dropdown.open || editor.dropdown.chosen != editor.dropdown.focus) return 19982;
         if (!capture(L"emulation-game-emulator-list.png")) return 19983;
-        app.customEditorKey(VK_RETURN, false); // …picks it: auto-saved immediately on selection.
+        while (editor.dropdown.focus + 1 < static_cast<int>(editor.dropdown.items.size()))
+            app.customEditorKey(VK_DOWN, false); // Step down to "Inny program…".
+        app.customEditorKey(VK_RETURN, false); // Picks it: auto-saved immediately on selection.
         if (!app.library_state_.game_emulators.contains(key) || editor.options[0].value != own.filename().wstring()) return 19979;
         app.customEditorSave();
         if (app.customEditorOpen() || app.library_state_.game_emulators[key].program != own.wstring()) return 19980;

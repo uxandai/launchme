@@ -83,29 +83,32 @@ void Renderer::drawCustomGameEditor() {
     if (layout.tabs) {
         bindCustomPoster();
         tvDialogFrame(panel, L"", L"");
-        const auto cov = layout.headerCover();
-        fill(cov, gray(0.03f), 10);
-        if (props_art_[0].bitmap) fillImage(props_art_[0], rect(cov), 10, 1.0f, false, nullptr, false);
-        else if (custom_poster_.bitmap) fillImage(custom_poster_, rect(cov), 10, 1.0f, false, nullptr, false);
-        outline(cov, gray(1, 0.14f), 1.0f, 10);
-        textGroup(heading, subtitle, cov.right + 18, middle(cov), panel.right - cov.right - 58,
-                  settings_heading_font_.Get(), gray(0.96f), settings_body_font_.Get(), gray(0.58f), 1);
+        const bool show_header_cover = ui.launchOptions() || ui.editing();
+        if (show_header_cover) {
+            const auto cov = layout.headerCover();
+            fill(cov, gray(0.03f), 10);
+            if (props_art_[0].bitmap) fillImage(props_art_[0], rect(cov), 10, 1.0f, false, nullptr, false);
+            else if (custom_poster_.bitmap) fillImage(custom_poster_, rect(cov), 10, 1.0f, false, nullptr, false);
+            outline(cov, gray(1, 0.14f), 1.0f, 10);
+            textGroup(heading, subtitle, cov.right + 18, middle(cov), panel.right - cov.right - 58,
+                      settings_heading_font_.Get(), gray(0.96f), settings_body_font_.Get(), gray(0.58f), 1);
+        } else {
+            const auto cov = layout.headerCover();
+            textGroup(heading, subtitle, cov.left, middle(cov), panel.right - cov.left - 40,
+                      settings_heading_font_.Get(), gray(0.96f), settings_body_font_.Get(), gray(0.58f), 1);
+        }
         // Subtle header divider and vertical divider beside the left tab rail.
         brush(gray(1, 0.08f));
         target_->FillRectangle(D2D1::RectF(panel.left + 24, layout.bodyTop() - 16, panel.right - 24, layout.bodyTop() - 15), solid_.Get());
         target_->FillRectangle(D2D1::RectF(panel.left + Layout::pad + Layout::nav_width + Layout::nav_gap * 0.5f, layout.bodyTop(),
                                            panel.left + Layout::pad + Layout::nav_width + Layout::nav_gap * 0.5f + 1, panel.bottom - 32), solid_.Get());
-        // Left vertical navigation list, matching TV Settings.
+        // Left vertical navigation list: full-round pills matching TV Settings and the focus outline.
         for (int which = 0; which < layout.tab_count; ++which) {
             const auto r = layout.tab(which);
             const auto tab = layout.tab_order[static_cast<size_t>(which)];
             const bool shown = ui.tab == tab;
-            if (shown) {
-                fill(r, gray(1, 0.11f), 14);
-                fill({r.left, r.top + 12, r.left + 4, r.bottom - 12}, accent, 2);
-            } else {
-                fill(r, gray(1, 0.03f), 14);
-            }
+            const float pill_r = (r.bottom - r.top) * 0.5f;
+            if (shown) fill(r, gray(1, 0.13f), pill_r);
             const std::wstring label = tab == Tab::general ? std::wstring(tr(L"Ogólne")) :
                                        tab == Tab::artwork ? std::wstring(tr(L"Grafika")) :
                                        tab == Tab::extras ? std::wstring(tr(L"Zapisy i Skróty")) :
@@ -368,9 +371,12 @@ void Renderer::drawCustomGameEditor() {
     if (const auto& glide = context_->editor_glide) ring = Rect{glide->left, glide->top, glide->right, glide->bottom};
     else ring = layout.focusRect(ui);
     if (ring) {
-        // Round to the item's shape: pills (the tabs, "Wskaż plik" / "Wskaż folder", the buttons) fully, cards less.
-        const bool pill = !ui.dropdown.open && (ui.focus == Item::pick_file || ui.focus == Item::pick_folder);
-        const float h = ring->bottom - ring->top, radius = h <= 56 || pill ? h * 0.5f : 16.0f;
+        // Round by focused control kind (never by oscillating spring height) so the corner radius never flickers.
+        const bool card_focus = !ui.dropdown.open && (
+            ui.focus == Item::option || ui.focus == Item::extra_row ||
+            ui.focus == Item::nfc_suspend || custom_game_ui::artSlotItem(ui.focus));
+        const float h = ring->bottom - ring->top;
+        const float radius = ui.dropdown.open ? 12.0f : card_focus ? std::min(16.0f, h * 0.5f) : h * 0.5f;
         outline({ring->left - 4, ring->top - 4, ring->right + 4, ring->bottom + 4}, gray(0.96f), 2.5f, radius + 4);
     }
 }

@@ -111,7 +111,7 @@ void Launcher::customEditorMove(int horizontal, int vertical) {
             if (vertical < 0) { customEditorFocus(Item::art_crop_cover); return; }
         } else if (custom_game_ui::artSlotItem(focus)) {
             const int i = static_cast<int>(std::find(std::begin(slots), std::end(slots), focus) - std::begin(slots));
-            if (vertical < 0) navigationBoundary();
+            if (vertical < 0) { if (tabs) customEditorFocus(Item::tab_artwork); else navigationBoundary(); }
             else if (vertical > 0) customEditorFocus(actions[std::min(i, 2)]);
             else if (horizontal < 0 && i == 0 && tabs) customEditorFocus(Item::tab_artwork);
             else if (horizontal && i + horizontal >= 0 && i + horizontal < 4) customEditorFocus(slots[i + horizontal]);
@@ -159,6 +159,7 @@ void Launcher::customEditorMove(int horizontal, int vertical) {
         } else if (focus == Item::extra_row) {
             if (vertical < 0) {
                 if (custom_editor_.extra_row > 0) { --custom_editor_.extra_row; audio_.navigate(); InvalidateRect(hwnd_, nullptr, FALSE); }
+                else if (tabs) customEditorFocus(Item::tab_extras);
                 else navigationBoundary();
             } else if (vertical > 0) {
                 if (custom_editor_.extra_row + 1 < extras) { ++custom_editor_.extra_row; audio_.navigate(); InvalidateRect(hwnd_, nullptr, FALSE); }
@@ -173,6 +174,7 @@ void Launcher::customEditorMove(int horizontal, int vertical) {
                 else customEditorFocus(Item::tab_extras);
             } else if (vertical > 0) customEditorFocus(Item::nfc_suspend);
             else if (horizontal < 0 && can_unbind) customEditorFocus(Item::nfc_unbind);
+            else if (horizontal < 0 && tabs) customEditorFocus(Item::tab_extras);
             else navigationBoundary();
             return;
         } else if (focus == Item::nfc_unbind) {
@@ -181,11 +183,13 @@ void Launcher::customEditorMove(int horizontal, int vertical) {
                 else customEditorFocus(Item::tab_extras);
             } else if (vertical > 0) customEditorFocus(Item::nfc_suspend);
             else if (horizontal > 0) customEditorFocus(Item::nfc_bind);
+            else if (horizontal < 0 && tabs) customEditorFocus(Item::tab_extras);
             else navigationBoundary();
             return;
         } else { // Item::nfc_suspend
             if (vertical < 0) customEditorFocus(Item::nfc_bind);
             else if (vertical > 0) customEditorFocus(Item::save);
+            else if (horizontal < 0 && tabs) customEditorFocus(Item::tab_extras);
             else navigationBoundary();
             return;
         }
@@ -210,20 +214,25 @@ void Launcher::customEditorMove(int horizontal, int vertical) {
         };
         if (focus == Item::mods_folder) {
             if (vertical > 0 && count) toRow(0, Item::mod_action);
-            else if (vertical < 0) customEditorFocus(Item::tab_mods);
+            else if ((vertical < 0 || horizontal < 0) && tabs) customEditorFocus(Item::tab_mods);
             else navigationBoundary();
             return;
         }
         if (custom_game_ui::row(focus) == custom_game_ui::buttons_row) {
             if (vertical < 0 && count) { toRow(count - 1, Item::mod_action); return; }
         } else {
-            if (focus == Item::mod_method && horizontal) { modsPanelMethod(horizontal); return; } // The method steps back or on.
-            // The row's controls left to right: the method, "Usuń" (Launchme's own), install.
+            // The row's controls left to right: the left tab rail, the method dropdown (Enter/A opens it), "Usuń", install.
             const auto& line = ui.mod_rows[static_cast<size_t>(ui.mod_row)];
-            if (horizontal > 0) { if (focus == Item::mod_remove) customEditorFocus(Item::mod_action); else navigationBoundary(); return; }
+            if (horizontal > 0) {
+                if (focus == Item::mod_method) customEditorFocus(line.removable ? Item::mod_remove : Item::mod_action);
+                else if (focus == Item::mod_remove) customEditorFocus(Item::mod_action);
+                else navigationBoundary();
+                return;
+            }
             if (horizontal < 0) {
                 if (focus == Item::mod_action && line.removable) customEditorFocus(Item::mod_remove);
-                else if (line.methods) customEditorFocus(Item::mod_method);
+                else if (focus != Item::mod_method && line.methods) customEditorFocus(Item::mod_method);
+                else if (tabs) customEditorFocus(Item::tab_mods);
                 else navigationBoundary();
                 return;
             }
@@ -241,13 +250,13 @@ void Launcher::customEditorMove(int horizontal, int vertical) {
         }
     }
     if (focus == Item::option || focus == Item::option_more) {
-        // The options, a row each: Left/Right step a choice (Right from a switch: its "…"), Up/Down to the
-        // next row; above them the last field (or the tabs), under them the buttons.
+        // The options, a row each: Left returns to the left tab rail (A/Enter opens a choice dropdown or flips a switch;
+        // Right from a switch opens its "…"), Up/Down steps rows.
         const int current = std::clamp(custom_editor_.option, 0, options - 1);
         const auto& option = custom_editor_.options[static_cast<size_t>(current)];
         if (horizontal) {
             if (focus == Item::option_more) { if (horizontal < 0) customEditorFocus(Item::option); else navigationBoundary(); }
-            else if (option.choice()) customEditorOptionStep(horizontal > 0 ? 1 : -1);
+            else if (horizontal < 0 && tabs) customEditorFocus(custom_editor_.tabItemOf(custom_editor_.tab));
             else if (horizontal > 0 && option.more) customEditorFocus(Item::option_more);
             else navigationBoundary();
             return;
@@ -276,7 +285,7 @@ void Launcher::customEditorMove(int horizontal, int vertical) {
             else { navigationBoundary(); return; }
         }
         else if (horizontal > 0) next = focus == Item::pick_file ? Item::pick_folder : poster ? Item::identify : focus;
-        else if (horizontal < 0) next = focus == Item::pick_folder ? Item::pick_file : focus;
+        else if (horizontal < 0) next = focus == Item::pick_folder ? Item::pick_file : (tabs ? Item::tab_launch : focus);
     } else if (focus == Item::identify) {
         // The poster's column: Left back to the row it was reached from, Down to the bottom buttons.
         if (horizontal < 0) next = custom_editor_.identify_from == Item::identify ? Item::name : custom_editor_.identify_from;
@@ -344,6 +353,7 @@ void Launcher::customEditorKey(WPARAM key, bool repeated) {
         return;
     }
     if (key == VK_ESCAPE) { customEditorCancel(); return; }
+    if ((key == VK_PRIOR || key == VK_NEXT) && ui.tabs()) { customEditorTabStep(key == VK_PRIOR ? -1 : 1); return; }
     // AltGr reports Ctrl+Alt: AltGr+A types "ą" and must not select the field.
     const bool control = (GetKeyState(VK_CONTROL) & 0x8000) && !(GetKeyState(VK_MENU) & 0x8000);
     const int index = custom_game_ui::field(ui.focus);
@@ -371,11 +381,15 @@ void Launcher::customEditorKey(WPARAM key, bool repeated) {
             ui.caret = key == VK_HOME ? 0 : text.size(); ui.selected = false;
             InvalidateRect(hwnd_, nullptr, FALSE); return;
         case VK_LEFT:
-            ui.caret = ui.selected ? 0 : previousStop(text, ui.caret); ui.selected = false;
-            InvalidateRect(hwnd_, nullptr, FALSE); return;
+            // On a gamepad (text uses the on-screen keyboard) or at the start of the field: Left focuses the left tab rail.
+            if (!pad_input_ && (ui.selected || ui.caret > 0)) {
+                ui.caret = ui.selected ? 0 : previousStop(text, ui.caret); ui.selected = false;
+                InvalidateRect(hwnd_, nullptr, FALSE); return;
+            }
+            break;
         case VK_RIGHT:
-            // At the end of the text Right continues to the row's "Wybierz…" button.
-            if (ui.selected || ui.caret < text.size()) {
+            // On a gamepad or at the end of the text: Right continues to the row's "Wybierz…" / "Testuj" button.
+            if (!pad_input_ && (ui.selected || ui.caret < text.size())) {
                 ui.caret = ui.selected ? text.size() : nextStop(text, ui.caret); ui.selected = false;
                 InvalidateRect(hwnd_, nullptr, FALSE); return;
             }
@@ -389,6 +403,8 @@ void Launcher::customEditorKey(WPARAM key, bool repeated) {
     case VK_LEFT: customEditorMove(-1, 0); break;
     case VK_RIGHT: customEditorMove(1, 0); break;
     case VK_TAB: {
+        const bool back = (GetKeyState(VK_SHIFT) & 0x8000) != 0;
+        if (control && ui.tabs()) { customEditorTabStep(back ? -1 : 1); break; }
         std::vector<Item> order;
         if (ui.tabs()) order.push_back(ui.tabItemOf(ui.tab));
         if (ui.mods()) {
@@ -428,7 +444,6 @@ void Launcher::customEditorKey(WPARAM key, bool repeated) {
         if (ui.editing()) order.push_back(Item::remove);
         if (!ui.instantTab()) order.push_back(Item::cancel);
         order.push_back(Item::save);
-        const bool back = (GetKeyState(VK_SHIFT) & 0x8000) != 0;
         if (ui.focus == Item::option && (back ? ui.option > 0 : ui.option + 1 < ui.optionCount())) { // Each option in turn.
             customEditorOption(ui.option + (back ? -1 : 1));
             break;

@@ -81,10 +81,11 @@ void Launcher::inputHints(ViewContext& context) const {
     }
     if (modal == Modal::custom_editor || modal == Modal::metadata) {
         add(HintButton::accept, tr(L"Wybierz"));
-        if (pad) {
-            if (modal == Modal::custom_editor) add(HintButton::shoulders, tr(L"Zakładki"));
-            add(HintButton::search, tr(L"Klawiatura"));
+        if (modal == Modal::custom_editor && custom_editor_.tabs()) {
+            if (pad) add(HintButton::shoulders, tr(L"Zakładki"));
+            else hints.push_back({HintButton::shoulders, tr(L"Zakładki"), L"PgUp/PgDn"});
         }
+        if (pad) add(HintButton::search, tr(L"Klawiatura"));
         add(HintButton::back, tr(L"Anuluj"));
         return;
     }

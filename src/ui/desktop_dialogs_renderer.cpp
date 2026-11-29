@@ -301,19 +301,24 @@ void Renderer::drawDesktopCustomEditor() {
     const int focused_field = custom_game_ui::field(ui.focus);
     float y = p.top + sheet_header + 14;
     if (tabbed) {
-        // Header: small square cover beside the game title and subtitle ("Właściwości gry").
+        // Header: small square cover beside the game title (or clean "Dodaj grę" when adding a new game).
         bindCustomPoster();
-        const Rect cov{p.left + 16, p.top + 8, p.left + 56, p.top + 48};
-        desktopFill(cov, 7, gray(1, 0.05f));
-        if (props_art_[0].bitmap) fillImage(props_art_[0], D2D1::RectF(cov.left, cov.top, cov.right, cov.bottom), 7, 1.0f, false, nullptr, false);
-        else if (custom_poster_.bitmap) fillImage(custom_poster_, D2D1::RectF(cov.left, cov.top, cov.right, cov.bottom), 7, 1.0f, false, nullptr, false);
-        else desktopGlyph(glyph::game, (cov.left + cov.right) * 0.5f, middle(cov), 16, palette::muted());
-        desktopStroke(cov, 7, gray(1, 0.14f));
-        const std::wstring head_title = !ui.title.empty() ? ui.title : !ui.art_name.empty() ? ui.art_name : std::wstring(tr(L"Właściwości gry"));
-        const std::wstring head_sub = ui.managed.empty() ? std::wstring(tr(L"Właściwości gry")) : (ui.managed + L" · " + tr(L"Właściwości gry"));
-        const float head_w = p.right - 60 - (cov.right + 12);
-        textLine(head_title, cov.right + 12, p.top + 20, head_w, desktop_strong_font_.Get(), palette::text());
-        textLine(head_sub, cov.right + 12, p.top + 38, head_w, desktop_small_font_.Get(), palette::muted());
+        const bool adding = ui.target == custom_game_ui::Target::custom && !ui.editing();
+        const std::wstring head_title = adding ? std::wstring(tr(L"Dodaj grę")) : !ui.title.empty() ? ui.title : !ui.art_name.empty() ? ui.art_name : std::wstring(tr(L"Właściwości gry"));
+        const std::wstring head_sub = adding ? std::wstring{} : ui.managed.empty() ? std::wstring(tr(L"Właściwości gry")) : (ui.managed + L" · " + tr(L"Właściwości gry"));
+        if (!adding) {
+            const Rect cov{p.left + 16, p.top + 8, p.left + 56, p.top + 48};
+            desktopFill(cov, 7, gray(1, 0.05f));
+            if (props_art_[0].bitmap) fillImage(props_art_[0], D2D1::RectF(cov.left, cov.top, cov.right, cov.bottom), 7, 1.0f, false, nullptr, false);
+            else if (custom_poster_.bitmap) fillImage(custom_poster_, D2D1::RectF(cov.left, cov.top, cov.right, cov.bottom), 7, 1.0f, false, nullptr, false);
+            else desktopGlyph(glyph::game, (cov.left + cov.right) * 0.5f, middle(cov), 16, palette::muted());
+            desktopStroke(cov, 7, gray(1, 0.14f));
+            const float head_w = p.right - 60 - (cov.right + 12);
+            textLine(head_title, cov.right + 12, p.top + 20, head_w, desktop_strong_font_.Get(), palette::text());
+            textLine(head_sub, cov.right + 12, p.top + 38, head_w, desktop_small_font_.Get(), palette::muted());
+        } else {
+            textLine(head_title, p.left + 20, p.top + sheet_header * 0.5f, p.right - p.left - 80, desktop_strong_font_.Get(), palette::text());
+        }
         // Left navigation rail, matching Desktop Settings.
         brush(gray(1, 0.06f));
         target_->FillRectangle(D2D1::RectF(p.left + nav_w, p.top + sheet_header, p.left + nav_w + 1, p.bottom - 1), solid_.Get());

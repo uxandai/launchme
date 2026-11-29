@@ -57,11 +57,11 @@ struct Rows {
 constexpr auto order(Rows options) {
     using enum Item;
     if (options.full) return options.secondary_only ?
-        std::array{studio_earlier, studio_later, studio_hide, details, primary, suspend, close, update, favorite, collections, versions, forget_recent,
-                   launch, steam_account, compat, aurelia, artwork, retry, metadata, identify, folder, shortcuts, saves, plugin,
+        std::array{studio_earlier, studio_later, studio_hide, details, primary, suspend, close, update, launch, favorite, collections, versions, forget_recent,
+                   steam_account, compat, aurelia, artwork, retry, metadata, identify, folder, shortcuts, saves, plugin,
                    hide, exclude, uninstall, remove, more} :
-        std::array{studio_earlier, studio_later, studio_hide, primary, suspend, close, update, details, favorite, collections, versions, forget_recent,
-                   launch, steam_account, compat, aurelia, artwork, retry, metadata, identify, folder, shortcuts, saves, plugin,
+        std::array{studio_earlier, studio_later, studio_hide, primary, suspend, close, update, details, launch, favorite, collections, versions, forget_recent,
+                   steam_account, compat, aurelia, artwork, retry, metadata, identify, folder, shortcuts, saves, plugin,
                    hide, exclude, uninstall, remove, more};
     return options.detail_options ?
         std::array{studio_earlier, studio_later, studio_hide, primary, suspend, close, update, details,
@@ -140,7 +140,7 @@ constexpr int row(Item entry, Rows options) {
 inline constexpr float row_step = 53.0f, group_gap = 10.0f;
 constexpr int group(Item entry) {
     switch (entry) {
-    case Item::launch: case Item::steam_account: case Item::compat: case Item::aurelia: return 1;
+    case Item::steam_account: case Item::compat: case Item::aurelia: return 1;
     case Item::artwork: case Item::metadata: case Item::identify: case Item::retry: return 2;
     case Item::folder: case Item::shortcuts: case Item::saves: case Item::plugin: return 3;
     case Item::hide: case Item::exclude: case Item::uninstall: case Item::remove: return 4;

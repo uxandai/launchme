@@ -118,6 +118,7 @@ bool Launcher::desktopTextKey(WPARAM key) {
     };
     switch (key) {
     case VK_LEFT:
+        if (target.owner == 3 && !shift && !control && !selection && caret == 0) return false;
         if (!shift && !control && selection) { caret = begin; anchor = none; break; }
         move(control ? wordLeft(text, caret) : caret ? caret - 1 : 0);
         break;

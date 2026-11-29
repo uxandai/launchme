@@ -115,17 +115,17 @@ int LauncherUiTest::gameMods(HWND window) {
     const auto row_of = [&](game_mods::Mod mod) { return static_cast<int>(std::find(rows.begin(), rows.end(), mod) - rows.begin()); };
     if (!editor.mod_rows[static_cast<size_t>(row_of(game_mods::Mod::dlss))].available) return 23008; // Its own DLSS was found under the root.
     if (!editor.mod_rows[static_cast<size_t>(row_of(game_mods::Mod::dlss))].installed) return 23009; // Shown as what the game runs with.
-    // Right enters the tab: the folder's "Zmień…", then Down reaches ReShade's install; Left: its method, Right steps it.
+    // Right enters the tab: the folder's "Zmień…", then Down reaches ReShade's install; Left: its method, Left again: left tab rail.
     app.customEditorKey(VK_RIGHT, false);
     if (editor.focus != Item::mods_folder) return 23010;
     app.customEditorKey(VK_DOWN, false);
     if (editor.focus != Item::mod_action || editor.mod_row != 0) return 23011;
     app.customEditorKey(VK_LEFT, false);
     if (editor.focus != Item::mod_method) return 23012;
-    app.customEditorKey(VK_RIGHT, false);
-    if (app.mods_.methods[0] != "d3d11.dll" || editor.mod_rows[0].method.find(L"d3d11.dll") == std::wstring::npos) return 23013;
     app.customEditorKey(VK_LEFT, false);
-    if (app.mods_.methods[0] != "dxgi.dll") return 23014;
+    if (editor.focus != Item::tab_mods) return 23013;
+    app.customEditorKey(VK_RIGHT, false); app.customEditorKey(VK_DOWN, false); app.customEditorKey(VK_LEFT, false);
+    if (editor.focus != Item::mod_method) return 23014;
     if (!capture(L"game-mods-tv.png")) return 23015;
     // A: the methods' list (DX11-12, OpenGL…); A picks one and goes on to the install; A again installs (the
     // injected servers), the row and the folder show it.

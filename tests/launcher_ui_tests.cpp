@@ -1329,10 +1329,11 @@ public:
         dispatched.clear();
         app.openContextMenu();
         if (!app.pluginContext(crop_game).empty() || context_menu::item(1, app.menuRows()) != context_menu::Item::details) return 128;
-        // Ulubione third, Kolekcje fourth, after Graj and Szczegóły: the game's own collections, ticked, in their dialog.
-        if (context_menu::item(2, app.menuRows()) != context_menu::Item::favorite ||
-            context_menu::item(3, app.menuRows()) != context_menu::Item::collections) return 2943;
-        app.menu_selected_ = 3; app.menuAccept();
+        // Właściwości gry… third, then Ulubione and Kolekcje after Graj and Szczegóły.
+        if (context_menu::item(2, app.menuRows()) != context_menu::Item::launch ||
+            context_menu::item(3, app.menuRows()) != context_menu::Item::favorite ||
+            context_menu::item(4, app.menuRows()) != context_menu::Item::collections) return 2943;
+        app.menu_selected_ = 4; app.menuAccept();
         if (app.menu_open_ || !app.libraryDialogOpen() || app.library_dialog_.page != library_manager_ui::Page::membership ||
             gameKey(app.library_dialog_.game) != gameKey(crop_game)) return 2944;
         app.back();
@@ -2049,10 +2050,10 @@ int LauncherUiTest::quickResume(HWND window) {
     if (app.sessionState(first) != SessionState::running || app.actionLabel(first) != L"Wróć") return 303;
     app.openContextMenu();
     const auto live = app.menuRows();
-    // A running game: Wróć, Wstrzymaj, Zamknij grę, Szczegóły, Ulubione, Kolekcje, then its other options (never Odinstaluj or Usuń z ostatnio granych).
+    // A running game: Wróć, Wstrzymaj, Zamknij grę, Szczegóły, Właściwości gry…, Ulubione, Kolekcje, then its other options (never Odinstaluj or Usuń z ostatnio granych).
     if (!live.suspend || context_menu::item(1, live) != context_menu::Item::suspend || context_menu::item(2, live) != context_menu::Item::close ||
-        context_menu::item(3, live) != context_menu::Item::details || context_menu::item(4, live) != context_menu::Item::favorite ||
-        context_menu::item(5, live) != context_menu::Item::collections ||
+        context_menu::item(3, live) != context_menu::Item::details || context_menu::item(4, live) != context_menu::Item::launch ||
+        context_menu::item(5, live) != context_menu::Item::favorite || context_menu::item(6, live) != context_menu::Item::collections ||
         context_menu::row(context_menu::Item::uninstall, live) != -1 || context_menu::row(context_menu::Item::forget_recent, live) != -1 ||
         context_menu::row(context_menu::Item::more, live) != -1) return 304;
     if (!capture(L"quick-resume-running.png")) return 305;

@@ -357,7 +357,22 @@ int LauncherUiTest::customGames(HWND window) {
         if (editor.focus != Item::tab_launch || editor.scripts()) return 652; // Left rail tab.
         app.customEditorKey(VK_RIGHT, false);
         if (editor.focus != Item::arguments) return 652;
+        // Left at caret 0 returns to the left tab rail; PgDn/PgUp switch tabs directly from inside an input.
+        app.customEditorKey(VK_LEFT, false);
+        if (editor.focus != Item::tab_launch) return 652;
+        app.customEditorKey(VK_RIGHT, false);
+        app.customEditorKey(VK_NEXT, false);
+        if (!editor.scripts() || editor.focus != Item::tab_scripts) return 652;
+        app.customEditorKey(VK_PRIOR, false);
+        if (editor.scripts() || editor.focus != Item::tab_launch) return 652;
+        app.customEditorKey(VK_RIGHT, false);
         app.customEditorInsert(L"-dx11 -skipintro");
+        // With gamepad input active, Left from a populated text input goes straight to the left tab rail.
+        app.pad_input_ = true;
+        app.customEditorKey(VK_LEFT, false);
+        app.pad_input_ = false;
+        if (editor.focus != Item::tab_launch) return 652;
+        app.customEditorKey(VK_RIGHT, false);
         if (!capture(L"launch-options-steam.png")) return 653;
         app.customEditorKey(VK_DOWN, false);
         if (editor.focus != Item::option || editor.option != 0 || editor.managed.find(L"steam.exe") == std::wstring::npos) return 654; // The options under the field…
