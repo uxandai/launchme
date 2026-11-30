@@ -15,6 +15,7 @@
 #include <cwctype>
 #include <optional>
 #include <string_view>
+#include <unordered_set>
 #include <utility>
 
 namespace {
@@ -50,6 +51,72 @@ bool helper(std::wstring name) {
 #endif
     return false;
 }
+// Launch wrappers and anti-cheat bootstrappers (e.g. GDK gamelaunchhelper, EAC start_protected_game,
+// Launchme's Xodus helper): while only one of these runs, the game is still starting or handing off
+// and must not prematurely confirm the session (which would end it 1.5s later during an EAC splash)
+// nor end an already-running session during handoff.
+bool bootstrapper(std::wstring name) {
+    std::transform(name.begin(), name.end(), name.begin(), [](wchar_t ch) { return static_cast<wchar_t>(std::towlower(ch)); });
+    if (name.starts_with(L"launchme-xbox")) return true;
+    for (const auto* stub : {L"gamelaunchhelper.exe", L"start_protected_game.exe", L"eac_launcher.exe",
+         L"easyanticheat_launcher.exe", L"easyanticheat_eos.exe", L"easyanticheat_eos_setup.exe", L"easyanticheat.exe",
+         L"beservice.exe", L"beclient.exe", L"beclient_x64.exe"})
+        if (name == stub) return true;
+    return false;
+}
+#ifdef _WIN32
+std::wstring lowerCopy(std::wstring_view text) {
+    std::wstring out(text);
+    std::transform(out.begin(), out.end(), out.begin(), [](wchar_t ch) { return static_cast<wchar_t>(std::towlower(ch)); });
+    return out;
+}
+// Whether a filename is distinctive enough to identify an anti-cheat-protected process whose full
+// image path cannot be queried (OpenProcess denied by EAC/BattlEye). Generic names like game.exe
+// stay `unknown` when denied so unrelated processes can never be claimed.
+bool distinctiveGameExe(std::wstring_view lower_name) {
+    if (lower_name.size() < 9 || !lower_name.ends_with(L".exe")) return false;
+    if (helper(std::wstring(lower_name)) || bootstrapper(std::wstring(lower_name))) return false;
+    for (const std::wstring_view generic : {L"game.exe", L"client.exe", L"launcher.exe", L"setup.exe", L"install.exe",
+         L"uninstall.exe", L"updater.exe", L"patcher.exe", L"helper.exe", L"browser.exe", L"dxsetup.exe",
+         L"dotnet.exe", L"cmd.exe", L"powershell.exe", L"pwsh.exe", L"conhost.exe", L"explorer.exe"})
+        if (lower_name == generic) return false;
+    for (const std::wstring_view prefix : {L"unins", L"vcredist", L"vc_redist", L"ueprereq", L"ue4prereq",
+         L"easyanticheat", L"battleye", L"crashreport", L"unitycrash", L"cefprocess", L"unrealcef",
+         L"redist", L"directx", L"vcruntime"})
+        if (lower_name.starts_with(prefix)) return false;
+    return true;
+}
+std::wstring canonicalDirectory(const std::filesystem::path& path) {
+    const HANDLE handle = CreateFileW(path.c_str(), 0, FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE,
+                                      nullptr, OPEN_EXISTING, FILE_FLAG_BACKUP_SEMANTICS, nullptr);
+    if (handle == INVALID_HANDLE_VALUE) return {};
+    wchar_t buffer[32768];
+    const DWORD count = GetFinalPathNameByHandleW(handle, buffer, static_cast<DWORD>(std::size(buffer)), FILE_NAME_NORMALIZED | VOLUME_NAME_DOS);
+    CloseHandle(handle);
+    if (!count || count >= std::size(buffer)) return {};
+    return normalized(std::filesystem::path(std::wstring_view(buffer, count)));
+}
+// Bounded scan of a game's install directory for distinctive .exe filenames, used only on demand
+// when a live user-session process denies OpenProcess (anti-cheat).
+std::unordered_set<std::wstring> collectDistinctiveExes(const std::vector<std::wstring>& directories) {
+    std::unordered_set<std::wstring> result;
+    size_t visited = 0;
+    constexpr size_t limit = 2000;
+    for (const auto& dir : directories) {
+        std::error_code ec;
+        std::filesystem::recursive_directory_iterator it(std::filesystem::path(dir), std::filesystem::directory_options::skip_permission_denied, ec), end;
+        for (; !ec && it != end && visited < limit; it.increment(ec)) {
+            ++visited;
+            if (it.depth() > 5) { it.disable_recursion_pending(); continue; }
+            std::error_code file_ec;
+            if (!it->is_regular_file(file_ec) || file_ec) continue;
+            const auto name = lowerCopy(it->path().filename().wstring());
+            if (distinctiveGameExe(name)) result.insert(name);
+        }
+    }
+    return result;
+}
+#endif
 #ifdef _WIN32
 struct Handle { HANDLE value; ~Handle() { if (value && value != INVALID_HANDLE_VALUE) CloseHandle(value); } };
 using Held = HANDLE;
@@ -88,21 +155,45 @@ bool same(const GameProcess& process) {
 bool sharedFolder(const std::wstring& directory);
 // How a game's processes are recognized; empty when a shared shell/launcher would be ambiguous.
 struct ProcessMatch {
-    std::wstring executable, directory;
+    std::wstring executable;
+    std::vector<std::wstring> directories;
     bool matches(const std::wstring& full) const {
-        return (!executable.empty() && full == executable) || (!directory.empty() && full.starts_with(directory));
+        if (!executable.empty() && full == executable) return true;
+        for (const auto& directory : directories) if (full.starts_with(directory)) return true;
+        return false;
+    }
+    size_t directoryScore(const std::wstring& full) const {
+        size_t best = 0;
+        for (const auto& directory : directories) if (full.starts_with(directory)) best = std::max(best, directory.size());
+        return best;
     }
 };
 std::optional<ProcessMatch> processMatch(const Game& game) {
     ProcessMatch match;
     match.executable = game.executable.is_absolute() ? normalized(game.executable) : std::wstring{};
-    match.directory = game.install_directory.is_absolute() && game.install_directory != game.install_directory.root_path() ? normalized(game.install_directory) : std::wstring{};
-    if (!match.directory.empty() && match.directory.back() != separator) match.directory += separator;
+    const auto addDirectory = [&](std::wstring directory) {
+        if (directory.empty()) return;
+        if (directory.back() != separator) directory += separator;
+        if (sharedFolder(directory)) return;
+        if (std::find(match.directories.begin(), match.directories.end(), directory) == match.directories.end())
+            match.directories.push_back(std::move(directory));
+    };
     // A custom game's directory is only its working folder. Apply these rules
     // to watches and destructive Quick Resume actions as well as discovery.
-    if (game.source == GameSource::custom || (!match.directory.empty() && sharedFolder(match.directory))) match.directory.clear();
-    if (match.executable.empty() && match.directory.empty()) return {};
-    if (!match.executable.empty() && match.directory.empty()) {
+    if (game.source != GameSource::custom && game.install_directory.is_absolute() && game.install_directory != game.install_directory.root_path()) {
+        addDirectory(normalized(game.install_directory));
+#ifdef _WIN32
+        // Xbox / GDK games (WindowsApps <-> XboxGames) often cross NTFS junctions: keep the
+        // resolved canonical folder alongside the package path so QueryFullProcessImageNameW matches.
+        addDirectory(canonicalDirectory(game.install_directory));
+#else
+        std::error_code ec;
+        if (const auto resolved = std::filesystem::weakly_canonical(game.install_directory, ec); !ec && resolved.is_absolute() && resolved != resolved.root_path())
+            addDirectory(normalized(resolved));
+#endif
+    }
+    if (match.executable.empty() && match.directories.empty()) return {};
+    if (!match.executable.empty() && match.directories.empty()) {
         const auto name = normalized(game.executable.filename());
         if (helper(name) || name == L"cmd.exe" || name == L"powershell.exe" || name == L"pwsh.exe" || name == L"explorer.exe") return {};
 #ifndef _WIN32
@@ -138,8 +229,9 @@ std::optional<GameActivity> steamActivity(const Game& game) {
     return *running ? GameActivity::running : GameActivity::stopped;
 }
 // As the Windows scan below; a held process is kept by its identity (PID and start time).
-GameActivity scan(const Game& game, const ProcessMatch& match, std::vector<Held>* hold) {
-    bool uncertain = false, running = false;
+GameActivity scan(const Game& game, const ProcessMatch& match, std::vector<Held>* hold,
+                  std::unordered_set<std::wstring>* = nullptr, bool* = nullptr, bool* bootstrapping_out = nullptr) {
+    bool uncertain = false, running = false, saw_bootstrapper = false;
     const auto wanted = text_encoding::utf8Lenient(game.executable.filename().wstring()).substr(0, 15);
     for (const auto& entry : snapshot()) {
         if (helper(entry.name)) continue;
@@ -149,23 +241,34 @@ GameActivity scan(const Game& game, const ProcessMatch& match, std::vector<Held>
             continue;
         }
         if (!match.matches(*entry.image)) continue;
+        if (bootstrapper(entry.name)) { saw_bootstrapper = true; uncertain = true; continue; }
         running = true;
         if (!hold) break;
         if (hold->size() < 64) hold->push_back(entry.process);
     }
+    if (bootstrapping_out) *bootstrapping_out = !running && saw_bootstrapper;
     return running ? GameActivity::running : uncertain ? GameActivity::unknown : GameActivity::stopped;
 }
 #endif
 // Full process snapshot. With `hold`, every matching process is kept open with
 // SYNCHRONIZE so later polls can wait on it instead of scanning the system again.
 #ifdef _WIN32
-GameActivity scan(const Game& game, const ProcessMatch& match, std::vector<Held>* hold) {
+GameActivity scan(const Game& game, const ProcessMatch& match, std::vector<Held>* hold,
+                  std::unordered_set<std::wstring>* protected_exes = nullptr, bool* protected_loaded = nullptr,
+                  bool* bootstrapping_out = nullptr) {
     const auto snapshot = CreateToolhelp32Snapshot(TH32CS_SNAPPROCESS, 0);
     if (snapshot == INVALID_HANDLE_VALUE) return GameActivity::unknown;
     Handle snapshot_handle{snapshot};
     PROCESSENTRY32W entry{}; entry.dwSize = sizeof(entry);
     if (!Process32FirstW(snapshot, &entry)) return GameActivity::unknown;
-    bool uncertain = false, running = false;
+    DWORD self_session = 0;
+    const bool have_session = ProcessIdToSessionId(GetCurrentProcessId(), &self_session) != FALSE;
+    std::unordered_set<std::wstring> local_exes;
+    bool local_loaded = false;
+    auto& exes = protected_exes ? *protected_exes : local_exes;
+    auto& loaded = protected_loaded ? *protected_loaded : local_loaded;
+    const std::wstring exe_name = game.executable.empty() ? std::wstring{} : lowerCopy(game.executable.filename().wstring());
+    bool uncertain = false, running = false, saw_bootstrapper = false;
     do {
         // A terminating/protected process object can outlive every thread and
         // deny image queries. It is stopped, not permanently unknown/running.
@@ -176,15 +279,28 @@ GameActivity scan(const Game& game, const ProcessMatch& match, std::vector<Held>
         Handle owned{process};
         const auto full = imagePath(process);
         if (!full) {
-            if (!game.executable.empty() && CompareStringOrdinal(game.executable.filename().c_str(), -1, entry.szExeFile, -1, TRUE) == CSTR_EQUAL) uncertain = true;
+            const auto name = lowerCopy(entry.szExeFile);
+            DWORD owner = 0;
+            const bool known_session = have_session && ProcessIdToSessionId(entry.th32ProcessID, &owner) != FALSE;
+            const bool session_ok = !have_session || (known_session ? owner == self_session : GetLastError() == ERROR_ACCESS_DENIED);
+            if (session_ok && distinctiveGameExe(name)) {
+                if (!exe_name.empty() && name == exe_name) { running = true; if (!hold) break; continue; }
+                if (!match.directories.empty()) {
+                    if (!loaded) { exes = collectDistinctiveExes(match.directories); loaded = true; }
+                    if (exes.contains(name)) { running = true; if (!hold) break; continue; }
+                }
+            }
+            if (!exe_name.empty() && name == exe_name) uncertain = true;
             continue;
         }
         if (!match.matches(*full)) continue;
+        if (bootstrapper(entry.szExeFile)) { saw_bootstrapper = true; uncertain = true; continue; }
         running = true;
         if (!hold) break;
         // A handle without SYNCHRONIZE cannot be waited on; that game keeps rescanning.
         if (WaitForSingleObject(process, 0) == WAIT_TIMEOUT && hold->size() < 64) hold->push_back(std::exchange(owned.value, nullptr));
     } while (Process32NextW(snapshot, &entry));
+    if (bootstrapping_out) *bootstrapping_out = !running && saw_bootstrapper;
     return running ? GameActivity::running : uncertain ? GameActivity::unknown : GameActivity::stopped;
 }
 #endif
@@ -436,15 +552,18 @@ GameActivity readGameActivity(const Game& game) {
 
 ProcessWatch::~ProcessWatch() { release(); }
 ProcessWatch::ProcessWatch(ProcessWatch&& other) noexcept
-    : handles_(std::move(other.handles_)), baseline_(std::move(other.baseline_)), primed_(other.primed_), confirmed_(other.confirmed_) {
-    other.handles_.clear(); other.primed_ = other.confirmed_ = false;
+    : handles_(std::move(other.handles_)), baseline_(std::move(other.baseline_)),
+      protected_exes_(std::move(other.protected_exes_)), protected_exes_loaded_(other.protected_exes_loaded_),
+      bootstrapping_(other.bootstrapping_), primed_(other.primed_), confirmed_(other.confirmed_) {
+    other.handles_.clear(); other.protected_exes_loaded_ = other.bootstrapping_ = other.primed_ = other.confirmed_ = false;
 }
 ProcessWatch& ProcessWatch::operator=(ProcessWatch&& other) noexcept {
     if (this != &other) {
         release();
         handles_ = std::move(other.handles_); baseline_ = std::move(other.baseline_);
-        primed_ = other.primed_; confirmed_ = other.confirmed_;
-        other.handles_.clear(); other.primed_ = other.confirmed_ = false;
+        protected_exes_ = std::move(other.protected_exes_); protected_exes_loaded_ = other.protected_exes_loaded_;
+        bootstrapping_ = other.bootstrapping_; primed_ = other.primed_; confirmed_ = other.confirmed_;
+        other.handles_.clear(); other.protected_exes_loaded_ = other.bootstrapping_ = other.primed_ = other.confirmed_ = false;
     }
     return *this;
 }
@@ -456,6 +575,7 @@ void ProcessWatch::release() {
 }
 bool ProcessWatch::holding() const { return !handles_.empty(); }
 GameActivity ProcessWatch::read(const Game& game) {
+    bootstrapping_ = false;
 #ifdef _WIN32
     // Steady state: one kernel wait per known process, no system-wide snapshot.
     std::erase_if(handles_, [](HANDLE handle) {
@@ -481,7 +601,7 @@ GameActivity ProcessWatch::read(const Game& game) {
     if (steam == GameActivity::running && !emulated) { confirmed_ = true; return *steam; }
     const auto match = processMatch(game);
     if (match) {
-        const auto activity = scan(game, *match, &handles_);
+        const auto activity = scan(game, *match, &handles_, &protected_exes_, &protected_exes_loaded_, &bootstrapping_);
         if (activity == GameActivity::running) { confirmed_ = true; return activity; }
         if (!emulated) return activity;
     }
@@ -559,7 +679,10 @@ bool sharesProcesses(const Game& a, const Game& b) {
     if (!first || !second) return false;
     if (!first->executable.empty() && second->matches(first->executable)) return true;
     if (!second->executable.empty() && first->matches(second->executable)) return true;
-    return !first->directory.empty() && first->directory == second->directory;
+    for (const auto& da : first->directories)
+        for (const auto& db : second->directories)
+            if (da == db) return true;
+    return false;
 }
 
 #ifndef _WIN32
@@ -603,8 +726,7 @@ std::optional<GameWindow> findWindowGame(HWND window, const std::vector<Game>& c
         if (!isGame(game) || !game.installed || game.installation.active() || emulated(game)) continue;
         const auto match = processMatch(game);
         if (!match) continue;
-        const size_t next = !match->executable.empty() && *path == match->executable ? SIZE_MAX :
-            !match->directory.empty() && path->starts_with(match->directory) ? match->directory.size() : 0;
+        const size_t next = !match->executable.empty() && *path == match->executable ? SIZE_MAX : match->directoryScore(*path);
         if (next > score) { best = &game; score = next; }
     }
     if (!best) return {};
@@ -655,6 +777,7 @@ GameActivity readLaunchJob(HANDLE job) {
     if (job <= 0) return GameActivity::unknown;
     const auto session = static_cast<uint32_t>(job);
     const auto self = system_info::processId();
+    bool saw_bootstrapper = false;
     for (const auto pid : proc_fs::processes()) {
         const auto stat = proc_fs::stat(pid);
         if (!stat || stat->ended() || stat->session != session) continue;
@@ -666,10 +789,12 @@ GameActivity readLaunchJob(HANDLE job) {
         // A store client the script or link started (and that stays open) is not the game.
         const auto text = image->wstring();
         const auto slash = text.find_last_of(L"/\\");
-        if (helper(slash == std::wstring::npos ? text : text.substr(slash + 1))) continue;
+        const auto name = slash == std::wstring::npos ? text : text.substr(slash + 1);
+        if (helper(name)) continue;
+        if (bootstrapper(name)) { saw_bootstrapper = true; continue; }
         return GameActivity::running;
     }
-    return GameActivity::stopped;
+    return saw_bootstrapper ? GameActivity::unknown : GameActivity::stopped;
 }
 #else
 HANDLE launchJob(HANDLE process) {
@@ -691,6 +816,7 @@ GameActivity readLaunchJob(HANDLE job) {
         return accounting.ActiveProcesses ? GameActivity::running : GameActivity::stopped;
     }
     const auto* ids = list.header.ProcessIdList;
+    bool saw_bootstrapper = false;
     for (DWORD i = 0; i < list.header.NumberOfProcessIdsInList; ++i) {
         Handle process{OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, FALSE, static_cast<DWORD>(ids[i]))};
         const auto path = imagePath(process.value);
@@ -698,9 +824,10 @@ GameActivity readLaunchJob(HANDLE job) {
         // A store client the script or link started (and that stays open) is not the game.
         const auto name = std::filesystem::path(*path).filename().wstring();
         if (helper(name) || name == L"conhost.exe") continue;
+        if (bootstrapper(name)) { saw_bootstrapper = true; continue; }
         return GameActivity::running;
     }
-    return GameActivity::stopped;
+    return saw_bootstrapper ? GameActivity::unknown : GameActivity::stopped;
 }
 #endif
 
@@ -756,7 +883,7 @@ std::vector<size_t> findRunningGames(const std::vector<Game>& candidates) {
 #ifndef _WIN32
     const auto self = system_info::processId();
     for (const auto& entry : snapshot()) {
-        if (entry.process.pid == self || helper(entry.name) || !entry.image) continue;
+        if (entry.process.pid == self || helper(entry.name) || bootstrapper(entry.name) || !entry.image) continue;
         const auto& full = entry.image;
 #else
     const auto snapshot = CreateToolhelp32Snapshot(TH32CS_SNAPPROCESS, 0);
@@ -766,20 +893,37 @@ std::vector<size_t> findRunningGames(const std::vector<Game>& candidates) {
     const DWORD self = GetCurrentProcessId();
     DWORD session = 0;
     if (!Process32FirstW(snapshot, &entry) || !ProcessIdToSessionId(self, &session)) return running;
+    std::vector<std::optional<std::unordered_set<std::wstring>>> candidate_exes(matchers.size());
     do {
         DWORD owner = 0;
         // Services of other sessions (anti-cheat, updaters) are no sign of a game being played.
-        if (!entry.cntThreads || entry.th32ProcessID == self || helper(entry.szExeFile) ||
-            !ProcessIdToSessionId(entry.th32ProcessID, &owner) || owner != session) continue;
+        // Protected game processes (EAC/BattlEye) can deny ProcessIdToSessionId with ACCESS_DENIED.
+        if (!entry.cntThreads || entry.th32ProcessID == self || helper(entry.szExeFile) || bootstrapper(entry.szExeFile)) continue;
+        const bool known_session = ProcessIdToSessionId(entry.th32ProcessID, &owner) != FALSE;
+        if (known_session ? owner != session : GetLastError() != ERROR_ACCESS_DENIED) continue;
         Handle process{OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, FALSE, entry.th32ProcessID)};
         const auto full = imagePath(process.value);
-        if (!full) continue;
+        if (!full) {
+            // Anti-cheat-protected process in this user session: match distinctive game .exe names.
+            const auto name = lowerCopy(entry.szExeFile);
+            if (!distinctiveGameExe(name)) continue;
+            for (size_t m = 0; m < matchers.size(); ++m) {
+                const auto& [index, match] = matchers[m];
+                if (found[index]) continue;
+                bool matched = !match.executable.empty() && lowerCopy(std::filesystem::path(match.executable).filename().wstring()) == name;
+                if (!matched && !match.directories.empty()) {
+                    if (!candidate_exes[m]) candidate_exes[m] = collectDistinctiveExes(match.directories);
+                    matched = candidate_exes[m]->contains(name);
+                }
+                if (matched) { found[index] = 1; running.push_back(index); break; }
+            }
+            continue;
+        }
 #endif
         std::optional<size_t> best;
         size_t best_score = 0;
         for (const auto& [index, match] : matchers) {
-            const size_t score = !match.executable.empty() && *full == match.executable ? SIZE_MAX :
-                                 !match.directory.empty() && full->starts_with(match.directory) ? match.directory.size() : 0;
+            const size_t score = !match.executable.empty() && *full == match.executable ? SIZE_MAX : match.directoryScore(*full);
             if (score > best_score) { best_score = score; best = index; }
         }
         if (best && !found[*best]) { found[*best] = 1; running.push_back(*best); }

@@ -275,9 +275,10 @@ void Launcher::finishLaunch() {
     auto action = primaryGameAction(pending_game_);
     pending_launch_ = false;
     // "Opcje uruchamiania…": a Steam game's own options go through steam.exe -applaunch.
+    // Silent Steam launch is always enabled so Steam stays in the tray and never steals focus.
     if (const auto options = launchArguments(pending_game_); !options.empty() && action.kind == ActionKind::play)
-        action = steamOptionsAction(std::move(action), steam_executable_(), pending_game_.app_id, options, settings_.steam_silent_launch);
-    if (settings_.steam_silent_launch && pending_game_.source == GameSource::steam && action.kind == ActionKind::play)
+        action = steamOptionsAction(std::move(action), steam_executable_(), pending_game_.app_id, options, true);
+    if (pending_game_.source == GameSource::steam && action.kind == ActionKind::play)
         action = silentSteamAction(std::move(action), steam_executable_());
 #ifndef _WIN32
     // A Windows program runs through umu/Proton/Wine with the game's options in its prefix.
@@ -301,8 +302,8 @@ void Launcher::finishLaunch() {
         launchFlagsNote(flags_key, L"Proton / Wine logs: " + (wine_runner::logFolder(userConfigDirectory()) / wine_runner::logName(*action.compat)).wstring() + L"(.log)");
 #endif
 #ifndef LAUNCHME_UI_TEST
-    // Steam's "Uruchamianie…" window opens a second or two after steam.exe gets the command.
-    if (settings_.steam_hide_launch_window && pending_game_.source == GameSource::steam && action.kind == ActionKind::play)
+    // Steam's "Uruchamianie…" window opens a second or two after steam.exe gets the command; always hide it.
+    if (pending_game_.source == GameSource::steam && action.kind == ActionKind::play)
         steam_launch_window::watch(30000, alive_);
 #endif
     auto result = execute_(hwnd_, action);

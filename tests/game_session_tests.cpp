@@ -150,6 +150,50 @@ int runningDiscovery(const wchar_t* executable, const std::wstring& mapping_name
     if (!findRunningGames({direct}).empty() || readGameActivity(direct) != GameActivity::stopped ||
         watch.read(direct) != GameActivity::stopped || watch.holding()) return 67;
     if (readGameActivity(steam) != GameActivity::stopped || ProcessWatch{}.read(steam) != GameActivity::stopped) return 68;
+
+    // Xbox / Xodus GDK + EasyAntiCheat:
+    // 1) A bootstrapper (gamelaunchhelper.exe) reports `unknown` (bootstrapping) instead of confirming
+    //    the session prematurely, and findRunningGames ignores it.
+    // 2) A protected distinctive game executable inside install_directory (Binaries\WinGDK\...) whose
+    //    OpenProcess is denied by anti-cheat STILL reports `running` in readGameActivity, ProcessWatch,
+    //    and findRunningGames — even when game.executable is empty (Xbox App) or points to the bootstrapper (Xodus).
+    {
+        const auto xbox_dir = folder / L"XboxGears";
+        const auto bin_dir = xbox_dir / L"Binaries" / L"WinGDK";
+        std::filesystem::create_directories(bin_dir, ec);
+        const auto boot_exe = xbox_dir / L"gamelaunchhelper.exe";
+        const auto shipping_exe = bin_dir / L"GearsOfWarEDay-WinGDK-Shipping.exe";
+        if (!std::filesystem::copy_file(executable, boot_exe, std::filesystem::copy_options::overwrite_existing, ec) ||
+            !std::filesystem::copy_file(executable, shipping_exe, std::filesystem::copy_options::overwrite_existing, ec)) return 170;
+        Game xbox_app; xbox_app.source = GameSource::xbox; xbox_app.kind = GameKind::store; xbox_app.install_directory = xbox_dir;
+        Game xodus = xbox_app; xodus.executable = boot_exe;
+
+        struct Proc { PROCESS_INFORMATION pi{};
+            ~Proc() { if (pi.hProcess) { TerminateProcess(pi.hProcess, 0); WaitForSingleObject(pi.hProcess, 5000); CloseHandle(pi.hProcess); CloseHandle(pi.hThread); } }
+        } boot_proc, game_proc;
+        STARTUPINFOW si{sizeof(si)};
+        auto boot_cmd = L"\"" + boot_exe.wstring() + L"\" --child " + mapping_name;
+        if (!CreateProcessW(boot_exe.c_str(), boot_cmd.data(), nullptr, nullptr, FALSE, CREATE_NO_WINDOW, nullptr, nullptr, &si, &boot_proc.pi)) return 171;
+        ProcessWatch xbox_watch;
+        GameActivity boot_state = GameActivity::stopped;
+        for (int i = 0; i < 200 && boot_state == GameActivity::stopped; ++i) { Sleep(20); boot_state = xbox_watch.read(xodus); }
+        if (boot_state != GameActivity::unknown || !xbox_watch.bootstrapping() || !findRunningGames({xbox_app, xodus}).empty()) return 172;
+        TerminateProcess(boot_proc.pi.hProcess, 0);
+        WaitForSingleObject(boot_proc.pi.hProcess, 5000);
+        CloseHandle(boot_proc.pi.hProcess); CloseHandle(boot_proc.pi.hThread);
+        boot_proc.pi = {};
+
+        auto game_cmd = L"\"" + shipping_exe.wstring() + L"\" --child " + mapping_name;
+        if (!CreateProcessW(shipping_exe.c_str(), game_cmd.data(), nullptr, nullptr, FALSE, CREATE_NO_WINDOW, nullptr, nullptr, &si, &game_proc.pi)) return 173;
+        // Strip DACL on the real game binary to simulate EasyAntiCheat kernel protection.
+        if (!SetKernelObjectSecurity(game_proc.pi.hProcess, DACL_SECURITY_INFORMATION, &descriptor)) return 174;
+        GameActivity protected_state = GameActivity::stopped;
+        for (int i = 0; i < 200 && protected_state != GameActivity::running; ++i) { Sleep(20); protected_state = xbox_watch.read(xodus); }
+        if (protected_state != GameActivity::running || xbox_watch.bootstrapping() ||
+            readGameActivity(xbox_app) != GameActivity::running ||
+            findRunningGames({xbox_app}) != std::vector<size_t>{0} ||
+            findRunningGames({xodus}) != std::vector<size_t>{0}) return 175;
+    }
     return 0;
 }
 

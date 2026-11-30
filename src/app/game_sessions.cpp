@@ -40,9 +40,13 @@ void Launcher::initializeGameSessions() {
                         process_freeze::alive(tracked.processes) ? GameActivity::running : GameActivity::stopped;
                     // Started here as a program or script: its process tree also proves the game
                     // running, and its end ends a session path telemetry could not judge.
+                    // Keep `unknown` while a bootstrapper/wrapper (Xodus helper, EAC stub) is handing off.
                     if (tracked.job && activity != GameActivity::running) {
                         const auto launched = readLaunchJob(tracked.job);
-                        if (launched == GameActivity::running || activity == GameActivity::unknown) activity = launched;
+                        if (launched == GameActivity::running ||
+                            (launched == GameActivity::unknown && activity == GameActivity::stopped) ||
+                            (activity == GameActivity::unknown && !watches[key].bootstrapping()))
+                            activity = launched;
                     }
                     message->activities.emplace_back(key, activity);
                     if (key == focus_key && GetTickCount64() < focus_until) {

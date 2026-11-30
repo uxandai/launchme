@@ -11,6 +11,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <fstream>
 
 using namespace settings_ui;
 
@@ -412,7 +413,24 @@ void Launcher::settingsActivate() {
         return;
     }
     if (homeRowActivate(row)) return; // Ekran główny i kolekcje: a collection's games, name, place (home_rows.cpp).
-    if (row.id == Id::steam_sync) { requestSteamSync(true); audio_.context(); return; }
+    if (row.id == Id::steam_sync) {
+#ifndef LAUNCHME_UI_TEST
+        if (steam_sync_error_ == "unavailable") {
+            std::error_code ec;
+            const auto root = findSteamRoot();
+            const auto flag = root.empty() ? std::filesystem::path{} : root / L".cef-enable-remote-debugging";
+            if (!flag.empty() && std::filesystem::is_directory(root, ec) && !std::filesystem::exists(flag, ec)) {
+                std::ofstream out(flag, std::ios::binary);
+                if (out) {
+                    out.close();
+                    showNotification(NotificationKind::launch, L"Steam", tr(L"Utworzono .cef-enable-remote-debugging — zrestartuj Steam, aby włączyć synchronizację."));
+                    buildSettingsRows();
+                }
+            }
+        }
+#endif
+        requestSteamSync(true); audio_.context(); return;
+    }
     if (row.id == Id::collection_manage) { openCollectionManager(); return; }
     if (row.id == Id::studio_hidden) { openSettingsPage(Page::hidden_studios); return; }
     if (row.id == Id::studio_show_all) { showStudios(); closeSettingsPage(); return; }

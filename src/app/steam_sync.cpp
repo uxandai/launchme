@@ -52,7 +52,13 @@ bool Launcher::hiddenInSteam(const Game& game) const {
 }
 std::wstring Launcher::steamSyncStatus() const {
     if (!steam_sync_error_.empty()) {
-        if (steam_sync_error_ == "unavailable") return tr(L"Połączenie niedostępne. Steam wymaga opcji -cef-enable-debugging (port 8080).");
+        if (steam_sync_error_ == "unavailable") {
+            std::error_code ec;
+            const auto root = findSteamRoot();
+            if (!root.empty() && std::filesystem::exists(root / L".cef-enable-remote-debugging", ec))
+                return tr(L"Połączenie niedostępne. Zrestartuj Steam (lub sprawdź, czy port 8080 nie jest zajęty).");
+            return tr(L"Połączenie niedostępne. Steam wymaga opcji -cef-enable-debugging (port 8080).");
+        }
         if (steam_sync_error_ == "collection-missing" || steam_sync_error_ == "name-conflict") return tr(L"Konflikt kolekcji w Steam. Zmiany pozostają w kolejce.");
         if (steam_sync_error_ == "not-ready") return tr(L"Steam jeszcze wczytuje bibliotekę. Zmiany pozostają w kolejce.");
         if (steam_sync_error_ == "account-changed") return tr(L"W Steam zalogowane jest inne konto. Zmiany pozostają w kolejce.");

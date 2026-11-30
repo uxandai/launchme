@@ -146,19 +146,17 @@ int LauncherUiTest::launchAnimation(HWND window) {
     if (app.launchAnimationActive() || !app.pending_launch_) return 2518;
     app.finishLaunch();
 
-    // Biblioteka → Uruchamianie → Ciche uruchamianie Steam: off by default. On, a Steam game goes
-    // through steam.exe -silent, without foreground permission and with a longer focus handoff.
+    // Biblioteka → Steam: "Ciche uruchamianie Steam" and "Ukryj okno „Uruchamianie…” Steam"
+    // are hidden from UI and always enabled. A Steam game always goes through steam.exe -silent,
+    // without foreground permission and with a longer focus handoff, even if old config had =0.
     app.settings_.launch_animation = false; app.game_sessions_.clear(); app.cancelGameFocus();
     app.openSettings();
     app.settings_state_.selectCategory(static_cast<int>(settings_ui::Category::library)); app.buildSettingsRows();
     app.openPlatformSettings(GameSource::steam); // Steam's own options live on its page.
     const auto silent_row = std::find_if(app.settings_rows_.begin(), app.settings_rows_.end(),
-        [](const auto& item) { return item.id == settings_ui::Id::steam_silent_launch; });
-    if (silent_row == app.settings_rows_.end() || silent_row->checked || app.settings_.steam_silent_launch) return 5104;
-    app.settings_state_.enter(static_cast<int>(app.settings_rows_.size()));
-    app.settings_state_.selected[app.settings_state_.category] = static_cast<int>(silent_row - app.settings_rows_.begin());
-    app.settingsActivate(); app.saveSettings();
-    if (!app.settings_.steam_silent_launch || !loadAppSettings().steam_silent_launch) return 5105;
+        [](const auto& item) { return item.id == settings_ui::Id::steam_silent_launch || item.id == settings_ui::Id::steam_hide_launch_window; });
+    if (silent_row != app.settings_rows_.end()) return 5104;
+    app.settings_.steam_silent_launch = false; // Even with legacy =0, silent launch stays active.
     app.showCategory(0); app.openLibrary(); app.focusCard(0);
     static std::vector<GameAction> silent_actions;
     silent_actions.clear();
@@ -176,7 +174,8 @@ int LauncherUiTest::launchAnimation(HWND window) {
     if (silent_actions.size() != 2 || silent_actions[1].target != url || silent_actions[1].keep_focus ||
         app.launch_focus_until_ > GetTickCount64() + 16000) return 5107;
     app.game_sessions_.clear(); app.cancelGameFocus(); app.execute_ = fakeExecute;
-    app.settings_.steam_silent_launch = false; app.saveSettings();
+    app.steam_executable_ = [] { return std::filesystem::path{}; };
+    app.settings_.steam_silent_launch = true; app.saveSettings();
 
     // Przełączanie kont Steam (on by default): a game another remembered account installed restarts
     // Steam signed in to it before it starts; the launch waits for the switch, a failed one ends it.

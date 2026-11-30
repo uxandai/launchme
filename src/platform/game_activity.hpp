@@ -11,6 +11,7 @@
 #include "../model/game.hpp"
 #include "../model/game_session.hpp"
 
+#include <unordered_set>
 #include <vector>
 
 // Read-only; intended for a worker. Unknown never means that a game has exited.
@@ -29,6 +30,7 @@ public:
     ProcessWatch& operator=(const ProcessWatch&) = delete;
     GameActivity read(const Game& game);
     bool holding() const;
+    bool bootstrapping() const { return bootstrapping_; }
 private:
     void release();
     // A non-Steam shortcut often starts through PowerShell/EmuDeck, then the
@@ -41,6 +43,9 @@ private:
     std::vector<GameProcess> handles_; // Checked by PID and start time.
 #endif
     std::vector<uint32_t> baseline_;
+    std::unordered_set<std::wstring> protected_exes_;
+    bool protected_exes_loaded_ = false;
+    bool bootstrapping_ = false;
     bool primed_ = false;
     bool confirmed_ = false;
 };

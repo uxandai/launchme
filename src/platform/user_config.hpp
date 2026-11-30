@@ -279,7 +279,7 @@ struct AppSettings {
     bool launch_animation = true;
     // Steam games start through steam.exe -silent (a Steam started for them stays in the tray) and
     // Steam gets no foreground permission; Launchme hands focus to the game window itself.
-    bool steam_silent_launch = false;
+    bool steam_silent_launch = true;
     // Steam's small "Uruchamianie…" window (about three seconds, a moment before the game's own) is hidden as it opens
     // (src/platform/steam_launch_window.hpp).
     bool steam_hide_launch_window = true;

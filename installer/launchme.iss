@@ -93,9 +93,16 @@ ptbr.CloseLaunchme=O Launchme está em execução. Feche-o e escolha OK para con
 de.CloseLaunchme=Launchme läuft gerade. Schließe es und wähle dann OK, um fortzufahren.
 ru.CloseLaunchme=Launchme запущен. Закройте его, затем нажмите OK, чтобы продолжить.
 es.CloseLaunchme=Launchme se está ejecutando. Ciérralo y elige Aceptar para continuar.
+en.EnableSteamCef=Enable Steam live sync (creates .cef-enable-remote-debugging in Steam folder)
+pl.EnableSteamCef=Włącz synchronizację na żywo ze Steam (tworzy .cef-enable-remote-debugging w folderze Steam)
+ptbr.EnableSteamCef=Ativar sincronização ao vivo com o Steam (cria .cef-enable-remote-debugging na pasta do Steam)
+de.EnableSteamCef=Steam-Live-Synchronisierung aktivieren (erstellt .cef-enable-remote-debugging im Steam-Ordner)
+ru.EnableSteamCef=Включить живую синхронизацию со Steam (создаёт .cef-enable-remote-debugging в папке Steam)
+es.EnableSteamCef=Activar sincronización en vivo con Steam (crea .cef-enable-remote-debugging en la carpeta de Steam)
 
 [Tasks]
 Name: "desktopicon"; Description: "{cm:CreateDesktopIcon}"; GroupDescription: "{cm:AdditionalIcons}"; Flags: unchecked
+Name: "steamcef"; Description: "{cm:EnableSteamCef}"; GroupDescription: "{cm:AdditionalIcons}"
 
 [Files]
 ; Exactly the release ZIP's contents (cmake --install, component Runtime).
@@ -136,6 +143,32 @@ end;
 function DataFolder: String;
 begin
   Result := ExpandConstant('{localappdata}\Launchme');
+end;
+
+function FindSteamDir: String;
+begin
+  Result := '';
+  if not RegQueryStringValue(HKEY_CURRENT_USER, 'Software\Valve\Steam', 'SteamPath', Result) then
+    if not RegQueryStringValue(HKEY_LOCAL_MACHINE, 'SOFTWARE\WOW6432Node\Valve\Steam', 'InstallPath', Result) then
+      RegQueryStringValue(HKEY_LOCAL_MACHINE, 'SOFTWARE\Valve\Steam', 'InstallPath', Result);
+  StringChangeEx(Result, '/', '\', True);
+  Result := RemoveBackslashUnlessRoot(Trim(Result));
+end;
+
+procedure CurStepChanged(CurStep: TSetupStep);
+var
+  SteamDir, FlagFile: String;
+begin
+  if (CurStep = ssPostInstall) and WizardIsTaskSelected('steamcef') then
+  begin
+    SteamDir := FindSteamDir;
+    if (SteamDir <> '') and DirExists(SteamDir) then
+    begin
+      FlagFile := SteamDir + '\.cef-enable-remote-debugging';
+      if not FileExists(FlagFile) then
+        SaveStringToFile(FlagFile, '', False);
+    end;
+  end;
 end;
 
 // The uninstaller has no Restart Manager: it waits until the launcher is closed (a silent one gives up).

@@ -386,7 +386,7 @@ int LauncherUiTest::customGames(HWND window) {
         app.steam_executable_ = [] { return std::filesystem::path(L"C:\\Steam\\steam.exe"); };
         app.pending_game_ = steam_game; app.pending_launch_ = true; app.finishLaunch();
         if (custom_launches.size() != 1 || custom_launches[0].target != L"C:\\Steam\\steam.exe" ||
-            custom_launches[0].arguments != L"-applaunch 9100 -dx11 -skipintro") return 656;
+            custom_launches[0].arguments != L"-silent -applaunch 9100 -dx11 -skipintro") return 656;
         // Emptied, the game starts through its plain link again.
         app.openLaunchEditor(steam_game, ui::Tab::launch);
         if (editor.fields[ui::arguments_field] != L"-dx11 -skipintro") return 657;

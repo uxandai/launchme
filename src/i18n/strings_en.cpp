@@ -609,6 +609,8 @@ constexpr Entry entries[] = {
     {L"Zapamiętaj wybór", L"Remember choice"},
     {L"Ulubione", L"Favorites"},
     {L"Połączenie niedostępne. Steam wymaga opcji -cef-enable-debugging (port 8080).", L"Connection unavailable. Steam requires -cef-enable-debugging (port 8080)."},
+    {L"Połączenie niedostępne. Zrestartuj Steam (lub sprawdź, czy port 8080 nie jest zajęty).", L"Connection unavailable. Restart Steam (or check whether port 8080 is in use)."},
+    {L"Utworzono .cef-enable-remote-debugging — zrestartuj Steam, aby włączyć synchronizację.", L"Created .cef-enable-remote-debugging — restart Steam to enable live sync."},
     {L"Konflikt kolekcji w Steam. Zmiany pozostają w kolejce.", L"Steam collection conflict. Changes remain queued."},
     {L"Steam nie potwierdził zapisu. Zmiany pozostają w kolejce.", L"Steam has not confirmed the save. Changes remain queued."},
     {L"Steam jeszcze wczytuje bibliotekę. Zmiany pozostają w kolejce.", L"Steam is still loading the library. Changes remain queued."},

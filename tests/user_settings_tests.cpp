@@ -193,10 +193,10 @@ int main() {
         auto chosen = config; chosen.accept_action = action;
         if (!saveAppSettings(chosen, file) || loadAppSettings(file).accept_action != action) return 147;
     }
-    // Silent Steam launch is opt-in; only strict 0/1 values are read.
-    if (AppSettings{}.steam_silent_launch || parseAppSettings("").steam_silent_launch ||
-        parseAppSettings("steam_silent_launch=on\n").steam_silent_launch ||
-        !parseAppSettings(" steam_silent_launch = 1 \r\n").steam_silent_launch) return 64;
+    // Silent Steam launch is enabled by default; only strict 0/1 values are read.
+    if (!AppSettings{}.steam_silent_launch || !parseAppSettings("").steam_silent_launch ||
+        !parseAppSettings("steam_silent_launch=off\n").steam_silent_launch ||
+        parseAppSettings(" steam_silent_launch = 0 \r\n").steam_silent_launch) return 64;
     for (const bool enabled : {false, true}) {
         auto chosen = config; chosen.steam_silent_launch = enabled;
         if (!saveAppSettings(chosen, file) || loadAppSettings(file).steam_silent_launch != enabled) return 65;

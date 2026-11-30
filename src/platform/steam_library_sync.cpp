@@ -5,6 +5,7 @@
 #include "../net/json.hpp"
 #ifdef _WIN32
 #include <WinSock2.h>
+#include <ws2tcpip.h>
 #include <Windows.h>
 #include <iphlpapi.h>
 #include <winhttp.h>
@@ -57,28 +58,56 @@ bool ids(const json::Value* value, std::vector<uint32_t>& output) {
     }
     return true;
 }
+enum class EndpointFamily { none, ipv4, ipv6 };
 #ifdef _WIN32
-// A page title/URL alone is not process identity. Admit only a loopback listener of the installed Steam web helper.
-bool steamEndpoint(const std::filesystem::path& root) {
-    DWORD size = 0;
-    GetExtendedTcpTable(nullptr, &size, FALSE, AF_INET, TCP_TABLE_OWNER_PID_LISTENER, 0);
-    if (!size || size > 4 * 1024 * 1024) return false;
-    std::vector<uint8_t> bytes(size);
-    if (GetExtendedTcpTable(bytes.data(), &size, FALSE, AF_INET, TCP_TABLE_OWNER_PID_LISTENER, 0) != NO_ERROR) return false;
-    const auto* table = reinterpret_cast<const MIB_TCPTABLE_OWNER_PID*>(bytes.data());
-    for (DWORD i = 0; i < table->dwNumEntries; ++i) {
-        const auto& row = table->table[i];
-        if (row.dwLocalAddr != htonl(INADDR_LOOPBACK) || ntohs(static_cast<u_short>(row.dwLocalPort)) != 8080) continue;
-        const auto process = OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, FALSE, row.dwOwningPid);
-        if (!process) return false;
-        wchar_t path[32768]{}; DWORD length = static_cast<DWORD>(std::size(path));
-        const bool read = QueryFullProcessImageNameW(process, 0, path, &length); CloseHandle(process);
-        auto expected = (root / L"bin" / L"cef" / L"cef.win64" / L"steamwebhelper.exe").lexically_normal();
-        expected.make_preferred();
-        return read && _wcsicmp(path, expected.c_str()) == 0;
-    }
-    return false;
+bool isSteamWebHelper(DWORD pid, const std::filesystem::path& expected) {
+    const auto process = OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, FALSE, pid);
+    if (!process) return false;
+    wchar_t path[32768]{}; DWORD length = static_cast<DWORD>(std::size(path));
+    const bool read = QueryFullProcessImageNameW(process, 0, path, &length); CloseHandle(process);
+    return read && _wcsicmp(path, expected.c_str()) == 0;
 }
+// A page title/URL alone is not process identity. Admit only a loopback listener (IPv4 or IPv6)
+// of the installed Steam web helper: another program (e.g. Docker) may hold 127.0.0.1:8080 while
+// Steam's CEF listens on [::1]:8080.
+EndpointFamily steamEndpointFamily(const std::filesystem::path& root) {
+    auto expected = (root / L"bin" / L"cef" / L"cef.win64" / L"steamwebhelper.exe").lexically_normal();
+    expected.make_preferred();
+    {
+        DWORD size = 0;
+        GetExtendedTcpTable(nullptr, &size, FALSE, AF_INET, TCP_TABLE_OWNER_PID_LISTENER, 0);
+        if (size && size <= 4 * 1024 * 1024) {
+            std::vector<uint8_t> bytes(size);
+            if (GetExtendedTcpTable(bytes.data(), &size, FALSE, AF_INET, TCP_TABLE_OWNER_PID_LISTENER, 0) == NO_ERROR) {
+                const auto* table = reinterpret_cast<const MIB_TCPTABLE_OWNER_PID*>(bytes.data());
+                for (DWORD i = 0; i < table->dwNumEntries; ++i) {
+                    const auto& row = table->table[i];
+                    if (row.dwLocalAddr != htonl(INADDR_LOOPBACK) || ntohs(static_cast<u_short>(row.dwLocalPort)) != 8080) continue;
+                    if (isSteamWebHelper(row.dwOwningPid, expected)) return EndpointFamily::ipv4;
+                }
+            }
+        }
+    }
+    {
+        DWORD size = 0;
+        GetExtendedTcpTable(nullptr, &size, FALSE, AF_INET6, TCP_TABLE_OWNER_PID_LISTENER, 0);
+        if (size && size <= 4 * 1024 * 1024) {
+            std::vector<uint8_t> bytes(size);
+            if (GetExtendedTcpTable(bytes.data(), &size, FALSE, AF_INET6, TCP_TABLE_OWNER_PID_LISTENER, 0) == NO_ERROR) {
+                const auto* table = reinterpret_cast<const MIB_TCP6TABLE_OWNER_PID*>(bytes.data());
+                for (DWORD i = 0; i < table->dwNumEntries; ++i) {
+                    const auto& row = table->table[i];
+                    if (ntohs(static_cast<u_short>(row.dwLocalPort)) != 8080) continue;
+                    const auto* addr = reinterpret_cast<const IN6_ADDR*>(row.ucLocalAddr);
+                    if (!IN6_IS_ADDR_LOOPBACK(addr)) continue;
+                    if (isSteamWebHelper(row.dwOwningPid, expected)) return EndpointFamily::ipv6;
+                }
+            }
+        }
+    }
+    return EndpointFamily::none;
+}
+bool steamEndpoint(const std::filesystem::path& root) { return steamEndpointFamily(root) != EndpointFamily::none; }
 std::optional<std::string> targets(HINTERNET connection) {
     Handle request(WinHttpOpenRequest(connection, L"GET", L"/json/list", nullptr, WINHTTP_NO_REFERER, WINHTTP_DEFAULT_ACCEPT_TYPES, 0));
     if (!request.value || !WinHttpSendRequest(request.value, nullptr, 0, nullptr, 0, 0, 0) || !WinHttpReceiveResponse(request.value, nullptr)) return {};
@@ -92,59 +121,84 @@ std::optional<std::string> targets(HINTERNET connection) {
     return result;
 }
 #else
-// The socket inode of 127.0.0.1:8080's listener (/proc/net/tcp: hex address:port, state 0A = LISTEN).
-std::optional<unsigned long> listenerInode() {
-    std::ifstream table("/proc/net/tcp");
-    std::string line;
-    std::getline(table, line); // Header.
-    while (std::getline(table, line)) {
-        char local[64]{}, remote[64]{}; unsigned state = 0; unsigned long inode = 0;
-        if (std::sscanf(line.c_str(), " %*u: %63s %63s %x %*s %*s %*s %*u %*u %lu", local, remote, &state, &inode) != 4) continue;
-        if (std::string_view(local) == "0100007F:1F90" && state == 0x0A && inode) return inode;
-    }
-    return std::nullopt;
+// The socket inodes of loopback :8080 listeners (/proc/net/tcp and /proc/net/tcp6, state 0A = LISTEN).
+std::vector<std::pair<EndpointFamily, unsigned long>> listenerInodes() {
+    std::vector<std::pair<EndpointFamily, unsigned long>> result;
+    const auto scan = [&](const char* file, std::string_view expected_local, EndpointFamily family) {
+        std::ifstream table(file);
+        std::string line;
+        std::getline(table, line); // Header.
+        while (std::getline(table, line)) {
+            char local[64]{}, remote[64]{}; unsigned state = 0; unsigned long inode = 0;
+            if (std::sscanf(line.c_str(), " %*u: %63s %63s %x %*s %*s %*s %*u %*u %lu", local, remote, &state, &inode) != 4) continue;
+            if (std::string_view(local) == expected_local && state == 0x0A && inode) result.emplace_back(family, inode);
+        }
+    };
+    scan("/proc/net/tcp", "0100007F:1F90", EndpointFamily::ipv4);
+    scan("/proc/net/tcp6", "00000000000000000000000001000000:1F90", EndpointFamily::ipv6);
+    return result;
 }
-// A page title/URL alone is not process identity. Admit only a loopback listener of the installed Steam web helper:
-// the process holding that socket must run <root>/ubuntu12_64/steamwebhelper.
-bool steamEndpoint(const std::filesystem::path& root) {
-    const auto inode = listenerInode();
-    if (!inode) return false;
+// A page title/URL alone is not process identity. Admit only a loopback listener (IPv4 or IPv6)
+// of the installed Steam web helper: the process holding that socket must run <root>/ubuntu12_64/steamwebhelper.
+EndpointFamily steamEndpointFamily(const std::filesystem::path& root) {
+    const auto inodes = listenerInodes();
+    if (inodes.empty()) return EndpointFamily::none;
     std::error_code error;
     const auto expected = std::filesystem::weakly_canonical(root / "ubuntu12_64" / "steamwebhelper", error);
-    if (error) return false;
-    const auto socket = "socket:[" + std::to_string(*inode) + "]";
+    if (error) return EndpointFamily::none;
+    std::vector<std::pair<EndpointFamily, std::string>> sockets;
+    sockets.reserve(inodes.size());
+    for (const auto& [family, inode] : inodes) sockets.emplace_back(family, "socket:[" + std::to_string(inode) + "]");
     DIR* processes = opendir("/proc");
-    if (!processes) return false;
-    bool found = false, admitted = false;
-    while (const dirent* process = found ? nullptr : readdir(processes)) {
+    if (!processes) return EndpointFamily::none;
+    EndpointFamily admitted = EndpointFamily::none;
+    while (const dirent* process = admitted == EndpointFamily::none ? readdir(processes) : nullptr) {
         const std::string_view pid = process->d_name;
         if (pid.empty() || pid.find_first_not_of("0123456789") != std::string_view::npos) continue;
         const auto folder = std::filesystem::path("/proc") / std::string(pid);
-        for (std::filesystem::directory_iterator it(folder / "fd", error), end; !error && it != end && !found; it.increment(error)) {
+        for (std::filesystem::directory_iterator it(folder / "fd", error), end; !error && it != end && admitted == EndpointFamily::none; it.increment(error)) {
             std::error_code link_error;
-            if (std::filesystem::read_symlink(it->path(), link_error).native() != socket) continue;
-            found = true;
-            const auto executable = std::filesystem::read_symlink(folder / "exe", link_error);
-            admitted = !link_error && std::filesystem::weakly_canonical(executable, link_error) == expected && !link_error;
+            const auto target = std::filesystem::read_symlink(it->path(), link_error).native();
+            if (link_error) continue;
+            for (const auto& [family, socket] : sockets) {
+                if (target != socket) continue;
+                const auto executable = std::filesystem::read_symlink(folder / "exe", link_error);
+                if (!link_error && std::filesystem::weakly_canonical(executable, link_error) == expected && !link_error) {
+                    admitted = family;
+                    break;
+                }
+            }
         }
         error.clear(); // Other users' processes: not readable.
     }
     closedir(processes);
     return admitted;
 }
-// One connection to 127.0.0.1:8080 (Steam's CEF debugging endpoint): plain HTTP and a WebSocket.
+bool steamEndpoint(const std::filesystem::path& root) { return steamEndpointFamily(root) != EndpointFamily::none; }
+// One connection to 127.0.0.1:8080 or [::1]:8080 (Steam's CEF debugging endpoint): plain HTTP and a WebSocket.
 class Loopback {
 public:
-    Loopback() {
-        socket_ = ::socket(AF_INET, SOCK_STREAM | SOCK_CLOEXEC, IPPROTO_TCP);
+    explicit Loopback(EndpointFamily family = EndpointFamily::ipv4) : host_(family == EndpointFamily::ipv6 ? "[::1]:8080" : "127.0.0.1:8080") {
+        const bool ipv6 = family == EndpointFamily::ipv6;
+        socket_ = ::socket(ipv6 ? AF_INET6 : AF_INET, SOCK_STREAM | SOCK_CLOEXEC, IPPROTO_TCP);
         if (socket_ < 0) return;
         const timeval wait{3, 0};
         setsockopt(socket_, SOL_SOCKET, SO_SNDTIMEO, &wait, sizeof(wait));
-        sockaddr_in address{};
-        address.sin_family = AF_INET;
-        address.sin_addr.s_addr = htonl(INADDR_LOOPBACK);
-        address.sin_port = htons(8080);
-        if (connect(socket_, reinterpret_cast<const sockaddr*>(&address), sizeof(address)) != 0) { ::close(socket_); socket_ = -1; }
+        int ok = -1;
+        if (ipv6) {
+            sockaddr_in6 address{};
+            address.sin6_family = AF_INET6;
+            address.sin6_addr = in6addr_loopback;
+            address.sin6_port = htons(8080);
+            ok = connect(socket_, reinterpret_cast<const sockaddr*>(&address), sizeof(address));
+        } else {
+            sockaddr_in address{};
+            address.sin_family = AF_INET;
+            address.sin_addr.s_addr = htonl(INADDR_LOOPBACK);
+            address.sin_port = htons(8080);
+            ok = connect(socket_, reinterpret_cast<const sockaddr*>(&address), sizeof(address));
+        }
+        if (ok != 0) { ::close(socket_); socket_ = -1; }
     }
     ~Loopback() { if (socket_ >= 0) ::close(socket_); }
     Loopback(const Loopback&) = delete;
@@ -153,7 +207,7 @@ public:
 
     // GET `path`; the body when the status is 200.
     std::optional<std::string> get(std::string_view path) {
-        if (!sendAll("GET " + std::string(path) + " HTTP/1.1\r\nHost: 127.0.0.1:8080\r\nConnection: close\r\n\r\n")) return {};
+        if (!sendAll("GET " + std::string(path) + " HTTP/1.1\r\nHost: " + host_ + "\r\nConnection: close\r\n\r\n")) return {};
         const auto head = readHead(GetTickCount64() + 3000);
         if (!head || !head->starts_with("HTTP/1.1 200")) return {};
         std::string body = std::move(pending_);
@@ -174,7 +228,7 @@ public:
         uint8_t nonce[16]{};
         if (!system_info::randomBytes(nonce, sizeof(nonce))) return false;
         const auto key = base64(nonce, sizeof(nonce));
-        if (!sendAll("GET " + std::string(path) + " HTTP/1.1\r\nHost: 127.0.0.1:8080\r\nUpgrade: websocket\r\nConnection: Upgrade\r\n"
+        if (!sendAll("GET " + std::string(path) + " HTTP/1.1\r\nHost: " + host_ + "\r\nUpgrade: websocket\r\nConnection: Upgrade\r\n"
                      "Sec-WebSocket-Key: " + key + "\r\nSec-WebSocket-Version: 13\r\n\r\n")) return false;
         const auto head = readHead(GetTickCount64() + 3000);
         if (!head || !head->starts_with("HTTP/1.1 101")) return false;
@@ -228,6 +282,7 @@ public:
     void close() { sendControl(0x8, std::string_view("\x03\xE8", 2)); }
 
 private:
+    std::string host_;
     int socket_ = -1;
     std::string pending_; // Bytes read past the HTTP head.
 
@@ -371,11 +426,13 @@ Result parseResult(uint64_t account, const std::vector<Change>& changes, std::st
 #ifdef _WIN32
 Result exchange(const std::filesystem::path& root, uint64_t account, const std::vector<Change>& changes) {
     Result failed; failed.account = account; failed.error = "unavailable";
-    if (!root.is_absolute() || account <= 76561197960265728ULL || changes.size() > 16 || !steamEndpoint(root)) return failed;
+    if (!root.is_absolute() || account <= 76561197960265728ULL || changes.size() > 16) return failed;
+    const auto family = steamEndpointFamily(root);
+    if (family == EndpointFamily::none) return failed;
     Handle session(WinHttpOpen(L"Launchme Steam library sync", WINHTTP_ACCESS_TYPE_NO_PROXY, nullptr, nullptr, 0));
     if (!session.value) return failed;
     WinHttpSetTimeouts(session.value, 1500, 1500, 3000, 10000);
-    Handle connection(WinHttpConnect(session.value, L"127.0.0.1", 8080, 0));
+    Handle connection(WinHttpConnect(session.value, family == EndpointFamily::ipv6 ? L"::1" : L"127.0.0.1", 8080, 0));
     const auto listing = connection.value ? targets(connection.value) : std::nullopt;
     const auto parsed = listing ? json::parse(*listing, max_reply) : std::nullopt;
     if (!parsed || parsed->type != json::Value::Type::array) return failed;
@@ -427,9 +484,11 @@ bool endpoint(const std::filesystem::path& root) { return root.is_absolute() && 
 #else
 Evaluation evaluate(const std::filesystem::path& root, const std::string& expression) {
     Evaluation failed; failed.error = "unavailable";
-    if (!root.is_absolute() || expression.empty() || expression.size() > max_reply / 2 || !steamEndpoint(root)) return failed;
+    if (!root.is_absolute() || expression.empty() || expression.size() > max_reply / 2) return failed;
+    const auto family = steamEndpointFamily(root);
+    if (family == EndpointFamily::none) return failed;
     std::optional<std::string> listing;
-    { Loopback connection; if (connection.connected()) listing = connection.get("/json/list"); }
+    { Loopback connection(family); if (connection.connected()) listing = connection.get("/json/list"); }
     const auto parsed = listing ? json::parse(*listing, max_reply) : std::nullopt;
     if (!parsed || parsed->type != json::Value::Type::array) return failed;
     std::string path;
@@ -440,7 +499,7 @@ Evaluation evaluate(const std::filesystem::path& root, const std::string& expres
         path = "/devtools/page/" + id;
     }
     if (path.empty()) return failed;
-    Loopback socket;
+    Loopback socket(family);
     if (!socket.connected() || !socket.upgrade(path)) return failed;
     const auto payload = "{\"id\":1,\"method\":\"Runtime.evaluate\",\"params\":{\"expression\":" + quote(expression) +
         ",\"returnByValue\":true,\"awaitPromise\":true,\"timeout\":9000}}";
