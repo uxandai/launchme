@@ -204,17 +204,17 @@ void Launcher::buildSettingsRows() {
         };
         // Okno desktopowe's colours: the window's theme, the selected poster's outline and glow.
         const auto desktopRows = [&] {
-            choiceRow(Id::desktop_theme, tr(L"Motyw okna"), tr(L"Kolory tła, paneli i menu okna desktopowego - wszystkie ciemne."),
+            choiceRow(Id::desktop_theme, tr(L"Motyw okna"), tr(L"Ciemna paleta tła, paneli i menu."),
                       desktop_themes, settings_.desktop_theme);
-            accentRow(Id::desktop_accent, tr(L"Kolor akcentu"), tr(L"Przełączniki, zaznaczenia, postęp i linki w oknie desktopowym."),
+            accentRow(Id::desktop_accent, tr(L"Kolor akcentu"), tr(L"Przełączniki, zaznaczenia i paski postępu."),
                       settings_.desktop_accent_rgb, desktop_accents, desktop_accent_names);
-            accentRow(Id::desktop_button, tr(L"Kolor przycisku Graj"), tr(L"Graj, Zainstaluj i inne główne przyciski. Napis dobiera kolor sam."),
+            accentRow(Id::desktop_button, tr(L"Kolor przycisku Graj"), tr(L"Kolor głównych przycisków akcji."),
                       settings_.desktop_button_rgb, desktop_buttons, desktop_button_names);
             add({Id::desktop_poster_glow, Control::toggle, tr(L"Kolorowy obrys i poświata"),
-                tr(L"Zaznaczona okładka w kolorze akcentu okładek, z lekką rozmytą poświatą swojej grafiki, jak w trybie TV."), {},
+                tr(L"Obrys w kolorze akcentu i rozmyta poświata okładki."), {},
                 settings_.desktop_poster_glow});
             if (settings_.desktop_poster_glow)
-                accentRow(Id::accent, tr(L"Kolor akcentu okładek"), tr(L"Automatycznie: kolor samej okładki. Albo jeden mocny kolor dla wszystkich."),
+                accentRow(Id::accent, tr(L"Kolor akcentu okładek"), tr(L"Automatycznie z okładki albo stały kolor."),
                           settings_.cover_accent_rgb, accents, accent_names);
         };
         // The desktop window's sidebar: what it lists besides the library itself.
@@ -291,8 +291,7 @@ void Launcher::buildSettingsRows() {
                 const int size = std::clamp(static_cast<int>(settings_.psfive_size), 0, 2);
                 add({Id::psfive_size, Control::slider, tr(L"Rozmiar kafelków PSfive"),
                     tr(L"Mały, domyślny lub duży - dla kafelków w rzędzie."), tr(xmb_sizes[size]), false, size / 2.0f});
-                add({Id::psfive_clock, Control::toggle, tr(L"Zegar"),
-                    tr(L"Godzina w prawym górnym rogu."), {}, settings_.psfive_clock});
+                add({Id::psfive_clock, Control::toggle, tr(L"Zegar"), L"", {}, settings_.psfive_clock});
                 add({Id::psfive_dim, Control::slider, tr(L"Przyciemnienie tła"),
                     tr(L"Ciemniejszy obraz tła zaznaczonej gry. 0%: tak jak dotąd."), percent(settings_.psfive_dim), false,
                     std::clamp(settings_.psfive_dim, 0.0f, 1.0f)});
@@ -325,8 +324,24 @@ void Launcher::buildSettingsRows() {
             add({Id::focus_spring, Control::toggle, tr(L"Sprężysty obrys fokusu"),
                 tr(L"Obrys przeskakuje osobno od okładki i świeci od strony krawędzi listy, jak w PS5."), {}, settings_.focus_spring});
             choiceRow(Id::focus_gap, tr(L"Odstęp obrysu od grafiki"),
-                      tr(L"Pusty pasek między obrysem a grafiką: obrys odsunięty na zewnątrz o swoją grubość albo grafika zmniejszona do środka ramki."),
+                      tr(L"Przerwa między ramką fokusu a krawędzią okładki."),
                       focus_gaps, static_cast<int>(settings_.focus_gap));
+            break;
+        }
+        if (settings_state_.at(Page::screensaver)) {
+            add({Id::screensaver, Control::toggle, tr(L"Wygaszacz ekranu"),
+                tr(L"Grafiki gier zapisane na dysku, gdy launcher jest bezczynny."), {}, settings_.screensaver});
+            choiceRow(Id::screensaver_style, tr(L"Styl"), tr(L"Tła gier wymagają grafik tła, pudełka i płyty okładek."),
+                      screensaver_styles, static_cast<int>(settings_.screensaver_style));
+            Row delay{Id::screensaver_minutes, Control::choice, tr(L"Po czasie"), tr(L"Bez klawiatury, myszy i kontrolera.")};
+            for (const int minutes : screensaver::minute_choices) {
+                delay.choices.push_back({std::to_wstring(minutes) + tr(L" min")});
+                if (minutes == screensaver::normalizedMinutes(settings_.screensaver_minutes))
+                    delay.choice = static_cast<int>(delay.choices.size()) - 1;
+            }
+            delay.value = delay.choices[delay.choice].label;
+            add(std::move(delay));
+            add({Id::screensaver_start, Control::action, tr(L"Uruchom teraz"), tr(L"Podgląd, także gdy wygaszacz jest wyłączony."), tr(L"Uruchom")});
             break;
         }
         if (settings_state_.at(Page::backdrop)) {
@@ -348,7 +363,7 @@ void Launcher::buildSettingsRows() {
             section(tr(L"Szkło i siatka"));
             if (!desktop_mode_)
                 add({Id::wallpaper_upscale, Control::toggle, tr(L"Wyostrzanie teł poniżej 4K"),
-                     tr(L"Skaluje tła gier i tapety niższej rozdzielczości w trybie TV (AMD FSR 1 na Windows, 5-tap + CAS na Linuksie)."),
+                     tr(L"Skaluje tła i tapety niższej rozdzielczości (FSR 1 / CAS)."),
                      {}, settings_.wallpaper_upscale});
             // Glass under panels, the grid over background videos and the darkening under drawers.
             add({Id::glass, Control::slider, tr(L"Efekt szkła"),
@@ -373,9 +388,9 @@ void Launcher::buildSettingsRows() {
             if (desktop_mode_) {
                 section(tr(L"Okno desktopowe"));
                 add({Id::desktop_platform_badges, Control::toggle, tr(L"Ikona platformy na okładkach"),
-                    tr(L"Mały znak sklepu lub konsoli w prawym górnym rogu każdej okładki."), {}, settings_.desktop_platform_badges});
+                    tr(L"Znak sklepu lub konsoli w rogu każdej okładki."), {}, settings_.desktop_platform_badges});
                 add({Id::desktop_gray_uninstalled, Control::toggle, tr(L"Niezainstalowane w czerni i bieli"),
-                    tr(L"Okładki gier, których nie ma na dysku, bez kolorów - zainstalowane od razu się wyróżniają."), {}, settings_.desktop_gray_uninstalled});
+                    tr(L"Gry spoza dysku bez kolorów — zainstalowane wyróżniają się od razu."), {}, settings_.desktop_gray_uninstalled});
                 desktopRows();
                 sidebarRows();
             }
@@ -383,29 +398,28 @@ void Launcher::buildSettingsRows() {
             if (desktop_mode_) {
                 // Dostosuj wygląd (live preview, wallpaper, tiles, colours, fonts) works on Tryb TV's screens only.
                 add({Id::theme_studio, Control::action, tr(L"Wygląd trybu TV"),
-                    tr(L"Przełącza w tryb TV i od razu otwiera „Dostosuj wygląd” z podglądem na żywo: układ, tapeta, kafelki, kolory i czcionki."),
+                    tr(L"Otwiera „Dostosuj wygląd” z podglądem na żywo w trybie TV."),
                     tr(L"Otwórz w trybie TV")});
             } else {
-                Row layout{Id::home_layout, Control::layout, tr(L"Układ trybu TV"), tr(L"Półki, XMB, Flix, Metro, PSfive lub snitch z rzędem okładek i białymi ikonami.")};
+                Row layout{Id::home_layout, Control::layout, tr(L"Układ trybu TV"), tr(L"Półki, XMB, Flix, Metro, PSfive lub snitch.")};
                 layout.choice = std::clamp(static_cast<int>(settings_.home_layout), 0, static_cast<int>(home_layouts.size()) - 1);
                 layout.value = tr(home_layouts[layout.choice]);
                 add(std::move(layout));
                 // The rest of Tryb TV's look (tiles, colours, fonts, wallpaper) is in Dostosuj wygląd with a live preview, not in this list.
                 add({Id::theme_studio, Control::action, tr(L"Dostosuj wygląd"),
-                    tr(L"Układ, tapeta, kafelki, kolory i czcionki z podglądem na żywo. Wyglądy można zapisać, wczytać i usunąć."), tr(L"Otwórz")});
+                    tr(L"Układ, tapeta, kafelki, kolory i czcionki z podglądem na żywo."), tr(L"Otwórz")});
             }
             add({Id::launch_tv_mode, Control::toggle, tr(L"Uruchamiaj w trybie TV"),
-                desktop_mode_ ? tr(L"Po starcie pełny ekran w trybie TV zamiast okna desktopowego. Przełączysz też ikoną telewizora lub w menu zasilania.")
-                              : tr(L"Po starcie pełny ekran z układem powyżej zamiast okna desktopowego. Przełączysz też ikoną telewizora lub w menu zasilania."),
+                tr(L"Start od razu w pełnym ekranie trybu TV zamiast okna desktopowego."),
                 {}, settings_.launch_tv_mode});
-            add({Id::windowed, Control::toggle, tr(L"Tryb TV w oknie"), tr(L"Zamiast pełnego ekranu. Także F11."), {}, settings_.windowed});
+            add({Id::windowed, Control::toggle, tr(L"Tryb TV w oknie"), tr(L"Okno zamiast pełnego ekranu (także F11)."), {}, settings_.windowed});
             add({Id::handheld_mode, Control::toggle, tr(L"Tryb handhelda"),
-                tr(L"Tryb TV na małym ekranie (Steam Deck, ROG Ally, Legion Go): napisy, okładki i przyciski o jedną czwartą większe."),
+                tr(L"Powiększa tekst, okładki i przyciski o 25% na małych ekranach."),
                 {}, settings_.handheld_mode});
             {
                 // Off, or on with the symbols of a pad family (automatically: the last used pad's).
                 Row hints{Id::input_hints, Control::choice, tr(L"Podpowiedzi przycisków"),
-                    tr(L"W prawym dolnym rogu trybu TV: przyciski pada po jego użyciu, klawisze po klawiaturze. Automatycznie: symbole aktywnego pada.")};
+                    tr(L"Symbole pada lub klawiatury w prawym dolnym rogu trybu TV.")};
                 hints.choices.push_back({tr(L"Wyłączone")});
                 for (const auto* style : hint_glyph_styles) hints.choices.push_back({tr(style)});
                 hints.choice = settings_.input_hints ? 1 + std::clamp(static_cast<int>(settings_.hint_glyphs), 0, static_cast<int>(hint_glyph_styles.size()) - 1) : 0;
@@ -413,23 +427,27 @@ void Launcher::buildSettingsRows() {
                 add(std::move(hints));
             }
             add({Id::details_media, Control::toggle, tr(L"Zrzuty ekranu i podobne gry w szczegółach"),
-                    tr(L"Pod kartami szczegółów gry zrzuty ekranu ze sklepu Steam i podobne gry z biblioteki. W trybie TV zjedź niżej, na pulpicie przewiń."),
-                    {}, settings_.details_media});
+                tr(L"Sekcja ze zrzutami i podobnymi grami pod szczegółami gry."),
+                {}, settings_.details_media});
+            section(tr(L"Wygaszacz"));
+            pageRow(Page::screensaver, tr(L"Wygaszacz ekranu"), tr(L"Grafiki gier podczas bezczynności: styl, czas i podgląd."),
+                    settings_.screensaver ? tr(L"Po ") + std::to_wstring(screensaver::normalizedMinutes(settings_.screensaver_minutes)) + tr(L" min") :
+                                            std::wstring(tr(L"Wyłączony")));
             break;
         }
         // In the desktop window its own options come first; the console layouts (Tryb TV) follow.
         if (desktop_mode_) {
             section(tr(L"Okno desktopowe"));
             add({Id::desktop_platform_badges, Control::toggle, tr(L"Ikona platformy na okładkach"),
-                tr(L"Mały znak sklepu lub konsoli w prawym górnym rogu każdej okładki."), {}, settings_.desktop_platform_badges});
+                tr(L"Znak sklepu lub konsoli w rogu każdej okładki."), {}, settings_.desktop_platform_badges});
             add({Id::desktop_gray_uninstalled, Control::toggle, tr(L"Niezainstalowane w czerni i bieli"),
-                tr(L"Okładki gier, których nie ma na dysku, bez kolorów - zainstalowane od razu się wyróżniają."), {}, settings_.desktop_gray_uninstalled});
+                tr(L"Gry spoza dysku bez kolorów — zainstalowane wyróżniają się od razu."), {}, settings_.desktop_gray_uninstalled});
             desktopRows();
             sidebarRows();
         }
         // The console layouts are Tryb TV; the desktop window is the other mode (src/app/desktop*.cpp).
         section(tr(L"Tryb TV"));
-        Row layout{Id::home_layout, Control::layout, tr(L"Układ trybu TV"), tr(L"Półki, XMB, Flix, Metro, PSfive lub snitch z rzędem okładek i białymi ikonami.")};
+        Row layout{Id::home_layout, Control::layout, tr(L"Układ trybu TV"), tr(L"Półki, XMB, Flix, Metro, PSfive lub snitch.")};
         layout.choice = std::clamp(static_cast<int>(settings_.home_layout), 0, static_cast<int>(home_layouts.size()) - 1);
         layout.value = tr(home_layouts[layout.choice]);
         const auto layout_name = layout.value;
@@ -445,13 +463,13 @@ void Launcher::buildSettingsRows() {
             if (options) pageRow(Page::layout_options, tr(L"Opcje układu"), tr(options), layout_name);
         }
         add({Id::launch_tv_mode, Control::toggle, tr(L"Uruchamiaj w trybie TV"),
-            tr(L"Po starcie pełny ekran z układem powyżej zamiast okna desktopowego. Przełączysz też ikoną telewizora lub w menu zasilania."),
+            tr(L"Start od razu w pełnym ekranie trybu TV zamiast okna desktopowego."),
             {}, settings_.launch_tv_mode});
         add({Id::handheld_mode, Control::toggle, tr(L"Tryb handhelda"),
-            tr(L"Tryb TV na małym ekranie (Steam Deck, ROG Ally, Legion Go): napisy, okładki i przyciski o jedną czwartą większe."),
+            tr(L"Powiększa tekst, okładki i przyciski o 25% na małych ekranach."),
             {}, settings_.handheld_mode});
         add({Id::details_media, Control::toggle, tr(L"Zrzuty ekranu i podobne gry w szczegółach"),
-                tr(L"Pod kartami szczegółów gry zrzuty ekranu ze sklepu Steam i podobne gry z biblioteki. W trybie TV zjedź niżej, na pulpicie przewiń."),
+                tr(L"Sekcja ze zrzutami i podobnymi grami pod szczegółami gry."),
                 {}, settings_.details_media});
         choiceRow(Id::search_art, tr(L"Grafiki w wyszukiwarce"),
                   tr(L"Wyniki wyszukiwania jako kwadratowe okładki, pionowe plakaty albo poziome kafle."),
@@ -539,6 +557,10 @@ void Launcher::buildSettingsRows() {
             accentRow(Id::exit_color, tr(L"Kolor animacji wyłączenia"),
                       tr(L"Kolor pionowej smugi światła przy zamykaniu programu."),
                       settings_.exit_color_rgb, exit_colors, exit_color_names);
+        section(tr(L"Wygaszacz"));
+        pageRow(Page::screensaver, tr(L"Wygaszacz ekranu"), tr(L"Grafiki gier podczas bezczynności: styl, czas i podgląd."),
+                settings_.screensaver ? tr(L"Po ") + std::to_wstring(screensaver::normalizedMinutes(settings_.screensaver_minutes)) + tr(L" min") :
+                                        std::wstring(tr(L"Wyłączony")));
         break;
     }
 #ifndef _WIN32
@@ -577,19 +599,39 @@ void Launcher::buildSettingsRows() {
         }
         if (settings_state_.at(Page::home_rows)) { homeRowsSettingsRows(add); break; } // Ekran główny i kolekcje (home_rows.cpp).
         if (settings_state_.at(Page::home_row)) { homeRowSettingsRows(settings_state_.top()->key, add); break; } // One row's page.
+        if (settings_state_.at(Page::save_games)) {
+            const auto program = ludusaviProgram();
+            add({Id::save_backups, Control::toggle, tr(L"Kopia zapisów po każdej grze"),
+                 tr(L"Automatyczna kopia w Ludusavi po zamknięciu gry."), {}, settings_.save_backup_after_game});
+            Row row{Id::ludusavi, Control::action, L"Ludusavi",
+                program.empty() ? std::wstring(tr(L"Program do kopii zapisów (baza PCGamingWiki), pobierany z GitHuba."))
+                                : tr(L"Zainstalowany: ") + program.wstring() + L"\n" + tr(L"Folder kopii i chmurę ustawisz w jego oknie."),
+                ludusavi_busy_ ? tr(L"Pobieranie…") : program.empty() ? tr(L"Pobierz") : tr(L"Otwórz")};
+            row.locked = ludusavi_busy_;
+            add(std::move(row));
+            break;
+        }
+        if (settings_state_.at(Page::outside_shortcuts)) {
+            if (shortcutsEverywhere(false))
+                add({Id::shortcuts_all_menu, Control::action, shortcutPlaceName(ShortcutPlace::menu),
+                     tr(L"Dodaje skróty wszystkich zainstalowanych gier (startują przez Launchme)."), tr(L"Dodaj wszystkie")});
+            if (shortcutsEverywhere(true))
+                add({Id::shortcuts_all_steam, Control::action, L"Steam",
+                     tr(L"Dodaje gry spoza Steam jako skróty w bibliotece Steam (także na Steam Decku)."), tr(L"Dodaj wszystkie")});
+            break;
+        }
         if (settings_state_.at(Page::library_visibility)) {
             add({Id::uninstalled, Control::toggle, tr(L"Niezainstalowane gry"),
                 tr(L"Pokazuj je w kolekcjach i bibliotekach sklepów."), {}, settings_.show_uninstalled});
             add({Id::recent_uninstalled, Control::toggle, tr(L"Niezainstalowane w Ostatnio granych"),
-                tr(L"Także gry bez instalacji i dodane bez pliku, według daty dodania do biblioteki."), {}, settings_.recent_uninstalled});
+                tr(L"Także gry bez instalacji, według daty dodania."), {}, settings_.recent_uninstalled});
             add({Id::show_private, Control::toggle, tr(L"Pokaż ukryte/prywatne gry"),
-                tr(L"Gry oznaczone w Steam jako ukryte lub prywatne pojawią się w kolekcjach i bibliotece."), {}, settings_.show_private});
+                tr(L"Gry oznaczone w Steam jako ukryte lub prywatne."), {}, settings_.show_private});
             add({Id::merge_versions, Control::toggle, tr(L"Łącz wersje tej samej gry"),
-                tr(L"Gra ze Steam, GOG, Epic, Xbox i jej kopie emulowane jako jeden kafelek. „Zmień wersję” wybiera, którą pokazać i uruchamiać."), {},
+                tr(L"Wersje gry z różnych sklepów i emulatorów jako jeden kafelek."), {},
                 settings_.merge_versions});
             add({Id::excluded_games, Control::count, tr(L"Wykluczone gry"),
-                 library_state_.excluded_games.empty() ? std::wstring(tr(L"Menu gry → Wyklucz grę: nie ma jej w bibliotece, kolekcjach ani wyszukiwaniu. Tu ją przywrócisz."))
-                                                       : std::wstring(tr(L"Wykluczone z menu gry (prawy przycisk: Wyklucz grę). Nie ma ich w bibliotece, kolekcjach ani wyszukiwaniu; tu je przywrócisz.")),
+                 tr(L"Gry ukryte z menu kontekstowego. Tutaj możesz je przywrócić."),
                  std::to_wstring(library_state_.excluded_games.size())});
             break;
         }
@@ -635,6 +677,11 @@ void Launcher::buildSettingsRows() {
         }
         pageRow(Page::library_views, tr(L"Widoki bibliotek"), tr(L"Domyślny widok bibliotek konsol, kolekcji, wydawców i developerów."),
                 library_view::label(library_view::viewFromPersisted(std::clamp(settings_.default_view_collection, 0, library_view::persisted_view_count - 1))));
+        section(tr(L"Zapisy i skróty"));
+        pageRow(Page::save_games, tr(L"Zapisy gier"), tr(L"Automatyczne kopie zapisów po zamknięciu gry (Ludusavi)."),
+                settings_.save_backup_after_game ? tr(L"Włączone") : tr(L"Wyłączone"));
+        if (shortcutsEverywhere(false) || shortcutsEverywhere(true))
+            pageRow(Page::outside_shortcuts, tr(L"Skróty poza Launchme"), tr(L"Skróty gier w Menu Start i bibliotece Steam."), {});
         break;
     case settings_ui::Category::media: {
         if (settings_state_.at(Page::screenscraper)) {
@@ -719,28 +766,28 @@ void Launcher::buildSettingsRows() {
             const int stored = static_cast<int>(storedUserSecret(L"steam_web_api_key.txt")) + static_cast<int>(storedUserSecret(L"steamgriddb_api_key.txt")) +
                                static_cast<int>(storedUserSecret(L"rawg_api_key.txt")) + static_cast<int>(screenscraper::load().ready()) +
                                static_cast<int>(storedUserSecret(L"thegamesdb_api_key.txt"));
-            pageRow(Page::service_keys, tr(L"Klucze usług"), tr(L"Steam Web API, SteamGridDB, RAWG, TheGamesDB i ScreenScraper: znajomi, grafiki, oceny i gry z emulatorów."),
+            pageRow(Page::service_keys, tr(L"Klucze usług"), tr(L"Steam Web API, SteamGridDB, RAWG, TheGamesDB i ScreenScraper."),
                     tr(L"Zapisane: ") + std::to_wstring(stored) + L"/5");
         }
         section(tr(L"Okładki"));
         add({Id::bulk_covers, Control::action, tr(L"Pobierz brakujące okładki"),
             tr(L"Kwadratowe, pionowe i poziome. Tylko brakujące."), tr(L"Otwórz")});
         add({Id::backgrounds_4k, Control::toggle, tr(L"Tła gier w 4K"),
-            tr(L"Pobiera i zachowuje tła gier w rozdzielczości do 4K (3840×2160) ze Steam i SteamGridDB zamiast 1440p i lokalnych kopii 1920×620."),
+            tr(L"Pobiera tła gier w jakości do 4K ze Steam i SteamGridDB."),
             {}, settings_.backgrounds_4k});
         {
             const auto enabled = std::count_if(artwork_sources::all.begin(), artwork_sources::all.end(), [&](ArtworkProvider provider) {
                 return !settings_.artwork_sources_off.contains(artwork_sources::slug(provider));
             });
             pageRow(Page::artwork_sources, tr(L"Źródła grafik"),
-                    tr(L"SteamGridDB, Steam, GOG, Xbox, Nintendo eShop, GameTDB, TitleDB, TheGamesDB, Wikimedia, ScreenScraper i ES-DE w „Zmień grafikę”."),
+                    tr(L"Wybierz serwisy używane w przeglądarce „Zmień grafikę”."),
                     tr(L"Włączone: ") + std::to_wstring(enabled) + L"/" + std::to_wstring(artwork_sources::all.size()));
         }
         section(tr(L"Filmy w tle"));
         add({Id::game_videos, Control::toggle, tr(L"Autoodtwarzanie filmów z emulatorów"),
-            tr(L"Po chwili na grze z emulatora jej film z ES-DE lub ScreenScraper zastępuje tło, a muzyka cichnie."), {}, settings_.game_videos});
+            tr(L"Film z ES-DE lub ScreenScraper zastępuje tło zaznaczonej gry."), {}, settings_.game_videos});
         add({Id::steam_trailers, Control::toggle, tr(L"Zwiastuny gier Steam i Nintendo"),
-            tr(L"To samo dla gier Steam, gier PC z innych sklepów oraz Switch i Switch 2 (z nintendo.com): 30 s ze sklepu (od 10. sekundy, 480p, bez dźwięku), pobierane raz."), {}, settings_.steam_trailers});
+            tr(L"Krótkie zwiastuny ze sklepu zamiast statycznego tła, pobierane raz."), {}, settings_.steam_trailers});
         pageRow(Page::videos, tr(L"Opcje filmów"),
                 settings_.steam_trailers ? std::wstring(tr(L"Opóźnienie, miejsce na zwiastuny i folder filmów.")) : std::wstring(tr(L"Opóźnienie i folder filmów.")),
                 std::to_wstring(video_delays[delay_index]) + L" s");
@@ -782,8 +829,8 @@ void Launcher::buildSettingsRows() {
                 section(tr(L"Odtwarzane dźwięki"));
                 add({Id::ui_sound_moves, Control::toggle, tr(L"Przejście między elementami"), tr(L"Ruch po listach, półkach i menu."), {}, settings_.ui_sound_moves});
                 add({Id::ui_sound_menus, Control::toggle, tr(L"Otwieranie menu i powrót"), tr(L"Menu kontekstowe, szybkie menu i Wstecz."), {}, settings_.ui_sound_menus});
-                add({Id::ui_sound_launch, Control::toggle, tr(L"Uruchomienie gry"), tr(L"Dźwięk przy starcie gry."), {}, settings_.ui_sound_launch});
-                add({Id::toast_sound, Control::toggle, tr(L"Powiadomienia"), tr(L"Dźwięk przy powiadomieniu."), {}, settings_.toast_sound != 0});
+                add({Id::ui_sound_launch, Control::toggle, tr(L"Uruchomienie gry"), L"", {}, settings_.ui_sound_launch});
+                add({Id::toast_sound, Control::toggle, tr(L"Powiadomienia"), L"", {}, settings_.toast_sound != 0});
             }
             section(tr(L"Start launchera"));
             soundRow(Id::boot_sound, tr(L"Dźwięk startu"), tr(L"Odtwarzany przy uruchomieniu launchera."), settings_.boot_sound, boot_sounds, &settings_.boot_file);
@@ -818,7 +865,7 @@ void Launcher::buildSettingsRows() {
         add({Id::music, Control::slider, tr(L"Muzyka w tle"),
             tr(L"0% wycisza muzykę. Dźwięki nawigacji pozostają aktywne."), percent(settings_.music_volume), false,
             settings_.music_volume / 0.4f});
-        choiceRow(Id::video_volume, tr(L"Dźwięk filmów"), tr(L"Głośność filmów w tle; muzyka cichnie na ich czas, chyba że są wyciszone."),
+        choiceRow(Id::video_volume, tr(L"Dźwięk filmów"), tr(L"Głośność filmów w tle; muzyka cichnie podczas odtwarzania."),
                   video_volumes, settings_.video_volume);
         section(tr(L"Muzyka i dźwięki"));
         const int theme_index = std::clamp(settings_.music_theme, 0, static_cast<int>(music_themes.size()) - 1);
@@ -870,33 +917,12 @@ void Launcher::buildSettingsRows() {
             for (auto& row : mods) add(std::move(row));
             break;
         }
-        if (settings_state_.at(Page::save_games)) {
-            const auto program = ludusaviProgram();
-            add({Id::save_backups, Control::toggle, tr(L"Kopia zapisów po każdej grze"),
-                 tr(L"Ludusavi kopiuje zapisy gry, gdy ją zamkniesz. Przywrócisz je we Właściwościach gry → Zapisy i Skróty."), {}, settings_.save_backup_after_game});
-            Row row{Id::ludusavi, Control::action, L"Ludusavi",
-                program.empty() ? std::wstring(tr(L"Program do kopii zapisów: wie, gdzie tysiące gier trzymają zapisy (PCGamingWiki). Pobierany z GitHuba."))
-                                : tr(L"Zainstalowany: ") + program.wstring() + L"\n" + tr(L"Folder kopii i chmurę ustawisz w jego oknie."),
-                ludusavi_busy_ ? tr(L"Pobieranie…") : program.empty() ? tr(L"Pobierz") : tr(L"Otwórz")};
-            row.locked = ludusavi_busy_;
-            add(std::move(row));
-            break;
-        }
-        if (settings_state_.at(Page::outside_shortcuts)) {
-            if (shortcutsEverywhere(false))
-                add({Id::shortcuts_all_menu, Control::action, shortcutPlaceName(ShortcutPlace::menu),
-                     tr(L"Dodaj tam wszystkie zainstalowane gry, które jeszcze nie mają skrótu. Każda startuje przez Launchme."), tr(L"Dodaj wszystkie")});
-            if (shortcutsEverywhere(true))
-                add({Id::shortcuts_all_steam, Control::action, L"Steam",
-                     tr(L"Gry spoza Steam jako skróty w bibliotece Steam (także w trybie gry na Steam Decku). Każda startuje przez Launchme."), tr(L"Dodaj wszystkie")});
-            break;
-        }
         if (settings_state_.at(Page::fps_limiter)) {
             {
                 static constexpr std::array<const wchar_t*, 3> fps{trKey(L"Wyłączony"), trKey(L"Średnie FPS"), trKey(L"FPS i 1% low")};
                 section(tr(L"Widget FPS"));
                 choiceRow(Id::game_fps, tr(L"Widget FPS gry"),
-                          tr(L"Eksperymentalny pomiar PresentMon / ETW. Wymaga uprawnień do śledzenia wydajności. 1% low: najwolniejsze klatki z ostatnich 60 sekund."),
+                          tr(L"Pomiar PresentMon / ETW (wymaga uprawnień wydajności)."),
                           fps, !settings_.game_fps ? 0 : settings_.game_fps_low ? 2 : 1);
             }
             if (settings_.game_fps) {
@@ -904,7 +930,7 @@ void Launcher::buildSettingsRows() {
                 switch (etw_access::state()) {
                 case etw_access::State::missing:
                     add({Id::fps_access, Control::action, tr(L"Uprawnienia pomiaru FPS"),
-                        tr(L"Dodaje Twoje konto do grupy Użytkownicy dzienników wydajności (jedno potwierdzenie administratora). Launchme nadal działa bez podniesionych uprawnień."),
+                        tr(L"Dodaje konto do grupy dzienników wydajności (jednorazowo, UAC)."),
                         tr(L"Nadaj")});
                     break;
                 case etw_access::State::pending_sign_in:
@@ -914,63 +940,59 @@ void Launcher::buildSettingsRows() {
                 default: break;
                 }
                 add({Id::fps_frametime, Control::toggle, tr(L"Czas klatki (ms)"),
-                    tr(L"Średni czas pojedynczej klatki w milisekundach (np. 8.3 ms przy 120 FPS) w kaflu FPS i na ekranie gry."),
+                    tr(L"Średni czas klatki w ms w kaflu i widgecie."),
                     {}, settings_.fps_frametime});
                 if (settings_.fps_frametime)
                     add({Id::fps_frametime_spike, Control::toggle, tr(L"Skoki czasu klatki (max ms)"),
-                        tr(L"Obok średniego czasu pokazuje najwolniejszą klatkę z ostatniej sekundy, żeby od razu wyłapać mikroprzycięcia."),
+                        tr(L"Najwolniejsza klatka z ostatniej sekundy (wykrywa mikroprzycięcia)."),
                         {}, settings_.fps_frametime_spike});
                 add({Id::fps_graph, Control::toggle, tr(L"Wykres czasu klatek"),
-                    tr(L"Ostatnie sześć sekund w kaflu FPS i w widgecie na ekranie gry: skoki oznaczają przycięcia."), {}, settings_.fps_graph});
+                    tr(L"Wykres ostatnich 6 sekund w kaflu FPS i nakładce."), {}, settings_.fps_graph});
             }
             // What the widget over the game shows. Each switch only shows or hides a line: measuring starts when a line needs it.
             section(tr(L"Widget na ekranie gry"));
             add({Id::hud_enabled, Control::toggle, tr(L"Widget w grze"),
-                tr(L"Włącznik główny. Wyłączony: na ekranie gry nie ma żadnego widgetu, niezależnie od przełączników poniżej (te zostają zapamiętane)."), {}, settings_.hud_enabled});
+                tr(L"Wyświetla wybrane parametry na ekranie gry."), {}, settings_.hud_enabled});
             {
                 struct Pin { const char* id; const wchar_t* title; const wchar_t* description; };
                 const Pin pins[] = {
-                    {"fps", trKey(L"FPS"), trKey(L"Liczba klatek na sekundę (wymaga włączonego widgetu FPS powyżej).")},
-                    {"cpu", trKey(L"Temperatura CPU"), trKey(L"Z czujników strefy termicznej Windows. Na części komputerów stacjonarnych płyta ich nie udostępnia i widać kreskę.")},
-                    {"gpu", trKey(L"Temperatura GPU"), trKey(L"Z danych karty graficznej (sterownik WDDM), bez dodatkowych programów.")},
-                    {"ram", trKey(L"Pamięć RAM"), trKey(L"Zajęta i zainstalowana pamięć systemu. Nie ma w Windows czujnika temperatury RAM bez sterownika, dlatego pokazujemy zajętość.")},
-                    {"vram", trKey(L"Pamięć karty (VRAM)"), trKey(L"Zajęta pamięć karty graficznej i jej rozmiar. Karta zintegrowana bez własnej pamięci pokaże kreskę.")},
+                    {"fps", trKey(L"FPS"), trKey(L"Klatki na sekundę (wymaga włączonego pomiaru powyżej).")},
+                    {"cpu", trKey(L"Temperatura CPU"), trKey(L"Z czujników Windows lub MSI Afterburner.")},
+                    {"gpu", trKey(L"Temperatura GPU"), trKey(L"Odczyt ze sterownika karty graficznej (WDDM).")},
+                    {"ram", trKey(L"Pamięć RAM"), trKey(L"Zajęta i całkowita pamięć RAM.")},
+                    {"vram", trKey(L"Pamięć karty (VRAM)"), trKey(L"Zajęta i całkowita pamięć karty graficznej.")},
                 };
                 for (const auto& pin : pins) {
                     if (std::string_view(pin.id) == "fps" && !settings_.game_fps) continue;
                     Row row{Id::hud_pin, Control::toggle, tr(pin.title), tr(pin.description)};
                     row.key = pin.id;
                     row.checked = std::find(settings_.hud_pins.begin(), settings_.hud_pins.end(), pin.id) != settings_.hud_pins.end();
-                    row.lines = 3;
                     add(std::move(row));
                 }
             }
             {
                 static constexpr std::array<const wchar_t*, 2> layouts{trKey(L"Lista (pionowo)"), trKey(L"Pasek (w jednej linii)")};
                 choiceRow(Id::hud_layout, tr(L"Układ widgetu"),
-                          tr(L"Lista: jedna pozycja pod drugą w lewym górnym rogu. Pasek: wszystko w jednej linii z odstępami, zajmuje mniej miejsca i mniej przesłania grę."),
+                          tr(L"Pionowa lista w rogu lub kompaktowy pasek w jednej linii."),
                           layouts, settings_.hud_layout);
-                settings_rows_.back().lines = 2;
                 add({Id::hud_label_colors, Control::toggle, tr(L"Kolorowe etykiety"),
-                    tr(L"FPS, CPU, GPU, RAM i VRAM w różnych kolorach zamiast szarych: łatwiej je odróżnić jednym spojrzeniem."), {}, settings_.hud_label_colors});
+                    tr(L"Osobne kolory etykiet FPS, CPU, GPU, RAM i VRAM."), {}, settings_.hud_label_colors});
                 const int percent = std::clamp(settings_.hud_size, 50, 100);
                 add({Id::hud_size, Control::slider, tr(L"Rozmiar widgetu"),
-                    tr(L"Całe okno widgetu na ekranie gry, razem z tekstem. 100% to największy rozmiar, najmniejszy to 50%."),
+                    tr(L"Skala okna widgetu na ekranie gry (50–100%)."),
                     std::to_wstring(percent) + L"%", false, (percent - 50) / 50.0f});
 #ifdef _WIN32
                 static constexpr std::array<const wchar_t*, 2> sources{trKey(L"Automatycznie (Afterburner, gdy działa)"), trKey(L"Tylko czujniki Windows")};
                 choiceRow(Id::cpu_temp_source, tr(L"Źródło temperatury CPU"),
-                          tr(L"Windows bez sterownika zwykle nie podaje temperatury procesora. Jeśli działa MSI Afterburner, launchme odczyta z niego tylko tę jedną liczbę (jego pamięć współdzielona, nic nie jest wstrzykiwane). Resztę mierzy sam."),
+                          tr(L"Czujniki Windows lub odczyt z MSI Afterburner (bez wstrzykiwania)."),
                           sources, settings_.cpu_temp_source);
-                settings_rows_.back().lines = 3;
 #endif
             }
 #ifdef _WIN32
             section(tr(L"Limiter klatek"));
             Row limiter{Id::fps_limiter, Control::toggle, tr(L"Limiter klatek"),
-                tr(L"Ładuje małą bibliotekę launchme do uruchomionej gry (64-bitowej, DirectX 10/11/12), która równo rozkłada klatki. Gry z anti-cheat są pomijane; w grach online używasz tego na własne ryzyko.")};
+                tr(L"Równo rozkłada klatki w grach DX10–12 (pomija gry z anti-cheat).")};
             limiter.checked = settings_.fps_limiter;
-            limiter.lines = 4;
             add(std::move(limiter));
             if (settings_.fps_limiter) {
                 static constexpr int limits[] = {0, 30, 40, 45, 60, 72, 90, 120, 144, 165, 240};
@@ -988,14 +1010,13 @@ void Launcher::buildSettingsRows() {
                 {
                     static constexpr std::array<const wchar_t*, 2> modes{trKey(L"Równe klatki (smooth)"), trKey(L"Niskie opóźnienie (adaptacyjny)")};
                     choiceRow(Id::fps_limit_mode, tr(L"Tryb limitera"),
-                              tr(L"Równe klatki: każda klatka czeka na swoje miejsce przed wyświetleniem, najrówniejsze tempo, ale dokłada opóźnienie (przy 60 FPS zwykle kilkanaście ms). Niskie opóźnienie: gra zaczyna następną klatkę tak późno, jak jeszcze zdąży, więc tempo jest równe, a sterowanie świeższe. Mniej sprawdzony tryb: przy nagłych skokach obciążenia może zgubić miejsce."),
+                              tr(L"Równe klatki: najstabilniejsze tempo. Niskie opóźnienie: szybsza reakcja."),
                               modes, settings_.fps_limit_mode);
-                    settings_rows_.back().lines = 5;
                 }
                 add({Id::fps_badges, Control::toggle, tr(L"Plakietki limitera"),
-                    tr(L"Na widgecie w grze: LIMIT i tryb (SMOOTH albo LOW LATENCY), gdy limiter działa w tej grze."), {}, settings_.fps_badges});
+                    tr(L"Pokazuje LIMIT i aktywny tryb na widgecie w grze."), {}, settings_.fps_badges});
                 add({Id::fps_limit_precise, Control::toggle, tr(L"Dokładne wygładzanie"),
-                    tr(L"Ostatnie milisekundy każdej klatki czeka aktywnie: najrówniejsze tempo klatek, trochę więcej procesora."),
+                    tr(L"Aktywne czekanie ostatnich milisekund — najrówniejsze klatki kosztem CPU."),
                     {}, settings_.fps_limit_precise});
                 add({Id::fps_limiter_status, Control::action, tr(L"Gra na pierwszym planie"), limiterStatus(), L""});
                 // Games with their own limit, and the one in front, whatever it has.
@@ -1052,37 +1073,41 @@ void Launcher::buildSettingsRows() {
         add(std::move(pads));
         section(tr(L"Sterowanie i nakładka"));
         add({Id::pad_cursor, Control::toggle, tr(L"Kursor na padzie (L3 + R3)"),
-            tr(L"W trybie TV L3 i R3 wciśnięte razem włączają i wyłączają kursor: lewa gałka go przesuwa, R2 klika, L2 cofa, prawa gałka przewija."),
+            tr(L"L3 + R3 włącza kursor w trybie TV (lewa gałka: ruch, R2: klik, L2: wstecz)."),
             {}, settings_.pad_cursor});
         add({Id::guide_overlay, Control::toggle, tr(L"Nakładka w grze"),
-            tr(L"Widżety, menu i ustawienia nad grą w oknie lub bez ramek. Do Guide wyłącz go w Xbox Game Bar i Guide Button Focuses Steam w kontrolerze Steam."),
+            tr(L"Widżety, menu i ustawienia nad grą w oknie lub bez ramek."),
             {}, settings_.guide_overlay});
 #ifdef _WIN32
         if (settings_.guide_overlay) {
             choiceRow(Id::overlay_key, tr(L"Skrót klawiaturowy nakładki"),
-                      tr(L"Otwiera i zamyka nakładkę nad grą z klawiatury. Zajęty tylko wtedy, gdy gra jest na pierwszym planie."),
+                      tr(L"Otwiera nakładkę z klawiatury, gdy gra jest aktywna."),
                       overlay_keys, static_cast<int>(settings_.overlay_key));
             choiceRow(Id::overlay_pad, tr(L"Skrót na padzie nakładki"),
-                      tr(L"Guide / PS albo para przycisków wciśniętych razem, gdy Guide zajmuje Steam lub Xbox Game Bar. Gra też widzi tę parę."),
+                      tr(L"Guide / PS lub kombinacja przycisków otwierająca nakładkę."),
                       overlay_pads, static_cast<int>(settings_.overlay_pad));
         }
 #endif
+        // The Widżety's Discord tile: Discord's own client, or another one picked here (Vesktop, Legcord…).
+        add({Id::discord_program, Control::action, tr(L"Discord w Widżetach"),
+             settings_.discord_program.empty() ? std::wstring(tr(L"Domyślny Discord lub inny klient (np. Vesktop, Legcord)."))
+                                               : tr(L"Kafel otwiera: ") + settings_.discord_program.wstring(),
+             settings_.discord_program.empty() ? tr(L"Wybierz program") : tr(L"Zmień")});
+        if (!settings_.discord_program.empty())
+            add({Id::discord_program_reset, Control::action, tr(L"Discord w Widżetach: zwykły Discord"),
+                 tr(L"Kafel znów otwiera Discorda, PTB lub Canary."), tr(L"Przywróć")});
         section(tr(L"Granie i wydajność"));
-        pageRow(Page::launching, tr(L"Uruchamianie"), tr(L"Co robi wybranie gry (szczegóły albo start) oraz mody gier."),
+        pageRow(Page::launching, tr(L"Uruchamianie"), tr(L"Domyślna akcja gry oraz mody gier."),
                 tr(accept_actions[std::clamp(static_cast<size_t>(settings_.accept_action), size_t{0}, accept_actions.size() - 1)]));
         pageRow(Page::fps_limiter, tr(L"FPS i limiter"),
-                tr(L"Widget FPS, wykres czasu klatek i limiter klatek (globalny lub osobno dla gry)."),
+                tr(L"Widget FPS, wykres czasu klatek i limiter klatek."),
                 settings_.fps_limiter && settings_.fps_limit ? std::to_wstring(settings_.fps_limit) + L" FPS" :
                 settings_.game_fps ? std::wstring(tr(L"Widget włączony")) : std::wstring(tr(L"Wyłączony")));
         add({Id::quick_resume, Control::toggle, tr(L"Szybkie wznawianie"),
-            tr(L"Wstrzymaj grę w jej menu i wróć do niej później. Gry online mogą się rozłączyć."), {}, settings_.quick_resume});
-        pageRow(Page::save_games, tr(L"Zapisy gier"), tr(L"Kopie zapisów każdej gry po jej zamknięciu (Ludusavi)."),
-                settings_.save_backup_after_game ? tr(L"Włączone") : tr(L"Wyłączone"));
-        if (shortcutsEverywhere(false) || shortcutsEverywhere(true))
-            pageRow(Page::outside_shortcuts, tr(L"Skróty poza Launchme"), tr(L"Menu Start i biblioteka Steam: skróty gier, które startują przez Launchme."), {});
+            tr(L"Wstrzymaj grę w jej menu i wróć później (gry online mogą się rozłączyć)."), {}, settings_.quick_resume});
         section(tr(L"Zaawansowane"));
         add({Id::steam_controller, Control::toggle, tr(L"Steam Controller bez Steam"),
-            tr(L"Kontroler Steam (2026) bezpośrednio przez HID, bez Steam Input i ViGEm. Gdy Steam działa, steruje nim Steam."), {},
+            tr(L"Obsługa HID dla Steam Controllera (2026), gdy Steam nie działa."), {},
             settings_.steam_controller});
         break;
     }
@@ -1098,29 +1123,13 @@ void Launcher::buildSettingsRows() {
             for (auto& row : transferSettingsRows()) add(std::move(row)); // They bring their own sections.
             break;
         }
-        if (settings_state_.at(Page::screensaver)) {
-            add({Id::screensaver, Control::toggle, tr(L"Wygaszacz ekranu"),
-                tr(L"Grafiki gier zapisane na dysku, gdy launcher jest bezczynny."), {}, settings_.screensaver});
-            choiceRow(Id::screensaver_style, tr(L"Styl"), tr(L"Tła gier wymagają grafik tła, pudełka i płyty okładek."),
-                      screensaver_styles, static_cast<int>(settings_.screensaver_style));
-            Row delay{Id::screensaver_minutes, Control::choice, tr(L"Po czasie"), tr(L"Bez klawiatury, myszy i kontrolera.")};
-            for (const int minutes : screensaver::minute_choices) {
-                delay.choices.push_back({std::to_wstring(minutes) + tr(L" min")});
-                if (minutes == screensaver::normalizedMinutes(settings_.screensaver_minutes))
-                    delay.choice = static_cast<int>(delay.choices.size()) - 1;
-            }
-            delay.value = delay.choices[delay.choice].label;
-            add(std::move(delay));
-            add({Id::screensaver_start, Control::action, tr(L"Uruchom teraz"), tr(L"Podgląd, także gdy wygaszacz jest wyłączony."), tr(L"Uruchom")});
-            break;
-        }
         section(tr(L"Aktualizacje"));
         {
             const auto [title, help, button] = updateRow();
             add({Id::update, Control::action, title, help, button});
         }
         add({Id::update_check, Control::toggle, tr(L"Sprawdzaj aktualizacje"),
-            tr(L"Co kilka godzin pyta GitHub o nowe wydanie i powiadamia o nim."), {}, settings_.update_check});
+            tr(L"Powiadamia o nowych wydaniach na GitHubie."), {}, settings_.update_check});
         section(tr(L"Okno i język"));
         {
             Row language{Id::language, Control::choice, tr(L"Język"), tr(L"Systemowy: zgodnie z językiem Windows.")};
@@ -1130,61 +1139,46 @@ void Launcher::buildSettingsRows() {
             add(std::move(language));
         }
         add({Id::autostart, Control::toggle, tr(L"Uruchamiaj z systemem Windows"),
-            settings_.close_to_tray ? tr(L"Po zalogowaniu. Tryb TV zajmuje ekran, okno desktopowe czeka w zasobniku.")
-                                    : tr(L"Po zalogowaniu. Tryb TV zajmuje ekran, okno desktopowe czeka zminimalizowane na pasku zadań."),
+            settings_.close_to_tray ? tr(L"Po zalogowaniu (okno desktopowe czeka w zasobniku).")
+                                    : tr(L"Po zalogowaniu (okno desktopowe startuje zminimalizowane)."),
             {}, settings_.autostart});
         // The notification area (src/app/tray.cpp).
         add({Id::close_to_tray, Control::toggle, tr(L"Zamknięcie okna chowa do zasobnika"),
-#ifdef _WIN32
-            tr(L"✕, Alt+F4 i pasek zadań chowają launchme do zasobnika, a jego ikona zostaje tam cały czas. Prawy klik na ikonie: ostatnio grane, tryby, pobierania i Zamknij launchme."),
-#else
-            tr(L"✕ i Alt+F4 chowają launchme do zasobnika, a jego ikona zostaje tam cały czas. Pulpit musi mieć zasobnik (KDE; GNOME z rozszerzeniem AppIndicator), inaczej okno zamyka się jak dotąd."),
-#endif
+            tr(L"✕ i Alt+F4 minimalizują launchme do ikony w zasobniku."),
             {}, settings_.close_to_tray});
         add({Id::hide_while_playing, Control::toggle, tr(L"Chowaj do zasobnika podczas gry"),
-            tr(L"Gdy gra działa, launcher znika z paska zadań i Alt+Tab, a jego ikona czeka w zasobniku. Wraca po zamknięciu gry."),
+            tr(L"Ukrywa launcher z paska zadań i Alt+Tab, gdy działa gra."),
             {}, settings_.hide_while_playing});
         section(tr(L"Funkcje"));
         add({Id::glance, Control::toggle, L"Glance",
-            tr(L"Nowości, premiery i artykuły. Kafel na ekranie głównym (w Flix pasek u góry): kliknięcie, G lub R2/RT."), {}, settings_.glance});
+            tr(L"Nowości i premiery na ekranie głównym (G lub R2/RT)."), {}, settings_.glance});
         add({Id::tarot, Control::toggle, L"Tarot",
-            tr(L"Kilka pytań w kartach i do trzech gier na koniec: z Twojej biblioteki albo do kupienia na Steam. T, przycisk View/Select albo ikona w oknie desktopowym."),
+            tr(L"Karty podpowiadające w co zagrać (T lub View/Select)."),
             {}, settings_.tarot});
         add({Id::store_hub, Control::toggle, tr(L"Launchery i promocje w Sklepach"),
-            tr(L"Dwie zakładki w Sklepach: instalacja Steama, GOG Galaxy, Epic, RetroArch i innych jednym kliknięciem oraz darmowe gry i przeceny ze sklepów."),
+            tr(L"Zakładki z instalacją launcherów oraz promocjami i darmowymi grami."),
             {}, settings_.store_hub});
-        // The Widżety's Discord tile: Discord's own client, or another one picked here (Vesktop, Legcord…).
-        add({Id::discord_program, Control::action, tr(L"Discord w Widżetach"),
-             settings_.discord_program.empty() ? std::wstring(tr(L"Kafel otwiera Discorda (także PTB i Canary). Możesz wybrać inny program, np. Vesktop lub Legcord."))
-                                               : tr(L"Kafel otwiera: ") + settings_.discord_program.wstring(),
-             settings_.discord_program.empty() ? tr(L"Wybierz program") : tr(L"Zmień")});
-        if (!settings_.discord_program.empty())
-            add({Id::discord_program_reset, Control::action, tr(L"Discord w Widżetach: zwykły Discord"),
-                 tr(L"Kafel znów otwiera Discorda, PTB lub Canary."), tr(L"Przywróć")});
-        pageRow(Page::screensaver, tr(L"Wygaszacz ekranu"), tr(L"Grafiki gier, gdy launcher jest bezczynny: styl, czas i podgląd."),
-                settings_.screensaver ? tr(L"Po ") + std::to_wstring(screensaver::normalizedMinutes(settings_.screensaver_minutes)) + tr(L" min") :
-                                        std::wstring(tr(L"Wyłączony")));
+        section(tr(L"Wydajność i kopia"));
         pageRow(Page::transfer, tr(L"Kopia i przenoszenie"),
-                tr(L"Eksport i import ustawień, biblioteki, grafik i kluczy do pliku ZIP; import z Playnite."),
+                tr(L"Eksport i import ustawień, biblioteki i grafik (ZIP / Playnite)."),
                 transfer_.restart_ready ? std::wstring(tr(L"Import gotowy")) : std::wstring{});
-        section(tr(L"Wydajność"));
         add({Id::low_memory, Control::toggle, tr(L"Tryb niskiego zużycia RAM"),
-            tr(L"Grafiki w rozmiarze z ekranu i mniej trzymanych w pamięci; gdy gra działa, launcher oddaje pamięć."),
+            tr(L"Mniejszy cache grafik i zwalnianie pamięci w trakcie gry."),
             {}, settings_.low_memory});
 #ifdef _WIN32 // Linux keeps artwork as BGRA (the GPU port has no block-compressed textures).
         add({Id::texture_compression, Control::toggle, tr(L"Kompresja grafik (BC1)"),
-            tr(L"Okładki i plakaty w pamięci karty graficznej 8 razy mniejsze, loga 4 razy, kosztem odrobiny jakości. W trybie niskiego zużycia RAM także tła."),
+            tr(L"Do 8× mniejsze zużycie VRAM okładek kosztem minimalnej utraty jakości."),
             {}, settings_.texture_compression});
 #endif
         add({Id::background_yield, Control::toggle, tr(L"Oszczędzaj zasoby za grą"),
-            tr(L"Gdy gra działa na pełnym ekranie przed launcherem, launcher zwalnia do 10 klatek, obniża priorytet i zatrzymuje wideo."),
+            tr(L"Gdy gra jest na pełnym ekranie, launcher zwalnia do 10 FPS i pauzuje wideo."),
             {}, settings_.background_yield});
         section(tr(L"Pomoc"));
         // The version, and the folder with the logs and crash reports a user can send.
         add({Id::about, Control::action, L"Launchme " + diagnostics::version(),
             tr(L"Dane i raporty awarii (crashes): ") + userConfigDirectory().wstring(), tr(L"Otwórz folder")});
         add({Id::logs, Control::action, tr(L"Logi"),
-            tr(L"Uruchomienia i błędy Launchme z ostatnich 3 dni (logs/launchme-app) oraz logi gier, dla których je włączono we Właściwościach gry (logs/games)."),
+            tr(L"Dzienniki Launchme z 3 dni (logs/launchme-app) oraz włączone logi gier."),
             tr(L"Otwórz folder logów")});
         // Przewodnik: one row in each face. The desktop window: the first steps' panel again, its progress reset
         // (src/app/getting_started.cpp); Tryb TV: the first-run walkthrough again (src/app/tour.cpp).

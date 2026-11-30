@@ -41,7 +41,7 @@ void Launcher::navigate(int amount, bool edge_menu) {
     if (devicesOpen()) { deviceAdjust(amount); return; }
     if (artworkOpen()) { artworkMove(amount, 0); return; }
     if (settingsOpen() && !friends_open_) { settingsAdjust(amount); return; }
-    if (achievementsOpen()) { if (achievements_.card) achievementsMove(amount); return; } // A card: the previous/next one; the list scrolls vertically only.
+    if (achievementsOpen()) { if (achievements_.card) achievementsMove(amount); else achievementsFilterStep(amount); return; } // A card: the previous/next one; the list switches filter tabs.
     if (screen_ == ScreenMode::details) {
         if (menu_open_) { dismissMenu(); return; }
         if (psfive_shot_view_) { detailsShotStep(amount); return; } // A screenshot full screen: the strip's next.

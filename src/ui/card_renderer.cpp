@@ -461,13 +461,27 @@ float Renderer::statusFade(const Game& game) const {
     return t * t * (3 - 2 * t);
 }
 
-// A plain black disc with a white state glyph: play while running, pause bars while suspended.
+// A dark disc with a state glyph: pulsing emerald ring + play while running, white pause bars while suspended.
 void Renderer::drawCardBadge(float x, float y, float width, float height, float transparency, bool frozen) {
     const float radius = std::clamp(std::min(width, height) * 0.064f, 11.0f, 22.0f);
     const float cx = x + width - radius - 17, cy = y + radius + 17;
-    brush(color(0.015f, 0.02f, 0.03f, transparency * 0.84f));
+    if (!frozen) {
+#ifdef LAUNCHME_UI_TEST
+        const float pulse = 0.5f;
+#else
+        const float pulse = 0.5f + 0.5f * std::sin(elapsed_ * 3.4f);
+#endif
+        const float halo = radius + 6.5f + 2.5f * pulse;
+        brush(color(0.24f, 0.88f, 0.52f, transparency * (0.28f - 0.14f * pulse)));
+        target_->FillEllipse(D2D1::Ellipse(D2D1::Point2F(cx, cy), halo, halo), solid_.Get());
+    }
+    brush(color(0.015f, 0.02f, 0.03f, transparency * 0.86f));
     target_->FillEllipse(D2D1::Ellipse(D2D1::Point2F(cx, cy), radius + 5, radius + 5), solid_.Get());
-    brush(color(0.96f, 0.96f, 0.96f, transparency));
+    if (!frozen) {
+        brush(color(0.32f, 0.90f, 0.56f, transparency * 0.85f));
+        target_->DrawEllipse(D2D1::Ellipse(D2D1::Point2F(cx, cy), radius + 4.5f, radius + 4.5f), solid_.Get(), 1.6f);
+    }
+    brush(frozen ? color(0.96f, 0.96f, 0.96f, transparency) : color(0.42f, 0.94f, 0.64f, transparency));
     if (frozen) {
         const float bar = radius * 0.2f, gap = radius * 0.14f, half = radius * 0.42f;
         for (const float left : {cx - gap - bar, cx + gap})

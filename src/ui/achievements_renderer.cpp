@@ -25,7 +25,8 @@ void Renderer::drawAchievements() {
     const auto back = layout.back();
     // Back: a glass circle with a back arrow, white while it has the focus (Up from the first row).
     const auto circle = backCircle(back.left, back.top, back.right, back.bottom);
-    drawBackArrow(circle, drawButton(circle, state.selected < 0 ? 1.0f : 0.0f, 1, false));
+    const float back_hv = smoothHover(0x7810u, state.hover_back && !state.card);
+    drawBackArrow(circle, drawButton(circle, state.selected < 0 ? 1.0f : back_hv * 0.45f, 1, false, back_hv > 0.01f));
     const float left = layout.left(), right = layout.right();
     textLine(tr(L"Osiągnięcia"), back.right + 22, (back.top + back.bottom) * 0.5f, right - back.right - 22, settings_heading_font_.Get(), gray(0.96f));
     // Game, count and progress.
@@ -45,9 +46,34 @@ void Renderer::drawAchievements() {
             target_->FillRoundedRectangle(D2D1::RoundedRect(D2D1::RectF(left, header + 44, left + (right - left) * share, header + 50), 3, 3), solid_.Get());
         }
     }
+    if (!state.all_items.empty()) {
+        for (int f = 0; f < achievements_ui::filter_count; ++f) {
+            const auto pill = layout.filterPill(f);
+            const auto filter = static_cast<achievements_ui::Filter>(f);
+            const bool active = state.filter == filter;
+            const bool rare_tab = filter == achievements_ui::Filter::rare;
+            const float hv = smoothHover(0x7800u + static_cast<uint32_t>(f), state.hover_filter == f && !state.card);
+            const auto shape = D2D1::RoundedRect(box(pill), 17, 17);
+            if (active) {
+                brush(rare_tab ? D2D1::ColorF(0.96f, 0.78f, 0.32f, 0.94f) : gray(0.96f));
+                target_->FillRoundedRectangle(shape, solid_.Get());
+            } else {
+                brush(gray(1, 0.06f + 0.07f * hv));
+                target_->FillRoundedRectangle(shape, solid_.Get());
+                brush(rare_tab ? D2D1::ColorF(0.96f, 0.78f, 0.32f, 0.22f + 0.28f * hv) : gray(1, 0.1f + 0.14f * hv));
+                target_->DrawRoundedRectangle(shape, solid_.Get(), 1.0f);
+            }
+            const auto ink = active ? gray(0.06f) : rare_tab ? D2D1::ColorF(0.98f, 0.85f, 0.48f, 0.88f + 0.12f * hv) : gray(0.76f + 0.2f * hv);
+            textLine(achievements_ui::filterLabel(filter), pill.left + 8, (pill.top + pill.bottom) * 0.5f, pill.right - pill.left - 16,
+                     settings_body_font_.Get(), ink, DWRITE_TEXT_ALIGNMENT_CENTER);
+        }
+    }
     if (state.items.empty()) {
-        textLine(state.loading ? std::wstring(tr(L"Wczytywanie…")) : !state.message.empty() ? state.message : std::wstring(tr(L"Lista osiągnięć nie jest dostępna.")),
-                 left, layout.top() + 30, right - left, menu_font_.Get(), gray(0.6f));
+        const std::wstring empty = !state.all_items.empty() ? std::wstring(tr(L"Brak osiągnięć w tej kategorii."))
+                                 : state.loading ? std::wstring(tr(L"Wczytywanie…"))
+                                 : !state.message.empty() ? state.message
+                                 : std::wstring(tr(L"Lista osiągnięć nie jest dostępna."));
+        textLine(empty, left, layout.top() + 30, right - left, menu_font_.Get(), gray(0.6f));
         return;
     }
     const float scroll = context_->achievements_scroll_glide.value_or(state.scroll);
@@ -69,6 +95,11 @@ void Renderer::drawAchievements() {
         if (r.bottom < layout.top() - 6 || r.top > layout.bottom()) continue;
         const auto& item = state.items[i];
         const bool rare = item.achieved && item.percent >= 0 && item.percent < 10.0f;
+        const float row_hv = smoothHover(0x7820u + static_cast<uint32_t>(i), state.hover_row == static_cast<int>(i) && state.selected != static_cast<int>(i) && !state.card);
+        if (row_hv > 0.01f) {
+            brush(gray(1, 0.06f * row_hv));
+            target_->FillRoundedRectangle(D2D1::RoundedRect(box(r), 16, 16), solid_.Get());
+        }
         const float icon_top = r.top + (layout.row_height - layout.icon) * 0.5f;
         const auto icon = D2D1::RectF(r.left + 12, icon_top, r.left + 12 + layout.icon, icon_top + layout.icon);
         brush(gray(1, 0.06f));
@@ -87,7 +118,7 @@ void Renderer::drawAchievements() {
                      rare ? D2D1::ColorF(0.96f, 0.78f, 0.32f) : item.achieved ? uiAccent() : gray(0.52f), DWRITE_TEXT_ALIGNMENT_TRAILING);
     }
     // The client's cache holds only part of the list: say how many are not shown.
-    if (!state.complete && state.total > state.items.size()) {
+    if (state.filter == achievements_ui::Filter::all && !state.complete && state.total > state.items.size()) {
         const auto r = layout.row(state.items.size(), scroll);
         if (r.top < layout.bottom())
             textLine(tr(L"Pozostałe osiągnięcia: ") + std::to_wstring(state.total - state.items.size()), r.left + 12,

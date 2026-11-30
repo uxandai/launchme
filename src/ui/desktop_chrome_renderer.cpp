@@ -40,10 +40,10 @@ void Renderer::drawDesktopTitlebar(const Layout& layout, const View& view) {
     if (narrow > 0) drawLaunchmeLogo(layout.logoLeft(), cy, desktop_ui::logo_height, palette::text(ink_alpha * narrow), false, true);
     // Search.
     const auto search = layout.search();
-    const bool search_hover = view.hover.target == Target::search || view.hover.target == Target::search_clear;
-    desktopFill(search, 9, gray(1, view.search_focus ? 0.075f : search_hover ? 0.06f : 0.045f));
+    const float search_hover = smoothHover(0xD320, view.hover.target == Target::search || view.hover.target == Target::search_clear);
+    desktopFill(search, 9, gray(1, view.search_focus ? 0.075f : 0.045f + 0.018f * search_hover));
     if (view.search_focus) desktopStroke(inflate(search, 1), 10, uiAccent(0.9f), 1.5f);
-    else desktopStroke(search, 9, gray(1, search_hover ? 0.14f : 0.08f));
+    else desktopStroke(search, 9, gray(1, 0.08f + 0.06f * search_hover));
     desktopGlyph(glyph::search, search.left + 18, cy, 14, palette::muted(ink_alpha));
     const float text_left = search.left + 36, text_right = search.right - (view.query.empty() ? 104 : 36);
     const auto metrics = typeMetrics(desktop_font_.Get());
@@ -62,8 +62,9 @@ void Renderer::drawDesktopTitlebar(const Layout& layout, const View& view) {
         fieldText(view.query, view.caret, view.search_focus && view.caret_on, text_left, text_top, text_right - text_left, metrics.line,
                   desktop_font_.Get(), palette::text(ink_alpha));
         const auto clear = layout.searchClear();
-        if (view.hover.target == Target::search_clear) desktopFill(clear, 6, gray(1, 0.08f));
-        desktopGlyph(glyph::close, (clear.left + clear.right) * 0.5f, cy, 10, palette::muted(ink_alpha));
+        const float clear_hover = smoothHover(0xD321, view.hover.target == Target::search_clear);
+        if (clear_hover > 0.005f) desktopFill(clear, 6, gray(1, 0.09f * clear_hover));
+        desktopGlyph(glyph::close, (clear.left + clear.right) * 0.5f, cy, 10, gray(0.68f + 0.30f * clear_hover, ink_alpha));
     }
     // Shortcuts.
     for (int i = 0; i < static_cast<int>(view.tools.size()); ++i) {
@@ -180,6 +181,7 @@ void Renderer::drawDesktopSidebar(const Layout& layout, const View& view) {
         }
         const float cy = (r.top + r.bottom) * 0.5f;
         const bool hover = view.hover_row == i;
+        const float row_hv = smoothHover(0xD340u + static_cast<uint64_t>(i), hover);
         const bool focused = view.keyboard && view.zone == 0 && view.focus_row == i;
         if (row.heading) {
             const bool collapsed = view.collapsed[static_cast<size_t>(row.group)];
@@ -187,32 +189,33 @@ void Renderer::drawDesktopSidebar(const Layout& layout, const View& view) {
             const float label_left = r.left + 10;
             const float chevron_x = layout.headingChevronX(row, view.sidebar_scroll);
             textLine(upper(tr(row.group == Group::publishers && view.companies ? trKey(L"Firmy") : groups[static_cast<int>(row.group)])), label_left, cy + 2,
-                     std::max(1.0f, chevron_x - 10 - label_left), desktop_label_font_.Get(), gray(hover ? 0.78f : 0.55f));
+                     std::max(1.0f, chevron_x - 10 - label_left), desktop_label_font_.Get(), gray(0.55f + 0.23f * row_hv));
             // Always shown (faint at rest), so a group visibly folds; brighter under the pointer.
             desktopGlyph(glyph::chevron_down, chevron_x, cy + 2, 9,
-                         gray(0.6f, hover || collapsed || collapse_t > 0.01f ? 1.0f : 0.45f), -90.0f * collapse_t);
+                         gray(0.6f, collapsed || collapse_t > 0.01f ? 1.0f : 0.45f + 0.55f * row_hv), -90.0f * collapse_t);
             if (settingsGroup(row.group)) { // Its place in Ustawienia.
                 const auto cog = layout.headingCog(row, view.sidebar_scroll);
-                const bool cog_hover = view.hover == Hit{Target::sidebar_settings, i};
-                if (cog_hover) desktopFill(cog, 6, gray(1, 0.08f));
-                desktopGlyph(glyph::settings, (cog.left + cog.right) * 0.5f, cy + 1, 11, gray(cog_hover ? 0.98f : hover ? 0.75f : 0.5f));
+                const float cog_hv = smoothHover(0xD330u + static_cast<uint64_t>(row.group), view.hover == Hit{Target::sidebar_settings, i});
+                if (cog_hv > 0.005f) desktopFill(cog, 6, gray(1, 0.08f * cog_hv));
+                desktopGlyph(glyph::settings, (cog.left + cog.right) * 0.5f, cy + 1, 11, gray(std::lerp(0.5f + 0.25f * row_hv, 0.98f, cog_hv)));
             }
             if (row.group == Group::library) {
                 // "+": a game from disk; the arrows: read the libraries again.
                 const auto add = layout.headingAdd(row, view.sidebar_scroll), refresh = layout.headingRefresh(row, view.sidebar_scroll);
-                const bool add_hover = view.hover == Hit{Target::library_add, i}, refresh_hover = view.hover == Hit{Target::library_refresh, i};
-                if (add_hover) desktopFill(add, 6, gray(1, 0.08f));
-                if (refresh_hover) desktopFill(refresh, 6, gray(1, 0.08f));
-                desktopGlyph(glyph::add, (add.left + add.right) * 0.5f, cy + 1, 11, gray(add_hover ? 0.98f : 0.62f));
+                const float add_hv = smoothHover(0xD325, view.hover == Hit{Target::library_add, i});
+                const float refresh_hv = smoothHover(0xD326, view.hover == Hit{Target::library_refresh, i});
+                if (add_hv > 0.005f) desktopFill(add, 6, gray(1, 0.08f * add_hv));
+                if (refresh_hv > 0.005f) desktopFill(refresh, 6, gray(1, 0.08f * refresh_hv));
+                desktopGlyph(glyph::add, (add.left + add.right) * 0.5f, cy + 1, 11, gray(0.62f + 0.36f * add_hv));
                 desktopGlyph(glyph::refresh, (refresh.left + refresh.right) * 0.5f, cy + 1, 11,
-                             view.refreshing ? uiAccent(0.95f) : gray(refresh_hover ? 0.98f : 0.62f),
+                             view.refreshing ? uiAccent(0.95f) : gray(0.62f + 0.36f * refresh_hv),
                              view.refreshing ? view.refresh_angle * 180.0f / std::numbers::pi_v<float> : 0.0f);
             }
             if (row.group == Group::collections) {
                 const auto add = layout.headingAdd(row, view.sidebar_scroll);
-                const bool add_hover = view.hover == Hit{Target::sidebar_add, i};
-                if (add_hover) desktopFill(add, 6, gray(1, 0.08f));
-                desktopGlyph(glyph::add, (add.left + add.right) * 0.5f, cy + 1, 11, gray(add_hover ? 0.98f : 0.62f));
+                const float add_hv = smoothHover(0xD327, view.hover == Hit{Target::sidebar_add, i});
+                if (add_hv > 0.005f) desktopFill(add, 6, gray(1, 0.08f * add_hv));
+                desktopGlyph(glyph::add, (add.left + add.right) * 0.5f, cy + 1, 11, gray(0.62f + 0.36f * add_hv));
             }
             if (focused) desktopFocusRing(r, 8);
             continue;
@@ -225,7 +228,7 @@ void Renderer::drawDesktopSidebar(const Layout& layout, const View& view) {
         const bool lifted = view.reorder_row == i;
         if (drop) { desktopFill(r, 8, uiAccent(0.16f)); desktopStroke(r, 8, uiAccent(0.9f), 1.5f); }
         else if (active && !view.active_y) desktopFill(r, 8, gray(1, 0.085f));
-        else if (hover && !active) desktopFill(r, 8, gray(1, 0.045f));
+        else if (row_hv > 0.005f && !active) desktopFill(r, 8, gray(1, 0.048f * row_hv));
         if (flash > 0.003f && !drop) {
             desktopFill(r, 8, uiAccent(0.22f * flash));
             desktopStroke(r, 8, uiAccent(0.85f * flash), 1.5f);
@@ -240,10 +243,17 @@ void Renderer::drawDesktopSidebar(const Layout& layout, const View& view) {
                 desktopFill({thumb.left, thumb.top, thumb.right, thumb.bottom}, 6, gray(1, 0.07f));
                 desktopGlyph(glyph::game, (thumb.left + thumb.right) * 0.5f, cy, 13, gray(0.55f));
             }
+            if (entry.running) {
+                const float dx = thumb.right - 2.5f, dy = thumb.bottom - 2.5f;
+                brush(side_bg);
+                target_->FillEllipse(D2D1::Ellipse(D2D1::Point2F(dx, dy), 5.5f, 5.5f), solid_.Get());
+                drawRunningDot(dx, dy, 3.2f, 1.0f);
+            }
             if (focused) desktopFocusRing(r, 8);
             const float text_left = thumb.right + 10, text_width = std::max(1.0f, r.right - 8 - text_left);
             textLine(entry.title, text_left, cy - 8, text_width, desktop_font_.Get(), hover ? palette::text() : gray(0.86f));
-            textLine(entry.detail, text_left, cy + 10, text_width, desktop_small_font_.Get(), palette::muted());
+            textLine(entry.detail, text_left, cy + 10, text_width, desktop_small_font_.Get(),
+                     entry.running ? rgb(0.36f, 0.86f, 0.52f) : palette::muted());
             continue;
         }
         // Narrow: the icon moves to the row's middle and the title and count fade out.
@@ -298,10 +308,10 @@ void Renderer::drawDesktopSidebar(const Layout& layout, const View& view) {
 void Renderer::drawDesktopStart(const Layout& layout, const View& view) {
     if (!view.start_card || !view.start_total) return;
     const auto card = layout.startCard();
-    const bool hover = view.hover.target == Target::start_card;
+    const float hover = smoothHover(0xD328, view.hover.target == Target::start_card);
     desktopFill(card, 12, card_bg);
-    if (hover) desktopFill(card, 12, gray(1, 0.04f));
-    desktopStroke(card, 12, gray(1, hover ? 0.14f : 0.06f));
+    if (hover > 0.005f) desktopFill(card, 12, gray(1, 0.04f * hover));
+    desktopStroke(card, 12, gray(1, 0.06f + 0.08f * hover));
     const float left = card.left + 14, right = card.right - 14;
     const auto count = std::to_wstring(view.start_done) + L"/" + std::to_wstring(view.start_total);
     const float count_w = textAdvance(count, desktop_small_font_.Get()) + 4;
@@ -320,10 +330,10 @@ void Renderer::drawDesktopCompanion(const Layout& layout, const View& view) {
     if (!view.companion_card || !context_->companion) return;
     const auto& her = *context_->companion;
     const auto card = layout.companionCard();
-    const bool hover = view.hover.target == Target::companion_card || view.hover.target == Target::companion_bubble;
+    const float hover = smoothHover(0xD329, view.hover.target == Target::companion_card || view.hover.target == Target::companion_bubble);
     desktopFill(card, 12, card_bg);
-    if (hover) desktopFill(card, 12, gray(1, 0.04f));
-    desktopStroke(card, 12, gray(1, hover ? 0.14f : 0.06f));
+    if (hover > 0.005f) desktopFill(card, 12, gray(1, 0.04f * hover));
+    desktopStroke(card, 12, gray(1, 0.06f + 0.08f * hover));
     const float cy = (card.top + card.bottom) * 0.5f, face = 24, cx = card.left + 12 + face;
     drawCompanionFace(her.look, her.pose, cx, cy, face, 1, her.costume);
     // Her name and character only: her level's badge lives in her chat (no bar in the sidebar).
@@ -331,7 +341,8 @@ void Renderer::drawDesktopCompanion(const Layout& layout, const View& view) {
     const auto more = layout.companionMore();
     textLine(her.name, text_left, cy - 9, more.left - text_left - 4, desktop_strong_font_.Get(), palette::text());
     textLine(her.persona, text_left, cy + 10, more.left - text_left - 4, desktop_small_font_.Get(), palette::muted());
-    if (view.hover.target == Target::companion_more) desktopFill(more, 8, gray(1, 0.09f));
+    const float more_hv = smoothHover(0xD32A, view.hover.target == Target::companion_more);
+    if (more_hv > 0.005f) desktopFill(more, 8, gray(1, 0.09f * more_hv));
     desktopGlyph(glyph::more, (more.left + more.right) * 0.5f, cy, 16, palette::text());
     // Her line: a bubble beside the card, over the grid, pointing at her face.
     if (view.companion_bubble && her.bubble_alpha > 0.003f) {

@@ -179,6 +179,14 @@ int LauncherUiTest::excludedGames(HWND window) {
         app.settings_state_.selected[app.settings_state_.category] = 1; app.settingsActivate(); // Przywróć.
         if (!app.library_state_.excluded_games.empty() || app.settings_state_.at(settings_ui::Page::excluded_games) || !present(app.public_library_, portal)) return 3141;
         app.back();
+        // Excluding a game that is currently running drops its active session immediately (unblocks updates & Steam restarts).
+        const auto now = GetTickCount64();
+        app.game_sessions_.try_emplace("steam:620", now).first->second.observe(GameActivity::running, now);
+        app.trackSession("steam:620", portal, {});
+        if (!app.blockingGame() || !app.blockingGame(true)) return 3142;
+        app.excludeGame(portal);
+        if (app.blockingGame() || app.blockingGame(true) || app.game_sessions_.contains("steam:620")) return 3143;
+        app.restoreExcludedGame("steam:620");
     }
     return 0;
 }

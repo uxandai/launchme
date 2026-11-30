@@ -62,8 +62,8 @@ void Launcher::steamInstallAccept() {
     default: break;
     }
     if (ui.steam_busy || ui.library < 0 || ui.library >= static_cast<int>(ui.libraries.size())) return;
-    if (steamGameRunning()) {
-        showNotification(NotificationKind::error, tr(L"Instalacja Steam"), tr(L"Najpierw zamknij grę ze Steam: Steam uruchomi się ponownie."));
+    if (blockingGame(true)) {
+        askCloseBlockingGames(BlockedAction::steam_install);
         return;
     }
     ui.steam_busy = true;
@@ -157,8 +157,8 @@ bool Launcher::beginSteamAccountSwitch(const Game& game) {
     if (unremembered) showNotification(NotificationKind::error, tr(L"Konto Steam nie jest zapamiętane"),
                                        tr(L"Zaloguj się na nie raz w Steam z opcją „Zapamiętaj mnie”."));
     if (!target) return true;
-    if (steamGameRunning()) {
-        showNotification(NotificationKind::error, tr(L"Przełączanie kont Steam"), tr(L"Najpierw zamknij grę ze Steam: Steam uruchomi się ponownie."));
+    if (blockingGame(true)) {
+        askCloseBlockingGames(BlockedAction::steam_switch, game);
         return false;
     }
     steam_switch_pending_ = true;

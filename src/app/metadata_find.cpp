@@ -289,8 +289,18 @@ void Launcher::metaFindInsert() {
         if (first < 0) first = static_cast<int>(field);
     }
     if (first < 0) return;
-    // Stay in Edytuj metadane so the player can review and press Zapisz even when opened directly from "Zidentyfikuj grę".
-    find.direct = false;
+    if (find.direct) {
+        // Opened directly from "Zidentyfikuj grę": insert the ticked store fields and save in one step.
+        const std::wstring source = result->source, title = result->title;
+        find.direct = false;
+        metaFindClose();
+        desktopMetaSave();
+        if (!meta.open) {
+            audio_.context();
+            showNotification(NotificationKind::launch, tr(L"Metadane zapisane"), source.empty() ? title : source + L": " + title);
+        }
+        return;
+    }
     metaFindClose();
     meta.focus = first;
     meta.caret = meta.fields[static_cast<size_t>(first)].size();

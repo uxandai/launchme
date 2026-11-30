@@ -108,7 +108,10 @@ void Renderer::drawDesktopPane(const Layout& layout, const View& view) {
         x = pill.right + 10;
     }
     const auto state_ink = pane.running ? rgb(0.36f, 0.86f, 0.52f) : pane.progress || pane.launching ? uiAccent() : palette::muted();
-    if (pane.running || pane.frozen) {
+    if (pane.running) {
+        drawRunningDot(x + 4, meta_y, 3.5f);
+        x += 13;
+    } else if (pane.frozen) {
         brush(state_ink);
         target_->FillEllipse(D2D1::Ellipse(D2D1::Point2F(x + 4, meta_y), 3.5f, 3.5f), solid_.Get());
         x += 13;
@@ -168,9 +171,9 @@ void Renderer::drawDesktopPane(const Layout& layout, const View& view) {
     stat(0, trKey(L"Czas gry"), pane.playtime, -1);
     stat(1, trKey(L"Ostatnio"), pane.last_played, -1);
     stat(2, trKey(L"Osiągnięcia"), pane.achievements, pane.achievements_share, pane.achievements_link);
-    // Quick actions: Szczegóły, Grafika, Folder, Właściwości (Ukryj lives cleanly in the "…" menu).
+    // Quick actions: Szczegóły, Grafika, Folder, Opcje (Ukryj lives cleanly in the "…" menu).
     const wchar_t quick_glyphs[] = {glyph::info, glyph::picture, glyph::folder_open, glyph::settings};
-    const std::wstring quick_labels[] = {tr(L"Szczegóły"), tr(L"Grafika"), tr(L"Folder"), tr(L"Właściwości")};
+    const std::wstring quick_labels[] = {tr(L"Szczegóły"), tr(L"Grafika"), tr(L"Folder"), tr(L"Opcje")};
     for (int i = 0; i < Layout::quick_count; ++i) {
         const auto r = layout.paneQuick(i, s);
         const bool enabled = (i != 2 || pane.folder);
@@ -188,10 +191,10 @@ void Renderer::drawDesktopPane(const Layout& layout, const View& view) {
         // Cloud saves (a game Aurelia manages): the state, and a click opens its page.
         const float w = std::min(width, textAdvance(context_->aurelia_cloud, desktop_small_font_.Get()) + 44);
         const Rect chip{left - 6, y - 13, left - 6 + w, y + 13};
-        const bool hover = view.hover.target == Target::pane_cloud;
-        if (hover) desktopFill(chip, 7, gray(1, view.pressed.target == Target::pane_cloud ? 0.04f : 0.07f));
-        desktopGlyph(0xE753, chip.left + 16, y, 14, gray(hover ? 0.98f : 0.78f)); // Segoe MDL2 "Cloud".
-        textLine(context_->aurelia_cloud, chip.left + 32, y, w - 38, desktop_small_font_.Get(), gray(hover ? 0.98f : 0.78f));
+        const float hover = smoothHover(0xD400, view.hover.target == Target::pane_cloud);
+        if (hover > 0.005f) desktopFill(chip, 7, gray(1, (view.pressed.target == Target::pane_cloud ? 0.04f : 0.07f) * hover));
+        desktopGlyph(0xE753, chip.left + 16, y, 14, gray(0.78f + 0.20f * hover)); // Segoe MDL2 "Cloud".
+        textLine(context_->aurelia_cloud, chip.left + 32, y, w - 38, desktop_small_font_.Get(), gray(0.78f + 0.20f * hover));
         desktop_cloud_ = chip;
         y += 30;
     }
@@ -204,10 +207,10 @@ void Renderer::drawDesktopPane(const Layout& layout, const View& view) {
         const float w = std::min(textAdvance(name, desktop_small_font_.Get()) + 22, width);
         if (cx + w > left + width && cx > left) { cx = left; y += chip_h + 6; }
         const Rect chip{cx, y, cx + w, y + chip_h};
-        const bool hover = view.hover == Hit{Target::pane_chip, i};
-        desktopFill(chip, chip_h * 0.5f, gray(1, hover ? 0.11f : 0.06f));
-        desktopStroke(chip, chip_h * 0.5f, gray(1, 0.09f));
-        textLine(name, chip.left + 11, (chip.top + chip.bottom) * 0.5f, w - 20, desktop_small_font_.Get(), gray(0.9f));
+        const float hover = smoothHover(0xD410u + static_cast<uint64_t>(i), view.hover == Hit{Target::pane_chip, i});
+        desktopFill(chip, chip_h * 0.5f, gray(1, 0.06f + 0.055f * hover));
+        desktopStroke(chip, chip_h * 0.5f, gray(1, 0.09f + 0.06f * hover));
+        textLine(name, chip.left + 11, (chip.top + chip.bottom) * 0.5f, w - 20, desktop_small_font_.Get(), gray(0.9f + 0.08f * hover));
         desktop_chips_.push_back(chip);
         cx = chip.right + 6;
     }
@@ -216,21 +219,23 @@ void Renderer::drawDesktopPane(const Layout& layout, const View& view) {
         const float w = textAdvance(label, desktop_small_font_.Get()) + 36;
         if (cx + w > left + width && cx > left) { cx = left; y += chip_h + 6; }
         const Rect chip{cx, y, cx + w, y + chip_h};
-        const bool hover = view.hover.target == Target::pane_chip_add;
-        desktopFill(chip, chip_h * 0.5f, hover ? uiAccent(0.16f) : gray(1, 0.0f));
-        desktopStroke(chip, chip_h * 0.5f, hover ? uiAccent(0.8f) : gray(1, 0.16f));
-        desktopGlyph(glyph::add, chip.left + 14, (chip.top + chip.bottom) * 0.5f, 10, hover ? uiAccent() : gray(0.8f));
-        textLine(label, chip.left + 25, (chip.top + chip.bottom) * 0.5f, w - 30, desktop_small_font_.Get(), hover ? palette::text() : gray(0.85f));
+        const float hover = smoothHover(0xD401, view.hover.target == Target::pane_chip_add);
+        if (hover > 0.005f) desktopFill(chip, chip_h * 0.5f, uiAccent(0.16f * hover));
+        const auto accent = uiAccent();
+        desktopStroke(chip, chip_h * 0.5f, rgb(std::lerp(1.0f, accent.r, hover), std::lerp(1.0f, accent.g, hover), std::lerp(1.0f, accent.b, hover), std::lerp(0.16f, 0.8f, hover)));
+        desktopGlyph(glyph::add, chip.left + 14, (chip.top + chip.bottom) * 0.5f, 10,
+                     rgb(std::lerp(0.8f, accent.r, hover), std::lerp(0.8f, accent.g, hover), std::lerp(0.8f, accent.b, hover), 1.0f));
+        textLine(label, chip.left + 25, (chip.top + chip.bottom) * 0.5f, w - 30, desktop_small_font_.Get(), gray(0.85f + 0.13f * hover));
         desktop_chip_add_ = chip;
         y += chip_h + 22;
     }
-    if (!pane.mod_badges.empty()) { // The game's mods (Opcje uruchamiania → Mody).
+    if (!pane.mod_badges.empty()) { // The game's mods and runtime badges (Aurelia, HDR, NFC…).
         float bx = left;
         for (const auto& badge : pane.mod_badges) { // A line each when narrow.
-            const float w = std::ceil(textAdvance(badge, desktop_small_font_.Get())) + 24;
+            const float w = std::ceil(textAdvance(badge, desktop_small_font_.Get())) + 24.0f + (badge == L"Aurelia" ? 10.0f : 0.0f);
             if (bx + w > left + width && bx > left) { bx = left; y += 30; }
-            drawModBadges({badge}, bx, y + 12, left + width, desktop_small_font_.Get(), 24);
-            bx += w + 10;
+            drawModBadges({badge}, bx, y + 12, left + width + 2.0f, desktop_small_font_.Get(), 24);
+            bx += w + 8;
         }
         y += 34;
     }
@@ -238,9 +243,9 @@ void Renderer::drawDesktopPane(const Layout& layout, const View& view) {
     if (!pane.rating.empty()) {
         const auto label = pane.rating + L"  \u2197";
         const float w = std::min(textAdvance(label, desktop_font_.Get()) + 4, width);
-        const bool hover = view.hover.target == Target::pane_rating;
-        textLine(label, left, y + 8, w, desktop_font_.Get(), uiAccent(hover ? 1.0f : 0.85f));
-        if (hover) { brush(uiAccent(0.6f)); target_->FillRectangle(D2D1::RectF(left, y + 17, left + w, y + 18), solid_.Get()); }
+        const float hover = smoothHover(0xD402, view.hover.target == Target::pane_rating);
+        textLine(label, left, y + 8, w, desktop_font_.Get(), uiAccent(0.85f + 0.15f * hover));
+        if (hover > 0.01f) { brush(uiAccent(0.6f * hover)); target_->FillRectangle(D2D1::RectF(left, y + 17, left + w, y + 18), solid_.Get()); }
         desktop_rating_ = {left, y - 2, left + w, y + 20};
         y += 34;
     }
@@ -248,13 +253,13 @@ void Renderer::drawDesktopPane(const Layout& layout, const View& view) {
         std::vector<std::wstring> lines{pane.protondb + L"  \u2197"};
         if (const auto dot = pane.protondb.find(L" \u00B7 "); dot != std::wstring::npos && textAdvance(lines[0], desktop_font_.Get()) + 4 > width)
             lines = {pane.protondb.substr(0, dot), pane.protondb.substr(dot + 3) + L"  \u2197"};
-        const bool hover = view.hover.target == Target::pane_protondb;
+        const float hover = smoothHover(0xD403, view.hover.target == Target::pane_protondb);
         float widest = 0;
         for (size_t i = 0; i < lines.size(); ++i) {
             const float w = std::min(textAdvance(lines[i], desktop_font_.Get()) + 4, width);
             const float line_y = y + 8 + static_cast<float>(i) * 22;
-            textLine(lines[i], left, line_y, w, desktop_font_.Get(), uiAccent(hover ? 1.0f : 0.85f));
-            if (hover) { brush(uiAccent(0.6f)); target_->FillRectangle(D2D1::RectF(left, line_y + 9, left + w, line_y + 10), solid_.Get()); }
+            textLine(lines[i], left, line_y, w, desktop_font_.Get(), uiAccent(0.85f + 0.15f * hover));
+            if (hover > 0.01f) { brush(uiAccent(0.6f * hover)); target_->FillRectangle(D2D1::RectF(left, line_y + 9, left + w, line_y + 10), solid_.Get()); }
             widest = std::max(widest, w);
         }
         desktop_protondb_ = {left, y - 2, left + widest, y + 20 + static_cast<float>(lines.size() - 1) * 22};
@@ -264,18 +269,18 @@ void Renderer::drawDesktopPane(const Layout& layout, const View& view) {
         // Czy to u mnie zadziała: a line with the verdict's dot, unfolding into what each part of this PC has against the game's table.
         const auto& hw = pane.hardware;
         const auto ink = [](int level) { return level == 1 ? rgb(0.36f, 0.80f, 0.46f) : level == 2 ? rgb(0.96f, 0.76f, 0.25f) : level == 3 ? rgb(0.92f, 0.34f, 0.30f) : gray(0.52f); };
-        const bool hover = !hw.loading && view.hover.target == Target::pane_hardware;
+        const float hover = smoothHover(0xD404, !hw.loading && view.hover.target == Target::pane_hardware);
         const Rect chip{left - 6, y - 8, left + width + 6, y + 20};
         const float mid = (chip.top + chip.bottom) * 0.5f;
-        desktopFill(chip, 9, gray(1, hover ? 0.085f : 0.045f));
-        desktopStroke(chip, 9, gray(1, 0.08f));
+        desktopFill(chip, 9, gray(1, 0.045f + 0.045f * hover));
+        desktopStroke(chip, 9, gray(1, 0.08f + 0.05f * hover));
         brush(ink(hw.level));
         target_->FillEllipse(D2D1::Ellipse(D2D1::Point2F(chip.left + 17, mid), 5.0f, 5.0f), solid_.Get());
         textLine(hw.summary, chip.left + 32, mid, chip.right - chip.left - 32 - 30, desktop_small_font_.Get(), hw.loading ? palette::muted() : gray(0.9f));
         if (!hw.loading) {
             const float arrow = chip.right - 17;
-            if (hw.open) { line(arrow - 5, mid + 2, arrow, mid - 3, gray(0.7f), 1.6f); line(arrow, mid - 3, arrow + 5, mid + 2, gray(0.7f), 1.6f); }
-            else desktopGlyph(glyph::chevron_down, arrow, mid, 9, gray(hover ? 0.95f : 0.65f));
+            if (hw.open) { line(arrow - 5, mid + 2, arrow, mid - 3, gray(0.7f + 0.25f * hover), 1.6f); line(arrow, mid - 3, arrow + 5, mid + 2, gray(0.7f + 0.25f * hover), 1.6f); }
+            else desktopGlyph(glyph::chevron_down, arrow, mid, 9, gray(0.65f + 0.30f * hover));
             desktop_hardware_ = chip;
         }
         y = chip.bottom + 14;
@@ -322,15 +327,16 @@ void Renderer::drawDesktopPane(const Layout& layout, const View& view) {
             textLine(tr(label), left, y + 12, label_width, desktop_font_.Get(), palette::muted());
             // Developer and Wydawca: links to the studio's games (its section, or the search for it).
             const int studio = value == &details.developer ? 0 : value == &details.publisher ? 1 : -1;
-            const bool hover = studio >= 0 && view.hover == Hit{Target::pane_studio, studio};
-            const auto ink = studio < 0 ? gray(0.88f) : uiAccent(hover ? 1.0f : 0.85f);
+            const float hover = studio >= 0 ? smoothHover(0xD406u + static_cast<uint64_t>(studio), view.hover == Hit{Target::pane_studio, studio}) : 0.0f;
+            const auto ink = studio < 0 ? gray(0.88f) : uiAccent(0.85f + 0.15f * hover);
             const float value_left = left + label_width + 10, value_top = y + 12 - typeMetrics(desktop_font_.Get()).baseline + typeMetrics(desktop_font_.Get()).cap * 0.5f;
             const float h = paragraph(*value, value_left, value_top, width - label_width - 10, desktop_font_.Get(), ink, 3);
             if (studio >= 0) {
                 const float w = std::min(textAdvance(*value, desktop_font_.Get()) + 2, width - label_width - 10);
                 desktop_studios_[static_cast<size_t>(studio)] = {value_left - 2, y, value_left + w + 2, y + std::max(24.0f, h + 4)};
                 if (h < 30) { // Underlined: it opens the studio's games (stronger under the pointer).
-                    brush(hover ? uiAccent(0.7f) : gray(1, 0.22f));
+                    const auto accent = uiAccent();
+                    brush(rgb(std::lerp(1.0f, accent.r, hover), std::lerp(1.0f, accent.g, hover), std::lerp(1.0f, accent.b, hover), std::lerp(0.22f, 0.72f, hover)));
                     target_->FillRectangle(D2D1::RectF(value_left, y + 21, value_left + w, y + 22), solid_.Get());
                 }
             }

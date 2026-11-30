@@ -48,14 +48,14 @@ bool steamLibrary(const std::filesystem::path& root) {
 // (aurelia_standalone), or with "Domyślnie zarządzaj przez Aurelię" every game but the ones chosen
 // for Steam (aurelia_steam).
 bool Launcher::aureliaManaged(const Game& game) const {
-    if (!aurelia_active_ || !aurelia::validGame(game)) return false;
+    if (!aurelia_active_ || !aurelia_authenticated_ || !aurelia::validGame(game) || game.steam_client_only) return false;
     // A borrowed game needs the Steam client to authorise its licence: with one here, it keeps it.
     if (game.family_shared && !aurelia_library_source_) return false;
     if (aurelia_library_source_ && !aurelia_steam_client_) return true; // No Steam client: every game through Aurelia.
     const auto id = std::to_string(game.app_id);
     return settings_.aurelia_default ? !settings_.aurelia_steam.contains(id) : settings_.aurelia_standalone.contains(id);
 }
-bool Launcher::aureliaCloudEnabled() const { return aurelia_active_ && settings_.aurelia_cloud; }
+bool Launcher::aureliaCloudEnabled() const { return aurelia_active_ && aurelia_authenticated_ && settings_.aurelia_cloud; }
 bool Launcher::aureliaCloudFor(const Game& game) const { return aureliaCloudEnabled() && aureliaManaged(game); }
 
 int Launcher::aureliaVisibleRows() const {
@@ -151,12 +151,14 @@ void Launcher::aureliaRows() {
             sign_in.description = tr(L"Kod QR z aplikacji Steam Mobile albo nazwa konta i hasło");
             sign_in.locked = !aurelia_transport_;
         }
-        toggle(A::toggle, tr(L"Rozszerzona integracja Aurelia"), settings_.aurelia);
-        toggle(A::cloud_toggle, tr(L"Zapisy w chmurze"), settings_.aurelia_cloud).locked = !settings_.aurelia;
-        {
-            auto& replaces = toggle(A::default_launch, tr(L"Aurelia jako zamiennik Steam"), settings_.aurelia_default);
-            replaces.description = tr(L"Konto, gry, kolekcje i czas gry z Aurelii; gry bez klienta Steam.");
-            replaces.locked = !settings_.aurelia;
+        if (aurelia_authenticated_) {
+            toggle(A::toggle, tr(L"Rozszerzona integracja Aurelia"), settings_.aurelia);
+            toggle(A::cloud_toggle, tr(L"Zapisy w chmurze"), settings_.aurelia_cloud).locked = !settings_.aurelia;
+            {
+                auto& replaces = toggle(A::default_launch, tr(L"Aurelia jako zamiennik Steam"), settings_.aurelia_default);
+                replaces.description = tr(L"Konto, gry, kolekcje i czas gry z Aurelii; gry bez klienta Steam.");
+                replaces.locked = !settings_.aurelia;
+            }
         }
         {
             // The compat list (aurelia::compatible_versions): what this Launchme installs, and whether the one here fits.

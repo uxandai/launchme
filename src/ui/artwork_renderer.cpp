@@ -180,11 +180,12 @@ void Renderer::drawArtworkBrowser() {
     }
     if (!state.status.empty()) textLine(state.status, layout.left(), search.bottom + 24, layout.right() - layout.left(),
                                         settings_body_font_.Get(), shade(0.64f));
+    const float scroll = context_->artwork_scroll_glide.value_or(state.scroll);
     target_->PushAxisAlignedClip(D2D1::RectF(layout.left() - 4, layout.top - 4, layout.right() + 4, layout.bottom()),
                                  D2D1_ANTIALIAS_MODE_PER_PRIMITIVE);
     if (state.results_mode) {
         for (size_t i = 0; i < state.games.size(); ++i) {
-            const auto r = layout.gameRow(i, state.scroll);
+            const auto r = layout.gameRow(i, scroll);
             if (r.bottom < layout.top || r.top >= layout.bottom()) continue;
             fillPill(r, shade(1, state.gallery && state.selected == i ? 0.12f : 0.04f));
             // Same-titled games differ by their year ("Revenant (1999)" / "Revenant (2024)").
@@ -201,11 +202,12 @@ void Renderer::drawArtworkBrowser() {
     };
     std::optional<settings_ui::Rect> focus_cell;
     for (size_t i = 0; i < state.assets.size(); ++i) {
-        const auto r = layout.cell(i, state.scroll);
+        const auto r = layout.cell(i, scroll);
         if (r.bottom < layout.top || r.top >= layout.bottom()) continue;
         const auto& asset = state.assets[i];
-        fill(r, shade(0.06f));
         const bool selected = state.gallery && state.selected == i;
+        const float hv = smoothHover(0x7100u + static_cast<uint32_t>(i), context_->artwork_hover_cell == static_cast<int>(i) && !selected);
+        fill(r, shade(0.06f + 0.035f * hv));
         if (selected) focus_cell = r;
         const bool live_video = state.boot_video && selected && context_->artwork_preview_id == asset.id && wallpaper_video_;
         if (live_video) {
@@ -234,7 +236,7 @@ void Renderer::drawArtworkBrowser() {
             target_->DrawBitmap(image.bitmap.Get(), D2D1::RectF(x, y, x + w, y + h), state.applying && !selected ? 0.55f : 1.0f,
                                  D2D1_BITMAP_INTERPOLATION_MODE_LINEAR, &source);
         } else if (!asset.current) pulse(r, i);
-        outline(r, shade(1, 0.12f)); // The focused one's white outline springs on its own (below).
+        outline(r, shade(1, 0.12f + 0.36f * hv), 1.0f + 0.9f * hv); // Hover rim; focused outline springs on its own (below).
         float badge_left = r.left + 10;
         if (asset.animated) { // It moves already; the label says so where the motion is slow.
             const settings_ui::Rect badge{badge_left, r.top + 10, badge_left + 110, r.top + 38};
@@ -263,7 +265,7 @@ void Renderer::drawArtworkBrowser() {
     // The page on its way: the cells it will fill pulse after the art in use.
     if (state.loading && !state.results_mode)
         for (size_t i = state.assets.size(); i < state.assets.size() + 40; ++i) {
-            const auto r = layout.cell(i, state.scroll);
+            const auto r = layout.cell(i, scroll);
             if (r.top >= layout.bottom()) break;
             if (r.bottom >= layout.top) pulse(r, i);
         }
@@ -278,12 +280,18 @@ void Renderer::drawArtworkBrowser() {
     if (maximum > 0) {
         const float length = layout.bottom() - layout.top;
         const float thumb = std::max(30.0f, length * length / (length + maximum));
-        const float y = layout.top + (length - thumb) * state.scroll / maximum;
+        const float y = layout.top + (length - thumb) * std::clamp(scroll / maximum, 0.0f, 1.0f);
         fill({layout.right() + 15, y, layout.right() + 18, y + thumb}, shade(1, 0.30f), 1.5f);
     }
-    // "Źródło"'s open list over the gallery: the focused row lit, the one in use checked.
+    // "Źródło"'s open list over the gallery: smooth dropdown entrance, focused row lit, active checked.
     if (state.provider_open && state.providerChoice()) {
+        const float ease = modalEntrance(16, 0.14f);
         const auto list = layout.providerList();
+        D2D1_MATRIX_3X2_F pbase{}; target_->GetTransform(&pbase);
+        const bool pfading = ease < 0.999f;
+        target_->SetTransform(D2D1::Matrix3x2F::Translation(0, -10.0f * (1.0f - ease)) * pbase);
+        if (pfading) target_->PushLayer(D2D1::LayerParameters(D2D1::InfiniteRect(), nullptr, D2D1_ANTIALIAS_MODE_PER_PRIMITIVE, D2D1::IdentityMatrix(), ease), nullptr);
+        tvModalShadow(box(list), 16, ease);
         fill(list, shade(0.09f, 0.98f), 16);
         if (panel_borders_) { brush(shade(1, 0.16f)); target_->DrawRoundedRectangle(D2D1::RoundedRect(box(list), 16, 16), solid_.Get(), 1.0f); }
         const auto offered = state.shown();
@@ -300,12 +308,22 @@ void Renderer::drawArtworkBrowser() {
                 line(r.right - 26, y + 5, r.right - 17, y - 5, mark, 2);
             }
         }
+        if (pfading) target_->PopLayer();
+        target_->SetTransform(pbase);
     }
     if (!state.local_open) return;
-    // "Z dysku…" panel: the artwork type (check mark), then "Wskaż plik…".
-    brush(shade(0, 0.78f));
+    // "Z dysku…" panel: smooth modal entrance, artwork type choices, then "Wskaż plik…".
+    const float lease = modalEntrance(17, 0.16f);
+    brush(shade(0, 0.78f * lease));
     target_->FillRectangle(D2D1::RectF(0, 0, viewport_.width, viewport_.height), solid_.Get());
     const auto panel = layout.localPanel();
+    D2D1_MATRIX_3X2_F lbase{}; target_->GetTransform(&lbase);
+    const float lscale = 0.96f + 0.04f * lease;
+    target_->SetTransform(D2D1::Matrix3x2F::Scale(lscale, lscale, D2D1::Point2F((panel.left + panel.right) * 0.5f, (panel.top + panel.bottom) * 0.5f)) *
+                          D2D1::Matrix3x2F::Translation(0, 14.0f * (1.0f - lease)) * lbase);
+    tvModalShadow(box(panel), 18, lease);
+    const bool lfading = lease < 0.999f;
+    if (lfading) target_->PushLayer(D2D1::LayerParameters(D2D1::InfiniteRect(), nullptr, D2D1_ANTIALIAS_MODE_PER_PRIMITIVE, D2D1::IdentityMatrix(), lease), nullptr);
     fill(panel, shade(0.07f), 18);
     if (panel_borders_) {
         brush(shade(1, 0.16f)); // Panel corners (18), not the 12 px of outline().
@@ -328,4 +346,6 @@ void Renderer::drawArtworkBrowser() {
     const bool pick_focus = state.local_row == artwork_ui::State::local_pick_row;
     const auto pick_ink = drawButton(box(pick), pick_focus ? 1.0f : 0.0f, 1, false);
     textLine(tr(L"Wskaż plik…"), pick.left, center(pick), pick.right - pick.left, button_font_.Get(), pick_ink);
+    if (lfading) target_->PopLayer();
+    target_->SetTransform(lbase);
 }

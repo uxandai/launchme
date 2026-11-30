@@ -71,6 +71,7 @@ struct Entry {
     std::string brand; // The store's or console's mark (src/ui/brand_icons.hpp) instead of the icon; empty: the icon.
     bool droppable = false;   // Games dragged here join it (Ulubione, collections).
     bool reorderable = false; // Dragged within its group: the collection order.
+    bool running = false;     // EntryKind::game: live running-now emerald dot in sidebar.
 };
 // A sidebar row: a group heading or an entry; `top` in the list's own space.
 struct Row {
@@ -222,7 +223,8 @@ enum class Target {
     sidebar_toggle, pane_resize, pane_close, view_mode, pane_achievements, pane_cloud,
     pane_protondb, // Linux: ProtonDB and Steam Deck ratings, opening ProtonDB's page.
     pane_hardware, // The hardware check above Opis: unfolds this PC against the game's requirements.
-    sidebar_settings // A heading's cog (Biblioteka, Platformy, Emulacja): its place in Ustawienia.
+    sidebar_settings, // A heading's cog (Biblioteka, Platformy, Emulacja): its place in Ustawienia.
+    filter_chip       // Active filter pill below the grid header: click removes that filter (or clears all).
 };
 struct Hit {
     Target target = Target::none;
@@ -397,6 +399,11 @@ struct MetaLayout {
     }
 };
 
+struct FilterChip {
+    std::wstring label;
+    int value = 0; // -1 installed_only, 0..filter_count-1 Filter bit, filter_advanced rules, filter_clear all.
+};
+
 struct View {
     const std::vector<Entry>* entries = nullptr;
     bool companies = false; // Firmy: the publishers' group holds both, and is named so.
@@ -423,6 +430,7 @@ struct View {
     std::wstring sort_label;
     bool installed_only = false;
     int filter_count = 0; // Filtry in force (Zainstalowane included): its button's number.
+    std::vector<FilterChip> filter_chips; // Clickable dismissible pills under the header while filter_count > 0.
     float poster = 156;
     float scroll = 0, scrollbar = 0; // Scrollbar visibility 0..1.
     Hit hover, pressed;
@@ -520,6 +528,7 @@ struct Layout {
     int continue_count = 0; // Kontynuuj grę: the first cards drawn as wide tiles above the grid (0: none), scrolling with it.
     float pane_t = 1;      // The pane sliding in (0 … 1) over the grid, which takes its final width at once.
     bool pane_leaving = false; // Its ✕: it slides out over a grid already as wide as without it.
+    bool filter_bar = false;   // Active filter chips strip below the grid header.
 
     float sidebarWide() const { return std::clamp(std::round(width * 0.17f), 228.0f, 272.0f); }
     float sidebarRight() const { return std::round(sidebarWide() + (sidebar_narrow - sidebarWide()) * std::clamp(narrow, 0.0f, 1.0f)); }
@@ -569,7 +578,8 @@ struct Layout {
     // The section's heading with its controls; narrow, they move to a second line.
     float mainWidth() const { return gridEdge() - sidebarRight(); }
     bool compactHeader() const { return mainWidth() < 820; }
-    float headerHeight() const { return compactHeader() ? 112 : 76; }
+    float filterBarTop() const { return title_h + (compactHeader() ? 106.0f : 68.0f); }
+    float headerHeight() const { return (compactHeader() ? 112.0f : 76.0f) + (filter_bar ? 34.0f : 0.0f); }
     float headerTitleY() const { return title_h + 38; }
     float controlsY() const { return compactHeader() ? title_h + 82 : headerTitleY(); }
     // The poster size (none in the list: its rows have one height).

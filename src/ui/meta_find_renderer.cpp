@@ -24,6 +24,15 @@ std::wstring sourceMark(const std::wstring& source) {
     if (source == L"ScreenScraper") return L"SS";
     return source;
 }
+D2D1_COLOR_F sourceTint(const std::wstring& source, bool database, D2D1_COLOR_F accent) {
+    if (database) return accent;
+    if (source == L"Nintendo eShop") return D2D1::ColorF(0.96f, 0.42f, 0.40f);
+    if (source == L"Steam") return D2D1::ColorF(0.45f, 0.74f, 0.98f);
+    if (source == L"GOG") return D2D1::ColorF(0.78f, 0.56f, 0.98f);
+    if (source == L"Microsoft Store") return D2D1::ColorF(0.36f, 0.84f, 0.56f);
+    if (source == L"TitleDB") return D2D1::ColorF(0.96f, 0.76f, 0.36f);
+    return gray(0.72f);
+}
 } // namespace
 
 void Renderer::drawMetaFind(const desktop_ui::MetaView& meta, bool tv) {
@@ -50,9 +59,9 @@ void Renderer::drawMetaFind(const desktop_ui::MetaView& meta, bool tv) {
         ring = r; ring_radius = radius;
     };
     const auto button = [&](settings_ui::Rect r, int id, int style, const std::wstring& label, bool enabled) {
-        const bool hover = find.hover == id && enabled;
+        const float hv = smoothHover(0x7940u + static_cast<uint32_t>(id), find.hover == id && enabled);
         if (!tv) {
-            desktopButton(r, style, hover ? 1.0f : 0.0f, false, enabled, 0, label);
+            desktopButton(r, style, hv, false, enabled, 0, label);
             if (find.focus == id) desktopFocusRing(r, 8);
             return;
         }
@@ -60,12 +69,25 @@ void Renderer::drawMetaFind(const desktop_ui::MetaView& meta, bool tv) {
         D2D1_COLOR_F color;
         if (style == 2 && enabled) { // The primary one: the accent.
             const float radius = (b.bottom - b.top) * 0.5f;
-            brush(uiAccent(hover ? 1.0f : 0.92f));
+            brush(uiAccent(0.92f + 0.08f * hv));
             target_->FillRoundedRectangle(D2D1::RoundedRect(b, radius, radius), solid_.Get());
             color = gray(0.06f);
-        } else color = drawButton(b, 0, enabled ? 1.0f : 0.45f, false, hover, enabled);
+        } else color = drawButton(b, hv * 0.35f, enabled ? 1.0f : 0.45f, false, hv > 0.01f, enabled);
         textLine(label, b.left + 12, (b.top + b.bottom) * 0.5f, b.right - b.left - 24, tv ? body : toast_font_.Get(), color, DWRITE_TEXT_ALIGNMENT_CENTER);
         if (find.focus == id) focusRing(r, (r.bottom - r.top) * 0.5f);
+    };
+    const auto drawSourceBadge = [&](const std::wstring& source, bool database, float x, float cy, float max_w) -> float {
+        const auto tint = sourceTint(source, database, uiAccent());
+        const float pad_x = tv ? 8.0f : 6.0f;
+        const float h = tv ? 22.0f : 18.0f;
+        const float w = std::min(max_w, std::round(textAdvance(source, fine) + pad_x * 2.0f));
+        if (w < 12.0f) return 0.0f;
+        const settings_ui::Rect pill{x, cy - h * 0.5f, x + w, cy + h * 0.5f};
+        fill(pill, h * 0.5f, D2D1::ColorF(tint.r, tint.g, tint.b, 0.16f));
+        brush(D2D1::ColorF(tint.r, tint.g, tint.b, 0.34f));
+        target_->DrawRoundedRectangle(D2D1::RoundedRect(box(pill), h * 0.5f, h * 0.5f), solid_.Get(), 1.0f);
+        textLine(source, pill.left + pad_x * 0.5f, cy, w - pad_x, fine, tint, DWRITE_TEXT_ALIGNMENT_CENTER);
+        return w;
     };
     // A picture in its frame (cover-filled), else the source's mark.
     const auto picture = [&](settings_ui::Rect r, Cover* image, const mf::Result& result, float radius) {
@@ -110,17 +132,17 @@ void Renderer::drawMetaFind(const desktop_ui::MetaView& meta, bool tv) {
         const int id = mf::item::result_first + slot;
         const bool chosen = find.chosen == slot;
         const float radius = tv ? 14.0f : 8.0f;
+        const float hv = smoothHover(0x7900u + static_cast<uint32_t>(slot), find.hover == id && !chosen);
         if (chosen) fill(r, radius, tv ? gray(1, 0.09f) : uiAccent(0.2f));
-        else if (find.hover == id) fill(r, radius, gray(1, tv ? 0.05f : 0.06f));
+        else if (hv > 0.01f) fill(r, radius, gray(1, (tv ? 0.055f : 0.065f) * hv));
         const auto thumb = layout.thumb(slot);
         picture(thumb, dialogImage(find_thumbs_[static_cast<size_t>(slot)], result.thumb), result, tv ? 9.0f : 6.0f);
         const float left = thumb.right + (tv ? 16.0f : 12.0f), width = r.right - left - 12, cy = middle(r);
         const float gap = tv ? 13.0f : 10.0f;
         textLine(result.title, left, cy - gap, width, chosen ? strong : body, ink);
-        const float source_w = std::min(width, textAdvance(result.source + L" ", fine));
-        textLine(result.source, left, cy + gap, source_w, fine, result.database() ? uiAccent() : muted);
-        if (!result.note.empty())
-            textLine(L"· " + oneLine(result.note), left + source_w, cy + gap, width - source_w, fine, muted);
+        const float badge_w = drawSourceBadge(result.source, result.database(), left, cy + gap, width);
+        if (!result.note.empty() && badge_w + 10.0f < width)
+            textLine(oneLine(result.note), left + badge_w + 8.0f, cy + gap, width - badge_w - 8.0f, fine, muted);
         if (find.focus == id) focusRing(r, radius);
     }
 
@@ -132,9 +154,11 @@ void Renderer::drawMetaFind(const desktop_ui::MetaView& meta, bool tv) {
         picture(shot, dialogImage(find_thumbs_[static_cast<size_t>(find.chosen)], result->thumb), *result, radius);
         const float info = layout.infoTop();
         textLine(result->title, d.left + 2, info + (tv ? 14.0f : 11.0f), d.right - d.left - 4, strong, ink);
-        std::wstring origin = result->source;
-        if (!result->note.empty()) origin += L" · " + oneLine(result->note);
-        textLine(origin, d.left + 2, info + (tv ? 42.0f : 33.0f), d.right - d.left - 4, fine, muted);
+        const float detail_w = d.right - d.left - 4;
+        const float origin_y = info + (tv ? 42.0f : 33.0f);
+        const float badge_w = drawSourceBadge(result->source, result->database(), d.left + 2, origin_y, detail_w);
+        if (!result->note.empty() && badge_w + 10.0f < detail_w)
+            textLine(oneLine(result->note), d.left + 2 + badge_w + 8.0f, origin_y, detail_w - badge_w - 8.0f, fine, muted);
         if (find.applying) {
             const float cy = layout.takesTop() + 40;
             drawSpinner((d.left + d.right) * 0.5f, cy, tv ? 20.0f : 14.0f, uiAccent());
@@ -153,7 +177,8 @@ void Renderer::drawMetaFind(const desktop_ui::MetaView& meta, bool tv) {
                 const auto r = layout.take(slot);
                 const int id = mf::item::take_first + slot;
                 const bool can = find.canTake(slot), on = can && find.take[static_cast<size_t>(slot)];
-                if (find.hover == id && can) fill(r, 8, gray(1, 0.05f));
+                const float take_hv = smoothHover(0x7920u + static_cast<uint32_t>(slot), find.hover == id && can);
+                if (take_hv > 0.01f) fill(r, 8, gray(1, 0.06f * take_hv));
                 const float cy = middle(r), box_half = tv ? 11.0f : 9.0f;
                 const settings_ui::Rect check{r.left + 8, cy - box_half, r.left + 8 + 2 * box_half, cy + box_half};
                 fill(check, 5, on ? uiAccent() : gray(1, can ? 0.12f : 0.05f));
@@ -172,7 +197,8 @@ void Renderer::drawMetaFind(const desktop_ui::MetaView& meta, bool tv) {
     }
 
     const auto* chosen = find.current();
-    button(layout.insertButton(), mf::item::insert, 2, chosen && chosen->database() ? tr(L"Zidentyfikuj") : tr(L"Wstaw"), find.canApply());
+    button(layout.insertButton(), mf::item::insert, 2,
+           chosen && chosen->database() ? tr(L"Zidentyfikuj") : find.direct ? tr(L"Wstaw i zapisz") : tr(L"Wstaw"), find.canApply());
     button(layout.backButton(), mf::item::back, 1, find.direct ? tr(L"Anuluj") : tr(L"Wróć"), !find.applying);
     if (ring) tvFocusRing(*ring, ring_radius, context_->meta_glide);
 }

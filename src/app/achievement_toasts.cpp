@@ -188,8 +188,10 @@ void Launcher::watchLocalAchievements() {
                     for (const auto& item : local.list.items) {
                         if (!item.achieved) continue;
                         answer.unlocked.insert(item.id);
-                        if (baseline && !unlocked.contains(item.id))
-                            answer.toasts.push_back({item.name, item.description, toastIcon(item.icon, cache)});
+                        if (baseline && !unlocked.contains(item.id)) {
+                            const bool rare = item.global_percent >= 0 && item.global_percent < 10.0f;
+                            answer.toasts.push_back({item.name, item.description, toastIcon(item.icon, cache), rare});
+                        }
                     }
                 }
             }
@@ -221,8 +223,14 @@ void Launcher::achievementWatchAnswered(AchievementWatchAnswer answer) {
     if (!watch.baseline) { watch.baseline = true; return; } // What was earned before this session.
     if (answer.toasts.empty()) return;
     // The achievements screen and the Details card read the saves again when next shown.
-    if (const auto cached = local_achievements_.find(answer.key); cached != local_achievements_.end() && !cached->second.pending)
-        cached->second.checked_at = 0;
+    if (const auto cached = local_achievements_.find(answer.key); cached != local_achievements_.end()) {
+        for (auto& toast : answer.toasts) {
+            if (toast.rare) continue;
+            for (const auto& item : cached->second.list.items)
+                if (item.name == toast.name && item.global_percent >= 0 && item.global_percent < 10.0f) { toast.rare = true; break; }
+        }
+        if (!cached->second.pending) cached->second.checked_at = 0;
+    }
     for (auto& toast : answer.toasts) queueAchievementToast(std::move(toast));
 }
 
@@ -281,7 +289,8 @@ LRESULT Launcher::toastMessage(HWND window, UINT message, WPARAM wparam, LPARAM 
     if (message == WM_PAINT && toast_window_) {
         View view;
         view.id = toast_id_;
-        view.heading = tr(L"Osiągnięcie zdobyte");
+        view.rare = toast_current_.rare;
+        view.heading = toast_current_.rare ? tr(L"Rzadkie osiągnięcie") : tr(L"Osiągnięcie zdobyte");
         view.name = toast_current_.name;
         view.description = toast_current_.description;
         view.icon = toast_current_.icon;
@@ -317,12 +326,15 @@ LRESULT Launcher::toastMessage(HWND window, UINT message, WPARAM wparam, LPARAM 
     return DefWindowProcW(window, message, wparam, lparam);
 }
 
-// --jump=achievement-test[:name]: a card as a game's unlock would show, with an icon from a local
-// achievement already read when there is one, so it can be tried over a game.
+// --jump=achievement-test[:rare][:name]: a card as a game's unlock would show, with an icon from a
+// local achievement already read when there is one, so it can be tried over a game.
 void Launcher::testAchievementToast(const std::wstring& command) {
     AchievementToast toast;
     const auto colon = command.find(L':');
-    toast.name = colon == std::wstring::npos || colon + 1 >= command.size() ? tr(L"Osiągnięcie testowe") : command.substr(colon + 1);
+    std::wstring arg = colon == std::wstring::npos || colon + 1 >= command.size() ? std::wstring{} : command.substr(colon + 1);
+    if (arg == L"rare") { toast.rare = true; arg.clear(); }
+    else if (arg.starts_with(L"rare:")) { toast.rare = true; arg.erase(0, 5); }
+    toast.name = arg.empty() ? std::wstring(tr(L"Osiągnięcie testowe")) : arg;
     toast.description = tr(L"Tak wygląda powiadomienie o osiągnięciu w grze.");
     for (const auto& [key, cached] : local_achievements_) {
         for (const auto& item : cached.list.items)

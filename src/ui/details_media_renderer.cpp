@@ -144,7 +144,8 @@ float Renderer::drawDesktopDetailsMedia(float left, float right, float y, const 
                                     reveal(image), D2D1_BITMAP_INTERPOLATION_MODE_LINEAR);
                 target_->PopLayer();
             }
-            desktopStroke(r, 10, hovered(hit) ? uiAccent(0.9f) : gray(1, 0.06f), hovered(hit) ? 2.0f : 1.0f);
+            const float hv = smoothHover(0x6850u + static_cast<uint32_t>(i), hovered(hit));
+            desktopStroke(r, 10, hv > 0.01f ? uiAccent(0.10f + 0.80f * hv) : gray(1, 0.06f), 1.0f + hv);
             desktopHot(hit, r);
         }
         if (media->shots) y += static_cast<float>((media->shots + columns - 1) / columns) * (h + gap);
@@ -174,8 +175,9 @@ float Renderer::drawDesktopDetailsMedia(float left, float right, float y, const 
                 target_->DrawBitmap(image->bitmap.Get(), D2D1::RectF(ix, iy, ix + w, iy + h), reveal(*image), D2D1_BITMAP_INTERPOLATION_MODE_LINEAR);
                 target_->PopLayer();
             }
-            desktopStroke(r, 10, hovered(hit) ? uiAccent(0.9f) : gray(1, 0.06f), hovered(hit) ? 2.0f : 1.0f);
-            textLine(media->similar_names[i], x, top + size + 16, size, desktop_small_font_.Get(), hovered(hit) ? palette::text() : palette::muted());
+            const float hv = smoothHover(0x6880u + static_cast<uint32_t>(i), hovered(hit));
+            desktopStroke(r, 10, hv > 0.01f ? uiAccent(0.10f + 0.80f * hv) : gray(1, 0.06f), 1.0f + hv);
+            textLine(media->similar_names[i], x, top + size + 16, size, desktop_small_font_.Get(), gray(0.62f + 0.34f * hv));
             desktopHot(hit, {x, top, x + size, top + size + 26});
         }
         y += static_cast<float>((media->similar_names.size() + columns - 1) / columns) * (size + 30 + gap);

@@ -356,6 +356,10 @@ void Launcher::paint(bool overlay) {
     }
     context.artwork_browser = artworkOpen() ? &artwork_state_ : nullptr;
     context.artwork_preview_id = wallpaper_preview_active_id_;
+    context.artwork_hover_cell = artworkOpen() ? artwork_hover_cell_ : -1;
+    context.crop_hover = cropOpen() ? crop_hover_ : -2;
+    context.downloads_hover = downloadsOpen() ? downloads_hover_ : -2;
+    context.custom_editor_hover = customEditorOpen() ? custom_editor_hover_ : std::nullopt;
     context.details_loading = details_loading_ && details_.description.empty() && details_.error.empty();
     context.detail_action = detail_action_;
     context.detail_hover = screen_ == ScreenMode::details ? detail_hover_ : -3;
@@ -468,6 +472,31 @@ void Launcher::paint(bool overlay) {
         context.prompt_labels = {std::wstring(tr(L"Wyklucz")), std::wstring(tr(L"Ukryj")), std::wstring(tr(L"Anuluj"))};
         context.prompt_body = std::wstring(tr(L"Zniknie z biblioteki, kolekcji i wyszukiwania. Trafi do Biblioteka → Co pokazywać → Wykluczone gry")) +
                               L" (" + std::to_wstring(library_state_.excluded_games.size() + 1) + L"), " + tr(L"skąd ją przywrócisz.");
+        context.prompt_danger = true;
+    }
+    if (exit_prompt_ && prompt_kind_ == PromptKind::blocking_games) {
+        context.prompt_question = blocked_action_ == BlockedAction::update ? std::wstring(tr(L"Uruchomione aplikacje blokują aktualizację"))
+                                : blocked_action_ == BlockedAction::steam_install ? std::wstring(tr(L"Uruchomione aplikacje blokują instalację Steam"))
+                                : std::wstring(tr(L"Uruchomione aplikacje blokują zmianę konta"));
+        std::wstring names;
+        for (size_t i = 0; i < blocking_games_.size() && i < 4; ++i) {
+            if (i) names += L", ";
+            names += blocking_games_[i].name;
+            if (blocking_games_[i].frozen) names += std::wstring(L" (") + tr(L"wstrzymana") + L")";
+        }
+        if (blocking_games_.size() > 4) names += L" (+" + std::to_wstring(blocking_games_.size() - 4) + L")";
+        const std::wstring reason = blocked_action_ == BlockedAction::update
+            ? std::wstring(tr(L"Aktualizacja uruchomi Launchme ponownie."))
+            : std::wstring(tr(L"Steam uruchomi się ponownie."));
+        context.prompt_body = std::wstring(tr(L"Wykryte w tle: ")) + names + L"\n" + reason;
+        const bool many = blocking_games_.size() > 1;
+        const bool can_exclude = !blocking_games_.empty() && std::all_of(blocking_games_.begin(), blocking_games_.end(),
+                                                                         [&](const BlockingGame& b) { return !b.frozen && canExclude(b.game); });
+        context.prompt_labels = {
+            std::wstring(many ? tr(L"Zamknij wszystkie i kontynuuj") : tr(L"Zamknij i kontynuuj")),
+            std::wstring(can_exclude ? (many ? tr(L"Wyklucz wszystkie") : tr(L"Wyklucz")) : tr(L"Tylko zamknij")),
+            std::wstring(tr(L"Anuluj"))
+        };
         context.prompt_danger = true;
     }
     if (exit_prompt_ && prompt_kind_ == PromptKind::delete_collection) {
@@ -937,7 +966,7 @@ void Launcher::paint(bool overlay) {
         if (friendsDocked()) {
             const auto dock = desktopDock();
             context.friends_docked = true;
-            context.friends_chat_here = aurelia_active_;
+            context.friends_chat_here = aurelia_active_ && aurelia_authenticated_;
             context.friends_dock_left = dock.left; context.friends_dock_top = dock.top;
             context.friends_dock_right = dock.right; context.friends_dock_bottom = dock.bottom;
         }

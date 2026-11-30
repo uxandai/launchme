@@ -2,6 +2,7 @@
 // resume it later. Resuming or starting one game suspends the others. The list
 // of suspended processes is persisted, so a restart never orphans a game.
 #include "launcher.hpp"
+#include "../platform/text_encoding.hpp"
 #include "../ui/exit_prompt.hpp"
 #include "../ui/settings_view.hpp"
 
@@ -29,17 +30,44 @@ bool Launcher::anyActiveSession() const {
     return std::any_of(game_sessions_.begin(), game_sessions_.end(), [](const auto& entry) { return !entry.second.frozen(); });
 }
 
-// A game that keeps Launchme (or Steam) from restarting: seen running, or suspended in RAM. A session
+// Games that keep Launchme (or Steam) from restarting: seen running, or suspended in RAM. A session
 // only dispatched (a client that never reported its game, a start that failed with unknown telemetry)
 // does not count: it made "Close the game first" appear with nothing running.
-std::optional<std::wstring> Launcher::blockingGame(bool steam_only) const {
+std::vector<Launcher::BlockingGame> Launcher::blockingGames(bool steam_only) const {
+    std::vector<BlockingGame> list;
     for (const auto& [key, session] : game_sessions_) {
         if (!session.running() && !session.frozen()) continue;
         if (steam_only && !key.starts_with("steam:") && !key.starts_with("shortcut:")) continue;
-        auto name = trackedGame(key).name;
-        return name.empty() ? std::wstring(L"?") : name;
+        auto game = trackedGame(key);
+        auto name = game.name.empty() ? std::wstring(L"?") : game.name;
+        list.push_back({key, std::move(game), std::move(name), session.frozen()});
     }
-    return std::nullopt;
+    std::sort(list.begin(), list.end(), [](const BlockingGame& a, const BlockingGame& b) { return a.name < b.name; });
+    return list;
+}
+
+std::optional<std::wstring> Launcher::blockingGame(bool steam_only) const {
+    const auto list = blockingGames(steam_only);
+    return list.empty() ? std::nullopt : std::optional<std::wstring>(list.front().name);
+}
+
+void Launcher::askCloseBlockingGames(BlockedAction action, const Game& switch_game) {
+    const bool steam_only = action != BlockedAction::update;
+    blocking_games_ = blockingGames(steam_only);
+    if (blocking_games_.empty()) return;
+    blocked_action_ = action;
+    blocked_switch_game_ = switch_game;
+    prompt_kind_ = PromptKind::blocking_games;
+    exit_prompt_ = 2; // Anuluj: safe default so accidental Enter never kills a game.
+    std::string names;
+    for (size_t i = 0; i < blocking_games_.size(); ++i) {
+        if (i) names += ", ";
+        names += text_encoding::utf8Lenient(blocking_games_[i].name);
+    }
+    diagnostics::log("info", std::string(action == BlockedAction::update ? "Update" : action == BlockedAction::steam_install ? "Steam install" : "Steam switch") +
+                     " blocked by running game(s): " + names);
+    audio_.context();
+    InvalidateRect(hwnd_, nullptr, FALSE);
 }
 
 bool Launcher::sameTile(const Game& tile, const std::string& key) const {
@@ -486,6 +514,34 @@ void Launcher::exitPromptAccept() {
         const auto game = std::exchange(exclude_game_, Game{});
         if (index == 0) excludeGame(game);
         else if (index == 1 && !hiddenInLauncher(game)) toggleHidden(game);
+        return;
+    }
+    if (prompt_kind_ == PromptKind::blocking_games) {
+        prompt_kind_ = PromptKind::exit;
+        const int index = static_cast<int>(choice); // 0 close all & continue, 1 exclude & continue (or close only), 2 cancel.
+        const auto list = std::exchange(blocking_games_, {});
+        const auto action = blocked_action_;
+        const auto switch_game = std::exchange(blocked_switch_game_, Game{});
+        if (index == 2 || list.empty()) return;
+        const bool steam_only = action != BlockedAction::update;
+        const bool can_exclude = std::all_of(list.begin(), list.end(), [&](const BlockingGame& b) { return !b.frozen && canExclude(b.game); });
+        const auto proceed = [&] {
+            if (blockingGame(steam_only)) return;
+            if (action == BlockedAction::update) updateAction();
+            else if (action == BlockedAction::steam_install) steamInstallAccept();
+            else if (action == BlockedAction::steam_switch && isGame(switch_game)) launchGame(switch_game);
+        };
+        if (index == 0) {
+            for (const auto& item : list) closeGame(item.game);
+            proceed();
+        } else if (index == 1) {
+            if (can_exclude) {
+                for (const auto& item : list) excludeGame(item.game);
+                proceed();
+            } else {
+                for (const auto& item : list) closeGame(item.game);
+            }
+        }
         return;
     }
     if (prompt_kind_ == PromptKind::delete_collection) {

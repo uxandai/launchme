@@ -252,9 +252,16 @@ void Renderer::drawCustomGameEditor() {
     if (layout.artwork) {
         bindCustomPoster();
         const std::array<const wchar_t*, 6> slot_names{tr(L"Kwadrat"), tr(L"Plakat"), tr(L"Kafel poziomy"), tr(L"Tło"), tr(L"Logo"), tr(L"Płyta")};
+        constexpr Item slot_items[6] = {Item::art_cover, Item::art_poster, Item::art_landscape, Item::art_hero, Item::art_logo, Item::art_disc};
         for (int i = 0; i < 6; ++i) {
             const auto r = layout.artSlot(i);
+            const float hv = smoothHover(0x7400u + static_cast<uint32_t>(i),
+                                         context_->custom_editor_hover == slot_items[i] && ui.focus != slot_items[i]);
             card(r);
+            if (hv > 0.003f) {
+                fill(r, gray(1, 0.055f * hv), 16);
+                outline(r, uiAccent(0.65f * hv), 1.5f, 16);
+            }
             const auto preview = D2D1::RectF(r.left + 10, r.top + 10, r.right - 10, r.bottom - 42);
             fill({preview.left, preview.top, preview.right, preview.bottom}, gray(0.025f), 10);
             auto& art = props_art_[static_cast<size_t>(i)];
@@ -263,8 +270,8 @@ void Renderer::drawCustomGameEditor() {
             } else {
                 textLine(tr(L"Brak"), preview.left + 8, (preview.top + preview.bottom) * 0.5f, preview.right - preview.left - 16, body, gray(0.45f), DWRITE_TEXT_ALIGNMENT_CENTER);
             }
-            outline({preview.left, preview.top, preview.right, preview.bottom}, gray(1, 0.08f), 1.0f, 10);
-            textLine(slot_names[static_cast<size_t>(i)], r.left + 12, r.bottom - 21, r.right - r.left - 24, menu_font_.Get(), gray(0.94f), DWRITE_TEXT_ALIGNMENT_CENTER);
+            outline({preview.left, preview.top, preview.right, preview.bottom}, gray(1, 0.08f + 0.14f * hv), 1.0f, 10);
+            textLine(slot_names[static_cast<size_t>(i)], r.left + 12, r.bottom - 21, r.right - r.left - 24, menu_font_.Get(), gray(0.94f + 0.04f * hv), DWRITE_TEXT_ALIGNMENT_CENTER);
         }
         button(layout.artAction(0), tr(L"Kadruj okładkę"));
         button(layout.artAction(1), tr(L"Kadruj tło"));

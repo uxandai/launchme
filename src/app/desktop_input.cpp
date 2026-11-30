@@ -110,6 +110,9 @@ desktop_ui::Hit Launcher::desktopHit(float x, float y) const {
     if (L.viewButton().contains(x, y)) return {Target::view_mode, 0};
     if (L.installedChip().contains(x, y)) return {Target::filters, 0};
     if (L.sizeSlider().contains(x, y)) return {Target::size_slider, 0};
+    const auto& filter_chips = renderer_.desktopFilterChips();
+    for (int i = 0; i < static_cast<int>(filter_chips.size()); ++i)
+        if (filter_chips[static_cast<size_t>(i)].contains(x, y)) return {Target::filter_chip, i};
     if (cards_.empty()) {
         const auto [primary, secondary] = desktopEmptyButtons();
         if (primary && L.emptyButton(0, secondary).contains(x, y)) return {Target::empty_primary, 0};
@@ -531,6 +534,11 @@ std::wstring Launcher::desktopTooltip(const desktop_ui::Hit& hit) const {
     case Target::sort: return tr(L"Sortowanie");
     case Target::view_mode: return tr(L"Widok: plakaty, kwadraty, poziome, lista");
     case Target::filters: return tr(L"Filtry: zainstalowane, tryby gry, nigdy nie grane");
+    case Target::filter_chip: {
+        const auto chips = desktopFilterChips();
+        if (hit.index < 0 || hit.index >= static_cast<int>(chips.size())) return {};
+        return chips[static_cast<size_t>(hit.index)].value == desktop_ui::filter_clear ? tr(L"Wyczyść filtry") : tr(L"Usuń filtr");
+    }
     case Target::size_slider: return tr(L"Rozmiar plakatów (Ctrl+kółko)");
     case Target::pane_favorite:
         return !cards_.empty() && isFavorite(cards_[selected_].game) ? tr(L"Usuń z ulubionych") : tr(L"Dodaj do ulubionych");
@@ -586,6 +594,10 @@ desktop_ui::Rect Launcher::desktopTooltipAnchor(const desktop_ui::Hit& hit) cons
     case Target::sort: return L.sortButton();
     case Target::view_mode: return L.viewButton();
     case Target::filters: return L.installedChip();
+    case Target::filter_chip: {
+        const auto& chips = renderer_.desktopFilterChips();
+        return hit.index >= 0 && hit.index < static_cast<int>(chips.size()) ? chips[static_cast<size_t>(hit.index)] : Rect{};
+    }
     case Target::size_slider: return L.sizeSlider();
     case Target::pane_favorite: return L.paneFavorite(desktop_pane_scroll_);
     case Target::pane_versions: return L.paneVersions(desktop_pane_scroll_);

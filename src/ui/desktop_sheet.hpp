@@ -118,7 +118,7 @@ inline float storePageTop(const Sheet& sheet, bool field, bool state) {
 inline Sheet embedSheet(float width, float height) { Sheet sheet; sheet.width = width; sheet.height = height; sheet.max_width = 1240; sheet.max_height = 900; return sheet; }
 inline Rect embedBody(const Sheet& sheet) { const auto p = sheet.panel(); return {p.left + 1, p.top + sheet_header, p.right - 1, p.bottom - 1}; }
 // Extra hit indices of Szczegóły's buttons (SheetHit::Kind::tile, sub).
-enum class DetailsExtra { artwork, folder, hide, more, properties, shot, similar, viewer, viewer_previous, viewer_next, protondb, hardware, developer, publisher }; // more: "… Więcej", properties: Właściwości gry; shot, similar: index = the item.
+enum class DetailsExtra { artwork, folder, hide, more, properties, shot, similar, viewer, viewer_previous, viewer_next, protondb, hardware, developer, publisher, achievement_filter }; // more: "… Więcej", properties: Właściwości gry; shot, similar: index = the item.
 // Tryb TV's dialogs drawn as desktop dialogs over desktop pages (desktop_dialogs_renderer.cpp).
 enum class DialogKind { none, collections, custom_editor, identify, power_menu, exit_prompt, gog_install, aurelia, bulk_covers, whats_new };
 
@@ -126,10 +126,16 @@ namespace settings_sheet {
 using settings_ui::Control;
 using settings_ui::Row;
 
-inline constexpr float nav_width = 232, nav_row = 36, row_gap = 8, section_gap = 42, pad = 28;
+inline constexpr float nav_width = 236, nav_row = 38, nav_gap = 4, nav_group_gap = 14, row_gap = 10, section_gap = 52, pad = 36;
 inline constexpr float dropdown_row = 32, dropdown_width = 280;
 inline constexpr int dropdown_visible = 10;
 inline constexpr float pad_tile = 196, tile_gap = 12;
+
+// Visual grouping in the left category sidebar: (Appearance..Media) | (Audio..Controllers) | (Plugins..System).
+inline bool navGroupStart(int category) {
+    return category == static_cast<int>(settings_ui::Category::audio) ||
+           category == static_cast<int>(settings_ui::Category::plugins);
+}
 
 // Segoe Fluent / MDL2 glyphs of the categories.
 inline wchar_t categoryGlyph(int category) {
@@ -160,39 +166,57 @@ inline float rowHeight(const Row& row, bool compact, bool focused = true) {
     default:
         if (compact) return 50;
         if (row.dense && !focused) return 46;
-        if (row.lines > 2) return 74 + static_cast<float>(row.lines - 2) * 16; // A longer description (Row::lines).
-        return row.description.empty() ? 56 : 74;
+        if (row.lines > 2) return 72 + static_cast<float>(row.lines - 2) * 16; // A longer description (Row::lines).
+        return row.description.empty() ? 56 : 72;
     }
 }
 inline bool tall(Control control) { return control == Control::layout || control == Control::avatar || settings_ui::tiled(control); }
+// Rows that sit together inside one shared section card with hairline separators between them.
+inline bool groupable(const Row& row) { return !tall(row.control) && row.control != Control::fold && row.indent == 0 && !row.lifted; }
 
 struct Layout : Sheet {
     std::vector<float> tops, heights;
     std::vector<std::wstring> labels; // A heading above the row, or empty.
+    std::vector<uint8_t> join_prev, join_next; // Adjacent rows sharing one section card.
     float content_height = 0;
     bool import_help = false;
     // System's closing logo below its last row (list units, scrolls with the rows), -1 on other pages.
     float footer_top = -1;
-    static constexpr float footer_gap = 40, footer_height = 72, footer_logo = 30;
+    static constexpr float footer_gap = 44, footer_height = 72, footer_logo = 30;
 
     static Layout of(float width, float height, const settings_ui::State& state, const std::vector<Row>& rows, float dock = 0) {
         Layout layout;
         layout.width = width; layout.height = height; layout.dock = dock;
         layout.import_help = state.row() >= 0 && state.row() < static_cast<int>(rows.size()) && rows[state.row()].id == settings_ui::Id::companion_import_folder;
         const bool compact = state.at(settings_ui::Page::drm_games);
-        float y = 0;
+        layout.labels.reserve(rows.size());
         for (size_t i = 0; i < rows.size(); ++i) {
             std::wstring label = rows[i].section;
             if (label.empty() && state.pluginList() && i == 1) label = tr(L"Dostępne pluginy");
-            if (!label.empty()) y += i ? section_gap : section_gap - 12;
             layout.labels.push_back(std::move(label));
+        }
+        layout.join_prev.assign(rows.size(), 0);
+        layout.join_next.assign(rows.size(), 0);
+        if (!compact) {
+            for (size_t i = 1; i < rows.size(); ++i) {
+                if (groupable(rows[i - 1]) && groupable(rows[i]) && layout.labels[i].empty()) {
+                    layout.join_prev[i] = 1;
+                    layout.join_next[i - 1] = 1;
+                }
+            }
+        }
+        float y = 0;
+        for (size_t i = 0; i < rows.size(); ++i) {
+            if (!layout.labels[i].empty()) y += i ? section_gap : section_gap - 12;
             layout.tops.push_back(y);
             const float h = rowHeight(rows[i], compact, state.options && state.row() == static_cast<int>(i));
             layout.heights.push_back(h);
-            // Dense rows sit closer together.
-            y += h + (compact || (rows[i].dense && i + 1 < rows.size() && rows[i + 1].dense && rows[i + 1].section.empty()) ? 4 : row_gap);
+            // Grouped rows touch seamlessly inside one section card; dense/standalone rows keep breathing room.
+            const float gap = layout.join_next[i] ? 0.0f
+                            : (compact || (rows[i].dense && i + 1 < rows.size() && rows[i + 1].dense && rows[i + 1].section.empty()) ? 4.0f : row_gap);
+            y += h + gap;
         }
-        layout.content_height = rows.empty() ? 0 : y + 8;
+        layout.content_height = rows.empty() ? 0 : y + 12;
         if (!rows.empty() && state.category == static_cast<int>(settings_ui::Category::system) && !state.subpage()) {
             layout.footer_top = y + footer_gap;
             layout.content_height = layout.footer_top + footer_height;
@@ -203,9 +227,14 @@ struct Layout : Sheet {
     float footerY(float scroll) const { return listTop() + footer_top + footer_height * 0.5f - scroll; }
 
     float navRight() const { return panel().left + nav_width; }
+    float navTop(int i) const {
+        float y = panel().top + sheet_header + 12;
+        for (int k = 0; k < i; ++k) y += nav_row + nav_gap + (navGroupStart(k + 1) ? nav_group_gap : 0.0f);
+        return y;
+    }
     Rect navRow(int i) const {
         const auto p = panel();
-        const float y = p.top + sheet_header + 8 + static_cast<float>(i) * (nav_row + 2);
+        const float y = navTop(i);
         return {p.left + 12, y, navRight() - 12, y + nav_row};
     }
     int hitNav(float x, float y) const {
@@ -213,10 +242,10 @@ struct Layout : Sheet {
         return -1;
     }
     float contentLeft() const { return navRight() + pad; }
-    static constexpr float content_max = 940; // A docked page in a wide window keeps its rows readable.
+    static constexpr float content_max = 820; // A docked page in a wide window keeps its rows scannable and calm.
     float contentRight() const { return std::min(panel().right - pad, contentLeft() + content_max); }
-    float headingY() const { return panel().top + sheet_header + 24; }
-    float listTop() const { return panel().top + sheet_header + 76; }
+    float headingY() const { return panel().top + sheet_header + 26; }
+    float listTop() const { return panel().top + sheet_header + 84; }
     float listBottom() const { return panel().bottom - 12; }
     float viewHeight() const { return listBottom() - listTop(); }
     float maxScroll() const { return std::max(0.0f, content_height - viewHeight()); }

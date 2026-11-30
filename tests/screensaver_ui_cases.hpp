@@ -146,8 +146,8 @@ int LauncherUiTest::screensaver(HWND window) {
     app.settingsSetLevel(0.5f);
     app.saveSettings();
     if (std::abs(app.settings_.drawer.opacity - 0.49f) > 0.001f || std::abs(loadAppSettings().drawer.opacity - 0.49f) > 0.001f) return 806;
-    // System → "Wygaszacz ekranu": a tile whose page has four rows.
-    const int saver_category = static_cast<int>(settings_ui::Category::system);
+    // Interfejs → "Wygaszacz ekranu": a tile whose page has four rows.
+    const int saver_category = static_cast<int>(settings_ui::Category::appearance);
     app.settings_state_.selectCategory(saver_category);
     app.buildSettingsRows();
     using settings_ui::Id;
@@ -155,7 +155,7 @@ int LauncherUiTest::screensaver(HWND window) {
     const auto saver_row = std::find_if(app.settings_rows_.begin(), app.settings_rows_.end(), [](const auto& row) { return row.id == Id::screensaver; });
     if (saver_row == app.settings_rows_.end() || app.settings_rows_.end() - saver_row < 4) return 807;
     const int base = static_cast<int>(saver_row - app.settings_rows_.begin());
-    if (std::wstring(tr(settings_ui::categories[saver_category].title)) != L"System" || base != 0 ||
+    if (std::wstring(tr(settings_ui::categories[saver_category].title)) != L"Interfejs" || base != 0 ||
         app.settings_rows_[base].id != Id::screensaver || !app.settings_rows_[base].checked ||
         app.settings_rows_[base + 1].id != Id::screensaver_style || app.settings_rows_[base + 1].value != L"Tła gier" || app.settings_rows_[base + 1].choices.size() != 3 ||
         app.settings_rows_[base + 2].id != Id::screensaver_minutes || app.settings_rows_[base + 2].value != L"1 min" || app.settings_rows_[base + 2].choices.size() != 4 ||

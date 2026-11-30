@@ -186,8 +186,8 @@ void Launcher::updateAction() {
     using Phase = UpdateState::Phase;
     if (update_.phase == Phase::checking || update_.phase == Phase::downloading || update_.phase == Phase::installing) return;
     if (!updateAvailable()) { checkForUpdate(true); return; }
-    if (const auto game = blockingGame()) { // It restarts Launchme: not under a running or suspended game.
-        showNotification(NotificationKind::error, std::wstring(tr(L"Najpierw zamknij grę")) + L": " + *game, tr(L"Aktualizacja uruchomi Launchme ponownie."));
+    if (blockingGame()) { // It restarts Launchme: show the blocking list and offer to close or exclude.
+        askCloseBlockingGames(BlockedAction::update);
         return;
     }
     if (update_.phase == Phase::ready && !update_.files.empty()) { installUpdate(); return; }

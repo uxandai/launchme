@@ -18,6 +18,7 @@ struct View {
     std::wstring heading;                              // "Osiągnięcie zdobyte".
     std::wstring name, description;
     std::shared_ptr<const std::vector<uint8_t>> icon;  // Encoded picture; empty: a trophy is drawn.
+    bool rare = false;                                 // Global unlock share < 10%: warm gold highlight.
     float scale = 1;                                   // DIPs to pixels for this screen.
     float slide = 1;                                   // 0 off screen to the right, 1 in place.
     // The screen under the window, blurred and shrunk (BGRA, opaque): drawn stretched over

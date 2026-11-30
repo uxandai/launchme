@@ -37,10 +37,12 @@ void Renderer::drawDesktopMenuPanel(Rect panel, const std::vector<MenuItem>& ite
             continue;
         }
         const bool lit = item.enabled && (i == hover || i == open);
-        if (lit) desktopFill(r, 6, item.danger ? rgb(0.86f, 0.26f, 0.22f, 0.18f) : gray(1, 0.075f));
-        const auto ink = !item.enabled ? gray(0.42f) : item.danger ? palette::danger() : gray(lit ? 0.98f : 0.9f);
+        const uint64_t row_id = 0xD600u + (static_cast<uint64_t>(static_cast<int>(panel.left)) & 0xFFu) * 256u + static_cast<uint64_t>(i);
+        const float hv = smoothHover(row_id, lit);
+        if (hv > 0.005f) desktopFill(r, 6, item.danger ? rgb(0.86f, 0.26f, 0.22f, 0.18f * hv) : gray(1, 0.078f * hv));
+        const auto ink = !item.enabled ? gray(0.42f) : item.danger ? palette::danger() : gray(0.90f + 0.08f * hv);
         if (item.checked) desktopGlyph(glyph::check, r.left + 16, cy, 12, item.enabled ? uiAccent() : gray(0.42f));
-        else if (item.icon) desktopGlyph(item.icon, r.left + 16, cy, 14, !item.enabled ? gray(0.38f) : item.danger ? palette::danger() : gray(lit ? 0.92f : 0.7f));
+        else if (item.icon) desktopGlyph(item.icon, r.left + 16, cy, 14, !item.enabled ? gray(0.38f) : item.danger ? palette::danger() : gray(0.70f + 0.22f * hv));
         float right = r.right - 10;
         if (item.submenu) { desktopGlyph(glyph::chevron_right, r.right - 14, cy, 9, gray(item.enabled ? 0.7f : 0.38f)); right -= 18; }
         if (!item.shortcut.empty()) {
@@ -124,7 +126,7 @@ void Renderer::drawDesktopDownloads(const Layout& layout, const View& view) {
     float summary_right = right;
     if (view.downloads_clearable) { // Wyczyść listę: what is not moving.
         const auto clear = layout.popoverClear(rows, anchor);
-        desktopButton(clear, 0, view.hover.target == Target::popover_clear ? 1.0f : 0.0f, view.pressed.target == Target::popover_clear, true, 0, tr(L"Wyczyść listę"));
+        desktopButton(clear, 0, smoothHover(0xD680, view.hover.target == Target::popover_clear), view.pressed.target == Target::popover_clear, true, 0, tr(L"Wyczyść listę"));
         summary_right = clear.left - 10;
     }
     if (!summary.empty()) {
@@ -144,7 +146,8 @@ void Renderer::drawDesktopDownloads(const Layout& layout, const View& view) {
         const auto& row = view.download_rows[static_cast<size_t>(i)];
         const auto r = layout.popoverRow(i, rows, anchor);
         const bool hover = view.hover == Hit{Target::popover_row, i} || view.hover == Hit{Target::popover_action, i};
-        if (hover) desktopFill(r, 8, gray(1, 0.06f));
+        const float row_hv = smoothHover(0xD690u + static_cast<uint64_t>(i), hover);
+        if (row_hv > 0.005f) desktopFill(r, 8, gray(1, 0.06f * row_hv));
         const float x = r.left + 12, w = r.right - 12 - x;
         const std::wstring name = i < static_cast<int>(view.download_names.size()) ? view.download_names[static_cast<size_t>(i)] : row.store;
         // The ring: its share, or a turning segment while none is known; paused: still.
@@ -159,7 +162,7 @@ void Renderer::drawDesktopDownloads(const Layout& layout, const View& view) {
         if (hover && static_cast<size_t>(i) < view.download_actions.size()) { // Its own button in place of the share.
             const auto action = Layout::popoverAction(r);
             const Hit hit{Target::popover_action, i};
-            desktopButton(action, 1, view.hover == hit ? 1.0f : 0.0f, view.pressed == hit, true, 0, view.download_actions[static_cast<size_t>(i)]);
+            desktopButton(action, 1, smoothHover(0xD6A0u + static_cast<uint64_t>(i), view.hover == hit), view.pressed == hit, true, 0, view.download_actions[static_cast<size_t>(i)]);
             meta_right = action.left - 8;
         } else if (row.fraction) {
             const auto percent = std::to_wstring(static_cast<int>(std::lround(*row.fraction * 100))) + L"%";
@@ -173,8 +176,7 @@ void Renderer::drawDesktopDownloads(const Layout& layout, const View& view) {
         textLine(meta, text_left, cy + 10, x + w - text_left, desktop_small_font_.Get(), palette::muted());
     }
     const auto all = layout.popoverAll(rows, anchor);
-    const bool all_hover = view.hover.target == Target::popover_all;
-    desktopButton(all, 1, all_hover ? 1.0f : 0.0f, view.pressed.target == Target::popover_all, true, 0, tr(L"Otwórz Pobierania"));
+    desktopButton(all, 1, smoothHover(0xD681, view.hover.target == Target::popover_all), view.pressed.target == Target::popover_all, true, 0, tr(L"Otwórz Pobierania"));
 }
 
 // ---- Dragging, tooltips ----------------------------------------------------------------------
@@ -332,9 +334,10 @@ void Renderer::drawDesktopQuick(const View& view) {
     for (int i = 0; i < static_cast<int>(quick.items.size()) && i < quick_rows; ++i) {
         const auto& item = quick.items[static_cast<size_t>(i)];
         const auto r = layout.row(i);
-        const bool selected = i == quick.selected, hover = i == quick.hover;
+        const bool selected = i == quick.selected;
+        const float hv = smoothHover(0xD6C0u + static_cast<uint64_t>(i), !selected && i == quick.hover);
         if (selected) desktopFill(r, 8, uiAccent(0.2f));
-        else if (hover) desktopFill(r, 8, gray(1, 0.05f));
+        else if (hv > 0.005f) desktopFill(r, 8, gray(1, 0.055f * hv));
         const float rcy = (r.top + r.bottom) * 0.5f;
         const auto ink = selected ? palette::text() : gray(0.78f);
         if (!desktopBrand(item.brand, r.left + 22, rcy, 16, ink)) desktopGlyph(item.icon ? item.icon : glyph::game, r.left + 22, rcy, 15, ink);

@@ -80,6 +80,9 @@ struct Game {
     // Steam Family Sharing: borrowed from another member of the account's Steam Family (Aurelia's
     // list); it installs and starts through the Steam client, which authorises the licence.
     bool family_shared = false;
+    // Steam game found installed on disk (local manifest, e.g. Hubcap) that is not in Aurelia's
+    // owned/shared list: stays playable and always launches through the Steam client.
+    bool steam_client_only = false;
     // EGS account metadata and installations managed by Launchme/Legendary.
     std::string epic_namespace, epic_catalog, epic_partner;
     // The store's own art (https on its CDN): the tall box art, the wide one and the logo; empty when

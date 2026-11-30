@@ -245,6 +245,11 @@ void Launcher::desktopPageActivate(const SheetHit& hit, bool double_click) {
                     back();
                     desktopFilterStudio(studio, dev ? studios::Role::developer : studios::Role::publisher);
                 }
+            } else if (hit.sub == static_cast<int>(DetailsExtra::achievement_filter)) {
+                if (hit.index >= 0 && hit.index < achievements_ui::filter_count) {
+                    setAchievementFilter(static_cast<achievements_ui::Filter>(hit.index));
+                    desktop_sheet_scroll_ = 0;
+                }
             } else if (hit.sub == static_cast<int>(DetailsExtra::artwork)) openArtworkBrowser(game);
             else if (hit.sub == static_cast<int>(DetailsExtra::folder)) {
                 if (const auto folder = gameFolder(game); !folder.empty() && execute_(hwnd_, GameAction{folder.wstring(), {}, {}, ActionKind::open_client}) <= 32)

@@ -464,5 +464,57 @@ int main(int argc, char** argv) {
         const auto again = std::find_if(downloading.visible.begin(), downloading.visible.end(), [](const Game& game) { return game.app_id == 4115450; });
         if (again == downloading.visible.end() || again->preloaded || again->installation.phase != InstallPhase::downloading) return 31;
     }
+    // Background Steam utilities (Wallpaper Engine, Lossless Scaling) and non-game appinfo.vdf entries
+    // (Application / Tool) are excluded from the installed library so they never block updates or installs.
+    {
+        if (!steamTool(Game{431960, L"Wallpaper Engine"}) || !steamTool(Game{993090, L"Lossless Scaling"}) ||
+            steamTool(Game{620, L"Portal 2"})) return 32;
+        const fs::path tools = fs::temp_directory_path() / "launchme-steam-tools-test";
+        fs::remove_all(tools);
+        fs::create_directories(tools / "steamapps");
+        fs::create_directories(tools / "config");
+        fs::create_directories(tools / "appcache");
+        { std::ofstream out(tools / "config" / "loginusers.vdf");
+          out << "\"users\"\n{\n\"76561198000000042\"\n{\n\"AutoLogin\" \"1\"\n\"timestamp\" \"100\"\n}\n}\n"; }
+        const auto writeManifest = [&](uint32_t id, const char* name) {
+            std::ofstream out(tools / "steamapps" / ("appmanifest_" + std::to_string(id) + ".acf"));
+            out << "\"AppState\"\n{\n\"appid\" \"" << id << "\"\n\"name\" \"" << name << "\"\n\"StateFlags\" \"4\"\n\"SizeOnDisk\" \"1024\"\n}\n";
+        };
+        writeManifest(620, "Portal 2");
+        writeManifest(431960, "Wallpaper Engine");
+        writeManifest(999001, "Some Overlay Utility"); // Unknown AppID, type Application in appinfo.vdf.
+        writeManifest(999002, "Some Dedicated Server"); // Unknown AppID, type Tool in appinfo.vdf.
+        // Build a minimal v27 appinfo.vdf with types for 620 (Game), 999001 (Application) and 999002 (Tool).
+        std::vector<uint8_t> vdf;
+        const auto pushU32 = [&](uint32_t v) { for (int b = 0; b < 4; ++b) vdf.push_back(static_cast<uint8_t>((v >> (b * 8)) & 0xFF)); };
+        const auto pushStr = [&](std::vector<uint8_t>& buf, std::string_view s) { buf.insert(buf.end(), s.begin(), s.end()); buf.push_back(0); };
+        const auto pushApp = [&](uint32_t id, std::string_view name, std::string_view type) {
+            std::vector<uint8_t> kv;
+            kv.push_back(0x00); pushStr(kv, "appinfo");
+            kv.push_back(0x00); pushStr(kv, "common");
+            kv.push_back(0x01); pushStr(kv, "name"); pushStr(kv, name);
+            kv.push_back(0x01); pushStr(kv, "type"); pushStr(kv, type);
+            kv.push_back(0x08);
+            kv.push_back(0x08);
+            kv.push_back(0x08);
+            pushU32(id);
+            pushU32(static_cast<uint32_t>(40 + kv.size()));
+            vdf.insert(vdf.end(), 40, 0);
+            vdf.insert(vdf.end(), kv.begin(), kv.end());
+        };
+        pushU32(0x07564427u); pushU32(1u);
+        pushApp(620, "Portal 2", "Game");
+        pushApp(999001, "Some Overlay Utility", "Application");
+        pushApp(999002, "Some Dedicated Server", "Tool");
+        pushU32(0u);
+        { std::ofstream out(tools / "appcache" / "appinfo.vdf", std::ios::binary);
+          out.write(reinterpret_cast<const char*>(vdf.data()), static_cast<std::streamsize>(vdf.size())); }
+        const auto scanned = scanSteamLibrary(tools);
+        fs::remove_all(tools);
+        if (scanned.visible.size() != 1 || scanned.visible[0].app_id != 620) {
+            std::cerr << "Expected only Portal 2 after filtering Steam tools and applications\n";
+            return 33;
+        }
+    }
     return 0;
 }

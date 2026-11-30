@@ -1056,12 +1056,58 @@ void Launcher::noteFastScroll() {
 }
 std::wstring Launcher::scrollLetter() const {
     if (cards_.empty() || screen_ != ScreenMode::library || library_controls_.options.order != library_view::Order::alphabetical) return {};
-    for (const wchar_t ch : cards_[selected_].game.name) {
-        if (!IsCharAlphaNumericW(ch)) continue;
-        if (ch >= L'0' && ch <= L'9') return L"#";
-        wchar_t upper[2]{ch, 0};
-        CharUpperBuffW(upper, 1);
-        return std::wstring(1, upper[0]);
+    const auto initial = [](const std::wstring& name) -> std::wstring {
+        for (const wchar_t ch : name) {
+            if (!IsCharAlphaNumericW(ch)) continue;
+            if (ch >= L'0' && ch <= L'9') return L"#";
+            wchar_t upper[2]{ch, 0};
+            CharUpperBuffW(upper, 1);
+            return std::wstring(1, upper[0]);
+        }
+        return L"#";
+    };
+    return initial(cards_[selected_].game.name);
+}
+
+bool Launcher::jumpLibraryLetter(int direction) {
+    if (!direction || cards_.size() < 2 || screen_ != ScreenMode::library ||
+        library_controls_.options.order != library_view::Order::alphabetical ||
+        library_controls_.open() || library_controls_.search || menu_open_ || friends_open_ || pending_launch_) return false;
+    const auto initial = [](const std::wstring& name) -> std::wstring {
+        for (const wchar_t ch : name) {
+            if (!IsCharAlphaNumericW(ch)) continue;
+            if (ch >= L'0' && ch <= L'9') return L"#";
+            wchar_t upper[2]{ch, 0};
+            CharUpperBuffW(upper, 1);
+            return std::wstring(1, upper[0]);
+        }
+        return L"#";
+    };
+    const auto current = initial(cards_[selected_].game.name);
+    size_t target = selected_;
+    if (direction > 0) {
+        for (size_t i = selected_ + 1; i < cards_.size(); ++i) {
+            if (initial(cards_[i].game.name) != current) { target = i; break; }
+        }
+    } else {
+        // First jump to the start of the current letter if we are inside it; otherwise jump to the start of the previous letter.
+        size_t first_current = selected_;
+        while (first_current > 0 && initial(cards_[first_current - 1].game.name) == current) --first_current;
+        if (first_current < selected_) target = first_current;
+        else if (first_current > 0) {
+            const auto prev = initial(cards_[first_current - 1].game.name);
+            target = first_current - 1;
+            while (target > 0 && initial(cards_[target - 1].game.name) == prev) --target;
+        }
     }
-    return L"#";
+    if (target == selected_) { navigationBoundary(); return true; }
+    library_controls_.focus = library_controls_.action = -1;
+    focusCard(target, false);
+    const auto now = std::chrono::steady_clock::now();
+    fast_scroll_started_ = now - std::chrono::milliseconds(1000);
+    fast_scroll_at_ = now;
+    fast_scroll_alpha_ = 1.0f;
+    audio_.navigate();
+    InvalidateRect(hwnd_, nullptr, FALSE);
+    return true;
 }

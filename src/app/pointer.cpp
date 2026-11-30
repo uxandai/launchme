@@ -473,7 +473,7 @@ bool Launcher::hoverButton(float mouse_x, float mouse_y) const {
     if (achievementsOpen()) {
         const achievements_ui::Layout layout{view.width, view.height};
         if (achievements_.card) return layout.cardBack().contains(x, y);
-        return layout.back().contains(x, y) || layout.hit(x, y, achievements_.items.size(), achievements_.scroll) >= 0; // A row opens its card.
+        return layout.back().contains(x, y) || layout.hitFilter(x, y) >= 0 || layout.hit(x, y, achievements_.items.size(), achievements_.scroll) >= 0; // A row opens its card.
     }
     if (screen_ == ScreenMode::details && !menu_open_) {
         if (psfive_shot_view_ || details_text_view_ || details_card_modal_) return true;
@@ -625,12 +625,58 @@ void Launcher::mouseMove(float mouse_x, float mouse_y) {
     psfiveHover(mouse_x / renderer_.viewport().scale, mouse_y / renderer_.viewport().scale);
     {
         const auto view = renderer_.viewport();
+        const float vx = mouse_x / view.scale, vy = mouse_y / view.scale;
         const int next_detail_hover =
             (screen_ == ScreenMode::details && !menu_open_ && !desktop_mode_ && !achievementsOpen() && !psfive_shot_view_ && !details_text_view_ && !details_card_modal_ &&
              !friends_open_ && topModal() == Modal::none && !cards_.empty())
-                ? detailsLayout().hit(detailsActions(), mouse_x / view.scale, mouse_y / view.scale)
+                ? detailsLayout().hit(detailsActions(), vx, vy)
                 : -3;
         if (detail_hover_ != next_detail_hover) { detail_hover_ = next_detail_hover; InvalidateRect(hwnd_, nullptr, FALSE); }
+
+        const auto next_editor_hover =
+            (topModal() == Modal::custom_editor && !desktop_mode_ && !custom_editor_.dropdown.open)
+                ? custom_game_ui::Layout::of(custom_editor_, view.width, view.height).hit(vx, vy, custom_editor_.editing())
+                : std::nullopt;
+        if (custom_editor_hover_ != next_editor_hover) { custom_editor_hover_ = next_editor_hover; InvalidateRect(hwnd_, nullptr, FALSE); }
+
+        const int next_artwork_hover =
+            (artworkOpen() && !desktop_mode_ && !artwork_state_.local_open && !artwork_state_.provider_open && !artwork_state_.results_mode && topModal() == Modal::none)
+                ? artwork_state_.layout(view.width, view.height).hit(vx, vy, artwork_state_.assets.size(), artwork_state_.scroll)
+                : -1;
+        if (artwork_hover_cell_ != next_artwork_hover) { artwork_hover_cell_ = next_artwork_hover; InvalidateRect(hwnd_, nullptr, FALSE); }
+
+        int next_crop_hover = -2;
+        if (cropOpen() && topModal() == Modal::none) {
+            const auto cl = cropLayout();
+            if (cl.back().contains(vx, vy)) next_crop_hover = -1;
+            else if (!crop_state_.loading && crop_state_.error.empty()) {
+                if (cl.button(0).contains(vx, vy)) next_crop_hover = 0;
+                else if (cl.button(1).contains(vx, vy)) next_crop_hover = 1;
+            }
+        }
+        if (crop_hover_ != next_crop_hover) { crop_hover_ = next_crop_hover; InvalidateRect(hwnd_, nullptr, FALSE); }
+
+        int next_dl_hover = -2;
+        if (downloadsOpen() && !desktop_mode_ && !friends_open_ && topModal() == Modal::none) {
+            const downloads_ui::Layout dl{view.width, view.height};
+            if (dl.back().contains(vx, vy)) next_dl_hover = -1;
+            else next_dl_hover = dl.hit(vx, vy, static_cast<int>(downloads_state_.rows.size()), downloads_state_.scroll);
+            if (next_dl_hover < -1) next_dl_hover = -2;
+        }
+        if (downloads_hover_ != next_dl_hover) { downloads_hover_ = next_dl_hover; InvalidateRect(hwnd_, nullptr, FALSE); }
+
+        if (achievementsOpen() && !desktop_mode_ && topModal() == Modal::none) {
+            const achievements_ui::Layout al{view.width, view.height};
+            const bool hb = !achievements_.card && al.back().contains(vx, vy);
+            const int hf = !achievements_.card ? al.hitFilter(vx, vy) : -1;
+            const int hr = !achievements_.card ? al.hit(vx, vy, achievements_.items.size(), achievements_.scroll) : -1;
+            if (achievements_.hover_back != hb || achievements_.hover_filter != hf || achievements_.hover_row != hr) {
+                achievements_.hover_back = hb; achievements_.hover_filter = hf; achievements_.hover_row = hr;
+                InvalidateRect(hwnd_, nullptr, FALSE);
+            }
+        } else if (achievements_.hover_back || achievements_.hover_filter >= 0 || achievements_.hover_row >= 0) {
+            achievements_.hover_back = false; achievements_.hover_filter = -1; achievements_.hover_row = -1;
+        }
     }
     if (tour_.open && !exit_prompt_) { const auto view = renderer_.viewport(); tourHover(mouse_x / view.scale, mouse_y / view.scale); return; }
     if (fileBrowserOpen()) { const auto view = renderer_.viewport(); fileBrowserHover(mouse_x / view.scale, mouse_y / view.scale); return; }
@@ -681,10 +727,17 @@ void Launcher::mouseLeave() {
     if (glance_hover_) { glance_hover_ = false; InvalidateRect(hwnd_, nullptr, FALSE); }
     if (companion_.hover || companion_.chat.hover != companion_ui::no_hit) { companion_.hover = false; companion_.chat.hover = companion_ui::no_hit; InvalidateRect(hwnd_, nullptr, FALSE); }
     psfive_more_hover_ = false;
-    if (psfive_top_hover_ || psfive_details_hover_section_ >= 0 || detail_hover_ != -3) {
+    if (psfive_top_hover_ || psfive_details_hover_section_ >= 0 || detail_hover_ != -3 ||
+        artwork_hover_cell_ >= 0 || crop_hover_ != -2 || downloads_hover_ != -2 || custom_editor_hover_.has_value() ||
+        achievements_.hover_back || achievements_.hover_filter >= 0 || achievements_.hover_row >= 0) {
         psfive_top_hover_ = false;
         psfive_details_hover_section_ = psfive_details_hover_index_ = -1;
         detail_hover_ = -3;
+        artwork_hover_cell_ = -1;
+        crop_hover_ = -2;
+        downloads_hover_ = -2;
+        custom_editor_hover_.reset();
+        achievements_.hover_back = false; achievements_.hover_filter = -1; achievements_.hover_row = -1;
         InvalidateRect(hwnd_, nullptr, FALSE);
     }
     if (tour_.open) tourHover(-1e6f, -1e6f);

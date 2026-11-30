@@ -98,17 +98,17 @@ void Renderer::drawDesktopSheetFrame(const Sheet& sheet, const SheetView& view, 
         float title_left = p.left + 24;
         if (back) {
             const auto b = sheet.back();
-            const bool hover = view.hover.kind == SheetHit::Kind::back;
-            if (hover) desktopFill(b, 8, gray(1, 0.08f));
-            desktopGlyph(0xE72B, (b.left + b.right) * 0.5f, middle(b), 14, gray(hover ? 0.98f : 0.8f));
+            const float bh = smoothHover(0x7500u, view.hover.kind == SheetHit::Kind::back);
+            if (bh > 0.003f) desktopFill(b, 8, gray(1, 0.08f * bh));
+            desktopGlyph(0xE72B, (b.left + b.right) * 0.5f, middle(b), 14, gray(0.80f + 0.18f * bh));
             title_left = b.right + 10;
         }
         textLine(title, title_left, middle(h), std::max(80.0f, p.right - title_left - (show_close ? 80.0f : 28.0f)), desktop_title_font_.Get(), palette::text());
         if (show_close) {
             const auto c = sheet.close();
-            const bool close_hover = view.hover.kind == SheetHit::Kind::close;
-            if (close_hover) desktopFill(c, 8, gray(1, 0.08f));
-            desktopGlyph(glyph::close, (c.left + c.right) * 0.5f, middle(c), 12, gray(close_hover ? 0.98f : 0.75f));
+            const float ch = smoothHover(0x7501u, view.hover.kind == SheetHit::Kind::close);
+            if (ch > 0.003f) desktopFill(c, 8, gray(1, 0.08f * ch));
+            desktopGlyph(glyph::close, (c.left + c.right) * 0.5f, middle(c), 12, gray(0.75f + 0.23f * ch));
         }
         return;
     }
@@ -136,17 +136,17 @@ void Renderer::drawDesktopSheetFrame(const Sheet& sheet, const SheetView& view, 
     float title_left = p.left + 24;
     if (back) {
         const auto b = sheet.back();
-        const bool hover = view.hover.kind == SheetHit::Kind::back;
-        if (hover) desktopFill(b, 8, gray(1, 0.08f));
-        desktopGlyph(0xE72B, (b.left + b.right) * 0.5f, middle(b), 14, gray(hover ? 0.98f : 0.8f));
+        const float bh = smoothHover(0x7502u, view.hover.kind == SheetHit::Kind::back);
+        if (bh > 0.003f) desktopFill(b, 8, gray(1, 0.08f * bh));
+        desktopGlyph(0xE72B, (b.left + b.right) * 0.5f, middle(b), 14, gray(0.80f + 0.18f * bh));
         title_left = b.right + 10;
     }
     textLine(title, title_left, middle(h), std::max(80.0f, p.right - title_left - (show_close ? 80.0f : 28.0f)), desktop_title_font_.Get(), palette::text());
     if (show_close) {
         const auto c = sheet.close();
-        const bool close_hover = view.hover.kind == SheetHit::Kind::close;
-        if (close_hover) desktopFill(c, 8, gray(1, 0.08f));
-        desktopGlyph(glyph::close, (c.left + c.right) * 0.5f, middle(c), 12, gray(close_hover ? 0.98f : 0.75f));
+        const float ch = smoothHover(0x7503u, view.hover.kind == SheetHit::Kind::close);
+        if (ch > 0.003f) desktopFill(c, 8, gray(1, 0.08f * ch));
+        desktopGlyph(glyph::close, (c.left + c.right) * 0.5f, middle(c), 12, gray(0.75f + 0.23f * ch));
     }
 }
 
@@ -205,30 +205,39 @@ void Renderer::drawDesktopSettings() {
                  hover ? palette::dangerStrong() : palette::danger(), DWRITE_TEXT_ALIGNMENT_TRAILING);
     } else if (!state.at(settings_ui::Page::settings_search)) {
         const auto sbtn = L.searchButton();
-        const bool hover = view.hover.kind == Kind::search;
+        const float sh = smoothHover(0x7504u, view.hover.kind == Kind::search);
         const bool pressed = view.pressed.kind == Kind::search;
-        desktopFill(sbtn, 8, gray(1, pressed ? 0.11f : hover ? 0.075f : 0.045f));
-        desktopStroke(sbtn, 8, gray(1, hover ? 0.16f : 0.09f));
+        desktopFill(sbtn, 8, gray(1, pressed ? 0.11f : 0.045f + 0.03f * sh));
+        desktopStroke(sbtn, 8, gray(1, 0.09f + 0.07f * sh));
         desktopGlyph(glyph::search, sbtn.left + 16, middle(sbtn), 12, palette::muted());
         textLine(tr(L"Szukaj ustawień…"), sbtn.left + 32, middle(sbtn), sbtn.right - sbtn.left - 88, desktop_small_font_.Get(), palette::muted());
         const Rect cap{sbtn.right - 52, middle(sbtn) - 9, sbtn.right - 8, middle(sbtn) + 9};
         desktopStroke(cap, 4, gray(1, 0.14f));
         textLine(L"Ctrl+F", cap.left, middle(sbtn), cap.right - cap.left, desktop_label_font_.Get(), palette::muted(), DWRITE_TEXT_ALIGNMENT_CENTER);
     }
-    // Categories: the active pill and its left bar glide on a spring.
+    // Categories: the active pill and its left bar glide on a spring across group gaps.
     brush(gray(1, 0.06f));
     target_->FillRectangle(D2D1::RectF(L.navRight(), p.top + sheet_header, L.navRight() + 1, p.bottom - 1), solid_.Get());
     {
-        const float nav = view.nav_glide.value_or(static_cast<float>(category));
-        const float ay = p.top + sheet_header + 8 + nav * (settings_sheet::nav_row + 2);
+        const int max_cat = static_cast<int>(settings_ui::categories.size()) - 1;
+        const float nav = std::clamp(view.nav_glide.value_or(static_cast<float>(category)), 0.0f, static_cast<float>(max_cat));
+        const int lo = static_cast<int>(std::floor(nav));
+        const int hi = std::min(max_cat, lo + 1);
+        const float ay = std::lerp(L.navTop(lo), L.navTop(hi), nav - static_cast<float>(lo));
         const Rect active_rect{p.left + 12, ay, L.navRight() - 12, ay + settings_sheet::nav_row};
         desktopFill(active_rect, 8, gray(1, 0.085f));
         desktopFill({active_rect.left, active_rect.top + 9, active_rect.left + 3, active_rect.bottom - 9}, 1.5f, uiAccent(0.95f));
     }
     for (int i = 0; i < static_cast<int>(settings_ui::categories.size()); ++i) {
         const auto r = L.navRow(i);
-        const bool active = category == i, hover = view.hover == SheetHit{Kind::nav, i};
-        if (!active && hover) desktopFill(r, 8, gray(1, 0.045f));
+        if (settings_sheet::navGroupStart(i)) {
+            const float div_y = r.top - (settings_sheet::nav_group_gap + settings_sheet::nav_gap) * 0.5f;
+            brush(gray(1, 0.065f));
+            target_->FillRectangle(D2D1::RectF(p.left + 20, div_y, L.navRight() - 20, div_y + 1), solid_.Get());
+        }
+        const bool active = category == i;
+        const float nh = smoothHover(0x7510u + static_cast<uint32_t>(i), !active && view.hover == SheetHit{Kind::nav, i});
+        if (nh > 0.003f) desktopFill(r, 8, gray(1, 0.048f * nh));
         const float cy = middle(r);
         if (i == static_cast<int>(settings_ui::Category::emulation)) { // Tryb TV's cartridge, at the glyphs' size.
             D2D1_MATRIX_3X2_F base{};
@@ -246,40 +255,71 @@ void Renderer::drawDesktopSettings() {
     textLine(page_title, left, L.headingY(), right - left, desktop_heading_font_.Get(), palette::text());
     if (!subpage && *settings_ui::categories[category].description)
         textLine(tr(settings_ui::categories[category].description), left, L.headingY() + 26, right - left, desktop_small_font_.Get(), palette::muted());
-    // Rows.
+    // Rows: contiguous groupable rows share one rounded section card with thin hairline separators.
     const float s = view.scroll, top = L.listTop(), bottom = L.listBottom();
     // At rest the first section's label sits above the list; scrolled, nothing passes under the heading.
-    target_->PushAxisAlignedClip(D2D1::RectF(left - 4, s > 2 ? top - 4 : top - 30, right + 4, bottom), D2D1_ANTIALIAS_MODE_PER_PRIMITIVE);
+    target_->PushAxisAlignedClip(D2D1::RectF(left - 4, s > 2 ? top - 4 : top - 34, right + 4, bottom), D2D1_ANTIALIAS_MODE_PER_PRIMITIVE);
     const bool picking = state.editing && !rows.empty() && state.row() < static_cast<int>(rows.size()) && rows[static_cast<size_t>(state.row())].picker();
+    // First pass: draw enclosing cards for grouped row runs so borders wrap cleanly around the whole section.
+    for (int i = 0; i < static_cast<int>(rows.size()) && i < L.count(); ++i) {
+        const size_t ui = static_cast<size_t>(i);
+        if (L.join_prev[ui] || (!L.join_next[ui])) continue;
+        int end = i;
+        while (end + 1 < static_cast<int>(rows.size()) && end + 1 < L.count() && L.join_next[static_cast<size_t>(end)]) ++end;
+        const Rect group{L.row(i, s).left, L.row(i, s).top, L.row(i, s).right, L.row(end, s).bottom};
+        if (group.bottom < top - 40 || group.top > bottom) { i = end; continue; }
+        desktopFill(group, 12, gray(1, 0.032f));
+        desktopStroke(group, 12, gray(1, 0.065f));
+        i = end;
+    }
     for (int i = 0; i < static_cast<int>(rows.size()) && i < L.count(); ++i) {
         const auto& item = rows[static_cast<size_t>(i)];
         auto r = L.row(i, s);
         if (r.bottom < top - 40 || r.top > bottom) continue;
         if (!L.labels[static_cast<size_t>(i)].empty())
-            textLine(upper(L.labels[static_cast<size_t>(i)]), r.left + 2, r.top - 15, right - left, desktop_label_font_.Get(), gray(0.52f));
+            textLine(upper(L.labels[static_cast<size_t>(i)]), r.left + 4, r.top - 18, right - left, desktop_label_font_.Get(), gray(0.56f));
         const bool selected = state.options && state.row() == i;
         const bool hover_row = view.hover.index == i && view.hover.kind != Kind::nav && view.hover.kind != Kind::none;
-        const auto hovered = [&](Kind kind, int sub = -1) { return view.hover == SheetHit{kind, i, sub} ? 1.0f : 0.0f; };
+        const float row_hv = smoothHover(0x7600u + static_cast<uint32_t>(i), hover_row);
+        const auto hovered = [&](Kind kind, int sub = -1) {
+            const uint32_t key = 0x7700u + (static_cast<uint32_t>(i) << 8) + (static_cast<uint32_t>(kind) << 4) + static_cast<uint32_t>((sub + 2) & 0xFu);
+            return smoothHover(key, view.hover == SheetHit{kind, i, sub});
+        };
         const bool tall = settings_sheet::tall(item.control);
+        const bool in_group = L.join_prev[static_cast<size_t>(i)] || L.join_next[static_cast<size_t>(i)];
         // An open accordion section's rows sit inset under its heading, joined by a thin line.
         if (item.indent > 0) {
             desktopFill({r.left + 9, r.top - settings_sheet::row_gap, r.left + 11, r.bottom}, 1, gray(1, 0.07f));
             r.left += 24.0f * static_cast<float>(item.indent);
         }
         const bool fold = item.control == Control::fold;
-        desktopFill(r, 10, gray(1, fold ? (hover_row ? 0.085f : 0.06f) : hover_row && !tall ? 0.05f : 0.03f));
-        desktopStroke(r, 10, gray(1, fold ? 0.07f : 0.045f));
-        if (selected && view.keyboard && !picking && item.control != Control::avatar) desktopFocusRing(r, 10);
-        if (selected && state.editing && item.control == Control::slider) desktopStroke(r, 10, uiAccent(0.8f), 1.5f);
-        if (item.lifted) { // Being moved: a soft glow, then the accent frame.
-            for (int ring = 3; ring >= 1; --ring) {
-                const float spread = 2.5f * static_cast<float>(ring);
-                desktopStroke({r.left - spread, r.top - spread, r.right + spread, r.bottom + spread}, 10 + spread, uiAccent(0.09f * (4 - ring) / 3.0f), 4.0f);
+        if (in_group) {
+            if (row_hv > 0.003f)
+                desktopFill({r.left + 5, r.top + 4, r.right - 5, r.bottom - 4}, 8, gray(1, 0.042f * row_hv));
+            if (L.join_next[static_cast<size_t>(i)]) {
+                brush(gray(1, 0.055f));
+                target_->FillRectangle(D2D1::RectF(r.left + 18, r.bottom - 0.5f, r.right - 18, r.bottom + 0.5f), solid_.Get());
             }
-            desktopFill(r, 10, uiAccent(0.10f)); desktopStroke(r, 10, uiAccent(), 2.5f);
-        } else if (selected && context_->settings_hold > 0) // Enter held: the frame charges up to the lift.
-            desktopStroke(r, 10, uiAccent(context_->settings_hold), 1.0f + 1.5f * context_->settings_hold);
-        float text_left = r.left + 16;
+            const Rect focus_box{r.left + 3, r.top + 3, r.right - 3, r.bottom - 3};
+            if (selected && view.keyboard && !picking && item.control != Control::avatar) desktopFocusRing(focus_box, 9);
+            if (selected && state.editing && item.control == Control::slider) desktopStroke(focus_box, 9, uiAccent(0.8f), 1.5f);
+            if (selected && context_->settings_hold > 0)
+                desktopStroke(focus_box, 9, uiAccent(context_->settings_hold), 1.0f + 1.5f * context_->settings_hold);
+        } else {
+            desktopFill(r, 12, gray(1, fold ? 0.058f + 0.025f * row_hv : 0.032f + (tall ? 0.0f : 0.022f * row_hv)));
+            desktopStroke(r, 12, gray(1, fold ? 0.075f + 0.05f * row_hv : 0.065f + (tall ? 0.0f : 0.04f * row_hv)));
+            if (selected && view.keyboard && !picking && item.control != Control::avatar) desktopFocusRing(r, 12);
+            if (selected && state.editing && item.control == Control::slider) desktopStroke(r, 12, uiAccent(0.8f), 1.5f);
+            if (item.lifted) { // Being moved: a soft glow, then the accent frame.
+                for (int ring = 3; ring >= 1; --ring) {
+                    const float spread = 2.5f * static_cast<float>(ring);
+                    desktopStroke({r.left - spread, r.top - spread, r.right + spread, r.bottom + spread}, 12 + spread, uiAccent(0.09f * (4 - ring) / 3.0f), 4.0f);
+                }
+                desktopFill(r, 12, uiAccent(0.10f)); desktopStroke(r, 12, uiAccent(), 2.5f);
+            } else if (selected && context_->settings_hold > 0) // Enter held: the frame charges up to the lift.
+                desktopStroke(r, 12, uiAccent(context_->settings_hold), 1.0f + 1.5f * context_->settings_hold);
+        }
+        float text_left = r.left + 18;
         const float cy = L.controlY(i, s);
         // Platforms: the store's mark in a fixed-width column (as Tryb TV), so every name starts at one line.
         if (item.control == Control::platform && item.id == settings_ui::Id::pc_platform) {

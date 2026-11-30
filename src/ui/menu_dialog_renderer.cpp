@@ -69,8 +69,14 @@ void Renderer::drawContextMenuDialog() {
     // The home dims under it, as under the other dialogs.
     brush(color(0, 0, 0, 0.72f * alpha));
     target_->FillRectangle(D2D1::RectF(0, 0, viewport_.width, viewport_.height), solid_.Get());
-    const float rise = (1.0f - alpha) * 24.0f;
+    const float rise = (1.0f - alpha) * 20.0f;
     const auto panel = D2D1::RectF(dialog.panel.left, dialog.panel.top + rise, dialog.panel.right, dialog.panel.bottom + rise);
+    D2D1_MATRIX_3X2_F base{}; target_->GetTransform(&base);
+    if (alpha < 0.999f) {
+        const float sc = 0.96f + 0.04f * alpha;
+        target_->SetTransform(D2D1::Matrix3x2F::Scale(sc, sc, D2D1::Point2F((panel.left + panel.right) * 0.5f, (panel.top + panel.bottom) * 0.5f)) * base);
+    }
+    struct RestoreTransform { ID2D1RenderTarget* t; D2D1_MATRIX_3X2_F m; ~RestoreTransform() { t->SetTransform(m); } } restore_t{target_.Get(), base};
     tvModalShadow(panel, 22, alpha);
     glassFill(glassPanel(D2D1::RoundedRect(panel, 22, 22)), color(0.035f, 0.038f, 0.044f, 0.94f), alpha);
     if (panel_borders_) {

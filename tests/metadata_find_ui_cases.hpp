@@ -159,8 +159,8 @@ int LauncherUiTest::metadataFind(HWND window) {
     if (meta.open || !own || own->publisher != L"Nintendo" || own->release_date != L"2026-06-25" || own->genres != L"Shooter" || own->description.find(L"Fox McCloud") != 0) return 11047;
     if (app.unidentifiedGame(star)) return 11048;
     app.desktop_mode_ = false; app.audio_.setDesktop(false);
-    // Direct "Zidentyfikuj grę" from Szczegóły: Wstaw on a store result keeps Edytuj metadane open for Zapisz,
-    // and saving store fields without Opis still marks the game identified and hides the Details button.
+    // Direct "Zidentyfikuj grę" from Szczegóły: Wstaw i zapisz on a store result inserts and saves in one click,
+    // marking the game identified and hiding the Details button even without Opis.
     Game peach; peach.kind = GameKind::nonsteam; peach.shortcut_id = 9102; peach.name = L"Star Fox"; peach.platform = L"Nintendo Switch 2";
     peach.rom = L"K:\\Emulation\\roms\\switch2\\Star Fox [0400E88025B1A000].nup";
     app.openDetails(peach);
@@ -170,8 +170,8 @@ int LauncherUiTest::metadataFind(HWND window) {
     if (!meta.open || !meta.find.open || !meta.find.direct || meta.find.results.empty()) return 11050;
     meta.find.take[0] = false; // Untick Opis: only Wydawca / Data premiery / Gatunki from eShop.
     app.metaFindInsert();
-    if (meta.find.open || !meta.open || meta.fields[3] != L"Nintendo") return 11051;
-    app.desktopMetaSave();
-    if (meta.open || app.unidentifiedGame(peach) || app.identifyDetailAction() >= 0 || app.detail_action_ != 0) return 11052;
+    const auto* peach_own = app.metadataOverride(peach);
+    if (meta.open || meta.find.open || !peach_own || peach_own->publisher != L"Nintendo") return 11051;
+    if (app.unidentifiedGame(peach) || app.identifyDetailAction() >= 0 || app.detail_action_ != 0) return 11052;
     return 0;
 }

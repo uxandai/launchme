@@ -82,31 +82,58 @@ void Renderer::drawDesktopHeader(const Layout& layout, const View& view) {
     }
     textLine(tr(L"Filtry"), chip.left + 30, cy, label_right - chip.left - 30, desktop_font_.Get(), gray(0.9f + 0.07f * chip_hover));
     desktopGlyph(glyph::chevron_down, chip.right - 15, cy + 1, 9, gray(0.65f + 0.15f * chip_hover));
-    if (layout.list) return; // The list's rows have one height: no size slider.
-    const auto slider = layout.sizeSlider();
-    const float y = (slider.top + slider.bottom) * 0.5f, left = slider.left + 7, right = slider.right - 7;
-    const float level = levelFromPoster(view.poster), knob = left + (right - left) * level;
-    const float slider_hover = smoothHover(0xD104, view.hover.target == Target::size_slider);
-    desktopFill({left, y - 2, right, y + 2}, 2, gray(1, 0.13f));
-    desktopFill({left, y - 2, knob, y + 2}, 2, uiAccent(0.9f));
-    brush(gray(0.97f));
-    const float knob_r = 6.5f + 1.5f * slider_hover;
-    target_->FillEllipse(D2D1::Ellipse(D2D1::Point2F(knob, y), knob_r, knob_r), solid_.Get());
+    if (!layout.list) {
+        const auto slider = layout.sizeSlider();
+        const float y = (slider.top + slider.bottom) * 0.5f, left = slider.left + 7, right = slider.right - 7;
+        const float level = levelFromPoster(view.poster), knob = left + (right - left) * level;
+        const float slider_hover = smoothHover(0xD104, view.hover.target == Target::size_slider);
+        desktopFill({left, y - 2, right, y + 2}, 2, gray(1, 0.13f));
+        desktopFill({left, y - 2, knob, y + 2}, 2, uiAccent(0.9f));
+        brush(gray(0.97f));
+        const float knob_r = 6.5f + 1.5f * slider_hover;
+        target_->FillEllipse(D2D1::Ellipse(D2D1::Point2F(knob, y), knob_r, knob_r), solid_.Get());
+    }
+    desktop_filter_chips_.clear();
+    if (layout.filter_bar && !view.filter_chips.empty()) {
+        float fx = layout.gridLeft();
+        const float fy = layout.filterBarTop(), chip_h = 26.0f, max_right = layout.gridRight();
+        for (int i = 0; i < static_cast<int>(view.filter_chips.size()); ++i) {
+            const auto& fc = view.filter_chips[static_cast<size_t>(i)];
+            const bool is_clear = fc.value == desktop_ui::filter_clear;
+            const float label_w = textAdvance(fc.label, desktop_small_font_.Get());
+            const float w = std::ceil(label_w) + (is_clear ? 22.0f : 34.0f);
+            if (fx + w > max_right && fx > layout.gridLeft()) break;
+            const Rect r{fx, fy, fx + w, fy + chip_h};
+            const float hv = smoothHover(0xD820u + static_cast<uint64_t>(i), view.hover == Hit{Target::filter_chip, i});
+            const float mid = (r.top + r.bottom) * 0.5f;
+            if (is_clear) {
+                desktopFill(r, chip_h * 0.5f, gray(1, 0.04f + 0.06f * hv));
+                desktopStroke(r, chip_h * 0.5f, gray(1, 0.11f + 0.12f * hv));
+                textLine(fc.label, r.left, mid, w, desktop_small_font_.Get(), gray(0.68f + 0.28f * hv), DWRITE_TEXT_ALIGNMENT_CENTER);
+            } else {
+                desktopFill(r, chip_h * 0.5f, uiAccent(0.14f + 0.09f * hv));
+                desktopStroke(r, chip_h * 0.5f, uiAccent(0.42f + 0.34f * hv));
+                textLine(fc.label, r.left + 11, mid, label_w + 2, desktop_small_font_.Get(), gray(0.92f + 0.06f * hv));
+                desktopGlyph(glyph::close, r.right - 13, mid, 8.5f, gray(0.72f + 0.26f * hv));
+            }
+            desktop_filter_chips_.push_back(r);
+            fx = r.right + 7.0f;
+        }
+    }
 }
 
 void Renderer::drawDesktopEmpty(const Layout& layout, const View& view) {
     const auto m = layout.main();
     const float cx = (m.left + m.right) * 0.5f;
     if (view.scanning) {
-        // Loading: the grid's shape, gently pulsing.
+        // Loading: the grid's shape with a live sweeping shimmer.
         const int columns = layout.columns();
         const int rows = std::max(1, static_cast<int>(layout.viewHeight() / layout.rowStep()) + 1);
         for (int i = 0; i < columns * rows; ++i) {
             const auto p = layout.poster(static_cast<size_t>(i), 0);
-            const float pulse = 0.035f + 0.025f * (0.5f + 0.5f * std::sin(elapsed_ * 2.6f - static_cast<float>(i) * 0.35f));
-            desktopFill(p, 10, gray(1, pulse));
-            desktopFill({p.left, p.bottom + 10, p.left + (p.right - p.left) * 0.8f, p.bottom + 20}, 4, gray(1, pulse * 0.8f));
-            desktopFill({p.left, p.bottom + 26, p.left + (p.right - p.left) * 0.45f, p.bottom + 34}, 4, gray(1, pulse * 0.6f));
+            drawSkeletonRect(box(p), 10, 1.0f);
+            drawSkeletonRect(D2D1::RectF(p.left, p.bottom + 10, p.left + (p.right - p.left) * 0.8f, p.bottom + 20), 4, 0.9f);
+            drawSkeletonRect(D2D1::RectF(p.left, p.bottom + 26, p.left + (p.right - p.left) * 0.45f, p.bottom + 34), 4, 0.7f);
         }
         return;
     }
@@ -121,10 +148,10 @@ void Renderer::drawDesktopEmpty(const Layout& layout, const View& view) {
     desktopCenteredText(empty.body, cx, cy + 32, width, desktop_font_.Get(), palette::muted(), 3);
     const bool two = !empty.secondary.empty();
     if (!empty.primary.empty())
-        desktopButton(layout.emptyButton(0, two), 2, view.hover.target == Target::empty_primary ? 1.0f : 0.0f, view.pressed.target == Target::empty_primary,
+        desktopButton(layout.emptyButton(0, two), 2, smoothHover(0xD800, view.hover.target == Target::empty_primary), view.pressed.target == Target::empty_primary,
                       true, 0, empty.primary);
     if (two)
-        desktopButton(layout.emptyButton(1, true), 1, view.hover.target == Target::empty_secondary ? 1.0f : 0.0f, view.pressed.target == Target::empty_secondary,
+        desktopButton(layout.emptyButton(1, true), 1, smoothHover(0xD801, view.hover.target == Target::empty_secondary), view.pressed.target == Target::empty_secondary,
                       true, 0, empty.secondary);
 }
 
@@ -288,7 +315,12 @@ void Renderer::drawDesktopListRow(const Layout& layout, const View& view, size_t
                          game.installed || game.kind == GameKind::catalog ? std::wstring(tr(L"Zainstalowana")) :
                          localFileGame(game.source) ? missingFileLabel(game) : std::wstring(tr(L"Do instalacji"));
     const auto state_ink = session == SessionState::running ? rgb(0.36f, 0.86f, 0.52f, alpha) : installing ? uiAccent(alpha) : palette::muted(alpha);
-    textLine(state, name_left, cy + 10, name_width, desktop_small_font_.Get(), state_ink);
+    float state_x = name_left;
+    if (session == SessionState::running) {
+        drawRunningDot(state_x + 4, cy + 10, 3.0f, alpha);
+        state_x += 12;
+    }
+    textLine(state, state_x, cy + 10, std::max(1.0f, right - state_x), desktop_small_font_.Get(), state_ink);
     if (installing) {
         const auto percent = game.installation.percent();
         const float bar_left = name_left + std::min(name_width, textAdvance(state, desktop_small_font_.Get()) + 12), bar_right = std::min(right, bar_left + 140);
@@ -406,8 +438,12 @@ void Renderer::drawDesktopPoster(const Layout& layout, const View& view, size_t 
         const Rect pill{rect.left + 8, rect.top + 8, rect.left + 8 + w, rect.top + 30};
         const float shown = alpha * status_fade;
         desktopFill(pill, 11, gray(0, 0.72f * shown));
-        brush(frozen ? gray(0.8f, shown) : rgb(0.36f, 0.86f, 0.52f, shown));
-        target_->FillEllipse(D2D1::Ellipse(D2D1::Point2F(pill.left + 11, (pill.top + pill.bottom) * 0.5f), 3.5f, 3.5f), solid_.Get());
+        if (frozen) {
+            brush(gray(0.8f, shown));
+            target_->FillEllipse(D2D1::Ellipse(D2D1::Point2F(pill.left + 11, (pill.top + pill.bottom) * 0.5f), 3.5f, 3.5f), solid_.Get());
+        } else {
+            drawRunningDot(pill.left + 11, (pill.top + pill.bottom) * 0.5f, 3.5f, shown);
+        }
         textLine(label, pill.left + 20, (pill.top + pill.bottom) * 0.5f, w - 22, desktop_label_font_.Get(), gray(0.96f, shown));
     }
     if (installing) {
@@ -432,9 +468,19 @@ void Renderer::drawDesktopPoster(const Layout& layout, const View& view, size_t 
         auto mark = game.platform.empty() ? std::string_view{} : brand_icons::consoleKey(game.platform);
         if (mark.empty()) mark = brand_icons::sourceKey(game.source);
         if (!mark.empty() && rect.right - rect.left > 80) {
-            const Rect chip{rect.right - 33, rect.top + 9, rect.right - 9, rect.top + 33};
-            desktopFill(chip, 7, gray(0, 0.62f * alpha));
-            desktopBrand(mark, (chip.left + chip.right) * 0.5f, (chip.top + chip.bottom) * 0.5f, 14, gray(0.96f, alpha));
+            const Rect chip{rect.right - 34, rect.top + 9, rect.right - 9, rect.top + 34};
+            desktopFill({chip.left, chip.top + 1.5f, chip.right, chip.bottom + 1.5f}, 8, gray(0, 0.28f * alpha));
+            desktopFill(chip, 8, rgb(0.05f, 0.06f, 0.08f, 0.58f * alpha));
+            ComPtr<ID2D1GradientStopCollection> stops;
+            ComPtr<ID2D1LinearGradientBrush> sheen;
+            const D2D1_GRADIENT_STOP grad[] = {{0.0f, gray(1, 0.20f * alpha)}, {0.55f, gray(1, 0.04f * alpha)}, {1.0f, gray(1, 0.0f)}};
+            if (SUCCEEDED(target_->CreateGradientStopCollection(grad, 3, stops.GetAddressOf())) &&
+                SUCCEEDED(target_->CreateLinearGradientBrush(D2D1::LinearGradientBrushProperties(D2D1::Point2F(0, chip.top), D2D1::Point2F(0, chip.bottom)),
+                                                             stops.Get(), sheen.GetAddressOf()))) {
+                target_->FillRoundedRectangle(D2D1::RoundedRect(box(chip), 8, 8), sheen.Get());
+            }
+            desktopStroke(chip, 8, gray(1, 0.22f * alpha));
+            desktopBrand(mark, (chip.left + chip.right) * 0.5f, (chip.top + chip.bottom) * 0.5f, 14, gray(0.97f, alpha));
         }
     }
     // On hover: the check box for marking several (playing is the pane's button or a double click).

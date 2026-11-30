@@ -1,11 +1,15 @@
 #include "launcher.hpp"
+#include "../artwork/cover_cache.hpp"
 #include "../library/game_log.hpp"
+#include "../library/owned_games.hpp"
+#include "../library/steam_appinfo.hpp"
 #include "../library/visibility.hpp"
 #include "../platform/diagnostics.hpp"
 #include "../platform/atomic_file.hpp"
 #include "../platform/text_encoding.hpp"
 #include "../platform/updater.hpp"
 #include <algorithm>
+#include <unordered_map>
 
 namespace {
 using C = aurelia::Command;
@@ -159,7 +163,42 @@ void Launcher::startAureliaLibraryWorker() {
                         // Local visibility/shortcuts remain useful; only the matching Steam account's
                         // data may supplement Aurelia's identity. No client IPC or Web API is used.
                         const auto root = findSteamRoot();
-                        if (activeSteamId(root) == account) {
+                        const uint64_t steam_active = root.empty() ? 0 : activeSteamId(root);
+                        // Merge locally installed Steam manifests (including games installed via
+                        // Hubcap or in Steam libraries Aurelia has not imported yet) so installed
+                        // games never flip to "Install" when Aurelia is the library source.
+                        if (!root.empty()) {
+                            auto local = scanSteamManifests(root);
+                            std::unordered_map<uint32_t, size_t> by_id;
+                            by_id.reserve(message->games.size());
+                            for (size_t i = 0; i < message->games.size(); ++i) by_id[message->games[i].app_id] = i;
+                            for (auto& g : local) {
+                                if (!g.app_id || (!g.installed && !g.installation.active() && !g.preloaded)) continue;
+                                if (steam_active != account && g.steam_owner != 0 && g.steam_owner != account) continue;
+                                if (const auto it = by_id.find(g.app_id); it != by_id.end()) {
+                                    auto& existing = message->games[it->second];
+                                    if (!existing.installed && g.installed) {
+                                        existing.installed = true;
+                                        existing.install_directory = g.install_directory;
+                                        existing.manifest_path = g.manifest_path;
+                                    } else if (existing.install_directory.empty() && !g.install_directory.empty()) {
+                                        existing.install_directory = g.install_directory;
+                                        existing.manifest_path = g.manifest_path;
+                                    }
+                                    existing.preloaded = existing.preloaded || g.preloaded;
+                                    existing.last_played = std::max(existing.last_played, g.last_played);
+                                    existing.last_updated = std::max(existing.last_updated, g.last_updated);
+                                    if (!existing.installation.active() && g.installation.active()) existing.installation = g.installation;
+                                    if ((existing.name.empty() || placeholderGameName(existing.name)) && !g.name.empty()) existing.name = g.name;
+                                } else {
+                                    g.account_id = std::to_string(account);
+                                    g.steam_client_only = true;
+                                    by_id[g.app_id] = message->games.size();
+                                    message->games.push_back(std::move(g));
+                                }
+                            }
+                        }
+                        if (steam_active == account) {
                             message->excluded = excludedSteamApps(root); message->collections = readSteamCollections(root);
                             message->shortcuts = scanSteamShortcuts(root); applyCollectionPlatforms(message->shortcuts, message->collections);
                         } else {
@@ -181,6 +220,28 @@ void Launcher::startAureliaLibraryWorker() {
                                         collection.app_ids = *ids;
                                         message->collections.push_back(std::move(collection));
                                     }
+                        }
+                        // Pre-populate cached and local appinfo.vdf names for collection games so
+                        // titles and artwork appear immediately instead of waiting on HTTP lookups.
+                        {
+                            std::vector<uint32_t> ids;
+                            for (const auto& collection : message->collections)
+                                for (uint32_t app_id : collection.app_ids)
+                                    if (!steamShortcutId(app_id) && !message->excluded.contains(app_id)) ids.push_back(app_id);
+                            if (!ids.empty()) {
+                                const auto metadata = coverCacheDirectory().parent_path() / L"metadata";
+                                message->cached_names = cachedCollectionGameNames(ids, metadata);
+                                if (!root.empty()) {
+                                    std::unordered_set<uint32_t> missing;
+                                    for (uint32_t app_id : ids) if (!message->cached_names.contains(app_id)) missing.insert(app_id);
+                                    if (!missing.empty()) {
+                                        if (const auto info = steam_appinfo::read(root, [&](uint32_t app_id) { return missing.contains(app_id); })) {
+                                            for (const auto& entry : *info)
+                                                if (!entry.name.empty()) message->cached_names.emplace(entry.app_id, entry.name);
+                                        }
+                                    }
+                                }
+                            }
                         }
                         // Hidden in Steam: with the store's own hidden games (Ctrl+H shows them).
                         for (auto& g : message->games) if (message->excluded.contains(g.app_id)) { g.visibility = GameVisibility::private_game; message->private_games.push_back(g); }
@@ -213,11 +274,16 @@ void Launcher::startAureliaLibraryWorker() {
                         app.closeFriendChat();
                         app.friend_chat_drafts_.clear(); // closeFriendChat has just saved the old conversation's draft.
                     }
+                    const bool auth_changed = health.ok && app.aurelia_authenticated_ != (account != 0 && authenticated);
                     if (health.ok) {
                         app.aurelia_account_ = account; app.aurelia_authenticated_ = account != 0 && authenticated;
                         app.aurelia_account_name_ = text_encoding::wideLenient(aurelia::text(health.data, "account"));
                     }
                     app.aurelia_session_known_ = health.ok;
+                    if (auth_changed) {
+                        if (app.settingsOpen()) app.buildSettingsRows();
+                        InvalidateRect(app.hwnd_, nullptr, FALSE);
+                    }
                     // A changed borrowed list: the Steam library is read again and takes it in (onLibrary).
                     if (family) {
                         const auto ids = [](const std::vector<Game>& games) { std::set<uint32_t> result; for (const auto& g : games) result.insert(g.app_id); return result; };

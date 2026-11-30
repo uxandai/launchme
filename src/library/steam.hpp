@@ -32,6 +32,9 @@ std::filesystem::path findSteamRoot();
 // The Steam folder and every library folder from libraryfolders.vdf, each once.
 std::vector<std::filesystem::path> steamLibraryFolders(const std::filesystem::path& steam_root);
 SteamLibrary scanSteamLibrary(const std::filesystem::path& steam_root);
+// Installed/downloading Steam manifests across libraryfolders.vdf without requiring a signed-in
+// Steam client (used by Aurelia's library worker, which already enforces its own account & hidden list).
+std::vector<Game> scanSteamManifests(const std::filesystem::path& steam_root);
 SteamLibrary retainUnavailableSteamGames(SteamLibrary current, const SteamLibrary& previous);
 // limit=0 returns the full library; callers choose which shelf to present.
 std::vector<Game> scanInstalledGames(const std::filesystem::path& steam_root, size_t limit = 0);

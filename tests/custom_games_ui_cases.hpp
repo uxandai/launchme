@@ -303,8 +303,8 @@ int LauncherUiTest::customGames(HWND window) {
                                             {steam_accounts::steam_id_offset + 3, "third", L"Third", true, false}};
             };
             app.steam_accounts_cache_at_ = 0;
-            const bool aurelia = app.aurelia_active_;
-            app.aurelia_active_ = true;
+            const bool aurelia = app.aurelia_active_, aurelia_auth = app.aurelia_authenticated_;
+            app.aurelia_active_ = true; app.aurelia_authenticated_ = true;
             app.openLaunchEditor(steam_game, ui::Tab::launch);
             const auto find = [&](ui::Option::Kind kind) {
                 return static_cast<int>(std::find_if(editor.options.begin(), editor.options.end(), [&](const auto& o) { return o.kind == kind; }) - editor.options.begin());
@@ -347,7 +347,7 @@ int LauncherUiTest::customGames(HWND window) {
             app.closeCustomEditor();
             app.settings_.steam_launch_accounts.erase(std::to_string(steam_game.app_id));
             app.library_state_.launch_flags.erase(gameKey(steam_game));
-            app.aurelia_active_ = aurelia;
+            app.aurelia_active_ = aurelia; app.aurelia_authenticated_ = aurelia_auth;
             app.steam_accounts_ = accounts; app.steam_accounts_cache_at_ = 0;
         }
         app.openLaunchEditor(steam_game, ui::Tab::launch);

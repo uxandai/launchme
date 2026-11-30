@@ -1,4 +1,5 @@
 #include "steam.hpp"
+#include "steam_appinfo.hpp"
 #include "../platform/unicode_text.hpp"
 #include "visibility.hpp"
 #include "../platform/text_encoding.hpp"
@@ -9,13 +10,15 @@
 #endif
 
 #include <algorithm>
+#include <charconv>
 #include <cstdlib>
 #include <fstream>
 #include <map>
+#include <mutex>
 #include <optional>
 #include <set>
 #include <string_view>
-#include <charconv>
+#include <unordered_set>
 
 namespace {
 std::wstring wide(std::string_view text) { return text_encoding::wideLegacy(text); }
@@ -151,11 +154,76 @@ std::optional<Game> manifest(const std::filesystem::path& path, bool& complete) 
     if (game.app_id == 480 || (!game.installed && !game.installation.active()) || steamTool(game)) return std::nullopt;
     return game;
 }
+// Non-game Steam apps (tools, applications like Wallpaper Engine / Lossless Scaling, DLC, music,
+// video) filtered via Steam's appcache/appinfo.vdf, cached by file stamp so download-progress
+// rescans never re-read the whole cache.
+std::unordered_set<uint32_t> nonGameAppInfo(const std::filesystem::path& steam_root, const std::map<uint32_t, Game>& unique) {
+    if (steam_root.empty() || unique.empty()) return {};
+    const auto file = steam_root / L"appcache" / L"appinfo.vdf";
+    std::error_code ec;
+    const auto mtime = std::filesystem::last_write_time(file, ec);
+    const auto size = ec ? 0 : std::filesystem::file_size(file, ec);
+    if (ec || !size) return {};
+    static std::mutex mutex;
+    static std::filesystem::path cached_file;
+    static std::filesystem::file_time_type cached_mtime{};
+    static uintmax_t cached_size = 0;
+    static std::unordered_set<uint32_t> cached_checked, cached_non_games;
+    {
+        std::lock_guard lock(mutex);
+        if (cached_file == file && cached_mtime == mtime && cached_size == size) {
+            bool all_checked = true;
+            for (const auto& [id, game] : unique) if (!cached_checked.contains(id)) { all_checked = false; break; }
+            if (all_checked) return cached_non_games;
+        }
+    }
+    std::unordered_set<uint32_t> checked, non_games;
+    for (const auto& [id, game] : unique) checked.insert(id);
+    const auto info = steam_appinfo::read(steam_root, [&](uint32_t id) { return checked.contains(id); });
+    if (!info) return {};
+    for (const auto& app : *info)
+        if (!app.type.empty() && app.type != L"game" && app.type != L"demo") non_games.insert(app.app_id);
+    std::lock_guard lock(mutex);
+    if (cached_file == file && cached_mtime == mtime && cached_size == size) {
+        cached_checked.insert(checked.begin(), checked.end());
+        cached_non_games.insert(non_games.begin(), non_games.end());
+        return cached_non_games;
+    }
+    cached_file = file;
+    cached_mtime = mtime;
+    cached_size = size;
+    cached_checked = std::move(checked);
+    cached_non_games = std::move(non_games);
+    return cached_non_games;
+}
 } // namespace
 
 bool steamTool(const Game& game) {
-    // 1716750 Ubisoft Connect PC Client, 4099820 Ubisoft Connect Services, 4874400 FramePacer.
-    for (const uint32_t id : {1716750u, 4099820u, 4874400u}) if (game.app_id == id) return true;
+    // Known Steam tools, runtimes, store clients and always-running background utilities (fallback when
+    // appcache/appinfo.vdf is absent; scanSteamLibrary also filters non-game/demo types via appinfo.vdf).
+    static constexpr uint32_t utility_ids[] = {
+        227260u,  // DisplayFusion
+        250820u,  // SteamVR
+        367670u,  // Controller Companion
+        382110u,  // Virtual Desktop
+        388080u,  // Borderless Gaming
+        400040u,  // ShareX
+        431960u,  // Wallpaper Engine
+        629520u,  // Soundpad
+        966610u,  // FPS Monitor
+        993090u,  // Lossless Scaling
+        1068820u, // OVR Toolkit
+        1173510u, // XSOverlay
+        1325860u, // VTube Studio
+        1366800u, // Crosshair X
+        1494460u, // Desktop+
+        1716750u, // Ubisoft Connect PC Client
+        1905180u, // OBS Studio
+        3301060u, // Desktop Mate
+        4099820u, // Ubisoft Connect Services
+        4874400u, // FramePacer
+    };
+    for (const uint32_t id : utility_ids) if (game.app_id == id) return true;
     const auto is = [&](const wchar_t* name) { return unicode_text::equalIgnoreCase(game.name, name); };
     const auto starts = [&](std::wstring_view prefix) { return unicode_text::startsWithIgnoreCase(game.name, prefix); };
     return is(L"Steamworks Common Redistributables") || is(L"framepacer") || starts(L"Steam Linux Runtime") ||
@@ -197,6 +265,33 @@ std::vector<std::filesystem::path> steamLibraryFolders(const std::filesystem::pa
     return seen;
 }
 
+std::vector<Game> scanSteamManifests(const std::filesystem::path& steam_root) {
+    if (steam_root.empty()) return {};
+    std::map<uint32_t, Game> unique;
+    for (const auto& library : steamLibraryFolders(steam_root)) {
+        std::error_code ec;
+        std::filesystem::directory_iterator iter(library / "steamapps", ec);
+        if (ec) continue;
+        for (std::filesystem::directory_iterator end; !ec && iter != end; iter.increment(ec)) {
+            const auto& entry = *iter;
+            if (!entry.is_regular_file(ec)) continue;
+            const auto name = entry.path().filename().wstring();
+            if (!name.starts_with(L"appmanifest_") || entry.path().extension() != L".acf") continue;
+            bool readable = true;
+            auto game = manifest(entry.path(), readable);
+            if (game && (!unique.contains(game->app_id) ||
+                          game->last_played > unique[game->app_id].last_played)) unique[game->app_id] = *game;
+        }
+    }
+    if (const auto non_games = nonGameAppInfo(steam_root, unique); !non_games.empty())
+        for (const uint32_t id : non_games) unique.erase(id);
+    std::vector<Game> games;
+    games.reserve(unique.size());
+    for (auto& [id, game] : unique) games.push_back(std::move(game));
+    std::sort(games.begin(), games.end(), steamLibraryOrder);
+    return games;
+}
+
 SteamLibrary scanSteamLibrary(const std::filesystem::path& steam_root) {
     // Without a known active account there is no trustworthy hidden/private list.
     // Fail closed rather than exposing another user's games in a public shelf.
@@ -229,6 +324,8 @@ SteamLibrary scanSteamLibrary(const std::filesystem::path& steam_root) {
         }
         if (ec) { complete = false; result.unavailable_libraries.push_back(library / "steamapps"); }
     }
+    if (const auto non_games = nonGameAppInfo(steam_root, unique); !non_games.empty())
+        for (const uint32_t id : non_games) unique.erase(id);
     std::vector<Game> games;
     for (auto& [id, game] : unique) games.push_back(std::move(game));
     std::sort(games.begin(), games.end(), steamLibraryOrder);

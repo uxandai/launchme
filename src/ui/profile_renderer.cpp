@@ -415,13 +415,18 @@ void Renderer::drawProfilePage() {
             target_->FillRectangle(D2D1::RectF(0, 0, w, bar_bottom + 30), shade.Get());
         const auto back = box(layout.close());
         const auto [focus, hover] = focusOf(Section::close, 0);
-        drawButtonGlass(back, 1, false, hover > 0);
-        drawButtonFocus(back, focus);
-        const auto ink = buttonInk(focus);
-        const float cx = (back.left + back.right) * 0.5f, cy = (back.top + back.bottom) * 0.5f;
-        line(cx - 7, cy, cx + 7, cy, ink, 2);
-        line(cx - 7, cy, cx - 1, cy - 6, ink, 2);
-        line(cx - 7, cy, cx - 1, cy + 6, ink, 2);
+        if (desktop_style_) {
+            pageBack(back, focus, hover > 0);
+        } else {
+            drawButtonGlass(back, 1, false, hover > 0);
+            drawButtonFocus(back, focus);
+            const auto ink = buttonInk(focus);
+            const float cx = (back.left + back.right) * 0.5f, cy = (back.top + back.bottom) * 0.5f;
+            line(cx - 7, cy, cx + 7, cy, ink, 2);
+            line(cx - 7, cy, cx - 1, cy - 6, ink, 2);
+            line(cx - 7, cy, cx - 1, cy + 6, ink, 2);
+        }
+        const float cy = (back.top + back.bottom) * 0.5f;
         textLine(tr(L"Profil"), back.right + 18, cy, 400, profile_title_font_.Get(), palette::text());
         // How far down the page is: a thin track on the right.
         const float maximum = layout.maxScroll(p);

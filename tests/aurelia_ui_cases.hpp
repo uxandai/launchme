@@ -163,9 +163,10 @@ int LauncherUiTest::aureliaIntegration(HWND window) {
             for (const auto& item : app.aurelia_ui_.rows) if (item.action == action) return &item;
             return nullptr;
         };
-        // The account first: nobody signed in, one way to sign in.
+        // The account first: nobody signed in, one way to sign in; Aurelia toggles hidden until signed in.
         if (app.aurelia_ui_.rows.empty() || app.aurelia_ui_.rows.front().action != A::login_start ||
-            app.aurelia_ui_.rows.front().value != tr(L"Nie zalogowano") || row(A::login) || row(A::logout)) return 10392;
+            app.aurelia_ui_.rows.front().value != tr(L"Nie zalogowano") || row(A::login) || row(A::logout) ||
+            row(A::toggle) || row(A::cloud_toggle) || row(A::default_launch)) return 10392;
         if (!capture(L"aurelia-signed-out-tv.png")) return 10412;
         app.aureliaActivate(*row(A::login_start));
         if (!wait([&] { return app.aurelia_ui_.qr_size > 0 && !app.aurelia_ui_.qr.empty(); }) || app.aurelia_ui_.login != L::form) return 10393;
@@ -398,6 +399,7 @@ int LauncherUiTest::aureliaIntegration(HWND window) {
     app.aurelia_cloud_[902] = {aurelia::CloudState::conflicts, 2, 1};
     if (!capture(L"aurelia-details-close-cloud-tv.png")) return 10345;
     app.aurelia_playing_.erase(902);
+    app.friends_progress_ = 0;
     app.desktop_mode_ = true; app.screen_ = ScreenMode::shelves; app.buildDesktopSidebar(); app.rebuildCards(true);
     app.openAurelia(); if (!wait([&] { return !app.aurelia_ui_.busy; }) || !capture(L"aurelia-settings-desktop.png")) return 10342;
     app.openAurelia(&game); if (!wait([&] { return !app.aurelia_ui_.busy; }) || !capture(L"aurelia-game-desktop.png")) return 10343;
@@ -529,11 +531,20 @@ int LauncherUiTest::aureliaIntegration(HWND window) {
     app.friend_chat_.input = L"Private account draft";
     fake->account = 76561198000000003ULL; app.aureliaRescan();
     if (!wait([&] { return app.account_ == 76561198000000003ULL; }) || !app.friend_chat_drafts_.empty() || app.friend_chat_.open) return 10360;
-    // Steam's page: "Aurelia jako zamiennik Steam" says what it takes over, in four lines.
+    // Steam's page: "Aurelia jako zamiennik Steam" says what it takes over, in four lines;
+    // when signed out, only "Zarządzaj Aurelią" is shown (no Aurelia toggles without login).
     {
         app.closeFriendChat(); app.closeFriends();
         app.settings_.aurelia = true;
+        app.aurelia_authenticated_ = false;
         app.openSettings(); app.openPlatformSettings(GameSource::steam);
+        const auto hasRow = [&](settings_ui::Id id) {
+            return std::any_of(app.settings_rows_.begin(), app.settings_rows_.end(), [&](const auto& r) { return r.id == id; });
+        };
+        if (!hasRow(settings_ui::Id::aurelia_open) || hasRow(settings_ui::Id::aurelia) ||
+            hasRow(settings_ui::Id::aurelia_default) || hasRow(settings_ui::Id::aurelia_cloud)) return 10448;
+        app.aurelia_authenticated_ = true;
+        app.buildSettingsRows();
         const auto row = std::find_if(app.settings_rows_.begin(), app.settings_rows_.end(), [](const auto& r) { return r.id == settings_ui::Id::aurelia_default; });
         if (row == app.settings_rows_.end() || row->title != L"Aurelia jako zamiennik Steam" || row->lines != 4 ||
             row->description.find(L"Family Sharing") == std::wstring::npos) return 10428;
@@ -542,6 +553,50 @@ int LauncherUiTest::aureliaIntegration(HWND window) {
         for (int i = 0; i < 20; ++i) { app.last_frame_ -= std::chrono::milliseconds(50); app.tick(); }
         if (!capture(L"aurelia-steam-replacement-settings.png")) return 10429;
         app.back();
+    }
+    // Aurelia badge & steam_client_only (local Hubcap manifest): Aurelia-managed games show the
+    // "Aurelia" badge; unowned local Steam manifests stay Steam-launched and never get hijacked.
+    {
+        app.aurelia_active_ = app.aurelia_authenticated_ = true;
+        app.settings_.aurelia_default = true;
+        Game managed{902, L"The Moonlit Archive"}; managed.installed = true;
+        const auto badges = app.modBadges(managed);
+        if (!app.modBadgesShown(managed) || std::find(badges.begin(), badges.end(), L"Aurelia") == badges.end()) return 10449;
+        Game hubcap{999, L"FF Resonance"}; hubcap.installed = true; hubcap.steam_client_only = true;
+        if (app.aureliaManaged(hubcap) || app.modBadgesShown(hubcap)) return 10450;
+        app.aurelia_authenticated_ = false;
+        if (app.aureliaManaged(managed) || app.modBadgesShown(managed)) return 10451;
+    }
+    // Local Steam manifests (e.g. Hubcap-installed games or libraries Aurelia did not import)
+    // merge into Aurelia's library source as installed, without breaking Aurelia ownership.
+    {
+        const auto steam_dir = std::filesystem::temp_directory_path() / (L"launchme-aurelia-steam-" + std::to_wstring(GetCurrentProcessId()));
+        std::error_code ec;
+        std::filesystem::remove_all(steam_dir, ec);
+        std::filesystem::create_directories(steam_dir / L"steamapps" / L"common" / L"FFResonance", ec);
+        std::filesystem::create_directories(steam_dir / L"steamapps" / L"common" / L"Fixture906", ec);
+        const auto writeAcf = [&](uint32_t id, const char* name, const char* dir) {
+            std::ofstream out(steam_dir / L"steamapps" / (L"appmanifest_" + std::to_wstring(id) + L".acf"), std::ios::binary);
+            out << "\"AppState\"\n{\n\t\"appid\"\t\"" << id << "\"\n\t\"name\"\t\"" << name
+                << "\"\n\t\"StateFlags\"\t\"4\"\n\t\"SizeOnDisk\"\t\"1048576\"\n\t\"installdir\"\t\"" << dir << "\"\n}\n";
+        };
+        writeAcf(906, "Library worker fixture", "Fixture906");
+        writeAcf(999, "FF Resonance", "FFResonance");
+        wchar_t prev_steam[4096]{};
+        const DWORD prev_len = GetEnvironmentVariableW(L"STEAM_DIR", prev_steam, 4096);
+        SetEnvironmentVariableW(L"STEAM_DIR", steam_dir.c_str());
+        app.aurelia_active_ = true; app.aurelia_library_source_ = true;
+        fake->logged_in = true; fake->account = 76561198000000001ULL;
+        app.aureliaRescan();
+        const bool merged = wait([&] {
+            const auto g906 = std::find_if(app.installed_library_.begin(), app.installed_library_.end(), [](const Game& g) { return g.app_id == 906; });
+            const auto g999 = std::find_if(app.installed_library_.begin(), app.installed_library_.end(), [](const Game& g) { return g.app_id == 999; });
+            return g906 != app.installed_library_.end() && g906->installed &&
+                   g999 != app.installed_library_.end() && g999->installed && g999->name == L"FF Resonance" && g999->steam_client_only;
+        });
+        SetEnvironmentVariableW(L"STEAM_DIR", prev_len ? prev_steam : nullptr);
+        std::filesystem::remove_all(steam_dir, ec);
+        if (!merged) return 10452;
     }
     return 0;
 }

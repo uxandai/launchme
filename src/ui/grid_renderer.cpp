@@ -198,12 +198,25 @@ void Renderer::drawGrid() {
     if (!carousel) drawScrollLetter();
 }
 
-// Quick scrolling: the screen dims and the focused game's initial stands in the middle.
+// Quick scrolling & A-Z jump: frosted-glass letter badge centered over a subtle dim.
 void Renderer::drawScrollLetter() {
     const float alpha = smoothFade(context_->scroll_letter_alpha);
     if (alpha < 0.004f || context_->scroll_letter.empty()) return;
-    brush(color(0.005f, 0.008f, 0.012f, 0.7f * alpha));
+    brush(color(0.005f, 0.008f, 0.012f, 0.34f * alpha));
     target_->FillRectangle(D2D1::RectF(0, 0, viewport_.width, viewport_.height), solid_.Get());
     const float cx = viewport_.width * 0.5f, cy = viewport_.height * 0.5f;
-    text(context_->scroll_letter, cx - 200, cy - 208, 400, 400, index_font_.Get(), color(0.97f, 0.97f, 0.97f, alpha));
+    const float half = 96.0f;
+    const auto box = D2D1::RectF(cx - half, cy - half, cx + half, cy + half);
+    const auto shape = D2D1::RoundedRect(box, 28.0f, 28.0f);
+    D2D1_MATRIX_3X2_F base{}; target_->GetTransform(&base);
+    if (alpha < 0.999f) {
+        const float sc = 0.90f + 0.10f * alpha;
+        target_->SetTransform(D2D1::Matrix3x2F::Scale(sc, sc, D2D1::Point2F(cx, cy)) * base);
+    }
+    tvModalShadow(box, 28.0f, alpha);
+    glassFill(glassPanel(shape), color(0.04f, 0.045f, 0.055f, 0.90f), alpha);
+    brush(uiAccent(0.45f * alpha));
+    target_->DrawRoundedRectangle(shape, solid_.Get(), 1.6f);
+    text(context_->scroll_letter, cx - half, cy - half - 4, half * 2, half * 2, index_font_.Get(), color(0.98f, 0.98f, 0.98f, alpha));
+    target_->SetTransform(base);
 }

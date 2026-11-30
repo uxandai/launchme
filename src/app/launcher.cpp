@@ -622,8 +622,8 @@ void Launcher::tick() {
     // Quick scrolling in the library: vertical moves held for about a second, each soon after the last.
     const bool alphabetic_scroll = screen_ == ScreenMode::library && library_controls_.options.order == library_view::Order::alphabetical;
     const bool fast_scroll = alphabetic_scroll && !library_controls_.open() && library_controls_.focus < 0 &&
-                             now - fast_scroll_at_ < std::chrono::milliseconds(380) &&
-                             now - fast_scroll_started_ >= std::chrono::milliseconds(1000);
+                             now - fast_scroll_at_ < std::chrono::milliseconds(480) &&
+                             now - fast_scroll_started_ >= std::chrono::milliseconds(550);
     fast_scroll_alpha_ += ((fast_scroll ? 1.0f : 0.0f) - fast_scroll_alpha_) * ease(dt, fast_scroll ? 16.0f : 6.0f);
     if (!alphabetic_scroll) fast_scroll_alpha_ = 0;
     if (library_view::metadata(libraryPresentation()) || heroFactsShown() || psfiveSummaryShown()) requestPreview(); // The preview component debounces focus changes.

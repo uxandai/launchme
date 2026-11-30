@@ -42,7 +42,7 @@ void Renderer::drawDesktopDownloadsPage() {
         const auto label = std::wstring(tr(L"Wyczyść listę"));
         const float w = textAdvance(label, desktop_button_font_.Get()) + 30;
         const Rect r{p.right - 56 - w, p.top + 12, p.right - 56, p.top + 44};
-        desktopButton(r, 1, view.hover == SheetHit{Kind::action, 1} ? 1.0f : 0.0f, view.pressed == SheetHit{Kind::action, 1}, true, 0, label);
+        desktopButton(r, 1, smoothHover(0xD500, view.hover == SheetHit{Kind::action, 1}), view.pressed == SheetHit{Kind::action, 1}, true, 0, label);
         desktopHot({Kind::action, 1}, r);
     }
     if (!any) {
@@ -63,7 +63,7 @@ void Renderer::drawDesktopDownloadsPage() {
         const auto& row = state->rows[i];
         const Rect r{left, y, right, y + row_height - 8};
         const SheetHit hit{Kind::row, static_cast<int>(i)};
-        const float hover = view.hover == hit ? 1.0f : 0.0f;
+        const float hover = smoothHover(0xD510u + static_cast<uint64_t>(i), view.hover == hit);
         if (r.bottom > h.bottom && r.top < p.bottom) desktopHot(hit, r); // Before its button: the button stays on top.
         desktopFill(r, 10, gray(1, 0.035f + 0.03f * hover));
         desktopStroke(r, 10, gray(1, 0.05f + 0.06f * hover));
@@ -79,7 +79,7 @@ void Renderer::drawDesktopDownloadsPage() {
             const SheetHit action{Kind::tile_action, static_cast<int>(i)};
             const float w = std::max(92.0f, textAdvance(view.download_actions[i], desktop_button_font_.Get()) + 28);
             const Rect b{r.right - 14 - w, r.top + 12, r.right - 14, r.top + 42};
-            desktopButton(b, 1, view.hover == action ? 1.0f : 0.0f, view.pressed == action, true, 0, view.download_actions[i]);
+            desktopButton(b, 1, smoothHover(0xD550u + static_cast<uint64_t>(i), view.hover == action), view.pressed == action, true, 0, view.download_actions[i]);
             if (r.bottom > h.bottom && r.top < p.bottom) desktopHot(action, b);
             meta_right = b.left - 12;
         }
@@ -125,14 +125,19 @@ void Renderer::drawDesktopGlance() {
     const auto* state = context_->glance;
     if (!state) return;
     const auto p = sheet.panel(), h = sheet.header();
-    const auto hover = [&](SheetHit hit) { return view.hover == hit ? 1.0f : 0.0f; };
+    const auto hover = [&](SheetHit hit) {
+        const uint64_t id = 0xD580u + (static_cast<uint64_t>(static_cast<int>(hit.kind)) << 12) + static_cast<uint64_t>(hit.index + 16) +
+                            (static_cast<uint64_t>(hit.sub + 16) << 6);
+        return smoothHover(id, view.hover == hit);
+    };
     // Refresh, beside ✕.
     {
         const Rect r{p.right - 92, p.top + 10, p.right - 56, p.top + 46};
         const SheetHit hit{Kind::action, -3};
-        if (hover(hit) > 0) desktopFill(r, 8, gray(1, 0.08f));
+        const float hv = hover(hit);
+        if (hv > 0.005f) desktopFill(r, 8, gray(1, 0.08f * hv));
         if (state->loading) desktopArc((r.left + r.right) * 0.5f, middle(r), 7, elapsed_ * 5.0f, 4.2f, gray(0.8f), 1.6f);
-        else desktopGlyph(glyph::refresh, (r.left + r.right) * 0.5f, middle(r), 13, gray(hover(hit) > 0 ? 0.98f : 0.72f));
+        else desktopGlyph(glyph::refresh, (r.left + r.right) * 0.5f, middle(r), 13, gray(0.72f + 0.26f * hv));
         if (!state->loading) desktopHot(hit, r);
     }
     // The sections as tabs; the active pill glides between them on a spring.
@@ -165,8 +170,10 @@ void Renderer::drawDesktopGlance() {
         const auto& label = tab_labels[static_cast<size_t>(tab)];
         const SheetHit hit{Kind::nav, section};
         const bool active = state->section == section;
-        if (!active && hover(hit) > 0) desktopFill(r, 17, gray(1, 0.05f));
-        textLine(label, r.left + 14, middle(r), r.right - r.left - 24, active ? desktop_strong_font_.Get() : desktop_font_.Get(), active ? palette::text() : gray(0.72f));
+        const float hv = hover(hit);
+        if (!active && hv > 0.005f) desktopFill(r, 17, gray(1, 0.055f * hv));
+        textLine(label, r.left + 14, middle(r), r.right - r.left - 24, active ? desktop_strong_font_.Get() : desktop_font_.Get(),
+                 active ? palette::text() : gray(0.72f + 0.22f * hv));
         if (view.keyboard && state->focus == -1 && active) desktopFocusRing(r, 17);
         desktopHot(hit, r);
     }
@@ -184,10 +191,10 @@ void Renderer::drawDesktopGlance() {
         const Rect card{x, y, x + cell_w, y + step - gap};
         if (card.bottom < list_top || card.top > list_bottom) continue;
         const Rect image{card.left, card.top, card.right, card.top + image_h};
-        if (items.empty()) { // Loading: the cards' shape, pulsing.
-            const float pulse = 0.03f + 0.02f * (0.5f + 0.5f * std::sin(elapsed_ * 2.6f - static_cast<float>(i) * 0.35f));
-            desktopFill(image, 10, gray(1, pulse));
-            desktopFill({card.left, image.bottom + 14, card.left + cell_w * 0.85f, image.bottom + 26}, 4, gray(1, pulse));
+        if (items.empty()) { // Loading: shimmering card placeholders.
+            drawSkeletonRect(box(image), 10, 1.0f);
+            drawSkeletonRect(D2D1::RectF(card.left, image.bottom + 12, card.left + cell_w * 0.85f, image.bottom + 24), 4, 0.9f);
+            drawSkeletonRect(D2D1::RectF(card.left, image.bottom + 32, card.left + cell_w * 0.48f, image.bottom + 42), 4, 0.7f);
             continue;
         }
         const auto& item = items[i];
@@ -284,7 +291,10 @@ void Renderer::drawDesktopStoreChrome(const desktop_ui::Sheet& sheet, const desk
     drawDesktopSheetFrame(sheet, view, tabbed ? std::wstring{} : std::wstring(tr(L"Sklep")), false);
     desktopHot({Kind::close}, sheet.close());
     const auto p = sheet.panel(), h = sheet.header();
-    const auto hovered = [&](SheetHit hit) { return view.hover == hit ? 1.0f : 0.0f; };
+    const auto hovered = [&](SheetHit hit) {
+        const uint64_t id = 0xD5C0u + (static_cast<uint64_t>(static_cast<int>(hit.kind)) << 12) + static_cast<uint64_t>(hit.index + 16);
+        return smoothHover(id, view.hover == hit);
+    };
     // The Stores' tabs in the header, where the title was: one pill per store plugin (the active one filled).
     if (tabbed) {
         float tx = p.left + 20;
@@ -295,9 +305,11 @@ void Renderer::drawDesktopStoreChrome(const desktop_ui::Sheet& sheet, const desk
             const float w = std::ceil(textAdvance(label, active ? desktop_strong_font_.Get() : desktop_font_.Get())) + 32;
             const Rect r{tx, ty, tx + w, ty + 34};
             const SheetHit hit{Kind::nav, static_cast<int>(i)};
+            const float hv = hovered(hit);
             if (active) desktopFill(r, 17, gray(1, 0.1f));
-            else if (hovered(hit) > 0) desktopFill(r, 17, gray(1, 0.05f));
-            textLine(label, r.left + 14, middle(r), r.right - r.left - 28, active ? desktop_strong_font_.Get() : desktop_font_.Get(), active ? palette::text() : gray(0.72f));
+            else if (hv > 0.005f) desktopFill(r, 17, gray(1, 0.055f * hv));
+            textLine(label, r.left + 14, middle(r), r.right - r.left - 28, active ? desktop_strong_font_.Get() : desktop_font_.Get(),
+                     active ? palette::text() : gray(0.72f + 0.22f * hv));
             desktopHot(hit, r);
             tx += w + 6;
         }
@@ -318,8 +330,9 @@ void Renderer::drawDesktopStoreChrome(const desktop_ui::Sheet& sheet, const desk
             fieldText(query, std::min(caret, query.size()), blink, text_left, middle(field) - m.line * 0.5f, text_right - text_left, m.line,
                       desktop_font_.Get(), palette::text());
             const Rect clear{field.right - 32, field.top + 5, field.right - 6, field.bottom - 5};
-            if (hovered({Kind::action, 1}) > 0) desktopFill(clear, 6, gray(1, 0.08f));
-            desktopGlyph(glyph::close, (clear.left + clear.right) * 0.5f, middle(clear), 10, palette::muted());
+            const float chv = hovered({Kind::action, 1});
+            if (chv > 0.005f) desktopFill(clear, 6, gray(1, 0.09f * chv));
+            desktopGlyph(glyph::close, (clear.left + clear.right) * 0.5f, middle(clear), 10, gray(0.68f + 0.30f * chv));
             desktopHot({Kind::action, 1}, clear);
         }
         desktopHot({Kind::field}, {field.left, field.top, field.right - (query.empty() ? 0 : 34), field.bottom});
@@ -369,8 +382,8 @@ void Renderer::drawDesktopStorePage() {
         }
         const Rect r{left, y, right, y + h - 6};
         const bool focused = view.keyboard && page.focus == static_cast<int>(i);
-        const bool hover = row.actionable() && view.hover == hit;
-        if (hover || focused) desktopFill(r, 10, gray(1, focused ? 0.10f : 0.06f));
+        const float hv = smoothHover(0xD5E0u + static_cast<uint64_t>(i), row.actionable() && view.hover == hit);
+        if (focused || hv > 0.005f) desktopFill(r, 10, gray(1, focused ? 0.10f : 0.06f * hv));
         if (focused) desktopStroke(r, 10, uiAccent(), 2.0f);
         float x = left + 14;
         if (!row.game_key.empty() || !row.download_id.empty()) {
@@ -407,20 +420,22 @@ void Renderer::drawDesktopStore() {
     std::wstring state = context_->store_status;
     if (state.empty() && count && !view.store_loading) state = std::wstring(tr(L"Wyniki")) + L": " + std::to_wstring(count);
     drawDesktopStoreChrome(sheet, view, query, context_->search_caret, tr(L"Szukaj tytułu lub AppID…"), state, true);
-    const auto hovered = [&](SheetHit hit) { return view.hover == hit ? 1.0f : 0.0f; };
+    const auto hovered = [&](SheetHit hit) {
+        return smoothHover(0xD5A00u + static_cast<uint64_t>(hit.index + 16), view.hover == hit);
+    };
     const float left = p.left + 24, right = p.right - 24;
     (void)right;
     const auto grid = storeGrid(sheet);
     target_->PushAxisAlignedClip(D2D1::RectF(p.left + 1, grid.top - 10, p.right - 1, p.bottom - 1), D2D1_ANTIALIAS_MODE_PER_PRIMITIVE);
     if (!count) {
         desktop_sheet_height_ = 0;
-        if (view.store_loading) { // Placeholders where the results will be.
-            const float pulse = 0.035f + 0.025f * (0.5f + 0.5f * std::sin(elapsed_ * 4.0f));
+        if (view.store_loading) { // Shimmering placeholders where the results will be.
             for (size_t i = 0; i < static_cast<size_t>(grid.columns) * 2; ++i) {
                 const auto r = grid.poster(i, 0);
                 if (r.top > p.bottom) break;
-                desktopFill(r, 10, gray(1, pulse));
-                desktopFill({r.left, r.bottom + 10, r.left + (r.right - r.left) * 0.7f, r.bottom + 22}, 4, gray(1, pulse));
+                drawSkeletonRect(box(r), 10, 1.0f);
+                drawSkeletonRect(D2D1::RectF(r.left, r.bottom + 10, r.left + (r.right - r.left) * 0.72f, r.bottom + 21), 4, 0.9f);
+                drawSkeletonRect(D2D1::RectF(r.left, r.bottom + 27, r.left + (r.right - r.left) * 0.42f, r.bottom + 35), 4, 0.65f);
             }
         } else {
             const float cx = (p.left + p.right) * 0.5f, cy = grid.top + (p.bottom - grid.top) * 0.34f;

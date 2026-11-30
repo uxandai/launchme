@@ -357,12 +357,14 @@ LRESULT CALLBACK windowProc(HWND hwnd, UINT message, WPARAM wparam, LPARAM lpara
             }
             else if (wparam == VK_DOWN) {
                 if (app->settingsOpen() && (GetKeyState(VK_SHIFT) & 0x8000)) app->settingsReorder(1);
+                else if ((GetKeyState(VK_CONTROL) & 0x8000) && app->jumpLibraryLetter(1)) {}
                 else if (app->friendsOpen()) app->friendsMove(1);
                 else if (app->categoryMenuOpen()) app->categoryMenuMove(1);
                 else if (app->menuOpen()) app->menuMove(1);
                 else app->changeCategory(1);
             } else if (wparam == VK_UP) {
                 if (app->settingsOpen() && (GetKeyState(VK_SHIFT) & 0x8000)) app->settingsReorder(-1);
+                else if ((GetKeyState(VK_CONTROL) & 0x8000) && app->jumpLibraryLetter(-1)) {}
                 else if (app->friendsOpen()) app->friendsMove(-1);
                 else if (app->categoryMenuOpen()) app->categoryMenuMove(-1);
                 else if (app->menuOpen()) app->menuMove(-1);
@@ -388,7 +390,9 @@ LRESULT CALLBACK windowProc(HWND hwnd, UINT message, WPARAM wparam, LPARAM lpara
             else if (wparam == VK_NEXT && app->artworkOpen()) app->artworkPage(1);
             else if ((wparam == VK_PRIOR || wparam == VK_NEXT) && app->settingsOpen()) app->settingsShoulder(wparam == VK_PRIOR ? -1 : 1);
             else if ((wparam == VK_PRIOR || wparam == VK_NEXT) && app->storeTabsShown()) app->switchStoreTab(wparam == VK_PRIOR ? -1 : 1);
+            else if ((wparam == VK_PRIOR || wparam == VK_NEXT) && (GetKeyState(VK_SHIFT) & 0x8000) && app->jumpLibraryLetter(wparam == VK_PRIOR ? -1 : 1)) {}
             else if ((wparam == VK_PRIOR || wparam == VK_NEXT) && app->libraryTabsShown()) app->switchLibraryTab(wparam == VK_PRIOR ? -1 : 1);
+            else if ((wparam == VK_PRIOR || wparam == VK_NEXT) && app->jumpLibraryLetter(wparam == VK_PRIOR ? -1 : 1)) {}
             else if (wparam == VK_PRIOR || wparam == VK_NEXT) app->homePage(wparam == VK_PRIOR ? -1 : 1); // Metro pages; elsewhere nothing.
             else if (wparam == 'H' && !app->searching() && (GetKeyState(VK_CONTROL) & 0x8000)) app->togglePrivateCategory();
             else if (wparam == VK_DELETE && app->companionOpen() && !app->friendsOpen() && !(lparam & (1LL << 30))) app->companionMindDeleteConfirm(true);

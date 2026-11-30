@@ -948,6 +948,40 @@ void Renderer::drawSkeleton(D2D1_RECT_F area, int lines, float step, float alpha
     for (const auto& r : bars) target_->FillRoundedRectangle(r, sweep.Get());
 }
 
+void Renderer::drawSkeletonRect(D2D1_RECT_F rect, float radius, float alpha) {
+    const float width = rect.right - rect.left;
+    if (width <= 0 || rect.bottom <= rect.top || alpha <= 0.003f) return;
+    skeleton_at_ = std::chrono::steady_clock::now();
+    const auto rounded = D2D1::RoundedRect(rect, radius, radius);
+    brush(palette::gray(1, 0.055f * alpha));
+    target_->FillRoundedRectangle(rounded, solid_.Get());
+    const float band = std::max(140.0f, width * 0.65f);
+    const float phase = std::fmod(elapsed_ / 1.6f, 1.0f);
+    const float center = rect.left - band + (width + 2 * band) * phase;
+    const D2D1_GRADIENT_STOP stops[] = {{0.0f, D2D1::ColorF(1, 1, 1, 0)}, {0.5f, D2D1::ColorF(1, 1, 1, 0.075f * alpha)}, {1.0f, D2D1::ColorF(1, 1, 1, 0)}};
+    Microsoft::WRL::ComPtr<ID2D1GradientStopCollection> collection;
+    Microsoft::WRL::ComPtr<ID2D1LinearGradientBrush> sweep;
+    if (FAILED(target_->CreateGradientStopCollection(stops, 3, collection.GetAddressOf())) ||
+        FAILED(target_->CreateLinearGradientBrush(D2D1::LinearGradientBrushProperties(D2D1::Point2F(center - band * 0.5f, rect.top),
+                                                                                      D2D1::Point2F(center + band * 0.5f, rect.bottom)),
+                                                  collection.Get(), sweep.GetAddressOf()))) return;
+    target_->FillRoundedRectangle(rounded, sweep.Get());
+}
+
+void Renderer::drawRunningDot(float cx, float cy, float radius, float alpha) {
+    if (alpha <= 0.003f || radius <= 0.0f) return;
+#ifdef LAUNCHME_UI_TEST
+    const float pulse = 0.5f;
+#else
+    const float pulse = 0.5f + 0.5f * std::sin(elapsed_ * 3.4f);
+#endif
+    const float halo_r = radius * (1.75f + 0.65f * pulse);
+    brush(D2D1::ColorF(0.24f, 0.88f, 0.52f, (0.28f - 0.14f * pulse) * alpha));
+    target_->FillEllipse(D2D1::Ellipse(D2D1::Point2F(cx, cy), halo_r, halo_r), solid_.Get());
+    brush(D2D1::ColorF(0.32f, 0.90f, 0.56f, alpha));
+    target_->FillEllipse(D2D1::Ellipse(D2D1::Point2F(cx, cy), radius, radius), solid_.Get());
+}
+
 Renderer::TextureStats Renderer::textureStats() const {
     TextureStats stats;
     const auto count = [&](const Cover& cover) {

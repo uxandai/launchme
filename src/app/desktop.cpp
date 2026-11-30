@@ -74,7 +74,22 @@ desktop_ui::Layout Launcher::desktopLayout() const {
     layout.cell_aspect = settings_.desktop_view == 1 ? 1.0f : settings_.desktop_view == 2 ? 430.0f / 920.0f : 1.5f; // Landscape: the 920x430 capsules, uncropped.
     layout.list = settings_.desktop_view == 3;
     layout.continue_count = static_cast<int>(std::min(desktop_continue_count_, cards_.size())); // rebuildDesktop put them first.
+    layout.filter_bar = desktopFiltered();
     return layout;
+}
+
+std::vector<desktop_ui::FilterChip> Launcher::desktopFilterChips() const {
+    std::vector<FilterChip> chips;
+    if (settings_.desktop_installed) chips.push_back({tr(L"Tylko zainstalowane"), -1});
+    for (int bit = 0; bit < library_view::filter_count; ++bit) {
+        const auto filter = static_cast<library_view::Filter>(bit);
+        if ((settings_.desktop_filters & library_view::filterBit(filter)) != 0)
+            chips.push_back({library_view::label(filter), bit});
+    }
+    if (!desktop_rules_.empty())
+        chips.push_back({std::wstring(tr(L"Zaawansowany filtr")) + L" (" + std::to_wstring(desktop_rules_.size()) + L")", desktop_ui::filter_advanced});
+    if (chips.size() > 1) chips.push_back({tr(L"Wyczyść"), desktop_ui::filter_clear});
+    return chips;
 }
 
 std::vector<desktop_ui::Tool> Launcher::desktopTools() const {
@@ -141,7 +156,8 @@ void Launcher::buildDesktopSidebar() {
         auto key = library_view::selectionKey(game);
         auto& entry = add(EntryKind::game, Group::recent, "game:" + key, game.name, 0, glyph::game);
         entry.game = std::move(key);
-        entry.detail = playedWhen(game.last_played);
+        entry.running = sessionState(game) == SessionState::running;
+        entry.detail = entry.running ? std::wstring(tr(L"W grze")) : playedWhen(game.last_played);
         entry.counted = false;
         entry.image = static_cast<int>(i);
     }
@@ -833,6 +849,7 @@ void Launcher::desktopView(desktop_ui::View& view) {
     view.sort_label = library_view::label(library_view::orderFromPersisted(settings_.desktop_sort));
     view.installed_only = settings_.desktop_installed;
     view.filter_count = library_view::activeFilters(library_view::Options{.installed_only = settings_.desktop_installed, .filters = settings_.desktop_filters}) + static_cast<int>(desktop_rules_.size());
+    if (view.filter_count) view.filter_chips = desktopFilterChips();
     view.scroll = desktop_scroll_;
     view.scrollbar = desktop_scrollbar_;
     view.card_hover = desktop_card_hover_;

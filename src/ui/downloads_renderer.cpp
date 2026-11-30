@@ -41,6 +41,12 @@ void Renderer::drawDownloads() {
     // Back and the heading beside it.
     const auto back = layout.back();
     drawButtonGlass(box(back), 1, false);
+    if (const float bh = smoothHover(0x7300u, context_->downloads_hover == -1 && !on_back); bh > 0.003f) {
+        const float rad = (back.bottom - back.top) * 0.5f;
+        const auto s = D2D1::RoundedRect(box(back), rad, rad);
+        brush(gray(1, 0.09f * bh)); target_->FillRoundedRectangle(s, solid_.Get());
+        brush(gray(1, 0.26f * bh)); target_->DrawRoundedRectangle(s, solid_.Get(), 1.25f);
+    }
     if (on_back) drawButtonFocus(glide(back));
     drawBackArrow(box(back), buttonInk(on_back ? 1.0f : 0.0f));
     textLine(tr(L"Pobierania"), back.right + 26, (back.top + back.bottom) * 0.5f, layout.right() - back.right - 26, settings_heading_font_.Get(), gray(0.96f));
@@ -62,20 +68,27 @@ void Renderer::drawDownloads() {
         textLine(tr(L"Nic się nie pobiera."), cx - text_width * 0.5f, cy + 78, text_width, category_font_.Get(), gray(0.72f), DWRITE_TEXT_ALIGNMENT_CENTER);
         return;
     }
+    const float scroll = context_->downloads_scroll_glide.value_or(state.scroll);
     target_->PushAxisAlignedClip(D2D1::RectF(layout.left - 4, layout.top - 4, layout.right() + 4, layout.bottom()), D2D1_ANTIALIAS_MODE_PER_PRIMITIVE);
     // The focused row: a lighter card gliding between the rows (and in from Back).
     if (!on_back) {
-        const auto r = glide(layout.row(static_cast<int>(selected_), state.scroll));
+        const auto r = glide(layout.row(static_cast<int>(selected_), scroll));
         brush(gray(1, 0.10f));
         target_->FillRoundedRectangle(D2D1::RoundedRect(r, 18, 18), solid_.Get());
     }
     for (int i = 0; i < count; ++i) {
-        const auto r = layout.row(i, state.scroll);
+        const auto r = layout.row(i, scroll);
         if (r.bottom < layout.top - 4 || r.top > layout.bottom()) continue;
         const auto& row = state.rows[static_cast<size_t>(i)];
         const auto& game = (*cards_)[static_cast<size_t>(i)].game;
-        brush(gray(1, 0.04f));
+        const bool is_sel = !on_back && static_cast<int>(selected_) == i;
+        const float hv = smoothHover(0x7301u + static_cast<uint32_t>(i), context_->downloads_hover == i && !is_sel);
+        brush(gray(1, 0.04f + 0.045f * hv));
         target_->FillRoundedRectangle(D2D1::RoundedRect(box(r), 18, 18), solid_.Get());
+        if (hv > 0.003f) {
+            brush(gray(1, 0.22f * hv));
+            target_->DrawRoundedRectangle(D2D1::RoundedRect(box(r), 18, 18), solid_.Get(), 1.25f);
+        }
         // The cover.
         const float size = r.bottom - r.top - 24;
         const auto cover = D2D1::RectF(r.left + 12, r.top + 12, r.left + 12 + size, r.top + 12 + size);
@@ -110,8 +123,27 @@ void Renderer::drawDownloads() {
             end = begin + segment;
         }
         if (end > begin + 0.5f) {
+            const auto fill_rect = D2D1::RoundedRect(D2D1::RectF(begin, bar_top, end, bar_bottom), 3, 3);
             brush(row.moving ? uiAccent() : gray(0.6f));
-            target_->FillRoundedRectangle(D2D1::RoundedRect(D2D1::RectF(begin, bar_top, end, bar_bottom), 3, 3), solid_.Get());
+            target_->FillRoundedRectangle(fill_rect, solid_.Get());
+#ifndef LAUNCHME_UI_TEST
+            // Subtle sweeping specular shimmer on active download bars.
+            if (row.moving && end - begin > 28.0f) {
+                const float span = end - begin;
+                const float sweep = std::fmod(elapsed_ * 0.55f + static_cast<float>(i) * 0.23f, 1.4f);
+                const float cx = begin - 40.0f + (span + 80.0f) * std::min(1.0f, sweep);
+                const float half = std::min(68.0f, span * 0.35f);
+                Microsoft::WRL::ComPtr<ID2D1GradientStopCollection> stops;
+                Microsoft::WRL::ComPtr<ID2D1LinearGradientBrush> sheen;
+                const D2D1_GRADIENT_STOP s[] = {{0.0f, gray(1, 0.0f)}, {0.5f, gray(1, 0.42f)}, {1.0f, gray(1, 0.0f)}};
+                if (SUCCEEDED(target_->CreateGradientStopCollection(s, 3, stops.GetAddressOf())) &&
+                    SUCCEEDED(target_->CreateLinearGradientBrush(D2D1::LinearGradientBrushProperties(D2D1::Point2F(cx - half, bar_top), D2D1::Point2F(cx + half, bar_top)),
+                                                                 stops.Get(), sheen.GetAddressOf()))) {
+                    target_->FillRoundedRectangle(fill_rect, sheen.Get());
+                    ui_animating_ = true;
+                }
+            }
+#endif
         }
     }
     target_->PopAxisAlignedClip();

@@ -106,6 +106,7 @@ public:
     // achievements number (empty when the game has none: nothing to open).
     float desktopPaneHeight() const { return desktop_pane_height_; }
     const std::vector<settings_ui::Rect>& desktopChips() const { return desktop_chips_; }
+    const std::vector<settings_ui::Rect>& desktopFilterChips() const { return desktop_filter_chips_; }
     settings_ui::Rect desktopChipAdd() const { return desktop_chip_add_; }
     settings_ui::Rect desktopRating() const { return desktop_rating_; }
     settings_ui::Rect desktopProtonDb() const { return desktop_protondb_; }
@@ -362,6 +363,9 @@ public:
     // Text still on its way (a game's description or facts): faint bars, a soft light sweeping
     // them left to right while they wait (keeps animating() true while drawn).
     void drawSkeleton(D2D1_RECT_F area, int lines, float step, float alpha = 1);
+    void drawSkeletonRect(D2D1_RECT_F rect, float radius, float alpha = 1);
+    // Live "in-game" indicator: emerald dot with a gentle pulsing halo (static in UI tests).
+    void drawRunningDot(float cx, float cy, float radius, float alpha = 1);
     // Uploaded card artwork (covers, logos, heroes, XMB thumbnails): bitmaps and their pixel bytes.
     struct TextureStats { size_t bitmaps = 0, bytes = 0; };
     TextureStats textureStats() const;
@@ -1658,6 +1662,7 @@ private:
     bool handheld_ = false;
     float desktop_pane_height_ = 0;
     std::vector<settings_ui::Rect> desktop_chips_;
+    std::vector<settings_ui::Rect> desktop_filter_chips_;
     settings_ui::Rect desktop_chip_add_{}, desktop_rating_{}, desktop_protondb_{}, desktop_hardware_{}, desktop_achievements_{}, desktop_cloud_{};
     std::chrono::steady_clock::time_point skeleton_at_{}; // The last frame that drew a skeleton.
     std::array<settings_ui::Rect, 2> desktop_studios_{};

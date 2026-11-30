@@ -636,6 +636,12 @@ struct ViewContext {
     std::optional<GlideBox> band_glide; // Siatka's collection tiles: the focused tile's ring.
     std::optional<GlideBox> aurelia_glide; // Aurelia's pages (Tryb TV): the focus between Back, the rows, the field and the answers.
     std::optional<GlideBox> artwork_glide; // Zmień grafikę: the white pill between the rail's entries and buttons.
+    std::optional<float> artwork_scroll_glide; // Zmień grafikę: smooth gallery scroll.
+    int artwork_hover_cell = -1; // Zmień grafikę: gallery cell under the pointer (-1 none).
+    int crop_hover = -2;         // Kadrowanie: -1 back, 0 auto/center, 1 save (-2 none).
+    int downloads_hover = -2;    // Pobierania: -1 back, >=0 row (-2 none).
+    std::optional<float> downloads_scroll_glide; // Pobierania: smooth vertical scroll.
+    std::optional<custom_game_ui::Item> custom_editor_hover; // Właściwości gry (TV): control under the pointer.
     std::optional<GlideBox> achievements_glide; // Osiągnięcia: Back or the focused achievement row.
     std::optional<float> achievements_scroll_glide; // Osiągnięcia: smooth vertical list scroll.
     std::optional<GlideBox> psfive_tab_glide; // PSfive top bar: gliding glass pill across tabs.

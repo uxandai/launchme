@@ -307,10 +307,10 @@ void Renderer::drawDesktopDetails() {
     if (!view.protondb.empty()) {
         const SheetHit hit{Kind::tile, -1, static_cast<int>(DetailsExtra::protondb)};
         const Rect card{side_left, side_y, right, side_y + 52};
-        const bool over = hover(hit) > 0;
-        desktopFill(card, 10, over ? rgb(1, 1, 1, 0.06f) : card_bg);
-        desktopStroke(card, 10, gray(1, 0.05f + 0.08f * (over ? 1.0f : 0.0f)));
-        textLine(view.protondb + L"  \u2197", card.left + 16, middle(card), card.right - card.left - 32, desktop_font_.Get(), uiAccent(over ? 1.0f : 0.88f));
+        const float hv = smoothHover(0x6802u, hover(hit) > 0);
+        desktopFill(card, 10, rgb(1, 1, 1, 0.025f + 0.035f * hv));
+        desktopStroke(card, 10, gray(1, 0.05f + 0.10f * hv));
+        textLine(view.protondb + L"  \u2197", card.left + 16, middle(card), card.right - card.left - 32, desktop_font_.Get(), uiAccent(0.88f + 0.12f * hv));
         desktopHot(hit, card);
         side_y = card.bottom + 14;
     }
@@ -319,18 +319,18 @@ void Renderer::drawDesktopDetails() {
         const auto& hw = view.hardware;
         const auto ink = [](int level) { return level == 1 ? rgb(0.36f, 0.80f, 0.46f) : level == 2 ? rgb(0.96f, 0.76f, 0.25f) : level == 3 ? rgb(0.92f, 0.34f, 0.30f) : gray(0.52f); };
         const SheetHit hit{Kind::tile, -1, static_cast<int>(DetailsExtra::hardware)};
-        const bool over = !hw.loading && hover(hit) > 0;
+        const float hv = smoothHover(0x6803u, !hw.loading && hover(hit) > 0);
         const Rect chip{side_left, side_y, right, side_y + 44};
         const float mid = middle(chip);
-        desktopFill(chip, 10, over ? rgb(1, 1, 1, 0.065f) : card_bg);
-        desktopStroke(chip, 10, gray(1, 0.05f + 0.08f * (over ? 1.0f : 0.0f)));
+        desktopFill(chip, 10, rgb(1, 1, 1, 0.025f + 0.04f * hv));
+        desktopStroke(chip, 10, gray(1, 0.05f + 0.10f * hv));
         brush(ink(hw.level));
         target_->FillEllipse(D2D1::Ellipse(D2D1::Point2F(chip.left + 18, mid), 5.0f, 5.0f), solid_.Get());
         textLine(hw.summary, chip.left + 34, mid, chip.right - chip.left - 62, desktop_small_font_.Get(), hw.loading ? palette::muted() : gray(0.92f));
         if (!hw.loading) {
             const float arrow = chip.right - 18;
-            if (hw.open) { line(arrow - 5, mid + 2, arrow, mid - 3, gray(0.75f), 1.6f); line(arrow, mid - 3, arrow + 5, mid + 2, gray(0.75f), 1.6f); }
-            else desktopGlyph(desktop_ui::glyph::chevron_down, arrow, mid, 9, gray(over ? 0.95f : 0.65f));
+            if (hw.open) { line(arrow - 5, mid + 2, arrow, mid - 3, gray(0.75f + 0.20f * hv), 1.6f); line(arrow, mid - 3, arrow + 5, mid + 2, gray(0.75f + 0.20f * hv), 1.6f); }
+            else desktopGlyph(desktop_ui::glyph::chevron_down, arrow, mid, 9, gray(0.65f + 0.30f * hv));
             desktopHot(hit, chip);
         }
         side_y = chip.bottom + 10;
@@ -401,16 +401,47 @@ void Renderer::drawDesktopAchievements(const achievements_ui::State& list, float
         desktopFill({left, y + 32, left + (right - left) * std::clamp(static_cast<float>(list.unlocked) / static_cast<float>(list.total), 0.0f, 1.0f), y + 36}, 2,
                     platinum ? rgb(0.96f, 0.78f, 0.32f) : uiAccent());
     }
-    y += 56;
+    y += 48;
+    const auto sheet = detailsSheet(viewport_.width, viewport_.height, sheetDock());
+    const auto p = sheet.panel();
+    const float visible_top = sheet.header().bottom;
+    if (!list.all_items.empty()) {
+        float px = left;
+        for (int f = 0; f < achievements_ui::filter_count; ++f) {
+            const auto filter = static_cast<achievements_ui::Filter>(f);
+            const std::wstring label = achievements_ui::filterLabel(filter);
+            const float pw = std::round(textAdvance(label, desktop_small_font_.Get()) + 28.0f);
+            const Rect pill{px, y, px + pw, y + 28};
+            const SheetHit hit{Kind::tile, f, static_cast<int>(DetailsExtra::achievement_filter)};
+            const bool active = list.filter == filter;
+            const bool rare_tab = filter == achievements_ui::Filter::rare;
+            const float hv = smoothHover(0x7840u + static_cast<uint32_t>(f), !list.card && view.hover == hit);
+            if (active) {
+                desktopFill(pill, 14, rare_tab ? rgb(0.96f, 0.78f, 0.32f, 0.94f) : uiAccent());
+            } else {
+                desktopFill(pill, 14, gray(1, 0.05f + 0.06f * hv));
+                desktopStroke(pill, 14, rare_tab ? rgb(0.96f, 0.78f, 0.32f, 0.28f + 0.25f * hv) : gray(1, 0.09f + 0.12f * hv));
+            }
+            const auto ink = active ? rgb(0.06f, 0.06f, 0.08f) : rare_tab ? rgb(0.98f, 0.85f, 0.48f, 0.9f) : palette::text(0.82f + 0.18f * hv);
+            textLine(label, pill.left + 4, middle(pill), pill.right - pill.left - 8, desktop_small_font_.Get(), ink, DWRITE_TEXT_ALIGNMENT_CENTER);
+            if (pill.bottom > visible_top && pill.top < p.bottom)
+                desktopHot(hit, {pill.left, std::max(pill.top, visible_top), pill.right, std::min(pill.bottom, p.bottom)});
+            px = pill.right + 8;
+        }
+        y += 40;
+    } else {
+        y += 8;
+    }
     if (list.items.empty()) {
-        textLine(list.loading ? std::wstring(tr(L"Wczytywanie…")) : !list.message.empty() ? list.message : std::wstring(tr(L"Lista osiągnięć nie jest dostępna.")), left, y + 10, right - left, desktop_font_.Get(), palette::muted());
+        const std::wstring empty = !list.all_items.empty() ? std::wstring(tr(L"Brak osiągnięć w tej kategorii."))
+                                 : list.loading ? std::wstring(tr(L"Wczytywanie…"))
+                                 : !list.message.empty() ? list.message
+                                 : std::wstring(tr(L"Lista osiągnięć nie jest dostępna."));
+        textLine(empty, left, y + 10, right - left, desktop_font_.Get(), palette::muted());
         desktop_sheet_height_ = y + 40 - top + view.scroll;
         return;
     }
     const float item_h = 60;
-    const auto sheet = detailsSheet(viewport_.width, viewport_.height, sheetDock());
-    const auto p = sheet.panel();
-    const float visible_top = sheet.header().bottom;
     for (size_t i = 0; i < list.items.size(); ++i) {
         const Rect r{left, y, right, y + item_h - 6};
         if (r.bottom >= p.top && r.top <= p.bottom) {
@@ -434,7 +465,7 @@ void Renderer::drawDesktopAchievements(const achievements_ui::State& list, float
         }
         y += item_h;
     }
-    if (!list.complete && list.total > list.items.size()) {
+    if (list.filter == achievements_ui::Filter::all && !list.complete && list.total > list.items.size()) {
         textLine(std::wstring(tr(L"Pozostałe osiągnięcia: ")) + std::to_wstring(list.total - list.items.size()), left + 8, y + 14, right - left,
                  desktop_font_.Get(), palette::muted());
         y += 40;
@@ -484,7 +515,7 @@ void Renderer::drawDesktopAchievementCard(const achievements_ui::State& state) {
     textLine(where, text_left, icon.top + 8, text_width, desktop_small_font_.Get(), palette::muted());
     textLine(item.name, text_left, icon.top + 36, text_width, desktop_title_font_.Get(), item.achieved ? palette::text() : gray(0.8f));
     const auto status = item.achieved ? (item.earned.empty() ? std::wstring(tr(L"Zdobyte")) : tr(L"Zdobyte ") + item.earned) : std::wstring(tr(L"Niezdobyte"));
-    textLine(status, text_left, icon.top + 64, text_width, desktop_font_.Get(), item.achieved ? uiAccent() : gray(0.55f));
+    textLine(status, text_left, icon.top + 64, text_width, desktop_font_.Get(), rare ? rgb(0.96f, 0.78f, 0.32f) : item.achieved ? uiAccent() : gray(0.55f));
     const auto description = item.description.empty() && !item.achieved ? std::wstring(tr(L"Opis pojawi się po zdobyciu.")) : item.description;
     const float rarity_top = c.bottom - 128;
     if (!description.empty()) {
@@ -500,14 +531,15 @@ void Renderer::drawDesktopAchievementCard(const achievements_ui::State& state) {
         CharUpperBuffW(heading.data(), static_cast<DWORD>(heading.size()));
         textLine(heading, left, rarity_top + 20, right - left, desktop_label_font_.Get(), palette::muted());
         textLine(std::wstring(achievements_ui::rarity(item.percent)) + L"  ·  " + item.share, left, rarity_top + 42, right - left,
-                 desktop_strong_font_.Get(), palette::text());
+                 desktop_strong_font_.Get(), rare ? rgb(0.98f, 0.85f, 0.45f) : palette::text());
         desktopFill({left, rarity_top + 60, right, rarity_top + 64}, 2, gray(1, 0.1f));
-        desktopFill({left, rarity_top + 60, left + std::max(4.0f, (right - left) * std::clamp(item.percent / 100.0f, 0.0f, 1.0f)), rarity_top + 64}, 2, uiAccent());
+        desktopFill({left, rarity_top + 60, left + std::max(4.0f, (right - left) * std::clamp(item.percent / 100.0f, 0.0f, 1.0f)), rarity_top + 64}, 2,
+                    rare ? rgb(0.96f, 0.78f, 0.32f) : uiAccent());
     }
     const SheetHit back{Kind::dialog_cancel, 1};
     const float bw = textAdvance(tr(L"Wstecz"), desktop_button_font_.Get()) + 40;
     const Rect button{c.right - 20 - bw, c.bottom - 52, c.right - 20, c.bottom - 18};
-    desktopButton(button, 1, view.hover == back ? 1.0f : 0.0f, view.pressed == back, true, 0, tr(L"Wstecz"));
+    desktopButton(button, 1, smoothHover(0x7850u, view.hover == back), view.pressed == back, true, 0, tr(L"Wstecz"));
     desktopHot(back, button);
     if (card_fading) target_->PopLayer();
     target_->SetTransform(card_base);

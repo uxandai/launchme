@@ -30,6 +30,26 @@ inline const wchar_t* rarity(float percent) {
     if (percent < 50) return tr(L"Niezbyt częste");
     return tr(L"Częste");
 }
+enum class Filter { all, earned, locked, rare };
+inline constexpr int filter_count = 4;
+inline const wchar_t* filterLabel(Filter filter) {
+    switch (filter) {
+    case Filter::all: return tr(L"Wszystkie");
+    case Filter::earned: return tr(L"Zdobyte");
+    case Filter::locked: return tr(L"Niezdobyte");
+    case Filter::rare: return tr(L"Rzadkie");
+    }
+    return tr(L"Wszystkie");
+}
+inline bool matchesFilter(const Item& item, Filter filter) {
+    switch (filter) {
+    case Filter::all: return true;
+    case Filter::earned: return item.achieved;
+    case Filter::locked: return !item.achieved;
+    case Filter::rare: return item.percent >= 0 && item.percent < 10.0f;
+    }
+    return true;
+}
 struct State {
     bool open = false, loading = false, complete = false;
     uint32_t app_id = 0, unlocked = 0, total = 0; // app_id: Steam games only.
@@ -38,21 +58,36 @@ struct State {
     std::wstring source;   // A plugin's source ("GOG", "RetroAchievements"), after the title.
     std::wstring message;  // Why there is no list (a plugin's answer), instead of the generic text.
     std::wstring folder;   // Icons' cache folder under achievements\.
+    Filter filter = Filter::all;
+    std::vector<Item> all_items;
+    std::vector<std::wstring> all_icons;
     std::vector<Item> items;
     std::vector<std::wstring> icons; // URL per item, for the icon worker.
     int selected = 0;
+    int hover_row = -1;     // Hovered list row (-1 none).
+    int hover_filter = -1;  // Hovered filter pill (0..3; -1 none).
+    bool hover_back = false;
     bool card = false; // The selected achievement's card over the list; Back closes it.
     float scroll = 0;
-    // Items plus the "Pozostałe osiągnięcia: n" row when the list is the client's partial cache.
-    size_t rows() const { return items.size() + (!complete && total > items.size() ? 1 : 0); }
+    // Items plus the "Pozostałe osiągnięcia: n" row when the list is the client's partial cache (only under "all").
+    size_t rows() const { return items.size() + (filter == Filter::all && !complete && total > items.size() ? 1 : 0); }
 };
 struct Layout {
     float width, height;
-    static constexpr float row_step = 92, row_height = 82, icon = 64;
+    static constexpr float row_step = 92, row_height = 82, icon = 64, filter_h = 34, filter_gap = 10;
     details_layout::Layout panel() const { return {width, height}; }
     float left() const { return panel().origin(); }
     float right() const { return panel().right(); }
-    float top() const { return panel().top() + 118; }   // First row, under the header.
+    float filterTop() const { return panel().top() + 62; }
+    settings_ui::Rect filterPill(int index) const {
+        const float w = 136.0f, x = left() + static_cast<float>(index) * (w + filter_gap);
+        return {x, filterTop(), x + w, filterTop() + filter_h};
+    }
+    int hitFilter(float x, float y) const {
+        for (int i = 0; i < filter_count; ++i) if (filterPill(i).contains(x, y)) return i;
+        return -1;
+    }
+    float top() const { return panel().top() + 118; }   // First row, under the header and filter pills.
     float bottom() const { return height - 36; }
     settings_ui::Rect back() const { return details_layout::back(width, height); }
     settings_ui::Rect row(size_t index, float scroll) const {

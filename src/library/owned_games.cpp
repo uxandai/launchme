@@ -1,4 +1,6 @@
 #include "owned_games.hpp"
+#include "steam.hpp"
+#include "steam_appinfo.hpp"
 #include "../net/http.hpp"
 #include "../net/json.hpp"
 #include "../platform/user_config.hpp"
@@ -133,16 +135,33 @@ std::unordered_map<uint32_t, std::wstring> collectionGameNames(
     const std::unordered_set<uint32_t> wanted(app_ids.begin(), app_ids.end());
     names = cachedCollectionGameNames(app_ids, cache);
     if (alive && !alive->load()) return names;
+    if (progress && !names.empty()) progress(names);
     std::unordered_set<uint32_t> stored;
     for (const auto& [id, title] : names) { (void)title; stored.insert(id); }
-    if (names.size() < wanted.size()) ownedNames(steam_id, wanted, names);
+    // Local Steam appinfo.vdf resolves names offline in milliseconds (including games added via
+    // external manifest tools) before falling back to slow network APIs.
+    if (names.size() < wanted.size() && (!alive || alive->load())) {
+        if (const auto root = findSteamRoot(); !root.empty()) {
+            const size_t before = names.size();
+            if (const auto info = steam_appinfo::read(root, [&](uint32_t id) { return wanted.contains(id) && !names.contains(id); })) {
+                for (const auto& entry : *info) {
+                    if (entry.name.empty()) continue;
+                    saveName(entry.app_id, entry.name, cache);
+                    stored.insert(entry.app_id);
+                    names.emplace(entry.app_id, entry.name);
+                }
+            }
+            if (progress && names.size() > before && (!alive || alive->load())) progress(names);
+        }
+    }
+    if (names.size() < wanted.size() && (!alive || alive->load())) ownedNames(steam_id, wanted, names);
     if (names.size() < wanted.size() && (!alive || alive->load())) publicAppNames(wanted, names);
     // Only new names: each save is a flushed atomic write, and cached ones never change here.
     for (const auto& [id, title] : names) if (!stored.contains(id)) saveName(id, title, cache);
     if (progress && !names.empty()) progress(names);
     std::vector<uint32_t> missing;
     for (uint32_t id : app_ids) if (!names.contains(id)) missing.push_back(id);
-    for (size_t start = 0; start < std::min<size_t>(missing.size(), 24); ++start) {
+    for (size_t start = 0; start < std::min<size_t>(missing.size(), 48); ++start) {
         if (alive && !alive->load()) break;
         const uint32_t id = missing[start];
         const auto data = response(L"https://store.steampowered.com/api/appdetails?appids=" + std::to_wstring(id) +
@@ -161,7 +180,7 @@ std::unordered_map<uint32_t, std::wstring> collectionGameNames(
             names.emplace(id, std::move(title));
             break;
         }
-        if (progress && start % 5 == 4 && (!alive || alive->load())) progress(names);
+        if (progress && start % 2 == 1 && (!alive || alive->load())) progress(names);
     }
     // SteamGridDB can know a delisted game's name even when AppList/Store do not.
     size_t attempts = 0;

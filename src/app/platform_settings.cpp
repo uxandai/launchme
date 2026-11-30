@@ -125,21 +125,23 @@ void Launcher::pcSettingsRows() {
         add({Id::steam_install_dialog, Control::toggle, tr(L"Instalacja Steam w launcherze"),
             tr(L"Biblioteka gry wybierana w launcherze, z wolnym miejscem; Steam pobiera ją po ponownym uruchomieniu w tle."),
             {}, settings_.steam_install_dialog});
-        Row integration{Id::aurelia, Control::toggle, tr(L"Rozszerzona integracja Aurelia"),
-            tr(L"Osobny program do zarządzania grami Steam bez klienta Steam: instalacja, aktualizacje, zapisy w chmurze, DLC i Warsztat. Szczegóły na jego stronie."), {}, settings_.aurelia};
-        integration.section = L"Aurelia"; add(std::move(integration));
-        // Aurelia instead of the Steam client: the library comes from it too (after a restart, as the
-        // library worker starts once), and every game installs, updates and starts through it.
-        std::wstring replaces = tr(L"Konto, posiadane i zainstalowane gry, kolekcje, ukryte i czas gry z Aurelii; instalacja, aktualizacje i uruchamianie bez klienta Steam. Wyjątki ustawisz przy grze.");
-        replaces += L"\n" + std::wstring(tr(L"Gry z Family Sharing na Windows wymagają klienta Steam. Biblioteka przełącza się po ponownym uruchomieniu Launchme."));
-        if (settings_.aurelia && settings_.aurelia_default != aurelia_library_source_ && aurelia_steam_client_)
-            replaces += L"\n" + std::wstring(tr(L"Wymaga ponownego uruchomienia Launchme"));
-        Row managed{Id::aurelia_default, Control::toggle, tr(L"Aurelia jako zamiennik Steam"), std::move(replaces), {}, settings_.aurelia_default};
-        managed.lines = 4;
-        managed.locked = !settings_.aurelia; add(std::move(managed));
-        Row cloud{Id::aurelia_cloud, Control::toggle, tr(L"Zapisy w chmurze"),
-            tr(L"Stan i synchronizacja zapisów gier zarządzanych przez Aurelię."), {}, settings_.aurelia_cloud};
-        cloud.locked = !settings_.aurelia; add(std::move(cloud));
+        if (aurelia_authenticated_) {
+            Row integration{Id::aurelia, Control::toggle, tr(L"Rozszerzona integracja Aurelia"),
+                tr(L"Osobny program do zarządzania grami Steam bez klienta Steam: instalacja, aktualizacje, zapisy w chmurze, DLC i Warsztat. Szczegóły na jego stronie."), {}, settings_.aurelia};
+            integration.section = L"Aurelia"; add(std::move(integration));
+            // Aurelia instead of the Steam client: the library comes from it too (after a restart, as the
+            // library worker starts once), and every game installs, updates and starts through it.
+            std::wstring replaces = tr(L"Konto, posiadane i zainstalowane gry, kolekcje, ukryte i czas gry z Aurelii; instalacja, aktualizacje i uruchamianie bez klienta Steam. Wyjątki ustawisz przy grze.");
+            replaces += L"\n" + std::wstring(tr(L"Gry z Family Sharing na Windows wymagają klienta Steam. Biblioteka przełącza się po ponownym uruchomieniu Launchme."));
+            if (settings_.aurelia && settings_.aurelia_default != aurelia_library_source_ && aurelia_steam_client_)
+                replaces += L"\n" + std::wstring(tr(L"Wymaga ponownego uruchomienia Launchme"));
+            Row managed{Id::aurelia_default, Control::toggle, tr(L"Aurelia jako zamiennik Steam"), std::move(replaces), {}, settings_.aurelia_default};
+            managed.lines = 4;
+            managed.locked = !settings_.aurelia; add(std::move(managed));
+            Row cloud{Id::aurelia_cloud, Control::toggle, tr(L"Zapisy w chmurze"),
+                tr(L"Stan i synchronizacja zapisów gier zarządzanych przez Aurelię."), {}, settings_.aurelia_cloud};
+            cloud.locked = !settings_.aurelia; add(std::move(cloud));
+        }
         // Its version and who is signed in (or that nobody is).
         std::wstring state = aurelia_version_.empty() ? std::wstring(tr(L"Instalacja i konto.")) : aurelia_version_;
         if (aurelia::support(aurelia_version_) == aurelia::Support::outdated)
@@ -147,7 +149,9 @@ void Launcher::pcSettingsRows() {
         if (!aurelia_version_.empty() && aurelia_authenticated_)
             state += L" · " + (aurelia_account_name_.empty() ? std::wstring(tr(L"Zalogowano")) : tr(L"Zalogowano: ") + aurelia_account_name_);
         else if (!aurelia_version_.empty() && aurelia_session_known_) state += L" · " + std::wstring(tr(L"Nie zalogowano"));
-        add({Id::aurelia_open, Control::action, tr(L"Zarządzaj Aurelią"), std::move(state), tr(L"Otwórz")});
+        Row open{Id::aurelia_open, Control::action, tr(L"Zarządzaj Aurelią"), std::move(state), tr(L"Otwórz")};
+        if (!aurelia_authenticated_) open.section = L"Aurelia";
+        add(std::move(open));
         return;
     }
     if (source == GameSource::gog || source == GameSource::epic) {

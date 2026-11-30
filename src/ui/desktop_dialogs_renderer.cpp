@@ -55,15 +55,17 @@ Rect Renderer::desktopDialogFrame(const Viewport& view, float width, float heigh
     float title_left = p.left + 22;
     if (back) {
         const Rect b{p.left + 12, p.top + 10, p.left + 48, p.top + 46};
-        if (hover.kind == Kind::back) desktopFill(b, 8, gray(1, 0.08f));
-        desktopGlyph(0xE72B, (b.left + b.right) * 0.5f, middle(b), 14, gray(hover.kind == Kind::back ? 0.98f : 0.8f));
+        const float bhv = smoothHover(0xD700, hover.kind == Kind::back);
+        if (bhv > 0.005f) desktopFill(b, 8, gray(1, 0.085f * bhv));
+        desktopGlyph(0xE72B, (b.left + b.right) * 0.5f, middle(b), 14, gray(0.80f + 0.18f * bhv));
         desktopModalHot({Kind::back}, b);
         title_left = b.right + 8;
     }
     textLine(title, title_left, p.top + 28, p.right - title_left - 60, desktop_title_font_.Get(), palette::text());
     const Rect c{p.right - 48, p.top + 10, p.right - 12, p.top + 46};
-    if (hover.kind == Kind::close) desktopFill(c, 8, gray(1, 0.08f));
-    desktopGlyph(glyph::close, (c.left + c.right) * 0.5f, middle(c), 12, gray(hover.kind == Kind::close ? 0.98f : 0.72f));
+    const float chv = smoothHover(0xD701, hover.kind == Kind::close);
+    if (chv > 0.005f) desktopFill(c, 8, gray(1, 0.085f * chv));
+    desktopGlyph(glyph::close, (c.left + c.right) * 0.5f, middle(c), 12, gray(0.72f + 0.26f * chv));
     desktopModalHot({Kind::close}, c);
     brush(gray(1, 0.06f));
     target_->FillRectangle(D2D1::RectF(p.left + 1, p.top + sheet_header - 1, p.right - 1, p.top + sheet_header), solid_.Get());
@@ -833,16 +835,18 @@ void Renderer::drawDesktopPrompts() {
                 y += band;
             }
             const Rect r{p.left + 10, y, p.right - 10, y + item_h - 4};
-            const bool focused = context_->power_menu == i, over = hover == SheetHit{Kind::row, i};
-            if (focused || over) {
-                const auto red = palette::dangerStrong(focused ? 0.16f : 0.1f);
-                desktopFill(r, 8, danger(i) ? red : gray(1, focused ? 0.08f : 0.05f));
+            const bool focused = context_->power_menu == i;
+            const float ohv = smoothHover(0xD710u + static_cast<uint64_t>(i), hover == SheetHit{Kind::row, i});
+            if (focused || ohv > 0.005f) {
+                const float strength = focused ? 1.0f : ohv;
+                const auto red = palette::dangerStrong(focused ? 0.16f : 0.10f * ohv);
+                desktopFill(r, 8, danger(i) ? red : gray(1, focused ? 0.08f : 0.055f * strength));
             }
             // The widget options: a switch on the right, or the value.
             float reserve = 0;
             if (i < static_cast<int>(context_->power_switches.size()) && context_->power_switches[static_cast<size_t>(i)] >= 0) {
                 reserve = 56;
-                desktopSwitch({r.right - 54, middle(r) - 11, r.right - 14, middle(r) + 11}, static_cast<float>(context_->power_switches[static_cast<size_t>(i)]), false, over ? 1.0f : 0.0f);
+                desktopSwitch({r.right - 54, middle(r) - 11, r.right - 14, middle(r) + 11}, static_cast<float>(context_->power_switches[static_cast<size_t>(i)]), false, ohv);
             } else if (i < static_cast<int>(context_->power_values.size()) && !context_->power_values[static_cast<size_t>(i)].empty()) {
                 const auto& value = context_->power_values[static_cast<size_t>(i)];
                 reserve = textAdvance(value, desktop_font_.Get()) + 40;
@@ -858,8 +862,9 @@ void Renderer::drawDesktopPrompts() {
         // The question, then its answers side by side; the first is the suggested one.
         const std::wstring question = context_->prompt_question.empty() ? std::wstring(tr(exit_prompt::question)) : context_->prompt_question;
         const bool body = !context_->prompt_body.empty();
-        const auto p = desktopDialogFrame(view, 600, sheet_header + (body ? 150.0f : 110.0f), question, false);
-        if (body) paragraph(context_->prompt_body, p.left + 22, p.top + sheet_header + 18, p.right - p.left - 44, desktop_font_.Get(), palette::muted(), 2);
+        const bool multi = body && context_->prompt_body.find(L'\n') != std::wstring::npos;
+        const auto p = desktopDialogFrame(view, 620, sheet_header + (multi ? 186.0f : body ? 150.0f : 110.0f), question, false);
+        if (body) paragraph(context_->prompt_body, p.left + 22, p.top + sheet_header + 18, p.right - p.left - 44, desktop_font_.Get(), palette::muted(), multi ? 4 : 2);
         // Buttons right-aligned in standard Desktop order: Anuluj (2) left, Secondary (1) middle, Primary/Danger (0) far right.
         const bool kb = (context_->desktop && context_->desktop->keyboard) || (context_->desktop_sheet && context_->desktop_sheet->keyboard);
         const auto labelOf = [&](int i) {
@@ -881,13 +886,13 @@ void Renderer::drawDesktopPrompts() {
             bx += widths[slot] + 10;
             const auto label = labelOf(i);
             const bool is_danger = (context_->prompt_danger_mask & (1u << i)) != 0 || (context_->prompt_danger && i == 0);
-            const bool over = hover == SheetHit{Kind::row, i};
+            const float ohv = smoothHover(0xD740u + static_cast<uint64_t>(i), hover == SheetHit{Kind::row, i});
             if (is_danger) {
-                desktopFill(r, 8, i == 0 ? palette::dangerStrong(over ? 0.96f : 0.86f) : palette::danger(over ? 0.22f : 0.14f));
-                if (i != 0) desktopStroke(r, 8, palette::danger(0.50f));
+                desktopFill(r, 8, i == 0 ? palette::dangerStrong(0.86f + 0.10f * ohv) : palette::danger(0.14f + 0.09f * ohv));
+                if (i != 0) desktopStroke(r, 8, palette::danger(0.50f + 0.18f * ohv));
                 textLine(label, r.left + 10, (r.top + r.bottom) * 0.5f, r.right - r.left - 20, desktop_button_font_.Get(),
                          i == 0 ? gray(0.98f) : palette::danger(), DWRITE_TEXT_ALIGNMENT_CENTER);
-            } else desktopButton(r, i == 0 ? 2 : 1, over ? 1.0f : 0.0f, false, true, 0, label);
+            } else desktopButton(r, i == 0 ? 2 : 1, ohv, false, true, 0, label);
             if (kb && context_->exit_prompt == i) desktopFocusRing(r, 8);
             desktopModalHot({Kind::row, i}, r);
         }
@@ -957,8 +962,8 @@ void Renderer::drawDesktopGogInstall() {
     const bool kb = (context_->desktop && context_->desktop->keyboard) || (context_->desktop_sheet && context_->desktop_sheet->keyboard);
     const float by = p.bottom - 20 - 38;
     const Rect action{p.right - 22 - 170, by, p.right - 22, by + 38}, back{action.left - 10 - 120, by, action.left - 10, by + 38};
-    desktopButton(action, 2, hover == SheetHit{Kind::row, 3} ? 1.0f : 0.0f, false, true, 0, gog_install_ui::action(ui));
-    desktopButton(back, 1, hover == SheetHit{Kind::row, 4} ? 1.0f : 0.0f, false, true, 0, tr(L"Powrót"));
+    desktopButton(action, 2, smoothHover(0xD750, hover == SheetHit{Kind::row, 3}), false, true, 0, gog_install_ui::action(ui));
+    desktopButton(back, 1, smoothHover(0xD751, hover == SheetHit{Kind::row, 4}), false, true, 0, tr(L"Powrót"));
     if (kb && ui.row == 3) desktopFocusRing(action, 8);
     if (kb && ui.row == 4) desktopFocusRing(back, 8);
     desktopModalHot({Kind::row, 3}, action);
@@ -997,12 +1002,12 @@ void Renderer::drawDesktopBulkCovers() {
     const float by = p.bottom - 20 - 38;
     const Rect primary{p.right - 22 - 150, by, p.right - 22, by + 38};
     const bool primary_enabled = !ui.cancelling && state.phase != bulk_covers::Phase::scanning;
-    desktopButton(primary, 2, hover == SheetHit{Kind::row, 0} ? 1.0f : 0.0f, false, primary_enabled, 0, bulk_covers_ui::primary(ui));
+    desktopButton(primary, 2, smoothHover(0xD760, hover == SheetHit{Kind::row, 0}), false, primary_enabled, 0, bulk_covers_ui::primary(ui));
     if (kb && ui.focus == 0) desktopFocusRing(primary, 8);
     desktopModalHot({Kind::row, 0}, primary);
     if (ui.buttons() > 1) {
         const Rect cancel{primary.left - 10 - 120, by, primary.left - 10, by + 38};
-        desktopButton(cancel, 1, hover == SheetHit{Kind::row, 1} ? 1.0f : 0.0f, false, true, 0, tr(L"Anuluj"));
+        desktopButton(cancel, 1, smoothHover(0xD761, hover == SheetHit{Kind::row, 1}), false, true, 0, tr(L"Anuluj"));
         if (kb && ui.focus == 1) desktopFocusRing(cancel, 8);
         desktopModalHot({Kind::row, 1}, cancel);
     }
@@ -1045,7 +1050,7 @@ void Renderer::drawDesktopWhatsNew() {
     }
     desktop_font_->SetWordWrapping(DWRITE_WORD_WRAPPING_NO_WRAP);
     const Rect ok{p.right - 22 - 120, p.bottom - 20 - 38, p.right - 22, p.bottom - 20};
-    desktopButton(ok, 2, hover == SheetHit{Kind::row, 0} ? 1.0f : 0.0f, false, true, 0, L"OK");
+    desktopButton(ok, 2, smoothHover(0xD770, hover == SheetHit{Kind::row, 0}), false, true, 0, L"OK");
     if (kb) desktopFocusRing(ok, 8);
     desktopModalHot({Kind::row, 0}, ok);
     desktop_modal_ = DialogKind::whats_new;

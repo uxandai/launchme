@@ -55,9 +55,10 @@ void Launcher::customEditorFlags(custom_game_ui::State& ui, const Game& game) {
         choices.account = at == choices.accounts.end() ? 0 : static_cast<int>(at - choices.accounts.begin());
         ui.options.push_back({Kind::steam_account, tr(L"Konto Steam")});
     }
-    // Aurelia or the Steam client: only where both can (a borrowed game keeps the client that lent it;
-    // without a Steam client every game goes through Aurelia).
-    choices.aurelia_shown = aurelia_active_ && aurelia::validGame(game) && !(game.family_shared && !aurelia_library_source_) &&
+    // Aurelia or the Steam client: only when signed into Aurelia and where both can (a borrowed
+    // game or local-only Steam manifest keeps the client; without a Steam client every game goes through Aurelia).
+    choices.aurelia_shown = aurelia_active_ && aurelia_authenticated_ && aurelia::validGame(game) && !game.steam_client_only &&
+                            !(game.family_shared && !aurelia_library_source_) &&
                             !(aurelia_library_source_ && !aurelia_steam_client_);
     choices.aurelia = aureliaManaged(game);
     if (choices.aurelia_shown) ui.options.push_back({Kind::aurelia, tr(L"Zarządzaj przez Aurelię"), {}, choices.aurelia, true});
@@ -92,7 +93,7 @@ void Launcher::customEditorFlags(custom_game_ui::State& ui, const Game& game) {
 #endif
     ui.options.push_back({Kind::log, tr(L"Zapisuj logi"), {}, (bits & launch_flag::log) != 0});
     // Aurelia's own output (-vv) of its launches and saves' syncs, where Aurelia can run the game.
-    if (aurelia_active_ && aurelia::validGame(game) && (choices.aurelia_shown || choices.aurelia))
+    if (aurelia_active_ && aurelia_authenticated_ && aurelia::validGame(game) && !game.steam_client_only && (choices.aurelia_shown || choices.aurelia))
         ui.options.push_back({Kind::aurelia_log, tr(L"Zapisuj log Aurelii"), {}, (bits & launch_flag::aurelia_log) != 0});
 #ifdef _WIN32
     ui.options.push_back({Kind::hdr, tr(L"HDR na czas gry"), {}, (bits & launch_flag::hdr) != 0});

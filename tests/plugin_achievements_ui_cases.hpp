@@ -86,6 +86,17 @@ int LauncherUiTest::pluginAchievements(HWND window) {
         const auto back = layout.cardBack();
         app.achievementsClick((back.left + back.right) * 0.5f, (back.top + back.bottom) * 0.5f);
         if (state.card || !app.achievementsOpen()) return 4128;
+        // Filter pills: Left/Right on the list (or clicking a pill) filters All / Unlocked / Locked / Rare.
+        app.navigate(1);
+        if (state.filter != achievements_ui::Filter::earned || state.items.size() != 1 || !state.items[0].achieved) return 4129;
+        app.navigate(1);
+        if (state.filter != achievements_ui::Filter::locked || state.items.size() != 2 || state.items[0].achieved) return 4130;
+        const auto rare_pill = layout.filterPill(static_cast<int>(achievements_ui::Filter::rare));
+        app.achievementsClick((rare_pill.left + rare_pill.right) * 0.5f, (rare_pill.top + rare_pill.bottom) * 0.5f);
+        if (state.filter != achievements_ui::Filter::rare || state.items.size() != 2 || state.items[0].name != L"Gwent master") return 4131;
+        if (!capture(L"plugin-achievements-rare.png")) return 4133;
+        app.setAchievementFilter(achievements_ui::Filter::all);
+        if (state.filter != achievements_ui::Filter::all || state.items.size() != 3) return 4132;
         state.selected = 0;
     }
     // A fresh answer while it is open replaces the list (a second one earned since).

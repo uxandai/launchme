@@ -118,12 +118,14 @@ std::vector<std::wstring> Launcher::modBadges(const Game& game) {
         if (flags & (launch_flag::log | launch_flag::aurelia_log)) badges.push_back(tr(L"Logi"));
     }
     if (!nfcTagForGame(key).empty()) badges.push_back(L"NFC");
+    if (aureliaManaged(game)) badges.push_back(L"Aurelia");
     return badges;
 }
 
 bool Launcher::modBadgesShown(const Game& game) const {
     const auto key = gameKey(game);
     if (key.empty()) return false;
+    if (aureliaManaged(game)) return true;
     if (!nfcTagForGame(key).empty()) return true;
     if (!settings_.mod_badges) return false;
     if (launchFlags(game) & (launch_flag::log | launch_flag::hdr | launch_flag::aurelia_log)) return true;

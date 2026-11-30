@@ -9,17 +9,45 @@ void Renderer::drawCropEditor() {
     const bool desktop = context_->desktop_embed != nullptr;
     const crop_ui::Layout layout{viewport_.width, viewport_.height, desktop, state.background ? state.aspect : 1.0f};
     const auto white = palette::text(), muted = palette::muted();
+    const auto btnHover = [&](uint32_t id, D2D1_RECT_F r, bool hovered) {
+        const float hv = smoothHover(id, hovered);
+        if (hv <= 0.003f) return;
+        const float rad = (r.bottom - r.top) * 0.5f;
+        const auto shape = D2D1::RoundedRect(r, rad, rad);
+        brush(palette::gray(1, 0.09f * hv));
+        target_->FillRoundedRectangle(shape, solid_.Get());
+        brush(palette::gray(1, 0.28f * hv));
+        target_->DrawRoundedRectangle(shape, solid_.Get(), 1.25f);
+    };
+    const auto drawGrid = [&](D2D1_RECT_F r, float alpha) {
+        if (!state.adjustable() || alpha <= 0.003f) return;
+        const float w = r.right - r.left, h = r.bottom - r.top;
+        for (int k = 1; k <= 2; ++k) {
+            const float x = r.left + w * (static_cast<float>(k) / 3.0f);
+            const float y = r.top + h * (static_cast<float>(k) / 3.0f);
+            line(x, r.top + 6, x, r.bottom - 6, palette::gray(1, alpha), 1.0f);
+            line(r.left + 6, y, r.right - 6, y, palette::gray(1, alpha), 1.0f);
+        }
+    };
+    const auto drawPreviewOutline = [&](D2D1_RECT_F r, float radius) {
+        Microsoft::WRL::ComPtr<ID2D1RoundedRectangleGeometry> shape;
+        if (SUCCEEDED(factory_->CreateRoundedRectangleGeometry(D2D1::RoundedRect(r, radius, radius), shape.GetAddressOf())))
+            drawCoverOutline(shape.Get(), D2D1::ColorF(0.95f, 0.96f, 0.98f), 1.0f, true);
+    };
     if (!desktop) {
         const auto back = layout.back();
         // Back: a glass circle with a back arrow, white while it has the focus (Up from "Automatyczny").
         const auto circle = backCircle(back.left, back.top, back.right, back.bottom);
-        const auto back_ink = drawButton(circle, state.control == crop_ui::State::back ? 1.0f : 0.0f, 1, false);
+        const bool back_focused = state.control == crop_ui::State::back;
+        const auto back_ink = drawButton(circle, back_focused ? 1.0f : 0.0f, 1, false);
+        btnHover(0x7200u, circle, context_->crop_hover == -1 && !back_focused);
         const float back_y = (back.top + back.bottom) * 0.5f;
         drawBackArrow(circle, back_ink);
         // The heading sits on the back button's centre line (as in the device panels).
         textLine(state.background ? tr(L"Kadr tła") : tr(L"Kadr"), back.right + 28, back_y, 800, settings_heading_font_.Get(), white);
     }
     const auto preview = layout.preview();
+    const float grid_alpha = state.dragging ? 0.30f : state.control == -1 ? 0.22f : 0.11f;
     ID2D1Bitmap* background = state.background && !heroes_.empty() ? heroes_[0].bitmap.Get() : nullptr;
     if (!state.loading && state.error.empty() && state.background && background) {
         // What a screen shows of the background: the window at the focus, cover-fit into the preview.
@@ -29,20 +57,22 @@ void Renderer::drawCropEditor() {
         const float w = pixels.width * scale, h = pixels.height * scale;
         const float x = preview.left + std::clamp(pw * 0.5f - state.focus.x * w, pw - w, 0.0f);
         const float y = preview.top + std::clamp(ph * 0.5f - state.focus.y * h, ph - h, 0.0f);
-        target_->PushAxisAlignedClip(D2D1::RectF(preview.left, preview.top, preview.right, preview.bottom), D2D1_ANTIALIAS_MODE_PER_PRIMITIVE);
+        const auto pr = D2D1::RectF(preview.left, preview.top, preview.right, preview.bottom);
+        target_->PushAxisAlignedClip(pr, D2D1_ANTIALIAS_MODE_PER_PRIMITIVE);
         target_->DrawBitmap(background, D2D1::RectF(x, y, x + w, y + h), 1, D2D1_BITMAP_INTERPOLATION_MODE_LINEAR);
+        drawGrid(pr, grid_alpha);
         target_->PopAxisAlignedClip();
         brush(palette::gray(1, 0.18f));
-        target_->DrawRectangle(D2D1::RectF(preview.left, preview.top, preview.right, preview.bottom), solid_.Get(), 1);
-        if (state.control == -1 && !context_->desktop_window) {
-            brush(white); target_->DrawRoundedRectangle(D2D1::RoundedRect(D2D1::RectF(preview.left - 8, preview.top - 8, preview.right + 8, preview.bottom + 8), 12, 12), solid_.Get(), 2);
-        }
+        target_->DrawRectangle(pr, solid_.Get(), 1);
+        if (state.control == -1 && !context_->desktop_window)
+            drawPreviewOutline(D2D1::RectF(preview.left - 4, preview.top - 4, preview.right + 4, preview.bottom + 4), 10.0f);
     } else if (!state.background && cards_ && !cards_->empty() && !state.loading && state.error.empty()) {
         auto card = (*cards_)[0]; card.x = preview.left; card.y = preview.top; card.size = layout.size(); card.opacity = card.cover_opacity = 1;
         drawCard(card, 0);
-        if (state.control == -1 && !context_->desktop_window) { // The pad's focus ring; the window's mouse needs none.
-            brush(white); target_->DrawRoundedRectangle(D2D1::RoundedRect(D2D1::RectF(preview.left - 8, preview.top - 8, preview.right + 8, preview.bottom + 8), 16, 16), solid_.Get(), 2);
-        }
+        const auto pr = D2D1::RectF(preview.left, preview.top, preview.right, preview.bottom);
+        drawGrid(pr, grid_alpha);
+        if (state.control == -1 && !context_->desktop_window) // Unified cover outline on the preview.
+            drawPreviewOutline(D2D1::RectF(preview.left - 4, preview.top - 4, preview.right + 4, preview.bottom + 4), 16.0f);
     } else text(state.loading || state.error.empty() ? std::wstring(tr(L"Wczytywanie…")) : state.error, preview.left, preview.top + layout.size() * 0.4f,
                 preview.right - preview.left, 110, menu_font_.Get(), muted);
     const auto title = layout.title();
@@ -53,7 +83,10 @@ void Renderer::drawCropEditor() {
     const bool enabled = !state.loading && state.error.empty();
     for (int i = 0; i < 2; ++i) {
         const auto r = layout.button(i);
-        const auto ink = drawButton(D2D1::RectF(r.left, r.top, r.right, r.bottom), state.control == i ? 1.0f : 0.0f, 1, false, false, enabled);
+        const auto br = D2D1::RectF(r.left, r.top, r.right, r.bottom);
+        const bool focused = state.control == i;
+        const auto ink = drawButton(br, focused ? 1.0f : 0.0f, 1, false, false, enabled);
+        btnHover(0x7201u + static_cast<uint32_t>(i), br, enabled && context_->crop_hover == i && !focused);
         const float inset = (r.bottom - r.top) * 0.5f; // Content keeps clear of the rounded ends.
         text(i == 0 ? (state.background ? tr(L"Wyśrodkuj") : tr(L"Automatyczny")) : tr(L"Zapisz kadr"), r.left + inset, r.top, r.right - r.left - 2 * inset,
              r.bottom - r.top, action_font_.Get(), ink);

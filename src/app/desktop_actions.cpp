@@ -67,6 +67,19 @@ void Launcher::desktopActivate(const desktop_ui::Hit& hit) {
     case Target::sort: desktopOpenSortMenu(); return;
     case Target::view_mode: desktopOpenViewMenu(); return;
     case Target::filters: desktopOpenFiltersMenu(); return;
+    case Target::filter_chip: {
+        const auto chips = desktopFilterChips();
+        if (hit.index < 0 || hit.index >= static_cast<int>(chips.size())) return;
+        const int value = chips[static_cast<size_t>(hit.index)].value;
+        if (value == -1) settings_.desktop_installed = false;
+        else if (value >= 0 && value < library_view::filter_count)
+            settings_.desktop_filters &= ~library_view::filterBit(static_cast<library_view::Filter>(value));
+        else if (value == desktop_ui::filter_advanced) desktop_rules_.clear();
+        else if (value == desktop_ui::filter_clear) { settings_.desktop_installed = false; settings_.desktop_filters = 0; desktop_rules_.clear(); }
+        settings_dirty_ = true; settings_edited_ = std::chrono::steady_clock::now();
+        rebuildCards(true);
+        return;
+    }
     case Target::pane_primary: desktopLaunchSelected(); return;
     case Target::pane_favorite: if (!cards_.empty()) toggleFavorite(cards_[selected_].game); return;
     case Target::pane_versions: if (selected_ < cards_.size()) openVersions(cards_[selected_].game, false); return;

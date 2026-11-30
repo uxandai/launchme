@@ -84,8 +84,18 @@ void Renderer::drawFriendsPage(float progress) {
     target_->SetTransform(base);
 }
 
-// Profil's Back (profile_renderer.cpp): a glass square with an arrow.
+// Profil's Back (profile_renderer.cpp): a subtle desktop back button in Desktop mode, or a glass square in TV mode.
 void Renderer::pageBack(D2D1_RECT_F back, float focus, bool hovered) {
+    if (desktop_style_) {
+        const float hv = smoothHover(0xD5F0, hovered);
+        const auto r = D2D1::RoundedRect(back, 10, 10);
+        brush(color(1, 1, 1, 0.045f + 0.065f * hv));
+        target_->FillRoundedRectangle(r, solid_.Get());
+        brush(color(1, 1, 1, 0.09f + 0.09f * hv));
+        target_->DrawRoundedRectangle(r, solid_.Get(), 1.0f);
+        drawBackArrow(back, color(0.84f + 0.14f * hv, 0.84f + 0.14f * hv, 0.84f + 0.14f * hv), 7.0f);
+        return;
+    }
     drawButtonGlass(back, 1, false, hovered);
     drawButtonFocus(back, focus);
     drawBackArrow(back, buttonInk(focus), 7.0f);
@@ -196,8 +206,16 @@ void Renderer::drawFriendsList(float x) {
         textLine(tr(L"ZNAJOMI"), back.right + 14, (back.top + back.bottom) * 0.5f, width - (back.right - x) - 40, category_font_.Get(), color(0.93f, 0.93f, 0.93f));
     }
     if (context_->friends_loading) {
-        text(tr(L"Pobieranie ze Steam…"), x + 26, 121, width - 50, 34,
-             toast_sub_font_.Get(), color(0.71f, 0.71f, 0.71f));
+        // Loading: six avatar + two-line skeleton rows with sweeping shimmer.
+        for (int i = 0; i < 6; ++i) {
+            const float top = 114.0f + static_cast<float>(i) * 68.0f;
+            if (top + 52.0f > height - 16.0f) break;
+            const float ax = x + 26.0f;
+            drawSkeletonRect(D2D1::RectF(ax, top + 6.0f, ax + 44.0f, top + 50.0f), 22.0f, 1.0f);
+            const float tx = ax + 58.0f, tw = std::max(80.0f, width - 108.0f);
+            drawSkeletonRect(D2D1::RectF(tx, top + 12.0f, tx + tw * (i % 2 ? 0.52f : 0.68f), top + 25.0f), 6.0f, 1.0f);
+            drawSkeletonRect(D2D1::RectF(tx, top + 33.0f, tx + tw * (i % 3 == 0 ? 0.42f : 0.34f), top + 43.0f), 5.0f, 0.85f);
+        }
         return;
     }
     if (!context_->friends || !context_->friends->error.empty()) {

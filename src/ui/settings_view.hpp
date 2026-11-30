@@ -249,18 +249,18 @@ inline constexpr std::array<const wchar_t*, 3> tile_shapes{L"Squircle", trKey(L"
 struct CategoryInfo { const wchar_t* title; const wchar_t* description; };
 // Indexed like Category.
 inline constexpr auto categories = std::to_array<CategoryInfo>({
-    {trKey(L"Interfejs"), trKey(L"Układ ekranu, wygląd, kolory i animacje.")},
-    {trKey(L"Biblioteka"), trKey(L"Platformy, gry spoza sklepów i kolekcje.")},
+    {trKey(L"Interfejs"), trKey(L"Układ ekranu, wygląd, kolory i wygaszacz.")},
+    {trKey(L"Biblioteka"), trKey(L"Platformy, kolekcje, zapisy gier i skróty.")},
     {trKey(L"Emulacja"), trKey(L"Folder ROM-ów, emulatory i systemy.")},
 #ifndef _WIN32
     {trKey(L"Zgodność"), trKey(L"Proton, Wine, prefiksy i domyślne opcje gier Windows.")},
 #endif
-    {trKey(L"Media i dane"), trKey(L"Filmy w tle, dane emulacji i klucze usług.")},
-    {trKey(L"Dźwięk"), trKey(L"Urządzenia audio, głośność, muzyka i dźwięki interfejsu.")},
-    {trKey(L"Granie i Kontrolery"), trKey(L"Pady, nakładka, uruchamianie, zapisy gier i limiter FPS.")},
+    {trKey(L"Media i dane"), trKey(L"Okładki, filmy w tle i klucze usług.")},
+    {trKey(L"Dźwięk"), trKey(L"Urządzenia audio, głośność, muzyka i dźwięki.")},
+    {trKey(L"Granie i Kontrolery"), trKey(L"Pady, nakładka w grze, uruchamianie i FPS.")},
     {trKey(L"Pluginy"), trKey(L"Rozszerzenia launchera i ich ustawienia.")},
     {trKey(L"Asystent"), trKey(L"Postać, model AI, głos, zdjęcia i Launchfeed.")},
-    {trKey(L"System"), trKey(L"Aktualizacje, okno, język, wygaszacz, kopia i wydajność.")}
+    {trKey(L"System"), trKey(L"Aktualizacje, okno, język, kopia i wydajność.")}
 });
 // Indexed like AppSettings::HintGlyphs.
 inline constexpr std::array<const wchar_t*, 4> hint_glyph_styles{trKey(L"Automatycznie"), L"Xbox", L"PlayStation", L"Nintendo"};
@@ -584,8 +584,8 @@ struct Layout {
     // Every row taller or shorter than row_height (previews, tiles, a long description, a dense row
     // without the focus) with its height, ascending.
     std::vector<std::pair<int, float>> talls;
-    static constexpr float row_height = 102, row_step = 114, row_center = row_height * 0.5f;
-    static constexpr float compact_height = 70, compact_step = 78;
+    static constexpr float row_height = 102, row_step = 120, row_center = row_height * 0.5f;
+    static constexpr float compact_height = 70, compact_step = 82;
     static constexpr float button_height = 44, button_radius = 8, layout_height = 272;
     static constexpr float sources_height = 178, pads_height = 252, tile_gap = 16, pad_tile_width = 216, avatar_height = 330;
     float tall_height = layout_height;
@@ -612,7 +612,7 @@ struct Layout {
     static constexpr float heading_cap_top = 90, described_top = 186, plain_top = 156, rail_top = plain_top;
     static constexpr float footer_logo = 36; // System's logo at the bottom, level with Back (Renderer::drawLaunchmeLogo).
     // Extra space above a row that starts a section; its heading is centred section_label above the row.
-    static constexpr float section_gap = 66, section_label = 30;
+    static constexpr float section_gap = 78, section_label = 34;
     // Without the rows: the Interfejs layout preview is its first row (settings_rows.cpp).
     static Layout of(float width, float height, int category, bool plugin_list = false) {
         Layout result{width, height, settings_ui::described(category), plugin_list};

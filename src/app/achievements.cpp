@@ -304,32 +304,63 @@ void Launcher::showAchievementList(const SteamAchievements& list, bool final) {
     state.loading = !final;
     if (list.total) { state.total = list.total; state.unlocked = list.unlocked; }
     // The first (cached) answer fills the list; a later full list replaces it.
-    if (!list.items.empty() && (state.items.empty() || list.complete)) {
+    if (!list.items.empty() && (state.all_items.empty() || list.complete)) {
         auto sorted = list.items;
         sortAchievements(sorted);
-        state.items.clear();
-        state.icons.clear();
+        state.all_items.clear();
+        state.all_icons.clear();
         state.complete = list.complete;
         for (const auto& item : sorted) {
             const bool secret = item.hidden && !item.achieved;
-            state.items.push_back({secret || item.name.empty() ? std::wstring(tr(L"Ukryte osiągnięcie")) : item.name,
-                                   secret ? std::wstring{} : item.description,
-                                   item.achieved ? (item.unlocked_at ? tr(L"Zdobyte ") + localDate(item.unlocked_at) : std::wstring(tr(L"Zdobyte"))) :
-                                   item.global_percent >= 0 ? percent(item.global_percent) : std::wstring{},
-                                   item.achieved,
-                                   item.achieved && item.unlocked_at ? localDate(item.unlocked_at) : std::wstring{},
-                                   item.global_percent,
-                                   item.global_percent >= 0 ? percent(item.global_percent) : std::wstring{}});
-            state.icons.push_back(item.icon);
+            state.all_items.push_back({secret || item.name.empty() ? std::wstring(tr(L"Ukryte osiągnięcie")) : item.name,
+                                       secret ? std::wstring{} : item.description,
+                                       item.achieved ? (item.unlocked_at ? tr(L"Zdobyte ") + localDate(item.unlocked_at) : std::wstring(tr(L"Zdobyte"))) :
+                                       item.global_percent >= 0 ? percent(item.global_percent) : std::wstring{},
+                                       item.achieved,
+                                       item.achieved && item.unlocked_at ? localDate(item.unlocked_at) : std::wstring{},
+                                       item.global_percent,
+                                       item.global_percent >= 0 ? percent(item.global_percent) : std::wstring{}});
+            state.all_icons.push_back(item.icon);
         }
-        state.selected = std::min(state.selected, static_cast<int>(state.items.size()) - 1);
-        if (state.selected < 0) state.card = false;
-        if (!state.card) state.scroll = 0; // A fresher list under an open card keeps its place.
-        achievement_icons_requested_.assign(state.items.size(), 0);
-        renderer_.resetArtworkThumbnails(state.items.size());
-        requestAchievementIcons();
+        applyAchievementFilter();
     }
     InvalidateRect(hwnd_, nullptr, FALSE);
+}
+
+void Launcher::applyAchievementFilter() {
+    auto& state = achievements_;
+    state.items.clear();
+    state.icons.clear();
+    for (size_t i = 0; i < state.all_items.size(); ++i) {
+        if (!achievements_ui::matchesFilter(state.all_items[i], state.filter)) continue;
+        state.items.push_back(state.all_items[i]);
+        state.icons.push_back(i < state.all_icons.size() ? state.all_icons[i] : std::wstring{});
+    }
+    state.selected = std::min(state.selected, static_cast<int>(state.items.size()) - 1);
+    if (state.selected < 0) state.card = false;
+    if (!state.card) state.scroll = 0; // A fresher list under an open card keeps its place.
+    achievement_icons_requested_.assign(state.items.size(), 0);
+    renderer_.resetArtworkThumbnails(state.items.size());
+    requestAchievementIcons();
+}
+
+void Launcher::setAchievementFilter(achievements_ui::Filter filter) {
+    if (!achievementsOpen() || achievements_.filter == filter) return;
+    achievements_.filter = filter;
+    achievements_.card = false;
+    achievements_.scroll = 0;
+    applyAchievementFilter();
+    achievements_.selected = achievements_.items.empty() ? -1 : 0;
+    audio_.navigate();
+    InvalidateRect(hwnd_, nullptr, FALSE);
+}
+
+void Launcher::achievementsFilterStep(int amount) {
+    if (!achievementsOpen() || !amount || achievements_.all_items.empty()) return;
+    const int current = static_cast<int>(achievements_.filter);
+    const int next = std::clamp(current + (amount > 0 ? 1 : -1), 0, achievements_ui::filter_count - 1);
+    if (next == current) { navigationBoundary(); return; }
+    setAchievementFilter(static_cast<achievements_ui::Filter>(next));
 }
 
 void Launcher::requestAchievementIcons() {
@@ -396,6 +427,11 @@ void Launcher::achievementsClick(float x, float y) {
         return;
     }
     if (layout.back().contains(x, y)) { closeAchievements(); return; }
+    if (!achievements_.all_items.empty())
+        if (const int filter = layout.hitFilter(x, y); filter >= 0) {
+            setAchievementFilter(static_cast<achievements_ui::Filter>(filter));
+            return;
+        }
     const int row = layout.hit(x, y, achievements_.items.size(), achievements_.scroll);
     if (row >= 0) openAchievementCard(row);
 }

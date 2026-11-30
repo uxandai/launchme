@@ -229,12 +229,27 @@ void Launcher::animateFocus(float dt, float target_x, float target_y, float targ
         if (frame) glideBox(meta_glide_, true, meta.find.open ? 1 : 0, frame->left, frame->top, frame->right, frame->bottom);
         else meta_glide_.valid = false;
     } else meta_glide_.valid = false;
-    // Zmień grafikę (Tryb TV): the focused picture's outline; another type (other shapes) snaps.
-    if (artworkOpen() && !desktop_mode_ && artwork_state_.gallery && !artwork_state_.results_mode && artwork_state_.selected < artwork_state_.assets.size()) {
+    // Zmień grafikę (Tryb TV): smooth gallery scroll and the focused picture's outline; another type snaps.
+    if (artworkOpen() && !desktop_mode_) {
         const auto& state = artwork_state_;
-        const auto r = state.layout(view.width, view.height).cell(state.selected, state.scroll);
-        glideBox(artwork_cell_glide_, true, state.category, r.left, r.top, r.right, r.bottom);
-    } else artwork_cell_glide_.valid = false;
+        const int scroll_key = state.category * 2 + (state.results_mode ? 1 : 0);
+        if (!artwork_scroll_valid_ || artwork_scroll_key_ != scroll_key) {
+            artwork_scroll_glide_.snap(state.scroll);
+            artwork_scroll_key_ = scroll_key;
+            artwork_scroll_valid_ = true;
+        } else {
+            artwork_scroll_glide_.step(state.scroll, dt, spring::glide.omega, spring::glide.zeta);
+            if (!artwork_scroll_glide_.settled(state.scroll, 0.3f)) needs_paint = true;
+            else artwork_scroll_glide_.snap(state.scroll);
+        }
+        if (state.gallery && !state.results_mode && state.selected < state.assets.size()) {
+            const auto r = state.layout(view.width, view.height).cell(state.selected, artwork_scroll_glide_.value);
+            glideBox(artwork_cell_glide_, true, state.category, r.left, r.top, r.right, r.bottom);
+        } else artwork_cell_glide_.valid = false;
+    } else {
+        artwork_scroll_valid_ = false;
+        artwork_cell_glide_.valid = false;
+    }
     // Siatka's collection tiles: the focused tile, following the row as it slides.
     if (libraryBandFocused()) {
         const auto r = collection_band::tile(band_focus_, view.width, band_scroll_, band_slide_, library_controls_.options);
@@ -247,13 +262,22 @@ void Launcher::animateFocus(float dt, float target_x, float target_y, float targ
             glideBox(aurelia_glide_, true, aurelia_ui_.confirmation ? 100 : static_cast<int>(aurelia_ui_.page), r->left, r->top, r->right, r->bottom);
         else aurelia_glide_.valid = false;
     } else aurelia_glide_.valid = false;
-    // Pobierania: Back or a row.
-    if (downloadsOpen()) {
+    // Pobierania: smooth scroll and focus glide (Back or a row).
+    if (downloadsOpen() && !desktop_mode_) {
+        if (!downloads_scroll_valid_) { downloads_scroll_glide_.snap(downloads_state_.scroll); downloads_scroll_valid_ = true; }
+        else {
+            downloads_scroll_glide_.step(downloads_state_.scroll, dt, spring::glide.omega, spring::glide.zeta);
+            if (!downloads_scroll_glide_.settled(downloads_state_.scroll, 0.3f)) needs_paint = true;
+            else downloads_scroll_glide_.snap(downloads_state_.scroll);
+        }
         const downloads_ui::Layout layout{view.width, view.height};
         const auto r = downloads_state_.back || downloads_games_.empty() ? layout.back() :
-                       layout.row(static_cast<int>(selected_), downloads_state_.scroll);
+                       layout.row(static_cast<int>(selected_), downloads_scroll_glide_.value);
         glideBox(downloads_glide_, true, 0, r.left, r.top, r.right, r.bottom);
-    } else downloads_glide_.valid = false;
+    } else {
+        downloads_glide_.valid = false;
+        downloads_scroll_valid_ = false;
+    }
     // Library top bar: Back, the filters, the magnifier.
     if (libraryControls() && library_controls_.focus >= 0 && !library_controls_.open()) {
         const auto r = library_ui::Layout{view.width}.button(library_controls_.focus);
@@ -443,10 +467,12 @@ void Launcher::focusContext(ViewContext& context) const {
     }
     if (library_bar_glide_.valid && libraryControls()) context.library_bar_glide = box(library_bar_glide_.box);
     if (downloads_glide_.valid && downloadsOpen()) context.downloads_glide = box(downloads_glide_.box);
+    if (downloads_scroll_valid_ && downloadsOpen()) context.downloads_scroll_glide = downloads_scroll_glide_.value;
     if (manager_glide_.valid && libraryDialogOpen()) context.manager_glide = box(manager_glide_.box);
     if (editor_glide_.valid && customEditorOpen()) context.editor_glide = box(editor_glide_.box);
     if (meta_glide_.valid && desktop_meta_.open) context.meta_glide = box(meta_glide_.box);
     if (artwork_cell_glide_.valid && artworkOpen()) context.artwork_cell_glide = box(artwork_cell_glide_.box);
+    if (artwork_scroll_valid_ && artworkOpen()) context.artwork_scroll_glide = artwork_scroll_glide_.value;
     if (band_glide_.valid && libraryBandFocused()) context.band_glide = box(band_glide_.box);
     if (aurelia_glide_.valid && aurelia_ui_.open) context.aurelia_glide = box(aurelia_glide_.box);
     if (artwork_glide_.valid && artworkOpen()) context.artwork_glide = box(artwork_glide_.box);

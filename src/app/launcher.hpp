@@ -728,6 +728,7 @@ public:
     // Kinowy / Przegląd: the category tab strip over the library (LB/RB, PgUp/PgDn, click).
     bool libraryTabsShown() const;
     void switchLibraryTab(int amount);
+    bool jumpLibraryLetter(int direction); // A-Z quick jump in alphabetical TV library; shows frosted letter overlay.
     // The library's tab of every game (empty id) or of a shelf, in `view` (its own order and filters stay).
     bool showLibraryCategory(const std::string& id, library_view::View view);
     // Siatka's "Kolekcje jako kafle" (src/app/library_collections.cpp).
@@ -801,7 +802,8 @@ public:
     bool promptHasBody() const {
         return prompt_kind_ == PromptKind::uninstall || prompt_kind_ == PromptKind::uninstall_prefix ||
                prompt_kind_ == PromptKind::remove || prompt_kind_ == PromptKind::forget_search ||
-               prompt_kind_ == PromptKind::exclude || prompt_kind_ == PromptKind::delete_collection
+               prompt_kind_ == PromptKind::exclude || prompt_kind_ == PromptKind::delete_collection ||
+               prompt_kind_ == PromptKind::blocking_games
 #ifndef _WIN32
                || prompt_kind_ == PromptKind::steam_game_save
 #endif
@@ -1340,6 +1342,7 @@ public:
     struct AchievementToast {
         std::wstring name, description;
         std::shared_ptr<const std::vector<uint8_t>> icon;
+        bool rare = false;
     };
     struct AchievementWatchAnswer {
         std::string key;
@@ -1692,6 +1695,7 @@ private:
     std::wstring gameSummary(const Game& game); // Krótki opis' text (PSfive, Scena): one language, never switching.
     void applyLibraryFilters(std::vector<Game>& games, uint32_t filters) const; // Filtry (library_view::Filter bits).
     bool desktopFiltered() const; // The desktop window's Zainstalowane or Filtry in force.
+    std::vector<desktop_ui::FilterChip> desktopFilterChips() const;
     void desktopOpenFiltersMenu();
     // Szczegóły → Osiągnięcia (src/app/achievements.cpp).
     void initializeAchievements();
@@ -1702,6 +1706,9 @@ private:
     void openAchievementCard(int index);  // The achievement's card: larger icon, name, description, date and rarity.
     void closeAchievementCard();          // Back to the list, on the same row.
     void achievementsMove(int amount);
+    void achievementsFilterStep(int delta);
+    void setAchievementFilter(achievements_ui::Filter filter);
+    void applyAchievementFilter();
     void achievementsClick(float x, float y);
     void requestAchievementIcons();
     // Quick vertical scrolling in the library: the screen dims under the focused initial.
@@ -2509,8 +2516,14 @@ private:
     // Experimental quick resume (src/app/quick_resume.cpp).
     SessionState sessionState(const Game& game) const;
     bool anyActiveSession() const;
+    struct BlockingGame { std::string key; Game game; std::wstring name; bool frozen = false; };
+    enum class BlockedAction { update, steam_install, steam_switch };
+    // Every game seen running or suspended (steam_only: Steam games or shortcuts).
+    std::vector<BlockingGame> blockingGames(bool steam_only = false) const;
     // The name of a game seen running or suspended (steam_only: a Steam game or shortcut), if any.
     std::optional<std::wstring> blockingGame(bool steam_only = false) const;
+    // Ask the user to close or exclude blocking games before continuing an update or Steam restart.
+    void askCloseBlockingGames(BlockedAction action, const Game& switch_game = {});
     // A tile stands for the game `key` (itself, or the version group it was launched from).
     bool sameTile(const Game& tile, const std::string& key) const;
     // The running, starting or suspended session of a tile's game, if any.
@@ -3031,7 +3044,10 @@ private:
     // The same three-button prompt also asks whether downloaded videos follow a new video folder.
     // remove: "Usuń z biblioteki" of a user-added game (remove_game_); its file stays on disk.
     // delete_collection: an own collection's trash (Ustawienia → Biblioteka → Kolekcje); its key.
-    enum class PromptKind { exit, move_videos, uninstall, uninstall_prefix, steam_game_save, remove, restore_saves, delete_collection, exclude, forget_search };
+    enum class PromptKind { exit, move_videos, uninstall, uninstall_prefix, steam_game_save, remove, restore_saves, delete_collection, exclude, forget_search, blocking_games };
+    BlockedAction blocked_action_ = BlockedAction::update;
+    Game blocked_switch_game_;
+    std::vector<BlockingGame> blocking_games_;
     Game remove_game_;
     Game exclude_game_; // PromptKind::exclude: Wyklucz grę, asked first (Biblioteka → Co pokazywać → Wykluczone).
     std::string delete_collection_key_;
@@ -3803,6 +3819,15 @@ private:
     BoxGlide category_rail_glide_; // Category rail: focused category pill.
     Spring achievements_scroll_glide_;
     bool achievements_scroll_valid_ = false;
+    Spring artwork_scroll_glide_;
+    bool artwork_scroll_valid_ = false;
+    int artwork_scroll_key_ = -1;
+    Spring downloads_scroll_glide_;
+    bool downloads_scroll_valid_ = false;
+    int artwork_hover_cell_ = -1;
+    int crop_hover_ = -2;
+    int downloads_hover_ = -2;
+    std::optional<custom_game_ui::Item> custom_editor_hover_;
     struct PsfiveMenuMotion { Spring row, scroll; bool valid = false; } psfive_menu_motion_;
     Spring psfive_top_opacity_{0.66f};
     Spring friends_scroll_glide_;

@@ -77,7 +77,8 @@ bool Renderer::paintAchievementToast(const achievement_toast::View& toast) {
         brush(D2D1::ColorF(0.07f, 0.075f, 0.09f, (frosted ? 0.5f : 0.9f) * alpha));
         target_->FillRoundedRectangle(shape, solid_.Get());
         {
-            const D2D1_GRADIENT_STOP stops[] = {{0.0f, D2D1::ColorF(1, 1, 1, 0.07f * alpha)}, {1.0f, D2D1::ColorF(1, 1, 1, 0.0f)}};
+            const auto sheen_top = toast.rare ? D2D1::ColorF(0.98f, 0.82f, 0.36f, 0.14f * alpha) : D2D1::ColorF(1, 1, 1, 0.07f * alpha);
+            const D2D1_GRADIENT_STOP stops[] = {{0.0f, sheen_top}, {1.0f, D2D1::ColorF(1, 1, 1, 0.0f)}};
             ComPtr<ID2D1GradientStopCollection> collection;
             ComPtr<ID2D1LinearGradientBrush> sheen;
             if (SUCCEEDED(target_->CreateGradientStopCollection(stops, 2, collection.GetAddressOf())) &&
@@ -85,22 +86,28 @@ bool Renderer::paintAchievementToast(const achievement_toast::View& toast) {
                                                             D2D1::Point2F(0, card.top + card_height * 0.5f)), collection.Get(), sheen.GetAddressOf())))
                 target_->FillRoundedRectangle(shape, sheen.Get());
         }
-        brush(D2D1::ColorF(1, 1, 1, 0.1f * alpha));
+        brush(toast.rare ? D2D1::ColorF(0.96f, 0.78f, 0.32f, 0.58f * alpha) : D2D1::ColorF(1, 1, 1, 0.1f * alpha));
         target_->DrawRoundedRectangle(D2D1::RoundedRect(D2D1::RectF(card.left + 0.5f, card.top + 0.5f, card.right - 0.5f, card.bottom - 0.5f), 15.5f, 15.5f),
-                                      solid_.Get(), 1.0f / std::max(1.0f, toast.scale));
+                                      solid_.Get(), (toast.rare ? 1.5f : 1.0f) / std::max(1.0f, toast.scale));
         constexpr float icon = 64, pad = 14;
         const auto picture = D2D1::RectF(card.left + pad + 4, card.top + (card_height - icon) / 2, card.left + pad + 4 + icon, card.top + (card_height + icon) / 2);
         if (toast_icon_) {
             target_->DrawBitmap(toast_icon_.Get(), picture, alpha, D2D1_BITMAP_INTERPOLATION_MODE_LINEAR);
+            if (toast.rare) {
+                brush(D2D1::ColorF(0.96f, 0.78f, 0.32f, 0.9f * alpha));
+                target_->DrawRoundedRectangle(D2D1::RoundedRect(picture, 8, 8), solid_.Get(), 2.0f);
+            }
         } else {
-            brush(uiAccent(0.85f * alpha));
+            brush(toast.rare ? D2D1::ColorF(0.96f, 0.78f, 0.32f, 0.9f * alpha) : uiAccent(0.85f * alpha));
             target_->FillRoundedRectangle(D2D1::RoundedRect(picture, 10, 10), solid_.Get());
-            textLine(L"★", picture.left, (picture.top + picture.bottom) / 2, icon, friend_name_font_.Get(), gray(0.98f, alpha), DWRITE_TEXT_ALIGNMENT_CENTER);
+            textLine(L"★", picture.left, (picture.top + picture.bottom) / 2, icon, friend_name_font_.Get(),
+                     toast.rare ? gray(0.08f, alpha) : gray(0.98f, alpha), DWRITE_TEXT_ALIGNMENT_CENTER);
         }
         const float text_left = picture.right + 14, text_width = card.right - pad - text_left;
         const float middle = card.top + card_height / 2;
         const bool described = !toast.description.empty();
-        textLine(toast.heading, text_left, middle - (described ? 24 : 13), text_width, friend_section_font_.Get(), uiAccent(alpha));
+        textLine(toast.heading, text_left, middle - (described ? 24 : 13), text_width, friend_section_font_.Get(),
+                 toast.rare ? D2D1::ColorF(0.98f, 0.84f, 0.42f, alpha) : uiAccent(alpha));
         textLine(toast.name, text_left, middle + (described ? 0 : 11), text_width, friend_name_font_.Get(), gray(0.97f, alpha));
         if (described) textLine(toast.description, text_left, middle + 23, text_width, friend_status_font_.Get(), gray(0.68f, alpha));
         const auto result = target_->EndDraw();

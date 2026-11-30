@@ -137,17 +137,30 @@ int LauncherUiTest::updates(HWND window) {
     if (!pump(settled) || app.notifications_.size() != 1) return 9212;
     app.settings_.update_skipped.clear(); app.notifications_.clear();
 
-    // Not under a game: it would restart Launchme.
+    // Not under a game: opens the blocking-apps prompt listing every running game with Close / Exclude / Cancel.
     Game game{9201, L"Update fixture"};
+    Game idle{9202, L"Idle fixture"};
     app.game_sessions_.try_emplace(gameKey(game), 0).first->second.observe(GameActivity::running, 1);
+    app.trackSession(gameKey(game), game, {});
+    app.game_sessions_.try_emplace(gameKey(idle), 0).first->second.observe(GameActivity::running, 1);
+    app.trackSession(gameKey(idle), idle, {});
     app.updateAction();
-    if (app.update_.phase != Phase::idle || app.notifications_.empty() || app.notifications_.front().kind != NotificationKind::error) return 9213;
-    app.game_sessions_.clear(); app.notifications_.clear();
-
-    // A damaged package (another SHA-256): refused, nothing swapped.
+    if (app.update_.phase != Phase::idle || !app.exit_prompt_ || *app.exit_prompt_ != 2 ||
+        app.prompt_kind_ != Launcher::PromptKind::blocking_games || app.blocking_games_.size() != 2) return 9213;
+    if (!capture(L"update-blocking-games.png")) return 9230;
+    // Cancel leaves the update idle and the games running.
+    app.exitPromptAccept();
+    if (app.exit_prompt_ || app.update_.phase != Phase::idle || app.blockingGames().size() != 2) return 9231;
+    // "Close all & continue": closes every blocking process and starts the update immediately.
+    int closed_batches = 0;
+    app.quick_resume_.find = [](const Game&) { return std::vector<GameProcess>{{4242, 1}}; };
+    app.quick_resume_.terminate = [&](const std::vector<GameProcess>&) { ++closed_batches; return process_freeze::Result::ok; };
+    app.updateAction();
+    if (!app.exit_prompt_ || app.prompt_kind_ != Launcher::PromptKind::blocking_games) return 9232;
     damaged = true;
-    app.updateAction();
-    if (app.update_.phase != Phase::downloading || app.updateFraction() < 0) return 9214;
+    app.exit_prompt_ = 0; // Zamknij wszystkie i kontynuuj.
+    app.exitPromptAccept();
+    if (closed_batches != 2 || !app.blockingGames().empty() || app.update_.phase != Phase::downloading || app.updateFraction() < 0) return 9214;
     if (!pump(settled) || app.update_.phase != Phase::failed || app.update_.error.empty() || !restarted.empty()) return 9215;
     { std::ifstream in(app_dir / L"launchme.exe", std::ios::binary); std::string text((std::istreambuf_iterator<char>(in)), {}); if (text != "old exe") return 9216; }
     app.buildSettingsRows();
