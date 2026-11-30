@@ -95,12 +95,15 @@ SteamAchievements readSchemaList(const std::filesystem::path& steam_root, uint64
     // The account's state: cache/<stat>/data (unlock bits) and cache/<stat>/AchievementTimes/<bit>.
     std::optional<binary_kv::Node> user;
     std::unordered_map<std::string, float> shares;
+    std::unordered_map<std::string, uint64_t> cached_times;
     if (steam_id) {
         const auto account = std::to_wstring(steam_id - steam_id_offset);
         user = binary_kv::parse(readBytes(folder / (L"UserGameStats_" + account + L"_" + std::to_wstring(app_id) + L".bin"), 4 * 1024 * 1024));
-        // Global shares the game page cache already has.
-        for (const auto& item : readCachedAchievements(steam_root, steam_id, app_id).items)
+        // Global shares and fallback unlock times the game page cache already has.
+        for (const auto& item : readCachedAchievements(steam_root, steam_id, app_id).items) {
             if (item.global_percent >= 0) shares[item.id] = item.global_percent;
+            if (item.achieved && item.unlocked_at > 0) cached_times[item.id] = item.unlocked_at;
+        }
     }
     const auto* cache = user ? user->child("cache") : nullptr;
     for (const auto& stat : stats->children) {
@@ -123,6 +126,8 @@ SteamAchievements readSchemaList(const std::filesystem::path& steam_root, uint64
             item.hidden = display && nodeNumber(display->child("hidden")) > 0;
             item.achieved = ((data >> index) & 1u) != 0;
             if (item.achieved && times) item.unlocked_at = static_cast<uint64_t>(std::max<int64_t>(0, nodeNumber(times->child(std::to_string(index)))));
+            if (item.achieved && !item.unlocked_at)
+                if (const auto found = cached_times.find(item.id); found != cached_times.end()) item.unlocked_at = found->second;
             item.icon = schemaIcon(app_id, display ? display->child("icon") : nullptr);
             item.gray_icon = schemaIcon(app_id, display ? display->child("icon_gray") : nullptr);
             if (!item.achieved && !item.gray_icon.empty()) item.icon = item.gray_icon;

@@ -134,7 +134,7 @@ void Launcher::psfiveTarget(size_t index, float& x, float& y, float& size, float
 bool Launcher::psfiveAccept() {
     if (!psfiveActive() || cards_.empty() || selected_ >= cards_.size() || pending_launch_ || friends_open_ ||
         category_menu_open_ || quick_open_ || menu_open_ || launchAnimationActive() || identifyOpen() || gogInstallOpen() ||
-        customEditorOpen() || fileBrowserOpen() || libraryDialogOpen()) return false;
+        customEditorOpen() || fileBrowserOpen() || libraryDialogOpen() || achievementsOpen()) return false;
     if (psfiveTopFocused()) { psfiveTopActivate(); return true; }
     if (psfiveDetailsShown()) { psfiveDetailsAccept(); return true; }
     if (psfiveActions()) { psfiveActivate(); return true; }
@@ -242,6 +242,32 @@ void Launcher::psfiveClickCard(size_t index, bool double_click) {
 }
 
 void Launcher::psfiveHover(float x, float y) {
+    int hover_sec = -1, hover_idx = -1;
+    if (psfiveDetailsShown() && !psfive_shot_view_ && !psfive_text_view_ && !psfive_card_modal_ && !achievementsOpen() && !menu_open_ && !friends_open_) {
+        const auto view = renderer_.viewport();
+        const float hub = psfive_layout::hubEase(psfive_hub_), left = psfiveDetailsLeft();
+        const float top = psfive_details::sheetTop(view.height, hub, psfive_details_progress_) - psfive_details_scroll_;
+        const auto cards = psfiveCards();
+        for (size_t i = 0; i < cards.size(); ++i)
+            if (const auto r = psfive_details::card(i, view.width, top, left); r.contains(x, y) && r.top >= psfive_details::open_top - 20) {
+                hover_sec = 0; hover_idx = static_cast<int>(i); break;
+            }
+        if (hover_sec < 0)
+            for (size_t i = 0; i < psfive_shot_full_urls_.size(); ++i)
+                if (psfive_details::shot(i, psfive_shots_scroll_, top, left).contains(x, y) && x >= left - 1) {
+                    hover_sec = 1; hover_idx = static_cast<int>(i); break;
+                }
+        if (hover_sec < 0)
+            for (size_t i = 0; i < psfive_similar_games_.size(); ++i)
+                if (psfive_details::similar(i, psfive_similar_scroll_, top, left, psfive_similar_up_).contains(x, y) && x >= left - 1) {
+                    hover_sec = 2; hover_idx = static_cast<int>(i); break;
+                }
+    }
+    if (hover_sec != psfive_details_hover_section_ || hover_idx != psfive_details_hover_index_) {
+        psfive_details_hover_section_ = hover_sec;
+        psfive_details_hover_index_ = hover_idx;
+        InvalidateRect(hwnd_, nullptr, FALSE);
+    }
     if (!psfiveTopAvailable()) {
         psfive_more_hover_ = psfive_top_hover_ = false;
         return;

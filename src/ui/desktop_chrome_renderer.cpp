@@ -24,11 +24,12 @@ void Renderer::drawDesktopTitlebar(const Layout& layout, const View& view) {
     const float cy = title_h * 0.5f;
     {
         const auto toggle = layout.sidebarToggle();
-        const bool hover = view.hover.target == Target::sidebar_toggle, pressed = view.pressed.target == Target::sidebar_toggle;
-        if (hover || pressed) desktopFill(toggle, 8, gray(1, pressed ? 0.11f : 0.075f));
+        const float hover = smoothHover(0xD300, view.hover.target == Target::sidebar_toggle);
+        const bool pressed = view.pressed.target == Target::sidebar_toggle;
+        if (hover > 0.005f || pressed) desktopFill(toggle, 8, gray(1, pressed ? 0.11f : 0.075f * hover));
         const float cx = (toggle.left + toggle.right) * 0.5f, w = 16, h = 13;
         const auto frame = D2D1::RectF(cx - w * 0.5f, cy - h * 0.5f, cx + w * 0.5f, cy + h * 0.5f);
-        const auto ink = hover ? palette::text(ink_alpha) : palette::muted(ink_alpha);
+        const auto ink = gray(std::lerp(0.60f, 0.96f, hover), ink_alpha);
         brush(ink);
         target_->DrawRoundedRectangle(D2D1::RoundedRect(frame, 2.5f, 2.5f), solid_.Get(), 1.4f);
         const float column = 6.0f - 2.5f * view.sidebar_narrow; // Narrower with the sidebar.
@@ -68,12 +69,12 @@ void Renderer::drawDesktopTitlebar(const Layout& layout, const View& view) {
     for (int i = 0; i < static_cast<int>(view.tools.size()); ++i) {
         const auto r = layout.tool(i);
         const auto tool = view.tools[static_cast<size_t>(i)];
-        const bool hover = view.hover == Hit{Target::tool, i};
+        const float hover = smoothHover(0xD310u + static_cast<uint64_t>(i), view.hover == Hit{Target::tool, i});
         const bool pressed = view.pressed == Hit{Target::tool, i};
         const bool open = tool == Tool::downloads && view.downloads_open;
-        if (hover || open) desktopFill(r, 8, gray(1, pressed ? 0.12f : open ? 0.1f : 0.07f));
+        if (hover > 0.005f || open) desktopFill(r, 8, gray(1, pressed ? 0.12f : open ? 0.10f : 0.075f * hover));
         const float x = (r.left + r.right) * 0.5f, y = (r.top + r.bottom) * 0.5f;
-        const auto ink = gray(hover || open ? 0.98f : 0.80f, ink_alpha);
+        const auto ink = gray(open ? 0.98f : 0.80f + 0.18f * hover, ink_alpha);
         switch (tool) {
         case Tool::glance: drawGlanceGlyph(x, y, 15, ink); break;
         case Tool::tarot: drawTarotGlyph(x, y, 16, ink); break;

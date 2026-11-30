@@ -212,24 +212,39 @@ void Renderer::drawCategoryRail() {
     if (!context_->category_rail || !context_->categories) return;
     const category_rail::Layout layout{viewport_.width, viewport_.height, context_->categories->size(), context_->active_category};
     const float alpha = 1.0f - 0.65f * smoothFade(context_->quick_progress);
-    for (size_t i = layout.first(); i < layout.first() + layout.visible(); ++i) {
-        const bool active = i == context_->active_category;
-        const float center = layout.rowTop(i) + category_rail::Layout::row_height * 0.5f;
-        const bool focused = active && context_->category_rail_focus;
-        const auto& name = (*context_->categories)[i];
-        if (focused) {
-            // The list has the focus: a light pill behind the active category, readable from the
-            // sofa (a 6 px dot was not), with dark text on it.
-            const float width = std::min(layout.right() - layout.left + 24, textAdvance(name, category_active_font_.Get()) + 40);
-            const float half = category_rail::Layout::row_height * 0.5f - 4;
-            const auto pill = D2D1::RoundedRect(D2D1::RectF(layout.right() + 20 - width, center - half, layout.right() + 20, center + half), half, half);
-            brush(color(0.95f, 0.95f, 0.95f, 0.94f * alpha));
-            target_->FillRoundedRectangle(pill, solid_.Get());
+    std::optional<D2D1_RECT_F> active_pill;
+    if (context_->category_rail_focus && context_->active_category < context_->categories->size()) {
+        const auto& active_name = (*context_->categories)[context_->active_category];
+        const float width = std::min(layout.right() - layout.left + 24, textAdvance(active_name, category_active_font_.Get()) + 40);
+        const float center = layout.rowTop(context_->active_category) + category_rail::Layout::row_height * 0.5f;
+        const float half = category_rail::Layout::row_height * 0.5f - 4;
+        float top = center - half, bottom = center + half;
+        if (context_->category_rail_glide) {
+            top = context_->category_rail_glide->top;
+            bottom = context_->category_rail_glide->bottom;
         }
-        const float light = active ? 0.97f : 0.52f;
-        textLine(name, layout.left, center, layout.right() - layout.left,
-                 active ? category_active_font_.Get() : sidebar_font_.Get(),
-                 focused ? color(0.06f, 0.065f, 0.075f, alpha) : color(light, light, light, alpha), DWRITE_TEXT_ALIGNMENT_TRAILING);
+        active_pill = D2D1::RectF(layout.right() + 20 - width, top, layout.right() + 20, bottom);
+        const float r = (bottom - top) * 0.5f;
+        brush(buttonFill(0.95f * alpha));
+        target_->FillRoundedRectangle(D2D1::RoundedRect(*active_pill, r, r), solid_.Get());
+    }
+    const auto drawLabels = [&](bool on_pill) {
+        const auto pill_ink = buttonInk(1.0f, true, alpha);
+        for (size_t i = layout.first(); i < layout.first() + layout.visible(); ++i) {
+            const bool active = i == context_->active_category;
+            const float center = layout.rowTop(i) + category_rail::Layout::row_height * 0.5f;
+            const auto& name = (*context_->categories)[i];
+            const float light = active ? 0.97f : 0.52f;
+            textLine(name, layout.left, center, layout.right() - layout.left,
+                     active ? category_active_font_.Get() : sidebar_font_.Get(),
+                     on_pill ? pill_ink : color(light, light, light, alpha), DWRITE_TEXT_ALIGNMENT_TRAILING);
+        }
+    };
+    drawLabels(false);
+    if (active_pill) {
+        target_->PushAxisAlignedClip(*active_pill, D2D1_ANTIALIAS_MODE_PER_PRIMITIVE);
+        drawLabels(true);
+        target_->PopAxisAlignedClip();
     }
     // More categories above/below: the active item always remains fully visible.
     const float x = layout.right() - 10;

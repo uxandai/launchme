@@ -84,6 +84,9 @@ void Renderer::drawDetails() {
     actions.plugin = context_->detail_comparison ? context_->detail_comparison_action : -2;
     actions.close = context_->detail_close_action;
     actions.cloud = context_->detail_cloud_action;
+    actions.description = details_layout::description_action;
+    actions.facts = details_layout::facts_action;
+    actions.playtime = !context_->detail_last_played.empty() || game.store_playtime_minutes || (info && info->playtime_minutes && *info->playtime_minutes);
     if (media) {
         actions.shots = media->shots; actions.similar = media->similar_names.size(); actions.shots_loading = media->loading;
         actions.shots_scroll = media->shots_scroll; actions.similar_scroll = media->similar_scroll;
@@ -153,11 +156,25 @@ void Renderer::drawDetails() {
 
     // Drawn after the cards: their glass copies the scene without the buttons.
     const auto controls = [&] {
-    if (actions.rating >= 0) drawButtonGlass(box(layout.rating(actions)));
+    const auto btnHover = [&](int action, D2D1_RECT_F r) {
+        const float hv = smoothHover(0x6100u + static_cast<uint32_t>(action + 16), context_->detail_hover == action && focused(action) < 0.5f);
+        if (hv <= 0.003f) return;
+        const float rad = (r.bottom - r.top) * 0.5f;
+        const auto shape = D2D1::RoundedRect(r, rad, rad);
+        brush(gray(1, 0.09f * hv));
+        target_->FillRoundedRectangle(shape, solid_.Get());
+        brush(gray(1, 0.26f * hv));
+        target_->DrawRoundedRectangle(shape, solid_.Get(), 1.25f);
+    };
+    if (actions.rating >= 0) { const auto r = box(layout.rating(actions)); drawButtonGlass(r); btnHover(actions.rating, r); }
     // The buttons: glass pills, then the white pill gliding to the focus, then their captions.
     const auto row = layout.buttons(actions);
-    drawButtonGlass(box(layout.back()));
-    for (const auto& item : row) drawButtonGlass(box(item.rect), 1, true, false, item.kind != details_layout::Kind::primary || context_->primary_enabled);
+    { const auto r = box(layout.back()); drawButtonGlass(r); btnHover(-1, r); }
+    for (const auto& item : row) {
+        const auto r = box(item.rect);
+        drawButtonGlass(r, 1, true, false, item.kind != details_layout::Kind::primary || context_->primary_enabled);
+        btnHover(item.action, r);
+    }
     if (focus && !focus->card() && !focus->media()) {
         auto r = box(focus->rect);
         if (context_->details_glide) { const auto& g = *context_->details_glide; r = D2D1::RectF(g.left, g.top, g.right, g.bottom); }
@@ -239,37 +256,37 @@ void Renderer::drawDetails() {
     }
     };
 
-    // Cards: frosted panels; the focused one lighter (its highlight glides in from the buttons).
-    const auto card = [&](settings_ui::Rect r, const std::wstring& heading, bool trophy = false) {
-        glassFill(glassPanel(D2D1::RoundedRect(box(r), 20, 20), 18), D2D1::ColorF(0.05f, 0.055f, 0.07f, 0.66f));
-        float x = r.left + 24;
-        if (trophy) {
-            drawTrophy(x + 8, r.top + 30, 1.0f);
-            x += 26;
+    // Cards: frosted panels with matching icons, smooth hover highlight and unified gliding focus outline.
+    auto* stroke = roundStroke();
+    const auto card = [&](settings_ui::Rect r, const std::wstring& heading, int icon_kind, float hover) {
+        const auto rr = D2D1::RoundedRect(box(r), 20, 20);
+        glassFill(glassPanel(rr, 18), D2D1::ColorF(0.05f + 0.03f * hover, 0.055f + 0.035f * hover, 0.07f + 0.04f * hover, 0.66f + 0.08f * hover));
+        if (hover > 0.003f) {
+            brush(gray(1, 0.06f * hover));
+            target_->FillRoundedRectangle(rr, solid_.Get());
+            brush(gray(1, 0.28f * hover));
+            target_->DrawRoundedRectangle(rr, solid_.Get(), 1.4f);
         }
-        textLine(upper(heading), x, r.top + 30, r.right - x - 24, friend_section_font_.Get(), gray(0.6f));
-    };
-    const auto chevron = [&](settings_ui::Rect r, D2D1_COLOR_F ink) {
+        drawCardIcon(icon_kind, r.left + 32, r.top + 30, 1.0f);
+        textLine(upper(heading), r.left + 50, r.top + 30, r.right - r.left - 74, friend_section_font_.Get(), gray(0.66f + 0.20f * hover));
         const float cx = r.right - 26, cy = r.top + 30;
-        line(cx - 3, cy - 6, cx + 3, cy, ink, 1.8f);
-        line(cx + 3, cy, cx - 3, cy + 6, ink, 1.8f);
+        brush(gray(0.72f + 0.24f * hover));
+        target_->DrawLine(D2D1::Point2F(cx - 3, cy - 5.5f), D2D1::Point2F(cx + 3, cy), solid_.Get(), 1.9f, stroke);
+        target_->DrawLine(D2D1::Point2F(cx + 3, cy), D2D1::Point2F(cx - 3, cy + 5.5f), solid_.Get(), 1.9f, stroke);
+    };
+    const auto cardHover = [&](uint32_t id, int action) {
+        return smoothHover(id, action >= 0 && context_->detail_hover == action && !(focus && focus->action == action));
+    };
+    const auto cardFocusTint = [&]() -> D2D1_COLOR_F {
+        if (cover_accent_) return D2D1::ColorF(((cover_accent_ >> 16) & 255) / 255.0f, ((cover_accent_ >> 8) & 255) / 255.0f, (cover_accent_ & 255) / 255.0f);
+        return D2D1::ColorF(0.94f, 0.96f, 0.97f);
     };
     // Scrolled to the strips, the cards have left the screen (only their bottom edge would stay).
     const bool cards_shown = layout.cardsBottom() > 70;
     // Description.
     if (cards_shown) {
         const auto r = layout.description(actions);
-        card(r, tr(L"Opis"));
-        if (focus && focus->kind == details_layout::Kind::description) { // Focused: lighter fill plus crisp outline (Enter: all of it).
-            auto h = box(focus->rect);
-            if (context_->details_glide) { const auto& g = *context_->details_glide; h = D2D1::RectF(g.left, g.top, g.right, g.bottom); }
-            const auto rr = D2D1::RoundedRect(h, 20, 20);
-            brush(gray(1, 0.14f));
-            target_->FillRoundedRectangle(rr, solid_.Get());
-            brush(gray(0.96f, 0.82f));
-            target_->DrawRoundedRectangle(rr, solid_.Get(), 2.0f);
-        }
-        chevron(r, gray(0.8f));
+        card(r, tr(L"Opis"), 2, cardHover(0x6202u, actions.description));
         const auto description = context_->details_loading ? std::wstring(tr(L"Pobieranie opisu gry…")) :
             info && !info->description.empty() ? info->description :
             info && !info->error.empty() ? info->error : std::wstring(tr(L"Opis gry nie jest dostępny."));
@@ -278,10 +295,10 @@ void Renderer::drawDetails() {
         if (context_->details_loading) drawSkeleton(D2D1::RectF(r.left + 24, r.top + 52, r.right - 24, r.bottom - 20), std::min(lines, 5), metrics.line);
         else paragraph(description, r.left + 24, r.top + 52, r.right - r.left - 48, details_body_font_.Get(), D2D1::ColorF(0.80f, 0.82f, 0.85f), lines);
     }
-    // Facts table: label and value on one line each.
+    // Facts table: label and value on one line each; clickable to open full metadata modal.
     if (cards_shown) {
         const auto r = layout.facts(actions);
-        card(r, tr(L"Informacje"));
+        card(r, tr(L"Informacje"), 3, cardHover(0x6203u, actions.facts));
         std::vector<std::pair<const wchar_t*, std::wstring>> rows;
         if (info) {
             rows = {{tr(L"Developer"), info->developer}, {tr(L"Wydawca"), info->publisher}, {tr(L"Premiera"), render_detail::releaseText(info->release_date)},
@@ -298,44 +315,38 @@ void Renderer::drawDetails() {
                      settings_body_font_.Get(), gray(0.95f));
         }
     }
-    // The focused card's highlight: the glide from the buttons, a lighter fill once there.
-    const auto progressHighlight = [&](int action) {
-        if (!focus || focus->action != action) return;
-        auto r = box(focus->rect);
-        if (context_->details_glide) { const auto& g = *context_->details_glide; r = D2D1::RectF(g.left, g.top, g.right, g.bottom); }
-        const float rad = std::min(20.0f, (r.bottom - r.top) * 0.5f);
-        const auto rr = D2D1::RoundedRect(r, rad, rad);
-        brush(gray(1, 0.14f));
-        target_->FillRoundedRectangle(rr, solid_.Get());
-        brush(gray(0.96f, 0.82f));
-        target_->DrawRoundedRectangle(rr, solid_.Get(), 2.0f);
-    };
-    // Achievements: unlocked of all, the share and its bar; it opens the list.
+    // Achievements: unlocked of all, the share and its ring; opens the list.
     if (cards_shown && actions.achievements >= 0 && info && info->achievements_total) {
         const auto r = layout.progressCard(actions, false);
         details_achievements_ = r;
-        card(r, tr(L"Osiągnięcia"), true);
-        progressHighlight(actions.achievements);
-        chevron(r, gray(0.8f));
+        card(r, tr(L"Osiągnięcia"), 0, cardHover(0x6200u, actions.achievements));
         drawAchievementRing(r, info->achievements_unlocked, info->achievements_total, 1.0f);
     }
     // Czas gry: the play time, when last played and the details plugin's comparison (HowLongToBeat)
-    // in one card; with the plugin it is a target and opens the plugin's page.
+    // in one card; opens the unified frosted-glass Czas gry modal.
     if (cards_shown && layout.timeCard(actions)) {
         const auto r = layout.progressCard(actions, true);
         if (actions.plugin >= 0) details_comparison_ = r;
-        card(r, tr(L"Czas gry"));
-        if (actions.plugin >= 0) { progressHighlight(actions.plugin); chevron(r, gray(0.8f)); }
+        const int time_action = actions.plugin >= 0 ? actions.plugin : details_layout::playtime_action;
+        card(r, tr(L"Czas gry"), 1, cardHover(0x6201u, time_action));
         std::wstring playtime;
         if (info && info->playtime_minutes && *info->playtime_minutes) playtime = formatPlaytime(*info->playtime_minutes);
         else if (game.store_playtime_minutes) playtime = formatPlaytime(game.store_playtime_minutes);
         drawPlaytimeBody(r, playtime, context_->detail_last_played, context_->detail_comparison ? &*context_->detail_comparison : nullptr,
                          context_->detail_playtime_seconds, 1.0f);
     }
+    // Gliding focus outline drawn once above all 4 cards so it never clips behind neighbours or jumps padding.
+    if (cards_shown && focus && focus->card()) {
+        auto h = box(focus->rect);
+        if (context_->details_glide) { const auto& g = *context_->details_glide; h = D2D1::RectF(g.left, g.top, g.right, g.bottom); }
+        const float rad = std::clamp(context_->details_focus_radius, 0.0f, std::min(h.right - h.left, h.bottom - h.top) * 0.5f);
+        drawGlassCardFocus(h, rad, cardFocusTint(), 1.0f);
+    }
     if (actions.media()) drawDetailsMedia(layout, actions, context_->detail_action);
     controls();
     if (media && media->viewer) drawShotViewer(media->shot, media->shots);
-    if (context_->detail_text_view) drawPsfiveTextView(game.name, info ? info->description : std::wstring{});
+    if (context_->detail_modal) drawPsfiveCardModal(game.name, *context_->detail_modal);
+    else if (context_->detail_text_view) drawPsfiveTextView(game.name, info ? info->description : std::wstring{}, context_->detail_text_scroll);
 }
 
 // A cup with two handles on a stem and a base: the achievements' pictogram.
@@ -361,22 +372,33 @@ void Renderer::drawTrophy(float cx, float cy, float alpha) {
 void Renderer::drawPlaytimeBody(settings_ui::Rect r, const std::wstring& playtime, const std::wstring& last_played,
                                 const plugins::TimeComparison* comparison, std::optional<uint64_t> played, float alpha) {
     const float inner = r.right - r.left - 48;
+    const bool has_comparison = comparison && (comparison->main_seconds || !comparison->status.empty());
+    if (!has_comparison) {
+        // Without an HLTB bar below, optically centre the playtime figure and last-played caption.
+        const float mid = (r.top + 52.0f + r.bottom - 18.0f) * 0.5f;
+        const float value_y = last_played.empty() ? mid : mid - 14.0f;
+        textLine(playtime.empty() ? std::wstring(L"-") : playtime, r.left + 24, value_y, inner, hero_font_.Get(), gray(0.97f, alpha));
+        if (!last_played.empty())
+            textLine(std::wstring(tr(L"Ostatnio")) + L" \u00b7 " + last_played, r.left + 24, value_y + 38.0f, inner, settings_body_font_.Get(), palette::muted(alpha));
+        return;
+    }
     textLine(playtime.empty() ? std::wstring(L"-") : playtime, r.left + 24, r.top + 80, inner, settings_heading_font_.Get(), gray(0.97f, alpha));
     if (!last_played.empty())
         textLine(std::wstring(tr(L"Ostatnio")) + L" \u00b7 " + last_played, r.left + 24, r.top + 114, inner, settings_body_font_.Get(), palette::muted(alpha));
-    if (!comparison) return;
     if (comparison->main_seconds) {
         const float y = r.bottom - 76;
         textLine(tr(L"Twój czas / główna fabuła"), r.left + 24, y, inner, settings_body_font_.Get(), palette::muted(alpha));
         textLine(plugins::comparisonLabel(*comparison, played), r.left + 24, y + 26, inner, menu_font_.Get(), gray(0.97f, alpha));
         if (const auto share = plugins::timePercent(*comparison, played)) {
             const float bar = r.bottom - 26;
+            const float shown_share = ringReveal(static_cast<uint32_t>(comparison->main_seconds & 0xFFFFu) + 300u,
+                                                 static_cast<float>(std::min(*share / 100.0, 1.0)));
             brush(gray(1, 0.14f * alpha));
             target_->FillRoundedRectangle(D2D1::RoundedRect(D2D1::RectF(r.left + 24, bar, r.right - 24, bar + 6), 3, 3), solid_.Get());
-            if (*share > 0) {
+            if (shown_share > 0) {
                 brush(uiAccent(alpha));
                 target_->FillRoundedRectangle(D2D1::RoundedRect(D2D1::RectF(r.left + 24, bar,
-                    r.left + 24 + inner * static_cast<float>(std::min(*share / 100, 1.0)), bar + 6), 3, 3), solid_.Get());
+                    r.left + 24 + inner * shown_share, bar + 6), 3, 3), solid_.Get());
             }
         }
     } else if (!comparison->status.empty()) textLine(comparison->status, r.left + 24, r.bottom - 40, inner, settings_body_font_.Get(), palette::muted(alpha));

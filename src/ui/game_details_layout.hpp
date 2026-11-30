@@ -20,9 +20,9 @@
 // then the ones a game may have (identify, favourite, collections, versions, Zamknij grę beside
 // Wróć while it runs, the cloud after "…"), then the achievements card, the rating and the plugin card.
 namespace details_layout {
-enum class Kind { back, rating, primary, close, more, cloud, collections, favorite, versions, identify, achievements, plugin, description, shot, similar };
-// The strips' targets: a screenshot's and a similar game's action, by index; the Opis card's.
-inline constexpr int shot_action = 100000, similar_action = 200000, description_action = 90000;
+enum class Kind { back, rating, primary, close, more, cloud, collections, favorite, versions, identify, achievements, plugin, playtime, description, facts, shot, similar };
+// The strips' targets: a screenshot's and a similar game's action, by index; the Opis, Informacje and Czas gry cards'.
+inline constexpr int shot_action = 100000, similar_action = 200000, description_action = 90000, facts_action = 90001, playtime_action = 90002;
 inline bool shotAction(int action) { return action >= shot_action && action < similar_action; }
 inline bool similarAction(int action) { return action >= similar_action && action < similar_action + 100000; }
 // The actions shown for this game (-2 or false: none).
@@ -31,6 +31,7 @@ struct Actions {
     int close = -2, cloud = -2; // ✕ "Zamknij grę" beside Wróć; the cloud saves after "…" (Aurelia).
     int achievements = -2, rating = -2, plugin = -2;
     int description = -2;   // The Opis card (description_action): Enter shows the whole description.
+    int facts = -2;         // The Informacje card (facts_action): Enter shows the full metadata modal.
     bool playtime = false;  // A Czas gry card (play time, last played, the plugin's comparison) even without the plugin.
     bool badges = false;    // The game's mods: a line of badges under the facts (the facts and logo move up).
     // The rating pill ends the line of facts, after text only the renderer measures: its
@@ -46,7 +47,7 @@ struct Item {
     int action;
     Kind kind;
     settings_ui::Rect rect;
-    bool card() const { return kind == Kind::achievements || kind == Kind::plugin || kind == Kind::description; }
+    bool card() const { return kind == Kind::achievements || kind == Kind::plugin || kind == Kind::playtime || kind == Kind::description || kind == Kind::facts; }
     bool media() const { return kind == Kind::shot || kind == Kind::similar; }
 };
 // Pill widths: wide enough for the longest label (Polish and English).
@@ -174,7 +175,9 @@ struct Layout {
         all.insert(all.end(), row.begin(), row.end());
         if (a.achievements >= 0) all.push_back({a.achievements, Kind::achievements, progressCard(a, false)});
         if (a.plugin >= 0) all.push_back({a.plugin, Kind::plugin, progressCard(a, true)});
+        else if (a.playtime) all.push_back({playtime_action, Kind::playtime, progressCard(a, true)});
         if (a.description >= 0) all.push_back({a.description, Kind::description, description(a)});
+        if (a.facts >= 0) all.push_back({a.facts, Kind::facts, facts(a)});
         for (size_t i = 0; i < a.shots; ++i) all.push_back({shot_action + static_cast<int>(i), Kind::shot, shot(a, i)});
         for (size_t i = 0; i < a.similar; ++i) all.push_back({similar_action + static_cast<int>(i), Kind::similar, similar(a, i)});
         return all;

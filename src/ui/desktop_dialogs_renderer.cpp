@@ -255,7 +255,7 @@ void Renderer::drawDesktopCustomEditor() {
     };
     const auto body = [&](const custom_game_ui::State& state) {
         if (state.general()) return 5.0f * 68.0f + ((state.meta_identify_offered || state.meta_overridden) ? 50.0f : 0.0f);
-        if (state.artwork()) return 296.0f;
+        if (state.artwork()) return 378.0f;
         if (state.mods()) return 66.0f + static_cast<float>(state.modCount()) * mod_step;
         if (state.extras()) return static_cast<float>(state.extraCount()) * 58.0f + (state.nfc() ? 2.0f * 64.0f : 0.0f);
         int fields = 0;
@@ -414,7 +414,7 @@ void Renderer::drawDesktopCustomEditor() {
         if (ui.meta_identify_offered || ui.meta_overridden) {
             float bx = content_left;
             if (ui.meta_identify_offered) {
-                const auto lbl = std::wstring(tr(L"Zidentyfikuj grę…"));
+                const auto lbl = std::wstring(ui.meta_identified ? tr(L"Zidentyfikuj ponownie…") : tr(L"Zidentyfikuj grę…"));
                 const Rect r{bx, y + 8, bx + std::max(150.0f, textAdvance(lbl, desktop_button_font_.Get()) + 48), y + 44};
                 desktopButton(r, 1, hover == SheetHit{Kind::action, static_cast<int>(Item::meta_identify)} ? 1.0f : 0.0f, false, true, glyph::search, lbl);
                 if (ui.focus == Item::meta_identify) desktopFocusRing(r, 8);
@@ -435,30 +435,32 @@ void Renderer::drawDesktopCustomEditor() {
             y += 50;
         }
     } else if (ui.artwork()) {
-        // Grafika: 4 preview slots (Okładka, Plakat, Tło, Logo) that open the full gallery on that slot + 3 action buttons.
+        // Grafika: 6 preview slots in a 3×2 grid (Kwadrat, Plakat, Kafel poziomy / Tło, Logo, Płyta) + 3 action buttons.
         bindCustomPoster();
         const float total_w = fields_right - content_left;
-        const float slot_gap = 12, slot_w = (total_w - 3 * slot_gap) * 0.25f, slot_h = 224;
-        const std::array<const wchar_t*, 4> slot_names{tr(L"Okładka"), tr(L"Plakat"), tr(L"Tło"), tr(L"Logo")};
-        constexpr Item slot_items[4] = {Item::art_cover, Item::art_poster, Item::art_hero, Item::art_logo};
-        for (int i = 0; i < 4; ++i) {
-            const float sx = content_left + static_cast<float>(i) * (slot_w + slot_gap);
-            const Rect card_r{sx, y + 8, sx + slot_w, y + 8 + slot_h};
+        const float slot_gap = 12.0f, slot_w = (total_w - 2.0f * slot_gap) / 3.0f, slot_h = 148.0f;
+        const std::array<const wchar_t*, 6> slot_names{tr(L"Kwadrat"), tr(L"Plakat"), tr(L"Kafel poziomy"), tr(L"Tło"), tr(L"Logo"), tr(L"Płyta")};
+        constexpr Item slot_items[6] = {Item::art_cover, Item::art_poster, Item::art_landscape, Item::art_hero, Item::art_logo, Item::art_disc};
+        for (int i = 0; i < 6; ++i) {
+            const int col = i % 3, row = i / 3;
+            const float sx = content_left + static_cast<float>(col) * (slot_w + slot_gap);
+            const float sy = y + 8.0f + static_cast<float>(row) * (slot_h + slot_gap);
+            const Rect card_r{sx, sy, sx + slot_w, sy + slot_h};
             const SheetHit hit{Kind::action, static_cast<int>(slot_items[i])};
-            const float hv = hover == hit ? 1.0f : 0.0f;
-            desktopFill(card_r, 10, gray(1, 0.035f + 0.03f * hv));
-            const Rect prev{card_r.left + 10, card_r.top + 10, card_r.right - 10, card_r.bottom - 44};
+            const float hv = smoothHover(0x6700u + static_cast<uint32_t>(i), hover == hit);
+            desktopFill(card_r, 10, gray(1, 0.035f + 0.035f * hv));
+            const Rect prev{card_r.left + 8, card_r.top + 8, card_r.right - 8, card_r.bottom - 36};
             desktopFill(prev, 8, gray(0.02f));
             auto& art = props_art_[static_cast<size_t>(i)];
-            if (art.bitmap) fillImage(art, D2D1::RectF(prev.left, prev.top, prev.right, prev.bottom), 8, 1.0f, false, nullptr, i == 3);
+            if (art.bitmap) fillImage(art, D2D1::RectF(prev.left, prev.top, prev.right, prev.bottom), 8, 1.0f, false, nullptr, i == 4 || i == 5);
             else textLine(tr(L"Brak"), prev.left + 6, middle(prev), prev.right - prev.left - 12, desktop_small_font_.Get(), palette::muted(), DWRITE_TEXT_ALIGNMENT_CENTER);
-            desktopStroke(card_r, 10, hv > 0 ? uiAccent(0.65f) : gray(1, 0.08f), hv > 0 ? 1.5f : 1.0f);
-            textLine(slot_names[static_cast<size_t>(i)], card_r.left + 10, card_r.bottom - 22, card_r.right - card_r.left - 20,
+            desktopStroke(card_r, 10, hv > 0.01f ? uiAccent(0.65f * hv + 0.10f) : gray(1, 0.08f), 1.0f + 0.5f * hv);
+            textLine(slot_names[static_cast<size_t>(i)], card_r.left + 8, card_r.bottom - 18, card_r.right - card_r.left - 16,
                      desktop_strong_font_.Get(), palette::text(), DWRITE_TEXT_ALIGNMENT_CENTER);
             if (ui.focus == slot_items[i]) desktopFocusRing(card_r, 10);
             desktopModalHot(hit, card_r);
         }
-        y += slot_h + 22;
+        y += 2.0f * slot_h + slot_gap + 22.0f;
         const float btn_w = (total_w - 2 * 12.0f) / 3.0f;
         const struct { Item item; wchar_t icon; const wchar_t* label; } art_btns[3] = {
             {Item::art_crop_cover, glyph::edit, tr(L"Kadruj okładkę")},

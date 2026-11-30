@@ -44,6 +44,10 @@ int LauncherUiTest::hltbDetails(HWND window) {
     const auto actions = app.detailsActions();
     if (achievements.top <= layout.buttonsTop(actions) + layout.button_height || layout.logo(actions).bottom >= layout.factsCenter(actions)) return 3306;
     app.click((comparison.left + 30) * view.scale, (comparison.top + 25) * view.scale, false);
+    if (app.details_card_modal_ != 2) return 3307;
+    app.back();
+    if (app.details_card_modal_ != 0) return 3321;
+    app.openPluginDetail();
     if (app.plugin_jobs_->jobs.empty() || app.plugin_jobs_->jobs.back().kind != plugins::Job::Kind::command || app.plugin_jobs_->jobs.back().game.app_id != 620) return 3307;
     auto command = pop(); app.plugin_command_pending_ = false;
     // Steam: baseline already includes all time before its sample. Add only later session time.

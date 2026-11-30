@@ -357,9 +357,11 @@ void Renderer::discardTarget() {
     video_bitmap_.Reset(); video_blur_.Reset(); // The next video frame creates them again.
     wallpaper_.bitmap.Reset(); wallpaper_.brush.Reset(); wallpaper_video_.Reset(); boot_video_.Reset();
     psfive_shot_full_.bitmap.Reset(); psfive_shot_full_.brush.Reset();
+    shot_prev_bitmap_.Reset(); shot_last_index_ = SIZE_MAX;
     for (auto* list : {&psfive_shots_, &psfive_similar_}) for (auto& image : *list) { image.bitmap.Reset(); image.brush.Reset(); }
     cinematic_hero_.Reset(); cinematic_previous_hero_.Reset();
     desktop_hero_.Reset(); desktop_hero_previous_.Reset(); // Bitmaps of the old device: the pane picks its picture again.
+    desktop_ambient_.Reset(); desktop_ambient_prev_.Reset();
     platform_aura_.Reset();
     platform_aura_name_.clear();
     // gray_failed may come from the lost target: the new one tries again.

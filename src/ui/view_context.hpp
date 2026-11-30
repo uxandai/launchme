@@ -274,6 +274,7 @@ struct ViewContext {
     std::optional<plugins::TimeComparison> detail_comparison;
     std::wstring detail_last_played; // Szczegóły' Czas gry card: "Wczoraj" (empty: never).
     bool detail_text_view = false;   // Szczegóły: the Opis card opened (the whole description over the page).
+    float detail_text_scroll = 0;    // Vertical scroll inside Opis modal.
     std::optional<uint64_t> detail_playtime_seconds;
     std::wstring detail_comparison_title;
     int detail_comparison_action = -2;
@@ -349,7 +350,7 @@ struct ViewContext {
     const desktop_ui::MetaView* tv_meta = nullptr; // Tryb TV: Edytuj metadane (the desktop dialog, on the TV canvas).
     const custom_game_ui::State* custom_editor = nullptr; // Settings → Library add/edit panel.
     ImageBytes custom_poster; // Its poster beside the fields (custom_game_ui::State::poster says why there is none).
-    std::array<ImageBytes, 4> props_art; // Unified Game Properties → Grafika: cover, poster, hero, logo previews.
+    std::array<ImageBytes, 6> props_art; // Unified Game Properties → Grafika: cover, poster, landscape, hero, logo, disc previews.
     ImageBytes meta_poster;   // Edytuj metadane: the game's poster (else its cover) beside the fields.
     bool meta_shown = false;  // Edytuj metadane is drawn (open or fading away), in Tryb TV or the window.
     float meta_motion = 1, editor_motion = 1; // Edytuj metadane's and Dodaj / Edytuj grę's entrance and exit, 0..1.
@@ -367,6 +368,7 @@ struct ViewContext {
     std::wstring rating_label;
     int detail_rating = -2, detail_identify = -2;
     int detail_action = 0;
+    int detail_hover = -3; // Pointer hover target on Szczegóły (-3 none).
     int detail_achievements = -2;                            // Details action of the achievements row; -2 = none.
     const achievements_ui::State* achievements = nullptr;    // Szczegóły → Osiągnięcia, over the details.
     std::wstring primary_action;
@@ -552,10 +554,17 @@ struct ViewContext {
         std::optional<plugins::TimeComparison> comparison; // The details plugin's (HowLongToBeat) time against the main story.
         std::optional<uint64_t> played_seconds;            // The time it compares.
         bool text_view = false;        // The whole description over the screen (Opis opened).
+        int card_modal = 0;            // 0 none, 1 description, 2 playtime, 3 facts (unified glass modal over PSfive).
+        float modal_scroll = 0;        // Vertical scroll inside the open card modal.
+        std::wstring platform, status; // Extra context for the Informacje glass modal.
         float similar_up = 0; // 0..1: the similar games moved up into the screenshots' place (none to show).
         float focus_left = 0, focus_top = 0, focus_right = 0, focus_bottom = 0;
+        float focus_radius = 20.0f;    // Morphed corner radius as focus glides between cards, shots, and similar covers.
+        int hover_section = -1;        // Pointer hover over PSfive details (0 cards, 1 shots, 2 similar; -1 none).
+        int hover_index = -1;
     };
     std::optional<PsfiveDetails> psfive_details;
+    std::optional<PsfiveDetails> detail_modal; // Szczegóły: unified frosted-glass modal for Opis / Czas gry / Informacje.
     // Szczegóły → Zrzuty ekranu i podobne gry (details_media_renderer.cpp): the strips under the cards
     // (pictures in the renderer's psfive slots); the page's scroll in Tryb TV; a screenshot full screen.
     struct DetailsMedia {
@@ -617,6 +626,7 @@ struct ViewContext {
     std::optional<GlideBox> library_row_glide, library_action_glide;
     std::optional<GlideBox> psfive_action_glide; // PSfive: the focus frame between "Graj" and "…".
     std::optional<GlideBox> details_glide; // Szczegóły: the white pill (a lighter card on the cards) gliding to the focus.
+    float details_focus_radius = 20.0f;    // Morphed corner radius for details_glide across buttons, cards, shots and similar covers.
     std::optional<GlideBox> library_bar_glide; // Library top bar: the white pill between Back, the filters and the magnifier.
     std::optional<GlideBox> downloads_glide; // Pobierania: Back or a row.
     std::optional<GlideBox> manager_glide; // Kolekcje / Wersje dialog: the highlight gliding between Back, the field and the rows.
@@ -626,6 +636,11 @@ struct ViewContext {
     std::optional<GlideBox> band_glide; // Siatka's collection tiles: the focused tile's ring.
     std::optional<GlideBox> aurelia_glide; // Aurelia's pages (Tryb TV): the focus between Back, the rows, the field and the answers.
     std::optional<GlideBox> artwork_glide; // Zmień grafikę: the white pill between the rail's entries and buttons.
+    std::optional<GlideBox> achievements_glide; // Osiągnięcia: Back or the focused achievement row.
+    std::optional<float> achievements_scroll_glide; // Osiągnięcia: smooth vertical list scroll.
+    std::optional<GlideBox> psfive_tab_glide; // PSfive top bar: gliding glass pill across tabs.
+    std::optional<float> psfive_top_glide;    // PSfive top bar: gliding white circle between Search and Settings.
+    std::optional<GlideBox> category_rail_glide; // Category rail: gliding white pill between categories.
     std::optional<float> friends_scroll_glide;
     bool friends_back = false;           // Friends list: Back has the keyboard/pad focus.
     // Experimental spring outline (focus_spring): its own rectangle, before the launch zoom, drawn

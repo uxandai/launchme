@@ -36,17 +36,33 @@ bool Launcher::detailsMediaFocused() const { return details_layout::shotAction(d
 
 void Launcher::detailsMediaOpened() {
     details_scroll_ = 0;
+    details_card_modal_ = 0;
+    details_text_view_ = false;
+    detail_hover_ = -3;
     psfive_shot_view_ = false;
     if (detailsMedia()) psfiveLoadDetails(cards_[0].game);
 }
 
-// Enter (or a click) on a strip's item; Enter in the viewer closes it. True when it was one of them.
+// Enter (or a click) on a card or strip item; Enter in an open modal or shot viewer closes it.
 bool Launcher::detailsMediaAccept() {
     if (screen_ != ScreenMode::details) return false;
     if (psfive_shot_view_) { detailsCloseShot(); audio_.context(); return true; }
-    if (details_text_view_) { details_text_view_ = false; audio_.context(); InvalidateRect(hwnd_, nullptr, FALSE); return true; }
-    if (detail_action_ == details_layout::description_action) { // Opis: the whole description over the page.
-        details_text_view_ = true; audio_.context(); InvalidateRect(hwnd_, nullptr, FALSE); return true;
+    if (details_text_view_ || details_card_modal_) {
+        details_text_view_ = false; details_card_modal_ = 0; psfive_modal_scroll_ = 0;
+        audio_.context(); InvalidateRect(hwnd_, nullptr, FALSE); return true;
+    }
+    if (detail_action_ == details_layout::description_action) { // Opis: unified frosted-glass modal.
+        details_text_view_ = true; details_card_modal_ = 1; psfive_modal_scroll_ = 0;
+        audio_.context(); InvalidateRect(hwnd_, nullptr, FALSE); return true;
+    }
+    if (detail_action_ == details_layout::playtime_action || (!desktop_mode_ && detail_action_ >= 0 && detail_action_ == pluginDetailAction())) {
+        // Czas gry: unified frosted-glass modal with playtime + HLTB breakdown (matching PSfive).
+        details_card_modal_ = 2; psfive_modal_scroll_ = 0;
+        audio_.context(); InvalidateRect(hwnd_, nullptr, FALSE); return true;
+    }
+    if (detail_action_ == details_layout::facts_action) { // Informacje: unified frosted-glass modal.
+        details_card_modal_ = 3; psfive_modal_scroll_ = 0;
+        audio_.context(); InvalidateRect(hwnd_, nullptr, FALSE); return true;
     }
     if (!detailsMediaReady()) return false;
     if (details_layout::shotAction(detail_action_)) {
@@ -84,11 +100,14 @@ void Launcher::detailsShotStep(int amount) {
     audio_.navigate();
 }
 
-// Back from a strip: up to the buttons (the page scrolls back) instead of leaving the game.
+// Back from a strip or open card modal: closes the modal or returns up to the buttons.
 bool Launcher::detailsMediaBack() {
     if (screen_ != ScreenMode::details) return false;
     if (psfive_shot_view_) { detailsCloseShot(); audio_.navigate(); return true; }
-    if (details_text_view_) { details_text_view_ = false; audio_.navigate(); InvalidateRect(hwnd_, nullptr, FALSE); return true; }
+    if (details_text_view_ || details_card_modal_) {
+        details_text_view_ = false; details_card_modal_ = 0; psfive_modal_scroll_ = 0;
+        audio_.navigate(); InvalidateRect(hwnd_, nullptr, FALSE); return true;
+    }
     if (!detailsMediaFocused()) return false;
     const auto row = detailsLayout().buttons(detailsActions());
     detail_action_ = std::any_of(row.begin(), row.end(), [&](const details_layout::Item& item) { return item.action == detail_column_; }) ? detail_column_ : 0;
@@ -97,9 +116,16 @@ bool Launcher::detailsMediaBack() {
     return true;
 }
 
-// The wheel on a page with strips: between the buttons, the strips (as Up and Down), not along the buttons.
+// The wheel on a page with an open card modal or strips: scrolls the modal or steps between sections.
 bool Launcher::detailsMediaWheel(int amount) {
-    if (!detailsMediaReady() || psfive_shot_view_ || !amount) return psfive_shot_view_;
+    if (!amount) return psfive_shot_view_ || details_text_view_ || details_card_modal_ > 0;
+    if (psfive_shot_view_) return true;
+    if (details_text_view_ || details_card_modal_) {
+        const float next = std::clamp(psfive_modal_scroll_ + static_cast<float>(amount) * 72.0f, 0.0f, 2400.0f);
+        if (std::abs(next - psfive_modal_scroll_) >= 0.5f) { psfive_modal_scroll_ = next; InvalidateRect(hwnd_, nullptr, FALSE); }
+        return true;
+    }
+    if (!detailsMediaReady()) return false;
     details_layout::Actions actions;
     detailsMediaActions(actions);
     if (!actions.shots && !actions.similar) return false;
@@ -126,6 +152,8 @@ void Launcher::tickDetailsMedia(float dt, bool& needs_paint) {
         if (screen_ != ScreenMode::details) {
             details_scroll_ = 0;
             details_text_view_ = false;
+            details_card_modal_ = 0;
+            detail_hover_ = -3;
             if (psfive_shot_view_ && !psfiveDetailsShown()) psfive_shot_view_ = false;
         }
         return;
@@ -137,17 +165,30 @@ void Launcher::tickDetailsMedia(float dt, bool& needs_paint) {
     // A focus gone with the strips (another game's, fewer pictures): the primary button.
     if (detailsMediaFocused() && !layout.find(layout.items(actions), detail_action_)) detail_action_ = 0;
     const auto ease = [&](float& value, float wanted, float rate) {
+        const float before = value;
         if (std::abs(wanted - value) > 0.3f) { value += (wanted - value) * (1.0f - std::exp(-dt * rate)); needs_paint = true; }
         else value = wanted;
+        return value - before;
     };
-    ease(details_scroll_, detailsMediaFocused() ? layout.mediaScroll(actions, details_layout::similarAction(detail_action_)) : 0.0f, 9.0f);
+    const float scroll_moved = ease(details_scroll_, detailsMediaFocused() ? layout.mediaScroll(actions, details_layout::similarAction(detail_action_)) : 0.0f, 9.0f);
+    if (details_glide_.valid && std::abs(scroll_moved) > 0.001f) {
+        details_glide_.box.top.value -= scroll_moved;
+        details_glide_.box.bottom.value -= scroll_moved;
+    }
     if (!desktop_mode_) {
         const float shot_step = details_layout::Layout::shot_width + details_layout::Layout::strip_gap;
         const float similar_step = details_layout::Layout::similar_size + details_layout::Layout::strip_gap;
         const auto shot = details_layout::shotAction(detail_action_) ? static_cast<size_t>(detail_action_ - details_layout::shot_action) : 0;
         const auto similar = details_layout::similarAction(detail_action_) ? static_cast<size_t>(detail_action_ - details_layout::similar_action) : 0;
-        ease(psfive_shots_scroll_, layout.stripScroll(shot, actions.shots, shot_step), 14.0f);
-        ease(psfive_similar_scroll_, layout.stripScroll(similar, actions.similar, similar_step), 14.0f);
+        const float shots_moved = ease(psfive_shots_scroll_, layout.stripScroll(shot, actions.shots, shot_step), 14.0f);
+        const float similar_moved = ease(psfive_similar_scroll_, layout.stripScroll(similar, actions.similar, similar_step), 14.0f);
+        if (details_glide_.valid) {
+            const float dx = details_layout::shotAction(detail_action_) ? shots_moved : details_layout::similarAction(detail_action_) ? similar_moved : 0.0f;
+            if (std::abs(dx) > 0.001f) {
+                details_glide_.box.left.value -= dx;
+                details_glide_.box.right.value -= dx;
+            }
+        }
     }
     bindSimilarCovers(needs_paint);
 }

@@ -272,11 +272,11 @@ void Launcher::wheel(int amount, float mouse_x) {
     if (screen_ == ScreenMode::plugin_page && !friends_open_) { pluginPageMove(amount); return; }
     if (downloadsOpen() && !friends_open_ && !gogInstallOpen()) { if (amount > 0 || selected_ > 0) downloadsMove(amount); return; } // The wheel stays on the rows.
     if (identifyOpen()) { identifyMove(amount); return; }
+    if (achievementsOpen()) { if (amount > 0 || achievements_.selected > 0) achievementsMove(amount); return; } // The wheel stays on the list.
     if (psfiveDetailsShown() && !menu_open_) { psfiveDetailsVertical(amount); return; } // PSfive's details: between their sections.
     if (screen_ == ScreenMode::details && !menu_open_ && !desktop_mode_ && detailsMediaWheel(amount)) return; // Down to the strips.
     // An open filter menu or view drawer scrolls its rows, never picks one.
     if (libraryControls() && library_controls_.open()) { libraryVertical(amount); return; }
-    if (achievementsOpen()) { if (amount > 0 || achievements_.selected > 0) achievementsMove(amount); return; } // The wheel stays on the list.
     if (categoryRailActive() && !pending_launch_ && !friends_open_ && !quick_open_) {
         const auto view = renderer_.viewport();
         const bool over_rail = mouse_x >= 0 ? mouse_x / view.scale < category_rail::Layout{view.width, view.height}.contentClip() : category_rail_focus_;

@@ -56,8 +56,21 @@ void Renderer::drawDesktopMenuPanel(Rect panel, const std::vector<MenuItem>& ite
 void Renderer::drawDesktopMenu(const Layout& layout, const Menu& menu) {
     const auto panel = menuRect(menu, layout.width, layout.height);
     const bool sub = menu.sub_parent >= 0 && !menu.sub.empty();
-    drawDesktopMenuPanel(panel, menu.items, sub && menu.in_sub ? -1 : menu.hover, sub ? menu.sub_parent : -1);
-    if (sub) drawDesktopMenuPanel(subRect(menu, layout.width, layout.height), menu.sub, menu.sub_hover, -1);
+    const auto drawAnimated = [&](uint32_t id, Rect box_rect, const std::vector<MenuItem>& items, int hover, int open) {
+        const float ease = modalEntrance(id, 0.12f);
+        D2D1_MATRIX_3X2_F base{}; target_->GetTransform(&base);
+        const bool anim = ease < 0.999f;
+        if (anim) {
+            const float sc = 0.96f + 0.04f * ease;
+            target_->SetTransform(D2D1::Matrix3x2F::Scale(sc, sc, D2D1::Point2F((box_rect.left + box_rect.right) * 0.5f, box_rect.top)) *
+                                  D2D1::Matrix3x2F::Translation(0, -6.0f * (1.0f - ease)) * base);
+            target_->PushLayer(D2D1::LayerParameters(D2D1::InfiniteRect(), nullptr, D2D1_ANTIALIAS_MODE_PER_PRIMITIVE, D2D1::IdentityMatrix(), ease), nullptr);
+        }
+        drawDesktopMenuPanel(box_rect, items, hover, open);
+        if (anim) { target_->PopLayer(); target_->SetTransform(base); }
+    };
+    drawAnimated(20, panel, menu.items, sub && menu.in_sub ? -1 : menu.hover, sub ? menu.sub_parent : -1);
+    if (sub) drawAnimated(21, subRect(menu, layout.width, layout.height), menu.sub, menu.sub_hover, -1);
 }
 
 // ---- Pobierania ------------------------------------------------------------------------------
@@ -68,6 +81,16 @@ void Renderer::drawDesktopDownloads(const Layout& layout, const View& view) {
     const auto anchor = layout.tool(static_cast<int>(at - view.tools.begin()));
     const int rows = static_cast<int>(view.download_rows.size());
     const auto p = layout.popover(rows, anchor);
+    const float ease = modalEntrance(22, 0.13f);
+    D2D1_MATRIX_3X2_F base{}; target_->GetTransform(&base);
+    const bool anim = ease < 0.999f;
+    if (anim) {
+        const float sc = 0.96f + 0.04f * ease;
+        target_->SetTransform(D2D1::Matrix3x2F::Scale(sc, sc, D2D1::Point2F((anchor.left + anchor.right) * 0.5f, p.top)) *
+                              D2D1::Matrix3x2F::Translation(0, -6.0f * (1.0f - ease)) * base);
+        target_->PushLayer(D2D1::LayerParameters(D2D1::InfiniteRect(), nullptr, D2D1_ANTIALIAS_MODE_PER_PRIMITIVE, D2D1::IdentityMatrix(), ease), nullptr);
+    }
+    struct Restore { Renderer* self; bool anim; D2D1_MATRIX_3X2_F base; ~Restore() { if (anim) { self->target_->PopLayer(); self->target_->SetTransform(base); } } } restore{this, anim, base};
     desktopShadow(p, 12, 1);
     desktopFill(p, 12, panel_bg);
     desktopStroke(p, 12, gray(1, 0.1f));
@@ -405,7 +428,7 @@ void Renderer::drawDesktopMeta(const MetaView& meta) {
         const auto b = layout.button(MetaItem::find);
         textLine(meta.error, p.left + 22, b.top - 16, p.right - p.left - 44, desktop_small_font_.Get(), palette::danger());
     }
-    button(MetaItem::find, 1, meta.identify ? tr(L"Zidentyfikuj grę") : tr(L"Znajdź metadane"), true, glyph::search);
+    button(MetaItem::find, 1, meta.identify ? (meta.identified ? tr(L"Zidentyfikuj ponownie…") : tr(L"Zidentyfikuj grę")) : tr(L"Znajdź metadane"), true, glyph::search);
     {
         const auto r = layout.button(MetaItem::restore);
         const int id = static_cast<int>(MetaItem::restore);

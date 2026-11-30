@@ -183,13 +183,20 @@ void Renderer::desktopBitmapFill(ID2D1Bitmap* bitmap, D2D1_RECT_F target, float 
 
 // style 0: ghost (no fill until hovered), 1: outline, 2: primary (accent fill, dark or light ink).
 void Renderer::desktopButton(Rect r, int style, float hover, bool pressed, bool enabled, wchar_t glyph, const std::wstring& label) {
+    D2D1_MATRIX_3X2_F base{};
+    const bool squish = pressed && enabled;
+    if (squish) {
+        target_->GetTransform(&base);
+        const float cx = (r.left + r.right) * 0.5f, cy = (r.top + r.bottom) * 0.5f;
+        target_->SetTransform(D2D1::Matrix3x2F::Scale(0.982f, 0.982f, D2D1::Point2F(cx, cy)) * base);
+    }
     const auto accent = buttonFill(); // Kolor przycisku Graj (the accent unless chosen apart).
     const float luminance = 0.2126f * accent.r + 0.7152f * accent.g + 0.0722f * accent.b;
     const float radius = 8;
     D2D1_COLOR_F ink = enabled ? palette::text() : gray(0.5f);
     if (style == 2 && enabled) {
-        desktopFill(r, radius, buttonFill(pressed ? 0.82f : 1.0f));
-        if (hover > 0.01f) desktopFill(r, radius, luminance > 0.6f ? gray(0, 0.08f * hover) : gray(1, 0.10f * hover));
+        desktopFill(r, radius, buttonFill(pressed ? 0.86f : 1.0f));
+        if (hover > 0.01f) desktopFill(r, radius, luminance > 0.6f ? gray(0, 0.08f * hover) : gray(1, 0.11f * hover));
         ink = luminance > 0.6f ? gray(0.06f) : gray(0.98f);
     } else if (style == 3 && enabled) { // White.
         desktopFill(r, radius, gray(pressed ? 0.84f : 0.95f - 0.05f * hover));
@@ -197,7 +204,7 @@ void Renderer::desktopButton(Rect r, int style, float hover, bool pressed, bool 
     } else {
         if (style == 1 || !enabled) desktopFill(r, radius, gray(1, enabled ? 0.045f : 0.025f));
         if (enabled && hover > 0.01f) desktopFill(r, radius, gray(1, (pressed ? 0.11f : 0.065f) * hover));
-        if (style == 1) desktopStroke(r, radius, gray(1, 0.085f + 0.05f * hover));
+        if (style == 1) desktopStroke(r, radius, gray(1, 0.085f + 0.06f * hover));
     }
     const float cy = (r.top + r.bottom) * 0.5f;
     const float label_width = label.empty() ? 0 : std::min(textAdvance(label, desktop_button_font_.Get()), r.right - r.left - (glyph ? 48 : 20));
@@ -205,6 +212,7 @@ void Renderer::desktopButton(Rect r, int style, float hover, bool pressed, bool 
     const float start = (r.left + r.right - (glyph_width + gap + label_width)) * 0.5f;
     if (glyph) desktopGlyph(glyph, start + 8, cy, 15, ink);
     if (!label.empty()) textLine(label, start + glyph_width + gap, cy, label_width + 2, desktop_button_font_.Get(), ink);
+    if (squish) target_->SetTransform(base);
 }
 
 void Renderer::desktopInstallButton(Rect r, float fraction, const std::wstring& label) {
@@ -248,15 +256,25 @@ void Renderer::drawDesktop() {
     companion_bubble_ = {};
     brush(app_bg);
     target_->FillRectangle(D2D1::RectF(0, 0, viewport_.width, viewport_.height), solid_.Get());
-    // The selected game's colours as a smooth optical glow behind the grid, as the TV mode's backgrounds.
-    if (selected_ < heroes_.size() && heroes_[selected_].bitmap)
-        if (auto* tint = artGlow(heroes_[selected_])) {
-            const auto m = layout.main();
-            target_->DrawBitmap(tint, D2D1::RectF(m.left - 120, m.top - 120, m.right + 120, m.top + (m.bottom - m.top) * 0.78f), 0.18f,
-                                D2D1_BITMAP_INTERPOLATION_MODE_LINEAR);
-            if (auto* fade = desktopGradient(desktop_hero_fade_, rgb(app_bg.r, app_bg.g, app_bg.b, 0), app_bg, m.top + 100, m.top + (m.bottom - m.top) * 0.72f))
-                target_->FillRectangle(D2D1::RectF(m.left, m.top, m.right, m.bottom), fade);
-        }
+    // The selected game's colours as a smooth, cross-fading optical glow behind the grid.
+    ID2D1Bitmap* current_ambient = (selected_ < heroes_.size() && heroes_[selected_].bitmap) ? artGlow(heroes_[selected_]) : nullptr;
+    if (current_ambient != desktop_ambient_.Get()) {
+        desktop_ambient_prev_ = desktop_ambient_;
+        desktop_ambient_ = current_ambient;
+        desktop_ambient_at_ = std::chrono::steady_clock::now();
+    }
+    const float ambient_fade = smoothFade(std::clamp(std::chrono::duration<float>(std::chrono::steady_clock::now() - desktop_ambient_at_).count() / 0.30f, 0.0f, 1.0f));
+    if (ambient_fade >= 1.0f) desktop_ambient_prev_.Reset();
+    if (desktop_ambient_ || desktop_ambient_prev_) {
+        const auto m = layout.main();
+        const auto glow_rect = D2D1::RectF(m.left - 120, m.top - 120, m.right + 120, m.top + (m.bottom - m.top) * 0.78f);
+        if (desktop_ambient_prev_ && ambient_fade < 1.0f)
+            target_->DrawBitmap(desktop_ambient_prev_.Get(), glow_rect, 0.18f * (1.0f - ambient_fade), D2D1_BITMAP_INTERPOLATION_MODE_LINEAR);
+        if (desktop_ambient_)
+            target_->DrawBitmap(desktop_ambient_.Get(), glow_rect, 0.18f * ambient_fade, D2D1_BITMAP_INTERPOLATION_MODE_LINEAR);
+        if (auto* fade = desktopGradient(desktop_hero_fade_, rgb(app_bg.r, app_bg.g, app_bg.b, 0), app_bg, m.top + 100, m.top + (m.bottom - m.top) * 0.72f))
+            target_->FillRectangle(D2D1::RectF(m.left, m.top, m.right, m.bottom), fade);
+    }
     // No screen transition here: back from a dialog or page, the library is simply there again (the
     // TV mode's zoom and bow would distort the whole window).
     drawDesktopGrid(layout, view);
@@ -264,11 +282,11 @@ void Renderer::drawDesktop() {
         drawDesktopPane(layout, view);
         // ✕: closes the column until another game is chosen.
         const auto close = layout.paneClose();
-        const bool over = view.hover == Hit{Target::pane_close, 0};
+        const float over = smoothHover(0xD001, view.hover == Hit{Target::pane_close, 0});
         const float cx = (close.left + close.right) * 0.5f, cy = (close.top + close.bottom) * 0.5f;
-        brush(gray(0, over ? 0.7f : 0.45f));
+        brush(gray(0, 0.45f + 0.25f * over));
         target_->FillEllipse(D2D1::Ellipse(D2D1::Point2F(cx, cy), 15, 15), solid_.Get());
-        desktopGlyph(glyph::close, cx, cy, 14, gray(over ? 1.0f : 0.8f));
+        desktopGlyph(glyph::close, cx, cy, 14, gray(0.8f + 0.2f * over));
     }
     drawDesktopSidebar(layout, view);
     drawDesktopTitlebar(layout, view);

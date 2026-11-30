@@ -116,7 +116,7 @@ void Renderer::drawDesktopPane(const Layout& layout, const View& view) {
     textLine(pane.launching ? std::wstring(tr(L"Uruchamianie…")) : pane.status, x, meta_y, left + width - x, desktop_small_font_.Get(), state_ink);
     // Buttons.
     const auto primary = layout.panePrimary(s);
-    const float primary_hover = view.hover.target == Target::pane_primary ? 1.0f : 0.0f;
+    const float primary_hover = smoothHover(0xD201, view.hover.target == Target::pane_primary);
     const bool pressed = view.pressed.target == Target::pane_primary;
     if (pane.progress) {
         desktopInstallButton(primary, *pane.progress, pane.primary);
@@ -126,17 +126,17 @@ void Renderer::drawDesktopPane(const Layout& layout, const View& view) {
     }
     const auto versions = layout.paneVersions(s);
     if (layout.versions) // Zmień wersję: the copies of this game (stores, consoles).
-        desktopButton(versions, 1, view.hover.target == Target::pane_versions ? 1.0f : 0.0f, view.pressed.target == Target::pane_versions, true, glyph::swap, {});
+        desktopButton(versions, 1, smoothHover(0xD202, view.hover.target == Target::pane_versions), view.pressed.target == Target::pane_versions, true, glyph::swap, {});
     const auto favorite = layout.paneFavorite(s);
     if (layout.favorite) { // Ulubione switched off: no star.
-        desktopButton(favorite, 1, view.hover.target == Target::pane_favorite ? 1.0f : 0.0f, view.pressed.target == Target::pane_favorite, true, 0, {});
+        desktopButton(favorite, 1, smoothHover(0xD203, view.hover.target == Target::pane_favorite), view.pressed.target == Target::pane_favorite, true, 0, {});
         const float fav_scale = 1.0f + (pane.favorite ? 0.32f : -0.18f) * std::sin(pane.favorite_pulse * std::numbers::pi_v<float>);
         desktopGlyph(pane.favorite ? glyph::star_fill : glyph::star, (favorite.left + favorite.right) * 0.5f, (favorite.top + favorite.bottom) * 0.5f,
                      16 * fav_scale, pane.favorite ? rgb(1.0f, 0.78f, 0.28f) : gray(0.85f));
     }
     const auto more = layout.paneMore(s);
     const bool more_open = view.menu && view.menu->align_right && view.menu->kind == Menu::Kind::game;
-    desktopButton(more, 1, view.hover.target == Target::pane_more || more_open ? 1.0f : 0.0f, view.pressed.target == Target::pane_more, true, glyph::more, {});
+    desktopButton(more, 1, smoothHover(0xD204, view.hover.target == Target::pane_more || more_open), view.pressed.target == Target::pane_more, true, glyph::more, {});
     if (view.keyboard && view.zone == 2) {
         if (view.pane_focus == 0) desktopFocusRing(primary, 8);
         else if (view.pane_focus == 1) desktopFocusRing(favorite, 8);
@@ -150,18 +150,18 @@ void Renderer::drawDesktopPane(const Layout& layout, const View& view) {
     const float column = (stats.right - stats.left) / 3;
     const auto stat = [&](int i, const wchar_t* label, const std::wstring& value, float share, bool link = false) {
         const float cx = stats.left + column * static_cast<float>(i) + 14;
-        if (link) { // The number opens its list: hover, press and a chevron.
+        if (link) { // The number opens its list: smooth hover, press and a chevron.
             const Rect cell{cx - 10, stats.top + 4, stats.left + column * static_cast<float>(i + 1) - 4, stats.bottom - 4};
-            const bool hover = view.hover.target == Target::pane_achievements;
-            if (hover) desktopFill(cell, 7, gray(1, view.pressed.target == Target::pane_achievements ? 0.04f : 0.07f));
-            desktopGlyph(glyph::chevron_right, cell.right - 12, stats.top + 43, 9, gray(hover ? 0.95f : 0.55f));
+            const float hover = smoothHover(0xD205, view.hover.target == Target::pane_achievements);
+            if (hover > 0.005f) desktopFill(cell, 7, gray(1, (view.pressed.target == Target::pane_achievements ? 0.04f : 0.075f) * hover));
+            desktopGlyph(glyph::chevron_right, cell.right - 12, stats.top + 43, 9, gray(0.55f + 0.40f * hover));
             desktop_achievements_ = cell;
         }
         textLine(upper(tr(label)), cx, stats.top + 20, column - 20, desktop_label_font_.Get(), palette::muted());
         textLine(value.empty() ? L"-" : value, cx, stats.top + 43, column - (link ? 36 : 20), desktop_strong_font_.Get(), palette::text());
         if (share >= 0) {
             desktopFill({cx, stats.bottom - 9, cx + column - 28, stats.bottom - 6}, 1.5f, gray(1, 0.1f));
-            desktopFill({cx, stats.bottom - 9, cx + (column - 28) * share, stats.bottom - 6}, 1.5f, uiAccent());
+            desktopFill({cx, stats.bottom - 9, cx + (column - 28) * share, stats.bottom - 6}, 1.5f, share >= 0.999f ? rgb(0.96f, 0.78f, 0.32f) : uiAccent());
         }
         if (i) { brush(gray(1, 0.06f)); target_->FillRectangle(D2D1::RectF(cx - 14, stats.top + 12, cx - 13, stats.bottom - 12), solid_.Get()); }
     };
@@ -174,10 +174,10 @@ void Renderer::drawDesktopPane(const Layout& layout, const View& view) {
     for (int i = 0; i < Layout::quick_count; ++i) {
         const auto r = layout.paneQuick(i, s);
         const bool enabled = (i != 2 || pane.folder);
-        const bool hover = enabled && view.hover == Hit{Target::pane_quick, i};
-        desktopFill(r, 9, gray(1, hover ? 0.075f : 0.035f));
-        if (hover && view.pressed == Hit{Target::pane_quick, i}) desktopFill(r, 9, gray(1, 0.04f));
-        const auto ink = enabled ? gray(hover ? 0.98f : 0.82f) : gray(0.38f);
+        const float hover = smoothHover(0xD210u + static_cast<uint64_t>(i), enabled && view.hover == Hit{Target::pane_quick, i});
+        desktopFill(r, 9, gray(1, 0.035f + 0.045f * hover));
+        if (hover > 0.5f && view.pressed == Hit{Target::pane_quick, i}) desktopFill(r, 9, gray(1, 0.04f));
+        const auto ink = enabled ? gray(0.82f + 0.16f * hover) : gray(0.38f);
         desktopGlyph(quick_glyphs[i], (r.left + r.right) * 0.5f, r.top + 20, 15, ink);
         textLine(quick_labels[i], r.left + 4, r.top + 40, r.right - r.left - 8, desktop_small_font_.Get(), ink, DWRITE_TEXT_ALIGNMENT_CENTER);
         if (view.keyboard && view.zone == 2 && view.pane_focus == 3 + i) desktopFocusRing(r, 9);

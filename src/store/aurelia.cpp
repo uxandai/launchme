@@ -240,7 +240,9 @@ SteamAchievements achievements(const json::Value& value) {
             a.global_percent = static_cast<float>(rarity->numeric);
         if (!a.id.empty()) { result.unlocked += a.achieved; result.items.push_back(std::move(a)); }
     }
-    result.total = static_cast<uint32_t>(result.items.size()); result.complete = true; return result;
+    result.total = static_cast<uint32_t>(result.items.size()); result.complete = true;
+    sortAchievements(result.items);
+    return result;
 }
 std::optional<std::vector<Download>> downloads(const json::Value& value) {
     if (value.type != Type::array) return {};

@@ -298,6 +298,7 @@ void Launcher::paint(bool overlay) {
         for (auto& badge : modBadges(cards_[0].game)) context.mod_badges.push_back(std::move(badge)); // Asks for its folder's scan the first time.
         if (cards_[0].game.last_played) context.detail_last_played = desktopPlayedWhen(cards_[0].game.last_played);
         context.detail_text_view = details_text_view_;
+        context.detail_text_scroll = psfive_modal_scroll_;
     }
     if (screen_ == ScreenMode::details && !cards_.empty() && !context.detail_playtime_seconds) {
         const auto& game = cards_[0].game;
@@ -307,15 +308,57 @@ void Launcher::paint(bool overlay) {
             context.game_details = &local_details;
         }
     }
-    if (screen_ == ScreenMode::details && !cards_.empty())
+    if (screen_ == ScreenMode::details && !cards_.empty()) {
         if (const auto* own = metadataOverride(cards_[0].game)) { // Edytuj metadane: over whatever was found.
             if (context.game_details != &local_details) { local_details = *context.game_details; context.game_details = &local_details; }
             metadata::apply(*own, local_details);
         }
+        if (details_card_modal_ > 0 || details_text_view_) {
+            const auto& game = cards_[0].game;
+            const auto* info = context.game_details;
+            ViewContext::PsfiveDetails modal;
+            modal.card_modal = details_card_modal_ > 0 ? details_card_modal_ : 1;
+            modal.modal_scroll = psfive_modal_scroll_;
+            modal.description = info ? info->description : std::wstring{};
+            modal.platform = activePlatformName(game);
+            const auto session = sessionState(game);
+            modal.status = session == SessionState::running ? std::wstring(tr(L"W grze")) :
+                session == SessionState::frozen ? std::wstring(tr(L"Wstrzymana")) :
+                game.installation.active() ? installationText(game.installation) :
+                game.installed ? std::wstring(tr(L"Zainstalowana")) : std::wstring(tr(L"Do instalacji"));
+            if (info && info->playtime_minutes && *info->playtime_minutes) modal.playtime = formatPlaytime(*info->playtime_minutes);
+            else if (game.store_playtime_minutes) modal.playtime = formatPlaytime(game.store_playtime_minutes);
+            modal.last_played = context.detail_last_played;
+            modal.comparison = context.detail_comparison;
+            modal.played_seconds = context.detail_playtime_seconds;
+            if (!modal.played_seconds && info && info->playtime_minutes && *info->playtime_minutes)
+                modal.played_seconds = static_cast<uint64_t>(*info->playtime_minutes) * 60;
+            else if (!modal.played_seconds && game.store_playtime_minutes)
+                modal.played_seconds = static_cast<uint64_t>(game.store_playtime_minutes) * 60;
+            const auto fact = [&](const wchar_t* label, const std::wstring& value) { if (!value.empty()) modal.facts.push_back({tr(label), value}); };
+            const auto main_fact = [&](const wchar_t* label, const std::wstring& value) { modal.facts.push_back({tr(label), value.empty() ? L"-" : value}); };
+            main_fact(L"Developer", info ? info->developer : std::wstring{});
+            main_fact(L"Wydawca", info ? info->publisher : std::wstring{});
+            main_fact(L"Premiera", info && !info->release_date.empty() ? game_index::releaseLabel(info->release_date, i18n::english()) : std::wstring{});
+            main_fact(L"Gatunek", info ? info->genres : std::wstring{});
+            if (info) {
+                fact(L"Gracze", info->players);
+                if (info->playtime_minutes && *info->playtime_minutes) fact(L"Czas gry", formatPlaytime(*info->playtime_minutes));
+                fact(L"Ocena", info->score);
+            }
+            {
+                std::wstring mods;
+                for (const auto& badge : context.mod_badges) mods += (mods.empty() ? L"" : L" · ") + badge;
+                fact(L"Uruchamianie", mods);
+            }
+            context.detail_modal = std::move(modal);
+        }
+    }
     context.artwork_browser = artworkOpen() ? &artwork_state_ : nullptr;
     context.artwork_preview_id = wallpaper_preview_active_id_;
     context.details_loading = details_loading_ && details_.description.empty() && details_.error.empty();
     context.detail_action = detail_action_;
+    context.detail_hover = screen_ == ScreenMode::details ? detail_hover_ : -3;
     if (detailsMediaReady()) {
         ViewContext::DetailsMedia media;
         media.scroll = details_scroll_;
@@ -725,6 +768,16 @@ void Launcher::paint(bool overlay) {
             for (const auto card : psfiveCards()) details_sheet.cards.push_back(static_cast<int>(card));
             details_sheet.card = psfive_card_;
             details_sheet.text_view = psfive_text_view_ && psfiveDetailsShown();
+            details_sheet.card_modal = psfiveDetailsShown() ? psfive_card_modal_ : 0;
+            details_sheet.modal_scroll = psfive_modal_scroll_;
+            details_sheet.platform = activePlatformName(game);
+            {
+                const auto session = sessionState(game);
+                details_sheet.status = session == SessionState::running ? std::wstring(tr(L"W grze")) :
+                    session == SessionState::frozen ? std::wstring(tr(L"Wstrzymana")) :
+                    game.installation.active() ? installationText(game.installation) :
+                    game.installed ? std::wstring(tr(L"Zainstalowana")) : std::wstring(tr(L"Do instalacji"));
+            }
             if (info.playtime_minutes && *info.playtime_minutes) details_sheet.playtime = formatPlaytime(*info.playtime_minutes);
             else if (game.store_playtime_minutes) details_sheet.playtime = formatPlaytime(game.store_playtime_minutes);
             if (game.last_played) details_sheet.last_played = desktopPlayedWhen(game.last_played);
@@ -737,6 +790,9 @@ void Launcher::paint(bool overlay) {
             }
             details_sheet.focus_left = psfive_focus_box_[0]; details_sheet.focus_top = psfive_focus_box_[1];
             details_sheet.focus_right = psfive_focus_box_[2]; details_sheet.focus_bottom = psfive_focus_box_[3];
+            details_sheet.focus_radius = std::clamp(psfive_focus_radius_.value, 0.0f, 36.0f);
+            details_sheet.hover_section = psfive_details_hover_section_;
+            details_sheet.hover_index = psfive_details_hover_index_;
             // As on Szczegóły: the four main facts always (a dash when unknown), the others when known.
             const auto fact = [&](const wchar_t* label, const std::wstring& value) { if (!value.empty()) details_sheet.facts.push_back({tr(label), value}); };
             const auto main_fact = [&](const wchar_t* label, const std::wstring& value) { details_sheet.facts.push_back({tr(label), value.empty() ? L"-" : value}); };

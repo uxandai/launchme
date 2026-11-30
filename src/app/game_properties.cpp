@@ -89,6 +89,7 @@ void Launcher::propsLoadMetadata(const Game& game) {
         ui.meta_shown[static_cast<size_t>(i)] = ui.fields[static_cast<size_t>(custom_game_ui::meta_title_field + i)];
     ui.meta_overridden = metadataOverride(game) != nullptr;
     ui.meta_identify_offered = !steamArtwork(game);
+    ui.meta_identified = !unidentifiedGame(game);
     ui.meta_identity = identityLabel(game);
     ui.meta_confirm_restore = false;
 }
@@ -219,8 +220,10 @@ void Launcher::propsLoadArtwork(const Game& game) {
     if (const auto* cached = art_.peek(key)) {
         props_art_[0] = cached->cover;
         props_art_[1] = cached->poster;
-        props_art_[2] = cached->hero;
-        props_art_[3] = cached->logo;
+        props_art_[2] = cached->landscape;
+        props_art_[3] = cached->hero;
+        props_art_[4] = cached->logo;
+        props_art_[5] = cached->disc;
     }
     if (!runtime_started_) return;
     const bool need_disk = std::any_of(props_art_.begin(), props_art_.end(), [](const ImageBytes& img) { return !img; });
@@ -229,8 +232,9 @@ void Launcher::propsLoadArtwork(const Game& game) {
     const auto alive = alive_;
     const auto hwnd = hwnd_;
     work_.start([alive, hwnd, generation, game, cache] {
-        constexpr std::array<ArtworkKind, 4> kinds{ArtworkKind::cover, ArtworkKind::poster, ArtworkKind::hero, ArtworkKind::logo};
-        std::array<ImageBytes, 4> loaded{};
+        constexpr std::array<ArtworkKind, 6> kinds{ArtworkKind::cover, ArtworkKind::poster, ArtworkKind::landscape,
+                                                   ArtworkKind::hero, ArtworkKind::logo, ArtworkKind::disc};
+        std::array<ImageBytes, 6> loaded{};
         for (size_t i = 0; i < kinds.size(); ++i) {
             auto bytes = readFileBytes(cachedArtworkFile(game, kinds[i], cache));
             if (!bytes.empty()) loaded[i] = shareImage(std::move(bytes));
@@ -239,7 +243,7 @@ void Launcher::propsLoadArtwork(const Game& game) {
         auto message = std::make_unique<RemoteMessage>();
         message->run = [generation, loaded = std::move(loaded)](Launcher& app) mutable {
             if (!app.custom_editor_.open || generation != app.props_art_generation_) return;
-            for (size_t i = 0; i < 4; ++i)
+            for (size_t i = 0; i < 6; ++i)
                 if (!app.props_art_[i] && loaded[i]) app.props_art_[i] = std::move(loaded[i]);
             InvalidateRect(app.hwnd_, nullptr, FALSE);
         };
@@ -260,8 +264,10 @@ void Launcher::propsArtAction(Item item) {
     switch (item) {
     case Item::art_cover: openReturning([&] { openArtworkBrowser(game, ArtworkKind::cover); }); return;
     case Item::art_poster: openReturning([&] { openArtworkBrowser(game, ArtworkKind::poster); }); return;
+    case Item::art_landscape: openReturning([&] { openArtworkBrowser(game, ArtworkKind::landscape); }); return;
     case Item::art_hero: openReturning([&] { openArtworkBrowser(game, ArtworkKind::hero); }); return;
     case Item::art_logo: openReturning([&] { openArtworkBrowser(game, ArtworkKind::logo); }); return;
+    case Item::art_disc: openReturning([&] { openArtworkBrowser(game, ArtworkKind::disc); }); return;
     case Item::art_crop_cover: openReturning([&] { openCropEditor(game, false); }); return;
     case Item::art_crop_hero: openReturning([&] { openCropEditor(game, true); }); return;
     case Item::art_retry:

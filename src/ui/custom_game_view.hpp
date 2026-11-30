@@ -41,12 +41,15 @@ enum class Item { name, file, file_browse, arguments, directory, directory_brows
                   mods_folder, mod_method, mod_action, mod_remove,
                   nfc_bind, nfc_unbind, nfc_suspend,
                   meta_title, meta_desc, meta_dev, meta_pub, meta_release, meta_genres, meta_playtime, meta_identify, meta_restore,
-                  art_cover, art_poster, art_hero, art_logo, art_crop_cover, art_crop_hero, art_retry,
+                  art_cover, art_poster, art_landscape, art_hero, art_logo, art_disc, art_crop_cover, art_crop_hero, art_retry,
                   extra_row };
 // mod_method, mod_action, mod_remove: the focused mod row's (State::mod_row) method, its install/update button and "Usuń".
 inline bool modItem(Item item) { return item == Item::mod_method || item == Item::mod_action || item == Item::mod_remove; }
 inline bool nfcItem(Item item) { return item == Item::nfc_bind || item == Item::nfc_unbind || item == Item::nfc_suspend; }
-inline bool artSlotItem(Item item) { return item == Item::art_cover || item == Item::art_poster || item == Item::art_hero || item == Item::art_logo; }
+inline bool artSlotItem(Item item) {
+    return item == Item::art_cover || item == Item::art_poster || item == Item::art_landscape ||
+           item == Item::art_hero || item == Item::art_logo || item == Item::art_disc;
+}
 inline bool artActionItem(Item item) { return item == Item::art_crop_cover || item == Item::art_crop_hero || item == Item::art_retry; }
 inline bool artItem(Item item) { return artSlotItem(item) || artActionItem(item); }
 inline bool tabItem(Item item) {
@@ -176,6 +179,7 @@ struct State {
     std::wstring meta_identity;
     std::wstring meta_playtime_note;
     bool meta_identify_offered = false;
+    bool meta_identified = false;
     bool meta_overridden = false;
     bool meta_confirm_restore = false;
     bool artwork_offered = false;
@@ -322,7 +326,7 @@ inline int row(Item item) {
     case Item::meta_genres: return meta_genres_field;
     case Item::meta_playtime: return meta_playtime_field;
     case Item::meta_identify: case Item::meta_restore: return meta_actions_row;
-    case Item::art_cover: case Item::art_poster: case Item::art_hero: case Item::art_logo:
+    case Item::art_cover: case Item::art_poster: case Item::art_landscape: case Item::art_hero: case Item::art_logo: case Item::art_disc:
     case Item::art_crop_cover: case Item::art_crop_hero: case Item::art_retry: return art_row;
     case Item::extra_row: return extras_row;
     case Item::identify: return identify_row;
@@ -384,7 +388,7 @@ struct Layout {
                            method_width = 260, remove_width = 110, more_width = 46, bottom_space = 120, drop_row = 50;
     static constexpr int drop_visible = 7;
     static int rowsOf(const State& s) {
-        if (s.artwork()) return 5;
+        if (s.artwork()) return 6;
         if (s.mods()) return 1 + s.modCount();
         if (s.extras()) return s.extraCount() + (s.nfc() ? 2 : 0);
         int count = s.pills() ? 1 : 0;
@@ -525,14 +529,17 @@ struct Layout {
         const float left = meta_identify ? r.left + 276 : r.left;
         return {left, r.top + 6, left + 280, r.bottom - 6};
     }
-    // Grafika: 4 artwork preview slots side by side (Okładka, Plakat, Tło, Logo) + 3 action buttons underneath.
+    // Grafika: 6 artwork preview slots in a 3×2 grid (Kwadrat, Plakat, Kafel poziomy / Tło, Logo, Płyta) + 3 action buttons underneath.
     settings_ui::Rect artSlot(int which) const {
         const float left0 = bodyLeft();
         const float total = rowsRight() - left0;
-        const float w = (total - 3 * 16.0f) * 0.25f;
-        const float left = left0 + static_cast<float>(which) * (w + 16.0f);
-        const float top = bodyTop();
-        const float h = std::min(270.0f, std::max(180.0f, bodyHeight() - 78.0f));
+        const float col_gap = 14.0f, row_gap_art = 14.0f;
+        const float w = (total - 2.0f * col_gap) / 3.0f;
+        const int col = which % 3, row = which / 3;
+        const float left = left0 + static_cast<float>(col) * (w + col_gap);
+        const float avail = bodyHeight() - 52.0f - 18.0f;
+        const float h = std::clamp((avail - row_gap_art) * 0.5f, 128.0f, 198.0f);
+        const float top = bodyTop() + static_cast<float>(row) * (h + row_gap_art);
         return {left, top, left + w, top + h};
     }
     settings_ui::Rect artAction(int which) const {
@@ -540,7 +547,7 @@ struct Layout {
         const float total = rowsRight() - left0;
         const float w = (total - 2 * 14.0f) / 3.0f;
         const float left = left0 + static_cast<float>(which) * (w + 14.0f);
-        const float top = artSlot(0).bottom + 20.0f;
+        const float top = artSlot(3).bottom + 18.0f;
         return {left, top, left + w, top + 52.0f};
     }
     // Zapisy i Skróty: extra_rows (Ludusavi, Aurelia Cloud, Shortcuts) followed by compact NFC rows.
@@ -599,8 +606,8 @@ struct Layout {
                            t == Tab::scripts ? Item::tab_scripts : Item::tab_launch;
                 }
         if (artwork) {
-            constexpr Item slots[4] = {Item::art_cover, Item::art_poster, Item::art_hero, Item::art_logo};
-            for (int i = 0; i < 4; ++i) if (artSlot(i).contains(x, y)) return slots[i];
+            constexpr Item slots[6] = {Item::art_cover, Item::art_poster, Item::art_landscape, Item::art_hero, Item::art_logo, Item::art_disc};
+            for (int i = 0; i < 6; ++i) if (artSlot(i).contains(x, y)) return slots[i];
             constexpr Item actions[3] = {Item::art_crop_cover, Item::art_crop_hero, Item::art_retry};
             for (int i = 0; i < 3; ++i) if (artAction(i).contains(x, y)) return actions[i];
         }
@@ -656,8 +663,10 @@ struct Layout {
         case Item::meta_restore: if (general && meta_overridden) return metaRestoreButton(); return std::nullopt;
         case Item::art_cover: if (artwork) return artSlot(0); return std::nullopt;
         case Item::art_poster: if (artwork) return artSlot(1); return std::nullopt;
-        case Item::art_hero: if (artwork) return artSlot(2); return std::nullopt;
-        case Item::art_logo: if (artwork) return artSlot(3); return std::nullopt;
+        case Item::art_landscape: if (artwork) return artSlot(2); return std::nullopt;
+        case Item::art_hero: if (artwork) return artSlot(3); return std::nullopt;
+        case Item::art_logo: if (artwork) return artSlot(4); return std::nullopt;
+        case Item::art_disc: if (artwork) return artSlot(5); return std::nullopt;
         case Item::art_crop_cover: if (artwork) return artAction(0); return std::nullopt;
         case Item::art_crop_hero: if (artwork) return artAction(1); return std::nullopt;
         case Item::art_retry: if (artwork) return artAction(2); return std::nullopt;

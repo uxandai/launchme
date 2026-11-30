@@ -1695,7 +1695,7 @@ private:
     void desktopOpenFiltersMenu();
     // Szczegóły → Osiągnięcia (src/app/achievements.cpp).
     void initializeAchievements();
-    bool achievementsOpen() const { return achievements_.open && screen_ == ScreenMode::details; }
+    bool achievementsOpen() const { return achievements_.open && (screen_ == ScreenMode::details || psfiveActive()); }
     int achievementsDetailAction() const; // Details action index of the achievements row; -2 without one.
     void openAchievements();
     void closeAchievements();
@@ -2473,11 +2473,18 @@ private:
     Spring psfive_hub_motion_, psfive_corner_motion_;
     int psfive_details_ = -1;
     float psfive_details_progress_ = 0, psfive_details_scroll_ = 0;
+    Spring psfive_details_motion_;     // Critically damped spring for the sheet's rise (no double easing).
     std::vector<psfive_details::Card> psfiveCards();
     std::pair<uint32_t, uint32_t> psfiveAchievements(); // Unlocked, total (0: none known). // The game's activity cards (psfive_details_layout.hpp).
     size_t psfive_card_ = 0;           // The focused activity card.
     bool psfive_text_view_ = false;    // Its Opis card opened: the whole description over the screen.
+    int psfive_card_modal_ = 0;        // 0 none, 1 description, 2 playtime, 3 facts (unified glass modal).
+    float psfive_modal_scroll_ = 0;    // Vertical scroll inside open Opis / Informacje modal.
     bool details_text_view_ = false;   // Szczegóły: the Opis card opened, the same way.
+    int details_card_modal_ = 0;       // Szczegóły: 0 none, 1 description, 2 playtime, 3 facts (unified glass modal).
+    int detail_hover_ = -3;            // Szczegóły: action under the pointer (-3 none).
+    Spring details_focus_radius_{20.0f}; // Szczegóły: morphed corner radius for details_glide_.
+    int psfive_details_hover_section_ = -1, psfive_details_hover_index_ = -1; // Pointer hover over PSfive details.
     Spring psfive_page_motion_;        // The page's scroll between sections (psfive_details::sectionScroll).
     float psfive_similar_up_ = 0; // psfive_details::similarShift: no screenshots, the similar games in their place.
     size_t psfive_shot_ = 0, psfive_similar_ = 0;
@@ -2489,6 +2496,8 @@ private:
     std::array<bool, 10> psfive_similar_bound_{};
     bool psfive_focus_glide_ = false;              // The strips' focus frame, gliding (tickPsfiveDetails).
     std::array<float, 4> psfive_focus_box_{};
+    SpringBox psfive_focus_spring_;                // Real spring physics (respects settings_.focus_spring).
+    Spring psfive_focus_radius_{20.0f};            // Morphed corner radius between cards (20), shots (14), similar tiles.
     float psfive_shots_scroll_ = 0, psfive_similar_scroll_ = 0; // The strips' slide, in pixels (eased like tiles).
     void openStore();
     void searchStore();
@@ -3319,7 +3328,7 @@ private:
     uint64_t custom_poster_at_ = 0;
     uint64_t custom_poster_generation_ = 0;
     ImageBytes custom_poster_;
-    std::array<ImageBytes, 4> props_art_; // Unified Game Properties → Grafika: cover, poster, hero, logo previews.
+    std::array<ImageBytes, 6> props_art_; // Unified Game Properties → Grafika: cover, poster, landscape, hero, logo, disc previews.
     uint64_t props_art_generation_ = 0;
     // When Artwork Browser / Crop / Identify was launched from Game Properties, closing it returns here.
     std::optional<Game> props_return_game_;
@@ -3788,6 +3797,12 @@ private:
     BoxGlide editor_glide_; // Dodaj grę / Opcje uruchamiania in Tryb TV.
     BoxGlide meta_glide_, artwork_cell_glide_, aurelia_glide_, band_glide_; // Edytuj metadane, Zmień grafikę's pictures, Aurelia (Tryb TV), the collection tiles.
     BoxGlide downloads_glide_; // Pobierania: Back or a row.
+    BoxGlide achievements_glide_; // Osiągnięcia: Back or the focused row.
+    BoxGlide psfive_tab_glide_;   // PSfive top bar: active/focused tab glass pill.
+    IndexGlide psfive_top_glide_; // PSfive top bar: Search / Settings white disc.
+    BoxGlide category_rail_glide_; // Category rail: focused category pill.
+    Spring achievements_scroll_glide_;
+    bool achievements_scroll_valid_ = false;
     struct PsfiveMenuMotion { Spring row, scroll; bool valid = false; } psfive_menu_motion_;
     Spring psfive_top_opacity_{0.66f};
     Spring friends_scroll_glide_;

@@ -408,11 +408,19 @@ void Renderer::drawSettings() {
 
     if (const auto* editor = context_->color_editor) {
         // "Inny…": the swatch with its hex, three gradient sliders, then Cancel and Save.
-        brush(gray(0, 0.72f));
+        const float ease = modalEntrance(13, 0.16f);
+        brush(gray(0, 0.72f * ease));
         target_->FillRectangle(D2D1::RectF(0, 0, viewport_.width, viewport_.height), solid_.Get());
         const auto panel = layout.colorPanel();
-        tvModalShadow(box(panel), 22);
-        glassFill(glassPanel(D2D1::RoundedRect(box(panel), 22, 22)), gray(0.055f, 0.94f));
+        D2D1_MATRIX_3X2_F base{}; target_->GetTransform(&base);
+        const float scale = 0.96f + 0.04f * ease;
+        target_->SetTransform(D2D1::Matrix3x2F::Scale(scale, scale, D2D1::Point2F((panel.left + panel.right) * 0.5f, (panel.top + panel.bottom) * 0.5f)) *
+                              D2D1::Matrix3x2F::Translation(0, 14.0f * (1.0f - ease)) * base);
+        tvModalShadow(box(panel), 22, ease);
+        const auto color_glass = glassPanel(D2D1::RoundedRect(box(panel), 22, 22));
+        const bool fading = ease < 0.999f;
+        if (fading) target_->PushLayer(D2D1::LayerParameters(D2D1::InfiniteRect(), nullptr, D2D1_ANTIALIAS_MODE_PER_PRIMITIVE, D2D1::IdentityMatrix(), ease), nullptr);
+        glassFill(color_glass, gray(0.055f, 0.94f));
         if (panel_borders_) outline(panel, gray(1, 0.16f), 1.0f, 22);
         textGroup(editor->title, {}, panel.left + 28, panel.top + 28, panel.right - panel.left - 56,
                   category_font_.Get(), gray(0.96f), body, gray(0.62f), 1, true);
@@ -471,6 +479,8 @@ void Renderer::drawSettings() {
         const auto save = layout.colorSave(), cancel = layout.colorCancel();
         centered(tr(L"Zapisz"), save, button(save, editor->focus == settings_ui::ColorEditor::save, false));
         centered(tr(L"Anuluj"), cancel, button(cancel, editor->focus == settings_ui::ColorEditor::cancel, false));
+        if (fading) target_->PopLayer();
+        target_->SetTransform(base);
         return;
     }
     if (rows.empty()) return;
@@ -478,10 +488,17 @@ void Renderer::drawSettings() {
     if (state.editing && (rows[state.row()].control == Control::secret || rows[state.row()].control == Control::text)) {
         const auto& item = rows[state.row()];
         const auto panel = layout.secretPanel();
-        brush(gray(0, 0.72f));
+        const float ease = modalEntrance(14, 0.16f);
+        brush(gray(0, 0.72f * ease));
         target_->FillRectangle(D2D1::RectF(0, 0, viewport_.width, viewport_.height), solid_.Get());
-        tvModalShadow(box(panel), 22);
+        D2D1_MATRIX_3X2_F base{}; target_->GetTransform(&base);
+        const float scale = 0.96f + 0.04f * ease;
+        target_->SetTransform(D2D1::Matrix3x2F::Scale(scale, scale, D2D1::Point2F((panel.left + panel.right) * 0.5f, (panel.top + panel.bottom) * 0.5f)) *
+                              D2D1::Matrix3x2F::Translation(0, 14.0f * (1.0f - ease)) * base);
+        tvModalShadow(box(panel), 22, ease);
         const auto glass = glassPanel(D2D1::RoundedRect(D2D1::RectF(panel.left, panel.top, panel.right, panel.bottom), 22, 22));
+        const bool fading = ease < 0.999f;
+        if (fading) target_->PushLayer(D2D1::LayerParameters(D2D1::InfiniteRect(), nullptr, D2D1_ANTIALIAS_MODE_PER_PRIMITIVE, D2D1::IdentityMatrix(), ease), nullptr);
         glassFill(glass, gray(0.055f, 0.94f));
         if (panel_borders_) outline(panel, gray(1, 0.16f), 1.0f, 22);
         std::wstring hint;
@@ -518,6 +535,8 @@ void Renderer::drawSettings() {
             centered(tr(L"Przeglądaj…"), browse, button(browse, context_->secret_browse, false));
         }
         centered(tr(L"Anuluj"), cancel, button(cancel, context_->secret_cancel, false));
+        if (fading) target_->PopLayer();
+        target_->SetTransform(base);
         return;
     }
     // Choice picker: fades and rises in on opening, fades out with its last list after closing

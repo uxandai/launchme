@@ -149,10 +149,18 @@ void Renderer::drawExitPrompt() {
     const auto shape = [](settings_ui::Rect r, float radius) {
         return D2D1::RoundedRect(D2D1::RectF(r.left, r.top, r.right, r.bottom), radius, radius);
     };
-    brush(color(0, 0, 0, 0.72f));
+    const float entrance = modalEntrance(1, 0.17f);
+    brush(color(0, 0, 0, 0.72f * entrance));
     target_->FillRectangle(D2D1::RectF(0, 0, viewport_.width, viewport_.height), solid_.Get());
-    tvModalShadow(D2D1::RectF(panel.left, panel.top, panel.right, panel.bottom), 22);
+    D2D1_MATRIX_3X2_F base{}; target_->GetTransform(&base);
+    const float scale = 0.96f + 0.04f * entrance;
+    target_->SetTransform(D2D1::Matrix3x2F::Scale(scale, scale, D2D1::Point2F((panel.left + panel.right) * 0.5f, (panel.top + panel.bottom) * 0.5f)) *
+                          D2D1::Matrix3x2F::Translation(0, 20.0f * (1.0f - entrance)) * base);
+    tvModalShadow(D2D1::RectF(panel.left, panel.top, panel.right, panel.bottom), 22, entrance);
     const auto glass = glassPanel(shape(panel, 22));
+    const bool fading = entrance < 0.999f;
+    if (fading) target_->PushLayer(D2D1::LayerParameters(D2D1::InfiniteRect(), nullptr, D2D1_ANTIALIAS_MODE_PER_PRIMITIVE, D2D1::IdentityMatrix(), entrance), nullptr);
+    struct Restore { Renderer* self; bool fading; D2D1_MATRIX_3X2_F base; ~Restore() { if (fading) self->target_->PopLayer(); self->target_->SetTransform(base); } } restore{this, fading, base};
     glassFill(glass, color(0.045f, 0.048f, 0.056f, 0.94f));
     if (panel_borders_) {
         brush(color(1, 1, 1, 0.16f));

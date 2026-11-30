@@ -30,9 +30,18 @@ void Renderer::drawGogInstall() {
     const gog_install_ui::Layout layout{viewport_.width, viewport_.height, epic || steam};
     const auto panel = layout.panel();
     const auto rect = [](settings_ui::Rect r) { return D2D1::RectF(r.left, r.top, r.right, r.bottom); };
-    brush(D2D1::ColorF(0, 0.72f)); target_->FillRectangle(D2D1::RectF(0, 0, viewport_.width, viewport_.height), solid_.Get());
-    tvModalShadow(rect(panel), 22);
-    glassFill(glassPanel(D2D1::RoundedRect(rect(panel), 22, 22)), D2D1::ColorF(0.045f, 0.05f, 0.06f, 0.94f));
+    const float ease = modalEntrance(9, 0.17f);
+    brush(D2D1::ColorF(0, 0.72f * ease)); target_->FillRectangle(D2D1::RectF(0, 0, viewport_.width, viewport_.height), solid_.Get());
+    D2D1_MATRIX_3X2_F base{}; target_->GetTransform(&base);
+    const float sc = 0.96f + 0.04f * ease;
+    target_->SetTransform(D2D1::Matrix3x2F::Scale(sc, sc, D2D1::Point2F((panel.left + panel.right) * 0.5f, (panel.top + panel.bottom) * 0.5f)) *
+                          D2D1::Matrix3x2F::Translation(0, 18.0f * (1.0f - ease)) * base);
+    tvModalShadow(rect(panel), 22, ease);
+    const auto glass = glassPanel(D2D1::RoundedRect(rect(panel), 22, 22));
+    const bool fading = ease < 0.999f;
+    if (fading) target_->PushLayer(D2D1::LayerParameters(D2D1::InfiniteRect(), nullptr, D2D1_ANTIALIAS_MODE_PER_PRIMITIVE, D2D1::IdentityMatrix(), ease), nullptr);
+    struct Restore { Renderer* self; bool fading; D2D1_MATRIX_3X2_F base; ~Restore() { if (fading) self->target_->PopLayer(); self->target_->SetTransform(base); } } restore{this, fading, base};
+    glassFill(glass, D2D1::ColorF(0.045f, 0.05f, 0.06f, 0.94f));
     if (panel_borders_) { brush(D2D1::ColorF(1, 1, 1, 0.16f)); target_->DrawRoundedRectangle(D2D1::RoundedRect(rect(panel), 22, 22), solid_.Get(), 1.0f); }
     // Title with the status directly beneath; the capitals start at the 32 px padding line.
     textGroup(ui.game.name, steam ? gog_install_ui::steamInstallStatus(ui) : ui.game.source == GameSource::xbox ? xbox_account::installStatusText(state) : epic && !amazon ? epic::installStatusText(state) : gog::installStatusText(state),

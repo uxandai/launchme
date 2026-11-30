@@ -19,9 +19,9 @@ bool Launcher::unidentifiedGame(const Game& game) const {
     if (!isGame(game) || steamArtwork(game) || game.kind == GameKind::catalog) return false;
     const auto key = gameKey(game);
     if (key.empty() || rawg_metadata_.contains(key) || emulation_metadata_.contains(key)) return false;
-    // A store's description taken by "Zidentyfikuj" (the eShop for a Nintendo game) is its identification too.
+    // Store metadata taken by "Zidentyfikuj" / "Wstaw" (e.g. Nintendo eShop) or typed in Edytuj metadane counts as identified.
     const auto* own = metadataOverride(game);
-    return !own || own->description.empty();
+    return !own || (own->description.empty() && own->developer.empty() && own->publisher.empty() && own->release_date.empty() && own->genres.empty());
 }
 void Launcher::openIdentifyFor(const Game& game) {
     if (!isGame(game) || steamArtwork(game) || gameKey(game).empty()) return;

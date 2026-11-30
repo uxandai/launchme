@@ -3807,6 +3807,11 @@ constexpr Entry entries[] = {
     {L"Uruchomienia i błędy Launchme z ostatnich 3 dni (logs/launchme-app) oraz logi gier, dla których je włączono we Właściwościach gry (logs/games).", L"Launchme runs and errors from the last 3 days (logs/launchme-app) and logs of games with logging enabled in Game properties (logs/games)."},
     {L"Uruchomioną grę można zamrozić z menu gry i wrócić do niej później, także po uruchomieniu innej. Włączysz to w Ustawieniach → Granie i Kontrolery → Szybkie wznawianie. Gry online mogą się rozłączyć.", L"A running game can be frozen from the game menu and resumed later, even after starting another one. Turn it on in Settings → Gaming & Controllers → Quick resume. Online games may disconnect."},
     {L"Wymaga Szybkiego wznawiania (Ustawienia → Granie i Kontrolery)", L"Requires Quick Resume (Settings → Gaming & Controllers)"},
+    {L"Ukończono 100%", L"100% completed"},
+    {L"Główna fabuła", L"Main story"},
+    {L"Fabuła + dodatki", L"Main + Extras"},
+    {L"100% ukończenia", L"Completionist"},
+    {L"Kliknij lub naciśnij Wstecz, aby zamknąć", L"Click or press Back to close"},
 };
 } // namespace
 

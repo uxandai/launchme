@@ -202,8 +202,18 @@ int Launcher::achievementsDetailAction() const {
 }
 
 void Launcher::openAchievements() {
-    if (screen_ != ScreenMode::details || detail_games_.empty()) return;
-    const auto& game = detail_games_[0];
+    const Game* target = nullptr;
+    uint32_t initial_unlocked = 0, initial_total = 0;
+    if (screen_ == ScreenMode::details && !detail_games_.empty()) {
+        target = &detail_games_[0];
+        initial_unlocked = details_.achievements_unlocked;
+        initial_total = details_.achievements_total;
+    } else if (psfiveActive() && selected_ < cards_.size() && isGame(cards_[selected_].game)) {
+        target = &cards_[selected_].game;
+        std::tie(initial_unlocked, initial_total) = psfiveAchievements();
+    }
+    if (!target) return;
+    const auto& game = *target;
     const bool steam = steamArtwork(game);
     const auto* local = steam ? nullptr : localAchievements(game);
     if (!steam && !local && !externalAchievements(game)) return;
@@ -214,8 +224,8 @@ void Launcher::openAchievements() {
     achievements_.key = gameKey(game);
     achievements_.folder = steam ? std::to_wstring(game.app_id) : text_encoding::wideLenient(gameCacheKey(game));
     achievements_.title = game.name;
-    achievements_.unlocked = details_.achievements_unlocked;
-    achievements_.total = details_.achievements_total;
+    achievements_.unlocked = initial_unlocked;
+    achievements_.total = initial_total;
     achievement_icons_requested_.clear();
     renderer_.resetArtworkThumbnails(0);
     if (local) {
@@ -295,10 +305,12 @@ void Launcher::showAchievementList(const SteamAchievements& list, bool final) {
     if (list.total) { state.total = list.total; state.unlocked = list.unlocked; }
     // The first (cached) answer fills the list; a later full list replaces it.
     if (!list.items.empty() && (state.items.empty() || list.complete)) {
+        auto sorted = list.items;
+        sortAchievements(sorted);
         state.items.clear();
         state.icons.clear();
         state.complete = list.complete;
-        for (const auto& item : list.items) {
+        for (const auto& item : sorted) {
             const bool secret = item.hidden && !item.achieved;
             state.items.push_back({secret || item.name.empty() ? std::wstring(tr(L"Ukryte osiągnięcie")) : item.name,
                                    secret ? std::wstring{} : item.description,

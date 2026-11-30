@@ -333,6 +333,7 @@ struct MetaView {
     bool confirm_restore = false;                // Pressed once; the second press restores defaults.
     std::wstring error;                          // Inline validation error (e.g. invalid playtime).
     bool identify = false;                       // The databases identify it (not Steam's own games: their AppID does).
+    bool identified = false;                     // Already identified (database or own/store metadata): button says "Zidentyfikuj ponownie…".
     bool pad = false;                            // Tryb TV: its look and measures, the pad's hint under the heading.
     meta_find::State find;                       // Identyfikuj grę: its pane, in place of the fields while open.
 };

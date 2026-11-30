@@ -336,7 +336,7 @@ void Renderer::releaseGraphics() {
     // styles go too, and createTarget makes a new factory and the shapes again.
     capped_shapes_.clear(); compact_shapes_.clear(); brand_icons_.clear(); controller_art_.clear(); poster_shapes_.clear();
     squircle_.Reset(); squircle_compact_.Reset(); power_arc_.Reset(); controller_glyph_.Reset(); play_glyph_.Reset();
-    controller_art_stroke_.Reset(); companion_stroke_.Reset(); tarot_stroke_.Reset();
+    controller_art_stroke_.Reset(); round_stroke_.Reset(); companion_stroke_.Reset(); tarot_stroke_.Reset();
     factory_.Reset();
 #ifdef _WIN32
     crt_registered_ = nullptr;
@@ -494,6 +494,8 @@ void Renderer::paint(const std::vector<GameCard>& cards, size_t selected, bool s
             return;
         }
         cards_ = &cards;
+        ++frame_seq_;
+        ui_animating_ = false;
         wallpaper_drawn_ = false; // Set again by whatever draws the wallpaper this frame.
         context_ = &context;
         desktop_style_ = context.desktop_window;
@@ -554,6 +556,7 @@ void Renderer::paint(const std::vector<GameCard>& cards, size_t selected, bool s
             squircle_corner_ = compact_corner;
             drawPsfive();
             squircle_corner_ = full_corner;
+            if (context.achievements) drawAchievements();
         } else {
             if (context.xmb) squircle_corner_ = compact_corner; // Cards only; drawers and panels keep the full shape.
             if (context.shelf_posters) {
@@ -813,13 +816,105 @@ void Renderer::clearVideo() {
 }
 
 bool Renderer::animating() const {
-    return status_fading_ || decoder_.pending() > 0 || decoder_.completed() != decoded_seen_ || uploads_left_ ||
+    return ui_animating_ || status_fading_ || decoder_.pending() > 0 || decoder_.completed() != decoded_seen_ || uploads_left_ ||
            std::chrono::steady_clock::now() - cinematic_changed_ < std::chrono::milliseconds(350) || cinematic_waiting_ ||
            hero_mix_ < 1 || hero_waiting_ ||
            std::chrono::steady_clock::now() - hero_zoom_at_ < std::chrono::duration<float>(hero_zoom_seconds) || std::abs(home_wallpaper_mix_ - home_wallpaper_target_) > 0.002f ||
            (desktop_viewport_ && std::chrono::steady_clock::now() - desktop_hero_changed_ < std::chrono::milliseconds(320)) ||
+           (desktop_viewport_ && std::chrono::steady_clock::now() - desktop_ambient_at_ < std::chrono::milliseconds(320)) ||
            std::chrono::steady_clock::now() - last_reveal_ < reveal_duration ||
            std::chrono::steady_clock::now() - skeleton_at_ < std::chrono::milliseconds(150);
+}
+
+ID2D1StrokeStyle* Renderer::roundStroke() {
+    if (!round_stroke_ && factory_)
+        factory_->CreateStrokeStyle(D2D1::StrokeStyleProperties(D2D1_CAP_STYLE_ROUND, D2D1_CAP_STYLE_ROUND, D2D1_CAP_STYLE_ROUND,
+                                                                D2D1_LINE_JOIN_ROUND), nullptr, 0, round_stroke_.GetAddressOf());
+    return round_stroke_.Get();
+}
+
+float Renderer::modalEntrance(uint32_t id, float duration) {
+#ifdef LAUNCHME_UI_TEST
+    (void)id; (void)duration;
+    return 1.0f;
+#else
+    const auto now = std::chrono::steady_clock::now();
+    auto& entry = modal_anims_[id];
+    if (entry.last_frame == 0 || entry.last_frame + 1 < frame_seq_) entry.started = now;
+    entry.last_frame = frame_seq_;
+    const float t = duration > 0.001f ? std::clamp(std::chrono::duration<float>(now - entry.started).count() / duration, 0.0f, 1.0f) : 1.0f;
+    if (t < 1.0f) ui_animating_ = true;
+    const float inv = 1.0f - t;
+    return 1.0f - inv * inv * inv; // Crisp cubic ease-out.
+#endif
+}
+
+float Renderer::smoothHover(uint64_t key, bool hovered) {
+#ifdef LAUNCHME_UI_TEST
+    (void)key;
+    return hovered ? 1.0f : 0.0f;
+#else
+    const auto now = std::chrono::steady_clock::now();
+    auto& entry = hover_anims_[key];
+    const float target = hovered ? 1.0f : 0.0f;
+    if (entry.last_frame == 0 || entry.last_frame + 2 < frame_seq_) {
+        entry.value = target;
+        entry.stamp = now;
+        entry.last_frame = frame_seq_;
+        return entry.value;
+    }
+    const float dt = std::clamp(std::chrono::duration<float>(now - entry.stamp).count(), 0.0f, 0.05f);
+    entry.stamp = now;
+    entry.last_frame = frame_seq_;
+    if (std::abs(entry.value - target) > 0.003f) {
+        entry.value += (target - entry.value) * (1.0f - std::exp(-dt * 18.0f));
+        if (std::abs(entry.value - target) <= 0.003f) entry.value = target;
+        else ui_animating_ = true;
+    } else entry.value = target;
+    return entry.value;
+#endif
+}
+
+float Renderer::ringReveal(uint32_t id, float share) {
+#ifdef LAUNCHME_UI_TEST
+    (void)id;
+    return share;
+#else
+    const auto now = std::chrono::steady_clock::now();
+    auto& entry = ring_anims_[id];
+    if (entry.last_frame == 0 || entry.last_frame + 2 < frame_seq_ || std::abs(entry.share - share) > 0.005f) {
+        entry.started = now;
+        entry.share = share;
+    }
+    entry.last_frame = frame_seq_;
+    const float t = std::clamp(std::chrono::duration<float>(now - entry.started).count() / 0.42f, 0.0f, 1.0f);
+    if (t < 1.0f) ui_animating_ = true;
+    const float inv = 1.0f - t;
+    return share * (1.0f - inv * inv * inv);
+#endif
+}
+
+float Renderer::smoothHintsWidth(float target) {
+#ifdef LAUNCHME_UI_TEST
+    return target;
+#else
+    const auto now = std::chrono::steady_clock::now();
+    if (hints_last_frame_ == 0 || hints_last_frame_ + 2 < frame_seq_ || hints_width_ <= 1.0f) {
+        hints_width_ = target;
+        hints_stamp_ = now;
+        hints_last_frame_ = frame_seq_;
+        return target;
+    }
+    const float dt = std::clamp(std::chrono::duration<float>(now - hints_stamp_).count(), 0.0f, 0.05f);
+    hints_stamp_ = now;
+    hints_last_frame_ = frame_seq_;
+    if (std::abs(hints_width_ - target) > 0.4f) {
+        hints_width_ += (target - hints_width_) * (1.0f - std::exp(-dt * 16.0f));
+        if (std::abs(hints_width_ - target) <= 0.4f) hints_width_ = target;
+        else ui_animating_ = true;
+    } else hints_width_ = target;
+    return hints_width_;
+#endif
 }
 
 bool Renderer::crtGlowing() const {

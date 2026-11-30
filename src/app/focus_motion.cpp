@@ -10,6 +10,7 @@
 #include "../ui/grid_layout.hpp"
 #include "../ui/psfive_layout.hpp"
 #include "../ui/artwork_browser.hpp"
+#include "../ui/category_rail.hpp"
 
 #include <algorithm>
 #include <cmath>
@@ -185,14 +186,7 @@ void Launcher::animateFocus(float dt, float target_x, float target_y, float targ
     } else library_flow_.valid = false;
 
     // Focus frames that change size between items. key: a different screen/list snaps.
-    // Przełącz grę: its highlight springs between the rows, as the other lists' do.
-    if (!game_switcher_) switcher_glide_.valid = false;
-    else {
-        const float value = static_cast<float>(*game_switcher_);
-        if (!switcher_glide_.valid) { switcher_glide_.value.snap(value); switcher_glide_.valid = true; }
-        else switcher_glide_.value.step(value, dt, tuning.omega, tuning.zeta);
-        if (!switcher_glide_.value.settled(value, 0.004f)) needs_paint = true;
-    }
+    // (switcher_glide_ is stepped once in animateMenuFocus above.)
     const auto glideBox = [&](BoxGlide& glide, bool open, int key, float l, float t, float r, float b) {
         if (!open) { glide.valid = false; return; }
         if (!glide.valid || glide.key != key) { glide.box.snap(l, t, r, b); glide.key = key; glide.valid = true; }
@@ -273,13 +267,64 @@ void Launcher::animateFocus(float dt, float target_x, float target_y, float targ
         const auto r = psfive_layout::action(psfive_action_, view.height, psfiveScale());
         glideBox(psfive_action_glide_, true, 0, r.left, r.top, r.right, r.bottom);
     } else psfive_action_glide_.valid = false;
-    // Szczegóły: Back, the rating, a button or a card.
+    // PSfive top bar: gliding glass pill across tabs and white circle across Search/Settings icons.
+    if (psfiveActive() && !psfiveStrip() && psfive_corner_ < 0.5f) {
+        const int tab_target = psfiveTopFocused() && psfive_top_ < psfiveTabCount() ? psfive_top_ : psfiveActiveTab();
+        if (const auto r = renderer_.psfiveTabRect(tab_target))
+            glideBox(psfive_tab_glide_, true, 0, r->left, r->top, r->right, r->bottom);
+        else psfive_tab_glide_.valid = false;
+        const int top_icon = psfiveTopFocused() && psfive_top_ >= psfiveTabCount() ? psfive_top_ - psfiveTabCount() : -1;
+        glideIndex(psfive_top_glide_, top_icon >= 0, std::max(0, top_icon));
+    } else {
+        psfive_tab_glide_.valid = false;
+        psfive_top_glide_.valid = false;
+    }
+    // Category rail: smooth gliding white pill between categories.
+    if (categoryRailActive() && category_rail_focus_ && !categories_.empty()) {
+        const category_rail::Layout rail{view.width, view.height, categories_.size(), category_};
+        const float center = rail.rowTop(category_) + category_rail::Layout::row_height * 0.5f;
+        const float half = category_rail::Layout::row_height * 0.5f - 4.0f;
+        glideBox(category_rail_glide_, true, static_cast<int>(rail.first()), rail.left, center - half, rail.right(), center + half);
+    } else category_rail_glide_.valid = false;
+    // Osiągnięcia: smooth spring-gliding list scroll and focus frame (Back button or row).
+    if (achievementsOpen() && !desktop_mode_) {
+        const achievements_ui::Layout layout{view.width, view.height};
+        if (!achievements_scroll_valid_) { achievements_scroll_glide_.snap(achievements_.scroll); achievements_scroll_valid_ = true; }
+        else achievements_scroll_glide_.step(achievements_.scroll, dt, spring::glide.omega, spring::glide.zeta);
+        if (!achievements_scroll_glide_.settled(achievements_.scroll, 0.3f)) needs_paint = true;
+        else achievements_scroll_glide_.snap(achievements_.scroll);
+        if (achievements_.selected < 0 || achievements_.items.empty()) {
+            const auto b = layout.back();
+            glideBox(achievements_glide_, true, 0, b.left, b.top, b.right, b.bottom);
+        } else {
+            const auto r = layout.row(static_cast<size_t>(std::min(achievements_.selected, static_cast<int>(achievements_.items.size()) - 1)),
+                                      achievements_scroll_glide_.value);
+            glideBox(achievements_glide_, true, 1, r.left, r.top, r.right, r.bottom);
+        }
+    } else {
+        achievements_glide_.valid = false;
+        achievements_scroll_valid_ = false;
+    }
+    // Szczegóły: Back, the rating, a button, a card, a screenshot or a similar cover.
     if (screen_ == ScreenMode::details && !cards_.empty()) {
         const auto layout = detailsLayout();
         const auto all = layout.items(detailsActions());
-        if (const auto* item = layout.find(all, detail_action_))
+        if (const auto* item = layout.find(all, detail_action_)) {
+            const bool had = details_glide_.valid;
             glideBox(details_glide_, true, 0, item->rect.left, item->rect.top, item->rect.right, item->rect.bottom);
-        else details_glide_.valid = false;
+            float wanted_radius = (item->rect.bottom - item->rect.top) * 0.5f;
+            if (item->card()) wanted_radius = 20.0f;
+            else if (item->kind == details_layout::Kind::shot) wanted_radius = 14.0f;
+            else if (item->kind == details_layout::Kind::similar)
+                wanted_radius = settings_.tile_shape == AppSettings::TileShape::square ? 0.0f :
+                                settings_.tile_shape == AppSettings::TileShape::rounded ? details_layout::Layout::similar_size * 0.10f : 26.0f;
+            if (!had) details_focus_radius_.snap(wanted_radius);
+            else {
+                details_focus_radius_.step(wanted_radius, dt, spring::glide.omega, spring::glide.zeta);
+                if (!details_focus_radius_.settled(wanted_radius, 0.1f)) needs_paint = true;
+                else details_focus_radius_.snap(wanted_radius);
+            }
+        } else details_glide_.valid = false;
     } else details_glide_.valid = false;
     // Zmień grafikę: the rail's types, its buttons and Back (not while the gallery or the search has the focus).
     // Back is its own circle at the top left (drawn white when focused): the pill does not glide there.
@@ -387,7 +432,15 @@ void Launcher::focusContext(ViewContext& context) const {
         context.library_row_glide = box(library_row_glide_.box);
     if (library_action_glide_.valid) context.library_action_glide = box(library_action_glide_.box);
     if (psfive_action_glide_.valid && psfiveActions()) context.psfive_action_glide = box(psfive_action_glide_.box);
-    if (details_glide_.valid && screen_ == ScreenMode::details) context.details_glide = box(details_glide_.box);
+    if (psfive_tab_glide_.valid && psfiveActive()) context.psfive_tab_glide = box(psfive_tab_glide_.box);
+    if (psfive_top_glide_.valid && psfiveActive()) context.psfive_top_glide = psfive_top_glide_.value.value;
+    if (category_rail_glide_.valid && categoryRailActive() && category_rail_focus_) context.category_rail_glide = box(category_rail_glide_.box);
+    if (achievements_glide_.valid && achievementsOpen()) context.achievements_glide = box(achievements_glide_.box);
+    if (achievements_scroll_valid_ && achievementsOpen()) context.achievements_scroll_glide = achievements_scroll_glide_.value;
+    if (details_glide_.valid && screen_ == ScreenMode::details) {
+        context.details_glide = box(details_glide_.box);
+        context.details_focus_radius = std::clamp(details_focus_radius_.value, 0.0f, 36.0f);
+    }
     if (library_bar_glide_.valid && libraryControls()) context.library_bar_glide = box(library_bar_glide_.box);
     if (downloads_glide_.valid && downloadsOpen()) context.downloads_glide = box(downloads_glide_.box);
     if (manager_glide_.valid && libraryDialogOpen()) context.manager_glide = box(manager_glide_.box);

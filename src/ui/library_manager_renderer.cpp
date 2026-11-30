@@ -9,9 +9,17 @@ void Renderer::drawLibraryManager() {
     const auto rect = [](settings_ui::Rect r) { return D2D1::RectF(r.left, r.top, r.right, r.bottom); };
     const D2D1_COLOR_F white = palette::text(), muted = palette::muted();
     const auto p = layout.panel();
-    brush(D2D1::ColorF(0, 0.72f)); target_->FillRectangle(D2D1::RectF(0, 0, viewport_.width, viewport_.height), solid_.Get());
-    tvModalShadow(rect(p), 22);
+    const float ease = modalEntrance(7, 0.17f);
+    brush(D2D1::ColorF(0, 0.72f * ease)); target_->FillRectangle(D2D1::RectF(0, 0, viewport_.width, viewport_.height), solid_.Get());
+    D2D1_MATRIX_3X2_F base{}; target_->GetTransform(&base);
+    const float sc = 0.96f + 0.04f * ease;
+    target_->SetTransform(D2D1::Matrix3x2F::Scale(sc, sc, D2D1::Point2F((p.left + p.right) * 0.5f, (p.top + p.bottom) * 0.5f)) *
+                          D2D1::Matrix3x2F::Translation(0, 18.0f * (1.0f - ease)) * base);
+    tvModalShadow(rect(p), 22, ease);
     const auto glass = glassPanel(D2D1::RoundedRect(rect(p), 22, 22));
+    const bool fading = ease < 0.999f;
+    if (fading) target_->PushLayer(D2D1::LayerParameters(D2D1::InfiniteRect(), nullptr, D2D1_ANTIALIAS_MODE_PER_PRIMITIVE, D2D1::IdentityMatrix(), ease), nullptr);
+    struct Restore { Renderer* self; bool fading; D2D1_MATRIX_3X2_F base; ~Restore() { if (fading) self->target_->PopLayer(); self->target_->SetTransform(base); } } restore{this, fading, base};
     glassFill(glass, D2D1::ColorF(0.055f, 0.06f, 0.07f, 0.94f));
     if (panel_borders_) { brush(D2D1::ColorF(1, 1, 1, 0.16f)); target_->DrawRoundedRectangle(D2D1::RoundedRect(rect(p), 22, 22), solid_.Get(), 1.0f); }
     // The focus glides (ViewContext::manager_glide): a white pill on Back, a lighter fill on a row,

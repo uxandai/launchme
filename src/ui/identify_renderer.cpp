@@ -22,9 +22,18 @@ void Renderer::drawIdentify() {
     const auto& state = *context_->identify;
     const identify_ui::Layout layout{viewport_.width, viewport_.height};
     const auto panel = layout.panel();
-    brush(gray(0, 0.72f)); target_->FillRectangle(D2D1::RectF(0, 0, viewport_.width, viewport_.height), solid_.Get());
-    tvModalShadow(box(panel), 22);
-    glassFill(glassPanel(D2D1::RoundedRect(box(panel), 22, 22)), gray(0.055f, 0.94f));
+    const float ease = modalEntrance(6, 0.17f);
+    brush(gray(0, 0.72f * ease)); target_->FillRectangle(D2D1::RectF(0, 0, viewport_.width, viewport_.height), solid_.Get());
+    D2D1_MATRIX_3X2_F base{}; target_->GetTransform(&base);
+    const float sc = 0.96f + 0.04f * ease;
+    target_->SetTransform(D2D1::Matrix3x2F::Scale(sc, sc, D2D1::Point2F((panel.left + panel.right) * 0.5f, (panel.top + panel.bottom) * 0.5f)) *
+                          D2D1::Matrix3x2F::Translation(0, 18.0f * (1.0f - ease)) * base);
+    tvModalShadow(box(panel), 22, ease);
+    const auto glass = glassPanel(D2D1::RoundedRect(box(panel), 22, 22));
+    const bool fading = ease < 0.999f;
+    if (fading) target_->PushLayer(D2D1::LayerParameters(D2D1::InfiniteRect(), nullptr, D2D1_ANTIALIAS_MODE_PER_PRIMITIVE, D2D1::IdentityMatrix(), ease), nullptr);
+    struct Restore { Renderer* self; bool fading; D2D1_MATRIX_3X2_F base; ~Restore() { if (fading) self->target_->PopLayer(); self->target_->SetTransform(base); } } restore{this, fading, base};
+    glassFill(glass, gray(0.055f, 0.94f));
     if (panel_borders_) { brush(gray(1, 0.16f)); target_->DrawRoundedRectangle(D2D1::RoundedRect(box(panel), 22, 22), solid_.Get(), 1.0f); }
     // Back: top-left glass circle with a back arrow, white while focused (Up from the search field).
     const auto back = layout.back();

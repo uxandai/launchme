@@ -285,9 +285,12 @@ void Launcher::metaFindInsert() {
         if (field != 1) std::replace(value.begin(), value.end(), L'\n', L' '); // Lines only in Opis.
         if (value.size() > meta_limits[field]) value.resize(meta_limits[field]);
         meta.fields[field] = std::move(value);
+        meta.shown[field].clear(); // Explicitly inserted from a store: always persisted on Zapisz.
         if (first < 0) first = static_cast<int>(field);
     }
     if (first < 0) return;
+    // Stay in Edytuj metadane so the player can review and press Zapisz even when opened directly from "Zidentyfikuj grę".
+    find.direct = false;
     metaFindClose();
     meta.focus = first;
     meta.caret = meta.fields[static_cast<size_t>(first)].size();

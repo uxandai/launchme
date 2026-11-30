@@ -257,15 +257,18 @@ void Renderer::drawDesktopDetails() {
     if (context_->detail_achievements >= 0 && details) {
         const SheetHit hit{Kind::action, context_->detail_achievements};
         const Rect card{side_left, side_y, right, side_y + 118};
-        desktopFill(card, 10, hover(hit) > 0 ? rgb(1, 1, 1, 0.06f) : card_bg);
-        desktopStroke(card, 10, gray(1, 0.05f + 0.08f * hover(hit)));
+        const float hv = smoothHover(0x6800u, hover(hit) > 0);
+        desktopFill(card, 10, rgb(1, 1, 1, 0.025f + 0.035f * hv));
+        desktopStroke(card, 10, gray(1, 0.05f + 0.10f * hv));
         textLine(upper(tr(L"Osiągnięcia")), card.left + 16, card.top + 24, card.right - card.left - 32, desktop_label_font_.Get(), palette::muted());
         const auto total = details->achievements_total, got = details->achievements_unlocked;
+        const bool platinum = total > 0 && got >= total;
         textLine(total ? std::to_wstring(got) + L" / " + std::to_wstring(total) : std::wstring(L"-"), card.left + 16, card.top + 52,
-                 card.right - card.left - 32, desktop_title_font_.Get(), palette::text());
+                 card.right - card.left - 32, desktop_title_font_.Get(), platinum ? rgb(0.99f, 0.88f, 0.52f) : palette::text());
         const float bar_l = card.left + 16, bar_r = card.right - 16, by = card.top + 76;
         desktopFill({bar_l, by - 2, bar_r, by + 2}, 2, gray(1, 0.1f));
-        if (total) desktopFill({bar_l, by - 2, bar_l + (bar_r - bar_l) * std::clamp(static_cast<float>(got) / static_cast<float>(total), 0.0f, 1.0f), by + 2}, 2, uiAccent());
+        if (total) desktopFill({bar_l, by - 2, bar_l + (bar_r - bar_l) * std::clamp(static_cast<float>(got) / static_cast<float>(total), 0.0f, 1.0f), by + 2}, 2,
+                               platinum ? rgb(0.96f, 0.78f, 0.32f) : uiAccent());
         textLine(tr(L"Pokaż wszystkie"), card.left + 16, card.top + 100, card.right - card.left - 50, desktop_small_font_.Get(), uiAccent(0.9f));
         desktopGlyph(desktop_ui::glyph::chevron_right, card.right - 22, card.top + 100, 9, uiAccent(0.9f));
         desktopHot(hit, card);
@@ -278,8 +281,9 @@ void Renderer::drawDesktopDetails() {
         const float line_h = 26;
         const int rows = value.main_seconds || value.extra_seconds || value.complete_seconds ? 3 : 0;
         const Rect card{side_left, side_y, right, side_y + 50 + rows * line_h + (rows ? 30 : 20)};
-        desktopFill(card, 10, hover(hit) > 0 ? rgb(1, 1, 1, 0.06f) : card_bg);
-        desktopStroke(card, 10, gray(1, 0.05f + 0.08f * hover(hit)));
+        const float hv = smoothHover(0x6801u, hover(hit) > 0);
+        desktopFill(card, 10, rgb(1, 1, 1, 0.025f + 0.035f * hv));
+        desktopStroke(card, 10, gray(1, 0.05f + 0.10f * hv));
         textLine(upper(context_->detail_comparison_title), card.left + 16, card.top + 24, card.right - card.left - 32, desktop_label_font_.Get(), palette::muted());
         float ry = card.top + 50;
         if (!rows) textLine(value.status, card.left + 16, ry, card.right - card.left - 32, desktop_font_.Get(), palette::muted());
@@ -390,10 +394,12 @@ void Renderer::drawDesktopAchievements(const achievements_ui::State& list, float
     float y = top;
     textLine(list.source.empty() ? list.title : list.title + L" · " + list.source, left, y + 10, right - left - 200, desktop_title_font_.Get(), palette::text());
     if (list.total) {
+        const bool platinum = list.unlocked >= list.total;
         const auto count = std::to_wstring(list.unlocked) + L" / " + std::to_wstring(list.total);
-        textLine(count, right - 190, y + 10, 190, desktop_strong_font_.Get(), palette::text(), DWRITE_TEXT_ALIGNMENT_TRAILING);
+        textLine(count, right - 190, y + 10, 190, desktop_strong_font_.Get(), platinum ? rgb(0.99f, 0.88f, 0.52f) : palette::text(), DWRITE_TEXT_ALIGNMENT_TRAILING);
         desktopFill({left, y + 32, right, y + 36}, 2, gray(1, 0.1f));
-        desktopFill({left, y + 32, left + (right - left) * std::clamp(static_cast<float>(list.unlocked) / static_cast<float>(list.total), 0.0f, 1.0f), y + 36}, 2, uiAccent());
+        desktopFill({left, y + 32, left + (right - left) * std::clamp(static_cast<float>(list.unlocked) / static_cast<float>(list.total), 0.0f, 1.0f), y + 36}, 2,
+                    platinum ? rgb(0.96f, 0.78f, 0.32f) : uiAccent());
     }
     y += 56;
     if (list.items.empty()) {
@@ -409,19 +415,22 @@ void Renderer::drawDesktopAchievements(const achievements_ui::State& list, float
         const Rect r{left, y, right, y + item_h - 6};
         if (r.bottom >= p.top && r.top <= p.bottom) {
             const auto& item = list.items[i];
+            const bool rare = item.achieved && item.percent >= 0 && item.percent < 10.0f;
             const SheetHit hit{Kind::row, static_cast<int>(i)}; // A click opens its card.
-            desktopFill(r, 8, item.achieved ? rgb(1, 1, 1, 0.045f) : rgb(1, 1, 1, 0.022f));
-            if (!list.card && view.hover == hit) desktopFill(r, 8, gray(1, 0.04f));
+            const float hv = smoothHover(0x6900u + static_cast<uint32_t>(i), !list.card && view.hover == hit);
+            desktopFill(r, 8, rgb(1, 1, 1, (item.achieved ? 0.045f : 0.022f) + 0.04f * hv));
+            if (rare || hv > 0.01f) desktopStroke(r, 8, rare ? rgb(0.96f, 0.78f, 0.32f, 0.34f + 0.24f * hv) : gray(1, 0.12f * hv));
             if (r.bottom > visible_top) desktopHot(hit, {r.left, std::max(r.top, visible_top), r.right, std::min(r.bottom, p.bottom)});
             const Rect icon{r.left + 8, r.top + 7, r.left + 48, r.bottom - 7};
             if (i < artwork_thumbnails_.size() && artwork_thumbnails_[i].bitmap)
                 fillImage(artwork_thumbnails_[i], box(icon), 6, (item.achieved ? 1.0f : 0.55f) * reveal(artwork_thumbnails_[i]), !item.achieved);
             else desktopFill(icon, 6, gray(1, 0.06f));
+            if (rare) desktopStroke(icon, 6, rgb(0.96f, 0.78f, 0.32f, 0.75f), 1.5f);
             const float text_left = icon.right + 14, detail_w = std::min(200.0f, (r.right - r.left) * 0.28f);
             textLine(item.name, text_left, r.top + 17, r.right - text_left - detail_w - 16, desktop_strong_font_.Get(), item.achieved ? palette::text() : gray(0.7f));
             textLine(item.description, text_left, r.top + 36, r.right - text_left - detail_w - 16, desktop_small_font_.Get(), palette::muted());
-            textLine(item.detail, r.right - 12 - detail_w, middle(r), detail_w, desktop_small_font_.Get(), item.achieved ? uiAccent(0.9f) : gray(0.55f),
-                     DWRITE_TEXT_ALIGNMENT_TRAILING);
+            textLine(item.detail, r.right - 12 - detail_w, middle(r), detail_w, desktop_small_font_.Get(),
+                     rare ? rgb(0.96f, 0.78f, 0.32f) : item.achieved ? uiAccent(0.9f) : gray(0.55f), DWRITE_TEXT_ALIGNMENT_TRAILING);
         }
         y += item_h;
     }
@@ -442,17 +451,25 @@ void Renderer::drawDesktopAchievementCard(const achievements_ui::State& state) {
     const Rect area{p.left + 1, sheet.header().bottom, p.right - 1, p.bottom - 1};
     const auto index = static_cast<size_t>(state.selected);
     const auto& item = state.items[index];
+    const float ease = modalEntrance(23, 0.14f);
     target_->PushAxisAlignedClip(box(area), D2D1_ANTIALIAS_MODE_PER_PRIMITIVE);
-    brush(rgb(0, 0, 0, 0.55f));
+    brush(rgb(0, 0, 0, 0.55f * ease));
     target_->FillRectangle(box(area), solid_.Get());
     target_->PopAxisAlignedClip();
     desktopHot({Kind::dialog_cancel}, area);
     const float w = std::min(600.0f, area.right - area.left - 64), h = std::min(400.0f, area.bottom - area.top - 48);
     const float cx = (area.left + area.right) * 0.5f, cy = (area.top + area.bottom) * 0.5f;
     const Rect c{std::round(cx - w * 0.5f), std::round(cy - h * 0.5f), std::round(cx + w * 0.5f), std::round(cy + h * 0.5f)};
-    desktopShadow(c, 14, 1.4f);
+    D2D1_MATRIX_3X2_F card_base{}; target_->GetTransform(&card_base);
+    const float card_scale = 0.96f + 0.04f * ease;
+    target_->SetTransform(D2D1::Matrix3x2F::Scale(card_scale, card_scale, D2D1::Point2F(cx, cy)) *
+                          D2D1::Matrix3x2F::Translation(0, 12.0f * (1.0f - ease)) * card_base);
+    const bool card_fading = ease < 0.999f;
+    if (card_fading) target_->PushLayer(D2D1::LayerParameters(D2D1::InfiniteRect(), nullptr, D2D1_ANTIALIAS_MODE_PER_PRIMITIVE, D2D1::IdentityMatrix(), ease), nullptr);
+    const bool rare = item.achieved && item.percent >= 0 && item.percent < 10.0f;
+    desktopShadow(c, 14, 1.4f * ease);
     desktopFill(c, 14, desktop_theme::current().card);
-    desktopStroke(c, 14, gray(1, 0.1f));
+    desktopStroke(c, 14, rare ? rgb(0.96f, 0.78f, 0.32f, 0.55f) : gray(1, 0.1f));
     desktopHot({Kind::dialog}, c);
     // The icon, larger; the name, state and description beside it.
     const float size = 96;
@@ -460,7 +477,7 @@ void Renderer::drawDesktopAchievementCard(const achievements_ui::State& state) {
     desktopFill(icon, 12, gray(1, 0.06f));
     if (index < artwork_thumbnails_.size() && artwork_thumbnails_[index].bitmap)
         fillImage(artwork_thumbnails_[index], box(icon), 12, (item.achieved ? 1.0f : 0.55f) * reveal(artwork_thumbnails_[index]), !item.achieved);
-    if (item.achieved) desktopStroke(icon, 12, uiAccent(0.85f), 2);
+    if (item.achieved) desktopStroke(icon, 12, rare ? rgb(0.96f, 0.78f, 0.32f, 0.9f) : uiAccent(0.85f), 2);
     const float text_left = icon.right + 22, text_width = c.right - 28 - text_left;
     std::wstring where = std::to_wstring(index + 1) + L" / " + std::to_wstring(state.items.size());
     if (!state.source.empty()) where = state.source + L"  ·  " + where;
@@ -492,6 +509,8 @@ void Renderer::drawDesktopAchievementCard(const achievements_ui::State& state) {
     const Rect button{c.right - 20 - bw, c.bottom - 52, c.right - 20, c.bottom - 18};
     desktopButton(button, 1, view.hover == back ? 1.0f : 0.0f, view.pressed == back, true, 0, tr(L"Wstecz"));
     desktopHot(back, button);
+    if (card_fading) target_->PopLayer();
+    target_->SetTransform(card_base);
 }
 
 // ---- Zmień grafikę ------------------------------------------------------------------------------

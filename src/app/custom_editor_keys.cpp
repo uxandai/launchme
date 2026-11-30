@@ -105,21 +105,27 @@ void Launcher::customEditorMove(int horizontal, int vertical) {
         return;
     }
     if (custom_editor_.artwork() && (custom_game_ui::artItem(focus) || custom_game_ui::row(focus) == custom_game_ui::buttons_row)) {
-        constexpr Item slots[4] = {Item::art_cover, Item::art_poster, Item::art_hero, Item::art_logo};
+        constexpr Item slots[6] = {Item::art_cover, Item::art_poster, Item::art_landscape, Item::art_hero, Item::art_logo, Item::art_disc};
         constexpr Item actions[3] = {Item::art_crop_cover, Item::art_crop_hero, Item::art_retry};
         if (custom_game_ui::row(focus) == custom_game_ui::buttons_row) {
             if (vertical < 0) { customEditorFocus(Item::art_crop_cover); return; }
         } else if (custom_game_ui::artSlotItem(focus)) {
             const int i = static_cast<int>(std::find(std::begin(slots), std::end(slots), focus) - std::begin(slots));
-            if (vertical < 0) { if (tabs) customEditorFocus(Item::tab_artwork); else navigationBoundary(); }
-            else if (vertical > 0) customEditorFocus(actions[std::min(i, 2)]);
-            else if (horizontal < 0 && i == 0 && tabs) customEditorFocus(Item::tab_artwork);
-            else if (horizontal && i + horizontal >= 0 && i + horizontal < 4) customEditorFocus(slots[i + horizontal]);
+            const int r = i / 3, c = i % 3;
+            if (vertical < 0) {
+                if (r > 0) customEditorFocus(slots[c]);
+                else if (tabs) customEditorFocus(Item::tab_artwork);
+                else navigationBoundary();
+            } else if (vertical > 0) {
+                if (r == 0) customEditorFocus(slots[3 + c]);
+                else customEditorFocus(actions[c]);
+            } else if (horizontal < 0 && c == 0 && tabs) customEditorFocus(Item::tab_artwork);
+            else if (horizontal && c + horizontal >= 0 && c + horizontal < 3) customEditorFocus(slots[r * 3 + c + horizontal]);
             else navigationBoundary();
             return;
         } else {
             const int i = static_cast<int>(std::find(std::begin(actions), std::end(actions), focus) - std::begin(actions));
-            if (vertical < 0) customEditorFocus(slots[std::min(i, 3)]);
+            if (vertical < 0) customEditorFocus(slots[3 + std::min(i, 2)]);
             else if (vertical > 0) customEditorFocus(Item::save);
             else if (horizontal < 0 && i == 0 && tabs) customEditorFocus(Item::tab_artwork);
             else if (horizontal && i + horizontal >= 0 && i + horizontal < 3) customEditorFocus(actions[i + horizontal]);
@@ -417,7 +423,8 @@ void Launcher::customEditorKey(WPARAM key, bool repeated) {
             }
         }
         if (ui.artwork()) {
-            for (const auto item : {Item::art_cover, Item::art_poster, Item::art_hero, Item::art_logo, Item::art_crop_cover, Item::art_crop_hero, Item::art_retry})
+            for (const auto item : {Item::art_cover, Item::art_poster, Item::art_landscape, Item::art_hero, Item::art_logo, Item::art_disc,
+                                    Item::art_crop_cover, Item::art_crop_hero, Item::art_retry})
                 order.push_back(item);
         }
         if (ui.extras()) {
@@ -488,7 +495,7 @@ void Launcher::customEditorAccept() {
     case Item::tab_extras: customEditorTab(custom_game_ui::Tab::extras); break;
     case Item::meta_identify: propsIdentify(); break;
     case Item::meta_restore: propsRestoreMetadata(); break;
-    case Item::art_cover: case Item::art_poster: case Item::art_hero: case Item::art_logo:
+    case Item::art_cover: case Item::art_poster: case Item::art_landscape: case Item::art_hero: case Item::art_logo: case Item::art_disc:
     case Item::art_crop_cover: case Item::art_crop_hero: case Item::art_retry: propsArtAction(ui.focus); break;
     case Item::extra_row: propsExtraAccept(ui.extra_row); break;
     case Item::nfc_bind: nfcPanelTogglePair(); break;

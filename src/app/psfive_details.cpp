@@ -70,13 +70,15 @@ float Launcher::psfiveRaise() const {
     const float height = renderer_.viewport().height;
     const float hub = psfive_layout::hubEase(psfive_hub_);
     const float peeked = height - psfive_details::peek * hub;
-    const float t = std::clamp(psfive_details_progress_, 0.0f, 1.0f), rise = t * t * (3 - 2 * t); // As drawn (smoothFade).
+    const float rise = std::clamp(psfive_details_progress_, 0.0f, 1.0f); // Driven directly by critically damped Spring.
     return psfive_layout::hub_lift * hub + (peeked - psfive_details::sheetTop(height, hub, rise)) + psfive_details_scroll_;
 }
 
 void Launcher::psfiveOpenDetails() {
     if (!psfiveButtons() || selected_ >= cards_.size()) { navigationBoundary(); return; }
     psfive_shot_view_ = psfive_text_view_ = false;
+    psfive_card_modal_ = 0;
+    psfive_modal_scroll_ = 0;
     psfive_focus_glide_ = false;
     psfiveLoadDetails(cards_[selected_].game);
     // The focus goes to the activity cards right under the buttons, on their first.
@@ -90,13 +92,17 @@ void Launcher::psfiveCloseDetails(bool to_buttons) {
     if (psfive_details_ < 0) return;
     psfive_details_ = -1;
     psfive_shot_view_ = psfive_text_view_ = false;
+    psfive_card_modal_ = 0;
+    psfive_modal_scroll_ = 0;
     if (to_buttons && psfiveButtons()) psfive_action_ = std::max(0, psfive_action_);
     if (hwnd_) InvalidateRect(hwnd_, nullptr, FALSE);
 }
 
 void Launcher::psfiveDetailsBack() {
-    if (psfive_shot_view_ || psfive_text_view_) {
+    if (psfive_shot_view_ || psfive_text_view_ || psfive_card_modal_) {
         psfive_shot_view_ = psfive_text_view_ = false;
+        psfive_card_modal_ = 0;
+        psfive_modal_scroll_ = 0;
         audio_.navigate(); InvalidateRect(hwnd_, nullptr, FALSE); return;
     }
     psfiveCloseDetails(true);
@@ -227,7 +233,14 @@ void Launcher::psfiveViewShot() {
 }
 
 void Launcher::psfiveDetailsVertical(int amount) {
-    if (psfive_shot_view_ || psfive_text_view_) { navigationBoundary(); return; }
+    if (psfive_shot_view_) { navigationBoundary(); return; }
+    if (psfive_text_view_ || psfive_card_modal_) {
+        const float next = std::clamp(psfive_modal_scroll_ + static_cast<float>(amount) * 72.0f, 0.0f, 2400.0f);
+        if (std::abs(next - psfive_modal_scroll_) < 0.5f) { navigationBoundary(); return; }
+        psfive_modal_scroll_ = next;
+        InvalidateRect(hwnd_, nullptr, FALSE);
+        return;
+    }
     // A section at a time: the cards, the screenshots (while there are or may be some), the similar games.
     const bool shots = !psfive_shot_full_urls_.empty(), similar = !psfive_similar_games_.empty();
     int next = psfive_details_;
@@ -246,7 +259,7 @@ void Launcher::psfiveDetailsVertical(int amount) {
 }
 
 void Launcher::psfiveDetailsHorizontal(int amount) {
-    if (!amount || psfive_text_view_) { if (psfive_text_view_) navigationBoundary(); return; }
+    if (!amount || psfive_text_view_ || psfive_card_modal_) { if (psfive_text_view_ || psfive_card_modal_) navigationBoundary(); return; }
     const auto step = [&](size_t& index, size_t count) {
         const int next = std::clamp(static_cast<int>(index) + (amount < 0 ? -1 : 1), 0, std::max(0, static_cast<int>(count) - 1));
         if (next == static_cast<int>(index)) return false;
@@ -265,8 +278,10 @@ void Launcher::psfiveDetailsHorizontal(int amount) {
 }
 
 void Launcher::psfiveDetailsAccept() {
-    if (psfive_shot_view_ || psfive_text_view_) {
+    if (psfive_shot_view_ || psfive_text_view_ || psfive_card_modal_) {
         psfive_shot_view_ = psfive_text_view_ = false;
+        psfive_card_modal_ = 0;
+        psfive_modal_scroll_ = 0;
         audio_.context(); InvalidateRect(hwnd_, nullptr, FALSE); return;
     }
     if (psfive_details_ == 1) { psfiveViewShot(); return; }
@@ -279,24 +294,46 @@ void Launcher::psfiveDetailsAccept() {
     if (selected_ >= cards_.size()) return;
     const auto cards = psfiveCards();
     const auto card = psfive_card_ < cards.size() ? cards[psfive_card_] : psfive_details::Card::facts;
-    if (card == psfive_details::Card::description) { // The whole description over the screen.
-        psfive_text_view_ = true;
-        audio_.context();
-        InvalidateRect(hwnd_, nullptr, FALSE);
+    if (card == psfive_details::Card::achievements) {
+        // Opens Osiągnięcia directly over PSfive (frosted backdrop); Back returns to this card.
+        openAchievements();
         return;
     }
-    // The others: the game's full Szczegóły (achievements: their list over it).
-    const auto game = cards_[selected_].game;
-    psfiveCloseDetails(false);
-    openDetails(game);
-    if (card == psfive_details::Card::achievements) openAchievements();
+    // All other activity cards open a consistent frosted-glass modal right over PSfive (Back returns here).
+    psfive_modal_scroll_ = 0;
+    if (card == psfive_details::Card::description) {
+        psfive_text_view_ = true;
+        psfive_card_modal_ = 1;
+    } else if (card == psfive_details::Card::playtime) {
+        psfive_card_modal_ = 2;
+    } else {
+        psfive_card_modal_ = 3;
+    }
+    audio_.context();
+    InvalidateRect(hwnd_, nullptr, FALSE);
 }
 
-// A click on a screenshot or a similar game (the sheet's strips); true when it took the click.
+// A click on an activity card, screenshot or similar game: consistent single-click activation
+// across all three sections; clicking inside the open shot viewer steps left/right or closes it.
 bool Launcher::psfiveDetailsClick(float x, float y) {
     if (!psfiveDetailsShown()) return false;
-    if (psfive_shot_view_ || psfive_text_view_) { psfive_shot_view_ = psfive_text_view_ = false; InvalidateRect(hwnd_, nullptr, FALSE); return true; }
     const auto view = renderer_.viewport();
+    if (psfive_shot_view_) {
+        // Left/right navigation zones when multiple shots exist; close button or center/outside closes.
+        const float close_dx = x - (view.width - 54.0f), close_dy = y - 54.0f;
+        if (close_dx * close_dx + close_dy * close_dy <= 26.0f * 26.0f) {
+            psfive_shot_view_ = false; audio_.navigate(); InvalidateRect(hwnd_, nullptr, FALSE); return true;
+        }
+        if (psfive_shot_full_urls_.size() > 1 && std::abs(y - view.height * 0.5f) < 120.0f) {
+            if (x < 108.0f && psfive_shot_ > 0) { psfiveDetailsHorizontal(-1); return true; }
+            if (x > view.width - 108.0f && psfive_shot_ + 1 < psfive_shot_full_urls_.size()) { psfiveDetailsHorizontal(1); return true; }
+        }
+        psfive_shot_view_ = false; audio_.navigate(); InvalidateRect(hwnd_, nullptr, FALSE); return true;
+    }
+    if (psfive_text_view_ || psfive_card_modal_) {
+        psfive_text_view_ = false; psfive_card_modal_ = 0; psfive_modal_scroll_ = 0;
+        audio_.navigate(); InvalidateRect(hwnd_, nullptr, FALSE); return true;
+    }
     const float hub = psfive_layout::hubEase(psfive_hub_), left = psfiveDetailsLeft();
     const float top = psfive_details::sheetTop(view.height, hub, psfive_details_progress_) - psfive_details_scroll_;
     const auto cards = psfiveCards();
@@ -308,16 +345,14 @@ bool Launcher::psfiveDetailsClick(float x, float y) {
         }
     for (size_t i = 0; i < psfive_shot_full_urls_.size(); ++i)
         if (psfive_details::shot(i, psfive_shots_scroll_, top, left).contains(x, y) && x >= left - 1) {
-            const bool again = psfive_details_ == 1 && psfive_shot_ == i;
             psfive_details_ = 1; psfive_shot_ = i;
-            if (again) psfiveViewShot(); else { audio_.navigate(); InvalidateRect(hwnd_, nullptr, FALSE); }
+            psfiveViewShot();
             return true;
         }
     for (size_t i = 0; i < psfive_similar_games_.size(); ++i)
         if (psfive_details::similar(i, psfive_similar_scroll_, top, left, psfive_similar_up_).contains(x, y) && x >= left - 1) {
-            const bool again = psfive_details_ == 2 && psfive_similar_ == i;
             psfive_details_ = 2; psfive_similar_ = i;
-            if (again) psfiveDetailsAccept(); else { audio_.navigate(); InvalidateRect(hwnd_, nullptr, FALSE); }
+            psfiveDetailsAccept();
             return true;
         }
     return y >= psfive_details::sheetTop(view.height, hub, psfive_details_progress_);
@@ -326,7 +361,6 @@ bool Launcher::psfiveDetailsClick(float x, float y) {
 void Launcher::tickPsfiveDetails(float dt, bool& needs_paint) {
     const bool shown = psfiveDetailsShown();
     const float target = shown ? 1.0f : 0.0f;
-    const float ease = 1.0f - std::exp(-dt * 8.0f);
     // The hub: two critically damped springs (psfive_layout::hub_omega, corner_omega).
     const float hub_target = psfiveHubWanted() ? 1.0f : 0.0f;
     const auto move = [&](Spring& motion, float& value, float omega) {
@@ -356,9 +390,14 @@ void Launcher::tickPsfiveDetails(float dt, bool& needs_paint) {
         requestFocusedAchievements(cards_[selected_].game); // Local and plugin achievements (once per game).
         requestGameComparisons(cards_[selected_].game);     // The details plugin's times (HowLongToBeat).
     }
-    if (std::abs(psfive_details_progress_ - target) > 0.001f) {
-        psfive_details_progress_ += (target - psfive_details_progress_) * ease;
-        if (std::abs(psfive_details_progress_ - target) <= 0.001f) psfive_details_progress_ = target;
+    // Sheet rise: critically damped spring (single smooth motion, no double-easing tail).
+    if (!psfiveActive()) {
+        psfive_details_motion_.snap(0);
+        psfive_details_progress_ = 0;
+    } else if (psfive_details_motion_.value != target || psfive_details_motion_.velocity != 0) {
+        psfive_details_motion_.step(target, dt, 13.0f, 1.0f);
+        if (psfive_details_motion_.settled(target, 0.001f)) psfive_details_motion_.snap(target);
+        psfive_details_progress_ = std::clamp(psfive_details_motion_.value, 0.0f, 1.0f);
         needs_paint = true;
     }
     // The page scrolls a section at a time (a critically damped spring, as the hub).
@@ -370,14 +409,19 @@ void Launcher::tickPsfiveDetails(float dt, bool& needs_paint) {
             needs_paint = true;
         }
         // The frame rides with the page (its own glide only between items).
-        if (psfive_focus_glide_) { const float moved = psfive_page_motion_.value - psfive_details_scroll_; psfive_focus_box_[1] -= moved; psfive_focus_box_[3] -= moved; }
+        if (psfive_focus_glide_) {
+            const float moved = psfive_page_motion_.value - psfive_details_scroll_;
+            psfive_focus_spring_.top.value -= moved;
+            psfive_focus_spring_.bottom.value -= moved;
+            psfive_focus_box_[1] -= moved; psfive_focus_box_[3] -= moved;
+        }
         psfive_details_scroll_ = psfive_page_motion_.value;
     }
     if (!shown) { psfive_focus_glide_ = false; return; }
-    // The focus frame glides between the screenshots and the similar games, as the tiles' outline does.
+    // The focus frame glides with real spring physics (respecting settings_.focus_spring) and morphs its corner radius.
     const auto view = renderer_.viewport();
     const float left = psfiveDetailsLeft();
-    const float progress = std::clamp(psfive_details_progress_, 0.0f, 1.0f), rise = progress * progress * (3 - 2 * progress); // As drawn.
+    const float rise = std::clamp(psfive_details_progress_, 0.0f, 1.0f);
     const float top = psfive_details::sheetTop(view.height, psfive_layout::hubEase(psfive_hub_), rise) - psfive_details_scroll_;
     // The strips slide to keep their focused item in view, and the frame slides with its strip.
     const float shot_step = psfive_details::shot_width + psfive_details::shot_gap;
@@ -392,23 +436,43 @@ void Launcher::tickPsfiveDetails(float dt, bool& needs_paint) {
     const float similar_moved = slide(psfive_similar_scroll_, psfive_details::scrollFor(psfive_similar_, psfive_similar_games_.size(), view.width, similar_step, left));
     if (psfive_focus_glide_) {
         const float moved = psfive_details_ == 1 ? shots_moved : psfive_details_ == 2 ? similar_moved : 0.0f;
+        psfive_focus_spring_.left.value -= moved;
+        psfive_focus_spring_.right.value -= moved;
         psfive_focus_box_[0] -= moved; psfive_focus_box_[2] -= moved;
     }
     std::optional<settings_ui::Rect> focus;
+    float wanted_radius = 20.0f;
     if (const auto cards = psfiveCards(); psfive_details_ == 0 && !cards.empty()) {
         psfive_card_ = std::min(psfive_card_, cards.size() - 1);
         focus = psfive_details::card(psfive_card_, view.width, top, left);
-    } else if (psfive_details_ == 1 && psfive_shot_ < psfive_shot_full_urls_.size()) focus = psfive_details::shot(psfive_shot_, psfive_shots_scroll_, top, left);
-    else if (psfive_details_ == 2 && psfive_similar_ < psfive_similar_games_.size()) focus = psfive_details::similar(psfive_similar_, psfive_similar_scroll_, top, left, psfive_similar_up_);
+        wanted_radius = 20.0f;
+    } else if (psfive_details_ == 1 && psfive_shot_ < psfive_shot_full_urls_.size()) {
+        focus = psfive_details::shot(psfive_shot_, psfive_shots_scroll_, top, left);
+        wanted_radius = 14.0f;
+    } else if (psfive_details_ == 2 && psfive_similar_ < psfive_similar_games_.size()) {
+        focus = psfive_details::similar(psfive_similar_, psfive_similar_scroll_, top, left, psfive_similar_up_);
+        wanted_radius = settings_.tile_shape == AppSettings::TileShape::square ? 0.0f :
+                        settings_.tile_shape == AppSettings::TileShape::rounded ? psfive_details::similar_size * 0.10f : 26.0f;
+    }
+    const auto tuning = settings_.focus_spring ? spring::bounce : spring::glide;
     if (!focus) psfive_focus_glide_ = false;
-    else if (!psfive_focus_glide_) { psfive_focus_box_ = {focus->left, focus->top, focus->right, focus->bottom}; psfive_focus_glide_ = true; needs_paint = true; }
-    else {
-        const float glide = 1.0f - std::exp(-dt * 16.0f);
-        const float wanted[4] = {focus->left, focus->top, focus->right, focus->bottom};
-        for (size_t i = 0; i < 4; ++i) {
-            if (std::abs(psfive_focus_box_[i] - wanted[i]) > 0.2f) { psfive_focus_box_[i] += (wanted[i] - psfive_focus_box_[i]) * glide; needs_paint = true; }
-            else psfive_focus_box_[i] = wanted[i];
+    else if (!psfive_focus_glide_) {
+        psfive_focus_spring_.snap(focus->left, focus->top, focus->right, focus->bottom);
+        psfive_focus_radius_.snap(wanted_radius);
+        psfive_focus_box_ = {focus->left, focus->top, focus->right, focus->bottom};
+        psfive_focus_glide_ = true;
+        needs_paint = true;
+    } else {
+        psfive_focus_spring_.step(focus->left, focus->top, focus->right, focus->bottom, dt, tuning);
+        psfive_focus_radius_.step(wanted_radius, dt, spring::glide.omega, spring::glide.zeta);
+        if (!psfive_focus_spring_.settled(focus->left, focus->top, focus->right, focus->bottom) ||
+            !psfive_focus_radius_.settled(wanted_radius, 0.1f)) needs_paint = true;
+        else {
+            psfive_focus_spring_.snap(focus->left, focus->top, focus->right, focus->bottom);
+            psfive_focus_radius_.snap(wanted_radius);
         }
+        psfive_focus_box_ = {psfive_focus_spring_.left.value, psfive_focus_spring_.top.value,
+                             psfive_focus_spring_.right.value, psfive_focus_spring_.bottom.value};
     }
     if (selected_ < cards_.size()) {
         if (gameKey(cards_[selected_].game) != psfive_details_key_) psfiveLoadDetails(cards_[selected_].game);

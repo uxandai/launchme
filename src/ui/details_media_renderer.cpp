@@ -39,7 +39,8 @@ void Renderer::drawDetailsMedia(const details_layout::Layout& layout, const deta
     // top, it fades too.
     const auto fade = [&](float x, float step) { return std::clamp((x - (left - step)) / step, 0.0f, 1.0f); };
     const auto top_fade = [&](float y) { return std::clamp((y - 10) / 80, 0.0f, 1.0f); };
-    ComPtr<ID2D1Geometry> focus_shape;
+    std::optional<D2D1_RECT_F> focus_rect;
+    bool focus_similar = false;
     D2D1_COLOR_F focus_tint = color(0.94f, 0.96f, 0.97f);
     if (layout.hasShots(actions)) {
         textLine(upper(tr(L"Zrzuty ekranu")), left, layout.shotsLabel(), 600, friend_section_font_.Get(), gray(0.6f, top_fade(layout.shotsLabel())));
@@ -59,9 +60,11 @@ void Renderer::drawDetailsMedia(const details_layout::Layout& layout, const deta
             brush(gray(1, 0.05f * shown));
             target_->FillGeometry(shape.Get(), solid_.Get());
             picture(psfive_shots_[i], rect, shape.Get(), shown, false);
-            brush(gray(1, 0.10f * shown));
-            target_->DrawGeometry(shape.Get(), solid_.Get(), 1.0f);
-            if (focus == details_layout::shot_action + static_cast<int>(i)) focus_shape = shape;
+            const int action = details_layout::shot_action + static_cast<int>(i);
+            const float hv = smoothHover(0x6300u + static_cast<uint32_t>(i), context_->detail_hover == action && focus != action);
+            brush(gray(1, (0.10f + 0.34f * hv) * shown));
+            target_->DrawGeometry(shape.Get(), solid_.Get(), 1.0f + 0.9f * hv);
+            if (focus == action) focus_rect = rect;
         }
     }
     if (actions.similar) {
@@ -81,16 +84,32 @@ void Renderer::drawDetailsMedia(const details_layout::Layout& layout, const deta
             if (image && image->bitmap) picture(*image, rect, shape.Get(), shown, true);
             else if (i < media->similar_names.size())
                 text(media->similar_names[i], rect.left + 10, rect.top + 44, rect.right - rect.left - 20, 70, button_font_.Get(), gray(0.86f, shown));
-            brush(gray(1, 0.10f * shown));
-            target_->DrawGeometry(shape.Get(), solid_.Get(), 1.0f);
-            if (focus == details_layout::similar_action + static_cast<int>(i)) {
-                focus_shape = shape;
+            const int action = details_layout::similar_action + static_cast<int>(i);
+            const float hv = smoothHover(0x6380u + static_cast<uint32_t>(i), context_->detail_hover == action && focus != action);
+            brush(gray(1, (0.10f + 0.34f * hv) * shown));
+            target_->DrawGeometry(shape.Get(), solid_.Get(), 1.0f + 0.9f * hv);
+            if (focus == action) {
+                focus_rect = rect;
+                focus_similar = true;
                 if (cover_accent_) focus_tint = color(((cover_accent_ >> 16) & 255) / 255.0f, ((cover_accent_ >> 8) & 255) / 255.0f, (cover_accent_ & 255) / 255.0f);
                 else if (image && image->bitmap) focus_tint = image->accent;
             }
         }
     }
-    if (focus_shape) drawCoverOutline(focus_shape.Get(), focus_tint, 1, true);
+    if (focus_rect) {
+        auto r = *focus_rect;
+        if (context_->details_glide) { const auto& g = *context_->details_glide; r = D2D1::RectF(g.left, g.top, g.right, g.bottom); }
+        const float target_sim_r = tile_shape_ == AppSettings::TileShape::square ? 0.0f :
+                                   tile_shape_ == AppSettings::TileShape::rounded ? details_layout::Layout::similar_size * 0.10f : 26.0f;
+        if (focus_similar && std::abs(context_->details_focus_radius - target_sim_r) < 1.5f) {
+            if (const auto outline = tileShape(r, tile_shape_)) drawCoverOutline(outline.Get(), focus_tint, 1, true);
+        } else {
+            const float rad = std::clamp(context_->details_focus_radius, 0.0f, std::min(r.right - r.left, r.bottom - r.top) * 0.5f);
+            ComPtr<ID2D1RoundedRectangleGeometry> rounded;
+            if (SUCCEEDED(factory_->CreateRoundedRectangleGeometry(D2D1::RoundedRect(r, rad, rad), rounded.GetAddressOf())))
+                drawCoverOutline(rounded.Get(), focus_tint, 1, true);
+        }
+    }
 }
 
 float Renderer::drawDesktopDetailsMedia(float left, float right, float y, const desktop_ui::SheetView& view) {

@@ -347,6 +347,12 @@ public:
         for (size_t i = 0; i < psfive_tab_rects_.size(); ++i) if (psfive_tab_rects_[i].contains(x, y)) return static_cast<int>(i);
         return -1;
     }
+    std::optional<settings_ui::Rect> psfiveTabRect(int index) const {
+        if (index < 0 || static_cast<size_t>(index) >= psfive_tab_rects_.size()) return std::nullopt;
+        const auto& r = psfive_tab_rects_[static_cast<size_t>(index)];
+        if (r.right <= r.left) return std::nullopt;
+        return r;
+    }
     psfive_layout::MoreMenu psfiveMoreMenu(size_t categories, size_t first = psfive_layout::visible_tabs) const {
         const float left = psfive_tab_rects_.size() > first ? psfive_tab_rects_[first].left : psfive_layout::tabs_left;
         return {viewport_.width, viewport_.height, categories, left, first};
@@ -1329,7 +1335,7 @@ private:
     Cover notification_cover_;
     Cover snitch_avatar_; // Snitch: the profile shortcut's picture (ViewContext::snitch_avatar).
     Cover custom_poster_; // Dodaj / Edytuj grę: the poster beside the fields (ViewContext::custom_poster).
-    std::array<Cover, 4> props_art_; // Właściwości gry → Grafika: cover, poster, hero, logo previews.
+    std::array<Cover, 6> props_art_; // Właściwości gry → Grafika: cover, poster, landscape, hero, logo, disc previews.
     Cover meta_poster_;   // Edytuj metadane: the game's poster beside the fields (ViewContext::meta_poster).
     std::vector<Cover> find_thumbs_ = std::vector<Cover>(meta_find::visible); // Identyfikuj grę: each row's picture.
     std::vector<Cover> band_covers_; // Siatka's collection tiles: three covers each (ViewContext::band_tiles).
@@ -1434,7 +1440,9 @@ private:
     Cover psfive_shot_full_;
     void drawPsfiveDetails();
     void drawPsfiveDetailsVeil(); // Under the logo and buttons.
-    void drawPsfiveTextView(const std::wstring& title, const std::wstring& text);
+    void drawPsfiveTextView(const std::wstring& title, const std::wstring& text, float scroll = 0);
+    void drawPsfiveCardModal(const std::wstring& title, const ViewContext::PsfiveDetails& details);
+    void drawGlassCardFocus(D2D1_RECT_F rect, float radius, D2D1_COLOR_F tint, float alpha);
     // An achievements card's body (PSfive's details and Szczegóły): a ring of the share with its
     // percent, the count beside it.
     void drawAchievementRing(settings_ui::Rect card, uint32_t unlocked, uint32_t total, float alpha);
@@ -1443,6 +1451,16 @@ private:
     void drawPlaytimeBody(settings_ui::Rect card, const std::wstring& playtime, const std::wstring& last_played,
                           const plugins::TimeComparison* comparison, std::optional<uint64_t> played, float alpha);
     void drawTrophy(float cx, float cy, float alpha); // The achievements cards' cup, before their heading.
+    void drawCardIcon(int kind, float cx, float cy, float alpha); // 0 trophy, 1 clock, 2 description, 3 info.
+    ID2D1StrokeStyle* roundStroke();
+    // Smooth entrance (0..1) for modals/popups without launcher-side state; resets automatically after a frame gap.
+    float modalEntrance(uint32_t id, float duration = 0.18f);
+    // Smooth hover (0..1) for desktop controls (100 ms ease).
+    float smoothHover(uint64_t key, bool hovered);
+    // Smooth fill reveal for achievement ring (420 ms ease-out).
+    float ringReveal(uint32_t id, float share);
+    // Smooth width interpolation for bottom-right hints pill.
+    float smoothHintsWidth(float target);
     // A screenshot full screen (PSfive's sheet, Szczegóły): its full picture, else the strip's.
     void drawShotViewer(size_t shot, size_t shots);
     // Szczegóły's strips under the cards (details_media_renderer.cpp): Tryb TV's, and the desktop
@@ -1540,6 +1558,26 @@ private:
     // Device-independent: built on first use per family, kept across device loss.
     std::unordered_map<int, ControllerArt> controller_art_;
     Microsoft::WRL::ComPtr<ID2D1StrokeStyle> controller_art_stroke_;
+    Microsoft::WRL::ComPtr<ID2D1StrokeStyle> round_stroke_;
+    uint64_t frame_seq_ = 0;
+    mutable bool ui_animating_ = false;
+    struct ModalAnim { std::chrono::steady_clock::time_point started{}; uint64_t last_frame = 0; };
+    std::unordered_map<uint32_t, ModalAnim> modal_anims_;
+    struct HoverAnim { float value = 0; std::chrono::steady_clock::time_point stamp{}; uint64_t last_frame = 0; };
+    std::unordered_map<uint64_t, HoverAnim> hover_anims_;
+    struct RingAnim { float share = -1; std::chrono::steady_clock::time_point started{}; uint64_t last_frame = 0; };
+    std::unordered_map<uint32_t, RingAnim> ring_anims_;
+    // Bottom-right hints pill smooth width interpolation.
+    float hints_width_ = 0;
+    std::chrono::steady_clock::time_point hints_stamp_{};
+    uint64_t hints_last_frame_ = 0;
+    // Shot viewer crossfade between adjacent screenshots.
+    size_t shot_last_index_ = SIZE_MAX;
+    Microsoft::WRL::ComPtr<ID2D1Bitmap> shot_prev_bitmap_;
+    std::chrono::steady_clock::time_point shot_changed_{};
+    // Desktop grid ambient glow smooth crossfade.
+    Microsoft::WRL::ComPtr<ID2D1Bitmap> desktop_ambient_, desktop_ambient_prev_;
+    std::chrono::steady_clock::time_point desktop_ambient_at_{};
     Microsoft::WRL::ComPtr<ID2D1PathGeometry> play_glyph_; // Unit triangle around the origin.
     Microsoft::WRL::ComPtr<ID2D1SolidColorBrush> solid_;
     Microsoft::WRL::ComPtr<ID2D1LinearGradientBrush> shade_;

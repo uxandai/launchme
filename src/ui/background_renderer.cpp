@@ -353,7 +353,7 @@ void Renderer::drawHero() {
         const float ink_width = source.right - source.left, ink_height = source.bottom - source.top;
         const float factor = std::min(510.0f / ink_width, (facts ? 150.0f : 160.0f) / ink_height);
         const float width = ink_width * factor, height = ink_height * factor;
-        const float top = facts ? facts_base - height : 183 + (165 - height) / 2;
+        const float top = (facts ? facts_base - height : 183 + (165 - height) / 2) + (1.0f - fade) * 8.0f;
         target_->DrawBitmap(logo.bitmap.Get(), D2D1::RectF(inset + 112, top, inset + 112 + width, top + height), fade * reveal(logo),
                             D2D1_BITMAP_INTERPOLATION_MODE_LINEAR, &source);
         center = inset + 112 + width * 0.5f;

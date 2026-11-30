@@ -195,6 +195,7 @@ void Launcher::desktopMetaOpen(const Game& game) {
     meta.shown = meta.fields;
     meta.overridden = metadataOverride(game) != nullptr;
     meta.identify = !steamArtwork(game); // Steam's own games are identified by their AppID already.
+    meta.identified = !unidentifiedGame(game);
     meta.identity = identityLabel(game);
     meta.caret = meta.fields[0].size();
     meta.pad = !desktop_mode_;
@@ -221,7 +222,9 @@ std::wstring Launcher::identityLabel(const Game& game) const {
         const auto name = emulation_names_.find(key);
         return name != emulation_names_.end() ? L"ScreenScraper \u00b7 " + name->second : std::wstring(L"ES-DE / ScreenScraper");
     }
-    if (const auto* own = metadataOverride(game); own && !own->description.empty()) return tr(L"Własne metadane");
+    if (const auto* own = metadataOverride(game); own && (!own->description.empty() || !own->developer.empty() || !own->publisher.empty() ||
+                                                          !own->release_date.empty() || !own->genres.empty()))
+        return tr(L"Własne metadane");
     return tr(L"Gra nie jest zidentyfikowana");
 }
 
@@ -233,6 +236,7 @@ void Launcher::desktopMetaClose() {
     desktop_meta_key_.clear();
     desktop_meta_game_ = {};
     InvalidateRect(hwnd_, nullptr, FALSE);
+    propsReturnIfPending();
 }
 
 // Titles, the pane and Szczegóły take the new values (the library is built again: a title also
@@ -257,6 +261,10 @@ void Launcher::desktopMetadataChanged() {
     buildShelves();
     syncGameIndex(); // Towarzyszka's index takes the new facts too.
     refreshShownNames();
+    if (screen_ == ScreenMode::details && !cards_.empty()) {
+        const auto layout = detailsLayout();
+        if (!layout.find(layout.items(detailsActions()), detail_action_)) detail_action_ = 0;
+    }
     if (screen_ == ScreenMode::shelves || screen_ == ScreenMode::library) rebuildCards(true);
     InvalidateRect(hwnd_, nullptr, FALSE);
 }
@@ -292,11 +300,13 @@ void Launcher::desktopMetaSave() {
     const bool retitled = meta.fields[0] != meta.shown[0];
     const auto key = desktop_meta_key_;
     if (retitled) value.looked_up = !value.title.empty(); // Looked up afresh below.
+    const bool was_identify = screen_ == ScreenMode::details && detail_action_ >= 0 && detail_action_ == identifyDetailAction();
     metadata_overrides_.set(desktop_meta_key_, std::move(value));
     if (!metadata_overrides_.save(userConfigDirectory() / L"metadata_overrides.json")) {
         showNotification(NotificationKind::error, tr(L"Nie udało się zapisać metadanych"), tr(L"Sprawdź dostęp do katalogu konfiguracji."));
         return;
     }
+    if (was_identify && identifyDetailAction() < 0) detail_action_ = 0;
     desktopMetaClose();
     if (retitled) forgetTitleLookups(key);
     desktopMetadataChanged();

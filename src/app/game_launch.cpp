@@ -39,6 +39,7 @@ void Launcher::enterDown(bool repeated) {
     if (enter_held_) return; // Ignore Windows auto-repeat while holding Enter.
     if (menu_open_) { menuAccept(); return; }
     if (categoryRailActive() && category_rail_focus_) { focusCategoryRail(false); return; }
+    if (achievementsOpen()) { launch(); return; }
     if (psfiveDetailsShown()) { psfiveDetailsAccept(); return; } // The details under the row: their screenshot or game.
     if (psfiveActions()) { psfiveActivate(); return; } // "Graj" / "…" act at once, no hold.
     if (psfiveTopFocused()) { psfiveTopActivate(); return; } // The top bar acts immediately too.

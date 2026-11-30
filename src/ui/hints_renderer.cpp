@@ -121,22 +121,25 @@ float Renderer::hintsLeft() {
 void Renderer::drawHints() {
     if (context_->hints.empty() || context_->launch_animation_seconds >= 0) return;
     // The bottom bar (including its closing animation) and dialogs leave the list empty.
-    const float alpha = 1.0f;
+    const float alpha = modalEntrance(12, 0.14f);
     const auto label_font = settings_body_font_.Get();
-    // Measure right to left, then draw left to right from the pill's left edge.
+    // Measure right to left, then glide the pill's width smoothly instead of jumping on context changes.
     std::vector<float> glyphs, labels;
     const float total = hintsWidth(&glyphs, &labels);
+    const float drawn_width = smoothHintsWidth(total);
     const float cy = viewport_.height - center_from_bottom;
-    const float right = viewport_.width - margin, left = right - total;
-    const auto shape = D2D1::RoundedRect(D2D1::RectF(left - 14, cy - pill_height * 0.5f, right + 14, cy + pill_height * 0.5f),
-                                         pill_height * 0.5f, pill_height * 0.5f);
+    const float right = viewport_.width - margin, pill_left = right - drawn_width;
+    const auto pill_rect = D2D1::RectF(pill_left - 14, cy - pill_height * 0.5f, right + 14, cy + pill_height * 0.5f);
+    const auto shape = D2D1::RoundedRect(pill_rect, pill_height * 0.5f, pill_height * 0.5f);
     const auto glass = glassPanel(shape, 14);
     glassFill(glass, D2D1::ColorF(0.04f, 0.045f, 0.055f, 0.62f), alpha);
-    float x = left;
+    target_->PushAxisAlignedClip(D2D1::RectF(pill_left - 6, cy - pill_height * 0.5f, right + 6, cy + pill_height * 0.5f), D2D1_ANTIALIAS_MODE_PER_PRIMITIVE);
+    float x = right - total;
     for (size_t i = 0; i < context_->hints.size(); ++i) {
         drawHintGlyph(context_->hints[i], x, cy, alpha);
         x += glyphs[i] + gap;
         textLine(context_->hints[i].label, x, cy, labels[i] + 4, label_font, gray(0.86f, alpha));
         x += labels[i] + spacing;
     }
+    target_->PopAxisAlignedClip();
 }

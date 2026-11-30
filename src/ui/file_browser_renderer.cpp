@@ -130,8 +130,15 @@ void Renderer::drawFileBrowser() {
         line(x + 2, y, x - 4, y + 6, ink, 1.8f);
     };
 
+    const float ease = modalEntrance(15, 0.16f);
     drawBackground();
-    drawFrostedBackdrop(1.1f);
+    drawFrostedBackdrop(1.1f * ease);
+    D2D1_MATRIX_3X2_F fb_base{}; target_->GetTransform(&fb_base);
+    const bool fb_fading = ease < 0.999f;
+    if (fb_fading) {
+        target_->SetTransform(D2D1::Matrix3x2F::Translation(0, 12.0f * (1.0f - ease)) * fb_base);
+        target_->PushLayer(D2D1::LayerParameters(D2D1::InfiniteRect(), nullptr, D2D1_ANTIALIAS_MODE_PER_PRIMITIVE, D2D1::IdentityMatrix(), ease), nullptr);
+    }
     const auto heading = settings_heading_font_.Get();
     textGroup(tr(L"Miejsca"), {}, 108, settings_ui::Layout::heading_cap_top, base.railRight() - 114, heading, gray(0.96f), body, gray(0.55f), 1, true);
     const std::wstring where = ui.root() ? std::wstring(tr(L"Ten komputer")) : ui.folder.wstring();
@@ -216,5 +223,9 @@ void Renderer::drawFileBrowser() {
         case Button::system_dialog: label = tr(L"Okno systemowe…"); break;
         }
         textLine(label, r.left + 12, middle(r), r.right - r.left - 24, body, ink, DWRITE_TEXT_ALIGNMENT_CENTER);
+    }
+    if (fb_fading) {
+        target_->PopLayer();
+        target_->SetTransform(fb_base);
     }
 }

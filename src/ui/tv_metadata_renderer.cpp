@@ -168,7 +168,7 @@ void Renderer::drawTvMeta(const desktop_ui::MetaView& meta) {
         const auto b = layout.button(MetaItem::find);
         const int id = static_cast<int>(MetaItem::find);
         const auto ink = drawButton(box(b), 0, 1, false, meta.hover == id, true);
-        const std::wstring label = meta.identify ? tr(L"Zidentyfikuj grę") : tr(L"Znajdź metadane");
+        const std::wstring label = meta.identify ? (meta.identified ? tr(L"Zidentyfikuj ponownie…") : tr(L"Zidentyfikuj grę")) : tr(L"Znajdź metadane");
         const float label_w = std::min(textAdvance(label, body), b.right - b.left - 76), start = (b.left + b.right - label_w - 26) * 0.5f;
         drawSearchGlyph(start + 7, middle(b), 7, ink, 2.0f);
         textLine(label, start + 26, middle(b), label_w + 2, body, ink);

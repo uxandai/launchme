@@ -227,6 +227,7 @@ details_layout::Actions Launcher::detailsActions() const {
     actions.plugin = pluginDetailAction();
     if (screen_ == ScreenMode::details && !cards_.empty() && isGame(cards_[0].game)) {
         actions.description = details_layout::description_action;
+        actions.facts = details_layout::facts_action;
         const auto& game = cards_[0].game;
         actions.playtime = game.last_played || game.store_playtime_minutes || (details_.playtime_minutes && *details_.playtime_minutes);
         actions.badges = modBadgesShown(game); // As drawn: the facts above the line of badges.

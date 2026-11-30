@@ -193,13 +193,24 @@ void Launcher::click(float mouse_x, float mouse_y, bool double_click) {
     }
     if (gridScreen(screen_) && gridBackHit(x, y)) { back(); return; }
     if (!menu_open_ && libraryClick(x, y, double_click)) return;
-    if (psfiveClick(x, y, double_click)) return; // PSfive "Graj" / "…".
     if (achievementsOpen()) { if (!double_click) achievementsClick(x, y); return; }
+    if (psfiveClick(x, y, double_click)) return; // PSfive "Graj" / "…".
     if (!menu_open_ && !library_controls_.open() && screen_ != ScreenMode::details && library_view::metadata(libraryPresentation()) &&
         !ratingUrl().empty() && renderer_.ratingLink().contains(x, y)) { if (!double_click) openRatingSource(); return; }
     if (screen_ == ScreenMode::details && !menu_open_) {
-        if (psfive_shot_view_) { detailsCloseShot(); return; } // A screenshot full screen: any click closes it.
-        if (details_text_view_) { details_text_view_ = false; InvalidateRect(hwnd_, nullptr, FALSE); return; } // The whole description too.
+        if (psfive_shot_view_) {
+            const float close_dx = x - (view.width - 54.0f), close_dy = y - 54.0f;
+            if (close_dx * close_dx + close_dy * close_dy > 26.0f * 26.0f && psfive_shot_full_urls_.size() > 1 && std::abs(y - view.height * 0.5f) < 120.0f) {
+                if (x < 108.0f && psfive_shot_ > 0) { detailsShotStep(-1); return; }
+                if (x > view.width - 108.0f && psfive_shot_ + 1 < psfive_shot_full_urls_.size()) { detailsShotStep(1); return; }
+            }
+            detailsCloseShot();
+            return;
+        }
+        if (details_text_view_ || details_card_modal_) {
+            details_text_view_ = false; details_card_modal_ = 0; psfive_modal_scroll_ = 0;
+            audio_.navigate(); InvalidateRect(hwnd_, nullptr, FALSE); return;
+        }
         if (double_click || cards_.empty()) return; // A double-click on a Store tile cannot also press the detail action.
         // Every target from the shared geometry; the click focuses it and acts as Enter would.
         const int action = detailsLayout().hit(detailsActions(), x, y);
@@ -465,7 +476,7 @@ bool Launcher::hoverButton(float mouse_x, float mouse_y) const {
         return layout.back().contains(x, y) || layout.hit(x, y, achievements_.items.size(), achievements_.scroll) >= 0; // A row opens its card.
     }
     if (screen_ == ScreenMode::details && !menu_open_) {
-        if (psfive_shot_view_) return true;
+        if (psfive_shot_view_ || details_text_view_ || details_card_modal_) return true;
         const int action = detailsLayout().hit(detailsActions(), x, y);
         return action >= -1 && (action != 0 || (!cards_.empty() && actionEnabled(cards_[0].game)));
     }
@@ -482,7 +493,8 @@ bool Launcher::hoverButton(float mouse_x, float mouse_y) const {
             return true;
     }
     if (categoryRailActive() && category_rail::Layout{view.width, view.height, categories_.size(), category_}.hit(x, y) >= 0) return true;
-    if (psfiveActive() && !menu_open_ && ((psfiveButtons() && psfive_layout::hitAction(x, y, view.height, psfiveScale(), psfiveRaise()) >= 0) ||
+    if (psfiveActive() && !menu_open_ && (psfive_details_hover_section_ >= 0 || (psfiveDetailsShown() && (psfive_shot_view_ || psfive_text_view_ || psfive_card_modal_)) ||
+        (psfiveButtons() && psfive_layout::hitAction(x, y, view.height, psfiveScale(), psfiveRaise()) >= 0) ||
         (psfive_corner_ < 0.5f && psfive_layout::hitTop(x, y, view.width, settings_.psfive_clock) >= 0) || renderer_.psfiveTabAt(x, y) >= 0)) return true;
     for (size_t i = 0; i < cards_.size(); ++i) if (cardHit(i, x, y)) return true;
     if (library_view::metadata(libraryPresentation()) && !ratingUrl().empty() && renderer_.ratingLink().contains(x, y)) return true;
@@ -611,6 +623,15 @@ void Launcher::mouseMove(float mouse_x, float mouse_y) {
         return;
     }
     psfiveHover(mouse_x / renderer_.viewport().scale, mouse_y / renderer_.viewport().scale);
+    {
+        const auto view = renderer_.viewport();
+        const int next_detail_hover =
+            (screen_ == ScreenMode::details && !menu_open_ && !desktop_mode_ && !achievementsOpen() && !psfive_shot_view_ && !details_text_view_ && !details_card_modal_ &&
+             !friends_open_ && topModal() == Modal::none && !cards_.empty())
+                ? detailsLayout().hit(detailsActions(), mouse_x / view.scale, mouse_y / view.scale)
+                : -3;
+        if (detail_hover_ != next_detail_hover) { detail_hover_ = next_detail_hover; InvalidateRect(hwnd_, nullptr, FALSE); }
+    }
     if (tour_.open && !exit_prompt_) { const auto view = renderer_.viewport(); tourHover(mouse_x / view.scale, mouse_y / view.scale); return; }
     if (fileBrowserOpen()) { const auto view = renderer_.viewport(); fileBrowserHover(mouse_x / view.scale, mouse_y / view.scale); return; }
     if (color_editor_.open) { if (color_editor_.dragging) colorEditorDrag(mouse_x / renderer_.viewport().scale); return; }
@@ -660,7 +681,12 @@ void Launcher::mouseLeave() {
     if (glance_hover_) { glance_hover_ = false; InvalidateRect(hwnd_, nullptr, FALSE); }
     if (companion_.hover || companion_.chat.hover != companion_ui::no_hit) { companion_.hover = false; companion_.chat.hover = companion_ui::no_hit; InvalidateRect(hwnd_, nullptr, FALSE); }
     psfive_more_hover_ = false;
-    if (psfive_top_hover_) { psfive_top_hover_ = false; InvalidateRect(hwnd_, nullptr, FALSE); }
+    if (psfive_top_hover_ || psfive_details_hover_section_ >= 0 || detail_hover_ != -3) {
+        psfive_top_hover_ = false;
+        psfive_details_hover_section_ = psfive_details_hover_index_ = -1;
+        detail_hover_ = -3;
+        InvalidateRect(hwnd_, nullptr, FALSE);
+    }
     if (tour_.open) tourHover(-1e6f, -1e6f);
     if (settings_hover_row_ < 0 && settings_preview_.option < 0) return;
     settings_hover_row_ = settings_hover_badge_ = -1; settings_preview_.focus(-1, GetTickCount64());

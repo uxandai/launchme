@@ -132,16 +132,24 @@ void Renderer::glassFill(const Glass& glass, D2D1_COLOR_F tint, float opacity) {
     target_->FillGeometry(glass.shape.Get(), solid_.Get());
     if (desktop_style_) { brush(D2D1::ColorF(1, 1, 1, 0.1f * opacity)); target_->DrawGeometry(glass.shape.Get(), solid_.Get(), 1); }
     if (glass.frosted) {
-        // A faint light edge along the top: the pane catches the light.
+        // A faint light edge along the top and a 1px vertical specular rim: the pane catches the light.
         D2D1_RECT_F bounds{};
         if (SUCCEEDED(glass.shape->GetBounds(nullptr, &bounds))) {
             ComPtr<ID2D1LinearGradientBrush> sheen;
-            const D2D1_GRADIENT_STOP stops[] = {{0.0f, D2D1::ColorF(1, 1, 1, 0.07f * glass_level_ * opacity)}, {1.0f, D2D1::ColorF(1, 1, 1, 0)}};
+            const D2D1_GRADIENT_STOP stops[] = {{0.0f, D2D1::ColorF(1, 1, 1, 0.075f * glass_level_ * opacity)}, {1.0f, D2D1::ColorF(1, 1, 1, 0)}};
             ComPtr<ID2D1GradientStopCollection> collection;
             if (SUCCEEDED(target_->CreateGradientStopCollection(stops, 2, collection.GetAddressOf())) &&
                 SUCCEEDED(target_->CreateLinearGradientBrush(D2D1::LinearGradientBrushProperties(D2D1::Point2F(0, bounds.top),
                     D2D1::Point2F(0, bounds.top + std::min(90.0f, (bounds.bottom - bounds.top) * 0.5f))), collection.Get(), sheen.GetAddressOf())))
                 target_->FillGeometry(glass.shape.Get(), sheen.Get());
+            ComPtr<ID2D1GradientStopCollection> rim_stops;
+            ComPtr<ID2D1LinearGradientBrush> rim;
+            const float rim_a = (0.55f + 0.45f * glass_level_) * opacity;
+            const D2D1_GRADIENT_STOP edges[] = {{0.0f, D2D1::ColorF(1, 1, 1, 0.16f * rim_a)}, {0.45f, D2D1::ColorF(1, 1, 1, 0.06f * rim_a)}, {1.0f, D2D1::ColorF(1, 1, 1, 0.03f * rim_a)}};
+            if (SUCCEEDED(target_->CreateGradientStopCollection(edges, 3, rim_stops.GetAddressOf())) &&
+                SUCCEEDED(target_->CreateLinearGradientBrush(D2D1::LinearGradientBrushProperties(D2D1::Point2F(0, bounds.top),
+                    D2D1::Point2F(0, bounds.bottom)), rim_stops.Get(), rim.GetAddressOf())))
+                target_->DrawGeometry(glass.shape.Get(), rim.Get(), 1.0f);
         }
     }
 }
@@ -284,9 +292,11 @@ bool Renderer::darkInkOnColor(D2D1_COLOR_F c) {
 void Renderer::drawBackArrow(D2D1_RECT_F r, D2D1_COLOR_F ink, float size) {
     const float cx = (r.left + r.right) * 0.5f, cy = (r.top + r.bottom) * 0.5f;
     const float wing = size * 0.85f;
-    line(cx - size, cy, cx + size, cy, ink, 2.0f);
-    line(cx - size, cy, cx - size + wing, cy - wing, ink, 2.0f);
-    line(cx - size, cy, cx - size + wing, cy + wing, ink, 2.0f);
+    auto* stroke = roundStroke();
+    brush(ink);
+    target_->DrawLine(D2D1::Point2F(cx - size, cy), D2D1::Point2F(cx + size, cy), solid_.Get(), 2.1f, stroke);
+    target_->DrawLine(D2D1::Point2F(cx - size, cy), D2D1::Point2F(cx - size + wing, cy - wing), solid_.Get(), 2.1f, stroke);
+    target_->DrawLine(D2D1::Point2F(cx - size, cy), D2D1::Point2F(cx - size + wing, cy + wing), solid_.Get(), 2.1f, stroke);
 }
 
 void Renderer::tvModalShadow(D2D1_RECT_F r, float radius, float alpha) {

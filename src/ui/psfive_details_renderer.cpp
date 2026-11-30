@@ -60,7 +60,7 @@ void Renderer::setPsfiveShotFull(ImageBytes pixels) {
 // short and dense over the sheet's own top.
 void Renderer::drawPsfiveDetailsVeil() {
     if (!context_->psfive_details) return;
-    const float rise = smoothFade(context_->psfive_details->progress), hub = psfive_layout::hubEase(context_->psfive_hub);
+    const float rise = std::clamp(context_->psfive_details->progress, 0.0f, 1.0f), hub = psfive_layout::hubEase(context_->psfive_hub);
     const float opacity = std::max(rise, hub);
     if (opacity <= 0.001f) return;
     const float width = viewport_.width, height = viewport_.height;
@@ -79,43 +79,93 @@ void Renderer::drawPsfiveDetailsVeil() {
     }
 }
 
+void Renderer::drawCardIcon(int kind, float cx, float cy, float alpha) {
+    if (kind == 0) { drawTrophy(cx, cy, alpha); return; }
+    auto* stroke = roundStroke();
+    const auto ink = gray(0.76f, alpha);
+    brush(ink);
+    if (kind == 1) { // Clock (Czas gry).
+        target_->DrawEllipse(D2D1::Ellipse(D2D1::Point2F(cx, cy), 7.5f, 7.5f), solid_.Get(), 1.6f);
+        target_->DrawLine(D2D1::Point2F(cx, cy), D2D1::Point2F(cx, cy - 4.2f), solid_.Get(), 1.6f, stroke);
+        target_->DrawLine(D2D1::Point2F(cx, cy), D2D1::Point2F(cx + 3.2f, cy + 1.8f), solid_.Get(), 1.6f, stroke);
+    } else if (kind == 2) { // Description lines (Opis).
+        target_->DrawLine(D2D1::Point2F(cx - 6.5f, cy - 4.5f), D2D1::Point2F(cx + 6.5f, cy - 4.5f), solid_.Get(), 1.7f, stroke);
+        target_->DrawLine(D2D1::Point2F(cx - 6.5f, cy), D2D1::Point2F(cx + 6.5f, cy), solid_.Get(), 1.7f, stroke);
+        target_->DrawLine(D2D1::Point2F(cx - 6.5f, cy + 4.5f), D2D1::Point2F(cx + 2.5f, cy + 4.5f), solid_.Get(), 1.7f, stroke);
+    } else { // Info circle (Informacje).
+        target_->DrawEllipse(D2D1::Ellipse(D2D1::Point2F(cx, cy), 7.5f, 7.5f), solid_.Get(), 1.6f);
+        target_->FillEllipse(D2D1::Ellipse(D2D1::Point2F(cx, cy - 3.3f), 1.15f, 1.15f), solid_.Get());
+        target_->DrawLine(D2D1::Point2F(cx, cy - 0.5f), D2D1::Point2F(cx, cy + 4.2f), solid_.Get(), 1.7f, stroke);
+    }
+}
+
+void Renderer::drawGlassCardFocus(D2D1_RECT_F rect, float radius, D2D1_COLOR_F tint, float alpha) {
+    if (alpha <= 0.003f) return;
+    const auto shape = D2D1::RoundedRect(rect, radius, radius);
+    // Soft internal lift so focused glass cards read crisply even with glow set low.
+    Microsoft::WRL::ComPtr<ID2D1GradientStopCollection> stops;
+    Microsoft::WRL::ComPtr<ID2D1LinearGradientBrush> glow;
+    const D2D1_GRADIENT_STOP lift[] = {{0.0f, gray(1, 0.12f * alpha)}, {0.55f, gray(1, 0.045f * alpha)}, {1.0f, gray(1, 0.02f * alpha)}};
+    if (SUCCEEDED(target_->CreateGradientStopCollection(lift, 3, stops.GetAddressOf())) &&
+        SUCCEEDED(target_->CreateLinearGradientBrush(D2D1::LinearGradientBrushProperties(D2D1::Point2F(0, rect.top), D2D1::Point2F(0, rect.bottom)),
+                                                     stops.Get(), glow.GetAddressOf())))
+        target_->FillRoundedRectangle(shape, glow.Get());
+    Microsoft::WRL::ComPtr<ID2D1RoundedRectangleGeometry> outline;
+    if (SUCCEEDED(factory_->CreateRoundedRectangleGeometry(shape, outline.GetAddressOf())))
+        drawCoverOutline(outline.Get(), tint, alpha, true);
+}
+
 void Renderer::drawPsfiveDetails() {
     if (!context_->psfive_details) return;
     const auto& details = *context_->psfive_details;
     const float width = viewport_.width, height = viewport_.height;
-    const float rise = smoothFade(details.progress), hub = psfive_layout::hubEase(context_->psfive_hub);
+    const float rise = std::clamp(details.progress, 0.0f, 1.0f), hub = psfive_layout::hubEase(context_->psfive_hub);
     const float sheet = std::max(rise, hub); // The cards: peeking under the buttons (the hub) or risen.
     if (sheet <= 0.001f) return;
     const float top = psfive_details::sheetTop(height, hub, rise) - details.scroll;
     const float left = psfive_layout::tabs_left;
-    // Activity cards, as on the PS5's game hub: frosted panels of one size with a small heading.
-    const auto card = [&](settings_ui::Rect r, const std::wstring& heading, float alpha, bool trophy = false) {
-        glassFill(glassPanel(D2D1::RoundedRect(box(r), 20, 20), 18), D2D1::ColorF(0.05f, 0.055f, 0.07f, 0.66f), alpha);
-        const float x = r.left + 24 + (trophy ? 26.0f : 0.0f);
-        if (trophy) drawTrophy(r.left + 32, r.top + 30, alpha); // As on Szczegóły.
-        textLine(upper(heading), x, r.top + 30, r.right - x - 40, friend_section_font_.Get(), gray(0.6f, alpha));
+    auto* stroke = roundStroke();
+    // Activity cards, as on the PS5's game hub: frosted panels of one size with matching icons, hover and heading.
+    const auto card = [&](settings_ui::Rect r, const std::wstring& heading, float alpha, int icon_kind, float hover) {
+        const auto rr = D2D1::RoundedRect(box(r), 20, 20);
+        glassFill(glassPanel(rr, 18), D2D1::ColorF(0.05f + 0.03f * hover, 0.055f + 0.035f * hover, 0.07f + 0.04f * hover, 0.66f + 0.08f * hover), alpha);
+        if (hover > 0.003f) {
+            brush(gray(1, 0.06f * hover * alpha));
+            target_->FillRoundedRectangle(rr, solid_.Get());
+            brush(gray(1, 0.28f * hover * alpha));
+            target_->DrawRoundedRectangle(rr, solid_.Get(), 1.4f);
+        }
+        drawCardIcon(icon_kind, r.left + 32, r.top + 30, alpha);
+        const float x = r.left + 50;
+        textLine(upper(heading), x, r.top + 30, r.right - x - 40, friend_section_font_.Get(), gray(0.66f + 0.20f * hover, alpha));
         const float cx = r.right - 26, cy = r.top + 30;
-        line(cx - 3, cy - 6, cx + 3, cy, gray(0.75f, alpha), 1.8f);
-        line(cx + 3, cy, cx - 3, cy + 6, gray(0.75f, alpha), 1.8f);
+        brush(gray(0.72f + 0.24f * hover, alpha));
+        target_->DrawLine(D2D1::Point2F(cx - 3, cy - 5.5f), D2D1::Point2F(cx + 3, cy), solid_.Get(), 1.9f, stroke);
+        target_->DrawLine(D2D1::Point2F(cx + 3, cy), D2D1::Point2F(cx - 3, cy + 5.5f), solid_.Get(), 1.9f, stroke);
     };
     for (size_t i = 0; i < details.cards.size(); ++i) {
-        const auto r = psfive_details::card(i, width, top, left);
+        // Gentle staggered cascade as the sheet rises (matching the PSfive tile row stagger).
+        const float stagger = std::clamp((rise - static_cast<float>(i) * 0.045f) / std::max(0.2f, 1.0f - static_cast<float>(i) * 0.045f), 0.0f, 1.0f);
+        const float card_drop = rise > 0.001f && rise < 0.999f ? (1.0f - smoothFade(stagger)) * 18.0f : 0.0f;
+        const auto r = psfive_details::card(i, width, top + card_drop, left);
         const float alpha = sheet * psfive_details::topFade(r.top);
         if (alpha <= 0.003f || r.top > height) continue;
+        const bool is_focused = details.section == 0 && rise > 0.5f && details.card == i;
+        const float hv = smoothHover(0x6400u + static_cast<uint32_t>(i),
+                                     details.hover_section == 0 && details.hover_index == static_cast<int>(i) && !is_focused);
         switch (static_cast<psfive_details::Card>(details.cards[i])) {
         case psfive_details::Card::achievements: {
-            // A ring of the share with its percent inside, the count beside it.
-            card(r, tr(L"Osiągnięcia"), alpha, true);
+            card(r, tr(L"Osiągnięcia"), alpha, 0, hv);
             drawAchievementRing(r, details.achievements_unlocked, details.achievements_total, alpha);
             break;
         }
         case psfive_details::Card::playtime: {
-            card(r, tr(L"Czas gry"), alpha);
+            card(r, tr(L"Czas gry"), alpha, 1, hv);
             drawPlaytimeBody(r, details.playtime, details.last_played, details.comparison ? &*details.comparison : nullptr, details.played_seconds, alpha);
             break;
         }
         case psfive_details::Card::description: {
-            card(r, tr(L"Opis"), alpha);
+            card(r, tr(L"Opis"), alpha, 2, hv);
             const auto metrics = typeMetrics(details_body_font_.Get());
             const int lines = std::max(1, static_cast<int>((r.bottom - r.top - 56 - 20) / std::max(1.0f, metrics.line)));
             if (!details.description.empty())
@@ -127,7 +177,7 @@ void Renderer::drawPsfiveDetails() {
             break;
         }
         case psfive_details::Card::facts: {
-            card(r, tr(L"Informacje"), alpha);
+            card(r, tr(L"Informacje"), alpha, 3, hv);
             const auto& rows = details.facts;
             const float first = r.top + 58, step = 34;
             const size_t fit = static_cast<size_t>(std::max(0.0f, (r.bottom - 14 - first) / step));
@@ -141,7 +191,7 @@ void Renderer::drawPsfiveDetails() {
         }
         }
     }
-    // The focused item's outline: the tiles' own (glow, pulse or the travelling light), gliding between items.
+    // The focused item's outline: the tiles' own (glow, pulse or the travelling light), springing between items.
     const auto accentOf = [&](const Cover* image) -> D2D1_COLOR_F {
         if (cover_accent_) return color(((cover_accent_ >> 16) & 255) / 255.0f, ((cover_accent_ >> 8) & 255) / 255.0f, (cover_accent_ & 255) / 255.0f);
         return image && image->bitmap && !image->hero ? image->accent : color(0.94f, 0.96f, 0.97f);
@@ -182,8 +232,10 @@ void Renderer::drawPsfiveDetails() {
                     target_->PopLayer();
                 }
             }
-            brush(gray(1, 0.10f * shown));
-            target_->DrawRoundedRectangle(shape, solid_.Get(), 1.0f);
+            const float hv = smoothHover(0x6500u + static_cast<uint32_t>(i),
+                                         details.hover_section == 1 && details.hover_index == static_cast<int>(i) && !(details.section == 1 && details.shot == i));
+            brush(gray(1, (0.10f + 0.34f * hv) * shown));
+            target_->DrawRoundedRectangle(shape, solid_.Get(), 1.0f + 0.9f * hv);
             if (details.section == 1 && details.shot == i) focus = std::pair{glided(rect), accentOf(nullptr)};
         }
     }
@@ -215,7 +267,9 @@ void Renderer::drawPsfiveDetails() {
                 target_->PopLayer();
             } else if (!image || !image->bitmap)
                 text(details.similar_names[i], rect.left + 10, rect.top + 44, rect.right - rect.left - 20, 70, button_font_.Get(), gray(0.86f, shown));
-            if (shape) { brush(gray(1, 0.10f * shown)); target_->DrawGeometry(shape.Get(), solid_.Get(), 1.0f); }
+            const float hv = smoothHover(0x6600u + static_cast<uint32_t>(i),
+                                         details.hover_section == 2 && details.hover_index == static_cast<int>(i) && !(details.section == 2 && details.similar == i));
+            if (shape) { brush(gray(1, (0.10f + 0.34f * hv) * shown)); target_->DrawGeometry(shape.Get(), solid_.Get(), 1.0f + 0.9f * hv); }
             if (details.section == 2 && details.similar == i) {
                 focus = std::pair{glided(rect), accentOf(image)}; // No caption under it: the covers speak.
             }
@@ -227,25 +281,35 @@ void Renderer::drawPsfiveDetails() {
     }
     if (focus) {
         const auto& [rect, tint] = *focus;
-        Microsoft::WRL::ComPtr<ID2D1Geometry> outline;
-        if (details.section == 2) outline = tileShape(rect, tile_shape_);
-        else {
-            const float corner = details.section == 0 ? 20.0f : 14.0f;
+        if (details.section == 0) {
+            drawGlassCardFocus(rect, std::max(0.0f, details.focus_radius), tint, rise);
+        } else if (details.section == 2 && std::abs(details.focus_radius - (tile_shape_ == AppSettings::TileShape::square ? 0.0f : tile_shape_ == AppSettings::TileShape::rounded ? psfive_details::similar_size * 0.10f : 26.0f)) < 1.5f) {
+            if (const auto outline = tileShape(rect, tile_shape_)) drawCoverOutline(outline.Get(), tint, rise, true);
+        } else {
+            const float corner = std::clamp(details.focus_radius, 0.0f, std::min(rect.right - rect.left, rect.bottom - rect.top) * 0.5f);
             Microsoft::WRL::ComPtr<ID2D1RoundedRectangleGeometry> rounded;
-            if (SUCCEEDED(factory_->CreateRoundedRectangleGeometry(D2D1::RoundedRect(rect, corner, corner), rounded.GetAddressOf()))) outline = rounded;
+            if (SUCCEEDED(factory_->CreateRoundedRectangleGeometry(D2D1::RoundedRect(rect, corner, corner), rounded.GetAddressOf())))
+                drawCoverOutline(rounded.Get(), tint, rise, true);
         }
-        if (outline) drawCoverOutline(outline.Get(), tint, rise, true);
     }
 }
 
 void Renderer::drawAchievementRing(settings_ui::Rect r, uint32_t unlocked, uint32_t total, float alpha) {
-    const float share = total ? std::clamp(static_cast<float>(unlocked) / total, 0.0f, 1.0f) : 0.0f;
+    const float target_share = total ? std::clamp(static_cast<float>(unlocked) / total, 0.0f, 1.0f) : 0.0f;
+    const bool platinum = total > 0 && unlocked >= total;
+    const float share = ringReveal(static_cast<uint32_t>(total * 10007u + unlocked * 31u + 1u), target_share);
     const float radius = std::min(50.0f, (r.bottom - r.top - 52 - 18) * 0.5f - 6), cx = r.left + 24 + radius, cy = (r.top + 52 + r.bottom - 18) * 0.5f;
     if (radius < 12) return;
+    const auto ring_color = platinum ? D2D1::ColorF(0.96f, 0.78f, 0.32f, alpha) : uiAccent(alpha);
     brush(gray(1, 0.14f * alpha));
     target_->DrawEllipse(D2D1::Ellipse(D2D1::Point2F(cx, cy), radius, radius), solid_.Get(), 7);
+    if (platinum && share >= 0.95f) {
+        // Subtle warm golden halo for 100% completion.
+        brush(D2D1::ColorF(0.96f, 0.78f, 0.32f, 0.22f * alpha));
+        target_->DrawEllipse(D2D1::Ellipse(D2D1::Point2F(cx, cy), radius, radius), solid_.Get(), 13);
+    }
     if (share >= 0.999f) {
-        brush(uiAccent(alpha));
+        brush(ring_color);
         target_->DrawEllipse(D2D1::Ellipse(D2D1::Point2F(cx, cy), radius, radius), solid_.Get(), 7);
     } else if (share > 0.001f) {
         Microsoft::WRL::ComPtr<ID2D1PathGeometry> arc;
@@ -257,47 +321,227 @@ void Renderer::drawAchievementRing(settings_ui::Rect r, uint32_t unlocked, uint3
                                           D2D1_SWEEP_DIRECTION_CLOCKWISE, share > 0.5f ? D2D1_ARC_SIZE_LARGE : D2D1_ARC_SIZE_SMALL));
             sink->EndFigure(D2D1_FIGURE_END_OPEN);
             if (SUCCEEDED(sink->Close())) {
-                Microsoft::WRL::ComPtr<ID2D1StrokeStyle> round;
-                factory_->CreateStrokeStyle(D2D1::StrokeStyleProperties(D2D1_CAP_STYLE_ROUND, D2D1_CAP_STYLE_ROUND), nullptr, 0, round.GetAddressOf());
-                brush(uiAccent(alpha));
-                target_->DrawGeometry(arc.Get(), solid_.Get(), 7, round.Get());
+                brush(ring_color);
+                target_->DrawGeometry(arc.Get(), solid_.Get(), 7, roundStroke());
             }
         }
     }
-    textLine(std::to_wstring(static_cast<int>(share * 100 + 0.5f)) + L"%", cx - radius, cy, radius * 2, category_font_.Get(), gray(0.97f, alpha),
-             DWRITE_TEXT_ALIGNMENT_CENTER);
+    textLine(std::to_wstring(static_cast<int>(target_share * 100 + 0.5f)) + L"%", cx - radius, cy, radius * 2, category_font_.Get(),
+             platinum ? D2D1::ColorF(0.99f, 0.88f, 0.52f, alpha) : gray(0.97f, alpha), DWRITE_TEXT_ALIGNMENT_CENTER);
     const float text_left = cx + radius + 24;
     textLine(std::to_wstring(unlocked) + L" / " + std::to_wstring(total), text_left, cy - 14, r.right - 20 - text_left, settings_heading_font_.Get(), gray(0.97f, alpha));
-    textLine(tr(L"odblokowane"), text_left, cy + 20, r.right - 20 - text_left, settings_body_font_.Get(), palette::muted(alpha));
+    textLine(platinum ? tr(L"Ukończono 100%") : tr(L"odblokowane"), text_left, cy + 20, r.right - 20 - text_left, settings_body_font_.Get(),
+             platinum ? D2D1::ColorF(0.96f, 0.78f, 0.32f, alpha) : palette::muted(alpha));
 }
 
-// Opis opened: the whole description over the darkened screen, the game's name over it.
-void Renderer::drawPsfiveTextView(const std::wstring& title, const std::wstring& text) {
+// Unified frosted-glass modal for Opis (also reused by Szczegóły).
+void Renderer::drawPsfiveTextView(const std::wstring& title, const std::wstring& body_text, float scroll) {
+    ViewContext::PsfiveDetails temp;
+    temp.card_modal = 1;
+    temp.description = body_text;
+    temp.modal_scroll = scroll;
+    drawPsfiveCardModal(title, temp);
+}
+
+// Unified frosted-glass modal for PSfive's activity cards (1 Opis, 2 Czas gry, 3 Informacje).
+void Renderer::drawPsfiveCardModal(const std::wstring& title, const ViewContext::PsfiveDetails& details) {
     const float width = viewport_.width, height = viewport_.height;
-    brush(D2D1::ColorF(0.01f, 0.012f, 0.016f, 0.94f));
+    const float ease = modalEntrance(4, 0.18f);
+    const int kind = details.card_modal > 0 ? details.card_modal : 1;
+    brush(D2D1::ColorF(0.008f, 0.010f, 0.015f, 0.76f * ease));
     target_->FillRectangle(D2D1::RectF(0, 0, width, height), solid_.Get());
-    const float column = std::min(1000.0f, width - 2 * 160), x = (width - column) * 0.5f;
-    textLine(title, x, 150, column, settings_heading_font_.Get(), gray(0.97f));
-    textLine(upper(tr(L"Opis")), x, 112, column, friend_section_font_.Get(), gray(0.6f));
-    const auto metrics = typeMetrics(details_body_font_.Get());
-    const int lines = std::max(1, static_cast<int>((height - 200 - 120) / std::max(1.0f, metrics.line * 1.0f)));
-    paragraph(text.empty() ? std::wstring(tr(L"Opis gry nie jest dostępny.")) : text, x, 200, column, details_body_font_.Get(),
-              D2D1::ColorF(0.86f, 0.88f, 0.9f), lines);
+
+    const float pw = std::min(kind == 2 ? 780.0f : 960.0f, width - 160.0f);
+    const float ph = std::min(kind == 2 ? 480.0f : 660.0f, height - 130.0f);
+    const float px = std::round((width - pw) * 0.5f), py = std::round((height - ph) * 0.5f);
+    const settings_ui::Rect p{px, py, px + pw, py + ph};
+
+    D2D1_MATRIX_3X2_F base{}; target_->GetTransform(&base);
+    const float scale = 0.96f + 0.04f * ease;
+    target_->SetTransform(D2D1::Matrix3x2F::Scale(scale, scale, D2D1::Point2F(px + pw * 0.5f, py + ph * 0.5f)) *
+                          D2D1::Matrix3x2F::Translation(0, 18.0f * (1.0f - ease)) * base);
+    tvModalShadow(box(p), 22, ease);
+    const auto shape = D2D1::RoundedRect(box(p), 22, 22);
+    const auto glass = glassPanel(shape, 20);
+    const bool fading = ease < 0.999f;
+    if (fading) target_->PushLayer(D2D1::LayerParameters(D2D1::InfiniteRect(), nullptr, D2D1_ANTIALIAS_MODE_PER_PRIMITIVE, D2D1::IdentityMatrix(), ease), nullptr);
+    glassFill(glass, D2D1::ColorF(0.045f, 0.050f, 0.064f, 0.92f));
+    if (panel_borders_) { brush(gray(1, 0.16f)); target_->DrawRoundedRectangle(shape, solid_.Get(), 1.0f); }
+
+    const wchar_t* eyebrow = kind == 2 ? tr(L"Czas gry") : kind == 3 ? tr(L"Informacje") : tr(L"Opis");
+    drawCardIcon(kind == 2 ? 1 : kind == 3 ? 3 : 2, p.left + 48, p.top + 46, 1.0f);
+    textLine(upper(eyebrow), p.left + 68, p.top + 46, pw - 120, friend_section_font_.Get(), gray(0.65f));
+    textLine(title, p.left + 40, p.top + 82, pw - 80, settings_heading_font_.Get(), gray(0.97f));
+    brush(gray(1, 0.08f));
+    target_->FillRectangle(D2D1::RectF(p.left + 40, p.top + 114, p.right - 40, p.top + 115), solid_.Get());
+
+    const float content_top = p.top + 134, content_bottom = p.bottom - 56;
+    const float content_left = p.left + 40, content_w = pw - 80;
+    const float content_h = std::max(40.0f, content_bottom - content_top);
+
+    if (kind == 1) { // Opis (scrollable)
+        const std::wstring body = details.description.empty() ? std::wstring(tr(L"Opis gry nie jest dostępny.")) : details.description;
+        const float full_h = paragraph(body, content_left, 0, content_w - 14, details_body_font_.Get(), gray(0.88f), 200, false);
+        const float max_scroll = std::max(0.0f, full_h - content_h);
+        const float s = std::clamp(details.modal_scroll, 0.0f, max_scroll);
+        target_->PushAxisAlignedClip(D2D1::RectF(content_left - 4, content_top, p.right - 36, content_bottom), D2D1_ANTIALIAS_MODE_PER_PRIMITIVE);
+        paragraph(body, content_left, content_top - s, content_w - 14, details_body_font_.Get(), D2D1::ColorF(0.87f, 0.89f, 0.92f), 200);
+        target_->PopAxisAlignedClip();
+        if (max_scroll > 2.0f) {
+            const float thumb = std::max(34.0f, content_h * content_h / (content_h + max_scroll));
+            const float ty = content_top + (content_h - thumb) * (s / max_scroll);
+            brush(gray(1, 0.28f));
+            target_->FillRoundedRectangle(D2D1::RoundedRect(D2D1::RectF(p.right - 22, ty, p.right - 18, ty + thumb), 2, 2), solid_.Get());
+        }
+    } else if (kind == 2) { // Czas gry (playtime + last played + HLTB breakdown bars)
+        float y = content_top + 10;
+        textLine(details.playtime.empty() ? std::wstring(L"-") : details.playtime, content_left, y + 18, content_w, hero_font_.Get(), gray(0.98f));
+        y += 56;
+        if (!details.last_played.empty()) {
+            textLine(std::wstring(tr(L"Ostatnio grane")) + L"  ·  " + details.last_played, content_left, y, content_w, menu_font_.Get(), palette::muted());
+            y += 38;
+        }
+        if (details.comparison) {
+            const auto& cmp = *details.comparison;
+            const auto drawBar = [&](const wchar_t* label, uint64_t target_sec) {
+                if (!target_sec || y + 54 > content_bottom) return;
+                const uint64_t played = details.played_seconds.value_or(0);
+                const float pct = std::clamp(static_cast<float>(played) / static_cast<float>(target_sec), 0.0f, 1.0f);
+                const float shown_pct = ringReveal(static_cast<uint32_t>(target_sec & 0xFFFFu) + 700u, pct);
+                textLine(label, content_left, y, content_w * 0.6f, settings_body_font_.Get(), palette::muted());
+                const std::wstring right_val = plugins::compactTime(played) + L" / " + plugins::compactTime(target_sec) +
+                                               L"  (" + std::to_wstring(static_cast<int>(static_cast<double>(played) * 100.0 / target_sec + 0.5)) + L"%)";
+                textLine(right_val, content_left, y, content_w, menu_font_.Get(), gray(0.95f), DWRITE_TEXT_ALIGNMENT_TRAILING);
+                const float bar_y = y + 22;
+                brush(gray(1, 0.12f));
+                target_->FillRoundedRectangle(D2D1::RoundedRect(D2D1::RectF(content_left, bar_y, content_left + content_w, bar_y + 8), 4, 4), solid_.Get());
+                if (shown_pct > 0.002f) {
+                    brush(pct >= 0.999f ? D2D1::ColorF(0.96f, 0.78f, 0.32f) : uiAccent());
+                    target_->FillRoundedRectangle(D2D1::RoundedRect(D2D1::RectF(content_left, bar_y, content_left + std::max(8.0f, content_w * shown_pct), bar_y + 8), 4, 4), solid_.Get());
+                }
+                y += 54;
+            };
+            if (cmp.main_seconds || cmp.extra_seconds || cmp.complete_seconds) {
+                y += 8;
+                drawBar(tr(L"Główna fabuła"), cmp.main_seconds);
+                drawBar(tr(L"Fabuła + dodatki"), cmp.extra_seconds);
+                drawBar(tr(L"100% ukończenia"), cmp.complete_seconds);
+            } else if (!cmp.status.empty()) {
+                textLine(cmp.status, content_left, y + 12, content_w, settings_body_font_.Get(), palette::muted());
+            }
+        }
+    } else { // Informacje (complete metadata list)
+        std::vector<std::pair<std::wstring, std::wstring>> rows = details.facts;
+        if (!details.platform.empty()) rows.push_back({tr(L"Platforma"), details.platform});
+        if (!details.status.empty()) rows.push_back({tr(L"Stan"), details.status});
+        const float row_h = 46.0f;
+        const float full_h = static_cast<float>(rows.size()) * row_h;
+        const float max_scroll = std::max(0.0f, full_h - content_h);
+        const float s = std::clamp(details.modal_scroll, 0.0f, max_scroll);
+        const float label_w = std::min(220.0f, content_w * 0.32f);
+        target_->PushAxisAlignedClip(D2D1::RectF(content_left - 4, content_top, p.right - 36, content_bottom), D2D1_ANTIALIAS_MODE_PER_PRIMITIVE);
+        for (size_t i = 0; i < rows.size(); ++i) {
+            const float ry = content_top + static_cast<float>(i) * row_h - s;
+            if (ry + row_h < content_top || ry > content_bottom) continue;
+            if (i > 0) {
+                brush(gray(1, 0.055f));
+                target_->FillRectangle(D2D1::RectF(content_left, ry, content_left + content_w, ry + 1), solid_.Get());
+            }
+            const float cy = ry + row_h * 0.5f;
+            textLine(rows[i].first, content_left, cy, label_w, menu_font_.Get(), palette::muted());
+            textLine(rows[i].second, content_left + label_w + 16, cy, content_w - label_w - 16, menu_font_.Get(), gray(0.95f));
+        }
+        target_->PopAxisAlignedClip();
+        if (max_scroll > 2.0f) {
+            const float thumb = std::max(34.0f, content_h * content_h / (content_h + max_scroll));
+            const float ty = content_top + (content_h - thumb) * (s / max_scroll);
+            brush(gray(1, 0.28f));
+            target_->FillRoundedRectangle(D2D1::RoundedRect(D2D1::RectF(p.right - 22, ty, p.right - 18, ty + thumb), 2, 2), solid_.Get());
+        }
+    }
+
+    textLine(tr(L"Kliknij lub naciśnij Wstecz, aby zamknąć"), content_left, p.bottom - 26, content_w, settings_body_font_.Get(), gray(0.48f),
+             DWRITE_TEXT_ALIGNMENT_CENTER);
+    if (fading) target_->PopLayer();
+    target_->SetTransform(base);
 }
 
-// A screenshot full screen: its full picture (the strip's while it loads), contained.
+// A screenshot full screen: smooth zoom entrance, crossfade when stepping, navigation arrows and progress dots.
 void Renderer::drawShotViewer(size_t shot, size_t shots) {
     const float width = viewport_.width, height = viewport_.height;
-    brush(D2D1::ColorF(0, 0, 0, 0.94f));
+    const float ease = modalEntrance(5, 0.18f);
+    brush(D2D1::ColorF(0.005f, 0.007f, 0.011f, 0.94f * ease));
     target_->FillRectangle(D2D1::RectF(0, 0, width, height), solid_.Get());
     const Cover* image = psfive_shot_full_.bitmap ? &psfive_shot_full_ : shot < psfive_shots_.size() ? &psfive_shots_[shot] : nullptr;
-    if (image && image->bitmap) {
-        const auto size = image->bitmap->GetSize();
-        const float scale = std::min((width - 120) / size.width, (height - 140) / size.height);
+    ID2D1Bitmap* current = image ? image->bitmap.Get() : nullptr;
+    const auto now = std::chrono::steady_clock::now();
+    if (shot_last_index_ != shot) {
+        if (shot_last_index_ != SIZE_MAX && shot_last_index_ < psfive_shots_.size() && psfive_shots_[shot_last_index_].bitmap)
+            shot_prev_bitmap_ = psfive_shots_[shot_last_index_].bitmap;
+        else shot_prev_bitmap_.Reset();
+        shot_last_index_ = shot;
+        shot_changed_ = now;
+    }
+    const float mix = smoothFade(std::clamp(std::chrono::duration<float>(now - shot_changed_).count() / 0.18f, 0.0f, 1.0f));
+    if (mix < 1.0f && shot_prev_bitmap_) ui_animating_ = true;
+    else if (mix >= 1.0f) shot_prev_bitmap_.Reset();
+
+    const float zoom = 0.93f + 0.07f * ease;
+    const auto drawFitted = [&](ID2D1Bitmap* bmp, float opacity) {
+        if (!bmp || opacity <= 0.003f) return;
+        const auto size = bmp->GetSize();
+        const float scale = std::min((width - 180) / size.width, (height - 150) / size.height) * zoom;
         const float w = size.width * scale, h = size.height * scale;
         const float x = (width - w) * 0.5f, y = (height - h) * 0.5f - 10;
-        target_->DrawBitmap(image->bitmap.Get(), D2D1::RectF(x, y, x + w, y + h), 1.0f, D2D1_BITMAP_INTERPOLATION_MODE_LINEAR);
+        const auto rect = D2D1::RectF(x, y, x + w, y + h);
+        const auto shape = D2D1::RoundedRect(rect, 12, 12);
+        Microsoft::WRL::ComPtr<ID2D1RoundedRectangleGeometry> clip;
+        if (SUCCEEDED(factory_->CreateRoundedRectangleGeometry(shape, clip.GetAddressOf()))) {
+            target_->PushLayer(D2D1::LayerParameters(D2D1::InfiniteRect(), clip.Get()), nullptr);
+            target_->DrawBitmap(bmp, rect, opacity, D2D1_BITMAP_INTERPOLATION_MODE_LINEAR);
+            target_->PopLayer();
+        } else target_->DrawBitmap(bmp, rect, opacity, D2D1_BITMAP_INTERPOLATION_MODE_LINEAR);
+    };
+    if (shot_prev_bitmap_ && mix < 1.0f) drawFitted(shot_prev_bitmap_.Get(), ease * (1.0f - mix));
+    drawFitted(current, ease * (shot_prev_bitmap_ ? mix : 1.0f));
+
+    // Close button (top right) and subtle Left/Right navigation arrows.
+    auto* stroke = roundStroke();
+    {
+        const float cx = width - 54.0f, cy = 54.0f;
+        brush(gray(1, 0.12f * ease));
+        target_->FillEllipse(D2D1::Ellipse(D2D1::Point2F(cx, cy), 22, 22), solid_.Get());
+        brush(gray(0.95f, ease));
+        target_->DrawLine(D2D1::Point2F(cx - 7, cy - 7), D2D1::Point2F(cx + 7, cy + 7), solid_.Get(), 2.1f, stroke);
+        target_->DrawLine(D2D1::Point2F(cx + 7, cy - 7), D2D1::Point2F(cx - 7, cy + 7), solid_.Get(), 2.1f, stroke);
     }
-    textLine(std::to_wstring(shot + 1) + L" / " + std::to_wstring(shots), 0, height - 46, width, menu_font_.Get(), gray(0.7f),
+    if (shots > 1) {
+        const float cy = height * 0.5f - 10.0f;
+        if (shot > 0) {
+            const float cx = 54.0f;
+            brush(gray(1, 0.11f * ease));
+            target_->FillEllipse(D2D1::Ellipse(D2D1::Point2F(cx, cy), 24, 24), solid_.Get());
+            brush(gray(0.95f, ease));
+            target_->DrawLine(D2D1::Point2F(cx + 4, cy - 8), D2D1::Point2F(cx - 5, cy), solid_.Get(), 2.2f, stroke);
+            target_->DrawLine(D2D1::Point2F(cx - 5, cy), D2D1::Point2F(cx + 4, cy + 8), solid_.Get(), 2.2f, stroke);
+        }
+        if (shot + 1 < shots) {
+            const float cx = width - 54.0f;
+            brush(gray(1, 0.11f * ease));
+            target_->FillEllipse(D2D1::Ellipse(D2D1::Point2F(cx, cy), 24, 24), solid_.Get());
+            brush(gray(0.95f, ease));
+            target_->DrawLine(D2D1::Point2F(cx - 4, cy - 8), D2D1::Point2F(cx + 5, cy), solid_.Get(), 2.2f, stroke);
+            target_->DrawLine(D2D1::Point2F(cx + 5, cy), D2D1::Point2F(cx - 4, cy + 8), solid_.Get(), 2.2f, stroke);
+        }
+        // Subtle indicator dots above the counter.
+        const size_t shown_dots = std::min<size_t>(shots, 12);
+        const float spacing = 14.0f, start_x = (width - static_cast<float>(shown_dots - 1) * spacing) * 0.5f, dy = height - 66.0f;
+        for (size_t i = 0; i < shown_dots; ++i) {
+            const bool active = i == shot;
+            brush(active ? gray(0.97f, ease) : gray(1, 0.28f * ease));
+            target_->FillEllipse(D2D1::Ellipse(D2D1::Point2F(start_x + static_cast<float>(i) * spacing, dy), active ? 4.0f : 2.8f, active ? 4.0f : 2.8f), solid_.Get());
+        }
+    }
+    textLine(std::to_wstring(shot + 1) + L" / " + std::to_wstring(shots), 0, height - 38, width, menu_font_.Get(), gray(0.72f, ease),
              DWRITE_TEXT_ALIGNMENT_CENTER);
 }

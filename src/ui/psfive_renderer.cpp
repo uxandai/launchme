@@ -56,7 +56,7 @@ void Renderer::drawPsfive() {
     // The hub (the focus on "Graj" / "…"): the row leaves upwards and fades, the focused cover
     // settles small at the top left corner; the logo and buttons stand context_->psfive_raise higher.
     const float hub = psfive_layout::hubEase(context_->psfive_corner);
-    const float opened = context_->psfive_details ? smoothFade(context_->psfive_details->progress) : 0.0f;
+    const float opened = context_->psfive_details ? std::clamp(context_->psfive_details->progress, 0.0f, 1.0f) : 0.0f;
     const auto placed = [&](size_t i) {
         GameCard card = cards[i];
         if (hub <= 0.001f) return card;
@@ -122,8 +122,8 @@ void Renderer::drawPsfive() {
     if (selected_ < cards.size()) drawCard(placed(selected_), selected_);
     if (context_->psfive_details && context_->psfive_details->viewer)
         drawShotViewer(context_->psfive_details->shot, context_->psfive_details->shots);
-    if (context_->psfive_details && context_->psfive_details->text_view && selected_ < cards.size())
-        drawPsfiveTextView(cards[selected_].game.name, context_->psfive_details->description);
+    if (context_->psfive_details && (context_->psfive_details->card_modal > 0 || context_->psfive_details->text_view) && selected_ < cards.size())
+        drawPsfiveCardModal(cards[selected_].game.name, *context_->psfive_details);
 }
 
 float Renderer::drawPsfiveBadge(const std::wstring& platform, float x, float center_y, float alpha, bool draw) {
@@ -212,51 +212,74 @@ void Renderer::drawPsfiveTopBar() {
     float x = tabs_left;
     const float available = (top_count > 0 ? topItem(0, width, with_clock).left : with_clock ? clock(width).left - clock_gap : width - bar_margin) - 48 - tabs_left;
     const float max_tab = tabs.empty() ? 0 : std::max(40.0f, (available - (tabs.size() - 1) * tab_gap) / tabs.size());
+    // Measure tab rectangles first so the gliding glass pill can animate smoothly across tabs.
+    std::vector<float> tab_x(tabs.size()), tab_w(tabs.size());
+    int bold_index = -1;
+    bool bold_focused = false;
     for (size_t i = 0; i < tabs.size() && psfive_tab_font_ && psfive_tab_idle_font_; ++i) {
         const bool shown = static_cast<int>(i) == context_->psfive_tab;
         const bool focused = static_cast<int>(i) == context_->psfive_tab_focus;
         const bool bold = context_->psfive_tab_focus >= 0 ? focused : shown;
-        auto* font = bold ? psfive_tab_font_.Get() : psfive_tab_idle_font_.Get();
         const wchar_t icon = i < context_->psfive_tab_glyphs.size() ? context_->psfive_tab_glyphs[i] : 0;
         const float w = icon ? 34.0f : std::min(max_tab, textAdvance(tabs[i], psfive_tab_font_.Get()));
+        tab_x[i] = x;
+        tab_w[i] = w;
         psfive_tab_rects_[i] = {x - 16, top_center - 25, x + w + 16, top_center + 25};
-        if (bold) {
-            // Same frosted glass pill (and focused cover outline) as drawCategoryStrip.
-            const auto pill_rect = D2D1::RectF(x - 16, top_center - 22, x + w + 16, top_center + 22);
-            const auto shape = D2D1::RoundedRect(pill_rect, 22, 22);
-            glassFill(glassPanel(shape, 12), D2D1::ColorF(0.16f, 0.17f, 0.19f, 0.78f), opacity);
-            if (focused) {
-                Microsoft::WRL::ComPtr<ID2D1RoundedRectangleGeometry> outline;
-                if (SUCCEEDED(factory_->CreateRoundedRectangleGeometry(shape, outline.GetAddressOf())))
-                    drawCoverOutline(outline.Get(), D2D1::ColorF(0.94f, 0.96f, 0.97f), opacity, true);
-            }
+        if (bold) { bold_index = static_cast<int>(i); bold_focused = focused; }
+        x += w + tab_gap;
+    }
+    if (bold_index >= 0) {
+        auto pill_rect = D2D1::RectF(tab_x[static_cast<size_t>(bold_index)] - 16, top_center - 22,
+                                     tab_x[static_cast<size_t>(bold_index)] + tab_w[static_cast<size_t>(bold_index)] + 16, top_center + 22);
+        if (context_->psfive_tab_glide) {
+            const auto& g = *context_->psfive_tab_glide;
+            pill_rect = D2D1::RectF(g.left, top_center - 22, g.right, top_center + 22);
         }
+        const auto shape = D2D1::RoundedRect(pill_rect, 22, 22);
+        glassFill(glassPanel(shape, 12), D2D1::ColorF(0.16f, 0.17f, 0.19f, 0.78f), opacity);
+        if (bold_focused) {
+            Microsoft::WRL::ComPtr<ID2D1RoundedRectangleGeometry> outline;
+            if (SUCCEEDED(factory_->CreateRoundedRectangleGeometry(shape, outline.GetAddressOf())))
+                drawCoverOutline(outline.Get(), D2D1::ColorF(0.94f, 0.96f, 0.97f), opacity, true);
+        }
+    }
+    for (size_t i = 0; i < tabs.size() && psfive_tab_font_ && psfive_tab_idle_font_; ++i) {
+        const bool bold = static_cast<int>(i) == bold_index;
+        auto* font = bold ? psfive_tab_font_.Get() : psfive_tab_idle_font_.Get();
+        const wchar_t icon = i < context_->psfive_tab_glyphs.size() ? context_->psfive_tab_glyphs[i] : 0;
+        const float tx = tab_x[i], w = tab_w[i];
         if (icon) { // Ikony zamiast nazw: the bold one in full, the others dimmed as the idle weight reads.
-            desktopGlyph(icon, x + w * 0.5f, top_center, 28.0f, gray(0.97f, opacity * (bold ? 1.0f : 0.62f)));
+            desktopGlyph(icon, tx + w * 0.5f, top_center, 28.0f, gray(0.97f, opacity * (bold ? 1.0f : 0.62f)));
         } else {
             const auto ink = gray(0.97f, opacity * (bold ? 1.0f : 0.66f));
             if (i == context_->psfive_visible_tabs && textAdvance(tabs[i], font) > w) {
                 // Keep the overflow affordance visible even when a long category name is clipped.
                 const float dots = textAdvance(L"...", font);
-                textLine(tabs[i].substr(0, tabs[i].size() - 3), x, top_center, w - dots, font, ink);
-                textLine(L"...", x + w - dots, top_center, dots + 4, font, ink);
-            } else textLine(tabs[i], x, top_center, w + 4, font, ink);
+                textLine(tabs[i].substr(0, tabs[i].size() - 3), tx, top_center, w - dots, font, ink);
+                textLine(L"...", tx + w - dots, top_center, dots + 4, font, ink);
+            } else textLine(tabs[i], tx, top_center, w + 4, font, ink);
         }
-        x += w + tab_gap;
     }
     if (with_clock && !context_->psfive_clock.empty() && psfive_clock_font_) {
         const auto r = clock(width);
         textLine(context_->psfive_clock, r.left, top_center, r.right - r.left, psfive_clock_font_.Get(), gray(0.96f, opacity), DWRITE_TEXT_ALIGNMENT_TRAILING);
     }
+    // Gliding white circle across Search & Settings icons.
+    if (context_->psfive_top >= 0) {
+        const float at = std::clamp(context_->psfive_top_glide.value_or(static_cast<float>(context_->psfive_top)), 0.0f, static_cast<float>(top_count - 1));
+        const auto r0 = topItem(0, width, with_clock), r1 = topItem(std::min(1, top_count - 1), width, with_clock);
+        const float cx = std::lerp((r0.left + r0.right) * 0.5f, (r1.left + r1.right) * 0.5f, at);
+        const float cy = (r0.top + r0.bottom) * 0.5f;
+        brush(buttonFill(opacity));
+        target_->FillEllipse(D2D1::Ellipse(D2D1::Point2F(cx, cy), icon_radius, icon_radius), solid_.Get());
+    }
     for (int i = 0; i < top_count; ++i) {
         const auto r = topItem(i, width, with_clock);
         const float cx = (r.left + r.right) * 0.5f, cy = (r.top + r.bottom) * 0.5f;
-        const bool focused = context_->psfive_top == i;
-        if (focused) {
-            brush(gray(0.95f, opacity));
-            target_->FillEllipse(D2D1::Ellipse(D2D1::Point2F(cx, cy), icon_radius, icon_radius), solid_.Get());
-        }
-        const auto ink = focused ? gray(0.06f, opacity) : gray(0.95f, opacity);
+        const float focus_weight = context_->psfive_top >= 0
+            ? std::clamp(1.0f - std::abs(static_cast<float>(i) - context_->psfive_top_glide.value_or(static_cast<float>(context_->psfive_top))), 0.0f, 1.0f)
+            : 0.0f;
+        const auto ink = buttonInk(focus_weight, true, opacity);
         desktopGlyph(i == top_search ? L'\xE721' : L'\xE713', cx, cy, 22.0f, ink); // Search, Settings (Segoe Fluent Icons).
     }
 }
@@ -306,14 +329,15 @@ void Renderer::drawPsfiveLogo(float lift) {
     if (selected_ >= cards_->size() || !isGame((*cards_)[selected_].game)) return;
     const float width = viewport_.width, bottom = psfive_layout::logoBottom(viewport_.height, lift, context_->psfive_raise, context_->psfive_summary_shown);
     const float left = psfive_layout::anchorX(context_->psfive_scale);
+    const float fade = smoothFade(detail_) * (1.0f - smoothFade(context_->quick_progress));
     if (auto box = cornerLogoRect(std::min(psfive_layout::logo_width, width * 0.4f), psfive_layout::logo_height, left, bottom)) {
         const float w = box->right - box->left;
-        drawCornerLogo(D2D1::RectF(left, box->top, left + w, box->bottom)); // Left-aligned instead of right.
+        const float shift = (1.0f - fade) * 8.0f;
+        drawCornerLogo(D2D1::RectF(left, box->top + shift, left + w, box->bottom + shift)); // Left-aligned instead of right.
         return;
     }
     const auto& logo = logos_[selected_];
     if (logo.bitmap || logo.decoding || context_->logo_pending) return; // Wait for the lookup and the decode.
-    const float fade = smoothFade(detail_) * (1.0f - smoothFade(context_->quick_progress));
     if (fade < 0.01f) return;
     text((*cards_)[selected_].game.name, left, bottom - 76 + (1.0f - fade) * 10.0f, std::min(width * 0.5f, width - left - 64), 76,
          hero_font_.Get(), gray(0.97f, fade));
@@ -396,8 +420,9 @@ void Renderer::drawPsfiveButtons(bool frost) {
             frostDraw(both.Get());
     }
     for (int i = 0; i < psfive_layout::action_count; ++i) {
-        // Grey over the blur (alone where effects are missing): light on a dark picture, darker on a bright one.
-        brush(D2D1::ColorF(0.25f, 0.255f, 0.27f, 0.56f));
+        // Respects ButtonIdle setting (neutral, tinted, dark) and enabled contrast.
+        const bool enabled = i != 0 || context_->primary_enabled;
+        brush(buttonIdleTint(false, enabled, 1.0f));
         target_->FillRoundedRectangle(pills[i], solid_.Get());
     }
     if (context_->psfive_action >= 0 && pill_alpha > 0.004f) {
@@ -415,8 +440,7 @@ void Renderer::drawPsfiveButtons(bool frost) {
         drawButtonFocus(box(r), pill_alpha);
     }
     const auto ink = [&](int i, bool enabled) {
-        if (!enabled) return gray(focus == i ? 0.42f : 0.56f);
-        return focus == i ? gray(0.05f) : gray(0.97f);
+        return buttonInk(focus == i ? 1.0f : 0.0f, enabled, 1.0f);
     };
     const auto play = psfive_layout::action(0, height, scale, lift, raise);
     // In place of the large "Pobieranie w Steam" label: a small status above a thin track.
