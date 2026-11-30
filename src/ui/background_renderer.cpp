@@ -149,7 +149,8 @@ void Renderer::drawBackground() {
     const auto screen = context_->screen;
     const bool home = screen == ScreenMode::shelves || screen == ScreenMode::platform_games;
     const bool menu_screen = screen == ScreenMode::settings || screen == ScreenMode::downloads || screen == ScreenMode::devices ||
-                             screen == ScreenMode::glance || screen == ScreenMode::companion || screen == ScreenMode::plugin_page;
+                             screen == ScreenMode::glance || screen == ScreenMode::companion || screen == ScreenMode::plugin_page ||
+                             screen == ScreenMode::screenshots;
     bool menu_wallpaper = false;
     // It waits while the focused game's own background is on its way (and an empty home for its library),
     // fading in and out instead of showing for the moment a background takes to load.
@@ -259,7 +260,7 @@ void Renderer::drawBackground() {
         drawVideo((search ? 0.5f : std::lerp(0.8f, 0.96f, full_screen_mix_)) * video);
         art = video_bitmap_ ? video : 0.0f;
     } else if (hero_shown_.bitmap && !menu_wallpaper && (context_->screen == ScreenMode::settings || context_->screen == ScreenMode::downloads || context_->screen == ScreenMode::devices || context_->screen == ScreenMode::glance ||
-                                     context_->screen == ScreenMode::companion)) {
+                                     context_->screen == ScreenMode::companion || context_->screen == ScreenMode::screenshots)) {
         const float alpha = hero_shown_.tone == HeroTone::logo ? 0.13f : hero_shown_.tone == HeroTone::dimmed ? 0.32f : 0.75f;
         drawWallpaper(hero_shown_.bitmap.Get(), alpha * hero_shown_.level * picture_share, 0, hero_shown_.focus);
     }

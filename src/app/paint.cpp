@@ -74,6 +74,8 @@ void Launcher::paint(bool overlay) {
     context.glance_hover = glance_hover_motion_.value;
     if (widget_spots.glance) context.glance_spot = *widget_spots.glance;
     context.glance = glanceOpen() ? &glance_ : nullptr;
+    context.screenshots = screenshotsOpen() ? &screenshots_.ui : nullptr;
+    context.screenshots_bar = settings_.screenshots_bar;
     context.theme_studio = theme_.open ? &theme_ : nullptr; if (theme_.open) context.hint_device = hintDevice();
     CompanionView companion_view; // Borrowed by the context until the frame is painted.
     if (settings_.companion) { companionView(companion_view); context.companion = &companion_view; }

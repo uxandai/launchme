@@ -245,6 +245,17 @@ void Launcher::settingsSetLevel(float level) {
     case Id::hud_size: settings_.hud_size = 50 + 10 * static_cast<int>(std::round(level * 5)); break; // 50..100 %, in tens.
     case Id::glow_level: settings_.glow_level = std::round(level * 20) / 10.0f; settingsChanged(); return; // Visual only.
     case Id::background_grid: settings_.background_grid = std::round(level * 20) / 20.0f; settingsChanged(); return;
+    case Id::trailer_volume: {
+        settings_.trailer_volume = std::round(level * 20) / 20.0f;
+        if (video_player_.active() && video_silent_ && settings_.trailer_sound) {
+            video_player_.setVolume(settings_.trailer_volume);
+            const bool audible = settings_.trailer_volume > 0.001f;
+            audio_.duckMusic(audible);
+            audio_.muteUiForVideo(audible);
+        }
+        settingsChanged();
+        return;
+    }
     default: return;
     }
     settingsChanged();
@@ -315,7 +326,7 @@ void Launcher::settingsAdjust(int amount) {
         const int steps = sizeSteps(row.id);
         const float range = steps ? steps - 1.0f : row.id == Id::music ? 40.0f : row.id == Id::opacity ? 98.0f : row.id == Id::ui_volume ? 20.0f :
                             row.id == Id::system_volume ? 50.0f :
-                            row.id == Id::glow_level || row.id == Id::background_grid || row.id == Id::glass || row.id == Id::psfive_dim ? 20.0f : 69.0f;
+                            row.id == Id::glow_level || row.id == Id::background_grid || row.id == Id::glass || row.id == Id::psfive_dim || row.id == Id::trailer_volume ? 20.0f : 69.0f;
         settingsSetLevel(row.level + amount / range);
     } else if (amount < 0) settings_state_.options = false;
     else if (!settings_rows_.empty() && settings_rows_[settings_state_.row()].control == Control::platform) settings_state_.editing = true;

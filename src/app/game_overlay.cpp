@@ -64,6 +64,7 @@ void Launcher::configureGameOverlay() {
     if (guide_hotkey_active_) { UnregisterHotKey(hwnd_, guide_hotkey); guide_hotkey_active_ = false; }
     next_guide_hotkey_retry_ = 0;
     updateGuideHotkey();
+    configureScreenshotHotkey();
 }
 
 bool Launcher::guideHotkeyWanted() const {
@@ -117,6 +118,7 @@ void Launcher::overlayKeyboard(WPARAM key, bool repeated, bool chord) {
 void Launcher::pollGuideInput() {
     if (closing_ || !guide_timer_active_) return;
     updateGuideHotkey();
+    updateScreenshotHotkey();
     controller();
     tickGameOverlay(GetTickCount64());
     updateHud();

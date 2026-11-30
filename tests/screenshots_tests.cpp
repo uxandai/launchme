@@ -1,0 +1,177 @@
+#include "../src/library/screenshots.hpp"
+#include "../src/library/steam_accounts.hpp"
+#include "../src/platform/user_config.hpp"
+
+#include <chrono>
+#include <cstdint>
+#include <filesystem>
+#include <fstream>
+#include <iostream>
+#include <string>
+#include <vector>
+
+namespace {
+
+bool writeBytes(const std::filesystem::path& file, const std::vector<uint8_t>& data) {
+    std::error_code ec;
+    std::filesystem::create_directories(file.parent_path(), ec);
+    std::ofstream out(file, std::ios::binary | std::ios::trunc);
+    if (!out) return false;
+    out.write(reinterpret_cast<const char*>(data.data()), static_cast<std::streamsize>(data.size()));
+    return out.good();
+}
+
+bool writeText(const std::filesystem::path& file, const std::string& text) {
+    std::vector<uint8_t> bytes(text.begin(), text.end());
+    return writeBytes(file, bytes);
+}
+
+// Minimal valid 1x1 PNG bytes for filesystem tests.
+std::vector<uint8_t> samplePng() {
+    return {
+        0x89, 'P', 'N', 'G', 0x0D, 0x0A, 0x1A, 0x0A, 0x00, 0x00, 0x00, 0x0D, 'I', 'H', 'D', 'R',
+        0x00, 0x00, 0x00, 0x01, 0x00, 0x00, 0x00, 0x01, 0x08, 0x06, 0x00, 0x00, 0x00, 0x1F, 0x15, 0xC4,
+        0x89, 0x00, 0x00, 0x00, 0x0D, 'I', 'D', 'A', 'T', 0x78, 0x9C, 0x63, 0xF8, 0xCF, 0xC0, 0xF0, 0x1F,
+        0x00, 0x05, 0x00, 0x01, 0xFF, 0x89, 0x99, 0x3D, 0x1D, 0x00, 0x00, 0x00, 0x00, 'I', 'E', 'N', 'D',
+        0xAE, 0x42, 0x60, 0x82
+    };
+}
+
+} // namespace
+
+int main() {
+    const auto stamp = std::to_string(std::chrono::steady_clock::now().time_since_epoch().count());
+    const auto root = std::filesystem::temp_directory_path() / ("launchme-screenshots-test-" + stamp);
+    struct Cleanup {
+        std::filesystem::path path;
+        ~Cleanup() { std::error_code ec; std::filesystem::remove_all(path, ec); }
+    } cleanup{root};
+
+    // 1. VDF parser: timestamps + shortcut names.
+    const std::string vdf = R"(
+"screenshots"
+{
+    "shortcutnames"
+    {
+        "1234567890"    "Hollow Knight"
+    }
+    "620"
+    {
+        "0"
+        {
+            "filename"  "620/screenshots/20250101120000_1.jpg"
+            "thumbnail" "620/screenshots/thumbnails/20250101120000_1.jpg"
+            "creation"  "1735732800"
+        }
+    }
+    "1234567890"
+    {
+        "0"
+        {
+            "filename"  "1234567890/screenshots/20250202153000_1.jpg"
+            "creation"  "1738510200"
+        }
+    }
+}
+)";
+    const auto parsed = screenshots::parseSteamScreenshotsVdf(vdf);
+    if (parsed.records.size() != 2) { std::cerr << "checkpoint 1\n"; return 1; }
+    if (parsed.shortcut_names.at("1234567890") != L"Hollow Knight") { std::cerr << "checkpoint 2\n"; return 2; }
+    const auto rec = parsed.records.find("620/20250101120000_1.jpg");
+    if (rec == parsed.records.end() || rec->second.creation != 1735732800ULL) { std::cerr << "checkpoint 3\n"; return 3; }
+
+    // 2. Steam directory scan with thumbnails and library matching.
+    const uint64_t steam_id = steam_accounts::steam_id_offset + 424242ULL;
+    const auto steam_root = root / "Steam";
+    const auto base_760 = steam_root / "userdata" / "424242" / "760";
+    if (!writeText(base_760 / "screenshots.vdf", vdf)) return 4;
+    if (!writeBytes(base_760 / "remote" / "620" / "screenshots" / "20250101120000_1.jpg", samplePng())) return 5;
+    if (!writeBytes(base_760 / "remote" / "620" / "screenshots" / "thumbnails" / "20250101120000_1.jpg", samplePng())) return 6;
+    if (!writeBytes(base_760 / "remote" / "1234567890" / "screenshots" / "20250202153000_1.jpg", samplePng())) return 7;
+
+    std::vector<screenshots::GameInfo> catalog = {
+        {"steam:620", 620, 0, L"Portal 2", GameSource::steam},
+        {"gog:1207658924", 0, 0, L"The Witcher 3: Wild Hunt", GameSource::gog},
+    };
+    const auto steam_entries = screenshots::scanSteam(steam_root, steam_id, catalog);
+    if (steam_entries.size() != 2) { std::cerr << "checkpoint 8\n"; return 8; }
+    bool found_portal = false, found_hk = false;
+    for (const auto& e : steam_entries) {
+        if (e.app_id == 620) {
+            found_portal = (e.game_name == L"Portal 2" && e.game_key == "steam:620" && !e.thumbnail.empty() && e.captured_at == 1735732800ULL);
+        } else if (e.game_name == L"Hollow Knight") {
+            found_hk = (e.captured_at == 1738510200ULL);
+        }
+    }
+    if (!found_portal || !found_hk) { std::cerr << "checkpoint 9\n"; return 9; }
+
+    // 3. Save captured bytes into custom folder + index persistence + scanAll newest-first order.
+    const auto own_folder = root / "MyShots";
+    const auto saved = screenshots::saveCapturedBytes(own_folder, catalog[1], samplePng(), L".png", 1920, 1080, 1750000000ULL);
+    if (!saved) { std::cerr << "checkpoint 10\n"; return 10; }
+    if (saved->game_name != L"The Witcher 3: Wild Hunt" || saved->width != 1920 || saved->height != 1080) { std::cerr << "checkpoint 11\n"; return 11; }
+    if (!std::filesystem::exists(saved->path)) { std::cerr << "checkpoint 12\n"; return 12; }
+
+    screenshots::ScanOptions opts;
+    opts.own_folder = own_folder;
+    opts.steam_root = steam_root;
+    opts.steam_account = steam_id;
+    opts.include_steam = true;
+    opts.games = catalog;
+    const auto all = screenshots::scanAll(opts);
+    if (all.size() != 3) { std::cerr << "checkpoint 13: got " << all.size() << "\n"; return 13; }
+    // Newest on top: Witcher 3 (1750000000) > Hollow Knight (1738510200) > Portal 2 (1735732800).
+    if (all[0].game_name != L"The Witcher 3: Wild Hunt" || all[1].game_name != L"Hollow Knight" || all[2].game_name != L"Portal 2") {
+        std::cerr << "checkpoint 14\n";
+        return 14;
+    }
+
+    // 4. Group by game (newest game first vs alphabetical).
+    const auto groups_recent = screenshots::groupByGame(all, false);
+    if (groups_recent.size() != 3 || groups_recent[0].name != L"The Witcher 3: Wild Hunt") { std::cerr << "checkpoint 15\n"; return 15; }
+    const auto groups_alpha = screenshots::groupByGame(all, true);
+    if (groups_alpha.size() != 3 || groups_alpha[0].name != L"Hollow Knight") { std::cerr << "checkpoint 16\n"; return 16; }
+
+    // 5. Timestamp formatting.
+    const auto formatted = screenshots::formatTimestamp(1750000000ULL);
+    if (formatted.size() != 16 || formatted[4] != L'-' || formatted[10] != L' ' || formatted[13] != L':') {
+        std::cerr << "checkpoint 17\n";
+        return 17;
+    }
+
+    // 6. Removal deletes file and updates index cleanly.
+    if (!screenshots::removeEntry(*saved, own_folder, false)) { std::cerr << "checkpoint 18\n"; return 18; }
+    if (std::filesystem::exists(saved->path)) { std::cerr << "checkpoint 19\n"; return 19; }
+    const auto after_delete = screenshots::scanOwnFolder(own_folder, catalog);
+    if (!after_delete.empty()) { std::cerr << "checkpoint 20\n"; return 20; }
+
+    // 7. AppSettings round-trip for screenshot gallery and custom shortcuts.
+    AppSettings s;
+    s.screenshots_folder = own_folder;
+    s.screenshots_steam = false;
+    s.screenshots_tile = true;
+    s.screenshots_bar = false;
+    s.screenshots_jpeg = true;
+    s.screenshots_outside_games = false;
+    s.screenshot_key = AppSettings::ScreenshotKey::ctrl_shift_s;
+    s.screenshot_pad = AppSettings::ScreenshotPad::view_rb;
+    s.screenshot_custom_vk = 0x53;
+    s.screenshot_custom_mods = 3;
+    s.screenshot_custom_pad = 0x0600;
+    s.screenshot_custom_pad_lt = true;
+    const auto ini = root / "settings.ini";
+    if (!saveAppSettings(s, ini)) { std::cerr << "checkpoint 21\n"; return 21; }
+    const auto loaded = loadAppSettings(ini);
+    if (loaded.screenshots_folder != own_folder || loaded.screenshots_steam || !loaded.screenshots_tile ||
+        loaded.screenshots_bar || !loaded.screenshots_jpeg || loaded.screenshots_outside_games ||
+        loaded.screenshot_key != AppSettings::ScreenshotKey::ctrl_shift_s ||
+        loaded.screenshot_pad != AppSettings::ScreenshotPad::view_rb ||
+        loaded.screenshot_custom_vk != 0x53 || loaded.screenshot_custom_mods != 3 ||
+        loaded.screenshot_custom_pad != 0x0600 || !loaded.screenshot_custom_pad_lt) {
+        std::cerr << "checkpoint 22\n";
+        return 22;
+    }
+
+    std::cout << "Screenshot gallery scanner, VDF parser, sorting, deletion and settings tests passed\n";
+    return 0;
+}

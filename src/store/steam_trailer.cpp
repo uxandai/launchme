@@ -147,18 +147,131 @@ std::vector<std::wstring> dashVideoSegments(std::string_view mpd, std::wstring_v
     return urls;
 }
 
+std::vector<std::wstring> dashAudioSegments(std::string_view mpd, std::wstring_view mpd_url,
+                                            double start_seconds, double clip_seconds) {
+    std::wstring base(mpd_url.substr(0, mpd_url.find(L'?')));
+    base = base.substr(0, base.rfind(L'/') + 1);
+    const auto mpd_pos = mpd.find("<MPD");
+    if (mpd_pos == std::string_view::npos) return {};
+    const double total = seconds(attribute(mpd.substr(0, mpd.find('>', mpd_pos)), "mediaPresentationDuration"));
+    std::string chosen_id, chosen_template;
+    long long chosen_bw = -1;
+    for (size_t at = mpd.find("<AdaptationSet"); at != std::string_view::npos; at = mpd.find("<AdaptationSet", at + 1)) {
+        const auto end = mpd.find("</AdaptationSet>", at);
+        if (end == std::string_view::npos) break;
+        const auto set = mpd.substr(at, end - at);
+        const auto set_head = set.substr(0, set.find('>'));
+        const auto ctype = attribute(set_head, "contentType");
+        const auto mime = attribute(set_head, "mimeType");
+        if (ctype != "audio" && !mime.starts_with("audio/")) continue;
+        // An AdaptationSet may put SegmentTemplate on itself rather than inside each Representation.
+        std::string set_template;
+        const auto rep0 = set.find("<Representation");
+        if (const auto seg = set.find("<SegmentTemplate"); seg != std::string_view::npos && (rep0 == std::string_view::npos || seg < rep0)) {
+            set_template = std::string(set.substr(seg, set.find('>', seg) - seg));
+        }
+        for (size_t r = set.find("<Representation"); r != std::string_view::npos; r = set.find("<Representation", r + 1)) {
+            const auto close = set.find("</Representation>", r);
+            const auto block = set.substr(r, close == std::string_view::npos ? std::string_view::npos : close - r);
+            const auto head = block.substr(0, block.find('>'));
+            const long long bw = integer(attribute(head, "bandwidth"));
+            if (!chosen_id.empty() && bw <= chosen_bw) continue;
+            std::string tmpl = set_template;
+            if (const auto segment = block.find("<SegmentTemplate"); segment != std::string_view::npos) {
+                tmpl = std::string(block.substr(segment, block.find('>', segment) - segment));
+            }
+            if (tmpl.empty()) continue;
+            chosen_id = attribute(head, "id");
+            chosen_template = std::move(tmpl);
+            chosen_bw = bw;
+        }
+    }
+    if (chosen_id.empty() || total <= 0) return {};
+    const auto timescale = std::max<long long>(1, integer(attribute(chosen_template, "timescale")));
+    const auto duration = integer(attribute(chosen_template, "duration"));
+    const auto first = std::max<long long>(1, integer(attribute(chosen_template, "startNumber")));
+    const auto init = attribute(chosen_template, "initialization"), media = attribute(chosen_template, "media");
+    if (duration <= 0 || init.empty() || media.empty()) return {};
+    const auto count = static_cast<long long>(std::ceil(total * timescale / duration));
+    if (count <= 0 || count > 2000) return {};
+    const double segment = static_cast<double>(duration) / timescale;
+    const auto wanted = std::max<long long>(1, static_cast<long long>(std::ceil(clip_seconds / segment)));
+    auto skip = static_cast<long long>(std::floor(start_seconds / segment));
+    if (skip + wanted > count) skip = std::max<long long>(0, count - wanted);
+    const auto last = std::min(count, skip + wanted);
+    std::vector<std::wstring> urls{base + text_encoding::wide(expand(init, chosen_id, 0))};
+    for (long long number = first + skip; number < first + last; ++number) urls.push_back(base + text_encoding::wide(expand(media, chosen_id, number)));
+    for (const auto& url : urls) if (!url.starts_with(L"https://") || url.find_first_of(L" \r\n\"<>") != std::wstring::npos) return {};
+    return urls;
+}
+
 namespace {
 uint32_t be32(const uint8_t* at) { return uint32_t(at[0]) << 24 | uint32_t(at[1]) << 16 | uint32_t(at[2]) << 8 | at[3]; }
 uint64_t be64(const uint8_t* at) { return uint64_t(be32(at)) << 32 | be32(at + 4); }
 void put32(uint8_t* at, uint32_t value) { for (int i = 0; i < 4; ++i) at[i] = static_cast<uint8_t>(value >> (24 - 8 * i)); }
 void put64(uint8_t* at, uint64_t value) { put32(at, static_cast<uint32_t>(value >> 32)); put32(at + 4, static_cast<uint32_t>(value)); }
-// Every tfdt inside moof/traf: its baseMediaDecodeTime (v0 32-bit, v1 64-bit).
-bool rebaseBoxes(uint8_t* data, size_t size, std::optional<uint64_t>& origin, int depth) {
+
+std::span<const uint8_t> findBox(std::span<const uint8_t> data, std::string_view wanted) {
+    for (size_t at = 0; at + 8 <= data.size();) {
+        const uint32_t length = be32(data.data() + at);
+        if (length < 8 || at + length > data.size()) return {};
+        if (std::string_view(reinterpret_cast<const char*>(data.data() + at + 4), 4) == wanted)
+            return data.subspan(at, length);
+        at += length;
+    }
+    return {};
+}
+
+std::vector<uint8_t> makeBox(std::string_view type, const std::vector<uint8_t>& payload) {
+    std::vector<uint8_t> out(8 + payload.size());
+    put32(out.data(), static_cast<uint32_t>(out.size()));
+    std::memcpy(out.data() + 4, type.data(), 4);
+    if (!payload.empty()) std::memcpy(out.data() + 8, payload.data(), payload.size());
+    return out;
+}
+
+bool rewriteTrackIdInTrak(std::vector<uint8_t>& trak, uint32_t track_id) {
+    if (trak.size() < 8) return false;
+    for (size_t at = 8; at + 8 <= trak.size();) {
+        const uint32_t length = be32(trak.data() + at);
+        if (length < 8 || at + length > trak.size()) return false;
+        if (std::string_view(reinterpret_cast<const char*>(trak.data() + at + 4), 4) == "tkhd") {
+            const uint8_t version = trak[at + 8];
+            const size_t id_off = version == 1 ? 28 : 20;
+            if (length < id_off + 4) return false;
+            put32(trak.data() + at + id_off, track_id);
+            return true;
+        }
+        at += length;
+    }
+    return false;
+}
+
+bool rewriteTrackIdInTrex(std::vector<uint8_t>& trex, uint32_t track_id) {
+    if (trex.size() < 16) return false;
+    put32(trex.data() + 12, track_id);
+    return true;
+}
+
+bool rewriteMvhdNextTrackId(std::vector<uint8_t>& mvhd, uint32_t next_id) {
+    if (mvhd.size() < 108) return false;
+    const uint8_t version = mvhd[8];
+    const size_t off = version == 1 ? 116 : 104;
+    if (mvhd.size() < off + 4) return false;
+    put32(mvhd.data() + off, next_id);
+    return true;
+}
+
+// Every tfdt/tfhd inside moof/traf: rebase baseMediaDecodeTime and optionally rewrite track_ID.
+bool rebaseBoxes(uint8_t* data, size_t size, std::optional<uint64_t>& origin, uint32_t track_id, int depth) {
     for (size_t at = 0; at + 8 <= size;) {
         const uint32_t length = be32(data + at);
         if (length < 8 || at + length > size || depth > 4) return false;
         const std::string_view type(reinterpret_cast<const char*>(data + at + 4), 4);
-        if (type == "traf" && !rebaseBoxes(data + at + 8, length - 8, origin, depth + 1)) return false;
+        if (type == "traf" && !rebaseBoxes(data + at + 8, length - 8, origin, track_id, depth + 1)) return false;
+        if (type == "tfhd" && track_id != 0 && length >= 16) {
+            put32(data + at + 12, track_id);
+        }
         if (type == "tfdt" && length >= 16) {
             const bool wide = data[at + 8] == 1;
             if (wide && length < 20) return false;
@@ -173,7 +286,53 @@ bool rebaseBoxes(uint8_t* data, size_t size, std::optional<uint64_t>& origin, in
 }
 }
 
-std::vector<uint8_t> rebaseDashSegment(std::span<const uint8_t> segment, std::optional<uint64_t>& origin) {
+std::vector<uint8_t> mergeDashInitSegments(std::span<const uint8_t> video_init, std::span<const uint8_t> audio_init) {
+    const auto ftyp = findBox(video_init, "ftyp");
+    const auto v_moov = findBox(video_init, "moov");
+    const auto a_moov = findBox(audio_init, "moov");
+    if (ftyp.empty() || v_moov.size() < 16 || a_moov.size() < 16) return {};
+    const auto v_body = v_moov.subspan(8);
+    const auto a_body = a_moov.subspan(8);
+    const auto mvhd_span = findBox(v_body, "mvhd");
+    const auto v_trak_span = findBox(v_body, "trak");
+    const auto a_trak_span = findBox(a_body, "trak");
+    const auto v_mvex = findBox(v_body, "mvex");
+    const auto a_mvex = findBox(a_body, "mvex");
+    if (mvhd_span.empty() || v_trak_span.empty() || a_trak_span.empty() || v_mvex.size() < 16 || a_mvex.size() < 16) return {};
+    const auto v_trex_span = findBox(v_mvex.subspan(8), "trex");
+    const auto a_trex_span = findBox(a_mvex.subspan(8), "trex");
+    if (v_trex_span.empty() || a_trex_span.empty()) return {};
+
+    std::vector<uint8_t> mvhd(mvhd_span.begin(), mvhd_span.end());
+    std::vector<uint8_t> v_trak(v_trak_span.begin(), v_trak_span.end());
+    std::vector<uint8_t> a_trak(a_trak_span.begin(), a_trak_span.end());
+    std::vector<uint8_t> v_trex(v_trex_span.begin(), v_trex_span.end());
+    std::vector<uint8_t> a_trex(a_trex_span.begin(), a_trex_span.end());
+
+    if (!rewriteMvhdNextTrackId(mvhd, 3) ||
+        !rewriteTrackIdInTrak(v_trak, 1) || !rewriteTrackIdInTrak(a_trak, 2) ||
+        !rewriteTrackIdInTrex(v_trex, 1) || !rewriteTrackIdInTrex(a_trex, 2)) return {};
+
+    std::vector<uint8_t> mvex_payload;
+    mvex_payload.insert(mvex_payload.end(), v_trex.begin(), v_trex.end());
+    mvex_payload.insert(mvex_payload.end(), a_trex.begin(), a_trex.end());
+    const auto mvex = makeBox("mvex", mvex_payload);
+
+    std::vector<uint8_t> moov_payload;
+    moov_payload.insert(moov_payload.end(), mvhd.begin(), mvhd.end());
+    moov_payload.insert(moov_payload.end(), v_trak.begin(), v_trak.end());
+    moov_payload.insert(moov_payload.end(), a_trak.begin(), a_trak.end());
+    moov_payload.insert(moov_payload.end(), mvex.begin(), mvex.end());
+    const auto moov = makeBox("moov", moov_payload);
+
+    std::vector<uint8_t> merged;
+    merged.reserve(ftyp.size() + moov.size());
+    merged.insert(merged.end(), ftyp.begin(), ftyp.end());
+    merged.insert(merged.end(), moov.begin(), moov.end());
+    return merged;
+}
+
+std::vector<uint8_t> rebaseDashSegment(std::span<const uint8_t> segment, std::optional<uint64_t>& origin, uint32_t track_id) {
     std::vector<uint8_t> result;
     for (size_t at = 0; at + 8 <= segment.size();) {
         const uint32_t length = be32(segment.data() + at);
@@ -182,7 +341,7 @@ std::vector<uint8_t> rebaseDashSegment(std::span<const uint8_t> segment, std::op
         if (type == "moof" || type == "mdat") {
             const auto start = result.size();
             result.insert(result.end(), segment.begin() + at, segment.begin() + at + length);
-            if (type == "moof" && !rebaseBoxes(result.data() + start + 8, length - 8, origin, 0)) return {};
+            if (type == "moof" && !rebaseBoxes(result.data() + start + 8, length - 8, origin, track_id, 0)) return {};
         }
         at += length;
     }
@@ -224,10 +383,10 @@ void trimTrailers(const std::filesystem::path& videos, uint64_t limit_bytes) {
 }
 
 std::filesystem::path steamTrailerFile(uint32_t app_id, const std::filesystem::path& config_root, const std::filesystem::path& folder,
-                                       uint64_t limit_bytes, const TrailerDownload& download) {
+                                       uint64_t limit_bytes, const TrailerDownload& download, bool with_audio) {
     if (!app_id || folder.empty()) return {};
     const auto videos = folder / L"steam" / L"videos";
-    const auto target = videos / (std::to_wstring(app_id) + L".clip.mp4");
+    const auto target = videos / (std::to_wstring(app_id) + (with_audio ? L".audio.clip.mp4" : L".clip.mp4"));
     std::error_code ec;
     std::filesystem::remove(videos / (std::to_wstring(app_id) + L".mp4"), ec); // A whole trailer from before the clips.
     if (std::filesystem::is_regular_file(target, ec) && std::filesystem::file_size(target, ec) > 1024) {
@@ -265,26 +424,64 @@ std::filesystem::path steamTrailerFile(uint32_t app_id, const std::filesystem::p
     if (!url.empty()) response = download ? download(url, target)
                                           : httpDownloadFile(url, L"Accept: video/mp4\r\n", target, 160 * 1024 * 1024, 5 * 60 * 1000, false);
     else {
-        // DASH: the video track's segments joined into one fragmented MP4 (init segment first).
+        // DASH: video track (and audio track when with_audio is enabled) joined into one fragmented MP4.
         const auto manifest = httpGet(dash, L"Accept: application/dash+xml\r\n", 1024 * 1024);
-        const auto segments = manifest.status == 200 ?
-            dashVideoSegments(std::string_view(reinterpret_cast<const char*>(manifest.body.data()), manifest.body.size()), dash) : std::vector<std::wstring>{};
+        const std::string_view mpd_text = manifest.status == 200
+            ? std::string_view(reinterpret_cast<const char*>(manifest.body.data()), manifest.body.size())
+            : std::string_view{};
+        const auto video_segments = !mpd_text.empty() ? dashVideoSegments(mpd_text, dash) : std::vector<std::wstring>{};
+        const auto audio_segments = (!mpd_text.empty() && with_audio) ? dashAudioSegments(mpd_text, dash) : std::vector<std::wstring>{};
+        const auto fetchSeg = [&](const std::wstring& seg_url) {
+            return download ? download(seg_url, {}) : httpGet(seg_url, L"Accept: video/mp4\r\n", 16 * 1024 * 1024);
+        };
         auto part = target; part += L".part";
         std::filesystem::create_directories(target.parent_path(), ec);
         std::ofstream output(part, std::ios::binary | std::ios::trunc);
-        size_t written = 0, index = 0;
-        bool complete = segments.size() > 1 && output.is_open();
-        std::optional<uint64_t> origin;
-        for (const auto& segment : segments) {
-            auto piece = download ? download(segment, {}) : httpGet(segment, L"Accept: video/mp4\r\n", 16 * 1024 * 1024);
-            // The last segment the duration promises may not exist: a 404 after the first ones ends the file.
-            if (piece.status == 404 && index > 1) break;
-            if (piece.status != 200 || piece.body.empty() || (written += piece.body.size()) > 64 * 1024 * 1024) { complete = false; break; }
-            // The init segment as it is; media segments moved to start at 0, or the clip would wait for its time.
-            if (index) piece.body = rebaseDashSegment(piece.body, origin);
-            if (piece.body.empty()) { complete = false; break; }
-            output.write(reinterpret_cast<const char*>(piece.body.data()), static_cast<std::streamsize>(piece.body.size()));
-            ++index;
+        size_t written = 0;
+        bool complete = video_segments.size() > 1 && output.is_open();
+        bool mux_audio = false;
+        if (complete) {
+            auto v_init = fetchSeg(video_segments[0]);
+            if (v_init.status != 200 || v_init.body.empty()) {
+                complete = false;
+            } else if (audio_segments.size() > 1) {
+                auto a_init = fetchSeg(audio_segments[0]);
+                auto merged = (a_init.status == 200 && !a_init.body.empty())
+                                  ? mergeDashInitSegments(v_init.body, a_init.body)
+                                  : std::vector<uint8_t>{};
+                if (!merged.empty()) {
+                    mux_audio = true;
+                    written += merged.size();
+                    output.write(reinterpret_cast<const char*>(merged.data()), static_cast<std::streamsize>(merged.size()));
+                } else {
+                    written += v_init.body.size();
+                    output.write(reinterpret_cast<const char*>(v_init.body.data()), static_cast<std::streamsize>(v_init.body.size()));
+                }
+            } else {
+                written += v_init.body.size();
+                output.write(reinterpret_cast<const char*>(v_init.body.data()), static_cast<std::streamsize>(v_init.body.size()));
+            }
+        }
+        std::optional<uint64_t> v_origin, a_origin;
+        bool audio_done = !mux_audio;
+        const size_t steps = mux_audio ? std::max(video_segments.size(), audio_segments.size()) : video_segments.size();
+        for (size_t i = 1; complete && i < steps; ++i) {
+            if (i < video_segments.size()) {
+                auto piece = fetchSeg(video_segments[i]);
+                if (piece.status == 404 && i > 1) break;
+                if (piece.status != 200 || piece.body.empty() || (written += piece.body.size()) > 64 * 1024 * 1024) { complete = false; break; }
+                piece.body = rebaseDashSegment(piece.body, v_origin, mux_audio ? 1u : 0u);
+                if (piece.body.empty()) { complete = false; break; }
+                output.write(reinterpret_cast<const char*>(piece.body.data()), static_cast<std::streamsize>(piece.body.size()));
+            }
+            if (!audio_done && i < audio_segments.size()) {
+                auto piece = fetchSeg(audio_segments[i]);
+                if (piece.status == 404 && i > 1) { audio_done = true; continue; }
+                if (piece.status != 200 || piece.body.empty() || (written += piece.body.size()) > 64 * 1024 * 1024) { audio_done = true; continue; }
+                piece.body = rebaseDashSegment(piece.body, a_origin, 2u);
+                if (piece.body.empty()) { audio_done = true; continue; }
+                output.write(reinterpret_cast<const char*>(piece.body.data()), static_cast<std::streamsize>(piece.body.size()));
+            }
         }
         output.close();
         complete = complete && !output.fail() && atomic_file::replace(part, target);

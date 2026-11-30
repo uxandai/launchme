@@ -162,6 +162,8 @@ void Launcher::themeBuildOptions() {
         cards(Id::home_tiles, Look::place, L"Kafle Wszystkie, Glance, Tarot i Towarzyszka", static_cast<int>(s.home_tiles),
               {{tr(placeName(0))}, {tr(placeName(1))}, {tr(placeName(2))}});
         toggle(Id::add_game_tile, L"Kafel „Dodaj grę”", s.add_game_tile);
+        toggle(Id::screenshots_tile, L"Kafel „Zrzuty ekranu”", s.screenshots_tile);
+        toggle(Id::screenshots_bar, L"Zrzuty ekranu na dolnym pasku", s.screenshots_bar);
         break;
     }
     case theme_ui::Tab::wallpaper:
@@ -467,7 +469,7 @@ int Launcher::themeWantedExample() const {
     if (state.bar || state.row < 0 || state.row >= static_cast<int>(state.options.size())) return state.current() == theme_ui::Tab::fonts ? 2 : 0;
     const auto id = state.options[static_cast<size_t>(state.row)].id;
     if (id == Id::shelves_category_all || id == Id::flix_category_all) return 1;
-    if (id == Id::home_tiles || id == Id::add_game_tile) return 3;
+    if (id == Id::home_tiles || id == Id::add_game_tile || id == Id::screenshots_tile) return 3;
     return state.current() == theme_ui::Tab::fonts ? 2 : 0;
 }
 

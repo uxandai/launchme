@@ -124,7 +124,7 @@ void Launcher::onCover(std::unique_ptr<CoverMessage> cover) {
     if (cover->kind == CoverMessage::Kind::cover) {
         if (game_switcher_ && std::any_of(switcher_games_.begin(), switcher_games_.end(), [&](const Game& game) { return gameKey(game) == cover->key; }))
             invalidateGameOverlay(); // Przełącz grę: the row's cover replaces its initial.
-        tarotArtArrived(cover->key, cover->kind, asset.cover); profileArtArrived(cover->key, cover->kind, asset.cover);
+        tarotArtArrived(cover->key, cover->kind, asset.cover); profileArtArrived(cover->key, cover->kind, asset.cover); screenshotsArtArrived(cover->key, cover->kind, asset.cover);
         desktopRecentArtArrived(cover->key, cover->kind, asset.cover, asset.focus); // Ostatnio grane.
     }
     if (friends_open_ && plugin_drawer_active_ && cover->kind == CoverMessage::Kind::cover) requestPluginPageArt();

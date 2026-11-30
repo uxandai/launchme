@@ -169,6 +169,7 @@ public:
     static int aureliaIntegration(HWND window);
     static int amazonGames(HWND window);
     static int transferSettings(HWND window);
+    static int screenshots(HWND window);
     static int xboxAccount(HWND window);
     static int xboxGamePass(HWND window);
     static int versionMerge(HWND window);
@@ -2479,6 +2480,7 @@ int LauncherUiTest::language(HWND window) {
 #include "render_layering_ui_cases.hpp"
 #include "modal_layers_ui_cases.hpp"
 #include "transfer_ui_cases.hpp"
+#include "screenshots_ui_cases.hpp"
 
 int main(int argc, char** argv) {
     SetProcessDpiAwarenessContext(DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2);
@@ -2993,6 +2995,15 @@ int main(int argc, char** argv) {
         CoUninitialize();
         if (code) std::cerr << "DRM-free/artwork regression failed at checkpoint " << code << '\n';
         else std::cout << "DRM-free library, artwork search, square/background crop and Back routing passed\n";
+        return code;
+    }
+    if (argc == 2 && std::string_view(argv[1]) == "--screenshots") {
+        std::filesystem::create_directories(root);
+        const auto code = window ? LauncherUiTest::screenshots(window) : 99;
+        if (window) DestroyWindow(window);
+        CoUninitialize();
+        if (code) std::cerr << "Screenshots UI regression failed at checkpoint " << code << '\n';
+        else std::cout << "Screenshot gallery TV tile, bottom bar, Desktop sidebar, capture, lightbox and deletion passed\n";
         return code;
     }
     auto code = window ? (profiling ? LauncherUiTest::profile(window, std::clamp(_wtoi(duration), 3, 120)) : LauncherUiTest::run(window)) : 99;

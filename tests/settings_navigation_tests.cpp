@@ -73,11 +73,14 @@ int main() {
         quick_menu::action(1, false) != quick_menu::Action::library ||
         quick_menu::action(2, true) != quick_menu::Action::store ||
         quick_menu::action(3, true) != quick_menu::Action::downloads || // After the plugins' pages.
+        quick_menu::action(4, true) != quick_menu::Action::screenshots ||
         quick_menu::action(2, false) != quick_menu::Action::downloads ||
-        quick_menu::action(3, false) != quick_menu::Action::controllers ||
-        quick_menu::action(4, false) != quick_menu::Action::audio ||
-        quick_menu::action(5, false) != quick_menu::Action::widgets ||
-        quick_menu::action(6, false) != quick_menu::Action::settings ||
+        quick_menu::action(3, false) != quick_menu::Action::screenshots ||
+        quick_menu::action(4, false) != quick_menu::Action::controllers ||
+        quick_menu::action(5, false) != quick_menu::Action::audio ||
+        quick_menu::action(6, false) != quick_menu::Action::widgets ||
+        quick_menu::action(7, false) != quick_menu::Action::settings ||
+        quick_menu::action(3, false, false, false) != quick_menu::Action::controllers ||
         quick_menu::action(quick_menu::count(true) - 1, true) != quick_menu::Action::power) return 8;
     const auto [first, end] = grid_layout::visibleRange(100, 1600, 900, 2000);
     if (first <= 28 || end <= first || end > 100) return 9;

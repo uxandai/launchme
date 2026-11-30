@@ -21,6 +21,7 @@ void Launcher::enterDown(bool repeated) {
     if (repeated || pending_launch_) return;
     if (friends_open_) { if (!dashboardPress(1, true, GetTickCount64())) friendsAccept(); return; } // The drawer overlays every screen.
     if (glanceOpen()) { glanceAccept(); return; }
+    if (screenshotsOpen()) { screenshotsAccept(); return; }
     if (companionOpen()) { companionAccept(); return; }
     if (screen_ == ScreenMode::plugin_page) { pluginPageAccept(); return; }
     if (downloadsOpen()) { downloadsAccept(); return; }
@@ -107,6 +108,7 @@ void Launcher::accept() {
 
 void Launcher::launch() {
     if (glanceOpen() && !friends_open_) { glanceAccept(); return; }
+    if (screenshotsOpen() && !friends_open_) { screenshotsAccept(); return; }
     if (companionOpen() && !friends_open_) { companionAccept(); return; }
     if (libraryDialogOpen()) { collectionDialogAccept(); return; }
     if (menu_open_ && screen_ == ScreenMode::details) { menuAccept(); return; }
@@ -162,6 +164,7 @@ void Launcher::launch() {
     // Kafle Wszystkie, Glance…: Tarot and Dodaj grę as tiles of the first row.
     if (active.kind == GameKind::tarot) { openTarot(); return; }
     if (active.kind == GameKind::add) { openCustomEditor({}); return; }
+    if (active.kind == GameKind::screenshots) { openScreenshots(); return; }
     // XMB collection/console tiles open their column below instead of a separate screen.
     if (xmbActive() && selected_ < xmb_top_.size() && xmbColumn(active)) { xmbVertical(1); return; }
     if (active.kind == GameKind::category && (flixActive() || shelfAllTile() || psfiveActive())) { openCategoryLibrary(active.source_id); return; }

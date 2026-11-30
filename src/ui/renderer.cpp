@@ -526,6 +526,7 @@ void Renderer::paint(const std::vector<GameCard>& cards, size_t selected, bool s
         else if (context.desktop_sheet && context.screen == ScreenMode::artwork) drawDesktopArtwork();
         else if (context.desktop_sheet && context.screen == ScreenMode::downloads) drawDesktopDownloadsPage();
         else if (context.desktop_sheet && context.screen == ScreenMode::glance) drawDesktopGlance();
+        else if (context.desktop_sheet && context.screen == ScreenMode::screenshots) drawDesktopScreenshots();
         else if (context.desktop_sheet && context.screen == ScreenMode::store) drawDesktopStore();
         else if (context.desktop_sheet && context.screen == ScreenMode::plugin_page) drawDesktopStorePage();
         else if (context.desktop_embed) drawDesktopEmbedded();
@@ -533,6 +534,7 @@ void Renderer::paint(const std::vector<GameCard>& cards, size_t selected, bool s
         else if (context.screen == ScreenMode::plugin_page) drawPluginPage();
         else if (context.screen == ScreenMode::downloads) drawDownloads();
         else if (context.screen == ScreenMode::glance) drawGlance();
+        else if (context.screen == ScreenMode::screenshots) drawScreenshots();
         else if (context.screen == ScreenMode::companion) drawCompanion();
         else if (context.screen == ScreenMode::artwork) drawArtworkBrowser();
         else if (context.screen == ScreenMode::details) { drawDetails(); if (context.achievements) drawAchievements(); }
@@ -998,12 +1000,13 @@ Renderer::TextureStats Renderer::textureStats() const {
             ++stats.bitmaps; stats.bytes += static_cast<size_t>(relief.width) * relief.height * 4;
         }
     };
-    for (const auto* list : {&covers_, &logos_, &heroes_, &posters_, &discs_, &plugin_thumbnails_, &glance_thumbnails_, &tarot_images_, &profile_images_,
+    for (const auto* list : {&covers_, &logos_, &heroes_, &posters_, &discs_, &plugin_thumbnails_, &glance_thumbnails_, &screenshot_thumbs_, &screenshot_group_covers_, &tarot_images_, &profile_images_,
                              &psfive_shots_, &psfive_similar_, &desktop_recent_, &find_thumbs_, &band_covers_, &switcher_covers_})
         for (const auto& cover : *list) count(cover);
     count(wallpaper_);
     count(meta_poster_);
     count(psfive_shot_full_);
+    count(screenshot_full_);
     count(case_back_);
     count(case_side_);
     for (const auto& page : manual_pages_) count(page);

@@ -72,6 +72,7 @@ std::wstring Launcher::settingsPageTitle(const settings_ui::PageFrame* frame) co
     case Page::settings_search: return tr(L"Szukaj w ustawieniach");
     case Page::appearance_all: return tr(L"Wszystkie opcje wyglądu");
     case Page::videos: return tr(L"Filmy w tle");
+    case Page::screenshots: return tr(L"Zrzuty ekranu");
     case Page::service_keys: return tr(L"Klucze usług");
     case Page::sounds: return tr(L"Dźwięki interfejsu");
     case Page::screensaver: return tr(L"Wygaszacz ekranu");
@@ -479,6 +480,10 @@ void Launcher::buildSettingsRows() {
                   home_tile_places, static_cast<int>(settings_.home_tiles));
         add({Id::add_game_tile, Control::toggle, tr(L"Kafel „Dodaj grę”"),
             tr(L"Kafel z plusem w pierwszym rzędzie: dodasz grę spoza sklepów prosto z trybu TV."), {}, settings_.add_game_tile});
+        add({Id::screenshots_tile, Control::toggle, tr(L"Kafel „Zrzuty ekranu”"),
+            tr(L"Kafel galerii zrzutów ekranu w pierwszym rzędzie trybu TV."), {}, settings_.screenshots_tile});
+        add({Id::screenshots_bar, Control::toggle, tr(L"Zrzuty ekranu na dolnym pasku"),
+            tr(L"Ikona galerii zrzutów na dolnym pasku trybu TV (obok kontrolerów i dźwięku)."), {}, settings_.screenshots_bar});
         section(tr(L"Wygląd"));
         if (!desktop_mode_) add({Id::wallpaper_pick, Control::action, tr(L"Tapeta"), wallpaperDescription(), wallpaperLabel()});
         accentRow(Id::ui_accent, tr(L"Kolor akcentu interfejsu"), tr(L"Przełączniki, suwaki, zaznaczenia i powiadomienia."),
@@ -710,6 +715,13 @@ void Launcher::buildSettingsRows() {
             delay.choice = delay_index;
             delay.value = delay.choices[delay.choice].label;
             add(std::move(delay));
+            add({Id::trailer_sound, Control::toggle, tr(L"Dźwięk zwiastunów i wyciszanie tła"),
+                tr(L"Odtwarza dźwięk ze zwiastunów w tle oraz wycisza muzykę i dźwięki interfejsu podczas odtwarzania."),
+                {}, settings_.trailer_sound});
+            if (settings_.trailer_sound)
+                add({Id::trailer_volume, Control::slider, tr(L"Głośność zwiastunów"),
+                    tr(L"Poziom głośności ścieżki dźwiękowej zwiastunów w tle."),
+                    percent(settings_.trailer_volume), false, settings_.trailer_volume});
             if (settings_.steam_trailers) {
                 Row space{Id::trailer_space, Control::choice, tr(L"Miejsce na zwiastuny"), tr(L"Po przekroczeniu znikają najdawniej oglądane.")};
                 for (const int megabytes : trailer_spaces) space.choices.push_back({megabytes >= 1000 ? std::to_wstring(megabytes / 1000) + L" GB" : std::to_wstring(megabytes) + L" MB"});
@@ -725,6 +737,57 @@ void Launcher::buildSettingsRows() {
             if (!settings_.video_folder.empty())
                 add({Id::video_folder_reset, Control::action, tr(L"Domyślny folder filmów"),
                     (userConfigDirectory() / L"media").wstring(), tr(L"Przywróć")});
+            break;
+        }
+        if (settings_state_.at(Page::screenshots)) {
+            section(tr(L"Galeria"));
+            add({Id::screenshots_open, Control::action, tr(L"Otwórz galerię zrzutów"),
+                tr(L"Przeglądaj najnowsze zrzuty, filtruj po grze i usuwaj niepotrzebne."), tr(L"Otwórz")});
+            add({Id::screenshots_steam, Control::toggle, tr(L"Zrzuty ekranu ze Steam"),
+                tr(L"Pokazuje zrzuty zapisane przez Steam (userdata/760) razem z własnymi zrzutami."), {}, settings_.screenshots_steam});
+            add({Id::screenshots_tile, Control::toggle, tr(L"Kafel „Zrzuty ekranu”"),
+                tr(L"Kafel galerii zrzutów ekranu w pierwszym rzędzie trybu TV."), {}, settings_.screenshots_tile});
+            add({Id::screenshots_bar, Control::toggle, tr(L"Zrzuty ekranu na dolnym pasku"),
+                tr(L"Ikona galerii zrzutów na dolnym pasku trybu TV (obok kontrolerów i dźwięku)."), {}, settings_.screenshots_bar});
+            section(tr(L"Zapisywanie zrzutów"));
+            add({Id::screenshots_folder, Control::action, tr(L"Folder zapisu zrzutów"),
+                screenshots::effectiveFolder(settings_.screenshots_folder).wstring(), tr(L"Zmień")});
+            if (!settings_.screenshots_folder.empty()) {
+                add({Id::screenshots_folder_reset, Control::action, tr(L"Domyślny folder zrzutów"),
+                    screenshots::defaultFolder().wstring(), tr(L"Przywróć")});
+            }
+            choiceRow(Id::screenshots_jpeg, tr(L"Format plików"),
+                      tr(L"Bezstratny PNG lub mniejszy JPEG (92%)."),
+                      screenshot_formats, settings_.screenshots_jpeg ? 1 : 0);
+            add({Id::screenshots_outside_games, Control::toggle, tr(L"Zrzuty także poza grami"),
+                tr(L"Pozwala robić zrzuty ekranu skrótem również na pulpicie i w Launchme."), {}, settings_.screenshots_outside_games});
+            section(tr(L"Skróty robienia zrzutów"));
+            {
+                Row row{Id::screenshot_key, Control::choice, tr(L"Skrót klawiszowy"),
+                        tr(L"Wybierz gotowy skrót lub nagraj własny poniżej (Alt+F12 nie koliduje z F12 w Steam)."),
+                        screenshotKeyLabel()};
+                row.choice = static_cast<int>(settings_.screenshot_key);
+                for (const auto* name : screenshot_keys) row.choices.push_back({tr(name)});
+                add(std::move(row));
+            }
+            add({Id::screenshot_key_custom, Control::action, tr(L"Nagraj własny skrót klawiszowy"),
+                screenshots_.record_mode == ScreenshotsState::RecordMode::keyboard
+                    ? std::wstring(tr(L"Naciśnij dowolną kombinację klawiszy (Esc anuluje)…"))
+                    : std::wstring(tr(L"Aktywuj, a potem wciśnij własną kombinację klawiszy (np. Ctrl+Alt+S).")),
+                screenshots_.record_mode == ScreenshotsState::RecordMode::keyboard ? tr(L"Nasłuch…") : tr(L"Nagraj")});
+            {
+                Row row{Id::screenshot_pad, Control::choice, tr(L"Skrót na padzie"),
+                        tr(L"Działa w tle w grach na Windows i Linux (Wayland/X11)."),
+                        screenshotPadLabel()};
+                row.choice = static_cast<int>(settings_.screenshot_pad);
+                for (const auto* name : screenshot_pads) row.choices.push_back({tr(name)});
+                add(std::move(row));
+            }
+            add({Id::screenshot_pad_custom, Control::action, tr(L"Nagraj własny skrót na padzie"),
+                screenshots_.record_mode == ScreenshotsState::RecordMode::pad
+                    ? std::wstring(tr(L"Przytrzymaj 1–2 przyciski na padzie (Esc anuluje)…"))
+                    : std::wstring(tr(L"Aktywuj, a potem przytrzymaj wybraną kombinację przycisków na padzie.")),
+                screenshots_.record_mode == ScreenshotsState::RecordMode::pad ? tr(L"Nasłuch…") : tr(L"Nagraj")});
             break;
         }
         if (settings_state_.at(Page::service_keys)) {
@@ -791,6 +854,10 @@ void Launcher::buildSettingsRows() {
         pageRow(Page::videos, tr(L"Opcje filmów"),
                 settings_.steam_trailers ? std::wstring(tr(L"Opóźnienie, miejsce na zwiastuny i folder filmów.")) : std::wstring(tr(L"Opóźnienie i folder filmów.")),
                 std::to_wstring(video_delays[delay_index]) + L" s");
+        section(tr(L"Zrzuty ekranu"));
+        pageRow(Page::screenshots, tr(L"Zrzuty ekranu"),
+                tr(L"Folder zapisu, format, skróty klawiatury i pada oraz kafel / dolny pasek w trybie TV."),
+                screenshotKeyLabel());
         // Names and artwork of emulated games: Biblioteka → Emulacja (emulation_settings.cpp).
         break;
     }

@@ -94,6 +94,7 @@ set(LAUNCHME_APP_SOURCES
     src/app/plugin_page.cpp
     src/ui/plugin_page_renderer.cpp
     src/app/downloads.cpp
+    src/app/screenshots.cpp
     src/app/glance.cpp
     src/app/home_rows.cpp
     src/app/tarot.cpp
@@ -155,6 +156,7 @@ set(LAUNCHME_APP_SOURCES
     src/ui/brand_icons.cpp
     src/ui/browser_window.cpp
     src/ui/glance_renderer.cpp
+    src/ui/screenshots_renderer.cpp
     src/ui/tarot_renderer.cpp
     src/ui/profile_renderer.cpp
     src/ui/companion_renderer.cpp
@@ -375,6 +377,7 @@ set(LAUNCHME_APP_SOURCES
     src/library/steam_owned.cpp
     src/library/steam_accounts.cpp
     src/library/shortcuts.cpp
+    src/library/screenshots.cpp
     src/library/ludusavi.cpp
     src/library/emulation_scan.cpp
     src/library/emulators.cpp
@@ -448,6 +451,7 @@ set(LAUNCHME_APP_SOURCES
     src/platform/discord.cpp
     src/platform/video_player_windows.cpp
     src/platform/pdf_pages_windows.cpp
+    src/platform/screen_capture_windows.cpp
     src/platform/updater.cpp
     src/app/updates.cpp
     src/ui/update_renderer.cpp

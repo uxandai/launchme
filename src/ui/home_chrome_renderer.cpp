@@ -176,7 +176,7 @@ bool Renderer::footerShowsPlatform() const {
 void Renderer::drawPlatformBadge() {
     if (footerShowsPlatform()) return; // Beside the game's name in the footer.
     if (context_->metro && context_->metro_title_corner) return; // Metro: beside the name bottom left.
-    if (context_->screen == ScreenMode::glance || context_->screen == ScreenMode::companion || context_->snitch) return;
+    if (context_->screen == ScreenMode::glance || context_->screen == ScreenMode::companion || context_->screen == ScreenMode::screenshots || context_->snitch) return;
     if (context_->screen == ScreenMode::plugin_page || context_->screen == ScreenMode::downloads || context_->psfive) return; // PSfive: beside the game's name.
     // The libraries, Search and the Store: their top bar holds the tabs and controls, no badge.
     if (gridScreen(context_->screen)) return;

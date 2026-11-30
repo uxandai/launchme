@@ -732,6 +732,7 @@ std::vector<Game> Launcher::homeSpecialTiles() const {
         if (settings_.companion) tile(GameKind::companion, companion::name(companionLook()));
     }
     if (settings_.add_game_tile && !desktop_mode_) tile(GameKind::add, tr(L"Dodaj grę"));
+    if (settings_.screenshots_tile && !desktop_mode_ && !public_library_.empty()) tile(GameKind::screenshots, tr(L"Zrzuty ekranu"));
     return tiles;
 }
 

@@ -268,6 +268,7 @@ LRESULT CALLBACK windowProc(HWND hwnd, UINT message, WPARAM wparam, LPARAM lpara
         break;
     case WM_HOTKEY:
         if (app && wparam == Launcher::guide_hotkey) { app->guideKeyboardHotkey(); return 0; }
+        if (app && wparam == Launcher::screenshot_hotkey) { app->screenshotKeyboardHotkey(); return 0; }
         break;
     case WM_CLOSE:
         if (app && app->requestClose()) return 0; // Confirmation, then the one-second exit.
@@ -316,6 +317,7 @@ LRESULT CALLBACK windowProc(HWND hwnd, UINT message, WPARAM wparam, LPARAM lpara
         if (app) {
             if (app->padKeyEcho(wparam)) return 0; // Steam's echo of a pad press the pad itself already made.
             if (wparam != VK_F8 && wparam != VK_F11) { app->noteUserInput(); app->noteDesktopInput(); }
+            if (app->screenshotsRecordKey(wparam)) return 0;
             // The topmost modal layer (exit prompt, power menu, walkthrough, dialogs) takes the key first.
             if (app->modalKey(wparam, (lparam & (1LL << 30)) != 0)) return 0;
             // A friend's conversation in the drawer: its field takes the keys (Tab, F8, F11 and the Guide stay global).
@@ -324,6 +326,10 @@ LRESULT CALLBACK windowProc(HWND hwnd, UINT message, WPARAM wparam, LPARAM lpara
                 return 0;
             }
             if (app->companionPasteKey(wparam, (lparam & (1LL << 30)) != 0)) return 0;
+            if (app->screenshotsOpen() && !app->friendsOpen() && !app->desktopMode()) {
+                app->screenshotsKey(wparam);
+                return 0;
+            }
             // The desktop library: its keys, shortcuts and search field (false: the shared handling below).
             if (app->desktopKey(wparam, (lparam & (1LL << 30)) != 0)) return 0;
             if (wparam == VK_HOME && app->homeKeyIsGuide()) app->homeDown((lparam & (1LL << 30)) != 0); // Guide: short = menu, hold = power.
@@ -462,6 +468,7 @@ LRESULT CALLBACK windowProc(HWND hwnd, UINT message, WPARAM wparam, LPARAM lpara
             if (app->desktopWheel(static_cast<float>(point.x), static_cast<float>(point.y), raw,
                                   (GET_KEYSTATE_WPARAM(wparam) & MK_CONTROL) != 0)) {} // Grid, sidebar, pane, poster size.
             else if (app->companionOpen() && !app->friendsOpen() && modal == Launcher::Modal::none) app->companionWheel(raw);
+            else if (app->screenshotsOpen() && !app->friendsOpen() && !app->desktopMode() && modal == Launcher::Modal::none) app->screenshotsWheel(raw > 0 ? -1 : 1);
             else if (modal == Launcher::Modal::tarot) {} // Nothing to scroll.
             else if (modal == Launcher::Modal::profile) app->profileScroll(-static_cast<float>(raw) / WHEEL_DELTA * 96.0f); // Smooth, as a page.
             else if (modal == Launcher::Modal::aurelia) app->aureliaScroll(raw > 0 ? -2 : 2);

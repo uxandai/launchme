@@ -126,7 +126,11 @@ Launcher::~Launcher() {
     companion_.cancel->store(true);
     if (companion_.semantic) companion_.semantic->stop();
     if (bulk_control_) bulk_control_->cancel = true;
-    if (hwnd_) { KillTimer(hwnd_, guide_timer); if (guide_hotkey_active_) UnregisterHotKey(hwnd_, guide_hotkey); }
+    if (hwnd_) {
+        KillTimer(hwnd_, guide_timer);
+        if (guide_hotkey_active_) UnregisterHotKey(hwnd_, guide_hotkey);
+        if (screenshots_.hotkey_active) UnregisterHotKey(hwnd_, screenshot_hotkey);
+    }
     removeTrayIcon(); // Left behind, it would stay in the notification area until hovered.
     overlay_monitor_.stop();
     overlay_target_.reset();
@@ -645,13 +649,14 @@ void Launcher::tick() {
     // (Glance, Tarot, Towarzyszka, Dodaj grę as tiles) it scrolls sideways like the other rows instead of shrinking.
     const bool fixed_row = !rail && category_ == 0 && !grid && carousel::fitsFixedRow(cards_.size(), view.width - shelf_inset);
     const bool glance_motion = tickGlance(dt);
+    const bool screenshots_motion = tickScreenshots(dt);
     const bool companion_motion = tickCompanion(dt);
     const bool tarot_motion = tickTarot(dt);
     const bool profile_motion = tickProfile(dt);
     const bool case_motion = tickGameCase(dt);
     tickGameIndex();
     tickUpdates();
-    bool needs_paint = scanning_ || startup_hold || detail_ < 1.0f || screen_transitioning || wallpaper_moving || glance_motion || companion_motion || tarot_motion || profile_motion || case_motion ||
+    bool needs_paint = scanning_ || startup_hold || detail_ < 1.0f || screen_transitioning || wallpaper_moving || glance_motion || screenshots_motion || companion_motion || tarot_motion || profile_motion || case_motion ||
                        dashboardEditing() ||
                        launch_progress_ > 0.003f || pending_launch_ || launchAnimationMoving(now) ||
                         (friends_progress_ > 0.003f && friends_progress_ < 0.997f) ||
@@ -744,7 +749,7 @@ void Launcher::tick() {
         settings_toggles_.clear();
         settings_toggles_page_.clear();
     }
-    for (size_t i = 0; i < cards_.size() && !desktop && screen_ != ScreenMode::plugin_page && screen_ != ScreenMode::downloads && !glanceOpen() && !companionOpen(); ++i) {
+    for (size_t i = 0; i < cards_.size() && !desktop && screen_ != ScreenMode::plugin_page && screen_ != ScreenMode::downloads && !glanceOpen() && !screenshotsOpen() && !companionOpen(); ++i) {
         auto& card = cards_[i];
         float target_size = 0, target_x = 0, target_y = 0, delay = 0, aspect = 1;
         if (xmb) xmbTarget(i, target_x, target_y, target_size, aspect, delay);

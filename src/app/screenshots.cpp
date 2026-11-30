@@ -1,0 +1,1107 @@
+// Screenshot gallery screen (TV & Desktop), async scanning/thumbnails, capture workflow,
+// deletion, and customizable keyboard + gamepad capture shortcuts.
+#include "launcher.hpp"
+#include "../artwork/image_codec.hpp"
+#include "../library/screenshots.hpp"
+#include "../library/steam.hpp"
+#include "../platform/file_io.hpp"
+#include "../platform/screen_capture.hpp"
+#include "../platform/unix_time.hpp"
+
+#include <shellapi.h>
+#ifdef _WIN32
+#include <Xinput.h>
+#endif
+
+#include <algorithm>
+#include <cmath>
+#include <cstdio>
+
+namespace {
+
+constexpr size_t max_screenshot_read_bytes = 48 * 1024 * 1024;
+constexpr uint64_t capture_cooldown_ms = 900;
+
+bool isModifierVk(uint32_t vk) {
+    return vk == VK_SHIFT || vk == VK_LSHIFT || vk == VK_RSHIFT ||
+           vk == VK_CONTROL || vk == VK_LCONTROL || vk == VK_RCONTROL ||
+           vk == VK_MENU || vk == VK_LMENU || vk == VK_RMENU ||
+           vk == VK_LWIN || vk == VK_RWIN;
+}
+
+std::wstring vkName(uint32_t vk) {
+    if (vk >= '0' && vk <= '9') return std::wstring(1, static_cast<wchar_t>(vk));
+    if (vk >= 'A' && vk <= 'Z') return std::wstring(1, static_cast<wchar_t>(vk));
+    if (vk >= VK_F1 && vk <= static_cast<uint32_t>(VK_F1) + 23) return L"F" + std::to_wstring(vk - VK_F1 + 1);
+    switch (vk) {
+    case VK_SNAPSHOT: return L"Print Screen";
+    case VK_INSERT: return L"Insert";
+    case VK_DELETE: return L"Delete";
+    case VK_HOME: return L"Home";
+    case VK_END: return L"End";
+    case VK_PRIOR: return L"Page Up";
+    case VK_NEXT: return L"Page Down";
+    case VK_SPACE: return L"Space";
+    case VK_TAB: return L"Tab";
+    case VK_PAUSE: return L"Pause";
+    case VK_SCROLL: return L"Scroll Lock";
+    case VK_OEM_3: return L"`";
+    case VK_OEM_MINUS: return L"-";
+    case VK_OEM_PLUS: return L"=";
+    default: return L"Key " + std::to_wstring(vk);
+    }
+}
+
+std::wstring formatKeyChord(uint32_t mods, uint32_t vk) {
+    if (!vk) return std::wstring(tr(L"Wyłączony"));
+    std::wstring out;
+    if (mods & MOD_CONTROL) out += L"Ctrl+";
+    if (mods & MOD_ALT) out += L"Alt+";
+    if (mods & MOD_SHIFT) out += L"Shift+";
+    if (mods & MOD_WIN) out += L"Win+";
+    out += vkName(vk);
+    return out;
+}
+
+std::wstring formatPadChord(uint32_t buttons, bool lt) {
+    if (!buttons && !lt) return std::wstring(tr(L"Wyłączony"));
+    std::wstring out;
+    const auto add = [&](const wchar_t* name) {
+        if (!out.empty()) out += L" + ";
+        out += name;
+    };
+    if (buttons & pad_guide) add(L"Guide");
+    if (buttons & XINPUT_GAMEPAD_BACK) add(L"View");
+    if (buttons & XINPUT_GAMEPAD_START) add(L"Menu");
+    if (buttons & XINPUT_GAMEPAD_LEFT_SHOULDER) add(L"LB");
+    if (buttons & XINPUT_GAMEPAD_RIGHT_SHOULDER) add(L"RB");
+    if (lt) add(L"LT");
+    if (buttons & pad_right_trigger) add(L"RT");
+    if (buttons & XINPUT_GAMEPAD_LEFT_THUMB) add(L"L3");
+    if (buttons & XINPUT_GAMEPAD_RIGHT_THUMB) add(L"R3");
+    if (buttons & XINPUT_GAMEPAD_A) add(L"A");
+    if (buttons & XINPUT_GAMEPAD_B) add(L"B");
+    if (buttons & XINPUT_GAMEPAD_X) add(L"X");
+    if (buttons & XINPUT_GAMEPAD_Y) add(L"Y");
+    if (buttons & XINPUT_GAMEPAD_DPAD_UP) add(L"D-Pad ↑");
+    if (buttons & XINPUT_GAMEPAD_DPAD_DOWN) add(L"D-Pad ↓");
+    if (buttons & XINPUT_GAMEPAD_DPAD_LEFT) add(L"D-Pad ←");
+    if (buttons & XINPUT_GAMEPAD_DPAD_RIGHT) add(L"D-Pad →");
+    return out.empty() ? std::wstring(tr(L"Wyłączony")) : out;
+}
+
+} // namespace
+
+// ---- Shortcut resolution & labels ----------------------------------------------------------------
+
+bool Launcher::screenshotKeyBinding(uint32_t& mods, uint32_t& vk) const {
+    if (settings_.screenshot_custom_vk) {
+        mods = settings_.screenshot_custom_mods;
+        vk = settings_.screenshot_custom_vk;
+        return true;
+    }
+    switch (settings_.screenshot_key) {
+    case AppSettings::ScreenshotKey::alt_f12: mods = MOD_ALT; vk = VK_F12; return true;
+    case AppSettings::ScreenshotKey::f12: mods = 0; vk = VK_F12; return true;
+    case AppSettings::ScreenshotKey::ctrl_shift_s: mods = MOD_CONTROL | MOD_SHIFT; vk = 'S'; return true;
+    case AppSettings::ScreenshotKey::alt_s: mods = MOD_ALT; vk = 'S'; return true;
+    case AppSettings::ScreenshotKey::print_screen: mods = 0; vk = VK_SNAPSHOT; return true;
+    case AppSettings::ScreenshotKey::none: break;
+    }
+    mods = 0; vk = 0;
+    return false;
+}
+
+bool Launcher::screenshotPadBinding(uint32_t& buttons, bool& lt) const {
+    if (settings_.screenshot_custom_pad || settings_.screenshot_custom_pad_lt) {
+        buttons = settings_.screenshot_custom_pad;
+        lt = settings_.screenshot_custom_pad_lt;
+        return true;
+    }
+    lt = false;
+    switch (settings_.screenshot_pad) {
+    case AppSettings::ScreenshotPad::guide_rb: buttons = pad_guide | XINPUT_GAMEPAD_RIGHT_SHOULDER; return true;
+    case AppSettings::ScreenshotPad::guide_rt: buttons = pad_guide | pad_right_trigger; return true;
+    case AppSettings::ScreenshotPad::view_rb: buttons = XINPUT_GAMEPAD_BACK | XINPUT_GAMEPAD_RIGHT_SHOULDER; return true;
+    case AppSettings::ScreenshotPad::lb_rb_view: buttons = XINPUT_GAMEPAD_LEFT_SHOULDER | XINPUT_GAMEPAD_RIGHT_SHOULDER | XINPUT_GAMEPAD_BACK; return true;
+    case AppSettings::ScreenshotPad::none: break;
+    }
+    buttons = 0;
+    return false;
+}
+
+std::wstring Launcher::screenshotKeyLabel() const {
+    if (screenshots_.record_mode == ScreenshotsState::RecordMode::keyboard) return tr(L"Naciśnij kombinację…");
+    uint32_t mods = 0, vk = 0;
+    if (!screenshotKeyBinding(mods, vk)) return std::wstring(tr(L"Wyłączony"));
+    return formatKeyChord(mods, vk);
+}
+
+std::wstring Launcher::screenshotPadLabel() const {
+    if (screenshots_.record_mode == ScreenshotsState::RecordMode::pad) return tr(L"Przytrzymaj przyciski na padzie…");
+    uint32_t buttons = 0;
+    bool lt = false;
+    if (!screenshotPadBinding(buttons, lt)) return std::wstring(tr(L"Wyłączony"));
+    return formatPadChord(buttons, lt);
+}
+
+void Launcher::configureScreenshotHotkey() {
+    if (screenshots_.hotkey_active && hwnd_) {
+        UnregisterHotKey(hwnd_, screenshot_hotkey);
+        screenshots_.hotkey_active = false;
+    }
+    screenshots_.next_hotkey_retry = 0;
+    updateScreenshotHotkey();
+    // Ensure the background overlay monitor runs when screenshot shortcuts are active so
+    // captured screenshots are matched to the currently running game even with guide_overlay off.
+    uint32_t mods = 0, vk = 0, pad_buttons = 0;
+    bool pad_lt = false;
+    const bool any_shortcut = screenshotKeyBinding(mods, vk) || screenshotPadBinding(pad_buttons, pad_lt);
+    if (runtime_started_ && any_shortcut) {
+        if (!guide_timer_active_) guide_timer_active_ = SetTimer(hwnd_, guide_timer, 16, nullptr) != 0;
+        overlay_monitor_.start(work_);
+        overlay_monitor_.configure(true, settings_.game_fps, overlay_target_ ? overlay_target_->window : nullptr);
+    }
+}
+
+void Launcher::updateScreenshotHotkey() {
+    if (closing_ || !runtime_started_ || !hwnd_) return;
+    uint32_t mods = 0, vk = 0;
+    const bool wanted = screenshotKeyBinding(mods, vk) && screenshots_.record_mode == ScreenshotsState::RecordMode::none;
+    if (!wanted) {
+        if (screenshots_.hotkey_active) UnregisterHotKey(hwnd_, screenshot_hotkey);
+        screenshots_.hotkey_active = false;
+        screenshots_.next_hotkey_retry = 0;
+        return;
+    }
+    if (!screenshots_.hotkey_active && GetTickCount64() >= screenshots_.next_hotkey_retry) {
+        screenshots_.hotkey_active = RegisterHotKey(hwnd_, screenshot_hotkey, mods | MOD_NOREPEAT, vk) != FALSE;
+        screenshots_.next_hotkey_retry = GetTickCount64() + 2000;
+    }
+}
+
+void Launcher::screenshotKeyboardHotkey() {
+    if (closing_ || screenshots_.record_mode != ScreenshotsState::RecordMode::none) return;
+    captureScreenshot(false);
+}
+
+bool Launcher::pollScreenshotPad(const PadReading& reading) {
+    if (!reading.connected) {
+        screenshots_.pad_chord_latched = false;
+        screenshots_.pad_record_started = 0;
+        screenshots_.pad_record_buttons = 0;
+        screenshots_.pad_record_lt = false;
+        return false;
+    }
+    // Interactive pad shortcut recording in Settings.
+    if (screenshots_.record_mode == ScreenshotsState::RecordMode::pad) {
+        const uint16_t btns = reading.buttons;
+        const bool lt = reading.left_trigger;
+        if (btns || lt) {
+            const uint64_t now = GetTickCount64();
+            if (!screenshots_.pad_record_started) screenshots_.pad_record_started = now;
+            screenshots_.pad_record_buttons |= btns;
+            screenshots_.pad_record_lt |= lt;
+            if (now - screenshots_.pad_record_started >= 400) {
+                settings_.screenshot_custom_pad = screenshots_.pad_record_buttons;
+                settings_.screenshot_custom_pad_lt = screenshots_.pad_record_lt;
+                screenshots_.record_mode = ScreenshotsState::RecordMode::none;
+                screenshots_.pad_record_started = 0;
+                screenshots_.pad_chord_latched = true;
+                settingsChanged();
+                buildSettingsRows();
+                audio_.context();
+                showNotification(NotificationKind::launch, tr(L"Skrót zrzutu ekranu"), screenshotPadLabel());
+                InvalidateRect(hwnd_, nullptr, FALSE);
+            }
+        } else if (screenshots_.pad_record_buttons || screenshots_.pad_record_lt) {
+            settings_.screenshot_custom_pad = screenshots_.pad_record_buttons;
+            settings_.screenshot_custom_pad_lt = screenshots_.pad_record_lt;
+            screenshots_.record_mode = ScreenshotsState::RecordMode::none;
+            screenshots_.pad_record_started = 0;
+            settingsChanged();
+            buildSettingsRows();
+            audio_.context();
+            showNotification(NotificationKind::launch, tr(L"Skrót zrzutu ekranu"), screenshotPadLabel());
+            InvalidateRect(hwnd_, nullptr, FALSE);
+        }
+        return true; // Swallow pad input while recording.
+    }
+
+    uint32_t target_buttons = 0;
+    bool target_lt = false;
+    if (!screenshotPadBinding(target_buttons, target_lt)) {
+        screenshots_.pad_chord_latched = false;
+        return false;
+    }
+    const bool matched = ((reading.buttons & target_buttons) == target_buttons) && (!target_lt || reading.left_trigger);
+    if (!matched) {
+        screenshots_.pad_chord_latched = false;
+        return false;
+    }
+    if (!screenshots_.pad_chord_latched) {
+        screenshots_.pad_chord_latched = true;
+        captureScreenshot(false);
+    }
+    return true;
+}
+
+bool Launcher::screenshotsRecordKey(WPARAM key) {
+    if (screenshots_.record_mode == ScreenshotsState::RecordMode::none) return false;
+    if (key == VK_ESCAPE) {
+        screenshots_.record_mode = ScreenshotsState::RecordMode::none;
+        screenshots_.pad_record_started = 0;
+        buildSettingsRows();
+        updateScreenshotHotkey();
+        audio_.navigate();
+        InvalidateRect(hwnd_, nullptr, FALSE);
+        return true;
+    }
+    if (screenshots_.record_mode != ScreenshotsState::RecordMode::keyboard) return false;
+    const uint32_t vk = static_cast<uint32_t>(key);
+    if (isModifierVk(vk)) return true; // Wait for the non-modifier key.
+    uint32_t mods = 0;
+    if (GetKeyState(VK_CONTROL) & 0x8000) mods |= MOD_CONTROL;
+    if (GetKeyState(VK_MENU) & 0x8000) mods |= MOD_ALT;
+    if (GetKeyState(VK_SHIFT) & 0x8000) mods |= MOD_SHIFT;
+    settings_.screenshot_custom_vk = vk;
+    settings_.screenshot_custom_mods = mods;
+    screenshots_.record_mode = ScreenshotsState::RecordMode::none;
+    configureScreenshotHotkey();
+    settingsChanged();
+    buildSettingsRows();
+    audio_.context();
+    showNotification(NotificationKind::launch, tr(L"Skrót zrzutu ekranu"), screenshotKeyLabel());
+    InvalidateRect(hwnd_, nullptr, FALSE);
+    return true;
+}
+
+// ---- Scanning, thumbnails, capture & deletion ----------------------------------------------------
+
+std::vector<screenshots::GameInfo> Launcher::screenshotGameCatalog() const {
+    std::vector<screenshots::GameInfo> catalog;
+    const auto addFrom = [&](const std::vector<Game>& list) {
+        for (const auto& g : list) {
+            if (!isGame(g)) continue;
+            catalog.push_back({gameKey(g), g.app_id, g.shortcut_id, g.name, g.source});
+        }
+    };
+    addFrom(installed_library_);
+    addFrom(uninstalled_library_);
+    return catalog;
+}
+
+void Launcher::openScreenshots(std::string game_filter) {
+    desktopLeaveLibrary();
+    rememberPlace();
+    cancelEnterHold();
+    closeQuick();
+    screen_ = ScreenMode::screenshots;
+    auto& ui = screenshots_.ui;
+    ui.game_filter = std::move(game_filter);
+    ui.game_filter_name.clear();
+    ui.dropdown_open = false;
+    ui.dropdown_progress = 0;
+    ui.dropdown_focus = 0;
+    ui.dropdown_scroll = ui.dropdown_scroll_target = 0;
+    ui.viewer_open = false;
+    ui.viewer_progress = 0;
+    ui.viewer_focus = -1;
+    ui.confirm_delete = false;
+    ui.confirm_progress = 0;
+    ui.confirm_choice = 1;
+    ui.confirm_glide = 1.0f;
+    ui.header_focus = -1;
+    ui.focus = 0;
+    ui.scroll = ui.scroll_target = 0;
+    ui.hover_tile = -1;
+    ui.hover_action = -100;
+    ui.hover_dropdown = -1;
+    ui.hover_viewer = -1;
+    ui.hover_confirm = -1;
+    screenshots_.full_loaded_id.clear();
+    renderer_.clearScreenshotFull();
+    refreshScreenshots();
+    audio_.quick();
+    InvalidateRect(hwnd_, nullptr, FALSE);
+}
+
+void Launcher::closeScreenshots() {
+    auto& ui = screenshots_.ui;
+    ui.dropdown_open = false;
+    ui.dropdown_progress = 0;
+    ui.viewer_open = false;
+    ui.viewer_progress = 0;
+    ui.viewer_focus = -1;
+    ui.confirm_delete = false;
+    ui.confirm_progress = 0;
+    screenshots_.full_loaded_id.clear();
+    renderer_.clearScreenshotFull();
+    renderer_.resetScreenshotThumbnails(0);
+    renderer_.resetScreenshotGroupCovers(0);
+    screenshots_.thumbs_requested.clear();
+    showCategory(category_);
+}
+
+void Launcher::refreshScreenshots() {
+    screenshots_.ui.loading = true;
+    screenshots_.scan_busy = true;
+    const uint64_t generation = ++screenshots_.scan_generation;
+    screenshots::ScanOptions opts;
+    opts.own_folder = settings_.screenshots_folder;
+    opts.steam_root = findSteamRoot();
+    opts.steam_account = account_;
+    opts.include_steam = settings_.screenshots_steam;
+    opts.games = screenshotGameCatalog();
+
+    auto post = uiPost();
+    work_.start([post, generation, opts = std::move(opts)]() mutable {
+        auto entries = screenshots::scanAll(opts);
+        post([generation, entries = std::move(entries)](Launcher& app) mutable {
+            if (generation != app.screenshots_.scan_generation) return;
+            app.screenshots_.scan_busy = false;
+            app.screenshots_.scanned_once = true;
+            app.screenshots_.ui.loading = false;
+            app.screenshots_.ui.all = std::move(entries);
+            app.screenshots_.ui.rebuildVisible();
+            if (app.screenshots_.ui.visible.empty() && app.screenshots_.ui.header_focus < 0)
+                app.screenshots_.ui.header_focus = 0;
+            app.syncScreenshotGroupCovers();
+            app.syncScreenshotThumbnails(true);
+            if (app.screenshots_.ui.viewer_open) app.requestScreenshotFull();
+            InvalidateRect(app.hwnd_, nullptr, FALSE);
+        });
+    });
+    InvalidateRect(hwnd_, nullptr, FALSE);
+}
+
+void Launcher::syncScreenshotGroupCovers() {
+    if (!screenshotsOpen()) return;
+    const auto& groups = screenshots_.ui.groups;
+    const uint64_t generation = ++screenshots_.group_cover_generation;
+    renderer_.resetScreenshotGroupCovers(groups.size());
+    if (groups.empty()) return;
+
+    struct FallbackJob { size_t slot; std::filesystem::path file; };
+    std::vector<FallbackJob> fallbacks;
+
+    for (size_t i = 0; i < groups.size(); ++i) {
+        const auto& g = groups[i];
+        if (!g.key.empty()) {
+            if (const auto* art = art_.find(g.key); art && art->cover) {
+                renderer_.setScreenshotGroupCover(i, art->cover);
+                continue;
+            }
+            for (const auto* list : {&installed_library_, &uninstalled_library_}) {
+                const auto it = std::find_if(list->begin(), list->end(), [&](const Game& game) { return gameKey(game) == g.key; });
+                if (it != list->end()) {
+                    requestArt(*it, CoverMessage::Kind::cover);
+                    break;
+                }
+            }
+        }
+        // Instant fallback: first screenshot thumbnail of this game until (or if no) square cover exists.
+        if (!g.indices.empty()) {
+            const size_t entry_idx = g.indices.front();
+            if (entry_idx < screenshots_.ui.all.size()) {
+                const auto& e = screenshots_.ui.all[entry_idx];
+                fallbacks.push_back({i, e.thumbnail.empty() ? e.path : e.thumbnail});
+            }
+        }
+    }
+    if (fallbacks.empty()) return;
+
+    auto post = uiPost();
+    work_.start([post, generation, fallbacks = std::move(fallbacks)] {
+        for (const auto& job : fallbacks) {
+            auto bytes = file_io::readBytes(job.file, max_screenshot_read_bytes);
+            if (bytes.empty()) continue;
+            auto shared = shareImage(std::move(bytes));
+            post([generation, slot = job.slot, shared = std::move(shared)](Launcher& app) mutable {
+                if (generation != app.screenshots_.group_cover_generation || !app.screenshotsOpen()) return;
+                // Do not overwrite if a real library cover arrived in the meantime.
+                if (slot < app.screenshots_.ui.groups.size()) {
+                    const auto& key = app.screenshots_.ui.groups[slot].key;
+                    if (!key.empty()) {
+                        if (const auto* art = app.art_.find(key); art && art->cover) return;
+                    }
+                }
+                app.renderer_.setScreenshotGroupCover(slot, std::move(shared));
+                InvalidateRect(app.hwnd_, nullptr, FALSE);
+            });
+        }
+    });
+}
+
+void Launcher::screenshotsArtArrived(const std::string& key, CoverMessage::Kind kind, const ImageBytes& image) {
+    if (!screenshotsOpen() || !image || kind != CoverMessage::Kind::cover || key.empty()) return;
+    bool updated = false;
+    for (size_t i = 0; i < screenshots_.ui.groups.size(); ++i) {
+        if (screenshots_.ui.groups[i].key == key) {
+            renderer_.setScreenshotGroupCover(i, image);
+            updated = true;
+        }
+    }
+    if (updated) InvalidateRect(hwnd_, nullptr, FALSE);
+}
+
+void Launcher::syncScreenshotThumbnails(bool reset) {
+    if (!screenshotsOpen()) return;
+    const size_t count = screenshots_.ui.visible.size();
+    if (reset) {
+        ++screenshots_.thumb_generation;
+        screenshots_.thumbs_requested.clear();
+        renderer_.resetScreenshotThumbnails(count);
+    }
+    if (!count) return;
+
+    const uint64_t generation = screenshots_.thumb_generation;
+    // Load visible neighbourhood first (bounded batch to stay responsive and low-memory).
+    struct Job { size_t slot; std::string id; std::filesystem::path file; };
+    std::vector<Job> batch;
+    const int center = std::clamp(screenshots_.ui.focus, 0, static_cast<int>(count) - 1);
+    const int radius = settings_.low_memory ? 20 : 48;
+    const int begin = std::max(0, center - radius);
+    const int end = std::min(static_cast<int>(count), center + radius + 1);
+    for (int i = begin; i < end; ++i) {
+        const auto* entry = screenshots_.ui.entryAt(i);
+        if (!entry) continue;
+        if (!screenshots_.thumbs_requested.insert(entry->id).second) continue;
+        batch.push_back({static_cast<size_t>(i), entry->id, entry->thumbnail.empty() ? entry->path : entry->thumbnail});
+    }
+    if (batch.empty()) return;
+
+    auto post = uiPost();
+    work_.start([post, generation, batch = std::move(batch)] {
+        for (const auto& job : batch) {
+            auto bytes = file_io::readBytes(job.file, max_screenshot_read_bytes);
+            if (bytes.empty()) continue;
+            auto shared = shareImage(std::move(bytes));
+            post([generation, slot = job.slot, shared = std::move(shared)](Launcher& app) mutable {
+                if (generation != app.screenshots_.thumb_generation || !app.screenshotsOpen()) return;
+                app.renderer_.setScreenshotThumbnail(slot, std::move(shared));
+                InvalidateRect(app.hwnd_, nullptr, FALSE);
+            });
+        }
+    });
+}
+
+void Launcher::requestScreenshotFull() {
+    if (!screenshotsOpen() || !screenshots_.ui.viewer_open) return;
+    const auto* entry = screenshots_.ui.entryAt(screenshots_.ui.viewer_index);
+    if (!entry) return;
+    if (screenshots_.full_loaded_id == entry->id) return;
+    screenshots_.full_loaded_id = entry->id;
+    renderer_.clearScreenshotFull();
+
+    const uint64_t generation = ++screenshots_.full_generation;
+    const auto path = entry->path;
+    const auto id = entry->id;
+    auto post = uiPost();
+    work_.start([post, generation, path, id] {
+        auto bytes = file_io::readBytes(path, max_screenshot_read_bytes);
+        if (bytes.empty()) return;
+        auto shared = shareImage(std::move(bytes));
+        post([generation, id, shared = std::move(shared)](Launcher& app) mutable {
+            if (generation != app.screenshots_.full_generation || !app.screenshotsOpen() || !app.screenshots_.ui.viewer_open) return;
+            if (app.screenshots_.full_loaded_id != id) return;
+            app.renderer_.setScreenshotFull(std::move(shared));
+            InvalidateRect(app.hwnd_, nullptr, FALSE);
+        });
+    });
+}
+
+void Launcher::captureScreenshot(bool manual_button) {
+    if (screenshots_.ui.capturing) return;
+    const uint64_t now_tick = GetTickCount64();
+    if (!manual_button && now_tick - screenshots_.last_capture_at < capture_cooldown_ms) return;
+
+    const auto snapshot = overlay_backend_.read ? overlay_backend_.read() : overlay_monitor_.snapshot();
+    const bool in_game = snapshot.target.has_value();
+    if (!manual_button && !in_game && !settings_.screenshots_outside_games) return;
+
+    screenshots::GameInfo game_info;
+    game_info.name = L"Launchme";
+    if (in_game) {
+        game_info.key = snapshot.target->key;
+        for (const auto* list : {&installed_library_, &uninstalled_library_}) {
+            for (const auto& g : *list) {
+                if (gameKey(g) == game_info.key) {
+                    game_info.app_id = g.app_id;
+                    game_info.shortcut_id = g.shortcut_id;
+                    game_info.name = g.name;
+                    game_info.source = g.source;
+                    break;
+                }
+            }
+        }
+    }
+
+    screen_capture::Request req;
+#ifdef _WIN32
+    req.target_window = in_game ? snapshot.target->window : (manual_button ? hwnd_ : nullptr);
+#endif
+    req.crop_to_window = in_game;
+
+    screenshots_.last_capture_at = now_tick;
+    screenshots_.ui.capturing = true;
+    const auto folder = settings_.screenshots_folder;
+    const bool use_jpeg = settings_.screenshots_jpeg;
+    const auto capture_fn = screenshots_.capture_fn;
+    const uint64_t now_unix = unix_time::now();
+    InvalidateRect(hwnd_, nullptr, FALSE);
+
+    auto post = uiPost();
+    work_.start([post, req, folder, use_jpeg, game_info, capture_fn, now_unix] {
+        const auto captured = capture_fn ? capture_fn(req) : screen_capture::capture(req);
+        if (!captured.ok || captured.image.pixels.empty()) {
+            post([err = captured.error](Launcher& app) {
+                app.screenshots_.ui.capturing = false;
+                app.showNotification(NotificationKind::error, tr(L"Nie udało się zrobić zrzutu ekranu"), err);
+                InvalidateRect(app.hwnd_, nullptr, FALSE);
+            });
+            return;
+        }
+        auto encoded = use_jpeg ? image_codec::encodeJpeg(captured.image, 0.92f)
+                                : image_codec::encodePng(captured.image);
+        const auto saved = screenshots::saveCapturedBytes(folder, game_info, encoded, use_jpeg ? L".jpg" : L".png",
+                                                          captured.image.width, captured.image.height, now_unix);
+        auto thumb = encoded.empty() ? ImageBytes{} : shareImage(std::move(encoded));
+        post([saved, thumb = std::move(thumb)](Launcher& app) mutable {
+            app.screenshots_.ui.capturing = false;
+            if (!saved) {
+                app.showNotification(NotificationKind::error, tr(L"Nie udało się zapisać zrzutu ekranu"), L"");
+                InvalidateRect(app.hwnd_, nullptr, FALSE);
+                return;
+            }
+            app.audio_.context();
+            app.showNotification(NotificationKind::launch, tr(L"Zapisano zrzut ekranu"), saved->game_name);
+            if (!app.notifications_.empty() && thumb) app.notifications_.back().cover = thumb;
+            // Prepend to the gallery immediately so the newest screenshot appears on top.
+            app.screenshots_.ui.all.insert(app.screenshots_.ui.all.begin(), *saved);
+            app.screenshots_.ui.rebuildVisible();
+            if (app.screenshotsOpen()) {
+                app.syncScreenshotGroupCovers();
+                app.syncScreenshotThumbnails(true);
+                if (app.screenshots_.ui.viewer_open) app.requestScreenshotFull();
+            }
+            InvalidateRect(app.hwnd_, nullptr, FALSE);
+        });
+    });
+}
+
+void Launcher::deleteSelectedScreenshot() {
+    const auto* entry = screenshots_.ui.selected();
+    if (!entry) { screenshots_.ui.confirm_delete = false; return; }
+    const auto copy = *entry;
+    const auto folder = settings_.screenshots_folder;
+    const auto remove_fn = screenshots_.remove_fn;
+    screenshots_.ui.confirm_delete = false;
+
+    auto post = uiPost();
+    work_.start([post, copy, folder, remove_fn] {
+        const bool ok = remove_fn ? remove_fn(copy, folder) : screenshots::removeEntry(copy, folder, true);
+        post([ok, id = copy.id, name = copy.game_name](Launcher& app) {
+            if (!ok) {
+                app.showNotification(NotificationKind::error, tr(L"Nie udało się usunąć zrzutu"), name);
+                InvalidateRect(app.hwnd_, nullptr, FALSE);
+                return;
+            }
+            std::erase_if(app.screenshots_.ui.all, [&](const screenshots::Entry& e) { return e.id == id; });
+            app.screenshots_.ui.rebuildVisible();
+            app.screenshots_.full_loaded_id.clear();
+            app.renderer_.clearScreenshotFull();
+            if (app.screenshotsOpen()) {
+                app.syncScreenshotGroupCovers();
+                app.syncScreenshotThumbnails(true);
+                if (app.screenshots_.ui.viewer_open) app.requestScreenshotFull();
+            }
+            app.audio_.context();
+            app.showNotification(NotificationKind::launch, tr(L"Usunięto zrzut ekranu"), name);
+            InvalidateRect(app.hwnd_, nullptr, FALSE);
+        });
+    });
+    InvalidateRect(hwnd_, nullptr, FALSE);
+}
+
+void Launcher::openScreenshotFolder() {
+    std::filesystem::path folder = screenshots::effectiveFolder(settings_.screenshots_folder);
+    if (const auto* entry = screenshots_.ui.selected(); entry && !entry->path.empty()) {
+        folder = entry->path.parent_path();
+    }
+    std::error_code ec;
+    std::filesystem::create_directories(folder, ec);
+    const auto wide = folder.wstring();
+    ShellExecuteW(hwnd_, L"open", wide.c_str(), nullptr, nullptr, SW_SHOWNORMAL);
+}
+
+// ---- Animation & TV / Desktop input --------------------------------------------------------------
+
+bool Launcher::tickScreenshots(float dt) {
+    if (!screenshotsOpen()) return false;
+    auto& ui = screenshots_.ui;
+    bool moving = false;
+
+    const auto stepScalar = [&](float& value, float target, float speed) {
+        const float diff = target - value;
+        if (std::abs(diff) < 0.002f) {
+            if (value != target) { value = target; moving = true; }
+            return;
+        }
+        value += diff * std::min(1.0f, dt * speed);
+        moving = true;
+    };
+    const auto stepLinear = [&](float& value, float target, float duration) {
+        if (value == target) return;
+        const float step = dt / std::max(0.01f, duration);
+        if (value < target) value = std::min(target, value + step);
+        else value = std::max(target, value - step);
+        moving = true;
+    };
+
+    const float diff = ui.scroll_target - ui.scroll;
+    if (std::abs(diff) >= 0.5f) {
+        ui.scroll += diff * std::min(1.0f, dt * 14.0f);
+        moving = true;
+    } else if (ui.scroll != ui.scroll_target) {
+        ui.scroll = ui.scroll_target;
+        moving = true;
+    }
+
+    const float ddiff = ui.dropdown_scroll_target - ui.dropdown_scroll;
+    if (std::abs(ddiff) >= 0.5f) {
+        ui.dropdown_scroll += ddiff * std::min(1.0f, dt * 16.0f);
+        moving = true;
+    } else if (ui.dropdown_scroll != ui.dropdown_scroll_target) {
+        ui.dropdown_scroll = ui.dropdown_scroll_target;
+        moving = true;
+    }
+
+    stepLinear(ui.dropdown_progress, ui.dropdown_open ? 1.0f : 0.0f, 0.16f);
+    stepLinear(ui.viewer_progress, ui.viewer_open ? 1.0f : 0.0f, 0.18f);
+    stepLinear(ui.confirm_progress, ui.confirm_delete ? 1.0f : 0.0f, 0.17f);
+    stepScalar(ui.confirm_glide, static_cast<float>(ui.confirm_choice), 18.0f);
+    return moving;
+}
+
+void Launcher::screenshotsSetFilter(std::string game_filter) {
+    auto& ui = screenshots_.ui;
+    ui.game_filter = std::move(game_filter);
+    ui.game_filter_name.clear();
+    ui.dropdown_open = false;
+    ui.focus = 0;
+    ui.scroll = ui.scroll_target = 0;
+    desktop_sheet_scroll_ = desktop_sheet_scroll_target_ = 0;
+    ui.rebuildVisible();
+    ui.header_focus = ui.visible.empty() ? 0 : -1;
+    syncScreenshotThumbnails(true);
+    audio_.navigate();
+    InvalidateRect(hwnd_, nullptr, FALSE);
+}
+
+void Launcher::screenshotsOpenDropdown(bool open) {
+    auto& ui = screenshots_.ui;
+    if (ui.confirm_delete || ui.viewer_open) return;
+    if (open == ui.dropdown_open) return;
+    ui.dropdown_open = open;
+    if (open) {
+        ui.header_focus = 0;
+        ui.dropdown_focus = ui.activeFilterIndex();
+        const auto view = renderer_.viewport();
+        const screenshots_ui::Layout layout{view.width, view.height};
+        ui.dropdown_scroll = ui.dropdown_scroll_target =
+            layout.revealDropdown(ui.dropdown_focus, ui.dropdownCount(), 0.0f);
+        audio_.context();
+    } else {
+        audio_.navigate();
+    }
+    InvalidateRect(hwnd_, nullptr, FALSE);
+}
+
+void Launcher::screenshotsOpenConfirm() {
+    auto& ui = screenshots_.ui;
+    const auto* entry = ui.selected();
+    if (!entry) return;
+    ui.dropdown_open = false;
+    ui.confirm_delete = true;
+    ui.confirm_choice = 1;
+    ui.confirm_glide = 1.0f;
+    ui.confirm_subtitle = entry->game_name + L" · " + screenshots::formatTimestamp(entry->captured_at);
+    audio_.context();
+    InvalidateRect(hwnd_, nullptr, FALSE);
+}
+
+void Launcher::screenshotsMove(int dx, int dy) {
+    auto& ui = screenshots_.ui;
+    if (ui.confirm_delete) {
+        const int delta = dy != 0 ? dy : dx;
+        if (delta != 0) {
+            const int next = std::clamp(ui.confirm_choice + (delta < 0 ? -1 : 1), 0, 1);
+            if (next == ui.confirm_choice) { navigationBoundary(); return; }
+            ui.confirm_choice = next;
+            audio_.navigate();
+            InvalidateRect(hwnd_, nullptr, FALSE);
+        }
+        return;
+    }
+    if (ui.dropdown_open) {
+        if (dy != 0) {
+            const int total = ui.dropdownCount();
+            const int next = std::clamp(ui.dropdown_focus + (dy < 0 ? -1 : 1), 0, std::max(0, total - 1));
+            if (next == ui.dropdown_focus) { navigationBoundary(); return; }
+            ui.dropdown_focus = next;
+            const auto view = renderer_.viewport();
+            const screenshots_ui::Layout layout{view.width, view.height};
+            ui.dropdown_scroll_target = layout.revealDropdown(ui.dropdown_focus, total, ui.dropdown_scroll_target);
+            audio_.navigate();
+            InvalidateRect(hwnd_, nullptr, FALSE);
+        }
+        return;
+    }
+    if (ui.viewer_open) {
+        if (dy < 0 && ui.viewer_focus < 0) {
+            ui.viewer_focus = 0; // Move focus onto top-right action bar (Otwórz folder / Usuń / Zamknij).
+            audio_.navigate();
+            InvalidateRect(hwnd_, nullptr, FALSE);
+            return;
+        }
+        if (dy > 0 && ui.viewer_focus >= 0) {
+            ui.viewer_focus = -1; // Return to browsing screenshots.
+            audio_.navigate();
+            InvalidateRect(hwnd_, nullptr, FALSE);
+            return;
+        }
+        if (ui.viewer_focus >= 0 && dx != 0) {
+            const int next = std::clamp(ui.viewer_focus + (dx < 0 ? -1 : 1), 0, 2);
+            if (next == ui.viewer_focus) { navigationBoundary(); return; }
+            ui.viewer_focus = next;
+            audio_.navigate();
+            InvalidateRect(hwnd_, nullptr, FALSE);
+            return;
+        }
+        if (ui.viewer_focus < 0 && dx != 0 && !ui.visible.empty()) {
+            const int next = std::clamp(ui.viewer_index + (dx < 0 ? -1 : 1), 0, static_cast<int>(ui.visible.size()) - 1);
+            if (next == ui.viewer_index) { navigationBoundary(); return; }
+            ui.viewer_index = next;
+            ui.focus = next;
+            requestScreenshotFull();
+            audio_.navigate();
+            InvalidateRect(hwnd_, nullptr, FALSE);
+        }
+        return;
+    }
+    if (ui.header_focus == 0 || ui.header_focus == -2) {
+        if (dy > 0 && !ui.visible.empty()) {
+            ui.header_focus = -1;
+            audio_.navigate();
+            InvalidateRect(hwnd_, nullptr, FALSE);
+            return;
+        }
+        if (dx < 0 && ui.header_focus == 0) {
+            ui.header_focus = -2; // Back button on the left.
+            audio_.navigate();
+            InvalidateRect(hwnd_, nullptr, FALSE);
+            return;
+        }
+        if (dx > 0 && ui.header_focus == -2) {
+            ui.header_focus = 0; // Filter dropdown button on the right.
+            audio_.navigate();
+            InvalidateRect(hwnd_, nullptr, FALSE);
+            return;
+        }
+        navigationBoundary();
+        return;
+    }
+    if (ui.visible.empty()) {
+        if (dy < 0) { ui.header_focus = 0; audio_.navigate(); InvalidateRect(hwnd_, nullptr, FALSE); }
+        return;
+    }
+    const auto view = renderer_.viewport();
+    const screenshots_ui::Layout layout{view.width, view.height};
+    const int cols = layout.columns();
+    const int count = static_cast<int>(ui.visible.size());
+    int next = ui.focus;
+    if (dx != 0) next = std::clamp(ui.focus + (dx < 0 ? -1 : 1), 0, count - 1);
+    if (dy < 0) {
+        if (ui.focus < cols) {
+            ui.header_focus = 0; // Straight from top row to the single game filter dropdown.
+            audio_.navigate();
+            InvalidateRect(hwnd_, nullptr, FALSE);
+            return;
+        }
+        next = std::max(0, ui.focus - cols);
+    } else if (dy > 0) {
+        next = std::min(count - 1, ui.focus + cols);
+    }
+    if (next == ui.focus) { navigationBoundary(); return; }
+    ui.focus = next;
+    ui.scroll_target = layout.reveal(ui.focus, count, ui.scroll_target);
+    syncScreenshotThumbnails(false);
+    audio_.navigate();
+    InvalidateRect(hwnd_, nullptr, FALSE);
+}
+
+void Launcher::screenshotsAccept() {
+    auto& ui = screenshots_.ui;
+    if (ui.confirm_delete) {
+        if (ui.confirm_choice == 0) deleteSelectedScreenshot();
+        else { ui.confirm_delete = false; audio_.navigate(); InvalidateRect(hwnd_, nullptr, FALSE); }
+        return;
+    }
+    if (ui.dropdown_open) {
+        if (ui.dropdown_focus <= 0) screenshotsSetFilter({});
+        else if (static_cast<size_t>(ui.dropdown_focus - 1) < ui.groups.size())
+            screenshotsSetFilter(ui.groups[static_cast<size_t>(ui.dropdown_focus - 1)].key);
+        else screenshotsOpenDropdown(false);
+        return;
+    }
+    if (ui.viewer_open) {
+        if (ui.viewer_focus == 0) { openScreenshotFolder(); return; }
+        if (ui.viewer_focus == 1) { screenshotsOpenConfirm(); return; }
+        if (ui.viewer_focus == 2) {
+            ui.viewer_open = false;
+            ui.viewer_focus = -1;
+            audio_.navigate();
+            InvalidateRect(hwnd_, nullptr, FALSE);
+            return;
+        }
+        // Pressing Enter/A while viewing the image brings focus to the action bar.
+        ui.viewer_focus = 0;
+        audio_.navigate();
+        InvalidateRect(hwnd_, nullptr, FALSE);
+        return;
+    }
+    if (ui.header_focus == -2) { closeScreenshots(); audio_.navigate(); return; }
+    if (ui.header_focus == 0) { screenshotsOpenDropdown(true); return; }
+    if (ui.visible.empty()) return;
+    ui.viewer_open = true;
+    ui.viewer_index = ui.focus;
+    ui.viewer_focus = -1;
+    requestScreenshotFull();
+    audio_.context();
+    InvalidateRect(hwnd_, nullptr, FALSE);
+}
+
+bool Launcher::screenshotsBack() {
+    auto& ui = screenshots_.ui;
+    if (ui.confirm_delete) {
+        ui.confirm_delete = false;
+        audio_.navigate();
+        InvalidateRect(hwnd_, nullptr, FALSE);
+        return true;
+    }
+    if (ui.dropdown_open) {
+        screenshotsOpenDropdown(false);
+        return true;
+    }
+    if (ui.viewer_open) {
+        ui.viewer_open = false;
+        ui.viewer_focus = -1;
+        audio_.navigate();
+        InvalidateRect(hwnd_, nullptr, FALSE);
+        return true;
+    }
+    closeScreenshots();
+    audio_.navigate();
+    return true;
+}
+
+void Launcher::screenshotsKey(WPARAM key) {
+    auto& ui = screenshots_.ui;
+    if (key == VK_LEFT) { screenshotsMove(-1, 0); return; }
+    if (key == VK_RIGHT) { screenshotsMove(1, 0); return; }
+    if (key == VK_UP) { screenshotsMove(0, -1); return; }
+    if (key == VK_DOWN) { screenshotsMove(0, 1); return; }
+    if (key == VK_RETURN || key == VK_SPACE) { screenshotsAccept(); return; }
+    if (key == VK_ESCAPE || key == VK_BACK) { screenshotsBack(); return; }
+    if (key == VK_DELETE && !ui.confirm_delete && !ui.dropdown_open && ui.selected()) {
+        screenshotsOpenConfirm();
+        return;
+    }
+    if (key == 'F' && !ui.confirm_delete && !ui.viewer_open) {
+        screenshotsOpenDropdown(!ui.dropdown_open);
+        return;
+    }
+    if (key == VK_F5) { refreshScreenshots(); return; }
+    if (key == VK_PRIOR || key == VK_NEXT) {
+        if (ui.viewer_open && !ui.confirm_delete && !ui.visible.empty()) {
+            const int prev_focus = ui.viewer_focus;
+            ui.viewer_focus = -1;
+            screenshotsMove(key == VK_PRIOR ? -1 : 1, 0);
+            ui.viewer_focus = prev_focus;
+        } else if (!ui.confirm_delete && ui.dropdownCount() > 1) {
+            const int cur = ui.activeFilterIndex();
+            const int total = ui.dropdownCount();
+            const int next = (cur + (key == VK_PRIOR ? total - 1 : 1)) % total;
+            if (next == 0) screenshotsSetFilter({});
+            else screenshotsSetFilter(ui.groups[static_cast<size_t>(next - 1)].key);
+        }
+    }
+}
+
+void Launcher::screenshotsClick(float x, float y) {
+    auto& ui = screenshots_.ui;
+    const auto view = renderer_.viewport();
+    const screenshots_ui::Layout layout{view.width, view.height};
+    if (ui.confirm_delete) {
+        if (layout.confirmDeleteButton().contains(x, y)) deleteSelectedScreenshot();
+        else if (layout.confirmCancelButton().contains(x, y) || !layout.confirmPanel().contains(x, y)) {
+            ui.confirm_delete = false;
+            audio_.navigate();
+            InvalidateRect(hwnd_, nullptr, FALSE);
+        }
+        return;
+    }
+    if (ui.viewer_open) {
+        if (layout.viewerClose().contains(x, y)) { screenshotsBack(); return; }
+        if (layout.viewerPrev().contains(x, y)) {
+            const int prev = ui.viewer_focus;
+            ui.viewer_focus = -1;
+            screenshotsMove(-1, 0);
+            ui.viewer_focus = prev;
+            return;
+        }
+        if (layout.viewerNext().contains(x, y)) {
+            const int prev = ui.viewer_focus;
+            ui.viewer_focus = -1;
+            screenshotsMove(1, 0);
+            ui.viewer_focus = prev;
+            return;
+        }
+        if (layout.viewerDelete().contains(x, y)) { screenshotsOpenConfirm(); return; }
+        if (layout.viewerFolder().contains(x, y)) { openScreenshotFolder(); return; }
+        return;
+    }
+    if (ui.dropdown_open) {
+        const int row = layout.hitDropdown(x, y, ui.dropdownCount(), ui.dropdown_scroll);
+        if (row == 0) { screenshotsSetFilter({}); return; }
+        if (row > 0 && static_cast<size_t>(row - 1) < ui.groups.size()) {
+            screenshotsSetFilter(ui.groups[static_cast<size_t>(row - 1)].key);
+            return;
+        }
+        screenshotsOpenDropdown(false);
+        return;
+    }
+    if (layout.backButton().contains(x, y)) { screenshotsBack(); return; }
+    if (layout.filterButton().contains(x, y)) { screenshotsOpenDropdown(true); return; }
+    const int tile = layout.hitTile(x, y, static_cast<int>(ui.visible.size()), ui.scroll);
+    if (tile >= 0) {
+        ui.header_focus = -1;
+        ui.focus = tile;
+        ui.viewer_open = true;
+        ui.viewer_index = tile;
+        ui.viewer_focus = -1;
+        requestScreenshotFull();
+        audio_.context();
+        InvalidateRect(hwnd_, nullptr, FALSE);
+    }
+}
+
+void Launcher::screenshotsHover(float x, float y) {
+    auto& ui = screenshots_.ui;
+    const auto view = renderer_.viewport();
+    const screenshots_ui::Layout layout{view.width, view.height};
+    const int old_tile = ui.hover_tile, old_act = ui.hover_action;
+    const int old_drop = ui.hover_dropdown, old_view = ui.hover_viewer, old_conf = ui.hover_confirm;
+    ui.hover_tile = -1;
+    ui.hover_action = -100;
+    ui.hover_dropdown = -1;
+    ui.hover_viewer = -1;
+    ui.hover_confirm = -1;
+    if (ui.confirm_delete) {
+        if (layout.confirmDeleteButton().contains(x, y)) { ui.hover_confirm = 0; ui.confirm_choice = 0; }
+        else if (layout.confirmCancelButton().contains(x, y)) { ui.hover_confirm = 1; ui.confirm_choice = 1; }
+    } else if (ui.viewer_open) {
+        if (layout.viewerFolder().contains(x, y)) ui.hover_viewer = 0;
+        else if (layout.viewerDelete().contains(x, y)) ui.hover_viewer = 1;
+        else if (layout.viewerClose().contains(x, y)) ui.hover_viewer = 2;
+        else if (layout.viewerPrev().contains(x, y)) ui.hover_viewer = 3;
+        else if (layout.viewerNext().contains(x, y)) ui.hover_viewer = 4;
+    } else if (ui.dropdown_open) {
+        const int row = layout.hitDropdown(x, y, ui.dropdownCount(), ui.dropdown_scroll);
+        if (row >= 0) { ui.hover_dropdown = row; ui.dropdown_focus = row; }
+    } else {
+        if (layout.backButton().contains(x, y)) ui.hover_action = -2;
+        else if (layout.filterButton().contains(x, y)) ui.hover_action = 0;
+        else ui.hover_tile = layout.hitTile(x, y, static_cast<int>(ui.visible.size()), ui.scroll);
+    }
+    if (ui.hover_tile != old_tile || ui.hover_action != old_act || ui.hover_dropdown != old_drop ||
+        ui.hover_viewer != old_view || ui.hover_confirm != old_conf) {
+        InvalidateRect(hwnd_, nullptr, FALSE);
+    }
+}
+
+void Launcher::screenshotsWheel(int delta) {
+    auto& ui = screenshots_.ui;
+    if (ui.viewer_open || ui.confirm_delete) return;
+    const auto view = renderer_.viewport();
+    const screenshots_ui::Layout layout{view.width, view.height};
+    if (ui.dropdown_open) {
+        ui.dropdown_scroll_target = std::clamp(ui.dropdown_scroll_target + static_cast<float>(delta) * 56.0f, 0.0f,
+                                               layout.dropdownMaxScroll(ui.dropdownCount()));
+        InvalidateRect(hwnd_, nullptr, FALSE);
+        return;
+    }
+    ui.scroll_target = std::clamp(ui.scroll_target + static_cast<float>(delta) * 96.0f, 0.0f,
+                                  layout.maxScroll(static_cast<int>(ui.visible.size())));
+    syncScreenshotThumbnails(false);
+    InvalidateRect(hwnd_, nullptr, FALSE);
+}
+
+void Launcher::desktopScreenshotsHit(const desktop_ui::SheetHit& hit) {
+    using K = desktop_ui::SheetHit::Kind;
+    auto& ui = screenshots_.ui;
+    if (hit.kind == K::close) { back(); return; }
+    if (hit.kind == K::action) {
+        switch (hit.index) {
+        case -2: openScreenshotFolder(); return;
+        case -3: refreshScreenshots(); return;
+        case -10: {
+            const int prev = ui.viewer_focus;
+            ui.viewer_focus = -1;
+            screenshotsMove(-1, 0);
+            ui.viewer_focus = prev;
+            return;
+        }
+        case -11: {
+            const int prev = ui.viewer_focus;
+            ui.viewer_focus = -1;
+            screenshotsMove(1, 0);
+            ui.viewer_focus = prev;
+            return;
+        }
+        case -12: screenshotsBack(); return;
+        case -13: screenshotsOpenConfirm(); return;
+        case -14: openScreenshotFolder(); return;
+        case -20: deleteSelectedScreenshot(); return;
+        case -21: ui.confirm_delete = false; audio_.navigate(); InvalidateRect(hwnd_, nullptr, FALSE); return;
+        case -30: screenshotsOpenDropdown(false); return;
+        default: return;
+        }
+    }
+    if (hit.kind == K::nav) {
+        screenshotsOpenDropdown(!ui.dropdown_open);
+        return;
+    }
+    if (hit.kind == K::badge) {
+        if (hit.index == 0) screenshotsSetFilter({});
+        else if (hit.index > 0 && static_cast<size_t>(hit.index - 1) < ui.groups.size())
+            screenshotsSetFilter(ui.groups[static_cast<size_t>(hit.index - 1)].key);
+        return;
+    }
+    if (hit.kind == K::tile_action && hit.index >= 0 && static_cast<size_t>(hit.index) < ui.visible.size()) {
+        ui.focus = hit.index;
+        screenshotsOpenConfirm();
+        return;
+    }
+    if (hit.kind == K::row && hit.index >= 0 && static_cast<size_t>(hit.index) < ui.visible.size()) {
+        ui.dropdown_open = false;
+        ui.focus = hit.index;
+        ui.viewer_open = true;
+        ui.viewer_index = hit.index;
+        ui.viewer_focus = -1;
+        requestScreenshotFull();
+        audio_.context();
+        InvalidateRect(hwnd_, nullptr, FALSE);
+    }
+}

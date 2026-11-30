@@ -1,0 +1,262 @@
+// Included after LauncherUiTest: Screenshot gallery UI regression (ThemeStudio toggles,
+// TV tile, TV bottom bar, single game filter dropdown with square covers, focusable lightbox
+// actions, animated delete confirmation modal, Desktop sidebar & dropdown, custom shortcut).
+int LauncherUiTest::screenshots(HWND window) {
+    const auto stamp = std::to_wstring(GetTickCount64());
+    const auto temp_dir = std::filesystem::temp_directory_path() / (L"launchme-ui-shots-" + stamp);
+    struct Cleanup {
+        std::filesystem::path dir;
+        ~Cleanup() { std::error_code ec; std::filesystem::remove_all(dir, ec); }
+    } cleanup{temp_dir};
+    std::filesystem::create_directories(temp_dir);
+
+    Launcher app;
+    app.hwnd_ = window;
+    app.boundary_feedback_ = [] {};
+    if (!app.renderer_.initialize(window)) return 8800;
+
+    const auto pump = [&](uint64_t ms) {
+        const auto end = GetTickCount64() + ms;
+        while (GetTickCount64() < end) {
+            MSG msg{};
+            while (PeekMessageW(&msg, window, remote_message, remote_message, PM_REMOVE)) {
+                app.onRemote(std::unique_ptr<RemoteMessage>(reinterpret_cast<RemoteMessage*>(msg.lParam)));
+            }
+            while (PeekMessageW(&msg, nullptr, 0, 0, PM_REMOVE)) {
+                TranslateMessage(&msg);
+                DispatchMessageW(&msg);
+            }
+            Sleep(5);
+        }
+    };
+    const auto waitUntil = [&](auto&& predicate, uint64_t timeout_ms = 3000) {
+        const auto end = GetTickCount64() + timeout_ms;
+        while (GetTickCount64() < end) {
+            if (predicate()) return true;
+            pump(15);
+        }
+        return predicate();
+    };
+    const auto settleAnimations = [&] {
+        for (int i = 0; i < 40; ++i) app.tickScreenshots(0.03f);
+    };
+
+    const auto capturePng = [&](const wchar_t* name) {
+        wchar_t folder[4096]{};
+        if (!GetEnvironmentVariableW(L"LAUNCHME_UI_CAPTURE_DIR", folder, 4096)) return true;
+        app.screen_transition_ = 1.0f;
+        app.launch_animation_started_.reset();
+        settleAnimations();
+        // Let async image_decoder finish and upload bitmaps before capturing.
+        for (int i = 0; i < 6; ++i) { pump(20); app.paint(); }
+        return app.renderer_.captureForTest(std::filesystem::path(folder) / name, [&] { app.paint(); });
+    };
+
+    // Seed library + square covers + two screenshots in the isolated folder (no real Steam scan).
+    app.settings_.screenshots_folder = temp_dir;
+    app.settings_.screenshots_steam = false;
+    app.settings_.screenshots_tile = false;
+    app.settings_.screenshots_bar = true;
+    app.settings_.home_layout = AppSettings::HomeLayout::shelves;
+
+    auto library = std::make_unique<LibraryMessage>();
+    library->account = 1;
+    Game g1{710, L"Cyberpunk 2077"}; g1.installed = true; g1.last_played = 5000;
+    Game g2{720, L"Elden Ring"}; g2.installed = true; g2.last_played = 4000;
+    library->games = {g1, g2};
+    app.onLibrary(std::move(library));
+
+    const auto makeImage = [](uint32_t w, uint32_t h, uint8_t r0, uint8_t g0, uint8_t b0) {
+        image_codec::Image img;
+        img.width = w; img.height = h;
+        img.pixels.resize(static_cast<size_t>(w) * h * 4);
+        for (uint32_t y = 0; y < h; ++y) {
+            for (uint32_t x = 0; x < w; ++x) {
+                const size_t idx = (static_cast<size_t>(y) * w + x) * 4;
+                img.pixels[idx + 0] = static_cast<uint8_t>((b0 + (x * 160 / std::max(1u, w))) & 0xFF);
+                img.pixels[idx + 1] = static_cast<uint8_t>((g0 + (y * 120 / std::max(1u, h))) & 0xFF);
+                img.pixels[idx + 2] = static_cast<uint8_t>((r0 + (x * 110 / std::max(1u, w))) & 0xFF);
+                img.pixels[idx + 3] = 255;
+            }
+        }
+        return img;
+    };
+
+    const auto shot1 = makeImage(320, 180, 190, 45, 95);
+    const auto shot2 = makeImage(320, 180, 45, 110, 175);
+    const auto png1 = image_codec::encodePng(shot1);
+    const auto png2 = image_codec::encodePng(shot2);
+    if (png1.empty() || png2.empty()) return 8801;
+
+    // Seed square library covers into art_ so the dropdown shows real square covers.
+    app.art_.at(gameKey(g1)).cover = shareImage(image_codec::encodePng(makeImage(128, 128, 220, 185, 25)));
+    app.art_.resize(gameKey(g1));
+    app.art_.at(gameKey(g2)).cover = shareImage(image_codec::encodePng(makeImage(128, 128, 165, 125, 50)));
+    app.art_.resize(gameKey(g2));
+
+    if (!screenshots::saveCapturedBytes(temp_dir, {gameKey(g2), g2.app_id, 0, g2.name, g2.source}, png2, L".png", 320, 180, 1740000000ULL)) return 8802;
+    if (!screenshots::saveCapturedBytes(temp_dir, {gameKey(g1), g1.app_id, 0, g1.name, g1.source}, png1, L".png", 320, 180, 1740003600ULL)) return 8803;
+
+    // 1. ThemeStudio (Dostosuj wygląd → Układ): tile (default off) and bottom bar (default on) right under Kafel „Dodaj grę”.
+    app.openSettings();
+    app.themeStudio(true);
+    const auto findThemeOpt = [&](settings_ui::Id id) {
+        for (int i = 0; i < static_cast<int>(app.theme_.options.size()); ++i)
+            if (app.theme_.options[static_cast<size_t>(i)].id == id) return i;
+        return -1;
+    };
+    const int add_idx = findThemeOpt(settings_ui::Id::add_game_tile);
+    const int tile_idx = findThemeOpt(settings_ui::Id::screenshots_tile);
+    const int bar_opt_idx = findThemeOpt(settings_ui::Id::screenshots_bar);
+    if (add_idx < 0 || tile_idx != add_idx + 1 || bar_opt_idx != tile_idx + 1) return 8830;
+    if (app.theme_.options[static_cast<size_t>(tile_idx)].on || !app.theme_.options[static_cast<size_t>(bar_opt_idx)].on) return 8831;
+    // Flip Kafel „Zrzuty ekranu” on, capture TV home tile PNG, and verify activating the tile opens the gallery.
+    app.themeToggle(tile_idx);
+    const auto hasTile = [&] {
+        return std::any_of(app.cards_.begin(), app.cards_.end(), [](const GameCard& c) { return c.game.kind == GameKind::screenshots; });
+    };
+    if (!app.settings_.screenshots_tile || !hasTile()) return 8805;
+    app.themeStudio(false);
+    while (app.settingsOpen()) app.back(); // Leave Settings back to TV home.
+    for (size_t i = 0; i < app.cards_.size(); ++i) {
+        if (app.cards_[i].game.kind == GameKind::screenshots) { app.focusCard(i); break; }
+    }
+    if (!capturePng(L"screenshots-tv-tile.png")) return 8847;
+    app.accept(); // Clicking/accepting the tile must open the screenshot gallery directly.
+    if (!app.screenshotsOpen()) return 8848;
+    app.closeScreenshots();
+    // Toggle tile back off via ThemeStudio and verify it disappears.
+    app.openSettings();
+    app.themeStudio(true);
+    app.themeToggle(tile_idx);
+    if (app.settings_.screenshots_tile || hasTile()) return 8806;
+    app.themeStudio(false);
+
+    // 1b. Opcje filmów (Page::videos): trailer_sound toggle (default off) right after Opóźnienie filmu + volume slider when enabled.
+    app.settings_state_.selectCategory(static_cast<int>(settings_ui::Category::media));
+    app.openSettingsPage(settings_ui::Page::videos);
+    const auto findRow = [&](settings_ui::Id id) {
+        for (int i = 0; i < static_cast<int>(app.settings_rows_.size()); ++i)
+            if (app.settings_rows_[static_cast<size_t>(i)].id == id) return i;
+        return -1;
+    };
+    const int delay_row = findRow(settings_ui::Id::video_delay);
+    const int sound_row = findRow(settings_ui::Id::trailer_sound);
+    if (delay_row < 0 || sound_row != delay_row + 1 || app.settings_.trailer_sound || findRow(settings_ui::Id::trailer_volume) >= 0) return 8849;
+    app.settingsToggle(app.settings_rows_[static_cast<size_t>(sound_row)]);
+    if (!app.settings_.trailer_sound || findRow(settings_ui::Id::trailer_volume) != sound_row + 1) return 8850;
+    app.settingsToggle(app.settings_rows_[static_cast<size_t>(sound_row)]);
+    if (app.settings_.trailer_sound) return 8851;
+    while (app.settingsOpen()) app.back(); // Leave Settings back to TV home.
+
+    // 2. TV bottom bar presence + hide/show toggle (next to controllers/audio).
+    const auto findBarAction = [&](bool shown) {
+        const int n = quick_menu::count(quick_menu::store_slots, false, shown);
+        for (int i = 0; i < n; ++i)
+            if (quick_menu::action(i, quick_menu::store_slots, false, shown) == quick_menu::Action::screenshots) return i;
+        return -1;
+    };
+    const int bar_idx = findBarAction(true);
+    if (bar_idx < 0 || findBarAction(false) != -1) return 8807;
+    if (quick_menu::action(bar_idx + 1, quick_menu::store_slots, false, true) != quick_menu::Action::controllers) return 8808;
+
+    // 3. Open gallery via TV bottom bar.
+    app.openQuick();
+    app.quick_selected_ = bar_idx;
+    app.quickAccept();
+    if (!app.screenshotsOpen()) return 8809;
+    if (!waitUntil([&] { return !app.screenshots_.ui.loading && app.screenshots_.ui.visible.size() == 2; })) return 8810;
+    // Newest on top: Cyberpunk 2077 first, Elden Ring second; groups alphabetical.
+    if (app.screenshots_.ui.entryAt(0)->game_name != L"Cyberpunk 2077" ||
+        app.screenshots_.ui.entryAt(1)->game_name != L"Elden Ring") return 8811;
+    if (app.screenshots_.ui.groups.size() != 2 ||
+        app.screenshots_.ui.groups[0].name != L"Cyberpunk 2077" ||
+        app.screenshots_.ui.groups[1].name != L"Elden Ring") return 8813;
+    pump(60);
+    if (!capturePng(L"screenshots-tv-grid.png")) return 8812;
+
+    // 4. TV focus: Up from grid goes directly to the single filter dropdown button; Enter opens dropdown.
+    app.screenshotsKey(VK_UP);
+    if (app.screenshots_.ui.header_focus != 0) return 8832;
+    app.screenshotsAccept();
+    if (!app.screenshots_.ui.dropdown_open || app.screenshots_.ui.dropdown_focus != 0) return 8833;
+    // Move down to Elden Ring (index 2: 0=Ostatnie, 1=Cyberpunk 2077, 2=Elden Ring) & capture dropdown PNG.
+    app.screenshotsKey(VK_DOWN);
+    app.screenshotsKey(VK_DOWN);
+    if (app.screenshots_.ui.dropdown_focus != 2) return 8834;
+    if (!capturePng(L"screenshots-tv-dropdown.png")) return 8835;
+    app.screenshotsAccept();
+    if (app.screenshots_.ui.dropdown_open || app.screenshots_.ui.header_focus != -1) return 8836;
+    if (app.screenshots_.ui.visible.size() != 1 || app.screenshots_.ui.entryAt(0)->game_name != L"Elden Ring") return 8814;
+    // Re-open dropdown and pick Ostatnie (index 0).
+    app.screenshotsOpenDropdown(true);
+    app.screenshotsKey(VK_UP);
+    app.screenshotsKey(VK_UP);
+    if (app.screenshots_.ui.dropdown_focus != 0) return 8837;
+    app.screenshotsAccept();
+    if (app.screenshots_.ui.visible.size() != 2) return 8815;
+
+    // 5. Open lightbox viewer: test pad/keyboard focus on Otwórz folder (0), Usuń (1), Zamknij (2).
+    app.screenshotsAccept();
+    if (!app.screenshots_.ui.viewer_open || app.screenshots_.ui.viewer_focus != -1) return 8816;
+    app.screenshotsKey(VK_UP);
+    if (app.screenshots_.ui.viewer_focus != 0) return 8838; // Otwórz folder
+    app.screenshotsKey(VK_RIGHT);
+    if (app.screenshots_.ui.viewer_focus != 1) return 8839; // Usuń
+    app.screenshotsKey(VK_RIGHT);
+    if (app.screenshots_.ui.viewer_focus != 2) return 8840; // Zamknij (✕)
+    app.screenshotsKey(VK_LEFT);
+    if (app.screenshots_.ui.viewer_focus != 1) return 8841; // Back on Usuń
+    pump(60);
+    if (!capturePng(L"screenshots-tv-lightbox.png")) return 8817;
+
+    // 6. Activate focused Usuń button -> animated delete confirmation modal (stacked pills).
+    app.screenshots_.remove_fn = [&](const screenshots::Entry& entry, const std::filesystem::path& folder) {
+        return screenshots::removeEntry(entry, folder, false);
+    };
+    app.screenshotsAccept();
+    if (!app.screenshots_.ui.confirm_delete || app.screenshots_.ui.confirm_choice != 1) return 8820;
+    app.screenshotsKey(VK_UP); // Up from Anuluj (1) to Usuń (0).
+    if (app.screenshots_.ui.confirm_choice != 0) return 8842;
+    if (!capturePng(L"screenshots-tv-delete.png")) return 8843;
+    app.screenshotsAccept(); // Confirm delete.
+    if (!waitUntil([&] { return app.screenshots_.ui.all.size() == 1; })) return 8821;
+
+    // 7. Capture a new screenshot via injected capture backend (shortcut path) and verify it lands on top.
+    app.screenshots_.capture_fn = [&](const screen_capture::Request&) {
+        screen_capture::Result r;
+        r.ok = true;
+        r.image = shot1;
+        return r;
+    };
+    app.screenshots_.ui.viewer_open = false;
+    app.screenshots_.ui.viewer_focus = -1;
+    app.captureScreenshot(true);
+    if (!waitUntil([&] { return !app.screenshots_.ui.capturing && app.screenshots_.ui.all.size() == 2; })) return 8818;
+    if (app.screenshots_.ui.entryAt(0)->game_name != L"Launchme") return 8819;
+
+    // 8. Close TV gallery, switch to Desktop mode, open via sidebar, capture grid + dropdown PNGs.
+    app.screenshotsBack();
+    if (app.screenshotsOpen()) return 8822;
+    app.setDesktopMode(true);
+    const int side_idx = app.desktopEntryIndex("screenshots");
+    if (side_idx < 0) return 8823;
+    app.desktopPickEntry(app.desktop_entries_[static_cast<size_t>(side_idx)], false);
+    if (!app.screenshotsOpen() || !app.desktopSheet()) return 8824;
+    if (!waitUntil([&] { return !app.screenshots_.ui.loading && app.screenshots_.ui.visible.size() == 2; })) return 8825;
+    pump(60);
+    if (!capturePng(L"screenshots-desktop-grid.png")) return 8826;
+    app.desktopScreenshotsHit({desktop_ui::SheetHit::Kind::nav, 0});
+    if (!app.screenshots_.ui.dropdown_open) return 8844;
+    if (!capturePng(L"screenshots-desktop-dropdown.png")) return 8845;
+    app.desktopScreenshotsHit({desktop_ui::SheetHit::Kind::badge, 1});
+    if (app.screenshots_.ui.dropdown_open || app.screenshots_.ui.visible.size() != 1) return 8846;
+
+    // 9. Custom keyboard shortcut recording in Settings.
+    app.openSettings();
+    app.screenshots_.record_mode = ScreenshotsState::RecordMode::keyboard;
+    if (!app.screenshotsRecordKey(VK_F9)) return 8827;
+    if (app.settings_.screenshot_custom_vk != VK_F9 || app.screenshots_.record_mode != ScreenshotsState::RecordMode::none) return 8828;
+
+    return 0;
+}

@@ -130,6 +130,12 @@ void Launcher::rebuildMetro(bool preserve_background) {
             tile.name = tr(L"Dodaj grę");
             middle.emplace_back(std::move(tile), Role::add);
         }
+        if (settings_.screenshots_tile) {
+            Game tile;
+            tile.kind = GameKind::screenshots;
+            tile.name = tr(L"Zrzuty ekranu");
+            middle.emplace_back(std::move(tile), Role::screenshots);
+        }
         for (const auto& [id, role] : {std::pair{"pc-platforms", Role::pc_platforms}, std::pair{"emulation", Role::emulation}})
             if (const auto category = shortcut(id); category && middle.size() < 2) {
                 Game tile;
@@ -366,6 +372,7 @@ bool Launcher::metroActivate() {
     case Role::companion: openCompanion(); return true;
     case Role::tarot: openTarot(); return true;
     case Role::add: openCustomEditor({}); return true;
+    case Role::screenshots: openScreenshots(); return true;
     default: return false;
     }
 }

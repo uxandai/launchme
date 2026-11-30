@@ -56,6 +56,7 @@ void Launcher::stopVideo() {
     if (video_player_.active()) video_player_.stop();
     renderer_.clearVideo();
     audio_.duckMusic(false);
+    audio_.muteUiForVideo(false);
 }
 
 void Launcher::tickVideo(bool& needs_paint) {
@@ -77,11 +78,12 @@ void Launcher::tickVideo(bool& needs_paint) {
         const bool by_title = trailerByTitle(*game);
         const bool switch_trailer = settings_.steam_trailers && nintendoSwitchTrailer(*game);
         const bool game_videos = settings_.game_videos;
+        const bool trailer_sound = settings_.trailer_sound;
         // A verified Steam link of another store's game: RAWG's store link ("Zidentyfikuj grę").
         uint32_t linked = 0;
         if (by_title || switch_trailer)
             if (const auto found = rawg_metadata_.find(key); found != rawg_metadata_.end()) linked = found->second.steam_app_id;
-        work_.start([alive = alive_, hwnd = hwnd_, generation, key, game = *game, folder, space, by_title, switch_trailer, game_videos, linked] {
+        work_.start([alive = alive_, hwnd = hwnd_, generation, key, game = *game, folder, space, by_title, switch_trailer, game_videos, trailer_sound, linked] {
             auto message = std::make_unique<VideoMessage>();
             message->generation = generation;
             message->key = key;
@@ -91,7 +93,7 @@ void Launcher::tickVideo(bool& needs_paint) {
                 // Local ES-DE video on disk first; among online sources nintendo.com leads before ScreenScraper and Steam.
                 if (game_videos && !game.rom.empty()) message->file = esdeVideoFile(game.platform, game.name, game.rom);
                 if (message->file.empty()) {
-                    message->file = nintendoTrailerFile(game, root, folder, space);
+                    message->file = nintendoTrailerFile(game, root, folder, space, httpGet, {}, trailer_sound);
                     if (!message->file.empty()) message->silent = true;
                 }
                 if (message->file.empty() && game_videos) message->file = gameVideoFile(game, root, folder);
@@ -103,18 +105,18 @@ void Launcher::tickVideo(bool& needs_paint) {
                         if (title.empty()) title = artworkTitle(game);
                         app = steamAppForTitle(title, root / L"metadata", gameCacheKey(game));
                     }
-                    if (app) message->file = steamTrailerFile(app, root, folder, space);
+                    if (app) message->file = steamTrailerFile(app, root, folder, space, {}, trailer_sound);
                     message->silent = true;
                 }
             } else if (by_title) {
                 uint32_t app = linked;
                 if (!app) if (const auto source = selectedArtworkSource(game, coverCacheDirectory()); source.steam) app = source.id;
                 if (!app) app = steamAppForTitle(artworkTitle(game), root / L"metadata", gameCacheKey(game));
-                if (app) message->file = steamTrailerFile(app, root, folder, space);
-                message->silent = true; // As Steam games' trailers: over the music.
+                if (app) message->file = steamTrailerFile(app, root, folder, space, {}, trailer_sound);
+                message->silent = true; // Store trailer: silent unless trailer_sound is enabled.
             } else {
                 message->file = game.kind == GameKind::nonsteam ? gameVideoFile(game, root, folder)
-                                                                : steamTrailerFile(game.app_id, root, folder, space);
+                                                                : steamTrailerFile(game.app_id, root, folder, space, {}, trailer_sound);
                 message->silent = game.kind != GameKind::nonsteam;
             }
             if (alive->load() && PostMessageW(hwnd, video_message, 0, reinterpret_cast<LPARAM>(message.get()))) message.release();
@@ -125,6 +127,7 @@ void Launcher::tickVideo(bool& needs_paint) {
         video_player_.stop();
         renderer_.clearVideo();
         audio_.duckMusic(false);
+        audio_.muteUiForVideo(false);
         return;
     }
     uint32_t width = 0, height = 0;
@@ -141,14 +144,29 @@ void Launcher::tickVideo(bool& needs_paint) {
 
 void Launcher::onVideo(std::unique_ptr<VideoMessage> message) {
     if (message->generation != video_generation_ || message->key != video_key_ || message->file.empty()) return;
-    // The video's own sound (Biblioteka → Dźwięk filmów); the music fades out meanwhile.
-    const double volume = settings_ui::video_volume_levels[std::clamp<size_t>(settings_.video_volume, 0, settings_ui::video_volume_levels.size() - 1)];
     video_silent_ = message->silent;
     // On the window's GPU where the renderer has its own device (null: frames through memory).
     void* device = renderer_.videoDevice();
-    // A muted trailer, or the video's sound set to Muted: the music keeps playing.
-    if (message->silent || volume <= 0) { video_player_.open(message->file, message->silent ? 0.0 : volume, device); return; }
-    if (video_player_.open(message->file, volume, device)) audio_.duckMusic(true);
+    if (message->silent) {
+        // Store trailer (Steam / Nintendo): silent by default; plays with audio and mutes menu music + UI when enabled.
+        const double vol = settings_.trailer_sound ? std::clamp<double>(settings_.trailer_volume, 0.0, 1.0) : 0.0;
+        if (vol <= 0.001) {
+            video_player_.open(message->file, 0.0, device);
+            return;
+        }
+        if (video_player_.open(message->file, vol, device)) {
+            audio_.duckMusic(true);
+            audio_.muteUiForVideo(true);
+        }
+        return;
+    }
+    // Emulated game video (ES-DE / ScreenScraper): Dźwięk filmów; music fades out meanwhile.
+    const double volume = settings_ui::video_volume_levels[std::clamp<size_t>(settings_.video_volume, 0, settings_ui::video_volume_levels.size() - 1)];
+    if (volume <= 0) { video_player_.open(message->file, 0.0, device); return; }
+    if (video_player_.open(message->file, volume, device)) {
+        audio_.duckMusic(true);
+        if (settings_.trailer_sound) audio_.muteUiForVideo(true);
+    }
 }
 
 std::filesystem::path Launcher::videoFolder() const {

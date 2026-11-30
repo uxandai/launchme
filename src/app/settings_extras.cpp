@@ -2,6 +2,7 @@
 // the artwork sources of "Zmień grafikę", the wallpaper, the home's special tiles, PSfive's
 // details, the large game menu and Metro's light theme.
 #include "launcher.hpp"
+#include "../ui/quick_menu.hpp"
 #include "../artwork/artwork_sources.hpp"
 #include "../artwork/image_compact.hpp"
 
@@ -46,6 +47,30 @@ bool Launcher::settingsExtraToggle(const Row& row) {
     if (row.id == Id::add_game_tile) {
         settings_.add_game_tile = !settings_.add_game_tile;
         settingsChanged(true); audio_.context(); // The first row changes.
+        return true;
+    }
+    if (row.id == Id::screenshots_tile) {
+        settings_.screenshots_tile = !settings_.screenshots_tile;
+        settingsChanged(true); audio_.context();
+        return true;
+    }
+    if (row.id == Id::screenshots_bar) {
+        settings_.screenshots_bar = !settings_.screenshots_bar;
+        quick_selected_ = std::clamp(quick_selected_, 0, quick_menu::count(quick_menu::store_slots, false, settings_.screenshots_bar) - 1);
+        settingsChanged(); audio_.context();
+        return true;
+    }
+    if (row.id == Id::screenshots_steam || row.id == Id::screenshots_outside_games) {
+        auto& flag = row.id == Id::screenshots_steam ? settings_.screenshots_steam : settings_.screenshots_outside_games;
+        flag = !flag;
+        settingsChanged(); audio_.context();
+        return true;
+    }
+    if (row.id == Id::trailer_sound) {
+        settings_.trailer_sound = !settings_.trailer_sound;
+        stopVideo();
+        video_key_.clear();
+        settingsChanged(); audio_.context();
         return true;
     }
     if (row.id == Id::psfive_details) {
@@ -131,6 +156,32 @@ bool Launcher::settingsExtraChoose(const Row& row) {
         settingsChanged();
         return true;
     }
+    if (row.id == Id::screenshots_jpeg) {
+        settings_.screenshots_jpeg = settings_state_.choice != 0;
+        settings_state_.editing = false;
+        settingsChanged();
+        return true;
+    }
+    if (row.id == Id::screenshot_key) {
+        settings_.screenshot_key = static_cast<AppSettings::ScreenshotKey>(
+            std::clamp(settings_state_.choice, 0, static_cast<int>(screenshot_keys.size()) - 1));
+        settings_.screenshot_custom_vk = 0;
+        settings_.screenshot_custom_mods = 0;
+        settings_state_.editing = false;
+        configureScreenshotHotkey();
+        settingsChanged();
+        return true;
+    }
+    if (row.id == Id::screenshot_pad) {
+        settings_.screenshot_pad = static_cast<AppSettings::ScreenshotPad>(
+            std::clamp(settings_state_.choice, 0, static_cast<int>(screenshot_pads.size()) - 1));
+        settings_.screenshot_custom_pad = 0;
+        settings_.screenshot_custom_pad_lt = false;
+        settings_state_.editing = false;
+        configureScreenshotHotkey();
+        settingsChanged();
+        return true;
+    }
     if (row.id != Id::home_tiles) return false;
     settings_.home_tiles = static_cast<AppSettings::HomeTiles>(std::clamp(settings_state_.choice, 0, static_cast<int>(home_tile_places.size()) - 1));
     settings_state_.editing = false;
@@ -179,5 +230,50 @@ bool Launcher::settingsExtraActivate(const Row& row) {
         return true;
     }
     if (row.id == Id::boot_video_preview) { previewBootVideo(); return true; }
+    if (row.id == Id::screenshots_open) { openScreenshots(); return true; }
+    if (row.id == Id::screenshots_folder_reset) {
+        settings_.screenshots_folder.clear();
+        settingsChanged(); audio_.context();
+        settings_state_.selected[settings_state_.category] = std::max(0, settings_state_.row() - 1);
+        return true;
+    }
+    if (row.id == Id::screenshots_folder) {
+        const auto apply = [this](const std::filesystem::path& picked) {
+            if (!settingsOpen() || picked.empty()) return;
+            settings_.screenshots_folder = picked;
+            settingsChanged(); audio_.context();
+        };
+        file_browser::Request request;
+        request.mode = file_browser::Mode::folder;
+        request.title = tr(L"Wybierz folder zrzutów ekranu");
+        request.initial = screenshots::effectiveFolder(settings_.screenshots_folder);
+        request.native = [this, initial = request.initial] {
+            return pickPath(hwnd_, true, tr(L"Wybierz folder zrzutów ekranu"), {}, {}, false, initial);
+        };
+        openFileBrowser(std::move(request), apply);
+        return true;
+    }
+    if (row.id == Id::screenshot_key_custom) {
+        screenshots_.record_mode = screenshots_.record_mode == ScreenshotsState::RecordMode::keyboard
+                                       ? ScreenshotsState::RecordMode::none
+                                       : ScreenshotsState::RecordMode::keyboard;
+        updateScreenshotHotkey();
+        buildSettingsRows();
+        audio_.context();
+        InvalidateRect(hwnd_, nullptr, FALSE);
+        return true;
+    }
+    if (row.id == Id::screenshot_pad_custom) {
+        screenshots_.record_mode = screenshots_.record_mode == ScreenshotsState::RecordMode::pad
+                                       ? ScreenshotsState::RecordMode::none
+                                       : ScreenshotsState::RecordMode::pad;
+        screenshots_.pad_record_started = 0;
+        screenshots_.pad_record_buttons = 0;
+        screenshots_.pad_record_lt = false;
+        buildSettingsRows();
+        audio_.context();
+        InvalidateRect(hwnd_, nullptr, FALSE);
+        return true;
+    }
     return false;
 }

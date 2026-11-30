@@ -72,6 +72,7 @@ set(LAUNCHME_CORE_SOURCES
     src/library/screenscraper.cpp
     src/library/screenscraper_config.cpp
     src/library/shortcuts.cpp
+    src/library/screenshots.cpp
     src/library/steam.cpp
     src/library/steam_achievements.cpp
     src/library/steam_appinfo.cpp
@@ -449,6 +450,7 @@ if(BUILD_TESTING)
 
     # Controllers:
     launchme_executable(controller_linux_tests TEST controller_linux_sysfs_and_bluez SOURCES tests/controller_linux_tests.cpp)
+    launchme_executable(screenshots_tests TEST screenshots_gallery_and_settings SOURCES tests/screenshots_tests.cpp)
     launchme_executable(device_live_test SOURCES tests/device_live_test_linux.cpp)
 
 endif()

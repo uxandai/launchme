@@ -311,6 +311,9 @@ bool Renderer::createTargetResources() {
     for (auto& thumbnail : artwork_thumbnails_) createBitmap(thumbnail);
     for (auto& thumbnail : plugin_thumbnails_) createBitmap(thumbnail);
     for (auto& thumbnail : glance_thumbnails_) createBitmap(thumbnail);
+    for (auto& thumbnail : screenshot_thumbs_) createBitmap(thumbnail);
+    for (auto& cover : screenshot_group_covers_) createBitmap(cover);
+    createBitmap(screenshot_full_);
     for (auto& image : tarot_images_) createBitmap(image);
     for (auto& image : profile_images_) createBitmap(image);
     for (auto& image : desktop_recent_) createBitmap(image);
@@ -393,6 +396,9 @@ void Renderer::discardTarget() {
     for (auto& [id, image] : companion_feed_images_) { image.bitmap.Reset(); image.brush.Reset(); image.decoding.reset(); }
     for (auto& thumbnail : plugin_thumbnails_) { thumbnail.bitmap.Reset(); thumbnail.brush.Reset(); }
     for (auto& thumbnail : glance_thumbnails_) { thumbnail.bitmap.Reset(); thumbnail.brush.Reset(); }
+    for (auto& thumbnail : screenshot_thumbs_) { thumbnail.bitmap.Reset(); thumbnail.brush.Reset(); }
+    for (auto& cover : screenshot_group_covers_) { cover.bitmap.Reset(); cover.brush.Reset(); }
+    screenshot_full_.bitmap.Reset(); screenshot_full_.brush.Reset();
     for (auto& image : tarot_images_) { image.bitmap.Reset(); image.brush.Reset(); }
     for (auto& image : profile_images_) { image.bitmap.Reset(); image.brush.Reset(); }
     for (auto& image : desktop_recent_) { image.bitmap.Reset(); image.brush.Reset(); }
@@ -555,9 +561,10 @@ void Renderer::uploadDecoded() {
             ready.emplace_back(cover.decoding->priority.load(std::memory_order_relaxed), &cover);
         uploadSteelbook(cover);
     };
-    for (auto* list : {&covers_, &logos_, &heroes_, &posters_, &discs_, &artwork_thumbnails_, &plugin_thumbnails_, &glance_thumbnails_, &tarot_images_, &profile_images_,
+    for (auto* list : {&covers_, &logos_, &heroes_, &posters_, &discs_, &artwork_thumbnails_, &plugin_thumbnails_, &glance_thumbnails_, &screenshot_thumbs_, &screenshot_group_covers_, &tarot_images_, &profile_images_,
                        &desktop_recent_})
         for (auto& cover : *list) collect(cover);
+    collect(screenshot_full_);
     collect(case_back_);
     collect(case_side_);
     for (auto& page : manual_pages_) collect(page);

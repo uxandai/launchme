@@ -81,6 +81,10 @@ void Launcher::click(float mouse_x, float mouse_y, bool double_click) {
         if (!double_click) glanceClick(x, y);
         return;
     }
+    if (screenshotsOpen() && !friends_open_) {
+        if (!double_click) screenshotsClick(x, y);
+        return;
+    }
     // Its free-standing tile or Flix pill (Metro and XMB: a tile of the layout, below).
     if (glanceAvailable() && home_widgets::glanceArea(homeWidgetSpots(), glance_hover_motion_.value).contains(x, y)) {
         if (!double_click) openGlance();
@@ -139,8 +143,8 @@ void Launcher::click(float mouse_x, float mouse_y, bool double_click) {
     if (quick_open_) {
         if (snitchActive()) { closeQuick(); return; }
         if (y >= view.height - 112 && y <= view.height - 12) {
-            for (int i = 0; i < quick_menu::count(quick_menu::store_slots); ++i) {
-                if (std::abs(x - quick_menu::center(view.width, i, quick_menu::store_slots)) < 43) {
+            for (int i = 0; i < quick_menu::count(quick_menu::store_slots, false, settings_.screenshots_bar); ++i) {
+                if (std::abs(x - quick_menu::center(view.width, i, quick_menu::store_slots, false, settings_.screenshots_bar)) < 43) {
                     quick_selected_ = i;
                     quickAccept();
                     return;
@@ -355,6 +359,7 @@ bool Launcher::hoverButton(float mouse_x, float mouse_y) const {
     if (launchAnimationActive()) return false;
     if (glanceAvailable() && home_widgets::glanceArea(homeWidgetSpots(), glance_hover_motion_.value).contains(x, y)) return true;
     if (glanceOpen() && !friends_open_) return glance_ui::Layout{view.width, view.height}.hit(x, y, glance_) != -100;
+    if (screenshotsOpen() && !friends_open_) return true;
     if (companionAvailable() && (home_widgets::companionArea(homeWidgetSpots()).contains(x, y) || renderer_.companionBubble().contains(x, y))) return true;
     if (companionOpen() && !friends_open_ && !keyboard_.open) {
         if (companion_.chat.feed) return companion_ui::FeedLayout{view.width, view.height}.hit(x, y, companion_.feed.view) != companion_ui::FeedLayout::no_hit;
@@ -410,14 +415,14 @@ bool Launcher::hoverButton(float mouse_x, float mouse_y) const {
                layout.hitRow(x, y, static_cast<int>(settings_rows_.size()), settings_state_.offset()) >= 0;
     }
     if (snitchActive() && !friends_open_ && !menu_open_ && !pending_launch_ &&
-        (snitch_layout::hitDock(view.width, view.height, x, y, quick_menu::store_slots) >= 0 ||
+        (snitch_layout::hitDock(view.width, view.height, x, y, quick_menu::store_slots, settings_.screenshots_bar) >= 0 ||
          snitch_layout::profile().contains(x, y))) return true;
     if (flixRailAt(x, y) >= 0) return true;
     if (emptyHomeActive() && emptyHomeLayout().hit(x, y) >= 0) return true;
     if (quick_open_) {
         if (snitchActive()) return false;
-        for (int i = 0; i < quick_menu::count(quick_menu::store_slots); ++i)
-            if (std::abs(x - quick_menu::center(view.width, i, quick_menu::store_slots)) < 43 &&
+        for (int i = 0; i < quick_menu::count(quick_menu::store_slots, false, settings_.screenshots_bar); ++i)
+            if (std::abs(x - quick_menu::center(view.width, i, quick_menu::store_slots, false, settings_.screenshots_bar)) < 43 &&
                 y >= view.height - 112 && y <= view.height - 12) return true;
         return false;
     }
@@ -602,6 +607,9 @@ void Launcher::mouseMove(float mouse_x, float mouse_y) {
     if (glanceOpen() && !friends_open_ && !power_menu_ && !exit_prompt_) {
         const int hover = glance_ui::Layout{glance_view.width,glance_view.height}.hit(mouse_x/glance_view.scale,mouse_y/glance_view.scale,glance_);
         if (glance_.hover != hover) { glance_.hover = hover; InvalidateRect(hwnd_,nullptr,FALSE); }
+    }
+    if (screenshotsOpen() && !friends_open_ && !power_menu_ && !exit_prompt_) {
+        screenshotsHover(mouse_x / glance_view.scale, mouse_y / glance_view.scale);
     }
     {
         const auto tile = home_widgets::companionArea(widget_spots);

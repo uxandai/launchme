@@ -31,6 +31,7 @@
 #include "metro_layout.hpp"
 #include "onscreen_keyboard.hpp"
 #include "downloads_view.hpp"
+#include "screenshots_view.hpp"
 #include "glance_view.hpp"
 #include "tarot_view.hpp"
 #include "game_case_view.hpp"
@@ -50,7 +51,7 @@
 #include <string>
 #include <vector>
 
-enum class ScreenMode { shelves, library, search, settings, platform_games, store, details, artwork, devices, crop, plugin_page, downloads, glance, companion };
+enum class ScreenMode { shelves, library, search, settings, platform_games, store, details, artwork, devices, crop, plugin_page, downloads, glance, companion, screenshots };
 inline bool gridScreen(ScreenMode screen) {
     return screen == ScreenMode::library || screen == ScreenMode::search || screen == ScreenMode::store;
 }
@@ -223,6 +224,8 @@ struct ViewContext {
     float glance_alpha = 1;
     std::wstring glance_key = L"G";
     const glance_ui::State* glance = nullptr;
+    const screenshots_ui::State* screenshots = nullptr;
+    bool screenshots_bar = true;
     const TourView* tour = nullptr;
     bool guide_overlay = false;
     float guide_opacity = 1;

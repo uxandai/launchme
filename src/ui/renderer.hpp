@@ -265,6 +265,12 @@ public:
     void setPluginThumbnail(size_t index, ImageBytes pixels, CropFocus focus);
     void resetGlanceThumbnails(size_t count) { glance_thumbnails_.clear(); glance_thumbnails_.resize(count); }
     void setGlanceThumbnail(size_t index, ImageBytes pixels);
+    void resetScreenshotThumbnails(size_t count) { screenshot_thumbs_.clear(); screenshot_thumbs_.resize(count); }
+    void setScreenshotThumbnail(size_t index, ImageBytes pixels);
+    void resetScreenshotGroupCovers(size_t count) { screenshot_group_covers_.clear(); screenshot_group_covers_.resize(count); }
+    void setScreenshotGroupCover(size_t index, ImageBytes pixels, CropFocus focus = {});
+    void setScreenshotFull(ImageBytes pixels);
+    void clearScreenshotFull() { screenshot_full_ = {}; }
     void measureGlance(glance_ui::State& state);
     // Tryb TV's rows with tags (Pluginy): Row::lines from the description's wrapped length at the
     // row's text width, so the row grows to hold it above its tags. The desktop window and thin
@@ -698,6 +704,8 @@ private:
                        IDWriteTextFormat* title_font, IDWriteTextFormat* note_font, float caption);
     void drawDownloads(); // Pobierania (src/ui/downloads_renderer.cpp).
     void drawGlance();
+    void drawScreenshots();
+    void drawScreenshotGlyph(float x, float y, float size, D2D1_COLOR_F ink);
     void drawGlanceTimelineCard(size_t index, settings_ui::Rect rect, float alpha, float weight);
     // Glance's free-standing home tile, or its Flix pill (home_widgets.hpp).
     void drawGlanceShortcut();
@@ -1102,6 +1110,7 @@ private:
     void drawDesktopArtwork();
     void drawDesktopDownloadsPage(); // src/ui/desktop_pages_renderer.cpp
     void drawDesktopGlance();
+    void drawDesktopScreenshots(); // src/ui/screenshots_renderer.cpp
     void drawDesktopStore();
     void drawDesktopStorePage();
     void drawDesktopStoreChrome(const desktop_ui::Sheet& sheet, const desktop_ui::SheetView& view, const std::wstring& query, size_t caret,
@@ -1357,6 +1366,9 @@ private:
     Microsoft::WRL::ComPtr<IDWriteTextFormat> feed_body_font_, feed_small_font_, feed_title_font_;
     std::vector<Cover> plugin_thumbnails_; // Drawer images, independent of underlying library cards.
     std::vector<Cover> glance_thumbnails_;
+    std::vector<Cover> screenshot_thumbs_;
+    std::vector<Cover> screenshot_group_covers_;
+    Cover screenshot_full_;
     std::vector<Cover> tarot_images_; // Tarot's result cards.
     std::vector<bool> tarot_posters_; // Per result: the image is its poster (else a cover standing in).
     std::vector<Cover> profile_images_; // Profil's pictures (Launcher::profile_slots_).

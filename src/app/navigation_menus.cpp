@@ -27,7 +27,7 @@ void Launcher::closeQuick() {
 
 void Launcher::quickMove(int amount) {
     if (!quick_open_ || !amount) return;
-    const int count = quick_menu::count(quick_menu::store_slots);
+    const int count = quick_menu::count(quick_menu::store_slots, false, settings_.screenshots_bar);
     if (count <= 1) return;
     const int next = (quick_selected_ + amount % count + count) % count;
     if (next == quick_selected_) return;
@@ -38,7 +38,7 @@ void Launcher::quickMove(int amount) {
 
 void Launcher::quickAccept() {
     if (!quick_open_) return;
-    const auto action = quick_menu::action(quick_selected_, quick_menu::store_slots);
+    const auto action = quick_menu::action(quick_selected_, quick_menu::store_slots, false, settings_.screenshots_bar);
     closeQuick();
     if (action == quick_menu::Action::search) openSearch();
     else if (action == quick_menu::Action::library) openLibrary();
@@ -47,6 +47,7 @@ void Launcher::quickAccept() {
     else if (action == quick_menu::Action::controllers) openDevices(devices::Panel::controllers);
     else if (action == quick_menu::Action::audio) openDevices(devices::Panel::audio);
     else if (action == quick_menu::Action::downloads) openDownloads();
+    else if (action == quick_menu::Action::screenshots) openScreenshots();
     else if (action == quick_menu::Action::widgets) toggleFriendsDrawer();
     else openPowerMenu();
 }

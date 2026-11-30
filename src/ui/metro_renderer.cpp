@@ -142,6 +142,7 @@ void Renderer::drawMetroGlyph(metro_layout::Role role, float cx, float cy, float
     }
     case Role::glance: drawGlanceGlyph(cx, cy, size * 0.95f, ink); break;
     case Role::tarot: drawTarotGlyph(cx, cy, size * 1.1f, ink); break;
+    case Role::screenshots: drawScreenshotGlyph(cx, cy, size * 1.05f, ink); break;
     case Role::add: { // Dodaj grę: a plus in a ring.
         target_->DrawEllipse(D2D1::Ellipse(D2D1::Point2F(cx, cy), size * 0.5f, size * 0.5f), solid_.Get(), stroke);
         line(cx - size * 0.24f, cy, cx + size * 0.24f, cy, ink, stroke * 1.2f);

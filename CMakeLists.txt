@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 3.24)
-project(launchme VERSION 0.8.5 LANGUAGES C CXX)
+project(launchme VERSION 0.8.6 LANGUAGES C CXX)
 
 if(NOT WIN32)
     # Linux (highly experimental, docs/linux-port.md): the shared core, its tests and the launcher on SDL3 + Skia.
@@ -305,6 +305,8 @@ if(BUILD_TESTING)
     launchme_executable(glance_tests TEST glance_sources_and_cache SOURCES tests/glance_tests.cpp)
     launchme_executable(handheld_tests TEST handheld_detection SOURCES tests/handheld_tests.cpp src/platform/handheld.cpp LIBS advapi32)
     launchme_executable(tarot_tests TEST tarot_deck_wish_and_picks SOURCES tests/tarot_tests.cpp)
+    launchme_executable(screenshots_tests TEST screenshots_gallery_and_settings SOURCES tests/screenshots_tests.cpp)
+    add_test(NAME screenshots_gallery_tv_and_desktop COMMAND launcher_ui_tests --screenshots)
     launchme_executable(store_hub_tests TEST store_hub_launchers_promotions_and_grid SOURCES tests/store_hub_tests.cpp)
     launchme_executable(updater_tests TEST updater_release_package_and_swap SOURCES tests/updater_tests.cpp)
     launchme_executable(aurelia_tests TEST aurelia_protocol_install_and_process SOURCES tests/aurelia_tests.cpp)

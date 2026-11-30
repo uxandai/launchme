@@ -280,6 +280,43 @@ int main() {
             return value;
         };
         if (first.size() != 8 + 8 + 20 + 10 || std::memcmp(first.data() + 4, "moof", 4) != 0 || time(first) != 0 || time(second) != 3000000) return 40;
+        // DASH audio segments and fMP4 dual-track init merging (track 1 = video, track 2 = audio).
+        const auto a_segs = dashAudioSegments(R"(<?xml version='1.0'?><MPD type="static" mediaPresentationDuration="PT0M6S"><Period>
+            <AdaptationSet id="1" contentType="audio">
+              <Representation id="3" bandwidth="64000"><SegmentTemplate timescale="1000000" duration="3000000" initialization="d/init-a$RepresentationID$.m4s" media="d/chunk-a$RepresentationID$-$Number%05d$.m4s" startNumber="1"></SegmentTemplate></Representation>
+              <Representation id="4" bandwidth="128000"><SegmentTemplate timescale="1000000" duration="3000000" initialization="d/init-a$RepresentationID$.m4s" media="d/chunk-a$RepresentationID$-$Number%05d$.m4s" startNumber="1"></SegmentTemplate></Representation>
+            </AdaptationSet></Period></MPD>)", L"https://v.test/t/dash_h264.mpd?t=1");
+        if (a_segs != std::vector<std::wstring>{L"https://v.test/t/d/init-a4.m4s", L"https://v.test/t/d/chunk-a4-00001.m4s", L"https://v.test/t/d/chunk-a4-00002.m4s"}) return 51;
+        auto makeInit = [&](uint32_t tid) {
+            std::vector<uint8_t> mvhd_body(100, 0);
+            mvhd_body[99] = 2;
+            std::vector<uint8_t> tkhd_body(84, 0);
+            tkhd_body[15] = static_cast<uint8_t>(tid);
+            std::vector<uint8_t> trex_body(24, 0);
+            trex_body[7] = static_cast<uint8_t>(tid);
+            auto moov_body = box("mvhd", mvhd_body);
+            auto trak = box("trak", box("tkhd", tkhd_body));
+            auto mvex = box("mvex", box("trex", trex_body));
+            moov_body.insert(moov_body.end(), trak.begin(), trak.end());
+            moov_body.insert(moov_body.end(), mvex.begin(), mvex.end());
+            auto init = box("ftyp", {'i', 's', 'o', 'm'});
+            auto moov = box("moov", moov_body);
+            init.insert(init.end(), moov.begin(), moov.end());
+            return init;
+        };
+        const auto merged = mergeDashInitSegments(makeInit(1), makeInit(1));
+        if (merged.size() < 40 || std::memcmp(merged.data() + 4, "ftyp", 4) != 0) return 52;
+        // Verify tfhd.track_ID rewrite when rebasing audio segment to track 2.
+        std::vector<uint8_t> tfhd_body{0, 0, 0, 0, 0, 0, 0, 1};
+        auto traf_body = box("tfhd", tfhd_body);
+        auto tfdt_box = tfdt(6000000);
+        traf_body.insert(traf_body.end(), tfdt_box.begin(), tfdt_box.end());
+        auto a_seg = box("moof", box("traf", traf_body));
+        auto mdat = box("mdat", {1, 2});
+        a_seg.insert(a_seg.end(), mdat.begin(), mdat.end());
+        std::optional<uint64_t> a_origin;
+        const auto rebased_a = rebaseDashSegment(a_seg, a_origin, 2u);
+        if (rebased_a.size() < 32 || rebased_a[28 + 3] != 2) return 53;
     }
     // Trailer space: the oldest-played clips go first.
     {

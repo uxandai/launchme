@@ -1,0 +1,796 @@
+// Renderer: screenshot gallery for Tryb TV (drawScreenshots) and the desktop window
+// (drawDesktopScreenshots), plus the shared camera glyph (drawScreenshotGlyph).
+#include "renderer.hpp"
+#include "renderer_internal.hpp"
+#include "screenshots_view.hpp"
+#include "desktop_render_internal.hpp"
+
+#include <algorithm>
+#include <cmath>
+
+using namespace render_detail;
+using namespace desktop_ui;
+using Kind = desktop_ui::SheetHit::Kind;
+
+namespace {
+using palette::gray;
+float middle(desktop_ui::Rect r) { return (r.top + r.bottom) * 0.5f; }
+} // namespace
+
+void Renderer::setScreenshotThumbnail(size_t index, ImageBytes pixels) {
+    if (index >= screenshot_thumbs_.size()) return;
+    auto& image = screenshot_thumbs_[index];
+    image = {};
+    image.pixels = std::move(pixels);
+    image.short_edge = 480;
+    if (image.pixels) createBitmap(image);
+}
+
+void Renderer::setScreenshotGroupCover(size_t index, ImageBytes pixels, CropFocus focus) {
+    if (index >= screenshot_group_covers_.size()) return;
+    auto& image = screenshot_group_covers_[index];
+    image = {};
+    image.pixels = std::move(pixels);
+    image.focus = focus;
+    image.short_edge = 128;
+    if (image.pixels) createBitmap(image);
+}
+
+void Renderer::setScreenshotFull(ImageBytes pixels) {
+    screenshot_full_ = {};
+    screenshot_full_.pixels = std::move(pixels);
+    screenshot_full_.short_edge = 0; // Full resolution for the fullscreen viewer.
+    if (screenshot_full_.pixels) createBitmap(screenshot_full_);
+}
+
+void Renderer::drawScreenshotGlyph(float cx, float cy, float size, D2D1_COLOR_F ink) {
+    // Switch Album-style gallery icon: rounded landscape frame with two stylized mountains and a sun dot.
+    const float w = size * 0.92f;
+    const float h = size * 0.74f;
+    const float l = cx - w * 0.5f, t = cy - h * 0.5f, r = cx + w * 0.5f, b = cy + h * 0.5f;
+    const float rad = std::max(2.2f, size * 0.14f);
+    const float stroke = std::clamp(size * 0.068f, 1.7f, 3.8f);
+    auto* rs = roundStroke();
+    brush(ink);
+    // Outer rounded photo frame.
+    target_->DrawRoundedRectangle(D2D1::RoundedRect(D2D1::RectF(l, t, r, b), rad, rad), solid_.Get(), stroke);
+    // Sun dot in the upper-right sky.
+    const float sun_r = std::max(1.5f, size * 0.085f);
+    target_->FillEllipse(D2D1::Ellipse(D2D1::Point2F(r - w * 0.26f, t + h * 0.28f), sun_r, sun_r), solid_.Get());
+    // Two overlapping mountain peaks rising from the inner bottom edge (Switch Album silhouette).
+    const float base_y = b - stroke * 0.45f;
+    const float left_x = l + w * 0.14f;
+    const float peak1_x = l + w * 0.40f, peak1_y = t + h * 0.34f;
+    const float valley_x = l + w * 0.58f, valley_y = t + h * 0.64f;
+    const float peak2_x = l + w * 0.72f, peak2_y = t + h * 0.46f;
+    const float right_x = r - w * 0.12f;
+    target_->DrawLine(D2D1::Point2F(left_x, base_y), D2D1::Point2F(peak1_x, peak1_y), solid_.Get(), stroke, rs);
+    target_->DrawLine(D2D1::Point2F(peak1_x, peak1_y), D2D1::Point2F(valley_x, valley_y), solid_.Get(), stroke, rs);
+    target_->DrawLine(D2D1::Point2F(valley_x, valley_y), D2D1::Point2F(peak2_x, peak2_y), solid_.Get(), stroke, rs);
+    target_->DrawLine(D2D1::Point2F(peak2_x, peak2_y), D2D1::Point2F(right_x, base_y), solid_.Get(), stroke, rs);
+}
+
+void Renderer::drawScreenshots() {
+    drawBackground();
+    const auto* state = context_->screenshots;
+    if (!state) return;
+
+    const float alpha = smoothFade(context_->screen_transition);
+    if (alpha < 0.004f) return;
+
+    const screenshots_ui::Layout layout{viewport_.width, viewport_.height};
+    const auto base = D2D1::Matrix3x2F::Scale(viewport_.scale, viewport_.scale);
+    target_->SetTransform(base);
+
+    const auto drawCross = [&](D2D1_RECT_F r, D2D1_COLOR_F ink, float half) {
+        const float cx = (r.left + r.right) * 0.5f, cy = (r.top + r.bottom) * 0.5f;
+        auto* stroke = roundStroke();
+        brush(ink);
+        target_->DrawLine(D2D1::Point2F(cx - half, cy - half), D2D1::Point2F(cx + half, cy + half), solid_.Get(), 2.1f, stroke);
+        target_->DrawLine(D2D1::Point2F(cx + half, cy - half), D2D1::Point2F(cx - half, cy + half), solid_.Get(), 2.1f, stroke);
+    };
+    const auto drawChevron = [&](float cx, float cy, float half, float flip, D2D1_COLOR_F ink) {
+        // flip: 0 = pointing down (v), 1 = pointing up (^)
+        const float dy = std::lerp(half * 0.65f, -half * 0.65f, flip);
+        auto* stroke = roundStroke();
+        brush(ink);
+        target_->DrawLine(D2D1::Point2F(cx - half, cy - dy * 0.5f), D2D1::Point2F(cx, cy + dy * 0.5f), solid_.Get(), 2.0f, stroke);
+        target_->DrawLine(D2D1::Point2F(cx, cy + dy * 0.5f), D2D1::Point2F(cx + half, cy - dy * 0.5f), solid_.Get(), 2.0f, stroke);
+    };
+    const auto drawSquareCover = [&](size_t group_idx, D2D1_RECT_F r, float radius, float a) {
+        if (group_idx < screenshot_group_covers_.size() && screenshot_group_covers_[group_idx].bitmap) {
+            fillImage(screenshot_group_covers_[group_idx], r, radius, a * reveal(screenshot_group_covers_[group_idx]));
+        } else {
+            brush(color(0.08f, 0.09f, 0.11f, 0.85f * a));
+            target_->FillRoundedRectangle(D2D1::RoundedRect(r, radius, radius), solid_.Get());
+            drawScreenshotGlyph((r.left + r.right) * 0.5f, (r.top + r.bottom) * 0.5f, (r.right - r.left) * 0.52f, gray(0.65f, a));
+        }
+        brush(gray(1, 0.14f * a));
+        target_->DrawRoundedRectangle(D2D1::RoundedRect(r, radius, radius), solid_.Get(), 1.0f);
+    };
+
+    // Subtle dark veil for crisp readability over the backdrop.
+    brush(color(0.03f, 0.035f, 0.045f, 0.68f * alpha));
+    target_->FillRectangle(D2D1::RectF(0, 0, viewport_.width, viewport_.height), solid_.Get());
+
+    // Header: native Back button, title, and single Game Filter dropdown button.
+    const auto back = layout.backButton();
+    {
+        const bool focused = !state->dropdown_open && !state->viewer_open && !state->confirm_delete && state->header_focus == -2;
+        const bool hovered = state->hover_action == -2;
+        const auto ink = drawButton(box(back), focused ? 1.0f : 0.0f, alpha, true, hovered);
+        drawBackArrow(box(back), ink, 7.5f);
+    }
+
+    const auto flt = layout.filterButton();
+    {
+        std::wstring heading = tr(L"Zrzuty ekranu");
+        if (!state->all.empty()) heading += L"  ·  " + std::to_wstring(state->visible.size());
+        textLine(heading, back.right + 18, layout.header_top + 26, flt.left - back.right - 36, category_font_.Get(), gray(0.97f, alpha));
+    }
+
+    // Single filter dropdown button (top-right, native glass/focus pill).
+    {
+        const int active_idx = state->activeFilterIndex();
+        const bool focused = !state->viewer_open && !state->confirm_delete && (state->header_focus == 0 || state->dropdown_open);
+        const bool hovered = state->hover_action == 0;
+        const auto ink = drawButton(box(flt), focused ? 1.0f : 0.0f, alpha, true, hovered);
+
+        const float icon_size = 28.0f;
+        const float icon_left = flt.left + 10.0f;
+        const float icon_top = (flt.top + flt.bottom - icon_size) * 0.5f;
+        const auto icon_rect = D2D1::RectF(icon_left, icon_top, icon_left + icon_size, icon_top + icon_size);
+        if (active_idx > 0) {
+            drawSquareCover(static_cast<size_t>(active_idx - 1), icon_rect, 7.0f, alpha);
+        } else {
+            drawScreenshotGlyph((icon_rect.left + icon_rect.right) * 0.5f, (icon_rect.top + icon_rect.bottom) * 0.5f, 18.0f, ink);
+        }
+
+        const std::wstring filter_label = active_idx == 0 ? std::wstring(tr(L"Ostatnie")) : state->game_filter_name;
+        const size_t filter_count = active_idx == 0 ? state->all.size()
+                                                    : state->groups[static_cast<size_t>(active_idx - 1)].indices.size();
+        const std::wstring count_str = L"(" + std::to_wstring(filter_count) + L")";
+        const float count_w = textAdvance(count_str, toast_font_.Get());
+        const float chevron_x = flt.right - 22.0f;
+        const float count_right = chevron_x - 16.0f;
+        const float text_left = icon_rect.right + 10.0f;
+        const float text_w = std::max(40.0f, count_right - count_w - 8.0f - text_left);
+
+        textLine(filter_label, text_left, (flt.top + flt.bottom) * 0.5f, text_w, menu_font_.Get(), ink, DWRITE_TEXT_ALIGNMENT_LEADING);
+        textLine(count_str, count_right - count_w, (flt.top + flt.bottom) * 0.5f, count_w + 4.0f, toast_font_.Get(),
+                 D2D1::ColorF(ink.r, ink.g, ink.b, ink.a * 0.72f), DWRITE_TEXT_ALIGNMENT_TRAILING);
+        drawChevron(chevron_x, (flt.top + flt.bottom) * 0.5f, 5.5f, smoothFade(state->dropdown_progress), ink);
+    }
+
+    // Empty or loading state.
+    if (state->visible.empty()) {
+        const float cx = viewport_.width * 0.5f, cy = viewport_.height * 0.50f;
+        drawScreenshotGlyph(cx, cy - 34, 84.0f, gray(0.70f, alpha * 0.8f));
+        textLine(state->loading ? tr(L"Wczytywanie zrzutów ekranu…") : tr(L"Brak zrzutów ekranu"),
+                 layout.margin, cy + 36, viewport_.width - layout.margin * 2, category_font_.Get(), gray(0.94f, alpha),
+                 DWRITE_TEXT_ALIGNMENT_CENTER);
+        textLine(tr(L"Zrzuty ze Steam i zrobione skrótem w Launchme pojawią się tutaj."),
+                 layout.margin, cy + 72, viewport_.width - layout.margin * 2, button_font_.Get(), gray(0.65f, alpha),
+                 DWRITE_TEXT_ALIGNMENT_CENTER);
+    } else {
+        // Clipped 16:9 thumbnail grid.
+        target_->PushAxisAlignedClip(D2D1::RectF(0, layout.grid_top - 8, viewport_.width, viewport_.height), D2D1_ANTIALIAS_MODE_PER_PRIMITIVE);
+        const int count = static_cast<int>(state->visible.size());
+        const float img_h = layout.imageHeight();
+        for (int i = 0; i < count; ++i) {
+            const auto r = layout.tile(i, state->scroll);
+            if (r.bottom < layout.grid_top - 20 || r.top > viewport_.height + 20) continue;
+            const auto* entry = state->entryAt(i);
+            if (!entry) continue;
+
+            const bool focused = !state->dropdown_open && !state->viewer_open && !state->confirm_delete &&
+                                 state->header_focus < 0 && state->focus == i;
+            const bool hovered = !state->dropdown_open && state->hover_tile == i;
+
+            const auto card_rr = D2D1::RoundedRect(box(r), 12, 12);
+            brush(color(0.08f, 0.09f, 0.11f, (focused ? 0.94f : hovered ? 0.86f : 0.78f) * alpha));
+            target_->FillRoundedRectangle(card_rr, solid_.Get());
+
+            // Thumbnail image (16:9 top area).
+            const auto pic = D2D1::RectF(r.left, r.top, r.right, r.top + img_h);
+            if (static_cast<size_t>(i) < screenshot_thumbs_.size() && screenshot_thumbs_[static_cast<size_t>(i)].bitmap) {
+                fillImage(screenshot_thumbs_[static_cast<size_t>(i)], pic, 12, alpha * reveal(screenshot_thumbs_[static_cast<size_t>(i)]));
+            } else {
+                brush(color(0.05f, 0.06f, 0.08f, alpha));
+                target_->FillRoundedRectangle(D2D1::RoundedRect(pic, 12, 12), solid_.Get());
+                drawScreenshotGlyph((pic.left + pic.right) * 0.5f, (pic.top + pic.bottom) * 0.5f, 44.0f, gray(0.45f, alpha));
+            }
+
+            // Source pill in the top-right corner of the thumbnail.
+            const std::wstring badge = entry->source == screenshots::Source::steam ? L"Steam" : L"Launchme";
+            const float bw = textAdvance(badge, friend_status_font_.Get()) + 16;
+            const auto br = D2D1::RoundedRect(D2D1::RectF(pic.right - bw - 8, pic.top + 8, pic.right - 8, pic.top + 30), 6, 6);
+            brush(color(0.03f, 0.04f, 0.05f, 0.72f * alpha));
+            target_->FillRoundedRectangle(br, solid_.Get());
+            textLine(badge, pic.right - bw - 8, pic.top + 19, bw, friend_status_font_.Get(), gray(0.88f, alpha), DWRITE_TEXT_ALIGNMENT_CENTER);
+
+            // Caption: game name + date and time.
+            textLine(entry->game_name, r.left + 12, r.top + img_h + 18, r.right - r.left - 24, menu_font_.Get(), gray(0.96f, alpha));
+            textLine(screenshots::formatTimestamp(entry->captured_at), r.left + 12, r.top + img_h + 40, r.right - r.left - 24,
+                     friend_status_font_.Get(), gray(0.66f, alpha));
+
+            // Focus / hover outline.
+            if (focused || hovered) {
+                brush(focused ? uiAccent(alpha) : gray(1, 0.35f * alpha));
+                target_->DrawRoundedRectangle(card_rr, solid_.Get(), focused ? 3.0f : 1.5f);
+            } else {
+                brush(gray(1, 0.08f * alpha));
+                target_->DrawRoundedRectangle(card_rr, solid_.Get(), 1.0f);
+            }
+        }
+        target_->PopAxisAlignedClip();
+    }
+
+    // Animated TV Game Filter Dropdown (frosted glass panel with Ostatnie + alphabetical games with square covers).
+    if (state->dropdown_open || state->dropdown_progress > 0.004f) {
+        const float dt = smoothFade(state->dropdown_progress);
+        const float da = dt * alpha;
+        const int total = state->dropdownCount();
+        const auto dp = layout.dropdownPanel(total);
+        const auto anchor = D2D1::Point2F(dp.right, dp.top);
+        const float sc = 0.96f + 0.04f * dt;
+
+        D2D1_MATRIX_3X2_F saved{}; target_->GetTransform(&saved);
+        target_->SetTransform(D2D1::Matrix3x2F::Scale(sc, sc, anchor) *
+                              D2D1::Matrix3x2F::Translation(0.0f, -10.0f * (1.0f - dt)) * saved);
+        tvModalShadow(box(dp), 18, da);
+        const auto glass = glassPanel(D2D1::RoundedRect(box(dp), 18, 18));
+        const bool fading = da < 0.999f;
+        if (fading) target_->PushLayer(D2D1::LayerParameters(D2D1::InfiniteRect(), nullptr, D2D1_ANTIALIAS_MODE_PER_PRIMITIVE, D2D1::IdentityMatrix(), da), nullptr);
+        struct DropRestore { Renderer* self; bool fading; D2D1_MATRIX_3X2_F saved; ~DropRestore() { if (fading) self->target_->PopLayer(); self->target_->SetTransform(saved); } } drop_restore{this, fading, saved};
+
+        glassFill(glass, color(0.042f, 0.046f, 0.056f, 0.95f));
+        if (panel_borders_) {
+            brush(gray(1, 0.16f));
+            target_->DrawRoundedRectangle(D2D1::RoundedRect(box(dp), 18, 18), solid_.Get(), 1.0f);
+        }
+
+        const int active_idx = state->activeFilterIndex();
+        target_->PushAxisAlignedClip(D2D1::RectF(dp.left + 4, dp.top + 6, dp.right - 4, dp.bottom - 6), D2D1_ANTIALIAS_MODE_PER_PRIMITIVE);
+        for (int i = 0; i < total; ++i) {
+            const auto rr = layout.dropdownRow(i, total, state->dropdown_scroll);
+            if (rr.bottom < dp.top || rr.top > dp.bottom) continue;
+
+            // Subtle divider between "Ostatnie" and the alphabetical games list.
+            if (i == 1) {
+                const float div_y = rr.top - screenshots_ui::Layout::dropdown_divider_h * 0.5f;
+                brush(gray(1, 0.11f));
+                target_->FillRectangle(D2D1::RectF(dp.left + 20, div_y, dp.right - 20, div_y + 1.0f), solid_.Get());
+            }
+
+            const bool focused = state->dropdown_focus == i;
+            const bool hovered = state->hover_dropdown == i;
+            const bool selected = active_idx == i;
+            if (focused) {
+                drawButtonFocus(box(rr), 1.0f);
+            } else if (hovered) {
+                brush(gray(1, 0.09f));
+                target_->FillRoundedRectangle(D2D1::RoundedRect(box(rr), 12, 12), solid_.Get());
+            } else if (selected) {
+                brush(gray(1, 0.05f));
+                target_->FillRoundedRectangle(D2D1::RoundedRect(box(rr), 12, 12), solid_.Get());
+            }
+
+            const auto ink = buttonInk(focused ? 1.0f : 0.0f, true, 1.0f);
+            const auto muted_ink = D2D1::ColorF(ink.r, ink.g, ink.b, 0.65f);
+
+            // Square cover or camera icon on the left (38x38 rounded square).
+            const float cov_s = 38.0f;
+            const float cov_l = rr.left + 10.0f;
+            const float cov_t = (rr.top + rr.bottom - cov_s) * 0.5f;
+            const auto cov_r = D2D1::RectF(cov_l, cov_t, cov_l + cov_s, cov_t + cov_s);
+            if (i == 0) {
+                brush(D2D1::ColorF(ink.r, ink.g, ink.b, focused ? 0.14f : 0.09f));
+                target_->FillRoundedRectangle(D2D1::RoundedRect(cov_r, 9, 9), solid_.Get());
+                drawScreenshotGlyph((cov_r.left + cov_r.right) * 0.5f, (cov_r.top + cov_r.bottom) * 0.5f, 20.0f, ink);
+            } else {
+                drawSquareCover(static_cast<size_t>(i - 1), cov_r, 8.0f, 1.0f);
+            }
+
+            const std::wstring name = i == 0 ? std::wstring(tr(L"Ostatnie")) : state->groups[static_cast<size_t>(i - 1)].name;
+            const size_t cnt = i == 0 ? state->all.size() : state->groups[static_cast<size_t>(i - 1)].indices.size();
+            const std::wstring cnt_text = std::to_wstring(cnt);
+            const float cnt_w = std::max(28.0f, textAdvance(cnt_text, toast_font_.Get()) + 16.0f);
+            const float cnt_right = rr.right - 14.0f;
+            const float cnt_left = cnt_right - cnt_w;
+            const float cy = (rr.top + rr.bottom) * 0.5f;
+
+            // Count badge pill on the right.
+            const auto badge_r = D2D1::RoundedRect(D2D1::RectF(cnt_left, cy - 13, cnt_right, cy + 13), 13, 13);
+            brush(selected && !focused ? uiAccent(0.88f) : D2D1::ColorF(ink.r, ink.g, ink.b, focused ? 0.14f : 0.10f));
+            target_->FillRoundedRectangle(badge_r, solid_.Get());
+            const auto badge_ink = (selected && !focused)
+                                       ? (darkInkOnColor(uiAccent()) ? color(0.05f, 0.05f, 0.06f) : gray(0.97f))
+                                       : (focused ? ink : muted_ink);
+            textLine(cnt_text, cnt_left, cy, cnt_w, toast_font_.Get(), badge_ink, DWRITE_TEXT_ALIGNMENT_CENTER);
+
+            // Title text.
+            const float name_left = cov_r.right + 12.0f;
+            const float name_w = std::max(40.0f, cnt_left - 10.0f - name_left);
+            textLine(name, name_left, cy, name_w, menu_font_.Get(), ink);
+        }
+        target_->PopAxisAlignedClip();
+    }
+
+    // Animated Fullscreen Lightbox overlay (with native focusable drawButton controls).
+    if (state->viewer_open || state->viewer_progress > 0.004f) {
+        if (const auto* entry = state->entryAt(state->viewer_index)) {
+            const float vt = smoothFade(state->viewer_progress);
+            const float va = vt * alpha;
+            const int count = static_cast<int>(state->visible.size());
+
+            brush(color(0.01f, 0.012f, 0.018f, 0.96f * va));
+            target_->FillRectangle(D2D1::RectF(0, 0, viewport_.width, viewport_.height), solid_.Get());
+
+            // Enlarged image with subtle entrance scale.
+            const auto img_area = D2D1::RectF(96, 92, viewport_.width - 96, viewport_.height - 102);
+            const float img_sc = 0.96f + 0.04f * vt;
+            D2D1_MATRIX_3X2_F vbase{}; target_->GetTransform(&vbase);
+            target_->SetTransform(D2D1::Matrix3x2F::Scale(img_sc, img_sc, D2D1::Point2F((img_area.left + img_area.right) * 0.5f, (img_area.top + img_area.bottom) * 0.5f)) * vbase);
+            const auto drawFit = [&](Cover& cov) {
+                if (!cov.bitmap) return false;
+                const auto px_size = cov.bitmap->GetPixelSize();
+                if (!px_size.width || !px_size.height) return false;
+                const float avail_w = img_area.right - img_area.left;
+                const float avail_h = img_area.bottom - img_area.top;
+                const float scale = std::min(avail_w / static_cast<float>(px_size.width), avail_h / static_cast<float>(px_size.height));
+                const float dw = static_cast<float>(px_size.width) * scale;
+                const float dh = static_cast<float>(px_size.height) * scale;
+                const float dx = img_area.left + (avail_w - dw) * 0.5f;
+                const float dy = img_area.top + (avail_h - dh) * 0.5f;
+                target_->DrawBitmap(cov.bitmap.Get(), D2D1::RectF(dx, dy, dx + dw, dy + dh), va);
+                return true;
+            };
+            bool shown = drawFit(screenshot_full_);
+            if (!shown && state->viewer_index >= 0 && static_cast<size_t>(state->viewer_index) < screenshot_thumbs_.size()) {
+                shown = drawFit(screenshot_thumbs_[static_cast<size_t>(state->viewer_index)]);
+            }
+            if (!shown) {
+                drawScreenshotGlyph(viewport_.width * 0.5f, viewport_.height * 0.45f, 72.0f, gray(0.55f, va));
+            }
+            target_->SetTransform(vbase);
+
+            // Prev / Next native circular glass arrows.
+            if (state->viewer_index > 0) {
+                const auto pr = layout.viewerPrev();
+                const auto ink = drawButton(box(pr), 0.0f, va, true, state->hover_viewer == 3);
+                textLine(L"‹", pr.left, (pr.top + pr.bottom) * 0.5f - 1.0f, pr.right - pr.left, category_font_.Get(), ink, DWRITE_TEXT_ALIGNMENT_CENTER);
+            }
+            if (state->viewer_index + 1 < count) {
+                const auto nr = layout.viewerNext();
+                const auto ink = drawButton(box(nr), 0.0f, va, true, state->hover_viewer == 4);
+                textLine(L"›", nr.left, (nr.top + nr.bottom) * 0.5f - 1.0f, nr.right - nr.left, category_font_.Get(), ink, DWRITE_TEXT_ALIGNMENT_CENTER);
+            }
+
+            // Top-right action bar: Otwórz folder, Usuń, Zamknij (✕) — native drawButton pills with pad/keyboard focus!
+            {
+                const auto folder_btn = layout.viewerFolder();
+                const bool focused = !state->confirm_delete && state->viewer_focus == 0;
+                const bool hovered = state->hover_viewer == 0;
+                const auto ink = drawButton(box(folder_btn), focused ? 1.0f : 0.0f, va, true, hovered);
+                textLine(tr(L"Otwórz folder"), folder_btn.left + 12, (folder_btn.top + folder_btn.bottom) * 0.5f,
+                         folder_btn.right - folder_btn.left - 24, button_font_.Get(), ink, DWRITE_TEXT_ALIGNMENT_CENTER);
+            }
+            {
+                const auto del_btn = layout.viewerDelete();
+                const bool focused = !state->confirm_delete && state->viewer_focus == 1;
+                const bool hovered = state->hover_viewer == 1;
+                drawButton(box(del_btn), focused ? 1.0f : 0.0f, va, true, hovered);
+                const auto ink = focused ? palette::dangerStrong(va) : palette::danger(va);
+                textLine(tr(L"Usuń"), del_btn.left + 12, (del_btn.top + del_btn.bottom) * 0.5f,
+                         del_btn.right - del_btn.left - 24, button_font_.Get(), ink, DWRITE_TEXT_ALIGNMENT_CENTER);
+            }
+            {
+                const auto close_btn = layout.viewerClose();
+                const bool focused = !state->confirm_delete && state->viewer_focus == 2;
+                const bool hovered = state->hover_viewer == 2;
+                const auto ink = drawButton(box(close_btn), focused ? 1.0f : 0.0f, va, true, hovered);
+                drawCross(box(close_btn), ink, 7.0f);
+            }
+
+            // Bottom metadata strip.
+            brush(color(0.04f, 0.045f, 0.055f, 0.86f * va));
+            target_->FillRectangle(D2D1::RectF(0, viewport_.height - 92, viewport_.width, viewport_.height), solid_.Get());
+            brush(gray(1, 0.08f * va));
+            target_->FillRectangle(D2D1::RectF(0, viewport_.height - 92, viewport_.width, viewport_.height - 91), solid_.Get());
+            std::wstring meta = screenshots::formatTimestamp(entry->captured_at);
+            meta += entry->source == screenshots::Source::steam ? L"  ·  Steam" : L"  ·  Launchme";
+            if (entry->width && entry->height) meta += L"  ·  " + std::to_wstring(entry->width) + L"×" + std::to_wstring(entry->height);
+            meta += L"  ·  " + std::to_wstring(state->viewer_index + 1) + L" / " + std::to_wstring(count);
+            textLine(entry->game_name, layout.margin, viewport_.height - 62, viewport_.width - 420, category_font_.Get(), gray(0.97f, va));
+            textLine(meta, layout.margin, viewport_.height - 32, viewport_.width - 420, toast_font_.Get(), gray(0.68f, va));
+        }
+    }
+
+    // Animated Delete Confirmation Modal (exact drawExitPrompt glass card + gliding stacked pills).
+    if (state->confirm_delete || state->confirm_progress > 0.004f) {
+        const float entrance = smoothFade(state->confirm_progress);
+        const float ca = entrance * alpha;
+        const auto panel = layout.confirmPanel();
+        const auto shape = [](screenshots_ui::Rect r, float radius) {
+            return D2D1::RoundedRect(D2D1::RectF(r.left, r.top, r.right, r.bottom), radius, radius);
+        };
+        brush(color(0, 0, 0, 0.72f * ca));
+        target_->FillRectangle(D2D1::RectF(0, 0, viewport_.width, viewport_.height), solid_.Get());
+
+        D2D1_MATRIX_3X2_F mbase{}; target_->GetTransform(&mbase);
+        const float scale = 0.96f + 0.04f * entrance;
+        target_->SetTransform(D2D1::Matrix3x2F::Scale(scale, scale, D2D1::Point2F((panel.left + panel.right) * 0.5f, (panel.top + panel.bottom) * 0.5f)) *
+                              D2D1::Matrix3x2F::Translation(0.0f, 20.0f * (1.0f - entrance)) * mbase);
+        tvModalShadow(box(panel), 22, ca);
+        const auto glass = glassPanel(shape(panel, 22));
+        const bool fading = ca < 0.999f;
+        if (fading) target_->PushLayer(D2D1::LayerParameters(D2D1::InfiniteRect(), nullptr, D2D1_ANTIALIAS_MODE_PER_PRIMITIVE, D2D1::IdentityMatrix(), ca), nullptr);
+        struct ModalRestore { Renderer* self; bool fading; D2D1_MATRIX_3X2_F mbase; ~ModalRestore() { if (fading) self->target_->PopLayer(); self->target_->SetTransform(mbase); } } modal_restore{this, fading, mbase};
+
+        glassFill(glass, color(0.045f, 0.048f, 0.056f, 0.94f));
+        if (panel_borders_) {
+            brush(gray(1, 0.16f));
+            target_->DrawRoundedRectangle(shape(panel, 22), solid_.Get(), 1.0f);
+        }
+
+        textLine(tr(L"Usunąć zrzut ekranu?"), panel.left + 24, panel.top + 44, panel.right - panel.left - 48,
+                 category_font_.Get(), color(0.95f, 0.95f, 0.95f), DWRITE_TEXT_ALIGNMENT_CENTER);
+        if (!state->confirm_subtitle.empty()) {
+            textLine(state->confirm_subtitle, panel.left + 28, panel.top + 86, panel.right - panel.left - 56,
+                     prompt_body_font_.Get(), palette::muted(0.95f), DWRITE_TEXT_ALIGNMENT_CENTER);
+        }
+
+        // Stacked native glass pills + gliding focus fill (matching drawExitPrompt).
+        for (int i = 0; i < 2; ++i) {
+            drawButtonGlass(box(layout.confirmButton(static_cast<float>(i))), 1.0f, false, state->hover_confirm == i);
+        }
+        drawButtonFocus(box(layout.confirmButton(state->confirm_glide)));
+        const wchar_t* labels[2] = {tr(L"Usuń"), tr(L"Anuluj")};
+        for (int i = 0; i < 2; ++i) {
+            const auto r = layout.confirmButton(static_cast<float>(i));
+            const bool focused = i == state->confirm_choice;
+            const auto ink = i == 0 ? (focused ? palette::dangerStrong() : palette::danger()) : buttonInk(focused ? 1.0f : 0.0f);
+            textLine(labels[i], r.left + 24, (r.top + r.bottom) * 0.5f, r.right - r.left - 48,
+                     action_font_.Get(), ink, DWRITE_TEXT_ALIGNMENT_CENTER);
+        }
+    }
+}
+
+// ---- Desktop docked page -------------------------------------------------------------------------
+
+void Renderer::drawDesktopScreenshots() {
+    const auto& view = *context_->desktop_sheet;
+    desktop_hotspots_.clear();
+    const auto sheet = artworkSheet(viewport_.width, viewport_.height, sheetDock());
+    const auto* state = context_->screenshots;
+    std::wstring title = tr(L"Zrzuty ekranu");
+    if (state && !state->all.empty()) title += L" (" + std::to_wstring(state->visible.size()) + L")";
+    drawDesktopSheetFrame(sheet, view, title, false);
+    desktopHot({Kind::close}, sheet.close());
+    if (!state) return;
+
+    const auto p = sheet.panel(), h = sheet.header();
+    const auto hover = [&](SheetHit hit) {
+        const uint64_t id = 0xD700u + (static_cast<uint64_t>(static_cast<int>(hit.kind)) << 12) +
+                            static_cast<uint64_t>(hit.index + 32) + (static_cast<uint64_t>(hit.sub + 32) << 6);
+        return smoothHover(id, view.hover == hit);
+    };
+    const auto drawDesktopSquareCover = [&](size_t group_idx, Rect r, float radius, float a) {
+        if (group_idx < screenshot_group_covers_.size() && screenshot_group_covers_[group_idx].bitmap) {
+            fillImage(screenshot_group_covers_[group_idx], box(r), radius, a * reveal(screenshot_group_covers_[group_idx]));
+        } else {
+            desktopFill(r, radius, color(0.08f, 0.09f, 0.11f, a));
+            drawScreenshotGlyph((r.left + r.right) * 0.5f, middle(r), (r.right - r.left) * 0.55f, gray(0.65f, a));
+        }
+        desktopStroke(r, radius, gray(1, 0.12f * a));
+    };
+
+    // Header actions: Refresh and Open folder (no Take screenshot button inside gallery).
+    float action_right = p.right - 56;
+    {
+        const Rect r{action_right - 36, p.top + 10, action_right, p.top + 46};
+        const SheetHit hit{Kind::action, -3};
+        const float hv = hover(hit);
+        if (hv > 0.005f) desktopFill(r, 8, gray(1, 0.08f * hv));
+        if (state->loading) desktopArc((r.left + r.right) * 0.5f, middle(r), 7, elapsed_ * 5.0f, 4.2f, gray(0.8f), 1.6f);
+        else desktopGlyph(glyph::refresh, (r.left + r.right) * 0.5f, middle(r), 13, gray(0.72f + 0.26f * hv));
+        desktopHot(hit, r);
+        action_right = r.left - 8;
+    }
+    {
+        const std::wstring lbl = tr(L"Folder");
+        const float w = textAdvance(lbl, desktop_button_font_.Get()) + 52;
+        const Rect r{action_right - w, p.top + 12, action_right, p.top + 44};
+        const SheetHit hit{Kind::action, -2};
+        desktopButton(r, 1, hover(hit), view.pressed == hit, true, glyph::folder, lbl);
+        desktopHot(hit, r);
+    }
+
+    // Single Game Filter dropdown button below the header.
+    const float bar_top = h.bottom + 12;
+    const float bar_h = 36;
+    const int active_idx = state->activeFilterIndex();
+    const float dd_btn_w = std::min(300.0f, std::max(210.0f, (p.right - p.left) * 0.34f));
+    const Rect dd_btn{p.left + 24, bar_top, p.left + 24 + dd_btn_w, bar_top + bar_h};
+    {
+        const SheetHit hit{Kind::nav, 0};
+        const float hv = hover(hit);
+        desktopFill(dd_btn, 8, state->dropdown_open ? gray(1, 0.11f) : gray(1, 0.055f + 0.045f * hv));
+        desktopStroke(dd_btn, 8, state->dropdown_open ? uiAccent(0.85f) : gray(1, 0.10f + 0.08f * hv));
+
+        const Rect icon_r{dd_btn.left + 6, dd_btn.top + 5, dd_btn.left + 32, dd_btn.top + 31};
+        if (active_idx > 0) drawDesktopSquareCover(static_cast<size_t>(active_idx - 1), icon_r, 5, 1.0f);
+        else drawScreenshotGlyph((icon_r.left + icon_r.right) * 0.5f, middle(icon_r), 16.0f, palette::text());
+
+        const std::wstring lbl = active_idx == 0 ? std::wstring(tr(L"Ostatnie")) : state->game_filter_name;
+        const size_t cnt = active_idx == 0 ? state->all.size() : state->groups[static_cast<size_t>(active_idx - 1)].indices.size();
+        const std::wstring cnt_str = L"(" + std::to_wstring(cnt) + L")";
+        const float cnt_w = textAdvance(cnt_str, desktop_small_font_.Get());
+        const float chev_x = dd_btn.right - 16.0f;
+        const float text_l = icon_r.right + 8.0f;
+        const float text_w = std::max(40.0f, chev_x - 14.0f - cnt_w - 6.0f - text_l);
+
+        textLine(lbl, text_l, middle(dd_btn), text_w, desktop_button_font_.Get(), palette::text());
+        textLine(cnt_str, chev_x - 14.0f - cnt_w, middle(dd_btn), cnt_w + 2.0f, desktop_small_font_.Get(), palette::muted(), DWRITE_TEXT_ALIGNMENT_TRAILING);
+        const float flip = smoothFade(state->dropdown_progress);
+        const float dy = std::lerp(3.0f, -3.0f, flip);
+        auto* stroke = roundStroke();
+        brush(palette::muted());
+        target_->DrawLine(D2D1::Point2F(chev_x - 4.5f, middle(dd_btn) - dy * 0.5f), D2D1::Point2F(chev_x, middle(dd_btn) + dy * 0.5f), solid_.Get(), 1.6f, stroke);
+        target_->DrawLine(D2D1::Point2F(chev_x, middle(dd_btn) + dy * 0.5f), D2D1::Point2F(chev_x + 4.5f, middle(dd_btn) - dy * 0.5f), solid_.Get(), 1.6f, stroke);
+        desktopHot(hit, dd_btn);
+    }
+
+    const float grid_top = bar_top + bar_h + 14;
+    target_->PushAxisAlignedClip(D2D1::RectF(p.left + 1, grid_top, p.right - 1, p.bottom - 1), D2D1_ANTIALIAS_MODE_PER_PRIMITIVE);
+
+    if (state->visible.empty()) {
+        const float mx = (p.left + p.right) * 0.5f, my = (grid_top + p.bottom) * 0.44f;
+        brush(gray(1, 0.05f));
+        target_->FillEllipse(D2D1::Ellipse(D2D1::Point2F(mx, my), 34, 34), solid_.Get());
+        drawScreenshotGlyph(mx, my, 36.0f, gray(0.68f));
+        textLine(state->loading ? tr(L"Wczytywanie zrzutów ekranu…") : tr(L"Brak zrzutów ekranu"),
+                 p.left + 24, my + 56, p.right - p.left - 48, desktop_title_font_.Get(), palette::text(), DWRITE_TEXT_ALIGNMENT_CENTER);
+        textLine(tr(L"Zrzuty ze Steam i własne zrzuty z gier pojawią się tutaj."),
+                 p.left + 24, my + 82, p.right - p.left - 48, desktop_font_.Get(), palette::muted(), DWRITE_TEXT_ALIGNMENT_CENTER);
+        desktop_sheet_height_ = 0;
+        target_->PopAxisAlignedClip();
+    } else {
+        const float left = p.left + 24, right = p.right - 24, avail = std::max(280.0f, right - left);
+        const float gap = 14.0f;
+        const int cols = std::clamp(static_cast<int>((avail + gap) / 280.0f), 2, 4);
+        const float tile_w = (avail - gap * static_cast<float>(cols - 1)) / static_cast<float>(cols);
+        const float img_h = std::round(tile_w * 9.0f / 16.0f);
+        const float cap_h = 52.0f;
+        const float tile_h = img_h + cap_h;
+        const float s = view.scroll;
+        const int count = static_cast<int>(state->visible.size());
+
+        for (int i = 0; i < count; ++i) {
+            const int col = i % cols, row = i / cols;
+            const float x = left + static_cast<float>(col) * (tile_w + gap);
+            const float y = grid_top + 4 + static_cast<float>(row) * (tile_h + gap) - s;
+            const Rect r{x, y, x + tile_w, y + tile_h};
+            if (r.bottom < grid_top || r.top > p.bottom) continue;
+            const auto* entry = state->entryAt(i);
+            if (!entry) continue;
+
+            const SheetHit hit{Kind::row, i};
+            const SheetHit del_hit{Kind::tile_action, i};
+            const float hv = hover(hit);
+            const float del_hv = hover(del_hit);
+
+            desktopFill(r, 10, gray(1, 0.035f + 0.03f * hv));
+            const Rect pic{r.left, r.top, r.right, r.top + img_h};
+            desktopFill(pic, 10, color(0.08f, 0.09f, 0.11f));
+            if (static_cast<size_t>(i) < screenshot_thumbs_.size() && screenshot_thumbs_[static_cast<size_t>(i)].bitmap) {
+                fillImage(screenshot_thumbs_[static_cast<size_t>(i)], box(pic), 10, reveal(screenshot_thumbs_[static_cast<size_t>(i)]));
+            } else {
+                drawScreenshotGlyph((pic.left + pic.right) * 0.5f, (pic.top + pic.bottom) * 0.5f, 34.0f, gray(0.45f));
+            }
+
+            // Source badge top-left.
+            const std::wstring badge = entry->source == screenshots::Source::steam ? L"Steam" : L"Launchme";
+            const float bw = textAdvance(badge, desktop_small_font_.Get()) + 14;
+            const Rect br{pic.left + 8, pic.top + 8, pic.left + 8 + bw, pic.top + 28};
+            desktopFill(br, 6, color(0.03f, 0.04f, 0.06f, 0.76f));
+            textLine(badge, br.left, middle(br), bw, desktop_small_font_.Get(), gray(0.90f), DWRITE_TEXT_ALIGNMENT_CENTER);
+
+            // Hover delete button top-right.
+            const Rect del_r{pic.right - 34, pic.top + 8, pic.right - 8, pic.top + 34};
+            if (!state->dropdown_open && !state->viewer_open && !state->confirm_delete) {
+                desktopHot(hit, r);
+                if (hv > 0.02f || del_hv > 0.02f) {
+                    desktopFill(del_r, 6, del_hv > 0.1f ? color(0.80f, 0.20f, 0.24f, 0.92f) : color(0.04f, 0.05f, 0.07f, 0.78f));
+                    desktopGlyph(glyph::remove, (del_r.left + del_r.right) * 0.5f, middle(del_r), 12, gray(0.96f));
+                    desktopHot(del_hit, del_r);
+                }
+            }
+
+            textLine(entry->game_name, r.left + 10, r.top + img_h + 18, r.right - r.left - 20, desktop_strong_font_.Get(), palette::text());
+            textLine(screenshots::formatTimestamp(entry->captured_at), r.left + 10, r.top + img_h + 38, r.right - r.left - 20,
+                     desktop_small_font_.Get(), palette::muted());
+            desktopStroke(r, 10, gray(1, 0.06f + 0.12f * hv));
+        }
+
+        const int rows = (count + cols - 1) / cols;
+        desktop_sheet_height_ = static_cast<float>(rows) * (tile_h + gap) + 72.0f;
+        target_->PopAxisAlignedClip();
+
+        if (const float max_scroll = desktop_sheet_height_ - (p.bottom - grid_top); max_scroll > 1) {
+            const float track = p.bottom - grid_top - 16, thumb = std::max(32.0f, track * track / (track + max_scroll));
+            const float ty = grid_top + 8 + (track - thumb) * std::clamp(s / max_scroll, 0.0f, 1.0f);
+            desktopFill({p.right - 8, ty, p.right - 4, ty + thumb}, 2, gray(1, 0.22f));
+        }
+    }
+
+    // Animated Desktop Filter Dropdown popup.
+    if (state->dropdown_open || state->dropdown_progress > 0.004f) {
+        const float dt = smoothFade(state->dropdown_progress);
+        const int total = state->dropdownCount();
+        const float item_h = 42.0f;
+        const float div_h = total > 1 ? 9.0f : 0.0f;
+        const float pad = 6.0f;
+        const float content_h = pad * 2.0f + static_cast<float>(total) * item_h + div_h;
+        const float pop_w = std::min(340.0f, p.right - p.left - 48.0f);
+        const float pop_h = std::min(content_h, std::max(140.0f, p.bottom - dd_btn.bottom - 24.0f));
+        const Rect pop{dd_btn.left, dd_btn.bottom + 6.0f, dd_btn.left + pop_w, dd_btn.bottom + 6.0f + pop_h};
+
+        if (state->dropdown_open) {
+            desktopHot({Kind::action, -30}, p); // Click outside dismisses dropdown.
+            desktopHot({Kind::nav, 0}, dd_btn);
+        }
+
+        D2D1_MATRIX_3X2_F saved{}; target_->GetTransform(&saved);
+        const float sc = 0.96f + 0.04f * dt;
+        target_->SetTransform(D2D1::Matrix3x2F::Scale(sc, sc, D2D1::Point2F(pop.left, pop.top)) *
+                              D2D1::Matrix3x2F::Translation(0.0f, -6.0f * (1.0f - dt)) * saved);
+        const bool fading = dt < 0.999f;
+        if (fading) target_->PushLayer(D2D1::LayerParameters(D2D1::InfiniteRect(), nullptr, D2D1_ANTIALIAS_MODE_PER_PRIMITIVE, D2D1::IdentityMatrix(), dt), nullptr);
+        struct DDropRestore { Renderer* self; bool fading; D2D1_MATRIX_3X2_F saved; ~DDropRestore() { if (fading) self->target_->PopLayer(); self->target_->SetTransform(saved); } } ddrop{this, fading, saved};
+
+        desktopShadow(pop, 12, 1.3f);
+        desktopFill(pop, 12, desktop_draw::card_bg);
+        desktopStroke(pop, 12, gray(1, 0.12f));
+
+        target_->PushAxisAlignedClip(D2D1::RectF(pop.left + 2, pop.top + 4, pop.right - 2, pop.bottom - 4), D2D1_ANTIALIAS_MODE_PER_PRIMITIVE);
+        for (int i = 0; i < total; ++i) {
+            const float y = pop.top + pad + static_cast<float>(i) * item_h + (i > 0 ? div_h : 0.0f) - state->dropdown_scroll;
+            const Rect rr{pop.left + 6, y, pop.right - 6, y + item_h};
+            if (rr.bottom < pop.top || rr.top > pop.bottom) continue;
+            if (i == 1) {
+                const float dy = rr.top - div_h * 0.5f;
+                brush(gray(1, 0.08f));
+                target_->FillRectangle(D2D1::RectF(pop.left + 12, dy, pop.right - 12, dy + 1.0f), solid_.Get());
+            }
+            const SheetHit hit{Kind::badge, i};
+            const float hv = hover(hit);
+            const bool selected = active_idx == i;
+            if (selected || hv > 0.01f) {
+                desktopFill(rr, 8, selected ? uiAccent(0.18f + 0.08f * hv) : gray(1, 0.07f * hv));
+            }
+            const Rect cov{rr.left + 8, rr.top + 7, rr.left + 36, rr.top + 35};
+            if (i == 0) {
+                desktopFill(cov, 6, gray(1, 0.07f));
+                drawScreenshotGlyph((cov.left + cov.right) * 0.5f, middle(cov), 16.0f, palette::text());
+            } else {
+                drawDesktopSquareCover(static_cast<size_t>(i - 1), cov, 6, 1.0f);
+            }
+            const std::wstring name = i == 0 ? std::wstring(tr(L"Ostatnie")) : state->groups[static_cast<size_t>(i - 1)].name;
+            const size_t cnt = i == 0 ? state->all.size() : state->groups[static_cast<size_t>(i - 1)].indices.size();
+            const std::wstring cnt_s = std::to_wstring(cnt);
+            const float cnt_w = std::max(24.0f, textAdvance(cnt_s, desktop_small_font_.Get()) + 12.0f);
+            const Rect br{rr.right - cnt_w - 8, middle(rr) - 10, rr.right - 8, middle(rr) + 10};
+            desktopFill(br, 10, selected ? uiAccent(0.85f) : gray(1, 0.08f));
+            const auto bink = selected ? (darkInkOnColor(uiAccent()) ? color(0.05f, 0.05f, 0.06f) : gray(0.97f)) : palette::muted();
+            textLine(cnt_s, br.left, middle(br), cnt_w, desktop_small_font_.Get(), bink, DWRITE_TEXT_ALIGNMENT_CENTER);
+            textLine(name, cov.right + 10, middle(rr), std::max(40.0f, br.left - 8 - (cov.right + 10)),
+                     selected ? desktop_strong_font_.Get() : desktop_font_.Get(), palette::text());
+            if (state->dropdown_open) desktopHot(hit, rr);
+        }
+        target_->PopAxisAlignedClip();
+    }
+
+    // Animated Desktop Lightbox modal over the docked sheet.
+    if (state->viewer_open || state->viewer_progress > 0.004f) {
+        if (const auto* entry = state->entryAt(state->viewer_index)) {
+            const float vt = smoothFade(state->viewer_progress);
+            if (state->viewer_open) desktop_hotspots_.clear();
+            brush(color(0.01f, 0.012f, 0.018f, 0.92f * vt));
+            target_->FillRectangle(box(p), solid_.Get());
+
+            const auto img_area = D2D1::RectF(p.left + 58, p.top + 52, p.right - 58, p.bottom - 76);
+            const auto drawFit = [&](Cover& cov) {
+                if (!cov.bitmap) return false;
+                const auto px_size = cov.bitmap->GetPixelSize();
+                if (!px_size.width || !px_size.height) return false;
+                const float aw = img_area.right - img_area.left, ah = img_area.bottom - img_area.top;
+                const float sc = std::min(aw / static_cast<float>(px_size.width), ah / static_cast<float>(px_size.height)) * (0.96f + 0.04f * vt);
+                const float dw = static_cast<float>(px_size.width) * sc, dh = static_cast<float>(px_size.height) * sc;
+                const float dx = img_area.left + (aw - dw) * 0.5f, dy = img_area.top + (ah - dh) * 0.5f;
+                target_->DrawBitmap(cov.bitmap.Get(), D2D1::RectF(dx, dy, dx + dw, dy + dh), vt);
+                return true;
+            };
+            if (!drawFit(screenshot_full_) && state->viewer_index >= 0 && static_cast<size_t>(state->viewer_index) < screenshot_thumbs_.size()) {
+                drawFit(screenshot_thumbs_[static_cast<size_t>(state->viewer_index)]);
+            }
+
+            const int count = static_cast<int>(state->visible.size());
+            if (state->viewer_index > 0) {
+                const Rect pr{p.left + 12, (p.top + p.bottom) * 0.5f - 24, p.left + 48, (p.top + p.bottom) * 0.5f + 24};
+                desktopFill(pr, 8, gray(1, (0.10f + 0.08f * hover({Kind::action, -10})) * vt));
+                textLine(L"‹", pr.left, middle(pr), pr.right - pr.left, desktop_title_font_.Get(), palette::text(vt), DWRITE_TEXT_ALIGNMENT_CENTER);
+                if (state->viewer_open) desktopHot({Kind::action, -10}, pr);
+            }
+            if (state->viewer_index + 1 < count) {
+                const Rect nr{p.right - 48, (p.top + p.bottom) * 0.5f - 24, p.right - 12, (p.top + p.bottom) * 0.5f + 24};
+                desktopFill(nr, 8, gray(1, (0.10f + 0.08f * hover({Kind::action, -11})) * vt));
+                textLine(L"›", nr.left, middle(nr), nr.right - nr.left, desktop_title_font_.Get(), palette::text(vt), DWRITE_TEXT_ALIGNMENT_CENTER);
+                if (state->viewer_open) desktopHot({Kind::action, -11}, nr);
+            }
+            const Rect cl{p.right - 48, p.top + 10, p.right - 12, p.top + 46};
+            const bool cl_foc = state->viewer_focus == 2;
+            desktopFill(cl, 8, cl_foc ? buttonFill(vt) : gray(1, (0.10f + 0.08f * hover({Kind::action, -12})) * vt));
+            desktopGlyph(glyph::close, (cl.left + cl.right) * 0.5f, middle(cl), 13, cl_foc ? buttonInk(1.0f, true, vt) : palette::text(vt));
+            if (state->viewer_open) desktopHot({Kind::action, -12}, cl);
+
+            // Bottom bar with metadata + Folder + Delete.
+            const Rect bar{p.left, p.bottom - 66, p.right, p.bottom};
+            desktopFill(bar, 0, color(0.05f, 0.055f, 0.07f, 0.94f * vt));
+            std::wstring meta = screenshots::formatTimestamp(entry->captured_at);
+            meta += entry->source == screenshots::Source::steam ? L"  ·  Steam" : L"  ·  Launchme";
+            meta += L"  ·  " + std::to_wstring(state->viewer_index + 1) + L" / " + std::to_wstring(count);
+            textLine(entry->game_name, p.left + 20, bar.top + 22, p.right - p.left - 280, desktop_strong_font_.Get(), palette::text(vt));
+            textLine(meta, p.left + 20, bar.top + 44, p.right - p.left - 280, desktop_small_font_.Get(), palette::muted(vt));
+
+            const Rect del_b{p.right - 106, bar.top + 16, p.right - 16, bar.top + 48};
+            const Rect fld_b{p.right - 230, bar.top + 16, p.right - 116, bar.top + 48};
+            desktopButton(fld_b, state->viewer_focus == 0 ? 0 : 1, hover({Kind::action, -14}), view.pressed == SheetHit{Kind::action, -14}, true, glyph::folder, tr(L"Folder"));
+            if (state->viewer_open) desktopHot({Kind::action, -14}, fld_b);
+            const float dh = hover({Kind::action, -13});
+            const bool del_foc = state->viewer_focus == 1;
+            desktopFill(del_b, 8, del_foc ? buttonFill(vt) : gray(1, (0.06f + 0.06f * dh) * vt));
+            desktopStroke(del_b, 8, del_foc ? buttonFill(vt) : palette::danger((0.40f + 0.35f * dh) * vt));
+            textLine(tr(L"Usuń"), del_b.left, middle(del_b), del_b.right - del_b.left, desktop_button_font_.Get(),
+                     del_foc ? palette::dangerStrong(vt) : palette::danger(vt), DWRITE_TEXT_ALIGNMENT_CENTER);
+            if (state->viewer_open) desktopHot({Kind::action, -13}, del_b);
+        }
+    }
+
+    // Animated Desktop delete confirmation dialog (matching desktop_dialogs_renderer.cpp).
+    if (state->confirm_delete || state->confirm_progress > 0.004f) {
+        const float ct = smoothFade(state->confirm_progress);
+        if (state->confirm_delete) desktop_hotspots_.clear();
+        brush(color(0.01f, 0.012f, 0.016f, desktop_theme::dialog_dim * ct));
+        target_->FillRectangle(box(p), solid_.Get());
+
+        const float pw = 420, ph = 188;
+        const Rect card{(p.left + p.right - pw) * 0.5f, (p.top + p.bottom - ph) * 0.5f, (p.left + p.right + pw) * 0.5f, (p.top + p.bottom + ph) * 0.5f};
+        D2D1_MATRIX_3X2_F cbase{}; target_->GetTransform(&cbase);
+        const float sc = 0.96f + 0.04f * ct;
+        target_->SetTransform(D2D1::Matrix3x2F::Scale(sc, sc, D2D1::Point2F((card.left + card.right) * 0.5f, middle(card))) *
+                              D2D1::Matrix3x2F::Translation(0.0f, 14.0f * (1.0f - ct)) * cbase);
+        const bool fading = ct < 0.999f;
+        if (fading) target_->PushLayer(D2D1::LayerParameters(D2D1::InfiniteRect(), nullptr, D2D1_ANTIALIAS_MODE_PER_PRIMITIVE, D2D1::IdentityMatrix(), ct), nullptr);
+        struct ConfRestore { Renderer* self; bool fading; D2D1_MATRIX_3X2_F cbase; ~ConfRestore() { if (fading) self->target_->PopLayer(); self->target_->SetTransform(cbase); } } conf_restore{this, fading, cbase};
+
+        desktopShadow(card, 14, 1.4f);
+        desktopFill(card, 14, desktop_draw::card_bg);
+        desktopStroke(card, 14, gray(1, 0.12f));
+        textLine(tr(L"Usunąć zrzut ekranu?"), card.left + 22, card.top + 36, pw - 44, desktop_title_font_.Get(), palette::text());
+        if (!state->confirm_subtitle.empty()) {
+            textLine(state->confirm_subtitle, card.left + 22, card.top + 74, pw - 44, desktop_font_.Get(), palette::muted());
+        }
+        const Rect del_b{card.left + 22, card.bottom - 56, (card.left + card.right) * 0.5f - 6, card.bottom - 20};
+        const Rect can_b{(card.left + card.right) * 0.5f + 6, card.bottom - 56, card.right - 22, card.bottom - 20};
+        const float dh = hover({Kind::action, -20});
+        desktopFill(del_b, 8, state->confirm_choice == 0 ? buttonFill() : gray(1, 0.06f + 0.06f * dh));
+        desktopStroke(del_b, 8, state->confirm_choice == 0 ? buttonFill() : palette::danger(0.42f + 0.30f * dh));
+        textLine(tr(L"Usuń"), del_b.left, middle(del_b), del_b.right - del_b.left, desktop_button_font_.Get(),
+                 state->confirm_choice == 0 ? palette::dangerStrong() : palette::danger(), DWRITE_TEXT_ALIGNMENT_CENTER);
+        if (state->confirm_delete) desktopHot({Kind::action, -20}, del_b);
+        desktopButton(can_b, state->confirm_choice == 1 ? 0 : 1, hover({Kind::action, -21}), view.pressed == SheetHit{Kind::action, -21}, true, 0, tr(L"Anuluj"));
+        if (state->confirm_delete) desktopHot({Kind::action, -21}, can_b);
+    }
+}

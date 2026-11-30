@@ -31,7 +31,7 @@ void Audio::recover() {
 }
 
 void Audio::navigate(bool preview) {
-    if (!ui_.on || (!preview && (desktop_ || !ui_.moves))) return; // The desktop window moves silently, like other desktop applications.
+    if (!ui_.on || (!preview && (desktop_ || !ui_.moves || ui_video_muted_))) return; // The desktop window moves silently, like other desktop applications.
     if (!navigation_clip_.samples.empty()) playClip(navigation_clip_, navigation_volume_ * ui_.volume);
     else play(false);
 }
@@ -41,7 +41,7 @@ void Audio::setDesktop(bool desktop) {
     retargetMusic(); // Fades out (or back in) as a game's start would.
 }
 void Audio::toast() {
-    if (ui_.on && !toast_clip_.samples.empty()) playClip(toast_clip_, toast_volume_ * ui_.volume);
+    if (ui_.on && !ui_video_muted_ && !toast_clip_.samples.empty()) playClip(toast_clip_, toast_volume_ * ui_.volume);
 }
 void Audio::achievement() {
     if (!achievement_clip_.samples.empty()) playClip(achievement_clip_, 0.5f);
@@ -56,14 +56,14 @@ void Audio::launch() {
     else play(true);
 }
 void Audio::context() {
-    if (desktop_ || !ui_.on || !ui_.menus) return;
+    if (desktop_ || !ui_.on || !ui_.menus || ui_video_muted_) return;
     if (!open_clip_.samples.empty()) playClip(open_clip_, 0.5f * ui_.volume);
     else navigate(true); // The move's sound, though moves themselves are switched off.
 }
 void Audio::drawer() { context(); }
 void Audio::quick() { context(); }
 void Audio::back() {
-    if (desktop_ || !ui_.on || !ui_.menus || back_clip_.samples.empty()) return;
+    if (desktop_ || !ui_.on || !ui_.menus || ui_video_muted_ || back_clip_.samples.empty()) return;
     const auto now = GetTickCount64();
     if (now - last_back_ < 90) return;
     last_back_ = now;

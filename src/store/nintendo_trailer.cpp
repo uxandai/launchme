@@ -232,22 +232,25 @@ std::string nintendoTrailerIdForGame(const Game& game, const std::filesystem::pa
     return matched;
 }
 
-std::wstring nintendoTrailerClipUrl(std::string_view public_id, bool skip_intro) {
+std::wstring nintendoTrailerClipUrl(std::string_view public_id, bool skip_intro, bool with_audio) {
     while (!public_id.empty() && public_id.front() == '/') public_id.remove_prefix(1);
     if (!validPublicId(public_id)) return {};
-    return std::wstring(L"https://assets.nintendo.com/video/upload/") +
-           (skip_intro ? L"so_10,du_30,h_480,ac_none/" : L"du_30,h_480,ac_none/") +
+    const wchar_t* transform = with_audio
+                                   ? (skip_intro ? L"so_10,du_30,h_480/" : L"du_30,h_480/")
+                                   : (skip_intro ? L"so_10,du_30,h_480,ac_none/" : L"du_30,h_480,ac_none/");
+    return std::wstring(L"https://assets.nintendo.com/video/upload/") + transform +
            text_encoding::wide(public_id) + L".mp4";
 }
 
 std::filesystem::path nintendoTrailerFile(const Game& game, const std::filesystem::path& config_root,
                                           const std::filesystem::path& folder, uint64_t limit_bytes,
-                                          const ArtworkHttp& get, const TrailerDownload& download) {
+                                          const ArtworkHttp& get, const TrailerDownload& download,
+                                          bool with_audio) {
     const auto cache_key = gameCacheKey(game);
     if (!nintendoSwitchGame(game) || folder.empty() || cache_key.empty()) return {};
 
     const auto videos = folder / L"nintendo" / L"videos";
-    const auto target = videos / (text_encoding::wide(cache_key) + L".clip.mp4");
+    const auto target = videos / (text_encoding::wide(cache_key) + (with_audio ? L".audio.clip.mp4" : L".clip.mp4"));
     std::error_code ec;
     if (std::filesystem::is_regular_file(target, ec) && std::filesystem::file_size(target, ec) > 1024) {
         std::filesystem::last_write_time(target, std::filesystem::file_time_type::clock::now(), ec);
@@ -270,7 +273,7 @@ std::filesystem::path nintendoTrailerFile(const Game& game, const std::filesyste
     struct Release { ~Release() { endTrailerDownload(); } } release;
 
     const auto fetch = [&](bool skip_intro) {
-        const auto url = nintendoTrailerClipUrl(public_id, skip_intro);
+        const auto url = nintendoTrailerClipUrl(public_id, skip_intro, with_audio);
         if (url.empty()) return HttpResponse{};
         return download ? download(url, target)
                         : httpDownloadFile(url, L"Accept: video/mp4\r\n", target, 96 * 1024 * 1024, 5 * 60 * 1000, false);

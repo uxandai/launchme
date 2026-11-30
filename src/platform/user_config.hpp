@@ -333,6 +333,8 @@ struct AppSettings {
     bool game_videos = true;
     int video_delay = 3;   // Seconds on a game before its video: 1, 3, 5 or 10.
     int video_volume = 2;  // The video's own sound: 0 muted, 1 quiet, 2 normal, 3 loud.
+    bool trailer_sound = false;  // Play trailer audio and mute menu music & UI sounds while playing.
+    float trailer_volume = 0.6f; // Trailer audio volume (0..1) when trailer_sound is enabled.
     int trailer_space_mb = 250;  // Trailer clips kept at most (100, 250, 500, 1000); the oldest-played go first.
     bool steam_trailers = false; // Steam games: the store trailer (480p) the same way, downloaded once.
     // Emulated shortcuts: the title ES-DE/ScreenScraper give the ROM instead of the shortcut name.
@@ -527,6 +529,23 @@ struct AppSettings {
     bool metro_light = false;
     // Snitch: the dock's News/eShop/Album/Controllers discs in colour, as on the real Switch.
     bool snitch_colour_icons = false;
+    // Screenshot gallery & capture (src/library/screenshots.hpp, src/app/screenshots.cpp):
+    // Custom save folder (empty = Pictures/Launchme), Steam gallery scan, TV tile and bottom bar visibility.
+    std::filesystem::path screenshots_folder;
+    bool screenshots_steam = true;
+    bool screenshots_tile = false;          // Opt-in TV home tile (like add_game_tile); bottom bar is on by default.
+    bool screenshots_bar = true;
+    bool screenshots_jpeg = false;          // false: lossless PNG, true: JPEG 92%.
+    bool screenshots_outside_games = true;  // Allow taking screenshots when no game is running.
+    // Built-in capture shortcuts (when custom_* is non-zero, the recorded custom binding wins).
+    enum class ScreenshotKey { alt_f12, f12, ctrl_shift_s, alt_s, print_screen, none };
+    enum class ScreenshotPad { guide_rb, guide_rt, view_rb, lb_rb_view, none };
+    ScreenshotKey screenshot_key = ScreenshotKey::alt_f12;
+    ScreenshotPad screenshot_pad = ScreenshotPad::guide_rb;
+    uint32_t screenshot_custom_vk = 0;      // Win32 VK_* code (0 = use screenshot_key preset).
+    uint32_t screenshot_custom_mods = 0;    // Win32 MOD_ALT/MOD_CONTROL/MOD_SHIFT/MOD_WIN bitmask.
+    uint32_t screenshot_custom_pad = 0;     // PadReading::buttons bitmask (0 = use screenshot_pad preset).
+    bool screenshot_custom_pad_lt = false;  // Whether analog L2/LT is part of the custom pad chord.
 };
 
 // The name or nickname she may call you by (AppSettings::companion_user_name): trimmed, one line,

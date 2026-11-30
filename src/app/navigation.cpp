@@ -17,6 +17,7 @@ void Launcher::navigate(int amount, bool edge_menu) {
     if (customEditorOpen()) { customEditorKey(amount < 0 ? VK_LEFT : VK_RIGHT, false); return; }
     if (friends_open_) { dashboardMove(amount, 0); return; } // The drawer overlays every screen.
     if (glanceOpen()) { glanceMove(amount, 0); return; }
+    if (screenshotsOpen()) { screenshotsMove(amount, 0); return; }
     if (companionOpen()) { companionMove(amount, 0); return; }
     if (desktopActive() && topDialog() == Modal::none && !quick_open_) { desktopMove(amount, 0); return; } // The pad in the desktop window.
     if (category_menu_open_) {
@@ -334,6 +335,7 @@ void Launcher::back(bool escape) {
         return;
     }
     if (glanceOpen()) { closeGlance(); return; }
+    if (screenshotsOpen()) { screenshotsBack(); return; }
     if (companionOpen()) {
         if (companion_.chat.feed) companionFeedBack();
         else if (companion_.chat.viewer) companionViewer(false); // Her enlarged photo closes first.
@@ -518,6 +520,7 @@ void Launcher::detailsMove(int dx, int dy) {
 
 void Launcher::changeCategory(int amount) {
     if (glanceOpen() && !friends_open_) { glanceMove(0, amount); return; }
+    if (screenshotsOpen() && !friends_open_) { screenshotsMove(0, amount); return; }
     if (companionOpen() && !friends_open_) { companionMove(0, amount); return; }
     if (libraryDialogOpen()) { libraryDialogKey(amount < 0 ? VK_UP : VK_DOWN, false); return; }
     if (menu_open_ && screen_ == ScreenMode::details) { menuMove(amount); return; }

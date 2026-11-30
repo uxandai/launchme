@@ -28,10 +28,11 @@ std::string matchNintendoTrailerId(std::wstring_view title, bool switch2, std::s
 std::string nintendoTrailerIdForGame(const Game& game, const std::filesystem::path& metadata,
                                      const ArtworkHttp& get = httpGet);
 
-std::wstring nintendoTrailerClipUrl(std::string_view public_id, bool skip_intro = true);
+std::wstring nintendoTrailerClipUrl(std::string_view public_id, bool skip_intro = true, bool with_audio = false);
 
 std::filesystem::path nintendoTrailerFile(const Game& game, const std::filesystem::path& config_root,
                                           const std::filesystem::path& folder,
                                           uint64_t limit_bytes = 250ull * 1024 * 1024,
                                           const ArtworkHttp& get = httpGet,
-                                          const TrailerDownload& download = {});
+                                          const TrailerDownload& download = {},
+                                          bool with_audio = false);

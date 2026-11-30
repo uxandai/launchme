@@ -28,7 +28,7 @@ enum class Id { font, home_layout, ui_accent, accent, uninstalled, emulation, mu
                 plugin_install, plugin_enabled, plugin_setting, plugin_remove, pc_connect, pc_client, pc_refresh, pc_excluded, steam_sync,
                  drm_scan, drm_background, drm_add_root, drm_root, drm_game, show_private, drm_games, tour, start_reset, panel_borders,
                  flix_category_all, accept_action, console_colors, metro_3d, shelves_posters, shelves_steam, shelves_category_all, sound_folder, collection_manage, windowed,
-                 glow_level, glow_pulse, glow_trace, cover_art_glow, screenscraper, screenscraper_open, game_videos, video_folder, video_folder_reset, screenscraper_test, screenscraper_clear, video_delay, video_volume, steam_trailers, emulation_names, emulation_rom_art, trailer_space, background_grid, background_grid_style, psfive_size, psfive_clock, custom_games,
+                 glow_level, glow_pulse, glow_trace, cover_art_glow, screenscraper, screenscraper_open, game_videos, video_folder, video_folder_reset, screenscraper_test, screenscraper_clear, video_delay, video_volume, trailer_sound, trailer_volume, steam_trailers, emulation_names, emulation_rom_art, trailer_space, background_grid, background_grid_style, psfive_size, psfive_clock, custom_games,
                  // Settings 2.0.
                   glass, input_hints, hint_glyphs, audio_sources, system_volume, bt_audio, bt_devices, windows_sound, controller_pads, collections_open,
                   steam_silent_launch, steam_hide_launch_window, steam_account_switch, steam_install_dialog, gog_comet, gog_galaxy_service, gog_overlay, bulk_covers, screen_transitions, glance,
@@ -174,7 +174,11 @@ enum class Id { font, home_layout, ui_accent, accent, uninstalled, emulation, mu
                    // Interfejs → Tło i szkło / Media i dane → Okładki: non-4K background upscaler and 4K background downloads.
                    wallpaper_upscale, backgrounds_4k,
                    // Dźwięk → Dźwięki interfejsu: the set's volume, mute and the moments it plays at.
-                   ui_volume, ui_muted, ui_sound_moves, ui_sound_menus, ui_sound_launch };
+                   ui_volume, ui_muted, ui_sound_moves, ui_sound_menus, ui_sound_launch,
+                   // Media i dane → Zrzuty ekranu: gallery visibility, folder, format and shortcuts.
+                   screenshots_tile, screenshots_bar, screenshots_steam, screenshots_jpeg, screenshots_outside_games,
+                   screenshots_folder, screenshots_folder_reset, screenshot_key, screenshot_key_custom,
+                   screenshot_pad, screenshot_pad_custom, screenshots_open };
 inline bool hasOptionsButton(Id id) { return id == Id::plugin_enabled || id == Id::pc_platform; }
 // layout: drawn preview tiles in the row (one per home layout); Row::choice is the active one.
 // count: Row::value as a large number with a chevron; activating opens a sub-list.
@@ -212,7 +216,9 @@ enum class Page {
     settings_search, // Search in every category's settings: the field and the settings found (src/app/settings_search.cpp).
     appearance_all, // Interfejs → Wszystkie opcje wyglądu: the classic list of every appearance setting (the studio has them as pictures).
     // System → Kopia i przenoszenie: export and its parts; a picked backup's import; Playnite's library read.
-    transfer, transfer_import, playnite
+    transfer, transfer_import, playnite,
+    // Media i dane → Zrzuty ekranu: save folder, format, shortcuts and TV visibility.
+    screenshots
 };
 // A row drawn as tiles, with State::tile picking one of them.
 inline bool tiled(Control control) { return control == Control::sources || control == Control::pads; }
@@ -312,6 +318,10 @@ inline constexpr std::array<const wchar_t*, 3> search_arts{trKey(L"Kwadratowe ok
 // Indexed like AppSettings::OverlayKey and AppSettings::OverlayPad.
 inline constexpr std::array<const wchar_t*, 5> overlay_keys{L"Shift+Tab", L"Ctrl+Tab", L"Shift+F1", L"Ctrl+Shift+O", trKey(L"Wyłączony")};
 inline constexpr std::array<const wchar_t*, 3> overlay_pads{L"Guide / PS", L"View + Menu", L"L3 + R3"};
+// Indexed like AppSettings::ScreenshotKey and AppSettings::ScreenshotPad.
+inline constexpr std::array<const wchar_t*, 6> screenshot_keys{L"Alt+F12", L"F12", L"Ctrl+Shift+S", L"Alt+S", L"Print Screen", trKey(L"Wyłączony")};
+inline constexpr std::array<const wchar_t*, 5> screenshot_pads{L"Guide + RB", L"Guide + RT", L"View + RB", L"LB + RB + View", trKey(L"Wyłączony")};
+inline constexpr std::array<const wchar_t*, 2> screenshot_formats{L"PNG", L"JPEG (92%)"};
 // Indexed like AppSettings::HomeTiles.
 inline constexpr std::array<const wchar_t*, 3> home_tile_places{trKey(L"Jak w układzie"), trKey(L"Na początku rzędu"), trKey(L"Na końcu rzędu")};
 struct Choice { std::wstring label; uint32_t color = 0; bool custom = false; std::wstring key; };

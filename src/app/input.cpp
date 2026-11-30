@@ -328,6 +328,7 @@ void Launcher::controller(const PadReading& reading) {
     }
 #endif
     pad_key_echo_.pad(reading.connected, reading.buttons, reading.x, reading.y, reading.left_trigger, polled);
+    if (pollScreenshotPad(reading)) { controller_buttons_ = reading.buttons; return; }
     const PadReading state = padCursor(reading); // Tryb TV's pad cursor takes the sticks and triggers it uses.
     const bool held_direction = state.connected && ((state.buttons & (XINPUT_GAMEPAD_DPAD_UP | XINPUT_GAMEPAD_DPAD_DOWN | XINPUT_GAMEPAD_DPAD_LEFT |
         XINPUT_GAMEPAD_DPAD_RIGHT)) || std::abs(static_cast<int>(state.x)) > 16000 || std::abs(static_cast<int>(state.y)) > 16000);
@@ -553,6 +554,20 @@ void Launcher::controllerInput(const PadReading& state) {
         else if (pressed(XINPUT_GAMEPAD_RIGHT_SHOULDER)) glanceStepSection(1);
         else if (pressed(XINPUT_GAMEPAD_A)) glanceAccept();
         else if (pressed(XINPUT_GAMEPAD_B)) back();
+        controller_direction_ = direction; controller_buttons_ = buttons; return;
+    }
+    if (screenshotsOpen() && !friends_open_) {
+        const int direction = vertical() ? vertical() : (buttons & XINPUT_GAMEPAD_DPAD_LEFT) || state.x < -16000 ? -1 :
+            (buttons & XINPUT_GAMEPAD_DPAD_RIGHT) || state.x > 16000 ? 1 : 0;
+        if (direction && (direction != controller_direction_ || now >= controller_repeat_)) {
+            noteUserInput(); controllerNavigate(direction); controller_repeat_ = now + (direction != controller_direction_ ? 280 : 170);
+        }
+        if (pressed(XINPUT_GAMEPAD_LEFT_SHOULDER)) screenshotsKey(VK_PRIOR);
+        else if (pressed(XINPUT_GAMEPAD_RIGHT_SHOULDER)) screenshotsKey(VK_NEXT);
+        else if (pressed(XINPUT_GAMEPAD_X)) screenshotsKey(VK_DELETE);
+        else if (pressed(XINPUT_GAMEPAD_Y)) screenshotsOpenDropdown(!screenshots_.ui.dropdown_open);
+        else if (pressed(XINPUT_GAMEPAD_A)) screenshotsAccept();
+        else if (pressed(XINPUT_GAMEPAD_B)) screenshotsBack();
         controller_direction_ = direction; controller_buttons_ = buttons; return;
     }
     if (friendChatOpen()) {

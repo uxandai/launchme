@@ -16,6 +16,10 @@ bool Launcher::desktopKey(WPARAM key, bool repeated) {
     if (desktop_menu_ && desktopSheet() && topModal() == Modal::none && !friends_open_) { desktopMenuKey(key); return true; }
     if (desktop_mode_ && screen_ == ScreenMode::store && topModal() == Modal::none && !friends_open_ && !keyboard_.open && !launchAnimationActive() && !keyDown(VK_MENU))
         return desktopStoreKey(key);
+    if (desktop_mode_ && screen_ == ScreenMode::screenshots && topModal() == Modal::none && !friends_open_ && !keyboard_.open && !launchAnimationActive()) {
+        screenshotsKey(key);
+        return true;
+    }
     if (desktop_meta_.open) {
         if (desktopActive() && topModal() == Modal::none && !friends_open_) return desktopMetaKey(key);
         desktopMetaClose();

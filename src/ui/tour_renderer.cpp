@@ -102,19 +102,20 @@ std::optional<D2D1_RECT_F> Renderer::tourSpot(const TourView& tour, float& opene
         if (progress < 0.01f) return std::nullopt;
         opened = progress;
         const int plugins = static_cast<int>(context_->plugin_menu.size());
+        const bool shots = context_->screenshots_bar;
         if (context_->snitch) {
-            const float y = snitch_layout::dockY(height), scale = snitch_layout::dockScale(width, plugins);
-            anchor = D2D1::Point2F(snitch_layout::dockX(width, context_->quick_selected, plugins), y - 50 * scale - spot_gap);
+            const float y = snitch_layout::dockY(height), scale = snitch_layout::dockScale(width, plugins, shots);
+            anchor = D2D1::Point2F(snitch_layout::dockX(width, context_->quick_selected, plugins, shots), y - 50 * scale - spot_gap);
             side = above;
-            return D2D1::RectF(snitch_layout::dockX(width, 0, plugins) - 58 * scale, y - 50 * scale,
-                snitch_layout::dockX(width, quick_menu::count(plugins) - 1, plugins) + 58 * scale, y + 80 * scale);
+            return D2D1::RectF(snitch_layout::dockX(width, 0, plugins, shots) - 58 * scale, y - 50 * scale,
+                snitch_layout::dockX(width, quick_menu::count(plugins, false, shots) - 1, plugins, shots) + 58 * scale, y + 80 * scale);
         }
         const float y = quick_menu::centerY(height, context_->quick_progress, false);
-        const float circle = context_->quick_circle_x.value_or(quick_menu::center(width, context_->quick_selected, plugins));
+        const float circle = context_->quick_circle_x.value_or(quick_menu::center(width, context_->quick_selected, plugins, false, shots));
         anchor = D2D1::Point2F(circle, y - 50 - spot_gap);
         side = above;
-        return D2D1::RectF(quick_menu::center(width, 0, plugins) - 58, y - 50,
-                           quick_menu::center(width, quick_menu::count(plugins) - 1, plugins) + 58, y + 70);
+        return D2D1::RectF(quick_menu::center(width, 0, plugins, false, shots) - 58, y - 50,
+                           quick_menu::center(width, quick_menu::count(plugins, false, shots) - 1, plugins, false, shots) + 58, y + 70);
     }
     case TourView::Target::menu: {
         const float progress = smoothFade(context_->menu_progress);

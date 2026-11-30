@@ -94,6 +94,7 @@
 #include "update_state.hpp"
 #include "transfer_state.hpp"
 #include "companion_state.hpp"
+#include "screenshots_state.hpp"
 #include "library_preview.hpp"
 #include "profile_scan.hpp"
 #include "../library/system_requirements.hpp"
@@ -195,6 +196,35 @@ public:
     bool cropOpen() const { return screen_ == ScreenMode::crop; }
     bool downloadsOpen() const { return screen_ == ScreenMode::downloads; }
     bool glanceOpen() const { return screen_ == ScreenMode::glance; }
+    bool screenshotsOpen() const { return screen_ == ScreenMode::screenshots; }
+    void openScreenshots(std::string game_filter = {});
+    void closeScreenshots();
+    void refreshScreenshots();
+    void captureScreenshot(bool manual_button = false);
+    void deleteSelectedScreenshot();
+    void openScreenshotFolder();
+    bool tickScreenshots(float dt);
+    void screenshotsSetFilter(std::string game_filter = {});
+    void screenshotsOpenDropdown(bool open);
+    void screenshotsOpenConfirm();
+    void screenshotsArtArrived(const std::string& key, CoverMessage::Kind kind, const ImageBytes& image);
+    void screenshotsMove(int dx, int dy);
+    void screenshotsAccept();
+    bool screenshotsBack();
+    void screenshotsKey(WPARAM key);
+    void screenshotsClick(float x, float y);
+    void screenshotsHover(float x, float y);
+    void screenshotsWheel(int delta);
+    void desktopScreenshotsHit(const desktop_ui::SheetHit& hit);
+    bool screenshotsRecordKey(WPARAM key);
+    void screenshotKeyboardHotkey();
+    bool screenshotKeyBinding(uint32_t& mods, uint32_t& vk) const;
+    bool screenshotPadBinding(uint32_t& buttons, bool& lt) const;
+    std::wstring screenshotKeyLabel() const;
+    std::wstring screenshotPadLabel() const;
+    void configureScreenshotHotkey();
+    void updateScreenshotHotkey();
+    bool pollScreenshotPad(const PadReading& reading);
     bool glanceAvailable(bool allow_closing = false) const;
     void openGlance();
     void closeGlance();
@@ -896,6 +926,7 @@ public:
     static constexpr UINT_PTR guide_timer = 0x4C47;
     static constexpr UINT_PTR foreground_scan_timer = 0x4C48;
     static constexpr int guide_hotkey = 0x4C47;
+    static constexpr int screenshot_hotkey = 0x4C49;
     // EVENT_SYSTEM_FOREGROUND from the WinEvent hook (main.cpp): another program's `window` came to
     // the front. A game may have started; returnFromGame also learns when that window arrived.
     void foregroundChanged(HWND window);
@@ -1591,6 +1622,11 @@ private:
     bool guide_timer_active_ = false, guide_hotkey_active_ = false;
     uint64_t next_overlay_poll_ = 0;
     uint64_t next_guide_hotkey_retry_ = 0;
+    ScreenshotsState screenshots_;
+    std::vector<screenshots::GameInfo> screenshotGameCatalog() const;
+    void syncScreenshotThumbnails(bool reset);
+    void syncScreenshotGroupCovers();
+    void requestScreenshotFull();
     // Empties settings_secret_input_ (a saved key or sign-in code) after wiping its characters.
     void clearSecretInput();
     void startRatings();

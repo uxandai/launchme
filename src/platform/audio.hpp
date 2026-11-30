@@ -61,6 +61,8 @@ public:
     void setMusicLevel(float volume);
     // A game video plays: music fades out and back, apart from stopMusic/resumeMusic (games).
     void duckMusic(bool ducked);
+    void muteUiForVideo(bool muted) { ui_video_muted_ = muted; }
+    bool uiMutedForVideo() const { return ui_video_muted_; }
     void update(float seconds);
     // Her voice (src/app/companion_voice.cpp): 16-bit PCM clips queued back to back on one source
     // voice; the menu music dips while she speaks. voiceLevel(): her loudness right now, 0–1;
@@ -106,6 +108,7 @@ private:
     bool music_running_ = false;
     bool music_paused_ = false;
     bool music_ducked_ = false;
+    bool ui_video_muted_ = false;
     bool desktop_ = false;
     float musicTarget() const { return music_paused_ || music_ducked_ || desktop_ ? 0.0f : preferred_music_volume_ * (speech_ducked_ ? 0.3f : 1.0f); }
     void retargetMusic();

@@ -31,7 +31,7 @@ bool Launcher::desktopStorePage() const {
 
 bool Launcher::desktopSheet() const {
     return desktopStorePage() || desktop_mode_ && (screen_ == ScreenMode::settings || screen_ == ScreenMode::details || screen_ == ScreenMode::artwork ||
-                             screen_ == ScreenMode::downloads || screen_ == ScreenMode::glance || screen_ == ScreenMode::store);
+                             screen_ == ScreenMode::downloads || screen_ == ScreenMode::glance || screen_ == ScreenMode::screenshots || screen_ == ScreenMode::store);
 }
 
 // ---- Tryb TV's screens inside a desktop sheet: Urządzenia, kadrowanie, plugin pages ----------------
@@ -116,7 +116,7 @@ float Launcher::desktopSheetViewHeight() const {
         const bool search = !plugin_page_.dialog && !plugin_page_.rows.empty() && plugin_page_.rows.front().input;
         return std::max(0.0f, sheet.panel().bottom - 12 - storePageTop(sheet, search, !plugin_page_.status.empty()));
     }
-    if (screen_ == ScreenMode::glance) { // Below its tabs (desktop_pages_renderer.cpp).
+    if (screen_ == ScreenMode::glance || screen_ == ScreenMode::screenshots) { // Below its tabs / filter strip.
         const auto p = artworkSheet(view.width, view.height, desktopSheetDock()).panel();
         return std::max(0.0f, p.bottom - 12 - (p.top + sheet_header + 60));
     }
@@ -202,6 +202,10 @@ void Launcher::desktopPageActivate(const SheetHit& hit, bool double_click) {
             glance_image_focus_->store(hit.sub);
             glanceAccept(); // The article in the user's browser.
         }
+        return;
+    }
+    if (screen_ == ScreenMode::screenshots) {
+        desktopScreenshotsHit(hit);
         return;
     }
     if (screen_ == ScreenMode::details) {
@@ -695,6 +699,7 @@ bool Launcher::tickDesktopSheet(float dt) {
         // Szczegóły (its achievements list is a page of its own) and Zmień grafikę (per type and page).
         const auto page = screen_ == ScreenMode::details ? std::string("details/") + (achievementsOpen() ? "a/" : "") + (cards_.empty() ? std::string{} : gameKey(cards_[0].game)) :
                           screen_ == ScreenMode::downloads ? std::string("downloads") :
+                          screen_ == ScreenMode::screenshots ? std::string("screenshots/") + screenshots_.ui.game_filter :
                           screen_ == ScreenMode::glance ? "glance/" + std::to_string(glance_.section) :
                           screen_ == ScreenMode::store ? "store/" + std::to_string(store_jobs_->generation.load()) : // Each search starts at the top.
                           screen_ == ScreenMode::plugin_page ? "plugin/" + plugin_page_.plugin + '/' + text_encoding::utf8(plugin_page_.title) :
@@ -712,6 +717,10 @@ bool Launcher::tickDesktopSheet(float dt) {
         }
         if (screen_ == ScreenMode::artwork && (artwork_state_.loading || artwork_state_.applying)) paint = true; // Placeholders pulse.
         if (screen_ == ScreenMode::glance && glance_.loading) paint = true;
+        if (screen_ == ScreenMode::screenshots && (screenshots_.ui.loading || screenshots_.ui.capturing ||
+            screenshots_.ui.dropdown_progress > 0.004f && screenshots_.ui.dropdown_progress < 0.996f ||
+            screenshots_.ui.viewer_progress > 0.004f && screenshots_.ui.viewer_progress < 0.996f ||
+            screenshots_.ui.confirm_progress > 0.004f && screenshots_.ui.confirm_progress < 0.996f)) paint = true;
         if (screen_ == ScreenMode::plugin_page) { // A store's page: keys bring the focused row into view; the art follows the scroll.
             const auto phase = GetTickCount64() / 530;
             if (phase != desktop_sheet_caret_) { desktop_sheet_caret_ = phase; paint = true; }

@@ -25,6 +25,7 @@ const wchar_t* iconText(quick_menu::Action action) {
     case quick_menu::Action::library: return tr(L"Cała biblioteka w wybranym widoku, z sortowaniem i filtrami.");
     case quick_menu::Action::store: return tr(L"Pluginy sklepów w jednym miejscu: zakładki przełączają sklepy.");
     case quick_menu::Action::downloads: return tr(L"Pobierania i aktualizacje gier ze Steam, GOG, Epic i Battle.net.");
+    case quick_menu::Action::screenshots: return tr(L"Galeria zrzutów ekranu ze Steam i własnych zrzutów z gier.");
     case quick_menu::Action::controllers: return tr(L"Podłączone kontrolery, baterie i parowanie Bluetooth.");
     case quick_menu::Action::audio: return tr(L"Wyjście i wejście dźwięku oraz ich głośność.");
     case quick_menu::Action::widgets: return tr(L"Zegar, znajomi Steam, Discord, temperatury i widgety pluginów. Ikona obok zegara zmienia układ kafelków.");
@@ -34,7 +35,7 @@ const wchar_t* iconText(quick_menu::Action action) {
 }
 }
 
-int Launcher::tourIcons() const { return quick_menu::count(quick_menu::store_slots); }
+int Launcher::tourIcons() const { return quick_menu::count(quick_menu::store_slots, false, settings_.screenshots_bar); }
 
 // XMB keeps its top row, and the game menu beside it, at the top of the screen; so does PSfive.
 bool Launcher::tourCardAtBottom() const {

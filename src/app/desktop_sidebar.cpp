@@ -34,14 +34,16 @@ void Launcher::desktopPickEntry(const desktop_ui::Entry& entry, bool double_clic
         if (desktopSheet()) desktopLeavePage();
         openGlance();
         return;
-    case EntryKind::downloads: case EntryKind::settings: case EntryKind::store: { // Pages in the library's place.
+    case EntryKind::downloads: case EntryKind::screenshots: case EntryKind::settings: case EntryKind::store: { // Pages in the library's place.
         const bool here = (entry.kind == EntryKind::downloads && screen_ == ScreenMode::downloads) ||
+                          (entry.kind == EntryKind::screenshots && screen_ == ScreenMode::screenshots) ||
                           (entry.kind == EntryKind::settings && screen_ == ScreenMode::settings) ||
                           (entry.kind == EntryKind::store && (screen_ == ScreenMode::store || desktopStorePage()));
         if (here) return;
         if (profile_.open) closeProfile();
         if (desktopSheet()) desktopLeavePage();
         if (entry.kind == EntryKind::downloads) openDownloads();
+        else if (entry.kind == EntryKind::screenshots) openScreenshots();
         else if (entry.kind == EntryKind::settings) openSettings();
         else openStores();
         return;

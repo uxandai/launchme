@@ -159,6 +159,12 @@ constexpr FlagSetting flag_settings[] = {
     {"boot_video_fill", &AppSettings::boot_video_fill},
     {"exit_animation", &AppSettings::exit_animation},
     {"add_game_tile", &AppSettings::add_game_tile},
+    {"screenshots_steam", &AppSettings::screenshots_steam},
+    {"screenshots_tile", &AppSettings::screenshots_tile},
+    {"screenshots_bar", &AppSettings::screenshots_bar},
+    {"screenshots_jpeg", &AppSettings::screenshots_jpeg},
+    {"screenshots_outside_games", &AppSettings::screenshots_outside_games},
+    {"screenshot_custom_pad_lt", &AppSettings::screenshot_custom_pad_lt},
     {"psfive_details", &AppSettings::psfive_details},
     {"psfive_summary", &AppSettings::psfive_summary},
     {"details_media", &AppSettings::details_media},
@@ -448,6 +454,39 @@ bool parseExtraSetting(AppSettings& settings, std::string_view key, std::string_
         return true;
     }
     if (key == "emulation_source") { settings.emulation_source = value == "steam" ? AppSettings::EmulationSource::steam : AppSettings::EmulationSource::roms; return true; }
+    if (key == "screenshots_folder") {
+        const auto text = text_encoding::wideLenient(value);
+        if (text.empty() || (std::filesystem::path(text).is_absolute() && text.find_first_of(L"\r\n") == std::wstring::npos))
+            settings.screenshots_folder = text;
+        return true;
+    }
+    if (key == "screenshot_key") {
+        if (value == "alt_f12") settings.screenshot_key = AppSettings::ScreenshotKey::alt_f12;
+        else if (value == "f12") settings.screenshot_key = AppSettings::ScreenshotKey::f12;
+        else if (value == "ctrl_shift_s") settings.screenshot_key = AppSettings::ScreenshotKey::ctrl_shift_s;
+        else if (value == "alt_s") settings.screenshot_key = AppSettings::ScreenshotKey::alt_s;
+        else if (value == "print_screen") settings.screenshot_key = AppSettings::ScreenshotKey::print_screen;
+        else if (value == "none") settings.screenshot_key = AppSettings::ScreenshotKey::none;
+        return true;
+    }
+    if (key == "screenshot_pad") {
+        if (value == "guide_rb") settings.screenshot_pad = AppSettings::ScreenshotPad::guide_rb;
+        else if (value == "guide_rt") settings.screenshot_pad = AppSettings::ScreenshotPad::guide_rt;
+        else if (value == "view_rb") settings.screenshot_pad = AppSettings::ScreenshotPad::view_rb;
+        else if (value == "lb_rb_view") settings.screenshot_pad = AppSettings::ScreenshotPad::lb_rb_view;
+        else if (value == "none") settings.screenshot_pad = AppSettings::ScreenshotPad::none;
+        return true;
+    }
+    if (key == "screenshot_custom_vk" || key == "screenshot_custom_mods" || key == "screenshot_custom_pad") {
+        uint32_t v = 0;
+        const auto [end, err] = std::from_chars(value.data(), value.data() + value.size(), v);
+        if (err == std::errc{} && end == value.data() + value.size()) {
+            if (key == "screenshot_custom_vk") settings.screenshot_custom_vk = v;
+            else if (key == "screenshot_custom_mods") settings.screenshot_custom_mods = v & 0xFu;
+            else settings.screenshot_custom_pad = v & 0xFFFFu;
+        }
+        return true;
+    }
     if (key == "emulation_roms") {
         const auto decoded = text_encoding::wide(value);
         if (std::filesystem::path(decoded).is_absolute()) settings.emulation_roms = decoded;
@@ -753,6 +792,13 @@ AppSettings parseAppSettings(std::string_view text) {
         }
         else if (key == "video_delay" && (value == "1" || value == "3" || value == "5" || value == "10")) settings.video_delay = value == "1" ? 1 : value == "3" ? 3 : value == "5" ? 5 : 10;
         else if (key == "video_volume" && value.size() == 1 && value[0] >= '0' && value[0] <= '3') settings.video_volume = value[0] - '0';
+        else if (key == "trailer_sound") settings.trailer_sound = value == "1";
+        else if (key == "trailer_volume") {
+            float level = 0;
+            const auto result = std::from_chars(value.data(), value.data() + value.size(), level);
+            if (result.ec == std::errc{} && result.ptr == value.data() + value.size() && std::isfinite(level))
+                settings.trailer_volume = std::clamp(level, 0.0f, 1.0f);
+        }
         else if (key == "trailer_space_mb" && (value == "100" || value == "250" || value == "500" || value == "1000")) settings.trailer_space_mb = std::stoi(std::string(value));
         // game_action: the earlier key (accept_action) saved its old default for everyone, so the new
         // default (details) applies once and choices made since are kept under this key.
@@ -1123,6 +1169,25 @@ bool saveAppSettings(const AppSettings& settings, const std::filesystem::path& f
     output << "menu_dialog=" << settings.menu_dialog << '\n';
     output << "metro_light=" << settings.metro_light << '\n';
     output << "snitch_colour_icons=" << settings.snitch_colour_icons << '\n';
+    output << "screenshots_folder=" << text_encoding::utf8Lenient(settings.screenshots_folder.wstring()) << '\n'
+           << "screenshots_steam=" << settings.screenshots_steam << '\n'
+           << "screenshots_tile=" << settings.screenshots_tile << '\n'
+           << "screenshots_bar=" << settings.screenshots_bar << '\n'
+           << "screenshots_jpeg=" << settings.screenshots_jpeg << '\n'
+           << "screenshots_outside_games=" << settings.screenshots_outside_games << '\n'
+           << "screenshot_key=" << (settings.screenshot_key == AppSettings::ScreenshotKey::f12 ? "f12" :
+                                    settings.screenshot_key == AppSettings::ScreenshotKey::ctrl_shift_s ? "ctrl_shift_s" :
+                                    settings.screenshot_key == AppSettings::ScreenshotKey::alt_s ? "alt_s" :
+                                    settings.screenshot_key == AppSettings::ScreenshotKey::print_screen ? "print_screen" :
+                                    settings.screenshot_key == AppSettings::ScreenshotKey::none ? "none" : "alt_f12") << '\n'
+           << "screenshot_pad=" << (settings.screenshot_pad == AppSettings::ScreenshotPad::guide_rt ? "guide_rt" :
+                                    settings.screenshot_pad == AppSettings::ScreenshotPad::view_rb ? "view_rb" :
+                                    settings.screenshot_pad == AppSettings::ScreenshotPad::lb_rb_view ? "lb_rb_view" :
+                                    settings.screenshot_pad == AppSettings::ScreenshotPad::none ? "none" : "guide_rb") << '\n'
+           << "screenshot_custom_vk=" << settings.screenshot_custom_vk << '\n'
+           << "screenshot_custom_mods=" << settings.screenshot_custom_mods << '\n'
+           << "screenshot_custom_pad=" << settings.screenshot_custom_pad << '\n'
+           << "screenshot_custom_pad_lt=" << settings.screenshot_custom_pad_lt << '\n';
     output << "emulation_source=" << (settings.emulation_source == AppSettings::EmulationSource::steam ? "steam" : "roms") << '\n';
     output << "emulation_roms=" << text_encoding::utf8Lenient(settings.emulation_roms.wstring()) << '\n';
     for (const auto& folder : settings.emulation_roms_extra) output << "emulation_roms_extra=" << text_encoding::utf8Lenient(folder.wstring()) << '\n';
@@ -1228,6 +1293,8 @@ bool saveAppSettings(const AppSettings& settings, const std::filesystem::path& f
     output << "game_videos=" << settings.game_videos << '\n';
     output << "video_delay=" << settings.video_delay << '\n';
     output << "video_volume=" << settings.video_volume << '\n';
+    output << "trailer_sound=" << settings.trailer_sound << '\n';
+    output << "trailer_volume=" << settings.trailer_volume << '\n';
     output << "steam_trailers=" << settings.steam_trailers << '\n';
     output << "trailer_space_mb=" << settings.trailer_space_mb << '\n';
     output << "emulation_names=" << settings.emulation_names << '\n';
