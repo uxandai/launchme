@@ -20,6 +20,7 @@ struct ScreenshotsState {
     bool scanned_once = false;
     std::string full_loaded_id;
     std::unordered_set<std::string> thumbs_requested;
+    float desktop_thumb_scroll = 0.0f;
     // Hotkey & gamepad chord runtime tracking.
     bool hotkey_active = false;
     uint64_t next_hotkey_retry = 0;

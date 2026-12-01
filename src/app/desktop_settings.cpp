@@ -721,6 +721,10 @@ bool Launcher::tickDesktopSheet(float dt) {
             screenshots_.ui.dropdown_progress > 0.004f && screenshots_.ui.dropdown_progress < 0.996f ||
             screenshots_.ui.viewer_progress > 0.004f && screenshots_.ui.viewer_progress < 0.996f ||
             screenshots_.ui.confirm_progress > 0.004f && screenshots_.ui.confirm_progress < 0.996f)) paint = true;
+        if (screen_ == ScreenMode::screenshots && std::abs(screenshots_.desktop_thumb_scroll - desktop_sheet_scroll_) > 64.0f) {
+            screenshots_.desktop_thumb_scroll = desktop_sheet_scroll_;
+            syncScreenshotThumbnails(false);
+        }
         if (screen_ == ScreenMode::plugin_page) { // A store's page: keys bring the focused row into view; the art follows the scroll.
             const auto phase = GetTickCount64() / 530;
             if (phase != desktop_sheet_caret_) { desktop_sheet_caret_ = phase; paint = true; }

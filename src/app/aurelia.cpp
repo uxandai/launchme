@@ -560,6 +560,16 @@ void Launcher::aureliaOperation(aurelia::Request request, const Game& game) {
         if (reply.ok && transfer) app.downloadFinished(game.name, &game);
         else if (!reply.ok && !reply.cancelled && aurelia::text(reply.data, "type") != "cancelled") app.showNotification(NotificationKind::error, L"Aurelia · " + game.name, reply.error);
         if (aurelia::flag(reply.data, "steam_restart_required")) app.showNotification(NotificationKind::launch, L"Aurelia", tr(L"Uruchom ponownie klienta Steam, aby zobaczył zmianę DLC."));
+        if (reply.ok && request.command == C::move) {
+            if (const auto* warnings = reply.data.get("warnings"); warnings && warnings->type == json::Value::Type::array) {
+                for (const auto& item : warnings->elements) {
+                    if (item.type == json::Value::Type::string && !item.text.empty()) {
+                        app.showNotification(NotificationKind::launch, L"Aurelia · " + game.name, text_encoding::wideLenient(item.text));
+                        break;
+                    }
+                }
+            }
+        }
         app.aureliaRescan();
         if (app.aurelia_ui_.open && page_generation == app.aurelia_page_generation_) {
             app.aurelia_ui_.busy = false;
@@ -673,6 +683,17 @@ void Launcher::aureliaLaunch(const Game& game) {
             app.aurelia_cloud_.erase(game.app_id); // The game may change its saves.
             // Until they are up: should Launchme close or crash before the game ends, they go up at its next start.
             if (auto_cloud && app.settings_.aurelia_cloud_pending.insert(std::to_string(game.app_id)).second) { app.settings_dirty_ = true; app.saveSettings(); }
+        } else if (kind == "linux_runtime") {
+            const auto state = aurelia::text(event, "state");
+            if (state == "installing") app.showNotification(NotificationKind::launch, game.name, tr(L"Instalowanie Steam Linux Runtime…"));
+            else if (state == "install_failed") {
+                const auto err = aurelia::text(event, "error");
+                app.showNotification(NotificationKind::error, L"Aurelia · " + game.name, err.empty() ? std::wstring(tr(L"Nie udało się zainstalować Steam Linux Runtime")) : text_encoding::wideLenient(err));
+            }
+        } else if (kind == "platform_install" && aurelia::text(event, "state") == "started") {
+            app.showNotification(NotificationKind::launch, game.name, tr(L"Pobieranie wersji gry…"));
+        } else if (kind == "shaders" && aurelia::text(event, "state") == "started") {
+            app.showNotification(NotificationKind::launch, game.name, tr(L"Przetwarzanie shaderów Vulkan…"));
         }
         InvalidateRect(app.hwnd_, nullptr, FALSE);
     });

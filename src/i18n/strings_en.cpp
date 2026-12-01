@@ -3971,6 +3971,10 @@ constexpr Entry entries[] = {
     {L"Aktywuj, a potem przytrzymaj wybraną kombinację przycisków na padzie.", L"Activate, then hold your chosen gamepad button combination."},
     {L"Folder zapisu, format, skróty klawiatury i pada oraz kafel / dolny pasek w trybie TV.", L"Save folder, format, keyboard and gamepad shortcuts, and TV tile / bottom bar."},
     {L"Wybierz folder zrzutów ekranu", L"Choose screenshots folder"},
+    {L"Instalowanie Steam Linux Runtime…", L"Installing Steam Linux Runtime…"},
+    {L"Nie udało się zainstalować Steam Linux Runtime", L"Failed to install Steam Linux Runtime"},
+    {L"Pobieranie wersji gry…", L"Downloading game build…"},
+    {L"Przetwarzanie shaderów Vulkan…", L"Processing Vulkan shaders…"},
 };
 } // namespace
 

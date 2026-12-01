@@ -4,11 +4,13 @@
 int LauncherUiTest::screenshots(HWND window) {
     const auto stamp = std::to_wstring(GetTickCount64());
     const auto temp_dir = std::filesystem::temp_directory_path() / (L"launchme-ui-shots-" + stamp);
+    const auto low_thumb_dir = std::filesystem::temp_directory_path() / (L"launchme-ui-lowthumb-" + stamp);
     struct Cleanup {
-        std::filesystem::path dir;
-        ~Cleanup() { std::error_code ec; std::filesystem::remove_all(dir, ec); }
-    } cleanup{temp_dir};
+        std::filesystem::path dir, thumb_dir;
+        ~Cleanup() { std::error_code ec; std::filesystem::remove_all(dir, ec); std::filesystem::remove_all(thumb_dir, ec); }
+    } cleanup{temp_dir, low_thumb_dir};
     std::filesystem::create_directories(temp_dir);
+    std::filesystem::create_directories(low_thumb_dir);
 
     Launcher app;
     app.hwnd_ = window;
@@ -82,11 +84,18 @@ int LauncherUiTest::screenshots(HWND window) {
         return img;
     };
 
-    const auto shot1 = makeImage(320, 180, 190, 45, 95);
-    const auto shot2 = makeImage(320, 180, 45, 110, 175);
+    const auto shot1 = makeImage(1280, 720, 190, 45, 95);
+    const auto shot2 = makeImage(1280, 720, 45, 110, 175);
+    const auto low_thumb = makeImage(200, 112, 30, 30, 30);
     const auto png1 = image_codec::encodePng(shot1);
     const auto png2 = image_codec::encodePng(shot2);
-    if (png1.empty() || png2.empty()) return 8801;
+    const auto low_thumb_png = image_codec::encodePng(low_thumb);
+    if (png1.empty() || png2.empty() || low_thumb_png.empty()) return 8801;
+    const auto low_thumb_path = low_thumb_dir / L"steam_low_thumb.png";
+    {
+        std::ofstream out(low_thumb_path, std::ios::binary);
+        out.write(reinterpret_cast<const char*>(low_thumb_png.data()), static_cast<std::streamsize>(low_thumb_png.size()));
+    }
 
     // Seed square library covers into art_ so the dropdown shows real square covers.
     app.art_.at(gameKey(g1)).cover = shareImage(image_codec::encodePng(makeImage(128, 128, 220, 185, 25)));
@@ -94,8 +103,8 @@ int LauncherUiTest::screenshots(HWND window) {
     app.art_.at(gameKey(g2)).cover = shareImage(image_codec::encodePng(makeImage(128, 128, 165, 125, 50)));
     app.art_.resize(gameKey(g2));
 
-    if (!screenshots::saveCapturedBytes(temp_dir, {gameKey(g2), g2.app_id, 0, g2.name, g2.source}, png2, L".png", 320, 180, 1740000000ULL)) return 8802;
-    if (!screenshots::saveCapturedBytes(temp_dir, {gameKey(g1), g1.app_id, 0, g1.name, g1.source}, png1, L".png", 320, 180, 1740003600ULL)) return 8803;
+    if (!screenshots::saveCapturedBytes(temp_dir, {gameKey(g2), g2.app_id, 0, g2.name, g2.source}, png2, L".png", 1280, 720, 1740000000ULL)) return 8802;
+    if (!screenshots::saveCapturedBytes(temp_dir, {gameKey(g1), g1.app_id, 0, g1.name, g1.source}, png1, L".png", 1280, 720, 1740003600ULL)) return 8803;
 
     // 1. ThemeStudio (Dostosuj wygląd → Układ): tile (default off) and bottom bar (default on) right under Kafel „Dodaj grę”.
     app.openSettings();
@@ -244,7 +253,12 @@ int LauncherUiTest::screenshots(HWND window) {
     app.desktopPickEntry(app.desktop_entries_[static_cast<size_t>(side_idx)], false);
     if (!app.screenshotsOpen() || !app.desktopSheet()) return 8824;
     if (!waitUntil([&] { return !app.screenshots_.ui.loading && app.screenshots_.ui.visible.size() == 2; })) return 8825;
-    pump(60);
+    // Simulate a Steam screenshot that also has a tiny 200x112 thumbnail alongside the 1280x720 image:
+    // the gallery must decode from the full screenshot (height >= 320), never Steam's blurry 200x112 preview.
+    app.screenshots_.ui.all[0].thumbnail = low_thumb_path;
+    app.syncScreenshotThumbnails(true);
+    if (!waitUntil([&] { app.paint(); return app.renderer_.screenshotThumbnailSize(0).width > 0; })) return 8852;
+    if (app.renderer_.screenshotThumbnailSize(0).height < 300) return 8853;
     if (!capturePng(L"screenshots-desktop-grid.png")) return 8826;
     app.desktopScreenshotsHit({desktop_ui::SheetHit::Kind::nav, 0});
     if (!app.screenshots_.ui.dropdown_open) return 8844;

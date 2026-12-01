@@ -24,6 +24,10 @@ std::wstring joined(const json::Value* value) {
     }
     return out;
 }
+bool isNonGameType(std::string kind) {
+    for (char& ch : kind) ch = static_cast<char>(std::tolower(static_cast<unsigned char>(ch)));
+    return kind == "soundtrack" || kind == "music" || kind == "dlc" || kind == "tool" || kind == "video" || kind == "config";
+}
 }
 std::optional<uint64_t> integer(const json::Value* value) {
     if (!value || (value->type != Type::number && value->type != Type::string) || value->text.empty()) return {};
@@ -156,6 +160,8 @@ std::optional<std::vector<Game>> library(const json::Value& value, uint64_t acco
         if (!id || !seen.insert(id).second || !installed || name.empty()) return {};
         // Unlicensed on-disk games are not the signed-in account's library.
         if (!flag(item, "is_owned") && !flag(item, "is_family_shared")) continue;
+        // Aurelia 0.4+ lists soundtracks (steamapps/music) and other non-game types alongside games.
+        if (isNonGameType(text(item, "type"))) continue;
         Game g; g.app_id = id; g.name = wideLenient(name); g.installed = *installed;
         g.family_shared = !flag(item, "is_owned") && flag(item, "is_family_shared");
         g.install_directory = wideLenient(text(item, "install_path"));

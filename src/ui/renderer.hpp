@@ -267,6 +267,7 @@ public:
     void setGlanceThumbnail(size_t index, ImageBytes pixels);
     void resetScreenshotThumbnails(size_t count) { screenshot_thumbs_.clear(); screenshot_thumbs_.resize(count); }
     void setScreenshotThumbnail(size_t index, ImageBytes pixels);
+    D2D1_SIZE_U screenshotThumbnailSize(size_t index) const { return index < screenshot_thumbs_.size() && screenshot_thumbs_[index].bitmap ? screenshot_thumbs_[index].bitmap->GetPixelSize() : D2D1_SIZE_U{0, 0}; }
     void resetScreenshotGroupCovers(size_t count) { screenshot_group_covers_.clear(); screenshot_group_covers_.resize(count); }
     void setScreenshotGroupCover(size_t index, ImageBytes pixels, CropFocus focus = {});
     void setScreenshotFull(ImageBytes pixels);

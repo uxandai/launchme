@@ -22,7 +22,11 @@ void Renderer::setScreenshotThumbnail(size_t index, ImageBytes pixels) {
     auto& image = screenshot_thumbs_[index];
     image = {};
     image.pixels = std::move(pixels);
-    image.short_edge = 480;
+    // Decode to ~1.5-1.8x of the rendered tile height in physical pixels so WIC's Fant scaler
+    // delivers crisp, anti-aliased thumbnails on both HiDPI Desktop sheets and 4K TV grids.
+    const float tile_dip_h = std::clamp(viewport_.width * 0.145f, 180.0f, 320.0f);
+    const uint32_t edge = static_cast<uint32_t>(std::ceil(tile_dip_h * 1.6f * std::max(1.0f, viewport_.scale) / 32.0f)) * 32;
+    image.short_edge = std::clamp(edge, 320u, low_memory_ ? 384u : 640u);
     if (image.pixels) createBitmap(image);
 }
 
