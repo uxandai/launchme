@@ -24,6 +24,7 @@ struct QuickResumeBackend {
     std::function<bool(const std::vector<GameProcess>&)> alive = process_freeze::alive;
     std::function<bool(const std::vector<GameProcess>&)> focus = process_freeze::focus;
     std::function<bool(const std::filesystem::path&, const std::vector<FrozenGame>&)> save = process_freeze::save;
+    std::function<bool(const Game&)> protected_alive = hasProtectedGameProcess;
 };
 
 // Windows HDR for the games that switch it on (Opcje uruchamiania). UI tests replace it: they never

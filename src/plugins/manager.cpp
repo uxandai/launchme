@@ -256,6 +256,10 @@ json::Value Manager::invoke(const std::string& id, const std::string& method, co
             if (reveal->type != json::Value::Type::string || path.empty() || path.size() > 32768 || path.find_first_of(std::wstring(L"\0\r\n", 3)) != path.npos ||
                 !std::filesystem::path(path).is_absolute()) throw std::runtime_error("Invalid reveal path");
         }
+        if (method == "command") if (const auto* add = response.get("addGame")) {
+            const auto parsed = parseRegisteredGame(*add);
+            if (!std::filesystem::path(parsed.path).is_absolute()) throw std::runtime_error("Invalid game registration path");
+        }
         return response;
     }
     catch (const std::exception& error) {

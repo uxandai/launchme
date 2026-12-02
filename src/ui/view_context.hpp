@@ -273,6 +273,7 @@ struct ViewContext {
     };
     std::vector<PluginWidget> plugin_widgets;
     std::wstring store_status;
+    std::wstring store_title;
     const GameDetails* game_details = nullptr;
     std::optional<plugins::TimeComparison> detail_comparison;
     std::wstring detail_last_played; // Szczegóły' Czas gry card: "Wczoraj" (empty: never).

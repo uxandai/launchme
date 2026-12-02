@@ -3975,6 +3975,8 @@ constexpr Entry entries[] = {
     {L"Nie udało się zainstalować Steam Linux Runtime", L"Failed to install Steam Linux Runtime"},
     {L"Pobieranie wersji gry…", L"Downloading game build…"},
     {L"Przetwarzanie shaderów Vulkan…", L"Processing Vulkan shaders…"},
+    {L"Odświeżanie sklepu…", L"Refreshing store…"},
+    {L"Dodano do biblioteki i kolekcji: ", L"Added to library and collection: "},
 };
 } // namespace
 

@@ -71,8 +71,9 @@ std::wstring lowerCopy(std::wstring_view text) {
     return out;
 }
 // Whether a filename is distinctive enough to identify an anti-cheat-protected process whose full
-// image path cannot be queried (OpenProcess denied by EAC/BattlEye). Generic names like game.exe
-// stay `unknown` when denied so unrelated processes can never be claimed.
+// image path cannot be queried (OpenProcess denied by EAC/BattlEye). Generic names, background
+// anti-cheat services (e.g. Tencent ACE SGuard64/SGuardSvc64, Vanguard) and shared runtime helpers
+// stay excluded so a Session 0 / PPL service can never falsely mark a game as running.
 bool distinctiveGameExe(std::wstring_view lower_name) {
     if (lower_name.size() < 9 || !lower_name.ends_with(L".exe")) return false;
     if (helper(std::wstring(lower_name)) || bootstrapper(std::wstring(lower_name))) return false;
@@ -82,8 +83,17 @@ bool distinctiveGameExe(std::wstring_view lower_name) {
         if (lower_name == generic) return false;
     for (const std::wstring_view prefix : {L"unins", L"vcredist", L"vc_redist", L"ueprereq", L"ue4prereq",
          L"easyanticheat", L"battleye", L"crashreport", L"unitycrash", L"cefprocess", L"unrealcef",
-         L"redist", L"directx", L"vcruntime"})
+         L"redist", L"directx", L"vcruntime", L"sguard", L"anticheat", L"ace-", L"ace_", L"vgc", L"vgtray",
+         L"wellbia", L"xigncode", L"nprotect", L"gameguard", L"gamemon", L"punkbuster", L"pbsvc", L"pnkbstr",
+         L"faceit", L"ricochet", L"denuvo", L"equ8", L"mhyprot", L"hoyokprotect", L"tenprotect", L"tesafe",
+         L"crashpad", L"msedgewebview", L"webview2", L"epicwebhelper", L"eosoverlay", L"eosbootstrap",
+         L"epiconlineservices", L"steamservice", L"steamerrorreporter", L"gameoverlayui", L"zfgamebrowser",
+         L"qtwebengine", L"cefsharp", L"chrome_proxy", L"dxwebsetup", L"physx", L"openal", L"oalinst", L"dotnetfx"})
         if (lower_name.starts_with(prefix)) return false;
+    for (const std::wstring_view suffix : {L"service.exe", L"svc.exe", L"svc64.exe", L"svc32.exe",
+         L"daemon.exe", L"updater.exe", L"tray.exe", L"crashhandler.exe", L"crashhandler64.exe",
+         L"crashreporter.exe", L"helper.exe", L"helper64.exe"})
+        if (lower_name.ends_with(suffix)) return false;
     return true;
 }
 std::wstring canonicalDirectory(const std::filesystem::path& path) {
@@ -283,7 +293,8 @@ GameActivity scan(const Game& game, const ProcessMatch& match, std::vector<Held>
             DWORD owner = 0;
             const bool known_session = have_session && ProcessIdToSessionId(entry.th32ProcessID, &owner) != FALSE;
             const bool session_ok = !have_session || (known_session ? owner == self_session : GetLastError() == ERROR_ACCESS_DENIED);
-            if (session_ok && distinctiveGameExe(name)) {
+            const bool allow_protected_name = !(game.source == GameSource::steam && game.app_id && steamActivity(game) == GameActivity::stopped);
+            if (session_ok && allow_protected_name && distinctiveGameExe(name)) {
                 if (!exe_name.empty() && name == exe_name) { running = true; if (!hold) break; continue; }
                 if (!match.directories.empty()) {
                     if (!loaded) { exes = collectDistinctiveExes(match.directories); loaded = true; }
@@ -674,6 +685,45 @@ std::vector<GameProcess> findGameProcesses(const Game& game) {
 #endif
 }
 
+bool hasProtectedGameProcess(const Game& game) {
+#ifndef _WIN32
+    (void)game;
+    return false;
+#else
+    if (!isGame(game) || !game.installed || game.installation.active() || game.source == GameSource::multimc) return false;
+    if (game.source == GameSource::steam && game.app_id && steamActivity(game) == GameActivity::stopped) return false;
+    const auto match = processMatch(game);
+    if (!match) return false;
+    const auto snapshot = CreateToolhelp32Snapshot(TH32CS_SNAPPROCESS, 0);
+    if (snapshot == INVALID_HANDLE_VALUE) return false;
+    Handle snapshot_handle{snapshot};
+    PROCESSENTRY32W entry{}; entry.dwSize = sizeof(entry);
+    if (!Process32FirstW(snapshot, &entry)) return false;
+    const DWORD self = GetCurrentProcessId();
+    DWORD session = 0;
+    const bool have_session = ProcessIdToSessionId(self, &session) != FALSE;
+    const std::wstring exe_name = game.executable.empty() ? std::wstring{} : lowerCopy(game.executable.filename().wstring());
+    std::unordered_set<std::wstring> exes;
+    bool loaded = false;
+    do {
+        if (!entry.cntThreads || entry.th32ProcessID == self || helper(entry.szExeFile) || bootstrapper(entry.szExeFile)) continue;
+        DWORD owner = 0;
+        const bool known_session = have_session && ProcessIdToSessionId(entry.th32ProcessID, &owner) != FALSE;
+        if (have_session && (known_session ? owner != session : GetLastError() != ERROR_ACCESS_DENIED)) continue;
+        Handle process{OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, FALSE, entry.th32ProcessID)};
+        if (imagePath(process.value)) continue; // Readable processes belong to findGameProcesses().
+        const auto name = lowerCopy(entry.szExeFile);
+        if (!distinctiveGameExe(name)) continue;
+        if (!exe_name.empty() && name == exe_name) return true;
+        if (!match->directories.empty()) {
+            if (!loaded) { exes = collectDistinctiveExes(match->directories); loaded = true; }
+            if (exes.contains(name)) return true;
+        }
+    } while (Process32NextW(snapshot, &entry));
+    return false;
+#endif
+}
+
 bool sharesProcesses(const Game& a, const Game& b) {
     const auto first = processMatch(a), second = processMatch(b);
     if (!first || !second) return false;
@@ -910,6 +960,10 @@ std::vector<size_t> findRunningGames(const std::vector<Game>& candidates) {
             for (size_t m = 0; m < matchers.size(); ++m) {
                 const auto& [index, match] = matchers[m];
                 if (found[index]) continue;
+                const auto& cand = candidates[index];
+                // Steam kernel-anti-cheat titles are tracked by Steam: if Steam explicitly reports
+                // Running=0, never claim an unreadable ACCESS_DENIED process by bare filename alone.
+                if (cand.source == GameSource::steam && cand.app_id && steamActivity(cand) == GameActivity::stopped) continue;
                 bool matched = !match.executable.empty() && lowerCopy(std::filesystem::path(match.executable).filename().wstring()) == name;
                 if (!matched && !match.directories.empty()) {
                     if (!candidate_exes[m]) candidate_exes[m] = collectDistinctiveExes(match.directories);

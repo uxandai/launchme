@@ -172,9 +172,11 @@ inline float top(const GameCard& card, Rows options) { return std::max(8.0f, car
 inline float width(const GameCard& card) { return card.width(); }
 // XMB tiles, Flix rows and list rows sit near the top edge or are small, so the menu opens
 // beside the card instead of above it (on its left when the right side has no room).
-inline float width(const GameCard& card, bool beside) { return beside ? std::clamp(card.size * 2.0f, 260.0f, 320.0f) : width(card); }
+inline float width(const GameCard& card, bool beside) {
+    return beside ? std::clamp(card.size * 2.0f, 320.0f, 360.0f) : std::max(width(card), 320.0f);
+}
 inline float left(const GameCard& card, bool beside, float view_width = 1e9f) {
-    if (!beside) return left(card);
+    if (!beside) return std::clamp(left(card), 8.0f, std::max(8.0f, view_width - width(card, false) - 8.0f));
     const float right = card.x + card.width() + 18.0f;
     return right + width(card, true) <= view_width - 8.0f ? right : std::max(8.0f, card.x - 18.0f - width(card, true));
 }
@@ -183,19 +185,15 @@ inline float top(const GameCard& card, Rows options, bool beside, float view_hei
 }
 inline settings_ui::Rect bounds(const GameCard& card, Rows rows, bool beside, float view_width, float view_height,
                                 const std::optional<settings_ui::Rect>& anchor = {}) {
-    float w = anchor ? 300.0f : width(card, beside);
+    const float w = anchor ? 320.0f : width(card, beside);
     const float h = height(rows);
     if (anchor) {
         const float x = std::clamp(anchor->left, 8.0f, std::max(8.0f, view_width - w - 8));
         const float y = anchor->bottom + 10 + h <= view_height - 8 ? anchor->bottom + 10 : std::max(8.0f, anchor->top - h - 10);
         return {x, y, x + w, y + h};
     }
-    float x = left(card, beside, view_width);
+    const float x = left(card, beside, view_width);
     const float y = top(card, rows, beside, view_height);
-    if (rows.remove && !beside && w < 270.0f) { // "Usuń z biblioteki" needs more than a small card's width.
-        w = 270.0f;
-        x = std::min(x, std::max(8.0f, view_width - w - 8));
-    }
     return {x, y, x + w, y + h};
 }
 // Okna i podpowiedzi → Duże menu gry: the same rows as a large dialog in the middle of the screen,

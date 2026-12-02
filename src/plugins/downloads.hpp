@@ -14,12 +14,32 @@ inline void validateQueued(const json::Value& response) {
     if (count.type != json::Value::Type::number || !std::isfinite(count.numeric) || count.numeric < 1 || count.numeric > 1000 ||
         std::floor(count.numeric) != count.numeric || title.empty() || title.size() > 1024) throw std::runtime_error("Invalid queue acknowledgement");
 }
+struct RegisteredGame {
+    std::wstring name, path, directory, collection;
+};
+inline RegisteredGame parseRegisteredGame(const json::Value& value) {
+    using namespace wire;
+    if (value.type != json::Value::Type::object) throw std::runtime_error("Invalid game registration");
+    RegisteredGame out;
+    out.name = text_encoding::wide(text(value, "name"));
+    out.path = text_encoding::wide(text(value, "path"));
+    out.directory = text_encoding::wide(text(value, "workingDirectory"));
+    out.collection = text_encoding::wide(text(value, "collection"));
+    const auto bad = [](const std::wstring& s, size_t limit) {
+        return s.size() > limit || s.find_first_of(std::wstring(L"\0\r\n", 3)) != s.npos;
+    };
+    if (out.name.empty() || bad(out.name, 200) || out.path.empty() || bad(out.path, 4096) ||
+        bad(out.directory, 4096) || bad(out.collection, 200))
+        throw std::runtime_error("Invalid game registration");
+    return out;
+}
 struct Download {
     std::string id, command, phase;
     std::wstring title, status, destination;
     std::optional<float> fraction;
     std::wstring artwork_name, platform;
     std::string title_id;
+    std::optional<RegisteredGame> register_game;
     bool moving() const { return phase == "downloading" || phase == "converting" || phase == "verifying"; }
 };
 inline std::vector<Download> parseDownloads(const json::Value& response) {
@@ -52,6 +72,8 @@ inline std::vector<Download> parseDownloads(const json::Value& response) {
                 throw std::runtime_error("Invalid download progress");
             d.fraction = static_cast<float>(fraction->numeric);
         }
+        if (const auto* reg = item.get("registerGame"); reg && reg->type != json::Value::Type::null_value)
+            d.register_game = parseRegisteredGame(*reg);
         out.push_back(std::move(d));
     }
     return out;

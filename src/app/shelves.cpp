@@ -47,6 +47,8 @@ void Launcher::onLibrary(std::unique_ptr<LibraryMessage> library) {
         if (bulk_control_) bulk_control_->cancel = true;
         bulk_ui_.open = false;
         plugin_library_ids_.clear();
+        plugin_library_pending_names_.clear();
+        plugin_library_poll_until_ = plugin_library_poll_at_ = 0;
         uninstalled_library_.clear();
         ++plugin_library_generation_;
         library_dialog_ = {}; // Never edit the previous account's Steam overlays.

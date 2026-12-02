@@ -102,9 +102,9 @@ inline StoreGrid storeGrid(const Sheet& sheet) {
     grid.left = p.left + 24;
     grid.top = sheet.header().bottom + 92;
     const float width = p.right - p.left - 48;
-    grid.columns = std::max(2, static_cast<int>((width + StoreGrid::gap) / (150 + StoreGrid::gap)));
+    grid.columns = std::max(2, static_cast<int>((width + StoreGrid::gap) / (190 + StoreGrid::gap)));
     grid.poster_w = std::floor((width - StoreGrid::gap * static_cast<float>(grid.columns - 1)) / static_cast<float>(grid.columns));
-    grid.poster_h = std::round(grid.poster_w * 1.5f);
+    grid.poster_h = std::round(grid.poster_w * 9.0f / 16.0f);
     grid.row_h = grid.poster_h + StoreGrid::caption + StoreGrid::gap;
     return grid;
 }

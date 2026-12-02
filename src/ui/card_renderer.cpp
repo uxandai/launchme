@@ -44,7 +44,8 @@ void Renderer::drawSquareShadow(float x, float y, float size, bool selected, flo
 
 void Renderer::drawCard(const GameCard& card, size_t index) {
     // Siatka (and the search results) of posters or landscape capsules: shallower corners than a square.
-    if ((context_->screen == ScreenMode::library || context_->screen == ScreenMode::search) && context_->library_mode == library_view::View::grid &&
+    if ((context_->screen == ScreenMode::library || context_->screen == ScreenMode::search || context_->screen == ScreenMode::store) &&
+        context_->library_mode == library_view::View::grid &&
         (context_->library_options.grid_posters || context_->library_options.grid_landscape)) {
         const float previous = squircle_corner_; squircle_corner_ = context_->library_options.grid_landscape ? 0.4f : 0.2f;
         drawRectangularCard(card, index, 1); squircle_corner_ = previous; return;

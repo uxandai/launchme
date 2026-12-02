@@ -33,10 +33,12 @@ struct Result {
 Result exchange(const std::filesystem::path& steam_root, uint64_t account, const std::vector<Change>& changes);
 // Steam's own CEF port (127.0.0.1:8080, held by this installation's steamwebhelper) is open.
 bool endpoint(const std::filesystem::path& steam_root);
-// One expression in Steam's SharedJSContext, resolving to JSON text (Linux; Windows: unavailable).
+// One expression in Steam's SharedJSContext, resolving to JSON text.
 // error: "unavailable" (no port or page), "unsupported" (it threw), "invalid-reply" (not a string); empty when `value` holds it.
 struct Evaluation { std::string value, error; };
 Evaluation evaluate(const std::filesystem::path& steam_root, const std::string& expression);
+// Queues an app install directly in a running Steam client via CEF (no Steam restart); returns false if CEF is unavailable or refused.
+bool installApp(const std::filesystem::path& steam_root, uint32_t app_id, const std::filesystem::path& library);
 std::string requestExpression(uint64_t account, const std::vector<Change>& changes);
 Result parseResult(uint64_t account, const std::vector<Change>& changes, std::string_view json);
 }

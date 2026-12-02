@@ -197,8 +197,16 @@ int LauncherUiTest::customGames(HWND window) {
     app.back(); app.back(); app.back(); app.back();
     if (app.settingsOpen()) return 646;
     app.openPcLibrary(GameSource::custom);
-    // While the first start is still pending, Graj does not start a second copy.
+    // While the first start is still running, Graj switches to it instead of starting a second copy.
+    const auto saved_find = app.quick_resume_.find;
+    const auto saved_focus = app.quick_resume_.focus;
+    app.quick_resume_.find = [&](const Game& g) {
+        return gameKey(g) == key ? std::vector<GameProcess>{{9101, 1}} : std::vector<GameProcess>{};
+    };
+    app.quick_resume_.focus = [](const auto&) { return true; };
     app.launch();
+    app.quick_resume_.find = saved_find;
+    app.quick_resume_.focus = saved_focus;
     if (app.pending_launch_ || custom_launches.size() != 1) return 647;
     app.game_sessions_.clear(); // That run ended.
     app.launch(); app.finishLaunch();

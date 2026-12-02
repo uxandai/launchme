@@ -163,6 +163,7 @@ void Launcher::paint(bool overlay) {
         if (screen_ == ScreenMode::store) {
             // The catalog screen draws them in the library's place.
             context.library_tabs = context.store_tabs; context.library_tab = context.store_tab;
+            if (const auto* p = plugins_.find(catalog_plugin_)) context.store_title = p->manifest.name.localized();
         }
     }
     if (homeTabsShown()) {

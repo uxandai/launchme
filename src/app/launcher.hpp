@@ -34,6 +34,7 @@
 #include "../library/steam_achievements.hpp"
 #include "../library/steam.hpp"
 #include "../library/steam_accounts.hpp"
+#include "../platform/steam_library_sync.hpp"
 #include "../library/rawg.hpp"
 #include "../library/game_index_service.hpp"
 #include "../library/organization.hpp"
@@ -2382,6 +2383,7 @@ private:
     void onPluginLaunch(const PluginsMessage& message);
     void refreshPluginContributions();
     void refreshPluginLibraries();
+    void pollPluginLibraries();
     void refreshPluginWidgets(bool active_only = false);
     void openPluginPage(const std::string& owner, const json::Value& page, bool drawer = false, bool refreshed = false);
     // The same for a page already built (the Stores' built-in tabs).
@@ -2398,6 +2400,8 @@ private:
     void downloadQueued(const std::wstring& title);
     void downloadFinished(const std::wstring& title, const Game* game = nullptr);
     void receivePluginDownloads(const std::string& owner, const json::Value& response);
+    bool registerPluginGame(const plugins::RegisteredGame& info, bool notify);
+    void openPluginSettings(const std::string& plugin_id);
     bool refreshPluginPage(bool background);
     void pluginPageClick(float x, float y);
     void requestPluginPageArt();
@@ -2948,12 +2952,15 @@ private:
         const auto root = findSteamRoot();
         return steam_accounts::shutdownSteam(steamExecutable(root), std::chrono::seconds(45)) && steam_accounts::prepareSignIn(root, account);
     };
-    // Puts the game's install stub into `library` and (re)starts Steam, which downloads it (a worker thread).
+    // Queues the game's install live through Steam's CEF port (zero restart) when available; otherwise
+    // falls back to putting the install stub into `library` and (re)starting Steam (a worker thread).
     std::function<bool(const Game&, const std::filesystem::path&, uint64_t)> steam_installer_ =
         [](const Game& game, const std::filesystem::path& library, uint64_t owner) {
-            const auto exe = steamExecutable(findSteamRoot());
+            const auto root = findSteamRoot();
+            const auto exe = steamExecutable(root);
             if (exe.empty()) return false;
             const bool running = steam_accounts::runningSteamProcess() != 0;
+            if (running && steam_sync::installApp(root, game.app_id, library)) return true;
             if (running && !steam_accounts::shutdownSteam(exe, std::chrono::seconds(45))) return false;
             const bool written = steam_accounts::writeInstallManifest(library, game.app_id, game.name, exe, owner);
             return steam_accounts::startSteam(exe) && written;
@@ -3027,6 +3034,9 @@ private:
     uint64_t plugin_page_refresh_at_ = 0;    // Next periodic refresh of the open page (Page::refresh).
     uint32_t plugin_library_generation_ = 0;
     std::map<std::string, std::vector<uint32_t>> plugin_library_ids_;
+    uint64_t plugin_library_poll_at_ = 0;
+    uint64_t plugin_library_poll_until_ = 0;
+    std::unordered_map<uint32_t, std::wstring> plugin_library_pending_names_;
     bool plugins_busy_ = false, plugin_command_pending_ = false, plugin_refresh_pending_ = false;
     std::function<std::filesystem::path(HWND)> pick_plugin_; // Tests only; empty = the launcher's file picker.
     // Tests: a download's file, a game's log folder (Opcje uruchamiania's "…"); default: the file manager.

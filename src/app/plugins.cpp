@@ -191,6 +191,19 @@ void Launcher::refreshPluginLibraries() {
         submitPlugin(std::move(job));
     }
 }
+void Launcher::pollPluginLibraries() {
+    if (!plugin_library_poll_until_ || plugins_busy_ || scanning_ || !account_) return;
+    const auto now = GetTickCount64();
+    if (now >= plugin_library_poll_until_) {
+        plugin_library_poll_until_ = 0;
+        plugin_library_poll_at_ = 0;
+        plugin_library_pending_names_.clear();
+        return;
+    }
+    if (now < plugin_library_poll_at_) return;
+    plugin_library_poll_at_ = now + 4000ull;
+    refreshPluginLibraries();
+}
 void Launcher::refreshPluginWidgets(bool active_only) {
     if (plugins_busy_) return;
     const auto game = pluginActiveGame(); const auto scope = pluginWidgetScope();
@@ -344,10 +357,19 @@ void Launcher::onPlugins(std::unique_ptr<PluginsMessage> message) {
         const auto* owner = plugins_.find(job.plugin);
         if (!owner || !owner->enabled || !owner->error.empty()) return;
         const auto ids = plugins::parseLibrarySupplement(message->response);
-        if (ids && plugin_library_ids_[job.plugin] != *ids) {
-            plugin_library_ids_[job.plugin] = *ids;
-            rebuildUninstalledSteamGames();
-            refreshRecentGames();
+        if (ids) {
+            if (plugin_library_ids_[job.plugin] != *ids) {
+                plugin_library_ids_[job.plugin] = *ids;
+                rebuildUninstalledSteamGames(plugin_library_pending_names_);
+                refreshRecentGames();
+            }
+            if (!plugin_library_pending_names_.empty()) {
+                for (uint32_t id : *ids) plugin_library_pending_names_.erase(id);
+                if (plugin_library_pending_names_.empty()) {
+                    plugin_library_poll_until_ = 0;
+                    plugin_library_poll_at_ = 0;
+                }
+            }
         }
     } else if (job.kind == plugins::Job::Kind::search) {
         if (job.generation != store_jobs_->generation.load() || screen_ != ScreenMode::store || job.plugin != catalog_plugin_ || !storeEnabled()) return;
@@ -394,6 +416,10 @@ void Launcher::onPlugins(std::unique_ptr<PluginsMessage> message) {
                 if (!opened) showNotification(NotificationKind::error, tr(L"Nie można otworzyć folderu"), path.wstring());
             }
         }
+        if (!job.background && !job.refresh) if (const auto* add = message->response.get("addGame")) {
+            try { registerPluginGame(plugins::parseRegisteredGame(*add), true); }
+            catch (const std::exception& error) { showNotification(NotificationKind::error, tr(L"Nie udało się dodać gry"), text_encoding::wideLenient(error.what())); }
+        }
         const auto note = text_encoding::wideLenient(text(message->response, "message")).substr(0, 1024);
         bool sent = false;
         if (!uri.empty()) {
@@ -406,13 +432,96 @@ void Launcher::onPlugins(std::unique_ptr<PluginsMessage> message) {
             if (!sent) showNotification(NotificationKind::error, tr(L"Nie można wykonać akcji pluginu"), plugin->manifest.name.localized());
         }
         if (job.game.kind == GameKind::catalog) {
-            if (sent) { add_requests_.complete(job.game.app_id, pluginTime()); add_requests_.save(userConfigDirectory() / L"store" / L"pending-adds.txt"); }
+            if (sent) {
+                add_requests_.complete(job.game.app_id, pluginTime());
+                add_requests_.save(userConfigDirectory() / L"store" / L"pending-adds.txt");
+                if (job.game.app_id) {
+                    if (!job.game.name.empty()) plugin_library_pending_names_[job.game.app_id] = job.game.name;
+                    const auto now = GetTickCount64();
+                    plugin_library_poll_until_ = now + 90000ull;
+                    plugin_library_poll_at_ = now + 2500ull;
+                }
+            }
             else add_requests_.clear(job.game.app_id);
         }
         if (!note.empty() && !message->response.get("queued") && (uri.empty() || sent)) showNotification(NotificationKind::launch, plugin->manifest.name.localized(), note);
     }
     invalidateGameOverlay();
     InvalidateRect(hwnd_, nullptr, FALSE);
+}
+
+bool Launcher::registerPluginGame(const plugins::RegisteredGame& info, bool notify) {
+    const auto path = std::filesystem::path(custom_games::cleanPath(info.path));
+    std::error_code ec;
+    if (!path.is_absolute() || !std::filesystem::is_regular_file(path, ec)) {
+        if (notify) showNotification(NotificationKind::error, tr(L"Nie znaleziono pliku gry"), path.wstring());
+        return false;
+    }
+    const auto norm = [](const std::filesystem::path& p) {
+        std::error_code e;
+        const auto w = std::filesystem::weakly_canonical(p, e);
+        return game_index::fold((e ? p : w).wstring());
+    };
+    const auto wanted_path = norm(path);
+    std::string id;
+    for (const auto& existing : custom_games_) {
+        if (!existing.path.empty() && norm(existing.path) == wanted_path) { id = existing.id; break; }
+    }
+    if (id.empty()) {
+        custom_games::Entry entry;
+        entry.name = custom_games::trim(info.name).substr(0, custom_games::max_name);
+        if (entry.name.empty()) entry.name = path.stem().wstring().substr(0, custom_games::max_name);
+        entry.path = path;
+        if (!info.directory.empty()) entry.directory = std::filesystem::path(custom_games::cleanPath(info.directory));
+        id = addCustomGame(entry);
+        if (id.empty()) {
+            if (notify) showNotification(NotificationKind::error, tr(L"Nie udało się dodać gry"), path.wstring());
+            return false;
+        }
+    }
+    const auto col_name = custom_games::trim(info.collection);
+    if (!col_name.empty() && library_state_readable_) {
+        const auto wanted = game_index::fold(col_name);
+        auto found = std::find_if(settings_collections_.begin(), settings_collections_.end(), [&](const SteamCollection& c) {
+            return !favoriteCollection(c) && game_index::fold(c.name) == wanted;
+        });
+        SteamCollection col;
+        if (found != settings_collections_.end()) {
+            col = *found;
+        } else {
+            const auto random = custom_games::newId({});
+            if (!random.empty()) {
+                col = SteamCollection{col_name, {}, "local:" + random};
+                const auto scope = collectionKey(account_, col);
+                library_state_.collections.names[scope] = col_name;
+                settings_collections_.push_back(col);
+            }
+        }
+        if (!col.id.empty()) {
+            const std::string key = "custom:" + id;
+            const auto g = std::find_if(public_library_.begin(), public_library_.end(), [&](const Game& item) { return gameKey(item) == key; });
+            if (g != public_library_.end()) {
+                setCollectionMember(library_state_.collections, account_, col, *g, true);
+                collectionChanged();
+                saveLibraryPreferences();
+                saveSettings();
+            }
+        }
+    }
+    if (notify) {
+        const std::wstring msg = col_name.empty() ? tr(L"Dodano do biblioteki") : (tr(L"Dodano do biblioteki i kolekcji: ") + col_name);
+        showNotification(NotificationKind::download, info.name, msg);
+    }
+    return true;
+}
+
+void Launcher::openPluginSettings(const std::string& plugin_id) {
+    if (plugin_id.empty() || !plugins_.find(plugin_id)) return;
+    openSettings();
+    settings_state_.category = static_cast<int>(settings_ui::Category::plugins);
+    settings_state_.options = true;
+    openSettingsPage(settings_ui::Page::plugin, plugin_id);
+    settings_page_exits_ = true;
 }
 
 void Launcher::pluginSettingsRows() {

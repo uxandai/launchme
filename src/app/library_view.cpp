@@ -41,6 +41,7 @@ library_view::Options Launcher::libraryPresentation() const {
     }
     library_view::Options options;
     if (screen_ == ScreenMode::search && !desktopActive()) library_view::setGridArt(options, static_cast<int>(settings_.search_art));
+    if (screen_ == ScreenMode::store && !desktopActive()) options.grid_landscape = true;
     return options;
 }
 bool Launcher::libraryGridPosters() const { return libraryView() == library_view::View::grid && libraryPresentation().grid_posters; }

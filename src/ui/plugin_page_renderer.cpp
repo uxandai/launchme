@@ -1,47 +1,169 @@
 #include "renderer.hpp"
+#include "renderer_internal.hpp"
+#include "desktop_view.hpp"
 #include "friends_layout.hpp"
 #include <d2d1helper.h>
+#include <algorithm>
+#include <cmath>
 
-// The stores' search field, one look for a plugin page and for the catalog: the global search's big text
-// with its caret, no box (the typed end stays in view; the caret blinks while it takes typing).
-void Renderer::drawStoreField(float left, float top, float right, float bottom, const std::wstring& query, const std::wstring& placeholder, bool typing, size_t caret) {
-    const float y = (top + bottom) * 0.5f - 35.5f, x = left + 6, room = right - x - 12;
-    if (query.empty()) text(placeholder, x, y, room, 71, hero_font_.Get(), D2D1::ColorF(1, 1, 1, typing ? 0.5f : 0.25f)); // Half white while it takes typing, a quarter otherwise; as the global search: no caret before the first letter.
-    else fieldText(query, std::min(caret, query.size()), typing && std::sin(elapsed_ * 4.0f) >= 0, x, y, room, 71, hero_font_.Get(), D2D1::ColorF(0.96f, 0.96f, 0.96f));
+using render_detail::smoothFade;
+
+// Unified frosted-glass search pill shared by Store tabs, Plugin pages, Global TV Search, and Library Search.
+// Uses native Segoe Fluent Icons (desktopGlyph) and textLine() cap-height metrics for exact vertical centering.
+void Renderer::drawStoreField(float left, float top, float right, float bottom, const std::wstring& query, const std::wstring& placeholder, bool typing, size_t caret, float alpha) {
+    if (alpha <= 0.004f) return;
+    const auto box = D2D1::RectF(left, top, right, bottom);
+    const auto shape = pill(box);
+    const float h = bottom - top;
+    const float cy = (top + bottom) * 0.5f;
+    IDWriteTextFormat* font = h >= 54.0f ? category_font_.Get() : menu_font_.Get();
+
+    if (typing) {
+        auto glow = uiAccent();
+        glow.a = 0.22f * alpha;
+        brush(glow);
+        const auto outer = D2D1::RectF(left - 3.0f, top - 3.0f, right + 3.0f, bottom + 3.0f);
+        target_->DrawRoundedRectangle(pill(outer), solid_.Get(), 5.0f);
+    }
+
+    glassFill(glassPanel(shape), palette::gray(typing ? 0.16f : 0.06f, (typing ? 0.88f : 0.64f) * alpha));
+    if (typing) {
+        auto accent = uiAccent();
+        accent.a = 0.95f * alpha;
+        brush(accent);
+        target_->DrawRoundedRectangle(shape, solid_.Get(), 2.2f);
+    } else {
+        brush(palette::gray(1.0f, 0.12f * alpha));
+        target_->DrawRoundedRectangle(shape, solid_.Get(), 1.0f);
+    }
+
+    // Native search glyph on the left
+    const float icon_x = left + h * 0.50f;
+    auto icon_col = typing ? uiAccent(alpha) : D2D1::ColorF(0.64f, 0.68f, 0.72f, alpha);
+    desktopGlyph(desktop_ui::glyph::search, icon_x, cy, 18.0f, icon_col);
+
+    // Native close "×" glyph on the right when text is present
+    const float right_pad = query.empty() ? 24.0f : 56.0f;
+    if (!query.empty()) {
+        desktopGlyph(desktop_ui::glyph::close, right - 28.0f, cy, 13.0f,
+                     D2D1::ColorF(0.80f, 0.83f, 0.87f, (typing ? 0.92f : 0.65f) * alpha));
+    }
+
+    const float text_x = left + h * 0.50f + 24.0f;
+    const float room = std::max(40.0f, right - text_x - right_pad);
+    const bool blink = typing && std::sin(elapsed_ * 4.5f) >= 0;
+    const float caret_half = h * 0.23f;
+
+    if (query.empty()) {
+        if (blink) {
+            auto caret_col = uiAccent(alpha);
+            brush(caret_col);
+            target_->FillRoundedRectangle(D2D1::RoundedRect(D2D1::RectF(text_x, cy - caret_half, text_x + 2.4f, cy + caret_half), 1.2f, 1.2f), solid_.Get());
+        }
+        textLine(placeholder, text_x + (typing ? 9.0f : 0.0f), cy, room - 10.0f, font,
+                 D2D1::ColorF(1, 1, 1, (typing ? 0.62f : 0.36f) * alpha));
+    } else {
+        target_->PushAxisAlignedClip(D2D1::RectF(text_x - 2.0f, top + 2.0f, text_x + room + 4.0f, bottom - 2.0f), D2D1_ANTIALIAS_MODE_PER_PRIMITIVE);
+        const size_t clamped_caret = std::min(caret, query.size());
+        const float caret_x = textAdvance(query.substr(0, clamped_caret), font);
+        const float shift = caret_x > room - 6.0f ? (caret_x - (room - 6.0f)) : 0.0f;
+        textLine(query, text_x - shift, cy, std::max(room, caret_x + 64.0f), font,
+                 D2D1::ColorF(0.97f, 0.97f, 0.97f, (typing ? 1.0f : 0.78f) * alpha));
+        if (blink) {
+            auto caret_col = uiAccent(alpha);
+            brush(caret_col);
+            const float cx = text_x + caret_x - shift;
+            target_->FillRoundedRectangle(D2D1::RoundedRect(D2D1::RectF(cx, cy - caret_half, cx + 2.4f, cy + caret_half), 1.2f, 1.2f), solid_.Get());
+        }
+        target_->PopAxisAlignedClip();
+    }
+}
+
+void Renderer::drawFilterGlyph(D2D1_RECT_F box, D2D1_COLOR_F ink) {
+    const float cx = (box.left + box.right) * 0.5f, cy = (box.top + box.bottom) * 0.5f;
+    // Funnel: three narrowing bars matching Library's filter icon (library_renderer.cpp).
+    line(cx - 8.5f, cy - 5.5f, cx + 8.5f, cy - 5.5f, ink, 2.0f);
+    line(cx - 5.2f, cy, cx + 5.2f, cy, ink, 2.0f);
+    line(cx - 2.0f, cy + 5.5f, cx + 2.0f, cy + 5.5f, ink, 2.0f);
 }
 
 void Renderer::drawStoreTile(const plugin_ui::Row& row, size_t index, D2D1_RECT_F picture, bool focused, bool hovered, IDWriteTextFormat* word_font,
-                             IDWriteTextFormat* title_font, IDWriteTextFormat* note_font, float caption) {
-    const float width = picture.right - picture.left, height = picture.bottom - picture.top;
+                             IDWriteTextFormat* title_font, IDWriteTextFormat* note_font, float caption, bool draw_ring) {
+    const uint64_t key = (static_cast<uint64_t>(index) << 16) ^ static_cast<uint64_t>(row.tone) ^ (row.title.empty() ? 0u : static_cast<uint64_t>(row.title.front()));
+    auto& spring = store_tile_springs_[key];
+    auto& last_at = store_tile_at_[key];
+    const float target_pop = focused ? 1.0f : hovered ? 0.36f : 0.0f;
+    const float raw_dt = last_at > 0.0f ? (elapsed_ - last_at) : 0.016f;
+    last_at = elapsed_;
+    const float step_dt = std::clamp(raw_dt, 0.001f, 0.05f);
+    spring.step(target_pop, step_dt, spring::bounce.omega, spring::bounce.zeta);
+    if (!spring.settled(target_pop, 0.005f)) ui_animating_ = true;
+    const float pop = std::clamp(spring.value, -0.08f, 1.25f);
+
+    const float base_w = picture.right - picture.left, base_h = picture.bottom - picture.top;
+    const float scale = 1.0f + 0.052f * pop;
+    const float dx = base_w * (scale - 1.0f) * 0.5f;
+    const float dy = base_h * (scale - 1.0f) * 0.5f;
+    const float lift = 4.0f * std::max(0.0f, pop);
+    const auto card = D2D1::RectF(picture.left - dx, picture.top - dy - lift, picture.right + dx, picture.bottom + dy - lift);
+    const float width = card.right - card.left, height = card.bottom - card.top;
     const float radius = std::min(16.0f, height * 0.1f);
-    const bool mark = row.image.empty() || row.image.starts_with("logo:") || row.image.starts_with("system:");
-    brush(row.tone ? D2D1::ColorF(row.tone, 1.0f) : D2D1::ColorF(0.11f, 0.12f, 0.14f));
-    target_->FillRoundedRectangle(D2D1::RoundedRect(picture, radius, radius), solid_.Get());
+
+    if (pop > 0.04f) {
+        const float sa = std::clamp(pop, 0.0f, 1.0f);
+        const auto sh = D2D1::RectF(card.left - 4 * sa, card.top + 8 * sa, card.right + 4 * sa, card.bottom + 14 * sa);
+        brush(D2D1::ColorF(0, 0, 0, 0.44f * sa));
+        target_->FillRoundedRectangle(D2D1::RoundedRect(sh, radius + 4, radius + 4), solid_.Get());
+    }
+
+    const bool mark = row.image.starts_with("logo:") || row.image.starts_with("system:") || (row.image.empty() && row.artwork_name.empty());
+    brush(row.tone ? D2D1::ColorF(row.tone, 0.92f) : D2D1::ColorF(0.11f, 0.12f, 0.15f, 0.90f));
+    target_->FillRoundedRectangle(D2D1::RoundedRect(card, radius, radius), solid_.Get());
+
     const bool loaded = index < covers_.size() && covers_[index].loaded();
     if (loaded && mark) {
-        // A white mark, fitted and centred with room around it.
-        const auto inner = D2D1::RectF(picture.left + width * 0.24f, picture.top + height * 0.24f, picture.right - width * 0.24f, picture.bottom - height * 0.24f);
+        const auto inner = D2D1::RectF(card.left + width * 0.24f, card.top + height * 0.24f, card.right - width * 0.24f, card.bottom - height * 0.24f);
         fillImage(covers_[index], inner, 0, reveal(covers_[index]), false, nullptr, true);
-    } else if (loaded) fillImage(covers_[index], picture, radius, reveal(covers_[index]), false);
-    else if (mark) textLine(row.title, picture.left + 16, (picture.top + picture.bottom) * 0.5f, width - 32, word_font, D2D1::ColorF(1, 1, 1, 0.92f), DWRITE_TEXT_ALIGNMENT_CENTER);
-    if (hovered && !focused) { brush(D2D1::ColorF(1, 1, 1, 0.06f)); target_->FillRoundedRectangle(D2D1::RoundedRect(picture, radius, radius), solid_.Get()); }
+    } else if (loaded) {
+        fillImage(covers_[index], card, radius, reveal(covers_[index]), false);
+    } else {
+        brush(D2D1::ColorF(1, 1, 1, 0.06f));
+        target_->FillRoundedRectangle(D2D1::RoundedRect(D2D1::RectF(card.left, card.top, card.right, card.top + height * 0.48f), radius, radius), solid_.Get());
+        textLine(row.title, card.left + 18, (card.top + card.bottom) * 0.5f, width - 36, word_font, D2D1::ColorF(1, 1, 1, 0.92f), DWRITE_TEXT_ALIGNMENT_CENTER);
+    }
+
+    brush(D2D1::ColorF(1, 1, 1, focused ? 0.24f : hovered ? 0.16f : 0.09f));
+    target_->DrawRoundedRectangle(D2D1::RoundedRect(card, radius, radius), solid_.Get(), 1.0f);
+
+    if (hovered && !focused) {
+        brush(D2D1::ColorF(1, 1, 1, 0.06f));
+        target_->FillRoundedRectangle(D2D1::RoundedRect(card, radius, radius), solid_.Get());
+    }
+
     if (!row.badge.empty()) {
         const float pad = 10, badge_height = std::max(22.0f, caption * 0.36f);
         const float badge_width = std::min(width - 20, std::ceil(textAdvance(row.badge, note_font)) + 2 * pad);
-        const auto box = D2D1::RectF(picture.left + 10, picture.top + 10, picture.left + 10 + badge_width, picture.top + 10 + badge_height);
+        const auto box = D2D1::RectF(card.left + 10, card.top + 10, card.left + 10 + badge_width, card.top + 10 + badge_height);
         const float pulse = row.busy ? 0.75f + 0.25f * std::sin(elapsed_ * 4.0f) : 1.0f;
         brush(row.badge_strong ? D2D1::ColorF(0.96f, 0.96f, 0.96f, 0.96f) : D2D1::ColorF(0.04f, 0.05f, 0.06f, 0.78f * pulse));
         target_->FillRoundedRectangle(pill(box), solid_.Get());
         textLine(row.badge, box.left + pad, (box.top + box.bottom) * 0.5f, badge_width - 2 * pad, note_font,
                  row.badge_strong ? D2D1::ColorF(0.06f, 0.06f, 0.07f) : D2D1::ColorF(0.95f, 0.95f, 0.95f, pulse));
     }
-    if (focused) {
-        brush(uiAccent());
-        const auto ring = D2D1::RectF(picture.left - 4, picture.top - 4, picture.right + 4, picture.bottom + 4);
-        target_->DrawRoundedRectangle(D2D1::RoundedRect(ring, radius + 4, radius + 4), solid_.Get(), 3.0f);
+
+    if (focused && draw_ring) {
+        auto ring_color = uiAccent();
+        ring_color.a = std::clamp(0.4f + 0.6f * pop, 0.0f, 1.0f);
+        brush(ring_color);
+        const auto ring = D2D1::RectF(card.left - 3.5f, card.top - 3.5f, card.right + 3.5f, card.bottom + 3.5f);
+        target_->DrawRoundedRectangle(D2D1::RoundedRect(ring, radius + 3.5f, radius + 3.5f), solid_.Get(), 3.0f);
     }
-    textLine(row.title, picture.left + 2, picture.bottom + caption * 0.30f, width - 4, title_font, row.enabled ? D2D1::ColorF(0.95f, 0.95f, 0.95f) : D2D1::ColorF(0.45f, 0.45f, 0.45f));
-    if (row.hasSubtitle()) textLine(row.subtitle, picture.left + 2, picture.bottom + caption * 0.68f, width - 4, note_font, D2D1::ColorF(0.62f, 0.62f, 0.62f));
+
+    const float cap_top = picture.bottom + 3.0f;
+    textLine(row.title, picture.left + 2, cap_top + caption * 0.28f, base_w - 4, title_font,
+             row.enabled ? D2D1::ColorF(0.97f, 0.97f, 0.97f) : D2D1::ColorF(0.45f, 0.45f, 0.45f));
+    if (row.hasSubtitle())
+        textLine(row.subtitle, picture.left + 2, cap_top + caption * 0.68f, base_w - 4, note_font, D2D1::ColorF(0.68f, 0.71f, 0.75f));
 }
 
 void Renderer::drawPluginPage(float origin, bool drawer) {
@@ -49,81 +171,389 @@ void Renderer::drawPluginPage(float origin, bool drawer) {
     if (!content) return;
     const auto& page = *content;
     const float width = drawer ? friends_layout::drawer_width : viewport_.width;
-    const plugin_ui::Layout layout{width, viewport_.height, drawer, page.dialog};
+    const bool want_search = page.showSearchBar();
+
+    // Smooth search bar unfold animation (slides search bar in & glides grid down cleanly!)
+    if (!drawer && !page.dialog) {
+        if (store_search_owner_ != page.plugin) {
+            store_search_progress_ = want_search ? 1.0f : 0.0f;
+            store_search_at_ = elapsed_;
+            store_search_owner_ = page.plugin;
+        } else {
+            const float step_dt = std::clamp(elapsed_ - store_search_at_, 0.001f, 0.05f);
+            store_search_at_ = elapsed_;
+            const float target = want_search ? 1.0f : 0.0f;
+            store_search_progress_ += (target - store_search_progress_) * (1.0f - std::exp(-step_dt * 14.0f));
+            if (std::abs(target - store_search_progress_) < 0.004f) store_search_progress_ = target;
+            else ui_animating_ = true;
+        }
+    }
+    const float unfold = (!drawer && !page.dialog) ? smoothFade(store_search_progress_) : 0.0f;
+    const plugin_ui::Layout layout{width, viewport_.height, drawer, page.dialog, unfold};
+
+    // Real frosted translucent backdrop (identical to Pobierania / Ustawienia!)
+    if (!drawer && !layout.dialog) {
+        target_->Clear(D2D1::ColorF(0.022f, 0.024f, 0.030f));
+        drawBackground();
+        drawFrostedBackdrop(1);
+    }
+
+    // Smooth scroll interpolation
+    if (!drawer && !layout.dialog) {
+        if (!plugin_scroll_init_ || plugin_scroll_owner_ != page.plugin || plugin_scroll_title_ != page.title) {
+            plugin_scroll_smooth_ = page.scroll;
+            plugin_scroll_at_ = elapsed_;
+            plugin_scroll_owner_ = page.plugin;
+            plugin_scroll_title_ = page.title;
+            plugin_scroll_init_ = true;
+        } else {
+            const float step_dt = std::clamp(elapsed_ - plugin_scroll_at_, 0.001f, 0.05f);
+            plugin_scroll_at_ = elapsed_;
+            plugin_scroll_smooth_ += (page.scroll - plugin_scroll_smooth_) * (1.0f - std::exp(-step_dt * 15.0f));
+            if (std::abs(page.scroll - plugin_scroll_smooth_) < 0.35f) plugin_scroll_smooth_ = page.scroll;
+            else ui_animating_ = true;
+        }
+    }
+    const float active_scroll = (!drawer && !layout.dialog) ? plugin_scroll_smooth_ : page.scroll;
+
+    // Subtle console-tone ambient aura over the frosted backdrop
+    if (!drawer && !layout.dialog && page.focus >= 0 && page.focus < static_cast<int>(page.rows.size())) {
+        const auto& frow = page.rows[static_cast<size_t>(page.focus)];
+        if (frow.tone) {
+            const auto tint = D2D1::ColorF(frow.tone, 1.0f);
+            const D2D1_GRADIENT_STOP stops_data[] = {
+                {0.0f, D2D1::ColorF(tint.r, tint.g, tint.b, 0.14f)},
+                {0.60f, D2D1::ColorF(tint.r, tint.g, tint.b, 0.04f)},
+                {1.0f, D2D1::ColorF(0, 0, 0, 0)}
+            };
+            Microsoft::WRL::ComPtr<ID2D1GradientStopCollection> stops;
+            Microsoft::WRL::ComPtr<ID2D1RadialGradientBrush> aura;
+            if (SUCCEEDED(target_->CreateGradientStopCollection(stops_data, 3, stops.GetAddressOf())) &&
+                SUCCEEDED(target_->CreateRadialGradientBrush(
+                    D2D1::RadialGradientBrushProperties(D2D1::Point2F(origin + width * 0.55f, viewport_.height * 0.25f),
+                                                        D2D1::Point2F(0, 0), width * 0.65f, viewport_.height * 0.78f),
+                    stops.Get(), aura.GetAddressOf()))) {
+                target_->FillRectangle(D2D1::RectF(origin, 0, origin + width, viewport_.height), aura.Get());
+            }
+        }
+    }
+
     if (layout.dialog) {
-        brush(palette::gray(0, 0.72f)); target_->FillRectangle(D2D1::RectF(0, 0, width, viewport_.height), solid_.Get());
-        const auto dialog_rect = D2D1::RectF(layout.left - 32, layout.panelTop(), width - layout.left + 32, layout.bottom() + 24);
+        const float enter = modalEntrance(0x5011u);
+        brush(palette::gray(0, 0.72f * enter)); target_->FillRectangle(D2D1::RectF(0, 0, width, viewport_.height), solid_.Get());
+        const float slide = (1.0f - enter) * 18.0f;
+        const auto dialog_rect = D2D1::RectF(layout.left - 32, layout.panelTop() + slide, width - layout.left + 32, layout.bottom() + 24 + slide);
         tvModalShadow(dialog_rect, 22);
-        glassFill(glassPanel(D2D1::RoundedRect(dialog_rect, 22, 22)), palette::gray(0.055f, 0.94f));
+        glassFill(glassPanel(D2D1::RoundedRect(dialog_rect, 22, 22)), palette::gray(0.055f, 0.94f * enter));
         if (panel_borders_) {
-            brush(palette::gray(1, 0.16f));
+            brush(palette::gray(1, 0.16f * enter));
             target_->DrawRoundedRectangle(D2D1::RoundedRect(dialog_rect, 22, 22), solid_.Get(), 1.0f);
         }
     }
-    // A store page enters like the catalog beside it: its foreground eases in over the same backdrop.
+
     if (!drawer && !layout.dialog && !context_->store_tabs.empty()) beginScreenForeground();
-    const auto white = D2D1::ColorF(0.95f, 0.95f, 0.95f);
+    const auto white = D2D1::ColorF(0.97f, 0.97f, 0.97f);
     const float back_size = drawer ? 36.0f : 48.0f;
     const bool framed = layout.framed();
-    const auto back = D2D1::RectF(origin + layout.backLeft(), layout.backTop(), origin + layout.backLeft() + back_size, layout.backTop() + back_size);
-    // Back: a round glass button with a back arrow (the drawer is frosted already), white with the focus.
-    const auto back_ink = drawButton(back, page.focus < 0 ? 1.0f : 0.0f, 1, false);
-    drawBackArrow(back, back_ink, drawer ? 5.5f : 6.5f);
-    if (!drawer && !context_->store_tabs.empty())
-        drawCategoryStrip(context_->store_tabs, static_cast<float>(context_->store_tab), true, 1.0f, false, plugin_ui::Layout::tabs_drop, true); // The Stores' tabs take the title's place.
-    else textLine(page.title, back.right + 14, (back.top + back.bottom) * 0.5f, origin + width - layout.left - back.right - 14, category_font_.Get(), white);
-    text(page.status, origin + layout.left, layout.dialog ? layout.panelTop() + 94 : drawer ? 82.0f : plugin_ui::Layout::status_top, width - 2 * layout.left, 28, toast_sub_font_.Get(), D2D1::ColorF(0.65f, 0.65f, 0.65f));
-    if (framed && !page.rows.empty() && page.rows.front().input) {
-        const auto box = layout.field();
-        drawStoreField(origin + box.left, box.top, origin + box.right, box.bottom, page.query, tr(L"Wpisz tytuł gry…"), true, page.query.size()); // Typing anywhere reaches it: always the active look.
+
+    // Two-band store header:
+    // Band 1: Back glass circle + Store Tabs strip (zero crowding!)
+    // Band 2: Big bold white Store Title on left + native icon toolbar on right!
+    if (framed) {
+        const auto bar_ids = page.barButtons();
+        for (int id : bar_ids) {
+            const auto b = layout.topButton(page, id);
+            drawButtonGlass(D2D1::RectF(origin + b.left, b.top, origin + b.right, b.bottom), 1.0f, false);
+        }
+        const bool bar_focus = page.focus < 0 && !page.menu_open;
+        if (bar_focus) {
+            const auto target_box = layout.topButton(page, page.focus);
+            const float step_dt = std::clamp(elapsed_ - store_bar_at_, 0.001f, 0.05f);
+            store_bar_at_ = elapsed_;
+            if (!store_bar_init_) {
+                store_bar_glide_.snap(target_box.left, target_box.top, target_box.right, target_box.bottom);
+                store_bar_init_ = true;
+            } else {
+                store_bar_glide_.step(target_box.left, target_box.top, target_box.right, target_box.bottom, step_dt, spring::glide);
+                if (!store_bar_glide_.settled(target_box.left, target_box.top, target_box.right, target_box.bottom)) ui_animating_ = true;
+            }
+            drawButtonFocus(D2D1::RectF(origin + store_bar_glide_.left.value, store_bar_glide_.top.value,
+                                        origin + store_bar_glide_.right.value, store_bar_glide_.bottom.value));
+        } else {
+            store_bar_init_ = false;
+        }
+
+        const auto inkFor = [&](int id) { return buttonInk(bar_focus && page.focus == id ? 1.0f : 0.0f, true, 1.0f); };
+        const auto back_b = layout.topButton(page, plugin_ui::focus_back);
+        drawBackArrow(D2D1::RectF(origin + back_b.left, back_b.top, origin + back_b.right, back_b.bottom), inkFor(plugin_ui::focus_back), 6.5f);
+
+        if (page.subpage()) {
+            // Sub-page (e.g. Game detail in Recomp Store / EmuStore): Settings/Downloads-style header!
+            // Prominent Back circle directly beside the big white title, no Store Tabs clutter!
+            const float title_x = origin + back_b.right + 22.0f;
+            const float title_w = std::max(120.0f, origin + layout.titleRight(page) - title_x);
+            textLine(page.title, title_x, (back_b.top + back_b.bottom) * 0.5f, title_w, settings_heading_font_.Get(), white);
+            if (!page.status.empty()) {
+                textLine(page.status, title_x, back_b.bottom + 20.0f, title_w, settings_body_font_.Get(), D2D1::ColorF(0.64f, 0.68f, 0.74f));
+            }
+        } else {
+            if (!context_->store_tabs.empty()) {
+                drawCategoryStrip(context_->store_tabs, static_cast<float>(context_->store_tab), true, 1.0f, false, plugin_ui::Layout::tabs_drop, true);
+            }
+            // Band 2 left: Big bold white Store Title (like Pobierania / Ustawienia heading!)
+            const float title_cy = plugin_ui::Layout::header_top + plugin_ui::Layout::header_height * 0.5f;
+            const float title_w = std::max(120.0f, layout.titleRight(page) - layout.left);
+            textLine(page.title, origin + layout.left, title_cy, title_w, settings_heading_font_.Get(), white);
+        }
+
+        // Band 2 right: Filters pill + native Search, Refresh, Settings glyphs
+        if (page.hasFilters()) {
+            const auto fb = layout.topButton(page, plugin_ui::focus_filters);
+            const auto r = D2D1::RectF(origin + fb.left, fb.top, origin + fb.right, fb.bottom);
+            const bool focused = bar_focus && page.focus == plugin_ui::focus_filters;
+            const auto f_ink = page.menu_open && !focused ? uiAccent() : inkFor(plugin_ui::focus_filters);
+            const float cy = (r.top + r.bottom) * 0.5f, inset = 18.0f;
+            drawFilterGlyph(D2D1::RectF(r.left + inset - 6.0f, r.top, r.left + inset + 22.0f, r.bottom), f_ink);
+            const float chevron = r.right - inset - 4.0f;
+            float text_right = r.right - inset - 20.0f;
+            if (page.filter_count > 0) {
+                const float bx = chevron - 22.0f;
+                brush(focused ? f_ink : uiAccent());
+                target_->FillEllipse(D2D1::Ellipse(D2D1::Point2F(bx, cy), 10.5f, 10.5f), solid_.Get());
+                textLine(std::to_wstring(page.filter_count), bx - 10.5f, cy, 21.0f, friend_status_font_.Get(),
+                         focused ? D2D1::ColorF(0.96f, 0.96f, 0.96f) : D2D1::ColorF(0.05f, 0.05f, 0.06f), DWRITE_TEXT_ALIGNMENT_CENTER);
+                text_right = bx - 14.0f;
+            }
+            const std::wstring flabel = page.filter_label.empty() ? std::wstring(tr(L"Filtry")) : page.filter_label;
+            textLine(flabel, r.left + inset + 24.0f, cy, std::max(24.0f, text_right - (r.left + inset + 24.0f)), action_font_.Get(), f_ink);
+            desktopGlyph(desktop_ui::glyph::chevron_down, chevron, cy + 1.0f, 11.0f, f_ink);
+        }
+        if (page.hasSearch()) {
+            const auto sb = layout.topButton(page, plugin_ui::focus_search_btn);
+            const bool focused = bar_focus && page.focus == plugin_ui::focus_search_btn;
+            const auto s_ink = (want_search && !focused) ? uiAccent() : inkFor(plugin_ui::focus_search_btn);
+            desktopGlyph(desktop_ui::glyph::search, origin + (sb.left + sb.right) * 0.5f, (sb.top + sb.bottom) * 0.5f, 18.0f, s_ink);
+        }
+        if (page.hasRefresh()) {
+            const auto rb = layout.topButton(page, plugin_ui::focus_refresh);
+            const bool focused = bar_focus && page.focus == plugin_ui::focus_refresh;
+            const auto r_ink = (page.loading && !focused) ? uiAccent() : inkFor(plugin_ui::focus_refresh);
+            const float spin_deg = page.loading ? std::fmod(elapsed_ * 300.0f, 360.0f) : 0.0f;
+            if (page.loading) ui_animating_ = true;
+            desktopGlyph(desktop_ui::glyph::refresh, origin + (rb.left + rb.right) * 0.5f, (rb.top + rb.bottom) * 0.5f, 18.0f, r_ink, spin_deg);
+        }
+        if (page.has_settings) {
+            const auto gb = layout.topButton(page, plugin_ui::focus_settings);
+            desktopGlyph(desktop_ui::glyph::settings, origin + (gb.left + gb.right) * 0.5f, (gb.top + gb.bottom) * 0.5f, 19.0f, inkFor(plugin_ui::focus_settings));
+        }
+    } else {
+        const auto back = D2D1::RectF(origin + layout.backLeft(), layout.backTop(), origin + layout.backLeft() + back_size, layout.backTop() + back_size);
+        const auto back_ink = drawButton(back, page.focus == plugin_ui::focus_back ? 1.0f : 0.0f, 1, false);
+        drawBackArrow(back, back_ink, drawer ? 5.5f : 6.5f);
+        const float title_left = back.right + 14.0f;
+        textLine(page.title, title_left, layout.backTop() + back_size * 0.5f, origin + width - layout.left - title_left - 24.0f, category_font_.Get(), white);
     }
-    target_->PushAxisAlignedClip(D2D1::RectF(origin + layout.left - 8, layout.top - (page.tiled ? 8.0f : 0.0f), origin + width - layout.left + 8, layout.bottom()), D2D1_ANTIALIAS_MODE_PER_PRIMITIVE);
+
+    // Status line on dialogs/drawers or non-subpage lists without toolbar
+    if (!page.status.empty() && !page.subpage() && (layout.dialog || drawer || (!page.hasFilters() && !page.hasSearch()))) {
+        const float sy = layout.dialog ? layout.panelTop() + 92.0f : drawer ? 82.0f : 154.0f;
+        textLine(page.status, origin + layout.left, sy, width - 2 * layout.left, toast_sub_font_.Get(), D2D1::ColorF(0.68f, 0.72f, 0.76f));
+    }
+
+    // Smoothly unfolding 58px search bar (Band 3)
+    if (framed && unfold > 0.004f && page.hasSearch()) {
+        const auto box = layout.field();
+        const float slide = (1.0f - unfold) * -14.0f;
+        const auto& ph = page.rows.front().title.empty() ? std::wstring(tr(L"Wpisz tytuł gry…")) : page.rows.front().title;
+        drawStoreField(origin + box.left, box.top + slide, origin + box.right, box.bottom + slide,
+                       page.query, ph, page.typing() && !page.menu_open, page.query.size(), unfold);
+    }
+
+    target_->PushAxisAlignedClip(D2D1::RectF(origin + layout.left - 24, layout.top - (page.tiled ? 22.0f : 14.0f), origin + width - layout.left + 24, layout.bottom() + 18), D2D1_ANTIALIAS_MODE_PER_PRIMITIVE);
     auto& images = drawer ? plugin_thumbnails_ : covers_;
+    int deferred_focused_tile = -1;
+    bool has_focus_target = false;
+    D2D1_RECT_F focus_target{};
+    float focus_radius = 16.0f;
+    bool focus_is_tile = false;
+
     for (size_t i = 0; i < page.rows.size(); ++i) {
-        const auto& row = page.rows[i]; const float y = layout.rowTop(page, i);
-        if (y + row.height() < layout.top || y > layout.bottom()) continue;
+        const auto& row = page.rows[i];
+        const float y = layout.top + row.top - active_scroll;
+        if (y + row.height() < layout.top - 24 || y > layout.bottom() + 24) continue;
         if (row.heading) {
-            text(row.title, origin + layout.left + 6, y + 10, width - 2 * layout.left - 12, 36,
-                 drawer ? friend_section_font_.Get() : friend_name_font_.Get(), D2D1::ColorF(0.66f, 0.75f, 0.73f)); continue;
+            const float cy = y + row.height() * 0.5f;
+            const float meta_w = row.meta.empty() ? 0.0f : (std::ceil(textAdvance(row.meta, action_font_.Get())) + 16.0f);
+            // Crisp, large, pure white section headings ("Zainstalowane", "Katalog") with spacious rhythm
+            textLine(row.title, origin + layout.left + 2, cy, width - 2 * layout.left - 8 - meta_w,
+                     drawer ? friend_section_font_.Get() : category_font_.Get(), white);
+            if (!row.meta.empty()) {
+                textLine(row.meta, origin + width - layout.left - meta_w, cy, meta_w - 2.0f,
+                         action_font_.Get(), D2D1::ColorF(0.62f, 0.66f, 0.72f), DWRITE_TEXT_ALIGNMENT_TRAILING);
+            }
+            continue;
         }
         if (row.tile) {
-            const auto tile = layout.tile(page, i);
-            drawStoreTile(row, i, D2D1::RectF(origin + tile.left, tile.top, origin + tile.right, tile.top + page.tile_height), page.focus == static_cast<int>(i), false,
-                          category_font_.Get(), menu_font_.Get(), friend_status_font_.Get(), plugin_ui::Page::tile_caption);
+            if (!page.menu_open && page.focus == static_cast<int>(i)) { deferred_focused_tile = static_cast<int>(i); continue; }
+            const float tx = layout.left + static_cast<float>(row.column) * (page.tile_width + plugin_ui::Page::tile_gap);
+            drawStoreTile(row, i, D2D1::RectF(origin + tx, y, origin + tx + page.tile_width, y + page.tile_height), false, false,
+                          category_font_.Get(), menu_font_.Get(), friend_status_font_.Get(), plugin_ui::Page::tile_caption, false);
             continue;
         }
         if (row.input) {
-            if (framed) continue; // Drawn once, in the frame, below.
+            if (framed) continue;
             const bool typing = page.focus == static_cast<int>(i);
-            const auto field = D2D1::RectF(origin + layout.left - 6, y + 4, origin + width - layout.left + 6, y + row.height() - 10);
+            const auto field = D2D1::RectF(origin + layout.left, y + 6, origin + width - layout.left, y + row.height() - 8);
             drawStoreField(field.left, field.top, field.right, field.bottom, page.query, row.title, typing, page.query.size());
             continue;
         }
-        if (page.focus == static_cast<int>(i)) {
-            // A translucent highlight: a pill on short rows, 16 px corners on taller ones.
-            brush(palette::gray(1, 0.10f));
-            const auto box = D2D1::RectF(origin + layout.left - 6, y, origin + width - layout.left + 6, y + row.height() - 6);
-            target_->FillRoundedRectangle(box.bottom - box.top <= 64 ? pill(box) : D2D1::RoundedRect(box, 16, 16), solid_.Get());
+        const bool focused = !page.menu_open && page.focus == static_cast<int>(i);
+        // Settings-style grouped cards (matching settings_renderer.cpp: radius 16, clean subtle fill, 8px row gap, no harsh idle outlines!)
+        const auto box = D2D1::RectF(origin + layout.left, y, origin + width - layout.left, y + row.height() - 8.0f);
+        const auto rrect = D2D1::RoundedRect(box, 16.0f, 16.0f);
+        if (focused) {
+            has_focus_target = true;
+            focus_target = box;
+            focus_radius = 16.0f;
+            focus_is_tile = false;
+            brush(palette::gray(1.0f, 0.11f));
+            target_->FillRoundedRectangle(rrect, solid_.Get());
+        } else if (!drawer && !layout.dialog) {
+            brush(palette::gray(1.0f, row.actionable() ? 0.042f : 0.024f));
+            target_->FillRoundedRectangle(rrect, solid_.Get());
         }
-        float x = origin + layout.left + 6;
+        float x = origin + layout.left + 22.0f;
         if (!row.game_key.empty() || !row.download_id.empty()) {
-            const float size = drawer ? 52.0f : !row.download_id.empty() ? 104.0f : 70.0f, top = y + (row.height() - size) * 0.5f - 3;
-            const auto box = D2D1::RectF(x, top, x + size, top + size);
+            const float size = drawer ? 52.0f : !row.download_id.empty() ? 104.0f : 70.0f, top = y + (row.height() - size) * 0.5f - 4.0f;
+            const auto img_box = D2D1::RectF(x, top, x + size, top + size);
             const float radius = size * 0.1f;
-            brush(D2D1::ColorF(0.12f, 0.15f, 0.18f)); target_->FillRoundedRectangle(D2D1::RoundedRect(box, radius, radius), solid_.Get());
-            if (i < images.size()) fillImage(images[i], box, radius, reveal(images[i]), false);
+            brush(D2D1::ColorF(0.12f, 0.15f, 0.18f)); target_->FillRoundedRectangle(D2D1::RoundedRect(img_box, radius, radius), solid_.Get());
+            if (i < images.size()) fillImage(images[i], img_box, radius, reveal(images[i]), false);
             x += size + 18;
         }
-        textGroup(row.title, row.hasSubtitle() ? row.subtitle : std::wstring{}, x, y + (row.height() - 6) * 0.5f,
-                  origin + width - layout.left - 8 - x, drawer ? friend_name_font_.Get() : menu_font_.Get(), row.enabled ? white : D2D1::ColorF(0.45f, 0.45f, 0.45f),
-                  friend_status_font_.Get(), D2D1::ColorF(0.6f, 0.6f, 0.6f), 1);
+        const float trailing = (!drawer && row.actionable()) ? 48.0f : 22.0f;
+        textGroup(row.title, row.hasSubtitle() ? row.subtitle : std::wstring{}, x, (box.top + box.bottom) * 0.5f,
+                  box.right - trailing - x, drawer ? friend_name_font_.Get() : menu_font_.Get(), row.enabled ? white : D2D1::ColorF(0.62f, 0.66f, 0.72f),
+                  settings_body_font_.Get(), D2D1::ColorF(0.60f, 0.64f, 0.69f), drawer ? 1 : 2);
+        if (!drawer && row.actionable()) {
+            const float gy = (box.top + box.bottom) * 0.5f;
+            const auto g_ink = focused ? white : D2D1::ColorF(0.55f, 0.59f, 0.64f);
+            desktopGlyph(row.uri.empty() ? desktop_ui::glyph::chevron_right : desktop_ui::glyph::open, box.right - 26.0f, gy, 13.0f, g_ink);
+        }
     }
+
+    if (deferred_focused_tile >= 0) {
+        const size_t i = static_cast<size_t>(deferred_focused_tile);
+        const auto& row = page.rows[i];
+        const float y = layout.top + row.top - active_scroll;
+        const float tx = layout.left + static_cast<float>(row.column) * (page.tile_width + plugin_ui::Page::tile_gap);
+        const auto pic = D2D1::RectF(origin + tx, y, origin + tx + page.tile_width, y + page.tile_height);
+        drawStoreTile(row, i, pic, true, false,
+                      category_font_.Get(), menu_font_.Get(), friend_status_font_.Get(), plugin_ui::Page::tile_caption, false);
+        const float out = focusOutset(3.2f);
+        const float dx = page.tile_width * 0.052f * 0.5f, dy = page.tile_height * 0.052f * 0.5f;
+        has_focus_target = true;
+        focus_is_tile = true;
+        focus_target = D2D1::RectF(pic.left - dx - out, pic.top - dy - 4.0f - out, pic.right + dx + out, pic.bottom + dy - 4.0f + out);
+        focus_radius = std::min(16.0f, (page.tile_height * 1.052f) * 0.1f) + out;
+    }
+
+    // Traveling spring focus border (SpringBox + spring::bounce + drawCoverOutline) across tiles AND list rows!
+    if (!drawer && has_focus_target) {
+        if (!store_focus_init_ || store_focus_owner_ != page.plugin || store_focus_title_ != page.title) {
+            store_focus_ring_.snap(focus_target.left, focus_target.top, focus_target.right, focus_target.bottom);
+            store_focus_at_ = elapsed_;
+            store_focus_owner_ = page.plugin;
+            store_focus_title_ = page.title;
+            store_focus_init_ = true;
+        } else {
+            const float step_dt = std::clamp(elapsed_ - store_focus_at_, 0.001f, 0.05f);
+            store_focus_at_ = elapsed_;
+            store_focus_ring_.step(focus_target.left, focus_target.top, focus_target.right, focus_target.bottom, step_dt, spring::bounce);
+            if (!store_focus_ring_.settled(focus_target.left, focus_target.top, focus_target.right, focus_target.bottom)) ui_animating_ = true;
+        }
+        const auto rr = D2D1::RoundedRect(
+            D2D1::RectF(store_focus_ring_.left.value, store_focus_ring_.top.value, store_focus_ring_.right.value, store_focus_ring_.bottom.value),
+            focus_radius, focus_radius);
+        Microsoft::WRL::ComPtr<ID2D1RoundedRectangleGeometry> geom;
+        if (factory_ && SUCCEEDED(factory_->CreateRoundedRectangleGeometry(rr, geom.GetAddressOf()))) {
+            drawCoverOutline(geom.Get(), uiAccent(), 1.0f, focus_is_tile);
+        } else {
+            brush(uiAccent());
+            target_->DrawRoundedRectangle(rr, solid_.Get(), 3.0f);
+        }
+    } else if (!drawer) {
+        store_focus_init_ = false;
+    }
+
     target_->PopAxisAlignedClip();
+
     const auto maximum = layout.maxScroll(page);
     if (maximum > 0) {
         const float track = layout.bottom() - layout.top, thumb = std::max(24.0f, track * track / (maximum + track));
-        const float y = layout.top + (track - thumb) * std::clamp(page.scroll / maximum, 0.0f, 1.0f);
+        const float y = layout.top + (track - thumb) * std::clamp(active_scroll / maximum, 0.0f, 1.0f);
         brush(D2D1::ColorF(1, 1, 1, 0.25f));
         target_->FillRoundedRectangle(D2D1::RoundedRect(D2D1::RectF(origin + width - 7, y, origin + width - 4, y + thumb), 1.5f, 1.5f), solid_.Get());
+    }
+
+    // Library-style frosted multi-column Filter dropdown panel with gliding white pill!
+    if (framed && page.menu_open && page.hasFilters()) {
+        const float enter = modalEntrance(0x5022u, 0.14f);
+        const auto mbox = layout.filterMenuBox(page);
+        const float slide = (1.0f - enter) * -10.0f;
+        const auto panel = D2D1::RectF(origin + mbox.left, mbox.top + slide, origin + mbox.right, mbox.bottom + slide);
+        tvModalShadow(panel, 16, enter);
+        glassFill(glassPanel(D2D1::RoundedRect(panel, 16, 16)), D2D1::ColorF(0.035f, 0.038f, 0.044f, 0.95f), enter);
+        if (panel_borders_) {
+            brush(palette::gray(1.0f, 0.16f * enter));
+            target_->DrawRoundedRectangle(D2D1::RoundedRect(panel, 16, 16), solid_.Get(), 1.0f);
+        }
+        const size_t cols = std::min<size_t>(page.filter_groups.size(), 2);
+        const size_t sg = static_cast<size_t>(std::clamp(page.menu_group, 0, static_cast<int>(cols) - 1));
+        const size_t sr = static_cast<size_t>(std::clamp(page.menu_row, 0, std::max(0, static_cast<int>(page.filter_groups[sg].items.size()) - 1)));
+        const auto sel_b = layout.filterItemBox(page, sg, sr);
+        if (!store_menu_init_) {
+            store_menu_glide_.snap(sel_b.left, sel_b.top, sel_b.right, sel_b.bottom);
+            store_menu_at_ = elapsed_;
+            store_menu_init_ = true;
+        } else {
+            const float step_dt = std::clamp(elapsed_ - store_menu_at_, 0.001f, 0.05f);
+            store_menu_at_ = elapsed_;
+            store_menu_glide_.step(sel_b.left, sel_b.top, sel_b.right, sel_b.bottom, step_dt, spring::glide);
+            if (!store_menu_glide_.settled(sel_b.left, sel_b.top, sel_b.right, sel_b.bottom)) ui_animating_ = true;
+        }
+        const auto glide_r = D2D1::RectF(origin + store_menu_glide_.left.value, store_menu_glide_.top.value + slide,
+                                         origin + store_menu_glide_.right.value, store_menu_glide_.bottom.value + slide);
+        brush(D2D1::ColorF(0.96f, 0.96f, 0.96f, enter));
+        target_->FillRoundedRectangle(pill(glide_r), solid_.Get());
+
+        for (size_t g = 0; g < cols; ++g) {
+            const auto& grp = page.filter_groups[g];
+            const float col_l = panel.left + 12.0f + static_cast<float>(g) * (plugin_ui::Layout::filter_col_w + plugin_ui::Layout::filter_col_gap);
+            textLine(grp.title, col_l + 12.0f, panel.top + 10.0f + plugin_ui::Layout::filter_head_h * 0.5f,
+                     plugin_ui::Layout::filter_col_w - 24.0f, friend_status_font_.Get(), D2D1::ColorF(0.62f, 0.67f, 0.72f, enter));
+            for (size_t i = 0; i < grp.items.size(); ++i) {
+                const auto& item = grp.items[i];
+                const auto ib = layout.filterItemBox(page, g, i);
+                const auto r = D2D1::RectF(origin + ib.left, ib.top + slide, origin + ib.right, ib.bottom + slide);
+                const bool sel = g == sg && i == sr;
+                if (!sel && item.checked) {
+                    brush(palette::gray(1.0f, 0.07f * enter));
+                    target_->FillRoundedRectangle(pill(r), solid_.Get());
+                }
+                const auto ink = sel ? D2D1::ColorF(0.05f, 0.05f, 0.06f, enter)
+                                     : item.enabled ? D2D1::ColorF(0.94f, 0.94f, 0.94f, enter) : D2D1::ColorF(0.45f, 0.45f, 0.45f, enter);
+                if (item.checked) {
+                    const float cx = r.right - 22.0f, cy = (r.top + r.bottom) * 0.5f;
+                    const D2D1_COLOR_F ck = sel ? static_cast<D2D1_COLOR_F>(ink) : uiAccent(enter);
+                    line(cx - 5.5f, cy + 0.5f, cx - 1.5f, cy + 4.5f, ck, 2.2f);
+                    line(cx - 1.5f, cy + 4.5f, cx + 6.0f, cy - 4.5f, ck, 2.2f);
+                }
+                textLine(item.title, r.left + 16.0f, (r.top + r.bottom) * 0.5f, (r.right - r.left) - (item.checked ? 46.0f : 28.0f),
+                         action_font_.Get(), ink);
+            }
+        }
+    } else {
+        store_menu_init_ = false;
     }
 }

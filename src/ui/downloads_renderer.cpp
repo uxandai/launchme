@@ -108,8 +108,13 @@ void Renderer::drawDownloads() {
         textLine(row.store + L"  ·  " + row.status, text_left, r.top + 58, right - text_left - amount_width - 24, settings_body_font_.Get(), palette::muted());
         if (!row.amount.empty()) textLine(row.amount, right - amount_width, r.top + 58, amount_width, settings_body_font_.Get(), palette::muted(),
                                           DWRITE_TEXT_ALIGNMENT_TRAILING);
-        if (!row.destination.empty()) textLine(row.destination, text_left, r.top + 83, right - text_left,
+        if (!row.destination.empty()) textLine(row.destination, text_left, r.top + 83, right - text_left - 44,
                                                friend_status_font_.Get(), palette::muted());
+        if (is_sel) {
+            const float dot_y = r.top + 83, dot_x = right - 18;
+            brush(gray(0.88f, 0.85f));
+            for (int d = -1; d <= 1; ++d) target_->FillEllipse(D2D1::Ellipse(D2D1::Point2F(dot_x + d * 7.0f, dot_y), 2.3f, 2.3f), solid_.Get());
+        }
         // The bar: accent while it moves, grey while it waits or is paused; a gliding segment
         // when the store gives no share yet.
         const float bar_top = r.bottom - 22, bar_bottom = bar_top + 6;

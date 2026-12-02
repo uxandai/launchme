@@ -57,6 +57,9 @@ std::vector<GameProcess> findEmulatorRomProcesses(const Game& game);
 // folders never establish ownership; custom games require the exact executable.
 // Store clients, crash handlers and the launcher itself are never included.
 std::vector<GameProcess> findGameProcesses(const Game& game);
+// True when a live process in the snapshot denies OpenProcess (kernel anti-cheat / PPL)
+// and matches a distinctive executable of `game`. Never reads Steam's registry alone.
+bool hasProtectedGameProcess(const Game& game);
 // Two library entries for one installation (a user-added game pointing to a store
 // game's .exe, a GOG and a Steam copy in one folder): the executable of one is the
 // executable of the other or lies in its own folder, or both own the same folder.

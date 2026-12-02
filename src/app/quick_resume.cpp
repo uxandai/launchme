@@ -291,7 +291,25 @@ void Launcher::closeGame(const Game& game) {
     const auto processes = frozen ? session->second.frozenProcesses() : quick_resume_.find(tracked);
     if (processes.empty() && aurelia && !frozen) { aureliaStop(game); return; }
     if (processes.empty()) {
-        showNotification(NotificationKind::error, tr(L"Nie można zamknąć gry"), tr(L"Nie znaleziono procesu gry"));
+        if (!frozen && quick_resume_.protected_alive(tracked)) {
+            showNotification(NotificationKind::error, tr(L"Nie można zamknąć gry"), tr(L"Brak dostępu: gra działa jako administrator lub z ochroną anti-cheat"));
+            return;
+        }
+        // No live process (nor protected anti-cheat process) remains: clear the stale session so
+        // updates and Play are never permanently deadlocked by a phantom running entry.
+        diagnostics::log("info", "Cleared stale game session (no process found): " + text_encoding::utf8Lenient(tracked.name.empty() ? game.name : tracked.name));
+        game_sessions_.erase(session);
+        launched_here_.erase(key);
+        {
+            std::lock_guard lock(game_activity_jobs_->mutex);
+            game_activity_jobs_->active.erase(key);
+            game_activity_jobs_->generation.fetch_add(1); game_activity_jobs_->wake.notify_one();
+        }
+        launchFlagsEnd(key, L"Cleared stale session");
+        if (frozen) persistFrozenGames();
+        if (!anyActiveSession() && !pending_launch_) audio_.resumeMusic();
+        if (!categories_.empty()) refreshRecentGames();
+        InvalidateRect(hwnd_, nullptr, FALSE);
         return;
     }
     if (quick_resume_.terminate(processes) == process_freeze::Result::denied) {
@@ -332,6 +350,21 @@ bool Launcher::switchToGame(const Game& game) {
     auto tracked = trackedGame(key);
     if (!observable(tracked)) tracked = game;
     const auto processes = quick_resume_.find(tracked);
+    if (processes.empty() && !quick_resume_.protected_alive(tracked)) {
+        // Stale session with no live process: clear it so Play launches the game instead of doing nothing.
+        diagnostics::log("info", "Play cleared stale game session (no process found): " + text_encoding::utf8Lenient(tracked.name.empty() ? game.name : tracked.name));
+        game_sessions_.erase(session);
+        launched_here_.erase(key);
+        {
+            std::lock_guard lock(game_activity_jobs_->mutex);
+            game_activity_jobs_->active.erase(key);
+            game_activity_jobs_->generation.fetch_add(1); game_activity_jobs_->wake.notify_one();
+        }
+        launchFlagsEnd(key, L"Cleared stale session on Play");
+        if (!categories_.empty()) refreshRecentGames();
+        InvalidateRect(hwnd_, nullptr, FALSE);
+        return false;
+    }
     dismissMenu();
     audio_.stopMusic();
     const bool focused = !processes.empty() && quick_resume_.focus(processes); // Before the others are suspended (resumeGame).

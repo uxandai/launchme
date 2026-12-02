@@ -29,7 +29,7 @@ void Launcher::navigate(int amount, bool edge_menu) {
         if (edge_menu && amount > 0) { closeCategoryMenu(); audio_.navigate(); }
         return; // Dismiss without selecting the highlighted category or moving a game card.
     }
-    if (screen_ == ScreenMode::plugin_page && plugin_page_.tiled) { pluginPageSide(amount); return; }
+    if (screen_ == ScreenMode::plugin_page && (plugin_page_.tiled || plugin_page_.menu_open || plugin_page_.focus < 0)) { pluginPageSide(amount); return; }
     if (screen_ == ScreenMode::plugin_page) { if (amount < 0) { plugin_page_.focus = -1; InvalidateRect(hwnd_, nullptr, FALSE); } else if (plugin_page_.focus < 0) pluginPageMove(1); return; }
     if (downloadsOpen()) { // Left: Back; Right from Back: the rows.
         if (amount < 0 && !downloads_state_.back) { downloads_state_.back = true; audio_.navigate(); InvalidateRect(hwnd_, nullptr, FALSE); }
@@ -389,7 +389,10 @@ void Launcher::onCharacter(wchar_t character) {
     if (desktopActive() && desktopCharacter(character)) return; // Type-to-search in the desktop window.
     // A store page: any letter typed anywhere on it goes into its search field.
     if (screen_ == ScreenMode::plugin_page && !plugin_drawer_active_ && !friends_open_ && !plugin_page_.dialog && !plugin_page_.typing() &&
-        !plugin_page_.rows.empty() && plugin_page_.rows.front().input && character > L' ' && character != 127) plugin_page_.focus = 0;
+        !plugin_page_.rows.empty() && plugin_page_.rows.front().input && character > L' ' && character != 127) {
+        plugin_page_.search_open = true;
+        plugin_page_.focus = 0;
+    }
     if (pluginPageTyping()) { pluginPageType(character); return; }
     if (companionTyping()) { companionType(character); return; }
     if (artworkOpen()) {
@@ -445,8 +448,18 @@ void Launcher::onCharacter(wchar_t character) {
 }
 
 void Launcher::eraseSearchCharacter(bool repeated) {
+    if (screen_ == ScreenMode::plugin_page && !plugin_drawer_active_ && !friends_open_ && !plugin_page_.dialog &&
+        !plugin_page_.menu_open && !plugin_page_.typing() && !plugin_page_.rows.empty() &&
+        plugin_page_.rows.front().input && !plugin_page_.query.empty()) {
+        plugin_page_.focus = 0;
+        pluginPageErase();
+        return;
+    }
     if (pluginPageTyping()) { pluginPageErase(); return; }
     if (companionTyping()) { companionErase(); return; }
+    if (screen_ == ScreenMode::library && library_controls_.search && !library_controls_.typing() && !library_controls_.query.empty()) {
+        library_controls_.focus = library_ui::search_button;
+    }
     if (libraryTyping()) {
         // Backspace on an empty field folds it away; a held one only empties it.
         if (library_controls_.query.empty()) { if (!repeated) closeLibrarySearch(); return; }

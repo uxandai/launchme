@@ -875,9 +875,9 @@ public:
             if (plugin.manifest.id == "launchme.howlongtobeat") continue;
             plugins::Job extra; extra.kind = plugins::Job::Kind::remove; extra.plugin = plugin.manifest.id;
             app.submitPlugin(std::move(extra));
-            if (!waitPlugins(app)) return 1000;
+            if (!waitPlugins(app)) return 1001;
         }
-        if (app.plugins_.plugins.size() != 1 || !app.plugins_.plugins[0].enabled) return 1000;
+        if (app.plugins_.plugins.size() != 1 || !app.plugins_.plugins[0].enabled) return 1002;
         app.settings_state_.selectCategory(static_cast<int>(settings_ui::Category::plugins));
         app.buildSettingsRows();
         app.settingsActivate();

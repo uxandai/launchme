@@ -132,6 +132,7 @@ void Launcher::initializeGameSessions() {
 void Launcher::foregroundChanged(HWND window) {
     foreground_seen_ = window; foreground_seen_at_ = GetTickCount64();
     if (closing_ || !runtime_started_) return;
+    if (window == hwnd_ && plugin_library_poll_until_) plugin_library_poll_at_ = 0;
     const auto now = GetTickCount64();
     if (now < foreground_scan_at_) return;
     foreground_scan_at_ = now + 1000;
@@ -223,6 +224,7 @@ void Launcher::onRunningGames(std::unique_ptr<RunningGamesMessage> message) {
         // Already running: no start-up grace period and no "not confirmed" notice.
         game_sessions_.try_emplace(key, now).first->second.observe(GameActivity::running, now);
         trackSession(key, game, {});
+        diagnostics::log("info", "Adopted running game: " + text_encoding::utf8Lenient(game.name) + " (" + key + ")");
         ensurePluginPlaytime(game); // Sample Steam before the user opens the widget later in this session.
         companionSessionStarted(game, false);
         const auto history_key = recent_games::historyKey(game, account_, gog_state_.account, epic_state_.account);

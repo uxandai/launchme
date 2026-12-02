@@ -26,7 +26,7 @@ std::wstring desktopPlayedWhen(uint64_t seconds); // desktop.cpp
 // The Stores' tabs, and a question one of them opens over itself (a launcher's card): the store's sheet either way.
 bool Launcher::desktopStorePage() const {
     if (!desktop_mode_ || screen_ != ScreenMode::plugin_page) return false;
-    return storeTabsShown() || (stores_open_ && !friends_open_ && !plugin_drawer_active_ && plugin_page_.dialog && storeHubPage());
+    return storeTabsShown() || (stores_open_ && !friends_open_ && !plugin_drawer_active_ && (plugin_page_.subpage() || plugin_page_.dialog));
 }
 
 bool Launcher::desktopSheet() const {
@@ -131,9 +131,37 @@ void Launcher::desktopPageActivate(const SheetHit& hit, bool double_click) {
         case K::close: case K::back: back(); return; // A card's Back and ✕ both return to its tab.
         case K::nav: switchStoreTab(hit.index - storeTabIndex()); return;
         case K::field: if (search) plugin_page_.focus = 0; return;
+        case K::cog:
+            if (plugin_page_.hasFilters()) {
+                plugin_page_.menu_open = !plugin_page_.menu_open;
+                plugin_page_.menu_group = 0;
+                plugin_page_.menu_row = 0;
+                InvalidateRect(hwnd_, nullptr, FALSE);
+            }
+            return;
+        case K::dropdown_item: {
+            const int g = hit.index / 100, r = hit.index % 100;
+            if (g >= 0 && static_cast<size_t>(g) < plugin_page_.filter_groups.size()) {
+                const auto& grp = plugin_page_.filter_groups[static_cast<size_t>(g)];
+                if (r >= 0 && static_cast<size_t>(r) < grp.items.size()) {
+                    const auto cmd = grp.items[static_cast<size_t>(r)].command;
+                    plugin_page_.menu_open = false;
+                    if (!cmd.empty()) pluginPageCommand(cmd);
+                }
+            }
+            return;
+        }
         case K::action:
+            if (hit.index == 2 && plugin_page_.hasRefresh()) {
+                plugin_page_.loading = true;
+                const auto* owner = plugins_.find(plugin_page_.plugin);
+                showNotification(NotificationKind::launch, owner ? owner->manifest.name.localized() : plugin_page_.title, tr(L"Odświeżanie sklepu…"));
+                pluginPageCommand(plugin_page_.refresh_command);
+                return;
+            }
+            if (hit.index == 3 && plugin_page_.has_settings) { openPluginSettings(plugin_page_.plugin); return; }
             if (!search) return;
-            if (hit.index == 1) plugin_page_.query.clear(); // The clear button.
+            if (hit.index == 1) { plugin_page_.query.clear(); plugin_page_.focus = 0; pluginPageAccept(); } // The clear button.
             else { plugin_page_.focus = 0; pluginPageAccept(); } // Szukaj.
             return;
         case K::tile:
@@ -416,6 +444,10 @@ void Launcher::desktopSettingsClick(float mouse_x, float mouse_y, bool double_cl
         if (screen_ == ScreenMode::artwork && artwork_state_.local_open && hit.kind != K::dialog && hit.kind != K::dropdown_item &&
             hit.kind != K::dialog_save && hit.kind != K::dialog_cancel) { closeLocalArtwork(); return; }
         if (screen_ == ScreenMode::artwork && hit.kind != K::field && artwork_state_.search_focus) { artwork_state_.search_focus = false; InvalidateRect(hwnd_, nullptr, FALSE); }
+        if (screen_ == ScreenMode::plugin_page && plugin_page_.menu_open && hit.kind != K::dropdown && hit.kind != K::dropdown_item && hit.kind != K::cog) {
+            plugin_page_.menu_open = false; InvalidateRect(hwnd_, nullptr, FALSE);
+            if (hit.kind == K::none) return;
+        }
         if (hit.kind == K::none || hit.kind == K::dialog) return;
         if (double_click && hit.kind == K::tile && screen_ == ScreenMode::artwork) { desktopPageActivate(hit, true); return; }
         desktop_sheet_pressed_ = hit;

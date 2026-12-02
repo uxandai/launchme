@@ -191,8 +191,34 @@ int runningDiscovery(const wchar_t* executable, const std::wstring& mapping_name
         for (int i = 0; i < 200 && protected_state != GameActivity::running; ++i) { Sleep(20); protected_state = xbox_watch.read(xodus); }
         if (protected_state != GameActivity::running || xbox_watch.bootstrapping() ||
             readGameActivity(xbox_app) != GameActivity::running ||
+            !hasProtectedGameProcess(xbox_app) ||
             findRunningGames({xbox_app}) != std::vector<size_t>{0} ||
             findRunningGames({xodus}) != std::vector<size_t>{0}) return 175;
+
+        // A Steam game whose registry explicitly says Running=0 must NOT be claimed via bare-name
+        // fallback on an ACCESS_DENIED process (prevents Session 0 / unrelated PPL false positives).
+        Game steam_stopped; steam_stopped.source = GameSource::steam; steam_stopped.app_id = 0xFFFFFFE0u;
+        steam_stopped.install_directory = xbox_dir;
+        if (!registry.report(steam_stopped.app_id, 0, 0)) return 176;
+        if (hasProtectedGameProcess(steam_stopped) || !findRunningGames({steam_stopped}).empty() ||
+            readGameActivity(steam_stopped) == GameActivity::running ||
+            ProcessWatch{}.read(steam_stopped) == GameActivity::running) return 177;
+
+        // Anti-cheat background services (e.g. Tencent ACE SGuard64.exe) and shared runtime helpers
+        // inside a game's folder must NEVER mark the game as running even when OpenProcess is denied.
+        const auto ace_dir = folder / L"AceGame";
+        std::filesystem::create_directories(ace_dir, ec);
+        const auto sguard_exe = ace_dir / L"SGuard64.exe";
+        if (!std::filesystem::copy_file(executable, sguard_exe, std::filesystem::copy_options::overwrite_existing, ec)) return 178;
+        Game ace_game; ace_game.source = GameSource::gog; ace_game.kind = GameKind::store; ace_game.install_directory = ace_dir;
+        Proc sguard_proc;
+        auto sguard_cmd = L"\"" + sguard_exe.wstring() + L"\" --child " + mapping_name;
+        if (!CreateProcessW(sguard_exe.c_str(), sguard_cmd.data(), nullptr, nullptr, FALSE, CREATE_NO_WINDOW, nullptr, nullptr, &si, &sguard_proc.pi)) return 179;
+        if (!SetKernelObjectSecurity(sguard_proc.pi.hProcess, DACL_SECURITY_INFORMATION, &descriptor)) return 180;
+        Sleep(40);
+        if (hasProtectedGameProcess(ace_game) || !findRunningGames({ace_game}).empty() ||
+            readGameActivity(ace_game) == GameActivity::running ||
+            ProcessWatch{}.read(ace_game) == GameActivity::running) return 181;
     }
     return 0;
 }

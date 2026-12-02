@@ -89,6 +89,7 @@ void Launcher::receivePluginDownloads(const std::string& owner, const json::Valu
     if (previous != plugin_downloads_.end()) for (const auto& task : next) {
         const auto old = std::find_if(previous->second.begin(), previous->second.end(), [&](const auto& d) { return d.id == task.id; });
         if (task.phase == "done" && old != previous->second.end() && old->phase != "done") {
+            if (task.register_game) registerPluginGame(*task.register_game, false);
             const auto game = pluginDownloadGame(owner, task);
             downloadFinished(task.title, &game);
         }
@@ -311,6 +312,9 @@ void Launcher::pollDownloadArt() {
         }
         std::erase_if(download_announced_, [&](const auto& entry) { return now - entry.second >= download_announce_quiet_ms; });
         for (const auto& notice : notifications_) if (!notice.art_key.empty()) wanted.insert(notice.art_key);
+        if (screen_ == ScreenMode::plugin_page || (friends_open_ && plugin_drawer_active_)) {
+            for (const auto& game : plugin_page_games_) if (isGame(game)) wanted.insert(downloadArtTarget(game).key());
+        }
         std::erase_if(download_art_queue_, [&](const auto& entry) { return !wanted.contains(entry.first); });
         std::erase_if(download_art_retry_at_, [&](const auto& entry) { return !wanted.contains(entry.first); });
     }

@@ -102,6 +102,9 @@ void Launcher::onCover(std::unique_ptr<CoverMessage> cover) {
             const auto [first, end] = coverflow_layout::Layout{view.width, view.height, libraryView(), libraryPresentation().coverflow_cd}.visibleRange(cards_.size(), selected_);
             for (size_t i = first; i < end; ++i) if (gameKey(cards_[i].game) == cover->key) bindLibraryPoster(i, true);
         }
+        if (desktop_mode_ && screen_ == ScreenMode::store && cover->kind == CoverMessage::Kind::landscape) {
+            for (size_t i = 0; i < cards_.size(); ++i) if (gameKey(cards_[i].game) == cover->key) bindLibraryLandscape(i, true);
+        }
         if (((libraryLandscape() || libraryGridLandscape()) && cover->kind == CoverMessage::Kind::landscape) ||
             (libraryGridPosters() && cover->kind == CoverMessage::Kind::poster)) {
             const auto view = renderer_.viewport();
@@ -494,8 +497,8 @@ void Launcher::requestVisibleArt() {
         bindLibraryPoster(selected_);
         release(selected_, selected_ + 1); // The right-hand list has titles only.
     } else if (desktop_mode_ && screen_ == ScreenMode::store) {
-        // Sklep's page: a search's results, each as a poster (its cover meanwhile).
-        for (size_t i = 0; i < cards_.size(); ++i) { cover(i); bindLibraryPoster(i); }
+        // Sklep's page: horizontal 16:9 capsules matching TV Stooler and all Store plugin tabs.
+        for (size_t i = 0; i < cards_.size(); ++i) { cover(i); bindLibraryLandscape(i); }
     } else if (gridScreen(screen_)) {
         const auto view = renderer_.viewport();
         const auto [first, end] = library_layout::visibleRange(libraryView(), cards_.size(), view.width, view.height, grid_scroll_, libraryPresentation());

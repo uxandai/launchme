@@ -63,8 +63,20 @@ void Launcher::showPluginPage(const std::string& owner, plugin_ui::Page page, bo
             });
             if (found != public_library_.end()) game = *found;
             // Unknown/private keys never grant a plugin access to artwork or games.
+        } else if (row.download_id.empty() && !row.artwork_name.empty()) {
+            game.kind = GameKind::store; game.source = GameSource::custom; game.installed = false;
+            game.source_id = "plugin-art:" + owner + ':' + text_encoding::utf8(row.artwork_name);
+            game.name = row.artwork_name; game.platform = row.platform;
+            download_art::Target target;
+            target.name = row.artwork_name; target.platform = row.platform;
+            target.pc = row.platform.empty() || download_art::pcPlatform(row.platform);
+            download_art_targets_[gameKey(game)] = std::move(target);
         }
         games.push_back(std::move(game));
+    }
+    if (!drawer && !page.dialog) {
+        if (const auto* owner_plugin = plugins_.find(owner)) page.has_settings = !owner_plugin->manifest.settings.empty() && !page.subpage();
+        if (keep && plugin_page_.search_open) page.search_open = true;
     }
     if (drawer) page.asDrawer();
     else if (!keep) { desktopLeaveLibrary(); rememberPlace(); closeFriends(); }
@@ -75,7 +87,7 @@ void Launcher::showPluginPage(const std::string& owner, plugin_ui::Page page, bo
     plugin_page_refresh_at_ = plugin_page_.refresh ? GetTickCount64() + plugin_page_.refresh * 1000ull : 0;
     {
         const auto view = drawerViewport();
-        const plugin_ui::Layout layout{drawer ? friends_layout::drawer_width : view.width, view.height, drawer, plugin_page_.dialog};
+        const plugin_ui::Layout layout{drawer ? friends_layout::drawer_width : view.width, view.height, drawer, plugin_page_.dialog, plugin_page_.showSearchBar()};
         plugin_page_.scroll = std::clamp(plugin_page_.scroll, 0.0f, layout.maxScroll(plugin_page_));
     }
     if (drawer) {
@@ -83,7 +95,7 @@ void Launcher::showPluginPage(const std::string& owner, plugin_ui::Page page, bo
         if (game_overlay_) game_overlay_->renderer().resetPluginThumbnails(plugin_page_.rows.size());
         renderer_.resetPluginThumbnails(plugin_page_.rows.size()); requestPluginPageArt();
     } else {
-        screen_ = ScreenMode::plugin_page; rebuildCards(false);
+        screen_ = ScreenMode::plugin_page; rebuildCards(true);
         selected_ = static_cast<size_t>(std::max(0, plugin_page_.focus));
         requestPluginPageArt();
     }
@@ -143,7 +155,7 @@ void Launcher::openStores() {
 bool Launcher::storeTabsShown() const {
     if (!stores_open_ || friends_open_ || !storeTabCount()) return false;
     if (screen_ == ScreenMode::store) return true;
-    return screen_ == ScreenMode::plugin_page && !plugin_drawer_active_ && !plugin_page_.dialog;
+    return screen_ == ScreenMode::plugin_page && !plugin_drawer_active_ && !plugin_page_.dialog && !plugin_page_.subpage();
 }
 int Launcher::storeTabIndex() const { return std::clamp(store_tab_, 0, std::max(0, storeTabCount() - 1)); }
 void Launcher::switchStoreTab(int amount) {
@@ -175,13 +187,35 @@ bool Launcher::storeTabClick(float x, float y) {
 }
 void Launcher::pluginPageMove(int direction) {
     if (!direction) return;
+    if (plugin_page_.menu_open && plugin_page_.hasFilters()) {
+        const auto& grp = plugin_page_.filter_groups[static_cast<size_t>(std::clamp(plugin_page_.menu_group, 0, static_cast<int>(plugin_page_.filter_groups.size()) - 1))];
+        const int count = static_cast<int>(grp.items.size());
+        if (count > 0) {
+            int next = plugin_page_.menu_row;
+            for (int step = 0; step < count; ++step) {
+                next = (next + (direction < 0 ? count - 1 : 1)) % count;
+                if (grp.items[static_cast<size_t>(next)].enabled) break;
+            }
+            plugin_page_.menu_row = next;
+            audio_.navigate();
+            InvalidateRect(hwnd_, nullptr, FALSE);
+        }
+        return;
+    }
+    if (plugin_page_.focus < 0 && direction > 0) {
+        plugin_page_.focus = plugin_page_.next(1);
+        if (!plugin_drawer_active_ && plugin_page_.focus >= 0) selected_ = static_cast<size_t>(plugin_page_.focus);
+        audio_.navigate();
+        InvalidateRect(hwnd_, nullptr, FALSE);
+        return;
+    }
     const int next = plugin_page_.tiled ? plugin_page_.step(0, direction) : plugin_page_.next(direction < 0 ? -1 : 1);
     if (next == plugin_page_.focus) { navigationBoundary(); return; }
     plugin_page_.focus = next;
     if (desktopStorePage()) desktop_sheet_keyboard_ = true; // Its focus ring shows from the first key.
     if (!plugin_drawer_active_) selected_ = static_cast<size_t>(std::max(0, next));
     const auto view = drawerViewport();
-    const plugin_ui::Layout layout{plugin_drawer_active_ ? friends_layout::drawer_width : view.width, view.height, plugin_drawer_active_, plugin_page_.dialog};
+    const plugin_ui::Layout layout{plugin_drawer_active_ ? friends_layout::drawer_width : view.width, view.height, plugin_drawer_active_, plugin_page_.dialog, plugin_page_.showSearchBar()};
     if (next >= 0) {
         const auto& row = plugin_page_.rows[next];
         if (row.top < plugin_page_.scroll) plugin_page_.scroll = row.top;
@@ -200,15 +234,46 @@ void Launcher::pluginPageCommand(const std::string& command, const std::wstring*
     action.item.id = plugin_page_action_; action.item.command = command;
     pluginAction(action, plugin_page_game_, false, query);
 }
-// Left and right on a grid page (the Stores' built-in tabs): the tile beside, or the back button.
+// Left and right on a grid page (or across the top bar buttons / multi-column filter menu).
 void Launcher::pluginPageSide(int direction) {
+    if (plugin_page_.menu_open && plugin_page_.hasFilters()) {
+        const int cols = static_cast<int>(std::min<size_t>(plugin_page_.filter_groups.size(), 2));
+        if (cols > 1) {
+            const int next_g = std::clamp(plugin_page_.menu_group + (direction > 0 ? 1 : -1), 0, cols - 1);
+            if (next_g != plugin_page_.menu_group) {
+                plugin_page_.menu_group = next_g;
+                const int max_r = std::max(0, static_cast<int>(plugin_page_.filter_groups[static_cast<size_t>(next_g)].items.size()) - 1);
+                plugin_page_.menu_row = std::clamp(plugin_page_.menu_row, 0, max_r);
+                audio_.navigate();
+                InvalidateRect(hwnd_, nullptr, FALSE);
+                return;
+            }
+        }
+        navigationBoundary();
+        return;
+    }
+    if (!plugin_drawer_active_ && !plugin_page_.dialog && plugin_page_.focus < 0) {
+        const auto bars = plugin_page_.barButtons();
+        if (bars.size() == 1 && bars[0] == plugin_ui::focus_back && direction > 0) {
+            pluginPageMove(1);
+            return;
+        }
+        const auto it = std::find(bars.begin(), bars.end(), plugin_page_.focus);
+        const int idx = it == bars.end() ? 0 : static_cast<int>(it - bars.begin());
+        const int next_idx = std::clamp(idx + (direction > 0 ? 1 : -1), 0, static_cast<int>(bars.size()) - 1);
+        if (next_idx == idx) { navigationBoundary(); return; }
+        plugin_page_.focus = bars[static_cast<size_t>(next_idx)];
+        audio_.navigate();
+        InvalidateRect(hwnd_, nullptr, FALSE);
+        return;
+    }
     const int next = plugin_page_.step(direction, 0);
     if (next == plugin_page_.focus) { navigationBoundary(); return; }
     plugin_page_.focus = next;
     if (desktopStorePage()) desktop_sheet_keyboard_ = true;
     if (next >= 0) selected_ = static_cast<size_t>(next);
     const auto view = drawerViewport();
-    const plugin_ui::Layout layout{view.width, view.height, false, plugin_page_.dialog};
+    const plugin_ui::Layout layout{view.width, view.height, false, plugin_page_.dialog, plugin_page_.showSearchBar()};
     if (next >= 0) {
         const auto& row = plugin_page_.rows[static_cast<size_t>(next)];
         if (row.top < plugin_page_.scroll) plugin_page_.scroll = row.top;
@@ -218,6 +283,47 @@ void Launcher::pluginPageSide(int direction) {
     audio_.navigate(); InvalidateRect(hwnd_, nullptr, FALSE);
 }
 void Launcher::pluginPageAccept() {
+    if (plugin_page_.menu_open) {
+        if (plugin_page_.menu_group >= 0 && plugin_page_.menu_group < static_cast<int>(plugin_page_.filter_groups.size())) {
+            const auto& grp = plugin_page_.filter_groups[static_cast<size_t>(plugin_page_.menu_group)];
+            if (plugin_page_.menu_row >= 0 && plugin_page_.menu_row < static_cast<int>(grp.items.size())) {
+                const auto cmd = grp.items[static_cast<size_t>(plugin_page_.menu_row)].command;
+                plugin_page_.menu_open = false;
+                if (!cmd.empty()) pluginPageCommand(cmd);
+            } else plugin_page_.menu_open = false;
+        } else plugin_page_.menu_open = false;
+        InvalidateRect(hwnd_, nullptr, FALSE);
+        return;
+    }
+    if (plugin_page_.focus == plugin_ui::focus_filters && plugin_page_.hasFilters()) {
+        plugin_page_.menu_open = true;
+        plugin_page_.menu_group = 0;
+        plugin_page_.menu_row = 0;
+        audio_.navigate();
+        InvalidateRect(hwnd_, nullptr, FALSE);
+        return;
+    }
+    if (plugin_page_.focus == plugin_ui::focus_search_btn && plugin_page_.hasSearch()) {
+        plugin_page_.search_open = !plugin_page_.search_open || !plugin_page_.query.empty();
+        if (plugin_page_.search_open) plugin_page_.focus = 0;
+        audio_.navigate();
+        InvalidateRect(hwnd_, nullptr, FALSE);
+        return;
+    }
+    if (plugin_page_.focus == plugin_ui::focus_refresh && plugin_page_.hasRefresh()) {
+        audio_.context();
+        plugin_page_.loading = true;
+        const auto* owner = plugins_.find(plugin_page_.plugin);
+        showNotification(NotificationKind::launch, owner ? owner->manifest.name.localized() : plugin_page_.title, tr(L"Odświeżanie sklepu…"));
+        pluginPageCommand(plugin_page_.refresh_command);
+        InvalidateRect(hwnd_, nullptr, FALSE);
+        return;
+    }
+    if (plugin_page_.focus == plugin_ui::focus_settings && plugin_page_.has_settings) {
+        audio_.context();
+        openPluginSettings(plugin_page_.plugin);
+        return;
+    }
     if (plugin_page_.focus < 0) { if (plugin_drawer_active_) friendsBack(); else back(); return; }
     if (storeHubPage()) { storeHubAccept(); return; }
     const auto* owner = plugins_.find(plugin_page_.plugin);
@@ -229,12 +335,26 @@ void Launcher::pluginPageAccept() {
     if (!row.uri.empty() && execute_(hwnd_, GameAction{row.uri}) <= 32)
         showNotification(NotificationKind::error, tr(L"Nie można wykonać akcji pluginu"), owner->manifest.name.localized());
 }
-// Esc/B, Back and Backspace in an empty search field: one level up when the page names a command.
+// Esc/B, Back and Backspace in an empty search field: closes filter dropdown, folds empty search, or goes one level up.
 bool Launcher::pluginPageBack() {
     const bool shown = plugin_drawer_active_ ? friends_open_ : screen_ == ScreenMode::plugin_page && !friends_open_;
-    if (shown && storeHubPage() && plugin_page_.dialog) { openStoreHub(0); audio_.navigate(); return true; } // The question closes onto its tab.
+    if (shown && plugin_page_.menu_open) {
+        plugin_page_.menu_open = false;
+        audio_.navigate();
+        InvalidateRect(hwnd_, nullptr, FALSE);
+        return true;
+    }
+    if (shown && !plugin_drawer_active_ && !plugin_page_.dialog && plugin_page_.search_open && plugin_page_.query.empty()) {
+        plugin_page_.search_open = false;
+        if (plugin_page_.focus == 0) plugin_page_.focus = plugin_page_.next(1);
+        closeKeyboard();
+        audio_.navigate();
+        InvalidateRect(hwnd_, nullptr, FALSE);
+        return true;
+    }
+    if (shown && storeHubPage() && plugin_page_.dialog) { openStoreHub(0); audio_.navigate(); return true; }
     if (!shown || plugin_page_.back_command.empty()) return false;
-    if (plugin_command_pending_) { ++plugin_command_generation_; plugin_command_pending_ = false; } // Leaving drops its answer.
+    if (plugin_command_pending_) { ++plugin_command_generation_; plugin_command_pending_ = false; }
     closeKeyboard();
     pluginPageCommand(plugin_page_.back_command);
     audio_.navigate();
@@ -273,20 +393,92 @@ bool Launcher::refreshPluginPage(bool background) {
 }
 void Launcher::pluginPageClick(float x, float y) {
     const auto view = drawerViewport();
-    const plugin_ui::Layout layout{plugin_drawer_active_ ? friends_layout::drawer_width : view.width, view.height, plugin_drawer_active_, plugin_page_.dialog};
-    if (layout.back(x, y)) { if (plugin_drawer_active_) friendsBack(); else back(); return; }
+    const plugin_ui::Layout layout{plugin_drawer_active_ ? friends_layout::drawer_width : view.width, view.height, plugin_drawer_active_, plugin_page_.dialog, plugin_page_.showSearchBar()};
+    if (plugin_page_.menu_open) {
+        int mg = 0, mr = 0;
+        if (layout.filterMenuHit(plugin_page_, x, y, mg, mr)) {
+            plugin_page_.menu_group = mg;
+            plugin_page_.menu_row = mr;
+            pluginPageAccept();
+            return;
+        }
+        plugin_page_.menu_open = false;
+        if (layout.hitTopBar(plugin_page_, x, y) == plugin_ui::focus_filters) { InvalidateRect(hwnd_, nullptr, FALSE); return; }
+        InvalidateRect(hwnd_, nullptr, FALSE);
+        return;
+    }
+    const int bar = layout.hitTopBar(plugin_page_, x, y);
+    if (bar == plugin_ui::focus_back) { if (plugin_drawer_active_) friendsBack(); else back(); return; }
+    if (bar == plugin_ui::focus_filters) {
+        plugin_page_.focus = plugin_ui::focus_filters;
+        plugin_page_.menu_open = true;
+        plugin_page_.menu_group = 0;
+        plugin_page_.menu_row = 0;
+        audio_.navigate();
+        InvalidateRect(hwnd_, nullptr, FALSE);
+        return;
+    }
+    if (bar == plugin_ui::focus_search_btn) {
+        plugin_page_.search_open = !plugin_page_.search_open || !plugin_page_.query.empty();
+        plugin_page_.focus = plugin_page_.search_open ? 0 : plugin_page_.next(1);
+        audio_.navigate();
+        InvalidateRect(hwnd_, nullptr, FALSE);
+        return;
+    }
+    if (bar == plugin_ui::focus_refresh && plugin_page_.hasRefresh()) {
+        audio_.context();
+        plugin_page_.loading = true;
+        const auto* owner = plugins_.find(plugin_page_.plugin);
+        showNotification(NotificationKind::launch, owner ? owner->manifest.name.localized() : plugin_page_.title, tr(L"Odświeżanie sklepu…"));
+        pluginPageCommand(plugin_page_.refresh_command);
+        InvalidateRect(hwnd_, nullptr, FALSE);
+        return;
+    }
+    if (bar == plugin_ui::focus_settings && plugin_page_.has_settings) {
+        audio_.context();
+        openPluginSettings(plugin_page_.plugin);
+        return;
+    }
     if (storeTabClick(x, y)) return;
+    if (layout.framed() && plugin_page_.showSearchBar() && !plugin_page_.query.empty() && layout.fieldClear().contains(x, y)) {
+        plugin_page_.query.clear();
+        plugin_page_.focus = 0;
+        const std::wstring empty_q;
+        pluginPageCommand(plugin_page_.rows.front().command, &empty_q);
+        InvalidateRect(hwnd_, nullptr, FALSE);
+        return;
+    }
     const auto hit = layout.hit(plugin_page_, x, y);
     if (hit >= 0) {
         const bool field = plugin_page_.rows[hit].input;
         plugin_page_.focus = hit;
         if (!plugin_drawer_active_) selected_ = static_cast<size_t>(hit);
-        if (!field) pluginPageAccept(); // A click puts the caret in the search field; Enter searches.
+        if (!field) pluginPageAccept();
         InvalidateRect(hwnd_, nullptr, FALSE);
     }
 }
 void Launcher::requestPluginPageArt() {
-    if (plugin_page_.tiled) { requestStoreHubArt(); return; }
+    if (plugin_page_.tiled) {
+        requestStoreHubArt();
+        if (plugin_drawer_active_) return;
+        const auto view = drawerViewport();
+        const plugin_ui::Layout layout{view.width, view.height, false, plugin_page_.dialog};
+        for (size_t i = 0; i < plugin_page_games_.size() && i < plugin_page_.rows.size(); ++i) {
+            const auto& row = plugin_page_.rows[i];
+            if (!row.tile || !row.image.empty() || row.artwork_name.empty() || !isGame(plugin_page_games_[i])) continue;
+            const auto tile = layout.tile(plugin_page_, i);
+            const bool visible = tile.bottom >= layout.top - 120 && tile.top <= layout.bottom() + 120;
+            if (!visible) continue;
+            const auto& game = plugin_page_games_[i];
+            const auto key = downloadArtTarget(game).key();
+            requestDownloadArt(game);
+            if (const auto* art = art_.find(key); art && art->cover && i < cards_.size() && !renderer_.hasCover(i)) {
+                renderer_.setCover(i, art->cover, art->focus, 400);
+                cards_[i].cover_opacity = 1;
+            }
+        }
+        return;
+    }
     const auto view = drawerViewport();
     const plugin_ui::Layout layout{plugin_drawer_active_ ? friends_layout::drawer_width : view.width, view.height, plugin_drawer_active_, plugin_page_.dialog};
     for (size_t i = 0; i < plugin_page_games_.size() && i < plugin_page_.rows.size(); ++i) {

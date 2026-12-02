@@ -151,6 +151,22 @@ int LauncherUiTest::updates(HWND window) {
     // Cancel leaves the update idle and the games running.
     app.exitPromptAccept();
     if (app.exit_prompt_ || app.update_.phase != Phase::idle || app.blockingGames().size() != 2) return 9231;
+    // A phantom/stale running session with no live process (neither readable nor protected anti-cheat)
+    // must be cleared on Play (switchToGame returns false) and on Close (unblocking the update).
+    {
+        Game phantom_play{9203, L"Phantom play fixture"};
+        Game phantom_close{9204, L"Phantom close fixture"};
+        Launcher stale; stale.hwnd_ = window; stale.execute_ = fakeExecute;
+        stale.quick_resume_.find = [](const Game&) { return std::vector<GameProcess>{}; };
+        stale.quick_resume_.protected_alive = [](const Game&) { return false; };
+        stale.game_sessions_.try_emplace(gameKey(phantom_play), 0).first->second.observe(GameActivity::running, 1);
+        stale.trackSession(gameKey(phantom_play), phantom_play, {});
+        stale.game_sessions_.try_emplace(gameKey(phantom_close), 0).first->second.observe(GameActivity::running, 1);
+        stale.trackSession(gameKey(phantom_close), phantom_close, {});
+        if (stale.switchToGame(phantom_play) || stale.game_sessions_.contains(gameKey(phantom_play))) return 9233;
+        stale.closeGame(phantom_close);
+        if (stale.game_sessions_.contains(gameKey(phantom_close)) || !stale.blockingGames().empty()) return 9234;
+    }
     // "Close all & continue": closes every blocking process and starts the update immediately.
     int closed_batches = 0;
     app.quick_resume_.find = [](const Game&) { return std::vector<GameProcess>{{4242, 1}}; };

@@ -196,6 +196,16 @@ void Launcher::click(float mouse_x, float mouse_y, bool double_click) {
         return;
     }
     if (gridScreen(screen_) && gridBackHit(x, y)) { back(); return; }
+    if (screen_ == ScreenMode::store && !catalog_plugin_.empty()) {
+        const auto view = renderer_.viewport();
+        if (plugin_ui::Layout::storeSettingsBox(view.width).contains(x, y)) { audio_.context(); openPluginSettings(catalog_plugin_); return; }
+        const plugin_ui::Layout frame{view.width, view.height, false, false, 1.0f};
+        if (!search_query_.empty() && frame.fieldClear().contains(x, y)) {
+            search_query_.clear(); search_after_ = 0; searchStore();
+            InvalidateRect(hwnd_, nullptr, FALSE);
+            return;
+        }
+    }
     if (!menu_open_ && libraryClick(x, y, double_click)) return;
     if (achievementsOpen()) { if (!double_click) achievementsClick(x, y); return; }
     if (psfiveClick(x, y, double_click)) return; // PSfive "Graj" / "…".
@@ -375,8 +385,12 @@ bool Launcher::hoverButton(float mouse_x, float mouse_y) const {
             homeTabIndex() + *offset >= 0 && homeTabIndex() + *offset < static_cast<int>(homeTabs().size())) return true;
     }
     if (screen_ == ScreenMode::plugin_page && !friends_open_) {
-        const plugin_ui::Layout layout{view.width, view.height, false, plugin_page_.dialog};
-        return layout.back(x, y) || layout.hit(plugin_page_, x, y) >= 0;
+        const plugin_ui::Layout layout{view.width, view.height, false, plugin_page_.dialog, plugin_page_.showSearchBar()};
+        if (plugin_page_.menu_open) {
+            int mg = 0, mr = 0;
+            return layout.filterMenuHit(plugin_page_, x, y, mg, mr) || layout.hitTopBar(plugin_page_, x, y) != -2;
+        }
+        return layout.hitTopBar(plugin_page_, x, y) != -2 || layout.hit(plugin_page_, x, y) >= 0;
     }
     if (downloadsOpen() && !friends_open_) return downloadsHover(x, y);
     if (cropOpen()) {
@@ -453,6 +467,7 @@ bool Launcher::hoverButton(float mouse_x, float mouse_y) const {
         return category_menu::hit(y, view.height, categories_.size(), category_menu_scroll_) >= 0;
     }
     if (gridScreen(screen_) && gridBackHit(x, y) && !(libraryControls() && library_controls_.open())) return true;
+    if (screen_ == ScreenMode::store && !catalog_plugin_.empty() && plugin_ui::Layout::storeSettingsBox(view.width).contains(x, y)) return true;
     if (libraryControls()) {
         const library_ui::Layout layout{view.width};
         if (library_controls_.panel == library_ui::Panel::filters) return layout.hitChoice(x, y) >= 0;

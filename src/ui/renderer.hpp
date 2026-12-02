@@ -698,11 +698,12 @@ private:
     void drawGrid();
     void drawCollectionBand(); // Siatka's collection tiles above the games (src/ui/collection_band_renderer.cpp).
     void drawPluginPage(float left = 0, bool drawer = false);
-    void drawStoreField(float left, float top, float right, float bottom, const std::wstring& query, const std::wstring& placeholder, bool typing, size_t caret);
+    void drawStoreField(float left, float top, float right, float bottom, const std::wstring& query, const std::wstring& placeholder, bool typing, size_t caret, float alpha = 1.0f);
+    void drawFilterGlyph(D2D1_RECT_F box, D2D1_COLOR_F ink);
     // A grid page's tile (the Stores' built-in tabs): its 16:9 picture (or mark on its colour) in `picture`, the
     // badge in its corner and the two caption lines below, in the given fonts.
     void drawStoreTile(const plugin_ui::Row& row, size_t index, D2D1_RECT_F picture, bool focused, bool hovered, IDWriteTextFormat* word_font,
-                       IDWriteTextFormat* title_font, IDWriteTextFormat* note_font, float caption);
+                       IDWriteTextFormat* title_font, IDWriteTextFormat* note_font, float caption, bool draw_ring = true);
     void drawDownloads(); // Pobierania (src/ui/downloads_renderer.cpp).
     void drawGlance();
     void drawScreenshots();
@@ -1358,6 +1359,38 @@ private:
     // The gliding focus frame of card rows: TV settings' companions, desktop settings', the picker,
     // the TV layouts in Settings, the controller tiles (Settings → Kontrolery and the Kontrolery screen).
     std::array<SpringBox, 5> companion_card_focus_;
+    std::unordered_map<uint64_t, Spring> store_tile_springs_;
+    std::unordered_map<uint64_t, float> store_tile_at_;
+    SpringBox store_bar_glide_;
+    float store_bar_at_ = 0;
+    bool store_bar_init_ = false;
+    SpringBox store_focus_ring_;
+    float store_focus_at_ = 0;
+    bool store_focus_init_ = false;
+    std::string store_focus_owner_;
+    std::wstring store_focus_title_;
+    SpringBox store_menu_glide_;
+    float store_menu_at_ = 0;
+    bool store_menu_init_ = false;
+    std::unordered_map<uint64_t, Spring> screenshot_tile_springs_;
+    std::unordered_map<uint64_t, float> screenshot_tile_at_;
+    SpringBox screenshot_focus_ring_;
+    float screenshot_focus_at_ = 0;
+    bool screenshot_focus_init_ = false;
+    SpringBox screenshot_bar_glide_;
+    float screenshot_bar_at_ = 0;
+    bool screenshot_bar_init_ = false;
+    SpringBox screenshot_drop_glide_;
+    float screenshot_drop_at_ = 0;
+    bool screenshot_drop_init_ = false;
+    float store_search_progress_ = 0;
+    float store_search_at_ = 0;
+    std::string store_search_owner_;
+    float plugin_scroll_smooth_ = 0;
+    float plugin_scroll_at_ = 0;
+    bool plugin_scroll_init_ = false;
+    std::string plugin_scroll_owner_;
+    std::wstring plugin_scroll_title_;
     std::array<float, 5> companion_card_frame_{-1, -1, -1, -1, -1};
     // Settings → Asystent: the cards' slider gliding to its first card (fractional), and when it last moved.
     float companion_strip_first_ = 0, companion_strip_time_ = -1;

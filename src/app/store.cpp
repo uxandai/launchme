@@ -79,7 +79,7 @@ void Launcher::openStore() {
     store_status_.clear();
     grid_scroll_ = 0;
     closeQuick();
-    rebuildCards(false);
+    rebuildCards(true);
 }
 
 void Launcher::searchStore() {

@@ -424,9 +424,9 @@ Result parseResult(uint64_t account, const std::vector<Change>& changes, std::st
     return out;
 }
 #ifdef _WIN32
-Result exchange(const std::filesystem::path& root, uint64_t account, const std::vector<Change>& changes) {
-    Result failed; failed.account = account; failed.error = "unavailable";
-    if (!root.is_absolute() || account <= 76561197960265728ULL || changes.size() > 16) return failed;
+Evaluation evaluate(const std::filesystem::path& root, const std::string& expression) {
+    Evaluation failed; failed.error = "unavailable";
+    if (!root.is_absolute() || expression.empty() || expression.size() > max_reply / 2) return failed;
     const auto family = steamEndpointFamily(root);
     if (family == EndpointFamily::none) return failed;
     Handle session(WinHttpOpen(L"Launchme Steam library sync", WINHTTP_ACCESS_TYPE_NO_PROXY, nullptr, nullptr, 0));
@@ -450,7 +450,7 @@ Result exchange(const std::filesystem::path& root, uint64_t account, const std::
     Handle socket(WinHttpWebSocketCompleteUpgrade(request.value, 0));
     if (!socket.value) return failed;
     DWORD timeout = 10000; WinHttpSetOption(socket.value, WINHTTP_OPTION_RECEIVE_TIMEOUT, &timeout, sizeof(timeout));
-    const auto payload = "{\"id\":1,\"method\":\"Runtime.evaluate\",\"params\":{\"expression\":" + quote(requestExpression(account, changes)) +
+    const auto payload = "{\"id\":1,\"method\":\"Runtime.evaluate\",\"params\":{\"expression\":" + quote(expression) +
         ",\"returnByValue\":true,\"awaitPromise\":true,\"timeout\":9000}}";
     if (payload.size() > max_reply || WinHttpWebSocketSend(socket.value, WINHTTP_WEB_SOCKET_UTF8_MESSAGE_BUFFER_TYPE,
         const_cast<char*>(payload.data()), static_cast<DWORD>(payload.size())) != NO_ERROR) return failed;
@@ -472,14 +472,19 @@ Result exchange(const std::filesystem::path& root, uint64_t account, const std::
             // The bridge result is embedded JSON. Locate it by asking the expression to return JSON text instead.
             if (body->type != json::Value::Type::string) { failed.error = "invalid-reply"; return failed; }
             WinHttpWebSocketClose(socket.value, WINHTTP_WEB_SOCKET_SUCCESS_CLOSE_STATUS, nullptr, 0);
-            return parseResult(account, changes, body->text);
+            return {body->text, {}};
         }
         message.clear();
     }
     return failed;
 }
-// Steam's per-game Proton settings are Linux's only; Windows keeps the collections' own exchange.
-Evaluation evaluate(const std::filesystem::path&, const std::string&) { return {{}, "unavailable"}; }
+Result exchange(const std::filesystem::path& root, uint64_t account, const std::vector<Change>& changes) {
+    Result failed; failed.account = account; failed.error = "unavailable";
+    if (account <= 76561197960265728ULL || changes.size() > 16) return failed;
+    const auto reply = evaluate(root, requestExpression(account, changes));
+    if (!reply.error.empty()) { failed.error = reply.error; return failed; }
+    return parseResult(account, changes, reply.value);
+}
 bool endpoint(const std::filesystem::path& root) { return root.is_absolute() && steamEndpoint(root); }
 #else
 Evaluation evaluate(const std::filesystem::path& root, const std::string& expression) {
@@ -533,4 +538,80 @@ Result exchange(const std::filesystem::path& root, uint64_t account, const std::
     return parseResult(account, changes, reply.value);
 }
 #endif
+
+bool installApp(const std::filesystem::path& root, uint32_t app_id, const std::filesystem::path& library) {
+    if (!app_id || root.empty() || library.empty() || !endpoint(root)) return false;
+    const auto lib_utf8 = text_encoding::utf8Lenient(library.wstring());
+    std::string expr =
+        "(async () => {"
+        "  try {"
+        "    if (!window.SteamClient || !SteamClient.Installs || !SteamClient.InstallFolder)"
+        "      return JSON.stringify({ok:false,error:'no-api'});"
+        "    const appId = " + std::to_string(app_id) + ";"
+#ifdef _WIN32
+        "    const norm = p => String(p || '').replace(/[\\\\/]+/g, '/').replace(/\\/+$/, '').toLowerCase();"
+#else
+        "    const norm = p => String(p || '').replace(/[\\\\/]+/g, '/').replace(/\\/+$/, '');"
+#endif
+        "    const wanted = norm(" + quote(lib_utf8) + ");"
+        "    const folders = await SteamClient.InstallFolder.GetInstallFolders();"
+        "    const folder = Array.isArray(folders) ? folders.find(f => norm(f && f.strFolderPath) === wanted) : null;"
+        "    if (!folder) return JSON.stringify({ok:false,error:'no-folder'});"
+        "    const targetIdx = folder.nFolderIndex;"
+        "    let done = false, started = false, sub = null, timer = null, settle = null;"
+        "    const result = await new Promise((resolve) => {"
+        "      const finish = (obj) => {"
+        "        if (done) return;"
+        "        done = true;"
+        "        if (timer) clearTimeout(timer);"
+        "        if (settle) clearTimeout(settle);"
+        "        try { if (sub && typeof sub.unregister === 'function') sub.unregister(); } catch {}"
+        "        resolve(obj);"
+        "      };"
+        "      timer = setTimeout(() => {"
+        "        try { SteamClient.Installs.CancelInstall(); } catch {}"
+        "        finish({ok:false,error:'timeout'});"
+        "      }, 7500);"
+        "      sub = SteamClient.Installs.RegisterForShowInstallWizard(async (state) => {"
+        "        try {"
+        "          if (!state || done) return;"
+        "          const st = state.eInstallState;"
+        "          if (st === 7) {"
+        "            if (Array.isArray(state.rgApps) && state.rgApps.length && !state.rgApps.some(a => a && a.nAppID === appId)) return;"
+        "            if (started) return;"
+        "            started = true;"
+        "            let cfg = state;"
+        "            if (cfg.bCanChangeInstallFolder && cfg.iInstallFolder !== targetIdx) {"
+        "              cfg = (await SteamClient.Installs.SetInstallFolder(targetIdx)) || cfg;"
+        "            }"
+        "            if (cfg.nDiskSpaceRequired && cfg.nDiskSpaceAvailable && cfg.nDiskSpaceRequired > cfg.nDiskSpaceAvailable) {"
+        "              try { await SteamClient.Installs.CancelInstall(); } catch {}"
+        "              finish({ok:false,error:'no-space'});"
+        "              return;"
+        "            }"
+        "            await SteamClient.Installs.ContinueInstall();"
+        "            settle = setTimeout(() => finish({ok:true}), 450);"
+        "          } else if (st === 8) {"
+        "            finish({ok:true,eula:true});"
+        "          } else if (st === 9 || st === 14 || (started && st === 0)) {"
+        "            finish({ok:true});"
+        "          } else if (st === 15 || st === 16) {"
+        "            finish({ok:false,error:'state-' + st});"
+        "          }"
+        "        } catch (e) {"
+        "          finish({ok:false,error:String(e)});"
+        "        }"
+        "      });"
+        "      SteamClient.Installs.OpenInstallWizard([appId], '0');"
+        "    });"
+        "    return JSON.stringify(result);"
+        "  } catch (e) {"
+        "    return JSON.stringify({ok:false,error:String(e)});"
+        "  }"
+        "})()";
+    const auto reply = evaluate(root, expr);
+    if (!reply.error.empty()) return false;
+    const auto parsed = json::parse(reply.value, 65536);
+    return parsed && flag(parsed->get("ok"));
+}
 }

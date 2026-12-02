@@ -15,8 +15,15 @@ using namespace render_detail;
 void Renderer::drawGrid() {
     const float width = viewport_.width;
     const bool bookshelf = context_->library_mode == library_view::View::bookshelf;
-    brush(bookshelf ? color(0.008f, 0.009f, 0.012f) : color(0.012f, 0.016f, 0.021f, 0.92f));
-    target_->FillRectangle(D2D1::RectF(0, 0, width, viewport_.height), solid_.Get());
+    const bool store = context_->screen == ScreenMode::store;
+    if (store) {
+        target_->Clear(D2D1::ColorF(0.022f, 0.024f, 0.030f));
+        drawBackground();
+        drawFrostedBackdrop(1);
+    } else {
+        brush(bookshelf ? color(0.008f, 0.009f, 0.012f) : color(0.012f, 0.016f, 0.021f, 0.92f));
+        target_->FillRectangle(D2D1::RectF(0, 0, width, viewport_.height), solid_.Get());
+    }
     if (context_->library_mode == library_view::View::cinematic) {
         drawBackground();
         // Let the artwork show behind the spotlight, then fade to black under the capsules.
@@ -44,17 +51,30 @@ void Renderer::drawGrid() {
             context_->library_mode == library_view::View::list ? 0.18f : context_->library_mode == library_view::View::list_plus ? 0.08f :
             bookshelf ? 0.14f : 0.32f);
     if (context_->library_mode == library_view::View::stage) drawLibraryStageShade();
-    // Siatka (the library and the search results): the focused game's background, faint, under the covers.
-    if (context_->library_mode == library_view::View::grid && !context_->desktop &&
-        (context_->screen == ScreenMode::library || context_->screen == ScreenMode::search)) drawLibraryAmbient(0.14f);
+    // Siatka (the library, global search, and Store): the focused game's background, faint, under the covers.
+    if (!context_->desktop &&
+        (context_->screen == ScreenMode::store ||
+         (context_->library_mode == library_view::View::grid &&
+          (context_->screen == ScreenMode::library || context_->screen == ScreenMode::search)))) drawLibraryAmbient(0.14f);
     beginScreenForeground();
     // Back: a glass circle with the white dot (white with a dark dot while it has the focus; in
     // the library the bar's white pill glides onto it: drawLibraryControls).
-    const bool store = context_->screen == ScreenMode::store;
-    if (store) { // The stores share one frame (plugin_ui::Layout): the same back circle as a plugin page's.
+    if (store) { // Two-band store header matching plugin_page_renderer.cpp 1:1!
         const auto box = plugin_ui::Layout::backBox(viewport_.width);
         const auto r = D2D1::RectF(box.left, box.top, box.right, box.bottom);
         drawBackArrow(r, drawButton(r, context_->grid_back ? 1.0f : 0.0f, 1, false));
+
+        // Band 2: Big bold white Store Title on left + native Settings gear on right
+        const float col_l = plugin_ui::Layout::columnLeft(viewport_.width);
+        const float title_cy = plugin_ui::Layout::header_top + plugin_ui::Layout::header_height * 0.5f;
+        std::wstring store_name = !context_->store_title.empty() ? context_->store_title : std::wstring(tr(L"Sklep"));
+        if (context_->store_title.empty() && context_->store_tab >= 0 && static_cast<size_t>(context_->store_tab) < context_->store_tabs.size())
+            store_name = context_->store_tabs[static_cast<size_t>(context_->store_tab)].title;
+        textLine(store_name, col_l, title_cy, viewport_.width - 2 * col_l - 72.0f, settings_heading_font_.Get(), color(0.97f, 0.97f, 0.97f));
+
+        const auto gb = plugin_ui::Layout::storeSettingsBox(viewport_.width);
+        const auto gear = D2D1::RectF(gb.left, gb.top, gb.right, gb.bottom);
+        desktopGlyph(desktop_ui::glyph::settings, (gear.left + gear.right) * 0.5f, (gear.top + gear.bottom) * 0.5f, 19.0f, drawButton(gear, 0.0f, 1, false));
     } else {
         const auto r = D2D1::RectF(16, 35, 52, 71);
         D2D1_COLOR_F back_ink;
@@ -79,29 +99,34 @@ void Renderer::drawGrid() {
              37 - lift, context_->library_controls ? library_ui::Layout{width}.filters().left - 92 : width - 136, 45,
              category_font_.Get(), color(0.78f, 0.78f, 0.78f, header_alpha));
     if (store) {
-        const plugin_ui::Layout frame{viewport_.width, viewport_.height};
+        const plugin_ui::Layout frame{viewport_.width, viewport_.height, false, false, 1.0f};
         const auto box = frame.field();
-        drawStoreField(box.left, box.top, box.right, box.bottom, context_->search_query, tr(L"Wpisz tytuł gry…"), true, context_->search_caret);
+        drawStoreField(box.left, box.top, box.right, box.bottom, context_->search_query, tr(L"Szukaj tytułu lub AppID…"), !context_->grid_back, context_->search_caret);
     } else if (searching) {
         const auto& query = context_->search_query;
-        if (query.empty())
-            text(store ? tr(L"Szukaj tytułu lub AppID…") : tr(L"Wpisz tytuł gry…"), 66, 99, width - 130, 71, hero_font_.Get(), color(0.53f, 0.53f, 0.53f));
-        else fieldText(query, context_->search_caret, std::sin(elapsed_ * 4.0f) >= 0, 66, 99, width - 130, 71, hero_font_.Get(), color(0.96f, 0.96f, 0.96f));
+        drawStoreField(64, 98, width - 64, 156, query, tr(L"Wpisz tytuł gry…"), !context_->grid_back, context_->search_caret);
     } else {
         if (library && unfold > 0.004f) {
             const auto& query = library->query;
             const bool typing = library->typing();
             const float field_right = library_ui::Layout{width}.field().right;
-            if (query.empty())
-                text(tr(L"Tytuł, gatunek albo tag…"), 66, 99 + (1.0f - unfold) * 14, field_right - 66, 71, hero_font_.Get(), color(0.53f, 0.53f, 0.53f, unfold));
-            else fieldText(query, library->caret(), typing && std::sin(elapsed_ * 4.0f) >= 0, 66, 99 + (1.0f - unfold) * 14, field_right - 66, 71,
-                           hero_font_.Get(), color(0.96f, 0.96f, 0.96f, (typing ? 1.0f : 0.72f) * unfold));
+            const float fy = 98.0f + (1.0f - unfold) * 14.0f;
+            drawStoreField(64, fy, field_right, fy + 56.0f, query, tr(L"Tytuł, gatunek albo tag…"), typing, library->caret(), unfold);
             if (!query.empty() && cards_ && cards_->empty())
                 text(tr(L"Brak wyników. Spróbuj innego tytułu."), 68, 200, width - 136, 34, menu_font_.Get(), color(0.62f, 0.62f, 0.62f, unfold));
         }
     }
     if (store) {
-        text(context_->store_status, plugin_ui::Layout::columnLeft(width), plugin_ui::Layout::status_top, width - 2 * plugin_ui::Layout::columnLeft(width), 28, toast_sub_font_.Get(), D2D1::ColorF(0.65f, 0.65f, 0.65f));
+        const float col_l = plugin_ui::Layout::columnLeft(width);
+        if (cards_ && !cards_->empty()) {
+            // Bold white section heading with right-aligned count — never overlapped by tiles!
+            const std::wstring count_text = std::to_wstring(cards_->size());
+            const float cw = std::ceil(textAdvance(count_text, action_font_.Get())) + 16.0f;
+            textLine(tr(L"Wyniki"), col_l + 2.0f, 250.0f, width - 2 * col_l - cw - 8.0f, category_font_.Get(), color(0.97f, 0.97f, 0.97f));
+            textLine(count_text, width - col_l - cw, 250.0f, cw - 2.0f, action_font_.Get(), color(0.62f, 0.66f, 0.72f), DWRITE_TEXT_ALIGNMENT_TRAILING);
+        } else if (!context_->store_status.empty()) {
+            textLine(context_->store_status, col_l, 290.0f, width - 2 * col_l, menu_font_.Get(), color(0.76f, 0.80f, 0.84f), DWRITE_TEXT_ALIGNMENT_CENTER);
+        }
     }
     drawLibraryTabs();
     if (!context_->library_note.empty() && header_alpha > 0.004f)
@@ -167,7 +192,7 @@ void Renderer::drawGrid() {
         // Under the pinned header (from the search field's foot): the first row's focused tile grows a
         // little and keeps its whole outline.
         if (pinned)
-            target_->PushAxisAlignedClip(D2D1::RectF(0, store ? 188.0f : 174.0f, width, viewport_.height), D2D1_ANTIALIAS_MODE_PER_PRIMITIVE);
+            target_->PushAxisAlignedClip(D2D1::RectF(0, store ? 260.0f : 160.0f, width, viewport_.height), D2D1_ANTIALIAS_MODE_PER_PRIMITIVE);
         drawCollectionBand(); // Siatka's collection tiles above the rows.
         for (size_t i = 0; i < cards_->size(); ++i) {
             if (i == selected_) continue;

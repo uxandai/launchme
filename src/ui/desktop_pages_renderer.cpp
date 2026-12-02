@@ -354,13 +354,46 @@ void Renderer::drawDesktopStorePage() {
     const bool search = !page.dialog && !page.rows.empty() && page.rows.front().input;
     const auto p = sheet.panel();
     const float left = p.left + 24, right = p.right - 24;
-    if (page.dialog) {
+    const bool sub_or_dialog = page.dialog || page.subpage();
+    const std::wstring shown_status = (sub_or_dialog || (!page.hasFilters() && !page.hasSearch())) ? page.status : std::wstring{};
+    if (sub_or_dialog) {
         drawDesktopSheetFrame(sheet, view, page.title, true);
         desktopHot({Kind::back}, sheet.back());
         desktopHot({Kind::close}, sheet.close());
         if (!page.status.empty()) textLine(page.status, left + 2, sheet.header().bottom + 27, right - left - 4, desktop_font_.Get(), palette::muted());
-    } else drawDesktopStoreChrome(sheet, view, page.query, page.query.size(), search ? page.rows.front().title : std::wstring{}, page.status, search);
-    const float top = storePageTop(sheet, search, !page.status.empty());
+    } else drawDesktopStoreChrome(sheet, view, page.query, page.query.size(), search ? page.rows.front().title : std::wstring{}, shown_status, search);
+    float btn_right = sheet.close().left - 8.0f;
+    const float btn_top = sheet.close().top, btn_bottom = sheet.close().bottom;
+    Rect filter_btn{};
+    if (!sub_or_dialog) {
+        if (page.has_settings) {
+            const Rect r{btn_right - 34.0f, btn_top, btn_right, btn_bottom};
+            const bool hv = view.hover == SheetHit{Kind::action, 3};
+            desktopFill(r, 8, gray(1, hv ? 0.10f : 0.04f));
+            desktopGlyph(glyph::settings, (r.left + r.right) * 0.5f, middle(r), 15.0f, gray(hv ? 0.95f : 0.72f));
+            desktopHot({Kind::action, 3}, r);
+            btn_right = r.left - 6.0f;
+        }
+        if (page.hasRefresh()) {
+            const Rect r{btn_right - 34.0f, btn_top, btn_right, btn_bottom};
+            const bool hv = view.hover == SheetHit{Kind::action, 2};
+            desktopFill(r, 8, gray(1, hv ? 0.10f : 0.04f));
+            const float spin_deg = page.loading ? std::fmod(elapsed_ * 300.0f, 360.0f) : 0.0f;
+            if (page.loading) ui_animating_ = true;
+            desktopGlyph(glyph::refresh, (r.left + r.right) * 0.5f, middle(r), 14.0f, page.loading ? uiAccent() : gray(hv ? 0.95f : 0.72f), spin_deg);
+            desktopHot({Kind::action, 2}, r);
+            btn_right = r.left - 6.0f;
+        }
+        if (page.hasFilters()) {
+            filter_btn = Rect{btn_right - 34.0f, btn_top, btn_right, btn_bottom};
+            const bool opt_hv = view.hover == SheetHit{Kind::cog} || page.menu_open;
+            desktopFill(filter_btn, 8, gray(1, page.menu_open ? 0.14f : opt_hv ? 0.09f : 0.04f));
+            if (page.menu_open) desktopStroke(filter_btn, 8, uiAccent(), 1.5f);
+            drawFilterGlyph(box(filter_btn), page.menu_open ? uiAccent() : gray(opt_hv ? 0.94f : 0.72f));
+            desktopHot({Kind::cog}, filter_btn);
+        }
+    }
+    const float top = storePageTop(sheet, search, !shown_status.empty());
     target_->PushAxisAlignedClip(D2D1::RectF(p.left + 1, top - 10, p.right - 1, p.bottom - 1), D2D1_ANTIALIAS_MODE_PER_PRIMITIVE);
     for (size_t i = 0; i < page.rows.size(); ++i) {
         const auto& row = page.rows[i];
@@ -368,7 +401,9 @@ void Renderer::drawDesktopStorePage() {
         const float y = top + row.top - view.scroll, h = row.height();
         if (y + h < top - 10 || y > p.bottom) continue;
         if (row.heading) {
-            textLine(row.title, left + 4, y + h * 0.5f + 6, right - left - 8, desktop_strong_font_.Get(), palette::muted());
+            const float meta_w = row.meta.empty() ? 0.0f : (std::ceil(textAdvance(row.meta, desktop_small_font_.Get())) + 16.0f);
+            textLine(row.title, left + 4, y + h * 0.5f + 6, right - left - 8 - meta_w, desktop_strong_font_.Get(), palette::muted());
+            if (!row.meta.empty()) textLine(row.meta, right - meta_w, y + h * 0.5f + 6, meta_w - 4.0f, desktop_small_font_.Get(), palette::muted(), DWRITE_TEXT_ALIGNMENT_TRAILING);
             continue;
         }
         const SheetHit hit{Kind::tile, static_cast<int>(i)};
@@ -380,12 +415,12 @@ void Renderer::drawDesktopStorePage() {
             if (row.actionable()) desktopHot(hit, {cell.left, cell.top, cell.right, cell.bottom + 52});
             continue;
         }
-        const Rect r{left, y, right, y + h - 6};
+        const Rect r{left, y, right, y + h - 8};
         const bool focused = view.keyboard && page.focus == static_cast<int>(i);
         const float hv = smoothHover(0xD5E0u + static_cast<uint64_t>(i), row.actionable() && view.hover == hit);
-        if (focused || hv > 0.005f) desktopFill(r, 10, gray(1, focused ? 0.10f : 0.06f * hv));
-        if (focused) desktopStroke(r, 10, uiAccent(), 2.0f);
-        float x = left + 14;
+        desktopFill(r, 12, gray(1, focused ? 0.10f : (0.032f + 0.045f * hv)));
+        if (focused) desktopStroke(r, 12, uiAccent(), 2.0f);
+        float x = left + 16;
         if (!row.game_key.empty() || !row.download_id.empty()) {
             const float size = !row.download_id.empty() ? 88.0f : 62.0f, art_top = r.top + ((r.bottom - r.top) - size) * 0.5f;
             const Rect art{x, art_top, x + size, art_top + size};
@@ -393,12 +428,17 @@ void Renderer::drawDesktopStorePage() {
             if (i < covers_.size()) fillImage(covers_[i], box(art), 8, reveal(covers_[i]), false);
             x += size + 16;
         }
-        const auto ink = row.enabled ? palette::text() : gray(0.45f);
+        const float trailing = row.actionable() ? 38.0f : 16.0f;
+        const auto ink = row.enabled ? palette::text() : gray(0.55f);
         if (row.hasSubtitle()) {
-            textLine(row.title, x, middle(r) - 11, right - x - 14, desktop_font_.Get(), ink);
-            textLine(row.subtitle, x, middle(r) + 12, right - x - 14, desktop_small_font_.Get(), palette::muted());
-        } else textLine(row.title, x, middle(r), right - x - 14, desktop_font_.Get(), ink);
-        if (row.actionable()) desktopHot(hit, r);
+            textLine(row.title, x, middle(r) - 11, right - x - trailing, desktop_font_.Get(), ink);
+            textLine(row.subtitle, x, middle(r) + 12, right - x - trailing, desktop_small_font_.Get(), palette::muted());
+        } else textLine(row.title, x, middle(r), right - x - trailing, desktop_font_.Get(), ink);
+        if (row.actionable()) {
+            desktopGlyph(row.uri.empty() ? glyph::chevron_right : glyph::open, right - 18.0f, middle(r), 11.0f,
+                         gray(focused || hv > 0.2f ? 0.90f : 0.50f));
+            desktopHot(hit, r);
+        }
     }
     target_->PopAxisAlignedClip();
     desktop_sheet_height_ = page.total + 12;
@@ -406,6 +446,40 @@ void Renderer::drawDesktopStorePage() {
         const float track = p.bottom - top - 16, thumb = std::max(32.0f, track * track / (track + max_scroll));
         const float ty = top + 8 + (track - thumb) * std::clamp(view.scroll / max_scroll, 0.0f, 1.0f);
         desktopFill({p.right - 9, ty, p.right - 5, ty + thumb}, 2, gray(1, 0.22f));
+    }
+    if (!sub_or_dialog && page.menu_open && page.hasFilters()) {
+        const size_t cols = std::min<size_t>(page.filter_groups.size(), 2);
+        const float col_w = 220.0f, col_gap = 10.0f;
+        size_t max_items = 0;
+        for (size_t c = 0; c < cols; ++c) max_items = std::max(max_items, page.filter_groups[c].items.size());
+        const float mw = static_cast<float>(cols) * col_w + static_cast<float>(cols - 1) * col_gap + 16.0f;
+        const float mh = 16.0f + 28.0f + static_cast<float>(max_items) * 34.0f;
+        const Rect dd{filter_btn.right - mw, filter_btn.bottom + 8.0f, filter_btn.right, filter_btn.bottom + 8.0f + mh};
+        desktopFill(dd, 12, rgb(0.08f, 0.09f, 0.11f));
+        desktopStroke(dd, 12, gray(1, 0.16f), 1.0f);
+        desktopHot({Kind::dropdown}, dd);
+        for (size_t g = 0; g < cols; ++g) {
+            const auto& grp = page.filter_groups[g];
+            const float cx = dd.left + 8.0f + static_cast<float>(g) * (col_w + col_gap);
+            textLine(grp.title, cx + 8.0f, dd.top + 22.0f, col_w - 16.0f, desktop_small_font_.Get(), palette::muted());
+            float cy = dd.top + 36.0f;
+            for (size_t i = 0; i < grp.items.size(); ++i) {
+                const auto& item = grp.items[i];
+                const Rect r{cx, cy + 1.0f, cx + col_w, cy + 33.0f};
+                const SheetHit mhit{Kind::dropdown_item, static_cast<int>(g * 100 + i)};
+                if (view.hover == mhit) desktopFill(r, 8, gray(1, 0.10f));
+                else if (item.checked) desktopFill(r, 8, gray(1, 0.05f));
+                textLine(item.title, r.left + 10.0f, middle(r), (r.right - r.left) - (item.checked ? 32.0f : 18.0f),
+                         desktop_font_.Get(), item.enabled ? palette::text() : gray(0.45f));
+                if (item.checked) {
+                    const float kx = r.right - 16.0f, ky = middle(r);
+                    line(kx - 4.5f, ky + 0.5f, kx - 1.5f, ky + 3.5f, uiAccent(), 1.8f);
+                    line(kx - 1.5f, ky + 3.5f, kx + 4.5f, ky - 3.5f, uiAccent(), 1.8f);
+                }
+                if (item.enabled) desktopHot(mhit, r);
+                cy += 34.0f;
+            }
+        }
     }
 }
 
@@ -423,8 +497,6 @@ void Renderer::drawDesktopStore() {
     const auto hovered = [&](SheetHit hit) {
         return smoothHover(0xD5A00u + static_cast<uint64_t>(hit.index + 16), view.hover == hit);
     };
-    const float left = p.left + 24, right = p.right - 24;
-    (void)right;
     const auto grid = storeGrid(sheet);
     target_->PushAxisAlignedClip(D2D1::RectF(p.left + 1, grid.top - 10, p.right - 1, p.bottom - 1), D2D1_ANTIALIAS_MODE_PER_PRIMITIVE);
     if (!count) {
@@ -468,12 +540,7 @@ void Renderer::drawDesktopStore() {
         Cover* art = i < posters_.size() && posters_[i].bitmap ? &posters_[i] : nullptr;
         Cover* cover = i < covers_.size() && covers_[i].bitmap ? &covers_[i] : nullptr;
         const float shown = art ? reveal(*art) : 0.0f;
-        if (cover && shown < 1) { // A cover in a poster's frame: whole, over a dimmed fill of itself.
-            const float opacity = reveal(*cover);
-            fillImage(*cover, rect, 10, opacity);
-            desktopFill(r, 10, rgb(0.008f, 0.011f, 0.015f, 0.62f * opacity));
-            fillImage(*cover, rect, 10, opacity, false, nullptr, true);
-        }
+        if (cover && shown < 1) fillImage(*cover, rect, 10, reveal(*cover));
         if (art) fillImage(*art, rect, 10, shown);
         if (!art && !cover)
             desktopCenteredText(card.game.name, (r.left + r.right) * 0.5f, r.top + (r.bottom - r.top) * 0.38f, r.right - r.left - 20,

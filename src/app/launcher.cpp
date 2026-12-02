@@ -440,7 +440,13 @@ void Launcher::beginScreenTransition() {
 }
 
 void Launcher::syncScreenTransition() {
-    if (screen_ != transition_screen_) beginScreenTransition();
+    if (screen_ != transition_screen_) {
+        const bool store_tab_swap = stores_open_ &&
+            ((screen_ == ScreenMode::store && transition_screen_ == ScreenMode::plugin_page) ||
+             (screen_ == ScreenMode::plugin_page && transition_screen_ == ScreenMode::store));
+        if (store_tab_swap) { transition_screen_ = screen_; return; }
+        beginScreenTransition();
+    }
 }
 
 void Launcher::snapCardsForTransition() {
@@ -457,7 +463,9 @@ void Launcher::snapCardsForTransition() {
     const float shelf_aspect = shelfPosters() ? 2.0f / 3.0f : 1.0f;
     const bool steam_row = shelfSteamRow(); // Wygląd Steam: the first row's own geometry (steamTarget).
     const int grid_columns = libraryView() == library_view::View::grid ? libraryPresentation().grid_columns : 0; // Siatka's option (0: by the width).
-    const float grid_head = library_layout::gridHead(libraryView(), view.width, libraryPresentation()); // Siatka's collection tiles above the rows.
+    const float search_pad = (screen_ == ScreenMode::search || (screen_ == ScreenMode::library && library_controls_.search)) && !desktopActive() ? 22.0f : 0.0f;
+    const float grid_head = (screen_ == ScreenMode::store && !desktopActive()) ? 106.0f :
+        library_layout::gridHead(libraryView(), view.width, libraryPresentation()) + search_pad; // Siatka's collection tiles above the rows.
     const float compact_size = grid ? grid_layout::cell(view.width, grid_columns) :
                                carousel::smallSize(cards_.size(), view.width - shelf_inset, fixed_row);
     for (size_t i = 0; i < cards_.size(); ++i) {
@@ -555,6 +563,7 @@ void Launcher::tick() {
     pollPluginPageRefresh();
     pollStoreHub();
     pollPluginDownloads();
+    pollPluginLibraries();
     aureliaPoll(GetTickCount64());
     pollDownloadArt();
     pollCompanionLife(); // Her life goes on in the background (her web reading), a look every ten minutes.
@@ -686,7 +695,9 @@ void Launcher::tick() {
     const bool steam_row = shelfSteamRow(); // Wygląd Steam: the first row's own geometry (steamTarget).
     // Per frame, not per card: a library grid can hold thousands of cards.
     const int grid_columns = libraryView() == library_view::View::grid ? libraryPresentation().grid_columns : 0; // Siatka's option (0: by the width).
-    const float grid_head = library_layout::gridHead(libraryView(), view.width, libraryPresentation()); // Siatka's collection tiles above the rows.
+    const float search_pad = (screen_ == ScreenMode::search || (screen_ == ScreenMode::library && library_controls_.search)) && !desktopActive() ? 22.0f : 0.0f;
+    const float grid_head = (screen_ == ScreenMode::store && !desktopActive()) ? 106.0f :
+        library_layout::gridHead(libraryView(), view.width, libraryPresentation()) + search_pad; // Siatka's collection tiles above the rows.
     const float compact_size = grid ? grid_layout::cell(view.width, grid_columns) :
                                carousel::smallSize(cards_.size(), view.width - shelf_inset, fixed_row);
     const float ease_x = ease(dt, 12.0f), ease_size = ease(dt, 10.5f), ease_opacity = ease(dt, 8.0f), ease_cover = ease(dt, 7.0f);

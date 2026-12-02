@@ -302,11 +302,11 @@ int grid() {
     };
     add(false); for (int i = 0; i < 5; ++i) add(true);   // Rows 1-5: a line of three, a line of two.
     add(false); for (int i = 0; i < 4; ++i) add(true);   // Rows 7-10: a line of three, a line of one.
-    page.arrange(940, 280); // (940 + 20) / 300 = 3 columns.
-    if (page.columns != 3 || page.tile_width != 300 || page.tile_height != 169) return 80;
+    page.arrange(940, 280); // (940 + 22) / (280 + 22) = 3 columns.
+    if (page.columns != 3 || page.tile_width != 298 || page.tile_height != 168) return 80;
     const float line = page.tile_height + Page::tile_caption + Page::tile_gap;
-    if (page.rows[1].top != 48 || page.rows[3].top != 48 || page.rows[3].column != 2 || page.rows[4].top != 48 + line || page.rows[4].column != 0 ||
-        page.rows[6].top != 48 + 2 * line || page.rows[7].top != 96 + 2 * line || page.rows[10].column != 0 || page.total != 96 + 4 * line) return 81;
+    if (page.rows[1].top != 54 || page.rows[3].top != 54 || page.rows[3].column != 2 || page.rows[4].top != 54 + line || page.rows[4].column != 0 ||
+        page.rows[6].top != 80 + 2 * line || page.rows[7].top != 134 + 2 * line || page.rows[10].column != 0 || page.total != 134 + 4 * line) return 81;
     page.focus = page.next(1);
     if (page.focus != 1) return 82;
     const auto go = [&](int dx, int dy) { page.focus = page.step(dx, dy); return page.focus; };

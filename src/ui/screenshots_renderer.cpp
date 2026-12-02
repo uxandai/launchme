@@ -117,28 +117,41 @@ void Renderer::drawScreenshots() {
     brush(color(0.03f, 0.035f, 0.045f, 0.68f * alpha));
     target_->FillRectangle(D2D1::RectF(0, 0, viewport_.width, viewport_.height), solid_.Get());
 
-    // Header: native Back button, title, and single Game Filter dropdown button.
+    // Header: native Back button, title, and single Game Filter dropdown button with gliding spring pill.
     const auto back = layout.backButton();
-    {
-        const bool focused = !state->dropdown_open && !state->viewer_open && !state->confirm_delete && state->header_focus == -2;
-        const bool hovered = state->hover_action == -2;
-        const auto ink = drawButton(box(back), focused ? 1.0f : 0.0f, alpha, true, hovered);
-        drawBackArrow(box(back), ink, 7.5f);
-    }
-
     const auto flt = layout.filterButton();
+    const bool back_focused = !state->dropdown_open && !state->viewer_open && !state->confirm_delete && state->header_focus == -2;
+    const bool flt_focused = !state->viewer_open && !state->confirm_delete && (state->header_focus == 0 || state->dropdown_open);
+    drawButtonGlass(box(back), alpha, state->hover_action == -2);
+    drawButtonGlass(box(flt), alpha, state->hover_action == 0);
+    if (back_focused || flt_focused) {
+        const auto tb = back_focused ? back : flt;
+        const float step_dt = std::clamp(elapsed_ - screenshot_bar_at_, 0.001f, 0.05f);
+        screenshot_bar_at_ = elapsed_;
+        if (!screenshot_bar_init_) {
+            screenshot_bar_glide_.snap(tb.left, tb.top, tb.right, tb.bottom);
+            screenshot_bar_init_ = true;
+        } else {
+            screenshot_bar_glide_.step(tb.left, tb.top, tb.right, tb.bottom, step_dt, spring::glide);
+            if (!screenshot_bar_glide_.settled(tb.left, tb.top, tb.right, tb.bottom)) ui_animating_ = true;
+        }
+        drawButtonFocus(D2D1::RectF(screenshot_bar_glide_.left.value, screenshot_bar_glide_.top.value,
+                                    screenshot_bar_glide_.right.value, screenshot_bar_glide_.bottom.value), alpha);
+    } else {
+        screenshot_bar_init_ = false;
+    }
+    drawBackArrow(box(back), buttonInk(back_focused ? 1.0f : 0.0f, true, alpha), 7.5f);
+
     {
         std::wstring heading = tr(L"Zrzuty ekranu");
         if (!state->all.empty()) heading += L"  ·  " + std::to_wstring(state->visible.size());
         textLine(heading, back.right + 18, layout.header_top + 26, flt.left - back.right - 36, category_font_.Get(), gray(0.97f, alpha));
     }
 
-    // Single filter dropdown button (top-right, native glass/focus pill).
+    // Single filter dropdown button content.
     {
         const int active_idx = state->activeFilterIndex();
-        const bool focused = !state->viewer_open && !state->confirm_delete && (state->header_focus == 0 || state->dropdown_open);
-        const bool hovered = state->hover_action == 0;
-        const auto ink = drawButton(box(flt), focused ? 1.0f : 0.0f, alpha, true, hovered);
+        const auto ink = buttonInk(flt_focused ? 1.0f : 0.0f, true, alpha);
 
         const float icon_size = 28.0f;
         const float icon_left = flt.left + 10.0f;
@@ -177,31 +190,59 @@ void Renderer::drawScreenshots() {
                  layout.margin, cy + 72, viewport_.width - layout.margin * 2, button_font_.Get(), gray(0.65f, alpha),
                  DWRITE_TEXT_ALIGNMENT_CENTER);
     } else {
-        // Clipped 16:9 thumbnail grid.
-        target_->PushAxisAlignedClip(D2D1::RectF(0, layout.grid_top - 8, viewport_.width, viewport_.height), D2D1_ANTIALIAS_MODE_PER_PRIMITIVE);
+        // Clipped 16:9 thumbnail grid with spring pop + traveling bounce focus border.
+        target_->PushAxisAlignedClip(D2D1::RectF(0, layout.grid_top - 22, viewport_.width, viewport_.height), D2D1_ANTIALIAS_MODE_PER_PRIMITIVE);
         const int count = static_cast<int>(state->visible.size());
         const float img_h = layout.imageHeight();
-        for (int i = 0; i < count; ++i) {
-            const auto r = layout.tile(i, state->scroll);
-            if (r.bottom < layout.grid_top - 20 || r.top > viewport_.height + 20) continue;
-            const auto* entry = state->entryAt(i);
-            if (!entry) continue;
+        int deferred_focused = -1;
+        bool has_focus_target = false;
+        D2D1_RECT_F focus_target{};
+        float focus_radius = 12.0f;
 
-            const bool focused = !state->dropdown_open && !state->viewer_open && !state->confirm_delete &&
-                                 state->header_focus < 0 && state->focus == i;
+        const auto drawShotTile = [&](int i, bool focused) {
+            const auto r = layout.tile(i, state->scroll);
+            const auto* entry = state->entryAt(i);
+            if (!entry) return;
             const bool hovered = !state->dropdown_open && state->hover_tile == i;
 
-            const auto card_rr = D2D1::RoundedRect(box(r), 12, 12);
+            const uint64_t key = static_cast<uint64_t>(i) ^ (static_cast<uint64_t>(entry->captured_at) << 16);
+            auto& spring = screenshot_tile_springs_[key];
+            auto& last_at = screenshot_tile_at_[key];
+            const float target_pop = focused ? 1.0f : hovered ? 0.34f : 0.0f;
+            const float raw_dt = last_at > 0.0f ? (elapsed_ - last_at) : 0.016f;
+            last_at = elapsed_;
+            const float step_dt = std::clamp(raw_dt, 0.001f, 0.05f);
+            spring.step(target_pop, step_dt, spring::bounce.omega, spring::bounce.zeta);
+            if (!spring.settled(target_pop, 0.005f)) ui_animating_ = true;
+            const float pop = std::clamp(spring.value, -0.06f, 1.22f);
+
+            const float base_w = r.right - r.left, base_h = r.bottom - r.top;
+            const float scale = 1.0f + 0.042f * pop;
+            const float dx = base_w * (scale - 1.0f) * 0.5f;
+            const float dy = base_h * (scale - 1.0f) * 0.5f;
+            const float lift = 3.5f * std::max(0.0f, pop);
+            const auto card = D2D1::RectF(r.left - dx, r.top - dy - lift, r.right + dx, r.bottom + dy - lift);
+            const float scaled_img_h = img_h * scale;
+            const float radius = 12.0f;
+
+            if (pop > 0.04f) {
+                const float sa = std::clamp(pop, 0.0f, 1.0f) * alpha;
+                const auto sh = D2D1::RectF(card.left - 4 * sa, card.top + 8 * sa, card.right + 4 * sa, card.bottom + 14 * sa);
+                brush(color(0, 0, 0, 0.44f * sa));
+                target_->FillRoundedRectangle(D2D1::RoundedRect(sh, radius + 4, radius + 4), solid_.Get());
+            }
+
+            const auto card_rr = D2D1::RoundedRect(card, radius, radius);
             brush(color(0.08f, 0.09f, 0.11f, (focused ? 0.94f : hovered ? 0.86f : 0.78f) * alpha));
             target_->FillRoundedRectangle(card_rr, solid_.Get());
 
             // Thumbnail image (16:9 top area).
-            const auto pic = D2D1::RectF(r.left, r.top, r.right, r.top + img_h);
+            const auto pic = D2D1::RectF(card.left, card.top, card.right, card.top + scaled_img_h);
             if (static_cast<size_t>(i) < screenshot_thumbs_.size() && screenshot_thumbs_[static_cast<size_t>(i)].bitmap) {
-                fillImage(screenshot_thumbs_[static_cast<size_t>(i)], pic, 12, alpha * reveal(screenshot_thumbs_[static_cast<size_t>(i)]));
+                fillImage(screenshot_thumbs_[static_cast<size_t>(i)], pic, radius, alpha * reveal(screenshot_thumbs_[static_cast<size_t>(i)]));
             } else {
                 brush(color(0.05f, 0.06f, 0.08f, alpha));
-                target_->FillRoundedRectangle(D2D1::RoundedRect(pic, 12, 12), solid_.Get());
+                target_->FillRoundedRectangle(D2D1::RoundedRect(pic, radius, radius), solid_.Get());
                 drawScreenshotGlyph((pic.left + pic.right) * 0.5f, (pic.top + pic.bottom) * 0.5f, 44.0f, gray(0.45f, alpha));
             }
 
@@ -214,18 +255,57 @@ void Renderer::drawScreenshots() {
             textLine(badge, pic.right - bw - 8, pic.top + 19, bw, friend_status_font_.Get(), gray(0.88f, alpha), DWRITE_TEXT_ALIGNMENT_CENTER);
 
             // Caption: game name + date and time.
-            textLine(entry->game_name, r.left + 12, r.top + img_h + 18, r.right - r.left - 24, menu_font_.Get(), gray(0.96f, alpha));
-            textLine(screenshots::formatTimestamp(entry->captured_at), r.left + 12, r.top + img_h + 40, r.right - r.left - 24,
+            textLine(entry->game_name, card.left + 12, pic.bottom + 18, (card.right - card.left) - 24, menu_font_.Get(), gray(0.96f, alpha));
+            textLine(screenshots::formatTimestamp(entry->captured_at), card.left + 12, pic.bottom + 40, (card.right - card.left) - 24,
                      friend_status_font_.Get(), gray(0.66f, alpha));
 
-            // Focus / hover outline.
-            if (focused || hovered) {
-                brush(focused ? uiAccent(alpha) : gray(1, 0.35f * alpha));
-                target_->DrawRoundedRectangle(card_rr, solid_.Get(), focused ? 3.0f : 1.5f);
-            } else {
-                brush(gray(1, 0.08f * alpha));
-                target_->DrawRoundedRectangle(card_rr, solid_.Get(), 1.0f);
+            // Subtle idle / hover edge (focused tile gets the traveling spring outline below).
+            brush(gray(1, (focused ? 0.20f : hovered ? 0.34f : 0.08f) * alpha));
+            target_->DrawRoundedRectangle(card_rr, solid_.Get(), hovered && !focused ? 1.5f : 1.0f);
+
+            if (focused) {
+                const float out = focusOutset(3.2f);
+                const float tdx = base_w * 0.042f * 0.5f, tdy = base_h * 0.042f * 0.5f;
+                has_focus_target = true;
+                focus_target = D2D1::RectF(r.left - tdx - out, r.top - tdy - 3.5f - out, r.right + tdx + out, r.bottom + tdy - 3.5f + out);
+                focus_radius = radius + out;
             }
+        };
+
+        for (int i = 0; i < count; ++i) {
+            const auto r = layout.tile(i, state->scroll);
+            if (r.bottom < layout.grid_top - 24 || r.top > viewport_.height + 24) continue;
+            const bool focused = !state->dropdown_open && !state->viewer_open && !state->confirm_delete &&
+                                 state->header_focus < 0 && state->focus == i;
+            if (focused) { deferred_focused = i; continue; }
+            drawShotTile(i, false);
+        }
+        if (deferred_focused >= 0) drawShotTile(deferred_focused, true);
+
+        if (has_focus_target) {
+            if (!screenshot_focus_init_) {
+                screenshot_focus_ring_.snap(focus_target.left, focus_target.top, focus_target.right, focus_target.bottom);
+                screenshot_focus_at_ = elapsed_;
+                screenshot_focus_init_ = true;
+            } else {
+                const float step_dt = std::clamp(elapsed_ - screenshot_focus_at_, 0.001f, 0.05f);
+                screenshot_focus_at_ = elapsed_;
+                screenshot_focus_ring_.step(focus_target.left, focus_target.top, focus_target.right, focus_target.bottom, step_dt, spring::bounce);
+                if (!screenshot_focus_ring_.settled(focus_target.left, focus_target.top, focus_target.right, focus_target.bottom)) ui_animating_ = true;
+            }
+            const auto rr = D2D1::RoundedRect(
+                D2D1::RectF(screenshot_focus_ring_.left.value, screenshot_focus_ring_.top.value,
+                            screenshot_focus_ring_.right.value, screenshot_focus_ring_.bottom.value),
+                focus_radius, focus_radius);
+            Microsoft::WRL::ComPtr<ID2D1RoundedRectangleGeometry> geom;
+            if (factory_ && SUCCEEDED(factory_->CreateRoundedRectangleGeometry(rr, geom.GetAddressOf()))) {
+                drawCoverOutline(geom.Get(), uiAccent(alpha), alpha, true);
+            } else {
+                brush(uiAccent(alpha));
+                target_->DrawRoundedRectangle(rr, solid_.Get(), 3.0f);
+            }
+        } else {
+            screenshot_focus_init_ = false;
         }
         target_->PopAxisAlignedClip();
     }
@@ -256,6 +336,21 @@ void Renderer::drawScreenshots() {
 
         const int active_idx = state->activeFilterIndex();
         target_->PushAxisAlignedClip(D2D1::RectF(dp.left + 4, dp.top + 6, dp.right - 4, dp.bottom - 6), D2D1_ANTIALIAS_MODE_PER_PRIMITIVE);
+        if (total > 0) {
+            const int df = std::clamp(state->dropdown_focus, 0, total - 1);
+            const auto dr = layout.dropdownRow(df, total, state->dropdown_scroll);
+            const float step_dt = std::clamp(elapsed_ - screenshot_drop_at_, 0.001f, 0.05f);
+            screenshot_drop_at_ = elapsed_;
+            if (!screenshot_drop_init_) {
+                screenshot_drop_glide_.snap(dr.left, dr.top, dr.right, dr.bottom);
+                screenshot_drop_init_ = true;
+            } else {
+                screenshot_drop_glide_.step(dr.left, dr.top, dr.right, dr.bottom, step_dt, spring::glide);
+                if (!screenshot_drop_glide_.settled(dr.left, dr.top, dr.right, dr.bottom)) ui_animating_ = true;
+            }
+            drawButtonFocus(D2D1::RectF(screenshot_drop_glide_.left.value, screenshot_drop_glide_.top.value,
+                                        screenshot_drop_glide_.right.value, screenshot_drop_glide_.bottom.value), 1.0f);
+        }
         for (int i = 0; i < total; ++i) {
             const auto rr = layout.dropdownRow(i, total, state->dropdown_scroll);
             if (rr.bottom < dp.top || rr.top > dp.bottom) continue;
@@ -270,12 +365,10 @@ void Renderer::drawScreenshots() {
             const bool focused = state->dropdown_focus == i;
             const bool hovered = state->hover_dropdown == i;
             const bool selected = active_idx == i;
-            if (focused) {
-                drawButtonFocus(box(rr), 1.0f);
-            } else if (hovered) {
+            if (!focused && hovered) {
                 brush(gray(1, 0.09f));
                 target_->FillRoundedRectangle(D2D1::RoundedRect(box(rr), 12, 12), solid_.Get());
-            } else if (selected) {
+            } else if (!focused && selected) {
                 brush(gray(1, 0.05f));
                 target_->FillRoundedRectangle(D2D1::RoundedRect(box(rr), 12, 12), solid_.Get());
             }
@@ -319,6 +412,8 @@ void Renderer::drawScreenshots() {
             textLine(name, name_left, cy, name_w, menu_font_.Get(), ink);
         }
         target_->PopAxisAlignedClip();
+    } else {
+        screenshot_drop_init_ = false;
     }
 
     // Animated Fullscreen Lightbox overlay (with native focusable drawButton controls).
