@@ -18,6 +18,7 @@ bool Audio::createEngine() {
 void Audio::releaseEngine() {
     speech_voice_.reset();
     speech_.clear(); speech_format_.clear(); speech_frames_ = 0; speech_ducked_ = false;
+    game_music_voice_.reset(); game_music_running_ = false; game_music_volume_ = 0;
     music_voice_.reset(); music_running_ = false; music_volume_ = 0;
     playing_.clear();
     engine_.reset(); // Voices first, then the output.
@@ -28,6 +29,7 @@ void Audio::recover() {
     releaseEngine();
     if (!createEngine()) return;
     if (!music_clip_.samples.empty()) { auto clip = music_clip_; startMusic(std::move(clip)); } // The theme plays on.
+    if (!game_music_clip_.samples.empty() && !game_music_clearing_) { auto clip = game_music_clip_; startGameMusic(std::move(clip)); }
 }
 
 void Audio::navigate(bool preview) {
@@ -140,21 +142,91 @@ void Audio::startMusic(AudioClip clip) {
     else if (!musicBlocked() && music_target_ > 0 && music_voice_->start()) music_running_ = true;
 }
 
-void Audio::stopMusic() { music_paused_ = true; music_target_ = 0; }
+void Audio::stopMusic() {
+    music_paused_ = true;
+    music_target_ = 0;
+    game_music_target_ = 0;
+}
 void Audio::resumeMusic() {
     music_paused_ = false;
     music_target_ = musicTarget();
     if (!musicBlocked() && music_target_ > 0 && music_voice_ && !music_running_ && music_voice_->start()) music_running_ = true;
+    retargetGameMusic();
 }
 void Audio::duckMusic(bool ducked) {
     if (music_ducked_ == ducked) return;
     music_ducked_ = ducked;
     retargetMusic();
 }
+void Audio::suppressMusic(bool suppressed) {
+    if (music_suppressed_ == suppressed) return;
+    music_suppressed_ = suppressed;
+    retargetMusic();
+}
 void Audio::retargetMusic() {
     if (music_paused_) return; // Games keep it off; resumeMusic applies the rest.
     music_target_ = musicTarget();
     if (!musicBlocked() && music_target_ > 0 && music_voice_ && !music_running_ && music_voice_->start()) music_running_ = true;
+    retargetGameMusic();
+}
+
+void Audio::setGameMusic(AudioClip clip) {
+    if (clip.samples.empty() || clip.format.size() < sizeof(WAVEFORMATEX)) { clearGameMusic(); return; }
+    game_music_clearing_ = false;
+    if (!engine_) { game_music_clip_ = std::move(clip); return; }
+    if (game_music_voice_ && game_music_volume_ > 0.0005f) pending_game_music_ = std::move(clip);
+    else startGameMusic(std::move(clip));
+}
+
+void Audio::clearGameMusic(bool immediate) {
+    pending_game_music_ = {};
+    if (immediate || !game_music_voice_ || game_music_volume_ <= 0.0005f) {
+        game_music_voice_.reset();
+        game_music_running_ = false;
+        game_music_clearing_ = false;
+        game_music_volume_ = 0;
+        game_music_target_ = 0;
+        game_music_clip_ = {};
+        return;
+    }
+    game_music_clearing_ = true;
+    game_music_target_ = 0;
+}
+
+void Audio::startGameMusic(AudioClip clip) {
+    game_music_voice_.reset();
+    game_music_running_ = false;
+    game_music_clearing_ = false;
+    game_music_volume_ = 0;
+    game_music_clip_ = std::move(clip);
+    game_music_voice_ = engine_->voice(*reinterpret_cast<const WAVEFORMATEX*>(game_music_clip_.format.data()));
+    if (!game_music_voice_) { game_music_clip_ = {}; return; }
+    game_music_voice_->setVolume(0);
+    game_music_target_ = gameMusicTarget();
+    if (!game_music_voice_->submit(game_music_clip_.samples.data(), game_music_clip_.samples.size(), true, false)) {
+        game_music_voice_.reset();
+        game_music_clip_ = {};
+    } else if (!musicBlocked() && game_music_target_ > 0 && game_music_voice_->start()) {
+        game_music_running_ = true;
+    }
+}
+
+void Audio::setGameMusicLevel(float volume) {
+    preferred_game_music_volume_ = std::clamp(volume, 0.0f, 1.0f) * 0.5f;
+    retargetGameMusic();
+}
+
+void Audio::pauseGameMusic(bool paused) {
+    if (game_music_focus_paused_ == paused) return;
+    game_music_focus_paused_ = paused;
+    retargetGameMusic();
+}
+
+void Audio::retargetGameMusic() {
+    if (music_paused_) { game_music_target_ = 0; return; }
+    game_music_target_ = gameMusicTarget();
+    if (!musicBlocked() && game_music_target_ > 0 && game_music_voice_ && !game_music_running_ && game_music_voice_->start())
+        game_music_running_ = true;
 }
 
 void Audio::speak(AudioClip clip, int speaker) {
@@ -285,6 +357,33 @@ void Audio::update(float seconds) {
         if (music_running_ && music_target_ == 0 && music_volume_ < 0.0005f) {
             music_voice_->stop();
             music_running_ = false;
+        }
+    }
+    if (game_music_voice_) {
+        if (musicBlocked()) return;
+        if (!game_music_running_ && game_music_target_ > 0 && game_music_voice_->start()) game_music_running_ = true;
+        if (!pending_game_music_.samples.empty()) {
+            game_music_volume_ = std::max(0.0f, game_music_volume_ - seconds * std::max(0.12f, preferred_game_music_volume_) * 4.5f);
+            if (game_music_volume_ < 0.0005f) {
+                auto next = std::move(pending_game_music_); pending_game_music_ = {};
+                startGameMusic(std::move(next));
+            }
+        } else if (game_music_clearing_) {
+            game_music_volume_ = std::max(0.0f, game_music_volume_ - seconds * std::max(0.12f, preferred_game_music_volume_) * 4.5f);
+            if (game_music_volume_ < 0.0005f) {
+                clearGameMusic(true);
+                return;
+            }
+        } else if (game_music_target_ == 0.0f) {
+            game_music_volume_ = std::max(0.0f, game_music_volume_ - seconds * std::max(0.12f, preferred_game_music_volume_) * 5.0f);
+        } else {
+            game_music_volume_ += (game_music_target_ - game_music_volume_) * std::min(1.0f, seconds * 3.5f);
+        }
+        if (!game_music_voice_) return;
+        game_music_voice_->setVolume(game_music_volume_);
+        if (game_music_running_ && game_music_target_ == 0 && game_music_volume_ < 0.0005f) {
+            game_music_voice_->stop();
+            game_music_running_ = false;
         }
     }
 }

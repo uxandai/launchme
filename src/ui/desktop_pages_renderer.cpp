@@ -31,12 +31,18 @@ void Renderer::drawDesktopDownloadsPage() {
     const auto p = sheet.panel(), h = sheet.header();
     const auto* state = context_->downloads;
     if (!state) return;
+    const bool comma = i18n::language() != i18n::Language::en;
     const float left = p.left + 24, right = p.right - 24, s = view.scroll;
-    target_->PushAxisAlignedClip(D2D1::RectF(p.left + 1, h.bottom, p.right - 1, p.bottom - 1), D2D1_ANTIALIAS_MODE_PER_PRIMITIVE);
-    float y = h.bottom + 16 - s;
     const auto hidden = [&](size_t i) { return i < view.download_hidden.size() && view.download_hidden[i]; };
-    bool any = false, clearable = false;
-    for (size_t i = 0; i < state->rows.size(); ++i) if (!hidden(i)) { any = true; clearable |= !state->rows[i].moving; }
+    int visible_count = 0, moving_count = 0;
+    bool clearable = false;
+    for (size_t i = 0; i < state->rows.size(); ++i) {
+        if (hidden(i)) continue;
+        ++visible_count;
+        if (state->rows[i].moving) ++moving_count;
+        else clearable = true;
+    }
+    const int queued_count = visible_count - moving_count;
     // Wyczyść listę, beside ✕: puts away what is not moving.
     if (clearable) {
         const auto label = std::wstring(tr(L"Wyczyść listę"));
@@ -45,64 +51,111 @@ void Renderer::drawDesktopDownloadsPage() {
         desktopButton(r, 1, smoothHover(0xD500, view.hover == SheetHit{Kind::action, 1}), view.pressed == SheetHit{Kind::action, 1}, true, 0, label);
         desktopHot({Kind::action, 1}, r);
     }
-    if (!any) {
-        const float cx = (p.left + p.right) * 0.5f, cy = (h.bottom + p.bottom) * 0.42f;
-        brush(gray(1, 0.05f));
-        target_->FillEllipse(D2D1::Ellipse(D2D1::Point2F(cx, cy), 30, 30), solid_.Get());
-        desktopGlyph(glyph::download, cx, cy, 22, gray(0.65f));
-        textLine(tr(L"Nic się teraz nie pobiera"), p.left + 24, cy + 52, p.right - p.left - 48, desktop_title_font_.Get(), palette::text(), DWRITE_TEXT_ALIGNMENT_CENTER);
-        textLine(tr(L"Instalacje ze sklepów pojawią się tutaj."), p.left + 24, cy + 78, p.right - p.left - 48, desktop_font_.Get(), palette::muted(),
+
+    target_->PushAxisAlignedClip(D2D1::RectF(p.left + 1, h.bottom, p.right - 1, p.bottom - 1), D2D1_ANTIALIAS_MODE_PER_PRIMITIVE);
+    float y = h.bottom + 14 - s;
+
+    // Top status strip (matching Irori's clean status dot + summary line).
+    {
+        const float cy = y + 8.0f;
+        brush(moving_count > 0 ? uiAccent() : gray(0.45f));
+        target_->FillEllipse(D2D1::Ellipse(D2D1::Point2F(left + 5.0f, cy), 3.5f, 3.5f), solid_.Get());
+        std::wstring status;
+        if (moving_count > 0) status = std::wstring(tr(L"Pobieranie")) + L"  ·  " + std::wstring(tr(L"Aktywne: ")) + std::to_wstring(moving_count);
+        else if (queued_count > 0) status = std::wstring(tr(L"W kolejce: ")) + std::to_wstring(queued_count);
+        else status = tr(L"Brak aktywnych pobrań");
+        textLine(status, left + 16.0f, cy, right - left - 16.0f, desktop_small_font_.Get(), moving_count > 0 ? gray(0.88f) : palette::muted());
+        y += 26.0f;
+    }
+
+    // Two-card top dashboard: Transfer rate live bar chart (left) + Storage breakdown (right).
+    {
+        const float avail = right - left;
+        const float gap = 16.0f;
+        if (avail >= 720.0f) {
+            const float card_h = 172.0f;
+            const float chart_w = std::round((avail - gap) * 0.63f);
+            drawDownloadSpeedCard(D2D1::RectF(left, y, left + chart_w, y + card_h), state->telemetry, moving_count > 0, false);
+            drawDownloadStorageCard(D2D1::RectF(left + chart_w + gap, y, right, y + card_h), *state, false);
+            y += card_h + 22.0f;
+        } else {
+            const float chart_h = 158.0f, storage_h = state->storage_drives.size() > 1 ? 156.0f : 132.0f;
+            drawDownloadSpeedCard(D2D1::RectF(left, y, right, y + chart_h), state->telemetry, moving_count > 0, false);
+            y += chart_h + 14.0f;
+            drawDownloadStorageCard(D2D1::RectF(left, y, right, y + storage_h), *state, false);
+            y += storage_h + 20.0f;
+        }
+    }
+
+    if (!visible_count) {
+        const float empty_top = y + 12.0f;
+        const float empty_h = std::max(170.0f, (p.bottom - empty_top - 24.0f) * 0.72f);
+        const float cx = (left + right) * 0.5f, cy = empty_top + empty_h * 0.42f;
+        brush(gray(1, 0.04f));
+        target_->FillEllipse(D2D1::Ellipse(D2D1::Point2F(cx, cy), 28, 28), solid_.Get());
+        desktopGlyph(glyph::download, cx, cy, 20, gray(0.62f));
+        textLine(tr(L"Nic się teraz nie pobiera"), left, cy + 48, right - left, desktop_title_font_.Get(), palette::text(), DWRITE_TEXT_ALIGNMENT_CENTER);
+        textLine(tr(L"Instalacje ze sklepów pojawią się tutaj."), left, cy + 74, right - left, desktop_font_.Get(), palette::muted(),
                  DWRITE_TEXT_ALIGNMENT_CENTER);
-        desktop_sheet_height_ = 0;
+        desktop_sheet_height_ = y + s - h.bottom + empty_h + 16.0f;
         target_->PopAxisAlignedClip();
         return;
     }
-    const float row_height = 84;
+
+    // Section header above queue items.
+    {
+        textLine(tr(L"KOLEJKA POBIERANIA"), left + 2.0f, y + 6.0f, 280.0f, desktop_label_font_.Get(), palette::muted());
+        std::wstring summary = std::wstring(tr(L"Aktywne: ")) + std::to_wstring(moving_count);
+        if (queued_count > 0) summary += L"  ·  " + std::wstring(tr(L"W kolejce: ")) + std::to_wstring(queued_count);
+        const float sw = std::ceil(textAdvance(summary, desktop_small_font_.Get())) + 4.0f;
+        textLine(summary, right - sw, y + 6.0f, sw, desktop_small_font_.Get(), palette::muted(), DWRITE_TEXT_ALIGNMENT_TRAILING);
+        y += 24.0f;
+    }
+
+    const float row_height = 86.0f;
     for (size_t i = 0; i < state->rows.size(); ++i) {
         if (hidden(i)) continue;
         const auto& row = state->rows[i];
-        const Rect r{left, y, right, y + row_height - 8};
+        const Rect r{left, y, right, y + row_height - 8.0f};
         const SheetHit hit{Kind::row, static_cast<int>(i)};
         const float hover = smoothHover(0xD510u + static_cast<uint64_t>(i), view.hover == hit);
         if (r.bottom > h.bottom && r.top < p.bottom) desktopHot(hit, r); // Before its button: the button stays on top.
-        desktopFill(r, 10, gray(1, 0.035f + 0.03f * hover));
-        desktopStroke(r, 10, gray(1, 0.05f + 0.06f * hover));
+        desktopFill(r, 10, gray(1, 0.032f + 0.028f * hover));
+        desktopStroke(r, 10, gray(1, 0.065f + 0.06f * hover));
         // The game's cover (the cards of this screen hold its games).
         const Rect cover{r.left + 12, r.top + 10, r.left + 12 + (r.bottom - r.top - 20), r.bottom - 10};
         desktopFill(cover, 8, rgb(0.12f, 0.13f, 0.15f));
         if (i < covers_.size() && covers_[i].bitmap) fillImage(covers_[i], box(cover), 8, reveal(covers_[i]));
         const float text_left = cover.right + 16;
         const std::wstring name = cards_ && i < cards_->size() ? (*cards_)[i].game.name : row.store;
-        float meta_right = r.right - 16;
+        float action_left = r.right - 16;
         // Its button: Anuluj (the launcher's own install) or Otwórz (the store's client, the plugin).
         if (i < view.download_actions.size()) {
             const SheetHit action{Kind::tile_action, static_cast<int>(i)};
-            const float w = std::max(92.0f, textAdvance(view.download_actions[i], desktop_button_font_.Get()) + 28);
-            const Rect b{r.right - 14 - w, r.top + 12, r.right - 14, r.top + 42};
+            const float w = std::max(84.0f, textAdvance(view.download_actions[i], desktop_button_font_.Get()) + 26);
+            const Rect b{r.right - 14 - w, r.top + (r.bottom - r.top - 30.0f) * 0.5f, r.right - 14, r.top + (r.bottom - r.top + 30.0f) * 0.5f};
             desktopButton(b, 1, smoothHover(0xD550u + static_cast<uint64_t>(i), view.hover == action), view.pressed == action, true, 0, view.download_actions[i]);
             if (r.bottom > h.bottom && r.top < p.bottom) desktopHot(action, b);
-            meta_right = b.left - 12;
+            action_left = b.left - 16;
         }
+        float meta_right = action_left;
         if (row.fraction) {
             const auto percent = std::to_wstring(static_cast<int>(std::lround(*row.fraction * 100))) + L"%";
             const float w = textAdvance(percent, desktop_strong_font_.Get());
-            textLine(percent, meta_right - w, r.top + 26, w + 2, desktop_strong_font_.Get(), row.moving ? palette::text() : gray(0.7f));
-            meta_right -= w + 16;
+            textLine(percent, meta_right - w, r.top + 22, w + 2, desktop_strong_font_.Get(), row.moving ? palette::text() : gray(0.68f));
+            meta_right -= w + 14;
         }
-        textLine(name, text_left, r.top + 26, meta_right - text_left, desktop_strong_font_.Get(), palette::text());
+        textLine(name, text_left, r.top + 22, std::max(40.0f, meta_right - text_left), desktop_strong_font_.Get(), palette::text());
+        // Progress bar directly between title and metadata: PS5-style glowing leading dot in uiAccent().
+        const std::optional<float> bar_share = row.fraction ? std::optional<float>(state->bar(i, row)) : std::nullopt;
+        drawDownloadProgressBar(text_left, action_left, r.top + 42.0f, 4.5f, bar_share, row.moving, static_cast<int>(i));
+        // Bottom stats line: Store · Status · 484 MB / 1,2 GB · 47,3 MB/s · pozostało 18 s.
         std::wstring meta = row.store;
         if (!row.status.empty()) meta += (meta.empty() ? L"" : L"  ·  ") + row.status;
         if (!row.amount.empty()) meta += (meta.empty() ? L"" : L"  ·  ") + row.amount;
-        textLine(meta, text_left, r.top + 46, r.right - 16 - text_left, desktop_small_font_.Get(), palette::muted());
-        // Progress: its share, a gliding segment while none is known; still when paused.
-        const float bar_l = text_left, bar_r = r.right - 16, by = r.bottom - 14;
-        desktopFill({bar_l, by - 2, bar_r, by + 2}, 2, gray(1, 0.1f));
-        if (row.fraction) desktopFill({bar_l, by - 2, bar_l + (bar_r - bar_l) * std::clamp(state->bar(i, row), 0.0f, 1.0f), by + 2}, 2,
-                                      row.moving ? uiAccent() : gray(0.55f));
-        else if (row.moving) {
-            const float span = (bar_r - bar_l) * 0.25f, phase = std::fmod(elapsed_ * 0.6f, 1.0f), x0 = bar_l + (bar_r - bar_l + span) * phase - span;
-            desktopFill({std::max(bar_l, x0), by - 2, std::min(bar_r, x0 + span), by + 2}, 2, uiAccent());
-        }
+        if (row.moving && row.speed_bps > 1024.0) meta += (meta.empty() ? L"" : L"  ·  ") + downloads_ui::formatSpeed(row.speed_bps, comma);
+        if (row.moving && row.eta_seconds && *row.eta_seconds > 0) meta += (meta.empty() ? L"" : L"  ·  ") + std::wstring(tr(L"pozostało ")) + downloads_ui::formatEta(*row.eta_seconds);
+        textLine(meta, text_left, r.top + 60, std::max(40.0f, action_left - text_left), desktop_small_font_.Get(), palette::muted());
         y += row_height;
     }
     desktop_sheet_height_ = y + s - h.bottom + 8;

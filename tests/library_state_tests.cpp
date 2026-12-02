@@ -255,7 +255,10 @@ int main() {
     { std::ofstream rated(file); rated << "launchme-library 1\noption \"" << key_codec::encode("1:all") << "\" 9 0\n"; }
     const auto longest = loadLibraryState(file);
     if (!longest || longest->options.at("1:all").order != library_view::Order::longest) return 72;
-    { std::ofstream beyond(file); beyond << "launchme-library 1\noption \"" << key_codec::encode("1:all") << "\" 10 0\n"; }
+    { std::ofstream sized(file); sized << "launchme-library 1\noption \"" << key_codec::encode("1:all") << "\" 10 0\n"; }
+    const auto largest = loadLibraryState(file);
+    if (!largest || largest->options.at("1:all").order != library_view::Order::largest) return 73;
+    { std::ofstream beyond(file); beyond << "launchme-library 1\noption \"" << key_codec::encode("1:all") << "\" 11 0\n"; }
     if (loadLibraryState(file)) return 24;
     { std::ofstream older(file); older << "launchme-library 1\noption \"" << key_codec::encode("1:all") << "\" 1 1\n"; }
     { std::ofstream invalid(file, std::ios::app); invalid << "option \"" << key_codec::encode("2:all") << "\" 0 0 99\n"; }

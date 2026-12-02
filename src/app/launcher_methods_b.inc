@@ -1,0 +1,912 @@
+// Private methods and helper types of Launcher, part 2 (included inside class Launcher).
+public:
+    // Back while it plays (main.cpp: Esc/Backspace, the pad: B); false while too young to dismiss.
+    bool dismissLaunchAnimation(std::chrono::steady_clock::time_point now = std::chrono::steady_clock::now());
+private:
+    void loadFriends(bool retry = false); // retry: the same open drawer asking again after a roster without statuses.
+    void loadFriendAvatars(std::vector<SteamFriend> people, uint32_t generation); // On a worker, one message per avatar.
+    // Aurelia's roster with everyone offline (its session announces no presence of its own, so Steam
+    // sends none): the friends' public profiles say who is online and in which game, then the avatars.
+    void loadFriendPresence(std::vector<SteamFriend> people, uint32_t generation);
+    void friendPresenceFound(uint32_t generation, std::vector<SteamFriend> people);
+    void startDashboardPoll();
+    void stopDashboardPoll();
+    void dashboardMove(int horizontal, int vertical);
+    void dashboardActivate(int tile);
+    friends_layout::dashboard::Layout dashboardLayout() const;
+    void dashboardEnsureVisible();
+    void dashboardEdit(bool editing);
+    void dashboardReorder(int target);
+    bool dashboardEditing() const;
+    bool dashboardPress(int source, bool down, uint64_t now);
+    void dashboardPollHold(uint64_t now);
+    void dashboardCancelPress();
+    void dashboardPointerDown(float x, float y);
+    void dashboardPointerMove(float x, float y);
+    void openDiscord();
+    void openLibrary();
+    void openPcLibrary(GameSource source);
+    void refreshPcLibraries();
+    void pollPcInstallations();
+    void startPcWatcher();
+    void initializeGog();
+    // EA / Battle.net libraries copied from the store's website (src/app/web_imports.cpp).
+    struct WebImportState {
+        std::optional<web_import::Snapshot> snapshot; // Last saved import, as read by the PC scan.
+        bool awaiting = false;                        // Browser opened, paste field shown.
+        bool busy = false;                            // Importing or clearing on a worker.
+        uint32_t generation = 0;
+    };
+    WebImportState& webImport(GameSource source);
+    const WebImportState& webImport(GameSource source) const;
+    void startWebImport(GameSource source);
+    void cancelWebImport(GameSource source);
+    void submitWebImport(GameSource source);
+    void clearWebImport(GameSource source);
+    void initializeEpic();
+    void epicCommand(epic::Command command);
+    void pollEpic();
+    void openEpicInstall(const Game& game);
+    void epicInstallAccept();
+    void startEpicGame(const Game& game);
+    // Amazon Games through the optional Nile helper (src/app/amazon.cpp, src/store/amazon.hpp).
+    void initializeAmazon();
+    void amazonCommand(amazon::Command command);
+    void pollAmazon();
+    void openAmazonInstall(const Game& game);
+    void amazonInstallAccept();
+    bool amazonConnected() const { return !amazon_state_.account.empty(); }
+    // The Xbox account through Launchme's Xodus-based helper (src/app/xbox.cpp, src/store/xbox_account.hpp).
+    void initializeXbox();
+    void xboxCommand(xbox_account::Command command);
+    void pollXbox();
+    void openXboxInstall(const Game& game);
+    void xboxInstallAccept();
+    bool xboxConnected() const { return !xbox_state_.account.empty(); }
+    // Instalacja przez Launchme is on and the helper can install this account game itself.
+    bool xboxOwnInstall(const Game& game) const;
+    // Xbox Live's achievements of an account game (helper `achievements`), kept in plugin_achievements_
+    // (plugin "xbox") so Details, the achievements screen and the pane show them like a plugin's.
+    bool xboxAchievements(const Game& game) const;
+    void requestXboxAchievements(const Game& game, bool force);
+    void receiveXboxAchievements(xbox_account::AchievementsAnswer answer);
+    std::map<uint32_t, std::string> xbox_achievement_keys_; // Title id → the game key asked about.
+    // A game Launchme installed whose package has a newer version: Aktualizuj installs into its folder.
+    bool xboxUpdateAvailable(const Game& game) const;
+    void openXboxUpdate(const Game& game);
+    // The stored offline lease's end for this game on this PC (0: none, or it ended).
+    uint64_t xboxOfflineUntil(const Game& game) const;
+    // Szczegóły' badges of an Xbox game: Game Pass, Offline do <data>, Aktualizacja.
+    std::vector<std::wstring> xboxBadges(const Game& game) const;
+    // Biblioteka → Xbox → Gra offline: asks Microsoft, or (pressed twice) changes the designation.
+    void xboxOfflineAction();
+    bool xbox_offline_asked_ = false; // Asked once per sign-in.
+    void updateSteamInstallations(const LibraryMessage& library);
+    void pollGog();
+    void openGogInstall(const Game& game);
+    // Steam in Launchme's hands (src/app/steam_install.cpp): the install dialog picks the library
+    // (gog_install_ui_ with `steam`), Play on another remembered account's game switches Steam to it.
+    bool steamInstallDialogWanted(const Game& game) const;
+    bool openSteamInstall(const Game& game); // false: no library known, Steam's own window instead.
+    void steamInstallAccept();
+    void steamInstallFinished(uint32_t generation, bool ok);
+    std::optional<steam_accounts::Account> steamSwitchTarget(const Game& game, bool& unremembered) const;
+    bool beginSteamAccountSwitch(const Game& game); // false: the launch must not go on.
+    void steamSwitchFinished(uint32_t generation, bool ok, const std::wstring& persona);
+    bool steamGameRunning() const;
+    void gogInstallAccept();
+    void pollGogInstall();
+    // Kolejka instalacji (src/app/install_queue.cpp): GOG, Epic, Amazon and Xbox games waiting for the one
+    // installer slot, started in turn with the dialog's default folders.
+    std::deque<Game> install_queue_;
+    std::optional<std::string> queue_starting_; // The queued game the slot was just prepared for.
+    bool storeInstallBusy() const;
+    int installQueuePosition(const Game& game) const; // 1-based; 0: not queued.
+    void queueInstall(const Game& game);
+    bool unqueueInstall(const Game& game);
+    void openStoreInstall(const Game& game);
+    void pumpInstallQueue();
+    void applyGogInstallProgress();
+    void gogCommand(gog::Command command);
+    // GOG achievements without Galaxy (src/app/gog_comet.cpp): comet beside a GOG game.
+    bool gogCometWanted(const Game& game) const;
+    void startGogComet(const Game& game);
+    void gogCometPrepared(uint64_t generation, const std::filesystem::path& exe);
+    void gogCometStarted(uint64_t generation, std::shared_ptr<gog::Comet> comet);
+    void tickGogComet();
+    void stopGogComet();
+    // GOG Galaxy's stand-in service (src/store/gog_galaxy_service.hpp): Windows installs or removes it
+    // once (UAC) from the GOG page; Linux adds it to a GOG game's prefix before the game starts.
+    void gogGalaxyServiceRow(std::vector<settings_ui::Row>& rows);
+    void gogGalaxyServiceActivate();
+    void gogGalaxyServiceFinished(bool install, bool ok);
+    void gogGalaxyServiceIntoPrefix(const CompatLaunch& launch);
+    // GOG Galaxy's own overlay through comet (src/app/gog_comet.cpp): fetched when switched on;
+    // Windows starts it as the game opens its session, Linux runs the game through galaxy-helper.
+    bool gogOverlayReady() const;
+    void gogOverlayRow(std::vector<settings_ui::Row>& rows);
+    void gogOverlayActivate();
+    void gogOverlayPrepared(bool ok);
+    void gogOverlaySession(uint64_t generation, uint32_t pid);
+    void gogOverlayWrap(GameAction& action);
+    bool gogOverlayOwnsShiftTab() const; // Shift+Tab belongs to GOG's overlay in its game.
+    // User-added games ("Moje gry", src/app/my_games.cpp).
+    void loadCustomGames();
+    void refreshCustomGames();
+    void rebuildCustomLibrary();
+    void applyCustomGames();
+    void forgetCustomArtwork(const Game& game, bool selections);
+    // PC games added by hand identified like DRM-free games (src/app/my_games_identify.cpp): once each,
+    // a game without a match again after a week. custom_identified_: the startup pass ran.
+    void identifyCustomGames(const std::vector<custom_games::Entry>& entries);
+    void customGameIdentified(const std::string& key, const std::optional<rawg::Metadata>& metadata, const GameDetails& details, bool artwork);
+    bool custom_identified_ = false;
+    // `focus`: where the panel opens (a new game: "Wybierz…"; an existing one: its name).
+    void openCustomEditor(const std::string& id, std::optional<custom_game_ui::Item> focus = std::nullopt);
+    // Dodaj grę deciding by itself: a program (PC), a ROM or disc image (emulated, its console guessed) or a
+    // folder (PS3/Wii U, one game's ROM, a PC game's program) (add_game.cpp).
+    bool addableFile(const std::filesystem::path& path) const;
+    void customEditorApplyFile(const std::filesystem::path& picked);
+    void customEditorCyclePlatform(int step);
+    // The edited game as the library would hold it (its key: the saved ID or, while adding, the one
+    // it will be saved under), named as typed: the poster preview and "Zidentyfikuj grę" use it.
+    Game customEditorGame() const;
+    // The poster beside the fields: matched by the typed name a moment after typing stops (or the
+    // game's own artwork while the name is the one it was matched or identified for).
+    void pollCustomEditorPoster();
+    void customEditorPosterFound(uint64_t generation, std::wstring name, std::vector<uint8_t> bytes);
+    void customEditorIdentify();                     // "Zidentyfikuj grę" under the poster.
+    void customEditorIdentified(const std::string& key); // Zidentyfikuj grę finished: its artwork is the game's.
+    // Removes a user-added game with its artwork and history; false when the list could not be saved.
+    bool removeCustomGame(const std::string& id);
+    // "Usuń z biblioteki" (the game's menu, TV and desktop): a user-added game, after a question.
+    bool canRemoveFromLibrary(const Game& game) const;
+    void askRemoveFromLibrary(const Game& game);
+    // "Opcje uruchamiania…" of a library game (my_games.cpp): user-added, DRM-free and Steam games.
+    bool launchEditable(const Game& game) const;
+    void openLaunchEditor(const Game& game, custom_game_ui::Tab initial_tab = custom_game_ui::Tab::general);
+    // Unified Game Properties helpers (src/app/game_properties.cpp): Ogólne, Grafika, Zapisy i Skróty.
+    void propsPanelOpen(const Game& game, custom_game_ui::Tab initial_tab);
+    void propsLoadMetadata(const Game& game);
+    bool propsSaveMetadata();
+    void propsRestoreMetadata();
+    void propsIdentify();
+    void propsLoadArtwork(const Game& game);
+    void propsArtAction(custom_game_ui::Item item);
+    void propsRefreshExtras();
+    void propsExtraAccept(int row);
+    void propsReturnIfPending();
+    void customEditorCancel(); // Warns once when text fields have unsaved edits.
+    // Opcje uruchamiania → Uruchamianie's options (launch_choices.cpp): the emulator, the Steam account,
+    // FPS limit, Aurelia, the logs and HDR; the game they belong to and what was chosen.
+    struct LaunchChoices {
+        Game game;
+        std::vector<EmulatorChoice> emulators;
+        int emulator = -1;
+        std::filesystem::path picked; // "Inny program…", once picked.
+        std::vector<uint64_t> accounts;
+        int account = -1;
+        std::vector<int> fps_limits;  // -1 = global, 0 = unlimited, >0 = cap.
+        int fps_index = 0;
+        bool aurelia = false, aurelia_shown = false;
+        std::string launch_provider; // A plugin launch provider offered for the game (empty: none).
+        bool launch_on = false;      // It is the chosen launch route.
+    } launch_choices_;
+    void customEditorFlags(custom_game_ui::State& ui, const Game& game);
+    void launchChoicesShow(custom_game_ui::State& ui) const;
+    void customEditorOption(int index); // Focus on that option.
+    void customEditorOptionStep(int step);
+    void customEditorOptionAccept();
+    // The list a choice or a mod's method opens (custom_game_ui::Dropdown): its items, a step, a pick.
+    void customEditorDropdown(custom_game_ui::Item owner, int index);
+    void customEditorDropdownMove(int step);
+    void customEditorDropdownChoose(int item);
+    void customEditorDropdownClose();
+    void customEditorOptionMore();   // Aurelia's "…": Zarządzaj · Aurelia over the panel.
+    void launchChoicesAureliaClosed(); // Its page closed: the switch shows what it left.
+    unsigned customEditorFlagBits() const;
+    void launchChoicesSave(const std::string& key); // The switches, the scripts, the choices.
+    void launchEditorSave();
+    std::wstring launchArguments(const Game& game) const; // A Steam game's own launch options; empty: none.
+    void closeCustomEditor();
+    void customEditorFocus(custom_game_ui::Item item);
+    void customEditorMove(int horizontal, int vertical);
+    void customEditorAccept();
+    void customEditorInsert(std::wstring_view text);
+    void customEditorBrowse(bool folder);
+    // File picker (src/app/file_browser.cpp). `done` runs once with the chosen path; cancelling
+    // never calls it.
+    void openFileBrowser(file_browser::Request request, std::function<void(const std::filesystem::path&)> done);
+    void closeFileBrowser();
+    void fileBrowserPlaces();
+    void fileBrowserOpenFolder(const std::filesystem::path& folder, const std::filesystem::path& select = {});
+    void fileBrowserSelect(int index);
+    void fileBrowserMove(int amount);
+    void fileBrowserHorizontal(int amount);
+    void fileBrowserAccept();
+    void fileBrowserUp();
+    void fileBrowserButton(file_browser::Button button);
+    void fileBrowserPick(const std::filesystem::path& path);
+    void fileBrowserCharacter(wchar_t character);
+    void fileBrowserClick(float x, float y, bool double_click);
+    void fileBrowserHover(float x, float y);
+    void fileBrowserPreview();
+    void pollFileBrowserPreview();
+    // Settings → "Inny…" colour (settings_color.cpp): live preview, saved by A/Save, dropped by B.
+    void openColorEditor(const settings_ui::Row& row);
+    void closeColorEditor(bool save);
+    void colorEditorPreview();
+    void applyAccentColors(); // The renderer's accent and button fill: the desktop window's pair or Tryb TV's.
+    void colorEditorMove(int amount);
+    void colorEditorAdjust(int amount);
+    void colorEditorClick(float x, float y);
+    void colorEditorDrag(float x);
+    void customEditorSave();
+    void customEditorRemove();
+    void customEditorClick(float x, float y);
+    // DRM-free folders (src/app/drm_free.cpp): catalog, scans (manual, after startup, while
+    // idle) and the Settings → Platformy PC → DRM-free page.
+    void loadDrmFree();
+    void rebuildDrmLibrary();
+    void applyDrmFree(const std::vector<std::string>& artwork_reset = {});
+    bool saveDrmFree();
+    // manual: every folder again, normal priority. Otherwise only changed folders, gently;
+    // idle scans end at the first input.
+    void startDrmScan(bool manual, bool idle = false);
+    void pollDrmFree();
+    void drmSettingsRows();
+    bool drmSettingsActivate(const settings_ui::Row& row);
+    void drmAddRoot();
+    void drmAddRoot(const std::filesystem::path& picked);
+    void drmIdentified(const Game& game, const rawg::Metadata& metadata);
+    std::wstring drmSummary() const;
+    void openPlatform(const std::wstring& name);
+    // Wydawcy and Developerzy (src/app/studio_libraries.cpp): the studios with a logo, from the game index.
+    bool refreshStudios();                       // True when the studios changed.
+    bool studiosShown() const { return settings_.show_publishers || settings_.show_developers || settings_.show_companies; }
+    // Settings → Biblioteka: Wydawcy, Developerzy, the Steam rows, a hidden studio shown again, the tab
+    // icons; false: not one of them.
+    bool studioSettingsToggle(const settings_ui::Row& row);
+    bool studioMenuTile(const Game& tile) const; // A publisher's or developer's logo (its menu: move, hide).
+    // Ikony zamiast nazw (native PSfive and Metro tabs): the icon of a category's tab, 0 for its name.
+    wchar_t homeTabGlyph(size_t category) const;
+    std::vector<Game> studioGames(const std::string& key) const;
+    const std::vector<Game>* consoleGames(const std::wstring& name) const; // A console's or a studio's games.
+    Game studioTile(studios::Role role, const studios::Entry& entry) const;
+    void requestStudioBadges();
+    void showStudios();                          // Every hidden one again (Ustawienia).
+    void hideStudio(const std::string& key);
+    void moveStudio(const std::string& key, int direction);
+    void desktopFilterStudio(const std::wstring& name, std::optional<studios::Role> role = std::nullopt);
+    std::unordered_set<std::string> studioSearch(const std::wstring& typed, std::vector<std::pair<std::wstring, size_t>>* names = nullptr) const;
+    bool studioBoard() const { return screen_ == ScreenMode::library && studioCategory(library_category_); }
+    static bool studioCategory(const std::string& id) { return id == "publishers" || id == "developers"; }
+    // Szukaj gier: the last searches that opened a game (recent_searches.txt), listed under the empty field.
+    static constexpr size_t recent_search_limit = 8;
+    void loadRecentSearches();
+    void saveRecentSearches();
+    void rememberSearch();
+    bool recentSearchesShown() const;
+    bool recentSearchFocused() const;
+    bool recentSearchMove(int amount);
+    void useRecentSearch();
+    void askForgetSearch();
+    void forgetSearch(bool all);
+    void openSettings();
+    // Ustawienia → Asystent (desktop: the companion card's "…" menu).
+    void openCompanionSettings();
+    void initializeStore();
+    void initializePlugins();
+    void submitPlugin(plugins::Job job);
+    void pluginSettingsRows();
+    void pcSettingsRows();
+    std::vector<GameSource> platformOrder() const; // Settings → Biblioteka: Steam, DRM-free, then by name.
+    bool pcSettingsActivate(const settings_ui::Row& row);
+    void openPlatformSettings(GameSource source);
+    void cancelPlatformSignIn(GameSource source);
+    void setMultimcPath(const std::filesystem::path& picked); // Empty: forget it.
+    bool pluginSettingsActivate(const settings_ui::Row& row);
+    // A game that runs a Windows program on Linux (a store's, a .exe added by hand or found in a
+    // DRM-free folder): its Wine/Proton options apply. Always false on Windows.
+    bool compatGame(const Game& game) const;
+    // Linux: a Steam game whose own Proton version and launch options Launchme edits where Steam keeps
+    // them (steam_game.cpp); false on Windows. compatMenu: the game's menu has "Proton / Wine…".
+    bool steamGameConfigurable(const Game& game) const;
+    bool compatMenu(const Game& game) const;
+    void openSteamGameSettings(const Game& game);
+    // Changes waiting for Steam to close: at start and after a queued change, written once it is gone.
+    void steamGamePendingWatch();
+    // Linux: Ustawienia → Biblioteka → Proton i Wine with a game's own options open (its menu's
+    // "Proton / Wine…"); Back from that page leaves Settings.
+    void openGameCompatSettings(const Game& game);
+    // Linux, a Windows game in the "Opcje uruchamiania" panel: its WINEDLLOVERRIDES and Wine/Proton
+    // launch options as Steam writes them (compat_settings.cpp); write false only checks them. A
+    // field left as it opened is not saved. No-ops on Windows.
+    void compatEditorFill(custom_game_ui::State& ui, const Game& game) const;
+    bool compatEditorApply(const custom_game_ui::State& ui, bool write, std::wstring& error, custom_game_ui::Item& field);
+#ifndef _WIN32
+    // Ustawienia → Proton i Wine: the tools, their downloads, the prefix manager and the Wine/Proton
+    // options as an accordion (compat_settings.cpp; workers and installers: compat_workers.cpp;
+    // rows: compat_rows.cpp; actions: compat_activate.cpp).
+    bool compatSettingsPage() const;
+    void compatSettingsRows();
+    bool compatSettingsActivate(const settings_ui::Row& row);
+    void compatLoadTools();
+    void compatLoadReleases(const std::string& source, bool refresh);
+    void compatInstall(const compat_tools::Release& release);
+    void compatMeasure(const std::filesystem::path& prefix);
+    void compatPrefixAction(const std::filesystem::path& prefix, const std::string& action, const std::vector<std::string>& arguments = {});
+    std::wstring compatPrefixName(const launch_options_store::PrefixEntry& entry) const;
+    std::wstring compatToolName(const std::string& id) const;
+    bool compatSaveOptions(const std::string& key, const std::function<bool(LaunchOptions&)>& change);
+    CompatLaunch compatPrefixLaunch(const std::filesystem::path& prefix) const;
+    // A game's own override (Row::reset) back to the default.
+    bool compatResetOption(const settings_ui::Row& row);
+    // Protontricks for any game: winetricks with the game's own Proton or Wine, prefix and umu ID
+    // ("winetricks"), or a Wine program ("winecfg"...) in its prefix.
+    void compatGameTool(const Game& game, const std::string& action, const std::vector<std::string>& arguments = {});
+    // Dodaj grę z instalatora: the installer runs in a new prefix named after the game; once it ends
+    // the game's program is picked inside that prefix and added as a game of its own, in it.
+    void compatInstallGame();
+    void compatRunInstaller(const std::filesystem::path& installer, const std::string& store = {});
+    void compatInstallerFinished(const std::filesystem::path& prefix, const std::wstring& name, uint64_t started, const std::string& store);
+    // Sklepy i launchery: a store launcher's official installer, downloaded, then compatRunInstaller.
+    void compatInstallStore(const std::string& id);
+    // A Windows game's Proton or Wine is on this computer (its own, the default, or any found).
+    bool compatToolReady(const Game& game) const;
+    void compatRefreshDatabase(); // umu-database's CSV (protonfixes IDs of store games), once a day.
+    // GE-Proton → Aktualizuj automatycznie: the newest release downloaded when one is in use (once a day; `now`: at once).
+    void compatAutoUpdate(bool now = false);
+    // None is: the newest GE-Proton is downloaded (as from Settings) and the game starts after it.
+    void compatProvision(const Game& game);
+    // The anti-cheat runtime (compat_tools::eac_runtime / battleye_runtime) the game's options ask for
+    // that neither Steam nor Launchme has; empty when none is missing.
+    std::string compatMissingRuntime(const Game& game) const;
+    void compatProvisionRuntime(const Game& game, const std::string& name); // Downloads it, then starts the game.
+    // An Xbox game Launchme installed names Microsoft's Visual C++ runtime as a package dependency the
+    // Xbox app would add: winetricks puts vcrun2022 into its prefix once (winetricks checks its
+    // downloads' SHA-256), then the game starts. Without winetricks the game starts as it is.
+    bool compatNeedsVcRuntime(const Game& game) const;
+    void compatProvisionVcRuntime(const Game& game);
+#endif
+    // A game added without the editor (from an installer): saved and in the library; its id, or
+    // empty when the list cannot be saved.
+    std::string addCustomGame(custom_games::Entry entry);
+    // Kopie zapisów (src/app/save_backups.cpp): Ludusavi backs up or restores a game's saves; quiet: no
+    // notice unless it worked (after a game).
+    std::filesystem::path ludusaviProgram() const;
+    void installLudusavi();
+    void openLudusavi();
+    void gameSaves(const Game& game, bool restore, bool quiet);
+    void askRestoreSaves(const Game& game); // A question first: restoring overwrites the current saves.
+    std::map<std::string, std::wstring> ludusavi_titles_; // Game key → Ludusavi's title, once found.
+    bool ludusavi_busy_ = false;                          // Its download.
+    Game restore_game_;
+    // Skróty (src/app/game_links.cpp): the game's shortcut on the desktop, in the Start menu (Linux:
+    // the applications menu) and in Steam. Each starts the game through Launchme, with its launch
+    // options.
+    enum class ShortcutPlace { desktop, menu, steam };
+    void openGameShortcuts(const Game& game); // Tryb TV: Details "…" → Skróty, a Settings page.
+    Game shortcuts_game_;                     // The game of that page (Page::game_shortcuts).
+    bool shortcutAvailable(const Game& game, ShortcutPlace place) const;
+    bool shortcutAvailableAnywhere(ShortcutPlace place) const; // The place exists here (Steam: installed).
+    struct ShortcutPlaceState { uint64_t checked = 0; bool available = false; };
+    mutable std::array<ShortcutPlaceState, 3> shortcut_places_{};
+    bool hasShortcut(const Game& game, ShortcutPlace place) const;
+    void setShortcut(const Game& game, ShortcutPlace place, bool add);
+    const wchar_t* shortcutPlaceName(ShortcutPlace place) const;
+    // What shortcuts start: launchme.exe; Linux: the helper script that execs the current Launchme
+    // (written when `create`).
+    std::filesystem::path shortcutProgram(bool create) const;
+    // The game's icon for its shortcuts: its own .exe (Windows), else its cover on a square canvas
+    // (.ico on Windows, PNG on Linux) in <data>/shortcut-icons; empty for none.
+    std::filesystem::path shortcutIcon(const Game& game) const;
+    // Dodaj do Steam: Launchme's shortcut of the game in Steam (it starts the game through Launchme,
+    // with its options, and lasts as long as the game); its appid, 0 when the game has none.
+    uint32_t steamShortcut(const Game& game) const;
+    bool setSteamShortcut(const Game& game, bool add, bool notify = true);
+    void addShortcutsForAll(ShortcutPlace place); // Every installed game of the library (Steam, the menu).
+    void removeShortcuts(const Game& game);       // Its shortcuts go with a game removed from the library.
+    // query: a plugin page's search text (params.query). background: the page's periodic refresh,
+    // which neither blocks nor outlives a command picked meanwhile.
+    void pluginAction(const plugins::Action& action, const Game& game = {}, bool refresh = false,
+                      const std::wstring* query = nullptr, bool background = false);
+    std::vector<plugins::Action> pluginContext(const Game& game) const;
+    // Opcje uruchamiania → Uruchamianie: the launch provider chosen for a game (settings_.plugin_launch),
+    // when its plugin is still enabled and matches the game. pluginLaunch starts the game through it and
+    // lets the activity watch follow the real process; onPluginLaunch handles the provider's reply.
+    std::optional<plugins::Action> selectedLaunchProvider(const Game& game) const;
+    void pluginLaunch(const Game& game, const plugins::Action& provider);
+    void onPluginLaunch(const PluginsMessage& message);
+    void refreshPluginContributions();
+    void refreshPluginLibraries();
+    void pollPluginLibraries();
+    void refreshPluginWidgets(bool active_only = false);
+    void openPluginPage(const std::string& owner, const json::Value& page, bool drawer = false, bool refreshed = false);
+    // The same for a page already built (the Stores' built-in tabs).
+    void showPluginPage(const std::string& owner, plugin_ui::Page page, bool drawer, bool refreshed);
+    void pluginPageMove(int direction);
+    void pluginPageSide(int direction);
+    void pluginPageAccept();
+    void pluginPageCommand(const std::string& command, const std::wstring* query = nullptr);
+    bool pluginPageBack();
+    void pluginPageType(wchar_t character);
+    void pluginPageErase();
+    void pollPluginPageRefresh();
+    void pollPluginDownloads();
+    void downloadQueued(const std::wstring& title);
+    void downloadFinished(const std::wstring& title, const Game* game = nullptr);
+    void receivePluginDownloads(const std::string& owner, const json::Value& response);
+    bool registerPluginGame(const plugins::RegisteredGame& info, bool notify);
+    void openPluginSettings(const std::string& plugin_id);
+    bool refreshPluginPage(bool background);
+    void pluginPageClick(float x, float y);
+    void requestPluginPageArt();
+    json::Value pluginLibrary() const;
+    bool storeEnabled() const;
+    void initializeArtworkBrowser();
+    void openArtworkBrowser(const Game& game, std::optional<ArtworkKind> initial = std::nullopt);
+    void closeArtworkBrowser();
+    // A game that is gone (account change, removed folder or entry, excluded from Steam): the
+    // artwork browser, then the crop editor showing it close.
+    void closeEditorsFor(const std::function<bool(const Game&)>& gone);
+    void loadArtworkPage();
+    // Zmień grafikę: the art in use for the type in view (from memory, else the disk cache), shown first at once.
+    bool artworkInUse(GridAsset& asset, std::vector<uint8_t>& bytes);
+    void requestArtworkThumbnails();
+    void artworkClick(float x, float y, bool double_click);
+    // "Z dysku…": the type panel, then an image file applied like a SteamGridDB pick.
+    void openLocalArtwork();
+    void openArtworkCrop(); // "Kadruj" beside the artwork browser's "Szukaj" (covers and backgrounds).
+    void cycleArtworkProvider(); // "Źródło": SteamGridDB → ScreenScraper → ES-DE (emulated shortcuts).
+    void openArtworkProviders();          // Tryb TV: "Źródło"'s list, right of the search field.
+    void chooseArtworkProvider(int index); // Its row picked (artwork_ui::providers order); closes the list.
+    void closeLocalArtwork();
+    void refreshArtworkSet();
+    void pickLocalArtwork();
+    void applyLocalArtwork(const std::filesystem::path& picked);
+    void leaveArtworkSearch(); // Field → types; an unsearched edit gets the gallery back.
+    void searchArtwork();
+    void editArtworkQuery();
+    // The "Źródło" list of the game (Media i dane → Źródła grafik) or of the wallpaper type in view.
+    std::vector<ArtworkProvider> artworkChoices(const artwork_ui::State& state) const;
+    void showArtworkCategory(int category);
+    // Interfejs → Tapeta (src/app/wallpaper.cpp): the picker (the artwork browser's wallpaper mode),
+    // "Z dysku…" there, the chosen wallpaper applied, a video's frames and the picker's preview.
+    void openWallpaperBrowser();
+    void pickLocalWallpaper();
+    void applyWallpaper();
+    void stopWallpaperVideo();
+    void showWallpaperPreview(const std::filesystem::path& file, double volume = 0.0, uint32_t asset_id = 0);
+    void stopWallpaperPreview();
+    void syncBootVideoPreview();
+    void tickWallpaper(bool& needs_paint);
+    std::wstring wallpaperLabel() const;
+    std::wstring wallpaperDescription() const;
+    VideoPlayer wallpaper_player_;
+    std::vector<uint8_t> wallpaper_frame_;
+    double wallpaper_preview_volume_ = 0.0;
+    // Interfejs → Start → Wideo startowe (src/app/boot_video.cpp): startup video from SteamDeckRepo / disk.
+    void openBootVideoBrowser();
+    void pickLocalBootVideo();
+    void clearBootVideo();
+    void prepareBootVideo();
+    void previewBootVideo();
+    void cancelBootVideo();
+    void finishBootVideo();
+    void tickBootVideo(float dt, bool& needs_paint);
+    bool hasStoredBootVideos() const;
+    double bootVideoVolume() const;
+    std::filesystem::path chooseBootVideoFile() const;
+    std::wstring bootVideoLabel(bool compact = false) const;
+    std::wstring bootVideoDescription() const;
+    VideoPlayer boot_video_player_;
+    std::vector<uint8_t> boot_video_frame_;
+    std::filesystem::path boot_video_pending_;
+    bool boot_video_playing_ = false;
+    bool boot_video_from_preview_ = false;
+    float boot_video_alpha_ = 0.0f;
+    std::chrono::steady_clock::time_point boot_video_started_{};
+    // Animated SteamGridDB picks (src/app/animated_art.cpp): the card with the focus (in the desktop
+    // window the one under the pointer first) plays its animated cover, poster or background after
+    // a short rest; the still comes back when the focus leaves.
+    void tickAnimatedArt(bool& needs_paint);
+    void stopAnimatedArt();
+    void forgetAnimatedArt(const std::string& key); // A pick changed: its animations are looked up again.
+    const std::filesystem::path& animatedArtFile(const Game& game, ArtworkKind kind);
+    struct AnimatedArtPlay {
+        ArtworkKind kind = ArtworkKind::cover;
+        ImageBytes still; // The picture its frames stand in for (art_'s bytes of that type).
+        animated_image::Player player;
+        std::vector<uint8_t> frame;
+    };
+    std::vector<std::unique_ptr<AnimatedArtPlay>> animated_art_plays_;
+    std::unordered_map<std::string, std::array<std::filesystem::path, 6>> animated_art_files_; // By game key, per ArtworkKind.
+    std::vector<ArtworkKind> animated_art_failed_; // Of the card in focus: files that would not play.
+    size_t animated_art_index_ = SIZE_MAX;
+    std::string animated_art_key_;
+    std::chrono::steady_clock::time_point animated_art_since_{};
+    std::filesystem::path wallpaper_playing_, wallpaper_preview_, wallpaper_failed_;
+    uint32_t wallpaper_preview_id_ = 0;
+    uint32_t wallpaper_preview_active_id_ = 0;
+    // 0.4.9's settings rows (src/app/settings_extras.cpp); false: not theirs.
+    bool settingsExtraToggle(const settings_ui::Row& row);
+    bool settingsExtraChoose(const settings_ui::Row& row);
+    bool settingsExtraActivate(const settings_ui::Row& row);
+    // Wszystkie gry, and with Kafle Wszystkie, Glance… Glance, Tarot, Towarzyszka (and Dodaj grę) for the first row.
+    std::vector<Game> homeSpecialTiles() const;
+    // PSfive → Szczegóły pod rzędem (src/app/psfive_details.cpp): -1 hidden; else the focused
+    // section (0 information, 1 screenshots, 2 similar games).
+    bool psfiveDetailsShown() const;
+    void psfiveOpenDetails();
+    void psfiveCloseDetails(bool to_buttons);
+    void psfiveDetailsBack();
+    void psfiveLoadDetails(const Game& game);
+    void psfiveShotsArrived(uint32_t generation, std::vector<std::wstring> fulls, std::vector<std::vector<uint8_t>> pictures);
+    void psfiveViewShot();
+    void psfiveDetailsVertical(int amount);
+    void psfiveDetailsHorizontal(int amount);
+    void psfiveDetailsAccept();
+    bool psfiveDetailsClick(float x, float y);
+    void tickPsfiveDetails(float dt, bool& needs_paint);
+    // The hub (psfive_layout::hub_lift): 0 the row, 1 the focus on "Graj" / "…" or the details.
+    bool psfiveHubWanted() const;
+    float psfiveRaise() const; // How far the logo and buttons stand over their place now (hub and details), pixels.
+    float psfiveDetailsLeft() const; // The sheet's margin: the focused tile's (psfive_layout::anchorX).
+    float psfive_hub_ = 0, psfive_corner_ = 0; // Clamped 0..1 values of the springs below (psfive_layout::hubEase).
+    Spring psfive_hub_motion_, psfive_corner_motion_;
+    int psfive_details_ = -1;
+    float psfive_details_progress_ = 0, psfive_details_scroll_ = 0;
+    Spring psfive_details_motion_;     // Critically damped spring for the sheet's rise (no double easing).
+    std::vector<psfive_details::Card> psfiveCards();
+    std::pair<uint32_t, uint32_t> psfiveAchievements(); // Unlocked, total (0: none known). // The game's activity cards (psfive_details_layout.hpp).
+    size_t psfive_card_ = 0;           // The focused activity card.
+    bool psfive_text_view_ = false;    // Its Opis card opened: the whole description over the screen.
+    int psfive_card_modal_ = 0;        // 0 none, 1 description, 2 playtime, 3 facts (unified glass modal).
+    float psfive_modal_scroll_ = 0;    // Vertical scroll inside open Opis / Informacje modal.
+    bool details_text_view_ = false;   // Szczegóły: the Opis card opened, the same way.
+    int details_card_modal_ = 0;       // Szczegóły: 0 none, 1 description, 2 playtime, 3 facts (unified glass modal).
+    int detail_hover_ = -3;            // Szczegóły: action under the pointer (-3 none).
+    Spring details_focus_radius_{20.0f}; // Szczegóły: morphed corner radius for details_glide_.
+    int psfive_details_hover_section_ = -1, psfive_details_hover_index_ = -1; // Pointer hover over PSfive details.
+    Spring psfive_page_motion_;        // The page's scroll between sections (psfive_details::sectionScroll).
+    float psfive_similar_up_ = 0; // psfive_details::similarShift: no screenshots, the similar games in their place.
+    size_t psfive_shot_ = 0, psfive_similar_ = 0;
+    bool psfive_shot_view_ = false, psfive_shots_loading_ = false;
+    std::string psfive_details_key_;
+    uint32_t psfive_details_generation_ = 0;
+    std::vector<std::wstring> psfive_shot_full_urls_; // "<cache file>|<URL>" of each shown screenshot's full picture.
+    std::vector<Game> psfive_similar_games_;
+    std::array<bool, 10> psfive_similar_bound_{};
+    bool psfive_focus_glide_ = false;              // The strips' focus frame, gliding (tickPsfiveDetails).
+    std::array<float, 4> psfive_focus_box_{};
+    SpringBox psfive_focus_spring_;                // Real spring physics (respects settings_.focus_spring).
+    Spring psfive_focus_radius_{20.0f};            // Morphed corner radius between cards (20), shots (14), similar tiles.
+    float psfive_shots_scroll_ = 0, psfive_similar_scroll_ = 0; // The strips' slide, in pixels (eased like tiles).
+    void openStore();
+    void searchStore();
+    void openDetails(const Game& game);
+    void requestDetails();
+    void suspendDetails();
+    void catalogAction(const Game& game);
+    context_menu::Rows menuRows() const;
+    // Experimental quick resume (src/app/quick_resume.cpp).
+    SessionState sessionState(const Game& game) const;
+    bool anyActiveSession() const;
+    struct BlockingGame { std::string key; Game game; std::wstring name; bool frozen = false; };
+    enum class BlockedAction { update, steam_install, steam_switch };
+    // Every game seen running or suspended (steam_only: Steam games or shortcuts).
+    std::vector<BlockingGame> blockingGames(bool steam_only = false) const;
+    // The name of a game seen running or suspended (steam_only: a Steam game or shortcut), if any.
+    std::optional<std::wstring> blockingGame(bool steam_only = false) const;
+    // Ask the user to close or exclude blocking games before continuing an update or Steam restart.
+    void askCloseBlockingGames(BlockedAction action, const Game& switch_game = {});
+    // A tile stands for the game `key` (itself, or the version group it was launched from).
+    bool sameTile(const Game& tile, const std::string& key) const;
+    // The running, starting or suspended session of a tile's game, if any.
+    const GameSession* tileSession(const Game& tile) const;
+    // A game was started or switched to: Home, its tile at the front of Recent takes the focus.
+    void focusPlayedGame(const std::string& key);
+    void trackSession(const std::string& key, const Game& game, std::vector<GameProcess> processes, std::shared_ptr<void> job = {});
+    Game trackedGame(const std::string& key) const;
+    bool freezeGame(const std::string& key, bool notify);
+    void freezeOthers(const std::string& except);
+    void resumeGame(const Game& game);
+    void closeGame(const Game& game);
+    bool switchToGame(const Game& game);
+    // An optional pending suspension is journaled before touching its processes.
+    bool persistFrozenGames(const FrozenGame* pending = nullptr);
+    void restoreFrozenGames();
+    void exitPromptMove(int amount);
+    void exitPromptAccept();
+    void exitPromptClick(float x, float y);
+    std::filesystem::path quickResumeFile() const;
+    Game installedCatalogGame(const Game& game) const;
+    std::wstring actionLabel(const Game& game) const;
+    bool actionEnabled(const Game& game) const;
+    // "Otwórz folder" in details: install directory of an installed game (no disk access).
+    std::filesystem::path gameFolder(const Game& game) const;
+    int lastDetailAction() const;
+    int closeDetailAction() const; // ✕ Zamknij grę beside Wróć; -2 while the game does not run.
+    int cloudDetailAction() const; // The cloud icon after "…" (games Aurelia manages); -2 without.
+    details_layout::Actions detailsActions() const; // What the details screen shows (ui/game_details_layout.hpp).
+    // Szczegóły → Zrzuty ekranu i podobne gry (src/app/details_media.cpp): the strips under the cards.
+    bool detailsMedia() const;
+    bool detailsMediaReady() const; // On, and PSfive's loader holds this game's.
+    bool detailsMediaFocused() const;
+    details_layout::Layout detailsLayout() const; // With the page's scroll.
+    void detailsMediaActions(details_layout::Actions& actions) const;
+    void detailsMediaOpened();
+    bool detailsMediaAccept();
+    bool detailsMediaBack();
+    bool detailsMediaWheel(int amount);
+    void detailsCloseShot();
+    void detailsShotStep(int amount);
+    void bindSimilarCovers(bool& needs_paint);
+    void tickDetailsMedia(float dt, bool& needs_paint);
+    float details_scroll_ = 0; // Szczegóły moved up to the strips (details_layout::Layout::scroll).
+    void updateSearch();
+    void buildShelves();
+    void buildSettingsRows();
+    void settingsAppearanceRows();
+    // Notification Center & Do Not Disturb (src/app/notifications.cpp).
+    void recordNotification(NotificationKind kind, const std::wstring& title, const std::wstring& subtitle, bool muted_by_dnd = false);
+    void recordAchievementNotification(const std::wstring& title, const std::wstring& subtitle, bool rare, bool muted_by_dnd = false);
+    void toggleNotificationsDnd();
+    void clearNotificationHistory();
+    void notificationsEnsureVisible();
+    void notificationsActivateHeader(int button);
+    void notificationsKey(WPARAM key, bool repeated);
+    void notificationsClick(float x, float y);
+    bool notificationsHover(float x, float y);
+    std::string settingsPage() const; // Category and open sub-page; equal pages keep the focused row.
+    // Settings → Dźwięk / Kontrolery read the device service while shown (settings_devices.cpp).
+    std::optional<devices::Panel> settingsDevicePanel() const;
+    void syncSettingsDevices();
+    void pollSettingsDevices();
+    bool settingsTileActivate(const settings_ui::Row& row);
+    void settingsPickSource(const settings_ui::Row& row, int choice);
+    void settingsChoose(const settings_ui::Row& row); // A choice row's picked option (settingsActivate).
+    void settingsToggle(const settings_ui::Row& row); // A switch row; saves and repaints itself.
+    bool settingsResetRow(const settings_ui::Row& row); // Its badge button (Row::reset): back to the default.
+public:
+    void recentSearchDelete() { if (recentSearchFocused()) askForgetSearch(); } // Delete on Szukaj gier's recent list.
+    bool settingsResetFocused(); // Delete or the pad's X on the focused row; false when it has no reset.
+private:
+    // A text row (settings_text.cpp): the first Enter edits `current`, the next trims spaces and
+    // quotes (unless !unquote) and hands it to `commit`; true closes the field and saves Settings,
+    // false keeps it open (commit showed the error).
+    void settingsTextRow(std::wstring current, const std::function<bool(const std::wstring&)>& commit, bool unquote = true);
+    // Opens a page of the current category from the focused row (settings_ui::State::open); Back
+    // returns to that row.
+    void openSettingsPage(settings_ui::Page page, std::string key = {}, int value = 0);
+    // Back from the innermost page to the row it was opened from.
+    void closeSettingsPage();
+    std::wstring settingsPageTitle() const; // The open page's heading; empty on a category's list.
+    std::wstring settingsPageTitle(const settings_ui::PageFrame* frame) const;
+    std::wstring settingsParentTitle() const; // The page under it; empty: the category.
+    // Focuses the row `id` (and `key`) of the current category, opening the page it is on; false: none.
+    bool revealSetting(settings_ui::Id id, const std::string& key = {});
+    // Search in Settings (src/app/settings_search.cpp): every setting of every category (and of the pages behind
+    // their tiles) is indexed when the search opens; the page lists the ones that match the typed words.
+    struct SettingsHit {
+        int category = 0;
+        std::vector<settings_ui::Page> path; // The tiles opened on the way.
+        settings_ui::Id id = settings_ui::Id::font;
+        std::string key, plugin_setting;
+        std::wstring title, description, where, value;
+    };
+    std::vector<SettingsHit> settings_hits_;
+    std::wstring settings_search_query_;
+    void buildSettingsSearchIndex();
+    void settingsSearchRows(const std::function<void(settings_ui::Row)>& add);
+    // Biblioteka → Ekran główny i kolekcje (src/app/home_rows.cpp): every row the home screen can have
+    // (the fixed ones, then the collections), whether it is on the home screen and a tab of Wszystkie gry.
+    struct HomeRowEntry {
+        std::string id; // Its category's id ("recent", "pc-platforms", a collection's id...).
+        std::wstring title;
+        const SteamCollection* collection = nullptr;
+        size_t games = 0;
+    };
+    std::vector<HomeRowEntry> homeRowEntries() const;
+    const SteamCollection* homeRowCollection(const std::string& id) const;
+    // Shown at all ("Emulacja", the studios, the Steam rows): the switch the rest of the launcher reads.
+    const bool* homeRowMaster(const std::string& id) const;
+    bool homeRowHasTab(const std::string& id) const { return id != "pc-platforms" && id != "emulation" && id != "launchers"; }
+    bool homeRowOnHome(const std::string& id) const;
+    bool homeRowTab(const std::string& id) const;
+    std::wstring homeRowPlace(const std::string& id) const; // "Wszędzie", "Ekran główny", "Zakładka", "Ukryty".
+    void setHomeRow(const std::string& id, bool home, bool tab);
+    void toggleHomeRow(const std::string& id, bool tab);
+    bool moveHomeRow(const std::string& id, int amount);
+    bool homeRowMovable(const std::string& id) const; // Every row but Ostatnio grane.
+    void homeRowsSettingsRows(const std::function<void(settings_ui::Row)>& add);
+    void homeRowSettingsRows(const std::string& id, const std::function<void(settings_ui::Row)>& add);
+    bool homeRowActivate(const settings_ui::Row& row);
+    std::wstring homeRowTitle(const std::string& id) const;
+    // A collection's games or its new name in the collection dialog, Back returning to Settings.
+    void openCollectionPage(const std::string& id, bool rename);
+    std::string home_row_confirm_; // Przywróć przypisania Steam: the second press does it.
+    // Ekran główny i kolekcje → Kolejność: the collection lifted on the list; ↑↓ carry it, Enter, Back or a click put it down.
+    std::string home_row_moving_;
+    bool homeRowMoving(); // Also drops a lift the list is no longer open for.
+    // A held A / Enter on a row of the list lifts it (enter_hold_seconds); let go sooner, it opens the row's page.
+    bool settings_hold_ = false;
+    std::chrono::steady_clock::time_point settings_hold_started_{};
+    bool homeRowHoldable() const;
+    void beginSettingsHold();
+    void tickSettingsHold(std::chrono::steady_clock::time_point now);
+    void stopHomeRowMove();
+    void liftHomeRow(std::string key);
+    bool steam_rows_available_ = false; // buildShelves: Ostatnio zaktualizowane and Jeszcze niegrane can be rows.
+    void settingsSearchEdited(); // The typed words changed: the list follows.
+    void settingsSearchJump(size_t hit);
+    void openSettingsCollections();
+    // Bottom-right button hints (input_hints.cpp): for the screen and the last used input.
+    void inputHints(ViewContext& context) const;
+    HintDevice hintDevice() const; // Keys, or the last used pad's family (or the chosen symbols).
+    void settingsClick(float x, float y);
+    void settingsChanged(bool shelves = false);
+    void settingsSetLevel(float level);
+    void ensureSettingVisible();
+    void settingsPreviewFocus();
+    void setHomeLayout(int option);
+    // Applies settings_.language to tr(); true when the UI language changed (callers rebuild shelves).
+    bool applyLanguage();
+    // Default layout with "Pionowe plakaty": the shown shelf holds games (stores and consoles keep
+    // their square logo tiles), drawn as 2:3 posters.
+    bool shelfPosters() const; // Posters bind through bindLibraryPoster.
+    bool shelfSteamRow() const;             // Wygląd Steam on Ostatnio grane: carousel::steam_row.
+    bool shelfWideCard(size_t index) const; // Its first tile, when a game: the wide capsule.
+    void steamTarget(size_t index, const Viewport& view, float inset, float& x, float& y, float& size, float& aspect) const;
+    // Default layout with "Kafelek „Wszystkie” w rzędach": the shown game shelf starts with a
+    // tile that opens its category's library (as on Flix).
+    bool shelfAllTile() const;
+    // Its picture: a 2x2 preview of the category's covers, or (posters) a random game's background.
+    void bindShelfAllTile(size_t index, bool replace = false);
+    // XMB home (src/app/xmb.cpp). cards_ = top-row tiles followed by the focused column's games.
+    bool xmbActive() const;
+    const std::vector<Game>* xmbColumn(const Game& tile) const;
+    void buildXmbPcColumns(const std::vector<Game>& stores);
+    static constexpr size_t xmb_pc_limit = 12;            // Games under a PC platform's XMB tile.
+    static constexpr const char* xmb_see_all = "xmb:all"; // The source_id of its "Zobacz wszystkie" tile.
+    std::string xmbKey(const Game& tile) const;
+    void rebuildXmb(bool keep_top, bool preserve_background = true);
+    void xmbFocus(size_t column, int row);
+    void xmbFocusCard(size_t index);
+    void xmbHorizontal(int amount);
+    void xmbVertical(int amount, bool edge_menu = true);
+    void xmbClick(size_t index, bool double_click);
+    void xmbTarget(size_t index, float& x, float& y, float& size, float& aspect, float& delay) const;
+    void bindXmbArt(size_t index, bool replace = false);
+    void xmbRequestArt();
+    void xmbBindThumbnails(size_t tile);
+    // Flix home (src/app/flix.cpp). cards_ = every row's games, row after row (flix_rows_);
+    // category_ follows the focused row, each category's `selected` is its row position.
+    bool flixActive() const;
+    void rebuildFlix(bool preserve_background = true);
+    void flixFocus(size_t row, size_t column);
+    void flixFocusCard(size_t index);
+    void flixHorizontal(int amount);
+    void flixVertical(int amount, bool edge_menu = true);
+    void flixClick(size_t index, bool double_click);
+    void flixTarget(size_t index, float& x, float& y, float& size, float& aspect, float& delay) const;
+    // The focused game of a poster row, rested on long enough (flix_layout::unfold_rest) with no
+    // menu, drawer or dialog over the page: its tile unfolds into the wide card.
+    bool flixUnfoldReady(std::chrono::steady_clock::time_point now) const;
+    bool tickFlixUnfold(std::chrono::steady_clock::time_point now, float dt); // true while it moves.
+    void flixRequestArt();
+    // Binds the card's poster (landscape in the first row) from art_ or requests it;
+    // `replace` rebinds when new bytes arrived for an already bound card.
+    void bindFlixArt(size_t index, bool replace = false);
+    // The game whose background a category's "Wszystkie" tile shows (null: none usable).
+    const Game* flixBackdrop(size_t category);
+    void flixFocusArt(); // Logo and background of the focused tile (a "Wszystkie" tile: its backdrop).
+    // Metro home (src/app/metro.cpp). cards_ = every page's tiles, page after page (metro_pages_);
+    // category_ follows the focused page, each category's `selected` is the tile on its page.
+    bool metroActive() const;
+    void rebuildMetro(bool preserve_background = true);
+    void metroFocus(size_t index);
+    // Arrows: the nearest tile that way; past a page edge the next/previous page.
+    void metroMove(int dx, int dy, bool edge_menu = true);
+    void metroClick(size_t index, bool double_click);
+    bool metroActivate(); // Store/console shortcuts and "Wszystkie" tiles; false: the usual handling.
+    void metroTarget(size_t index, float& x, float& y, float& size, float& aspect, float& delay) const;
+    void bindMetroArt(size_t index, bool replace = false);
+    void metroRequestArt();
+    void metroArtArrived(const std::string& key, CoverMessage::Kind kind);
+    const Game* metroInstallGame() const; // An active installation, else the newest installed game.
+    void metroFocusTabs(bool focus);
+    bool metroTabsFocused() const { return metroActive() && metro_tabs_; }
+    // Metro / Flix "Pasek kategorii" (AppSettings::metro_category_tabs / flix_category_tabs), src/app/metro.cpp.
+    bool homeTabsShown() const;
+    bool psfiveStrip() const; // PSfive with "Pasek kategorii": the strip instead of its own tabs.
+    std::vector<LibraryTab> homeTabs() const;
+    int homeTabIndex() const;
+    bool homeTabsClick(float x, float y);
+    // The default shelves, XMB and Flix: LB/RB and Page Up/Down change the category (homePage).
+    bool homeShoulderCategories() const {
+        return screen_ == ScreenMode::shelves && !desktopActive() && !metroActive() && !psfiveActive() && !snitchActive();
+    }
+    // PSfive home (src/app/psfive.cpp): the default shelf (Recent: psfive_layout::row_games games,
+    // then "Wszystkie gry") as one row of tiles at the top, the focused tile pinned to the fixed
+    // left margin shared with the tabs. Enter/A or a click on a game moves the focus down to its buttons
+    // ("Graj", "…" = the game menu); psfive_action_ is the focused button, -1 the tiles.
+    bool psfiveActive() const;
+    // The launcher started on PSfive: its first row plays the start-up intro (psfive_layout::intro),
+    // unless Interfejs → Pojawianie się kafli is off.
+    bool psfiveIntro() const {
+        return psfive_intro_ && psfiveActive() && !cards_.empty() && settings_.tile_entrance != AppSettings::TileEntrance::none;
+    }
+    bool snitchActive() const;
+    void snitchTarget(size_t index, float& x, float& y, float& size, float& aspect, float& delay) const;
+    bool snitchClick(float x, float y, bool double_click);
+    // Snitch's profile picture (top left): Up from the row focuses it, Enter/A/click opens Profil.
+    bool snitchProfileFocused() const;
+    void snitchFocusProfile(bool focus);
+    void snitchLoadAvatar(); // The Steam account's picture from the client's cache, once per account.
+    bool snitch_profile_focus_ = false;
+    float snitch_profile_progress_ = 0; // Eased 0..1 like quick_progress_: the picture lifts and its ring fades in.
+    ImageBytes snitch_avatar_;
+    uint64_t snitch_avatar_account_ = ~0ULL;
+    float psfiveScale() const; // psfive_layout::sizeScale of the tile size setting.
+    // A game category other than Recent shown in the row: its first row_games games, then a
+    // "Wszystkie" tile opening the category's library.
+    bool psfiveAllTile() const;
+    bool psfiveButtons() const; // The focused tile is a game with buttons.
+    // The buttons have the focus (not while the details under them are shown: the sheet has it).
+    bool psfiveActions() const { return psfive_action_ >= 0 && psfive_details_ < 0 && psfiveActive() && psfiveButtons(); }
+    void psfiveFocusAction(int action);
+    // The top bar (Up from the row): three category tabs, optional "Więcej...", Widgets (drawer)
+    // and Menu (the quick bar). psfive_top_ counts them in that
+    // order; -1: not focused.
+    bool psfiveTopFocused() const { return psfive_top_ >= 0 && psfiveActive(); }
+    bool psfiveTopAvailable() const;
+    bool psfiveTopActive() const;
+    float psfiveMenuScroll() const; // Animated offset, shared by drawing and pointer input.
+    std::vector<size_t> psfiveTabs() const; // The first psfiveVisibleTabs() category indices, in shelf order.
+    size_t psfiveVisibleTabs() const; // Three; with "Ikony zamiast nazw" every category that has an icon, before "Więcej...".
+    int psfiveTabCount() const; // Includes "Więcej..." when there are more categories.
+    int psfiveActiveTab() const;           // The tab of the shown category; -1: none.
+    void psfiveSelectTab(int tab, bool keep_focus);
+    void psfiveFocusTop(int item);
+    void psfiveTopActivate();
+    void psfiveTarget(size_t index, float& x, float& y, float& size, float& aspect, float& delay) const;
+    bool psfiveAccept(); // Enter/A: a game tile opens its details (or goes down to its buttons), a button acts.
+    bool psfiveOpensDetails() const; // The focused game opens its details on Enter/A/double click (the default game action).
+    void psfiveActivate();
+    void psfiveHorizontal(int amount);
+    void psfiveVertical(int amount);
+    void psfiveClickCard(size_t index, bool double_click);
+    void psfiveHover(float x, float y);
+    bool psfiveClick(float x, float y, bool double_click); // The buttons; false: not on one.
+    bool artBlocked(const Game& game, CoverMessage::Kind kind) const;
+    // Library screen with only one shelf category's games (its own title and view options).
+    void openCategoryLibrary(const std::string& id);
+    // The pad's View on the home screen: the library of the focused row (Ostatnio grane: Wszystkie gry, or
+    // Ostatnio grane itself when it is a tab), a console's or store's tile its own; in a library, the next tab.
+    void viewButton();
+    const std::vector<Game>& librarySource() const;
+    void openCategoryMenu();
+    void ensureCategoryCursorVisible();
+    bool categoryRailActive() const;
+    void focusCategoryRail(bool focus);
+    // First-run walkthrough (src/app/tour.cpp). Starts over the home screen (leaving Settings).
+    void startTour();
+    void tourEnter(int step, bool backwards = false);
+    // Opens the panel the step describes if it is not open yet; true when it opened now.
+    bool tourOpenPanel();
+    void tourClosePanels();
+    void tourNext();
+    void tourPrevious();
+    void tourPress(int button);
+    void tourFinish();
+    void tourLayout(int option, bool keyed);
+    void tourFocusButton(int amount);
+    void tourClick(float x, float y);
+    void tourHover(float x, float y);
+    void tickTour(float dt, bool& needs_paint);
+    void tourView(TourView& view) const;
+    bool tourCardAtBottom() const;
+    int tourIcons() const;
+

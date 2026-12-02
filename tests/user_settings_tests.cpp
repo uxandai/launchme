@@ -417,9 +417,10 @@ int main() {
     // Interface language: system by default, explicit choices survive a round trip, junk is ignored.
     using Language = AppSettings::LanguageChoice;
     if (AppSettings{}.language != Language::system || parseAppSettings("language=pl\n").language != Language::pl ||
-        parseAppSettings(" language = en \r\n").language != Language::en || parseAppSettings("language=de\n").language != Language::system ||
+        parseAppSettings(" language = en \r\n").language != Language::en || parseAppSettings("language=de\n").language != Language::de ||
+        parseAppSettings("language=fr\n").language != Language::fr || parseAppSettings("language=xx\n").language != Language::system ||
         parseAppSettings("language=en\nlanguage=system\n").language != Language::system) return 11;
-    for (const auto language : {Language::system, Language::pl, Language::en, Language::pt_br, Language::es}) {
+    for (const auto language : {Language::system, Language::pl, Language::en, Language::pt_br, Language::es, Language::de, Language::fr}) {
         auto chosen = config; chosen.language = language;
         if (!saveAppSettings(chosen, file) || loadAppSettings(file).language != language) return 12;
     }

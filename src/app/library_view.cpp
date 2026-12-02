@@ -136,7 +136,7 @@ void Launcher::switchLibraryTab(int amount) {
         // Another store or console: its own library, in the same view.
         if (pc_source_) {
             for (const auto source : {GameSource::steam, GameSource::gog, GameSource::epic, GameSource::ea, GameSource::ubisoft, GameSource::battlenet,
-                                      GameSource::amazon, GameSource::xbox, GameSource::multimc, GameSource::drmfree, GameSource::custom})
+                                      GameSource::amazon, GameSource::itch, GameSource::xbox, GameSource::multimc, GameSource::drmfree, GameSource::custom})
                 if (sourceSlug(source) == tab.id) { openPcLibrary(source); break; }
         } else openPlatform(text_encoding::wide(tab.id));
         auto options = libraryOptions();
@@ -296,7 +296,8 @@ std::unordered_map<std::string, uint64_t> Launcher::orderValues(const std::vecto
     }
     for (const auto& game : games) {
         if (!isGame(game)) continue;
-        const uint64_t value = order == library_view::Order::playtime ? gamePlaytime(game).value_or(0) : installTime(game);
+        const uint64_t value = order == library_view::Order::playtime ? gamePlaytime(game).value_or(0) :
+                               order == library_view::Order::largest ? gameSizeBytes(game) : installTime(game);
         if (value) values.emplace(gameKey(game), value);
     }
     return values;
@@ -588,7 +589,7 @@ void Launcher::restorePlace() {
     std::optional<GameSource> source;
     const bool category_library = saved.source == "category"; // A shelf category's own library.
     if (!saved.source.empty() && !category_library) {
-        for (const auto candidate : {GameSource::steam, GameSource::gog, GameSource::battlenet, GameSource::ea, GameSource::ubisoft, GameSource::epic, GameSource::amazon,
+        for (const auto candidate : {GameSource::steam, GameSource::gog, GameSource::battlenet, GameSource::ea, GameSource::ubisoft, GameSource::epic, GameSource::amazon, GameSource::itch,
                                      GameSource::xbox, GameSource::multimc, GameSource::drmfree, GameSource::custom})
             if (saved.source == sourceSlug(candidate)) source = candidate;
         // User-added and DRM-free games are loaded before the first shelves; stores wait for their scan.

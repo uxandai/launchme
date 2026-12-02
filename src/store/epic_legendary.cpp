@@ -404,6 +404,8 @@ std::vector<Game> installedGames(const std::filesystem::path& root) {
         Game g; g.kind = GameKind::store; g.source = GameSource::epic; g.source_id = id; g.epic_managed = true;
         g.name = text_encoding::wideLenient(field(item, "title")); if (g.name.empty()) continue;
         g.install_directory = dir; g.executable = executable; g.manifest_path = marker;
+        if (const auto* sz = item.get("install_size"); sz && sz->type == json::Value::Type::number && sz->numeric > 0)
+            g.size_bytes = static_cast<uint64_t>(sz->numeric);
         g.play_action = {executable.wstring(), {}, executable.parent_path(), ActionKind::play};
         games.push_back(std::move(g));
     }

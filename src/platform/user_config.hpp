@@ -5,6 +5,7 @@
 #include <array>
 #include <filesystem>
 #include <map>
+#include <set>
 #include <string>
 #include <string_view>
 #include <cstdint>
@@ -289,6 +290,7 @@ struct AppSettings {
     // While a game started here runs, the window is hidden (no taskbar button, no Alt+Tab) and an
     // icon in the notification area stands in for it; it comes back when the game closes.
     bool hide_while_playing = false;
+    bool notifications_dnd = false; // Do Not Disturb during gameplay: archive toasts/achievements quietly.
     // The window's ✕, Alt+F4 and the taskbar hide the launcher in the notification area, whose icon
     // stays while it runs (src/app/tray.cpp); close_to_tray_told: the balloon saying so was shown.
     bool close_to_tray = false;
@@ -337,6 +339,9 @@ struct AppSettings {
     float trailer_volume = 0.6f; // Trailer audio volume (0..1) when trailer_sound is enabled.
     int trailer_space_mb = 250;  // Trailer clips kept at most (100, 250, 500, 1000); the oldest-played go first.
     bool steam_trailers = false; // Steam games: the store trailer (480p) the same way, downloaded once.
+    bool game_music = false;     // Focused game soundtrack (YouTube / iTunes); disables game_videos & steam_trailers and always mutes Launchme music.
+    float game_music_volume = 0.6f; // Game soundtrack volume (0..1).
+    int game_music_space_mb = 500;  // Game music cache limit in MB (100, 250, 500, 1000, 2000); oldest-played go first.
     // Emulated shortcuts: the title ES-DE/ScreenScraper give the ROM instead of the shortcut name.
     bool emulation_names = false;
     // Emulated shortcuts: covers and logos matched by ROM file (ES-DE, ScreenScraper) before SteamGridDB.
@@ -350,7 +355,7 @@ struct AppSettings {
     enum class AcceptAction { launch, details };
     AcceptAction accept_action = AcceptAction::details;
     // Interface language; system follows the Windows display language (Polish, Portuguese, Spanish or English).
-    enum class LanguageChoice { system, pl, en, pt_br, es };
+    enum class LanguageChoice { system, pl, en, pt_br, es, de, fr };
     LanguageChoice language = LanguageChoice::system;
     std::unordered_set<std::string> hidden_collections;
     std::vector<std::string> collection_order;
@@ -546,6 +551,14 @@ struct AppSettings {
     uint32_t screenshot_custom_mods = 0;    // Win32 MOD_ALT/MOD_CONTROL/MOD_SHIFT/MOD_WIN bitmask.
     uint32_t screenshot_custom_pad = 0;     // PadReading::buttons bitmask (0 = use screenshot_pad preset).
     bool screenshot_custom_pad_lt = false;  // Whether analog L2/LT is part of the custom pad chord.
+    // System → Streaming (Sunshine / Apollo): integration toggle, host URL, username, and opted-in games.
+    bool sunshine_enabled = false;
+    std::wstring sunshine_url;
+    std::wstring sunshine_user;
+    std::set<std::string> sunshine_games; // Game keys with per-game Sunshine / Apollo shortcuts.
+    // Media i dane → PCGamingWiki: technical facts lookup and badge visibility in game details.
+    bool pcgw_enabled = true;
+    bool pcgw_badges = true;
 };
 
 // The name or nickname she may call you by (AppSettings::companion_user_name): trimmed, one line,

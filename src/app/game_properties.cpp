@@ -329,6 +329,18 @@ void Launcher::propsRefreshExtras() {
             true, on, true
         });
     }
+    if (settings_.sunshine_enabled && game.installed) {
+        const auto key = gameKey(game);
+        const bool on = settings_.sunshine_games.contains(key);
+        ui.extra_rows.push_back({
+            ExtraRow::Kind::shortcut_sunshine,
+            tr(L"Skrót: Sunshine / Apollo"),
+            on ? tr(L"Gra jest dodana do listy aplikacji w Sunshine / Apollo.")
+               : tr(L"Dodaj tę grę jako osobny skrót na hoście Sunshine / Apollo."),
+            {},
+            true, on, true
+        });
+    }
     if (ui.extra_row >= static_cast<int>(ui.extra_rows.size()))
         ui.extra_row = std::max(0, static_cast<int>(ui.extra_rows.size()) - 1);
 }
@@ -373,6 +385,20 @@ void Launcher::propsExtraAccept(int row) {
         setShortcut(game, place, !item.on);
         propsRefreshExtras();
         ui.note = tr(L"Zapisano");
+        ui.note_failed = false;
+        audio_.context();
+        InvalidateRect(hwnd_, nullptr, FALSE);
+        return;
+    }
+    case ExtraRow::Kind::shortcut_sunshine: {
+        const auto key = gameKey(game);
+        const bool add = !item.on;
+        if (add) settings_.sunshine_games.insert(key);
+        else settings_.sunshine_games.erase(key);
+        settingsChanged();
+        sunshineSyncGameShortcut(game, add);
+        propsRefreshExtras();
+        ui.note = add ? tr(L"Dodawanie do Sunshine / Apollo…") : tr(L"Usuwanie z Sunshine / Apollo…");
         ui.note_failed = false;
         audio_.context();
         InvalidateRect(hwnd_, nullptr, FALSE);

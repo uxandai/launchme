@@ -623,7 +623,7 @@ int LauncherUiTest::psfive(HWND window) {
     app.saveSettings();
     if (loadAppSettings().psfive_size != AppSettings::XmbSize::large || loadAppSettings().home_layout != AppSettings::HomeLayout::psfive ||
         loadAppSettings().psfive_clock) return 4943;
-    if (layout::top_count != 2 || layout::hitTop(view.width - layout::bar_margin - layout::icon_radius, layout::top_center, view.width, false) != layout::top_settings) return 4979; // The icons in the clock's place.
+    if (layout::top_count != 3 || layout::hitTop(view.width - layout::bar_margin - layout::icon_radius, layout::top_center, view.width, false) != layout::top_settings) return 4979; // The icons in the clock's place.
     app.settings_state_.options = app.settings_state_.editing = false; app.back(); app.showCategory(0); settle();
     // Every size is +30%: large focus 168 -> 218.4, small focus 112 -> 145.6.
     // Changing size never shifts the row/buttons from the shared left margin.

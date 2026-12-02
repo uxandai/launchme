@@ -1,0 +1,572 @@
+// DialogMotion and private fields of Renderer (included inside class Renderer).
+    class DialogMotion {
+    public:
+        DialogMotion(Renderer& renderer, settings_ui::Rect panel);
+        ~DialogMotion();
+        DialogMotion(const DialogMotion&) = delete;
+        DialogMotion& operator=(const DialogMotion&) = delete;
+    private:
+        Renderer& renderer_;
+        bool active_ = false;
+        D2D1::Matrix3x2F transform_{};
+    };
+    void desktopSelection(const std::wstring& value, float left, float cy, float width, IDWriteTextFormat* format); // Its highlight, if any.
+    void desktopFill(settings_ui::Rect r, float radius, D2D1_COLOR_F ink);
+    void desktopStroke(settings_ui::Rect r, float radius, D2D1_COLOR_F ink, float width = 1);
+    void desktopShadow(settings_ui::Rect r, float radius, float strength);
+    void desktopFocusRing(settings_ui::Rect r, float radius);
+    // style: 0 plain, 1 outlined, 2 primary (Kolor przycisku Graj), 3 white.
+    void desktopButton(settings_ui::Rect r, int style, float hover, bool pressed, bool enabled, wchar_t glyph, const std::wstring& label);
+    // The primary button as an installation: its share fills it (an unknown one sweeps), its state the label.
+    void desktopInstallButton(settings_ui::Rect r, float fraction, const std::wstring& label); // fraction < 0: unknown.
+    void desktopArc(float cx, float cy, float radius, float start, float sweep, D2D1_COLOR_F ink, float width);
+    float desktopCenteredText(const std::wstring& value, float cx, float top, float width, IDWriteTextFormat* format, D2D1_COLOR_F ink, int max_lines);
+    void desktopBitmapFill(ID2D1Bitmap* bitmap, D2D1_RECT_F box, float opacity);
+    void drawXmb();
+    void drawXmbCaption();
+    void drawXmbLabels();
+    void drawXmbGlowText(const std::wstring& value, float x, float y, float width, float height, IDWriteTextFormat* format,
+                         D2D1_COLOR_F ink, float glow_alpha, std::optional<DWRITE_TEXT_ALIGNMENT> alignment = std::nullopt);
+    // The focused game's logo in a bottom-right box at most max_width x max_height whose right
+    // and bottom edges it touches (trimmed to its ink bounds). XMB: above the platform badge.
+    std::optional<D2D1_RECT_F> cornerLogoRect(float max_width, float max_height, float right, float bottom) const;
+    void drawCornerLogo(std::optional<D2D1_RECT_F> box);
+    std::optional<D2D1_RECT_F> xmbLogoRect() const;
+    void drawXmbLogo() { drawCornerLogo(xmbLogoRect()); }
+    void drawXmbTileIcon(const GameCard& card, size_t index, float x, float y, float size, float transparency);
+    float xmbTransparency(size_t index, bool selected) const;
+    float focusY() const;
+    int distance(size_t index) const;
+    // Screensaver (src/ui/screensaver_renderer.cpp). saver_alpha_ is the intro fade.
+    void drawScreensaver(const screensaver::View& view);
+    void drawSaverGlow(D2D1_COLOR_F ink, float cx, float cy, float radius, float alpha);
+    void drawSaverHero(const screensaver::View::Item& item, float alpha);
+    void drawSaverBox(const screensaver::View::Item& item, float alpha);
+    void drawSaverFlatBox(const screensaver::View::Item& item, float alpha);
+    void drawSaverDisc(const screensaver::View::Item& item, float alpha);
+    void drawSaverTitle(const std::wstring& title, float alpha);
+    bool createSaverResources();
+
+    HWND hwnd_ = nullptr;
+    bool layered_ = false;
+    bool low_memory_ = false, block_compress_ = false; // setLowMemory.
+    bool bc1_supported_ = false; // The target samples BC1 bitmaps (ID2D1DeviceContext, Windows 8.1+).
+    bool bc3_supported_ = false; // BC3 too (logos with transparency); not on Linux.
+#ifdef _WIN32
+    SwapChainTarget swap_;    // The window's target (createTarget); empty: the HWND target below or none.
+    Box3D box3d_;             // The held case in 3D (box3d.hpp), on swap_'s device.
+    Microsoft::WRL::ComPtr<ID3D11Device> capture_device_; // captureForTest's GPU target (tests).
+    bool capture_gpu_ = false;
+    bool swap_wanted_ = true; // LAUNCHME_SWAPCHAIN=0: the HWND target, for comparisons.
+    bool swap_failed_ = false; // Could not be made: the HWND target until releaseGraphics.
+    bool tearing_wanted_ = false; // LAUNCHME_PRESENT_IMMEDIATE=1 (the uncapped benchmark).
+    bool gpu_video_ = true;   // LAUNCHME_VIDEO_GPU=0: video frames copied through memory.
+    Microsoft::WRL::ComPtr<ID3D11Texture2D> video_texture_; // videoTexture, and its bitmap until the first frame shows.
+    Microsoft::WRL::ComPtr<ID2D1Bitmap> video_texture_bitmap_;
+#endif
+    uint64_t device_generation_ = 0;
+    std::chrono::steady_clock::time_point caches_released_{};
+    bool art_lost_ = false; // takeArtLost.
+    LayeredSurface layered_surface_;
+    ImageDecoder decoder_;
+    uint64_t decoded_seen_ = 0;
+    bool uploads_left_ = false; // The last frame's upload budget left finished decodes for the next.
+    std::chrono::steady_clock::time_point last_reveal_{};
+    bool profiling_ = false;
+    bool immediate_present_ = false;
+    RenderTiming timing_;
+    double pending_upload_ms_ = 0;
+    unsigned pending_uploads_ = 0;
+    Viewport viewport_;
+    DrawerStyle drawer_style_;
+    AppSettings::TileShape tile_shape_ = AppSettings::TileShape::squircle;
+    // Frames around dialogs, context menus and the walkthrough (Settings → Appearance).
+    bool panel_borders_ = AppSettings{}.panel_borders;
+    bool console_colors_ = AppSettings{}.console_colors; // Settings → Interfejs → Kolorowe kafelki konsol.
+    float glass_level_ = AppSettings{}.glass;
+    // Scales of the frosted glass: the blur radius and how much of the tint stays over it.
+    float glassBlur(float blur) const { return blur * (0.6f + 0.8f * glass_level_); }
+    float glassTint() const { return std::lerp(0.92f, 0.5f, glass_level_); }
+    std::wstring font_family_ = L"SST";
+    TextLayoutCache text_layouts_;
+    // TextLayoutCache variants: textAdvance's unwrapped measure, textLine (+1 + alignment override),
+    // desktopCenteredText and the desktop icon glyphs; 0 is text()'s plain layout.
+    static constexpr uint32_t text_variant_advance = 1, text_variant_line = 16, text_variant_centered = 32, text_variant_glyph = 48;
+    uint32_t cover_accent_ = 0; // 0 = dominant poster colour.
+    uint32_t ui_accent_ = AppSettings{}.ui_accent_rgb;
+    uint32_t button_rgb_ = AppSettings{}.button_rgb;
+    AppSettings::ButtonIdle button_idle_ = AppSettings{}.button_idle;
+    AppSettings::FocusGap focus_gap_ = AppSettings{}.focus_gap;
+    float glow_level_ = AppSettings{}.glow_level;
+    bool glow_pulse_ = AppSettings{}.glow_pulse;
+    bool glow_trace_ = AppSettings{}.glow_trace;
+    bool cover_art_glow_ = AppSettings{}.cover_art_glow;
+    float background_grid_ = AppSettings{}.background_grid;
+    // The CRT filter (crt_renderer.cpp): the frame is drawn into crt_scene_, then through the effect into
+    // the real target; with the phosphor, also into the history the next frame fades from.
+    crt_view::Settings crt_;
+    bool crt_frame_ = false, crt_glow_only_ = false, crt_history_valid_ = false;
+    std::chrono::steady_clock::time_point crt_glow_until_{}, crt_last_frame_{};
+    void crtBegin();
+    void crtFinish();
+    void crtRelease();
+#ifdef _WIN32
+    Microsoft::WRL::ComPtr<ID2D1Effect> crt_effect_;
+    crt_filter::Constants* crt_constants_ = nullptr;
+    crt_filter::Constants crt_sent_{}; // What the effect last uploaded.
+    UINT32 crt_generation_ = 0;
+    Microsoft::WRL::ComPtr<ID2D1Bitmap1> crt_scene_, crt_history_, crt_history_next_;
+    Microsoft::WRL::ComPtr<ID2D1Image> crt_output_;
+    ID2D1Factory* crt_registered_ = nullptr; // The factory the effect is registered with.
+#endif
+    bool wallpaper_upscale_ = AppSettings{}.wallpaper_upscale;
+#ifdef _WIN32
+    struct UpscaleSlot {
+        Microsoft::WRL::ComPtr<ID2D1Effect> effect;
+        upscale_filter::Constants* constants = nullptr;
+        upscale_filter::Constants sent{};
+        UINT32 generation = 0;
+        ID2D1Bitmap* source = nullptr;
+    };
+    std::array<UpscaleSlot, 2> upscale_slots_{};
+    ID2D1Factory* upscale_registered_ = nullptr;
+#endif
+    AppSettings::GridStyle background_grid_style_ = AppSettings{}.background_grid_style;
+    // Focus outline of covers and tiles: the pulse phase (steady at its middle without pulsing),
+    // the halo alpha scale and a halo stroke width (wider above 100%, never narrower than 60%).
+    float glowPulse() const { return glow_pulse_ ? 0.5f + 0.5f * std::sin(elapsed_ * 2.5f) : 0.5f; }
+    float glowAlpha() const { return glow_level_; }
+    float glowWidth(float width) const { return width * (0.6f + 0.4f * std::max(glow_level_, 1.0f)); }
+    D2D1_COLOR_F uiAccent(float alpha = 1) const {
+        return D2D1::ColorF(((ui_accent_ >> 16) & 255) / 255.0f, ((ui_accent_ >> 8) & 255) / 255.0f,
+                            (ui_accent_ & 255) / 255.0f, alpha);
+    }
+    const std::vector<GameCard>* cards_ = nullptr; // Borrowed only during paint().
+    const ViewContext* context_ = nullptr;
+    size_t selected_ = 0;
+    bool scanning_ = true;
+    // First frame of the startup library scan: its placeholder waits, so a quick scan shows none.
+    std::chrono::steady_clock::time_point scanning_since_{};
+    float elapsed_ = 0;
+    struct StatusFade { float alpha = 0; SessionState session = SessionState::none; float stamp = 0; };
+    mutable std::unordered_map<std::string, StatusFade> status_fades_;
+    mutable bool status_fading_ = false; // A fade ran this frame: another frame follows (animating()).
+    float detail_ = 0;
+    std::vector<Cover> covers_;
+    std::vector<Cover> logos_;
+    std::vector<Cover> heroes_;
+    std::vector<Cover> artwork_thumbnails_;
+    // Moving tiles of Zmień grafikę, indexed like artwork_thumbnails_: one bitmap each, the loop's
+    // frame of the moment copied in (stepArtworkAnimations, every paint).
+    struct ThumbnailAnimation {
+        std::shared_ptr<const animated_image::Frames> frames;
+        std::chrono::steady_clock::time_point started{};
+        size_t shown = SIZE_MAX;
+        Microsoft::WRL::ComPtr<ID2D1Bitmap> bitmap;
+        Microsoft::WRL::ComPtr<ID2D1BitmapBrush> brush;
+    };
+    std::vector<ThumbnailAnimation> artwork_animations_;
+    void stepArtworkAnimations();
+    // A card slot showing an animation's frame: the slot, and its still to put back.
+    struct ArtFrame {
+        std::vector<Cover>* slots = nullptr;
+        size_t index = 0;
+        ImageBytes still_pixels;
+        Microsoft::WRL::ComPtr<ID2D1Bitmap> still_bitmap;
+        Microsoft::WRL::ComPtr<ID2D1BitmapBrush> still_brush;
+        Microsoft::WRL::ComPtr<ID2D1Bitmap> frame;
+        Microsoft::WRL::ComPtr<ID2D1BitmapBrush> brush;
+    };
+    std::vector<ArtFrame> art_frames_;
+    static const Cover* artHolding(const std::vector<Cover>& slots, size_t index, const ImageBytes& still) {
+        return index < slots.size() && slots[index].bitmap && slots[index].same(still) ? &slots[index] : nullptr;
+    }
+    Cover file_browser_preview_;
+    Cover notification_cover_;
+    Cover snitch_avatar_; // Snitch: the profile shortcut's picture (ViewContext::snitch_avatar).
+    Cover custom_poster_; // Dodaj / Edytuj grę: the poster beside the fields (ViewContext::custom_poster).
+    std::array<Cover, 6> props_art_; // Właściwości gry → Grafika: cover, poster, landscape, hero, logo, disc previews.
+    Cover meta_poster_;   // Edytuj metadane: the game's poster beside the fields (ViewContext::meta_poster).
+    std::vector<Cover> find_thumbs_ = std::vector<Cover>(meta_find::visible); // Identyfikuj grę: each row's picture.
+    std::vector<Cover> band_covers_; // Siatka's collection tiles: three covers each (ViewContext::band_tiles).
+    std::vector<Cover> switcher_covers_; // Guide's Przełącz grę: each running game's cover (ViewContext::game_switcher).
+    Cover companion_photo_; // The picture she sent in the chat.
+    // The gliding focus frame of card rows: TV settings' companions, desktop settings', the picker,
+    // the TV layouts in Settings, the controller tiles (Settings → Kontrolery and the Kontrolery screen).
+    std::array<SpringBox, 5> companion_card_focus_;
+    std::unordered_map<uint64_t, Spring> store_tile_springs_;
+    std::unordered_map<uint64_t, float> store_tile_at_;
+    SpringBox store_bar_glide_;
+    float store_bar_at_ = 0;
+    bool store_bar_init_ = false;
+    SpringBox store_focus_ring_;
+    float store_focus_at_ = 0;
+    bool store_focus_init_ = false;
+    std::string store_focus_owner_;
+    std::wstring store_focus_title_;
+    SpringBox store_menu_glide_;
+    float store_menu_at_ = 0;
+    bool store_menu_init_ = false;
+    std::unordered_map<uint64_t, Spring> screenshot_tile_springs_;
+    std::unordered_map<uint64_t, float> screenshot_tile_at_;
+    SpringBox screenshot_focus_ring_;
+    float screenshot_focus_at_ = 0;
+    bool screenshot_focus_init_ = false;
+    SpringBox screenshot_bar_glide_;
+    float screenshot_bar_at_ = 0;
+    bool screenshot_bar_init_ = false;
+    SpringBox screenshot_drop_glide_;
+    float screenshot_drop_at_ = 0;
+    bool screenshot_drop_init_ = false;
+    float store_search_progress_ = 0;
+    float store_search_at_ = 0;
+    std::string store_search_owner_;
+    float plugin_scroll_smooth_ = 0;
+    float plugin_scroll_at_ = 0;
+    bool plugin_scroll_init_ = false;
+    std::string plugin_scroll_owner_;
+    std::wstring plugin_scroll_title_;
+    std::array<float, 5> companion_card_frame_{-1, -1, -1, -1, -1};
+    // Settings → Asystent: the cards' slider gliding to its first card (fractional), and when it last moved.
+    float companion_strip_first_ = 0, companion_strip_time_ = -1;
+    float layout_strip_first_ = 0, layout_strip_time_ = -1; // The layout slider (glideLayoutStrip).
+    Cover companion_photo_large_; // The same, decoded larger once it is enlarged.
+    std::map<std::string, Cover> companion_feed_images_; // Only the phone's visible neighbourhood.
+    Microsoft::WRL::ComPtr<IDWriteTextFormat> feed_body_font_, feed_small_font_, feed_title_font_;
+    std::vector<Cover> plugin_thumbnails_; // Drawer images, independent of underlying library cards.
+    std::vector<Cover> glance_thumbnails_;
+    std::vector<Cover> screenshot_thumbs_;
+    std::vector<Cover> screenshot_group_covers_;
+    Cover screenshot_full_;
+    std::vector<Cover> tarot_images_; // Tarot's result cards.
+    std::vector<bool> tarot_posters_; // Per result: the image is its poster (else a cover standing in).
+    std::vector<Cover> profile_images_; // Profil's pictures (Launcher::profile_slots_).
+    std::vector<Cover> storage_covers_; // Pamięć masowa: square game covers for largest/library/duplicate rows.
+    std::vector<Cover> desktop_recent_ = std::vector<Cover>(6); // setDesktopRecent's slots.
+    Microsoft::WRL::ComPtr<IDWriteTextFormat> profile_name_font_, profile_value_font_, profile_big_font_, profile_title_font_, profile_body_font_, profile_small_font_;
+    std::wstring profile_fonts_family_;
+    // Tarot's type: a calligraphic title, serif card names and numerals, an italic question.
+    Microsoft::WRL::ComPtr<IDWriteTextFormat> tarot_title_font_, tarot_name_font_, tarot_numeral_font_;
+    Microsoft::WRL::ComPtr<IDWriteTextFormat> tarot_question_font_, tarot_body_font_, tarot_small_font_, tarot_result_font_;
+    Microsoft::WRL::ComPtr<ID2D1StrokeStyle> tarot_stroke_; // Round caps and joins for the card symbols.
+    std::unordered_map<std::string, Cover> widget_icons_;
+    std::vector<std::array<Cover, 4>> tile_thumbnails_; // Indexed like covers_.
+    std::vector<Cover> posters_;                        // Flix posters/capsules, indexed like covers_.
+    std::vector<Cover> discs_;                          // Coverflow: selected, retracting, and one look-ahead.
+    settings_ui::Rect details_achievements_{};           // Set by drawDetails().
+    settings_ui::Rect details_comparison_{};
+    std::unordered_map<uint64_t, Cover> avatars_;
+    settings_ui::Rect rating_link_{};
+    // By companion_ui::spriteId (look, frame, emotion, costume); `missing` remembers a frame the
+    // executable does not contain.
+    struct CompanionSprite { Cover cover; bool missing = false; };
+    std::unordered_map<int, CompanionSprite> companion_sprites_;
+    Microsoft::WRL::ComPtr<ID2D1StrokeStyle> companion_stroke_; // Round caps and joins for her marks.
+    settings_ui::Rect companion_bubble_{};
+    settings_ui::Rect companion_photo_rect_{};
+    struct CompanionLink { settings_ui::Rect rect; std::wstring title; };
+    std::vector<CompanionLink> companion_links_;
+    std::vector<CompanionLink> companion_videos_;
+    // Her Metro tile as drawn this frame, for her bubble over the other tiles.
+    struct TileMouth { D2D1_RECT_F tile; float mouth, alpha; };
+    std::optional<TileMouth> companion_tile_mouth_;
+    float companion_scroll_limit_ = 0;
+    std::unordered_map<std::wstring, Cover> platform_badges_;
+    // The background picture on screen and the one fading out, followed by their encoded bytes:
+    // a rebuilt shelf or a new decode of the same picture continues it from its visible level
+    // instead of cross-fading it into a shifted copy of itself.
+    struct HeroLayer {
+        ImageBytes pixels;
+        Microsoft::WRL::ComPtr<ID2D1Bitmap> bitmap;
+        HeroTone tone = HeroTone::full;
+        float level = 0;       // Visible share, 0..1.
+        CropFocus focus;       // Its slot's focus (Cover::focus).
+    };
+    HeroLayer hero_shown_, hero_leaving_;
+    // The cross-fade from hero_leaving_ to hero_shown_, linear 0..1 (1: settled). It advances with
+    // the frame clock or with detail_'s growth, whichever is more (a test sets detail_ directly).
+    float hero_mix_ = 1;
+    // PSfive: a new game's background comes in slightly enlarged and settles (hero_zoom_seconds);
+    // the details' depth enlarges every picture a little more (set by drawPsfive around drawBackground).
+    ID2D1Bitmap* hero_zoom_bitmap_ = nullptr; // Compared only, never used.
+    std::chrono::steady_clock::time_point hero_zoom_at_{};
+    static constexpr float hero_zoom_seconds = 0.9f;
+    float depth_zoom_ = 1;
+    // The wallpaper behind home tiles: faded in and out (it waits while the focused game's own background loads).
+    float home_wallpaper_mix_ = 0, home_wallpaper_target_ = 0;
+    std::chrono::steady_clock::time_point home_wallpaper_at_{};
+    float hero_detail_seen_ = 0;
+    std::chrono::steady_clock::time_point hero_frame_{};
+    bool hero_waiting_ = false; // A ready picture waits for the focus to settle or a fade to finish.
+    Cover kept_hero_; // One selected hero (including an in-flight decode) across a card rebuild.
+    ScreenMode painted_screen_ = ScreenMode::shelves;
+    bool screen_changed_ = false;
+    ScreenMode background_screen_ = ScreenMode::shelves;
+    float full_screen_from_ = 0, full_screen_mix_ = 0;
+    Microsoft::WRL::ComPtr<ID2D1RenderTarget> main_target_;
+    Microsoft::WRL::ComPtr<ID2D1DeviceContext1> main_realizer_;
+    Microsoft::WRL::ComPtr<ID2D1BitmapRenderTarget> screen_ui_target_;
+    // Dostosuj wygląd: the home screen drawn into its own target, shown scaled in the preview.
+    Microsoft::WRL::ComPtr<ID2D1RenderTarget> theme_main_target_;
+    Microsoft::WRL::ComPtr<ID2D1DeviceContext1> theme_main_realizer_;
+    Microsoft::WRL::ComPtr<ID2D1BitmapRenderTarget> theme_scene_target_;
+    Microsoft::WRL::ComPtr<ID2D1Bitmap> theme_scene_bitmap_;
+    Microsoft::WRL::ComPtr<ID2D1Bitmap> video_bitmap_;
+    // Tapeta: its picture, its video's latest frame, where it shows, whether this frame drew it.
+    Cover wallpaper_;
+    Microsoft::WRL::ComPtr<ID2D1Bitmap> wallpaper_video_;
+    Microsoft::WRL::ComPtr<ID2D1Bitmap> boot_video_;
+    uint32_t exit_color_ = 0x57D1F0;
+    struct WallpaperPlaces { bool snitch = true, menus = true, artwork = true, tiles = true; } wallpaper_places_;
+    bool wallpaper_drawn_ = false;
+    bool metro_light_ = false;
+    bool drawWallpaperBackdrop(float opacity);
+    // PSfive's details under the row (psfive_details_renderer.cpp): screenshots and similar games' covers.
+    std::vector<Cover> psfive_shots_, psfive_similar_;
+    Cover psfive_shot_full_;
+    void drawPsfiveDetails();
+    void drawPsfiveDetailsVeil(); // Under the logo and buttons.
+    void drawPsfiveTextView(const std::wstring& title, const std::wstring& text, float scroll = 0);
+    void drawPsfiveCardModal(const std::wstring& title, const ViewContext::PsfiveDetails& details);
+    void drawGlassCardFocus(D2D1_RECT_F rect, float radius, D2D1_COLOR_F tint, float alpha);
+    // An achievements card's body (PSfive's details and Szczegóły): a ring of the share with its
+    // percent, the count beside it.
+    void drawAchievementRing(settings_ui::Rect card, uint32_t unlocked, uint32_t total, float alpha);
+    // A Czas gry card's body (both): the play time, when last played, and the details plugin's
+    // comparison with the main story (HowLongToBeat) with its bar.
+    void drawPlaytimeBody(settings_ui::Rect card, const std::wstring& playtime, const std::wstring& last_played,
+                          const plugins::TimeComparison* comparison, std::optional<uint64_t> played, float alpha);
+    void drawTrophy(float cx, float cy, float alpha); // The achievements cards' cup, before their heading.
+    void drawCardIcon(int kind, float cx, float cy, float alpha); // 0 trophy, 1 clock, 2 description, 3 info.
+    ID2D1StrokeStyle* roundStroke();
+    // Smooth entrance (0..1) for modals/popups without launcher-side state; resets automatically after a frame gap.
+    float modalEntrance(uint32_t id, float duration = 0.18f);
+    // Smooth hover (0..1) for desktop controls (100 ms ease).
+    float smoothHover(uint64_t key, bool hovered);
+    // Smooth fill reveal for achievement ring (420 ms ease-out).
+    float ringReveal(uint32_t id, float share);
+    // Smooth width interpolation for bottom-right hints pill.
+    float smoothHintsWidth(float target);
+    // A screenshot full screen (PSfive's sheet, Szczegóły): its full picture, else the strip's.
+    void drawShotViewer(size_t shot, size_t shots);
+    // Szczegóły's strips under the cards (details_media_renderer.cpp): Tryb TV's, and the desktop
+    // sheet's sections from `y` (returns where they end).
+    void drawDetailsMedia(const details_layout::Layout& layout, const details_layout::Actions& actions, int focus);
+    float drawDesktopDetailsMedia(float left, float right, float y, const desktop_ui::SheetView& view);
+    // The large game menu (menu_dialog_renderer.cpp).
+    void drawContextMenuDialog();
+    Microsoft::WRL::ComPtr<ID2D1Effect> video_blur_; // Fill behind 4:3 videos.
+    std::chrono::steady_clock::time_point video_started_{};
+    Microsoft::WRL::ComPtr<ID2D1Bitmap> cinematic_hero_, cinematic_previous_hero_;
+    std::chrono::steady_clock::time_point cinematic_changed_{};
+    bool cinematic_waiting_ = false; // A settled picture waits for the cross-fade under way.
+    std::wstring platform_aura_name_;
+    Microsoft::WRL::ComPtr<ID2D1RadialGradientBrush> platform_aura_;
+    Microsoft::WRL::ComPtr<ID2D1LinearGradientBrush> steelbook_edge_;
+    Microsoft::WRL::ComPtr<ID2D1RadialGradientBrush> steelbook_light_, steelbook_sheen_, steelbook_haze_;
+    Microsoft::WRL::ComPtr<ID2D1BitmapBrush> steelbook_streak_; // A8 smooth anisotropic band across the brush lines.
+    Microsoft::WRL::ComPtr<ID2D1Bitmap> steelbook_surface_;
+    Microsoft::WRL::ComPtr<ID2D1LinearGradientBrush> media_plastic_, media_edge_, media_gloss_, disc_metal_;
+    Microsoft::WRL::ComPtr<ID2D1PathGeometry> disc_wedge_; // A 6° slice of the unit circle: the disc's rainbow sweep.
+    Microsoft::WRL::ComPtr<ID2D1BitmapBrush> media_grain_;
+    // The diskette: textured plastic, brushed steel (both procedural tiles), the light along the
+    // shutter, its bevel and the paper of the label (createFloppyMaterials).
+    Microsoft::WRL::ComPtr<ID2D1BitmapBrush> floppy_plastic_, floppy_metal_, floppy_paper_;
+    Microsoft::WRL::ComPtr<ID2D1LinearGradientBrush> floppy_sheen_, floppy_bevel_, floppy_media_;
+    Microsoft::WRL::ComPtr<ID2D1RadialGradientBrush> floppy_glint_;
+    // Półka (shelf_renderer.cpp): the floor under the reflections, the reflections' fade, a face's
+    // shading and gloss, and the light behind the focused cover.
+    Microsoft::WRL::ComPtr<ID2D1LinearGradientBrush> shelf_floor_, shelf_fade_, shelf_shade_, shelf_gloss_;
+    Microsoft::WRL::ComPtr<ID2D1RadialGradientBrush> shelf_glow_;
+    std::unordered_map<std::wstring, Microsoft::WRL::ComPtr<ID2D1Bitmap>> shelf_spines_; // shelfSpine, by content.
+    std::unordered_map<std::wstring, Microsoft::WRL::ComPtr<ID2D1Bitmap>> package_bands_; // packageBand, by console and logo.
+    Microsoft::WRL::ComPtr<ID2D1LinearGradientBrush> package_light_; // A front's light from above: brighter top, darker foot.
+    // fadingLine: every gliding name of the frame (a list's focused row, the category pill...), since when it shows.
+    struct Marquee { std::chrono::steady_clock::time_point since{}; bool used = true; };
+    std::map<std::wstring, Marquee> marquees_;
+    bool marquee_active_ = false;
+    uint64_t slot_generation_ = 0; // resetCovers/keepCovers/remapCovers.
+    Microsoft::WRL::ComPtr<ID2D1Factory> factory_;
+    Microsoft::WRL::ComPtr<ID2D1RenderTarget> target_;
+    Microsoft::WRL::ComPtr<ID2D1HwndRenderTarget> window_target_;
+    Microsoft::WRL::ComPtr<ID2D1Bitmap> exit_frame_;
+    Microsoft::WRL::ComPtr<ID2D1Bitmap> screen_frame_;
+    // The library's last frame before a page opened over it (armed by Launcher::desktopLeaveLibrary): the
+    // page sits over it, barely dimmed. Stale once the library is drawn again.
+    Microsoft::WRL::ComPtr<ID2D1Bitmap> desktop_backdrop_;
+    bool desktop_backdrop_armed_ = false, desktop_backdrop_fresh_ = false;
+    std::unordered_map<std::string, Microsoft::WRL::ComPtr<ID2D1Geometry>> brand_icons_; // Built once (device-independent).
+    // Tessellated once per mark and device scale (ID2D1DeviceContext1), not on every frame.
+    std::unordered_map<std::string, Microsoft::WRL::ComPtr<ID2D1GeometryRealization>> brand_realizations_;
+    // Desktop posters: the tile shape tessellated once per poster size, tile shape and scale
+    // (every poster of the grid has the same size) - its fill, 1-DIP outline and the four soft
+    // shadow layers - and drawn translated, instead of new geometry on every frame.
+    struct PosterShape {
+        Microsoft::WRL::ComPtr<ID2D1Geometry> geometry; // At the origin, the poster's size.
+        Microsoft::WRL::ComPtr<ID2D1GeometryRealization> fill, outline;
+        Microsoft::WRL::ComPtr<ID2D1Bitmap> shadow; // The four layers at full strength, drawn at the strength wanted.
+        D2D1_RECT_F shadow_box{};                   // Where it lies around the poster's origin (DIPs).
+        uint64_t used = 0;
+    };
+    std::unordered_map<uint64_t, PosterShape> poster_shapes_;
+    uint64_t poster_shape_clock_ = 0;
+    const PosterShape* posterShape(float width, float height);
+    Microsoft::WRL::ComPtr<ID2D1LinearGradientBrush> desktop_shade_, desktop_fade_top_, desktop_fade_bottom_, desktop_hero_fade_, desktop_continue_fade_;
+    ID2D1LinearGradientBrush* desktopGradient(Microsoft::WRL::ComPtr<ID2D1LinearGradientBrush>& cached, D2D1_COLOR_F from, D2D1_COLOR_F to, float y0, float y1);
+    Microsoft::WRL::ComPtr<ID2D1BitmapRenderTarget> screen_bow_target_;
+    bool exit_capture_attempted_ = false;
+    Microsoft::WRL::ComPtr<ID2D1LinearGradientBrush> exit_line_;
+    Microsoft::WRL::ComPtr<ID2D1RadialGradientBrush> exit_glow_;
+    Microsoft::WRL::ComPtr<ID2D1PathGeometry> squircle_;
+    // Unit geometry: less than a quarter pixel of flattening error at 4096 px.
+    static constexpr float squircle_tolerance = D2D1_DEFAULT_FLATTENING_TOLERANCE / 4096.0f;
+    // XMB and Flix: smaller squircle corners (see compact_corner in renderer.cpp). The unit square
+    // for cards drawn in unit space, and per-aspect unit shapes for rectangular tiles.
+    Microsoft::WRL::ComPtr<ID2D1PathGeometry> squircle_compact_;
+    mutable std::unordered_map<uint32_t, Microsoft::WRL::ComPtr<ID2D1PathGeometry>> compact_shapes_; // By aspect * 256.
+    mutable std::unordered_map<uint64_t, Microsoft::WRL::ComPtr<ID2D1PathGeometry>> capped_shapes_; // By aspect and corner.
+    float corner_reference_ = 0; // Metro: tileShape rounds corners as for this shorter side at most; 0 = off.
+    float squircle_corner_ = 0.5f; // Corner / shorter side of the tiles being drawn; 0.5 = full squircle.
+    // Where the screen's canvas sits in the target: a TV screen inside a desktop sheet
+    // (drawDesktopEmbedded) is moved to the sheet's body. Code that sets its own transform for a
+    // card (drawCard) starts from canvasBase(), never from the bare scale.
+    D2D1::Matrix3x2F canvas_offset_ = D2D1::Matrix3x2F::Identity();
+    D2D1::Matrix3x2F canvasBase() const { return D2D1::Matrix3x2F::Scale(viewport_.scale, viewport_.scale) * canvas_offset_; }
+    Microsoft::WRL::ComPtr<ID2D1PathGeometry> power_arc_; // Quick bar power glyph: open circle around the origin.
+    // Device-dependent: made with the target, released with it.
+    Microsoft::WRL::ComPtr<ID2D1DeviceContext1> realizer_;
+    Microsoft::WRL::ComPtr<ID2D1GeometryRealization> squircle_fill_;
+    std::unordered_map<uint32_t, Microsoft::WRL::ComPtr<ID2D1GeometryRealization>> squircle_strokes_; // By quantised width.
+    Microsoft::WRL::ComPtr<ID2D1GeometryRealization> squircle_compact_fill_;
+    std::unordered_map<uint32_t, Microsoft::WRL::ComPtr<ID2D1GeometryRealization>> squircle_compact_strokes_;
+    Microsoft::WRL::ComPtr<ID2D1Layer> quick_layer_; // Clips the dark icon pass to the quick bar circle.
+    Microsoft::WRL::ComPtr<ID2D1PathGeometry> controller_glyph_;
+    // Device-independent: built on first use per family, kept across device loss.
+    std::unordered_map<int, ControllerArt> controller_art_;
+    Microsoft::WRL::ComPtr<ID2D1StrokeStyle> controller_art_stroke_;
+    Microsoft::WRL::ComPtr<ID2D1StrokeStyle> round_stroke_;
+    uint64_t frame_seq_ = 0;
+    mutable bool ui_animating_ = false;
+    struct ModalAnim { std::chrono::steady_clock::time_point started{}; uint64_t last_frame = 0; };
+    std::unordered_map<uint32_t, ModalAnim> modal_anims_;
+    struct HoverAnim { float value = 0; std::chrono::steady_clock::time_point stamp{}; uint64_t last_frame = 0; };
+    std::unordered_map<uint64_t, HoverAnim> hover_anims_;
+    struct RingAnim { float share = -1; std::chrono::steady_clock::time_point started{}; uint64_t last_frame = 0; };
+    std::unordered_map<uint32_t, RingAnim> ring_anims_;
+    // Bottom-right hints pill smooth width interpolation.
+    float hints_width_ = 0;
+    std::chrono::steady_clock::time_point hints_stamp_{};
+    uint64_t hints_last_frame_ = 0;
+    // Shot viewer crossfade between adjacent screenshots.
+    size_t shot_last_index_ = SIZE_MAX;
+    Microsoft::WRL::ComPtr<ID2D1Bitmap> shot_prev_bitmap_;
+    std::chrono::steady_clock::time_point shot_changed_{};
+    // Desktop grid ambient glow smooth crossfade.
+    Microsoft::WRL::ComPtr<ID2D1Bitmap> desktop_ambient_, desktop_ambient_prev_;
+    std::chrono::steady_clock::time_point desktop_ambient_at_{};
+    Microsoft::WRL::ComPtr<ID2D1PathGeometry> play_glyph_; // Unit triangle around the origin.
+    Microsoft::WRL::ComPtr<ID2D1SolidColorBrush> solid_;
+    Microsoft::WRL::ComPtr<ID2D1LinearGradientBrush> shade_;
+    Microsoft::WRL::ComPtr<ID2D1LinearGradientBrush> install_vignette_;
+    Microsoft::WRL::ComPtr<ID2D1LinearGradientBrush> status_shade_;
+    Microsoft::WRL::ComPtr<ID2D1RadialGradientBrush> aura_;
+    Microsoft::WRL::ComPtr<ID2D1LinearGradientBrush> backdrop_fade_;
+    Microsoft::WRL::ComPtr<ID2D1BitmapBrush> grid_mask_; // drawBackgroundGrid's dot tile.
+    int grid_mask_cell_ = 0;
+    AppSettings::GridStyle grid_mask_style_ = AppSettings::GridStyle::dots;
+    Microsoft::WRL::ComPtr<ID2D1LinearGradientBrush> friends_backdrop_;
+    Microsoft::WRL::ComPtr<ID2D1LinearGradientBrush> category_backdrop_;
+    Microsoft::WRL::ComPtr<ID2D1LinearGradientBrush> category_rail_mask_;
+    Microsoft::WRL::ComPtr<ID2D1LinearGradientBrush> quick_fade_; // Black rising from the bottom edge under the quick bar.
+    Microsoft::WRL::ComPtr<ID2D1LinearGradientBrush> quick_ring_; // Quick bar focus ring: bright at the start point, faint opposite.
+    Microsoft::WRL::ComPtr<ID2D1LinearGradientBrush> psfive_shade_; // PSfive: the background darker under the row and the buttons.
+    // Frosted glass: copies of the scene by size (the PSfive buttons and a dialog differ every
+    // frame), the blur over the last one and where it was copied from (device pixels).
+    std::array<Microsoft::WRL::ComPtr<ID2D1Bitmap>, 4> frost_bitmaps_;
+    size_t frost_next_ = 0;
+    Microsoft::WRL::ComPtr<ID2D1Effect> frost_blur_;
+    Microsoft::WRL::ComPtr<ID2D1Bitmap> frost_foreground_;
+    Microsoft::WRL::ComPtr<ID2D1Effect> frost_composite_;
+    Microsoft::WRL::ComPtr<ID2D1BitmapRenderTarget> orbit_target_;
+    Microsoft::WRL::ComPtr<ID2D1SolidColorBrush> orbit_ink_;
+    Microsoft::WRL::ComPtr<ID2D1Effect> orbit_blur_;
+    D2D1_POINT_2F frost_origin_{};
+    bool frost_ready_ = false;
+    // Linux: the capture is Impeller's (launchme_d2d.h), drawn with a backdrop blur, not a copy.
+    bool frost_native_ = false;
+    D2D1_RECT_F frost_bounds_{};
+    float frost_sigma_ = 0;
+    // Metro shortcut tiles: Biblioteka, Platformy PC, Emulacja, Ustawienia (renderer_resources.cpp).
+    std::array<Microsoft::WRL::ComPtr<ID2D1LinearGradientBrush>, 6> metro_gradients_;
+    std::vector<settings_ui::Rect> metro_tab_rects_; // As drawn last; one per page.
+    std::vector<settings_ui::Rect> psfive_tab_rects_; // As drawn last; one per PSfive tab.
+    Microsoft::WRL::ComPtr<ID2D1Layer> category_rail_layer_;
+    Microsoft::WRL::ComPtr<IDWriteFactory> dwrite_;
+    std::array<Microsoft::WRL::ComPtr<IDWriteTextFormat>, 4> font_samples_; // Dostosuj wygląd: each font in its own face.
+    Microsoft::WRL::ComPtr<IDWriteFontCollection1> sst_fonts_;
+    Microsoft::WRL::ComPtr<IDWriteFontCollection1> lexend_fonts_; // The Lexend files beside the program.
+    Microsoft::WRL::ComPtr<IWICImagingFactory> wic_;
+    // The achievement toast's icon (achievement_toast_renderer.cpp): for one toast, on one target.
+    Microsoft::WRL::ComPtr<ID2D1Bitmap> toast_icon_;
+    const void* toast_icon_target_ = nullptr;
+    uint64_t toast_icon_id_ = 0;
+    Microsoft::WRL::ComPtr<ID2D1Bitmap> toast_backdrop_;
+    const void* toast_backdrop_source_ = nullptr;
+    Microsoft::WRL::ComPtr<IDWriteTextFormat> hero_font_, label_font_, cd_pen_font_;
+    Microsoft::WRL::ComPtr<IDWriteTextFormat> button_font_;
+    Microsoft::WRL::ComPtr<IDWriteTextFormat> action_font_;
+    Microsoft::WRL::ComPtr<IDWriteTextFormat> category_font_;
+    Microsoft::WRL::ComPtr<IDWriteTextFormat> menu_font_;
+    Microsoft::WRL::ComPtr<IDWriteTextFormat> sidebar_font_;
+    Microsoft::WRL::ComPtr<IDWriteTextFormat> category_active_font_;
+    Microsoft::WRL::ComPtr<IDWriteTextFormat> friend_name_font_, friend_status_font_, friend_section_font_;
+    Microsoft::WRL::ComPtr<IDWriteTextFormat> toast_font_, toast_sub_font_;
+    Microsoft::WRL::ComPtr<IDWriteTextFormat> settings_heading_font_, settings_body_font_;
+    Microsoft::WRL::ComPtr<IDWriteTextFormat> prompt_body_font_; // A question's explanation under its panel (Wyklucz grę...).
+    Microsoft::WRL::ComPtr<IDWriteTextFormat> details_body_font_;
+    Microsoft::WRL::ComPtr<IDWriteTextFormat> clock_font_, clock_date_font_;
+    Microsoft::WRL::ComPtr<IDWriteTextFormat> metro_tab_font_; // Metro page tabs.
+    Microsoft::WRL::ComPtr<IDWriteTextFormat> psfive_name_font_; // PSfive: the focused game's name beside its badge.
+    Microsoft::WRL::ComPtr<IDWriteTextFormat> psfive_clock_font_; // PSfive: the clock in the top bar.
+    Microsoft::WRL::ComPtr<IDWriteTextFormat> psfive_tab_font_, psfive_tab_idle_font_; // PSfive tabs: active, the others.
+    Microsoft::WRL::ComPtr<IDWriteTextFormat> psfive_button_font_; // PSfive "Graj".
+    Microsoft::WRL::ComPtr<IDWriteTextFormat> psfive_summary_font_; // PSfive and Scena: Krótki opis.
+    struct SummaryFit { std::wstring source; float width = 0; IDWriteTextFormat* font = nullptr; std::wstring text; };
+    SummaryFit summary_fit_; // The last shortSummary (it measures word by word: once per game).
+    Microsoft::WRL::ComPtr<IDWriteTextFormat> tile_value_font_; // All widget values/statuses, wrapping.
+    Microsoft::WRL::ComPtr<IDWriteTextFormat> index_font_; // Quick scroll initial, centred.
+    // Desktop mode: compact type for the mouse and the icon font (Segoe Fluent Icons / MDL2 Assets).
+    Microsoft::WRL::ComPtr<IDWriteTextFormat> desktop_font_, desktop_strong_font_, desktop_small_font_, desktop_label_font_;
+    Microsoft::WRL::ComPtr<IDWriteTextFormat> desktop_title_font_, desktop_heading_font_, desktop_button_font_, desktop_icon_font_;
+    Microsoft::WRL::ComPtr<IDWriteTextFormat> desktop_body_font_; // 15 px: Kolekcje's rows.
+    bool createDesktopFonts();
+    bool desktop_viewport_ = false;
+    bool handheld_ = false;
+    float desktop_pane_height_ = 0;
+    std::vector<settings_ui::Rect> desktop_chips_;
+    std::vector<settings_ui::Rect> desktop_filter_chips_;
+    settings_ui::Rect desktop_chip_add_{}, desktop_rating_{}, desktop_protondb_{}, desktop_hardware_{}, desktop_achievements_{}, desktop_cloud_{};
+    std::chrono::steady_clock::time_point skeleton_at_{}; // The last frame that drew a skeleton.
+    std::array<settings_ui::Rect, 2> desktop_studios_{};
+    std::vector<desktop_ui::SheetHotspot> desktop_hotspots_;
+    desktop_ui::DialogKind desktop_modal_ = desktop_ui::DialogKind::none;
+    std::vector<desktop_ui::SheetHotspot> desktop_modal_hotspots_;
+    // The desktop window (ViewContext::desktop_window): Tryb TV's dialogs and screens drawn with
+    // solid panels, outlined buttons and plain dimming instead of glass and pills.
+    bool desktop_style_ = false;
+    Viewport desktopModalViewport() const; // Tryb TV's dialogs over desktop pages: a compact canvas.
+    float desktop_sheet_height_ = 0;
+    // The pane's background picture and the one it replaces, cross-faded.
+    Microsoft::WRL::ComPtr<ID2D1Bitmap> desktop_hero_, desktop_hero_previous_;
+    std::chrono::steady_clock::time_point desktop_hero_changed_{};
+    std::unordered_map<IDWriteTextFormat*, TypeMetrics> type_metrics_; // Cleared with the fonts.
+    // Screensaver: image slots and resources made on first use, released with the target.
+    std::array<Cover, screensaver_slots> saver_slots_;
+    Microsoft::WRL::ComPtr<ID2D1DeviceContext> saver_context_; // Perspective DrawBitmap (Windows 8+).
+    bool saver_context_checked_ = false;
+    bool perspective_boxes_ = false;
+    float saver_alpha_ = 1;
+    Microsoft::WRL::ComPtr<ID2D1Layer> saver_layer_;
+    Microsoft::WRL::ComPtr<ID2D1LinearGradientBrush> saver_mask_, saver_sheen_, saver_shade_;
+    Microsoft::WRL::ComPtr<ID2D1RadialGradientBrush> saver_shadow_;
+    std::unordered_map<uint32_t, Microsoft::WRL::ComPtr<ID2D1RadialGradientBrush>> saver_glows_; // By RGB.

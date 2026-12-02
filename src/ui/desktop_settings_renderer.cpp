@@ -292,6 +292,7 @@ void Renderer::drawDesktopSettings() {
             desktopFill({r.left + 9, r.top - settings_sheet::row_gap, r.left + 11, r.bottom}, 1, gray(1, 0.07f));
             r.left += 24.0f * static_cast<float>(item.indent);
         }
+        const bool badge_focused = selected && state.editing && settings_ui::Layout::hasDangerBadge(item);
         const bool fold = item.control == Control::fold;
         if (in_group) {
             if (row_hv > 0.003f)
@@ -301,14 +302,14 @@ void Renderer::drawDesktopSettings() {
                 target_->FillRectangle(D2D1::RectF(r.left + 18, r.bottom - 0.5f, r.right - 18, r.bottom + 0.5f), solid_.Get());
             }
             const Rect focus_box{r.left + 3, r.top + 3, r.right - 3, r.bottom - 3};
-            if (selected && view.keyboard && !picking && item.control != Control::avatar) desktopFocusRing(focus_box, 9);
+            if (selected && view.keyboard && !picking && !badge_focused && item.control != Control::avatar) desktopFocusRing(focus_box, 9);
             if (selected && state.editing && item.control == Control::slider) desktopStroke(focus_box, 9, uiAccent(0.8f), 1.5f);
             if (selected && context_->settings_hold > 0)
                 desktopStroke(focus_box, 9, uiAccent(context_->settings_hold), 1.0f + 1.5f * context_->settings_hold);
         } else {
             desktopFill(r, 12, gray(1, fold ? 0.058f + 0.025f * row_hv : 0.032f + (tall ? 0.0f : 0.022f * row_hv)));
             desktopStroke(r, 12, gray(1, fold ? 0.075f + 0.05f * row_hv : 0.065f + (tall ? 0.0f : 0.04f * row_hv)));
-            if (selected && view.keyboard && !picking && item.control != Control::avatar) desktopFocusRing(r, 12);
+            if (selected && view.keyboard && !picking && !badge_focused && item.control != Control::avatar) desktopFocusRing(r, 12);
             if (selected && state.editing && item.control == Control::slider) desktopStroke(r, 12, uiAccent(0.8f), 1.5f);
             if (item.lifted) { // Being moved: a soft glow, then the accent frame.
                 for (int ring = 3; ring >= 1; --ring) {
@@ -334,26 +335,61 @@ void Renderer::drawDesktopSettings() {
             if (!drawSystemLogo(item.logo, D2D1::RectF(text_left, cy - 12, text_left + 88, cy + 12), 0.92f))
                 desktopBrand("retroarch", text_left + 44, cy, 24, gray(0.9f));
             text_left += 104;
+        } else if (item.cover_slot >= 0) {
+            drawStorageCover(item.cover_slot, D2D1::RectF(text_left, cy - 22, text_left + 44, cy + 22), 8.0f);
+            text_left += 58;
+        } else if (item.icon_kind > 0) {
+            drawStorageIconBadge(item.icon_kind, D2D1::RectF(text_left, cy - 19, text_left + 38, cy + 19), 10.0f);
+            text_left += 52;
         }
-        // The text ends before the row's controls (and its badge).
+        // The text ends before the row's controls (and any leading non-danger badge).
         const float controls_left = L.controlsLeft(item, i, s);
-        const float text_width = (tall ? right - 16 : controls_left - 20 - (item.badge.empty() ? 0.0f : L_t::badge_width + 14)) - text_left;
+        const float badge_space = (item.badge.empty() || item.badge_danger) ? 0.0f : (L_t::badge_width + 14.0f);
+        const float text_width = (tall ? right - 16 : controls_left - 20 - badge_space) - text_left;
         const auto title_ink = item.locked || item.faded ? gray(0.55f) : gray(0.94f);
         if (!item.badge.empty()) {
             const auto b = L.badge(item, i, s);
             const bool resettable = !item.reset.empty();
             const float h = resettable ? hovered(Kind::badge) : 0.0f;
-            desktopFill(b, 12, uiAccent(0.14f + 0.14f * h));
-            if (h > 0) desktopStroke(b, 12, uiAccent(0.7f));
-            float label_left = b.left + 10;
-            if (resettable) { desktopGlyph(glyph::refresh, b.left + 16, cy, 10, uiAccent(0.95f)); label_left = b.left + 26; }
-            textLine(item.badge, label_left, cy, b.right - 8 - label_left, desktop_small_font_.Get(), uiAccent(0.98f),
-                     resettable ? DWRITE_TEXT_ALIGNMENT_LEADING : DWRITE_TEXT_ALIGNMENT_CENTER);
+            if (item.badge_danger) {
+                const bool icon_only = settings_ui::Layout::isIconBadge(item);
+                const bool active = h > 0.01f || badge_focused;
+                if (icon_only) {
+                    desktopFill(b, 8, D2D1::ColorF(0.92f, 0.24f, 0.26f, badge_focused ? 0.28f : (0.10f + 0.16f * h)));
+                    desktopStroke(b, 8, D2D1::ColorF(0.96f, 0.34f, 0.36f, active ? 0.88f : 0.26f), active ? 1.4f : 1.0f);
+                    desktopGlyph(glyph::remove, (b.left + b.right) * 0.5f, cy, 14,
+                                 active ? D2D1::ColorF(1.0f, 0.70f, 0.70f, 1.0f) : D2D1::ColorF(0.96f, 0.40f, 0.42f, 0.94f));
+                } else {
+                    desktopFill(b, 8, D2D1::ColorF(0.84f, 0.18f, 0.22f, active ? 0.96f : 0.88f));
+                    desktopStroke(b, 8, D2D1::ColorF(1.0f, 0.56f, 0.58f, 0.92f), 1.2f);
+                    desktopGlyph(glyph::remove, b.left + 16, cy, 12, D2D1::ColorF(1.0f, 1.0f, 1.0f, 0.98f));
+                    textLine(item.badge, b.left + 28, cy, b.right - 8 - (b.left + 28), desktop_small_font_.Get(),
+                             D2D1::ColorF(1.0f, 1.0f, 1.0f, 0.98f), DWRITE_TEXT_ALIGNMENT_LEADING);
+                }
+                if (badge_focused) desktopFocusRing(b, 8);
+            } else {
+                desktopFill(b, 12, uiAccent(0.14f + 0.14f * h));
+                if (h > 0) desktopStroke(b, 12, uiAccent(0.7f));
+                float label_left = b.left + 10;
+                if (resettable) { desktopGlyph(glyph::refresh, b.left + 16, cy, 10, uiAccent(0.95f)); label_left = b.left + 26; }
+                textLine(item.badge, label_left, cy, b.right - 8 - label_left, desktop_small_font_.Get(), uiAccent(0.98f),
+                         resettable ? DWRITE_TEXT_ALIGNMENT_LEADING : DWRITE_TEXT_ALIGNMENT_CENTER);
+            }
         }
-        if (item.progress >= 0) { // A job's bar under the row's text (Kopia i przenoszenie).
-            const float bar_left = text_left, bar_right = controls_left - 20, bar_top = r.bottom - 9;
-            desktopFill({bar_left, bar_top, bar_right, bar_top + 4}, 2, gray(1, 0.10f));
-            if (item.progress > 0) desktopFill({bar_left, bar_top, bar_left + (bar_right - bar_left) * std::clamp(item.progress, 0.0f, 1.0f), bar_top + 4}, 2, uiAccent(0.95f));
+        if (item.progress >= 0) { // A job's bar or a 2-segment disk usage bar under the row's text.
+            const bool segmented = item.progress_secondary >= 0.0f;
+            const float bh = segmented ? 5.0f : 4.0f;
+            const float bar_left = text_left, bar_right = controls_left - 20, bar_top = r.bottom - (segmented ? 10.0f : 9.0f);
+            const float bw = std::max(0.0f, bar_right - bar_left);
+            desktopFill({bar_left, bar_top, bar_right, bar_top + bh}, bh * 0.5f, gray(1, 0.08f));
+            if (item.progress > 0) {
+                desktopFill({bar_left, bar_top, bar_left + bw * std::clamp(item.progress, 0.0f, 1.0f), bar_top + bh}, bh * 0.5f,
+                            segmented ? gray(1, 0.24f) : uiAccent(0.95f));
+            }
+            if (segmented && item.progress_secondary > 0) {
+                desktopFill({bar_left, bar_top, bar_left + bw * std::clamp(item.progress_secondary, 0.0f, 1.0f), bar_top + bh}, bh * 0.5f,
+                            uiAccent(0.92f));
+            }
         }
         if (item.dense && !selected) {
             // A dense row without the focus: the title, then what it sets in one dim line.
@@ -414,9 +450,14 @@ void Renderer::drawDesktopSettings() {
         }
         case Control::action: {
             if (item.locked && item.value.empty()) break; // Information only (a status line): no button.
-            const auto a = L.action(i, s);
-            desktopButton(a, 1, std::max(hovered(Kind::action), hover_row ? 0.4f : 0.0f), view.pressed.index == i, !item.locked, 0,
-                          item.value.empty() ? std::wstring(tr(L"Otwórz")) : item.value);
+            const auto a = L.actionFor(item, i, s);
+            const float act_hover = badge_focused ? 0.0f : std::max(hovered(Kind::action), hover_row ? 0.4f : 0.0f);
+            if (item.id == settings_ui::Id::storage_game) {
+                textLine(item.value, a.left - 40, cy, a.right - (a.left - 40) - 4, desktop_strong_font_.Get(), gray(0.84f), DWRITE_TEXT_ALIGNMENT_TRAILING);
+                break;
+            }
+            desktopButton(a, 1, act_hover, view.pressed == SheetHit{Kind::action, i} || (view.pressed.kind == Kind::row && view.pressed.index == i),
+                          !item.locked, 0, item.value.empty() ? std::wstring(tr(L"Otwórz")) : item.value);
             break;
         }
         case Control::count: {

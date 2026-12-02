@@ -50,7 +50,7 @@ int main() {
     if (rail.backFocused() || rail.category != 0) return 17;    for (const auto size : {std::pair{1600.0f, 900.0f}, {2400.0f, 900.0f}, {1200.0f, 900.0f}}) {
         Layout scaled{size.first, size.second};
         for (int i = 0; i < static_cast<int>(categories.size()); ++i) {
-            auto r = scaled.rail(i);
+            auto r = scaled.categoryRail(i);
             if (scaled.hitRail(r.left + 10, r.top + 10) != i || r.right >= scaled.contentLeft() ||
                 r.top < scaled.backButton().bottom + 12) return 6; // Back sits above the rail.
             // A description line moves the list down; the first row still hits at the list top.

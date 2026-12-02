@@ -61,6 +61,18 @@ public:
     void setMusicLevel(float volume);
     // A game video plays: music fades out and back, apart from stopMusic/resumeMusic (games).
     void duckMusic(bool ducked);
+    // Game music mode: Launchme's own background music is always silent while enabled.
+    void suppressMusic(bool suppressed);
+    bool musicSuppressed() const { return music_suppressed_; }
+    // Focused game's soundtrack (src/app/game_music.cpp): plays on a dedicated voice with smooth
+    // crossfade and fade-out, paused while a game runs and ducked under the companion's voice.
+    void setGameMusic(AudioClip clip);
+    void clearGameMusic(bool immediate = false);
+    void cancelPendingGameMusic() { pending_game_music_ = {}; }
+    void setGameMusicLevel(float volume);
+    void pauseGameMusic(bool paused);
+    bool gameMusicPaused() const { return game_music_focus_paused_; }
+    bool gameMusicActive() const { return game_music_voice_ != nullptr && !game_music_clearing_; }
     void muteUiForVideo(bool muted) { ui_video_muted_ = muted; }
     bool uiMutedForVideo() const { return ui_video_muted_; }
     void update(float seconds);
@@ -87,6 +99,7 @@ private:
     Playing* playClip(const AudioClip& clip, float volume);
     bool musicBlocked() const;
     void startMusic(AudioClip clip);
+    void startGameMusic(AudioClip clip);
     // The engine and its output. No output device at start (a TV that is off) or a lost device
     // (XAudio2's critical error) is not silence for the rest of the run: update() tries again.
     bool createEngine();
@@ -108,10 +121,22 @@ private:
     bool music_running_ = false;
     bool music_paused_ = false;
     bool music_ducked_ = false;
+    bool music_suppressed_ = false;
     bool ui_video_muted_ = false;
     bool desktop_ = false;
-    float musicTarget() const { return music_paused_ || music_ducked_ || desktop_ ? 0.0f : preferred_music_volume_ * (speech_ducked_ ? 0.3f : 1.0f); }
+    float musicTarget() const { return music_paused_ || music_ducked_ || desktop_ || music_suppressed_ ? 0.0f : preferred_music_volume_ * (speech_ducked_ ? 0.3f : 1.0f); }
     void retargetMusic();
+    AudioClip game_music_clip_;
+    AudioClip pending_game_music_;
+    std::unique_ptr<audio_output::Voice> game_music_voice_;
+    bool game_music_running_ = false;
+    bool game_music_clearing_ = false;
+    bool game_music_focus_paused_ = false;
+    float game_music_volume_ = 0.0f;
+    float game_music_target_ = 0.0f;
+    float preferred_game_music_volume_ = 0.25f;
+    float gameMusicTarget() const { return music_paused_ || music_ducked_ || desktop_ || game_music_focus_paused_ || game_music_clearing_ ? 0.0f : preferred_game_music_volume_ * (speech_ducked_ ? 0.3f : 1.0f); }
+    void retargetGameMusic();
     // Her voice: the clips still queued, each with the index of its first frame in the voice's stream.
     struct Speech { std::vector<uint8_t> samples; uint64_t first = 0; int speaker = -1; };
     std::unique_ptr<audio_output::Voice> speech_voice_;

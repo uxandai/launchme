@@ -121,6 +121,11 @@ struct LaunchOptions {
     bool gamescope_grab_cursor = false;         // --force-grab-cursor
     std::string gamescope_options;              // More options, shell words.
 
+    // --- Sandbox & community fixes (Linux) ---
+    bool sandbox_no_network = false;            // bubblewrap: --unshare-net (loopback only).
+    bool sandbox_isolate_home = false;          // bubblewrap: private per-game $HOME, hides real home.
+    bool known_fixes = true;                    // Heroic community known-fixes.json env/winetricks defaults.
+
     // --- The game ---
     std::vector<Variable> environment;          // KEY=value, set last (they win over the toggles above).
     std::string arguments;                      // After the action's own arguments (Windows command-line rules).

@@ -241,6 +241,7 @@ void Launcher::back(bool escape) {
     case Modal::identify: closeIdentify(); return;
     case Modal::gog_install: gogInstallKey(VK_ESCAPE, false); return;
     case Modal::tarot: closeTarot(); return;
+    case Modal::notifications: closeNotificationCenter(); return;
     case Modal::profile: closeProfile(); return;
     case Modal::game_case: gameCaseBack(); return;
     case Modal::whats_new: closeWhatsNew(); return;
@@ -320,7 +321,12 @@ void Launcher::back(bool escape) {
         }
         if (gog_state_.state == gog::State::preparing || gog_state_.state == gog::State::signing_in || gog_state_.state == gog::State::verifying) gogCommand(gog::Command::cancel);
         if (epic_state_.state == epic::State::preparing || epic_state_.state == epic::State::signing_in || epic_state_.state == epic::State::verifying) epicCommand(epic::Command::cancel);
-        if (settings_state_.back()) { clearSecretInput(); InvalidateRect(hwnd_, nullptr, FALSE); return; }
+        if (settings_state_.back()) {
+            clearSecretInput();
+            if (!storage_.confirm_delete_key.empty()) { storage_.confirm_delete_key.clear(); buildSettingsRows(); }
+            InvalidateRect(hwnd_, nullptr, FALSE);
+            return;
+        }
         saveSettings();
         showCategory(category_);
         return;
@@ -382,7 +388,7 @@ void Launcher::onCharacter(wchar_t character) {
     case Modal::metadata: desktopMetaChar(character); return;
     case Modal::identify: identifyEdit(character); return;
     case Modal::theme_studio: themeStudioChar(character); return;
-    case Modal::gog_install: case Modal::companion_picker: case Modal::tarot: case Modal::whats_new: case Modal::profile: case Modal::game_case: return;
+    case Modal::gog_install: case Modal::companion_picker: case Modal::tarot: case Modal::whats_new: case Modal::notifications: case Modal::profile: case Modal::game_case: return;
     default: break; // No dialog, or one without a text field (Pobierz brakujące okładki).
     }
     if (friendChatOpen() && topDialog() == Modal::none) { friendChatCharacter(character); return; } // The drawer's conversation.

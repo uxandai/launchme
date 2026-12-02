@@ -108,17 +108,38 @@ std::vector<std::wstring> Launcher::modBadges(const Game& game) {
     const auto key = gameKey(game);
     if (key.empty()) return {};
     std::vector<std::wstring> badges;
+    bool has_hdr = false;
     if (settings_.mod_badges) {
 #ifdef _WIN32
         if (const auto found = mods_.scanned.find(key); found != mods_.scanned.end()) badges = game_mods::badges(found->second.state);
         else requestModScan(game);
 #endif
         const unsigned flags = launchFlags(game);
-        if (flags & launch_flag::hdr) badges.push_back(L"HDR");
+        if (flags & launch_flag::hdr) has_hdr = true;
         if (flags & (launch_flag::log | launch_flag::aurelia_log)) badges.push_back(tr(L"Logi"));
     }
+    if (settings_.pcgw_enabled && settings_.pcgw_badges) {
+        if (const auto* pcgw = pcgwFacts(game); pcgw && (pcgw->hdr == pcgamingwiki::Support::full || pcgw->hdr == pcgamingwiki::Support::limited))
+            has_hdr = true;
+    }
+    if (has_hdr) badges.push_back(L"HDR");
     if (!nfcTagForGame(key).empty()) badges.push_back(L"NFC");
     if (aureliaManaged(game)) badges.push_back(L"Aurelia");
+    return badges;
+}
+
+std::vector<std::wstring> Launcher::techBadges(const Game& game) {
+    if (!settings_.pcgw_badges || !isGame(game)) return {};
+    std::vector<std::wstring> badges;
+    if (settings_.pcgw_enabled) {
+        if (const auto* pcgw = pcgwFacts(game)) {
+            for (auto& chip : pcgamingwiki::factChips(*pcgw)) {
+                if (chip.starts_with(L"HDR")) continue; // Shown as the single solid HDR badge.
+                if (std::find(badges.begin(), badges.end(), chip) == badges.end()) badges.push_back(std::move(chip));
+            }
+        }
+    }
+    if (auto ac = antiCheatBadge(game); !ac.empty()) badges.push_back(std::move(ac));
     return badges;
 }
 
@@ -127,6 +148,11 @@ bool Launcher::modBadgesShown(const Game& game) const {
     if (key.empty()) return false;
     if (aureliaManaged(game)) return true;
     if (!nfcTagForGame(key).empty()) return true;
+    if (settings_.pcgw_enabled && settings_.pcgw_badges) {
+        if (const auto pcgw = pcgw_facts_.find(key); pcgw != pcgw_facts_.end() &&
+            (pcgw->second.hdr == pcgamingwiki::Support::full || pcgw->second.hdr == pcgamingwiki::Support::limited))
+            return true;
+    }
     if (!settings_.mod_badges) return false;
     if (launchFlags(game) & (launch_flag::log | launch_flag::hdr | launch_flag::aurelia_log)) return true;
 #ifdef _WIN32

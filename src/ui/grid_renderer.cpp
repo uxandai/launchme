@@ -16,7 +16,8 @@ void Renderer::drawGrid() {
     const float width = viewport_.width;
     const bool bookshelf = context_->library_mode == library_view::View::bookshelf;
     const bool store = context_->screen == ScreenMode::store;
-    if (store) {
+    const bool search_screen = context_->screen == ScreenMode::search;
+    if (store || search_screen) {
         target_->Clear(D2D1::ColorF(0.022f, 0.024f, 0.030f));
         drawBackground();
         drawFrostedBackdrop(1);

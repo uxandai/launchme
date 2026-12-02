@@ -5,14 +5,14 @@
 #include <string_view>
 
 // UI text, gettext style: the Polish source text is the key. tr() returns the translation of the
-// active language (strings_en.cpp, strings_pt_br.cpp, strings_es.cpp), otherwise its argument. A key
-// missing from the Portuguese or Spanish table falls back to English.
+// active language (strings_en.cpp, strings_pt_br.cpp, strings_es.cpp, strings_de.cpp, strings_fr.cpp),
+// otherwise its argument. A key missing from another table falls back to English.
 // Identities and data (platform keys, store names, INI values, paths, URLs) are never
 // passed through tr().
 namespace i18n {
-enum class Language { pl, en, pt_br, es };
+enum class Language { pl, en, pt_br, es, de, fr };
 
-// Windows display language: Polish -> pl, Portuguese -> pt_br, Spanish -> es, anything else -> en.
+// Windows display language: Polish -> pl, Portuguese -> pt_br, Spanish -> es, German -> de, French -> fr, else -> en.
 Language systemLanguage();
 // Process-wide; Polish until the launcher applies the user's setting.
 void setLanguage(Language language);
@@ -36,6 +36,8 @@ struct Entry { const wchar_t* polish; const wchar_t* english; }; // `english`: t
 std::span<const Entry> englishEntries();
 std::span<const Entry> portugueseEntries();
 std::span<const Entry> spanishEntries();
+std::span<const Entry> germanEntries();
+std::span<const Entry> frenchEntries();
 } // namespace i18n
 
 const wchar_t* tr(const wchar_t* polish);

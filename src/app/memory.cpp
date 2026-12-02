@@ -57,6 +57,7 @@ void Launcher::releaseMemory() {
     const auto before = currentMemoryUsage();
     memory_released_ = true;
     stopVideo();
+    stopGameMusic(true);
     renderer_.releaseGraphics();
     // The artwork cache, every entry: read again from the disk when the launcher is back.
     art_.setBudget(0);
@@ -104,6 +105,7 @@ void Launcher::pollBackgroundMode(bool behind_game) {
     background_mode_ = true;
     setBackgroundPriority(true);
     stopVideo();
+    audio_.pauseGameMusic(true);
     renderer_.trimGraphics();
     if (!settings_.low_memory) trimProcessMemory();
     diagnostics::log("info", "Behind a game: background priority, 10 Hz frames");

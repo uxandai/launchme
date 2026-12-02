@@ -122,9 +122,10 @@ void Renderer::drawCustomGameEditor() {
     }
 
     if (layout.pills) {
-        // A new game: what to point at, a file or a folder (one game, a ROM folder, a folder of games).
+        // A new game: what to point at, a file, a folder, or an installer (.exe / .msi).
         button(layout.pill(0), tr(L"Wskaż plik"));
         button(layout.pill(1), tr(L"Wskaż folder"));
+        button(layout.pill(2), tr(L"Uruchom instalator"));
     }
     const std::array<const wchar_t*, field_count> labels{
         tr(L"Tytuł"), tr(L"Plik"), tr(L"Opcje uruchamiania"), tr(L"Folder roboczy"),

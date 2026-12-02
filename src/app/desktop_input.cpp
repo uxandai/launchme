@@ -509,6 +509,7 @@ std::wstring Launcher::desktopTooltip(const desktop_ui::Hit& hit) const {
             const auto moving = std::count_if(desktop_download_rows_.begin(), desktop_download_rows_.end(), [](const auto& row) { return row.moving; });
             return moving ? std::wstring(tr(L"Pobierania")) + L" · " + std::to_wstring(moving) : std::wstring(tr(L"Pobierania"));
         }
+        case Tool::notifications: return settings_.notifications_dnd ? std::wstring(tr(L"Centrum powiadomień")) + L" · " + std::wstring(tr(L"Nie przeszkadzać")) : std::wstring(tr(L"Centrum powiadomień"));
         case Tool::tv: return tr(L"Tryb TV");
         case Tool::settings: return tr(L"Ustawienia");
         case Tool::power: return tr(L"Zasilanie");

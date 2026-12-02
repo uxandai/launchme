@@ -23,7 +23,7 @@ FetchContent_Declare(miniz GIT_REPOSITORY https://github.com/richgel999/miniz.gi
 FetchContent_MakeAvailable(miniz)
 include(cmake/QrCode.cmake)
 
-set(LAUNCHME_I18N_SOURCES src/i18n/i18n.cpp src/i18n/strings_en.cpp src/i18n/strings_pt_br.cpp src/i18n/strings_es.cpp)
+set(LAUNCHME_I18N_SOURCES src/i18n/i18n.cpp src/i18n/strings_en.cpp src/i18n/strings_pt_br.cpp src/i18n/strings_es.cpp src/i18n/strings_de.cpp src/i18n/strings_fr.cpp)
 
 function(launchme_target_defaults name)
     target_compile_features(${name} PRIVATE cxx_std_20)
@@ -55,6 +55,11 @@ set(LAUNCHME_CORE_SOURCES
     src/library/drm_free_titles.cpp
     src/library/local_achievements.cpp
     src/library/emulation_scan.cpp
+    src/library/emulation_bios.cpp
+    src/library/disc_identity.cpp
+    src/library/setup_installer.cpp
+    src/library/xbox_runtime.cpp
+    src/platform/linux_sandbox.cpp
     src/library/emulators.cpp
     src/library/esde_gamelist.cpp
     src/library/game_index.cpp
@@ -91,6 +96,7 @@ set(LAUNCHME_CORE_SOURCES
     src/library/ubisoft.cpp
     src/library/ubisoft_catalog.cpp
     src/library/versions.cpp
+    src/library/storage.cpp
     src/library/view_options.cpp
     src/library/smart_filter.cpp
     src/library/visibility.cpp
@@ -124,6 +130,9 @@ set(LAUNCHME_CORE_SOURCES
     src/net/http_download.cpp
     src/net/json.cpp
     src/net/protondb.cpp
+    src/net/pcgamingwiki.cpp
+    src/net/compat_intel.cpp
+    src/net/sunshine.cpp
     src/net/steam_upcoming.cpp
     src/net/web_search.cpp
     src/platform/hashing.cpp
@@ -136,6 +145,7 @@ set(LAUNCHME_CORE_SOURCES
     src/platform/profile_transfer_apply.cpp
     src/platform/unicode_text.cpp
     src/platform/user_config.cpp
+    src/platform/user_config_save.cpp
     src/platform/theme_preset.cpp
     src/plugins/achievements.cpp
     src/plugins/manager.cpp
@@ -151,6 +161,7 @@ set(LAUNCHME_CORE_SOURCES
     src/store/gog_install.cpp
     src/store/gog_service.cpp
     src/store/gog_vault.cpp
+    src/store/itch.cpp
     src/store/nintendo_trailer.cpp
     src/store/steam_app_match.cpp
     src/store/steam_trailer.cpp
@@ -176,6 +187,7 @@ set(LAUNCHME_LINUX_PROCESS_SOURCES
     src/platform/launch.cpp
     src/platform/hdr_display.cpp
     src/library/game_log.cpp
+    src/library/launch_diagnosis.cpp
     src/platform/proc_fs.cpp
     src/platform/process_freeze.cpp
     src/platform/process_spawn.cpp
@@ -390,6 +402,17 @@ if(BUILD_TESTING)
     launchme_executable(identified_artwork_tests TEST rawg_identification_missing_artwork SOURCES tests/identified_artwork_tests.cpp)
     launchme_executable(companion_feed_tests TEST companion_feed_publication_and_archive SOURCES tests/companion_feed_tests.cpp)
     launchme_executable(download_art_tests TEST download_artwork_sources_and_cache SOURCES tests/download_art_tests.cpp)
+    launchme_executable(downloads_telemetry_tests TEST downloads_telemetry_and_storage SOURCES tests/downloads_telemetry_tests.cpp)
+    launchme_executable(launch_diagnosis_tests TEST launch_diagnosis_and_log_redaction SOURCES tests/launch_diagnosis_tests.cpp)
+    launchme_executable(pcgamingwiki_tests TEST pcgamingwiki_facts_and_cache SOURCES tests/pcgamingwiki_tests.cpp)
+    launchme_executable(setup_installer_tests TEST setup_installer_classification_and_diff SOURCES tests/setup_installer_tests.cpp)
+    launchme_executable(emulation_bios_tests TEST emulation_bios_index_and_rules SOURCES tests/emulation_bios_tests.cpp)
+    launchme_executable(disc_identity_tests TEST disc_identity_iso9660_and_sfo SOURCES tests/disc_identity_tests.cpp)
+    launchme_executable(compat_intel_tests TEST compat_intel_known_fixes_and_anticheat SOURCES tests/compat_intel_tests.cpp)
+    launchme_executable(linux_sandbox_tests TEST linux_sandbox_bwrap_args SOURCES tests/linux_sandbox_tests.cpp)
+    launchme_executable(xbox_runtime_tests TEST xbox_nexus_runtime_provisioning SOURCES tests/xbox_runtime_tests.cpp)
+    launchme_executable(sunshine_tests TEST sunshine_apollo_sync_and_auth SOURCES tests/sunshine_tests.cpp)
+    launchme_executable(itch_tests TEST itch_store_api_and_uploads SOURCES tests/itch_tests.cpp)
     launchme_executable(bulk_covers_tests TEST bulk_covers_missing_only_and_limits SOURCES tests/bulk_covers_tests.cpp)
     # GCC's -Wdangling-pointer misreads braced lists passed by value in these tests' conditions.
     set_source_files_properties(tests/glance_tests.cpp tests/identified_artwork_tests.cpp PROPERTIES COMPILE_OPTIONS -Wno-dangling-pointer)
@@ -447,6 +470,7 @@ if(BUILD_TESTING)
     add_dependencies(soundtrack_tests launchme_audio)
     launchme_executable(volume_monitor_tests TEST off_thread_system_volume SOURCES tests/volume_monitor_tests.cpp)
     launchme_executable(audio_output_tests TEST audio_cues_music_and_voice SOURCES tests/audio_output_tests.cpp)
+    launchme_executable(game_music_tests TEST game_music_sources_and_cache SOURCES tests/game_music_tests.cpp src/store/game_music.cpp src/platform/helper_process.cpp)
 
     # Controllers:
     launchme_executable(controller_linux_tests TEST controller_linux_sysfs_and_bluez SOURCES tests/controller_linux_tests.cpp)

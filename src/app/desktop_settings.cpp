@@ -414,7 +414,9 @@ SheetHit Launcher::desktopSettingsHit(float x, float y) const {
         return {K::row, index};
     case Control::choice: case Control::secret: case Control::text:
         return {L.field(index, s).contains(x, y) ? K::field : K::row, index};
-    case Control::action: case Control::count: case Control::page:
+    case Control::action:
+        return {L.actionFor(item, index, s).contains(x, y) ? K::action : K::row, index};
+    case Control::count: case Control::page:
         return {L.action(index, s).contains(x, y) ? K::action : K::row, index};
     case Control::fold: return {K::row, index}; // The whole heading opens or closes its section.
     case Control::platform:
@@ -775,7 +777,7 @@ bool Launcher::tickDesktopSheet(float dt) {
             if (store_loading_) paint = true;
         }
         if (screen_ == ScreenMode::downloads && std::any_of(downloads_state_.rows.begin(), downloads_state_.rows.end(),
-                                                            [](const auto& row) { return row.moving && !row.fraction; })) paint = true;
+                                                            [](const auto& row) { return row.moving; })) paint = true;
         return paint;
     }
     const auto L = desktopSettingsLayout();

@@ -154,30 +154,30 @@ struct Layout {
         if (count <= visible || focus + 1 < visible) return 0;
         return static_cast<float>(std::min(focus + 2 - visible, count - visible)) * step;
     }
-    // Cards, as PSfive's activity cards: one width each (a quarter of the row), in order the
-    // achievements, the plugin's comparison, the description, the facts.
+    // Cards, as PSfive's activity cards: one width each (a quarter of the row). Stable content
+    // sits on the left (Opis, Informacje, Czas gry) and Osiągnięcia last so async achievements
+    // never shift the other cards when they arrive or are absent.
     bool progress(const Actions& a) const { return a.achievements >= 0 || a.plugin >= 0 || a.playtime; }
     settings_ui::Rect slot(int index) const {
         const float w = (right() - left() - 3 * card_gap) / 4, x = left() + static_cast<float>(index) * (w + card_gap);
         return {x, cardsTop(), x + w, cardsBottom()};
     }
-    // The Czas gry card stands where the plugin's comparison stood (it holds that comparison too).
+    // The Czas gry card stands after Informacje (it holds the plugin's comparison too).
     bool timeCard(const Actions& a) const { return a.plugin >= 0 || a.playtime; }
-    int leading(const Actions& a) const { return (a.achievements >= 0) + timeCard(a); }
-    settings_ui::Rect description(const Actions& a) const { return slot(leading(a)); }
-    settings_ui::Rect facts(const Actions& a) const { return slot(leading(a) + 1); }
-    settings_ui::Rect progressCard(const Actions& a, bool plugin) const { return slot(plugin && a.achievements >= 0 ? 1 : 0); }
-    // Every focus target: Back, the rating, the buttons, the cards.
+    settings_ui::Rect description(const Actions&) const { return slot(0); }
+    settings_ui::Rect facts(const Actions&) const { return slot(1); }
+    settings_ui::Rect progressCard(const Actions& a, bool plugin) const { return slot(plugin ? 2 : (timeCard(a) ? 3 : 2)); }
+    // Every focus target: Back, the rating, the buttons, the cards (left-to-right).
     std::vector<Item> items(const Actions& a) const {
         std::vector<Item> all{{-1, Kind::back, back()}};
         if (a.rating >= 0) all.push_back({a.rating, Kind::rating, rating(a)});
         const auto row = buttons(a);
         all.insert(all.end(), row.begin(), row.end());
-        if (a.achievements >= 0) all.push_back({a.achievements, Kind::achievements, progressCard(a, false)});
-        if (a.plugin >= 0) all.push_back({a.plugin, Kind::plugin, progressCard(a, true)});
-        else if (a.playtime) all.push_back({playtime_action, Kind::playtime, progressCard(a, true)});
         if (a.description >= 0) all.push_back({a.description, Kind::description, description(a)});
         if (a.facts >= 0) all.push_back({a.facts, Kind::facts, facts(a)});
+        if (a.plugin >= 0) all.push_back({a.plugin, Kind::plugin, progressCard(a, true)});
+        else if (a.playtime) all.push_back({playtime_action, Kind::playtime, progressCard(a, true)});
+        if (a.achievements >= 0) all.push_back({a.achievements, Kind::achievements, progressCard(a, false)});
         for (size_t i = 0; i < a.shots; ++i) all.push_back({shot_action + static_cast<int>(i), Kind::shot, shot(a, i)});
         for (size_t i = 0; i < a.similar; ++i) all.push_back({similar_action + static_cast<int>(i), Kind::similar, similar(a, i)});
         return all;

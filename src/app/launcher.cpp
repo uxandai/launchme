@@ -124,6 +124,7 @@ Launcher::~Launcher() {
     { std::lock_guard lock(store_gateway_->mutex); store_gateway_->gog = nullptr; store_gateway_->epic = nullptr; } // The plugin worker may outlive us.
     glance_cancel_->store(true);
     companion_.cancel->store(true);
+    storageCancel();
     if (companion_.semantic) companion_.semantic->stop();
     if (bulk_control_) bulk_control_->cancel = true;
     if (hwnd_) {
@@ -210,6 +211,8 @@ bool Launcher::initialize(HWND hwnd) {
     else placeOnTvMonitor();
     if (settings_.autostart) applyAutostart(true); // The EXE may have moved since it was switched on.
     audio_.setMusicLevel(settings_.music_volume);
+    audio_.suppressMusic(settings_.game_music);
+    audio_.setGameMusicLevel(settings_.game_music_volume);
     applyUiSounds();
     prepareBootVideo();
     initializeMusic(); // Decode boot first, in parallel with renderer and library startup.
@@ -317,6 +320,7 @@ bool Launcher::initialize(HWND hwnd) {
     initializeAmazon();
     initializeXbox();
     loadCustomGames(); // Before the first shelves; file checks run on a worker.
+    loadCachedItchLibrary();
     loadDrmFree();     // Likewise; folder scans start after the first library scans.
     startRomScan();    // Gry emulowane: the ROM folder read on a worker (emulation_library.cpp).
     startLibraryWorker();
@@ -982,8 +986,8 @@ void Launcher::tick() {
     if (downloadsOpen()) {
         const auto stamp = std::chrono::steady_clock::now();
         if (stamp - downloads_refreshed_ >= std::chrono::milliseconds(250)) { downloads_refreshed_ = stamp; refreshDownloads(); }
-        // A transfer without a share yet shows a gliding segment: keep painting.
-        if (std::any_of(downloads_state_.rows.begin(), downloads_state_.rows.end(), [](const auto& row) { return row.moving && !row.fraction; }))
+        // Active transfers animate the PS5-style glowing leading dot and wave on the progress bar.
+        if (std::any_of(downloads_state_.rows.begin(), downloads_state_.rows.end(), [](const auto& row) { return row.moving; }))
             needs_paint = true;
     }
     // Aurelia's roster came without statuses: ask again (the third time after reconnecting the daemon).
@@ -1027,6 +1031,7 @@ void Launcher::tick() {
     updateScreensaver(now, dt);
     if (screensaverActive()) needs_paint = true;
     tickVideo(needs_paint); // After the screensaver: it stops the video the moment it starts.
+    tickGameMusic();        // Focused game's soundtrack when AppSettings::game_music is active.
     tickWallpaper(needs_paint); // A video wallpaper's frames while it is seen (src/app/wallpaper.cpp).
     tickBootVideo(dt, needs_paint); // Startup video in Tryb TV (src/app/boot_video.cpp).
     tickAnimatedArt(needs_paint); // The focused card's animated artwork (src/app/animated_art.cpp).

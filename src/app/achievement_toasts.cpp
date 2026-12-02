@@ -235,6 +235,9 @@ void Launcher::achievementWatchAnswered(AchievementWatchAnswer answer) {
 }
 
 void Launcher::queueAchievementToast(AchievementToast toast) {
+    const bool dnd = settings_.notifications_dnd;
+    recordAchievementNotification(toast.name, toast.description, toast.rare, dnd);
+    if (dnd) { InvalidateRect(hwnd_, nullptr, FALSE); return; }
     achievement_toasts_.push_back(std::move(toast));
     if (!toast_visible_) showNextAchievementToast();
 }

@@ -103,8 +103,10 @@ int LauncherUiTest::tour(HWND window) {
     app.openSettings();
     app.settings_state_.selectCategory(static_cast<int>(settings_ui::Category::system)); // "Pomoc": the walkthrough, then Discord, last.
     app.buildSettingsRows();
-    const size_t tour_row = app.settings_rows_.size() - 2;
-    if (app.settings_rows_[tour_row].id != settings_ui::Id::tour || app.settings_rows_[tour_row].control != settings_ui::Control::action) return 2434;
+    const auto tour_it = std::find_if(app.settings_rows_.begin(), app.settings_rows_.end(),
+                                      [](const auto& row) { return row.id == settings_ui::Id::tour; });
+    if (tour_it == app.settings_rows_.end() || tour_it->control != settings_ui::Control::action) return 2434;
+    const size_t tour_row = static_cast<size_t>(tour_it - app.settings_rows_.begin());
     app.settings_state_.enter(static_cast<int>(app.settings_rows_.size()));
     app.settings_state_.selected[app.settings_state_.category] = static_cast<int>(tour_row);
     app.settingsActivate();

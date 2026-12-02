@@ -43,13 +43,13 @@ std::vector<psfive_details::Card> Launcher::psfiveCards() {
     std::vector<Card> cards;
     if (selected_ >= cards_.size() || !isGame(cards_[selected_].game)) return cards;
     const auto& game = cards_[selected_].game;
-    if (psfiveAchievements().second) cards.push_back(Card::achievements);
     bool loading = false;
     const auto& info = desktopDetails(game, loading);
-    if ((info.playtime_minutes && *info.playtime_minutes) || game.store_playtime_minutes || game.last_played ||
-        !plugins_.contributions("details", &game).empty()) cards.push_back(Card::playtime);
     cards.push_back(Card::description);
     cards.push_back(Card::facts);
+    if ((info.playtime_minutes && *info.playtime_minutes) || game.store_playtime_minutes || game.last_played ||
+        !plugins_.contributions("details", &game).empty()) cards.push_back(Card::playtime);
+    if (psfiveAchievements().second) cards.push_back(Card::achievements);
     return cards;
 }
 

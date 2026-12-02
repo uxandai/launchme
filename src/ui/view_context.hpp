@@ -37,6 +37,7 @@
 #include "game_case_view.hpp"
 #include "game_manual_view.hpp"
 #include "profile_view.hpp"
+#include "notification_center_view.hpp"
 #include "update_view.hpp"
 #include "aurelia_view.hpp"
 #include "friend_chat_view.hpp"
@@ -347,6 +348,9 @@ struct ViewContext {
     bool game_case_action_enabled = true;
     const manual_ui::State* manual = nullptr; // Instrukcja over the case, while open or fading out.
     const profile_ui::State* profile = nullptr; // Profil, while open or fading out.
+    const notifications_ui::State* notification_center = nullptr; // Centrum powiadomień.
+    int notifications_unread = 0;
+    bool notifications_dnd = false;
     aurelia_ui::State* aurelia = nullptr; // The renderer records its measured note and visible rows.
     bool theme_scene = false; // The home screen is drawn into the studio's preview (not the desktop window).
     const theme_ui::State* theme_studio = nullptr; // Dostosuj wygląd, over everything but the walkthrough.
@@ -416,6 +420,7 @@ struct ViewContext {
     // The details page's game: its mods found in its folder (Opcje uruchamiania → Mody), a badge each on a
     // line of their own under the facts; empty: none, not scanned yet, or the badges are off.
     std::vector<std::wstring> mod_badges;
+    std::vector<std::wstring> tech_badges; // PCGamingWiki + Anti-Cheat chips drawn at the top of Information.
     int detail_close_action = -2; // "Zamknij grę" beside Wróć while the game runs; -2 = none.
     bool menu_beside = false;  // The game menu opens beside the card (XMB, Flix, list view).
     std::optional<settings_ui::Rect> menu_anchor;

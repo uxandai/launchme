@@ -13,25 +13,26 @@ namespace library_view {
 // installed: Ostatnio zainstalowane (when the game's folder was made); playtime: Najdłużej grane.
 // rating: Najwyżej oceniane (game_index::ratingScore); shortest / longest: HowLongToBeat's main story.
 // Games the index has no value for come last, by title.
-enum class Order { last_played, alphabetical, added, release, installed, playtime, rating, shortest, longest };
-constexpr int order_count = 9;
+enum class Order { last_played, alphabetical, added, release, installed, playtime, rating, shortest, longest, largest };
+constexpr int order_count = 10;
 // library-state.ini keeps the numbers of the original four orders (0 was "Domyślnie", the
 // unsorted source order, now read as Recently played) so older files load unchanged; 4 is release,
-// 5 installed, 6 playtime, 7 rating, 8 shortest, 9 longest.
+// 5 installed, 6 playtime, 7 rating, 8 shortest, 9 longest, 10 largest.
 inline int persistedOrder(Order order) {
     return order == Order::alphabetical ? 1 : order == Order::added ? 3 : order == Order::release ? 4 :
            order == Order::installed ? 5 : order == Order::playtime ? 6 : order == Order::rating ? 7 :
-           order == Order::shortest ? 8 : order == Order::longest ? 9 : 2;
+           order == Order::shortest ? 8 : order == Order::longest ? 9 : order == Order::largest ? 10 : 2;
 }
 inline Order orderFromPersisted(int value) {
     return value == 1 ? Order::alphabetical : value == 3 ? Order::added : value == 4 ? Order::release :
            value == 5 ? Order::installed : value == 6 ? Order::playtime : value == 7 ? Order::rating :
-           value == 8 ? Order::shortest : value == 9 ? Order::longest : Order::last_played;
+           value == 8 ? Order::shortest : value == 9 ? Order::longest : value == 10 ? Order::largest : Order::last_played;
 }
-constexpr int persisted_order_count = 10;
+constexpr int persisted_order_count = 11;
 // Orders sorted by a value the launcher computes per game (arrange's `values`), largest first.
 inline bool valueOrder(Order order) {
-    return order == Order::installed || order == Order::playtime || order == Order::rating || order == Order::shortest || order == Order::longest;
+    return order == Order::installed || order == Order::playtime || order == Order::rating || order == Order::shortest ||
+           order == Order::longest || order == Order::largest;
 }
 // Filtry (beside the orders in the same menu): how a game is played, read from its tags in the game index
 // (Steam's store tags and features, RAWG's tags), and whether it was ever played. A game must match
@@ -170,6 +171,7 @@ inline const wchar_t* label(Order order) {
     case Order::rating: return tr(L"Najwyżej oceniane");
     case Order::shortest: return tr(L"Najkrótsze do przejścia");
     case Order::longest: return tr(L"Najdłuższe do przejścia");
+    case Order::largest: return tr(L"Zajmuje najwięcej");
     default: return tr(L"Ostatnio grane");
     }
 }

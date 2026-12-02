@@ -2,13 +2,14 @@
 // and Valve's Deck rating for a Steam game, or a Windows game whose umu-database ID is a Steam app
 // (umu-<app ID>). Shown in the desktop window's details pane and on the game's Proton / Wine page.
 #include "launcher.hpp"
+#include "../library/game_log.hpp"
+#include "../platform/user_config.hpp"
 
 #ifndef _WIN32
 #include "../i18n/i18n.hpp"
 #include "../library/compat_tools.hpp"
 #include "../library/launch_options_store.hpp"
 #include "../net/http.hpp"
-#include "../platform/user_config.hpp"
 
 #include <ctime>
 #endif
@@ -58,3 +59,56 @@ void Launcher::openProtonDb(const Game& game) {
         showNotification(NotificationKind::error, tr(L"Nie można otworzyć strony"), page);
 }
 #endif
+
+const pcgamingwiki::Facts* Launcher::pcgwFacts(const Game& game) {
+    if (!settings_.pcgw_enabled) return nullptr;
+    const auto key = gameKey(game);
+    if (key.empty() || !isGame(game)) return nullptr;
+    if (const auto found = pcgw_facts_.find(key); found != pcgw_facts_.end())
+        return found->second.hasAny() ? &found->second : nullptr;
+    if (!runtime_started_ || game.kind == GameKind::nonsteam && !game.rom.empty()) return nullptr;
+    if (!pcgw_requested_.insert(key).second) return nullptr;
+    const uint32_t steam = game.source == GameSource::steam ? game.app_id : 0;
+    const std::wstring title = game.name;
+    const auto cache_file = userConfigDirectory() / L"cache" / L"pcgamingwiki" /
+                            (game_log::slug(title, key) + ".pcgw.json");
+    auto post = uiPost();
+    work_.start([post, alive = alive_, key, steam, title, cache_file] {
+        if (!alive->load()) return;
+        auto facts = pcgamingwiki::fetch(steam, title, cache_file);
+        if (!alive->load()) return;
+        pcgamingwiki::Facts stored = facts ? std::move(*facts) : pcgamingwiki::Facts{};
+        post([key, stored = std::move(stored)](Launcher& self) mutable {
+            self.pcgw_facts_[key] = std::move(stored);
+            InvalidateRect(self.hwnd_, nullptr, FALSE);
+        });
+    });
+    return nullptr;
+}
+
+std::wstring Launcher::antiCheatBadge(const Game& game) {
+    if (!isGame(game)) return {};
+    if (!anticheat_db_) {
+        if (!runtime_started_ || anticheat_requested_) return {};
+        anticheat_requested_ = true;
+        const auto cache_file = userConfigDirectory() / L"cache" / L"anticheat.json";
+        auto post = uiPost();
+        work_.start([post, alive = alive_, cache_file] {
+            if (!alive->load()) return;
+            auto db = compat_intel::loadAntiCheatDb(cache_file, true);
+            if (!alive->load() || !db) return;
+            post([db = std::move(*db)](Launcher& self) mutable {
+                self.anticheat_db_ = std::move(db);
+                InvalidateRect(self.hwnd_, nullptr, FALSE);
+            });
+        });
+        return {};
+    }
+    const compat_intel::AntiCheatQuery q{
+        game.source == GameSource::steam ? game.app_id : 0u,
+        game.epic_namespace,
+        game.name,
+    };
+    const auto info = anticheat_db_->resolve(q);
+    return info ? compat_intel::statusBadgeLabel(*info) : std::wstring{};
+}

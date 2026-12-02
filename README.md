@@ -4,8 +4,8 @@
 **[Discord](https://discord.gg/jhdrzy522)** · **[Architecture](docs/ARCHITECTURE.md)**
 
 A console-style game launcher for Windows 10/11, made for a gamepad: Steam, GOG, Epic, EA, Battle.net, Ubisoft,
-Amazon, Xbox, DRM-free folders, emulators and your own programs in one library. Native C++20 (Win32, Direct2D),
-no HTML UI. English, Polish, Brazilian Portuguese and Spanish.
+Amazon, Xbox, itch.io, DRM-free folders, emulators and your own programs in one library. Native C++20 (Win32, Direct2D),
+no HTML UI. English, Polish, Brazilian Portuguese, Spanish, German and French.
 
 > **Linux: highly experimental (WIP)**, built from the same sources, with Proton/Wine for Windows games.
 > See [Linux](#linux-highly-experimental-wip).
@@ -24,17 +24,17 @@ no HTML UI. English, Polish, Brazilian Portuguese and Spanish.
 ## Features
 
 - **Two faces**: TV mode (shelves, XMB, Flix, Metro, PSfive, snitch; boot videos from Steam Deck Repo, a CRT filter, a pad cursor on L3 + R3 and a handheld mode) and a desktop window with a sidebar, a game pane and dark colour themes.
-- **Every store**: local installs, GOG and Epic accounts, Amazon ([guide](docs/AMAZON_GAMES.md)), Xbox and Game Pass with offline play ([guide](docs/XBOX.md)), EA, Battle.net, Ubisoft, Prism Launcher; a Launchers tab that installs the launchers themselves and a Deals tab with free and discounted games.
-- **Emulation**: EmuDeck / ES-DE ROM folders, about 30 systems with their logos, emulators found or chosen by hand.
-- **Your own games**: DRM-free folders and anything added by hand or dropped on the window.
+- **Every store**: local installs, GOG and Epic accounts, Amazon ([guide](docs/AMAZON_GAMES.md)), Xbox and Game Pass with offline play ([guide](docs/XBOX.md)), itch.io, EA, Battle.net, Ubisoft, Prism Launcher; a Launchers tab that installs the launchers themselves and a Deals tab with free and discounted games.
+- **Emulation**: EmuDeck / ES-DE ROM folders, about 30 systems with their logos, emulators found or chosen by hand, BIOS readiness checks and ISO9660 / `PARAM.SFO` disc identification.
+- **Your own games**: DRM-free folders, an interactive `.exe`/`.msi` installer wizard with automatic executable detection, and anything added by hand or dropped on the window.
 - **Artwork**: SteamGridDB (animated too) and a dozen other sources, 4K backgrounds with FSR 1 upscaling, a variant browser and crop editor; animated wallpapers, also from Wallpaper Engine.
 - **Library**: grid (with your collections as tiles), list, Stage, coverflow, game-case shelf and more; filters by play mode and an advanced filter (rules clicked together), smart collections that fill themselves; one tile per game across stores and emulators with a version picker; collections synced with Steam; Recently played.
 - **Playing**: unified **Game properties** window (metadata, artwork, launch options, per-game FPS limit, scripts, mods, saves, shortcuts and NFC cartridges), Steam account switching, installs and downloads in one list, per-game logs, HDR switching and scripts before the launch, after the start and after the exit, one-click game mods (ReShade, RenoDX, OptiScaler, DLSS, DLSS 5, ANR frame generation), Proton per game on Linux (Steam games too), an in-game overlay (experimental) with a game switcher, an install queue for store downloads, GOG achievements and GOG's overlay without Galaxy (Comet).
-- **Details**: metadata, playtime, achievements (also GOG, Epic, RetroAchievements and local saves of DRM-free games, with an unlock card over the game), ratings, system requirements, screenshots and similar games.
+- **Details**: metadata, playtime, achievements (also GOG, Epic, RetroAchievements and local saves of DRM-free games, with an unlock card over the game), ratings, PCGamingWiki technical badges & anti-cheat status, system requirements, screenshots and similar games.
 - **Aurelia** (optional): Steam games without the Steam client, with cloud saves around play; Launchme installs the Aurelia release it was checked with ([guide](docs/AURELIA.md)).
-- **Extras**: Screenshot gallery (Steam and built-in capture with custom keyboard/gamepad shortcuts), Glance news hub, Tarot game picker, an AI companion, widgets (with a power button and any Discord client), close to tray, profile with play stats, save backups (Ludusavi), a profile backup to move launchme to another PC or Steam Deck, import from Playnite.
+- **Extras**: Storage Manager, Notification Center with Do Not Disturb, Sunshine / Apollo streaming sync, Screenshot gallery (Steam and built-in capture with custom keyboard/gamepad shortcuts), Glance news hub, Tarot game picker, an AI companion, widgets (with a power button and any Discord client), close to tray, profile with play stats, save backups (Ludusavi), a profile backup to move launchme to another PC or Steam Deck, import from Playnite.
 - **Plugins**: HowLongToBeat and Achievements built in; write your own with the [Plugin SDK](docs/plugins/README.md).
-- **Sound**: interface sounds from the [UI SFX](https://github.com/romainsimon/uisfx) Minimal pack (CC0) and menu music themes.
+- **Sound**: interface sounds from the [UI SFX](https://github.com/romainsimon/uisfx) Minimal pack (CC0), menu music themes, and optional TV-mode background game soundtracks (YouTube via `yt-dlp` / iTunes fallback, with prefetching and cache limits).
 - **Light on the PC**: drops to low priority and almost no drawing while a game runs; updates itself.
 
 ## Download

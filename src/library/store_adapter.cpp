@@ -194,6 +194,7 @@ std::unique_ptr<StoreAdapter> makeStoreAdapter(GameSource source) {
     case GameSource::xbox: return std::make_unique<CatalogAdapter<GameSource::xbox>>();
     case GameSource::multimc: return std::make_unique<CatalogAdapter<GameSource::multimc>>(); // Play: src/library/multimc.cpp.
     case GameSource::amazon: return std::make_unique<CatalogAdapter<GameSource::amazon>>(); // Play: src/store/amazon.cpp.
+    case GameSource::itch: return std::make_unique<CatalogAdapter<GameSource::itch>>(); // Owned library: src/store/itch.cpp.
     default: return {};
     }
 }

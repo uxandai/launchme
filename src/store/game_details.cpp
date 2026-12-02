@@ -72,7 +72,8 @@ GameDetails fetchGameDetails(uint32_t app_id, const std::filesystem::path& cache
     // Steam localizes the description and dates; each UI language has its own cached copy.
     const auto language = i18n::language();
     const auto file = cache / (std::to_wstring(app_id) + (language == i18n::Language::en ? L".en.details.json" :
-        language == i18n::Language::pt_br ? L".pt-BR.details.json" : language == i18n::Language::es ? L".es.details.json" : L".details.json"));
+        language == i18n::Language::pt_br ? L".pt-BR.details.json" : language == i18n::Language::es ? L".es.details.json" :
+        language == i18n::Language::de ? L".de.details.json" : language == i18n::Language::fr ? L".fr.details.json" : L".details.json"));
     std::error_code ec;
     const auto modified = std::filesystem::last_write_time(file, ec);
     std::string saved;

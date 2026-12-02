@@ -55,7 +55,7 @@ void Launcher::customEditorFocus(Item item) {
     }
     if (item == Item::option && ui.option >= ui.optionCount()) return;
     if (item == Item::option_more && (ui.option >= ui.optionCount() || !ui.options[static_cast<size_t>(ui.option)].more)) return;
-    if ((item == Item::pick_file && !ui.pills()) || (item == Item::pick_folder && !ui.pills() && !ui.folderButton())) return;
+    if (((item == Item::pick_file || item == Item::pick_installer) && !ui.pills()) || (item == Item::pick_folder && !ui.pills() && !ui.folderButton())) return;
     if (item == Item::file_browse && !ui.browses(custom_game_ui::file_field)) return;
     if (item == Item::identify) ui.identify_from = ui.focus;
     if (const int row = custom_game_ui::row(item); row < custom_game_ui::field_count && !ui.shows(row)) return;
@@ -280,7 +280,7 @@ void Launcher::customEditorMove(int horizontal, int vertical) {
     const bool last_row = custom_game_ui::row(focus) == lastField() && custom_game_ui::row(focus) < custom_game_ui::field_count;
     if (options && vertical < 0 && custom_game_ui::row(focus) == custom_game_ui::buttons_row) { customEditorOption(options - 1); return; }
     if (options && vertical > 0 && last_row) { customEditorOption(0); return; }
-    if (focus == Item::pick_file || focus == Item::pick_folder) {
+    if (focus == Item::pick_file || focus == Item::pick_folder || focus == Item::pick_installer) {
         // The pills' row above the fields: Left/Right between them (then the poster's column), Down to the first field.
         if (vertical > 0) {
             int row = 0;
@@ -290,8 +290,8 @@ void Launcher::customEditorMove(int horizontal, int vertical) {
             if (tabs) next = Item::tab_launch; // Above them: the tabs.
             else { navigationBoundary(); return; }
         }
-        else if (horizontal > 0) next = focus == Item::pick_file ? Item::pick_folder : poster ? Item::identify : focus;
-        else if (horizontal < 0) next = focus == Item::pick_folder ? Item::pick_file : (tabs ? Item::tab_launch : focus);
+        else if (horizontal > 0) next = focus == Item::pick_file ? Item::pick_folder : focus == Item::pick_folder ? Item::pick_installer : poster ? Item::identify : focus;
+        else if (horizontal < 0) next = focus == Item::pick_installer ? Item::pick_folder : focus == Item::pick_folder ? Item::pick_file : (tabs ? Item::tab_launch : focus);
     } else if (focus == Item::identify) {
         // The poster's column: Left back to the row it was reached from, Down to the bottom buttons.
         if (horizontal < 0) next = custom_editor_.identify_from == Item::identify ? Item::name : custom_editor_.identify_from;
@@ -435,7 +435,7 @@ void Launcher::customEditorKey(WPARAM key, bool repeated) {
                 order.push_back(Item::nfc_suspend);
             }
         }
-        if (ui.pills()) { order.push_back(Item::pick_file); order.push_back(Item::pick_folder); }
+        if (ui.pills()) { order.push_back(Item::pick_file); order.push_back(Item::pick_folder); order.push_back(Item::pick_installer); }
         for (const auto item : {Item::meta_title, Item::meta_desc, Item::meta_dev, Item::meta_pub, Item::meta_release, Item::meta_genres, Item::meta_playtime,
                                 Item::name, Item::file, Item::file_browse, Item::arguments, Item::directory, Item::directory_browse,
                                 Item::dll, Item::wine, Item::wine_page, Item::platform, Item::before, Item::test_before,
@@ -474,6 +474,7 @@ void Launcher::customEditorAccept() {
     switch (ui.focus) {
     case Item::pick_file: customEditorBrowse(false); break;
     case Item::pick_folder: customEditorPickFolder(); break; // One game, a ROM folder or a folder of games (add_game.cpp).
+    case Item::pick_installer: customEditorPickInstaller(); break; // Setup .exe / .msi installer + auto-detect new binary.
     case Item::file_browse: customEditorBrowse(false); break;
     case Item::directory_browse: customEditorBrowse(true); break;
     case Item::wine_page: {

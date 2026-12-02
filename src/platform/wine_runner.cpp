@@ -1,4 +1,7 @@
 #include "wine_runner.hpp"
+#include "linux_sandbox.hpp"
+#include "../library/xbox_runtime.hpp"
+#include "../net/compat_intel.hpp"
 #include "proc_fs.hpp"
 #include "process_spawn.hpp"
 #include "system.hpp"
@@ -276,6 +279,10 @@ Context context(const CompatLaunch& launch) {
     result.lsfg_layer = lsfgLayerInstalled();
     result.dxvk = compat_tools::component(tools, "DXVK");
     result.vkd3d = compat_tools::component(tools, "VKD3D-Proton");
+    if (launch.options.known_fixes && (launch.store == "egs" || launch.store == "epic" || launch.store == "gog" || launch.store == "amazon")) {
+        // Refreshes the 24h community known-fixes.json cache if stale (no-op when fresh).
+        compat_intel::loadKnownFixes(roots.config / "cache" / "known_fixes.json", true);
+    }
     result.dxvk_nvapi = compat_tools::component(tools, "DXVK-NVAPI");
     // Steam's runtime apps first; else the copies Launchme downloaded from Lutris' list (as Heroic).
     result.eac_runtime = compat_tools::steamApp(roots, L"Proton EasyAntiCheat Runtime");
@@ -298,10 +305,12 @@ Plan plan(const Request& request, const Context& context) {
     if (request.program.empty()) { result.error = "no-program"; return result; }
     if (!context.tool) { result.error = "no-tool"; return result; }
     const auto& tool = *context.tool;
-    // The runner.
+    // The runner. Nexus Runtime builds (with xgameruntime.dll) always take the direct Proton route
+    // (never umu) with UMU_ID=launchme-xbox and UMU_USE_STEAM=0.
+    const auto xbox_rt = tool.kind == compat_tools::Kind::proton ? xbox_runtime::inspect(tool.path) : std::nullopt;
     std::filesystem::path runner_program;
     if (tool.kind == compat_tools::Kind::proton) {
-        if (tool.origin == compat_tools::Origin::umu || (o.prefer_umu && !context.umu_run.empty())) {
+        if (!xbox_rt && (tool.origin == compat_tools::Origin::umu || (o.prefer_umu && !context.umu_run.empty()))) {
             if (context.umu_run.empty()) { result.error = "no-umu"; return result; }
             result.runner = Runner::umu;
             runner_program = context.umu_run;
@@ -405,8 +414,15 @@ Plan plan(const Request& request, const Context& context) {
         // GE-Proton and UMU-Proton bring protonfixes: without umu-run they find a non-Steam game's
         // fixes by UMU_ID (umu-database's ID) and STORE, as umu-run passes them.
         if (!launch.steam_app_id) {
-            add(env, "UMU_ID", context.game_id.empty() ? std::string("umu-default") : context.game_id);
+            add(env, "UMU_ID", xbox_rt ? std::string("launchme-xbox") : (context.game_id.empty() ? std::string("umu-default") : context.game_id));
+            if (xbox_rt) add(env, "UMU_USE_STEAM", "0");
             if (!launch.store.empty()) add(env, "STORE", launch.store);
+        }
+        if (xbox_rt) {
+            const auto prov = xbox_runtime::provisionPrefix(*xbox_rt, folder);
+            if (prov.ok) {
+                for (const auto& [k, v] : xbox_runtime::launchEnv(prov)) add(env, k, v);
+            }
         }
         if (!install_path.empty()) add(env, "STEAM_COMPAT_INSTALL_PATH", install_path.string());
         break;
@@ -420,6 +436,31 @@ Plan plan(const Request& request, const Context& context) {
     add(env, "LAUNCHME_GAME_NAME", text_encoding::utf8Lenient(launch.title));
     add(env, "LAUNCHME_PREFIX", result.prefix.string());
     add(env, "LAUNCHME_RUNNER", result.runner == Runner::umu ? "umu" : result.runner == Runner::proton ? "proton" : "wine");
+    // Heroic community known-fixes.json: apply store defaults before user overrides so user env wins.
+    std::string known_fix_setup;
+    if (game && o.known_fixes && !launch.store_id.empty()) {
+        std::optional<GameSource> src;
+        if (launch.store == "egs" || launch.store == "epic") src = GameSource::epic;
+        else if (launch.store == "gog") src = GameSource::gog;
+        else if (launch.store == "amazon") src = GameSource::amazon;
+        if (src) {
+            if (const auto db = compat_intel::loadKnownFixes(context.config / "cache" / "known_fixes.json", false)) {
+                if (const auto* fix = db->find(*src, launch.store_id)) {
+                    for (const auto& [k, v] : fix->env_variables) add(env, k, v);
+                    if (!fix->winetricks.empty()) {
+                        if (const auto wt = xdg_paths::findProgram({L"winetricks"}); !wt.empty()) {
+                            std::string verbs;
+                            for (const auto& verb : fix->winetricks) verbs += " " + shellQuote(verb);
+                            const std::string tag = shellQuote(launch.store + ":" + launch.store_id);
+                            known_fix_setup = "m=\"$WINEPREFIX/.launchme-known-fixes\"; "
+                                              "grep -qxF " + tag + " \"$m\" 2>/dev/null || { " +
+                                              shellQuote(wt.string()) + " -q" + verbs + " && echo " + tag + " >> \"$m\"; }\n";
+                        }
+                    }
+                }
+            }
+        }
+    }
     for (const auto& variable : o.environment) {
         add(env, variable.name, variable.value);
         // A variable the user sets is not removed again.
@@ -434,9 +475,27 @@ Plan plan(const Request& request, const Context& context) {
 
     // Scripts before and after, and the prefix's components: one sh -c around the command.
     std::string setup = game && result.runner == Runner::wine ? componentSetup(o, context, tool) : std::string{};
+    if (!known_fix_setup.empty()) setup += known_fix_setup;
     const bool before = game && !o.before_script.empty(), after = game && !o.after_script.empty();
+    std::vector<std::string> inner = command;
+#ifndef _WIN32
+    if (game && (o.sandbox_no_network || o.sandbox_isolate_home)) {
+        linux_sandbox::SandboxPlan splan;
+        splan.no_network = o.sandbox_no_network;
+        splan.isolate_home = o.sandbox_isolate_home;
+        splan.sandbox_home = (context.config / "sandbox-home" / name).string();
+        splan.working_dir = result.working_directory.string();
+        if (!install_path.empty()) splan.rw_binds.push_back(install_path.string());
+        if (!result.prefix.empty()) splan.rw_binds.push_back(result.prefix.string());
+        if (!folder.empty()) splan.rw_binds.push_back(folder.string());
+        if (!tool.path.empty()) splan.ro_binds.push_back(tool.path.string());
+        for (const auto& [k, v] : env) splan.launch_env[k] = v;
+        splan.inner_argv = inner;
+        inner = linux_sandbox::buildBwrapCommand(linux_sandbox::probeHost(), splan);
+    }
+#endif
     std::vector<std::string> argv = wrappers;
-    argv.insert(argv.end(), command.begin(), command.end());
+    argv.insert(argv.end(), inner.begin(), inner.end());
     if (setup.empty() && !before && !after) {
         result.argv = std::move(argv);
         return result;

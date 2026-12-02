@@ -35,7 +35,7 @@ namespace custom_game_ui {
 // its "…" (the Aurelia row's: Zarządzaj · Aurelia).
 // tab_launch, tab_scripts: the tabs above the fields; before…exited: the scripts' fields, test_*: their "Testuj".
 enum class Item { name, file, file_browse, arguments, directory, directory_browse, dll, wine, wine_page, platform, identify, remove, cancel, save,
-                  pick_file, pick_folder, option, option_more,
+                  pick_file, pick_folder, pick_installer, option, option_more,
                   tab_general, tab_artwork, tab_launch, tab_scripts, tab_mods, tab_extras,
                   before, test_before, started, test_started, exited, test_exited,
                   mods_folder, mod_method, mod_action, mod_remove,
@@ -70,7 +70,7 @@ enum class Tab { general, artwork, launch, scripts, mods, extras };
 inline constexpr int max_tabs = 6;
 // One row on the "Zapisy i Skróty" tab: Ludusavi backup/restore, Aurelia Cloud, or a system/Steam shortcut toggle.
 struct ExtraRow {
-    enum class Kind { save_backup, save_restore, save_ludusavi, aurelia_cloud, shortcut_desktop, shortcut_menu, shortcut_steam } kind = Kind::save_backup;
+    enum class Kind { save_backup, save_restore, save_ludusavi, aurelia_cloud, shortcut_desktop, shortcut_menu, shortcut_steam, shortcut_sunshine } kind = Kind::save_backup;
     std::wstring label;
     std::wstring status;
     std::wstring action; // Button caption for action rows; empty for toggle rows.
@@ -469,9 +469,9 @@ struct Layout {
         const float top = bodyTop() + static_cast<float>(which) * (nav_row_h + nav_row_gap);
         return {p.left + pad, top, p.left + pad + nav_width, top + nav_row_h};
     }
-    // The pills side by side in the first row: 0 "Wskaż plik", 1 "Wskaż folder".
+    // The pills side by side in the first row: 0 "Wskaż plik", 1 "Wskaż folder", 2 "Uruchom instalator".
     settings_ui::Rect pill(int which) const {
-        const auto row = card(0); const float w = (row.right - row.left - gap) * 0.5f, left = row.left + static_cast<float>(which) * (w + gap);
+        const auto row = card(0); const float w = (row.right - row.left - gap * 2.0f) / 3.0f, left = row.left + static_cast<float>(which) * (w + gap);
         return {left, row.top, left + w, row.bottom};
     }
     // A field's card, its label on the left, the field and its button ("Wybierz…", "Testuj") on the right.
@@ -630,6 +630,7 @@ struct Layout {
         if (pills) {
             if (pill(0).contains(x, y)) return Item::pick_file;
             if (pill(1).contains(x, y)) return Item::pick_folder;
+            if (pill(2).contains(x, y)) return Item::pick_installer;
         }
         for (int index = 0; index < field_count; ++index)
             if (shown(index) && browses(index) && browse(index).contains(x, y)) return browseItem(index);
@@ -658,6 +659,7 @@ struct Layout {
         case Item::tab_extras: if (const int i = tabIndex(Tab::extras); i >= 0) return tab(i); return std::nullopt;
         case Item::pick_file: if (pills) return pill(0); return std::nullopt;
         case Item::pick_folder: if (pills) return pill(1); return std::nullopt;
+        case Item::pick_installer: if (pills) return pill(2); return std::nullopt;
         case Item::identify: if (poster) return identify(); return std::nullopt;
         case Item::meta_identify: if (general && meta_identify) return metaIdentifyButton(); return std::nullopt;
         case Item::meta_restore: if (general && meta_overridden) return metaRestoreButton(); return std::nullopt;

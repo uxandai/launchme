@@ -1,4 +1,5 @@
 #include "emulation_scan.hpp"
+#include "disc_identity.hpp"
 #include "emulation_platforms.hpp"
 #include "esde_gamelist.hpp"
 #include "shortcuts.hpp"
@@ -1173,12 +1174,29 @@ Game makeGame(const std::wstring& name, const std::wstring& platform, const std:
     game.installed = true;
     // "Otwórz folder": the game's own folder for folder games (PS3, Wii U), else the ROM's.
     auto folder = rom.parent_path();
+    std::filesystem::path ps3_game_dir;
     for (auto up = rom.parent_path(); up.has_relative_path(); up = up.parent_path())
         if (unicode_text::equalIgnoreCase(up.filename().wstring(), L"PS3_GAME") || unicode_text::equalIgnoreCase(up.filename().wstring(), L"code")) {
+            if (unicode_text::equalIgnoreCase(up.filename().wstring(), L"PS3_GAME")) ps3_game_dir = up;
             folder = up.parent_path();
             break;
         }
     game.install_directory = folder;
+    // Disc identity: Sony PARAM.SFO (PS3 folder dumps) or ISO9660 SYSTEM.CNF (PS1/PS2/PSP .iso).
+    if (!ps3_game_dir.empty()) {
+        if (const auto info = disc_identity::readParamSfoFile(ps3_game_dir / L"PARAM.SFO")) {
+            if (game.source_id.empty() && !info->title_id.empty()) game.source_id = info->title_id;
+            if (!info->title.empty() &&
+                (unicode_text::equalIgnoreCase(game.name, L"EBOOT") ||
+                 unicode_text::equalIgnoreCase(game.name, text_encoding::wideLenient(info->title_id)))) {
+                game.name = info->title;
+            }
+        }
+    } else if (lower(rom.extension().wstring()) == L".iso" && fileExists(rom)) {
+        if (const auto info = disc_identity::readIso9660(rom)) {
+            if (game.source_id.empty() && !info->title_id.empty()) game.source_id = info->title_id;
+        }
+    }
     return game;
 }
 } // namespace emulation_scan

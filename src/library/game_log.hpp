@@ -22,4 +22,9 @@ std::filesystem::path begin(const std::filesystem::path& data, std::wstring_view
 void write(const std::filesystem::path& file, std::wstring_view line);
 // Raw bytes (a program's own output), as they come.
 void append(const std::filesystem::path& file, std::string_view bytes);
+// Reads the last `max_bytes` of a log file (skipping any split leading UTF-8 continuation bytes).
+std::string readTail(const std::filesystem::path& file, size_t max_bytes = 65536);
+// Redacts home directories, usernames, and common auth tokens before sharing or copying logs.
+std::string redact(std::string_view text, std::string_view home = {}, std::string_view user = {});
+std::wstring redactWide(std::wstring_view text, std::wstring_view home = {}, std::wstring_view user = {});
 }

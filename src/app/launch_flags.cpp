@@ -4,6 +4,7 @@
 // such game has ended. A display already in HDR is left as it is.
 #include "launcher.hpp"
 #include "../library/game_log.hpp"
+#include "../library/launch_diagnosis.hpp"
 #include "../platform/diagnostics.hpp"
 
 #include <algorithm>
@@ -59,9 +60,9 @@ void Launcher::launchFlagsBegin(const Game& game, const GameAction* action) {
     const auto note = [&](std::wstring_view line) { launchFlagsNote(key, line); };
     note(L"Launchme " + diagnostics::version() + L": " + game.name + L" (" + text_encoding::wideLenient(key) + L", " + sourceName(game.source) + L")");
     if (action) {
-        note(L"Target: " + action->target);
-        if (!action->arguments.empty()) note(L"Arguments: " + action->arguments);
-        if (!action->working_directory.empty()) note(L"Working directory: " + action->working_directory.wstring());
+        note(L"Target: " + game_log::redactWide(action->target));
+        if (!action->arguments.empty()) note(L"Arguments: " + game_log::redactWide(action->arguments));
+        if (!action->working_directory.empty()) note(L"Working directory: " + game_log::redactWide(action->working_directory.wstring()));
         for (const auto& [name, value] : action->environment) note(L"Environment: " + name);
     }
 #ifdef _WIN32
@@ -90,7 +91,21 @@ void Launcher::launchFlagsEnd(const std::string& key, std::wstring_view how) {
     const auto found = launch_runs_.find(key);
     if (found == launch_runs_.end()) return;
     const auto run = found->second;
-    launchFlagsNote(key, std::wstring(how) + L" (" + duration(GetTickCount64() - run.started) + L" after the launch)");
+    const uint64_t elapsed_ms = GetTickCount64() - run.started;
+    launchFlagsNote(key, std::wstring(how) + L" (" + duration(elapsed_ms) + L" after the launch)");
+    if (!run.log.empty() && (elapsed_ms < 10000 || how.find(L"not confirmed") != std::wstring_view::npos)) {
+        launch_diagnosis::Context ctx;
+        ctx.runtime_seconds = static_cast<double>(elapsed_ms) / 1000.0;
+        ctx.exit_code = how.find(L"not confirmed") != std::wstring_view::npos ? 1 : 0;
+        ctx.log_tail = game_log::readTail(run.log, 16384);
+#ifndef _WIN32
+        ctx.linux_proton = true;
+#endif
+        if (const auto diag = launch_diagnosis::diagnose(ctx); diag.matched) {
+            game_log::write(run.log, L"Diagnosis: " + diag.title + L" - " + diag.explanation);
+            showNotification(NotificationKind::error, diag.title, diag.explanation);
+        }
+    }
     launch_runs_.erase(found);
     if (!run.hdr || hdr_device_.empty()) return;
     // Another game that wanted HDR still runs: it stays on.

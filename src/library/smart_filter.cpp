@@ -84,7 +84,7 @@ std::vector<Choice> choices(Field field) {
     switch (field) {
     case Field::store:
         for (const auto source : {GameSource::steam, GameSource::gog, GameSource::epic, GameSource::xbox, GameSource::ea, GameSource::ubisoft,
-                                  GameSource::battlenet, GameSource::amazon, GameSource::drmfree, GameSource::custom, GameSource::multimc})
+                                  GameSource::battlenet, GameSource::amazon, GameSource::itch, GameSource::drmfree, GameSource::custom, GameSource::multimc})
             result.push_back({text_encoding::wide(sourceSlug(source)), sourceName(source)});
         break;
     case Field::mode: {

@@ -299,6 +299,7 @@ void Launcher::paint(bool overlay) {
     if (screen_ == ScreenMode::details && !cards_.empty()) {
         context.mod_badges = xboxBadges(cards_[0].game); // Game Pass, Offline do, Aktualizacja first.
         for (auto& badge : modBadges(cards_[0].game)) context.mod_badges.push_back(std::move(badge)); // Asks for its folder's scan the first time.
+        context.tech_badges = techBadges(cards_[0].game);
         if (cards_[0].game.last_played) context.detail_last_played = desktopPlayedWhen(cards_[0].game.last_played);
         context.detail_text_view = details_text_view_;
         context.detail_text_scroll = psfive_modal_scroll_;
@@ -353,6 +354,11 @@ void Launcher::paint(bool overlay) {
                 std::wstring mods;
                 for (const auto& badge : context.mod_badges) mods += (mods.empty() ? L"" : L" · ") + badge;
                 fact(L"Uruchamianie", mods);
+            }
+            {
+                std::wstring tech;
+                for (const auto& badge : context.tech_badges) tech += (tech.empty() ? L"" : L" · ") + badge;
+                fact(L"Funkcje", tech);
             }
             context.detail_modal = std::move(modal);
         }
@@ -782,6 +788,7 @@ void Launcher::paint(bool overlay) {
         // Szczegóły pod rzędem (psfive_details.cpp): the sheet while it peeks under the buttons, shows or slides away.
         if ((psfiveDetailsShown() || psfive_details_progress_ > 0.001f || (psfive_hub_ > 0.001f && settings_.psfive_details)) && selected_ < cards_.size() && isGame(cards_[selected_].game)) {
             const auto& game = cards_[selected_].game;
+            context.tech_badges = techBadges(game);
             ViewContext::PsfiveDetails details_sheet;
             details_sheet.progress = psfive_details_progress_;
             details_sheet.scroll = psfive_details_scroll_;
@@ -917,6 +924,9 @@ void Launcher::paint(bool overlay) {
         if (manual_.open || manual_.alpha > 0.003f) context.manual = &manual_;
     }
     if (profile_.open || profile_.alpha > 0.003f) { context.profile = &profile_; context.hint_device = hintDevice(); }
+    context.notifications_unread = static_cast<int>(notification_center_.unreadCount());
+    context.notifications_dnd = settings_.notifications_dnd;
+    if (notification_center_.open) { notification_center_.dnd = settings_.notifications_dnd; context.notification_center = &notification_center_; context.hint_device = hintDevice(); }
     if (whats_new_.open) context.whats_new = &whats_new_;
     if (aurelia_ui_.open) context.aurelia = &aurelia_ui_;
     else if (runtime_started_ && !desktop_mode_ && aurelia_motion_ > 0.003f && aurelia_closing_.open) context.aurelia = &aurelia_closing_; // Fading away.
@@ -1044,6 +1054,10 @@ void Launcher::showNotification(NotificationKind kind, std::wstring title,
     if (kind == NotificationKind::error) diagnostics::log("error", title + (subtitle.empty() ? std::wstring{} : L" - " + subtitle));
     // Closed into the tray (a game started from the icon's menu, say): an error shows by the icon too.
     if (kind == NotificationKind::error && tray_closed_) trayBalloon(title, subtitle);
+    // Archive into Notification Center; Do Not Disturb suppresses non-error popups while playing.
+    const bool dnd_suppressed = settings_.notifications_dnd && anyActiveSession() && kind != NotificationKind::error;
+    recordNotification(kind, title, subtitle, dnd_suppressed);
+    if (dnd_suppressed) { InvalidateRect(hwnd_, nullptr, FALSE); return; }
     // The same message already waiting (e.g. a save retried every frame) is not queued twice.
     const bool queued = std::any_of(notifications_.begin(), notifications_.end(), [&](const Notification& notice) {
         return notice.kind == kind && notice.title == title && notice.subtitle == subtitle;

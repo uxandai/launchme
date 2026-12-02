@@ -212,9 +212,21 @@ void Renderer::drawDesktopDetails() {
             {trKey(L"Developer"), &details->developer}, {trKey(L"Wydawca"), &details->publisher}, {trKey(L"Premiera"), &released},
             {trKey(L"Gatunek"), &details->genres}, {trKey(L"Gracze"), &details->players}, {trKey(L"Ocena"), &details->score}};
         bool heading = false;
+        const auto ensureHeading = [&] {
+            if (!heading) {
+                textLine(upper(tr(L"Informacje")), left, main_y, main_right - left, desktop_label_font_.Get(), gray(0.52f));
+                main_y += 14;
+                heading = true;
+            }
+        };
+        if (!context_->tech_badges.empty()) {
+            ensureHeading();
+            drawModBadges(context_->tech_badges, left, main_y + 14, main_right, desktop_small_font_.Get(), 24);
+            main_y += 34;
+        }
         for (const auto& [label, value] : facts) {
             if (value->empty()) continue;
-            if (!heading) { textLine(upper(tr(L"Informacje")), left, main_y, main_right - left, desktop_label_font_.Get(), gray(0.52f)); main_y += 14; heading = true; }
+            ensureHeading();
             brush(gray(1, 0.05f));
             target_->FillRectangle(D2D1::RectF(left, main_y, main_right, main_y + 1), solid_.Get());
             const float label_w = std::min(130.0f, (main_right - left) * 0.32f);

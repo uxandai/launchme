@@ -210,6 +210,9 @@ void Launcher::buildShelves() {
     for (const auto& game : store_library_)
         if (!excludedGame(game) && settings_.enabled_pc_sources.contains(sourceSlug(game.source)) && !user_hidden(game) &&
             (game.installed || game.installation.active() || settings_.show_uninstalled)) public_library_.push_back(game);
+    if (settings_.enabled_pc_sources.contains(sourceSlug(GameSource::itch)))
+        for (const auto& game : itch_library_)
+            if (!excludedGame(game) && !user_hidden(game) && (game.installed || settings_.show_uninstalled)) public_library_.push_back(game);
     // DRM-free games on an unplugged drive count as not installed.
     const bool drm_enabled = settings_.enabled_pc_sources.contains(sourceSlug(GameSource::drmfree));
     size_t drm_games = 0, custom_games = 0;
@@ -319,7 +322,7 @@ void Launcher::buildShelves() {
         Category pcs{tr(L"Platformy PC")};
         pcs.id = "pc-platforms";
         // DRM-free: the scanned games and those added by hand, one tile.
-        for (const auto source : {GameSource::steam, GameSource::gog, GameSource::battlenet, GameSource::ea, GameSource::ubisoft, GameSource::epic, GameSource::amazon,
+        for (const auto source : {GameSource::steam, GameSource::gog, GameSource::battlenet, GameSource::ea, GameSource::ubisoft, GameSource::epic, GameSource::amazon, GameSource::itch,
                                   GameSource::xbox, GameSource::multimc, GameSource::drmfree}) {
             if (source == GameSource::drmfree ? !drm_games && !custom_games :
                 (source == GameSource::steam ? !steam : !settings_.enabled_pc_sources.contains(sourceSlug(source)))) continue;
@@ -478,12 +481,14 @@ void Launcher::buildShelves() {
     category_ = std::min(category_, categories_.size() - 1);
     for (size_t i = 0; i < categories_.size(); ++i)
         category_titles_.push_back(i ? categories_[i].title : tr(L"Ostatnie"));
+    storageSyncLibrary();
     buildSettingsRows();
     syncGameIndex();
     updateRunningCandidates();
     if (desktop_mode_) buildDesktopSidebar(); // Its sections and counts follow the same library.
     if (libraryDialogOpen()) rebuildCollectionDialog();
     if (runtime_started_) prefetchLibraryArt();
+    if (runtime_started_) prefetchGameMusic();
 }
 
 void Launcher::onMetadata(std::unique_ptr<MetadataMessage> message) {
@@ -518,6 +523,7 @@ void Launcher::onMetadata(std::unique_ptr<MetadataMessage> message) {
     // which keeps the cards, the scroll and the focus (applyLibraryOptions would scroll to the top).
     if (message->finished) refreshRecentGames();
     if (runtime_started_) prefetchLibraryArt();
+    if (runtime_started_) prefetchGameMusic();
     if (screen_ == ScreenMode::search) { updateSearch(); return; }
     requestVisibleArt();
     InvalidateRect(hwnd_, nullptr, FALSE);

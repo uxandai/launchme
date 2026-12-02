@@ -31,6 +31,7 @@ inline constexpr wchar_t library = 0xE8F1, history = 0xE81C, star = 0xE734, star
     info = 0xE946, picture = 0xE8B9, refresh = 0xE72C, edit = 0xE70F, remove = 0xE74D, open = 0xE8A7, tag = 0xE8EC,
     minimize = 0xE921, maximize = 0xE922, restore = 0xE923, window_close = 0xE8BB, power = 0xE7E8, sync = 0xE895,
     stop = 0xE71A, copy = 0xE8C8, filter = 0xE71C,
+    bell = 0xEA8F, // Centrum powiadomień.
     swap = 0xE8AB; // Zmień wersję: another copy of the game.
 }
 
@@ -62,6 +63,7 @@ struct Entry {
     std::wstring detail;   // A recent game: when it was played (under its name).
     size_t count = 0;
     bool counted = true;   // The count shows at the row's right.
+    std::wstring badge;    // Non-empty: solid accent pill badge at the row's right (e.g. "37%" for active downloads).
     std::string game;      // EntryKind::game: its selection key.
     int image = -1;        // EntryKind::game: its square cover's slot (Renderer::desktop_recent_).
     GameSource source = GameSource::steam;
@@ -232,7 +234,7 @@ struct Hit {
     bool operator==(const Hit&) const = default;
 };
 // more: "…", the menu of the rest (Widżety, Glance, Tarot, Sklep).
-enum class Tool { glance, companion, store, friends, downloads, tv, settings, tarot, power, update, more }; // update: a newer Launchme waits.
+enum class Tool { glance, companion, store, friends, downloads, notifications, tv, settings, tarot, power, update, more }; // update: a newer Launchme waits.
 
 // ---- What the renderer draws -------------------------------------------------------------------
 
@@ -455,6 +457,9 @@ struct View {
     float downloads_fraction = -1;
     float update_progress = -1; // Tool::update: the package's share while it downloads; -1 otherwise.
     bool downloads_open = false;
+    int notifications_unread = 0;
+    bool notifications_dnd = false;
+    bool notifications_open = false;
     std::vector<downloads_ui::Row> download_rows;
     std::vector<std::wstring> download_names;
     std::vector<std::wstring> download_actions; // Each row's button: Anuluj (Launchme's own install) or Otwórz.

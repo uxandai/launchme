@@ -1,0 +1,747 @@
+// Member fields of Launcher, part 1 (included inside class Launcher).
+    struct Category {
+        std::wstring title;
+        std::vector<Game> games;
+        size_t selected = 0;
+        std::string id;
+    };
+    // Encoded artwork in RAM, shared with the renderer (never copied per bind). Null = none.
+    struct CachedArt {
+        ImageBytes cover, logo, hero;
+        ImageBytes poster, landscape, disc;
+        CropFocus focus;
+        CropFocus hero_focus; // The part of the background a screen shows ("Popraw kadr" on Tło).
+        HeroTone hero_tone = HeroTone::full;
+    };
+    struct CachedArtBytes {
+        size_t operator()(const CachedArt& art) const {
+            return imageSize(art.cover) + imageSize(art.logo) + imageSize(art.hero) + imageSize(art.poster) + imageSize(art.landscape) + imageSize(art.disc);
+        }
+    };
+    // RAM budget of art_: past it, least recently used artwork of cards that are not bound
+    // on screen is dropped and later read again from the disk cache (a worker, no network; the
+    // system's file cache usually has it, and Kompresja grafik keeps the decoded blocks on disk too).
+    static constexpr size_t art_budget = size_t{64} << 20;
+    // Called after art_ grows: trims it to the budget and lets dropped keys be requested again.
+    void trimArt();
+    void forgetArtRequests(const std::vector<std::string>& keys); // Dropped from art_: requestable again.
+    // System → Wydajność → Tryb niskiego zużycia RAM (src/app/memory.cpp). applyLowMemory passes
+    // the setting to the renderer, art_ and the browser window.
+    static constexpr size_t low_memory_art_budget = size_t{32} << 20;
+    void applyLowMemory();
+    // Every frame: the launcher behind a game (its window in front on this monitor, covering it) or
+    // minimized for release_delay gives its graphics and artwork back (releaseMemory); in front
+    // again, the next paint builds them anew (restoreMemory). Lost art slots are bound again.
+    static constexpr uint64_t memory_release_delay_ms = 8000;
+    void pollMemory();
+    bool launcherHidden() const;
+    void releaseMemory();
+    void restoreMemory();
+    // Low memory: background pictures only around the focused card (Flix's first row keeps its capsules').
+    void releaseFarHeroes();
+    bool memory_released_ = false;
+    uint64_t memory_hidden_since_ = 0;
+    // A game in front for a while, whatever the low memory mode (memory.cpp): background priority,
+    // 10 Hz frames, nothing painted.
+    static constexpr uint64_t background_delay_ms = 3000;
+    void pollBackgroundMode(bool behind_game);
+    bool background_mode_ = false;
+    uint64_t background_since_ = 0;
+    // The frame clock's bound (main.cpp): the full rate while anything moves or was touched lately,
+    // 60 Hz after 3 s of a still screen, 30 Hz after 20 s, 10 Hz behind a game (end of tick()).
+    int frame_limit_ = 240;
+    std::chrono::steady_clock::time_point still_since_ = std::chrono::steady_clock::now();
+    std::function<HWND()> foreground_window_; // Tests: the window in front; GetForegroundWindow otherwise.
+#ifdef LAUNCHME_UI_TEST
+    // UI tests feed pads through controller(PadReading): the machine's own pads (a stick something
+    // rests on) reach tick() only in a run that asks for them, the performance profile.
+    bool real_pads_ = false;
+#endif
+    void startArtworkWorkers(bool network = true); // Tests can run the actual disk lane alone.
+    // The screensaver's slideshow (screensaver_state.hpp).
+    using ScreensaverItem = launcher_state::ScreensaverItem;
+    using ScreensaverState = launcher_state::ScreensaverState;
+    void startScreensaver();
+    // `woken`: ended by input, whose remaining messages the gate keeps swallowing.
+    void stopScreensaver(bool woken);
+    void updateScreensaver(std::chrono::steady_clock::time_point now, float dt);
+    void screensaverAssign(ScreensaverItem& item);
+    bool screensaverVerdict(screensaver::Verdict verdict);
+    screensaver::View screensaverView() const;
+    bool windowWatched() const { return foreground_(hwnd_); }
+    bool textEntry() const;
+
+    HWND hwnd_ = nullptr;
+    ActionExecutor execute_ = executeGameAction;
+    // steam.exe for Ciche uruchamianie Steam (registry + one file check, at launch time); tests inject a path.
+    std::filesystem::path (*steam_executable_)() = installedSteamExecutable;
+    // Steam accounts and installs (src/library/steam_accounts.hpp); tests replace each backend.
+    std::function<std::vector<steam_accounts::Account>()> steam_accounts_ = [] { return steam_accounts::loginUsers(findSteamRoot()); };
+    mutable std::vector<steam_accounts::Account> steam_accounts_cache_; // Remembered ones, refreshed every few seconds.
+    mutable uint64_t steam_accounts_cache_at_ = 0;
+    const std::vector<steam_accounts::Account>& rememberedSteamAccounts() const;
+    std::vector<uint64_t> steamAccountChoices(const Game& game) const; // 0 (default), then the remembered accounts.
+    std::wstring steamAccountLabel(const Game& game) const;
+    void cycleSteamAccount(const Game& game);
+    std::function<std::vector<steam_accounts::Folder>()> steam_libraries_ = [] { return steam_accounts::libraryFolders(findSteamRoot()); };
+    // Closes Steam and makes it sign in to `account` when it next starts (a worker thread).
+    std::function<bool(const steam_accounts::Account&)> steam_switcher_ = [](const steam_accounts::Account& account) {
+        const auto root = findSteamRoot();
+        return steam_accounts::shutdownSteam(steamExecutable(root), std::chrono::seconds(45)) && steam_accounts::prepareSignIn(root, account);
+    };
+    // Queues the game's install live through Steam's CEF port (zero restart) when available; otherwise
+    // falls back to putting the install stub into `library` and (re)starting Steam (a worker thread).
+    std::function<bool(const Game&, const std::filesystem::path&, uint64_t)> steam_installer_ =
+        [](const Game& game, const std::filesystem::path& library, uint64_t owner) {
+            const auto root = findSteamRoot();
+            const auto exe = steamExecutable(root);
+            if (exe.empty()) return false;
+            const bool running = steam_accounts::runningSteamProcess() != 0;
+            if (running && steam_sync::installApp(root, game.app_id, library)) return true;
+            if (running && !steam_accounts::shutdownSteam(exe, std::chrono::seconds(45))) return false;
+            const bool written = steam_accounts::writeInstallManifest(library, game.app_id, game.name, exe, owner);
+            return steam_accounts::startSteam(exe) && written;
+        };
+    bool steam_switch_pending_ = false;
+    uint32_t steam_switch_generation_ = 0, steam_install_generation_ = 0;
+    // EA library import from a pasted sign-in page; tests replace the network backend.
+    std::function<ea::Import(const std::string&)> ea_importer_ = [](const std::string& pasted) {
+        return ea::importLibrary(pasted, [](const std::wstring& url, const std::wstring& headers, const std::string& body) {
+            return httpPostPrivate(url, headers, body, 8 * 1024 * 1024);
+        });
+    };
+    WebImportState ea_import_, battlenet_import_;
+    std::shared_ptr<std::atomic_bool> alive_ = std::make_shared<std::atomic_bool>(true);
+    std::shared_ptr<std::atomic_uint32_t> friends_token_ = std::make_shared<std::atomic_uint32_t>(0);
+    std::function<std::vector<uint8_t>(const SteamFriend&)> fetch_friend_avatar_; // Tests: no network.
+    std::function<std::string(uint64_t)> fetch_friend_profile_; // Tests: a profile's ?xml=1 page without the network.
+    // The public profiles' presence read for Aurelia's silent roster, kept two minutes: opening the friends
+    // again asks Steam only for the friends not read lately (the workers share it, hence the lock).
+    struct FriendPresenceCache {
+        std::mutex lock;
+        std::unordered_map<uint64_t, std::pair<std::chrono::steady_clock::time_point, ProfilePresence>> entries;
+    };
+    std::shared_ptr<FriendPresenceCache> friend_presence_cache_ = std::make_shared<FriendPresenceCache>();
+    std::shared_ptr<std::atomic_uint32_t> metadata_token_ = std::make_shared<std::atomic_uint32_t>(0);
+    std::shared_ptr<std::atomic_uint32_t> pc_token_ = std::make_shared<std::atomic_uint32_t>(0);
+    std::shared_ptr<JobQueue> jobs_ = std::make_shared<JobQueue>();
+    std::shared_ptr<StoreQueue> store_jobs_ = std::make_shared<StoreQueue>();
+    std::shared_ptr<plugins::Queue> plugin_jobs_ = std::make_shared<plugins::Queue>();
+    plugins::Snapshot plugins_;
+    std::vector<plugins::Action> plugin_menu_, plugin_widgets_;
+    std::vector<std::wstring> plugin_widget_text_;
+    std::string catalog_plugin_;
+    plugin_ui::Page plugin_page_;
+    bool plugin_drawer_active_ = false;
+    std::string plugin_page_action_;
+    bool stores_open_ = false, stores_opening_ = false; // The page was opened through the Stores entry / is being.
+    int store_tab_ = 0;
+    launcher_state::StoreHub store_hub_;
+    // The Stores' built-in tabs' outside world; UI tests answer in its place (empty: the real one).
+    promos::Get promos_get_;
+    std::function<promos::Region()> promos_region_;
+    std::function<launchers::Machine()> launcher_machine_;
+    std::function<launchers::Probe()> launcher_probe_;
+    std::function<std::vector<std::filesystem::path>()> launcher_prefixes_;
+    std::function<launcher_install::Backend()> launcher_backend_;
+    std::function<std::filesystem::path(const std::wstring&)> launcher_new_prefix_;
+    std::function<std::vector<uint8_t>(const std::string&)> store_hub_image_;
+#ifdef _WIN32
+    bool launcher_windows_ = true;
+#else
+    bool launcher_windows_ = false;
+#endif
+    std::vector<Game> plugin_page_games_;
+    uint32_t plugin_epoch_ = 0;
+    std::map<std::string, std::vector<plugins::Download>> plugin_downloads_;
+    std::map<std::string, uint32_t> plugin_download_pending_;
+    uint64_t plugin_download_poll_at_ = 0;
+    std::map<std::string, download_art::Target> download_art_targets_;
+    std::map<std::string, std::pair<download_art::Target, Game>> download_art_queue_;
+    std::map<std::string, uint64_t> download_art_retry_at_;
+    std::string download_art_active_;
+    uint64_t download_art_poll_at_ = 0;
+    // "Dodano do kolejki pobierania" once per download: a title announced, and when it was last in Pobierania
+    // (GetTickCount64). A transfer that drops out of a source's report for a moment is not announced again.
+    std::map<std::wstring, uint64_t> download_announced_;
+    std::unordered_map<std::string, float> download_bars_; // Pobierania: each game's bar as drawn (tickDownloadBars).
+    downloads_ui::TelemetryTracker download_telemetry_;
+    downloads_ui::StorageSummary download_storage_;
+    std::vector<downloads_ui::StorageSummary> download_storage_drives_;
+    uint64_t download_telemetry_at_ = 0;
+    uint64_t download_storage_at_ = 0;
+    bool download_storage_override_ = false; // Tests: inject synthetic StorageSummary without reading the host disk.
+    std::function<std::vector<uint8_t>(const download_art::Target&)> download_art_fetch_; // Offline test backend.
+    uint32_t plugin_command_generation_ = 0;
+    uint32_t plugin_refresh_generation_ = 0; // The page refresh in flight (plugin_refresh_pending_).
+    uint64_t plugin_page_refresh_at_ = 0;    // Next periodic refresh of the open page (Page::refresh).
+    uint32_t plugin_library_generation_ = 0;
+    std::map<std::string, std::vector<uint32_t>> plugin_library_ids_;
+    uint64_t plugin_library_poll_at_ = 0;
+    uint64_t plugin_library_poll_until_ = 0;
+    std::unordered_map<uint32_t, std::wstring> plugin_library_pending_names_;
+    bool plugins_busy_ = false, plugin_command_pending_ = false, plugin_refresh_pending_ = false;
+    std::function<std::filesystem::path(HWND)> pick_plugin_; // Tests only; empty = the launcher's file picker.
+    // Tests: a download's file, a game's log folder (Opcje uruchamiania's "…"); default: the file manager.
+    std::function<bool(const std::filesystem::path&)> reveal_download_;
+    std::shared_ptr<ArtworkBrowserQueue> artwork_jobs_ = std::make_shared<ArtworkBrowserQueue>();
+    std::shared_ptr<MusicQueue> music_jobs_ = std::make_shared<MusicQueue>();
+    std::shared_ptr<GameActivityQueue> game_activity_jobs_ = std::make_shared<GameActivityQueue>();
+    std::shared_ptr<RunningScanQueue> running_scan_ = std::make_shared<RunningScanQueue>();
+    std::shared_ptr<WakeSignal> steam_apps_wake_ = std::make_shared<WakeSignal>(); // Shutdown of the Steam Apps registry watch.
+    ULONGLONG foreground_scan_at_ = 0; // foregroundChanged(): the next scan it may schedule.
+    std::vector<std::string> running_candidate_keys_; // Keys of running_scan_->candidates.
+    std::vector<std::pair<std::string, std::filesystem::path>> overlay_rom_ids_; // ROM games handed to overlay_monitor_ (key, ROM).
+    uint32_t running_version_ = 0;                     // running_scan_->version, read on the UI thread.
+    std::shared_ptr<DashboardQueue> dashboard_jobs_ = std::make_shared<DashboardQueue>();
+    std::shared_ptr<ScreensaverQueue> saver_jobs_ = std::make_shared<ScreensaverQueue>();
+    std::shared_ptr<AchievementsQueue> achievement_jobs_ = std::make_shared<AchievementsQueue>();
+    achievements_ui::State achievements_;
+    std::vector<char> achievement_icons_requested_; // Per row.
+    LibraryPreview preview_;
+    ScreensaverState saver_;
+    screensaver::InputGate saver_gate_; // Outlives a run: the waking input's tail is swallowed after it.
+    uint32_t saver_seed_ = 0;           // Shuffle seed; 0 = from the clock. Tests pin it.
+    bool saver_watched_ = true;         // Last frame's windowWatched(): refocus restarts the idle period.
+    std::optional<std::pair<float, float>> saver_mouse_; // Last cursor position: real moves count as input.
+    // Injectable so UI tests decide whether the window counts as watched.
+    std::function<bool(HWND)> foreground_ = [](HWND window) { return GetForegroundWindow() == window && !IsIconic(window); };
+    // Every worker thread is owned here; ~Launcher signals them, then joins within a budget.
+    BackgroundWork work_;
+    // The worker → UI path (worker_messages.hpp): copy it into a worker's lambda, call it with what
+    // runs on the UI thread.
+    UiPost uiPost() const { return {hwnd_, alive_}; }
+    // `work` on a worker, its result to `done(app, result)` on the UI thread. A start that fails or a
+    // `work` that throws still reaches `done`, with nullopt: a busy or pending flag set before the
+    // call is always cleared. `done` runs only while the launcher lives; check generations there.
+    template <class Work, class Done> bool runOnWorker(Work work, Done done) {
+        using Result = std::invoke_result_t<Work&>;
+        const auto post = uiPost();
+        const auto finished = std::make_shared<Done>(std::move(done));
+        return work_.start([post, finished, work = std::move(work)]() mutable {
+            auto result = std::make_shared<Result>(work());
+            post([finished, result](Launcher& app) { (*finished)(app, std::optional<Result>(std::move(*result))); });
+        }, [post, finished](std::exception_ptr) {
+            post([finished](Launcher& app) { (*finished)(app, std::optional<Result>{}); });
+        });
+    }
+    std::map<std::string, GameSession> game_sessions_;
+    bool sleep_inhibited_ = false; // A game runs: SetThreadExecutionState keeps the computer and display awake.
+    QuickResumeBackend quick_resume_;
+    bool frozen_state_readable_ = true; // Never overwrite a journal that failed recovery.
+    std::optional<int> exit_prompt_; // Selected exit_prompt::Choice while asking.
+    // The same three-button prompt also asks whether downloaded videos follow a new video folder.
+    // remove: "Usuń z biblioteki" of a user-added game (remove_game_); its file stays on disk.
+    // delete_collection: an own collection's trash (Ustawienia → Biblioteka → Kolekcje); its key.
+    enum class PromptKind { exit, move_videos, uninstall, uninstall_prefix, steam_game_save, remove, restore_saves, delete_collection, exclude, forget_search, blocking_games };
+    BlockedAction blocked_action_ = BlockedAction::update;
+    Game blocked_switch_game_;
+    std::vector<BlockingGame> blocking_games_;
+    Game remove_game_;
+    Game exclude_game_; // PromptKind::exclude: Wyklucz grę, asked first (Biblioteka → Co pokazywać → Wykluczone).
+    std::string delete_collection_key_;
+    Game uninstall_game_; // PromptKind::uninstall: the game Launchme itself would remove (Legendary, GOG silently).
+    GameAction uninstall_silent_; // ...and for a GOG game, its Inno uninstaller with the silent switches.
+    // Linux, PromptKind::uninstall_prefix: the game's Wine/Proton prefix, asked about after Odinstaluj,
+    // and the titles of the other games that still use it (a shared prefix).
+    std::filesystem::path uninstall_prefix_;
+    std::vector<std::wstring> uninstall_prefix_users_;
+    // Linux: the question about the game's prefix, when it has one on disk; false: nothing to ask
+    // (Windows, no prefix), the caller uninstalls at once.
+    bool askUninstallPrefix(const Game& game, const GameAction& silent);
+    // Szczegóły → … → Odinstaluj (also the game's menu): Steam's own dialog, GOG's Inno uninstaller
+    // silently after Launchme's question, the uninstaller another installer registered in Windows
+    // (EA, Ubisoft, Battle.net, Amazon…), Legendary for games Launchme installed, else the store
+    // client. Never a guess.
+    bool canUninstall(const Game& game) const;
+    void uninstallGame(const Game& game);
+    // After the question, on a worker; `prefix` (Linux) is deleted too once the game is gone.
+    void uninstallManagedGame(const Game& game, const GameAction& silent = {}, const std::filesystem::path& prefix = {});
+    // Injectable: UI tests never read this PC's uninstall registry or start a real uninstaller.
+    std::function<std::vector<InstalledProgram>()> installed_programs_ = installedPrograms;
+    std::function<UninstallResult(const GameAction&, void*, const std::function<bool()>&)> silent_uninstall_ = runSilentUninstaller;
+    PromptKind prompt_kind_ = PromptKind::exit;
+    std::filesystem::path video_move_from_, video_move_to_;
+    uint64_t video_move_bytes_ = 0;
+    // Biblioteka → Folder filmów: a new folder (empty = default); asks to move the videos already there.
+    void changeVideoFolder(const std::filesystem::path& folder);
+    void moveVideoFolder(const std::filesystem::path& from, const std::filesystem::path& to);
+    std::filesystem::path videoFolder() const;
+    bool closing_ = false, close_ready_ = false, exit_black_painted_ = false;
+    std::chrono::steady_clock::time_point close_started_{};
+    float exit_progress_ = 0; // One second, independent of the capped animation dt.
+    std::wstring music_status_;
+    uint32_t sound_generation_[4]{};
+    bool boot_played_ = false;
+    artwork_ui::State artwork_state_;
+    // "Zmień grafikę": every gallery page seen while it is open (type, page, source) with the
+    // thumbnails that arrived, so going back to Plakat after Tło shows it at once instead of asking
+    // SteamGridDB and reading every thumbnail again. Freed when the browser closes.
+    struct ArtworkPageCache {
+        std::vector<GridAsset> assets;
+        ArtworkProvider provider = ArtworkProvider::steamgriddb;
+        GridSource source;
+        bool more = false;
+        std::wstring status;
+        std::unordered_map<uint32_t, std::vector<uint8_t>> thumbnails;
+        std::unordered_map<uint32_t, std::shared_ptr<const animated_image::Frames>> animations; // Moving tiles.
+    };
+    std::unordered_map<std::string, ArtworkPageCache> artwork_pages_;
+    std::string artwork_page_key_; // The page being shown (or loaded): its entry in artwork_pages_.
+    std::string artworkPageKey() const;
+    ratings::Map ratings_;
+    rawg::Map rawg_metadata_;
+    // Emulated shortcuts identified in ES-DE's gamelist.xml by ROM file (ScreenScraper data ES-DE
+    // scraped). Details only; a RAWG identification the user confirmed always wins.
+    std::unordered_map<std::string, GameDetails> emulation_metadata_;
+    const GameDetails* localDetails(const Game& game) const;
+    // Game videos (src/app/game_video.cpp): 3 s on an emulated game, then its ES-DE/ScreenScraper
+    // video replaces the background and the music is ducked until focus moves on.
+    std::unordered_map<std::string, std::wstring> emulation_names_;          // Titles matched by ROM file.
+    std::unordered_set<std::string> manual_names_; // Of those, the ones the player picked in Zidentyfikuj grę: shown always.
+    // Emulated games' identified titles (ROM matches when chosen, the player's picks always, a RAWG
+    // identification), before the player's own titles from Edytuj metadane.
+    void applyIdentifiedNames(std::vector<Game>& games) const;
+    std::unordered_map<std::string, std::wstring> shortcut_original_names_;  // Shortcut names from shortcuts.vdf.
+    bool renameShortcuts(); // emulation_names_ or the original names on shortcut_library_; true = changed.
+    // ES-DE gamelist.xml changes (ES-DE scraped meanwhile): details and missing artwork reload.
+    std::shared_ptr<EsdeWatch> esde_watch_ = std::make_shared<EsdeWatch>();
+    std::chrono::steady_clock::time_point esde_watch_next_{};
+    void watchEsde();
+    std::wstring screenscraper_status_; // Last "Sprawdź połączenie" answer, shown under that row.
+    bool screenscraper_testing_ = false;
+    VideoPlayer video_player_;
+    bool video_silent_ = false; // The playing video is a muted store trailer.
+    std::string video_key_;
+    std::chrono::steady_clock::time_point video_since_{};
+    bool video_requested_ = false;
+    uint32_t video_generation_ = 0;
+    std::vector<uint8_t> video_frame_;
+    const Game* videoCandidate() const;
+    bool trailerByTitle(const Game& game) const;        // Another store's PC game: the Steam trailer of its title.
+    bool nintendoSwitchTrailer(const Game& game) const; // Switch / Switch 2: nintendo.com first, before ScreenScraper and Steam.
+    void tickVideo(bool& needs_paint);
+    void stopVideo();
+    std::string game_music_key_;
+    std::chrono::steady_clock::time_point game_music_since_{};
+    bool game_music_requested_ = false;
+    bool ytdlp_busy_ = false;
+    std::shared_ptr<std::atomic_uint64_t> game_music_generation_ = std::make_shared<std::atomic_uint64_t>(0);
+    std::shared_ptr<std::atomic_uint64_t> game_music_prefetch_generation_ = std::make_shared<std::atomic_uint64_t>(0);
+    std::shared_ptr<std::atomic_bool> game_music_foreground_busy_ = std::make_shared<std::atomic_bool>(false);
+    std::string game_music_prefetch_signature_;
+    std::function<game_music::ResolveResult(const game_music::ResolveOptions&)> game_music_resolve_;
+    const Game* gameMusicCandidate() const;
+    void tickGameMusic();
+    void stopGameMusic(bool immediate = false);
+    void prefetchGameMusic(bool force = false);
+    void cancelGameMusicPrefetch();
+    std::filesystem::path gameMusicYtDlpProgram() const;
+    void installGameMusicYtDlp(bool quiet = false);
+    bool ratings_started_ = false;
+    uint32_t ratings_generation_ = 0;
+    std::shared_ptr<std::atomic_bool> ratings_alive_ = std::make_shared<std::atomic_bool>(true);
+    identify_ui::State identify_state_;
+    std::shared_ptr<std::atomic_uint32_t> identify_token_ = std::make_shared<std::atomic_uint32_t>(0);
+    crop_ui::State crop_state_;
+    std::shared_ptr<std::atomic_uint32_t> crop_token_ = std::make_shared<std::atomic_uint32_t>(0);
+    ScreenMode crop_return_ = ScreenMode::shelves;
+    size_t crop_return_selected_ = 0;
+    float crop_return_scroll_ = 0;
+    std::vector<Game> crop_games_;
+    ScreenMode artwork_return_ = ScreenMode::shelves;
+    size_t artwork_return_selected_ = 0;
+    float artwork_return_scroll_ = 0;
+    std::unordered_map<std::string, uint32_t> art_revisions_;
+    std::vector<Game> store_results_, detail_games_;
+    GameDetails details_;
+    bool store_loading_ = false, details_loading_ = false;
+    bool detail_catalog_ = false, details_requested_ = false;
+    bool detail_catalog_available_ = false;
+    int detail_action_ = 0;
+    int detail_column_ = 0; // Details: the left-column button to return to from the info column.
+    std::wstring store_status_;
+    ScreenMode detail_return_ = ScreenMode::store;
+    size_t detail_return_selected_ = 0;
+    float detail_return_scroll_ = 0;
+    AddRequests add_requests_;
+    ULONGLONG next_install_poll_ = 0;
+    std::vector<Category> categories_;
+    // Rows the player keeps off the home screen (Biblioteka → Ekran główny i kolekcje, hidden_home_sections): still the
+    // tabs of Wszystkie gry and the libraries their tiles open, in their home order.
+    std::vector<Category> library_categories_;
+    std::vector<std::string> category_order_; // The ids of both, in the home order (that page lists them so).
+    const Category* findCategory(const std::string& id) const; // categories_, then library_categories_.
+    std::vector<Game> public_library_;
+    std::vector<Game> installed_library_, uninstalled_library_;
+    bulk_covers_ui::State bulk_ui_;
+    std::shared_ptr<bulk_covers::Control> bulk_control_;
+    uint64_t bulk_generation_ = 0;
+    std::vector<Game> bulk_games_;
+    std::optional<bulk_covers::Operations> bulk_ops_; // Injected offline UI tests.
+    std::unordered_set<uint32_t> completed_installs_;
+    std::vector<Game> store_library_;
+    std::vector<Game> store_private_library_;
+    std::vector<StoreClient> pc_clients_;
+    std::unique_ptr<gog::Service> gog_service_;
+    std::unique_ptr<epic::Service> epic_service_;
+    epic::Snapshot epic_state_;
+    bool epic_initial_ready_ = false, epic_enable_on_connect_ = false, epic_launch_pending_ = false;
+    std::unique_ptr<amazon::Service> amazon_service_;
+    amazon::Snapshot amazon_state_;
+    bool amazon_enable_on_connect_ = false;
+    std::unique_ptr<xbox_account::Service> xbox_service_;
+    xbox_account::Snapshot xbox_state_;
+    bool xbox_enable_on_connect_ = false;
+    gog::Snapshot gog_state_;
+    gog_install_ui::State gog_install_ui_;
+    std::unordered_set<std::string> completed_pc_installs_;
+    bool gog_initial_ready_ = false;
+    bool gog_enable_on_connect_ = false;
+    std::shared_ptr<gog::Comet> gog_comet_;  // Comet for the game below (its session, then a grace).
+    std::string gog_comet_key_;
+    uint64_t gog_comet_generation_ = 0, gog_comet_retire_at_ = 0;
+    gog::GalaxyServiceState gog_galaxy_service_state_ = gog::GalaxyServiceState::unknown;
+    bool gog_galaxy_service_busy_ = false;
+    std::filesystem::path gog_galaxy_service_exe_; // Linux: the stand-in, once fetched (for prefixes).
+    std::shared_ptr<gog::Comet> gog_overlay_; // Windows: GalaxyOverlay.exe beside comet's game.
+    // Is this PC a handheld (first start only); UI tests never read the real hardware.
+    std::function<bool()> handheld_detect_ =
+#ifdef LAUNCHME_UI_TEST
+        [] { return false; };
+#else
+        handheld::detect;
+#endif
+    std::string gog_comet_product_;           // That game's GOG product ID.
+    bool gog_overlay_busy_ = false;           // Being fetched.
+    bool gog_overlay_wrapped_ = false;        // Linux: the game runs through galaxy-helper.
+    // The overlay on disk, its download (comet's binary, the profile), its start for a game's process;
+    // UI tests never download or start it.
+    std::function<bool(const std::filesystem::path&)> gog_overlay_present_ =
+#ifdef LAUNCHME_UI_TEST
+        [](const std::filesystem::path&) { return false; };
+#else
+        [](const std::filesystem::path& root) {
+            return gog::overlayInstalled(root / L"gog" / L"comet")
+#ifndef _WIN32
+                && gog::galaxyHelperInstalled(root)
+#endif
+                ;
+        };
+#endif
+    std::function<bool(const std::filesystem::path&, const std::filesystem::path&, const std::function<bool()>&)> gog_overlay_download_ =
+#ifdef LAUNCHME_UI_TEST
+        [](const std::filesystem::path&, const std::filesystem::path&, const std::function<bool()>&) { return false; };
+#else
+        [](const std::filesystem::path& comet, const std::filesystem::path& root, const std::function<bool()>& cancel) {
+            return gog::downloadOverlay(comet, root / L"gog" / L"comet", cancel)
+#ifndef _WIN32
+                && !gog::prepareGalaxyHelper(root, cancel).empty()
+#endif
+                ;
+        };
+#endif
+    std::function<std::shared_ptr<gog::Comet>(const std::filesystem::path&, uint32_t, std::string_view, std::wstring_view)> gog_overlay_start_ =
+#ifdef LAUNCHME_UI_TEST
+        [](const std::filesystem::path&, uint32_t, std::string_view, std::wstring_view) { return std::shared_ptr<gog::Comet>{}; };
+#else
+        gog::startOverlay;
+#endif
+    // The service's state, its change (download, then UAC; true: done) and its download for prefixes;
+    // UI tests never ask Windows, prompt or download.
+    std::function<gog::GalaxyServiceState()> gog_galaxy_service_query_ =
+#ifdef LAUNCHME_UI_TEST
+        [] { return gog::GalaxyServiceState::missing; };
+#else
+        gog::galaxyServiceState;
+#endif
+    std::function<bool(const std::filesystem::path&, bool)> gog_galaxy_service_change_ =
+#ifdef LAUNCHME_UI_TEST
+        [](const std::filesystem::path&, bool) { return false; };
+#else
+        [](const std::filesystem::path& root, bool install) {
+            if (!install) return gog::removeGalaxyService();
+            const auto exe = gog::prepareGalaxyService(root, [] { return false; });
+            return !exe.empty() && gog::installGalaxyService(exe);
+        };
+#endif
+    std::function<std::filesystem::path(const std::filesystem::path&, const std::function<bool()>&)> gog_galaxy_service_prepare_ =
+#ifdef LAUNCHME_UI_TEST
+        [](const std::filesystem::path&, const std::function<bool()>&) { return std::filesystem::path{}; };
+#else
+        gog::prepareGalaxyService;
+#endif
+    // Fetches the pinned comet (gog::prepareComet); UI tests never download it.
+    std::function<std::filesystem::path(const std::filesystem::path&, const std::function<bool()>&)> gog_comet_prepare_ =
+#ifdef LAUNCHME_UI_TEST
+        [](const std::filesystem::path&, const std::function<bool()>&) { return std::filesystem::path{}; };
+#else
+        gog::prepareComet;
+#endif
+    std::optional<GameSource> pc_source_;
+    std::vector<Game> pc_library_;
+    // Library of one console (openPlatform): its name, the games are platform_games_[name]; empty = none.
+    std::wstring library_console_;
+    // Library of one shelf category (Flix "Wszystkie" tile): its id, games and title; empty = none.
+    std::string library_category_;
+    std::vector<Game> category_library_;
+    std::wstring category_library_title_;
+    bool pc_scanning_ = false;
+    bool pc_refresh_pending_ = false;
+    bool pc_sources_detected_ = false; // First start: stores with installed games were switched on once.
+    std::string crashed_plugin_; // The plugin whose code crashed the previous run: switched off at start.
+    bool session_saved_ = false;  // saveSessionState() ran (Windows is ending the session).
+    // The library is still arriving: Steam's first scan, or the first PC store scan when stores
+    // are on (or not yet detected). "No games" is shown only after both.
+    bool libraryLoading() const {
+        return scanning_ || (!pc_initial_ready_ && (!settings_.enabled_pc_sources.empty() || !settings_.pc_sources_detected));
+    }
+    uint32_t pc_scan_generation_ = 0; // Completion identity, even when its result has been invalidated.
+    std::function<PcLibraryMessage(const PcLibraryRequest&, const std::function<bool()>&)> read_pc_library_;
+    bool battlenet_available_ = true;
+    bool ubisoft_account_ = false; // Ubisoft Connect's ownership cache was read in the last scan.
+    ULONGLONG next_pc_poll_ = 0;
+    std::vector<std::wstring> pc_scan_errors_;
+    // User-added games: definitions (custom-games.json), found files by ID (absent = not
+    // checked yet, treated as present) and the library games built from both.
+    std::vector<custom_games::Entry> custom_games_;
+    std::unordered_map<std::string, bool> custom_installed_;
+    std::vector<Game> custom_library_;
+    // Gry emulowane from the ROM folder (src/app/emulation_library.cpp): its games, launchme's own parsers
+    // as the last scan found the setup, and the scan in flight.
+    std::vector<Game> rom_library_;
+    std::shared_ptr<const emulation_scan::Setup> emulation_setup_;
+    uint64_t rom_scan_generation_ = 0;
+    bool rom_scanning_ = false;
+    // Tests: the computer the scan reads (a fixture folder, the registry off); empty: this one.
+    std::function<emulation_scan::Environment()> emulation_environment_;
+    bool romLibraryActive() const;     // The ROM folder's games replace SRM's emulated shortcuts.
+    bool srmCollectionsHidden() const; // SRM's collections stay off the shelves (Emulacja or the ROM folder lists them).
+    void startRomScan();
+    void onRomScan(uint64_t generation, std::shared_ptr<const emulation_scan::Setup> setup, std::vector<Game> games);
+    std::wstring emulationFolderSummary() const;
+    GameAction emulationAction(const std::wstring& platform, const std::filesystem::path& rom, const std::wstring& command = {}) const;
+    bool emulationSettingsChoose(const settings_ui::Row& row);
+    bool emulationSettingsActivate(const settings_ui::Row& row);
+    // Ustawienia → Biblioteka → Emulacja (src/app/emulation_settings.cpp): its tile, its page and a
+    // system's page; games per system folder of the last scan; the other systems unfolded.
+    settings_ui::Row emulationTileRow() const;
+    void emulationSettingsRows();
+    const emulation_scan::Rule* emulationRule(const std::string& key) const;
+    std::wstring emulationSystemTitle(const std::wstring& system) const;
+    std::wstring emulationFoundText(const emulation_scan::Rule& rule, const emulators::Found& found) const;
+    std::map<std::wstring, size_t> rom_system_counts_;
+    bool emulation_all_systems_ = false;
+    // Biblioteka: the stores that are off wait in a fold ("Więcej platform"); open while this is set.
+    bool platforms_all_ = false;
+    bool rom_folder_notice_ = false; // A ROM folder picked in Dodaj grę: its count when the scan ends.
+    std::wstring rom_rescan_system_;  // Szukaj gier ponownie on a system's page: its count when the scan ends.
+    // Biblioteka → DRM-free → Gry dodane ręcznie (drm_free.cpp).
+    void customGamesSettingsRows();
+    // Dodaj grę → Wskaż folder (add_game.cpp): one game, a ROM folder, or a folder of games for DRM-free.
+    void customEditorPickFolder();
+    void customEditorPickInstaller();
+    void runSetupInstaller(const std::filesystem::path& installer, const std::filesystem::path& target_dir);
+    void addFolder(const std::filesystem::path& folder);
+    std::shared_ptr<std::atomic_uint32_t> custom_token_ = std::make_shared<std::atomic_uint32_t>(0);
+    custom_game_ui::State custom_editor_;
+    // The editor's poster: the name it was asked for, when to ask (debounce; 0: nothing pending),
+    // the request generation (a newer one discards older answers) and the image shown.
+    std::wstring custom_poster_name_;
+    uint64_t custom_poster_at_ = 0;
+    uint64_t custom_poster_generation_ = 0;
+    ImageBytes custom_poster_;
+    std::array<ImageBytes, 6> props_art_; // Unified Game Properties → Grafika: cover, poster, landscape, hero, logo, disc previews.
+    uint64_t props_art_generation_ = 0;
+    // When Artwork Browser / Crop / Identify was launched from Game Properties, closing it returns here.
+    std::optional<Game> props_return_game_;
+    custom_game_ui::Tab props_return_tab_ = custom_game_ui::Tab::general;
+    // Tests: answers a poster request at once instead of the artwork lookup (SteamGridDB, Steam store).
+    std::function<std::vector<uint8_t>(const Game& game, bool own)> custom_poster_fetch_;
+    file_browser::State file_browser_;
+    std::function<void(const std::filesystem::path&)> file_browser_done_;
+    uint64_t file_browser_preview_at_ = 0; // GetTickCount64() when the highlighted image is read; 0 = none.
+    std::filesystem::path file_browser_preview_path_;
+    settings_ui::ColorEditor color_editor_;
+    // Injectable so UI tests never show a modal Windows dialog.
+    std::function<std::filesystem::path(HWND, bool folder, const std::filesystem::path& initial)> pick_path_; // Tests only.
+    // DRM-free folders: the catalog (drm-free.json), its library games and the one scan at a time.
+    drm_free::Catalog drm_catalog_;
+    std::vector<Game> drm_library_;
+    std::shared_ptr<std::atomic_bool> drm_stop_;     // Interrupts the running scan (keeps its partial result).
+    uint32_t drm_generation_ = 0;                     // The running scan; older messages are ignored.
+    bool drm_scanning_ = false, drm_identifying_ = false, drm_idle_scan_ = false;
+    bool drm_pending_ = false, drm_pending_full_ = false, drm_started_ = false;
+    drm_free::Progress drm_progress_;
+    ULONGLONG drm_next_idle_ = 0;
+    std::string drm_confirm_; // Folder row waiting for its second "Usuń".
+    // Injectable so UI tests never show a modal Windows dialog.
+    std::function<std::filesystem::path(HWND)> pick_games_folder_; // Tests only.
+    std::function<std::filesystem::path(HWND, const std::filesystem::path&)> pick_sound_folder_; // Tests only.
+    void pickMusicFile(); // Motyw muzyczny → Własny plik… (settings.cpp).
+    void applyUiSounds(); // Dźwięki interfejsu's set, switches, volume and mute into audio_ (music.cpp).
+    std::vector<std::wstring> sound_files_; // Audio files of settings_.sound_folder, as listed in Settings → Dźwięk.
+    std::function<std::filesystem::path(HWND)> pick_image_; // Tests only ("Zmień grafikę → Z dysku…").
+    std::vector<Game> shortcut_library_, nested_games_;
+    std::unordered_map<std::wstring, std::vector<Game>> platform_games_;
+    // Wydawcy and Developerzy: each studio's game keys (most games first) and its games by its key
+    // (L"publisher:capcom").
+    std::array<std::vector<studios::Entry>, studios::role_count> studio_groups_;
+    std::unordered_map<std::wstring, std::vector<Game>> studio_games_;
+    std::string studio_board_return_;            // The board a studio's library was opened from (Back returns there).
+    std::wstring nested_platform_;
+    std::vector<SteamCollection> collections_source_, settings_collections_;
+    std::unordered_set<uint32_t> excluded_ids_;
+    // Asks the Steam worker for a fresh snapshot of the same account (LibraryMessage::refresh).
+    // Otherwise the worker sleeps until Steam's files or registry really change.
+    std::shared_ptr<WakeSignal> steam_rescan_ = std::make_shared<WakeSignal>();
+    // Wakes the PC store watcher (shutdown); it rescans only after a store's data changed.
+    std::shared_ptr<WakeSignal> pc_watch_wake_ = std::make_shared<WakeSignal>();
+    std::vector<Game> search_results_;
+    std::wstring search_shown_query_; // The query search_results_ answer: another one starts from the top.
+    std::vector<std::wstring> category_titles_;
+    Category private_category_; // Title follows the language in buildShelves().
+    LruCache<CachedArt, CachedArtBytes> art_{art_budget};
+    std::vector<GameCard> cards_;
+    Audio audio_;
+    VolumeMonitor volume_monitor_;
+    ControllerInput controller_input_;
+    // The pad and headset censuses sleep until a device change (or their slow battery refresh).
+    std::shared_ptr<WakeSignal> controller_rescan_ = std::make_shared<WakeSignal>();
+    std::shared_ptr<WakeSignal> headphones_rescan_ = std::make_shared<WakeSignal>();
+    std::function<std::vector<devices::Controller>()> read_controllers_ = enumerateControllers;
+    std::function<std::optional<headphones::State>()> read_headphones_ = [] { SystemAudio audio; return audio.headphonesState(); };
+    bool headphones_connected_ = false, headphone_image_requested_ = false, headphone_image_ready_ = false;
+    std::vector<devices::Controller> connected_pads_;
+    size_t connected_controllers_ = 0;
+    bool couch_category_pending_ = false;
+    std::wstring controller_id_;
+    std::wstring controller_name_;
+    std::unique_ptr<DeviceService> device_service_;
+    device_ui::State device_state_;
+    ScreenMode device_return_ = ScreenMode::shelves;
+    devices::Panel bluetooth_return_ = devices::Panel::controllers;
+    bool bluetooth_from_panel_ = false; // Bluetooth opened from another device panel (Back returns there).
+    ULONGLONG next_panel_poll_ = 0;
+    // Settings → Dźwięk / Kontrolery: the panel the service shows for them, its latest data and
+    // whether one snapshot of that panel arrived; a pending system volume command (its sequence).
+    std::optional<devices::Panel> settings_device_panel_;
+    devices::Snapshot settings_devices_;
+    bool settings_devices_ready_ = false;
+    ULONGLONG settings_device_poll_ = 0;
+    std::array<uint64_t, 2> settings_volume_pending_{}; // Output, input.
+    int audio_drag_column_ = -1;
+    uint64_t audio_command_sequence_ = 0;
+    std::unordered_set<int> controller_images_;
+    std::unordered_set<int> controller_image_requests_;
+    Renderer renderer_;
+    FrameProfiler profiler_;
+    int refresh_hz_ = 0, target_hz_ = 60;
+    bool paint_deferred_ = false, frame_painting_ = false, size_move_ = false; // deferPaint()/updateFrame().
+    ULONGLONG last_tick_ms_ = 0;
+    std::deque<Notification> notifications_;
+    std::optional<VolumeNotice> volume_notice_;
+    size_t selected_ = 0;
+    size_t category_ = 0;
+    std::vector<Game> xmb_top_;    // XMB top row: recent games, all, collections, PC stores, consoles, settings.
+    std::vector<Game> xmb_recent_games_; // Ostatnio grane's column when shown as one clock tile (xmb_recent_icon).
+    size_t xmb_column_ = 0;        // Focused top-row tile.
+    int xmb_row_ = -1;             // -1 = the tile itself, otherwise a game in its column.
+    std::unordered_map<std::string, int> xmb_rows_; // Remembered column position per xmbKey.
+    std::unordered_map<int, std::vector<Game>> xmb_pc_columns_; // A PC platform's column (GameSource), buildXmbPcColumns.
+    // Identity of every XMB card (top tile or column game) and Renderer::slotGeneration() after
+    // the last rebuildXmb, as flix_slots_: a rebuild over the same list keeps unchanged tiles.
+    std::vector<std::string> xmb_card_keys_;
+    uint64_t xmb_slots_ = ~uint64_t{0};
+    // The same for the default shelves: the shelf's category id and its cards' identities.
+    std::string shelf_cards_category_;
+    library_view::Options shelf_cards_presentation_; // The library view the kept cards were bound for.
+    std::vector<std::string> shelf_card_keys_;
+    uint64_t shelf_slots_ = ~uint64_t{0};
+    ScreenMode screen_ = ScreenMode::shelves;
+    float grid_scroll_ = 0;
+    // Siatka's collection tiles: the focused one (-1: the games have the focus), the last one, the pointer's,
+    // the row's sideways slide (eased towards its target) and the collection opened from them (Back returns).
+    int band_focus_ = -1, band_last_ = 0, band_hover_ = -1;
+    // Siatka's collection tiles ride on the games' scroll as the game tiles do: eased towards grid_scroll_
+    // at the cards' own rate, so the band and the rows below it move together instead of the band jumping.
+    float band_scroll_ = 0;
+    float band_slide_ = 0, band_slide_target_ = 0;
+    std::string band_return_;
+    std::wstring search_query_;
+    size_t search_after_ = 0; // Characters after the search field's insertion point.
+    size_t searchCaret() const { return search_query_.size() - std::min(search_after_, search_query_.size()); }
+    bool search_dirty_ = false;
+    std::vector<std::wstring> recent_searches_;
+    bool recent_searches_loaded_ = false;
+    int recent_search_focus_ = -1; // Row of recent_searches_ under the empty field; -1: none.
+    size_t forget_search_ = 0;     // PromptKind::forget_search: the row asked about.
+    std::chrono::steady_clock::time_point search_edited_{};
+    std::vector<settings_ui::Row> settings_rows_;
+    std::string settings_rows_page_; // settingsPage() of settings_rows_.
+    settings_ui::State settings_state_;
+    bool settings_dirty_ = false;
+    bool settings_save_failed_ = false;
+    bool settings_dragging_ = false;
+    settings_ui::LayoutPreview settings_preview_;
+    int settings_hover_row_ = -1;
+    int settings_hover_badge_ = -1; // The row whose badge button (Row::reset) the pointer is over.
+    using TourState = launcher_state::TourState; // tour_state.hpp
+    TourState tour_;
+    std::chrono::steady_clock::time_point settings_edited_{};
+    bool settingsNeedsConfirm(const settings_ui::Row& row) const;
+    std::optional<settings_ui::Id> settings_confirm_id_;
+    std::string settings_confirm_key_;
+    std::wstring settings_secret_input_;
+    size_t settings_secret_caret_ = 0;
+    bool settings_secret_selected_ = false;
+    bool settings_secret_cancel_ = false; // The key/text dialog's Cancel has the focus (Left), else Save.
+    bool settings_secret_browse_ = false; // Import-path dialog: Browse, before Cancel and Save.
+    // The innermost page was opened from outside Settings (a game's "Proton / Wine…"): Back from it
+    // leaves Settings instead of showing the page's parent.
+    bool settings_page_exits_ = false;
+#ifndef _WIN32
+    // Ustawienia → Proton i Wine (compat_workers.cpp): what workers found and are doing.
+    using CompatSettings = launcher_state::CompatSettings; // compat_state.hpp
+    CompatSettings compat_;
+    // A Steam game's own Proton page (steam_game.cpp).
+    launcher_state::SteamGameSettings steam_game_;
+    void steamGameLoad();
+    void steamGameRows();
+    bool steamGameActivate(const settings_ui::Row& row);
+    void steamGameApply(steam_game_config::Pending change);
+    void steamGameAnswer(int index); // PromptKind::steam_game_save.
+    using ProtonDbEntry = launcher_state::ProtonDbEntry;
+    std::map<std::string, ProtonDbEntry> protondb_;  // By game key, once fetched.
+    std::set<std::string> protondb_requested_;
+#endif
+    // PCGamingWiki technical facts & AreWeAntiCheatYet database (src/app/compat_ratings.cpp).
+    std::map<std::string, pcgamingwiki::Facts> pcgw_facts_;
+    std::set<std::string> pcgw_requested_;
+    std::optional<compat_intel::AntiCheatDb> anticheat_db_;
+    bool anticheat_requested_ = false;
+    // Emulation BIOS index (src/app/emulation_settings.cpp).
+    emulation_bios::Index bios_index_;
+    bool bios_scanned_ = false;
+    bool bios_scanning_ = false;
+    // Sunshine / Apollo sync state (src/app/settings_actions.cpp).
+    bool sunshine_syncing_ = false;
+    std::wstring sunshine_status_;
+    // itch.io library sync state (src/app/platform_settings.cpp).
+    bool itch_syncing_ = false;
+    std::wstring itch_status_;
+    std::vector<Game> itch_library_;
+    AppSettings settings_;
+    LibraryState library_state_;
+    std::unique_ptr<LibraryStateWriter> library_writer_;
+    library_ui::State library_controls_;
+    float library_menu_progress_ = 0, library_views_progress_ = 0; // Filter menu, view drawer.
+    float library_dropdown_progress_ = 0; // Independent selector reveal; reversible on a quick close/reopen.
+    library_ui::Panel library_panel_shown_ = library_ui::Panel::none; // Last open panel, kept while it fades out.
+    // Library search field: typed text is applied a moment later (like the search screen).
+    bool library_query_dirty_ = false;
+    std::chrono::steady_clock::time_point library_query_edited_{};
+    float library_search_progress_ = 0; // The field unfolding under the title.
+    // Quick scrolling: when the current run of vertical moves began, the last move, overlay opacity.
+    std::chrono::steady_clock::time_point fast_scroll_started_{}, fast_scroll_at_{};
+    float fast_scroll_alpha_ = 0;

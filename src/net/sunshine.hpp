@@ -1,0 +1,84 @@
+#pragma once
+// Sunshine / Apollo streaming host sync client:
+// - Talks to Sunshine (HTTP Basic Auth, index-based /api/apps) or Apollo (/api/login session cookie,
+//   UUID-based apps) over local/LAN HTTPS without Origin/Referer headers.
+// - Computes a non-destructive sync diff (only touches apps tracked as Launchme-managed, leaving
+//   all manual user apps in Sunshine/Apollo untouched).
+#include "http.hpp"
+
+#include <cstdint>
+#include <filesystem>
+#include <functional>
+#include <optional>
+#include <set>
+#include <string>
+#include <vector>
+
+namespace sunshine {
+
+enum class HostKind { unknown, sunshine, apollo };
+
+struct Login {
+    std::string username;
+    std::string password;
+};
+
+struct AppEntry {
+    std::string id;        // Launchme stable key (e.g. "launchme:tv" or gameKey)
+    std::string uuid;      // Apollo UUID (empty on Sunshine)
+    int index = -1;        // Sunshine array index
+    std::wstring name;
+    std::wstring cmd;
+    std::wstring working_dir;
+    std::wstring image_path;
+};
+
+struct Request {
+    std::string method; // "GET", "POST", "DELETE"
+    std::wstring url;
+    std::wstring headers;
+    std::string body;
+};
+
+struct Reply {
+    uint32_t status = 0;
+    std::string body;
+    std::string set_cookie;
+};
+
+using Transport = std::function<Reply(const Request&)>;
+
+struct Session {
+    std::wstring base_url; // e.g. L"https://127.0.0.1:47990"
+    HostKind kind = HostKind::unknown;
+    Login login;
+    std::string cookie;    // Apollo session cookie when kind == apollo
+    std::string error;
+    bool ok() const { return kind != HostKind::unknown && error.empty(); }
+};
+
+struct SyncPlan {
+    std::vector<AppEntry> to_upsert;
+    std::vector<AppEntry> to_remove; // Only previously Launchme-managed apps removed from selection.
+};
+
+std::string base64Encode(std::string_view bytes);
+
+// Connects and probes Basic auth (Sunshine) vs /api/login cookie (Apollo).
+Session connect(const std::wstring& base_url, const Login& login, Transport transport = nullptr);
+
+// Lists existing apps from /api/apps.
+std::optional<std::vector<AppEntry>> listApps(const Session& session, Transport transport = nullptr);
+
+// Computes non-destructive sync diff: preserves every foreign app already on the host.
+SyncPlan buildSyncPlan(const std::vector<AppEntry>& existing,
+                       const std::vector<AppEntry>& desired,
+                       const std::set<std::wstring>& previously_managed_names);
+
+// Serializes an AppEntry to Sunshine/Apollo's /api/apps POST JSON payload.
+std::string serializeAppPayload(const AppEntry& app, HostKind kind);
+
+// Executes a SyncPlan (upserts then removes managed apps). Returns number of applied operations.
+int applySyncPlan(const Session& session, const SyncPlan& plan, Transport transport = nullptr, std::string* error = nullptr);
+
+} // namespace sunshine

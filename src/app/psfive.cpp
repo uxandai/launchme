@@ -117,6 +117,7 @@ void Launcher::psfiveTopActivate() {
     if (psfive_top_ < tabs) { psfiveFocusTop(-1); audio_.navigate(); return; } // A tab: down to its row.
     if (psfive_top_ < psfiveTabCount()) openCategoryMenu();
     else if (psfive_top_ - psfiveTabCount() == psfive_layout::top_search) openSearch();
+    else if (psfive_top_ - psfiveTabCount() == psfive_layout::top_notifications) toggleNotificationCenter();
     else openSettings();
 }
 
@@ -308,7 +309,9 @@ bool Launcher::psfiveClick(float x, float y, bool double_click) {
     }
     if (const int item = psfive_corner_ < 0.5f ? psfive_layout::hitTop(x, y, view.width, settings_.psfive_clock) : -1; item >= 0) {
         if (double_click) return true;
-        if (item == psfive_layout::top_search) openSearch(); else openSettings();
+        if (item == psfive_layout::top_search) openSearch();
+        else if (item == psfive_layout::top_notifications) toggleNotificationCenter();
+        else openSettings();
         return true;
     }
     if (!psfiveButtons()) return false;

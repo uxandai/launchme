@@ -4,6 +4,7 @@
 // progress while it is open; a row opens the place that manages it (Steam's downloads, the
 // GOG/Epic install dialog, the Battle.net client). src/ui/downloads_view.hpp, downloads_renderer.cpp.
 #include "launcher.hpp"
+#include "../library/storage.hpp"
 #include "../platform/text_encoding.hpp"
 
 #include <algorithm>
@@ -33,7 +34,11 @@ downloads_ui::Row rowOf(const Game& game, const Installation& install, bool epic
     if (install.total && install.done <= install.total && (install.done || install.live)) {
         row.fraction = static_cast<float>(static_cast<double>(install.done) / install.total);
         // Epic reports hundredths of a percent, not bytes; below a megabyte the sizes say nothing.
-        if (!epic && install.total >= 1024 * 1024) row.amount = amountText(install.done, install.total);
+        if (!epic) {
+            row.done_bytes = install.done;
+            row.total_bytes = install.total;
+            if (install.total >= 1024 * 1024) row.amount = amountText(install.done, install.total);
+        }
     }
     row.moving = install.moving();
     row.destination = game.install_directory.wstring();
@@ -126,10 +131,8 @@ std::vector<Game> Launcher::collectDownloads(std::vector<downloads_ui::Row>& row
         add(game, progress);
         if (!found.empty()) {
             auto& row = found.back().second; row.store = L"Aurelia";
-            if (transfer.speed) {
-                wchar_t rate[48]{}; swprintf_s(rate, L" · %.1f MB/s", static_cast<double>(transfer.speed) / (1024.0 * 1024)); row.amount += rate;
-            }
-            if (transfer.eta) row.amount += L" · ETA " + std::to_wstring(*transfer.eta / 60) + L":" + (*transfer.eta % 60 < 10 ? L"0" : L"") + std::to_wstring(*transfer.eta % 60);
+            if (transfer.speed) row.speed_bps = static_cast<double>(transfer.speed);
+            if (transfer.eta) row.eta_seconds = *transfer.eta;
         }
     }
     for (const auto& game : installed_library_) if (game.source == GameSource::steam && !locallyHidden(game)) add(game, game.installation);
@@ -167,12 +170,116 @@ std::vector<Game> Launcher::collectDownloads(std::vector<downloads_ui::Row>& row
             found.emplace_back(std::move(game), std::move(row));
         }
     }
+    // Enrich moving rows with tracked transfer speed and ETA when not reported directly.
+    for (auto& [game, row] : found) {
+        if (!row.moving) continue;
+        if (row.speed_bps <= 0.0) row.speed_bps = download_telemetry_.speedFor(gameKey(game));
+        if (!row.eta_seconds && row.speed_bps > 1024.0 && row.total_bytes > row.done_bytes && row.total_bytes >= 1024 * 1024) {
+            row.eta_seconds = static_cast<uint64_t>(std::ceil(static_cast<double>(row.total_bytes - row.done_bytes) / row.speed_bps));
+        }
+    }
     // Transferring first, then waiting and paused ones, each in their sources' order.
     std::stable_sort(found.begin(), found.end(), [](const auto& a, const auto& b) { return a.second.moving && !b.second.moving; });
     std::vector<Game> games;
     rows.clear();
     for (auto& [game, row] : found) { games.push_back(std::move(game)); rows.push_back(std::move(row)); }
     return games;
+}
+
+bool Launcher::sampleDownloadTelemetry(uint64_t now_ms, bool force) {
+    if (!force && download_telemetry_at_ && now_ms < download_telemetry_at_ + 400u) return false;
+    download_telemetry_at_ = now_ms;
+    std::vector<downloads_ui::Row> rows;
+    const auto games = collectDownloads(rows);
+    std::vector<downloads_ui::TransferSampleInput> inputs;
+    inputs.reserve(games.size());
+    for (size_t i = 0; i < games.size() && i < rows.size(); ++i) {
+        downloads_ui::TransferSampleInput input;
+        input.key = gameKey(games[i]);
+        input.done_bytes = rows[i].done_bytes;
+        input.total_bytes = rows[i].total_bytes;
+        // Only treat Aurelia's explicit rate as direct speed; other rows derive from done_bytes deltas.
+        if (rows[i].store == L"Aurelia" && rows[i].speed_bps > 0.0) input.explicit_speed_bps = rows[i].speed_bps;
+        input.moving = rows[i].moving;
+        inputs.push_back(std::move(input));
+    }
+    const bool changed = download_telemetry_.update(now_ms, inputs);
+    downloads_state_.telemetry = download_telemetry_.state();
+    return changed;
+}
+
+void Launcher::refreshDownloadStorage(uint64_t now_ms, bool force) {
+    if (download_storage_override_) {
+        downloads_state_.storage = download_storage_;
+        downloads_state_.storage_drives = download_storage_drives_;
+        return;
+    }
+    if (!force && download_storage_at_ && now_ms < download_storage_at_ + 2000u) {
+        downloads_state_.storage = download_storage_;
+        downloads_state_.storage_drives = download_storage_drives_;
+        return;
+    }
+    download_storage_at_ = now_ms;
+    std::vector<std::wstring> active_roots;
+    std::set<std::wstring> all_roots;
+    const auto addActive = [&](const std::filesystem::path& p) {
+        if (p.empty()) return;
+        const auto r = storage::driveRoot(p);
+        if (r.empty()) return;
+        all_roots.insert(r);
+        if (std::find(active_roots.begin(), active_roots.end(), r) == active_roots.end()) active_roots.push_back(r);
+    };
+    const auto addDrive = [&](const std::filesystem::path& p) {
+        if (p.empty()) return;
+        const auto r = storage::driveRoot(p);
+        if (!r.empty()) all_roots.insert(r);
+    };
+    for (const auto& row : downloads_state_.rows) {
+        if (row.moving && !row.destination.empty()) addActive(row.destination);
+    }
+    for (const auto& row : downloads_state_.rows) {
+        if (!row.destination.empty()) addActive(row.destination);
+    }
+    for (const auto* list : {&installed_library_, &store_library_, &custom_library_, &drm_library_, &rom_library_}) {
+        for (const auto& game : *list) {
+            if (!game.installed) continue;
+            if (!game.install_directory.empty()) addDrive(game.install_directory);
+            else if (!game.executable.empty()) addDrive(game.executable);
+            else if (!game.rom.empty()) addDrive(game.rom);
+        }
+    }
+    if (all_roots.empty()) addDrive(userConfigDirectory());
+
+    // Order: active download drive(s) first, then all remaining library drives alphabetically.
+    std::vector<std::wstring> ordered = active_roots;
+    for (const auto& r : all_roots) {
+        if (std::find(ordered.begin(), ordered.end(), r) == ordered.end()) ordered.push_back(r);
+    }
+
+    std::vector<downloads_ui::StorageSummary> drives;
+    drives.reserve(ordered.size());
+    const std::wstring fallback_root = ordered.empty() ? std::wstring{} : ordered.front();
+    for (const auto& root : ordered) {
+        downloads_ui::StorageSummary summary;
+        summary.root = root;
+        summary.label = storage::driveLabel(root);
+        std::error_code ec;
+        const auto sp = std::filesystem::space(std::filesystem::path(root), ec);
+        if (!ec && sp.capacity > 0) {
+            summary.capacity = sp.capacity;
+            summary.free = sp.available;
+        } else continue;
+        for (const auto& row : downloads_state_.rows) {
+            if (row.total_bytes <= row.done_bytes || row.total_bytes < 1024 * 1024) continue;
+            const auto row_root = row.destination.empty() ? fallback_root : storage::driveRoot(row.destination);
+            if (row_root == root) summary.queued += row.total_bytes - row.done_bytes;
+        }
+        drives.push_back(std::move(summary));
+    }
+    download_storage_drives_ = std::move(drives);
+    download_storage_ = download_storage_drives_.empty() ? downloads_ui::StorageSummary{} : download_storage_drives_.front();
+    downloads_state_.storage = download_storage_;
+    downloads_state_.storage_drives = download_storage_drives_;
 }
 
 int Launcher::downloadsMoving() const {
@@ -186,7 +293,11 @@ void Launcher::openDownloads() {
     desktopLeaveLibrary(); rememberPlace();
     closeFriends(); closeQuick(); dismissMenu(); closeCategoryMenu();
     downloads_state_ = {};
+    const auto now = GetTickCount64();
+    sampleDownloadTelemetry(now, true);
     downloads_games_ = collectDownloads(downloads_state_.rows);
+    refreshDownloadStorage(now, true);
+    downloads_state_.telemetry = download_telemetry_.state();
     downloads_state_.back = downloads_games_.empty();
     downloads_glide_.valid = false;
     screen_ = ScreenMode::downloads;
@@ -201,27 +312,34 @@ void Launcher::openDownloads() {
 // scroll stay); a game finished or added rebuilds the list around the focused one.
 void Launcher::refreshDownloads() {
     if (!downloadsOpen()) return;
+    const auto now = GetTickCount64();
+    const bool telemetry_changed = sampleDownloadTelemetry(now, false);
     std::vector<downloads_ui::Row> rows;
     auto games = collectDownloads(rows);
     const bool same = games.size() == downloads_games_.size() &&
         std::equal(games.begin(), games.end(), downloads_games_.begin(), [](const Game& a, const Game& b) { return gameKey(a) == gameKey(b); });
     if (same) {
-        bool changed = false;
+        bool changed = telemetry_changed;
         for (size_t i = 0; i < games.size(); ++i) {
             const auto& row = rows[i]; const auto& old = downloads_state_.rows[i];
             if (row.status != old.status || row.amount != old.amount || row.fraction != old.fraction || row.moving != old.moving ||
-                row.destination != old.destination || games[i].name != downloads_games_[i].name) changed = true;
+                row.destination != old.destination || std::abs(row.speed_bps - old.speed_bps) > 1024.0 ||
+                row.eta_seconds != old.eta_seconds || games[i].name != downloads_games_[i].name) changed = true;
             if (i < cards_.size()) cards_[i].game.name = games[i].name;
             if (i < cards_.size()) cards_[i].game.installation = games[i].installation;
         }
         downloads_games_ = std::move(games);
         downloads_state_.rows = std::move(rows);
+        refreshDownloadStorage(now, false);
+        downloads_state_.telemetry = download_telemetry_.state();
         if (changed) InvalidateRect(hwnd_, nullptr, FALSE);
         return;
     }
     const auto focused = !downloads_state_.back && selected_ < downloads_games_.size() ? gameKey(downloads_games_[selected_]) : std::string{};
     downloads_games_ = std::move(games);
     downloads_state_.rows = std::move(rows);
+    refreshDownloadStorage(now, true);
+    downloads_state_.telemetry = download_telemetry_.state();
     rebuildCards(false);
     selected_ = 0;
     for (size_t i = 0; i < downloads_games_.size(); ++i) if (gameKey(downloads_games_[i]) == focused) selected_ = i;
@@ -236,8 +354,22 @@ void Launcher::refreshDownloads() {
 
 // Every frame while Pobierania is open: each bar glides to its reported share instead of jumping
 // when the store's next sample arrives (a second or more apart). A new row starts where it is.
+// Also advances transfer-rate telemetry in the background while any transfer runs so the chart is
+// already populated as soon as the user opens Pobierania.
 void Launcher::tickDownloadBars(float dt, bool& needs_paint) {
-    if (!downloadsOpen()) { download_bars_.clear(); downloads_state_.bars.clear(); return; }
+    const auto now = GetTickCount64();
+    if (!downloadsOpen()) {
+        download_bars_.clear();
+        downloads_state_.bars.clear();
+        if (now >= download_telemetry_at_ + 1000u && downloadsMoving() > 0) sampleDownloadTelemetry(now, true);
+        return;
+    }
+    if (sampleDownloadTelemetry(now, false)) {
+        refreshDownloads();
+        needs_paint = true;
+    }
+    refreshDownloadStorage(now, false);
+    downloads_state_.telemetry = download_telemetry_.state();
     auto& state = downloads_state_;
     state.bars.assign(state.rows.size(), -1.0f);
     std::unordered_map<std::string, float> next;

@@ -264,11 +264,13 @@ void Renderer::drawPsfiveTopBar() {
         const auto r = clock(width);
         textLine(context_->psfive_clock, r.left, top_center, r.right - r.left, psfive_clock_font_.Get(), gray(0.96f, opacity), DWRITE_TEXT_ALIGNMENT_TRAILING);
     }
-    // Gliding white circle across Search & Settings icons.
+    // Gliding white circle across Search, Notifications & Settings icons.
     if (context_->psfive_top >= 0) {
         const float at = std::clamp(context_->psfive_top_glide.value_or(static_cast<float>(context_->psfive_top)), 0.0f, static_cast<float>(top_count - 1));
-        const auto r0 = topItem(0, width, with_clock), r1 = topItem(std::min(1, top_count - 1), width, with_clock);
-        const float cx = std::lerp((r0.left + r0.right) * 0.5f, (r1.left + r1.right) * 0.5f, at);
+        const int lo = static_cast<int>(std::floor(at));
+        const int hi = std::min(top_count - 1, lo + 1);
+        const auto r0 = topItem(lo, width, with_clock), r1 = topItem(hi, width, with_clock);
+        const float cx = std::lerp((r0.left + r0.right) * 0.5f, (r1.left + r1.right) * 0.5f, at - static_cast<float>(lo));
         const float cy = (r0.top + r0.bottom) * 0.5f;
         brush(buttonFill(opacity));
         target_->FillEllipse(D2D1::Ellipse(D2D1::Point2F(cx, cy), icon_radius, icon_radius), solid_.Get());
@@ -280,7 +282,13 @@ void Renderer::drawPsfiveTopBar() {
             ? std::clamp(1.0f - std::abs(static_cast<float>(i) - context_->psfive_top_glide.value_or(static_cast<float>(context_->psfive_top))), 0.0f, 1.0f)
             : 0.0f;
         const auto ink = buttonInk(focus_weight, true, opacity);
-        desktopGlyph(i == top_search ? L'\xE721' : L'\xE713', cx, cy, 22.0f, ink); // Search, Settings (Segoe Fluent Icons).
+        const wchar_t glyph = i == top_search ? L'\xE721' : i == top_notifications ? L'\xEA8F' : L'\xE713';
+        desktopGlyph(glyph, cx, cy, 22.0f, ink);
+        if (i == top_notifications && (context_->notifications_unread > 0 || context_->notifications_dnd)) {
+            const auto dot_ink = context_->notifications_unread > 0 ? uiAccent(opacity) : D2D1::ColorF(0.96f, 0.72f, 0.24f, opacity);
+            brush(dot_ink);
+            target_->FillEllipse(D2D1::Ellipse(D2D1::Point2F(cx + 11.0f, cy - 11.0f), 4.5f, 4.5f), solid_.Get());
+        }
     }
 }
 

@@ -17,10 +17,10 @@ namespace settings_ui {
 // collections page; Emulacja the ROM folders, emulators and systems (Page::emulation opens it);
 // Media i dane the background videos, emulation data and API keys.
 #ifdef _WIN32
-enum class Category { appearance, library, emulation, media, audio, controllers, plugins, companion, system };
+enum class Category { appearance, library, emulation, media, audio, controllers, plugins, companion, storage, system };
 #else
 // Linux: Zgodność (compat) after Emulacja: Proton and Wine, their prefixes and Windows games' options.
-enum class Category { appearance, library, emulation, compat, media, audio, controllers, plugins, companion, system };
+enum class Category { appearance, library, emulation, compat, media, audio, controllers, plugins, companion, storage, system };
 #endif
 enum class Id { font, home_layout, ui_accent, accent, uninstalled, emulation, music, music_theme, ui_sound, toast_sound, boot_sound, opacity, fade, pc_platform, gog_callback, gog_refresh, gog_logout, quick_resume, guide_menu, guide_overlay, overlay_key, overlay_pad, game_fps, game_fps_low, language, custom_add, custom_game,
                 screensaver, screensaver_style, screensaver_minutes, screensaver_start, steam_key, sgdb_key, epic_callback, epic_refresh, epic_logout, tile_shape, rawg_key, show_categories, xmb_posters, xmb_size,
@@ -28,7 +28,7 @@ enum class Id { font, home_layout, ui_accent, accent, uninstalled, emulation, mu
                 plugin_install, plugin_enabled, plugin_setting, plugin_remove, pc_connect, pc_client, pc_refresh, pc_excluded, steam_sync,
                  drm_scan, drm_background, drm_add_root, drm_root, drm_game, show_private, drm_games, tour, start_reset, panel_borders,
                  flix_category_all, accept_action, console_colors, metro_3d, shelves_posters, shelves_steam, shelves_category_all, sound_folder, collection_manage, windowed,
-                 glow_level, glow_pulse, glow_trace, cover_art_glow, screenscraper, screenscraper_open, game_videos, video_folder, video_folder_reset, screenscraper_test, screenscraper_clear, video_delay, video_volume, trailer_sound, trailer_volume, steam_trailers, emulation_names, emulation_rom_art, trailer_space, background_grid, background_grid_style, psfive_size, psfive_clock, custom_games,
+                 glow_level, glow_pulse, glow_trace, cover_art_glow, screenscraper, screenscraper_open, game_videos, video_folder, video_folder_reset, screenscraper_test, screenscraper_clear, video_delay, video_volume, trailer_sound, trailer_volume, steam_trailers, game_music, game_music_volume, game_music_space, game_music_ytdlp, emulation_names, emulation_rom_art, trailer_space, background_grid, background_grid_style, psfive_size, psfive_clock, custom_games,
                  // Settings 2.0.
                   glass, input_hints, hint_glyphs, audio_sources, system_volume, bt_audio, bt_devices, windows_sound, controller_pads, collections_open,
                   steam_silent_launch, steam_hide_launch_window, steam_account_switch, steam_install_dialog, gog_comet, gog_galaxy_service, gog_overlay, bulk_covers, screen_transitions, glance,
@@ -178,7 +178,20 @@ enum class Id { font, home_layout, ui_accent, accent, uninstalled, emulation, mu
                    // Media i dane → Zrzuty ekranu: gallery visibility, folder, format and shortcuts.
                    screenshots_tile, screenshots_bar, screenshots_steam, screenshots_jpeg, screenshots_outside_games,
                    screenshots_folder, screenshots_folder_reset, screenshot_key, screenshot_key_custom,
-                   screenshot_pad, screenshot_pad_custom, screenshots_open };
+                   screenshot_pad, screenshot_pad_custom, screenshots_open,
+                   // System → Pamięć masowa (src/app/storage.cpp): drive bars, largest games, duplicates and caches.
+                   storage_refresh, storage_drive, storage_duplicate, storage_clear_cache, storage_game,
+                   storage_sort, storage_drive_filter,
+                   // Powiadomienia (src/app/notifications.cpp): Do Not Disturb while playing + open Notification Center.
+                   notifications_dnd, notifications_open,
+                   // Emulacja: BIOS verifier rescan.
+                   emulation_bios_rescan,
+                   // System → Streaming: Sunshine / Apollo integration (src/net/sunshine.hpp).
+                   sunshine_enabled, sunshine_url, sunshine_user, sunshine_password,
+                   // Media i dane → PCGamingWiki: technical facts lookup and badges toggle.
+                   pcgw_enabled, pcgw_badges,
+                   // Biblioteka → Platformy: itch.io (src/store/itch.hpp).
+                   itch_key, itch_refresh, itch_logout };
 inline bool hasOptionsButton(Id id) { return id == Id::plugin_enabled || id == Id::pc_platform; }
 // layout: drawn preview tiles in the row (one per home layout); Row::choice is the active one.
 // count: Row::value as a large number with a chevron; activating opens a sub-list.
@@ -217,6 +230,8 @@ enum class Page {
     appearance_all, // Interfejs → Wszystkie opcje wyglądu: the classic list of every appearance setting (the studio has them as pictures).
     // System → Kopia i przenoszenie: export and its parts; a picked backup's import; Playnite's library read.
     transfer, transfer_import, playnite,
+    // Pamięć masowa: overview and drill-down library sorted by size or last played.
+    storage, storage_games,
     // Media i dane → Zrzuty ekranu: save folder, format, shortcuts and TV visibility.
     screenshots
 };
@@ -245,6 +260,7 @@ inline int sizeSteps(Id id) { return id == Id::xmb_size || id == Id::psfive_size
 inline constexpr std::array<const wchar_t*, 2> accept_actions{trKey(L"Uruchom / instaluj"), trKey(L"Szczegóły")};
 inline constexpr std::array<int, 4> video_delays{1, 3, 5, 10};
 inline constexpr std::array<int, 4> trailer_spaces{100, 250, 500, 1000}; // MB
+inline constexpr std::array<int, 5> game_music_spaces{100, 250, 500, 1000, 2000}; // MB
 inline constexpr std::array<int, 4> studio_min_counts{1, 2, 3, 5};      // Najmniej gier of a studio.
 inline constexpr std::array<const wchar_t*, 4> video_volumes{trKey(L"Wyciszony"), trKey(L"Cicho"), trKey(L"Normalnie"), trKey(L"Głośno")};
 inline constexpr std::array<double, 4> video_volume_levels{0.0, 0.2, 0.45, 0.8};
@@ -266,6 +282,7 @@ inline constexpr auto categories = std::to_array<CategoryInfo>({
     {trKey(L"Granie i Kontrolery"), trKey(L"Pady, nakładka w grze, uruchamianie i FPS.")},
     {trKey(L"Pluginy"), trKey(L"Rozszerzenia launchera i ich ustawienia.")},
     {trKey(L"Asystent"), trKey(L"Postać, model AI, głos, zdjęcia i Launchfeed.")},
+    {trKey(L"Pamięć masowa"), trKey(L"Dyski, rozmiary gier, duplikaty i czyszczenie cache.")},
     {trKey(L"System"), trKey(L"Aktualizacje, okno, język, kopia i wydajność.")}
 });
 // Indexed like AppSettings::HintGlyphs.
@@ -422,8 +439,12 @@ struct Row {
     // (what goes back to the default) it is a button: a click, Delete or the pad's X.
     std::wstring badge;
     std::string reset;
+    bool badge_danger = false; // Destructive pill button (red tint + trash glyph: Odinstaluj / Usuń pliki).
     std::wstring logo; // Emulacja's systems: their logo's file in assets/systems (src/library/system_logos.hpp).
-    float progress = -1; // 0..1: a running job's bar under the text (Kopia i przenoszenie); negative: none.
+    float progress = -1; // 0..1: total fill bar under the row's text; negative: none.
+    float progress_secondary = -1; // 0..1: accent overlay segment inside the bar (e.g. Launchme games share of a drive).
+    int icon_kind = 0; // Storage row visual icons: 1 = drive/SSD, 2 = installed games library, 3 = cache cleanup.
+    int cover_slot = -1; // Index into Renderer::storage_covers_ for square game thumbnails in Storage rows.
     // The list a picker shows for this row: its choices, or those of the focused source tile.
     const std::vector<Choice>& pickList(int tile) const {
         if (control == Control::sources && !tiles.empty()) return tiles[std::clamp(tile, 0, static_cast<int>(tiles.size()) - 1)].choices;
@@ -613,10 +634,21 @@ struct Layout {
         return row.lines > 2 ? row_height + (row.lines - 2) * description_line : row_height;
     }
     // A row's badge (Row::badge), before its controls; a button when the row has Row::reset.
+    static bool isIconBadge(const Row& item) { return item.badge_danger && item.badge == L"\uE74D"; }
+    static bool hasDangerBadge(const Row& item) { return item.badge_danger && !item.reset.empty() && !item.badge.empty(); }
     Rect badge(int index, float scroll, Control control) const {
         const auto r = row(index, scroll);
         const float y = middle(r), right = controlsLeft(control) - (control == Control::toggle ? 12.0f : 16.0f);
         return {right - 132, y - 17, right, y + 17};
+    }
+    Rect badge(int index, float scroll, const Row& item) const {
+        if (item.badge_danger) {
+            const auto r = row(index, scroll);
+            const float y = middle(r), right = r.right - 24.0f;
+            const float w = isIconBadge(item) ? 48.0f : 156.0f;
+            return {right - w, y - 22.0f, right, y + 22.0f};
+        }
+        return badge(index, scroll, item.control);
     }
     static constexpr float badge_space = 148; // What a badge takes from the row's text.
     static constexpr float heading_cap_top = 90, described_top = 186, plain_top = 156, rail_top = plain_top;
@@ -719,6 +751,14 @@ struct Layout {
     }
     Rect field(int index, float scroll) const { const auto r = row(index, scroll); const float y = middle(r); return {r.right - 324, y - 22, r.right - 24, y + 22}; }
     Rect actionButton(int index, float scroll) const { auto r = field(index, scroll); r.left = r.right - 176; return r; }
+    Rect actionButton(int index, float scroll, const Row& item) const {
+        if (hasDangerBadge(item)) {
+            const auto b = badge(index, scroll, item);
+            const float right = b.left - 12.0f;
+            return {right - 156.0f, b.top, right, b.bottom};
+        }
+        return actionButton(index, scroll);
+    }
     Rect pluginCog(int index, float scroll) const { const auto r = row(index, scroll); const float y = middle(r); return {r.right - 72, y - 22, r.right - 24, y + 22}; }
     // Left edge of a row's right-hand controls; the row's title and description end before it.
     float controlsLeft(Control control) const {

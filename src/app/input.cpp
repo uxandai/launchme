@@ -56,6 +56,7 @@ Launcher::Modal Launcher::topDialog() const {
     if (bulkCoversOpen()) return Modal::bulk_covers;
     if (gogInstallOpen()) return Modal::gog_install;
     if (tarot_.open) return Modal::tarot; // Opened only from the bare home.
+    if (notification_center_.open) return Modal::notifications; // Centrum powiadomień.
     if (profile_.open) return Modal::profile; // Over any screen, from the drawer.
     if (game_case_.open) return Modal::game_case; // Półka's open case: the library's own layer, the lowest.
     return Modal::none;
@@ -93,6 +94,7 @@ bool Launcher::modalKey(WPARAM key, bool repeated) {
     case Modal::companion_picker: companionPickerKey(key, repeated); break;
     case Modal::theme_studio: themeStudioKey(key, repeated); break;
     case Modal::tarot: tarotKey(key, repeated); break;
+    case Modal::notifications: notificationsKey(key, repeated); break;
     case Modal::profile: profileKey(key, repeated); break;
     case Modal::game_case: gameCaseKey(key, repeated); break;
     case Modal::aurelia: aureliaKey(key, repeated); break;
@@ -728,6 +730,17 @@ bool Launcher::modalPad(const PadReading& state, WORD buttons, ULONGLONG now) {
         if (pressed(XINPUT_GAMEPAD_A)) { noteUserInput(); tarotKey(VK_RETURN, false); }
         else if (pressed(XINPUT_GAMEPAD_B)) { noteUserInput(); tarotKey(VK_BACK, false); }
         else if (pressed(XINPUT_GAMEPAD_BACK)) { noteUserInput(); tarotKey(VK_ESCAPE, false); }
+        break;
+    case Modal::notifications:
+        controllerNavigate(0);
+        if (direction && (direction != controller_direction_ || now >= controller_repeat_)) {
+            noteUserInput(); notificationsKey(direction, false);
+            controller_repeat_ = now + (direction != controller_direction_ ? 280 : 140);
+        }
+        if (pressed(XINPUT_GAMEPAD_A)) { noteUserInput(); notificationsKey(VK_RETURN, false); }
+        else if (pressed(XINPUT_GAMEPAD_B) || pressed(XINPUT_GAMEPAD_BACK)) { noteUserInput(); notificationsKey(VK_ESCAPE, false); }
+        else if (pressed(XINPUT_GAMEPAD_X)) { noteUserInput(); notificationsKey(VK_DELETE, false); }
+        else if (pressed(XINPUT_GAMEPAD_Y)) { noteUserInput(); toggleNotificationsDnd(); }
         break;
     case Modal::profile:
         // Profil: D-pad/stick move between its games and platforms, A opens one, B closes it, LB/RB

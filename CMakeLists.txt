@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 3.24)
-project(launchme VERSION 0.8.9 LANGUAGES C CXX)
+project(launchme VERSION 0.9.0 LANGUAGES C CXX)
 
 if(NOT WIN32)
     # Linux (highly experimental, docs/linux-port.md): the shared core, its tests and the launcher on SDL3 + Skia.
@@ -55,7 +55,7 @@ target_include_directories(launchme_presentmon SYSTEM PUBLIC "${PRESENTMON_DATA}
 target_link_libraries(launchme_presentmon PUBLIC tdh advapi32)
 
 # UI text lookup, compiled once with the common backend sources.
-set(LAUNCHME_I18N_SOURCES src/i18n/i18n.cpp src/i18n/strings_en.cpp src/i18n/strings_pt_br.cpp src/i18n/strings_es.cpp)
+set(LAUNCHME_I18N_SOURCES src/i18n/i18n.cpp src/i18n/strings_en.cpp src/i18n/strings_pt_br.cpp src/i18n/strings_es.cpp src/i18n/strings_de.cpp src/i18n/strings_fr.cpp)
 
 function(launchme_target_defaults name)
     target_compile_features(${name} PRIVATE cxx_std_20)
@@ -307,6 +307,7 @@ if(BUILD_TESTING)
     launchme_executable(tarot_tests TEST tarot_deck_wish_and_picks SOURCES tests/tarot_tests.cpp)
     launchme_executable(screenshots_tests TEST screenshots_gallery_and_settings SOURCES tests/screenshots_tests.cpp)
     add_test(NAME screenshots_gallery_tv_and_desktop COMMAND launcher_ui_tests --screenshots)
+    add_test(NAME game_music_settings_and_suppression COMMAND launcher_ui_tests --game-music)
     launchme_executable(store_hub_tests TEST store_hub_launchers_promotions_and_grid SOURCES tests/store_hub_tests.cpp)
     launchme_executable(updater_tests TEST updater_release_package_and_swap SOURCES tests/updater_tests.cpp)
     launchme_executable(aurelia_tests TEST aurelia_protocol_install_and_process SOURCES tests/aurelia_tests.cpp)
@@ -318,6 +319,7 @@ if(BUILD_TESTING)
     add_test(NAME xbox_account_flow COMMAND launcher_ui_tests --xbox)
     add_test(NAME xbox_gamepass_flow COMMAND launcher_ui_tests --xbox-gamepass)
     add_test(NAME version_merge_flow COMMAND launcher_ui_tests --version-merge)
+    add_test(NAME downloads_dashboard_tv_and_desktop COMMAND launcher_ui_tests --downloads-dashboard)
     launchme_executable(companion_tests TEST companion_replies_prompts_and_rig SOURCES tests/companion_tests.cpp)
     launchme_executable(companion_social_tests TEST companion_social_rules_history_and_plans SOURCES tests/companion_social_tests.cpp)
     launchme_executable(companion_memory_tests TEST companion_weighted_memory_and_capacity SOURCES tests/companion_memory_tests.cpp)
@@ -347,6 +349,17 @@ if(BUILD_TESTING)
         add_test(NAME steam_library_sync_bridge COMMAND "${LAUNCHME_NODE_EXECUTABLE}" "${CMAKE_CURRENT_SOURCE_DIR}/tests/steam_library_bridge_tests.mjs")
     endif()
     launchme_executable(download_art_tests TEST download_artwork_sources_and_cache SOURCES tests/download_art_tests.cpp)
+    launchme_executable(downloads_telemetry_tests TEST downloads_telemetry_and_storage SOURCES tests/downloads_telemetry_tests.cpp)
+    launchme_executable(launch_diagnosis_tests TEST launch_diagnosis_and_log_redaction SOURCES tests/launch_diagnosis_tests.cpp)
+    launchme_executable(pcgamingwiki_tests TEST pcgamingwiki_facts_and_cache SOURCES tests/pcgamingwiki_tests.cpp)
+    launchme_executable(setup_installer_tests TEST setup_installer_classification_and_diff SOURCES tests/setup_installer_tests.cpp)
+    launchme_executable(emulation_bios_tests TEST emulation_bios_index_and_rules SOURCES tests/emulation_bios_tests.cpp)
+    launchme_executable(disc_identity_tests TEST disc_identity_iso9660_and_sfo SOURCES tests/disc_identity_tests.cpp)
+    launchme_executable(compat_intel_tests TEST compat_intel_known_fixes_and_anticheat SOURCES tests/compat_intel_tests.cpp)
+    launchme_executable(linux_sandbox_tests TEST linux_sandbox_bwrap_args SOURCES tests/linux_sandbox_tests.cpp)
+    launchme_executable(xbox_runtime_tests TEST xbox_nexus_runtime_provisioning SOURCES tests/xbox_runtime_tests.cpp)
+    launchme_executable(sunshine_tests TEST sunshine_apollo_sync_and_auth SOURCES tests/sunshine_tests.cpp)
+    launchme_executable(itch_tests TEST itch_store_api_and_uploads SOURCES tests/itch_tests.cpp)
     launchme_executable(howlongtobeat_tests SOURCES tests/howlongtobeat_tests.cpp plugins/howlongtobeat/hltb.cpp)
     add_dependencies(howlongtobeat_tests launchme_howlongtobeat)
     add_test(NAME howlongtobeat_search_and_plugin_cache COMMAND howlongtobeat_tests --plugin $<TARGET_FILE:launchme_howlongtobeat>)
@@ -405,6 +418,10 @@ if(BUILD_TESTING)
     launchme_executable(ludusavi_tests TEST ludusavi_save_backups
         SOURCES tests/ludusavi_tests.cpp src/library/ludusavi.cpp src/platform/helper_process.cpp ${LAUNCHME_WEB_SOURCES}
         LIBS winhttp shell32 ole32)
+    launchme_executable(game_music_tests TEST game_music_sources_and_cache
+        SOURCES tests/game_music_tests.cpp src/store/game_music.cpp src/platform/audio.cpp src/platform/audio_windows.cpp
+            src/platform/helper_process.cpp ${LAUNCHME_WEB_SOURCES}
+        LIBS winhttp xaudio2 shell32 ole32)
     launchme_executable(protondb_tests TEST protondb_and_steam_deck_ratings
         SOURCES tests/protondb_tests.cpp src/net/protondb.cpp ${LAUNCHME_WEB_SOURCES}
         LIBS winhttp shell32 ole32)

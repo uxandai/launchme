@@ -1,0 +1,580 @@
+// Settings choice and toggle handlers (split from settings.cpp).
+#include "launcher.hpp"
+#include "../platform/flac.hpp"
+#include "../platform/music_themes.hpp"
+#include "../platform/sound_cues.hpp"
+#include "../platform/text_encoding.hpp"
+
+#include <algorithm>
+#include <cmath>
+
+using namespace settings_ui;
+
+void Launcher::settingsChoose(const Row& row) {
+    if (storageChoose(row)) return;
+    // Interfejs → Widoki biblioteki, its choices in the view drawer's order (outside the chain below: C1061).
+    if (row.id == Id::default_view_console || row.id == Id::default_view_collection || row.id == Id::default_view_studio) {
+        auto& view = row.id == Id::default_view_console ? settings_.default_view_console :
+                     row.id == Id::default_view_collection ? settings_.default_view_collection : settings_.default_view_studio;
+        view = static_cast<int>(library_view::drawerView(settings_state_.choice));
+        settings_state_.editing = false;
+        settingsChanged();
+        return;
+    }
+    if (settingsExtraChoose(row)) return; // 0.4.9's choices (settings_extras.cpp).
+    const auto& choice = row.choices[settings_state_.choice];
+    bool relabel = false;
+    if (row.id == Id::font) settings_.font_family = choice.label;
+    else if (row.id == Id::tile_shape)
+        settings_.tile_shape = static_cast<AppSettings::TileShape>(std::clamp(settings_state_.choice, 0, 2));
+    else if (row.id == Id::background_grid_style)
+        settings_.background_grid_style = static_cast<AppSettings::GridStyle>(std::clamp(settings_state_.choice, 0, 2));
+    else if (row.id == Id::accept_action)
+        settings_.accept_action = static_cast<AppSettings::AcceptAction>(std::clamp(settings_state_.choice, 0, 1));
+    else if (row.id == Id::hint_glyphs)
+        settings_.hint_glyphs = static_cast<AppSettings::HintGlyphs>(std::clamp(settings_state_.choice, 0, static_cast<int>(hint_glyph_styles.size()) - 1));
+    else if (row.id == Id::input_hints) { // Off, or on with these symbols.
+        settings_.input_hints = settings_state_.choice > 0;
+        if (settings_state_.choice > 0)
+            settings_.hint_glyphs = static_cast<AppSettings::HintGlyphs>(std::clamp(settings_state_.choice - 1, 0, static_cast<int>(hint_glyph_styles.size()) - 1));
+    }
+    else if (row.id == Id::glow_motion) { // Still, pulsing, or the travelling outline: never both.
+        settings_.glow_pulse = settings_state_.choice == 1;
+        settings_.glow_trace = settings_state_.choice == 2;
+    }
+    else if (row.id == Id::game_fps) { // Off, the average, or with the 1% low.
+        settings_.game_fps = settings_state_.choice > 0;
+        if (settings_state_.choice > 0) settings_.game_fps_low = settings_state_.choice == 2;
+        auto& pins = settings_.hud_pins; // Turning the widget on shows it over the game at once.
+        const auto found = std::find(pins.begin(), pins.end(), "fps");
+        if (settings_state_.choice > 0 && found == pins.end()) pins.push_back("fps");
+        else if (settings_state_.choice == 0 && found != pins.end()) pins.erase(found);
+    }
+    else if (row.id == Id::trailer_space)
+        settings_.trailer_space_mb = trailer_spaces[std::clamp<size_t>(settings_state_.choice, 0, trailer_spaces.size() - 1)];
+    else if (row.id == Id::game_music_space) {
+        settings_.game_music_space_mb = game_music_spaces[std::clamp<size_t>(settings_state_.choice, 0, game_music_spaces.size() - 1)];
+        const auto folder = game_music::musicFolder(userConfigDirectory());
+        const uint64_t limit = uint64_t(std::max(100, settings_.game_music_space_mb)) * 1024 * 1024;
+        work_.start([folder, limit] { game_music::trimCache(folder, limit); });
+    }
+    else if (row.id == Id::video_delay)
+        settings_.video_delay = video_delays[std::clamp<size_t>(settings_state_.choice, 0, video_delays.size() - 1)];
+    else if (row.id == Id::video_volume) {
+        settings_.video_volume = std::clamp(settings_state_.choice, 0, static_cast<int>(video_volumes.size()) - 1);
+        if (!video_silent_) {
+            const double level = video_volume_levels[settings_.video_volume];
+            video_player_.setVolume(level);
+            if (video_player_.active()) audio_.duckMusic(level > 0); // Muted: the menu music comes back.
+        }
+    }
+    else if (row.id == Id::language) {
+        settings_.language = static_cast<AppSettings::LanguageChoice>(std::clamp(settings_state_.choice, 0, 6));
+        relabel = applyLanguage();
+    }
+    else if (row.id == Id::music_theme) {
+        // Built-in themes first, then the sound folder's files, then Własny plik… (a file picked anywhere).
+        const int builtin = static_cast<int>(music_themes.size());
+        if (static_cast<size_t>(settings_state_.choice - builtin) == sound_files_.size()) { pickMusicFile(); return; }
+        if (settings_state_.choice < builtin) { settings_.music_theme = settings_state_.choice; settings_.music_file.clear(); }
+        else if (static_cast<size_t>(settings_state_.choice - builtin) < sound_files_.size())
+            settings_.music_file = sound_files_[static_cast<size_t>(settings_state_.choice - builtin)];
+        settings_.music_path.clear();
+        requestMusic();
+    }
+    else if (row.id == Id::ui_sound) { // Zestaw dźwięków: heard once it is read (Brak: silence).
+        settings_.ui_sound = std::clamp(settings_state_.choice, 0, static_cast<int>(ui_sounds.size()) - 1);
+        applyUiSounds();
+        requestSound(SoundCue::navigation, settings_.ui_sound, true);
+        requestSound(SoundCue::toast, settings_.toast_sound, false);
+    }
+    else if (row.id == Id::boot_sound) {
+        const int builtin = static_cast<int>(boot_sounds.size());
+        if (settings_state_.choice < builtin) { settings_.boot_sound = settings_state_.choice; settings_.boot_file.clear(); }
+        else if (static_cast<size_t>(settings_state_.choice - builtin) < sound_files_.size())
+            settings_.boot_file = sound_files_[static_cast<size_t>(settings_state_.choice - builtin)];
+        requestSound(SoundCue::boot, settings_.boot_sound, true);
+    }
+    else if (row.id == Id::screensaver_style) {
+        settings_.screensaver_style = static_cast<AppSettings::ScreensaverStyle>(std::clamp(settings_state_.choice, 0, 2));
+        prefetchPosters(); // Boxes: vertical posters download in the background.
+    }
+    else if (row.id == Id::screensaver_minutes)
+        settings_.screensaver_minutes = screensaver::minute_choices[std::clamp<size_t>(settings_state_.choice, 0, screensaver::minute_choices.size() - 1)];
+    else if (row.id == Id::ui_accent) settings_.ui_accent_rgb = choice.color;
+    else if (row.id == Id::button_color) settings_.button_rgb = choice.color;
+    else if (row.id == Id::exit_color) settings_.exit_color_rgb = choice.color;
+    else if (row.id == Id::desktop_accent) settings_.desktop_accent_rgb = choice.color ? choice.color : AppSettings{}.desktop_accent_rgb;
+    else if (row.id == Id::desktop_button) settings_.desktop_button_rgb = choice.color;
+    else if (row.id == Id::desktop_theme) settings_.desktop_theme = std::clamp(settings_state_.choice, 0, static_cast<int>(desktop_themes.size()) - 1);
+    else if (row.id == Id::button_idle)
+        settings_.button_idle = static_cast<AppSettings::ButtonIdle>(std::clamp(settings_state_.choice, 0, static_cast<int>(button_idles.size()) - 1));
+    else if (row.id == Id::hint_style)
+        settings_.hint_style = static_cast<AppSettings::HintStyle>(std::clamp(settings_state_.choice, 0, static_cast<int>(hint_styles.size()) - 1));
+    else if (row.id == Id::tile_entrance)
+        settings_.tile_entrance = static_cast<AppSettings::TileEntrance>(std::clamp(settings_state_.choice, 0, static_cast<int>(tile_entrances.size()) - 1));
+    else if (row.id == Id::focus_gap)
+        settings_.focus_gap = static_cast<AppSettings::FocusGap>(std::clamp(settings_state_.choice, 0, static_cast<int>(focus_gaps.size()) - 1));
+    else if (row.id == Id::search_art)
+        settings_.search_art = static_cast<AppSettings::SearchArt>(std::clamp(settings_state_.choice, 0, static_cast<int>(search_arts.size()) - 1));
+    else if (row.id == Id::overlay_key)
+        settings_.overlay_key = static_cast<AppSettings::OverlayKey>(std::clamp(settings_state_.choice, 0, static_cast<int>(overlay_keys.size()) - 1));
+    else if (row.id == Id::overlay_pad)
+        settings_.overlay_pad = static_cast<AppSettings::OverlayPad>(std::clamp(settings_state_.choice, 0, static_cast<int>(overlay_pads.size()) - 1));
+    else settings_.cover_accent_rgb = choice.color;
+    settings_state_.editing = false;
+    // A new language rebuilds shelves (titles, tiles) and with them these rows.
+    settingsChanged(relabel);
+}
+
+
+// A switch (or a collection's visibility). Most rebuild the shelves; visual-only switches and
+// those read later just save and repaint. Unknown rows do nothing.
+void Launcher::settingsToggle(const Row& row) {
+    // Outside the else-if chain below (MSVC's nesting limit): read after the next game.
+    if (row.id == Id::save_backups) { settings_.save_backup_after_game = !settings_.save_backup_after_game; settingsChanged(); audio_.context(); return; }
+    if (row.id == Id::notifications_dnd) { settings_.notifications_dnd = !settings_.notifications_dnd; notification_center_.dnd = settings_.notifications_dnd; settingsChanged(); audio_.context(); return; }
+    if (settingsExtraToggle(row)) return; // 0.4.9's switches (settings_extras.cpp).
+    if ((row.id == Id::home_section || row.id == Id::library_tab) && !row.key.empty()) {
+        // A row's page (Ekran główny i kolekcje): on the home screen, a tab of Wszystkie gry (home_rows.cpp).
+        if (row.locked) navigationBoundary(); else toggleHomeRow(row.key, row.id == Id::library_tab);
+        InvalidateRect(hwnd_, nullptr, FALSE);
+        return;
+    }
+    if (row.id == Id::uninstalled) settings_.show_uninstalled = !settings_.show_uninstalled;
+    else if (row.id == Id::recent_uninstalled) settings_.recent_uninstalled = !settings_.recent_uninstalled;
+    else if (row.id == Id::merge_versions) settings_.merge_versions = !settings_.merge_versions; // buildShelves regroups.
+    else if (row.id == Id::emulation) settings_.show_emulation = !settings_.show_emulation;
+    else if (row.id == Id::show_private) {
+        // The split into public and private games comes from the scan: onLibrary applies the setting
+        // to the fresh snapshot of the same account and keeps this screen.
+        settings_.show_private = !settings_.show_private;
+        steam_rescan_->request();
+    }
+    else if (row.id == Id::show_categories) {
+        settings_.show_categories = !settings_.show_categories;
+        category_rail_focus_ = false;
+        closeCategoryMenu(); category_menu_progress_ = 0;
+        settingsChanged(); audio_.context(); return;
+    }
+    else if (row.id == Id::shelves_posters) {
+        settings_.shelves_posters = !settings_.shelves_posters;
+        if (!settings_.shelves_posters) settings_.shelves_steam = false; // Wygląd Steam is a poster look.
+        prefetchPosters();
+        settingsChanged(); audio_.context(); return;
+    }
+    else if (row.id == Id::shelves_steam) {
+        settings_.shelves_steam = !settings_.shelves_steam;
+        if (settings_.shelves_steam) settings_.shelves_posters = true;
+        rebuildCards(); // The first tile swaps its poster for the wide capsule (and back).
+        prefetchPosters();
+        settingsChanged(); audio_.context(); return;
+    }
+    else if (row.id == Id::xmb_icons_only) {
+        settings_.xmb_icons_only = !settings_.xmb_icons_only;
+        settingsChanged(); audio_.context(); return;
+    }
+    else if (row.id == Id::xmb_platform_badge || row.id == Id::xmb_title_glow || row.id == Id::metro_title_corner) {
+        auto& value = row.id == Id::xmb_platform_badge ? settings_.xmb_platform_badge :
+                      row.id == Id::xmb_title_glow ? settings_.xmb_title_glow : settings_.metro_title_corner;
+        value = !value;
+        settingsChanged(); audio_.context(); return;
+    }
+    else if (row.id == Id::xmb_posters || row.id == Id::xmb_landscape) {
+        if (row.id == Id::xmb_posters) {
+            settings_.xmb_posters = !settings_.xmb_posters;
+            if (settings_.xmb_posters) settings_.xmb_landscape = false;
+        } else {
+            settings_.xmb_landscape = !settings_.xmb_landscape;
+            if (settings_.xmb_landscape) settings_.xmb_posters = false;
+        }
+        xmb_slots_ = ~uint64_t{0};
+        if (xmbActive()) rebuildXmb(false, true);
+        prefetchPosters();
+        settingsChanged(); audio_.context(); return;
+    }
+    else if (row.id == Id::xmb_recent_icon || row.id == Id::xmb_favorites_icon) {
+        auto& value = row.id == Id::xmb_recent_icon ? settings_.xmb_recent_icon : settings_.xmb_favorites_icon;
+        value = !value;
+        xmb_slots_ = ~uint64_t{0};
+        settingsChanged(true);
+        if (xmbActive()) rebuildXmb(false, true);
+        audio_.context(); return;
+    }
+    else if (row.id == Id::quick_resume) {
+        settings_.quick_resume = !settings_.quick_resume;
+        // Without the feature there is no menu to resume from: never leave a game suspended.
+        if (!settings_.quick_resume) resumeFrozenGames();
+    } else if (row.id == Id::guide_menu) settings_.guide_menu = !settings_.guide_menu;
+    else if (row.id == Id::guide_overlay) {
+        settings_.guide_overlay = !settings_.guide_overlay;
+        if (settings_.guide_overlay) settings_.guide_menu = true;
+    }
+    else if (row.id == Id::guide_open_widgets) settings_.guide_open_widgets = !settings_.guide_open_widgets;
+    else if (row.id == Id::game_fps) settings_.game_fps = !settings_.game_fps;
+    else if (row.id == Id::game_fps_low) settings_.game_fps_low = !settings_.game_fps_low;
+    else if (row.id == Id::steam_controller) {
+        settings_.steam_controller = !settings_.steam_controller;
+        controller_input_.steamController(settings_.steam_controller);
+    }
+    else if (row.id == Id::focus_spring) {
+        settings_.focus_spring = !settings_.focus_spring;
+        settingsChanged(); audio_.context(); return; // Visual only: no shelf rebuild.
+    }
+    else if (row.id == Id::shelves_hero_facts) {
+        settings_.shelves_hero_facts = !settings_.shelves_hero_facts;
+        settingsChanged(); audio_.context(); return; // Visual only: no shelf rebuild.
+    }
+    else if (row.id == Id::steam_silent_launch || row.id == Id::steam_account_switch || row.id == Id::steam_install_dialog ||
+             row.id == Id::hide_while_playing || row.id == Id::close_to_tray || row.id == Id::steam_hide_launch_window || row.id == Id::gog_comet) {
+        auto& flag = row.id == Id::steam_silent_launch ? settings_.steam_silent_launch :
+                     row.id == Id::close_to_tray ? settings_.close_to_tray : // The icon comes or goes at the next tick (tray.cpp).
+                     row.id == Id::gog_comet ? settings_.gog_comet :
+                     row.id == Id::steam_hide_launch_window ? settings_.steam_hide_launch_window :
+                     row.id == Id::steam_account_switch ? settings_.steam_account_switch :
+                     row.id == Id::hide_while_playing ? settings_.hide_while_playing : settings_.steam_install_dialog;
+        flag = !flag;
+        settingsChanged(); audio_.context(); return; // Read at the next launch or install: no shelf rebuild.
+    }
+    else if (row.id == Id::flix_category_all) settings_.flix_category_all = !settings_.flix_category_all; // Rebuild: the rows change.
+    else if (row.id == Id::shelves_category_all) settings_.shelves_category_all = !settings_.shelves_category_all; // Rebuild: the shelves change.
+    else if (row.id == Id::toast_sound) { // Powiadomienia: heard once switched on.
+        settings_.toast_sound = settings_.toast_sound ? 0 : 1;
+        requestSound(SoundCue::toast, settings_.toast_sound, true);
+        settingsChanged(); return;
+    }
+    else if (row.id == Id::ui_muted || row.id == Id::ui_sound_moves || row.id == Id::ui_sound_menus || row.id == Id::ui_sound_launch) {
+        auto& flag = row.id == Id::ui_muted ? settings_.ui_muted : row.id == Id::ui_sound_moves ? settings_.ui_sound_moves :
+                     row.id == Id::ui_sound_menus ? settings_.ui_sound_menus : settings_.ui_sound_launch;
+        flag = !flag;
+        settingsChanged(); // applyUiSounds: switched on, its sound is heard at once.
+        if (row.id == Id::ui_sound_moves) audio_.navigate();
+        else if (row.id == Id::ui_sound_launch) audio_.launch();
+        else audio_.context();
+        return;
+    }
+    else if (row.id == Id::panel_borders) {
+        settings_.panel_borders = !settings_.panel_borders;
+        settingsChanged(); audio_.context(); return; // Visual only: no shelf rebuild.
+    }
+    else if (row.id == Id::sidebar_store || row.id == Id::sidebar_platforms || row.id == Id::sidebar_studios) {
+        auto& value = row.id == Id::sidebar_store ? settings_.desktop_sidebar_store :
+                      row.id == Id::sidebar_platforms ? settings_.desktop_sidebar_platforms : settings_.desktop_sidebar_studios;
+        value = !value;
+        buildDesktopSidebar();
+        settingsChanged(); audio_.context(); return;
+    }
+    else if (row.id == Id::desktop_platform_badges || row.id == Id::desktop_gray_uninstalled || row.id == Id::desktop_poster_glow) {
+        auto& value = row.id == Id::desktop_platform_badges ? settings_.desktop_platform_badges :
+                      row.id == Id::desktop_poster_glow ? settings_.desktop_poster_glow : settings_.desktop_gray_uninstalled;
+        value = !value;
+        settingsChanged(); audio_.context(); return; // Visual only: the posters redraw.
+    }
+    else if (row.id == Id::crt) { // Dostosuj wygląd → Inne: Tryb TV's CRT filter.
+        settings_.crt = !settings_.crt;
+        settingsChanged(); audio_.context(); return;
+    }
+    else if (row.id == Id::pad_cursor) {
+        settings_.pad_cursor = !settings_.pad_cursor;
+        if (!settings_.pad_cursor) padCursorOff();
+    }
+    else if (row.id == Id::launch_tv_mode) {
+        settings_.launch_tv_mode = !settings_.launch_tv_mode;
+        settingsChanged(); audio_.context(); return; // Read at the next start; the mode now stays.
+    }
+    else if (row.id == Id::details_media) {
+        settings_.details_media = !settings_.details_media;
+        settingsChanged(); audio_.context(); return;
+    }
+    else if (row.id == Id::handheld_mode) {
+        settings_.handheld_mode = !settings_.handheld_mode;
+        settingsChanged(true); audio_.context(); // Home rebuilt: Metro's start page has its own shape there.
+        buildSettingsRows(); InvalidateRect(hwnd_, nullptr, FALSE); // The whole of Tryb TV redraws at the new size.
+        return;
+    }
+    else if (row.id == Id::screen_transitions) {
+        settings_.screen_transitions = !settings_.screen_transitions;
+        if (!settings_.screen_transitions) screen_transition_ = 1.0f;
+        settingsChanged(); audio_.context(); return; // Visual only: no shelf rebuild.
+    }
+    else if (row.id == Id::glow_pulse) {
+        settings_.glow_pulse = !settings_.glow_pulse;
+        if (settings_.glow_pulse) settings_.glow_trace = false;
+        settingsChanged(); audio_.context(); return; // Visual only: no shelf rebuild.
+    }
+    else if (row.id == Id::glow_trace) {
+        settings_.glow_trace = !settings_.glow_trace;
+        if (settings_.glow_trace) settings_.glow_pulse = false;
+        settingsChanged(); audio_.context(); return; // Visual only: no shelf rebuild.
+    }
+    else if (row.id == Id::cover_art_glow) {
+        settings_.cover_art_glow = !settings_.cover_art_glow;
+        settingsChanged(); audio_.context(); return; // Visual only: no shelf rebuild.
+    }
+    else if (row.id == Id::metro_3d) {
+        settings_.metro_3d = !settings_.metro_3d;
+        settingsChanged(); audio_.context(); return; // Visual only: the tiles ease to their new targets.
+    }
+    else if (row.id == Id::metro_category_tabs || row.id == Id::flix_category_tabs || row.id == Id::psfive_category_tabs) {
+        auto& value = row.id == Id::metro_category_tabs ? settings_.metro_category_tabs :
+                      row.id == Id::flix_category_tabs ? settings_.flix_category_tabs : settings_.psfive_category_tabs;
+        value = !value;
+        settingsChanged(); audio_.context(); return; // Visual only: the strip or Metro's tabs at the top.
+    }
+    else if (row.id == Id::psfive_clock) {
+        settings_.psfive_clock = !settings_.psfive_clock;
+        settingsChanged(); audio_.context(); return; // Visual only: the icons take the clock's place.
+    }
+    else if (row.id == Id::psfive_summary) {
+        settings_.psfive_summary = !settings_.psfive_summary;
+        settingsChanged(); audio_.context(); return; // Visual only: the logo makes room for it or comes back down.
+    }
+    else if (row.id == Id::steam_trailers || row.id == Id::emulation_rom_art) {
+        auto& flag = row.id == Id::steam_trailers ? settings_.steam_trailers : settings_.emulation_rom_art;
+        flag = !flag;
+        if (row.id == Id::steam_trailers && settings_.steam_trailers && settings_.game_music) {
+            settings_.game_music = false;
+            cancelGameMusicPrefetch();
+            stopGameMusic(false);
+            game_music_key_.clear();
+            audio_.suppressMusic(false);
+        }
+        jobs_->rom_art = settings_.emulation_rom_art; // Artwork loaded from now on; F5 reloads a game.
+        settingsChanged(); audio_.context(); return;
+    }
+    else if (row.id == Id::emulation_names) {
+        settings_.emulation_names = !settings_.emulation_names;
+        applyEmulationNames(); // Shelves rebuilt with the chosen names.
+        settingsChanged(); audio_.context(); return;
+    }
+    else if (row.id == Id::game_videos) {
+        settings_.game_videos = !settings_.game_videos;
+        if (settings_.game_videos && settings_.game_music) {
+            settings_.game_music = false;
+            cancelGameMusicPrefetch();
+            stopGameMusic(false);
+            game_music_key_.clear();
+            audio_.suppressMusic(false);
+        }
+        settingsChanged(); audio_.context(); return; // tickVideo stops or starts on its next frame.
+    }
+    else if (row.id == Id::console_colors) {
+        settings_.console_colors = !settings_.console_colors;
+        settingsChanged(); audio_.context(); return; // Visual only: no shelf rebuild.
+    }
+    else if (row.id == Id::screensaver) settings_.screensaver = !settings_.screensaver; // Shelves rebuild: poster prefetch.
+    else if (row.id == Id::input_hints) {
+        settings_.input_hints = !settings_.input_hints;
+        settingsChanged(); audio_.context(); return; // Visual only.
+    }
+    else if (row.id == Id::glance) {
+        settings_.glance = !settings_.glance;
+        if (!settings_.glance) { glance_cancel_->store(true); glance_pending_ = false; }
+        settingsChanged(homeWidgets() == home_widgets::Placement::tiles); audio_.context(); return;
+    }
+    else if (row.id == Id::tarot) {
+        settings_.tarot = !settings_.tarot;
+        if (!settings_.tarot) closeTarot();
+        settingsChanged(); audio_.context(); return; // The desktop top bar reads it on its next frame.
+    }
+    else if (row.id == Id::store_hub) {
+        settings_.store_hub = !settings_.store_hub;
+        store_tab_ = 0;
+        settingsChanged(); audio_.context(); return;
+    }
+    else if (row.id == Id::update_check) {
+        settings_.update_check = !settings_.update_check;
+        if (settings_.update_check) checkForUpdate(true);
+        settingsChanged(); audio_.context(); return;
+    }
+    else if (row.id == Id::low_memory) {
+        settings_.low_memory = !settings_.low_memory;
+        applyLowMemory(); // Takes effect for artwork decoded from now on (src/app/memory.cpp).
+        settingsChanged(); audio_.context(); return;
+    }
+    else if (row.id == Id::background_yield) {
+        settings_.background_yield = !settings_.background_yield;
+        settingsChanged(); audio_.context(); return;
+    }
+    else if (row.id == Id::texture_compression) {
+        settings_.texture_compression = !settings_.texture_compression;
+        applyLowMemory();
+        settingsChanged(); audio_.context(); return;
+    }
+    else if (row.id == Id::pcgw_enabled) {
+        settings_.pcgw_enabled = !settings_.pcgw_enabled;
+        settingsChanged(); audio_.context();
+        if (settingsOpen()) buildSettingsRows();
+        InvalidateRect(hwnd_, nullptr, FALSE);
+        return;
+    }
+    else if (row.id == Id::pcgw_badges) {
+        settings_.pcgw_badges = !settings_.pcgw_badges;
+        settingsChanged(); audio_.context();
+        if (settingsOpen()) buildSettingsRows();
+        InvalidateRect(hwnd_, nullptr, FALSE);
+        return;
+    }
+    else if (row.id == Id::sunshine_enabled) {
+        settings_.sunshine_enabled = !settings_.sunshine_enabled;
+        settingsChanged(); audio_.context();
+        sunshineSyncLauncherShortcut(settings_.sunshine_enabled);
+        if (settingsOpen()) buildSettingsRows();
+        return;
+    }
+    else if (row.id == Id::sunshine_url) {
+        settingsTextRow(settings_.sunshine_url.empty() ? L"https://127.0.0.1:47990" : settings_.sunshine_url, [this](const std::wstring& value) {
+            if (value.size() > 256) return false;
+            settings_.sunshine_url = value;
+            return true;
+        }, false);
+        return;
+    }
+    else if (row.id == Id::sunshine_user) {
+        settingsTextRow(settings_.sunshine_user, [this](const std::wstring& value) {
+            if (value.size() > 128) return false;
+            settings_.sunshine_user = value;
+            return true;
+        }, false);
+        return;
+    }
+    else return;
+    settingsChanged(true);
+    audio_.context();
+    InvalidateRect(hwnd_, nullptr, FALSE);
+}
+
+namespace {
+std::filesystem::path currentLauncherExe() {
+#ifdef _WIN32
+    wchar_t buf[MAX_PATH * 4]{};
+    const DWORD len = GetModuleFileNameW(nullptr, buf, static_cast<DWORD>(std::size(buf)));
+    return len ? std::filesystem::path(buf, buf + len) : std::filesystem::path{};
+#else
+    std::error_code ec;
+    const auto p = std::filesystem::read_symlink("/proc/self/exe", ec);
+    return ec ? std::filesystem::path{} : p;
+#endif
+}
+} // namespace
+
+void Launcher::sunshineSyncLauncherShortcut(bool add) {
+    const std::wstring url = settings_.sunshine_url.empty() ? L"https://127.0.0.1:47990" : settings_.sunshine_url;
+    const std::string user = text_encoding::utf8Lenient(settings_.sunshine_user);
+    const std::string pass = text_encoding::utf8Lenient(userSecret(L"SUNSHINE_PASSWORD", L"sunshine_password.txt"));
+    if (user.empty() || pass.empty()) {
+        if (add) {
+            sunshine_status_ = tr(L"Uzupełnij użytkownika i hasło Sunshine / Apollo, aby dodać skrót Launchme.");
+            showNotification(NotificationKind::error, L"Sunshine / Apollo", sunshine_status_);
+        }
+        return;
+    }
+    const auto exe = currentLauncherExe();
+    std::vector<sunshine::AppEntry> desired;
+    std::set<std::wstring> managed{L"Launchme"};
+    if (add && !exe.empty()) {
+        sunshine::AppEntry entry;
+        entry.id = "launchme:tv";
+        entry.name = L"Launchme";
+        entry.cmd = L"\"" + exe.wstring() + L"\"";
+        entry.working_dir = exe.parent_path().wstring();
+        desired.push_back(std::move(entry));
+    }
+    sunshine_syncing_ = true;
+    sunshine_status_ = tr(L"Łączenie z hostem…");
+    if (settingsOpen()) buildSettingsRows();
+    auto post = uiPost();
+    work_.start([post, alive = alive_, url, user, pass, desired = std::move(desired), managed = std::move(managed), add] {
+        if (!alive->load()) return;
+        const auto session = sunshine::connect(url, {user, pass});
+        if (!session.ok()) {
+            const std::wstring msg = text_encoding::wideLenient(session.error.empty() ? "Connection failed" : session.error);
+            post([msg](Launcher& self) {
+                self.sunshine_syncing_ = false;
+                self.sunshine_status_ = msg;
+                self.showNotification(NotificationKind::error, L"Sunshine / Apollo", msg);
+                if (self.settingsOpen()) self.buildSettingsRows();
+            });
+            return;
+        }
+        const auto existing = sunshine::listApps(session);
+        if (!existing) {
+            post([](Launcher& self) {
+                self.sunshine_syncing_ = false;
+                self.sunshine_status_ = tr(L"Nie udało się odczytać listy aplikacji z hosta.");
+                self.showNotification(NotificationKind::error, L"Sunshine / Apollo", self.sunshine_status_);
+                if (self.settingsOpen()) self.buildSettingsRows();
+            });
+            return;
+        }
+        const auto plan = sunshine::buildSyncPlan(*existing, desired, managed);
+        std::string err;
+        sunshine::applySyncPlan(session, plan, nullptr, &err);
+        const std::wstring kind = session.kind == sunshine::HostKind::apollo ? L"Apollo" : L"Sunshine";
+        post([kind, err, add](Launcher& self) {
+            self.sunshine_syncing_ = false;
+            if (!err.empty()) {
+                self.sunshine_status_ = text_encoding::wideLenient(err);
+                self.showNotification(NotificationKind::error, kind, self.sunshine_status_);
+            } else {
+                self.sunshine_status_ = kind + L": " + std::wstring(add ? tr(L"dodano skrót Launchme.") : tr(L"usunięto skrót Launchme."));
+                self.showNotification(NotificationKind::download, kind, self.sunshine_status_);
+            }
+            if (self.settingsOpen()) self.buildSettingsRows();
+        });
+    });
+}
+
+void Launcher::sunshineSyncGameShortcut(const Game& game, bool add) {
+    const std::wstring url = settings_.sunshine_url.empty() ? L"https://127.0.0.1:47990" : settings_.sunshine_url;
+    const std::string user = text_encoding::utf8Lenient(settings_.sunshine_user);
+    const std::string pass = text_encoding::utf8Lenient(userSecret(L"SUNSHINE_PASSWORD", L"sunshine_password.txt"));
+    if (user.empty() || pass.empty()) {
+        showNotification(NotificationKind::error, L"Sunshine / Apollo", tr(L"Podaj użytkownika i hasło Sunshine / Apollo przed synchronizacją."));
+        return;
+    }
+    std::vector<sunshine::AppEntry> desired;
+    std::set<std::wstring> managed{game.name};
+    if (add) {
+        std::wstring cmd;
+        if (!game.executable.empty()) cmd = L"\"" + game.executable.wstring() + L"\"";
+        else if (!game.play_action.target.empty()) cmd = game.play_action.target;
+        if (cmd.empty()) return;
+        if (!game.play_action.arguments.empty()) cmd += L" " + game.play_action.arguments;
+        sunshine::AppEntry entry;
+        entry.id = gameKey(game);
+        entry.name = game.name;
+        entry.cmd = std::move(cmd);
+        entry.working_dir = !game.install_directory.empty() ? game.install_directory.wstring()
+                          : !game.executable.empty() ? game.executable.parent_path().wstring() : std::wstring{};
+        desired.push_back(std::move(entry));
+    }
+    const std::wstring title = game.name;
+    auto post = uiPost();
+    work_.start([post, alive = alive_, url, user, pass, desired = std::move(desired), managed = std::move(managed), title, add] {
+        if (!alive->load()) return;
+        const auto session = sunshine::connect(url, {user, pass});
+        if (!session.ok()) {
+            const std::wstring msg = text_encoding::wideLenient(session.error.empty() ? "Connection failed" : session.error);
+            post([msg](Launcher& self) { self.showNotification(NotificationKind::error, L"Sunshine / Apollo", msg); });
+            return;
+        }
+        const auto existing = sunshine::listApps(session);
+        if (!existing) {
+            post([](Launcher& self) {
+                self.showNotification(NotificationKind::error, L"Sunshine / Apollo", tr(L"Nie udało się odczytać listy aplikacji z hosta."));
+            });
+            return;
+        }
+        const auto plan = sunshine::buildSyncPlan(*existing, desired, managed);
+        std::string err;
+        sunshine::applySyncPlan(session, plan, nullptr, &err);
+        const std::wstring kind = session.kind == sunshine::HostKind::apollo ? L"Apollo" : L"Sunshine";
+        post([kind, err, title, add](Launcher& self) {
+            if (!err.empty()) self.showNotification(NotificationKind::error, kind, text_encoding::wideLenient(err));
+            else self.showNotification(NotificationKind::download, kind,
+                                       title + L" · " + std::wstring(add ? tr(L"dodano skrót") : tr(L"usunięto skrót")));
+        });
+    });
+}
+

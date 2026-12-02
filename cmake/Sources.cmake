@@ -3,7 +3,7 @@
 # Source groups reused by tools and tests.
 set(LAUNCHME_PC_SCAN_SOURCES src/library/pc_platforms.cpp src/library/multimc.cpp src/library/battlenet.cpp src/library/ubisoft.cpp
     src/library/store_adapter.cpp src/library/steam.cpp src/library/visibility.cpp src/net/json.cpp)
-set(LAUNCHME_WEB_SOURCES src/net/http.cpp src/net/json.cpp src/platform/user_config.cpp)
+set(LAUNCHME_WEB_SOURCES src/net/http.cpp src/net/json.cpp src/platform/user_config.cpp src/platform/user_config_save.cpp)
 set(LAUNCHME_COVER_SOURCES src/artwork/cover_cache.cpp src/artwork/battlenet_art.cpp src/artwork/gog_art.cpp src/artwork/steamgriddb_search.cpp src/artwork/image_compact.cpp src/artwork/download_art.cpp)
 set(LAUNCHME_GOG_INSTALL_SOURCES src/store/gog_install.cpp src/store/gog_install_native.cpp src/net/http_download.cpp)
 set(LAUNCHME_EPIC_SOURCES src/store/epic_api.cpp src/store/epic_vault.cpp src/store/epic_service.cpp src/store/epic_legendary.cpp)
@@ -54,7 +54,9 @@ set(LAUNCHME_APP_SOURCES
     src/app/hud_menu.cpp
     src/app/focus_motion.cpp
     src/app/settings.cpp
+    src/app/settings_actions.cpp
     src/app/settings_rows.cpp
+    src/app/settings_rows_appearance.cpp
     src/app/settings_devices.cpp
     src/app/settings_text.cpp
     src/app/settings_search.cpp
@@ -69,6 +71,7 @@ set(LAUNCHME_APP_SOURCES
     src/app/compat_activate.cpp
     src/app/ratings.cpp
     src/app/game_video.cpp
+    src/app/game_music.cpp
     src/app/memory.cpp
     src/app/screenscraper_ui.cpp
     src/app/identify.cpp
@@ -99,6 +102,8 @@ set(LAUNCHME_APP_SOURCES
     src/app/home_rows.cpp
     src/app/tarot.cpp
     src/app/transfer.cpp
+    src/app/storage.cpp
+    src/app/notifications.cpp
     src/app/game_case.cpp
     src/app/game_manual.cpp
     src/app/profile.cpp
@@ -168,6 +173,9 @@ set(LAUNCHME_APP_SOURCES
     src/net/glance.cpp
     src/net/promos.cpp
     src/net/protondb.cpp
+    src/net/pcgamingwiki.cpp
+    src/net/compat_intel.cpp
+    src/net/sunshine.cpp
     src/net/steam_upcoming.cpp
     src/net/companion.cpp
     src/net/companion_prompt.cpp
@@ -265,10 +273,13 @@ set(LAUNCHME_APP_SOURCES
     src/app/quick_resume.cpp
     src/app/recent_searches.cpp
     src/store/game_details.cpp
+    src/store/itch.cpp
     src/store/nintendo_trailer.cpp
     src/store/steam_trailer.cpp
+    src/store/game_music.cpp
     src/store/steam_app_match.cpp
     src/ui/renderer.cpp
+    src/ui/renderer_images.cpp
     src/ui/crt_renderer.cpp
     src/ui/crt_filter.cpp
     src/ui/renderer_resources.cpp
@@ -301,6 +312,7 @@ set(LAUNCHME_APP_SOURCES
     src/ui/device_renderer.cpp
     src/ui/audio_renderer.cpp
     src/ui/notification_renderer.cpp
+    src/ui/notification_center_renderer.cpp
     src/ui/controller_art.cpp
     src/ui/crop_renderer.cpp
     src/ui/gog_install_renderer.cpp
@@ -373,6 +385,7 @@ set(LAUNCHME_APP_SOURCES
     src/library/organization.cpp
     src/library/steam_sync_state.cpp
     src/library/versions.cpp
+    src/library/storage.cpp
     src/library/owned_games.cpp
     src/library/steam_owned.cpp
     src/library/steam_accounts.cpp
@@ -380,6 +393,11 @@ set(LAUNCHME_APP_SOURCES
     src/library/screenshots.cpp
     src/library/ludusavi.cpp
     src/library/emulation_scan.cpp
+    src/library/emulation_bios.cpp
+    src/library/disc_identity.cpp
+    src/library/setup_installer.cpp
+    src/library/xbox_runtime.cpp
+    src/platform/linux_sandbox.cpp
     src/library/emulators.cpp
     src/library/esde_gamelist.cpp
     src/library/screenscraper_config.cpp
@@ -414,6 +432,7 @@ set(LAUNCHME_APP_SOURCES
     src/platform/device_service.cpp
     src/platform/device_service_windows.cpp
     src/platform/user_config.cpp
+    src/platform/user_config_save.cpp
     src/platform/theme_preset.cpp
     src/app/theme_studio.cpp
     src/ui/theme_studio_renderer.cpp
@@ -430,6 +449,7 @@ set(LAUNCHME_APP_SOURCES
     src/platform/launch.cpp
     src/platform/hdr_display.cpp
     src/library/game_log.cpp
+    src/library/launch_diagnosis.cpp
     src/platform/helper_process.cpp
     src/platform/file_dialog.cpp
     src/platform/file_listing.cpp

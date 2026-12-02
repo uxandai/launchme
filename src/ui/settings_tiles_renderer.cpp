@@ -236,6 +236,12 @@ void Renderer::drawSettingsIcon(int category, float cx, float cy, D2D1_COLOR_F i
         line(cx + 11, cy - 9, cx + 11, cy + 5, ink, 1.7f); line(cx + 11, cy + 5, cx + 5, cy + 5, ink, 1.7f);
         break;
 #endif
+    case Category::storage: // A drive/SSD: rounded chassis, slot line and activity LED.
+        rounded(-11, -8, 11, 8, 3);
+        line(cx - 11, cy + 2, cx + 11, cy + 2, ink, 1.5f);
+        target_->FillEllipse(D2D1::Ellipse(D2D1::Point2F(cx + 6.5f, cy + 5.0f), 1.4f, 1.4f), solid_.Get());
+        line(cx - 7, cy - 3, cx + 3, cy - 3, ink, 1.5f);
+        break;
     case Category::system: // A cog.
         target_->DrawEllipse(D2D1::Ellipse(D2D1::Point2F(cx, cy), 7, 7), solid_.Get(), 1.7f);
         target_->DrawEllipse(D2D1::Ellipse(D2D1::Point2F(cx, cy), 2.6f, 2.6f), solid_.Get(), 1.5f);

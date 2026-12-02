@@ -339,6 +339,10 @@ LRESULT CALLBACK windowProc(HWND hwnd, UINT message, WPARAM wparam, LPARAM lpara
                      !(GetKeyState(VK_MENU) & 0x8000) && app->companionAvailable()) app->openCompanion();
             else if (wparam == 'T' && !(lparam & (1LL << 30)) && !(GetKeyState(VK_CONTROL) & 0x8000) &&
                      !(GetKeyState(VK_MENU) & 0x8000) && app->tarotAvailable()) app->openTarot();
+            else if (wparam == 'N' && !(lparam & (1LL << 30)) && !(GetKeyState(VK_CONTROL) & 0x8000) &&
+                     !(GetKeyState(VK_MENU) & 0x8000) && !app->desktopMode() && app->topModal() == Launcher::Modal::none &&
+                     !app->searching() && !app->editingSecret() && !app->editingArtworkSearch() && !app->companionOpen())
+                app->toggleNotificationCenter();
             else if ((app->editingSecret() || app->editingArtworkSearch()) && wparam == 'V' && (GetKeyState(VK_CONTROL) & 0x8000)) app->pasteSecret();
             else if ((app->editingSecret() || app->editingArtworkSearch()) && wparam == 'A' && (GetKeyState(VK_CONTROL) & 0x8000)) app->selectSecret();
             else if (app->editingArtworkSearch() && wparam == VK_DELETE) app->clearArtworkQuery(); // Delete = "Wyczyść".
@@ -470,6 +474,7 @@ LRESULT CALLBACK windowProc(HWND hwnd, UINT message, WPARAM wparam, LPARAM lpara
             else if (app->companionOpen() && !app->friendsOpen() && modal == Launcher::Modal::none) app->companionWheel(raw);
             else if (app->screenshotsOpen() && !app->friendsOpen() && !app->desktopMode() && modal == Launcher::Modal::none) app->screenshotsWheel(raw > 0 ? -1 : 1);
             else if (modal == Launcher::Modal::tarot) {} // Nothing to scroll.
+            else if (modal == Launcher::Modal::notifications) app->notificationsScroll(-static_cast<float>(raw) / WHEEL_DELTA * 84.0f);
             else if (modal == Launcher::Modal::profile) app->profileScroll(-static_cast<float>(raw) / WHEEL_DELTA * 96.0f); // Smooth, as a page.
             else if (modal == Launcher::Modal::aurelia) app->aureliaScroll(raw > 0 ? -2 : 2);
             else if (modal == Launcher::Modal::theme_studio) app->themeStudioWheel(-static_cast<float>(raw) / WHEEL_DELTA * 90.0f);

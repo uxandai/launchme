@@ -1,5 +1,9 @@
 // PC settings: one store row on the overview; its account/library actions behind the cog.
 #include "launcher.hpp"
+#include "../net/json.hpp"
+#include "../platform/atomic_file.hpp"
+#include "../platform/file_io.hpp"
+#include "../platform/text_encoding.hpp"
 #include "../platform/unix_time.hpp"
 #include <algorithm>
 
@@ -42,6 +46,13 @@ void Launcher::pcSettingsRows() {
         if (source == GameSource::epic)
             return epic_state_.state == epic::State::disconnected && epic_state_.failure == epic::Failure::none ? std::wstring(tr(L"Konto niepołączone")) : epic::statusText(epic_state_);
         if (source == GameSource::amazon) return amazon::statusText(amazon_state_);
+        if (source == GameSource::itch) {
+            if (itch_syncing_) return std::wstring(tr(L"Synchronizacja…"));
+            if (!itch_status_.empty()) return itch_status_;
+            const bool has_key = !userSecret(L"ITCH_API_KEY", L"itch_api_key.txt").empty();
+            if (!has_key) return std::wstring(tr(L"Konto niepołączone"));
+            return tr(L"Biblioteka: ") + std::to_wstring(itch_library_.size());
+        }
         if (source == GameSource::xbox && (xbox_state_.state != xbox_account::State::disconnected || xbox_state_.failure != xbox_account::Failure::none))
             return xbox_account::statusText(xbox_state_);
         if (source == GameSource::ea) return ea_import_.busy ? std::wstring(tr(L"Importowanie…")) : ea_import_.awaiting ?
@@ -198,6 +209,25 @@ void Launcher::pcSettingsRows() {
         add({Id::pc_excluded, Control::action, tr(L"Wykluczone gry"),
             tr(L"Niewidoczne także w wyszukiwaniu i pod Ctrl+H.") + std::wstring(L" · ") + std::to_wstring(excluded), tr(L"Zarządzaj")});
         if (connected) add({Id::amazon_logout, Control::action, tr(L"Połączenie konta"), tr(L"Usuń lokalną sesję i bibliotekę kontową."), tr(L"Wyloguj")});
+        return;
+    }
+    if (source == GameSource::itch) {
+        const bool has_key = !userSecret(L"ITCH_API_KEY", L"itch_api_key.txt").empty();
+        add({Id::itch_key, Control::secret, tr(L"Klucz API itch.io"),
+            tr(L"Z itch.io → Settings → API keys (lub zmienna ITCH_API_KEY). Zapisywany lokalnie w postaci zaszyfrowanej."),
+            has_key ? std::wstring(tr(L"Zapisane")) : std::wstring(tr(L"Brak"))});
+        add({Id::itch_refresh, Control::action, tr(L"Biblioteka"),
+            itch_syncing_ ? std::wstring(tr(L"Synchronizacja z itch.io…"))
+                          : (!itch_status_.empty() ? itch_status_
+                                                   : (tr(L"Gry konta: ") + std::to_wstring(itch_library_.size()))),
+            tr(L"Odśwież")});
+        const auto prefix = std::string(sourceSlug(source)) + ':';
+        const auto excluded = std::count_if(library_state_.excluded_games.begin(), library_state_.excluded_games.end(),
+            [&](const auto& entry) { return entry.first.starts_with(prefix); });
+        add({Id::pc_excluded, Control::action, tr(L"Wykluczone gry"),
+            tr(L"Niewidoczne także w wyszukiwaniu i pod Ctrl+H.") + std::wstring(L" · ") + std::to_wstring(excluded), tr(L"Zarządzaj")});
+        if (has_key || !itch_library_.empty())
+            add({Id::itch_logout, Control::action, tr(L"Połączenie konta"), tr(L"Usuń klucz API i lokalną listę gier itch.io."), tr(L"Wyloguj")});
         return;
     }
     if (source == GameSource::xbox) {
@@ -404,6 +434,17 @@ bool Launcher::pcSettingsActivate(const Row& row) {
         settingsChanged(); buildSettingsRows(); audio_.context();
     }
     else if (row.id == Id::amazon_logout) amazonCommand(amazon::Command::logout);
+    else if (row.id == Id::itch_refresh) syncItchLibrary();
+    else if (row.id == Id::itch_logout) {
+        saveUserSecret(L"itch_api_key.txt", L"");
+        std::error_code ec;
+        std::filesystem::remove(userConfigDirectory() / L"cache" / L"itch_library.json", ec);
+        itch_library_.clear();
+        itch_status_.clear();
+        buildShelves();
+        if (settingsOpen()) buildSettingsRows();
+        audio_.context();
+    }
     else if (row.id == Id::ea_refresh) startWebImport(GameSource::ea);
     else if (row.id == Id::ea_remove) clearWebImport(GameSource::ea);
     else if (row.id == Id::battlenet_import) {
@@ -450,4 +491,94 @@ void Launcher::cancelPlatformSignIn(GameSource source) {
     else if (source == GameSource::amazon && signing(amazon_state_.state)) amazonCommand(amazon::Command::cancel);
     else if (source == GameSource::xbox && xboxSigning(xbox_state_.state)) xboxCommand(xbox_account::Command::cancel);
     else if ((source == GameSource::ea || source == GameSource::battlenet) && webImport(source).awaiting) cancelWebImport(source);
+}
+
+namespace {
+Game makeItchGame(const itch::OwnedGame& owned) {
+    Game g;
+    g.kind = GameKind::store;
+    g.source = GameSource::itch;
+    g.source_id = std::to_string(owned.game_id);
+    g.name = owned.title;
+    g.installed = false;
+    g.store_tall_art = text_encoding::utf8Lenient(owned.cover_url);
+    if (!owned.url.empty()) g.install_action = GameAction{owned.url, {}, {}, ActionKind::open_client};
+    return g;
+}
+} // namespace
+
+void Launcher::loadCachedItchLibrary() {
+    const auto file = userConfigDirectory() / L"cache" / L"itch_library.json";
+    const auto text = file_io::readText(file, 8u << 20);
+    if (text.empty()) return;
+    const auto root = json::parse(text);
+    if (!root || root->type != json::Value::Type::array) return;
+    itch_library_.clear();
+    for (const auto& item : root->elements) {
+        if (item.type != json::Value::Type::object) continue;
+        itch::OwnedGame owned;
+        if (const auto* id = item.get("id"); id && id->type == json::Value::Type::number) owned.game_id = static_cast<uint64_t>(id->numeric);
+        if (const auto* t = item.get("title"); t && t->type == json::Value::Type::string) owned.title = text_encoding::wideLenient(t->text);
+        if (const auto* u = item.get("url"); u && u->type == json::Value::Type::string) owned.url = text_encoding::wideLenient(u->text);
+        if (const auto* c = item.get("cover"); c && c->type == json::Value::Type::string) owned.cover_url = text_encoding::wideLenient(c->text);
+        if (owned.game_id && !owned.title.empty()) itch_library_.push_back(makeItchGame(owned));
+    }
+}
+
+void Launcher::syncItchLibrary() {
+    if (itch_syncing_) return;
+    const std::string key = text_encoding::utf8Lenient(userSecret(L"ITCH_API_KEY", L"itch_api_key.txt"));
+    if (key.empty()) {
+        itch_status_ = tr(L"Wpisz klucz API itch.io przed synchronizacją.");
+        showNotification(NotificationKind::error, L"itch.io", itch_status_);
+        if (settingsOpen()) buildSettingsRows();
+        return;
+    }
+    itch_syncing_ = true;
+    itch_status_ = tr(L"Synchronizacja z itch.io…");
+    if (settingsOpen()) buildSettingsRows();
+    const auto cache_file = userConfigDirectory() / L"cache" / L"itch_library.json";
+    auto post = uiPost();
+    work_.start([post, alive = alive_, key, cache_file] {
+        if (!alive->load()) return;
+        itch::ApiError err;
+        const auto owned = itch::fetchOwnedGames(key, err);
+        if (!alive->load()) return;
+        if (!err.ok()) {
+            const std::wstring msg = err.unauthorized ? std::wstring(tr(L"Klucz API itch.io został odrzucony (401)."))
+                                   : err.rate_limited ? std::wstring(tr(L"Limit zapytań itch.io — spróbuj za chwilę."))
+                                   : text_encoding::wideLenient(err.message.empty() ? "itch.io error" : err.message);
+            post([msg](Launcher& self) {
+                self.itch_syncing_ = false;
+                self.itch_status_ = msg;
+                self.showNotification(NotificationKind::error, L"itch.io", msg);
+                if (self.settingsOpen()) self.buildSettingsRows();
+            });
+            return;
+        }
+        auto arr = json::array();
+        std::vector<Game> games;
+        games.reserve(owned.size());
+        for (const auto& g : owned) {
+            games.push_back(makeItchGame(g));
+            auto obj = json::object();
+            obj.properties.emplace("id", json::number(static_cast<double>(g.game_id)));
+            obj.properties.emplace("title", json::string(text_encoding::utf8Lenient(g.title)));
+            obj.properties.emplace("url", json::string(text_encoding::utf8Lenient(g.url)));
+            obj.properties.emplace("cover", json::string(text_encoding::utf8Lenient(g.cover_url)));
+            arr.elements.push_back(std::move(obj));
+        }
+        std::error_code ec;
+        std::filesystem::create_directories(cache_file.parent_path(), ec);
+        atomic_file::writeDurable(cache_file, json::serialize(arr));
+        post([games = std::move(games)](Launcher& self) mutable {
+            self.itch_syncing_ = false;
+            self.itch_library_ = std::move(games);
+            self.itch_status_ = tr(L"Biblioteka: ") + std::to_wstring(self.itch_library_.size());
+            if (self.settings_.enabled_pc_sources.insert(sourceSlug(GameSource::itch)).second) self.settingsChanged(true);
+            self.buildShelves();
+            self.showNotification(NotificationKind::download, L"itch.io", self.itch_status_);
+            if (self.settingsOpen()) self.buildSettingsRows();
+        });
+    });
 }

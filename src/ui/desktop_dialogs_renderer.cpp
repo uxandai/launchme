@@ -383,7 +383,7 @@ void Renderer::drawDesktopCustomEditor() {
     if (!tabbed && ui.launchOptions()) { textLine(ui.title, content_left, y + 6, fields_right - content_left, desktop_strong_font_.Get(), palette::text()); y += 24; }
     if (!tabbed && !ui.managed.empty()) { textLine(ui.managed, content_left, y + 6, fields_right - content_left, desktop_small_font_.Get(), palette::muted()); y += 22; }
     if (ui.pills()) {
-        const float w = (fields_right - content_left - 10) * 0.5f;
+        const float w = (fields_right - content_left - 20) / 3.0f;
         const auto pill = [&](Item item, float left, wchar_t icon, const wchar_t* label) {
             const Rect r{left, y + 8, left + w, y + 44};
             desktopButton(r, 1, hover == SheetHit{Kind::action, static_cast<int>(item)} ? 1.0f : 0.0f, false, true, icon, label);
@@ -392,6 +392,7 @@ void Renderer::drawDesktopCustomEditor() {
         };
         pill(Item::pick_file, content_left, glyph::folder_open, tr(L"Wskaż plik"));
         pill(Item::pick_folder, content_left + w + 10, glyph::folder_open, tr(L"Wskaż folder"));
+        pill(Item::pick_installer, content_left + (w + 10) * 2.0f, glyph::download, tr(L"Uruchom instalator"));
         y += pills;
     }
     if (ui.general()) {
@@ -678,9 +679,14 @@ void Renderer::drawDesktopCustomEditor() {
         if (kb && ui.focus == item) desktopFocusRing(r, 8);
         desktopModalHot({Kind::action, static_cast<int>(item)}, r);
     };
-    if (ui.folderButton()) { // A folder of games or a ROM folder instead of one file.
-        const auto label = std::wstring(tr(L"Dodaj folder jako bibliotekę"));
-        button(Item::pick_folder, {content_left, by, content_left + std::max(110.0f, textAdvance(label, desktop_button_font_.Get()) + 52), by + 36}, 1, glyph::folder_open, label);
+    if (ui.folderButton()) { // A folder of games / ROM folder, plus a dedicated installer runner.
+        const auto folder_label = std::wstring(tr(L"Dodaj folder jako bibliotekę"));
+        const float folder_w = std::max(110.0f, textAdvance(folder_label, desktop_button_font_.Get()) + 52);
+        button(Item::pick_folder, {content_left, by, content_left + folder_w, by + 36}, 1, glyph::folder_open, folder_label);
+        const auto inst_label = std::wstring(tr(L"Uruchom instalator"));
+        const float inst_left = content_left + folder_w + 10.0f;
+        const float inst_w = std::max(110.0f, textAdvance(inst_label, desktop_button_font_.Get()) + 52);
+        button(Item::pick_installer, {inst_left, by, inst_left + inst_w, by + 36}, 1, glyph::download, inst_label);
     }
     button(Item::save, {p.right - 22 - 120, by, p.right - 22, by + 36}, 2, 0, ui.instantTab() ? tr(L"Gotowe") : tr(L"Zapisz"));
     if (!ui.instantTab())

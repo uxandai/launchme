@@ -152,6 +152,7 @@ inline wchar_t categoryGlyph(int category) {
     case Category::controllers: return 0xE7FC;
     case Category::plugins: return 0xEA86;
     case Category::companion: return 0xE8F2;
+    case Category::storage: return 0xEDA2; // HardDrive / SSD glyph.
     default: return 0xE770;
     }
 }
@@ -276,6 +277,14 @@ struct Layout : Sheet {
     float right() const { return contentRight() - 16; }
     Rect field(int i, float s) const { const float y = controlY(i, s); return {right() - 260, y - 17, right(), y + 17}; }
     Rect action(int i, float s) const { const float y = controlY(i, s); return {right() - 172, y - 17, right(), y + 17}; }
+    Rect actionFor(const Row& item, int i, float s) const {
+        if (settings_ui::Layout::hasDangerBadge(item)) {
+            const auto b = badge(item, i, s);
+            const float r = b.left - 8.0f;
+            return {r - 136.0f, b.top, r, b.bottom};
+        }
+        return action(i, s);
+    }
     Rect toggle(int i, float s, float right_edge) const { const float y = controlY(i, s); return {right_edge - 40, y - 11, right_edge, y + 11}; }
     Rect track(int i, float s) const { const float y = controlY(i, s); return {right() - 64 - 200, y - 10, right() - 64, y + 10}; }
     Rect cog(int i, float s) const { const float y = controlY(i, s); return {right() - 34, y - 17, right(), y + 17}; }
@@ -288,17 +297,24 @@ struct Layout : Sheet {
     float controlsLeft(const Row& item, int i, float s) const {
         switch (item.control) {
         case Control::choice: case Control::secret: case Control::text: return field(i, s).left;
-        case Control::action: case Control::count: return action(i, s).left;
+        case Control::action: return actionFor(item, i, s).left;
+        case Control::count: return action(i, s).left;
         case Control::page: case Control::fold: return action(i, s).left - 60;
         case Control::slider: return track(i, s).left - 16;
         case Control::toggle: case Control::platform: return toggleRight(item) - 40;
         default: return right() - 16;
         }
     }
-    // A row's badge (Row::badge) before its controls; a button when the row has Row::reset.
+    // A row's badge (Row::badge) before its controls, or a trailing red trash button beside action.
     static constexpr float badge_width = 96;
     Rect badge(const Row& item, int i, float s) const {
-        const float y = controlY(i, s), r = controlsLeft(item, i, s) - 14;
+        const float y = controlY(i, s);
+        if (item.badge_danger) {
+            const float r = right();
+            const float w = settings_ui::Layout::isIconBadge(item) ? 34.0f : 112.0f;
+            return {r - w, y - 17.0f, r, y + 17.0f};
+        }
+        const float r = controlsLeft(item, i, s) - 14;
         return {r - badge_width, y - 12, r, y + 12};
     }
     // Home layout previews under the row's title: a slider of layout_visible at a time, `first` its

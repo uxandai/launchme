@@ -207,7 +207,8 @@ void Renderer::drawSettings() {
     }
     if (!rows.empty() && 1.0f - solid > 0.004f && !tiled(rows[state.row()].control)) {
         const float row_top = list_top + (row_motion ? motion->row : layout.rowOffset(state.row())) - scroll;
-        const Rect highlight{left, row_top, right, row_top + (row_motion ? motion->height : layout.rowHeight(state.row()))};
+        const float row_left = left + 36.0f * static_cast<float>(rows[state.row()].indent);
+        const Rect highlight{row_left, row_top, right, row_top + (row_motion ? motion->height : layout.rowHeight(state.row()))};
         const float shown = 1.0f - solid;
         // A lighter card, no outline; the accent frame only while the row's value is being edited.
         fill(highlight, gray(1, 0.10f * shown), 16);
@@ -227,7 +228,7 @@ void Renderer::drawSettings() {
             outline(highlight, uiAccent(charge), 1.0f + 2.0f * charge, 16);
             fill({highlight.left + 16, highlight.bottom - 5, highlight.left + 16 + (highlight.right - highlight.left - 32) * charge, highlight.bottom - 2},
                  accent, 1.5f);
-        } else if (state.editing) outline(highlight, accent, 1.5f, 16);
+        } else if (state.editing && !Layout::hasDangerBadge(rows[state.row()])) outline(highlight, accent, 1.5f, 16);
     }
     for (int i = 0; i < static_cast<int>(rows.size()); ++i) {
         const auto& item = rows[i];
@@ -236,7 +237,8 @@ void Renderer::drawSettings() {
         const float y = Layout::middle(r);
         const bool selected = state.options && state.row() == i;
         const bool hovered = context_->settings_hover_row == i;
-        const bool control_focus = selected && (state.editing || item.control == Control::action);
+        const bool badge_focused = selected && state.editing && Layout::hasDangerBadge(item);
+        const bool control_focus = selected && !badge_focused && (state.editing || item.control == Control::action);
         float text_left = r.left + 24 + 36.0f * static_cast<float>(item.indent);
         // Platforms: the store's mark in a fixed-width column, so every name starts at one line.
         if (item.control == Control::platform && item.id == Id::pc_platform) {
@@ -250,6 +252,12 @@ void Renderer::drawSettings() {
             if (!drawSystemLogo(item.logo, D2D1::RectF(text_left, y - 17, text_left + 124, y + 17), 0.92f))
                 desktopBrand("retroarch", text_left + 62, y, 34, gray(0.9f));
             text_left += 144;
+        } else if (item.cover_slot >= 0) {
+            drawStorageCover(item.cover_slot, D2D1::RectF(text_left, y - 28, text_left + 56, y + 28), 10.0f);
+            text_left += 72;
+        } else if (item.icon_kind > 0) {
+            drawStorageIconBadge(item.icon_kind, D2D1::RectF(text_left, y - 24, text_left + 48, y + 24), 12.0f);
+            text_left += 64;
         }
         const int size_steps = sizeSteps(item.id);
         const bool stepped_size = size_steps > 1;
@@ -267,30 +275,58 @@ void Renderer::drawSettings() {
             drawSettingsTiles(layout, item, i, scroll, selected && 1.0f - solid > 0.004f);
             continue;
         }
-        const float controls_left = hasOptionsButton(item.id) ? r.right - 324 : layout.controlsLeft(item.control);
+        const float controls_left = hasOptionsButton(item.id) ? r.right - 324 :
+                                    (item.control == Control::action && Layout::hasDangerBadge(item)) ? layout.actionButton(i, scroll, item).left :
+                                    layout.controlsLeft(item.control);
         // What the row has room for: thin rows (DRM-free games) one line of description; a row with
         // tags (plugins) the lines fitSettingsDescriptions made room for, the tags under them; a dense
         // row without the focus its detail line; the rest ends with an ellipsis.
         const bool dense = item.dense && !selected;
         const int description_lines = layout.compact || dense ? 1 : !item.tags.empty() ? (item.lines > 2 ? item.lines - 1 : 1) : std::max(2, item.lines);
-        const float badge_room = item.badge.empty() ? 0.0f : Layout::badge_space;
+        const float badge_room = (item.badge.empty() || item.badge_danger) ? 0.0f : Layout::badge_space;
         textGroup(item.title, dense ? item.detail : item.description, text_left, y - (item.tags.empty() ? 0 : 12),
                   controls_left - (stepped_size ? 72 : 24) - badge_room - text_left, category_font_.Get(), gray(item.locked || item.faded ? 0.56f : 0.93f), body,
                   gray(dense ? 0.46f : 0.52f), description_lines);
-        // The badge: the game's own value; a button back to the default (the pad's X, Delete).
+        // The badge: the game's own value (resettable with pad X / Delete), or the trailing red trash button.
         if (!item.badge.empty()) {
-            const auto b = layout.badge(i, scroll, item.control);
+            const auto b = layout.badge(i, scroll, item);
             const bool resettable = !item.reset.empty();
             const bool badge_hover = resettable && context_->settings_hover_badge == i;
-            fill(b, uiAccent(badge_hover ? 0.32f : 0.16f), (b.bottom - b.top) * 0.5f);
-            if (badge_hover) outline(b, uiAccent(0.8f), 1.2f, (b.bottom - b.top) * 0.5f);
-            textLine((resettable ? L"\u21BA  " : L"") + item.badge, b.left + 14, y, b.right - b.left - 28, toast_sub_font_.Get(), uiAccent(0.98f),
-                     DWRITE_TEXT_ALIGNMENT_CENTER);
+            if (item.badge_danger) {
+                const bool icon_only = Layout::isIconBadge(item);
+                const bool active = badge_hover || badge_focused;
+                if (icon_only) {
+                    fill(b, D2D1::ColorF(0.92f, 0.24f, 0.26f, badge_focused ? 0.30f : badge_hover ? 0.24f : 0.11f), 11.0f);
+                    outline(b, D2D1::ColorF(0.98f, 0.38f, 0.40f, badge_focused ? 0.98f : badge_hover ? 0.80f : 0.28f),
+                            badge_focused ? 2.2f : 1.1f, 11.0f);
+                    desktopGlyph(desktop_ui::glyph::remove, (b.left + b.right) * 0.5f, y, 18.0f,
+                                 active ? D2D1::ColorF(1.0f, 0.72f, 0.72f, 1.0f) : D2D1::ColorF(0.98f, 0.42f, 0.44f, 0.95f));
+                } else {
+                    fill(b, D2D1::ColorF(0.84f, 0.18f, 0.22f, active ? 0.96f : 0.88f), 11.0f);
+                    outline(b, D2D1::ColorF(1.0f, 0.62f, 0.64f, 0.98f), badge_focused ? 2.2f : 1.4f, 11.0f);
+                    desktopGlyph(desktop_ui::glyph::remove, b.left + 20.0f, y, 16.0f, D2D1::ColorF(1.0f, 1.0f, 1.0f, 0.98f));
+                    textLine(item.badge, b.left + 36.0f, y, b.right - 12.0f - (b.left + 36.0f), toast_sub_font_.Get(),
+                             D2D1::ColorF(1.0f, 1.0f, 1.0f, 0.98f), DWRITE_TEXT_ALIGNMENT_LEADING);
+                }
+            } else {
+                fill(b, uiAccent(badge_hover ? 0.32f : 0.16f), (b.bottom - b.top) * 0.5f);
+                if (badge_hover) outline(b, uiAccent(0.8f), 1.2f, (b.bottom - b.top) * 0.5f);
+                textLine((resettable ? L"\u21BA  " : L"") + item.badge, b.left + 14, y, b.right - b.left - 28, toast_sub_font_.Get(), uiAccent(0.98f),
+                         DWRITE_TEXT_ALIGNMENT_CENTER);
+            }
         }
-        if (item.progress >= 0) { // A job's bar under the row's text (Kopia i przenoszenie).
-            const float bar_left = text_left, bar_right = controls_left - 24, bar_top = r.bottom - 15;
-            fill({bar_left, bar_top, bar_right, bar_top + 4}, gray(1, 0.10f), 2);
-            if (item.progress > 0) fill({bar_left, bar_top, bar_left + (bar_right - bar_left) * std::clamp(item.progress, 0.0f, 1.0f), bar_top + 4}, uiAccent(0.95f), 2);
+        if (item.progress >= 0) { // A job's bar or a 2-segment disk usage bar under the row's text.
+            const bool segmented = item.progress_secondary >= 0.0f;
+            const float bh = segmented ? 5.0f : 4.0f;
+            const float bar_left = text_left, bar_right = controls_left - 24, bar_top = r.bottom - (segmented ? 16.0f : 15.0f);
+            const float bw = std::max(0.0f, bar_right - bar_left);
+            fill({bar_left, bar_top, bar_right, bar_top + bh}, gray(1, 0.08f), bh * 0.5f);
+            if (item.progress > 0)
+                fill({bar_left, bar_top, bar_left + bw * std::clamp(item.progress, 0.0f, 1.0f), bar_top + bh},
+                     segmented ? gray(1, 0.24f) : uiAccent(0.95f), bh * 0.5f);
+            if (segmented && item.progress_secondary > 0)
+                fill({bar_left, bar_top, bar_left + bw * std::clamp(item.progress_secondary, 0.0f, 1.0f), bar_top + bh},
+                     uiAccent(0.92f), bh * 0.5f);
         }
         // Each further line grows the centred group by half a line downwards: the tags follow it.
         const float tag_top = y + 24 + (item.description.empty() ? 0.0f : (description_lines - 1) * typeMetrics(body).line * 0.5f);
@@ -308,8 +344,12 @@ void Renderer::drawSettings() {
         if (item.control == Control::choice || item.control == Control::secret || item.control == Control::text || item.control == Control::action) {
             if (item.control == Control::action) {
                 if (item.locked && item.value.empty()) continue; // Information only (a status line): no button.
-                const auto action = layout.actionButton(i, scroll);
-                const auto ink = button(action, control_focus, hovered, !item.locked);
+                const auto action = layout.actionButton(i, scroll, item);
+                if (item.id == Id::storage_game) {
+                    textLine(item.value, action.left - 32, y, action.right - (action.left - 32) - 8, category_font_.Get(), gray(0.86f), DWRITE_TEXT_ALIGNMENT_TRAILING);
+                    continue;
+                }
+                const auto ink = button(action, control_focus, hovered && !badge_focused, !item.locked);
                 centered(item.value.empty() ? tr(L"Otwórz") : item.value, {action.left + 16, action.top, action.right - 16, action.bottom}, ink);
                 continue;
             }

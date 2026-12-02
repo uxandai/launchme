@@ -351,6 +351,7 @@ std::string umuStore(GameSource source) {
     case GameSource::epic: return "egs";
     case GameSource::gog: return "gog";
     case GameSource::amazon: return "amazon";
+    case GameSource::itch: return "itch";
     case GameSource::ubisoft: return "ubisoft";
     case GameSource::ea: return "ea";
     case GameSource::battlenet: return "battlenet";

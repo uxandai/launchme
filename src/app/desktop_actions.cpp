@@ -212,6 +212,7 @@ void Launcher::desktopToolPick(desktop_ui::Tool tool) {
         return;
     case Tool::friends: toggleFriendsDrawer(); return; // The widgets themselves, as Tryb TV's drawer.
     case Tool::downloads: desktopToggleDownloads(); return;
+    case Tool::notifications: toggleNotificationCenter(); return;
     case Tool::tv: setDesktopMode(false); return;
     case Tool::settings: openSettings(); return;
     case Tool::power: openPowerMenu(); return;

@@ -51,6 +51,7 @@ void Launcher::click(float mouse_x, float mouse_y, bool double_click) {
     case Modal::companion_picker: if (!double_click) companionPickerClick(x, y); return;
     case Modal::theme_studio: if (!double_click) { themeStudioClick(x, y); if (theme_.dragging) SetCapture(hwnd_); } return;
     case Modal::tarot: if (!double_click) tarotClick(x, y); return;
+    case Modal::notifications: if (!double_click) notificationsClick(x, y); return;
     case Modal::profile: if (!double_click) { const auto [px, py] = profilePoint(mouse_x, mouse_y); profileClick(px, py); } return;
     case Modal::game_case: if (!double_click) gameCaseClick(x, y); return;
     case Modal::aurelia: if (!double_click) aureliaClick(x, y); return;
@@ -361,6 +362,10 @@ bool Launcher::hoverButton(float mouse_x, float mouse_y) const {
     case Modal::companion_picker: return companion_ui::PickerLayout{view.width, view.height}.hit(companion_.picker, x, y) != companion_ui::no_hit;
     case Modal::theme_studio: return themeStudioHot(x, y);
     case Modal::tarot: return tarotPointerOver(x, y);
+    case Modal::notifications: {
+        const auto layout = notifications_ui::Layout::of(view.width, view.height, notification_center_.items.size());
+        return layout.hitButton(x, y) >= 0 || layout.hitRow(x, y, notification_center_.items.size(), notification_center_.scroll) >= 0;
+    }
     case Modal::profile: { const auto [px, py] = profilePoint(mouse_x, mouse_y); return profilePointerOver(px, py); }
     case Modal::game_case: return gameCasePointerOver(x, y);
     case Modal::aurelia: return aurelia_ui::Layout{view.width, view.height}.hit(aurelia_ui_, x, y) != -9;
@@ -568,6 +573,11 @@ void Launcher::mouseMove(float mouse_x, float mouse_y) {
         gameCasePointer(mouse_x / view.scale, mouse_y / view.scale);
         return;
     }
+    if (topModal() == Modal::notifications) {
+        const auto view = renderer_.viewport();
+        notificationsHover(mouse_x / view.scale, mouse_y / view.scale);
+        return;
+    }
     if (topModal() == Modal::profile) {
         if (desktopChromeMove(mouse_x, mouse_y)) { profilePointer(-1e6f, -1e6f); return; } // The sidebar's hover; the page's goes.
         const auto [px, py] = profilePoint(mouse_x, mouse_y);
@@ -718,14 +728,16 @@ void Launcher::mouseMove(float mouse_x, float mouse_y) {
     if (!settings_dragging_) {
         const auto layout = Layout::of(view.width, view.height, settings_state_, settings_rows_);
         const float x = mouse_x / view.scale, y = mouse_y / view.scale;
-        const int row = settings_state_.editing || customEditorOpen() || friends_open_ ? -1 : layout.hitRow(x, y, static_cast<int>(settings_rows_.size()), settings_state_.offset());
+        const bool modal_edit = settings_state_.editing &&
+            (settings_rows_.empty() || !Layout::hasDangerBadge(settings_rows_[settings_state_.row()]));
+        const int row = modal_edit || customEditorOpen() || friends_open_ ? -1 : layout.hitRow(x, y, static_cast<int>(settings_rows_.size()), settings_state_.offset());
         int option = -1;
         if (row >= 0 && settings_rows_[row].control == Control::layout && layout.layoutBand(row, settings_state_.offset()).contains(x, y)) {
             const float first = layout.layoutFirstOf(row, settings_rows_[row].choice);
             for (int i = 0; i < home_layout_count; ++i) if (layout.layoutOption(row, settings_state_.offset(), i, first).contains(x, y)) option = i;
         }
         const int badge = row >= 0 && !settings_rows_[row].reset.empty() && !settings_rows_[row].badge.empty() &&
-                          layout.badge(row, settings_state_.offset(), settings_rows_[row].control).contains(x, y) ? row : -1;
+                          layout.badge(row, settings_state_.offset(), settings_rows_[row]).contains(x, y) ? row : -1;
         if (settings_hover_row_ != row || settings_preview_.option != option || settings_hover_badge_ != badge) {
             settings_hover_row_ = row; settings_hover_badge_ = badge; settings_preview_.focus(option, GetTickCount64());
             InvalidateRect(hwnd_, nullptr, FALSE);

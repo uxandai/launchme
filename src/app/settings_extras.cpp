@@ -73,6 +73,27 @@ bool Launcher::settingsExtraToggle(const Row& row) {
         settingsChanged(); audio_.context();
         return true;
     }
+    if (row.id == Id::game_music) {
+        settings_.game_music = !settings_.game_music;
+        if (settings_.game_music) {
+            settings_.game_videos = false;
+            settings_.steam_trailers = false;
+            stopVideo();
+            video_key_.clear();
+            audio_.suppressMusic(true);
+            audio_.setGameMusicLevel(settings_.game_music_volume);
+            if (runtime_started_ && !game_music_resolve_ && gameMusicYtDlpProgram().empty() && !ytdlp_busy_)
+                installGameMusicYtDlp(true);
+            prefetchGameMusic(true);
+        } else {
+            cancelGameMusicPrefetch();
+            stopGameMusic(false);
+            game_music_key_.clear();
+            audio_.suppressMusic(false);
+        }
+        settingsChanged(); audio_.context();
+        return true;
+    }
     if (row.id == Id::psfive_details) {
         settings_.psfive_details = !settings_.psfive_details;
         psfiveCloseDetails(false);
@@ -231,6 +252,11 @@ bool Launcher::settingsExtraActivate(const Row& row) {
     }
     if (row.id == Id::boot_video_preview) { previewBootVideo(); return true; }
     if (row.id == Id::screenshots_open) { openScreenshots(); return true; }
+    if (row.id == Id::game_music_ytdlp) {
+        if (!ytdlp_busy_) installGameMusicYtDlp(false);
+        audio_.context();
+        return true;
+    }
     if (row.id == Id::screenshots_folder_reset) {
         settings_.screenshots_folder.clear();
         settingsChanged(); audio_.context();

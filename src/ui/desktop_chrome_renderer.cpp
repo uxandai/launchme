@@ -72,7 +72,7 @@ void Renderer::drawDesktopTitlebar(const Layout& layout, const View& view) {
         const auto tool = view.tools[static_cast<size_t>(i)];
         const float hover = smoothHover(0xD310u + static_cast<uint64_t>(i), view.hover == Hit{Target::tool, i});
         const bool pressed = view.pressed == Hit{Target::tool, i};
-        const bool open = tool == Tool::downloads && view.downloads_open;
+        const bool open = (tool == Tool::downloads && view.downloads_open) || (tool == Tool::notifications && view.notifications_open);
         if (hover > 0.005f || open) desktopFill(r, 8, gray(1, pressed ? 0.12f : open ? 0.10f : 0.075f * hover));
         const float x = (r.left + r.right) * 0.5f, y = (r.top + r.bottom) * 0.5f;
         const auto ink = gray(open ? 0.98f : 0.80f + 0.18f * hover, ink_alpha);
@@ -96,18 +96,40 @@ void Renderer::drawDesktopTitlebar(const Layout& layout, const View& view) {
             }
             break;
         }
+        case Tool::notifications: {
+            desktopGlyph(glyph::bell, x, y, 16, view.notifications_unread > 0 || view.notifications_dnd ? uiAccent(ink_alpha) : ink);
+            if (view.notifications_unread > 0) {
+                const auto count = view.notifications_unread > 99 ? std::wstring(L"99+") : std::to_wstring(view.notifications_unread);
+                const float bw = std::max(16.0f, std::ceil(textAdvance(count, desktop_label_font_.Get())) + 8.0f);
+                const Rect badge{r.right - bw, r.top + 1, r.right, r.top + 17};
+                desktopFill(inflate(badge, 1.5f), 9.5f, app_bg);
+                desktopFill(badge, 8.0f, uiAccent(ink_alpha));
+                const auto accent = uiAccent();
+                const float luminance = 0.2126f * accent.r + 0.7152f * accent.g + 0.0722f * accent.b;
+                textLine(count, badge.left, (badge.top + badge.bottom) * 0.5f, badge.right - badge.left, desktop_label_font_.Get(),
+                         luminance > 0.6f ? gray(0.06f, ink_alpha) : gray(0.98f, ink_alpha), DWRITE_TEXT_ALIGNMENT_CENTER);
+            } else if (view.notifications_dnd) {
+                brush(app_bg);
+                target_->FillEllipse(D2D1::Ellipse(D2D1::Point2F(r.right - 8, r.top + 8), 5.2f, 5.2f), solid_.Get());
+                brush(D2D1::ColorF(0.96f, 0.72f, 0.24f, ink_alpha));
+                target_->FillEllipse(D2D1::Ellipse(D2D1::Point2F(r.right - 8, r.top + 8), 3.8f, 3.8f), solid_.Get());
+            }
+            break;
+        }
         case Tool::tv: desktopGlyph(glyph::tv, x, y, 17, ink); break;
         case Tool::settings: desktopGlyph(glyph::settings, x, y, 16, ink); break;
         case Tool::more: desktopGlyph(glyph::more, x, y, 16, ink); break;
         case Tool::update: {
-            // A newer Launchme: an accent arrow with a dot; downloading, its ring fills.
+            // A newer Launchme: an accent arrow with a solid badge; downloading, its ring fills.
             desktopGlyph(glyph::download, x, y, 15, uiAccent(ink_alpha));
             if (view.update_progress >= 0) {
                 desktopArc(x, y, 13, 0, 2 * std::numbers::pi_v<float>, gray(1, 0.1f), 2);
                 desktopArc(x, y, 13, -std::numbers::pi_v<float> * 0.5f, std::max(0.08f, view.update_progress) * 2 * std::numbers::pi_v<float>, uiAccent(ink_alpha), 2);
             } else {
+                brush(app_bg);
+                target_->FillEllipse(D2D1::Ellipse(D2D1::Point2F(r.right - 8, r.top + 8), 5.5f, 5.5f), solid_.Get());
                 brush(uiAccent(ink_alpha));
-                target_->FillEllipse(D2D1::Ellipse(D2D1::Point2F(r.right - 8, r.top + 8), 4, 4), solid_.Get());
+                target_->FillEllipse(D2D1::Ellipse(D2D1::Point2F(r.right - 8, r.top + 8), 4.0f, 4.0f), solid_.Get());
             }
             break;
         }
@@ -120,12 +142,14 @@ void Renderer::drawDesktopTitlebar(const Layout& layout, const View& view) {
                     desktopArc(x, y, 13, -std::numbers::pi_v<float> * 0.5f, std::max(0.12f, view.downloads_fraction) * 2 * std::numbers::pi_v<float>, uiAccent(ink_alpha), 2);
                 else desktopArc(x, y, 13, elapsed_ * 4.0f, 1.4f, uiAccent(ink_alpha), 2);
                 const auto count = std::to_wstring(view.downloads_moving);
-                const Rect badge{r.right - 15, r.top + 1, r.right - 1, r.top + 15};
-                desktopFill(badge, 7, uiAccent(ink_alpha));
+                const float bw = std::max(16.0f, std::ceil(textAdvance(count, desktop_label_font_.Get())) + 8.0f);
+                const Rect badge{r.right - bw, r.top + 1, r.right, r.top + 17};
+                desktopFill(inflate(badge, 1.5f), 9.5f, app_bg);
+                desktopFill(badge, 8.0f, uiAccent(ink_alpha));
                 const auto accent = uiAccent();
                 const float luminance = 0.2126f * accent.r + 0.7152f * accent.g + 0.0722f * accent.b;
                 textLine(count, badge.left, (badge.top + badge.bottom) * 0.5f, badge.right - badge.left, desktop_label_font_.Get(),
-                         luminance > 0.6f ? gray(0.06f) : gray(0.98f), DWRITE_TEXT_ALIGNMENT_CENTER);
+                         luminance > 0.6f ? gray(0.06f, ink_alpha) : gray(0.98f, ink_alpha), DWRITE_TEXT_ALIGNMENT_CENTER);
             }
             break;
         }
@@ -259,27 +283,46 @@ void Renderer::drawDesktopSidebar(const Layout& layout, const View& view) {
         // Narrow: the icon moves to the row's middle and the title and count fade out.
         const float narrow = std::clamp(view.sidebar_narrow, 0.0f, 1.0f);
         const float icon_x = r.left + 20 + ((r.left + r.right) * 0.5f - r.left - 20) * narrow;
-        if (!desktopBrand(entry.brand, icon_x, cy, 15, active ? palette::text(alpha) : gray(0.78f, alpha)))
+        const bool has_solid_badge = !entry.badge.empty();
+        if (!desktopBrand(entry.brand, icon_x, cy, 15, active ? palette::text(alpha) : has_solid_badge ? uiAccent(alpha) : gray(0.78f, alpha)))
             desktopGlyph(entry.kind == EntryKind::favorites && active ? glyph::star_fill : entry.icon, icon_x, cy, 14,
-                         active ? palette::text(alpha) : gray(0.62f, alpha));
+                         active ? palette::text(alpha) : has_solid_badge ? uiAccent(alpha) : gray(0.62f, alpha));
+        if (has_solid_badge && narrow > 0.5f) {
+            const float dx = icon_x + 8.5f, dy = cy - 7.5f;
+            brush(side_bg);
+            target_->FillEllipse(D2D1::Ellipse(D2D1::Point2F(dx, dy), 5.2f, 5.2f), solid_.Get());
+            brush(uiAccent(alpha));
+            target_->FillEllipse(D2D1::Ellipse(D2D1::Point2F(dx, dy), 3.8f, 3.8f), solid_.Get());
+        }
         if (focused) desktopFocusRing(r, 8);
         if (narrow > 0.98f) continue;
         const float text_alpha = alpha * (1 - narrow);
         const auto ink = active || drop || flash > 0.2f ? palette::text(text_alpha) : gray(0.80f, text_alpha);
         target_->PushAxisAlignedClip(D2D1::RectF(r.left, r.top, r.right, r.bottom), D2D1_ANTIALIAS_MODE_PER_PRIMITIVE);
         struct Unclip { ID2D1RenderTarget* target; ~Unclip() { target->PopAxisAlignedClip(); } } unclip{target_.Get()};
-        const auto count = entry.counted ? std::to_wstring(entry.count) : std::wstring{};
-        const float count_width = count.empty() ? 0.0f : textAdvance(count, desktop_small_font_.Get());
-        textLine(entry.title, r.left + 38, cy, std::max(1.0f, r.right - r.left - 50 - count_width), active ? desktop_strong_font_.Get() : desktop_font_.Get(), ink);
-        if (flash > 0.003f) {
-            D2D1_MATRIX_3X2_F base{};
-            target_->GetTransform(&base);
-            const float scale = 1.0f + 0.35f * std::sin(view.drop_flash * std::numbers::pi_v<float>);
-            const float cx = r.right - 10 - count_width * 0.5f;
-            target_->SetTransform(D2D1::Matrix3x2F::Scale(scale, scale, D2D1::Point2F(cx, cy)) * base);
-            textLine(count, r.right - 10 - count_width, cy, count_width + 2, desktop_strong_font_.Get(), uiAccent(text_alpha));
-            target_->SetTransform(base);
-        } else if (!count.empty()) textLine(count, r.right - 10 - count_width, cy, count_width + 2, desktop_small_font_.Get(), palette::muted(text_alpha));
+        if (has_solid_badge) {
+            const float bw = std::max(22.0f, std::ceil(textAdvance(entry.badge, desktop_label_font_.Get())) + 12.0f);
+            const Rect pill{r.right - 8.0f - bw, cy - 9.0f, r.right - 8.0f, cy + 9.0f};
+            textLine(entry.title, r.left + 38, cy, std::max(1.0f, pill.left - 8.0f - (r.left + 38)), active ? desktop_strong_font_.Get() : desktop_font_.Get(), ink);
+            desktopFill(pill, 9.0f, uiAccent(text_alpha));
+            const auto accent = uiAccent();
+            const float luminance = 0.2126f * accent.r + 0.7152f * accent.g + 0.0722f * accent.b;
+            textLine(entry.badge, pill.left, cy, pill.right - pill.left, desktop_label_font_.Get(),
+                     luminance > 0.6f ? gray(0.06f, text_alpha) : gray(0.98f, text_alpha), DWRITE_TEXT_ALIGNMENT_CENTER);
+        } else {
+            const auto count = entry.counted ? std::to_wstring(entry.count) : std::wstring{};
+            const float count_width = count.empty() ? 0.0f : textAdvance(count, desktop_small_font_.Get());
+            textLine(entry.title, r.left + 38, cy, std::max(1.0f, r.right - r.left - 50 - count_width), active ? desktop_strong_font_.Get() : desktop_font_.Get(), ink);
+            if (flash > 0.003f) {
+                D2D1_MATRIX_3X2_F base{};
+                target_->GetTransform(&base);
+                const float scale = 1.0f + 0.35f * std::sin(view.drop_flash * std::numbers::pi_v<float>);
+                const float cx = r.right - 10 - count_width * 0.5f;
+                target_->SetTransform(D2D1::Matrix3x2F::Scale(scale, scale, D2D1::Point2F(cx, cy)) * base);
+                textLine(count, r.right - 10 - count_width, cy, count_width + 2, desktop_strong_font_.Get(), uiAccent(text_alpha));
+                target_->SetTransform(base);
+            } else if (!count.empty()) textLine(count, r.right - 10 - count_width, cy, count_width + 2, desktop_small_font_.Get(), palette::muted(text_alpha));
+        }
     }
     if (view.reorder_y >= 0) {
         brush(uiAccent());

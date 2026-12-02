@@ -146,6 +146,7 @@ constexpr FlagSetting flag_settings[] = {
     {"show_emulation", &AppSettings::show_emulation}, {"home_rows_migrated", &AppSettings::home_rows_migrated},
     {"tarot", &AppSettings::tarot}, {"store_hub", &AppSettings::store_hub}, {"compat_auto_update", &AppSettings::compat_auto_update}, {"show_launchers", &AppSettings::show_launchers},
     {"hide_while_playing", &AppSettings::hide_while_playing},
+    {"notifications_dnd", &AppSettings::notifications_dnd},
     {"close_to_tray", &AppSettings::close_to_tray}, {"close_to_tray_told", &AppSettings::close_to_tray_told},
     {"mod_badges", &AppSettings::mod_badges},
     {"shelves_hero_facts", &AppSettings::shelves_hero_facts},
@@ -529,6 +530,24 @@ AppSettings parseAppSettings(std::string_view text) {
         if (parseFlagSetting(settings, key, value)) continue;
         if (parseLookSetting(settings, key, value)) continue; // Kept apart: MSVC caps one if/else chain's depth (C1061).
         if (parseExtraSetting(settings, key, value)) continue;
+        if (key == "sunshine_enabled") { settings.sunshine_enabled = value == "1"; continue; }
+        if (key == "sunshine_url") {
+            const auto decoded = text_encoding::wideLenient(value);
+            if (decoded.size() <= 256) settings.sunshine_url = decoded;
+            continue;
+        }
+        if (key == "sunshine_user") {
+            const auto decoded = text_encoding::wideLenient(value);
+            if (decoded.size() <= 128) settings.sunshine_user = decoded;
+            continue;
+        }
+        if (key == "sunshine_game") {
+            if (!value.empty() && value.size() <= 256 && settings.sunshine_games.size() < 2000)
+                settings.sunshine_games.emplace(value);
+            continue;
+        }
+        if (key == "pcgw_enabled") { settings.pcgw_enabled = value != "0"; continue; }
+        if (key == "pcgw_badges") { settings.pcgw_badges = value != "0"; continue; }
         if (key == "desktop_view") { if (value == "0" || value == "1" || value == "2" || value == "3") settings.desktop_view = value[0] - '0'; continue; }
         if (key == "start_done") {
             if (!value.empty() && value.size() <= 3 && value.find_first_not_of("0123456789") == std::string_view::npos)
@@ -674,7 +693,12 @@ AppSettings parseAppSettings(std::string_view text) {
             const auto parsed = std::from_chars(value.data(), value.data() + value.size(), percent);
             if (parsed.ec == std::errc{} && parsed.ptr == value.data() + value.size()) settings.stage_dim = std::clamp(percent / 10 * 10, 0, 80);
         }
-        else if (key == "desktop_sort" && value.size() == 1 && value[0] >= '1' && value[0] <= '9') settings.desktop_sort = value[0] - '0';
+        else if (key == "desktop_sort" && !value.empty() && value.size() <= 2 &&
+                 std::all_of(value.begin(), value.end(), [](char c) { return c >= '0' && c <= '9'; })) {
+            int n = 0;
+            if (std::from_chars(value.data(), value.data() + value.size(), n).ec == std::errc{} && n >= 1 && n <= 10)
+                settings.desktop_sort = n;
+        }
         else if (key == "desktop_filters" && !value.empty() && value.size() <= 4 && std::all_of(value.begin(), value.end(), [](char c) { return c >= '0' && c <= '9'; })) {
             int bits = 0;
             for (const char c : value) bits = bits * 10 + (c - '0');
@@ -800,6 +824,15 @@ AppSettings parseAppSettings(std::string_view text) {
                 settings.trailer_volume = std::clamp(level, 0.0f, 1.0f);
         }
         else if (key == "trailer_space_mb" && (value == "100" || value == "250" || value == "500" || value == "1000")) settings.trailer_space_mb = std::stoi(std::string(value));
+        else if (key == "game_music") settings.game_music = value == "1";
+        else if (key == "game_music_volume") {
+            float level = 0;
+            const auto result = std::from_chars(value.data(), value.data() + value.size(), level);
+            if (result.ec == std::errc{} && result.ptr == value.data() + value.size() && std::isfinite(level))
+                settings.game_music_volume = std::clamp(level, 0.0f, 1.0f);
+        }
+        else if (key == "game_music_space_mb" && (value == "100" || value == "250" || value == "500" || value == "1000" || value == "2000"))
+            settings.game_music_space_mb = std::stoi(std::string(value));
         // game_action: the earlier key (accept_action) saved its old default for everyone, so the new
         // default (details) applies once and choices made since are kept under this key.
         else if (key == "game_action" && (value == "launch" || value == "details"))
@@ -905,6 +938,8 @@ AppSettings parseAppSettings(std::string_view text) {
             else if (value == "en") settings.language = AppSettings::LanguageChoice::en;
             else if (value == "pt-BR") settings.language = AppSettings::LanguageChoice::pt_br;
             else if (value == "es") settings.language = AppSettings::LanguageChoice::es;
+            else if (value == "de") settings.language = AppSettings::LanguageChoice::de;
+            else if (value == "fr") settings.language = AppSettings::LanguageChoice::fr;
         } else if ((key == "accent_color" || key == "ui_accent_color") && value.size() == 7 && value.front() == '#') {
             // accent_color keeps its original meaning (cover highlight) for existing settings files.
             uint32_t rgb = 0;
@@ -935,7 +970,7 @@ AppSettings parseAppSettings(std::string_view text) {
                 if (!id.empty() && id.size() < 120) {
                     if (key == "pc_platforms") {
                         if (id == "gog" || id == "battlenet" || id == "ea" || id == "ubisoft" || id == "epic" || id == "xbox" || id == "drmfree" ||
-                            id == "multimc" || id == "amazon")
+                            id == "multimc" || id == "amazon" || id == "itch")
                             settings.enabled_pc_sources.emplace(id);
                     } else if (auto* set = key == "hidden_collections" ? &settings.hidden_collections : key == "hidden_studios" ? &settings.hidden_studios :
                                            key == "hidden_home_sections" ? &settings.hidden_home_sections :
@@ -952,6 +987,7 @@ AppSettings parseAppSettings(std::string_view text) {
     // A hand-edited file cannot enable both animations; tracing wins independently of key order.
     if (settings.glow_trace) settings.glow_pulse = false;
     if (settings.xmb_landscape) settings.xmb_posters = false;
+    if (settings.game_music) { settings.game_videos = false; settings.steam_trailers = false; }
     if (!settings.companion_import_folder.empty()) settings.setCompanionImportFolder(settings.companion_import_folder);
     return settings;
 }
@@ -992,418 +1028,3 @@ AppSettings loadAppSettings(const std::filesystem::path& file) {
     return defaults;
 }
 
-bool saveAppSettings(const AppSettings& settings) {
-    return saveAppSettings(settings, userConfigDirectory() / L"settings.ini");
-}
-
-bool saveAppSettings(const AppSettings& settings, const std::filesystem::path& file) {
-    std::ostringstream output;
-    output.imbue(std::locale::classic());
-    output << "drawer_opacity=" << settings.drawer.opacity << '\n'
-           << "windowed=" << settings.windowed << '\n'
-           << "launch_tv_mode=" << settings.launch_tv_mode << '\n'
-           << "handheld_mode=" << settings.handheld_mode << '\n'
-           << "handheld_detected=" << settings.handheld_detected << '\n'
-           << "pad_cursor=" << settings.pad_cursor << '\n'
-           << "pc_sources_detected=" << settings.pc_sources_detected << '\n'
-           << "autostart=" << settings.autostart << '\n'
-           << "low_memory=" << settings.low_memory << '\n'
-           << "background_yield=" << settings.background_yield << '\n'
-           << "texture_compression=" << settings.texture_compression << '\n'
-           << "tv_monitor=" << (settings.tv_monitor.find_first_of(L"\r\n") == std::wstring::npos ? text_encoding::utf8(settings.tv_monitor) : std::string()) << '\n'
-         << "desktop_platform_badges=" << settings.desktop_platform_badges << '\n'
-         << "desktop_gray_uninstalled=" << settings.desktop_gray_uninstalled << '\n'
-         << "desktop_sidebar_store=" << settings.desktop_sidebar_store << '\n'
-         << "desktop_sidebar_platforms=" << settings.desktop_sidebar_platforms << '\n'
-         << "desktop_sidebar_studios=" << settings.desktop_sidebar_studios << '\n'
-         << "desktop_poster_glow=" << settings.desktop_poster_glow << '\n'
-         << "desktop_theme=" << std::clamp(settings.desktop_theme, 0, 9) << '\n'
-           << "desktop_maximized=" << settings.desktop_maximized << '\n'
-           << "desktop_poster=" << std::clamp(settings.desktop_poster, 112, 240) << '\n'
-           << "stage_dim=" << std::clamp(settings.stage_dim, 0, 80) << '\n'
-           << "desktop_view=" << std::clamp(settings.desktop_view, 0, 3) << '\n'
-           << "desktop_sort=" << std::clamp(settings.desktop_sort, 1, 9) << '\n'
-           << "desktop_installed=" << settings.desktop_installed << '\n'
-           << "desktop_filters=" << (settings.desktop_filters & 0x3FFu) << '\n'
-           << "desktop_narrow=" << settings.desktop_narrow << '\n'
-           << "desktop_pane=" << (settings.desktop_pane <= 0 ? 0 : std::clamp(settings.desktop_pane, 300, 4000)) << '\n'
-           << "desktop_section=" << (settings.desktop_section.find_first_of("\r\n") == std::string::npos ? settings.desktop_section : std::string("all")) << '\n'
-           << "desktop_game=" << (settings.desktop_game.find_first_of("\r\n") == std::string::npos ? settings.desktop_game : std::string()) << '\n'
-           << "drawer_fade_fraction=" << settings.drawer.fade_fraction << '\n'
-           << "show_uninstalled=" << settings.show_uninstalled << '\n'
-           << "merge_versions=" << settings.merge_versions << '\n'
-           << "recent_uninstalled=" << settings.recent_uninstalled << '\n'
-           << "save_backup_after_game=" << settings.save_backup_after_game << '\n'
-           << "default_view_console=" << std::clamp(settings.default_view_console, 0, 11) << '\n'
-           << "default_view_collection=" << std::clamp(settings.default_view_collection, 0, 11) << '\n'
-           << "default_view_studio=" << std::clamp(settings.default_view_studio, 0, 11) << '\n'
-           << "show_emulation=" << settings.show_emulation << '\n'
-           << "home_rows_migrated=" << settings.home_rows_migrated << '\n'
-           << "show_private=" << settings.show_private << '\n'
-           << "show_store=" << settings.show_store << '\n'
-           << "quick_resume=" << settings.quick_resume << '\n'
-           << "guide_overlay=" << settings.guide_overlay << '\n'
-           << "overlay_key=" << (settings.overlay_key == AppSettings::OverlayKey::ctrl_tab ? "ctrl_tab" :
-                                 settings.overlay_key == AppSettings::OverlayKey::shift_f1 ? "shift_f1" :
-                                 settings.overlay_key == AppSettings::OverlayKey::ctrl_shift_o ? "ctrl_shift_o" :
-                                 settings.overlay_key == AppSettings::OverlayKey::none ? "none" : "shift_tab") << '\n'
-           << "overlay_pad=" << (settings.overlay_pad == AppSettings::OverlayPad::view_menu ? "view_menu" :
-                                 settings.overlay_pad == AppSettings::OverlayPad::sticks ? "sticks" : "guide") << '\n'
-           << "game_fps=" << settings.game_fps << '\n'
-           << "game_fps_low=" << settings.game_fps_low << '\n'
-           << "steam_controller=" << settings.steam_controller << '\n'
-           << "focus_spring=" << settings.focus_spring << '\n'
-           << "focus_gap=" << (settings.focus_gap == AppSettings::FocusGap::outside ? "outside" :
-                               settings.focus_gap == AppSettings::FocusGap::inside ? "inside" : "none") << '\n'
-           << "tile_entrance=" << (settings.tile_entrance == AppSettings::TileEntrance::rise ? "rise" :
-                                   settings.tile_entrance == AppSettings::TileEntrance::none ? "none" : "grow") << '\n'
-           << "glow_level=" << std::clamp(settings.glow_level, 0.0f, 2.0f) << '\n'
-           << "glow_pulse=" << (settings.glow_pulse && !settings.glow_trace) << '\n'
-           << "glow_trace=" << settings.glow_trace << '\n'
-           << "cover_art_glow=" << settings.cover_art_glow << '\n'
-           << "background_grid=" << std::clamp(settings.background_grid, 0.0f, 1.0f) << '\n'
-           << "background_grid_style=" << (settings.background_grid_style == AppSettings::GridStyle::lines ? "lines" :
-                                           settings.background_grid_style == AppSettings::GridStyle::mesh ? "mesh" : "dots") << '\n'
-           << "screensaver=" << settings.screensaver << '\n'
-           << "drmfree_background=" << settings.drm_background << '\n'
-           << "tour_done=" << settings.tour_done << '\n'
-           << "start_hidden=" << settings.start_hidden << '\n'
-           << "start_done=" << settings.start_done << '\n'
-           << "update_check=" << settings.update_check << '\n'
-           << "update_skipped=" << text_encoding::utf8Lenient(settings.update_skipped) << '\n'
-           << "screensaver_style=" << (settings.screensaver_style == AppSettings::ScreensaverStyle::boxes ? "boxes" :
-                                       settings.screensaver_style == AppSettings::ScreensaverStyle::discs ? "discs" : "backgrounds") << '\n'
-           << "screensaver_minutes=" << (settings.screensaver_minutes == 3 || settings.screensaver_minutes == 5 ||
-                                         settings.screensaver_minutes == 10 ? settings.screensaver_minutes : 1) << '\n'
-           << "music_volume=" << settings.music_volume << '\n'
-           << "music_track=" << music_themes[static_cast<size_t>(std::clamp(settings.music_theme, 0, static_cast<int>(music_themes.size()) - 1))].id << '\n'
-           << "ui_sound=" << std::clamp(settings.ui_sound, 0, static_cast<int>(ui_sounds.size()) - 1) << '\n'
-           << "toast_sound=" << std::clamp(settings.toast_sound, 0, static_cast<int>(toast_sounds.size()) - 1) << '\n'
-           << "boot_sound=" << std::clamp(settings.boot_sound, 0, static_cast<int>(boot_sounds.size()) - 1) << '\n'
-           << "sound_folder=" << text_encoding::utf8Lenient(settings.sound_folder.wstring()) << '\n'
-           << "file_browser_folder=" << text_encoding::utf8Lenient(settings.file_browser_folder.wstring()) << '\n'
-           << "multimc_path=" << text_encoding::utf8Lenient(settings.multimc_path.wstring()) << '\n'
-           << "music_file=" << text_encoding::utf8Lenient(settings.music_file) << '\n'
-           << "boot_file=" << text_encoding::utf8Lenient(settings.boot_file) << '\n'
-           << "font_family=";
-    for (wchar_t ch : settings.font_family) output << static_cast<char>(ch); // Supported font names are ASCII.
-    output << '\n';
-    const auto hex_color = [&](uint32_t rgb) {
-        constexpr char hex[] = "0123456789ABCDEF";
-        output << '#';
-        for (int shift = 20; shift >= 0; shift -= 4) output << hex[(rgb >> shift) & 15];
-        output << '\n';
-    };
-    output << "accent_color=";
-    if (settings.cover_accent_rgb) hex_color(settings.cover_accent_rgb); else output << "auto\n";
-    output << "ui_accent_color=";
-    hex_color(settings.ui_accent_rgb ? settings.ui_accent_rgb : AppSettings{}.ui_accent_rgb);
-    output << "button_color=";
-    if (settings.button_rgb) hex_color(settings.button_rgb); else output << "accent\n";
-    output << "desktop_accent=";
-    hex_color(settings.desktop_accent_rgb ? settings.desktop_accent_rgb : AppSettings{}.desktop_accent_rgb);
-    output << "desktop_button=";
-    if (settings.desktop_button_rgb) hex_color(settings.desktop_button_rgb); else output << "accent\n";
-    output << "button_idle=" << (settings.button_idle == AppSettings::ButtonIdle::tinted ? "tinted" :
-                                 settings.button_idle == AppSettings::ButtonIdle::dark ? "dark" : "gray") << '\n';
-    output << "home_layout=" << (settings.home_layout == AppSettings::HomeLayout::xmb ? "xmb" :
-                                 settings.home_layout == AppSettings::HomeLayout::flix ? "flix" :
-                                 settings.home_layout == AppSettings::HomeLayout::metro ? "metro" :
-                                 settings.home_layout == AppSettings::HomeLayout::psfive ? "psfive" :
-                                 settings.home_layout == AppSettings::HomeLayout::snitch ? "snitch" : "default") << '\n';
-    output << "psfive_size=" << (settings.psfive_size == AppSettings::XmbSize::compact ? "small" :
-                                settings.psfive_size == AppSettings::XmbSize::large ? "large" : "default") << '\n';
-    output << "psfive_clock=" << settings.psfive_clock << '\n';
-    output << "psfive_dim=" << std::clamp(settings.psfive_dim, 0.0f, 1.0f) << '\n';
-    output << "show_categories=" << settings.show_categories << '\n';
-    output << "xmb_posters=" << (settings.xmb_posters && !settings.xmb_landscape) << '\n';
-    output << "xmb_landscape=" << settings.xmb_landscape << '\n';
-    output << "xmb_recent_icon=" << settings.xmb_recent_icon << '\n';
-    output << "xmb_favorites_icon=" << settings.xmb_favorites_icon << '\n';
-    output << "xmb_title_glow=" << settings.xmb_title_glow << '\n';
-    output << "xmb_icons_only=" << settings.xmb_icons_only << '\n';
-    output << "shelves_posters=" << settings.shelves_posters << '\n';
-    output << "shelves_steam=" << settings.shelves_steam << '\n';
-    output << "shelves_category_all=" << settings.shelves_category_all << '\n';
-    output << "xmb_size=" << (settings.xmb_size == AppSettings::XmbSize::compact ? "small" :
-                             settings.xmb_size == AppSettings::XmbSize::large ? "large" : "default") << '\n';
-    output << "flix_size=" << (settings.flix_size == AppSettings::FlixSize::large ? "large" : "default") << '\n';
-    output << "flix_category_all=" << settings.flix_category_all << '\n';
-    output << "shelves_hero_facts=" << settings.shelves_hero_facts << '\n';
-    output << "search_art=" << (settings.search_art == AppSettings::SearchArt::poster ? "poster" :
-                                settings.search_art == AppSettings::SearchArt::landscape ? "landscape" : "square") << '\n';
-    {
-        std::vector<std::string> off(settings.artwork_sources_off.begin(), settings.artwork_sources_off.end());
-        std::sort(off.begin(), off.end());
-        output << "artwork_sources_off=";
-        for (size_t i = 0; i < off.size(); ++i) output << (i ? "," : "") << off[i];
-        output << '\n';
-    }
-    output << "wallpaper=" << (settings.wallpaper == AppSettings::WallpaperKind::picture ? "picture" :
-                               settings.wallpaper == AppSettings::WallpaperKind::video ? "video" : "none") << '\n';
-    output << "wallpaper_file=" << text_encoding::utf8Lenient(settings.wallpaper_file.wstring()) << '\n';
-    output << "wallpaper_id=" << settings.wallpaper_id << '\n';
-    output << "wallpaper_snitch=" << settings.wallpaper_snitch << '\n';
-    output << "wallpaper_menus=" << settings.wallpaper_menus << '\n';
-    output << "wallpaper_artwork=" << settings.wallpaper_artwork << '\n';
-    output << "wallpaper_tiles=" << settings.wallpaper_tiles << '\n';
-    output << "boot_video_file=" << text_encoding::utf8Lenient(settings.boot_video_file.wstring()) << '\n';
-    output << "music_path=" << text_encoding::utf8Lenient(settings.music_path.wstring()) << '\n';
-    output << "boot_video_id=" << settings.boot_video_id << '\n';
-    {
-        std::wstring title = settings.boot_video_title;
-        std::erase_if(title, [](wchar_t ch) { return ch == L'\r' || ch == L'\n'; });
-        output << "boot_video_title=" << text_encoding::utf8Lenient(title) << '\n';
-    }
-    output << "boot_video_random=" << settings.boot_video_random << '\n';
-    output << "boot_video_fill=" << settings.boot_video_fill << '\n';
-    output << "exit_animation=" << settings.exit_animation << '\n';
-    output << "exit_color=";
-    if (settings.exit_color_rgb) hex_color(settings.exit_color_rgb); else output << "accent\n";
-    output << "home_tiles=" << (settings.home_tiles == AppSettings::HomeTiles::first ? "first" :
-                                settings.home_tiles == AppSettings::HomeTiles::last ? "last" : "layout") << '\n';
-    output << "add_game_tile=" << settings.add_game_tile << '\n';
-    output << "psfive_details=" << settings.psfive_details << '\n';
-    output << "psfive_summary=" << settings.psfive_summary << '\n';
-    output << "details_media=" << settings.details_media << '\n';
-    output << "menu_dialog=" << settings.menu_dialog << '\n';
-    output << "metro_light=" << settings.metro_light << '\n';
-    output << "snitch_colour_icons=" << settings.snitch_colour_icons << '\n';
-    output << "screenshots_folder=" << text_encoding::utf8Lenient(settings.screenshots_folder.wstring()) << '\n'
-           << "screenshots_steam=" << settings.screenshots_steam << '\n'
-           << "screenshots_tile=" << settings.screenshots_tile << '\n'
-           << "screenshots_bar=" << settings.screenshots_bar << '\n'
-           << "screenshots_jpeg=" << settings.screenshots_jpeg << '\n'
-           << "screenshots_outside_games=" << settings.screenshots_outside_games << '\n'
-           << "screenshot_key=" << (settings.screenshot_key == AppSettings::ScreenshotKey::f12 ? "f12" :
-                                    settings.screenshot_key == AppSettings::ScreenshotKey::ctrl_shift_s ? "ctrl_shift_s" :
-                                    settings.screenshot_key == AppSettings::ScreenshotKey::alt_s ? "alt_s" :
-                                    settings.screenshot_key == AppSettings::ScreenshotKey::print_screen ? "print_screen" :
-                                    settings.screenshot_key == AppSettings::ScreenshotKey::none ? "none" : "alt_f12") << '\n'
-           << "screenshot_pad=" << (settings.screenshot_pad == AppSettings::ScreenshotPad::guide_rt ? "guide_rt" :
-                                    settings.screenshot_pad == AppSettings::ScreenshotPad::view_rb ? "view_rb" :
-                                    settings.screenshot_pad == AppSettings::ScreenshotPad::lb_rb_view ? "lb_rb_view" :
-                                    settings.screenshot_pad == AppSettings::ScreenshotPad::none ? "none" : "guide_rb") << '\n'
-           << "screenshot_custom_vk=" << settings.screenshot_custom_vk << '\n'
-           << "screenshot_custom_mods=" << settings.screenshot_custom_mods << '\n'
-           << "screenshot_custom_pad=" << settings.screenshot_custom_pad << '\n'
-           << "screenshot_custom_pad_lt=" << settings.screenshot_custom_pad_lt << '\n';
-    output << "emulation_source=" << (settings.emulation_source == AppSettings::EmulationSource::steam ? "steam" : "roms") << '\n';
-    output << "emulation_roms=" << text_encoding::utf8Lenient(settings.emulation_roms.wstring()) << '\n';
-    for (const auto& folder : settings.emulation_roms_extra) output << "emulation_roms_extra=" << text_encoding::utf8Lenient(folder.wstring()) << '\n';
-    for (const auto& [system, folder] : settings.system_roms)
-        if (emulatorKey(system) && folder.is_absolute() && folder.wstring().find_first_of(L"\r\n") == std::wstring::npos)
-            output << "system_roms." << system << '=' << text_encoding::utf8Lenient(folder.wstring()) << '\n';
-    for (const auto& [id, chosen] : settings.emulator_overrides) {
-        if (!emulatorKey(id) || (chosen.program.empty() && chosen.arguments.empty())) continue;
-        if (!chosen.program.empty()) output << "emulator." << id << ".program=" << text_encoding::utf8Lenient(chosen.program.wstring()) << '\n';
-        if (!chosen.arguments.empty()) output << "emulator." << id << ".arguments=" << text_encoding::utf8Lenient(chosen.arguments) << '\n';
-    }
-    for (const auto& [system, id] : settings.system_emulator)
-        if (emulatorKey(system) && emulatorKey(id)) output << "system_emulator." << system << '=' << id << '\n';
-    output << "language=" << (settings.language == AppSettings::LanguageChoice::pl ? "pl" :
-                              settings.language == AppSettings::LanguageChoice::en ? "en" :
-                              settings.language == AppSettings::LanguageChoice::pt_br ? "pt-BR" :
-                              settings.language == AppSettings::LanguageChoice::es ? "es" : "system") << '\n';
-    output << "tile_shape=" << (settings.tile_shape == AppSettings::TileShape::rounded ? "rounded" :
-                                settings.tile_shape == AppSettings::TileShape::square ? "square" : "squircle") << '\n';
-    output << "panel_borders=" << settings.panel_borders << '\n';
-    output << "ui_sound_moves=" << settings.ui_sound_moves << '\n';
-    output << "ui_sound_menus=" << settings.ui_sound_menus << '\n';
-    output << "ui_sound_launch=" << settings.ui_sound_launch << '\n';
-    output << "ui_muted=" << settings.ui_muted << '\n';
-    output << "ui_volume=" << std::clamp(settings.ui_volume, 0, 100) << '\n';
-    output << "screen_transitions=" << settings.screen_transitions << '\n';
-    output << "glass=" << std::clamp(settings.glass, 0.0f, 1.0f) << '\n';
-    output << "wallpaper_upscale=" << settings.wallpaper_upscale << '\n';
-    output << "backgrounds_4k=" << settings.backgrounds_4k << '\n';
-    output << "crt=" << settings.crt << "\ncrt_mask=" << std::clamp(settings.crt_mask, 0, 4)
-           << "\ncrt_warp_x=" << settings.crt_warp_x << "\ncrt_warp_y=" << settings.crt_warp_y
-           << "\ncrt_mask_level=" << settings.crt_mask_level << "\ncrt_scanlines=" << settings.crt_scanlines
-           << "\ncrt_glow=" << settings.crt_glow << "\ncrt_phosphor=" << settings.crt_phosphor << '\n';
-    output << "input_hints=" << settings.input_hints << '\n';
-    output << "glance=" << settings.glance << '\n';
-    output << "tarot=" << settings.tarot << '\n';
-    output << "store_hub=" << settings.store_hub << '\n';
-    output << "compat_auto_update=" << settings.compat_auto_update << '\n';
-    output << "show_launchers=" << settings.show_launchers << '\n';
-    output << "companion=" << settings.companion << '\n';
-    output << "companion_look=" << settings.companion_look << '\n';
-    output << "companion_guests=" << settings.companion_guests << '\n';
-    output << "companion_gamification=" << settings.companion_gamification << '\n';
-    output << "companion_user_name=" << text_encoding::utf8Lenient(settings.companion_user_name) << '\n';
-    output << "companion_user_gender=" << (settings.companion_user_gender == AppSettings::CompanionUserGender::male ? "male" :
-                                           settings.companion_user_gender == AppSettings::CompanionUserGender::female ? "female" : "auto") << '\n';
-    for (const auto& [look, costume] : settings.companion_costumes)
-        if (!costume.empty()) output << "companion_costume_" << look << '=' << costume << '\n';
-    output << "companion_debug=" << settings.companion_debug << '\n';
-    output << "companion_model=" << settings.companion_model << '\n';
-    output << "companion_xai_model=" << settings.companion_xai_model << '\n';
-    output << "companion_host=" << text_encoding::utf8Lenient(settings.companion_host) << '\n';
-    output << "companion_voice=" << (settings.companion_voice == AppSettings::CompanionVoice::chat ? "chat" :
-                                     settings.companion_voice == AppSettings::CompanionVoice::everywhere ? "all" : "off") << '\n';
-    output << "companion_voice_model=" << settings.companion_voice_model << '\n';
-    for (const auto& [look, voice] : settings.companion_voice_ids)
-        if (!voice.empty()) output << "companion_voice_id_" << look << '=' << voice << '\n';
-    output << "companion_city=" << settings.companion_city << '\n';
-    for (const auto& [look, city] : settings.companion_cities)
-        if (!city.empty()) output << "companion_city_" << look << '=' << city << '\n';
-    output << "companion_provider=" << AppSettings::companion_provider_keys[static_cast<size_t>(settings.companion_provider)] << '\n';
-    output << "companion_claude_model=" << settings.companion_claude_model << '\n';
-    output << "companion_ollama_model=" << settings.companion_ollama_model << '\n';
-    output << "companion_ollama_host=" << text_encoding::utf8Lenient(settings.companion_ollama_host) << '\n';
-    output << "companion_model_info=" << settings.companion_model_info << '\n';
-    output << "companion_typing=" << settings.companion_typing << '\n';
-    output << "companion_weather=" << settings.companion_weather << '\n';
-    output << "companion_remote=" << settings.companion_remote << '\n';
-    output << "companion_remote_port=" << settings.companion_remote_port << '\n';
-    // companion_remote_key: not written any more (an older file's is read once and moved to the
-    // encrypted companion_remote.key, src/app/companion_remote.cpp).
-    output << "companion_photos=" << (settings.companion_photos == AppSettings::CompanionPhotos::folder ? "folder" : "off") << '\n';
-    output << "companion_photo_folder=" << text_encoding::utf8Lenient(settings.companion_photo_folder) << '\n';
-    output << "companion_reply_length=" << companion::replyStyle(settings.companion_reply_length).key << '\n';
-    output << "companion_feed_folder=" << text_encoding::utf8Lenient(settings.companion_feed_folder) << '\n';
-    output << "companion_import_folder=" << text_encoding::utf8Lenient(settings.companion_import_folder) << '\n';
-    output << "companion_memory=" << settings.companion_memory << '\n';
-    output << "companion_notes=" << settings.companion_notes << '\n';
-    output << "companion_semantic_memory=" << settings.companion_semantic_memory << '\n';
-    output << "hint_glyphs=" << (settings.hint_glyphs == AppSettings::HintGlyphs::xbox ? "xbox" :
-                                 settings.hint_glyphs == AppSettings::HintGlyphs::playstation ? "playstation" :
-                                 settings.hint_glyphs == AppSettings::HintGlyphs::nintendo ? "nintendo" : "auto") << '\n';
-    output << "steam_silent_launch=" << settings.steam_silent_launch << '\n';
-    output << "steam_hide_launch_window=" << settings.steam_hide_launch_window << '\n';
-    output << "xbox_own_install=" << settings.xbox_own_install << '\n';
-    output << "hide_while_playing=" << settings.hide_while_playing << '\n';
-    output << "close_to_tray=" << settings.close_to_tray << '\n';
-    output << "close_to_tray_told=" << settings.close_to_tray_told << '\n';
-    output << "steam_account_switch=" << settings.steam_account_switch << '\n';
-    output << "steam_install_dialog=" << settings.steam_install_dialog << '\n';
-    output << "gog_comet=" << settings.gog_comet << '\n';
-    output << "gog_galaxy_service=" << settings.gog_galaxy_service << '\n';
-    output << "gog_overlay=" << settings.gog_overlay << '\n';
-    output << "aurelia=" << settings.aurelia << '\n' << "aurelia_intro_done=" << settings.aurelia_intro_done << '\n';
-    for (const auto& id : settings.aurelia_standalone) output << "aurelia_standalone=" << id << '\n';
-    for (const auto& id : settings.aurelia_cloud_skip) output << "aurelia_cloud_skip=" << id << '\n';
-    for (const auto& id : settings.aurelia_cloud_pending) output << "aurelia_cloud_pending=" << id << '\n';
-    output << "steam_enabled=" << settings.steam_enabled << '\n';
-    for (const auto& [app, steam_id] : settings.steam_launch_accounts) output << "steam_account=" << app << ':' << steam_id << '\n';
-    for (const auto& [app, plugin_id] : settings.plugin_launch) output << "plugin_launch=" << app << ':' << plugin_id << '\n';
-    output << "aurelia_default=" << settings.aurelia_default << '\n' << "aurelia_cloud=" << settings.aurelia_cloud << '\n';
-    for (const auto& id : settings.aurelia_steam) output << "aurelia_steam=" << id << '\n';
-    output << "game_videos=" << settings.game_videos << '\n';
-    output << "video_delay=" << settings.video_delay << '\n';
-    output << "video_volume=" << settings.video_volume << '\n';
-    output << "trailer_sound=" << settings.trailer_sound << '\n';
-    output << "trailer_volume=" << settings.trailer_volume << '\n';
-    output << "steam_trailers=" << settings.steam_trailers << '\n';
-    output << "trailer_space_mb=" << settings.trailer_space_mb << '\n';
-    output << "emulation_names=" << settings.emulation_names << '\n';
-    output << "emulation_rom_art=" << settings.emulation_rom_art << '\n';
-    output << "video_folder=" << text_encoding::utf8Lenient(settings.video_folder.wstring()) << '\n';
-    output << "discord_program=" << text_encoding::utf8Lenient(settings.discord_program.wstring()) << '\n';
-    output << "console_colors=" << settings.console_colors << '\n';
-    output << "metro_3d=" << settings.metro_3d << '\n';
-    output << "metro_category_tabs=" << settings.metro_category_tabs << '\n';
-    output << "xmb_platform_badge=" << settings.xmb_platform_badge << '\n';
-    output << "metro_title_corner=" << settings.metro_title_corner << '\n';
-    output << "flix_category_tabs=" << settings.flix_category_tabs << '\n';
-    output << "psfive_category_tabs=" << settings.psfive_category_tabs << '\n';
-    output << "show_publishers=" << settings.show_publishers << '\n';
-    output << "show_developers=" << settings.show_developers << '\n';
-    output << "show_companies=" << settings.show_companies << '\n';
-    output << "studio_min_games=" << settings.studio_min_games << '\n';
-    output << "show_updated_row=" << settings.show_updated_row << '\n';
-    output << "show_discovery_row=" << settings.show_discovery_row << '\n';
-    output << "home_tab_icons=" << settings.home_tab_icons << '\n';
-    output << "flix_rail=" << settings.flix_rail << '\n';
-    output << "hint_style=" << (settings.hint_style == AppSettings::HintStyle::white ? "white" : "glass") << '\n';
-    output << "game_action=" << (settings.accept_action == AppSettings::AcceptAction::details ? "details" : "launch") << '\n';
-    output << "hidden_collections=";
-    bool first = true;
-    std::vector<std::string> hidden(settings.hidden_collections.begin(), settings.hidden_collections.end());
-    std::sort(hidden.begin(), hidden.end());
-    for (const auto& id : hidden) {
-        if (!first) output << ',';
-        output << id;
-        first = false;
-    }
-    output << "\ncollection_order=";
-    first = true;
-    for (const auto& id : settings.collection_order) {
-        if (!first) output << ',';
-        output << id;
-        first = false;
-    }
-    output << "\nhome_row_order=";
-    for (size_t i = 0; i < settings.home_row_order.size(); ++i) output << (i ? "," : "") << settings.home_row_order[i];
-    output << "\nhidden_studios=";
-    std::vector<std::string> hidden_studios(settings.hidden_studios.begin(), settings.hidden_studios.end());
-    std::sort(hidden_studios.begin(), hidden_studios.end());
-    for (size_t i = 0; i < hidden_studios.size(); ++i) output << (i ? "," : "") << hidden_studios[i];
-    for (const auto& [name, set] : {std::pair{"hidden_home_sections", &settings.hidden_home_sections}, std::pair{"hidden_library_tabs", &settings.hidden_library_tabs}}) {
-        std::vector<std::string> ids(set->begin(), set->end());
-        std::sort(ids.begin(), ids.end());
-        output << '\n' << name << '=';
-        for (size_t i = 0; i < ids.size(); ++i) output << (i ? "," : "") << ids[i];
-    }
-    output << "\nstudio_order=";
-    for (size_t i = 0; i < settings.studio_order.size(); ++i) output << (i ? "," : "") << settings.studio_order[i];
-    output << '\n';
-    if (settings.desktop_window[2] > 0 && settings.desktop_window[3] > 0)
-        output << "desktop_window=" << settings.desktop_window[0] << ',' << settings.desktop_window[1] << ','
-               << settings.desktop_window[2] << ',' << settings.desktop_window[3] << '\n';
-    output << "desktop_collapsed=";
-    first = true;
-    // Every group in both lists: which of them starts folded is desktop_ui::foldedByDefault's choice.
-    for (const auto* group : {"library", "recent", "platforms", "emulation", "collections", "publishers", "developers"}) if (settings.desktop_collapsed.contains(group)) {
-        if (!first) output << ',';
-        output << group;
-        first = false;
-    }
-    output << "\ndesktop_expanded=";
-    first = true;
-    for (const auto* group : {"library", "recent", "platforms", "emulation", "collections", "publishers", "developers"}) if (settings.desktop_expanded.contains(group)) {
-        if (!first) output << ',';
-        output << group;
-        first = false;
-    }
-    output << '\n';
-    output << "pc_platforms=";
-    bool first_platform = true;
-    for (const auto* source : {"drmfree", "gog", "battlenet", "ea", "ubisoft", "epic", "xbox", "multimc", "amazon"}) if (settings.enabled_pc_sources.contains(source)) {
-        if (!first_platform) output << ',';
-        output << source;
-        first_platform = false;
-    }
-    output << '\n';
-    output << "hud_pins=";
-    for (size_t i = 0; i < settings.hud_pins.size(); ++i) output << (i ? "," : "") << settings.hud_pins[i];
-    output << '\n';
-    output << "fps_graph=" << settings.fps_graph << '\n'
-           << "fps_frametime=" << settings.fps_frametime << '\n'
-           << "fps_frametime_spike=" << settings.fps_frametime_spike << '\n'
-           << "fps_limiter=" << settings.fps_limiter << '\n'
-           << "fps_limit=" << settings.fps_limit << '\n'
-           << "fps_limit_precise=" << settings.fps_limit_precise << '\n'
-           << "fps_limit_mode=" << settings.fps_limit_mode << '\n'
-           << "fps_badges=" << settings.fps_badges << '\n'
-           << "hud_enabled=" << settings.hud_enabled << '\n'
-           << "hud_layout=" << settings.hud_layout << '\n'
-           << "hud_label_colors=" << settings.hud_label_colors << '\n'
-           << "hud_size=" << settings.hud_size << '\n'
-           << "cpu_temp_source=" << settings.cpu_temp_source << '\n';
-    for (const auto& [game, limit] : settings.fps_game_limits) output << "fps_game_limit=" << limit << ':' << game << '\n';
-    output << "widget_layout=";
-    for (size_t i = 0; i < settings.widget_layout.size(); ++i) {
-        if (i) output << ',';
-        output << settings.widget_layout[i].id << ':' << widgets::name(settings.widget_layout[i].size);
-    }
-    output << '\n';
-    if (settings.load_failed) {
-        // The unreadable file stays for the user (or a later fix) before these settings replace it.
-        std::error_code ec;
-        if (std::filesystem::exists(file, ec) &&
-            !std::filesystem::copy_file(file, file.parent_path() / L"settings.unreadable.ini", std::filesystem::copy_options::overwrite_existing, ec)) return false;
-    }
-    return atomic_file::writeDurable(file, output.str());
-}

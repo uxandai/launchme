@@ -4,11 +4,13 @@
 // was found, its program and launch arguments set by hand, and the command a game starts with.
 // Kept apart from settings.cpp's long chains (MSVC's nesting limit).
 #include "launcher.hpp"
+#include "../library/emulation_bios.hpp"
 #include "../library/emulation_scan.hpp"
 #include "../library/emulators.hpp"
 #include "../library/system_logos.hpp"
 #include "../platform/file_dialog.hpp"
 #include "../platform/text_encoding.hpp"
+#include "../platform/user_config.hpp"
 #include "../ui/file_browser_view.hpp"
 
 #include <algorithm>
@@ -209,6 +211,18 @@ void Launcher::emulationSettingsRows() {
             preview.locked = true; // Information only: no button.
             add(std::move(preview));
         }
+        {
+            const auto st = emulation_bios::checkSystem(key, bios_index_);
+            if (st.needs_bios) {
+                if (!bios_scanned_ && !bios_scanning_ && runtime_started_) refreshBiosIndex();
+                Row bios_row{Id::emulation_bios_rescan, Control::action, tr(L"Pliki BIOS"),
+                             bios_scanning_ ? std::wstring(tr(L"Sprawdzanie plików BIOS…")) : biosStatusSummary(rule->system),
+                             tr(L"Sprawdź")};
+                bios_row.key = key;
+                bios_row.lines = 2;
+                add(std::move(bios_row));
+            }
+        }
         return;
     }
     // The page: the console row, where emulated games come from, then the systems.
@@ -245,6 +259,23 @@ void Launcher::emulationSettingsRows() {
         tr(L"Gry z emulatorów pod nazwą dopasowaną do pliku ROM zamiast nazwy skrótu Steam."), {}, settings_.emulation_names});
     add({Id::emulation_rom_art, Control::toggle, tr(L"Grafiki emulacji dopasowane po ROM-ie"),
         tr(L"Okładki i logo z ES-DE i ScreenScraper przed SteamGridDB (szukającym po tytule)."), {}, settings_.emulation_rom_art});
+    {
+        if (!bios_scanned_ && !bios_scanning_ && runtime_started_) refreshBiosIndex();
+        size_t systems_ready = 0, systems_total = 0;
+        std::set<std::string> checked;
+        for (const auto& req : emulation_bios::requirements()) {
+            if (!checked.insert(req.system_folder).second) continue;
+            const auto st = emulation_bios::checkSystem(req.system_folder, bios_index_);
+            if (!st.needs_bios) continue;
+            ++systems_total;
+            if (st.ready) ++systems_ready;
+        }
+        std::wstring bios_desc = bios_scanning_
+            ? std::wstring(tr(L"Skanowanie folderów BIOS (MD5)…"))
+            : (tr(L"Gotowe systemy z wymaganym BIOS-em: ") + std::to_wstring(systems_ready) + L" / " + std::to_wstring(systems_total) +
+               L" · " + tr(L"Launchme tylko sprawdza lokalne pliki, nigdy ich nie pobiera."));
+        add({Id::emulation_bios_rescan, Control::action, tr(L"Weryfikacja BIOS"), std::move(bios_desc), tr(L"Sprawdź")});
+    }
     if (!emulation_setup_) {
         section(tr(L"Systemy"));
         add({Id::emulation_preview, Control::action, tr(L"Szukanie emulatorów…"), tr(L"Folder ROM-ów i programy emulatorów są sprawdzane w tle.")});
@@ -406,6 +437,10 @@ bool Launcher::emulationSettingsActivate(const Row& row) {
         return true;
     }
     if (row.id == Id::emulation_preview) { navigationBoundary(); return true; }
+    if (row.id == Id::emulation_bios_rescan) {
+        refreshBiosIndex();
+        return true;
+    }
     // The rows below stand for the system's emulator (the chosen one, else the one found, else its first).
     const auto* rule = emulationRule(row.key);
     if (!rule || !emulation_setup_) {
@@ -481,4 +516,66 @@ bool Launcher::emulationSettingsActivate(const Row& row) {
         return true;
     }
     return false;
+}
+
+void Launcher::refreshBiosIndex() {
+    if (bios_scanning_) return;
+    bios_scanning_ = true;
+    std::vector<std::filesystem::path> roots;
+    const auto add_root = [&](const std::filesystem::path& p) {
+        std::error_code ec;
+        if (!p.empty() && std::filesystem::is_directory(p, ec) &&
+            std::find(roots.begin(), roots.end(), p) == roots.end()) roots.push_back(p);
+    };
+    const auto cfg = userConfigDirectory();
+    add_root(cfg / L"bios");
+    if (emulation_setup_ && !emulation_setup_->paths.roms.empty()) {
+        add_root(emulation_setup_->paths.roms.parent_path() / L"bios");
+        add_root(emulation_setup_->paths.roms / L"bios");
+    }
+    if (!settings_.emulation_roms.empty()) {
+        add_root(settings_.emulation_roms.parent_path() / L"bios");
+    }
+#ifdef _WIN32
+    if (const wchar_t* appdata = _wgetenv(L"APPDATA"); appdata && *appdata)
+        add_root(std::filesystem::path(appdata) / L"RetroArch" / L"system");
+#else
+    if (const char* home = std::getenv("HOME"); home && *home) {
+        const std::filesystem::path h(home);
+        add_root(h / ".config" / "retroarch" / "system");
+        add_root(h / ".var" / "app" / "org.libretro.RetroArch" / "config" / "retroarch" / "system");
+        add_root(h / "Emulation" / "bios");
+    }
+#endif
+    const auto cache_file = cfg / L"cache" / L"bios_index.json";
+    auto post = uiPost();
+    work_.start([post, alive = alive_, roots = std::move(roots), cache_file] {
+        if (!alive->load()) return;
+        const auto prev = emulation_bios::loadIndex(cache_file);
+        auto fresh = emulation_bios::scan(roots, prev);
+        emulation_bios::saveIndex(cache_file, fresh);
+        if (!alive->load()) return;
+        post([fresh = std::move(fresh)](Launcher& self) mutable {
+            self.bios_index_ = std::move(fresh);
+            self.bios_scanned_ = true;
+            self.bios_scanning_ = false;
+            if (self.settingsOpen()) self.buildSettingsRows();
+            InvalidateRect(self.hwnd_, nullptr, FALSE);
+        });
+    });
+}
+
+std::wstring Launcher::biosStatusSummary(std::wstring_view system) const {
+    const auto st = emulation_bios::checkSystem(text_encoding::utf8Lenient(system), bios_index_);
+    if (!st.needs_bios) return std::wstring(tr(L"Nie wymaga BIOS-u"));
+    if (st.ready) {
+        std::wstring found;
+        for (size_t i = 0; i < st.found.size() && i < 3; ++i)
+            found += (i ? L", " : L"") + st.found[i];
+        return std::wstring(tr(L"Gotowe")) + (found.empty() ? L"" : L": " + found);
+    }
+    std::wstring missing;
+    for (size_t i = 0; i < st.missing_required.size() && i < 3; ++i)
+        missing += (i ? L", " : L"") + st.missing_required[i];
+    return std::wstring(tr(L"Brakuje wymaganych plików BIOS: ")) + missing;
 }

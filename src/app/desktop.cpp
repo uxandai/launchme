@@ -95,6 +95,7 @@ std::vector<desktop_ui::FilterChip> Launcher::desktopFilterChips() const {
 std::vector<desktop_ui::Tool> Launcher::desktopTools() const {
     std::vector<Tool> tools;
     if (updateAvailable()) tools.push_back(Tool::update); // A newer Launchme: first, in the accent colour.
+    tools.push_back(Tool::notifications); // Centrum powiadomień (with unread badge & DND state).
     tools.push_back(Tool::tv); // Pobierania, Ustawienia and Sklep are the sidebar's, under Profil.
     tools.push_back(Tool::more); // The rest is in its menu (desktopMoreTools).
     return tools;
@@ -167,7 +168,7 @@ void Launcher::buildDesktopSidebar() {
     for (const auto& game : public_library_) if (shown(game) && game.kind != GameKind::nonsteam) ++per_source[platformSource(game.source)];
     // DRM-free: the scanned games and those added by hand, one section.
     for (const auto source : {GameSource::steam, GameSource::gog, GameSource::epic, GameSource::battlenet, GameSource::ea, GameSource::ubisoft,
-                              GameSource::amazon, GameSource::xbox, GameSource::multimc, GameSource::drmfree}) {
+                              GameSource::amazon, GameSource::itch, GameSource::xbox, GameSource::multimc, GameSource::drmfree}) {
         const auto found = per_source.find(source);
         if (!settings_.desktop_sidebar_platforms || found == per_source.end() || !found->second) continue;
         auto& entry = add(EntryKind::source, Group::platforms, std::string("source:") + sourceSlug(source), sourceName(source), found->second,
@@ -721,11 +722,20 @@ bool Launcher::tickDesktop(float dt) {
         const bool moving_before = std::any_of(desktop_download_rows_.begin(), desktop_download_rows_.end(), [](const auto& row) { return row.moving; });
         desktopRefreshDownloads();
         if (desktop_download_rows_.size() != previous || moving_before || desktop_downloads_open_) paint = true;
-        // The sidebar's Pobierania: how many move now.
+        // The sidebar's Pobierania: solid progress/count badge when transferring, subtle count when queued.
         if (const int at = desktopEntryIndex("downloads"); at >= 0) {
-            const auto moving = static_cast<size_t>(std::count_if(desktop_download_rows_.begin(), desktop_download_rows_.end(), [](const auto& row) { return row.moving; }));
+            size_t moving = 0; double share = 0; int shares = 0;
+            for (const auto& row : desktop_download_rows_) {
+                if (row.moving) { ++moving; if (row.fraction) { share += *row.fraction; ++shares; } }
+            }
+            const auto next_badge = moving == 0 ? std::wstring{} :
+                (shares ? std::to_wstring(static_cast<int>(std::lround((share / shares) * 100.0))) + L"%" : std::to_wstring(moving));
+            const size_t next_count = moving > 0 ? moving : desktop_download_rows_.size();
+            const bool next_counted = next_count > 0;
             auto& entry = desktop_entries_[static_cast<size_t>(at)];
-            if (entry.count != moving) { entry.count = moving; entry.counted = moving > 0; paint = true; }
+            if (entry.count != next_count || entry.counted != next_counted || entry.badge != next_badge) {
+                entry.count = next_count; entry.counted = next_counted; entry.badge = next_badge; paint = true;
+            }
         }
     }
     if (std::any_of(desktop_download_rows_.begin(), desktop_download_rows_.end(), [](const auto& row) { return row.moving && !row.fraction; })) paint = true;
@@ -813,13 +823,33 @@ void Launcher::desktopChromeView(desktop_ui::View& view) {
     view.pane_leaving = !desktopPaneOpen();
     view.cell_view = settings_.desktop_view;
     view.companion_bubble = settings_.companion && companion_.bubble.alpha > 0.003f && (companion_.bubble.waiting || !companion_.bubble.text.empty());
-    view.downloads_total = static_cast<int>(desktop_download_rows_.size());
+    const auto& active_dl = downloadsOpen() ? downloads_state_.rows : desktop_download_rows_;
+    view.downloads_total = static_cast<int>(active_dl.size());
     double share = 0; int shares = 0;
-    for (const auto& row : desktop_download_rows_) {
-        if (row.moving) ++view.downloads_moving;
-        if (row.fraction) { share += *row.fraction; ++shares; }
+    for (const auto& row : active_dl) {
+        if (row.moving) {
+            ++view.downloads_moving;
+            if (row.fraction) { share += *row.fraction; ++shares; }
+        }
     }
     view.downloads_fraction = shares ? static_cast<float>(share / shares) : -1.0f;
+    if (const int at = desktopEntryIndex("downloads"); at >= 0) {
+        auto& entry = desktop_entries_[static_cast<size_t>(at)];
+        if (view.downloads_moving > 0) {
+            entry.badge = view.downloads_fraction >= 0
+                ? std::to_wstring(static_cast<int>(std::lround(view.downloads_fraction * 100.0f))) + L"%"
+                : std::to_wstring(view.downloads_moving);
+            entry.count = static_cast<size_t>(view.downloads_moving);
+            entry.counted = true;
+        } else {
+            entry.badge.clear();
+            entry.count = static_cast<size_t>(view.downloads_total);
+            entry.counted = view.downloads_total > 0;
+        }
+    }
+    view.notifications_unread = static_cast<int>(notification_center_.unreadCount());
+    view.notifications_dnd = settings_.notifications_dnd;
+    view.notifications_open = notification_center_.open;
     view.update_progress = updateFraction();
 }
 
@@ -889,6 +919,9 @@ void Launcher::desktopView(desktop_ui::View& view) {
     view.launch = launch_progress_;
     view.menu = desktop_menu_ ? &*desktop_menu_ : nullptr;
     view.downloads_open = desktop_downloads_open_;
+    view.notifications_unread = static_cast<int>(notification_center_.unreadCount());
+    view.notifications_dnd = settings_.notifications_dnd;
+    view.notifications_open = notification_center_.open;
     view.download_rows = desktop_download_rows_;
     for (const auto& game : desktop_download_games_) {
         view.download_names.push_back(game.name);
@@ -978,6 +1011,7 @@ void Launcher::desktopView(desktop_ui::View& view) {
         pane.status = tr(L"Instalacja w toku");
     } else pane.status = pane.frozen ? tr(L"Wstrzymana") : pane.running ? tr(L"W grze") :
                          game.installed ? tr(L"Zainstalowana") : localFileGame(game.source) ? missingFileLabel(game) : tr(L"Niezainstalowana");
+    if (game.installed) if (const uint64_t sz = gameSizeBytes(game); sz > 0) pane.status += L" · " + storage::formatBytes(sz);
     if (game.family_shared) pane.status += std::wstring(L" · ") + tr(L"Udostępniona rodzinnie"); // Borrowed from the account's Steam Family.
     for (const auto& badge : xboxBadges(game)) pane.status += L" · " + badge; // Game Pass, Offline do, Dostępna aktualizacja.
     pane.favorite = isFavorite(game);

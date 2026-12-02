@@ -30,8 +30,15 @@ Table build(std::span<const Entry> entries) {
     return result;
 }
 const Table& table(Language language) {
-    static const Table english = build(englishEntries()), portuguese = build(portugueseEntries()), spanish = build(spanishEntries());
-    return language == Language::pt_br ? portuguese : language == Language::es ? spanish : english;
+    static const Table english = build(englishEntries()), portuguese = build(portugueseEntries()),
+                       spanish = build(spanishEntries()), german = build(germanEntries()), french = build(frenchEntries());
+    switch (language) {
+    case Language::pt_br: return portuguese;
+    case Language::es: return spanish;
+    case Language::de: return german;
+    case Language::fr: return french;
+    default: return english;
+    }
 }
 // The language's text, then English's, then nothing.
 const wchar_t* lookup(std::wstring_view polish, Language language) {
@@ -51,6 +58,8 @@ Language systemLanguage() {
     case LANG_POLISH: return Language::pl;
     case LANG_PORTUGUESE: return Language::pt_br;
     case LANG_SPANISH: return Language::es;
+    case LANG_GERMAN: return Language::de;
+    case LANG_FRENCH: return Language::fr;
     default: return Language::en;
     }
 #else
@@ -62,6 +71,8 @@ Language systemLanguage() {
         if (code.starts_with("pl")) return Language::pl;
         if (code.starts_with("pt")) return Language::pt_br;
         if (code.starts_with("es")) return Language::es;
+        if (code.starts_with("de")) return Language::de;
+        if (code.starts_with("fr")) return Language::fr;
         return Language::en;
     }
     return Language::en;
@@ -75,6 +86,8 @@ const wchar_t* localeName() {
     case Language::en: return L"en-US";
     case Language::pt_br: return L"pt-BR";
     case Language::es: return L"es-ES";
+    case Language::de: return L"de-DE";
+    case Language::fr: return L"fr-FR";
     default: return L"pl-PL";
     }
 }
@@ -83,6 +96,8 @@ const wchar_t* steamLanguage() {
     case Language::en: return L"english";
     case Language::pt_br: return L"brazilian";
     case Language::es: return L"spanish";
+    case Language::de: return L"german";
+    case Language::fr: return L"french";
     default: return L"polish";
     }
 }
@@ -95,7 +110,7 @@ const wchar_t* translate(const wchar_t* polish, Language language) {
 
 bool matches(std::wstring_view text, const wchar_t* polish) {
     if (text == polish) return true;
-    for (const auto language : {Language::en, Language::pt_br, Language::es})
+    for (const auto language : {Language::en, Language::pt_br, Language::es, Language::de, Language::fr})
         if (text == translate(polish, language)) return true;
     return false;
 }

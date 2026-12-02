@@ -179,7 +179,12 @@ void Renderer::drawPsfiveDetails() {
         case psfive_details::Card::facts: {
             card(r, tr(L"Informacje"), alpha, 3, hv);
             const auto& rows = details.facts;
-            const float first = r.top + 58, step = 34;
+            float first = r.top + 58;
+            if (!context_->tech_badges.empty() && alpha > 0.05f) {
+                drawModBadges(context_->tech_badges, r.left + 24, r.top + 58, r.right - 20, friend_status_font_.Get(), 22);
+                first = r.top + 78;
+            }
+            const float step = 32;
             const size_t fit = static_cast<size_t>(std::max(0.0f, (r.bottom - 14 - first) / step));
             const float label_width = std::min(120.0f, (r.right - r.left - 48) * 0.38f);
             for (size_t row = 0; row < rows.size() && row < fit; ++row) {

@@ -92,26 +92,35 @@ void Renderer::drawDetails() {
         actions.shots_scroll = media->shots_scroll; actions.similar_scroll = media->similar_scroll;
     }
     actions.badges = !context_->mod_badges.empty();
-    // One line of facts: the platform's logo, the year, the genres, the playtime, then the rating
-    // as a pill that opens its source (its rectangle goes to the hit tests: ratingLink).
+    // Per-game hash so fast fade-ins for async facts, rating and achievements stay scoped to this game.
+    uint64_t ghash = 1469598103934665603ull ^ (static_cast<uint64_t>(game.app_id) * 1099511628211ull) ^ (static_cast<uint64_t>(game.source) << 40);
+    for (wchar_t ch : game.name) ghash = (ghash ^ static_cast<uint64_t>(ch)) * 1099511628211ull;
+    // One line of facts: platform logo and playtime first (known immediately, never shifts),
+    // followed by async year · genres and rating pill with a fast fade-in when metadata arrives.
     const float facts_y = layout.factsCenter(actions);
-    std::wstring facts;
-    {
-        const auto add = [&](const std::wstring& value) { if (!value.empty()) facts += (facts.empty() ? L"" : L"   ·   ") + value; };
-        if (info) {
-            add(releaseYear(info->release_date));
-            add(firstGenres(info->genres, 2));
-            if (info->playtime_minutes && *info->playtime_minutes) add(formatPlaytime(*info->playtime_minutes));
-        }
+    std::wstring playtime_fact;
+    if (info && info->playtime_minutes && *info->playtime_minutes) playtime_fact = formatPlaytime(*info->playtime_minutes);
+    else if (game.store_playtime_minutes) playtime_fact = formatPlaytime(game.store_playtime_minutes);
+    std::wstring async_facts;
+    if (info) {
+        const auto add = [&](const std::wstring& value) { if (!value.empty()) async_facts += (async_facts.empty() ? L"" : L"   ·   ") + value; };
+        add(releaseYear(info->release_date));
+        add(firstGenres(info->genres, 2));
     }
+    const float async_alpha = smoothHover(0x62510000ull ^ ghash, !async_facts.empty());
+    const float rating_alpha = smoothHover(0x62520000ull ^ ghash, actions.rating >= 0);
     const auto platform = activePlatformName(game);
     float facts_x = layout.left();
     if (!platform.empty()) facts_x += drawPlatformMark(platform, facts_x, facts_y, 24, 180, 1, menu_font_.Get()) + 18;
-    const float facts_width = facts.empty() ? 0 : std::min(std::ceil(textAdvance(facts, menu_font_.Get())) + 2, layout.right() - facts_x - 340);
+    const float play_width = playtime_fact.empty() ? 0.0f : std::min(std::ceil(textAdvance(playtime_fact, menu_font_.Get())) + 2.0f, std::max(0.0f, layout.right() - facts_x - 340.0f));
+    const float async_x = facts_x + play_width;
+    const std::wstring async_draw = (!playtime_fact.empty() && !async_facts.empty()) ? (L"   ·   " + async_facts) : async_facts;
+    const float async_width = async_draw.empty() ? 0.0f : std::min(std::ceil(textAdvance(async_draw, menu_font_.Get())) + 2.0f, std::max(0.0f, layout.right() - async_x - 340.0f));
+    const float facts_end = async_x + async_width;
     if (actions.rating >= 0) {
         const std::wstring label = context_->rating_label + L"  ↗";
-        const float x = facts_x + (facts_width > 0 ? facts_width + 22 : 0);
-        const float w = std::min(std::ceil(textAdvance(label, settings_body_font_.Get())) + 40, layout.right() - x);
+        const float x = facts_end + (facts_end > facts_x ? 22.0f : 0.0f);
+        const float w = std::min(std::ceil(textAdvance(label, settings_body_font_.Get())) + 40.0f, std::max(0.0f, layout.right() - x));
         rating_link_ = {x, facts_y - 17, x + w, facts_y + 17};
         actions.rating_rect = rating_link_;
     }
@@ -137,7 +146,8 @@ void Renderer::drawDetails() {
         paragraph(game.name, logo_box.left, logo_box.bottom - h, w, hero_font_.Get(), gray(0.97f), 2);
     }
 
-    if (facts_width > 0) textLine(facts, facts_x, facts_y, facts_width + 4, menu_font_.Get(), gray(0.86f));
+    if (play_width > 0) textLine(playtime_fact, facts_x, facts_y, play_width + 4, menu_font_.Get(), gray(0.86f));
+    if (async_width > 0 && async_alpha > 0.005f) textLine(async_draw, async_x, facts_y, async_width + 4, menu_font_.Get(), gray(0.86f, async_alpha));
     if (actions.badges) drawModBadges(context_->mod_badges, layout.left(), layout.badgesCenter(actions), layout.right(), settings_body_font_.Get(), 34);
     // Icon-only buttons explain themselves directly underneath when focused (Gestalt proximity).
     if (focus) {
@@ -166,7 +176,7 @@ void Renderer::drawDetails() {
         brush(gray(1, 0.26f * hv));
         target_->DrawRoundedRectangle(shape, solid_.Get(), 1.25f);
     };
-    if (actions.rating >= 0) { const auto r = box(layout.rating(actions)); drawButtonGlass(r); btnHover(actions.rating, r); }
+    if (actions.rating >= 0 && rating_alpha > 0.005f) { const auto r = box(layout.rating(actions)); drawButtonGlass(r, rating_alpha); btnHover(actions.rating, r); }
     // The buttons: glass pills, then the white pill gliding to the focus, then their captions.
     const auto row = layout.buttons(actions);
     { const auto r = box(layout.back()); drawButtonGlass(r); btnHover(-1, r); }
@@ -184,10 +194,11 @@ void Renderer::drawDetails() {
         const auto back = layout.back();
         drawBackArrow(box(back), buttonInk(focused(-1)));
     }
-    if (actions.rating >= 0) {
+    if (actions.rating >= 0 && rating_alpha > 0.005f) {
         const auto r = layout.rating(actions);
-        textLine(context_->rating_label + L"  ↗", r.left + 20, (r.top + r.bottom) * 0.5f, r.right - r.left - 36, settings_body_font_.Get(),
-                 focused(actions.rating) > 0 ? buttonInk(1) : gray(0.95f));
+        auto ink = focused(actions.rating) > 0 ? buttonInk(1) : gray(0.95f);
+        ink.a *= rating_alpha;
+        textLine(context_->rating_label + L"  ↗", r.left + 20, (r.top + r.bottom) * 0.5f, r.right - r.left - 36, settings_body_font_.Get(), ink);
     }
     for (const auto& item : row) {
         using details_layout::Kind;
@@ -295,10 +306,15 @@ void Renderer::drawDetails() {
         if (context_->details_loading) drawSkeleton(D2D1::RectF(r.left + 24, r.top + 52, r.right - 24, r.bottom - 20), std::min(lines, 5), metrics.line);
         else paragraph(description, r.left + 24, r.top + 52, r.right - r.left - 48, details_body_font_.Get(), D2D1::ColorF(0.80f, 0.82f, 0.85f), lines);
     }
-    // Facts table: label and value on one line each; clickable to open full metadata modal.
+    // Facts table: optional PCGamingWiki / Anti-Cheat chips at the top, then label/value rows; opens metadata modal.
     if (cards_shown) {
         const auto r = layout.facts(actions);
         card(r, tr(L"Informacje"), 3, cardHover(0x6203u, actions.facts));
+        float top = r.top + 66;
+        if (!context_->tech_badges.empty()) {
+            drawModBadges(context_->tech_badges, r.left + 24, r.top + 60, r.right - 20, friend_status_font_.Get(), 22);
+            top = r.top + 82;
+        }
         std::vector<std::pair<const wchar_t*, std::wstring>> rows;
         if (info) {
             rows = {{tr(L"Developer"), info->developer}, {tr(L"Wydawca"), info->publisher}, {tr(L"Premiera"), render_detail::releaseText(info->release_date)},
@@ -306,7 +322,7 @@ void Renderer::drawDetails() {
             if (!info->players.empty()) rows.push_back({tr(L"Gracze"), info->players});
             if (!info->score.empty()) rows.push_back({tr(L"Ocena"), info->score});
         }
-        const float top = r.top + 66, step = rows.empty() ? 0 : std::min(34.0f, (r.bottom - 22 - top) / rows.size());
+        const float step = rows.empty() ? 0 : std::min(34.0f, (r.bottom - 18 - top) / rows.size());
         const float label_width = std::min(130.0f, (r.right - r.left - 48) * 0.36f);
         for (size_t i = 0; i < rows.size(); ++i) {
             const float y = top + step * (static_cast<float>(i) + 0.5f) - 4;
@@ -314,13 +330,6 @@ void Renderer::drawDetails() {
             textLine(rows[i].second.empty() ? L"-" : rows[i].second, r.left + 24 + label_width + 12, y, r.right - r.left - 60 - label_width,
                      settings_body_font_.Get(), gray(0.95f));
         }
-    }
-    // Achievements: unlocked of all, the share and its ring; opens the list.
-    if (cards_shown && actions.achievements >= 0 && info && info->achievements_total) {
-        const auto r = layout.progressCard(actions, false);
-        details_achievements_ = r;
-        card(r, tr(L"Osiągnięcia"), 0, cardHover(0x6200u, actions.achievements));
-        drawAchievementRing(r, info->achievements_unlocked, info->achievements_total, 1.0f);
     }
     // Czas gry: the play time, when last played and the details plugin's comparison (HowLongToBeat)
     // in one card; opens the unified frosted-glass Czas gry modal.
@@ -334,6 +343,18 @@ void Renderer::drawDetails() {
         else if (game.store_playtime_minutes) playtime = formatPlaytime(game.store_playtime_minutes);
         drawPlaytimeBody(r, playtime, context_->detail_last_played, context_->detail_comparison ? &*context_->detail_comparison : nullptr,
                          context_->detail_playtime_seconds, 1.0f);
+    }
+    // Achievements: placed last so async loading never shifts Opis / Informacje / Czas gry, with a fast fade-in.
+    const bool has_achievements = cards_shown && actions.achievements >= 0 && info && info->achievements_total > 0;
+    const float ach_alpha = smoothHover(0x62500000ull ^ ghash, has_achievements);
+    if (has_achievements && ach_alpha > 0.005f) {
+        const auto r = layout.progressCard(actions, false);
+        details_achievements_ = r;
+        const bool fading = ach_alpha < 0.995f;
+        if (fading) target_->PushLayer(D2D1::LayerParameters(box(r), nullptr, D2D1_ANTIALIAS_MODE_PER_PRIMITIVE, D2D1::IdentityMatrix(), ach_alpha), nullptr);
+        card(r, tr(L"Osiągnięcia"), 0, cardHover(0x6200u, actions.achievements));
+        drawAchievementRing(r, info->achievements_unlocked, info->achievements_total, 1.0f);
+        if (fading) target_->PopLayer();
     }
     // Gliding focus outline drawn once above all 4 cards so it never clips behind neighbours or jumps padding.
     if (cards_shown && focus && focus->card()) {
@@ -413,6 +434,12 @@ float Renderer::drawModBadges(const std::vector<std::wstring>& badges, float x, 
     const D2D1_COLOR_F rim = D2D1::ColorF(std::lerp(1.0f, accent.r, 0.48f), std::lerp(1.0f, accent.g, 0.48f), std::lerp(1.0f, accent.b, 0.48f), 0.36f);
     for (const auto& label : badges) {
         const bool is_aurelia = label == L"Aurelia";
+        const bool is_hdr = label == L"HDR";
+        const bool is_anticheat = label.starts_with(L"Anti-Cheat:");
+        const bool ac_blocked = is_anticheat && (label.find(L"Zablokowany") != std::wstring::npos ||
+                                                 label.find(L"Denied") != std::wstring::npos ||
+                                                 label.find(L"Nie działa") != std::wstring::npos ||
+                                                 label.find(L"Broken") != std::wstring::npos);
         const float dot_extra = is_aurelia ? std::round(height * 0.42f) : 0.0f;
         const float text_w = std::ceil(textAdvance(label, font));
         const float w = text_w + height + dot_extra;
@@ -422,40 +449,62 @@ float Renderer::drawModBadges(const std::vector<std::wstring>& badges, float x, 
         // Subtle drop shadow for depth over bright artwork and dark sheets alike.
         brush(D2D1::ColorF(0.0f, 0.0f, 0.0f, 0.28f));
         target_->FillRoundedRectangle(D2D1::RoundedRect(D2D1::RectF(box.left, box.top + 1.5f, box.right, box.bottom + 1.5f), radius, radius), solid_.Get());
-        // Frosted dark translucent base.
-        brush(D2D1::ColorF(0.05f, 0.06f, 0.08f, 0.56f));
-        target_->FillRoundedRectangle(r, solid_.Get());
-        // Vertical glass sheen gradient.
-        Microsoft::WRL::ComPtr<ID2D1GradientStopCollection> stops;
-        Microsoft::WRL::ComPtr<ID2D1LinearGradientBrush> sheen;
-        const D2D1_GRADIENT_STOP grad[] = {{0.0f, glass_top}, {0.52f, glass_mid}, {1.0f, glass_bot}};
-        if (SUCCEEDED(target_->CreateGradientStopCollection(grad, 3, stops.GetAddressOf())) &&
-            SUCCEEDED(target_->CreateLinearGradientBrush(D2D1::LinearGradientBrushProperties(D2D1::Point2F(0, box.top), D2D1::Point2F(0, box.bottom)),
-                                                         stops.Get(), sheen.GetAddressOf()))) {
-            target_->FillRoundedRectangle(r, sheen.Get());
+        D2D1_COLOR_F label_color = D2D1::ColorF(0.97f, 0.98f, 1.0f, 0.96f);
+        if (is_hdr) {
+            // Solid filled HDR badge regardless of whether auto-HDR switching is enabled.
+            const D2D1_COLOR_F hdr_top = D2D1::ColorF(std::lerp(accent.r, 1.0f, 0.16f), std::lerp(accent.g, 1.0f, 0.16f), std::lerp(accent.b, 1.0f, 0.16f), 0.98f);
+            const D2D1_COLOR_F hdr_bot = D2D1::ColorF(accent.r * 0.86f, accent.g * 0.86f, accent.b * 0.86f, 0.98f);
+            Microsoft::WRL::ComPtr<ID2D1GradientStopCollection> hdr_stops;
+            Microsoft::WRL::ComPtr<ID2D1LinearGradientBrush> hdr_fill;
+            const D2D1_GRADIENT_STOP hdr_grad[] = {{0.0f, hdr_top}, {1.0f, hdr_bot}};
+            if (SUCCEEDED(target_->CreateGradientStopCollection(hdr_grad, 2, hdr_stops.GetAddressOf())) &&
+                SUCCEEDED(target_->CreateLinearGradientBrush(D2D1::LinearGradientBrushProperties(D2D1::Point2F(0, box.top), D2D1::Point2F(0, box.bottom)),
+                                                             hdr_stops.Get(), hdr_fill.GetAddressOf()))) {
+                target_->FillRoundedRectangle(r, hdr_fill.Get());
+            } else {
+                brush(D2D1::ColorF(accent.r, accent.g, accent.b, 0.96f));
+                target_->FillRoundedRectangle(r, solid_.Get());
+            }
+            brush(D2D1::ColorF(1.0f, 1.0f, 1.0f, 0.28f));
+            target_->DrawRoundedRectangle(r, solid_.Get(), 1.0f);
+            const float lum = 0.2126f * accent.r + 0.7152f * accent.g + 0.0722f * accent.b;
+            label_color = lum > 0.56f ? D2D1::ColorF(0.06f, 0.07f, 0.09f, 0.98f) : D2D1::ColorF(0.98f, 0.99f, 1.0f, 0.98f);
+        } else {
+            // Frosted dark translucent base.
+            brush(ac_blocked ? D2D1::ColorF(0.28f, 0.05f, 0.06f, 0.72f) : D2D1::ColorF(0.05f, 0.06f, 0.08f, 0.56f));
+            target_->FillRoundedRectangle(r, solid_.Get());
+            // Vertical glass sheen gradient.
+            Microsoft::WRL::ComPtr<ID2D1GradientStopCollection> stops;
+            Microsoft::WRL::ComPtr<ID2D1LinearGradientBrush> sheen;
+            const D2D1_GRADIENT_STOP grad[] = {{0.0f, glass_top}, {0.52f, glass_mid}, {1.0f, glass_bot}};
+            if (!ac_blocked && SUCCEEDED(target_->CreateGradientStopCollection(grad, 3, stops.GetAddressOf())) &&
+                SUCCEEDED(target_->CreateLinearGradientBrush(D2D1::LinearGradientBrushProperties(D2D1::Point2F(0, box.top), D2D1::Point2F(0, box.bottom)),
+                                                             stops.Get(), sheen.GetAddressOf()))) {
+                target_->FillRoundedRectangle(r, sheen.Get());
+            }
+            // Subtle top inner glass specular highlight.
+            const auto inner = D2D1::RoundedRect(D2D1::RectF(box.left + 1.0f, box.top + 1.0f, box.right - 1.0f, box.bottom - 1.0f), std::max(1.0f, radius - 1.0f), std::max(1.0f, radius - 1.0f));
+            Microsoft::WRL::ComPtr<ID2D1GradientStopCollection> spec_stops;
+            Microsoft::WRL::ComPtr<ID2D1LinearGradientBrush> spec;
+            const D2D1_GRADIENT_STOP spec_grad[] = {{0.0f, D2D1::ColorF(1.0f, 1.0f, 1.0f, 0.24f)}, {0.45f, D2D1::ColorF(1.0f, 1.0f, 1.0f, 0.03f)}, {1.0f, D2D1::ColorF(1.0f, 1.0f, 1.0f, 0.0f)}};
+            if (SUCCEEDED(target_->CreateGradientStopCollection(spec_grad, 3, spec_stops.GetAddressOf())) &&
+                SUCCEEDED(target_->CreateLinearGradientBrush(D2D1::LinearGradientBrushProperties(D2D1::Point2F(0, box.top), D2D1::Point2F(0, box.bottom)),
+                                                             spec_stops.Get(), spec.GetAddressOf()))) {
+                target_->DrawRoundedRectangle(inner, spec.Get(), 1.0f);
+            }
+            // Crisp glass border.
+            brush(ac_blocked ? palette::danger(0.75f) : is_anticheat ? D2D1::ColorF(0.28f, 0.85f, 0.56f, 0.52f) : rim);
+            target_->DrawRoundedRectangle(r, solid_.Get(), 1.0f);
+            if (is_aurelia) {
+                const float dot_r = std::max(2.6f, height * 0.115f);
+                const float dot_x = x + radius * 0.85f + dot_r * 0.5f;
+                brush(D2D1::ColorF(accent.r, accent.g, accent.b, 0.34f));
+                target_->FillEllipse(D2D1::Ellipse(D2D1::Point2F(dot_x, cy), dot_r * 1.85f, dot_r * 1.85f), solid_.Get());
+                brush(D2D1::ColorF(std::lerp(accent.r, 1.0f, 0.25f), std::lerp(accent.g, 1.0f, 0.25f), std::lerp(accent.b, 1.0f, 0.25f), 0.98f));
+                target_->FillEllipse(D2D1::Ellipse(D2D1::Point2F(dot_x, cy), dot_r, dot_r), solid_.Get());
+            }
         }
-        // Subtle top inner glass specular highlight.
-        const auto inner = D2D1::RoundedRect(D2D1::RectF(box.left + 1.0f, box.top + 1.0f, box.right - 1.0f, box.bottom - 1.0f), std::max(1.0f, radius - 1.0f), std::max(1.0f, radius - 1.0f));
-        Microsoft::WRL::ComPtr<ID2D1GradientStopCollection> spec_stops;
-        Microsoft::WRL::ComPtr<ID2D1LinearGradientBrush> spec;
-        const D2D1_GRADIENT_STOP spec_grad[] = {{0.0f, D2D1::ColorF(1.0f, 1.0f, 1.0f, 0.24f)}, {0.45f, D2D1::ColorF(1.0f, 1.0f, 1.0f, 0.03f)}, {1.0f, D2D1::ColorF(1.0f, 1.0f, 1.0f, 0.0f)}};
-        if (SUCCEEDED(target_->CreateGradientStopCollection(spec_grad, 3, spec_stops.GetAddressOf())) &&
-            SUCCEEDED(target_->CreateLinearGradientBrush(D2D1::LinearGradientBrushProperties(D2D1::Point2F(0, box.top), D2D1::Point2F(0, box.bottom)),
-                                                         spec_stops.Get(), spec.GetAddressOf()))) {
-            target_->DrawRoundedRectangle(inner, spec.Get(), 1.0f);
-        }
-        // Crisp glass border.
-        brush(rim);
-        target_->DrawRoundedRectangle(r, solid_.Get(), 1.0f);
-        if (is_aurelia) {
-            const float dot_r = std::max(2.6f, height * 0.115f);
-            const float dot_x = x + radius * 0.85f + dot_r * 0.5f;
-            brush(D2D1::ColorF(accent.r, accent.g, accent.b, 0.34f));
-            target_->FillEllipse(D2D1::Ellipse(D2D1::Point2F(dot_x, cy), dot_r * 1.85f, dot_r * 1.85f), solid_.Get());
-            brush(D2D1::ColorF(std::lerp(accent.r, 1.0f, 0.25f), std::lerp(accent.g, 1.0f, 0.25f), std::lerp(accent.b, 1.0f, 0.25f), 0.98f));
-            target_->FillEllipse(D2D1::Ellipse(D2D1::Point2F(dot_x, cy), dot_r, dot_r), solid_.Get());
-        }
-        textLine(label, x + radius + dot_extra, cy, text_w + 2, font, D2D1::ColorF(0.97f, 0.98f, 1.0f, 0.96f));
+        textLine(label, x + radius + dot_extra, cy, text_w + 2, font, label_color);
         x += w + 8;
     }
     return x;

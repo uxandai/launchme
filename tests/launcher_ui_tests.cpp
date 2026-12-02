@@ -170,9 +170,11 @@ public:
     static int amazonGames(HWND window);
     static int transferSettings(HWND window);
     static int screenshots(HWND window);
+    static int gameMusic(HWND window);
     static int xboxAccount(HWND window);
     static int xboxGamePass(HWND window);
     static int versionMerge(HWND window);
+    static int downloadsDashboard(HWND window);
     static int studioLibraries(HWND window);
     static int homeOptions(HWND window); // home_options_ui_cases.hpp
     static int studioTiles(HWND window); // studio_tiles_ui_cases.hpp
@@ -2310,8 +2312,9 @@ int LauncherUiTest::language(HWND window) {
         app.buildSettingsRows();
         const auto row = std::find_if(app.settings_rows_.begin(), app.settings_rows_.end(),
             [](const settings_ui::Row& item) { return item.id == settings_ui::Id::language; });
-        if (row == app.settings_rows_.end() || row->choices.size() != 5 || row->choices[1].label != L"Polski" ||
-            row->choices[2].label != L"English" || row->choices[3].label != L"Portugu\u00eas (Brasil)" || row->choices[4].label != L"Espa\u00f1ol") return false;
+        if (row == app.settings_rows_.end() || row->choices.size() != 7 || row->choices[1].label != L"Polski" ||
+            row->choices[2].label != L"English" || row->choices[3].label != L"Portugu\u00eas (Brasil)" || row->choices[4].label != L"Espa\u00f1ol" ||
+            row->choices[5].label != L"Deutsch" || row->choices[6].label != L"Fran\u00e7ais") return false;
         app.settings_state_.enter(static_cast<int>(app.settings_rows_.size()));
         app.settings_state_.selected[app.settings_state_.category] = static_cast<int>(row - app.settings_rows_.begin());
         app.settingsActivate(); // Opens the picker.
@@ -2328,12 +2331,13 @@ int LauncherUiTest::language(HWND window) {
         return found == app.settings_rows_.end() ? nullptr : &*found;
     };
     const auto* language_row = english_row(settings_ui::Id::language);
+    const auto* tour_row = english_row(settings_ui::Id::tour);
+    const auto* discord_row = english_row(settings_ui::Id::discord);
     if (app.settings_rows_.size() < 2 || !language_row || language_row->title != L"Language" || language_row->value != L"English" ||
         app.settings_rows_[0].id != settings_ui::Id::update || app.settings_rows_[0].section != L"Updates" || app.settings_rows_[0].value != L"Check now" ||
         language_row->section != L"Window and language" ||
-        app.settings_rows_.size() < 2 || app.settings_rows_[app.settings_rows_.size() - 2].title != L"Walkthrough" ||
-        app.settings_rows_[app.settings_rows_.size() - 2].value != L"Show" ||
-        app.settings_rows_.back().id != settings_ui::Id::discord || app.settings_rows_.back().title != L"Discord" || app.settings_rows_.back().value != L"Open" ||
+        !tour_row || tour_row->title != L"Walkthrough" || tour_row->value != L"Show" ||
+        !discord_row || discord_row->title != L"Discord" || discord_row->value != L"Open" ||
         !english_row(settings_ui::Id::about) || english_row(settings_ui::Id::about)->value != L"Open folder" ||
         std::wstring(tr(settings_ui::categories[0].title)) != L"Interface" ||
         std::wstring(tr(settings_ui::categories[static_cast<int>(settings_ui::Category::media)].title)) != L"Media & data" ||
@@ -2481,6 +2485,8 @@ int LauncherUiTest::language(HWND window) {
 #include "modal_layers_ui_cases.hpp"
 #include "transfer_ui_cases.hpp"
 #include "screenshots_ui_cases.hpp"
+#include "game_music_ui_cases.hpp"
+#include "downloads_dashboard_ui_cases.hpp"
 
 int main(int argc, char** argv) {
     SetProcessDpiAwarenessContext(DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2);
@@ -2608,6 +2614,15 @@ int main(int argc, char** argv) {
         CoUninitialize();
         if (code) std::cerr << "Version merge UI failed at checkpoint " << code << '\n';
         else std::cout << "Versions: one tile across stores and consoles, Zmien wersje in the pane and Szczegoly passed\n";
+        return code;
+    }
+    if (argc == 2 && std::string_view(argv[1]) == "--downloads-dashboard") {
+        std::filesystem::create_directories(root);
+        const auto code = window ? LauncherUiTest::downloadsDashboard(window) : 99;
+        if (window) DestroyWindow(window);
+        CoUninitialize();
+        if (code) std::cerr << "Downloads dashboard UI failed at checkpoint " << code << '\n';
+        else std::cout << "Downloads dashboard (transfer chart, storage breakdown, desktop and TV) passed\n";
         return code;
     }
     if (argc == 2 && std::string_view(argv[1]) == "--xbox-gamepass") {
@@ -3004,6 +3019,15 @@ int main(int argc, char** argv) {
         CoUninitialize();
         if (code) std::cerr << "Screenshots UI regression failed at checkpoint " << code << '\n';
         else std::cout << "Screenshot gallery TV tile, bottom bar, Desktop sidebar, capture, lightbox and deletion passed\n";
+        return code;
+    }
+    if (argc == 2 && std::string_view(argv[1]) == "--game-music") {
+        std::filesystem::create_directories(root);
+        const auto code = window ? LauncherUiTest::gameMusic(window) : 99;
+        if (window) DestroyWindow(window);
+        CoUninitialize();
+        if (code) std::cerr << "Game music UI regression failed at checkpoint " << code << '\n';
+        else std::cout << "Game music settings toggle, mutual exclusion with videos and Launchme music suppression passed\n";
         return code;
     }
     auto code = window ? (profiling ? LauncherUiTest::profile(window, std::clamp(_wtoi(duration), 3, 120)) : LauncherUiTest::run(window)) : 99;

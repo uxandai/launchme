@@ -66,11 +66,11 @@ int main() {
     std::ofstream(prism_data / "instances" / "instgroups.json") << R"({"formatVersion":"1","groups":{"Modded":{"hidden":false,"instances":["Fabric 1.20"]}}})";
     input.multimc.push_back({multimc::Flavor::prism, prism, prism_data});
     auto result = scanNativePcLibraries(input);
-    // Every store but Amazon Games, whose library comes from Nile's files (tests/amazon_tests.cpp).
-    const auto native_sources = pc_sources.size() - 1;
+    // Every store but Amazon Games (Nile, tests/amazon_tests.cpp) and itch.io (API, tests/itch_tests.cpp).
+    const auto native_sources = pc_sources.size() - 2;
     if (result.visible.size() != native_sources) { std::cerr << "Expected one game per native source, got " << result.visible.size() << '\n'; return 1; }
     for (const auto source : pc_sources) {
-        if (source == GameSource::amazon) continue;
+        if (source == GameSource::amazon || source == GameSource::itch) continue;
         const auto game = std::find_if(result.visible.begin(), result.visible.end(), [&](const Game& g) { return g.source == source; });
         if (game == result.visible.end() || game->app_id || !primaryGameAction(*game)) return 2;
         const auto connection = connectPcClient(source, input.clients);

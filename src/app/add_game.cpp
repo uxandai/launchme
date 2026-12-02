@@ -8,7 +8,15 @@
 #include "../library/drm_free.hpp"
 #include "../library/emulation_platforms.hpp"
 #include "../library/emulation_scan.hpp"
+#include "../library/game_log.hpp"
+#include "../library/setup_installer.hpp"
+#include "../platform/command_line.hpp"
 #include "../platform/file_dialog.hpp"
+#ifndef _WIN32
+#include "../platform/process_spawn.hpp"
+#include <unistd.h>
+#endif
+#include "../platform/text_encoding.hpp"
 #include "../ui/file_browser_view.hpp"
 
 #include <algorithm>
@@ -182,4 +190,146 @@ void Launcher::addFolder(const std::filesystem::path& folder) {
     }
     ui.error = found.store_owned ? tr(L"Ta gra należy do sklepu (Epic, Xbox) i jest w jego bibliotece.") : tr(L"W tym folderze nie ma gry ani ROM-ów.");
     InvalidateRect(hwnd_, nullptr, FALSE);
+}
+
+// "Uruchom instalator": picks an .exe / .msi setup program, lets the user pick a target folder,
+// runs the installer (natively on Windows, or inside a dedicated prefix on Linux), diffs .exe files
+// before & after, and fills Dodaj grę with the newly installed game executable.
+void Launcher::customEditorPickInstaller() {
+    using namespace custom_game_ui;
+    auto& ui = custom_editor_;
+    if (!ui.open) return;
+    auto initial = std::filesystem::path(custom_games::cleanPath(ui.fields[file_field])).parent_path();
+    if (!initial.is_absolute()) initial.clear();
+    const auto pickTarget = [this](const std::filesystem::path& installer) {
+        if (!custom_editor_.open || installer.empty()) { InvalidateRect(hwnd_, nullptr, FALSE); return; }
+        const auto kind = setup_installer::detect(installer);
+        if (kind == setup_installer::Kind::none) {
+            custom_editor_.error = tr(L"Wybrany plik nie jest obsługiwanym instalatorem (.exe / .msi).");
+            InvalidateRect(hwnd_, nullptr, FALSE);
+            return;
+        }
+        const auto title = setup_installer::inferTitleFromInstaller(installer);
+        const auto default_dir = installer.parent_path();
+        if (pick_path_) {
+            const auto target = pick_path_(hwnd_, true, default_dir);
+            if (!target.empty()) runSetupInstaller(installer, target);
+            return;
+        }
+        file_browser::Request req;
+        req.mode = file_browser::Mode::folder;
+        req.title = title.empty() ? std::wstring(tr(L"Wskaż folder instalacji")) : (std::wstring(tr(L"Folder instalacji: ")) + title);
+        req.initial = default_dir;
+        req.native = [this, default_dir] { return pickGamePath(hwnd_, true, default_dir); };
+        openFileBrowser(std::move(req), [this, installer](const std::filesystem::path& target) {
+            if (!target.empty()) runSetupInstaller(installer, target);
+        });
+    };
+    if (pick_path_) {
+        const auto picked = pick_path_(hwnd_, false, initial);
+        mouse_transition_until_ = GetTickCount64() + GetDoubleClickTime();
+        pickTarget(picked);
+        return;
+    }
+    file_browser::Request req;
+    req.mode = file_browser::Mode::file;
+    req.title = tr(L"Wskaż instalator gry (.exe / .msi)");
+    req.initial = initial;
+    req.native = [this, initial] { return pickGamePath(hwnd_, false, initial); };
+    openFileBrowser(std::move(req), pickTarget);
+}
+
+void Launcher::runSetupInstaller(const std::filesystem::path& installer, const std::filesystem::path& target_dir) {
+    using namespace custom_game_ui;
+    if (installer.empty() || target_dir.empty()) return;
+    const auto kind = setup_installer::detect(installer);
+    const auto inferred = setup_installer::inferTitleFromInstaller(installer);
+    const auto data_dir = userConfigDirectory();
+    showNotification(NotificationKind::launch, tr(L"Uruchamianie instalatora"),
+                     inferred.empty() ? installer.filename().wstring() : inferred);
+
+    auto post = uiPost();
+    work_.start([post, alive = alive_, installer, target_dir, kind, inferred, data_dir] {
+        std::vector<std::filesystem::path> scan_roots{target_dir};
+#ifndef _WIN32
+        const std::string slug = game_log::slug(inferred.empty() ? installer.stem().wstring() : inferred, "setup");
+        const auto prefix = data_dir / "prefixes" / slug;
+        std::error_code ec;
+        std::filesystem::create_directories(prefix / "drive_c", ec);
+        scan_roots.push_back(prefix / "drive_c");
+#endif
+        const auto before = setup_installer::captureSnapshot(scan_roots);
+#ifdef _WIN32
+        const auto cmd = setup_installer::buildCommand(kind, installer, target_dir, false, false);
+        std::wstring full = command_line::quoteArgument(cmd.program);
+        if (!cmd.arguments.empty()) full += L" " + cmd.arguments;
+        STARTUPINFOW si{}; si.cb = sizeof(si);
+        PROCESS_INFORMATION pi{};
+        std::vector<wchar_t> mutable_cmd(full.begin(), full.end());
+        mutable_cmd.push_back(L'\0');
+        const bool launched = CreateProcessW(nullptr, mutable_cmd.data(), nullptr, nullptr, FALSE, 0, nullptr,
+                                             installer.parent_path().c_str(), &si, &pi) != FALSE;
+        if (launched) {
+            while (alive->load() && WaitForSingleObject(pi.hProcess, 250) == WAIT_TIMEOUT) {}
+            CloseHandle(pi.hThread);
+            CloseHandle(pi.hProcess);
+        }
+#else
+        const auto cmd = setup_installer::buildCommand(kind, installer, target_dir, false, true);
+        std::vector<std::string> argv{"wine", text_encoding::utf8Lenient(cmd.program)};
+        if (!cmd.arguments.empty()) {
+            for (auto& a : process_spawn::splitArguments(text_encoding::utf8Lenient(cmd.arguments)))
+                argv.push_back(std::move(a));
+        }
+        std::vector<std::string> env;
+        if (environ) {
+            for (char** e = environ; *e; ++e) {
+                if (std::string_view(*e).starts_with("WINEPREFIX=")) continue;
+                env.emplace_back(*e);
+            }
+        }
+        env.push_back("WINEPREFIX=" + text_encoding::utf8Lenient(prefix.wstring()));
+        process_spawn::Options opts;
+        opts.directory = installer.parent_path();
+        opts.search = true;
+        opts.environment = &env;
+        pid_t pid = 0;
+        const bool launched = process_spawn::spawn(argv, opts, pid) == 0 && pid > 0;
+        if (launched) {
+            while (alive->load() && !process_spawn::waitExit(pid, std::chrono::milliseconds(250)).has_value()) {}
+        }
+#endif
+        if (!alive->load()) return;
+        const auto candidates = launched ? setup_installer::rankNewExecutables(before, scan_roots, installer)
+                                         : std::vector<setup_installer::Candidate>{};
+        post([launched, candidates, target_dir, inferred](Launcher& self) mutable {
+            if (!launched) {
+                self.showNotification(NotificationKind::error, tr(L"Nie udało się uruchomić instalatora"), target_dir.wstring());
+                return;
+            }
+            if (candidates.empty()) {
+                if (self.custom_editor_.open) {
+                    self.custom_editor_.error = tr(L"Instalator zakończył działanie, ale nie znaleziono nowego pliku gry (.exe). Wskaż go ręcznie.");
+                    InvalidateRect(self.hwnd_, nullptr, FALSE);
+                }
+                self.showNotification(NotificationKind::error, tr(L"Nie znaleziono pliku gry po instalacji"), target_dir.wstring());
+                return;
+            }
+            const auto& best = candidates.front();
+            if (self.custom_editor_.open) {
+                self.custom_editor_.error.clear();
+                self.custom_editor_.fields[platform_field].clear();
+                self.custom_editor_.fields[file_field] = best.executable.wstring();
+                self.custom_editor_.fields[directory_field] = best.executable.parent_path().wstring();
+                if (custom_games::trim(self.custom_editor_.fields[name_field]).empty()) {
+                    const auto title = !inferred.empty() ? inferred : best.inferred_title;
+                    self.custom_editor_.fields[name_field] = title.substr(0, custom_games::max_name);
+                }
+                self.customEditorFocus(Item::save);
+                InvalidateRect(self.hwnd_, nullptr, FALSE);
+            }
+            self.showNotification(NotificationKind::download, tr(L"Wykryto zainstalowaną grę"),
+                                  best.executable.filename().wstring());
+        });
+    });
 }

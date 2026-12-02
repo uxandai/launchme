@@ -60,9 +60,9 @@ int LauncherUiTest::detailsMedia(HWND window) {
         if (actions.shots != 6 || actions.similar != 5 || app.details_scroll_ != 0) return 22003;
     }
     if (!capture(L"details-media-top.png")) return 22004;
-    // Down from the buttons: first the Czas gry card, then the first screenshot (page scrolls up).
+    // Down from the buttons: first the Opis card (leftmost slot), then the first screenshot (page scrolls up).
     app.changeCategory(1); settle();
-    if (app.detail_action_ != details_layout::playtime_action) return 22005;
+    if (app.detail_action_ != details_layout::description_action) return 22005;
     app.changeCategory(1); settle();
     if (app.detail_action_ != details_layout::shot_action) return 22005;
     const auto view = app.renderer_.viewport();

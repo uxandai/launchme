@@ -1,0 +1,143 @@
+// Included after LauncherUiTest: Game music settings toggle, mutual exclusion with game videos
+// and store trailers, unconditional Launchme menu music suppression, audio row notice and persistence.
+int LauncherUiTest::gameMusic(HWND window) {
+    Launcher app;
+    app.hwnd_ = window;
+    app.boundary_feedback_ = [] {};
+    app.game_music_resolve_ = [](const game_music::ResolveOptions&) { return game_music::ResolveResult{}; };
+    if (!app.renderer_.initialize(window)) return 9101;
+
+    app.settings_ = AppSettings{};
+    app.settings_.game_videos = true;
+    app.settings_.steam_trailers = true;
+    app.settings_.game_music = false;
+    app.audio_.suppressMusic(false);
+
+    app.openSettings();
+    app.settings_state_.selectCategory(static_cast<int>(settings_ui::Category::media));
+    app.buildSettingsRows();
+
+    using settings_ui::Id;
+    const auto rowOf = [&](Id id) -> int {
+        for (size_t i = 0; i < app.settings_rows_.size(); ++i)
+            if (app.settings_rows_[i].id == id) return static_cast<int>(i);
+        return -1;
+    };
+    const auto activate = [&](Id id) -> bool {
+        const int idx = rowOf(id);
+        if (idx < 0) return false;
+        app.settings_state_.options = true;
+        app.settings_state_.selected[app.settings_state_.category] = idx;
+        app.settingsActivate();
+        return true;
+    };
+
+    const int trailers_idx = rowOf(Id::steam_trailers);
+    const int music_idx = rowOf(Id::game_music);
+    if (trailers_idx < 0 || music_idx != trailers_idx + 1) return 9102;
+    if (app.settings_rows_[static_cast<size_t>(music_idx)].description.find(L"Launchme") == std::wstring::npos) return 9103;
+    if (rowOf(Id::game_music_volume) >= 0) return 9104;
+
+    // Enabling game_music disables both game_videos and steam_trailers and suppresses Launchme music.
+    if (!activate(Id::game_music)) return 9105;
+    if (!app.settings_.game_music || app.settings_.game_videos || app.settings_.steam_trailers) return 9106;
+    if (!app.audio_.musicSuppressed()) return 9107;
+    if (rowOf(Id::game_music_volume) < 0 || rowOf(Id::game_music_space) < 0 || rowOf(Id::game_music_ytdlp) < 0) return 9108;
+
+    // Audio category shows muted notice on Launchme's background music slider.
+    app.settings_state_.selectCategory(static_cast<int>(settings_ui::Category::audio));
+    app.buildSettingsRows();
+    const int bg_music_idx = rowOf(Id::music);
+    if (bg_music_idx < 0) return 9109;
+    if (app.settings_rows_[static_cast<size_t>(bg_music_idx)].description.find(L"Wyciszona") == std::wstring::npos) return 9110;
+
+    // Enabling steam_trailers turns game_music OFF and unsuppresses Launchme music.
+    app.settings_state_.selectCategory(static_cast<int>(settings_ui::Category::media));
+    app.buildSettingsRows();
+    if (!activate(Id::steam_trailers)) return 9111;
+    if (!app.settings_.steam_trailers || app.settings_.game_music) return 9112;
+    if (app.audio_.musicSuppressed()) return 9113;
+
+    // Enabling game_music again, then enabling game_videos turns game_music OFF (vice versa).
+    if (!activate(Id::game_music)) return 9114;
+    if (!app.settings_.game_music || app.settings_.steam_trailers || !app.audio_.musicSuppressed()) return 9115;
+    if (!activate(Id::game_videos)) return 9116;
+    if (!app.settings_.game_videos || app.settings_.game_music || app.audio_.musicSuppressed()) return 9117;
+
+    // Persistence round-trip enforces mutual exclusion even if a hand-edited file sets both.
+    const auto parsed = parseAppSettings("game_videos=1\nsteam_trailers=1\ngame_music=1\ngame_music_volume=0.75\ngame_music_space_mb=1000\n");
+    if (!parsed.game_music || parsed.game_videos || parsed.steam_trailers) return 9118;
+    if (std::abs(parsed.game_music_volume - 0.75f) > 0.001f || parsed.game_music_space_mb != 1000) return 9119;
+    if (parseAppSettings("game_music_space_mb=777\n").game_music_space_mb != 500) return 9121;
+
+    // Game music plays in TV mode only (never desktop mode), and losing focus pauses without resetting game_music_key_.
+    app.settings_.game_music = true;
+    app.runtime_started_ = true;
+    app.screen_ = ScreenMode::shelves;
+    app.cards_.clear();
+    {
+        Game g;
+        g.kind = GameKind::steam;
+        g.source = GameSource::steam;
+        g.app_id = 367520;
+        g.name = L"Hollow Knight";
+        g.installed = true;
+        app.cards_.push_back({g});
+    }
+    app.desktop_mode_ = false;
+    if (!app.gameMusicCandidate()) return 9124;
+    app.game_music_key_ = gameKey(app.cards_[0].game);
+    app.game_music_requested_ = true;
+    // Hidden/unfocused test window: tickGameMusic pauses in place without clearing game_music_key_.
+    app.menu_open_ = true;
+    app.tickGameMusic();
+    if (!app.audio_.musicSuppressed() || !app.audio_.gameMusicPaused() || app.game_music_key_ != gameKey(app.cards_[0].game))
+        return 9120;
+    app.menu_open_ = false;
+    // Switching to desktop mode disables candidate and stops game music completely.
+    app.desktop_mode_ = true;
+    if (app.gameMusicCandidate() != nullptr) return 9125;
+    app.tickGameMusic();
+    if (!app.game_music_key_.empty() || app.audio_.gameMusicPaused()) return 9126;
+    app.desktop_mode_ = false;
+
+    // Prefetching queues at most the 16 most recently played public games in recency order.
+    {
+        auto seen_mutex = std::make_shared<std::mutex>();
+        auto prefetched = std::make_shared<std::vector<std::string>>();
+        app.game_music_resolve_ = [seen_mutex, prefetched](const game_music::ResolveOptions& opts) {
+            std::lock_guard lock(*seen_mutex);
+            prefetched->push_back(opts.cache_key);
+            return game_music::ResolveResult{};
+        };
+        app.runtime_started_ = true;
+        app.grouped_library_.clear();
+        app.categories_.clear();
+        for (int i = 1; i <= 24; ++i) {
+            Game g;
+            g.kind = GameKind::steam;
+            g.source = GameSource::steam;
+            g.app_id = static_cast<uint32_t>(1000 + i);
+            g.name = L"Recent Game " + std::to_wstring(i);
+            g.installed = true;
+            g.last_played = static_cast<uint64_t>(i * 100); // 24 is most recent.
+            app.grouped_library_.push_back(std::move(g));
+        }
+        app.prefetchGameMusic(true);
+        const auto deadline = GetTickCount64() + 4000;
+        while (GetTickCount64() < deadline) {
+            {
+                std::lock_guard lock(*seen_mutex);
+                if (prefetched->size() >= 16) break;
+            }
+            Sleep(10);
+        }
+        app.cancelGameMusicPrefetch();
+        std::lock_guard lock(*seen_mutex);
+        if (prefetched->size() != 16) return 9122;
+        if (prefetched->front() != gameCacheKey(app.grouped_library_[23]) ||
+            prefetched->back() != gameCacheKey(app.grouped_library_[8])) return 9123;
+    }
+
+    return 0;
+}

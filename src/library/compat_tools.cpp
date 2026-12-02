@@ -1,4 +1,5 @@
 #include "compat_tools.hpp"
+#include "xbox_runtime.hpp"
 #include "steam.hpp"
 #include "steam_registry.hpp"
 #include "xdg_paths.hpp"
@@ -107,6 +108,7 @@ std::string protonFamily(const std::string& folder, Origin origin) {
     if (text.starts_with("ge-proton") || (text.starts_with("proton-") && text.find("-ge-") != std::string::npos)) return "GE-Proton";
     if (text.starts_with("umu-proton")) return "UMU-Proton";
     if (text.find("cachyos") != std::string::npos) return "Proton-CachyOS";
+    if (text.find("nexus") != std::string::npos) return "Nexus Runtime";
     (void)origin;
     return "Proton";
 }
@@ -139,6 +141,7 @@ std::optional<Tool> protonTool(const fs::path& folder, Origin origin, const char
     tool.version = versionFile(folder);
     if (tool.version.empty()) tool.version = folder_name;
     tool.family = protonFamily(folder_name, origin);
+    if (xbox_runtime::inspect(folder).has_value()) tool.family = "Nexus Runtime";
     if (tool.family == "Proton" && (lower(tool.version).starts_with("ge-proton") || lower(display).starts_with("ge-proton"))) tool.family = "GE-Proton";
     tool.id = std::string(prefix) + ":" + folder_name;
     tool.release = releaseMarker(folder);
@@ -578,6 +581,7 @@ constexpr Source source_table[] = {
     {"ge-proton", L"GE-Proton", "GloriousEggroll/proton-ge-custom", Kind::proton, "GE-Proton"},
     {"umu-proton", L"UMU-Proton", "Open-Wine-Components/umu-proton", Kind::proton, "UMU-Proton"},
     {"proton-cachyos", L"Proton-CachyOS", "CachyOS/proton-cachyos", Kind::proton, "Proton-CachyOS"},
+    {"nexus-runtime", L"Nexus Runtime (Xbox)", "domsvoboda/nexus-runtime", Kind::proton, "Nexus Runtime"},
     {"wine-staging-tkg-kron4ek", L"Wine-Staging-TkG (Kron4ek)", "Kron4ek/Wine-Builds", Kind::wine, "Wine-Staging-TkG"},
     {"wine-kron4ek", L"Wine (Kron4ek)", "Kron4ek/Wine-Builds", Kind::wine, "Wine"},
     {"dxvk", L"DXVK", "doitsujin/dxvk", Kind::component, "DXVK"},
@@ -663,6 +667,12 @@ std::vector<Release> parseReleases(const Source& source, std::string_view text, 
             if (archive) { checksum = stripArchive(archive->name) + ".sha512sum"; digest = Digest::sha512; }
             display = L"Proton-CachyOS " + wide(tag.starts_with("cachyos-") ? tag.substr(8) : tag) +
                       (archive && archive->name.ends_with("_v3.tar.xz") ? L" (x86-64-v3)" : L"");
+        } else if (id == "nexus-runtime") {
+            archive = first([](const std::string& n) {
+                return (n.ends_with(".tar.gz") || n.ends_with(".tar.xz") || n.ends_with(".tar.zst")) && !otherArchitecture(n);
+            });
+            if (archive) { checksum = stripArchive(archive->name) + ".sha256sum"; digest = Digest::sha256; }
+            display = L"Nexus Runtime " + wide(version);
         } else if (id == "wine-kron4ek" || id == "wine-staging-tkg-kron4ek") {
             const bool tkg = id == "wine-staging-tkg-kron4ek";
             archive = named("wine-" + tag + (tkg ? "-staging-tkg-amd64-wow64.tar.xz" : "-amd64-wow64.tar.xz"));

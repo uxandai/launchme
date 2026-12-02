@@ -16,9 +16,10 @@
 // drmfree: games found in the user's DRM-free folders, src/library/drm_free.hpp.
 // multimc: Minecraft instances of MultiMC / Prism Launcher / PolyMC, src/library/multimc.hpp.
 // amazon: Amazon Games through the optional Nile helper, src/store/amazon.hpp.
-enum class GameSource { steam, gog, battlenet, ea, ubisoft, epic, custom, xbox, drmfree, multimc, amazon };
-inline constexpr std::array<GameSource, 8> pc_sources{GameSource::gog, GameSource::battlenet, GameSource::ea, GameSource::ubisoft, GameSource::epic,
-                                                      GameSource::xbox, GameSource::multimc, GameSource::amazon};
+// itch: itch.io owned games via API v2, src/store/itch.hpp.
+enum class GameSource { steam, gog, battlenet, ea, ubisoft, epic, custom, xbox, drmfree, multimc, amazon, itch };
+inline constexpr std::array<GameSource, 9> pc_sources{GameSource::gog, GameSource::battlenet, GameSource::ea, GameSource::ubisoft, GameSource::epic,
+                                                      GameSource::xbox, GameSource::multimc, GameSource::amazon, GameSource::itch};
 // category/settings are XMB home tiles: a Steam collection (app_id = category index) and the Settings shortcut.
 // glance/companion: the Glance and Towarzyszka tiles of the Metro and XMB homes (src/ui/home_widgets.hpp).
 // tarot/add/screenshots: Tarot, "Dodaj grę" and "Zrzuty ekranu" as home tiles (AppSettings::home_tiles, add_game_tile, screenshots_tile).
@@ -109,6 +110,9 @@ struct Game {
     // Unix seconds when acquired in the store library; 0 when the source cannot tell.
     // Not an installation/update timestamp. Display-only version groups keep the newest addition.
     uint64_t added_at = 0;
+    // Installed size in bytes when the store manifest reports it directly (Steam ACF SizeOnDisk,
+    // Epic installed.json install_size); 0 when unknown (storage.cpp resolves & caches on demand).
+    uint64_t size_bytes = 0;
 };
 
 inline const char* sourceSlug(GameSource source) {
@@ -123,6 +127,7 @@ inline const char* sourceSlug(GameSource source) {
     case GameSource::drmfree: return "drmfree";
     case GameSource::multimc: return "multimc";
     case GameSource::amazon: return "amazon";
+    case GameSource::itch: return "itch";
     default: return "steam";
     }
 }
@@ -139,6 +144,7 @@ inline const wchar_t* sourceName(GameSource source) {
     case GameSource::drmfree: return L"DRM-free";
     case GameSource::multimc: return L"MultiMC / Prism";
     case GameSource::amazon: return L"Amazon Games";
+    case GameSource::itch: return L"itch.io";
     default: return L"Steam";
     }
 }
