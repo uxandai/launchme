@@ -36,10 +36,15 @@ struct Download {
 // reshade.me's page: the add-on build's setup (absolute URL).
 Download reshadeSetup(std::string_view html);
 
-// A GitHub release (the API's JSON): its tag and the first asset whose name ends with `suffix`
-// (case ignored); also the asset named exactly `named` when given.
-struct Asset { std::string name; std::wstring url; uint64_t size = 0; };
-struct Release { std::string tag; std::vector<Asset> assets; const Asset* find(std::string_view suffix) const; };
+// A GitHub release (the API's JSON): its tag and assets; find() matches a case-insensitive suffix,
+// findExact() matches the full asset name.
+struct Asset { std::string name; std::wstring url; uint64_t size = 0; std::string sha256; };
+struct Release {
+    std::string tag;
+    std::vector<Asset> assets;
+    const Asset* find(std::string_view suffix) const;
+    const Asset* findExact(std::string_view name) const;
+};
 std::optional<Release> release(std::string_view json);
 // The first release in a list whose tag starts with `prefix` and is not a release candidate.
 std::optional<Release> newestTagged(std::string_view json, std::string_view prefix);

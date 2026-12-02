@@ -170,8 +170,11 @@ int main() {
                                                   R"("dlssg":[{"version":"310.9.16","url":"https://github.com/r/x/releases/download/b/nvngx_dlssg_310.9.16.zip"}]})";
     files[L"https://github.com/r/x/releases/download/a/nvngx_dlss_310.9.16.zip"] = server / L"nvngx_dlss_310.9.16.zip";
     files[L"https://github.com/r/x/releases/download/b/nvngx_dlssg_310.9.16.zip"] = server / L"nvngx_dlssg_310.9.16.zip";
-    pages[std::wstring(sources::anr_latest)] = R"({"tag_name":"FG-V.B20","assets":[{"name":"anr-fg-V.B20-full.zip","browser_download_url":"https://github.com/a/ANR/full.zip"},)"
-                                               R"({"name":"SHA256SUMS.txt","browser_download_url":"https://github.com/a/ANR/SHA256SUMS.txt"}]})";
+    pages[std::wstring(sources::anr_latest)] =
+        R"({"tag_name":"FG-V.B20","assets":[{"name":"anr-fg-V.B20-full.zip","browser_download_url":"https://github.com/a/ANR/full.zip"},)"
+        R"({"name":"nr-record-1.2-SHA256SUMS.txt","browser_download_url":"https://github.com/a/ANR/nr-record-1.2-SHA256SUMS.txt"},)"
+        R"({"name":"SHA256SUMS.txt","browser_download_url":"https://github.com/a/ANR/SHA256SUMS.txt"}]})";
+    pages[L"https://github.com/a/ANR/nr-record-1.2-SHA256SUMS.txt"] = std::string(64, 'b') + "  nr-record-1.2-windows.zip\n";
     pages[L"https://github.com/a/ANR/SHA256SUMS.txt"] = anr_sum + "  anr-fg-V.B20-full.zip\n";
     files[L"https://github.com/a/ANR/full.zip"] = server / L"anr-fg-V.B20-full.zip";
     int downloads = 0;
@@ -290,6 +293,26 @@ int main() {
     fs::remove_all(data / L"cache" / L"anr");
     outcome = run(Mod::anr, "full");
     if (outcome.ok() || commands.size() != 2 || fs::exists(data / L"cache" / L"anr" / L"V.B20" / L"anr-fg-V.B20-full.zip")) return 61;
+    // Without SHA256SUMS.txt (or when it lacks the package), GitHub's asset digest verifies the archive;
+    // with neither checksum source, installation is still refused.
+    {
+        const auto saved_release = pages[std::wstring(sources::anr_latest)];
+        pages[std::wstring(sources::anr_latest)] =
+            R"({"tag_name":"FG-V.B20","assets":[{"name":"anr-fg-V.B20-full.zip","digest":"sha256:)" + anr_sum +
+            R"(","browser_download_url":"https://github.com/a/ANR/full.zip"}]})";
+        const auto parsed = sources::release(pages[std::wstring(sources::anr_latest)]);
+        if (!parsed || parsed->assets.empty() || parsed->assets[0].sha256 != anr_sum) return 68;
+        fs::remove_all(data / L"cache" / L"anr");
+        if (!run(Mod::anr, "full").ok() || commands.size() != 3) return 69;
+        if (!run(Mod::anr, "", true).ok() || commands.size() != 4) return 70;
+        pages[std::wstring(sources::anr_latest)] =
+            R"({"tag_name":"FG-V.B20","assets":[{"name":"anr-fg-V.B20-full.zip","browser_download_url":"https://github.com/a/ANR/full.zip"},)"
+            R"({"name":"nr-record-1.2-SHA256SUMS.txt","browser_download_url":"https://github.com/a/ANR/nr-record-1.2-SHA256SUMS.txt"}]})";
+        fs::remove_all(data / L"cache" / L"anr");
+        outcome = run(Mod::anr, "full");
+        if (outcome.ok() || commands.size() != 4) return 71;
+        pages[std::wstring(sources::anr_latest)] = saved_release;
+    }
     // Anti-cheat: asked once, then installed when allowed.
     write(game / L"EasyAntiCheat" / L"Settings.json", "{}");
     outcome = run(Mod::reshade, "dxgi.dll");

@@ -1,6 +1,7 @@
 #include "game_mods_install.hpp"
 #include "game_mods_sources.hpp"
 #include "../i18n/i18n.hpp"
+#include "../platform/ascii_text.hpp"
 #include "../platform/atomic_file.hpp"
 #include "../platform/file_io.hpp"
 #include "../platform/hashing.hpp"
@@ -387,12 +388,32 @@ bool Job::anr(const std::string& method) {
     const auto latest = text(std::wstring(sources::anr_latest));
     if (!latest) return false;
     const auto release = sources::release(*latest);
-    const auto* asset = release ? release->find("-" + variant + ".zip") : nullptr;
-    const auto* sums_asset = release ? release->find("SHA256SUMS.txt") : nullptr;
-    if (!asset || !sums_asset) return fail(tr(L"Nie znaleziono wydania ANR FG."));
-    const auto sums = text(sums_asset->url);
-    if (!sums) return false;
-    const auto expected = sources::checksum(*sums, asset->name);
+    const std::string suffix = "-" + variant + ".zip";
+    const sources::Asset* asset = nullptr;
+    if (release) {
+        for (const auto& candidate : release->assets) {
+            const auto lower = ascii_text::lower(candidate.name);
+            if (lower.starts_with("anr-") && lower.ends_with(suffix)) { asset = &candidate; break; }
+        }
+        if (!asset) asset = release->find(suffix);
+    }
+    if (!asset) return fail(tr(L"Nie znaleziono wydania ANR FG."));
+    std::string expected;
+    if (const auto* sums_asset = release->findExact("SHA256SUMS.txt")) {
+        const auto sums = text(sums_asset->url);
+        if (!sums) return false;
+        expected = sources::checksum(*sums, asset->name);
+    }
+    if (expected.empty()) {
+        for (const auto& candidate : release->assets) {
+            if (!ascii_text::lower(candidate.name).ends_with("sha256sums.txt") || ascii_text::equalIgnoreCase(candidate.name, "SHA256SUMS.txt")) continue;
+            const auto sums = text(candidate.url);
+            if (!sums) { error.clear(); continue; }
+            expected = sources::checksum(*sums, asset->name);
+            if (!expected.empty()) break;
+        }
+    }
+    if (expected.empty() && !asset->sha256.empty()) expected = asset->sha256;
     if (expected.empty()) return fail(tr(L"Brak sumy kontrolnej paczki ANR FG."));
     const auto version = release->tag.starts_with("FG-") ? release->tag.substr(3) : release->tag;
     const auto archive = cache("anr/" + version) / wide(asset->name);

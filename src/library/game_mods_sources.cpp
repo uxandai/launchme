@@ -24,6 +24,12 @@ std::optional<Release> releaseOf(const json::Value& item) {
             if (entry.name.empty() || !url.starts_with("https://github.com/")) continue; // GitHub's own downloads only.
             entry.url = text_encoding::wideLenient(url);
             if (const auto* size = asset.get("size")) entry.size = static_cast<uint64_t>(std::max(0.0, size->numeric));
+            if (const auto digest = text(asset.get("digest")); digest.starts_with("sha256:")) {
+                const auto hex = std::string_view(digest).substr(7);
+                if (hex.size() == 64 && std::all_of(hex.begin(), hex.end(), [](unsigned char c) {
+                    return (c >= '0' && c <= '9') || (c >= 'a' && c <= 'f') || (c >= 'A' && c <= 'F');
+                })) entry.sha256 = ascii_text::lower(hex);
+            }
             result.assets.push_back(std::move(entry));
         }
     return result;
@@ -39,6 +45,12 @@ const Asset* Release::find(std::string_view suffix) const {
     for (const auto& asset : assets)
         if (asset.name.size() >= suffix.size() && ascii_text::equalIgnoreCase(std::string_view(asset.name).substr(asset.name.size() - suffix.size()), suffix))
             return &asset;
+    return nullptr;
+}
+
+const Asset* Release::findExact(std::string_view name) const {
+    for (const auto& asset : assets)
+        if (ascii_text::equalIgnoreCase(asset.name, name)) return &asset;
     return nullptr;
 }
 
