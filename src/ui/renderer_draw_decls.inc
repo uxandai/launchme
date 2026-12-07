@@ -200,7 +200,7 @@ private:
     void drawScreenTransition(float progress, ID2D1Bitmap* ui_frame = nullptr); // Screen entrance: fade-in, zoom and subtle 4-edge lens bow.
     void drawExitTransition(float progress); // Frozen frame, subtle bow and one descending light.
     void drawExitPreview(D2D1_RECT_F box);   // Dostosuj wygląd → Start: looping exit preview inside the monitor.
-    void drawBootVideo(float alpha, bool fill);
+    void drawBootVideo(float alpha, bool fill, std::array<float, 3> backdrop = {0.0f, 0.0f, 0.0f});
     void drawPicker(const std::wstring& title, const std::vector<std::wstring>& labels, int selected);
     void drawPowerMenu(); // Zasilanie in Tryb TV (power_menu::Geometry).
     void drawRowSwitch(float right, float center_y, bool on); // The widget options' switch (Tryb TV).
@@ -255,7 +255,7 @@ private:
     void drawDownloads(); // Pobierania (src/ui/downloads_renderer.cpp).
     void drawDownloadSpeedCard(D2D1_RECT_F card, const downloads_ui::Telemetry& telemetry, bool moving, bool tv);
     void drawDownloadStorageCard(D2D1_RECT_F card, const downloads_ui::State& state, bool tv);
-    void drawDownloadProgressBar(float left, float right, float cy, float height, std::optional<float> fraction, bool moving, int row_index);
+    void drawDownloadProgressBar(float left, float right, float cy, float height, std::optional<float> fraction, bool moving, int row_index, float alpha = 1.0f);
     void drawGlance();
     void drawScreenshots();
     void drawScreenshotGlyph(float x, float y, float size, D2D1_COLOR_F ink);
@@ -388,6 +388,7 @@ private:
     // Home layout miniature (src/ui/settings_layout_renderer.cpp): option = AppSettings::HomeLayout,
     // time = seconds into its one-shot preview (0 = at rest), emphasis 1 for a focused or chosen tile.
     void drawLayoutScene(int option, D2D1_RECT_F picture, float time, float emphasis);
+    void drawDesktopStyleScene(bool glass, D2D1_RECT_F picture, float emphasis);
     float glideLayoutStrip(float first); // The layout slider's leftmost slot, gliding (Settings, the walkthrough).
     // A layout tile: Settings (no description) or the walkthrough's large tiles (with one).
     void drawLayoutTile(int option, D2D1_RECT_F box, bool active, bool focus, float time, const std::wstring& description, bool card = false);

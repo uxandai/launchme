@@ -281,7 +281,7 @@ void Launcher::dropFiles(HDROP drop) {
         if (addableFile(path)) picked = path;
     }
     DragFinish(drop);
-    if (closing_ || pending_launch_ || launchAnimationActive() || topModal() != Modal::none) return;
+    if (closing_ || pending_launch_ || launchAnimationActive() || emulationIntroActive() || topModal() != Modal::none) return;
     if (picked.empty()) {
         if (count) showNotification(NotificationKind::error, tr(L"Nie można dodać tego pliku"),
                                     tr(L"Upuść program (.exe, .lnk, .url, .bat), obraz płyty lub ROM albo folder gry."));

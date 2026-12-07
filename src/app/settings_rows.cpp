@@ -33,6 +33,7 @@ std::string Launcher::settingsPage() const {
     std::string page = std::to_string(state.category);
     for (const auto& frame : state.pages)
         page += '|' + std::to_string(static_cast<int>(frame.page)) + ':' + frame.key + ':' + std::to_string(frame.value);
+    if (desktopSettingsSearchActive()) page += "|search";
     return page;
 }
 
@@ -185,7 +186,8 @@ void Launcher::buildSettingsRows() {
                 return isGame(game) && game.installed && !gameKey(game).empty() && (!steam || game.source != GameSource::steam);
             });
     };
-    if (settings_state_.at(Page::settings_search)) settingsSearchRows(add);
+    if (settings_state_.at(Page::settings_search)) settingsSearchRows(add, true);
+    else if (desktopSettingsSearchActive()) settingsSearchRows(add, false);
     else switch (static_cast<settings_ui::Category>(settings_state_.category)) {
     case settings_ui::Category::appearance: settingsAppearanceRows(); break;
 #ifndef _WIN32

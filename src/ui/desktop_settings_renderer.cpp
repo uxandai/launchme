@@ -206,15 +206,44 @@ void Renderer::drawDesktopSettings() {
                  hover ? palette::dangerStrong() : palette::danger(), DWRITE_TEXT_ALIGNMENT_TRAILING);
     } else if (!state.at(settings_ui::Page::settings_search)) {
         const auto sbtn = L.searchButton();
-        const float sh = smoothHover(0x7504u, view.hover.kind == Kind::search);
-        const bool pressed = view.pressed.kind == Kind::search;
-        desktopFill(sbtn, 8, gray(1, pressed ? 0.11f : 0.045f + 0.03f * sh));
-        desktopStroke(sbtn, 8, gray(1, 0.09f + 0.07f * sh));
-        desktopGlyph(glyph::search, sbtn.left + 16, middle(sbtn), 12, palette::muted());
-        textLine(tr(L"Szukaj ustawień…"), sbtn.left + 32, middle(sbtn), sbtn.right - sbtn.left - 88, desktop_small_font_.Get(), palette::muted());
-        const Rect cap{sbtn.right - 52, middle(sbtn) - 9, sbtn.right - 8, middle(sbtn) + 9};
-        desktopStroke(cap, 4, gray(1, 0.14f));
-        textLine(L"Ctrl+F", cap.left, middle(sbtn), cap.right - cap.left, desktop_label_font_.Get(), palette::muted(), DWRITE_TEXT_ALIGNMENT_CENTER);
+        const bool focused = view.settings_search_focus;
+        const bool has_query = !view.settings_search_query.empty();
+        const float sh = smoothHover(0x7504u, view.hover.kind == Kind::search || view.hover.kind == Kind::search_clear);
+        desktopFill(sbtn, 9, gray(1, focused ? 0.082f : 0.045f + 0.03f * sh));
+        if (focused) {
+            desktopStroke(inflate(sbtn, 1.5f), 10.5f, uiAccent(0.22f), 2.0f);
+            desktopStroke(sbtn, 9, uiAccent(0.88f), 1.4f);
+        } else {
+            desktopStroke(sbtn, 9, gray(1, 0.10f + 0.07f * sh));
+        }
+        const float cy = middle(sbtn);
+        desktopGlyph(glyph::search, sbtn.left + 17, cy, 13, focused || has_query ? palette::text() : palette::muted());
+        const float text_left = sbtn.left + 34.0f;
+        const Rect cap{sbtn.right - 54, cy - 9, sbtn.right - 9, cy + 9};
+        const Rect clear = L.searchClear();
+        const float text_right = has_query ? clear.left - 4.0f : (focused ? sbtn.right - 12.0f : cap.left - 8.0f);
+        const float text_width = std::max(24.0f, text_right - text_left);
+        if (focused || has_query) {
+            const auto m = typeMetrics(desktop_font_.Get());
+            const float text_top = cy - m.line * 0.5f;
+            if (focused) desktopSelection(view.settings_search_query, text_left, cy, text_width, desktop_font_.Get());
+            if (!has_query) {
+                textLine(tr(L"Szukaj ustawień…"), text_left + 2.0f, cy, text_width - 2.0f, desktop_font_.Get(), palette::muted(0.75f));
+            }
+            const bool blink = focused && ((GetTickCount64() / 530) % 2 == 0);
+            fieldText(view.settings_search_query, std::min(view.settings_search_caret, view.settings_search_query.size()),
+                      blink, text_left, text_top, text_width, m.line, desktop_font_.Get(), palette::text());
+        } else {
+            textLine(tr(L"Szukaj ustawień…"), text_left, cy, text_width, desktop_font_.Get(), palette::muted());
+        }
+        if (has_query) {
+            const float ch = smoothHover(0x7505u, view.hover.kind == Kind::search_clear);
+            if (ch > 0.005f) desktopFill(clear, 6, gray(1, 0.10f * ch));
+            desktopGlyph(glyph::close, (clear.left + clear.right) * 0.5f, cy, 10, gray(0.68f + 0.30f * ch));
+        } else if (!focused) {
+            desktopStroke(cap, 4, gray(1, 0.14f));
+            textLine(L"Ctrl+F", cap.left, cy, cap.right - cap.left, desktop_label_font_.Get(), palette::muted(), DWRITE_TEXT_ALIGNMENT_CENTER);
+        }
     }
     // Categories: the active pill and its left bar glide on a spring across group gaps.
     brush(gray(1, 0.06f));
@@ -255,8 +284,11 @@ void Renderer::drawDesktopSettings() {
     }
     // The page's heading.
     const float left = L.contentLeft(), right = L.contentRight();
-    textLine(page_title, left, L.headingY(), right - left, desktop_heading_font_.Get(), palette::text());
-    if (!subpage && *settings_ui::categories[category].description)
+    const bool inline_search = !view.settings_search_query.empty();
+    textLine(inline_search ? std::wstring(tr(L"Wyniki wyszukiwania")) : page_title, left, L.headingY(), right - left, desktop_heading_font_.Get(), palette::text());
+    if (inline_search)
+        textLine(L"„" + view.settings_search_query + L"”", left, L.headingY() + 26, right - left, desktop_small_font_.Get(), palette::muted());
+    else if (!subpage && *settings_ui::categories[category].description)
         textLine(tr(settings_ui::categories[category].description), left, L.headingY() + 26, right - left, desktop_small_font_.Get(), palette::muted());
     // Rows: contiguous groupable rows share one rounded section card with thin hairline separators.
     const float s = view.scroll, top = L.listTop(), bottom = L.listBottom();
@@ -298,6 +330,7 @@ void Renderer::drawDesktopSettings() {
         }
         const bool badge_focused = selected && state.editing && settings_ui::Layout::hasDangerBadge(item);
         const bool fold = item.control == Control::fold;
+        const float flash = context_->settings_flash_row == i ? context_->settings_flash_level : 0.0f;
         if (in_group) {
             if (row_hv > 0.003f)
                 desktopFill({r.left + 5, r.top + 4, r.right - 5, r.bottom - 4}, 8, gray(1, 0.042f * row_hv));
@@ -306,6 +339,10 @@ void Renderer::drawDesktopSettings() {
                 target_->FillRectangle(D2D1::RectF(r.left + 18, r.bottom - 0.5f, r.right - 18, r.bottom + 0.5f), solid_.Get());
             }
             const Rect focus_box{r.left + 3, r.top + 3, r.right - 3, r.bottom - 3};
+            if (flash > 0.004f) {
+                desktopFill(focus_box, 9, uiAccent(0.18f * flash));
+                desktopStroke(focus_box, 9, uiAccent(0.92f * flash), 1.8f);
+            }
             if (selected && view.keyboard && !picking && !badge_focused && item.control != Control::avatar) desktopFocusRing(focus_box, 9);
             if (selected && state.editing && item.control == Control::slider) desktopStroke(focus_box, 9, uiAccent(0.8f), 1.5f);
             if (selected && context_->settings_hold > 0)
@@ -313,6 +350,10 @@ void Renderer::drawDesktopSettings() {
         } else {
             desktopFill(r, 12, gray(1, fold ? 0.058f + 0.025f * row_hv : 0.032f + (tall ? 0.0f : 0.022f * row_hv)));
             desktopSpecularRim(r, 12, fold ? 0.68f + 0.30f * row_hv : 0.56f + (tall ? 0.0f : 0.30f * row_hv));
+            if (flash > 0.004f) {
+                desktopFill(r, 12, uiAccent(0.18f * flash));
+                desktopStroke(r, 12, uiAccent(0.92f * flash), 1.8f);
+            }
             if (selected && view.keyboard && !picking && !badge_focused && item.control != Control::avatar) desktopFocusRing(r, 12);
             if (selected && state.editing && item.control == Control::slider) desktopStroke(r, 12, uiAccent(0.8f), 1.5f);
             if (item.lifted) { // Being moved: a soft glow, then the accent frame.
@@ -323,6 +364,40 @@ void Renderer::drawDesktopSettings() {
                 desktopFill(r, 12, uiAccent(0.10f)); desktopStroke(r, 12, uiAccent(), 2.5f);
             } else if (selected && context_->settings_hold > 0) // Enter held: the frame charges up to the lift.
                 desktopStroke(r, 12, uiAccent(context_->settings_hold), 1.0f + 1.5f * context_->settings_hold);
+        }
+        if (item.id == settings_ui::Id::settings_search) {
+            // Live inline search bar: results stay visible underneath while typing (no modal overlay).
+            const bool active = selected && state.editing;
+            const Rect f{r.left + 8, r.top + 8, r.right - 8, r.bottom - 8};
+            desktopFill(f, 9, gray(1, active ? 0.065f : 0.042f + 0.018f * row_hv));
+            if (active) {
+                desktopStroke(inflate(f, 2.0f), 11.0f, uiAccent(0.20f), 2.2f);
+                desktopStroke(inflate(f, 0.5f), 9.5f, uiAccent(0.90f), 1.5f);
+            } else {
+                desktopSpecularRim(f, 9, 0.58f + 0.35f * row_hv);
+            }
+            const float fcy = middle(f);
+            desktopGlyph(glyph::search, f.left + 18, fcy, 15, active ? palette::text() : palette::muted());
+            const std::wstring& shown = active ? context_->settings_text : item.value;
+            const float tl = f.left + 38, tw = std::max(40.0f, f.right - tl - 16);
+            if (active) {
+                const auto m = typeMetrics(desktop_font_.Get());
+                const float text_top = fcy - m.line * 0.5f;
+                if (context_->secret_selected && !shown.empty()) {
+                    const float sw = std::min(textAdvance(shown, desktop_font_.Get()), tw);
+                    desktopFill({tl - 1, fcy - 11, tl + 1 + sw, fcy + 11}, 3, uiAccent(0.35f));
+                }
+                const size_t caret = std::min(context_->settings_text_caret, shown.size());
+                if (shown.empty()) {
+                    textLine(tr(L"Szukaj w ustawieniach"), tl + 2, fcy, tw - 2, desktop_font_.Get(), palette::muted(0.75f));
+                }
+                fieldText(shown, caret, (GetTickCount64() / 530) % 2 == 0, tl, text_top, tw, m.line, desktop_font_.Get(), palette::text());
+            } else if (shown.empty()) {
+                textLine(tr(L"Szukaj w ustawieniach"), tl, fcy, tw, desktop_font_.Get(), palette::muted(0.85f));
+            } else {
+                textLine(shown, tl, fcy, tw, desktop_font_.Get(), palette::text());
+            }
+            continue;
         }
         float text_left = r.left + 18;
         const float cy = L.controlY(i, s);
@@ -534,6 +609,19 @@ void Renderer::drawDesktopSettings() {
             break;
         }
         case Control::layout: {
+            if (item.id == settings_ui::Id::desktop_glass) {
+                for (int option = 0; option < static_cast<int>(settings_ui::desktop_glass_styles.size()); ++option) {
+                    const auto t = L.desktopStyleTile(i, s, option);
+                    const bool chosen = item.choice == option;
+                    const float h = hovered(Kind::layout, option);
+                    drawDesktopStyleScene(option == 1, box(t), chosen || h > 0 ? 1.0f : 0.0f);
+                    desktopStroke(t, 8, chosen ? uiAccent() : gray(1, 0.1f + 0.1f * h), chosen ? 2.0f : 1.0f);
+                    if (view.keyboard && selected && chosen) desktopFocusRing(t, 8);
+                    textLine(tr(settings_ui::desktop_glass_styles[static_cast<size_t>(option)]), t.left, t.bottom + 16, t.right - t.left,
+                             chosen ? desktop_strong_font_.Get() : desktop_font_.Get(), chosen ? palette::text() : gray(0.72f), DWRITE_TEXT_ALIGNMENT_CENTER);
+                }
+                break;
+            }
             // A slider: the chosen layout in view, the tile cut at an edge says there are more.
             const float first = settings_ui::layoutFirst(item.choice, L.layout_visible);
             const auto band = L.layoutBand(i, s);
@@ -706,8 +794,9 @@ void Renderer::drawDesktopSettings() {
             desktopFill({d.right - 6, y, d.right - 3, y + length}, 1.5f, gray(1, 0.25f));
         }
     }
-    // The key / text dialog.
+    // The key / text dialog (inline settings search stays directly on the page without a modal).
     if (state.editing && !rows.empty() && state.row() < static_cast<int>(rows.size()) &&
+        rows[static_cast<size_t>(state.row())].id != settings_ui::Id::settings_search &&
         (rows[static_cast<size_t>(state.row())].control == Control::secret || rows[static_cast<size_t>(state.row())].control == Control::text)) {
         const auto& item = rows[static_cast<size_t>(state.row())];
         desktopFill(p, 14, gray(0, 0.45f));
@@ -715,8 +804,8 @@ void Renderer::drawDesktopSettings() {
         desktopShadow(d, 12, 1.2f);
         desktopGlassPanel(d, 12, popup_bg, 20.0f, 0.95f);
         textLine(item.title, d.left + 24, d.top + 34, d.right - d.left - 48, desktop_title_font_.Get(), palette::text());
-        textLine(item.control == Control::secret ? tr(L"Wklej klucz (Ctrl+V) albo wpisz go. Enter zapisuje.") : tr(L"Enter zapisuje, Esc anuluje."),
-                 d.left + 24, d.top + 62, d.right - d.left - 48, desktop_small_font_.Get(), palette::muted());
+        if (!item.description.empty())
+            textLine(item.description, d.left + 24, d.top + 62, d.right - d.left - 48, desktop_small_font_.Get(), palette::muted());
         const auto f = L.secretField();
         desktopFill(f, 8, gray(0, 0.25f));
         desktopStroke(inflate(f, 1), 9, uiAccent(0.9f), 1.5f);

@@ -148,7 +148,7 @@ void Launcher::pollTray() {
     }
     // With Guide over games the launcher stays a normal window: Library/Settings from the Guide must
     // land in a live launcher, not in a hidden or throttled one.
-    if (!settings_.hide_while_playing || guideOverlayOn() || pending_launch_ || gameOverlayOpen() || exit_prompt_) return;
+    if (!settings_.hide_while_playing || guideOverlayOn() || pending_launch_ || emulationIntroVisible() || gameOverlayOpen() || exit_prompt_) return;
     // A game started here, confirmed running: once it (or anything else) holds the foreground, so the
     // launcher's hand-off of the focus to the game window is over.
     const auto playing = std::find_if(launched_here_.begin(), launched_here_.end(), [&](const std::string& key) {

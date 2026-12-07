@@ -74,7 +74,7 @@ void Launcher::cancelEnterHold() { enter_held_ = pad_enter_hold_ = settings_hold
 // cases accept() itself would hand to a dialog, panel or non-game tile act at once instead.
 bool Launcher::acceptHoldsForMenu() const {
     if (glanceOpen() || companionOpen()) return false;
-    if (pending_launch_ || menu_open_ || identifyOpen() || screen_ == ScreenMode::plugin_page || screen_ == ScreenMode::details || downloadsOpen() ||
+    if (pending_launch_ || emulationIntroActive() || menu_open_ || identifyOpen() || screen_ == ScreenMode::plugin_page || screen_ == ScreenMode::details || downloadsOpen() ||
         cropOpen() || devicesOpen() || artworkOpen() || (categoryRailActive() && category_rail_focus_) || metroTabsFocused() || psfiveActions() || psfiveTopFocused() || psfiveDetailsShown() || flixRailFocused() || snitchProfileFocused() ||
         (libraryControls() && (library_controls_.focus >= 0 || library_controls_.open() || library_controls_.action >= 0)) ||
         searchBackFocused() || cards_.empty() || selected_ >= cards_.size()) return false;
@@ -93,14 +93,14 @@ void Launcher::accept() {
     // Only a plain pick of a game card; dialogs, panels, menus, tiles, the Store (always
     // details), the details screen and the Detailed view's buttons keep launch()'s handling.
     const bool details = settings_.accept_action == AppSettings::AcceptAction::details &&
-        !launchAnimationActive() && !pending_launch_ && !friends_open_ && !category_menu_open_ && !quick_open_ && !menu_open_ &&
+        !launchAnimationActive() && !emulationIntroActive() && !pending_launch_ && !friends_open_ && !category_menu_open_ && !quick_open_ && !menu_open_ &&
         screen_ != ScreenMode::plugin_page && !identifyOpen() && !gogInstallOpen() && !customEditorOpen() && !cropOpen() &&
         !devicesOpen() && !artworkOpen() && !achievementsOpen() && !(categoryRailActive() && category_rail_focus_) &&
         (screen_ == ScreenMode::shelves || screen_ == ScreenMode::platform_games || screen_ == ScreenMode::library || screen_ == ScreenMode::search) &&
         !(libraryControls() && (library_controls_.focus >= 0 || library_controls_.open() || library_controls_.action >= 0)) && !libraryBandFocused() &&
         selected_ < cards_.size() && isGame(cards_[selected_].game) && cards_[selected_].game.kind != GameKind::catalog;
     // Półka and Cover Flow: the case is held up first (Graj, Otwórz and Szczegóły are beside it).
-    if (gameCaseLibrary() && !launchAnimationActive() && !pending_launch_ && !friends_open_ && !category_menu_open_ && !quick_open_ && !menu_open_ &&
+    if (gameCaseLibrary() && !launchAnimationActive() && !emulationIntroActive() && !pending_launch_ && !friends_open_ && !category_menu_open_ && !quick_open_ && !menu_open_ &&
         topDialog() == Modal::none && !(library_controls_.focus >= 0 || library_controls_.open()) &&
         selected_ < cards_.size() && isGame(cards_[selected_].game) && cards_[selected_].game.kind != GameKind::catalog) { openGameCase(); return; }
     if (details) openDetails(cards_[selected_].game); else launch();
@@ -112,7 +112,7 @@ void Launcher::launch() {
     if (companionOpen() && !friends_open_) { companionAccept(); return; }
     if (libraryDialogOpen()) { collectionDialogAccept(); return; }
     if (menu_open_ && screen_ == ScreenMode::details) { menuAccept(); return; }
-    if (launchAnimationActive()) return;
+    if (launchAnimationActive() || emulationIntroActive()) return;
     if (screen_ == ScreenMode::plugin_page && !friends_open_) { pluginPageAccept(); return; }
     if (identifyOpen()) { identifyAccept(); return; }
     if (downloadsOpen() && !friends_open_ && !gogInstallOpen()) { downloadsAccept(); return; }
@@ -184,7 +184,7 @@ void Launcher::launch() {
 
 void Launcher::launchGame(const Game& original, bool via_steam) {
     Game active = original; active.version_group.clear();
-    if (pending_launch_ || launch_script_wait_ || launchAnimationActive() || !isGame(active)) return;
+    if (pending_launch_ || launch_script_wait_ || launchAnimationActive() || emulationIntroActive() || !isGame(active)) return;
     if (launcherTile(active)) { openLauncher(active.source_id.substr(9)); return; } // A client opens; it is not a played game.
     if (switchToGame(active)) { focusPlayedGame(gameKey(active)); return; }
     // A preload: downloaded, not released yet; Steam installs it on the release day by itself.
@@ -260,8 +260,15 @@ void Launcher::launchGame(const Game& original, bool via_steam) {
 #endif
     // A Steam game another remembered account installed: Steam restarts signed in to it first.
     if (action.kind == ActionKind::play && !beginSteamAccountSwitch(active)) return;
-    if (settings_.launch_animation && action.kind == ActionKind::play) startLaunchAnimation(active);
-    audio_.launch();
+    bool started_emulation_intro = false;
+    if (action.kind == ActionKind::play) {
+        if (const auto intro = findEmulationIntro(active); !intro.empty())
+            started_emulation_intro = startEmulationIntro(active, intro);
+    }
+    if (!started_emulation_intro) {
+        if (settings_.launch_animation && action.kind == ActionKind::play) startLaunchAnimation(active);
+        audio_.launch();
+    }
     if (action.kind == ActionKind::play) audio_.stopMusic();
     pending_game_ = active;
     pending_launch_ = true;
@@ -337,6 +344,7 @@ void Launcher::finishLaunch() {
     else launchFlagsNote(flags_key, L"Started");
     if (result <= 32) {
         stopLaunchAnimation();
+        stopEmulationIntro();
         if (!anyActiveSession()) audio_.resumeMusic();
         if (result == launch_error::cancelled) return; // The user said no (UAC, the client's own dialog).
         const bool file = std::filesystem::path(action.target).has_root_path() && action.target.find(L"://") == std::wstring::npos;
@@ -357,14 +365,14 @@ void Launcher::finishLaunch() {
         else detail = std::wstring(tr(L"Sprawdź, czy ")) + sourceName(pending_game_.source) + tr(L" jest dostępny");
         showNotification(NotificationKind::error, title, pending_game_.name + L" · " + detail);
     } else if (action.kind == ActionKind::play) {
-        // Silent Steam: nobody else may take the foreground, so wait longer for the game's window.
-        beginGameSession(pending_game_, action.keep_focus ? silent_focus_ms : default_focus_ms, std::move(job));
+        // Silent Steam (and console startup intros): wait longer for the game's window so we can focus it cleanly.
+        beginGameSession(pending_game_, (action.keep_focus || emulationIntroActive()) ? silent_focus_ms : default_focus_ms, std::move(job));
         // Clients and updates can take a while. An option whose program is missing is named.
         showNotification(NotificationKind::launch, pending_game_.name, skipped.empty() ? std::wstring(tr(L"Uruchamianie…")) : tr(L"Uruchamianie bez: ") + skipped);
         if (settings_.quick_resume) freezeOthers(gameKey(pending_game_));
         // On return the started game waits at the front of Recent, focused; under the
-        // cover animation the view behind it changes only when the animation ends.
-        if (launchAnimationActive()) launch_played_key_ = gameKey(pending_game_);
+        // cover animation (or console startup intro) the view behind it changes only when it ends.
+        if (launchAnimationActive() || emulationIntroActive()) launch_played_key_ = gameKey(pending_game_);
         else focusPlayedGame(gameKey(pending_game_));
     }
 }

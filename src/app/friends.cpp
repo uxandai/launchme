@@ -240,6 +240,7 @@ void Launcher::closeFriends() {
     dashboardEdit(false);
     if (plugin_command_pending_) { ++plugin_command_generation_; plugin_command_pending_ = false; }
     friends_open_ = false;
+    if (desktop_mode_ && !gameOverlayOpen()) friends_progress_ = 0;
     friends_docked_ = false;
     friends_retry_at_ = {};
     friends_token_->store(++friends_generation_);

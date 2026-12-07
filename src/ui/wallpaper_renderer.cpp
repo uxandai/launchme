@@ -41,11 +41,11 @@ void Renderer::setBootVideoFrame(const uint8_t* bgra, uint32_t width, uint32_t h
 
 void Renderer::clearBootVideo() { boot_video_.Reset(); }
 
-void Renderer::drawBootVideo(float alpha, bool fill) {
+void Renderer::drawBootVideo(float alpha, bool fill, std::array<float, 3> backdrop) {
     const float a = std::clamp(alpha, 0.0f, 1.0f);
     if (a <= 0.001f || !target_) return;
     target_->SetTransform(D2D1::Matrix3x2F::Scale(viewport_.scale, viewport_.scale));
-    brush(D2D1::ColorF(0, 0, 0, a));
+    brush(D2D1::ColorF(backdrop[0], backdrop[1], backdrop[2], a));
     target_->FillRectangle(D2D1::RectF(0, 0, viewport_.width, viewport_.height), solid_.Get());
     if (!boot_video_) return;
     const auto pixels = boot_video_->GetPixelSize();

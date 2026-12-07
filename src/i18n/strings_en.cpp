@@ -1798,6 +1798,9 @@ constexpr Entry entries[] = {
     {L"Plakaty", L"Posters"},
     {L"Przywrócono wygląd sprzed otwarcia.", L"Restored the look from before opening."},
     {L"Rosną", L"Grow"},
+    {L"Klasyczny", L"Classic"},
+    {L"Klasyczne płaskie panele albo efekt rozmytego szkła i poświat.", L"Classic flat panels or frosted glass with corner glow."},
+    {L"Styl okna", L"Window style"},
     {L"Szkło", L"Glass"},
     {L"Układ, tapeta, kafelki, kolory i czcionki z podglądem na żywo. Wyglądy można zapisać, wczytać i usunąć.", L"Layout, wallpaper, tiles, colors and fonts with a live preview. Looks can be saved, loaded and deleted."},
     {L"Usunięto: ", L"Deleted: "},
@@ -4158,6 +4161,10 @@ constexpr Entry entries[] = {
     {L"Miejsce na muzykę z gier", L"Game music cache size"},
     {L"Limit cache pobranych utworów. Najdawniej odtwarzane znikają pierwsze.",
      L"Cache limit for downloaded soundtracks. The least recently played tracks are removed first."},
+    {L"Intro startowe emulacji", L"Emulation startup intro"},
+    {L"Przy uruchomieniu gry z emulatora odtwarza wideo startowe konsoli z dźwiękiem na wierzchu, zamiast animacji Launchme. Pominięcie: Esc, Enter, Spacja lub A/B/X/Y.",
+     L"Plays the console's startup video with audio on top when launching an emulated game instead of Launchme's animation. Skip: Esc, Enter, Space or A/B/X/Y."},
+    {L"Wyniki wyszukiwania", L"Search results"},
 };
 } // namespace
 

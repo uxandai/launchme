@@ -713,5 +713,44 @@ int LauncherUiTest::desktop(HWND window) {
     settle();
     if (!app.desktopActive() || app.cards_.size() != 18) return 7631;
     if (app.desktop_collapsed_[platforms]) return 7716;
+
+    // Desktop Settings inline header search: wider bar, typing directly in header (no separate search screen).
+    {
+        app.openSettings();
+        app.paint();
+        const auto L = app.desktopSettingsLayout();
+        const auto bar = L.searchButton();
+        if (bar.right - bar.left < 280.0f) return 7820;
+        if (!capture(L"desktop-settings-search-idle.png")) return 7821;
+        // Clicking the header search bar focuses it inline without pushing Page::settings_search.
+        const float scale = app.desktopScale();
+        app.desktopSettingsClick((bar.left + 80.0f) * scale, ((bar.top + bar.bottom) * 0.5f) * scale, false);
+        app.desktopTextRelease();
+        if (!app.desktopSettingsSearchFocused() || app.settings_state_.at(settings_ui::Page::settings_search)) return 7822;
+        for (const wchar_t ch : std::wstring_view(L"intro")) app.onCharacter(ch);
+        if (!app.desktopSettingsSearchActive() || app.settings_state_.at(settings_ui::Page::settings_search) ||
+            app.settings_rows_.empty() || app.settings_rows_[0].id != settings_ui::Id::settings_hit) return 7823;
+        if (!capture(L"desktop-settings-search-active.png")) return 7824;
+        // Pressing Enter jumps straight to the matching setting, exits search, and triggers the 3-pulse flash.
+        app.desktopKey(VK_RETURN, false);
+        if (app.desktopSettingsSearchFocused() || app.desktopSettingsSearchActive() ||
+            !app.settings_state_.options || app.settings_rows_[app.settings_state_.row()].id != settings_ui::Id::emulation_launch_intro ||
+            app.settings_flash_row_ != app.settings_state_.row())
+            return 7825;
+        // Peak of the first pulse (0.25 s into the 1.5 s window): capture for visual check.
+        app.settings_flash_until_ = std::chrono::steady_clock::now() + std::chrono::milliseconds(1250);
+        if (app.settingsFlashLevel(std::chrono::steady_clock::now()) < 0.85f) return 7830;
+        if (!capture(L"desktop-settings-search-flash.png")) return 7831;
+        // Escape in header search clears query first, then leaves search bar.
+        app.openSettingsSearch();
+        if (!app.desktopSettingsSearchFocused() || app.settings_state_.at(settings_ui::Page::settings_search)) return 7826;
+        for (const wchar_t ch : std::wstring_view(L"wideo")) app.onCharacter(ch);
+        if (!app.desktopSettingsSearchActive()) return 7827;
+        app.desktopKey(VK_ESCAPE, false);
+        if (app.desktopSettingsSearchActive() || !app.desktopSettingsSearchFocused()) return 7828;
+        app.desktopKey(VK_ESCAPE, false);
+        if (app.desktopSettingsSearchFocused()) return 7829;
+        for (int i = 0; i < 4 && app.settingsOpen(); ++i) app.back();
+    }
     return 0;
 }

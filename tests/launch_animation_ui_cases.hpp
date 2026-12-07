@@ -270,5 +270,118 @@ int LauncherUiTest::launchAnimation(HWND window) {
         if (app.gogInstallOpen() || dispatched.empty() || dispatched.back() != L"steam://install/" + std::to_wstring(absent)) return 5126;
         app.settings_.steam_install_dialog = true;
     }
+
+    // Interfejs / Emulacja → Intro startowe emulacji (src/app/emulation_intro.cpp): plays console boot
+    // video topmost instead of Launchme's launch animation, skips via Esc/Enter/Space or pad A/B/X/Y
+    // even when the emulator grabbed Windows foreground behind it, and falls back when toggled off.
+    {
+        const auto intro_dir = userConfigDirectory() / L"test-emulation-intros";
+        std::filesystem::create_directories(intro_dir);
+        const auto ps2_intro = intro_dir / L"ps2.mp4";
+        { std::ofstream out(ps2_intro, std::ios::binary); out << "stub"; }
+
+        std::vector<std::filesystem::path> opened_intros;
+        std::vector<bool> topmost_events;
+        app.emulation_intro_roots_ = [intro_dir] { return std::vector<std::filesystem::path>{intro_dir}; };
+        app.emulation_intro_open_ = [&](const std::filesystem::path& file) { opened_intros.push_back(file); return true; };
+        app.emulation_intro_topmost_hook_ = [&](bool on) { topmost_events.push_back(on); };
+
+        // Toggle exists in both Interfejs and Emulacja and flips AppSettings::emulation_launch_intro.
+        app.openSettings();
+        app.settings_state_.selectCategory(static_cast<int>(settings_ui::Category::appearance));
+        app.buildSettingsRows();
+        const auto appearance_row = std::find_if(app.settings_rows_.begin(), app.settings_rows_.end(),
+            [](const auto& r) { return r.id == settings_ui::Id::emulation_launch_intro; });
+        if (appearance_row == app.settings_rows_.end()) return 5130;
+        app.settings_state_.selectCategory(static_cast<int>(settings_ui::Category::emulation));
+        app.buildSettingsRows();
+        const auto emu_row = std::find_if(app.settings_rows_.begin(), app.settings_rows_.end(),
+            [](const auto& r) { return r.id == settings_ui::Id::emulation_launch_intro; });
+        if (emu_row == app.settings_rows_.end()) return 5131;
+
+        // Launch an emulated PS2 game with the setting enabled: topmost intro starts instead of launch_animation.
+        Game ps2;
+        ps2.kind = GameKind::nonsteam;
+        ps2.source = GameSource::custom;
+        ps2.source_id = "okami-ps2";
+        ps2.name = L"Okami";
+        ps2.platform = L"PS2";
+        ps2.installed = true;
+        ps2.play_action = {L"pcsx2.exe", L"okami.iso", {}, ActionKind::play};
+        app.settings_.launch_animation = true;
+        app.settings_.emulation_launch_intro = true;
+        app.game_sessions_.clear(); app.cancelGameFocus(); dispatched.clear();
+        app.overlay_backend_.foreground = [window] { return window; };
+        app.execute_ = fakeExecute;
+
+        app.launchGame(ps2);
+        if (!app.emulationIntroActive() || !app.emulation_intro_lead_in_ || app.launchAnimationActive() ||
+            !app.emulation_intro_topmost_ || !opened_intros.empty() ||
+            topmost_events != std::vector<bool>{true}) return 5132;
+        app.tick(); // Immediately dispatches emulator in background while 3 s lead-in fade runs.
+        if (app.pending_launch_ || dispatched.size() != 1 || !app.emulationIntroActive()) return 5133;
+
+        // Mid lead-in (1.5 s): curtain partially opaque, video not opened yet; at 3.0 s video opens.
+        const HWND emu_hwnd = reinterpret_cast<HWND>(static_cast<UINT_PTR>(0x9999));
+        app.overlay_backend_.foreground = [emu_hwnd] { return emu_hwnd; };
+        app.tickEmulationIntro(app.emulation_intro_started_ + std::chrono::milliseconds(1500), 0.016f, app.paint_deferred_);
+        if (!app.emulation_intro_lead_in_ || app.emulation_intro_alpha_ <= 0.3f || app.emulation_intro_alpha_ >= 0.7f ||
+            !opened_intros.empty() || !app.emulation_intro_emulator_ready_) return 5134;
+        app.tickEmulationIntro(app.emulation_intro_started_ + std::chrono::milliseconds(3050), 0.016f, app.paint_deferred_);
+        if (app.emulation_intro_lead_in_ || app.emulation_intro_alpha_ < 0.99f ||
+            opened_intros != std::vector<std::filesystem::path>{ps2_intro}) return 5143;
+
+        // Too-early dismiss (<300ms) is ignored; pad A/X/Y/B after 300ms skips even when emulator has Windows foreground.
+        if (app.dismissEmulationIntro(app.emulation_intro_started_ + std::chrono::milliseconds(100)) || !app.emulationIntroActive()) return 5135;
+        app.emulation_intro_started_ = std::chrono::steady_clock::now() - std::chrono::seconds(4);
+        PadReading skip_pad{}; skip_pad.connected = true;
+        app.controller(skip_pad);
+        skip_pad.buttons = XINPUT_GAMEPAD_A;
+        app.controller(skip_pad);
+        if (app.emulationIntroActive() || app.emulation_intro_topmost_ ||
+            topmost_events != std::vector<bool>{true, false}) return 5136;
+
+        // Natural video end holds while emulator hasn't opened yet, then closes once emulator appears and focuses it.
+        app.game_sessions_.clear(); app.cancelGameFocus(); dispatched.clear();
+        opened_intros.clear(); topmost_events.clear();
+        HWND focused_target = nullptr;
+        const auto prev_focus = app.overlay_backend_.focus;
+        app.overlay_backend_.focus = [&](HWND h) { focused_target = h; };
+        app.overlay_backend_.foreground = [window] { return window; };
+        app.launchGame(ps2);
+        app.tick();
+        if (!app.emulationIntroActive()) return 5137;
+        const auto t0 = app.emulation_intro_started_;
+        app.tickEmulationIntro(t0 + std::chrono::milliseconds(3050), 0.016f, app.paint_deferred_); // Finishes lead-in -> opens video.
+        app.emulation_intro_video_ended_ = true;
+        app.emulation_intro_video_ended_at_ = t0 + std::chrono::seconds(5);
+        app.tickEmulationIntro(t0 + std::chrono::seconds(6), 0.016f, app.paint_deferred_);
+        if (!app.emulationIntroActive() || !app.emulation_intro_topmost_) return 5138; // Waiting for emulator.
+        app.overlay_backend_.foreground = [emu_hwnd] { return emu_hwnd; };
+        app.tickEmulationIntro(t0 + std::chrono::seconds(7), 0.016f, app.paint_deferred_);
+        if (app.emulationIntroActive() || app.emulation_intro_topmost_ || focused_target != emu_hwnd) return 5139; // Emulator ready -> revealed and focused!
+        app.overlay_backend_.focus = prev_focus;
+
+        // Failed launch stops intro and drops topmost immediately.
+        app.game_sessions_.clear(); app.cancelGameFocus(); dispatched.clear();
+        app.overlay_backend_.foreground = [window] { return window; };
+        app.execute_ = [](HWND, const GameAction&) -> INT_PTR { return 31; };
+        app.launchGame(ps2);
+        if (!app.emulationIntroActive() || !app.emulation_intro_topmost_) return 5140;
+        app.finishLaunch();
+        if (app.emulationIntroActive() || app.emulation_intro_topmost_) return 5141;
+
+        // Setting turned OFF: falls back to Launchme's regular launch animation.
+        app.execute_ = fakeExecute;
+        app.game_sessions_.clear(); app.cancelGameFocus(); dispatched.clear();
+        app.settings_.emulation_launch_intro = false;
+        app.launchGame(ps2);
+        if (app.emulationIntroActive() || !app.launchAnimationActive()) return 5142;
+        app.stopLaunchAnimation();
+        app.pending_launch_ = false;
+        app.emulation_intro_roots_ = {};
+        app.emulation_intro_open_ = {};
+        app.emulation_intro_topmost_hook_ = {};
+    }
     return 0;
 }

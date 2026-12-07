@@ -21,7 +21,7 @@ bool Launcher::gridBackHit(float x, float y) const {
 }
 
 void Launcher::click(float mouse_x, float mouse_y, bool double_click) {
-    if (launchAnimationActive()) return;
+    if (launchAnimationActive() || emulationIntroActive()) return;
     // A TV screen inside the desktop window: its window buttons stay above every layer.
     if (!double_click && windowStripClick(mouse_x, mouse_y)) return;
     if (desktopEmbedded()) {
@@ -371,7 +371,7 @@ bool Launcher::hoverButton(float mouse_x, float mouse_y) const {
     case Modal::aurelia: return aurelia_ui::Layout{view.width, view.height}.hit(aurelia_ui_, x, y) != -9;
     case Modal::whats_new: return update_ui::WhatsNewLayout{view.width, view.height}.ok().contains(x, y);
     }
-    if (launchAnimationActive()) return false;
+    if (launchAnimationActive() || emulationIntroActive()) return false;
     if (glanceAvailable() && home_widgets::glanceArea(homeWidgetSpots(), glance_hover_motion_.value).contains(x, y)) return true;
     if (glanceOpen() && !friends_open_) return glance_ui::Layout{view.width, view.height}.hit(x, y, glance_) != -100;
     if (screenshotsOpen() && !friends_open_) return true;

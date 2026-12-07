@@ -52,6 +52,8 @@ void Launcher::initializeGameSessions() {
                     if (key == focus_key && GetTickCount64() < focus_until) {
                         message->focus_request = focus_id;
                         message->focus_processes = tracked.processes.empty() ? findGameProcesses(tracked.game) : tracked.processes;
+                        if (message->focus_processes.empty() && tracked.job)
+                            message->focus_processes = launchJobProcesses(tracked.job);
                     }
                 }
                 message->observed_at = GetTickCount64();
@@ -286,13 +288,20 @@ void Launcher::cancelGameFocus() {
 void Launcher::pollGameFocus() {
     if (launch_focus_key_.empty()) return;
     const auto foreground = overlay_backend_.foreground();
-    if (GetTickCount64() >= launch_focus_until_ || gameOverlayOpen() || (foreground && foreground != hwnd_)) cancelGameFocus();
+    const bool keep_for_intro = emulationIntroActive() && launch_focus_key_ == emulation_intro_key_;
+    if (GetTickCount64() >= launch_focus_until_ || gameOverlayOpen() || (!keep_for_intro && foreground && foreground != hwnd_)) cancelGameFocus();
 }
 void Launcher::applyGameFocus(const GameActivityMessage& message) {
     pollGameFocus();
     if (launch_focus_key_.empty() || message.focus_request != launch_focus_id_ || message.focus_processes.empty()) return;
     const auto session = game_sessions_.find(launch_focus_key_);
     if (session == game_sessions_.end() || session->second.frozen()) { cancelGameFocus(); return; }
+    // While a console startup intro covers the screen on top, remember the emulator's process and
+    // defer bringing it forward until the intro finishes or is skipped.
+    if (emulationIntroActive() && launch_focus_key_ == emulation_intro_key_) {
+        onEmulationIntroFocusProcesses(message.focus_processes);
+        return;
+    }
     if (overlay_backend_.foreground() == hwnd_ && quick_resume_.focus(message.focus_processes)) cancelGameFocus();
 }
 void Launcher::trackSession(const std::string& key, const Game& game, std::vector<GameProcess> processes, std::shared_ptr<void> job) {
@@ -392,6 +401,7 @@ void Launcher::onGameActivity(std::unique_ptr<GameActivityMessage> message) {
     if (finished.empty()) return;
     // The started game ended (or never came): its picture, resting behind it, goes with it.
     if (launchAnimationActive() && std::find(finished.begin(), finished.end(), launch_artwork_key_) != finished.end()) endLaunchAnimation();
+    if (emulationIntroActive() && std::find(finished.begin(), finished.end(), emulation_intro_key_) != finished.end()) endEmulationIntro(false);
     {
         std::lock_guard lock(game_activity_jobs_->mutex);
         for (const auto& key : finished) game_activity_jobs_->active.erase(key);

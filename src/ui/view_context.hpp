@@ -255,6 +255,8 @@ struct ViewContext {
     std::wstring settings_parent; // A page opened from a page: that page's title (its way back); empty: the category.
     int settings_hover_row = -1, settings_preview_option = -1;
     float settings_hold = 0; // 0..1 while A / Enter is held on a home row (Ekran główny i kolekcje): its lift charging.
+    int settings_flash_row = -1; // Row flashed 3 times after jumping from Settings search.
+    float settings_flash_level = 0;
     int settings_hover_badge = -1; // The row whose badge button (Row::reset) the pointer is over.
     float settings_preview_seconds = 0;
     bool settings_save_failed = false;
@@ -665,8 +667,9 @@ struct ViewContext {
     std::optional<FocusRing> focus_ring;
     // Set while the screensaver runs: it covers everything (src/ui/screensaver_renderer.cpp).
     const screensaver::View* screensaver = nullptr;
-    // Startup video (src/app/boot_video.cpp): 1 while playing, fading to 0 at its end.
+    // Startup video / emulation console intro: 1 while playing, fading to 0 at its end (or 0 -> 1 during 3 s lead-in).
     float boot_video_alpha = 0;
     bool boot_video_fill = false;
+    std::array<float, 3> boot_video_color{0.0f, 0.0f, 0.0f};
     uint32_t artwork_preview_id = 0; // Active video preview asset in the artwork / boot video picker.
 };

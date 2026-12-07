@@ -28,6 +28,13 @@ struct Row {
     uint64_t done_bytes = 0, total_bytes = 0;
     double speed_bps = 0; // Live rate in bytes/sec (0 when unknown or paused).
     std::optional<uint64_t> eta_seconds;
+    bool finishing = false;     // Download just finished: brief 100% hold, then smooth fade/collapse.
+    float exit_progress = 0.0f; // < 0: holding at 100%; 0..1: fading and collapsing out.
+    float exitAlpha() const {
+        if (!finishing || exit_progress <= 0.0f) return 1.0f;
+        const float t = std::clamp(exit_progress, 0.0f, 1.0f);
+        return 1.0f - t * t * (3.0f - 2.0f * t);
+    }
 };
 
 struct Telemetry {
@@ -275,8 +282,8 @@ struct State {
 
 struct Layout {
     float width, height;
-    static constexpr float dashboard_top = 122, dashboard_bottom = 304, section_top = 324;
-    static constexpr float top = 354, row_height = 124, step = 136, left = 64;
+    static constexpr float dashboard_top = 122, dashboard_bottom = 368, section_top = 390;
+    static constexpr float top = 420, row_height = 152, step = 166, left = 64;
     settings_ui::Rect back() const { return {64, 58, 108, 102}; }
     float right() const { return width - 64; }
     float bottom() const { return height - 72; } // Clear of the button hints.

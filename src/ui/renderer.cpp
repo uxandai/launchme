@@ -164,7 +164,7 @@ void Renderer::paint(const std::vector<GameCard>& cards, size_t selected, bool s
             target_->SetTransform(D2D1::Matrix3x2F::Scale(viewport_.scale, viewport_.scale));
             target_->Clear(color(0, 0, 0));
             if (!exit_snapshot) drawScreensaver(*context.screensaver);
-            if (context.boot_video_alpha > 0.001f) drawBootVideo(context.boot_video_alpha, context.boot_video_fill);
+            if (context.boot_video_alpha > 0.001f) drawBootVideo(context.boot_video_alpha, context.boot_video_fill, context.boot_video_color);
         if (context.exit_progress >= 0) drawExitTransition(context.exit_progress);
             const auto submitted = std::chrono::steady_clock::now();
             const auto result = finishFrame(target_->EndDraw());
@@ -277,6 +277,7 @@ void Renderer::paint(const std::vector<GameCard>& cards, size_t selected, bool s
             squircle_corner_ = full_corner;
             corner_reference_ = 0;
         }
+        const auto screen_viewport = viewport_;
         if ((context.desktop || context.desktop_sheet) && context.launch_animation_seconds < 0) {
             // Tryb TV's menus, drawers and dialogs over a desktop page: the same layouts (and hit
             // tests, through viewport()) on a compact canvas.
@@ -353,7 +354,8 @@ void Renderer::paint(const std::vector<GameCard>& cards, size_t selected, bool s
                 drawScreensaver(*context.screensaver);
             }
         }
-        if (context.boot_video_alpha > 0.001f) drawBootVideo(context.boot_video_alpha, context.boot_video_fill);
+        viewport_ = screen_viewport;
+        if (context.boot_video_alpha > 0.001f) drawBootVideo(context.boot_video_alpha, context.boot_video_fill, context.boot_video_color);
         if (context.exit_progress >= 0) drawExitTransition(context.exit_progress);
         crtFinish();
         const auto submitted = std::chrono::steady_clock::now();

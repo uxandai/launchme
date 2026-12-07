@@ -10,6 +10,7 @@
 #include <algorithm>
 #include <cmath>
 #include <cstdio>
+#include <unordered_set>
 
 namespace {
 Game pluginDownloadGame(const std::string& owner, const plugins::Download& d) {
@@ -316,6 +317,32 @@ void Launcher::refreshDownloads() {
     const bool telemetry_changed = sampleDownloadTelemetry(now, false);
     std::vector<downloads_ui::Row> rows;
     auto games = collectDownloads(rows);
+    // Keep recently finished rows briefly so they show 100% and fade/collapse out smoothly.
+    std::unordered_set<std::string> present;
+    present.reserve(games.size());
+    for (const auto& g : games) present.insert(gameKey(g));
+    for (size_t i = 0; i < downloads_games_.size() && i < downloads_state_.rows.size(); ++i) {
+        const auto key = gameKey(downloads_games_[i]);
+        if (present.contains(key)) continue;
+        const auto& old = downloads_state_.rows[i];
+        if (old.finishing) {
+            if (old.exit_progress < 1.0f) {
+                games.push_back(downloads_games_[i]);
+                rows.push_back(old);
+            }
+        } else if (old.moving || (old.fraction && *old.fraction >= 0.85f)) {
+            auto done = old;
+            done.finishing = true;
+            done.exit_progress = -0.55f;
+            done.moving = false;
+            done.fraction = 1.0f;
+            done.status = tr(L"Zakończono");
+            done.speed_bps = 0.0;
+            done.eta_seconds = std::nullopt;
+            games.push_back(downloads_games_[i]);
+            rows.push_back(std::move(done));
+        }
+    }
     const bool same = games.size() == downloads_games_.size() &&
         std::equal(games.begin(), games.end(), downloads_games_.begin(), [](const Game& a, const Game& b) { return gameKey(a) == gameKey(b); });
     if (same) {
@@ -323,7 +350,8 @@ void Launcher::refreshDownloads() {
         for (size_t i = 0; i < games.size(); ++i) {
             const auto& row = rows[i]; const auto& old = downloads_state_.rows[i];
             if (row.status != old.status || row.amount != old.amount || row.fraction != old.fraction || row.moving != old.moving ||
-                row.destination != old.destination || std::abs(row.speed_bps - old.speed_bps) > 1024.0 ||
+                row.destination != old.destination || row.finishing != old.finishing ||
+                std::abs(row.speed_bps - old.speed_bps) > 1024.0 ||
                 row.eta_seconds != old.eta_seconds || games[i].name != downloads_games_[i].name) changed = true;
             if (i < cards_.size()) cards_[i].game.name = games[i].name;
             if (i < cards_.size()) cards_[i].game.installation = games[i].installation;
@@ -374,7 +402,14 @@ void Launcher::tickDownloadBars(float dt, bool& needs_paint) {
     state.bars.assign(state.rows.size(), -1.0f);
     std::unordered_map<std::string, float> next;
     const float rate = 1.0f - std::exp(-dt * 2.2f);
+    const float finish_rate = 1.0f - std::exp(-dt * 10.0f);
+    bool expired_finish = false;
     for (size_t i = 0; i < state.rows.size() && i < downloads_games_.size(); ++i) {
+        if (state.rows[i].finishing) {
+            state.rows[i].exit_progress += dt / 0.48f;
+            needs_paint = true;
+            if (state.rows[i].exit_progress >= 1.0f) expired_finish = true;
+        }
         if (!state.rows[i].fraction) continue;
         const float target = std::clamp(*state.rows[i].fraction, 0.0f, 1.0f);
         const auto key = gameKey(downloads_games_[i]);
@@ -382,7 +417,8 @@ void Launcher::tickDownloadBars(float dt, bool& needs_paint) {
         float shown = found == download_bars_.end() || target < found->second - 0.25f ? target : found->second; // A restart: at once.
         // At least a little speed, so the last bit does not crawl; never past the share.
         if (std::abs(target - shown) > 0.0005f) {
-            const float step = (target - shown) * rate;
+            const float r = state.rows[i].finishing ? finish_rate : rate;
+            const float step = (target - shown) * r;
             shown += step > 0 ? std::max(step, std::min(target - shown, dt * 0.01f)) : step;
             needs_paint = true;
         } else shown = target;
@@ -390,6 +426,10 @@ void Launcher::tickDownloadBars(float dt, bool& needs_paint) {
         state.bars[i] = shown;
     }
     download_bars_ = std::move(next);
+    if (expired_finish) {
+        refreshDownloads();
+        needs_paint = true;
+    }
 }
 
 void Launcher::requestDownloadsArt() {

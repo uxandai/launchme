@@ -73,17 +73,17 @@ void Renderer::drawDesktopDownloadsPage() {
         const float avail = right - left;
         const float gap = 16.0f;
         if (avail >= 720.0f) {
-            const float card_h = 172.0f;
+            const float card_h = 228.0f;
             const float chart_w = std::round((avail - gap) * 0.63f);
             drawDownloadSpeedCard(D2D1::RectF(left, y, left + chart_w, y + card_h), state->telemetry, moving_count > 0, false);
             drawDownloadStorageCard(D2D1::RectF(left + chart_w + gap, y, right, y + card_h), *state, false);
-            y += card_h + 22.0f;
+            y += card_h + 24.0f;
         } else {
-            const float chart_h = 158.0f, storage_h = state->storage_drives.size() > 1 ? 156.0f : 132.0f;
+            const float chart_h = 206.0f, storage_h = state->storage_drives.size() > 1 ? 216.0f : 172.0f;
             drawDownloadSpeedCard(D2D1::RectF(left, y, right, y + chart_h), state->telemetry, moving_count > 0, false);
-            y += chart_h + 14.0f;
+            y += chart_h + 16.0f;
             drawDownloadStorageCard(D2D1::RectF(left, y, right, y + storage_h), *state, false);
-            y += storage_h + 20.0f;
+            y += storage_h + 22.0f;
         }
     }
 
@@ -112,24 +112,30 @@ void Renderer::drawDesktopDownloadsPage() {
         y += 24.0f;
     }
 
-    const float row_height = 86.0f;
+    const float row_height = 108.0f;
     for (size_t i = 0; i < state->rows.size(); ++i) {
         if (hidden(i)) continue;
         const auto& row = state->rows[i];
-        const Rect r{left, y, right, y + row_height - 8.0f};
+        const float vis = row.exitAlpha();
+        if (vis <= 0.005f) continue;
+        const Rect r{left, y, right, y + row_height - 10.0f};
         const SheetHit hit{Kind::row, static_cast<int>(i)};
-        const float hover = smoothHover(0xD510u + static_cast<uint64_t>(i), view.hover == hit);
-        if (r.bottom > h.bottom && r.top < p.bottom) desktopHot(hit, r); // Before its button: the button stays on top.
-        desktopCard(r, 10, hover, 0.55f);
+        const float hover = row.finishing ? 0.0f : smoothHover(0xD510u + static_cast<uint64_t>(i), view.hover == hit);
+        const bool collapsing = row.finishing && vis < 0.999f;
+        if (collapsing) {
+            target_->PushAxisAlignedClip(D2D1::RectF(r.left, r.top, r.right, r.top + (row_height - 10.0f) * vis), D2D1_ANTIALIAS_MODE_PER_PRIMITIVE);
+        }
+        if (!row.finishing && r.bottom > h.bottom && r.top < p.bottom) desktopHot(hit, r); // Before its button: the button stays on top.
+        desktopCard(r, 10, hover, 0.55f * vis);
         // The game's cover (the cards of this screen hold its games).
-        const Rect cover{r.left + 12, r.top + 10, r.left + 12 + (r.bottom - r.top - 20), r.bottom - 10};
-        desktopFill(cover, 8, rgb(0.12f, 0.13f, 0.15f));
-        if (i < covers_.size() && covers_[i].bitmap) fillImage(covers_[i], box(cover), 8, reveal(covers_[i]));
+        const Rect cover{r.left + 12, r.top + 12, r.left + 12 + (r.bottom - r.top - 24), r.bottom - 12};
+        desktopFill(cover, 8, rgb(0.12f, 0.13f, 0.15f, vis));
+        if (i < covers_.size() && covers_[i].bitmap) fillImage(covers_[i], box(cover), 8, reveal(covers_[i]) * vis);
         const float text_left = cover.right + 16;
         const std::wstring name = cards_ && i < cards_->size() ? (*cards_)[i].game.name : row.store;
         float action_left = r.right - 16;
         // Its button: Anuluj (the launcher's own install) or Otwórz (the store's client, the plugin).
-        if (i < view.download_actions.size()) {
+        if (!row.finishing && i < view.download_actions.size()) {
             const SheetHit action{Kind::tile_action, static_cast<int>(i)};
             const float w = std::max(84.0f, textAdvance(view.download_actions[i], desktop_button_font_.Get()) + 26);
             const Rect b{r.right - 14 - w, r.top + (r.bottom - r.top - 30.0f) * 0.5f, r.right - 14, r.top + (r.bottom - r.top + 30.0f) * 0.5f};
@@ -141,21 +147,23 @@ void Renderer::drawDesktopDownloadsPage() {
         if (row.fraction) {
             const auto percent = std::to_wstring(static_cast<int>(std::lround(*row.fraction * 100))) + L"%";
             const float w = textAdvance(percent, desktop_strong_font_.Get());
-            textLine(percent, meta_right - w, r.top + 22, w + 2, desktop_strong_font_.Get(), row.moving ? palette::text() : gray(0.68f));
+            textLine(percent, meta_right - w, r.top + 26, w + 2, desktop_strong_font_.Get(), row.moving || row.finishing ? palette::text(vis) : gray(0.68f, vis));
             meta_right -= w + 14;
         }
-        textLine(name, text_left, r.top + 22, std::max(40.0f, meta_right - text_left), desktop_strong_font_.Get(), palette::text());
-        // Progress bar directly between title and metadata: PS5-style glowing leading dot in uiAccent().
+        textLine(name, text_left, r.top + 26, std::max(40.0f, meta_right - text_left), desktop_strong_font_.Get(), palette::text(vis));
+        // Progress bar directly between title and metadata: PS5-style translucent bar with sweeping accent + white glow.
         const std::optional<float> bar_share = row.fraction ? std::optional<float>(state->bar(i, row)) : std::nullopt;
-        drawDownloadProgressBar(text_left, action_left, r.top + 42.0f, 4.5f, bar_share, row.moving, static_cast<int>(i));
+        drawDownloadProgressBar(text_left, action_left, r.top + 52.0f, 5.0f, bar_share, row.moving, static_cast<int>(i), vis);
         // Bottom stats line: Store · Status · 484 MB / 1,2 GB · 47,3 MB/s · pozostało 18 s.
         std::wstring meta = row.store;
         if (!row.status.empty()) meta += (meta.empty() ? L"" : L"  ·  ") + row.status;
         if (!row.amount.empty()) meta += (meta.empty() ? L"" : L"  ·  ") + row.amount;
         if (row.moving && row.speed_bps > 1024.0) meta += (meta.empty() ? L"" : L"  ·  ") + downloads_ui::formatSpeed(row.speed_bps, comma);
         if (row.moving && row.eta_seconds && *row.eta_seconds > 0) meta += (meta.empty() ? L"" : L"  ·  ") + std::wstring(tr(L"pozostało ")) + downloads_ui::formatEta(*row.eta_seconds);
-        textLine(meta, text_left, r.top + 60, std::max(40.0f, action_left - text_left), desktop_small_font_.Get(), palette::muted());
-        y += row_height;
+        textLine(meta, text_left, r.top + 76, std::max(40.0f, action_left - text_left), desktop_small_font_.Get(),
+                 row.finishing ? uiAccent(vis) : palette::muted(vis));
+        if (collapsing) target_->PopAxisAlignedClip();
+        y += row_height * vis;
     }
     desktop_sheet_height_ = y + s - h.bottom + 8;
     target_->PopAxisAlignedClip();

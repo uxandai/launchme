@@ -360,7 +360,8 @@ SheetHit Launcher::desktopSettingsHit(float x, float y) const {
             if (inflate(L.colorTrack(slider), 12, 8).contains(x, y)) return {K::color_track, slider};
         return L.colorDialog().contains(x, y) ? SheetHit{K::dialog} : SheetHit{};
     }
-    if (editingSecret()) {
+    const bool secret_modal = editingSecret() && settings_rows_[settings_state_.row()].id != Id::settings_search;
+    if (secret_modal) {
         if (L.import_help && L.secretBrowse().contains(x, y)) return {K::dialog_browse};
         if (L.secretSave().contains(x, y)) return {K::dialog_save};
         if (L.secretCancel().contains(x, y)) return {K::dialog_cancel};
@@ -380,7 +381,10 @@ SheetHit Launcher::desktopSettingsHit(float x, float y) const {
     if (L.close().contains(x, y)) return {K::close};
     if (settings_state_.subpage() && L.back().contains(x, y)) return {K::back};
     if (settings_save_failed_ && L.saveStatus().contains(x, y)) return {K::save_status};
-    if (!settings_save_failed_ && !settings_state_.at(settings_ui::Page::settings_search) && L.searchButton().contains(x, y)) return {K::search};
+    if (!settings_save_failed_ && !settings_state_.at(settings_ui::Page::settings_search) && L.searchButton().contains(x, y)) {
+        if (!settings_search_query_.empty() && L.searchClear().contains(x, y)) return {K::search_clear};
+        return {K::search};
+    }
     if (const int nav = L.hitNav(x, y); nav >= 0) return {K::nav, nav};
     const int index = L.hitRow(x, y, s);
     if (index < 0 || index >= static_cast<int>(settings_rows_.size())) return {};
@@ -388,6 +392,11 @@ SheetHit Launcher::desktopSettingsHit(float x, float y) const {
     if (!item.reset.empty() && !item.badge.empty() && L.badge(item, index, s).contains(x, y)) return {K::badge, index};
     switch (item.control) {
     case Control::layout: {
+        if (item.id == settings_ui::Id::desktop_glass) {
+            for (int option = 0; option < static_cast<int>(settings_ui::desktop_glass_styles.size()); ++option)
+                if (L.desktopStyleTile(index, s, option).contains(x, y)) return {K::layout, index, option};
+            return {K::row, index};
+        }
         const float first = settings_ui::layoutFirst(item.choice, L.layout_visible);
         if (L.layoutBand(index, s).contains(x, y))
             for (int option = 0; option < settings_ui::home_layout_count; ++option)
@@ -413,6 +422,7 @@ SheetHit Launcher::desktopSettingsHit(float x, float y) const {
         if (inflate(L.track(index, s), 10, 8).contains(x, y)) return {K::track, index};
         return {K::row, index};
     case Control::choice: case Control::secret: case Control::text:
+        if (item.id == Id::settings_search) return {K::field, index};
         return {L.field(index, s).contains(x, y) ? K::field : K::row, index};
     case Control::action:
         return {L.actionFor(item, index, s).contains(x, y) ? K::action : K::row, index};
@@ -459,6 +469,15 @@ void Launcher::desktopSettingsClick(float mouse_x, float mouse_y, bool double_cl
     }
     const auto hit = desktopSettingsHit(x, y);
     const auto L = desktopSettingsLayout();
+    if (hit.kind == K::search) {
+        desktopSettingsSearchFocus(true);
+        desktopTextPress(L.searchButton().left + 34.0f, x, scale, double_click, false);
+        return;
+    }
+    if (hit.kind != K::search_clear && desktop_settings_search_focus_) {
+        desktop_settings_search_focus_ = false;
+        InvalidateRect(hwnd_, nullptr, FALSE);
+    }
     switch (hit.kind) {
     case K::color_track: {
         color_editor_.focus = hit.index;
@@ -531,6 +550,9 @@ void Launcher::desktopSettingsActivate(const SheetHit& hit) {
     };
     switch (hit.kind) {
     case K::close:
+        settings_search_query_.clear();
+        desktop_settings_search_focus_ = false;
+        desktop_settings_search_caret_ = 0;
         // Leaves Settings the usual way (sub-pages first, sign-ins cancelled, then saved).
         for (int i = 0; i < 8 && settingsOpen(); ++i) {
             settings_state_.options = settings_state_.editing = false;
@@ -539,8 +561,12 @@ void Launcher::desktopSettingsActivate(const SheetHit& hit) {
         return;
     case K::back: settings_state_.editing = false; back(); desktop_sheet_scroll_ = desktop_sheet_scroll_target_ = 0; return;
     case K::save_status: saveSettings(); return;
-    case K::search: openSettingsSearch(); return;
+    case K::search: desktopSettingsSearchFocus(true); return;
+    case K::search_clear: desktopSettingsSearchClear(false); return;
     case K::nav:
+        settings_search_query_.clear();
+        desktop_settings_search_focus_ = false;
+        desktop_settings_search_caret_ = 0;
         settings_state_.selectCategory(hit.index);
         buildSettingsRows();
         settingsPreviewFocus();
@@ -565,7 +591,9 @@ void Launcher::desktopSettingsActivate(const SheetHit& hit) {
     if (revealing) { audio_.navigate(); InvalidateRect(hwnd_, nullptr, FALSE); return; }
     switch (hit.kind) {
     case K::badge: settingsResetRow(item); return;
-    case K::layout: setHomeLayout(hit.sub); audio_.context(); return;
+    case K::layout:
+        if (item.id == settings_ui::Id::desktop_glass) { settings_.desktop_glass = (hit.sub != 0); settingsChanged(); audio_.context(); return; }
+        setHomeLayout(hit.sub); audio_.context(); return;
     case K::avatar: {
         const auto look = static_cast<companion::Look>(hit.sub);
         if (const auto* character = companion::character(look); !character || character->soon) { navigationBoundary(); return; } // "Wkrótce".
@@ -635,7 +663,8 @@ void Launcher::desktopSettingsMove(float mouse_x, float mouse_y) {
         settings_state_.choice = hit.index;
         InvalidateRect(hwnd_, nullptr, FALSE);
     }
-    const int preview = hit.kind == K::layout ? hit.sub : -1;
+    const int preview = hit.kind == K::layout && hit.index >= 0 && hit.index < static_cast<int>(settings_rows_.size()) &&
+        settings_rows_[static_cast<size_t>(hit.index)].id == Id::home_layout ? hit.sub : -1;
     if (preview != settings_preview_.option) { settings_preview_.focus(preview, GetTickCount64()); InvalidateRect(hwnd_, nullptr, FALSE); }
     if (!(hit == desktop_sheet_hover_)) { desktop_sheet_hover_ = hit; InvalidateRect(hwnd_, nullptr, FALSE); }
 }
@@ -651,7 +680,7 @@ bool Launcher::desktopSheetWheel(float, float, int delta) {
         InvalidateRect(hwnd_, nullptr, FALSE);
         return true;
     }
-    if (color_editor_.open || editingSecret()) return true;
+    if (color_editor_.open || (editingSecret() && settings_rows_[settings_state_.row()].id != Id::settings_search)) return true;
     if (settingsPicking()) {
         const auto& item = settings_rows_[static_cast<size_t>(settings_state_.row())];
         const int count = static_cast<int>(item.pickList(settings_state_.tile).size());
@@ -675,7 +704,7 @@ LPCWSTR Launcher::desktopSheetCursor(float mouse_x, float mouse_y) const {
     const auto hit = desktopSettingsHit(mouse_x / scale, mouse_y / scale);
     switch (hit.kind) {
     case K::none: case K::dialog: case K::dropdown: return IDC_ARROW;
-    case K::dialog_field: return IDC_IBEAM;
+    case K::dialog_field: case K::search: return IDC_IBEAM;
     case K::row: {
         if (hit.index < 0 || hit.index >= static_cast<int>(settings_rows_.size())) return IDC_ARROW;
         const auto& item = settings_rows_[static_cast<size_t>(hit.index)];
@@ -802,8 +831,13 @@ bool Launcher::tickDesktopSheet(float dt) {
         desktop_sheet_scroll_ += (desktop_sheet_scroll_target_ - desktop_sheet_scroll_) * ease(dt, 16.0f);
         paint = true;
     } else if (desktop_sheet_scroll_ != desktop_sheet_scroll_target_) { desktop_sheet_scroll_ = desktop_sheet_scroll_target_; paint = true; }
-    // The key dialog's caret blinks.
-    if (editingSecret()) { const auto phase = GetTickCount64() / 530; if (phase != desktop_sheet_caret_) { desktop_sheet_caret_ = phase; paint = true; } }
+    // The key / inline search caret blinks.
+    if (editingSecret() || desktopSettingsSearchFocused()) { const auto phase = GetTickCount64() / 530; if (phase != desktop_sheet_caret_) { desktop_sheet_caret_ = phase; paint = true; } }
+    if (settings_flash_row_ >= 0) {
+        const auto now = std::chrono::steady_clock::now();
+        if (now >= settings_flash_until_ || settingsPage() != settings_flash_page_) settings_flash_row_ = -1;
+        paint = true;
+    }
     return paint;
 }
 
@@ -818,6 +852,11 @@ void Launcher::desktopSheetView(SheetView& view) const {
     view.window_hover = desktop_strip_hover_;
     view.max_hover = desktop_max_hover_;
     view.dock = desktopSheetDock();
+    if (screen_ == ScreenMode::settings) {
+        view.settings_search_focus = desktop_settings_search_focus_;
+        view.settings_search_query = settings_search_query_;
+        view.settings_search_caret = desktop_settings_search_caret_;
+    }
     if (screen_ == ScreenMode::store) view.store_loading = store_loading_;
     if (screen_ == ScreenMode::downloads) {
         for (size_t i = 0; i < downloads_state_.rows.size(); ++i) {

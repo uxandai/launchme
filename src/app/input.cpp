@@ -106,7 +106,7 @@ bool Launcher::modalKey(WPARAM key, bool repeated) {
 // --- Gestures ---------------------------------------------------------------
 
 void Launcher::toggleFriendsDrawer() {
-    if (launchAnimationActive()) return;
+    if (launchAnimationActive() || emulationIntroActive()) return;
     if (identifyOpen()) return;
     if (exit_prompt_ || power_menu_ || gogInstallOpen() || fileBrowserOpen() || pending_launch_) return;
     // These screens use TAB/Start for their own focus switching.
@@ -116,6 +116,7 @@ void Launcher::toggleFriendsDrawer() {
     closeCategoryMenu();
     dismissMenu();
     friends_open_ = true;
+    if (desktop_mode_ && !gameOverlayOpen()) friends_progress_ = 1.0f;
     friends_list_ = false; // Opens on the dashboard tiles, Steam friends tile focused.
     plugin_drawer_active_ = false; renderer_.resetPluginThumbnails(0);
     dashboard_tile_ = 0;
@@ -128,7 +129,7 @@ void Launcher::toggleFriendsDrawer() {
 }
 
 void Launcher::openAudioShortcut() {
-    if (launchAnimationActive()) return;
+    if (launchAnimationActive() || emulationIntroActive()) return;
     if (identifyOpen()) return;
     if (exit_prompt_ || power_menu_ || gogInstallOpen() || customEditorOpen() || fileBrowserOpen() || pending_launch_) return;
     if (devicesOpen() && device_state_.panel == devices::Panel::audio) { back(); return; }
@@ -136,7 +137,7 @@ void Launcher::openAudioShortcut() {
 }
 
 void Launcher::openGuideMenu() {
-    if (launchAnimationActive()) return;
+    if (launchAnimationActive() || emulationIntroActive()) return;
     if (identifyOpen()) return;
     // Modal panels keep their input (and unsaved text) until closed.
     if (exit_prompt_ || pending_launch_ || gogInstallOpen() || customEditorOpen() || fileBrowserOpen()) return;
@@ -443,6 +444,12 @@ void Launcher::controllerInput(const PadReading& state) {
         }
         controller_direction_ = direction; controller_buttons_ = buttons;
         return;
+    }
+    if (emulationIntroActive()) {
+        // Skip works even when the emulator grabbed Windows foreground underneath our topmost cover.
+        constexpr WORD skip_mask = XINPUT_GAMEPAD_A | XINPUT_GAMEPAD_B | XINPUT_GAMEPAD_X | XINPUT_GAMEPAD_Y;
+        if ((buttons & skip_mask) & ~controller_buttons_) dismissEmulationIntro();
+        swallow(); return;
     }
     if (overlay_backend_.foreground() != hwnd_) {
         if (dashboard_press_source_ == 2) dashboardCancelPress();

@@ -46,6 +46,8 @@ Launcher::DesktopText Launcher::desktopText() {
         const size_t limit = settings_rows_[settings_state_.row()].id == settings_ui::Id::battlenet_callback ? 262144 :
                              settings_rows_[settings_state_.row()].id == settings_ui::Id::ea_callback ? 16384 : 8192;
         target = {&settings_secret_input_, &settings_secret_caret_, &settings_secret_selected_, limit, false, 6};
+    } else if (topModal() == Modal::none && desktopSettingsSearchFocused()) {
+        target = {&settings_search_query_, &desktop_settings_search_caret_, nullptr, 80, false, 7};
     } else if (topModal() == Modal::none && desktopActive() && desktop_search_focus_)
         target = {&desktop_query_, &desktop_caret_, nullptr, 70, false, 4};
     if (target.text != desktop_text_field_) { desktop_text_field_ = target.text; desktop_text_anchor_ = none; desktop_text_drag_ = false; }
@@ -66,6 +68,7 @@ std::pair<size_t, size_t> Launcher::desktopTextSelection() const {
     else if (desktop_meta_.open) { caret = desktop_meta_.caret; all = desktop_meta_.selected; }
     else if (desktop_quick_.open) caret = desktop_quick_.caret;
     else if (desktop_text_field_ == &desktop_query_) caret = desktop_caret_;
+    else if (desktop_text_field_ == &settings_search_query_) caret = desktop_settings_search_caret_;
     else if (desktop_text_field_ == &settings_secret_input_) { caret = settings_secret_caret_; all = settings_secret_selected_; }
     else { caret = custom_editor_.caret; all = custom_editor_.selected; }
     if (all) return {0, text.size()};
@@ -81,6 +84,7 @@ void Launcher::desktopTextChanged(int owner) {
     case 3: custom_editor_.error.clear(); custom_editor_.confirm_remove = false; custom_editor_.dirty = true; custom_editor_.confirm_discard = false; break;
     case 4: desktop_query_dirty_ = true; desktop_query_edited_ = std::chrono::steady_clock::now(); break;
     case 6: settingsSearchEdited(); break;
+    case 7: desktopSettingsSearchChanged(); break;
     default: break;
     }
     InvalidateRect(hwnd_, nullptr, FALSE);

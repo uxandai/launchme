@@ -45,8 +45,14 @@ bool Renderer::createProfileFonts() {
            font(profile_body_font_, 15, DWRITE_FONT_WEIGHT_NORMAL) && font(profile_small_font_, 13, DWRITE_FONT_WEIGHT_NORMAL);
 }
 
-// A card of the page: a faint panel; hover lightens it, the focus adds the accent outline and glow.
+// A card of the page: inherits the desktop card style (theme + glass toggle) in Desktop mode;
+// a faint panel in TV mode. Hover lightens it, focus adds the accent outline.
 void Renderer::drawProfileCard(D2D1_RECT_F r, float alpha, float focus, float hover) {
+    if (desktop_style_) {
+        desktopCard({r.left, r.top, r.right, r.bottom}, 14.0f, hover, 0.45f);
+        if (focus > 0.01f) desktopStroke({r.left, r.top, r.right, r.bottom}, 14.0f, uiAccent(0.9f * focus * alpha), 2.0f);
+        return;
+    }
     const auto rounded = D2D1::RoundedRect(r, 16, 16);
     if (focus > 0.01f) {
         for (int i = 3; i >= 1; --i) { // A soft halo in the accent.
@@ -130,19 +136,22 @@ void Renderer::drawProfilePage() {
         return std::pair<float, float>{focused ? 1.0f : 0.0f, hovered ? 1.0f : 0.0f};
     };
 
-    // The page: almost black, with the accent glowing from two corners.
-    // The desktop window: its sheet panel background (consistent with Ustawienia, Szczegóły, Pobierania).
+    // The page: almost black with accent corners in TV mode; desktop theme panel + optional glass glow in Desktop mode.
     const auto page_bg = desktop_style_ ? desktop_theme::current().panel : rgba(0.016f, 0.019f, 0.025f, 1);
     brush(rgba(page_bg.r, page_bg.g, page_bg.b, (desktop_style_ ? 1.0f : 0.985f) * alpha));
     target_->FillRectangle(D2D1::RectF(0, 0, w, h), solid_.Get());
-    for (const auto& [cx, cy, radius, strength] : {std::tuple{w * 0.12f, -h * 0.05f, w * 0.55f, 0.16f}, std::tuple{w * 0.95f, h * 1.05f, w * 0.5f, 0.09f}}) {
-        ComPtr<ID2D1GradientStopCollection> stops;
-        ComPtr<ID2D1RadialGradientBrush> glow;
-        const D2D1_GRADIENT_STOP colors[] = {{0, uiAccent(strength * alpha)}, {1, uiAccent(0)}};
-        if (SUCCEEDED(target_->CreateGradientStopCollection(colors, 2, stops.GetAddressOf())) &&
-            SUCCEEDED(target_->CreateRadialGradientBrush(D2D1::RadialGradientBrushProperties(D2D1::Point2F(cx, cy), {}, radius, radius * 0.8f),
-                                                         stops.Get(), glow.GetAddressOf())))
-            target_->FillRectangle(D2D1::RectF(0, 0, w, h), glow.Get());
+    if (desktop_style_) {
+        desktopCornerGlow({0, 0, w, h}, 0, 0.85f * alpha);
+    } else {
+        for (const auto& [cx, cy, radius, strength] : {std::tuple{w * 0.12f, -h * 0.05f, w * 0.55f, 0.16f}, std::tuple{w * 0.95f, h * 1.05f, w * 0.5f, 0.09f}}) {
+            ComPtr<ID2D1GradientStopCollection> stops;
+            ComPtr<ID2D1RadialGradientBrush> glow;
+            const D2D1_GRADIENT_STOP colors[] = {{0, uiAccent(strength * alpha)}, {1, uiAccent(0)}};
+            if (SUCCEEDED(target_->CreateGradientStopCollection(colors, 2, stops.GetAddressOf())) &&
+                SUCCEEDED(target_->CreateRadialGradientBrush(D2D1::RadialGradientBrushProperties(D2D1::Point2F(cx, cy), {}, radius, radius * 0.8f),
+                                                             stops.Get(), glow.GetAddressOf())))
+                target_->FillRectangle(D2D1::RectF(0, 0, w, h), glow.Get());
+        }
     }
     // Everything else fades as one.
     ComPtr<ID2D1Layer> fade;

@@ -21,6 +21,7 @@ void Launcher::applyLowMemory() {
 // graphics; a window beside the launcher (a windowed game, the desktop window side by side) too.
 bool Launcher::launcherHidden() const {
     if (!hwnd_ || closing_) return false;
+    if (emulationIntroVisible()) return false;
     if (IsIconic(hwnd_) || in_tray_) return true;
     if (!anyActiveSession() || gameOverlayOpen()) return false;
     const HWND front = foreground_window_ ? foreground_window_() : GetForegroundWindow();

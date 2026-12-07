@@ -89,6 +89,8 @@ GameActivity readLaunchJob(HANDLE job);
 using LaunchJob = std::shared_ptr<void>;
 LaunchJob ownLaunchJob(HANDLE job);
 GameActivity readLaunchJob(const LaunchJob& job); // unknown for a null job.
+// Live non-helper/non-shell processes currently inside `job` (for focusing a script/emulator launch).
+std::vector<GameProcess> launchJobProcesses(const LaunchJob& job);
 // Releases what takeLaunchedProcess() returned (Linux: a process ID, already reaped; nothing).
 void closeLaunchedProcess(HANDLE process);
 

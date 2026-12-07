@@ -231,6 +231,13 @@ void Launcher::settingsAppearanceRows() {
         // The short list: the live layout preview, the studio, a few switches; the rest is in Dostosuj wygląd.
         if (desktop_mode_) {
             section(tr(L"Okno desktopowe"));
+            {
+                Row style{Id::desktop_glass, Control::layout, tr(L"Styl okna"),
+                          tr(L"Klasyczne płaskie panele albo efekt rozmytego szkła i poświat.")};
+                style.choice = settings_.desktop_glass ? 1 : 0;
+                style.value = tr(desktop_glass_styles[style.choice]);
+                add(std::move(style));
+            }
             add({Id::desktop_platform_badges, Control::toggle, tr(L"Ikona platformy na okładkach"),
                 tr(L"Znak sklepu lub konsoli w rogu każdej okładki."), {}, settings_.desktop_platform_badges});
             add({Id::desktop_gray_uninstalled, Control::toggle, tr(L"Niezainstalowane w czerni i bieli"),
@@ -273,6 +280,9 @@ void Launcher::settingsAppearanceRows() {
         add({Id::details_media, Control::toggle, tr(L"Zrzuty ekranu i podobne gry w szczegółach"),
             tr(L"Sekcja ze zrzutami i podobnymi grami pod szczegółami gry."),
             {}, settings_.details_media});
+        add({Id::emulation_launch_intro, Control::toggle, tr(L"Intro startowe emulacji"),
+            tr(L"Przy uruchomieniu gry z emulatora odtwarza wideo startowe konsoli z dźwiękiem na wierzchu, zamiast animacji Launchme. Pominięcie: Esc, Enter, Spacja lub A/B/X/Y."),
+            {}, settings_.emulation_launch_intro});
         section(tr(L"Wygaszacz"));
         pageRow(Page::screensaver, tr(L"Wygaszacz ekranu"), tr(L"Grafiki gier podczas bezczynności: styl, czas i podgląd."),
                 settings_.screensaver ? tr(L"Po ") + std::to_wstring(screensaver::normalizedMinutes(settings_.screensaver_minutes)) + tr(L" min") :
@@ -282,6 +292,13 @@ void Launcher::settingsAppearanceRows() {
     // In the desktop window its own options come first; the console layouts (Tryb TV) follow.
     if (desktop_mode_) {
         section(tr(L"Okno desktopowe"));
+        {
+            Row style{Id::desktop_glass, Control::layout, tr(L"Styl okna"),
+                      tr(L"Klasyczne płaskie panele albo efekt rozmytego szkła i poświat.")};
+            style.choice = settings_.desktop_glass ? 1 : 0;
+            style.value = tr(desktop_glass_styles[style.choice]);
+            add(std::move(style));
+        }
         add({Id::desktop_platform_badges, Control::toggle, tr(L"Ikona platformy na okładkach"),
             tr(L"Znak sklepu lub konsoli w rogu każdej okładki."), {}, settings_.desktop_platform_badges});
         add({Id::desktop_gray_uninstalled, Control::toggle, tr(L"Niezainstalowane w czerni i bieli"),
@@ -399,6 +416,9 @@ void Launcher::settingsAppearanceRows() {
                  tr(L"Odtwarza wybraną animację startową na pełnym ekranie."), tr(L"Odtwórz")});
         }
     }
+    add({Id::emulation_launch_intro, Control::toggle, tr(L"Intro startowe emulacji"),
+         tr(L"Przy uruchomieniu gry z emulatora odtwarza wideo startowe konsoli z dźwiękiem na wierzchu, zamiast animacji Launchme. Pominięcie: Esc, Enter, Spacja lub A/B/X/Y."),
+         {}, settings_.emulation_launch_intro});
     add({Id::exit_animation, Control::toggle, tr(L"Animacja wyłączenia"),
          tr(L"Wygaszanie ekranu ze smugą światła przy zamykaniu programu. Wyłączona: natychmiastowe zamknięcie."), {}, settings_.exit_animation});
     if (settings_.exit_animation)

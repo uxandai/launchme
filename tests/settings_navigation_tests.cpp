@@ -100,7 +100,7 @@ int main() {
         }
         if (glide_max > 100.01f || bounce_max < 104 || bounce_max > 116 || !glide.settled(100) || !bounce.settled(100)) return 18;
         Spring half;
-        for (float t = 0; t < 0.12f; t += dt) half.step(100, dt, spring::glide.omega, spring::glide.zeta);
+        for (float t = 0; t < 0.08f; t += dt) half.step(100, dt, spring::glide.omega, spring::glide.zeta);
         if (half.value < 50 || half.value > 95) return 19; // Visible glide, not a jump.
     }
     Spring snapped; snapped.velocity = 50; snapped.snap(7);

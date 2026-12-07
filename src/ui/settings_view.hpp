@@ -50,8 +50,8 @@ enum class Id { font, home_layout, ui_accent, accent, uninstalled, emulation, mu
                   sidebar_store, sidebar_platforms, sidebar_studios,
                   // System → Funkcje: the program the Widżety's Discord tile opens, and back to Discord's own.
                   discord_program, discord_program_reset,
-                  // Interfejs → Okno desktopowe: the window's colours; the selected poster's outline and glow.
-                  desktop_theme, desktop_poster_glow, desktop_accent, desktop_button,
+                  // Interfejs → Okno desktopowe: the window's glass style, colours; the selected poster's outline and glow.
+                  desktop_glass, desktop_theme, desktop_poster_glow, desktop_accent, desktop_button,
                   // Towarzyszka: the Tavily key for her web search (szukaj_w_sieci).
                    companion_web_key, companion_feed_folder, companion_backup, companion_reply_length, companion_import_folder, companion_typing, companion_weather,
                    // Towarzyszka: who she talks with - your name or nickname and your gender (she says "on"/"ona").
@@ -168,8 +168,9 @@ enum class Id { font, home_layout, ui_accent, accent, uninstalled, emulation, mu
                    // status; Playnite: where its library is, found on its own, an option (Row::key), import.
                    transfer_part, transfer_password, transfer_export, transfer_import, transfer_mode, transfer_paths, transfer_apply,
                    transfer_status, playnite_source, playnite_find, playnite_option, playnite_apply,
-                   // Interfejs → Start: startup video (SteamDeckRepo / disk) and exit animation.
+                   // Interfejs → Start: startup video (SteamDeckRepo / disk), emulation console intro and exit animation.
                    boot_video_pick, boot_video_clear, boot_video_random, boot_video_fill, boot_video_preview,
+                   emulation_launch_intro,
                    exit_animation, exit_color,
                    // Interfejs → Tło i szkło / Media i dane → Okładki: non-4K background upscaler and 4K background downloads.
                    wallpaper_upscale, backgrounds_4k,
@@ -312,6 +313,8 @@ inline constexpr std::array<const wchar_t*, 9> exit_color_names{
     trKey(L"Fioletowy"), trKey(L"Pomarańczowy"), trKey(L"Złoty")};
 inline constexpr std::array<const wchar_t*, 2> boot_video_fits{trKey(L"Dopasuj"), trKey(L"Wypełnij ekran")};
 // Indexed like AppSettings::ButtonIdle.
+// Desktop window surface style tiles (AppSettings::desktop_glass).
+inline constexpr std::array<const wchar_t*, 2> desktop_glass_styles{trKey(L"Klasyczny"), trKey(L"Szkło")};
 // The desktop window's colours (AppSettings::desktop_theme, desktop_theme.hpp).
 inline constexpr std::array<const wchar_t*, 17> desktop_themes{
     trKey(L"Grafit (domyślny)"), trKey(L"Granat"), trKey(L"Las"), trKey(L"Piasek"), trKey(L"Śliwka"),

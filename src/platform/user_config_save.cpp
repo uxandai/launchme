@@ -45,6 +45,7 @@ bool saveAppSettings(const AppSettings& settings, const std::filesystem::path& f
          << "desktop_sidebar_platforms=" << settings.desktop_sidebar_platforms << '\n'
          << "desktop_sidebar_studios=" << settings.desktop_sidebar_studios << '\n'
          << "desktop_poster_glow=" << settings.desktop_poster_glow << '\n'
+         << "desktop_glass=" << settings.desktop_glass << '\n'
          << "desktop_theme=" << std::clamp(settings.desktop_theme, 0, 16) << '\n'
            << "desktop_maximized=" << settings.desktop_maximized << '\n'
            << "desktop_poster=" << std::clamp(settings.desktop_poster, 112, 240) << '\n'
@@ -185,6 +186,7 @@ bool saveAppSettings(const AppSettings& settings, const std::filesystem::path& f
     }
     output << "boot_video_random=" << settings.boot_video_random << '\n';
     output << "boot_video_fill=" << settings.boot_video_fill << '\n';
+    output << "emulation_launch_intro=" << settings.emulation_launch_intro << '\n';
     output << "exit_animation=" << settings.exit_animation << '\n';
     output << "exit_color=";
     if (settings.exit_color_rgb) hex_color(settings.exit_color_rgb); else output << "accent\n";

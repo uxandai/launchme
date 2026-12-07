@@ -15,10 +15,10 @@ struct GuideMotion {
             value = value < target ? std::min(target, value + dt / duration) : std::max(target, value - dt / duration);
             changed |= value != previous;
         };
-        move(opacity, closing ? 0.0f : 1.0f, closing ? 0.14f : 0.18f);
-        move(bar, closing || drawer_open ? 0.0f : 1.0f, closing ? 0.14f : 0.18f);
+        move(opacity, closing ? 0.0f : 1.0f, closing ? 0.09f : 0.11f);
+        move(bar, closing || drawer_open ? 0.0f : 1.0f, closing ? 0.09f : 0.11f);
         move(drawer, !closing && drawer_open ? 1.0f : 0.0f, closing ? 0.14f : 0.22f);
-        if (!circle.settled(x)) { circle.step(x, dt, spring::glide.omega, spring::glide.zeta); changed = true; }
+        if (!circle.settled(x)) { circle.step(x, dt, spring::snappy.omega, spring::snappy.zeta); changed = true; }
         else if (circle.value != x) { circle.snap(x); changed = true; }
         return changed;
     }

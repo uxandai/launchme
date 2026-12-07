@@ -1,4 +1,5 @@
 #include "renderer.hpp"
+#include "desktop_theme.hpp"
 #include "renderer_internal.hpp"
 #include "tour_view.hpp"
 
@@ -368,5 +369,156 @@ void Renderer::drawSettingsLayouts(const settings_ui::Layout& layout, int row, f
         const auto tile = layout.layoutOption(row, scroll, framed, first);
         drawCompanionCardFocus(D2D1::RectF(tile.left, tile.top, tile.right, tile.bottom), 3, focused ? 1.0f : 0.75f);
     }
+    target_->PopAxisAlignedClip();
+}
+
+// Desktop window style miniature (Klasyczny vs Szkło): mirrors the active desktop theme palette
+// so the user immediately sees flat panels vs frosted glass, corner glow and specular rims.
+void Renderer::drawDesktopStyleScene(bool glass, D2D1_RECT_F picture, float emphasis) {
+    const float w = picture.right - picture.left, h = picture.bottom - picture.top;
+    if (w < 8 || h < 8) return;
+    const auto& theme = desktop_theme::current();
+    const auto accent = uiAccent();
+    const auto rgb = [](float r, float g, float b, float a = 1.0f) { return D2D1::ColorF(r, g, b, a); };
+    const auto rrect = [](float l, float t, float r, float b, float rad) {
+        return D2D1::RoundedRect(D2D1::RectF(l, t, r, b), rad, rad);
+    };
+
+    target_->PushAxisAlignedClip(picture, D2D1_ANTIALIAS_MODE_PER_PRIMITIVE);
+
+    // Base app surface.
+    brush(theme.app);
+    target_->FillRoundedRectangle(rrect(picture.left, picture.top, picture.right, picture.bottom, 7.0f), solid_.Get());
+
+    // Top titlebar and left sidebar.
+    const float bar_h = h * 0.17f;
+    const float side_w = w * 0.27f;
+    brush(theme.side);
+    target_->FillRectangle(D2D1::RectF(picture.left, picture.top, picture.right, picture.top + bar_h), solid_.Get());
+    target_->FillRectangle(D2D1::RectF(picture.left, picture.top + bar_h, picture.left + side_w, picture.bottom), solid_.Get());
+
+    if (glass) {
+        // Theme-tinted ambient corner glow in top-left (sidebar & titlebar) and main area.
+        Microsoft::WRL::ComPtr<ID2D1GradientStopCollection> stops;
+        Microsoft::WRL::ComPtr<ID2D1RadialGradientBrush> radial;
+        const auto& g = theme.glow;
+        const float boost = 0.85f + 0.25f * emphasis;
+        const D2D1_GRADIENT_STOP gs[] = {
+            {0.0f, rgb(g.r, g.g, g.b, 0.34f * boost)},
+            {0.52f, rgb(g.r, g.g, g.b, 0.11f * boost)},
+            {1.0f, rgb(g.r, g.g, g.b, 0.0f)}
+        };
+        if (SUCCEEDED(target_->CreateGradientStopCollection(gs, 3, stops.GetAddressOf())) &&
+            SUCCEEDED(target_->CreateRadialGradientBrush(
+                D2D1::RadialGradientBrushProperties(D2D1::Point2F(picture.left, picture.top), {}, w * 0.65f, h * 0.72f),
+                stops.Get(), radial.GetAddressOf()))) {
+            target_->FillRectangle(picture, radial.Get());
+        }
+    }
+
+    // Hairline dividers between chrome and content.
+    brush(glass ? rgb(theme.border.r, theme.border.g, theme.border.b, 0.16f) : rgb(1, 1, 1, 0.08f));
+    target_->FillRectangle(D2D1::RectF(picture.left, picture.top + bar_h - 1.0f, picture.right, picture.top + bar_h), solid_.Get());
+    target_->FillRectangle(D2D1::RectF(picture.left + side_w - 1.0f, picture.top + bar_h, picture.left + side_w, picture.bottom), solid_.Get());
+
+    // Mini search pill in titlebar.
+    const float sr_l = picture.left + side_w + 8.0f, sr_r = picture.left + w * 0.72f;
+    brush(rgb(1, 1, 1, glass ? 0.08f : 0.06f));
+    target_->FillRoundedRectangle(rrect(sr_l, picture.top + bar_h * 0.24f, sr_r, picture.top + bar_h * 0.76f, 3.0f), solid_.Get());
+
+    // Sidebar items: first item active with accent pill and indicator bar.
+    const float sx = picture.left + 6.0f, sw = side_w - 12.0f;
+    float sy = picture.top + bar_h + 8.0f;
+    for (int i = 0; i < 4; ++i) {
+        const float ih = 11.0f;
+        if (i == 0) {
+            brush(rgb(accent.r, accent.g, accent.b, glass ? 0.22f : 0.16f));
+            target_->FillRoundedRectangle(rrect(sx, sy, sx + sw, sy + ih, 3.0f), solid_.Get());
+            brush(accent);
+            target_->FillRoundedRectangle(rrect(sx, sy + 2.0f, sx + 2.0f, sy + ih - 2.0f, 1.0f), solid_.Get());
+            brush(rgb(0.95f, 0.96f, 0.98f, 0.85f));
+            target_->FillRoundedRectangle(rrect(sx + 6.0f, sy + 4.0f, sx + sw * 0.72f, sy + 7.0f, 1.5f), solid_.Get());
+        } else {
+            brush(rgb(1, 1, 1, 0.20f));
+            target_->FillRoundedRectangle(rrect(sx + 6.0f, sy + 4.0f, sx + sw * (i == 2 ? 0.56f : 0.68f), sy + 7.0f, 1.5f), solid_.Get());
+        }
+        sy += ih + 4.5f;
+    }
+
+    // Content area: 3 miniature game poster cards behind/beside a floating panel.
+    const float content_l = picture.left + side_w + 9.0f;
+    const float content_t = picture.top + bar_h + 10.0f;
+    const float content_w = picture.right - content_l - 9.0f;
+    const float card_gap = 6.0f;
+    const float card_w = (content_w - card_gap * 2.0f) / 3.0f;
+    const float card_h = h - bar_h - 20.0f;
+    for (int c = 0; c < 3; ++c) {
+        const float cx0 = content_l + static_cast<float>(c) * (card_w + card_gap);
+        const D2D1_RECT_F cr = D2D1::RectF(cx0, content_t, cx0 + card_w, content_t + card_h);
+        brush(rgb(theme.card.r, theme.card.g, theme.card.b, glass ? 0.86f : 1.0f));
+        target_->FillRoundedRectangle(D2D1::RoundedRect(cr, 5.0f, 5.0f), solid_.Get());
+        // Tiny art accent stripe at top of card.
+        const D2D1_COLOR_F tint = c == 0 ? accent : c == 1 ? theme.glow : theme.border;
+        brush(rgb(tint.r, tint.g, tint.b, glass ? 0.28f : 0.20f));
+        target_->FillRoundedRectangle(rrect(cr.left + 3.0f, cr.top + 3.0f, cr.right - 3.0f, cr.top + card_h * 0.58f, 3.0f), solid_.Get());
+        brush(rgb(1, 1, 1, 0.22f));
+        target_->FillRoundedRectangle(rrect(cr.left + 4.0f, cr.bottom - 11.0f, cr.left + card_w * 0.68f, cr.bottom - 8.0f, 1.5f), solid_.Get());
+        brush(glass ? rgb(theme.border.r, theme.border.g, theme.border.b, 0.26f) : rgb(1, 1, 1, 0.09f));
+        target_->DrawRoundedRectangle(D2D1::RoundedRect(cr, 5.0f, 5.0f), solid_.Get(), 1.0f);
+    }
+
+    // Floating overlay panel on the right half: shows frosted glass + sheen + specular rim vs flat matte panel.
+    const float pan_l = picture.left + w * 0.56f, pan_t = picture.top + bar_h + 5.0f;
+    const float pan_r = picture.right - 6.0f, pan_b = picture.bottom - 6.0f;
+    const auto pan_rr = rrect(pan_l, pan_t, pan_r, pan_b, 6.0f);
+    // Soft drop shadow behind panel.
+    brush(rgb(0, 0, 0, 0.34f));
+    target_->FillRoundedRectangle(rrect(pan_l - 2.0f, pan_t + 2.0f, pan_r + 2.0f, pan_b + 4.0f, 8.0f), solid_.Get());
+    // Panel body: translucent frosted look when glass=true, solid matte when glass=false.
+    brush(rgb(theme.popup.r, theme.popup.g, theme.popup.b, glass ? 0.76f : 0.99f));
+    target_->FillRoundedRectangle(pan_rr, solid_.Get());
+    if (glass) {
+        // Top glass sheen & corner glow on the floating panel.
+        Microsoft::WRL::ComPtr<ID2D1GradientStopCollection> sstops;
+        Microsoft::WRL::ComPtr<ID2D1LinearGradientBrush> sheen;
+        const D2D1_GRADIENT_STOP sgrad[] = {
+            {0.0f, rgb(1, 1, 1, 0.16f)},
+            {0.55f, rgb(theme.glow.r, theme.glow.g, theme.glow.b, 0.07f)},
+            {1.0f, rgb(1, 1, 1, 0.0f)}
+        };
+        if (SUCCEEDED(target_->CreateGradientStopCollection(sgrad, 3, sstops.GetAddressOf())) &&
+            SUCCEEDED(target_->CreateLinearGradientBrush(
+                D2D1::LinearGradientBrushProperties(D2D1::Point2F(pan_l, pan_t), D2D1::Point2F(pan_l, pan_b)),
+                sstops.Get(), sheen.GetAddressOf()))) {
+            target_->FillRoundedRectangle(pan_rr, sheen.Get());
+        }
+        // Bright specular rim fading top-to-bottom.
+        Microsoft::WRL::ComPtr<ID2D1GradientStopCollection> rstops;
+        Microsoft::WRL::ComPtr<ID2D1LinearGradientBrush> rim;
+        const D2D1_GRADIENT_STOP rgrad[] = {
+            {0.0f, rgb(theme.border.r, theme.border.g, theme.border.b, 0.56f)},
+            {0.45f, rgb(theme.border.r, theme.border.g, theme.border.b, 0.22f)},
+            {1.0f, rgb(theme.border.r, theme.border.g, theme.border.b, 0.09f)}
+        };
+        if (SUCCEEDED(target_->CreateGradientStopCollection(rgrad, 3, rstops.GetAddressOf())) &&
+            SUCCEEDED(target_->CreateLinearGradientBrush(
+                D2D1::LinearGradientBrushProperties(D2D1::Point2F(0, pan_t), D2D1::Point2F(0, pan_b)),
+                rstops.Get(), rim.GetAddressOf()))) {
+            target_->DrawRoundedRectangle(pan_rr, rim.Get(), 1.15f);
+        }
+    } else {
+        brush(rgb(1, 1, 1, 0.11f));
+        target_->DrawRoundedRectangle(pan_rr, solid_.Get(), 1.0f);
+    }
+    // Mini header + accent CTA button inside the panel.
+    const float pw = pan_r - pan_l;
+    brush(rgb(0.95f, 0.96f, 0.98f, 0.72f));
+    target_->FillRoundedRectangle(rrect(pan_l + 8.0f, pan_t + 10.0f, pan_l + pw * 0.62f, pan_t + 14.0f, 1.5f), solid_.Get());
+    brush(rgb(1, 1, 1, 0.22f));
+    target_->FillRoundedRectangle(rrect(pan_l + 8.0f, pan_t + 20.0f, pan_r - 10.0f, pan_t + 23.0f, 1.5f), solid_.Get());
+    target_->FillRoundedRectangle(rrect(pan_l + 8.0f, pan_t + 27.0f, pan_l + pw * 0.74f, pan_t + 30.0f, 1.5f), solid_.Get());
+    brush(accent);
+    target_->FillRoundedRectangle(rrect(pan_l + 8.0f, pan_b - 18.0f, pan_l + pw * 0.52f, pan_b - 8.0f, 3.5f), solid_.Get());
+
     target_->PopAxisAlignedClip();
 }

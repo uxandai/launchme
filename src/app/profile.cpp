@@ -212,7 +212,7 @@ void Launcher::openProfile() {
     if (!profileAvailable() || profile_.open) return;
     cancelEnterHold(); cancelTabHold(); closeKeyboard(); dismissMenu(); closeQuick();
     loadProfileData();
-    const float alpha = profile_.alpha; // Reopened while fading out: it fades back in from there.
+    const float alpha = desktop_mode_ ? 1.0f : profile_.alpha; // Desktop switches instantly; TV fades in.
     profile_ = {};
     profile_.alpha = alpha;
     profile_.open = true;
@@ -225,6 +225,11 @@ void Launcher::openProfile() {
 void Launcher::closeProfile() {
     if (!profile_.open) return;
     profile_.open = false;
+    if (desktop_mode_) {
+        profile_.alpha = 0.0f;
+        renderer_.resetProfileImages(0);
+        profile_slots_.clear();
+    }
     profile_cancel_->store(true);
     ++profile_generation_;
     audio_.navigate();
@@ -233,7 +238,7 @@ void Launcher::closeProfile() {
 
 bool Launcher::tickProfile(float dt) {
     auto& p = profile_;
-    const bool animated = settings_.screen_transitions;
+    const bool animated = settings_.screen_transitions && !desktop_mode_;
     bool moving = false;
     const float target = p.open ? 1.0f : 0.0f;
     if (p.alpha != target) {

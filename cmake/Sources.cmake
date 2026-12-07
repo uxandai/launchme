@@ -214,6 +214,7 @@ set(LAUNCHME_APP_SOURCES
     src/plugins/achievements.cpp
     src/app/artwork_browser.cpp
     src/app/boot_video.cpp
+    src/app/emulation_intro.cpp
     src/app/animated_art.cpp
     src/app/plugin_achievements.cpp
     src/app/pc_platforms.cpp

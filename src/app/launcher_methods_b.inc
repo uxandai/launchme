@@ -507,6 +507,38 @@ private:
     bool boot_video_from_preview_ = false;
     float boot_video_alpha_ = 0.0f;
     std::chrono::steady_clock::time_point boot_video_started_{};
+    // Interfejs / Emulacja → Intro startowe emulacji (src/app/emulation_intro.cpp): console boot video
+    // played fullscreen and topmost while an emulated game starts in the background.
+    std::vector<std::filesystem::path> emulationIntroRoots() const;
+    std::filesystem::path findEmulationIntro(const Game& game) const;
+    bool startEmulationIntro(const Game& game, const std::filesystem::path& file);
+    void stopEmulationIntro();
+    void endEmulationIntro(bool focus_game);
+    void enterEmulationIntroTopmost();
+    void expandEmulationIntroFullscreen();
+    void leaveEmulationIntroTopmost(bool yield_to_game = false);
+    void onEmulationIntroFocusProcesses(const std::vector<GameProcess>& processes);
+    void tickEmulationIntro(std::chrono::steady_clock::time_point now, float dt, bool& needs_paint);
+    std::function<std::vector<std::filesystem::path>()> emulation_intro_roots_;
+    std::function<bool(const std::filesystem::path&)> emulation_intro_open_;
+    std::function<void(bool)> emulation_intro_topmost_hook_;
+    VideoPlayer emulation_intro_player_;
+    std::vector<uint8_t> emulation_intro_frame_;
+    bool emulation_intro_active_ = false;
+    bool emulation_intro_lead_in_ = false;
+    bool emulation_intro_video_ended_ = false;
+    bool emulation_intro_emulator_ready_ = false;
+    bool emulation_intro_topmost_ = false;
+    bool emulation_intro_expanded_ = false;
+    float emulation_intro_alpha_ = 0.0f;
+    std::array<float, 3> emulation_intro_color_{0.0f, 0.0f, 0.0f};
+    std::string emulation_intro_key_;
+    std::filesystem::path emulation_intro_file_;
+    std::vector<GameProcess> emulation_intro_focus_processes_;
+    HWND emulation_intro_target_hwnd_ = nullptr;
+    std::chrono::steady_clock::time_point emulation_intro_started_{};
+    std::chrono::steady_clock::time_point emulation_intro_video_ended_at_{};
+    std::array<bool, 3> emulation_intro_prev_keys_{};
     // Animated SteamGridDB picks (src/app/animated_art.cpp): the card with the focus (in the desktop
     // window the one under the pointer first) plays its animated cover, poster or background after
     // a short rest; the still comes back when the focus leaves.
@@ -698,8 +730,19 @@ private:
     };
     std::vector<SettingsHit> settings_hits_;
     std::wstring settings_search_query_;
+    bool desktop_settings_search_focus_ = false;
+    size_t desktop_settings_search_caret_ = 0;
+    int settings_flash_row_ = -1;
+    std::string settings_flash_page_;
+    std::chrono::steady_clock::time_point settings_flash_until_{};
+    float settingsFlashLevel(std::chrono::steady_clock::time_point now) const;
+    bool desktopSettingsSearchActive() const;
+    bool desktopSettingsSearchFocused() const;
+    void desktopSettingsSearchFocus(bool on);
+    void desktopSettingsSearchClear(bool unfocus = false);
+    void desktopSettingsSearchChanged();
     void buildSettingsSearchIndex();
-    void settingsSearchRows(const std::function<void(settings_ui::Row)>& add);
+    void settingsSearchRows(const std::function<void(settings_ui::Row)>& add, bool include_field = true);
     // Biblioteka → Ekran główny i kolekcje (src/app/home_rows.cpp): every row the home screen can have
     // (the fixed ones, then the collections), whether it is on the home screen and a tab of Wszystkie gry.
     struct HomeRowEntry {

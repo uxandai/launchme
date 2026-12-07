@@ -88,6 +88,7 @@
     bool panel_borders_ = AppSettings{}.panel_borders;
     bool console_colors_ = AppSettings{}.console_colors; // Settings → Interfejs → Kolorowe kafelki konsol.
     float glass_level_ = AppSettings{}.glass;
+    bool desktop_glass_ = AppSettings{}.desktop_glass;
     // Scales of the frosted glass: the blur radius and how much of the tint stays over it.
     float glassBlur(float blur) const { return blur * (0.6f + 0.8f * glass_level_); }
     float glassTint() const { return std::lerp(0.92f, 0.5f, glass_level_); }

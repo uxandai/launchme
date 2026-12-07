@@ -4,7 +4,9 @@
 #include "launcher.hpp"
 
 #include <algorithm>
+#include <cmath>
 #include <functional>
+#include <numbers>
 
 #include "../platform/unicode_text.hpp"
 
@@ -26,6 +28,7 @@ bool content(Id id) {
 
 void Launcher::buildSettingsSearchIndex() {
     const auto saved = settings_state_;
+    const auto saved_query = std::exchange(settings_search_query_, {});
     const bool platforms_all = platforms_all_;
     platforms_all_ = true; // The stores folded away are found too.
     settings_hits_.clear();
@@ -91,23 +94,73 @@ void Launcher::buildSettingsSearchIndex() {
         }
     }
     settings_state_ = saved;
+    settings_search_query_ = saved_query;
     platforms_all_ = platforms_all;
     settings_rows_page_.clear();
     buildSettingsRows(); // The list the search was opened from, for the page's opener.
 }
 
+bool Launcher::desktopSettingsSearchActive() const {
+    return desktop_mode_ && screen_ == ScreenMode::settings && !settings_search_query_.empty();
+}
+
+bool Launcher::desktopSettingsSearchFocused() const {
+    return desktop_mode_ && screen_ == ScreenMode::settings && desktop_settings_search_focus_;
+}
+
+void Launcher::desktopSettingsSearchFocus(bool on) {
+    if (!on) {
+        if (desktop_settings_search_focus_) {
+            desktop_settings_search_focus_ = false;
+            InvalidateRect(hwnd_, nullptr, FALSE);
+        }
+        return;
+    }
+    if (!settingsOpen() || color_editor_.open || editingSecret() || settingsPicking()) return;
+    if (settings_hits_.empty() || (!desktop_settings_search_focus_ && settings_search_query_.empty()))
+        buildSettingsSearchIndex();
+    desktop_settings_search_focus_ = true;
+    desktop_settings_search_caret_ = settings_search_query_.size();
+    desktop_sheet_keyboard_ = false;
+    InvalidateRect(hwnd_, nullptr, FALSE);
+}
+
+void Launcher::desktopSettingsSearchClear(bool unfocus) {
+    const bool had_query = !settings_search_query_.empty();
+    settings_search_query_.clear();
+    desktop_settings_search_caret_ = 0;
+    if (unfocus) desktop_settings_search_focus_ = false;
+    if (had_query) {
+        buildSettingsRows();
+        desktop_sheet_scroll_ = desktop_sheet_scroll_target_ = 0;
+    }
+    InvalidateRect(hwnd_, nullptr, FALSE);
+}
+
+void Launcher::desktopSettingsSearchChanged() {
+    desktop_settings_search_caret_ = std::min(desktop_settings_search_caret_, settings_search_query_.size());
+    if (settings_hits_.empty() && !settings_search_query_.empty()) buildSettingsSearchIndex();
+    buildSettingsRows();
+    desktop_sheet_scroll_ = desktop_sheet_scroll_target_ = 0;
+    InvalidateRect(hwnd_, nullptr, FALSE);
+}
+
 void Launcher::openSettingsSearch() {
-    if (!settingsOpen() || settings_state_.at(Page::settings_search) || color_editor_.open || editingSecret() || settingsPicking()) return;
+    if (!settingsOpen() || color_editor_.open || editingSecret() || settingsPicking()) return;
+    if (desktop_mode_) {
+        desktopSettingsSearchFocus(true);
+        return;
+    }
+    if (settings_state_.at(Page::settings_search)) return;
     settings_search_query_.clear();
     buildSettingsSearchIndex();
     openSettingsPage(Page::settings_search);
     settingsActivate(); // Straight into the field: type.
 }
 
-// The field and the settings that have every typed word (titles first).
-void Launcher::settingsSearchRows(const std::function<void(Row)>& add) {
-    add({Id::settings_search, Control::text, tr(L"Szukaj w ustawieniach"), tr(L"Nazwa albo opis ustawienia, np. tapeta, dźwięk, Proton."),
-         settings_search_query_.empty() ? std::wstring(tr(L"Wpisz…")) : settings_search_query_});
+// The field (in Tryb TV's search page) and the settings that have every typed word (titles first).
+void Launcher::settingsSearchRows(const std::function<void(Row)>& add, bool include_field) {
+    if (include_field) add({Id::settings_search, Control::text, tr(L"Szukaj w ustawieniach"), {}, settings_search_query_});
     std::vector<std::wstring> words;
     {
         const auto lowered = unicode_text::lower(settings_search_query_);
@@ -145,7 +198,7 @@ void Launcher::settingsSearchRows(const std::function<void(Row)>& add) {
         const auto& hit = settings_hits_[item.index];
         Row row{Id::settings_hit, Control::action, hit.title, hit.where, hit.value};
         row.key = std::to_string(item.index);
-        if (first) { row.section = tr(L"Wyniki"); first = false; }
+        if (first && include_field) { row.section = tr(L"Wyniki"); first = false; }
         add(std::move(row));
     }
 }
@@ -162,6 +215,8 @@ void Launcher::settingsSearchJump(size_t index) {
     if (index >= settings_hits_.size()) return;
     const auto hit = settings_hits_[index];
     settings_search_query_.clear();
+    desktop_settings_search_focus_ = false;
+    desktop_settings_search_caret_ = 0;
     clearSecretInput();
     settings_state_.selectCategory(hit.category);
     if (hit.id == Id::pc_platform) platforms_all_ = true; // A store in "Więcej platform": the fold opens on it.
@@ -182,7 +237,29 @@ void Launcher::settingsSearchJump(size_t index) {
         select([&](const Row& row) { return row.id == hit.id && row.key == hit.key && row.plugin_setting == hit.plugin_setting; });
     settings_state_.editing = false;
     ensureSettingVisible();
+    if (settings_state_.options && settings_state_.row() >= 0 && settings_state_.row() < static_cast<int>(settings_rows_.size())) {
+        settings_flash_row_ = settings_state_.row();
+        settings_flash_page_ = settingsPage();
+        settings_flash_until_ = std::chrono::steady_clock::now() + std::chrono::milliseconds(1500);
+    }
+    if (desktop_mode_ && settings_state_.options && settings_state_.row() >= 0) {
+        const auto L = desktopSettingsLayout();
+        desktop_sheet_scroll_ = desktop_sheet_scroll_target_ = L.ensureVisible(settings_state_.row(), 0);
+        desktop_sheet_page_ = desktopSettingsPage();
+        desktop_sheet_row_ = settings_state_.row();
+    }
     settingsPreviewFocus();
     audio_.context();
     InvalidateRect(hwnd_, nullptr, FALSE);
+}
+
+// 3 smooth pulses over 1.5 s after jumping to a setting from search.
+float Launcher::settingsFlashLevel(std::chrono::steady_clock::time_point now) const {
+    if (!settingsOpen() || settings_flash_row_ < 0 || settingsPage() != settings_flash_page_) return 0.0f;
+    const float remaining = std::chrono::duration<float>(settings_flash_until_ - now).count();
+    if (remaining <= 0.0f) return 0.0f;
+    constexpr float duration = 1.5f;
+    const float t = std::clamp((duration - remaining) / duration, 0.0f, 1.0f);
+    const float wave = std::sin(t * 3.0f * std::numbers::pi_v<float>);
+    return wave * wave;
 }

@@ -56,7 +56,7 @@ void Renderer::drawDownloadGlyph(float x, float cy, float scale, D2D1_COLOR_F in
 void Renderer::drawDownloadSpeedCard(D2D1_RECT_F card, const downloads_ui::Telemetry& telemetry, bool moving, bool tv) {
     const bool comma = useCommaDecimal();
     const float radius = tv ? 18.0f : 12.0f;
-    const float pad = tv ? 22.0f : 18.0f;
+    const float pad = tv ? 24.0f : 20.0f;
     brush(gray(1, tv ? 0.055f : 0.028f));
     target_->FillRoundedRectangle(D2D1::RoundedRect(card, radius, radius), solid_.Get());
     brush(gray(1, tv ? 0.11f : 0.075f));
@@ -70,11 +70,12 @@ void Renderer::drawDownloadSpeedCard(D2D1_RECT_F card, const downloads_ui::Telem
 
     const float left = card.left + pad, right = card.right - pad;
     // Header: "Prędkość pobierania" and big live rate on the left; Peak & Avg KPIs on the right.
-    textLine(tr(L"Prędkość pobierania"), left, card.top + (tv ? 20.0f : 18.0f), 260.0f, label_font, palette::muted());
+    const float header_y = card.top + (tv ? 26.0f : 22.0f);
+    textLine(tr(L"Prędkość pobierania"), left, header_y, 260.0f, label_font, palette::muted());
     const double shown_bps = moving ? telemetry.current_bps : 0.0;
     const std::wstring rate_num = downloads_ui::formatSpeedValue(shown_bps, comma);
     const std::wstring rate_unit = downloads_ui::formatSpeedUnit(shown_bps);
-    const float rate_y = card.top + (tv ? 48.0f : 42.0f);
+    const float rate_y = card.top + (tv ? 60.0f : 52.0f);
     const float num_w = std::ceil(textAdvance(rate_num, value_font));
     textLine(rate_num, left, rate_y, num_w + 4.0f, value_font, moving && shown_bps > 0 ? gray(0.97f) : gray(0.68f));
     textLine(rate_unit, left + num_w + 6.0f, rate_y + (tv ? 5.0f : 4.0f), 80.0f, unit_font, palette::muted());
@@ -83,15 +84,16 @@ void Renderer::drawDownloadSpeedCard(D2D1_RECT_F card, const downloads_ui::Telem
     const std::wstring peak_val = downloads_ui::formatSpeed(telemetry.peak_bps, comma);
     const float avg_w = std::max(std::ceil(textAdvance(avg_val, stat_font)), std::ceil(textAdvance(tr(L"Średnia"), label_font))) + 4.0f;
     const float peak_w = std::max(std::ceil(textAdvance(peak_val, stat_font)), std::ceil(textAdvance(tr(L"Szczyt"), label_font))) + 4.0f;
-    const float kpi_gap = tv ? 26.0f : 22.0f;
+    const float kpi_gap = tv ? 28.0f : 24.0f;
     const float avg_left = right - avg_w;
     const float peak_left = avg_left - kpi_gap - peak_w;
     if (peak_left > left + num_w + 80.0f) {
-        textLine(tr(L"Szczyt"), peak_left, card.top + (tv ? 20.0f : 18.0f), peak_w, label_font, palette::muted(), DWRITE_TEXT_ALIGNMENT_TRAILING);
-        textLine(peak_val, peak_left, card.top + (tv ? 41.0f : 36.0f), peak_w, stat_font,
+        const float kpi_val_y = card.top + (tv ? 54.0f : 46.0f);
+        textLine(tr(L"Szczyt"), peak_left, header_y, peak_w, label_font, palette::muted(), DWRITE_TEXT_ALIGNMENT_TRAILING);
+        textLine(peak_val, peak_left, kpi_val_y, peak_w, stat_font,
                  telemetry.peak_bps > 0 ? gray(0.92f) : gray(0.55f), DWRITE_TEXT_ALIGNMENT_TRAILING);
-        textLine(tr(L"Średnia"), avg_left, card.top + (tv ? 20.0f : 18.0f), avg_w, label_font, palette::muted(), DWRITE_TEXT_ALIGNMENT_TRAILING);
-        textLine(avg_val, avg_left, card.top + (tv ? 41.0f : 36.0f), avg_w, stat_font,
+        textLine(tr(L"Średnia"), avg_left, header_y, avg_w, label_font, palette::muted(), DWRITE_TEXT_ALIGNMENT_TRAILING);
+        textLine(avg_val, avg_left, kpi_val_y, avg_w, stat_font,
                  telemetry.avg_bps > 0 ? gray(0.92f) : gray(0.55f), DWRITE_TEXT_ALIGNMENT_TRAILING);
     }
 
@@ -99,8 +101,8 @@ void Renderer::drawDownloadSpeedCard(D2D1_RECT_F card, const downloads_ui::Telem
     const float axis_w = tv ? 38.0f : 32.0f;
     const float plot_left = left;
     const float plot_right = right - axis_w - 6.0f;
-    const float plot_top = card.top + (tv ? 78.0f : 66.0f);
-    const float plot_bottom = card.bottom - (tv ? 18.0f : 14.0f);
+    const float plot_top = card.top + (tv ? 98.0f : 84.0f);
+    const float plot_bottom = card.bottom - (tv ? 22.0f : 18.0f);
     const float plot_w = plot_right - plot_left;
     const float plot_h = plot_bottom - plot_top;
     if (plot_w <= 24.0f || plot_h <= 20.0f) return;
@@ -156,7 +158,7 @@ void Renderer::drawDownloadSpeedCard(D2D1_RECT_F card, const downloads_ui::Telem
 void Renderer::drawDownloadStorageCard(D2D1_RECT_F card, const downloads_ui::State& state, bool tv) {
     const bool comma = useCommaDecimal();
     const float radius = tv ? 18.0f : 12.0f;
-    const float pad = tv ? 22.0f : 18.0f;
+    const float pad = tv ? 24.0f : 20.0f;
     brush(gray(1, tv ? 0.055f : 0.028f));
     target_->FillRoundedRectangle(D2D1::RoundedRect(card, radius, radius), solid_.Get());
     brush(gray(1, tv ? 0.11f : 0.075f));
@@ -166,7 +168,7 @@ void Renderer::drawDownloadStorageCard(D2D1_RECT_F card, const downloads_ui::Sta
     auto* strong_font = tv ? settings_body_font_.Get() : desktop_strong_font_.Get();
 
     const float left = card.left + pad, right = card.right - pad;
-    const float header_y = card.top + (tv ? 20.0f : 18.0f);
+    const float header_y = card.top + (tv ? 26.0f : 22.0f);
     textLine(tr(L"Miejsce na dysku"), left, header_y, 200.0f, label_font, palette::muted());
 
     // Compact legend: ● Zajęte  ● W kolejce
@@ -231,15 +233,16 @@ void Renderer::drawDownloadStorageCard(D2D1_RECT_F card, const downloads_ui::Sta
 
     if (drives.size() == 1) {
         const auto& storage = drives.front();
-        const float mid_y = card.top + (card.bottom - card.top) * 0.45f;
+        const float mid_y = card.top + (card.bottom - card.top) * 0.44f;
         std::wstring drive_title = storage.label.empty() ? storage.root : (storage.label + L"  (" + storage.root + L")");
-        const std::wstring free_text = downloads_ui::formatStorageSize(storage.free, comma) + L" " + tr(L"wolne");
+        const std::wstring free_text = downloads_ui::formatStorageSize(storage.free, comma) + L" / " +
+            downloads_ui::formatStorageSize(storage.capacity, comma) + L" " + tr(L"wolne");
         const float free_w = std::ceil(textAdvance(free_text, label_font)) + 4.0f;
         textLine(drive_title, left, mid_y, std::max(40.0f, right - left - free_w - 12.0f), strong_font, gray(0.95f));
         textLine(free_text, right - free_w, mid_y, free_w, label_font, gray(0.84f), DWRITE_TEXT_ALIGNMENT_TRAILING);
-        drawBar(storage, mid_y + (tv ? 18.0f : 15.0f), tv ? 10.0f : 8.0f);
+        drawBar(storage, mid_y + (tv ? 22.0f : 18.0f), tv ? 11.0f : 9.0f);
 
-        const float foot_y = card.bottom - pad;
+        const float foot_y = card.bottom - (tv ? 24.0f : 20.0f);
         const std::wstring left_foot = storage.queued > 0
             ? downloads_ui::formatStorageSize(storage.queued, comma) + L" " + tr(L"w kolejce")
             : tr(L"Brak danych w kolejce");
@@ -253,11 +256,11 @@ void Renderer::drawDownloadStorageCard(D2D1_RECT_F card, const downloads_ui::Sta
 
     // Multiple library drives: show compact bars for up to 3 drives (active download drive first).
     const size_t shown = std::min<size_t>(drives.size(), 3);
-    const float body_top = header_y + (tv ? 26.0f : 22.0f);
-    const float foot_y = card.bottom - (tv ? 18.0f : 14.0f);
-    const float avail_h = std::max(40.0f, foot_y - (tv ? 16.0f : 13.0f) - body_top);
+    const float body_top = header_y + (tv ? 32.0f : 28.0f);
+    const float foot_y = card.bottom - (tv ? 22.0f : 18.0f);
+    const float avail_h = std::max(60.0f, foot_y - (tv ? 22.0f : 18.0f) - body_top);
     const float row_h = avail_h / static_cast<float>(shown);
-    const float bar_h = tv ? 7.0f : 6.0f;
+    const float bar_h = tv ? 8.0f : 7.0f;
     uint64_t total_queued = 0;
     for (const auto& d : drives) total_queued += d.queued;
 
@@ -270,7 +273,7 @@ void Renderer::drawDownloadStorageCard(D2D1_RECT_F card, const downloads_ui::Sta
         const float fw = std::ceil(textAdvance(free_text, label_font)) + 4.0f;
         textLine(title, left, ry, std::max(40.0f, right - left - fw - 10.0f), label_font, i == 0 && d.queued > 0 ? gray(0.97f) : gray(0.90f));
         textLine(free_text, right - fw, ry, fw, label_font, gray(0.78f), DWRITE_TEXT_ALIGNMENT_TRAILING);
-        drawBar(d, ry + (tv ? 11.0f : 9.0f), bar_h);
+        drawBar(d, ry + (tv ? 16.0f : 14.0f), bar_h);
     }
 
     const std::wstring left_foot = total_queued > 0
@@ -284,11 +287,11 @@ void Renderer::drawDownloadStorageCard(D2D1_RECT_F card, const downloads_ui::Sta
     textLine(right_foot, right - rf_w, foot_y, rf_w, label_font, gray(0.72f), DWRITE_TEXT_ALIGNMENT_TRAILING);
 }
 
-void Renderer::drawDownloadProgressBar(float left, float right, float cy, float height, std::optional<float> fraction, bool moving, int row_index) {
-    if (right <= left + 1.0f) return;
+void Renderer::drawDownloadProgressBar(float left, float right, float cy, float height, std::optional<float> fraction, bool moving, int row_index, float alpha) {
+    if (right <= left + 1.0f || alpha <= 0.004f) return;
     const float half = height * 0.5f;
     const float bar_top = cy - half, bar_bottom = cy + half;
-    brush(gray(1, 0.11f));
+    brush(gray(1, 0.075f * alpha));
     target_->FillRoundedRectangle(D2D1::RoundedRect(D2D1::RectF(left, bar_top, right, bar_bottom), half, half), solid_.Get());
 
     float begin = left, end = left;
@@ -306,59 +309,60 @@ void Renderer::drawDownloadProgressBar(float left, float right, float cy, float 
     const auto accent = uiAccent();
     const auto white = gray(1.0f);
     const auto fill_rect = D2D1::RoundedRect(D2D1::RectF(begin, bar_top, end, bar_bottom), half, half);
-    brush(moving ? accent : gray(0.55f));
+    // Translucent base fill so the PS5-style sweep reads clearly as a richer bar-on-bar.
+    if (moving) brush(D2D1::ColorF(accent.r, accent.g, accent.b, 0.34f * alpha));
+    else brush(fraction && *fraction >= 0.999f ? D2D1::ColorF(accent.r, accent.g, accent.b, 0.78f * alpha) : gray(0.62f, 0.36f * alpha));
     target_->FillRoundedRectangle(fill_rect, solid_.Get());
 
     if (!moving) return;
 
-    // Soft PS5-style luminous wave flowing along the filled bar toward the leading edge.
+    // Fast, even PS5-style sweep: a stronger accent bar-on-bar with a crisp white sheen travelling left to right.
     const float span = end - begin;
 #ifdef LAUNCHME_UI_TEST
-    const float wave_t = 0.68f;
-    const float pulse = 0.94f;
+    const float cycle = 0.65f;
 #else
-    const float wave_t = std::fmod(elapsed_ * 0.58f + static_cast<float>(row_index) * 0.23f, 1.35f);
-    const float pulse = 0.86f + 0.14f * std::sin(elapsed_ * 3.4f + static_cast<float>(row_index) * 0.7f);
+    const float cycle = std::fmod(elapsed_ * 1.15f + static_cast<float>(row_index) * 0.21f, 1.35f);
     ui_animating_ = true;
 #endif
-    if (span > 24.0f) {
-        const float cx = begin - 32.0f + (span + 64.0f) * std::min(1.0f, wave_t);
-        const float half_w = std::min(68.0f, span * 0.40f);
-        const auto peak = blendColor(accent, white, 0.78f, 0.55f);
-        const auto edge = blendColor(accent, white, 0.20f, 0.0f);
-        Microsoft::WRL::ComPtr<ID2D1GradientStopCollection> stops;
-        Microsoft::WRL::ComPtr<ID2D1LinearGradientBrush> sheen;
-        const D2D1_GRADIENT_STOP s[] = {{0.0f, edge}, {0.5f, peak}, {1.0f, edge}};
-        if (SUCCEEDED(target_->CreateGradientStopCollection(s, 3, stops.GetAddressOf())) &&
-            SUCCEEDED(target_->CreateLinearGradientBrush(
-                D2D1::LinearGradientBrushProperties(D2D1::Point2F(cx - half_w, cy), D2D1::Point2F(cx + half_w, cy)),
-                stops.Get(), sheen.GetAddressOf()))) {
-            target_->FillRoundedRectangle(fill_rect, sheen.Get());
+    const float t = std::clamp(cycle, 0.0f, 1.0f);
+    const float fade_in = std::clamp(t / 0.06f, 0.0f, 1.0f);
+    const float fade_out = t <= 0.80f ? 1.0f : 1.0f - std::clamp((t - 0.80f) / 0.20f, 0.0f, 1.0f);
+    const float env = fade_in * fade_out * alpha;
+    if (span > 6.0f && env > 0.004f) {
+        const float sweep_end = begin + span * t;
+        if (sweep_end > begin + 1.0f) {
+            const auto sweep_rr = D2D1::RoundedRect(D2D1::RectF(begin, bar_top, sweep_end, bar_bottom), half, half);
+            Microsoft::WRL::ComPtr<ID2D1GradientStopCollection> stops;
+            Microsoft::WRL::ComPtr<ID2D1LinearGradientBrush> fill_sweep;
+            const D2D1_GRADIENT_STOP s[] = {
+                {0.00f, D2D1::ColorF(accent.r, accent.g, accent.b, 0.10f * env)},
+                {0.52f, D2D1::ColorF(accent.r, accent.g, accent.b, 0.76f * env)},
+                {0.84f, blendColor(accent, white, 0.55f, 0.94f * env)},
+                {1.00f, blendColor(accent, white, 0.96f, 1.00f * env)}
+            };
+            if (SUCCEEDED(target_->CreateGradientStopCollection(s, 4, stops.GetAddressOf())) &&
+                SUCCEEDED(target_->CreateLinearGradientBrush(
+                    D2D1::LinearGradientBrushProperties(D2D1::Point2F(begin, cy), D2D1::Point2F(sweep_end, cy)),
+                    stops.Get(), fill_sweep.GetAddressOf()))) {
+                target_->FillRoundedRectangle(sweep_rr, fill_sweep.Get());
+            }
+            // Crisp white glint band riding the leading edge, clipped strictly inside the filled bar.
+            const float glint_w = std::min(span * 0.28f, 44.0f);
+            Microsoft::WRL::ComPtr<ID2D1GradientStopCollection> gstops;
+            Microsoft::WRL::ComPtr<ID2D1LinearGradientBrush> glint;
+            const D2D1_GRADIENT_STOP gs[] = {
+                {0.0f, D2D1::ColorF(1.0f, 1.0f, 1.0f, 0.0f)},
+                {0.78f, D2D1::ColorF(1.0f, 1.0f, 1.0f, 0.65f * env)},
+                {1.0f, D2D1::ColorF(1.0f, 1.0f, 1.0f, 0.0f)}
+            };
+            if (SUCCEEDED(target_->CreateGradientStopCollection(gs, 3, gstops.GetAddressOf())) &&
+                SUCCEEDED(target_->CreateLinearGradientBrush(
+                    D2D1::LinearGradientBrushProperties(D2D1::Point2F(sweep_end - glint_w, cy), D2D1::Point2F(sweep_end + 4.0f, cy)),
+                    gstops.Get(), glint.GetAddressOf()))) {
+                target_->FillRoundedRectangle(fill_rect, glint.Get());
+            }
         }
     }
-
-    // PS5-style glowing leading dot at the moving tip (tinted by the active accent color).
-    const float tip_x = std::clamp(end, left + half, right - half);
-    const float aura_rx = height * 4.4f;
-    const float aura_ry = height * 2.8f;
-    {
-        Microsoft::WRL::ComPtr<ID2D1GradientStopCollection> stops;
-        Microsoft::WRL::ComPtr<ID2D1RadialGradientBrush> glow;
-        const D2D1_GRADIENT_STOP s[] = {
-            {0.0f, blendColor(accent, white, 0.45f, 0.72f * pulse)},
-            {0.42f, D2D1::ColorF(accent.r, accent.g, accent.b, 0.34f * pulse)},
-            {1.0f, D2D1::ColorF(accent.r, accent.g, accent.b, 0.0f)}
-        };
-        if (SUCCEEDED(target_->CreateGradientStopCollection(s, 3, stops.GetAddressOf())) &&
-            SUCCEEDED(target_->CreateRadialGradientBrush(
-                D2D1::RadialGradientBrushProperties(D2D1::Point2F(tip_x, cy), {}, aura_rx, aura_ry),
-                stops.Get(), glow.GetAddressOf()))) {
-            target_->FillEllipse(D2D1::Ellipse(D2D1::Point2F(tip_x, cy), aura_rx, aura_ry), glow.Get());
-        }
-    }
-    const float dot_r = std::max(2.6f, height * 0.74f);
-    brush(blendColor(accent, white, 0.78f, 1.0f));
-    target_->FillEllipse(D2D1::Ellipse(D2D1::Point2F(tip_x, cy), dot_r, dot_r), solid_.Get());
 }
 
 void Renderer::drawDownloads() {
@@ -446,49 +450,58 @@ void Renderer::drawDownloads() {
         brush(gray(1, 0.10f));
         target_->FillRoundedRectangle(D2D1::RoundedRect(r, 18, 18), solid_.Get());
     }
+    float cur_y = layout.top - scroll;
     for (int i = 0; i < count; ++i) {
-        const auto r = layout.row(i, scroll);
-        if (r.bottom < layout.top - 4 || r.top > layout.bottom()) continue;
         const auto& row = state.rows[static_cast<size_t>(i)];
+        const float vis = row.exitAlpha();
+        const settings_ui::Rect r{layout.left, cur_y, layout.right(), cur_y + layout.row_height};
+        cur_y += layout.step * vis;
+        if (vis <= 0.005f || r.bottom < layout.top - 4 || r.top > layout.bottom()) continue;
         const auto& game = (*cards_)[static_cast<size_t>(i)].game;
-        const bool is_sel = !on_back && static_cast<int>(selected_) == i;
-        const float hv = smoothHover(0x7301u + static_cast<uint32_t>(i), context_->downloads_hover == i && !is_sel);
-        brush(gray(1, 0.04f + 0.045f * hv));
+        const bool is_sel = !on_back && static_cast<int>(selected_) == i && !row.finishing;
+        const float hv = smoothHover(0x7301u + static_cast<uint32_t>(i), context_->downloads_hover == i && !is_sel && !row.finishing);
+        const bool collapsing = row.finishing && vis < 0.999f;
+        if (collapsing) {
+            target_->PushAxisAlignedClip(D2D1::RectF(r.left, r.top, r.right, r.top + layout.row_height * vis), D2D1_ANTIALIAS_MODE_PER_PRIMITIVE);
+        }
+        brush(gray(1, (0.04f + 0.045f * hv) * vis));
         target_->FillRoundedRectangle(D2D1::RoundedRect(box(r), 18, 18), solid_.Get());
         if (hv > 0.003f) {
-            brush(gray(1, 0.22f * hv));
+            brush(gray(1, 0.22f * hv * vis));
             target_->DrawRoundedRectangle(D2D1::RoundedRect(box(r), 18, 18), solid_.Get(), 1.25f);
         }
         // The cover.
-        const float size = r.bottom - r.top - 24;
-        const auto cover = D2D1::RectF(r.left + 12, r.top + 12, r.left + 12 + size, r.top + 12 + size);
+        const float size = r.bottom - r.top - 28;
+        const auto cover = D2D1::RectF(r.left + 14, r.top + 14, r.left + 14 + size, r.top + 14 + size);
         if (const auto shape = tileShape(cover, tile_shape_)) {
-            brush(D2D1::ColorF(0.13f, 0.17f, 0.2f));
+            brush(D2D1::ColorF(0.13f, 0.17f, 0.2f, vis));
             target_->FillGeometry(shape.Get(), solid_.Get());
-            if (static_cast<size_t>(i) < covers_.size()) fillImage(covers_[i], cover, 12, reveal(covers_[i]), false, shape.Get());
+            if (static_cast<size_t>(i) < covers_.size()) fillImage(covers_[i], cover, 12, reveal(covers_[i]) * vis, false, shape.Get());
         }
         const float text_left = cover.right + 24, right = r.right - 28;
         // Name and the share done on the first line; store, state, bytes, speed and ETA on the second.
         const std::wstring percent = row.fraction ? std::to_wstring(static_cast<int>(std::lround(*row.fraction * 100))) + L"%" : L"";
         const float percent_width = percent.empty() ? 0 : std::ceil(textAdvance(percent, category_font_.Get())) + 4;
-        textLine(game.name, text_left, r.top + 28, right - text_left - percent_width - 24, category_font_.Get(), gray(0.97f));
-        if (!percent.empty()) textLine(percent, right - percent_width, r.top + 28, percent_width, category_font_.Get(),
-                                       row.moving ? gray(0.97f) : gray(0.62f), DWRITE_TEXT_ALIGNMENT_TRAILING);
+        textLine(game.name, text_left, r.top + 32, right - text_left - percent_width - 24, category_font_.Get(), gray(0.97f, vis));
+        if (!percent.empty()) textLine(percent, right - percent_width, r.top + 32, percent_width, category_font_.Get(),
+                                       row.moving || row.finishing ? gray(0.97f, vis) : gray(0.62f, vis), DWRITE_TEXT_ALIGNMENT_TRAILING);
         const std::wstring metrics = rowMetricsLine(row, comma);
         const float metrics_width = metrics.empty() ? 0 : std::ceil(textAdvance(metrics, settings_body_font_.Get())) + 4;
-        textLine(row.store + L"  ·  " + row.status, text_left, r.top + 56, right - text_left - metrics_width - 24, settings_body_font_.Get(), palette::muted());
-        if (!metrics.empty()) textLine(metrics, right - metrics_width, r.top + 56, metrics_width, settings_body_font_.Get(), palette::muted(),
+        textLine(row.store + L"  ·  " + row.status, text_left, r.top + 68, right - text_left - metrics_width - 24, settings_body_font_.Get(),
+                 row.finishing ? uiAccent(vis) : palette::muted(vis));
+        if (!metrics.empty()) textLine(metrics, right - metrics_width, r.top + 68, metrics_width, settings_body_font_.Get(), palette::muted(vis),
                                        DWRITE_TEXT_ALIGNMENT_TRAILING);
-        if (!row.destination.empty()) textLine(row.destination, text_left, r.top + 81, right - text_left - 44,
-                                               friend_status_font_.Get(), palette::muted());
+        if (!row.destination.empty()) textLine(row.destination, text_left, r.top + 98, right - text_left - 44,
+                                               friend_status_font_.Get(), palette::muted(vis));
         if (is_sel) {
-            const float dot_y = r.top + 81, dot_x = right - 18;
-            brush(gray(0.88f, 0.85f));
+            const float dot_y = r.top + 98, dot_x = right - 18;
+            brush(gray(0.88f, 0.85f * vis));
             for (int d = -1; d <= 1; ++d) target_->FillEllipse(D2D1::Ellipse(D2D1::Point2F(dot_x + d * 7.0f, dot_y), 2.3f, 2.3f), solid_.Get());
         }
-        // The bar: PS5-style gliding bar in the active accent color with glowing leading dot.
+        // The bar: PS5-style translucent bar with sweeping accent + white glow.
         const std::optional<float> bar_share = row.fraction ? std::optional<float>(state.bar(static_cast<size_t>(i), row)) : std::nullopt;
-        drawDownloadProgressBar(text_left, right, r.bottom - 17.0f, 6.0f, bar_share, row.moving, i);
+        drawDownloadProgressBar(text_left, right, r.bottom - 22.0f, 7.0f, bar_share, row.moving, i, vis);
+        if (collapsing) target_->PopAxisAlignedClip();
     }
     target_->PopAxisAlignedClip();
 }

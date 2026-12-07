@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 3.24)
-project(launchme VERSION 0.9.1 LANGUAGES C CXX)
+project(launchme VERSION 0.9.2 LANGUAGES C CXX)
 
 if(NOT WIN32)
     # Linux (highly experimental, docs/linux-port.md): the shared core, its tests and the launcher on SDL3 + Skia.
@@ -354,6 +354,7 @@ if(BUILD_TESTING)
     launchme_executable(pcgamingwiki_tests TEST pcgamingwiki_facts_and_cache SOURCES tests/pcgamingwiki_tests.cpp)
     launchme_executable(setup_installer_tests TEST setup_installer_classification_and_diff SOURCES tests/setup_installer_tests.cpp)
     launchme_executable(emulation_bios_tests TEST emulation_bios_index_and_rules SOURCES tests/emulation_bios_tests.cpp)
+    launchme_executable(emulation_intros_tests TEST emulation_intros_resolution SOURCES tests/emulation_intros_tests.cpp)
     launchme_executable(disc_identity_tests TEST disc_identity_iso9660_and_sfo SOURCES tests/disc_identity_tests.cpp)
     launchme_executable(compat_intel_tests TEST compat_intel_known_fixes_and_anticheat SOURCES tests/compat_intel_tests.cpp)
     launchme_executable(linux_sandbox_tests TEST linux_sandbox_bwrap_args SOURCES tests/linux_sandbox_tests.cpp)

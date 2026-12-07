@@ -23,9 +23,9 @@ no HTML UI. English, Polish, Brazilian Portuguese, Spanish, German and French.
 
 ## Features
 
-- **Two faces**: TV mode (shelves, XMB, Flix, Metro, PSfive, snitch; boot videos from Steam Deck Repo, a CRT filter, a pad cursor on L3 + R3 and a handheld mode) and a desktop window with a sidebar, a game pane and dark colour themes.
+- **Two faces**: TV mode (shelves, XMB, Flix, Metro, PSfive, snitch; boot videos from Steam Deck Repo, a CRT filter, a pad cursor on L3 + R3 and a handheld mode) and a desktop window with a sidebar, a game pane, Classic/Glass styles and dark colour themes.
 - **Every store**: local installs, GOG and Epic accounts, Amazon ([guide](docs/AMAZON_GAMES.md)), Xbox and Game Pass with offline play ([guide](docs/XBOX.md)), itch.io, EA, Battle.net, Ubisoft, Prism Launcher; a Launchers tab that installs the launchers themselves and a Deals tab with free and discounted games.
-- **Emulation**: EmuDeck / ES-DE ROM folders, about 30 systems with their logos, emulators found or chosen by hand, BIOS readiness checks and ISO9660 / `PARAM.SFO` disc identification.
+- **Emulation**: EmuDeck / ES-DE ROM folders, about 30 systems with their logos, optional console startup intro videos on launch, emulators found or chosen by hand, BIOS readiness checks and ISO9660 / `PARAM.SFO` disc identification.
 - **Your own games**: DRM-free folders, an interactive `.exe`/`.msi` installer wizard with automatic executable detection, and anything added by hand or dropped on the window.
 - **Artwork**: SteamGridDB (animated too) and a dozen other sources, 4K backgrounds with FSR 1 upscaling, a variant browser and crop editor; animated wallpapers, also from Wallpaper Engine.
 - **Library**: grid (with your collections as tiles), list, Stage, coverflow, game-case shelf and more; filters by play mode and an advanced filter (rules clicked together), smart collections that fill themselves; one tile per game across stores and emulators with a version picker; collections synced with Steam; Recently played.

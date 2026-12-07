@@ -24,8 +24,10 @@ struct Spring {
 
 namespace spring {
 struct Tuning { float omega, zeta; };
-// Quick bar circle and Settings highlights: a glide without overshoot (~0.25 s).
-inline constexpr Tuning glide{26.0f, 1.0f};
+// Quick bar circle and Settings highlights: a crisp glide without overshoot (~0.17 s).
+inline constexpr Tuning glide{34.0f, 1.0f};
+// Bottom bar / Guide overlay circle: crisp, fast settle without overshoot (~0.11 s).
+inline constexpr Tuning snappy{44.0f, 1.0f};
 // Experimental "PS5" focus: about 9 % overshoot, settled in ~0.35 s.
 inline constexpr Tuning bounce{20.0f, 0.6f};
 }

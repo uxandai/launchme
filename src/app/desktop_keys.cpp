@@ -12,6 +12,67 @@ using library_manager_ui::Page;
 
 bool Launcher::desktopKey(WPARAM key, bool repeated) {
     if (desktopTextKey(key)) return true; // Selection, words and the clipboard in the focused field.
+    // Inline header search in Desktop Settings (no separate search screen).
+    if (desktop_mode_ && screen_ == ScreenMode::settings && topModal() == Modal::none && !friends_open_ && !keyboard_.open && !launchAnimationActive()) {
+        const bool control = keyDown(VK_CONTROL) && !keyDown(VK_MENU);
+        if (desktopSettingsSearchFocused()) {
+            auto& query = settings_search_query_;
+            auto& caret = desktop_settings_search_caret_;
+            caret = std::min(caret, query.size());
+            if ((control && key == 'F') || key == VK_F3) {
+                desktop_text_anchor_ = query.empty() ? std::wstring::npos : 0;
+                caret = query.size();
+                InvalidateRect(hwnd_, nullptr, FALSE);
+                return true;
+            }
+            switch (key) {
+            case VK_ESCAPE:
+                if (!query.empty()) desktopSettingsSearchClear(false);
+                else desktopSettingsSearchFocus(false);
+                return true;
+            case VK_RETURN:
+                if (!query.empty() && !settings_rows_.empty() &&
+                    settings_rows_[0].id == settings_ui::Id::settings_hit && !settings_rows_[0].locked) {
+                    settingsSearchJump(static_cast<size_t>(std::stoul(settings_rows_[0].key)));
+                } else {
+                    desktopSettingsSearchFocus(false);
+                }
+                return true;
+            case VK_DOWN: case VK_TAB:
+                desktopSettingsSearchFocus(false);
+                desktop_sheet_keyboard_ = true;
+                if (!settings_rows_.empty()) {
+                    settings_state_.options = true;
+                    settings_state_.selected[settings_state_.category] = 0;
+                    desktop_sheet_row_ = 0;
+                    InvalidateRect(hwnd_, nullptr, FALSE);
+                }
+                return true;
+            case VK_BACK:
+                if (caret > 0) {
+                    query.erase(caret - 1, 1);
+                    --caret;
+                    desktopSettingsSearchChanged();
+                }
+                return true;
+            case VK_DELETE:
+                if (caret < query.size()) {
+                    query.erase(caret, 1);
+                    desktopSettingsSearchChanged();
+                }
+                return true;
+            default:
+                return !control && key != VK_F11 && key != VK_F8;
+            }
+        }
+        if (desktopSettingsSearchActive()) {
+            if (key == VK_ESCAPE && !repeated) { desktopSettingsSearchClear(true); return true; }
+            if (key == VK_UP && settings_state_.options && settings_state_.row() == 0) {
+                desktopSettingsSearchFocus(true);
+                return true;
+            }
+        }
+    }
     // The game's menu from Szczegóły' "…" (a page in the library's place): it takes the keys.
     if (desktop_menu_ && desktopSheet() && topModal() == Modal::none && !friends_open_) { desktopMenuKey(key); return true; }
     if (desktop_mode_ && screen_ == ScreenMode::store && topModal() == Modal::none && !friends_open_ && !keyboard_.open && !launchAnimationActive() && !keyDown(VK_MENU))

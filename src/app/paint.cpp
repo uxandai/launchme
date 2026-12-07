@@ -37,17 +37,23 @@ void Launcher::paint(bool overlay) {
     if (background_mode_ && !overlay && launcherHidden()) { ValidateRect(hwnd_, nullptr); return; }
     // Desktop mode's library is laid out in DIPs at the window's DPI; every other screen (and Tryb
     // TV) on the TV canvas. Switched first: the context below reads the viewport.
-    const bool desktop = !overlay && desktopActive() && !launchAnimationActive();
-    const bool sheet = !overlay && desktopSheet() && !launchAnimationActive(); // Ustawienia as a desktop dialog.
-    const bool embed = !overlay && desktopEmbedded() && !launchAnimationActive(); // Urządzenia, kadrowanie, plugin pages in a sheet.
+    const bool desktop = !overlay && desktopActive() && !launchAnimationActive() && !emulation_intro_expanded_;
+    const bool sheet = !overlay && desktopSheet() && !launchAnimationActive() && !emulation_intro_expanded_; // Ustawienia as a desktop dialog.
+    const bool embed = !overlay && desktopEmbedded() && !launchAnimationActive() && !emulation_intro_expanded_; // Urządzenia, kadrowanie, plugin pages in a sheet.
     renderer_.setDesktopViewport(desktop || sheet || embed);
     ViewContext context;
     desktopText(); // Pairs the selection with the field that has the focus now.
     std::tie(context.desktop_text_begin, context.desktop_text_end) = desktopTextSelection();
     GameDetails local_preview, local_details;
     if (closing_) context.exit_progress = exit_progress_;
-    context.boot_video_alpha = boot_video_alpha_;
-    context.boot_video_fill = settings_.boot_video_fill;
+    if (emulationIntroVisible()) {
+        context.boot_video_alpha = emulation_intro_alpha_;
+        context.boot_video_fill = false;
+        context.boot_video_color = emulation_intro_color_;
+    } else {
+        context.boot_video_alpha = boot_video_alpha_;
+        context.boot_video_fill = settings_.boot_video_fill;
+    }
     context.fps_widget = settings_.game_fps;
     context.fps_graph = settings_.fps_graph;
     context.fps_frametime = settings_.fps_frametime;
@@ -246,6 +252,10 @@ void Launcher::paint(bool overlay) {
     context.settings_hover_row = settings_hover_row_;
     if (settings_hold_)
         context.settings_hold = std::clamp(std::chrono::duration<float>(std::chrono::steady_clock::now() - settings_hold_started_).count() / enter_hold_seconds, 0.0f, 1.0f);
+    if (const float flash = settingsFlashLevel(std::chrono::steady_clock::now()); flash > 0.001f) {
+        context.settings_flash_row = settings_flash_row_;
+        context.settings_flash_level = flash;
+    }
     context.settings_hover_badge = settings_hover_badge_;
     context.settings_preview_option = settings_preview_.option;
     context.settings_preview_seconds = settings_preview_.seconds(GetTickCount64());

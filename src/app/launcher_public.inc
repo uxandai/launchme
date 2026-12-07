@@ -858,6 +858,9 @@
     bool bootVideoActive() const { return !boot_video_pending_.empty() || boot_video_playing_; }
     bool bootVideoVisible() const { return bootVideoActive() || boot_video_alpha_ > 0.001f; }
     void dismissBootVideo();
+    bool emulationIntroActive() const { return emulation_intro_active_; }
+    bool emulationIntroVisible() const { return emulation_intro_active_ || emulation_intro_alpha_ > 0.001f; }
+    bool dismissEmulationIntro(std::chrono::steady_clock::time_point now = std::chrono::steady_clock::now());
 #ifdef _WIN32
     void controllerDeviceChanged(HANDLE device) { controller_input_.deviceChanged(device); controller_rescan_->request(); }
 #endif

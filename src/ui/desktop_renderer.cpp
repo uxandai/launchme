@@ -21,6 +21,7 @@ using namespace desktop_draw;
 // ---- Helpers ---------------------------------------------------------------------------------
 
 void Renderer::setDesktopTheme(int theme) { desktop_theme::current() = desktop_theme::make(theme); }
+void Renderer::setDesktopGlass(bool enabled) { desktop_glass_ = enabled; }
 
 void Renderer::desktopGlyph(wchar_t glyph, float cx, float cy, float size, D2D1_COLOR_F ink, float angle) {
     if (!desktop_icon_font_ || !glyph || ink.a <= 0.003f) return;
@@ -63,7 +64,7 @@ void Renderer::desktopShadow(Rect r, float radius, float strength) {
 }
 
 void Renderer::desktopCornerGlow(Rect r, float radius, float strength) {
-    if (strength <= 0.003f || r.right <= r.left || r.bottom <= r.top) return;
+    if (!desktop_glass_ || strength <= 0.003f || r.right <= r.left || r.bottom <= r.top) return;
     const float w = r.right - r.left, h = r.bottom - r.top;
     const auto& g = desktop_theme::current().glow;
     ComPtr<ID2D1GradientStopCollection> stops;
@@ -84,6 +85,10 @@ void Renderer::desktopCornerGlow(Rect r, float radius, float strength) {
 
 void Renderer::desktopSpecularRim(Rect r, float radius, float strength) {
     if (strength <= 0.003f || r.right <= r.left || r.bottom <= r.top) return;
+    if (!desktop_glass_) {
+        desktopStroke(r, radius, gray(1, 0.085f * std::clamp(strength, 0.0f, 1.4f)));
+        return;
+    }
     const float h = r.bottom - r.top;
     const auto& border = desktop_theme::current().border;
     // Soft top glass sheen.
@@ -121,6 +126,11 @@ void Renderer::desktopSpecularRim(Rect r, float radius, float strength) {
 
 void Renderer::desktopGlassPanel(Rect r, float radius, D2D1_COLOR_F surface, float blur, float glow_strength, float opacity) {
     if (opacity <= 0.003f || r.right <= r.left || r.bottom <= r.top) return;
+    if (!desktop_glass_) {
+        desktopFill(r, radius, rgb(surface.r, surface.g, surface.b, opacity));
+        desktopStroke(r, radius, gray(1, 0.10f * opacity));
+        return;
+    }
     bool frosted = false;
     if (glass_level_ > 0.01f && blur > 0.5f) {
         ComPtr<ID2D1RoundedRectangleGeometry> shape;
@@ -138,6 +148,12 @@ void Renderer::desktopGlassPanel(Rect r, float radius, D2D1_COLOR_F surface, flo
 
 void Renderer::desktopCard(Rect r, float radius, float hover, float glow_strength) {
     const auto& card = desktop_theme::current().card;
+    if (!desktop_glass_) {
+        desktopFill(r, radius, rgb(card.r, card.g, card.b, 0.96f));
+        if (hover > 0.005f) desktopFill(r, radius, gray(1, 0.045f * hover));
+        desktopStroke(r, radius, gray(1, 0.08f + 0.06f * hover));
+        return;
+    }
     desktopFill(r, radius, rgb(card.r, card.g, card.b, 0.82f));
     if (hover > 0.005f) desktopFill(r, radius, gray(1, 0.045f * hover));
     desktopCornerGlow(r, radius, glow_strength + 0.25f * hover);

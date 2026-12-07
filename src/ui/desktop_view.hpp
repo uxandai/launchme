@@ -571,11 +571,12 @@ struct Layout {
     float toolsLeft() const { return tools ? tool(0).left : width - 3 * window_button - 10; }
     Rect brand() const { return {0, 0, sidebarRight(), title_h}; }
     Rect search() const {
-        const auto m = main();
-        const float w = std::min(480.0f, m.right - m.left - 48);
-        float left = (m.left + m.right - w) * 0.5f, right = left + w;
-        const float limit = toolsLeft() - 16;
-        if (right > limit) { right = limit; left = std::max(m.left + 20, right - w); }
+        const float brand_limit = sidebarRight() + 12.0f;
+        const float tools_limit = toolsLeft() - 16.0f;
+        const float w = std::min(480.0f, std::max(140.0f, tools_limit - brand_limit));
+        float left = (width - w) * 0.5f, right = left + w;
+        if (right > tools_limit) { right = tools_limit; left = std::max(brand_limit, right - w); }
+        if (left < brand_limit) { left = brand_limit; right = std::min(tools_limit, left + w); }
         return {left, 7, std::max(left + 120, right), title_h - 7};
     }
     Rect searchClear() const { const auto s = search(); return {s.right - 32, s.top + 4, s.right - 4, s.bottom - 4}; }

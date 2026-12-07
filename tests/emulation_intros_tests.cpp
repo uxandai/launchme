@@ -1,0 +1,124 @@
+#include "../src/library/emulation_intros.hpp"
+#include "../src/platform/user_config.hpp"
+
+#include <chrono>
+#include <filesystem>
+#include <fstream>
+#include <string>
+#include <vector>
+
+namespace {
+std::filesystem::path writeStub(const std::filesystem::path& file) {
+    std::filesystem::create_directories(file.parent_path());
+    std::ofstream out(file, std::ios::binary);
+    out << "stub";
+    return file;
+}
+
+Game makeEmulated(const wchar_t* name, const wchar_t* platform, const std::filesystem::path& rom = {}) {
+    Game g;
+    g.kind = GameKind::nonsteam;
+    g.source = GameSource::custom;
+    g.source_id = "test";
+    g.name = name;
+    g.platform = platform;
+    g.rom = rom;
+    g.installed = true;
+    g.play_action = {L"emu.exe", L"", {}, ActionKind::play};
+    return g;
+}
+} // namespace
+
+int main() {
+    // 1. Canonical slugs for all 9 requested consoles.
+    const std::vector<std::pair<const wchar_t*, const wchar_t*>> expected{
+        {L"Switch", L"switch"},
+        {L"Switch 2", L"switch2"},
+        {L"Wii", L"wii"},
+        {L"Wii U", L"wiiu"},
+        {L"GameCube", L"gamecube"},
+        {L"PS1", L"ps1"},
+        {L"PS2", L"ps2"},
+        {L"PS3", L"ps3"},
+        {L"Xbox", L"xbox"},
+    };
+    for (const auto& [platform, slug] : expected) {
+        const auto game = makeEmulated(L"Test", platform);
+        if (emulation_intros::slugForGame(game) != slug) return 10;
+    }
+
+    // 2. Non-emulated and PC games never match an emulation intro.
+    {
+        Game steam_game;
+        steam_game.kind = GameKind::steam;
+        steam_game.app_id = 620;
+        steam_game.name = L"Portal 2";
+        if (!emulation_intros::slugForGame(steam_game).empty()) return 11;
+
+        const auto pc_game = makeEmulated(L"My PC App", L"PC");
+        if (!emulation_intros::slugForGame(pc_game).empty()) return 12;
+
+        Game tile;
+        tile.kind = GameKind::platform;
+        tile.platform = L"Switch";
+        if (!emulation_intros::slugForGame(tile).empty()) return 13;
+    }
+
+    // 3. Combined "Wii / GameCube" Dolphin platform disambiguates from ROM path/extension.
+    {
+        const auto gc_dir = makeEmulated(L"Metroid Prime", L"Wii / GameCube", L"D:\\roms\\gc\\prime.iso");
+        if (emulation_intros::slugForGame(gc_dir) != L"gamecube") return 14;
+
+        const auto gc_ext = makeEmulated(L"Melee", L"Wii / GameCube", L"D:\\roms\\dolphin\\melee.gcm");
+        if (emulation_intros::slugForGame(gc_ext) != L"gamecube") return 15;
+
+        const auto wii_dir = makeEmulated(L"Galaxy", L"Wii / GameCube", L"D:\\roms\\wii\\galaxy.wbfs");
+        if (emulation_intros::slugForGame(wii_dir) != L"wii") return 16;
+    }
+
+    // 4. Root priority (user folder overrides bundled assets) and stem aliases (gc, psx, switch_2, wii_u).
+    const auto stamp = std::to_wstring(std::chrono::steady_clock::now().time_since_epoch().count());
+    const auto root = std::filesystem::temp_directory_path() / (L"launchme-emulation-intros-test-" + stamp);
+    std::error_code ec;
+    std::filesystem::remove_all(root, ec);
+    const auto user_dir = root / L"user";
+    const auto bundled_dir = root / L"bundled";
+    const auto bundled_ps2 = writeStub(bundled_dir / L"ps2.mp4");
+    const auto user_ps2 = writeStub(user_dir / L"ps2.webm");
+    const auto bundled_gc_alias = writeStub(bundled_dir / L"gc.mp4");
+    const auto bundled_psx_alias = writeStub(bundled_dir / L"psx.mp4");
+    const auto bundled_switch2_alias = writeStub(bundled_dir / L"switch_2.mp4");
+    const auto bundled_wiiu_alias = writeStub(bundled_dir / L"wii_u.mp4");
+
+    const std::vector<std::filesystem::path> roots{user_dir, bundled_dir};
+    if (emulation_intros::find(makeEmulated(L"Okami", L"PS2"), roots) != user_ps2) return 20;
+    if (emulation_intros::find(makeEmulated(L"Okami", L"PS2"), {bundled_dir}) != bundled_ps2) return 21;
+    if (emulation_intros::find(makeEmulated(L"Wind Waker", L"GameCube"), roots) != bundled_gc_alias) return 22;
+    if (emulation_intros::find(makeEmulated(L"MGS", L"PS1"), roots) != bundled_psx_alias) return 23;
+    if (emulation_intros::find(makeEmulated(L"MK World", L"Switch 2"), roots) != bundled_switch2_alias) return 24;
+    if (emulation_intros::find(makeEmulated(L"Xenoblade X", L"Wii U"), roots) != bundled_wiiu_alias) return 25;
+    if (!emulation_intros::find(makeEmulated(L"Halo", L"Xbox"), roots).empty()) return 26;
+
+    // 5. AppSettings::emulation_launch_intro persistence roundtrip.
+    const auto cfg_file = root / L"cfg" / L"settings.ini";
+    std::filesystem::create_directories(cfg_file.parent_path());
+    AppSettings s;
+    if (!s.emulation_launch_intro) return 30;
+    s.emulation_launch_intro = false;
+    if (!saveAppSettings(s, cfg_file)) return 31;
+    if (loadAppSettings(cfg_file).emulation_launch_intro) return 32;
+    s.emulation_launch_intro = true;
+    if (!saveAppSettings(s, cfg_file)) return 33;
+    if (!loadAppSettings(cfg_file).emulation_launch_intro) return 34;
+
+    // 6. Lead-in fade tones: light for Wii / Wii U, dark for GameCube / PS / Switch / Xbox.
+    if (!emulation_intros::leadInColor(L"wii").light || !emulation_intros::leadInColor(L"wiiu").light ||
+        emulation_intros::leadInColor(L"switch").light || emulation_intros::leadInColor(L"switch2").light ||
+        emulation_intros::leadInColor(L"gamecube").light || emulation_intros::leadInColor(L"ps1").light ||
+        emulation_intros::leadInColor(L"ps2").light || emulation_intros::leadInColor(L"ps3").light ||
+        emulation_intros::leadInColor(L"xbox").light)
+        return 35;
+
+    std::filesystem::remove_all(root, ec);
+    return 0;
+}

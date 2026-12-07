@@ -120,6 +120,7 @@ void Launcher::rememberTvMonitor() {
 
 Launcher::~Launcher() {
     if (hwnd_) diagnostics::log("info", "Exit");
+    stopEmulationIntro();
     browser_.reset(); // Close WebView/its callbacks before any Launcher state is destroyed.
     { std::lock_guard lock(store_gateway_->mutex); store_gateway_->gog = nullptr; store_gateway_->epic = nullptr; } // The plugin worker may outlive us.
     glance_cancel_->store(true);
@@ -263,6 +264,7 @@ bool Launcher::initialize(HWND hwnd) {
     renderer_.setCoverAccent(settings_.cover_accent_rgb);
     applyAccentColors();
     renderer_.setDesktopTheme(settings_.desktop_theme);
+    renderer_.setDesktopGlass(settings_.desktop_glass);
     renderer_.setFocusGap(settings_.focus_gap);
     renderer_.setGlow(settings_.glow_level, settings_.glow_pulse, settings_.glow_trace, settings_.cover_art_glow);
     renderer_.setBackgroundGrid(settings_.background_grid, settings_.background_grid_style);
@@ -432,7 +434,7 @@ void Launcher::onAudio(std::unique_ptr<AudioMessage> message) {
 
 void Launcher::beginScreenTransition() {
     transition_screen_ = screen_;
-    bool motion = runtime_started_ && !library_transition_ && settings_.screen_transitions;
+    bool motion = runtime_started_ && !desktop_mode_ && !library_transition_ && settings_.screen_transitions;
 #ifdef LAUNCHME_UI_TEST
     motion = screen_motion_for_test_ && settings_.screen_transitions;
 #endif
@@ -590,10 +592,10 @@ void Launcher::tick() {
     library_focus_age_ += dt;
     if (pending_launch_) {
         launch_age_ += dt;
-        launch_progress_ = launchAnimationActive() ? 0 : std::min(1.0f, launch_age_ / 0.52f);
+        launch_progress_ = (launchAnimationActive() || emulationIntroActive()) ? 0 : std::min(1.0f, launch_age_ / 0.52f);
         // A Steam account switch first restarts Steam (src/app/steam_install.cpp): the game waits for it.
         // So does the game's script before the launch (launch_scripts.cpp).
-        if (!steam_switch_pending_ && !launch_script_wait_ && (launchAnimationActive() || launch_age_ >= 0.52f)) finishLaunch();
+        if (!steam_switch_pending_ && !launch_script_wait_ && (launchAnimationActive() || emulationIntroActive() || launch_age_ >= 0.52f)) finishLaunch();
     } else launch_progress_ = std::max(0.0f, launch_progress_ - dt / 0.30f);
     tickLaunchAnimation(now);
     if (enter_held_ && !menu_open_ && !cards_.empty() &&
@@ -622,10 +624,13 @@ void Launcher::tick() {
     if (keyboard_.open && !textFieldActive()) closeKeyboard(); // Its field closed (Esc, a click, a screen change).
     keyboard_progress_ += ((keyboard_.open ? 1.0f : 0.0f) - keyboard_progress_) * ease(dt, 14.0f);
     if (keyboard_progress_ < 0.002f) keyboard_progress_ = 0;
-    quick_progress_ += ((quick_open_ ? 1.0f : 0.0f) - quick_progress_) * ease(dt, 7.0f);
+    quick_progress_ += ((quick_open_ ? 1.0f : 0.0f) - quick_progress_) * ease(dt, 18.0f);
+    if (!quick_open_ && quick_progress_ < 0.003f) quick_progress_ = 0;
+    if (quick_open_ && quick_progress_ > 0.997f) quick_progress_ = 1;
     snitch_profile_progress_ += ((snitchProfileFocused() ? 1.0f : 0.0f) - snitch_profile_progress_) * ease(dt, 7.0f);
     if (snitch_profile_progress_ < 0.002f) snitch_profile_progress_ = 0;
-    friends_progress_ += ((friends_open_ ? 1.0f : 0.0f) - friends_progress_) * ease(dt, 7.0f);
+    if (desktop_mode_ && !gameOverlayOpen()) friends_progress_ = friends_open_ ? 1.0f : 0.0f;
+    else friends_progress_ += ((friends_open_ ? 1.0f : 0.0f) - friends_progress_) * ease(dt, 7.0f);
     category_menu_progress_ += ((category_menu_open_ ? 1.0f : 0.0f) - category_menu_progress_) * ease(dt, psfiveActive() ? 14.0f : 7.0f);
     const bool library_panels = libraryControls();
     const bool filters_open = library_panels && library_controls_.panel == library_ui::Panel::filters;
@@ -939,8 +944,14 @@ void Launcher::tick() {
         settings_.home_layout != AppSettings::HomeLayout::psfive)) psfive_intro_ = false;
     if (!desktop) animateFocus(dt, focus_x, focus_y, focus_w, focus_h, needs_paint);
     tickTour(dt, needs_paint);
-    if (settingsOpen()) needs_paint |= settings_preview_.tick(GetTickCount64());
-    else { settings_preview_.focus(-1, GetTickCount64()); settings_hover_row_ = -1; }
+    if (settingsOpen()) {
+        needs_paint |= settings_preview_.tick(GetTickCount64());
+        if (settings_flash_row_ >= 0) {
+            if (now >= settings_flash_until_ || settingsPage() != settings_flash_page_) settings_flash_row_ = -1;
+            needs_paint = true;
+        }
+    }
+    else { settings_preview_.focus(-1, GetTickCount64()); settings_hover_row_ = -1; settings_flash_row_ = -1; }
     // The Settings picker fading in or out (paint.cpp).
     if (settingsOpen() && (settingsPicking() != settings_picker_open_ || GetTickCount64() - settings_picker_changed_ < 220)) needs_paint = true;
     // Continuous parallax/glow follows the frame clock, not a second 30Hz gate, but
@@ -1034,6 +1045,7 @@ void Launcher::tick() {
     tickGameMusic();        // Focused game's soundtrack when AppSettings::game_music is active.
     tickWallpaper(needs_paint); // A video wallpaper's frames while it is seen (src/app/wallpaper.cpp).
     tickBootVideo(dt, needs_paint); // Startup video in Tryb TV (src/app/boot_video.cpp).
+    tickEmulationIntro(now, dt, needs_paint); // Console startup intro on emulated game launch (src/app/emulation_intro.cpp).
     tickAnimatedArt(needs_paint); // The focused card's animated artwork (src/app/animated_art.cpp).
     if (artworkOpen() && renderer_.artworkAnimationDue()) needs_paint = true; // Zmień grafikę's moving tiles.
     tickPsfiveDetails(dt, needs_paint); // PSfive's details sliding in under the row (src/app/psfive_details.cpp).
@@ -1065,9 +1077,9 @@ void Launcher::tick() {
     // Fewer wake-ups while nothing moves: after 3 s of a still screen without input 60 Hz, after 20 s
     // 30 Hz (a pad press is still seen within a frame of that), 10 Hz behind a game. Any motion, paint
     // or input brings the full rate back with the next tick (main.cpp: FrameClock::limit).
-    if (needs_paint || paint_deferred_ || gameOverlayOpen() || profiler_.overlay()) still_since_ = now;
+    if (needs_paint || paint_deferred_ || gameOverlayOpen() || profiler_.overlay() || emulationIntroVisible()) still_since_ = now;
     const auto still = std::min(now - still_since_, now - last_input_);
-    frame_limit_ = background_mode_ ? 10 : still >= std::chrono::seconds(20) ? 30 : still >= std::chrono::seconds(3) ? 60 : 240;
+    frame_limit_ = (background_mode_ && !emulationIntroVisible()) ? 10 : still >= std::chrono::seconds(20) ? 30 : still >= std::chrono::seconds(3) ? 60 : 240;
 }
 
 // Library scan/poller and artwork downloaders: src/app/library_worker.cpp.

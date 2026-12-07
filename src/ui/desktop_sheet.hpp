@@ -46,7 +46,7 @@ struct SheetHit {
         none, close, back, nav, row, field, toggle, track, action, cog, up, down, layout, avatar, tile, tile_action,
         dropdown, dropdown_item, dialog, dialog_field, dialog_save, dialog_cancel, dialog_browse, color_track, save_status,
         badge, // A row's badge with Row::reset: back to the default.
-        search // Settings header: "Szukaj ustawień… [Ctrl+F]".
+        search, search_clear // Settings header: inline search field and its clear button.
     } kind = Kind::none;
     int index = -1, sub = -1;
     bool operator==(const SheetHit&) const = default;
@@ -72,6 +72,10 @@ struct SheetView {
     std::vector<char> download_hidden;
     bool store_loading = false; // Sklep: a search is under way.
     float dock = 0; // Ustawienia in the library's place: the sidebar's right edge (Sheet::dock).
+    // Ustawienia: inline header search bar state.
+    bool settings_search_focus = false;
+    std::wstring settings_search_query;
+    size_t settings_search_caret = 0;
 };
 // Pages measured while drawn (Szczegóły, Zmień grafikę): every control the renderer drew with the
 // area that answers for it, topmost last (Renderer::desktopHotspots).
@@ -327,6 +331,13 @@ struct Layout : Sheet {
         return {left, r.top + 60, left + pitch - 12, r.bottom - 34};
     }
     Rect layoutBand(int i, float s) const { const auto r = row(i, s); return {r.left + 10, r.top + 52, r.right - 10, r.bottom - 4}; }
+    // Two preview tiles for desktop surface style (Klasyczny / Szkło), styled like the TV layout strip.
+    Rect desktopStyleTile(int i, float s, int option) const {
+        const auto r = row(i, s);
+        const float w = std::min(248.0f, (r.right - r.left - 32.0f - 14.0f) * 0.5f);
+        const float left = r.left + 16.0f + static_cast<float>(option) * (w + 14.0f);
+        return {left, r.top + 60, left + w, r.bottom - 34};
+    }
     // Companion cards: up to four at a time, `first` the leftmost.
     static constexpr int avatar_visible = 4;
     static int avatarFirst(int choice, int count) { return std::clamp(choice - 1, 0, std::max(0, count - avatar_visible)); }
@@ -397,7 +408,15 @@ struct Layout : Sheet {
     Rect colorSave() const { const auto d = colorDialog(); return {d.right - 24 - 120, d.bottom - 24 - 36, d.right - 24, d.bottom - 24}; }
     Rect colorCancel() const { const auto s = colorSave(); return {s.left - 10 - 110, s.top, s.left - 10, s.bottom}; }
     Rect saveStatus() const { const auto h = header(); return {h.right - 60 - 300, h.top + 12, h.right - 60, h.bottom - 12}; }
-    Rect searchButton() const { const auto h = header(); return {h.right - 60 - 220, h.top + 11, h.right - 60, h.bottom - 11}; }
+    Rect searchButton() const {
+        const auto h = header();
+        const float width = std::clamp(h.right - h.left - 340.0f, 240.0f, 360.0f);
+        return {h.right - 60 - width, h.top + 10, h.right - 60, h.bottom - 10};
+    }
+    Rect searchClear() const {
+        const auto s = searchButton();
+        return {s.right - 30, s.top + 4, s.right - 4, s.bottom - 4};
+    }
 };
 } // namespace settings_sheet
 } // namespace desktop_ui

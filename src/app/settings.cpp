@@ -43,6 +43,10 @@ void Launcher::openSettings() {
     settings_page_exits_ = false;
     platforms_all_ = false; // Biblioteka: "Więcej platform" starts closed.
     settings_state_.closeAll();
+    settings_search_query_.clear();
+    desktop_settings_search_focus_ = false;
+    desktop_settings_search_caret_ = 0;
+    settings_hits_.clear();
     settings_state_.options = settings_state_.editing = settings_state_.back_focused = false;
     settings_motion_.valid = false;
     closeFriends();
@@ -104,7 +108,11 @@ bool Launcher::revealSetting(Id id, const std::string& key) {
         return true;
     };
     if (focus()) return true;
-    settings_state_.closeAll(); settings_motion_.valid = false;
+    settings_state_.closeAll();
+    settings_search_query_.clear();
+    desktop_settings_search_focus_ = false;
+    desktop_settings_search_caret_ = 0;
+    settings_hits_.clear(); settings_motion_.valid = false;
     buildSettingsRows();
     if (focus()) return true;
     // The pages behind the list's tiles, and the pages behind those (Interfejs → Wszystkie opcje wyglądu → Zaznaczona okładka).
@@ -132,7 +140,12 @@ void Launcher::settingsMove(int amount) {
     settings_hold_ = false; // Moving away while A is held: no lift, no page.
     if (homeRowMoving()) { settingsReorder(amount); return; } // A lifted collection goes with the arrows.
     if (color_editor_.open) { colorEditorMove(amount); return; }
-    if (editingSecret()) return;
+    if (editingSecret()) {
+        // Inline settings search: Down moves straight from the field onto the first live result.
+        if (settings_rows_[settings_state_.row()].id == Id::settings_search && amount > 0 && settings_rows_.size() > 1) {
+            settings_state_.editing = false;
+        } else return;
+    }
     if (!drm_confirm_.empty()) { drm_confirm_.clear(); buildSettingsRows(); } // Moving away cancels "Potwierdź".
     if (settings_confirm_id_) { settings_confirm_id_.reset(); settings_confirm_key_.clear(); buildSettingsRows(); }
     if (!storage_.confirm_delete_key.empty()) { storage_.confirm_delete_key.clear(); buildSettingsRows(); }
@@ -171,6 +184,7 @@ void Launcher::settingsChanged(bool shelves) {
     renderer_.setCoverAccent(settings_.cover_accent_rgb);
     applyAccentColors();
     renderer_.setDesktopTheme(settings_.desktop_theme);
+    renderer_.setDesktopGlass(settings_.desktop_glass);
     renderer_.setFocusGap(settings_.focus_gap);
     renderer_.setGlow(settings_.glow_level, settings_.glow_pulse, settings_.glow_trace, settings_.cover_art_glow);
     renderer_.setBackgroundGrid(settings_.background_grid, settings_.background_grid_style);
@@ -306,9 +320,13 @@ void Launcher::settingsAdjust(int amount) {
         if (amount > 0) settings_state_.enter(static_cast<int>(settings_rows_.size()));
     } else if (!settings_rows_.empty() && settings_rows_[settings_state_.row()].control == Control::layout) {
         // Left/Right pick the preview directly; Left on the first one returns to the category rail.
-        const int current = settings_rows_[settings_state_.row()].choice;
+        const auto& row = settings_rows_[settings_state_.row()];
+        const int current = row.choice;
         if (amount < 0 && current == 0) settings_state_.options = false;
-        else setHomeLayout(std::clamp(current + amount, 0, static_cast<int>(home_layouts.size()) - 1));
+        else if (row.id == Id::desktop_glass) {
+            const int next = std::clamp(current + amount, 0, static_cast<int>(desktop_glass_styles.size()) - 1);
+            if (next != current) { settings_.desktop_glass = (next != 0); settingsChanged(); }
+        } else setHomeLayout(std::clamp(current + amount, 0, static_cast<int>(home_layouts.size()) - 1));
     } else if (!settings_rows_.empty() && settings_rows_[settings_state_.row()].control == Control::avatar) {
         // Left/Right pick a companion (past the "Wkrótce" cards); Left on the first one returns to the category rail.
         const int current = settings_rows_[settings_state_.row()].choice;
@@ -675,7 +693,10 @@ void Launcher::settingsActivate() {
         else if (row.choices[settings_state_.choice].custom) { openColorEditor(row); return; } // "Inny…".
         else settingsChoose(row);
     } else if (row.control == Control::slider) settings_state_.editing = !settings_state_.editing;
-    else if (row.control == Control::layout) setHomeLayout((row.choice + 1) % static_cast<int>(home_layouts.size()));
+    else if (row.control == Control::layout) {
+        if (row.id == Id::desktop_glass) { settings_.desktop_glass = !settings_.desktop_glass; settingsChanged(); }
+        else setHomeLayout((row.choice + 1) % static_cast<int>(home_layouts.size()));
+    }
     else { settingsToggle(row); return; }
     audio_.context();
     InvalidateRect(hwnd_, nullptr, FALSE);

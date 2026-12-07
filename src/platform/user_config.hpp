@@ -37,6 +37,7 @@ struct AppSettings {
     std::filesystem::path discord_program;
     // The selected poster: an outline in the cover's colour (Kolor akcentu okładek) and its art's glow behind it.
     bool desktop_poster_glow = true;
+    bool desktop_glass = true; // Frosted glass panels, corner glows and specular rims in the desktop window.
     int desktop_theme = 0; // The window's colours: desktop_themes in settings_view.hpp (desktop_theme.hpp).
     // The desktop window's own accent (switches, focus, progress, links) and its primary buttons
     // (Graj, Zainstaluj); 0: the button takes the accent. Tryb TV keeps ui_accent_rgb and button_rgb.
@@ -496,6 +497,9 @@ struct AppSettings {
     std::wstring boot_video_title;
     bool boot_video_random = false;
     bool boot_video_fill = false; // false: fit whole frame (16:10 intact); true: cover-fill 16:9 screen.
+    // Interfejs / Emulacja: play the console's startup video with audio on top when launching an
+    // emulated game (src/app/emulation_intro.cpp) instead of Launchme's launch animation.
+    bool emulation_launch_intro = true;
     // Interfejs → Start: the CRT bow + vertical light trail when closing (src/ui/exit_renderer.cpp).
     bool exit_animation = true;
     uint32_t exit_color_rgb = 0x57D1F0; // 0 = interface accent (ui_accent_rgb / desktop_accent_rgb).

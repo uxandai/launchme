@@ -204,6 +204,10 @@ void Renderer::drawSettings() {
             r.left += 36.0f * static_cast<float>(rows[i].indent);
         }
         fill(r, gray(1, rows[i].control == Control::fold ? 0.07f : 0.034f), 16);
+        if (context_->settings_flash_row == i && context_->settings_flash_level > 0.004f) {
+            fill(r, uiAccent(0.20f * context_->settings_flash_level), 16);
+            outline(r, uiAccent(0.92f * context_->settings_flash_level), 2.0f, 16);
+        }
     }
     if (!rows.empty() && 1.0f - solid > 0.004f && !tiled(rows[state.row()].control)) {
         const float row_top = list_top + (row_motion ? motion->row : layout.rowOffset(state.row())) - scroll;

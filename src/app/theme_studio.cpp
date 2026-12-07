@@ -227,6 +227,7 @@ void Launcher::themeBuildOptions() {
                 action(Id::boot_video_preview, L"Podgląd wideo", tr(L"Odtwórz"));
             }
         }
+        toggle(Id::emulation_launch_intro, L"Intro startowe emulacji", s.emulation_launch_intro);
         toggle(Id::exit_animation, L"Animacja wyłączenia", s.exit_animation);
         if (s.exit_animation) colors(Id::exit_color, L"Kolor animacji wyłączenia", s.exit_color_rgb, exit_colors, exit_color_names);
         break;

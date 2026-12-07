@@ -884,10 +884,54 @@ GameActivity readLaunchJob(HANDLE job) {
 #ifdef _WIN32
 LaunchJob ownLaunchJob(HANDLE job) { return job ? LaunchJob(job, CloseHandle) : LaunchJob{}; }
 GameActivity readLaunchJob(const LaunchJob& job) { return job ? readLaunchJob(static_cast<HANDLE>(job.get())) : GameActivity::unknown; }
+std::vector<GameProcess> launchJobProcesses(const LaunchJob& job) {
+    std::vector<GameProcess> found;
+    if (!job) return found;
+    struct List { JOBOBJECT_BASIC_PROCESS_ID_LIST header; ULONG_PTR more[255]; } list{};
+    list.header.NumberOfAssignedProcesses = 256;
+    if (!QueryInformationJobObject(static_cast<HANDLE>(job.get()), JobObjectBasicProcessIdList, &list, sizeof(list), nullptr))
+        return found;
+    const auto* ids = list.header.ProcessIdList;
+    for (DWORD i = 0; i < list.header.NumberOfProcessIdsInList; ++i) {
+        const auto pid = static_cast<uint32_t>(ids[i]);
+        Handle process{OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, FALSE, pid)};
+        if (!process.value) continue;
+        if (const auto path = imagePath(process.value)) {
+            const auto name = lowerCopy(std::filesystem::path(*path).filename().wstring());
+            if (helper(name) || bootstrapper(name) ||
+                name == L"conhost.exe" || name == L"powershell.exe" || name == L"pwsh.exe" || name == L"cmd.exe")
+                continue;
+        }
+        FILETIME created{}, exited{}, kernel{}, user{};
+        if (!GetProcessTimes(process.value, &created, &exited, &kernel, &user)) continue;
+        const auto ticks = (static_cast<uint64_t>(created.dwHighDateTime) << 32) | created.dwLowDateTime;
+        if (ticks) found.push_back({pid, ticks});
+    }
+    return found;
+}
 void closeLaunchedProcess(HANDLE process) { if (process) CloseHandle(process); }
 #else
 LaunchJob ownLaunchJob(HANDLE job) { return job > 0 ? std::make_shared<HANDLE>(job) : LaunchJob{}; }
 GameActivity readLaunchJob(const LaunchJob& job) { return job ? readLaunchJob(*static_cast<const HANDLE*>(job.get())) : GameActivity::unknown; }
+std::vector<GameProcess> launchJobProcesses(const LaunchJob& job) {
+    std::vector<GameProcess> found;
+    if (!job) return found;
+    const auto session = static_cast<uint32_t>(*static_cast<const HANDLE*>(job.get()));
+    const auto self = system_info::processId();
+    for (const auto pid : proc_fs::processes()) {
+        const auto stat = proc_fs::stat(pid);
+        if (!stat || stat->ended() || !stat->start || stat->session != session) continue;
+        if (pid == session && stat->parent != self) continue;
+        if (const auto image = proc_fs::image(pid)) {
+            const auto text = image->wstring();
+            const auto slash = text.find_last_of(L"/\\");
+            const auto name = slash == std::wstring::npos ? text : text.substr(slash + 1);
+            if (helper(name) || bootstrapper(name) || name == L"sh" || name == L"bash" || name == L"dash") continue;
+        }
+        found.push_back({pid, stat->start});
+    }
+    return found;
+}
 void closeLaunchedProcess(HANDLE) {}
 #endif
 

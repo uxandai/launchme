@@ -259,6 +259,9 @@ void Launcher::emulationSettingsRows() {
         tr(L"Gry z emulatorów pod nazwą dopasowaną do pliku ROM zamiast nazwy skrótu Steam."), {}, settings_.emulation_names});
     add({Id::emulation_rom_art, Control::toggle, tr(L"Grafiki emulacji dopasowane po ROM-ie"),
         tr(L"Okładki i logo z ES-DE i ScreenScraper przed SteamGridDB (szukającym po tytule)."), {}, settings_.emulation_rom_art});
+    add({Id::emulation_launch_intro, Control::toggle, tr(L"Intro startowe emulacji"),
+        tr(L"Przy uruchomieniu gry z emulatora odtwarza wideo startowe konsoli z dźwiękiem na wierzchu, zamiast animacji Launchme. Pominięcie: Esc, Enter, Spacja lub A/B/X/Y."),
+        {}, settings_.emulation_launch_intro});
     {
         if (!bios_scanned_ && !bios_scanning_ && runtime_started_) refreshBiosIndex();
         size_t systems_ready = 0, systems_total = 0;

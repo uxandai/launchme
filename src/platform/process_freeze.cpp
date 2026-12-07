@@ -171,7 +171,8 @@ bool bringForward(void* handle) {
         if (attached) AttachThreadInput(self, other, FALSE);
         return landed();
     };
-    if (landed() || attempt()) return true;
+    if (landed()) { BringWindowToTop(window); return true; }
+    if (attempt()) return true;
     INPUT input{};
     input.type = INPUT_MOUSE;
     return SendInput(1, &input, sizeof(input)) == 1 && attempt();
