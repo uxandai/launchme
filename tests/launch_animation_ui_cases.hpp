@@ -318,16 +318,16 @@ int LauncherUiTest::launchAnimation(HWND window) {
         if (!app.emulationIntroActive() || !app.emulation_intro_lead_in_ || app.launchAnimationActive() ||
             !app.emulation_intro_topmost_ || !opened_intros.empty() ||
             topmost_events != std::vector<bool>{true}) return 5132;
-        app.tick(); // Immediately dispatches emulator in background while 3 s lead-in fade runs.
+        app.tick(); // Immediately dispatches emulator in background while 2 s lead-in fade runs.
         if (app.pending_launch_ || dispatched.size() != 1 || !app.emulationIntroActive()) return 5133;
 
-        // Mid lead-in (1.5 s): curtain partially opaque, video not opened yet; at 3.0 s video opens.
+        // Mid lead-in (1.0 s): curtain partially opaque, video not opened yet; at 2.0 s video opens.
         const HWND emu_hwnd = reinterpret_cast<HWND>(static_cast<UINT_PTR>(0x9999));
         app.overlay_backend_.foreground = [emu_hwnd] { return emu_hwnd; };
-        app.tickEmulationIntro(app.emulation_intro_started_ + std::chrono::milliseconds(1500), 0.016f, app.paint_deferred_);
+        app.tickEmulationIntro(app.emulation_intro_started_ + std::chrono::milliseconds(1000), 0.016f, app.paint_deferred_);
         if (!app.emulation_intro_lead_in_ || app.emulation_intro_alpha_ <= 0.3f || app.emulation_intro_alpha_ >= 0.7f ||
             !opened_intros.empty() || !app.emulation_intro_emulator_ready_) return 5134;
-        app.tickEmulationIntro(app.emulation_intro_started_ + std::chrono::milliseconds(3050), 0.016f, app.paint_deferred_);
+        app.tickEmulationIntro(app.emulation_intro_started_ + std::chrono::milliseconds(2050), 0.016f, app.paint_deferred_);
         if (app.emulation_intro_lead_in_ || app.emulation_intro_alpha_ < 0.99f ||
             opened_intros != std::vector<std::filesystem::path>{ps2_intro}) return 5143;
 

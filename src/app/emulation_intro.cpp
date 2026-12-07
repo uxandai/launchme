@@ -18,7 +18,7 @@
 
 namespace {
 constexpr uint32_t emulation_intro_max_width = 1920;
-constexpr float emulation_intro_lead_in_seconds = 3.0f;
+constexpr float emulation_intro_lead_in_seconds = 2.0f;
 constexpr float emulation_intro_fade_seconds = 0.22f;
 constexpr auto emulation_intro_dismiss_after = std::chrono::milliseconds(300);
 constexpr auto emulation_intro_post_video_wait = std::chrono::seconds(15);
@@ -41,7 +41,7 @@ std::filesystem::path executableFolder() {
 std::vector<std::filesystem::path> Launcher::emulationIntroRoots() const {
     if (emulation_intro_roots_) return emulation_intro_roots_();
     std::vector<std::filesystem::path> roots;
-    roots.push_back(userConfigDirectory() / L"emulation" / L"intros");
+    roots.push_back(emulation_intros::userDirectory(userConfigDirectory()));
     if (const auto exe = executableFolder(); !exe.empty()) {
         roots.push_back(exe / L"assets" / L"intros");
 #ifndef _WIN32

@@ -283,6 +283,10 @@ void Launcher::settingsAppearanceRows() {
         add({Id::emulation_launch_intro, Control::toggle, tr(L"Intro startowe emulacji"),
             tr(L"Przy uruchomieniu gry z emulatora odtwarza wideo startowe konsoli z dźwiękiem na wierzchu, zamiast animacji Launchme. Pominięcie: Esc, Enter, Spacja lub A/B/X/Y."),
             {}, settings_.emulation_launch_intro});
+        if (settings_.emulation_launch_intro)
+            add({Id::emulation_intros_folder, Control::action, tr(L"Folder intr startowych emulacji"),
+                tr(L"Wrzuć własne pliki .mp4 nazwane według konsoli (np. switch.mp4, ps2.mp4, wiiu.mp4). W folderze znajdziesz instrukcję HOW_TO_ADD_INTROS.txt."),
+                tr(L"Otwórz folder")});
         section(tr(L"Wygaszacz"));
         pageRow(Page::screensaver, tr(L"Wygaszacz ekranu"), tr(L"Grafiki gier podczas bezczynności: styl, czas i podgląd."),
                 settings_.screensaver ? tr(L"Po ") + std::to_wstring(screensaver::normalizedMinutes(settings_.screensaver_minutes)) + tr(L" min") :
@@ -419,6 +423,10 @@ void Launcher::settingsAppearanceRows() {
     add({Id::emulation_launch_intro, Control::toggle, tr(L"Intro startowe emulacji"),
          tr(L"Przy uruchomieniu gry z emulatora odtwarza wideo startowe konsoli z dźwiękiem na wierzchu, zamiast animacji Launchme. Pominięcie: Esc, Enter, Spacja lub A/B/X/Y."),
          {}, settings_.emulation_launch_intro});
+    if (settings_.emulation_launch_intro)
+        add({Id::emulation_intros_folder, Control::action, tr(L"Folder intr startowych emulacji"),
+             tr(L"Wrzuć własne pliki .mp4 nazwane według konsoli (np. switch.mp4, ps2.mp4, wiiu.mp4). W folderze znajdziesz instrukcję HOW_TO_ADD_INTROS.txt."),
+             tr(L"Otwórz folder")});
     add({Id::exit_animation, Control::toggle, tr(L"Animacja wyłączenia"),
          tr(L"Wygaszanie ekranu ze smugą światła przy zamykaniu programu. Wyłączona: natychmiastowe zamknięcie."), {}, settings_.exit_animation});
     if (settings_.exit_animation)

@@ -37,6 +37,7 @@ bool musicEligibleGame(const Game& game) {
 const Game* Launcher::gameMusicCandidate() const {
     // TV mode only (like Launchme's own menu music): silent in the desktop window.
     if (!settings_.game_music || desktop_mode_ || !runtime_started_) return nullptr;
+    if (tarotOpen() || profileOpen()) return nullptr;
     const bool library = screen_ == ScreenMode::library && (libraryCinematic() || libraryListPlus());
     const bool search = screen_ == ScreenMode::search;
     if (screen_ != ScreenMode::shelves && screen_ != ScreenMode::platform_games &&
@@ -147,8 +148,10 @@ void Launcher::prefetchGameMusic(bool force) {
 }
 
 void Launcher::tickGameMusic() {
-    // Launchme's own background music stays silenced while game music is enabled, except when we
-    // have confirmed that the focused game has no audio of its own (smooth fallback to the theme).
+    // Launchme's own background music stays silenced while a game soundtrack is active or being
+    // looked up, and plays smoothly everywhere game music doesn't apply: Settings / device panels,
+    // non-game tiles and screens (Library, Store, consoles, Downloads, Profile, Glance, Tarot…),
+    // or a game confirmed to have no soundtrack of its own (neither cached nor remote).
     if (!settings_.game_music || desktop_mode_ || !runtime_started_) {
         game_music_missing_ = false;
         audio_.suppressMusic(settings_.game_music);
@@ -159,14 +162,25 @@ void Launcher::tickGameMusic() {
         }
         return;
     }
-    audio_.suppressMusic(!game_music_missing_);
-    // Losing focus, minimizing, overlays, screensaver or temporary dialogs/menus pause the voice
-    // in place so returning to the window resumes the track from the exact same second.
-    const bool paused = IsIconic(hwnd_) || GetForegroundWindow() != hwnd_ ||
-                        pending_launch_ || launchAnimationActive() || screensaverActive() || gameOverlayOpen() ||
-                        menu_open_ || settingsOpen() || customEditorOpen() || fileBrowserOpen() || bulkCoversOpen();
-    audio_.pauseGameMusic(paused);
-    if (paused) return;
+    // Losing focus, minimizing, launching a game, emulation intros, overlays or screensaver pause
+    // game music in place and keep Launchme's theme quiet so returning resumes cleanly.
+    const bool silenced = IsIconic(hwnd_) || overlay_backend_.foreground() != hwnd_ ||
+                          pending_launch_ || launchAnimationActive() || emulationIntroActive() ||
+                          screensaverActive() || gameOverlayOpen();
+    if (silenced) {
+        audio_.pauseGameMusic(true);
+        audio_.suppressMusic(true);
+        return;
+    }
+    // Settings / device panels / full-screen editors have no game music: pause any game track in
+    // place and let Launchme's menu theme play. Short game context menus keep the current state.
+    const bool in_settings_ui = settingsOpen() || devicesOpen() || customEditorOpen() || fileBrowserOpen() || bulkCoversOpen();
+    if (in_settings_ui || menu_open_) {
+        audio_.pauseGameMusic(true);
+        audio_.suppressMusic(in_settings_ui ? false : !game_music_missing_);
+        return;
+    }
+    audio_.pauseGameMusic(false);
 
     const auto* game = gameMusicCandidate();
     const auto key = game ? gameKey(*game) : std::string{};
@@ -177,9 +191,15 @@ void Launcher::tickGameMusic() {
         game_music_since_ = now;
         game_music_requested_ = false;
         game_music_missing_ = false;
-        audio_.suppressMusic(true);
     }
-    if (key.empty()) return;
+    if (key.empty()) {
+        // Non-game tile or screen (Library, Store, consoles, Downloads, Profile, Glance, Tarot…):
+        // fade in Launchme's theme once focus settles so quick scrolling past a tile stays smooth.
+        const bool settled = now - game_music_since_ >= std::chrono::milliseconds(350);
+        audio_.suppressMusic(!settled);
+        return;
+    }
+    audio_.suppressMusic(!game_music_missing_);
     if (game_music_requested_ || now - game_music_since_ < std::chrono::milliseconds(350)) return;
     game_music_requested_ = true;
 

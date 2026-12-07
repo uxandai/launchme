@@ -101,6 +101,82 @@ int LauncherUiTest::gameMusic(HWND window) {
     if (!app.game_music_key_.empty() || app.audio_.gameMusicPaused()) return 9126;
     app.desktop_mode_ = false;
 
+    // With a foreground window, Launchme's menu theme plays on non-game tiles (e.g. Library),
+    // inside Settings, and in full-screen overlays (Tarot/Profile), while staying suppressed on a
+    // focused game until confirmed missing.
+    {
+        const auto saved_fg = app.overlay_backend_.foreground;
+        app.overlay_backend_.foreground = [window] { return window; };
+        app.settings_.game_music = true;
+        app.runtime_started_ = true;
+        app.desktop_mode_ = false;
+        app.screen_ = ScreenMode::shelves;
+        app.menu_open_ = false;
+        app.tarot_.open = false;
+        app.profile_.open = false;
+
+        // 1. Non-game Library tile on startup (game_music_since_ is epoch): theme plays immediately.
+        Game lib_tile;
+        lib_tile.kind = GameKind::all;
+        lib_tile.name = L"Biblioteka";
+        app.cards_.clear();
+        app.cards_.push_back({lib_tile});
+        app.selected_ = 0;
+        app.game_music_key_.clear();
+        app.game_music_since_ = {};
+        app.game_music_missing_ = false;
+        app.audio_.suppressMusic(true);
+        if (app.gameMusicCandidate() != nullptr) return 9127;
+        app.tickGameMusic();
+        if (app.audio_.musicSuppressed()) return 9128;
+
+        // 2. Moving to a game suppresses Launchme's theme while game music takes over.
+        Game g;
+        g.kind = GameKind::steam;
+        g.source = GameSource::steam;
+        g.app_id = 367520;
+        g.name = L"Hollow Knight";
+        g.installed = true;
+        app.cards_.clear();
+        app.cards_.push_back({g});
+        app.tickGameMusic();
+        if (!app.audio_.musicSuppressed()) return 9129;
+
+        // 3. Opening Settings over a game pauses game music and lets Launchme's theme play.
+        app.openSettings();
+        app.tickGameMusic();
+        if (app.audio_.musicSuppressed() || !app.audio_.gameMusicPaused()) return 9130;
+        app.screen_ = ScreenMode::shelves;
+
+        // 4. Tarot / Profile over shelves suppress game music candidate and play Launchme's theme once settled.
+        app.screen_ = ScreenMode::shelves;
+        app.tarot_.open = true;
+        if (app.gameMusicCandidate() != nullptr) return 9131;
+        app.tickGameMusic();
+        app.game_music_since_ = std::chrono::steady_clock::now() - std::chrono::milliseconds(500);
+        app.tickGameMusic();
+        if (app.audio_.musicSuppressed()) return 9132;
+        app.tarot_.open = false;
+
+        // 5. Moving back from a game to the Library tile fades Launchme's theme in after 350 ms.
+        app.cards_.clear();
+        app.cards_.push_back({g});
+        app.tickGameMusic();
+        if (!app.audio_.musicSuppressed()) return 9133;
+        app.cards_.clear();
+        app.cards_.push_back({lib_tile});
+        app.tickGameMusic();
+        if (!app.audio_.musicSuppressed()) return 9134; // Brief settle prevents flicker when scrolling past.
+        app.game_music_since_ = std::chrono::steady_clock::now() - std::chrono::milliseconds(500);
+        app.tickGameMusic();
+        if (app.audio_.musicSuppressed()) return 9135;
+
+        app.overlay_backend_.foreground = saved_fg;
+        app.game_music_key_.clear();
+        app.game_music_requested_ = false;
+        app.game_music_missing_ = false;
+    }
+
     // Prefetching queues at most the 16 most recently played public games in recency order.
     {
         auto seen_mutex = std::make_shared<std::mutex>();

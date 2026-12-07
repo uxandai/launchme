@@ -4164,6 +4164,9 @@ constexpr Entry entries[] = {
     {L"Intro startowe emulacji", L"Emulation startup intro"},
     {L"Przy uruchomieniu gry z emulatora odtwarza wideo startowe konsoli z dźwiękiem na wierzchu, zamiast animacji Launchme. Pominięcie: Esc, Enter, Spacja lub A/B/X/Y.",
      L"Plays the console's startup video with audio on top when launching an emulated game instead of Launchme's animation. Skip: Esc, Enter, Space or A/B/X/Y."},
+    {L"Folder intr startowych emulacji", L"Emulation startup intros folder"},
+    {L"Wrzuć własne pliki .mp4 nazwane według konsoli (np. switch.mp4, ps2.mp4, wiiu.mp4). W folderze znajdziesz instrukcję HOW_TO_ADD_INTROS.txt.",
+     L"Drop your own .mp4 videos named by console (e.g. switch.mp4, ps2.mp4, wiiu.mp4). See HOW_TO_ADD_INTROS.txt inside the folder."},
     {L"Wyniki wyszukiwania", L"Search results"},
 };
 } // namespace

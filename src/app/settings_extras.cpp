@@ -5,6 +5,7 @@
 #include "../ui/quick_menu.hpp"
 #include "../artwork/artwork_sources.hpp"
 #include "../artwork/image_compact.hpp"
+#include "../library/emulation_intros.hpp"
 
 using namespace settings_ui;
 
@@ -252,6 +253,14 @@ bool Launcher::settingsExtraActivate(const Row& row) {
         return true;
     }
     if (row.id == Id::boot_video_preview) { previewBootVideo(); return true; }
+    if (row.id == Id::emulation_intros_folder) {
+        const auto folder = emulation_intros::ensureUserDirectoryWithGuide(userConfigDirectory());
+        if (execute_(hwnd_, GameAction{folder.wstring(), {}, {}, ActionKind::open_client}) <= 32)
+            showNotification(NotificationKind::error, tr(L"Nie można otworzyć folderu"), folder.wstring());
+        else
+            audio_.context();
+        return true;
+    }
     if (row.id == Id::screenshots_open) { openScreenshots(); return true; }
     if (row.id == Id::game_music_ytdlp) {
         if (!ytdlp_busy_) installGameMusicYtDlp(false);

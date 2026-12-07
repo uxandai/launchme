@@ -170,7 +170,7 @@ enum class Id { font, home_layout, ui_accent, accent, uninstalled, emulation, mu
                    transfer_status, playnite_source, playnite_find, playnite_option, playnite_apply,
                    // Interfejs → Start: startup video (SteamDeckRepo / disk), emulation console intro and exit animation.
                    boot_video_pick, boot_video_clear, boot_video_random, boot_video_fill, boot_video_preview,
-                   emulation_launch_intro,
+                   emulation_launch_intro, emulation_intros_folder,
                    exit_animation, exit_color,
                    // Interfejs → Tło i szkło / Media i dane → Okładki: non-4K background upscaler and 4K background downloads.
                    wallpaper_upscale, backgrounds_4k,

@@ -262,6 +262,9 @@ void Launcher::emulationSettingsRows() {
     add({Id::emulation_launch_intro, Control::toggle, tr(L"Intro startowe emulacji"),
         tr(L"Przy uruchomieniu gry z emulatora odtwarza wideo startowe konsoli z dźwiękiem na wierzchu, zamiast animacji Launchme. Pominięcie: Esc, Enter, Spacja lub A/B/X/Y."),
         {}, settings_.emulation_launch_intro});
+    add({Id::emulation_intros_folder, Control::action, tr(L"Folder intr startowych emulacji"),
+        tr(L"Wrzuć własne pliki .mp4 nazwane według konsoli (np. switch.mp4, ps2.mp4, wiiu.mp4). W folderze znajdziesz instrukcję HOW_TO_ADD_INTROS.txt."),
+        tr(L"Otwórz folder")});
     {
         if (!bios_scanned_ && !bios_scanning_ && runtime_started_) refreshBiosIndex();
         size_t systems_ready = 0, systems_total = 0;

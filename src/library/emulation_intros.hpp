@@ -8,8 +8,10 @@
 #include <array>
 #include <cwctype>
 #include <filesystem>
+#include <fstream>
 #include <string>
 #include <string_view>
+#include <system_error>
 #include <vector>
 
 // Console startup intro videos for emulated games (e.g. switch.mp4, ps2.mp4, gamecube.mp4).
@@ -101,7 +103,7 @@ struct LeadColor {
     bool light = false;
 };
 
-// Opening backdrop tone for each console intro so the 3 s lead-in curtain fades smoothly to black
+// Opening backdrop tone for each console intro so the 2 s lead-in curtain fades smoothly to black
 // (dark intros like GameCube, PS1/2/3, Switch, Xbox) or to light/white (Wii, Wii U, Dreamcast…).
 inline LeadColor leadInColor(std::wstring_view slug) {
     if (slug == L"wii") return {0.851f, 0.851f, 0.851f, true};
@@ -109,6 +111,67 @@ inline LeadColor leadInColor(std::wstring_view slug) {
     if (slug == L"dreamcast" || slug == L"gba" || slug == L"nds" || slug == L"3ds")
         return {0.96f, 0.96f, 0.96f, true};
     return {0.0f, 0.0f, 0.0f, false};
+}
+
+inline std::filesystem::path userDirectory(const std::filesystem::path& config_dir) {
+    return config_dir / L"emulation" / L"intros";
+}
+
+inline constexpr std::string_view guide_filename = "HOW_TO_ADD_INTROS.txt";
+
+inline std::string_view guideText() {
+    return
+        "Launchme - Console Startup Intros for Emulated Games\n"
+        "====================================================\n"
+        "\n"
+        "Launchme does not bundle copyrighted console startup videos.\n"
+        "To play a console intro when launching an emulated game, drop your own\n"
+        "video files directly into this folder.\n"
+        "\n"
+        "Recommended format\n"
+        "------------------\n"
+        "  - .mp4 (H.264 video + AAC stereo audio, 1080p)\n"
+        "  - Other supported extensions: .webm, .mkv, .mov, .m4v, .wmv\n"
+        "\n"
+        "File names (by console slug)\n"
+        "----------------------------\n"
+        "  Nintendo Switch        -> switch.mp4\n"
+        "  Nintendo Switch 2      -> switch2.mp4      (aliases: switch_2.mp4)\n"
+        "  Nintendo Wii           -> wii.mp4\n"
+        "  Nintendo Wii U         -> wiiu.mp4         (aliases: wii_u.mp4)\n"
+        "  Nintendo GameCube      -> gamecube.mp4     (aliases: gc.mp4)\n"
+        "  PlayStation (PS1)      -> ps1.mp4          (aliases: psx.mp4)\n"
+        "  PlayStation 2          -> ps2.mp4\n"
+        "  PlayStation 3          -> ps3.mp4\n"
+        "  PlayStation 4 / PSP    -> ps4.mp4, psp.mp4, psvita.mp4\n"
+        "  Xbox / Xbox 360        -> xbox.mp4, xbox360.mp4 (aliases: xbox_360.mp4)\n"
+        "  Other systems          -> <slug>.mp4 (e.g. n64.mp4, snes.mp4, nes.mp4,\n"
+        "                            gba.mp4, nds.mp4, 3ds.mp4, dreamcast.mp4,\n"
+        "                            saturn.mp4, megadrive.mp4)\n"
+        "\n"
+        "How playback works\n"
+        "------------------\n"
+        "  - Toggle in Settings -> Interface / Emulation -> \"Emulation startup intro\".\n"
+        "  - When you launch an emulated game, Launchme fades the screen over 2 seconds\n"
+        "    (to light for bright intros like Wii / Wii U / Dreamcast, or to black for\n"
+        "    dark intros) and plays the matching video on top while the emulator starts.\n"
+        "  - Press Esc, Enter, Space, or gamepad A / B / X / Y to skip at any time.\n";
+}
+
+// Creates <config_dir>/emulation/intros and writes HOW_TO_ADD_INTROS.txt if it is missing.
+inline std::filesystem::path ensureUserDirectoryWithGuide(const std::filesystem::path& config_dir) {
+    const auto dir = userDirectory(config_dir);
+    std::error_code ec;
+    std::filesystem::create_directories(dir, ec);
+    const auto guide = dir / guide_filename;
+    if (!file_io::isFile(guide)) {
+        std::ofstream out(guide, std::ios::binary | std::ios::trunc);
+        if (out) {
+            const auto text = guideText();
+            out.write(text.data(), static_cast<std::streamsize>(text.size()));
+        }
+    }
+    return dir;
 }
 
 } // namespace emulation_intros

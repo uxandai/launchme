@@ -641,6 +641,8 @@ private:
     void focusPlayedGame(const std::string& key);
     void trackSession(const std::string& key, const Game& game, std::vector<GameProcess> processes, std::shared_ptr<void> job = {});
     Game trackedGame(const std::string& key) const;
+    std::shared_ptr<void> trackedJob(const std::string& key) const;
+    std::vector<GameProcess> sessionProcesses(const std::string& key, const Game& game) const;
     bool freezeGame(const std::string& key, bool notify);
     void freezeOthers(const std::string& except);
     void resumeGame(const Game& game);

@@ -201,11 +201,32 @@ Game Launcher::trackedGame(const std::string& key) const {
     return found == game_activity_jobs_->active.end() ? Game{} : found->second.game;
 }
 
+std::shared_ptr<void> Launcher::trackedJob(const std::string& key) const {
+    std::lock_guard lock(game_activity_jobs_->mutex);
+    const auto found = game_activity_jobs_->active.find(key);
+    return found == game_activity_jobs_->active.end() ? std::shared_ptr<void>{} : found->second.job;
+}
+
+std::vector<GameProcess> Launcher::sessionProcesses(const std::string& key, const Game& game) const {
+    auto processes = quick_resume_.find(game);
+    // Include processes inside the launch job tree so games started via .lnk shortcuts,
+    // scripts, or external launchers (whose child .exe differs from the shortcut/wrapper path)
+    // can be closed, switched to, and suspended reliably.
+    if (const auto job = trackedJob(key)) {
+        for (const auto& proc : launchJobProcesses(job)) {
+            const bool dup = std::any_of(processes.begin(), processes.end(),
+                                         [&](const GameProcess& p) { return p.pid == proc.pid; });
+            if (!dup) processes.push_back(proc);
+        }
+    }
+    return processes;
+}
+
 bool Launcher::freezeGame(const std::string& key, bool notify) {
     const auto session = game_sessions_.find(key);
     if (session == game_sessions_.end() || session->second.frozen() || !session->second.running()) return false;
     const auto game = trackedGame(key);
-    auto processes = quick_resume_.find(game);
+    auto processes = sessionProcesses(key, game);
     const auto fail = [&](const wchar_t* title, const wchar_t* reason) {
         if (notify) showNotification(NotificationKind::error, title, reason);
         return false;
@@ -224,7 +245,7 @@ bool Launcher::freezeGame(const std::string& key, bool notify) {
     session->second.freeze(processes);
     trackSession(key, game, processes);
     // A process started between the scan and the suspension would keep running.
-    auto late = quick_resume_.find(game);
+    auto late = sessionProcesses(key, game);
     std::erase_if(late, [&](const GameProcess& process) { return std::find(processes.begin(), processes.end(), process) != processes.end(); });
     if (!late.empty()) {
         pending.processes = processes;
@@ -288,10 +309,12 @@ void Launcher::closeGame(const Game& game) {
     const bool frozen = session->second.frozen();
     auto tracked = trackedGame(key);
     if (!observable(tracked)) tracked = game;
-    const auto processes = frozen ? session->second.frozenProcesses() : quick_resume_.find(tracked);
+    const auto processes = frozen ? session->second.frozenProcesses() : sessionProcesses(key, tracked);
     if (processes.empty() && aurelia && !frozen) { aureliaStop(game); return; }
     if (processes.empty()) {
-        if (!frozen && quick_resume_.protected_alive(tracked)) {
+        const auto job = trackedJob(key);
+        const bool job_alive = job && readLaunchJob(job) == GameActivity::running;
+        if (!frozen && (quick_resume_.protected_alive(tracked) || job_alive)) {
             showNotification(NotificationKind::error, tr(L"Nie można zamknąć gry"), tr(L"Brak dostępu: gra działa jako administrator lub z ochroną anti-cheat"));
             return;
         }
@@ -349,8 +372,9 @@ bool Launcher::switchToGame(const Game& game) {
     }
     auto tracked = trackedGame(key);
     if (!observable(tracked)) tracked = game;
-    const auto processes = quick_resume_.find(tracked);
-    if (processes.empty() && !quick_resume_.protected_alive(tracked)) {
+    const auto processes = sessionProcesses(key, tracked);
+    const auto job = trackedJob(key);
+    if (processes.empty() && !quick_resume_.protected_alive(tracked) && !(job && readLaunchJob(job) == GameActivity::running)) {
         // Stale session with no live process: clear it so Play launches the game instead of doing nothing.
         diagnostics::log("info", "Play cleared stale game session (no process found): " + text_encoding::utf8Lenient(tracked.name.empty() ? game.name : tracked.name));
         game_sessions_.erase(session);

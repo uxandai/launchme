@@ -119,6 +119,24 @@ int main() {
         emulation_intros::leadInColor(L"xbox").light)
         return 35;
 
+    // 7. ensureUserDirectoryWithGuide creates <config>/emulation/intros + HOW_TO_ADD_INTROS.txt without overwriting user edits.
+    {
+        const auto intros_dir = emulation_intros::ensureUserDirectoryWithGuide(root / L"cfg");
+        if (intros_dir != emulation_intros::userDirectory(root / L"cfg")) return 40;
+        const auto guide_path = intros_dir / emulation_intros::guide_filename;
+        const auto text = file_io::readText(guide_path, 65536);
+        if (text.find("switch.mp4") == std::string::npos || text.find("wiiu.mp4") == std::string::npos ||
+            text.find("ps2.mp4") == std::string::npos || text.find("gamecube.mp4") == std::string::npos ||
+            text.find("xbox.mp4") == std::string::npos)
+            return 41;
+        {
+            std::ofstream custom(guide_path, std::ios::binary | std::ios::trunc);
+            custom << "custom-user-note";
+        }
+        emulation_intros::ensureUserDirectoryWithGuide(root / L"cfg");
+        if (file_io::readText(guide_path, 4096) != "custom-user-note") return 42;
+    }
+
     std::filesystem::remove_all(root, ec);
     return 0;
 }
