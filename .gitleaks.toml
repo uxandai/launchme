@@ -1,0 +1,15 @@
+title = "launchme gitleaks config"
+
+[extend]
+useDefault = true
+
+[allowlist]
+description = "Synthetic test fixtures, vendored/generated build output, and local-only folders"
+paths = [
+    '''^tests/''',
+    '''^build/''',
+    '''^local/''',
+    '''^_website/''',
+    '''^_llm_docs/''',
+    '''^\.opencode/''',
+]
