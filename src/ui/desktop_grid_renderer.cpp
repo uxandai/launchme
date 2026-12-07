@@ -34,8 +34,8 @@ void Renderer::drawDesktopHeader(const Layout& layout, const View& view) {
     // Sort, the installed filter and the poster size.
     const auto sort = layout.sortButton();
     const float sort_hover = smoothHover(0xD101, view.hover.target == Target::sort || (view.menu && view.menu->kind == Menu::Kind::sort));
-    desktopFill(sort, 8, gray(1, 0.04f + 0.045f * sort_hover));
-    desktopStroke(sort, 8, gray(1, 0.085f + 0.065f * sort_hover));
+    desktopFill(sort, 8, gray(1, 0.045f + 0.045f * sort_hover));
+    desktopSpecularRim(sort, 8, 0.58f + 0.40f * sort_hover);
     const float sy = (sort.top + sort.bottom) * 0.5f;
     desktopGlyph(glyph::sort, sort.left + 16, sy, 13, gray(0.72f + 0.16f * sort_hover));
     textLine(view.sort_label, sort.left + 32, sy, sort.right - sort.left - 56, desktop_font_.Get(), gray(0.9f + 0.07f * sort_hover));
@@ -44,8 +44,8 @@ void Renderer::drawDesktopHeader(const Layout& layout, const View& view) {
         // The cells' shape: posters, squares or landscape (a menu).
         const auto shape = layout.viewButton();
         const float vh = smoothHover(0xD102, view.hover.target == Target::view_mode || (view.menu && view.menu->kind == Menu::Kind::view));
-        desktopFill(shape, 8, gray(1, 0.04f + 0.045f * vh));
-        desktopStroke(shape, 8, gray(1, 0.085f + 0.065f * vh));
+        desktopFill(shape, 8, gray(1, 0.045f + 0.045f * vh));
+        desktopSpecularRim(shape, 8, 0.58f + 0.40f * vh);
         const float vy = (shape.top + shape.bottom) * 0.5f, vx = shape.left + 16;
         if (view.cell_view == 3) { // The list: three lines, each with its dot.
             for (int line = -1; line <= 1; ++line) {
@@ -68,7 +68,7 @@ void Renderer::drawDesktopHeader(const Layout& layout, const View& view) {
     const auto chip = layout.installedChip();
     const float chip_hover = smoothHover(0xD103, view.hover.target == Target::filters || (view.menu && view.menu->kind == Menu::Kind::filters));
     if (view.filter_count) { desktopFill(chip, 8, uiAccent(0.16f + 0.06f * chip_hover)); desktopStroke(chip, 8, uiAccent(0.75f + 0.18f * chip_hover)); }
-    else { desktopFill(chip, 8, gray(1, 0.04f + 0.045f * chip_hover)); desktopStroke(chip, 8, gray(1, 0.085f + 0.065f * chip_hover)); }
+    else { desktopFill(chip, 8, gray(1, 0.045f + 0.045f * chip_hover)); desktopSpecularRim(chip, 8, 0.58f + 0.40f * chip_hover); }
     const float cy = (chip.top + chip.bottom) * 0.5f;
     desktopGlyph(glyph::filter, chip.left + 16, cy, 12, view.filter_count ? uiAccent() : gray(0.72f + 0.16f * chip_hover));
     float label_right = chip.right - 24;
@@ -232,8 +232,14 @@ void Renderer::drawDesktopContinueText(const View& view, size_t index, Rect card
     if (eased <= 0.01f) return;
     const bool on_play = view.hover == Hit{Target::card_play, static_cast<int>(index)};
     const float cx = (play.left + play.right) * 0.5f, cy = (play.top + play.bottom) * 0.5f, radius = (play.right - play.left) * 0.5f * (0.6f + 0.4f * eased);
-    brush(on_play ? uiAccent(eased * alpha) : gray(0, 0.62f * eased * alpha));
+    if (on_play) {
+        brush(uiAccent(0.28f * eased * alpha));
+        target_->FillEllipse(D2D1::Ellipse(D2D1::Point2F(cx, cy), radius + 4.0f, radius + 4.0f), solid_.Get());
+    }
+    brush(on_play ? uiAccent(eased * alpha) : gray(0.05f, 0.64f * eased * alpha));
     target_->FillEllipse(D2D1::Ellipse(D2D1::Point2F(cx, cy), radius, radius), solid_.Get());
+    brush(gray(1, (on_play ? 0.34f : 0.24f) * eased * alpha));
+    target_->DrawEllipse(D2D1::Ellipse(D2D1::Point2F(cx, cy), radius - 0.5f, radius - 0.5f), solid_.Get(), 1.0f);
     const auto accent = uiAccent();
     const bool light = 0.2126f * accent.r + 0.7152f * accent.g + 0.0722f * accent.b > 0.6f;
     desktopGlyph(tile.installed ? glyph::play : glyph::download, cx + (tile.installed ? 1.0f : 0.0f), cy, 15 * (0.6f + 0.4f * eased),
@@ -416,6 +422,20 @@ void Renderer::drawDesktopPoster(const Layout& layout, const View& view, size_t 
     // Marked for a group action: a tint over the poster and its check (top left), not the
     // selection's ring, so marked, selected and keyboard focus stay three different things.
     if (marked && !selected) { const auto tint = uiAccent(); fill(rgb(tint.r, tint.g, tint.b, 0.16f * alpha)); }
+    if (hover > 0.01f) {
+        // Subtle top-left glass sheen on hover so lifted posters feel dimensional.
+        ComPtr<ID2D1GradientStopCollection> stops;
+        ComPtr<ID2D1LinearGradientBrush> sheen;
+        const D2D1_GRADIENT_STOP grad[] = {
+            {0.0f, gray(1, 0.14f * hover * alpha)},
+            {0.45f, gray(1, 0.0f)},
+        };
+        if (SUCCEEDED(target_->CreateGradientStopCollection(grad, 2, stops.GetAddressOf())) &&
+            SUCCEEDED(target_->CreateLinearGradientBrush(
+                D2D1::LinearGradientBrushProperties(D2D1::Point2F(0, 0), D2D1::Point2F(local.right * 0.4f, local.bottom * 0.55f)),
+                stops.Get(), sheen.GetAddressOf())))
+            target_->FillGeometry(shape, sheen.Get());
+    }
     {
         brush(gray(1, (0.07f + 0.16f * hover) * alpha));
         if (shaped->outline) realizer_->DrawGeometryRealization(shaped->outline.Get(), solid_.Get());

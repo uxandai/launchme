@@ -93,7 +93,9 @@ void Renderer::drawDesktopSheetFrame(const Sheet& sheet, const SheetView& view, 
         beginScreenForeground();
         const auto p = sheet.panel();
         const auto h = sheet.header();
-        brush(gray(1, 0.06f));
+        desktopCornerGlow(p, 0, 0.80f);
+        const auto& border = desktop_theme::current().border;
+        brush(rgb(border.r, border.g, border.b, 0.09f));
         target_->FillRectangle(D2D1::RectF(p.left, h.bottom - 1, p.right, h.bottom), solid_.Get());
         float title_left = p.left + 24;
         if (back) {
@@ -128,8 +130,7 @@ void Renderer::drawDesktopSheetFrame(const Sheet& sheet, const SheetView& view, 
     beginScreenForeground(); // The backdrop and bar stay; the sheet enters with the screen transition.
     const auto p = sheet.panel();
     desktopShadow(p, 14, 1.5f);
-    desktopFill(p, 14, panel_bg);
-    desktopStroke(p, 14, gray(1, 0.09f));
+    desktopGlassPanel(p, 14, panel_bg, 22.0f, 0.95f);
     const auto h = sheet.header();
     brush(gray(1, 0.06f));
     target_->FillRectangle(D2D1::RectF(p.left + 1, h.bottom - 1, p.right - 1, h.bottom), solid_.Get());
@@ -170,7 +171,7 @@ void Renderer::desktopSwitch(Rect r, float on, bool locked, float hover) {
 void Renderer::desktopField(Rect r, const std::wstring& value, wchar_t glyph, float hover, bool open, uint32_t swatch, bool has_swatch) {
     desktopFill(r, 8, gray(1, 0.045f + 0.03f * hover));
     if (open) desktopStroke(inflate(r, 1), 9, uiAccent(0.9f), 1.5f);
-    else desktopStroke(r, 8, gray(1, 0.1f + 0.06f * hover));
+    else desktopSpecularRim(r, 8, 0.58f + 0.35f * hover);
     float left = r.left + 12;
     if (has_swatch) {
         brush(swatch ? hex(swatch) : gray(0.5f));
@@ -225,7 +226,9 @@ void Renderer::drawDesktopSettings() {
         const int hi = std::min(max_cat, lo + 1);
         const float ay = std::lerp(L.navTop(lo), L.navTop(hi), nav - static_cast<float>(lo));
         const Rect active_rect{p.left + 12, ay, L.navRight() - 12, ay + settings_sheet::nav_row};
-        desktopFill(active_rect, 8, gray(1, 0.085f));
+        desktopFill(active_rect, 8, uiAccent(0.11f));
+        desktopFill(active_rect, 8, gray(1, 0.045f));
+        desktopSpecularRim(active_rect, 8, 0.55f);
         desktopFill({active_rect.left, active_rect.top + 9, active_rect.left + 3, active_rect.bottom - 9}, 1.5f, uiAccent(0.95f));
     }
     for (int i = 0; i < static_cast<int>(settings_ui::categories.size()); ++i) {
@@ -269,7 +272,8 @@ void Renderer::drawDesktopSettings() {
         const Rect group{L.row(i, s).left, L.row(i, s).top, L.row(i, s).right, L.row(end, s).bottom};
         if (group.bottom < top - 40 || group.top > bottom) { i = end; continue; }
         desktopFill(group, 12, gray(1, 0.032f));
-        desktopStroke(group, 12, gray(1, 0.065f));
+        desktopCornerGlow(group, 12, 0.42f);
+        desktopSpecularRim(group, 12, 0.62f);
         i = end;
     }
     for (int i = 0; i < static_cast<int>(rows.size()) && i < L.count(); ++i) {
@@ -308,7 +312,7 @@ void Renderer::drawDesktopSettings() {
                 desktopStroke(focus_box, 9, uiAccent(context_->settings_hold), 1.0f + 1.5f * context_->settings_hold);
         } else {
             desktopFill(r, 12, gray(1, fold ? 0.058f + 0.025f * row_hv : 0.032f + (tall ? 0.0f : 0.022f * row_hv)));
-            desktopStroke(r, 12, gray(1, fold ? 0.075f + 0.05f * row_hv : 0.065f + (tall ? 0.0f : 0.04f * row_hv)));
+            desktopSpecularRim(r, 12, fold ? 0.68f + 0.30f * row_hv : 0.56f + (tall ? 0.0f : 0.30f * row_hv));
             if (selected && view.keyboard && !picking && !badge_focused && item.control != Control::avatar) desktopFocusRing(r, 12);
             if (selected && state.editing && item.control == Control::slider) desktopStroke(r, 12, uiAccent(0.8f), 1.5f);
             if (item.lifted) { // Being moved: a soft glow, then the accent frame.
@@ -437,6 +441,27 @@ void Renderer::drawDesktopSettings() {
         }
         case Control::choice: case Control::secret: case Control::text: {
             const auto f = L.field(i, s);
+            const float fhv = std::max(hovered(Kind::field), hover_row ? 0.5f : 0.0f);
+            if (item.id == settings_ui::Id::desktop_theme && item.choice >= 0 && item.choice < desktop_theme::count) {
+                desktopFill(f, 8, gray(1, 0.045f + 0.03f * fhv));
+                if (selected && picking) desktopStroke(inflate(f, 1), 9, uiAccent(0.9f), 1.5f);
+                else desktopSpecularRim(f, 8, 0.58f + 0.35f * fhv);
+                const auto preview = desktop_theme::make(item.choice);
+                const float fcy = middle(f);
+                const D2D1_COLOR_F swatches[3] = {preview.app, preview.card, preview.glow};
+                float fx = f.left + 12;
+                for (int s_i = 0; s_i < 3; ++s_i) {
+                    const float sx = fx + 4.5f + static_cast<float>(s_i) * 8.0f;
+                    brush(swatches[s_i]);
+                    target_->FillEllipse(D2D1::Ellipse(D2D1::Point2F(sx, fcy), 4.5f, 4.5f), solid_.Get());
+                    brush(gray(1, 0.25f));
+                    target_->DrawEllipse(D2D1::Ellipse(D2D1::Point2F(sx, fcy), 4.5f, 4.5f), solid_.Get(), 0.8f);
+                }
+                fx += 30;
+                textLine(item.value, fx, fcy, f.right - fx - 30, desktop_font_.Get(), gray(0.93f));
+                desktopGlyph(glyph::chevron_down, f.right - 16, fcy + 1.0f, 9.0f, gray(0.65f));
+                break;
+            }
             // Colour rows show their colour ("Z okładki" has none of its own).
             const bool color_row = (item.id == settings_ui::Id::accent && item.choice != 0) || item.id == settings_ui::Id::ui_accent ||
                                    item.id == settings_ui::Id::button_color || item.id == settings_ui::Id::desktop_accent ||
@@ -445,7 +470,7 @@ void Renderer::drawDesktopSettings() {
                               item.choices[static_cast<size_t>(item.choice)].color : 0;
             if ((item.id == settings_ui::Id::button_color || item.id == settings_ui::Id::desktop_button) && !swatch) swatch = ui_accent_;
             desktopField(f, item.value, item.control == Control::choice ? glyph::chevron_down : glyph::edit,
-                         std::max(hovered(Kind::field), hover_row ? 0.5f : 0.0f), selected && picking, swatch ? swatch : 0x010101u, color_row);
+                         fhv, selected && picking, swatch ? swatch : 0x010101u, color_row);
             break;
         }
         case Control::action: {
@@ -646,17 +671,29 @@ void Renderer::drawDesktopSettings() {
                             static_cast<int>(item.tiles.size()), state.tile);
         const auto d = L.dropdown(anchor, count);
         desktopShadow(d, 10, 1);
-        desktopFill(d, 10, popup_bg);
-        desktopStroke(d, 10, gray(1, 0.1f));
+        desktopGlassPanel(d, 10, popup_bg, 18.0f, 0.90f);
         const int first = L_t::firstChoice(count, state.choice);
+        const bool is_theme_list = item.id == settings_ui::Id::desktop_theme;
         for (int slot = 0; slot < std::min(count - first, settings_sheet::dropdown_visible); ++slot) {
             const int index = first + slot;
             const auto& choice = list[static_cast<size_t>(index)];
             const auto r = L.dropdownItem(d, slot);
-            if (index == state.choice) desktopFill(r, 6, gray(1, 0.08f));
+            if (index == state.choice) desktopFill(r, 6, gray(1, 0.085f));
             float x = r.left + 32;
             if (index == picked) desktopGlyph(glyph::check, r.left + 15, middle(r), 11, uiAccent());
-            if (choice.color || choice.custom) {
+            if (is_theme_list && index >= 0 && index < desktop_theme::count) {
+                const auto preview = desktop_theme::make(index);
+                const float cy = middle(r);
+                const D2D1_COLOR_F swatches[3] = {preview.app, preview.card, preview.glow};
+                for (int s_i = 0; s_i < 3; ++s_i) {
+                    const float sx = x + 4.0f + static_cast<float>(s_i) * 8.0f;
+                    brush(swatches[s_i]);
+                    target_->FillEllipse(D2D1::Ellipse(D2D1::Point2F(sx, cy), 4.5f, 4.5f), solid_.Get());
+                    brush(gray(1, 0.25f));
+                    target_->DrawEllipse(D2D1::Ellipse(D2D1::Point2F(sx, cy), 4.5f, 4.5f), solid_.Get(), 0.8f);
+                }
+                x += 30;
+            } else if (choice.color || choice.custom) {
                 brush(choice.custom ? gray(0.4f) : hex(choice.color));
                 target_->FillEllipse(D2D1::Ellipse(D2D1::Point2F(x + 6, middle(r)), 6, 6), solid_.Get());
                 x += 20;
@@ -676,8 +713,7 @@ void Renderer::drawDesktopSettings() {
         desktopFill(p, 14, gray(0, 0.45f));
         const auto d = L.secretDialog();
         desktopShadow(d, 12, 1.2f);
-        desktopFill(d, 12, popup_bg);
-        desktopStroke(d, 12, gray(1, 0.1f));
+        desktopGlassPanel(d, 12, popup_bg, 20.0f, 0.95f);
         textLine(item.title, d.left + 24, d.top + 34, d.right - d.left - 48, desktop_title_font_.Get(), palette::text());
         textLine(item.control == Control::secret ? tr(L"Wklej klucz (Ctrl+V) albo wpisz go. Enter zapisuje.") : tr(L"Enter zapisuje, Esc anuluje."),
                  d.left + 24, d.top + 62, d.right - d.left - 48, desktop_small_font_.Get(), palette::muted());
@@ -708,8 +744,7 @@ void Renderer::drawDesktopSettings() {
         desktopFill(p, 14, gray(0, 0.45f));
         const auto d = L.colorDialog();
         desktopShadow(d, 12, 1.2f);
-        desktopFill(d, 12, popup_bg);
-        desktopStroke(d, 12, gray(1, 0.1f));
+        desktopGlassPanel(d, 12, popup_bg, 20.0f, 0.95f);
         textLine(editor->title, d.left + 24, d.top + 34, d.right - d.left - 48, desktop_title_font_.Get(), palette::text());
         const uint32_t current = editor->rgb();
         const auto sw = L.colorSwatch();

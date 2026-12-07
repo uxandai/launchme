@@ -120,8 +120,7 @@ void Renderer::drawDesktopDownloadsPage() {
         const SheetHit hit{Kind::row, static_cast<int>(i)};
         const float hover = smoothHover(0xD510u + static_cast<uint64_t>(i), view.hover == hit);
         if (r.bottom > h.bottom && r.top < p.bottom) desktopHot(hit, r); // Before its button: the button stays on top.
-        desktopFill(r, 10, gray(1, 0.032f + 0.028f * hover));
-        desktopStroke(r, 10, gray(1, 0.065f + 0.06f * hover));
+        desktopCard(r, 10, hover, 0.55f);
         // The game's cover (the cards of this screen hold its games).
         const Rect cover{r.left + 12, r.top + 10, r.left + 12 + (r.bottom - r.top - 20), r.bottom - 10};
         desktopFill(cover, 8, rgb(0.12f, 0.13f, 0.15f));
@@ -215,7 +214,9 @@ void Renderer::drawDesktopGlance() {
         const float t = nav - static_cast<float>(i0);
         const Rect pill{std::lerp(tab_rects[i0].left, tab_rects[i1].left, t), ty,
                         std::lerp(tab_rects[i0].right, tab_rects[i1].right, t), ty + 34};
-        desktopFill(pill, 17, gray(1, 0.1f));
+        desktopFill(pill, 17, uiAccent(0.14f));
+        desktopFill(pill, 17, gray(1, 0.05f));
+        desktopSpecularRim(pill, 17, 0.55f);
     }
     for (int tab = 0; tab < glance::section_count; ++tab) {
         const int section = glance_ui::sectionAt(tab);
@@ -359,7 +360,11 @@ void Renderer::drawDesktopStoreChrome(const desktop_ui::Sheet& sheet, const desk
             const Rect r{tx, ty, tx + w, ty + 34};
             const SheetHit hit{Kind::nav, static_cast<int>(i)};
             const float hv = hovered(hit);
-            if (active) desktopFill(r, 17, gray(1, 0.1f));
+            if (active) {
+                desktopFill(r, 17, uiAccent(0.14f));
+                desktopFill(r, 17, gray(1, 0.05f));
+                desktopSpecularRim(r, 17, 0.55f);
+            }
             else if (hv > 0.005f) desktopFill(r, 17, gray(1, 0.055f * hv));
             textLine(label, r.left + 14, middle(r), r.right - r.left - 28, active ? desktop_strong_font_.Get() : desktop_font_.Get(),
                      active ? palette::text() : gray(0.72f + 0.22f * hv));

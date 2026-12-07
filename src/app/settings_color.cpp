@@ -31,7 +31,7 @@ void Launcher::openColorEditor(const Row& row) {
 void Launcher::applyAccentColors() {
     if (desktop_mode_) {
         renderer_.setUiAccent(settings_.desktop_accent_rgb);
-        renderer_.setButtonTheme(settings_.desktop_button_rgb ? settings_.desktop_button_rgb : settings_.desktop_accent_rgb, settings_.button_idle);
+        renderer_.setButtonTheme(settings_.desktop_accent_rgb, settings_.button_idle);
         renderer_.setExitColor(settings_.exit_color_rgb ? settings_.exit_color_rgb : settings_.desktop_accent_rgb);
     } else {
         renderer_.setUiAccent(settings_.ui_accent_rgb);
@@ -42,7 +42,7 @@ void Launcher::applyAccentColors() {
 
 void Launcher::colorEditorPreview() {
     const uint32_t rgb = color_editor_.rgb() ? color_editor_.rgb() : 0x010101; // 0 means "from the cover".
-    if (color_editor_.target == Id::desktop_accent) renderer_.setUiAccent(rgb);
+    if (color_editor_.target == Id::desktop_accent) { renderer_.setUiAccent(rgb); renderer_.setButtonTheme(rgb, settings_.button_idle); }
     else if (color_editor_.target == Id::desktop_button) renderer_.setButtonTheme(rgb, settings_.button_idle);
     else if (color_editor_.target == Id::ui_accent) renderer_.setUiAccent(rgb);
     else if (color_editor_.target == Id::button_color) renderer_.setButtonTheme(rgb, settings_.button_idle);

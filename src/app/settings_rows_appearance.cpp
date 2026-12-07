@@ -52,10 +52,8 @@ void Launcher::settingsAppearanceRows() {
     const auto desktopRows = [&] {
         choiceRow(Id::desktop_theme, tr(L"Motyw okna"), tr(L"Ciemna paleta tła, paneli i menu."),
                   desktop_themes, settings_.desktop_theme);
-        accentRow(Id::desktop_accent, tr(L"Kolor akcentu"), tr(L"Przełączniki, zaznaczenia i paski postępu."),
+        accentRow(Id::desktop_accent, tr(L"Kolor akcentu"), tr(L"Przyciski, przełączniki, zaznaczenia i paski postępu."),
                   settings_.desktop_accent_rgb, desktop_accents, desktop_accent_names);
-        accentRow(Id::desktop_button, tr(L"Kolor przycisku Graj"), tr(L"Kolor głównych przycisków akcji."),
-                  settings_.desktop_button_rgb, desktop_buttons, desktop_button_names);
         add({Id::desktop_poster_glow, Control::toggle, tr(L"Kolorowy obrys i poświata"),
             tr(L"Obrys w kolorze akcentu i rozmyta poświata okładki."), {},
             settings_.desktop_poster_glow});

@@ -203,7 +203,10 @@ int LauncherUiTest::psfive(HWND window) {
     if (app.screen_ != ScreenMode::shelves || app.selected_ != 2) return 4923;
     app.settings_.accept_action = AppSettings::AcceptAction::launch;
     app.accept();
+    if (!app.pending_launch_ || app.pending_game_.app_id != picked_game || app.screen_ != ScreenMode::shelves) return 4910;
+    app.pending_launch_ = false; app.launch_progress_ = 0;
     app.settings_.accept_action = AppSettings::AcceptAction::details;
+    app.changeCategory(1); // Down moves focus to "Graj" / "…".
     if (app.psfive_action_ != 0 || app.pending_launch_ || app.screen_ != ScreenMode::shelves) return 4910;
     settle();
     if (app.cards_[2].emphasis > 0.01f || std::abs(app.cards_[2].size - layout::focus_tile) > 1 || !app.psfive_action_glide_.valid) return 4911;
@@ -442,7 +445,7 @@ int LauncherUiTest::psfive(HWND window) {
     if (!app.menu_open_ || app.libraryMenuAnchor()) return 4927;
     app.dismissMenu();
     // Another tile takes the focus back from the buttons.
-    app.accept(); app.wheel(1, -1);
+    app.changeCategory(1); app.wheel(1, -1);
     if (app.psfive_action_ != -1 || app.selected_ != 3) return 4928;
     // The last tile is the library: no buttons, Down to the quick bar, Enter opens it at once.
     app.focusCard(app.cards_.size() - 1); settle();
@@ -478,9 +481,11 @@ int LauncherUiTest::psfive(HWND window) {
     if (!app.psfiveActive() || app.category_ != action_category || app.selected_ != app.cards_.size() - 1) return 4959;
     app.back();
     if (app.category_ != 0 || app.cards_.back().game.kind != GameKind::all) return 4960;
-    // Mouse: a click on a tile focuses it and goes down to "Graj" (the hub rises); "…" opens the
-    // menu, "Graj" starts the game.
+    // Mouse: with "Szczegóły", a click on a tile focuses it and goes down to "Graj" (the hub rises);
+    // "…" opens the menu, "Graj" starts the game. With "Uruchom / instaluj", clicking a focused tile
+    // launches it immediately.
     settle();
+    app.settings_.accept_action = AppSettings::AcceptAction::details;
     app.mouse_transition_until_ = 0;
     const auto clickAt = [&](float x, float y, bool double_click = false) { app.click(x * view.scale, y * view.scale, double_click); };
     const auto clickCard = [&](size_t index) { const auto& card = app.cards_[index]; clickAt(card.x + card.width() * 0.5f, card.y + card.size * 0.5f); };

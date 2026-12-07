@@ -325,6 +325,7 @@
     std::string game_music_key_;
     std::chrono::steady_clock::time_point game_music_since_{};
     bool game_music_requested_ = false;
+    bool game_music_missing_ = false; // Confirmed no audio for game_music_key_: allow menu theme fallback.
     bool ytdlp_busy_ = false;
     std::shared_ptr<std::atomic_uint64_t> game_music_generation_ = std::make_shared<std::atomic_uint64_t>(0);
     std::shared_ptr<std::atomic_uint64_t> game_music_prefetch_generation_ = std::make_shared<std::atomic_uint64_t>(0);

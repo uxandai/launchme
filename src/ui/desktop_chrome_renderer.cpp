@@ -15,9 +15,12 @@ using namespace desktop_draw;
 
 void Renderer::drawDesktopTitlebar(const Layout& layout, const View& view) {
     const float ink_alpha = view.active_window ? 1.0f : 0.55f;
+    const Rect bar{0, 0, viewport_.width, title_h};
     brush(side_bg);
-    target_->FillRectangle(D2D1::RectF(0, 0, viewport_.width, title_h), solid_.Get());
-    brush(gray(1, 0.06f));
+    target_->FillRectangle(box(bar), solid_.Get());
+    desktopCornerGlow(bar, 0, 0.80f);
+    const auto& border = desktop_theme::current().border;
+    brush(rgb(border.r, border.g, border.b, 0.09f));
     target_->FillRectangle(D2D1::RectF(0, title_h - 1, viewport_.width, title_h), solid_.Get());
     // The sidebar's toggle (a panel with its left column), then the logo: symbol and wordmark while
     // the sidebar is wide, the symbol alone when it is narrow, crossfading with its animation.
@@ -42,8 +45,10 @@ void Renderer::drawDesktopTitlebar(const Layout& layout, const View& view) {
     const auto search = layout.search();
     const float search_hover = smoothHover(0xD320, view.hover.target == Target::search || view.hover.target == Target::search_clear);
     desktopFill(search, 9, gray(1, view.search_focus ? 0.075f : 0.045f + 0.018f * search_hover));
-    if (view.search_focus) desktopStroke(inflate(search, 1), 10, uiAccent(0.9f), 1.5f);
-    else desktopStroke(search, 9, gray(1, 0.08f + 0.06f * search_hover));
+    if (view.search_focus) {
+        desktopStroke(inflate(search, 2.5f), 11.5f, uiAccent(0.22f), 2.5f);
+        desktopStroke(inflate(search, 1), 10, uiAccent(0.9f), 1.5f);
+    } else desktopSpecularRim(search, 9, 0.55f + 0.40f * search_hover);
     desktopGlyph(glyph::search, search.left + 18, cy, 14, palette::muted(ink_alpha));
     const float text_left = search.left + 36, text_right = search.right - (view.query.empty() ? 104 : 36);
     const auto metrics = typeMetrics(desktop_font_.Get());
@@ -172,7 +177,9 @@ void Renderer::drawDesktopSidebar(const Layout& layout, const View& view) {
     const auto side = layout.sidebar();
     brush(side_bg);
     target_->FillRectangle(box(side), solid_.Get());
-    brush(gray(1, 0.06f));
+    desktopCornerGlow(side, 0, 1.0f);
+    const auto& border = desktop_theme::current().border;
+    brush(rgb(border.r, border.g, border.b, 0.09f));
     target_->FillRectangle(D2D1::RectF(side.right - 1, side.top, side.right, side.bottom), solid_.Get());
     const float top = layout.sidebarTop(), bottom = layout.sidebarBottom();
     target_->PushAxisAlignedClip(D2D1::RectF(0, top, side.right - 1, bottom), D2D1_ANTIALIAS_MODE_PER_PRIMITIVE);
@@ -189,7 +196,9 @@ void Renderer::drawDesktopSidebar(const Layout& layout, const View& view) {
             const float ay = layout.sidebarTop() + *view.active_y - view.sidebar_scroll;
             const Rect active_rect{10, ay, layout.sidebarRight() - 10, ay + row_h};
             if (active_rect.bottom >= top && active_rect.top <= bottom) {
-                desktopFill(active_rect, 8, gray(1, 0.085f));
+                desktopFill(active_rect, 8, uiAccent(0.11f));
+                desktopFill(active_rect, 8, gray(1, 0.045f));
+                desktopSpecularRim(active_rect, 8, 0.55f);
                 desktopFill({active_rect.left, active_rect.top + 8, active_rect.left + 3, active_rect.bottom - 8}, 1.5f, uiAccent(0.95f));
             }
         }
@@ -352,9 +361,7 @@ void Renderer::drawDesktopStart(const Layout& layout, const View& view) {
     if (!view.start_card || !view.start_total) return;
     const auto card = layout.startCard();
     const float hover = smoothHover(0xD328, view.hover.target == Target::start_card);
-    desktopFill(card, 12, card_bg);
-    if (hover > 0.005f) desktopFill(card, 12, gray(1, 0.04f * hover));
-    desktopStroke(card, 12, gray(1, 0.06f + 0.08f * hover));
+    desktopCard(card, 12, hover, 0.85f);
     const float left = card.left + 14, right = card.right - 14;
     const auto count = std::to_wstring(view.start_done) + L"/" + std::to_wstring(view.start_total);
     const float count_w = textAdvance(count, desktop_small_font_.Get()) + 4;
@@ -374,9 +381,7 @@ void Renderer::drawDesktopCompanion(const Layout& layout, const View& view) {
     const auto& her = *context_->companion;
     const auto card = layout.companionCard();
     const float hover = smoothHover(0xD329, view.hover.target == Target::companion_card || view.hover.target == Target::companion_bubble);
-    desktopFill(card, 12, card_bg);
-    if (hover > 0.005f) desktopFill(card, 12, gray(1, 0.04f * hover));
-    desktopStroke(card, 12, gray(1, 0.06f + 0.08f * hover));
+    desktopCard(card, 12, hover, 0.85f);
     const float cy = (card.top + card.bottom) * 0.5f, face = 24, cx = card.left + 12 + face;
     drawCompanionFace(her.look, her.pose, cx, cy, face, 1, her.costume);
     // Her name and character only: her level's badge lives in her chat (no bar in the sidebar).

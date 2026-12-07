@@ -110,8 +110,8 @@ Renderer::Glass Renderer::glassPanel(D2D1_ROUNDED_RECT panel, float blur) {
     ComPtr<ID2D1RoundedRectangleGeometry> shape;
     if (FAILED(factory_->CreateRoundedRectangleGeometry(panel, shape.GetAddressOf()))) return glass;
     glass.shape = shape;
-    // Efekt szkła 0%: a solid panel, no copy of the scene. The desktop window's dialogs are solid too.
-    glass.frosted = !desktop_style_ && glass_level_ > 0.01f && frostCapture(shape.Get(), glassBlur(blur));
+    // Efekt szkła 0%: a solid panel, no copy of the scene. Desktop dialogs also frost when glass > 0.
+    glass.frosted = glass_level_ > 0.01f && frostCapture(shape.Get(), glassBlur(desktop_style_ ? blur * 0.85f : blur));
     return glass;
 }
 
@@ -119,18 +119,61 @@ void Renderer::glassFill(const Glass& glass, D2D1_COLOR_F tint, float opacity) {
     if (!glass.shape) return;
     if (glass.frosted) {
         frostDraw(glass.shape.Get(), opacity);
-        tint.a *= glassTint(); // The blurred scene shows through the tint (half of it at 100%).
+        if (!desktop_style_) tint.a *= glassTint(); // The blurred scene shows through the tint (half of it at 100%).
     }
     tint.a *= opacity;
     if (desktop_style_) {
-        // Desktop: an opaque panel with a hairline edge; a plain dark one in the theme's card colour.
+        // Desktop: frosted glass card in the theme's surface colour with top-left theme glow and specular rim.
         const float peak = std::max({tint.r, tint.g, tint.b}), chroma = peak - std::min({tint.r, tint.g, tint.b});
         if (peak < 0.16f && chroma < 0.04f) { const auto& card = desktop_theme::current().card; tint.r = card.r; tint.g = card.g; tint.b = card.b; }
-        tint.a = std::max(tint.a, 0.97f * opacity);
+        tint.a = (glass.frosted ? std::lerp(0.95f, 0.78f, glass_level_) : std::max(tint.a, 0.96f)) * opacity;
     }
     brush(tint);
     target_->FillGeometry(glass.shape.Get(), solid_.Get());
-    if (desktop_style_) { brush(D2D1::ColorF(1, 1, 1, 0.1f * opacity)); target_->DrawGeometry(glass.shape.Get(), solid_.Get(), 1); }
+    if (desktop_style_) {
+        D2D1_RECT_F bounds{};
+        if (SUCCEEDED(glass.shape->GetBounds(nullptr, &bounds))) {
+            const float w = bounds.right - bounds.left, h = bounds.bottom - bounds.top;
+            const auto& theme = desktop_theme::current();
+            // Subtle theme-tuned gradient from top-left corner.
+            ComPtr<ID2D1GradientStopCollection> glow_stops;
+            ComPtr<ID2D1RadialGradientBrush> glow;
+            const D2D1_GRADIENT_STOP gstops[] = {
+                {0.0f, D2D1::ColorF(theme.glow.r, theme.glow.g, theme.glow.b, 0.14f * opacity)},
+                {0.50f, D2D1::ColorF(theme.glow.r, theme.glow.g, theme.glow.b, 0.045f * opacity)},
+                {1.0f, D2D1::ColorF(theme.glow.r, theme.glow.g, theme.glow.b, 0.0f)},
+            };
+            if (SUCCEEDED(target_->CreateGradientStopCollection(gstops, 3, glow_stops.GetAddressOf())) &&
+                SUCCEEDED(target_->CreateRadialGradientBrush(
+                    D2D1::RadialGradientBrushProperties(D2D1::Point2F(bounds.left, bounds.top), D2D1::Point2F(0, 0),
+                                                        std::max(140.0f, w * 0.72f), std::max(120.0f, h * 0.65f)),
+                    glow_stops.Get(), glow.GetAddressOf())))
+                target_->FillGeometry(glass.shape.Get(), glow.Get());
+            // Top glass sheen.
+            ComPtr<ID2D1GradientStopCollection> sheen_stops;
+            ComPtr<ID2D1LinearGradientBrush> sheen;
+            const float sheen_a = (0.045f + 0.04f * glass_level_) * opacity;
+            const D2D1_GRADIENT_STOP sstops[] = {{0.0f, D2D1::ColorF(1, 1, 1, sheen_a)}, {1.0f, D2D1::ColorF(1, 1, 1, 0)}};
+            if (SUCCEEDED(target_->CreateGradientStopCollection(sstops, 2, sheen_stops.GetAddressOf())) &&
+                SUCCEEDED(target_->CreateLinearGradientBrush(D2D1::LinearGradientBrushProperties(D2D1::Point2F(0, bounds.top),
+                    D2D1::Point2F(0, bounds.top + std::min(72.0f, h * 0.45f))), sheen_stops.Get(), sheen.GetAddressOf())))
+                target_->FillGeometry(glass.shape.Get(), sheen.Get());
+            // Specular vertical rim in the theme's border tint.
+            ComPtr<ID2D1GradientStopCollection> rim_stops;
+            ComPtr<ID2D1LinearGradientBrush> rim;
+            const float rim_a = (0.70f + 0.30f * glass_level_) * opacity;
+            const D2D1_GRADIENT_STOP edges[] = {
+                {0.0f, D2D1::ColorF(theme.border.r, theme.border.g, theme.border.b, 0.22f * rim_a)},
+                {0.45f, D2D1::ColorF(theme.border.r, theme.border.g, theme.border.b, 0.09f * rim_a)},
+                {1.0f, D2D1::ColorF(theme.border.r, theme.border.g, theme.border.b, 0.045f * rim_a)},
+            };
+            if (SUCCEEDED(target_->CreateGradientStopCollection(edges, 3, rim_stops.GetAddressOf())) &&
+                SUCCEEDED(target_->CreateLinearGradientBrush(D2D1::LinearGradientBrushProperties(D2D1::Point2F(0, bounds.top),
+                    D2D1::Point2F(0, bounds.bottom)), rim_stops.Get(), rim.GetAddressOf())))
+                target_->DrawGeometry(glass.shape.Get(), rim.Get(), 1.0f);
+        }
+        return;
+    }
     if (glass.frosted) {
         // A faint light edge along the top and a 1px vertical specular rim: the pane catches the light.
         D2D1_RECT_F bounds{};

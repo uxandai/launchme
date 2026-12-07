@@ -45,7 +45,7 @@ bool saveAppSettings(const AppSettings& settings, const std::filesystem::path& f
          << "desktop_sidebar_platforms=" << settings.desktop_sidebar_platforms << '\n'
          << "desktop_sidebar_studios=" << settings.desktop_sidebar_studios << '\n'
          << "desktop_poster_glow=" << settings.desktop_poster_glow << '\n'
-         << "desktop_theme=" << std::clamp(settings.desktop_theme, 0, 9) << '\n'
+         << "desktop_theme=" << std::clamp(settings.desktop_theme, 0, 16) << '\n'
            << "desktop_maximized=" << settings.desktop_maximized << '\n'
            << "desktop_poster=" << std::clamp(settings.desktop_poster, 112, 240) << '\n'
            << "stage_dim=" << std::clamp(settings.stage_dim, 0, 80) << '\n'

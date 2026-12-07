@@ -147,9 +147,11 @@ void Launcher::prefetchGameMusic(bool force) {
 }
 
 void Launcher::tickGameMusic() {
-    // Launchme's own background music stays silenced whenever the game music toggle is active.
-    audio_.suppressMusic(settings_.game_music);
+    // Launchme's own background music stays silenced while game music is enabled, except when we
+    // have confirmed that the focused game has no audio of its own (smooth fallback to the theme).
     if (!settings_.game_music || desktop_mode_ || !runtime_started_) {
+        game_music_missing_ = false;
+        audio_.suppressMusic(settings_.game_music);
         if (!game_music_key_.empty() || audio_.gameMusicActive() || audio_.gameMusicPaused()) {
             stopGameMusic(false);
             game_music_key_.clear();
@@ -157,6 +159,7 @@ void Launcher::tickGameMusic() {
         }
         return;
     }
+    audio_.suppressMusic(!game_music_missing_);
     // Losing focus, minimizing, overlays, screensaver or temporary dialogs/menus pause the voice
     // in place so returning to the window resumes the track from the exact same second.
     const bool paused = IsIconic(hwnd_) || GetForegroundWindow() != hwnd_ ||
@@ -173,6 +176,8 @@ void Launcher::tickGameMusic() {
         game_music_key_ = key;
         game_music_since_ = now;
         game_music_requested_ = false;
+        game_music_missing_ = false;
+        audio_.suppressMusic(true);
     }
     if (key.empty()) return;
     if (game_music_requested_ || now - game_music_since_ < std::chrono::milliseconds(350)) return;
@@ -193,6 +198,17 @@ void Launcher::tickGameMusic() {
         fg_busy->store(true);
         struct ClearBusy { std::shared_ptr<std::atomic_bool> flag; ~ClearBusy() { flag->store(false); } } clear_busy{fg_busy};
 
+        const auto notifyMissing = [&] {
+            if (cancelled()) return;
+            auto message = std::make_unique<RemoteMessage>();
+            message->run = [generation, key](Launcher& app) {
+                if (!app.settings_.game_music || app.desktop_mode_ || app.game_music_generation_->load() != generation || app.game_music_key_ != key) return;
+                app.game_music_missing_ = true;
+                app.audio_.suppressMusic(false);
+            };
+            if (alive->load() && PostMessageW(hwnd, remote_message, 0, reinterpret_cast<LPARAM>(message.get()))) message.release();
+        };
+
         game_music::ResolveOptions opts;
         opts.config_root = root;
         opts.cache_key = cache_key;
@@ -201,7 +217,8 @@ void Launcher::tickGameMusic() {
         opts.cancel = cancelled;
 
         const auto resolved = resolver ? resolver(opts) : game_music::resolveGameMusic(opts);
-        if (cancelled() || resolved.file.empty()) return;
+        if (cancelled()) return;
+        if (resolved.file.empty()) { notifyMissing(); return; }
 
         AudioClip clip;
 #ifdef _WIN32
@@ -214,12 +231,15 @@ void Launcher::tickGameMusic() {
 #else
         clip = decodeFlac(resolved.file, music_pcm_limit, cancelled);
 #endif
-        if (cancelled() || clip.samples.empty()) return;
+        if (cancelled()) return;
+        if (clip.samples.empty()) { notifyMissing(); return; }
         game_music::shapeLoopEnvelope(clip);
 
         auto message = std::make_unique<RemoteMessage>();
         message->run = [generation, key, clip = std::move(clip)](Launcher& app) mutable {
             if (!app.settings_.game_music || app.desktop_mode_ || app.game_music_generation_->load() != generation || app.game_music_key_ != key) return;
+            app.game_music_missing_ = false;
+            app.audio_.suppressMusic(true);
             app.audio_.setGameMusicLevel(app.settings_.game_music_volume);
             app.audio_.setGameMusic(std::move(clip));
         };
@@ -248,6 +268,7 @@ void Launcher::installGameMusicYtDlp(bool quiet) {
                 app.showNotification(NotificationKind::download, L"yt-dlp", tr(L"Gotowe — muzyka z gier używa teraz YouTube."));
                 app.game_music_key_.clear();
                 app.game_music_requested_ = false;
+                app.game_music_missing_ = false;
                 if (app.settings_.game_music) app.prefetchGameMusic(true);
             }
             if (app.settingsOpen()) { app.buildSettingsRows(); InvalidateRect(app.hwnd_, nullptr, FALSE); }

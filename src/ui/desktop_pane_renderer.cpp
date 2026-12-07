@@ -34,7 +34,9 @@ void Renderer::drawDesktopPane(const Layout& layout, const View& view) {
     const auto p = layout.pane();
     brush(side_bg);
     target_->FillRectangle(box(p), solid_.Get());
-    brush(gray(1, 0.06f));
+    desktopCornerGlow(p, 0, 0.90f);
+    const auto& border = desktop_theme::current().border;
+    brush(rgb(border.r, border.g, border.b, 0.09f));
     target_->FillRectangle(D2D1::RectF(p.left, p.top, p.left + 1, p.bottom), solid_.Get());
     // Its edge under the pointer or dragged: the accent, as wide as the grip.
     if (view.hover.target == Target::pane_resize || view.pressed.target == Target::pane_resize) {
@@ -148,8 +150,7 @@ void Renderer::drawDesktopPane(const Layout& layout, const View& view) {
     }
     // Numbers.
     const auto stats = layout.paneStats(s);
-    desktopFill(stats, 10, card_bg);
-    desktopStroke(stats, 10, gray(1, 0.05f));
+    desktopCard(stats, 10, 0.0f, 0.85f);
     const float column = (stats.right - stats.left) / 3;
     const auto stat = [&](int i, const wchar_t* label, const std::wstring& value, float share, bool link = false) {
         const float cx = stats.left + column * static_cast<float>(i) + 14;
@@ -178,7 +179,8 @@ void Renderer::drawDesktopPane(const Layout& layout, const View& view) {
         const auto r = layout.paneQuick(i, s);
         const bool enabled = (i != 2 || pane.folder);
         const float hover = smoothHover(0xD210u + static_cast<uint64_t>(i), enabled && view.hover == Hit{Target::pane_quick, i});
-        desktopFill(r, 9, gray(1, 0.035f + 0.045f * hover));
+        desktopFill(r, 9, gray(1, 0.038f + 0.048f * hover));
+        desktopSpecularRim(r, 9, enabled ? 0.50f + 0.45f * hover : 0.25f);
         if (hover > 0.5f && view.pressed == Hit{Target::pane_quick, i}) desktopFill(r, 9, gray(1, 0.04f));
         const auto ink = enabled ? gray(0.82f + 0.16f * hover) : gray(0.38f);
         desktopGlyph(quick_glyphs[i], (r.left + r.right) * 0.5f, r.top + 20, 15, ink);

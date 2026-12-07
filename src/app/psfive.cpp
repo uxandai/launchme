@@ -141,10 +141,10 @@ bool Launcher::psfiveAccept() {
     if (psfiveActions()) { psfiveActivate(); return true; }
     // The library, "Wszystkie" and store/console tiles open at once (launch()).
     if (!psfiveButtons()) return false;
-    // A game: its details (the default game action), else down to "Graj" / "…" (Down reaches them too).
+    // A game: its details (Szczegóły), else launches at once (Uruchom / instaluj). Down still reaches "Graj" / "…".
     if (psfiveOpensDetails()) { openDetails(cards_[selected_].game); return true; }
-    psfiveFocusAction(0);
-    audio_.navigate();
+    if (!actionEnabled(cards_[selected_].game)) { navigationBoundary(); return true; }
+    launch();
     return true;
 }
 
@@ -233,9 +233,17 @@ void Launcher::psfiveClickCard(size_t index, bool double_click) {
         if (game.kind == GameKind::platform) openPlatform(game.platform); else openPcLibrary(game.source);
         return;
     }
-    // A game: a click focuses it and goes down to "Graj" (the hub rises), and a double click opens
-    // it the default game action's way (its details, or "Graj" pressed).
+    // A game: with "Uruchom / instaluj" a click on the focused tile (or double click) launches at
+    // once; with "Szczegóły" a click focuses it and goes down to "Graj", and a double click opens
+    // its details.
     if (!psfiveButtons()) return;
+    if (settings_.accept_action == AppSettings::AcceptAction::launch) {
+        if (!moved || double_click) {
+            if (!actionEnabled(game)) { navigationBoundary(); return; }
+            launch();
+        }
+        return;
+    }
     if (double_click && psfiveOpensDetails()) { psfiveFocusAction(-1); openDetails(game); return; }
     psfive_action_ = 0;
     if (double_click) psfiveActivate();

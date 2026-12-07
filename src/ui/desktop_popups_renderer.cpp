@@ -23,8 +23,7 @@ float luminance(D2D1_COLOR_F c) { return 0.2126f * c.r + 0.7152f * c.g + 0.0722f
 
 void Renderer::drawDesktopMenuPanel(Rect panel, const std::vector<MenuItem>& items, int hover, int open) {
     desktopShadow(panel, 10, 1);
-    desktopFill(panel, 10, panel_bg);
-    desktopStroke(panel, 10, gray(1, 0.1f));
+    desktopGlassPanel(panel, 10, panel_bg, 18.0f, 0.90f);
     target_->PushAxisAlignedClip(D2D1::RectF(panel.left, panel.top, panel.right, panel.bottom), D2D1_ANTIALIAS_MODE_PER_PRIMITIVE);
     for (int i = 0; i < static_cast<int>(items.size()); ++i) {
         const auto& item = items[static_cast<size_t>(i)];
@@ -94,8 +93,7 @@ void Renderer::drawDesktopDownloads(const Layout& layout, const View& view) {
     }
     struct Restore { Renderer* self; bool anim; D2D1_MATRIX_3X2_F base; ~Restore() { if (anim) { self->target_->PopLayer(); self->target_->SetTransform(base); } } } restore{this, anim, base};
     desktopShadow(p, 12, 1);
-    desktopFill(p, 12, panel_bg);
-    desktopStroke(p, 12, gray(1, 0.1f));
+    desktopGlassPanel(p, 12, panel_bg, 18.0f, 0.95f);
     // A notch pointing at the shortcut.
     {
         const float x = (anchor.left + anchor.right) * 0.5f;
@@ -304,8 +302,7 @@ void Renderer::drawDesktopQuick(const View& view) {
     const QuickLayout layout{viewport_.width, viewport_.height, static_cast<int>(quick.items.size())};
     const auto p = layout.panel(), field = layout.field();
     desktopShadow(p, 14, 1.6f);
-    desktopFill(p, 14, panel_bg);
-    desktopStroke(p, 14, gray(1, 0.12f));
+    desktopGlassPanel(p, 14, panel_bg, 22.0f, 1.0f);
     // The field: what is typed, its caret.
     const float cy = (field.top + field.bottom) * 0.5f;
     desktopGlyph(glyph::search, field.left + 26, cy, 16, palette::muted());

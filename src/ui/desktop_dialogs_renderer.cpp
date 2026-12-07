@@ -48,8 +48,7 @@ Rect Renderer::desktopDialogFrame(const Viewport& view, float width, float heigh
     const Rect p{left, top, left + width, top + height};
     if (motion) motion->emplace(*this, p); // Its entrance and exit, from the sheet on (the dim fades above).
     desktopShadow(p, 14, 1.4f);
-    desktopFill(p, 14, dialog_bg);
-    desktopStroke(p, 14, gray(1, 0.1f));
+    desktopGlassPanel(p, 14, dialog_bg, 22.0f, 1.0f);
     desktopModalHot({Kind::dialog}, p);
     const auto& hover = context_->desktop_dialog_hover;
     float title_left = p.left + 22;

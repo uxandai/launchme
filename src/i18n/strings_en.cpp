@@ -3509,6 +3509,11 @@ constexpr Entry entries[] = {
     {L"Różowy", L"Pink"},
     {L"Czerwony", L"Red"},
     {L"Złoty", L"Gold"},
+    {L"Lawendowy", L"Lavender"},
+    {L"Brzoskwiniowy", L"Peach"},
+    {L"Różany", L"Rose"},
+    {L"Niebo", L"Sky"},
+    {L"Przyciski, przełączniki, zaznaczenia i paski postępu.", L"Buttons, switches, selections and progress bars."},
     {L"Jak akcent", L"Like the accent"},
     // Kopia i przenoszenie, Import z Playnite (src/app/transfer.cpp).
     {L"Kopia i przenoszenie", L"Backup and transfer"},

@@ -252,8 +252,7 @@ void Renderer::drawDesktopDetails() {
     // Numbers.
     {
         const Rect card{side_left, side_y, right, side_y + 76};
-        desktopFill(card, 10, card_bg);
-        desktopStroke(card, 10, gray(1, 0.05f));
+        desktopCard(card, 10, 0.0f, 0.80f);
         const float half = (card.right - card.left) * 0.5f;
         const auto stat = [&](float x, const wchar_t* label, const std::wstring& value) {
             textLine(upper(tr(label)), x, card.top + 24, half - 28, desktop_label_font_.Get(), palette::muted());
@@ -270,8 +269,7 @@ void Renderer::drawDesktopDetails() {
         const SheetHit hit{Kind::action, context_->detail_achievements};
         const Rect card{side_left, side_y, right, side_y + 118};
         const float hv = smoothHover(0x6800u, hover(hit) > 0);
-        desktopFill(card, 10, rgb(1, 1, 1, 0.025f + 0.035f * hv));
-        desktopStroke(card, 10, gray(1, 0.05f + 0.10f * hv));
+        desktopCard(card, 10, hv, 0.65f);
         textLine(upper(tr(L"Osiągnięcia")), card.left + 16, card.top + 24, card.right - card.left - 32, desktop_label_font_.Get(), palette::muted());
         const auto total = details->achievements_total, got = details->achievements_unlocked;
         const bool platinum = total > 0 && got >= total;
@@ -294,8 +292,7 @@ void Renderer::drawDesktopDetails() {
         const int rows = value.main_seconds || value.extra_seconds || value.complete_seconds ? 3 : 0;
         const Rect card{side_left, side_y, right, side_y + 50 + rows * line_h + (rows ? 30 : 20)};
         const float hv = smoothHover(0x6801u, hover(hit) > 0);
-        desktopFill(card, 10, rgb(1, 1, 1, 0.025f + 0.035f * hv));
-        desktopStroke(card, 10, gray(1, 0.05f + 0.10f * hv));
+        desktopCard(card, 10, hv, 0.65f);
         textLine(upper(context_->detail_comparison_title), card.left + 16, card.top + 24, card.right - card.left - 32, desktop_label_font_.Get(), palette::muted());
         float ry = card.top + 50;
         if (!rows) textLine(value.status, card.left + 16, ry, card.right - card.left - 32, desktop_font_.Get(), palette::muted());
@@ -320,8 +317,7 @@ void Renderer::drawDesktopDetails() {
         const SheetHit hit{Kind::tile, -1, static_cast<int>(DetailsExtra::protondb)};
         const Rect card{side_left, side_y, right, side_y + 52};
         const float hv = smoothHover(0x6802u, hover(hit) > 0);
-        desktopFill(card, 10, rgb(1, 1, 1, 0.025f + 0.035f * hv));
-        desktopStroke(card, 10, gray(1, 0.05f + 0.10f * hv));
+        desktopCard(card, 10, hv, 0.65f);
         textLine(view.protondb + L"  \u2197", card.left + 16, middle(card), card.right - card.left - 32, desktop_font_.Get(), uiAccent(0.88f + 0.12f * hv));
         desktopHot(hit, card);
         side_y = card.bottom + 14;
@@ -334,8 +330,7 @@ void Renderer::drawDesktopDetails() {
         const float hv = smoothHover(0x6803u, !hw.loading && hover(hit) > 0);
         const Rect chip{side_left, side_y, right, side_y + 44};
         const float mid = middle(chip);
-        desktopFill(chip, 10, rgb(1, 1, 1, 0.025f + 0.04f * hv));
-        desktopStroke(chip, 10, gray(1, 0.05f + 0.10f * hv));
+        desktopCard(chip, 10, hv, 0.65f);
         brush(ink(hw.level));
         target_->FillEllipse(D2D1::Ellipse(D2D1::Point2F(chip.left + 18, mid), 5.0f, 5.0f), solid_.Get());
         textLine(hw.summary, chip.left + 34, mid, chip.right - chip.left - 62, desktop_small_font_.Get(), hw.loading ? palette::muted() : gray(0.92f));
@@ -511,8 +506,8 @@ void Renderer::drawDesktopAchievementCard(const achievements_ui::State& state) {
     if (card_fading) target_->PushLayer(D2D1::LayerParameters(D2D1::InfiniteRect(), nullptr, D2D1_ANTIALIAS_MODE_PER_PRIMITIVE, D2D1::IdentityMatrix(), ease), nullptr);
     const bool rare = item.achieved && item.percent >= 0 && item.percent < 10.0f;
     desktopShadow(c, 14, 1.4f * ease);
-    desktopFill(c, 14, desktop_theme::current().card);
-    desktopStroke(c, 14, rare ? rgb(0.96f, 0.78f, 0.32f, 0.55f) : gray(1, 0.1f));
+    desktopGlassPanel(c, 14, desktop_theme::current().card, 20.0f, 0.95f);
+    if (rare) desktopStroke(c, 14, rgb(0.96f, 0.78f, 0.32f, 0.55f));
     desktopHot({Kind::dialog}, c);
     // The icon, larger; the name, state and description beside it.
     const float size = 96;

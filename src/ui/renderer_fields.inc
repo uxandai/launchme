@@ -14,6 +14,10 @@
     void desktopFill(settings_ui::Rect r, float radius, D2D1_COLOR_F ink);
     void desktopStroke(settings_ui::Rect r, float radius, D2D1_COLOR_F ink, float width = 1);
     void desktopShadow(settings_ui::Rect r, float radius, float strength);
+    void desktopCornerGlow(settings_ui::Rect r, float radius, float strength = 1.0f);
+    void desktopSpecularRim(settings_ui::Rect r, float radius, float strength = 1.0f);
+    void desktopGlassPanel(settings_ui::Rect r, float radius, D2D1_COLOR_F surface, float blur = 18.0f, float glow_strength = 1.0f, float opacity = 1.0f);
+    void desktopCard(settings_ui::Rect r, float radius, float hover = 0.0f, float glow_strength = 0.75f);
     void desktopFocusRing(settings_ui::Rect r, float radius);
     // style: 0 plain, 1 outlined, 2 primary (Kolor przycisku Graj), 3 white.
     void desktopButton(settings_ui::Rect r, int style, float hover, bool pressed, bool enabled, wchar_t glyph, const std::wstring& label);

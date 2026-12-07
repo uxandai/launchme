@@ -313,12 +313,18 @@ inline constexpr std::array<const wchar_t*, 9> exit_color_names{
 inline constexpr std::array<const wchar_t*, 2> boot_video_fits{trKey(L"Dopasuj"), trKey(L"Wypełnij ekran")};
 // Indexed like AppSettings::ButtonIdle.
 // The desktop window's colours (AppSettings::desktop_theme, desktop_theme.hpp).
-inline constexpr std::array<const wchar_t*, 9> desktop_themes{trKey(L"Grafit (domyślny)"), trKey(L"Granat"), trKey(L"Las"), trKey(L"Piasek"), trKey(L"Śliwka"),
-                                                               trKey(L"Morze"), trKey(L"Wino"), trKey(L"Indygo"), trKey(L"Czerń")};
-// The desktop window's accent and primary button (AppSettings::desktop_accent_rgb, desktop_button_rgb).
-inline constexpr std::array<uint32_t, 10> desktop_accents{0xEEEEEE, 0xFF8A2A, 0x3DDC84, 0x3B82F6, 0x22C3D6, 0x8E6CFF, 0xFF4F8B, 0xE5484D, 0xF5C542, 0x52B043};
-inline constexpr std::array<const wchar_t*, 10> desktop_accent_names{
-    trKey(L"Biały (domyślny)"), trKey(L"Pomarańczowy"), trKey(L"Miętowy"), trKey(L"Niebieski"), trKey(L"Turkusowy"), trKey(L"Fioletowy"),
+inline constexpr std::array<const wchar_t*, 17> desktop_themes{
+    trKey(L"Grafit (domyślny)"), trKey(L"Granat"), trKey(L"Las"), trKey(L"Piasek"), trKey(L"Śliwka"),
+    trKey(L"Morze"), trKey(L"Wino"), trKey(L"Indygo"), trKey(L"Czerń"),
+    L"Catppuccin Mocha", L"Catppuccin Macchiato", L"Catppuccin Frappé",
+    L"Tokyo Night", L"Rosé Pine", L"Nord", L"Dracula", L"Gruvbox"};
+// The desktop window's accent (AppSettings::desktop_accent_rgb).
+inline constexpr std::array<uint32_t, 15> desktop_accents{
+    0xEEEEEE, 0xB4BEFE, 0xCBA6F7, 0xFAB387, 0xF5C2E7, 0x89DCEB,
+    0xFF8A2A, 0x3DDC84, 0x3B82F6, 0x22C3D6, 0x8E6CFF, 0xFF4F8B, 0xE5484D, 0xF5C542, 0x52B043};
+inline constexpr std::array<const wchar_t*, 15> desktop_accent_names{
+    trKey(L"Biały (domyślny)"), trKey(L"Lawendowy"), L"Mauve", trKey(L"Brzoskwiniowy"), trKey(L"Różany"), trKey(L"Niebo"),
+    trKey(L"Pomarańczowy"), trKey(L"Miętowy"), trKey(L"Niebieski"), trKey(L"Turkusowy"), trKey(L"Fioletowy"),
     trKey(L"Różowy"), trKey(L"Czerwony"), trKey(L"Złoty"), L"Xbox Green"};
 inline constexpr std::array<uint32_t, 11> desktop_buttons{0, 0xF5F5F5, 0xFF8A2A, 0x3DDC84, 0x3B82F6, 0x22C3D6, 0x8E6CFF, 0xFF4F8B, 0xE5484D, 0xF5C542, 0x52B043};
 inline constexpr std::array<const wchar_t*, 11> desktop_button_names{

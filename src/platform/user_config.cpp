@@ -624,7 +624,13 @@ AppSettings parseAppSettings(std::string_view text) {
             continue;
         }
         // Outside the else-if chain below: MSVC refuses one level more of it (C1061).
-        if (key == "desktop_theme") { if (value.size() == 1 && value[0] >= '0' && value[0] <= '9') settings.desktop_theme = value[0] - '0'; continue; }
+        if (key == "desktop_theme") {
+            if (!value.empty() && value.size() <= 2 && std::all_of(value.begin(), value.end(), [](char c) { return c >= '0' && c <= '9'; })) {
+                const int theme = value.size() == 2 ? (value[0] - '0') * 10 + (value[1] - '0') : value[0] - '0';
+                if (theme < 17) settings.desktop_theme = theme;
+            }
+            continue;
+        }
         if (key == "desktop_accent" || key == "desktop_button") {
             // #RRGGBB; the button's "accent": the same as the accent (0).
             auto& target = key == "desktop_accent" ? settings.desktop_accent_rgb : settings.desktop_button_rgb;

@@ -62,6 +62,88 @@ void Renderer::desktopShadow(Rect r, float radius, float strength) {
     }
 }
 
+void Renderer::desktopCornerGlow(Rect r, float radius, float strength) {
+    if (strength <= 0.003f || r.right <= r.left || r.bottom <= r.top) return;
+    const float w = r.right - r.left, h = r.bottom - r.top;
+    const auto& g = desktop_theme::current().glow;
+    ComPtr<ID2D1GradientStopCollection> stops;
+    ComPtr<ID2D1RadialGradientBrush> radial;
+    const D2D1_GRADIENT_STOP grad[] = {
+        {0.0f, rgb(g.r, g.g, g.b, 0.135f * strength)},
+        {0.48f, rgb(g.r, g.g, g.b, 0.045f * strength)},
+        {1.0f, rgb(g.r, g.g, g.b, 0.0f)},
+    };
+    if (FAILED(target_->CreateGradientStopCollection(grad, 3, stops.GetAddressOf())) ||
+        FAILED(target_->CreateRadialGradientBrush(
+            D2D1::RadialGradientBrushProperties(D2D1::Point2F(r.left, r.top), D2D1::Point2F(0, 0),
+                                                std::max(140.0f, w * 0.72f), std::max(120.0f, h * 0.65f)),
+            stops.Get(), radial.GetAddressOf()))) return;
+    if (radius > 0.5f) target_->FillRoundedRectangle(D2D1::RoundedRect(box(r), radius, radius), radial.Get());
+    else target_->FillRectangle(box(r), radial.Get());
+}
+
+void Renderer::desktopSpecularRim(Rect r, float radius, float strength) {
+    if (strength <= 0.003f || r.right <= r.left || r.bottom <= r.top) return;
+    const float h = r.bottom - r.top;
+    const auto& border = desktop_theme::current().border;
+    // Soft top glass sheen.
+    {
+        ComPtr<ID2D1GradientStopCollection> stops;
+        ComPtr<ID2D1LinearGradientBrush> sheen;
+        const D2D1_GRADIENT_STOP grad[] = {{0.0f, rgb(1, 1, 1, 0.055f * strength)}, {1.0f, rgb(1, 1, 1, 0.0f)}};
+        if (SUCCEEDED(target_->CreateGradientStopCollection(grad, 2, stops.GetAddressOf())) &&
+            SUCCEEDED(target_->CreateLinearGradientBrush(
+                D2D1::LinearGradientBrushProperties(D2D1::Point2F(0, r.top), D2D1::Point2F(0, r.top + std::min(56.0f, h * 0.45f))),
+                stops.Get(), sheen.GetAddressOf()))) {
+            if (radius > 0.5f) target_->FillRoundedRectangle(D2D1::RoundedRect(box(r), radius, radius), sheen.Get());
+            else target_->FillRectangle(box(r), sheen.Get());
+        }
+    }
+    // Vertical 3-stop specular rim: catches light at the top, fades gently towards the bottom.
+    {
+        ComPtr<ID2D1GradientStopCollection> stops;
+        ComPtr<ID2D1LinearGradientBrush> rim;
+        const D2D1_GRADIENT_STOP edges[] = {
+            {0.0f, rgb(border.r, border.g, border.b, 0.22f * strength)},
+            {0.45f, rgb(border.r, border.g, border.b, 0.09f * strength)},
+            {1.0f, rgb(border.r, border.g, border.b, 0.045f * strength)},
+        };
+        if (SUCCEEDED(target_->CreateGradientStopCollection(edges, 3, stops.GetAddressOf())) &&
+            SUCCEEDED(target_->CreateLinearGradientBrush(
+                D2D1::LinearGradientBrushProperties(D2D1::Point2F(0, r.top), D2D1::Point2F(0, r.bottom)),
+                stops.Get(), rim.GetAddressOf()))) {
+            const auto inset = D2D1::RectF(r.left + 0.5f, r.top + 0.5f, r.right - 0.5f, r.bottom - 0.5f);
+            if (radius > 0.5f) target_->DrawRoundedRectangle(D2D1::RoundedRect(inset, radius, radius), rim.Get(), 1.0f);
+            else target_->DrawRectangle(inset, rim.Get(), 1.0f);
+        }
+    }
+}
+
+void Renderer::desktopGlassPanel(Rect r, float radius, D2D1_COLOR_F surface, float blur, float glow_strength, float opacity) {
+    if (opacity <= 0.003f || r.right <= r.left || r.bottom <= r.top) return;
+    bool frosted = false;
+    if (glass_level_ > 0.01f && blur > 0.5f) {
+        ComPtr<ID2D1RoundedRectangleGeometry> shape;
+        if (SUCCEEDED(factory_->CreateRoundedRectangleGeometry(D2D1::RoundedRect(box(r), radius, radius), shape.GetAddressOf())) &&
+            frostCapture(shape.Get(), glassBlur(blur))) {
+            frostDraw(shape.Get(), opacity);
+            frosted = true;
+        }
+    }
+    const float fill_a = (frosted ? std::lerp(0.95f, 0.78f, glass_level_) : 0.97f) * opacity;
+    desktopFill(r, radius, rgb(surface.r, surface.g, surface.b, fill_a));
+    desktopCornerGlow(r, radius, glow_strength * opacity);
+    desktopSpecularRim(r, radius, (0.72f + 0.35f * glass_level_) * opacity);
+}
+
+void Renderer::desktopCard(Rect r, float radius, float hover, float glow_strength) {
+    const auto& card = desktop_theme::current().card;
+    desktopFill(r, radius, rgb(card.r, card.g, card.b, 0.82f));
+    if (hover > 0.005f) desktopFill(r, radius, gray(1, 0.045f * hover));
+    desktopCornerGlow(r, radius, glow_strength + 0.25f * hover);
+    desktopSpecularRim(r, radius, 0.72f + 0.38f * hover);
+}
+
 // A vertical two-stop gradient from y0 to y1, created once per device (its colours are fixed per
 // slot) and moved each frame, rather than a new stop collection and brush on every paint.
 ID2D1LinearGradientBrush* Renderer::desktopGradient(ComPtr<ID2D1LinearGradientBrush>& cached, D2D1_COLOR_F from, D2D1_COLOR_F to, float y0, float y1) {
@@ -190,21 +272,41 @@ void Renderer::desktopButton(Rect r, int style, float hover, bool pressed, bool 
         const float cx = (r.left + r.right) * 0.5f, cy = (r.top + r.bottom) * 0.5f;
         target_->SetTransform(D2D1::Matrix3x2F::Scale(0.982f, 0.982f, D2D1::Point2F(cx, cy)) * base);
     }
-    const auto accent = buttonFill(); // Kolor przycisku Graj (the accent unless chosen apart).
+    const auto accent = uiAccent(); // Primary buttons follow the desktop accent colour.
     const float luminance = 0.2126f * accent.r + 0.7152f * accent.g + 0.0722f * accent.b;
     const float radius = 8;
     D2D1_COLOR_F ink = enabled ? palette::text() : gray(0.5f);
     if (style == 2 && enabled) {
-        desktopFill(r, radius, buttonFill(pressed ? 0.86f : 1.0f));
-        if (hover > 0.01f) desktopFill(r, radius, luminance > 0.6f ? gray(0, 0.08f * hover) : gray(1, 0.11f * hover));
+        // Soft ambient glow behind the primary button on hover.
+        if (hover > 0.01f) {
+            desktopFill(inflate(r, 3.0f), radius + 3.0f, rgb(accent.r, accent.g, accent.b, 0.14f * hover));
+            desktopFill(inflate(r, 1.5f), radius + 1.5f, rgb(accent.r, accent.g, accent.b, 0.12f * hover));
+        }
+        desktopFill(r, radius, uiAccent(pressed ? 0.86f : 1.0f));
+        // Subtle vertical glass highlight so primary buttons feel dimensional rather than flat.
+        {
+            ComPtr<ID2D1GradientStopCollection> stops;
+            ComPtr<ID2D1LinearGradientBrush> sheen;
+            const D2D1_GRADIENT_STOP grad[] = {
+                {0.0f, gray(1, luminance > 0.6f ? 0.22f : 0.18f)},
+                {0.55f, gray(1, 0.0f)},
+                {1.0f, gray(0, 0.10f)},
+            };
+            if (SUCCEEDED(target_->CreateGradientStopCollection(grad, 3, stops.GetAddressOf())) &&
+                SUCCEEDED(target_->CreateLinearGradientBrush(D2D1::LinearGradientBrushProperties(D2D1::Point2F(0, r.top), D2D1::Point2F(0, r.bottom)),
+                                                             stops.Get(), sheen.GetAddressOf())))
+                target_->FillRoundedRectangle(D2D1::RoundedRect(box(r), radius, radius), sheen.Get());
+        }
+        if (hover > 0.01f) desktopFill(r, radius, luminance > 0.6f ? gray(0, 0.06f * hover) : gray(1, 0.10f * hover));
+        desktopStroke(r, radius, gray(1, 0.20f + 0.12f * hover));
         ink = luminance > 0.6f ? gray(0.06f) : gray(0.98f);
     } else if (style == 3 && enabled) { // White.
         desktopFill(r, radius, gray(pressed ? 0.84f : 0.95f - 0.05f * hover));
         ink = gray(0.06f);
     } else {
-        if (style == 1 || !enabled) desktopFill(r, radius, gray(1, enabled ? 0.045f : 0.025f));
-        if (enabled && hover > 0.01f) desktopFill(r, radius, gray(1, (pressed ? 0.11f : 0.065f) * hover));
-        if (style == 1) desktopStroke(r, radius, gray(1, 0.085f + 0.06f * hover));
+        if (style == 1 || !enabled) desktopFill(r, radius, gray(1, enabled ? 0.048f : 0.025f));
+        if (enabled && hover > 0.01f) desktopFill(r, radius, gray(1, (pressed ? 0.12f : 0.072f) * hover));
+        if (style == 1) desktopSpecularRim(r, radius, enabled ? 0.65f + 0.45f * hover : 0.35f);
     }
     const float cy = (r.top + r.bottom) * 0.5f;
     const float label_width = label.empty() ? 0 : std::min(textAdvance(label, desktop_button_font_.Get()), r.right - r.left - (glyph ? 48 : 20));
@@ -256,6 +358,8 @@ void Renderer::drawDesktop() {
     companion_bubble_ = {};
     brush(app_bg);
     target_->FillRectangle(D2D1::RectF(0, 0, viewport_.width, viewport_.height), solid_.Get());
+    // Subtle theme-tuned ambient corner gradient behind the library grid.
+    desktopCornerGlow(layout.main(), 0, 0.72f);
     // The selected game's colours as a smooth, cross-fading optical glow behind the grid.
     ID2D1Bitmap* current_ambient = (selected_ < heroes_.size() && heroes_[selected_].bitmap) ? artGlow(heroes_[selected_]) : nullptr;
     if (current_ambient != desktop_ambient_.Get()) {
