@@ -59,8 +59,7 @@ void Launcher::desktopQuickUpdate() {
         item.detail = game.installed ? activePlatformName(game) : std::wstring(tr(L"Niezainstalowana"));
         if (item.detail.empty()) item.detail = tr(L"Gra");
         item.icon = glyph::game;
-        item.brand = game.platform.empty() ? std::string{} : std::string(brand_icons::consoleKey(game.platform));
-        if (item.brand.empty()) item.brand = brand_icons::sourceKey(game.source);
+        item.brand = std::string(brand_icons::gameKey(game));
         item.target = gameKey(game);
         items.push_back(std::move(item));
     }

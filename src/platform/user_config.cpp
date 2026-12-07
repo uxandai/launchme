@@ -173,6 +173,13 @@ constexpr FlagSetting flag_settings[] = {
     {"menu_dialog", &AppSettings::menu_dialog},
     {"metro_light", &AppSettings::metro_light},
     {"snitch_colour_icons", &AppSettings::snitch_colour_icons},
+    {"glassy_large_tiles", &AppSettings::glassy_large_tiles},
+    {"glassy_title", &AppSettings::glassy_title},
+    {"glassy_list_meta", &AppSettings::glassy_list_meta},
+    {"glassy_visualizer", &AppSettings::glassy_visualizer},
+    {"glassy_video", &AppSettings::glassy_video},
+    {"glassy_clock", &AppSettings::glassy_clock},
+    {"qe_categories", &AppSettings::qe_categories},
     {"metro_category_tabs", &AppSettings::metro_category_tabs},
     {"xmb_platform_badge", &AppSettings::xmb_platform_badge},
     {"xmb_landscape", &AppSettings::xmb_landscape},
@@ -389,10 +396,19 @@ bool parseEmulatorSetting(AppSettings& settings, std::string_view key, std::stri
 }
 // 0.4.9: artwork sources, the wallpaper, home tiles, PSfive's details, the menu dialog, Metro's light theme.
 bool parseExtraSetting(AppSettings& settings, std::string_view key, std::string_view value) {
-    if (key == "psfive_dim") { // PSfive: the extra darkening of the background.
+    if (key == "psfive_dim" || key == "glassy_dim") {
         float level = 0;
         const auto result = std::from_chars(value.data(), value.data() + value.size(), level);
-        if (result.ec == std::errc{} && result.ptr == value.data() + value.size() && std::isfinite(level)) settings.psfive_dim = std::clamp(level, 0.0f, 1.0f);
+        if (result.ec == std::errc{} && result.ptr == value.data() + value.size() && std::isfinite(level)) {
+            if (key == "glassy_dim") settings.glassy_dim = std::clamp(level, 0.0f, 1.0f);
+            else settings.psfive_dim = std::clamp(level, 0.0f, 1.0f);
+        }
+        return true;
+    }
+    if (key == "glassy_tint") {
+        if (value == "neutral") settings.glassy_tint = AppSettings::GlassyTint::neutral;
+        else if (value == "cover") settings.glassy_tint = AppSettings::GlassyTint::cover;
+        else settings.glassy_tint = AppSettings::GlassyTint::dark;
         return true;
     }
     if (key == "artwork_sources_off") {
@@ -862,8 +878,8 @@ AppSettings parseAppSettings(std::string_view text) {
             settings.update_skipped = text_encoding::wideLenient(value);
         else if (key == "screensaver_style") {
             if (value == "backgrounds") settings.screensaver_style = AppSettings::ScreensaverStyle::backgrounds;
-            else if (value == "boxes") settings.screensaver_style = AppSettings::ScreensaverStyle::boxes;
-            else if (value == "discs") settings.screensaver_style = AppSettings::ScreensaverStyle::discs;
+            else if (value == "visualizer" || value == "boxes" || value == "discs")
+                settings.screensaver_style = AppSettings::ScreensaverStyle::visualizer;
         } else if (key == "screensaver_minutes") {
             if (value == "1" || value == "3" || value == "5" || value == "10") settings.screensaver_minutes = std::stoi(std::string(value));
         }
@@ -923,6 +939,7 @@ AppSettings parseAppSettings(std::string_view text) {
             else if (value == "metro") settings.home_layout = AppSettings::HomeLayout::metro;
             else if (value == "psfive") settings.home_layout = AppSettings::HomeLayout::psfive;
             else if (value == "snitch") settings.home_layout = AppSettings::HomeLayout::snitch;
+            else if (value == "glassy") settings.home_layout = AppSettings::HomeLayout::glassy;
             else if (value == "default") settings.home_layout = AppSettings::HomeLayout::shelves;
         } else if (key == "xmb_size" || key == "psfive_size") {
             auto& size = key == "xmb_size" ? settings.xmb_size : settings.psfive_size;
@@ -995,7 +1012,6 @@ AppSettings parseAppSettings(std::string_view text) {
     // A hand-edited file cannot enable both animations; tracing wins independently of key order.
     if (settings.glow_trace) settings.glow_pulse = false;
     if (settings.xmb_landscape) settings.xmb_posters = false;
-    if (settings.game_music) { settings.game_videos = false; settings.steam_trailers = false; }
     if (!settings.companion_import_folder.empty()) settings.setCompanionImportFolder(settings.companion_import_folder);
     return settings;
 }

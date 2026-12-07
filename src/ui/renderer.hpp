@@ -323,7 +323,7 @@ public:
     // Screensaver (src/ui/screensaver_renderer.cpp): three image slots, decoded off the UI thread.
     static constexpr int screensaver_slots = 3;
     enum class SlotState { empty, pending, ready, failed };
-    void setScreensaverImage(int slot, std::vector<uint8_t> bytes, bool hero);
+    void setScreensaverImage(int slot, std::vector<uint8_t> bytes, bool hero, CropFocus focus = {});
     void clearScreensaver();
     SlotState screensaverSlot(int slot) const;
     // True when the last game box was drawn in perspective (ID2D1DeviceContext), false for the flat fallback.

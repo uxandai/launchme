@@ -155,7 +155,8 @@ void Renderer::drawDesktopCollectionsDialog() {
             const bool focused = ui.focus == i, over = hover == SheetHit{Kind::row, i};
             desktopFill(r, 10, gray(1, focused ? 0.085f : over ? 0.06f : 0.035f));
             desktopStroke(r, 10, focused ? uiAccent(0.8f) : gray(1, 0.07f), focused ? 1.5f : 1.0f);
-            const auto platform = versions::emulatedCopy(game) ? game.platform : sourceName(game.source); // A ROM: its console.
+            const auto platform = versions::emulatedCopy(game) ? effectiveConsolePlatform(game) :
+                                  hasDisplayPlatform(game) ? game.display_platform : sourceName(game.source);
             if (hasPlatformMark(platform)) { // Its logo, as Tryb TV's picker shows it.
                 drawPlatformMark(platform, r.left + 16, r.top + 28, 22, std::min(160.0f, r.right - r.left - 32), 1.0f, desktop_strong_font_.Get());
             } else {
@@ -697,23 +698,41 @@ void Renderer::drawDesktopCustomEditor() {
         desktopStroke(r, 8, palette::danger(ui.confirm_remove ? 0.8f : 0.45f), ui.confirm_remove ? 1.5f : 1.0f);
     }
     if (drop_anchor && !ui.dropdown.items.empty()) {
-        // The open list under its control (above when it would not fit), over the dialog: the chosen one ticked.
+        // The open list under its control (above when it would not fit), scrollable for long platform lists.
+        constexpr int max_visible = 10;
+        const int count = static_cast<int>(ui.dropdown.items.size());
+        const int shown = std::min(max_visible, count);
+        const int first = std::clamp(ui.dropdown.scroll, 0, std::max(0, count - shown));
         const float drop_h = 32, w = std::max(drop_anchor->right - drop_anchor->left, 260.0f);
-        const float h = 8 + drop_h * static_cast<float>(ui.dropdown.items.size());
+        const float h = 8 + drop_h * static_cast<float>(shown);
         float top = drop_anchor->bottom + 4;
-        if (top + h > view.height - 8) top = drop_anchor->top - 4 - h;
+        if (top + h > view.height - 8) top = std::max(8.0f, drop_anchor->top - 4 - h);
         const Rect box{drop_anchor->right - w, top, drop_anchor->right, top + h};
         desktopShadow(box, 10, 1.0f);
         desktopFill(box, 10, dialog_bg);
         desktopStroke(box, 10, gray(1, 0.12f));
         desktopModalHot({Kind::dialog}, box); // Eats clicks that fall between rows.
-        for (int i = 0; i < static_cast<int>(ui.dropdown.items.size()); ++i) {
-            const Rect row{box.left + 4, box.top + 4 + drop_h * static_cast<float>(i), box.right - 4, box.top + 4 + drop_h * static_cast<float>(i + 1)};
+        const float right_pad = count > shown ? 10.0f : 4.0f;
+        for (int slot = 0; slot < shown; ++slot) {
+            const int i = first + slot;
+            const Rect row{box.left + 4, box.top + 4 + drop_h * static_cast<float>(slot), box.right - right_pad, box.top + 4 + drop_h * static_cast<float>(slot + 1)};
+            if (ui.dropdown.isDivider(i)) {
+                const float mid = std::round(middle(row));
+                desktopFill({row.left + 10, mid, row.right - 10, mid + 1}, 0, gray(1, 0.14f));
+                continue;
+            }
             const SheetHit item{Kind::dropdown_item, i};
             if (hover == item || ui.dropdown.focus == i) desktopFill(row, 7, gray(1, 0.08f));
             textLine(ui.dropdown.items[static_cast<size_t>(i)], row.left + 12, middle(row), row.right - row.left - 44, desktop_font_.Get(), palette::text());
             if (i == ui.dropdown.chosen) desktopGlyph(glyph::check, row.right - 18, middle(row), 13, uiAccent());
             desktopModalHot(item, row);
+        }
+        if (count > shown) {
+            const float track_top = box.top + 8, track_h = std::max(16.0f, h - 16);
+            const float thumb_h = std::max(22.0f, track_h * (static_cast<float>(shown) / static_cast<float>(count)));
+            const float ratio = static_cast<float>(first) / static_cast<float>(std::max(1, count - shown));
+            const float thumb_top = track_top + (track_h - thumb_h) * ratio;
+            desktopFill({box.right - 6, thumb_top, box.right - 3, thumb_top + thumb_h}, 1.5f, gray(1, 0.24f));
         }
     }
     desktop_modal_ = DialogKind::custom_editor;

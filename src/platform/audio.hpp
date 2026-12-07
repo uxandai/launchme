@@ -6,6 +6,7 @@
 #include <wrl/client.h>
 #endif
 
+#include <array>
 #include <cstdint>
 #include <deque>
 #include <memory>
@@ -73,6 +74,9 @@ public:
     void pauseGameMusic(bool paused);
     bool gameMusicPaused() const { return game_music_focus_paused_; }
     bool gameMusicActive() const { return game_music_voice_ != nullptr && !game_music_clearing_; }
+    // Real-time 20-band spectrum (0..1 per band) of the currently playing game soundtrack, sampled
+    // around the voice's live playback position. Returns false when no game music is audible.
+    bool gameMusicSpectrum(std::array<float, 20>& bands) const;
     void muteUiForVideo(bool muted) { ui_video_muted_ = muted; }
     bool uiMutedForVideo() const { return ui_video_muted_; }
     void update(float seconds);
@@ -125,6 +129,8 @@ private:
     bool ui_video_muted_ = false;
     bool desktop_ = false;
     float musicTarget() const { return music_paused_ || music_ducked_ || desktop_ || music_suppressed_ ? 0.0f : preferred_music_volume_ * (speech_ducked_ ? 0.3f : 1.0f); }
+    bool gameBlocksTheme() const { return game_music_voice_ && (game_music_volume_ > 0.0005f || game_music_target_ > 0.0f); }
+    bool themeBlocksGame() const { return music_voice_ && music_volume_ > 0.0005f; }
     void retargetMusic();
     AudioClip game_music_clip_;
     AudioClip pending_game_music_;

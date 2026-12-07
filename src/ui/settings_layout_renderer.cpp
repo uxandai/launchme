@@ -196,6 +196,46 @@ void Renderer::drawLayoutScene(int option, D2D1_RECT_F picture, float time, floa
             rect(x, y, poster_w, poster_h, mix(poster ? mix(muted, dim, 0.2f * (poster % 3)) : system, focus_ink, focused), 1.5f);
             frame(x, y, poster_w, poster_h, faded(ring, focused), 1.5f);
         }
+    } else if (option == 6) {
+        // Glassy: three floating smoked frosted-glass columns (list, poster showcase, logo + visualizer / description + actions).
+        rect(0, 0, scene_width, scene_height, white(0.06f), 4);
+        // Three glass columns.
+        const auto glass_fill = white(0.11f), glass_rim = white(0.24f);
+        rect(8, 8, 66, 98, glass_fill, 6); frame(8, 8, 66, 98, glass_rim, 6);
+        rect(80, 8, 76, 98, glass_fill, 6); frame(80, 8, 76, 98, glass_rim, 6);
+        rect(162, 8, 70, 36, glass_fill, 6); frame(162, 8, 70, 36, glass_rim, 6);
+        rect(162, 50, 70, 56, glass_fill, 6); frame(162, 50, 70, 56, glass_rim, 6);
+        // Left: top dots + 4 compact uniform rows with gliding highlight.
+        for (int d = 0; d < 4; ++d) rect(14 + d * 10, 14, 6.5f, 6.5f, light, 2.5f);
+        rect(14, 26, 42, 3.5f, label, 1.5f);
+        const float sel_row = horizontal;
+        for (int row = 0; row < 4; ++row) {
+            const float y = 35 + row * 16.5f;
+            const float f = closeness(row - sel_row) * (1 - vertical);
+            rect(13, y, 56, 13.5f, mix(white(0.05f), focus_ink, f * 0.45f), 3);
+            if (f > 0.05f) frame(13, y, 56, 13.5f, faded(ring, f), 3);
+            rect(16, y + 2.5f, 8.5f, 8.5f, mix(muted, focus_ink, f), 2);
+            rect(28, y + 4.0f, 28 + (row % 2) * 8, 2.5f, mix(dim, label, f), 1);
+            rect(28, y + 8.5f, 18, 2.0f, dim, 1);
+        }
+        // Center: vertical 2:3 poster + title + progress bar.
+        rect(99, 15, 38, 56, mix(muted, focus_ink, 0.35f + 0.35f * (1 - vertical)), 4);
+        frame(99, 15, 38, 56, white(0.28f), 4);
+        rect(96, 76, 44, 3.5f, label, 1.5f);
+        rect(103, 83, 30, 2.2f, dim, 1);
+        rect(90, 95, 56, 3.0f, white(0.14f), 1.5f);
+        rect(90, 95, 36, 3.0f, focus_ink, 1.5f);
+        // Right top: logo block + subtle equalizer bars along bottom edge.
+        rect(176, 16, 42, 11, light, 3);
+        for (int b = 0; b < 9; ++b) {
+            const float bh = 3.0f + 4.5f * std::abs(std::sin(time * 3.8f + b * 0.7f));
+            rect(170 + b * 6.2f, 40 - bh, 3.4f, bh, faded(focus_ink, 0.75f), 1.5f);
+        }
+        // Right bottom: description lines + action buttons.
+        for (int l = 0; l < 4; ++l) rect(169, 58 + l * 6.5f, l == 3 ? 34 : 54, 2.5f, dim, 1);
+        rect(169, 91, 30, 9, mix(light, focus_ink, vertical), 4.5f);
+        frame(169, 91, 30, 9, faded(ring, vertical), 4.5f);
+        rect(203, 91, 21, 9, light, 4.5f);
     } else if (option == 5) {
         // snitch: equal covers, selected title above, compact circular shortcuts below.
         rect(0, 0, scene_width, scene_height, white(0.14f), 4);

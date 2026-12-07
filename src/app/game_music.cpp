@@ -1,8 +1,9 @@
-// Background game music: while AppSettings::game_music is enabled, Launchme's own menu music is
-// always silenced (Audio::suppressMusic) and background videos/trailers are switched off. Focusing
-// a game for a moment plays its soundtrack (YouTube via yt-dlp, cached once as .m4a, with Apple
-// iTunes official OST previews as zero-dependency fallback). Moving away, opening menus/settings,
-// launching a game, the screensaver or losing foreground fades it out cleanly.
+// Background game music: while AppSettings::game_music is enabled, Launchme's own menu music
+// stays silenced over a game soundtrack and plays everywhere game music does not apply (Settings,
+// non-game tiles/screens, or games confirmed to have no soundtrack). Focusing a game plays its
+// soundtrack (YouTube via yt-dlp, cached once as .m4a, with Apple iTunes official OST previews as
+// zero-dependency fallback). Menus, editors, artwork and crop screens opened from a game keep that
+// game's soundtrack running; the same screens opened from Settings keep Launchme's menu theme.
 #include "launcher.hpp"
 #include "../library/emulation_scan.hpp"
 #include "../platform/flac.hpp"
@@ -34,14 +35,30 @@ bool musicEligibleGame(const Game& game) {
 }
 } // namespace
 
+bool Launcher::gameMusicScreen(ScreenMode screen) const {
+    const bool library = screen == ScreenMode::library && (libraryCinematic() || libraryListPlus());
+    return screen == ScreenMode::shelves || screen == ScreenMode::platform_games ||
+           screen == ScreenMode::details || screen == ScreenMode::search || library;
+}
+
 const Game* Launcher::gameMusicCandidate() const {
     // TV mode only (like Launchme's own menu music): silent in the desktop window.
     if (!settings_.game_music || desktop_mode_ || !runtime_started_) return nullptr;
-    if (tarotOpen() || profileOpen()) return nullptr;
-    const bool library = screen_ == ScreenMode::library && (libraryCinematic() || libraryListPlus());
-    const bool search = screen_ == ScreenMode::search;
-    if (screen_ != ScreenMode::shelves && screen_ != ScreenMode::platform_games &&
-        screen_ != ScreenMode::details && !library && !search) return nullptr;
+    if (tarotOpen() || profileOpen() || bulkCoversOpen()) return nullptr;
+    // Game artwork browser and crop editor inherit the music context of the screen that opened
+    // them: from a game screen (Details, Shelves, Search, Cinematic/List+ Library, or Game
+    // Properties over one) the game's soundtrack keeps playing; from Settings, Devices, Library
+    // Grid or wallpaper/boot-video pickers it does not.
+    if (screen_ == ScreenMode::artwork) {
+        if (artwork_state_.picker() || !gameMusicScreen(artwork_return_)) return nullptr;
+        return musicEligibleGame(artwork_state_.game) ? &artwork_state_.game : nullptr;
+    }
+    if (screen_ == ScreenMode::crop) {
+        const ScreenMode origin = crop_return_ == ScreenMode::artwork ? artwork_return_ : crop_return_;
+        if ((crop_return_ == ScreenMode::artwork && artwork_state_.picker()) || !gameMusicScreen(origin)) return nullptr;
+        return musicEligibleGame(crop_state_.game) ? &crop_state_.game : nullptr;
+    }
+    if (!gameMusicScreen(screen_)) return nullptr;
     if (cards_.empty()) return nullptr;
     const auto& game = cards_[screen_ == ScreenMode::details ? 0 : std::min(selected_, cards_.size() - 1)].game;
     if (!musicEligibleGame(game)) return nullptr;
@@ -50,6 +67,9 @@ const Game* Launcher::gameMusicCandidate() const {
 
 void Launcher::stopGameMusic(bool immediate) {
     game_music_generation_->fetch_add(1);
+    game_music_key_.clear();
+    game_music_requested_ = false;
+    game_music_missing_ = false;
     audio_.pauseGameMusic(false);
     audio_.cancelPendingGameMusic();
     audio_.clearGameMusic(immediate);
@@ -147,11 +167,25 @@ void Launcher::prefetchGameMusic(bool force) {
     });
 }
 
+bool Launcher::videoHasAudibleSound() const {
+    if (trailer_fullscreen_) return true;
+    if (!video_player_.active()) return false;
+    if (video_silent_) return settings_.trailer_sound && settings_.trailer_volume > 0.001f;
+    return settings_.video_volume > 0;
+}
+
 void Launcher::tickGameMusic() {
     // Launchme's own background music stays silenced while a game soundtrack is active or being
     // looked up, and plays smoothly everywhere game music doesn't apply: Settings / device panels,
     // non-game tiles and screens (Library, Store, consoles, Downloads, Profile, Glance, Tarot…),
     // or a game confirmed to have no soundtrack of its own (neither cached nor remote).
+    // Visualizer screensaver drives cached game soundtracks directly (even if downloading is off);
+    // keep Launchme's menu music quiet and never trigger remote lookups while it runs.
+    if (screensaverActive() && saver_.style == screensaver::Style::visualizer) {
+        audio_.pauseGameMusic(false);
+        audio_.suppressMusic(true);
+        return;
+    }
     if (!settings_.game_music || desktop_mode_ || !runtime_started_) {
         game_music_missing_ = false;
         audio_.suppressMusic(settings_.game_music);
@@ -162,22 +196,34 @@ void Launcher::tickGameMusic() {
         }
         return;
     }
-    // Losing focus, minimizing, launching a game, emulation intros, overlays or screensaver pause
-    // game music in place and keep Launchme's theme quiet so returning resumes cleanly.
+    // Losing focus, minimizing, launching a game, emulation intros, overlays, screensaver, or a
+    // video playing WITH sound pause game music in place and keep Launchme's theme quiet so
+    // returning resumes cleanly. Muted videos/trailers let game music keep playing underneath!
     const bool silenced = IsIconic(hwnd_) || overlay_backend_.foreground() != hwnd_ ||
                           pending_launch_ || launchAnimationActive() || emulationIntroActive() ||
-                          screensaverActive() || gameOverlayOpen();
+                          screensaverActive() || gameOverlayOpen() || videoHasAudibleSound();
     if (silenced) {
         audio_.pauseGameMusic(true);
         audio_.suppressMusic(true);
         return;
     }
-    // Settings / device panels / full-screen editors have no game music: pause any game track in
-    // place and let Launchme's menu theme play. Short game context menus keep the current state.
-    const bool in_settings_ui = settingsOpen() || devicesOpen() || customEditorOpen() || fileBrowserOpen() || bulkCoversOpen();
-    if (in_settings_ui || menu_open_) {
+    // Settings, device panels, Theme Studio, wallpaper/boot-video pickers, bulk cover scans and
+    // artwork/crop screens opened from Settings have no per-game soundtrack: pause any active game
+    // track in place and let Launchme's menu theme play. Context menus and editors opened over a
+    // game (…, Game Properties, Metadata, Identify, File Browser, Collections…) keep the game's
+    // soundtrack running; the same modals opened over Settings stay in Settings via settingsOpen().
+    const bool from_settings_screen =
+        (artworkOpen() && (artwork_state_.picker() || artwork_return_ == ScreenMode::settings ||
+                           artwork_return_ == ScreenMode::devices)) ||
+        (cropOpen() && (crop_return_ == ScreenMode::settings || crop_return_ == ScreenMode::devices ||
+                        (crop_return_ == ScreenMode::artwork &&
+                         (artwork_state_.picker() || artwork_return_ == ScreenMode::settings ||
+                          artwork_return_ == ScreenMode::devices))));
+    const bool in_settings_ui = settingsOpen() || devicesOpen() || themeStudioOpen() ||
+                                bulkCoversOpen() || from_settings_screen;
+    if (in_settings_ui) {
         audio_.pauseGameMusic(true);
-        audio_.suppressMusic(in_settings_ui ? false : !game_music_missing_);
+        audio_.suppressMusic(false);
         return;
     }
     audio_.pauseGameMusic(false);
@@ -224,7 +270,7 @@ void Launcher::tickGameMusic() {
             message->run = [generation, key](Launcher& app) {
                 if (!app.settings_.game_music || app.desktop_mode_ || app.game_music_generation_->load() != generation || app.game_music_key_ != key) return;
                 app.game_music_missing_ = true;
-                app.audio_.suppressMusic(false);
+                app.tickGameMusic();
             };
             if (alive->load() && PostMessageW(hwnd, remote_message, 0, reinterpret_cast<LPARAM>(message.get()))) message.release();
         };
@@ -259,9 +305,9 @@ void Launcher::tickGameMusic() {
         message->run = [generation, key, clip = std::move(clip)](Launcher& app) mutable {
             if (!app.settings_.game_music || app.desktop_mode_ || app.game_music_generation_->load() != generation || app.game_music_key_ != key) return;
             app.game_music_missing_ = false;
-            app.audio_.suppressMusic(true);
             app.audio_.setGameMusicLevel(app.settings_.game_music_volume);
             app.audio_.setGameMusic(std::move(clip));
+            app.tickGameMusic();
         };
         if (alive->load() && PostMessageW(hwnd, remote_message, 0, reinterpret_cast<LPARAM>(message.get()))) message.release();
     });

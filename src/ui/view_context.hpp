@@ -98,7 +98,7 @@ struct TourView {
 // the glyphs: keycaps, or the pad family's buttons by position (A = the bottom face button).
 enum class HintButton { accept, back, menu, search, drawer, home, shoulders, type, stick_press }; // stick_press: R3.
 enum class HintDevice { keyboard, xbox, playstation, nintendo };
-struct InputHint { HintButton button; std::wstring label; std::wstring key; }; // key: a keycap caption other than the default.
+struct InputHint { HintButton button; std::wstring label; std::wstring key; bool disabled = false; }; // key: a keycap caption other than the default.
 
 // Towarzyszka (src/app/companion.cpp, src/ui/companion_renderer.cpp): her pose and the state
 // of the home tile, the bubble and the chat screen as one frame shows them.
@@ -334,6 +334,7 @@ struct ViewContext {
     bool home_tabs_focus = false;
     bool strip_hints = false; // The small LB/RB (PgUp/PgDn) caps beside a category strip (Podpowiedzi przycisków on).
     bool hint_white = false;  // Interfejs → Wygląd podpowiedzi: white key caps with dark ink instead of glass.
+    bool qe_categories = false; // Interfejs → Tryb TV: Q / E in place of PgUp / PgDn.
     bool grid_back = false; // Library, Search, Store: Back (top left) has the keyboard/pad focus.
     const downloads_ui::State* downloads = nullptr; // ScreenMode::downloads; rows match the cards.
     int downloads_moving = 0; // Games transferring now: a count on the quick bar's Pobierania icon.
@@ -522,6 +523,53 @@ struct ViewContext {
     // background; psfive_action is the focused button under it (-1: the tiles have the focus).
     bool psfive = false;
     bool snitch = false;
+    bool glassy = false;
+    struct Glassy {
+        std::wstring category_title;
+        std::wstring category_logo; // Platform / console name when browsing a platform or emulation collection.
+        size_t category_count = 0;
+        bool has_prev_category = false, has_next_category = false;
+        int top_focus = -1, top_hover = -1;
+        int action_focus = -1, action_hover = -1;
+        int row_hover = -1;
+        int chip_hover = -1; // 0 glance, 1 companion
+        float scroll = 0, desc_scroll = 0;
+        float dim = 0.45f;
+        int tint = 0; // AppSettings::GlassyTint
+        bool large_tiles = false;
+        bool show_title = false;
+        bool show_list_meta = false;
+        bool visualizer_enabled = true;
+        bool video_in_card = true;
+        bool clock_shown = true;
+        std::wstring clock;
+        bool glance_chip = false, companion_chip = false;
+        std::wstring companion_name;
+        std::wstring title, subtitle;
+        std::wstring platform, status;
+        std::wstring stat_playtime, stat_last_played, stat_rating, stat_achievements;
+        bool progress_shown = false;
+        std::wstring progress_left, progress_right;
+        float progress_fraction = 0;
+        std::wstring description;
+        bool description_loading = false;
+        std::vector<std::pair<std::wstring, std::wstring>> facts;
+        struct RowMeta {
+            std::wstring sub;
+            bool installed = true, running = false, frozen = false, installing = false;
+            float progress = 0;
+        };
+        std::map<size_t, RowMeta> rows;
+        std::optional<float> row_glide;
+        std::optional<float> top_glide;
+        int tip_item = -1;
+        float tip_y = 0, tip_alpha = 0;
+        float action_glide_left = 0, action_glide_top = 0, action_glide_right = 0, action_glide_bottom = 0;
+        bool action_glide_valid = false;
+        std::array<float, 20> spectrum{};
+        float visualizer_alpha = 0;
+    };
+    std::optional<Glassy> glassy_view;
     std::wstring snitch_clock;
     int snitch_battery = -1; // Unknown/no battery: no fabricated percentage.
     bool snitch_charging = false;
@@ -672,4 +720,7 @@ struct ViewContext {
     bool boot_video_fill = false;
     std::array<float, 3> boot_video_color{0.0f, 0.0f, 0.0f};
     uint32_t artwork_preview_id = 0; // Active video preview asset in the artwork / boot video picker.
+    bool trailer_fullscreen = false;
+    bool trailer_fullscreen_loading = false;
+    std::wstring trailer_fullscreen_title;
 };

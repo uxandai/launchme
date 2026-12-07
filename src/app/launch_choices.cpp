@@ -7,6 +7,7 @@
 #include "../library/game_log.hpp"
 #include <shellapi.h>
 #include "../library/custom_games.hpp"
+#include "../library/emulation_platforms.hpp"
 #include "../library/emulators.hpp"
 #include "../store/aurelia.hpp"
 
@@ -42,6 +43,42 @@ void Launcher::customEditorFlags(custom_game_ui::State& ui, const Game& game) {
     auto& choices = launch_choices_;
     choices = {};
     choices.game = game;
+    if (displayPlatformEligible(game)) {
+        // First option on the Launch tab: "Pokazuj jako" — original source first, then the most
+        // common PC/console targets (recomps, decomps, ports), a divider, and every other system.
+        std::wstring origin = originalPlatformName(game);
+        if (game.source == GameSource::steam && game.kind == GameKind::nonsteam &&
+            !game.platform.empty() && game.platform != L"PC")
+            origin += L" · " + game.platform;
+        choices.display_platforms.push_back({L"", std::move(origin), false});
+        constexpr std::array<std::wstring_view, 22> popular{
+            L"PC", L"Switch", L"Switch 2", L"Wii U", L"Wii", L"GameCube", L"N64", L"SNES", L"NES",
+            L"3DS", L"DS", L"Game Boy Advance", L"PS5", L"PS4", L"PS3", L"PS2", L"PS1", L"PSP",
+            L"PS Vita", L"Xbox 360", L"Xbox", L"Dreamcast"
+        };
+        for (const auto name : popular)
+            choices.display_platforms.push_back({std::wstring(name), std::wstring(name), false});
+        choices.display_platforms.push_back({L"", L"", true}); // Spacer before the rest.
+        for (const auto& platform : emulation_platforms) {
+            if (platform.name == L"Wii / GameCube") continue;
+            if (std::find(popular.begin(), popular.end(), platform.name) != popular.end()) continue;
+            choices.display_platforms.push_back({std::wstring(platform.name), std::wstring(platform.name), false});
+        }
+        choices.display_platform = 0;
+        if (const auto saved = library_state_.display_platform.find(key); saved != library_state_.display_platform.end()) {
+            for (size_t i = 1; i < choices.display_platforms.size(); ++i) {
+                if (!choices.display_platforms[i].divider && choices.display_platforms[i].value == saved->second) {
+                    choices.display_platform = static_cast<int>(i);
+                    break;
+                }
+            }
+            if (choices.display_platform == 0 && !saved->second.empty()) {
+                choices.display_platforms.push_back({saved->second, saved->second, false});
+                choices.display_platform = static_cast<int>(choices.display_platforms.size()) - 1;
+            }
+        }
+        ui.options.push_back({Kind::display_platform, tr(L"Pokazuj jako")});
+    }
     if (gameEmulatorEditable(game)) { // A typed emulator command (a game added by hand) wins over the choice.
         choices.emulators = gameEmulatorChoices(game);
         choices.emulator = gameEmulatorIndex(game, choices.emulators);
@@ -117,7 +154,10 @@ void Launcher::launchChoicesShow(custom_game_ui::State& ui) const {
     for (auto& option : ui.options) {
         // Zapisuj logi, Zapisuj log Aurelii: while on, "…" opens their folder.
         if (option.kind == Kind::log || option.kind == Kind::aurelia_log) option.more = option.on && !gameKey(game).empty();
-        if (option.kind == Kind::emulator && choices.emulator >= 0 && choices.emulator < static_cast<int>(choices.emulators.size())) {
+        if (option.kind == Kind::display_platform && choices.display_platform >= 0 &&
+            choices.display_platform < static_cast<int>(choices.display_platforms.size())) {
+            option.value = choices.display_platforms[static_cast<size_t>(choices.display_platform)].label;
+        } else if (option.kind == Kind::emulator && choices.emulator >= 0 && choices.emulator < static_cast<int>(choices.emulators.size())) {
             const auto& choice = choices.emulators[static_cast<size_t>(choices.emulator)];
             option.value = choice.pick && !choices.picked.empty() ? fileName(choices.picked) : choice.label;
         } else if (option.kind == Kind::steam_account && choices.account >= 0 && choices.account < static_cast<int>(choices.accounts.size())) {
@@ -146,6 +186,7 @@ void Launcher::launchChoicesShow(custom_game_ui::State& ui) const {
         else line = tr(L"Uruchamia emulator systemu (Ustawienia → Emulacja).");
     } else if (game.source == GameSource::custom) line = tr(L"Uruchamia plik gry wskazany niżej.");
     else if (game.source == GameSource::drmfree) line = tr(L"Uruchamia plik gry wskazany niżej (DRM-free).");
+    else if (game.source == GameSource::steam && game.kind == GameKind::nonsteam) line = tr(L"Uruchamia skrót Steam (bez opcji uruchamiania).");
     else line = std::wstring(tr(L"Uruchamia klient ")) + sourceName(game.source) + tr(L" (bez opcji uruchamiania).");
     ui.managed = std::move(line);
 }
@@ -172,7 +213,17 @@ void Launcher::customEditorOptionStep(int step) {
         index = ((index + step) % count + count) % count;
         return true;
     };
-    if (option.kind == Kind::emulator) { if (!walk(choices.emulator, static_cast<int>(choices.emulators.size()))) return; }
+    if (option.kind == Kind::display_platform) {
+        const int count = static_cast<int>(choices.display_platforms.size());
+        if (count < 2) { navigationBoundary(); return; }
+        int next = choices.display_platform;
+        for (int tries = 0; tries < count; ++tries) {
+            next = ((next + step) % count + count) % count;
+            if (!choices.display_platforms[static_cast<size_t>(next)].divider) break;
+        }
+        if (next == choices.display_platform) { navigationBoundary(); return; }
+        choices.display_platform = next;
+    } else if (option.kind == Kind::emulator) { if (!walk(choices.emulator, static_cast<int>(choices.emulators.size()))) return; }
     else if (option.kind == Kind::steam_account) { if (!walk(choices.account, static_cast<int>(choices.accounts.size()))) return; }
     else if (option.kind == Kind::fps_limit) { if (!walk(choices.fps_index, static_cast<int>(choices.fps_limits.size()))) return; }
     else option.on = !option.on;
@@ -208,7 +259,13 @@ void Launcher::customEditorDropdown(Item owner, int index) {
         if (index < 0 || index >= ui.optionCount()) return;
         const auto& choices = launch_choices_;
         const auto kind = ui.options[static_cast<size_t>(index)].kind;
-        if (kind == Kind::emulator) {
+        if (kind == Kind::display_platform) {
+            for (const auto& choice : choices.display_platforms) {
+                list.items.push_back(choice.label);
+                list.dividers.push_back(choice.divider ? 1 : 0);
+            }
+            list.chosen = choices.display_platform;
+        } else if (kind == Kind::emulator) {
             for (const auto& choice : choices.emulators)
                 list.items.push_back(choice.pick && !choices.picked.empty() ? choice.label + L"  ·  " + fileName(choices.picked) : choice.label);
             list.chosen = choices.emulator;
@@ -225,6 +282,9 @@ void Launcher::customEditorDropdown(Item owner, int index) {
     if (list.items.empty()) return;
     list.chosen = std::clamp(list.chosen, 0, static_cast<int>(list.items.size()) - 1);
     list.focus = list.chosen;
+    constexpr int desktop_visible = 10;
+    const int max_scroll = std::max(0, static_cast<int>(list.items.size()) - desktop_visible);
+    list.scroll = std::clamp(list.chosen - desktop_visible / 2, 0, max_scroll);
     list.open = true;
     ui.dropdown = std::move(list);
     audio_.context();
@@ -234,10 +294,38 @@ void Launcher::customEditorDropdown(Item owner, int index) {
 void Launcher::customEditorDropdownMove(int step) {
     auto& list = custom_editor_.dropdown;
     if (!list.open) return;
-    const int next = list.focus + step;
-    if (next < 0 || next >= static_cast<int>(list.items.size())) { navigationBoundary(); return; }
+    const int count = static_cast<int>(list.items.size());
+    int next = list.focus + step;
+    while (next >= 0 && next < count && list.isDivider(next)) next += step > 0 ? 1 : -1;
+    if (next < 0 || next >= count) { navigationBoundary(); return; }
     list.focus = next;
+    constexpr int desktop_visible = 10;
+    const int max_scroll = std::max(0, count - desktop_visible);
+    if (list.focus < list.scroll) list.scroll = list.focus;
+    else if (list.focus >= list.scroll + desktop_visible) list.scroll = std::min(max_scroll, list.focus - desktop_visible + 1);
     audio_.navigate();
+    InvalidateRect(hwnd_, nullptr, FALSE);
+}
+
+void Launcher::customEditorDropdownWheel(int step) {
+    auto& list = custom_editor_.dropdown;
+    if (!list.open || !step) return;
+    if (!desktop_mode_) {
+        customEditorDropdownMove(step);
+        return;
+    }
+    constexpr int desktop_visible = 10;
+    const int count = static_cast<int>(list.items.size());
+    const int max_scroll = std::max(0, count - desktop_visible);
+    if (max_scroll <= 0) { customEditorDropdownMove(step); return; }
+    const int next_scroll = std::clamp(list.scroll + step * 2, 0, max_scroll);
+    if (next_scroll == list.scroll) return;
+    list.scroll = next_scroll;
+    if (list.focus < list.scroll || list.focus >= list.scroll + desktop_visible) {
+        int f = std::clamp(list.focus, list.scroll, list.scroll + desktop_visible - 1);
+        while (f < count && list.isDivider(f)) ++f;
+        if (f < count) list.focus = f;
+    }
     InvalidateRect(hwnd_, nullptr, FALSE);
 }
 
@@ -256,7 +344,7 @@ void Launcher::customEditorDropdownChoose(int item) {
     const auto list = ui.dropdown;
     ui.dropdown = {};
     InvalidateRect(hwnd_, nullptr, FALSE);
-    if (item < 0 || item >= static_cast<int>(list.items.size())) return;
+    if (item < 0 || item >= static_cast<int>(list.items.size()) || list.isDivider(item)) return;
     audio_.navigate();
     if (list.owner == Item::mod_method) {
         modsPanelChooseMethod(item);
@@ -266,7 +354,10 @@ void Launcher::customEditorDropdownChoose(int item) {
     if (list.index < 0 || list.index >= ui.optionCount()) return;
     auto& choices = launch_choices_;
     const auto kind = ui.options[static_cast<size_t>(list.index)].kind;
-    if (kind == Kind::steam_account) choices.account = item;
+    if (kind == Kind::display_platform && item < static_cast<int>(choices.display_platforms.size()) &&
+        !choices.display_platforms[static_cast<size_t>(item)].divider) {
+        choices.display_platform = item;
+    } else if (kind == Kind::steam_account) choices.account = item;
     else if (kind == Kind::fps_limit && item < static_cast<int>(choices.fps_limits.size())) choices.fps_index = item;
     else if (kind == Kind::emulator && item < static_cast<int>(choices.emulators.size())) {
         choices.emulator = item;
@@ -347,6 +438,20 @@ void Launcher::launchChoicesSave(const std::string& key) {
     const auto& game = choices.game;
     if (gameKey(game) != key) return; // A new game added by hand: no choices yet.
     bool settings_changed = false;
+    if (choices.display_platform >= 0 && choices.display_platform < static_cast<int>(choices.display_platforms.size()) &&
+        !choices.display_platforms[static_cast<size_t>(choices.display_platform)].divider) {
+        const auto& wanted = choices.display_platforms[static_cast<size_t>(choices.display_platform)].value;
+        const auto found = library_state_.display_platform.find(key);
+        const std::wstring current = found == library_state_.display_platform.end() ? std::wstring{} : found->second;
+        if (wanted != current) {
+            if (wanted.empty()) library_state_.display_platform.erase(key);
+            else library_state_.display_platform[key] = wanted;
+            library_state_dirty_ = true;
+            saveLibraryPreferences();
+            launch_choices_.game.display_platform = wanted;
+            applyDisplayPlatformChange(key);
+        }
+    }
     if (choices.emulator >= 0 && choices.emulator < static_cast<int>(choices.emulators.size())) {
         const auto& choice = choices.emulators[static_cast<size_t>(choices.emulator)];
         if (choice.pick) {
@@ -402,4 +507,26 @@ void Launcher::launchChoicesSave(const std::string& key) {
         }
     }
     if (settings_changed) { settings_dirty_ = true; saveSettings(); }
+}
+
+void Launcher::applyDisplayPlatformChange(const std::string& key) {
+    const auto found = library_state_.display_platform.find(key);
+    const std::wstring next = found == library_state_.display_platform.end() ? std::wstring{} : found->second;
+    if (pending_launch_ && gameKey(pending_game_) == key) pending_game_.display_platform = next;
+    if (screen_ == ScreenMode::details && !detail_games_.empty() && gameKey(detail_games_[0]) == key) {
+        detail_games_[0].display_platform = next;
+        if (!cards_.empty()) cards_[0].game.display_platform = next;
+        requestArt(detail_games_[0], CoverMessage::Kind::badge);
+    }
+    const auto selected_key = cards_.empty() ? std::string{} : library_view::selectionKey(cards_[selected_].game);
+    const auto category_id = categories_.empty() ? std::string{} : categories_[category_].id;
+    buildShelves();
+    const auto category = std::find_if(categories_.begin(), categories_.end(), [&](const Category& entry) { return entry.id == category_id; });
+    if (category != categories_.end()) category_ = static_cast<size_t>(category - categories_.begin());
+    if (screen_ == ScreenMode::search) updateSearch();
+    else if (screen_ == ScreenMode::shelves || screen_ == ScreenMode::library || screen_ == ScreenMode::platform_games) rebuildCards();
+    if (!cards_.empty() && !selected_key.empty()) {
+        if (const auto at = findCard(selected_key, true)) focusCard(*at, library_controls_.focus < 0);
+    }
+    InvalidateRect(hwnd_, nullptr, FALSE);
 }

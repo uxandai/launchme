@@ -111,7 +111,20 @@ void Renderer::drawDetails() {
     const float rating_alpha = smoothHover(0x62520000ull ^ ghash, actions.rating >= 0);
     const auto platform = activePlatformName(game);
     float facts_x = layout.left();
-    if (!platform.empty()) facts_x += drawPlatformMark(platform, facts_x, facts_y, 24, 180, 1, menu_font_.Get()) + 18;
+    if (!platform.empty()) facts_x += drawPlatformMark(platform, facts_x, facts_y, 24, 180, 1, menu_font_.Get()) + 14;
+    if (hasDisplayPlatform(game)) {
+        const auto origin = originalPlatformName(game);
+        if (!origin.empty() && origin != platform) {
+            const float ow = std::min(160.0f, textAdvance(origin, settings_body_font_.Get()) + 24.0f);
+            const auto pill = D2D1::RectF(facts_x, facts_y - 13.0f, facts_x + ow, facts_y + 13.0f);
+            brush(gray(1, 0.22f));
+            target_->DrawRoundedRectangle(D2D1::RoundedRect(pill, 13.0f, 13.0f), solid_.Get(), 1.0f);
+            textLine(origin, pill.left + 12.0f, facts_y, ow - 24.0f, settings_body_font_.Get(), gray(0.74f));
+            facts_x = pill.right + 18.0f;
+        }
+    } else if (!platform.empty()) {
+        facts_x += 4.0f;
+    }
     const float play_width = playtime_fact.empty() ? 0.0f : std::min(std::ceil(textAdvance(playtime_fact, menu_font_.Get())) + 2.0f, std::max(0.0f, layout.right() - facts_x - 340.0f));
     const float async_x = facts_x + play_width;
     const std::wstring async_draw = (!playtime_fact.empty() && !async_facts.empty()) ? (L"   ·   " + async_facts) : async_facts;

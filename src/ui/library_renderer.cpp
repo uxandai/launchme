@@ -980,7 +980,7 @@ void Renderer::drawHomeTabs() {
 // The small LB / RB (L1 / R1, L / R, PgUp / PgDn) key caps beside the strip.
 float Renderer::drawShoulderHint(bool next, float edge, float cy, float alpha) {
     const auto device = context_->hint_device;
-    const wchar_t* caption = device == HintDevice::keyboard ? (next ? L"PgDn" : L"PgUp") :
+    const wchar_t* caption = device == HintDevice::keyboard ? (context_->qe_categories ? (next ? L"E" : L"Q") : (next ? L"PgDn" : L"PgUp")) :
                              device == HintDevice::playstation ? (next ? L"R1" : L"L1") :
                              device == HintDevice::nintendo ? (next ? L"R" : L"L") : (next ? L"RB" : L"LB");
     const float w = std::max(30.0f, std::ceil(textAdvance(caption, friend_section_font_.Get())) + 18);
@@ -1083,9 +1083,12 @@ void Renderer::drawLibraryOverview() {
         brush(D2D1::ColorF(0.008f, 0.012f, 0.016f, launch * 0.82f));
         target_->FillRectangle(D2D1::RectF(0, 0, width, height), solid_.Get());
     }
-    drawRectangularCard((*cards_)[selected_], selected_, fadeIn((*cards_)[selected_]));
+    const auto& sel = (*cards_)[selected_];
+    const bool release_clip = sel.y >= clip_top && sel.y + sel.size <= height - overview_layout::bottom_margin;
+    if (release_clip) target_->PopAxisAlignedClip();
+    drawRectangularCard(sel, selected_, fadeIn(sel));
     squircle_corner_ = previous_corner;
-    target_->PopAxisAlignedClip();
+    if (!release_clip) target_->PopAxisAlignedClip();
     drawOverviewPanel();
 }
 

@@ -9,6 +9,7 @@
 #include "../ui/quick_menu.hpp"
 #include "../ui/grid_layout.hpp"
 #include "../ui/psfive_layout.hpp"
+#include "../ui/glassy_layout.hpp"
 #include "../ui/artwork_browser.hpp"
 #include "../ui/category_rail.hpp"
 
@@ -25,7 +26,7 @@ constexpr ULONGLONG move_window_ms = 400; // Key/pad input this recent explains 
 }
 
 bool Launcher::cardFocusVisible() const {
-    if (desktopActive()) return false; // The desktop grid draws its own selection ring.
+    if (desktopActive() || glassyActive()) return false; // The desktop grid and Glassy draw their own selection highlights.
     const bool cards_screen = screen_ == ScreenMode::shelves || screen_ == ScreenMode::platform_games || gridScreen(screen_);
     return cards_screen && !scanning_ && !cards_.empty() && selected_ < cards_.size() && !libraryList() &&
            !menu_open_ && !quick_open_ && !friends_open_ && !category_menu_open_ && !category_rail_focus_ &&
@@ -291,6 +292,65 @@ void Launcher::animateFocus(float dt, float target_x, float target_y, float targ
         const auto r = psfive_layout::action(psfive_action_, view.height, psfiveScale());
         glideBox(psfive_action_glide_, true, 0, r.left, r.top, r.right, r.bottom);
     } else psfive_action_glide_.valid = false;
+    // Glassy: smooth list scroll, gliding row/top/action highlights, spring tooltip, and live game music spectrum.
+    if (glassyActive()) {
+        const bool large = settings_.glassy_large_tiles;
+        const float max_s = glassy_layout::maxListScroll(cards_.size(), view.width, view.height, large);
+        glassy_scroll_target_ = std::clamp(glassy_scroll_target_, 0.0f, max_s);
+        const float diff = glassy_scroll_target_ - glassy_scroll_;
+        if (std::abs(diff) > 0.25f) {
+            glassy_scroll_ += diff * (1.0f - std::exp(-dt * 18.0f));
+            needs_paint = true;
+        } else glassy_scroll_ = glassy_scroll_target_;
+        glideIndex(glassy_row_glide_, !cards_.empty() && !glassyTopFocused() && !glassyActionsFocused(), static_cast<float>(selected_));
+        if (glassyTopFocused() && glassy_top_ < glassy_layout::top_clock) {
+            const auto r = glassy_layout::topItem(glassy_top_, view.width, view.height);
+            glideIndex(glassy_top_glide_, true, r.top);
+        } else glassy_top_glide_.valid = false;
+        const int tip_active = glassyTopFocused() ? glassy_top_ : glassy_top_hover_;
+        if (tip_active >= 0 && tip_active < glassy_layout::top_count) {
+            glassy_tip_item_ = tip_active;
+            const auto r = glassy_layout::topItem(tip_active, view.width, view.height);
+            glideIndex(glassy_tip_y_, true, (r.top + r.bottom) * 0.5f);
+            glassy_tip_alpha_ += (1.0f - glassy_tip_alpha_) * (1.0f - std::exp(-dt * 16.0f));
+            if (glassy_tip_alpha_ > 0.996f) glassy_tip_alpha_ = 1.0f;
+            else needs_paint = true;
+        } else {
+            glassy_tip_alpha_ += (0.0f - glassy_tip_alpha_) * (1.0f - std::exp(-dt * 14.0f));
+            if (glassy_tip_alpha_ < 0.005f) {
+                glassy_tip_alpha_ = 0.0f;
+                glassy_tip_item_ = -1;
+                glassy_tip_y_.valid = false;
+            } else needs_paint = true;
+        }
+        if (glassyActionsFocused() && !cards_.empty()) {
+            const bool real_game = selected_ < cards_.size() && isGame(cards_[selected_].game);
+            const auto r = glassy_layout::actionRect(glassy_action_, view.width, view.height, real_game);
+            glideBox(glassy_action_glide_, r.right > r.left, 0, r.left, r.top, r.right, r.bottom);
+        } else glassy_action_glide_.valid = false;
+
+        std::array<float, 20> raw{};
+        const bool audible = settings_.glassy_visualizer && audio_.gameMusicSpectrum(raw);
+        const float target_a = audible ? 1.0f : 0.0f;
+        const float fade_rate = audible ? 5.5f : 4.0f;
+        glassy_visualizer_alpha_ += (target_a - glassy_visualizer_alpha_) * (1.0f - std::exp(-dt * fade_rate));
+        if (std::abs(glassy_visualizer_alpha_ - target_a) < 0.004f) glassy_visualizer_alpha_ = target_a;
+        for (size_t i = 0; i < glassy_spectrum_.size(); ++i) {
+            const float target = audible ? raw[i] : 0.0f;
+            const float speed = target > glassy_spectrum_[i] ? 24.0f : 8.5f;
+            glassy_spectrum_[i] += (target - glassy_spectrum_[i]) * (1.0f - std::exp(-dt * speed));
+            if (glassy_spectrum_[i] < 0.002f) glassy_spectrum_[i] = 0.0f;
+        }
+        if (audible || glassy_visualizer_alpha_ > 0.005f) needs_paint = true;
+    } else {
+        glassy_row_glide_.valid = false;
+        glassy_top_glide_.valid = false;
+        glassy_tip_y_.valid = false;
+        glassy_tip_alpha_ = 0;
+        glassy_tip_item_ = -1;
+        glassy_action_glide_.valid = false;
+        glassy_visualizer_alpha_ = 0;
+    }
     // PSfive top bar: gliding glass pill across tabs and white circle across Search/Settings icons.
     if (psfiveActive() && !psfiveStrip() && psfive_corner_ < 0.5f) {
         const int tab_target = psfiveTopFocused() && psfive_top_ < psfiveTabCount() ? psfive_top_ : psfiveActiveTab();

@@ -4,7 +4,10 @@
 #include "../model/game.hpp"
 #include "../ui/screensaver.hpp"
 
+#include <array>
+#include <atomic>
 #include <cstdint>
+#include <memory>
 #include <string>
 #include <unordered_map>
 #include <utility>
@@ -31,6 +34,11 @@ struct ScreensaverState {
     bool scanned = false;
     float time = 0;
     uint32_t next_sequence = 0;
+    std::string priority_key;      // Start on this game first (e.g. triggered from Glassy's visualizer pill).
+    std::string active_music_key;  // Visualizer: game whose cached track is playing or being decoded.
+    bool owned_audio = false;      // Visualizer called audio_.setGameMusic itself (stop cleanly on wake).
+    std::shared_ptr<std::atomic_uint64_t> music_generation = std::make_shared<std::atomic_uint64_t>(0);
+    std::array<float, 20> spectrum{};
     ScreensaverItem previous{.slot = 0}, current{.slot = 1}, upcoming{.slot = 2};
 };
 } // namespace launcher_state

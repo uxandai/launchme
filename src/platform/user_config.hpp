@@ -124,7 +124,8 @@ struct AppSettings {
     // flix: landscape "recently played" row, then one row of posters per category.
     // metro: Xbox 360-style pages of tiles, a start page then one page per category.
     // psfive: PS5-style row of the recent games on top of a full-screen background, then Biblioteka.
-    enum class HomeLayout { shelves, xmb, flix, metro, psfive, snitch };
+    // glassy: three floating smoked frosted-glass panels (library list, poster showcase, logo + description/actions).
+    enum class HomeLayout { shelves, xmb, flix, metro, psfive, snitch, glassy };
     HomeLayout home_layout = HomeLayout::shelves;
     bool glance = true; // Default home's shortcut-only gaming hub (G / right trigger).
     // Tarot (src/app/tarot.cpp): a short card reading that recommends up to three games, from the
@@ -427,11 +428,13 @@ struct AppSettings {
     // rise from below, or at once.
     enum class TileEntrance { grow, rise, none };
     TileEntrance tile_entrance = TileEntrance::grow;
-    // Screensaver (src/app/screensaver.cpp): cached game artwork after an idle period.
-    enum class ScreensaverStyle { backgrounds, boxes, discs };
+    // Screensaver (src/app/screensaver.cpp): cached game artwork / cached music visualizer after an idle period.
+    enum class ScreensaverStyle { backgrounds, visualizer };
     bool screensaver = true;
     ScreensaverStyle screensaver_style = ScreensaverStyle::backgrounds;
     int screensaver_minutes = 1; // 1, 3, 5 or 10.
+    // Tryb TV: use Q / E in place of PgUp / PgDn for categories, tabs and pages (disables library type-ahead search).
+    bool qe_categories = false;
     // DRM-free folders (src/app/drm_free.cpp): rescan after startup and while the launcher idles.
     bool drm_background = true;
     // First-run walkthrough (src/app/tour.cpp) finished or skipped. Only a missing settings.ini
@@ -538,6 +541,16 @@ struct AppSettings {
     bool metro_light = false;
     // Snitch: the dock's News/eShop/Album/Controllers discs in colour, as on the real Switch.
     bool snitch_colour_icons = false;
+    // Glassy: three smoked frosted-glass columns with subtle customisation.
+    enum class GlassyTint { dark, neutral, cover };
+    float glassy_dim = 0.50f;
+    GlassyTint glassy_tint = GlassyTint::dark;
+    bool glassy_large_tiles = true;
+    bool glassy_title = false;
+    bool glassy_list_meta = false;
+    bool glassy_visualizer = true;
+    bool glassy_video = true;
+    bool glassy_clock = true;
     // Screenshot gallery & capture (src/library/screenshots.hpp, src/app/screenshots.cpp):
     // Custom save folder (empty = Pictures/Launchme), Steam gallery scan, TV tile and bottom bar visibility.
     std::filesystem::path screenshots_folder;

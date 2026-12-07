@@ -12,6 +12,7 @@
 #include "../ui/grid_layout.hpp"
 #include "../ui/psfive_layout.hpp"
 #include "../ui/snitch_layout.hpp"
+#include "../ui/glassy_layout.hpp"
 
 #include <algorithm>
 
@@ -215,13 +216,12 @@ void Launcher::buildShelves() {
             if (!excludedGame(game) && !user_hidden(game) && (game.installed || settings_.show_uninstalled)) public_library_.push_back(game);
     // DRM-free games on an unplugged drive count as not installed.
     const bool drm_enabled = settings_.enabled_pc_sources.contains(sourceSlug(GameSource::drmfree));
-    size_t drm_games = 0, custom_games = 0;
     if (drm_enabled) for (const auto& game : drm_library_)
-        if (!user_hidden(game) && (game.installed || settings_.show_uninstalled)) { public_library_.push_back(game); ++drm_games; }
+        if (!user_hidden(game) && (game.installed || settings_.show_uninstalled)) public_library_.push_back(game);
     // User-added games stay listed while their file is missing ("Brak pliku"): the user put them there.
     // An emulated one (a ROM with its platform) stands on its console's shelf, not under Moje gry.
     for (const auto& game : custom_library_)
-        if (!user_hidden(game)) { public_library_.push_back(game); if (game.kind != GameKind::nonsteam) ++custom_games; }
+        if (!user_hidden(game)) public_library_.push_back(game);
     if (steam) for (const auto& game : uninstalled_library_)
         if (!user_hidden(game) && settings_.show_uninstalled) public_library_.push_back(game);
     // Emulated games: with launchme's own parsers (Ustawienia → Biblioteka → Gry emulowane) the ROM
@@ -251,6 +251,16 @@ void Launcher::buildShelves() {
                 public_library_.push_back(game);
     applyIdentifiedNames(public_library_); // Zidentyfikuj grę (and ROM titles), under the player's own titles.
     applyMetadataTitles(public_library_); // Edytuj metadane: the player's own titles (before grouping and sorting).
+    if (!library_state_.display_platform.empty()) {
+        for (auto& game : public_library_) {
+            if (!displayPlatformEligible(game)) continue;
+            if (const auto found = library_state_.display_platform.find(gameKey(game));
+                found != library_state_.display_platform.end())
+                game.display_platform = found->second;
+        }
+    }
+    const bool has_drm_pc_games = std::any_of(public_library_.begin(), public_library_.end(),
+                                              [](const Game& g) { return effectivePcSource(g) == GameSource::drmfree; });
     recent_games::apply(public_library_, library_state_.last_played, account_, gog_state_.account, epic_state_.account);
     recordLibraryGames(); // Record fallbacks before sorting and grouping this snapshot.
     indexVersions();
@@ -268,7 +278,8 @@ void Launcher::buildShelves() {
     // Sorted pointers: only the (at most 8; PSfive/snitch 12) picked games are copied, not the whole library.
     const bool psfive = settings_.home_layout == AppSettings::HomeLayout::psfive;
     const bool snitch = settings_.home_layout == AppSettings::HomeLayout::snitch;
-    const size_t recent_limit = snitch ? snitch_layout::row_games : psfive ? psfive_layout::row_games : 8;
+    const bool glassy = settings_.home_layout == AppSettings::HomeLayout::glassy;
+    const size_t recent_limit = snitch ? snitch_layout::row_games : psfive ? psfive_layout::row_games : glassy ? glassy_layout::recent_games : 8;
     std::vector<const Game*> played;
     played.reserve(public_library_.size());
     for (const auto& game : grouped_library_) played.push_back(&game);
@@ -300,7 +311,7 @@ void Launcher::buildShelves() {
         for (const auto* game : played)
             // snitch retains uninstalled recent games too; public_library_ already respects show_uninstalled.
             if ((game->installed || game->installation.update || snitch) && game->last_played && !recentHidden(*game)) pick(*game);
-    if ((psfive || snitch) && recent.games.size() < recent_limit) {
+    if ((psfive || snitch || glassy) && recent.games.size() < recent_limit) {
         // The console rows stay full: installed games never played yet follow, newest additions first.
         std::vector<std::pair<uint64_t, const Game*>> added;
         for (const auto* game : played) {
@@ -314,17 +325,19 @@ void Launcher::buildShelves() {
     }
     // Wszystkie gry last; with Kafle Wszystkie, Glance… also Glance, Tarot and Towarzyszka, first or
     // last (homeSpecialTiles); Dodaj grę's "+" with them when it is on.
-    auto specials = homeSpecialTiles();
-    if (settings_.home_tiles == AppSettings::HomeTiles::first) recent.games.insert(recent.games.begin(), specials.begin(), specials.end());
-    else recent.games.insert(recent.games.end(), specials.begin(), specials.end());
+    if (!glassy) {
+        auto specials = homeSpecialTiles();
+        if (settings_.home_tiles == AppSettings::HomeTiles::first) recent.games.insert(recent.games.begin(), specials.begin(), specials.end());
+        else recent.games.insert(recent.games.end(), specials.begin(), specials.end());
+    }
     categories_.push_back(std::move(recent));
-    if (!settings_.enabled_pc_sources.empty() || custom_games) {
+    if (!settings_.enabled_pc_sources.empty() || has_drm_pc_games) {
         Category pcs{tr(L"Platformy PC")};
         pcs.id = "pc-platforms";
         // DRM-free: the scanned games and those added by hand, one tile.
         for (const auto source : {GameSource::steam, GameSource::gog, GameSource::battlenet, GameSource::ea, GameSource::ubisoft, GameSource::epic, GameSource::amazon, GameSource::itch,
                                   GameSource::xbox, GameSource::multimc, GameSource::drmfree}) {
-            if (source == GameSource::drmfree ? !drm_games && !custom_games :
+            if (source == GameSource::drmfree ? !has_drm_pc_games :
                 (source == GameSource::steam ? !steam : !settings_.enabled_pc_sources.contains(sourceSlug(source)))) continue;
             // Steam without an account here and none of its games: its tile would open an empty library.
             if (source == GameSource::steam && !account_ &&
@@ -339,13 +352,10 @@ void Launcher::buildShelves() {
         categories_.push_back(std::move(pcs));
     }
     platform_games_.clear();
-    for (const auto* game : emulated) platform_games_[game->platform].push_back(*game);
-    if (private_shelf_)
-        for (const auto& game : private_category_.games)
-            if (game.kind == GameKind::nonsteam) platform_games_[game.platform].push_back(game);
-    // A system's games are copies of the ROM lists: the same names as everywhere else (Zidentyfikuj,
-    // ROM titles, then the player's own title from Edytuj metadane).
-    for (auto& [platform, games] : platform_games_) { applyIdentifiedNames(games); applyMetadataTitles(games); }
+    for (const auto& game : public_library_) {
+        if (const auto console = effectiveConsolePlatform(game); !console.empty())
+            platform_games_[console].push_back(game);
+    }
     if (settings_.show_emulation && !platform_games_.empty()) {
         Category emulation{tr(L"Emulacja")};
         emulation.id = "emulation";
@@ -469,9 +479,43 @@ void Launcher::buildShelves() {
         }
         categories_ = std::move(home);
     }
+    if (glassy) {
+        // Glassy treats each visible PC platform and Emulation system with games as a first-class
+        // LB/RB collection (with its logo in the centered collection header).
+        std::vector<Category> expanded;
+        expanded.reserve(categories_.size() + 8);
+        for (auto& cat : categories_) {
+            if (cat.id == "pc-platforms") {
+                for (const auto& plat : cat.games) {
+                    if (plat.kind != GameKind::pc_platform) continue;
+                    std::vector<Game> games;
+                    for (const auto& g : grouped_library_)
+                        if (isGame(g) && effectivePcSource(g) == plat.source) games.push_back(g);
+                    if (games.empty()) continue;
+                    std::stable_sort(games.begin(), games.end(), [](const Game& a, const Game& b) {
+                        if (a.installed != b.installed) return a.installed > b.installed;
+                        return a.name < b.name;
+                    });
+                    expanded.push_back(Category{plat.name, std::move(games), 0, "glassy-pc-" + std::string(sourceSlug(plat.source))});
+                }
+            } else if (cat.id == "emulation") {
+                for (const auto& plat : cat.games) {
+                    if (plat.kind != GameKind::platform) continue;
+                    const auto it = platform_games_.find(plat.platform);
+                    if (it == platform_games_.end() || it->second.empty()) continue;
+                    auto games = versions_.collapse(it->second, library_state_.preferred_versions, library_state_.first_seen);
+                    std::stable_sort(games.begin(), games.end(), [](const Game& a, const Game& b) { return a.name < b.name; });
+                    expanded.push_back(Category{plat.name, std::move(games), 0, "glassy-emu-" + text_encoding::utf8Lenient(plat.platform)});
+                }
+            } else {
+                expanded.push_back(std::move(cat));
+            }
+        }
+        if (!expanded.empty()) categories_ = std::move(expanded);
+    }
     pc_library_.clear();
     if (pc_source_) for (const auto& game : public_library_)
-        if (platformSource(game.source) == *pc_source_ && game.kind != GameKind::nonsteam) pc_library_.push_back(game);
+        if (effectivePcSource(game) == *pc_source_) pc_library_.push_back(game);
     category_library_.clear();
     if (!library_category_.empty())
         if (const auto* category = findCategory(library_category_)) {
@@ -696,7 +740,11 @@ void Launcher::rebuildCards(bool preserve_background) {
     }
     if (!same_list) arrived_ = 0;
     // The same focus keeps its settled background and title (and on PSfive its focused button).
-    if (!same_list || selected_ >= shelf_card_keys_.size() || old_focus != shelf_card_keys_[selected_]) { detail_ = 0; psfive_action_ = psfive_top_ = psfive_details_ = -1; }
+    if (!same_list || selected_ >= shelf_card_keys_.size() || old_focus != shelf_card_keys_[selected_]) {
+        detail_ = 0; psfive_action_ = psfive_top_ = psfive_details_ = -1;
+        if (glassyActive()) { glassy_top_ = glassy_action_ = -1; glassy_desc_scroll_ = 0; }
+    }
+    if (glassyActive()) glassyEnsureVisible(!same_list);
     requestVisibleArt();
     InvalidateRect(hwnd_, nullptr, FALSE);
 }

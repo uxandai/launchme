@@ -19,9 +19,11 @@ struct Icon {
 };
 
 const Icon* find(std::string_view key);
-// The mark of a store, or of an emulated console by its name (emulation_platforms); empty: none.
+// The mark of a store, of an emulated console by its name (emulation_platforms), or for a game
+// respecting its "Pokazuj jako" display_platform override; empty: none.
 std::string_view sourceKey(GameSource source);
 std::string_view consoleKey(std::wstring_view console);
+std::string_view gameKey(const Game& game);
 // Builds the icon's filled geometry (24×24 units); an unparsable path fails with E_INVALIDARG.
 HRESULT build(ID2D1Factory* factory, const Icon& icon, ID2D1Geometry** geometry);
 // launchme's own full logo (res/launchme_logo.svg): the portal symbol and the wordmark, filled in one colour, in the

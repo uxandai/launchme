@@ -124,13 +124,13 @@ int LauncherUiTest::uiRefresh(HWND window) {
     app.closeLibraryPanel();
     app.back(); settle();
 
-    // The power menu: Tryb TV, then closing the launcher; the PC's actions apart and red; Anuluj last.
+    // The power menu: Settings, Tryb TV, then closing the launcher; the PC's actions apart and red; Anuluj last.
     app.openPowerMenu(); settle();
-    if (app.power_items_.front() != power_menu::Item::tv_mode || app.power_items_[1] != power_menu::Item::exit) return 7740;
+    if (app.power_items_.front() != power_menu::Item::settings || app.power_items_[1] != power_menu::Item::tv_mode || app.power_items_[2] != power_menu::Item::exit) return 7740;
     {
         const auto geometry = app.powerMenuGeometry();
-        const auto sleep = geometry.row(2);
-        if (geometry.hit(sleep.left + 10, (sleep.top + sleep.bottom) * 0.5f) != 2) return 7741;
+        const auto sleep = geometry.row(3);
+        if (geometry.hit(sleep.left + 10, (sleep.top + sleep.bottom) * 0.5f) != 3) return 7741;
         if (!capture(L"refresh-power.png")) return 7742;
         // Destructive power actions require two clicks (confirmation on first click).
         app.click((sleep.left + 10) * view.scale, (sleep.top + sleep.bottom) * 0.5f * view.scale, false);

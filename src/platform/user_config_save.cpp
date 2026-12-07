@@ -100,8 +100,8 @@ bool saveAppSettings(const AppSettings& settings, const std::filesystem::path& f
            << "start_done=" << settings.start_done << '\n'
            << "update_check=" << settings.update_check << '\n'
            << "update_skipped=" << text_encoding::utf8Lenient(settings.update_skipped) << '\n'
-           << "screensaver_style=" << (settings.screensaver_style == AppSettings::ScreensaverStyle::boxes ? "boxes" :
-                                       settings.screensaver_style == AppSettings::ScreensaverStyle::discs ? "discs" : "backgrounds") << '\n'
+           << "screensaver_style=" << (settings.screensaver_style == AppSettings::ScreensaverStyle::visualizer ? "visualizer" : "backgrounds") << '\n'
+           << "qe_categories=" << settings.qe_categories << '\n'
            << "screensaver_minutes=" << (settings.screensaver_minutes == 3 || settings.screensaver_minutes == 5 ||
                                          settings.screensaver_minutes == 10 ? settings.screensaver_minutes : 1) << '\n'
            << "music_volume=" << settings.music_volume << '\n'
@@ -139,7 +139,8 @@ bool saveAppSettings(const AppSettings& settings, const std::filesystem::path& f
                                  settings.home_layout == AppSettings::HomeLayout::flix ? "flix" :
                                  settings.home_layout == AppSettings::HomeLayout::metro ? "metro" :
                                  settings.home_layout == AppSettings::HomeLayout::psfive ? "psfive" :
-                                 settings.home_layout == AppSettings::HomeLayout::snitch ? "snitch" : "default") << '\n';
+                                 settings.home_layout == AppSettings::HomeLayout::snitch ? "snitch" :
+                                 settings.home_layout == AppSettings::HomeLayout::glassy ? "glassy" : "default") << '\n';
     output << "psfive_size=" << (settings.psfive_size == AppSettings::XmbSize::compact ? "small" :
                                 settings.psfive_size == AppSettings::XmbSize::large ? "large" : "default") << '\n';
     output << "psfive_clock=" << settings.psfive_clock << '\n';
@@ -199,6 +200,15 @@ bool saveAppSettings(const AppSettings& settings, const std::filesystem::path& f
     output << "menu_dialog=" << settings.menu_dialog << '\n';
     output << "metro_light=" << settings.metro_light << '\n';
     output << "snitch_colour_icons=" << settings.snitch_colour_icons << '\n';
+    output << "glassy_dim=" << std::clamp(settings.glassy_dim, 0.0f, 1.0f) << '\n';
+    output << "glassy_tint=" << (settings.glassy_tint == AppSettings::GlassyTint::neutral ? "neutral" :
+                                 settings.glassy_tint == AppSettings::GlassyTint::cover ? "cover" : "dark") << '\n';
+    output << "glassy_large_tiles=" << settings.glassy_large_tiles << '\n';
+    output << "glassy_title=" << settings.glassy_title << '\n';
+    output << "glassy_list_meta=" << settings.glassy_list_meta << '\n';
+    output << "glassy_visualizer=" << settings.glassy_visualizer << '\n';
+    output << "glassy_video=" << settings.glassy_video << '\n';
+    output << "glassy_clock=" << settings.glassy_clock << '\n';
     output << "screenshots_folder=" << text_encoding::utf8Lenient(settings.screenshots_folder.wstring()) << '\n'
            << "screenshots_steam=" << settings.screenshots_steam << '\n'
            << "screenshots_tile=" << settings.screenshots_tile << '\n'

@@ -39,15 +39,16 @@ inline bool containsAny(std::wstring_view haystack, std::initializer_list<std::w
 } // namespace detail
 
 inline bool isEmulatedGame(const Game& game) {
-    return isGame(game) && game.kind == GameKind::nonsteam && !game.platform.empty() && game.platform != L"PC";
+    return !effectiveConsolePlatform(game).empty();
 }
 
-// Canonical platform slug for an emulated game ("switch", "switch2", "wii", "wiiu", "gamecube",
-// "ps1", "ps2", "ps3", "xbox", ...). Resolves the combined "Wii / GameCube" Dolphin platform
-// from the ROM path or launch arguments when possible.
+// Canonical platform slug for an emulated game or a game overridden to a console via "Pokazuj jako"
+// ("switch", "switch2", "wii", "wiiu", "gamecube", "ps1", "ps2", "ps3", "xbox", ...). Resolves the
+// combined "Wii / GameCube" Dolphin platform from the ROM path or launch arguments when possible.
 inline std::wstring slugForGame(const Game& game) {
-    if (!isEmulatedGame(game)) return {};
-    if (game.platform == L"Wii / GameCube") {
+    const auto console = effectiveConsolePlatform(game);
+    if (console.empty()) return {};
+    if (console == L"Wii / GameCube") {
         const auto rom = detail::lower(game.rom.wstring());
         const auto args = detail::lower(game.play_action.arguments);
         const auto ext = detail::lower(game.rom.extension().wstring());
@@ -61,11 +62,11 @@ inline std::wstring slugForGame(const Game& game) {
             return L"wii";
         return L"wii";
     }
-    if (const auto* platform = findEmulationPlatform(game.platform)) {
+    if (const auto* platform = findEmulationPlatform(console)) {
         if (!platform->slug.empty() && platform->slug != L"pc") return std::wstring(platform->slug);
     }
     // Fallback for custom platform names not in the table: compact lowercase ASCII stem.
-    auto fallback = detail::lower(game.platform);
+    auto fallback = detail::lower(console);
     std::erase_if(fallback, [](wchar_t ch) { return ch == L' ' || ch == L'-' || ch == L'_' || ch == L'/' || ch == L'\\'; });
     return fallback == L"pc" ? std::wstring{} : fallback;
 }

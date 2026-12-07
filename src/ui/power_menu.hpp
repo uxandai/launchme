@@ -12,16 +12,18 @@
 // The rows follow the Settings choice list's measures (Layout::picker / choice).
 namespace power_menu {
 // The first four follow PowerAction (static_cast between them).
-enum class Item { sleep, hibernate, restart, shutdown, exit, tv_mode, cancel };
+enum class Item { sleep, hibernate, restart, shutdown, settings, exit, tv_mode, cancel };
 
-inline bool systemAction(Item item) { return item != Item::exit && item != Item::tv_mode && item != Item::cancel; }
+inline bool systemAction(Item item) {
+    return item == Item::sleep || item == Item::hibernate || item == Item::restart || item == Item::shutdown;
+}
 // 0: the launcher, 1: the PC's power, 2: Cancel.
 inline int group(Item item) { return systemAction(item) ? 1 : item == Item::cancel ? 2 : 0; }
 // Drawn in red: the actions that put the PC to sleep, restart it or turn it off.
 inline bool danger(Item item) { return systemAction(item); }
 
 inline std::vector<Item> items(const std::vector<PowerAction>& available) {
-    std::vector<Item> result{Item::tv_mode, Item::exit};
+    std::vector<Item> result{Item::settings, Item::tv_mode, Item::exit};
     for (const auto action : available) result.push_back(static_cast<Item>(action));
     result.push_back(Item::cancel);
     return result;
@@ -33,6 +35,7 @@ inline const wchar_t* label(Item item, bool desktop = false) {
     case Item::hibernate: return tr(L"Hibernuj");
     case Item::restart: return tr(L"Uruchom ponownie");
     case Item::shutdown: return tr(L"Wyłącz PC");
+    case Item::settings: return tr(L"Ustawienia");
     case Item::exit: return tr(L"Zamknij launcher");
     case Item::tv_mode: return desktop ? tr(L"Przejdź do trybu TV") : tr(L"Wyjdź z trybu TV");
     case Item::cancel: return tr(L"Anuluj");
@@ -46,6 +49,7 @@ inline wchar_t icon(Item item) {
     case Item::hibernate: return 0xE823; // A clock.
     case Item::restart: return 0xE72C;   // Refresh.
     case Item::shutdown: return 0xE7E8;  // Power.
+    case Item::settings: return 0xE713;  // Gear.
     case Item::exit: return 0xE8BB;      // The window's close.
     case Item::tv_mode: return 0xE7F4;   // A TV.
     case Item::cancel: return 0xE72B;    // Back.
@@ -66,9 +70,11 @@ struct Geometry {
     float width = 1600, height = 900;
     std::vector<bool> gaps;
     float extra_width = 0; // The widget options' dialog is wider than Zasilanie.
+    bool show_header = false; // Plain Zasilanie has no header; HUD/game-close dialogs show theirs.
     static constexpr float max_width = 760, padding = 26, band = 18, header = 132;
     static constexpr float tall_step = 78, tall_height = 70;
     int count() const { return static_cast<int>(gaps.size()); }
+    float topInset() const { return show_header ? header : padding; }
     float bandsAbove(int row) const {
         float total = 0;
         for (int i = 1; i <= std::min(row, count() - 1); ++i) if (gaps[static_cast<size_t>(i)]) total += band;
@@ -77,18 +83,18 @@ struct Geometry {
     // The large menu's 78 px rows where they fit, else down to the picker's 54.
     float rowStep() const {
         if (count() <= 0) return tall_step;
-        const float room = (height - 80 - header - padding - bandsAbove(count() - 1)) / count();
+        const float room = (height - 80 - topInset() - padding - bandsAbove(count() - 1)) / count();
         return std::clamp(room, 54.0f, tall_step);
     }
     float rowHeight() const { return rowStep() - (tall_step - tall_height); }
     settings_ui::Rect panel() const {
-        const float h = header + count() * rowStep() + bandsAbove(count() - 1) + padding;
+        const float h = topInset() + count() * rowStep() + bandsAbove(count() - 1) + padding;
         const float w = std::min(max_width + extra_width, width - 96);
         return {(width - w) * 0.5f, (height - h) * 0.5f, (width + w) * 0.5f, (height + h) * 0.5f};
     }
     settings_ui::Rect row(int index) const {
         const auto p = panel();
-        const float top = p.top + header + index * rowStep() + bandsAbove(index);
+        const float top = p.top + topInset() + index * rowStep() + bandsAbove(index);
         return {p.left + padding, top, p.right - padding, top + rowHeight()};
     }
     // A fractional row (the highlight gliding between two rows).

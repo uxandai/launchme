@@ -398,6 +398,10 @@ void Launcher::desktopContextClick(float mouse_x, float mouse_y) {
 }
 
 bool Launcher::desktopWheel(float mouse_x, float mouse_y, int delta, bool control) {
+    if (topModal() == Modal::custom_editor && custom_editor_.dropdown.open) {
+        customEditorDropdownWheel(delta > 0 ? -1 : 1);
+        return true;
+    }
     if ((desktop_quick_.open || desktop_meta_.open) && desktopActive()) return true; // The list under them stays put.
     if (desktopSheet()) return desktopSheetWheel(mouse_x, mouse_y, delta);
     if (!desktopActive() || topModal() != Modal::none || friends_open_ || keyboard_.open) return false;

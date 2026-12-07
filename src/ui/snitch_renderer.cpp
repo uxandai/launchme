@@ -114,8 +114,10 @@ void Renderer::drawSnitch() {
         if (!status.empty() && after < width - 200)
             textLine(status, after, title_y, width - after - 80, menu_font_.Get(), gray(0.66f, tint.a));
     }
-    const auto clip = D2D1::RectF(snitch_layout::clip_left, snitch_layout::rowTop(height) - 28, width, snitch_layout::dockY(height) - 90);
-    target_->PushAxisAlignedClip(clip, D2D1_ANTIALIAS_MODE_PER_PRIMITIVE);
+    // Clip scrolled-past unfocused tiles horizontally at clip_left; never clip vertically or around
+    // the settled focused tile so its cover glow and focus halo breathe freely on all four sides.
+    const auto row_clip = D2D1::RectF(snitch_layout::clip_left, 0, width, height);
+    target_->PushAxisAlignedClip(row_clip, D2D1_ANTIALIAS_MODE_PER_PRIMITIVE);
     for (size_t i = 0; i < cards_->size(); ++i) if (i != selected_) drawCard((*cards_)[i], i);
     target_->PopAxisAlignedClip();
     const float launch = smoothFade(context_->launch_progress);
@@ -123,7 +125,8 @@ void Renderer::drawSnitch() {
         brush(color(0.008f, 0.012f, 0.016f, launch * 0.82f));
         target_->FillRectangle(D2D1::RectF(0, 0, width, height), solid_.Get());
     }
-    target_->PushAxisAlignedClip(clip, D2D1_ANTIALIAS_MODE_PER_PRIMITIVE);
+    const bool clip_focused = focused.x < snitch_layout::clip_left - 1.0f;
+    if (clip_focused) target_->PushAxisAlignedClip(row_clip, D2D1_ANTIALIAS_MODE_PER_PRIMITIVE);
     drawCard(focused, selected_);
-    target_->PopAxisAlignedClip();
+    if (clip_focused) target_->PopAxisAlignedClip();
 }

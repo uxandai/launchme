@@ -177,6 +177,12 @@ bool parseRow(const std::string& line, LibraryState& result) {
             std::string key; uint64_t time = 0;
             if (!(field(row, key) && row >> time && !key.empty())) return {};
             result.recent_hidden[std::move(key)] = time;
+        } else if (kind == "display-platform") {
+            std::string key, platform;
+            if (!field(row, key) || !field(row, platform) || key.empty() || platform.empty()) return {};
+            auto wide = text_encoding::wide(platform);
+            if (wide.empty()) return {};
+            result.display_platform[std::move(key)] = std::move(wide);
         } else if (kind == "seen" || kind == "played" || kind == "playtime-ms") {
             std::string key; uint64_t time = 0;
             if (!(field(row, key) && row >> time && !key.empty())) return {};
@@ -331,6 +337,12 @@ bool saveLibraryState(const LibraryState& state, const std::filesystem::path& fi
     for (const auto& [key, time] : state.recent_hidden) {
         if (key.empty() || !validField(key)) return false;
         output << "recent-hidden " << std::quoted(encoded(key)) << ' ' << time << '\n';
+        if (!bounded()) return false;
+    }
+    for (const auto& [key, platform] : state.display_platform) {
+        const auto text = text_encoding::utf8(platform);
+        if (key.empty() || !validField(key) || text.empty() || !validField(text)) return false;
+        output << "display-platform " << std::quoted(encoded(key)) << ' ' << std::quoted(encoded(text)) << '\n';
         if (!bounded()) return false;
     }
     for (const auto& [key, hidden] : state.steam_hidden_pending) {

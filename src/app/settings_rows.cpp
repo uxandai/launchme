@@ -474,7 +474,7 @@ void Launcher::buildSettingsRows() {
         add({Id::steam_trailers, Control::toggle, tr(L"Zwiastuny gier Steam i Nintendo"),
             tr(L"Krótkie zwiastuny ze sklepu zamiast statycznego tła, pobierane raz."), {}, settings_.steam_trailers});
         add({Id::game_music, Control::toggle, tr(L"Muzyka z gier w tle"),
-            tr(L"Odtwarza motyw muzyczny zaznaczonej gry (YouTube / iTunes, pobierany raz). Włączenie całkowicie wycisza muzykę Launchme i wyłącza filmy z gier."),
+            tr(L"Odtwarza motyw muzyczny zaznaczonej gry zamiast muzyki Launchme (YouTube / iTunes, pobierany raz). Działa również z wyciszonymi filmami i zwiastunami; gdy film ma dźwięk, muzyka pauzuje."),
             {}, settings_.game_music});
         if (settings_.game_music) {
             add({Id::game_music_volume, Control::slider, tr(L"Głośność muzyki z gier"),

@@ -190,16 +190,21 @@ void Renderer::drawGrid() {
     else if (carousel) drawLibraryCoverflow();
     else if (context_->library_list) drawLibraryList();
     else {
-        // Under the pinned header (from the search field's foot): the first row's focused tile grows a
-        // little and keeps its whole outline.
+        // Under the pinned header (from the search field's foot): unfocused scrolled tiles clip cleanly,
+        // while a focused tile sitting below the header draws unclipped so its cover glow never cuts off.
+        const float grid_clip_top = store ? 260.0f : 160.0f;
         if (pinned)
-            target_->PushAxisAlignedClip(D2D1::RectF(0, store ? 260.0f : 160.0f, width, viewport_.height), D2D1_ANTIALIAS_MODE_PER_PRIMITIVE);
+            target_->PushAxisAlignedClip(D2D1::RectF(0, grid_clip_top, width, viewport_.height), D2D1_ANTIALIAS_MODE_PER_PRIMITIVE);
         drawCollectionBand(); // Siatka's collection tiles above the rows.
         for (size_t i = 0; i < cards_->size(); ++i) {
             if (i == selected_) continue;
             drawCard((*cards_)[i], i);
         }
+        const bool release_focused_clip = pinned && selected_ < cards_->size() && (*cards_)[selected_].y >= grid_clip_top - 4.0f;
+        if (release_focused_clip) target_->PopAxisAlignedClip();
         drawCard((*cards_)[selected_], selected_);
+        if (release_focused_clip)
+            target_->PushAxisAlignedClip(D2D1::RectF(0, grid_clip_top, width, viewport_.height), D2D1_ANTIALIAS_MODE_PER_PRIMITIVE);
         // Captions (17 px, readable from the sofa): a square fallback tile that already prints its
         // name does not repeat it under itself.
         const bool squares = !context_->library_options.grid_posters && !context_->library_options.grid_landscape;

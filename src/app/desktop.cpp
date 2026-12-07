@@ -165,7 +165,7 @@ void Launcher::buildDesktopSidebar() {
     }
     // Every store with games, in the TV mode's order; each copy under its own store.
     std::map<GameSource, size_t> per_source;
-    for (const auto& game : public_library_) if (shown(game) && game.kind != GameKind::nonsteam) ++per_source[platformSource(game.source)];
+    for (const auto& game : public_library_) if (shown(game)) if (const auto src = effectivePcSource(game)) ++per_source[*src];
     // DRM-free: the scanned games and those added by hand, one section.
     for (const auto source : {GameSource::steam, GameSource::gog, GameSource::epic, GameSource::battlenet, GameSource::ea, GameSource::ubisoft,
                               GameSource::amazon, GameSource::itch, GameSource::xbox, GameSource::multimc, GameSource::drmfree}) {
@@ -273,7 +273,7 @@ std::vector<Game> Launcher::desktopSource() const {
             if (settings_.show_uninstalled || game.installed || game.installation.active()) games.push_back(game);
         return games;
     case EntryKind::source:
-        for (const auto& game : public_library_) if (platformSource(game.source) == entry->source && game.kind != GameKind::nonsteam) games.push_back(game);
+        for (const auto& game : public_library_) if (effectivePcSource(game) == entry->source) games.push_back(game);
         return games;
     case EntryKind::console:
         if (const auto found = platform_games_.find(entry->console); found != platform_games_.end()) return found->second;
@@ -996,6 +996,10 @@ void Launcher::desktopView(desktop_ui::View& view) {
     pane.name = game.name;
     pane.platform = activePlatformName(game);
     if (pane.platform.empty() && !game.version_group.empty()) pane.platform = tr(L"Kilka wersji");
+    if (hasDisplayPlatform(game)) {
+        const auto origin = originalPlatformName(game);
+        if (!origin.empty() && origin != pane.platform) pane.origin_platform = origin;
+    }
     const auto session = sessionState(game);
     pane.running = session == SessionState::running;
     pane.frozen = session == SessionState::frozen;

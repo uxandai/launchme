@@ -5,6 +5,14 @@
 #include "launcher.hpp"
 #include "launcher_internal.hpp"
 #include "../artwork/cover_cache.hpp"
+#include "../artwork/text_crop.hpp"
+#include "../platform/flac.hpp"
+#include "../platform/music_themes.hpp"
+#include "../store/game_music.hpp"
+
+#ifdef _WIN32
+#include <mfapi.h>
+#endif
 
 #include <windowsx.h>
 
@@ -16,8 +24,7 @@ using screensaver::Verdict;
 
 namespace {
 ArtworkKind fileKind(screensaver::Image image) {
-    return image == screensaver::Image::hero ? ArtworkKind::hero :
-           image == screensaver::Image::poster ? ArtworkKind::poster : ArtworkKind::cover;
+    return image == screensaver::Image::hero ? ArtworkKind::hero : ArtworkKind::cover;
 }
 uint32_t mix(uint32_t value) { // Finalizer of MurmurHash3: spreads a seed over every bit.
     value ^= value >> 16; value *= 0x85EBCA6Bu; value ^= value >> 13; value *= 0xC2B2AE35u; value ^= value >> 16;
@@ -27,12 +34,22 @@ uint32_t mix(uint32_t value) { // Finalizer of MurmurHash3: spreads a seed over 
 
 bool Launcher::textEntry() const { return editingSecret() || customEditorOpen() || editingArtworkSearch() || identifyOpen(); }
 
-void Launcher::startScreensaver() {
+void Launcher::startScreensaver(std::optional<AppSettings::ScreensaverStyle> forced_style, std::optional<Game> priority_game) {
     if (saver_.active) return;
     cancelEnterHold(); cancelTabHold();
+    const auto prev_gen = saver_.music_generation;
     saver_ = ScreensaverState{};
+    if (prev_gen) saver_.music_generation = prev_gen;
+    saver_.music_generation->fetch_add(1);
     saver_.active = true;
-    saver_.style = settings_.screensaver_style;
+    saver_.style = forced_style.value_or(settings_.screensaver_style);
+    if (priority_game && isGame(*priority_game) && !gameKey(*priority_game).empty())
+        saver_.priority_key = gameKey(*priority_game);
+    if (saver_.style == screensaver::Style::visualizer && !saver_.priority_key.empty() &&
+        game_music_key_ == saver_.priority_key && audio_.gameMusicActive()) {
+        // Keep the active game's soundtrack playing seamlessly when launched from Glassy.
+        saver_.active_music_key = saver_.priority_key;
+    }
     std::optional<std::pair<float, float>> cursor;
     POINT screen{};
     const bool pointer = GetCursorPos(&screen) != FALSE;
@@ -43,10 +60,13 @@ void Launcher::startScreensaver() {
     // A snapshot of the public library (never private or hidden games); the worker checks the disk.
     std::vector<Game> games;
     std::unordered_set<std::string> seen;
+    if (priority_game && isGame(*priority_game) && !gameKey(*priority_game).empty() && !priority_game->name.empty() &&
+        seen.insert(gameKey(*priority_game)).second)
+        games.push_back(*priority_game);
     for (const auto& game : public_library_)
         if (isGame(game) && game.visibility == GameVisibility::public_game && !gameKey(game).empty() && !game.name.empty() && !placeholderGameName(game.name) &&
             seen.insert(gameKey(game)).second) games.push_back(game);
-    // Nothing downloads while it runs, except the poster prefetch of the boxes style.
+    // Nothing downloads while it runs (music visualizer reads cached tracks on disk only).
     {
         std::lock_guard lock(jobs_->mutex);
         jobs_->quiet = true;
@@ -59,9 +79,13 @@ void Launcher::startScreensaver() {
         queue->requests.clear();
     }
     queue->wake.notify_all();
-    work_.start([queue, generation, alive = alive_, hwnd = hwnd_, games = std::move(games), style = saver_.style] {
+    const auto config_root = userConfigDirectory();
+    const std::string running_music_key = saver_.active_music_key;
+    const bool rom_first = settings_.emulation_rom_art;
+    work_.start([queue, generation, alive = alive_, hwnd = hwnd_, games = std::move(games), style = saver_.style, config_root, running_music_key, rom_first] {
         const auto current = [&] { return alive->load() && queue->generation.load() == generation; };
         const auto cache = coverCacheDirectory();
+        const auto music_dir = game_music::musicFolder(config_root);
         const auto needed = screensaver::needed(style);
         auto scan = std::make_unique<ScreensaverMessage>();
         scan->generation = generation;
@@ -69,9 +93,12 @@ void Launcher::startScreensaver() {
         for (const auto& game : games) {
             if (!current()) return;
             screensaver::Artwork art;
-            if (needed.hero) art.hero = cachedArtworkAvailable(game, ArtworkKind::hero, cache);
-            if (needed.poster) art.poster = cachedArtworkAvailable(game, ArtworkKind::poster, cache);
-            if (needed.cover && !art.poster) art.cover = cachedArtworkAvailable(game, ArtworkKind::cover, cache);
+            if (needed.hero) art.hero = cachedArtworkAvailable(game, ArtworkKind::hero, cache, rom_first);
+            if (needed.cover) art.cover = cachedArtworkAvailable(game, ArtworkKind::cover, cache, rom_first);
+            if (needed.music && art.cover) {
+                art.music = (!running_music_key.empty() && gameKey(game) == running_music_key) ||
+                            !game_music::findCachedFile(music_dir, game_music::sanitizeCacheKey(gameCacheKey(game))).empty();
+            }
             if (screensaver::imageFor(style, art) != screensaver::Image::none) scan->games.emplace_back(game, art);
         }
         if (!current() || !PostMessageW(hwnd, screensaver_message, 0, reinterpret_cast<LPARAM>(scan.get()))) return;
@@ -88,7 +115,11 @@ void Launcher::startScreensaver() {
             auto image = std::make_unique<ScreensaverMessage>();
             image->generation = generation;
             image->sequence = request.sequence;
-            image->bytes = cachedArtwork(request.game, request.kind, cache);
+            const auto file = cachedArtworkFile(request.game, request.kind, cache, rom_first);
+            image->bytes = cachedArtwork(request.game, request.kind, cache, rom_first);
+            if (request.kind == ArtworkKind::cover && !file.empty() && !image->bytes.empty()) {
+                image->focus = cachedTextCrop(file, std::filesystem::path(file).replace_extension(L".focus"), request.game.name);
+            }
             if (!current()) return;
             if (PostMessageW(hwnd, screensaver_message, 0, reinterpret_cast<LPARAM>(image.get()))) image.release();
         }
@@ -100,6 +131,8 @@ void Launcher::startScreensaver() {
 
 void Launcher::stopScreensaver(bool woken) {
     if (!saver_.active) return;
+    const bool owned_audio = saver_.owned_audio;
+    if (saver_.music_generation) saver_.music_generation->fetch_add(1);
     if (!woken) saver_gate_.deactivate();
     {
         std::lock_guard lock(saver_jobs_->mutex);
@@ -112,8 +145,16 @@ void Launcher::stopScreensaver(bool woken) {
         jobs_->quiet = false;
     }
     jobs_->wake.notify_all(); // Held artwork downloads resume.
+    const auto keep_gen = saver_.music_generation;
     saver_ = ScreensaverState{};
+    if (keep_gen) saver_.music_generation = keep_gen;
     renderer_.clearScreensaver();
+    if (owned_audio) {
+        stopGameMusic(false);
+        game_music_key_.clear();
+        game_music_requested_ = false;
+    }
+    tickGameMusic();
     POINT cursor{};
     if (GetCursorPos(&cursor) && WindowFromPoint(cursor) == hwnd_) SetCursor(LoadCursorW(nullptr, IDC_ARROW));
     InvalidateRect(hwnd_, nullptr, FALSE);
@@ -164,18 +205,34 @@ void Launcher::updateScreensaver(std::chrono::steady_clock::time_point now, floa
     // Only while someone can see it: another window in front (a game, Alt+Tab) ends it.
     if (!watched || anyActiveSession()) { stopScreensaver(false); return; }
     saver_.time += dt;
+    if (saver_.style == screensaver::Style::visualizer) {
+        std::array<float, 20> raw{};
+        if (audio_.gameMusicActive()) audio_.gameMusicSpectrum(raw);
+        const float rise = std::min(1.0f, dt * 18.0f);
+        const float fall = std::min(1.0f, dt * 5.5f);
+        for (size_t i = 0; i < saver_.spectrum.size(); ++i) {
+            const float target = std::clamp(raw[i], 0.0f, 1.0f);
+            const float k = target > saver_.spectrum[i] ? rise : fall;
+            saver_.spectrum[i] += (target - saver_.spectrum[i]) * k;
+        }
+    }
     if (!saver_.scanned) return;
     auto& s = saver_;
     using Slot = Renderer::SlotState;
     const auto state = [&](const ScreensaverItem& item) {
         return item.key.empty() ? Slot::empty : item.loaded ? renderer_.screensaverSlot(item.slot) : Slot::pending;
     };
+    const float hold_seconds = s.style == screensaver::Style::visualizer ? screensaver::visualizer_item_seconds : screensaver::item_seconds;
     // A game whose image cannot be read or decoded leaves the rotation.
     const auto drop = [&](ScreensaverItem& item) { s.playlist.remove(item.key); item.clear(); };
     if (s.current.key.empty() && !s.playlist.empty()) screensaverAssign(s.current);
     if (!s.current.key.empty() && s.current.shown_at < 0) {
         const auto current = state(s.current);
-        if (current == Slot::ready) { s.current.shown_at = s.time; InvalidateRect(hwnd_, nullptr, FALSE); }
+        if (current == Slot::ready) {
+            s.current.shown_at = s.time;
+            if (s.style == screensaver::Style::visualizer) screensaverPlayCachedMusic(s.current.key);
+            InvalidateRect(hwnd_, nullptr, FALSE);
+        }
         else if (current == Slot::failed) drop(s.current);
     }
     if (s.current.shown_at < 0) return;
@@ -185,18 +242,62 @@ void Launcher::updateScreensaver(std::chrono::steady_clock::time_point now, floa
     if (!s.upcoming.key.empty()) {
         const auto upcoming = state(s.upcoming);
         if (upcoming == Slot::failed) drop(s.upcoming);
-        else if (upcoming == Slot::ready && age >= screensaver::item_seconds) {
+        else if (upcoming == Slot::ready && age >= hold_seconds) {
             std::swap(s.previous, s.current); // The shown game fades out,
             std::swap(s.current, s.upcoming); // the preloaded one fades in,
             s.upcoming.clear();               // and the slot faded out long ago takes the next.
             s.current.shown_at = s.time;
+            if (s.style == screensaver::Style::visualizer) screensaverPlayCachedMusic(s.current.key);
         }
-    } else if (s.playlist.size() == 1 && age >= screensaver::item_seconds) {
-        // A single game: crossfade into itself with a new motion instead of freezing.
-        s.previous = s.current;
-        s.current.shown_at = s.time;
-        s.current.seed = mix(s.current.seed + 1);
+    } else if (s.playlist.size() == 1 && age >= hold_seconds) {
+        if (s.style != screensaver::Style::visualizer) {
+            // A single game: crossfade into itself with a new motion instead of freezing.
+            s.previous = s.current;
+            s.current.shown_at = s.time;
+            s.current.seed = mix(s.current.seed + 1);
+        }
     }
+}
+
+void Launcher::screensaverPlayCachedMusic(const std::string& key) {
+    if (!saver_.active || saver_.style != screensaver::Style::visualizer || key.empty()) return;
+    if (saver_.active_music_key == key) return;
+    const auto found = saver_.games.find(key);
+    if (found == saver_.games.end()) return;
+    saver_.active_music_key = key;
+    const uint64_t generation = saver_.music_generation->fetch_add(1) + 1;
+    const auto cache_key = gameCacheKey(found->second.first);
+    const auto music_dir = game_music::musicFolder(userConfigDirectory());
+    work_.start([alive = alive_, hwnd = hwnd_, gen = saver_.music_generation, generation, key, cache_key, music_dir] {
+        auto cancelled = [&] { return !alive->load() || gen->load() != generation; };
+        if (cancelled()) return;
+        const auto file = game_music::findCachedFile(music_dir, game_music::sanitizeCacheKey(cache_key));
+        if (file.empty() || cancelled()) return;
+        AudioClip clip;
+#ifdef _WIN32
+        const bool com = SUCCEEDED(CoInitializeEx(nullptr, COINIT_MULTITHREADED));
+        if (com && SUCCEEDED(MFStartup(MF_VERSION, MFSTARTUP_LITE))) {
+            clip = decodeFlac(file, music_pcm_limit, cancelled);
+            MFShutdown();
+        }
+        if (com) CoUninitialize();
+#else
+        clip = decodeFlac(file, music_pcm_limit, cancelled);
+#endif
+        if (cancelled() || clip.samples.empty()) return;
+        game_music::shapeLoopEnvelope(clip);
+        auto message = std::make_unique<RemoteMessage>();
+        message->run = [generation, key, clip = std::move(clip)](Launcher& app) mutable {
+            if (!app.saver_.active || app.saver_.style != screensaver::Style::visualizer ||
+                app.saver_.music_generation->load() != generation || app.saver_.current.key != key) return;
+            app.audio_.setGameMusicLevel(app.settings_.game_music_volume);
+            app.audio_.pauseGameMusic(false);
+            app.audio_.suppressMusic(true);
+            app.audio_.setGameMusic(std::move(clip));
+            app.saver_.owned_audio = true;
+        };
+        if (alive->load() && PostMessageW(hwnd, remote_message, 0, reinterpret_cast<LPARAM>(message.get()))) message.release();
+    });
 }
 
 void Launcher::screensaverAssign(ScreensaverItem& item) {
@@ -210,7 +311,7 @@ void Launcher::screensaverAssign(ScreensaverItem& item) {
         item.clear();
         item.key = key;
         item.title = found->second.first.name;
-        item.poster = image == screensaver::Image::poster;
+        item.poster = false;
         item.hero = image == screensaver::Image::hero;
         item.sequence = ++saver_.next_sequence;
         item.seed = mix(static_cast<uint32_t>(std::hash<std::string>{}(key)) ^ (item.sequence * 0x9E3779B9u));
@@ -232,7 +333,7 @@ void Launcher::onScreensaver(std::unique_ptr<ScreensaverMessage> message) {
             if (saver_.games.emplace(key, std::pair{std::move(game), art}).second) keys.push_back(std::move(key));
         }
         const auto seed = saver_seed_ ? saver_seed_ : mix(static_cast<uint32_t>(GetTickCount64()) | 1u);
-        saver_.playlist.reset(std::move(keys), seed);
+        saver_.playlist.reset(std::move(keys), seed, saver_.priority_key);
         saver_.scanned = true;
         InvalidateRect(hwnd_, nullptr, FALSE);
         return;
@@ -241,7 +342,7 @@ void Launcher::onScreensaver(std::unique_ptr<ScreensaverMessage> message) {
         if (item->key.empty() || item->loaded || item->sequence != message->sequence) continue;
         if (message->bytes.empty()) { saver_.playlist.remove(item->key); item->clear(); }
         else {
-            renderer_.setScreensaverImage(item->slot, std::move(message->bytes), item->hero);
+            renderer_.setScreensaverImage(item->slot, std::move(message->bytes), item->hero, message->focus);
             item->loaded = true;
         }
         InvalidateRect(hwnd_, nullptr, FALSE);
@@ -255,6 +356,7 @@ screensaver::View Launcher::screensaverView() const {
     view.time = saver_.time;
     view.opacity = std::clamp(saver_.time / screensaver::intro_seconds, 0.0f, 1.0f);
     view.empty = saver_.scanned && saver_.playlist.empty() && saver_.current.key.empty();
+    view.spectrum = saver_.spectrum;
     const auto& current = saver_.current;
     if (current.key.empty() || current.shown_at < 0) return view;
     const auto describe = [&](const ScreensaverItem& item, float alpha) {

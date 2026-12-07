@@ -38,7 +38,7 @@ void Launcher::buildXmbPcColumns(const std::vector<Game>& stores) {
         const auto source = platformSource(tile.source);
         std::vector<Game> games;
         for (const auto& game : public_library_)
-            if (platformSource(game.source) == source && game.kind != GameKind::nonsteam) games.push_back(game);
+            if (effectivePcSource(game) == source) games.push_back(game);
         std::stable_sort(games.begin(), games.end(), [](const Game& a, const Game& b) {
             if (a.last_played != b.last_played) return a.last_played > b.last_played;
             return _wcsicmp(a.name.c_str(), b.name.c_str()) < 0;
@@ -287,6 +287,11 @@ void Launcher::wheel(int amount, float mouse_x) {
         dismissMenu(); flixVertical(amount, false); return; // Rows, like the page scroll.
     }
     if (metroActive()) { homePage(amount); return; } // Metro: a page per notch.
+    if (glassyActive() && !pending_launch_ && !friends_open_ && !category_menu_open_ && !quick_open_) {
+        const auto view = renderer_.viewport();
+        const float x = mouse_x >= 0 ? mouse_x / view.scale : 0.0f;
+        if (glassyWheel(x, pointer_last_y_ / view.scale, -amount)) return;
+    }
     if (!xmbActive() || cards_.empty() || pending_launch_ || friends_open_ || category_menu_open_ || quick_open_) {
         navigate(amount, false);
         return;

@@ -28,7 +28,7 @@ void Launcher::openVersions(const Game& game, bool launch) {
     }
     for (const auto& copy : ui.versions) {
         Game tile; tile.source = copy.source;
-        if (versions::emulatedCopy(copy)) { tile.kind = GameKind::platform; tile.platform = copy.platform; } // Its console's logo.
+        if (versions::emulatedCopy(copy)) { tile.kind = GameKind::platform; tile.platform = effectiveConsolePlatform(copy); } // Its console's logo.
         else tile.kind = GameKind::pc_platform;
         requestArt(tile, CoverMessage::Kind::badge);
     }

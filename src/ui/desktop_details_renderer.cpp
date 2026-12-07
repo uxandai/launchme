@@ -112,19 +112,36 @@ void Renderer::drawDesktopDetails() {
     float y = banner.bottom + 30;
     textLine(game.name, left, y, right - left, desktop_heading_font_.Get(), palette::text());
     y += 28;
-    // Platform, year, developer - and the rating, which opens its source.
+    // Platform, original origin pill (when overridden), year, developer - and the rating, which opens its source.
     const auto* details = context_->game_details;
-    std::wstring meta = activePlatformName(game);
+    const std::wstring active_plat = activePlatformName(game);
+    const std::wstring origin_plat = hasDisplayPlatform(game) ? originalPlatformName(game) : std::wstring{};
+    const bool show_origin = !origin_plat.empty() && origin_plat != active_plat;
+    float meta_x = left;
+    if (!active_plat.empty()) {
+        const float pw = std::min(textAdvance(active_plat, desktop_font_.Get()) + 2, right - left - 200);
+        textLine(active_plat, meta_x, y, pw, desktop_font_.Get(), palette::muted());
+        meta_x += pw + 10;
+    }
+    if (show_origin && meta_x + 48 < right - 180) {
+        const float ow = std::min(textAdvance(origin_plat, desktop_small_font_.Get()) + 16, 160.0f);
+        const Rect pill{meta_x, y - 10, meta_x + ow, y + 10};
+        desktopStroke(pill, 10, gray(1, 0.14f));
+        textLine(origin_plat, pill.left + 8, y, ow - 16, desktop_small_font_.Get(), palette::muted());
+        meta_x = pill.right + 10;
+    }
+    std::wstring meta;
     if (details) {
         if (const auto year = gameReleaseYear(details->release_date); !year.empty()) meta += (meta.empty() ? L"" : L"  ·  ") + year;
         if (!details->developer.empty()) meta += (meta.empty() ? L"" : L"  ·  ") + details->developer;
     }
-    float meta_right = left + std::min(textAdvance(meta, desktop_font_.Get()), right - left - 200);
-    textLine(meta, left, y, meta_right - left + 2, desktop_font_.Get(), palette::muted());
+    if (!meta.empty() && meta_x > left) meta = L"·  " + meta;
+    float meta_right = meta_x + (meta.empty() ? 0.0f : std::min(textAdvance(meta, desktop_font_.Get()), std::max(0.0f, right - meta_x - 200)));
+    if (!meta.empty()) textLine(meta, meta_x, y, meta_right - meta_x + 2, desktop_font_.Get(), palette::muted());
     if (context_->detail_rating >= 0 && !context_->rating_label.empty()) {
         const SheetHit hit{Kind::action, context_->detail_rating};
         const auto label = context_->rating_label + L"  \u2197";
-        const float x = meta.empty() ? left : meta_right + 18, w = std::min(textAdvance(label, desktop_font_.Get()) + 2, right - x);
+        const float x = (meta_right <= left) ? left : meta_right + 18, w = std::min(textAdvance(label, desktop_font_.Get()) + 2, right - x);
         textLine(label, x, y, w, desktop_font_.Get(), uiAccent(hover(hit) > 0 ? 1.0f : 0.85f));
         if (hover(hit) > 0) { brush(uiAccent(0.6f)); target_->FillRectangle(D2D1::RectF(x, y + 9, x + w, y + 10), solid_.Get()); }
         desktopHot(hit, {x - 4, y - 12, x + w + 4, y + 12});

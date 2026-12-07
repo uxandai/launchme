@@ -176,7 +176,7 @@ void Renderer::drawBackground() {
     } else if (!tinted && menu_screen && wallpaper_places_.menus) menu_wallpaper = drawWallpaperBackdrop(1.0f);
     // PSfive and Szczegóły use brighter artwork and their own shade. Still images
     // share the same full-screen crop; only the video's presentation follows this mix.
-    const bool full_screen = context_->psfive || context_->screen == ScreenMode::details;
+    const bool full_screen = context_->psfive || context_->glassy || context_->screen == ScreenMode::details;
     const float target_full = full_screen ? 1.0f : 0.0f;
     if (context_->screen != background_screen_) {
         full_screen_from_ = full_screen_mix_;
@@ -196,9 +196,10 @@ void Renderer::drawBackground() {
                             D2D1::RectF(art_x, art_y, art_x + art_width, art_y + art_height),
                             opacity, D2D1_BITMAP_INTERPOLATION_MODE_LINEAR);
     };
-    // A playing game video takes the picture's place over 600 ms (src/app/game_video.cpp).
+    // A playing game video takes the picture's place over 600 ms (src/app/game_video.cpp), except
+    // in Glassy where trailers play inside the top-right card and the full-screen backdrop stays bright.
     const float video = video_bitmap_ ? smoothFade(std::chrono::duration<float>(std::chrono::steady_clock::now() - video_started_).count() / 0.6f) : 0.0f;
-    const float picture_share = 1.0f - video;
+    const float picture_share = context_->glassy ? 1.0f : (1.0f - video);
     const auto drawVideo = [&](float opacity) {
         if (!video_bitmap_ || opacity <= 0.001f) return;
         const auto size = video_bitmap_->GetPixelSize();
@@ -257,8 +258,10 @@ void Renderer::drawBackground() {
         }
         drawWallpapers({hero_leaving_.bitmap.Get(), alpha(hero_leaving_) * hero_leaving_.level * picture_share, hero_leaving_.focus},
                        {hero_shown_.bitmap.Get(), alpha(hero_shown_) * hero_shown_.level * picture_share, hero_shown_.focus, arriving});
-        drawVideo((search ? 0.5f : std::lerp(0.8f, 0.96f, full_screen_mix_)) * video);
-        art = video_bitmap_ ? video : 0.0f;
+        if (!context_->glassy) {
+            drawVideo((search ? 0.5f : std::lerp(0.8f, 0.96f, full_screen_mix_)) * video);
+            art = video_bitmap_ ? video : 0.0f;
+        }
     } else if (hero_shown_.bitmap && !menu_wallpaper && (context_->screen == ScreenMode::settings || context_->screen == ScreenMode::downloads || context_->screen == ScreenMode::devices || context_->screen == ScreenMode::glance ||
                                      context_->screen == ScreenMode::companion || context_->screen == ScreenMode::screenshots || context_->screen == ScreenMode::search)) {
         const float alpha = hero_shown_.tone == HeroTone::logo ? 0.13f : hero_shown_.tone == HeroTone::dimmed ? 0.32f : 0.75f;
@@ -431,4 +434,42 @@ bool Renderer::drawVideoIn(D2D1_RECT_F rect, ID2D1Geometry* clip, float opacity)
     target_->DrawBitmap(video_bitmap_.Get(), destination, shown, D2D1_BITMAP_INTERPOLATION_MODE_LINEAR);
     if (clip) target_->PopLayer(); else target_->PopAxisAlignedClip();
     return true;
+}
+
+void Renderer::drawTrailerFullscreen() {
+    if (!context_->trailer_fullscreen) return;
+    const float alpha = modalEntrance(82, 0.22f);
+    const float width = viewport_.width, height = viewport_.height;
+    brush(color(0, 0, 0, alpha));
+    target_->FillRectangle(D2D1::RectF(0, 0, width, height), solid_.Get());
+    if (video_bitmap_) {
+        const auto size = video_bitmap_->GetPixelSize();
+        if (size.width && size.height) {
+            const float scale = std::min(width / size.width, height / size.height);
+            const float vw = size.width * scale, vh = size.height * scale;
+            const float vx = (width - vw) * 0.5f, vy = (height - vh) * 0.5f;
+            target_->DrawBitmap(video_bitmap_.Get(), D2D1::RectF(vx, vy, vx + vw, vy + vh), alpha,
+                                D2D1_BITMAP_INTERPOLATION_MODE_LINEAR);
+        }
+    }
+    if (context_->trailer_fullscreen_loading) {
+        ui_animating_ = true;
+        const std::wstring label = tr(L"Ładowanie dźwięku…");
+        const float text_w = std::ceil(textAdvance(label, settings_body_font_.Get()));
+        const float cy = hintsCenterY();
+        constexpr float h = 38.0f, left = 56.0f;
+        const float pill_w = 18.0f + 16.0f + 10.0f + text_w + 18.0f;
+        const auto pill_rect = D2D1::RectF(left, cy - h * 0.5f, left + pill_w, cy + h * 0.5f);
+        const auto shape = D2D1::RoundedRect(pill_rect, h * 0.5f, h * 0.5f);
+        const auto glass = glassPanel(shape, 14);
+        glassFill(glass, D2D1::ColorF(0.04f, 0.045f, 0.055f, 0.62f), alpha);
+        const float cx = left + 26.0f;
+        const float phase = std::fmod(elapsed_ * 4.2f, 6.2831853f);
+        for (int i = 0; i < 3; ++i) {
+            const float a = 0.35f + 0.65f * (0.5f + 0.5f * std::sin(phase - i * 1.1f));
+            brush(palette::gray(0.95f, a * alpha));
+            target_->FillEllipse(D2D1::Ellipse(D2D1::Point2F(cx - 5.0f + i * 5.0f, cy), 2.1f, 2.1f), solid_.Get());
+        }
+        textLine(label, left + 44.0f, cy, text_w + 6.0f, settings_body_font_.Get(), palette::gray(0.88f, alpha));
+    }
 }

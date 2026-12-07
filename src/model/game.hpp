@@ -5,6 +5,7 @@
 #include <memory>
 #include <string>
 #include <array>
+#include <optional>
 #include <utility>
 #include <vector>
 #include "key_codec.hpp"
@@ -113,6 +114,10 @@ struct Game {
     // Installed size in bytes when the store manifest reports it directly (Steam ACF SizeOnDisk,
     // Epic installed.json install_size); 0 when unknown (storage.cpp resolves & caches on demand).
     uint64_t size_bytes = 0;
+    // Per-game "Pokazuj jako" override (LibraryState::display_platform, e.g. "Switch", "N64",
+    // "PS2", "PC") for DRM-free, custom PC games and Steam non-Steam shortcuts. Leaves platform,
+    // kind, source and gameKey() untouched so launching, art cache and origin badge stay intact.
+    std::wstring display_platform;
 };
 
 inline const char* sourceSlug(GameSource source) {
@@ -235,9 +240,58 @@ inline const wchar_t* primaryActionLabel(const Game& game) {
            tr(L"Otwórz klienta") : tr(L"Instaluj");
 }
 
+// Whether a game supports the "Pokazuj jako" display-platform override in Properties -> Launch:
+// DRM-free games, user-added PC games (not custom ROMs which already pick a console), and
+// Steam non-Steam shortcuts (distinct from real Steam games which have kind == GameKind::steam).
+inline bool displayPlatformEligible(const Game& game) {
+    if (!isGame(game) || launcherTile(game)) return false;
+    if (game.source == GameSource::drmfree) return true;
+    if (game.source == GameSource::custom && game.kind == GameKind::store) return true;
+    if (game.source == GameSource::steam && game.kind == GameKind::nonsteam) return true;
+    return false;
+}
+
+inline bool hasDisplayPlatform(const Game& game) {
+    return !game.display_platform.empty() && displayPlatformEligible(game);
+}
+
+// Original platform/source name before any "Pokazuj jako" override (shown in the empty outlined
+// origin pill alongside an overridden platform badge).
+inline std::wstring originalPlatformName(const Game& game) {
+    if (uiTile(game) || launcherTile(game)) return {};
+    if (game.source == GameSource::steam && game.kind == GameKind::nonsteam) return tr(L"Skrót Steam");
+    if (game.kind == GameKind::platform || game.kind == GameKind::nonsteam) return game.platform;
+    return sourceName(platformSource(game.source));
+}
+
+// Effective console platform name when a game should appear under Emulation / play a console
+// startup intro (empty for PC and PC-store titles).
+inline std::wstring effectiveConsolePlatform(const Game& game) {
+    if (!isGame(game) || launcherTile(game)) return {};
+    if (hasDisplayPlatform(game))
+        return game.display_platform == L"PC" ? std::wstring{} : game.display_platform;
+    if (game.kind == GameKind::nonsteam && !game.platform.empty() && game.platform != L"PC")
+        return game.platform;
+    return {};
+}
+
+// Effective PC platform section a game is listed under (nullopt for non-Steam shortcuts,
+// emulated games, and games overridden to a console via "Pokazuj jako").
+inline std::optional<GameSource> effectivePcSource(const Game& game) {
+    if (!isGame(game) || launcherTile(game)) return std::nullopt;
+    if (hasDisplayPlatform(game)) {
+        if (game.display_platform == L"PC")
+            return game.kind == GameKind::nonsteam ? std::nullopt : std::optional<GameSource>(platformSource(game.source));
+        return std::nullopt;
+    }
+    if (game.kind == GameKind::nonsteam) return std::nullopt;
+    return platformSource(game.source);
+}
+
 inline std::wstring activePlatformName(const Game& game) {
     if (!game.version_group.empty() && !game.version_chosen) return {}; // Several copies, none picked: no one store.
     if (uiTile(game) || launcherTile(game)) return {}; // A launcher is of no store.
+    if (hasDisplayPlatform(game)) return game.display_platform;
     if (game.kind == GameKind::platform || game.kind == GameKind::nonsteam) return game.platform;
     return sourceName(platformSource(game.source));
 }

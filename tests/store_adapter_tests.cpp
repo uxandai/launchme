@@ -60,12 +60,12 @@ int main() {
         std::ofstream(root / (std::string(sourceSlug(source)) + ".json")) << catalog;
     }
     {
-        // DRM-free has no published mark: a locally drawn padlock + word as a real PNG (860x300),
+        // DRM-free has no published mark: a locally drawn 4-pane Windows/PC icon as a real PNG (256x256),
         // without a download; the tiles crop logos to their ink.
         const auto logo = platformLogo(L"DRM-free", root / "platforms");
         const auto be32 = [&](size_t at) { return (uint32_t(logo[at]) << 24) | (uint32_t(logo[at + 1]) << 16) | (uint32_t(logo[at + 2]) << 8) | logo[at + 3]; };
-        check(logo.size() > 1000 && logo[0] == 0x89 && logo[1] == 'P' && logo[2] == 'N' && logo[3] == 'G' &&
-              be32(16) == 860 && be32(20) == 300, "DRM-free logo was not drawn");
+        check(logo.size() > 256 && logo[0] == 0x89 && logo[1] == 'P' && logo[2] == 'N' && logo[3] == 'G' &&
+              be32(16) == 256 && be32(20) == 256, "DRM-free logo was not drawn");
         wchar_t captures[4096]{};
         if (GetEnvironmentVariableW(L"LAUNCHME_UI_CAPTURE_DIR", captures, 4096))
             std::ofstream(fs::path(captures) / L"drm-free-logo.png", std::ios::binary).write(reinterpret_cast<const char*>(logo.data()), static_cast<std::streamsize>(logo.size()));

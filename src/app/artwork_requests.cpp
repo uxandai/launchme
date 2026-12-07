@@ -95,7 +95,7 @@ void Launcher::onCover(std::unique_ptr<CoverMessage> cover) {
                 if (desktopCardKind(i) == cover->kind && gameKey(cards_[i].game) == cover->key)
                     renderer_.setPoster(i, cover->kind == CoverMessage::Kind::poster ? asset.poster : asset.landscape, edge);
         }
-        if (libraryListPlus() && cover->kind == CoverMessage::Kind::poster && selected_ < cards_.size() && gameKey(cards_[selected_].game) == cover->key)
+        if ((libraryListPlus() || glassyActive()) && cover->kind == CoverMessage::Kind::poster && selected_ < cards_.size() && gameKey(cards_[selected_].game) == cover->key)
             bindLibraryPoster(selected_, true);
         if (libraryCarousel() && library_view::posterArt(libraryPresentation()) && cover->kind == CoverMessage::Kind::poster) {
             const auto view = renderer_.viewport();
@@ -250,29 +250,29 @@ void Launcher::prefetchLibraryArt() {
 // failure/retry bookkeeping as the other artwork; JobQueue::takeReady takes covers and posters before
 // backgrounds and logos, and SteamGridDB's own 1.1 s spacing (net/artwork_limits.hpp) keeps it a trickle.
 void Launcher::prefetchPosters() {
-    const bool boxes = settings_.screensaver && settings_.screensaver_style == AppSettings::ScreensaverStyle::boxes;
     const bool flix = settings_.home_layout == AppSettings::HomeLayout::flix;
     const bool metro = settings_.home_layout == AppSettings::HomeLayout::metro;
     const bool xmb = settings_.home_layout == AppSettings::HomeLayout::xmb && settings_.xmb_posters;
     const bool xmb_wide = settings_.home_layout == AppSettings::HomeLayout::xmb && settings_.xmb_landscape;
     const bool shelves = settings_.home_layout == AppSettings::HomeLayout::shelves && settings_.shelves_posters;
+    const bool glassy = settings_.home_layout == AppSettings::HomeLayout::glassy;
     const bool steam = shelves && settings_.shelves_steam; // Wygląd Steam: a wide capsule for Ostatnio grane's first tile.
     const bool desktop = desktop_mode_; // The desktop window's grid: a poster for every game.
     {   // Poster tiles: a game missing both gets its poster first.
         std::lock_guard lock(jobs_->mutex);
-        jobs_->posters_first = desktop || xmb || shelves;
+        jobs_->posters_first = desktop || xmb || shelves || glassy;
     }
-    if ((!boxes && !xmb && !shelves && !desktop) || !(flix || metro || xmb_wide)) {
+    if ((!xmb && !shelves && !glassy && !desktop) || !(flix || metro || xmb_wide)) {
         // Posters/capsules still queued for a style or layout no longer in use are not needed any more.
         std::lock_guard lock(jobs_->mutex);
         std::erase_if(jobs_->prefetch, [&](const Job& job) {
-            const bool unused = (job.kind == CoverMessage::Kind::poster && !boxes && !flix && !metro && !xmb && !shelves && !desktop) ||
+            const bool unused = (job.kind == CoverMessage::Kind::poster && !flix && !metro && !xmb && !shelves && !glassy && !desktop) ||
                                 (job.kind == CoverMessage::Kind::landscape && !flix && !metro && !xmb_wide && !steam && !(desktop && settings_.desktop_view == 2));
             if (unused) jobs_->requested.erase(job.key);
             return unused;
         });
     }
-    if (!runtime_started_ || (!boxes && !flix && !metro && !xmb && !xmb_wide && !shelves && !desktop)) return;
+    if (!runtime_started_ || (!flix && !metro && !xmb && !xmb_wide && !shelves && !glassy && !desktop)) return;
     const auto queue = [&](const Game& game, CoverMessage::Kind kind) { if (isGame(game)) requestArt(game, kind, true); };
     if (flix) for (size_t i = 0; i < categories_.size(); ++i)
         for (const auto& game : categories_[i].games) queue(game, i ? CoverMessage::Kind::poster : CoverMessage::Kind::landscape);
@@ -287,8 +287,8 @@ void Launcher::prefetchPosters() {
     if (metro) if (const auto* install = metroInstallGame()) queue(*install, CoverMessage::Kind::poster);
     if ((desktop && settings_.desktop_view == 2) || xmb_wide) for (const auto& game : public_library_) queue(game, CoverMessage::Kind::landscape);
     else if (desktop && (settings_.desktop_view == 1 || settings_.desktop_view == 3)) for (const auto& game : public_library_) queue(game, CoverMessage::Kind::cover);
-    else if (boxes || xmb || desktop) for (const auto& game : public_library_) queue(game, CoverMessage::Kind::poster);
-    else if (shelves) for (const auto& category : categories_) for (const auto& game : category.games) queue(game, CoverMessage::Kind::poster);
+    else if (xmb || desktop) for (const auto& game : public_library_) queue(game, CoverMessage::Kind::poster);
+    else if (shelves || glassy) for (const auto& category : categories_) for (const auto& game : category.games) queue(game, CoverMessage::Kind::poster);
     if (steam && !categories_.empty() && !categories_[0].games.empty()) queue(categories_[0].games.front(), CoverMessage::Kind::landscape);
 }
 
@@ -312,7 +312,8 @@ void Launcher::retryGameArtwork(const Game& game, bool notify) {
     }
     else if ((settings_.home_layout == AppSettings::HomeLayout::xmb && settings_.xmb_posters) ||
              (settings_.home_layout == AppSettings::HomeLayout::shelves && settings_.shelves_posters) ||
-             desktop_mode_) kinds.push_back(desktopCellKind()); // The desktop window's grid: its cells' art (posters, covers or capsules).
+             settings_.home_layout == AppSettings::HomeLayout::glassy ||
+             desktop_mode_) kinds.push_back(desktop_mode_ ? desktopCellKind() : CoverMessage::Kind::poster);
     if ((settings_.home_layout == AppSettings::HomeLayout::xmb && settings_.xmb_landscape) ||
         (settings_.home_layout == AppSettings::HomeLayout::shelves && settings_.shelves_steam))
         if (std::find(kinds.begin(), kinds.end(), CoverMessage::Kind::landscape) == kinds.end()) kinds.push_back(CoverMessage::Kind::landscape);
@@ -402,7 +403,7 @@ std::vector<Game> Launcher::backdropGames(const Game& tile) {
     } else if (tile.kind == GameKind::pc_platform) {
         // The games its library page lists (openPcLibrary).
         for (const auto& game : public_library_)
-            if (game.source == tile.source && game.kind != GameKind::nonsteam && isGame(game)) pool.push_back(&game);
+            if (effectivePcSource(game) == platformSource(tile.source)) pool.push_back(&game);
     }
     std::shuffle(pool.begin(), pool.end(), flix_random_);
     if (pool.size() > limit) pool.resize(limit);
@@ -529,6 +530,13 @@ void Launcher::requestVisibleArt() {
         }
         const size_t behind = settings_.low_memory ? 6 : 16, ahead = settings_.low_memory ? 10 : 24;
         release(first > behind ? first - behind : 0, end + ahead);
+    } else if (glassyActive()) {
+        const size_t first = selected_ > 6 ? selected_ - 6 : 0;
+        const size_t end = std::min(cards_.size(), selected_ + 16);
+        for (size_t i = first; i < end; ++i) cover(i);
+        bindLibraryPoster(selected_);
+        const size_t behind = settings_.low_memory ? 10 : 24, ahead = settings_.low_memory ? 18 : 36;
+        release(selected_ > behind ? selected_ - behind : 0, selected_ + ahead);
     } else if (category_ == 0) {
         const bool posters = shelfPosters();
         for (size_t i = 0; i < cards_.size(); ++i) { cover(i); if (posters) bindLibraryPoster(i); }

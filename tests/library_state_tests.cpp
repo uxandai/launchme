@@ -50,6 +50,7 @@ int main() {
     // Opcje uruchamiania → Skrypty: any of the three may be empty, never all.
     state.launch_scripts = {{"steam:620", {L"& 'C:\\Narzędzia\\przed.bat' -x; Start-Process notepad", {}, L"Stop-Process -Name \"trener\""}},
                             {"gog:77", {{}, L"~/po starcie.sh", {}}}};
+    state.display_platform = {{"drmfree:0123456789abcdef", L"N64"}, {"shortcut:12716030611542769664", L"Switch"}};
     const auto file = root / L"library-state.ini";
     std::filesystem::create_directories(root);
     for (const auto* tail : {"1 0", "2 1 1 1 0 5 0", "0 1 1 1 0 6 0", "0 1 1 1 0 2 -1", "0 1 1 1 0 5 0 2", "0 1 1 1 0 5 0 1 1"}) {

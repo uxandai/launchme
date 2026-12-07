@@ -347,6 +347,12 @@ LRESULT CALLBACK windowProc(HWND hwnd, UINT message, WPARAM wparam, LPARAM lpara
             else if (wparam == 'C' && !(lparam & (1LL << 30)) && !(GetKeyState(VK_CONTROL) & 0x8000) &&
                      !(GetKeyState(VK_MENU) & 0x8000) && app->companionAvailable()) app->openCompanion();
             else if (wparam == 'T' && !(lparam & (1LL << 30)) && !(GetKeyState(VK_CONTROL) & 0x8000) &&
+                     !(GetKeyState(VK_MENU) & 0x8000) && !app->desktopMode() && !app->searching() &&
+                     !app->libraryTypeAhead() && !app->editingSecret() && !app->editingArtworkSearch() &&
+                     !app->companionOpen() && app->trailerFullscreenSupported()) {
+                if (app->trailerFullscreenReady()) app->openTrailerFullscreen();
+            }
+            else if (wparam == 'T' && !(lparam & (1LL << 30)) && !(GetKeyState(VK_CONTROL) & 0x8000) &&
                      !(GetKeyState(VK_MENU) & 0x8000) && app->tarotAvailable()) app->openTarot();
             else if (wparam == 'N' && !(lparam & (1LL << 30)) && !(GetKeyState(VK_CONTROL) & 0x8000) &&
                      !(GetKeyState(VK_MENU) & 0x8000) && !app->desktopMode() && app->topModal() == Launcher::Modal::none &&
@@ -403,32 +409,44 @@ LRESULT CALLBACK windowProc(HWND hwnd, UINT message, WPARAM wparam, LPARAM lpara
             else if (wparam == VK_F8 && !(lparam & (1LL << 30))) app->togglePerformance();
             else if (wparam == VK_F5 && app->settingsOpen()) { app->saveSettings(); app->retryStore(); }
             else if (wparam == VK_F5) app->retryStore();
-            else if ((wparam == VK_PRIOR || wparam == VK_NEXT) && app->glanceOpen() && !app->friendsOpen()) app->glanceStepSection(wparam == VK_PRIOR ? -1 : 1);
-            else if ((wparam == VK_PRIOR || wparam == VK_NEXT) && app->companionOpen() && !app->friendsOpen()) app->companionScroll(wparam == VK_PRIOR ? 1 : -1);
-            else if (wparam == VK_PRIOR && app->artworkOpen()) app->artworkPage(-1);
-            else if (wparam == VK_NEXT && app->artworkOpen()) app->artworkPage(1);
-            else if ((wparam == VK_PRIOR || wparam == VK_NEXT) && app->settingsOpen()) app->settingsShoulder(wparam == VK_PRIOR ? -1 : 1);
-            else if ((wparam == VK_PRIOR || wparam == VK_NEXT) && app->storeTabsShown()) app->switchStoreTab(wparam == VK_PRIOR ? -1 : 1);
-            else if ((wparam == VK_PRIOR || wparam == VK_NEXT) && (GetKeyState(VK_SHIFT) & 0x8000) && app->jumpLibraryLetter(wparam == VK_PRIOR ? -1 : 1)) {}
-            else if ((wparam == VK_PRIOR || wparam == VK_NEXT) && app->libraryTabsShown()) app->switchLibraryTab(wparam == VK_PRIOR ? -1 : 1);
-            else if ((wparam == VK_PRIOR || wparam == VK_NEXT) && app->jumpLibraryLetter(wparam == VK_PRIOR ? -1 : 1)) {}
-            else if (wparam == VK_PRIOR || wparam == VK_NEXT) app->homePage(wparam == VK_PRIOR ? -1 : 1); // Metro pages; elsewhere nothing.
-            else if (wparam == 'H' && !app->searching() && (GetKeyState(VK_CONTROL) & 0x8000)) app->togglePrivateCategory();
-            else if (wparam == VK_DELETE && app->companionOpen() && !app->friendsOpen() && !(lparam & (1LL << 30))) app->companionMindDeleteConfirm(true);
-            else if (wparam == 'F' && app->companionOpen() && !app->searching() && !app->friendsOpen() && !(lparam & (1LL << 30))) app->companionMindNextFilter();
-            else if (wparam == 'F' && !app->desktopMode() && app->homeOverlayAvailable() && !(lparam & (1LL << 30)) &&
-                     !(GetKeyState(VK_CONTROL) & 0x8000) && !(GetKeyState(VK_MENU) & 0x8000)) app->openSearch();
-            else if (wparam == VK_DELETE && app->searching() && !(lparam & (1LL << 30))) app->recentSearchDelete();
-            else if (wparam == VK_BACK && app->searching()) app->eraseSearchCharacter((lparam & (1LL << 30)) != 0);
-            // Back takes one step per press: a held Backspace that just emptied a search must not
-            // go on to close it, leave the bar and then the library.
-            else if ((wparam == VK_ESCAPE || wparam == VK_BACK) && (lparam & (1LL << 30))) {}
-            else if (wparam == VK_ESCAPE || wparam == VK_BACK) {
-                if (app->quickOpen()) app->closeQuick();
-                else if (app->categoryMenuOpen()) app->closeCategoryMenu();
-                else if (app->friendsOpen()) app->friendsBack(); // Friends list -> tiles -> closed.
-                else if (app->menuOpen()) app->dismissMenu();
-                else app->back(wparam == VK_ESCAPE);
+            else {
+                const bool qe_shoulder = app->qeCategories() && !app->desktopMode() && !app->searching() &&
+                                         !app->editingSecret() && !app->editingArtworkSearch() && !app->companionOpen() &&
+                                         !(GetKeyState(VK_CONTROL) & 0x8000) && !(GetKeyState(VK_MENU) & 0x8000);
+                const bool shoulder_prev = wparam == VK_PRIOR || (qe_shoulder && wparam == 'Q');
+                const bool shoulder_next = wparam == VK_NEXT || (qe_shoulder && wparam == 'E');
+                const bool shoulder = shoulder_prev || shoulder_next;
+                const int shoulder_dir = shoulder_prev ? -1 : 1;
+                if (shoulder && app->glanceOpen() && !app->friendsOpen()) app->glanceStepSection(shoulder_dir);
+                else if (shoulder && app->companionOpen() && !app->friendsOpen()) app->companionScroll(-shoulder_dir);
+                else if (shoulder_prev && app->artworkOpen()) app->artworkPage(-1);
+                else if (shoulder_next && app->artworkOpen()) app->artworkPage(1);
+                else if (shoulder && app->settingsOpen()) app->settingsShoulder(shoulder_dir);
+                else if (shoulder && app->storeTabsShown()) app->switchStoreTab(shoulder_dir);
+                else if (shoulder && (GetKeyState(VK_SHIFT) & 0x8000) && app->jumpLibraryLetter(shoulder_dir)) {}
+                else if (shoulder && app->libraryTabsShown()) app->switchLibraryTab(shoulder_dir);
+                else if (shoulder && app->jumpLibraryLetter(shoulder_dir)) {}
+                else if (shoulder) app->homePage(shoulder_dir); // Metro / Glassy / etc.; elsewhere nothing.
+                else if (wparam == 'H' && !app->searching() && (GetKeyState(VK_CONTROL) & 0x8000)) app->togglePrivateCategory();
+                else if (wparam == VK_DELETE && app->companionOpen() && !app->friendsOpen() && !(lparam & (1LL << 30))) app->companionMindDeleteConfirm(true);
+                else if (wparam == 'F' && app->companionOpen() && !app->searching() && !app->friendsOpen() && !(lparam & (1LL << 30))) app->companionMindNextFilter();
+                else if (wparam == 'F' && !app->desktopMode() && app->homeOverlayAvailable() && !(lparam & (1LL << 30)) &&
+                         !(GetKeyState(VK_CONTROL) & 0x8000) && !(GetKeyState(VK_MENU) & 0x8000)) {
+                    app->openSearch();
+                    app->swallowNextChar();
+                }
+                else if (wparam == VK_DELETE && app->searching() && !(lparam & (1LL << 30))) app->recentSearchDelete();
+                else if (wparam == VK_BACK && app->searching()) app->eraseSearchCharacter((lparam & (1LL << 30)) != 0);
+                // Back takes one step per press: a held Backspace that just emptied a search must not
+                // go on to close it, leave the bar and then the library.
+                else if ((wparam == VK_ESCAPE || wparam == VK_BACK) && (lparam & (1LL << 30))) {}
+                else if (wparam == VK_ESCAPE || wparam == VK_BACK) {
+                    if (app->quickOpen()) app->closeQuick();
+                    else if (app->categoryMenuOpen()) app->closeCategoryMenu();
+                    else if (app->friendsOpen()) app->friendsBack(); // Friends list -> tiles -> closed.
+                    else if (app->menuOpen()) app->dismissMenu();
+                    else app->back(wparam == VK_ESCAPE);
+                }
             }
         }
         return 0;
@@ -482,6 +500,7 @@ LRESULT CALLBACK windowProc(HWND hwnd, UINT message, WPARAM wparam, LPARAM lpara
                                   (GET_KEYSTATE_WPARAM(wparam) & MK_CONTROL) != 0)) {} // Grid, sidebar, pane, poster size.
             else if (app->companionOpen() && !app->friendsOpen() && modal == Launcher::Modal::none) app->companionWheel(raw);
             else if (app->screenshotsOpen() && !app->friendsOpen() && !app->desktopMode() && modal == Launcher::Modal::none) app->screenshotsWheel(raw > 0 ? -1 : 1);
+            else if (modal == Launcher::Modal::custom_editor && app->customEditorDropdownOpen()) app->customEditorDropdownWheel(raw > 0 ? -1 : 1);
             else if (modal == Launcher::Modal::tarot) {} // Nothing to scroll.
             else if (modal == Launcher::Modal::notifications) app->notificationsScroll(-static_cast<float>(raw) / WHEEL_DELTA * 84.0f);
             else if (modal == Launcher::Modal::profile) app->profileScroll(-static_cast<float>(raw) / WHEEL_DELTA * 96.0f); // Smooth, as a page.

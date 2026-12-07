@@ -194,6 +194,7 @@ struct VideoMessage {
     std::string key;
     std::filesystem::path file;
     bool silent = false; // Steam trailers: muted, the launcher's music goes on.
+    bool with_audio = false; // Store trailer was fetched/resolved with an audio stream.
 };
 struct IdentifyMessage {
     uint32_t generation = 0;
@@ -228,6 +229,7 @@ struct ScreensaverMessage {
     std::vector<std::pair<Game, screensaver::Artwork>> games;
     uint32_t sequence = 0;
     std::vector<uint8_t> bytes; // Empty when unreadable.
+    CropFocus focus{};          // Cover crop focus (same as library/home square tiles).
 };
 struct DashboardMessage {
     uint32_t generation = 0;

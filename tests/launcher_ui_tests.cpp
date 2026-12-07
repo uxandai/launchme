@@ -2216,25 +2216,26 @@ int LauncherUiTest::power(HWND window) {
     app.quickAccept();
     MSG close{};
     if (!app.powerMenuOpen() || app.quickOpen() || PeekMessageW(&close, window, WM_CLOSE, WM_CLOSE, PM_NOREMOVE) ||
-        app.power_items_.size() != 6) return 401;
-    // "Wyjdź z trybu TV" is first, then "Zamknij launcher"; keyboard Down ×3 + Enter = "Uruchom ponownie"
+        app.power_items_.size() != 7) return 401;
+    // "Ustawienia" is first, then "Wyjdź z trybu TV" and "Zamknij launcher"; keyboard Down ×4 + Enter = "Uruchom ponownie"
     // through the injected backend.
-    if (app.power_items_.front() != power_menu::Item::tv_mode || app.power_items_[1] != power_menu::Item::exit || app.power_menu_ != 0) return 401;
+    if (app.power_items_.front() != power_menu::Item::settings || app.power_items_[1] != power_menu::Item::tv_mode ||
+        app.power_items_[2] != power_menu::Item::exit || app.power_menu_ != 0) return 401;
     if (std::wstring(power_menu::label(power_menu::Item::tv_mode)) != L"Wyjdź z trybu TV" ||
         std::wstring(power_menu::label(power_menu::Item::tv_mode, true)) != L"Przejdź do trybu TV") return 401;
-    app.powerMenuKey(VK_DOWN, false); app.powerMenuKey(VK_DOWN, false); app.powerMenuKey(VK_DOWN, false);
+    app.powerMenuKey(VK_DOWN, false); app.powerMenuKey(VK_DOWN, false); app.powerMenuKey(VK_DOWN, false); app.powerMenuKey(VK_DOWN, false);
     // Destructive power actions confirm on first press and execute on second.
     app.powerMenuKey(VK_RETURN, false);
     if (!app.powerMenuOpen() || !requested.empty()) return 402;
     app.powerMenuKey(VK_RETURN, false);
     if (app.powerMenuOpen() || requested != std::vector<PowerAction>{PowerAction::restart}) return 402;
     // A refused command becomes a notification, not a silent no-op.
-    app.openPowerMenu(); app.power_menu_ = 4; app.powerMenuAccept(); app.powerMenuAccept();
+    app.openPowerMenu(); app.power_menu_ = 5; app.powerMenuAccept(); app.powerMenuAccept();
     if (requested.back() != PowerAction::shutdown || app.notifications_.empty()) return 403;
     // Esc cancels; "Zamknij launcher" uses the normal WM_CLOSE path.
     app.openPowerMenu(); app.powerMenuKey(VK_ESCAPE, false);
     if (app.powerMenuOpen()) return 404;
-    app.openPowerMenu(); app.power_menu_ = 1; app.powerMenuAccept();
+    app.openPowerMenu(); app.power_menu_ = 2; app.powerMenuAccept();
     if (!PeekMessageW(&close, window, WM_CLOSE, WM_CLOSE, PM_REMOVE) || requested.size() != 2) return 405;
     // Home/Guide: a short press from Settings returns to the home row with the quick bar.
     app.openSettings();

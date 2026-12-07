@@ -137,6 +137,45 @@ int main() {
         if (file_io::readText(guide_path, 4096) != "custom-user-note") return 42;
     }
 
+    // 8. "Pokazuj jako" display_platform override on DRM-free, custom PC, and Steam shortcuts.
+    {
+        Game drm;
+        drm.kind = GameKind::store;
+        drm.source = GameSource::drmfree;
+        drm.source_id = "zelda-recomp";
+        drm.name = L"Zelda Recomp";
+        drm.installed = true;
+        if (!displayPlatformEligible(drm) || emulation_intros::isEmulatedGame(drm)) return 45;
+        drm.display_platform = L"Switch";
+        if (!emulation_intros::isEmulatedGame(drm) || emulation_intros::slugForGame(drm) != L"switch" ||
+            activePlatformName(drm) != L"Switch" || originalPlatformName(drm) != L"DRM-free" ||
+            effectivePcSource(drm).has_value())
+            return 46;
+        drm.display_platform = L"PC";
+        if (emulation_intros::isEmulatedGame(drm) || effectivePcSource(drm) != GameSource::drmfree) return 47;
+
+        Game shortcut;
+        shortcut.kind = GameKind::nonsteam;
+        shortcut.source = GameSource::steam;
+        shortcut.shortcut_id = 0x9000000102000000ull;
+        shortcut.platform = L"Switch";
+        shortcut.name = L"PC Port Shortcut";
+        shortcut.installed = true;
+        if (!displayPlatformEligible(shortcut) || originalPlatformName(shortcut) != tr(L"Skrót Steam")) return 48;
+        shortcut.display_platform = L"PC";
+        if (emulation_intros::isEmulatedGame(shortcut) || !effectiveConsolePlatform(shortcut).empty()) return 49;
+        shortcut.display_platform = L"Wii U";
+        if (emulation_intros::slugForGame(shortcut) != L"wiiu" || !emulation_intros::leadInColor(L"wiiu").light) return 50;
+
+        Game real_steam;
+        real_steam.kind = GameKind::steam;
+        real_steam.source = GameSource::steam;
+        real_steam.app_id = 620;
+        real_steam.name = L"Portal 2";
+        real_steam.display_platform = L"Switch";
+        if (displayPlatformEligible(real_steam) || emulation_intros::isEmulatedGame(real_steam)) return 51;
+    }
+
     std::filesystem::remove_all(root, ec);
     return 0;
 }

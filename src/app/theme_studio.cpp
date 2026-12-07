@@ -43,7 +43,7 @@ void Launcher::themeStudio(bool open) {
     auto& state = theme_;
     if (open == state.open) return;
     if (open) {
-        if (!settingsOpen() && !desktop_mode_) return;
+        if (!settingsOpen() && !desktop_mode_ && !glassyActive()) return;
         const bool from_settings = settingsOpen() && !desktop_mode_;
         if (from_settings) { saveSettings(); showCategory(category_); } // The real home behind the studio is its preview.
         state = {};
@@ -158,12 +158,23 @@ void Launcher::themeBuildOptions() {
             if (!s.psfive_category_tabs) toggle(Id::home_tab_icons, L"Ikony zamiast nazw", s.home_tab_icons);
         } else if (s.home_layout == HomeLayout::snitch) {
             toggle(Id::snitch_colour_icons, L"Kolorowe ikony", s.snitch_colour_icons);
+        } else if (s.home_layout == HomeLayout::glassy) {
+            slider(Id::glassy_dim, L"Przyciemnienie tła", s.glassy_dim, percent(s.glassy_dim));
+            cards(Id::glassy_tint, Look::place, L"Odcień paneli", static_cast<int>(s.glassy_tint), names(glassy_tints, glassy_tints.size()));
+            toggle(Id::glassy_large_tiles, L"Duże kafle", s.glassy_large_tiles);
+            toggle(Id::glassy_title, L"Tytuł pod okładką", s.glassy_title);
+            toggle(Id::glassy_list_meta, L"Platforma i rok na liście", s.glassy_list_meta);
+            toggle(Id::glassy_visualizer, L"Visualizer muzyki", s.glassy_visualizer);
+            toggle(Id::glassy_video, L"Zwiastuny w karcie logo", s.glassy_video);
+            toggle(Id::glassy_clock, L"Zegar", s.glassy_clock);
         }
-        cards(Id::home_tiles, Look::place, L"Kafle Wszystkie, Glance, Tarot i Towarzyszka", static_cast<int>(s.home_tiles),
-              {{tr(placeName(0))}, {tr(placeName(1))}, {tr(placeName(2))}});
-        toggle(Id::add_game_tile, L"Kafel „Dodaj grę”", s.add_game_tile);
-        toggle(Id::screenshots_tile, L"Kafel „Zrzuty ekranu”", s.screenshots_tile);
-        toggle(Id::screenshots_bar, L"Zrzuty ekranu na dolnym pasku", s.screenshots_bar);
+        if (s.home_layout != HomeLayout::glassy) {
+            cards(Id::home_tiles, Look::place, L"Kafle Wszystkie, Glance, Tarot i Towarzyszka", static_cast<int>(s.home_tiles),
+                  {{tr(placeName(0))}, {tr(placeName(1))}, {tr(placeName(2))}});
+            toggle(Id::add_game_tile, L"Kafel „Dodaj grę”", s.add_game_tile);
+            toggle(Id::screenshots_tile, L"Kafel „Zrzuty ekranu”", s.screenshots_tile);
+            toggle(Id::screenshots_bar, L"Zrzuty ekranu na dolnym pasku", s.screenshots_bar);
+        }
         break;
     }
     case theme_ui::Tab::wallpaper:
@@ -376,6 +387,7 @@ void Launcher::themeSetLevel(int option, float level) {
     switch (id) {
     case Id::glass: settings_.glass = std::round(level * 20) / 20.0f; break;
     case Id::psfive_dim: settings_.psfive_dim = std::round(level * 20) / 20.0f; break;
+    case Id::glassy_dim: settings_.glassy_dim = std::round(level * 20) / 20.0f; break;
     case Id::background_grid: settings_.background_grid = std::round(level * 20) / 20.0f; break;
     case Id::glow_level: settings_.glow_level = std::round(level * 20) / 10.0f; break;
     case Id::opacity: settings_.drawer.opacity = std::round(level * 98) / 100.0f; break;

@@ -294,6 +294,21 @@
     BoxGlide achievements_glide_; // Osiągnięcia: Back or the focused row.
     BoxGlide psfive_tab_glide_;   // PSfive top bar: active/focused tab glass pill.
     IndexGlide psfive_top_glide_; // PSfive top bar: Search / Settings white disc.
+    // Glassy home state (src/app/glassy.cpp).
+    int glassy_top_ = -1, glassy_top_hover_ = -1;
+    int glassy_action_ = -1, glassy_action_hover_ = -1;
+    int glassy_row_hover_ = -1, glassy_chip_hover_ = -1;
+    float glassy_scroll_ = 0, glassy_scroll_target_ = 0;
+    float glassy_desc_scroll_ = 0;
+    std::string glassy_details_key_;
+    std::array<float, 20> glassy_spectrum_{};
+    float glassy_visualizer_alpha_ = 0;
+    IndexGlide glassy_row_glide_{};
+    IndexGlide glassy_top_glide_{};
+    IndexGlide glassy_tip_y_{};
+    float glassy_tip_alpha_ = 0;
+    int glassy_tip_item_ = -1;
+    BoxGlide glassy_action_glide_{};
     BoxGlide category_rail_glide_; // Category rail: focused category pill.
     Spring achievements_scroll_glide_;
     bool achievements_scroll_valid_ = false;

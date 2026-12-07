@@ -699,7 +699,7 @@ int LauncherUiTest::desktop(HWND window) {
 
     // The power menu's mode row says where it goes; Tryb TV and back keep the library.
     app.openPowerMenu();
-    if (app.power_items_.size() < 3 || app.power_items_[0] != power_menu::Item::tv_mode) return 7629;
+    if (app.power_items_.size() < 4 || app.power_items_[0] != power_menu::Item::settings || app.power_items_[1] != power_menu::Item::tv_mode) return 7629;
     app.closePowerMenu();
     // Platformy unfolded here stays unfolded after Tryb TV, also when the launcher started in Tryb TV
     // (its groups then as a fresh start leaves them: folded by default).
@@ -751,6 +751,107 @@ int LauncherUiTest::desktop(HWND window) {
         app.desktopKey(VK_ESCAPE, false);
         if (app.desktopSettingsSearchFocused()) return 7829;
         for (int i = 0; i < 4 && app.settingsOpen(); ++i) app.back();
+    }
+
+    // "Pokazuj jako" (display_platform) in Properties -> Launch: eligible for DRM-free and Steam
+    // shortcuts (never real Steam games), first option, scrollable dropdown with divider, updates
+    // badge, sidebar console section, emulation intro slug, and empty outlined origin pill.
+    {
+        Game drm;
+        drm.kind = GameKind::store;
+        drm.source = GameSource::drmfree;
+        drm.source_id = "zelda-recomp-ui";
+        drm.name = L"Zelda Ocarina of Time Recomp";
+        drm.installed = true;
+        drm.executable = L"C:\\Games\\ZeldaRecomp\\zelda.exe";
+        drm.play_action = {drm.executable.wstring(), {}, L"C:\\Games\\ZeldaRecomp", ActionKind::play};
+
+        Game shortcut;
+        shortcut.kind = GameKind::nonsteam;
+        shortcut.source = GameSource::steam;
+        shortcut.app_id = 0x81234567u;
+        shortcut.shortcut_id = (static_cast<uint64_t>(shortcut.app_id) << 32) | 0x02000000ull;
+        shortcut.platform = L"PC";
+        shortcut.name = L"LongShot Shortcut";
+        shortcut.installed = true;
+        shortcut.play_action = {L"steam://rungameid/1", {}, {}, ActionKind::play};
+
+        app.settings_.enabled_pc_sources.insert("drmfree");
+        app.settings_.show_emulation = true;
+        app.settings_.desktop_platform_badges = true;
+        drm_free::Entry drm_entry;
+        drm_entry.id = drm.source_id;
+        drm_entry.name = drm.name;
+        drm_entry.executable = drm.executable;
+        drm_entry.working_directory = L"C:\\Games\\ZeldaRecomp";
+        app.drm_catalog_.games.push_back(drm_entry);
+        app.drm_library_.push_back(drm);
+        app.shortcut_library_.push_back(shortcut);
+        app.buildShelves();
+        app.rebuildCards();
+
+        // 1. Real Steam game has NO "Pokazuj jako" option.
+        Game real_steam{620, L"Portal 2"};
+        real_steam.installed = true;
+        app.openLaunchEditor(real_steam);
+        const bool steam_has_show_as = std::any_of(app.custom_editor_.options.begin(), app.custom_editor_.options.end(),
+            [](const custom_game_ui::Option& o) { return o.kind == custom_game_ui::Option::Kind::display_platform; });
+        app.closeCustomEditor();
+        if (steam_has_show_as) return 7835;
+
+        // 2. Steam shortcut DOES have "Pokazuj jako" as the first option.
+        app.openLaunchEditor(shortcut);
+        if (app.custom_editor_.options.empty() ||
+            app.custom_editor_.options.front().kind != custom_game_ui::Option::Kind::display_platform)
+            return 7836;
+        app.closeCustomEditor();
+
+        // 3. DRM-free game has "Pokazuj jako" first; open its scrollable dropdown with a divider.
+        app.openLaunchEditor(drm);
+        app.custom_editor_.tab = custom_game_ui::Tab::launch;
+        if (app.custom_editor_.options.empty() ||
+            app.custom_editor_.options.front().kind != custom_game_ui::Option::Kind::display_platform)
+            return 7837;
+        app.customEditorOption(0);
+        app.customEditorOptionAccept();
+        const auto& dd = app.custom_editor_.dropdown;
+        if (!dd.open || dd.items.size() < 25) return 7838;
+        int divider_idx = -1, switch_idx = -1;
+        for (int i = 0; i < static_cast<int>(dd.items.size()); ++i) {
+            if (dd.isDivider(i)) divider_idx = i;
+            if (dd.items[static_cast<size_t>(i)] == L"Switch") switch_idx = i;
+        }
+        if (divider_idx <= 5 || switch_idx <= 0 || switch_idx >= divider_idx) return 7839;
+        // Mouse wheel scrolls desktop dropdown cleanly; stepping skips the divider.
+        app.customEditorDropdownWheel(1);
+        if (app.custom_editor_.dropdown.scroll <= 0) return 7840;
+        app.custom_editor_.dropdown.scroll = 0;
+        app.custom_editor_.dropdown.focus = divider_idx - 1;
+        app.customEditorDropdownMove(1);
+        if (app.custom_editor_.dropdown.focus != divider_idx + 1) return 7841;
+        app.custom_editor_.dropdown.scroll = 0;
+        app.custom_editor_.dropdown.focus = switch_idx;
+        if (!capture(L"desktop-show-as-dropdown.png")) return 7842;
+
+        // 4. Pick "Switch": persists, moves into Emulacja -> Switch, updates badge & origin pill.
+        app.customEditorDropdownChoose(switch_idx);
+        const auto drm_key = gameKey(drm);
+        if (app.library_state_.display_platform[drm_key] != L"Switch") return 7843;
+        if (!app.platform_games_.contains(L"Switch") || app.platform_games_[L"Switch"].empty()) return 7844;
+        app.closeCustomEditor();
+        // Expand Emulacja group in sidebar and focus the game to capture badge + origin pill.
+        app.desktop_collapsed_[static_cast<size_t>(desktop_ui::Group::emulation)] = false;
+        app.buildDesktopSidebar();
+        for (size_t i = 0; i < app.cards_.size(); ++i) {
+            if (gameKey(app.cards_[i].game) == drm_key) { app.desktopFocus(i); break; }
+        }
+        if (app.selected_ >= app.cards_.size() || gameKey(app.cards_[app.selected_].game) != drm_key) return 7845;
+        if (activePlatformName(app.cards_[app.selected_].game) != L"Switch" ||
+            originalPlatformName(app.cards_[app.selected_].game) != L"DRM-free" ||
+            effectiveConsolePlatform(app.cards_[app.selected_].game) != L"Switch" ||
+            effectivePcSource(app.cards_[app.selected_].game).has_value())
+            return 7846;
+        if (!capture(L"desktop-show-as-result.png")) return 7847;
     }
     return 0;
 }

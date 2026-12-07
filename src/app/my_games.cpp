@@ -656,7 +656,7 @@ bool Launcher::removeCustomGame(const std::string& id) {
     forgetCustomArtwork(game, true);
     // Its ID is never reused, so its history would only linger.
     if (library_state_.first_seen.erase(gameKey(game)) + library_state_.last_played.erase(recent_games::historyKey(game, account_, gog_state_.account)) +
-        library_state_.hidden.erase(gameKey(game)))
+        library_state_.hidden.erase(gameKey(game)) + library_state_.display_platform.erase(gameKey(game)))
         library_state_dirty_ = true;
     if (custom_editor_.open && custom_editor_.id == id) closeCustomEditor();
     applyCustomGames();

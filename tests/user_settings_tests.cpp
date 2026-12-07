@@ -428,13 +428,13 @@ int main() {
     using Style = AppSettings::ScreensaverStyle;
     const AppSettings defaults;
     if (!defaults.screensaver || defaults.screensaver_style != Style::backgrounds || defaults.screensaver_minutes != 1) return 14;
-    const auto saver = parseAppSettings("screensaver=0\nscreensaver_style=discs\nscreensaver_minutes=10\n");
-    if (saver.screensaver || saver.screensaver_style != Style::discs || saver.screensaver_minutes != 10) return 15;
+    const auto saver = parseAppSettings("screensaver=0\nscreensaver_style=visualizer\nscreensaver_minutes=10\n");
+    if (saver.screensaver || saver.screensaver_style != Style::visualizer || saver.screensaver_minutes != 10) return 15;
     const auto junk = parseAppSettings("screensaver=off\nscreensaver_style=cubes\nscreensaver_minutes=7\n");
     if (!junk.screensaver || junk.screensaver_style != Style::backgrounds || junk.screensaver_minutes != 1 ||
-        parseAppSettings(" screensaver_style = boxes \r\nscreensaver_minutes=3\n").screensaver_style != Style::boxes ||
+        parseAppSettings(" screensaver_style = visualizer \r\nscreensaver_minutes=3\n").screensaver_style != Style::visualizer ||
         parseAppSettings("screensaver_minutes=3\n").screensaver_minutes != 3 || parseAppSettings("screensaver_minutes=05\n").screensaver_minutes != 1) return 16;
-    for (const auto saver_style : {Style::backgrounds, Style::boxes, Style::discs})
+    for (const auto saver_style : {Style::backgrounds, Style::visualizer})
         for (const int minutes : {1, 3, 5, 10})
             for (const bool enabled : {false, true}) {
                 auto chosen = config; chosen.screensaver = enabled; chosen.screensaver_style = saver_style; chosen.screensaver_minutes = minutes;

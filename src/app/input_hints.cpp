@@ -47,6 +47,10 @@ void Launcher::inputHints(ViewContext& context) const {
     auto& hints = context.hints;
     const auto add = [&](HintButton button, std::wstring label) { hints.push_back({button, std::move(label)}); };
     const auto selectAndClose = [&] { add(HintButton::accept, tr(L"Wybierz")); add(HintButton::back, tr(L"Zamknij")); };
+    if (trailer_fullscreen_) {
+        add(HintButton::back, tr(L"Zamknij"));
+        return;
+    }
     if (keyboard_.open) {
         add(HintButton::accept, tr(L"Wpisz"));
         if (pad) {
@@ -131,6 +135,11 @@ void Launcher::inputHints(ViewContext& context) const {
                                                       button == 0 ? actionLabel(*game) : std::wstring(tr(L"Menu gry")));
         else add(HintButton::accept, settings_.accept_action == AppSettings::AcceptAction::details ? std::wstring(tr(L"Szczegóły")) : actionLabel(*game));
         if (pad) add(HintButton::menu, tr(L"Menu gry"));
+    };
+    const auto addTrailerHint = [&] {
+        if (!trailerFullscreenSupported()) return;
+        if (!pad && (searching() || libraryTypeAhead())) return;
+        hints.push_back({HintButton::stick_press, tr(L"Zwiastun"), L"T", !trailerFullscreenReady()});
     };
     switch (screen_) {
     case ScreenMode::glance:
@@ -246,6 +255,7 @@ void Launcher::inputHints(ViewContext& context) const {
     case ScreenMode::details:
         add(HintButton::accept, tr(L"Wybierz"));
         if (pad) add(HintButton::menu, tr(L"Menu gry"));
+        addTrailerHint();
         add(HintButton::back, tr(L"Wstecz"));
         return;
     case ScreenMode::library:
@@ -255,8 +265,9 @@ void Launcher::inputHints(ViewContext& context) const {
         play();
         if (storeTabsShown() && storeTabCount() > 1) add(HintButton::shoulders, tr(L"Sklepy"));
         if (pad && !recentSearchFocused()) add(HintButton::search, tr(L"Szukaj"));
-        else if (screen_ == ScreenMode::library) add(HintButton::type, tr(L"Szukaj"));
+        else if (screen_ == ScreenMode::library && !settings_.qe_categories) add(HintButton::type, tr(L"Szukaj"));
         if (libraryTabsShown()) add(HintButton::shoulders, tr(L"Kategorie"));
+        addTrailerHint();
         add(HintButton::back, tr(L"Wstecz"));
         return;
     case ScreenMode::shelves:
@@ -269,8 +280,15 @@ void Launcher::inputHints(ViewContext& context) const {
         else if (psfiveActions()) {
             if (psfive_action_ == 0) { add(HintButton::accept, actionLabel(cards_[selected_].game)); if (pad) add(HintButton::menu, tr(L"Menu gry")); }
             else add(HintButton::accept, tr(L"Menu gry"));
+        } else if (glassyTopFocused()) add(HintButton::accept, tr(L"Otwórz"));
+        else if (glassyActionsFocused()) {
+            const bool real_game = selected_ < cards_.size() && isGame(cards_[selected_].game);
+            if (!real_game || glassy_action_ == 0) add(HintButton::accept, actionLabel(cards_[selected_].game));
+            else if (glassy_action_ == 1) add(HintButton::accept, tr(L"Szczegóły"));
+            else add(HintButton::accept, tr(L"Menu gry"));
         } else play();
         add(HintButton::search, tr(L"Szukaj"));
+        if (!cards_.empty()) addTrailerHint();
         // LB/RB, Page Up/Down: Metro's pages, the categories everywhere else (Snitch has none).
         if (metroActive()) add(HintButton::shoulders, tr(L"Strony"));
         else if (!snitchActive() && categories_.size() > 1 && !cards_.empty()) add(HintButton::shoulders, tr(L"Kategorie"));

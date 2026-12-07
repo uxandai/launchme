@@ -181,6 +181,13 @@ private:
     // FPS limit, Aurelia, the logs and HDR; the game they belong to and what was chosen.
     struct LaunchChoices {
         Game game;
+        struct DisplayPlatformChoice {
+            std::wstring value; // Empty = automatic / default; else "PC", "Switch", "N64", ...
+            std::wstring label;
+            bool divider = false;
+        };
+        std::vector<DisplayPlatformChoice> display_platforms;
+        int display_platform = -1;
         std::vector<EmulatorChoice> emulators;
         int emulator = -1;
         std::filesystem::path picked; // "Inny program…", once picked.
@@ -202,6 +209,7 @@ private:
     void customEditorDropdownMove(int step);
     void customEditorDropdownChoose(int item);
     void customEditorDropdownClose();
+    void applyDisplayPlatformChange(const std::string& key);
     void customEditorOptionMore();   // Aurelia's "…": Zarządzaj · Aurelia over the panel.
     void launchChoicesAureliaClosed(); // Its page closed: the switch shows what it left.
     unsigned customEditorFlagBits() const;
@@ -894,6 +902,24 @@ private:
     float snitch_profile_progress_ = 0; // Eased 0..1 like quick_progress_: the picture lifts and its ring fades in.
     ImageBytes snitch_avatar_;
     uint64_t snitch_avatar_account_ = ~0ULL;
+    // Glassy home (src/app/glassy.cpp, src/ui/glassy_layout.hpp, src/ui/glassy_renderer.cpp):
+    // three floating smoked frosted-glass panels (library list, poster showcase, logo + description/actions).
+    bool glassyActive() const;
+    bool glassyTopFocused() const { return glassy_top_ >= 0 && glassyActive(); }
+    bool glassyActionsFocused() const { return glassy_action_ >= 0 && glassyActive(); }
+    void glassyFocusTop(int item);
+    void glassyFocusAction(int action);
+    void glassyVertical(int amount);
+    void glassyHorizontal(int amount);
+    bool glassyAccept();
+    bool glassyBack();
+    bool glassyClick(float x, float y, bool double_click);
+    void glassyHover(float x, float y);
+    bool glassyWheel(float x, float y, int delta);
+    void glassyEnsureVisible(bool snap = false);
+    void glassyTarget(size_t index, float& x, float& y, float& size, float& aspect, float& delay) const;
+    void glassyCategoryChanged();
+    void fillGlassyContext(ViewContext& context);
     float psfiveScale() const; // psfive_layout::sizeScale of the tile size setting.
     // A game category other than Recent shown in the row: its first row_games games, then a
     // "Wszystkie" tile opening the category's library.

@@ -96,21 +96,23 @@ struct ModRow {
 // aurelia: managed by Aurelia instead of the Steam client, with "…" (Zarządzaj · Aurelia);
 // log, hdr, aurelia_log (Aurelia's own log): its switches.
 struct Option {
-    enum class Kind { emulator, steam_account, fps_limit, aurelia, launch, log, hdr, aurelia_log } kind = Kind::log;
+    enum class Kind { display_platform, emulator, steam_account, fps_limit, aurelia, launch, log, hdr, aurelia_log } kind = Kind::log;
     std::wstring label;
     std::wstring value; // A choice's current value.
     bool on = false;    // A switch's state.
     bool more = false;  // "…" at the row's end.
-    bool choice() const { return kind == Kind::emulator || kind == Kind::steam_account || kind == Kind::fps_limit; }
+    bool choice() const { return kind == Kind::display_platform || kind == Kind::emulator || kind == Kind::steam_account || kind == Kind::fps_limit; }
 };
 // A list opened from a choice (Item::option, its index) or a mod's method (Item::mod_method, its row):
-// its values, the chosen one ticked, the focused one lit.
+// its values, the chosen one ticked, the focused one lit. Non-zero entries in `dividers` draw a spacer.
 struct Dropdown {
     bool open = false;
     Item owner = Item::option;
     int index = 0;
     std::vector<std::wstring> items;
-    int chosen = 0, focus = 0;
+    std::vector<uint8_t> dividers;
+    int chosen = 0, focus = 0, scroll = 0;
+    bool isDivider(int i) const { return i >= 0 && static_cast<size_t>(i) < dividers.size() && dividers[static_cast<size_t>(i)] != 0; }
 };
 // other: a game of another store or a ROM folder's, whose client or emulator takes no options here.
 enum class Target { custom, drm_free, steam, other };
@@ -593,7 +595,8 @@ struct Layout {
     }
     int dropdownAt(float x, float y) const {
         const int count = static_cast<int>(dropdown.items.size()), first = dropdownFirst();
-        for (int item = first; item < std::min(count, first + drop_visible); ++item) if (dropdownRow(item).contains(x, y)) return item;
+        for (int item = first; item < std::min(count, first + drop_visible); ++item)
+            if (!dropdown.isDivider(item) && dropdownRow(item).contains(x, y)) return item;
         return -1;
     }
     std::optional<Item> hit(float x, float y, bool editing) const {

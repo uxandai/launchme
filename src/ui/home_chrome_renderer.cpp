@@ -75,7 +75,7 @@ void Renderer::drawEmptyLibrary() {
 }
 
 void Renderer::drawFooter() {
-    if (context_->screen != ScreenMode::shelves || context_->xmb || context_->flix || context_->metro || context_->psfive || context_->snitch) return;
+    if (context_->screen != ScreenMode::shelves || context_->xmb || context_->flix || context_->metro || context_->psfive || context_->snitch || context_->glassy) return;
     const float y = viewport_.height - 65;
     if (context_->category_rail) {
         if (cards_ && selected_ < cards_->size()) {
@@ -127,7 +127,12 @@ void Renderer::drawFooter() {
              category_font_.Get(), color(0.96f, 0.96f, 0.96f));
 }
 
+static bool isWindowsPcMark(std::wstring_view platform) {
+    return platform == L"DRM-free";
+}
+
 bool Renderer::hasPlatformMark(const std::wstring& platform) const {
+    if (isWindowsPcMark(platform)) return true;
     if (wordOnlyBadge(platform)) return false;
     const auto found = platform_badges_.find(platform);
     return found != platform_badges_.end() && found->second.bitmap;
@@ -135,6 +140,7 @@ bool Renderer::hasPlatformMark(const std::wstring& platform) const {
 
 // The width drawPlatformMark gives a logo at this height (0 without one).
 float Renderer::platformMarkWidth(const std::wstring& platform, float height, float max_width) const {
+    if (isWindowsPcMark(platform)) return std::min(max_width, height * 0.86f);
     if (wordOnlyBadge(platform)) return 0;
     const auto found = platform_badges_.find(platform);
     if (found == platform_badges_.end() || !found->second.bitmap) return 0;
@@ -149,6 +155,23 @@ float Renderer::platformMarkWidth(const std::wstring& platform, float height, fl
 float Renderer::drawPlatformMark(const std::wstring& platform, float x, float center_y, float height, float max_width, float alpha,
                                  IDWriteTextFormat* fallback) {
     if (platform.empty() || max_width < 4) return 0;
+    if (isWindowsPcMark(platform)) {
+        // 4-pane Windows / PC square mark in place of plain "DRM-free" text.
+        const float side = std::min(max_width, height * 0.86f);
+        const float gap = std::max(1.6f, side * 0.11f);
+        const float pane = (side - gap) * 0.5f;
+        const float top = center_y - side * 0.5f;
+        const float rad = std::min(1.4f, pane * 0.16f);
+        brush(color(0.95f, 0.96f, 0.98f, 0.92f * alpha));
+        for (int r = 0; r < 2; ++r) {
+            for (int c = 0; c < 2; ++c) {
+                const float px = x + static_cast<float>(c) * (pane + gap);
+                const float py = top + static_cast<float>(r) * (pane + gap);
+                target_->FillRoundedRectangle(D2D1::RoundedRect(D2D1::RectF(px, py, px + pane, py + pane), rad, rad), solid_.Get());
+            }
+        }
+        return side;
+    }
     const auto found = platform_badges_.find(platform);
     if (found == platform_badges_.end() || !found->second.bitmap || wordOnlyBadge(platform)) {
         // No logo (yet): the name, as before.
@@ -177,7 +200,7 @@ void Renderer::drawPlatformBadge() {
     if (footerShowsPlatform()) return; // Beside the game's name in the footer.
     if (context_->metro && context_->metro_title_corner) return; // Metro: beside the name bottom left.
     if (context_->screen == ScreenMode::glance || context_->screen == ScreenMode::companion || context_->screen == ScreenMode::screenshots || context_->snitch) return;
-    if (context_->screen == ScreenMode::plugin_page || context_->screen == ScreenMode::downloads || context_->psfive) return; // PSfive: beside the game's name.
+    if (context_->screen == ScreenMode::plugin_page || context_->screen == ScreenMode::downloads || context_->psfive || context_->glassy) return; // PSfive/Glassy show platform inline.
     // The libraries, Search and the Store: their top bar holds the tabs and controls, no badge.
     if (gridScreen(context_->screen)) return;
     if (!context_->hero_facts.empty()) return; // The default home's facts under the logo show the platform.

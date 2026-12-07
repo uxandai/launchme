@@ -128,6 +128,24 @@ void Renderer::drawPsfive() {
 
 float Renderer::drawPsfiveBadge(const std::wstring& platform, float x, float center_y, float alpha, bool draw) {
     constexpr float pad = 10, ink_height = 16, ink_width = 84;
+    if (platform == L"DRM-free") {
+        constexpr float side = 15.0f, badge_width = side + 2 * pad;
+        if (!draw) return badge_width;
+        const float half = psfive_layout::badge_height * 0.5f;
+        brush(gray(0.97f, alpha));
+        target_->FillRoundedRectangle(D2D1::RoundedRect(D2D1::RectF(x, center_y - half, x + badge_width, center_y + half), 5, 5), solid_.Get());
+        brush(D2D1::ColorF(0.02f, 0.022f, 0.026f, alpha));
+        constexpr float gap = 1.8f, pane = (side - gap) * 0.5f, rad = 1.0f;
+        const float left = x + pad, top = center_y - side * 0.5f;
+        for (int r = 0; r < 2; ++r) {
+            for (int c = 0; c < 2; ++c) {
+                const float px = left + static_cast<float>(c) * (pane + gap);
+                const float py = top + static_cast<float>(r) * (pane + gap);
+                target_->FillRoundedRectangle(D2D1::RoundedRect(D2D1::RectF(px, py, px + pane, py + pane), rad, rad), solid_.Get());
+            }
+        }
+        return badge_width;
+    }
     const auto found = platform_badges_.find(platform);
     const Cover* logo = found != platform_badges_.end() && found->second.bitmap && !render_detail::wordOnlyBadge(platform) ? &found->second : nullptr;
     D2D1_RECT_F source{};

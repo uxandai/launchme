@@ -217,7 +217,8 @@ void Renderer::drawLibraryShelf() {
     // Półka's option "Platforma na grzbiecie": the spine's top band, in the console's colour or the store's.
     const auto spineBand = [&](const Game& game) -> std::optional<D2D1_COLOR_F> {
         if (!context_->library_options.bookshelf_platform) return std::nullopt;
-        if (!game.platform.empty() && game.platform != L"PC") return render_detail::platformColor(game.platform);
+        if (const auto console = effectiveConsolePlatform(game); !console.empty()) return render_detail::platformColor(console);
+        if (hasDisplayPlatform(game) && game.display_platform == L"PC") return D2D1::ColorF(0.18f, 0.25f, 0.33f);
         switch (game.source) {
         case GameSource::steam: return D2D1::ColorF(0.09f, 0.16f, 0.27f);
         case GameSource::gog: return D2D1::ColorF(0.42f, 0.16f, 0.52f);

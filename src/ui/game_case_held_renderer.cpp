@@ -120,6 +120,7 @@ bool Renderer::caseFaces(const GameCard& card, const game_case::Kind& kind, floa
                       faces.back_art == (back_art ? back_art->bitmap.Get() : nullptr) && faces.side_art == (side_art ? side_art->bitmap.Get() : nullptr) &&
                       faces.logo == (logo ? logo->bitmap.Get() : nullptr) &&
                       faces.installed == game.installed && faces.frozen == frozen && faces.description == description &&
+                      faces.platform == platform &&
                       faces.aspect == aspect && faces.depth == depth_of_height && faces.target == target_.Get();
     if (same) return true;
     faces.key = context_->game_case->key;
@@ -127,7 +128,7 @@ bool Renderer::caseFaces(const GameCard& card, const game_case::Kind& kind, floa
     faces.back_art = back_art ? back_art->bitmap.Get() : nullptr;
     faces.side_art = side_art ? side_art->bitmap.Get() : nullptr;
     faces.logo = logo ? logo->bitmap.Get() : nullptr;
-    faces.installed = game.installed; faces.frozen = frozen; faces.description = description;
+    faces.installed = game.installed; faces.frozen = frozen; faces.description = description; faces.platform = platform;
     faces.aspect = aspect; faces.depth = depth_of_height; faces.target = target_.Get();
     faces.front.Reset(); faces.back.Reset(); faces.spine.Reset();
     faces.front1.Reset(); faces.back1.Reset(); faces.spine1.Reset();
@@ -279,9 +280,10 @@ bool Renderer::caseFaces(const GameCard& card, const game_case::Kind& kind, floa
             target_->SetTransform(D2D1::Matrix3x2F::Identity());
             return;
         }
+        const auto console = effectiveConsolePlatform(game);
         const auto head = look.spine_head_always ? std::optional<D2D1_COLOR_F>(look.spine_head) :
-                          !game.platform.empty() && game.platform != L"PC" ? std::optional<D2D1_COLOR_F>(render_detail::platformColor(game.platform)) :
-                                                                              std::nullopt;
+                          !console.empty() ? std::optional<D2D1_COLOR_F>(render_detail::platformColor(console)) :
+                                             std::nullopt;
         if (auto* label = shelfSpine(game.name, platform, head, look.spine_ink, look.head_ink)) {
             const auto size = label->GetSize();
             target_->DrawBitmap(label, D2D1::RectF(0, 0, w, h), 1, D2D1_BITMAP_INTERPOLATION_MODE_LINEAR, D2D1::RectF(0, 0, size.width, size.height));
@@ -508,10 +510,21 @@ void Renderer::drawGameCasePanel(const game_case::Layout& layout, float time) {
         const float tile_width = mark + 40;
         const float top = std::max(bottom + 26, description.top + rise + 60);
         const auto tile = D2D1::RectF(left, top, left + tile_width, top + 48);
-        const auto colour = game.platform.empty() || game.platform == L"PC" ? D2D1::ColorF(0.13f, 0.20f, 0.30f) : render_detail::platformColor(game.platform);
+        const auto console = effectiveConsolePlatform(game);
+        const auto colour = console.empty() ? D2D1::ColorF(0.13f, 0.20f, 0.30f) : render_detail::platformColor(console);
         brush(faded(colour, 0.96f * panel)); target_->FillRoundedRectangle(D2D1::RoundedRect(tile, 10, 10), solid_.Get());
         brush(gray(1, 0.14f * panel)); target_->DrawRoundedRectangle(D2D1::RoundedRect(tile, 10, 10), solid_.Get(), 1);
         drawPlatformMark(platform, tile.left + 20, (tile.top + tile.bottom) * 0.5f, mark_height, mark_width, panel, settings_body_font_.Get());
+        if (hasDisplayPlatform(game)) {
+            const auto origin = originalPlatformName(game);
+            if (!origin.empty() && origin != platform) {
+                const float ow = std::min(180.0f, textAdvance(origin, settings_body_font_.Get()) + 32.0f);
+                const auto origin_tile = D2D1::RectF(tile.right + 12, top, tile.right + 12 + ow, top + 48);
+                brush(gray(1, 0.20f * panel));
+                target_->DrawRoundedRectangle(D2D1::RoundedRect(origin_tile, 10, 10), solid_.Get(), 1);
+                textLine(origin, origin_tile.left + 16, (origin_tile.top + origin_tile.bottom) * 0.5f, ow - 32, settings_body_font_.Get(), gray(0.76f, panel));
+            }
+        }
     }
     // The hints: the system's own, in the bottom right corner (input_hints.cpp).
 }

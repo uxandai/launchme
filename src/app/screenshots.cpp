@@ -943,16 +943,18 @@ void Launcher::screenshotsKey(WPARAM key) {
         return;
     }
     if (key == VK_F5) { refreshScreenshots(); return; }
-    if (key == VK_PRIOR || key == VK_NEXT) {
+    const bool shoulder_prev = key == VK_PRIOR || (settings_.qe_categories && key == 'Q');
+    const bool shoulder_next = key == VK_NEXT || (settings_.qe_categories && key == 'E');
+    if (shoulder_prev || shoulder_next) {
         if (ui.viewer_open && !ui.confirm_delete && !ui.visible.empty()) {
             const int prev_focus = ui.viewer_focus;
             ui.viewer_focus = -1;
-            screenshotsMove(key == VK_PRIOR ? -1 : 1, 0);
+            screenshotsMove(shoulder_prev ? -1 : 1, 0);
             ui.viewer_focus = prev_focus;
         } else if (!ui.confirm_delete && ui.dropdownCount() > 1) {
             const int cur = ui.activeFilterIndex();
             const int total = ui.dropdownCount();
-            const int next = (cur + (key == VK_PRIOR ? total - 1 : 1)) % total;
+            const int next = (cur + (shoulder_prev ? total - 1 : 1)) % total;
             if (next == 0) screenshotsSetFilter({});
             else screenshotsSetFilter(ui.groups[static_cast<size_t>(next - 1)].key);
         }

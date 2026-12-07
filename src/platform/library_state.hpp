@@ -73,6 +73,10 @@ struct LibraryState {
     // Usuń z ostatnio granych, by gameKey: the game stays out of the recent rows until it is played
     // after this time (Steam's own play dates are never touched). Row: recent-hidden "<key>" <time>.
     std::map<std::string, uint64_t> recent_hidden;
+    // Właściwości → Uruchamianie → "Pokazuj jako" (display platform override by gameKey, e.g.
+    // "Switch", "N64", "PS2", "PC") for DRM-free, custom PC games and Steam shortcuts.
+    // Row: display-platform "<key>" "<platform>".
+    std::map<std::string, std::wstring> display_platform;
     bool operator==(const LibraryState&) const = default;
 };
 inline constexpr size_t max_library_state_bytes = 32u * 1024 * 1024;

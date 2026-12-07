@@ -8,7 +8,7 @@
 
 namespace versions {
 bool emulatedCopy(const Game& game) {
-    return game.kind == GameKind::nonsteam && !game.platform.empty() && game.platform != L"PC";
+    return !effectiveConsolePlatform(game).empty();
 }
 std::string identity(const Game& game, bool emulated) {
     if (!isGame(game) || game.kind == GameKind::catalog || placeholderGameName(game.name)) return {};
@@ -57,7 +57,7 @@ Index::Index(const std::vector<Game>& games, bool emulated) {
     for (size_t i = 0; i < games.size(); ++i) if (!ids[i].empty()) groups[root(ids[i])].push_back(games[i]);
     std::erase_if(groups, [](const auto& entry) {
         std::set<std::pair<GameSource, std::wstring>> kinds; // A store, or a console's emulated copy.
-        for (const auto& game : entry.second) kinds.insert({game.source, emulatedCopy(game) ? game.platform : std::wstring{}});
+        for (const auto& game : entry.second) kinds.insert({game.source, emulatedCopy(game) ? effectiveConsolePlatform(game) : std::wstring{}});
         return kinds.size() < 2;
     });
     for (const auto& [id, list] : groups) for (const auto& game : list) by_game[gameKey(game)] = id;

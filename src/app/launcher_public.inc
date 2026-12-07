@@ -38,6 +38,13 @@
     // Screensaver (src/app/screensaver.cpp). Keyboard and mouse messages pass this gate
     // first; true = swallowed (it is running, or the input that ended it is still arriving).
     bool screensaverActive() const { return saver_.active; }
+    bool qeCategories() const { return settings_.qe_categories; }
+    void swallowNextChar() { swallow_next_char_ = true; }
+    bool trailerFullscreenOpen() const { return trailer_fullscreen_; }
+    bool trailerFullscreenSupported() const;
+    bool trailerFullscreenReady() const;
+    void openTrailerFullscreen();
+    void closeTrailerFullscreen();
     // Tryb TV: the mouse pointer hides after a few seconds without moving (a pad in hand); it comes back with the mouse.
     bool pointerIdle() const;
     bool launchAnimationActive() const { return launch_animation_started_.has_value(); }
@@ -45,6 +52,8 @@
     // User-added games: Settings → Library editor panel (src/app/my_games.cpp).
     // Edytuj metadane opened over it (Identyfikuj grę under its poster) takes the input; the panel waits beneath.
     bool customEditorOpen() const { return custom_editor_.open && !desktop_meta_.open; }
+    bool customEditorDropdownOpen() const { return custom_editor_.open && custom_editor_.dropdown.open; }
+    void customEditorDropdownWheel(int step);
     // Tryb TV's Edytuj metadane (the game's menu): the desktop window's dialog as a layer.
     bool metadataOpen() const { return desktop_meta_.open && !desktop_mode_; }
     bool libraryDialogOpen() const { return library_dialog_.open; }

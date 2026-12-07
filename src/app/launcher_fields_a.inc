@@ -61,11 +61,12 @@
     // The screensaver's slideshow (screensaver_state.hpp).
     using ScreensaverItem = launcher_state::ScreensaverItem;
     using ScreensaverState = launcher_state::ScreensaverState;
-    void startScreensaver();
+    void startScreensaver(std::optional<AppSettings::ScreensaverStyle> forced_style = {}, std::optional<Game> priority_game = {});
     // `woken`: ended by input, whose remaining messages the gate keeps swallowing.
     void stopScreensaver(bool woken);
     void updateScreensaver(std::chrono::steady_clock::time_point now, float dt);
     void screensaverAssign(ScreensaverItem& item);
+    void screensaverPlayCachedMusic(const std::string& key);
     bool screensaverVerdict(screensaver::Verdict verdict);
     screensaver::View screensaverView() const;
     bool windowWatched() const { return foreground_(hwnd_); }
@@ -312,16 +313,24 @@
     bool screenscraper_testing_ = false;
     VideoPlayer video_player_;
     bool video_silent_ = false; // The playing video is a muted store trailer.
+    bool video_has_audio_track_ = false; // The opened video file contains an audio stream.
+    std::filesystem::path video_file_;
     std::string video_key_;
     std::chrono::steady_clock::time_point video_since_{};
     bool video_requested_ = false;
     uint32_t video_generation_ = 0;
+    bool trailer_fullscreen_ = false;
+    bool trailer_fullscreen_loading_audio_ = false;
+    std::chrono::steady_clock::time_point trailer_fullscreen_since_{};
+    bool swallow_next_char_ = false; // Consume WM_CHAR produced by a shortcut WM_KEYDOWN (e.g. F -> Search).
     std::vector<uint8_t> video_frame_;
     const Game* videoCandidate() const;
     bool trailerByTitle(const Game& game) const;        // Another store's PC game: the Steam trailer of its title.
     bool nintendoSwitchTrailer(const Game& game) const; // Switch / Switch 2: nintendo.com first, before ScreenScraper and Steam.
+    void requestVideoLookup(const Game& game, const std::string& key, bool force_audio);
     void tickVideo(bool& needs_paint);
     void stopVideo();
+    bool videoHasAudibleSound() const;
     std::string game_music_key_;
     std::chrono::steady_clock::time_point game_music_since_{};
     bool game_music_requested_ = false;
@@ -332,6 +341,7 @@
     std::shared_ptr<std::atomic_bool> game_music_foreground_busy_ = std::make_shared<std::atomic_bool>(false);
     std::string game_music_prefetch_signature_;
     std::function<game_music::ResolveResult(const game_music::ResolveOptions&)> game_music_resolve_;
+    bool gameMusicScreen(ScreenMode screen) const;
     const Game* gameMusicCandidate() const;
     void tickGameMusic();
     void stopGameMusic(bool immediate = false);

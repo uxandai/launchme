@@ -66,6 +66,7 @@ void Launcher::settingsChoose(const Row& row) {
             const double level = video_volume_levels[settings_.video_volume];
             video_player_.setVolume(level);
             if (video_player_.active()) audio_.duckMusic(level > 0); // Muted: the menu music comes back.
+        tickGameMusic();
         }
     }
     else if (row.id == Id::language) {
@@ -96,8 +97,7 @@ void Launcher::settingsChoose(const Row& row) {
         requestSound(SoundCue::boot, settings_.boot_sound, true);
     }
     else if (row.id == Id::screensaver_style) {
-        settings_.screensaver_style = static_cast<AppSettings::ScreensaverStyle>(std::clamp(settings_state_.choice, 0, 2));
-        prefetchPosters(); // Boxes: vertical posters download in the background.
+        settings_.screensaver_style = static_cast<AppSettings::ScreensaverStyle>(std::clamp(settings_state_.choice, 0, 1));
     }
     else if (row.id == Id::screensaver_minutes)
         settings_.screensaver_minutes = screensaver::minute_choices[std::clamp<size_t>(settings_state_.choice, 0, screensaver::minute_choices.size() - 1)];
@@ -332,13 +332,6 @@ void Launcher::settingsToggle(const Row& row) {
     else if (row.id == Id::steam_trailers || row.id == Id::emulation_rom_art) {
         auto& flag = row.id == Id::steam_trailers ? settings_.steam_trailers : settings_.emulation_rom_art;
         flag = !flag;
-        if (row.id == Id::steam_trailers && settings_.steam_trailers && settings_.game_music) {
-            settings_.game_music = false;
-            cancelGameMusicPrefetch();
-            stopGameMusic(false);
-            game_music_key_.clear();
-            audio_.suppressMusic(false);
-        }
         jobs_->rom_art = settings_.emulation_rom_art; // Artwork loaded from now on; F5 reloads a game.
         settingsChanged(); audio_.context(); return;
     }
@@ -349,13 +342,6 @@ void Launcher::settingsToggle(const Row& row) {
     }
     else if (row.id == Id::game_videos) {
         settings_.game_videos = !settings_.game_videos;
-        if (settings_.game_videos && settings_.game_music) {
-            settings_.game_music = false;
-            cancelGameMusicPrefetch();
-            stopGameMusic(false);
-            game_music_key_.clear();
-            audio_.suppressMusic(false);
-        }
         settingsChanged(); audio_.context(); return; // tickVideo stops or starts on its next frame.
     }
     else if (row.id == Id::console_colors) {

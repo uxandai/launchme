@@ -1,8 +1,9 @@
-// Screensaver drawing: game backgrounds with a slow Ken Burns move, game boxes turning in
-// perspective above a soft floor reflection, and spinning discs. Every opacity is
-// multiplied by saver_alpha_, the intro fade above the launcher screen.
+// Screensaver drawing: game backgrounds with a slow Ken Burns move, and the cached-music
+// visualizer (small centered cover, title beneath, slowly drifting cover-derived ambient glows,
+// and a real-time symmetrical spectrum). Every opacity is multiplied by saver_alpha_, the intro
+// fade above the launcher screen.
 #include "renderer.hpp"
-#include "perspective.hpp"
+#include "../i18n/i18n.hpp"
 
 #include <algorithm>
 #include <cmath>
@@ -10,8 +11,6 @@
 
 using Microsoft::WRL::ComPtr;
 using Item = screensaver::View::Item;
-using perspective::Vec3, perspective::Camera, perspective::Face, perspective::turned, perspective::cropTo, perspective::dot,
-    perspective::normalized;
 
 namespace {
 constexpr float pi = std::numbers::pi_v<float>;
@@ -19,17 +18,45 @@ D2D1_COLOR_F color(float r, float g, float b, float a = 1.0f) { return D2D1::Col
 // 0..1 from eight bits of a seed.
 float unit(uint32_t seed, int shift) { return static_cast<float>((seed >> shift) & 0xFF) / 255.0f; }
 
-// ±25° around the vertical axis, one slow swing every 14 s.
-float boxAngle(const Item& item) {
-    return 25.0f * pi / 180.0f * std::sin(2 * pi * item.age / 14.0f + static_cast<float>(item.seed % 628) / 100.0f);
+// Rotate RGB hue by `deg` and ensure comfortable vibrancy so dark/muted covers still cast lush glows.
+D2D1_COLOR_F paletteVariant(D2D1_COLOR_F src, float deg, float sat_boost = 1.0f, float lum_floor = 0.42f) {
+    const float mx = std::max({src.r, src.g, src.b});
+    const float mn = std::min({src.r, src.g, src.b});
+    const float d = mx - mn;
+    float h = 0.0f;
+    if (d > 1e-4f) {
+        if (mx == src.r) h = std::fmod((src.g - src.b) / d + 6.0f, 6.0f);
+        else if (mx == src.g) h = (src.b - src.r) / d + 2.0f;
+        else h = (src.r - src.g) / d + 4.0f;
+        h *= 60.0f;
+    } else {
+        h = 210.0f; // Neutral cover fallback: cool cinematic cyan-blue.
+    }
+    float l = (mx + mn) * 0.5f;
+    float s = d > 1e-4f ? d / (1.0f - std::abs(2.0f * l - 1.0f)) : 0.35f;
+    h = std::fmod(h + deg + 360.0f, 360.0f);
+    s = std::clamp(std::max(s, 0.38f) * sat_boost, 0.32f, 0.88f);
+    l = std::clamp(std::max(l, lum_floor), 0.36f, 0.64f);
+    const float c = (1.0f - std::abs(2.0f * l - 1.0f)) * s;
+    const float x = c * (1.0f - std::abs(std::fmod(h / 60.0f, 2.0f) - 1.0f));
+    const float m = l - c * 0.5f;
+    float r = 0, g = 0, b = 0;
+    if (h < 60) { r = c; g = x; }
+    else if (h < 120) { r = x; g = c; }
+    else if (h < 180) { g = c; b = x; }
+    else if (h < 240) { g = x; b = c; }
+    else if (h < 300) { r = x; b = c; }
+    else { r = c; b = x; }
+    return color(std::clamp(r + m, 0.0f, 1.0f), std::clamp(g + m, 0.0f, 1.0f), std::clamp(b + m, 0.0f, 1.0f), 1.0f);
 }
 } // namespace
 
-void Renderer::setScreensaverImage(int slot, std::vector<uint8_t> bytes, bool hero) {
+void Renderer::setScreensaverImage(int slot, std::vector<uint8_t> bytes, bool hero, CropFocus focus) {
     if (slot < 0 || slot >= screensaver_slots) return;
     auto& image = saver_slots_[slot];
     image = Cover{};
-    image.hero = hero; // Heroes keep what covers the screen; posters and covers get an accent colour.
+    image.hero = hero; // Heroes keep what covers the screen; covers get an accent colour.
+    image.focus = focus;
     image.pixels = bytes.empty() ? ImageBytes{} : std::make_shared<const std::vector<uint8_t>>(std::move(bytes));
     createBitmap(image);
 }
@@ -78,21 +105,28 @@ void Renderer::drawScreensaver(const screensaver::View& view) {
     const float width = viewport_.width, height = viewport_.height;
     const auto base = D2D1::Matrix3x2F::Scale(viewport_.scale, viewport_.scale);
     target_->SetTransform(base);
-    brush(color(0.008f, 0.009f, 0.011f, saver_alpha_));
+    brush(color(0.008f, 0.009f, 0.012f, saver_alpha_));
     target_->FillRectangle(D2D1::RectF(0, 0, width, height), solid_.Get());
     if (!createSaverResources()) return;
     if (view.empty) {
-        // Nothing to show: a dim screen and one soft accent glow drifting over minutes.
-        drawSaverGlow(uiAccent(), width * (0.5f + 0.30f * std::sin(view.time * 0.045f)),
-                      height * (0.5f + 0.24f * std::sin(view.time * 0.031f + 1.3f)), width * 0.42f, 0.16f);
+        // Nothing to show: a dim screen and soft drifting accent glow.
+        drawSaverGlow(uiAccent(), width * (0.5f + 0.28f * std::sin(view.time * 0.045f)),
+                      height * (0.5f + 0.22f * std::sin(view.time * 0.031f + 1.3f)), width * 0.42f, 0.18f);
+        if (view.style == screensaver::Style::visualizer) {
+            const float cy = height * 0.5f;
+            textLine(tr(L"Brak zapisanej muzyki z gier"), 80, cy - 16, width - 160,
+                     psfive_name_font_.Get(), color(0.92f, 0.94f, 0.96f, 0.86f * saver_alpha_), DWRITE_TEXT_ALIGNMENT_CENTER);
+            textLine(tr(L"Włącz „Muzyka z gier w tle” w Ustawieniach dźwięku, aby pobrać ścieżki do pamięci podręcznej."),
+                     80, cy + 20, width - 160, settings_body_font_.Get(),
+                     color(0.68f, 0.72f, 0.78f, 0.75f * saver_alpha_), DWRITE_TEXT_ALIGNMENT_CENTER);
+        }
         return;
     }
     const auto draw = [&](const Item& item, float alpha) {
         if (item.slot < 0 || item.slot >= screensaver_slots || alpha <= 0.002f) return;
         switch (view.style) {
         case screensaver::Style::backgrounds: drawSaverHero(item, alpha); break;
-        case screensaver::Style::boxes: drawSaverBox(item, alpha); break;
-        case screensaver::Style::discs: drawSaverDisc(item, alpha); break;
+        case screensaver::Style::visualizer: drawSaverVisualizer(item, alpha, view); break;
         }
         target_->SetTransform(base);
     };
@@ -105,13 +139,13 @@ void Renderer::drawScreensaver(const screensaver::View& view) {
         saver_shade_->SetEndPoint({0, height});
         saver_shade_->SetOpacity(0.62f * saver_alpha_);
         target_->FillRectangle(D2D1::RectF(0, height - 300, width, height), saver_shade_.Get());
+        // Titles share one spot: the old one fades out before the new one fades in.
+        drawSaverTitle(view.previous.title, std::clamp(view.previous.alpha * 2 - 1, 0.0f, 1.0f));
+        drawSaverTitle(view.current.title, view.previous.slot < 0 ? view.current.alpha : std::clamp(view.current.alpha * 2 - 1, 0.0f, 1.0f));
     } else {
         draw(view.previous, view.previous.alpha);
         draw(view.current, view.current.alpha);
     }
-    // Titles share one spot: the old one fades out before the new one fades in.
-    drawSaverTitle(view.previous.title, std::clamp(view.previous.alpha * 2 - 1, 0.0f, 1.0f));
-    drawSaverTitle(view.current.title, view.previous.slot < 0 ? view.current.alpha : std::clamp(view.current.alpha * 2 - 1, 0.0f, 1.0f));
 }
 
 void Renderer::drawSaverGlow(D2D1_COLOR_F ink, float cx, float cy, float radius, float alpha) {
@@ -120,8 +154,8 @@ void Renderer::drawSaverGlow(D2D1_COLOR_F ink, float cx, float cy, float radius,
                          static_cast<uint32_t>(std::clamp(ink.b, 0.0f, 1.0f) * 255);
     auto found = saver_glows_.find(key);
     if (found == saver_glows_.end()) {
-        if (saver_glows_.size() >= 8) saver_glows_.clear(); // A few colours are on screen at once.
-        const D2D1_GRADIENT_STOP stops[] = {{0, color(ink.r, ink.g, ink.b, 1)}, {0.45f, color(ink.r, ink.g, ink.b, 0.38f)},
+        if (saver_glows_.size() >= 16) saver_glows_.clear();
+        const D2D1_GRADIENT_STOP stops[] = {{0, color(ink.r, ink.g, ink.b, 1)}, {0.42f, color(ink.r, ink.g, ink.b, 0.36f)},
                                             {1, color(ink.r, ink.g, ink.b, 0)}};
         ComPtr<ID2D1GradientStopCollection> collection;
         ComPtr<ID2D1RadialGradientBrush> glow;
@@ -156,224 +190,102 @@ void Renderer::drawSaverHero(const Item& item, float alpha) {
                         D2D1_BITMAP_INTERPOLATION_MODE_LINEAR);
 }
 
-// A game case: the poster on the front, its edge wrapped onto the spine, turning in
-// perspective (ID2D1DeviceContext, Windows 8+) above a fading floor reflection.
-void Renderer::drawSaverBox(const Item& item, float alpha) {
-    auto& image = saver_slots_[item.slot];
-    if (!image.bitmap) return;
-    if (!saver_context_checked_) { saver_context_checked_ = true; target_.As(&saver_context_); }
-    bool flat = !saver_context_;
-#ifdef LAUNCHME_UI_TEST
-    flat = flat || flat_boxes_for_test;
-#endif
-    perspective_boxes_ = !flat;
-    if (flat) { drawSaverFlatBox(item, alpha); return; }
-    auto* context = saver_context_.Get();
-    const float scale = viewport_.scale, a = alpha * saver_alpha_;
-    const float settle = 0.96f + 0.04f * alpha; // Arrives slightly small, leaves shrinking.
-    const float height = viewport_.height * 0.56f * scale * settle;
-    const float width = height * (item.poster ? 2.0f / 3.0f : 1.0f);
-    const float depth = width * (item.poster ? 0.085f : 0.075f);
-    const float angle = boxAngle(item);
-    const Camera camera{viewport_.width * 0.5f * scale, viewport_.height * 0.45f * scale, height * 2.1f};
-    const float w2 = width / 2, h2 = height / 2, d2 = depth / 2;
-    const auto face = [&](Vec3 origin, Vec3 u, Vec3 v) { return Face{turned(origin, angle), turned(u, angle), turned(v, angle)}; };
-    const Face front = face({-w2, -h2, -d2}, {width, 0, 0}, {0, height, 0});
-    // The spine runs from the front edge backwards, so the cover art wraps around the corner.
-    const Face spine = face({-w2, -h2, -d2}, {0, 0, depth}, {0, height, 0});
-    const Face opening = face({w2, -h2, -d2}, {0, 0, depth}, {0, height, 0});
-    const Vec3 eye{0, 0, -camera.eye};
-    const auto facing = [&](const Face& side, Vec3 outward) { return dot(turned(outward, angle), eye - side.centre()) > 0; };
-    const bool spine_visible = facing(spine, {-1, 0, 0}), opening_visible = facing(opening, {1, 0, 0});
-    const Vec3 light = normalized({-0.45f, -0.35f, -1.0f});
-    const auto darkness = [&](Vec3 outward, float base) {
-        return std::clamp(base + (1 - std::max(0.0f, dot(turned(outward, angle), light))) * 0.6f, 0.0f, 0.92f);
-    };
-    const auto size = image.bitmap->GetSize();
-    const auto source = cropTo(size, width / height);
-    const D2D1_RECT_F strip{source.left, source.top, source.left + (source.right - source.left) * 0.07f, source.bottom};
-    const auto quad = [&](const Face& side) {
-        ComPtr<ID2D1PathGeometry> path;
-        ComPtr<ID2D1GeometrySink> sink;
-        if (FAILED(factory_->CreatePathGeometry(path.GetAddressOf())) || FAILED(path->Open(sink.GetAddressOf()))) return ComPtr<ID2D1PathGeometry>{};
-        sink->BeginFigure(camera.project(side.origin), D2D1_FIGURE_BEGIN_FILLED);
-        const D2D1_POINT_2F corners[] = {camera.project(side.origin + side.u), camera.project(side.origin + side.u + side.v),
-                                         camera.project(side.origin + side.v)};
-        sink->AddLines(corners, 3);
-        sink->EndFigure(D2D1_FIGURE_END_CLOSED);
-        return SUCCEEDED(sink->Close()) ? path : ComPtr<ID2D1PathGeometry>{};
-    };
-    const auto fill = [&](ID2D1PathGeometry* path, D2D1_COLOR_F ink) {
-        if (path) { brush(ink); target_->FillGeometry(path, solid_.Get()); }
-    };
-    const auto picture = [&](const Face& side, const D2D1_RECT_F& part, float opacity) {
-        const float w = part.right - part.left, h = part.bottom - part.top;
-        const auto matrix = perspective::matrix(side, w, h, camera);
-        context->DrawBitmap(image.bitmap.Get(), D2D1::RectF(0, 0, w, h), opacity, D2D1_INTERPOLATION_MODE_LINEAR, &part, &matrix);
-    };
-    const float border = 0.018f; // Plastic around the printed sleeve.
-    // The visible faces, shaded by the light; the reflection is darker still. Returns the front outline.
-    const auto sides = [&](bool reflection, float opacity) {
-        const float dim = reflection ? 0.2f : 0.0f;
-        const auto place = [&](const Face& side) { return reflection ? side.mirrored(h2) : side; };
-        if (spine_visible) {
-            picture(place(spine), strip, opacity);
-            fill(quad(place(spine)).Get(), color(0, 0, 0, (darkness({-1, 0, 0}, 0.30f) + dim) * opacity));
-        }
-        if (opening_visible) {
-            const float lit = 1 - darkness({1, 0, 0}, 0.15f + dim);
-            fill(quad(place(opening)).Get(), color(0.05f * lit, 0.055f * lit, 0.065f * lit, opacity));
-        }
-        const auto outline = quad(place(front));
-        fill(outline.Get(), color(0.045f, 0.05f, 0.058f, opacity));
-        picture(place(front).inset(border, border * width / height), source, opacity);
-        fill(outline.Get(), color(0, 0, 0, (darkness({0, 0, -1}, 0) + dim) * opacity));
-        return outline;
-    };
-    target_->SetTransform(D2D1::Matrix3x2F::Scale(scale, scale));
-    drawSaverGlow(image.accent, viewport_.width * 0.5f, viewport_.height * 0.45f, viewport_.height * 0.62f, 0.20f * alpha);
-    target_->SetTransform(D2D1::Matrix3x2F::Identity());
-    // Contact shadow and the reflection on a glossy floor, fading out below the box.
-    const float floor = camera.project({0, h2, 0}).y;
-    saver_shadow_->SetCenter({camera.cx, floor});
-    saver_shadow_->SetRadiusX(width * 0.66f);
-    saver_shadow_->SetRadiusY(depth * 1.4f + 10 * scale);
-    saver_shadow_->SetOpacity(0.8f * a);
-    target_->FillEllipse(D2D1::Ellipse({camera.cx, floor}, width * 0.66f, depth * 1.4f + 10 * scale), saver_shadow_.Get());
-    saver_mask_->SetStartPoint({0, floor});
-    saver_mask_->SetEndPoint({0, floor + height * 0.34f});
-    saver_mask_->SetOpacity(0.30f * a);
-    target_->PushLayer(D2D1::LayerParameters(D2D1::InfiniteRect(), nullptr, D2D1_ANTIALIAS_MODE_PER_PRIMITIVE,
-                                             D2D1::IdentityMatrix(), 1.0f, saver_mask_.Get()), saver_layer_.Get());
-    sides(true, 1.0f);
-    target_->PopLayer();
-    // A soft highlight that slides across the sleeve as the box turns.
-    if (const auto path = sides(false, a)) {
-        const auto top_left = camera.project(front.origin), bottom_right = camera.project(front.origin + front.u + front.v);
-        const float centre = 0.5f - angle / (25.0f * pi / 180.0f) * 0.42f;
-        const auto along = [&](float t) {
-            return D2D1::Point2F(std::lerp(top_left.x, bottom_right.x, t), std::lerp(top_left.y, bottom_right.y, t));
-        };
-        saver_sheen_->SetStartPoint(along(centre - 0.24f));
-        saver_sheen_->SetEndPoint(along(centre + 0.24f));
-        saver_sheen_->SetOpacity(0.09f * a);
-        target_->FillGeometry(path.Get(), saver_sheen_.Get());
-    }
-}
-
-// Without ID2D1DeviceContext (e.g. a WIC capture target): a flat case squeezed and skewed
-// with the same swing, its spine or opening edge beside it and the same reflection.
-void Renderer::drawSaverFlatBox(const Item& item, float alpha) {
-    auto& image = saver_slots_[item.slot];
-    const float a = alpha * saver_alpha_;
-    const float settle = 0.96f + 0.04f * alpha;
-    const float height = viewport_.height * 0.56f * settle;
-    const float width = height * (item.poster ? 2.0f / 3.0f : 1.0f);
-    const float depth = width * (item.poster ? 0.085f : 0.075f);
-    const float cx = viewport_.width * 0.5f, cy = viewport_.height * 0.45f;
-    const float angle = boxAngle(item);
-    const auto base = D2D1::Matrix3x2F::Scale(viewport_.scale, viewport_.scale);
-    const D2D1_POINT_2F centre{cx, cy};
-    const auto box = D2D1::Matrix3x2F::Scale(std::cos(angle), 1, centre) * D2D1::Matrix3x2F::Skew(0, angle * 180 / pi * 0.16f, centre);
-    const auto rect = D2D1::RectF(cx - width / 2, cy - height / 2, cx + width / 2, cy + height / 2);
-    const float border = width * 0.018f;
-    const auto inner = D2D1::RectF(rect.left + border, rect.top + border, rect.right - border, rect.bottom - border);
-    const auto source = cropTo(image.bitmap->GetSize(), width / height);
-    const D2D1_RECT_F strip{source.left, source.top, source.left + (source.right - source.left) * 0.07f, source.bottom};
-    const float side = depth * std::abs(std::sin(angle)) * 1.6f / std::cos(angle);
-    const auto body = [&](float opacity) {
-        if (angle < -0.02f) { // Spine towards the viewer.
-            const auto spine = D2D1::RectF(rect.left - side, rect.top, rect.left, rect.bottom);
-            target_->DrawBitmap(image.bitmap.Get(), spine, opacity, D2D1_BITMAP_INTERPOLATION_MODE_LINEAR, &strip);
-            brush(color(0, 0, 0, 0.45f * opacity));
-            target_->FillRectangle(spine, solid_.Get());
-        } else if (angle > 0.02f) {
-            brush(color(0.05f, 0.055f, 0.065f, opacity));
-            target_->FillRectangle(D2D1::RectF(rect.right, rect.top, rect.right + side, rect.bottom), solid_.Get());
-        }
-        brush(color(0.045f, 0.05f, 0.058f, opacity));
-        target_->FillRectangle(rect, solid_.Get());
-        target_->DrawBitmap(image.bitmap.Get(), inner, opacity, D2D1_BITMAP_INTERPOLATION_MODE_LINEAR, &source);
-    };
-    target_->SetTransform(base);
-    drawSaverGlow(image.accent, cx, cy, viewport_.height * 0.62f, 0.20f * alpha);
-    const float floor = rect.bottom;
-    saver_shadow_->SetCenter({cx, floor});
-    saver_shadow_->SetRadiusX(width * 0.66f);
-    saver_shadow_->SetRadiusY(depth * 1.4f + 10);
-    saver_shadow_->SetOpacity(0.8f * a);
-    target_->FillEllipse(D2D1::Ellipse({cx, floor}, width * 0.66f, depth * 1.4f + 10), saver_shadow_.Get());
-    saver_mask_->SetStartPoint({0, floor});
-    saver_mask_->SetEndPoint({0, floor + height * 0.34f});
-    saver_mask_->SetOpacity(0.30f * a);
-    target_->PushLayer(D2D1::LayerParameters(D2D1::InfiniteRect(), nullptr, D2D1_ANTIALIAS_MODE_PER_PRIMITIVE,
-                                             D2D1::IdentityMatrix(), 1.0f, saver_mask_.Get()), saver_layer_.Get());
-    target_->SetTransform(D2D1::Matrix3x2F::Scale(1, -1, {cx, floor}) * box * base);
-    body(1.0f);
-    target_->PopLayer();
-    target_->SetTransform(box * base);
-    body(a);
-    // Light falls from the left: the sleeve darkens a little as it turns away.
-    brush(color(0, 0, 0, std::clamp(0.06f - angle * 0.35f, 0.0f, 0.3f) * a));
-    target_->FillRectangle(rect, solid_.Get());
-    saver_sheen_->SetStartPoint({std::lerp(rect.left, rect.right, 0.26f - angle), rect.top});
-    saver_sheen_->SetEndPoint({std::lerp(rect.left, rect.right, 0.74f - angle), rect.bottom});
-    saver_sheen_->SetOpacity(0.09f * a);
-    target_->FillRectangle(rect, saver_sheen_.Get());
-}
-
-// The cover printed on a disc turning once every 6 s: centre hole, clear hub, rim and a
-// still highlight, on a dark stage.
-void Renderer::drawSaverDisc(const Item& item, float alpha) {
+// Cached-music visualizer: slowly drifting cover-derived ambient glows, small centered square cover,
+// game title directly below, and a larger real-time symmetrical audio visualizer.
+void Renderer::drawSaverVisualizer(const Item& item, float alpha, const screensaver::View& view) {
     auto& image = saver_slots_[item.slot];
     if (!image.bitmap || !image.brush) return;
     const float a = alpha * saver_alpha_;
-    const float settle = 0.97f + 0.03f * alpha;
-    const float radius = viewport_.height * 0.33f * settle;
-    const float cx = viewport_.width * 0.5f, cy = viewport_.height * 0.47f;
-    drawSaverGlow(image.accent, cx, cy, radius * 2.1f, 0.22f * alpha);
-    const D2D1_POINT_2F shadow{cx, cy + radius * 0.06f};
-    saver_shadow_->SetCenter(shadow);
-    saver_shadow_->SetRadiusX(radius * 1.12f);
-    saver_shadow_->SetRadiusY(radius * 1.12f);
-    saver_shadow_->SetOpacity(0.75f * a);
-    target_->FillEllipse(D2D1::Ellipse(shadow, radius * 1.12f, radius * 1.12f), saver_shadow_.Get());
-    const auto size = image.bitmap->GetSize();
-    const float zoom = std::max(2 * radius / size.width, 2 * radius / size.height);
-    const float degrees = 360.0f * item.age / screensaver::spin_seconds + static_cast<float>(item.seed % 360);
-    image.brush->SetTransform(D2D1::Matrix3x2F::Translation(-size.width / 2, -size.height / 2) *
-                              D2D1::Matrix3x2F::Scale(zoom, zoom) * D2D1::Matrix3x2F::Rotation(degrees) *
-                              D2D1::Matrix3x2F::Translation(cx, cy));
-    image.brush->SetOpacity(a);
-    const auto disc = D2D1::Ellipse({cx, cy}, radius, radius);
-    target_->FillEllipse(disc, image.brush.Get());
-    // A still highlight: the light stays where it is while the print turns beneath it.
-    saver_sheen_->SetStartPoint({cx - radius * 0.80f, cy - radius * 0.95f});
-    saver_sheen_->SetEndPoint({cx + radius * 0.30f, cy + radius * 0.55f});
-    saver_sheen_->SetOpacity(0.15f * a);
-    target_->FillEllipse(disc, saver_sheen_.Get());
-    saver_sheen_->SetStartPoint({cx + radius * 0.95f, cy - radius * 0.35f});
-    saver_sheen_->SetEndPoint({cx - radius * 0.15f, cy + radius * 0.95f});
-    saver_sheen_->SetOpacity(0.06f * a);
-    target_->FillEllipse(disc, saver_sheen_.Get());
-    // Clear hub with its stacking ring, then the hole.
-    brush(color(0.02f, 0.022f, 0.026f, 0.84f * a));
-    target_->FillEllipse(D2D1::Ellipse({cx, cy}, radius * 0.30f, radius * 0.30f), solid_.Get());
-    brush(color(1, 1, 1, 0.16f * a));
-    target_->DrawEllipse(D2D1::Ellipse({cx, cy}, radius * 0.30f, radius * 0.30f), solid_.Get(), 1.2f);
-    brush(color(1, 1, 1, 0.07f * a));
-    target_->DrawEllipse(D2D1::Ellipse({cx, cy}, radius * 0.215f, radius * 0.215f), solid_.Get(), 3.0f);
-    brush(color(0.008f, 0.009f, 0.011f, a));
-    target_->FillEllipse(D2D1::Ellipse({cx, cy}, radius * 0.115f, radius * 0.115f), solid_.Get());
-    brush(color(1, 1, 1, 0.20f * a));
-    target_->DrawEllipse(D2D1::Ellipse({cx, cy}, radius * 0.115f, radius * 0.115f), solid_.Get(), 1.2f);
-    // Rim: a thin bright edge and a dark outline against the stage.
-    brush(color(1, 1, 1, 0.06f * a));
-    target_->DrawEllipse(D2D1::Ellipse({cx, cy}, radius * 0.965f, radius * 0.965f), solid_.Get(), 1.0f);
-    brush(color(1, 1, 1, 0.30f * a));
-    target_->DrawEllipse(D2D1::Ellipse({cx, cy}, radius - 0.8f, radius - 0.8f), solid_.Get(), 1.6f);
-    brush(color(0, 0, 0, 0.5f * a));
-    target_->DrawEllipse(D2D1::Ellipse({cx, cy}, radius + 1.2f, radius + 1.2f), solid_.Get(), 1.2f);
+    const float width = viewport_.width, height = viewport_.height;
+    const float t = view.time + static_cast<float>(item.seed % 628) * 0.03f;
+
+    float bass = 0.0f, mid = 0.0f, energy = 0.0f;
+    for (int i = 0; i < 4; ++i) bass += view.spectrum[static_cast<size_t>(i)];
+    for (int i = 4; i < 12; ++i) mid += view.spectrum[static_cast<size_t>(i)];
+    for (float v : view.spectrum) energy += v;
+    bass /= 4.0f; mid /= 8.0f; energy /= static_cast<float>(view.spectrum.size());
+
+    // 1. Slowly drifting ambient colors derived from the cover's palette.
+    const auto primary = paletteVariant(image.accent, 0.0f, 1.12f, 0.44f);
+    const auto warm = paletteVariant(image.accent, 46.0f, 1.05f, 0.42f);
+    const auto cool = paletteVariant(image.accent, -56.0f, 1.05f, 0.40f);
+
+    const float g1x = width * (0.34f + 0.24f * std::sin(t * 0.13f) + 0.08f * std::cos(t * 0.07f));
+    const float g1y = height * (0.32f + 0.22f * std::cos(t * 0.11f));
+    drawSaverGlow(primary, g1x, g1y, width * 0.48f * (1.0f + 0.09f * bass), 0.27f * alpha);
+
+    const float g2x = width * (0.68f + 0.22f * std::cos(t * 0.09f + 1.1f));
+    const float g2y = height * (0.66f + 0.20f * std::sin(t * 0.12f + 0.7f));
+    drawSaverGlow(warm, g2x, g2y, width * 0.46f * (1.0f + 0.07f * mid), 0.22f * alpha);
+
+    const float g3x = width * (0.50f + 0.30f * std::sin(t * 0.08f + 2.4f));
+    const float g3y = height * (0.24f + 0.26f * std::sin(t * 0.10f + 1.9f));
+    drawSaverGlow(cool, g3x, g3y, width * 0.42f * (1.0f + 0.06f * energy), 0.19f * alpha);
+
+    // 2. Centered small square cover with soft breathing aura behind it.
+    const float settle = 0.96f + 0.04f * alpha;
+    const float cover_size = std::clamp(height * 0.25f, 168.0f, 240.0f) * settle;
+    const float cx = width * 0.5f;
+    const float cover_cy = height * 0.36f;
+    const float half = cover_size * 0.5f;
+
+    drawSaverGlow(primary, cx, cover_cy, cover_size * 1.45f * (1.0f + 0.12f * bass), 0.24f * alpha);
+
+    const auto cover_rect = D2D1::RectF(cx - half, cover_cy - half, cx + half, cover_cy + half);
+    const auto cover_rr = D2D1::RoundedRect(cover_rect, 18.0f, 18.0f);
+    fillImage(image, cover_rect, 18.0f, a);
+    brush(color(1.0f, 1.0f, 1.0f, 0.18f * a));
+    target_->DrawRoundedRectangle(cover_rr, solid_.Get(), 1.2f);
+
+    // 3. Game title centered cleanly directly underneath the cover.
+    const float title_y = cover_rect.bottom + 34.0f;
+    const float title_w = std::min(width - 140.0f, 820.0f);
+    if (!item.title.empty()) {
+        textLine(item.title, cx - title_w * 0.5f, title_y + 1.5f, title_w,
+                 psfive_name_font_.Get(), color(0, 0, 0, 0.55f * a), DWRITE_TEXT_ALIGNMENT_CENTER);
+        textLine(item.title, cx - title_w * 0.5f, title_y, title_w,
+                 psfive_name_font_.Get(), color(0.96f, 0.97f, 0.99f, 0.96f * a), DWRITE_TEXT_ALIGNMENT_CENTER);
+    }
+
+    // 4. Larger silky symmetrical audio visualizer centered beneath the title.
+    constexpr int bars = 32;
+    const float vis_w = std::clamp(width * 0.50f, 460.0f, 820.0f);
+    const float vis_left = cx - vis_w * 0.5f;
+    const float vis_cy = std::min(height - 120.0f, title_y + 120.0f);
+    const float max_half_h = std::clamp(height * 0.115f, 64.0f, 110.0f);
+    const float step = vis_w / static_cast<float>(bars);
+    const float bar_w = std::max(5.0f, step * 0.54f);
+
+    // Delicate center baseline.
+    brush(color(1.0f, 1.0f, 1.0f, 0.08f * a));
+    target_->FillRectangle(D2D1::RectF(vis_left, vis_cy - 0.5f, vis_left + vis_w, vis_cy + 0.5f), solid_.Get());
+
+    for (int i = 0; i < bars; ++i) {
+        // Mirror around center so bass punches cleanly in the middle and highs fan outward.
+        const float dist = std::abs(static_cast<float>(i) - (bars - 1) * 0.5f) / ((bars - 1) * 0.5f); // 0 center .. 1 edge
+        const float fidx = dist * 16.5f;
+        const int i0 = std::clamp(static_cast<int>(fidx), 0, 19);
+        const int i1 = std::min(19, i0 + 1);
+        const float frac = fidx - static_cast<float>(i0);
+        const float spec = std::lerp(view.spectrum[static_cast<size_t>(i0)], view.spectrum[static_cast<size_t>(i1)], frac);
+        // Gentle idle shimmer so even quiet intros feel subtly alive.
+        const float shimmer = 0.03f + 0.025f * std::sin(view.time * 2.2f + static_cast<float>(i) * 0.35f);
+        const float envelope = 1.0f - 0.22f * dist * dist;
+        const float level = std::clamp(std::max(spec * 1.18f, shimmer) * envelope, 0.025f, 1.0f);
+        const float half_h = std::max(3.5f, level * max_half_h);
+        const float bx = vis_left + static_cast<float>(i) * step + (step - bar_w) * 0.5f;
+        const auto bar_rect = D2D1::RectF(bx, vis_cy - half_h, bx + bar_w, vis_cy + half_h);
+        const float r = bar_w * 0.5f;
+        // Blend from cover accent at outer edges to warm luminous white on loud peaks.
+        const float peak_white = std::clamp(level * 0.65f + (1.0f - dist) * 0.22f, 0.0f, 0.85f);
+        const auto bar_tint = color(
+            std::lerp(primary.r, 1.0f, peak_white),
+            std::lerp(primary.g, 1.0f, peak_white),
+            std::lerp(primary.b, 1.0f, peak_white),
+            (0.42f + 0.56f * level) * a);
+        brush(bar_tint);
+        target_->FillRoundedRectangle(D2D1::RoundedRect(bar_rect, r, r), solid_.Get());
+    }
 }
 
 void Renderer::drawSaverTitle(const std::wstring& title, float alpha) {

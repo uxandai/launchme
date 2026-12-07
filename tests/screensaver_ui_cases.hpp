@@ -157,13 +157,13 @@ int LauncherUiTest::screensaver(HWND window) {
     const int base = static_cast<int>(saver_row - app.settings_rows_.begin());
     if (std::wstring(tr(settings_ui::categories[saver_category].title)) != L"Interfejs" || base != 0 ||
         app.settings_rows_[base].id != Id::screensaver || !app.settings_rows_[base].checked ||
-        app.settings_rows_[base + 1].id != Id::screensaver_style || app.settings_rows_[base + 1].value != L"Tła gier" || app.settings_rows_[base + 1].choices.size() != 3 ||
+        app.settings_rows_[base + 1].id != Id::screensaver_style || app.settings_rows_[base + 1].value != L"Tła gier" || app.settings_rows_[base + 1].choices.size() != 2 ||
         app.settings_rows_[base + 2].id != Id::screensaver_minutes || app.settings_rows_[base + 2].value != L"1 min" || app.settings_rows_[base + 2].choices.size() != 4 ||
         app.settings_rows_[base + 3].id != Id::screensaver_start || app.settings_rows_[base + 3].title != L"Uruchom teraz") return 807;
     app.settings_state_.enter(static_cast<int>(app.settings_rows_.size()));
     app.settings_state_.selected[saver_category] = base; app.ensureSettingVisible();
     if (!capture(L"settings-screensaver.png")) return 808;
-    // "Po czasie" picker: 5 min; "Styl" picker: 3D boxes (no network: the runtime never started).
+    // "Po czasie" picker: 5 min; "Styl" picker: Visualizer muzyki (no network: the runtime never started).
     app.settings_state_.selected[saver_category] = base + 2;
     app.settingsActivate(); app.settingsMove(2); app.settingsActivate();
     app.settings_state_.selected[saver_category] = base + 1;
@@ -171,24 +171,8 @@ int LauncherUiTest::screensaver(HWND window) {
     app.saveSettings();
     const auto stored = loadAppSettings();
     if (app.settings_.screensaver_minutes != 5 || stored.screensaver_minutes != 5 ||
-        stored.screensaver_style != AppSettings::ScreensaverStyle::boxes || app.settings_rows_[base + 2].value != L"5 min" ||
-        app.settings_rows_[base + 1].value != L"Pudełka 3D") return 809;
-    {
-        std::lock_guard lock(app.jobs_->mutex);
-        if (!app.jobs_->prefetch.empty()) return 810; // Poster prefetch waits for the running launcher.
-    }
-    // With the launcher running (no download workers exist in this test), boxes queue one background
-    // poster job per library game (SteamGridDB's own spacing paces them); another style drops them again.
-    app.runtime_started_ = true;
-    app.prefetchPosters();
-    {
-        std::lock_guard lock(app.jobs_->mutex);
-        const auto& lane = app.jobs_->prefetch;
-        if (lane.size() != 4 || std::any_of(lane.begin(), lane.end(), [](const auto& job) { return job.kind != CoverMessage::Kind::poster || !job.prefetch; }) ||
-            lane.front().ready_at != std::chrono::steady_clock::time_point{}) return 860;
-    }
-    app.prefetchPosters(); // Already queued: nothing twice.
-    if (app.jobs_->prefetch.size() != 4) return 861;
+        stored.screensaver_style != AppSettings::ScreensaverStyle::visualizer || app.settings_rows_[base + 2].value != L"5 min" ||
+        app.settings_rows_[base + 1].value != L"Visualizer muzyki") return 809;
     {
         // The background lane takes covers and posters (posters first for poster tiles) before
         // landscapes, backgrounds and logos, whatever order they were queued in.
@@ -206,11 +190,6 @@ int LauncherUiTest::screensaver(HWND window) {
         if (order(false) != std::vector<K>{K::cover, K::poster, K::landscape, K::hero, K::logo} ||
             order(true) != std::vector<K>{K::poster, K::cover, K::landscape, K::hero, K::logo}) return 869;
     }
-    app.settings_.screensaver_style = AppSettings::ScreensaverStyle::discs;
-    app.prefetchPosters();
-    if (!app.jobs_->prefetch.empty() || std::any_of(app.jobs_->requested.begin(), app.jobs_->requested.end(),
-            [](const std::string& queued) { return queued.ends_with(":4"); })) return 862;
-    app.runtime_started_ = false;
     app.settings_.screensaver_style = AppSettings::ScreensaverStyle::backgrounds;
     app.settings_.screensaver_minutes = 1;
     app.buildSettingsRows();
@@ -304,42 +283,14 @@ int LauncherUiTest::screensaver(HWND window) {
     watched = true;
     app.tick();
 
-    // 3D boxes: posters where cached, a square cover otherwise.
-    app.settings_.screensaver_style = AppSettings::ScreensaverStyle::boxes;
+    // Music visualizer: cache-only; without cached game music on disk it shows its empty state cleanly.
+    app.settings_.screensaver_style = AppSettings::ScreensaverStyle::visualizer;
     app.startScreensaver();
-    if (!wait([&] { return app.saver_.scanned; }) || app.saver_.playlist.size() != 4) return 840;
-    if (!wait(shown)) return 841;
-    const auto boxes = [&](bool poster) {
-        for (int item = 0; item < 12 && app.saver_.current.poster != poster; ++item) if (!next_item()) return false;
-        advance(2.0f); // Past the crossfade.
-        return app.saver_.current.poster == poster;
-    };
-    if (!boxes(true)) return 842;
-    advance(1.2f);
-    if (!capture(L"screensaver-boxes.png")) return 843;
-    const bool capture_perspective = app.renderer_.perspectiveBoxes();
-    app.renderer_.flat_boxes_for_test = true;
-    if (!capture(L"screensaver-boxes-flat.png") || app.renderer_.perspectiveBoxes()) return 844;
-    app.renderer_.flat_boxes_for_test = false;
-    // The real window (HWND render target) turns the box through ID2D1DeviceContext.
-    InvalidateRect(window, nullptr, FALSE);
-    app.paint();
-    if (!app.renderer_.perspectiveBoxes()) return 845;
-    std::cout << "Screensaver boxes: window perspective=1, capture target perspective=" << capture_perspective << '\n';
-    if (!boxes(false)) return 846;
-    if (!capture(L"screensaver-boxes-cover.png")) return 847;
-    // Any key ends it from the home screen too, without moving the selection.
+    if (!wait([&] { return app.saver_.scanned; }) || !app.screensaverView().empty) return 840;
+    advance(2.0f);
+    if (!capture(L"screensaver-visualizer-empty.png")) return 841;
     if (!key(VK_RIGHT) || app.screensaverActive() || app.selected_ != selected || app.screen_ != screen) return 848;
     app.screensaverInput(WM_KEYUP, VK_RIGHT, 0);
-
-    // Discs: the four games with a cached cover.
-    app.settings_.screensaver_style = AppSettings::ScreensaverStyle::discs;
-    app.startScreensaver();
-    if (!wait([&] { return app.saver_.scanned; }) || app.saver_.playlist.size() != 4 || !wait(shown)) return 849;
-    advance(2.5f);
-    if (!capture(L"screensaver-discs.png")) return 850;
-    if (!key(VK_SPACE) || app.screensaverActive()) return 851;
-    app.screensaverInput(WM_KEYUP, VK_SPACE, 0);
 
     // Nothing qualifies (no hero on disk): a dim screen with a slow accent glow.
     for (int i = 0; i < 4; ++i) {

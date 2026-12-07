@@ -93,8 +93,9 @@ void Launcher::navigate(int amount, bool edge_menu) {
     }
     if (psfiveDetailsShown() && edge_menu) { if (menu_open_) dismissMenu(); psfiveDetailsHorizontal(amount); return; } // Screenshots, similar games.
     if ((psfiveActions() || psfiveTopFocused()) && edge_menu) { if (menu_open_) dismissMenu(); psfiveHorizontal(amount); return; } // "Graj" / "…", top bar.
+    if (glassyActive() && edge_menu) { if (menu_open_) dismissMenu(); glassyHorizontal(amount); return; }
     if (screen_ == ScreenMode::shelves && edge_menu && amount < 0 && selected_ == 0) {
-        if (psfiveActive() || snitchActive()) { navigationBoundary(); return; }
+        if (psfiveActive() || snitchActive() || glassyActive()) { navigationBoundary(); return; }
         openCategoryMenu();
         return;
     }
@@ -376,11 +377,14 @@ void Launcher::back(bool escape) {
     if (psfiveActions()) { psfiveFocusAction(-1); audio_.navigate(); return; } // The buttons give the focus back to the row.
     if (psfiveTopFocused()) { psfiveFocusTop(-1); audio_.navigate(); return; } // So does the top bar.
     if (psfiveActive() && category_ != 0) { showCategory(0); audio_.navigate(); return; } // Another shelf: back to Recent.
+    if (glassyBack()) return;
     if (categoryRailActive() && !category_rail_focus_) { focusCategoryRail(true); return; }
     if (escape) openPowerMenu(); // Home with nothing left to close: Esc shows Zasilanie.
 }
 
 void Launcher::onCharacter(wchar_t character) {
+    if (swallow_next_char_) { swallow_next_char_ = false; return; }
+    if (trailer_fullscreen_) return;
     if (desktop_mode_ && character >= L' ' && character != 127) desktopTextBeforeTyping(); // Typing replaces a selection.
     if (desktop_meta_.open && desktopActive() && topModal() == Modal::none) { desktopMetaChar(character); return; } // Edytuj metadane.
     if (desktop_quick_.open && desktopActive() && topModal() == Modal::none) { desktopQuickChar(character); return; } // Ctrl+K's field.
@@ -611,6 +615,7 @@ void Launcher::changeCategory(int amount) {
     if (flixActive()) { dismissMenu(); flixVertical(amount); return; }
     if (metroActive()) { dismissMenu(); metroMove(0, amount); return; }
     if (psfiveActive()) { dismissMenu(); psfiveVertical(amount); return; }
+    if (glassyActive()) { dismissMenu(); glassyVertical(amount); return; }
     if (category_ == 0 && amount < 0) { openQuick(); return; }
     dismissMenu();
     const int next = std::clamp(static_cast<int>(category_) + amount, 0,

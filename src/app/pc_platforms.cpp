@@ -53,7 +53,7 @@ void Launcher::openPcLibrary(GameSource source) {
     library_category_.clear(); category_library_.clear();
     pc_library_.clear();
     for (const auto& game : public_library_)
-        if (platformSource(game.source) == source && game.kind != GameKind::nonsteam) pc_library_.push_back(game);
+        if (effectivePcSource(game) == source) pc_library_.push_back(game);
     screen_ = ScreenMode::library;
     grid_scroll_ = 0;
     closeQuick();

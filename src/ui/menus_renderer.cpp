@@ -50,7 +50,8 @@ void Renderer::drawPicker(const std::wstring& title, const std::vector<std::wstr
 void Renderer::drawPowerMenu() {
     const auto& labels = context_->power_labels;
     const int count = static_cast<int>(labels.size());
-    power_menu::Geometry layout{viewport_.width, viewport_.height, context_->power_gaps, context_->power_wide ? 150.0f : 0.0f};
+    const bool show_header = !context_->power_title.empty();
+    power_menu::Geometry layout{viewport_.width, viewport_.height, context_->power_gaps, context_->power_wide ? 150.0f : 0.0f, show_header};
     if (static_cast<int>(layout.gaps.size()) != count) layout.gaps.assign(static_cast<size_t>(count), false);
     const auto p = layout.panel();
     const auto panel = D2D1::RectF(p.left, p.top, p.right, p.bottom);
@@ -73,15 +74,16 @@ void Renderer::drawPowerMenu() {
         brush(color(1.0f, 1.0f, 1.0f, 0.16f));
         target_->DrawRoundedRectangle(D2D1::RoundedRect(panel, 22, 22), solid_.Get(), 1.0f);
     }
-    // Header: the power sign in a disc, the title and what it is for.
-    const float header_left = panel.left + power_menu::Geometry::padding;
-    {
+    // Header: only shown for sub-dialogs that set a title (HUD options, close game). Plain Zasilanie has no header.
+    if (show_header) {
+        const float header_left = panel.left + power_menu::Geometry::padding;
         const float cx = header_left + 40, cy = panel.top + 66;
         brush(color(1, 1, 1, 0.08f)); target_->FillEllipse(D2D1::Ellipse(D2D1::Point2F(cx, cy), 40, 40), solid_.Get());
         desktopGlyph(context_->power_header_icon ? context_->power_header_icon : power_menu::icon(power_menu::Item::shutdown), cx, cy, 34, color(0.95f, 0.95f, 0.95f));
         const float title_left = header_left + 104;
-        textLine(context_->power_title.empty() ? std::wstring(tr(L"Zasilanie")) : context_->power_title, title_left, panel.top + 52, panel.right - title_left - 30, psfive_name_font_.Get(), color(0.97f, 0.97f, 0.97f));
-        textLine(context_->power_subtitle.empty() ? std::wstring(tr(L"Launcher i komputer")) : context_->power_subtitle, title_left, panel.top + 81, panel.right - title_left - 30, settings_body_font_.Get(), color(0.6f, 0.6f, 0.6f));
+        textLine(context_->power_title, title_left, panel.top + 52, panel.right - title_left - 30, psfive_name_font_.Get(), color(0.97f, 0.97f, 0.97f));
+        if (!context_->power_subtitle.empty())
+            textLine(context_->power_subtitle, title_left, panel.top + 81, panel.right - title_left - 30, settings_body_font_.Get(), color(0.6f, 0.6f, 0.6f));
     }
     // The groups stand apart by their band alone (no line).
     if (count <= 0) return;

@@ -279,7 +279,7 @@ void Launcher::homePage(int amount) {
         return;
     }
     if (homeShoulderCategories() && amount && !pending_launch_ && !friends_open_ && !category_menu_open_ && !quick_open_ && !menu_open_ &&
-        topModal() == Modal::none && !categories_.empty() && !cards_.empty()) {
+        topModal() == Modal::none && !categories_.empty() && (!cards_.empty() || glassyActive())) {
         // The default shelves, XMB and Flix: LB/RB, Page Up/Down step through the categories, as
         // Metro's pages and PSfive's tabs do; never past the first one into the quick bar.
         if (xmbActive()) { xmbHorizontal(amount); return; }
@@ -295,6 +295,7 @@ void Launcher::homePage(int amount) {
         audio_.navigate();
         const bool rail_focus = categoryRailActive() && category_rail_focus_;
         showCategory(static_cast<size_t>(next));
+        if (glassyActive()) glassyCategoryChanged();
         category_rail_focus_ = rail_focus;
         return;
     }

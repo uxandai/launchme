@@ -51,20 +51,20 @@ int main() {
         if (echo.swallow(key_return, 31000)) return 36;
     }
 
-    // Power menu: Tryb TV ⇄ the desktop window first, then leaving the launcher, the offered system
+    // Power menu: Settings, Tryb TV ⇄ the desktop window, then leaving the launcher, the offered system
     // actions (red, a group of their own), Cancel last (apart again).
     const auto rows = power_menu::items({PowerAction::sleep, PowerAction::restart, PowerAction::shutdown});
-    if (rows.size() != 6 || rows[0] != power_menu::Item::tv_mode || rows[1] != power_menu::Item::exit || rows[2] != power_menu::Item::sleep ||
-        rows[3] != power_menu::Item::restart || rows.back() != power_menu::Item::cancel) return 6;
-    if (power_menu::gaps(rows) != std::vector<bool>{false, false, true, false, false, true} ||
+    if (rows.size() != 7 || rows[0] != power_menu::Item::settings || rows[1] != power_menu::Item::tv_mode || rows[2] != power_menu::Item::exit ||
+        rows[3] != power_menu::Item::sleep || rows[4] != power_menu::Item::restart || rows.back() != power_menu::Item::cancel) return 6;
+    if (power_menu::gaps(rows) != std::vector<bool>{false, false, false, true, false, false, true} ||
         !power_menu::danger(power_menu::Item::sleep) || !power_menu::danger(power_menu::Item::shutdown) || power_menu::danger(power_menu::Item::exit)) return 8;
     // The bands push the rows down and grow the panel; hits follow the rows.
     const power_menu::Geometry geometry{1600, 900, power_menu::gaps(rows)};
-    const auto cancel = geometry.row(5), sleep = geometry.row(2);
+    const auto cancel = geometry.row(6), sleep = geometry.row(3);
     // As the large game menu: its 78 px rows where they fit, shorter on a short window.
     if (geometry.rowStep() != power_menu::Geometry::tall_step || power_menu::Geometry{1600, 600, power_menu::gaps(rows)}.rowStep() >= geometry.rowStep()) return 10;
-    if (sleep.top - geometry.row(1).top != geometry.rowStep() + power_menu::Geometry::band ||
-        geometry.hit(sleep.left + 4, sleep.top + 4) != 2 || geometry.hit(cancel.left + 4, cancel.bottom - 4) != 5 ||
+    if (sleep.top - geometry.row(2).top != geometry.rowStep() + power_menu::Geometry::band ||
+        geometry.hit(sleep.left + 4, sleep.top + 4) != 3 || geometry.hit(cancel.left + 4, cancel.bottom - 4) != 6 ||
         geometry.hit(sleep.left + 4, sleep.top - 6) != -1 || !geometry.panel().contains(cancel.left, cancel.bottom + 4)) return 9;
     // Item and PowerAction values line up for the cast in powerMenuAccept.
     if (static_cast<PowerAction>(power_menu::Item::hibernate) != PowerAction::hibernate ||

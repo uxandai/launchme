@@ -114,15 +114,24 @@ std::string_view sourceKey(GameSource source) {
 }
 
 std::string_view consoleKey(std::wstring_view console) {
-    if (console.starts_with(L"PS")) return "playstation"; // PS1–PS5 and PSP.
+    if (console.starts_with(L"PS")) return "playstation"; // PS1–PS5, PSP, PS Vita.
     if (console == L"Switch" || console == L"Switch 2") return "switch"; // Switch 2: the same mark.
     if (console == L"Wii") return "wii";   // The Wii U logo's Wii...
     if (console == L"Wii U") return "wiiu"; // ...and its U.
     if (console == L"GameCube" || console == L"Wii / GameCube") return "gamecube";
+    if (console == L"Xbox" || console == L"Xbox 360") return "xbox";
     if (console == L"Amiga") return "commodore";
     if (console == L"Retro") return "retroarch";
     if (console == L"PC") return "windows";
     return {};
+}
+
+std::string_view gameKey(const Game& game) {
+    if (hasDisplayPlatform(game)) return consoleKey(game.display_platform);
+    if (!game.platform.empty()) {
+        if (const auto mark = consoleKey(game.platform); !mark.empty()) return mark;
+    }
+    return sourceKey(game.source);
 }
 
 const Icon* find(std::string_view key) {

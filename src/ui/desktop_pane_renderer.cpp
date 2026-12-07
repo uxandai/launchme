@@ -107,7 +107,16 @@ void Renderer::drawDesktopPane(const Layout& layout, const View& view) {
         const Rect pill{x, meta_y - 11, x + w, meta_y + 11};
         desktopStroke(pill, 11, gray(1, 0.16f));
         textLine(pane.platform, pill.left + 9, meta_y, w - 16, desktop_small_font_.Get(), gray(0.85f));
-        x = pill.right + 10;
+        x = pill.right + 8;
+    }
+    if (!pane.origin_platform.empty() && x + 48 < left + width) {
+        const float w = std::min(textAdvance(pane.origin_platform, desktop_small_font_.Get()) + 16, std::max(44.0f, (left + width - x) * 0.45f));
+        const Rect origin{x, meta_y - 11, x + w, meta_y + 11};
+        desktopStroke(origin, 11, gray(1, 0.11f));
+        textLine(pane.origin_platform, origin.left + 8, meta_y, w - 16, desktop_small_font_.Get(), palette::muted());
+        x = origin.right + 10;
+    } else if (!pane.platform.empty()) {
+        x += 2;
     }
     const auto state_ink = pane.running ? rgb(0.36f, 0.86f, 0.52f) : pane.progress || pane.launching ? uiAccent() : palette::muted();
     if (pane.running) {

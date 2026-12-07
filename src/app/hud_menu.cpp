@@ -42,7 +42,7 @@ std::vector<bool> Launcher::powerMenuGaps() const {
 }
 
 power_menu::Geometry Launcher::powerMenuGeometryFor(float width, float height) const {
-    return {width, height, powerMenuGaps(), hud_menu_ && hud_menu_kind_ == MenuKind::hud ? 150.0f : 0.0f};
+    return {width, height, powerMenuGaps(), hud_menu_ && hud_menu_kind_ == MenuKind::hud ? 150.0f : 0.0f, hud_menu_};
 }
 
 // Keeps the chosen row in the window.

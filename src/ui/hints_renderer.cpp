@@ -13,13 +13,13 @@ constexpr float glyph_size = 24, gap = 8, spacing = 22, margin = 56, pill_height
 }
 
 // Keycap captions for the keyboard; empty: the hint is drawn as a pad glyph.
-static std::wstring keyCaption(HintButton button) {
+static std::wstring keyCaption(HintButton button, bool qe) {
     switch (button) {
     case HintButton::accept: return L"Enter";
     case HintButton::back: return L"Esc";
     case HintButton::drawer: return L"Tab";
     case HintButton::home: return L"Home";
-    case HintButton::shoulders: return L"PgUp PgDn";
+    case HintButton::shoulders: return qe ? L"Q E" : L"PgUp PgDn";
     case HintButton::type: return L"A–Z";
     case HintButton::menu: return L"Menu";
     case HintButton::search: return L"F";
@@ -42,7 +42,7 @@ float Renderer::drawHintGlyph(const InputHint& hint, float x, float cy, float al
         return width;
     };
     if (device == HintDevice::keyboard) {
-        const auto caption = hint.key.empty() ? keyCaption(hint.button) : hint.key;
+        const auto caption = hint.key.empty() ? keyCaption(hint.button, context_->qe_categories) : hint.key;
         return pill(std::max(glyph_size + 6, textAdvance(caption, friend_section_font_.Get()) + 18), caption);
     }
     if (hint.button == HintButton::shoulders) {
@@ -95,7 +95,7 @@ float Renderer::hintsWidth(std::vector<float>* glyph_widths, std::vector<float>*
     for (const auto& hint : context_->hints) {
         float glyph = glyph_size;
         if (context_->hint_device == HintDevice::keyboard) {
-            const auto caption = hint.key.empty() ? keyCaption(hint.button) : hint.key;
+            const auto caption = hint.key.empty() ? keyCaption(hint.button, context_->qe_categories) : hint.key;
             glyph = std::max(glyph_size + 6, textAdvance(caption, friend_section_font_.Get()) + 18);
         } else if (hint.button == HintButton::shoulders) glyph = textAdvance(shoulderCaption(context_->hint_device), friend_section_font_.Get()) + 18;
         else if (hint.button == HintButton::stick_press) glyph = std::max(glyph_size + 6, textAdvance(L"R3", friend_section_font_.Get()) + 18);
@@ -136,9 +136,10 @@ void Renderer::drawHints() {
     target_->PushAxisAlignedClip(D2D1::RectF(pill_left - 6, cy - pill_height * 0.5f, right + 6, cy + pill_height * 0.5f), D2D1_ANTIALIAS_MODE_PER_PRIMITIVE);
     float x = right - total;
     for (size_t i = 0; i < context_->hints.size(); ++i) {
-        drawHintGlyph(context_->hints[i], x, cy, alpha);
+        const float item_alpha = context_->hints[i].disabled ? alpha * 0.36f : alpha;
+        drawHintGlyph(context_->hints[i], x, cy, item_alpha);
         x += glyphs[i] + gap;
-        textLine(context_->hints[i].label, x, cy, labels[i] + 4, label_font, gray(0.86f, alpha));
+        textLine(context_->hints[i].label, x, cy, labels[i] + 4, label_font, gray(0.86f, item_alpha));
         x += labels[i] + spacing;
     }
     target_->PopAxisAlignedClip();

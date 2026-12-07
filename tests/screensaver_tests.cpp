@@ -23,21 +23,20 @@ int main() {
     auto odd = ready; odd.minutes = 7; odd.idle = 61s; // Unknown values fall back to one minute.
     if (!shouldStart(odd) || normalizedMinutes(3) != 3 || normalizedMinutes(0) != 1 || normalizedMinutes(10) != 10) return 5;
 
-    // Which games qualify for each style, from the artwork on disk.
+    // Which games qualify for each style, from the artwork and cached music on disk.
     const std::vector<Candidate> candidates{
-        {"steam:1", {true, false, true}},  // Hero and cover.
-        {"steam:2", {false, true, false}}, // Poster only.
-        {"steam:3", {false, false, true}}, // Cover only.
+        {"steam:1", {true, true, false}},  // Hero and cover, no cached music.
+        {"steam:2", {false, true, true}},  // Cover and cached music.
+        {"steam:3", {false, false, true}}, // Music only (no cover).
         {"steam:4", {false, false, false}},
         {"steam:1", {true, true, true}},   // A duplicate never plays twice as often.
         {"", {true, true, true}}};
     if (selection(candidates, Style::backgrounds) != std::vector<std::string>{"steam:1"} ||
-        selection(candidates, Style::boxes) != std::vector<std::string>{"steam:1", "steam:2", "steam:3"} ||
-        selection(candidates, Style::discs) != std::vector<std::string>{"steam:1", "steam:3"}) return 6;
-    if (imageFor(Style::boxes, {false, true, true}) != Image::poster || imageFor(Style::boxes, {true, false, true}) != Image::cover ||
-        imageFor(Style::backgrounds, {false, true, true}) != Image::none || imageFor(Style::discs, {true, true, false}) != Image::none) return 7;
-    if (needed(Style::backgrounds).poster || needed(Style::backgrounds).cover || !needed(Style::boxes).poster ||
-        !needed(Style::boxes).cover || needed(Style::discs).hero || needed(Style::discs).poster) return 8;
+        selection(candidates, Style::visualizer) != std::vector<std::string>{"steam:2", "steam:1"}) return 6;
+    if (imageFor(Style::visualizer, {false, true, true}) != Image::cover || imageFor(Style::visualizer, {true, true, false}) != Image::none ||
+        imageFor(Style::backgrounds, {false, true, true}) != Image::none || imageFor(Style::backgrounds, {true, false, false}) != Image::hero) return 7;
+    if (!needed(Style::backgrounds).hero || needed(Style::backgrounds).cover || needed(Style::backgrounds).music ||
+        needed(Style::visualizer).hero || !needed(Style::visualizer).cover || !needed(Style::visualizer).music) return 8;
 
     // Shuffle: every pass is a permutation, deterministic per seed, and never repeats back to back.
     for (size_t size = 2; size <= 9; ++size) {

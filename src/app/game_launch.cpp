@@ -44,6 +44,7 @@ void Launcher::enterDown(bool repeated) {
     if (psfiveDetailsShown()) { psfiveDetailsAccept(); return; } // The details under the row: their screenshot or game.
     if (psfiveActions()) { psfiveActivate(); return; } // "Graj" / "…" act at once, no hold.
     if (psfiveTopFocused()) { psfiveTopActivate(); return; } // The top bar acts immediately too.
+    if (glassyTopFocused() || glassyActionsFocused()) { glassyAccept(); return; } // Glassy toolbar and action buttons act immediately.
     // No games: nothing to hold for, so Enter presses the empty home's focused button at once (as Space does).
     if (emptyHomeActive()) { emptyHomeActivate(empty_focus_); return; }
     if (cards_.empty()) return;
@@ -75,7 +76,7 @@ void Launcher::cancelEnterHold() { enter_held_ = pad_enter_hold_ = settings_hold
 bool Launcher::acceptHoldsForMenu() const {
     if (glanceOpen() || companionOpen()) return false;
     if (pending_launch_ || emulationIntroActive() || menu_open_ || identifyOpen() || screen_ == ScreenMode::plugin_page || screen_ == ScreenMode::details || downloadsOpen() ||
-        cropOpen() || devicesOpen() || artworkOpen() || (categoryRailActive() && category_rail_focus_) || metroTabsFocused() || psfiveActions() || psfiveTopFocused() || psfiveDetailsShown() || flixRailFocused() || snitchProfileFocused() ||
+        cropOpen() || devicesOpen() || artworkOpen() || (categoryRailActive() && category_rail_focus_) || metroTabsFocused() || psfiveActions() || psfiveTopFocused() || psfiveDetailsShown() || glassyTopFocused() || glassyActionsFocused() || flixRailFocused() || snitchProfileFocused() ||
         (libraryControls() && (library_controls_.focus >= 0 || library_controls_.open() || library_controls_.action >= 0)) ||
         searchBackFocused() || cards_.empty() || selected_ >= cards_.size()) return false;
     const auto& game = cards_[selected_].game;
@@ -90,6 +91,7 @@ void Launcher::accept() {
     if (metroTabsFocused()) { launch(); return; } // Enter/A on the tabs: back to the page's tile.
     if (snitchProfileFocused()) { openProfile(); return; }
     if (psfiveAccept()) return; // PSfive: a game goes down to "Graj" / "…", a button acts.
+    if (glassyAccept()) return;
     // Only a plain pick of a game card; dialogs, panels, menus, tiles, the Store (always
     // details), the details screen and the Detailed view's buttons keep launch()'s handling.
     const bool details = settings_.accept_action == AppSettings::AcceptAction::details &&
@@ -167,7 +169,7 @@ void Launcher::launch() {
     if (active.kind == GameKind::screenshots) { openScreenshots(); return; }
     // XMB collection/console tiles open their column below instead of a separate screen.
     if (xmbActive() && selected_ < xmb_top_.size() && xmbColumn(active)) { xmbVertical(1); return; }
-    if (active.kind == GameKind::category && (flixActive() || shelfAllTile() || psfiveActive())) { openCategoryLibrary(active.source_id); return; }
+    if (active.kind == GameKind::category && (flixActive() || shelfAllTile() || psfiveActive() || glassyActive())) { openCategoryLibrary(active.source_id); return; }
     if (metroActivate()) return; // Metro: store/console shortcuts slide to their page, "Wszystkie" opens the library.
     if (active.kind == GameKind::category) return;
     if (active.kind == GameKind::platform) { openPlatform(active.platform); return; }

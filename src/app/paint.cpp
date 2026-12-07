@@ -149,6 +149,7 @@ void Launcher::paint(bool overlay) {
         context.preview_waiting = steamArtwork(game) && game.app_id && !preview_.find(game);
     }
     context.hint_white = settings_.hint_style == AppSettings::HintStyle::white;
+    context.qe_categories = settings_.qe_categories;
     context.stage_dim = settings_.stage_dim; // Scena's Przyciemnij tło (its background and its row in Opcje widoku).
     if (libraryTabsShown() || homeTabsShown()) {
         // The small LB/RB (PgUp/PgDn) caps beside the strip, as the bottom-right hints.
@@ -264,7 +265,7 @@ void Launcher::paint(bool overlay) {
     if (screen_ == ScreenMode::plugin_page) { arrangeStoreHub(); context.plugin_page = &plugin_page_; }
     if (plugin_drawer_active_) context.plugin_drawer = &plugin_page_;
     if (downloadsOpen()) context.downloads = &downloads_state_;
-    if (quick_open_ || quick_progress_ > 0.003f || snitchActive()) context.downloads_moving = downloadsMoving(); // The bar's Pobierania count.
+    if (quick_open_ || quick_progress_ > 0.003f || snitchActive() || glassyActive()) context.downloads_moving = downloadsMoving(); // The bar's Pobierania count.
     context.settings_save_failed = settings_save_failed_;
     context.secret_length = settings_secret_input_.size();
     if (editingSecret() && settings_rows_[settings_state_.row()].control == settings_ui::Control::text) {
@@ -335,6 +336,11 @@ void Launcher::paint(bool overlay) {
             modal.modal_scroll = psfive_modal_scroll_;
             modal.description = info ? info->description : std::wstring{};
             modal.platform = activePlatformName(game);
+            if (hasDisplayPlatform(game)) {
+                const auto origin = originalPlatformName(game);
+                if (!origin.empty() && origin != modal.platform)
+                    modal.facts.push_back({tr(L"Źródło"), origin});
+            }
             const auto session = sessionState(game);
             modal.status = session == SessionState::running ? std::wstring(tr(L"W grze")) :
                 session == SessionState::frozen ? std::wstring(tr(L"Wstrzymana")) :
@@ -739,6 +745,10 @@ void Launcher::paint(bool overlay) {
             context.snitch_charging = (power.BatteryFlag & 8) != 0;
         }
     }
+    if (glassyActive()) {
+        if (settings_.glassy_clock) clock_minute_ = drawer_clock::minute(local_time_());
+        fillGlassyContext(context);
+    }
     if (psfiveActive()) {
         context.psfive = true;
         context.psfive_action = psfiveActions() ? psfive_action_ : -1;
@@ -973,6 +983,12 @@ void Launcher::paint(bool overlay) {
         gameSwitcherContext(context); // Przełącz grę's list, when open.
         game_overlay_->renderer().paintOverlay(context);
         return;
+    }
+    context.trailer_fullscreen = trailer_fullscreen_;
+    context.trailer_fullscreen_loading = trailer_fullscreen_loading_audio_;
+    if (trailer_fullscreen_ && !cards_.empty()) {
+        const auto& game = cards_[screen_ == ScreenMode::details ? 0 : std::min(selected_, cards_.size() - 1)].game;
+        context.trailer_fullscreen_title = game.name;
     }
     inputHints(context);
     desktop_ui::View desktop_view; // Borrowed by the context until the frame is painted.

@@ -72,6 +72,12 @@ bool Launcher::homeKeyIsGuide() const {
 }
 
 bool Launcher::modalKey(WPARAM key, bool repeated) {
+    if (trailer_fullscreen_) {
+        if (key == VK_F11 || key == VK_F8) return false;
+        if (!repeated && (key == VK_ESCAPE || key == VK_BACK || key == 'T' || key == VK_RETURN || key == VK_SPACE))
+            closeTrailerFullscreen();
+        return true;
+    }
     if (key == VK_HOME && homeKeyIsGuide()) return false;
     switch (topModal()) {
     case Modal::none: return false;
@@ -219,6 +225,7 @@ void Launcher::openPowerMenu() {
     hud_menu_ = false;
     power_items_ = power_menu::items(power_actions_());
     if (gameOverlayOpen()) std::erase(power_items_, power_menu::Item::tv_mode); // Over a game: the window stays as it is.
+    if (gameOverlayOpen() || settingsOpen()) std::erase(power_items_, power_menu::Item::settings);
     power_menu_ = 0;
     power_confirm_.reset();
     audio_.context();
@@ -255,6 +262,7 @@ void Launcher::powerMenuAccept() {
     }
     closePowerMenu();
     if (item == power_menu::Item::cancel) return;
+    if (item == power_menu::Item::settings) { openSettings(); return; }
     // Same path as the window's close button: suspended games still ask first.
     if (item == power_menu::Item::exit) { quit_requested_ = true; PostMessageW(hwnd_, WM_CLOSE, 0, 0); return; }
     if (item == power_menu::Item::tv_mode) { setDesktopMode(!desktop_mode_); return; }
@@ -506,6 +514,13 @@ void Launcher::controllerInput(const PadReading& state) {
     const auto vertical = [&] {
         return (buttons & XINPUT_GAMEPAD_DPAD_UP) || state.y > 16000 ? -2 : (buttons & XINPUT_GAMEPAD_DPAD_DOWN) || state.y < -16000 ? 2 : 0;
     };
+    if (trailer_fullscreen_) {
+        pad_guide_.swallow(buttons & pad_guide); pad_start_.swallow(buttons & XINPUT_GAMEPAD_START);
+        if (pressed(XINPUT_GAMEPAD_B) || pressed(XINPUT_GAMEPAD_A) || pressed(XINPUT_GAMEPAD_BACK) ||
+            (pressed(XINPUT_GAMEPAD_RIGHT_THUMB) && !(buttons & XINPUT_GAMEPAD_LEFT_THUMB)))
+            closeTrailerFullscreen();
+        controller_buttons_ = buttons; controller_direction_ = 0; return;
+    }
     // Guide/PS and Start/Options: short press vs hold, above every screen but the exit prompt.
     if (bulkCoversOpen() || identifyOpen() || tour_.open || libraryDialogOpen() || keyboard_.open || companion_.picker.open || tarot_.open || whats_new_.open ||
         profile_.open || aurelia_ui_.open) { // The keyboard: Start = "Gotowe".
@@ -519,6 +534,10 @@ void Launcher::controllerInput(const PadReading& state) {
         else if (start == HoldGesture::Event::hold) { noteUserInput(); openAudioShortcut(); }
     }
     if (modalPad(state, buttons, now)) return;
+    if (pressed(XINPUT_GAMEPAD_RIGHT_THUMB) && !(buttons & XINPUT_GAMEPAD_LEFT_THUMB) && trailerFullscreenSupported()) {
+        if (trailerFullscreenReady()) { noteUserInput(); openTrailerFullscreen(); }
+        controller_buttons_ = buttons; controller_direction_ = 0; return;
+    }
     if (pressed(XINPUT_GAMEPAD_BACK) && tarotAvailable()) { // View / Select / Share: Tarot.
         noteUserInput(); openTarot(); controller_buttons_ = buttons; controller_direction_ = 0; return;
     }

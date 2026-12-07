@@ -71,16 +71,13 @@ bool Launcher::settingsExtraToggle(const Row& row) {
         settings_.trailer_sound = !settings_.trailer_sound;
         stopVideo();
         video_key_.clear();
+        tickGameMusic();
         settingsChanged(); audio_.context();
         return true;
     }
     if (row.id == Id::game_music) {
         settings_.game_music = !settings_.game_music;
         if (settings_.game_music) {
-            settings_.game_videos = false;
-            settings_.steam_trailers = false;
-            stopVideo();
-            video_key_.clear();
             audio_.suppressMusic(true);
             audio_.setGameMusicLevel(settings_.game_music_volume);
             if (runtime_started_ && !game_music_resolve_ && gameMusicYtDlpProgram().empty() && !ytdlp_busy_)
@@ -92,6 +89,7 @@ bool Launcher::settingsExtraToggle(const Row& row) {
             game_music_key_.clear();
             audio_.suppressMusic(false);
         }
+        tickGameMusic();
         settingsChanged(); audio_.context();
         return true;
     }
@@ -101,9 +99,21 @@ bool Launcher::settingsExtraToggle(const Row& row) {
         settingsChanged(); audio_.context();
         return true;
     }
-    if (row.id == Id::metro_light || row.id == Id::menu_dialog || row.id == Id::snitch_colour_icons) {
-        auto& flag = row.id == Id::metro_light ? settings_.metro_light : row.id == Id::snitch_colour_icons ? settings_.snitch_colour_icons : settings_.menu_dialog;
+    if (row.id == Id::metro_light || row.id == Id::menu_dialog || row.id == Id::snitch_colour_icons ||
+        row.id == Id::glassy_large_tiles || row.id == Id::glassy_title || row.id == Id::glassy_list_meta ||
+        row.id == Id::glassy_visualizer || row.id == Id::glassy_video || row.id == Id::glassy_clock ||
+        row.id == Id::qe_categories) {
+        auto& flag = row.id == Id::metro_light ? settings_.metro_light :
+                     row.id == Id::snitch_colour_icons ? settings_.snitch_colour_icons :
+                     row.id == Id::glassy_large_tiles ? settings_.glassy_large_tiles :
+                     row.id == Id::glassy_title ? settings_.glassy_title :
+                     row.id == Id::glassy_list_meta ? settings_.glassy_list_meta :
+                     row.id == Id::glassy_visualizer ? settings_.glassy_visualizer :
+                     row.id == Id::glassy_video ? settings_.glassy_video :
+                     row.id == Id::glassy_clock ? settings_.glassy_clock :
+                     row.id == Id::qe_categories ? settings_.qe_categories : settings_.menu_dialog;
         flag = !flag;
+        if (row.id == Id::glassy_video && !settings_.glassy_video && glassyActive()) stopVideo();
         settingsChanged(); audio_.context(); // Visual only.
         return true;
     }
@@ -144,6 +154,12 @@ bool Launcher::settingsExtraToggle(const Row& row) {
 bool Launcher::settingsExtraChoose(const Row& row) {
     if (emulationSettingsChoose(row)) return true; // Gry emulowane (emulation_library.cpp).
     if (gameModsSettingsChoose(row)) return true;  // Uruchamianie → Mody gier (game_mods.cpp).
+    if (row.id == Id::glassy_tint) {
+        settings_.glassy_tint = static_cast<AppSettings::GlassyTint>(std::clamp(settings_state_.choice, 0, 2));
+        settings_state_.editing = false;
+        settingsChanged();
+        return true;
+    }
     if (row.id == Id::boot_video_fill) {
         settings_.boot_video_fill = settings_state_.choice != 0;
         settings_state_.editing = false;

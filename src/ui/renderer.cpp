@@ -229,6 +229,8 @@ void Renderer::paint(const std::vector<GameCard>& cards, size_t selected, bool s
             drawGrid();
         } else if (context.snitch) {
             drawSnitch();
+        } else if (context.glassy) {
+            drawGlassy();
         } else if (context.flix && !scanning_ && !cards.empty()) {
             squircle_corner_ = compact_corner;
             drawFlix();
@@ -259,9 +261,9 @@ void Renderer::paint(const std::vector<GameCard>& cards, size_t selected, bool s
             beginScreenForeground();
             if (!context.xmb) drawHero(); // XMB labels sit next to the tiles instead.
             drawQuickShade();
+            const float rail_clip_x = context.category_rail ? category_rail::Layout{viewport_.width, viewport_.height}.contentClip() : 0.0f;
             if (context.category_rail)
-                target_->PushAxisAlignedClip(D2D1::RectF(category_rail::Layout{viewport_.width, viewport_.height}.contentClip(),
-                    0, viewport_.width, viewport_.height), D2D1_ANTIALIAS_MODE_PER_PRIMITIVE);
+                target_->PushAxisAlignedClip(D2D1::RectF(rail_clip_x, 0, viewport_.width, viewport_.height), D2D1_ANTIALIAS_MODE_PER_PRIMITIVE);
             if (scanning_ || cards.empty()) drawEmptyState();
             else if (context.xmb) drawXmb();
             else {
@@ -271,7 +273,11 @@ void Renderer::paint(const std::vector<GameCard>& cards, size_t selected, bool s
                     brush(color(0.008f, 0.012f, 0.016f, focus * 0.82f));
                     target_->FillRectangle(D2D1::RectF(0, 0, viewport_.width, viewport_.height), solid_.Get());
                 }
+                const bool release_clip = context.category_rail && cards[selected_].x >= rail_clip_x - 1.0f;
+                if (release_clip) target_->PopAxisAlignedClip();
                 drawCard(cards[selected_], selected_);
+                if (release_clip)
+                    target_->PushAxisAlignedClip(D2D1::RectF(rail_clip_x, 0, viewport_.width, viewport_.height), D2D1_ANTIALIAS_MODE_PER_PRIMITIVE);
             }
             if (context.category_rail) target_->PopAxisAlignedClip();
             squircle_corner_ = full_corner;
@@ -338,6 +344,7 @@ void Renderer::paint(const std::vector<GameCard>& cards, size_t selected, bool s
                                    context.screen == ScreenMode::companion || gridScreen(context.screen) ||
                                    (context.screen == ScreenMode::plugin_page && !context.store_tabs.empty());
             if (!wallpaper && context.screen_transition < 0.999f) drawScreenTransition(context.screen_transition);
+            drawTrailerFullscreen();
             drawNotification();
             drawVolumeIndicator();
             drawExitPrompt();

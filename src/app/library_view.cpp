@@ -6,6 +6,7 @@
 #include "../ui/grid_layout.hpp"
 #include "../ui/category_rail.hpp"
 #include "../ui/psfive_layout.hpp"
+#include "../ui/glassy_layout.hpp"
 #include "../ui/snitch_layout.hpp"
 
 namespace {
@@ -72,7 +73,7 @@ std::vector<Launcher::LibraryTab> Launcher::libraryTabs() const {
         if (const auto* stores = shelf("pc-platforms")) for (const auto& tile : stores->games) {
             if (tile.kind != GameKind::pc_platform) continue;
             const auto games = static_cast<size_t>(std::count_if(public_library_.begin(), public_library_.end(),
-                [&](const Game& game) { return platformSource(game.source) == tile.source && game.kind != GameKind::nonsteam && isGame(game); }));
+                [&](const Game& game) { return effectivePcSource(game) == tile.source; }));
             if (games || tile.source == *pc_source_) tabs.push_back({sourceSlug(tile.source), tile.name, games});
         }
         return tabs;
@@ -186,7 +187,7 @@ settings_ui::Rect Launcher::libraryButton(int index) const {
     return library_presentation::Layout{view.width, view.height, libraryView() == library_view::View::stage}.action(index);
 }
 int Launcher::libraryColumns() const { return library_layout::columns(libraryView(), renderer_.viewport().width, libraryPresentation()); }
-bool Launcher::menuBeside() const { return xmbActive() || flixActive() || metroActive() || psfiveActive() || snitchActive() || libraryList() || libraryCarousel(); }
+bool Launcher::menuBeside() const { return xmbActive() || flixActive() || metroActive() || psfiveActive() || snitchActive() || glassyActive() || libraryList() || libraryCarousel(); }
 std::optional<settings_ui::Rect> Launcher::libraryMenuAnchor() const {
     if (screen_ == ScreenMode::details) {
         const auto view = renderer_.viewport();
@@ -195,11 +196,12 @@ std::optional<settings_ui::Rect> Launcher::libraryMenuAnchor() const {
     if (!library_menu_from_action_) return std::nullopt;
     const auto view = renderer_.viewport();
     if (psfiveActive()) return psfive_layout::action(1, view.height, psfiveScale(), 0, psfiveRaise()); // "…" under the row.
+    if (glassyActive()) return glassy_layout::actionRect(glassy_layout::action_more, view.width, view.height, selected_ < cards_.size() && isGame(cards_[selected_].game));
     if (!libraryActions()) return std::nullopt;
     return library_presentation::Layout{view.width, view.height, libraryView() == library_view::View::stage}.action(1);
 }
 bool Launcher::libraryTypeAhead() const {
-    return screen_ == ScreenMode::library && !library_controls_.open() && !menu_open_ && !friends_open_ && !pending_launch_ &&
+    return screen_ == ScreenMode::library && !settings_.qe_categories && !library_controls_.open() && !menu_open_ && !friends_open_ && !pending_launch_ &&
            !quick_open_ && !category_menu_open_ && !customEditorOpen() && !gogInstallOpen() && !power_menu_ && !exit_prompt_;
 }
 void Launcher::initializeLibraryPreferences() {

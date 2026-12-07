@@ -304,8 +304,7 @@ void Renderer::drawDesktopListRow(const Layout& layout, const View& view, size_t
     if (width > 680) {
         std::wstring platform = activePlatformName(game);
         if (platform.empty() && !game.version_group.empty()) platform = tr(L"Kilka wersji");
-        auto mark = game.platform.empty() ? std::string_view{} : brand_icons::consoleKey(game.platform);
-        if (mark.empty()) mark = brand_icons::sourceKey(game.source);
+        const auto mark = brand_icons::gameKey(game);
         const float w = 150;
         const float left = right - w;
         float text_left = left;
@@ -484,10 +483,9 @@ void Renderer::drawDesktopPoster(const Layout& layout, const View& view, size_t 
         desktopGlyph(fileNotChosen(game) ? glyph::folder_open : localFileGame(game.source) ? glyph::remove : glyph::download, cx, cy, 11, gray(0.92f, alpha));
     }
     // The store's or console's mark, top right (Ustawienia → Okno desktopowe); the check box is top left.
-    if (view.platform_badges && isGame(game)) {
-        auto mark = game.platform.empty() ? std::string_view{} : brand_icons::consoleKey(game.platform);
-        if (mark.empty()) mark = brand_icons::sourceKey(game.source);
-        if (!mark.empty() && rect.right - rect.left > 80) {
+    if (view.platform_badges && isGame(game) && rect.right - rect.left > 80) {
+        const auto mark = brand_icons::gameKey(game);
+        if (!mark.empty()) {
             const Rect chip{rect.right - 34, rect.top + 9, rect.right - 9, rect.top + 34};
             desktopFill({chip.left, chip.top + 1.5f, chip.right, chip.bottom + 1.5f}, 8, gray(0, 0.28f * alpha));
             desktopFill(chip, 8, rgb(0.05f, 0.06f, 0.08f, 0.58f * alpha));
@@ -501,6 +499,18 @@ void Renderer::drawDesktopPoster(const Layout& layout, const View& view, size_t 
             }
             desktopStroke(chip, 8, gray(1, 0.22f * alpha));
             desktopBrand(mark, (chip.left + chip.right) * 0.5f, (chip.top + chip.bottom) * 0.5f, 14, gray(0.97f, alpha));
+        } else if (const auto console = effectiveConsolePlatform(game); !console.empty()) {
+            std::wstring label = console == L"Game Boy Advance" ? L"GBA" :
+                                 console == L"Game Boy Color" ? L"GBC" :
+                                 console == L"Game Boy" ? L"GB" :
+                                 console == L"Master System" ? L"SMS" :
+                                 console == L"Mega Drive" ? L"MD" : console;
+            const float chip_w = std::clamp(textAdvance(label, desktop_label_font_.Get()) + 14.0f, 28.0f, std::min(76.0f, (rect.right - rect.left) * 0.55f));
+            const Rect chip{rect.right - 9 - chip_w, rect.top + 9, rect.right - 9, rect.top + 32};
+            desktopFill({chip.left, chip.top + 1.5f, chip.right, chip.bottom + 1.5f}, 8, gray(0, 0.28f * alpha));
+            desktopFill(chip, 8, rgb(0.05f, 0.06f, 0.08f, 0.62f * alpha));
+            desktopStroke(chip, 8, gray(1, 0.22f * alpha));
+            textLine(label, chip.left + 6, (chip.top + chip.bottom) * 0.5f, chip_w - 12, desktop_label_font_.Get(), gray(0.96f, alpha), DWRITE_TEXT_ALIGNMENT_CENTER);
         }
     }
     // On hover: the check box for marking several (playing is the pane's button or a double click).

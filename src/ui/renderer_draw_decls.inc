@@ -155,6 +155,7 @@ private:
     static constexpr float hero_settle_detail = 0.34f;  // About 0.2 s of detail_ (1.7 per second).
     static constexpr float cinematic_fade_seconds = 0.35f;
     void drawBackgroundGrid(float art);
+    void drawTrailerFullscreen();
     void drawLaunchAnimation();
     void drawHero();
     void drawCard(const GameCard& card, size_t index);
@@ -524,7 +525,7 @@ private:
         const void* logo = nullptr;
         const void* target = nullptr;
         bool installed = false, frozen = false;
-        std::wstring description;
+        std::wstring description, platform;
         float aspect = 0, depth = 0;
         Microsoft::WRL::ComPtr<ID2D1Bitmap> front, back, spine;
         Microsoft::WRL::ComPtr<ID2D1Bitmap1> front1, back1, spine1; // Copies Direct3D samples.
@@ -568,6 +569,7 @@ private:
     // so the start does not jump darker once the row appears.
     void drawPsfiveBackdrop(float opened);
     void drawSnitch();
+    void drawGlassy();
     void drawPsfiveTopBar();
     void drawPsfiveMoreMenu();
     void drawPsfiveLabel(const GameCard& card, const GameCard& placed); // placed: where the tile is drawn (the hub moves it).

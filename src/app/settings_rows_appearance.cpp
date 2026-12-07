@@ -131,6 +131,30 @@ void Launcher::settingsAppearanceRows() {
         if (settings_.home_layout == HomeLayout::snitch)
             add({Id::snitch_colour_icons, Control::toggle, tr(L"Kolorowe ikony"),
                 tr(L"Kilka ikon dolnego paska w kolorach, jak w prawdziwym Switchu: szukaj, biblioteka, sklep i kontrolery."), {}, settings_.snitch_colour_icons});
+        if (settings_.home_layout == HomeLayout::glassy) {
+            add({Id::glassy_dim, Control::slider, tr(L"Przyciemnienie tła"),
+                tr(L"Ciemniejszy obraz tła zaznaczonej gry. 0%: tak jak dotąd."), percent(settings_.glassy_dim), false,
+                std::clamp(settings_.glassy_dim, 0.0f, 1.0f)});
+            choiceRow(Id::glassy_tint, tr(L"Odcień paneli"),
+                      tr(L"Ciemne przydymione szkło, neutralne szkło albo delikatny odcień dominującego koloru okładki."),
+                      glassy_tints, static_cast<int>(settings_.glassy_tint));
+            add({Id::glassy_large_tiles, Control::toggle, tr(L"Duże kafle"),
+                tr(L"Dwukrotnie większe okładki na lewej liście gier i tytuły zawijane do dwóch linii."),
+                {}, settings_.glassy_large_tiles});
+            add({Id::glassy_title, Control::toggle, tr(L"Tytuł pod okładką"),
+                tr(L"Wyświetla nazwę gry pod okładką w środkowej karcie."),
+                {}, settings_.glassy_title});
+            add({Id::glassy_list_meta, Control::toggle, tr(L"Platforma i rok na liście"),
+                tr(L"Pokazuje platformę i rok wydania pod tytułem każdej gry na lewej liście."),
+                {}, settings_.glassy_list_meta});
+            add({Id::glassy_visualizer, Control::toggle, tr(L"Visualizer muzyki"),
+                tr(L"Subtelne słupki widma u dołu górnej prawej karty, reagujące na muzykę w tle zaznaczonej gry."),
+                {}, settings_.glassy_visualizer});
+            add({Id::glassy_video, Control::toggle, tr(L"Zwiastuny w karcie logo"),
+                tr(L"Odtwarza zwiastun lub wideo gry wewnątrz górnej prawej karty zamiast w tle ekranu, gdy filmy z gier są włączone."),
+                {}, settings_.glassy_video});
+            add({Id::glassy_clock, Control::toggle, tr(L"Zegar"), L"", {}, settings_.glassy_clock});
+        }
         if (settings_.home_layout == HomeLayout::psfive) {
             const int size = std::clamp(static_cast<int>(settings_.psfive_size), 0, 2);
             add({Id::psfive_size, Control::slider, tr(L"Rozmiar kafelków PSfive"),
@@ -175,7 +199,8 @@ void Launcher::settingsAppearanceRows() {
     if (settings_state_.at(Page::screensaver)) {
         add({Id::screensaver, Control::toggle, tr(L"Wygaszacz ekranu"),
             tr(L"Grafiki gier zapisane na dysku, gdy launcher jest bezczynny."), {}, settings_.screensaver});
-        choiceRow(Id::screensaver_style, tr(L"Styl"), tr(L"Tła gier wymagają grafik tła, pudełka i płyty okładek."),
+        choiceRow(Id::screensaver_style, tr(L"Styl"),
+                  tr(L"Tła gier wymagają grafik tła. Visualizer muzyki odtwarza wyłącznie zapisaną w pamięci podręcznej muzykę z gier (wymaga włączenia pobierania muzyki z gier w ustawieniach dźwięku)."),
                   screensaver_styles, static_cast<int>(settings_.screensaver_style));
         Row delay{Id::screensaver_minutes, Control::choice, tr(L"Po czasie"), tr(L"Bez klawiatury, myszy i kontrolera.")};
         for (const int minutes : screensaver::minute_choices) {
@@ -252,7 +277,7 @@ void Launcher::settingsAppearanceRows() {
                 tr(L"Otwiera „Dostosuj wygląd” z podglądem na żywo w trybie TV."),
                 tr(L"Otwórz w trybie TV")});
         } else {
-            Row layout{Id::home_layout, Control::layout, tr(L"Układ trybu TV"), tr(L"Półki, XMB, Flix, Metro, PSfive lub snitch.")};
+            Row layout{Id::home_layout, Control::layout, tr(L"Układ trybu TV"), tr(L"Półki, XMB, Flix, Metro, PSfive, snitch lub Glassy.")};
             layout.choice = std::clamp(static_cast<int>(settings_.home_layout), 0, static_cast<int>(home_layouts.size()) - 1);
             layout.value = tr(home_layouts[layout.choice]);
             add(std::move(layout));
@@ -267,6 +292,9 @@ void Launcher::settingsAppearanceRows() {
         add({Id::handheld_mode, Control::toggle, tr(L"Tryb handhelda"),
             tr(L"Powiększa tekst, okładki i przyciski o 25% na małych ekranach."),
             {}, settings_.handheld_mode});
+        add({Id::qe_categories, Control::toggle, tr(L"Q / E zamiast PgUp / PgDn"),
+            tr(L"Przełączanie kategorii i zakładek klawiszami Q i E zamiast PgUp/PgDn. Wyłącza szybkie wyszukiwanie z klawiatury w bibliotece."),
+            {}, settings_.qe_categories});
         {
             // Off, or on with the symbols of a pad family (automatically: the last used pad's).
             Row hints{Id::input_hints, Control::choice, tr(L"Podpowiedzi przycisków"),
@@ -312,7 +340,7 @@ void Launcher::settingsAppearanceRows() {
     }
     // The console layouts are Tryb TV; the desktop window is the other mode (src/app/desktop*.cpp).
     section(tr(L"Tryb TV"));
-    Row layout{Id::home_layout, Control::layout, tr(L"Układ trybu TV"), tr(L"Półki, XMB, Flix, Metro, PSfive lub snitch.")};
+    Row layout{Id::home_layout, Control::layout, tr(L"Układ trybu TV"), tr(L"Półki, XMB, Flix, Metro, PSfive, snitch lub Glassy.")};
     layout.choice = std::clamp(static_cast<int>(settings_.home_layout), 0, static_cast<int>(home_layouts.size()) - 1);
     layout.value = tr(home_layouts[layout.choice]);
     const auto layout_name = layout.value;
@@ -324,7 +352,8 @@ void Launcher::settingsAppearanceRows() {
                                  settings_.home_layout == HomeLayout::flix ? trKey(L"Rozmiar kafelków, kafelek „Wszystkie”, pasek kategorii i boczny.") :
                                  settings_.home_layout == HomeLayout::metro ? trKey(L"Efekt 3D stron obok bieżącej.") :
                                  settings_.home_layout == HomeLayout::psfive ? trKey(L"Rozmiar kafelków i zegar.") :
-                                 settings_.home_layout == HomeLayout::snitch ? trKey(L"Kolorowe ikony dolnego paska.") : nullptr;
+                                 settings_.home_layout == HomeLayout::snitch ? trKey(L"Kolorowe ikony dolnego paska.") :
+                                 settings_.home_layout == HomeLayout::glassy ? trKey(L"Przyciemnienie tła, odcień szkła, duże kafle i visualizer.") : nullptr;
         if (options) pageRow(Page::layout_options, tr(L"Opcje układu"), tr(options), layout_name);
     }
     add({Id::launch_tv_mode, Control::toggle, tr(L"Uruchamiaj w trybie TV"),
@@ -333,6 +362,9 @@ void Launcher::settingsAppearanceRows() {
     add({Id::handheld_mode, Control::toggle, tr(L"Tryb handhelda"),
         tr(L"Powiększa tekst, okładki i przyciski o 25% na małych ekranach."),
         {}, settings_.handheld_mode});
+    add({Id::qe_categories, Control::toggle, tr(L"Q / E zamiast PgUp / PgDn"),
+        tr(L"Przełączanie kategorii i zakładek klawiszami Q i E zamiast PgUp/PgDn. Wyłącza szybkie wyszukiwanie z klawiatury w bibliotece."),
+        {}, settings_.qe_categories});
     add({Id::details_media, Control::toggle, tr(L"Zrzuty ekranu i podobne gry w szczegółach"),
             tr(L"Sekcja ze zrzutami i podobnymi grami pod szczegółami gry."),
             {}, settings_.details_media});

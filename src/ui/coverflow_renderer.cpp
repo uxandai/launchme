@@ -132,12 +132,12 @@ ID2D1Bitmap* Renderer::artGlow(Cover& image) {
     if (!image.bitmap) return nullptr;
     if (image.glow && image.glow_source == image.bitmap) return image.glow.Get();
     image.glow.Reset(); image.glow_source.Reset();
-    const auto size = image.bitmap->GetSize();
+    const auto size = image.bitmap->GetPixelSize();
     if (size.width < 1 || size.height < 1) return nullptr;
-    constexpr float inner_max = 128.0f, pad = 64.0f;
-    const float scale = inner_max / std::max(size.width, size.height);
-    const float iw = std::max(16.0f, std::round(size.width * scale));
-    const float ih = std::max(16.0f, std::round(size.height * scale));
+    constexpr float inner_max = 128.0f, pad = 76.0f;
+    const float scale = inner_max / static_cast<float>(std::max(size.width, size.height));
+    const float iw = std::max(16.0f, std::round(static_cast<float>(size.width) * scale));
+    const float ih = std::max(16.0f, std::round(static_cast<float>(size.height) * scale));
     const float tw = iw + 2 * pad, th = ih + 2 * pad;
     const auto px = D2D1::SizeU(static_cast<UINT32>(tw), static_cast<UINT32>(th));
     Microsoft::WRL::ComPtr<ID2D1BitmapRenderTarget> src_rt, out_rt;
@@ -164,13 +164,13 @@ ID2D1Bitmap* Renderer::artGlow(Cover& image) {
     blur->SetValue(D2D1_GAUSSIANBLUR_PROP_BORDER_MODE, D2D1_BORDER_MODE_SOFT);
     out_rt->BeginDraw();
     out_rt->Clear(D2D1::ColorF(0, 0, 0, 0));
-    // Wide optical bloom + closer edge radiance: smooth falloff with rich edge colours.
-    blur->SetValue(D2D1_GAUSSIANBLUR_PROP_STANDARD_DEVIATION, 21.0f);
+    // Wide optical bloom + closer edge radiance: 4-sigma padding guarantees zero box edge on bright backdrops.
+    blur->SetValue(D2D1_GAUSSIANBLUR_PROP_STANDARD_DEVIATION, 18.5f);
     out_ctx->PushLayer(D2D1::LayerParameters1(D2D1::InfiniteRect(), nullptr, D2D1_ANTIALIAS_MODE_PER_PRIMITIVE,
         D2D1::IdentityMatrix(), 0.78f), nullptr);
     out_ctx->DrawImage(blur.Get());
     out_ctx->PopLayer();
-    blur->SetValue(D2D1_GAUSSIANBLUR_PROP_STANDARD_DEVIATION, 8.5f);
+    blur->SetValue(D2D1_GAUSSIANBLUR_PROP_STANDARD_DEVIATION, 7.5f);
     out_ctx->PushLayer(D2D1::LayerParameters1(D2D1::InfiniteRect(), nullptr, D2D1_ANTIALIAS_MODE_PER_PRIMITIVE,
         D2D1::IdentityMatrix(), 0.56f), nullptr);
     out_ctx->DrawImage(blur.Get());

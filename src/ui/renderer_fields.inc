@@ -45,9 +45,7 @@
     void drawScreensaver(const screensaver::View& view);
     void drawSaverGlow(D2D1_COLOR_F ink, float cx, float cy, float radius, float alpha);
     void drawSaverHero(const screensaver::View::Item& item, float alpha);
-    void drawSaverBox(const screensaver::View::Item& item, float alpha);
-    void drawSaverFlatBox(const screensaver::View::Item& item, float alpha);
-    void drawSaverDisc(const screensaver::View::Item& item, float alpha);
+    void drawSaverVisualizer(const screensaver::View::Item& item, float alpha, const screensaver::View& view);
     void drawSaverTitle(const std::wstring& title, float alpha);
     bool createSaverResources();
 

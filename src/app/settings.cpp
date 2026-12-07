@@ -245,6 +245,7 @@ void Launcher::settingsSetLevel(float level) {
     }
     case Id::glass: settings_.glass = std::round(level * 20) / 20.0f; settingsChanged(); return; // Visual only.
     case Id::psfive_dim: settings_.psfive_dim = std::round(level * 20) / 20.0f; settingsChanged(); return;
+    case Id::glassy_dim: settings_.glassy_dim = std::round(level * 20) / 20.0f; settingsChanged(); return;
     case Id::music: settings_.music_volume = std::round(level * 40) / 100.0f; break;
     case Id::ui_volume: { // Głośność interfejsu, in fives: each new level is heard.
         const int volume = static_cast<int>(std::round(level * 20)) * 5;
@@ -271,6 +272,7 @@ void Launcher::settingsSetLevel(float level) {
             audio_.duckMusic(audible);
             audio_.muteUiForVideo(audible);
         }
+        tickGameMusic();
         settingsChanged();
         return;
     }
@@ -359,7 +361,7 @@ void Launcher::settingsAdjust(int amount) {
         const int steps = sizeSteps(row.id);
         const float range = steps ? steps - 1.0f : row.id == Id::music ? 40.0f : row.id == Id::opacity ? 98.0f : row.id == Id::ui_volume ? 20.0f :
                             row.id == Id::system_volume ? 50.0f :
-                            row.id == Id::glow_level || row.id == Id::background_grid || row.id == Id::glass || row.id == Id::psfive_dim || row.id == Id::trailer_volume || row.id == Id::game_music_volume ? 20.0f : 69.0f;
+                            row.id == Id::glow_level || row.id == Id::background_grid || row.id == Id::glass || row.id == Id::psfive_dim || row.id == Id::glassy_dim || row.id == Id::trailer_volume || row.id == Id::game_music_volume ? 20.0f : 69.0f;
         settingsSetLevel(row.level + amount / range);
     } else if (amount < 0) settings_state_.options = false;
     else if (!settings_rows_.empty() && (settings_rows_[settings_state_.row()].control == Control::platform ||
@@ -874,7 +876,8 @@ void Launcher::setHomeLayout(int option) {
     if (settings_.home_layout == layout) return;
     // The console rows keep twelve games: rebuild Recent when entering or leaving them.
     const bool recent_count = layout == AppSettings::HomeLayout::psfive || settings_.home_layout == AppSettings::HomeLayout::psfive ||
-                              layout == AppSettings::HomeLayout::snitch || settings_.home_layout == AppSettings::HomeLayout::snitch;
+                              layout == AppSettings::HomeLayout::snitch || settings_.home_layout == AppSettings::HomeLayout::snitch ||
+                              layout == AppSettings::HomeLayout::glassy || settings_.home_layout == AppSettings::HomeLayout::glassy;
     settings_.home_layout = layout;
     category_rail_focus_ = false;
     closeCategoryMenu(); category_menu_progress_ = 0;
@@ -882,6 +885,7 @@ void Launcher::setHomeLayout(int option) {
     flix_row_ = 0;
     metro_page_ = 0; metro_scroll_ = metro_tab_ = 0; metro_tabs_ = false;
     psfive_action_ = psfive_top_ = psfive_details_ = -1;
+    glassy_top_ = glassy_action_ = -1; glassy_scroll_ = 0; glassy_desc_scroll_ = 0;
     closeQuick(); quick_progress_ = 0; quick_circle_valid_ = false;
     // Metro pages keep a tile per category; positions from a row layout mean nothing there.
     if (layout == AppSettings::HomeLayout::metro) for (auto& category : categories_) category.selected = 0;

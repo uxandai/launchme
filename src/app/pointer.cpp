@@ -8,6 +8,7 @@
 #include "../ui/game_details_layout.hpp"
 #include "../ui/grid_layout.hpp"
 #include "../ui/psfive_layout.hpp"
+#include "../ui/glassy_layout.hpp"
 #include "../ui/snitch_layout.hpp"
 #include "../ui/quick_menu.hpp"
 #include "../ui/tour_view.hpp"
@@ -22,6 +23,7 @@ bool Launcher::gridBackHit(float x, float y) const {
 
 void Launcher::click(float mouse_x, float mouse_y, bool double_click) {
     if (launchAnimationActive() || emulationIntroActive()) return;
+    if (trailer_fullscreen_) { if (!double_click) closeTrailerFullscreen(); return; }
     // A TV screen inside the desktop window: its window buttons stay above every layer.
     if (!double_click && windowStripClick(mouse_x, mouse_y)) return;
     if (desktopEmbedded()) {
@@ -210,6 +212,7 @@ void Launcher::click(float mouse_x, float mouse_y, bool double_click) {
     if (!menu_open_ && libraryClick(x, y, double_click)) return;
     if (achievementsOpen()) { if (!double_click) achievementsClick(x, y); return; }
     if (psfiveClick(x, y, double_click)) return; // PSfive "Graj" / "…".
+    if (glassyClick(x, y, double_click)) return;
     if (!menu_open_ && !library_controls_.open() && screen_ != ScreenMode::details && library_view::metadata(libraryPresentation()) &&
         !ratingUrl().empty() && renderer_.ratingLink().contains(x, y)) { if (!double_click) openRatingSource(); return; }
     if (screen_ == ScreenMode::details && !menu_open_) {
@@ -521,6 +524,20 @@ bool Launcher::hoverButton(float mouse_x, float mouse_y) const {
     if (psfiveActive() && !menu_open_ && (psfive_details_hover_section_ >= 0 || (psfiveDetailsShown() && (psfive_shot_view_ || psfive_text_view_ || psfive_card_modal_)) ||
         (psfiveButtons() && psfive_layout::hitAction(x, y, view.height, psfiveScale(), psfiveRaise()) >= 0) ||
         (psfive_corner_ < 0.5f && psfive_layout::hitTop(x, y, view.width, settings_.psfive_clock) >= 0) || renderer_.psfiveTabAt(x, y) >= 0)) return true;
+    if (glassyActive() && !menu_open_) {
+        const bool real_game = selected_ < cards_.size() && isGame(cards_[selected_].game);
+        const bool glance_chip = settings_.glance && settings_.home_tiles == AppSettings::HomeTiles::layout;
+        const bool comp_chip = settings_.companion && settings_.home_tiles == AppSettings::HomeTiles::layout;
+        const bool has_clock_pill = settings_.glassy_clock || settings_.glassy_visualizer;
+        if (glassy_layout::hitTop(x, y, view.width, view.height, has_clock_pill) >= 0 ||
+            glassy_layout::hitRow(x, y, cards_.size(), glassy_scroll_, view.width, view.height, settings_.glassy_large_tiles) >= 0 ||
+            (!cards_.empty() && glassy_layout::hitAction(x, y, view.width, view.height, real_game) >= 0) ||
+            (categories_.size() > 1 && (glassy_layout::categoryPrev(view.width, view.height).contains(x, y) ||
+                                        glassy_layout::categoryNext(view.width, view.height).contains(x, y))) ||
+            glassy_layout::widgetChip(glassy_layout::chip_glance, view.width, view.height, glance_chip, comp_chip).contains(x, y) ||
+            glassy_layout::widgetChip(glassy_layout::chip_companion, view.width, view.height, glance_chip, comp_chip).contains(x, y))
+            return true;
+    }
     for (size_t i = 0; i < cards_.size(); ++i) if (cardHit(i, x, y)) return true;
     if (library_view::metadata(libraryPresentation()) && !ratingUrl().empty() && renderer_.ratingLink().contains(x, y)) return true;
     return false;
@@ -656,6 +673,7 @@ void Launcher::mouseMove(float mouse_x, float mouse_y) {
         return;
     }
     psfiveHover(mouse_x / renderer_.viewport().scale, mouse_y / renderer_.viewport().scale);
+    glassyHover(mouse_x / renderer_.viewport().scale, mouse_y / renderer_.viewport().scale);
     {
         const auto view = renderer_.viewport();
         const float vx = mouse_x / view.scale, vy = mouse_y / view.scale;
@@ -763,10 +781,12 @@ void Launcher::mouseLeave() {
     if (companion_.hover || companion_.chat.hover != companion_ui::no_hit) { companion_.hover = false; companion_.chat.hover = companion_ui::no_hit; InvalidateRect(hwnd_, nullptr, FALSE); }
     psfive_more_hover_ = false;
     if (psfive_top_hover_ || psfive_details_hover_section_ >= 0 || detail_hover_ != -3 ||
+        glassy_top_hover_ >= 0 || glassy_action_hover_ >= 0 || glassy_row_hover_ >= 0 || glassy_chip_hover_ >= 0 ||
         artwork_hover_cell_ >= 0 || crop_hover_ != -2 || downloads_hover_ != -2 || custom_editor_hover_.has_value() ||
         achievements_.hover_back || achievements_.hover_filter >= 0 || achievements_.hover_row >= 0) {
         psfive_top_hover_ = false;
         psfive_details_hover_section_ = psfive_details_hover_index_ = -1;
+        glassy_top_hover_ = glassy_action_hover_ = glassy_row_hover_ = glassy_chip_hover_ = -1;
         detail_hover_ = -3;
         artwork_hover_cell_ = -1;
         crop_hover_ = -2;

@@ -18,12 +18,12 @@ namespace screensaver {
 using Style = AppSettings::ScreensaverStyle;
 
 inline constexpr std::array<int, 4> minute_choices{1, 3, 5, 10};
-inline constexpr float item_seconds = 9.0f;   // Each game stays this long, its fade-in included.
-inline constexpr float fade_seconds = 1.2f;   // Crossfade between two games.
-inline constexpr float intro_seconds = 0.8f;  // The launcher screen dims into the screensaver.
-inline constexpr float spin_seconds = 6.0f;   // One turn of a disc.
-inline constexpr float wake_distance = 8.0f;  // Mouse travel (pixels) that ends it.
-inline constexpr int stick_threshold = 12000; // Stick deflection that ends it.
+inline constexpr float item_seconds = 9.0f;            // Backgrounds: each game stays this long, its fade-in included.
+inline constexpr float visualizer_item_seconds = 45.0f; // Music visualizer: let each cached soundtrack breathe.
+inline constexpr float fade_seconds = 1.2f;             // Crossfade between two games.
+inline constexpr float intro_seconds = 0.8f;            // The launcher screen dims into the screensaver.
+inline constexpr float wake_distance = 8.0f;            // Mouse travel (pixels) that ends it.
+inline constexpr int stick_threshold = 12000;           // Stick deflection that ends it.
 
 inline int normalizedMinutes(int minutes) {
     return std::find(minute_choices.begin(), minute_choices.end(), minutes) != minute_choices.end() ? minutes : 1;
@@ -47,24 +47,22 @@ inline bool shouldStart(const Conditions& conditions) {
 
 // --- Artwork ------------------------------------------------------------------
 
-// Which images of a game are cached on disk.
-struct Artwork { bool hero = false, poster = false, cover = false; };
-enum class Image { none, hero, poster, cover };
+// Which assets of a game are cached on disk.
+struct Artwork { bool hero = false, cover = false, music = false; };
+enum class Image { none, hero, cover };
 
-// The image a style shows for a game: backgrounds need a hero, boxes a vertical poster
-// (a square cover as fallback), discs a cover.
+// The image a style shows for a game: backgrounds need a hero; the music visualizer needs a cached cover and cached track.
 inline Image imageFor(Style style, Artwork art) {
     switch (style) {
     case Style::backgrounds: return art.hero ? Image::hero : Image::none;
-    case Style::boxes: return art.poster ? Image::poster : art.cover ? Image::cover : Image::none;
-    case Style::discs: return art.cover ? Image::cover : Image::none;
+    case Style::visualizer: return (art.cover && art.music) ? Image::cover : Image::none;
     }
     return Image::none;
 }
 
 // The files a style may read, so the disk scan probes nothing else.
 inline Artwork needed(Style style) {
-    return {style == Style::backgrounds, style == Style::boxes, style != Style::backgrounds};
+    return {style == Style::backgrounds, style == Style::visualizer, style == Style::visualizer};
 }
 
 struct Candidate { std::string key; Artwork art; };
@@ -85,12 +83,17 @@ inline std::vector<std::string> selection(const std::vector<Candidate>& candidat
 // so no game follows itself unless it is the only one.
 class Playlist {
 public:
-    void reset(std::vector<std::string> keys, uint32_t seed) {
+    void reset(std::vector<std::string> keys, uint32_t seed, const std::string& first_key = {}) {
         keys_ = std::move(keys);
         deck_.clear();
         position_ = 0;
         last_.clear();
         state_ = seed ? seed : 0x9E3779B9u;
+        if (!first_key.empty() && std::find(keys_.begin(), keys_.end(), first_key) != keys_.end()) {
+            shuffle();
+            const auto it = std::find(deck_.begin(), deck_.end(), first_key);
+            if (it != deck_.end() && it != deck_.begin()) std::iter_swap(deck_.begin(), it);
+        }
     }
     size_t size() const { return keys_.size(); }
     bool empty() const { return keys_.empty(); }
@@ -139,12 +142,13 @@ struct View {
     float opacity = 1;  // < 1 while the launcher screen dims into the screensaver.
     float time = 0;     // Seconds since it started: glow drift.
     bool empty = false; // No game qualifies: a dim screen with a slow accent glow.
+    std::array<float, 20> spectrum{}; // Visualizer: smoothed live spectrum of the cached soundtrack.
     struct Item {
         int slot = -1;      // Renderer image slot; -1 = nothing.
         float age = 0;      // Seconds since this game became current.
         float alpha = 0;
-        uint32_t seed = 0;  // Motion variety (pan direction, rotation phase).
-        bool poster = false; // Boxes: a 2:3 poster face; otherwise a square cover face.
+        uint32_t seed = 0;  // Motion variety (pan direction, ambient drift phase).
+        bool poster = false;
         std::wstring title;
     };
     Item previous, current;

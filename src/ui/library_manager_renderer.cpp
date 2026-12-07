@@ -54,7 +54,8 @@ void Renderer::drawLibraryManager() {
             brush(palette::gray(1, 0.035f));
             target_->FillRoundedRectangle(D2D1::RoundedRect(rect(r), 16, 16), solid_.Get());
             // The copy's store or, for a ROM, its console: the logo when there is one, else the name.
-            const auto platform = versions::emulatedCopy(game) ? game.platform : sourceName(game.source);
+            const auto platform = versions::emulatedCopy(game) ? effectiveConsolePlatform(game) :
+                                  hasDisplayPlatform(game) ? game.display_platform : sourceName(game.source);
             const auto found = hasPlatformMark(platform) ? platform_badges_.find(platform) : platform_badges_.end();
             if (found != platform_badges_.end()) {
                 const auto& badge = found->second; const auto size = badge.bitmap->GetPixelSize();

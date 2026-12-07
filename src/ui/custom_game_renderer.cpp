@@ -361,8 +361,13 @@ void Renderer::drawCustomGameEditor() {
         fill(box, gray(0.12f), 16);
         outline(box, gray(1, 0.10f), 1.0f, 16);
         const int count = static_cast<int>(ui.dropdown.items.size()), first = layout.dropdownFirst();
+        const int shown = std::min(count, Layout::drop_visible);
         for (int item = first; item < std::min(count, first + Layout::drop_visible); ++item) {
             const auto r = layout.dropdownRow(item);
+            if (ui.dropdown.isDivider(item)) {
+                line(r.left + 16, middle(r), r.right - 16, middle(r), gray(1, 0.14f), 1.0f);
+                continue;
+            }
             if (item == ui.dropdown.focus) fill(r, gray(1, 0.08f), 12);
             const bool chosen = item == ui.dropdown.chosen;
             textLine(ui.dropdown.items[static_cast<size_t>(item)], r.left + 18, middle(r), r.right - r.left - 64, body, chosen ? gray(0.98f) : gray(0.80f));
@@ -371,6 +376,13 @@ void Renderer::drawCustomGameEditor() {
                 line(x - 7, y, x - 2, y + 5, accent, 2.2f);
                 line(x - 2, y + 5, x + 7, y - 5, accent, 2.2f);
             }
+        }
+        if (count > shown) {
+            const float track_top = box.top + 10, track_h = std::max(16.0f, (box.bottom - box.top) - 20);
+            const float thumb_h = std::max(24.0f, track_h * (static_cast<float>(shown) / static_cast<float>(count)));
+            const float ratio = static_cast<float>(first) / static_cast<float>(std::max(1, count - shown));
+            const float thumb_top = track_top + (track_h - thumb_h) * ratio;
+            fill({box.right - 6, thumb_top, box.right - 3, thumb_top + thumb_h}, gray(1, 0.22f), 2);
         }
     }
 

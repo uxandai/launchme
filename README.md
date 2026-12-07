@@ -23,7 +23,7 @@ no HTML UI. English, Polish, Brazilian Portuguese, Spanish, German and French.
 
 ## Features
 
-- **Two faces**: TV mode (shelves, XMB, Flix, Metro, PSfive, snitch; boot videos from Steam Deck Repo, a CRT filter, a pad cursor on L3 + R3 and a handheld mode) and a desktop window with a sidebar, a game pane, Classic/Glass styles and dark colour themes.
+- **Two faces**: TV mode (shelves, XMB, Flix, Metro, PSfive, snitch, Glassy; fullscreen trailer viewer on `T` / `R3`, boot videos from Steam Deck Repo, Music visualizer screensaver, a CRT filter, a pad cursor on L3 + R3 and a handheld mode) and a desktop window with a sidebar, a game pane, Classic/Glass styles and dark colour themes.
 - **Every store**: local installs, GOG and Epic accounts, Amazon ([guide](docs/AMAZON_GAMES.md)), Xbox and Game Pass with offline play ([guide](docs/XBOX.md)), itch.io, EA, Battle.net, Ubisoft, Prism Launcher; a Launchers tab that installs the launchers themselves and a Deals tab with free and discounted games.
 - **Emulation**: EmuDeck / ES-DE ROM folders, about 30 systems with their logos, optional user-supplied console startup intro videos on launch (`%LOCALAPPDATA%\Launchme\emulation\intros\` or `assets/intros/`), emulators found or chosen by hand, BIOS readiness checks and ISO9660 / `PARAM.SFO` disc identification.
 - **Your own games**: DRM-free folders, an interactive `.exe`/`.msi` installer wizard with automatic executable detection, and anything added by hand or dropped on the window.

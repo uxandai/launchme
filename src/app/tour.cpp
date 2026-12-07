@@ -296,6 +296,7 @@ void Launcher::tourView(TourView& view) const {
         }
         what = tr(L"Ostatnio grane, platformy PC, emulacja i kolekcje Steam.");
         if (metroActive()) { how = tr(L"Zakładki u góry: ruch w górę z górnego rzędu kafli, potem w lewo i w prawo. LB/RB zmieniają stronę od razu."); break; }
+        if (glassyActive()) { how = tr(L"Przełącz kategorie przez LB / RB albo kliknij nagłówek nad listą."); break; }
         if (categoryRailActive()) { target = Target::category_rail; how = tr(L"Lista po lewej stronie jest zawsze widoczna."); }
         else {
             how = tr(L"Ruch w lewo z pierwszej okładki rzędu.");
@@ -347,7 +348,8 @@ void Launcher::tourView(TourView& view) const {
                                     tr(L"Rzędy plakatów, ostatnio grane na górze."),
                                     tr(L"Strony kafli: ostatnie gry, dalej kategorie."),
                                     tr(L"Rząd ostatnich gier nad dużym tłem."),
-                                    tr(L"Rząd okładek i małe białe ikony na dole.")};
+                                    tr(L"Rząd okładek i małe białe ikony na dole."),
+                                    tr(L"Trzy szklane kolumny: lista, plakat i opis gry.")};
         break;
     }
     view.target = target;

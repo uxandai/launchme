@@ -140,7 +140,10 @@ enum class Id { font, home_layout, ui_accent, accent, uninstalled, emulation, mu
                    // Interfejs → Tryb TV: the special tiles in the first row; the "+" tile (Dodaj grę).
                    home_tiles, add_game_tile,
                    // Opcje układu: PSfive's details under the row; Metro's light theme. Okna: the game menu as a dialog.
-                   psfive_details, psfive_summary, metro_light, snitch_colour_icons, menu_dialog, emulation_source, emulation_folder, emulation_folder_reset, emulation_folder_extra, emulation_folder_add,
+                   psfive_details, psfive_summary, metro_light, snitch_colour_icons,
+                   glassy_dim, glassy_tint, glassy_large_tiles, glassy_title, glassy_list_meta, glassy_visualizer, glassy_video, glassy_clock,
+                   qe_categories,
+                   menu_dialog, emulation_source, emulation_folder, emulation_folder_reset, emulation_folder_extra, emulation_folder_add,
                    // Biblioteka → Emulacja (src/app/emulation_settings.cpp): a system's row (Row::key its folder),
                    // the other systems' fold; a system's page: its emulator, how it was found, the program
                    // chosen by hand and its reset, the launch arguments and the command they make.
@@ -244,7 +247,8 @@ inline std::wstring companionImportHelp() {
         tr(L"Zamiast saki użyj klucza postaci. Zdjęcia: PNG, JPEG, WebP, GIF lub BMP; opis o tej samej nazwie w TXT jest opcjonalny. Zakresy 00-09 … 50-59 odblokowują się z poziomem postaci (od pierwszej liczby; najwyższy poziom to 50). Feed wymaga pary zdjęcie + TXT. Brak plików oznacza brak zdjęć lub postów.");
 }
 // Polish keys: draw them through tr(). Indexed like AppSettings::HomeLayout.
-inline constexpr std::array<const wchar_t*, 6> home_layouts{trKey(L"Domyślny"), L"XMB", L"Flix", L"Metro", L"PSfive", L"snitch"};
+inline constexpr std::array<const wchar_t*, 7> home_layouts{trKey(L"Domyślny"), L"XMB", L"Flix", L"Metro", L"PSfive", L"snitch", L"Glassy"};
+inline constexpr std::array<const wchar_t*, 3> glassy_tints{trKey(L"Ciemne szkło"), trKey(L"Neutralne"), trKey(L"Kolor okładki")};
 inline constexpr int home_layout_count = static_cast<int>(home_layouts.size());
 // The layout tiles of Settings, the desktop window's settings and the walkthrough are a slider:
 // `visible` tiles at a time, the one cut at an edge shows there are more. Its leftmost slot
@@ -291,7 +295,7 @@ inline constexpr std::array<const wchar_t*, 4> hint_glyph_styles{trKey(L"Automat
 // Lexend (OFL, Google Fonts) travels with the program: assets/fonts/Lexend-*.ttf.
 inline constexpr std::array<const wchar_t*, 5> fonts{L"SST", L"Segoe UI", L"Consolas", L"Arial", L"Lexend"};
 // Indexed like AppSettings::ScreensaverStyle.
-inline constexpr std::array<const wchar_t*, 3> screensaver_styles{trKey(L"Tła gier"), trKey(L"Pudełka 3D"), trKey(L"Płyty")};
+inline constexpr std::array<const wchar_t*, 2> screensaver_styles{trKey(L"Tła gier"), trKey(L"Visualizer muzyki")};
 // Console colours keep their brand names in every language. After the presets each accent
 // picker lists "Inny…" (Choice::custom), which opens the HSV editor (ColorEditor).
 inline constexpr std::array<uint32_t, 7> accents{0, 0xEEEEEE, 0x9A9A9A, 0x52B043, 0x0070D1, 0xE60012, 0x34BEED};

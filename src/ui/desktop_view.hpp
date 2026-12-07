@@ -248,7 +248,7 @@ struct Hardware {
 };
 struct Pane {
     bool game = false;
-    std::wstring name, platform, status, primary;
+    std::wstring name, platform, origin_platform, status, primary;
     bool primary_enabled = true, running = false, frozen = false, installed = true, launching = false;
     std::optional<float> progress; // An installation's share, inside the primary button.
     bool favorite = false;
