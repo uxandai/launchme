@@ -20,7 +20,7 @@ void Renderer::drawQuickShade() {
 }
 
 void Renderer::drawQuickPanel() {
-    const bool snitch = context_->snitch;
+    const bool snitch = context_->snitch && !context_->guide_overlay;
     const float focus_alpha = smoothFade(context_->quick_progress);
     const float alpha = snitch ? 1.0f : focus_alpha;
     if (alpha < 0.004f) return;

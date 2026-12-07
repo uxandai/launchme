@@ -952,6 +952,7 @@ void Launcher::paint(bool overlay) {
     if (tour_.alpha > 0.003f) { tourView(tour); context.tour = &tour; }
     context.quick_ring_time = static_cast<float>(ambient_time_);
     if (overlay && game_overlay_) {
+        context.snitch = false;
         context.guide_overlay = true;
         context.quick_ring_time = overlay_ring_time_;
         context.quick_selected = overlay_selected_;
