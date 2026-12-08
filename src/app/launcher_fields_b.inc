@@ -413,6 +413,7 @@
     std::vector<desktop_ui::Tool> desktopMoreTools() const; // Behind "…".
     // The right pane shows the selected game: none (an empty section) or its ✕ / a click beside the games hides it.
     bool desktop_pane_closed_ = false;
+    bool desktop_switching_page_ = false; // Switching between docked desktop pages: never repaint the library in between.
     // The grid's cells (the view menu): posters, squares or landscape; the art kind each one binds.
     CoverMessage::Kind desktopCellKind() const { // The list shows the square cover beside each name.
         return settings_.desktop_view == 1 || settings_.desktop_view == 3 ? CoverMessage::Kind::cover :

@@ -129,6 +129,7 @@ public:
     const std::vector<desktop_ui::SheetHotspot>& desktopModalHotspots() const { return desktop_modal_hotspots_; }
     float desktopSheetHeight() const { return desktop_sheet_height_; }
     void armDesktopBackdrop() { desktop_backdrop_armed_ = true; } // The next library frame is kept.
+    bool hasDesktopBackdrop() const { return desktop_backdrop_ && desktop_backdrop_fresh_; }
     // The caret index nearest to x (DIPs from where the text starts) in a desktop field's text.
     size_t desktopCaretAt(const std::wstring& value, float x, bool title_font);
     void resetCovers(size_t count, bool preserve_background = true);

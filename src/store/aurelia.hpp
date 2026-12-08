@@ -23,7 +23,10 @@ inline constexpr wchar_t latest_url[] = L"https://api.github.com/repos/Drackrath
 // oldest it works with: an older one is reported (a notification at start, the Aurelia panel, Ustawienia)
 // and games do not start through it until it is updated. The last is the one Launchme installs and
 // updates to. A newer Launchme moves the list on (adds releases, raises the first).
-inline constexpr const wchar_t* compatible_versions[] = {L"v0.3.1", L"v0.4.0", L"v0.4.1"};
+inline constexpr const wchar_t* compatible_versions[] = {
+    L"v0.3.1", L"v0.4.0", L"v0.4.1",
+    L"v0.5.0", L"v0.5.1", L"v0.5.2", L"v0.5.3", L"v0.5.4", L"v0.5.5", L"v0.5.6", L"v0.5.7"
+};
 inline constexpr std::wstring_view minimum_version = compatible_versions[0];
 inline constexpr std::wstring_view pinned_version = compatible_versions[std::size(compatible_versions) - 1];
 // missing: none installed (or its version unreadable); outdated: older than the minimum, refused;

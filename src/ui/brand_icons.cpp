@@ -119,7 +119,7 @@ std::string_view consoleKey(std::wstring_view console) {
     if (console == L"Wii") return "wii";   // The Wii U logo's Wii...
     if (console == L"Wii U") return "wiiu"; // ...and its U.
     if (console == L"GameCube" || console == L"Wii / GameCube") return "gamecube";
-    if (console == L"Xbox" || console == L"Xbox 360") return "xbox";
+    if (console.starts_with(L"Xbox")) return "xbox"; // Xbox, Xbox 360, Xbox One, Xbox Series.
     if (console == L"Amiga") return "commodore";
     if (console == L"Retro") return "retroarch";
     if (console == L"PC") return "windows";

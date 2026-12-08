@@ -180,6 +180,9 @@ void Renderer::paint(const std::vector<GameCard>& cards, size_t selected, bool s
         }
         cards_ = &cards;
         ++frame_seq_;
+#ifdef _WIN32
+        cover_upscale_used_ = 0;
+#endif
         ui_animating_ = false;
         wallpaper_drawn_ = false; // Set again by whatever draws the wallpaper this frame.
         context_ = &context;

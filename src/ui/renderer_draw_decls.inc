@@ -139,6 +139,8 @@ private:
     void drawBackground();
     void drawWallpaper(ID2D1Bitmap* image, float opacity, float offset = 0, CropFocus focus = {}, float zoom = 1, int upscale_slot = 0);
     void drawUpscaledBitmap(ID2D1Bitmap* image, const D2D1_RECT_F& dest, float opacity, int slot_index = 0);
+    bool drawCoverUpscaled(ID2D1Bitmap* image, const D2D1_RECT_F& dest, const D2D1_RECT_F& box, float radius,
+                           ID2D1Geometry* clip, float opacity);
     void upscaleRelease();
     // Two wallpapers mixed as one picture (a cross-fade): their opacities add up instead of the
     // upper one covering the lower, so half-way the screen never dims through to the background.

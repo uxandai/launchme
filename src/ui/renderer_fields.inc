@@ -131,8 +131,9 @@
         UINT32 generation = 0;
         ID2D1Bitmap* source = nullptr;
     };
-    std::array<UpscaleSlot, 2> upscale_slots_{};
+    std::array<UpscaleSlot, 4> upscale_slots_{}; // 0..1: background crossfade, 2..3: upscaled covers/posters.
     ID2D1Factory* upscale_registered_ = nullptr;
+    int cover_upscale_used_ = 0;
 #endif
     AppSettings::GridStyle background_grid_style_ = AppSettings{}.background_grid_style;
     // Focus outline of covers and tiles: the pulse phase (steady at its middle without pulsing),

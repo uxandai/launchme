@@ -105,12 +105,20 @@ void Launcher::applyCustomGames() {
         else { pending_launch_ = false; launch_progress_ = 0; }
     }
     closeEditorsFor([&](const Game& game) { return custom(game) && !current(game); });
+    desktop_details_key_.clear();
     if (screen_ == ScreenMode::details && !detail_games_.empty() && custom(detail_games_[0])) {
         if (const auto* next = current(detail_games_[0])) {
             const auto played = detail_games_[0].last_played;
             const auto visibility = detail_games_[0].visibility; // Hidden in Launchme ("Ukryj") stays hidden.
+            const auto dp = library_state_.display_platform.find(gameKey(*next));
+            const bool platform_changed = detail_games_[0].platform != next->platform;
             detail_games_[0] = *next; detail_games_[0].last_played = played; detail_games_[0].visibility = visibility;
+            if (dp != library_state_.display_platform.end()) detail_games_[0].display_platform = dp->second;
             if (!cards_.empty()) cards_[0].game = detail_games_[0];
+            if (platform_changed) {
+                invalidateArtwork(detail_games_[0], CoverMessage::Kind::badge);
+                requestArt(detail_games_[0], CoverMessage::Kind::badge);
+            }
         } else { suspendDetails(); showCategory(0); }
     }
     buildShelves();
@@ -118,7 +126,7 @@ void Launcher::applyCustomGames() {
     if (category != categories_.end()) category_ = static_cast<size_t>(category - categories_.begin());
     if (screen_ == ScreenMode::library && pc_source_ == GameSource::drmfree && pc_library_.empty()) { showCategory(category_); return; }
     if (screen_ == ScreenMode::search) updateSearch();
-    else if (screen_ == ScreenMode::shelves || screen_ == ScreenMode::library) rebuildCards();
+    else if (screen_ == ScreenMode::shelves || screen_ == ScreenMode::library || screen_ == ScreenMode::platform_games) rebuildCards();
     else { InvalidateRect(hwnd_, nullptr, FALSE); return; }
     if (homeUntouched()) focusCard(0, false);
     else if (const auto found = findCard(selected_key, true)) focusCard(*found, library_controls_.focus < 0);

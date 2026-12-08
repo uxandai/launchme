@@ -305,9 +305,11 @@ void Launcher::dropFiles(HDROP drop) {
 }
 
 // The page's backdrop: the library drawn once more, as it is, and kept (Renderer::captureDesktopBackdrop)
-// before the page replaces it; nothing is copied while the library is merely in use.
+// before the page replaces it; nothing is copied while the library is merely in use, and switching
+// directly between docked desktop pages skips redrawing the library so it never flashes in between.
 void Launcher::desktopLeaveLibrary() {
-    if (!desktopActive() || !hwnd_ || closing_ || !IsWindowVisible(hwnd_) || IsIconic(hwnd_)) return;
+    if (desktop_switching_page_ || renderer_.hasDesktopBackdrop() ||
+        !desktopActive() || !hwnd_ || closing_ || !IsWindowVisible(hwnd_) || IsIconic(hwnd_)) return;
     renderer_.armDesktopBackdrop();
     frame_painting_ = true; // Drawn now, not folded into the next frame (deferPaint).
     RedrawWindow(hwnd_, nullptr, nullptr, RDW_INVALIDATE | RDW_UPDATENOW | RDW_NOERASE);

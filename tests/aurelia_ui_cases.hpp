@@ -104,16 +104,16 @@ int LauncherUiTest::aureliaIntegration(HWND window) {
         default: return ok(R"({"status":"ok"})");
         }
     };
-    app.aurelia_version_ = L"v0.4.1";
+    app.aurelia_version_ = L"v0.5.7";
     app.aurelia_get_ = [](const std::wstring& url, const std::wstring&, size_t) {
         // The pinned release by its tag (aurelia::compatible_versions), never "latest".
-        if (url != L"https://api.github.com/repos/Drackrath/Aurelia/releases/tags/v0.4.1") return HttpResponse{};
-        const auto body = std::string(R"({"tag_name":"v0.4.1","assets":[{"name":"aurelia_windows_x86_64.exe","browser_download_url":"https://github.com/Drackrath/Aurelia/releases/download/v0.4.1/aurelia_windows_x86_64.exe","size":9241088,"digest":"sha256:)") + std::string(64, 'a') + R"("}]})";
+        if (url != L"https://api.github.com/repos/Drackrath/Aurelia/releases/tags/v0.5.7") return HttpResponse{};
+        const auto body = std::string(R"({"tag_name":"v0.5.7","assets":[{"name":"aurelia_windows_x86_64.exe","browser_download_url":"https://github.com/Drackrath/Aurelia/releases/download/v0.5.7/aurelia_windows_x86_64.exe","size":9410560,"digest":"sha256:)") + std::string(64, 'a') + R"("}]})";
         return HttpResponse{200, std::vector<uint8_t>(body.begin(), body.end())};
     };
     app.aurelia_installer_ = [fake](const aurelia::Release& r, const aurelia::Cancel&, const std::function<void(uint64_t, uint64_t)>& progress) {
         ++fake->helper_calls;
-        if (r.version != L"v0.4.1" || r.size != 9241088) return aurelia::Reply{false, false, {}, L"Bad release"};
+        if (r.version != L"v0.5.7" || r.size != 9410560) return aurelia::Reply{false, false, {}, L"Bad release"};
         progress(r.size, r.size);
         return fake->helper_failure ? aurelia::Reply{false, false, {}, L"Fixture digest mismatch"} : aurelia::Reply{true};
     };
@@ -127,13 +127,13 @@ int LauncherUiTest::aureliaIntegration(HWND window) {
     dispatched.clear(); app.aureliaActivate({{}, {}, {}, A::repository});
     if (dispatched != std::vector<std::wstring>{L"https://github.com/Drackrath/Aurelia"}) return 10351;
     app.installAurelia();
-    if (!wait([&] { return !app.aurelia_helper_busy_; }) || fake->helper_calls != 1 || app.aurelia_version_ != L"v0.4.1") return 10347;
+    if (!wait([&] { return !app.aurelia_helper_busy_; }) || fake->helper_calls != 1 || app.aurelia_version_ != L"v0.5.7") return 10347;
     fake->helper_failure = true; app.installAurelia();
-    if (!wait([&] { return !app.aurelia_helper_busy_; }) || app.aurelia_setup_status_ != L"Fixture digest mismatch" || app.aurelia_version_ != L"v0.4.1") return 10348;
+    if (!wait([&] { return !app.aurelia_helper_busy_; }) || app.aurelia_setup_status_ != L"Fixture digest mismatch" || app.aurelia_version_ != L"v0.5.7") return 10348;
     fake->helper_failure = false;
     // Newer than the compat list: kept, never downgraded.
     app.aurelia_version_ = L"v9.0.0"; app.installAurelia();
-    if (app.aurelia_helper_busy_ || fake->helper_calls != 2 || app.aurelia_setup_status_.find(L"v0.4.1") == std::wstring::npos) return 10444;
+    if (app.aurelia_helper_busy_ || fake->helper_calls != 2 || app.aurelia_setup_status_.find(L"v0.5.7") == std::wstring::npos) return 10444;
     // Within compat range but older than pinned (v0.3.1): non-blocking update offer, not an error.
     app.aurelia_version_ = L"v0.3.1"; app.aurelia_version_told_ = false; app.notifications_.clear();
     {
@@ -142,7 +142,7 @@ int LauncherUiTest::aureliaIntegration(HWND window) {
         app.settings_.aurelia = enabled;
     }
     if (app.notifications_.size() != 1 || app.notifications_.front().kind != NotificationKind::download ||
-        app.notifications_.front().title.find(L"v0.4.1") == std::wstring::npos) return 10455;
+        app.notifications_.front().title.find(L"v0.5.7") == std::wstring::npos) return 10455;
     // Older than supported: said once at start, in the panel's helper row, and games do not start through it.
     app.aurelia_version_ = L"v0.2.6"; app.aurelia_version_told_ = false; app.notifications_.clear(); app.aurelia_setup_status_.clear();
     {
@@ -151,14 +151,14 @@ int LauncherUiTest::aureliaIntegration(HWND window) {
         app.settings_.aurelia = enabled;
     }
     if (app.notifications_.size() != 1 || app.notifications_.front().kind != NotificationKind::error ||
-        app.notifications_.front().title.find(L"v0.4.1") == std::wstring::npos) return 10445;
+        app.notifications_.front().title.find(L"v0.5.7") == std::wstring::npos) return 10445;
     app.aureliaRows();
     {
         const auto helper = std::find_if(app.aurelia_ui_.rows.begin(), app.aurelia_ui_.rows.end(), [](const auto& r) { return r.action == A::helper; });
-        if (helper == app.aurelia_ui_.rows.end() || helper->title.find(L"v0.4.1") == std::wstring::npos || helper->description.empty()) return 10446;
+        if (helper == app.aurelia_ui_.rows.end() || helper->title.find(L"v0.5.7") == std::wstring::npos || helper->description.empty()) return 10446;
     }
     if (!capture(L"aurelia-outdated-tv.png")) return 10447;
-    app.aurelia_version_ = L"v0.4.1"; app.notifications_.clear();
+    app.aurelia_version_ = L"v0.5.7"; app.notifications_.clear();
     app.aureliaActivate({{}, {}, {}, A::toggle});
     if (!app.settings_.aurelia || app.aurelia_active_ || app.aurelia_ui_.status.empty()) return 10303; // Restart, no half-switched services.
     app.closeAurelia();

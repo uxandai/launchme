@@ -464,6 +464,10 @@ ID2D1BitmapBrush* Renderer::grayBrush(Cover& cover) {
         return nullptr;
     }
     cover.gray_brush->SetInterpolationMode(D2D1_BITMAP_INTERPOLATION_MODE_LINEAR);
+#ifdef _WIN32
+    ComPtr<ID2D1BitmapBrush1> gray_brush1;
+    if (SUCCEEDED(cover.gray_brush.As(&gray_brush1))) gray_brush1->SetInterpolationMode1(D2D1_INTERPOLATION_MODE_CUBIC);
+#endif
     cover.gray_failed = false;
     return cover.gray_brush.Get();
 }

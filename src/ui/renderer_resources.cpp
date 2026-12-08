@@ -543,7 +543,13 @@ void Renderer::upload(Cover& cover, bool reveal) {
     cover.brush.Reset();
     if (brush) cover.brush = std::move(brush);
     else target_->CreateBitmapBrush(cover.bitmap.Get(), cover.brush.GetAddressOf());
-    if (cover.brush) cover.brush->SetInterpolationMode(D2D1_BITMAP_INTERPOLATION_MODE_LINEAR);
+    if (cover.brush) {
+        cover.brush->SetInterpolationMode(D2D1_BITMAP_INTERPOLATION_MODE_LINEAR);
+#ifdef _WIN32
+        ComPtr<ID2D1BitmapBrush1> brush1;
+        if (SUCCEEDED(cover.brush.As(&brush1))) brush1->SetInterpolationMode1(D2D1_INTERPOLATION_MODE_CUBIC);
+#endif
+    }
     if (reveal) cover.revealed = last_reveal_ = std::chrono::steady_clock::now();
     dropBytes(cover); // Low memory: the launcher's cache or the disk has the picture.
     if (profiling_) { pending_upload_ms_ += std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - started).count(); ++pending_uploads_; }

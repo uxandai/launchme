@@ -32,14 +32,14 @@ json::Value parsed(std::string_view text) { const auto v = json::parse(text); if
 // The compat list: the minimum and the pinned release; tags with or without "v".
 int compatList() {
     using S = aurelia::Support;
-    if (aurelia::minimum_version != L"v0.3.1" || aurelia::pinned_version != L"v0.4.1" ||
+    if (aurelia::minimum_version != L"v0.3.1" || aurelia::pinned_version != L"v0.5.7" ||
         aurelia::pinned_version != aurelia::compatible_versions[std::size(aurelia::compatible_versions) - 1]) return 1;
     if (aurelia::support(L"") != S::missing || aurelia::support(L"garbage") != S::missing) return 2;
     if (aurelia::support(L"v0.2.6") != S::outdated || aurelia::support(L"0.3.0") != S::outdated) return 3;
-    if (aurelia::support(L"v0.3.1") != S::older || aurelia::support(L"0.4.0") != S::older) return 4;
-    if (aurelia::support(L"v0.4.1") != S::supported || aurelia::support(L"0.4.1") != S::supported) return 5;
-    if (aurelia::support(L"v0.4.2") != S::newer || aurelia::support(L"v1.0.0") != S::newer) return 6;
-    if (aurelia::releaseUrl(L"v0.4.1") != L"https://api.github.com/repos/Drackrath/Aurelia/releases/tags/v0.4.1") return 7;
+    if (aurelia::support(L"v0.3.1") != S::older || aurelia::support(L"0.4.1") != S::older || aurelia::support(L"v0.5.6") != S::older) return 4;
+    if (aurelia::support(L"v0.5.7") != S::supported || aurelia::support(L"0.5.7") != S::supported) return 5;
+    if (aurelia::support(L"v0.5.8") != S::newer || aurelia::support(L"v1.0.0") != S::newer) return 6;
+    if (aurelia::releaseUrl(L"v0.5.7") != L"https://api.github.com/repos/Drackrath/Aurelia/releases/tags/v0.5.7") return 7;
     // config game: read only, the game's id.
     if (aurelia::arguments({aurelia::Command::game_config, 902}) != std::vector<std::wstring>{L"--json", L"config", L"game", L"902"}) return 8;
     return 0;

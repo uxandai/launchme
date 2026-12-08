@@ -166,10 +166,25 @@ void Renderer::drawCard(const GameCard& card, size_t index) {
             // A suspended game is shown in grayscale, like a paused console title.
             auto* fill = session == SessionState::frozen ? grayBrush(cover) : nullptr;
             if (!fill) fill = cover.brush.Get();
-            fill->SetTransform(D2D1::Matrix3x2F::Scale(zoom, zoom) *
-                               D2D1::Matrix3x2F::Translation(left, top));
-            fill->SetOpacity(transparency * cover_opacity);
-            fillSquircle(fill);
+            bool upscaled = false;
+            const float inner_size = size - 2 * inner;
+            if (selected && inner_size > 1.0f) {
+                ID2D1Bitmap* bmp = session == SessionState::frozen && cover.gray_bitmap ? cover.gray_bitmap.Get() : cover.bitmap.Get();
+                const auto card_box = D2D1::RectF(x + inner, y + inner, x + inner + inner_size, y + inner + inner_size);
+                const auto dest = D2D1::RectF(card_box.left + left * inner_size, card_box.top + top * inner_size,
+                                              card_box.left + (left + w) * inner_size, card_box.top + (top + h) * inner_size);
+                target_->SetTransform(base);
+                const auto card_shape = tileShape(card_box, tile_shape_);
+                upscaled = bmp && drawCoverUpscaled(bmp, dest, card_box, 0.0f, card_shape.Get(), transparency * cover_opacity);
+                target_->SetTransform(D2D1::Matrix3x2F::Scale(inner_size, inner_size) *
+                                      D2D1::Matrix3x2F::Translation(x + inner, y + inner) * base);
+            }
+            if (!upscaled) {
+                fill->SetTransform(D2D1::Matrix3x2F::Scale(zoom, zoom) *
+                                   D2D1::Matrix3x2F::Translation(left, top));
+                fill->SetOpacity(transparency * cover_opacity);
+                fillSquircle(fill);
+            }
             if (shade_ && !context_->psfive && !context_->snitch) { // Clean artwork in the console rows.
                 shade_->SetOpacity((selected ? 0.56f : 0.28f) * cover_opacity);
                 fillSquircle(shade_.Get());
@@ -571,6 +586,9 @@ void Renderer::fillImage(Cover& image, D2D1_RECT_F box, float radius, float opac
     // Rounding can leave w - image_w a hair above 0: clamp's bounds must stay ordered.
     const float left = box.left + (contain ? (w - image_w) * 0.5f : std::clamp(w * 0.5f - image.focus.x * image_w, std::min(w - image_w, 0.0f), 0.0f));
     const float top = box.top + (contain ? (h - image_h) * 0.5f : std::clamp(h * 0.5f - image.focus.y * image_h, std::min(h - image_h, 0.0f), 0.0f));
+    const auto dest = D2D1::RectF(left, top, left + image_w, top + image_h);
+    ID2D1Bitmap* upscaled_bmp = gray && image.gray_bitmap ? image.gray_bitmap.Get() : image.bitmap.Get();
+    if (upscaled_bmp && drawCoverUpscaled(upscaled_bmp, dest, contain ? dest : box, contain ? 0.0f : radius, clip, opacity)) return;
     fill->SetTransform(D2D1::Matrix3x2F::Scale(zoom, zoom) * D2D1::Matrix3x2F::Translation(left, top));
     fill->SetOpacity(opacity);
     // Bitmap brushes clamp their edge pixels; restrict the fill to the fitted image so

@@ -110,7 +110,7 @@ int main(int argc, char** argv) {
     // Tiles by maker, then by release.
     const wchar_t* order[] = {L"NES", L"Game Boy", L"SNES", L"N64", L"Game Boy Color", L"Game Boy Advance", L"GameCube", L"DS", L"Wii",
         L"Wii / GameCube", L"3DS", L"Wii U", L"Switch", L"Switch 2", L"PS1", L"PS2", L"PS3", L"PS4", L"PS5", L"PSP", L"PS Vita", L"Master System",
-        L"Mega Drive", L"Saturn", L"Dreamcast", L"Xbox", L"Xbox 360", L"Amiga", L"Arcade", L"DOS", L"Retro", L"PC"};
+        L"Mega Drive", L"Saturn", L"Dreamcast", L"Xbox", L"Xbox 360", L"Xbox One", L"Xbox Series", L"Amiga", L"Arcade", L"DOS", L"Retro", L"PC"};
     if (std::size(order) != emulation_platforms.size()) return 3;
     for (size_t i = 0; i < std::size(order); ++i) {
         const auto* platform = findEmulationPlatform(order[i]);

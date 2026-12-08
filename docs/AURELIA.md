@@ -51,17 +51,18 @@ daemons.
 ## Supported versions
 
 Each Launchme release carries a compat list (`aurelia::compatible_versions` in `src/store/aurelia.hpp`): the
-Aurelia releases it was checked with, oldest first. Launchme 0.8.7 supports **v0.3.1** through **v0.4.1** and
-pins **v0.4.1** (*Bell Gargoyle*: Steam Linux Runtime auto-installation and progress events, soundtrack discovery
-filtering in `list`, exFAT move warnings, and DRM notice reporting).
+Aurelia releases it was checked with, oldest first. Launchme 0.9.4 supports **v0.3.1** through **v0.5.7** and
+pins **v0.5.7** (*Capra Demon*: QR-login rotated client ID hotfix, free space on network-mounted libraries,
+safe daemon shutdown and configurable idle timeout, selective DLC installs, staged updates with Steam open,
+and full Workshop item pages).
 
 - **Install Aurelia** and **Update Aurelia** fetch the last release on the list by its tag, never simply the
   latest one, so a new Aurelia waits until a Launchme release has been checked with it.
 - An installed Aurelia older than the first entry is reported: a notification at start, the Aurelia page's
-  update row (*Update Aurelia to v0.4.1*) and the Settings row. Games do not start through it until it is
+  update row (*Update Aurelia to v0.5.7*) and the Settings row. Games do not start through it until it is
   updated; everything else keeps working.
-- An installed Aurelia within the list but older than the pinned release (e.g. `v0.3.1` or `v0.4.0`) keeps
-  working and offers a non-blocking update to `v0.4.1`.
+- An installed Aurelia within the list but older than the pinned release (e.g. `v0.3.1` or `v0.4.1`) keeps
+  working and offers a non-blocking update to `v0.5.7`.
 - One newer than the list is kept (never downgraded) and noted as not checked with this Launchme.
 
 New Launchme releases move the list on: they add the releases they were checked with and raise the minimum.

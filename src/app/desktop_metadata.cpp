@@ -264,8 +264,10 @@ void Launcher::desktopMetadataChanged() {
     if (screen_ == ScreenMode::details && !cards_.empty()) {
         const auto layout = detailsLayout();
         if (!layout.find(layout.items(detailsActions()), detail_action_)) detail_action_ = 0;
+        requestDetails();
     }
-    if (screen_ == ScreenMode::shelves || screen_ == ScreenMode::library) rebuildCards(true);
+    if (screen_ == ScreenMode::search) updateSearch();
+    else if (screen_ == ScreenMode::shelves || screen_ == ScreenMode::library || screen_ == ScreenMode::platform_games) rebuildCards(true);
     InvalidateRect(hwnd_, nullptr, FALSE);
 }
 

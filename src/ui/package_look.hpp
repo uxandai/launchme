@@ -119,6 +119,17 @@ inline Look of(const game_case::Kind& kind) {
         look.edge = rgb(0.30f, 0.58f, 0.17f);
         look.haze = 0.02f;
         break;
+    case Style::xbox_one:
+    case Style::xbox_series:
+        look.corner = 0.03f; look.border = 0.022f;
+        head(0.072f, rgb(0.06f, 0.49f, 0.06f), rgb(1, 1, 1), kind.style == Style::xbox_series ? L"XBOX SERIES X|S" : L"XBOX ONE");
+        look.band_gloss = true;
+        look.spine_head = rgb(0.06f, 0.49f, 0.06f); look.head_ink = rgb(1, 1, 1);
+        look.rim = rgb(0.07f, 0.46f, 0.07f);
+        look.spine = rgb(0.14f, 0.15f, 0.15f); look.spine_ink = rgb(0.94f, 0.94f, 0.94f);
+        look.edge = rgb(0.05f, 0.42f, 0.06f);
+        look.haze = 0.02f;
+        break;
     case Style::ps1:
         // The insert 120 x 120 mm in the 142 x 125 mm case: 2.5 mm of plastic round it, the hinge's
         // 17 mm more on its left; the clear lid over the black tray reads black.

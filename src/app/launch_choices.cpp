@@ -51,10 +51,10 @@ void Launcher::customEditorFlags(custom_game_ui::State& ui, const Game& game) {
             !game.platform.empty() && game.platform != L"PC")
             origin += L" · " + game.platform;
         choices.display_platforms.push_back({L"", std::move(origin), false});
-        constexpr std::array<std::wstring_view, 22> popular{
+        constexpr std::array<std::wstring_view, 24> popular{
             L"PC", L"Switch", L"Switch 2", L"Wii U", L"Wii", L"GameCube", L"N64", L"SNES", L"NES",
             L"3DS", L"DS", L"Game Boy Advance", L"PS5", L"PS4", L"PS3", L"PS2", L"PS1", L"PSP",
-            L"PS Vita", L"Xbox 360", L"Xbox", L"Dreamcast"
+            L"PS Vita", L"Xbox Series", L"Xbox One", L"Xbox 360", L"Xbox", L"Dreamcast"
         };
         for (const auto name : popular)
             choices.display_platforms.push_back({std::wstring(name), std::wstring(name), false});
@@ -513,10 +513,15 @@ void Launcher::applyDisplayPlatformChange(const std::string& key) {
     const auto found = library_state_.display_platform.find(key);
     const std::wstring next = found == library_state_.display_platform.end() ? std::wstring{} : found->second;
     if (pending_launch_ && gameKey(pending_game_) == key) pending_game_.display_platform = next;
+    desktop_details_key_.clear();
     if (screen_ == ScreenMode::details && !detail_games_.empty() && gameKey(detail_games_[0]) == key) {
         detail_games_[0].display_platform = next;
         if (!cards_.empty()) cards_[0].game.display_platform = next;
-        requestArt(detail_games_[0], CoverMessage::Kind::badge);
+    }
+    if (gameKey(launch_choices_.game) == key) {
+        launch_choices_.game.display_platform = next;
+        invalidateArtwork(launch_choices_.game, CoverMessage::Kind::badge);
+        requestArt(launch_choices_.game, CoverMessage::Kind::badge);
     }
     const auto selected_key = cards_.empty() ? std::string{} : library_view::selectionKey(cards_[selected_].game);
     const auto category_id = categories_.empty() ? std::string{} : categories_[category_].id;

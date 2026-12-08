@@ -30,9 +30,14 @@ void Launcher::desktopPickEntry(const desktop_ui::Entry& entry, bool double_clic
         return;
     case EntryKind::glance: // Glance (when on): its page in the library's place, under Sklep.
         if (glanceOpen()) return;
-        if (profile_.open) closeProfile();
-        if (desktopSheet()) desktopLeavePage();
-        openGlance();
+        {
+            const bool leaving = profile_.open || desktopSheet();
+            const bool prev = std::exchange(desktop_switching_page_, desktop_switching_page_ || leaving);
+            if (profile_.open) closeProfile();
+            if (desktopSheet()) desktopLeavePage();
+            openGlance();
+            desktop_switching_page_ = prev;
+        }
         return;
     case EntryKind::downloads: case EntryKind::screenshots: case EntryKind::settings: case EntryKind::store: { // Pages in the library's place.
         const bool here = (entry.kind == EntryKind::downloads && screen_ == ScreenMode::downloads) ||
@@ -40,12 +45,15 @@ void Launcher::desktopPickEntry(const desktop_ui::Entry& entry, bool double_clic
                           (entry.kind == EntryKind::settings && screen_ == ScreenMode::settings) ||
                           (entry.kind == EntryKind::store && (screen_ == ScreenMode::store || desktopStorePage()));
         if (here) return;
+        const bool leaving = profile_.open || desktopSheet();
+        const bool prev = std::exchange(desktop_switching_page_, desktop_switching_page_ || leaving);
         if (profile_.open) closeProfile();
         if (desktopSheet()) desktopLeavePage();
         if (entry.kind == EntryKind::downloads) openDownloads();
         else if (entry.kind == EntryKind::screenshots) openScreenshots();
         else if (entry.kind == EntryKind::settings) openSettings();
         else openStores();
+        desktop_switching_page_ = prev;
         return;
     }
     case EntryKind::game:
@@ -238,12 +246,14 @@ bool Launcher::desktopChromeClick(float mouse_x, float mouse_y, bool double_clic
         return true;
     }
     if (row && rows[static_cast<size_t>(hit.index)].entry >= 0 && rows[static_cast<size_t>(hit.index)].entry == desktopActiveEntry()) return true; // Already there.
+    const bool prev_switching = std::exchange(desktop_switching_page_, true);
     if (settings) desktopLeavePage();
     else if (friends) closeFriends();
     else closeProfile();
-    if (!desktopActive()) return true;
+    if (!desktopActive()) { desktop_switching_page_ = prev_switching; return true; }
     desktop_hover_ = {};
     desktopClick(mouse_x, mouse_y, double_click);
+    desktop_switching_page_ = prev_switching;
     return true;
 }
 

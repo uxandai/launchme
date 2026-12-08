@@ -80,6 +80,8 @@ inline std::vector<std::wstring> stemsForSlug(std::wstring_view slug) {
     else if (slug == L"switch2") { stems.emplace_back(L"switch_2"); stems.emplace_back(L"switch 2"); }
     else if (slug == L"wiiu") { stems.emplace_back(L"wii_u"); stems.emplace_back(L"wii u"); }
     else if (slug == L"xbox360") stems.emplace_back(L"xbox_360");
+    else if (slug == L"xboxone") { stems.emplace_back(L"xbox_one"); stems.emplace_back(L"xbox one"); }
+    else if (slug == L"xboxseries") { stems.emplace_back(L"xbox_series"); stems.emplace_back(L"xbox series"); }
     return stems;
 }
 
@@ -109,7 +111,9 @@ struct LeadColor {
 inline LeadColor leadInColor(std::wstring_view slug) {
     if (slug == L"wii") return {0.851f, 0.851f, 0.851f, true};
     if (slug == L"wiiu") return {0.961f, 0.961f, 0.961f, true};
-    if (slug == L"dreamcast" || slug == L"gba" || slug == L"nds" || slug == L"3ds")
+    if (slug == L"gba") return {0.745f, 0.745f, 0.745f, true};
+    if (slug == L"gb") return {0.835f, 0.929f, 0.761f, true};
+    if (slug == L"dreamcast" || slug == L"nds" || slug == L"gbc")
         return {0.96f, 0.96f, 0.96f, true};
     return {0.0f, 0.0f, 0.0f, false};
 }
@@ -144,8 +148,8 @@ inline std::string_view guideText() {
         "  PlayStation (PS1)      -> ps1.mp4          (aliases: psx.mp4)\n"
         "  PlayStation 2          -> ps2.mp4\n"
         "  PlayStation 3          -> ps3.mp4\n"
-        "  PlayStation 4 / PSP    -> ps4.mp4, psp.mp4, psvita.mp4\n"
-        "  Xbox / Xbox 360        -> xbox.mp4, xbox360.mp4 (aliases: xbox_360.mp4)\n"
+        "  PlayStation 4 / 5 / PSP-> ps4.mp4, ps5.mp4, psp.mp4, psvita.mp4\n"
+        "  Xbox family            -> xbox.mp4, xbox360.mp4, xboxone.mp4, xboxseries.mp4\n"
         "  Other systems          -> <slug>.mp4 (e.g. n64.mp4, snes.mp4, nes.mp4,\n"
         "                            gba.mp4, nds.mp4, 3ds.mp4, dreamcast.mp4,\n"
         "                            saturn.mp4, megadrive.mp4)\n"

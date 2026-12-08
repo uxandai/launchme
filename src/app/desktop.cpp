@@ -538,6 +538,7 @@ void Launcher::desktopRequestArt() {
     // The pane: the selected game's background, logo and (blurred, when it has no background) cover.
     if (const auto* art = art_.find(gameKey(selected)); art && art->cover && !renderer_.hasCover(selected_))
         renderer_.setCover(selected_, art->cover, art->focus, edge);
+    requestArt(selected, CoverMessage::Kind::badge);
     requestArt(selected, CoverMessage::Kind::hero);
     requestArt(selected, CoverMessage::Kind::logo);
     requestArt(selected, CoverMessage::Kind::cover);

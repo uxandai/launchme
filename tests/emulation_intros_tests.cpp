@@ -111,13 +111,29 @@ int main() {
     if (!saveAppSettings(s, cfg_file)) return 33;
     if (!loadAppSettings(cfg_file).emulation_launch_intro) return 34;
 
-    // 6. Lead-in fade tones: light for Wii / Wii U, dark for GameCube / PS / Switch / Xbox.
+    // 6. Lead-in fade tones: light for Wii / Wii U / GB / GBC / GBA / Dreamcast / NDS, dark for the rest.
     if (!emulation_intros::leadInColor(L"wii").light || !emulation_intros::leadInColor(L"wiiu").light ||
+        !emulation_intros::leadInColor(L"gb").light || !emulation_intros::leadInColor(L"gbc").light ||
+        !emulation_intros::leadInColor(L"gba").light || emulation_intros::leadInColor(L"3ds").light ||
         emulation_intros::leadInColor(L"switch").light || emulation_intros::leadInColor(L"switch2").light ||
         emulation_intros::leadInColor(L"gamecube").light || emulation_intros::leadInColor(L"ps1").light ||
         emulation_intros::leadInColor(L"ps2").light || emulation_intros::leadInColor(L"ps3").light ||
-        emulation_intros::leadInColor(L"xbox").light)
+        emulation_intros::leadInColor(L"xbox").light || emulation_intros::leadInColor(L"xboxone").light ||
+        emulation_intros::leadInColor(L"xboxseries").light)
         return 35;
+
+    // 6b. Xbox One and Xbox Series are valid "Show as" / console platforms with matching intro slugs.
+    {
+        Game forza;
+        forza.kind = GameKind::nonsteam;
+        forza.source = GameSource::drmfree;
+        forza.name = L"Forza Horizon 2";
+        forza.platform = L"PC";
+        forza.display_platform = L"Xbox One";
+        if (emulation_intros::slugForGame(forza) != L"xboxone") return 36;
+        forza.display_platform = L"Xbox Series";
+        if (emulation_intros::slugForGame(forza) != L"xboxseries") return 37;
+    }
 
     // 7. ensureUserDirectoryWithGuide creates <config>/emulation/intros + HOW_TO_ADD_INTROS.txt without overwriting user edits.
     {

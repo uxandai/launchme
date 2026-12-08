@@ -26,7 +26,7 @@ struct EmulationPlatform {
 
 inline constexpr uint32_t emulation_tile_base = 0xF0000000u;
 
-inline constexpr std::array<EmulationPlatform, 32> emulation_platforms{{
+inline constexpr std::array<EmulationPlatform, 34> emulation_platforms{{
     // "mesen_libretro", not "mesen": Mesen-S plays the SNES.
     {L"NES", L"nes", L"nintendo_nes.png", {L"nes", L"famicom"}, {L"mesen_libretro", L"nestopia", L"fceumm", L"\\nes\\"},
      {L"nintendo entertainment system", L"nes", L"famicom", L"nintendo famicom"}, 0.62f, 0.12f, 0.14f},
@@ -86,6 +86,10 @@ inline constexpr std::array<EmulationPlatform, 32> emulation_platforms{{
      {L"microsoft xbox", L"xbox"}, 0.18f, 0.42f, 0.16f},
     {L"Xbox 360", L"xbox360", L"xbox_360.png", {L"xbox360"}, {L"xenia", L"\\xbox360\\"},
      {L"microsoft xbox 360", L"xbox 360"}, 0.24f, 0.52f, 0.18f},
+    {L"Xbox One", L"xboxone", L"xbox_one.png", {L"xboxone"}, {L"\\xboxone\\", L"xbox one"},
+     {L"microsoft xbox one", L"xbox one"}, 0.06f, 0.48f, 0.06f},
+    {L"Xbox Series", L"xboxseries", L"xbox_series.png", {L"xboxseries"}, {L"\\xboxseries\\", L"xbox series"},
+     {L"microsoft xbox series", L"xbox series", L"xbox series x", L"xbox series s"}, 0.06f, 0.45f, 0.08f},
     // Before Retro: EmuDeck runs Amiga games through RetroArch's PUAE core.
     {L"Amiga", L"amiga", L"commodore_amiga.png", {L"amiga", L"amigacd32"},
      {L"puae", L"winuae", L"fs-uae", L"\\amiga\\"},
