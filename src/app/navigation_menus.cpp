@@ -21,6 +21,7 @@ void Launcher::openQuick() {
 }
 
 void Launcher::closeQuick() {
+    if (device_popup_ && !device_popup_->overlay) closeDevicePopup();
     quick_open_ = false;
     InvalidateRect(hwnd_, nullptr, FALSE);
 }
@@ -30,8 +31,15 @@ uint32_t Launcher::quickBarMask() const {
            (settings_.screenshots_bar ? quick_menu::bar_item::screenshots : 0u);
 }
 
+void Launcher::quickBack() {
+    if (device_popup_ && !device_popup_->overlay) devicePopupKey(VK_ESCAPE, false);
+    else closeQuick();
+}
+
 void Launcher::quickMove(int amount) {
     if (!quick_open_ || !amount) return;
+    // The compact Kontrolery / Dźwięk menu over the bar takes Left / Right (the volume, or back to the bar).
+    if (device_popup_ && !device_popup_->overlay) { devicePopupKey(amount < 0 ? VK_LEFT : VK_RIGHT, false); return; }
     const int count = quick_menu::count(quick_menu::store_slots, false, settings_.screenshots_bar, quickBarMask());
     if (count <= 1) return;
     const int next = (quick_selected_ + amount % count + count) % count;
@@ -43,7 +51,13 @@ void Launcher::quickMove(int amount) {
 
 void Launcher::quickAccept() {
     if (!quick_open_) return;
+    if (device_popup_ && !device_popup_->overlay) { devicePopupAccept(); return; }
     const auto action = quick_menu::action(quick_selected_, quick_menu::store_slots, false, settings_.screenshots_bar, quickBarMask());
+    // Kontrolery and Dźwięk as the compact menu over the button: the bar stays.
+    if ((action == quick_menu::Action::controllers || action == quick_menu::Action::audio) && devicePopupWanted()) {
+        openDevicePopup(action == quick_menu::Action::audio ? devices::Panel::audio : devices::Panel::controllers, false);
+        return;
+    }
     closeQuick();
     if (action == quick_menu::Action::search) openSearch();
     else if (action == quick_menu::Action::library) openLibrary();

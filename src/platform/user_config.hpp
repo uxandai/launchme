@@ -397,6 +397,14 @@ struct AppSettings {
     enum class OverlayPad { guide, view_menu, sticks };
     OverlayKey overlay_key = OverlayKey::shift_tab;
     OverlayPad overlay_pad = OverlayPad::guide;
+    // The Guide overlay's look (Dostosuj wygląd → Nakładka): the circles of the home bar, or a glass game bar with
+    // the game's FPS and the display's mode (resolution, refresh rate, HDR, VRR) beside its icons.
+    enum class OverlayStyle { circles, glass };
+    OverlayStyle overlay_style = OverlayStyle::circles;
+    // Kontrolery and Dźwięk on the bar (the home's and the overlay's): a compact menu over the button, the game
+    // staying on screen, or the full-screen panels.
+    enum class DeviceMenu { compact, full };
+    DeviceMenu device_menu = DeviceMenu::compact;
     bool game_fps = false, game_fps_low = false; // Read-only widget in the right drawer.
     std::vector<std::string> hud_pins;
     // Ustawienia -> FPS i limiter. The limiter loads a library into the game, so it is opt-in.

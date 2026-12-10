@@ -614,6 +614,7 @@
     bool quickOpen() const { return quick_open_; }
     void openQuick();
     void closeQuick();
+    void quickBack(); // Esc / Backspace on the bar: its compact Kontrolery / Dźwięk menu first, then the bar.
     void quickMove(int amount);
     void quickAccept();
     uint32_t quickBarMask() const;

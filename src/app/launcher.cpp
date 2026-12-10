@@ -987,6 +987,7 @@ void Launcher::tick() {
     pollGameOverlay();
     const auto input_finished = std::chrono::steady_clock::now();
     pollDevices();
+    pollDevicePopup();
     syncSettingsDevices();
     pollSettingsDevices();
     pollGog();

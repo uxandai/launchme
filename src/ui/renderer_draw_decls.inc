@@ -245,7 +245,10 @@ private:
     void drawCategoryRail();
     void drawQuickShade();
     void drawQuickPanel();
+    void drawGlassBar(); // The bar (the home's or the Guide overlay's) as the glass game bar (AppSettings::OverlayStyle::glass).
+    void drawThemeOverlayPreview(); // Dostosuj wygląd → Nakładka: the overlay over the preview's home.
     void drawGameSwitcher(); // Guide's Przełącz grę: the list rising from its button (quick_menu_renderer.cpp).
+    void drawDevicePopup(); // Kontrolery / Dźwięk as the compact menu over the bar (device_popup_renderer.cpp).
     void drawQuickGlyph(quick_menu::Action action, float x, float cy, D2D1_COLOR_F ink, int index, bool home);
     void drawFlixRail();  // Flix (AppSettings::flix_rail): the icons at the left edge (src/ui/flix_rail_renderer.cpp).
     void drawEmptyLibrary(); // The TV home without games: why, and its three buttons (empty_library.hpp).

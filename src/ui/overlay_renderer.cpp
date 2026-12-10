@@ -16,6 +16,7 @@ bool Renderer::paintOverlay(const ViewContext& context) {
         target_->FillRectangle(D2D1::RectF(0, 0, viewport_.width, viewport_.height), solid_.Get());
         drawQuickPanel();
         drawGameSwitcher();
+        drawDevicePopup();
         drawFriends();
         drawExitPrompt();
         drawNotification();

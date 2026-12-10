@@ -86,6 +86,101 @@ int LauncherUiTest::gameOverlay(HWND window) {
     if (!app.game_overlay_->renderer().paintOverlay(context)) return 1807;
     const int scrim_alpha = app.game_overlay_->renderer().overlayAlphaForTest(800, 400);
     if (scrim_alpha < 30 || scrim_alpha > 60 || app.game_overlay_->renderer().overlayAlphaForTest(800, 899) < 200) return 1827;
+    { // The glass game bar: the same Guide in the other look, the FPS and the display's mode beside the icons.
+        app.settings_.overlay_style = AppSettings::OverlayStyle::glass;
+        app.overlay_display_ = {2560, 1440, 144, true, display_mode::Vrr::on, {48, 144}};
+        const auto saved_fps = app.overlay_snapshot_.fps;
+        app.overlay_snapshot_.fps.status = game_fps::Status::ready; app.overlay_snapshot_.fps.fps = 117;
+        app.overlay_selected_ = 3;
+        for (int frame = 0; frame < 120; ++frame) app.tickGameOverlay(app.overlay_tick_at_ + 16);
+        const auto view = app.drawerViewport();
+        if (std::abs(app.overlay_motion_.circle.value - quick_menu::guideCenter(view.width, 3, true)) > 2) return 15620;
+        for (int i = 0; i < quick_menu::guide_count; ++i)
+            if (quick_menu::guideHit(view.width, view.height, quick_menu::guideCenter(view.width, i, true), quick_menu::guideCenterY(view.height, 1, true), 1, true) != i) return 15621;
+        if (!capture(L"game-guide-glass-bar.png")) return 15622;
+        // Left from Start reaches the FPS card; A opens the in-game widget's options there; Right goes back to Start.
+        app.overlay_selected_ = 0;
+        app.overlayKey(VK_LEFT);
+        if (!app.overlay_fps_focus_ || app.overlay_selected_ != 0) return 15628;
+        for (int frame = 0; frame < 120; ++frame) app.tickGameOverlay(app.overlay_tick_at_ + 16);
+        if (std::abs(app.overlay_motion_.circle.value - quick_menu::glass::fpsCenter(view.width)) > 2) return 15629;
+        if (!capture(L"game-guide-glass-fps.png")) return 15630;
+        app.overlayKey(VK_LEFT); // Nothing further left.
+        if (!app.overlay_fps_focus_) return 15631;
+        app.overlayKey(VK_RETURN);
+        if (!app.hud_menu_ || !app.power_menu_ || app.hud_menu_kind_ != Launcher::MenuKind::hud) return 15632;
+        app.overlayKey(VK_ESCAPE);
+        if (app.power_menu_ || !app.gameOverlayOpen() || !app.overlay_fps_focus_) return 15633;
+        app.overlayKey(VK_RIGHT);
+        if (app.overlay_fps_focus_ || app.overlay_selected_ != 0) return 15634;
+        // A click on the card does the same.
+        app.overlayClick(quick_menu::glass::fpsCenter(view.width) * view.scale, quick_menu::guideCenterY(view.height, 1, true) * view.scale);
+        if (!app.overlay_fps_focus_ || !app.hud_menu_ || !app.power_menu_) return 15635;
+        app.overlayKey(VK_ESCAPE); app.overlayKey(VK_RIGHT);
+        if (app.power_menu_ || app.overlay_fps_focus_) return 15636;
+        { // Kontrolery and Dźwięk as the compact menu over the bar: the game stays in front, the keys and the pad drive it.
+            auto fake = std::make_unique<FakeDevices>();
+            auto* devices = fake.get();
+            devices->data.revision = 1;
+            devices->data.audio[0].available = true; devices->data.audio[0].volume = 0.5f; devices->data.audio[0].endpoint = L"out1";
+            devices->data.endpoints = {{L"out1", L"Głośniki", false, true}, {L"out2", L"Słuchawki", false, false}, {L"in1", L"Mikrofon", true, true}};
+            devices::Controller pad_row{L"pad0", L"Xbox Wireless Controller", L"Bluetooth", devices::Picture::xbox};
+            pad_row.battery = 80; pad_row.bluetooth_id = L"bt1";
+            devices->data.controllers = {pad_row, {L"pad1", L"DualSense", L"USB", devices::Picture::dualsense}};
+            auto saved_service = std::move(app.device_service_);
+            app.device_service_ = std::move(fake);
+            app.settings_.device_menu = AppSettings::DeviceMenu::compact;
+            const auto indexOf = [&](quick_menu::Action wanted) {
+                for (int i = 0; i < quick_menu::count(plugins, true); ++i) if (quick_menu::action(i, plugins, true) == wanted) return i;
+                return -1;
+            };
+            app.overlay_selected_ = indexOf(quick_menu::Action::audio);
+            app.overlayKey(VK_RETURN);
+            if (!app.device_popup_ || !app.device_popup_->overlay || app.device_popup_->panel != devices::Panel::audio || !app.gameOverlayOpen()) return 15640;
+            app.pollDevicePopup();
+            if (app.device_popup_->rows.size() != 5 || app.device_popup_->selected != 0) return 15641; // Volume, mute, two outputs, more.
+            // A on the slider gives it the focus (no mute); only then Left / Right are the volume.
+            app.overlayKey(VK_RETURN);
+            if (!app.device_popup_->editing || !devices->actions.empty()) return 15665;
+            app.overlayKey(VK_RIGHT);
+            if (devices->actions.empty() || devices->actions.back().action != devices::Action::volume || std::abs(devices->actions.back().value - 0.52f) > 0.001f) return 15642;
+            for (int frame = 0; frame < 60; ++frame) app.tickGameOverlay(app.overlay_tick_at_ + 16);
+            if (!capture(L"game-guide-audio-popup.png")) return 15643;
+            app.overlayKey(VK_DOWN); app.overlayKey(VK_DOWN); app.overlayKey(VK_DOWN);
+            app.overlayKey(VK_RETURN);
+            if (devices->actions.back().action != devices::Action::endpoint || devices->actions.back().id != L"out2") return 15644;
+            app.overlayKey(VK_DOWN); app.overlayKey(VK_DOWN); // Past "Więcej": back to the bar.
+            if (app.device_popup_ || !app.gameOverlayOpen()) return 15645;
+            app.overlay_selected_ = indexOf(quick_menu::Action::controllers);
+            for (int frame = 0; frame < 60; ++frame) app.tickGameOverlay(app.overlay_tick_at_ + 16);
+            app.overlayKey(VK_RETURN); app.pollDevicePopup();
+            if (!app.device_popup_ || app.device_popup_->rows.size() != 4 || app.device_popup_->rows[0].kind != device_popup::Kind::pad) return 15646;
+            if (!capture(L"game-guide-controllers-popup.png")) return 15647;
+            if (!app.device_popup_) return 15661;
+            if (app.device_popup_->selected != 0) return 15662;
+            if (app.device_popup_->rows[0].target != L"bt1") return 15663;
+            const auto before = devices->actions.size();
+            app.overlayKey(VK_RETURN);
+            if (devices->actions.size() == before) return 15664;
+            if (devices->actions.back().action != devices::Action::disconnect || devices->actions.back().id != L"bt1") return 15648;
+            // The mouse: a click on a row acts, anywhere else shuts the menu; Escape shuts it and leaves the bar.
+            app.overlayClick(10 * view.scale, 10 * view.scale);
+            if (app.device_popup_ || !app.gameOverlayOpen()) return 15649;
+            app.overlayKey(VK_RETURN); app.pollDevicePopup();
+            app.overlayKey(VK_ESCAPE);
+            if (app.device_popup_ || !app.gameOverlayOpen()) return 15650;
+            // Left off the slider: the menu shuts and the bar's focus moves on (Kontrolery's neighbour).
+            const int controllers = indexOf(quick_menu::Action::controllers);
+            app.overlay_selected_ = controllers;
+            app.overlayKey(VK_RETURN);
+            app.overlayKey(VK_LEFT);
+            if (app.device_popup_ || app.overlay_selected_ != controllers - 1 || !app.gameOverlayOpen()) return 15671;
+            app.device_service_ = std::move(saved_service);
+        }
+        app.settings_.overlay_style = AppSettings::OverlayStyle::circles; app.overlay_snapshot_.fps = saved_fps;
+        app.overlay_selected_ = 0;
+        for (int frame = 0; frame < 120; ++frame) app.tickGameOverlay(app.overlay_tick_at_ + 16);
+    }
     app.settings_.game_fps = true; app.settings_.game_fps_low = true;
     pad.id = L"overlay-steam-virtual"; // Options must not act on a physical -> virtual identity handoff.
     pad.buttons = XINPUT_GAMEPAD_START; app.controller(pad);
@@ -350,7 +445,9 @@ int LauncherUiTest::gameOverlay(HWND window) {
         terminated != std::vector<uint32_t>{1234, 1234} || focused != window) return 1847;
     app.settings_.quick_resume = saved_quick_resume;
 
-    // Controllers, Sound and Settings from Guide: leaving them returns to the game.
+    // Controllers, Sound and Settings from Guide: leaving them returns to the game (Menu kontrolerów i dźwięku:
+    // Pełnoekranowe; the compact menu is checked with the glass bar above).
+    app.settings_.device_menu = AppSettings::DeviceMenu::full;
     for (const int index : {6, 4, 3}) { // Settings, Sound, Controllers (after Start, Przełącz grę and Zamknij grę).
         app.game_sessions_.try_emplace(gameKey(game), 0).first->second.observe(GameActivity::running, 1);
         app.trackSession(gameKey(game), game, {target.process});

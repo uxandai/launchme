@@ -830,6 +830,14 @@ void Launcher::buildSettingsRows() {
             choiceRow(Id::overlay_pad, tr(L"Skrót na padzie nakładki"),
                       tr(L"Guide / PS lub kombinacja przycisków otwierająca nakładkę."),
                       overlay_pads, static_cast<int>(settings_.overlay_pad));
+            choiceRow(Id::overlay_style, tr(L"Styl nakładki"),
+                      tr(L"Kółka jak na pasku trybu TV albo szklany pasek z FPS i trybem ekranu."),
+                      overlay_styles, static_cast<int>(settings_.overlay_style));
+            choiceRow(Id::device_menu, tr(L"Menu kontrolerów i dźwięku"),
+                      tr(L"Kompaktowe nad przyciskiem paska (gra zostaje na ekranie) albo pełnoekranowe panele."),
+                      device_menus, static_cast<int>(settings_.device_menu));
+            add({Id::overlay_studio, Control::action, tr(L"Wygląd nakładki"),
+                 tr(L"Styl i skróty nakładki z podglądem, w Dostosuj wygląd."), tr(L"Dostosuj")});
         }
 #endif
         // The Widżety's Discord tile: Discord's own client, or another one picked here (Vesktop, Legcord…).

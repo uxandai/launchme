@@ -196,6 +196,30 @@ void Renderer::drawThemeCard(const theme_ui::Option& option, int index, float le
         target_->FillRoundedRectangle(D2D1::RoundedRect(D2D1::RectF(rect.left, rect.bottom + 4, rect.right, rect.bottom + 16), 6, 6), solid_.Get());
         break;
     }
+    case Look::overlay: { // The Guide overlay: a row of circles, one white; or the glass bar, FPS at its left.
+        const float floor = art_b - 6;
+        if (index == 0) {
+            for (int dot = 0; dot < 5; ++dot) {
+                const float x = cx + (dot - 2) * 26.0f;
+                if (dot == 1) { brush(gray(0.96f, chosen ? 1.0f : 0.7f)); target_->FillEllipse(D2D1::Ellipse(D2D1::Point2F(x, floor - 10), 10, 10), solid_.Get()); }
+                else { brush(ink); target_->DrawEllipse(D2D1::Ellipse(D2D1::Point2F(x, floor - 10), 6, 6), solid_.Get(), 1.4f); }
+            }
+        } else {
+            const auto bar = D2D1::RoundedRect(D2D1::RectF(art_l, floor - 26, art_r, floor + 2), 10, 10);
+            brush(soft); target_->FillRoundedRectangle(bar, solid_.Get());
+            brush(gray(1, chosen ? 0.45f : 0.25f)); target_->DrawRoundedRectangle(bar, solid_.Get(), 1);
+            textLine(L"60", art_l + 6, floor - 12, 30, label_font_.Get(), ink, DWRITE_TEXT_ALIGNMENT_CENTER);
+            line(art_l + 42, floor - 20, art_l + 42, floor - 4, gray(1, 0.3f), 1);
+            for (int square = 0; square < 4; ++square) {
+                const float x = art_l + 54 + square * 22.0f;
+                if (x + 16 > art_r - 4) break;
+                const auto r = D2D1::RoundedRect(D2D1::RectF(x, floor - 20, x + 16, floor - 4), 4, 4);
+                brush(square == 0 ? gray(0.96f, chosen ? 1.0f : 0.7f) : ink);
+                if (square == 0) target_->FillRoundedRectangle(r, solid_.Get()); else target_->DrawRoundedRectangle(r, solid_.Get(), 1.2f);
+            }
+        }
+        break;
+    }
     case Look::text: break;
     }
     if (!swatch) {

@@ -23,6 +23,7 @@ set(LAUNCHME_APP_SOURCES
     src/app/collections.cpp
     src/app/smart_collections.cpp
     src/app/game_switcher.cpp
+    src/app/device_popup.cpp
     src/app/install_queue.cpp
     src/app/steam_sync.cpp
     src/app/versions.cpp
@@ -312,6 +313,7 @@ set(LAUNCHME_APP_SOURCES
     src/ui/artwork_renderer.cpp
     src/ui/animated_art_renderer.cpp
     src/ui/device_renderer.cpp
+    src/ui/device_popup_renderer.cpp
     src/ui/audio_renderer.cpp
     src/ui/notification_renderer.cpp
     src/ui/notification_center_renderer.cpp
@@ -452,6 +454,7 @@ set(LAUNCHME_APP_SOURCES
     src/platform/profile_transfer_apply.cpp
     src/platform/launch.cpp
     src/platform/hdr_display.cpp
+    src/platform/display_mode.cpp
     src/library/game_log.cpp
     src/library/launch_diagnosis.cpp
     src/platform/helper_process.cpp

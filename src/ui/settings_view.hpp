@@ -196,7 +196,11 @@ enum class Id { font, home_layout, ui_accent, accent, uninstalled, emulation, mu
                    // Media i dane → PCGamingWiki: technical facts lookup and badges toggle.
                    pcgw_enabled, pcgw_badges,
                    // Biblioteka → Platformy: itch.io (src/store/itch.hpp).
-                   itch_key, itch_refresh, itch_logout };
+                   itch_key, itch_refresh, itch_logout,
+                   // Kontrolery → the in-game overlay's look, and its door into Dostosuj wygląd → Nakładka.
+                   overlay_style, overlay_studio,
+                   // Pasek dolny / Nakładka: Kontrolery and Dźwięk as a compact menu over the bar or full screen.
+                   device_menu };
 inline bool hasOptionsButton(Id id) { return id == Id::plugin_enabled || id == Id::pc_platform; }
 // layout: drawn preview tiles in the row (one per home layout); Row::choice is the active one.
 // count: Row::value as a large number with a chevron; activating opens a sub-list.
@@ -349,6 +353,9 @@ inline constexpr std::array<const wchar_t*, 3> search_arts{trKey(L"Kwadratowe ok
 // Indexed like AppSettings::OverlayKey and AppSettings::OverlayPad.
 inline constexpr std::array<const wchar_t*, 5> overlay_keys{L"Shift+Tab", L"Ctrl+Tab", L"Shift+F1", L"Ctrl+Shift+O", trKey(L"Wyłączony")};
 inline constexpr std::array<const wchar_t*, 3> overlay_pads{L"Guide / PS", L"View + Menu", L"L3 + R3"};
+// Indexed like AppSettings::OverlayStyle.
+inline constexpr std::array<const wchar_t*, 2> overlay_styles{trKey(L"Kółka"), trKey(L"Szklany pasek")};
+inline constexpr std::array<const wchar_t*, 2> device_menus{trKey(L"Kompaktowe"), trKey(L"Pełnoekranowe")};
 // Indexed like AppSettings::ScreenshotKey and AppSettings::ScreenshotPad.
 inline constexpr std::array<const wchar_t*, 6> screenshot_keys{L"Alt+F12", L"F12", L"Ctrl+Shift+S", L"Alt+S", L"Print Screen", trKey(L"Wyłączony")};
 inline constexpr std::array<const wchar_t*, 5> screenshot_pads{L"Guide + RB", L"Guide + RT", L"View + RB", L"LB + RB + View", trKey(L"Wyłączony")};

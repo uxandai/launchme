@@ -62,12 +62,14 @@ void Launcher::themeStudio(bool open) {
         themeTouch(); // The home leaves with its focus where it was.
         if (state.example != 0 && !desktop_mode_) { state.example = 0; themeApplyExample(); }
         const bool back_to_settings = state.from_settings;
+        const int back_category = state.back_category;
+        const Id back_row = state.back_row;
         state = {};
         saveSettings();
         audio_.navigate();
-        if (back_to_settings) { // Back to Interfejs, on the studio's own row.
-            openSettings(); settings_state_.selectCategory(0); buildSettingsRows();
-            revealSetting(Id::theme_studio);
+        if (back_to_settings) { // Back to Interfejs on the studio's own row, or to the row that opened it.
+            openSettings(); settings_state_.selectCategory(back_category >= 0 ? back_category : 0); buildSettingsRows();
+            revealSetting(back_row);
         }
     }
     InvalidateRect(hwnd_, nullptr, FALSE);
@@ -178,15 +180,30 @@ void Launcher::themeBuildOptions() {
                   {{tr(placeName(0))}, {tr(placeName(1))}, {tr(placeName(2))}});
             toggle(Id::add_game_tile, L"Kafel „Dodaj grę”", s.add_game_tile);
             toggle(Id::screenshots_tile, L"Kafel „Zrzuty ekranu”", s.screenshots_tile);
-            toggle(Id::quick_bar_store, L"Pasek dolny: Sklepy", (s.quick_bar_mask & quick_menu::bar_item::store) != 0);
-            toggle(Id::quick_bar_downloads, L"Pasek dolny: Pobierania", (s.quick_bar_mask & quick_menu::bar_item::downloads) != 0);
-            toggle(Id::screenshots_bar, L"Pasek dolny: Zrzuty ekranu", s.screenshots_bar);
-            toggle(Id::quick_bar_controllers, L"Pasek dolny: Kontrolery", (s.quick_bar_mask & quick_menu::bar_item::controllers) != 0);
-            toggle(Id::quick_bar_audio, L"Pasek dolny: Dźwięk", (s.quick_bar_mask & quick_menu::bar_item::audio) != 0);
-            toggle(Id::quick_bar_widgets, L"Pasek dolny: Widżety", (s.quick_bar_mask & quick_menu::bar_item::widgets) != 0);
         }
         break;
     }
+    case theme_ui::Tab::bar: // The bar's look (the same as the overlay's), then what it holds (Szukaj, Wszystkie gry, Ustawienia and Zasilanie always).
+        cards(Id::overlay_style, Look::overlay, L"Styl paska", static_cast<int>(s.overlay_style), names(overlay_styles, overlay_styles.size()));
+        toggle(Id::quick_bar_store, L"Sklepy", (s.quick_bar_mask & quick_menu::bar_item::store) != 0);
+        toggle(Id::quick_bar_downloads, L"Pobierania", (s.quick_bar_mask & quick_menu::bar_item::downloads) != 0);
+        toggle(Id::screenshots_bar, L"Zrzuty ekranu", s.screenshots_bar);
+        toggle(Id::quick_bar_controllers, L"Kontrolery", (s.quick_bar_mask & quick_menu::bar_item::controllers) != 0);
+        toggle(Id::quick_bar_audio, L"Dźwięk", (s.quick_bar_mask & quick_menu::bar_item::audio) != 0);
+        toggle(Id::quick_bar_widgets, L"Widżety", (s.quick_bar_mask & quick_menu::bar_item::widgets) != 0);
+        cards(Id::device_menu, Look::text, L"Menu kontrolerów i dźwięku", static_cast<int>(s.device_menu), names(device_menus, device_menus.size()));
+        break;
+    case theme_ui::Tab::overlay: // The Guide overlay over a game: its look first, then whether it is on and its shortcuts.
+        cards(Id::overlay_style, Look::overlay, L"Styl nakładki", static_cast<int>(s.overlay_style), names(overlay_styles, overlay_styles.size()));
+        toggle(Id::guide_overlay, L"Nakładka w grze", s.guide_overlay);
+#ifdef _WIN32
+        if (s.guide_overlay) {
+            cards(Id::device_menu, Look::text, L"Menu kontrolerów i dźwięku", static_cast<int>(s.device_menu), names(device_menus, device_menus.size()));
+            cards(Id::overlay_key, Look::text, L"Skrót klawiaturowy nakładki", static_cast<int>(s.overlay_key), names(overlay_keys, overlay_keys.size()));
+            cards(Id::overlay_pad, Look::text, L"Skrót na padzie nakładki", static_cast<int>(s.overlay_pad), names(overlay_pads, overlay_pads.size()));
+        }
+#endif
+        break;
     case theme_ui::Tab::wallpaper:
         if (!desktop_mode_) {
             action(Id::wallpaper_pick, L"Tapeta", wallpaperLabel());
@@ -331,6 +348,8 @@ void Launcher::themeSetTab(int tab) {
     state.naming = false; state.delete_armed = false; state.status.clear();
     themeBuildOptions();
     themeSyncExample();
+    // The overlay's preview shows the mode of the display the launcher is on.
+    if (state.current() == theme_ui::Tab::overlay) overlay_display_ = display_mode::query(hwnd_).value_or(display_mode::Info{});
     audio_.navigate();
     InvalidateRect(hwnd_, nullptr, FALSE);
 }
@@ -816,7 +835,8 @@ bool Launcher::themeAnimate(float dt) {
     rise(state.appear, 0.34f);
     rise(state.tab_fade, 0.24f);
     rise(state.scene_in, 0.5f);
-    glide(state.bar_shown, themeBarItem() ? 1.0f : 0.0f, std::min(1.0f, k * 0.8f));
+    glide(state.bar_shown, themeBarItem() || (state.current() == theme_ui::Tab::bar && !desktop_mode_) ? 1.0f : 0.0f, std::min(1.0f, k * 0.8f));
+    glide(state.overlay_shown, state.current() == theme_ui::Tab::overlay && !desktop_mode_ ? 1.0f : 0.0f, std::min(1.0f, k * 0.8f));
     glide(state.tab_pos, static_cast<float>(state.tab), k);
     glide(state.shown_scroll, state.scroll, k);
     const auto view = renderer_.viewport();

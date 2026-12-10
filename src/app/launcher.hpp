@@ -40,6 +40,7 @@
 #include "../library/organization.hpp"
 #include "../library/smart_filter.hpp"
 #include "../ui/library_manager_view.hpp"
+#include "../ui/device_popup.hpp"
 #include "../library/play_journal.hpp"
 #include "../library/studios.hpp"
 #include "../net/companion_memory.hpp"

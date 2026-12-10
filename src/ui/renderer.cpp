@@ -307,12 +307,14 @@ void Renderer::paint(const std::vector<GameCard>& cards, size_t selected, bool s
             }
             foreground_result = endScreenForeground();
             if (theme_scene) {
-                // Dostosuj wygląd: the bar belongs to the home in the preview, not over the studio.
-                if (!context.snitch) drawQuickPanel();
+                // Dostosuj wygląd: the bar belongs to the home in the preview, not over the studio; on the Nakładka
+                // tab the Guide overlay stands there instead.
+                if (context.theme_overlay > 0.003f) drawThemeOverlayPreview();
+                else if (!context.snitch) drawQuickPanel();
                 const auto scene = endThemeScene(); if (FAILED(scene)) foreground_result = scene;
             }
             drawContextMenu();
-            if (!context.snitch && !theme_scene) drawQuickPanel(); // snitch's permanent dock belongs below overlays.
+            if (!context.snitch && !theme_scene) { drawQuickPanel(); drawDevicePopup(); } // snitch's permanent dock belongs below overlays.
             drawCategoryMenu();
             drawFriends();
             drawGogInstall();

@@ -329,6 +329,11 @@ void Renderer::setPlatformBadge(const std::wstring& platform, std::vector<uint8_
     createBitmap(badge);
 }
 
+void Renderer::shareBadge(const Renderer& from, const std::wstring& key) {
+    const auto found = from.platform_badges_.find(key);
+    if (found != from.platform_badges_.end() && found->second.pixels && !found->second.pixels->empty()) setPlatformBadge(key, *found->second.pixels);
+}
+
 void Renderer::setStorageCover(size_t index, ImageBytes pixels) {
     if (index >= storage_covers_.size()) return;
     auto& cover = storage_covers_[index];

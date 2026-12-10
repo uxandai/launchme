@@ -22,7 +22,7 @@ namespace {
     X(psfive_category_tabs) X(home_tab_icons) X(wallpaper) X(wallpaper_file) X(wallpaper_id) X(wallpaper_snitch) \
     X(wallpaper_menus) X(wallpaper_artwork) X(wallpaper_tiles) X(wallpaper_upscale) \
     X(boot_video_file) X(boot_video_id) X(boot_video_title) X(boot_video_random) X(boot_video_fill) \
-    X(exit_animation) X(exit_color_rgb)
+    X(exit_animation) X(exit_color_rgb) X(overlay_style)
 } // namespace
 
 void copyLook(const AppSettings& from, AppSettings& to) {

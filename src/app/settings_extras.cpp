@@ -265,6 +265,15 @@ bool Launcher::settingsExtraActivate(const Row& row) {
         } else themeStudio(true);
         return true;
     }
+    if (row.id == Id::overlay_studio) { // Kontrolery → Wygląd nakładki: the studio on its Nakładka tab, back here after.
+        if (desktop_mode_) setDesktopMode(false);
+        themeStudio(true);
+        if (themeStudioOpen()) {
+            theme_.back_category = settings_state_.category; theme_.back_row = Id::overlay_studio;
+            themeSetTab(static_cast<int>(theme_ui::Tab::overlay));
+        }
+        return true;
+    }
     if (row.id == Id::wallpaper_pick) { openWallpaperBrowser(); return true; }
     if (row.id == Id::wallpaper_clear) {
         settings_.wallpaper = AppSettings::WallpaperKind::none;

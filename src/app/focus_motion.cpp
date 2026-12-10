@@ -64,6 +64,14 @@ void Launcher::animateMenuFocus(float dt, bool& needs_paint) {
         else switcher_glide_.value.step(value, dt, tuning.omega, tuning.zeta);
         if (!switcher_glide_.value.settled(value, 0.004f)) needs_paint = true;
     }
+    // Kontrolery / Dźwięk's compact menu: the same spring between its rows.
+    if (!device_popup_) device_popup_glide_.valid = false;
+    else {
+        const float value = static_cast<float>(device_popup_->selected);
+        if (!device_popup_glide_.valid) { device_popup_glide_.value.snap(value); device_popup_glide_.valid = true; }
+        else device_popup_glide_.value.step(value, dt, tuning.omega, tuning.zeta);
+        if (!device_popup_glide_.value.settled(value, 0.004f)) needs_paint = true;
+    }
     const auto glideBox = [&](BoxGlide& glide, bool open, int key, float l, float t, float r, float b) {
         if (!open) { glide.valid = false; return; }
         if (!glide.valid || glide.key != key) { glide.box.snap(l, t, r, b); glide.key = key; glide.valid = true; }
@@ -99,7 +107,7 @@ void Launcher::animateFocus(float dt, float target_x, float target_y, float targ
 
     // Quick bar: the circle glides to the focused icon (snapped when the bar opens).
     if (quick_open_ || quick_progress_ > 0.003f) {
-        const float target = quick_menu::center(view.width, quick_selected_, quick_menu::store_slots, false, settings_.screenshots_bar, quickBarMask());
+        const float target = quick_menu::center(view.width, quick_selected_, quick_menu::store_slots, false, settings_.screenshots_bar, quickBarMask(), overlayGlass());
         if (!quick_circle_valid_) { quick_circle_.snap(target); quick_circle_valid_ = true; }
         else quick_circle_.step(target, dt, spring::snappy.omega, spring::snappy.zeta);
         if (!quick_circle_.settled(target)) needs_paint = true;

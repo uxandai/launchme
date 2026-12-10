@@ -79,6 +79,8 @@ bool saveAppSettings(const AppSettings& settings, const std::filesystem::path& f
                                  settings.overlay_key == AppSettings::OverlayKey::none ? "none" : "shift_tab") << '\n'
            << "overlay_pad=" << (settings.overlay_pad == AppSettings::OverlayPad::view_menu ? "view_menu" :
                                  settings.overlay_pad == AppSettings::OverlayPad::sticks ? "sticks" : "guide") << '\n'
+           << "overlay_style=" << (settings.overlay_style == AppSettings::OverlayStyle::glass ? "glass" : "circles") << '\n'
+           << "device_menu=" << (settings.device_menu == AppSettings::DeviceMenu::full ? "full" : "compact") << '\n'
            << "game_fps=" << settings.game_fps << '\n'
            << "game_fps_low=" << settings.game_fps_low << '\n'
            << "steam_controller=" << settings.steam_controller << '\n'

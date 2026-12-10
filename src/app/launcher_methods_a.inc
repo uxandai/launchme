@@ -544,6 +544,23 @@ private:
     GameOverlayMonitor::Snapshot overlay_snapshot_;
     std::optional<GameWindow> overlay_target_;
     int overlay_selected_ = 0;
+    // Kontrolery and Dźwięk as the compact menu over the bar (src/app/device_popup.cpp, src/ui/device_popup.hpp).
+    std::optional<device_popup::State> device_popup_;
+    uint64_t next_popup_poll_ = 0;
+    bool devicePopupWanted() const;
+    void openDevicePopup(devices::Panel panel, bool overlay);
+    void closeDevicePopup();
+    void devicePopupKey(WPARAM key, bool repeated);
+    void devicePopupAccept();
+    void devicePopupClick(float x, float y); // Logical coordinates of the window it is on.
+    bool devicePopupHover(float x, float y) const;
+    void devicePopupVolume(float value);
+    void devicePopupFull(devices::Panel panel);
+    void pollDevicePopup();
+    void devicePopupRepaint();
+    device_popup::Layout devicePopupLayout() const;
+    bool overlay_fps_focus_ = false; // The glass bar: its FPS card has the focus (Left from the first icon); A opens the widget's options.
+    bool overlayFpsCard() const; // The glass bar shows its readouts (and so the FPS card) on this screen.
     // Guide's Przełącz grę (src/app/game_switcher.cpp): the chosen row while its list is open, and the games in it.
     std::optional<int> game_switcher_;
     bool switcher_release_ = false; // A went down on a row: the pick waits for its release (input.cpp).
@@ -559,6 +576,8 @@ private:
     GuideMotion overlay_motion_;
     uint64_t overlay_tick_at_ = 0;
     float overlay_ring_time_ = 0; // Guide over a game: the clock of the quick bar's travelling ring light.
+    display_mode::Info overlay_display_; // The glass game bar's readouts: the mode of the game's display, read on opening.
+    bool overlayGlass() const { return settings_.overlay_style == AppSettings::OverlayStyle::glass; }
     bool guide_timer_active_ = false, guide_hotkey_active_ = false;
     uint64_t next_overlay_poll_ = 0;
     uint64_t next_guide_hotkey_retry_ = 0;

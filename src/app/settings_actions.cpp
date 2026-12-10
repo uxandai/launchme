@@ -122,6 +122,10 @@ void Launcher::settingsChoose(const Row& row) {
         settings_.overlay_key = static_cast<AppSettings::OverlayKey>(std::clamp(settings_state_.choice, 0, static_cast<int>(overlay_keys.size()) - 1));
     else if (row.id == Id::overlay_pad)
         settings_.overlay_pad = static_cast<AppSettings::OverlayPad>(std::clamp(settings_state_.choice, 0, static_cast<int>(overlay_pads.size()) - 1));
+    else if (row.id == Id::overlay_style)
+        settings_.overlay_style = static_cast<AppSettings::OverlayStyle>(std::clamp(settings_state_.choice, 0, static_cast<int>(overlay_styles.size()) - 1));
+    else if (row.id == Id::device_menu)
+        settings_.device_menu = static_cast<AppSettings::DeviceMenu>(std::clamp(settings_state_.choice, 0, static_cast<int>(device_menus.size()) - 1));
     else settings_.cover_accent_rgb = choice.color;
     settings_state_.editing = false;
     // A new language rebuilds shelves (titles, tiles) and with them these rows.

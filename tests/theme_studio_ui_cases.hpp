@@ -35,18 +35,42 @@ int LauncherUiTest::themeStudio(HWND window) {
     app.settingsActivate();
     if (!app.themeStudioOpen() || app.topModal() != Launcher::Modal::theme_studio) return 8103;
     if (!capture(L"theme-studio-layout.png")) return 8104;
-    // A "Pasek dolny" switch focused: the bottom bar rises in the live preview, its circle on that item; it goes
-    // away with the focus.
+    // The Pasek dolny tab (before Kafelki) holds the bottom bar's switches: the bar rises in the live preview, its
+    // circle on the focused item; it goes away with the tab.
     {
+        if (find(Id::quick_bar_audio) >= 0 || find(Id::screenshots_bar) >= 0) return 15609; // No longer under Układ.
+        app.themeSetTab(static_cast<int>(theme_ui::Tab::bar));
+        if (app.theme_.tab != 2 || app.theme_.tab + 1 != static_cast<int>(theme_ui::Tab::tiles)) return 15610;
         const int bar_row = find(Id::quick_bar_audio);
-        if (bar_row < 0) return 15605;
+        if (bar_row < 0 || find(Id::overlay_style) != 0 || find(Id::quick_bar_store) != 1 || find(Id::quick_bar_widgets) < 0) return 15605;
         app.theme_.row = bar_row;
         for (int i = 0; i < 60; ++i) app.themeAnimate(0.05f);
         if (app.themeBarItem() != quick_menu::bar_item::audio || app.theme_.bar_shown < 0.99f) return 15606;
         if (!capture(L"theme-studio-bar-preview.png")) return 15607;
-        app.theme_.row = 0;
+        // The glass style is the home's bar too: the preview shows it.
+        app.settings_.overlay_style = AppSettings::OverlayStyle::glass;
+        if (!capture(L"theme-studio-bar-glass.png")) return 15623;
+        app.settings_.overlay_style = AppSettings::OverlayStyle::circles;
+        app.themeSetTab(static_cast<int>(theme_ui::Tab::layout));
         for (int i = 0; i < 60; ++i) app.themeAnimate(0.05f);
         if (app.themeBarItem() || app.theme_.bar_shown > 0.01f) return 15608;
+    }
+    // The Nakładka tab: the overlay's style as two pictures, applied at once; the overlay over the preview's home.
+    {
+        app.settings_.guide_overlay = true; app.settingsChanged();
+        app.themeSetTab(static_cast<int>(theme_ui::Tab::overlay));
+        const int style = find(Id::overlay_style);
+        if (style != 0 || app.theme_.options[0].cards.size() != 2 || find(Id::guide_overlay) < 0 || find(Id::overlay_pad) < 0) return 15611;
+        app.theme_.row = style; app.theme_.card = app.theme_.options[0].current;
+        key(VK_RIGHT);
+        if (app.settings_.overlay_style != AppSettings::OverlayStyle::glass || app.theme_.options[0].current != 1) return 15612;
+        for (int i = 0; i < 60; ++i) app.themeAnimate(0.05f);
+        if (app.theme_.overlay_shown < 0.99f) return 15613;
+        if (!capture(L"theme-studio-overlay.png")) return 15614;
+        app.themeSetTab(static_cast<int>(theme_ui::Tab::layout));
+        for (int i = 0; i < 60; ++i) app.themeAnimate(0.05f);
+        if (app.theme_.overlay_shown > 0.01f) return 15615;
+        app.settings_.overlay_style = AppSettings::OverlayStyle::circles; app.settings_.guide_overlay = false; app.settingsChanged();
     }
 
     // Layout tab: the layout cards apply at once (Right = the next one), and its own options follow it.
@@ -69,7 +93,7 @@ int LauncherUiTest::themeStudio(HWND window) {
     if (toggled == Id::show_categories && app.settings_.show_categories == before) return 8110;
 
     // Tiles tab: LB/RB (PgUp/PgDn) change the tab; the shape cards and a slider apply at once.
-    key(VK_NEXT); key(VK_NEXT);
+    key(VK_NEXT); key(VK_NEXT); key(VK_NEXT);
     if (app.theme_.tab != static_cast<int>(theme_ui::Tab::tiles) || find(Id::tile_shape) < 0) return 8111;
     app.theme_.row = find(Id::tile_shape); app.theme_.card = app.theme_.options[static_cast<size_t>(app.theme_.row)].current;
     key(VK_RIGHT); key(VK_RIGHT);
@@ -151,9 +175,9 @@ int LauncherUiTest::themeStudio(HWND window) {
     app.themeStudio(true);
     const auto view = app.renderer_.viewport();
     const theme_ui::Layout layout{view.width, view.height};
-    const auto tab = layout.tab(2);
+    const auto tab = layout.tab(static_cast<int>(theme_ui::Tab::tiles));
     app.themeStudioClick((tab.left + tab.right) * 0.5f, (tab.top + tab.bottom) * 0.5f);
-    if (app.theme_.tab != 2) return 8136;
+    if (app.theme_.tab != static_cast<int>(theme_ui::Tab::tiles)) return 8136;
     const int shape = find(Id::tile_shape);
     const auto card = layout.card(app.theme_.options, shape, 1, app.theme_.scroll);
     app.themeStudioClick((card.left + card.right) * 0.5f, (card.top + card.bottom) * 0.5f);
@@ -161,6 +185,87 @@ int LauncherUiTest::themeStudio(HWND window) {
     const auto close = layout.close();
     app.themeStudioClick((close.left + close.right) * 0.5f, (close.top + close.bottom) * 0.5f);
     if (app.themeStudioOpen()) return 8138;
+    // ... and on the home the pointer finds the glass bar's icons where they are drawn.
+    if (app.topModal() == Launcher::Modal::none) {
+        app.settings_.overlay_style = AppSettings::OverlayStyle::glass;
+        const auto view = app.renderer_.viewport();
+        while (app.settingsOpen()) app.back();
+        app.openQuick(); app.quick_progress_ = 1;
+        const float y = quick_menu::centerY(view.height, 1, false, true);
+        const float x = quick_menu::center(view.width, 1, quick_menu::store_slots, false, app.settings_.screenshots_bar, app.quickBarMask(), true);
+        if (!app.quick_open_) return 15624;
+        if (!app.hoverButton(x * view.scale, y * view.scale)) return 15626;
+        if (app.hoverButton(x * view.scale, (y - 90) * view.scale)) return 15627;
+        { // Dźwięk on the home's bar: the compact menu over its button, the bar staying; Back shuts the menu, then the bar.
+            auto fake = std::make_unique<FakeDevices>();
+            auto* devices = fake.get();
+            devices->data.revision = 1;
+            devices->data.audio[0].available = true; devices->data.audio[0].volume = 0.3f; devices->data.audio[0].endpoint = L"out1";
+            devices->data.endpoints = {{L"out2", L"Słuchawki HDMI", false, false}, {L"out1", L"Głośniki", false, true}};
+            auto saved = std::move(app.device_service_);
+            app.device_service_ = std::move(fake);
+            const int count = quick_menu::count(quick_menu::store_slots, false, app.settings_.screenshots_bar, app.quickBarMask());
+            int audio = -1;
+            for (int i = 0; i < count; ++i)
+                if (quick_menu::action(i, quick_menu::store_slots, false, app.settings_.screenshots_bar, app.quickBarMask()) == quick_menu::Action::audio) audio = i;
+            if (audio < 0) return 15651;
+            app.quick_selected_ = audio; app.quickAccept();
+            if (!app.device_popup_ || app.device_popup_->overlay || !app.quick_open_) return 15652;
+            app.pollDevicePopup();
+            // The output in use first.
+            if (app.device_popup_->rows.size() != 5 || app.device_popup_->rows[2].id != L"out1" || app.device_popup_->rows[3].id != L"out2") return 15653;
+            app.quickAccept(); // A gives the slider the focus; Left: quieter.
+            if (!app.device_popup_ || !app.device_popup_->editing) return 15660;
+            app.navigate(-1, true);
+            if (devices->actions.empty() || devices->actions.back().action != devices::Action::volume || std::abs(devices->actions.back().value - 0.28f) > 0.001f) return 15654;
+            app.devicePopupKey(VK_DOWN, false);
+            if (!capture(L"home-audio-popup.png")) return 15655;
+            app.quickAccept(); // A on Wycisz.
+            if (devices->actions.back().action != devices::Action::mute || !app.device_popup_->data.audio[0].muted) return 15656;
+            // The mouse: the menu's rows are buttons; a click beside it shuts it.
+            const auto layout = app.devicePopupLayout();
+            const auto output = layout.row(*app.device_popup_, 3);
+            if (!app.hoverButton((output.left + 20) * view.scale, (output.top + 10) * view.scale)) return 15657;
+            app.back();
+            if (app.device_popup_ || !app.quick_open_) return 15658;
+            // The window's arrow keys call quickMove itself (main.cpp): Right off the slider shuts the menu and moves
+            // the bar's focus to the next button; with the slider driven it is the volume.
+            app.quickAccept();
+            app.quickMove(1);
+            if (app.device_popup_ || !app.quick_open_ || app.quick_selected_ != (audio + 1) % count) return 15666;
+            app.quickMove(-1);
+            if (app.quick_selected_ != audio) return 15670;
+            app.quickAccept(); app.pollDevicePopup(); app.quickAccept();
+            const auto sent = devices->actions.size();
+            app.quickMove(1);
+            if (!app.device_popup_ || app.quick_selected_ != audio || devices->actions.size() != sent + 1 ||
+                devices->actions.back().action != devices::Action::volume) return 15667;
+            app.quickBack(); // Esc (main.cpp): the slider lets go, then the menu; the bar stays.
+            if (!app.device_popup_ || app.device_popup_->editing) return 15668;
+            app.quickBack();
+            if (app.device_popup_ || !app.quick_open_) return 15669;
+            app.settings_.device_menu = AppSettings::DeviceMenu::full; // Pełnoekranowe: the panel, as before.
+            app.quickAccept();
+            if (app.device_popup_ || !app.devicesOpen() || app.device_state_.panel != devices::Panel::audio) return 15659;
+            app.back();
+            app.settings_.device_menu = AppSettings::DeviceMenu::compact;
+            app.device_service_ = std::move(saved);
+        }
+        app.closeQuick(); app.quick_progress_ = 0;
+        app.settings_.overlay_style = AppSettings::OverlayStyle::circles;
+    } else return 15625;
+
+    // Kontrolery → Wygląd nakładki: the studio on its Nakładka tab; closing it goes back to that row.
+    app.settings_.guide_overlay = true;
+    app.openSettings(); app.settings_state_.selectCategory(static_cast<int>(Category::controllers)); app.buildSettingsRows();
+    if (!has(Id::overlay_style) || !has(Id::overlay_studio)) return 15616;
+    app.revealSetting(Id::overlay_studio);
+    app.settingsActivate();
+    if (!app.themeStudioOpen() || app.theme_.current() != theme_ui::Tab::overlay) return 15617;
+    key(VK_ESCAPE);
+    if (app.themeStudioOpen() || !app.settingsOpen() || app.settings_state_.category != static_cast<int>(Category::controllers) ||
+        app.settings_rows_[static_cast<size_t>(app.settings_state_.row())].id != Id::overlay_studio) return 15618;
+    app.settings_.guide_overlay = false;
 
     // Search in Settings: every category is indexed (also the pages behind tiles), the typed word lists the
     // matches, a result opens its page with the row focused; a word nothing has gives one locked row.

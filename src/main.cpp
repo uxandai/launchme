@@ -442,7 +442,7 @@ LRESULT CALLBACK windowProc(HWND hwnd, UINT message, WPARAM wparam, LPARAM lpara
                 // go on to close it, leave the bar and then the library.
                 else if ((wparam == VK_ESCAPE || wparam == VK_BACK) && (lparam & (1LL << 30))) {}
                 else if (wparam == VK_ESCAPE || wparam == VK_BACK) {
-                    if (app->quickOpen()) app->closeQuick();
+                    if (app->quickOpen()) app->quickBack();
                     else if (app->categoryMenuOpen()) app->closeCategoryMenu();
                     else if (app->friendsOpen()) app->friendsBack(); // Friends list -> tiles -> closed.
                     else if (app->menuOpen()) app->dismissMenu();

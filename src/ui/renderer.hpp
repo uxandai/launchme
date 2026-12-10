@@ -295,6 +295,8 @@ public:
     void resetStorageCovers(size_t count) { storage_covers_.clear(); storage_covers_.resize(count); }
     void setStorageCover(size_t index, ImageBytes pixels);
     void setPlatformBadge(const std::wstring& platform, std::vector<uint8_t> pixels);
+    // The same badge as `from` has (the Guide overlay's renderer gets the controller photos of the main one).
+    void shareBadge(const Renderer& from, const std::wstring& key);
     void resetArtworkThumbnails(size_t count);
     // The file picker's image preview (src/ui/file_browser_renderer.cpp); empty bytes clear it.
     void setFileBrowserPreview(std::vector<uint8_t> bytes);

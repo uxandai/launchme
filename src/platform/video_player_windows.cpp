@@ -93,6 +93,9 @@ bool VideoPlayer::open(const std::filesystem::path& file, double volume, void* d
     SysFreeString(name);
     if (FAILED(source)) return fail();
     engine->SetLoop(loop ? TRUE : FALSE);
+#ifdef LAUNCHME_UI_TEST
+    volume = 0.0; // UI tests play videos as the app does, silently.
+#endif
     engine->SetVolume(std::clamp(volume, 0.0, 1.0));
     engine->SetMuted(volume <= 0.0);
     if (FAILED(engine->Play())) return fail();
@@ -150,6 +153,9 @@ bool VideoPlayer::transfer(void* texture, uint32_t width, uint32_t height) {
 void VideoPlayer::setVolume(double volume) {
     auto& engine_ = impl_->engine_;
     if (!engine_) return;
+#ifdef LAUNCHME_UI_TEST
+    volume = 0.0;
+#endif
     engine_->SetVolume(std::clamp(volume, 0.0, 1.0));
     engine_->SetMuted(volume <= 0.0);
 }

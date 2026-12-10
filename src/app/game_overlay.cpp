@@ -217,13 +217,15 @@ void Launcher::tickGameOverlay(uint64_t now) {
     if (!gameOverlayOpen() || now <= overlay_tick_at_) return;
     const float seconds = static_cast<float>(now - overlay_tick_at_) / 1000;
     overlay_tick_at_ = now;
-    const float x = quick_menu::center(drawerViewport().width, overlay_selected_, quick_menu::store_slots, true);
+    const float width = drawerViewport().width;
+    const float x = overlay_fps_focus_ && overlayFpsCard() ? quick_menu::glass::fpsCenter(width) : quick_menu::guideCenter(width, overlay_selected_, overlayGlass());
     bool moved = overlay_motion_.step(seconds, overlay_closing_, friends_open_, x);
     animateMenuFocus(std::min(seconds, 0.05f), moved); // The drawer's focus frame and the dialog's highlight glide here too.
     if (overlay_closing_ && overlay_motion_.hidden()) { closeGameOverlay(true); return; }
     dashboardPollHold(now);
-    // The focus ring's light keeps circling while the bar is shown (wrapped: float precision).
-    const bool ring = overlay_motion_.bar > 0.003f && !overlay_closing_;
+    // The focus ring's light keeps circling while the bar is shown (wrapped: float precision). The glass bar has no
+    // ring: it is drawn again only when something moves, not every frame over the game.
+    const bool ring = overlay_motion_.bar > 0.003f && !overlay_closing_ && !overlayGlass();
     if (ring) overlay_ring_time_ = std::fmod(overlay_ring_time_ + seconds, 400.0f);
     if (moved || ring || dashboardEditing() || game_overlay_->renderer().animating()) invalidateGameOverlay();
 }
@@ -232,6 +234,7 @@ void Launcher::dismissGameOverlay() {
     if (!gameOverlayOpen() || overlay_closing_) return;
     overlay_closing_ = true;
     closeFriends(); closePowerMenu(); closeGameSwitcher();
+    if (device_popup_ && device_popup_->overlay) closeDevicePopup();
     invalidateGameOverlay();
 }
 
@@ -266,7 +269,7 @@ bool Launcher::openGameOverlay(const GameWindow& target, bool widgets_first) {
         game_overlay_->appearance(settings_);
     }
     closeFriends(); friends_progress_ = 0;
-    overlay_selected_ = 0; overlay_target_ = target;
+    overlay_selected_ = 0; overlay_fps_focus_ = false; overlay_target_ = target;
     overlay_closing_ = false;
     overlay_tick_at_ = GetTickCount64();
     pollBackgroundMode(false); // The overlay is drawn by this process: its normal priority back at once.
@@ -276,9 +279,11 @@ bool Launcher::openGameOverlay(const GameWindow& target, bool widgets_first) {
     const auto rect = monitorRect(target.window);
     SetWindowPos(game_overlay_->handle(), nullptr, rect.left, rect.top, rect.right - rect.left, rect.bottom - rect.top,
         SWP_NOZORDER | SWP_NOACTIVATE);
-    overlay_motion_.open(quick_menu::center(drawerViewport().width, 0, quick_menu::store_slots, true));
+    overlay_motion_.open(quick_menu::guideCenter(drawerViewport().width, 0, overlayGlass()));
     updateGuideHotkey();
-    overlay_monitor_.configure(true, settings_.game_fps, target.window);
+    // The glass bar shows the game's FPS and its display's mode: measured while it is open, as the FPS widget does.
+    overlay_monitor_.configure(true, settings_.game_fps || overlayGlass(), target.window);
+    if (overlayGlass()) overlay_display_ = display_mode::query(target.window).value_or(display_mode::Info{});
     bool shown = false;
     {
         struct Opening { bool& flag; Opening(bool& value) : flag(value) { flag = true; } ~Opening() { flag = false; } } opening{overlay_opening_};
@@ -316,6 +321,7 @@ void Launcher::closeGameOverlay(bool return_to_game) {
     overlay_target_.reset(); // Hide may synchronously send WM_ACTIVATE.
     overlay_closing_ = false;
     closeGameSwitcher();
+    if (device_popup_ && device_popup_->overlay) closeDevicePopup();
     overlay_motion_ = {};
     closeFriends(); friends_progress_ = 0;
     closePowerMenu();
@@ -345,13 +351,21 @@ void Launcher::overlayDashboard() {
     InvalidateRect(hwnd_, nullptr, FALSE);
 }
 
+bool Launcher::overlayFpsCard() const { return overlayGlass() && quick_menu::glass::readoutWidth(drawerViewport().width) > 0; }
+
 void Launcher::overlayAccept() {
     if (!gameOverlayOpen()) return;
+    if (overlay_fps_focus_ && overlayFpsCard()) { openHudMenu(); return; } // The FPS card: the in-game widget's options, as its widget's.
     const auto action = quick_menu::action(overlay_selected_, 0, true);
     if (action == quick_menu::Action::widgets) { openOverlayDrawer(); invalidateGameOverlay(); return; }
     if (action == quick_menu::Action::close_game) { openGameCloseMenu(); return; }
     if (action == quick_menu::Action::switch_game) { openGameSwitcher(); return; }
     if (action == quick_menu::Action::power) { openPowerMenu(); invalidateGameOverlay(); return; }
+    // Kontrolery and Dźwięk as the compact menu over the button: the game stays in front.
+    if ((action == quick_menu::Action::controllers || action == quick_menu::Action::audio) && devicePopupWanted()) {
+        openDevicePopup(action == quick_menu::Action::audio ? devices::Panel::audio : devices::Panel::controllers, true);
+        return;
+    }
     const auto target = overlay_target_;
     overlayDashboard();
     switch (action) {
@@ -406,6 +420,7 @@ void Launcher::overlayKey(WPARAM key, bool repeated) {
     }
     if (power_menu_) { powerMenuKey(key, repeated); invalidateGameOverlay(); return; }
     if (game_switcher_) { if (!repeated || key == VK_UP || key == VK_DOWN) gameSwitcherKey(key); invalidateGameOverlay(); return; }
+    if (device_popup_) { devicePopupKey(key, repeated); invalidateGameOverlay(); return; }
     if (friendChatOpen()) { friendChatKey(key, repeated); invalidateGameOverlay(); return; } // Typing a message over the game.
     if (key == VK_ESCAPE || key == VK_BACK) {
         if (friends_open_) friendsBack();
@@ -418,9 +433,16 @@ void Launcher::overlayKey(WPARAM key, bool repeated) {
         else if (key == VK_UP) friendsMove(-1);
         else if (key == VK_DOWN) friendsMove(1);
     } else if (key == VK_LEFT || key == VK_RIGHT) {
-        const int next = std::clamp(overlay_selected_ + (key == VK_LEFT ? -1 : 1), 0,
-            quick_menu::count(quick_menu::store_slots, true) - 1);
-        if (next != overlay_selected_) { overlay_selected_ = next; audio_.navigate(); }
+        // The glass bar: Left from the first icon reaches its FPS card, Right leaves it.
+        if (overlay_fps_focus_) {
+            if (key == VK_RIGHT || !overlayFpsCard()) { overlay_fps_focus_ = false; overlay_selected_ = 0; audio_.navigate(); }
+        } else if (key == VK_LEFT && overlay_selected_ == 0 && overlayFpsCard()) {
+            overlay_fps_focus_ = true; audio_.navigate();
+        } else {
+            const int next = std::clamp(overlay_selected_ + (key == VK_LEFT ? -1 : 1), 0,
+                quick_menu::count(quick_menu::store_slots, true) - 1);
+            if (next != overlay_selected_) { overlay_selected_ = next; audio_.navigate(); }
+        }
     }
     invalidateGameOverlay();
 }
@@ -431,12 +453,13 @@ void Launcher::overlayClick(float x, float y) {
     x /= view.scale; y /= view.scale;
     if (game_switcher_) {
         // A row switches to its game; anywhere else shuts the list (the bar's buttons included).
-        const float button_x = quick_menu::center(view.width, 1, quick_menu::store_slots, true);
-        const int row = quick_menu::switcher::hit(view.width, view.height, button_x, static_cast<int>(switcher_games_.size()), x, y, overlay_motion_.bar);
+        const float button_x = quick_menu::guideCenter(view.width, 1, overlayGlass());
+        const int row = quick_menu::switcher::hit(view.width, view.height, button_x, static_cast<int>(switcher_games_.size()), x, y, overlay_motion_.bar, overlayGlass());
         if (row >= 0) { game_switcher_ = row; gameSwitcherAccept(); } else closeGameSwitcher();
         invalidateGameOverlay();
         return;
     }
+    if (device_popup_) { devicePopupClick(x, y); invalidateGameOverlay(); return; }
     if (power_menu_) {
         const auto layout = powerMenuGeometryFor(view.width, view.height);
         const int row = layout.hit(x, y);
@@ -456,8 +479,11 @@ void Launcher::overlayClick(float x, float y) {
             }
         }
     } else {
-        const int hit = quick_menu::hit(view.width, view.height, x, y, quick_menu::store_slots, true, overlay_motion_.bar);
-        if (hit >= 0) { overlay_selected_ = hit; overlayAccept(); }
+        const int hit = quick_menu::guideHit(view.width, view.height, x, y, overlay_motion_.bar, overlayGlass());
+        const bool fps_card = overlayFpsCard() && std::abs(x - quick_menu::glass::fpsCenter(view.width)) < quick_menu::glass::fps_w * 0.5f &&
+            std::abs(y - quick_menu::guideCenterY(view.height, overlay_motion_.bar, true)) < quick_menu::glass::box * 0.5f;
+        if (fps_card) { overlay_fps_focus_ = true; overlayAccept(); }
+        else if (hit >= 0) { overlay_selected_ = hit; overlay_fps_focus_ = false; overlayAccept(); }
         else if (y < view.height - 160) dismissGameOverlay(); // The group spacer is not a button or an outside click.
     }
     invalidateGameOverlay();

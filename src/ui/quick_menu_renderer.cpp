@@ -15,11 +15,12 @@ void Renderer::drawQuickShade() {
     if (context_->snitch) return;
     const float alpha = smoothFade(context_->quick_progress);
     if (alpha < 0.004f) return;
-    brush(color(0, 0, 0, 0.73f * alpha));
+    brush(color(0, 0, 0, (context_->overlay_glass ? 0.38f : 0.73f) * alpha)); // The glass bar dims the home less.
     target_->FillRectangle(D2D1::RectF(0, 0, viewport_.width, viewport_.height), solid_.Get());
 }
 
 void Renderer::drawQuickPanel() {
+    if (context_->overlay_glass && !(context_->snitch && !context_->guide_overlay)) { drawGlassBar(); return; }
     const bool snitch = context_->snitch && !context_->guide_overlay;
     const float focus_alpha = smoothFade(context_->quick_progress);
     const float alpha = snitch ? 1.0f : focus_alpha;
@@ -131,6 +132,137 @@ void Renderer::drawQuickPanel() {
     target_->SetTransform(screen);
 }
 
+// The bar as a gaming TV's game bar (the launcher's own and the Guide overlay's), in the language of the drawer's
+// widgets: one frosted panel (the scene behind it blurred; over a game, where nothing is behind the layered window
+// to blur, a plain translucent panel), no rim and no dividers. At its left
+// the readouts as small widget cards: FPS large, the display's resolution and refresh rate, HDR and VRR (faded when
+// off); then the icons, the focused one in a white squircle with its icon dark, its name under the panel.
+void Renderer::drawGlassBar() {
+    namespace gb = quick_menu::glass;
+    const float alpha = smoothFade(context_->quick_progress);
+    if (alpha < 0.004f) return;
+    const bool guide = context_->guide_overlay;
+    const int store = static_cast<int>(context_->plugin_menu.size());
+    const bool shots = context_->screenshots_bar;
+    const uint32_t mask = context_->quick_bar_mask;
+    const int count = quick_menu::count(store, guide, shots, mask);
+    const float width = viewport_.width, cy = gb::centerY(viewport_.height, context_->quick_progress);
+    const float left = gb::left(width, count, guide), right = left + gb::panelWidth(width, count, guide);
+    const auto rect = D2D1::RectF(left, cy - gb::bar_h * 0.5f, right, cy + gb::bar_h * 0.5f);
+    constexpr float radius = 30;
+    const auto panel = D2D1::RoundedRect(rect, radius, radius);
+    // Squircles as the drawer's tiles: `corner` of the shorter side (0.5: the app-icon shape).
+    const auto squircle = [&](D2D1_RECT_F box, float corner) {
+        const float keep = squircle_corner_;
+        squircle_corner_ = corner;
+        auto shape = tileShape(box, AppSettings::TileShape::squircle);
+        squircle_corner_ = keep;
+        return shape;
+    };
+    const auto glass = glassPanel(panel, 24);
+    glassFill(glass, color(0.035f, 0.038f, 0.047f, glass.frosted ? 0.58f : guide ? 0.80f : 0.86f), alpha);
+
+    // The icons; the white squircle glides between them (as the circle does) and the icons under it turn dark.
+    const auto at = [&](int i) { return quick_menu::center(width, i, store, guide, shots, mask, true); };
+    const auto act = [&](int i) { return quick_menu::action(i, store, guide, shots, mask); };
+    const float target_x = context_->quick_fps_focus ? gb::fpsCenter(width, count, guide) : at(context_->quick_selected);
+    const float cell_x = context_->quick_circle_x.value_or(target_x);
+    const float solid = 1.0f - 0.72f * smoothFade(std::abs(cell_x - target_x) / 50.0f);
+    const float half = gb::box * 0.5f;
+    const auto card = [&](float x, float w, float fill) {
+        if (const auto shape = squircle(D2D1::RectF(x, cy - gb::box * 0.5f, x + w, cy + gb::box * 0.5f), 0.34f)) {
+            brush(color(1, 1, 1, fill * alpha)); target_->FillGeometry(shape.Get(), solid_.Get());
+        }
+    };
+    const float readouts = gb::readoutWidth(width, count, guide);
+    if (readouts > 0) {
+        const auto& fps = context_->game_fps;
+        const auto& display = context_->overlay_display;
+        float x = left + gb::pad;
+        // FPS: the number large, its unit small under it; "—" faded while nothing is measured.
+        // Focused (Left from the first icon over a game): white, its text dark, as a focused icon.
+        const bool rate = fps.status == game_fps::Status::ready;
+        const float lit_card = context_->quick_fps_focus ? smoothFade(1.0f - std::abs(cell_x - gb::fpsCenter(width, count, guide)) / gb::step) : 0.0f;
+        card(x, gb::fps_w, std::lerp(0.075f, 0.96f, lit_card));
+        const auto ink = [&](float light, float a) { const float v = std::lerp(light, 0.07f, lit_card); return color(v, v, v * 1.02f, std::lerp(a, 1.0f, lit_card) * alpha); };
+        textLine(rate ? std::to_wstring(static_cast<int>(fps.fps + 0.5)) : std::wstring(L"—"), x, cy - 7, gb::fps_w, metro_tab_font_.Get(),
+                 ink(0.97f, rate ? 1.0f : 0.4f), DWRITE_TEXT_ALIGNMENT_CENTER);
+        textLine(L"FPS", x, cy + 22, gb::fps_w, label_font_.Get(), ink(0.75f, rate ? 1.0f : 0.5f), DWRITE_TEXT_ALIGNMENT_CENTER);
+        x += gb::fps_w + gb::card_gap;
+        // The display's mode: the resolution, the refresh rate under it.
+        card(x, gb::mode_w, 0.055f);
+        textLine(display.width ? std::to_wstring(display.width) + L" × " + std::to_wstring(display.height) : std::wstring(L"—"), x + 16, cy - 10,
+                 gb::mode_w - 24, menu_font_.Get(), color(0.96f, 0.96f, 0.96f, alpha));
+        if (display.hz) textLine(std::to_wstring(display.hz) + L" Hz", x + 16, cy + 14, gb::mode_w - 24, toast_font_.Get(), color(0.72f, 0.72f, 0.75f, alpha));
+        x += gb::mode_w + gb::card_gap;
+        // HDR and VRR: bright when on, faded when off or unknown; the VRR range under it when the monitor gives one.
+        const auto lamp = [&](const wchar_t* name, float w, bool on, const std::wstring& note) {
+            card(x, w, on ? 0.10f : 0.035f);
+            const float ink = on ? 0.98f : 0.34f;
+            textLine(name, x, note.empty() ? cy : cy - 9, w, toast_font_.Get(), color(ink, ink, ink, alpha), DWRITE_TEXT_ALIGNMENT_CENTER);
+            if (!note.empty()) textLine(note, x, cy + 14, w, toast_sub_font_.Get(), color(0.72f, 0.72f, 0.75f, (on ? 1.0f : 0.5f) * alpha), DWRITE_TEXT_ALIGNMENT_CENTER);
+            x += w + gb::card_gap;
+        };
+        lamp(L"HDR", gb::hdr_w, display.hdr, {});
+        std::wstring range;
+        if (display.vrr_range.max > 0) range = std::to_wstring(display.vrr_range.min) + L"–" + std::to_wstring(display.vrr_range.max);
+        lamp(L"VRR", gb::vrr_w, display.vrr == display_mode::Vrr::on, range);
+    }
+
+    // The icons; the white squircle glides between them (as the circle does) and the icons under it turn dark. On the
+    // FPS card it is gone: the card itself is lit.
+    const float cell_alpha = context_->quick_fps_focus ? std::clamp((std::abs(cell_x - target_x) - gb::fps_w * 0.5f) / 40.0f, 0.0f, 1.0f) * 0.28f : solid;
+    const auto cell = squircle(D2D1::RectF(cell_x - half, cy - half, cell_x + half, cy + half), 0.5f);
+    if (cell) { brush(color(0.96f, 0.96f, 0.96f, cell_alpha * alpha)); target_->FillGeometry(cell.Get(), solid_.Get()); }
+    for (int i = 0; i < count; ++i) {
+        const float x = at(i);
+        const float lit = std::clamp(1.0f - std::abs(x - cell_x) / gb::step, 0.0f, 1.0f);
+        drawQuickGlyph(act(i), x, cy, color(0.95f, 0.95f, 0.95f, std::lerp(0.72f, 1.0f, lit) * alpha), i, guide);
+    }
+    if (!quick_layer_) target_->CreateLayer(quick_layer_.GetAddressOf());
+    if (cell && quick_layer_) {
+        target_->PushLayer(D2D1::LayerParameters(D2D1::InfiniteRect(), cell.Get()), quick_layer_.Get());
+        for (int i = 0; i < count; ++i) {
+            const float x = at(i);
+            if (std::abs(x - cell_x) < half + 26) drawQuickGlyph(act(i), x, cy, color(0.07f, 0.075f, 0.085f, cell_alpha * alpha), i, guide);
+        }
+        target_->PopLayer();
+    }
+    // Pobierania: how many games are transferring now, in an accent dot at the icon's corner.
+    if (context_->downloads_moving > 0) for (int i = 0; i < count; ++i) {
+        if (act(i) != quick_menu::Action::downloads) continue;
+        const float bx = at(i) + 22, by = cy - 22;
+        brush(uiAccent(alpha)); target_->FillEllipse(D2D1::Ellipse(D2D1::Point2F(bx, by), 10, 10), solid_.Get());
+        const auto accent = uiAccent();
+        const bool light = accent.r * 0.3f + accent.g * 0.59f + accent.b * 0.11f > 0.6f;
+        textLine(std::to_wstring(std::min(context_->downloads_moving, 9)), bx - 10, by, 20, friend_section_font_.Get(),
+                 light ? color(0.05f, 0.05f, 0.06f, alpha) : color(0.98f, 0.98f, 0.98f, alpha), DWRITE_TEXT_ALIGNMENT_CENTER);
+    }
+    const float lit = std::clamp(1.0f - std::abs(target_x - cell_x) / gb::step, 0.0f, 1.0f);
+    const auto action = act(context_->quick_selected);
+    const std::wstring caption = context_->quick_fps_focus ? std::wstring(tr(L"Widget w grze")) : action == quick_menu::Action::store && !guide
+        ? context_->plugin_menu[static_cast<size_t>(quick_menu::pluginIndex(context_->quick_selected, guide))] : std::wstring(quick_menu::caption(action));
+    textLine(caption, target_x - 90, rect.bottom + 20, 180, toast_font_.Get(), color(0.94f, 0.94f, 0.94f, alpha * smoothFade(lit)), DWRITE_TEXT_ALIGNMENT_CENTER);
+}
+
+// Dostosuj wygląd → Nakładka: the overlay in its chosen look over the preview's home, as over a game: the faint
+// scrim, the bar on Start. FPS stands at the display's refresh rate here (no game is measured).
+void Renderer::drawThemeOverlayPreview() {
+    const float shown = context_->theme_overlay;
+    if (shown < 0.004f) return;
+    ViewContext preview = *context_;
+    preview.guide_overlay = true; preview.snitch = false;
+    preview.quick_progress = shown; preview.quick_selected = 0; preview.quick_circle_x.reset();
+    preview.game_switcher.clear();
+    if (preview.overlay_display.hz > 0) { preview.game_fps.status = game_fps::Status::ready; preview.game_fps.fps = preview.overlay_display.hz; }
+    brush(color(0, 0, 0, 0.30f * smoothFade(shown)));
+    target_->FillRectangle(D2D1::RectF(0, 0, viewport_.width, viewport_.height), solid_.Get());
+    const auto* home = context_;
+    context_ = &preview;
+    drawQuickPanel();
+    context_ = home;
+}
+
 // Guide's Przełącz grę: a glass panel rising from its button, one row per running or suspended game: its
 // cover, its name and what it is doing; the chosen row lit. Covers decode in this window's own renderer.
 void Renderer::drawGameSwitcher() {
@@ -141,8 +273,9 @@ void Renderer::drawGameSwitcher() {
     namespace sw = quick_menu::switcher;
     const int count = sw::shown(static_cast<int>(rows.size()));
     if (switcher_covers_.size() != static_cast<size_t>(count)) switcher_covers_.resize(static_cast<size_t>(count));
-    const float button_x = quick_menu::center(viewport_.width, 1, quick_menu::store_slots, true);
-    const auto p = sw::panel(viewport_.width, viewport_.height, button_x, count, context_->quick_progress);
+    const bool glass = context_->overlay_glass;
+    const float button_x = quick_menu::guideCenter(viewport_.width, 1, glass);
+    const auto p = sw::panel(viewport_.width, viewport_.height, button_x, count, context_->quick_progress, glass);
     const auto p_rect = D2D1::RectF(p.left, p.top, p.right, p.bottom);
     tvModalShadow(p_rect, 16, alpha);
     const auto panel = D2D1::RoundedRect(p_rect, 16, 16);
@@ -162,14 +295,14 @@ void Renderer::drawGameSwitcher() {
     // The highlight springs between the rows (rows stand one step apart, so a fractional row is a position).
     if (context_->game_switcher_selected >= 0) {
         const float at = std::clamp(context_->game_switcher_glide.value_or(static_cast<float>(context_->game_switcher_selected)), 0.0f, static_cast<float>(count - 1));
-        const auto base = sw::row(viewport_.width, viewport_.height, button_x, 0, context_->quick_progress);
+        const auto base = sw::row(viewport_.width, viewport_.height, button_x, 0, context_->quick_progress, glass);
         const float shift = at * (sw::row_height + sw::gap);
         brush(color(1, 1, 1, 0.13f * alpha));
         target_->FillRoundedRectangle(D2D1::RoundedRect(D2D1::RectF(base.left, base.top - shift, base.right, base.bottom - shift), 12, 12), solid_.Get());
     }
     for (int i = 0; i < count; ++i) {
         const auto& item = rows[static_cast<size_t>(i)];
-        const auto r = sw::row(viewport_.width, viewport_.height, button_x, i, context_->quick_progress);
+        const auto r = sw::row(viewport_.width, viewport_.height, button_x, i, context_->quick_progress, glass);
         const bool chosen = context_->game_switcher_selected == i;
         // The cover: a square tile at the left, its art cropped to fill it.
         const auto art = D2D1::RectF(r.left + 8, r.top + 8, r.left + 8 + (r.bottom - r.top - 16), r.bottom - 8);

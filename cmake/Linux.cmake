@@ -186,6 +186,7 @@ set(LAUNCHME_LINUX_PROCESS_SOURCES
     src/platform/game_overlay_monitor_linux.cpp
     src/platform/launch.cpp
     src/platform/hdr_display.cpp
+    src/platform/display_mode.cpp
     src/library/game_log.cpp
     src/library/launch_diagnosis.cpp
     src/platform/proc_fs.cpp

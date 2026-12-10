@@ -107,7 +107,7 @@ int LauncherUiTest::screenshots(HWND window) {
     if (!screenshots::saveCapturedBytes(temp_dir, {gameKey(g1), g1.app_id, 0, g1.name, g1.source}, png1, L".png", 1280, 720, 1740003600ULL)) return 8803;
 
     // 1. ThemeStudio (Dostosuj wygląd → Układ): tile (default off) right under Kafel „Dodaj grę”, the bottom bar's
-    // Zrzuty ekranu (default on) among the Pasek dolny switches, after Sklepy and Pobierania.
+    // Kafel „Zrzuty ekranu” under Układ; the bar's Zrzuty ekranu switch (default on) under Pasek dolny.
     app.openSettings();
     app.themeStudio(true);
     const auto findThemeOpt = [&](settings_ui::Id id) {
@@ -115,12 +115,15 @@ int LauncherUiTest::screenshots(HWND window) {
             if (app.theme_.options[static_cast<size_t>(i)].id == id) return i;
         return -1;
     };
+    // The bar's switches have a tab of their own (Pasek dolny, before Kafelki): its style first, Zrzuty ekranu after Sklepy and Pobierania.
+    app.themeSetTab(static_cast<int>(theme_ui::Tab::bar));
+    const int bar_opt_idx = findThemeOpt(settings_ui::Id::screenshots_bar);
+    if (findThemeOpt(settings_ui::Id::quick_bar_store) != 1 || bar_opt_idx != 3 || !app.theme_.options[static_cast<size_t>(bar_opt_idx)].on) return 8830;
+    app.themeSetTab(static_cast<int>(theme_ui::Tab::layout));
     const int add_idx = findThemeOpt(settings_ui::Id::add_game_tile);
     const int tile_idx = findThemeOpt(settings_ui::Id::screenshots_tile);
-    const int bar_opt_idx = findThemeOpt(settings_ui::Id::screenshots_bar);
-    if (add_idx < 0 || tile_idx != add_idx + 1 || findThemeOpt(settings_ui::Id::quick_bar_store) != tile_idx + 1 ||
-        bar_opt_idx != tile_idx + 3) return 8830;
-    if (app.theme_.options[static_cast<size_t>(tile_idx)].on || !app.theme_.options[static_cast<size_t>(bar_opt_idx)].on) return 8831;
+    if (add_idx < 0 || tile_idx != add_idx + 1 || findThemeOpt(settings_ui::Id::screenshots_bar) >= 0) return 15619;
+    if (app.theme_.options[static_cast<size_t>(tile_idx)].on) return 8831;
     // Flip Kafel „Zrzuty ekranu” on, capture TV home tile PNG, and verify activating the tile opens the gallery.
     app.themeToggle(tile_idx);
     const auto hasTile = [&] {

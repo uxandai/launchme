@@ -938,6 +938,11 @@ void Launcher::paint(bool overlay) {
     context.category_scroll = category_menu_scroll_;
     context.quick_progress = quick_progress_;
     context.quick_selected = quick_selected_;
+    if (overlayGlass() && !desktop_mode_) context.overlay_glass = true; // The home's bar as the glass game bar.
+    if (device_popup_ && !device_popup_->overlay) {
+        context.device_popup = &*device_popup_; context.device_popup_layout = devicePopupLayout();
+        if (device_popup_glide_.valid) context.device_popup_glide = device_popup_glide_.value.value;
+    }
     if (theme_.open && !desktop_mode_ && theme_.bar_shown > 0.003f && !context.snitch) {
         // Dostosuj wygląd, a "Pasek dolny" option focused: the bar up in the live preview, as Home brings it,
         // the circle on the item the option switches (when it is in the bar).
@@ -960,6 +965,11 @@ void Launcher::paint(bool overlay) {
     }
     focusContext(context);
     if (theme_.open && !desktop_mode_ && theme_.bar_shown > 0.003f && !context.snitch) context.quick_circle_x.reset(); // On the item at once.
+    if (theme_.open && !desktop_mode_ && theme_.overlay_shown > 0.003f) { // Dostosuj wygląd → Nakładka: the overlay over the preview.
+        context.theme_overlay = theme_.overlay_shown;
+        context.overlay_glass = overlayGlass();
+        context.overlay_display = overlay_display_;
+    }
     if (!notifications_.empty()) {
         auto& notice = notifications_.front();
         if (notice.kind == NotificationKind::controller && notice.connected && !notice.device_id.empty()) {
@@ -1032,6 +1042,14 @@ void Launcher::paint(bool overlay) {
         context.friends_progress = overlay_motion_.drawer;
         context.guide_opacity = overlay_motion_.opacity;
         context.quick_circle_x = overlay_motion_.circle.value;
+        context.overlay_glass = overlayGlass();
+        context.overlay_display = overlay_display_;
+        context.quick_fps_focus = overlay_fps_focus_ && overlayFpsCard();
+        context.device_popup = device_popup_ && device_popup_->overlay ? &*device_popup_ : nullptr;
+        if (context.device_popup) {
+            context.device_popup_layout = devicePopupLayout();
+            if (device_popup_glide_.valid) context.device_popup_glide = device_popup_glide_.value.value;
+        }
         gameSwitcherContext(context); // Przełącz grę's list, when open.
         game_overlay_->renderer().paintOverlay(context);
         return;

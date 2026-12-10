@@ -323,6 +323,14 @@ bool parseLookSetting(AppSettings& settings, std::string_view key, std::string_v
         if (value == "sticks") settings.overlay_pad = AppSettings::OverlayPad::sticks;
         return true;
     }
+    if (key == "overlay_style") { // The overlay's look: circles or the glass game bar.
+        settings.overlay_style = value == "glass" ? AppSettings::OverlayStyle::glass : AppSettings::OverlayStyle::circles;
+        return true;
+    }
+    if (key == "device_menu") { // Kontrolery and Dźwięk on the bar: the compact menu or the full-screen panels.
+        settings.device_menu = value == "full" ? AppSettings::DeviceMenu::full : AppSettings::DeviceMenu::compact;
+        return true;
+    }
     if (key == "search_art") {
         if (value == "square") settings.search_art = AppSettings::SearchArt::square;
         if (value == "poster") settings.search_art = AppSettings::SearchArt::poster;

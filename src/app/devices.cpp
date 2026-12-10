@@ -287,6 +287,7 @@ void Launcher::deviceWheel(float mouse_x, int amount) {
     deviceMove(amount);
 }
 void Launcher::showVolume(float level, bool muted, bool input) {
+    if (device_popup_ && device_popup_->panel == devices::Panel::audio) return; // Its slider shows it already.
     const float age = volume_notice_ ? std::min(volume_notice_->age, 0.16f) : 0;
     volume_notice_ = VolumeNotice{std::clamp(level, 0.0f, 1.0f), muted, input, age};
     InvalidateRect(hwnd_, nullptr, FALSE);

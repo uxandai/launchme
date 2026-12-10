@@ -111,10 +111,16 @@ std::optional<D2D1_RECT_F> Renderer::tourSpot(const TourView& tour, float& opene
             return D2D1::RectF(snitch_layout::dockX(width, 0, plugins, shots, mask) - 58 * scale, y - 50 * scale,
                 snitch_layout::dockX(width, quick_menu::count(plugins, false, shots, mask) - 1, plugins, shots, mask) + 58 * scale, y + 80 * scale);
         }
-        const float y = quick_menu::centerY(height, context_->quick_progress, false);
-        const float circle = context_->quick_circle_x.value_or(quick_menu::center(width, context_->quick_selected, plugins, false, shots, mask));
-        anchor = D2D1::Point2F(circle, y - 50 - spot_gap);
+        const bool glass = context_->overlay_glass;
+        const float y = quick_menu::centerY(height, context_->quick_progress, false, glass);
+        const float circle = context_->quick_circle_x.value_or(quick_menu::center(width, context_->quick_selected, plugins, false, shots, mask, glass));
+        const float above_bar = glass ? quick_menu::glass::bar_h * 0.5f + 8 : 50;
+        anchor = D2D1::Point2F(circle, y - above_bar - spot_gap);
         side = above;
+        if (glass) {
+            const float left = quick_menu::glass::left(width, quick_menu::count(plugins, false, shots, mask), false);
+            return D2D1::RectF(left - 8, y - above_bar, left + quick_menu::glass::panelWidth(width, quick_menu::count(plugins, false, shots, mask), false) + 8, y + 76);
+        }
         return D2D1::RectF(quick_menu::center(width, 0, plugins, false, shots, mask) - 58, y - 50,
                            quick_menu::center(width, quick_menu::count(plugins, false, shots, mask) - 1, plugins, false, shots, mask) + 58, y + 70);
     }

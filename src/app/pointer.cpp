@@ -144,17 +144,11 @@ void Launcher::click(float mouse_x, float mouse_y, bool double_click) {
         if (const int rail = flixRailAt(x, y); rail >= 0) { flixRailAccept(rail); return; }
     if (emptyHomeClick(x, y, double_click)) return;
     if (quick_open_) {
+        if (device_popup_ && !device_popup_->overlay) { devicePopupClick(x, y); return; }
         if (snitchActive()) { closeQuick(); return; }
-        if (y >= view.height - 112 && y <= view.height - 12) {
-            const uint32_t mask = quickBarMask();
-            for (int i = 0; i < quick_menu::count(quick_menu::store_slots, false, settings_.screenshots_bar, mask); ++i) {
-                if (std::abs(x - quick_menu::center(view.width, i, quick_menu::store_slots, false, settings_.screenshots_bar, mask)) < 43) {
-                    quick_selected_ = i;
-                    quickAccept();
-                    return;
-                }
-            }
-        }
+        const int item = quick_menu::hit(view.width, view.height, x, y, quick_menu::store_slots, false, quick_progress_, settings_.screenshots_bar,
+                                         quickBarMask(), overlayGlass());
+        if (item >= 0) { quick_selected_ = item; quickAccept(); return; }
         closeQuick();
         return;
     }
@@ -443,12 +437,10 @@ bool Launcher::hoverButton(float mouse_x, float mouse_y) const {
     if (flixRailAt(x, y) >= 0) return true;
     if (emptyHomeActive() && emptyHomeLayout().hit(x, y) >= 0) return true;
     if (quick_open_) {
+        if (device_popup_ && !device_popup_->overlay) return devicePopupHover(x, y);
         if (snitchActive()) return false;
-        const uint32_t mask = quickBarMask();
-        for (int i = 0; i < quick_menu::count(quick_menu::store_slots, false, settings_.screenshots_bar, mask); ++i)
-            if (std::abs(x - quick_menu::center(view.width, i, quick_menu::store_slots, false, settings_.screenshots_bar, mask)) < 43 &&
-                y >= view.height - 112 && y <= view.height - 12) return true;
-        return false;
+        return quick_menu::hit(view.width, view.height, x, y, quick_menu::store_slots, false, quick_progress_, settings_.screenshots_bar,
+                               quickBarMask(), overlayGlass()) >= 0;
     }
     if (friends_open_ && overFriends(mouse_x)) {
         const float drawer_left = view.width - friends_layout::drawer_width;

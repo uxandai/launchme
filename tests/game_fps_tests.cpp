@@ -2,6 +2,7 @@
 #include "../src/model/game_fps.hpp"
 #include "../src/ui/quick_menu.hpp"
 #include "../src/ui/guide_motion.hpp"
+#include "../src/platform/display_mode.hpp"
 #include <iostream>
 #include <limits>
 
@@ -54,6 +55,53 @@ int main() {
             quick_menu::hit(1600, 900, (close + next) * 0.5f, 835, plugins, true) != -1 ||
             quick_menu::hit(1600, 900, close, 835, plugins, true) != 2) return 12;
     }
+    // The glass game bar: readouts at the left, then the same icons a step apart, the first three a group of their
+    // own; all inside the screen; a narrow screen drops the readouts; the icons are hit where they are drawn.
+    {
+        namespace gb = quick_menu::glass;
+        for (const float width : {1920.0f, 1440.0f, 3440.0f}) {
+            if (gb::readoutWidth(width) != gb::readouts || gb::left(width) < 0 || gb::left(width) + gb::panelWidth(width) > width) return 18;
+            if (gb::center(width, 0) - gb::box * 0.5f < gb::left(width) + gb::pad + gb::readouts) return 19;
+            for (int i = 1; i < quick_menu::guide_count; ++i)
+                if (!near(gb::center(width, i) - gb::center(width, i - 1), i == quick_menu::prefix(true) ? gb::step + gb::group_gap : gb::step)) return 20;
+            const float y = quick_menu::guideCenterY(900, 1, true);
+            if (!near(y, 900 - gb::margin - gb::bar_h * 0.5f) || quick_menu::guideCenterY(900, 0, true) < 900 + gb::bar_h * 0.5f) return 21;
+            for (int i = 0; i < quick_menu::guide_count; ++i)
+                if (quick_menu::guideHit(width, 900, quick_menu::guideCenter(width, i, true), y, 1, true) != i) return 22;
+            if (quick_menu::guideHit(width, 900, (gb::center(width, 2) + gb::center(width, 3)) * 0.5f, y, 1, true) != -1 ||
+                quick_menu::guideHit(width, 900, gb::center(width, 4), y - gb::bar_h, 1, true) != -1) return 23;
+            // Przełącz grę's list stands above the panel.
+            if (!(quick_menu::switcher::bottom(900, 1, true) < y - gb::bar_h * 0.5f)) return 24;
+        }
+        // The readout cards fill their part exactly; the icon cells never touch.
+        if (!near(gb::fps_w + gb::mode_w + gb::hdr_w + gb::vrr_w + 3 * gb::card_gap, gb::readouts) || gb::box >= gb::step ||
+            gb::box + 2 * gb::pad > gb::bar_h + 0.5f) return 32;
+        if (gb::readoutWidth(1000) != 0 || gb::left(1000) < 0 || gb::center(1000, 0) - gb::box * 0.5f < gb::left(1000)) return 25;
+        // The circles keep their own geometry.
+        if (!near(quick_menu::guideCenter(1600, 2, false), quick_menu::center(1600, 2, quick_menu::store_slots, true))) return 26;
+    }
+    // VRR from the EDID: AMD's FreeSync block, the HDMI Forum's VRR range (10-bit maximum), nothing without either.
+    {
+        const auto edid = [](std::vector<uint8_t> block) {
+            std::vector<uint8_t> data(256, 0);
+            const uint8_t header[8]{0x00, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0x00};
+            std::copy(header, header + 8, data.begin());
+            data[126] = 1;
+            data[128] = 0x02; data[129] = 0x03; data[130] = static_cast<uint8_t>(4 + block.size());
+            std::copy(block.begin(), block.end(), data.begin() + 132);
+            return data;
+        };
+        const std::vector<uint8_t> freesync{(3 << 5) | 8, 0x1A, 0x00, 0x00, 0x01, 0x01, 48, 144, 0x00};
+        if (display_mode::edidVrr(edid(freesync)) != display_mode::Range{48, 144}) return 27;
+        const std::vector<uint8_t> hdmi{(3 << 5) | 11, 0xD8, 0x5D, 0xC4, 0x01, 0x78, 0x00, 0x00, 0x00, 0x00, 40, 120};
+        if (display_mode::edidVrr(edid(hdmi)) != display_mode::Range{40, 120}) return 28;
+        const std::vector<uint8_t> hdmi_high{(3 << 5) | 11, 0xD8, 0x5D, 0xC4, 0x01, 0x78, 0x00, 0x00, 0x00, 0x00, 40 | 0x40, 300 & 0xFF};
+        if (display_mode::edidVrr(edid(hdmi_high)) != display_mode::Range{40, 300}) return 29;
+        const std::vector<uint8_t> scdb{(7 << 5) | 11, 0x79, 0x00, 0x00, 0x01, 0x78, 0x00, 0x00, 0x00, 0x00, 48, 120};
+        if (display_mode::edidVrr(edid(scdb)) != display_mode::Range{48, 120}) return 30;
+        const std::vector<uint8_t> other{(3 << 5) | 5, 0x03, 0x0C, 0x00, 0x10, 0x00}; // HDMI 1.4's block: no VRR.
+        if (display_mode::edidVrr(edid(other)) || display_mode::edidVrr(std::vector<uint8_t>(256, 0)) || display_mode::edidVrr({})) return 31;
+    }
     GuideMotion motion;
     motion.open(400);
     if (!motion.hidden()) return 13;
@@ -65,5 +113,5 @@ int main() {
     if (motion.drawer != 1 || motion.bar != 0 || !motion.circle.settled(516)) return 16;
     for (int i = 0; i < 20; ++i) motion.step(0.016f, true, false, 516);
     if (!motion.hidden()) return 17;
-    std::cout << "Game FPS cadence, swapchain isolation, 1% low, stale samples and overlay bar passed\n";
+    std::cout << "Game FPS cadence, swapchain isolation, 1% low, stale samples, overlay bar, glass bar and EDID VRR passed\n";
 }

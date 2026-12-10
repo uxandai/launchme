@@ -13,18 +13,18 @@
 // launcher's part is src/app/theme_studio*.cpp, the drawing src/ui/theme_studio_renderer.cpp.
 namespace theme_ui {
 using Rect = settings_ui::Rect;
-enum class Tab { layout, wallpaper, tiles, colors, fonts, startup, other, looks };
+enum class Tab { layout, wallpaper, bar, tiles, colors, fonts, overlay, startup, other, looks };
 // TODO: the Looks tab (Wyglądy: Cofnij zmiany, Zapisz wygląd, the saved looks) is hidden for now. Its state, rows,
 // drawing, the preset files and the tests stay; set this to true to bring it back as the last tab.
 inline constexpr bool looks_tab_shown = false;
-inline constexpr int tab_count = looks_tab_shown ? 8 : 7;
-inline constexpr const wchar_t* tab_names[] = {trKey(L"Układ"), trKey(L"Tapeta"), trKey(L"Kafelki"), trKey(L"Kolory"),
-                                               trKey(L"Czcionki"), trKey(L"Rozruch"), trKey(L"Inne"), trKey(L"Wyglądy")};
+inline constexpr int tab_count = looks_tab_shown ? 10 : 9;
+inline constexpr const wchar_t* tab_names[] = {trKey(L"Układ"), trKey(L"Tapeta"), trKey(L"Pasek dolny"), trKey(L"Kafelki"), trKey(L"Kolory"),
+                                               trKey(L"Czcionki"), trKey(L"Nakładka"), trKey(L"Rozruch"), trKey(L"Inne"), trKey(L"Wyglądy")};
 
 // cards: a strip of pictures, one chosen; toggle: a switch; slider: − track +; action: a button.
 enum class Kind { cards, toggle, slider, action };
 // How a card is drawn.
-enum class Look { text, layout, size, swatch, shape, entrance, gap, motion, grid, font, hint, art, place, idle };
+enum class Look { text, layout, size, swatch, shape, entrance, gap, motion, grid, font, hint, art, place, idle, overlay };
 
 struct Card { std::wstring label; uint32_t color = 0; };
 struct Option {
@@ -77,7 +77,11 @@ struct State {
     float shown_scroll = 0;     // The scroll as drawn.
     int example = 0;            // What the preview shows: 0 the home, 1 another row, 2 the library, 3 the end of the first row.
     float scene_in = 1;         // The preview coming back from black after the home was built again.
-    float bar_shown = 0;        // A "Pasek dolny" option focused: the bottom bar rises in the preview.
+    float bar_shown = 0;        // The Pasek dolny tab: the bottom bar rises in the preview.
+    float overlay_shown = 0;    // The Nakładka tab: the Guide overlay rises over the preview's home.
+    // Opened from another place in Ustawienia (Kontrolery → Wygląd nakładki): closing goes back to that row.
+    int back_category = -1;
+    settings_ui::Id back_row = settings_ui::Id::theme_studio;
     // The preview is not navigated by the user: after a few quiet seconds it shows itself off.
     float idle = 0, demo_clock = 0;
     bool demoing = false;
@@ -123,6 +127,7 @@ struct Layout {
     static float cardWidth(Look look) {
         switch (look) {
         case Look::layout: return 140;
+        case Look::overlay: return 190;
         case Look::swatch: return 56;
         case Look::font: return 140;
         default: return 140;
@@ -130,7 +135,7 @@ struct Layout {
     }
     static float cardHeight(Look look) {
         switch (look) {
-        case Look::layout: return 100;
+        case Look::layout: case Look::overlay: return 100;
         case Look::swatch: return 56;
         case Look::font: return 84;
         default: return 88;

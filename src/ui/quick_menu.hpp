@@ -65,37 +65,82 @@ inline Action action(int index, int plugins, bool guide = false, bool screenshot
     list[len++] = Action::power;
     return list[std::clamp(base_index, 0, len - 1)];
 }
+// The bar as a gaming TV's game bar (AppSettings::OverlayStyle::glass), the launcher's own and the Guide overlay's:
+// one frosted panel low on the screen, the readouts (FPS, the display's mode) as small widget cards at its left, then
+// the icons, each in a squircle cell (over a game Start, Przełącz grę and Zamknij grę a little apart). A narrow
+// screen drops the readouts first. `pad` is the panel's inset around the cards and cells on every side.
+namespace glass {
+inline constexpr float step = 84, box = 70, readouts = 450, divider = 20, group_gap = 14, bar_h = 96, margin = 40, pad = 13;
+// The readout cards, left to right: FPS, the resolution and refresh rate, HDR, VRR (8 apart).
+inline constexpr float card_gap = 8, fps_w = 132, mode_w = 150, hdr_w = 64, vrr_w = 80;
+inline float icons(int count, bool guide) { return count * step + (guide ? group_gap : 0); }
+// Only over a game: the home's bar has no game to measure and no use for the display's mode.
+inline float readoutWidth(float width, int count = guide_count, bool guide = true) {
+    if (!guide) return 0;
+    return width - icons(count, guide) - 2 * pad - divider - 48 >= readouts ? readouts : 0;
+}
+inline float panelWidth(float width, int count = guide_count, bool guide = true) {
+    const float r = readoutWidth(width, count, guide);
+    return 2 * pad + (r > 0 ? r + divider : 0) + icons(count, guide);
+}
+inline float left(float width, int count = guide_count, bool guide = true) { return width * 0.5f - panelWidth(width, count, guide) * 0.5f; }
+inline float center(float width, int index, int count = guide_count, bool guide = true) {
+    const float r = readoutWidth(width, count, guide);
+    return left(width, count, guide) + pad + (r > 0 ? r + divider : 0) + (index + 0.5f) * step + (guide && index >= prefix(true) ? group_gap : 0);
+}
+// The FPS card (the first readout): its middle, and whether a point is on it. None on a screen without readouts.
+inline float fpsCenter(float width, int count = guide_count, bool guide = true) { return left(width, count, guide) + pad + fps_w * 0.5f; }
+// Rises from below the screen's edge as the bar comes in.
+inline float centerY(float height, float progress) {
+    const float p = std::clamp(progress, 0.0f, 1.0f);
+    return height - margin - bar_h * 0.5f + (1 - p * p * (3 - 2 * p)) * (bar_h + margin + 24);
+}
+}
+// The bar's geometry; `glass_bar`: the glass game bar instead of the circles.
 inline constexpr float step = 116, guide_gap = 32;
-inline float center(float width, int index, int plugins, bool guide = false, bool screenshots = true, uint32_t mask = bar_item::all) {
+inline float center(float width, int index, int plugins, bool guide = false, bool screenshots = true, uint32_t mask = bar_item::all, bool glass_bar = false) {
+    if (glass_bar) return glass::center(width, index, count(plugins, guide, screenshots, mask), guide);
     return width * 0.5f + (index - (count(plugins, guide, screenshots, mask) - 1) * 0.5f) * step +
         (guide ? (index < prefix(guide) ? -guide_gap * 0.5f : guide_gap * 0.5f) : 0);
 }
-inline float centerY(float height, float progress, bool guide) {
+inline float centerY(float height, float progress, bool guide, bool glass_bar = false) {
+    if (glass_bar) return glass::centerY(height, progress);
     const float p = std::clamp(progress, 0.0f, 1.0f);
     return height - 65 + (guide ? (1 - p * p * (3 - 2 * p)) * 72 : 0);
 }
-inline int hit(float width, float height, float x, float y, int plugins, bool guide, float progress = 1, bool screenshots = true, uint32_t mask = bar_item::all) {
-    if (std::abs(y - centerY(height, progress, guide)) > 48) return -1;
-    for (int i = 0; i < count(plugins, guide, screenshots, mask); ++i) if (std::abs(x - center(width, i, plugins, guide, screenshots, mask)) < 43) return i;
+inline int hit(float width, float height, float x, float y, int plugins, bool guide, float progress = 1, bool screenshots = true, uint32_t mask = bar_item::all,
+               bool glass_bar = false) {
+    const float reach_y = glass_bar ? glass::box * 0.5f + 8 : 48, reach_x = glass_bar ? glass::step * 0.5f : 43;
+    if (std::abs(y - centerY(height, progress, guide, glass_bar)) > reach_y) return -1;
+    for (int i = 0; i < count(plugins, guide, screenshots, mask); ++i)
+        if (std::abs(x - center(width, i, plugins, guide, screenshots, mask, glass_bar)) < reach_x) return i;
     return -1;
+}
+// The Guide overlay's bar in either look.
+inline float guideCenter(float width, int index, bool glass_bar) { return center(width, index, store_slots, true, true, bar_item::all, glass_bar); }
+inline float guideCenterY(float height, float progress, bool glass_bar) { return centerY(height, progress, true, glass_bar); }
+inline int guideHit(float width, float height, float x, float y, float progress, bool glass_bar) {
+    return hit(width, height, x, y, store_slots, true, progress, true, bar_item::all, glass_bar);
 }
 // Przełącz grę: its list rises from the button, the game in front at the bottom (row 0), the others above it.
 namespace switcher {
 inline constexpr float width = 460, row_height = 96, gap = 8, padding = 12, max_rows = 6;
 inline int shown(int rows) { return std::min(rows, static_cast<int>(max_rows)); }
 inline float left(float screen_width, float button_x) { return std::clamp(button_x - 60, 24.0f, screen_width - width - 24); }
-inline float bottom(float height, float progress) { return centerY(height, progress, true) - 64; }
+inline float bottom(float height, float progress, bool glass_bar = false) {
+    return glass_bar ? glass::centerY(height, progress) - glass::bar_h * 0.5f - 16 : centerY(height, progress, true) - 64;
+}
 struct Box { float left, top, right, bottom; bool contains(float x, float y) const { return x >= left && x < right && y >= top && y < bottom; } };
-inline Box panel(float screen_width, float height, float button_x, int rows, float progress = 1) {
-    const float l = left(screen_width, button_x), b = bottom(height, progress);
+inline Box panel(float screen_width, float height, float button_x, int rows, float progress = 1, bool glass_bar = false) {
+    const float l = left(screen_width, button_x), b = bottom(height, progress, glass_bar);
     return {l, b - padding * 2 - shown(rows) * row_height - (shown(rows) - 1) * gap, l + width, b};
 }
-inline Box row(float screen_width, float height, float button_x, int index, float progress = 1) {
-    const float l = left(screen_width, button_x) + padding, b = bottom(height, progress) - padding - index * (row_height + gap);
+inline Box row(float screen_width, float height, float button_x, int index, float progress = 1, bool glass_bar = false) {
+    const float l = left(screen_width, button_x) + padding, b = bottom(height, progress, glass_bar) - padding - index * (row_height + gap);
     return {l, b - row_height, l + width - padding * 2, b};
 }
-inline int hit(float screen_width, float height, float button_x, int rows, float x, float y, float progress = 1) {
-    for (int i = 0; i < shown(rows); ++i) if (row(screen_width, height, button_x, i, progress).contains(x, y)) return i;
+inline int hit(float screen_width, float height, float button_x, int rows, float x, float y, float progress = 1, bool glass_bar = false) {
+    for (int i = 0; i < shown(rows); ++i) if (row(screen_width, height, button_x, i, progress, glass_bar).contains(x, y)) return i;
     return -1;
 }
 }

@@ -29,6 +29,8 @@
 #include "bulk_covers_view.hpp"
 #include "plugin_page.hpp"
 #include "../model/game_fps.hpp"
+#include "../platform/display_mode.hpp"
+#include "device_popup.hpp"
 #include "friends_layout.hpp"
 #include "image_decoder.hpp"
 #include "metro_layout.hpp"
@@ -242,6 +244,16 @@ struct ViewContext {
     const TourView* tour = nullptr;
     bool guide_overlay = false;
     float guide_opacity = 1;
+    // The Guide overlay as the glass game bar (AppSettings::OverlayStyle::glass), with the game's display mode
+    // beside the FPS; and Dostosuj wygląd → Nakładka: that overlay over the preview's home, rising (0..1).
+    bool overlay_glass = false;
+    // Kontrolery / Dźwięk as the compact menu over the bar (device_popup.hpp), and where it stands.
+    const device_popup::State* device_popup = nullptr;
+    device_popup::Layout device_popup_layout{};
+    std::optional<float> device_popup_glide; // Its highlight between the rows (a fractional row).
+    bool quick_fps_focus = false; // The glass bar's FPS card has the focus (its options open on A).
+    display_mode::Info overlay_display;
+    float theme_overlay = 0;
     bool fps_widget = false, fps_low = false, fps_graph = false;
     bool fps_frametime = false, fps_frametime_spike = false;
     int hud_layout = 0;               // 0: a list, 1: a strip.
