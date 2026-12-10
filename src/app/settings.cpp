@@ -652,7 +652,7 @@ void Launcher::settingsActivate() {
         return;
     }
     if (row.id == Id::discord) { // The community server, in the browser.
-        constexpr wchar_t invite[] = L"https://discord.gg/jhdrzy522";
+        constexpr wchar_t invite[] = L"https://discord.gg/JrEwvwAMKu";
         if (execute_(hwnd_, GameAction{invite, {}, {}, ActionKind::open_client}) <= 32)
             showNotification(NotificationKind::error, tr(L"Nie można otworzyć strony"), invite);
         return;

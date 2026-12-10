@@ -1,7 +1,7 @@
 ![launchme](docs/branding/readme-banner.svg)
 
 **[Website](https://uxandai.github.io/launchme-website/)** · **[Changelog](changelog/)** · **[Download](../../releases/latest)** ·
-**[Discord](https://discord.gg/jhdrzy522)** · **[Architecture](docs/ARCHITECTURE.md)**
+**[Discord](https://discord.gg/JrEwvwAMKu)** · **[Architecture](docs/ARCHITECTURE.md)**
 
 A console-style game launcher for Windows 10/11, made for a gamepad: Steam, GOG, Epic, EA, Battle.net, Ubisoft,
 Amazon, Xbox, itch.io, DRM-free folders, emulators and your own programs in one library. Native C++20 (Win32, Direct2D),
