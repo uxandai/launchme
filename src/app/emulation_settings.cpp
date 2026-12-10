@@ -314,6 +314,10 @@ void Launcher::emulationSettingsRows() {
         row.key = text_encoding::utf8(rule.system);
         row.logo = system_logos::file(rule.system, rule.platform);
         row.indent = indent;
+        if (bios_scanned_) {
+            const auto bios = emulation_bios::checkSystem(text_encoding::utf8Lenient(rule.system), bios_index_);
+            if (bios.needs_bios && !bios.ready) row.badge = tr(L"Brak BIOS");
+        }
         add(std::move(row));
     };
     section(tr(L"Systemy"));
@@ -444,7 +448,10 @@ bool Launcher::emulationSettingsActivate(const Row& row) {
     }
     if (row.id == Id::emulation_preview) { navigationBoundary(); return true; }
     if (row.id == Id::emulation_bios_rescan) {
-        refreshBiosIndex();
+        refreshBiosIndex(true, text_encoding::wideLenient(row.key));
+        buildSettingsRows();
+        audio_.context();
+        InvalidateRect(hwnd_, nullptr, FALSE);
         return true;
     }
     // The rows below stand for the system's emulator (the chosen one, else the one found, else its first).
@@ -524,7 +531,7 @@ bool Launcher::emulationSettingsActivate(const Row& row) {
     return false;
 }
 
-void Launcher::refreshBiosIndex() {
+void Launcher::refreshBiosIndex(bool notify, std::wstring notify_system) {
     if (bios_scanning_) return;
     bios_scanning_ = true;
     std::vector<std::filesystem::path> roots;
@@ -555,17 +562,38 @@ void Launcher::refreshBiosIndex() {
 #endif
     const auto cache_file = cfg / L"cache" / L"bios_index.json";
     auto post = uiPost();
-    work_.start([post, alive = alive_, roots = std::move(roots), cache_file] {
+    work_.start([post, alive = alive_, roots = std::move(roots), cache_file, notify, notify_system = std::move(notify_system)] {
         if (!alive->load()) return;
         const auto prev = emulation_bios::loadIndex(cache_file);
         auto fresh = emulation_bios::scan(roots, prev);
         emulation_bios::saveIndex(cache_file, fresh);
         if (!alive->load()) return;
-        post([fresh = std::move(fresh)](Launcher& self) mutable {
+        post([fresh = std::move(fresh), notify, notify_system = std::move(notify_system)](Launcher& self) mutable {
             self.bios_index_ = std::move(fresh);
             self.bios_scanned_ = true;
             self.bios_scanning_ = false;
+            if (notify) {
+                if (!notify_system.empty()) {
+                    const auto st = emulation_bios::checkSystem(text_encoding::utf8Lenient(notify_system), self.bios_index_);
+                    self.showNotification(st.ready ? NotificationKind::launch : NotificationKind::error,
+                                          tr(L"Weryfikacja BIOS"), self.biosStatusSummary(notify_system));
+                } else {
+                    size_t ready = 0, total = 0;
+                    std::set<std::string> checked;
+                    for (const auto& req : emulation_bios::requirements()) {
+                        if (!checked.insert(req.system_folder).second) continue;
+                        const auto st = emulation_bios::checkSystem(req.system_folder, self.bios_index_);
+                        if (!st.needs_bios) continue;
+                        ++total;
+                        if (st.ready) ++ready;
+                    }
+                    self.showNotification(ready == total ? NotificationKind::launch : NotificationKind::error,
+                                          tr(L"Weryfikacja BIOS"),
+                                          tr(L"Gotowe systemy z wymaganym BIOS-em: ") + std::to_wstring(ready) + L" / " + std::to_wstring(total));
+                }
+            }
             if (self.settingsOpen()) self.buildSettingsRows();
+            if (self.desktop_mode_) self.rebuildDesktop(true);
             InvalidateRect(self.hwnd_, nullptr, FALSE);
         });
     });

@@ -91,6 +91,7 @@
 #include "../platform/power.hpp"
 #include "../platform/discord.hpp"
 #include "../platform/sensors.hpp"
+#include "../platform/media_session.hpp"
 #include "hold_gesture.hpp"
 #include "pad_key_echo.hpp"
 #include "worker_messages.hpp"

@@ -246,7 +246,7 @@ struct AppSettings {
     SearchArt search_art = SearchArt::square;
     // Tryb TV: the view (library_view::View's saved number) of a console's, a collection's and a
     // publisher's or developer's library until it gets its own (Interfejs → Widoki biblioteki).
-    int default_view_console = 0, default_view_collection = 0, default_view_studio = 0;
+    int default_view_console = 0, default_view_collection = 0, default_view_studio = 0, default_view_pc = 0;
     // Metro: the pages beside the focused one stand back at 80% until they take the focus.
     bool metro_3d = false;
     // Metro / Flix: the library's category strip in the middle at the top (LB/RB, Page Up/Down change
@@ -301,6 +301,7 @@ struct AppSettings {
     // ("reshade" -> "dxgi.dll", "anr" -> "full"); missing: the mod's first. mod_badges: the mods a game
     // has as badges on its page (Tryb TV and the desktop window).
     std::map<std::string, std::string> mod_methods;
+    std::string reshade_key = "home";
     bool mod_badges = true;
     // A Steam game installed by another account remembered on this PC: Steam restarts signed in to
     // that account, then the game starts (src/library/steam_accounts.hpp).
@@ -557,6 +558,8 @@ struct AppSettings {
     bool screenshots_steam = true;
     bool screenshots_tile = false;          // Opt-in TV home tile (like add_game_tile); bottom bar is on by default.
     bool screenshots_bar = true;
+    // Bitmask of optional items shown on Tryb TV's bottom quick bar (quick_menu::bar_item).
+    uint32_t quick_bar_mask = 0x3Fu;
     bool screenshots_jpeg = false;          // false: lossless PNG, true: JPEG 92%.
     bool screenshots_outside_games = true;  // Allow taking screenshots when no game is running.
     // Built-in capture shortcuts (when custom_* is non-zero, the recorded custom binding wins).

@@ -82,23 +82,33 @@ int LauncherUiTest::dashboard(HWND window) {
     if (!capture(L"drawer-dashboard-pl.png")) return 704;
     if (app.clock_minute_ != drawer_clock::minute(moment)) return 705; // Painted at the fixture's minute.
 
-    // D-pad/arrows move in 2D and stop at the edges.
+    // D-pad/arrows move in 2D by the nearest tile: Steam and Discord on top, Wydajność under Steam, the wide media
+    // tile, the icons (Pobierania, Kontrolery, Dźwięk), then the profile.
     app.navigate(1);
     if (app.dashboard_tile_ != static_cast<int>(board::Tile::discord)) return 706;
-    app.friendsMove(1);
-    if (app.dashboard_tile_ != static_cast<int>(board::Tile::gpu)) return 707;
-    app.navigate(-1);
+    app.friendsMove(1); // Nothing straight under Discord: the media tile, wide, below.
+    if (app.dashboard_tile_ != static_cast<int>(board::Tile::media)) return 707;
+    app.friendsMove(-1);
     if (app.dashboard_tile_ != static_cast<int>(board::Tile::cpu)) return 708;
-    app.friendsMove(1); // The profile: wide, under the temperatures, the last row.
-    if (app.dashboard_tile_ != static_cast<int>(board::Tile::profile)) return 709;
-    app.navigate(-1); app.friendsMove(1);
-    if (app.dashboard_tile_ != static_cast<int>(board::Tile::profile)) return 754;
     app.friendsMove(-1);
-    if (app.dashboard_tile_ != static_cast<int>(board::Tile::cpu)) return 755;
-    app.friendsMove(-1);
+    if (app.dashboard_tile_ != static_cast<int>(board::Tile::steam)) return 709;
+    app.friendsMove(1); app.friendsMove(1);
+    if (app.dashboard_tile_ != static_cast<int>(board::Tile::media)) return 754;
+    app.friendsMove(1);
+    {
+        const int icon = app.dashboard_tile_;
+        if (icon != static_cast<int>(board::Tile::downloads) && icon != static_cast<int>(board::Tile::controllers) &&
+            icon != static_cast<int>(board::Tile::audio)) return 755;
+    }
+    app.friendsMove(1);
+    if (app.dashboard_tile_ != static_cast<int>(board::Tile::profile)) return 15600;
+    app.friendsMove(1); // Szybkie ustawienia under the widgets.
+    if (app.dashboard_tile_ != board::quick_installed) return 15601;
+    if (!capture(L"drawer-dashboard-quick.png")) return 15602;
+    app.friendsMove(-1); app.friendsMove(-1); app.friendsMove(-1); app.friendsMove(-1); app.friendsMove(-1);
     if (app.dashboard_tile_ != static_cast<int>(board::Tile::steam)) return 710;
     // Read-only tiles do nothing; the list is not open and nothing was launched.
-    app.dashboardActivate(static_cast<int>(board::Tile::gpu));
+    app.dashboardActivate(static_cast<int>(board::Tile::cpu));
     if (app.friends_list_ || !dashboard_launches.empty() || !app.friendsOpen()) return 711;
     if (!app.hud_menu_ || !app.powerMenuOpen()) return 9874; // ...but the widget's options open.
     app.closePowerMenu();
@@ -130,8 +140,8 @@ int LauncherUiTest::dashboard(HWND window) {
     float x = 0, y = 0;
     center(board::tile(left, static_cast<int>(board::Tile::discord)), x, y);
     if (!app.hoverButton(x, y)) return 719;
-    center(board::tile(left, static_cast<int>(board::Tile::cpu)), x, y);
-    if (app.hoverButton(x, y)) return 720; // Temperatures are values, not buttons.
+    center(app.dashboardLayout().tile(static_cast<int>(board::Tile::cpu), left), x, y);
+    if (!app.hoverButton(x, y)) return 720; // Wydajność opens its options (the FPS counter's lines and look).
     center(board::tile(left, static_cast<int>(board::Tile::steam)), x, y);
     if (!app.hoverButton(x, y)) return 721;
     app.click(x, y, false);
@@ -207,17 +217,21 @@ int LauncherUiTest::dashboard(HWND window) {
 
     // Reorganization: real input routes, no widget actions while editing.
     if (!open()) return 737;
-    // Up from the tiles: Zasilanie first, then Right to the organizing switch.
+    // Up from the tiles: the toolbar, Zasilanie first, then Right through Ustawienia and Powiadomienia to the organizing switch.
     app.friendsMove(-1);
     if (app.dashboard_tile_ != board::power) return 738;
     if (!capture(L"drawer-widgets-power-focus.png")) return 760;
     app.navigate(1);
+    if (app.dashboard_tile_ != board::settings) return 15603;
+    app.navigate(1);
+    if (app.dashboard_tile_ != board::notifications) return 15604;
+    app.navigate(1);
     if (app.dashboard_tile_ != board::reorganize) return 761;
-    app.navigate(-1);
+    app.navigate(-1); app.navigate(-1); app.navigate(-1);
     if (app.dashboard_tile_ != board::power) return 762;
     app.friendsMove(1);
     if (app.dashboard_tile_ != app.dashboardLayout().items.front().source) return 763;
-    app.friendsMove(-1); app.navigate(1);
+    app.friendsMove(-1); app.navigate(1); app.navigate(1); app.navigate(1);
     app.enterDown(false); app.enterUp();
     if (!app.dashboardEditing()) return 739;
     // Organizing: Up reaches only its switch.
@@ -272,7 +286,7 @@ int LauncherUiTest::dashboard(HWND window) {
     app.tabDown(false); app.tabUp();
     if (!app.friendsOpen()) return 767;
     {
-        center(board::powerButton(left), x, y);
+        center(board::powerButton(left, true), x, y);
         app.click(x, y, false); app.pointerUp();
         if (!app.powerMenuOpen() || app.friendsOpen()) return 768;
         app.power_menu_.reset();
@@ -286,8 +300,9 @@ int LauncherUiTest::dashboard(HWND window) {
     app.dashboardEdit(true);
     for (auto& p : app.settings_.widget_layout) p.size = widgets::Size::wide;
     app.settings_dirty_ = true;
-    app.dashboard_tile_ = 3; app.dashboardEnsureVisible();
-    const auto visible = app.dashboardLayout().tile(3, 0, app.dashboard_scroll_);
+    const int last_tile = static_cast<int>(board::Tile::audio); // Last of the built-ins (gpu, 3, is part of Wydajność now).
+    app.dashboard_tile_ = last_tile; app.dashboardEnsureVisible();
+    const auto visible = app.dashboardLayout().tile(last_tile, 0, app.dashboard_scroll_);
     if (visible.bottom > view.height - 19 || (app.dashboardLayout().maxScroll(view.height) > 0 && app.dashboard_scroll_ <= 0)) return 753;
     app.closeFriends();
     app.settings_.widget_layout.clear(); app.settings_dirty_ = true; app.saveSettings(); // Isolate later UI fixtures.

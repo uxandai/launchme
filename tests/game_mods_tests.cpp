@@ -146,6 +146,12 @@ int main() {
     write(server / L"ReShade_Setup_6.8.0_Addon.exe", "MZ" + std::string(150000, '\x90') + "PK\x03\x04 a stray signature" + read(server / L"setup.zip"));
     if (!zip(server / L"slim.zip", {{"reshade-shaders-slim/Shaders/ReShade.fxh", "fxh"}, {"reshade-shaders-slim/Textures/a.png", "png"},
                                     {"reshade-shaders-slim/README.md", "x"}})) return 30;
+    if (!zip(server / L"sweetfx.zip", {{"SweetFX-master/Shaders/SweetFX/Vibrance.fx", "vib"}, {"SweetFX-master/Shaders/SweetFX/Template.fx", "skip"},
+                                       {"SweetFX-master/Textures/lut.png", "lut"}})) return 301;
+    if (!zip(server / L"prod80.zip", {{"prod80-master/Shaders/PD80_04_Color_Temperature.fx", "pd80"},
+                                      {"prod80-master/Shaders/PD80_04_Magical_Rectangle.fx", "skip"},
+                                      {"prod80-master/Textures/pd80_bluenoise.png", "pd80tex"},
+                                      {"prod80-master/Textures/pd80_lut.png", "skip"}})) return 302;
     write(server / L"renodx-1000xresist.addon64", "renodx addon");
     write(server / L"opti" / L"OptiScaler.dll", "optiscaler");
     write(server / L"opti" / L"OptiScaler.ini", "[Plugins]\r\nLoadReshade=auto\r\n");
@@ -161,6 +167,8 @@ int main() {
     pages[std::wstring(sources::reshade_page)] = R"(<a href="downloads/ReShade_Setup_6.8.0_Addon.exe">)";
     files[L"https://reshade.me/downloads/ReShade_Setup_6.8.0_Addon.exe"] = server / L"ReShade_Setup_6.8.0_Addon.exe";
     files[std::wstring(sources::reshade_shaders)] = server / L"slim.zip";
+    files[std::wstring(sources::reshade_sweetfx)] = server / L"sweetfx.zip";
+    files[std::wstring(sources::reshade_prod80)] = server / L"prod80.zip";
     pages[std::wstring(sources::renodx_index)] = renodx_index;
     files[std::wstring(sources::renodx_files) + L"renodx-1000xresist.addon64"] = server / L"renodx-1000xresist.addon64";
     pages[std::wstring(sources::optiscaler_latest)] =
@@ -223,10 +231,25 @@ int main() {
         return apply(request, data, services);
     };
 
-    // ReShade as dxgi.dll with its ini and the slim shaders.
-    auto outcome = run(Mod::reshade, "dxgi.dll");
+    // ReShade as dxgi.dll with its ini, custom menu key, trimmed shader packs and ready-made presets.
+    auto outcome = [&] {
+        Request request;
+        request.mod = Mod::reshade; request.method = "dxgi.dll"; request.target = target;
+        request.reshade_method = "dxgi.dll"; request.reshade_key = "insert";
+        return apply(request, data, services);
+    }();
     if (!outcome.ok() || read(game / L"dxgi.dll") != "reshade 64" || !file_io::isFile(game / L"ReShade.ini") ||
-        read(game / L"reshade-shaders" / L"Shaders" / L"ReShade.fxh") != "fxh" || file_io::isFile(game / L"reshade-shaders" / L"README.md")) return 40;
+        iniValue(read(game / L"ReShade.ini"), "INPUT", "KeyOverlay") != "45,0,0,0" ||
+        outcome.message.find(L"Insert") == std::wstring::npos ||
+        read(game / L"reshade-shaders" / L"Shaders" / L"ReShade.fxh") != "fxh" || file_io::isFile(game / L"reshade-shaders" / L"README.md") ||
+        read(game / L"reshade-shaders" / L"Shaders" / L"SweetFX" / L"Vibrance.fx") != "vib" ||
+        file_io::isFile(game / L"reshade-shaders" / L"Shaders" / L"SweetFX" / L"Template.fx") ||
+        read(game / L"reshade-shaders" / L"Shaders" / L"prod80" / L"PD80_04_Color_Temperature.fx") != "pd80" ||
+        file_io::isFile(game / L"reshade-shaders" / L"Shaders" / L"prod80" / L"PD80_04_Magical_Rectangle.fx") ||
+        read(game / L"reshade-shaders" / L"Textures" / L"prod80" / L"pd80_bluenoise.png") != "pd80tex" ||
+        file_io::isFile(game / L"reshade-shaders" / L"Textures" / L"prod80" / L"pd80_lut.png") ||
+        !file_io::isFile(game / L"reshade-presets" / L"Default.ini") ||
+        !file_io::isFile(game / L"reshade-presets" / L"Color Correction.ini")) return 40;
     auto record = loadRecord(data, game);
     if (!record || !record->find(Mod::reshade) || record->find(Mod::reshade)->version != "6.8.0") return 41;
     auto state = scan(target, &*record);
@@ -265,10 +288,10 @@ int main() {
         read(game / L"Engine" / L"Plugins" / L"nvngx_dlss.dll.launchme-backup") != "old dlss") return 51;
     outcome = run(Mod::dlss, "", true);
     if (!outcome.ok() || read(game / L"Engine" / L"Plugins" / L"nvngx_dlss.dll") != "old dlss" || read(game / L"nvngx_dlssg.dll") != "old frame generation") return 52;
-    // ReShade out takes its add-ons with it; the folder is as it was.
+    // ReShade out takes its add-ons, shaders and presets with it; the folder is as it was.
     outcome = run(Mod::reshade, "", true);
     if (!outcome.ok() || fs::exists(game / L"dxgi.dll") || fs::exists(game / L"renodx-1000xresist.addon64") || fs::exists(game / L"reshade-shaders") ||
-        fs::exists(game / L"ReShade.ini") || loadRecord(data, game)) return 53;
+        fs::exists(game / L"reshade-presets") || fs::exists(game / L"ReShade.ini") || loadRecord(data, game)) return 53;
     // Another tool's mod is shown but never removed here.
     write(game / L"OptiScaler.ini", "[Plugins]\r\n");
     outcome = run(Mod::optiscaler, "", true);

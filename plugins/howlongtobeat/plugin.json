@@ -12,6 +12,6 @@
   "contributions": [
     {"id": "times", "kind": "details", "title": "HowLongToBeat", "command": "lookup"},
     {"id": "active", "kind": "widget", "title": "HowLongToBeat", "command": "lookup", "activeGame": true,
-      "text": {"pl": "Brak aktywnej gry", "en": "No active game"}}
+      "text": {"pl": "Brak gry", "en": "No game"}}
   ]
 }

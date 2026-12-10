@@ -28,7 +28,7 @@ const wchar_t* fpsStatus(game_fps::Status value) {
     switch (value) {
     case game_fps::Status::denied: return tr(L"Brak uprawnień ETW");
     case game_fps::Status::failed: return tr(L"Pomiar FPS niedostępny");
-    case game_fps::Status::waiting: return tr(L"Brak aktywnej gry");
+    case game_fps::Status::waiting: return tr(L"Brak gry");
     default: return tr(L"Oczekiwanie na klatki gry");
     }
 }
@@ -40,15 +40,29 @@ void Renderer::drawDashboard(float x) {
         return std::none_of(context_->plugin_widgets.begin(), context_->plugin_widgets.end(), [&](const auto& w) { return w.plugin == pair.first && w.icon; });
     });
     const float left = x + dashboard::margin, inner = friends_layout::drawer_width - 2 * dashboard::margin;
-    text(board.time, left - 3, 30, inner - 106, 84, clock_font_.Get(), gray(0.97f));
+    const auto& layout = board.layout;
+    const float buttons_width = layout.full ? 216.0f : 106.0f;
+    text(board.time, left - 3, 30, inner - buttons_width, 84, clock_font_.Get(), gray(0.97f));
     text(board.date, left, 111, inner, 30, clock_date_font_.Get(), gray(0.66f));
     const auto organize = dashboard::organizeButton(x);
-    const bool toolbar_focus = board.focus == dashboard::reorganize || board.focus == dashboard::power;
-    {
-        // Zasilanie: the same round glass button, the power symbol.
-        const auto power = dashboard::powerButton(x);
-        const auto power_ink = drawButton(D2D1::RectF(power.left, power.top, power.right, power.bottom), board.focus == dashboard::power ? 1.0f : 0.0f, 1, false);
-        desktopGlyph(power_menu::icon(power_menu::Item::shutdown), (power.left + power.right) / 2, (power.top + power.bottom) / 2, 20, power_ink);
+    const bool toolbar_focus = dashboard::toolbar(board.focus);
+    // Zasilanie, Ustawienia, Powiadomienia: the same round glass buttons (dimmed while organizing: only the
+    // check is reachable then).
+    for (const int source : {dashboard::power, dashboard::settings, dashboard::notifications}) {
+        const auto r = layout.button(source, x);
+        if (r.right <= r.left) continue;
+        const auto ink = drawButton(D2D1::RectF(r.left, r.top, r.right, r.bottom), board.focus == source ? 1.0f : 0.0f, board.editing ? 0.35f : 1.0f, false);
+        const wchar_t glyph = source == dashboard::power ? power_menu::icon(power_menu::Item::shutdown) :
+                              source == dashboard::settings ? power_menu::icon(power_menu::Item::settings) : static_cast<wchar_t>(0xEA8F); // Bell.
+        desktopGlyph(glyph, (r.left + r.right) / 2, (r.top + r.bottom) / 2, 19, ink);
+        if (source == dashboard::notifications && context_->notifications_unread > 0) {
+            const float bx = r.right - 7, by = r.top + 7;
+            brush(uiAccent(1)); target_->FillEllipse(D2D1::Ellipse(D2D1::Point2F(bx, by), 8.5f, 8.5f), solid_.Get());
+            const auto accent = uiAccent();
+            const bool light = accent.r * 0.3f + accent.g * 0.59f + accent.b * 0.11f > 0.6f;
+            textLine(context_->notifications_unread > 9 ? std::wstring(L"9+") : std::to_wstring(context_->notifications_unread), bx - 9, by, 18,
+                     friend_section_font_.Get(), light ? gray(0.05f) : gray(0.98f), DWRITE_TEXT_ALIGNMENT_CENTER);
+        }
     }
     // A round glass button (the drawer is frosted already), white with the focus; while
     // organizing, its check keeps the accent unless focused.
@@ -72,7 +86,7 @@ void Renderer::drawDashboard(float x) {
     // Focus: one translucent frame gliding between tiles (ViewContext::drawer_glide, drawer-relative
     // x), under the tiles' content; no outline.
     ComPtr<ID2D1Geometry> frame;
-    if (const auto& glide = context_->drawer_glide; glide && !toolbar_focus && !board.editing) {
+    if (const auto& glide = context_->drawer_glide; glide && !toolbar_focus && !dashboard::quick(board.focus) && !board.editing) {
         // Over an icon the frame takes its full squircle (drawDashboardTile).
         if (glide->bottom - glide->top < dashboard::tile_height * 0.75f) squircle_corner_ = 0.5f;
         frame = tileShape(D2D1::RectF(x + glide->left, glide->top, x + glide->right, glide->bottom), tile_shape_);
@@ -80,6 +94,37 @@ void Renderer::drawDashboard(float x) {
     }
     if (frame) { brush(gray(1, 0.1f)); target_->FillGeometry(frame.Get(), solid_.Get()); }
     for (const auto& item : board.layout.items) drawDashboardTile(item.source, x, !frame);
+    if (layout.inactive_top > 0) {
+        // Organizing: the hidden widgets below, as icons (X / Delete or a click brings one back).
+        const float y = layout.inactive_top - board.scroll;
+        brush(gray(1, 0.12f));
+        target_->FillRectangle(D2D1::RectF(left, y, left + inner, y + 1), solid_.Get());
+        text(tr(L"Nieaktywne"), left, y + 8, inner, 26, friend_section_font_.Get(), gray(0.62f));
+    }
+    if (layout.quick_top > 0) {
+        const float y = layout.quick_top - board.scroll;
+        text(tr(L"Szybkie ustawienia"), left, y + 4, inner, 26, friend_section_font_.Get(), gray(0.62f));
+        for (const auto& extra : layout.extras) {
+            const auto r = layout.tile(extra.source, x, board.scroll);
+            if (r.bottom < dashboard::grid_top - 8 || r.top > viewport_.height - 12) continue;
+            const bool focused = board.focus == extra.source;
+            const auto row = D2D1::RoundedRect(D2D1::RectF(r.left, r.top, r.right, r.bottom), 14, 14);
+            brush(gray(1, focused ? 0.16f : 0.065f)); target_->FillRoundedRectangle(row, solid_.Get());
+            brush(gray(1, 0.12f)); target_->DrawRoundedRectangle(row, solid_.Get(), 1.0f);
+            const float cy = (r.top + r.bottom) / 2;
+            const bool toggle = extra.source != dashboard::quick_customize;
+            const std::wstring label = extra.source == dashboard::quick_installed ? tr(L"Pokaż niezainstalowane") :
+                                       extra.source == dashboard::quick_hidden ? tr(L"Pokaż ukryte gry") : tr(L"Dostosuj wygląd");
+            textLine(label, r.left + 18, cy, r.right - r.left - 100, friend_status_font_.Get(), gray(focused ? 0.99f : 0.9f));
+            if (toggle) {
+                // The settings' own switch: accent track with a dark knob when on, dark track with a light knob off.
+                drawRowSwitch(r.right - 16, cy, extra.source == dashboard::quick_installed ? board.show_uninstalled : board.show_private);
+            } else {
+                line(r.right - 30, cy - 6, r.right - 24, cy, gray(0.85f), 2);
+                line(r.right - 24, cy, r.right - 30, cy + 6, gray(0.85f), 2);
+            }
+        }
+    }
     squircle_corner_ = previous_corner;
     corner_reference_ = previous_reference;
     target_->PopAxisAlignedClip();
@@ -117,17 +162,35 @@ void Renderer::drawDashboardTile(int index, float drawer_left, bool focus_frame)
         target_->DrawGeometry(shape.Get(), solid_.Get(), (focused && board.grabbed ? 3.0f : 1.2f) + pulse * 0.5f);
     }
     const float left = r.left + tile_padding, inner = width - 2 * tile_padding;
+    const auto* placed = board.layout.find(index);
+    const bool hidden = placed && placed->hidden;
+    // A plugin widget following the game in play, with none: greyed out (Jak długo, without a game).
+    const bool idle = index >= dashboard::tile_count && index - dashboard::tile_count < static_cast<int>(context_->plugin_widgets.size()) &&
+                      context_->plugin_widgets[index - dashboard::tile_count].idle;
+    const float glyph_alpha = hidden ? 0.45f : idle ? 0.38f : 1.0f;
+    const auto editBadge = [&] {
+        // Organizing: "−" takes a widget to Nieaktywne, "+" brings it back (also X / Delete).
+        if (!board.editing) return;
+        const auto badge = dashboard::Layout::hideBadge({r.left, r.top, r.right, r.bottom});
+        const float cx = (badge.left + badge.right) / 2, cy = (badge.top + badge.bottom) / 2;
+        brush(hidden ? uiAccent(0.9f) : gray(0.08f, 0.85f));
+        target_->FillEllipse(D2D1::Ellipse(D2D1::Point2F(cx, cy), 10, 10), solid_.Get());
+        brush(gray(1, 0.5f)); target_->DrawEllipse(D2D1::Ellipse(D2D1::Point2F(cx, cy), 10, 10), solid_.Get(), 1);
+        line(cx - 4.5f, cy, cx + 4.5f, cy, gray(0.98f), 2);
+        if (hidden) line(cx, cy - 4.5f, cx, cy + 4.5f, gray(0.98f), 2);
+    };
     if (icon) {
-        drawDashboardGlyph(index, (r.left + r.right) / 2 - 15, (r.top + r.bottom) / 2 - 15, gray(0.95f));
+        drawDashboardGlyph(index, (r.left + r.right) / 2 - 15, (r.top + r.bottom) / 2 - 15, gray(0.95f, glyph_alpha));
+        editBadge();
         return;
     }
-    drawDashboardGlyph(index, left, r.top + tile_padding, gray(0.95f, focused ? 1.0f : 0.84f));
-    if (context_->fps_widget && context_->fps_graph && index == dashboard::tile_count + static_cast<int>(context_->plugin_widgets.size()) &&
-        context_->game_fps.status == game_fps::Status::ready)
-        drawFrameGraph(left + 44, r.top + tile_padding, std::max(40.0f, inner - 44 - 22), 30, context_->game_fps.graph);
+    drawDashboardGlyph(index, left, r.top + tile_padding, gray(0.95f, (focused ? 1.0f : 0.84f) * glyph_alpha));
 
     std::wstring title, value, caption;
     auto value_ink = gray(0.97f);
+    const bool wide = width >= dashboard::tile_width * 1.5f;
+    if (index == static_cast<int>(dashboard::Tile::cpu)) { drawPerformanceTile(r, wide, focused); editBadge(); return; }
+    if (index == static_cast<int>(dashboard::Tile::media)) { drawMediaTile(r, wide, focused); editBadge(); return; }
     if (context_->fps_widget && index == dashboard::tile_count + static_cast<int>(context_->plugin_widgets.size())) {
         title = tr(L"FPS gry");
         const auto& reading = context_->game_fps;
@@ -167,7 +230,6 @@ void Renderer::drawDashboardTile(int index, float drawer_left, bool focus_frame)
         title = L"Discord";
         value = board.discord_running ? tr(L"Uruchomiony") : tr(L"Otwórz");
         break;
-    case dashboard::Tile::cpu:
     case dashboard::Tile::gpu: {
         const bool cpu = static_cast<dashboard::Tile>(index) == dashboard::Tile::cpu;
         title = cpu ? tr(L"Procesor") : tr(L"Karta graficzna");
@@ -175,6 +237,55 @@ void Renderer::drawDashboardTile(int index, float drawer_left, bool focus_frame)
         value = sensors::format(celsius);
         if (board.sensors.sampled && !celsius) caption = tr(L"Brak czujnika");
         if (celsius && *celsius >= hot_celsius) value_ink = palette::danger();
+        break;
+    }
+    case dashboard::Tile::media: break; // drawMediaTile.
+    case dashboard::Tile::downloads: {
+        title = tr(L"Pobierania");
+        if (board.downloads_moving) value = std::to_wstring(board.downloads_moving) + tr(L" w toku");
+        else if (board.downloads) value = std::to_wstring(board.downloads) + tr(L" w kolejce");
+        else value = tr(L"Brak pobierań");
+        if (!board.download_title.empty()) {
+            caption = board.download_title;
+            if (board.download_fraction) caption = std::to_wstring(static_cast<int>(std::lround(*board.download_fraction * 100))) + L"%  \u00b7  " + caption;
+        }
+        if (board.download_fraction) {
+            const float bar_top = r.top + tile_padding + 40, bar_left = left + 44, bar_right = r.right - tile_padding;
+            brush(gray(1, 0.14f));
+            target_->FillRoundedRectangle(D2D1::RoundedRect(D2D1::RectF(bar_left, bar_top - 12, bar_right, bar_top - 6), 3, 3), solid_.Get());
+            brush(uiAccent(0.95f));
+            target_->FillRoundedRectangle(D2D1::RoundedRect(D2D1::RectF(bar_left, bar_top - 12, bar_left + (bar_right - bar_left) * std::clamp(*board.download_fraction, 0.0f, 1.0f), bar_top - 6), 3, 3), solid_.Get());
+        }
+        break;
+    }
+    case dashboard::Tile::controllers: {
+        title = tr(L"Kontrolery");
+        const auto& pads = board.controllers;
+        if (pads.empty()) value = tr(L"Brak kontrolerów");
+        else {
+            value = pads.size() == 1 ? pads.front().name : std::to_wstring(pads.size()) + tr(L" podłączone");
+            if (pads.front().battery) caption = (pads.size() == 1 ? std::wstring{} : pads.front().name + L"  \u00b7  ") + tr(L"Bateria ") + std::to_wstring(*pads.front().battery) + L"%";
+            // The pads' pictures beside the glyph: one on a tile, up to three on a long one.
+            const size_t shown = std::min(pads.size(), wide ? size_t{3} : size_t{1});
+            const float area_left = left + 48, area_right = r.right - tile_padding, top = r.top + 10, bottom = r.top + (wide ? 74.0f : 66.0f);
+            const float each = (area_right - area_left) / static_cast<float>(shown);
+            for (size_t i = 0; i < shown; ++i)
+                drawControllerPicture(pads[i].picture, D2D1::RectF(area_left + each * static_cast<float>(i) + 4, top, area_left + each * static_cast<float>(i + 1) - 4, bottom));
+        }
+        break;
+    }
+    case dashboard::Tile::audio: {
+        title = tr(L"Dźwięk");
+        if (board.volume < 0) value = L"—";
+        else if (board.muted) value = tr(L"Wyciszony");
+        else value = std::to_wstring(static_cast<int>(std::lround(board.volume * 100))) + L"%";
+        if (board.volume >= 0) {
+            const float bar_top = r.top + tile_padding + 13, bar_left = left + 44, bar_right = r.right - tile_padding;
+            brush(gray(1, 0.14f));
+            target_->FillRoundedRectangle(D2D1::RoundedRect(D2D1::RectF(bar_left, bar_top, bar_right, bar_top + 6), 3, 3), solid_.Get());
+            brush(board.muted ? gray(1, 0.35f) : uiAccent(0.95f));
+            target_->FillRoundedRectangle(D2D1::RoundedRect(D2D1::RectF(bar_left, bar_top, bar_left + (bar_right - bar_left) * std::clamp(board.volume, 0.0f, 1.0f), bar_top + 6), 3, 3), solid_.Get());
+        }
         break;
     }
     case dashboard::Tile::profile: {
@@ -201,13 +312,99 @@ void Renderer::drawDashboardTile(int index, float drawer_left, bool focus_frame)
     text(title, left, foot + 64, inner, 24, friend_status_font_.Get(), gray(0.70f));
     text(value, left, foot + 89, inner, caption.empty() ? 56.0f : 32.0f, tile_value_font_.Get(), value_ink);
     if (!caption.empty()) text(caption, left, foot + 126, inner, 22, toast_sub_font_.Get(), gray(0.58f));
-    // A dot for a widget kept on the game's screen (a click on the tile pins it, another one lets it go).
-    const char* pin = context_->fps_widget && index == dashboard::tile_count + static_cast<int>(context_->plugin_widgets.size()) ? "fps" :
-        index == static_cast<int>(dashboard::Tile::cpu) ? "cpu" : index == static_cast<int>(dashboard::Tile::gpu) ? "gpu" : nullptr;
-    if (pin && std::find(context_->hud_pins.begin(), context_->hud_pins.end(), pin) != context_->hud_pins.end()) {
+    editBadge();
+}
+
+// Wydajność: the processor's and graphics card's temperatures and the game's FPS in one widget. An icon
+// shows only its glyph; a tile three lines; a long tile three columns and the frame-time curve.
+void Renderer::drawPerformanceTile(const friends_layout::Rect& r, bool wide, bool focused) {
+    const auto& board = context_->dashboard;
+    const float left = r.left + tile_padding, inner = r.right - r.left - 2 * tile_padding;
+    const auto& reading = context_->game_fps;
+    const bool fps_ready = context_->fps_widget && reading.status == game_fps::Status::ready;
+    struct Cell { const wchar_t* label; std::wstring value; bool hot; };
+    const auto temperature = [&](const auto& celsius) {
+        return Cell{nullptr, board.sensors.sampled && !celsius ? std::wstring(L"—") : sensors::format(celsius), celsius && *celsius >= hot_celsius};
+    };
+    auto cpu = temperature(board.sensors.cpu); cpu.label = L"CPU";
+    auto gpu = temperature(board.sensors.gpu); gpu.label = L"GPU";
+    Cell fps{L"FPS", fps_ready ? fpsNumber(reading.fps) : std::wstring(L"—"), false};
+    const Cell cells[] = {cpu, gpu, fps};
+    if (wide && fps_ready && context_->fps_graph)
+        drawFrameGraph(left + 44, r.top + tile_padding, std::max(40.0f, inner - 44 - 22), 30, reading.graph);
+    const float foot = r.bottom - 160;
+    // A square tile holds three lines: its title stands higher, so FPS keeps clear of the foot.
+    text(tr(L"Wydajność"), left, foot + (wide ? 64.0f : 46.0f), inner, 24, friend_status_font_.Get(), gray(0.70f));
+    if (wide) {
+        const float column = inner / 3;
+        for (int i = 0; i < 3; ++i) {
+            const float x = left + column * static_cast<float>(i);
+            text(cells[i].label, x, foot + 92, column, 20, toast_sub_font_.Get(), gray(0.58f));
+            text(cells[i].value, x, foot + 112, column, 32, tile_value_font_.Get(), cells[i].hot ? palette::danger() : gray(0.97f));
+        }
+    } else {
+        for (int i = 0; i < 3; ++i) {
+            const float y = foot + 72 + 24.0f * static_cast<float>(i);
+            textLine(cells[i].label, left, y + 9, 44, toast_sub_font_.Get(), gray(0.58f));
+            textLine(cells[i].value, left + 44, y + 9, inner - 44, friend_status_font_.Get(), cells[i].hot ? palette::danger() : gray(0.97f));
+        }
+    }
+    // A dot while any of its readings is kept on the game's screen (Wydajność's options pin them).
+    const bool pinned = std::any_of(context_->hud_pins.begin(), context_->hud_pins.end(), [](const std::string& pin) { return pin == "cpu" || pin == "gpu" || pin == "fps"; });
+    if (pinned) {
         brush(uiAccent(0.95f));
         target_->FillEllipse(D2D1::Ellipse(D2D1::Point2F(r.right - tile_padding - 5, r.top + tile_padding + 5), 5, 5), solid_.Get());
     }
+    (void)focused;
+}
+
+// Bars like Glassy's visualizer: the launcher's own music when it plays, otherwise a lively stand-in while
+// the system's session plays (Windows gives no level per session), flat while paused.
+void Renderer::drawMediaWave(float x, float center_y, float height, bool playing, float alpha) {
+    constexpr int bars = 8;
+    constexpr float bar_w = 2.6f, bar_gap = 2.8f;
+    for (int b = 0; b < bars; ++b) {
+        float level = 0;
+        if (playing) {
+            const float t = elapsed_, fb = static_cast<float>(b);
+            const float w1 = 0.5f + 0.5f * std::sin(t * 4.2f + fb * 0.85f);
+            const float w2 = 0.5f + 0.5f * std::sin(t * 7.1f - fb * 1.35f + 1.1f);
+            const float w3 = 0.5f + 0.5f * std::cos(t * 2.6f + fb * 0.45f);
+            level = std::clamp(0.18f + 0.48f * w1 * w2 + 0.28f * w3, 0.12f, 0.96f);
+        }
+        const float h = playing ? 3.0f + level * (height - 3.0f) : 3.2f;
+        const float bx = x + static_cast<float>(b) * (bar_w + bar_gap);
+        const auto accent = uiAccent();
+        brush(D2D1::ColorF(std::lerp(1.0f, accent.r, 0.35f), std::lerp(1.0f, accent.g, 0.35f), std::lerp(1.0f, accent.b, 0.35f),
+                           alpha * (playing ? 0.55f + 0.45f * level : 0.4f)));
+        target_->FillRoundedRectangle(D2D1::RoundedRect(D2D1::RectF(bx, center_y - h * 0.5f, bx + bar_w, center_y + h * 0.5f), bar_w * 0.5f, bar_w * 0.5f), solid_.Get());
+    }
+}
+
+// Multimedia: what the system plays (SMTC on Windows, MPRIS on Linux). A plays or pauses, X skips; a long
+// tile has its previous / play / next buttons (dashboard::Layout::mediaButton) for the mouse.
+void Renderer::drawMediaTile(const friends_layout::Rect& r, bool wide, bool focused) {
+    const auto& media = context_->dashboard.media;
+    const float left = r.left + tile_padding, inner = r.right - r.left - 2 * tile_padding;
+    drawMediaWave(left + 46, r.top + tile_padding + 15, 22, media.active && media.playing, focused ? 1.0f : 0.85f);
+    if (wide && media.active) {
+        for (int i = 0; i < 3; ++i) {
+            const auto b = friends_layout::dashboard::Layout::mediaButton({r.left, r.top, r.right, r.bottom}, i);
+            const float cx = (b.left + b.right) / 2, cy = (b.top + b.bottom) / 2;
+            const bool enabled = i == 1 ? media.can_play_pause : i == 0 ? media.can_previous : media.can_next;
+            brush(gray(1, i == 1 ? 0.16f : 0.08f));
+            target_->FillEllipse(D2D1::Ellipse(D2D1::Point2F(cx, cy), 17, 17), solid_.Get());
+            const auto ink = gray(0.97f, enabled ? 1.0f : 0.35f);
+            const wchar_t glyph = i == 0 ? 0xE892 : i == 2 ? 0xE893 : media.playing ? 0xE769 : 0xE768; // Previous, next, pause, play.
+            desktopGlyph(glyph, cx, cy, 14, ink);
+        }
+    }
+    const std::wstring title = media.active && !media.app_name.empty() ? media.app_name : std::wstring(tr(L"Multimedia"));
+    const std::wstring value = !media.active ? std::wstring(tr(L"Nic nie gra")) : media.title.empty() ? std::wstring(media.playing ? tr(L"Odtwarzanie") : tr(L"Wstrzymano")) : media.title;
+    const float foot = r.bottom - 160;
+    text(title, left, foot + 64, inner, 24, friend_status_font_.Get(), gray(0.70f));
+    text(value, left, foot + 89, inner, media.artist.empty() ? 56.0f : 32.0f, tile_value_font_.Get(), gray(0.97f));
+    if (!media.artist.empty()) text(media.artist, left, foot + 126, inner, 22, toast_sub_font_.Get(), gray(0.58f));
 }
 
 void Renderer::drawFrameGraph(float x, float y, float width, float height, const std::vector<float>& frame_ms) {
@@ -466,24 +663,101 @@ void Renderer::drawDashboardGlyph(int tile, float x, float y, D2D1_COLOR_F ink) 
         });
         break;
     case dashboard::Tile::discord: {
-        const float l = x + 2, t = y + 4, r = x + 28, b = y + 22, round = 6;
-        path([&](ID2D1GeometrySink* sink) {
-            sink->BeginFigure(D2D1::Point2F(l + round, t), D2D1_FIGURE_BEGIN_HOLLOW);
-            sink->AddLine(D2D1::Point2F(r - round, t));
-            arc(sink, D2D1::Point2F(r, t + round), round, round);
-            sink->AddLine(D2D1::Point2F(r, b - round));
-            arc(sink, D2D1::Point2F(r - round, b), round, round);
-            sink->AddLine(D2D1::Point2F(l + 13, b));
-            sink->AddLine(D2D1::Point2F(l + round, b + 6)); // Speech tail.
-            sink->AddLine(D2D1::Point2F(l + round, b));
-            arc(sink, D2D1::Point2F(l, b - round), round, round);
-            sink->AddLine(D2D1::Point2F(l, t + round));
-            arc(sink, D2D1::Point2F(l + round, t), round, round);
+        // Discord's own mark (Clyde), from its 127 x 96 logo drawn in a 30 px box: the eyes are holes.
+        const float s = 30.0f / 127.14f, ox = x, oy = y + (30.0f - 96.36f * s) / 2;
+        const auto p = [&](float px, float py) { return D2D1::Point2F(ox + px * s, oy + py * s); };
+        ComPtr<ID2D1PathGeometry> geometry;
+        ComPtr<ID2D1GeometrySink> sink;
+        if (FAILED(factory_->CreatePathGeometry(geometry.GetAddressOf())) || FAILED(geometry->Open(sink.GetAddressOf()))) break;
+        sink->SetFillMode(D2D1_FILL_MODE_ALTERNATE);
+        const auto curve = [&](float x1, float y1, float x2, float y2, float x3, float y3) { sink->AddBezier(D2D1::BezierSegment(p(x1, y1), p(x2, y2), p(x3, y3))); };
+        sink->BeginFigure(p(19.4f, 8.1f), D2D1_FIGURE_BEGIN_FILLED);
+        curve(27.0f, 4.5f, 36.0f, 1.5f, 45.6f, 0.0f);
+        sink->AddLine(p(49.0f, 6.8f));
+        curve(58.5f, 5.4f, 68.6f, 5.4f, 78.1f, 6.8f);
+        sink->AddLine(p(81.5f, 0.0f));
+        curve(91.0f, 1.5f, 100.0f, 4.5f, 107.7f, 8.1f);
+        curve(122.0f, 29.0f, 129.0f, 53.0f, 126.6f, 80.2f);
+        curve(117.0f, 87.3f, 106.0f, 92.7f, 94.4f, 96.4f);
+        sink->AddLine(p(87.5f, 85.3f));
+        curve(91.3f, 83.9f, 94.9f, 82.1f, 98.4f, 80.1f);
+        sink->AddLine(p(95.7f, 78.1f));
+        curve(75.5f, 87.6f, 51.6f, 87.6f, 31.4f, 78.1f);
+        sink->AddLine(p(28.8f, 80.1f));
+        curve(32.2f, 82.1f, 35.9f, 83.9f, 39.6f, 85.3f);
+        sink->AddLine(p(32.7f, 96.4f));
+        curve(21.1f, 92.7f, 10.1f, 87.3f, 0.5f, 80.2f);
+        curve(-1.7f, 56.6f, 2.8f, 32.7f, 19.4f, 8.1f);
+        sink->EndFigure(D2D1_FIGURE_END_CLOSED);
+        for (const float eye : {42.4f, 84.7f}) { // Each eye: an ellipse of four quarter curves.
+            constexpr float rx = 11.4f, ry = 12.7f, k = 0.5523f, cy = 53.0f;
+            sink->BeginFigure(p(eye + rx, cy), D2D1_FIGURE_BEGIN_FILLED);
+            curve(eye + rx, cy + ry * k, eye + rx * k, cy + ry, eye, cy + ry);
+            curve(eye - rx * k, cy + ry, eye - rx, cy + ry * k, eye - rx, cy);
+            curve(eye - rx, cy - ry * k, eye - rx * k, cy - ry, eye, cy - ry);
+            curve(eye + rx * k, cy - ry, eye + rx, cy - ry * k, eye + rx, cy);
+            sink->EndFigure(D2D1_FIGURE_END_CLOSED);
+        }
+        if (SUCCEEDED(sink->Close())) {
+            brush(ink); // White, as the other glyphs.
+            target_->FillGeometry(geometry.Get(), solid_.Get());
+        }
+        break;
+    }
+    case dashboard::Tile::media: { // A pair of quavers.
+        target_->FillEllipse(D2D1::Ellipse(D2D1::Point2F(x + 8, y + 23), 4.6f, 3.8f), solid_.Get());
+        target_->FillEllipse(D2D1::Ellipse(D2D1::Point2F(x + 23, y + 20), 4.6f, 3.8f), solid_.Get());
+        line(x + 12.3f, y + 23, x + 12.3f, y + 5, ink, stroke);
+        line(x + 27.3f, y + 20, x + 27.3f, y + 2, ink, stroke);
+        line(x + 12.3f, y + 5.5f, x + 27.3f, y + 2.5f, ink, 3.2f);
+        if (context_->dashboard.media.playing) { brush(uiAccent(ink.a)); target_->FillEllipse(D2D1::Ellipse(D2D1::Point2F(x + 29, y + 29), 3.5f, 3.5f), solid_.Get()); }
+        break;
+    }
+    case dashboard::Tile::downloads: {
+        line(x + 15, y + 3, x + 15, y + 19, ink, stroke);
+        line(x + 8, y + 12, x + 15, y + 19, ink, stroke);
+        line(x + 22, y + 12, x + 15, y + 19, ink, stroke);
+        line(x + 4, y + 21, x + 4, y + 27, ink, stroke);
+        line(x + 4, y + 27, x + 26, y + 27, ink, stroke);
+        line(x + 26, y + 27, x + 26, y + 21, ink, stroke);
+        if (const int moving = context_->dashboard.downloads_moving) {
+            brush(uiAccent(ink.a)); target_->FillEllipse(D2D1::Ellipse(D2D1::Point2F(x + 29, y + 3), 7.5f, 7.5f), solid_.Get());
+            textLine(std::to_wstring(std::min(moving, 9)), x + 22, y + 3, 14, friend_section_font_.Get(), gray(0.05f, ink.a), DWRITE_TEXT_ALIGNMENT_CENTER);
+        }
+        break;
+    }
+    case dashboard::Tile::controllers:
+        drawControllerIcon(x - 1, y + 2, 32, ink);
+        if (const size_t count = context_->dashboard.controllers.size(); count > 1) {
+            brush(uiAccent(ink.a)); target_->FillEllipse(D2D1::Ellipse(D2D1::Point2F(x + 29, y + 3), 7.5f, 7.5f), solid_.Get());
+            textLine(std::to_wstring(std::min<size_t>(count, 9)), x + 22, y + 3, 14, friend_section_font_.Get(), gray(0.05f, ink.a), DWRITE_TEXT_ALIGNMENT_CENTER);
+        }
+        break;
+    case dashboard::Tile::audio: {
+        path([&](ID2D1GeometrySink* sink) { // The speaker.
+            sink->BeginFigure(D2D1::Point2F(x + 3, y + 11), D2D1_FIGURE_BEGIN_HOLLOW);
+            sink->AddLine(D2D1::Point2F(x + 9, y + 11));
+            sink->AddLine(D2D1::Point2F(x + 16, y + 4));
+            sink->AddLine(D2D1::Point2F(x + 16, y + 26));
+            sink->AddLine(D2D1::Point2F(x + 9, y + 19));
+            sink->AddLine(D2D1::Point2F(x + 3, y + 19));
             sink->EndFigure(D2D1_FIGURE_END_CLOSED);
         });
-        brush(ink);
-        for (const float dot : {9.5f, 15.0f, 20.5f})
-            target_->FillEllipse(D2D1::Ellipse(D2D1::Point2F(x + dot, y + 13), 1.8f, 1.8f), solid_.Get());
+        if (context_->dashboard.muted) {
+            line(x + 20, y + 10, x + 28, y + 20, ink, stroke);
+            line(x + 28, y + 10, x + 20, y + 20, ink, stroke);
+        } else {
+            path([&](ID2D1GeometrySink* sink) {
+                sink->BeginFigure(D2D1::Point2F(x + 20, y + 10), D2D1_FIGURE_BEGIN_HOLLOW);
+                arc(sink, D2D1::Point2F(x + 20, y + 20), 6, 5.5f);
+                sink->EndFigure(D2D1_FIGURE_END_OPEN);
+            });
+            path([&](ID2D1GeometrySink* sink) {
+                sink->BeginFigure(D2D1::Point2F(x + 23, y + 5), D2D1_FIGURE_BEGIN_HOLLOW);
+                arc(sink, D2D1::Point2F(x + 23, y + 25), 11, 10.5f);
+                sink->EndFigure(D2D1_FIGURE_END_OPEN);
+            });
+        }
         break;
     }
     case dashboard::Tile::cpu:

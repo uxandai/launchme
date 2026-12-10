@@ -4,6 +4,7 @@
 // Looks are saved by name in <config>\themes (src/platform/theme_preset.hpp).
 #include "launcher.hpp"
 #include "../platform/theme_preset.hpp"
+#include "../ui/quick_menu.hpp"
 
 using namespace settings_ui;
 
@@ -43,9 +44,11 @@ void Launcher::themeStudio(bool open) {
     auto& state = theme_;
     if (open == state.open) return;
     if (open) {
-        if (!settingsOpen() && !desktop_mode_ && !glassyActive()) return;
+        if (gameOverlayOpen()) return;
         const bool from_settings = settingsOpen() && !desktop_mode_;
         if (from_settings) { saveSettings(); showCategory(category_); } // The real home behind the studio is its preview.
+        // From Zasilanie or the drawer (Tryb TV): the home behind it, whatever screen was open.
+        else if (!desktop_mode_ && !glassyActive() && screen_ != ScreenMode::shelves) showCategory(category_);
         state = {};
         state.open = true;
         state.from_settings = from_settings;
@@ -122,6 +125,8 @@ void Launcher::themeBuildOptions() {
     switch (state.current()) {
     case theme_ui::Tab::layout: {
         cards(Id::home_layout, Look::layout, L"Układ trybu TV", static_cast<int>(s.home_layout), names(home_layouts, home_layouts.size()));
+        toggle(Id::installed_only, L"Pokaż tylko zainstalowane", !s.show_uninstalled);
+        toggle(Id::show_private, L"Pokaż ukryte", s.show_private);
         if (s.home_layout == HomeLayout::shelves) {
             toggle(Id::show_categories, L"Kategorie zawsze widoczne", s.show_categories);
             toggle(Id::shelves_posters, L"Pionowe plakaty", s.shelves_posters);
@@ -173,7 +178,12 @@ void Launcher::themeBuildOptions() {
                   {{tr(placeName(0))}, {tr(placeName(1))}, {tr(placeName(2))}});
             toggle(Id::add_game_tile, L"Kafel „Dodaj grę”", s.add_game_tile);
             toggle(Id::screenshots_tile, L"Kafel „Zrzuty ekranu”", s.screenshots_tile);
-            toggle(Id::screenshots_bar, L"Zrzuty ekranu na dolnym pasku", s.screenshots_bar);
+            toggle(Id::quick_bar_store, L"Pasek dolny: Sklepy", (s.quick_bar_mask & quick_menu::bar_item::store) != 0);
+            toggle(Id::quick_bar_downloads, L"Pasek dolny: Pobierania", (s.quick_bar_mask & quick_menu::bar_item::downloads) != 0);
+            toggle(Id::screenshots_bar, L"Pasek dolny: Zrzuty ekranu", s.screenshots_bar);
+            toggle(Id::quick_bar_controllers, L"Pasek dolny: Kontrolery", (s.quick_bar_mask & quick_menu::bar_item::controllers) != 0);
+            toggle(Id::quick_bar_audio, L"Pasek dolny: Dźwięk", (s.quick_bar_mask & quick_menu::bar_item::audio) != 0);
+            toggle(Id::quick_bar_widgets, L"Pasek dolny: Widżety", (s.quick_bar_mask & quick_menu::bar_item::widgets) != 0);
         }
         break;
     }
@@ -806,6 +816,7 @@ bool Launcher::themeAnimate(float dt) {
     rise(state.appear, 0.34f);
     rise(state.tab_fade, 0.24f);
     rise(state.scene_in, 0.5f);
+    glide(state.bar_shown, themeBarItem() ? 1.0f : 0.0f, std::min(1.0f, k * 0.8f));
     glide(state.tab_pos, static_cast<float>(state.tab), k);
     glide(state.shown_scroll, state.scroll, k);
     const auto view = renderer_.viewport();
@@ -868,4 +879,21 @@ void Launcher::themeDemoStep() {
     next = std::clamp(next, 0, static_cast<int>(track.size()) - 1);
     if (next != at) focusCard(track[static_cast<size_t>(next)]);
     InvalidateRect(hwnd_, nullptr, FALSE);
+}
+
+// The bottom bar's item behind the focused "Pasek dolny" option (0 for none): the preview shows the bar while it is
+// focused, the circle on that item when it is in the bar.
+uint32_t Launcher::themeBarItem() const {
+    const auto& state = theme_;
+    if (!state.open || desktop_mode_ || state.bar || state.row < 0 || state.row >= static_cast<int>(state.options.size())) return 0;
+    using settings_ui::Id;
+    switch (state.options[static_cast<size_t>(state.row)].id) {
+    case Id::quick_bar_store: return quick_menu::bar_item::store;
+    case Id::quick_bar_downloads: return quick_menu::bar_item::downloads;
+    case Id::screenshots_bar: return quick_menu::bar_item::screenshots;
+    case Id::quick_bar_controllers: return quick_menu::bar_item::controllers;
+    case Id::quick_bar_audio: return quick_menu::bar_item::audio;
+    case Id::quick_bar_widgets: return quick_menu::bar_item::widgets;
+    default: return 0;
+    }
 }

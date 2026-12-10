@@ -392,7 +392,9 @@ void Launcher::onCharacter(wchar_t character) {
     case Modal::file_browser: fileBrowserCharacter(character); return;
     case Modal::aurelia: aureliaCharacter(character); return;
     case Modal::library_dialog: collectionDialogEdit(character); return;
-    case Modal::custom_editor: customEditorInsert(std::wstring_view(&character, 1)); return;
+    case Modal::custom_editor:
+        if (desktop_mode_ || custom_editor_.field_editing) customEditorInsert(std::wstring_view(&character, 1));
+        return;
     case Modal::metadata: desktopMetaChar(character); return;
     case Modal::identify: identifyEdit(character); return;
     case Modal::theme_studio: themeStudioChar(character); return;

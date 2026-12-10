@@ -45,7 +45,7 @@ int pluginTest(const std::filesystem::path& dll) {
     // A passive widget for B must never replace the context of A's open picker.
     const auto still_a = invoke(R"({"method":"command","locale":"en","params":{"command":"pick.123"}})");
     if (still_a.find("/game/123") == std::string::npos || still_a.find("Another") != std::string::npos) return 30;
-    if (invoke(R"({"method":"widget","locale":"en","params":{}})").find("No active game") == std::string::npos) return 31;
+    if (invoke(R"({"method":"widget","locale":"en","params":{}})").find("No game") == std::string::npos) return 31;
     // A widget with no cache is read-only: it cannot block on a network lookup.
     const auto missing = invoke(R"({"method":"widget","locale":"en","params":{"game":{"key":"custom:missing","name":"Missing cache"}}})");
     if (missing.find("Loading data") == std::string::npos || missing.find("100%") != std::string::npos) return 32;

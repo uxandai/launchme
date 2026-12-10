@@ -27,6 +27,9 @@ struct Row {
     std::string plugin, command;
     uint64_t done_bytes = 0, total_bytes = 0;
     double speed_bps = 0; // Live rate in bytes/sec (0 when unknown or paused).
+    // The client already claimed the whole size on the drive (Steam allocates a started download's files
+    // up front, even at 1%): the drive's free space excludes it, so the queued share must not count it again.
+    bool preallocated = false;
     std::optional<uint64_t> eta_seconds;
     bool finishing = false;     // Download just finished: brief 100% hold, then smooth fade/collapse.
     float exit_progress = 0.0f; // < 0: holding at 100%; 0..1: fading and collapsing out.

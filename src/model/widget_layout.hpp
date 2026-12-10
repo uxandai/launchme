@@ -9,6 +9,7 @@ enum class Size { icon, square, wide };
 struct Preference {
     std::string id;
     Size size = Size::square;
+    bool hidden = false; // Moved to Nieaktywne while organizing: not drawn, kept with its size.
     bool operator==(const Preference&) const = default;
 };
 inline bool validId(std::string_view id) {

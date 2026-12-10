@@ -60,7 +60,7 @@ void Launcher::customEditorFocus(Item item) {
     if (item == Item::identify) ui.identify_from = ui.focus;
     if (const int row = custom_game_ui::row(item); row < custom_game_ui::field_count && !ui.shows(row)) return;
     ui.focus = item;
-    ui.selected = ui.confirm_remove = ui.meta_confirm_restore = ui.confirm_discard = false;
+    ui.selected = ui.field_editing = ui.confirm_remove = ui.meta_confirm_restore = ui.confirm_discard = false;
     if (const int index = custom_game_ui::field(item); index >= 0) ui.caret = ui.fields[index].size();
     audio_.navigate();
     InvalidateRect(hwnd_, nullptr, FALSE);
@@ -358,16 +358,25 @@ void Launcher::customEditorKey(WPARAM key, bool repeated) {
         }
         return;
     }
-    if (key == VK_ESCAPE) { customEditorCancel(); return; }
+    if (key == VK_ESCAPE) {
+        if (!desktop_mode_ && ui.field_editing) {
+            ui.field_editing = false; ui.selected = false;
+            InvalidateRect(hwnd_, nullptr, FALSE);
+            return;
+        }
+        customEditorCancel();
+        return;
+    }
     if ((key == VK_PRIOR || key == VK_NEXT) && ui.tabs()) { customEditorTabStep(key == VK_PRIOR ? -1 : 1); return; }
     // AltGr reports Ctrl+Alt: AltGr+A types "ą" and must not select the field.
     const bool control = (GetKeyState(VK_CONTROL) & 0x8000) && !(GetKeyState(VK_MENU) & 0x8000);
     const int index = custom_game_ui::field(ui.focus);
+    const bool editing_field = index >= 0 && index != custom_game_ui::platform_field && (desktop_mode_ || ui.field_editing);
     // The platform is picked, never typed: Left/Right walk the consoles.
     if (index == custom_game_ui::platform_field) {
         if (key == VK_LEFT || key == VK_RIGHT) { customEditorCyclePlatform(key == VK_LEFT ? -1 : 1); return; }
         if (key == VK_BACK || key == VK_DELETE || key == 'V' || key == 'A') return;
-    } else if (index >= 0) {
+    } else if (editing_field) {
         auto& text = ui.fields[index];
         ui.caret = std::min(ui.caret, text.size());
         const auto edited = [&] { ui.error.clear(); ui.dirty = true; ui.confirm_discard = false; InvalidateRect(hwnd_, nullptr, FALSE); };
@@ -387,17 +396,38 @@ void Launcher::customEditorKey(WPARAM key, bool repeated) {
             ui.caret = key == VK_HOME ? 0 : text.size(); ui.selected = false;
             InvalidateRect(hwnd_, nullptr, FALSE); return;
         case VK_LEFT:
-            // On a gamepad (text uses the on-screen keyboard) or at the start of the field: Left focuses the left tab rail.
+            if (!desktop_mode_) {
+                if (ui.selected || ui.caret > 0) {
+                    ui.caret = ui.selected ? 0 : previousStop(text, ui.caret); ui.selected = false;
+                    InvalidateRect(hwnd_, nullptr, FALSE);
+                }
+                return;
+            }
             if (!pad_input_ && (ui.selected || ui.caret > 0)) {
                 ui.caret = ui.selected ? 0 : previousStop(text, ui.caret); ui.selected = false;
                 InvalidateRect(hwnd_, nullptr, FALSE); return;
             }
             break;
         case VK_RIGHT:
-            // On a gamepad or at the end of the text: Right continues to the row's "Wybierz…" / "Testuj" button.
+            if (!desktop_mode_) {
+                if (ui.selected || ui.caret < text.size()) {
+                    ui.caret = ui.selected ? text.size() : nextStop(text, ui.caret); ui.selected = false;
+                    InvalidateRect(hwnd_, nullptr, FALSE);
+                }
+                return;
+            }
             if (!pad_input_ && (ui.selected || ui.caret < text.size())) {
                 ui.caret = ui.selected ? text.size() : nextStop(text, ui.caret); ui.selected = false;
                 InvalidateRect(hwnd_, nullptr, FALSE); return;
+            }
+            break;
+        case VK_RETURN:
+            if (!desktop_mode_) {
+                if (!repeated) {
+                    ui.field_editing = false; ui.selected = false;
+                    InvalidateRect(hwnd_, nullptr, FALSE);
+                }
+                return;
             }
             break;
         default: break;
@@ -519,8 +549,19 @@ void Launcher::customEditorAccept() {
         InvalidateRect(hwnd_, nullptr, FALSE);
         break;
     default:
-        if (pad_input_ && pad_connected_ && custom_game_ui::field(ui.focus) >= 0) openKeyboard();
-        else customEditorMove(0, 1);
+        if (ui.fieldEditable()) {
+            if (!desktop_mode_) {
+                ui.field_editing = true;
+                ui.selected = false;
+                ui.caret = ui.fields[custom_game_ui::field(ui.focus)].size();
+                if (pad_input_ && pad_connected_) openKeyboard();
+                InvalidateRect(hwnd_, nullptr, FALSE);
+            } else {
+                customEditorMove(0, 1);
+            }
+        } else {
+            customEditorMove(0, 1);
+        }
         break;
     }
 }
@@ -565,6 +606,7 @@ void Launcher::customEditorClick(float x, float y) {
     }
     customEditorFocus(*hit);
     if (custom_game_ui::field(*hit) < 0) customEditorAccept();
+    else if (!desktop_mode_ && custom_editor_.fieldEditable()) custom_editor_.field_editing = true;
     InvalidateRect(hwnd_, nullptr, FALSE);
 }
 

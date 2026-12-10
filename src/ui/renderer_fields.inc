@@ -123,6 +123,7 @@
     ID2D1Factory* crt_registered_ = nullptr; // The factory the effect is registered with.
 #endif
     bool wallpaper_upscale_ = AppSettings{}.wallpaper_upscale;
+    bool cover_upscale_off_ = false; // Screens whose images are not cover art (Zrzuty ekranu) draw them plainly.
 #ifdef _WIN32
     struct UpscaleSlot {
         Microsoft::WRL::ComPtr<ID2D1Effect> effect;
@@ -131,7 +132,7 @@
         UINT32 generation = 0;
         ID2D1Bitmap* source = nullptr;
     };
-    std::array<UpscaleSlot, 4> upscale_slots_{}; // 0..1: background crossfade, 2..3: upscaled covers/posters.
+    std::array<UpscaleSlot, 34> upscale_slots_{}; // 0..1: background crossfade, 2..33: upscaled covers/posters (one slot per draw in a frame).
     ID2D1Factory* upscale_registered_ = nullptr;
     int cover_upscale_used_ = 0;
 #endif

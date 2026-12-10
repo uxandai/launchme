@@ -13,6 +13,7 @@
 
 #include <filesystem>
 #include <functional>
+#include <span>
 #include <string>
 #include <string_view>
 
@@ -30,12 +31,21 @@ struct Services {
     std::function<bool()> cancelled;
 };
 
+struct ReshadeKey {
+    std::string_view id;
+    const wchar_t* label;
+    std::string_view ini; // ReShade.ini [INPUT] KeyOverlay=<vk>,<ctrl>,<shift>,<alt>
+};
+std::span<const ReshadeKey> reshadeKeys();
+ReshadeKey reshadeKey(std::string_view id);
+
 struct Request {
     Mod mod = Mod::reshade;
     std::string method;            // Empty: the mod's default (game_mods::methods).
     bool remove = false;
     Target target;
     std::string reshade_method;    // ReShade's file when RenoDX or DLSS 5 bring it.
+    std::string reshade_key = "home"; // Menu hotkey written to ReShade.ini [INPUT] KeyOverlay.
     std::string optiscaler_method; // ANR FG's full package: OptiScaler's file (dxgi.dll, winmm.dll or version.dll).
     bool allow_anticheat = false;  // Asked once: the game has anti-cheat.
 };

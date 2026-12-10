@@ -119,6 +119,21 @@ void Launcher::pcSettingsRows() {
         // games it is chosen for (or every game, with its default), the client keeps the rest.
         // Silent Steam launch and hiding Steam's transient "Launching…" window stay always on.
         add({Id::steam_sync, Control::action, tr(L"Biblioteka"), steamSyncStatus(), tr(L"Odśwież")});
+        {
+            std::error_code ec;
+            const auto root = findSteamRoot();
+            const bool has_root = !root.empty() && std::filesystem::is_directory(root, ec);
+            const bool installed = has_root && std::filesystem::exists(root / L".cef-enable-remote-debugging", ec);
+            const bool connected = steam_sync_snapshot_ && steam_sync_snapshot_->account == account_ && steam_sync_error_.empty();
+            std::wstring desc;
+            if (!has_root) desc = tr(L"Nie znaleziono folderu instalacji Steam.");
+            else if (installed && connected) desc = tr(L"Plik .cef-enable-remote-debugging aktywny. Połączono ze Steam.");
+            else if (installed) desc = tr(L"Plik .cef-enable-remote-debugging istnieje — zrestartuj Steam, aby aktywować mostek.");
+            else desc = tr(L"Tworzy plik .cef-enable-remote-debugging w folderze Steam (wymaga restartu Steam). Włącza zapis na żywo kolekcji, ukrytych i prywatnych gier.");
+            Row bridge{Id::steam_cef_bridge, Control::toggle, tr(L"Mostek Steam (CEF)"), std::move(desc), {}, installed};
+            bridge.locked = !has_root;
+            add(std::move(bridge));
+        }
         add({Id::steam_account_switch, Control::toggle, tr(L"Przełączanie kont Steam"),
             tr(L"Gra zainstalowana z innego konta zapamiętanego w Steam: Steam uruchamia się ponownie na tym koncie, potem gra."),
             {}, settings_.steam_account_switch});

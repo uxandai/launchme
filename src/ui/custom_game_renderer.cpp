@@ -145,18 +145,19 @@ void Renderer::drawCustomGameEditor() {
         textGroup(title, note, label.left, middle(label), label.right - label.left - 12, title_font, gray(0.93f), body, gray(0.55f), 1);
         const auto input = layout.input(index);
         const bool focused = field(ui.focus) == index;
+        const bool editing = focused && ui.field_editing && index != platform_field;
         const float field_radius = (input.bottom - input.top) * 0.5f;
         fill(input, gray(0.025f), field_radius);
         const auto& value = ui.fields[index];
         const float left = input.left + 18, visible = input.right - input.left - 36, y = middle(input);
-        // Focused text scrolls to keep the caret visible. Unfocused, a long path keeps its end (the file
+        // Active text editing scrolls to keep the caret visible. Otherwise, a long path keeps its end (the file
         // name) behind a leading ellipsis; other text ends with one.
         const float full = measure(value);
-        const float caret = focused ? measure(value.substr(0, std::min(ui.caret, value.size()))) : 0.0f;
+        const float caret = editing ? measure(value.substr(0, std::min(ui.caret, value.size()))) : 0.0f;
         const bool path = index == file_field || index == directory_field;
-        const float offset = focused ? std::max(0.0f, caret - visible + 2) : 0.0f;
+        const float offset = editing ? std::max(0.0f, caret - visible + 2) : 0.0f;
         std::wstring shown = value;
-        if (!focused && path && full > visible) {
+        if (!editing && path && full > visible) {
             size_t low = 1, high = value.size(); // Characters dropped from the start.
             while (low < high) {
                 const size_t mid = (low + high) / 2;
@@ -178,11 +179,11 @@ void Renderer::drawCustomGameEditor() {
             if (hint) textLine(hint, left, y, visible, body, gray(0.40f));
         } else {
             target_->PushAxisAlignedClip(D2D1::RectF(left - 4, input.top + 2, left + visible + 4, input.bottom - 2), D2D1_ANTIALIAS_MODE_ALIASED);
-            if (focused && ui.selected) fill({left - offset - 3, input.top + 10, left - offset + full + 3, input.bottom - 10}, uiAccent(0.32f), 4);
-            textLine(shown, left - offset, y, focused ? full + 40 : visible, value_font, gray(0.92f));
+            if (editing && ui.selected) fill({left - offset - 3, input.top + 10, left - offset + full + 3, input.bottom - 10}, uiAccent(0.32f), 4);
+            textLine(shown, left - offset, y, editing ? full + 40 : visible, value_font, gray(0.92f));
             target_->PopAxisAlignedClip();
         }
-        if (focused && !ui.selected) line(left + caret - offset, input.top + 12, left + caret - offset, input.bottom - 12, accent, 2);
+        if (editing && !ui.selected) line(left + caret - offset, input.top + 12, left + caret - offset, input.bottom - 12, accent, 2);
         if (layout.browses(index))
             button(layout.browse(index), index == wine_field ? std::wstring(L"Proton / Wine…") :
                    scriptField(index) ? std::wstring(ui.testing ? tr(L"Testowanie…") : tr(L"Testuj")) : std::wstring(tr(L"Wybierz…")));
@@ -395,8 +396,15 @@ void Renderer::drawCustomGameEditor() {
         const bool card_focus = !ui.dropdown.open && (
             ui.focus == Item::option || ui.focus == Item::extra_row ||
             ui.focus == Item::nfc_suspend || custom_game_ui::artSlotItem(ui.focus));
+        const bool text_focus = !ui.dropdown.open && ui.fieldEditable();
         const float h = ring->bottom - ring->top;
         const float radius = ui.dropdown.open ? 12.0f : card_focus ? std::min(16.0f, h * 0.5f) : h * 0.5f;
-        outline({ring->left - 4, ring->top - 4, ring->right + 4, ring->bottom + 4}, gray(0.96f), 2.5f, radius + 4);
+        if (text_focus && !ui.field_editing) {
+            outline({ring->left - 3, ring->top - 3, ring->right + 3, ring->bottom + 3}, gray(0.96f, 0.75f), 1.6f, radius + 3);
+        } else if (text_focus && ui.field_editing) {
+            outline({ring->left - 4, ring->top - 4, ring->right + 4, ring->bottom + 4}, gray(1.0f), 3.2f, radius + 4);
+        } else {
+            outline({ring->left - 4, ring->top - 4, ring->right + 4, ring->bottom + 4}, gray(0.96f), 2.5f, radius + 4);
+        }
     }
 }

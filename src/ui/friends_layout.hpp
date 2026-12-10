@@ -62,8 +62,10 @@ inline Rect listBack(float drawer_left, bool page = false) {
 // Dashboard: clock header, then a 2-column grid of tiles in Tile order.
 namespace dashboard {
 // profile: the player's page (src/app/profile.cpp), a wide tile under the others by default.
-enum class Tile { steam, discord, cpu, gpu, profile };
-constexpr int tile_count = 5;
+// cpu: Wydajność (processor, graphics card and the game's FPS in one widget, id "perf"); gpu keeps its
+// index for older code but is never offered. media: the system's media session (SMTC / MPRIS).
+enum class Tile { steam, discord, cpu, gpu, profile, media, downloads, controllers, audio };
+constexpr int tile_count = 9;
 constexpr int columns = 2;
 constexpr float margin = 24.0f, gap = 14.0f;
 constexpr float grid_top = 172.0f;
@@ -91,36 +93,164 @@ inline int move(int index, int horizontal, int vertical, int count = tile_count)
     return std::min(row * columns + column, count - 1);
 }
 
-// The toolbar over the tiles: Zasilanie (the power menu), then the organizing switch. Up from the top
-// tiles reaches Zasilanie first; Right/Left walk between the two, Down returns to the tiles.
-constexpr int reorganize = -1, no_hit = -2, power = -3;
+// The toolbar over the tiles, left to right: Zasilanie (the power menu), Ustawienia, Powiadomienia, then the
+// organizing switch (over a game only Zasilanie and the switch). Under the tiles: quick switches (Pokaż
+// niezainstalowane, Pokaż ukryte) and Dostosuj wygląd, not over a game nor while organizing.
+constexpr int reorganize = -1, no_hit = -2, power = -3, settings = -4, notifications = -5,
+              quick_installed = -6, quick_hidden = -7, quick_customize = -8;
+constexpr int lowest = quick_customize; // Every source below it is nothing.
+inline bool toolbar(int source) { return source == reorganize || source == power || source == settings || source == notifications; }
+inline bool quick(int source) { return source <= quick_installed && source >= quick_customize; }
 inline Rect organizeButton(float left = 0) { return {left + drawer_width - margin - 44, 40, left + drawer_width - margin, 84}; }
-inline Rect powerButton(float left = 0) { return {left + drawer_width - margin - 98, 40, left + drawer_width - margin - 54, 84}; }
+// The n-th button left of the organizing switch.
+inline Rect toolbarButton(int n, float left = 0) {
+    const float right = left + drawer_width - margin - 54.0f * static_cast<float>(n);
+    return {right - 44, 40, right, 84};
+}
+inline Rect powerButton(float left = 0, bool full = false) { return toolbarButton(full ? 3 : 1, left); }
+constexpr float quick_row_height = 54.0f, quick_row_gap = 8.0f, quick_caption = 34.0f;
+constexpr float inactive_caption = 40.0f;
+// Room kept under the last widget or switch: the button hints bar stands over the drawer's foot.
+constexpr float bottom_room = 96.0f;
 struct Item {
     std::string id;
     int source = 0;
     widgets::Size size = widgets::Size::square;
     Rect box;
+    bool hidden = false; // In Nieaktywne (only laid out while organizing), drawn as an icon.
 };
 // Four half-columns/half-rows: icons occupy one cell, existing tiles 2x2,
 // horizontal tiles 4x2. A forward-only first-fit keeps visual reading order.
 struct Layout {
-    std::vector<Item> items;
+    std::vector<Item> items;  // The shown widgets first, then (organizing) the hidden ones.
+    std::vector<Item> extras; // The quick switches under the tiles (source quick_*).
     float bottom = grid_top;
+    float inactive_top = 0;   // Organizing with hidden widgets: the "Nieaktywne" caption's top.
+    float quick_top = 0;      // The quick switches' caption top (0: none).
+    bool full = true, editing = false;
     Layout() = default;
-    Layout(const std::vector<std::string>& available, const std::vector<widgets::Preference>& saved) {
-        const auto add = [&](const std::string& id, widgets::Size size) {
+    // full: the launcher's own drawer (not over a game): the whole toolbar and the quick switches.
+    Layout(const std::vector<std::string>& available, const std::vector<widgets::Preference>& saved, bool full_drawer = true, bool organizing = false)
+        : full(full_drawer), editing(organizing) {
+        std::vector<Item> shown, hidden;
+        const auto add = [&](const std::string& id, widgets::Size size, bool off) {
             if (id.empty()) return; // A slot not offered here (the profile over a game).
             const auto found = std::find(available.begin(), available.end(), id);
-            if (found != available.end() && std::none_of(items.begin(), items.end(), [&](const auto& i) { return i.id == id; }))
-                items.push_back({id, static_cast<int>(found - available.begin()), size, {}});
+            const auto known = [&](const auto& list) { return std::any_of(list.begin(), list.end(), [&](const auto& i) { return i.id == id; }); };
+            if (found == available.end() || known(shown) || known(hidden)) return;
+            Item item{id, static_cast<int>(found - available.begin()), off ? widgets::Size::icon : size, {}, off};
+            (off ? hidden : shown).push_back(std::move(item));
         };
-        for (const auto& p : saved) add(p.id, p.size);
-        for (const auto& id : available) add(id, widgets::Size::square);
+        for (const auto& p : saved) add(p.id, p.size, p.hidden);
+        for (const auto& id : available) add(id, defaultSize(id), false);
+        place(shown, grid_top);
+        items = std::move(shown);
+        if (editing && !hidden.empty()) {
+            inactive_top = bottom + 18;
+            const float start = inactive_top + inactive_caption;
+            bottom = start;
+            place(hidden, start);
+            items.insert(items.end(), hidden.begin(), hidden.end());
+        }
+        if (full && !editing) {
+            quick_top = bottom + 22;
+            float y = quick_top + quick_caption;
+            for (const int source : {quick_installed, quick_hidden, quick_customize}) {
+                extras.push_back({{}, source, widgets::Size::wide, {margin, y, drawer_width - margin, y + quick_row_height}});
+                y += quick_row_height + quick_row_gap;
+            }
+            bottom = y - quick_row_gap;
+        }
+    }
+    // Organizing: the "−" / "+" in a widget's corner (to Nieaktywne and back).
+    static Rect hideBadge(const Rect& box) { return {box.right - 30, box.top + 6, box.right - 6, box.top + 30}; }
+    // A long Multimedia tile: previous (0), play/pause (1), next (2) in its top right corner.
+    static Rect mediaButton(const Rect& box, int index) {
+        const float right = box.right - 20 - 40.0f * static_cast<float>(2 - index);
+        return {right - 34, box.top + 18, right, box.top + 52};
+    }
+    // A widget added after the layout was saved: the long ones as tiles, the small readings as icons.
+    static widgets::Size defaultSize(const std::string& id) {
+        if (id == "media") return widgets::Size::wide;
+        if (id == "downloads" || id == "controllers" || id == "audio") return widgets::Size::icon;
+        return widgets::Size::square;
+    }
+    std::vector<int> toolbarOrder() const {
+        if (editing) return {reorganize};
+        if (full) return {power, settings, notifications, reorganize};
+        return {power, reorganize};
+    }
+    Rect button(int source, float left = 0) const {
+        if (source == reorganize) return organizeButton(left);
+        if (!full) return source == power ? toolbarButton(1, left) : Rect{};
+        if (source == notifications) return toolbarButton(1, left);
+        if (source == settings) return toolbarButton(2, left);
+        if (source == power) return toolbarButton(3, left);
+        return {};
+    }
+    Rect tile(int source, float left = 0, float scroll = 0) const {
+        if (toolbar(source)) return button(source, left);
+        for (const auto* list : {&items, &extras})
+            for (const auto& i : *list) if (i.source == source)
+                return {left + i.box.left, i.box.top - scroll, left + i.box.right, i.box.bottom - scroll};
+        return {};
+    }
+    const Item* find(int source) const {
+        for (const auto& i : items) if (i.source == source) return &i;
+        return nullptr;
+    }
+    float maxScroll(float height) const { return std::max(0.0f, bottom - height + bottom_room); }
+    int hit(float left, float x, float y, float scroll, float height) const {
+        for (const int source : {reorganize, power, settings, notifications})
+            if (const auto r = button(source, left); r.right > r.left && r.contains(x, y)) return source;
+        if (y < grid_top - 8 || y >= height - 12) return no_hit;
+        for (const auto* list : {&items, &extras})
+            for (const auto& i : *list) if (tile(i.source, left, scroll).contains(x, y)) return i.source;
+        return no_hit;
+    }
+    int move(int source, int horizontal, int vertical) const {
+        const auto order = toolbarOrder();
+        if (toolbar(source)) {
+            if (vertical > 0) return !items.empty() ? items.front().source : !extras.empty() ? extras.front().source : source;
+            if (horizontal) {
+                auto at = std::find(order.begin(), order.end(), source);
+                if (at == order.end()) return order.back();
+                const auto index = std::clamp(static_cast<int>(at - order.begin()) + horizontal, 0, static_cast<int>(order.size()) - 1);
+                return order[static_cast<size_t>(index)];
+            }
+            return source;
+        }
+        const auto from = tile(source);
+        const float fx = (from.left + from.right) / 2, fy = (from.top + from.bottom) / 2;
+        float best = std::numeric_limits<float>::max();
+        int next = source;
+        for (const auto* list : {&items, &extras})
+            for (const auto& i : *list) {
+                if (i.source == source) continue;
+                const auto& r = i.box;
+                const float dx = (r.left + r.right) / 2 - fx, dy = (r.top + r.bottom) / 2 - fy;
+                if ((horizontal && dx * horizontal <= 1) || (vertical && dy * vertical <= 1)) continue;
+                const bool overlap = horizontal ? r.top < from.bottom && r.bottom > from.top : r.left < from.right && r.right > from.left;
+                const float score = (overlap ? 0 : 10000) + (horizontal ? std::abs(dx) + std::abs(dy) * 2 : std::abs(dy) + std::abs(dx) * 2);
+                if (score < best) { best = score; next = i.source; }
+            }
+        if (next != source || vertical >= 0) return next;
+        // Up from the top row: the toolbar button above it.
+        int above = order.front();
+        float closest = std::numeric_limits<float>::max();
+        for (const int b : order) {
+            const auto r = button(b);
+            const float d = std::abs((r.left + r.right) / 2 - fx);
+            if (d < closest) { closest = d; above = b; }
+        }
+        return above;
+    }
+private:
+    float place(std::vector<Item>& list, float top) {
         constexpr float cw = (tile_width - gap) / 2, ch = (tile_height - gap) / 2;
-        std::vector<bool> occupied(items.size() * 16 + 16);
+        std::vector<bool> occupied(list.size() * 16 + 16);
         size_t cursor = 0;
-        for (auto& item : items) {
+        for (auto& item : list) {
             const int w = item.size == widgets::Size::wide ? 4 : item.size == widgets::Size::square ? 2 : 1;
             const int h = item.size == widgets::Size::icon ? 1 : 2;
             for (;; ++cursor) {
@@ -131,47 +261,12 @@ struct Layout {
             }
             for (int y = 0; y < h; ++y) for (int x = 0; x < w; ++x) occupied[cursor + y * 4 + x] = true;
             const float x = margin + static_cast<float>(cursor % 4) * (cw + gap);
-            const float y = grid_top + static_cast<float>(cursor / 4) * (ch + gap);
+            const float y = top + static_cast<float>(cursor / 4) * (ch + gap);
             item.box = {x, y, x + w * (cw + gap) - gap, y + h * (ch + gap) - gap};
             bottom = std::max(bottom, item.box.bottom);
             cursor += w;
         }
-    }
-    Rect tile(int source, float left = 0, float scroll = 0) const {
-        if (source == reorganize) return organizeButton(left);
-        if (source == power) return powerButton(left);
-        for (const auto& i : items) if (i.source == source)
-            return {left + i.box.left, i.box.top - scroll, left + i.box.right, i.box.bottom - scroll};
-        return {};
-    }
-    float maxScroll(float height) const { return std::max(0.0f, bottom - height + 20); }
-    int hit(float left, float x, float y, float scroll, float height) const {
-        if (organizeButton(left).contains(x, y)) return reorganize;
-        if (powerButton(left).contains(x, y)) return power;
-        if (y < grid_top - 8 || y >= height - 12) return no_hit;
-        for (const auto& i : items) if (tile(i.source, left, scroll).contains(x, y)) return i.source;
-        return no_hit;
-    }
-    int move(int source, int horizontal, int vertical) const {
-        if (source == power || source == reorganize) {
-            if (vertical > 0 && !items.empty()) return items.front().source;
-            if (horizontal) return horizontal > 0 ? reorganize : power;
-            return source;
-        }
-        const auto from = tile(source);
-        const float fx = (from.left + from.right) / 2, fy = (from.top + from.bottom) / 2;
-        float best = std::numeric_limits<float>::max();
-        int next = source;
-        for (const auto& i : items) {
-            if (i.source == source) continue;
-            const auto& r = i.box;
-            const float dx = (r.left + r.right) / 2 - fx, dy = (r.top + r.bottom) / 2 - fy;
-            if ((horizontal && dx * horizontal <= 1) || (vertical && dy * vertical <= 1)) continue;
-            const bool overlap = horizontal ? r.top < from.bottom && r.bottom > from.top : r.left < from.right && r.right > from.left;
-            const float score = (overlap ? 0 : 10000) + (horizontal ? std::abs(dx) + std::abs(dy) * 2 : std::abs(dy) + std::abs(dx) * 2);
-            if (score < best) { best = score; next = i.source; }
-        }
-        return next == source && vertical < 0 ? power : next;
+        return bottom;
     }
 };
 } // namespace dashboard

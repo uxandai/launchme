@@ -149,7 +149,7 @@ context_menu::Rows Launcher::menuRows() const {
     const auto& game = cards_[selected_].game;
     if (studioMenuTile(game)) { context_menu::Rows rows; rows.studio = true; return rows; }
     if (screen_ == ScreenMode::details) {
-        context_menu::Rows rows{false, 0, false, true, !gameFolder(game).empty(), canExclude(game), !hideableCopies(game).empty()};
+        context_menu::Rows rows{false, 0, false, true, !gameFolder(game).empty(), canExclude(game), !hideableCopies(game).empty(), canToggleSteamPrivate(game)};
         rows.uninstall = canUninstall(game) && sessionState(game) == SessionState::none; // Never while it runs.
         rows.update = xboxUpdateAvailable(game);
         rows.launch = launchEditable(game);
@@ -178,6 +178,7 @@ context_menu::Rows Launcher::menuRows() const {
         rows.folder = !gameFolder(game).empty();
         rows.exclude = canExclude(game);
         rows.hide = !hideableCopies(game).empty();
+        rows.steam_private = canToggleSteamPrivate(game);
         rows.launch = launchEditable(game);
         rows.compat = compatMenu(game);
         rows.shortcuts = shortcutAvailable(game, ShortcutPlace::desktop) || shortcutAvailable(game, ShortcutPlace::menu) ||

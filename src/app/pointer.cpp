@@ -146,8 +146,9 @@ void Launcher::click(float mouse_x, float mouse_y, bool double_click) {
     if (quick_open_) {
         if (snitchActive()) { closeQuick(); return; }
         if (y >= view.height - 112 && y <= view.height - 12) {
-            for (int i = 0; i < quick_menu::count(quick_menu::store_slots, false, settings_.screenshots_bar); ++i) {
-                if (std::abs(x - quick_menu::center(view.width, i, quick_menu::store_slots, false, settings_.screenshots_bar)) < 43) {
+            const uint32_t mask = quickBarMask();
+            for (int i = 0; i < quick_menu::count(quick_menu::store_slots, false, settings_.screenshots_bar, mask); ++i) {
+                if (std::abs(x - quick_menu::center(view.width, i, quick_menu::store_slots, false, settings_.screenshots_bar, mask)) < 43) {
                     quick_selected_ = i;
                     quickAccept();
                     return;
@@ -437,14 +438,15 @@ bool Launcher::hoverButton(float mouse_x, float mouse_y) const {
                layout.hitRow(x, y, static_cast<int>(settings_rows_.size()), settings_state_.offset()) >= 0;
     }
     if (snitchActive() && !friends_open_ && !menu_open_ && !pending_launch_ &&
-        (snitch_layout::hitDock(view.width, view.height, x, y, quick_menu::store_slots, settings_.screenshots_bar) >= 0 ||
+        (snitch_layout::hitDock(view.width, view.height, x, y, quick_menu::store_slots, settings_.screenshots_bar, quickBarMask()) >= 0 ||
          snitch_layout::profile().contains(x, y))) return true;
     if (flixRailAt(x, y) >= 0) return true;
     if (emptyHomeActive() && emptyHomeLayout().hit(x, y) >= 0) return true;
     if (quick_open_) {
         if (snitchActive()) return false;
-        for (int i = 0; i < quick_menu::count(quick_menu::store_slots, false, settings_.screenshots_bar); ++i)
-            if (std::abs(x - quick_menu::center(view.width, i, quick_menu::store_slots, false, settings_.screenshots_bar)) < 43 &&
+        const uint32_t mask = quickBarMask();
+        for (int i = 0; i < quick_menu::count(quick_menu::store_slots, false, settings_.screenshots_bar, mask); ++i)
+            if (std::abs(x - quick_menu::center(view.width, i, quick_menu::store_slots, false, settings_.screenshots_bar, mask)) < 43 &&
                 y >= view.height - 112 && y <= view.height - 12) return true;
         return false;
     }
@@ -454,14 +456,8 @@ bool Launcher::hoverButton(float mouse_x, float mouse_y) const {
             const plugin_ui::Layout layout{friends_layout::drawer_width, view.height, true};
             return layout.back(x - drawer_left, y) || layout.hit(plugin_page_, x - drawer_left, y) >= 0;
         }
-        if (!friends_list_) { // Temperature tiles only show values.
-            const auto tile = dashboardLayout().hit(drawer_left, x, y, dashboard_scroll_, view.height);
-            using friends_layout::dashboard::Tile;
-            constexpr int plugins = friends_layout::dashboard::tile_count;
-            return tile == friends_layout::dashboard::reorganize || tile == friends_layout::dashboard::power || (dashboard_editing_ && tile >= 0) ||
-                tile == static_cast<int>(Tile::steam) || tile == static_cast<int>(Tile::discord) || tile == static_cast<int>(Tile::profile) ||
-                (tile >= plugins && tile < plugins + static_cast<int>(plugin_widgets_.size()));
-        }
+        if (!friends_list_) // Every widget, the toolbar and the quick switches act on a click.
+            return dashboardLayout().hit(drawer_left, x, y, dashboard_scroll_, view.height) != friends_layout::dashboard::no_hit;
         const auto frame = friendsFrame();
         const auto [px, py] = friendsPoint(mouse_x, mouse_y);
         if (friend_chat_.open && (!frame.docked || px >= frame.chat.left)) return frame.chat.hit(px, py) != 0;

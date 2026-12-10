@@ -12,10 +12,11 @@ using namespace settings_ui;
 
 void Launcher::settingsChoose(const Row& row) {
     if (storageChoose(row)) return;
-    // Interfejs → Widoki biblioteki, its choices in the view drawer's order (outside the chain below: C1061).
-    if (row.id == Id::default_view_console || row.id == Id::default_view_collection || row.id == Id::default_view_studio) {
+    // Interfejs / Biblioteka → Widoki bibliotek, its choices in the view drawer's order.
+    if (row.id == Id::default_view_console || row.id == Id::default_view_collection || row.id == Id::default_view_studio || row.id == Id::default_view_pc) {
         auto& view = row.id == Id::default_view_console ? settings_.default_view_console :
-                     row.id == Id::default_view_collection ? settings_.default_view_collection : settings_.default_view_studio;
+                     row.id == Id::default_view_collection ? settings_.default_view_collection :
+                     row.id == Id::default_view_pc ? settings_.default_view_pc : settings_.default_view_studio;
         view = static_cast<int>(library_view::drawerView(settings_state_.choice));
         settings_state_.editing = false;
         settingsChanged();
@@ -141,7 +142,16 @@ void Launcher::settingsToggle(const Row& row) {
         InvalidateRect(hwnd_, nullptr, FALSE);
         return;
     }
-    if (row.id == Id::uninstalled) settings_.show_uninstalled = !settings_.show_uninstalled;
+    if (row.id == Id::uninstalled || row.id == Id::installed_only) {
+        // At once on the screen that is open (the home, a library, search, the desktop window), as Pokaż ukryte.
+        settings_.show_uninstalled = !settings_.show_uninstalled;
+        settingsChanged();
+        refreshRecentGames();
+        if (desktop_mode_) rebuildDesktop(true);
+        audio_.context();
+        InvalidateRect(hwnd_, nullptr, FALSE);
+        return;
+    }
     else if (row.id == Id::recent_uninstalled) settings_.recent_uninstalled = !settings_.recent_uninstalled;
     else if (row.id == Id::merge_versions) settings_.merge_versions = !settings_.merge_versions; // buildShelves regroups.
     else if (row.id == Id::emulation) settings_.show_emulation = !settings_.show_emulation;

@@ -106,7 +106,7 @@ int LauncherUiTest::gameOverlay(HWND window) {
     pad.buttons = XINPUT_GAMEPAD_A; app.controller(pad);
     pad.buttons = 0; app.controller(pad);
     const auto overlay_tiles = app.dashboardLayout().items;
-    if (!app.friends_open_ || app.friends_list_ || app.dashboardTileCount() != 6 ||
+    if (!app.friends_open_ || app.friends_list_ || app.dashboardTileCount() != friends_layout::dashboard::tile_count + 1 ||
         std::any_of(overlay_tiles.begin(), overlay_tiles.end(), [](const auto& item) { return item.id.empty() || item.id == "profile"; })) return 1808; // No profile over a game.
     if (focuses || shows != 1 || !app.gameOverlayOpen()) return 1886;
     app.couch_category_pending_ = true;
@@ -122,9 +122,9 @@ int LauncherUiTest::gameOverlay(HWND window) {
     if (app.overlay_motion_.drawer <= 0 || app.overlay_motion_.drawer >= 1) return 1853;
     animate();
     if (app.overlay_motion_.drawer != 1 || app.overlay_motion_.bar != 0) return 1854;
-    app.overlayKey(VK_DOWN); app.overlayKey(VK_DOWN); // FPS below the four built-ins.
-    if (app.dashboard_tile_ != 5) return 1809;
-    // A click on FPS (CPU, GPU) opens the widget's options, as a power menu does: the master switch on top, then each line and the look.
+    app.overlayKey(VK_DOWN); // Wydajność (processor, graphics card and FPS in one widget) under Steam.
+    if (app.dashboard_tile_ != static_cast<int>(friends_layout::dashboard::Tile::cpu)) return 1809;
+    // A click on Wydajność opens the widget's options, as a power menu does: the master switch on top, then each line and the look.
     app.settings_.hud_pins.clear(); app.settings_dirty_ = false; app.settings_.hud_enabled = true;
     app.overlayKey(VK_RETURN);
     if (!app.gameOverlayOpen() || !app.powerMenuOpen() || !app.hud_menu_ || app.settings_.hud_pins.size() != 0) return 1810;
@@ -259,7 +259,7 @@ int LauncherUiTest::gameOverlay(HWND window) {
     const float widgets_x = quick_menu::center(1600, widgets_index, plugins, true);
     app.overlayClick(widgets_x, quick_menu::centerY(900, 1, true)); animate();
     if (!app.friends_open_ || app.overlay_selected_ != widgets_index || focused != window) return 1887;
-    const auto tile = friends_layout::dashboard::tile(1600 - friends_layout::drawer_width, 4);
+    const auto tile = app.dashboardLayout().tile(static_cast<int>(friends_layout::dashboard::Tile::cpu), 1600 - friends_layout::drawer_width);
     app.overlayClick((tile.left + tile.right) * 0.5f, (tile.top + tile.bottom) * 0.5f);
     if (!app.hud_menu_ || !app.powerMenuOpen() || !app.friends_open_) return 1817; // The mouse opens the options too...
     {

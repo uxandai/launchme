@@ -15,7 +15,7 @@ using namespace render_detail;
 
 namespace {
 // The desktop window's game menu icons (desktop_menus.cpp), Segoe Fluent / MDL2 code points.
-wchar_t icon(context_menu::Item item, bool hidden) {
+wchar_t icon(context_menu::Item item, bool hidden, bool priv) {
     namespace glyph = desktop_ui::glyph;
     switch (item) {
     case context_menu::Item::primary: return glyph::play;
@@ -27,6 +27,7 @@ wchar_t icon(context_menu::Item item, bool hidden) {
     case context_menu::Item::close: return glyph::stop;
     case context_menu::Item::folder: return glyph::folder_open;
     case context_menu::Item::hide: return hidden ? glyph::view : glyph::hide;
+    case context_menu::Item::steam_private: return priv ? glyph::view : glyph::hide;
     case context_menu::Item::exclude: return glyph::remove;
     case context_menu::Item::uninstall: return glyph::remove;
     case context_menu::Item::update: return glyph::sync;
@@ -116,6 +117,7 @@ void Renderer::drawContextMenuDialog() {
         case context_menu::Item::close: return tr(L"Zamknij grę");
         case context_menu::Item::folder: return tr(L"Otwórz folder");
         case context_menu::Item::hide: return context_->menu_hidden ? tr(L"Pokaż") : tr(L"Ukryj");
+        case context_menu::Item::steam_private: return context_->menu_private ? tr(L"Usuń z prywatnych") : tr(L"Jako prywatna");
         case context_menu::Item::exclude: return tr(L"Wyklucz");
         case context_menu::Item::uninstall: return tr(L"Odinstaluj");
         case context_menu::Item::update: return tr(L"Aktualizuj");
@@ -173,7 +175,7 @@ void Renderer::drawContextMenuDialog() {
         const float cx = box.left + 44, cy = (box.top + box.bottom) * 0.5f;
         brush(focus > 0.5f ? color(0, 0, 0, 0.08f * alpha) : color(1, 1, 1, 0.07f * alpha));
         target_->FillEllipse(D2D1::Ellipse(D2D1::Point2F(cx, cy), 23, 23), solid_.Get());
-        desktopGlyph(icon(entry, context_->menu_hidden), cx, cy, 20, tone);
+        desktopGlyph(icon(entry, context_->menu_hidden, context_->menu_private), cx, cy, 20, tone);
         textLine(label(entry, row), box.left + 88, cy, box.right - box.left - 110, category_font_.Get(), tone);
     }
     target_->PopAxisAlignedClip();

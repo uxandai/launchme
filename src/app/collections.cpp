@@ -49,6 +49,8 @@ std::string Launcher::hiddenKey(const Game& game) const {
 }
 bool Launcher::locallyHidden(const Game& game) const {
     if (game.source == GameSource::steam) {
+        if (const auto priv = library_state_.steam_private_pending.find(hiddenKey(game)); priv != library_state_.steam_private_pending.end() && priv->second)
+            return true;
         if (const auto pending = library_state_.steam_hidden_pending.find(hiddenKey(game)); pending != library_state_.steam_hidden_pending.end()) return pending->second;
     }
     return (!library_state_.hidden.empty() && library_state_.hidden.contains(hiddenKey(game))) ||
@@ -107,6 +109,39 @@ void Launcher::toggleHidden(const Game& original) {
         if (!cards_.empty()) cards_[0].game.visibility = visibility;
     }
     refreshRecentGames(); // Also gives a grouped game its new version group.
+    InvalidateRect(hwnd_, nullptr, FALSE);
+}
+void Launcher::toggleSteamPrivate(const Game& original) {
+    const Game game = original;
+    if (!library_state_readable_) { showNotification(NotificationKind::error, tr(L"Nie można odczytać historii biblioteki"), L""); return; }
+    if (!canToggleSteamPrivate(game)) return;
+    const bool make_private = !privateInSteam(game);
+    library_state_.steam_private_pending[hiddenKey(game)] = make_private;
+    library_state_dirty_ = true;
+    requestSteamSync();
+    audio_.context();
+    const bool connected = steam_sync_snapshot_ && steam_sync_snapshot_->account == account_ && steam_sync_error_.empty();
+    if (connected) {
+        if (make_private) showNotification(NotificationKind::launch, tr(L"Oznaczono jako prywatną w Steam"),
+                                           tr(L"Wróci: Ustawienia → Biblioteka → Pokaż ukryte/prywatne gry, albo Ctrl+H."));
+        else showNotification(NotificationKind::launch, tr(L"Usunięto z prywatnych w Steam"), game.name);
+    } else {
+        showNotification(NotificationKind::launch, tr(L"Zapisano w kolejce dla Steam"),
+                         tr(L"Wymaga aktywnego mostka Steam (Ustawienia → Platformy → Steam)."));
+    }
+    if (screen_ == ScreenMode::details && make_private && !private_shelf_) {
+        back();
+        refreshRecentGames();
+        if (screen_ == ScreenMode::library && cards_.empty()) showCategory(category_);
+        return;
+    }
+    if (screen_ == ScreenMode::details && !detail_games_.empty()) {
+        auto& visibility = detail_games_[0].visibility;
+        if (make_private) visibility = GameVisibility::private_game;
+        else if (!hiddenInLauncher(game)) visibility = GameVisibility::public_game;
+        if (!cards_.empty()) cards_[0].game.visibility = visibility;
+    }
+    refreshRecentGames();
     InvalidateRect(hwnd_, nullptr, FALSE);
 }
 bool Launcher::canExclude(const Game& game) const {

@@ -200,7 +200,7 @@ void Launcher::buildShelves() {
     const auto user_hidden = [&](const Game& game) {
         if (excludedGame(game)) return true; // Wykluczone: nowhere, not even with Ctrl+H.
         if (!locallyHidden(game)) return false;
-        auto copy = game; copy.visibility = GameVisibility::hidden;
+        auto copy = game; copy.visibility = privateInSteam(game) ? GameVisibility::private_game : GameVisibility::hidden;
         private_category_.games.push_back(std::move(copy));
         return true;
     };

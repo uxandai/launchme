@@ -210,6 +210,9 @@ void Launcher::startDashboardPoll() {
                 }
             }
             message->discord_running = running && running(program);
+#ifndef LAUNCHME_UI_TEST
+            message->media = media_session::poll(); // Never the real session in UI tests.
+#endif
             if (!current()) return;
             if (PostMessageW(hwnd, dashboard_message, 0, reinterpret_cast<LPARAM>(message.get()))) message.release();
             std::unique_lock lock(queue->mutex);
@@ -228,9 +231,10 @@ void Launcher::stopDashboardPoll() {
 
 void Launcher::onDashboard(std::unique_ptr<DashboardMessage> message) {
     if ((!friends_open_ && !hud_polling_) || message->generation != dashboard_jobs_->generation.load()) return;
-    if (message->sensors == sensors_ && message->discord_running == discord_running_) return;
+    if (message->sensors == sensors_ && message->discord_running == discord_running_ && message->media == media_) return;
     sensors_ = message->sensors;
     discord_running_ = message->discord_running;
+    media_ = std::move(message->media);
     invalidateGameOverlay();
     if (!friends_list_) InvalidateRect(hwnd_, nullptr, FALSE);
 }
@@ -370,7 +374,7 @@ void Launcher::dashboardMove(int horizontal, int vertical) {
 }
 
 void Launcher::dashboardActivate(int tile) {
-    if (!friends_open_ || friends_list_ || plugin_drawer_active_ || tile < dashboard::power || tile >= dashboardTileCount()) return;
+    if (!friends_open_ || friends_list_ || plugin_drawer_active_ || tile < dashboard::lowest || tile >= dashboardTileCount()) return;
     dashboard_tile_ = tile;
     if (tile == dashboard::power) { // Zasilanie: the power menu over the screen (it closes the drawer).
         if (dashboard_editing_) dashboardEdit(false);
@@ -381,11 +385,29 @@ void Launcher::dashboardActivate(int tile) {
         return;
     }
     if (tile == dashboard::reorganize) { dashboardEdit(!dashboard_editing_); return; }
+    if (tile == dashboard::settings || tile == dashboard::notifications || tile == dashboard::quick_customize) {
+        if (dashboard_editing_) dashboardEdit(false);
+        closeFriends();
+        if (tile == dashboard::settings) openSettings();
+        else if (tile == dashboard::notifications) openNotificationCenter();
+        else themeStudio(true);
+        return;
+    }
+    if (tile == dashboard::quick_installed || tile == dashboard::quick_hidden) {
+        // The same switches as Ustawienia → Biblioteka → Co pokazywać (Pokaż niezainstalowane, Pokaż ukryte/prywatne).
+        settings_ui::Row row{tile == dashboard::quick_installed ? settings_ui::Id::uninstalled : settings_ui::Id::show_private, settings_ui::Control::toggle};
+        settingsToggle(row);
+        drawer_glide_.valid = false;
+        InvalidateRect(hwnd_, nullptr, FALSE);
+        return;
+    }
     if (dashboard_editing_) {
         const auto layout = dashboardLayout();
         auto& saved = settings_.widget_layout;
-        const auto& item = *std::find_if(layout.items.begin(), layout.items.end(), [&](const auto& i) { return i.source == tile; });
-        const auto found = std::find_if(saved.begin(), saved.end(), [&](const auto& p) { return p.id == item.id; });
+        const auto* item = layout.find(tile);
+        if (!item) return;
+        if (item->hidden) { dashboardToggleHidden(); return; } // A click on a hidden icon brings it back.
+        const auto found = std::find_if(saved.begin(), saved.end(), [&](const auto& p) { return p.id == item->id; });
         if (found != saved.end()) found->size = widgets::next(found->size);
         settings_dirty_ = true;
         dashboardEnsureVisible(); drawer_glide_.valid = false;
@@ -405,6 +427,13 @@ void Launcher::dashboardActivate(int tile) {
     case dashboard::Tile::discord: openDiscord(); break;
     case dashboard::Tile::cpu: openHudMenu(); break;
     case dashboard::Tile::gpu: openHudMenu(); break;
+    case dashboard::Tile::media:
+        if (media_.active) mediaCommand(media_session::Command::play_pause);
+        else navigationBoundary();
+        break;
+    case dashboard::Tile::downloads: if (!gameOverlayOpen()) { closeFriends(); openDownloads(); } break;
+    case dashboard::Tile::controllers: if (!gameOverlayOpen()) { closeFriends(); openDevices(devices::Panel::controllers); } break;
+    case dashboard::Tile::audio: if (!gameOverlayOpen()) { closeFriends(); openDevices(devices::Panel::audio); } break;
     case dashboard::Tile::profile:
         if (gameOverlayOpen()) break; // Over a game the page would open behind it.
         openProfile(); // Closes the drawer and opens over the screen beneath it.
@@ -438,4 +467,26 @@ bool Launcher::overFriends(float mouse_x) const {
     const auto view = renderer_.viewport();
     if (friendsDocked()) return mouse_x >= desktopDock().left * desktopScale(); // The page beside the sidebar.
     return mouse_x / view.scale >= view.width - friends_layout::drawer_width - 10;
+}
+
+bool Launcher::dashboardSecondary() {
+    if (!friends_open_ || friends_list_ || plugin_drawer_active_) return false;
+    if (dashboardEditing()) { if (!dashboardToggleHidden()) navigationBoundary(); return true; }
+    if (dashboard_tile_ == static_cast<int>(dashboard::Tile::media) && media_.active && media_.can_next) {
+        mediaCommand(media_session::Command::next);
+        return true;
+    }
+    return false;
+}
+
+// Play/pause, next or previous in the system's media session, off the UI thread; the widget shows the
+// expected state at once and the next reading (about two seconds) confirms it.
+void Launcher::mediaCommand(media_session::Command command) {
+#ifndef LAUNCHME_UI_TEST
+    work_.start([command] { media_session::send(command); });
+#endif
+    if (command == media_session::Command::play_pause) media_.playing = !media_.playing;
+    audio_.context();
+    invalidateGameOverlay();
+    InvalidateRect(hwnd_, nullptr, FALSE);
 }

@@ -130,6 +130,11 @@ bool parseRow(const std::string& line, LibraryState& result) {
             if (!field(row, key) || !key.starts_with("steam-user:") || key.find("/steam:") == key.npos ||
                 !(row >> hidden) || (hidden != 0 && hidden != 1)) return {};
             result.steam_hidden_pending[key] = hidden != 0;
+        } else if (kind == "steam-private-pending") {
+            std::string key; int priv = 0;
+            if (!field(row, key) || !key.starts_with("steam-user:") || key.find("/steam:") == key.npos ||
+                !(row >> priv) || (priv != 0 && priv != 1)) return {};
+            result.steam_private_pending[key] = priv != 0;
         } else if (kind == "steam-unsynced") {
             std::string key; int value = 0;
             if (!field(row, key) || key.empty() || !(row >> value) || (value != 0 && value != 1)) return {};
@@ -348,6 +353,11 @@ bool saveLibraryState(const LibraryState& state, const std::filesystem::path& fi
     for (const auto& [key, hidden] : state.steam_hidden_pending) {
         if (!validField(key) || !key.starts_with("steam-user:") || key.find("/steam:") == key.npos) return false;
         output << "steam-hidden-pending " << std::quoted(encoded(key)) << ' ' << hidden << '\n';
+        if (!bounded()) return false;
+    }
+    for (const auto& [key, priv] : state.steam_private_pending) {
+        if (!validField(key) || !key.starts_with("steam-user:") || key.find("/steam:") == key.npos) return false;
+        output << "steam-private-pending " << std::quoted(encoded(key)) << ' ' << priv << '\n';
         if (!bounded()) return false;
     }
     for (const auto& [key, value] : state.steam_unsynced) {

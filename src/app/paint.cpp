@@ -82,6 +82,7 @@ void Launcher::paint(bool overlay) {
     context.glance = glanceOpen() ? &glance_ : nullptr;
     context.screenshots = screenshotsOpen() ? &screenshots_.ui : nullptr;
     context.screenshots_bar = settings_.screenshots_bar;
+    context.quick_bar_mask = quickBarMask();
     context.theme_studio = theme_.open ? &theme_ : nullptr; if (theme_.open) context.hint_device = hintDevice();
     CompanionView companion_view; // Borrowed by the context until the frame is painted.
     if (settings_.companion) { companionView(companion_view); context.companion = &companion_view; }
@@ -97,10 +98,20 @@ void Launcher::paint(bool overlay) {
     context.detail_versions_action = versionsDetailAction();
     if (screen_ == ScreenMode::details && !cards_.empty()) {
         context.detail_favorite = isFavorite(cards_[0].game);
+        int collections = 0;
+        for (const auto& c : settings_collections_) {
+            if (favoriteCollection(c) || (srmCollectionsHidden() && srmCollection(c))) continue;
+            if (desktopMember(cards_[0].game, c)) ++collections;
+        }
+        context.detail_collection_count = collections;
         if (favorite_pulse_ > 0.0f && library_view::selectionKey(cards_[0].game) == favorite_pulse_key_)
             context.detail_favorite_pulse = favorite_pulse_;
         context.menu_hidden = hiddenInLauncher(cards_[0].game);
-    } else if (menu_open_ && selected_ < cards_.size()) context.menu_hidden = hiddenInLauncher(cards_[selected_].game); // The full game menu's Ukryj / Pokaż.
+        context.menu_private = privateInSteam(cards_[0].game);
+    } else if (menu_open_ && selected_ < cards_.size()) {
+        context.menu_hidden = hiddenInLauncher(cards_[selected_].game); // The full game menu's Ukryj / Pokaż.
+        context.menu_private = privateInSteam(cards_[selected_].game);
+    }
     context.identify = identifyOpen() ? &identify_state_ : nullptr;
     context.bulk_covers = bulkCoversOpen() ? &bulk_ui_ : nullptr;
     context.rating_label = ratingLabel();
@@ -283,6 +294,7 @@ void Launcher::paint(bool overlay) {
         const auto* owner = plugins_.find(action.plugin);
         context.plugin_widgets.push_back({action.item.title.localized(), pluginWidgetText(i),
             owner ? owner->manifest.icon_text : L"", action.plugin, owner ? owner->icon : ImageBytes{}});
+        context.plugin_widgets.back().idle = action.item.active_game && !pluginActiveGame();
         if (action.item.active_game) if (const auto game = pluginActiveGame()) {
             auto& widget = context.plugin_widgets.back(); widget.title = game->name;
             if (const auto* data = pluginComparison(action.plugin, *game); data && data->value.main_seconds) {
@@ -897,6 +909,24 @@ void Launcher::paint(bool overlay) {
         context.dashboard.date = drawer_clock::date(local, i18n::localeName());
         clock_minute_ = drawer_clock::minute(local); // tick() repaints when this goes stale.
         profileTile(context.dashboard);
+        auto& board = context.dashboard;
+        board.media = media_;
+        {
+            std::vector<downloads_ui::Row> rows;
+            const auto games = collectDownloads(rows);
+            board.downloads = static_cast<int>(rows.size());
+            board.downloads_moving = static_cast<int>(std::count_if(rows.begin(), rows.end(), [](const auto& row) { return row.moving; }));
+            for (size_t i = 0; i < rows.size() && i < games.size(); ++i)
+                if (rows[i].moving || board.download_title.empty()) {
+                    board.download_title = games[i].name; board.download_fraction = rows[i].fraction;
+                    if (rows[i].moving) break;
+                }
+        }
+        board.controllers = connected_pads_;
+        board.volume = volume_initialized_ ? last_volume_.level : -1;
+        board.muted = volume_initialized_ && last_volume_.muted;
+        board.show_uninstalled = settings_.show_uninstalled;
+        board.show_private = settings_.show_private;
     }
     context.categories = &category_titles_;
     context.category_rail = categoryRailActive();
@@ -908,7 +938,28 @@ void Launcher::paint(bool overlay) {
     context.category_scroll = category_menu_scroll_;
     context.quick_progress = quick_progress_;
     context.quick_selected = quick_selected_;
+    if (theme_.open && !desktop_mode_ && theme_.bar_shown > 0.003f && !context.snitch) {
+        // Dostosuj wygląd, a "Pasek dolny" option focused: the bar up in the live preview, as Home brings it,
+        // the circle on the item the option switches (when it is in the bar).
+        context.quick_progress = std::max(quick_progress_, theme_.bar_shown);
+        const int store = static_cast<int>(context.plugin_menu.size());
+        const int count = quick_menu::count(store, false, context.screenshots_bar, context.quick_bar_mask);
+        quick_menu::Action wanted = quick_menu::Action::library;
+        switch (themeBarItem()) {
+        case quick_menu::bar_item::store: wanted = quick_menu::Action::store; break;
+        case quick_menu::bar_item::downloads: wanted = quick_menu::Action::downloads; break;
+        case quick_menu::bar_item::screenshots: wanted = quick_menu::Action::screenshots; break;
+        case quick_menu::bar_item::controllers: wanted = quick_menu::Action::controllers; break;
+        case quick_menu::bar_item::audio: wanted = quick_menu::Action::audio; break;
+        case quick_menu::bar_item::widgets: wanted = quick_menu::Action::widgets; break;
+        default: break;
+        }
+        context.quick_selected = 1; // Biblioteka when the item is off.
+        for (int i = 0; i < count; ++i)
+            if (quick_menu::action(i, store, false, context.screenshots_bar, context.quick_bar_mask) == wanted) { context.quick_selected = i; break; }
+    }
     focusContext(context);
+    if (theme_.open && !desktop_mode_ && theme_.bar_shown > 0.003f && !context.snitch) context.quick_circle_x.reset(); // On the item at once.
     if (!notifications_.empty()) {
         auto& notice = notifications_.front();
         if (notice.kind == NotificationKind::controller && notice.connected && !notice.device_id.empty()) {
@@ -946,7 +997,8 @@ void Launcher::paint(bool overlay) {
     if (profile_.open || profile_.alpha > 0.003f) { context.profile = &profile_; context.hint_device = hintDevice(); }
     context.notifications_unread = static_cast<int>(notification_center_.unreadCount());
     context.notifications_dnd = settings_.notifications_dnd;
-    if (notification_center_.open) { notification_center_.dnd = settings_.notifications_dnd; context.notification_center = &notification_center_; context.hint_device = hintDevice(); }
+    context.notifications_progress = notifications_progress_;
+    if (notification_center_.open || notifications_progress_ > 0.003f) { notification_center_.dnd = settings_.notifications_dnd; context.notification_center = &notification_center_; context.hint_device = hintDevice(); }
     if (whats_new_.open) context.whats_new = &whats_new_;
     if (aurelia_ui_.open) context.aurelia = &aurelia_ui_;
     else if (runtime_started_ && !desktop_mode_ && aurelia_motion_ > 0.003f && aurelia_closing_.open) context.aurelia = &aurelia_closing_; // Fading away.

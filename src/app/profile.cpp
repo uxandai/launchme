@@ -290,7 +290,7 @@ void Launcher::profileTile(DrawerDashboard& tile) {
         c.profile_initials = initialsOf(c.profile_name);
         c.profile_value = minutes ? hoursMinutes(minutes) + tr(L" w tym tygodniu") : std::wstring(tr(L"W tym tygodniu bez gry"));
         const auto unlocks = achievement_history::since(history_, now >= 7 * 86400 ? now - 7 * 86400 : 0);
-        c.profile_caption = std::to_wstring(week.games) + tr(L" gier") + L"  \u00b7  " + std::to_wstring(unlocks) + tr(L" osiągnięć");
+        c.profile_caption = tr(L"Ostatnio: ") + std::to_wstring(week.games) + tr(L" gier") + L"  \u00b7  " + std::to_wstring(unlocks) + tr(L" osiągnięć");
         uint64_t longest = 0;
         for (const auto ms : week.day_ms) longest = std::max(longest, ms);
         for (size_t i = 0; i < 7; ++i) c.profile_week[i] = longest ? static_cast<float>(week.day_ms[i]) / static_cast<float>(longest) : 0;

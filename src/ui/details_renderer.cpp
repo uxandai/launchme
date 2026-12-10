@@ -220,7 +220,11 @@ void Renderer::drawDetails() {
         switch (item.kind) {
         case Kind::primary: primary = context_->primary_action; break;
         case Kind::more: label = L"…"; break;
-        case Kind::collections: label = tr(L"Kolekcje"); break;
+        case Kind::collections:
+            primary = tr(L"Kolekcje");
+            if (context_->detail_collection_count > 0)
+                primary += L" (" + std::to_wstring(context_->detail_collection_count) + L")";
+            break;
         case Kind::favorite: label = context_->detail_favorite ? L"★" : L"☆"; break;
         case Kind::versions: label = tr(L"Zmień wersję"); break;
         case Kind::identify: label = tr(L"Zidentyfikuj grę"); break;
@@ -274,7 +278,7 @@ void Renderer::drawDetails() {
         } else if (item.kind != Kind::primary || // An installation: its share on the button.
                    !drawInstallProgress(game, box(r), buttonInk(focused(item.action), true),
                                         focused(item.action) > 0.5f ? gray(0.05f, 0.15f) : gray(1, 0.2f), settings_body_font_.Get()))
-            text(item.kind == Kind::primary ? primary : std::wstring(label), r.left + inset, r.top, r.right - r.left - 2 * inset, r.bottom - r.top,
+            text(!primary.empty() ? primary : std::wstring(label), r.left + inset, r.top, r.right - r.left - 2 * inset, r.bottom - r.top,
                  action_font_.Get(), buttonInk(focused(item.action), enabled));
         if (pulse_star) target_->SetTransform(saved);
     }

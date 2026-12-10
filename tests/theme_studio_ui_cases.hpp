@@ -35,6 +35,19 @@ int LauncherUiTest::themeStudio(HWND window) {
     app.settingsActivate();
     if (!app.themeStudioOpen() || app.topModal() != Launcher::Modal::theme_studio) return 8103;
     if (!capture(L"theme-studio-layout.png")) return 8104;
+    // A "Pasek dolny" switch focused: the bottom bar rises in the live preview, its circle on that item; it goes
+    // away with the focus.
+    {
+        const int bar_row = find(Id::quick_bar_audio);
+        if (bar_row < 0) return 15605;
+        app.theme_.row = bar_row;
+        for (int i = 0; i < 60; ++i) app.themeAnimate(0.05f);
+        if (app.themeBarItem() != quick_menu::bar_item::audio || app.theme_.bar_shown < 0.99f) return 15606;
+        if (!capture(L"theme-studio-bar-preview.png")) return 15607;
+        app.theme_.row = 0;
+        for (int i = 0; i < 60; ++i) app.themeAnimate(0.05f);
+        if (app.themeBarItem() || app.theme_.bar_shown > 0.01f) return 15608;
+    }
 
     // Layout tab: the layout cards apply at once (Right = the next one), and its own options follow it.
     if (find(Id::home_layout) != 0 || app.theme_.options[0].cards.size() != static_cast<size_t>(home_layout_count)) return 8105;

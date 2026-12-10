@@ -25,9 +25,14 @@ void Launcher::closeQuick() {
     InvalidateRect(hwnd_, nullptr, FALSE);
 }
 
+uint32_t Launcher::quickBarMask() const {
+    return (settings_.quick_bar_mask & ~quick_menu::bar_item::screenshots) |
+           (settings_.screenshots_bar ? quick_menu::bar_item::screenshots : 0u);
+}
+
 void Launcher::quickMove(int amount) {
     if (!quick_open_ || !amount) return;
-    const int count = quick_menu::count(quick_menu::store_slots, false, settings_.screenshots_bar);
+    const int count = quick_menu::count(quick_menu::store_slots, false, settings_.screenshots_bar, quickBarMask());
     if (count <= 1) return;
     const int next = (quick_selected_ + amount % count + count) % count;
     if (next == quick_selected_) return;
@@ -38,7 +43,7 @@ void Launcher::quickMove(int amount) {
 
 void Launcher::quickAccept() {
     if (!quick_open_) return;
-    const auto action = quick_menu::action(quick_selected_, quick_menu::store_slots, false, settings_.screenshots_bar);
+    const auto action = quick_menu::action(quick_selected_, quick_menu::store_slots, false, settings_.screenshots_bar, quickBarMask());
     closeQuick();
     if (action == quick_menu::Action::search) openSearch();
     else if (action == quick_menu::Action::library) openLibrary();
@@ -311,6 +316,7 @@ void Launcher::menuAccept() {
                 showNotification(NotificationKind::error, tr(L"Nie można otworzyć folderu"), folder.wstring());
         break;
     case Item::hide: dismissMenu(); toggleHidden(game); break;
+    case Item::steam_private: dismissMenu(); toggleSteamPrivate(game); break;
     case Item::exclude: askExcludeGame(game); break;
     case Item::uninstall: uninstallGame(game); break;
     case Item::update: dismissMenu(); openXboxUpdate(game); break;

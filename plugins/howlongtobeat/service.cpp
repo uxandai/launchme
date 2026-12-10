@@ -138,7 +138,7 @@ json::Value Service::dispatch(const json::Value& input) {
         else game = page_game_;
     } // Background details/widgets never change the game of an open match-selection page.
     if (game.key.empty()) {
-        response.properties["text"] = string(pl ? "Brak aktywnej gry" : "No active game");
+        response.properties["text"] = string(pl ? "Brak gry" : "No game");
         if (method == "command") response.properties["message"] = response.properties["text"];
         return response;
     }

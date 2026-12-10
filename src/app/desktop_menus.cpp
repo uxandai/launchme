@@ -80,6 +80,10 @@ void Launcher::desktopOpenGameMenu(float x, float y, bool keyboard, bool pane) {
             const bool hidden = hiddenInLauncher(game);
             items.push_back({Action::hide, hidden ? tr(L"Usuń z ukrytych") : tr(L"Ukryj"), {}, hidden ? glyph::view : glyph::hide});
         }
+        if (canToggleSteamPrivate(game)) {
+            const bool priv = privateInSteam(game);
+            items.push_back({Action::steam_private, priv ? tr(L"Usuń z prywatnych") : tr(L"Jako prywatna"), {}, priv ? glyph::view : glyph::hide});
+        }
         if (canExclude(game)) { MenuItem exclude{Action::exclude, tr(L"Wyklucz z biblioteki"), {}, glyph::remove}; exclude.danger = true; items.push_back(std::move(exclude)); }
         if (canUninstall(game) && session == SessionState::none) { // Never while it runs or is suspended.
             if (hideableCopies(game).empty() && !canExclude(game)) separator();
@@ -493,6 +497,9 @@ void Launcher::desktopMenuPick(const desktop_ui::MenuItem& item, bool /*from_sub
         if (games.size() == 1) toggleHidden(*game);
         else for (const auto& each : games) if (!hiddenInLauncher(each)) toggleHidden(each);
         desktop_marked_.clear();
+        return;
+    case Action::steam_private:
+        if (game) toggleSteamPrivate(*game);
         return;
     case Action::exclude: if (game) askExcludeGame(*game); return;
     case Action::forget_recent: if (game) forgetRecent(*game); return;

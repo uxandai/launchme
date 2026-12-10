@@ -29,8 +29,9 @@ void Renderer::drawQuickPanel() {
     const int store = static_cast<int>(context_->plugin_menu.size());
     const bool home = context_->guide_overlay;
     const bool shots = context_->screenshots_bar;
+    const uint32_t mask = context_->quick_bar_mask;
     const auto screen = D2D1::Matrix3x2F::Scale(viewport_.scale, viewport_.scale);
-    const float compact = snitch ? snitch_layout::dockScale(width, store, shots) : 1.0f;
+    const float compact = snitch ? snitch_layout::dockScale(width, store, shots, mask) : 1.0f;
     const auto base = snitch ? D2D1::Matrix3x2F::Scale(compact, compact) *
         D2D1::Matrix3x2F::Translation(width * (1 - compact) * 0.5f, snitch_layout::dockY(viewport_.height) - cy * compact) * screen : screen;
     target_->SetTransform(base);
@@ -46,9 +47,9 @@ void Renderer::drawQuickPanel() {
         }
         return color(0.31f, 0.31f, 0.31f);
     };
-    if (snitch) for (int i = 0; i < quick_menu::count(store, false, shots); ++i) {
-        brush(disc(quick_menu::action(i, store, false, shots)));
-        target_->FillEllipse(D2D1::Ellipse(D2D1::Point2F(quick_menu::center(width, i, store, false, shots), cy), 44, 44), solid_.Get());
+    if (snitch) for (int i = 0; i < quick_menu::count(store, false, shots, mask); ++i) {
+        brush(disc(quick_menu::action(i, store, false, shots, mask)));
+        target_->FillEllipse(D2D1::Ellipse(D2D1::Point2F(quick_menu::center(width, i, store, false, shots, mask), cy), 44, 44), solid_.Get());
     }
     if (quick_fade_ && !snitch) {
         // Black rising from the bottom edge over the tiles still under the icons (Flix: the next
@@ -62,7 +63,7 @@ void Renderer::drawQuickPanel() {
     }
     // The focus circle glides between icons (src/app/focus_motion.cpp): translucent while it
     // travels, white once it rests on the selection, where the icon turns dark.
-    const float target_x = quick_menu::center(width, context_->quick_selected, store, home, shots);
+    const float target_x = quick_menu::center(width, context_->quick_selected, store, home, shots, mask);
     const float circle_x = context_->quick_circle_x.value_or(target_x);
     const float solid = 1.0f - 0.72f * smoothFade(std::abs(circle_x - target_x) / 58.0f);
     // As on the PS5: a thin ring around the focused circle, a small dark gap away from it. The
@@ -92,11 +93,11 @@ void Renderer::drawQuickPanel() {
         ring(36 + 3 + 1, 2.0f, smoothFade((solid - 0.28f) / 0.72f) * focus_alpha);
     }
     const auto glyph = [&](quick_menu::Action action, float x, D2D1_COLOR_F ink, int index) { drawQuickGlyph(action, x, cy, ink, index, home); };
-    const int count = quick_menu::count(store, home, shots);
+    const int count = quick_menu::count(store, home, shots, mask);
     for (int i = 0; i < count; ++i) {
-        const float x = quick_menu::center(width, i, store, home, shots);
+        const float x = quick_menu::center(width, i, store, home, shots, mask);
         const float lit = std::clamp(1.0f - std::abs(x - circle_x) / 116.0f, 0.0f, 1.0f);
-        glyph(quick_menu::action(i, store, home, shots), x, color(0.94f, 0.94f, 0.94f, (snitch ? 1.0f : std::lerp(0.67f, 0.99f, lit)) * alpha), i);
+        glyph(quick_menu::action(i, store, home, shots, mask), x, color(0.94f, 0.94f, 0.94f, (snitch ? 1.0f : std::lerp(0.67f, 0.99f, lit)) * alpha), i);
     }
     // The same icons in dark, clipped to the circle: they flip exactly under its edge.
     ComPtr<ID2D1EllipseGeometry> circle;
@@ -104,15 +105,15 @@ void Renderer::drawQuickPanel() {
     if (!snitch && quick_layer_ && SUCCEEDED(factory_->CreateEllipseGeometry(D2D1::Ellipse(D2D1::Point2F(circle_x, cy), 36, 36), circle.GetAddressOf()))) {
         target_->PushLayer(D2D1::LayerParameters(D2D1::InfiniteRect(), circle.Get()), quick_layer_.Get());
         for (int i = 0; i < count; ++i) {
-            const float x = quick_menu::center(width, i, store, home, shots);
-            if (std::abs(x - circle_x) < 36 + 26) glyph(quick_menu::action(i, store, home, shots), x, color(0.07f, 0.075f, 0.085f, solid * alpha), i);
+            const float x = quick_menu::center(width, i, store, home, shots, mask);
+            if (std::abs(x - circle_x) < 36 + 26) glyph(quick_menu::action(i, store, home, shots, mask), x, color(0.07f, 0.075f, 0.085f, solid * alpha), i);
         }
         target_->PopLayer();
     }
     // Pobierania: how many games are transferring now, in an accent dot at the icon's corner.
     if (context_->downloads_moving > 0) for (int i = 0; i < count; ++i) {
-        if (quick_menu::action(i, store, home, shots) != quick_menu::Action::downloads) continue;
-        const float bx = quick_menu::center(width, i, store, home, shots) + 19, by = cy - 19;
+        if (quick_menu::action(i, store, home, shots, mask) != quick_menu::Action::downloads) continue;
+        const float bx = quick_menu::center(width, i, store, home, shots, mask) + 19, by = cy - 19;
         brush(uiAccent(alpha)); target_->FillEllipse(D2D1::Ellipse(D2D1::Point2F(bx, by), 10, 10), solid_.Get());
         const auto accent = uiAccent();
         const bool light = accent.r * 0.3f + accent.g * 0.59f + accent.b * 0.11f > 0.6f;
@@ -120,7 +121,7 @@ void Renderer::drawQuickPanel() {
                  light ? color(0.05f, 0.05f, 0.06f, alpha) : color(0.98f, 0.98f, 0.98f, alpha), DWRITE_TEXT_ALIGNMENT_CENTER);
     }
     const float lit = std::clamp(1.0f - std::abs(target_x - circle_x) / 116.0f, 0.0f, 1.0f);
-    const auto action = quick_menu::action(context_->quick_selected, store, home, shots);
+    const auto action = quick_menu::action(context_->quick_selected, store, home, shots, mask);
     // Readable from the sofa: 17 px under the bar; the dock is drawn scaled down, so a larger face
     // there lands at about the same size on screen.
     const float caption_width = (action == quick_menu::Action::dashboard ? 180.0f : 150.0f) * (snitch ? 1.3f : 1.0f);

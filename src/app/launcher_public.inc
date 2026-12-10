@@ -616,6 +616,7 @@
     void closeQuick();
     void quickMove(int amount);
     void quickAccept();
+    uint32_t quickBarMask() const;
     // `escape`: the Esc key; on the home screen, with nothing left to close, it opens Zasilanie.
     void back(bool escape = false);
     void onCharacter(wchar_t character);
@@ -734,6 +735,8 @@
     void powerMenuKey(WPARAM key, bool repeated);
     // Right drawer (src/app/friends.cpp): dashboard tiles, the Steam friends list inside it.
     bool friendsOpen() const { return friends_open_; }
+    // X / Delete on the drawer's tiles: organizing, a widget to Nieaktywne and back; else the media widget's next track.
+    bool dashboardSecondary();
     void closeFriends();
     // Back: from the friends list to the tiles, from the tiles closes the drawer.
     void friendsBack();

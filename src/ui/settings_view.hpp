@@ -25,7 +25,7 @@ enum class Category { appearance, library, emulation, compat, media, audio, cont
 enum class Id { font, home_layout, ui_accent, accent, uninstalled, emulation, music, music_theme, ui_sound, toast_sound, boot_sound, opacity, fade, pc_platform, gog_callback, gog_refresh, gog_logout, quick_resume, guide_menu, guide_overlay, overlay_key, overlay_pad, game_fps, game_fps_low, language, custom_add, custom_game,
                 screensaver, screensaver_style, screensaver_minutes, screensaver_start, steam_key, sgdb_key, epic_callback, epic_refresh, epic_logout, tile_shape, rawg_key, show_categories, xmb_posters, xmb_size,
                 ea_callback, ea_refresh, ea_remove, battlenet_import, battlenet_callback, battlenet_remove, steam_controller, focus_spring, flix_size,
-                plugin_install, plugin_enabled, plugin_setting, plugin_remove, pc_connect, pc_client, pc_refresh, pc_excluded, steam_sync,
+                plugin_install, plugin_enabled, plugin_setting, plugin_remove, pc_connect, pc_client, pc_refresh, pc_excluded, steam_sync, steam_cef_bridge,
                  drm_scan, drm_background, drm_add_root, drm_root, drm_game, show_private, drm_games, tour, start_reset, panel_borders,
                  flix_category_all, accept_action, console_colors, metro_3d, shelves_posters, shelves_steam, shelves_category_all, sound_folder, collection_manage, windowed,
                  glow_level, glow_pulse, glow_trace, cover_art_glow, screenscraper, screenscraper_open, game_videos, video_folder, video_folder_reset, screenscraper_test, screenscraper_clear, video_delay, video_volume, trailer_sound, trailer_volume, steam_trailers, game_music, game_music_volume, game_music_space, game_music_ytdlp, emulation_names, emulation_rom_art, trailer_space, background_grid, background_grid_style, psfive_size, psfive_clock, custom_games,
@@ -94,7 +94,7 @@ enum class Id { font, home_layout, ui_accent, accent, uninstalled, emulation, mu
                    hide_while_playing, close_to_tray, aurelia, aurelia_open, aurelia_cloud, aurelia_default,
                    // Biblioteka → Uruchamianie → Mody gier (src/app/game_mods.cpp): the badges, each mod's preferred
                    // method (Row::key: its slug), the downloaded releases' cache.
-                   mod_badges, mod_method, mod_cache,
+                   mod_badges, mod_method, reshade_key, mod_cache,
                    // Biblioteka → Amazon Games: Nile (the helper), the sign-in address, sync and sign-out.
                    amazon_helper, amazon_callback, amazon_refresh, amazon_logout,
                    // Biblioteka → Xbox: the Xodus-based helper, sync, sign-out and Instalacja przez Launchme.
@@ -130,9 +130,10 @@ enum class Id { font, home_layout, ui_accent, accent, uninstalled, emulation, mu
                    launch_search, launch_search_clear, launch_dll_preset, launch_dll_add,
                    // A game's page: winetricks and Wine programs with its own Proton or Wine and prefix.
                    launch_tricks,
-                   // Interfejs → Widoki biblioteki: Tryb TV's view of a console's, a collection's and a
-                   // publisher's library without its own; Row::reset ("views:<kind>") makes all follow it.
-                   default_view_console, default_view_collection, default_view_studio,
+                   // Interfejs / Biblioteka → Widoki bibliotek: Tryb TV's default view per library kind.
+                   default_view_console, default_view_collection, default_view_studio, default_view_pc, default_view_reset,
+                   // Dostosuj wygląd: inverted alias of uninstalled ("Tylko zainstalowane") and bottom quick-bar items.
+                   installed_only, quick_bar_store, quick_bar_downloads, quick_bar_controllers, quick_bar_audio, quick_bar_widgets,
                    // Media i dane → Źródła grafik: one source on or off (Row::key its slug); TheGamesDB's key.
                    artwork_source, thegamesdb_key,
                    // Interfejs → Tapeta: the picker, back to none, and where it shows.

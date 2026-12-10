@@ -64,7 +64,7 @@ std::wstring Launcher::settingsPageTitle(const settings_ui::PageFrame* frame) co
     case Page::home_row: return homeRowTitle(frame->key);
     case Page::library_visibility: return tr(L"Co pokazywać");
     case Page::library_views: return tr(L"Widoki bibliotek");
-    case Page::launching: return tr(L"Uruchamianie");
+    case Page::launching: return tr(L"Uruchamianie i mody");
     case Page::save_games: return tr(L"Zapisy gier");
     case Page::outside_shortcuts: return tr(L"Skróty poza Launchme");
     case Page::layout_options: return tr(L"Opcje układu: ") + std::wstring(tr(home_layouts[std::clamp(static_cast<int>(settings_.home_layout), 0, home_layout_count - 1)]));
@@ -161,23 +161,37 @@ void Launcher::buildSettingsRows() {
         add(std::move(row));
     };
     const auto viewRows = [&] {
-        // A console's, a collection's and a publisher's library without a view of its own; its badge
-        // (↺ Zresetuj, Delete, X) gives every one of the kind this view again (their own view, order and filter go).
+        // Default view per library kind. When some libraries of that kind have custom overrides,
+        // the value shows "Mieszany" and a focusable "Przywróć domyślny" row appears right below it.
         const auto viewRow = [&](Id id, const wchar_t* title, const wchar_t* description, int saved, const char* kind) {
             Row row{id, Control::choice, title, description};
             for (const auto view : library_view::drawer_order) row.choices.push_back({library_view::label(view)});
             row.choice = library_view::drawerRow(library_view::viewFromPersisted(std::clamp(saved, 0, library_view::persisted_view_count - 1)));
-            row.value = row.choices[row.choice].label;
-            if (const int own = libraryViewOverrides(kind)) row.description += L" · " + (tr(L"Z własnym widokiem: ") + std::to_wstring(own));
-            row.badge = tr(L"Zresetuj"); row.reset = std::string("views:") + kind;
+            const int own = libraryViewOverrides(kind);
+            if (own > 0) {
+                row.value = tr(L"Mieszany");
+                row.description = tr(L"Domyślny: ") + row.choices[row.choice].label + L" · " + tr(L"Z własnym widokiem: ") + std::to_wstring(own);
+                row.reset = std::string("views:") + kind;
+            } else {
+                row.value = row.choices[row.choice].label;
+            }
             add(std::move(row));
+            if (own > 0) {
+                Row reset{Id::default_view_reset, Control::action, tr(L"Przywróć domyślny widok"),
+                          tr(L"Ujednolica wszystkie biblioteki tego typu (usuwa własne widoki: ") + std::to_wstring(own) + L").",
+                          tr(L"Przywróć")};
+                reset.key = kind;
+                add(std::move(reset));
+            }
         };
+        viewRow(Id::default_view_pc, tr(L"Domyślny widok platform PC"),
+                tr(L"Biblioteki sklepów PC (Steam, GOG, Epic, DRM-free) bez własnego widoku."), settings_.default_view_pc, "pc");
         viewRow(Id::default_view_console, tr(L"Domyślny widok emulatorów"),
-                tr(L"Biblioteki konsol bez własnego widoku. Zresetuj: wszystkie wracają do niego."), settings_.default_view_console, "console");
+                tr(L"Biblioteki konsol bez własnego widoku."), settings_.default_view_console, "console");
         viewRow(Id::default_view_collection, tr(L"Domyślny widok kolekcji"),
-                tr(L"Kolekcje Steam i własne bez własnego widoku. Zresetuj: wszystkie wracają do niego."), settings_.default_view_collection, "collection");
+                tr(L"Kolekcje Steam i własne bez własnego widoku."), settings_.default_view_collection, "collection");
         viewRow(Id::default_view_studio, tr(L"Domyślny widok wydawców"),
-                tr(L"Wydawcy i developerzy bez własnego widoku. Zresetuj: wszystkie wracają do niego."), settings_.default_view_studio, "studio");
+                tr(L"Wydawcy i developerzy bez własnego widoku."), settings_.default_view_studio, "studio");
     };
     // Biblioteka → Skróty poza Launchme: the place exists (Menu Start, Steam) and an installed game has none there yet.
     const auto shortcutsEverywhere = [&](bool steam) {
@@ -188,6 +202,7 @@ void Launcher::buildSettingsRows() {
     };
     if (settings_state_.at(Page::settings_search)) settingsSearchRows(add, true);
     else if (desktopSettingsSearchActive()) settingsSearchRows(add, false);
+    else if (settings_state_.at(Page::library_views)) viewRows();
     else switch (static_cast<settings_ui::Category>(settings_state_.category)) {
     case settings_ui::Category::appearance: settingsAppearanceRows(); break;
 #ifndef _WIN32
@@ -253,7 +268,7 @@ void Launcher::buildSettingsRows() {
             add({Id::recent_uninstalled, Control::toggle, tr(L"Niezainstalowane w Ostatnio granych"),
                 tr(L"Także gry bez instalacji, według daty dodania."), {}, settings_.recent_uninstalled});
             add({Id::show_private, Control::toggle, tr(L"Pokaż ukryte/prywatne gry"),
-                tr(L"Gry oznaczone w Steam jako ukryte lub prywatne."), {}, settings_.show_private});
+                tr(L"Gry oznaczone jako ukryte lub prywatne (skrót Ctrl+H przełącza widok na żywo)."), {}, settings_.show_private});
             add({Id::merge_versions, Control::toggle, tr(L"Łącz wersje tej samej gry"),
                 tr(L"Wersje gry z różnych sklepów i emulatorów jako jeden kafelek."), {},
                 settings_.merge_versions});
@@ -302,7 +317,7 @@ void Launcher::buildSettingsRows() {
             if (!library_state_.excluded_games.empty()) summary += L" · " + (tr(L"Wykluczone: ") + std::to_wstring(library_state_.excluded_games.size()));
             pageRow(Page::library_visibility, tr(L"Co pokazywać"), tr(L"Niezainstalowane gry, ukryte i prywatne gry Steam, wykluczone gry."), std::move(summary));
         }
-        pageRow(Page::library_views, tr(L"Widoki bibliotek"), tr(L"Domyślny widok bibliotek konsol, kolekcji, wydawców i developerów."),
+        pageRow(Page::library_views, tr(L"Widoki bibliotek"), tr(L"Domyślny widok platform PC, emulatorów, kolekcji i wydawców."),
                 library_view::label(library_view::viewFromPersisted(std::clamp(settings_.default_view_collection, 0, library_view::persisted_view_count - 1))));
         section(tr(L"Zapisy i skróty"));
         pageRow(Page::save_games, tr(L"Zapisy gier"), tr(L"Automatyczne kopie zapisów po zamknięciu gry (Ludusavi)."),
@@ -826,7 +841,7 @@ void Launcher::buildSettingsRows() {
             add({Id::discord_program_reset, Control::action, tr(L"Discord w Widżetach: zwykły Discord"),
                  tr(L"Kafel znów otwiera Discorda, PTB lub Canary."), tr(L"Przywróć")});
         section(tr(L"Granie i wydajność"));
-        pageRow(Page::launching, tr(L"Uruchamianie"), tr(L"Domyślna akcja gry oraz mody gier."),
+        pageRow(Page::launching, tr(L"Uruchamianie i mody"), tr(L"Domyślna akcja gry oraz mody gier."),
                 tr(accept_actions[std::clamp(static_cast<size_t>(settings_.accept_action), size_t{0}, accept_actions.size() - 1)]));
         pageRow(Page::fps_limiter, tr(L"FPS i limiter"),
                 tr(L"Widget FPS, wykres czasu klatek i limiter klatek."),

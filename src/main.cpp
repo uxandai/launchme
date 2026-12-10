@@ -428,6 +428,7 @@ LRESULT CALLBACK windowProc(HWND hwnd, UINT message, WPARAM wparam, LPARAM lpara
                 else if (shoulder && app->jumpLibraryLetter(shoulder_dir)) {}
                 else if (shoulder) app->homePage(shoulder_dir); // Metro / Glassy / etc.; elsewhere nothing.
                 else if (wparam == 'H' && !app->searching() && (GetKeyState(VK_CONTROL) & 0x8000)) app->togglePrivateCategory();
+                else if (wparam == VK_DELETE && app->friendsOpen() && !(lparam & (1LL << 30)) && app->dashboardSecondary()) {}
                 else if (wparam == VK_DELETE && app->companionOpen() && !app->friendsOpen() && !(lparam & (1LL << 30))) app->companionMindDeleteConfirm(true);
                 else if (wparam == 'F' && app->companionOpen() && !app->searching() && !app->friendsOpen() && !(lparam & (1LL << 30))) app->companionMindNextFilter();
                 else if (wparam == 'F' && !app->desktopMode() && app->homeOverlayAvailable() && !(lparam & (1LL << 30)) &&

@@ -205,13 +205,17 @@ int LauncherUiTest::gameMods(HWND window) {
         editor.managed.empty() || editor.focus != Item::option) return 23042;
     app.closeCustomEditor();
 
-    // Settings → Uruchamianie → Mody gier: the badges' switch and a method per mod.
+    // Settings → Uruchamianie → Mody gier: the badges' switch, ReShade menu key, and a method per mod.
     const auto rows_settings = app.gameModsSettingsRows();
-    if (rows_settings.size() != 6 || rows_settings[0].id != settings_ui::Id::mod_badges || rows_settings[1].key != "reshade" ||
-        rows_settings[1].choices.size() != game_mods::methods(game_mods::Mod::reshade).size()) return 23033;
+    if (rows_settings.size() != 7 || rows_settings[0].id != settings_ui::Id::mod_badges || rows_settings[1].key != "reshade" ||
+        rows_settings[1].choices.size() != game_mods::methods(game_mods::Mod::reshade).size() ||
+        rows_settings[2].id != settings_ui::Id::reshade_key) return 23033;
     app.settings_state_.choice = 2;
     app.gameModsSettingsChoose(rows_settings[1]);
     if (app.preferredModMethod(game_mods::Mod::reshade) != "d3d12.dll") return 23034;
+    app.settings_state_.choice = 1; // Insert
+    app.gameModsSettingsChoose(rows_settings[2]);
+    if (app.settings_.reshade_key != "insert") return 23044;
     app.openLaunchEditor(Game{23001, L"Bez folderu"}); // Not installed: no Mody.
     if (editor.mods_offered) return 23035;
     app.closeCustomEditor();

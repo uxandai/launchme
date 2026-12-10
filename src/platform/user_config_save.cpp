@@ -63,9 +63,10 @@ bool saveAppSettings(const AppSettings& settings, const std::filesystem::path& f
            << "merge_versions=" << settings.merge_versions << '\n'
            << "recent_uninstalled=" << settings.recent_uninstalled << '\n'
            << "save_backup_after_game=" << settings.save_backup_after_game << '\n'
-           << "default_view_console=" << std::clamp(settings.default_view_console, 0, 11) << '\n'
-           << "default_view_collection=" << std::clamp(settings.default_view_collection, 0, 11) << '\n'
-           << "default_view_studio=" << std::clamp(settings.default_view_studio, 0, 11) << '\n'
+           << "default_view_console=" << std::clamp(settings.default_view_console, 0, 12) << '\n'
+           << "default_view_collection=" << std::clamp(settings.default_view_collection, 0, 12) << '\n'
+           << "default_view_studio=" << std::clamp(settings.default_view_studio, 0, 12) << '\n'
+           << "default_view_pc=" << std::clamp(settings.default_view_pc, 0, 12) << '\n'
            << "show_emulation=" << settings.show_emulation << '\n'
            << "home_rows_migrated=" << settings.home_rows_migrated << '\n'
            << "show_private=" << settings.show_private << '\n'
@@ -213,6 +214,7 @@ bool saveAppSettings(const AppSettings& settings, const std::filesystem::path& f
            << "screenshots_steam=" << settings.screenshots_steam << '\n'
            << "screenshots_tile=" << settings.screenshots_tile << '\n'
            << "screenshots_bar=" << settings.screenshots_bar << '\n'
+           << "quick_bar_mask=" << (settings.quick_bar_mask & 0x3Fu) << '\n'
            << "screenshots_jpeg=" << settings.screenshots_jpeg << '\n'
            << "screenshots_outside_games=" << settings.screenshots_outside_games << '\n'
            << "screenshot_key=" << (settings.screenshot_key == AppSettings::ScreenshotKey::f12 ? "f12" :
@@ -449,9 +451,10 @@ bool saveAppSettings(const AppSettings& settings, const std::filesystem::path& f
     output << "widget_layout=";
     for (size_t i = 0; i < settings.widget_layout.size(); ++i) {
         if (i) output << ',';
-        output << settings.widget_layout[i].id << ':' << widgets::name(settings.widget_layout[i].size);
+        output << settings.widget_layout[i].id << ':' << widgets::name(settings.widget_layout[i].size) << (settings.widget_layout[i].hidden ? ":off" : "");
     }
     output << '\n';
+    output << "reshade_key=" << settings.reshade_key << '\n';
     if (settings.load_failed) {
         // The unreadable file stays for the user (or a later fix) before these settings replace it.
         std::error_code ec;

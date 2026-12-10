@@ -243,6 +243,7 @@ void Renderer::drawContextMenu() {
         case context_menu::Item::close: return tr(L"Zamknij grę");
         case context_menu::Item::folder: return tr(L"Otwórz folder");
         case context_menu::Item::hide: return context_->menu_hidden ? tr(L"Pokaż") : tr(L"Ukryj");
+        case context_menu::Item::steam_private: return context_->menu_private ? tr(L"Usuń z prywatnych") : tr(L"Jako prywatna");
         case context_menu::Item::exclude: return tr(L"Wyklucz");
         case context_menu::Item::uninstall: return tr(L"Odinstaluj");
         case context_menu::Item::update: return tr(L"Aktualizuj");

@@ -94,9 +94,13 @@ int LauncherUiTest::customGames(HWND window) {
     app.customEditorKey(VK_RETURN, false);
     if (picks != std::vector<bool>{false} || editor.fields[ui::file_field] != exe.native() || editor.fields[ui::name_field] != L"Space Pirates" ||
         editor.fields[ui::directory_field] != root.native() || editor.focus != Item::save || !editor.error.empty()) return 606;
-    // Keyboard typing into the launch options, with caret editing.
+    // TV text fields need Enter to enter edit mode; typing before Enter is ignored.
     app.customEditorKey(VK_UP, false); app.customEditorKey(VK_UP, false);
-    if (editor.focus != Item::arguments) return 607;
+    if (editor.focus != Item::arguments || editor.field_editing) return 607;
+    app.onCharacter(L'Z');
+    if (!editor.fields[ui::arguments_field].empty()) return 6071;
+    app.customEditorKey(VK_RETURN, false);
+    if (!editor.field_editing) return 6072;
     for (const wchar_t ch : std::wstring(L"-windowedXY")) app.onCharacter(ch);
     app.customEditorKey(VK_BACK, false); app.customEditorKey(VK_BACK, false);
     app.customEditorInsert(L" -skipintro\r\n"); // Pasted text stays one line.
@@ -106,7 +110,9 @@ int LauncherUiTest::customGames(HWND window) {
     app.customEditorKey(VK_HOME, false);
     for (int i = 0; i < 3; ++i) app.customEditorKey(VK_DELETE, false);
     if (editor.fields[ui::arguments_field] != L"-windowed -skipintro" || editor.caret != 0) return 609;
-    // Working directory: at the end of the text Right moves to its "Wybierz…" (folder picker).
+    app.customEditorKey(VK_RETURN, false); // Enter leaves edit mode.
+    if (editor.field_editing) return 6091;
+    // Working directory: in navigation mode Right moves straight to its "Wybierz…" (folder picker).
     app.customEditorKey(VK_DOWN, false);
     app.customEditorKey(VK_RIGHT, false);
     if (editor.focus != Item::directory_browse) return 610;
@@ -114,6 +120,10 @@ int LauncherUiTest::customGames(HWND window) {
     if (picks != std::vector<bool>{false, true} || editor.fields[ui::directory_field] != tools.native()) return 611;
     app.customEditorFocus(Item::arguments);
     if (!capture(L"custom-game-editor.png")) return 612;
+    app.customEditorKey(VK_RETURN, false);
+    if (!editor.field_editing || !capture(L"custom-game-editor-editing.png")) return 6121;
+    app.customEditorKey(VK_ESCAPE, false); // Esc exits edit mode without closing the dialog.
+    if (!app.customEditorOpen() || editor.field_editing) return 6122;
     app.customEditorFocus(Item::save);
     app.customEditorKey(VK_RETURN, false);
     if (app.customEditorOpen() || app.custom_games_.size() != 1) return 613;
@@ -172,22 +182,28 @@ int LauncherUiTest::customGames(HWND window) {
     app.settingsActivate();
     if (!app.customEditorOpen() || !editor.editing() || editor.focus != Item::meta_title ||
         editor.fields[ui::arguments_field] != L"-windowed -skipintro") return 624;
+    app.customEditorKey(VK_RETURN, false);
     pressWithControl(app, 'A');
     for (const wchar_t ch : std::wstring(L"Space Pirates II")) app.onCharacter(ch);
     app.customEditorTab(ui::Tab::launch);
     app.customEditorFocus(Item::arguments);
     if (editor.focus != Item::arguments) return 625;
+    app.customEditorKey(VK_RETURN, false);
     pressWithControl(app, 'A');
     for (const wchar_t ch : std::wstring(L"-dx12")) app.onCharacter(ch);
-    app.customEditorKey(VK_ESCAPE, false); // Dirty form: first Esc asks to discard, second closes.
+    app.customEditorKey(VK_ESCAPE, false); // First Esc exits field edit mode.
+    if (!app.customEditorOpen() || editor.field_editing || editor.confirm_discard) return 6260;
+    app.customEditorKey(VK_ESCAPE, false); // Dirty form: next Esc asks to discard, second closes.
     if (!app.customEditorOpen() || !editor.confirm_discard) return 626;
     app.customEditorKey(VK_ESCAPE, false);
     if (app.customEditorOpen() || app.custom_games_[0].arguments != L"-windowed -skipintro") return 626;
     app.settingsActivate();
+    app.customEditorKey(VK_RETURN, false);
     pressWithControl(app, 'A');
     for (const wchar_t ch : std::wstring(L"Space Pirates II")) app.onCharacter(ch);
     app.customEditorTab(ui::Tab::launch);
     app.customEditorFocus(Item::arguments);
+    app.customEditorKey(VK_RETURN, false);
     pressWithControl(app, 'A');
     for (const wchar_t ch : std::wstring(L"-dx12")) app.onCharacter(ch);
     app.customEditorFocus(Item::save); app.customEditorAccept();
@@ -375,12 +391,17 @@ int LauncherUiTest::customGames(HWND window) {
         if (editor.scripts() || editor.focus != Item::tab_launch) return 652;
         app.customEditorKey(VK_RIGHT, false);
         app.customEditorInsert(L"-dx11 -skipintro");
-        // With gamepad input active, Left from a populated text input goes straight to the left tab rail.
-        app.pad_input_ = true;
+        // In TV navigation mode (not editing), Left from a populated text input goes straight to the left tab rail even on keyboard.
         app.customEditorKey(VK_LEFT, false);
-        app.pad_input_ = false;
         if (editor.focus != Item::tab_launch) return 652;
         app.customEditorKey(VK_RIGHT, false);
+        // Entering edit mode lets Left walk the caret inside the field without jumping to the tab rail.
+        app.customEditorKey(VK_RETURN, false);
+        const size_t end_caret = editor.caret;
+        app.customEditorKey(VK_LEFT, false);
+        if (editor.focus != Item::arguments || !editor.field_editing || editor.caret >= end_caret) return 6521;
+        app.customEditorKey(VK_RETURN, false);
+        if (editor.field_editing) return 6522;
         if (!capture(L"launch-options-steam.png")) return 653;
         app.customEditorKey(VK_DOWN, false);
         if (editor.focus != Item::option || editor.option != 0 || editor.managed.find(L"steam.exe") == std::wstring::npos) return 654; // The options under the field…
@@ -398,6 +419,7 @@ int LauncherUiTest::customGames(HWND window) {
         // Emptied, the game starts through its plain link again.
         app.openLaunchEditor(steam_game, ui::Tab::launch);
         if (editor.fields[ui::arguments_field] != L"-dx11 -skipintro") return 657;
+        app.customEditorKey(VK_RETURN, false);
         pressWithControl(app, 'A'); app.customEditorKey(VK_BACK, false);
         app.customEditorSave();
         if (app.customEditorOpen() || app.library_state_.launch_arguments.contains(gameKey(steam_game))) return 658;

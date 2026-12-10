@@ -27,7 +27,8 @@ std::string_view viewKind(std::string_view scope) {
         scope.remove_prefix(9);
         return std::find(std::begin(built_in), std::end(built_in), scope) != std::end(built_in) ? std::string_view{} : std::string_view("collection");
     }
-    return {};
+    if (scope == "all" || scope.starts_with("all:")) return {};
+    return "pc";
 }
 }
 bool Launcher::libraryControls() const { return screen_ == ScreenMode::library || screen_ == ScreenMode::platform_games; }
@@ -438,7 +439,7 @@ library_view::Options Launcher::libraryOptions() const {
 library_view::View Launcher::defaultLibraryView() const {
     const auto kind = viewKind(libraryScope());
     const int saved = kind == "console" ? settings_.default_view_console : kind == "collection" ? settings_.default_view_collection :
-                      kind == "studio" ? settings_.default_view_studio : 0;
+                      kind == "studio" ? settings_.default_view_studio : kind == "pc" ? settings_.default_view_pc : 0;
     return library_view::viewFromPersisted(std::clamp(saved, 0, library_view::persisted_view_count - 1));
 }
 int Launcher::libraryViewOverrides(std::string_view kind) const {

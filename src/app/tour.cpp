@@ -35,7 +35,7 @@ const wchar_t* iconText(quick_menu::Action action) {
 }
 }
 
-int Launcher::tourIcons() const { return quick_menu::count(quick_menu::store_slots, false, settings_.screenshots_bar); }
+int Launcher::tourIcons() const { return quick_menu::count(quick_menu::store_slots, false, settings_.screenshots_bar, quickBarMask()); }
 
 // XMB keeps its top row, and the game menu beside it, at the top of the screen; so does PSfive.
 bool Launcher::tourCardAtBottom() const {

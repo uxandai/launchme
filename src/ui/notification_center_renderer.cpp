@@ -1,6 +1,7 @@
-// Notification Center modal renderer (Centrum powiadomień, src/ui/notification_center_view.hpp).
+// Notification Center right slide-out drawer renderer (Centrum powiadomień, src/ui/notification_center_view.hpp).
 #include "renderer.hpp"
 #include "renderer_internal.hpp"
+#include "desktop_theme.hpp"
 #include "../i18n/i18n.hpp"
 
 #include <algorithm>
@@ -8,43 +9,38 @@
 using namespace render_detail;
 
 void Renderer::drawNotificationCenter() {
-    if (!context_ || !context_->notification_center || !context_->notification_center->open) return;
+    if (!context_ || !context_->notification_center) return;
     const auto& state = *context_->notification_center;
-    const auto layout = notifications_ui::Layout::of(viewport_.width, viewport_.height, state.items.size());
+    const float progress = smoothFade(context_->notifications_progress);
+    if (progress < 0.004f) return;
 
-    const float ease = modalEntrance(11, 0.16f);
-    brush(D2D1::ColorF(0, 0, 0, 0.72f * ease));
-    target_->FillRectangle(D2D1::RectF(0, 0, viewport_.width, viewport_.height), solid_.Get());
+    const auto layout = notifications_ui::Layout::of(viewport_.width, viewport_.height, state.items.size(), progress);
+    const float width = layout.panel.right - layout.panel.left;
+    const float x = layout.panel.left;
+    const float height = viewport_.height;
 
-    const auto panel_r = box(layout.panel);
-    D2D1_MATRIX_3X2_F base{};
-    target_->GetTransform(&base);
-    const float sc = 0.96f + 0.04f * ease;
-    target_->SetTransform(
-        D2D1::Matrix3x2F::Scale(sc, sc, D2D1::Point2F((panel_r.left + panel_r.right) * 0.5f, (panel_r.top + panel_r.bottom) * 0.5f)) *
-        D2D1::Matrix3x2F::Translation(0, 14.0f * (1.0f - ease)) * base);
-    tvModalShadow(panel_r, 20.0f, ease);
-    const auto glass = glassPanel(D2D1::RoundedRect(panel_r, 20.0f, 20.0f));
-    const bool fading = ease < 0.999f;
-    if (fading)
-        target_->PushLayer(D2D1::LayerParameters(D2D1::InfiniteRect(), nullptr, D2D1_ANTIALIAS_MODE_PER_PRIMITIVE, D2D1::IdentityMatrix(), ease), nullptr);
-    struct Restore {
-        Renderer* self;
-        bool fading;
-        D2D1_MATRIX_3X2_F base;
-        ~Restore() { if (fading) self->target_->PopLayer(); self->target_->SetTransform(base); }
-    } restore{this, fading, base};
-
-    glassFill(glass, D2D1::ColorF(0.045f, 0.05f, 0.06f, 0.94f));
-    if (panel_borders_) {
-        brush(color(1, 1, 1, 0.14f));
-        target_->DrawRoundedRectangle(D2D1::RoundedRect(panel_r, 20.0f, 20.0f), solid_.Get(), 1.0f);
+    if (desktop_style_) {
+        brush(D2D1::ColorF(0.01f, 0.012f, 0.016f, 0.14f * progress));
+        target_->FillRectangle(D2D1::RectF(0, 0, viewport_.width, height), solid_.Get());
+        brush(desktop_theme::current().menu);
+        target_->FillRectangle(D2D1::RectF(x, 0, viewport_.width, height), solid_.Get());
+        brush(D2D1::ColorF(1, 1, 1, 0.08f));
+        target_->FillRectangle(D2D1::RectF(x, 0, x + 1, height), solid_.Get());
+    } else if (const bool frosted = frostPane(D2D1::RectF(x, 0, viewport_.width, height), progress); friends_backdrop_) {
+        const float edge = viewport_.width - width;
+        friends_backdrop_->SetStartPoint(D2D1::Point2F(edge - viewport_.width * drawer_style_.fade_fraction, 0));
+        friends_backdrop_->SetEndPoint(D2D1::Point2F(edge, 0));
+        friends_backdrop_->SetOpacity(progress * drawer_style_.opacity * (frosted ? 1.0f - 0.3f * glass_level_ : 1.0f));
+        target_->FillRectangle(D2D1::RectF(0, 0, viewport_.width, height), friends_backdrop_.Get());
+    } else {
+        brush(D2D1::ColorF(0.03f, 0.035f, 0.045f, 0.94f * progress));
+        target_->FillRectangle(D2D1::RectF(x, 0, viewport_.width, height), solid_.Get());
     }
 
     // Header title (full width beside only the compact close button).
-    const float pad = 26.0f;
+    const float pad = 24.0f;
     const bool desktop = context_->desktop_window;
-    auto* heading_font = desktop && desktop_heading_font_ ? desktop_heading_font_.Get() : settings_heading_font_.Get();
+    auto* heading_font = desktop && desktop_heading_font_ ? desktop_heading_font_.Get() : category_font_.Get();
     auto* title_font = desktop && desktop_strong_font_ ? desktop_strong_font_.Get() : toast_font_.Get();
     auto* sub_font = desktop && desktop_small_font_ ? desktop_small_font_.Get() : toast_sub_font_.Get();
     if (!title_font) title_font = settings_body_font_.Get();
@@ -85,12 +81,21 @@ void Renderer::drawNotificationCenter() {
     if (state.items.empty()) {
         const float cy = (layout.list.top + layout.list.bottom) * 0.5f;
         const float lw = layout.list.right - layout.list.left;
-        textLine(tr(L"Brak powiadomień"), layout.list.left, cy - 12.0f, lw,
+        textLine(tr(L"Brak powiadomień"), layout.list.left, cy - 20.0f, lw,
                  title_font, color(0.86f, 0.89f, 0.94f, 0.78f), DWRITE_TEXT_ALIGNMENT_CENTER);
-        textLine(state.dnd ? tr(L"Tryb Nie przeszkadzać zapisze tutaj cicho toasty i osiągnięcia podczas gry.")
-                           : tr(L"Pojawią się tu powiadomienia o pobraniach, osiągnięciach, urządzeniach i błędach."),
-                 layout.list.left + 20.0f, cy + 16.0f, std::max(0.0f, lw - 40.0f),
-                 sub_font, color(0.70f, 0.74f, 0.80f, 0.65f), DWRITE_TEXT_ALIGNMENT_CENTER);
+        const std::wstring hint = state.dnd
+            ? std::wstring(tr(L"Tryb Nie przeszkadzać zapisze tutaj cicho toasty i osiągnięcia podczas gry."))
+            : std::wstring(tr(L"Pojawią się tu powiadomienia o pobraniach, osiągnięciach, urządzeniach i błędach."));
+        if (dwrite_ && sub_font) {
+            Microsoft::WRL::ComPtr<IDWriteTextLayout> tl;
+            if (SUCCEEDED(dwrite_->CreateTextLayout(hint.c_str(), static_cast<UINT32>(hint.size()), sub_font,
+                                                    std::max(40.0f, lw - 24.0f), 96.0f, tl.GetAddressOf()))) {
+                tl->SetWordWrapping(DWRITE_WORD_WRAPPING_WRAP);
+                tl->SetTextAlignment(DWRITE_TEXT_ALIGNMENT_CENTER);
+                brush(color(0.70f, 0.74f, 0.80f, 0.65f));
+                target_->DrawTextLayout(D2D1::Point2F(layout.list.left + 12.0f, cy + 4.0f), tl.Get(), solid_.Get());
+            }
+        }
         return;
     }
 
@@ -120,9 +125,9 @@ void Renderer::drawNotificationCenter() {
         brush(dot);
         target_->FillEllipse(D2D1::Ellipse(D2D1::Point2F(r.left + 20.0f, (r.top + r.bottom) * 0.5f), 5.0f, 5.0f), solid_.Get());
 
-        const float text_x = r.left + 38.0f;
-        const float time_w = 112.0f;
-        const float text_w = std::max(40.0f, r.right - text_x - time_w - 16.0f);
+        const float text_x = r.left + 34.0f;
+        const float time_w = 82.0f;
+        const float text_w = std::max(40.0f, r.right - text_x - time_w - 14.0f);
         if (!item.time_text.empty()) {
             textLine(item.time_text, r.right - time_w - 14.0f, r.top + 25.0f, time_w,
                      sub_font, color(0.70f, 0.74f, 0.80f, 0.72f), DWRITE_TEXT_ALIGNMENT_TRAILING);

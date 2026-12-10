@@ -26,13 +26,13 @@ namespace context_menu {
 // elsewhere): the game's collections (tick, untick, a new one), as Szczegóły' own Kolekcje button.
 // "update": Aktualizuj, a newer package of a game Launchme installed from Xbox (Launcher::xboxUpdateAvailable),
 // right after the play rows in every menu.
-enum class Item { primary, suspend, plugin, details, artwork, retry, close, folder, hide, exclude, uninstall, launch, metadata, aurelia, steam_account, remove, compat, shortcuts, identify,
+enum class Item { primary, suspend, plugin, details, artwork, retry, close, folder, hide, steam_private, exclude, uninstall, launch, metadata, aurelia, steam_account, remove, compat, shortcuts, identify,
                   studio_earlier, studio_later, studio_hide, forget_recent, more, collections, update, favorite, versions, saves };
 struct Rows {
     bool suspend = false;
     int plugins = 0;
     bool session = false;
-    bool detail_options = false, folder = false, exclude = false, hide = false;
+    bool detail_options = false, folder = false, exclude = false, hide = false, steam_private = false;
     bool secondary_only = false; // PSfive has a separate primary button; Details leads its menu.
     bool uninstall = false;      // Details' "…" and the game's menu: an installed game Launchme knows how to remove.
     bool launch = false;         // Details' "…": Launcher::launchEditable.
@@ -59,19 +59,19 @@ constexpr auto order(Rows options) {
     if (options.full) return options.secondary_only ?
         std::array{studio_earlier, studio_later, studio_hide, details, primary, suspend, close, update, launch, favorite, collections, versions, forget_recent,
                    steam_account, compat, aurelia, artwork, retry, metadata, identify, folder, shortcuts, saves, plugin,
-                   hide, exclude, uninstall, remove, more} :
+                   hide, steam_private, exclude, uninstall, remove, more} :
         std::array{studio_earlier, studio_later, studio_hide, primary, suspend, close, update, details, launch, favorite, collections, versions, forget_recent,
                    steam_account, compat, aurelia, artwork, retry, metadata, identify, folder, shortcuts, saves, plugin,
-                   hide, exclude, uninstall, remove, more};
+                   hide, steam_private, exclude, uninstall, remove, more};
     return options.detail_options ?
         std::array{studio_earlier, studio_later, studio_hide, primary, suspend, close, update, details,
                    launch, steam_account, compat, aurelia, artwork, retry, metadata, identify, folder, shortcuts, saves, plugin,
-                   forget_recent, hide, exclude, uninstall, remove, more, collections, favorite, versions} :
+                   forget_recent, hide, steam_private, exclude, uninstall, remove, more, collections, favorite, versions} :
            options.secondary_only ?
         std::array{studio_earlier, studio_later, studio_hide, details, primary, suspend, close, update, forget_recent, more, uninstall,
-                   plugin, artwork, retry, folder, hide, exclude, launch, metadata, aurelia, steam_account, remove, compat, shortcuts, identify, collections, favorite, versions, saves} :
+                   plugin, artwork, retry, folder, hide, steam_private, exclude, launch, metadata, aurelia, steam_account, remove, compat, shortcuts, identify, collections, favorite, versions, saves} :
         std::array{studio_earlier, studio_later, studio_hide, primary, suspend, close, update, details, forget_recent, more, uninstall,
-                   plugin, artwork, retry, folder, hide, exclude, launch, metadata, aurelia, steam_account, remove, compat, shortcuts, identify, collections, favorite, versions, saves};
+                   plugin, artwork, retry, folder, hide, steam_private, exclude, launch, metadata, aurelia, steam_account, remove, compat, shortcuts, identify, collections, favorite, versions, saves};
 }
 constexpr bool visible(Item entry, Rows options) {
     const bool studio_item = entry == Item::studio_earlier || entry == Item::studio_later || entry == Item::studio_hide;
@@ -96,7 +96,7 @@ constexpr bool visible(Item entry, Rows options) {
         (entry == Item::launch && options.launch) ||
         (entry == Item::compat && options.compat) || (entry == Item::shortcuts && options.shortcuts) || (entry == Item::saves && options.detail_options && options.saves) ||
         (entry == Item::metadata && options.metadata) || (entry == Item::folder && options.folder) ||
-        (entry == Item::hide && options.hide) || (entry == Item::exclude && options.exclude) || (entry == Item::uninstall && options.uninstall) ||
+        (entry == Item::hide && options.hide) || (entry == Item::steam_private && options.steam_private) || (entry == Item::exclude && options.exclude) || (entry == Item::uninstall && options.uninstall) ||
         (entry == Item::remove && options.remove);
     switch (entry) {
     case Item::primary: return !options.secondary_only;
@@ -143,7 +143,7 @@ constexpr int group(Item entry) {
     case Item::steam_account: case Item::compat: case Item::aurelia: return 1;
     case Item::artwork: case Item::metadata: case Item::identify: case Item::retry: return 2;
     case Item::folder: case Item::shortcuts: case Item::saves: case Item::plugin: return 3;
-    case Item::hide: case Item::exclude: case Item::uninstall: case Item::remove: return 4;
+    case Item::hide: case Item::steam_private: case Item::exclude: case Item::uninstall: case Item::remove: return 4;
     case Item::studio_earlier: case Item::studio_later: case Item::studio_hide: return 5;
     default: return 0;
     }

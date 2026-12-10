@@ -92,6 +92,14 @@ int LauncherUiTest::downloadsDashboard(HWND window) {
     }
     if (!capturePng(L"downloads-desktop-dashboard.png")) return 9403;
 
+    // 1b. Notification Center as right slide-out drawer in Desktop and TV modes.
+    app.openNotificationCenter();
+    app.notifications_progress_ = 1.0f;
+    if (!app.notificationCenterOpen()) return 9414;
+    if (!capturePng(L"notifications-desktop-drawer.png")) return 9415;
+    app.closeNotificationCenter();
+    app.notifications_progress_ = 0.0f;
+
     // 2. TV Downloads screen with the same dashboard + rows.
     app.setDesktopMode(false);
     app.openDownloads();
@@ -101,6 +109,12 @@ int LauncherUiTest::downloadsDashboard(HWND window) {
     app.downloads_state_.rows[0].speed_bps = telemetry.current_bps;
     app.downloads_state_.rows[0].eta_seconds = 920;
     if (!capturePng(L"downloads-tv-dashboard.png")) return 9404;
+
+    app.openNotificationCenter();
+    app.notifications_progress_ = 1.0f;
+    if (!capturePng(L"notifications-tv-drawer.png")) return 9416;
+    app.closeNotificationCenter();
+    app.notifications_progress_ = 0.0f;
 
     // 2b. Custom interface accent color applies cleanly to chart, storage bar, solid badges, and PS5 glowing bar tip.
     app.settings_.desktop_accent_rgb = 0x38BDF8;

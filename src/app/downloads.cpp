@@ -43,6 +43,7 @@ downloads_ui::Row rowOf(const Game& game, const Installation& install, bool epic
     }
     row.moving = install.moving();
     row.destination = game.install_directory.wstring();
+    row.preallocated = game.source == GameSource::steam && !install.aurelia && install.done > 0;
     return row;
 }
 }
@@ -271,7 +272,7 @@ void Launcher::refreshDownloadStorage(uint64_t now_ms, bool force) {
             summary.free = sp.available;
         } else continue;
         for (const auto& row : downloads_state_.rows) {
-            if (row.total_bytes <= row.done_bytes || row.total_bytes < 1024 * 1024) continue;
+            if (row.total_bytes <= row.done_bytes || row.total_bytes < 1024 * 1024 || row.preallocated) continue;
             const auto row_root = row.destination.empty() ? fallback_root : storage::driveRoot(row.destination);
             if (row_root == root) summary.queued += row.total_bytes - row.done_bytes;
         }

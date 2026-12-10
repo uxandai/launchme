@@ -298,6 +298,7 @@ set(LAUNCHME_LINUX_MEDIA_SOURCES
     src/platform/system_audio_pulse.cpp
     src/platform/video_player_ffmpeg.cpp
     src/platform/volume_monitor.cpp
+    src/platform/media_session_linux.cpp
 )
 pkg_check_modules(FFMPEG REQUIRED IMPORTED_TARGET libavformat libavcodec libavutil libswresample libswscale)
 pkg_check_modules(LIBPULSE REQUIRED IMPORTED_TARGET libpulse)

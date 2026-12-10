@@ -427,6 +427,7 @@ set(LAUNCHME_APP_SOURCES
     src/platform/flac.cpp
     src/platform/system_audio_windows.cpp
     src/platform/volume_monitor.cpp
+    src/platform/media_session_windows.cpp
     src/platform/game_controllers.cpp
     src/platform/game_controllers_windows.cpp
     src/platform/bluetooth_controllers_windows.cpp

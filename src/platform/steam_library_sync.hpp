@@ -4,7 +4,7 @@
 #include <set>
 
 namespace steam_sync {
-enum class Kind { member, name, hidden, create };
+enum class Kind { member, name, hidden, create, private_app };
 struct Change {
     Kind kind = Kind::member;
     std::string collection;

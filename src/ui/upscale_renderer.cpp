@@ -138,7 +138,7 @@ void Renderer::drawUpscaledBitmap(ID2D1Bitmap* image, const D2D1_RECT_F& dest, f
 
 bool Renderer::drawCoverUpscaled(ID2D1Bitmap* image, const D2D1_RECT_F& dest, const D2D1_RECT_F& box, float radius,
                                  ID2D1Geometry* clip, float opacity) {
-    if (!image || opacity <= 0.001f || !target_ || !wallpaper_upscale_ || layered_) return false;
+    if (!image || opacity <= 0.001f || !target_ || !wallpaper_upscale_ || layered_ || cover_upscale_off_) return false;
     opacity = std::clamp(opacity, 0.0f, 1.0f);
     const auto src_px = image->GetPixelSize();
     if (src_px.width < 64 || src_px.height < 64 || dest.right <= dest.left || dest.bottom <= dest.top ||
@@ -170,8 +170,11 @@ bool Renderer::drawCoverUpscaled(ID2D1Bitmap* image, const D2D1_RECT_F& dest, co
     if (vis_r <= vis_l || vis_b <= vis_t) return true;
     const int out_w = vis_r - vis_l, out_h = vis_b - vis_t;
 
-    const int slot_index = cover_upscale_used_ == 0 ? 2 : 3;
-    ++cover_upscale_used_;
+    // Direct2D defers effect evaluation until Flush/EndDraw: never mutate an effect slot twice in
+    // the same frame, or earlier DrawImage calls will read the later cover's dimensions/crop.
+    constexpr int max_cover_slots = static_cast<int>(std::tuple_size_v<decltype(upscale_slots_)>) - 2;
+    if (cover_upscale_used_ >= max_cover_slots) return false;
+    const int slot_index = 2 + cover_upscale_used_++;
     auto& slot = upscale_slots_[static_cast<size_t>(slot_index)];
     if (!slot.effect) {
         ComPtr<ID2D1Factory> base;

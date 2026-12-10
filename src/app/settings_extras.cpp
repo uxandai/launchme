@@ -57,7 +57,20 @@ bool Launcher::settingsExtraToggle(const Row& row) {
     }
     if (row.id == Id::screenshots_bar) {
         settings_.screenshots_bar = !settings_.screenshots_bar;
-        quick_selected_ = std::clamp(quick_selected_, 0, quick_menu::count(quick_menu::store_slots, false, settings_.screenshots_bar) - 1);
+        if (settings_.screenshots_bar) settings_.quick_bar_mask |= quick_menu::bar_item::screenshots;
+        else settings_.quick_bar_mask &= ~quick_menu::bar_item::screenshots;
+        quick_selected_ = std::clamp(quick_selected_, 0, quick_menu::count(quick_menu::store_slots, false, settings_.screenshots_bar, quickBarMask()) - 1);
+        settingsChanged(); audio_.context();
+        return true;
+    }
+    if (row.id == Id::quick_bar_store || row.id == Id::quick_bar_downloads || row.id == Id::quick_bar_controllers ||
+        row.id == Id::quick_bar_audio || row.id == Id::quick_bar_widgets) {
+        const uint32_t bit = row.id == Id::quick_bar_store ? quick_menu::bar_item::store :
+                             row.id == Id::quick_bar_downloads ? quick_menu::bar_item::downloads :
+                             row.id == Id::quick_bar_controllers ? quick_menu::bar_item::controllers :
+                             row.id == Id::quick_bar_audio ? quick_menu::bar_item::audio : quick_menu::bar_item::widgets;
+        settings_.quick_bar_mask ^= bit;
+        quick_selected_ = std::clamp(quick_selected_, 0, quick_menu::count(quick_menu::store_slots, false, settings_.screenshots_bar, quickBarMask()) - 1);
         settingsChanged(); audio_.context();
         return true;
     }

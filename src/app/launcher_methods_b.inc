@@ -23,6 +23,10 @@ private:
     void dashboardCancelPress();
     void dashboardPointerDown(float x, float y);
     void dashboardPointerMove(float x, float y);
+    bool dashboardToggleHidden();
+    uint32_t themeBarItem() const;
+    void dashboardStick(int16_t ry, uint64_t now);
+    void mediaCommand(media_session::Command command);
     void openDiscord();
     void openLibrary();
     void openPcLibrary(GameSource source);

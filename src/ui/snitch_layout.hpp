@@ -14,16 +14,16 @@ inline float tileLeft(size_t index, size_t selected, float height) {
     return left + (static_cast<float>(index) - static_cast<float>(selected)) * (tileSize(height) + gap);
 }
 inline float dockY(float height) { return height * 0.85f; }
-inline float dockScale(float width, int plugins, bool screenshots = true) {
-    return std::min(0.82f, (width - 128) / (quick_menu::count(plugins, false, screenshots) * quick_menu::step));
+inline float dockScale(float width, int plugins, bool screenshots = true, uint32_t mask = quick_menu::bar_item::all) {
+    return std::min(0.82f, (width - 128) / (quick_menu::count(plugins, false, screenshots, mask) * quick_menu::step));
 }
-inline float dockX(float width, int index, int plugins, bool screenshots = true) {
-    return width * 0.5f + (quick_menu::center(width, index, plugins, false, screenshots) - width * 0.5f) * dockScale(width, plugins, screenshots);
+inline float dockX(float width, int index, int plugins, bool screenshots = true, uint32_t mask = quick_menu::bar_item::all) {
+    return width * 0.5f + (quick_menu::center(width, index, plugins, false, screenshots, mask) - width * 0.5f) * dockScale(width, plugins, screenshots, mask);
 }
-inline int hitDock(float width, float height, float x, float y, int plugins, bool screenshots = true) {
-    const float scale = dockScale(width, plugins, screenshots), radius = 44 * scale;
-    for (int i = 0; i < quick_menu::count(plugins, false, screenshots); ++i) {
-        const float dx = x - dockX(width, i, plugins, screenshots), dy = y - dockY(height);
+inline int hitDock(float width, float height, float x, float y, int plugins, bool screenshots = true, uint32_t mask = quick_menu::bar_item::all) {
+    const float scale = dockScale(width, plugins, screenshots, mask), radius = 44 * scale;
+    for (int i = 0; i < quick_menu::count(plugins, false, screenshots, mask); ++i) {
+        const float dx = x - dockX(width, i, plugins, screenshots, mask), dy = y - dockY(height);
         if (dx * dx + dy * dy <= radius * radius) return i;
     }
     return -1;

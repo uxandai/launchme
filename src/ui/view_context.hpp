@@ -7,6 +7,7 @@
 #include "settings_view.hpp"
 #include "theme_studio.hpp"
 #include "context_menu.hpp"
+#include "quick_menu.hpp"
 #include "flix_rail.hpp"
 #include "../model/game_details.hpp"
 #include "../plugins/time_comparison.hpp"
@@ -21,6 +22,8 @@
 #include "library_manager_view.hpp"
 #include "../model/game_session.hpp"
 #include "../platform/sensors.hpp"
+#include "../platform/media_session.hpp"
+#include "../model/devices.hpp"
 #include "screensaver.hpp"
 #include "identify_view.hpp"
 #include "bulk_covers_view.hpp"
@@ -71,6 +74,14 @@ struct DrawerDashboard {
     // The profile tile: the player's name and initials, this week's play time and what it held.
     std::wstring profile_name, profile_initials, profile_value, profile_caption;
     std::array<float, 7> profile_week{}; // Each day's share of the week's longest one (a small chart).
+    media_session::State media;          // Multimedia: the system's media session.
+    int downloads = 0, downloads_moving = 0; // Pobierania: games in the list, transferring now.
+    std::wstring download_title;         // The first transferring (else listed) game.
+    std::optional<float> download_fraction;
+    std::vector<devices::Controller> controllers; // Kontrolery: the connected pads.
+    float volume = -1;                   // Dźwięk: the system output 0..1 (-1 unknown).
+    bool muted = false;
+    bool show_uninstalled = false, show_private = false; // The quick switches under the tiles.
 };
 
 // First-run walkthrough (src/app/tour.cpp, src/ui/tour_renderer.cpp, geometry in tour_view.hpp).
@@ -227,6 +238,7 @@ struct ViewContext {
     const glance_ui::State* glance = nullptr;
     const screenshots_ui::State* screenshots = nullptr;
     bool screenshots_bar = true;
+    uint32_t quick_bar_mask = quick_menu::bar_item::all;
     const TourView* tour = nullptr;
     bool guide_overlay = false;
     float guide_opacity = 1;
@@ -273,6 +285,7 @@ struct ViewContext {
         std::string plugin;
         ImageBytes icon;
         std::wstring caption;
+        bool idle = false; // Follows the game in play and none is: drawn greyed out.
     };
     std::vector<PluginWidget> plugin_widgets;
     std::wstring store_status;
@@ -351,7 +364,8 @@ struct ViewContext {
     bool game_case_action_enabled = true;
     const manual_ui::State* manual = nullptr; // Instrukcja over the case, while open or fading out.
     const profile_ui::State* profile = nullptr; // Profil, while open or fading out.
-    const notifications_ui::State* notification_center = nullptr; // Centrum powiadomień.
+    const notifications_ui::State* notification_center = nullptr;
+    float notifications_progress = 0; // Centrum powiadomień.
     int notifications_unread = 0;
     bool notifications_dnd = false;
     aurelia_ui::State* aurelia = nullptr; // The renderer records its measured note and visible rows.
@@ -372,6 +386,7 @@ struct ViewContext {
     bool detail_favorite = false;
     float detail_favorite_pulse = 0; // 1 → 0 after toggling favourite.
     int detail_favorite_action = -2, detail_collections_action = -2;
+    int detail_collection_count = 0;
     int detail_versions_action = -2;
     bool details_loading = false;
     const identify_ui::State* identify = nullptr;
@@ -401,7 +416,7 @@ struct ViewContext {
     bool menu_suspend = false; // Context menu shows "Wstrzymaj" (experimental quick resume).
     bool menu_session = false; // Running or suspended: "Zamknij grę" replaces "Ponów grafiki".
     bool menu_detail_options = false, menu_folder = false, menu_exclude = false;
-    bool menu_hide = false, menu_hidden = false; // Details options: "Ukryj" / "Pokaż".
+    bool menu_hide = false, menu_hidden = false, menu_private = false; // Details options: "Ukryj" / "Pokaż", "Jako prywatna".
     bool menu_remove = false; // "Usuń z biblioteki" (red, last).
     bool menu_uninstall = false, menu_launch = false; // "Odinstaluj" (red, last) / Details' "Opcje uruchamiania".
     bool menu_compat = false; // Details' "Proton / Wine" (Linux).

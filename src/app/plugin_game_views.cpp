@@ -194,7 +194,7 @@ std::wstring Launcher::pluginWidgetText(size_t index) const {
     const auto& action = plugin_widgets_[index];
     if (action.item.active_game) {
         const auto game = pluginActiveGame();
-        if (!game) return tr(L"Brak aktywnej gry");
+        if (!game) return tr(L"Brak gry");
         if (const auto* data = pluginComparison(action.plugin, *game))
             return data->value.main_seconds ? plugins::comparisonLabel(data->value, pluginPlaytimeSeconds(*game)) : data->value.status;
         return tr(L"Wczytywanie…");

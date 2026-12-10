@@ -38,6 +38,8 @@ struct LibraryState {
     std::set<std::string> hidden;
     // Durable pending native Steam hide/show operations; false must survive a client outage too.
     std::map<std::string, bool> steam_hidden_pending;
+    // Durable pending native Steam private/unprivate operations (AccountPrivateApps.ToggleAppPrivacy).
+    std::map<std::string, bool> steam_private_pending;
     // Steam edits that Steam itself cannot apply (an app it has no record of: a removed demo, an ended
     // playtest). The edit stays in Launchme only and is not sent again while its value is unchanged.
     // Key: steam_sync::unsyncedKey. Row: steam-unsynced "<key>" <0|1>.

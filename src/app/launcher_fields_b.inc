@@ -103,6 +103,7 @@
     bool friends_open_ = false;
     bool friends_loading_ = false;
     float friends_progress_ = 0;
+    float notifications_progress_ = 0;
     int friends_scroll_ = 0;
     size_t friends_cursor_ = 0;
     uint32_t friends_generation_ = 0;
@@ -121,6 +122,8 @@
     // Last poll; kept between openings so the tiles never flash empty.
     sensors::Reading sensors_;
     bool discord_running_ = false;
+    media_session::State media_; // The system's media session (Multimedia widget), read with the sensors.
+    uint64_t dashboard_stick_at_ = 0;
     DiscordBackend discord_;
     // Opcje uruchamiania's switches (launch_flags.cpp): a launch's log and whether it switched HDR
     // on, by gameKey, until its session ends; the display Launchme switched HDR on for (empty: none).

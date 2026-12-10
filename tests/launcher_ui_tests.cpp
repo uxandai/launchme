@@ -829,8 +829,8 @@ public:
                 if (app.homeRowCollection(own.id) || app.library_state_.collections.names.contains(own_key) || app.settings_.hidden_collections.contains(own_key) ||
                     !app.settings_state_.at(Page::home_rows) || rowOf(Id::home_row, own.id) >= 0) return 254;
             }
-            // Widoki bibliotek: the view a console's, a collection's or a publisher's library opens in until it has
-            // its own; each row's Zresetuj gives it to all of them again. Not in Interfejs.
+            // Widoki bibliotek: the view a PC store's, a console's, a collection's or a publisher's library opens in until
+            // it has its own. A kind with libraries of their own reads "Mieszany", a Przywróć row under it. Not in Interfejs.
             app.settings_state_.selectCategory(static_cast<int>(settings_ui::Category::appearance));
             app.buildSettingsRows();
             for (const auto& row : app.settings_rows_) if (row.id == Id::default_view_console) return 7109;
@@ -838,10 +838,13 @@ public:
             app.buildSettingsRows();
             if (!press(tileOf(Page::library_views)) || !app.settings_state_.at(Page::library_views)) return 7583;
             const auto& rows = app.settings_rows_;
-            const int last = rowOf(Id::default_view_studio);
-            if (last != 2 || rows[0].id != Id::default_view_console || rows[1].id != Id::default_view_collection ||
-                rows[1].reset != "views:collection" || rows[1].badge.empty()) return 7101;
-            app.settings_state_.selected[app.settings_state_.category] = 1; app.ensureSettingVisible();
+            const int pc = rowOf(Id::default_view_pc), consoles_row = rowOf(Id::default_view_console),
+                      collection_row = rowOf(Id::default_view_collection), last = rowOf(Id::default_view_studio);
+            const bool mixed = app.libraryViewOverrides("collection") > 0;
+            if (pc != 0 || consoles_row <= pc || collection_row <= consoles_row || last <= collection_row ||
+                (rows[static_cast<size_t>(collection_row)].reset == "views:collection") != mixed ||
+                (rows[static_cast<size_t>(collection_row + 1)].id == Id::default_view_reset) != mixed) return 7101;
+            app.settings_state_.selected[app.settings_state_.category] = collection_row; app.ensureSettingVisible();
             if (!capture(L"settings-library-views.png")) return 7102;
             app.desktop_mode_ = true; app.desktop_sheet_keyboard_ = true; desktopScroll(0);
             const bool desktop_views = capture(L"settings-library-views-desktop.png"); app.desktop_mode_ = false;
@@ -861,7 +864,14 @@ public:
             if (app.libraryOptions().view != library_view::View::cinematic || app.libraryViewOverrides("collection") != collections + 1 ||
                 app.libraryViewOverrides("console") != consoles + 1) return 7106;
             app.buildSettingsRows();
-            if (!app.settingsResetRow(app.settings_rows_[1])) return 7107;
+            {
+                const int mixed_row = rowOf(Id::default_view_collection);
+                const auto& restore = app.settings_rows_[static_cast<size_t>(mixed_row + 1)];
+                if (app.settings_rows_[static_cast<size_t>(mixed_row)].value != tr(L"Mieszany") || restore.id != Id::default_view_reset ||
+                    restore.key != "collection") return 7114;
+                if (!capture(L"settings-library-views-mixed.png")) return 7115;
+                if (!app.settingsResetRow(app.settings_rows_[static_cast<size_t>(mixed_row)])) return 7107;
+            }
             if (app.libraryOptions().view != library_view::View::list || app.library_state_.options.contains(scope) ||
                 app.libraryViewOverrides("collection") != 0 || !app.library_state_.options.contains(console)) return 7108;
             app.library_state_.options.erase(console);
@@ -2216,26 +2226,26 @@ int LauncherUiTest::power(HWND window) {
     app.quickAccept();
     MSG close{};
     if (!app.powerMenuOpen() || app.quickOpen() || PeekMessageW(&close, window, WM_CLOSE, WM_CLOSE, PM_NOREMOVE) ||
-        app.power_items_.size() != 7) return 401;
-    // "Ustawienia" is first, then "Wyjdź z trybu TV" and "Zamknij launcher"; keyboard Down ×4 + Enter = "Uruchom ponownie"
-    // through the injected backend.
-    if (app.power_items_.front() != power_menu::Item::settings || app.power_items_[1] != power_menu::Item::tv_mode ||
-        app.power_items_[2] != power_menu::Item::exit || app.power_menu_ != 0) return 401;
+        app.power_items_.size() != 8) return 401;
+    // "Ustawienia" is first, then "Dostosuj wygląd", "Wyjdź z trybu TV" and "Zamknij launcher"; keyboard Down ×5 + Enter =
+    // "Uruchom ponownie" through the injected backend.
+    if (app.power_items_.front() != power_menu::Item::settings || app.power_items_[1] != power_menu::Item::customize ||
+        app.power_items_[2] != power_menu::Item::tv_mode || app.power_items_[3] != power_menu::Item::exit || app.power_menu_ != 0) return 401;
     if (std::wstring(power_menu::label(power_menu::Item::tv_mode)) != L"Wyjdź z trybu TV" ||
         std::wstring(power_menu::label(power_menu::Item::tv_mode, true)) != L"Przejdź do trybu TV") return 401;
-    app.powerMenuKey(VK_DOWN, false); app.powerMenuKey(VK_DOWN, false); app.powerMenuKey(VK_DOWN, false); app.powerMenuKey(VK_DOWN, false);
+    for (int step = 0; step < 5; ++step) app.powerMenuKey(VK_DOWN, false);
     // Destructive power actions confirm on first press and execute on second.
     app.powerMenuKey(VK_RETURN, false);
     if (!app.powerMenuOpen() || !requested.empty()) return 402;
     app.powerMenuKey(VK_RETURN, false);
     if (app.powerMenuOpen() || requested != std::vector<PowerAction>{PowerAction::restart}) return 402;
     // A refused command becomes a notification, not a silent no-op.
-    app.openPowerMenu(); app.power_menu_ = 5; app.powerMenuAccept(); app.powerMenuAccept();
+    app.openPowerMenu(); app.power_menu_ = 6; app.powerMenuAccept(); app.powerMenuAccept();
     if (requested.back() != PowerAction::shutdown || app.notifications_.empty()) return 403;
     // Esc cancels; "Zamknij launcher" uses the normal WM_CLOSE path.
     app.openPowerMenu(); app.powerMenuKey(VK_ESCAPE, false);
     if (app.powerMenuOpen()) return 404;
-    app.openPowerMenu(); app.power_menu_ = 2; app.powerMenuAccept();
+    app.openPowerMenu(); app.power_menu_ = 3; app.powerMenuAccept();
     if (!PeekMessageW(&close, window, WM_CLOSE, WM_CLOSE, PM_REMOVE) || requested.size() != 2) return 405;
     // Home/Guide: a short press from Settings returns to the home row with the quick bar.
     app.openSettings();

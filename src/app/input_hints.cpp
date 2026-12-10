@@ -113,6 +113,24 @@ void Launcher::inputHints(ViewContext& context) const {
         add(HintButton::back, tr(L"Wstecz"));
         return;
     }
+    if (friends_open_ && !friends_list_ && !plugin_drawer_active_) {
+        namespace board = friends_layout::dashboard;
+        if (dashboardEditing()) { // Organizing: A resizes (held: moves), X / Delete hides or brings back.
+            const auto layout = dashboardLayout();
+            const auto* item = layout.find(dashboard_tile_);
+            if (item) {
+                add(HintButton::accept, item->hidden ? tr(L"Przywróć") : tr(L"Rozmiar"));
+                hints.push_back({HintButton::search, item->hidden ? tr(L"Przywróć") : tr(L"Ukryj"), L"Del"});
+            } else add(HintButton::accept, tr(L"Gotowe"));
+            add(HintButton::back, tr(L"Gotowe"));
+            return;
+        }
+        add(HintButton::accept, tr(L"Wybierz"));
+        if (dashboard_tile_ == static_cast<int>(board::Tile::media) && media_.active && media_.can_next)
+            hints.push_back({HintButton::search, tr(L"Następny"), L"Del"});
+        add(HintButton::back, tr(L"Zamknij"));
+        return;
+    }
     if (friends_open_ || menu_open_ || category_menu_open_) { selectAndClose(); return; }
     if (libraryControls() && library_controls_.open()) {
         const bool views = library_controls_.panel == library_ui::Panel::views;

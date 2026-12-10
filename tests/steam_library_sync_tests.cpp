@@ -103,5 +103,24 @@ int main() {
         const std::string create = R"({"ok":true,"account":"11","collections":[],"hidden":[],"privateApps":[],"ack":[],"unavailable":[0],"error":""})";
         if (parseResult(11, {{Kind::create, "user-collections.uc-launchme-0123456789abcdef", 0, false, L"X"}}, create).snapshot) return 29;
     }
+    {
+        // Steam private-app toggle: queued in steam_private_pending, serialized as "private", acknowledged or dropped if unavailable.
+        LibraryState priv;
+        priv.steam_private_pending["steam-user:11/steam:570"] = true;
+        auto outbox = pending(priv, 11);
+        if (outbox.size() != 1 || outbox[0].kind != Kind::private_app || outbox[0].app != 570 || !outbox[0].value) return 30;
+        const auto expr = requestExpression(11, outbox);
+        if (expr.find("\"kind\":\"private\"") == expr.npos || expr.find("\"app\":570") == expr.npos) return 31;
+        const std::string ok_reply = R"({"ok":true,"account":"11","collections":[],"hidden":[],"privateApps":[570],"ack":[0],"error":""})";
+        const auto parsed = parseResult(11, outbox, ok_reply);
+        if (!parsed.snapshot || !parsed.snapshot->private_apps.contains(570) || parsed.applied.size() != 1) return 32;
+        if (!acknowledge(priv, 11, parsed.applied[0]) || !pending(priv, 11).empty()) return 33;
+        priv.steam_private_pending["steam-user:11/steam:999999"] = true;
+        outbox = pending(priv, 11);
+        const std::string unavail = R"({"ok":true,"account":"11","collections":[],"hidden":[],"privateApps":[],"ack":[],"unavailable":[0],"error":""})";
+        const auto parsed2 = parseResult(11, outbox, unavail);
+        if (!parsed2.snapshot || parsed2.unavailable.size() != 1) return 34;
+        if (!keepLocal(priv, 11, parsed2.unavailable[0]) || !pending(priv, 11).empty()) return 35;
+    }
     std::cout << "Steam outbox scoping, acknowledgements, snapshots and escaping passed\n";
 }

@@ -226,6 +226,7 @@ void Launcher::openPowerMenu() {
     power_items_ = power_menu::items(power_actions_());
     if (gameOverlayOpen()) std::erase(power_items_, power_menu::Item::tv_mode); // Over a game: the window stays as it is.
     if (gameOverlayOpen() || settingsOpen()) std::erase(power_items_, power_menu::Item::settings);
+    if (gameOverlayOpen() || desktop_mode_ || theme_.open) std::erase(power_items_, power_menu::Item::customize);
     power_menu_ = 0;
     power_confirm_.reset();
     audio_.context();
@@ -263,6 +264,7 @@ void Launcher::powerMenuAccept() {
     closePowerMenu();
     if (item == power_menu::Item::cancel) return;
     if (item == power_menu::Item::settings) { openSettings(); return; }
+    if (item == power_menu::Item::customize) { themeStudio(true); return; }
     // Same path as the window's close button: suspended games still ask first.
     if (item == power_menu::Item::exit) { quit_requested_ = true; PostMessageW(hwnd_, WM_CLOSE, 0, 0); return; }
     if (item == power_menu::Item::tv_mode) { setDesktopMode(!desktop_mode_); return; }
@@ -447,8 +449,10 @@ void Launcher::controllerInput(const PadReading& state) {
             else if (pressed(XINPUT_GAMEPAD_B)) overlayKey(VK_ESCAPE);
         } else {
             if (widget_release) dashboardPress(2, false, now);
+            if (friends_open_) dashboardStick(state.ry, now); // The right stick scrolls the widgets.
             if (pressed(XINPUT_GAMEPAD_A) && !dashboardPress(2, true, now)) overlayKey(VK_RETURN);
             else if (pressed(XINPUT_GAMEPAD_B)) overlayKey(VK_ESCAPE);
+            else if (pressed(XINPUT_GAMEPAD_X) && dashboardSecondary()) invalidateGameOverlay();
         }
         controller_direction_ = direction; controller_buttons_ = buttons;
         return;
@@ -625,13 +629,14 @@ void Launcher::controllerInput(const PadReading& state) {
     if (cropOpen()) {
         if (shoulder) cropTab(shoulder);
         if (pressed(XINPUT_GAMEPAD_X)) cropReset();
-    } else if (pressed(XINPUT_GAMEPAD_X)) { noteUserInput(); if (recentSearchFocused()) askForgetSearch(); else if (!settingsResetFocused()) openKeyboard(); } // Settings: a row's own value back to the default.
+    } else if (pressed(XINPUT_GAMEPAD_X)) { noteUserInput(); if (dashboardSecondary()) {} else if (recentSearchFocused()) askForgetSearch(); else if (!settingsResetFocused()) openKeyboard(); } // Settings: a row's own value back to the default.
     if (shoulder && settingsOpen() && !settings_state_.editing) { noteUserInput(); settingsShoulder(shoulder); }
     if (shoulder && artworkOpen()) artworkPage(shoulder);
     if (shoulder && devicesOpen()) deviceColumn(shoulder);
     if (shoulder && storeTabsShown() && !pluginPageTyping()) { noteUserInput(); switchStoreTab(shoulder); }
     if (shoulder && libraryTabsShown() && !menu_open_) { noteUserInput(); switchLibraryTab(shoulder); } // Kinowy / Przegląd categories.
     if (shoulder && home_shoulders) { noteUserInput(); homePage(shoulder); } // Metro pages, PSfive tabs, the other layouts' categories.
+    if (friends_open_) dashboardStick(state.ry, now); // The right stick scrolls widgets that do not fit.
     int direction = 0;
     if (buttons & XINPUT_GAMEPAD_DPAD_LEFT || (!shoulders_page && (buttons & XINPUT_GAMEPAD_LEFT_SHOULDER)) || state.x < -16000) direction = -1;
     if (buttons & XINPUT_GAMEPAD_DPAD_RIGHT || (!shoulders_page && (buttons & XINPUT_GAMEPAD_RIGHT_SHOULDER)) || state.x > 16000) direction = 1;

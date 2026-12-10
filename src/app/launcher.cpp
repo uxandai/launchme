@@ -632,6 +632,9 @@ void Launcher::tick() {
     if (snitch_profile_progress_ < 0.002f) snitch_profile_progress_ = 0;
     if (desktop_mode_ && !gameOverlayOpen()) friends_progress_ = friends_open_ ? 1.0f : 0.0f;
     else friends_progress_ += ((friends_open_ ? 1.0f : 0.0f) - friends_progress_) * ease(dt, 7.0f);
+    notifications_progress_ += ((notification_center_.open ? 1.0f : 0.0f) - notifications_progress_) * ease(dt, 9.0f);
+    if (!notification_center_.open && notifications_progress_ < 0.003f) notifications_progress_ = 0;
+    if (notification_center_.open && notifications_progress_ > 0.997f) notifications_progress_ = 1;
     category_menu_progress_ += ((category_menu_open_ ? 1.0f : 0.0f) - category_menu_progress_) * ease(dt, psfiveActive() ? 14.0f : 7.0f);
     const bool library_panels = libraryControls();
     const bool filters_open = library_panels && library_controls_.panel == library_ui::Panel::filters;
@@ -676,9 +679,10 @@ void Launcher::tick() {
     tickGameIndex();
     tickUpdates();
     bool needs_paint = scanning_ || startup_hold || detail_ < 1.0f || screen_transitioning || wallpaper_moving || glance_motion || screenshots_motion || companion_motion || tarot_motion || profile_motion || case_motion ||
-                       dashboardEditing() ||
+                       dashboardEditing() || (friends_open_ && !friends_list_ && media_.playing) ||
                        launch_progress_ > 0.003f || pending_launch_ || launchAnimationMoving(now) ||
                         (friends_progress_ > 0.003f && friends_progress_ < 0.997f) ||
+                       (notifications_progress_ > 0.003f && notifications_progress_ < 0.997f) ||
                        (category_menu_progress_ > 0.003f && category_menu_progress_ < 0.997f) ||
                        (category_menu_open_ && !psfiveActive() && std::abs(category_highlight_y_ -
                             (category_menu::top(view.height, category_titles_.size()) +

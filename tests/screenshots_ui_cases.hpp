@@ -106,7 +106,8 @@ int LauncherUiTest::screenshots(HWND window) {
     if (!screenshots::saveCapturedBytes(temp_dir, {gameKey(g2), g2.app_id, 0, g2.name, g2.source}, png2, L".png", 1280, 720, 1740000000ULL)) return 8802;
     if (!screenshots::saveCapturedBytes(temp_dir, {gameKey(g1), g1.app_id, 0, g1.name, g1.source}, png1, L".png", 1280, 720, 1740003600ULL)) return 8803;
 
-    // 1. ThemeStudio (Dostosuj wygląd → Układ): tile (default off) and bottom bar (default on) right under Kafel „Dodaj grę”.
+    // 1. ThemeStudio (Dostosuj wygląd → Układ): tile (default off) right under Kafel „Dodaj grę”, the bottom bar's
+    // Zrzuty ekranu (default on) among the Pasek dolny switches, after Sklepy and Pobierania.
     app.openSettings();
     app.themeStudio(true);
     const auto findThemeOpt = [&](settings_ui::Id id) {
@@ -117,7 +118,8 @@ int LauncherUiTest::screenshots(HWND window) {
     const int add_idx = findThemeOpt(settings_ui::Id::add_game_tile);
     const int tile_idx = findThemeOpt(settings_ui::Id::screenshots_tile);
     const int bar_opt_idx = findThemeOpt(settings_ui::Id::screenshots_bar);
-    if (add_idx < 0 || tile_idx != add_idx + 1 || bar_opt_idx != tile_idx + 1) return 8830;
+    if (add_idx < 0 || tile_idx != add_idx + 1 || findThemeOpt(settings_ui::Id::quick_bar_store) != tile_idx + 1 ||
+        bar_opt_idx != tile_idx + 3) return 8830;
     if (app.theme_.options[static_cast<size_t>(tile_idx)].on || !app.theme_.options[static_cast<size_t>(bar_opt_idx)].on) return 8831;
     // Flip Kafel „Zrzuty ekranu” on, capture TV home tile PNG, and verify activating the tile opens the gallery.
     app.themeToggle(tile_idx);

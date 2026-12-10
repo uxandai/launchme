@@ -14,6 +14,7 @@ std::vector<Change> candidates(const LibraryState& state, uint64_t account);
 }
 std::string unsyncedKey(uint64_t account, const Change& c) {
     if (c.kind == Kind::hidden) return std::to_string(account) + ":hidden:" + std::to_string(c.app);
+    if (c.kind == Kind::private_app) return std::to_string(account) + ":private:" + std::to_string(c.app);
     if (c.kind == Kind::member) return std::to_string(account) + ':' + c.collection + ':' + std::to_string(c.app);
     return {};
 }
@@ -28,7 +29,7 @@ std::vector<Change> pending(const LibraryState& state, uint64_t account) {
 bool keepLocal(LibraryState& state, uint64_t account, const Change& c) {
     const auto key = unsyncedKey(account, c);
     if (key.empty()) return false;
-    if (c.kind == Kind::hidden && !c.value) {
+    if ((c.kind == Kind::hidden && !c.value) || c.kind == Kind::private_app) {
         const bool erased = state.steam_unsynced.erase(key) != 0;
         return acknowledge(state, account, c) || erased;
     }
@@ -83,6 +84,8 @@ std::vector<Change> candidates(const LibraryState& state, uint64_t account) {
     for (const auto& [key, value] : state.steam_hidden_pending) if (key.starts_with(hidden_prefix))
         if (const auto app = appId(std::string_view(key).substr(hidden_prefix.size()))) hidden[app] = value;
     for (const auto& [app, value] : hidden) out.push_back({Kind::hidden, {}, app, value});
+    for (const auto& [key, value] : state.steam_private_pending) if (key.starts_with(hidden_prefix))
+        if (const auto app = appId(std::string_view(key).substr(hidden_prefix.size()))) out.push_back({Kind::private_app, {}, app, value});
     return out;
 }
 }
@@ -103,6 +106,12 @@ bool acknowledge(LibraryState& state, uint64_t account, const Change& c) {
         if (found != group->second.end() && found->second == c.value) {
             group->second.erase(found); if (group->second.empty()) state.collections.members.erase(group); return true;
         }
+    } else if (c.kind == Kind::private_app) {
+        const auto key = "steam-user:" + std::to_string(account) + "/steam:" + std::to_string(c.app);
+        const auto found = state.steam_private_pending.find(key);
+        if (found == state.steam_private_pending.end() || found->second != c.value) return false; // A newer edit wins.
+        state.steam_private_pending.erase(found);
+        return true;
     } else {
         const auto key = "steam-user:" + std::to_string(account) + "/steam:" + std::to_string(c.app);
         const auto found = state.steam_hidden_pending.find(key);

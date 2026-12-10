@@ -119,6 +119,8 @@ enum class Target { custom, drm_free, steam, other };
 // The poster beside the fields: nothing to look for (no name), being looked for, shown, none found.
 enum class Poster { none, loading, shown, missing };
 
+inline int field(Item item);
+
 struct State {
     bool open = false;
     std::string id; // Empty while adding a game.
@@ -129,6 +131,8 @@ struct State {
     Item focus = Item::name;
     size_t caret = 0;            // In the focused text field.
     bool selected = false;       // Ctrl+A: the next edit replaces the whole field.
+    bool field_editing = false;  // TV mode: Enter enters edit mode (solid thick border, caret, typing); arrows navigate otherwise.
+    bool fieldEditable() const { const int index = custom_game_ui::field(focus); return index >= 0 && index != platform_field; }
     bool confirm_remove = false; // "Usuń z biblioteki" pressed once; the second press removes.
     std::wstring error;
     // A user-added game: the ID a new game is saved under (so Zidentyfikuj grę can key it before

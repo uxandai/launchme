@@ -189,6 +189,20 @@ std::vector<settings_ui::Row> Launcher::gameModsSettingsRows() const {
         }
         row.value = row.choices[static_cast<size_t>(row.choice)].label;
         rows.push_back(std::move(row));
+        if (mod == game_mods::Mod::reshade) {
+            Row key{Id::reshade_key, Control::choice, tr(L"ReShade · klawisz menu"),
+                    tr(L"Klawisz otwierający menu ReShade w grze (zapisywany w ReShade.ini przy instalacji lub aktualizacji)."), {}};
+            const auto current = game_mods::reshadeKey(settings_.reshade_key);
+            int k = 0;
+            for (const auto& item : game_mods::reshadeKeys()) {
+                if (item.id == current.id) key.choice = k;
+                key.choices.push_back({item.label});
+                key.choices.back().key = text_encoding::wide(item.id);
+                ++k;
+            }
+            key.value = key.choices[static_cast<size_t>(key.choice)].label;
+            rows.push_back(std::move(key));
+        }
     }
     Row cache{Id::mod_cache, Control::action, tr(L"Pobrane mody"),
               tr(L"Wydania pobrane do instalacji (model DLSS 5 ma ponad 250 MB). Mody zainstalowane w grach zostają."), tr(L"Wyczyść")};
@@ -207,6 +221,14 @@ bool Launcher::gameModsSettingsToggle(const settings_ui::Row& row) {
 }
 
 bool Launcher::gameModsSettingsChoose(const settings_ui::Row& row) {
+    if (row.id == settings_ui::Id::reshade_key) {
+        const auto keys = game_mods::reshadeKeys();
+        if (settings_state_.choice >= 0 && settings_state_.choice < static_cast<int>(keys.size()))
+            settings_.reshade_key = std::string(keys[static_cast<size_t>(settings_state_.choice)].id);
+        settings_state_.editing = false;
+        settingsChanged();
+        return true;
+    }
     if (row.id != settings_ui::Id::mod_method) return false;
     const auto mod = game_mods::fromSlug(row.key);
     const auto list = mod ? game_mods::methods(*mod) : std::span<const game_mods::Method>{};

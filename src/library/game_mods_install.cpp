@@ -134,6 +134,7 @@ struct Job {
 
     bool reshade(std::string method);
     bool reshadeShaders(RecordEntry& own);
+    void reshadePresets(RecordEntry& own);
     bool renodx(const std::string& method);
     bool optiscaler(const std::string& method);
     bool dlss(const std::string& method);
@@ -143,9 +144,77 @@ struct Job {
     bool removeAnr();
 };
 
+constexpr ReshadeKey reshade_keys[] = {
+    {"home", L"Home", "36,0,0,0"},
+    {"insert", L"Insert", "45,0,0,0"},
+    {"shift_f2", L"Shift+F2", "113,0,1,0"},
+    {"f12", L"F12", "123,0,0,0"},
+    {"end", L"End", "35,0,0,0"},
+};
+
 constexpr std::string_view default_reshade_ini =
     "[GENERAL]\r\nEffectSearchPaths=.\\reshade-shaders\\Shaders\\**\r\nTextureSearchPaths=.\\reshade-shaders\\Textures\\**\r\n"
-    "PresetPath=.\\ReShadePreset.ini\r\n";
+    "PresetPath=.\\reshade-presets\\Default.ini\r\n";
+
+struct ReshadePreset {
+    const wchar_t* file;
+    std::string_view content;
+};
+
+constexpr ReshadePreset default_reshade_presets[] = {
+    {L"Default.ini",
+     "PreprocessorDefinitions=\r\nTechniques=\r\nTechniqueSorting=\r\n"},
+    {L"Color Correction.ini",
+     "PreprocessorDefinitions=\r\n"
+     "Techniques=LiftGammaGain@LiftGammaGain.fx,prod80_04_ColorBalance@PD80_04_Color_Balance.fx,"
+     "prod80_04_ContrastBrightnessSaturation@PD80_04_Contrast_Brightness_Saturation.fx,Vibrance@Vibrance.fx\r\n"
+     "TechniqueSorting=LiftGammaGain@LiftGammaGain.fx,prod80_04_ColorBalance@PD80_04_Color_Balance.fx,"
+     "prod80_04_ContrastBrightnessSaturation@PD80_04_Contrast_Brightness_Saturation.fx,Vibrance@Vibrance.fx\r\n\r\n"
+     "[LiftGammaGain.fx]\r\n"
+     "RGB_Lift=1.000000,1.000000,1.000000\r\n"
+     "RGB_Gamma=1.000000,1.000000,1.000000\r\n"
+     "RGB_Gain=1.000000,1.000000,1.000000\r\n\r\n"
+     "[PD80_04_Contrast_Brightness_Saturation.fx]\r\n"
+     "contrast=0.060000\r\n"
+     "brightness=0.000000\r\n"
+     "saturation=0.050000\r\n"
+     "vibrance=0.080000\r\n\r\n"
+     "[Vibrance.fx]\r\n"
+     "Vibrance=0.120000\r\n"
+     "VibranceRGBBalance=1.000000,1.000000,1.000000\r\n"},
+    {L"Vivid & Crisp.ini",
+     "PreprocessorDefinitions=\r\n"
+     "Techniques=Vibrance@Vibrance.fx,Curves@Curves.fx,ContrastAdaptiveSharpen@CAS.fx\r\n"
+     "TechniqueSorting=Vibrance@Vibrance.fx,Curves@Curves.fx,ContrastAdaptiveSharpen@CAS.fx\r\n\r\n"
+     "[Vibrance.fx]\r\n"
+     "Vibrance=0.220000\r\n"
+     "VibranceRGBBalance=1.000000,1.000000,1.000000\r\n\r\n"
+     "[Curves.fx]\r\n"
+     "Contrast=0.160000\r\n"
+     "Formula=4\r\n"
+     "Mode=0\r\n\r\n"
+     "[CAS.fx]\r\n"
+     "Contrast=0.000000\r\n"
+     "Sharpening=0.550000\r\n"},
+    {L"Warm Cinema.ini",
+     "PreprocessorDefinitions=\r\n"
+     "Techniques=prod80_04_ColorTemperature@PD80_04_Color_Temperature.fx,Curves@Curves.fx,Vignette@Vignette.fx\r\n"
+     "TechniqueSorting=prod80_04_ColorTemperature@PD80_04_Color_Temperature.fx,Curves@Curves.fx,Vignette@Vignette.fx\r\n\r\n"
+     "[PD80_04_Color_Temperature.fx]\r\n"
+     "Kelvin=5800\r\n"
+     "LumPreservation=0.800000\r\n"
+     "kMix=0.350000\r\n\r\n"
+     "[Curves.fx]\r\n"
+     "Contrast=0.180000\r\n"
+     "Formula=4\r\n"
+     "Mode=0\r\n\r\n"
+     "[Vignette.fx]\r\n"
+     "Type=0\r\n"
+     "Ratio=1.000000\r\n"
+     "Radius=1.150000\r\n"
+     "Amount=-0.280000\r\n"
+     "Slope=2\r\n"},
+};
 
 bool Job::reshade(std::string method) {
     const auto page = text(std::wstring(sources::reshade_page));
@@ -177,38 +246,108 @@ bool Job::reshade(std::string method) {
     if (!placeBytes(*dll, folder() / slot, own)) return fail(tr(L"Nie udało się zapisać ReShade w folderze gry (czy gra działa?)."));
     // Launchme's file first in the entry: the method's slot.
     std::stable_partition(own.files.begin(), own.files.end(), [&](const PlacedFile& placed) { return placed.path == folder() / slot; });
-    if (!file_io::isFile(folder() / L"ReShade.ini")) placeBytes(default_reshade_ini, folder() / L"ReShade.ini", own);
+    const auto key = reshadeKey(request.reshade_key);
+    const auto ini_path = folder() / L"ReShade.ini";
+    if (!file_io::isFile(ini_path)) {
+        const auto ini = std::string(default_reshade_ini) + "\r\n[INPUT]\r\nKeyOverlay=" + std::string(key.ini) + "\r\n";
+        placeBytes(ini, ini_path, own);
+    } else {
+        const auto existing = file_io::readText(ini_path, 4 * 1024 * 1024);
+        if (iniValue(existing, "INPUT", "KeyOverlay") != key.ini)
+            atomic_file::write(ini_path, setIniValue(existing, "INPUT", "KeyOverlay", key.ini));
+    }
     reshadeShaders(own);
+    reshadePresets(own);
     own.version = setup.version;
     own.method = beside_opti ? std::string(methodOr(Mod::reshade, method)) : utf8(slot);
     if (beside_opti) loadReshade(true);
     return save();
 }
 
-// The standard shaders (crosire's slim set) in reshade-shaders\, when the game has none: the folder is
-// then ReShade's and goes with it.
+// Standard shaders (crosire's slim set), everyday SweetFX color/sharpen/vignette shaders, and
+// 5 core prod80 RGB/color-correction shaders (without the 19 MB LUT/clutter extras).
 bool Job::reshadeShaders(RecordEntry& own) {
     const auto target = folder() / L"reshade-shaders";
     std::error_code ec;
-    if (fs::exists(target, ec)) return true;
-    const auto archive = cache("reshade/shaders-slim.zip");
-    if (!file(std::wstring(sources::reshade_shaders), archive, tr(L"shadery ReShade"))) { error.clear(); return false; } // ReShade works without them.
-    zip_archive::Reader zip;
-    if (!zip.open(archive)) return false;
+    const bool existed = fs::exists(target, ec);
+    const auto filenameOf = [](std::string_view path) {
+        const auto pos = path.rfind('/');
+        return pos == std::string_view::npos ? path : path.substr(pos + 1);
+    };
+    const auto keepSweetFx = [&](std::string_view inner) {
+        const auto name = filenameOf(inner);
+        for (const std::string_view skip : {"Template.fx", "ASCII.fx", "Border.fx", "CRT.fx", "Cartoon.fx", "Compare.fx", "Layer.fx", "Nostalgia.fx"})
+            if (name == skip) return false;
+        return true;
+    };
+    const auto keepProd80 = [&](std::string_view inner) {
+        const auto name = filenameOf(inner);
+        if (name.ends_with(".fxh")) return true;
+        for (const std::string_view keep : {
+                "PD80_04_Color_Balance.fx",
+                "PD80_04_Contrast_Brightness_Saturation.fx",
+                "PD80_04_Color_Temperature.fx",
+                "PD80_03_Shadows_Midtones_Highlights.fx",
+                "PD80_04_Selective_Color_v2.fx",
+                "pd80_bluenoise.png",
+                "pd80_bluenoise_rgba.png",
+                "pd80_gaussnoise.png"})
+            if (name == keep) return true;
+        return false;
+    };
+    struct Pack {
+        std::wstring_view url;
+        std::string cache_name;
+        std::wstring label;
+        fs::path marker;
+        std::string subdir; // Optional subfolder under Shaders/ and Textures/.
+        std::function<bool(std::string_view)> accept;
+    };
+    const Pack packs[] = {
+        {sources::reshade_shaders, "reshade/shaders-slim.zip", tr(L"shadery ReShade"), target / L"Shaders" / L"ReShade.fxh", "", {}},
+        {sources::reshade_sweetfx, "reshade/shaders-sweetfx.zip", L"SweetFX", target / L"Shaders" / L"SweetFX", "", keepSweetFx},
+        {sources::reshade_prod80, "reshade/shaders-prod80.zip", L"prod80", target / L"Shaders" / L"prod80", "prod80/", keepProd80},
+    };
     bool any = false;
-    const auto& entries = zip.entries();
-    for (size_t i = 0; i < entries.size(); ++i) {
-        const auto& item = entries[i];
-        if (item.folder || !zip_archive::safeName(item.name)) continue;
-        // reshade-shaders-slim/Shaders/... and .../Textures/...
-        const auto slash = item.name.find('/');
-        if (slash == std::string::npos) continue;
-        const auto inner = item.name.substr(slash + 1);
-        if (!inner.starts_with("Shaders/") && !inner.starts_with("Textures/")) continue;
-        if (zip.extract(static_cast<int>(i), target / fs::path(wide(inner)))) any = true;
+    for (const auto& pack : packs) {
+        if (fs::exists(pack.marker, ec)) { any = true; continue; }
+        const auto archive = cache(pack.cache_name);
+        if (!file(std::wstring(pack.url), archive, pack.label)) { error.clear(); continue; } // ReShade works without optional packs.
+        zip_archive::Reader zip;
+        if (!zip.open(archive)) continue;
+        const auto& entries = zip.entries();
+        for (size_t i = 0; i < entries.size(); ++i) {
+            const auto& item = entries[i];
+            if (item.folder || !zip_archive::safeName(item.name)) continue;
+            const auto slash = item.name.find('/');
+            if (slash == std::string::npos) continue;
+            const auto inner = item.name.substr(slash + 1);
+            std::string dest;
+            if (inner.starts_with("Shaders/")) dest = "Shaders/" + pack.subdir + inner.substr(8);
+            else if (inner.starts_with("Textures/")) dest = "Textures/" + pack.subdir + inner.substr(9);
+            else continue;
+            if (pack.accept && !pack.accept(inner)) continue;
+            if (zip.extract(static_cast<int>(i), target / fs::path(wide(dest)))) any = true;
+        }
     }
-    if (any) own.folders.push_back(target);
+    if (any && !existed) own.folders.push_back(target);
     return any;
+}
+
+// Ready-to-use color correction & sharpening presets in reshade-presets\: existing files are kept untouched.
+void Job::reshadePresets(RecordEntry& own) {
+    const auto dir = folder() / L"reshade-presets";
+    std::error_code ec;
+    const bool existed = fs::exists(dir, ec);
+    fs::create_directories(dir, ec);
+    if (ec) return;
+    bool wrote = false;
+    for (const auto& preset : default_reshade_presets) {
+        const auto path = dir / preset.file;
+        if (file_io::isFile(path)) continue;
+        if (atomic_file::write(path, preset.content)) wrote = true;
+    }
+    if (wrote && !existed) own.folders.push_back(dir);
 }
 
 bool Job::renodx(const std::string& method) {
@@ -573,9 +712,15 @@ Outcome apply(const Request& request, const fs::path& data, const Services& serv
         if (request.mod == Mod::renodx || request.mod == Mod::dlss5) outcome.message += tr(L" Wyłącz Auto HDR i RTX HDR dla tej gry.");
         if (request.mod == Mod::optiscaler || (request.mod == Mod::anr && job.record.find(Mod::anr) && job.record.find(Mod::anr)->method == "full"))
             outcome.message += tr(L" Menu OptiScalera: klawisz Insert.");
-        if (request.mod == Mod::reshade) outcome.message += tr(L" Menu ReShade: klawisz Home.");
+        if (request.mod == Mod::reshade) outcome.message += std::wstring(tr(L" Menu ReShade: klawisz ")) + reshadeKey(request.reshade_key).label + L".";
     }
     return outcome;
+}
+
+std::span<const ReshadeKey> reshadeKeys() { return reshade_keys; }
+ReshadeKey reshadeKey(std::string_view id) {
+    for (const auto& key : reshade_keys) if (key.id == id) return key;
+    return reshade_keys[0];
 }
 } // namespace game_mods
 

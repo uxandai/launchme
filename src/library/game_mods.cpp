@@ -78,7 +78,7 @@ void findDlss(const fs::path& root, State& state) {
     for (; !ec && it != end && seen < 60000; it.increment(ec), ++seen) {
         const auto name = lowerName(it->path());
         if (it->is_directory(ec)) {
-            if (it.depth() >= 6 || name == L"optiscaler" || name == L"apex neural rendering fg" || name == L"reshade-shaders" || name == L"__overlay")
+            if (it.depth() >= 6 || name == L"optiscaler" || name == L"apex neural rendering fg" || name == L"reshade-shaders" || name == L"reshade-presets" || name == L"__overlay")
                 it.disable_recursion_pending();
             continue;
         }
@@ -382,7 +382,7 @@ fs::path mainExecutable(const fs::path& root, int depth) {
         if (it->is_directory(ec)) {
             const auto name = lowerName(it->path());
             if (it.depth() >= depth - 1 || name == L"engine" || name == L"redist" || name == L"_commonredist" || name == L"directx" ||
-                name == L"easyanticheat" || name == L"battleye" || name == L"optiscaler" || name == L"reshade-shaders")
+                name == L"easyanticheat" || name == L"battleye" || name == L"optiscaler" || name == L"reshade-shaders" || name == L"reshade-presets")
                 it.disable_recursion_pending();
             continue;
         }

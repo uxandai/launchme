@@ -50,6 +50,18 @@ bool Launcher::hiddenInSteam(const Game& game) const {
     return game.source == GameSource::steam && steam_sync_snapshot_ && steam_sync_snapshot_->account == account_ &&
         steam_sync_snapshot_->hidden.contains(game.app_id);
 }
+bool Launcher::privateInSteam(const Game& game) const {
+    if (game.source != GameSource::steam || !game.app_id || steamShortcutId(game.app_id)) return false;
+    if (const auto pending = library_state_.steam_private_pending.find(hiddenKey(game)); pending != library_state_.steam_private_pending.end())
+        return pending->second;
+    if (steam_sync_snapshot_ && steam_sync_snapshot_->account == account_)
+        return steam_sync_snapshot_->private_apps.contains(game.app_id);
+    return excluded_ids_.contains(game.app_id) && !hiddenInSteam(game) && game.visibility == GameVisibility::private_game;
+}
+bool Launcher::canToggleSteamPrivate(const Game& game) const {
+    return game.source == GameSource::steam && isGame(game) && game.kind != GameKind::catalog && game.kind != GameKind::nonsteam &&
+        game.app_id != 0 && !steamShortcutId(game.app_id) && account_ != 0 && !(aurelia_active_ && aurelia_library_source_);
+}
 std::wstring Launcher::steamSyncStatus() const {
     if (!steam_sync_error_.empty()) {
         if (steam_sync_error_ == "unavailable") {

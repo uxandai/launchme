@@ -49,6 +49,7 @@ int LauncherUiTest::manualGames(HWND window) {
     const auto key = "custom:" + id;
     // Typed: nothing is looked up while the name changes, then once it rests (500 ms).
     app.customEditorFocus(Item::name);
+    app.customEditorKey(VK_RETURN, false);
     for (const wchar_t ch : std::wstring(L"FL_2025")) app.onCharacter(ch);
     app.pollCustomEditorPoster();
     if (!asked.empty() || editor.poster != ui::Poster::loading) return 9502;
@@ -107,6 +108,7 @@ int LauncherUiTest::manualGames(HWND window) {
     app.openCustomEditor("");
     const auto ghost = "custom:" + editor.pending_id;
     app.customEditorFocus(Item::name);
+    app.customEditorKey(VK_RETURN, false);
     for (const wchar_t ch : std::wstring(L"Ghost game")) app.onCharacter(ch);
     app.customEditorFocus(Item::identify); app.customEditorAccept();
     if (!app.identifyOpen()) return 9523;

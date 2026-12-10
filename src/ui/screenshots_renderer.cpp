@@ -74,10 +74,21 @@ void Renderer::drawScreenshotGlyph(float cx, float cy, float size, D2D1_COLOR_F 
     target_->DrawLine(D2D1::Point2F(peak2_x, peak2_y), D2D1::Point2F(right_x, base_y), solid_.Get(), stroke, rs);
 }
 
+namespace {
+// Screenshots are not cover art: their thumbnails scroll and pop every frame, and running the cover
+// upscaler on each of them stalled the scroll (and, sharing its effect slots, cropped them wrongly).
+struct NoCoverUpscale {
+    bool& flag; bool previous;
+    explicit NoCoverUpscale(bool& f) : flag(f), previous(f) { flag = true; }
+    ~NoCoverUpscale() { flag = previous; }
+};
+}
+
 void Renderer::drawScreenshots() {
     drawBackground();
     const auto* state = context_->screenshots;
     if (!state) return;
+    const NoCoverUpscale plain(cover_upscale_off_);
 
     const float alpha = smoothFade(context_->screen_transition);
     if (alpha < 0.004f) return;
@@ -559,6 +570,7 @@ void Renderer::drawScreenshots() {
 // ---- Desktop docked page -------------------------------------------------------------------------
 
 void Renderer::drawDesktopScreenshots() {
+    const NoCoverUpscale plain(cover_upscale_off_);
     const auto& view = *context_->desktop_sheet;
     desktop_hotspots_.clear();
     const auto sheet = artworkSheet(viewport_.width, viewport_.height, sheetDock());

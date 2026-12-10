@@ -241,6 +241,10 @@ void Launcher::toggleGameOverlay(bool widgets_first) {
     if (overlay_backend_.foreground() == hwnd_) { openGuideMenu(); return; }
     const auto snapshot = overlay_backend_.read ? overlay_backend_.read() : overlay_monitor_.snapshot();
     if (snapshot.target && overlay_backend_.foreground() == snapshot.target->window) openGameOverlay(*snapshot.target, widgets_first);
+    // No game in front and none running (it was killed, or another program took the focus while the launcher
+    // stayed on screen): Guide is the way home, as without the overlay. Before this the pad was swallowed
+    // with nothing to open, and Tryb TV looked frozen until a mouse click or Alt+Tab.
+    else if (!anyActiveSession() && !pending_launch_) bringToFront();
 }
 
 void Launcher::openOverlayDrawer() {

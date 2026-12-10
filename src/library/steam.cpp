@@ -228,7 +228,9 @@ bool steamTool(const Game& game) {
     const auto is = [&](const wchar_t* name) { return unicode_text::equalIgnoreCase(game.name, name); };
     const auto starts = [&](std::wstring_view prefix) { return unicode_text::startsWithIgnoreCase(game.name, prefix); };
     return is(L"Steamworks Common Redistributables") || is(L"framepacer") || starts(L"Steam Linux Runtime") ||
-           starts(L"Proton ") || starts(L"Ubisoft Connect");
+           starts(L"Proton ") || starts(L"Ubisoft Connect") ||
+           // Steam's own name for an app without public data (an unreleased playtest or beta licence, a removed app).
+           starts(L"ValveTestApp");
 }
 
 std::filesystem::path findSteamRoot() {

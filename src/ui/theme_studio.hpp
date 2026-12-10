@@ -77,6 +77,7 @@ struct State {
     float shown_scroll = 0;     // The scroll as drawn.
     int example = 0;            // What the preview shows: 0 the home, 1 another row, 2 the library, 3 the end of the first row.
     float scene_in = 1;         // The preview coming back from black after the home was built again.
+    float bar_shown = 0;        // A "Pasek dolny" option focused: the bottom bar rises in the preview.
     // The preview is not navigated by the user: after a few quiet seconds it shows itself off.
     float idle = 0, demo_clock = 0;
     bool demoing = false;

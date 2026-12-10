@@ -235,6 +235,9 @@ private:
     // focus_frame: draw the focused tile's own highlight (false while the gliding frame is drawn).
     void drawDashboardTile(int index, float drawer_left, bool focus_frame = true);
     void drawDashboardGlyph(int tile, float x, float y, D2D1_COLOR_F ink);
+    void drawPerformanceTile(const friends_layout::Rect& r, bool wide, bool focused);
+    void drawMediaTile(const friends_layout::Rect& r, bool wide, bool focused);
+    void drawMediaWave(float x, float center_y, float height, bool playing, float alpha);
     void drawTileAvatars(float right, float center_y);
     // Frame times (ms, oldest first) as a line in a box; the scale steps 16.7 / 33.3 / 66.7 / 100 ms, spikes past 33 ms in red.
     void drawFrameGraph(float x, float y, float width, float height, const std::vector<float>& frame_ms);

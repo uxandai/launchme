@@ -306,9 +306,13 @@ void Renderer::paint(const std::vector<GameCard>& cards, size_t selected, bool s
                 if (context.companion && (context.companion->tile || context.companion->pill)) drawCompanionTile();
             }
             foreground_result = endScreenForeground();
-            if (theme_scene) { const auto scene = endThemeScene(); if (FAILED(scene)) foreground_result = scene; }
+            if (theme_scene) {
+                // Dostosuj wygląd: the bar belongs to the home in the preview, not over the studio.
+                if (!context.snitch) drawQuickPanel();
+                const auto scene = endThemeScene(); if (FAILED(scene)) foreground_result = scene;
+            }
             drawContextMenu();
-            if (!context.snitch) drawQuickPanel(); // snitch's permanent dock belongs below overlays.
+            if (!context.snitch && !theme_scene) drawQuickPanel(); // snitch's permanent dock belongs below overlays.
             drawCategoryMenu();
             drawFriends();
             drawGogInstall();

@@ -2,7 +2,8 @@
 // Where the mods come from, read from the sources' own pages and lists (pure parsers; the downloads
 // are in game_mods_install.cpp):
 //   ReShade     https://reshade.me/ links downloads/ReShade_Setup_<version>_Addon.exe (an .exe with a ZIP
-//               appended: ReShade64.dll, ReShade32.dll); its shaders from crosire/reshade-shaders' slim branch.
+//               appended: ReShade64.dll, ReShade32.dll); its shaders from crosire/reshade-shaders (slim),
+//               CeeJayDK/SweetFX and prod80/prod80-ReShade-Repository.
 //   RenoDX      clshortfuse/renodx's snapshot release: games-index.json (games by Steam app ID and title,
 //               their add-ons renodx-<id>.addon64/.addon32 in the same release, Unreal's and Unity's generic ones).
 //   OptiScaler  optiscaler/OptiScaler's latest release on GitHub (a .7z).
@@ -19,6 +20,8 @@
 namespace game_mods::sources {
 inline constexpr std::wstring_view reshade_page = L"https://reshade.me/";
 inline constexpr std::wstring_view reshade_shaders = L"https://github.com/crosire/reshade-shaders/archive/refs/heads/slim.zip";
+inline constexpr std::wstring_view reshade_sweetfx = L"https://github.com/CeeJayDK/SweetFX/archive/refs/heads/master.zip";
+inline constexpr std::wstring_view reshade_prod80 = L"https://github.com/prod80/prod80-ReShade-Repository/archive/refs/heads/master.zip";
 inline constexpr std::wstring_view renodx_index = L"https://github.com/clshortfuse/renodx/releases/download/snapshot/games-index.json";
 inline constexpr std::wstring_view renodx_files = L"https://github.com/clshortfuse/renodx/releases/download/snapshot/";
 inline constexpr std::wstring_view optiscaler_latest = L"https://api.github.com/repos/optiscaler/OptiScaler/releases/latest";

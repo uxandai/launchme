@@ -3,6 +3,7 @@
 #include <array>
 #include <algorithm>
 #include <cmath>
+#include <cstdint>
 
 namespace quick_menu {
 // Order: Szukaj, Wszystkie gry, the plugins' pages (Sklep), Pobierania, [Zrzuty ekranu], Kontrolery, Dźwięk,
@@ -10,13 +11,36 @@ namespace quick_menu {
 // "Zamknij grę", Kontrolery, Dźwięk, Widgety, Ustawienia, Zasilanie (no search, library, store or downloads in
 // front of a game).
 enum class Action { search, library, store, controllers, audio, settings, power, dashboard, close_game, downloads, widgets, switch_game, screenshots };
-// All store plugins (the "menu" contributions) share ONE entry, always shown: its tabs switch between them.
+namespace bar_item {
+inline constexpr uint32_t store       = 1u << 0;
+inline constexpr uint32_t downloads   = 1u << 1;
+inline constexpr uint32_t screenshots = 1u << 2;
+inline constexpr uint32_t controllers = 1u << 3;
+inline constexpr uint32_t audio       = 1u << 4;
+inline constexpr uint32_t widgets     = 1u << 5;
+inline constexpr uint32_t all         = store | downloads | screenshots | controllers | audio | widgets;
+}
+// All store plugins (the "menu" contributions) share ONE entry, always shown when store is enabled.
 inline constexpr int store_slots = 1;
 inline int prefix(bool guide) { return guide ? 3 : 0; }
 inline constexpr int guide_count = 8;
-inline int count(int plugins, bool guide = false, bool screenshots = true) { return guide ? guide_count : 8 + (screenshots ? 1 : 0) + plugins; }
+inline uint32_t effectiveMask(bool screenshots, uint32_t mask) {
+    return screenshots ? mask : (mask & ~bar_item::screenshots);
+}
+inline int effectivePlugins(int plugins, uint32_t mask) { return (mask & bar_item::store) ? plugins : 0; }
+inline int count(int plugins, bool guide = false, bool screenshots = true, uint32_t mask = bar_item::all) {
+    if (guide) return guide_count;
+    const uint32_t m = effectiveMask(screenshots, mask);
+    int n = 4 + effectivePlugins(plugins, m); // search, library, settings, power + store plugins
+    if (m & bar_item::downloads) ++n;
+    if (m & bar_item::screenshots) ++n;
+    if (m & bar_item::controllers) ++n;
+    if (m & bar_item::audio) ++n;
+    if (m & bar_item::widgets) ++n;
+    return n;
+}
 inline int pluginIndex(int index, bool guide = false) { return guide ? -1 : index - 2; }
-inline Action action(int index, int plugins, bool guide = false, bool screenshots = true) {
+inline Action action(int index, int plugins, bool guide = false, bool screenshots = true, uint32_t mask = bar_item::all) {
     if (guide) {
         if (index == 0) return Action::dashboard;
         if (index == 1) return Action::switch_game;
@@ -24,27 +48,35 @@ inline Action action(int index, int plugins, bool guide = false, bool screenshot
         constexpr std::array rest{Action::controllers, Action::audio, Action::widgets, Action::settings, Action::power};
         return rest[static_cast<size_t>(std::clamp(index - prefix(guide), 0, 4))];
     }
-    if (index >= 2 && index < 2 + plugins) return Action::store; // Generic extension glyph; label comes from its manifest.
-    const int base_index = index >= 2 + plugins ? index - plugins : index;
-    if (screenshots) {
-        constexpr std::array base{Action::search, Action::library, Action::downloads, Action::screenshots, Action::controllers, Action::audio, Action::widgets, Action::settings, Action::power};
-        return base[static_cast<size_t>(std::clamp(base_index, 0, static_cast<int>(base.size()) - 1))];
-    }
-    constexpr std::array base{Action::search, Action::library, Action::downloads, Action::controllers, Action::audio, Action::widgets, Action::settings, Action::power};
-    return base[static_cast<size_t>(std::clamp(base_index, 0, static_cast<int>(base.size()) - 1))];
+    const uint32_t m = effectiveMask(screenshots, mask);
+    const int p = effectivePlugins(plugins, m);
+    if (index >= 2 && index < 2 + p) return Action::store; // Generic extension glyph; label comes from its manifest.
+    const int base_index = index >= 2 + p ? index - p : index;
+    Action list[9]{};
+    int len = 0;
+    list[len++] = Action::search;
+    list[len++] = Action::library;
+    if (m & bar_item::downloads) list[len++] = Action::downloads;
+    if (m & bar_item::screenshots) list[len++] = Action::screenshots;
+    if (m & bar_item::controllers) list[len++] = Action::controllers;
+    if (m & bar_item::audio) list[len++] = Action::audio;
+    if (m & bar_item::widgets) list[len++] = Action::widgets;
+    list[len++] = Action::settings;
+    list[len++] = Action::power;
+    return list[std::clamp(base_index, 0, len - 1)];
 }
 inline constexpr float step = 116, guide_gap = 32;
-inline float center(float width, int index, int plugins, bool guide = false, bool screenshots = true) {
-    return width * 0.5f + (index - (count(plugins, guide, screenshots) - 1) * 0.5f) * step +
+inline float center(float width, int index, int plugins, bool guide = false, bool screenshots = true, uint32_t mask = bar_item::all) {
+    return width * 0.5f + (index - (count(plugins, guide, screenshots, mask) - 1) * 0.5f) * step +
         (guide ? (index < prefix(guide) ? -guide_gap * 0.5f : guide_gap * 0.5f) : 0);
 }
 inline float centerY(float height, float progress, bool guide) {
     const float p = std::clamp(progress, 0.0f, 1.0f);
     return height - 65 + (guide ? (1 - p * p * (3 - 2 * p)) * 72 : 0);
 }
-inline int hit(float width, float height, float x, float y, int plugins, bool guide, float progress = 1, bool screenshots = true) {
+inline int hit(float width, float height, float x, float y, int plugins, bool guide, float progress = 1, bool screenshots = true, uint32_t mask = bar_item::all) {
     if (std::abs(y - centerY(height, progress, guide)) > 48) return -1;
-    for (int i = 0; i < count(plugins, guide, screenshots); ++i) if (std::abs(x - center(width, i, plugins, guide, screenshots)) < 43) return i;
+    for (int i = 0; i < count(plugins, guide, screenshots, mask); ++i) if (std::abs(x - center(width, i, plugins, guide, screenshots, mask)) < 43) return i;
     return -1;
 }
 // Przełącz grę: its list rises from the button, the game in front at the bottom (row 0), the others above it.

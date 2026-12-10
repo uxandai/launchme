@@ -19,23 +19,24 @@ int main() {
 
     // Dashboard grid: 2 columns, 2D moves stop at the edges (the profile alone in the last row), hits match the drawn tiles.
     namespace dashboard = friends_layout::dashboard;
-    if (dashboard::move(0, 1, 0) != 1 || dashboard::move(1, 1, 0) != 1 || dashboard::move(0, 0, 1) != 2 ||
-        dashboard::move(3, 0, 1) != 4 || dashboard::move(4, 1, 1) != 4 || dashboard::move(3, -1, 0) != 2 || dashboard::move(2, 0, -1) != 0 ||
-        dashboard::move(1, -1, 1) != 2 || dashboard::move(0, -1, -1) != 0) {
+    constexpr int five = 5; // The fixed grid of the first five tiles.
+    if (dashboard::move(0, 1, 0, five) != 1 || dashboard::move(1, 1, 0, five) != 1 || dashboard::move(0, 0, 1, five) != 2 ||
+        dashboard::move(3, 0, 1, five) != 4 || dashboard::move(4, 1, 1, five) != 4 || dashboard::move(3, -1, 0, five) != 2 ||
+        dashboard::move(2, 0, -1, five) != 0 || dashboard::move(1, -1, 1, five) != 2 || dashboard::move(0, -1, -1, five) != 0) {
         std::cerr << "Dashboard tile navigation is wrong\n";
         return 2;
     }
     const float left = 1600 - friends_layout::drawer_width;
-    for (int i = 0; i < dashboard::tile_count; ++i) {
+    for (int i = 0; i < five; ++i) {
         const auto tile = dashboard::tile(left, i);
-        if (dashboard::hit(left, (tile.left + tile.right) / 2, (tile.top + tile.bottom) / 2) != i ||
+        if (dashboard::hit(left, (tile.left + tile.right) / 2, (tile.top + tile.bottom) / 2, five) != i ||
             tile.left < left || tile.right > 1600 || tile.bottom > 900) {
             std::cerr << "Dashboard tile " << i << " is misplaced\n";
             return 3;
         }
     }
-    if (dashboard::hit(left, left + 5, dashboard::grid_top + 5) != -1 ||
-        dashboard::hit(left, left + 200, dashboard::grid_top - 2) != -1 ||
+    if (dashboard::hit(left, left + 5, dashboard::grid_top + 5, five) != -1 ||
+        dashboard::hit(left, left + 200, dashboard::grid_top - 2, five) != -1 ||
         !friends_layout::listBack(left).contains(left + 40, 56)) return 4;
 
     // Clock header in the UI language, at a fixed moment: Tuesday, 29 September 2026, 14:05.
@@ -78,12 +79,35 @@ int main() {
     }
     const std::vector<widgets::Preference> saved{{"plugin/widget", Size::wide}, {"cpu", Size::icon}, {"steam", Size::square}};
     const dashboard::Layout mixed{ids, saved}, disabled{{"steam", "discord", "cpu", "gpu"}, saved};
+    // The toolbar, left to right: Zasilanie, Ustawienia, Powiadomienia, Organizuj (over a game: Zasilanie, Organizuj).
+    const auto centre = [&](const dashboard::Layout& l, int source) {
+        const auto r = l.tile(source, left);
+        return l.hit(left, (r.left + r.right) / 2, (r.top + r.bottom) / 2, 0, 5000);
+    };
     if (mixed.items.front().source != 4 || disabled.items.front().source != 2 || disabled.items.front().size != Size::icon ||
-        mixed.move(4, 0, -1) != dashboard::power || mixed.move(dashboard::reorganize, 0, 1) != 4 ||
-        mixed.move(dashboard::power, 0, 1) != 4 || mixed.move(dashboard::power, 1, 0) != dashboard::reorganize ||
-        mixed.move(dashboard::reorganize, -1, 0) != dashboard::power || mixed.move(dashboard::power, -1, 0) != dashboard::power ||
+        !dashboard::toolbar(mixed.move(4, 0, -1)) || mixed.move(dashboard::reorganize, 0, 1) != 4 ||
+        mixed.move(dashboard::power, 0, 1) != 4 || mixed.move(dashboard::power, 1, 0) != dashboard::settings ||
+        mixed.move(dashboard::settings, 1, 0) != dashboard::notifications ||
+        mixed.move(dashboard::notifications, 1, 0) != dashboard::reorganize ||
+        mixed.move(dashboard::reorganize, 1, 0) != dashboard::reorganize ||
+        mixed.move(dashboard::reorganize, -1, 0) != dashboard::notifications || mixed.move(dashboard::power, -1, 0) != dashboard::power ||
         mixed.move(dashboard::power, 0, -1) != dashboard::power ||
-        mixed.hit(left, left + 390, 60, 0, 900) != dashboard::reorganize || mixed.hit(left, left + 340, 60, 0, 900) != dashboard::power ||
-        mixed.tile(dashboard::power, left).right >= mixed.tile(dashboard::reorganize, left).left || mixed.maxScroll(450) <= 0) return 13;
+        centre(mixed, dashboard::reorganize) != dashboard::reorganize || centre(mixed, dashboard::power) != dashboard::power ||
+        centre(mixed, dashboard::settings) != dashboard::settings || centre(mixed, dashboard::notifications) != dashboard::notifications ||
+        mixed.tile(dashboard::power, left).right >= mixed.tile(dashboard::settings, left).left ||
+        mixed.tile(dashboard::notifications, left).right >= mixed.tile(dashboard::reorganize, left).left || mixed.maxScroll(450) <= 0) return 13;
+    const dashboard::Layout overlay{ids, saved, false};
+    if (overlay.toolbarOrder() != std::vector<int>{dashboard::power, dashboard::reorganize} || !overlay.extras.empty() ||
+        overlay.move(dashboard::power, 1, 0) != dashboard::reorganize) return 14;
+    // Szybkie ustawienia under the widgets: down from the last widget, three rows, hit where drawn.
+    if (mixed.extras.size() != 3 || mixed.extras.front().source != dashboard::quick_installed ||
+        mixed.extras.front().box.top < mixed.items.back().box.bottom || centre(mixed, dashboard::quick_hidden) != dashboard::quick_hidden) return 15;
+    // A hidden widget: gone from the drawer, an icon under Nieaktywne while organizing (no quick rows then).
+    std::vector<widgets::Preference> off = saved;
+    off.push_back({"discord", Size::wide, true});
+    const dashboard::Layout shown{ids, off}, organizing{ids, off, true, true};
+    const auto* discord = organizing.find(1);
+    if (shown.find(1) || !discord || !discord->hidden || discord->size != Size::icon || organizing.inactive_top <= 0 ||
+        discord->box.top < organizing.inactive_top || !organizing.extras.empty() || organizing.items.back().source != 1) return 16;
     return 0;
 }

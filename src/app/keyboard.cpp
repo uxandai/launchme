@@ -26,7 +26,7 @@ void Launcher::openKeyboard() {
             if (!library_dialog_.textField()) return;
             library_dialog_.focus = -2;
         } else if (identifyOpen()) { identifyManual(); identify_state_.query_focus = true; identify_state_.back_focus = false; }
-        else if (customEditorOpen()) customEditorFocus(custom_game_ui::Item::name);
+        else if (customEditorOpen()) { customEditorFocus(custom_game_ui::Item::name); custom_editor_.field_editing = true; }
         else if (metadataOpen() && desktop_meta_.find.open) { desktop_meta_.find.focus = meta_find::item::query; desktop_meta_.find.caret = desktop_meta_.find.query.size(); } // Znajdź: the title.
         else if (metadataOpen()) { desktop_meta_.focus = 0; desktop_meta_.caret = desktop_meta_.fields[0].size(); } // Tytuł.
         else if (artworkOpen()) {
@@ -45,6 +45,7 @@ void Launcher::openKeyboard() {
         }
         if (!textFieldActive()) return;
     }
+    if (customEditorOpen() && custom_editor_.fieldEditable()) custom_editor_.field_editing = true;
     osk::open(keyboard_);
     audio_.drawer();
     InvalidateRect(hwnd_, nullptr, FALSE);
@@ -53,6 +54,7 @@ void Launcher::openKeyboard() {
 void Launcher::closeKeyboard() {
     if (!keyboard_.open) return;
     keyboard_.open = false;
+    if (customEditorOpen()) custom_editor_.field_editing = false;
     InvalidateRect(hwnd_, nullptr, FALSE);
 }
 
@@ -150,6 +152,7 @@ void Launcher::autoKeyboard() {
     if (!entered || keyboard_.open || !pad_input_) return; // pad_input_ is only set with the launcher in front.
     if (customEditorOpen() || metadataOpen() || artworkOpen() || identifyOpen() || companionOpen()) return; // Her chat: A or X on the field.
     if (libraryDialogOpen() && library_dialog_.page != library_manager_ui::Page::name) return;
+    if (customEditorOpen() && custom_editor_.fieldEditable()) custom_editor_.field_editing = true;
     osk::open(keyboard_);
     audio_.drawer();
     InvalidateRect(hwnd_, nullptr, FALSE);

@@ -241,8 +241,12 @@ int main() {
         std::error_code removed; std::filesystem::remove(file, removed);
     }
     const auto widgets = parseAppSettings("widget_layout=cpu:icon,example.plugin/widget:wide,steam:square,cpu:wide,broken:huge,=bad:icon\n");
-    if (widgets.widget_layout != std::vector<widgets::Preference>{{"cpu", widgets::Size::icon}, {"example.plugin/widget", widgets::Size::wide}, {"steam", widgets::Size::square}} ||
+    // Processor, graphics card and FPS are one widget now ("perf", the first one's size); ":off" keeps a hidden one.
+    if (widgets.widget_layout != std::vector<widgets::Preference>{{"perf", widgets::Size::icon}, {"example.plugin/widget", widgets::Size::wide}, {"steam", widgets::Size::square}} ||
         !saveAppSettings(widgets, file) || loadAppSettings(file).widget_layout != widgets.widget_layout) return 36;
+    const auto hidden_widgets = parseAppSettings("widget_layout=gpu:wide:off,fps:icon,discord:square:off,media:wide\n");
+    if (hidden_widgets.widget_layout != std::vector<widgets::Preference>{{"perf", widgets::Size::wide, true}, {"discord", widgets::Size::square, true}, {"media", widgets::Size::wide}} ||
+        !saveAppSettings(hidden_widgets, file) || loadAppSettings(file).widget_layout != hidden_widgets.widget_layout) return 236;
     const auto overlay_defaults = parseAppSettings("guide_overlay=yes\ngame_fps=on\ngame_fps_low=true\ngame_fps_corner=4\n");
     if (overlay_defaults.guide_overlay || overlay_defaults.game_fps || overlay_defaults.game_fps_low) return 33;
     // Legacy pin/corner keys are ignored. They cannot enable a separate HUD.

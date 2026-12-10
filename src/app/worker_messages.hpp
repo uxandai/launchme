@@ -17,6 +17,7 @@
 #include "../platform/audio.hpp"
 #include "../platform/game_activity.hpp"
 #include "../platform/sensors.hpp"
+#include "../platform/media_session.hpp"
 #include "../platform/steam_library_sync.hpp"
 #include "../store/ea_account.hpp"
 #include "../plugins/jobs.hpp"
@@ -235,6 +236,7 @@ struct DashboardMessage {
     uint32_t generation = 0;
     sensors::Reading sensors;
     bool discord_running = false;
+    media_session::State media;
 };
 // DRM-free folder scan (src/app/drm_free.cpp): progress, then the scanned catalog, then
 // RAWG identifications as they complete. Catalogs are merged into the current one on arrival.

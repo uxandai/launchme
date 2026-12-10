@@ -183,6 +183,7 @@ void Launcher::modsPanelAction(bool remove) {
     request.method = mods_.methods[modIndex(mod)];
     request.target = found->second.target;
     request.reshade_method = mods_.methods[modIndex(Mod::reshade)];
+    request.reshade_key = settings_.reshade_key;
     const auto& opti = mods_.methods[modIndex(Mod::optiscaler)];
     request.optiscaler_method = opti == "winmm.dll" || opti == "version.dll" ? opti : std::string("dxgi.dll");
     request.allow_anticheat = mods_.anticheat_row == row;

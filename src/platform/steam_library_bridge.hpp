@@ -1,7 +1,7 @@
 #pragma once
 
-// Steam's own collection methods perform mutations and schedule CloudConfigStore uploads.
-// No filesystem edits, injected persistent handlers, credentials, or private-game toggles.
+// Steam's own collection and privacy methods perform mutations and schedule CloudConfigStore/server updates.
+// No filesystem edits, injected persistent handlers, or credentials.
 inline constexpr char steam_library_bridge[] = R"STEAM_BRIDGE(
 async function(request) {
   const fail = error => ({ok:false,error});
@@ -35,12 +35,80 @@ async function(request) {
     const removed = Array.isArray(data.removed) && data.removed.includes(change.app);
     return change.value ? added && !removed : !added;
   };
+  const togglePrivate = async (appId, makePrivate) => {
+    const hConn = apps.m_cm?.m_hSharedConnection;
+    const sc = window.SteamClient?.SharedConnection;
+    if (!hConn || (!sc?.SendMsgAndAwaitBinaryResponse && !sc?.SendMsgAndAwaitResponse)) return 'unsupported';
+    const varint = v => { const out = []; let n = v >>> 0; while (n > 0x7f) { out.push((n & 0x7f) | 0x80); n >>>= 7; } out.push(n); return out; };
+    const target = 'AccountPrivateApps.ToggleAppPrivacy#1';
+    const hdr = [0x62, target.length, ...[...target].map(c => c.charCodeAt(0))];
+    const body = [0x08, ...varint(appId), 0x10, makePrivate ? 1 : 0];
+    const pkt = new Uint8Array(8 + hdr.length + body.length);
+    const dv = new DataView(pkt.buffer);
+    dv.setUint32(0, (151 | 0x80000000) >>> 0, true);
+    dv.setUint32(4, hdr.length, true);
+    pkt.set(hdr, 8);
+    pkt.set(body, 8 + hdr.length);
+    let bin = '';
+    for (let i = 0; i < pkt.length; ++i) bin += String.fromCharCode(pkt[i]);
+    const b64 = btoa(bin);
+    let raw;
+    try {
+      if (sc.SendMsgAndAwaitBinaryResponse) raw = new Uint8Array(await sc.SendMsgAndAwaitBinaryResponse(hConn, b64));
+      else {
+        const s = atob(await sc.SendMsgAndAwaitResponse(hConn, b64));
+        raw = new Uint8Array(s.length);
+        for (let i = 0; i < s.length; ++i) raw[i] = s.charCodeAt(i);
+      }
+    } catch { return 'save-failed'; }
+    if (!raw || raw.length < 8) return 'save-failed';
+    const rdv = new DataView(raw.buffer, raw.byteOffset, raw.byteLength);
+    const rhdrLen = rdv.getUint32(4, true);
+    if (8 + rhdrLen > raw.length) return 'save-failed';
+    let eresult = 2;
+    for (let p = 8, end = 8 + rhdrLen; p < end;) {
+      let tag = 0, shift = 0;
+      while (p < end) { const b = raw[p++]; tag |= (b & 0x7f) << shift; if (!(b & 0x80)) break; shift += 7; }
+      const field = tag >>> 3, wire = tag & 7;
+      if (wire === 0) {
+        let val = 0, sh = 0;
+        while (p < end) { const b = raw[p++]; val |= (b & 0x7f) << sh; if (!(b & 0x80)) break; sh += 7; }
+        if (field === 13) { eresult = val; break; }
+      } else if (wire === 1) p += 8;
+      else if (wire === 2) {
+        let len = 0, sh = 0;
+        while (p < end) { const b = raw[p++]; len |= (b & 0x7f) << sh; if (!(b & 0x80)) break; sh += 7; }
+        p += len;
+      } else if (wire === 5) p += 4;
+      else break;
+    }
+    if (eresult !== 1) return 'save-failed';
+    try { await apps.m_privateAppsObserver?.refetch?.(); } catch {}
+    const deadline = Date.now() + 3000;
+    while (Date.now() < deadline) {
+      if (identity() !== request.account) return 'account-changed';
+      if (apps.m_setPrivateApps?.has(appId) === makePrivate) return '';
+      await new Promise(resolve => setTimeout(resolve, 100));
+    }
+    return apps.m_setPrivateApps?.has(appId) === makePrivate ? '' : 'save-unconfirmed';
+  };
   const ack = [], unavailable = [];
   let error = '';
   // Bounded serial writes: every operation uses the current collection object, never a whole stale snapshot.
   for (const [index, change] of request.changes.entries()) {
     if (identity() !== request.account) return fail('account-changed');
-    if (!['member','name','hidden','create'].includes(change.kind)) { error = 'unsupported'; continue; }
+    if (!['member','name','hidden','create','private'].includes(change.kind)) { error = 'unsupported'; continue; }
+    if (change.kind === 'private') {
+      if (!validID(change.app) || typeof change.value !== 'boolean') { error = 'unsupported'; continue; }
+      const overview = apps.GetAppOverviewByAppID(change.app);
+      if (!overview || overview.BIsModOrShortcut()) { unavailable.push(index); continue; }
+      if (apps.m_setPrivateApps?.has(change.app) === change.value) { ack.push(index); continue; }
+      const err = await togglePrivate(change.app, change.value);
+      if (err === 'account-changed') return fail('account-changed');
+      if (err) { error = err; break; }
+      ack.push(index);
+      continue;
+    }
     const id = change.kind === 'hidden' ? 'hidden' : change.collection.replace(/^user-collections\./, '');
     let collection = store.GetCollection(id);
     if (change.kind === 'create') {

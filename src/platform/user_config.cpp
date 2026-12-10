@@ -660,13 +660,20 @@ AppSettings parseAppSettings(std::string_view text) {
             }
             continue;
         }
-        if (key == "default_view_console" || key == "default_view_collection" || key == "default_view_studio") {
-            // library_view::View's saved numbers, 0..11 (library_view::persisted_view_count).
+        if (key == "default_view_console" || key == "default_view_collection" || key == "default_view_studio" || key == "default_view_pc") {
+            // library_view::View's saved numbers, 0..12 (library_view::persisted_view_count).
             if (!value.empty() && value.size() <= 2 && std::all_of(value.begin(), value.end(), [](char c) { return c >= '0' && c <= '9'; })) {
                 const int view = value.size() == 2 ? (value[0] - '0') * 10 + (value[1] - '0') : value[0] - '0';
-                if (view < 12) (key == "default_view_console" ? settings.default_view_console :
-                                key == "default_view_collection" ? settings.default_view_collection : settings.default_view_studio) = view;
+                if (view < 13) (key == "default_view_console" ? settings.default_view_console :
+                                key == "default_view_collection" ? settings.default_view_collection :
+                                key == "default_view_pc" ? settings.default_view_pc : settings.default_view_studio) = view;
             }
+            continue;
+        }
+        if (key == "quick_bar_mask") {
+            uint32_t mask = 0;
+            const auto r = std::from_chars(value.data(), value.data() + value.size(), mask);
+            if (r.ec == std::errc{} && r.ptr == value.data() + value.size()) settings.quick_bar_mask = mask & 0x3Fu;
             continue;
         }
         if (key.starts_with("crt")) {
@@ -820,6 +827,9 @@ AppSettings parseAppSettings(std::string_view text) {
             const auto valid = [](std::string_view text) { return !text.empty() && text.size() <= 32 && std::all_of(text.begin(), text.end(), [](char ch) {
                 return (ch >= 'a' && ch <= 'z') || (ch >= '0' && ch <= '9') || ch == '.' || ch == '_'; }); };
             if (valid(key.substr(11)) && valid(value)) settings.mod_methods[std::string(key.substr(11))] = std::string(value);
+        }
+        else if (key == "reshade_key" && (value == "home" || value == "insert" || value == "shift_f2" || value == "f12" || value == "end")) {
+            settings.reshade_key = std::string(value);
         }
         else if (key == "companion_city" || (key.starts_with("companion_city_") && companionKey(key.substr(15)))) {
             const bool valid = value.size() <= 32 && std::all_of(value.begin(), value.end(), [](char ch) { return (ch >= 'a' && ch <= 'z') || ch == '-'; });
@@ -980,10 +990,15 @@ AppSettings parseAppSettings(std::string_view text) {
                 const auto item = trim(value.substr(0, comma));
                 const auto colon = item.find(':');
                 if (colon != item.npos) {
-                    const auto id = item.substr(0, colon), size = item.substr(colon + 1);
+                    auto id = item.substr(0, colon), size = item.substr(colon + 1);
+                    const bool hidden = size.ends_with(":off"); // Nieaktywne (src/app/dashboard.cpp).
+                    if (hidden) size.remove_suffix(4);
+                    // 0.9.5: Procesor, Karta graficzna and FPS gry are one Wydajność widget, in the first one's place.
+                    const bool performance = id == "cpu" || id == "gpu" || id == "fps";
+                    if (performance) id = "perf";
                     if (widgets::validId(id) && (size == "icon" || size == "square" || size == "wide") &&
                         std::none_of(settings.widget_layout.begin(), settings.widget_layout.end(), [&](const auto& p) { return p.id == id; }))
-                        settings.widget_layout.push_back({std::string(id), size == "icon" ? widgets::Size::icon : size == "wide" ? widgets::Size::wide : widgets::Size::square});
+                        settings.widget_layout.push_back({std::string(id), size == "icon" ? widgets::Size::icon : size == "wide" ? widgets::Size::wide : widgets::Size::square, hidden});
                 }
                 value = comma == value.npos ? std::string_view{} : value.substr(comma + 1);
             }

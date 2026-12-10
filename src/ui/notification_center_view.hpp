@@ -53,23 +53,24 @@ struct Layout {
     float content_height = 0.0f;
     float max_scroll = 0.0f;
 
-    static Layout of(float width, float height, size_t count) {
+    static Layout of(float width, float height, size_t count, float progress = 1.0f) {
         Layout l;
-        const float pw = std::clamp(width - 96.0f, 480.0f, 760.0f);
-        const float ph = std::clamp(height - 96.0f, 380.0f, 700.0f);
-        const float px = (width - pw) * 0.5f;
-        const float py = (height - ph) * 0.5f;
-        l.panel = {px, py, px + pw, py + ph};
+        const float pw = std::min(440.0f, width);
+        const float p = std::clamp(progress, 0.0f, 1.0f);
+        const float px = width - pw * p;
+        l.panel = {px, 0.0f, px + pw, height};
 
-        const float pad = 26.0f;
+        const float pad = 24.0f;
         // Row 1: full-width title + compact Close button on the right (never clips the title).
-        l.close_button = {l.panel.right - pad - 34.0f, py + 22.0f, l.panel.right - pad, py + 56.0f};
+        l.close_button = {l.panel.right - pad - 34.0f, 22.0f, l.panel.right - pad, 56.0f};
         // Row 2: action pills cleanly below the title.
-        const float bar_y = py + 66.0f;
+        const float bar_y = 70.0f;
         const float bar_h = 34.0f;
-        l.dnd_button = {l.panel.left + pad, bar_y, l.panel.left + pad + 216.0f, bar_y + bar_h};
-        l.clear_button = {l.dnd_button.right + 10.0f, bar_y, l.dnd_button.right + 10.0f + 124.0f, bar_y + bar_h};
-        l.divider_y = bar_y + bar_h + 12.0f;
+        const float inner_w = std::max(120.0f, pw - 2.0f * pad);
+        const float dnd_w = std::min(220.0f, inner_w * 0.60f);
+        l.dnd_button = {l.panel.left + pad, bar_y, l.panel.left + pad + dnd_w, bar_y + bar_h};
+        l.clear_button = {l.dnd_button.right + 10.0f, bar_y, l.panel.right - pad, bar_y + bar_h};
+        l.divider_y = bar_y + bar_h + 14.0f;
 
         l.list = {l.panel.left + pad, l.divider_y + 12.0f, l.panel.right - pad, l.panel.bottom - pad};
         if (count > 0) {

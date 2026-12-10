@@ -288,6 +288,9 @@ void Launcher::settingsAppearanceRows() {
         add({Id::launch_tv_mode, Control::toggle, tr(L"Uruchamiaj w trybie TV"),
             tr(L"Start od razu w pełnym ekranie trybu TV zamiast okna desktopowego."),
             {}, settings_.launch_tv_mode});
+        pageRow(Page::library_views, tr(L"Widoki bibliotek"),
+                tr(L"Domyślny widok platform PC, emulatorów, kolekcji i wydawców."),
+                library_view::label(library_view::viewFromPersisted(std::clamp(settings_.default_view_collection, 0, library_view::persisted_view_count - 1))));
         add({Id::windowed, Control::toggle, tr(L"Tryb TV w oknie"), tr(L"Okno zamiast pełnego ekranu (także F11)."), {}, settings_.windowed});
         add({Id::handheld_mode, Control::toggle, tr(L"Tryb handhelda"),
             tr(L"Powiększa tekst, okładki i przyciski o 25% na małych ekranach."),

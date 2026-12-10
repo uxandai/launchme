@@ -369,7 +369,7 @@ std::string requestExpression(uint64_t account, const std::vector<Change>& chang
     for (size_t i = 0; i < changes.size(); ++i) {
         if (i) request += ',';
         const auto& c = changes[i];
-        request += "{\"kind\":" + quote(c.kind == Kind::name ? "name" : c.kind == Kind::hidden ? "hidden" : c.kind == Kind::create ? "create" : "member") +
+        request += "{\"kind\":" + quote(c.kind == Kind::name ? "name" : c.kind == Kind::hidden ? "hidden" : c.kind == Kind::create ? "create" : c.kind == Kind::private_app ? "private" : "member") +
             ",\"collection\":" + quote(c.collection) + ",\"app\":" + std::to_string(c.app) + ",\"value\":" + (c.value ? "true" : "false") +
             ",\"name\":" + quote(text_encoding::utf8(c.name)) + '}';
     }
@@ -416,7 +416,7 @@ Result parseResult(uint64_t account, const std::vector<Change>& changes, std::st
                 out.error = "invalid-reply"; out.applied.clear(); out.unavailable.clear(); return out;
             }
             const auto& change = changes[static_cast<size_t>(index.numeric)];
-            if (change.kind != Kind::hidden && change.kind != Kind::member) { out.error = "invalid-reply"; out.applied.clear(); out.unavailable.clear(); return out; }
+            if (change.kind != Kind::hidden && change.kind != Kind::member && change.kind != Kind::private_app) { out.error = "invalid-reply"; out.applied.clear(); out.unavailable.clear(); return out; }
             out.unavailable.push_back(change);
         }
     }

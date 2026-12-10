@@ -459,6 +459,9 @@ private:
     bool hiddenByFlag(const Game& game) const;
     bool hiddenInLauncher(const Game& game) const;
     void toggleHidden(const Game& game);
+    bool privateInSteam(const Game& game) const;
+    bool canToggleSteamPrivate(const Game& game) const;
+    void toggleSteamPrivate(const Game& game);
     // Wyklucz grę (any store, a scanned DRM-free or ROM copy; not a game added by hand, which is removed
     // instead): gone from every view until restored in Biblioteka → Co pokazywać → Wykluczone.
     bool canExclude(const Game& game) const;
@@ -579,7 +582,7 @@ private:
     const pcgamingwiki::Facts* pcgwFacts(const Game& game);
     std::wstring antiCheatBadge(const Game& game);
     std::vector<std::wstring> techBadges(const Game& game);
-    void refreshBiosIndex();
+    void refreshBiosIndex(bool notify = false, std::wstring notify_system = {});
     std::wstring biosStatusSummary(std::wstring_view system) const;
     void sunshineSyncLauncherShortcut(bool add);
     void sunshineSyncGameShortcut(const Game& game, bool add);

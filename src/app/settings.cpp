@@ -460,6 +460,7 @@ void Launcher::settingsActivate() {
     // Its settings on a page of their own; a row of one kind (Emulacja's systems) passes which one.
     if (row.control == Control::page) { openSettingsPage(row.page, row.id == Id::page ? std::string{} : row.key); return; }
     if (row.id == Id::bulk_covers) { openBulkCovers(); return; }
+    if (row.id == Id::default_view_reset) { resetLibraryViews(row.key); return; }
     if (settingsExtraActivate(row)) return; // The wallpaper picker, Bez tapety (settings_extras.cpp).
     if (row.id == Id::platforms_more) {
         platforms_all_ = !platforms_all_;
@@ -484,6 +485,33 @@ void Launcher::settingsActivate() {
         }
 #endif
         requestSteamSync(true); audio_.context(); return;
+    }
+    if (row.id == Id::steam_cef_bridge) {
+        if (row.locked) { navigationBoundary(); return; }
+#ifndef LAUNCHME_UI_TEST
+        std::error_code ec;
+        const auto root = findSteamRoot();
+        const auto flag = root.empty() ? std::filesystem::path{} : root / L".cef-enable-remote-debugging";
+        if (!flag.empty() && std::filesystem::is_directory(root, ec)) {
+            if (std::filesystem::exists(flag, ec)) {
+                std::filesystem::remove(flag, ec);
+                if (!ec) showNotification(NotificationKind::launch, L"Steam", tr(L"Usunięto .cef-enable-remote-debugging — wyłączy się po restarcie Steam."));
+                else showNotification(NotificationKind::error, L"Steam", tr(L"Nie można usunąć pliku .cef-enable-remote-debugging."));
+            } else {
+                std::ofstream out(flag, std::ios::binary);
+                if (out) {
+                    out.close();
+                    showNotification(NotificationKind::launch, L"Steam", tr(L"Utworzono .cef-enable-remote-debugging — zrestartuj Steam, aby włączyć synchronizację."));
+                } else {
+                    showNotification(NotificationKind::error, L"Steam", tr(L"Nie można utworzyć pliku .cef-enable-remote-debugging."));
+                }
+            }
+            buildSettingsRows();
+            requestSteamSync(true);
+            InvalidateRect(hwnd_, nullptr, FALSE);
+        }
+#endif
+        audio_.context(); return;
     }
     if (row.id == Id::collection_manage) { openCollectionManager(); return; }
     if (row.id == Id::studio_hidden) { openSettingsPage(Page::hidden_studios); return; }

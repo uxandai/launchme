@@ -176,7 +176,8 @@ void Launcher::buildDesktopSidebar() {
         entry.source = source;
         entry.brand = brand_icons::sourceKey(source); // Its mark instead of the icon.
     }
-    if (settings_.show_emulation)
+    if (settings_.show_emulation) {
+        if (!bios_scanned_ && !bios_scanning_ && runtime_started_ && !platform_games_.empty()) refreshBiosIndex();
         for (const auto& platform : emulation_platforms) {
             const std::wstring name(platform.name);
             const auto found = platform_games_.find(name);
@@ -184,7 +185,15 @@ void Launcher::buildDesktopSidebar() {
             auto& entry = add(EntryKind::console, Group::emulation, "console:" + text_encoding::utf8(name), name, found->second.size(), glyph::game);
             entry.console = name;
             entry.brand = brand_icons::consoleKey(name);
+            if (bios_scanned_) {
+                for (const auto sys : platform.esde) {
+                    if (sys.empty()) continue;
+                    const auto st = emulation_bios::checkSystem(text_encoding::utf8Lenient(sys), bios_index_);
+                    if (st.needs_bios && !st.ready) { entry.badge = tr(L"Brak BIOS"); break; }
+                }
+            }
         }
+    }
     // Every collection (also those hidden on the TV home); Ulubione stands above, Emulacja covers SRM's.
     std::vector<SteamCollection> collections;
     for (const auto& c : settings_collections_) {
