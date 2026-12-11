@@ -65,7 +65,7 @@ struct Layout {
     }
     settings_ui::Rect panel() const {
         const float w = std::min(980.0f, width - 80);
-        const float wanted = versions_count < 0 ? 820.0f : std::min(820.0f, 216.0f + ((versions_count + 1) / 2) * 146.0f);
+        const float wanted = versions_count < 0 ? 820.0f : std::min(820.0f, 126.0f + ((versions_count + 1) / 2) * 146.0f);
         const float h = std::min(wanted, height - 64);
         return {(width - w) / 2, (height - h) / 2, (width + w) / 2, (height + h) / 2};
     }
@@ -76,7 +76,6 @@ struct Layout {
         const float left = p.left + 28 + (index % 2) * (w + 20), top = p.top + 106 + (index / 2) * 146;
         return {left, top, left + w, top + 126};
     }
-    settings_ui::Rect remember() const { const auto p = panel(); return {p.left + 28, p.bottom - 84, p.right - 28, p.bottom - 30}; }
     float listTop(const State& s) const { return panel().top + (s.textField() ? 164 : 96); }
     int capacity(const State& s) const { return std::max(1, static_cast<int>((panel().bottom - 64 - listTop(s)) / 66)); }
     settings_ui::Rect row(const State& s, int i) const {
@@ -86,7 +85,6 @@ struct Layout {
     int hit(const State& s, float x, float y) const {
         if (back().contains(x, y)) return -1;
         if (s.page == Page::versions) {
-            if (remember().contains(x, y)) return static_cast<int>(s.versions.size());
             for (int i = s.scroll; i < std::min(static_cast<int>(s.versions.size()), s.scroll + versionCapacity()); ++i)
                 if (version(i - s.scroll).contains(x, y)) return i;
             return -3;
@@ -96,6 +94,6 @@ struct Layout {
             if (row(s, i).contains(x, y)) return i;
         return -3;
     }
-    int versionCapacity() const { return std::max(2, static_cast<int>((panel().bottom - panel().top - 216) / 146) * 2); }
+    int versionCapacity() const { return std::max(2, static_cast<int>((panel().bottom - panel().top - 126) / 146) * 2); }
 };
 }

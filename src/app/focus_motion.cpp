@@ -209,7 +209,7 @@ void Launcher::animateFocus(float dt, float target_x, float target_y, float targ
         if (arrived_ <= 0.06f) library_row_glide_.valid = false;
         glideBox(library_row_glide_, true, static_cast<int>(libraryView()), left, top, right, top + list_layout::row_height);
     } else library_row_glide_.valid = false;
-    // Kolekcje / Wersje dialog: Back, a row (scrolled), a version card or "Zapamiętaj wybór"; the
+    // Kolekcje / Wersje dialog: Back, a row (scrolled) or a version card; the
     // text field keeps its own accent outline.
     if (libraryDialogOpen() && library_dialog_.focus != -2) {
         const auto& ui = library_dialog_;
@@ -217,8 +217,7 @@ void Launcher::animateFocus(float dt, float target_x, float target_y, float targ
         std::optional<settings_ui::Rect> frame;
         if (ui.focus == -1) { const auto b = layout.back(); frame = settings_ui::Rect{b.left, b.top, b.left + (b.bottom - b.top), b.bottom}; }
         else if (ui.page == library_manager_ui::Page::versions) {
-            if (ui.focus == static_cast<int>(ui.versions.size())) frame = layout.remember();
-            else if (ui.focus >= ui.scroll && ui.focus < ui.scroll + layout.versionCapacity()) frame = layout.version(ui.focus - ui.scroll);
+            if (ui.focus >= ui.scroll && ui.focus < ui.scroll + layout.versionCapacity()) frame = layout.version(ui.focus - ui.scroll);
         } else if (ui.focus >= 0 && ui.focus < static_cast<int>(ui.rows.size())) frame = layout.row(ui, ui.focus);
         if (frame) glideBox(manager_glide_, true, static_cast<int>(ui.page), frame->left, frame->top, frame->right, frame->bottom);
         else manager_glide_.valid = false;

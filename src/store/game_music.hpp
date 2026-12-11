@@ -79,6 +79,7 @@ struct ResolveOptions {
     std::filesystem::path config_root;
     std::filesystem::path folder; // Empty: musicFolder(config_root).
     std::string cache_key;
+    std::vector<std::string> shared_keys; // The game's other copies (stores, consoles): their cached track plays too.
     std::wstring title;
     uint64_t limit_bytes = 250ull * 1024 * 1024;
     bool allow_ytdlp = true;

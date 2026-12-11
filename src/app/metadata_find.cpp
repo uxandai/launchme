@@ -351,6 +351,7 @@ void Launcher::metaFindIdentified(IdentifyMessage& message) {
         const auto field = static_cast<size_t>(mf::target_field[slot]);
         if (meta.fields[field] == meta.shown[field]) meta.fields[field] = meta.shown[field] = *fresh[slot]; // Unchanged: the new automatic value.
     }
+    if (meta.fields[0] == meta.shown[0]) meta.fields[0] = meta.shown[0] = name; // Its title is the identified game's now.
     meta.identity = identityLabel(game);
     meta.focus = static_cast<int>(MetaItem::save);
     InvalidateRect(hwnd_, nullptr, FALSE);

@@ -184,10 +184,10 @@ std::filesystem::path nextTempPart(const std::filesystem::path& target) {
     return part;
 }
 
-bool hasFreshMissMarker(const std::filesystem::path& marker, bool has_ytdlp) {
-    const auto text = file_io::readText(marker, 256);
+bool hasFreshMissMarker(const std::filesystem::path& marker, bool has_ytdlp, std::wstring_view title) {
+    const auto text = file_io::readText(marker, 1024);
     if (text.empty()) return false;
-    // Format: "<unix_ms> <with_ytdlp:0|1>"
+    // Format: "<unix_ms> <with_ytdlp:0|1>\n<title searched, UTF-8>"
     uint64_t since = 0;
     int with_ytdlp = 0;
     std::istringstream in(text);
@@ -195,12 +195,17 @@ bool hasFreshMissMarker(const std::filesystem::path& marker, bool has_ytdlp) {
     in >> with_ytdlp;
     // If the earlier miss happened without yt-dlp and yt-dlp is now installed, retry immediately.
     if (has_ytdlp && !with_ytdlp) return false;
+    // The game was renamed since (identified, its title edited): the new title is looked up at once.
+    // A marker without a title predates this check: asked again once.
+    std::string searched;
+    std::getline(in >> std::ws, searched);
+    if (searched != text_encoding::utf8Lenient(title)) return false;
     const auto now = unixMs();
     return now >= since && (now - since) < miss_ttl_ms;
 }
 
-void writeMissMarker(const std::filesystem::path& marker, bool has_ytdlp) {
-    atomic_file::write(marker, std::to_string(unixMs()) + (has_ytdlp ? " 1\n" : " 0\n"));
+void writeMissMarker(const std::filesystem::path& marker, bool has_ytdlp, std::wstring_view title) {
+    atomic_file::write(marker, std::to_string(unixMs()) + (has_ytdlp ? " 1\n" : " 0\n") + text_encoding::utf8Lenient(title) + "\n");
 }
 
 } // namespace
@@ -627,9 +632,16 @@ ResolveResult resolveGameMusic(const ResolveOptions& options) {
     const auto cancelled = [&] { return options.cancel && options.cancel(); };
     if (cancelled()) return {};
 
-    // 1. Cached or user-placed file on disk wins immediately.
+    // 1. Cached or user-placed file on disk wins immediately: the game's own, else another copy's
+    //    (the same game from another store or console shares its soundtrack).
     if (auto existing = findCachedFile(folder, stem); !existing.empty())
         return {std::move(existing), ResolveResult::Source::cache, false};
+    for (const auto& other : options.shared_keys) {
+        const auto other_stem = sanitizeCacheKey(other);
+        if (other_stem.empty() || other_stem == stem) continue;
+        if (auto existing = findCachedFile(folder, other_stem); !existing.empty())
+            return {std::move(existing), ResolveResult::Source::cache, false};
+    }
 
     const auto ytdlp = options.allow_ytdlp
                            ? (!options.ytdlp_override.empty() ? options.ytdlp_override : findYtDlp(options.config_root))
@@ -637,7 +649,7 @@ ResolveResult resolveGameMusic(const ResolveOptions& options) {
     const bool has_ytdlp = !ytdlp.empty();
 
     const auto marker = folder / (stem + L".none");
-    if (hasFreshMissMarker(marker, has_ytdlp)) return {{}, ResolveResult::Source::none, !has_ytdlp};
+    if (hasFreshMissMarker(marker, has_ytdlp, title)) return {{}, ResolveResult::Source::none, !has_ytdlp};
 
     std::error_code ec;
     std::filesystem::create_directories(folder, ec);
@@ -725,7 +737,7 @@ ResolveResult resolveGameMusic(const ResolveOptions& options) {
         }
     }
 
-    if (!cancelled()) writeMissMarker(marker, has_ytdlp);
+    if (!cancelled()) writeMissMarker(marker, has_ytdlp, title);
     return {{}, ResolveResult::Source::none, !has_ytdlp};
 }
 

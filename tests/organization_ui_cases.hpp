@@ -64,8 +64,7 @@ int LauncherUiTest::organization(HWND window) {
     if (app.cards_.size() != 1 || app.cards_[0].game.version_group.empty() || !activePlatformName(app.cards_[0].game).empty()) return 3013;
     app.accept();
     if (!app.libraryDialogOpen() || app.library_dialog_.page != library_manager_ui::Page::versions || app.library_dialog_.versions.size() != 2) return 3014;
-    app.library_dialog_.focus = 2; app.libraryDialogKey(VK_RETURN, false);
-    if (!app.library_dialog_.remember) return 3015;
+    if (!app.library_dialog_.remember) return 3015; // The pick is always remembered.
     app.library_dialog_.focus = 1; app.paint();
     if (!capture(L"organization-versions.png")) return 3022;
     app.libraryDialogKey(VK_RETURN, false);

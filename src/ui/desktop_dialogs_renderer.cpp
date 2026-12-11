@@ -123,8 +123,8 @@ void Renderer::drawDesktopCollectionsDialog() {
     target_->SetTransform(D2D1::Matrix3x2F::Scale(view.scale, view.scale));
     const bool versions = ui.page == Page::versions, field = ui.textField();
     const int count = versions ? static_cast<int>(ui.versions.size()) : static_cast<int>(ui.rows.size());
-    const float line_h = versions ? 50.0f : 58.0f, card_h = 92;
-    const float chrome = sheet_header + 24 + (field ? 52.0f : 0.0f) + (ui.error.empty() ? 0.0f : 28.0f) + (versions ? 58.0f : 0.0f);
+    const float line_h = versions ? 50.0f : 58.0f, card_h = ui.launch_version ? 92.0f : 74.0f; // Graj / Zainstaluj: its own line.
+    const float chrome = sheet_header + 24 + (field ? 52.0f : 0.0f) + (ui.error.empty() ? 0.0f : 28.0f);
     const float most = std::min(660.0f, view.height - 80);
     const int capacity = std::max(2, static_cast<int>((most - chrome) / (versions ? card_h + 10 : line_h)));
     const int needed = versions ? (count + 1) / 2 : count;
@@ -140,7 +140,7 @@ void Renderer::drawDesktopCollectionsDialog() {
         y += 52;
     }
     if (versions) {
-        // The game's copies as cards, two per row; then "Zapamiętaj wybór".
+        // The game's copies as cards, two per row (the pick is always remembered).
         int first = std::clamp(ui.scroll, 0, std::max(0, count - capacity * 2));
         if (ui.focus >= 0 && ui.focus < count) {
             if (ui.focus < first) first = ui.focus - ui.focus % 2;
@@ -165,20 +165,11 @@ void Renderer::drawDesktopCollectionsDialog() {
                 textLine(name, r.left + 16, r.top + 30, r.right - r.left - 32, desktop_strong_font_.Get(), palette::text());
             }
             textLine(game.name, r.left + 16, r.top + 52, r.right - r.left - 32, desktop_small_font_.Get(), palette::muted());
-            textLine(game.installed ? std::wstring(tr(L"Graj")) : primaryActionLabel(game), r.left + 16, r.bottom - 18, r.right - r.left - 32,
-                     desktop_small_font_.Get(), uiAccent(0.9f));
+            if (ui.launch_version) // Graj / Zainstaluj only when the pick starts the game; Zmień wersję only switches the tile.
+                textLine(game.installed ? std::wstring(tr(L"Graj")) : primaryActionLabel(game), r.left + 16, r.bottom - 18, r.right - r.left - 32,
+                         desktop_small_font_.Get(), uiAccent(0.9f));
             desktopModalHot({Kind::row, i}, r);
         }
-        const Rect remember{p.left + 20, p.bottom - 58, p.right - 20, p.bottom - 18};
-        const int remember_index = count;
-        const bool focused = ui.focus == remember_index, over = hover == SheetHit{Kind::row, remember_index};
-        if (focused || over) desktopFill(remember, 8, gray(1, focused ? 0.07f : 0.045f));
-        const Rect box{remember.left + 10, middle(remember) - 9, remember.left + 28, middle(remember) + 9};
-        desktopFill(box, 4, ui.remember ? uiAccent() : gray(1, 0.06f));
-        if (!ui.remember) desktopStroke(box, 4, gray(1, 0.3f));
-        else desktopGlyph(glyph::check, (box.left + box.right) * 0.5f, middle(box), 10, darkInkOnColor(uiAccent()) ? gray(0.06f) : gray(0.98f));
-        textLine(tr(L"Zapamiętaj wybór"), box.right + 12, middle(remember), remember.right - box.right - 24, desktop_font_.Get(), palette::text());
-        desktopModalHot({Kind::row, remember_index}, remember);
     } else {
         // Rows; the focused one (keys, pad or the last click) keeps its fill.
         int first = std::clamp(ui.scroll, 0, std::max(0, count - capacity));

@@ -199,6 +199,9 @@ void Launcher::trayBalloon(const std::wstring& title, const std::wstring& text) 
     auto data = iconData(hwnd_);
     data.uFlags = NIF_INFO;
     data.dwInfoFlags = NIIF_INFO;
+#ifdef LAUNCHME_UI_TEST
+    data.dwInfoFlags |= NIIF_NOSOUND; // Tests make no sound (Windows' notification chime).
+#endif
     wcsncpy_s(data.szInfoTitle, title.c_str(), _TRUNCATE);
     wcsncpy_s(data.szInfo, text.c_str(), _TRUNCATE);
     tray_call_(NIM_MODIFY, &data);

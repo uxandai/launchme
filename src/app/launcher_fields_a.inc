@@ -345,6 +345,7 @@
     const Game* gameMusicCandidate() const;
     void tickGameMusic();
     void stopGameMusic(bool immediate = false);
+    std::vector<std::string> gameMusicSharedKeys(const Game& game) const; // Its other copies' cache keys (one soundtrack for all).
     void prefetchGameMusic(bool force = false);
     void cancelGameMusicPrefetch();
     std::filesystem::path gameMusicYtDlpProgram() const;

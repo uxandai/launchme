@@ -519,7 +519,7 @@ void Launcher::libraryDialogKey(WPARAM key, bool repeated) {
         const int count = static_cast<int>(ui.versions.size());
         const int delta = key == VK_LEFT ? -1 : key == VK_RIGHT || key == VK_TAB ? 1 : key == VK_UP ? -2 : key == VK_DOWN ? 2 : 0;
         if (delta) {
-            ui.focus = std::clamp(ui.focus + delta, -1, count);
+            ui.focus = std::clamp(ui.focus + delta, -1, count - 1);
             const auto view = renderer_.viewport(); const int capacity = library_manager_ui::Layout::of(view.width, view.height, ui).versionCapacity();
             if (ui.focus >= 0 && ui.focus < count) {
                 if (ui.focus < ui.scroll) ui.scroll = ui.focus / 2 * 2;

@@ -863,6 +863,7 @@
     // Saves an identification (ScreenScraper's `picked`, else RAWG's `rawg_id`) on a worker; identifyApplied takes it in.
     void startIdentification(const Game& game, uint32_t rawg_id, std::optional<screenscraper::GameInfo> picked);
     void identifyApplied(const Game& game, IdentifyMessage& message);
+    void identifiedTitle(const Game& game, const std::wstring& name); // The identified name shows (its title in Edytuj metadane if need be).
     void focusLibraryControls();
     void setFrameRate(int target, int refresh) { target_hz_ = target; refresh_hz_ = refresh; }
     // The frame clock's bound for this launcher's ticks (FrameClock::limit): fewer wake-ups while

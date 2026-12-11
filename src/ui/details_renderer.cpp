@@ -217,16 +217,13 @@ void Renderer::drawDetails() {
         using details_layout::Kind;
         const wchar_t* label = L"";
         std::wstring primary;
+        int count = 0; // Kolekcje: how many hold the game; Zmień wersję: its copies. Shown in a circle after the label.
         switch (item.kind) {
         case Kind::primary: primary = context_->primary_action; break;
         case Kind::more: label = L"…"; break;
-        case Kind::collections:
-            primary = tr(L"Kolekcje");
-            if (context_->detail_collection_count > 0)
-                primary += L" (" + std::to_wstring(context_->detail_collection_count) + L")";
-            break;
+        case Kind::collections: label = tr(L"Kolekcje"); count = context_->detail_collection_count; break;
         case Kind::favorite: label = context_->detail_favorite ? L"★" : L"☆"; break;
-        case Kind::versions: label = tr(L"Zmień wersję"); break;
+        case Kind::versions: label = tr(L"Zmień wersję"); count = context_->detail_versions_count; break;
         case Kind::identify: label = tr(L"Zidentyfikuj grę"); break;
         default: break;
         }
@@ -254,6 +251,23 @@ void Renderer::drawDetails() {
             target_->GetTransform(&saved);
             const float scale = 1.0f + (context_->detail_favorite ? 0.30f : -0.16f) * std::sin(context_->detail_favorite_pulse * std::numbers::pi_v<float>);
             target_->SetTransform(D2D1::Matrix3x2F::Scale(scale, scale, D2D1::Point2F((r.left + r.right) * 0.5f, (r.top + r.bottom) * 0.5f)) * saved);
+        }
+        if (count > 0) {
+            // The label and its count in a filled circle, centred together on the pill.
+            const auto ink = buttonInk(focused(item.action), enabled);
+            const std::wstring caption(label), number = std::to_wstring(count);
+            constexpr float diameter = 26, gap = 10;
+            const float advance = textAdvance(caption, action_font_.Get());
+            const float cx = (r.left + r.right) * 0.5f, cy = (r.top + r.bottom) * 0.5f;
+            const float start = cx - (advance + gap + diameter) * 0.5f;
+            text(caption, start - 4, r.top, advance + 8, r.bottom - r.top, action_font_.Get(), ink);
+            const float bx = start + advance + gap + diameter * 0.5f;
+            brush(ink);
+            target_->FillEllipse(D2D1::Ellipse(D2D1::Point2F(bx, cy), diameter * 0.5f, diameter * 0.5f), solid_.Get());
+            const bool dark_ink = ink.r + ink.g + ink.b < 1.5f; // The focused (white) pill writes dark: the number turns light.
+            textLine(number, bx - diameter * 0.5f, cy, diameter, friend_status_font_.Get(), dark_ink ? gray(0.98f) : gray(0.06f),
+                     DWRITE_TEXT_ALIGNMENT_CENTER);
+            continue;
         }
         if (item.kind == Kind::favorite) {
             // A drawn five-pointed star on the button's centre (the font's ☆/★ came out small and low):

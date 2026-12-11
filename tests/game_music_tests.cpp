@@ -163,6 +163,40 @@ int main() {
             return fail(16, "resolveGameMusic itunes fallback");
     }
 
+    // 7b. A miss is remembered for its title only: the game renamed (identified) is looked up again at once;
+    //     another copy's cached track (shared_keys) plays with no lookup at all.
+    {
+        TempDir tmp;
+        int searches = 0;
+        ResolveOptions opts;
+        opts.config_root = tmp.path;
+        opts.cache_key = "drmfree:677f51680e9a91e1";
+        opts.title = L"Savage Wind";
+        opts.allow_ytdlp = false;
+        opts.http_get = [&](const std::wstring&, const std::wstring&, size_t) {
+            ++searches;
+            HttpResponse resp;
+            resp.status = 200;
+            const std::string empty = R"({"resultCount":0,"results":[]})";
+            resp.body.assign(empty.begin(), empty.end());
+            return resp;
+        };
+        if (resolveGameMusic(opts).source != ResolveResult::Source::none || searches != 1) return fail(24, "miss under the first title");
+        if (resolveGameMusic(opts).source != ResolveResult::Source::none || searches != 1) return fail(25, "fresh miss marker skips the lookup");
+        opts.title = L"The Legend of Zelda: Breath of the Wild";
+        if (resolveGameMusic(opts).source != ResolveResult::Source::none || searches != 2) return fail(26, "renamed game is looked up again");
+        // A marker of an older version (no title in it) is asked again once.
+        const auto now_ms = std::chrono::duration_cast<std::chrono::milliseconds>(std::chrono::system_clock::now().time_since_epoch()).count();
+        const auto untitled = std::to_string(now_ms) + " 0\n";
+        writeBytes(musicFolder(tmp.path) / (sanitizeCacheKey(opts.cache_key) + L".none"), std::vector<uint8_t>(untitled.begin(), untitled.end()));
+        if (resolveGameMusic(opts).source != ResolveResult::Source::none || searches != 3) return fail(27, "untitled marker retried");
+        const auto other = musicFolder(tmp.path) / (sanitizeCacheKey("custom:6acf652c334e3e38") + L".m4a");
+        writeBytes(other, fakeM4a());
+        opts.shared_keys = {"custom:6acf652c334e3e38"};
+        const auto shared = resolveGameMusic(opts);
+        if (shared.source != ResolveResult::Source::cache || shared.file != other || searches != 3) return fail(28, "another copy's cached track");
+    }
+
     // 8. LRU cache trimming keeps newest files within budget.
     {
         TempDir tmp;

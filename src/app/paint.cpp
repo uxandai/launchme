@@ -104,6 +104,7 @@ void Launcher::paint(bool overlay) {
             if (desktopMember(cards_[0].game, c)) ++collections;
         }
         context.detail_collection_count = collections;
+        if (const auto* copies = versions_.find(cards_[0].game)) context.detail_versions_count = static_cast<int>(copies->size());
         if (favorite_pulse_ > 0.0f && library_view::selectionKey(cards_[0].game) == favorite_pulse_key_)
             context.detail_favorite_pulse = favorite_pulse_;
         context.menu_hidden = hiddenInLauncher(cards_[0].game);

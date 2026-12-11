@@ -400,6 +400,7 @@ struct ViewContext {
     int detail_favorite_action = -2, detail_collections_action = -2;
     int detail_collection_count = 0;
     int detail_versions_action = -2;
+    int detail_versions_count = 0; // The game's copies (Zmień wersję): the count in its circle.
     bool details_loading = false;
     const identify_ui::State* identify = nullptr;
     const bulk_covers_ui::State* bulk_covers = nullptr;

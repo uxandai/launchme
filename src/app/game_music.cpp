@@ -65,6 +65,15 @@ const Game* Launcher::gameMusicCandidate() const {
     return &game;
 }
 
+// The game's other copies (Zmień wersję: another store or console): a soundtrack one of them has cached plays for all.
+std::vector<std::string> Launcher::gameMusicSharedKeys(const Game& game) const {
+    std::vector<std::string> keys;
+    if (const auto* copies = versions_.find(game))
+        for (const auto& copy : *copies)
+            if (auto other = gameCacheKey(copy); !other.empty() && other != gameCacheKey(game)) keys.push_back(std::move(other));
+    return keys;
+}
+
 void Launcher::stopGameMusic(bool immediate) {
     game_music_generation_->fetch_add(1);
     game_music_key_.clear();
@@ -87,6 +96,7 @@ void Launcher::prefetchGameMusic(bool force) {
     }
     struct PrefetchItem {
         std::string cache_key;
+        std::vector<std::string> shared_keys;
         std::wstring title;
     };
     std::vector<PrefetchItem> queue;
@@ -99,7 +109,7 @@ void Launcher::prefetchGameMusic(bool force) {
         if (cache_key.empty() || !seen.insert(cache_key).second) return;
         auto title = musicTitleForGame(game);
         if (title.empty()) return;
-        queue.push_back({cache_key, std::move(title)});
+        queue.push_back({cache_key, gameMusicSharedKeys(game), std::move(title)});
     };
 
     // Displayed "Ostatnio grane" row first, then the remaining most recently played / installed games up to 16.
@@ -152,6 +162,7 @@ void Launcher::prefetchGameMusic(bool force) {
             game_music::ResolveOptions opts;
             opts.config_root = root;
             opts.cache_key = item.cache_key;
+            opts.shared_keys = item.shared_keys;
             opts.title = item.title;
             opts.limit_bytes = limit_bytes;
             opts.cancel = cancelled;
@@ -251,13 +262,14 @@ void Launcher::tickGameMusic() {
 
     const uint64_t generation = game_music_generation_->fetch_add(1) + 1;
     const auto cache_key = gameCacheKey(*game);
+    auto shared_keys = gameMusicSharedKeys(*game);
     const auto title = musicTitleForGame(*game);
     const auto root = userConfigDirectory();
     const uint64_t limit_bytes = uint64_t(std::max(100, settings_.game_music_space_mb)) * 1024 * 1024;
     auto resolver = game_music_resolve_;
 
     work_.start([alive = alive_, hwnd = hwnd_, gen = game_music_generation_, fg_busy = game_music_foreground_busy_,
-                 generation, key, cache_key, title, root, limit_bytes, resolver = std::move(resolver)] {
+                 generation, key, cache_key, shared_keys = std::move(shared_keys), title, root, limit_bytes, resolver = std::move(resolver)] {
         auto cancelled = [&] { return !alive->load() || gen->load() != generation; };
         if (cancelled()) return;
 
@@ -278,6 +290,7 @@ void Launcher::tickGameMusic() {
         game_music::ResolveOptions opts;
         opts.config_root = root;
         opts.cache_key = cache_key;
+        opts.shared_keys = shared_keys;
         opts.title = title;
         opts.limit_bytes = limit_bytes;
         opts.cancel = cancelled;

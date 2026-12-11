@@ -350,6 +350,7 @@ void Launcher::identifyApplied(const Game& game, IdentifyMessage& message) {
             if (kind == CoverMessage::Kind::cover || kind == CoverMessage::Kind::hero || kind == CoverMessage::Kind::logo) requestArt(game, kind);
         }
         applyEmulationNames(); // The new name everywhere: tiles, the game's menu, details.
+        identifiedTitle(game, message.picked->name);
         requestVisibleArt();
         return;
     }
@@ -390,9 +391,30 @@ void Launcher::identifyApplied(const Game& game, IdentifyMessage& message) {
     }
     if (game.source == GameSource::drmfree) drmIdentified(game, rawg_metadata_[key]);
     else if (game.kind == GameKind::nonsteam && !game.rom.empty()) applyEmulationNames(); // An emulated game takes the RAWG title.
+    identifiedTitle(game, rawg_metadata_[key].name);
     customEditorIdentified(key); // Opened from Dodaj / Edytuj grę: its poster is the identified game's now.
     requestVisibleArt(); // Posters and wide tiles the views show (the desktop grid's) load again.
     if (!message.artwork.error.empty()) showNotification(NotificationKind::launch, tr(L"Metadane zapisane"), message.artwork.error);
+}
+// The game the player identified shows the identified game's name. DRM-free games and ROMs take it themselves
+// (drmIdentified, applyIdentifiedNames): a title typed earlier in Edytuj metadane would still cover it, so it
+// goes. Every other game (a store's, one added by hand) keeps its own name otherwise: the identified one becomes
+// its title, as if typed in Edytuj metadane (Przywróć automatyczne undoes it).
+void Launcher::identifiedTitle(const Game& game, const std::wstring& name) {
+    const auto key = gameKey(game);
+    if (key.empty() || name.empty()) return;
+    if (custom_editor_.open) return; // Dodaj / Edytuj grę: its name field is the game's name, saved with it.
+    metadataOverride(game); // Loads the file.
+    metadata::Override value;
+    if (const auto* existing = metadata_overrides_.find(key)) value = *existing;
+    const bool renamed_itself = game.source == GameSource::drmfree || (game.kind == GameKind::nonsteam && !game.rom.empty());
+    const std::wstring wanted = renamed_itself ? std::wstring{} : name.substr(0, 200);
+    if (value.title == wanted) return;
+    value.title = wanted;
+    value.looked_up = false; // What the old title found (HowLongToBeat) is dropped at the next start (refreshTitleLookups).
+    metadata_overrides_.set(key, std::move(value));
+    if (!metadata_overrides_.save(userConfigDirectory() / L"metadata_overrides.json")) return;
+    desktopMetadataChanged();
 }
 // No database knew the game: the best store's description, developer, publisher, date and genres become its own
 // details (the same place as Edytuj metadane; what the player typed there stays).

@@ -18,14 +18,11 @@ void Launcher::openVersions(const Game& game, bool launch) {
         if (const auto it = std::find_if(public_library_.begin(), public_library_.end(), [&](const Game& g) { return gameKey(g) == gameKey(copy); }); it != public_library_.end()) ui.versions.push_back(*it);
     if (ui.versions.size() < 2) { ui = {}; return; }
     ui.collection = versions_.by_game.at(gameKey(game));
-    if (const auto preferred = library_state_.preferred_versions.find(ui.collection); preferred != library_state_.preferred_versions.end()) {
-        ui.remember = true;
-        for (size_t i = 0; i < ui.versions.size(); ++i) if (gameKey(ui.versions[i]) == preferred->second) ui.focus = static_cast<int>(i);
-    } else if (!launch) {
-        // Zmień wersję: the choice becomes the tile's (Zapamiętaj on); the focus starts on the copy shown.
-        ui.remember = true;
-        for (size_t i = 0; i < ui.versions.size(); ++i) if (gameKey(ui.versions[i]) == gameKey(game)) ui.focus = static_cast<int>(i);
-    }
+    // The last pick is always remembered (it becomes the tile's); the focus starts on it, else on the copy shown.
+    ui.remember = true;
+    const auto preferred = library_state_.preferred_versions.find(ui.collection);
+    const auto start = preferred != library_state_.preferred_versions.end() ? preferred->second : gameKey(game);
+    for (size_t i = 0; i < ui.versions.size(); ++i) if (gameKey(ui.versions[i]) == start) ui.focus = static_cast<int>(i);
     for (const auto& copy : ui.versions) {
         Game tile; tile.source = copy.source;
         if (versions::emulatedCopy(copy)) { tile.kind = GameKind::platform; tile.platform = effectiveConsolePlatform(copy); } // Its console's logo.
@@ -38,11 +35,6 @@ void Launcher::openVersions(const Game& game, bool launch) {
 void Launcher::chooseVersion() {
     auto& ui = library_dialog_;
     if (ui.focus == -1) { collectionDialogBack(); return; }
-    if (ui.focus == static_cast<int>(ui.versions.size())) {
-        ui.remember = !ui.remember;
-        if (!ui.remember) { library_state_.preferred_versions.erase(ui.collection); library_state_dirty_ = true; saveLibraryPreferences(); }
-        InvalidateRect(hwnd_, nullptr, FALSE); return;
-    }
     if (ui.focus < 0 || ui.focus >= static_cast<int>(ui.versions.size())) return;
     auto game = ui.versions[ui.focus];
     const auto current = std::find_if(public_library_.begin(), public_library_.end(), [&](const Game& item) { return gameKey(item) == gameKey(game); });

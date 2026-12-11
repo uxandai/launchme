@@ -138,6 +138,9 @@ struct BrowserWindow::State : std::enable_shared_from_this<State> {
                 passwords->put_IsPasswordAutosaveEnabled(FALSE); passwords->put_IsGeneralAutofillEnabled(FALSE);
             }
         }
+#ifdef LAUNCHME_UI_TEST
+        ComPtr<ICoreWebView2_8> silent; if (SUCCEEDED(web.As(&silent))) silent->put_IsMuted(TRUE); // Tests make no sound.
+#endif
         ComPtr<ICoreWebView2Controller2> color;
         if (SUCCEEDED(controller.As(&color))) color->put_DefaultBackgroundColor(COREWEBVIEW2_COLOR{255,17,19,24});
         ComPtr<ICoreWebView2_13> profiles; ComPtr<ICoreWebView2Profile> browser_profile;
