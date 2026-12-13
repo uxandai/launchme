@@ -27,12 +27,11 @@ int LauncherUiTest::companionSemanticMemory(HWND window) {
     if (app.companion_.semantic->progress().state != semantic::Progress::State::ready) return 8401;
     struct Seen { std::mutex mutex; std::string body; bool tool_result = false; };
     const auto seen = std::make_shared<Seen>();
-    app.settings_.companion_provider = AppSettings::CompanionProvider::foundry;
+    app.settings_.companion_provider = AppSettings::CompanionProvider::gemini;
     app.companion_.probe = [] {
         companion::Probe p;
         p.environment = [](const wchar_t* name) -> std::wstring {
-            if (std::wstring_view(name) == L"FOUNDRY_HOST") return L"https://fixture.palantirfoundry.test/";
-            if (std::wstring_view(name) == L"FOUNDRY_TOKEN") return L"fixture.token.value.0123456789abcdef";
+            if (std::wstring_view(name) == L"GEMINI_API_KEY") return L"fixture.token.value.0123456789abcdef";
             return {};
         };
         return p;

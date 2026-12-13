@@ -13,13 +13,13 @@ void Renderer::resetArtworkThumbnails(size_t count) {
     artwork_animations_.resize(count);
 }
 
-void Renderer::setArtworkThumbnail(size_t index, std::vector<uint8_t> bytes, bool logo) {
+void Renderer::setArtworkThumbnail(size_t index, ImageBytes bytes, bool logo) {
     if (index >= artwork_thumbnails_.size()) return;
     auto& image = artwork_thumbnails_[index];
     image = {};
     image.hero = true;
     image.logo = logo;
-    if (!bytes.empty()) image.pixels = std::make_shared<const std::vector<uint8_t>>(std::move(bytes));
+    if (bytes && !bytes->empty()) image.pixels = std::move(bytes);
     createBitmap(image);
 }
 

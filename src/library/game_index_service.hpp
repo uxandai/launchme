@@ -107,6 +107,9 @@ private:
     uint64_t account_ = 0;
     std::set<std::string> read_;      // Keys whose caches were read this start.
     std::set<std::string> attempted_; // Background lookups tried this start.
+    // knowledge\miss\<cache key>.<source>: when each was marked (0: never), read once instead of on every
+    // background step for every game; forgotten for a game touched (its misses may be gone: a new title).
+    mutable std::unordered_map<std::string, uint64_t> missed_at_;
     TagNames tags_;
     std::unordered_map<uint32_t, steam_appinfo::App> appinfo_;
     std::set<uint32_t> appinfo_requested_; // The app IDs the last reading looked for.

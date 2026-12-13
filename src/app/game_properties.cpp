@@ -48,7 +48,9 @@ void Launcher::propsPanelOpen(const Game& game, Tab initial_tab) {
     propsLoadMetadata(game);
     propsLoadArtwork(game);
     propsRefreshExtras();
+    musicTabOpen();
     if (initial_tab == Tab::mods && !ui.mods_offered) initial_tab = Tab::general;
+    if (initial_tab == Tab::music && !ui.music_offered) initial_tab = Tab::general;
     if (initial_tab == Tab::extras && !ui.nfc_offered && ui.extra_rows.empty()) initial_tab = Tab::general;
     ui.tab = initial_tab;
     ui.dirty = false;
@@ -59,6 +61,8 @@ void Launcher::propsPanelOpen(const Game& game, Tab initial_tab) {
         ui.caret = ui.fields[custom_game_ui::meta_title_field].size();
     } else if (ui.tab == Tab::artwork) {
         ui.focus = Item::art_cover;
+    } else if (ui.tab == Tab::music) {
+        ui.focus = Item::music_query;
     } else if (ui.tab == Tab::extras) {
         ui.focus = !ui.extra_rows.empty() ? Item::extra_row : Item::nfc_bind;
         ui.extra_row = 0;

@@ -119,6 +119,14 @@ void Launcher::desktopActivate(const desktop_ui::Hit& hit) {
     case Target::pane_rating: openRatingSource(); return;
     case Target::pane_protondb: if (!cards_.empty()) openProtonDb(cards_[selected_].game); return;
     case Target::pane_hardware: desktop_hardware_open_ = !desktop_hardware_open_; InvalidateRect(hwnd_, nullptr, FALSE); return;
+    case Target::pane_section: { // Opis or Informacje folded or unfolded, remembered for every game.
+        auto& folded = hit.index == 0 ? settings_.desktop_pane_description_folded : settings_.desktop_pane_info_folded;
+        folded = !folded;
+        settings_dirty_ = true; settings_save_failed_ = false; settings_edited_ = std::chrono::steady_clock::now();
+        audio_.context();
+        InvalidateRect(hwnd_, nullptr, FALSE);
+        return;
+    }
     case Target::pane_studio: { // Developer or Wydawca: that studio's games.
         if (cards_.empty()) return;
         bool loading = false;
@@ -131,6 +139,9 @@ void Launcher::desktopActivate(const desktop_ui::Hit& hit) {
         if (cards_.empty()) return;
         openDetails(cards_[selected_].game);
         openAchievements();
+        return;
+    case Target::pane_backup: // Ludusavi: a backup now (the line shows it running, then its size).
+        if (!cards_.empty()) gameSaves(cards_[selected_].game, false, false);
         return;
     case Target::pane_cloud: // Zarządzaj · Aurelia on its Zapisy w chmurze page.
         if (cards_.empty() || !aureliaCloudFor(cards_[selected_].game)) return;

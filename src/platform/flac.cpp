@@ -125,12 +125,13 @@ AudioClip decodeFlac(const std::filesystem::path& path, size_t max_bytes, const 
             BYTE* data = nullptr;
             DWORD length = 0;
             if (FAILED(buffer->Lock(&data, nullptr, &length))) return {};
-            if (length > max_bytes - std::min(max_bytes, clip.samples.size())) {
-                buffer->Unlock();
-                return {};
-            }
-            clip.samples.insert(clip.samples.end(), data, data + length);
+            // Over the limit: its beginning (whole frames) plays, a long soundtrack is never dropped whole.
+            const size_t room = max_bytes - std::min(max_bytes, clip.samples.size());
+            const auto* format = reinterpret_cast<const WAVEFORMATEX*>(clip.format.data());
+            const size_t take = length > room ? room - room % format->nBlockAlign : length;
+            clip.samples.insert(clip.samples.end(), data, data + take);
             buffer->Unlock();
+            if (take < length) break;
         }
         if (flags & MF_SOURCE_READERF_ENDOFSTREAM) break;
     }

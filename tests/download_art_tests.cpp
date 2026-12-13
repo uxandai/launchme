@@ -10,6 +10,9 @@ int main() {
     CoInitializeEx(nullptr, COINIT_APARTMENTTHREADED);
     const auto root = std::filesystem::temp_directory_path() / (L"launchme-download-art-" + std::to_wstring(GetCurrentProcessId()));
     struct Cleanup { std::filesystem::path root; ~Cleanup() { std::error_code ec; std::filesystem::remove_all(root, ec); CoUninitialize(); } } cleanup{root};
+    // The settings (artwork sources, regions) come from a profile of its own, never the player's.
+    std::filesystem::create_directories(root / "config");
+    SetEnvironmentVariableW(L"LAUNCHME_CONFIG_DIR", (root / "config").wstring().c_str());
     try {
         const auto png = pngFixture();
         int calls = 0;

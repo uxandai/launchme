@@ -86,6 +86,31 @@ int main() {
         const auto merged = linked.collapse({saya, mine, other, hidden}, {});
         if (merged.size() != 3 || merged[0].version_group.empty() || merged[0].last_played != 20 ||
             !linked.find(mine) || linked.find(mine)->size() != 2 || linked.find(other) || linked.find(hidden)) return 43;
+        // Połącz z inną grą…: a DRM-free PC port and a Switch ROM under another title, joined by the player (even
+        // with the automatic matching off); a third joins either; Rozłącz keeps the others together.
+        Game port; port.source = GameSource::drmfree; port.kind = GameKind::store; port.source_id = "3922dd0cdf43553c";
+        port.name = L"The Legend of Zelda: Skyward Sword";
+        Game hd = snes; hd.platform = L"Switch"; hd.shortcut_id = 2002; hd.name = L"The Legend of Zelda: Skyward Sword HD";
+        Game wii = snes; wii.platform = L"Wii"; wii.shortcut_id = 2003; wii.name = L"Zelda Skyward Sword (PAL)";
+        if (versions::Index({port, hd}, true).find(port)) return 150;
+        auto links = versions::linked({}, gameKey(port), gameKey(hd));
+        const versions::Index joined({port, hd, wii}, true, links, false);
+        if (!joined.find(port) || joined.find(port)->size() != 2 || !joined.linked(hd) || joined.find(wii) ||
+            joined.collapse({port, hd, wii}, {}).size() != 2) return 151;
+        links = versions::linked(links, gameKey(wii), gameKey(port));
+        if (links.size() != 2 || versions::Index({port, hd, wii}, true, links).find(wii)->size() != 3) return 152;
+        if (versions::linked(links, gameKey(hd), gameKey(wii)) != links) return 153; // Already one group.
+        for (const auto& key : {gameKey(port), gameKey(hd), gameKey(wii)}) {
+            const auto left = versions::unlinked(links, key);
+            const versions::Index rest({port, hd, wii}, true, left);
+            Game gone = key == gameKey(port) ? port : key == gameKey(hd) ? hd : wii;
+            const auto& kept = key == gameKey(wii) ? hd : wii;
+            if (rest.find(gone) || !rest.find(kept) || rest.find(kept)->size() != 2) return 154;
+        }
+        // A PC shortcut (no title groups it) joins by its key.
+        const versions::Index shortcut({port, pc_shortcut}, true, versions::linked({}, gameKey(pc_shortcut), gameKey(port)));
+        if (!shortcut.find(pc_shortcut) || shortcut.find(pc_shortcut)->size() != 2) return 155;
+        state.merged_games = links;
     }
     if (!saveLibraryState(state, file)) return 1;
     const auto restored = loadLibraryState(file);

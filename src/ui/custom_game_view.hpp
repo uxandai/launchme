@@ -42,7 +42,13 @@ enum class Item { name, file, file_browse, arguments, directory, directory_brows
                   nfc_bind, nfc_unbind, nfc_suspend,
                   meta_title, meta_desc, meta_dev, meta_pub, meta_release, meta_genres, meta_playtime, meta_identify, meta_restore,
                   art_cover, art_poster, art_landscape, art_hero, art_logo, art_disc, art_crop_cover, art_crop_hero, art_retry,
-                  extra_row };
+                  extra_row,
+                  tab_music, music_current, music_forget, music_query, music_search, music_row, music_use };
+// The Muzyka tab: music_current, the track the game has (listen to it), music_forget its "Usuń"; music_query, YouTube's search or a pasted
+// link, music_search its "Szukaj"; music_row, a result (State::music_row: listen to it), music_use its "Użyj".
+inline bool musicItem(Item item) {
+    return item == Item::music_current || item == Item::music_forget || item == Item::music_query || item == Item::music_search || item == Item::music_row || item == Item::music_use;
+}
 // mod_method, mod_action, mod_remove: the focused mod row's (State::mod_row) method, its install/update button and "Usuń".
 inline bool modItem(Item item) { return item == Item::mod_method || item == Item::mod_action || item == Item::mod_remove; }
 inline bool nfcItem(Item item) { return item == Item::nfc_bind || item == Item::nfc_unbind || item == Item::nfc_suspend; }
@@ -54,20 +60,28 @@ inline bool artActionItem(Item item) { return item == Item::art_crop_cover || it
 inline bool artItem(Item item) { return artSlotItem(item) || artActionItem(item); }
 inline bool tabItem(Item item) {
     return item == Item::tab_general || item == Item::tab_artwork || item == Item::tab_launch ||
-           item == Item::tab_scripts || item == Item::tab_mods || item == Item::tab_extras;
+           item == Item::tab_scripts || item == Item::tab_mods || item == Item::tab_extras || item == Item::tab_music;
 }
 // platform_field: an emulated game's console (Left/Right or Enter pick another; never typed). With it the
 // file is the ROM, the options an emulator command of its own and the working directory has no use.
 // before_field…exited_field: the "Skrypty" tab's (launch_scripts::Phase order).
 // meta_*_field: the "Ogólne" tab's metadata fields (same persistence as Edytuj metadane).
+// music_query_field: the Muzyka tab's search (or a pasted YouTube link); never saved.
 enum Field { name_field, file_field, arguments_field, directory_field, dll_field, wine_field, platform_field,
              before_field, started_field, exited_field,
              meta_title_field, meta_desc_field, meta_dev_field, meta_pub_field, meta_release_field, meta_genres_field, meta_playtime_field,
+             music_query_field,
              field_count };
 inline bool scriptField(int index) { return index >= before_field && index <= exited_field; }
 inline bool metaField(int index) { return index >= meta_title_field && index <= meta_playtime_field; }
-enum class Tab { general, artwork, launch, scripts, mods, extras };
-inline constexpr int max_tabs = 6;
+enum class Tab { general, artwork, launch, scripts, mods, extras, music };
+inline constexpr int max_tabs = 7;
+// One of YouTube's results on the Muzyka tab.
+struct MusicRow {
+    std::string id;
+    std::wstring title, detail; // detail: its channel and length.
+};
+inline constexpr int music_results = 6; // Rows the tab keeps for results (the panel's size stays).
 // One row on the "Zapisy i Skróty" tab: Ludusavi backup/restore, Aurelia Cloud, or a system/Steam shortcut toggle.
 struct ExtraRow {
     enum class Kind { save_backup, save_restore, save_ludusavi, aurelia_cloud, shortcut_desktop, shortcut_menu, shortcut_steam, shortcut_sunshine } kind = Kind::save_backup;
@@ -191,6 +205,17 @@ struct State {
     bool artwork_offered = false;
     std::vector<ExtraRow> extra_rows;
     int extra_row = 0;
+    // Muzyka (game_music_tab.cpp): the game's track (its title, where it is from), YouTube's results, the one
+    // focused, the one playing ("@current": the game's own) or being fetched, the search running.
+    bool music_offered = false;
+    std::wstring music_title, music_origin;
+    bool music_has = false;           // The game has a track (Odsłuchaj, Bez muzyki).
+    bool music_silenced = false;      // "Bez muzyki" was chosen for it ("Automatycznie" undoes it).
+    std::vector<MusicRow> music_rows;
+    int music_row = 0;
+    std::string music_playing, music_loading, music_picked;
+    bool music_searching = false;
+    bool music_confirm_forget = false;
     bool dirty = false;           // Text fields edited since open/save.
     bool confirm_discard = false; // Esc / Cancel pressed once while dirty.
     bool tabs() const { return flags || (target == Target::custom && !editing()); }
@@ -199,8 +224,10 @@ struct State {
     bool scripts() const { return tabs() && tab == Tab::scripts; }
     bool mods() const { return tabs() && mods_offered && tab == Tab::mods; }
     bool extras() const { return tabs() && (nfc_offered || !extra_rows.empty()) && tab == Tab::extras; }
+    bool music() const { return tabs() && music_offered && tab == Tab::music; }
+    int musicCount() const { return music() ? std::min(static_cast<int>(music_rows.size()), music_results) : 0; }
     bool nfc() const { return extras() && nfc_offered; }
-    bool instantTab() const { return artwork() || mods() || extras() || (tab == Tab::launch && target == Target::other && !compat); }
+    bool instantTab() const { return artwork() || mods() || extras() || music() || (tab == Tab::launch && target == Target::other && !compat); }
     int tabOrder(std::array<Tab, max_tabs>& out) const {
         if (!tabs()) return 0;
         int n = 0;
@@ -210,6 +237,7 @@ struct State {
         out[static_cast<size_t>(n++)] = Tab::scripts;
         if (mods_offered) out[static_cast<size_t>(n++)] = Tab::mods;
         if (nfc_offered || !extra_rows.empty()) out[static_cast<size_t>(n++)] = Tab::extras;
+        if (music_offered) out[static_cast<size_t>(n++)] = Tab::music;
         return n;
     }
     int tabCount() const { std::array<Tab, max_tabs> order{}; return tabOrder(order); }
@@ -221,6 +249,7 @@ struct State {
         case Tab::scripts: return Item::tab_scripts;
         case Tab::mods: return Item::tab_mods;
         case Tab::extras: return Item::tab_extras;
+        case Tab::music: return Item::tab_music;
         }
         return Item::tab_launch;
     }
@@ -243,6 +272,7 @@ struct State {
     bool emulated() const { return target == Target::custom && !fields[platform_field].empty(); }
     bool shows(int index) const {
         if (metaField(index)) return general();
+        if (index == music_query_field) return music();
         if (scriptField(index)) return scripts();
         if (tab != Tab::launch) return false;
         if (index == name_field && general_offered) return false; // Edited game's title lives on Ogólne.
@@ -306,12 +336,14 @@ inline int field(Item item) {
     case Item::meta_release: return meta_release_field;
     case Item::meta_genres: return meta_genres_field;
     case Item::meta_playtime: return meta_playtime_field;
+    case Item::music_query: return music_query_field;
     default: return -1;
     }
 }
 // Rows 0..field_count-1 hold the fields, then buttons and specialised tabs.
 inline constexpr int buttons_row = field_count, identify_row = field_count + 1, tabs_row = field_count + 2, mods_row = field_count + 3,
-                     nfc_row = field_count + 4, meta_actions_row = field_count + 5, art_row = field_count + 6, extras_row = field_count + 7;
+                     nfc_row = field_count + 4, meta_actions_row = field_count + 5, art_row = field_count + 6, extras_row = field_count + 7,
+                     music_rows_row = field_count + 8;
 inline int row(Item item) {
     switch (item) {
     case Item::name: return 0;
@@ -331,18 +363,21 @@ inline int row(Item item) {
     case Item::meta_release: return meta_release_field;
     case Item::meta_genres: return meta_genres_field;
     case Item::meta_playtime: return meta_playtime_field;
+    case Item::music_query: case Item::music_search: return music_query_field;
+    case Item::music_current: case Item::music_forget: case Item::music_row: case Item::music_use: return music_rows_row;
     case Item::meta_identify: case Item::meta_restore: return meta_actions_row;
     case Item::art_cover: case Item::art_poster: case Item::art_landscape: case Item::art_hero: case Item::art_logo: case Item::art_disc:
     case Item::art_crop_cover: case Item::art_crop_hero: case Item::art_retry: return art_row;
     case Item::extra_row: return extras_row;
     case Item::identify: return identify_row;
-    case Item::tab_general: case Item::tab_artwork: case Item::tab_launch: case Item::tab_scripts: case Item::tab_mods: case Item::tab_extras: return tabs_row;
+    case Item::tab_general: case Item::tab_artwork: case Item::tab_launch: case Item::tab_scripts: case Item::tab_mods: case Item::tab_extras:
+    case Item::tab_music: return tabs_row;
     case Item::mods_folder: case Item::mod_method: case Item::mod_action: case Item::mod_remove: return mods_row;
     case Item::nfc_bind: case Item::nfc_unbind: case Item::nfc_suspend: return nfc_row;
     default: return buttons_row;
     }
 }
-inline bool browseRow(int index) { return index == file_field || index == directory_field || index == wine_field || scriptField(index); }
+inline bool browseRow(int index) { return index == file_field || index == directory_field || index == wine_field || scriptField(index) || index == music_query_field; }
 // The button beside a row's field.
 inline Item browseItem(int index) {
     switch (index) {
@@ -351,6 +386,7 @@ inline Item browseItem(int index) {
     case before_field: return Item::test_before;
     case started_field: return Item::test_started;
     case exited_field: return Item::test_exited;
+    case music_query_field: return Item::music_search;
     default: return Item::directory_browse;
     }
 }
@@ -358,7 +394,8 @@ inline Item browseItem(int index) {
 inline Item fieldItem(int index) {
     constexpr Item items[field_count] = {Item::name, Item::file, Item::arguments, Item::directory, Item::dll, Item::wine, Item::platform,
                                          Item::before, Item::started, Item::exited,
-                                         Item::meta_title, Item::meta_desc, Item::meta_dev, Item::meta_pub, Item::meta_release, Item::meta_genres, Item::meta_playtime};
+                                         Item::meta_title, Item::meta_desc, Item::meta_dev, Item::meta_pub, Item::meta_release, Item::meta_genres, Item::meta_playtime,
+                                         Item::music_query};
     return items[index];
 }
 inline bool testItem(Item item) { return item == Item::test_before || item == Item::test_started || item == Item::test_exited; }
@@ -373,7 +410,7 @@ struct Layout {
     bool pills = false;    // State::pills(): "Wskaż plik" / "Wskaż folder", the first row.
     bool tabs = false;     // State::tabs(): "Uruchamianie" / "Skrypty" / "Mody" / "NFC" above the rows.
     int tab_count = 0;
-    std::array<Tab, max_tabs> tab_order{Tab::general, Tab::artwork, Tab::launch, Tab::scripts, Tab::mods, Tab::extras};
+    std::array<Tab, max_tabs> tab_order{Tab::general, Tab::artwork, Tab::launch, Tab::scripts, Tab::mods, Tab::extras, Tab::music};
     bool general = false;
     bool meta_identify = false, meta_overridden = false;
     bool artwork = false;
@@ -382,6 +419,9 @@ struct Layout {
     int extra_count = 0;
     bool nfc = false;      // State::nfc(): the NFC rows inside Zapisy i Skróty are shown.
     bool nfc_bound = false, nfc_pairing = false;
+    bool music = false;    // State::music(): the Muzyka tab is shown.
+    int music_count = 0;
+    bool music_has = false, music_forget = false;
     bool instant = false;
     int mod_count = 0;
     int option_count = 0;
@@ -397,6 +437,7 @@ struct Layout {
         if (s.artwork()) return 6;
         if (s.mods()) return 1 + s.modCount();
         if (s.extras()) return s.extraCount() + (s.nfc() ? 2 : 0);
+        if (s.music()) return 2 + music_results;
         int count = s.pills() ? 1 : 0;
         for (int index = 0; index < field_count; ++index) count += s.shows(index);
         if (s.general() && (s.meta_identify_offered || s.meta_overridden)) ++count;
@@ -415,6 +456,10 @@ struct Layout {
         layout.nfc = state.nfc();
         layout.nfc_bound = !state.nfc_uid.empty();
         layout.nfc_pairing = state.nfc_pairing;
+        layout.music = state.music();
+        layout.music_count = state.musicCount();
+        layout.music_has = state.music_has;
+        layout.music_forget = state.music_has || state.music_silenced;
         layout.instant = state.instantTab();
         layout.mod_count = state.modCount();
         layout.option_count = state.optionCount();
@@ -446,6 +491,7 @@ struct Layout {
     bool shown(int index) const { return !(hidden & (1u << index)); }
     bool browses(int index) const { return browseRow(index) && (index != file_field || !pills); }
     int slot(int index) const { // A field's row among the shown ones (after the pills).
+        if (music && index == music_query_field) return 1; // Under the game's track.
         int result = pills ? 1 : 0;
         for (int i = 0; i < index; ++i) result += shown(i);
         return result;
@@ -569,6 +615,17 @@ struct Layout {
     settings_ui::Rect nfcBindButton() const { return control(nfcCardRow(), 0, button_width); }
     settings_ui::Rect nfcUnbindButton() const { return control(nfcCardRow(), button_width + gap, remove_width); }
     settings_ui::Rect nfcSuspendRow() const { return card(extra_count + 1); }
+    // Muzyka: the game's track (Odsłuchaj, Usuń), the search with "Szukaj", then a card per result (Użyj).
+    settings_ui::Rect musicCurrentRow() const { return card(0); }
+    settings_ui::Rect musicPlay() const { return control(card(0), music_forget ? button_width + gap : 0.0f, button_width); }
+    settings_ui::Rect musicForget() const { return control(card(0), 0, button_width); }
+    settings_ui::Rect musicRow(int index) const { return card(2 + index); }
+    settings_ui::Rect musicUse(int index) const { return control(musicRow(index), 0, button_width); }
+    int musicAt(float x, float y) const {
+        if (!music) return -1;
+        for (int row = 0; row < music_count; ++row) if (musicRow(row).contains(x, y)) return row;
+        return -1;
+    }
     int tabIndex(Tab which) const {
         for (int i = 0; i < tab_count; ++i) if (tab_order[static_cast<size_t>(i)] == which) return i;
         return -1;
@@ -609,7 +666,7 @@ struct Layout {
                 if (tab(which).contains(x, y)) {
                     const auto t = tab_order[static_cast<size_t>(which)];
                     return t == Tab::general ? Item::tab_general : t == Tab::artwork ? Item::tab_artwork :
-                           t == Tab::extras ? Item::tab_extras : t == Tab::mods ? Item::tab_mods :
+                           t == Tab::extras ? Item::tab_extras : t == Tab::mods ? Item::tab_mods : t == Tab::music ? Item::tab_music :
                            t == Tab::scripts ? Item::tab_scripts : Item::tab_launch;
                 }
         if (artwork) {
@@ -633,6 +690,11 @@ struct Layout {
                 if (nfc_bound && !nfc_pairing && nfcUnbindButton().contains(x, y)) return Item::nfc_unbind;
                 if (nfcSuspendRow().contains(x, y)) return Item::nfc_suspend;
             }
+        }
+        if (music) {
+            if (music_has && musicPlay().contains(x, y)) return Item::music_current;
+            if (music_forget && musicForget().contains(x, y)) return Item::music_forget;
+            if (const int row = musicAt(x, y); row >= 0) return musicUse(row).contains(x, y) ? Item::music_use : Item::music_row;
         }
         if (pills) {
             if (pill(0).contains(x, y)) return Item::pick_file;
@@ -664,6 +726,11 @@ struct Layout {
         case Item::tab_scripts: if (const int i = tabIndex(Tab::scripts); i >= 0) return tab(i); return std::nullopt;
         case Item::tab_mods: if (const int i = tabIndex(Tab::mods); i >= 0) return tab(i); return std::nullopt;
         case Item::tab_extras: if (const int i = tabIndex(Tab::extras); i >= 0) return tab(i); return std::nullopt;
+        case Item::tab_music: if (const int i = tabIndex(Tab::music); i >= 0) return tab(i); return std::nullopt;
+        case Item::music_current: if (music && music_has) return musicPlay(); return std::nullopt;
+        case Item::music_forget: if (music && music_forget) return musicForget(); return std::nullopt;
+        case Item::music_row: if (music && state.music_row < music_count) return musicRow(state.music_row); return std::nullopt;
+        case Item::music_use: if (music && state.music_row < music_count) return musicUse(state.music_row); return std::nullopt;
         case Item::pick_file: if (pills) return pill(0); return std::nullopt;
         case Item::pick_folder: if (pills) return pill(1); return std::nullopt;
         case Item::pick_installer: if (pills) return pill(2); return std::nullopt;
@@ -691,7 +758,7 @@ struct Layout {
         case Item::nfc_suspend: if (nfc) return nfcSuspendRow(); return std::nullopt;
         case Item::remove: case Item::cancel: case Item::save: return button(state.focus);
         case Item::file_browse: case Item::directory_browse: case Item::wine_page:
-        case Item::test_before: case Item::test_started: case Item::test_exited: {
+        case Item::test_before: case Item::test_started: case Item::test_exited: case Item::music_search: {
             const int index = row(state.focus);
             if (shown(index) && browses(index)) return browse(index);
             return std::nullopt;

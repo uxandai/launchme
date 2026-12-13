@@ -246,6 +246,14 @@ bool Launcher::desktopChromeClick(float mouse_x, float mouse_y, bool double_clic
         return true;
     }
     if (row && rows[static_cast<size_t>(hit.index)].entry >= 0 && rows[static_cast<size_t>(hit.index)].entry == desktopActiveEntry()) return true; // Already there.
+    // Centrum powiadomień is a drawer over the page: the page stays where it is.
+    if (hit.target == Target::tool) {
+        const auto tools = desktopTools();
+        if (hit.index >= 0 && hit.index < static_cast<int>(tools.size()) && tools[static_cast<size_t>(hit.index)] == desktop_ui::Tool::notifications) {
+            if (!double_click) desktopToolPick(desktop_ui::Tool::notifications);
+            return true;
+        }
+    }
     const bool prev_switching = std::exchange(desktop_switching_page_, true);
     if (settings) desktopLeavePage();
     else if (friends) closeFriends();

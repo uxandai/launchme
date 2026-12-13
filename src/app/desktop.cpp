@@ -96,7 +96,8 @@ std::vector<desktop_ui::Tool> Launcher::desktopTools() const {
     std::vector<Tool> tools;
     if (updateAvailable()) tools.push_back(Tool::update); // A newer Launchme: first, in the accent colour.
     tools.push_back(Tool::notifications); // Centrum powiadomień (with unread badge & DND state).
-    tools.push_back(Tool::tv); // Pobierania, Ustawienia and Sklep are the sidebar's, under Profil.
+    tools.push_back(Tool::tv); // Pobierania and Sklep are the sidebar's, under Profil.
+    tools.push_back(Tool::settings); // Ustawienia: in the sidebar too, and beside Tryb TV where it is looked for.
     tools.push_back(Tool::more); // The rest is in its menu (desktopMoreTools).
     return tools;
 }
@@ -122,11 +123,25 @@ void Launcher::buildDesktopSidebar() {
         return entries.back();
     };
     const auto shown = [&](const Game& game) { return isGame(game) && (private_shelf_ || game.visibility == GameVisibility::public_game); };
-    size_t all = 0;
+    // Zainstalowane on: each section counts its installed games out of all ("150/500").
+    const bool installed_only = desktop_sidebar_installed_ = settings_.desktop_installed;
+    const auto split = [&](Entry& entry, const std::vector<Game>& games) -> Entry& {
+        if (!installed_only) return entry;
+        size_t installed = 0, total = 0;
+        for (const Game& g : games) {
+            if (!isGame(g)) continue;
+            ++total;
+            if (g.installed) ++installed;
+        }
+        if (installed < total) { entry.count = installed; entry.total = total; }
+        return entry;
+    };
+    size_t all = 0, all_installed = 0;
     std::vector<const Game*> played;
     for (const auto& game : grouped_library_) {
         if (!shown(game)) continue;
         ++all;
+        if (game.installed) ++all_installed;
         if (game.last_played != 0 && !recentHidden(game)) played.push_back(&game);
     }
     // Ostatnio grane: the last three played, as shortcuts (and Kontynuuj grę above Wszystkie gry).
@@ -135,9 +150,12 @@ void Launcher::buildDesktopSidebar() {
                       [](const Game* a, const Game* b) { return a->last_played > b->last_played; });
     desktop_recent_games_.clear();
     for (size_t i = 0; i < recent_count; ++i) desktop_recent_games_.push_back(*played[i]);
-    const size_t favorites = desktopFavoriteGames().size();
-    add(EntryKind::all, Group::library, "all", tr(L"Wszystkie gry"), all, glyph::library);
-    if (favoritesShown()) add(EntryKind::favorites, Group::library, "favorites", tr(L"Ulubione"), favorites, glyph::star).droppable = true;
+    const auto favorites = desktopFavoriteGames();
+    {
+        auto& entry = add(EntryKind::all, Group::library, "all", tr(L"Wszystkie gry"), all, glyph::library);
+        if (installed_only && all_installed < all) { entry.count = all_installed; entry.total = all; }
+    }
+    if (favoritesShown()) split(add(EntryKind::favorites, Group::library, "favorites", tr(L"Ulubione"), favorites.size(), glyph::star), favorites).droppable = true;
     if (private_shelf_ && !private_category_.games.empty()) // Ctrl+H shows the hidden games; their menu: "Usuń z ukrytych".
         add(EntryKind::hidden, Group::library, "hidden", tr(L"Ukryte"), private_category_.games.size(), glyph::hide);
     {
@@ -164,8 +182,9 @@ void Launcher::buildDesktopSidebar() {
         entry.image = static_cast<int>(i);
     }
     // Every store with games, in the TV mode's order; each copy under its own store.
-    std::map<GameSource, size_t> per_source;
-    for (const auto& game : public_library_) if (shown(game)) if (const auto src = effectivePcSource(game)) ++per_source[*src];
+    std::map<GameSource, size_t> per_source, per_source_installed;
+    for (const auto& game : public_library_)
+        if (shown(game)) if (const auto src = effectivePcSource(game)) { ++per_source[*src]; if (game.installed) ++per_source_installed[*src]; }
     // DRM-free: the scanned games and those added by hand, one section.
     for (const auto source : {GameSource::steam, GameSource::gog, GameSource::epic, GameSource::battlenet, GameSource::ea, GameSource::ubisoft,
                               GameSource::amazon, GameSource::itch, GameSource::xbox, GameSource::multimc, GameSource::drmfree}) {
@@ -175,6 +194,7 @@ void Launcher::buildDesktopSidebar() {
                           source == GameSource::drmfree ? glyph::folder : glyph::shop);
         entry.source = source;
         entry.brand = brand_icons::sourceKey(source); // Its mark instead of the icon.
+        if (installed_only && per_source_installed[source] < found->second) { entry.total = found->second; entry.count = per_source_installed[source]; }
     }
     if (settings_.show_emulation) {
         if (!bios_scanned_ && !bios_scanning_ && runtime_started_ && !platform_games_.empty()) refreshBiosIndex();
@@ -200,11 +220,12 @@ void Launcher::buildDesktopSidebar() {
         if (favoriteCollection(c) || (srmCollectionsHidden() && srmCollection(c))) continue;
         collections.push_back(c);
     }
-    std::unordered_map<std::string, size_t> counts;
+    std::unordered_map<std::string, std::vector<Game>> members;
     for (const auto& shelf : managedShelves(account_, collections, library_state_.collections, public_library_, private_shelf_, &smart_members_))
-        counts[shelf.id] = versions_.collapse(shelf.games, library_state_.preferred_versions, library_state_.first_seen).size();
+        members[shelf.id] = versions_.collapse(shelf.games, library_state_.preferred_versions, library_state_.first_seen);
     for (const auto& c : collections) {
-        auto& entry = add(EntryKind::collection, Group::collections, "collection:" + c.id, c.name, counts[c.id], glyph::folder);
+        const auto& games = members[c.id];
+        auto& entry = split(add(EntryKind::collection, Group::collections, "collection:" + c.id, c.name, games.size(), glyph::folder), games);
         entry.collection = c.id;
         entry.droppable = entry.reorderable = true;
     }
@@ -215,9 +236,20 @@ void Launcher::buildDesktopSidebar() {
             const auto key = studios::key(role, studio.studio->id);
             const auto* games = consoleGames(text_encoding::wide(key));
             if (!games || games->empty()) continue;
-            add(EntryKind::studio, role == studios::Role::publisher ? Group::publishers : Group::developers, key, std::wstring(studio.studio->name),
-                games->size(), glyph::tag);
+            split(add(EntryKind::studio, role == studios::Role::publisher ? Group::publishers : Group::developers, key, std::wstring(studio.studio->name),
+                      games->size(), glyph::tag), *games);
         }
+    // Platformy and Emulacja in the player's order (dragged in the sidebar); the rest after them as built.
+    for (const auto group : {Group::platforms, Group::emulation}) {
+        const auto first = std::find_if(entries.begin(), entries.end(), [&](const Entry& e) { return e.group == group; });
+        const auto last = std::find_if(first, entries.end(), [&](const Entry& e) { return e.group != group; });
+        const auto rank = [&](const Entry& e) {
+            const auto at = std::find(settings_.sidebar_order.begin(), settings_.sidebar_order.end(), e.id);
+            return at == settings_.sidebar_order.end() ? settings_.sidebar_order.size() : static_cast<size_t>(at - settings_.sidebar_order.begin());
+        };
+        std::stable_sort(first, last, [&](const Entry& a, const Entry& b) { return rank(a) < rank(b); });
+        for (auto it = first; it != last; ++it) it->reorderable = true;
+    }
     desktop_entries_ = std::move(entries);
     desktopBindRecentArt();
     // A section not (yet) in the list shows every game meanwhile: stores and consoles may still be
@@ -311,6 +343,13 @@ std::vector<Game> Launcher::desktopGames() const {
     const auto values = orderValues(source, options.order); // Ostatnio zainstalowane, Najdłużej grane.
     auto games = library_view::arrange(source, options, library_state_.first_seen, include_private, &released, &values);
     std::erase_if(games, [](const Game& game) { return !isGame(game); });
+    if (desktopFiltered()) { // The title's "count/total": the same section without the filters.
+        auto unfiltered = options;
+        unfiltered.installed_only = false;
+        unfiltered.filters = 0;
+        auto all = library_view::arrange(source, unfiltered, library_state_.first_seen, include_private, &released, &values);
+        desktop_unfiltered_ = static_cast<size_t>(std::count_if(all.begin(), all.end(), [](const Game& game) { return isGame(game); }));
+    } else desktop_unfiltered_ = 0;
     applyLibraryFilters(games, options.filters);
     applySmartRules(games, desktop_rules_); // Zaawansowany filtr.
     // Search: the title, a genre/tag the game index knows ("rpg", "roguelike") or its developer or publisher.
@@ -328,6 +367,7 @@ std::vector<Game> Launcher::desktopGames() const {
 // The grid over the same screen keeps every card still listed: its decoded art, its fade and its
 // place (the slots follow it); the focus follows its game.
 void Launcher::rebuildDesktop(bool preserve_background) {
+    if (desktop_sidebar_installed_ != settings_.desktop_installed) buildDesktopSidebar(); // Its counts: "installed/all" or all.
     auto games = desktopGames();
     // Kontynuuj grę: the last played lead as wide tiles, not again among the posters below.
     desktop_continue_count_ = 0;
@@ -714,9 +754,11 @@ bool Launcher::tickDesktop(float dt) {
         const float emphasis = i == selected_ ? 1.0f : 0.0f;
         if (std::abs(card.emphasis - emphasis) > 0.004f) { card.emphasis += (emphasis - card.emphasis) * ease(dt, 14.0f); paint = true; } else card.emphasis = emphasis;
     }
-    // Tooltips after a short rest of the pointer.
-    const bool tip = !desktop_drag_.active && !desktop_menu_ && !desktopTooltip(desktop_hover_).empty() && ms - desktop_hover_at_ >= 520;
+    // Tooltips after a short rest of the pointer; the narrow sidebar's names at once (its icons alone say little).
+    const bool side_tip = desktopSideTooltip();
+    const bool tip = !desktop_drag_.active && !desktop_menu_ && !desktopTooltip(desktop_hover_).empty() && (side_tip || ms - desktop_hover_at_ >= 520);
     const float tip_target = tip ? 1.0f : 0.0f;
+    if (side_tip && tip) desktop_tooltip_ = 1.0f;
     if (std::abs(desktop_tooltip_ - tip_target) > 0.01f) { desktop_tooltip_ += (tip_target - desktop_tooltip_) * ease(dt, tip ? 16.0f : 30.0f); paint = true; }
     else desktop_tooltip_ = tip_target;
     // The search caret blinks while the field is focused.
@@ -778,7 +820,8 @@ const GameDetails& Launcher::desktopDetails(const Game& game, bool& loading) {
         desktop_details_ = preview ? *preview : local ? *local : GameDetails{};
         desktop_details_.playtime_minutes = gamePlaytime(game, desktop_details_.playtime_minutes);
         completeDetails(desktop_details_, game);
-    if (const auto* own = metadataOverride(game)) metadata::apply(*own, desktop_details_); // Edytuj metadane wins.
+        if (const auto* own = metadataOverride(game)) metadata::apply(*own, desktop_details_); // Edytuj metadane wins.
+        desktop_details_.description = translatedDescription(desktop_details_.description); // Tłumacz opisy gier.
         desktop_details_key_ = key;
         desktop_details_preview_ = preview != nullptr;
         desktop_details_revision_ = game_index_revision_;
@@ -798,6 +841,7 @@ void Launcher::desktopChromeView(desktop_ui::View& view) {
                                                          (desktop_collapsed_[static_cast<size_t>(g)] ? 1.0f : 0.0f);
     view.active = desktopActiveEntry();
     if (desktop_active_y_valid_ && view.active >= 0) view.active_y = desktop_active_y_.value;
+    if (desktopActive() && !cards_.empty() && selected_ < desktop_keys_.size()) view.selected_game = desktop_keys_[selected_];
     if (desktop_drop_flash_ > 0.0f) {
         view.drop_flash_entry = desktopEntryIndex(desktop_drop_flash_id_);
         view.drop_flash = desktop_drop_flash_;
@@ -888,6 +932,7 @@ void Launcher::desktopView(desktop_ui::View& view) {
     view.title_mark = !entry ? std::wstring{} : entry->kind == EntryKind::studio ? text_encoding::wide(entry->id) :
                       entry->kind == EntryKind::source ? sourceName(entry->source) : entry->kind == EntryKind::console ? entry->console : std::wstring{};
     view.count = cards_.size();
+    view.total = desktopFiltered() && desktop_unfiltered_ > cards_.size() ? desktop_unfiltered_ : 0;
     view.sort_label = library_view::label(library_view::orderFromPersisted(settings_.desktop_sort));
     view.installed_only = settings_.desktop_installed;
     view.filter_count = library_view::activeFilters(library_view::Options{.installed_only = settings_.desktop_installed, .filters = settings_.desktop_filters}) + static_cast<int>(desktop_rules_.size());
@@ -942,6 +987,7 @@ void Launcher::desktopView(desktop_ui::View& view) {
         view.tooltip = desktopTooltip(desktop_hover_);
         view.tooltip_anchor = desktopTooltipAnchor(desktop_hover_);
         view.tooltip_alpha = desktop_tooltip_;
+        view.tooltip_side = desktopSideTooltip();
     }
     if (desktop_drag_.active && desktop_drag_.kind == DesktopDrag::Kind::card) {
         view.dragging = true;
@@ -1041,7 +1087,11 @@ void Launcher::desktopView(desktop_ui::View& view) {
         pane.achievements_share = std::clamp(static_cast<float>(pane.details.achievements_unlocked) / pane.details.achievements_total, 0.0f, 1.0f);
         pane.achievements_link = steamArtwork(game) || localAchievements(game) || externalAchievements(game);
     }
-    pane.rating = ratingLabel();
+    // The rating link left the column (Szczegóły show it); Zapisy: Steam Cloud, beside Aurelia's state.
+    pane.steam_cloud = steamCloudLabel(game);
+    pane.ludusavi = ludusaviPaneLabel(game);
+    pane.description_folded = settings_.desktop_pane_description_folded;
+    pane.info_folded = settings_.desktop_pane_info_folded;
     pane.protondb = protonDbLabel(game); // Linux only.
     pane.mod_badges = modBadges(game);   // Windows: its mods, once its folder was scanned.
     hardwareView(game, pane.hardware);
@@ -1108,4 +1158,22 @@ void Launcher::desktopSyncInstallations() {
         else if (install.active() && install.phase != InstallPhase::unknown) { install = {}; changed = true; } // Over: the library brings its state.
     }
     if (changed) InvalidateRect(hwnd_, nullptr, FALSE);
+}
+
+// Zapisy in the details column: Steam keeps this game's saves in its cloud for the signed-in account when
+// its userdata has the game's remote folder. Looked up once per game and account (one folder test).
+std::wstring Launcher::steamCloudLabel(const Game& game) const {
+    constexpr uint64_t steam_id_offset = 76561197960265728ULL;
+    if (game.source != GameSource::steam || !game.app_id || game.kind != GameKind::steam || account_ <= steam_id_offset) return {};
+    static const std::filesystem::path root = findSteamRoot();
+    static std::map<std::pair<uint64_t, uint32_t>, bool> known;
+    const auto key = std::pair{account_, game.app_id};
+    auto found = known.find(key);
+    if (found == known.end()) {
+        std::error_code error;
+        const bool cloud = !root.empty() &&
+            std::filesystem::is_directory(root / L"userdata" / std::to_wstring(account_ - steam_id_offset) / std::to_wstring(game.app_id) / L"remote", error);
+        found = known.emplace(key, cloud).first;
+    }
+    return found->second ? std::wstring(tr(L"Steam Cloud · zapisy synchronizowane")) : std::wstring{};
 }

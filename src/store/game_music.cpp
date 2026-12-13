@@ -623,6 +623,179 @@ void shapeLoopEnvelope(AudioClip& clip) {
     }
 }
 
+double normalizeLoudness(AudioClip& clip) {
+    if (clip.samples.empty() || clip.format.size() < sizeof(WAVEFORMATEX)) return 0;
+    const auto* fmt = reinterpret_cast<const WAVEFORMATEX*>(clip.format.data());
+    if (fmt->wBitsPerSample != 16 || !fmt->nBlockAlign || !fmt->nSamplesPerSec || !fmt->nChannels) return 0;
+    auto* pcm = reinterpret_cast<int16_t*>(clip.samples.data());
+    const size_t count = clip.samples.size() / sizeof(int16_t);
+    // Energy per 400 ms block; blocks under -50 dBFS (silence, fades) and 10 dB under the rest's mean are left out,
+    // so a quiet intro or a gap does not make a track look quieter than it sounds.
+    const size_t block = std::max<size_t>(1, static_cast<size_t>(fmt->nSamplesPerSec) * fmt->nChannels * 2 / 5);
+    std::vector<double> energy;
+    energy.reserve(count / block + 1);
+    for (size_t at = 0; at < count; at += block) {
+        const size_t end = std::min(count, at + block);
+        double sum = 0;
+        for (size_t i = at; i < end; ++i) { const double v = pcm[i] / 32768.0; sum += v * v; }
+        energy.push_back(sum / static_cast<double>(end - at));
+    }
+    const double floor_abs = std::pow(10.0, -50.0 / 10.0);
+    const auto meanAbove = [&](double floor) {
+        double sum = 0; size_t used = 0;
+        for (const double e : energy) if (e >= floor) { sum += e; ++used; }
+        return used ? sum / static_cast<double>(used) : 0.0;
+    };
+    const double first = meanAbove(floor_abs);
+    if (first <= 0) return 0; // Silence throughout: nothing to bring up.
+    const double mean = std::max(meanAbove(std::max(floor_abs, first * 0.1)), first);
+    const double loudness = 10.0 * std::log10(mean);
+    const double gain_db = std::clamp(-18.0 - loudness, -12.0, 12.0);
+    if (std::abs(gain_db) < 0.5) return 0;
+    const double gain = std::pow(10.0, gain_db / 20.0);
+    // Past 0.8 of full scale a soft knee (tanh) bends the louder peaks under 1.0: no hard clipping.
+    constexpr double knee = 0.8, room = 1.0 - knee;
+    for (size_t i = 0; i < count; ++i) {
+        double v = pcm[i] / 32768.0 * gain;
+        const double a = std::abs(v);
+        if (a > knee) v = std::copysign(knee + room * std::tanh((a - knee) / room), v);
+        pcm[i] = static_cast<int16_t>(std::clamp(std::lround(v * 32767.0), -32768L, 32767L));
+    }
+    return gain_db;
+}
+
+std::optional<std::string> youtubeId(std::wstring_view text) {
+    while (!text.empty() && std::iswspace(text.front())) text.remove_prefix(1);
+    while (!text.empty() && std::iswspace(text.back())) text.remove_suffix(1);
+    const auto narrow = [](std::wstring_view part) {
+        std::string id;
+        for (const wchar_t ch : part) { if (ch > 127) return std::string{}; id += static_cast<char>(ch); }
+        return id;
+    };
+    if (const auto bare = narrow(text); validYoutubeId(bare)) return bare;
+    auto lower = lowerFold(text);
+    if (lower.size() != text.size()) return std::nullopt; // ™ and the like: no link.
+    for (const auto* scheme : {L"https://", L"http://"}) if (lower.starts_with(scheme)) { lower.erase(0, std::wcslen(scheme)); text.remove_prefix(std::wcslen(scheme)); }
+    const size_t slash = lower.find(L'/');
+    if (slash == std::wstring::npos) return std::nullopt;
+    auto host = lower.substr(0, slash);
+    if (host.starts_with(L"www.")) host.erase(0, 4);
+    if (host.starts_with(L"m.")) host.erase(0, 2);
+    const auto path = text.substr(slash);
+    const auto take = [&](std::wstring_view from) -> std::optional<std::string> {
+        const size_t end = std::min(from.find_first_of(L"?&#/"), from.size());
+        if (auto id = narrow(from.substr(0, end)); validYoutubeId(id)) return id;
+        return std::nullopt;
+    };
+    if (host == L"youtu.be") return take(path.substr(1));
+    if (host != L"youtube.com" && host != L"music.youtube.com" && host != L"youtube-nocookie.com") return std::nullopt;
+    for (const auto* prefix : {L"/shorts/", L"/embed/", L"/live/", L"/v/"})
+        if (path.starts_with(prefix)) return take(path.substr(std::wcslen(prefix)));
+    if (!path.starts_with(L"/watch")) return std::nullopt;
+    for (size_t at = path.find(L'?'); at != std::wstring_view::npos; at = path.find(L'&', at + 1))
+        if (path.substr(at + 1).starts_with(L"v=")) return take(path.substr(at + 3));
+    return std::nullopt;
+}
+
+std::wstring youtubeUrl(std::string_view id) {
+    return L"https://www.youtube.com/watch?v=" + text_encoding::wideLenient(std::string(id));
+}
+
+std::optional<Track> readTrack(const std::filesystem::path& folder, std::string_view cache_key) {
+    const auto stem = sanitizeCacheKey(cache_key);
+    if (folder.empty() || stem.empty()) return std::nullopt;
+    // Format: "<source> <0|1 picked> <id or ->\n<title, UTF-8>"
+    const auto text = file_io::readText(folder / (stem + L".track"), 4096);
+    std::istringstream in(text);
+    Track track;
+    int picked = 0;
+    if (!(in >> track.source >> picked >> track.id) || track.source.empty()) return std::nullopt;
+    if (track.id == "-") track.id.clear();
+    if (!track.id.empty() && !validYoutubeId(track.id)) return std::nullopt;
+    track.picked = picked != 0;
+    std::string title;
+    std::getline(in >> std::ws, title);
+    track.title = text_encoding::wideLenient(title);
+    return track;
+}
+
+bool writeTrack(const std::filesystem::path& folder, std::string_view cache_key, const Track& track) {
+    const auto stem = sanitizeCacheKey(cache_key);
+    if (folder.empty() || stem.empty() || track.source.empty() || track.source.find_first_of(" \r\n") != std::string::npos ||
+        (!track.id.empty() && !validYoutubeId(track.id))) return false;
+    auto title = text_encoding::utf8Lenient(track.title);
+    std::replace(title.begin(), title.end(), '\n', ' ');
+    std::replace(title.begin(), title.end(), '\r', ' ');
+    return atomic_file::write(folder / (stem + L".track"),
+                              track.source + (track.picked ? " 1 " : " 0 ") + (track.id.empty() ? std::string("-") : track.id) + "\n" + title + "\n");
+}
+
+std::vector<YoutubeCandidate> searchYoutube(const std::filesystem::path& ytdlp, const std::filesystem::path& folder,
+                                            const std::wstring& query, int count, const RunProcess& run, const std::function<bool()>& cancel) {
+    if (ytdlp.empty() || query.empty() || !run) return {};
+    std::error_code ec;
+    std::filesystem::create_directories(folder, ec);
+    const bool link = youtubeId(query).has_value();
+    const std::wstring target = link ? youtubeUrl(*youtubeId(query)) : L"ytsearch" + std::to_wstring(std::clamp(count, 1, 20)) + L":" + query;
+    const auto found = run(ytdlp, folder,
+                           {L"--flat-playlist", L"--dump-single-json", L"--no-warnings", L"--no-playlist", L"--socket-timeout", L"10", target},
+                           cancel);
+    if (!found.ok || found.output.empty()) return {};
+    auto results = parseYoutubeSearch(found.output);
+    if (results.size() > static_cast<size_t>(std::max(count, 1))) results.resize(static_cast<size_t>(std::max(count, 1)));
+    return results;
+}
+
+bool downloadYoutube(const std::filesystem::path& ytdlp, const std::filesystem::path& folder, std::string_view id,
+                     const std::filesystem::path& target, const RunProcess& run, const std::function<bool()>& cancel) {
+    if (ytdlp.empty() || !validYoutubeId(id) || target.empty() || !run) return false;
+    std::error_code ec;
+    std::filesystem::create_directories(target.parent_path(), ec);
+    const auto part = nextTempPart(target);
+    std::filesystem::remove(part, ec);
+    const auto dl = run(ytdlp, folder,
+                        {L"--no-playlist", L"--no-warnings", L"--no-part",
+                         L"--socket-timeout", L"15", L"--max-filesize", L"15M",
+                         L"-f", L"bestaudio[ext=m4a]/bestaudio[ext=mp4]/140",
+                         L"-o", part.wstring(), youtubeUrl(id)},
+                        cancel);
+    if (!(cancel && cancel()) && dl.ok && validAudioFile(part) && atomic_file::replace(part, target)) return true;
+    std::filesystem::remove(part, ec);
+    return false;
+}
+
+std::filesystem::path previewFile(const std::filesystem::path& folder, std::string_view id) {
+    if (folder.empty() || !validYoutubeId(id)) return {};
+    return folder / L"preview" / (text_encoding::wideLenient(std::string(id)) + L".m4a");
+}
+
+void clearPreviews(const std::filesystem::path& folder) {
+    if (folder.empty()) return;
+    std::error_code ec;
+    std::filesystem::remove_all(folder / L"preview", ec);
+}
+
+bool pickTrack(const std::filesystem::path& folder, std::string_view cache_key, const std::filesystem::path& audio, const Track& track) {
+    const auto stem = sanitizeCacheKey(cache_key);
+    if (folder.empty() || stem.empty() || !validAudioFile(audio)) return false;
+    std::error_code ec;
+    std::filesystem::create_directories(folder, ec);
+    const auto target = folder / (stem + L".m4a");
+    const auto part = nextTempPart(target);
+    if (!std::filesystem::copy_file(audio, part, std::filesystem::copy_options::overwrite_existing, ec)) return false;
+    forgetTrack(folder, cache_key);
+    if (!atomic_file::replace(part, target)) { std::filesystem::remove(part, ec); return false; }
+    std::filesystem::remove(folder / (stem + L".none"), ec);
+    return writeTrack(folder, cache_key, track);
+}
+
+void forgetTrack(const std::filesystem::path& folder, std::string_view cache_key) {
+    const auto stem = sanitizeCacheKey(cache_key);
+    if (folder.empty() || stem.empty()) return;
+    std::error_code ec;
+    for (const auto* ext : {L".m4a", L".mp3", L".flac", L".wav", L".ogg", L".wma", L".track"}) std::filesystem::remove(folder / (stem + ext), ec);
+}
+
 ResolveResult resolveGameMusic(const ResolveOptions& options) {
     const auto folder = options.folder.empty() ? musicFolder(options.config_root) : options.folder;
     const auto stem = sanitizeCacheKey(options.cache_key);
@@ -631,6 +804,10 @@ ResolveResult resolveGameMusic(const ResolveOptions& options) {
 
     const auto cancelled = [&] { return options.cancel && options.cancel(); };
     if (cancelled()) return {};
+
+    // "Bez muzyki" (Właściwości gry → Muzyka): no track at all, not even another copy's.
+    const auto own = readTrack(folder, options.cache_key);
+    if (own && own->picked && own->id.empty()) return {};
 
     // 1. Cached or user-placed file on disk wins immediately: the game's own, else another copy's
     //    (the same game from another store or console shares its soundtrack).
@@ -662,7 +839,16 @@ ResolveResult resolveGameMusic(const ResolveOptions& options) {
                                return helper_process::run(exe, cwd, args, {}, cancel);
                            };
 
-    // 2. Primary source: YouTube via yt-dlp (direct M4A audio stream, no FFmpeg needed).
+    // 2. The player's pick (Właściwości gry → Muzyka) the cache lost: the same video again.
+    if (own && own->picked) {
+        if (has_ytdlp && !cancelled() && downloadYoutube(ytdlp, folder, own->id, target, run, cancelled)) {
+            trimCache(folder, options.limit_bytes);
+            return {target, ResolveResult::Source::youtube, false};
+        }
+        return {{}, ResolveResult::Source::none, !has_ytdlp}; // Never another track in its place.
+    }
+
+    // 3. Primary source: YouTube via yt-dlp (direct M4A audio stream, no FFmpeg needed).
     if (has_ytdlp && !cancelled()) {
         std::optional<YoutubeCandidate> chosen;
         for (const auto* suffix : {L" main theme ost", L" soundtrack"}) {
@@ -694,6 +880,7 @@ ResolveResult resolveGameMusic(const ResolveOptions& options) {
             }
             if (dl.ok && validAudioFile(part) && atomic_file::replace(part, target)) {
                 std::filesystem::remove(marker, ec);
+                writeTrack(folder, options.cache_key, {"youtube", chosen->id, text_encoding::wideLenient(chosen->title), false});
                 trimCache(folder, options.limit_bytes);
                 return {target, ResolveResult::Source::youtube, false};
             }
@@ -701,7 +888,7 @@ ResolveResult resolveGameMusic(const ResolveOptions& options) {
         }
     }
 
-    // 3. Zero-dependency fallback: Apple iTunes Search API (official OST 30-second M4A previews).
+    // 4. Zero-dependency fallback: Apple iTunes Search API (official OST 30-second M4A previews).
     if (options.allow_itunes && !cancelled()) {
         const auto get = options.http_get
                              ? options.http_get
@@ -729,6 +916,7 @@ ResolveResult resolveGameMusic(const ResolveOptions& options) {
                 }
                 if (audio.status == 200 && validAudioFile(part) && atomic_file::replace(part, target)) {
                     std::filesystem::remove(marker, ec);
+                    writeTrack(folder, options.cache_key, {"itunes", {}, chosen->track + (chosen->artist.empty() ? L"" : L" · " + chosen->artist), false});
                     trimCache(folder, options.limit_bytes);
                     return {target, ResolveResult::Source::itunes, !has_ytdlp};
                 }

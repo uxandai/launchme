@@ -56,7 +56,8 @@ struct Rect {
 // Back button left of the list title (same shape as the grid screens' back button).
 // page: the desktop window's Znajomi page, whose Back is the docked Profil's (a 48 px square, the title beside it).
 inline Rect listBack(float drawer_left, bool page = false) {
-    return page ? Rect{drawer_left + 24, 28, drawer_left + 72, 76} : Rect{drawer_left + 24, 38, drawer_left + 60, 74};
+    // The page's: where Szczegóły has its Back (12 px in, 10 px down, 36 px at the window's size).
+    return page ? Rect{drawer_left + 14, 12, drawer_left + 56, 54} : Rect{drawer_left + 24, 38, drawer_left + 60, 74};
 }
 
 // Dashboard: clock header, then a 2-column grid of tiles in Tile order.

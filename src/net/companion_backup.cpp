@@ -160,7 +160,7 @@ AppSettings ownSettings(const AppSettings& source, const std::string& key) {
     out.companion_provider = source.companion_provider; out.companion_model = source.companion_model;
     out.companion_xai_model = source.companion_xai_model; out.companion_claude_model = source.companion_claude_model;
     out.companion_ollama_model = source.companion_ollama_model;
-    out.companion_host = source.companion_host; out.companion_ollama_host = source.companion_ollama_host;
+    out.companion_ollama_host = source.companion_ollama_host;
     out.companion_model_info = source.companion_model_info;
     out.companion_reply_length = source.companion_reply_length;
     out.companion_typing = source.companion_typing;

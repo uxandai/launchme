@@ -118,6 +118,7 @@ bool Launcher::desktopModalClick(float mouse_x, float mouse_y, bool double_click
                 ui.mod_row = hit.sub;
             }
             if (item == Item::extra_row && hit.sub >= 0 && hit.sub < ui.extraCount()) ui.extra_row = hit.sub;
+            if ((item == Item::music_row || item == Item::music_use) && hit.sub >= 0 && hit.sub < ui.musicCount()) ui.music_row = hit.sub;
             ui.focus = item;
             if (ui.focus != Item::remove) ui.confirm_remove = false;
             if (ui.focus != Item::meta_restore) ui.meta_confirm_restore = false;

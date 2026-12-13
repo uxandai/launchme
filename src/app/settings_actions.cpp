@@ -1,5 +1,6 @@
 // Settings choice and toggle handlers (split from settings.cpp).
 #include "launcher.hpp"
+#include "../library/description_translation.hpp"
 #include "../platform/flac.hpp"
 #include "../platform/music_themes.hpp"
 #include "../platform/sound_cues.hpp"
@@ -53,6 +54,11 @@ void Launcher::settingsChoose(const Row& row) {
     }
     else if (row.id == Id::trailer_space)
         settings_.trailer_space_mb = trailer_spaces[std::clamp<size_t>(settings_state_.choice, 0, trailer_spaces.size() - 1)];
+    else if (row.id == Id::translate_language) {
+        const int pick = std::clamp(settings_state_.choice, 0, static_cast<int>(description_translation::all.size()));
+        settings_.translate_language = pick == 0 ? std::string{} : std::string(description_translation::code(description_translation::all[static_cast<size_t>(pick - 1)]));
+        descriptionTranslationReset();
+    }
     else if (row.id == Id::game_music_space) {
         settings_.game_music_space_mb = game_music_spaces[std::clamp<size_t>(settings_state_.choice, 0, game_music_spaces.size() - 1)];
         const auto folder = game_music::musicFolder(userConfigDirectory());
@@ -395,6 +401,10 @@ void Launcher::settingsToggle(const Row& row) {
     else if (row.id == Id::background_yield) {
         settings_.background_yield = !settings_.background_yield;
         settingsChanged(); audio_.context(); return;
+    }
+    else if (row.id == Id::hq_effects) {
+        settings_.hq_effects = !settings_.hq_effects;
+        settingsChanged(); audio_.context(); return; // settingsChanged hands it to the renderer.
     }
     else if (row.id == Id::texture_compression) {
         settings_.texture_compression = !settings_.texture_compression;

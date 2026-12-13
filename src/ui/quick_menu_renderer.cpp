@@ -149,7 +149,9 @@ void Renderer::drawGlassBar() {
     const float width = viewport_.width, cy = gb::centerY(viewport_.height, context_->quick_progress);
     const float left = gb::left(width, count, guide), right = left + gb::panelWidth(width, count, guide);
     const auto rect = D2D1::RectF(left, cy - gb::bar_h * 0.5f, right, cy + gb::bar_h * 0.5f);
-    constexpr float radius = 30;
+    // Almost a pill, as the drawer's widgets and the hints, its corners concentric with the cards inside (as far
+    // from them as the bar's padding).
+    constexpr float card_radius = 22, radius = card_radius + gb::pad; // Concentric: the cards' corners plus the padding.
     const auto panel = D2D1::RoundedRect(rect, radius, radius);
     // Squircles as the drawer's tiles: `corner` of the shorter side (0.5: the app-icon shape).
     const auto squircle = [&](D2D1_RECT_F box, float corner) {
@@ -170,9 +172,8 @@ void Renderer::drawGlassBar() {
     const float solid = 1.0f - 0.72f * smoothFade(std::abs(cell_x - target_x) / 50.0f);
     const float half = gb::box * 0.5f;
     const auto card = [&](float x, float w, float fill) {
-        if (const auto shape = squircle(D2D1::RectF(x, cy - gb::box * 0.5f, x + w, cy + gb::box * 0.5f), 0.34f)) {
-            brush(color(1, 1, 1, fill * alpha)); target_->FillGeometry(shape.Get(), solid_.Get());
-        }
+        brush(color(1, 1, 1, fill * alpha));
+        target_->FillRoundedRectangle(D2D1::RoundedRect(D2D1::RectF(x, cy - gb::box * 0.5f, x + w, cy + gb::box * 0.5f), card_radius, card_radius), solid_.Get());
     };
     const float readouts = gb::readoutWidth(width, count, guide);
     if (readouts > 0) {
@@ -342,6 +343,36 @@ void Renderer::drawGameSwitcher() {
 
 // One quick-bar icon centred on (x, cy), about 44 px across: the bar and the Guide overlay's bar.
 void Renderer::drawQuickGlyph(quick_menu::Action action, float x, float cy, D2D1_COLOR_F ink, int index, bool home) {
+    // The bar's icons in both styles: the launcher's line set (Phosphor, as desktopGlyph draws everywhere else).
+    // A plugin's own mark (server-download) keeps its drawing below.
+    const auto phosphor = [&]() -> wchar_t {
+        using A = quick_menu::Action;
+        switch (action) {
+        case A::dashboard: return 0xE80F;    // house
+        case A::close_game: return 0xE711;   // x
+        case A::switch_game: return 0xE7C4;  // cards: another game behind this one
+        case A::search: return 0xE721;
+        case A::library: return 0xE8F1;      // books, as the sidebar's Biblioteka
+        case A::downloads: return 0xE896;
+        case A::screenshots: return 0xE91B;  // images: the gallery
+        case A::widgets: return 0xE7B3;      // squares-four
+        case A::controllers: return 0xE7FC;
+        case A::settings: return 0xE713;
+        case A::power: return 0xE7E8;
+        case A::audio: {
+            const float level = context_->volume_level;
+            if (context_->volume_muted || (level >= 0 && level < 0.005f)) return 0xE74F; // speaker-x
+            return level >= 0 && level < 0.5f ? 0xE993 : 0xE767;                        // speaker-low, speaker-high
+        }
+        case A::store: {
+            const auto plugin = static_cast<size_t>(quick_menu::pluginIndex(index, home));
+            const bool server = plugin < context_->plugin_menu_glyphs.size() && context_->plugin_menu_glyphs[plugin] == "server-download";
+            return server ? 0 : 0xE719; // storefront
+        }
+        }
+        return 0;
+    }();
+    if (phosphor) { desktopGlyph(phosphor, x, cy, 40, ink); return; }
     brush(ink);
     if (action == quick_menu::Action::dashboard) {
         line(x - 20, cy - 2, x, cy - 20, ink, 2.6f);

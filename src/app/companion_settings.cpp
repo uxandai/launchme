@@ -12,17 +12,14 @@ using namespace settings_ui;
 namespace {
 // Temporarily hidden controls; their preferences, persistence and runtime behavior remain available.
 constexpr bool show_advanced_controls = false;
-// The models offered for a provider (Ollama has a name field instead): Foundry's Gemini and Grok,
-// Google's Gemini, Claude's families, xAI's Grok.
+// The models offered for a provider (Ollama has a name field instead): Google's Gemini, Claude's
+// families, xAI's Grok.
 std::vector<companion::ModelInfo> companionModelChoices(companion::Provider provider) {
     using companion::Provider;
     std::vector<companion::ModelInfo> out;
     if (provider == Provider::claude) for (const auto& item : companion::claude_models) out.push_back({item.id, item.label});
     else if (provider == Provider::xai) out.assign(companion::xai_models.begin(), companion::xai_models.end());
-    else {
-        out.assign(companion::models.begin(), companion::models.end());
-        if (provider == Provider::foundry) out.push_back(companion::xai_models.front()); // Foundry's xAI proxy has Grok 4.7.
-    }
+    else out.assign(companion::models.begin(), companion::models.end());
     return out;
 }
 bool english() { return i18n::english(); }
@@ -48,7 +45,7 @@ std::vector<settings_ui::Row> Launcher::companionSettingsRows() const {
     std::vector<Row> rows;
     const auto section = [&](const wchar_t* title) { rows.back().section = title; }; // On the row just added.
     rows.push_back({Id::companion, Control::toggle, tr(L"Towarzyszka AI"),
-        tr(L"Animowana postać na ekranie głównym (w Flix pasek u góry) i czat z nią: C, L2/LT albo kliknięcie. Reaguje na twoje gry; odpowiada wybrany model (Foundry, Gemini, Claude albo Ollama)."), {},
+        tr(L"Animowana postać na ekranie głównym (w Flix pasek u góry) i czat z nią: C, L2/LT albo kliknięcie. Reaguje na twoje gry; odpowiada wybrany model (Gemini, Claude, Grok albo Ollama)."), {},
         settings_.companion});
     section(tr(L"Towarzyszka AI"));
     if (!settings_.companion) return rows;
@@ -135,6 +132,9 @@ std::vector<settings_ui::Row> Launcher::companionSettingsRows() const {
     rows.push_back({Id::companion_typing, Control::toggle, tr(L"„Pisze…” jak w komunikatorze"),
         tr(L"Bez pojawiających się słów: kropki „pisze…”, gdy odpisuje, potem cała wiadomość naraz. Dłuższa wiadomość pisze się dłużej."), {},
         settings_.companion_typing});
+    rows.push_back({Id::companion_translates, Control::toggle, tr(L"Niech model asystentki tłumaczy opisy gier"),
+        tr(L"Zamiast DeepL: opisy gier przekłada jej model, na tym samym połączeniu co czat. Działa z włączonym „Tłumacz opisy gier” (Media i dane)."), {},
+        settings_.companion_translates});
     rows.push_back({Id::companion_weather, Control::toggle, tr(L"Prawdziwa pogoda u niej"),
         tr(L"Zna pogodę tam, gdzie jest: w swoim mieście albo na wyjeździe, i nie wymyśla innej. Wysyłana jest tylko nazwa jej miasta. Dane: Open-Meteo.com (CC BY 4.0)."), {},
         settings_.companion_weather});
@@ -152,7 +152,7 @@ std::vector<settings_ui::Row> Launcher::companionSettingsRows() const {
         rows.push_back(std::move(row));
     };
     {
-        static constexpr std::array<const wchar_t*, companion::provider_count> names{L"Foundry", L"Gemini", L"Claude", L"Ollama", L"Grok"};
+        static constexpr std::array<const wchar_t*, companion::provider_count> names{L"Gemini", L"Claude", L"Ollama", L"Grok"};
         const auto access = companionAccess();
         const auto connection = access.resolve();
         tile(Page::companion_model, tr(L"Model AI"),
@@ -247,15 +247,15 @@ std::vector<settings_ui::Row> Launcher::companionModelRows() const {
     std::vector<Row> rows;
     const auto access = companionAccess();
     static constexpr std::array<const wchar_t*, companion::provider_count> providers{
-        trKey(L"Foundry - Gemini lub Grok przez proxy"), trKey(L"Gemini - klucz API Google"), trKey(L"Claude - klucz API Anthropic"), trKey(L"Ollama - własny serwer"),
+        trKey(L"Gemini - klucz API Google"), trKey(L"Claude - klucz API Anthropic"), trKey(L"Ollama - własny serwer"),
         trKey(L"Grok - klucz API xAI")};
     Row provider{Id::companion_provider, Control::choice, tr(L"Dostawca modelu"),
-        tr(L"Kto za nią odpowiada: Foundry, twój klucz Gemini, Claude lub xAI (Grok) albo serwer Ollama (na tym komputerze, w sieci domowej lub w chmurze).")};
+        tr(L"Kto za nią odpowiada: twój klucz Gemini, Claude lub xAI (Grok) albo serwer Ollama (na tym komputerze, w sieci domowej lub w chmurze).")};
     for (const auto* item : providers) provider.choices.push_back({tr(item)});
     provider.choice = static_cast<int>(access.provider);
     provider.value = provider.choices[provider.choice].label;
     rows.push_back(std::move(provider));
-    // The model: Gemini's list (Foundry and Google), Claude's families, or an Ollama model's name.
+    // The model: Gemini's list, Claude's families, Grok's, or an Ollama model's name.
     if (access.provider == Provider::ollama) {
         rows.push_back({Id::companion_ollama_model, Control::text, tr(L"Model"),
             tr(L"Nazwa jak w „ollama list” (np. llama3.1:8b, qwen3). Pusty: pierwszy model serwera. Narzędzia wymagają modelu z obsługą tools."),
@@ -264,9 +264,8 @@ std::vector<settings_ui::Row> Launcher::companionModelRows() const {
         const bool claude = access.provider == Provider::claude;
         Row model{Id::companion_model, Control::choice, tr(L"Model"),
             claude ? tr(L"Najnowszy model wybranej rodziny, jaki daje twój klucz.") :
-            access.provider == Provider::gemini ? tr(L"Gemini przez API Google (AI Studio).") :
             access.provider == Provider::xai ? tr(L"Grok przez API xAI; myśli krótko (reasoning: low), więc odpowiada w kilka sekund.") :
-            tr(L"Gemini albo Grok przez proxy modeli językowych Foundry.")};
+            tr(L"Gemini przez API Google (AI Studio).")};
         model.choice = -1;
         for (const auto& item : companionModelChoices(access.provider)) {
             if (access.model == item.id) model.choice = static_cast<int>(model.choices.size());
@@ -281,7 +280,6 @@ std::vector<settings_ui::Row> Launcher::companionModelRows() const {
         switch (source) {
         case companion::Source::settings: return tr(L"zapisany tutaj");
         case companion::Source::environment: return tr(L"zmienna środowiskowa");
-        case companion::Source::opencode: return L"opencode";
         default: return {};
         }
     };
@@ -296,7 +294,7 @@ std::vector<settings_ui::Row> Launcher::companionModelRows() const {
         return host;
     };
     switch (access.provider) {
-    case Provider::gemini:
+    default:
         key(trKey(L"Klucz API Gemini"), trKey(L"Z Google AI Studio (aistudio.google.com). Bez niego: GEMINI_API_KEY albo GOOGLE_API_KEY. Wpisany tutaj jest szyfrowany dla twojego konta Windows."),
             L"GEMINI_API_KEY", false);
         break;
@@ -315,18 +313,6 @@ std::vector<settings_ui::Row> Launcher::companionModelRows() const {
             shown(connection.host)});
         key(trKey(L"Klucz API Ollama"), trKey(L"Tylko dla serwerów w chmurze (np. ollama.com). Bez niego: OLLAMA_API_KEY."), L"OLLAMA_API_KEY", true);
         break;
-    default: {
-        rows.push_back({Id::companion_token, Control::secret, tr(L"Token Foundry"),
-            tr(L"Jak w Pythonie i opencode: FOUNDRY_TOKEN albo token z konfiguracji opencode. Wpisany tutaj jest szyfrowany dla twojego konta Windows."),
-            connection.token.empty() ? std::wstring(tr(L"Wpisz token")) : connection.token_source == companion::Source::environment ? std::wstring(L"FOUNDRY_TOKEN") :
-            std::wstring(tr(L"Token: ")) + origin(connection.token_source)});
-        const auto host = shown(connection.host);
-        rows.push_back({Id::companion_host, Control::text, tr(L"Adres Foundry"),
-            host.empty() ? std::wstring(tr(L"Nie znaleziono: wpisz adres stacka Foundry albo ustaw FOUNDRY_HOST.")) :
-                           std::wstring(tr(L"Pusty: FOUNDRY_HOST albo adres z opencode. Teraz: ")) + origin(connection.host_source) + L".",
-            host.empty() ? std::wstring(tr(L"Wpisz adres")) : host});
-        break;
-    }
     }
     rows.push_back({Id::companion_test, Control::action, tr(L"Sprawdź połączenie"),
         connection.ready() ? tr(L"Jedno krótkie pytanie do modelu; odpowiedź usłyszysz od niej.") : tr(L"Brak klucza lub adresu - mówi wtedy z głowy, bez modelu."),
@@ -484,17 +470,15 @@ bool Launcher::companionSetting(const Row& row) {
         return true;
     }
     if (row.id == Id::companion_host) {
-        // Foundry's stack (https) or the Ollama server (http on this machine and the home network too).
-        const bool ollama = settings_.companion_provider == AppSettings::CompanionProvider::ollama;
-        auto& stored = ollama ? settings_.companion_ollama_host : settings_.companion_host;
+        // The Ollama server (http on this machine and the home network too).
+        auto& stored = settings_.companion_ollama_host;
         settingsTextRow(stored, [&](const std::wstring& input) {
-            const auto host = ollama ? companion::normalizeServer(input) : companion::normalizeHost(input);
+            const auto host = companion::normalizeServer(input);
             if (input.find_first_not_of(L" \t") != std::wstring::npos && host.empty()) {
-                if (ollama) showNotification(NotificationKind::error, tr(L"Nieprawidłowy adres Ollama"), tr(L"Podaj adres serwera, np. 127.0.0.1:11434 albo https://…"));
-                else showNotification(NotificationKind::error, tr(L"Nieprawidłowy adres Foundry"), tr(L"Podaj adres https://… swojego stacka Foundry."));
+                showNotification(NotificationKind::error, tr(L"Nieprawidłowy adres Ollama"), tr(L"Podaj adres serwera, np. 127.0.0.1:11434 albo https://…"));
                 return false;
             }
-            stored = host; // Empty: the environment (FOUNDRY_HOST / OLLAMA_HOST) or the default again.
+            stored = host; // Empty: the environment (OLLAMA_HOST) or the default again.
             companion_.status.clear();
             return true;
         }, false);
@@ -541,7 +525,7 @@ bool Launcher::companionSetting(const Row& row) {
         InvalidateRect(hwnd_, nullptr, FALSE);
         return true;
     }
-    if (row.id == Id::companion_token) { // The chosen provider's key, or Foundry's token.
+    if (row.id == Id::companion_token) { // The chosen provider's key.
         if (settings_state_.editing) {
             if (!companion::saveToken(userConfigDirectory(), settings_secret_input_, companionAccess().provider)) {
                 showNotification(NotificationKind::error, tr(L"Nie udało się zapisać klucza"), tr(L"Sprawdź klucz i dostęp do katalogu konfiguracji."));
@@ -643,12 +627,13 @@ bool Launcher::companionSetting(const Row& row) {
         settingsChanged(); audio_.context(); return true;
     }
     else if (row.id == Id::companion_memory || row.id == Id::companion_notes || row.id == Id::companion_semantic_memory || row.id == Id::companion_model_info || row.id == Id::companion_guests ||
-             row.id == Id::companion_gamification || row.id == Id::companion_typing || row.id == Id::companion_weather) {
+             row.id == Id::companion_gamification || row.id == Id::companion_typing || row.id == Id::companion_weather || row.id == Id::companion_translates) {
         auto& flag = row.id == Id::companion_semantic_memory ? settings_.companion_semantic_memory : row.id == Id::companion_memory ? settings_.companion_memory : row.id == Id::companion_notes ? settings_.companion_notes :
                      row.id == Id::companion_guests ? settings_.companion_guests : row.id == Id::companion_gamification ? settings_.companion_gamification :
                      row.id == Id::companion_typing ? settings_.companion_typing : row.id == Id::companion_weather ? settings_.companion_weather :
-                     settings_.companion_model_info;
+                     row.id == Id::companion_translates ? settings_.companion_translates : settings_.companion_model_info;
         flag = !flag;
+        if (row.id == Id::companion_translates) descriptionTranslationReset(); // The other translator from now on.
         companionSemantic(false);
         settingsChanged(); audio_.context(); return true;
     }

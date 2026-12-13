@@ -16,6 +16,25 @@
 // exponential easing that never overshoots, frame-rate independent.
 inline float ease(float seconds, float speed) { return 1.0f - std::exp(-seconds * speed); }
 
+// The identity of a settings row's switch for its animation (Launcher::settings_toggles_): the row,
+// its game or folder, its plugin setting, its store and its choice. Hashed, not a string built for
+// every row twice a frame.
+inline uint64_t settingsToggleKey(const settings_ui::Row& row) {
+    uint64_t hash = 1469598103934665603ull;
+    const auto mix = [&](const void* data, size_t size) {
+        const auto* bytes = static_cast<const unsigned char*>(data);
+        for (size_t i = 0; i < size; ++i) { hash ^= bytes[i]; hash *= 1099511628211ull; }
+        hash ^= 0xFF; hash *= 1099511628211ull; // A field boundary: "ab"+"c" differs from "a"+"bc".
+    };
+    const auto id = static_cast<int64_t>(row.id), source = static_cast<int64_t>(row.source), choice = static_cast<int64_t>(row.choice);
+    mix(&id, sizeof(id));
+    mix(row.key.data(), row.key.size());
+    mix(row.plugin_setting.data(), row.plugin_setting.size());
+    mix(&source, sizeof(source));
+    mix(&choice, sizeof(choice));
+    return hash;
+}
+
 // "1 gra", "3 gry", "12 gier" (English: games).
 inline std::wstring gamesLabel(size_t n) {
     return std::to_wstring(n) + (n == 1 ? tr(L" gra") : n % 10 >= 2 && n % 10 <= 4 && (n % 100 < 12 || n % 100 > 14) ? tr(L" gry") : tr(L" gier"));

@@ -83,12 +83,20 @@ void Launcher::tickWallpaper(bool& needs_paint) {
         if (wallpaper_player_.active()) stopWallpaperVideo();
         return;
     }
+    // Decoded on the window's GPU where the renderer has its own device (as the game videos): its frames
+    // never pass through memory. A new device (lost, given back behind a game, or the first one made
+    // after the player opened) opens it again on that one.
+    void* device = renderer_.videoDevice();
+    if (wallpaper_playing_ == wanted && wallpaper_player_.active() &&
+        (wallpaper_device_ != device || (device && wallpaper_device_generation_ != renderer_.deviceGeneration()))) stopWallpaperVideo();
     if (wallpaper_playing_ != wanted) {
         stopWallpaperVideo();
         if (wallpaper_failed_ == wanted) return; // An unplayable file is not tried every frame.
         const double volume = !wallpaper_preview_.empty() ? wallpaper_preview_volume_ : 0.0;
-        if (!wallpaper_player_.open(wanted, volume)) { wallpaper_failed_ = wanted; return; }
+        if (!wallpaper_player_.open(wanted, volume, device)) { wallpaper_failed_ = wanted; return; }
         wallpaper_playing_ = wanted;
+        wallpaper_device_ = device;
+        wallpaper_device_generation_ = renderer_.deviceGeneration();
     }
     if (wallpaper_player_.failed()) { wallpaper_failed_ = wanted; stopWallpaperVideo(); return; }
     // Behind Ustawienia (blurred) or hidden under a game's background: pause the player so it
@@ -99,7 +107,14 @@ void Launcher::tickWallpaper(bool& needs_paint) {
     wallpaper_player_.setPaused(still);
     if (still) return;
     uint32_t width = 0, height = 0;
-    if (wallpaper_player_.frame(wallpaper_frame_, width, height, wallpaper_video_width)) {
+    if (wallpaper_player_.device()) {
+        if (wallpaper_player_.nextFrame(width, height, wallpaper_video_width))
+            if (void* texture = renderer_.videoTexture(width, height, Renderer::VideoSlot::wallpaper);
+                texture && wallpaper_player_.transfer(texture, width, height)) {
+                renderer_.showVideoTexture(Renderer::VideoSlot::wallpaper);
+                needs_paint = true;
+            }
+    } else if (wallpaper_player_.frame(wallpaper_frame_, width, height, wallpaper_video_width)) {
         renderer_.setWallpaperFrame(wallpaper_frame_.data(), width, height);
         needs_paint = true;
     }

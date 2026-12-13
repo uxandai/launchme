@@ -79,7 +79,8 @@ file(GLOB LAUNCHME_UISFX CONFIGURE_DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/res/uisf
 # The icon font standing in for Segoe Fluent Icons (tools/linux/make-icon-font.sh, Fluent UI System Icons, MIT).
 file(GLOB LAUNCHME_LEXEND CONFIGURE_DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/res/fonts/Lexend-*.ttf")
 set(LAUNCHME_FONTS "${CMAKE_CURRENT_SOURCE_DIR}/res/fonts/launchme-icons.ttf" "${CMAKE_CURRENT_SOURCE_DIR}/res/fonts/launchme-icons-LICENSE.txt"
-    ${LAUNCHME_LEXEND} "${CMAKE_CURRENT_SOURCE_DIR}/res/fonts/Lexend-OFL.txt") # Lexend: Google Fonts, SIL OFL.
+    ${LAUNCHME_LEXEND} "${CMAKE_CURRENT_SOURCE_DIR}/res/fonts/Lexend-OFL.txt" # Lexend: Google Fonts, SIL OFL.
+    "${CMAKE_CURRENT_SOURCE_DIR}/res/fonts/phosphor-LICENSE.txt") # The line icons compiled in (src/ui/phosphor_icons.cpp), MIT.
 add_custom_target(launchme_assets ALL
     COMMAND ${CMAKE_COMMAND} -E make_directory "${CMAKE_CURRENT_BINARY_DIR}/assets/studios" "${CMAKE_CURRENT_BINARY_DIR}/assets/platforms" "${CMAKE_CURRENT_BINARY_DIR}/assets/fonts"
             "${CMAKE_CURRENT_BINARY_DIR}/assets/cases" "${CMAKE_CURRENT_BINARY_DIR}/assets/systems" "${CMAKE_CURRENT_BINARY_DIR}/assets/uisfx/minimal"

@@ -88,6 +88,12 @@ bool Launcher::settingsExtraToggle(const Row& row) {
         settingsChanged(); audio_.context();
         return true;
     }
+    if (row.id == Id::translate_descriptions) {
+        settings_.translate_descriptions = !settings_.translate_descriptions;
+        descriptionTranslationReset();
+        settingsChanged(); audio_.context();
+        return true;
+    }
     if (row.id == Id::game_music) {
         settings_.game_music = !settings_.game_music;
         if (settings_.game_music) {
@@ -103,6 +109,13 @@ bool Launcher::settingsExtraToggle(const Row& row) {
             audio_.suppressMusic(false);
         }
         tickGameMusic();
+        settingsChanged(); audio_.context();
+        return true;
+    }
+    if (row.id == Id::game_music_normalize) {
+        settings_.game_music_normalize = !settings_.game_music_normalize;
+        // The track playing now loads again, at its new level.
+        if (game_music_key_.size() && !music_preview_) { stopGameMusic(false); tickGameMusic(); }
         settingsChanged(); audio_.context();
         return true;
     }

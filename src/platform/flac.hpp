@@ -12,7 +12,8 @@ struct AudioClip {
 };
 
 // Called on a COM-initialized background thread after MFStartup (Windows; FFmpeg elsewhere,
-// flac_ffmpeg.cpp). Any audio file Media Foundation reads, despite the name.
+// flac_ffmpeg.cpp). Any audio file Media Foundation reads, despite the name. Windows: past max_bytes of PCM
+// only the beginning is kept (a long soundtrack plays its first minutes).
 AudioClip decodeFlac(const std::filesystem::path& path, size_t max_bytes, const std::function<bool()>& cancelled = {});
 // Settings → Dźwięk → "Folder dźwięków" (AppSettings::sound_folder); thread-safe.
 void setUserSoundFolder(const std::filesystem::path& folder);

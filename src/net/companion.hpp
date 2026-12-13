@@ -1,7 +1,7 @@
 #pragma once
 // Towarzyszka (Settings → System → Towarzyszka AI): an anime companion on the default home and
-// in her own chat screen. This is the UI-free backend: the connection to a Foundry-proxied
-// Gemini model (generateContent with a Bearer token, as opencode/Python reach Foundry), the
+// in her own chat screen. This is the UI-free backend: the connection to her model (Gemini,
+// Claude, Grok or Ollama, companion_providers.hpp), the
 // prompt with a digest of the player's library and reply parsing (emotion tags, [[game]]
 // suggestions). Her offline lines: companion_lines.cpp; her reactions to launcher events and
 // the game roulette: companion_events.hpp. Workers call ask(); nothing here touches the window.
@@ -98,23 +98,31 @@ std::optional<Persona> personaFromKey(std::string_view key);
 const wchar_t* personaName(Persona persona); // "Tsundere": the archetype, the same in every language.
 const wchar_t* name(Look look);        // Her name= (character.txt).
 
-// Models offered in Settings (Foundry language-model IDs without the RID prefix).
+// Gemini models offered in Settings (our IDs: the version's dot as a hyphen, geminiModel()).
 struct ModelInfo { const char* id; const wchar_t* label; };
-inline constexpr std::array<ModelInfo, 5> models{{
+inline constexpr std::array<ModelInfo, 8> models{{
     {"gemini-3-8-flash", L"Gemini 3.8 Flash"},
     {"gemini-3-7-flash", L"Gemini 3.7 Flash"},
     {"gemini-3-5-flash", L"Gemini 3.5 Flash"},
     {"gemini-3-1-flash-lite", L"Gemini 3.1 Flash Lite"},
+    {"gemini-4-hydrogen", L"Gemini 4 Hydrogen"},
+    {"gemini-4-neon", L"Gemini 4 Neon"},
+    {"gemini-4-carbon", L"Gemini 4 Carbon"},
     {"gemini-3-1-pro", L"Gemini 3.1 Pro"},
 }};
 inline constexpr const char* default_model = "gemini-3-8-flash";
 std::wstring modelLabel(std::string_view id);
+// How a Gemini model is asked not to think long. Older Flash models (3.5, 3.1 Flash Lite) turn
+// thinking off with thinkingBudget 0; 3.7 and 3.8 Flash and Gemini 4 refuse a budget and take
+// thinkingLevel "low" (their lowest); Pro models always think at their own pace.
+enum class Thinking { off, low, own };
+Thinking geminiThinking(std::string_view id);
 // Our IDs as Google's and xAI's APIs name them: "gemini-3-8-flash" → "gemini-3.8-flash", "grok-4-7" → "grok-4.7".
 std::string geminiModel(std::string_view id);
 inline std::string dottedModel(std::string_view id) { return geminiModel(id); }
 
-// Grok models (xAI): our IDs as Foundry's RIDs end ("grok-4-7"); xAI's API names them with a dot
-// ("grok-4.7", dottedModel). Foundry offers the first one through its xAI proxy.
+// Grok models (xAI): our IDs with a hyphen ("grok-4-7"); xAI's API names them with a dot
+// ("grok-4.7", dottedModel).
 inline constexpr std::array<ModelInfo, 2> xai_models{{
     {"grok-4-7", L"Grok 4.7"},
     {"grok-4-6", L"Grok 4.6"},
@@ -122,18 +130,16 @@ inline constexpr std::array<ModelInfo, 2> xai_models{{
 inline constexpr const char* default_xai_model = "grok-4-7";
 inline bool grokModel(std::string_view id) { return id.starts_with("grok") || id.find(".grok") != std::string_view::npos; }
 
-// Who answers for her (Settings → System → Towarzyszka AI → "Dostawca modelu"): Gemini or Grok
-// through Foundry's proxies (Bearer token), Gemini with a Google AI Studio key, Claude with an
-// Anthropic key, Grok with an xAI key, or an Ollama server (local, home network or cloud). Her
-// tools work with all of them.
-enum class Provider { foundry, gemini, claude, ollama, xai };
-inline constexpr int provider_count = 5;
+// Who answers for her (Settings → System → Towarzyszka AI → "Dostawca modelu"): Gemini with a
+// Google AI Studio key, Claude with an Anthropic key, Grok with an xAI key, or an Ollama server
+// (local, home network or cloud). Her tools work with all of them.
+enum class Provider { gemini, claude, ollama, xai };
+inline constexpr int provider_count = 4;
 const char* providerKey(Provider provider);
 std::optional<Provider> providerFromKey(std::string_view key);
-const wchar_t* providerName(Provider provider); // "Foundry", "Gemini", "Claude", "Ollama", "xAI"
-// The wire format a connection speaks (companion_providers.cpp): Gemini's generateContent (Foundry's
-// Google proxy, Google), Anthropic Messages, Ollama /api/chat, or the Responses API (Grok: xAI and
-// Foundry's xAI proxy).
+const wchar_t* providerName(Provider provider); // "Gemini", "Claude", "Ollama", "xAI"
+// The wire format a connection speaks (companion_providers.cpp): Gemini's generateContent (Google),
+// Anthropic Messages, Ollama /api/chat, or the Responses API (Grok, xAI).
 enum class Dialect { gemini, claude, ollama, responses };
 // Claude models chosen by family: the newest one the key can use (GET /v1/models).
 struct ClaudeModel { const char* id; const wchar_t* label; };
@@ -143,47 +149,38 @@ inline constexpr std::array<ClaudeModel, 3> claude_models{{
 inline constexpr const char* default_claude_model = "auto-opus";
 
 // Where a credential came from. The token itself never leaves the worker that sends it.
-enum class Source { none, settings, environment, opencode };
+enum class Source { none, settings, environment };
 struct Connection {
-    Provider provider = Provider::foundry;
-    std::wstring host;  // Foundry: https://<stack>.palantirfoundry.<tld>/; Ollama: its server (trailing slash kept)
-    std::wstring token; // Bearer token / API key (optional for Ollama); never logged, drawn or stored in Evidence
-    std::string model = default_model; // Foundry/Gemini: our ID; Claude: an ID or auto-<family>; Ollama: a name or empty (first installed)
+    Provider provider = Provider::gemini;
+    std::wstring host;  // Ollama: its server (trailing slash kept)
+    std::wstring token; // API key (optional for Ollama); never logged, drawn or stored in Evidence
+    std::string model = default_model; // Gemini: our ID; Claude: an ID or auto-<family>; Ollama: a name or empty (first installed)
     Source host_source = Source::none, token_source = Source::none;
     bool ready() const;
-    Dialect dialect() const; // Foundry: Gemini, or the Responses API for a Grok model.
-    // Foundry: https://<host>/api/v2/llm/proxy/google/v1/models/ri.language-model-service..language-model.<model>:generateContent,
-    // Grok: https://<host>/api/v2/llm/proxy/xai/v1/responses (xAI: https://api.x.ai/v1/responses).
+    Dialect dialect() const;
     std::wstring endpoint() const;
-    std::string wireModel() const; // The model named in a Responses body: Foundry's RID or xAI's name.
+    std::string wireModel() const; // The model named in a Responses body: xAI's name.
     std::wstring headers() const; // Authorization for the provider and JSON content type.
-    std::wstring label() const;   // "Gemini 3.8 Flash · Foundry", "llama3.1 · Ollama"
+    std::wstring label() const;   // "Gemini 3.8 Flash · Google", "llama3.1 · Ollama"
 };
 // What resolve() may read; injectable so tests never see this machine's environment.
 struct Probe {
-    std::function<std::wstring(const wchar_t*)> environment;           // Empty when unset.
-    std::function<std::optional<std::string>(const std::filesystem::path&)> read_file; // Small text files.
-    std::filesystem::path opencode_dir; // %USERPROFILE%\.config\opencode (or XDG_CONFIG_HOME\opencode)
+    std::function<std::wstring(const wchar_t*)> environment; // Empty when unset.
 };
 Probe systemProbe();
-// Token: Settings (DPAPI) → FOUNDRY_TOKEN → opencode (plugin literal, then a Foundry provider's
-// apiKey). Host: Settings → FOUNDRY_HOST → a Foundry provider's baseURL in opencode.json.
-Connection resolve(const std::wstring& stored_host, const std::wstring& stored_token, std::string_view model, const Probe& probe);
-// Any provider. Gemini: Settings → GEMINI_API_KEY → GOOGLE_API_KEY; Claude: Settings →
-// ANTHROPIC_API_KEY; Ollama: Settings → OLLAMA_HOST → http://127.0.0.1:11434/, key Settings →
-// OLLAMA_API_KEY (only cloud servers need one). Foundry: as above.
+// Gemini: Settings → GEMINI_API_KEY → GOOGLE_API_KEY; Claude: Settings → ANTHROPIC_API_KEY; xAI:
+// Settings → XAI_API_KEY; Ollama: Settings → OLLAMA_HOST → http://127.0.0.1:11434/, key Settings →
+// OLLAMA_API_KEY (only cloud servers need one).
 Connection resolve(Provider provider, const std::wstring& stored_host, const std::wstring& stored_token, std::string_view model, const Probe& probe);
-// Normalizes a typed host ("stack.palantirfoundry.co.uk", "https://…/api/…") to https://authority/.
-std::wstring normalizeHost(std::wstring_view text);
 // A server the user named (Ollama): http or https; without a scheme http for this machine
 // and the home network, https otherwise. Empty when it is not an address.
 std::wstring normalizeServer(std::wstring_view text);
 
 // Settings → her provider's token or key: encrypted for this Windows user (DPAPI) in the config
-// directory, one file per provider (companion_token.dat is Foundry's).
-std::wstring storedToken(const std::filesystem::path& config, Provider provider = Provider::foundry);
-bool saveToken(const std::filesystem::path& config, std::wstring_view token, Provider provider = Provider::foundry); // Empty removes it.
-bool hasStoredToken(const std::filesystem::path& config, Provider provider = Provider::foundry);
+// directory, one file per provider.
+std::wstring storedToken(const std::filesystem::path& config, Provider provider);
+bool saveToken(const std::filesystem::path& config, std::wstring_view token, Provider provider); // Empty removes it.
+bool hasStoredToken(const std::filesystem::path& config, Provider provider);
 
 // The player's library as the model sees it: counts, recently played games with play time and
 // achievements (local data only), installed games never started and the untouched backlog.
@@ -330,7 +327,7 @@ struct RequestOptions {
     std::vector<std::string> contents; // Raw content objects after the turns: the model's calls, verbatim, and their answers.
     const Tools* tools = nullptr;
     bool tools_off = false;            // Tools declared, but she must answer now.
-    bool no_thinking = false;          // thinkingConfig.thinkingBudget = 0 (Flash).
+    Thinking thinking = Thinking::own; // thinkingConfig: thinkingBudget 0, thinkingLevel "low", or none.
 };
 std::string requestBody(const std::wstring& system, const std::vector<Turn>& turns, int max_tokens, float temperature, const RequestOptions& options = {});
 // The model's function calls in a response: its whole content (verbatim, with thought
@@ -399,7 +396,7 @@ std::vector<Line> lines(std::wstring_view raw, Look host, std::optional<Look> gu
 // A reply the token limit cut off: its complete sentences only (an unfinished hidden part goes);
 // empty when not even one sentence is complete.
 std::wstring completeSentences(std::wstring_view text);
-Reply parseResponse(const HttpResponse& response); // Gemini (Foundry and Google).
+Reply parseResponse(const HttpResponse& response); // Gemini (Google).
 // Shared by every provider: her words (a reply the limit cut keeps its complete sentences;
 // `reason` names an empty reply) and a failed request's short reason.
 Reply finishReply(std::wstring text, bool cut, std::string_view reason);
@@ -457,7 +454,7 @@ void readUsage(const HttpResponse& response, Trace::Call& call);
 // no answer, the same request goes out again; the first good answer (HTTP 200) wins, a failure
 // counts once nothing else is still trying. The copies left behind stop at their next read;
 // `transport` must stay callable from other threads after the call. Not used for her model: on
-// Gemini 3.8 Flash (Foundry) the slow answers come in stretches, and copies sent then are just as
+// Gemini 3.8 Flash the slow answers come in stretches, and copies sent then are just as
 // slow (measured with companion_tests --live-latency, 2026-10-15).
 struct HedgeLog {
     std::mutex mutex;

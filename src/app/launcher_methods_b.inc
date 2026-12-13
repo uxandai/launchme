@@ -159,6 +159,18 @@ private:
     // game's own artwork while the name is the one it was matched or identified for).
     void pollCustomEditorPoster();
     void customEditorPosterFound(uint64_t generation, std::wstring name, std::vector<uint8_t> bytes);
+    // Tłumacz opisy gier (description_translation.cpp): `text` in the chosen language once translated (asked for here).
+    std::wstring translatedDescription(const std::wstring& text);
+    std::wstring translatedDescriptionNow(const std::wstring& text, description_translation::Language target); // Unremembered.
+    description_translation::Language descriptionLanguage() const;
+    bool descriptionsByModel() const;                // The assistant's model, not DeepL.
+    std::wstring descriptionTranslationNote();       // Media i dane: who translates, what is done, DeepL's month.
+    bool queueDescriptionTranslation(const std::wstring& text, bool first); // first: on screen, ahead of the rest.
+    std::wstring storedDescription(const Game& game) const; // Its description already known (no lookup).
+    void prefetchDescriptionTranslations();          // The games around the focus, one at a time.
+    void pumpDescriptionTranslations();
+    void descriptionTranslated(uint32_t generation, const std::string& id, description_translation::Result result, bool cached);
+    void descriptionTranslationReset();              // Settings changed: everything is looked at again.
     void customEditorIdentify();                     // "Zidentyfikuj grę" under the poster.
     void customEditorIdentified(const std::string& key); // Zidentyfikuj grę finished: its artwork is the game's.
     // Removes a user-added game with its artwork and history; false when the list could not be saved.
@@ -393,6 +405,8 @@ private:
     void askRestoreSaves(const Game& game); // A question first: restoring overwrites the current saves.
     std::map<std::string, std::wstring> ludusavi_titles_; // Game key → Ludusavi's title, once found.
     bool ludusavi_busy_ = false;                          // Its download.
+    std::map<std::string, std::wstring> save_backup_states_; // Game key → the pane's Ludusavi line: running, or this session's last backup.
+    std::wstring ludusaviPaneLabel(const Game& game) const;
     Game restore_game_;
     // Skróty (src/app/game_links.cpp): the game's shortcut on the desktop, in the Start menu (Linux:
     // the applications menu) and in Steam. Each starts the game through Launchme, with its launch
@@ -496,6 +510,8 @@ private:
     std::wstring wallpaperLabel() const;
     std::wstring wallpaperDescription() const;
     VideoPlayer wallpaper_player_;
+    void* wallpaper_device_ = nullptr; // The renderer's device the player was opened with (it may fall back to copies),
+    uint64_t wallpaper_device_generation_ = 0; // and which one it was (a new device can reuse the address).
     std::vector<uint8_t> wallpaper_frame_;
     double wallpaper_preview_volume_ = 0.0;
     // Interfejs → Start → Wideo startowe (src/app/boot_video.cpp): startup video from SteamDeckRepo / disk.
@@ -703,6 +719,7 @@ private:
     void notificationsEnsureVisible();
     void notificationsActivateHeader(int button);
     void notificationsKey(WPARAM key, bool repeated);
+    notifications_ui::Layout notificationsLayout() const;
     void notificationsClick(float x, float y);
     bool notificationsHover(float x, float y);
     std::string settingsPage() const; // Category and open sub-page; equal pages keep the focused row.

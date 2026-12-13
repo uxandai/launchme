@@ -87,16 +87,21 @@ void Renderer::drawDesktopSheetFrame(const Sheet& sheet, const SheetView& view, 
         // Docked (Ustawienia): the library's sidebar and top bar stay, live; the page takes the rest.
         const auto& chrome = *context_->desktop_chrome;
         const auto layout = desktopLayoutOf(chrome);
-        target_->Clear(panel_bg);
+        // Szkło: the library's one background and light under the bars and the page, with no divider.
+        const bool seamless = desktopSeamless();
+        target_->Clear(seamless ? desktop_theme::current().app : panel_bg);
+        if (seamless) desktopWindowGlow();
         drawDesktopSidebar(layout, chrome);
         drawDesktopTitlebar(layout, chrome);
         beginScreenForeground();
         const auto p = sheet.panel();
         const auto h = sheet.header();
-        desktopCornerGlow(p, 0, 0.80f);
-        const auto& border = desktop_theme::current().border;
-        brush(rgb(border.r, border.g, border.b, 0.09f));
-        target_->FillRectangle(D2D1::RectF(p.left, h.bottom - 1, p.right, h.bottom), solid_.Get());
+        if (!seamless) {
+            desktopCornerGlow(p, 0, 0.80f);
+            const auto& border = desktop_theme::current().border;
+            brush(rgb(border.r, border.g, border.b, 0.09f));
+            target_->FillRectangle(D2D1::RectF(p.left, h.bottom - 1, p.right, h.bottom), solid_.Get());
+        }
         float title_left = p.left + 24;
         if (back) {
             const auto b = sheet.back();
@@ -246,8 +251,10 @@ void Renderer::drawDesktopSettings() {
         }
     }
     // Categories: the active pill and its left bar glide on a spring across group gaps.
-    brush(gray(1, 0.06f));
-    target_->FillRectangle(D2D1::RectF(L.navRight(), p.top + sheet_header, L.navRight() + 1, p.bottom - 1), solid_.Get());
+    if (!(L.dock > 0 && desktopSeamless())) { // Docked on glass: one page, no column divider.
+        brush(gray(1, 0.06f));
+        target_->FillRectangle(D2D1::RectF(L.navRight(), p.top + sheet_header, L.navRight() + 1, p.bottom - 1), solid_.Get());
+    }
     {
         const int max_cat = static_cast<int>(settings_ui::categories.size()) - 1;
         const float nav = std::clamp(view.nav_glide.value_or(static_cast<float>(category)), 0.0f, static_cast<float>(max_cat));
@@ -303,8 +310,7 @@ void Renderer::drawDesktopSettings() {
         while (end + 1 < static_cast<int>(rows.size()) && end + 1 < L.count() && L.join_next[static_cast<size_t>(end)]) ++end;
         const Rect group{L.row(i, s).left, L.row(i, s).top, L.row(i, s).right, L.row(end, s).bottom};
         if (group.bottom < top - 40 || group.top > bottom) { i = end; continue; }
-        desktopFill(group, 12, gray(1, 0.032f));
-        desktopCornerGlow(group, 12, 0.42f);
+        desktopFill(group, 12, gray(1, 0.032f)); // No glow of its own: the window's light lies over every group.
         desktopSpecularRim(group, 12, 0.62f);
         i = end;
     }
@@ -614,7 +620,7 @@ void Renderer::drawDesktopSettings() {
                     const auto t = L.desktopStyleTile(i, s, option);
                     const bool chosen = item.choice == option;
                     const float h = hovered(Kind::layout, option);
-                    drawDesktopStyleScene(option == 1, box(t), chosen || h > 0 ? 1.0f : 0.0f);
+                    drawDesktopStyleScene(option == 0, box(t), chosen || h > 0 ? 1.0f : 0.0f);
                     desktopStroke(t, 8, chosen ? uiAccent() : gray(1, 0.1f + 0.1f * h), chosen ? 2.0f : 1.0f);
                     if (view.keyboard && selected && chosen) desktopFocusRing(t, 8);
                     textLine(tr(settings_ui::desktop_glass_styles[static_cast<size_t>(option)]), t.left, t.bottom + 16, t.right - t.left,
@@ -759,8 +765,11 @@ void Renderer::drawDesktopSettings() {
                             static_cast<int>(item.tiles.size()), state.tile);
         const auto d = L.dropdown(anchor, count);
         desktopShadow(d, 10, 1);
-        desktopGlassPanel(d, 10, popup_bg, 18.0f, 0.90f);
-        const int first = L_t::firstChoice(count, state.choice);
+        // Opaque: the rows beneath (their switches, sliders and bars) never show through an open list.
+        desktopFill(d, 10, rgb(popup_bg.r, popup_bg.g, popup_bg.b, 1));
+        if (desktopSeamless()) { desktopCornerGlow(d, 10, 0.6f); desktopSpecularRim(d, 10, 0.8f); }
+        else desktopStroke(d, 10, gray(1, 0.10f));
+        const int first = L_t::firstChoice(count, state.choice, state.choice_first);
         const bool is_theme_list = item.id == settings_ui::Id::desktop_theme;
         for (int slot = 0; slot < std::min(count - first, settings_sheet::dropdown_visible); ++slot) {
             const int index = first + slot;

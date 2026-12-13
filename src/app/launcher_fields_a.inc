@@ -284,8 +284,13 @@
         GridSource source;
         bool more = false;
         std::wstring status;
-        std::unordered_map<uint32_t, std::vector<uint8_t>> thumbnails;
-        std::unordered_map<uint32_t, std::shared_ptr<const animated_image::Frames>> animations; // Moving tiles.
+        // Shared by the entries of one answer (the key it was asked by and the key it has now), so a
+        // thumbnail that arrives later is there under both; the bytes are the renderer's own (no copy).
+        struct Thumbnails {
+            std::unordered_map<uint32_t, ImageBytes> pictures;
+            std::unordered_map<uint32_t, std::shared_ptr<const animated_image::Frames>> animations; // Moving tiles.
+        };
+        std::shared_ptr<Thumbnails> thumbnails = std::make_shared<Thumbnails>();
     };
     std::unordered_map<std::string, ArtworkPageCache> artwork_pages_;
     std::string artwork_page_key_; // The page being shown (or loaded): its entry in artwork_pages_.
@@ -341,6 +346,27 @@
     std::shared_ptr<std::atomic_bool> game_music_foreground_busy_ = std::make_shared<std::atomic_bool>(false);
     std::string game_music_prefetch_signature_;
     std::function<game_music::ResolveResult(const game_music::ResolveOptions&)> game_music_resolve_;
+    std::wstring gameMusicTitle(const Game& game) const; // What its soundtrack is looked up by.
+    bool gameMusicEligible(const Game& game) const;      // A game of the library that can have one.
+    static AudioClip decodeGameMusicFile(const std::filesystem::path& file, const std::function<bool()>& cancelled);
+    // Właściwości gry → Muzyka (game_music_tab.cpp): its searches' and picks' generation, the listening one's
+    // (shared with its worker), a track listened to there (tickGameMusic leaves the music to it), yt-dlp for tests.
+    uint64_t music_tab_generation_ = 0;
+    std::shared_ptr<std::atomic_uint64_t> music_tab_play_ = std::make_shared<std::atomic_uint64_t>(0);
+    bool music_preview_ = false;
+    game_music::RunProcess music_tab_run_;
+    game_music::RunProcess musicTabRunner() const;
+    std::filesystem::path musicTabYtDlp() const;
+    void musicTabOpen();
+    void musicTabLoad();
+    void musicTabStop();
+    void musicTabClose();
+    void musicTabSearch();
+    void musicTabPlay(const std::string& id);
+    void musicTabUse(int row);
+    void musicTabForget();
+    void musicTabAccept();
+    bool musicTabMove(int horizontal, int vertical);
     bool gameMusicScreen(ScreenMode screen) const;
     const Game* gameMusicCandidate() const;
     void tickGameMusic();

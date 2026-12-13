@@ -37,10 +37,10 @@
 // Until the host can talk again (Launcher::companionAway): her rest after a conversation, her night.
 struct CompanionAway { uint64_t seconds = 0; bool sleeping = false; };
 // Her provider as Settings choose it; a worker resolves its credentials (DPAPI file,
-// environment, opencode) with resolve() (src/app/companion_request.cpp).
+// environment) with resolve() (src/app/companion_request.cpp).
 struct CompanionAccess {
-    companion::Provider provider = companion::Provider::foundry;
-    std::wstring host;  // Foundry's stack or the Ollama server; empty: the environment/default.
+    companion::Provider provider = companion::Provider::gemini;
+    std::wstring host;  // The Ollama server; empty: the environment/default.
     std::string model;
     std::filesystem::path config;
     std::function<companion::Probe()> probe;
@@ -92,7 +92,7 @@ struct CompanionDiagnostic {
     CompanionMessage::Purpose purpose = CompanionMessage::Purpose::chat;
     CompanionMessage::Timing timing;
     uint32_t total_ms = 0;   // From asking to the answer arriving.
-    std::wstring model;      // "Gemini 3.8 Flash · Foundry"; empty: no model (offline).
+    std::wstring model;      // "Gemini 3.8 Flash · Google"; empty: no model (offline).
     bool ok = false;
     uint32_t status = 0;
     bool voiced = false;     // Her voice reads it: her text waits for its first sentence (≤4 s).
@@ -149,7 +149,7 @@ struct CompanionState {
     companion::ReplyLength reply_length = companion::ReplyLength::full; // Captured for the reply in flight, including its streamed bubbles.
     uint32_t generation = 0, seed = 1;
     std::shared_ptr<std::atomic_bool> cancel = std::make_shared<std::atomic_bool>(false);
-    std::wstring model_label; // "Gemini 3.8 Flash · Foundry".
+    std::wstring model_label; // "Gemini 3.8 Flash · Google".
     uint64_t asked = 0;       // GetTickCount64 of the request in flight.
     std::vector<CompanionDiagnostic> diagnostics; // Her last answers, newest last (at most 6).
     // The game roulette (src/app/companion_roulette.cpp): her verdict waits until the reel stops.

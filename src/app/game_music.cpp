@@ -35,6 +35,9 @@ bool musicEligibleGame(const Game& game) {
 }
 } // namespace
 
+std::wstring Launcher::gameMusicTitle(const Game& game) const { return musicTitleForGame(game); }
+bool Launcher::gameMusicEligible(const Game& game) const { return musicEligibleGame(game); }
+
 bool Launcher::gameMusicScreen(ScreenMode screen) const {
     const bool library = screen == ScreenMode::library && (libraryCinematic() || libraryListPlus());
     return screen == ScreenMode::shelves || screen == ScreenMode::platform_games ||
@@ -192,6 +195,11 @@ void Launcher::tickGameMusic() {
     // or a game confirmed to have no soundtrack of its own (neither cached nor remote).
     // Visualizer screensaver drives cached game soundtracks directly (even if downloading is off);
     // keep Launchme's menu music quiet and never trigger remote lookups while it runs.
+    // Właściwości gry → Muzyka plays a track to listen to: the game music is its for that while.
+    if (music_preview_) {
+        if (!custom_editor_.open || !custom_editor_.music()) musicTabStop();
+        else { audio_.pauseGameMusic(false); audio_.suppressMusic(true); return; }
+    }
     if (screensaverActive() && saver_.style == screensaver::Style::visualizer) {
         audio_.pauseGameMusic(false);
         audio_.suppressMusic(true);
@@ -267,9 +275,10 @@ void Launcher::tickGameMusic() {
     const auto root = userConfigDirectory();
     const uint64_t limit_bytes = uint64_t(std::max(100, settings_.game_music_space_mb)) * 1024 * 1024;
     auto resolver = game_music_resolve_;
+    const bool normalize = settings_.game_music_normalize;
 
     work_.start([alive = alive_, hwnd = hwnd_, gen = game_music_generation_, fg_busy = game_music_foreground_busy_,
-                 generation, key, cache_key, shared_keys = std::move(shared_keys), title, root, limit_bytes, resolver = std::move(resolver)] {
+                 generation, key, cache_key, shared_keys = std::move(shared_keys), title, root, limit_bytes, resolver = std::move(resolver), normalize] {
         auto cancelled = [&] { return !alive->load() || gen->load() != generation; };
         if (cancelled()) return;
 
@@ -299,19 +308,10 @@ void Launcher::tickGameMusic() {
         if (cancelled()) return;
         if (resolved.file.empty()) { notifyMissing(); return; }
 
-        AudioClip clip;
-#ifdef _WIN32
-        const bool com = SUCCEEDED(CoInitializeEx(nullptr, COINIT_MULTITHREADED));
-        if (com && SUCCEEDED(MFStartup(MF_VERSION, MFSTARTUP_LITE))) {
-            clip = decodeFlac(resolved.file, music_pcm_limit, cancelled);
-            MFShutdown();
-        }
-        if (com) CoUninitialize();
-#else
-        clip = decodeFlac(resolved.file, music_pcm_limit, cancelled);
-#endif
+        AudioClip clip = decodeGameMusicFile(resolved.file, cancelled);
         if (cancelled()) return;
         if (clip.samples.empty()) { notifyMissing(); return; }
+        if (normalize) game_music::normalizeLoudness(clip);
         game_music::shapeLoopEnvelope(clip);
 
         auto message = std::make_unique<RemoteMessage>();

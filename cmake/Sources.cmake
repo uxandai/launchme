@@ -73,6 +73,7 @@ set(LAUNCHME_APP_SOURCES
     src/app/ratings.cpp
     src/app/game_video.cpp
     src/app/game_music.cpp
+    src/app/game_music_tab.cpp
     src/app/memory.cpp
     src/app/screenscraper_ui.cpp
     src/app/identify.cpp
@@ -132,6 +133,7 @@ set(LAUNCHME_APP_SOURCES
     src/app/companion_chat_store.cpp
     src/app/companion_remote.cpp
     src/net/remote_server.cpp
+    src/app/description_translation.cpp
     src/app/desktop.cpp
     src/app/desktop_input.cpp
     src/app/desktop_actions.cpp
@@ -160,6 +162,7 @@ set(LAUNCHME_APP_SOURCES
     src/ui/desktop_dialogs_renderer.cpp
     src/ui/desktop_pages_renderer.cpp
     src/ui/brand_icons.cpp
+    src/ui/phosphor_icons.cpp
     src/ui/browser_window.cpp
     src/ui/glance_renderer.cpp
     src/ui/screenshots_renderer.cpp
@@ -341,6 +344,7 @@ set(LAUNCHME_APP_SOURCES
     src/ui/meta_find_renderer.cpp
     src/ui/flix_rail_renderer.cpp
     src/ui/glass_renderer.cpp
+    src/ui/effects_renderer.cpp
     src/ui/achievements_renderer.cpp
     src/ui/dashboard_renderer.cpp
     src/ui/achievement_toast_renderer.cpp
@@ -371,6 +375,7 @@ set(LAUNCHME_APP_SOURCES
     src/library/smart_filter.cpp
     src/library/store_adapter.cpp
     src/library/custom_games.cpp
+    src/library/description_translation.cpp
     src/library/litedb_v7.cpp
     src/library/playnite_import.cpp
     src/library/metadata_overrides.cpp

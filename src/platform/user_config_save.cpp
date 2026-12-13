@@ -38,6 +38,9 @@ bool saveAppSettings(const AppSettings& settings, const std::filesystem::path& f
            << "low_memory=" << settings.low_memory << '\n'
            << "background_yield=" << settings.background_yield << '\n'
            << "texture_compression=" << settings.texture_compression << '\n'
+           << "hq_effects=" << settings.hq_effects << '\n'
+           << "desktop_pane_description_folded=" << settings.desktop_pane_description_folded << '\n'
+           << "desktop_pane_info_folded=" << settings.desktop_pane_info_folded << '\n'
            << "tv_monitor=" << (settings.tv_monitor.find_first_of(L"\r\n") == std::wstring::npos ? text_encoding::utf8(settings.tv_monitor) : std::string()) << '\n'
          << "desktop_platform_badges=" << settings.desktop_platform_badges << '\n'
          << "desktop_gray_uninstalled=" << settings.desktop_gray_uninstalled << '\n'
@@ -285,7 +288,6 @@ bool saveAppSettings(const AppSettings& settings, const std::filesystem::path& f
     output << "companion_debug=" << settings.companion_debug << '\n';
     output << "companion_model=" << settings.companion_model << '\n';
     output << "companion_xai_model=" << settings.companion_xai_model << '\n';
-    output << "companion_host=" << text_encoding::utf8Lenient(settings.companion_host) << '\n';
     output << "companion_voice=" << (settings.companion_voice == AppSettings::CompanionVoice::chat ? "chat" :
                                      settings.companion_voice == AppSettings::CompanionVoice::everywhere ? "all" : "off") << '\n';
     output << "companion_voice_model=" << settings.companion_voice_model << '\n';
@@ -353,7 +355,11 @@ bool saveAppSettings(const AppSettings& settings, const std::filesystem::path& f
     output << "trailer_space_mb=" << settings.trailer_space_mb << '\n';
     output << "game_music=" << settings.game_music << '\n';
     output << "game_music_volume=" << settings.game_music_volume << '\n';
+    output << "game_music_normalize=" << settings.game_music_normalize << '\n';
     output << "game_music_space_mb=" << settings.game_music_space_mb << '\n';
+    output << "translate_descriptions=" << settings.translate_descriptions << '\n';
+    output << "translate_language=" << settings.translate_language << '\n';
+    output << "companion_translates=" << settings.companion_translates << '\n';
     output << "emulation_names=" << settings.emulation_names << '\n';
     output << "emulation_rom_art=" << settings.emulation_rom_art << '\n';
     output << "video_folder=" << text_encoding::utf8Lenient(settings.video_folder.wstring()) << '\n';
@@ -405,6 +411,8 @@ bool saveAppSettings(const AppSettings& settings, const std::filesystem::path& f
     }
     output << "\nstudio_order=";
     for (size_t i = 0; i < settings.studio_order.size(); ++i) output << (i ? "," : "") << settings.studio_order[i];
+    output << "\nsidebar_order=";
+    for (size_t i = 0; i < settings.sidebar_order.size(); ++i) output << (i ? "," : "") << settings.sidebar_order[i];
     output << '\n';
     if (settings.desktop_window[2] > 0 && settings.desktop_window[3] > 0)
         output << "desktop_window=" << settings.desktop_window[0] << ',' << settings.desktop_window[1] << ','

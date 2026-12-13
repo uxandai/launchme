@@ -270,7 +270,9 @@ void Launcher::rebuildCollectionDialog() {
     if ((ui.page == Page::collection || ui.page == Page::games) && found == settings_collections_.end()) ui.page = Page::collections;
     const bool rule_page = ui.page == Page::rules || ui.page == Page::rule || ui.page == Page::rule_field;
     if (rule_page && ui.rule_target == RuleTarget::collection && found == settings_collections_.end()) ui.page = Page::collections;
-    if (ui.page == Page::rules || ui.page == Page::rule || ui.page == Page::rule_field) {
+    if (ui.page == Page::merge) {
+        rebuildMergeRows();
+    } else if (ui.page == Page::rules || ui.page == Page::rule || ui.page == Page::rule_field) {
         rebuildRulePages();
     } else if (ui.page == Page::collections || ui.page == Page::membership) {
         ui.title = ui.page == Page::membership ? ui.game.name : tr(L"Zarządzaj kolekcjami");
@@ -360,6 +362,7 @@ void Launcher::collectionDialogAccept() {
     if (ui.focus < 0 || ui.focus >= static_cast<int>(ui.rows.size())) return;
     const auto row = ui.rows[ui.focus];
     if (ui.page == Page::rules || ui.page == Page::rule || ui.page == Page::rule_field) { ruleDialogAccept(row); return; }
+    if (ui.page == Page::merge) { mergeDialogAccept(row.key); return; }
     if (ui.page == Page::excluded) {
         if (!library_state_readable_ || !row.key.starts_with(std::string(sourceSlug(ui.game.source)) + ':')) return;
         library_state_.excluded_games.erase(row.key);

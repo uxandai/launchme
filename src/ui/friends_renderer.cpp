@@ -4,6 +4,8 @@
 #include "renderer_internal.hpp"
 #include "friends_layout.hpp"
 #include "desktop_theme.hpp"
+#include "desktop_view.hpp"
+#include "palette.hpp"
 
 #include <algorithm>
 #include <cmath>
@@ -11,6 +13,8 @@
 
 using Microsoft::WRL::ComPtr;
 using namespace render_detail;
+
+using palette::gray;
 
 void Renderer::drawFriends() {
     const float progress = smoothFade(context_->friends_progress);
@@ -60,15 +64,27 @@ void Renderer::drawFriendsPage(float progress) {
     target_->SetTransform(D2D1::Matrix3x2F::Scale(viewport_.scale, viewport_.scale) *
                           D2D1::Matrix3x2F::Translation(context_->friends_dock_left * desk.scale, context_->friends_dock_top * desk.scale));
     target_->PushAxisAlignedClip(D2D1::RectF(0, 0, w, h), D2D1_ANTIALIAS_MODE_ALIASED);
-    const auto bg = desktop_theme::current().panel;
+    const bool seamless = desktopSeamless(); // Szkło: the window's one background and light, no boxes of its own.
+    const auto bg = seamless ? desktop_theme::current().app : desktop_theme::current().panel;
     brush(D2D1::ColorF(bg.r, bg.g, bg.b, std::min(1.0f, progress * 1.6f)));
     target_->FillRectangle(D2D1::RectF(0, 0, w, h), solid_.Get());
     const float list = friends_layout::drawer_width;
-    const auto panel = desktop_theme::current().side;
-    brush(D2D1::ColorF(panel.r, panel.g, panel.b, progress));
-    target_->FillRectangle(D2D1::RectF(0, 0, list, h), solid_.Get());
-    brush(D2D1::ColorF(1, 1, 1, 0.07f * progress));
-    target_->FillRectangle(D2D1::RectF(list, 0, list + 1, h), solid_.Get());
+    if (seamless) { // The window's light, in the window's own space, where the page covers it.
+        D2D1_MATRIX_3X2_F page{};
+        target_->GetTransform(&page);
+        const auto page_view = viewport_;
+        viewport_ = desk;
+        target_->SetTransform(D2D1::Matrix3x2F::Scale(desk.scale, desk.scale));
+        desktopWindowGlow(0.85f * std::min(1.0f, progress * 1.6f));
+        target_->SetTransform(page);
+        viewport_ = page_view;
+    } else {
+        const auto panel = desktop_theme::current().side;
+        brush(D2D1::ColorF(panel.r, panel.g, panel.b, progress));
+        target_->FillRectangle(D2D1::RectF(0, 0, list, h), solid_.Get());
+        brush(D2D1::ColorF(1, 1, 1, 0.07f * progress));
+        target_->FillRectangle(D2D1::RectF(list, 0, list + 1, h), solid_.Get());
+    }
     drawFriendsList(0);
     if (context_->friend_chat) drawFriendChat(list, std::max(360.0f, w - list));
     else {
@@ -84,21 +100,28 @@ void Renderer::drawFriendsPage(float progress) {
     target_->SetTransform(base);
 }
 
-// Profil's Back (profile_renderer.cpp): a subtle desktop back button in Desktop mode, or a glass square in TV mode.
+// Profil's Back (profile_renderer.cpp), also the Znajomi page's. Desktop mode: none, as Ustawienia (the
+// sidebar leaves the page); the title takes its place.
 void Renderer::pageBack(D2D1_RECT_F back, float focus, bool hovered) {
-    if (desktop_style_) {
-        const float hv = smoothHover(0xD5F0, hovered);
-        const auto r = D2D1::RoundedRect(back, 10, 10);
-        brush(color(1, 1, 1, 0.045f + 0.065f * hv));
-        target_->FillRoundedRectangle(r, solid_.Get());
-        brush(color(1, 1, 1, 0.09f + 0.09f * hv));
-        target_->DrawRoundedRectangle(r, solid_.Get(), 1.0f);
-        drawBackArrow(back, color(0.84f + 0.14f * hv, 0.84f + 0.14f * hv, 0.84f + 0.14f * hv), 7.0f);
-        return;
-    }
+    if (desktop_style_) return; // Pages of the window, as Ustawienia: the sidebar leaves them, no Back of their own.
     drawButtonGlass(back, 1, false, hovered);
     drawButtonFocus(back, focus);
     drawBackArrow(back, buttonInk(focus), 7.0f);
+}
+
+void Renderer::pageTitle(const std::wstring& title, D2D1_RECT_F back, float width) {
+    const float cy = (back.top + back.bottom) * 0.5f;
+    if (desktop_style_ && desktop_title_font_) { // Szczegóły's title: the desktop font at the window's size.
+        constexpr float k = 1.0f / friends_layout::docked_scale;
+        const float x = back.left + 4 * k; // Where Back would be: these pages have none (pageBack).
+        D2D1_MATRIX_3X2_F base{};
+        target_->GetTransform(&base);
+        target_->SetTransform(D2D1::Matrix3x2F::Scale(k, k, D2D1::Point2F(x, cy)) * base);
+        textLine(title, x, cy, width / k, desktop_title_font_.Get(), palette::text());
+        target_->SetTransform(base);
+        return;
+    }
+    textLine(title, back.right + 18, cy, width, createProfileFonts() ? profile_title_font_.Get() : category_font_.Get(), palette::text());
 }
 
 void Renderer::drawFriendChat(float x, float width) {
@@ -141,8 +164,14 @@ void Renderer::drawFriendChat(float x, float width) {
         if (y + size.height >= log.top && y <= log.bottom) {
             const float left = message.self ? log.right - size.width : log.left;
             const auto box = D2D1::RectF(left, y, left + size.width, y + size.height);
-            brush(message.self ? color(1, 1, 1, 0.16f) : color(1, 1, 1, 0.07f));
-            target_->FillRoundedRectangle(D2D1::RoundedRect(box, 16, 16), solid_.Get());
+            if (desktop_style_) { // The window's glass: one material, its own messages a little brighter.
+                const settings_ui::Rect bubble{box.left, box.top, box.right, box.bottom};
+                desktopFill(bubble, 16, gray(1, message.self ? 0.10f : 0.045f));
+                desktopSpecularRim(bubble, 16, message.self ? 0.75f : 0.5f);
+            } else {
+                brush(message.self ? color(1, 1, 1, 0.16f) : color(1, 1, 1, 0.07f));
+                target_->FillRoundedRectangle(D2D1::RoundedRect(box, 16, 16), solid_.Get());
+            }
             paragraph(message.text, left + pad_x, y + pad_y, size.width - 2 * pad_x, friend_name_font_.Get(), palette::text(), 200);
         }
         y += size.height + gap;
@@ -160,8 +189,15 @@ void Renderer::drawFriendChat(float x, float width) {
     const auto f = layout.field();
     const auto field = D2D1::RectF(f.left, f.top, f.right, f.bottom);
     const bool typing = !s.back_focus;
-    brush(color(1, 1, 1, typing ? 0.12f : s.hover == 2 ? 0.08f : 0.06f)); target_->FillRoundedRectangle(pill(field), solid_.Get());
-    if (typing) { brush(uiAccent()); target_->DrawRoundedRectangle(pill(field), solid_.Get(), 1.5f); }
+    if (desktop_style_) { // As the window's search field: a rounded glass field, a quiet accent line while typing.
+        const settings_ui::Rect r{field.left, field.top, field.right, field.bottom};
+        desktopFill(r, 12, gray(1, typing ? 0.065f : s.hover == 2 ? 0.055f : 0.04f));
+        desktopSpecularRim(r, 12, 0.7f);
+        if (typing) desktopStroke(r, 12, uiAccent(0.55f));
+    } else {
+        brush(color(1, 1, 1, typing ? 0.12f : s.hover == 2 ? 0.08f : 0.06f)); target_->FillRoundedRectangle(pill(field), solid_.Get());
+        if (typing) { brush(uiAccent()); target_->DrawRoundedRectangle(pill(field), solid_.Get(), 1.5f); }
+    }
     const float middle = (field.top + field.bottom) * 0.5f, text_left = field.left + 20, room = field.right - field.left - 40;
     const auto shown = s.input.size() > 80 ? L"…" + s.input.substr(s.input.size() - 79) : s.input;
     if (shown.empty()) textLine(tr(L"Wiadomość"), text_left, middle, room, friend_name_font_.Get(), color(0.5f, 0.5f, 0.5f));
@@ -172,7 +208,11 @@ void Renderer::drawFriendChat(float x, float width) {
     const auto send_box = layout.send();
     const auto send = D2D1::RectF(send_box.left, send_box.top, send_box.right, send_box.bottom);
     const bool ready = !s.input.empty() && !s.sending;
-    const auto ink = drawButton(send, 0, 1, false, s.hover == 3 && ready, ready);
+    D2D1_COLOR_F ink{};
+    if (desktop_style_) {
+        desktopCard({send.left, send.top, send.right, send.bottom}, 12, s.hover == 3 && ready ? 1.0f : 0.0f, 0);
+        ink = gray(ready ? 0.92f : 0.45f);
+    } else ink = drawButton(send, 0, 1, false, s.hover == 3 && ready, ready);
     const float cx = (send.left + send.right) * 0.5f, cy = (send.top + send.bottom) * 0.5f;
     line(cx - 7, cy, cx + 7, cy, ink, 2);
     line(cx + 1, cy - 6, cx + 7, cy, ink, 2);
@@ -187,19 +227,28 @@ void Renderer::drawFriendsList(float x) {
     const auto back = friends_layout::listBack(x, page);
     // Focus: one frame gliding between Back and the rows (ViewContext::drawer_glide, drawer-relative x).
     const auto& glide = context_->drawer_glide;
+    // The desktop window's page: its rows as the window's glass cards (fill, light at the rim), not Tryb TV's pills.
+    const bool glass_rows = page && desktop_style_;
+    const auto rowPlate = [&](D2D1_RECT_F r, float alpha) {
+        if (glass_rows) {
+            const settings_ui::Rect card{r.left, r.top, r.right, r.bottom};
+            desktopFill(card, 14, gray(1, alpha * 0.5f));
+            desktopSpecularRim(card, 14, 0.8f);
+            return;
+        }
+        brush(color(0.88f, 0.88f, 0.88f, alpha));
+        target_->FillRoundedRectangle(r.bottom - r.top <= 64 ? pill(r) : D2D1::RoundedRect(r, 16, 16), solid_.Get());
+    };
     const auto highlight = [&](float alpha) {
         if (!glide) return;
-        brush(color(0.88f, 0.88f, 0.88f, alpha));
-        const auto r = D2D1::RectF(x + glide->left, glide->top, x + glide->right, glide->bottom);
-        target_->FillRoundedRectangle(r.bottom - r.top <= 64 ? pill(r) : D2D1::RoundedRect(r, 16, 16), solid_.Get());
+        rowPlate(D2D1::RectF(x + glide->left, glide->top, x + glide->right, glide->bottom), alpha);
     };
     highlight(0.13f);
     // Back: a glass circle with the dot; the focus frame gliding onto it marks it as well.
     const bool back_focus = context_->friends_back || (context_->friends && context_->friends->friends.empty());
     if (page) { // The docked Profil's Back and title.
         pageBack(D2D1::RectF(back.left, back.top, back.right, back.bottom), back_focus ? 1.0f : 0.0f, false);
-        textLine(tr(L"Znajomi"), back.right + 18, (back.top + back.bottom) * 0.5f, width - (back.right - x) - 40,
-                 createProfileFonts() ? profile_title_font_.Get() : category_font_.Get(), palette::text());
+        pageTitle(tr(L"Znajomi"), D2D1::RectF(back.left, back.top, back.right, back.bottom), width - (back.right - x) - 40);
     } else {
         const auto back_r = D2D1::RectF(back.left, back.top, back.right, back.bottom);
         drawBackArrow(back_r, drawButton(back_r, back_focus ? 1.0f : 0.0f, 1, false), 6.0f);
@@ -249,11 +298,8 @@ void Renderer::drawFriendsList(float x) {
             const auto& person = people[index];
             if (!matches(person)) continue;
             if (y + friends_layout::row_height >= 104 && y < height - 8) {
-                if (!glide && !context_->friends_back && index == context_->friends_cursor) {
-                    brush(color(0.88f, 0.88f, 0.88f, 0.13f));
-                    const auto row = D2D1::RectF(x + 18, y + 5, x + width - 17, y + friends_layout::row_height - 5);
-                    target_->FillRoundedRectangle(row.bottom - row.top <= 64 ? pill(row) : D2D1::RoundedRect(row, 16, 16), solid_.Get());
-                }
+                if (!glide && !context_->friends_back && index == context_->friends_cursor)
+                    rowPlate(D2D1::RectF(x + 18, y + 5, x + width - 17, y + friends_layout::row_height - 5), 0.13f);
                 const float ax = x + 30, ay = y + 14;
                 const auto found = avatars_.find(person.id);
                 if (found != avatars_.end() && found->second.bitmap) {

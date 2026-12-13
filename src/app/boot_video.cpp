@@ -148,7 +148,7 @@ void Launcher::previewBootVideo() {
     if (boot_video_player_.active()) boot_video_player_.stop();
     renderer_.clearBootVideo();
     audio_.duckMusic(true);
-    if (!boot_video_player_.open(chosen, bootVideoVolume(), nullptr, false)) {
+    if (!boot_video_player_.open(chosen, bootVideoVolume(), renderer_.videoDevice(), false)) {
         audio_.duckMusic(video_player_.active() && settings_.video_volume > 0);
         return;
     }
@@ -209,7 +209,7 @@ void Launcher::tickBootVideo(float dt, bool& needs_paint) {
         if (!IsWindowVisible(hwnd_)) return;
         const auto file = std::move(boot_video_pending_);
         boot_video_pending_.clear();
-        if (!boot_video_player_.open(file, bootVideoVolume(), nullptr, false)) {
+        if (!boot_video_player_.open(file, bootVideoVolume(), renderer_.videoDevice(), false)) {
             boot_video_alpha_ = 0.0f;
             audio_.skipBoot();
             needs_paint = true;
@@ -221,13 +221,21 @@ void Launcher::tickBootVideo(float dt, bool& needs_paint) {
     }
 
     if (boot_video_playing_) {
+        // On the window's GPU (as the game videos) when it was opened there; its device gone, it ends.
+        void* device = boot_video_player_.device();
         if (closing_ || IsIconic(hwnd_) || boot_video_player_.failed() || boot_video_player_.ended() ||
+            (device && device != renderer_.videoDevice()) ||
             std::chrono::steady_clock::now() - boot_video_started_ > std::chrono::seconds(45)) {
             finishBootVideo();
             needs_paint = true;
         } else {
             uint32_t width = 0, height = 0;
-            if (boot_video_player_.frame(boot_video_frame_, width, height, boot_video_max_width))
+            if (device) {
+                if (boot_video_player_.nextFrame(width, height, boot_video_max_width))
+                    if (void* texture = renderer_.videoTexture(width, height, Renderer::VideoSlot::boot);
+                        texture && boot_video_player_.transfer(texture, width, height))
+                        renderer_.showVideoTexture(Renderer::VideoSlot::boot);
+            } else if (boot_video_player_.frame(boot_video_frame_, width, height, boot_video_max_width))
                 renderer_.setBootVideoFrame(boot_video_frame_.data(), width, height);
             needs_paint = true;
             return;

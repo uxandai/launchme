@@ -343,7 +343,7 @@ void Launcher::menuAccept() {
     case Item::launch: dismissMenu(); openLaunchEditor(game); break;
     case Item::compat: dismissMenu(); openGameCompatSettings(game); break;
     case Item::shortcuts: dismissMenu(); openGameShortcuts(game); break;
-    case Item::metadata: dismissMenu(); openLaunchEditor(game, custom_game_ui::Tab::general); break;
+    case Item::merge: dismissMenu(); openMergeDialog(game); break;
     case Item::aurelia: dismissMenu(); openAurelia(&game); break;
     case Item::identify: dismissMenu(); openIdentifyFor(game); break;
     case Item::steam_account: cycleSteamAccount(game); break; // The menu stays: the row shows the next choice.

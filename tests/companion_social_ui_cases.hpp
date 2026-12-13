@@ -12,12 +12,11 @@ int LauncherUiTest::companionSocialDynamics(HWND window) {
     app.settings_.screen_transitions = false;
     if (!app.renderer_.initialize(window)) return 8500;
     app.screen_ = ScreenMode::companion;
-    app.settings_.companion_provider = AppSettings::CompanionProvider::foundry;
+    app.settings_.companion_provider = AppSettings::CompanionProvider::gemini;
     app.companion_.probe = [] {
         companion::Probe p;
         p.environment = [](const wchar_t* name) -> std::wstring {
-            if (std::wstring_view(name) == L"FOUNDRY_HOST") return L"https://fixture.palantirfoundry.test/";
-            if (std::wstring_view(name) == L"FOUNDRY_TOKEN") return L"fixture.token.value.0123456789abcdef";
+            if (std::wstring_view(name) == L"GEMINI_API_KEY") return L"fixture.token.value.0123456789abcdef";
             return {};
         };
         return p;

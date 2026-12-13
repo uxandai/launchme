@@ -5,6 +5,7 @@
 // accent, the same artwork, tile shapes and typeface as Tryb TV.
 #include "renderer.hpp"
 #include "brand_icons.hpp"
+#include "phosphor_icons.hpp"
 #include "desktop_render_internal.hpp"
 
 #include <d2d1_2helper.h>
@@ -24,9 +25,30 @@ void Renderer::setDesktopTheme(int theme) { desktop_theme::current() = desktop_t
 void Renderer::setDesktopGlass(bool enabled) { desktop_glass_ = enabled; }
 
 void Renderer::desktopGlyph(wchar_t glyph, float cx, float cy, float size, D2D1_COLOR_F ink, float angle) {
-    if (!desktop_icon_font_ || !glyph || ink.a <= 0.003f) return;
+    if (!glyph || ink.a <= 0.003f) return;
     D2D1_MATRIX_3X2_F base{};
     target_->GetTransform(&base);
+    // Phosphor's line icon for the code point, the same size as the font's glyph (its artwork fills ~81% of
+    // its 256 box, the font's about 90% of the em); the window's caption buttons keep the font.
+    auto found = phosphor_geometries_.find(glyph);
+    if (found == phosphor_geometries_.end()) {
+        ComPtr<ID2D1Geometry> geometry;
+        if (const char* path = phosphor_icons::find(glyph); path && factory_)
+            brand_icons::build(factory_.Get(), {"", path, false, 0, 0, phosphor_icons::box}, geometry.GetAddressOf());
+        found = phosphor_geometries_.emplace(glyph, geometry).first; // A failed build stays empty: the font draws it.
+    }
+    if (found->second) {
+        // build() frames the icon in 24 units.
+        const float k = size * 1.19f / 24.0f; // Measured: the same height as the font's glyphs (sidebar, ~17.5 px at 1600).
+        auto transform = D2D1::Matrix3x2F::Translation(-12, -12) * D2D1::Matrix3x2F::Scale(k, k) * D2D1::Matrix3x2F::Translation(cx, cy);
+        if (std::abs(angle) > 0.01f) transform = transform * D2D1::Matrix3x2F::Rotation(angle, D2D1::Point2F(cx, cy));
+        target_->SetTransform(transform * base);
+        brush(ink);
+        target_->FillGeometry(found->second.Get(), solid_.Get());
+        target_->SetTransform(base);
+        return;
+    }
+    if (!desktop_icon_font_) return;
     const float k = size / 16.0f;
     auto transform = D2D1::Matrix3x2F::Scale(k, k, D2D1::Point2F(cx, cy));
     if (std::abs(angle) > 0.01f) transform = transform * D2D1::Matrix3x2F::Rotation(angle, D2D1::Point2F(cx, cy));
@@ -57,6 +79,7 @@ void Renderer::desktopStroke(Rect r, float radius, D2D1_COLOR_F ink, float width
 
 void Renderer::desktopShadow(Rect r, float radius, float strength) {
     if (strength <= 0.003f) return;
+    if (drawSoftShadow(box(r), radius, 12, 8, std::min(1.0f, 0.42f * strength), 1)) return; // Efekty wysokiej jakości.
     for (int layer = 14; layer >= 1; --layer) { // One-pixel steps: wide ones showed as bands on bright backgrounds (#23).
         const float spread = static_cast<float>(layer);
         desktopFill({r.left - spread, r.top - spread + 6, r.right + spread, r.bottom + spread + 8}, radius + spread, gray(0, 0.02f * strength));
@@ -83,6 +106,12 @@ void Renderer::desktopCornerGlow(Rect r, float radius, float strength) {
     else target_->FillRectangle(box(r), radial.Get());
 }
 
+// Szkło: the window's one light, from its top-left corner over every region (the top bar, the sidebar, the
+// library, the details column, Ustawienia), so no region starts a gradient of its own.
+void Renderer::desktopWindowGlow(float strength) {
+    desktopCornerGlow({0, 0, viewport_.width, viewport_.height}, 0, strength);
+}
+
 void Renderer::desktopSpecularRim(Rect r, float radius, float strength) {
     if (strength <= 0.003f || r.right <= r.left || r.bottom <= r.top) return;
     if (!desktop_glass_) {
@@ -104,24 +133,17 @@ void Renderer::desktopSpecularRim(Rect r, float radius, float strength) {
             else target_->FillRectangle(box(r), sheen.Get());
         }
     }
-    // Vertical 3-stop specular rim: catches light at the top, fades gently towards the bottom.
-    {
-        ComPtr<ID2D1GradientStopCollection> stops;
-        ComPtr<ID2D1LinearGradientBrush> rim;
-        const D2D1_GRADIENT_STOP edges[] = {
-            {0.0f, rgb(border.r, border.g, border.b, 0.22f * strength)},
-            {0.45f, rgb(border.r, border.g, border.b, 0.09f * strength)},
-            {1.0f, rgb(border.r, border.g, border.b, 0.045f * strength)},
-        };
-        if (SUCCEEDED(target_->CreateGradientStopCollection(edges, 3, stops.GetAddressOf())) &&
-            SUCCEEDED(target_->CreateLinearGradientBrush(
-                D2D1::LinearGradientBrushProperties(D2D1::Point2F(0, r.top), D2D1::Point2F(0, r.bottom)),
-                stops.Get(), rim.GetAddressOf()))) {
-            const auto inset = D2D1::RectF(r.left + 0.5f, r.top + 0.5f, r.right - 0.5f, r.bottom - 0.5f);
-            if (radius > 0.5f) target_->DrawRoundedRectangle(D2D1::RoundedRect(inset, radius, radius), rim.Get(), 1.0f);
-            else target_->DrawRectangle(inset, rim.Get(), 1.0f);
-        }
+    // The rim lit from above, as the TV mode's glass (glassRim), in the theme's border tint.
+    const auto inset = D2D1::RectF(r.left + 0.5f, r.top + 0.5f, r.right - 0.5f, r.bottom - 0.5f);
+    ComPtr<ID2D1Geometry> shape;
+    if (radius > 0.5f) {
+        ComPtr<ID2D1RoundedRectangleGeometry> rounded;
+        if (SUCCEEDED(factory_->CreateRoundedRectangleGeometry(D2D1::RoundedRect(inset, radius, radius), rounded.GetAddressOf()))) shape = rounded;
+    } else {
+        ComPtr<ID2D1RectangleGeometry> plain;
+        if (SUCCEEDED(factory_->CreateRectangleGeometry(inset, plain.GetAddressOf()))) shape = plain;
     }
+    if (shape) glassRim(shape.Get(), strength * 1.05f, border);
 }
 
 void Renderer::desktopGlassPanel(Rect r, float radius, D2D1_COLOR_F surface, float blur, float glow_strength, float opacity) {
@@ -154,10 +176,11 @@ void Renderer::desktopCard(Rect r, float radius, float hover, float glow_strengt
         desktopStroke(r, radius, gray(1, 0.08f + 0.06f * hover));
         return;
     }
+    // No glow of its own (the window's light lies over the page): one material, lit only at its rim; hover
+    // brightens the whole card. glow_strength: a raised card's rim a little brighter.
     desktopFill(r, radius, rgb(card.r, card.g, card.b, 0.82f));
-    if (hover > 0.005f) desktopFill(r, radius, gray(1, 0.045f * hover));
-    desktopCornerGlow(r, radius, glow_strength + 0.25f * hover);
-    desktopSpecularRim(r, radius, 0.72f + 0.38f * hover);
+    if (hover > 0.005f) desktopFill(r, radius, gray(1, 0.055f * hover));
+    desktopSpecularRim(r, radius, 0.72f + 0.2f * std::clamp(glow_strength, 0.0f, 1.0f) + 0.38f * hover);
 }
 
 // A vertical two-stop gradient from y0 to y1, created once per device (its colours are fixed per
@@ -369,13 +392,15 @@ Layout Renderer::desktopLayoutOf(const View& view) const {
 void Renderer::drawDesktop() {
     const auto& view = *context_->desktop;
     const auto layout = desktopLayoutOf(view);
-    desktop_chips_.clear(); desktop_chip_add_ = {}; desktop_rating_ = {}; desktop_protondb_ = {}; desktop_hardware_ = {}; desktop_achievements_ = {}; desktop_cloud_ = {}; desktop_studios_ = {};
+    desktop_chips_.clear(); desktop_chip_add_ = {}; desktop_rating_ = {}; desktop_protondb_ = {}; desktop_hardware_ = {}; desktop_achievements_ = {}; desktop_cloud_ = {}; desktop_backup_ = {}; desktop_studios_ = {}; desktop_sections_ = {};
     desktop_hotspots_.clear(); // Widżety record their controls here.
     companion_bubble_ = {};
     brush(app_bg);
     target_->FillRectangle(D2D1::RectF(0, 0, viewport_.width, viewport_.height), solid_.Get());
-    // Subtle theme-tuned ambient corner gradient behind the library grid.
-    desktopCornerGlow(layout.main(), 0, 0.72f);
+    // Subtle theme-tuned ambient corner gradient behind the library grid. Szkło: one light for the whole
+    // window, laid over the game's colours below, and no region of its own starts it again.
+    const bool seamless = desktopSeamless();
+    if (!seamless) desktopCornerGlow(layout.main(), 0, 0.72f);
     // The selected game's colours as a smooth, cross-fading optical glow behind the grid.
     ID2D1Bitmap* current_ambient = (selected_ < heroes_.size() && heroes_[selected_].bitmap) ? artGlow(heroes_[selected_]) : nullptr;
     if (current_ambient != desktop_ambient_.Get()) {
@@ -393,8 +418,9 @@ void Renderer::drawDesktop() {
         if (desktop_ambient_)
             target_->DrawBitmap(desktop_ambient_.Get(), glow_rect, 0.18f * ambient_fade, D2D1_BITMAP_INTERPOLATION_MODE_LINEAR);
         if (auto* fade = desktopGradient(desktop_hero_fade_, rgb(app_bg.r, app_bg.g, app_bg.b, 0), app_bg, m.top + 100, m.top + (m.bottom - m.top) * 0.72f))
-            target_->FillRectangle(D2D1::RectF(m.left, m.top, m.right, m.bottom), fade);
+            target_->FillRectangle(seamless ? D2D1::RectF(glow_rect.left, m.top, glow_rect.right, m.bottom) : D2D1::RectF(m.left, m.top, m.right, m.bottom), fade);
     }
+    if (seamless) desktopWindowGlow();
     // No screen transition here: back from a dialog or page, the library is simply there again (the
     // TV mode's zoom and bow would distort the whole window).
     drawDesktopGrid(layout, view);

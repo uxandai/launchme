@@ -22,8 +22,8 @@ float luminance(D2D1_COLOR_F c) { return 0.2126f * c.r + 0.7152f * c.g + 0.0722f
 // ---- Menus -----------------------------------------------------------------------------------
 
 void Renderer::drawDesktopMenuPanel(Rect panel, const std::vector<MenuItem>& items, int hover, int open) {
-    desktopShadow(panel, 10, 1);
-    desktopGlassPanel(panel, 10, panel_bg, 18.0f, 0.90f);
+    desktopShadow(panel, 12, 1);
+    desktopGlassPanel(panel, 12, panel_bg, 18.0f, 0.90f); // Concentric with its rows: 5 + menu_padding.
     target_->PushAxisAlignedClip(D2D1::RectF(panel.left, panel.top, panel.right, panel.bottom), D2D1_ANTIALIAS_MODE_PER_PRIMITIVE);
     for (int i = 0; i < static_cast<int>(items.size()); ++i) {
         const auto& item = items[static_cast<size_t>(i)];
@@ -38,7 +38,7 @@ void Renderer::drawDesktopMenuPanel(Rect panel, const std::vector<MenuItem>& ite
         const bool lit = item.enabled && (i == hover || i == open);
         const uint64_t row_id = 0xD600u + (static_cast<uint64_t>(static_cast<int>(panel.left)) & 0xFFu) * 256u + static_cast<uint64_t>(i);
         const float hv = smoothHover(row_id, lit);
-        if (hv > 0.005f) desktopFill(r, 6, item.danger ? rgb(0.86f, 0.26f, 0.22f, 0.18f * hv) : gray(1, 0.078f * hv));
+        if (hv > 0.005f) desktopFill(r, 5, item.danger ? rgb(0.86f, 0.26f, 0.22f, 0.18f * hv) : gray(1, 0.078f * hv));
         const auto ink = !item.enabled ? gray(0.42f) : item.danger ? palette::danger() : gray(0.90f + 0.08f * hv);
         if (item.checked) desktopGlyph(glyph::check, r.left + 16, cy, 12, item.enabled ? uiAccent() : gray(0.42f));
         else if (item.icon) desktopGlyph(item.icon, r.left + 16, cy, 14, !item.enabled ? gray(0.38f) : item.danger ? palette::danger() : gray(0.70f + 0.22f * hv));
@@ -232,6 +232,10 @@ void Renderer::drawDesktopTooltip(const Layout& layout, const View& view) {
     float x = std::clamp((a.left + a.right - w) * 0.5f, 8.0f, layout.width - w - 8);
     float y = a.bottom + 8 + (1 - alpha) * 3;
     if (y + h > layout.height - 8) y = a.top - 8 - h - (1 - alpha) * 3;
+    if (view.tooltip_side) { // Beside the narrow sidebar's row.
+        x = std::min(a.right + 8, layout.width - w - 8);
+        y = std::clamp((a.top + a.bottom - h) * 0.5f, 8.0f, layout.height - h - 8);
+    }
     const Rect r{x, y, x + w, y + h};
     const auto tip_bg = desktop_theme::current().popup;
     desktopShadow(r, 7, 0.5f * alpha);

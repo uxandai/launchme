@@ -66,16 +66,62 @@ bool Launcher::libraryListPlus() const { return libraryView() == library_view::V
 bool Launcher::libraryTabsShown() const {
     return screen_ == ScreenMode::library && !library_controls_.search && !libraryBandShown() && !libraryTabs().empty();
 }
+namespace {
+template <class T> void keyOf(std::vector<uint64_t>& key, const std::vector<T>& list) {
+    key.push_back(reinterpret_cast<uintptr_t>(list.data()));
+    key.push_back(list.size());
+}
+}
+
+std::vector<uint64_t> Launcher::tabsKey(bool home) const {
+    std::vector<uint64_t> key;
+    key.reserve(64);
+    key.push_back(static_cast<uint64_t>(i18n::language()));
+    const auto categories = [&](const std::vector<Category>& list) {
+        keyOf(key, list);
+        for (const auto& category : list) keyOf(key, category.games);
+    };
+    categories(categories_);
+    if (home) {
+        key.push_back(metroActive() ? 1 : flixActive() ? 2 : 0);
+        keyOf(key, metro_pages_);
+        keyOf(key, flix_rows_);
+        return key;
+    }
+    key.push_back(pc_source_ ? 1 + static_cast<uint64_t>(*pc_source_) : 0);
+    key.push_back(std::hash<std::wstring>{}(library_console_));
+    key.push_back(std::hash<std::string>{}(library_category_));
+    key.push_back(settings_.show_companies ? 1 : 0);
+    categories(library_categories_);
+    keyOf(key, public_library_);
+    keyOf(key, grouped_library_);
+    keyOf(key, category_order_);
+    for (const auto& group : studio_groups_) keyOf(key, group);
+    key.push_back(platform_games_.size());
+    for (const auto& [name, games] : platform_games_) keyOf(key, games);
+    key.push_back(studio_games_.size());
+    for (const auto& [name, games] : studio_games_) keyOf(key, games);
+    return key;
+}
+
 std::vector<Launcher::LibraryTab> Launcher::libraryTabs() const {
+    return library_tabs_memo_.get(tabsKey(false), GetTickCount64(), [this] { return countLibraryTabs(); });
+}
+
+std::vector<Launcher::LibraryTab> Launcher::countLibraryTabs() const {
     std::vector<LibraryTab> tabs;
     const auto shelf = [&](const char* id) { return findCategory(id); };
     if (pc_source_) {
         // The stores of the Platformy PC shelf, in its order.
-        if (const auto* stores = shelf("pc-platforms")) for (const auto& tile : stores->games) {
-            if (tile.kind != GameKind::pc_platform) continue;
-            const auto games = static_cast<size_t>(std::count_if(public_library_.begin(), public_library_.end(),
-                [&](const Game& game) { return effectivePcSource(game) == tile.source; }));
-            if (games || tile.source == *pc_source_) tabs.push_back({sourceSlug(tile.source), tile.name, games});
+        if (const auto* stores = shelf("pc-platforms")) {
+            std::map<GameSource, size_t> counts; // One pass over the library for every store.
+            for (const auto& game : public_library_) if (const auto source = effectivePcSource(game)) ++counts[*source];
+            for (const auto& tile : stores->games) {
+                if (tile.kind != GameKind::pc_platform) continue;
+                const auto found = counts.find(tile.source);
+                const size_t games = found == counts.end() ? 0 : found->second;
+                if (games || tile.source == *pc_source_) tabs.push_back({sourceSlug(tile.source), tile.name, games});
+            }
         }
         return tabs;
     }
@@ -1015,11 +1061,11 @@ void Launcher::applyLibraryFilters(std::vector<Game>& games, uint32_t filters) c
 // in the interface's language once it is read: the game index's or RAWG's copy (often English) would
 // show first and then switch to it. Other games, or a store page without one: what Szczegóły shows.
 std::wstring Launcher::gameSummary(const Game& game) {
-    if (const auto* own = metadataOverride(game); own && !own->description.empty()) return own->description;
+    if (const auto* own = metadataOverride(game); own && !own->description.empty()) return translatedDescription(own->description);
     if (steamArtwork(game) && game.app_id) {
         const auto* preview = preview_.find(game);
         if (!preview) return {}; // Still being read: nothing yet (the space stays).
-        if (!preview->description.empty()) return preview->description;
+        if (!preview->description.empty()) return translatedDescription(preview->description);
     }
     bool loading = false;
     return desktopDetails(game, loading).description;

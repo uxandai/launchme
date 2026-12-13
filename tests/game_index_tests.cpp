@@ -510,12 +510,12 @@ int real(const std::filesystem::path& folder, const std::vector<std::wstring>& q
         show("Best RPG", index.search(query));
         return 0;
     });
-    // Her answers over this index, from the real model (FOUNDRY_* or opencode).
+    // Her answers over this index, from the real model (GEMINI_API_KEY or GOOGLE_API_KEY).
     int code = 0;
     if (!questions.empty()) {
         using namespace companion;
-        const auto connection = resolve(L"", L"", default_model, systemProbe());
-        if (!connection.ready()) { std::cerr << "No Foundry host/token found\n"; code = 1; }
+        const auto connection = resolve(Provider::gemini, L"", L"", default_model, systemProbe());
+        if (!connection.ready()) { std::cerr << "No Gemini key found (GEMINI_API_KEY)\n"; code = 1; }
         tools::Context context{false, static_cast<uint64_t>(std::time(nullptr)), 11, {}};
         Tools set;
         set.declarations = tools::declarations(false);

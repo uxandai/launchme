@@ -154,10 +154,10 @@ void Renderer::drawXmbTileIcon(const GameCard& card, size_t index, float x, floa
     const float stroke = std::max(1.6f, size * 0.018f);
     const auto ink = gray(0.94f, 0.9f * transparency);
     if (card.game.kind == GameKind::companion) {
-        // Towarzyszka: her close-up in the tile, over a rose tint.
+        // Towarzyszka: her close-up in the tile, over a dark graphite (opaque on bright backgrounds too).
         if (!context_->companion) return;
         if (const auto shape = tileShape(D2D1::RectF(x, y, x + size, y + size), tile_shape_)) {
-            brush(D2D1::ColorF(0.88f, 0.40f, 0.60f, 0.24f * transparency)); target_->FillGeometry(shape.Get(), solid_.Get());
+            brush(D2D1::ColorF(0.075f, 0.075f, 0.082f, 0.96f * transparency)); target_->FillGeometry(shape.Get(), solid_.Get());
             drawCompanionInTile(shape.Get(), cx, y + size * 1.06f, size * 1.04f, transparency);
         }
         return;

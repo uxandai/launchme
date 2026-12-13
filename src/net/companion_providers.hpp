@@ -1,8 +1,7 @@
 #pragma once
 // Towarzyszka's model providers on the wire: one request body, the model's tool calls, the
-// answers to them and her reply in words, for each dialect - Gemini (Foundry's proxy and Google's
-// API share it), Claude (Anthropic Messages API), Ollama (/api/chat) and the Responses API (Grok,
-// from xAI or Foundry's xAI proxy). companion::ask() runs the same loop over all of them. Pure:
+// answers to them and her reply in words, for each dialect - Gemini (Google's
+// API), Claude (Anthropic Messages API), Ollama (/api/chat) and the Responses API (Grok, from xAI). companion::ask() runs the same loop over all of them. Pure:
 // building and reading JSON only.
 #include "companion.hpp"
 
@@ -15,7 +14,7 @@ struct Request {
     std::vector<std::string> contents; // Raw messages after the turns: the model's calls, verbatim, and their answers.
     const Tools* tools = nullptr;
     bool tools_off = false;            // The last round: she must answer in words.
-    bool no_thinking = false;          // Gemini Flash: thinkingBudget 0.
+    Thinking thinking = Thinking::own; // Gemini: geminiThinking() of the model.
 };
 std::string body(const Connection& connection, const Request& request);
 std::optional<Calls> calls(Dialect dialect, const HttpResponse& response);

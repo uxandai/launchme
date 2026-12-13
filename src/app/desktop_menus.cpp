@@ -75,16 +75,16 @@ void Launcher::desktopOpenGameMenu(float x, float y, bool keyboard, bool pane) {
             items.push_back(std::move(item));
         }
         separator();
-        if (inRecent(game) && session == SessionState::none) items.push_back({Action::forget_recent, tr(L"Usuń z ostatnio granych"), {}, glyph::hide});
+        if (inRecent(game) && session == SessionState::none) items.push_back({Action::forget_recent, tr(L"Usuń z ostatnio granych"), {}, glyph::history});
         if (!hideableCopies(game).empty()) {
             const bool hidden = hiddenInLauncher(game);
             items.push_back({Action::hide, hidden ? tr(L"Usuń z ukrytych") : tr(L"Ukryj"), {}, hidden ? glyph::view : glyph::hide});
         }
         if (canToggleSteamPrivate(game)) {
             const bool priv = privateInSteam(game);
-            items.push_back({Action::steam_private, priv ? tr(L"Usuń z prywatnych") : tr(L"Jako prywatna"), {}, priv ? glyph::view : glyph::hide});
+            items.push_back({Action::steam_private, priv ? tr(L"Usuń z prywatnych") : tr(L"Jako prywatna"), {}, priv ? glyph::unlock : glyph::lock});
         }
-        if (canExclude(game)) { MenuItem exclude{Action::exclude, tr(L"Wyklucz z biblioteki"), {}, glyph::remove}; exclude.danger = true; items.push_back(std::move(exclude)); }
+        if (canExclude(game)) { MenuItem exclude{Action::exclude, tr(L"Wyklucz z biblioteki"), {}, glyph::exclude}; exclude.danger = true; items.push_back(std::move(exclude)); }
         if (canUninstall(game) && session == SessionState::none) { // Never while it runs or is suspended.
             if (hideableCopies(game).empty() && !canExclude(game)) separator();
             MenuItem uninstall{Action::uninstall, tr(L"Odinstaluj…"), {}, glyph::remove};
@@ -127,7 +127,8 @@ std::vector<MenuItem> Launcher::desktopGroupItems(const Game& game, int group) {
     if (group == 0) {
         items.push_back({Action::artwork, tr(L"Zmień grafikę…"), {}, glyph::picture});
         items.push_back({Action::retry_art, tr(L"Pobierz grafiki ponownie"), {}, glyph::refresh});
-        if (!gameKey(game).empty()) items.push_back({Action::metadata, tr(L"Edytuj metadane…"), {}, glyph::edit}); // Own title and details.
+        // Połącz z inną grą…: one tile with Zmień wersję (the title and details are Właściwości gry's, Ogólne).
+        if (versions::linkable(game) && game.visibility == GameVisibility::public_game) items.push_back({Action::merge, tr(L"Połącz z inną grą…"), {}, glyph::link});
     } else if (group == 1) {
         // Właściwości gry… lives at the top level of the menu now; keep Proton / Wine… on Linux.
         if (compatMenu(game)) items.push_back({Action::compat_options, L"Proton / Wine…", {}, glyph::settings});
@@ -472,7 +473,7 @@ void Launcher::desktopMenuPick(const desktop_ui::MenuItem& item, bool /*from_sub
     case Action::retry_art: for (const auto& each : games) retryGameArtwork(each, &each == &games.front()); return;
     case Action::missing_art: openBulkCovers(games); return; // Pobierz brakujące okładki, for these games only.
     case Action::identify: if (game) openIdentifyFor(*game); return;
-    case Action::metadata: if (game) openLaunchEditor(*game, custom_game_ui::Tab::general); return;
+    case Action::merge: if (game) openMergeDialog(*game); return;
     case Action::aurelia: if (game) openAurelia(game); return;
     case Action::steam_account: if (game) cycleSteamAccount(*game); return;
     case Action::launch_options: if (game) openLaunchEditor(*game); return;
@@ -592,6 +593,27 @@ void Launcher::desktopReorder(const std::string& id, int before) {
     for (const auto& c : order) std::erase(settings_.collection_order, collectionKey(account_, c));
     for (const auto& c : order) settings_.collection_order.push_back(collectionKey(account_, c));
     settingsChanged(true);
+}
+
+// A store or console dragged within Platformy or Emulacja: before the group's `before`-th entry (-1: last).
+// The whole group's order is kept (AppSettings::sidebar_order), so it stays as shown.
+void Launcher::desktopReorderSidebar(const std::string& id, int before) {
+    const auto found = std::find_if(desktop_entries_.begin(), desktop_entries_.end(), [&](const Entry& e) { return e.id == id; });
+    if (found == desktop_entries_.end()) return;
+    std::vector<std::string> shown;
+    for (const auto& entry : desktop_entries_) if (entry.group == found->group) shown.push_back(entry.id);
+    const auto from = std::find(shown.begin(), shown.end(), id);
+    const std::string before_id = before >= 0 && before < static_cast<int>(shown.size()) ? shown[static_cast<size_t>(before)] : std::string{};
+    if (before_id == id || (before_id.empty() && shown.back() == id) || (!before_id.empty() && from + 1 != shown.end() && *(from + 1) == before_id)) return;
+    shown.erase(from);
+    shown.insert(before_id.empty() ? shown.end() : std::find(shown.begin(), shown.end(), before_id), id);
+    for (const auto& entry : shown) std::erase(settings_.sidebar_order, entry);
+    // This group's entries where the first of them stood (else at the end), the other group's untouched.
+    settings_.sidebar_order.insert(settings_.sidebar_order.end(), shown.begin(), shown.end());
+    settingsChanged(true);
+    buildDesktopSidebar();
+    desktop_active_y_valid_ = false;
+    InvalidateRect(hwnd_, nullptr, FALSE);
 }
 
 void Launcher::desktopMoveCollection(const std::string& id, int amount) {

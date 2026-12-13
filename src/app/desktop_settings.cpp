@@ -373,7 +373,7 @@ SheetHit Launcher::desktopSettingsHit(float x, float y) const {
         const int count = static_cast<int>(item.pickList(settings_state_.tile).size());
         const auto list = L.dropdown(desktopPickerAnchor(L), count);
         if (!list.contains(x, y)) return {};
-        const int first = settings_sheet::Layout::firstChoice(count, settings_state_.choice);
+        const int first = settings_sheet::Layout::firstChoice(count, settings_state_.choice, settings_state_.choice_first);
         for (int slot = 0; slot < std::min(count - first, settings_sheet::dropdown_visible); ++slot)
             if (L.dropdownItem(list, slot).contains(x, y)) return {K::dropdown_item, first + slot};
         return {K::dropdown};
@@ -592,7 +592,7 @@ void Launcher::desktopSettingsActivate(const SheetHit& hit) {
     switch (hit.kind) {
     case K::badge: settingsResetRow(item); return;
     case K::layout:
-        if (item.id == settings_ui::Id::desktop_glass) { settings_.desktop_glass = (hit.sub != 0); settingsChanged(); audio_.context(); return; }
+        if (item.id == settings_ui::Id::desktop_glass) { settings_.desktop_glass = (hit.sub == 0); settingsChanged(); audio_.context(); return; }
         setHomeLayout(hit.sub); audio_.context(); return;
     case K::avatar: {
         const auto look = static_cast<companion::Look>(hit.sub);
@@ -684,7 +684,12 @@ bool Launcher::desktopSheetWheel(float, float, int delta) {
     if (settingsPicking()) {
         const auto& item = settings_rows_[static_cast<size_t>(settings_state_.row())];
         const int count = static_cast<int>(item.pickList(settings_state_.tile).size());
-        settings_state_.choice = std::clamp(settings_state_.choice - static_cast<int>(std::round(notches)), 0, std::max(0, count - 1));
+        // The wheel scrolls the list (two choices a notch); the highlighted choice stays among those shown.
+        using settings_sheet::dropdown_visible;
+        const int first = settings_sheet::Layout::firstChoice(count, settings_state_.choice, settings_state_.choice_first);
+        const int moved = std::clamp(first - 2 * static_cast<int>(std::round(notches)), 0, std::max(0, count - dropdown_visible));
+        settings_state_.choice_first = moved;
+        settings_state_.choice = std::clamp(settings_state_.choice, moved, std::min(count, moved + dropdown_visible) - 1);
         InvalidateRect(hwnd_, nullptr, FALSE);
         return true;
     }

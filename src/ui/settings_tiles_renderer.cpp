@@ -3,6 +3,8 @@
 #include "renderer.hpp"
 #include "renderer_internal.hpp"
 #include "controller_picture.hpp"
+#include "desktop_sheet.hpp"
+#include "phosphor_icons.hpp"
 
 #include <algorithm>
 #include <cmath>
@@ -171,6 +173,13 @@ void Renderer::drawPadFocus(settings_ui::Rect t) { drawCompanionCardFocus(box(t)
 
 void Renderer::drawSettingsIcon(int category, float cx, float cy, D2D1_COLOR_F ink) {
     using settings_ui::Category;
+    // The same line icon as the desktop window's Ustawienia (Phosphor); Emulacja keeps its cartridge, which both
+    // draw, and a category without one (Zgodność) its own drawing below.
+    if (const wchar_t glyph = desktop_ui::settings_sheet::categoryGlyph(category);
+        static_cast<Category>(category) != Category::emulation && phosphor_icons::find(glyph)) {
+        desktopGlyph(glyph, cx, cy, 22, ink);
+        return;
+    }
     brush(ink);
     const auto rounded = [&](float l, float t, float r, float b, float radius, float width = 1.8f) {
         target_->DrawRoundedRectangle(D2D1::RoundedRect(D2D1::RectF(cx + l, cy + t, cx + r, cy + b), radius, radius), solid_.Get(), width);

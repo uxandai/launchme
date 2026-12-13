@@ -18,6 +18,31 @@ namespace {
 using palette::gray;
 }
 
+ID2D1GradientStopCollection* Renderer::gradientStops(const D2D1_GRADIENT_STOP* stops, UINT32 count) {
+    if (!target_ || !stops || !count || count > 4) return nullptr;
+    GradientEntry wanted;
+    wanted.count = count;
+    for (UINT32 i = 0; i < count; ++i) {
+        const auto& stop = stops[i];
+        const float values[] = {stop.position, stop.color.r, stop.color.g, stop.color.b, stop.color.a};
+        std::copy(std::begin(values), std::end(values), wanted.key.begin() + i * 5);
+    }
+    const uint64_t use = ++gradient_uses_;
+    for (auto& entry : gradient_cache_)
+        if (entry.count == count && entry.key == wanted.key) { entry.used = use; return entry.stops.Get(); }
+    if (FAILED(target_->CreateGradientStopCollection(stops, count, wanted.stops.GetAddressOf()))) return nullptr;
+    wanted.used = use;
+    constexpr size_t limit = 64; // A size that changes every frame (a panel growing) makes a new one each time.
+    if (gradient_cache_.size() >= limit) {
+        auto oldest = std::min_element(gradient_cache_.begin(), gradient_cache_.end(),
+                                       [](const GradientEntry& a, const GradientEntry& b) { return a.used < b.used; });
+        *oldest = std::move(wanted);
+        return oldest->stops.Get();
+    }
+    gradient_cache_.push_back(std::move(wanted));
+    return gradient_cache_.back().stops.Get();
+}
+
 bool Renderer::frostCapture(ID2D1Geometry* shape, float blur) {
     frost_ready_ = false;
     frost_native_ = false;
@@ -27,11 +52,12 @@ bool Renderer::frostCapture(ID2D1Geometry* shape, float blur) {
     D2D1_RECT_F bounds{};
     if (FAILED(shape->GetBounds(&world, &bounds))) return false; // Device pixels: the transform holds the viewport scale.
     // The blur reaches about three standard deviations: copy that much around the shape too.
+    if (hq_effects_) blur *= 1.25f; // Efekty wysokiej jakości: frostier.
     const float sigma = blur * viewport_.scale, reach = sigma * 3;
     const auto pixels = target_->GetPixelSize();
     const auto edge = [](float value, UINT limit) { return static_cast<UINT>(std::clamp(value, 0.0f, static_cast<float>(limit))); };
-    const UINT left = edge(std::floor(bounds.left - reach), pixels.width), top = edge(std::floor(bounds.top - reach), pixels.height);
-    const UINT right = edge(std::ceil(bounds.right + reach), pixels.width), bottom = edge(std::ceil(bounds.bottom + reach), pixels.height);
+    UINT left = edge(std::floor(bounds.left - reach), pixels.width), top = edge(std::floor(bounds.top - reach), pixels.height);
+    UINT right = edge(std::ceil(bounds.right + reach), pixels.width), bottom = edge(std::ceil(bounds.bottom + reach), pixels.height);
     if (right <= left || bottom <= top) return false;
 #ifndef _WIN32
     // The transition surface (main_target_) blurs the wallpaper and the UI together: the copy.
@@ -43,6 +69,16 @@ bool Renderer::frostCapture(ID2D1Geometry* shape, float blur) {
         return true;
     }
 #endif
+    // The copy in steps of 64 pixels (more of the scene around it, never less): a panel that grows or
+    // slides keeps using the same bitmaps instead of making new ones every frame.
+    const auto grow = [](UINT& low, UINT& high, UINT limit) {
+        constexpr UINT step = 64;
+        const UINT size = std::min(limit, (high - low + step - 1) / step * step);
+        if (low + size > limit) low = limit - size;
+        high = low + size;
+    };
+    grow(left, right, pixels.width);
+    grow(top, bottom, pixels.height);
     const auto size = D2D1::SizeU(right - left, bottom - top);
     ID2D1Bitmap* copy = nullptr;
     for (auto& bitmap : frost_bitmaps_) {
@@ -75,6 +111,18 @@ bool Renderer::frostCapture(ID2D1Geometry* shape, float blur) {
         frost_composite_->SetInput(1, frost_foreground_.Get());
         frost_blur_->SetInputEffect(0, frost_composite_.Get());
     } else frost_blur_->SetInput(0, copy);
+#ifdef _WIN32
+    // Efekty wysokiej jakości: the colours behind the glass a little richer (as vibrancy does), blurred with
+    // Direct2D's quality kernel instead of the balanced one.
+    if (hq_effects_ && (frost_saturation_ || SUCCEEDED(realizer_->CreateEffect(CLSID_D2D1Saturation, frost_saturation_.GetAddressOf())))) {
+        if (main_target_) frost_saturation_->SetInputEffect(0, frost_composite_.Get());
+        else frost_saturation_->SetInput(0, copy);
+        frost_saturation_->SetValue(D2D1_SATURATION_PROP_SATURATION, 1.3f);
+        frost_blur_->SetInputEffect(0, frost_saturation_.Get());
+    }
+    frost_blur_->SetValue(D2D1_GAUSSIANBLUR_PROP_OPTIMIZATION,
+                          hq_effects_ ? D2D1_GAUSSIANBLUR_OPTIMIZATION_QUALITY : D2D1_GAUSSIANBLUR_OPTIMIZATION_BALANCED);
+#endif
     frost_blur_->SetValue(D2D1_GAUSSIANBLUR_PROP_STANDARD_DEVIATION, sigma);
     frost_blur_->SetValue(D2D1_GAUSSIANBLUR_PROP_BORDER_MODE, D2D1_BORDER_MODE_HARD);
     frost_origin_ = D2D1::Point2F(static_cast<float>(left), static_cast<float>(top));
@@ -135,65 +183,84 @@ void Renderer::glassFill(const Glass& glass, D2D1_COLOR_F tint, float opacity) {
         if (SUCCEEDED(glass.shape->GetBounds(nullptr, &bounds))) {
             const float w = bounds.right - bounds.left, h = bounds.bottom - bounds.top;
             const auto& theme = desktop_theme::current();
-            // Subtle theme-tuned gradient from top-left corner.
-            ComPtr<ID2D1GradientStopCollection> glow_stops;
+            // Subtle theme-tuned gradient from top-left corner. The fade is the brush's opacity: the stops stay
+            // the same frame after frame (gradientStops keeps them).
+            const float fade = std::clamp(opacity, 0.0f, 1.0f);
             ComPtr<ID2D1RadialGradientBrush> glow;
             const D2D1_GRADIENT_STOP gstops[] = {
-                {0.0f, D2D1::ColorF(theme.glow.r, theme.glow.g, theme.glow.b, 0.14f * opacity)},
-                {0.50f, D2D1::ColorF(theme.glow.r, theme.glow.g, theme.glow.b, 0.045f * opacity)},
+                {0.0f, D2D1::ColorF(theme.glow.r, theme.glow.g, theme.glow.b, 0.14f)},
+                {0.50f, D2D1::ColorF(theme.glow.r, theme.glow.g, theme.glow.b, 0.045f)},
                 {1.0f, D2D1::ColorF(theme.glow.r, theme.glow.g, theme.glow.b, 0.0f)},
             };
-            if (SUCCEEDED(target_->CreateGradientStopCollection(gstops, 3, glow_stops.GetAddressOf())) &&
-                SUCCEEDED(target_->CreateRadialGradientBrush(
+            if (auto* glow_stops = gradientStops(gstops, 3);
+                glow_stops && SUCCEEDED(target_->CreateRadialGradientBrush(
                     D2D1::RadialGradientBrushProperties(D2D1::Point2F(bounds.left, bounds.top), D2D1::Point2F(0, 0),
                                                         std::max(140.0f, w * 0.72f), std::max(120.0f, h * 0.65f)),
-                    glow_stops.Get(), glow.GetAddressOf())))
+                    D2D1::BrushProperties(fade), glow_stops, glow.GetAddressOf())))
                 target_->FillGeometry(glass.shape.Get(), glow.Get());
             // Top glass sheen.
-            ComPtr<ID2D1GradientStopCollection> sheen_stops;
             ComPtr<ID2D1LinearGradientBrush> sheen;
-            const float sheen_a = (0.045f + 0.04f * glass_level_) * opacity;
+            const float sheen_a = 0.045f + 0.04f * glass_level_;
             const D2D1_GRADIENT_STOP sstops[] = {{0.0f, D2D1::ColorF(1, 1, 1, sheen_a)}, {1.0f, D2D1::ColorF(1, 1, 1, 0)}};
-            if (SUCCEEDED(target_->CreateGradientStopCollection(sstops, 2, sheen_stops.GetAddressOf())) &&
-                SUCCEEDED(target_->CreateLinearGradientBrush(D2D1::LinearGradientBrushProperties(D2D1::Point2F(0, bounds.top),
-                    D2D1::Point2F(0, bounds.top + std::min(72.0f, h * 0.45f))), sheen_stops.Get(), sheen.GetAddressOf())))
+            if (auto* sheen_stops = gradientStops(sstops, 2);
+                sheen_stops && SUCCEEDED(target_->CreateLinearGradientBrush(D2D1::LinearGradientBrushProperties(D2D1::Point2F(0, bounds.top),
+                    D2D1::Point2F(0, bounds.top + std::min(72.0f, h * 0.45f))), D2D1::BrushProperties(fade), sheen_stops, sheen.GetAddressOf())))
                 target_->FillGeometry(glass.shape.Get(), sheen.Get());
-            // Specular vertical rim in the theme's border tint.
-            ComPtr<ID2D1GradientStopCollection> rim_stops;
-            ComPtr<ID2D1LinearGradientBrush> rim;
-            const float rim_a = (0.70f + 0.30f * glass_level_) * opacity;
-            const D2D1_GRADIENT_STOP edges[] = {
-                {0.0f, D2D1::ColorF(theme.border.r, theme.border.g, theme.border.b, 0.22f * rim_a)},
-                {0.45f, D2D1::ColorF(theme.border.r, theme.border.g, theme.border.b, 0.09f * rim_a)},
-                {1.0f, D2D1::ColorF(theme.border.r, theme.border.g, theme.border.b, 0.045f * rim_a)},
-            };
-            if (SUCCEEDED(target_->CreateGradientStopCollection(edges, 3, rim_stops.GetAddressOf())) &&
-                SUCCEEDED(target_->CreateLinearGradientBrush(D2D1::LinearGradientBrushProperties(D2D1::Point2F(0, bounds.top),
-                    D2D1::Point2F(0, bounds.bottom)), rim_stops.Get(), rim.GetAddressOf())))
-                target_->DrawGeometry(glass.shape.Get(), rim.Get(), 1.0f);
+            // The lit rim in the theme's border tint.
+            glassRim(glass.shape.Get(), (0.85f + 0.35f * glass_level_) * opacity, theme.border);
         }
         return;
     }
     if (glass.frosted) {
-        // A faint light edge along the top and a 1px vertical specular rim: the pane catches the light.
+        // Frosted: a faint milky light over the blur, most of it at the top (the frost scatters the light
+        // from above), then the rim lit from above.
         D2D1_RECT_F bounds{};
         if (SUCCEEDED(glass.shape->GetBounds(nullptr, &bounds))) {
-            ComPtr<ID2D1LinearGradientBrush> sheen;
-            const D2D1_GRADIENT_STOP stops[] = {{0.0f, D2D1::ColorF(1, 1, 1, 0.075f * glass_level_ * opacity)}, {1.0f, D2D1::ColorF(1, 1, 1, 0)}};
-            ComPtr<ID2D1GradientStopCollection> collection;
-            if (SUCCEEDED(target_->CreateGradientStopCollection(stops, 2, collection.GetAddressOf())) &&
-                SUCCEEDED(target_->CreateLinearGradientBrush(D2D1::LinearGradientBrushProperties(D2D1::Point2F(0, bounds.top),
-                    D2D1::Point2F(0, bounds.top + std::min(90.0f, (bounds.bottom - bounds.top) * 0.5f))), collection.Get(), sheen.GetAddressOf())))
-                target_->FillGeometry(glass.shape.Get(), sheen.Get());
-            ComPtr<ID2D1GradientStopCollection> rim_stops;
-            ComPtr<ID2D1LinearGradientBrush> rim;
-            const float rim_a = (0.55f + 0.45f * glass_level_) * opacity;
-            const D2D1_GRADIENT_STOP edges[] = {{0.0f, D2D1::ColorF(1, 1, 1, 0.16f * rim_a)}, {0.45f, D2D1::ColorF(1, 1, 1, 0.06f * rim_a)}, {1.0f, D2D1::ColorF(1, 1, 1, 0.03f * rim_a)}};
-            if (SUCCEEDED(target_->CreateGradientStopCollection(edges, 3, rim_stops.GetAddressOf())) &&
-                SUCCEEDED(target_->CreateLinearGradientBrush(D2D1::LinearGradientBrushProperties(D2D1::Point2F(0, bounds.top),
-                    D2D1::Point2F(0, bounds.bottom)), rim_stops.Get(), rim.GetAddressOf())))
-                target_->DrawGeometry(glass.shape.Get(), rim.Get(), 1.0f);
+            const float h = std::max(1.0f, bounds.bottom - bounds.top), g = glass_level_;
+            const D2D1_GRADIENT_STOP stops[] = {{0.0f, D2D1::ColorF(1, 1, 1, 0.07f * g)},
+                                                {std::clamp(110.0f / h, 0.05f, 0.6f), D2D1::ColorF(1, 1, 1, 0.022f * g)},
+                                                {1.0f, D2D1::ColorF(1, 1, 1, 0.014f * g)}};
+            ComPtr<ID2D1LinearGradientBrush> frost;
+            if (auto* collection = gradientStops(stops, 3);
+                collection && SUCCEEDED(target_->CreateLinearGradientBrush(D2D1::LinearGradientBrushProperties(D2D1::Point2F(0, bounds.top),
+                    D2D1::Point2F(0, bounds.bottom)), D2D1::BrushProperties(std::clamp(opacity, 0.0f, 1.0f)), collection, frost.GetAddressOf())))
+                target_->FillGeometry(glass.shape.Get(), frost.Get());
         }
+        glassRim(glass.shape.Get(), (0.7f + 0.5f * glass_level_) * opacity);
+    }
+}
+
+void Renderer::glassRim(ID2D1Geometry* shape, float strength, D2D1_COLOR_F light) {
+    if (!shape || strength <= 0.003f) return;
+    D2D1_RECT_F b{};
+    if (FAILED(shape->GetBounds(nullptr, &b))) return;
+    const float w = b.right - b.left, h = b.bottom - b.top;
+    if (w < 1 || h < 1) return;
+    // Up to full strength the stops are the same every frame and the brush's opacity carries the strength
+    // (a fading panel reuses them); stronger, the stops themselves are brighter.
+    const float fade = std::min(strength, 1.0f), boost = strength > 1.0f ? strength : 1.0f;
+    const auto ink = [&](float alpha) { return D2D1::ColorF(light.r, light.g, light.b, std::min(1.0f, alpha * boost)); };
+    // The whole edge: bright along the top, fading down the sides, a faint catch-light along the bottom
+    // where the light leaves the pane.
+    {
+        const float top = std::clamp(36.0f / h, 0.08f, 0.4f);
+        const D2D1_GRADIENT_STOP stops[] = {{0.0f, ink(0.2f)}, {top, ink(0.085f)}, {std::max(top + 0.05f, 0.78f), ink(0.04f)}, {1.0f, ink(0.09f)}};
+        ComPtr<ID2D1LinearGradientBrush> edge;
+        if (auto* collection = gradientStops(stops, 4);
+            collection && SUCCEEDED(target_->CreateLinearGradientBrush(D2D1::LinearGradientBrushProperties(D2D1::Point2F(0, b.top), D2D1::Point2F(0, b.bottom)),
+                                                                       D2D1::BrushProperties(fade), collection, edge.GetAddressOf())))
+            target_->DrawGeometry(shape, edge.Get(), 1.0f);
+    }
+    // Where the light falls: the top's left third and down the left side, brighter, fading out along both.
+    {
+        const D2D1_GRADIENT_STOP stops[] = {{0.0f, ink(0.42f)}, {0.45f, ink(0.13f)}, {1.0f, ink(0)}};
+        ComPtr<ID2D1RadialGradientBrush> spot;
+        if (auto* collection = gradientStops(stops, 3);
+            collection && SUCCEEDED(target_->CreateRadialGradientBrush(
+                D2D1::RadialGradientBrushProperties(D2D1::Point2F(b.left + w * 0.26f, b.top), D2D1::Point2F(0, 0),
+                                                    std::max(w * 0.55f, 48.0f), std::max(std::min(h, 260.0f) * 0.95f, 30.0f)),
+                D2D1::BrushProperties(fade), collection, spot.GetAddressOf())))
+            target_->DrawGeometry(shape, spot.Get(), 1.0f);
     }
 }
 
@@ -202,6 +269,16 @@ bool Renderer::frostPane(D2D1_RECT_F pane, float opacity) {
     ComPtr<ID2D1RectangleGeometry> shape;
     if (FAILED(factory_->CreateRectangleGeometry(pane, shape.GetAddressOf())) || !frostCapture(shape.Get(), glassBlur(24))) return false;
     frostDraw(shape.Get(), opacity);
+    // The drawer's open edge lit as the glass panels' rims: brighter at the top, fading down.
+    if (pane.right < viewport_.width - 1 && pane.bottom - pane.top > 8) {
+        const float a = 0.7f + 0.5f * glass_level_; // The fade: the brush's opacity (the same stops every frame).
+        const D2D1_GRADIENT_STOP stops[] = {{0.0f, D2D1::ColorF(1, 1, 1, 0.24f * a)}, {0.35f, D2D1::ColorF(1, 1, 1, 0.08f * a)}, {1.0f, D2D1::ColorF(1, 1, 1, 0.04f * a)}};
+        ComPtr<ID2D1LinearGradientBrush> edge;
+        if (auto* collection = gradientStops(stops, 3);
+            collection && SUCCEEDED(target_->CreateLinearGradientBrush(D2D1::LinearGradientBrushProperties(D2D1::Point2F(0, pane.top), D2D1::Point2F(0, pane.bottom)),
+                                                                       D2D1::BrushProperties(std::clamp(opacity, 0.0f, 1.0f)), collection, edge.GetAddressOf())))
+            target_->FillRectangle(D2D1::RectF(pane.right - 1, pane.top, pane.right, pane.bottom), edge.Get());
+    }
     return true;
 }
 
@@ -344,6 +421,8 @@ void Renderer::drawBackArrow(D2D1_RECT_F r, D2D1_COLOR_F ink, float size) {
 
 void Renderer::tvModalShadow(D2D1_RECT_F r, float radius, float alpha) {
     if (alpha <= 0.004f) return;
+    // Efekty wysokiej jakości: one wide Gaussian shadow, a little lower than the panel, and a closer contact one.
+    if (drawSoftShadow(r, radius, 22, 14, 0.55f * alpha, 2)) { drawSoftShadow(r, radius, 6, 4, 0.28f * alpha); return; }
     for (int step = 0; step < 4; ++step) {
         const float grow = 4.0f + step * 5.0f;
         const float drop = 4.0f + step * 3.5f;

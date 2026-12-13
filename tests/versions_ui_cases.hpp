@@ -1,5 +1,7 @@
 // Ustawienia → Biblioteka → Łącz wersje tej samej gry: Steam, GOG and a console copy as one tile;
 // Zmień wersję beside Graj (desktop pane, Szczegóły) picks the copy and the tile switches to it.
+// Połącz z inną grą (the game's menu): two titles the matching keeps apart (a GOG game and a Switch ROM of its
+// HD remaster) become one tile; Rozłącz gry splits them again.
 int LauncherUiTest::versionMerge(HWND window) {
     Launcher app; app.hwnd_ = window; app.execute_ = fakeExecute;
     app.settings_.launch_animation = false;
@@ -13,7 +15,11 @@ int LauncherUiTest::versionMerge(HWND window) {
     Game gog; gog.name = L"PORTAL 2"; gog.kind = GameKind::store; gog.source = GameSource::gog; gog.source_id = "p2"; gog.installed = true;
     Game rom; rom.name = L"Portal 2"; rom.kind = GameKind::nonsteam; rom.source = GameSource::custom; rom.platform = L"SNES";
     rom.app_id = 0x9123u; rom.shortcut_id = (uint64_t(rom.app_id) << 32) | 0x02000000ULL; rom.rom = L"C:\\roms\\Portal 2.sfc"; rom.installed = true;
-    app.settings_.enabled_pc_sources.insert("gog"); app.store_library_ = {gog}; app.custom_library_ = {rom};
+    Game sword; sword.name = L"The Legend of Zelda: Skyward Sword"; sword.kind = GameKind::store; sword.source = GameSource::gog; sword.source_id = "ss";
+    sword.installed = true;
+    Game sword_hd = rom; sword_hd.name = L"The Legend of Zelda: Skyward Sword HD"; sword_hd.platform = L"Switch"; sword_hd.app_id = 0x9124u;
+    sword_hd.shortcut_id = (uint64_t(sword_hd.app_id) << 32) | 0x02000000ULL; sword_hd.rom = L"C:\\roms\\Skyward Sword HD.nsp";
+    app.settings_.enabled_pc_sources.insert("gog"); app.store_library_ = {gog, sword}; app.custom_library_ = {rom, sword_hd};
     auto library = std::make_unique<LibraryMessage>(); library->account = 11; library->games = {steam};
     app.onLibrary(std::move(library));
     const auto portals = [&] {
@@ -87,5 +93,45 @@ int LauncherUiTest::versionMerge(HWND window) {
         app.library_state_.preferred_versions[group] != gameKey(steam)) return 9378;
     app.back(); app.openLibrary();
     if (portals().size() != 1 || portals()[0].source != GameSource::steam || activePlatformName(portals()[0]) != L"Steam") return 9379;
+
+    // ---- Połącz z inną grą: the game's menu, its similar titles first, one tile; Rozłącz gry.
+    const auto swords = [&] {
+        std::vector<size_t> found;
+        for (size_t i = 0; i < app.cards_.size(); ++i) if (app.cards_[i].game.name.find(L"Skyward") != std::wstring::npos) found.push_back(i);
+        return found;
+    };
+    if (swords().size() != 2 || app.versions_.find(sword)) return 9385;
+    app.selected_ = swords()[0];
+    const auto menu = app.menuRows();
+    if (!menu.merge || context_menu::row(context_menu::Item::merge, menu) < 0) return 9386;
+    app.openContextMenu(); app.menu_selected_ = context_menu::row(context_menu::Item::merge, menu); app.menuAccept();
+    const auto first = app.cards_[swords()[0]].game;
+    const auto& other = gameKey(first) == gameKey(sword) ? sword_hd : sword;
+    if (!app.libraryDialogOpen() || ui.page != library_manager_ui::Page::merge || ui.rows.empty() || ui.rows[0].key != gameKey(other) ||
+        std::any_of(ui.rows.begin(), ui.rows.end(), [&](const auto& row) { return row.key == gameKey(first) || row.title == L"Portal 2"; })) return 9387;
+    for (int i = 0; i < 20; ++i) { app.last_frame_ -= std::chrono::milliseconds(50); app.tick(); }
+    if (!capture(L"versions-tv-merge.png")) return 9388;
+    // Typed: any title, the search's matches.
+    for (const wchar_t c : std::wstring(L"portal")) { ui.focus = -2; app.collectionDialogEdit(c); }
+    if (ui.rows.empty() || foldGameTitle(ui.rows[0].title) != L"portal 2") return 9389;
+    ui.input.clear(); app.rebuildCollectionDialog(); ui.focus = 0;
+    app.libraryDialogKey(VK_RETURN, false);
+    if (app.libraryDialogOpen() || app.library_state_.merged_games.size() != 1 || !app.versions_.find(sword) ||
+        app.versions_.find(sword)->size() != 2 || !app.versions_.linked(sword_hd) || swords().size() != 1) return 9390;
+    if (portals().size() != 1) return 9390; // The others stay as they were.
+    // Saved and read back the same.
+    app.saveLibraryPreferences();
+    // Again: Rozłącz gry first.
+    app.openMergeDialog(app.cards_[swords()[0]].game);
+    if (!app.libraryDialogOpen() || ui.rows.empty() || ui.rows[0].key != "@unmerge") return 9391;
+    // The desktop window: the menu's Dane i grafika group has it; the same dialog in the window's look.
+    app.desktop_mode_ = true; app.rebuildCards(true);
+    const auto items = app.desktopGroupItems(sword, 0);
+    if (std::none_of(items.begin(), items.end(), [](const auto& item) { return item.action == desktop_ui::Action::merge; }) ||
+        std::any_of(items.begin(), items.end(), [](const auto& item) { return item.label == tr(L"Edytuj metadane…"); })) return 9392;
+    if (!capture(L"versions-desktop-merge.png")) return 9393;
+    ui.focus = 0; app.libraryDialogKey(VK_RETURN, false);
+    app.desktop_mode_ = false; app.openLibrary();
+    if (app.libraryDialogOpen() || !app.library_state_.merged_games.empty() || app.versions_.find(sword) || swords().size() != 2) return 9394;
     return 0;
 }

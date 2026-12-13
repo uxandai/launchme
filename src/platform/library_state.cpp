@@ -121,6 +121,10 @@ bool parseRow(const std::string& line, LibraryState& result) {
             std::string group, key;
             if (!field(row, group) || !field(row, key) || group.empty() || key.empty()) return {};
             result.preferred_versions[group] = key;
+        } else if (kind == "merged-game") {
+            std::string key, other;
+            if (!field(row, key) || !field(row, other) || key.empty() || other.empty() || key == other) return {};
+            result.merged_games[std::move(key)] = std::move(other);
         } else if (kind == "hidden") {
             std::string key;
             if (!field(row, key) || key.empty()) return {};
@@ -290,6 +294,11 @@ bool saveLibraryState(const LibraryState& state, const std::filesystem::path& fi
     for (const auto& [group, key] : state.preferred_versions) {
         if (group.empty() || key.empty() || !validField(group) || !validField(key)) return false;
         output << "preferred-version " << std::quoted(encoded(group)) << ' ' << std::quoted(encoded(key)) << '\n';
+        if (!bounded()) return false;
+    }
+    for (const auto& [key, other] : state.merged_games) {
+        if (key.empty() || other.empty() || key == other || !validField(key) || !validField(other)) return false;
+        output << "merged-game " << std::quoted(encoded(key)) << ' ' << std::quoted(encoded(other)) << '\n';
         if (!bounded()) return false;
     }
     for (const auto& key : state.hidden) {

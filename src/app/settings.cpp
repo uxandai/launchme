@@ -193,6 +193,7 @@ void Launcher::settingsChanged(bool shelves) {
     renderer_.setTileShape(settings_.tile_shape);
     renderer_.setPanelBorders(settings_.panel_borders);
     renderer_.setGlass(settings_.glass);
+    renderer_.setHighQualityEffects(settings_.hq_effects);
     applyCrt();
     renderer_.setConsoleColors(settings_.console_colors);
     renderer_.setMetroLight(settings_.metro_light);
@@ -327,7 +328,7 @@ void Launcher::settingsAdjust(int amount) {
         if (amount < 0 && current == 0) settings_state_.options = false;
         else if (row.id == Id::desktop_glass) {
             const int next = std::clamp(current + amount, 0, static_cast<int>(desktop_glass_styles.size()) - 1);
-            if (next != current) { settings_.desktop_glass = (next != 0); settingsChanged(); }
+            if (next != current) { settings_.desktop_glass = (next == 0); settingsChanged(); }
         } else setHomeLayout(std::clamp(current + amount, 0, static_cast<int>(home_layouts.size()) - 1));
     } else if (!settings_rows_.empty() && settings_rows_[settings_state_.row()].control == Control::avatar) {
         // Left/Right pick a companion (past the "Wkrótce" cards); Left on the first one returns to the category rail.
@@ -695,6 +696,7 @@ void Launcher::settingsActivate() {
                                row.id == Id::rawg_key ? saveUserSecret(L"rawg_api_key.txt", settings_secret_input_) :
                                row.id == Id::sgdb_key ? saveUserSecret(L"steamgriddb_api_key.txt", settings_secret_input_) :
                                row.id == Id::thegamesdb_key ? saveUserSecret(L"thegamesdb_api_key.txt", settings_secret_input_) :
+                               row.id == Id::deepl_key ? saveUserSecret(L"deepl_api_key.txt", settings_secret_input_) :
                                row.id == Id::sunshine_password ? saveUserSecret(L"sunshine_password.txt", settings_secret_input_) :
                                row.id == Id::itch_key ? saveUserSecret(L"itch_api_key.txt", settings_secret_input_) :
                                false;
@@ -703,6 +705,7 @@ void Launcher::settingsActivate() {
                 return;
             }
             const bool sync_itch = row.id == Id::itch_key && !settings_secret_input_.empty();
+            if (row.id == Id::deepl_key) descriptionTranslationReset(); // A new key: what it stopped at is asked again.
             clearSecretInput();
             settings_state_.editing = false;
             buildSettingsRows();
@@ -713,6 +716,7 @@ void Launcher::settingsActivate() {
                                      row.id == Id::rawg_key ? userSecret(L"RAWG_API_KEY", L"rawg_api_key.txt") :
                                      row.id == Id::sgdb_key ? userSecret(L"STEAMGRIDDB_API_KEY", L"steamgriddb_api_key.txt") :
                                      row.id == Id::thegamesdb_key ? userSecret(L"THEGAMESDB_API_KEY", L"thegamesdb_api_key.txt") :
+                                     row.id == Id::deepl_key ? userSecret(L"DEEPL_API_KEY", L"deepl_api_key.txt") :
                                      row.id == Id::sunshine_password ? userSecret(L"SUNSHINE_PASSWORD", L"sunshine_password.txt") :
                                      row.id == Id::itch_key ? userSecret(L"ITCH_API_KEY", L"itch_api_key.txt") : std::wstring{};
             settings_secret_selected_ = true;

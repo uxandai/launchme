@@ -65,7 +65,8 @@ std::string requestBody(const std::wstring& system, const std::vector<Turn>& tur
     }
     body += ",\"generationConfig\":{\"temperature\":" + std::to_string(std::clamp(temperature, 0.0f, 2.0f)).substr(0, 4) +
             ",\"maxOutputTokens\":" + std::to_string(std::clamp(max_tokens, 16, 8192));
-    if (options.no_thinking) body += ",\"thinkingConfig\":{\"thinkingBudget\":0}";
+    if (options.thinking == Thinking::off) body += ",\"thinkingConfig\":{\"thinkingBudget\":0}";
+    else if (options.thinking == Thinking::low) body += ",\"thinkingConfig\":{\"thinkingLevel\":\"low\"}";
     body += "}}";
     return body;
 }
@@ -342,14 +343,17 @@ Reply ask(const Connection& given, const std::wstring& system, const std::vector
     Connection connection = given;
     connection.model = wire::chooseModel(given, transport);
     if (connection.model.empty()) { Reply missing; missing.error = L"no model"; return missing; }
-    // Gemini Flash answers at once without thinking; Pro models only work in thinking mode. Flash
-    // still thinks briefly now and then although asked not to, and its thoughts count against
-    // the token limit: the limit keeps room for them, so the reply itself is not cut off.
-    // Grok always reasons (at low effort here) and its reasoning counts against the limit too.
+    // Older Gemini Flash models answer at once without thinking; 3.7/3.8 Flash and Gemini 4 think
+    // at their lowest level; Pro models only work in thinking mode. Flash still thinks briefly now
+    // and then although asked not to, and thoughts count against the token limit: the limit keeps
+    // room for them, so the reply itself is not cut off. Grok always reasons (at low effort here)
+    // and its reasoning counts against the limit too.
     const auto dialect = connection.dialect();
     const bool gemini = dialect == Dialect::gemini;
-    const bool thinking = gemini && connection.model.find("pro") != std::string::npos;
-    int limit = dialect == Dialect::responses ? max_tokens + thought_room : !gemini ? max_tokens + 200 : thinking ? std::max(max_tokens, 2048) : max_tokens + thought_room;
+    const auto thinking = gemini ? geminiThinking(connection.model) : Thinking::own;
+    int limit = dialect == Dialect::responses ? max_tokens + thought_room : !gemini ? max_tokens + 200 :
+                thinking == Thinking::own ? std::max(max_tokens, 2048) :
+                thinking == Thinking::low ? std::max(max_tokens + thought_room, 2048) : max_tokens + thought_room;
     const bool tooled = tools && !tools->declarations.empty() && tools->run;
     wire::Request request;
     // Her texts speak of the person she talks with in both genders (‹on|ona›): one, as he or she is.
@@ -359,11 +363,11 @@ Reply ask(const Connection& given, const std::wstring& system, const std::vector
     for (auto& turn : request.turns) turn.text = personalize(turn.text, who);
     request.temperature = temperature;
     request.tools = tooled ? tools : nullptr;
-    request.no_thinking = gemini && !thinking;
+    request.thinking = thinking;
     std::vector<std::string> used;
     std::vector<std::string> tried{connection.model}; // Models Google refused with 503 so far (overloaded): the next Flash is asked.
     int rounds = 0;
-    bool retried = false, words = false, spoke = false;
+    bool retried = false, words = false, spoke = false, thinking_swapped = false;
     Reply reply;
     for (int attempt = 0; attempt < 8; ++attempt) {
         // After the last round of calls she answers in words.
@@ -380,14 +384,22 @@ Reply ask(const Connection& given, const std::wstring& system, const std::vector
             }
         } else response = send(connection, body, transport, trace);
         // Google's "high demand" 503 stays on one model for a while and passes on another: try the other Flash models
-        // (never a Pro, which thinks) before giving up. Only a direct Google key; Foundry has its own proxy.
+        // (never a Pro or Gemini 4, which think longer and cost more) before giving up.
         if (response.status == 503 && connection.provider == Provider::gemini && !spoke && !httpCancelled()) {
             const ModelInfo* next = nullptr;
             for (const auto& candidate : models) {
-                if (std::string_view(candidate.id).find("pro") != std::string_view::npos) continue;
+                if (std::string_view(candidate.id).find("flash") == std::string_view::npos) continue;
                 if (std::find(tried.begin(), tried.end(), candidate.id) == tried.end()) { next = &candidate; break; }
             }
-            if (next) { connection.model = next->id; tried.push_back(next->id); continue; }
+            if (next) { connection.model = next->id; request.thinking = geminiThinking(next->id); tried.push_back(next->id); continue; }
+        }
+        // A Gemini model that refuses this way of limiting its thinking (a budget where it wants a
+        // level, or the other way round): asked once more the other way.
+        if (response.status == 400 && gemini && request.thinking != Thinking::own && !thinking_swapped && !spoke &&
+            std::string_view(reinterpret_cast<const char*>(response.body.data()), response.body.size()).find("hinking") != std::string_view::npos) {
+            thinking_swapped = true;
+            request.thinking = request.thinking == Thinking::off ? Thinking::low : Thinking::off;
+            continue;
         }
         if (auto calls = tooled && !request.tools_off ? wire::calls(dialect, response) : std::nullopt) {
             // Her calls, verbatim (Gemini requires its thought signatures back), then their answers.

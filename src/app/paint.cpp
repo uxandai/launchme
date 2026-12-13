@@ -44,7 +44,7 @@ void Launcher::paint(bool overlay) {
     ViewContext context;
     desktopText(); // Pairs the selection with the field that has the focus now.
     std::tie(context.desktop_text_begin, context.desktop_text_end) = desktopTextSelection();
-    GameDetails local_preview, local_details;
+    GameDetails local_details;
     if (closing_) context.exit_progress = exit_progress_;
     if (emulationIntroVisible()) {
         context.boot_video_alpha = emulation_intro_alpha_;
@@ -150,11 +150,27 @@ void Launcher::paint(bool overlay) {
         // (Steam's own file, Aurelia's or the store's count; the game index's achievements).
         const bool stage = libraryView() == library_view::View::stage;
         if (!steamArtwork(game) || (own && own->playtime) || stage) {
-            if (context.preview) local_preview = *context.preview;
-            local_preview.playtime_minutes = gamePlaytime(game, context.preview ? context.preview->playtime_minutes : std::nullopt);
             // What Szczegóły shows: the game index fills the gaps (store descriptions, RAWG, Edytuj metadane).
-            if (!steamArtwork(game) || stage) completeDetails(local_preview, game);
-            context.preview = &local_preview;
+            // Drawn every frame: made again only when something it is made from changes.
+            const bool complete = !steamArtwork(game) || stage;
+            const auto playtime = gamePlaytime(game, context.preview ? context.preview->playtime_minutes : std::nullopt);
+            const auto key = gameKey(game);
+            auto& shown = shown_details_;
+            const bool same_source = context.preview ? shown.source == *context.preview : shown.source == GameDetails{};
+            if (!shown.valid || shown.key != key || shown.complete != complete || shown.playtime != playtime ||
+                shown.revision != game_index_revision_ || shown.english != i18n::english() || !same_source) {
+                shown.valid = true;
+                shown.key = key;
+                shown.complete = complete;
+                shown.playtime = playtime;
+                shown.revision = game_index_revision_;
+                shown.english = i18n::english();
+                shown.source = context.preview ? *context.preview : GameDetails{};
+                shown.details = shown.source;
+                shown.details.playtime_minutes = playtime;
+                if (complete) completeDetails(shown.details, game);
+            }
+            context.preview = &shown.details;
         }
         if (stage && library_controls_.options.stage_summary) context.library_summary = gameSummary(game); // Krótki opis.
         // A Steam game's store details are on their way (the worker always answers, empty on failure).
@@ -236,12 +252,16 @@ void Launcher::paint(bool overlay) {
         renderer_.fitSettingsDescriptions(settings_rows_, settings_state_, desktop_mode_);
         context.settings_toggles.reserve(settings_rows_.size());
         for (const auto& item : settings_rows_) {
-            const auto key = std::to_string(static_cast<int>(item.id)) + '|' + item.key + '|' + item.plugin_setting + '|' +
-                             std::to_string(static_cast<int>(item.source)) + '|' + std::to_string(item.choice);
-            const auto found = settings_toggles_.find(key);
+            const auto found = settings_toggles_.find(settingsToggleKey(item));
             context.settings_toggles.push_back(found != settings_toggles_.end() ? found->second : (item.checked ? 1.0f : 0.0f));
         }
     }
+    // The desktop list's first shown choice: kept while the list is open (settings_ui::State::choice_first).
+    if (settingsPicking() && desktop_mode_) {
+        const auto& item = settings_rows_[static_cast<size_t>(settings_state_.row())];
+        settings_state_.choice_first = desktop_ui::settings_sheet::Layout::firstChoice(static_cast<int>(item.pickList(settings_state_.tile).size()),
+                                                                         settings_state_.choice, settings_state_.choice_first);
+    } else settings_state_.choice_first = -1;
     context.settings_state = settings_state_;
     {
         // The picker rises and fades in over 170 ms and fades out after closing with its last list.
@@ -340,6 +360,13 @@ void Launcher::paint(bool overlay) {
         if (const auto* own = metadataOverride(cards_[0].game)) { // Edytuj metadane: over whatever was found.
             if (context.game_details != &local_details) { local_details = *context.game_details; context.game_details = &local_details; }
             metadata::apply(*own, local_details);
+        }
+        // Tłumacz opisy gier: in the chosen language (a text already in it stays as written).
+        if (context.game_details) {
+            if (auto translated = translatedDescription(context.game_details->description); translated != context.game_details->description) {
+                if (context.game_details != &local_details) { local_details = *context.game_details; context.game_details = &local_details; }
+                local_details.description = std::move(translated);
+            }
         }
         if (details_card_modal_ > 0 || details_text_view_) {
             const auto& game = cards_[0].game;

@@ -104,6 +104,8 @@ desktop_ui::Hit Launcher::desktopHit(float x, float y) const {
         for (int i = 0; i < 2; ++i) if (renderer_.desktopStudios()[static_cast<size_t>(i)].contains(x, y)) return {Target::pane_studio, i};
         if (renderer_.desktopAchievements().contains(x, y)) return {Target::pane_achievements, 0};
         if (renderer_.desktopCloud().contains(x, y)) return {Target::pane_cloud, 0};
+        if (renderer_.desktopBackup().contains(x, y)) return {Target::pane_backup, 0};
+        for (int i = 0; i < 2; ++i) if (renderer_.desktopSections()[static_cast<size_t>(i)].contains(x, y)) return {Target::pane_section, i};
         return {};
     }
     if (L.sortButton().contains(x, y)) return {Target::sort, 0};
@@ -266,8 +268,11 @@ void Launcher::desktopPointerUp(float mouse_x, float mouse_y) {
         const auto rows = desktopRows();
         if (drag.kind == DesktopDrag::Kind::card && drag.drop_row >= 0 && drag.drop_row < static_cast<int>(rows.size()) && rows[static_cast<size_t>(drag.drop_row)].entry >= 0)
             desktopDrop(desktop_entries_[static_cast<size_t>(rows[static_cast<size_t>(drag.drop_row)].entry)], drag.games);
-        else if (drag.kind == DesktopDrag::Kind::entry && drag.row >= 0 && drag.row < static_cast<int>(rows.size()) && rows[static_cast<size_t>(drag.row)].entry >= 0)
-            desktopReorder(desktop_entries_[static_cast<size_t>(rows[static_cast<size_t>(drag.row)].entry)].collection, drag.reorder_before);
+        else if (drag.kind == DesktopDrag::Kind::entry && drag.row >= 0 && drag.row < static_cast<int>(rows.size()) && rows[static_cast<size_t>(drag.row)].entry >= 0) {
+            const auto& entry = desktop_entries_[static_cast<size_t>(rows[static_cast<size_t>(drag.row)].entry)];
+            if (entry.kind == EntryKind::collection) desktopReorder(entry.collection, drag.reorder_before);
+            else desktopReorderSidebar(entry.id, drag.reorder_before);
+        }
         else if (drag.kind == DesktopDrag::Kind::slider || drag.kind == DesktopDrag::Kind::pane) { settings_dirty_ = true; settings_edited_ = std::chrono::steady_clock::now(); }
         return;
     }
@@ -316,10 +321,12 @@ void Launcher::desktopMouseMove(float mouse_x, float mouse_y) {
             if (!drag.active) break;
             const auto rows = desktopRows();
             drag.reorder_before = -1; drag.reorder_y = -1;
+            // Within the dragged entry's own group: Kolekcje, Platformy or Emulacja.
+            const auto group = drag.row >= 0 && drag.row < static_cast<int>(rows.size()) ? rows[static_cast<size_t>(drag.row)].group : Group::collections;
             int k = 0;
             float last_bottom = -1;
             for (const auto& row : rows) {
-                if (row.heading || row.group != Group::collections) continue;
+                if (row.heading || row.group != group) continue;
                 const auto r = L.sidebarRow(row, desktop_sidebar_scroll_);
                 if (y < (r.top + r.bottom) * 0.5f) { drag.reorder_before = k; drag.reorder_y = r.top - 1; break; }
                 last_bottom = r.bottom + 1;
@@ -390,7 +397,7 @@ void Launcher::desktopContextClick(float mouse_x, float mouse_y) {
     }
     case Target::pane_primary: case Target::pane_favorite: case Target::pane_versions: case Target::pane_more: case Target::pane_quick: case Target::pane_chip:
     case Target::pane_chip_add: case Target::pane_rating: case Target::pane_studio: case Target::pane_achievements: case Target::pane_cloud:
-    case Target::pane_protondb: case Target::pane_hardware:
+    case Target::pane_backup: case Target::pane_protondb: case Target::pane_hardware:
         desktopOpenGameMenu(x, y, false);
         return;
     default: return;
@@ -403,6 +410,18 @@ bool Launcher::desktopWheel(float mouse_x, float mouse_y, int delta, bool contro
         return true;
     }
     if ((desktop_quick_.open || desktop_meta_.open) && desktopActive()) return true; // The list under them stays put.
+    {   // Ustawienia, Profil or Znajomi in the library's place: the sidebar beside them still scrolls.
+        const bool settings = desktopPageDocked() && topModal() == Modal::none && !friends_open_ && !menu_open_ && !color_editor_.open && !settingsPicking();
+        const bool profile = profileDocked() && profile_.open && topModal() == Modal::profile;
+        const bool friends = friendsDocked() && topModal() == Modal::none;
+        const float scale = desktopScale(), x = mouse_x / scale, y = mouse_y / scale;
+        if ((settings || profile || friends) && y >= title_h && x < desktopLayout().sidebarRight()) {
+            const float notches = static_cast<float>(delta) / WHEEL_DELTA;
+            desktop_sidebar_scroll_ = std::clamp(desktop_sidebar_scroll_ - notches * 64, 0.0f, desktopLayout().sidebarMaxScroll(desktopRows()));
+            InvalidateRect(hwnd_, nullptr, FALSE);
+            return true;
+        }
+    }
     if (desktopSheet()) return desktopSheetWheel(mouse_x, mouse_y, delta);
     if (!desktopActive() || topModal() != Modal::none || friends_open_ || keyboard_.open) return false;
     const float scale = desktopScale(), x = mouse_x / scale, y = mouse_y / scale;
@@ -555,6 +574,8 @@ std::wstring Launcher::desktopTooltip(const desktop_ui::Hit& hit) const {
     case Target::pane_chip_add: return tr(L"Dodaj do kolekcji");
     case Target::pane_achievements: return tr(L"Pokaż osiągnięcia");
     case Target::pane_cloud: return tr(L"Zapisy w chmurze");
+    case Target::pane_backup: return tr(L"Zrób kopię zapisów");
+    case Target::pane_section: return tr(L"Zwiń lub rozwiń");
     default: return {};
     }
 }
@@ -611,6 +632,8 @@ desktop_ui::Rect Launcher::desktopTooltipAnchor(const desktop_ui::Hit& hit) cons
     case Target::pane_chip_add: return renderer_.desktopChipAdd();
     case Target::pane_achievements: return renderer_.desktopAchievements();
     case Target::pane_cloud: return renderer_.desktopCloud();
+    case Target::pane_backup: return renderer_.desktopBackup();
+    case Target::pane_section: return renderer_.desktopSections()[static_cast<size_t>(std::clamp(hit.index, 0, 1))];
     default: return {};
     }
 }

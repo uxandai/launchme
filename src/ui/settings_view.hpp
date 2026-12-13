@@ -28,7 +28,7 @@ enum class Id { font, home_layout, ui_accent, accent, uninstalled, emulation, mu
                 plugin_install, plugin_enabled, plugin_setting, plugin_remove, pc_connect, pc_client, pc_refresh, pc_excluded, steam_sync, steam_cef_bridge,
                  drm_scan, drm_background, drm_add_root, drm_root, drm_game, show_private, drm_games, tour, start_reset, panel_borders,
                  flix_category_all, accept_action, console_colors, metro_3d, shelves_posters, shelves_steam, shelves_category_all, sound_folder, collection_manage, windowed,
-                 glow_level, glow_pulse, glow_trace, cover_art_glow, screenscraper, screenscraper_open, game_videos, video_folder, video_folder_reset, screenscraper_test, screenscraper_clear, video_delay, video_volume, trailer_sound, trailer_volume, steam_trailers, game_music, game_music_volume, game_music_space, game_music_ytdlp, emulation_names, emulation_rom_art, trailer_space, background_grid, background_grid_style, psfive_size, psfive_clock, custom_games,
+                 glow_level, glow_pulse, glow_trace, cover_art_glow, screenscraper, screenscraper_open, game_videos, video_folder, video_folder_reset, screenscraper_test, screenscraper_clear, video_delay, video_volume, trailer_sound, trailer_volume, steam_trailers, game_music, game_music_volume, game_music_normalize, game_music_space, game_music_ytdlp, translate_descriptions, translate_language, emulation_names, emulation_rom_art, trailer_space, background_grid, background_grid_style, psfive_size, psfive_clock, custom_games,
                  // Settings 2.0.
                   glass, input_hints, hint_glyphs, audio_sources, system_volume, bt_audio, bt_devices, windows_sound, controller_pads, collections_open,
                   steam_silent_launch, steam_hide_launch_window, steam_account_switch, steam_install_dialog, gog_comet, gog_galaxy_service, gog_overlay, bulk_covers, screen_transitions, glance,
@@ -53,7 +53,7 @@ enum class Id { font, home_layout, ui_accent, accent, uninstalled, emulation, mu
                   // Interfejs → Okno desktopowe: the window's glass style, colours; the selected poster's outline and glow.
                   desktop_glass, desktop_theme, desktop_poster_glow, desktop_accent, desktop_button,
                   // Towarzyszka: the Tavily key for her web search (szukaj_w_sieci).
-                   companion_web_key, companion_feed_folder, companion_backup, companion_reply_length, companion_import_folder, companion_typing, companion_weather,
+                   companion_web_key, companion_feed_folder, companion_backup, companion_reply_length, companion_import_folder, companion_typing, companion_weather, companion_translates,
                    // Towarzyszka: who she talks with - your name or nickname and your gender (she says "on"/"ona").
                    companion_user_name, companion_user_gender,
                    // Towarzyszka: her chat and Launchfeed in a phone's browser (companion_remote.cpp).
@@ -87,8 +87,8 @@ enum class Id { font, home_layout, ui_accent, accent, uninstalled, emulation, mu
                    updated_row, discovery_row, home_section, library_tab, home_row, home_row_new, home_row_games, home_row_rename, home_row_move,
                    home_row_steam, home_row_delete, home_row_default_order, home_row_reset, home_row_options, home_tab_icons, flix_rail, excluded_games, excluded_game, excluded_restore_all,
                    // System → Wydajność: the low memory mode (AppSettings::low_memory) and Kompresja grafik
-                   // (AppSettings::texture_compression).
-                   low_memory, texture_compression, background_yield,
+                   // (AppSettings::texture_compression), Efekty wysokiej jakości (AppSettings::hq_effects).
+                   low_memory, texture_compression, background_yield, hq_effects,
                    // System → Okno i język: hidden in the notification area while a game runs, and closing
                    // the window hides it there (src/app/tray.cpp).
                    hide_while_playing, close_to_tray, aurelia, aurelia_open, aurelia_cloud, aurelia_default,
@@ -135,7 +135,7 @@ enum class Id { font, home_layout, ui_accent, accent, uninstalled, emulation, mu
                    // Dostosuj wygląd: inverted alias of uninstalled ("Tylko zainstalowane") and bottom quick-bar items.
                    installed_only, quick_bar_store, quick_bar_downloads, quick_bar_controllers, quick_bar_audio, quick_bar_widgets,
                    // Media i dane → Źródła grafik: one source on or off (Row::key its slug); TheGamesDB's key.
-                   artwork_source, thegamesdb_key,
+                   artwork_source, thegamesdb_key, deepl_key,
                    // Interfejs → Tapeta: the picker, back to none, and where it shows.
                    wallpaper_pick, wallpaper_clear, wallpaper_snitch, wallpaper_menus, wallpaper_artwork, wallpaper_tiles,
                    // Interfejs → Tryb TV: the special tiles in the first row; the "+" tile (Dodaj grę).
@@ -322,8 +322,8 @@ inline constexpr std::array<const wchar_t*, 9> exit_color_names{
     trKey(L"Fioletowy"), trKey(L"Pomarańczowy"), trKey(L"Złoty")};
 inline constexpr std::array<const wchar_t*, 2> boot_video_fits{trKey(L"Dopasuj"), trKey(L"Wypełnij ekran")};
 // Indexed like AppSettings::ButtonIdle.
-// Desktop window surface style tiles (AppSettings::desktop_glass).
-inline constexpr std::array<const wchar_t*, 2> desktop_glass_styles{trKey(L"Klasyczny"), trKey(L"Szkło")};
+// Desktop window surface style tiles (AppSettings::desktop_glass): Szkło (the default) first.
+inline constexpr std::array<const wchar_t*, 2> desktop_glass_styles{trKey(L"Szkło"), trKey(L"Klasyczny")};
 // The desktop window's colours (AppSettings::desktop_theme, desktop_theme.hpp).
 inline constexpr std::array<const wchar_t*, 17> desktop_themes{
     trKey(L"Grafit (domyślny)"), trKey(L"Granat"), trKey(L"Las"), trKey(L"Piasek"), trKey(L"Śliwka"),
@@ -511,6 +511,9 @@ struct State {
     bool options = false;
     bool editing = false;
     int choice = 0;
+    // The desktop window's open list: its first shown choice (-1: around `choice`, as it opens). The pointer
+    // moves `choice` within it and the wheel scrolls it, so the list never slides from under the pointer.
+    int choice_first = -1;
     int subcontrol = 0;
     // Rail focus on the Back button under the last category (Down from it); keyboard and pad.
     bool back_focused = false;

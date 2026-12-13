@@ -117,27 +117,39 @@ void Renderer::drawStoreTile(const plugin_ui::Row& row, size_t index, D2D1_RECT_
     }
 
     const bool mark = row.image.starts_with("logo:") || row.image.starts_with("system:") || (row.image.empty() && row.artwork_name.empty());
+    // The desktop window: the picture and its caption are one card (the window's material), the picture
+    // rounded with it at the top only, as Zrzuty ekranu's tiles.
+    const bool joined = desktop_style_ && caption > 0;
+    const auto whole = D2D1::RectF(card.left, card.top, card.right, card.bottom + caption);
+    if (joined) {
+        desktopCard({whole.left, whole.top, whole.right, whole.bottom}, radius, hovered || focused ? 1.0f : 0.0f, 0.55f);
+        target_->PushAxisAlignedClip(D2D1::RectF(card.left - 1, card.top - 1, card.right + 1, card.bottom), D2D1_ANTIALIAS_MODE_ALIASED);
+    }
+    const auto picture_box = joined ? D2D1::RectF(card.left, card.top, card.right, card.bottom + radius + 2) : card;
     brush(row.tone ? D2D1::ColorF(row.tone, 0.92f) : D2D1::ColorF(0.11f, 0.12f, 0.15f, 0.90f));
-    target_->FillRoundedRectangle(D2D1::RoundedRect(card, radius, radius), solid_.Get());
+    target_->FillRoundedRectangle(D2D1::RoundedRect(picture_box, radius, radius), solid_.Get());
 
     const bool loaded = index < covers_.size() && covers_[index].loaded();
     if (loaded && mark) {
         const auto inner = D2D1::RectF(card.left + width * 0.24f, card.top + height * 0.24f, card.right - width * 0.24f, card.bottom - height * 0.24f);
         fillImage(covers_[index], inner, 0, reveal(covers_[index]), false, nullptr, true);
     } else if (loaded) {
-        fillImage(covers_[index], card, radius, reveal(covers_[index]), false);
-    } else {
-        brush(D2D1::ColorF(1, 1, 1, 0.06f));
-        target_->FillRoundedRectangle(D2D1::RoundedRect(D2D1::RectF(card.left, card.top, card.right, card.top + height * 0.48f), radius, radius), solid_.Get());
+        fillImage(covers_[index], picture_box, radius, reveal(covers_[index]), false);
+    } else { // No picture: its colour alone (no lighter band across its upper half), the name in the middle.
         textLine(row.title, card.left + 18, (card.top + card.bottom) * 0.5f, width - 36, word_font, D2D1::ColorF(1, 1, 1, 0.92f), DWRITE_TEXT_ALIGNMENT_CENTER);
     }
+    if (joined) target_->PopAxisAlignedClip();
 
-    brush(D2D1::ColorF(1, 1, 1, focused ? 0.24f : hovered ? 0.16f : 0.09f));
-    target_->DrawRoundedRectangle(D2D1::RoundedRect(card, radius, radius), solid_.Get(), 1.0f);
-
-    if (hovered && !focused) {
-        brush(D2D1::ColorF(1, 1, 1, 0.06f));
-        target_->FillRoundedRectangle(D2D1::RoundedRect(card, radius, radius), solid_.Get());
+    if (joined) {
+        if (desktopSeamless()) desktopSpecularRim({whole.left, whole.top, whole.right, whole.bottom}, radius, 0.72f + 0.38f * (hovered || focused ? 1.0f : 0.0f));
+        else desktopStroke({whole.left, whole.top, whole.right, whole.bottom}, radius, palette::gray(1, focused ? 0.24f : hovered ? 0.16f : 0.08f));
+    } else {
+        brush(D2D1::ColorF(1, 1, 1, focused ? 0.24f : hovered ? 0.16f : 0.09f));
+        target_->DrawRoundedRectangle(D2D1::RoundedRect(card, radius, radius), solid_.Get(), 1.0f);
+        if (hovered && !focused) {
+            brush(D2D1::ColorF(1, 1, 1, 0.06f));
+            target_->FillRoundedRectangle(D2D1::RoundedRect(card, radius, radius), solid_.Get());
+        }
     }
 
     if (!row.badge.empty()) {
@@ -159,11 +171,13 @@ void Renderer::drawStoreTile(const plugin_ui::Row& row, size_t index, D2D1_RECT_
         target_->DrawRoundedRectangle(D2D1::RoundedRect(ring, radius + 3.5f, radius + 3.5f), solid_.Get(), 3.0f);
     }
 
-    const float cap_top = picture.bottom + 3.0f;
-    textLine(row.title, picture.left + 2, cap_top + caption * 0.28f, base_w - 4, title_font,
+    // The caption: inside the joined card (desktop), else under the picture.
+    const float cap_top = joined ? card.bottom : picture.bottom + 3.0f;
+    const float cap_left = joined ? card.left + 12 : picture.left + 2, cap_w = joined ? width - 24 : base_w - 4;
+    textLine(row.title, cap_left, cap_top + caption * (row.hasSubtitle() ? 0.32f : 0.5f), cap_w, title_font,
              row.enabled ? D2D1::ColorF(0.97f, 0.97f, 0.97f) : D2D1::ColorF(0.45f, 0.45f, 0.45f));
     if (row.hasSubtitle())
-        textLine(row.subtitle, picture.left + 2, cap_top + caption * 0.68f, base_w - 4, note_font, D2D1::ColorF(0.68f, 0.71f, 0.75f));
+        textLine(row.subtitle, cap_left, cap_top + caption * 0.70f, cap_w, note_font, D2D1::ColorF(0.68f, 0.71f, 0.75f));
 }
 
 void Renderer::drawPluginPage(float origin, bool drawer) {

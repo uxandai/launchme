@@ -375,7 +375,17 @@
     std::unordered_map<std::string, float> desktop_mark_pulse_;
     float favorite_pulse_ = 0;
     std::string favorite_pulse_key_;
-    std::unordered_map<std::string, float> settings_toggles_;
+    std::unordered_map<uint64_t, float> settings_toggles_; // By settingsToggleKey (launcher_internal.hpp).
+    // The focused game's details as the library views with facts show them (paint.cpp), made again only
+    // when what they are made from changes: the details read (compared whole), the play time, the
+    // game index's revision, the language.
+    struct ShownDetails {
+        bool valid = false, complete = false, english = false;
+        std::string key;
+        GameDetails source, details;
+        std::optional<uint32_t> playtime;
+        uint64_t revision = 0;
+    } shown_details_;
     std::string settings_toggles_page_;
     std::wstring desktop_query_;
     size_t desktop_caret_ = 0;
@@ -452,6 +462,10 @@
     const desktop_ui::Entry* desktopEntry() const;
     std::vector<Game> desktopSource() const;
     std::vector<Game> desktopGames() const;
+    void desktopReorderSidebar(const std::string& id, int before);
+    bool desktopSideTooltip() const { return settings_.desktop_narrow && desktop_hover_.target == desktop_ui::Target::sidebar_row; }
+    bool desktop_sidebar_installed_ = false; // Zainstalowane as the sidebar's counts were made ("150/500").
+    mutable size_t desktop_unfiltered_ = 0; // The last desktopGames()' section without its filters (nor the search).
     void rebuildDesktop(bool preserve_background);
     void desktopShowSection(const std::string& id);
     // The sidebar's new parts (desktop_sidebar.cpp): Znajomi, Profil and the recent games' shortcuts,
@@ -678,6 +692,7 @@
     bool desktopModalMove(float mouse_x, float mouse_y);
     LPCWSTR desktopModalCursor(float mouse_x, float mouse_y) const;
     bool tickDesktopDialog();
+    launcher_state::DescriptionTranslationState description_translation_;
     // The window (desktop_window.cpp).
     int desktop_strip_hover_ = -1; // Window button hovered over a TV screen in the desktop window.
     float windowDpi() const;

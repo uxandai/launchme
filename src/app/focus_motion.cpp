@@ -91,6 +91,8 @@ void Launcher::animateMenuFocus(float dt, bool& needs_paint) {
         else if (!friends_list_) {
             const auto tile = dashboardLayout().tile(dashboard_tile_, 0, dashboard_scroll_);
             glideBox(drawer_glide_, true, 0, tile.left, tile.top, tile.right, tile.bottom);
+        } else if (friendsDocked() && (friends_back_ || friends_.friends.empty() || friends_cursor_ >= friends_.friends.size())) {
+            drawer_glide_.valid = false; // The desktop page has no Back to land on.
         } else if (friends_back_ || friends_.friends.empty() || friends_cursor_ >= friends_.friends.size()) {
             const auto back = listBack(0, friendsDocked());
             glideBox(drawer_glide_, true, 1, back.left, back.top, back.right, back.bottom);

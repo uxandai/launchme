@@ -47,12 +47,12 @@ int LauncherUiTest::excludedGames(HWND window) {
     };
     const auto menuClick = [&](Item item) { return menuClickRaw(item) && (item != Item::exclude || confirmExclude()); };
     app.openPcLibrary(GameSource::gog); app.openDetails(gog);
-    // Grouped: Opcje uruchamiania (its switches), then artwork and Edytuj metadane (and Zidentyfikuj when it takes
+    // Grouped: Opcje uruchamiania (its switches), then artwork and Połącz z inną grą (and Zidentyfikuj when it takes
     // the game), the folder and Skróty (installed), then Usuń z ostatnio granych when played, hide, exclude and
     // (installed) uninstall last.
     {
         const auto rows = options() ? app.menuRows() : context_menu::Rows{};
-        std::vector<Item> expected{Item::launch, Item::artwork, Item::retry, Item::metadata};
+        std::vector<Item> expected{Item::launch, Item::artwork, Item::retry, Item::merge};
         if (rows.identify) expected.push_back(Item::identify);
         expected.insert(expected.end(), {Item::folder, Item::shortcuts});
         if (rows.saves) expected.push_back(Item::saves);

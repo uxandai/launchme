@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 3.24)
-project(launchme VERSION 0.9.6 LANGUAGES C CXX)
+project(launchme VERSION 0.9.7 LANGUAGES C CXX)
 
 if(NOT WIN32)
     # Linux (highly experimental, docs/linux-port.md): the shared core, its tests and the launcher on SDL3 + Skia.
@@ -261,6 +261,8 @@ install(FILES "${miniz_SOURCE_DIR}/LICENSE" DESTINATION plugin-packages/licenses
 install(FILES "${qrcodegen_SOURCE_DIR}/Readme.markdown" DESTINATION plugin-packages/licenses RENAME qrcodegen.txt COMPONENT Runtime) # MIT, in its License section.
 install(FILES "${presentmon_SOURCE_DIR}/LICENSE.txt" DESTINATION plugin-packages/licenses RENAME presentmon.txt COMPONENT Runtime)
 install(FILES "${webview2_SOURCE_DIR}/LICENSE.txt" DESTINATION plugin-packages/licenses RENAME webview2.txt COMPONENT Runtime)
+# The line icons compiled in (src/ui/phosphor_icons.cpp): Phosphor Icons, MIT.
+install(FILES res/fonts/phosphor-LICENSE.txt DESTINATION plugin-packages/licenses RENAME phosphor-icons.txt COMPONENT Runtime)
 
 # Developer tools (not installed).
 launchme_executable(download_art_probe SOURCES tools/download_art_probe.cpp)
@@ -319,6 +321,7 @@ if(BUILD_TESTING)
     add_test(NAME xbox_account_flow COMMAND launcher_ui_tests --xbox)
     add_test(NAME xbox_gamepass_flow COMMAND launcher_ui_tests --xbox-gamepass)
     add_test(NAME version_merge_flow COMMAND launcher_ui_tests --version-merge)
+    add_test(NAME description_translation_flow COMMAND launcher_ui_tests --description-translation)
     add_test(NAME downloads_dashboard_tv_and_desktop COMMAND launcher_ui_tests --downloads-dashboard)
     launchme_executable(companion_tests TEST companion_replies_prompts_and_rig SOURCES tests/companion_tests.cpp)
     launchme_executable(companion_social_tests TEST companion_social_rules_history_and_plans SOURCES tests/companion_social_tests.cpp)
@@ -427,6 +430,7 @@ if(BUILD_TESTING)
         SOURCES tests/protondb_tests.cpp src/net/protondb.cpp ${LAUNCHME_WEB_SOURCES}
         LIBS winhttp shell32 ole32)
     launchme_executable(metadata_sources_tests TEST metadata_sources SOURCES tests/metadata_sources_tests.cpp)
+    launchme_executable(description_translation_tests TEST description_translation SOURCES tests/description_translation_tests.cpp)
     launchme_executable(system_requirements_tests TEST system_requirements_and_hardware_ratings
         SOURCES tests/system_requirements_tests.cpp src/library/system_requirements.cpp src/library/hardware_rating.cpp src/net/json.cpp)
     launchme_executable(launch_scripts_tests TEST launch_scripts_before_after_game

@@ -53,14 +53,21 @@ void Renderer::drawDownloadGlyph(float x, float cy, float scale, D2D1_COLOR_F in
     line(x + 17 * s, cy + 17 * s, x + 17 * s, cy + 8 * s, ink, stroke);
 }
 
+// The dashboard's card: Tryb TV's faint panel; the desktop window's card (its theme, Szkło's glass), as
+// the queue's rows below it.
+void Renderer::downloadCardSurface(D2D1_RECT_F card, float radius, bool tv) {
+    if (!tv) { desktopCard({card.left, card.top, card.right, card.bottom}, radius, 0.0f, 0.55f); return; }
+    brush(gray(1, 0.055f));
+    target_->FillRoundedRectangle(D2D1::RoundedRect(card, radius, radius), solid_.Get());
+    brush(gray(1, 0.11f));
+    target_->DrawRoundedRectangle(D2D1::RoundedRect(card, radius, radius), solid_.Get(), 1.0f);
+}
+
 void Renderer::drawDownloadSpeedCard(D2D1_RECT_F card, const downloads_ui::Telemetry& telemetry, bool moving, bool tv) {
     const bool comma = useCommaDecimal();
     const float radius = tv ? 18.0f : 12.0f;
     const float pad = tv ? 24.0f : 20.0f;
-    brush(gray(1, tv ? 0.055f : 0.028f));
-    target_->FillRoundedRectangle(D2D1::RoundedRect(card, radius, radius), solid_.Get());
-    brush(gray(1, tv ? 0.11f : 0.075f));
-    target_->DrawRoundedRectangle(D2D1::RoundedRect(card, radius, radius), solid_.Get(), 1.0f);
+    downloadCardSurface(card, radius, tv);
 
     auto* label_font = tv ? friend_status_font_.Get() : desktop_small_font_.Get();
     auto* value_font = tv ? settings_heading_font_.Get() : desktop_heading_font_.Get();
@@ -159,10 +166,7 @@ void Renderer::drawDownloadStorageCard(D2D1_RECT_F card, const downloads_ui::Sta
     const bool comma = useCommaDecimal();
     const float radius = tv ? 18.0f : 12.0f;
     const float pad = tv ? 24.0f : 20.0f;
-    brush(gray(1, tv ? 0.055f : 0.028f));
-    target_->FillRoundedRectangle(D2D1::RoundedRect(card, radius, radius), solid_.Get());
-    brush(gray(1, tv ? 0.11f : 0.075f));
-    target_->DrawRoundedRectangle(D2D1::RoundedRect(card, radius, radius), solid_.Get(), 1.0f);
+    downloadCardSurface(card, radius, tv);
 
     auto* label_font = tv ? friend_status_font_.Get() : desktop_small_font_.Get();
     auto* strong_font = tv ? settings_body_font_.Get() : desktop_strong_font_.Get();

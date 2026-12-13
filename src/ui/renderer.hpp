@@ -92,6 +92,15 @@ public:
     void setPanelBorders(bool enabled) { panel_borders_ = enabled; }
     // Settings → Interfejs → Efekt szkła: 0 = solid panels, 1 = the strongest frosted glass.
     void setGlass(float level) { glass_level_ = std::clamp(level, 0.0f, 1.0f); }
+    // System → Wydajność → Efekty wysokiej jakości (Windows only): Gaussian shadows, a quality blur with more
+    // colour under the glass and blurred focus glows (src/ui/effects_renderer.cpp).
+    void setHighQualityEffects(bool enabled) {
+#ifdef _WIN32
+        hq_effects_ = enabled;
+#else
+        (void)enabled;
+#endif
+    }
     void setConsoleColors(bool enabled) { console_colors_ = enabled; }
     void resize();
     // Desktop mode (src/ui/desktop_*renderer.cpp): its library is laid out in DIPs at the window's DPI
@@ -112,9 +121,11 @@ public:
     settings_ui::Rect desktopRating() const { return desktop_rating_; }
     settings_ui::Rect desktopProtonDb() const { return desktop_protondb_; }
     settings_ui::Rect desktopHardware() const { return desktop_hardware_; }
+    const std::array<settings_ui::Rect, 2>& desktopSections() const { return desktop_sections_; }
     // The pane's Developer and Wydawca values: a click shows that studio's games.
     const std::array<settings_ui::Rect, 2>& desktopStudios() const { return desktop_studios_; }
     settings_ui::Rect desktopAchievements() const { return desktop_achievements_; }
+    settings_ui::Rect desktopBackup() const { return desktop_backup_; } // The pane's Ludusavi line, as last drawn.
     settings_ui::Rect desktopCloud() const { return desktop_cloud_; } // The pane's cloud saves (Aurelia), as last drawn.
     // Desktop dialogs measured while drawn: their controls (topmost last) and content height.
     const std::vector<desktop_ui::SheetHotspot>& desktopHotspots() const { return desktop_hotspots_; }
@@ -179,10 +190,12 @@ public:
     // Game videos straight on the GPU (game_video.cpp, Windows): the window's Direct3D 11 device
     // (null without the swap chain target, or with LAUNCHME_VIDEO_GPU=0), a BGRA texture of this size
     // the next frame is drawn into, and that frame shown once it is there. Linux copies frames
-    // (setVideoFrame). deviceGeneration() changes with every new device.
+    // (setVideoFrame). deviceGeneration() changes with every new device. The wallpaper's and the
+    // startup video's frames come the same way, each into a texture of its own (VideoSlot).
+    enum class VideoSlot { game, wallpaper, boot };
     void* videoDevice();
-    void* videoTexture(uint32_t width, uint32_t height);
-    void showVideoTexture();
+    void* videoTexture(uint32_t width, uint32_t height, VideoSlot slot = VideoSlot::game);
+    void showVideoTexture(VideoSlot slot = VideoSlot::game);
     uint64_t deviceGeneration() const { return device_generation_; }
     // The launcher waits behind a game: every device resource goes (bitmaps, brushes, the Direct2D
     // target and with it its GPU device), and so do the card art slots and cached text layouts. The
@@ -311,7 +324,10 @@ public:
         for (const auto& image : find_thumbs_) if (image.loaded() && !image.bitmap) return true;
         return false;
     }
-    void setArtworkThumbnail(size_t index, std::vector<uint8_t> bytes, bool logo);
+    void setArtworkThumbnail(size_t index, ImageBytes bytes, bool logo);
+    void setArtworkThumbnail(size_t index, std::vector<uint8_t> bytes, bool logo) {
+        setArtworkThumbnail(index, bytes.empty() ? ImageBytes{} : shareImage(std::move(bytes)), logo);
+    }
     // Zmień grafikę: an animated asset's tile plays its short loop in place of a still
     // (animated_art_renderer.cpp); artworkAnimationDue tells the launcher a tile's next frame is due.
     void setArtworkThumbnailAnimation(size_t index, std::shared_ptr<const animated_image::Frames> frames);

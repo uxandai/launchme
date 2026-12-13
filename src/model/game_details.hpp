@@ -16,6 +16,7 @@ struct GameDetails {
     // The signed-in account's Steam client data (library/steam_stats.hpp), read with the description.
     std::optional<uint32_t> playtime_minutes;
     uint32_t achievements_unlocked = 0, achievements_total = 0; // total 0 = no achievements known.
+    bool operator==(const GameDetails&) const = default;
 };
 
 // Only an explicit four-digit year; an unavailable/announced date stays unknown.

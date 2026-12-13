@@ -64,6 +64,22 @@ void Renderer::drawDesktopDetails() {
             auto crop = D2D1::RectF(0, 0, size.width, size.height);
             if (have > want) { const float w = size.height * want; crop.left = (size.width - w) * 0.5f; crop.right = crop.left + w; }
             else { const float hh = size.width / want; crop.bottom = std::min(size.height, hh); } // The top: where the picture's sky and title are.
+            // Szkło, docked: the window has one background, so the colours fade out towards every edge instead
+            // of filling a box that starts below the bar and beside the sidebar.
+            if (sheet.dock > 0 && desktopSeamless()) {
+                const float w = area.right - area.left, hh = area.bottom - area.top;
+                const D2D1_GRADIENT_STOP mask_stops[] = {{0, gray(1, 1)}, {0.5f, gray(1, 0.6f)}, {1, gray(1, 0)}}; // None at the edges.
+                ComPtr<ID2D1GradientStopCollection> mask_collection;
+                ComPtr<ID2D1RadialGradientBrush> mask;
+                if (SUCCEEDED(target_->CreateGradientStopCollection(mask_stops, 3, mask_collection.GetAddressOf())) &&
+                    SUCCEEDED(target_->CreateRadialGradientBrush(
+                        D2D1::RadialGradientBrushProperties(D2D1::Point2F(area.left + w * 0.5f, area.top + hh * 0.42f), D2D1::Point2F(0, 0), w * 0.5f, hh * 0.42f),
+                        mask_collection.Get(), mask.GetAddressOf()))) {
+                    target_->PushLayer(D2D1::LayerParameters(D2D1::InfiniteRect(), nullptr, D2D1_ANTIALIAS_MODE_PER_PRIMITIVE, D2D1::IdentityMatrix(), 1.0f, mask.Get()), nullptr);
+                    target_->DrawBitmap(blur, area, 0.30f * reveal(*source), D2D1_BITMAP_INTERPOLATION_MODE_LINEAR, &crop);
+                    target_->PopLayer();
+                }
+            } else {
             target_->DrawBitmap(blur, area, 0.30f * reveal(*source), D2D1_BITMAP_INTERPOLATION_MODE_LINEAR, &crop);
             ComPtr<ID2D1GradientStopCollection> stops;
             ComPtr<ID2D1LinearGradientBrush> fade;
@@ -73,6 +89,7 @@ void Renderer::drawDesktopDetails() {
                 SUCCEEDED(target_->CreateLinearGradientBrush(D2D1::LinearGradientBrushProperties(D2D1::Point2F(0, area.top), D2D1::Point2F(0, area.bottom)),
                                                             stops.Get(), fade.GetAddressOf())))
                 target_->FillRectangle(area, fade.Get());
+            }
         }
     }
     const auto hover = [&](SheetHit hit) { return view.hover == hit ? 1.0f : 0.0f; };
@@ -585,8 +602,10 @@ void Renderer::drawDesktopArtwork() {
     const auto pressed = [&](SheetHit hit) { return view.pressed == hit; };
     // The types, then "Z dysku", the source and the crop.
     const float nav_right = p.left + 212;
-    brush(gray(1, 0.06f));
-    target_->FillRectangle(D2D1::RectF(nav_right, h.bottom, nav_right + 1, p.bottom - 1), solid_.Get());
+    if (!(sheet.dock > 0 && desktopSeamless())) { // Docked on glass: one page, no column divider.
+        brush(gray(1, 0.06f));
+        target_->FillRectangle(D2D1::RectF(nav_right, h.bottom, nav_right + 1, p.bottom - 1), solid_.Get());
+    }
     if (!state->results_mode) {
         const float nav = view.nav_glide.value_or(static_cast<float>(state->category));
         const float ay = h.bottom + 10 + nav * 38;

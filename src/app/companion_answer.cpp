@@ -301,14 +301,14 @@ void Launcher::onCompanion(std::unique_ptr<CompanionMessage> message) {
     if (!model.empty()) companion_.model_label = model;
     if (answered) companion_.status.clear();
     else if (!message->connected)
-        companion_.status = message->provider == companion::Provider::foundry ? std::wstring(tr(L"Offline - brak tokenu Foundry (Ustawienia → System)")) :
-                            std::wstring(tr(L"Offline - brak klucza API: ")) + provider + tr(L" (Ustawienia → System)");
+        companion_.status = std::wstring(tr(L"Offline - brak klucza API: ")) + provider + tr(L" (Ustawienia → System)");
     else if (message->reply.status == 401 || message->reply.status == 403) companion_.status = provider + tr(L": klucz lub token odrzucony - sprawdź go w Ustawieniach");
     else if (message->reply.status == 404) companion_.status = model + tr(L": model niedostępny");
     else if (message->reply.status == 429) companion_.status = provider + tr(L": limit zapytań - spróbuj za chwilę");
     else if (message->reply.status == 503) companion_.status = provider + tr(L": model przeciążony po stronie serwera (503) - spróbuj za chwilę");
     else if (message->reply.error == L"no model") companion_.status = provider + tr(L": brak modelu na serwerze");
-    else if (message->reply.status && message->reply.status != 200) companion_.status = provider + L": HTTP " + std::to_wstring(message->reply.status);
+    else if (message->reply.status && message->reply.status != 200) // With the server's own reason, when it gave one.
+        companion_.status = provider + L": " + (message->reply.error.starts_with(L"HTTP ") ? message->reply.error : L"HTTP " + std::to_wstring(message->reply.status));
     else if (message->reply.status == 200) companion_.status = provider + tr(L": pusta odpowiedź");
     else companion_.status = tr(L"Brak połączenia: ") + provider;
     const auto react = [&](bool chat) {

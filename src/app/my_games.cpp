@@ -25,7 +25,9 @@ constexpr size_t max_script = 1000; // Opcje uruchamiania → Skrypty: library-s
 constexpr size_t field_limits[custom_game_ui::field_count]{
     custom_games::max_name, custom_games::max_path, custom_games::max_arguments, custom_games::max_path, custom_games::max_arguments, custom_games::max_arguments,
     custom_games::max_name, max_script, max_script, max_script,
-    200, 4000, 200, 200, 40, 240, 24};
+    200, 4000, 200, 200, 40, 240, 24,
+    300}; // Muzyka: a search or a YouTube link.
+static_assert(field_limits[custom_game_ui::field_count - 1] > 0, "every field of the editor needs its limit");
 
 } // namespace
 
@@ -358,6 +360,7 @@ std::wstring Launcher::launchArguments(const Game& game) const {
 }
 
 void Launcher::closeCustomEditor() {
+    if (custom_editor_.music_offered) musicTabClose(); // A track listened to stops, the previews go.
     const auto& ui = custom_editor_;
     if (ui.open) { // Drawn while it fades away (editor_motion_).
         editor_closing_ = ui;
@@ -406,7 +409,7 @@ void Launcher::customEditorInsert(std::wstring_view text) {
     ui.caret = std::min(ui.caret, value.size());
     value.insert(ui.caret, clean);
     ui.caret += clean.size();
-    if (!clean.empty()) { ui.error.clear(); ui.dirty = true; ui.confirm_discard = false; }
+    if (!clean.empty()) { ui.error.clear(); ui.dirty |= custom_game_ui::field(ui.focus) != custom_game_ui::music_query_field; ui.confirm_discard = false; }
     InvalidateRect(hwnd_, nullptr, FALSE);
 }
 

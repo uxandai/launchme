@@ -486,9 +486,16 @@ private:
     bool detail_version_selected_ = false;
     int versionsDetailAction() const;
     void openVersions(const Game& game, bool launch);
-    // versions_ from public_library_ (Ustawienia → Biblioteka → Łącz wersje tej samej gry; off: no groups).
+    // versions_ from public_library_ (Ustawienia → Biblioteka → Łącz wersje tej samej gry; off: only the
+    // player's own joins, LibraryState::merged_games).
     void indexVersions();
     void chooseVersion();
+    // Połącz z inną grą… (the game's menu): the library dialog's merge page, the games with similar titles
+    // first and a search field; a pick joins the two (one tile, Zmień wersję), Rozłącz takes it out again.
+    void openMergeDialog(const Game& game);
+    void rebuildMergeRows();
+    void mergeDialogAccept(const std::string& key);
+    void versionsChanged();
     // via_steam: the Steam client even where Aurelia would launch it (its standalone path refused).
     void launchGame(const Game& game, bool via_steam = false);
     void beginClose();
@@ -590,6 +597,8 @@ private:
     void clearSecretInput();
     void startRatings();
     std::wstring ratingLabel() const;
+    // The details column's Zapisy: "Steam Cloud" when the signed-in Steam account keeps this game's saves there.
+    std::wstring steamCloudLabel(const Game& game) const;
     std::wstring ratingUrl() const;
     int ratingDetailAction() const;
     void openRatingSource();
@@ -665,6 +674,25 @@ private:
     // The categories of the tab strip: "Wszystkie gry" (empty id), then every shelf with games.
     struct LibraryTab { std::string id; std::wstring title; size_t count = 0; std::wstring mark; }; // mark: a studio's logo.
     std::vector<LibraryTab> libraryTabs() const;
+    // libraryTabs() and homeTabs() are asked several times a frame and count whole libraries: their
+    // last answer stands while what they read is the same (each list's buffer and size, the screen's
+    // place, the language), for 250 ms at most (src/app/library_view.cpp).
+    struct TabsMemo {
+        std::vector<uint64_t> key;
+        uint64_t at = 0;
+        std::vector<LibraryTab> tabs;
+        template <class Count> const std::vector<LibraryTab>& get(std::vector<uint64_t> asked, uint64_t now, Count&& count) {
+            if (at && now - at < 250 && key == asked) return tabs;
+            tabs = count();
+            key = std::move(asked);
+            at = now;
+            return tabs;
+        }
+    };
+    mutable TabsMemo library_tabs_memo_, home_tabs_memo_;
+    std::vector<uint64_t> tabsKey(bool home) const;
+    std::vector<LibraryTab> countLibraryTabs() const;
+    std::vector<LibraryTab> countHomeTabs() const;
     int libraryTabIndex(const std::vector<LibraryTab>& tabs) const;
     bool libraryListPlus() const;
     bool libraryCoverflow() const;

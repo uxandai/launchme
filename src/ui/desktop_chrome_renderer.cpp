@@ -16,12 +16,14 @@ using namespace desktop_draw;
 void Renderer::drawDesktopTitlebar(const Layout& layout, const View& view) {
     const float ink_alpha = view.active_window ? 1.0f : 0.55f;
     const Rect bar{0, 0, viewport_.width, title_h};
-    brush(side_bg);
-    target_->FillRectangle(box(bar), solid_.Get());
-    desktopCornerGlow(bar, 0, 0.80f);
-    const auto& border = desktop_theme::current().border;
-    brush(rgb(border.r, border.g, border.b, 0.09f));
-    target_->FillRectangle(D2D1::RectF(0, title_h - 1, viewport_.width, title_h), solid_.Get());
+    if (!desktopSeamless()) { // Szkło: the window's own background and light show through (desktopWindowGlow).
+        brush(side_bg);
+        target_->FillRectangle(box(bar), solid_.Get());
+        desktopCornerGlow(bar, 0, 0.80f);
+        const auto& border = desktop_theme::current().border;
+        brush(rgb(border.r, border.g, border.b, 0.09f));
+        target_->FillRectangle(D2D1::RectF(0, title_h - 1, viewport_.width, title_h), solid_.Get());
+    }
     // The sidebar's toggle (a panel with its left column), then the logo: symbol and wordmark while
     // the sidebar is wide, the symbol alone when it is narrow, crossfading with its animation.
     const float cy = title_h * 0.5f;
@@ -175,12 +177,16 @@ void Renderer::drawDesktopTitlebar(const Layout& layout, const View& view) {
 
 void Renderer::drawDesktopSidebar(const Layout& layout, const View& view) {
     const auto side = layout.sidebar();
-    brush(side_bg);
-    target_->FillRectangle(box(side), solid_.Get());
-    desktopCornerGlow(side, 0, 1.0f);
-    const auto& border = desktop_theme::current().border;
-    brush(rgb(border.r, border.g, border.b, 0.09f));
-    target_->FillRectangle(D2D1::RectF(side.right - 1, side.top, side.right, side.bottom), solid_.Get());
+    const bool seamless = desktopSeamless();
+    const auto& under = seamless ? app_bg : side_bg; // What the badges' rings cut out of.
+    if (!seamless) { // Szkło: the window's own background and light show through (desktopWindowGlow).
+        brush(side_bg);
+        target_->FillRectangle(box(side), solid_.Get());
+        desktopCornerGlow(side, 0, 1.0f);
+        const auto& border = desktop_theme::current().border;
+        brush(rgb(border.r, border.g, border.b, 0.09f));
+        target_->FillRectangle(D2D1::RectF(side.right - 1, side.top, side.right, side.bottom), solid_.Get());
+    }
     const float top = layout.sidebarTop(), bottom = layout.sidebarBottom();
     target_->PushAxisAlignedClip(D2D1::RectF(0, top, side.right - 1, bottom), D2D1_ANTIALIAS_MODE_PER_PRIMITIVE);
     const auto* entries = view.entries;
@@ -269,7 +275,13 @@ void Renderer::drawDesktopSidebar(const Layout& layout, const View& view) {
         if (active && !drop && !view.active_y) desktopFill({r.left, r.top + 8, r.left + 3, r.bottom - 8}, 1.5f, uiAccent(0.95f));
         const float alpha = lifted ? 0.45f : 1.0f;
         if (entry.kind == EntryKind::game) {
-            // A recent game: its square cover, its name and when it was played.
+            // A recent game: its square cover, its name and when it was played. The selected one: a soft
+            // glass plate, as the active section's.
+            if (!drop && !view.selected_game.empty() && entry.game == view.selected_game) {
+                desktopFill(r, 8, uiAccent(0.08f));
+                desktopFill(r, 8, gray(1, 0.035f));
+                desktopSpecularRim(r, 8, 0.45f);
+            }
             const float s = r.bottom - r.top - 10;
             const auto thumb = D2D1::RectF(r.left + 8, cy - s * 0.5f, r.left + 8 + s, cy + s * 0.5f);
             if (!drawDesktopRecentImage(entry.image, thumb, 6, 1)) {
@@ -278,7 +290,7 @@ void Renderer::drawDesktopSidebar(const Layout& layout, const View& view) {
             }
             if (entry.running) {
                 const float dx = thumb.right - 2.5f, dy = thumb.bottom - 2.5f;
-                brush(side_bg);
+                brush(under);
                 target_->FillEllipse(D2D1::Ellipse(D2D1::Point2F(dx, dy), 5.5f, 5.5f), solid_.Get());
                 drawRunningDot(dx, dy, 3.2f, 1.0f);
             }
@@ -298,7 +310,7 @@ void Renderer::drawDesktopSidebar(const Layout& layout, const View& view) {
                          active ? palette::text(alpha) : has_solid_badge ? uiAccent(alpha) : gray(0.62f, alpha));
         if (has_solid_badge && narrow > 0.5f) {
             const float dx = icon_x + 8.5f, dy = cy - 7.5f;
-            brush(side_bg);
+            brush(under);
             target_->FillEllipse(D2D1::Ellipse(D2D1::Point2F(dx, dy), 5.2f, 5.2f), solid_.Get());
             brush(uiAccent(alpha));
             target_->FillEllipse(D2D1::Ellipse(D2D1::Point2F(dx, dy), 3.8f, 3.8f), solid_.Get());
@@ -319,7 +331,7 @@ void Renderer::drawDesktopSidebar(const Layout& layout, const View& view) {
             textLine(entry.badge, pill.left, cy, pill.right - pill.left, desktop_label_font_.Get(),
                      luminance > 0.6f ? gray(0.06f, text_alpha) : gray(0.98f, text_alpha), DWRITE_TEXT_ALIGNMENT_CENTER);
         } else {
-            const auto count = entry.counted ? std::to_wstring(entry.count) : std::wstring{};
+            const auto count = !entry.counted ? std::wstring{} : entry.total ? std::to_wstring(entry.count) + L"/" + std::to_wstring(entry.total) : std::to_wstring(entry.count);
             const float count_width = count.empty() ? 0.0f : textAdvance(count, desktop_small_font_.Get());
             textLine(entry.title, r.left + 38, cy, std::max(1.0f, r.right - r.left - 50 - count_width), active ? desktop_strong_font_.Get() : desktop_font_.Get(), ink);
             if (flash > 0.003f) {

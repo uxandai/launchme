@@ -90,13 +90,16 @@ inline float ease(float t) { t = std::clamp(t, 0.0f, 1.0f); return 1 - std::pow(
 // (add -scroll to draw), except the close button, which stays put.
 struct Layout {
     float width = 1600, height = 900;
+    // The desktop window's docked page: its content as wide as the other pages' (their 34 px margin at the
+    // page's 0.86 scale), Back where Szczegóły has it.
+    bool desktop = false;
     static constexpr float top_pad = 108, header_h = 116, label_h = 34, gap = 16, section_gap = 34;
     static constexpr float stat_h = 112, week_h = 268, unlock_w = 316, unlock_h = 116, history_h = 236;
     static constexpr float completion_h = 76, platform_h = 132, bottom_pad = 72;
-    float content() const { return std::min(1240.0f, width - 2 * std::max(40.0f, width * 0.05f)); }
+    float content() const { return desktop ? std::max(320.0f, width - 2 * 40.0f) : std::min(1240.0f, width - 2 * std::max(40.0f, width * 0.05f)); }
     float left() const { return std::round((width - content()) * 0.5f); }
     float right() const { return left() + content(); }
-    Rect close() const { return {left(), 28, left() + 48, 76}; } // Back, top left (the page's title beside it).
+    Rect close() const { return desktop ? Rect{14, 12, 56, 54} : Rect{left(), 28, left() + 48, 76}; } // Back, top left (the page's title beside it).
     Rect avatar() const { return {left(), top_pad, left() + header_h - 12, top_pad + header_h - 12}; }
 
     float weekTop() const { return top_pad + header_h + section_gap + label_h; }
@@ -170,7 +173,7 @@ struct Layout {
     }
     // What lies under a point of the screen.
     std::optional<Focus> hit(const State& state, float x, float y) const {
-        if (close().contains(x, y)) return Focus{Section::close, 0};
+        if (!desktop && close().contains(x, y)) return Focus{Section::close, 0}; // The desktop page has no Back: its sidebar leaves it.
         if (y < 82) return std::nullopt; // The bar: the page scrolls under it.
         const float py = y + state.scroll;
         for (const auto section : {Section::top, Section::recent, Section::completion, Section::platforms})

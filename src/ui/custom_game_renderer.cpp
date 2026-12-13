@@ -112,6 +112,7 @@ void Renderer::drawCustomGameEditor() {
             const std::wstring label = tab == Tab::general ? std::wstring(tr(L"Ogólne")) :
                                        tab == Tab::artwork ? std::wstring(tr(L"Grafika")) :
                                        tab == Tab::extras ? std::wstring(tr(L"Zapisy i Skróty")) :
+                                       tab == Tab::music ? std::wstring(tr(L"Muzyka")) :
                                        tab == Tab::mods ? std::wstring(tr(L"Mody")) :
                                        tab == Tab::scripts ? std::wstring(tr(L"Skrypty")) : std::wstring(tr(L"Uruchamianie"));
             textLine(label, r.left + 20, middle(r), r.right - r.left - 32,
@@ -131,7 +132,8 @@ void Renderer::drawCustomGameEditor() {
         tr(L"Tytuł"), tr(L"Plik"), tr(L"Opcje uruchamiania"), tr(L"Folder roboczy"),
         L"WINEDLLOVERRIDES", tr(L"Opcje Protona i Wine (jak w Steamie)"), tr(L"Platforma"),
         tr(L"Przed uruchomieniem gry (Launchme czeka, aż skończy)"), tr(L"Po uruchomieniu gry"), tr(L"Po wyjściu z gry"),
-        tr(L"Tytuł"), tr(L"Opis"), tr(L"Developer"), tr(L"Wydawca"), tr(L"Premiera"), tr(L"Gatunek"), tr(L"Czas gry")};
+        tr(L"Tytuł"), tr(L"Opis"), tr(L"Developer"), tr(L"Wydawca"), tr(L"Premiera"), tr(L"Gatunek"), tr(L"Czas gry"),
+        tr(L"Szukaj na YouTube")};
     for (int index = 0; index < field_count; ++index) {
         if (!ui.shows(index)) continue;
         card(layout.fieldRow(index));
@@ -175,6 +177,7 @@ void Renderer::drawCustomGameEditor() {
                 else if (index == meta_release_field) hint = L"RRRR-MM-DD";
                 else if (index == meta_playtime_field) hint = ui.meta_playtime_note.empty() ? tr(L"Np. 12,5 albo 12:30") : ui.meta_playtime_note.c_str();
                 else if (scriptField(index)) hint = scriptHint(index);
+                else if (index == music_query_field) hint = tr(L"Tytuł i „soundtrack” albo link z YouTube");
             }
             if (hint) textLine(hint, left, y, visible, body, gray(0.40f));
         } else {
@@ -186,7 +189,8 @@ void Renderer::drawCustomGameEditor() {
         if (editing && !ui.selected) line(left + caret - offset, input.top + 12, left + caret - offset, input.bottom - 12, accent, 2);
         if (layout.browses(index))
             button(layout.browse(index), index == wine_field ? std::wstring(L"Proton / Wine…") :
-                   scriptField(index) ? std::wstring(ui.testing ? tr(L"Testowanie…") : tr(L"Testuj")) : std::wstring(tr(L"Wybierz…")));
+                   scriptField(index) ? std::wstring(ui.testing ? tr(L"Testowanie…") : tr(L"Testuj")) :
+                   index == music_query_field ? std::wstring(ui.music_searching ? tr(L"Szukanie…") : tr(L"Szukaj")) : std::wstring(tr(L"Wybierz…")));
     }
 
     for (int index = 0; index < ui.optionCount(); ++index) {
@@ -278,6 +282,60 @@ void Renderer::drawCustomGameEditor() {
         button(layout.artAction(0), tr(L"Kadruj okładkę"));
         button(layout.artAction(1), tr(L"Kadruj tło"));
         button(layout.artAction(2), tr(L"Pobierz grafiki ponownie"));
+    }
+
+    if (layout.music) {
+        // Muzyka: the game's track (Odsłuchaj, Bez muzyki), then a card per YouTube result (its row listens, Użyj picks).
+        const auto current = layout.musicCurrentRow();
+        card(current);
+        float right = current.right - 24;
+        if (layout.music_forget) {
+            const auto forget = layout.musicForget();
+            button(forget, ui.music_silenced ? tr(L"Automatycznie") : ui.music_confirm_forget ? tr(L"Potwierdź") : tr(L"Bez muzyki"), true,
+                   !ui.music_silenced);
+            right = forget.left - 16;
+        }
+        if (layout.music_has) {
+            const auto play = layout.musicPlay();
+            button(play, ui.music_loading == "@current" ? tr(L"Wczytywanie…") : ui.music_playing == "@current" ? tr(L"Zatrzymaj") : tr(L"Odsłuchaj"));
+            right = play.left - 16;
+        }
+        textGroup(ui.music_title, ui.music_origin, current.left + 24, middle(current), right - current.left - 24, title_font,
+                  gray(ui.music_has ? 0.96f : 0.70f), body, ui.music_picked.empty() ? gray(0.55f) : uiAccent(0.95f), 1);
+        for (int row = 0; row < layout.music_count; ++row) {
+            const auto& item = ui.music_rows[static_cast<size_t>(row)];
+            const auto r = layout.musicRow(row);
+            card(r);
+            const bool playing = ui.music_playing == item.id, loading = ui.music_loading == item.id || ui.music_loading == "@use:" + item.id;
+            const bool picked = !ui.music_picked.empty() && ui.music_picked == item.id;
+            const auto use = layout.musicUse(row);
+            button(use, picked ? tr(L"Wybrana") : ui.music_loading == "@use:" + item.id ? tr(L"Pobieranie…") : tr(L"Użyj"), !picked && ui.music_loading.empty());
+            // Its state before the title: ▶ playing, … fetched.
+            const float x = r.left + 24, y = middle(r);
+            const auto mark = playing ? accent : gray(0.55f);
+            if (playing) {
+                for (int bar = 0; bar < 3; ++bar) fill({x + bar * 7.0f, y - 8 + bar * 3.0f, x + bar * 7.0f + 4, y + 8}, mark, 1.5f);
+            } else if (loading) {
+                textLine(L"…", x, y, 24, title_font, mark);
+            } else {
+                brush(mark);
+                Microsoft::WRL::ComPtr<ID2D1PathGeometry> triangle;
+                if (SUCCEEDED(factory_->CreatePathGeometry(&triangle))) {
+                    Microsoft::WRL::ComPtr<ID2D1GeometrySink> sink;
+                    if (SUCCEEDED(triangle->Open(&sink))) {
+                        sink->BeginFigure(D2D1::Point2F(x + 2, y - 8), D2D1_FIGURE_BEGIN_FILLED);
+                        sink->AddLine(D2D1::Point2F(x + 16, y)); sink->AddLine(D2D1::Point2F(x + 2, y + 8));
+                        sink->EndFigure(D2D1_FIGURE_END_CLOSED); sink->Close();
+                        target_->FillGeometry(triangle.Get(), solid_.Get());
+                    }
+                }
+            }
+            textGroup(item.title, item.detail, x + 36, y, use.left - 20 - x - 36, title_font, gray(playing ? 0.98f : 0.90f), body, gray(0.55f), 1);
+        }
+        if (layout.music_count == 0 && !ui.music_searching && ui.note.empty() && ui.error.empty()) {
+            const auto first = layout.musicRow(0);
+            textLine(tr(L"Wyniki pojawią się tutaj: odsłuchaj je, zanim wybierzesz."), first.left + 24, middle(first), first.right - first.left - 48, body, gray(0.45f));
+        }
     }
 
     if (layout.extras) {
@@ -394,7 +452,7 @@ void Renderer::drawCustomGameEditor() {
     if (ring) {
         // Round by focused control kind (never by oscillating spring height) so the corner radius never flickers.
         const bool card_focus = !ui.dropdown.open && (
-            ui.focus == Item::option || ui.focus == Item::extra_row ||
+            ui.focus == Item::option || ui.focus == Item::extra_row || ui.focus == Item::music_row ||
             ui.focus == Item::nfc_suspend || custom_game_ui::artSlotItem(ui.focus));
         const bool text_focus = !ui.dropdown.open && ui.fieldEditable();
         const float h = ring->bottom - ring->top;

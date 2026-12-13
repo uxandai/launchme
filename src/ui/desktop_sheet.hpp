@@ -385,8 +385,14 @@ struct Layout : Sheet {
         if (top + h > height - 8) top = std::max(title_h + 4, anchor.top - 6 - h);
         return {left, top, left + w, top + h};
     }
-    static int firstChoice(int count, int selected) {
-        return count <= dropdown_visible || selected < 0 ? 0 : std::clamp(selected - dropdown_visible / 2, 0, count - dropdown_visible);
+    // `first`: the list's own first shown choice (State::choice_first), kept while `selected` is in view;
+    // -1 centres the list on `selected`.
+    static int firstChoice(int count, int selected, int first = -1) {
+        if (count <= dropdown_visible) return 0;
+        const int last = count - dropdown_visible;
+        if (first < 0) return selected < 0 ? 0 : std::clamp(selected - dropdown_visible / 2, 0, last);
+        if (selected >= 0) first = std::clamp(first, selected - dropdown_visible + 1, selected);
+        return std::clamp(first, 0, last);
     }
     Rect dropdownItem(Rect list, int slot) const {
         const float y = list.top + 5 + static_cast<float>(slot) * dropdown_row;

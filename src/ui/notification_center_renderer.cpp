@@ -14,18 +14,25 @@ void Renderer::drawNotificationCenter() {
     const float progress = smoothFade(context_->notifications_progress);
     if (progress < 0.004f) return;
 
-    const auto layout = notifications_ui::Layout::of(viewport_.width, viewport_.height, state.items.size(), progress);
+    // The desktop window's library or page: below its top bar (Launcher::notificationsLayout).
+    const bool docked = desktop_style_ && (context_->desktop || context_->desktop_sheet);
+    const float top = docked ? desktop_ui::title_h * desktopViewport().scale / viewport_.scale : 0.0f;
+    const auto layout = notifications_ui::Layout::of(viewport_.width, viewport_.height, state.items.size(), progress, top, docked);
     const float width = layout.panel.right - layout.panel.left;
     const float x = layout.panel.left;
     const float height = viewport_.height;
 
     if (desktop_style_) {
         brush(D2D1::ColorF(0.01f, 0.012f, 0.016f, 0.14f * progress));
-        target_->FillRectangle(D2D1::RectF(0, 0, viewport_.width, height), solid_.Get());
-        brush(desktop_theme::current().menu);
-        target_->FillRectangle(D2D1::RectF(x, 0, viewport_.width, height), solid_.Get());
+        target_->FillRectangle(D2D1::RectF(0, top, viewport_.width, height), solid_.Get());
+        const auto pane = D2D1::RectF(x, top, viewport_.width, height);
+        if (desktopSeamless()) desktopGlassPanel({pane.left, pane.top, pane.right + 2, pane.bottom + 2}, 0, desktop_theme::current().menu, 22.0f, 0.8f, progress);
+        else {
+            brush(desktop_theme::current().menu);
+            target_->FillRectangle(pane, solid_.Get());
+        }
         brush(D2D1::ColorF(1, 1, 1, 0.08f));
-        target_->FillRectangle(D2D1::RectF(x, 0, x + 1, height), solid_.Get());
+        target_->FillRectangle(D2D1::RectF(x, top, x + 1, height), solid_.Get());
     } else if (const bool frosted = frostPane(D2D1::RectF(x, 0, viewport_.width, height), progress); friends_backdrop_) {
         const float edge = viewport_.width - width;
         friends_backdrop_->SetStartPoint(D2D1::Point2F(edge - viewport_.width * drawer_style_.fade_fraction, 0));
@@ -40,13 +47,14 @@ void Renderer::drawNotificationCenter() {
     // Header title (full width beside only the compact close button).
     const float pad = 24.0f;
     const bool desktop = context_->desktop_window;
-    auto* heading_font = desktop && desktop_heading_font_ ? desktop_heading_font_.Get() : category_font_.Get();
-    auto* title_font = desktop && desktop_strong_font_ ? desktop_strong_font_.Get() : toast_font_.Get();
-    auto* sub_font = desktop && desktop_small_font_ ? desktop_small_font_.Get() : toast_sub_font_.Get();
+    // Read from the couch (Tryb TV) or on the window's compact canvas (0.86): bigger than the toasts' own.
+    auto* heading_font = desktop && desktop_heading_font_ ? desktop_heading_font_.Get() : sidebar_font_ ? sidebar_font_.Get() : category_font_.Get();
+    auto* title_font = desktop ? toast_font_.Get() : friend_name_font_.Get();
+    auto* sub_font = desktop ? desktop_body_font_.Get() : settings_body_font_.Get();
     if (!title_font) title_font = settings_body_font_.Get();
     if (!sub_font) sub_font = settings_body_font_.Get();
 
-    textLine(tr(L"Centrum powiadomień"), layout.panel.left + pad, layout.panel.top + 39.0f,
+    textLine(tr(L"Centrum powiadomień"), layout.panel.left + pad, layout.close_button.top + 17.0f,
              std::max(80.0f, layout.close_button.left - layout.panel.left - pad - 14.0f),
              heading_font, color(0.96f, 0.97f, 0.99f));
 
@@ -126,21 +134,22 @@ void Renderer::drawNotificationCenter() {
         target_->FillEllipse(D2D1::Ellipse(D2D1::Point2F(r.left + 20.0f, (r.top + r.bottom) * 0.5f), 5.0f, 5.0f), solid_.Get());
 
         const float text_x = r.left + 34.0f;
-        const float time_w = 82.0f;
+        const float time_w = desktop ? 82.0f : 104.0f;
+        const float line1 = r.top + layout.row_height * 0.34f, line2 = r.top + layout.row_height * 0.68f;
         const float text_w = std::max(40.0f, r.right - text_x - time_w - 14.0f);
         if (!item.time_text.empty()) {
-            textLine(item.time_text, r.right - time_w - 14.0f, r.top + 25.0f, time_w,
+            textLine(item.time_text, r.right - time_w - 14.0f, line1, time_w,
                      sub_font, color(0.70f, 0.74f, 0.80f, 0.72f), DWRITE_TEXT_ALIGNMENT_TRAILING);
         }
         if (item.muted_by_dnd) {
-            textLine(tr(L"Wyciszone"), r.right - time_w - 14.0f, r.top + 50.0f, time_w,
+            textLine(tr(L"Wyciszone"), r.right - time_w - 14.0f, line2, time_w,
                      sub_font, uiAccent(0.82f), DWRITE_TEXT_ALIGNMENT_TRAILING);
         }
 
-        const float title_y = item.subtitle.empty() ? (r.top + r.bottom) * 0.5f : r.top + 25.0f;
+        const float title_y = item.subtitle.empty() ? (r.top + r.bottom) * 0.5f : line1;
         textLine(item.title, text_x, title_y, text_w, title_font, color(0.95f, 0.96f, 0.98f));
         if (!item.subtitle.empty()) {
-            textLine(item.subtitle, text_x, r.top + 51.0f, text_w, sub_font, color(0.76f, 0.80f, 0.86f, 0.82f));
+            textLine(item.subtitle, text_x, line2, text_w, sub_font, color(0.76f, 0.80f, 0.86f, 0.82f));
         }
     }
     target_->PopAxisAlignedClip();

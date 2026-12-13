@@ -204,6 +204,7 @@ set(LAUNCHME_LINUX_IMAGE_SOURCES
     src/artwork/steamgriddb.cpp
     src/artwork/text_crop.cpp
     src/library/custom_games.cpp
+    src/library/description_translation.cpp
     src/library/litedb_v7.cpp
     src/library/playnite_import.cpp
     src/net/companion_feed.cpp
@@ -369,6 +370,7 @@ if(BUILD_TESTING)
     launchme_executable(protondb_tests TEST protondb_and_steam_deck_ratings SOURCES tests/protondb_tests.cpp)
     launchme_executable(system_requirements_tests TEST system_requirements_and_hardware_ratings SOURCES tests/system_requirements_tests.cpp)
     launchme_executable(metadata_sources_tests TEST metadata_sources SOURCES tests/metadata_sources_tests.cpp)
+    launchme_executable(description_translation_tests TEST description_translation SOURCES tests/description_translation_tests.cpp)
     launchme_executable(ludusavi_tests TEST ludusavi_save_backups SOURCES tests/ludusavi_tests.cpp src/library/ludusavi.cpp src/platform/helper_process.cpp)
     launchme_executable(controller_models_tests TEST controller_picture_classification SOURCES tests/controller_models_tests.cpp)
     launchme_executable(profile_data_tests TEST play_journal_achievement_history_and_playtime SOURCES tests/profile_data_tests.cpp)

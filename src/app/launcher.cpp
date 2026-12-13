@@ -273,6 +273,7 @@ bool Launcher::initialize(HWND hwnd) {
     renderer_.setTileShape(settings_.tile_shape);
     renderer_.setPanelBorders(settings_.panel_borders);
     renderer_.setGlass(settings_.glass);
+    renderer_.setHighQualityEffects(settings_.hq_effects);
     applyCrt();
     renderer_.setConsoleColors(settings_.console_colors);
     renderer_.setMetroLight(settings_.metro_light);
@@ -761,10 +762,8 @@ void Launcher::tick() {
         for (const auto& item : settings_rows_) {
             if (item.control != settings_ui::Control::toggle &&
                 item.control != settings_ui::Control::platform) continue;
-            const auto key = std::to_string(static_cast<int>(item.id)) + '|' + item.key + '|' + item.plugin_setting + '|' +
-                             std::to_string(static_cast<int>(item.source)) + '|' + std::to_string(item.choice);
             const float target = item.checked ? 1.0f : 0.0f;
-            const auto [it, inserted] = settings_toggles_.try_emplace(key, target);
+            const auto [it, inserted] = settings_toggles_.try_emplace(settingsToggleKey(item), target);
             if (!inserted) {
                 if (std::abs(it->second - target) > 0.004f) { it->second += (target - it->second) * ease(dt, 18.0f); needs_paint = true; }
                 else it->second = target;
@@ -1050,6 +1049,7 @@ void Launcher::tick() {
     if (screensaverActive()) needs_paint = true;
     tickVideo(needs_paint); // After the screensaver: it stops the video the moment it starts.
     tickGameMusic();        // Focused game's soundtrack when AppSettings::game_music is active.
+    if (runtime_started_ && watched && !screensaverActive()) prefetchDescriptionTranslations(); // Tłumacz opisy gier, ahead.
     tickWallpaper(needs_paint); // A video wallpaper's frames while it is seen (src/app/wallpaper.cpp).
     tickBootVideo(dt, needs_paint); // Startup video in Tryb TV (src/app/boot_video.cpp).
     tickEmulationIntro(now, dt, needs_paint); // Console startup intro on emulated game launch (src/app/emulation_intro.cpp).
@@ -1062,7 +1062,10 @@ void Launcher::tick() {
     }
     if (power_was_open_ && std::chrono::steady_clock::now() - power_opened_at_ < std::chrono::duration<float>(power_entrance_seconds + 0.05f)) needs_paint = true;
     tickDetailsMedia(dt, needs_paint);  // Szczegóły's screenshots and similar games (src/app/details_media.cpp).
-    if (renderer_.marqueeActive() && GetForegroundWindow() == hwnd_) needs_paint = true; // A long focused name glides (fadingLine).
+    // Endless decorative motion alone (below) draws at most 60 times a second: on a 144 or 240 Hz
+    // screen a gliding name or a pulsing frame does not need every refresh.
+    bool decorative = false;
+    if (renderer_.marqueeActive() && GetForegroundWindow() == hwnd_) decorative = true; // A long focused name glides (fadingLine).
     // Card rows (controllers, companions, the TV layouts): their focus frame glides, pulses or
     // carries its travelling light as a focused cover's does.
     if (GetForegroundWindow() == hwnd_ && !IsIconic(hwnd_) &&
@@ -1070,7 +1073,9 @@ void Launcher::tick() {
          (settingsOpen() && std::any_of(settings_rows_.begin(), settings_rows_.end(), [](const settings_ui::Row& row) {
               return row.control == settings_ui::Control::pads || row.control == settings_ui::Control::avatar || row.control == settings_ui::Control::layout;
           }))))
-        needs_paint = true;
+        decorative = true;
+    const bool decorative_only = decorative && !needs_paint;
+    needs_paint |= decorative;
     if (GetForegroundWindow() == hwnd_) watchEsde(); // Every 20 s: did ES-DE scrape meanwhile?
     if (profiler_.enabled()) profiler_.tick(std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - now).count(),
         std::chrono::duration<double, std::milli>(input_finished - input_started).count(),
@@ -1087,6 +1092,17 @@ void Launcher::tick() {
     if (needs_paint || paint_deferred_ || gameOverlayOpen() || profiler_.overlay() || emulationIntroVisible()) still_since_ = now;
     const auto still = std::min(now - still_since_, now - last_input_);
     frame_limit_ = (background_mode_ && !emulationIntroVisible()) ? 10 : still >= std::chrono::seconds(20) ? 30 : still >= std::chrono::seconds(3) ? 60 : 240;
+    // Only the decorative motion (and no input for a moment): 60 Hz. Input within the last
+    // half-second keeps the full rate, so a key press is answered within a refresh.
+    if (decorative_only && !paint_deferred_ && now - last_input_ >= std::chrono::milliseconds(500)) frame_limit_ = std::min(frame_limit_, 60);
+    if (profiler_.enabled()) {
+        using State = FrameProfiler::State;
+        unsigned bits = (screensaverActive() ? State::screensaver : 0u) | (anyActiveSession() ? State::game_session : 0u) |
+                        (audio_.gameMusicActive() ? State::game_music : 0u) | (video_player_.active() ? State::video : 0u) |
+                        (background_mode_ ? State::background : 0u) | (wallpaper_player_.active() ? State::wallpaper : 0u);
+        bits |= static_cast<unsigned>(std::min<size_t>(work_.owned(), 255)) << 8;
+        profiler_.state(bits, screensaverActive() ? 30 : frame_limit_);
+    }
 }
 
 // Library scan/poller and artwork downloaders: src/app/library_worker.cpp.

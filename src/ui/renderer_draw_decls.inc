@@ -229,7 +229,8 @@ private:
     void drawFriendsList(float x);
     void drawFriendChat(float x, float width = 440.0f); // A friend's conversation (friend_chat_view.hpp): the drawer's width or the page's.
     void drawFriendsPage(float progress);
-    void pageBack(D2D1_RECT_F back, float focus, bool hovered); // Profil's Back, also the Znajomi page's. // The desktop window's Znajomi page in the library's place.
+    void pageBack(D2D1_RECT_F back, float focus, bool hovered);
+    void pageTitle(const std::wstring& title, D2D1_RECT_F back, float width); // Beside pageBack: as Szczegóły's title in the desktop window. // Profil's Back, also the Znajomi page's. // The desktop window's Znajomi page in the library's place.
     // Drawer dashboard (src/ui/dashboard_renderer.cpp): clock header and tiles.
     void drawDashboard(float x);
     // focus_frame: draw the focused tile's own highlight (false while the gliding frame is drawn).
@@ -262,6 +263,7 @@ private:
     void drawStoreTile(const plugin_ui::Row& row, size_t index, D2D1_RECT_F picture, bool focused, bool hovered, IDWriteTextFormat* word_font,
                        IDWriteTextFormat* title_font, IDWriteTextFormat* note_font, float caption, bool draw_ring = true);
     void drawDownloads(); // Pobierania (src/ui/downloads_renderer.cpp).
+    void downloadCardSurface(D2D1_RECT_F card, float radius, bool tv);
     void drawDownloadSpeedCard(D2D1_RECT_F card, const downloads_ui::Telemetry& telemetry, bool moving, bool tv);
     void drawDownloadStorageCard(D2D1_RECT_F card, const downloads_ui::State& state, bool tv);
     void drawDownloadProgressBar(float left, float right, float cy, float height, std::optional<float> fraction, bool moving, int row_index, float alpha = 1.0f);
@@ -364,7 +366,7 @@ private:
     void drawNotificationCenter();
     void drawStorageCover(int slot, D2D1_RECT_F box, float radius);
     void drawStorageIconBadge(int kind, D2D1_RECT_F box, float radius);
-    void drawProfilePage();
+    void drawProfilePage(bool docked = false);
     void drawAurelia();        // src/ui/aurelia_renderer.cpp: Tryb TV's dialog, or the desktop one below.
     void drawDesktopAurelia();
     // The cloud saves icon (Szczegoly, after the dots): a cloud, and a badge for synced or a problem.
@@ -615,6 +617,21 @@ private:
     void drawBackArrow(D2D1_RECT_F r, D2D1_COLOR_F ink, float size = 6.5f);
     // Soft multi-pass elevation shadow beneath TV modal panels.
     void tvModalShadow(D2D1_RECT_F r, float radius, float alpha = 1.0f);
+    // Efekty wysokiej jakości (effects_renderer.cpp). drawSoftShadow: a real Gaussian shadow of the rounded
+    // rectangle `r` grown by `spread`, blurred by `sigma` DIPs and lowered by `drop`, at `alpha` black; false
+    // without the setting (or where it cannot be made): the caller draws its own layers. drawBlurredStroke:
+    // `shape`'s outline `width` wide in `ink`, blurred by `sigma`, at `opacity`; false likewise.
+    bool drawSoftShadow(D2D1_RECT_F r, float radius, float sigma, float drop, float alpha, float spread = 0);
+    // inner_sigma/inner_opacity: a second, tighter glow from the same outline.
+    bool drawBlurredStroke(ID2D1Geometry* shape, D2D1_COLOR_F ink, float width, float sigma, float opacity,
+                           float inner_sigma = 0, float inner_opacity = 0);
+    // The rim of a glass panel lit from above: brightest along the top (most at its left third and down the
+    // left side), fading down the sides, with a faint catch-light along the bottom edge (glass_renderer.cpp).
+    void glassRim(ID2D1Geometry* shape, float strength, D2D1_COLOR_F light = D2D1::ColorF(1, 1, 1, 1));
+    // Gradient stops kept for reuse (each collection is a texture on the GPU): the glass panels ask for the
+    // same few every frame, their fade carried by the brush's opacity instead (glass_renderer.cpp).
+    // At most 4 stops; null where it cannot be made. Gone with the target.
+    ID2D1GradientStopCollection* gradientStops(const D2D1_GRADIENT_STOP* stops, UINT32 count);
     // True when dark text contrasts better than light text over `c` (WCAG relative luminance).
     static bool darkInkOnColor(D2D1_COLOR_F c);
     // The glass of an unfocused button. hovered: a lighter tint under the pointer.

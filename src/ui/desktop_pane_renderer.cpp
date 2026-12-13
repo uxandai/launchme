@@ -32,12 +32,14 @@ void Renderer::drawDesktopBulk(const Layout& layout, const View& view) {
 
 void Renderer::drawDesktopPane(const Layout& layout, const View& view) {
     const auto p = layout.pane();
-    brush(side_bg);
-    target_->FillRectangle(box(p), solid_.Get());
-    desktopCornerGlow(p, 0, 0.90f);
-    const auto& border = desktop_theme::current().border;
-    brush(rgb(border.r, border.g, border.b, 0.09f));
-    target_->FillRectangle(D2D1::RectF(p.left, p.top, p.left + 1, p.bottom), solid_.Get());
+    if (!desktopSeamless()) { // Szkło: the window's own background and light show through (desktopWindowGlow).
+        brush(side_bg);
+        target_->FillRectangle(box(p), solid_.Get());
+        desktopCornerGlow(p, 0, 0.90f);
+        const auto& border = desktop_theme::current().border;
+        brush(rgb(border.r, border.g, border.b, 0.09f));
+        target_->FillRectangle(D2D1::RectF(p.left, p.top, p.left + 1, p.bottom), solid_.Get());
+    }
     // Its edge under the pointer or dragged: the accent, as wide as the grip.
     if (view.hover.target == Target::pane_resize || view.pressed.target == Target::pane_resize) {
         brush(uiAccent(view.pressed.target == Target::pane_resize ? 0.95f : 0.6f));
@@ -63,6 +65,12 @@ void Renderer::drawDesktopPane(const Layout& layout, const View& view) {
     // The picture: the game's background (cross-faded on a new selection), else its blurred cover.
     const auto banner = box(layout.banner(s));
     ID2D1Bitmap* hero = selected_ < heroes_.size() ? heroes_[selected_].bitmap.Get() : nullptr;
+    // Opening (after no game, or a hidden pane): no cross-fade from the picture of a game shown long ago.
+    if (std::exchange(desktop_pane_frame_, frame_seq_) + 1 != frame_seq_) {
+        desktop_hero_previous_.Reset();
+        desktop_hero_ = hero;
+        desktop_hero_changed_ = std::chrono::steady_clock::now() - std::chrono::seconds(1);
+    }
     if (hero != desktop_hero_.Get()) {
         desktop_hero_previous_ = desktop_hero_;
         desktop_hero_ = hero;
@@ -78,8 +86,9 @@ void Renderer::drawDesktopPane(const Layout& layout, const View& view) {
     {
         ComPtr<ID2D1GradientStopCollection> stops;
         ComPtr<ID2D1LinearGradientBrush> shade;
-        const D2D1_GRADIENT_STOP shade_stops[] = {{0, rgb(side_bg.r, side_bg.g, side_bg.b, 0.15f)}, {0.45f, rgb(side_bg.r, side_bg.g, side_bg.b, 0.05f)},
-                                                  {1, side_bg}};
+        const auto& under = desktopSeamless() ? app_bg : side_bg; // The picture fades into what is around it.
+        const D2D1_GRADIENT_STOP shade_stops[] = {{0, rgb(under.r, under.g, under.b, 0.15f)}, {0.45f, rgb(under.r, under.g, under.b, 0.05f)},
+                                                  {1, under}};
         if (SUCCEEDED(target_->CreateGradientStopCollection(shade_stops, 3, stops.GetAddressOf())) &&
             SUCCEEDED(target_->CreateLinearGradientBrush(D2D1::LinearGradientBrushProperties(D2D1::Point2F(0, banner.top), D2D1::Point2F(0, banner.bottom)),
                                                         stops.Get(), shade.GetAddressOf())))
@@ -159,7 +168,9 @@ void Renderer::drawDesktopPane(const Layout& layout, const View& view) {
     }
     // Numbers.
     const auto stats = layout.paneStats(s);
-    desktopCard(stats, 10, 0.0f, 0.85f);
+    // The same material as the quick actions under it (one family of controls, one colour).
+    desktopFill(stats, 10, gray(1, 0.038f));
+    desktopSpecularRim(stats, 10, 0.50f);
     const float column = (stats.right - stats.left) / 3;
     const auto stat = [&](int i, const wchar_t* label, const std::wstring& value, float share, bool link = false) {
         const float cx = stats.left + column * static_cast<float>(i) + 14;
@@ -196,23 +207,30 @@ void Renderer::drawDesktopPane(const Layout& layout, const View& view) {
         textLine(quick_labels[i], r.left + 4, r.top + 40, r.right - r.left - 8, desktop_small_font_.Get(), ink, DWRITE_TEXT_ALIGNMENT_CENTER);
         if (view.keyboard && view.zone == 2 && view.pane_focus == 3 + i) desktopFocusRing(r, 9);
     }
-    // Collections, as chips that open them; "+" adds the game to one.
+    // The sections under the actions, each under its heading and apart from the next (Kolekcje, Zapisy, Wydajność,
+    // Opis, Informacje); Opis and Informacje fold under their headings (remembered for every game).
     float y = layout.paneContentTop(s);
-    if (!context_->aurelia_cloud.empty()) {
-        // Cloud saves (a game Aurelia manages): the state, and a click opens its page.
-        const float w = std::min(width, textAdvance(context_->aurelia_cloud, desktop_small_font_.Get()) + 44);
-        const Rect chip{left - 6, y - 13, left - 6 + w, y + 13};
-        const float hover = smoothHover(0xD400, view.hover.target == Target::pane_cloud);
-        if (hover > 0.005f) desktopFill(chip, 7, gray(1, (view.pressed.target == Target::pane_cloud ? 0.04f : 0.07f) * hover));
-        desktopGlyph(0xE753, chip.left + 16, y, 14, gray(0.78f + 0.20f * hover)); // Segoe MDL2 "Cloud".
-        textLine(context_->aurelia_cloud, chip.left + 32, y, w - 38, desktop_small_font_.Get(), gray(0.78f + 0.20f * hover));
-        desktop_cloud_ = chip;
-        y += 30;
-    }
-    textLine(upper(tr(L"Kolekcje")), left, y, width, desktop_label_font_.Get(), palette::muted());
-    y += 16;
+    constexpr float section_gap = 30, heading_gap = 18;
+    const auto heading = [&](const wchar_t* label) {
+        textLine(upper(tr(label)), left, y, width, desktop_label_font_.Get(), palette::muted());
+        y += heading_gap;
+    };
+    // A folding heading: the whole line answers the pointer; the chevron turns as it folds.
+    const auto fold = [&](const wchar_t* label, int index, bool folded) {
+        const Rect line{left - 8, y - 13, left + width + 8, y + 13};
+        const float hover = smoothHover(0xD420u + static_cast<uint64_t>(index), view.hover == Hit{Target::pane_section, index});
+        if (hover > 0.005f) desktopFill(line, 8, gray(1, (view.pressed == Hit{Target::pane_section, index} ? 0.04f : 0.06f) * hover));
+        textLine(upper(tr(label)), left, y, width - 24, desktop_label_font_.Get(), hover > 0.5f ? gray(0.86f) : palette::muted());
+        const float ax = left + width - 6, ink_level = 0.55f + 0.35f * hover;
+        if (folded) desktopGlyph(glyph::chevron_right, ax, y, 9, gray(ink_level));
+        else desktopGlyph(glyph::chevron_down, ax, y, 9, gray(ink_level));
+        desktop_sections_[static_cast<size_t>(index)] = line;
+        y += folded ? 26 : heading_gap;
+    };
+    heading(trKey(L"Kolekcje"));
     float cx = left;
     const float chip_h = 26;
+    y -= 4;
     for (int i = 0; i < static_cast<int>(pane.collections.size()); ++i) {
         const auto& name = pane.collections[static_cast<size_t>(i)].first;
         const float w = std::min(textAdvance(name, desktop_small_font_.Get()) + 22, width);
@@ -230,7 +248,7 @@ void Renderer::drawDesktopPane(const Layout& layout, const View& view) {
         const float w = textAdvance(label, desktop_small_font_.Get()) + 36;
         if (cx + w > left + width && cx > left) { cx = left; y += chip_h + 6; }
         const Rect chip{cx, y, cx + w, y + chip_h};
-        const float hover = smoothHover(0xD401, view.hover.target == Target::pane_chip_add);
+        const float hover = smoothHover(0xD40A, view.hover.target == Target::pane_chip_add); // Its own: 0xD401 is the save backup line below.
         if (hover > 0.005f) desktopFill(chip, chip_h * 0.5f, uiAccent(0.16f * hover));
         const auto accent = uiAccent();
         desktopStroke(chip, chip_h * 0.5f, rgb(std::lerp(1.0f, accent.r, hover), std::lerp(1.0f, accent.g, hover), std::lerp(1.0f, accent.b, hover), std::lerp(0.16f, 0.8f, hover)));
@@ -238,9 +256,10 @@ void Renderer::drawDesktopPane(const Layout& layout, const View& view) {
                      rgb(std::lerp(0.8f, accent.r, hover), std::lerp(0.8f, accent.g, hover), std::lerp(0.8f, accent.b, hover), 1.0f));
         textLine(label, chip.left + 25, (chip.top + chip.bottom) * 0.5f, w - 30, desktop_small_font_.Get(), gray(0.85f + 0.13f * hover));
         desktop_chip_add_ = chip;
-        y += chip_h + 22;
+        y += chip_h;
     }
-    if (!pane.mod_badges.empty()) { // The game's mods and runtime badges (Aurelia, HDR, NFC…).
+    if (!pane.mod_badges.empty()) { // The game's mods and runtime badges (Aurelia, HDR, NFC…), with the collections.
+        y += 12;
         float bx = left;
         for (const auto& badge : pane.mod_badges) { // A line each when narrow.
             const float w = std::ceil(textAdvance(badge, desktop_small_font_.Get())) + 24.0f + (badge == L"Aurelia" ? 10.0f : 0.0f);
@@ -248,81 +267,97 @@ void Renderer::drawDesktopPane(const Layout& layout, const View& view) {
             drawModBadges({badge}, bx, y + 12, left + width + 2.0f, desktop_small_font_.Get(), 24);
             bx += w + 8;
         }
-        y += 34;
+        y += 24;
     }
-    // The rating link, the description and the facts.
-    if (!pane.rating.empty()) {
-        const auto label = pane.rating + L"  \u2197";
-        const float w = std::min(textAdvance(label, desktop_font_.Get()) + 4, width);
-        const float hover = smoothHover(0xD402, view.hover.target == Target::pane_rating);
-        textLine(label, left, y + 8, w, desktop_font_.Get(), uiAccent(0.85f + 0.15f * hover));
-        if (hover > 0.01f) { brush(uiAccent(0.6f * hover)); target_->FillRectangle(D2D1::RectF(left, y + 17, left + w, y + 18), solid_.Get()); }
-        desktop_rating_ = {left, y - 2, left + w, y + 20};
-        y += 34;
+    y += section_gap;
+    // Zapisy: where the game's saves are kept - Steam Cloud for the signed-in account, Aurelia's cloud state -
+    // and Ludusavi's backup, a click away.
+    const bool aurelia_cloud = !context_->aurelia_cloud.empty();
+    if (aurelia_cloud || !pane.steam_cloud.empty() || !pane.ludusavi.empty()) {
+        heading(trKey(L"Zapisy"));
+        const auto saveLine = [&](const std::wstring& label, wchar_t icon, Target target, uint32_t hover_id, Rect* record) {
+            const Rect chip{left - 8, y - 4, left + width + 8, y + 22};
+            const float mid = (chip.top + chip.bottom) * 0.5f;
+            const bool link = record != nullptr;
+            const float hover = link ? smoothHover(hover_id, view.hover.target == target) : 0.0f;
+            if (hover > 0.005f) desktopFill(chip, 8, gray(1, (view.pressed.target == target ? 0.04f : 0.07f) * hover));
+            desktopGlyph(icon, left + 8, mid, 14, gray(0.78f + 0.20f * hover));
+            textLine(label, left + 26, mid, width - 26 - (link ? 18 : 0), desktop_small_font_.Get(), gray(0.84f + 0.14f * hover));
+            if (link) { desktopGlyph(glyph::chevron_right, left + width - 6, mid, 9, gray(0.5f + 0.4f * hover)); *record = chip; }
+            y += 30;
+        };
+        if (!pane.steam_cloud.empty()) saveLine(pane.steam_cloud, glyph::cloud, Target::none, 0, nullptr);
+        if (aurelia_cloud) saveLine(context_->aurelia_cloud, glyph::cloud, Target::pane_cloud, 0xD400, &desktop_cloud_);
+        if (!pane.ludusavi.empty()) saveLine(pane.ludusavi, glyph::copy, Target::pane_backup, 0xD401, &desktop_backup_);
+        y += section_gap - 8;
     }
-    if (!pane.protondb.empty()) { // Linux: how it runs through Proton, and on the Steam Deck (a line each when narrow).
-        std::vector<std::wstring> lines{pane.protondb + L"  \u2197"};
-        if (const auto dot = pane.protondb.find(L" \u00B7 "); dot != std::wstring::npos && textAdvance(lines[0], desktop_font_.Get()) + 4 > width)
-            lines = {pane.protondb.substr(0, dot), pane.protondb.substr(dot + 3) + L"  \u2197"};
-        const float hover = smoothHover(0xD403, view.hover.target == Target::pane_protondb);
-        float widest = 0;
-        for (size_t i = 0; i < lines.size(); ++i) {
-            const float w = std::min(textAdvance(lines[i], desktop_font_.Get()) + 4, width);
-            const float line_y = y + 8 + static_cast<float>(i) * 22;
-            textLine(lines[i], left, line_y, w, desktop_font_.Get(), uiAccent(0.85f + 0.15f * hover));
-            if (hover > 0.01f) { brush(uiAccent(0.6f * hover)); target_->FillRectangle(D2D1::RectF(left, line_y + 9, left + w, line_y + 10), solid_.Get()); }
-            widest = std::max(widest, w);
-        }
-        desktop_protondb_ = {left, y - 2, left + widest, y + 20 + static_cast<float>(lines.size() - 1) * 22};
-        y += 34 + static_cast<float>(lines.size() - 1) * 22;
-    }
-    if (pane.hardware.shown) {
-        // Czy to u mnie zadziała: a line with the verdict's dot, unfolding into what each part of this PC has against the game's table.
-        const auto& hw = pane.hardware;
-        const auto ink = [](int level) { return level == 1 ? rgb(0.36f, 0.80f, 0.46f) : level == 2 ? rgb(0.96f, 0.76f, 0.25f) : level == 3 ? rgb(0.92f, 0.34f, 0.30f) : gray(0.52f); };
-        const float hover = smoothHover(0xD404, !hw.loading && view.hover.target == Target::pane_hardware);
-        const Rect chip{left - 6, y - 8, left + width + 6, y + 20};
-        const float mid = (chip.top + chip.bottom) * 0.5f;
-        desktopFill(chip, 9, gray(1, 0.045f + 0.045f * hover));
-        desktopStroke(chip, 9, gray(1, 0.08f + 0.05f * hover));
-        brush(ink(hw.level));
-        target_->FillEllipse(D2D1::Ellipse(D2D1::Point2F(chip.left + 17, mid), 5.0f, 5.0f), solid_.Get());
-        textLine(hw.summary, chip.left + 32, mid, chip.right - chip.left - 32 - 30, desktop_small_font_.Get(), hw.loading ? palette::muted() : gray(0.9f));
-        if (!hw.loading) {
-            const float arrow = chip.right - 17;
-            if (hw.open) { line(arrow - 5, mid + 2, arrow, mid - 3, gray(0.7f + 0.25f * hover), 1.6f); line(arrow, mid - 3, arrow + 5, mid + 2, gray(0.7f + 0.25f * hover), 1.6f); }
-            else desktopGlyph(glyph::chevron_down, arrow, mid, 9, gray(0.65f + 0.30f * hover));
-            desktop_hardware_ = chip;
-        }
-        y = chip.bottom + 14;
-        if (hw.open && !hw.loading) {
-            const float indent = 18, key_width = 66;
-            for (const auto& row : hw.rows) {
-                brush(ink(row.level));
-                target_->FillEllipse(D2D1::Ellipse(D2D1::Point2F(left + 5, y + 8), 3.5f, 3.5f), solid_.Get());
-                textLine(row.label, left + indent, y + 8, width - indent, desktop_small_font_.Get(), gray(0.95f));
-                y += 24;
-                const std::pair<const wchar_t*, const std::wstring*> cells[] = {{trKey(L"Masz"), &row.yours}, {trKey(L"Minimum"), &row.minimum}, {trKey(L"Zalecane"), &row.recommended}};
-                for (const auto& [label, value] : cells) {
-                    if (value->empty()) continue;
-                    textLine(tr(label), left + indent, y + 8, key_width, desktop_small_font_.Get(), palette::muted());
-                    const auto m = typeMetrics(desktop_small_font_.Get());
-                    const float h = paragraph(*value, left + indent + key_width, y + 8 - m.baseline + m.cap * 0.5f, width - indent - key_width, desktop_small_font_.Get(), gray(0.82f), 3);
-                    y += std::max(20.0f, h + 6);
-                }
-                y += 8;
+    // Wydajność: how it runs here (the hardware check) and, on Linux, through Proton.
+    if (pane.hardware.shown || !pane.protondb.empty()) {
+        heading(trKey(L"Wydajność"));
+        y += 4;
+        if (!pane.protondb.empty()) { // Linux: how it runs through Proton, and on the Steam Deck (a line each when narrow).
+            std::vector<std::wstring> lines{pane.protondb + L"  \u2197"};
+            if (const auto dot = pane.protondb.find(L" \u00B7 "); dot != std::wstring::npos && textAdvance(lines[0], desktop_font_.Get()) + 4 > width)
+                lines = {pane.protondb.substr(0, dot), pane.protondb.substr(dot + 3) + L"  \u2197"};
+            const float hover = smoothHover(0xD403, view.hover.target == Target::pane_protondb);
+            float widest = 0;
+            for (size_t i = 0; i < lines.size(); ++i) {
+                const float w = std::min(textAdvance(lines[i], desktop_font_.Get()) + 4, width);
+                const float line_y = y + static_cast<float>(i) * 22;
+                textLine(lines[i], left, line_y, w, desktop_font_.Get(), uiAccent(0.85f + 0.15f * hover));
+                if (hover > 0.01f) { brush(uiAccent(0.6f * hover)); target_->FillRectangle(D2D1::RectF(left, line_y + 9, left + w, line_y + 10), solid_.Get()); }
+                widest = std::max(widest, w);
             }
-            y += 6;
+            desktop_protondb_ = {left, y - 10, left + widest, y + 12 + static_cast<float>(lines.size() - 1) * 22};
+            y += 30 + static_cast<float>(lines.size() - 1) * 22;
         }
+        if (pane.hardware.shown) {
+            // Czy to u mnie zadziała: a line with the verdict's dot, unfolding into what each part of this PC has against the game's table.
+            const auto& hw = pane.hardware;
+            const auto ink = [](int level) { return level == 1 ? rgb(0.36f, 0.80f, 0.46f) : level == 2 ? rgb(0.96f, 0.76f, 0.25f) : level == 3 ? rgb(0.92f, 0.34f, 0.30f) : gray(0.52f); };
+            const float hover = smoothHover(0xD404, !hw.loading && view.hover.target == Target::pane_hardware);
+            const Rect chip{left, y - 12, left + width, y + 16}; // Aligned with the cards and buttons above.
+            const float mid = (chip.top + chip.bottom) * 0.5f;
+            desktopFill(chip, 9, gray(1, 0.038f + 0.045f * hover));
+            desktopSpecularRim(chip, 9, 0.50f + 0.40f * hover);
+            brush(ink(hw.level));
+            target_->FillEllipse(D2D1::Ellipse(D2D1::Point2F(chip.left + 17, mid), 5.0f, 5.0f), solid_.Get());
+            textLine(hw.summary, chip.left + 32, mid, chip.right - chip.left - 32 - 30, desktop_small_font_.Get(), hw.loading ? palette::muted() : gray(0.9f));
+            if (!hw.loading) {
+                const float arrow = chip.right - 17;
+                if (hw.open) { line(arrow - 5, mid + 2, arrow, mid - 3, gray(0.7f + 0.25f * hover), 1.6f); line(arrow, mid - 3, arrow + 5, mid + 2, gray(0.7f + 0.25f * hover), 1.6f); }
+                else desktopGlyph(glyph::chevron_down, arrow, mid, 9, gray(0.65f + 0.30f * hover));
+                desktop_hardware_ = chip;
+            }
+            y = chip.bottom + 12;
+            if (hw.open && !hw.loading) {
+                const float indent = 18, key_width = 66;
+                for (const auto& row : hw.rows) {
+                    brush(ink(row.level));
+                    target_->FillEllipse(D2D1::Ellipse(D2D1::Point2F(left + 5, y + 8), 3.5f, 3.5f), solid_.Get());
+                    textLine(row.label, left + indent, y + 8, width - indent, desktop_small_font_.Get(), gray(0.95f));
+                    y += 24;
+                    const std::pair<const wchar_t*, const std::wstring*> cells[] = {{trKey(L"Masz"), &row.yours}, {trKey(L"Minimum"), &row.minimum}, {trKey(L"Zalecane"), &row.recommended}};
+                    for (const auto& [label, value] : cells) {
+                        if (value->empty()) continue;
+                        textLine(tr(label), left + indent, y + 8, key_width, desktop_small_font_.Get(), palette::muted());
+                        const auto m = typeMetrics(desktop_small_font_.Get());
+                        const float h = paragraph(*value, left + indent + key_width, y + 8 - m.baseline + m.cap * 0.5f, width - indent - key_width, desktop_small_font_.Get(), gray(0.82f), 3);
+                        y += std::max(20.0f, h + 6);
+                    }
+                    y += 8;
+                }
+            }
+        }
+        y += section_gap - 12;
     }
-    textLine(upper(tr(L"Opis")), left, y, width, desktop_label_font_.Get(), palette::muted());
-    y += 14;
+    fold(trKey(L"Opis"), 0, pane.description_folded);
     const auto& details = pane.details;
-    if (!details.description.empty()) y += paragraph(details.description, left, y, width, desktop_font_.Get(), gray(0.80f), 60) + 18;
-    else {
-        if (pane.details_loading) drawSkeleton(D2D1::RectF(left, y, left + width, y + 66), 3, 22);
-        else textLine(tr(L"Opis gry nie jest dostępny."), left, y + 9, width, desktop_font_.Get(), palette::muted());
-        y += 36;
+    if (!pane.description_folded) {
+        if (!details.description.empty()) y += paragraph(details.description, left, y - 4, width, desktop_font_.Get(), gray(0.80f), 60);
+        else if (pane.details_loading) { drawSkeleton(D2D1::RectF(left, y - 4, left + width, y + 62), 3, 22); y += 62; }
+        else { textLine(tr(L"Opis gry nie jest dostępny."), left, y + 5, width, desktop_font_.Get(), palette::muted()); y += 20; }
+        y += section_gap;
     }
     std::vector<std::pair<const wchar_t*, const std::wstring*>> facts;
     const auto released = render_detail::releaseText(details.release_date);
@@ -331,10 +366,10 @@ void Renderer::drawDesktopPane(const Layout& layout, const View& view) {
         {trKey(L"Gatunek"), &details.genres}, {trKey(L"Gracze"), &details.players}};
     for (const auto& row : all_facts) if (!row.second->empty()) facts.push_back(row);
     if (!facts.empty()) {
-        textLine(upper(tr(L"Informacje")), left, y, width, desktop_label_font_.Get(), palette::muted());
-        y += 14;
+        fold(trKey(L"Informacje"), 1, pane.info_folded);
+        y -= 4;
         const float label_width = std::min(96.0f, width * 0.34f);
-        for (const auto& [label, value] : facts) {
+        if (!pane.info_folded) for (const auto& [label, value] : facts) {
             textLine(tr(label), left, y + 12, label_width, desktop_font_.Get(), palette::muted());
             // Developer and Wydawca: links to the studio's games (its section, or the search for it).
             const int studio = value == &details.developer ? 0 : value == &details.publisher ? 1 : -1;

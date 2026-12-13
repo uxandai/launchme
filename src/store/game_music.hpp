@@ -75,6 +75,37 @@ void trimCache(const std::filesystem::path& folder, uint64_t limit_bytes);
 // Adds a gentle fade-in / fade-out on short clips (< 45 s, e.g. iTunes previews) so looping is seamless.
 void shapeLoopEnvelope(AudioClip& clip);
 
+// Brings a track to one loudness (-18 dBFS RMS of its non-quiet parts, gain within ±12 dB) so soundtracks
+// match; peaks past the limit bend softly instead of clipping. Returns the gain applied, in dB.
+double normalizeLoudness(AudioClip& clip);
+
+// Właściwości gry → Muzyka: the game's own pick among YouTube's results or a pasted link.
+// A YouTube link (watch, youtu.be, shorts, embed, music.youtube.com) or a bare video id: its id.
+std::optional<std::string> youtubeId(std::wstring_view text);
+std::wstring youtubeUrl(std::string_view id);
+// What plays for a game, beside its audio file as <stem>.track: its source ("youtube", "itunes"), the
+// video's id, its title, and whether the player picked it (a pick downloads again when the cache lost it).
+struct Track {
+    std::string source, id;
+    std::wstring title;
+    bool picked = false;
+};
+std::optional<Track> readTrack(const std::filesystem::path& folder, std::string_view cache_key);
+bool writeTrack(const std::filesystem::path& folder, std::string_view cache_key, const Track& track);
+// yt-dlp's first `count` results for a query, or the one video of a link (`query` is then its URL).
+std::vector<YoutubeCandidate> searchYoutube(const std::filesystem::path& ytdlp, const std::filesystem::path& folder,
+                                            const std::wstring& query, int count, const RunProcess& run, const std::function<bool()>& cancel);
+// One video's audio into `target` (M4A, at most 15 MB): false when it could not be had.
+bool downloadYoutube(const std::filesystem::path& ytdlp, const std::filesystem::path& folder, std::string_view id,
+                     const std::filesystem::path& target, const RunProcess& run, const std::function<bool()>& cancel);
+// Listening before the pick: <music>/preview/<id>.m4a (emptied when Właściwości gry closes).
+std::filesystem::path previewFile(const std::filesystem::path& folder, std::string_view id);
+void clearPreviews(const std::filesystem::path& folder);
+// The pick becomes the game's track: `audio` copied over whatever it had, its .track written, its miss forgotten.
+bool pickTrack(const std::filesystem::path& folder, std::string_view cache_key, const std::filesystem::path& audio, const Track& track);
+// The game's own track and its .track go (the next focus looks one up again).
+void forgetTrack(const std::filesystem::path& folder, std::string_view cache_key);
+
 struct ResolveOptions {
     std::filesystem::path config_root;
     std::filesystem::path folder; // Empty: musicFolder(config_root).

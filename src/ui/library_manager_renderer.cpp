@@ -55,14 +55,11 @@ void Renderer::drawLibraryManager() {
             // The copy's store or, for a ROM, its console: the logo when there is one, else the name.
             const auto platform = versions::emulatedCopy(game) ? effectiveConsolePlatform(game) :
                                   hasDisplayPlatform(game) ? game.display_platform : sourceName(game.source);
-            const auto found = hasPlatformMark(platform) ? platform_badges_.find(platform) : platform_badges_.end();
-            if (found != platform_badges_.end()) {
-                const auto& badge = found->second; const auto size = badge.bitmap->GetPixelSize();
-                const auto source = badge.has_ink_bounds ? badge.ink_bounds : D2D1::RectF(0, 0, static_cast<float>(size.width), static_cast<float>(size.height));
-                const float scale = std::min((r.right - r.left - 48) / (source.right - source.left), 44.0f / (source.bottom - source.top));
-                const float w = (source.right - source.left) * scale, h = (source.bottom - source.top) * scale, x = (r.left + r.right - w) / 2;
-                const float y = ui.launch_version ? r.top + 20 : (r.top + r.bottom - h) / 2; // Alone on the card: its middle.
-                target_->DrawBitmap(badge.bitmap.Get(), D2D1::RectF(x, y, x + w, y + h), 1, D2D1_BITMAP_INTERPOLATION_MODE_LINEAR, &source);
+            // Its logo (DRM-free: the Windows mark), centred; else its name.
+            if (hasPlatformMark(platform)) {
+                const float max_w = r.right - r.left - 48, h = 44, w = platformMarkWidth(platform, h, max_w);
+                const float y = ui.launch_version ? r.top + 20 + h * 0.5f : (r.top + r.bottom) * 0.5f; // Alone on the card: its middle.
+                drawPlatformMark(platform, (r.left + r.right - w) * 0.5f, y, h, max_w, 1.0f, category_font_.Get());
             } else textLine(platform, r.left + 24, ui.launch_version ? r.top + 42 : (r.top + r.bottom) / 2, r.right - r.left - 48, category_font_.Get(), white,
                             DWRITE_TEXT_ALIGNMENT_CENTER);
             // Graj / Zainstaluj only when the pick starts the game; Zmień wersję only switches the tile.
@@ -101,6 +98,9 @@ void Renderer::drawLibraryManager() {
             textLine(row.subtitle, r.left + 16, r.top + 43, room, friend_status_font_.Get(), muted);
         }
     }
+    if (ui.page == library_manager_ui::Page::merge && ui.rows.empty())
+        textLine(ui.input.empty() ? tr(L"Brak gier o podobnym tytule: wpisz nazwę") : tr(L"Brak wyników"), p.left + 44, layout.listTop(ui) + 30,
+                 p.right - p.left - 88, settings_body_font_.Get(), muted);
     if (ui.page == library_manager_ui::Page::excluded && ui.rows.empty())
         textLine(ui.input.empty() ? tr(L"Brak wykluczonych gier") : tr(L"Brak wyników"), p.left + 44, layout.listTop(ui) + 30,
                  p.right - p.left - 88, settings_body_font_.Get(), muted);

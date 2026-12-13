@@ -137,15 +137,16 @@ void* Renderer::videoDevice() {
 #endif
 }
 
-void* Renderer::videoTexture(uint32_t width, uint32_t height) {
+void* Renderer::videoTexture(uint32_t width, uint32_t height, VideoSlot slot) {
 #ifdef _WIN32
     if (!swap_ || !target_ || !width || !height) return nullptr;
-    if (video_texture_) {
+    auto& surface = videoSurface(slot);
+    if (surface.texture) {
         D3D11_TEXTURE2D_DESC current{};
-        video_texture_->GetDesc(&current);
-        if (current.Width == width && current.Height == height) return video_texture_.Get();
+        surface.texture->GetDesc(&current);
+        if (current.Width == width && current.Height == height) return surface.texture.Get();
     }
-    video_texture_.Reset(); video_texture_bitmap_.Reset();
+    surface.reset();
     D3D11_TEXTURE2D_DESC description{};
     description.Width = width; description.Height = height;
     description.MipLevels = 1; description.ArraySize = 1;
@@ -154,29 +155,35 @@ void* Renderer::videoTexture(uint32_t width, uint32_t height) {
     description.Usage = D3D11_USAGE_DEFAULT;
     // Media Foundation's video processor draws into it; Direct2D samples it.
     description.BindFlags = D3D11_BIND_RENDER_TARGET | D3D11_BIND_SHADER_RESOURCE;
-    ComPtr<IDXGISurface> surface;
+    ComPtr<IDXGISurface> dxgi;
     ComPtr<ID2D1Bitmap1> bitmap;
     const auto properties = D2D1::BitmapProperties1(D2D1_BITMAP_OPTIONS_NONE, D2D1::PixelFormat(DXGI_FORMAT_B8G8R8A8_UNORM, D2D1_ALPHA_MODE_IGNORE), 96, 96);
-    if (FAILED(swap_.device3d()->CreateTexture2D(&description, nullptr, video_texture_.GetAddressOf())) ||
-        FAILED(video_texture_.As(&surface)) || FAILED(swap_.context()->CreateBitmapFromDxgiSurface(surface.Get(), &properties, bitmap.GetAddressOf()))) {
-        video_texture_.Reset();
+    if (FAILED(swap_.device3d()->CreateTexture2D(&description, nullptr, surface.texture.GetAddressOf())) ||
+        FAILED(surface.texture.As(&dxgi)) || FAILED(swap_.context()->CreateBitmapFromDxgiSurface(dxgi.Get(), &properties, bitmap.GetAddressOf()))) {
+        surface.reset();
         return nullptr;
     }
-    video_texture_bitmap_ = bitmap;
-    return video_texture_.Get();
+    surface.bitmap = bitmap;
+    return surface.texture.Get();
 #else
-    (void)width; (void)height;
+    (void)width; (void)height; (void)slot;
     return nullptr;
 #endif
 }
 
-void Renderer::showVideoTexture() {
+void Renderer::showVideoTexture(VideoSlot slot) {
 #ifdef _WIN32
-    if (!video_texture_bitmap_ || video_bitmap_ == video_texture_bitmap_) return;
+    const auto& surface = videoSurface(slot);
+    if (!surface.bitmap) return;
+    if (slot == VideoSlot::wallpaper) { wallpaper_video_ = surface.bitmap; return; }
+    if (slot == VideoSlot::boot) { boot_video_ = surface.bitmap; return; }
+    if (video_bitmap_ == surface.bitmap) return;
     const bool first = !video_bitmap_; // The video starts: its fade-in (a new size only swaps the picture).
-    video_bitmap_ = video_texture_bitmap_;
+    video_bitmap_ = surface.bitmap;
     video_blur_.Reset();
     if (first) video_started_ = std::chrono::steady_clock::now();
+#else
+    (void)slot;
 #endif
 }
 
@@ -289,11 +296,11 @@ bool Renderer::createTargetResources() {
             D2D1::Point2F(0, 0), D2D1::Point2F(0, 900)), stops.Get(), psfive_shade_.GetAddressOf());
     // Metro shortcut tiles, lighter at the top-left corner (drawMetroTile sets the points):
     // Biblioteka green, Platformy PC blue, Emulacja violet, Ustawienia slate, Glance amber,
-    // Towarzyszka rose.
+    // Towarzyszka a dark graphite (her picture is the colour).
     constexpr float metro_colors[6][2][3] = {
         {{0.24f, 0.66f, 0.27f}, {0.05f, 0.33f, 0.10f}}, {{0.25f, 0.53f, 0.88f}, {0.06f, 0.21f, 0.50f}},
         {{0.64f, 0.32f, 0.82f}, {0.28f, 0.09f, 0.44f}}, {{0.42f, 0.47f, 0.55f}, {0.15f, 0.18f, 0.23f}},
-        {{0.92f, 0.58f, 0.20f}, {0.52f, 0.22f, 0.05f}}, {{0.88f, 0.40f, 0.60f}, {0.40f, 0.10f, 0.28f}}};
+        {{0.92f, 0.58f, 0.20f}, {0.52f, 0.22f, 0.05f}}, {{0.17f, 0.17f, 0.18f}, {0.035f, 0.035f, 0.04f}}};
     for (size_t i = 0; i < metro_gradients_.size(); ++i) {
         const auto& [light, dark] = metro_colors[i];
         const D2D1_GRADIENT_STOP metro_stops[] = {{0.0f, color(light[0], light[1], light[2])},
@@ -428,8 +435,10 @@ void Renderer::discardTarget() {
     category_backdrop_.Reset(); friends_backdrop_.Reset(); backdrop_fade_.Reset(); grid_mask_.Reset();
     category_rail_mask_.Reset(); category_rail_layer_.Reset(); quick_fade_.Reset(); quick_ring_.Reset(); quick_layer_.Reset(); psfive_shade_.Reset();
     for (auto& bitmap : frost_bitmaps_) bitmap.Reset();
+    gradient_cache_.clear();
     frost_blur_.Reset(); frost_ready_ = false;
-    frost_foreground_.Reset(); frost_composite_.Reset();
+    frost_foreground_.Reset(); frost_composite_.Reset(); frost_saturation_.Reset();
+    soft_shadows_.clear(); glow_target_.Reset(); glow_ink_.Reset(); glow_blur_.Reset();
     orbit_blur_.Reset(); orbit_ink_.Reset(); orbit_target_.Reset();
     for (auto& gradient : metro_gradients_) gradient.Reset();
     squircle_strokes_.clear(); squircle_fill_.Reset(); realizer_.Reset();
@@ -439,7 +448,7 @@ void Renderer::discardTarget() {
     aura_.Reset(); status_shade_.Reset(); install_vignette_.Reset(); shade_.Reset(); solid_.Reset(); target_.Reset(); window_target_.Reset();
 #ifdef _WIN32
     // Last: everything made on the device went above; a new one comes with the next target.
-    video_texture_.Reset(); video_texture_bitmap_.Reset();
+    for (auto& surface : video_surfaces_) surface.reset();
     swap_.reset();
 #endif
 }

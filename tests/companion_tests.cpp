@@ -1,7 +1,7 @@
 // Companion: reply parsing, prompts and characters, connection resolution, offline lines, her
 // reactions to launcher events (queue, library watch, sessions), the roulette and the PNGtuber
-// rig, all without a network or this machine's environment. `--live` asks the real Foundry model
-// once (manual check, never in CTest).
+// rig, all without a network or this machine's environment. `--live` asks the real Gemini model
+// once with GEMINI_API_KEY (manual check, never in CTest).
 #include "companion_fixture.hpp"
 #include "../src/net/companion_affinity.hpp"
 #include "../src/net/companion_characters.hpp"
@@ -307,22 +307,52 @@ int units() {
     reply = parseResponse({200, {empty.begin(), empty.end()}});
     if (reply.ok || reply.error.find(L"SAFETY") == std::wstring::npos) return 142;
 
-    // ask(): endpoint, Bearer header, thinking off for Flash, one retry after a transient error.
+    // ask(): Google's endpoint and key header, 3.8 Flash at its lowest thinking level (it refuses a
+    // budget), one retry after a transient error.
     Connection connection;
-    connection.host = L"https://stack.example.palantirfoundry.test/"; connection.token = L"abcdefghijklmnopqrstuvwxyz.0123456789";
+    connection.token = L"abcdefghijklmnopqrstuvwxyz.0123456789";
     int calls = 0;
     std::wstring seen_url, seen_headers; std::string seen_body;
     reply = ask(connection, L"sys", {{true, L"hej"}}, [&](const std::wstring& url, const std::wstring& headers, const std::string& request) {
         ++calls; seen_url = url; seen_headers = headers; seen_body = request;
-        if (calls == 1) return HttpResponse{503, {}};
+        if (calls == 1) return HttpResponse{500, {}};
         return HttpResponse{200, {ok.begin(), ok.end()}};
     });
-    if (!reply.ok || calls != 2 || seen_url != L"https://stack.example.palantirfoundry.test/api/v2/llm/proxy/google/v1/models/ri.language-model-service..language-model.gemini-3-8-flash:generateContent" ||
-        seen_headers.find(L"Authorization: Bearer abcdefghijklmnopqrstuvwxyz.0123456789\r\n") != 0 || seen_body.find("\"thinkingBudget\":0") == std::string::npos ||
-        !json::parse(seen_body)) return 150;
+    if (!reply.ok || calls != 2 || seen_url != L"https://generativelanguage.googleapis.com/v1beta/models/gemini-3.8-flash:generateContent" ||
+        seen_headers.find(L"x-goog-api-key: abcdefghijklmnopqrstuvwxyz.0123456789\r\n") != 0 || seen_body.find("\"thinkingLevel\":\"low\"") == std::string::npos ||
+        seen_body.find("thinkingBudget") != std::string::npos || !json::parse(seen_body) ||
+        json::parse(seen_body)->get("generationConfig")->get("maxOutputTokens")->intOr() < 2048) return 150;
     connection.model = "gemini-3-1-pro"; calls = 1;
     ask(connection, L"sys", {{true, L"hej"}}, [&](const std::wstring&, const std::wstring&, const std::string& request) { seen_body = request; return HttpResponse{200, {ok.begin(), ok.end()}}; });
-    if (seen_body.find("thinkingBudget") != std::string::npos || !json::parse(seen_body) || json::parse(seen_body)->get("generationConfig")->get("maxOutputTokens")->intOr() < 2048) return 151;
+    if (seen_body.find("thinkingConfig") != std::string::npos || !json::parse(seen_body) || json::parse(seen_body)->get("generationConfig")->get("maxOutputTokens")->intOr() < 2048) return 151;
+    // Older Flash turns thinking off with a budget of 0; Gemini 4 thinks at its lowest level.
+    connection.model = "gemini-3-5-flash";
+    ask(connection, L"sys", {{true, L"hej"}}, [&](const std::wstring&, const std::wstring&, const std::string& request) { seen_body = request; return HttpResponse{200, {ok.begin(), ok.end()}}; });
+    if (seen_body.find("\"thinkingBudget\":0") == std::string::npos || seen_body.find("thinkingLevel") != std::string::npos) return 156;
+    connection.model = "gemini-4-hydrogen";
+    ask(connection, L"sys", {{true, L"hej"}}, [&](const std::wstring& url, const std::wstring&, const std::string& request) { seen_url = url; seen_body = request; return HttpResponse{200, {ok.begin(), ok.end()}}; });
+    if (seen_body.find("\"thinkingLevel\":\"low\"") == std::string::npos || seen_url.find(L"/models/gemini-4-hydrogen:generateContent") == std::wstring::npos ||
+        geminiThinking("gemini-3-7-flash") != Thinking::low || geminiThinking("gemini-3-1-flash-lite") != Thinking::off || modelLabel("gemini-4-hydrogen") != L"Gemini 4 Hydrogen") return 157;
+    // A model that refuses this way of limiting its thinking (400 naming it) is asked once more the other way.
+    const std::string thinking_refused = R"({"error":{"code":400,"message":"Thinking budget is not supported for this model; use thinking level."}})";
+    std::vector<std::string> bodies;
+    connection.model = "gemini-3-5-flash";
+    reply = ask(connection, L"sys", {{true, L"hej"}}, [&](const std::wstring&, const std::wstring&, const std::string& request) {
+        bodies.push_back(request);
+        return bodies.size() == 1 ? HttpResponse{400, {thinking_refused.begin(), thinking_refused.end()}} : HttpResponse{200, {ok.begin(), ok.end()}};
+    });
+    if (!reply.ok || bodies.size() != 2 || bodies[0].find("thinkingBudget") == std::string::npos || bodies[1].find("\"thinkingLevel\":\"low\"") == std::string::npos) return 158;
+    // Google's 503 (overloaded): the next Flash model, with its own way of thinking; never Gemini 4 or Pro.
+    std::vector<std::wstring> urls; bodies.clear();
+    connection.model = "gemini-3-8-flash";
+    reply = ask(connection, L"sys", {{true, L"hej"}}, [&](const std::wstring& url, const std::wstring&, const std::string& request) {
+        urls.push_back(url); bodies.push_back(request);
+        const bool busy = url.find(L"gemini-3.8-flash") != std::wstring::npos || url.find(L"gemini-3.7-flash") != std::wstring::npos;
+        return busy ? HttpResponse{503, {}} : HttpResponse{200, {ok.begin(), ok.end()}};
+    });
+    if (!reply.ok || urls.empty() || urls.back().find(L"gemini-3.5-flash") == std::wstring::npos ||
+        std::none_of(urls.begin(), urls.end(), [](const std::wstring& url) { return url.find(L"gemini-3.7-flash") != std::wstring::npos; }) ||
+        bodies.back().find("\"thinkingBudget\":0") == std::string::npos || bodies.back().find("thinkingLevel") != std::string::npos) return 159;
     calls = 0;
     reply = ask(Connection{}, L"sys", {{true, L"hej"}}, [&](const std::wstring&, const std::wstring&, const std::string&) { ++calls; return HttpResponse{}; });
     if (reply.ok || calls) return 152;
@@ -337,7 +367,7 @@ int units() {
     reply = parseResponse({200, {cut.begin(), cut.end()}});
     if (!reply.ok || !reply.truncated || reply.text != L"Dobry wieczór!" || !reply.games.empty()) return 154;
     const std::string stub = R"({"candidates":[{"content":{"role":"model","parts":[{"text":"[excited]Dobry wiecz"}]},"finishReason":"MAX_TOKENS"}],"usageMetadata":{"thoughtsTokenCount":190}})";
-    connection.model = "gemini-3-8-flash"; calls = 0;
+    connection.model = "gemini-3-5-flash"; calls = 0;
     std::vector<int> limits;
     reply = ask(connection, L"sys", {{true, L"hej"}}, [&](const std::wstring&, const std::wstring&, const std::string& request) {
         limits.push_back(json::parse(request)->get("generationConfig")->get("maxOutputTokens")->intOr());
@@ -345,34 +375,21 @@ int units() {
     }, 200);
     if (!reply.ok || calls != 2 || limits.size() != 2 || limits[0] != 200 + thought_room || limits[1] <= limits[0]) return 155;
 
-    // Resolution: Settings beat the environment, the environment beats opencode; opencode
-    // supplies the plugin's literal token and a Foundry provider's host.
+    // Resolution: Settings beat the environment; Gemini's key from GEMINI_API_KEY, then GOOGLE_API_KEY.
     std::map<std::wstring, std::wstring> env;
-    std::map<std::wstring, std::string> files;
     Probe probe;
     probe.environment = [&](const wchar_t* key) { const auto found = env.find(key); return found == env.end() ? std::wstring{} : found->second; };
-    probe.read_file = [&](const std::filesystem::path& file) -> std::optional<std::string> {
-        const auto found = files.find(file.lexically_normal().wstring());
-        if (found == files.end()) return std::nullopt;
-        return found->second;
-    };
-    probe.opencode_dir = L"C:\\fake\\opencode";
-    files[(probe.opencode_dir / L"plugins/connection.ts").lexically_normal().wstring()] =
-        "// FOUNDRY_TOKEN is your password\nconst FOUNDRY_HOST = \"https://x/\"\nconst FOUNDRY_TOKEN = \"plugin.token.value.0123456789abcdef\"\n";
-    files[(probe.opencode_dir / L"opencode.json").lexically_normal().wstring()] =
-        "{\n // comment\n \"provider\": {\"ollama\": {\"options\": {\"baseURL\": \"http://localhost:11434/v1\"}},\n"
-        " \"foundry-google\": {\"options\": {\"baseURL\": \"https://klima.example.palantirfoundry.co.uk/api/v2/llm/proxy/google/v1\", \"apiKey\": \"x\"},},\n}}";
-    auto resolved = resolve(L"", L"", "", probe);
-    if (!resolved.ready() || resolved.token != L"plugin.token.value.0123456789abcdef" || resolved.token_source != Source::opencode ||
-        resolved.host != L"https://klima.example.palantirfoundry.co.uk/" || resolved.host_source != Source::opencode || resolved.model != default_model) return 160;
-    env[L"FOUNDRY_TOKEN"] = L"environment.token.value.0123456789"; env[L"FOUNDRY_HOST"] = L"https://env.palantirfoundry.test/";
-    resolved = resolve(L"", L"", "gemini-3-7-flash", probe);
-    if (resolved.token_source != Source::environment || resolved.host != L"https://env.palantirfoundry.test/" || resolved.model != "gemini-3-7-flash") return 161;
-    resolved = resolve(L"typed.palantirfoundry.test/api/x", L"settings.token.value.0123456789", "", probe);
-    if (resolved.token_source != Source::settings || resolved.host != L"https://typed.palantirfoundry.test/" || resolved.host_source != Source::settings) return 162;
-    env.clear(); files.clear();
-    if (resolve(L"", L"", "", probe).ready()) return 163;
-    if (!normalizeHost(L"http://insecure.test").empty() || normalizeHost(L" host.test ") != L"https://host.test/") return 164;
+    auto resolved = resolve(Provider::gemini, L"", L"", "", probe);
+    if (resolved.ready() || resolved.model != default_model) return 160;
+    env[L"GOOGLE_API_KEY"] = L"google.key.value.0123456789abcdef";
+    resolved = resolve(Provider::gemini, L"", L"", "gemini-3-7-flash", probe);
+    if (!resolved.ready() || resolved.token_source != Source::environment || resolved.token != L"google.key.value.0123456789abcdef" || resolved.model != "gemini-3-7-flash") return 161;
+    env[L"GEMINI_API_KEY"] = L"gemini.key.value.0123456789abcdef";
+    resolved = resolve(Provider::gemini, L"", L"", "grok-4-7", probe);
+    if (resolved.token != L"gemini.key.value.0123456789abcdef" || resolved.model != default_model) return 162;
+    resolved = resolve(Provider::gemini, L"", L"settings.token.value.0123456789", "", probe);
+    if (resolved.token_source != Source::settings || resolved.label() != L"Gemini 3.8 Flash · Google") return 163;
+    if (providerFromKey("foundry") || providerFromKey("gemini") != Provider::gemini || providerKey(Provider::xai) != std::string_view("xai")) return 164;
 
     // Offline lines: tagged like model replies, suggestions only from the library.
     for (int character = 0; character < persona_count; ++character)
@@ -610,8 +627,10 @@ int units() {
     // DPAPI token storage in a private folder.
     const auto folder = std::filesystem::temp_directory_path() / (L"launchme-companion-" + std::to_wstring(GetCurrentProcessId()));
     std::filesystem::create_directories(folder);
-    if (hasStoredToken(folder) || !saveToken(folder, L"  stored.token.value.0123456789  ") || storedToken(folder) != L"stored.token.value.0123456789") return 180;
-    if (saveToken(folder, L"bad token with spaces") || !saveToken(folder, L"") || hasStoredToken(folder)) return 181;
+    constexpr auto gemini_key = Provider::gemini;
+    if (hasStoredToken(folder, gemini_key) || !saveToken(folder, L"  stored.token.value.0123456789  ", gemini_key) ||
+        storedToken(folder, gemini_key) != L"stored.token.value.0123456789" || hasStoredToken(folder, Provider::claude)) return 180;
+    if (saveToken(folder, L"bad token with spaces", gemini_key) || !saveToken(folder, L"", gemini_key) || hasStoredToken(folder, gemini_key)) return 181;
     std::error_code ec; std::filesystem::remove_all(folder, ec);
 
     // Rig: syllables hop and nod her head and open the mouth frame; silence settles; a new feeling
@@ -709,7 +728,7 @@ int toolsAndMemory() {
 
     // The loop: a call (with its thought signature), its answer, then her words.
     Connection connection;
-    connection.host = L"https://stack.example.palantirfoundry.test/"; connection.token = L"abcdefghijklmnopqrstuvwxyz.0123456789";
+    connection.token = L"abcdefghijklmnopqrstuvwxyz.0123456789";
     const std::string call = R"({"candidates":[{"content":{"role":"model","parts":[{"thoughtSignature":"SIG/abc+==","functionCall":{"id":"call_1","name":"szukaj_w_bibliotece","args":{"sortuj":"oldest","limit":1}}}]},"finishReason":"STOP"}]})";
     const std::string words = R"({"candidates":[{"content":{"role":"model","parts":[{"thoughtSignature":"SIG2","text":"[smug]Najstarsza? [[Half-Life]] z 1998!"}]},"finishReason":"STOP"}]})";
     std::vector<std::string> bodies;
@@ -837,7 +856,7 @@ int providers() {
     const auto respond = [](const std::string& body) { return HttpResponse{200, {body.begin(), body.end()}}; };
     struct Seen { std::wstring url, headers; std::string body; };
 
-    // Gemini with Google's key: its endpoint and header, the same body as Foundry's.
+    // Gemini with Google's key: its endpoint and header; 3.8 Flash at its lowest thinking level.
     std::vector<Seen> seen;
     const std::string words = R"({"candidates":[{"content":{"role":"model","parts":[{"text":"[smile]Hej!"}]},"finishReason":"STOP"}]})";
     auto reply = ask(gemini, L"sys", {{true, L"hej"}}, [&](const std::wstring& url, const std::wstring& headers, const std::string& body) {
@@ -846,7 +865,7 @@ int providers() {
     });
     if (!reply.ok || seen.size() != 1 || seen[0].url != L"https://generativelanguage.googleapis.com/v1beta/models/gemini-3.8-flash:generateContent" ||
         seen[0].headers.find(L"x-goog-api-key: AIzaGeminiKey0123456789abcdefghijklmno\r\n") != 0 || seen[0].headers.find(L"Authorization") != std::wstring::npos ||
-        seen[0].body.find("\"thinkingBudget\":0") == std::string::npos) return 511;
+        seen[0].body.find("\"thinkingLevel\":\"low\"") == std::string::npos) return 511;
 
     // Google's 503 ("high demand") stays on the newest model for a while: the next Flash answers, a Pro is never tried.
     seen.clear();
@@ -861,7 +880,7 @@ int providers() {
         seen.push_back({url, headers, body});
         return HttpResponse{503, {}};
     });
-    for (const auto& call : seen) if (call.url.find(L"pro") != std::wstring::npos) return 9871;
+    for (const auto& call : seen) if (call.url.find(L"pro") != std::wstring::npos || call.url.find(L"gemini-4") != std::wstring::npos) return 9871;
     if (reply.ok || reply.status != 503) return 9872;
 
     // Claude: the newest Opus of the list, a tool_use round, then words.
@@ -1110,8 +1129,8 @@ int hedging() {
     return 0;
 }
 
-// Manual: one real request with this machine's Foundry credentials (FOUNDRY_* or opencode).
-// The model of the manual runs: LAUNCHME_LIVE_MODEL (e.g. grok-4-7 for Grok through Foundry), else the default.
+// Manual: one real request with this machine's Gemini key (GEMINI_API_KEY or GOOGLE_API_KEY).
+// The model of the manual runs: LAUNCHME_LIVE_MODEL (e.g. gemini-4-hydrogen), else the default.
 std::string liveModel() {
     char value[128]{};
     const DWORD length = GetEnvironmentVariableA("LAUNCHME_LIVE_MODEL", value, sizeof(value));
@@ -1120,8 +1139,8 @@ std::string liveModel() {
 
 int live() {
     using namespace companion;
-    const auto connection = resolve(L"", L"", liveModel(), systemProbe());
-    if (!connection.ready()) { std::cerr << "No Foundry host/token found\n"; return 200; }
+    const auto connection = resolve(Provider::gemini, L"", L"", liveModel(), systemProbe());
+    if (!connection.ready()) { std::cerr << "No Gemini key found (GEMINI_API_KEY)\n"; return 200; }
     const auto library = digest(fixtureGames(), 9);
     const auto started = GetTickCount64();
     const auto reply = ask(connection, systemPrompt(Persona::tsundere, hana_look, library, false, 1'760'100'000, 3, 21),
@@ -1137,8 +1156,8 @@ int live() {
 // Hana alone answering in two short messages; prints the messages as the chat would show them.
 int liveDuo() {
     using namespace companion;
-    const auto connection = resolve(L"", L"", default_model, systemProbe());
-    if (!connection.ready()) { std::cerr << "No Foundry host/token found\n"; return 220; }
+    const auto connection = resolve(Provider::gemini, L"", L"", default_model, systemProbe());
+    if (!connection.ready()) { std::cerr << "No Gemini key found (GEMINI_API_KEY)\n"; return 220; }
     const auto library = digest(fixtureGames(), 9);
     const std::vector<Turn> opening{{true, kickoff(Kickoff::chat, false)}, {false, L"[smug]Znowu ty? W co dziś grasz, baka?"}, {true, L"Chyba w Elden Ring."}};
     for (int round = 0; round < 2; ++round) {
@@ -1164,8 +1183,8 @@ int liveDuo() {
 // default model, her tools declared, the Japanese voice line asked for, a guest, and other models.
 int liveLatency() {
     using namespace companion;
-    const auto connection = resolve(L"", L"", default_model, systemProbe());
-    if (!connection.ready()) { std::cerr << "No Foundry host/token found\n"; return 230; }
+    const auto connection = resolve(Provider::gemini, L"", L"", default_model, systemProbe());
+    if (!connection.ready()) { std::cerr << "No Gemini key found (GEMINI_API_KEY)\n"; return 230; }
     const auto library = digest(fixtureGames(), 9);
     const auto index = toolIndex();
     tools::Context context{false, 1'760'000'000, 7, {}};
@@ -1205,8 +1224,8 @@ int liveLatency() {
 // Manual: the real model with her tools on a small index ("Jaka jest moja najstarsza gra?").
 int liveTools() {
     using namespace companion;
-    const auto connection = resolve(L"", L"", liveModel(), systemProbe());
-    if (!connection.ready()) { std::cerr << "No Foundry host/token found\n"; return 210; }
+    const auto connection = resolve(Provider::gemini, L"", L"", liveModel(), systemProbe());
+    if (!connection.ready()) { std::cerr << "No Gemini key found (GEMINI_API_KEY)\n"; return 210; }
     const auto index = toolIndex();
     tools::Context context{false, 1'760'000'000, 7, {}};
     Tools set;
@@ -1478,7 +1497,7 @@ int intelligence() {
         parts[1].get("thoughtSignature")->stringOr() != "S2" || candidate.get("finishReason")->stringOr() != "STOP" || !joined->get("usageMetadata")) return 1265;
     // ask() with a stream: her words as they come, the reply as usual, the plain transport unused.
     Connection connection;
-    connection.host = L"https://stack.example.palantirfoundry.test/"; connection.token = L"abcdefghijklmnopqrstuvwxyz.0123456789";
+    connection.token = L"abcdefghijklmnopqrstuvwxyz.0123456789";
     std::wstring heard, stream_url;
     Stream stream;
     stream.transport = [&](const std::wstring& url, const std::wstring&, const std::string&, const Stream::Piece& piece) {

@@ -6,7 +6,8 @@ namespace library_manager_ui {
 // rules: a dynamic collection's or Zaawansowany filtr's rules (each a row, Dodaj regułę, …); rule: one
 // rule being made or changed (its value in the text field, Pole, Warunek, suggestions, Gotowe);
 // rule_field: the list of fields to choose from.
-enum class Page { collections, collection, games, membership, name, versions, excluded, rules, rule, rule_field };
+// merge: Połącz z inną grą… (State::game joins the picked one; "@unmerge" leaves its group).
+enum class Page { collections, collection, games, membership, name, versions, excluded, rules, rule, rule_field, merge };
 // Whose rules the rules page edits: a dynamic collection's (State::collection), Tryb TV's library or the
 // desktop window's games (both for this session).
 enum class RuleTarget { collection, library, desktop };
@@ -42,10 +43,11 @@ struct State {
     int rule_index = -1;               // Page::rule: which rule (-1: a new one).
     int matching = -1;                 // Page::rules: games the rules match now (-1: not counted).
     bool ruleText() const { return page == Page::rule && !smart_filter::choiceField(draft.field); }
-    bool textField() const { return page == Page::name || page == Page::games || page == Page::excluded || ruleText(); }
+    bool textField() const { return page == Page::name || page == Page::games || page == Page::excluded || page == Page::merge || ruleText(); }
     const wchar_t* placeholder() const {
         using smart_filter::Field;
         if (page == Page::name) return tr(L"Nazwa");
+        if (page == Page::merge) return tr(L"Szukaj gry do połączenia");
         if (page != Page::rule) return tr(L"Szukaj");
         switch (draft.field) {
         case Field::title: return tr(L"Słowa z tytułu, np. tekken (przecinek: kilka)");

@@ -29,6 +29,9 @@ void Renderer::drawSquareShadow(float x, float y, float size, bool selected, flo
     // Layers one pixel apart, so the edge fades smoothly: four wide steps showed as bands on bright
     // backgrounds (issue #23). The same reach and darkness as before (16 px focused, 8 px otherwise).
     const auto base = canvasBase();
+    target_->SetTransform(base);
+    // Efekty wysokiej jakości: a Gaussian shadow of the same reach and darkness, without steps.
+    if (drawSoftShadow(D2D1::RectF(x, y, x + size, y + size), size * 0.22f, selected ? 8.0f : 4.5f, 10, (selected ? 0.42f : 0.26f) * transparency)) return;
     const int layers = selected ? 16 : 8;
     const float alpha = (selected ? 0.012f : 0.014f) * transparency;
     for (int layer = layers; layer >= 1; --layer) {
@@ -429,7 +432,11 @@ void Renderer::drawCoverOutline(ID2D1Geometry* shape, D2D1_COLOR_F tint, float t
     if (!shape) return;
     if (glow_trace_) { drawOrbitOutline(shape, tint, transparency); return; }
     const float pulse = glowPulse();
-    if (glowAlpha() > 0.004f) {
+    // Efekty wysokiej jakości: the halo is the outline itself, blurred (no stacked bands).
+    if (glowAlpha() > 0.004f && drawBlurredStroke(shape, color(tint.r, tint.g, tint.b, 1), glowWidth(5.0f), glowWidth(8.0f),
+                                                  std::min(1.0f, transparency * glowAlpha() * (0.42f + pulse * 0.6f)),
+                                                  middle_glow ? 3.0f : 0.0f, std::min(1.0f, transparency * glowAlpha() * (0.38f + pulse * 0.5f)))) {}
+    else if (glowAlpha() > 0.004f) {
         brush(color(tint.r, tint.g, tint.b, std::min(1.0f, transparency * glowAlpha() * (0.045f + pulse * 0.14f))));
         target_->DrawGeometry(shape, solid_.Get(), glowWidth(13.0f));
         if (middle_glow) {

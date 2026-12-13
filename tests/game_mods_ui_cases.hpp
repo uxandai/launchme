@@ -105,7 +105,7 @@ int LauncherUiTest::gameMods(HWND window) {
 
     // Tryb TV: six tabs (Ogólne, Grafika, Uruchamianie, Skrypty, Mody, Zapisy i Skróty); switching to Mody scans the folder.
     app.openLaunchEditor(steam);
-    if (!app.customEditorOpen() || !editor.mods_offered || editor.tabCount() != 6) return 23003;
+    if (!app.customEditorOpen() || !editor.mods_offered || !editor.music_offered || editor.tabCount() != 7) return 23003; // Muzyka included.
     app.customEditorTab(ui::Tab::mods);
     if (!editor.mods() || editor.focus != Item::tab_mods || editor.shows(ui::arguments_field) || editor.optionCount()) return 23004;
     if (editor.modCount() != game_mods::mod_count) return 23005;

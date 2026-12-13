@@ -321,6 +321,10 @@ bool Launcher::homeTabsShown() const {
 }
 bool Launcher::psfiveStrip() const { return settings_.psfive_category_tabs && psfiveActive(); }
 std::vector<Launcher::LibraryTab> Launcher::homeTabs() const {
+    return home_tabs_memo_.get(tabsKey(true), GetTickCount64(), [this] { return countHomeTabs(); });
+}
+
+std::vector<Launcher::LibraryTab> Launcher::countHomeTabs() const {
     std::vector<LibraryTab> tabs;
     const auto games = [&](size_t category) {
         return category < categories_.size() ? static_cast<size_t>(std::count_if(categories_[category].games.begin(), categories_[category].games.end(),

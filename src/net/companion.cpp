@@ -13,7 +13,6 @@
 #include <cctype>
 #include <cwctype>
 #include <filesystem>
-#include <fstream>
 #include <random>
 
 namespace companion {
@@ -34,32 +33,6 @@ std::wstring hostOf(std::wstring_view url) {
     const auto authority = rest.substr(0, rest.find(L'/'));
     if (authority.empty()) return {};
     return std::wstring(url.substr(0, scheme)) + L"://" + std::wstring(authority) + L"/";
-}
-// JSONC (opencode.jsonc): comments and trailing commas removed outside strings.
-std::string stripJsonc(std::string_view text) {
-    std::string out;
-    bool string = false, escaped = false;
-    for (size_t i = 0; i < text.size(); ++i) {
-        const char ch = text[i];
-        if (string) {
-            out += ch;
-            if (escaped) escaped = false; else if (ch == '\\') escaped = true; else if (ch == '"') string = false;
-            continue;
-        }
-        if (ch == '"') { string = true; out += ch; continue; }
-        if (ch == '/' && i + 1 < text.size() && text[i + 1] == '/') { while (i < text.size() && text[i] != '\n') ++i; out += '\n'; continue; }
-        if (ch == '/' && i + 1 < text.size() && text[i + 1] == '*') {
-            i += 2;
-            while (i + 1 < text.size() && !(text[i] == '*' && text[i + 1] == '/')) ++i;
-            ++i; continue;
-        }
-        if (ch == ']' || ch == '}') {
-            auto end = out.find_last_not_of(" \t\r\n");
-            if (end != std::string::npos && out[end] == ',') out.erase(end, 1);
-        }
-        out += ch;
-    }
-    return out;
 }
 bool tokenText(std::wstring_view token) {
     if (token.size() < 20 || token.size() > 8192) return false;
@@ -276,6 +249,13 @@ std::wstring modelLabel(std::string_view id) {
     return text_encoding::wideLenient(id);
 }
 
+Thinking geminiThinking(std::string_view id) {
+    if (id.find("pro") != std::string_view::npos) return Thinking::own;
+    if (id.starts_with("gemini-3-5") || id.starts_with("gemini-3.5") || id.find("flash-lite") != std::string_view::npos ||
+        id.starts_with("gemini-2")) return Thinking::off;
+    return Thinking::low; // 3.7 and 3.8 Flash, Gemini 4 and anything newer.
+}
+
 std::string geminiModel(std::string_view id) {
     std::string out(id);
     // A hyphen between two digits is the version's dot: gemini-3-8-flash → gemini-3.8-flash.
@@ -286,11 +266,10 @@ std::string geminiModel(std::string_view id) {
 
 const char* providerKey(Provider provider) {
     switch (provider) {
-    case Provider::gemini: return "gemini";
     case Provider::claude: return "claude";
     case Provider::ollama: return "ollama";
     case Provider::xai: return "xai";
-    default: return "foundry";
+    default: return "gemini";
     }
 }
 std::optional<Provider> providerFromKey(std::string_view key) {
@@ -299,17 +278,15 @@ std::optional<Provider> providerFromKey(std::string_view key) {
 }
 const wchar_t* providerName(Provider provider) {
     switch (provider) {
-    case Provider::gemini: return L"Gemini";
     case Provider::claude: return L"Claude";
     case Provider::ollama: return L"Ollama";
     case Provider::xai: return L"xAI";
-    default: return L"Foundry";
+    default: return L"Gemini";
     }
 }
 
 bool Connection::ready() const {
     switch (provider) {
-    case Provider::foundry: return !host.empty() && !token.empty();
     case Provider::ollama: return !host.empty();
     default: return !token.empty();
     }
@@ -320,40 +297,32 @@ Dialect Connection::dialect() const {
     case Provider::claude: return Dialect::claude;
     case Provider::ollama: return Dialect::ollama;
     case Provider::xai: return Dialect::responses;
-    case Provider::foundry: return grokModel(model) ? Dialect::responses : Dialect::gemini;
     default: return Dialect::gemini;
     }
 }
 
 std::string Connection::wireModel() const {
     if (provider == Provider::xai) return dottedModel(model);
-    if (provider == Provider::foundry && !model.starts_with("ri.")) return "ri.language-model-service..language-model." + model;
     return model;
 }
 
 std::wstring Connection::endpoint() const {
     switch (provider) {
-    case Provider::gemini:
-        return L"https://generativelanguage.googleapis.com/v1beta/models/" + text_encoding::wideLenient(geminiModel(model)) + L":generateContent";
     case Provider::claude: return L"https://api.anthropic.com/v1/messages";
     case Provider::ollama: return host + L"api/chat";
     case Provider::xai: return L"https://api.x.ai/v1/responses";
-    default: {
-        if (grokModel(model)) return host + L"api/v2/llm/proxy/xai/v1/responses";
-        const auto id = text_encoding::wideLenient(model);
-        const std::wstring rid = id.starts_with(L"ri.") ? id : L"ri.language-model-service..language-model." + id;
-        return host + L"api/v2/llm/proxy/google/v1/models/" + rid + L":generateContent";
-    }
+    default:
+        return L"https://generativelanguage.googleapis.com/v1beta/models/" + text_encoding::wideLenient(geminiModel(model)) + L":generateContent";
     }
 }
 
 std::wstring Connection::headers() const {
     std::wstring out;
     switch (provider) {
-    case Provider::gemini: out = L"x-goog-api-key: " + token + L"\r\n"; break;
     case Provider::claude: out = L"x-api-key: " + token + L"\r\nanthropic-version: 2023-06-01\r\n"; break;
     case Provider::ollama: if (!token.empty()) out = L"Authorization: Bearer " + token + L"\r\n"; break;
-    default: out = L"Authorization: Bearer " + token + L"\r\n"; break;
+    case Provider::xai: out = L"Authorization: Bearer " + token + L"\r\n"; break;
+    default: out = L"x-goog-api-key: " + token + L"\r\n"; break;
     }
     return out + L"Content-Type: application/json; charset=utf-8\r\nAccept: application/json\r\n";
 }
@@ -364,20 +333,9 @@ std::wstring Connection::label() const {
         for (const auto& item : claude_models) if (model == item.id) return std::wstring(item.label) + L" · Anthropic";
         return text_encoding::wideLenient(model) + L" · Anthropic";
     case Provider::ollama: return (model.empty() ? std::wstring(L"Ollama") : text_encoding::wideLenient(model)) + L" · Ollama";
-    case Provider::gemini: return modelLabel(model) + L" · Google";
     case Provider::xai: return modelLabel(model) + L" · xAI";
-    default: return modelLabel(model) + L" · Foundry";
+    default: return modelLabel(model) + L" · Google";
     }
-}
-
-std::wstring normalizeHost(std::wstring_view text) {
-    auto value = trim(text);
-    if (value.empty()) return {};
-    if (value.find(L"://") == std::wstring::npos) value = L"https://" + value;
-    if (!value.starts_with(L"https://")) return {};
-    auto host = hostOf(value);
-    if (host.size() <= 9 || host.find_first_of(L" \t\"'<>\\") != std::wstring::npos) return {};
-    return host;
 }
 
 std::wstring normalizeServer(std::wstring_view text) {
@@ -398,82 +356,10 @@ std::wstring normalizeServer(std::wstring_view text) {
 Probe systemProbe() {
     Probe probe;
     probe.environment = [](const wchar_t* name) { return system_info::environment(name, 16383).value_or(std::wstring{}); };
-    probe.read_file = [](const std::filesystem::path& file) -> std::optional<std::string> {
-        std::ifstream input(file, std::ios::binary | std::ios::ate);
-        if (!input || input.tellg() < 0 || input.tellg() > 1024 * 1024) return std::nullopt;
-        std::string bytes(static_cast<size_t>(input.tellg()), '\0');
-        input.seekg(0);
-        if (!input.read(bytes.data(), static_cast<std::streamsize>(bytes.size()))) return std::nullopt;
-        return bytes;
-    };
-    const auto config = probe.environment(L"XDG_CONFIG_HOME");
-    const auto home = probe.environment(L"USERPROFILE");
-    if (!config.empty()) probe.opencode_dir = std::filesystem::path(config) / L"opencode";
-    else if (!home.empty()) probe.opencode_dir = std::filesystem::path(home) / L".config" / L"opencode";
     return probe;
 }
 
-Connection resolve(const std::wstring& stored_host, const std::wstring& stored_token, std::string_view model, const Probe& probe) {
-    Connection result;
-    result.model = model.empty() ? std::string(default_model) : std::string(model);
-    const auto env = [&](const wchar_t* name) { return probe.environment ? trim(probe.environment(name)) : std::wstring{}; };
-    if (const auto host = normalizeHost(stored_host); !host.empty()) { result.host = host; result.host_source = Source::settings; }
-    else if (const auto from_env = normalizeHost(env(L"FOUNDRY_HOST")); !from_env.empty()) { result.host = from_env; result.host_source = Source::environment; }
-    if (tokenText(trim(stored_token))) { result.token = trim(stored_token); result.token_source = Source::settings; }
-    else if (const auto from_env = env(L"FOUNDRY_TOKEN"); tokenText(from_env)) { result.token = from_env; result.token_source = Source::environment; }
-    if (result.ready() || probe.opencode_dir.empty() || !probe.read_file) return result;
-    // opencode: the Foundry connection plugin keeps a literal token; providers name the host.
-    if (result.token.empty()) {
-        for (const auto* name : {L"plugins/connection.ts", L"plugin/connection.ts", L"plugins/connection.js"}) {
-            const auto text = probe.read_file(probe.opencode_dir / name);
-            if (!text) continue;
-            const auto at = text->find("FOUNDRY_TOKEN");
-            for (size_t search = at; search != std::string::npos; search = text->find("FOUNDRY_TOKEN", search + 1)) {
-                const auto equal = text->find('=', search);
-                if (equal == std::string::npos || equal - search > 13 + 6) continue; // "FOUNDRY_TOKEN = …" only.
-                const auto open = text->find_first_of("\"'`", equal);
-                if (open == std::string::npos || open - equal > 4) continue;
-                const auto close = text->find((*text)[open], open + 1);
-                if (close == std::string::npos) continue;
-                const auto token = text_encoding::wideLenient(std::string_view(*text).substr(open + 1, close - open - 1));
-                if (tokenText(token)) { result.token = token; result.token_source = Source::opencode; break; }
-            }
-            if (!result.token.empty()) break;
-        }
-    }
-    for (const auto* name : {L"opencode.json", L"opencode.jsonc"}) {
-        if (result.ready()) break;
-        const auto text = probe.read_file(probe.opencode_dir / name);
-        if (!text) continue;
-        const auto parsed = json::parse(stripJsonc(*text));
-        const auto* providers = parsed ? parsed->get("provider") : nullptr;
-        if (!providers || providers->type != json::Value::Type::object) continue;
-        // foundry-google first: the same proxy family this client calls.
-        std::vector<std::pair<std::string, const json::Value*>> ordered;
-        for (const auto& [key, value] : providers->properties) ordered.emplace_back(key, &value);
-        std::sort(ordered.begin(), ordered.end(), [](const auto& a, const auto& b) {
-            const bool ga = a.first == "foundry-google", gb = b.first == "foundry-google";
-            return ga != gb ? ga : a.first < b.first;
-        });
-        for (const auto& [key, provider] : ordered) {
-            const auto* options = provider->get("options");
-            const auto base = options && options->get("baseURL") ? text_encoding::wideLenient(options->get("baseURL")->stringOr()) : std::wstring{};
-            if (base.find(L"palantirfoundry") == std::wstring::npos && key.find("foundry") == std::string::npos) continue;
-            if (result.host.empty()) if (const auto host = normalizeHost(base); !host.empty()) { result.host = host; result.host_source = Source::opencode; }
-            if (result.token.empty() && options && options->get("apiKey")) {
-                const auto key_text = text_encoding::wideLenient(options->get("apiKey")->stringOr());
-                if (key_text.starts_with(L"{env:") && key_text.ends_with(L"}")) {
-                    const auto variable = key_text.substr(5, key_text.size() - 6);
-                    if (const auto value = env(variable.c_str()); tokenText(value)) { result.token = value; result.token_source = Source::environment; }
-                } else if (tokenText(key_text)) { result.token = key_text; result.token_source = Source::opencode; }
-            }
-        }
-    }
-    return result;
-}
-
 Connection resolve(Provider provider, const std::wstring& stored_host, const std::wstring& stored_token, std::string_view model, const Probe& probe) {
-    if (provider == Provider::foundry) return resolve(stored_host, stored_token, model, probe);
     Connection result;
     result.provider = provider;
     result.model = std::string(model);
@@ -484,7 +370,7 @@ Connection resolve(Provider provider, const std::wstring& stored_host, const std
             if (const auto value = env(name); tokenText(value)) { result.token = value; result.token_source = Source::environment; return; }
     };
     switch (provider) {
-    case Provider::gemini: // Grok is Foundry's or xAI's, never Google's.
+    case Provider::gemini: // Grok is xAI's, never Google's.
         if (result.model.empty() || grokModel(result.model)) result.model = default_model;
         key({L"GEMINI_API_KEY", L"GOOGLE_API_KEY"});
         break;
@@ -509,11 +395,10 @@ Connection resolve(Provider provider, const std::wstring& stored_host, const std
 namespace {
 std::filesystem::path tokenFile(const std::filesystem::path& config, Provider provider) {
     switch (provider) {
-    case Provider::gemini: return config / L"companion_gemini_key.dat";
     case Provider::claude: return config / L"companion_claude_key.dat";
     case Provider::ollama: return config / L"companion_ollama_key.dat";
     case Provider::xai: return config / L"companion_xai_key.dat";
-    default: return config / L"companion_token.dat";
+    default: return config / L"companion_gemini_key.dat";
     }
 }
 }

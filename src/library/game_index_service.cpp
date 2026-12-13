@@ -107,12 +107,18 @@ std::optional<LibraryGame> Service::game(const std::string& key) const {
 }
 
 bool Service::missed(const std::string& cache_key, const char* source, uint64_t days) const {
-    const auto marked = modifiedSeconds(knowledge() / L"miss" / (text_encoding::wideLenient(cache_key) + L"." + text_encoding::wideLenient(source)));
+    const auto name = cache_key + "." + source;
+    auto found = missed_at_.find(name);
+    if (found == missed_at_.end())
+        found = missed_at_.emplace(name, modifiedSeconds(knowledge() / L"miss" / (text_encoding::wideLenient(cache_key) + L"." + text_encoding::wideLenient(source)))).first;
+    const auto marked = found->second;
     return marked && config_.now() < marked + days * day;
 }
 
 void Service::markMissed(const std::string& cache_key, const char* source) const {
-    atomic_file::write(knowledge() / L"miss" / (text_encoding::wideLenient(cache_key) + L"." + text_encoding::wideLenient(source)), std::to_string(config_.now()));
+    const auto file = knowledge() / L"miss" / (text_encoding::wideLenient(cache_key) + L"." + text_encoding::wideLenient(source));
+    atomic_file::write(file, std::to_string(config_.now()));
+    missed_at_[cache_key + "." + source] = modifiedSeconds(file); // As missed() reads it: the file's time (0 if not written).
 }
 
 HttpResponse Service::fetch(const std::wstring& url, size_t limit, bool secret) {
@@ -205,7 +211,12 @@ bool Service::process(Inbox inbox) {
     if (!inbox.touched.empty()) {
         std::sort(inbox.touched.begin(), inbox.touched.end());
         inbox.touched.erase(std::unique(inbox.touched.begin(), inbox.touched.end()), inbox.touched.end());
-        for (const auto& key : inbox.touched) read_.erase(key);
+        for (const auto& key : inbox.touched) {
+            read_.erase(key);
+            // Its misses may have been removed (a new title looks everything up again): read again.
+            if (const auto item = games_.find(key); item != games_.end())
+                for (const char* source : {"steam", "gog", "nintendo", "rawg", "hltb"}) missed_at_.erase(item->second.cache_key + "." + source);
+        }
         readOffline(inbox.touched);
     }
     for (auto& [key, source, patch] : inbox.patches) mergeLocked(key, source, std::move(patch));

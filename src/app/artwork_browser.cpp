@@ -459,11 +459,11 @@ void Launcher::loadArtworkPage() {
         state.applied_id = state.boot_video ? settings_.boot_video_id : state.wallpaper ? settings_.wallpaper_id : selectedArtworkId(state.game, state.kind(), coverCacheDirectory()); // A pick made since.
         renderer_.resetArtworkThumbnails(state.assets.size());
         for (size_t i = 0; i < state.assets.size(); ++i) {
-            if (const auto bytes = page.thumbnails.find(state.assets[i].id); bytes != page.thumbnails.end()) {
+            if (const auto bytes = page.thumbnails->pictures.find(state.assets[i].id); bytes != page.thumbnails->pictures.end()) {
                 state.requested.insert(state.assets[i].id);
                 renderer_.setArtworkThumbnail(i, bytes->second, state.kind() == ArtworkKind::logo);
             }
-            if (const auto moving = page.animations.find(state.assets[i].id); moving != page.animations.end()) {
+            if (const auto moving = page.thumbnails->animations.find(state.assets[i].id); moving != page.thumbnails->animations.end()) {
                 state.requested.insert(state.assets[i].id);
                 renderer_.setArtworkThumbnailAnimation(i, moving->second);
             }
@@ -697,17 +697,19 @@ void Launcher::onArtworkBrowser(std::unique_ptr<ArtworkBrowserMessage> message) 
         if (state.status.empty() && state.assets.empty()) state.status = tr(L"Brak grafik.");
         // Kept for the rest of this visit; a failed answer (no connection, a rate limit) is asked again.
         // Under the key it was asked by and, the answer naming the SteamGridDB game, the key it has now.
+        const ImageBytes current_image = in_use && !current_bytes.empty() ? shareImage(std::move(current_bytes)) : ImageBytes{};
         if (message->page.error.empty() && !artwork_page_key_.empty()) {
-            ArtworkPageCache page{state.assets, state.provider, state.source, state.more, state.status, {}};
-            if (in_use) page.thumbnails[state.assets.front().id] = current_bytes;
-            artwork_pages_[artwork_page_key_] = page;
+            ArtworkPageCache page{state.assets, state.provider, state.source, state.more, state.status};
+            if (current_image) page.thumbnails->pictures[state.assets.front().id] = current_image;
+            const auto asked = artwork_page_key_;
             artwork_page_key_ = artworkPageKey();
+            if (asked != artwork_page_key_) artwork_pages_[asked] = page; // The same thumbnails (shared).
             artwork_pages_[artwork_page_key_] = std::move(page);
         }
         renderer_.resetArtworkThumbnails(state.assets.size());
         if (in_use) {
             state.requested.insert(state.assets.front().id);
-            renderer_.setArtworkThumbnail(0, std::move(current_bytes), state.kind() == ArtworkKind::logo);
+            renderer_.setArtworkThumbnail(0, current_image, state.kind() == ArtworkKind::logo);
         }
         requestArtworkThumbnails();
         // SteamGridDB has no game under this exact title: the games its search finds are listed at
@@ -720,14 +722,16 @@ void Launcher::onArtworkBrowser(std::unique_ptr<ArtworkBrowserMessage> message) 
             searchArtwork();
         }
     } else if (message->type == ArtworkBrowserMessage::Type::thumbnail) {
+        // One buffer for the page's memory and the renderer (and every tile showing that asset).
+        const ImageBytes bytes = message->bytes.empty() ? ImageBytes{} : shareImage(std::move(message->bytes));
         if (const auto page = artwork_pages_.find(artwork_page_key_); page != artwork_pages_.end()) {
-            if (!message->bytes.empty()) page->second.thumbnails[message->asset_id] = message->bytes;
-            if (message->animation) page->second.animations[message->asset_id] = message->animation;
+            if (bytes) page->second.thumbnails->pictures[message->asset_id] = bytes;
+            if (message->animation) page->second.thumbnails->animations[message->asset_id] = message->animation;
         }
         for (size_t i = 0; i < state.assets.size(); ++i)
             if (state.assets[i].id == message->asset_id) {
                 if (message->animation) renderer_.setArtworkThumbnailAnimation(i, message->animation);
-                else renderer_.setArtworkThumbnail(i, std::move(message->bytes), state.kind() == ArtworkKind::logo);
+                else renderer_.setArtworkThumbnail(i, bytes, state.kind() == ArtworkKind::logo);
             }
     } else {
         const bool local = message->type == ArtworkBrowserMessage::Type::local;

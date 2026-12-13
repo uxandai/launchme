@@ -268,7 +268,8 @@ void Launcher::screensaverPlayCachedMusic(const std::string& key) {
     const uint64_t generation = saver_.music_generation->fetch_add(1) + 1;
     const auto cache_key = gameCacheKey(found->second.first);
     const auto music_dir = game_music::musicFolder(userConfigDirectory());
-    work_.start([alive = alive_, hwnd = hwnd_, gen = saver_.music_generation, generation, key, cache_key, music_dir] {
+    work_.start([alive = alive_, hwnd = hwnd_, gen = saver_.music_generation, generation, key, cache_key, music_dir,
+                 normalize = settings_.game_music_normalize] {
         auto cancelled = [&] { return !alive->load() || gen->load() != generation; };
         if (cancelled()) return;
         const auto file = game_music::findCachedFile(music_dir, game_music::sanitizeCacheKey(cache_key));
@@ -285,6 +286,7 @@ void Launcher::screensaverPlayCachedMusic(const std::string& key) {
         clip = decodeFlac(file, music_pcm_limit, cancelled);
 #endif
         if (cancelled() || clip.samples.empty()) return;
+        if (normalize) game_music::normalizeLoudness(clip);
         game_music::shapeLoopEnvelope(clip);
         auto message = std::make_unique<RemoteMessage>();
         message->run = [generation, key, clip = std::move(clip)](Launcher& app) mutable {

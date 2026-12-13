@@ -30,9 +30,10 @@ inline constexpr wchar_t library = 0xE8F1, history = 0xE81C, star = 0xE734, star
     add = 0xE710, chevron_up = 0xE70E, chevron_down = 0xE70D, chevron_right = 0xE76C, chevron_left = 0xE76B, play = 0xE768, pause = 0xE769, more = 0xE712,
     info = 0xE946, picture = 0xE8B9, refresh = 0xE72C, edit = 0xE70F, remove = 0xE74D, open = 0xE8A7, tag = 0xE8EC,
     minimize = 0xE921, maximize = 0xE922, restore = 0xE923, window_close = 0xE8BB, power = 0xE7E8, sync = 0xE895,
-    stop = 0xE71A, copy = 0xE8C8, filter = 0xE71C,
+    stop = 0xE71A, copy = 0xE8C8, filter = 0xE71C, cloud = 0xE753, lock = 0xE72E, unlock = 0xE785, exclude = 0xE733, back = 0xE72B,
     bell = 0xEA8F, // Centrum powiadomień.
-    swap = 0xE8AB; // Zmień wersję: another copy of the game.
+    swap = 0xE8AB, // Zmień wersję: another copy of the game.
+    link = 0xE71B; // Połącz z inną grą….
 }
 
 // ---- Sidebar ----------------------------------------------------------------------------------
@@ -62,6 +63,7 @@ struct Entry {
     std::wstring title;
     std::wstring detail;   // A recent game: when it was played (under its name).
     size_t count = 0;
+    size_t total = 0;      // Only installed games shown: all of them, the count being the installed ones ("150/500").
     bool counted = true;   // The count shows at the row's right.
     std::wstring badge;    // Non-empty: solid accent pill badge at the row's right (e.g. "37%" for active downloads).
     std::string game;      // EntryKind::game: its selection key.
@@ -125,7 +127,7 @@ inline float rowsHeight(const std::vector<Row>& rows) { return rows.empty() ? 0 
 enum class Action {
     none, play, suspend, close_game, details, favorite, collections, collection_toggle, collection_new, collection_manage,
     versions, artwork, retry_art, missing_art, identify, folder, hide, steam_private, exclude, plugin, sort, section_rename, section_games,
-    section_options, section_delete, section_up, section_down, section_tv, section_hide, clear_marks, select_all, store_page, downloads, metadata, companion_change, companion_mind,
+    section_options, section_delete, section_up, section_down, section_tv, section_hide, clear_marks, select_all, store_page, downloads, merge, companion_change, companion_mind,
     companion_settings, uninstall, launch_options, aurelia, steam_account, remove_game,
     compat_options, // Linux: the game's Proton / Wine options (Launcher::openGameCompatSettings).
     shortcuts,      // Skróty ▸: the game's shortcuts outside Launchme (Launcher::setGameShortcut).
@@ -165,7 +167,7 @@ struct Menu {
 };
 inline constexpr int filter_clear = 1000; // MenuItem::value of Filtry's Wyczyść filtry.
 inline constexpr int filter_advanced = 1001; // Filtry's Zaawansowany filtr… (the rule editor).
-inline constexpr float menu_row = 32, menu_separator = 9, menu_padding = 5, menu_width = 256, submenu_width = 248;
+inline constexpr float menu_row = 32, menu_separator = 9, menu_padding = 7, menu_width = 256, submenu_width = 248;
 inline float menuHeight(const std::vector<MenuItem>& items) {
     float h = 2 * menu_padding;
     for (const auto& item : items) h += item.separator ? menu_separator : menu_row;
@@ -222,9 +224,10 @@ enum class Target {
     companion_bubble, card, card_play, card_check, popover_clear, popover_action, scrollbar, sort, filters, size_slider, pane_primary, pane_favorite, pane_versions,
     pane_more, pane_quick, pane_chip, pane_chip_add, pane_rating, pane_studio, bulk, menu_item, submenu_item, popover_row, popover_all,
     empty_primary, empty_secondary, grid, library_add, library_refresh, companion_more,
-    sidebar_toggle, pane_resize, pane_close, view_mode, pane_achievements, pane_cloud,
+    sidebar_toggle, pane_resize, pane_close, view_mode, pane_achievements, pane_cloud, pane_backup,
     pane_protondb, // Linux: ProtonDB and Steam Deck ratings, opening ProtonDB's page.
     pane_hardware, // The hardware check above Opis: unfolds this PC against the game's requirements.
+    pane_section,  // Opis (0) or Informacje (1): its heading folds and unfolds it.
     sidebar_settings, // A heading's cog (Biblioteka, Platformy, Emulacja): its place in Ustawienia.
     filter_chip       // Active filter pill below the grid header: click removes that filter (or clears all).
 };
@@ -257,6 +260,9 @@ struct Pane {
     Hardware hardware;
     std::wstring protondb; // Linux: "ProtonDB: Gold · Steam Deck: Verified"; empty: unknown or not asked.
     std::vector<std::wstring> mod_badges; // Its mods (Opcje uruchamiania → Mody): a chip each under the rating.
+    std::wstring steam_cloud; // Zapisy: "Steam Cloud" when the account keeps this game's saves there; empty: unknown.
+    std::wstring ludusavi;    // Zapisy: Ludusavi's backup (a click makes one) or this session's last; empty: no Ludusavi.
+    bool description_folded = false, info_folded = false; // AppSettings::desktop_pane_*_folded.
     float achievements_share = -1;
     bool achievements_link = false; // The number opens Szczegóły → Osiągnięcia.
     std::vector<std::pair<std::wstring, std::string>> collections; // Name, sidebar entry id.
@@ -413,6 +419,7 @@ struct View {
     std::array<bool, group_count> collapsed{};
     std::array<float, group_count> collapse_progress{}; // 0 open … 1 folded: the heading chevron turns.
     int active = -1;          // Entry shown.
+    std::string selected_game; // The library's selected game (its selection key): its row under Ostatnio grane is lit.
     std::optional<float> active_y; // Gliding list-space top of the active entry's indicator.
     int hover_row = -1, focus_row = -1, drop_row = -1;
     int drop_flash_entry = -1; // Entry that just received a drop…
@@ -426,6 +433,7 @@ struct View {
     std::wstring title;
     std::wstring title_mark; // A studio's section: its logo (a platform badge) in place of the title.
     size_t count = 0;
+    size_t total = 0; // Filtered (Zainstalowane, filtry): the section's games without them; the title shows "count/total".
     std::wstring query;
     size_t caret = 0;
     bool search_focus = false, caret_on = false;
@@ -468,6 +476,7 @@ struct View {
     std::wstring tooltip;
     Rect tooltip_anchor{};
     float tooltip_alpha = 0;
+    bool tooltip_side = false; // At the anchor's right (the narrow sidebar's rows), not below it.
     bool dragging = false, drag_valid = false;
     float drag_x = 0, drag_y = 0;
     int drag_card = -1;

@@ -2,7 +2,10 @@
 #include "../src/platform/audio.hpp"
 #include "../src/platform/wave_format.hpp"
 
+#include <algorithm>
 #include <chrono>
+#include <cmath>
+#include <functional>
 #include <cstring>
 #include <filesystem>
 #include <fstream>
@@ -235,6 +238,53 @@ int main() {
         shapeLoopEnvelope(short_clip);
         if (pcm[0] != 0 || pcm[10000 * 2 - 1] != 0 || pcm[5000 * 2] != 20000)
             return fail(18, "shapeLoopEnvelope short clip");
+    }
+
+    // 9b. normalizeLoudness: a quiet track comes up (at most +12 dB), a loud one goes down without clipping,
+    // a quiet intro does not count, silence stays silence.
+    {
+        const auto clipOf = [](const std::function<int16_t(size_t)>& sample, size_t frames) {
+            AudioClip clip;
+            WAVEFORMATEX fmt{};
+            fmt.wFormatTag = WAVE_FORMAT_PCM; fmt.nChannels = 1; fmt.nSamplesPerSec = 8000; fmt.wBitsPerSample = 16;
+            fmt.nBlockAlign = 2; fmt.nAvgBytesPerSec = 16000;
+            clip.format.resize(sizeof(fmt));
+            std::memcpy(clip.format.data(), &fmt, sizeof(fmt));
+            clip.samples.resize(frames * 2);
+            auto* pcm = reinterpret_cast<int16_t*>(clip.samples.data());
+            for (size_t i = 0; i < frames; ++i) pcm[i] = sample(i);
+            return clip;
+        };
+        const auto sine = [](double amplitude) {
+            return [amplitude](size_t i) { return static_cast<int16_t>(std::lround(amplitude * 32767.0 * std::sin(i * 0.2))); };
+        };
+        const auto rmsDb = [](const AudioClip& clip, size_t from) {
+            const auto* pcm = reinterpret_cast<const int16_t*>(clip.samples.data());
+            const size_t count = clip.samples.size() / 2;
+            double sum = 0;
+            for (size_t i = from; i < count; ++i) sum += (pcm[i] / 32768.0) * (pcm[i] / 32768.0);
+            return 10.0 * std::log10(sum / static_cast<double>(count - from));
+        };
+        auto quiet = clipOf(sine(0.02), 80000);           // About -37 dBFS: +12 dB, the most it gets.
+        if (const double gain = normalizeLoudness(quiet); std::abs(gain - 12.0) > 0.01 || std::abs(rmsDb(quiet, 0) - (-37.0 + 12.0)) > 0.5)
+            return fail(30, "normalizeLoudness quiet track");
+        auto middle = clipOf(sine(0.25), 80000);          // About -15 dBFS: down to -18.
+        if (normalizeLoudness(middle) > -2.0 || std::abs(rmsDb(middle, 0) - (-18.0)) > 0.5) return fail(31, "normalizeLoudness level");
+        auto loud = clipOf(sine(1.0), 80000);             // Full scale: down, still under full scale.
+        normalizeLoudness(loud);
+        const auto* loud_pcm = reinterpret_cast<const int16_t*>(loud.samples.data());
+        if (*std::max_element(loud_pcm, loud_pcm + 80000) > 32767 * 0.5) return fail(32, "normalizeLoudness loud track");
+        // A 4 s near-silent intro before 10 s of music: the music alone sets the level.
+        auto intro = clipOf([&](size_t i) { return i < 32000 ? static_cast<int16_t>(i % 2 ? 3 : -3) : sine(0.25)(i); }, 112000);
+        normalizeLoudness(intro);
+        if (std::abs(rmsDb(intro, 32000) - (-18.0)) > 0.5) return fail(33, "normalizeLoudness quiet intro");
+        auto silence = clipOf([](size_t) { return int16_t{0}; }, 8000);
+        if (normalizeLoudness(silence) != 0) return fail(34, "normalizeLoudness silence");
+        // Brought up 12 dB, peaks past the knee bend under full scale instead of clipping.
+        auto peaky = clipOf([&](size_t i) { return i % 4000 == 0 ? int16_t{10000} : sine(0.02)(i); }, 80000);
+        normalizeLoudness(peaky);
+        const auto* peaky_pcm = reinterpret_cast<const int16_t*>(peaky.samples.data());
+        if (peaky_pcm[4000] >= 32767 || peaky_pcm[4000] < 26000) return fail(35, "normalizeLoudness soft knee");
     }
 
     // 10. Audio::suppressMusic and pauseGameMusic flags track cleanly.

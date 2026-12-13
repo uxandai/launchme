@@ -605,9 +605,8 @@ Launcher::CompanionAccess Launcher::companionAccess() const {
     switch (access.provider) {
     case companion::Provider::claude: access.model = settings_.companion_claude_model; break;
     case companion::Provider::ollama: access.model = settings_.companion_ollama_model; access.host = settings_.companion_ollama_host; break;
-    case companion::Provider::gemini: access.model = settings_.companion_model; break;
     case companion::Provider::xai: access.model = settings_.companion_xai_model; break;
-    default: access.model = settings_.companion_model; access.host = settings_.companion_host; break;
+    default: access.model = settings_.companion_model; break;
     }
     access.config = userConfigDirectory();
     access.probe = companion_.probe;

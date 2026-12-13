@@ -187,7 +187,7 @@ void Launcher::click(float mouse_x, float mouse_y, bool double_click) {
         const bool in_chat = frame.docked ? px >= frame.chat.left : true;
         if (friend_chat_.open && in_chat) { friendChatClick(px - frame.chat.left, py); return; } // The conversation's Back, field and Send.
         if (frame.docked && in_chat) return;
-        if (friends_layout::listBack(drawer_left, frame.docked).contains(px, py)) { friendsBack(); return; }
+        if (!frame.docked && friends_layout::listBack(drawer_left).contains(px, py)) { friendsBack(); return; } // The page has no Back.
         if (py < 104) return; // Rows scrolled under the header are hidden.
         const auto index = friends_layout::hit(friends_.friends, py + friends_scroll_);
         if (index) { friends_cursor_ = *index; friends_back_ = false; friendsChat(); }
@@ -361,7 +361,7 @@ bool Launcher::hoverButton(float mouse_x, float mouse_y) const {
     case Modal::theme_studio: return themeStudioHot(x, y);
     case Modal::tarot: return tarotPointerOver(x, y);
     case Modal::notifications: {
-        const auto layout = notifications_ui::Layout::of(view.width, view.height, notification_center_.items.size());
+        const auto layout = notificationsLayout();
         return layout.hitButton(x, y) >= 0 || layout.hitRow(x, y, notification_center_.items.size(), notification_center_.scroll) >= 0;
     }
     case Modal::profile: { const auto [px, py] = profilePoint(mouse_x, mouse_y); return profilePointerOver(px, py); }
@@ -453,7 +453,7 @@ bool Launcher::hoverButton(float mouse_x, float mouse_y) const {
         const auto frame = friendsFrame();
         const auto [px, py] = friendsPoint(mouse_x, mouse_y);
         if (friend_chat_.open && (!frame.docked || px >= frame.chat.left)) return frame.chat.hit(px, py) != 0;
-        return friends_layout::listBack(frame.list_left, frame.docked).contains(px, py) ||
+        return (!frame.docked && friends_layout::listBack(frame.list_left).contains(px, py)) ||
                (py >= 104 && px < frame.list_left + friends_layout::drawer_width && friends_layout::hit(friends_.friends, py + friends_scroll_).has_value());
     }
     if (category_menu_open_ && psfiveActive()) {

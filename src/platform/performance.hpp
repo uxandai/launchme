@@ -12,6 +12,8 @@ struct RenderTiming {
 struct FrameSample {
     double time_ms = 0, interval_ms = 0, tick_ms = 0, input_ms = 0, system_ms = 0;
     RenderTiming render;
+    unsigned state = 0;     // FrameProfiler::State bits: what the launcher was doing in this frame.
+    int limit_hz = 0;       // The frame clock's bound (Launcher::frameLimit).
 };
 struct PerformanceSummary {
     double fps = 0, frame_p95 = 0, frame_p99 = 0;
@@ -26,6 +28,10 @@ public:
     bool overlay() const { return overlay_; }
     bool enabled() const { return overlay_ || !trace_file_.empty(); }
     void tick(double total_ms, double input_ms, double system_ms);
+    // Trace columns that tell a slow stretch's cause: the screensaver, a game, its soundtrack, a video.
+    // Bits 8 and up: background workers running a job (BackgroundWork::owned).
+    enum State : unsigned { screensaver = 1, game_session = 2, game_music = 4, video = 8, background = 16, wallpaper = 32 };
+    void state(unsigned bits, int limit_hz) { pending_.state = bits; pending_.limit_hz = limit_hz; }
     void frame(RenderTiming timing);
     PerformanceSummary summary() const;
     std::wstring label(int refresh_hz, int target_hz);

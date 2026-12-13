@@ -259,7 +259,7 @@ void Launcher::settingsAppearanceRows() {
             {
                 Row style{Id::desktop_glass, Control::layout, tr(L"Styl okna"),
                           tr(L"Klasyczne płaskie panele albo efekt rozmytego szkła i poświat.")};
-                style.choice = settings_.desktop_glass ? 1 : 0;
+                style.choice = settings_.desktop_glass ? 0 : 1;
                 style.value = tr(desktop_glass_styles[style.choice]);
                 add(std::move(style));
             }
@@ -330,7 +330,7 @@ void Launcher::settingsAppearanceRows() {
         {
             Row style{Id::desktop_glass, Control::layout, tr(L"Styl okna"),
                       tr(L"Klasyczne płaskie panele albo efekt rozmytego szkła i poświat.")};
-            style.choice = settings_.desktop_glass ? 1 : 0;
+            style.choice = settings_.desktop_glass ? 0 : 1;
             style.value = tr(desktop_glass_styles[style.choice]);
             add(std::move(style));
         }

@@ -764,7 +764,7 @@ int LauncherUiTest::companionAppearance(HWND window) {
 
 // Towarzyszka: the home tile and greeting, L2/LT and the chat (opening line, chips, a typed
 // message, the roulette, a suggested game started), her remarks on launcher events, offline lines,
-// and her Settings section with the look previews and characters. A fixture answers as Foundry
+// and her Settings section with the look previews and characters. A fixture answers as Gemini
 // would; nothing here reaches the network.
 int LauncherUiTest::companionChat(HWND window) {
     // The test's own Hana and Rin (companion_fixture.hpp; the fixture's guest is Rin), whatever
@@ -794,7 +794,7 @@ int LauncherUiTest::companionChat(HWND window) {
         if (!GetEnvironmentVariableW(L"LAUNCHME_UI_CAPTURE_DIR", folder, 4096)) { app.paint(); return true; }
         return app.renderer_.captureForTest(std::filesystem::path(folder) / name, [&] { app.paint(); });
     };
-    // Foundry fixture: the home greeting, the chat's opening, then answers to typed messages.
+    // Gemini fixture: the home greeting, the chat's opening, then answers to typed messages.
     struct Seen { std::atomic_int calls{0}; std::wstring headers, url; std::string last; std::atomic_bool wrong_thread{false}; };
     const auto seen = std::make_shared<Seen>();
     const DWORD ui_thread = GetCurrentThreadId();
@@ -832,12 +832,11 @@ int LauncherUiTest::companionChat(HWND window) {
             return answer(said.find("premiera") != std::string::npos ? "[excited]Dziś premiera!" : !named.empty() ? "[smile]O, " + named + "!" : "[sleepy]Dobranoc!");
         return answer("[excited]Yahallo! Kapibary grają tylko w RPG-i. [smug]Zagraj w [[Game 3]] albo [[Game 5]], a nie znowu w [[Game 0]].");
     };
-    app.settings_.companion_provider = AppSettings::CompanionProvider::foundry; // The fixture answers as Foundry's proxy.
+    app.settings_.companion_provider = AppSettings::CompanionProvider::gemini; // The fixture answers as Google's Gemini API.
     app.companion_.probe = [] {
         companion::Probe probe;
         probe.environment = [](const wchar_t* name) -> std::wstring {
-            if (std::wstring_view(name) == L"FOUNDRY_HOST") return L"https://fixture.palantirfoundry.test/";
-            if (std::wstring_view(name) == L"FOUNDRY_TOKEN") return L"fixture.token.value.0123456789abcdef";
+            if (std::wstring_view(name) == L"GEMINI_API_KEY") return L"fixture.token.value.0123456789abcdef";
             return {};
         };
         return probe;
@@ -891,9 +890,9 @@ int LauncherUiTest::companionChat(HWND window) {
     app.companionView(view);
     if (view.key != L"L2") return 7011;
     if (!capture(L"companion-chat-waiting.png") || !wait()) return 7012;
-    // Her first request of the start: Foundry with the fixture token; the library and her persona in the prompt.
-    if (seen->calls != 1 || seen->headers.find(L"Authorization: Bearer fixture.token.value.0123456789abcdef") != 0 ||
-        seen->url.find(L"https://fixture.palantirfoundry.test/api/v2/llm/proxy/google/v1/models/") != 0) return 7003;
+    // Her first request of the start: Gemini with the fixture key; the library and her persona in the prompt.
+    if (seen->calls != 1 || seen->headers.find(L"x-goog-api-key: fixture.token.value.0123456789abcdef") != 0 ||
+        seen->url.find(L"https://generativelanguage.googleapis.com/v1beta/models/") != 0) return 7003;
     if (seen->last.find("Game 0") == std::string::npos || seen->last.find("himedere") == std::string::npos) return 7004;
     auto& chat = app.companion_.chat;
     if (chat.log.size() != 1 || chat.log[0].user || chat.log[0].text.find(L"Kapibary") == std::wstring::npos) return 7013;
@@ -1339,7 +1338,7 @@ int LauncherUiTest::companionChat(HWND window) {
     if (chat.menu || !app.settings_.companion_debug || app.companion_.diagnostics.empty()) return 7151;
     const auto& measured = app.companion_.diagnostics.back();
     if (measured.timing.trace.calls.size() != 1 || measured.timing.trace.calls[0].status != 200 || !measured.chars || measured.typing_seconds <= 0 ||
-        measured.timing.system_chars < 500 || measured.model.find(L"Foundry") == std::wstring::npos) return 7152;
+        measured.timing.system_chars < 500 || measured.model.find(L"Google") == std::wstring::npos) return 7152;
     app.companionView(view);
     if (view.diagnostics.size() < 5 || view.diagnostics[0] != L"Diagnostyka" || view.diagnostics[1].find(L"Ostatnia odpowiedź: ") != 0 ||
         std::none_of(view.diagnostics.begin(), view.diagnostics.end(), [](const auto& line) { return line.find(L"zapytanie 1: ") == 0; })) return 7153;
@@ -1651,8 +1650,9 @@ int LauncherUiTest::companionChat(HWND window) {
     app.settingsActivate();
     if (!app.settings_state_.at(settings_ui::Page::companion_model) || row(settings_ui::Id::companion_provider) != 0 ||
         row(settings_ui::Id::companion_model) < 0 || row(settings_ui::Id::companion_token) < 0 ||
-        row(settings_ui::Id::companion_host) < 0 || row(settings_ui::Id::companion_test) < 0) return 7040;
-    if (app.settings_rows_[row(settings_ui::Id::companion_token)].value != L"Wpisz token") return 7041; // Offline probe: nothing found.
+        row(settings_ui::Id::companion_host) >= 0 || row(settings_ui::Id::companion_test) < 0) return 7040;
+    if (app.settings_rows_[row(settings_ui::Id::companion_token)].value != L"Wpisz klucz" ||
+        app.settings_rows_[row(settings_ui::Id::companion_model)].choices.size() != companion::models.size()) return 7041; // Offline probe: nothing found.
     app.back(); // Back on the tile it was opened from.
     if (app.settings_state_.subpage() || app.settings_state_.row() != tile(settings_ui::Page::companion_model)) return 7040;
     // Her voice rows: only the switch while it is off; on, the key, the model and her voice.

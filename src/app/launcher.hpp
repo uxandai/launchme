@@ -101,6 +101,8 @@
 #include "screensaver_state.hpp"
 #include "tour_state.hpp"
 #include "update_state.hpp"
+#include "description_translation_state.hpp"
+#include "../library/description_translation.hpp"
 #include "transfer_state.hpp"
 #include "storage_state.hpp"
 #include "companion_state.hpp"

@@ -13,6 +13,10 @@
 #include <iomanip>
 #include <sstream>
 
+namespace {
+constexpr size_t trace_limit = 72000; // Frames kept for LAUNCHME_PERF_TRACE.
+}
+
 void FrameProfiler::configure() {
 #ifdef _WIN32
     wchar_t value[4096]{};
@@ -27,7 +31,7 @@ void FrameProfiler::configure() {
 #endif
         std::error_code error;
         if (file.is_absolute() && std::filesystem::is_directory(file.parent_path(), error)) {
-            trace_file_ = file; trace_.reserve(36000);
+            trace_file_ = file; trace_.reserve(trace_limit + trace_limit / 4);
         }
     }
 }
@@ -36,10 +40,10 @@ FrameProfiler::~FrameProfiler() {
     // Export on close, not in the measured render loop. No game names, IDs,
     // paths, tokens or input values are written to the trace.
     std::ofstream file(trace_file_);
-    file << "time_ms,frame_ms,tick_ms,input_ms,system_ms,draw_ms,end_draw_ms,bitmap_ms,bitmap_uploads\n" << std::fixed << std::setprecision(4);
+    file << "time_ms,frame_ms,tick_ms,input_ms,system_ms,draw_ms,end_draw_ms,bitmap_ms,bitmap_uploads,state,limit_hz\n" << std::fixed << std::setprecision(4);
     for (const auto& sample : trace_) file << sample.time_ms << ',' << sample.interval_ms << ',' << sample.tick_ms << ','
         << sample.input_ms << ',' << sample.system_ms << ',' << sample.render.draw_ms << ',' << sample.render.present_ms << ','
-        << sample.render.upload_ms << ',' << sample.render.uploads << '\n';
+        << sample.render.upload_ms << ',' << sample.render.uploads << ',' << sample.state << ',' << sample.limit_hz << '\n';
     const auto stats = summary();
     std::ofstream report(std::filesystem::path(trace_file_.wstring() + L".summary.txt"));
     report << "Recent " << count_ << " frames\nFPS=" << stats.fps << "\nFrame p95=" << stats.frame_p95 << " ms\nFrame p99=" << stats.frame_p99
@@ -90,7 +94,12 @@ void FrameProfiler::frame(RenderTiming timing) {
     pending_.interval_ms = last_frame_ == Clock::time_point{} ? 0 : std::chrono::duration<double, std::milli>(now - last_frame_).count();
     pending_.render = timing; last_frame_ = now;
     frames_[next_] = pending_; next_ = (next_ + 1) % frames_.size(); count_ = std::min(count_ + 1, frames_.size());
-    if (!trace_file_.empty() && trace_.size() < 36000) trace_.push_back(pending_);
+    if (!trace_file_.empty()) {
+        // The last trace_limit frames (minutes at 60-240 Hz): closing the launcher right after a slow
+        // stretch keeps it, however long it ran before.
+        if (trace_.size() >= trace_limit + trace_limit / 4) trace_.erase(trace_.begin(), trace_.begin() + static_cast<std::ptrdiff_t>(trace_limit / 4));
+        trace_.push_back(pending_);
+    }
 }
 PerformanceSummary FrameProfiler::summary() const {
     PerformanceSummary result;

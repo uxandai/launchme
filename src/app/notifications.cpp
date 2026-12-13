@@ -128,8 +128,7 @@ void Launcher::clearNotificationHistory() {
 }
 
 void Launcher::notificationsEnsureVisible() {
-    const auto view = renderer_.viewport();
-    const auto layout = notifications_ui::Layout::of(view.width, view.height, notification_center_.items.size());
+    const auto layout = notificationsLayout();
     if (notification_center_.items.empty()) { notification_center_.scroll = 0; return; }
     const auto r = layout.rowRect(notification_center_.selected, 0);
     const float top = r.top - layout.list.top;
@@ -208,11 +207,28 @@ void Launcher::notificationsKey(WPARAM key, bool repeated) {
     }
 }
 
+// The drawer as drawn: in the desktop window below its top bar, on its compact canvas.
+notifications_ui::Layout Launcher::notificationsLayout() const {
+    const auto view = renderer_.viewport();
+    const bool desktop = desktop_mode_ && (desktopActive() || desktopSheet());
+    const float top = desktop ? desktop_ui::title_h * desktopScale() / view.scale : 0.0f;
+    return notifications_ui::Layout::of(view.width, view.height, notification_center_.items.size(), 1.0f, top, desktop);
+}
+
 void Launcher::notificationsClick(float x, float y) {
     if (!notification_center_.open) return;
-    const auto view = renderer_.viewport();
-    const auto layout = notifications_ui::Layout::of(view.width, view.height, notification_center_.items.size());
-    if (!layout.panel.contains(x, y)) { closeNotificationCenter(); return; }
+    const auto layout = notificationsLayout();
+    if (!layout.panel.contains(x, y)) {
+        closeNotificationCenter();
+        // The window's own buttons above it still work.
+        if (desktop_mode_ && y < layout.panel.top) {
+            const float scale = renderer_.viewport().scale / desktopScale();
+            const auto hit = desktopHit(x * scale, y * scale);
+            if (hit.target == desktop_ui::Target::minimize || hit.target == desktop_ui::Target::maximize || hit.target == desktop_ui::Target::close)
+                desktopActivate(hit);
+        }
+        return;
+    }
     const int btn = layout.hitButton(x, y);
     if (btn >= 0) { notificationsActivateHeader(btn); return; }
     const int row = layout.hitRow(x, y, notification_center_.items.size(), notification_center_.scroll);
@@ -226,8 +242,7 @@ void Launcher::notificationsClick(float x, float y) {
 
 bool Launcher::notificationsHover(float x, float y) {
     if (!notification_center_.open) return false;
-    const auto view = renderer_.viewport();
-    const auto layout = notifications_ui::Layout::of(view.width, view.height, notification_center_.items.size());
+    const auto layout = notificationsLayout();
     const int btn = layout.hitButton(x, y);
     const int row = btn < 0 ? layout.hitRow(x, y, notification_center_.items.size(), notification_center_.scroll) : -1;
     if (btn != notification_center_.hover_button || row != notification_center_.hover_row) {
@@ -240,8 +255,7 @@ bool Launcher::notificationsHover(float x, float y) {
 
 void Launcher::notificationsScroll(float delta) {
     if (!notification_center_.open) return;
-    const auto view = renderer_.viewport();
-    const auto layout = notifications_ui::Layout::of(view.width, view.height, notification_center_.items.size());
+    const auto layout = notificationsLayout();
     const float next = std::clamp(notification_center_.scroll + delta, 0.0f, layout.max_scroll);
     if (next != notification_center_.scroll) {
         notification_center_.scroll = next;

@@ -400,7 +400,7 @@ Reply failedReply(const HttpResponse& response) {
     failed.status = response.status;
     failed.error = L"HTTP " + std::to_wstring(response.status);
     if (const auto parsed = json::parse(std::string_view(reinterpret_cast<const char*>(response.body.data()), response.body.size()))) {
-        // Google/Anthropic: {"error":{"message"}}; Ollama: {"error":"…"}; Foundry: {"errorName"}.
+        // Google/Anthropic: {"error":{"message"}}; Ollama: {"error":"…"}; other proxies: {"errorName"}.
         if (const auto* error = parsed->get("error"); error && error->get("message")) failed.error += L": " + text_encoding::wideLenient(error->get("message")->stringOr());
         else if (error && error->type == json::Value::Type::string) failed.error += L": " + text_encoding::wideLenient(error->text);
         else if (const auto* name = parsed->get("errorName")) failed.error += L": " + text_encoding::wideLenient(name->stringOr());

@@ -11,7 +11,7 @@
 // Szczegóły adds a game's page; Szczegóły offline take the index's facts; the library sorts by
 // release date and finds games by genre; Towarzyszka answers "the oldest game?" through her tool
 // (the fixture checks that her call goes back with its thought signature) and remembers what she
-// suggested; her memory settings. A fixture answers as Foundry would; nothing reaches the network.
+// suggested; her memory settings. A fixture answers as Gemini would; nothing reaches the network.
 int LauncherUiTest::gameKnowledge(HWND window) {
     const companion_fixture::Cast cast; // Her photos' folder is her key's: the test's own companions.
     const auto config = userConfigDirectory();
@@ -130,12 +130,11 @@ int LauncherUiTest::gameKnowledge(HWND window) {
             }
             return text("[smile]Hej! Pytaj o swoje gry.");
         };
-        app.settings_.companion_provider = AppSettings::CompanionProvider::foundry; // The fixture answers as Foundry's proxy.
+        app.settings_.companion_provider = AppSettings::CompanionProvider::gemini; // The fixture answers as Google's Gemini API.
         app.companion_.probe = [] {
             companion::Probe probe;
             probe.environment = [](const wchar_t* name) -> std::wstring {
-                if (std::wstring_view(name) == L"FOUNDRY_HOST") return L"https://fixture.palantirfoundry.test/";
-                if (std::wstring_view(name) == L"FOUNDRY_TOKEN") return L"fixture.token.value.0123456789abcdef";
+                if (std::wstring_view(name) == L"GEMINI_API_KEY") return L"fixture.token.value.0123456789abcdef";
                 return {};
             };
             return probe;
@@ -212,13 +211,14 @@ int LauncherUiTest::gameKnowledge(HWND window) {
             app.settings_rows_[row(settings_ui::Id::companion_host)].value != L"http://127.0.0.1:11434") return 7231;
         app.ensureSettingVisible();
         if (!capture(L"companion-settings-ollama.png")) return 7232;
-        choose(settings_ui::Id::companion_provider, static_cast<int>(companion::Provider::foundry));
-        if (row(settings_ui::Id::companion_token) < 0 || app.settings_rows_[row(settings_ui::Id::companion_token)].title != L"Token Foundry" ||
+        choose(settings_ui::Id::companion_provider, static_cast<int>(companion::Provider::gemini));
+        if (row(settings_ui::Id::companion_token) < 0 || app.settings_rows_[row(settings_ui::Id::companion_token)].title != L"Klucz API Gemini" ||
+            row(settings_ui::Id::companion_host) >= 0 ||
             row(settings_ui::Id::companion_model_info) >= 0 || app.settings_.companion_model_info) return 7233;
         CompanionView view; app.companionView(view);
         if (!view.status.empty()) return 7234; // Hidden by default.
         app.settings_.companion_model_info = true; app.companionView(view);
-        if (view.status != L"Gemini 3.8 Flash · Foundry") return 7235;
+        if (view.status != L"Gemini 3.8 Flash · Google") return 7235;
         app.settings_.companion_model_info = false;
         app.closeSettingsPage(); // Back on Asystent's own list.
 

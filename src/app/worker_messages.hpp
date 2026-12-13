@@ -100,8 +100,8 @@ struct CompanionMessage {
     companion::Digest library;
     bool connected = false;    // Host and token were found: the model was asked.
     std::string model;
-    companion::Provider provider = companion::Provider::foundry;
-    std::wstring label;        // "Gemini 3.8 Flash · Foundry", "llama3.1 · Ollama".
+    companion::Provider provider = companion::Provider::gemini;
+    std::wstring label;        // "Gemini 3.8 Flash · Google", "llama3.1 · Ollama".
     companion::Source token_source = companion::Source::none;
     uint32_t elapsed_ms = 0;
     std::optional<companion::Look> guest; // The guest the reply was written with (her lines are signed).

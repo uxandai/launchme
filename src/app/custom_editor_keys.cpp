@@ -32,6 +32,7 @@ void Launcher::customEditorFocus(Item item) {
             const auto target = item == Item::tab_general ? Tab::general :
                                 item == Item::tab_artwork ? Tab::artwork :
                                 item == Item::tab_extras ? Tab::extras :
+                                item == Item::tab_music ? Tab::music :
                                 item == Item::tab_mods ? Tab::mods :
                                 item == Item::tab_scripts ? Tab::scripts : Tab::launch;
             customEditorTab(target);
@@ -42,6 +43,13 @@ void Launcher::customEditorFocus(Item item) {
     if (item == Item::meta_restore && (!ui.general() || !ui.meta_overridden)) return;
     if (custom_game_ui::artItem(item) && !ui.artwork()) return;
     if (item == Item::extra_row && (!ui.extras() || ui.extra_row >= ui.extraCount())) return;
+    if (custom_game_ui::musicItem(item)) {
+        if (!ui.music()) return;
+        if (item == Item::music_current && !ui.music_has) return;
+        if (item == Item::music_forget && !ui.music_has && !ui.music_silenced) return;
+        if ((item == Item::music_row || item == Item::music_use) && ui.music_row >= ui.musicCount()) return;
+    }
+    if (item != Item::music_forget) ui.music_confirm_forget = false;
     if (custom_game_ui::nfcItem(item)) {
         if (!ui.nfc()) return;
         if (item == Item::nfc_unbind && (ui.nfc_uid.empty() || ui.nfc_pairing)) return;
@@ -95,6 +103,9 @@ void Launcher::customEditorMove(int horizontal, int vertical) {
             if (mods_.emulator) { custom_editor_.mod_row = 0; customEditorFocus(Item::mod_action); }
             else customEditorFocus(Item::mods_folder);
         }
+        else if (horizontal > 0 && custom_editor_.music()) {
+            customEditorFocus(custom_editor_.music_has ? Item::music_current : custom_editor_.music_silenced ? Item::music_forget : Item::music_query);
+        }
         else if (horizontal > 0 && custom_editor_.extras()) {
             if (custom_editor_.extraCount() > 0) { custom_editor_.extra_row = 0; customEditorFocus(Item::extra_row); }
             else if (custom_editor_.nfc()) customEditorFocus(Item::nfc_bind);
@@ -104,6 +115,7 @@ void Launcher::customEditorMove(int horizontal, int vertical) {
         else navigationBoundary();
         return;
     }
+    if (custom_editor_.music() && musicTabMove(horizontal, vertical)) return;
     if (custom_editor_.artwork() && (custom_game_ui::artItem(focus) || custom_game_ui::row(focus) == custom_game_ui::buttons_row)) {
         constexpr Item slots[6] = {Item::art_cover, Item::art_poster, Item::art_landscape, Item::art_hero, Item::art_logo, Item::art_disc};
         constexpr Item actions[3] = {Item::art_crop_cover, Item::art_crop_hero, Item::art_retry};
@@ -379,7 +391,7 @@ void Launcher::customEditorKey(WPARAM key, bool repeated) {
     } else if (editing_field) {
         auto& text = ui.fields[index];
         ui.caret = std::min(ui.caret, text.size());
-        const auto edited = [&] { ui.error.clear(); ui.dirty = true; ui.confirm_discard = false; InvalidateRect(hwnd_, nullptr, FALSE); };
+        const auto edited = [&] { ui.error.clear(); ui.dirty |= index != custom_game_ui::music_query_field; ui.confirm_discard = false; InvalidateRect(hwnd_, nullptr, FALSE); };
         switch (key) {
         case 'V': if (control) { customEditorPaste(); return; } break;
         case 'A':
@@ -422,6 +434,10 @@ void Launcher::customEditorKey(WPARAM key, bool repeated) {
             }
             break;
         case VK_RETURN:
+            if (index == custom_game_ui::music_query_field) { // Enter searches (Tryb TV: and ends the typing).
+                if (!repeated) { ui.field_editing = false; ui.selected = false; musicTabSearch(); }
+                return;
+            }
             if (!desktop_mode_) {
                 if (!repeated) {
                     ui.field_editing = false; ui.selected = false;
@@ -464,6 +480,12 @@ void Launcher::customEditorKey(WPARAM key, bool repeated) {
                 order.push_back(Item::nfc_bind);
                 order.push_back(Item::nfc_suspend);
             }
+        }
+        if (ui.music()) {
+            if (ui.music_has) order.push_back(Item::music_current);
+            if (ui.music_has || ui.music_silenced) order.push_back(Item::music_forget);
+            order.push_back(Item::music_query); order.push_back(Item::music_search);
+            if (ui.musicCount()) { order.push_back(Item::music_row); order.push_back(Item::music_use); }
         }
         if (ui.pills()) { order.push_back(Item::pick_file); order.push_back(Item::pick_folder); order.push_back(Item::pick_installer); }
         for (const auto item : {Item::meta_title, Item::meta_desc, Item::meta_dev, Item::meta_pub, Item::meta_release, Item::meta_genres, Item::meta_playtime,
@@ -524,6 +546,8 @@ void Launcher::customEditorAccept() {
     case Item::tab_scripts: customEditorTab(custom_game_ui::Tab::scripts); break;
     case Item::tab_mods: customEditorTab(custom_game_ui::Tab::mods); break;
     case Item::tab_extras: customEditorTab(custom_game_ui::Tab::extras); break;
+    case Item::tab_music: customEditorTab(custom_game_ui::Tab::music); break;
+    case Item::music_current: case Item::music_forget: case Item::music_search: case Item::music_row: case Item::music_use: musicTabAccept(); break;
     case Item::meta_identify: propsIdentify(); break;
     case Item::meta_restore: propsRestoreMetadata(); break;
     case Item::art_cover: case Item::art_poster: case Item::art_landscape: case Item::art_hero: case Item::art_logo: case Item::art_disc:
@@ -582,6 +606,15 @@ void Launcher::customEditorClick(float x, float y) {
         if (row < 0) return;
         if (row != custom_editor_.mod_row) mods_.remove_row = mods_.anticheat_row = -1;
         custom_editor_.mod_row = row;
+        customEditorFocus(*hit);
+        customEditorAccept();
+        InvalidateRect(hwnd_, nullptr, FALSE);
+        return;
+    }
+    if (*hit == custom_game_ui::Item::music_row || *hit == custom_game_ui::Item::music_use) {
+        const int row = custom_game_ui::Layout::of(custom_editor_, view.width, view.height).musicAt(x, y);
+        if (row < 0) return;
+        custom_editor_.music_row = row;
         customEditorFocus(*hit);
         customEditorAccept();
         InvalidateRect(hwnd_, nullptr, FALSE);

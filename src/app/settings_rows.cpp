@@ -6,6 +6,7 @@
 #include "../platform/music_themes.hpp"
 #include "../platform/sound_cues.hpp"
 #include "../platform/text_encoding.hpp"
+#include "../library/description_translation.hpp"
 #include "../library/screenscraper_config.hpp"
 #include "../library/search.hpp"
 #include "../artwork/artwork_sources.hpp"
@@ -440,6 +441,9 @@ void Launcher::buildSettingsRows() {
             add({Id::thegamesdb_key, Control::secret, tr(L"Klucz TheGamesDB"),
                 tr(L"Pudełka, tła, logo i zrzuty z TheGamesDB w „Zmień grafikę” (darmowy klucz z forum TheGamesDB)."),
                 storedUserSecret(L"thegamesdb_api_key.txt") ? tr(L"Klucz zapisany") : tr(L"Wpisz klucz")});
+            add({Id::deepl_key, Control::secret, tr(L"Klucz DeepL"),
+                tr(L"Tłumaczenie opisów gier (darmowy klucz DeepL API Free: 500 tys. znaków miesięcznie)."),
+                storedUserSecret(L"deepl_api_key.txt") ? tr(L"Klucz zapisany") : tr(L"Wpisz klucz")});
             // ScreenScraper: several fields of its own, one level further.
             const bool ready = screenscraper::load().ready();
             Row scraper{Id::screenscraper_open, Control::page, L"ScreenScraper",
@@ -465,9 +469,24 @@ void Launcher::buildSettingsRows() {
         {
             const int stored = static_cast<int>(storedUserSecret(L"steam_web_api_key.txt")) + static_cast<int>(storedUserSecret(L"steamgriddb_api_key.txt")) +
                                static_cast<int>(storedUserSecret(L"rawg_api_key.txt")) + static_cast<int>(screenscraper::load().ready()) +
-                               static_cast<int>(storedUserSecret(L"thegamesdb_api_key.txt"));
-            pageRow(Page::service_keys, tr(L"Klucze usług"), tr(L"Steam Web API, SteamGridDB, RAWG, TheGamesDB i ScreenScraper."),
-                    tr(L"Zapisane: ") + std::to_wstring(stored) + L"/5");
+                               static_cast<int>(storedUserSecret(L"thegamesdb_api_key.txt")) + static_cast<int>(storedUserSecret(L"deepl_api_key.txt"));
+            pageRow(Page::service_keys, tr(L"Klucze usług"), tr(L"Steam Web API, SteamGridDB, RAWG, TheGamesDB, ScreenScraper i DeepL."),
+                    tr(L"Zapisane: ") + std::to_wstring(stored) + L"/6");
+        }
+        section(tr(L"Opisy gier"));
+        add({Id::translate_descriptions, Control::toggle, tr(L"Tłumacz opisy gier"),
+            descriptionTranslationNote(), {}, settings_.translate_descriptions});
+        if (settings_.translate_descriptions) {
+            Row language{Id::translate_language, Control::choice, tr(L"Język opisów"),
+                tr(L"Opisy w tym języku nie są tłumaczone. Każdy opis tłumaczy się raz i zostaje na dysku.")};
+            language.choices.push_back({tr(L"Język interfejsu")});
+            for (const auto item : description_translation::all) language.choices.push_back({description_translation::nativeName(item)});
+            language.choice = 0;
+            if (const auto chosen = description_translation::fromCode(settings_.translate_language))
+                language.choice = 1 + static_cast<int>(std::find(description_translation::all.begin(), description_translation::all.end(), *chosen) -
+                                                       description_translation::all.begin());
+            language.value = language.choices[static_cast<size_t>(language.choice)].label;
+            add(std::move(language));
         }
         section(tr(L"Okładki"));
         add({Id::bulk_covers, Control::action, tr(L"Pobierz brakujące okładki"),
@@ -495,6 +514,8 @@ void Launcher::buildSettingsRows() {
             add({Id::game_music_volume, Control::slider, tr(L"Głośność muzyki z gier"),
                 tr(L"Poziom głośności muzyki odtwarzanej przy zaznaczonej grze."),
                 percent(settings_.game_music_volume), false, settings_.game_music_volume});
+            add({Id::game_music_normalize, Control::toggle, tr(L"Wyrównaj głośność muzyki z gier"),
+                tr(L"Każdy utwór gra podobnie głośno: ciche podgłaśnia, głośne ścisza (do 12 dB)."), {}, settings_.game_music_normalize});
             {
                 const uint64_t used_bytes = game_music::cacheBytes(game_music::musicFolder(userConfigDirectory()));
                 std::wstring desc = tr(L"Limit cache pobranych utworów. Najdawniej odtwarzane znikają pierwsze.");
@@ -938,6 +959,10 @@ void Launcher::buildSettingsRows() {
         add({Id::texture_compression, Control::toggle, tr(L"Kompresja grafik (BC1)"),
             tr(L"Do 8× mniejsze zużycie VRAM okładek kosztem minimalnej utraty jakości."),
             {}, settings_.texture_compression});
+        // Direct2D's Gaussian shadow, blur and saturation effects (src/ui/effects_renderer.cpp).
+        add({Id::hq_effects, Control::toggle, tr(L"Efekty wysokiej jakości"),
+            tr(L"Miękkie cienie, mocniej rozmyte szkło i gładka poświata fokusu. Większe obciążenie GPU."),
+            {}, settings_.hq_effects});
 #endif
         add({Id::background_yield, Control::toggle, tr(L"Oszczędzaj zasoby za grą"),
             tr(L"Gdy gra jest na pełnym ekranie, launcher zwalnia do 10 FPS i pauzuje wideo."),

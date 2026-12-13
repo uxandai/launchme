@@ -246,7 +246,9 @@ void Renderer::drawWidgetPill(D2D1_RECT_F rect, float alpha, float hover) {
     if (!glass.shape) return;
     glassFill(glass, D2D1::ColorF(0.04f, 0.05f, 0.07f, glass_level_ > 0.01f ? 0.42f : 0.94f), alpha);
     brush(gray(1, (0.035f + hover * 0.075f) * alpha)); target_->FillGeometry(glass.shape.Get(), solid_.Get());
-    brush(gray(1, (0.13f + hover * 0.42f) * alpha)); target_->DrawGeometry(glass.shape.Get(), solid_.Get(), 1.0f);
+    // Frosted, glassFill lit its rim as every glass panel's; the pointer brightens it. Solid: a plain outline.
+    if (glass.frosted) { if (hover > 0.004f) glassRim(glass.shape.Get(), 1.6f * hover * alpha); }
+    else { brush(gray(1, (0.13f + hover * 0.42f) * alpha)); target_->DrawGeometry(glass.shape.Get(), solid_.Get(), 1.0f); }
 }
 
 void Renderer::drawCompanionFace(companion::Look look, const avatar::Pose& pose, float cx, float cy, float radius, float alpha, int costume) {
@@ -338,9 +340,9 @@ void Renderer::drawCompanionTile() {
     const auto shape = tileShape(rect, tile_shape_);
     squircle_corner_ = previous_corner; corner_reference_ = previous_reference;
     if (!shape) return;
-    // The same smoked glass as the Glance tile above it.
-    const Glass glass{shape, glass_level_ > 0.01f && frostCapture(shape.Get(), glassBlur(24))};
-    glassFill(glass, D2D1::ColorF(0.04f, 0.05f, 0.07f, glass_level_ > 0.01f ? 0.30f : 0.94f), alpha);
+    // A dark graphite behind her, not glass: a colourful wallpaper or the PSfive background never
+    // tints her picture.
+    brush(D2D1::ColorF(0.045f, 0.047f, 0.054f, 0.96f * alpha)); target_->FillGeometry(shape.Get(), solid_.Get());
     brush(gray(1, (0.035f + hover * 0.075f) * alpha)); target_->FillGeometry(shape.Get(), solid_.Get());
     brush(gray(1, (0.13f + hover * 0.42f) * alpha)); target_->DrawGeometry(shape.Get(), solid_.Get(), 1.0f);
     // Her picture fills the tile and her head rises above it: clipped by the tile's bottom only.

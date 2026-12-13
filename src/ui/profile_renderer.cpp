@@ -49,8 +49,12 @@ bool Renderer::createProfileFonts() {
 // a faint panel in TV mode. Hover lightens it, focus adds the accent outline.
 void Renderer::drawProfileCard(D2D1_RECT_F r, float alpha, float focus, float hover) {
     if (desktop_style_) {
-        desktopCard({r.left, r.top, r.right, r.bottom}, 14.0f, hover, 0.45f);
-        if (focus > 0.01f) desktopStroke({r.left, r.top, r.right, r.bottom}, 14.0f, uiAccent(0.9f * focus * alpha), 2.0f);
+        const settings_ui::Rect rect{r.left, r.top, r.right, r.bottom};
+        if (desktopSeamless()) { // Szkło: the light plate of the game's pane (its stats and buttons), not a raised card.
+            desktopFill(rect, 14.0f, gray(1, (0.038f + 0.045f * hover) * alpha));
+            desktopSpecularRim(rect, 14.0f, (0.50f + 0.40f * hover) * alpha);
+        } else desktopCard(rect, 14.0f, hover, 0.45f);
+        if (focus > 0.01f) desktopStroke(rect, 14.0f, uiAccent(0.9f * focus * alpha), 2.0f);
         return;
     }
     const auto rounded = D2D1::RoundedRect(r, 16, 16);
@@ -114,19 +118,19 @@ void Renderer::drawProfile() {
     target_->SetTransform(D2D1::Matrix3x2F::Scale(docked.scale, docked.scale) *
                           D2D1::Matrix3x2F::Translation(context_->profile_dock_left * desk.scale, context_->profile_dock_top * desk.scale));
     target_->PushAxisAlignedClip(D2D1::RectF(0, 0, docked.width, docked.height), D2D1_ANTIALIAS_MODE_ALIASED);
-    drawProfilePage();
+    drawProfilePage(true);
     target_->PopAxisAlignedClip();
     target_->SetTransform(transform);
     viewport_ = saved;
 }
 
-void Renderer::drawProfilePage() {
+void Renderer::drawProfilePage(bool docked) {
     const auto* state = context_ ? context_->profile : nullptr;
     if (!state || state->alpha <= 0.003f || !createProfileFonts()) return;
     const auto& p = *state;
     const float alpha = p.alpha * p.alpha * (3 - 2 * p.alpha);
     const float w = viewport_.width, h = viewport_.height;
-    const profile_ui::Layout layout{w, h};
+    const profile_ui::Layout layout{w, h, docked && desktop_style_};
     const float left = layout.left(), right = layout.right();
     const float grow = profile_ui::ease(p.time / 0.9f); // The charts rise once, as the page opens.
     const auto focusOf = [&](Section section, int item) {
@@ -137,10 +141,21 @@ void Renderer::drawProfilePage() {
     };
 
     // The page: almost black with accent corners in TV mode; desktop theme panel + optional glass glow in Desktop mode.
-    const auto page_bg = desktop_style_ ? desktop_theme::current().panel : rgba(0.016f, 0.019f, 0.025f, 1);
+    // Szkło, docked: the window's one background and its light where the page covers it, not a glow of its own.
+    const bool seamless = desktop_style_ && desktopSeamless() && context_->desktop;
+    const auto page_bg = desktop_style_ ? (seamless ? desktop_theme::current().app : desktop_theme::current().panel) : rgba(0.016f, 0.019f, 0.025f, 1);
     brush(rgba(page_bg.r, page_bg.g, page_bg.b, (desktop_style_ ? 1.0f : 0.985f) * alpha));
     target_->FillRectangle(D2D1::RectF(0, 0, w, h), solid_.Get());
-    if (desktop_style_) {
+    if (seamless) {
+        D2D1_MATRIX_3X2_F page{};
+        target_->GetTransform(&page);
+        const auto page_view = viewport_;
+        viewport_ = desktopViewport();
+        target_->SetTransform(D2D1::Matrix3x2F::Scale(viewport_.scale, viewport_.scale));
+        desktopWindowGlow(0.85f * alpha);
+        target_->SetTransform(page);
+        viewport_ = page_view;
+    } else if (desktop_style_) {
         desktopCornerGlow({0, 0, w, h}, 0, 0.85f * alpha);
     } else {
         for (const auto& [cx, cy, radius, strength] : {std::tuple{w * 0.12f, -h * 0.05f, w * 0.55f, 0.16f}, std::tuple{w * 0.95f, h * 1.05f, w * 0.5f, 0.09f}}) {
@@ -158,7 +173,7 @@ void Renderer::drawProfilePage() {
     const bool faded = alpha < 0.999f && SUCCEEDED(target_->CreateLayer(nullptr, fade.GetAddressOf()));
     if (faded) target_->PushLayer(D2D1::LayerParameters(D2D1::InfiniteRect(), nullptr, D2D1_ANTIALIAS_MODE_PER_PRIMITIVE, D2D1::IdentityMatrix(), alpha), fade.Get());
 
-    const float bar_bottom = 88;
+    const float bar_bottom = layout.desktop ? 66 : 88; // Desktop: Szczegóły's 56 px bar at the page's 0.86.
     target_->PushAxisAlignedClip(D2D1::RectF(0, bar_bottom - 6, w, h), D2D1_ANTIALIAS_MODE_PER_PRIMITIVE);
     const float dy = -p.scroll;
     const auto label = [&](const std::wstring& text, float top, const std::wstring& note = {}) {
@@ -436,7 +451,8 @@ void Renderer::drawProfilePage() {
             line(cx - 7, cy, cx - 1, cy + 6, ink, 2);
         }
         const float cy = (back.top + back.bottom) * 0.5f;
-        textLine(tr(L"Profil"), back.right + 18, cy, 400, profile_title_font_.Get(), palette::text());
+        (void)cy;
+        pageTitle(tr(L"Profil"), back, 400);
         // How far down the page is: a thin track on the right.
         const float maximum = layout.maxScroll(p);
         if (maximum > 1) {

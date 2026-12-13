@@ -141,8 +141,8 @@ struct AppSettings {
     // turns it on (Biblioteka → Ekran główny i kolekcje), like every other row there.
     bool show_launchers = false;
     // Companion (src/app/companion.cpp): an animated anime girl under Glance and her chat
-    // (C / left trigger). Answers come from a Foundry-proxied Gemini model; offline she speaks
-    // canned lines. The token is stored apart (DPAPI, companion_token.dat).
+    // (C / left trigger). Answers come from the chosen model provider; offline she speaks
+    // canned lines. Keys are stored apart (DPAPI, companion_<provider>_key.dat).
     bool companion = true;
     // The chosen companion: her key, the folder res/companion/<key>/ (companion_characters.hpp).
     // Empty (the default), unknown or a "soon" one: the first that can be chosen, by key
@@ -164,15 +164,14 @@ struct AppSettings {
     // (companion_costume_<key>); none: costume_00, her basic outfit.
     std::map<std::string, std::string, std::less<>> companion_costumes;
     bool companion_debug = false; // The chat's diagnostics panel ("…" → Pokaż diagnostykę): where each answer's time went.
-    // Who answers for her (companion::Provider, same order): Foundry's Gemini or Grok proxy, Gemini,
-    // Claude or Grok (xAI) with the user's own API key, or an Ollama server. Keys are stored apart
-    // (DPAPI) per provider.
-    enum class CompanionProvider { foundry, gemini, claude, ollama, xai };
-    static constexpr std::array<const char*, 5> companion_provider_keys{"foundry", "gemini", "claude", "ollama", "xai"};
+    // Who answers for her (companion::Provider, same order): Gemini, Claude or Grok (xAI) with the
+    // user's own API key, or an Ollama server. Keys are stored apart (DPAPI) per provider. A saved
+    // provider that is gone (Foundry, before 0.9.7) loads as Gemini.
+    enum class CompanionProvider { gemini, claude, ollama, xai };
+    static constexpr std::array<const char*, 4> companion_provider_keys{"gemini", "claude", "ollama", "xai"};
     CompanionProvider companion_provider = CompanionProvider::gemini; // A free Google AI Studio key is enough.
-    std::string companion_model = "gemini-3-8-flash";   // Foundry and Gemini: our model ID (Foundry's without the RID prefix; grok-4-7 on Foundry).
+    std::string companion_model = "gemini-3-8-flash";   // Gemini: our model ID (sent as gemini-3.8-flash).
     std::string companion_xai_model = "grok-4-7";       // xAI: our Grok ID (sent as grok-4.7).
-    std::wstring companion_host;                        // Empty: FOUNDRY_HOST or opencode.
     std::string companion_claude_model = "auto-opus";   // auto-opus / auto-sonnet / auto-haiku: the newest of the family; or an exact ID.
     std::string companion_ollama_model;                 // Empty: the first model the server has.
     std::wstring companion_ollama_host;                 // Empty: OLLAMA_HOST or http://127.0.0.1:11434.
@@ -344,7 +343,14 @@ struct AppSettings {
     bool steam_trailers = false; // Steam games: the store trailer (480p) the same way, downloaded once.
     bool game_music = false;     // Focused game soundtrack (YouTube / iTunes); disables game_videos & steam_trailers and always mutes Launchme music.
     float game_music_volume = 0.6f; // Game soundtrack volume (0..1).
+    bool game_music_normalize = true; // Brings every soundtrack to one loudness as it loads.
     int game_music_space_mb = 500;  // Game music cache limit in MB (100, 250, 500, 1000, 2000); oldest-played go first.
+    // Tłumacz opisy gier (src/app/description_translation.cpp): games' descriptions in translate_language
+    // ("pl", "en", "de", "es", "fr", "pt-BR"; empty: the interface's), by DeepL (deepl_api_key.txt) or, with
+    // companion_translates while the assistant is on, by her model. Each text once; the player's own stay.
+    bool translate_descriptions = false;
+    std::string translate_language;
+    bool companion_translates = false;
     // Emulated shortcuts: the title ES-DE/ScreenScraper give the ROM instead of the shortcut name.
     bool emulation_names = false;
     // Emulated shortcuts: covers and logos matched by ROM file (ES-DE, ScreenScraper) before SteamGridDB.
@@ -379,6 +385,9 @@ struct AppSettings {
     std::unordered_set<std::string> hidden_home_sections, hidden_library_tabs;
     bool home_rows_migrated = false; // hidden_collections (once: home and tabs) carried into hidden_library_tabs.
     std::vector<std::string> studio_order;
+    // The desktop sidebar's Platformy and Emulacja in the player's order (dragged): their ids ("source:gog",
+    // "console:PS2"); the rest keep the built-in order after them.
+    std::vector<std::string> sidebar_order;
     // The Steam rows of an account with no collections: Ostatnio zaktualizowane, Jeszcze niegrane.
     bool show_updated_row = true;
     bool show_discovery_row = true;
@@ -484,6 +493,13 @@ struct AppSettings {
     // The blocks are kept on disk (textures\), so a picture is compressed once. On by default
     // (stored as texture_compression; the older low_memory_bc1=1 turns it on as well).
     bool texture_compression = true;
+    // System → Wydajność → Efekty wysokiej jakości (Windows): real Gaussian shadows under panels, dialogs and
+    // posters, a quality blur with a little more colour behind the frosted glass, and soft blurred focus glows
+    // instead of stacked outlines. Costs more of the GPU, so off by default.
+    bool hq_effects = false;
+    // The desktop window's details column: Opis and Informacje folded (their headings fold them; remembered).
+    bool desktop_pane_description_folded = false;
+    bool desktop_pane_info_folded = false;
     // Media i dane → Źródła grafik: the galleries "Zmień grafikę" may offer (artwork_sources slugs,
     // src/artwork/artwork_sources.hpp) that were switched off; every source is on by default.
     std::unordered_set<std::string> artwork_sources_off;

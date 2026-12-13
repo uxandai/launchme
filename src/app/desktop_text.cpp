@@ -81,7 +81,10 @@ std::pair<size_t, size_t> Launcher::desktopTextSelection() const {
 void Launcher::desktopTextChanged(int owner) {
     switch (owner) {
     case 2: desktop_quick_.selected = 0; desktopQuickUpdate(); break;
-    case 3: custom_editor_.error.clear(); custom_editor_.confirm_remove = false; custom_editor_.dirty = true; custom_editor_.confirm_discard = false; break;
+    case 3:
+        custom_editor_.error.clear(); custom_editor_.confirm_remove = false; custom_editor_.confirm_discard = false;
+        custom_editor_.dirty |= custom_game_ui::field(custom_editor_.focus) != custom_game_ui::music_query_field; // The music search is never saved.
+        break;
     case 4: desktop_query_dirty_ = true; desktop_query_edited_ = std::chrono::steady_clock::now(); break;
     case 6: settingsSearchEdited(); break;
     case 7: desktopSettingsSearchChanged(); break;

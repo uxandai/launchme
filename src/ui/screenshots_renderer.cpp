@@ -177,16 +177,20 @@ void Renderer::drawScreenshots() {
         const std::wstring filter_label = active_idx == 0 ? std::wstring(tr(L"Ostatnie")) : state->game_filter_name;
         const size_t filter_count = active_idx == 0 ? state->all.size()
                                                     : state->groups[static_cast<size_t>(active_idx - 1)].indices.size();
-        const std::wstring count_str = L"(" + std::to_wstring(filter_count) + L")";
-        const float count_w = textAdvance(count_str, toast_font_.Get());
+        const std::wstring count_str = std::to_wstring(filter_count);
+        const float count_w = std::max(32.0f, textAdvance(count_str, toast_font_.Get()) + 18.0f);
         const float chevron_x = flt.right - 22.0f;
         const float count_right = chevron_x - 16.0f;
         const float text_left = icon_rect.right + 10.0f;
         const float text_w = std::max(40.0f, count_right - count_w - 8.0f - text_left);
+        const float cy = (flt.top + flt.bottom) * 0.5f;
 
-        textLine(filter_label, text_left, (flt.top + flt.bottom) * 0.5f, text_w, menu_font_.Get(), ink, DWRITE_TEXT_ALIGNMENT_LEADING);
-        textLine(count_str, count_right - count_w, (flt.top + flt.bottom) * 0.5f, count_w + 4.0f, toast_font_.Get(),
-                 D2D1::ColorF(ink.r, ink.g, ink.b, ink.a * 0.72f), DWRITE_TEXT_ALIGNMENT_TRAILING);
+        textLine(filter_label, text_left, cy, text_w, menu_font_.Get(), ink, DWRITE_TEXT_ALIGNMENT_LEADING);
+        // The count as a badge (as the desktop window's), not "(12)".
+        const auto pill = D2D1::RectF(count_right - count_w, cy - 13.0f, count_right, cy + 13.0f);
+        brush(color(1, 1, 1, 0.10f * alpha));
+        target_->FillRoundedRectangle(D2D1::RoundedRect(pill, 13.0f, 13.0f), solid_.Get());
+        textLine(count_str, pill.left, cy, count_w, toast_font_.Get(), D2D1::ColorF(ink.r, ink.g, ink.b, ink.a * 0.85f), DWRITE_TEXT_ALIGNMENT_CENTER);
         drawChevron(chevron_x, (flt.top + flt.bottom) * 0.5f, 5.5f, smoothFade(state->dropdown_progress), ink);
     }
 
@@ -260,10 +264,11 @@ void Renderer::drawScreenshots() {
             // Source pill in the top-right corner of the thumbnail.
             const std::wstring badge = entry->source == screenshots::Source::steam ? L"Steam" : L"Launchme";
             const float bw = textAdvance(badge, friend_status_font_.Get()) + 16;
-            const auto br = D2D1::RoundedRect(D2D1::RectF(pic.right - bw - 8, pic.top + 8, pic.right - 8, pic.top + 30), 6, 6);
+            // Top-left, as on the desktop window's tiles (their top-right holds Usuń).
+            const auto br = D2D1::RoundedRect(D2D1::RectF(pic.left + 8, pic.top + 8, pic.left + 8 + bw, pic.top + 30), 6, 6);
             brush(color(0.03f, 0.04f, 0.05f, 0.72f * alpha));
             target_->FillRoundedRectangle(br, solid_.Get());
-            textLine(badge, pic.right - bw - 8, pic.top + 19, bw, friend_status_font_.Get(), gray(0.88f, alpha), DWRITE_TEXT_ALIGNMENT_CENTER);
+            textLine(badge, pic.left + 8, pic.top + 19, bw, friend_status_font_.Get(), gray(0.88f, alpha), DWRITE_TEXT_ALIGNMENT_CENTER);
 
             // Caption: game name + date and time.
             textLine(entry->game_name, card.left + 12, pic.bottom + 18, (card.right - card.left) - 24, menu_font_.Get(), gray(0.96f, alpha));
@@ -575,13 +580,22 @@ void Renderer::drawDesktopScreenshots() {
     desktop_hotspots_.clear();
     const auto sheet = artworkSheet(viewport_.width, viewport_.height, sheetDock());
     const auto* state = context_->screenshots;
-    std::wstring title = tr(L"Zrzuty ekranu");
-    if (state && !state->all.empty()) title += L" (" + std::to_wstring(state->visible.size()) + L")";
+    const std::wstring title = tr(L"Zrzuty ekranu");
     drawDesktopSheetFrame(sheet, view, title, false);
     desktopHot({Kind::close}, sheet.close());
     if (!state) return;
 
     const auto p = sheet.panel(), h = sheet.header();
+    // How many: a pill beside the title, as the library's count beside its own.
+    const auto countPill = [&](const std::wstring& count, float left, float cy) {
+        const float w = textAdvance(count, desktop_small_font_.Get()) + 16;
+        const Rect pill{left, cy - 11, left + w, cy + 11};
+        desktopFill(pill, 11, gray(1, 0.07f));
+        textLine(count, pill.left, cy, w, desktop_small_font_.Get(), gray(0.78f), DWRITE_TEXT_ALIGNMENT_CENTER);
+        return w;
+    };
+    if (!state->all.empty())
+        countPill(std::to_wstring(state->visible.size()), p.left + 24 + textAdvance(title, desktop_title_font_.Get()) + 12, middle(h));
     const auto hover = [&](SheetHit hit) {
         const uint64_t id = 0xD700u + (static_cast<uint64_t>(static_cast<int>(hit.kind)) << 12) +
                             static_cast<uint64_t>(hit.index + 32) + (static_cast<uint64_t>(hit.sub + 32) << 6);
@@ -636,14 +650,17 @@ void Renderer::drawDesktopScreenshots() {
 
         const std::wstring lbl = active_idx == 0 ? std::wstring(tr(L"Ostatnie")) : state->game_filter_name;
         const size_t cnt = active_idx == 0 ? state->all.size() : state->groups[static_cast<size_t>(active_idx - 1)].indices.size();
-        const std::wstring cnt_str = L"(" + std::to_wstring(cnt) + L")";
-        const float cnt_w = textAdvance(cnt_str, desktop_small_font_.Get());
+        const std::wstring cnt_str = std::to_wstring(cnt);
+        const float cnt_w = std::max(24.0f, textAdvance(cnt_str, desktop_small_font_.Get()) + 12.0f);
         const float chev_x = dd_btn.right - 16.0f;
         const float text_l = icon_r.right + 8.0f;
         const float text_w = std::max(40.0f, chev_x - 14.0f - cnt_w - 6.0f - text_l);
 
         textLine(lbl, text_l, middle(dd_btn), text_w, desktop_button_font_.Get(), palette::text());
-        textLine(cnt_str, chev_x - 14.0f - cnt_w, middle(dd_btn), cnt_w + 2.0f, desktop_small_font_.Get(), palette::muted(), DWRITE_TEXT_ALIGNMENT_TRAILING);
+        // The count as the list's own pills below (a badge, not "(12)").
+        const Rect cnt_r{chev_x - 14.0f - cnt_w, middle(dd_btn) - 10, chev_x - 14.0f, middle(dd_btn) + 10};
+        desktopFill(cnt_r, 10, gray(1, 0.08f));
+        textLine(cnt_str, cnt_r.left, middle(cnt_r), cnt_w, desktop_small_font_.Get(), palette::muted(), DWRITE_TEXT_ALIGNMENT_CENTER);
         const float flip = smoothFade(state->dropdown_progress);
         const float dy = std::lerp(3.0f, -3.0f, flip);
         auto* stroke = roundStroke();
@@ -692,12 +709,17 @@ void Renderer::drawDesktopScreenshots() {
             const float hv = hover(hit);
             const float del_hv = hover(del_hit);
 
-            desktopFill(r, 10, gray(1, 0.035f + 0.03f * hv));
+            desktopCard(r, 10, hv, 0); // The window's card: on Szkło its glass, as every other card.
             const Rect pic{r.left, r.top, r.right, r.top + img_h};
-            desktopFill(pic, 10, color(0.08f, 0.09f, 0.11f));
-            if (static_cast<size_t>(i) < screenshot_thumbs_.size() && screenshot_thumbs_[static_cast<size_t>(i)].bitmap) {
-                fillImage(screenshot_thumbs_[static_cast<size_t>(i)], box(pic), 10, reveal(screenshot_thumbs_[static_cast<size_t>(i)]));
-            } else {
+            {   // Rounded with the card at the top only: its bottom edge meets the caption, one tile.
+                const Rect tall{pic.left, pic.top, pic.right, pic.bottom + 12};
+                target_->PushAxisAlignedClip(D2D1::RectF(pic.left - 1, pic.top - 1, pic.right + 1, pic.bottom), D2D1_ANTIALIAS_MODE_ALIASED);
+                desktopFill(tall, 10, color(0.08f, 0.09f, 0.11f));
+                if (static_cast<size_t>(i) < screenshot_thumbs_.size() && screenshot_thumbs_[static_cast<size_t>(i)].bitmap)
+                    fillImage(screenshot_thumbs_[static_cast<size_t>(i)], box(tall), 10, reveal(screenshot_thumbs_[static_cast<size_t>(i)]));
+                target_->PopAxisAlignedClip();
+            }
+            if (static_cast<size_t>(i) >= screenshot_thumbs_.size() || !screenshot_thumbs_[static_cast<size_t>(i)].bitmap) {
                 drawScreenshotGlyph((pic.left + pic.right) * 0.5f, (pic.top + pic.bottom) * 0.5f, 34.0f, gray(0.45f));
             }
 
@@ -722,7 +744,9 @@ void Renderer::drawDesktopScreenshots() {
             textLine(entry->game_name, r.left + 10, r.top + img_h + 18, r.right - r.left - 20, desktop_strong_font_.Get(), palette::text());
             textLine(screenshots::formatTimestamp(entry->captured_at), r.left + 10, r.top + img_h + 38, r.right - r.left - 20,
                      desktop_small_font_.Get(), palette::muted());
-            desktopStroke(r, 10, gray(1, 0.06f + 0.12f * hv));
+            // The rim over the picture too (it covers the card's own), as light on the card's edge.
+            if (desktop_glass_) desktopSpecularRim(r, 10, 0.72f + 0.38f * hv);
+            else desktopStroke(r, 10, gray(1, 0.06f + 0.12f * hv));
         }
 
         const int rows = (count + cols - 1) / cols;
@@ -876,8 +900,11 @@ void Renderer::drawDesktopScreenshots() {
         brush(color(0.01f, 0.012f, 0.016f, desktop_theme::dialog_dim * ct));
         target_->FillRectangle(box(p), solid_.Get());
 
-        const float pw = 420, ph = 188;
-        const Rect card{(p.left + p.right - pw) * 0.5f, (p.top + p.bottom - ph) * 0.5f, (p.left + p.right + pw) * 0.5f, (p.top + p.bottom + ph) * 0.5f};
+        // As the window's other questions (desktopDialogFrame, the prompts): its title above a hairline,
+        // what goes below it, then Anuluj and the red Usuń at the right.
+        const float pw = std::min(560.0f, p.right - p.left - 48), ph = desktop_ui::sheet_header + (state->confirm_subtitle.empty() ? 96.0f : 126.0f);
+        const Rect card{std::round((p.left + p.right - pw) * 0.5f), std::round((p.top + p.bottom - ph) * 0.5f),
+                        std::round((p.left + p.right + pw) * 0.5f), std::round((p.top + p.bottom + ph) * 0.5f)};
         D2D1_MATRIX_3X2_F cbase{}; target_->GetTransform(&cbase);
         const float sc = 0.96f + 0.04f * ct;
         target_->SetTransform(D2D1::Matrix3x2F::Scale(sc, sc, D2D1::Point2F((card.left + card.right) * 0.5f, middle(card))) *
@@ -887,21 +914,23 @@ void Renderer::drawDesktopScreenshots() {
         struct ConfRestore { Renderer* self; bool fading; D2D1_MATRIX_3X2_F cbase; ~ConfRestore() { if (fading) self->target_->PopLayer(); self->target_->SetTransform(cbase); } } conf_restore{this, fading, cbase};
 
         desktopShadow(card, 14, 1.4f);
-        desktopFill(card, 14, desktop_draw::card_bg);
-        desktopStroke(card, 14, gray(1, 0.12f));
-        textLine(tr(L"Usunąć zrzut ekranu?"), card.left + 22, card.top + 36, pw - 44, desktop_title_font_.Get(), palette::text());
-        if (!state->confirm_subtitle.empty()) {
-            textLine(state->confirm_subtitle, card.left + 22, card.top + 74, pw - 44, desktop_font_.Get(), palette::muted());
-        }
-        const Rect del_b{card.left + 22, card.bottom - 56, (card.left + card.right) * 0.5f - 6, card.bottom - 20};
-        const Rect can_b{(card.left + card.right) * 0.5f + 6, card.bottom - 56, card.right - 22, card.bottom - 20};
+        desktopGlassPanel(card, 14, desktop_theme::current().card, 22.0f, 1.0f);
+        textLine(tr(L"Usunąć zrzut ekranu?"), card.left + 22, card.top + 28, card.right - card.left - 44, desktop_title_font_.Get(), palette::text());
+        brush(gray(1, 0.06f));
+        target_->FillRectangle(D2D1::RectF(card.left + 1, card.top + desktop_ui::sheet_header - 1, card.right - 1, card.top + desktop_ui::sheet_header), solid_.Get());
+        if (!state->confirm_subtitle.empty())
+            textLine(state->confirm_subtitle, card.left + 22, card.top + desktop_ui::sheet_header + 28, card.right - card.left - 44, desktop_font_.Get(), palette::muted());
+        const float by = card.bottom - 24 - 40;
+        const float del_w = std::max(116.0f, textAdvance(tr(L"Usuń"), desktop_button_font_.Get()) + 44);
+        const float can_w = std::max(116.0f, textAdvance(tr(L"Anuluj"), desktop_button_font_.Get()) + 44);
+        const Rect del_b{card.right - 20 - del_w, by, card.right - 20, by + 40};
+        const Rect can_b{del_b.left - 10 - can_w, by, del_b.left - 10, by + 40};
         const float dh = hover({Kind::action, -20});
-        desktopFill(del_b, 8, state->confirm_choice == 0 ? buttonFill() : gray(1, 0.06f + 0.06f * dh));
-        desktopStroke(del_b, 8, state->confirm_choice == 0 ? buttonFill() : palette::danger(0.42f + 0.30f * dh));
-        textLine(tr(L"Usuń"), del_b.left, middle(del_b), del_b.right - del_b.left, desktop_button_font_.Get(),
-                 state->confirm_choice == 0 ? palette::dangerStrong() : palette::danger(), DWRITE_TEXT_ALIGNMENT_CENTER);
+        desktopFill(del_b, 8, palette::dangerStrong(0.86f + 0.10f * dh));
+        textLine(tr(L"Usuń"), del_b.left + 10, middle(del_b), del_b.right - del_b.left - 20, desktop_button_font_.Get(), gray(0.98f), DWRITE_TEXT_ALIGNMENT_CENTER);
         if (state->confirm_delete) desktopHot({Kind::action, -20}, del_b);
-        desktopButton(can_b, state->confirm_choice == 1 ? 0 : 1, hover({Kind::action, -21}), view.pressed == SheetHit{Kind::action, -21}, true, 0, tr(L"Anuluj"));
+        desktopButton(can_b, 1, hover({Kind::action, -21}), view.pressed == SheetHit{Kind::action, -21}, true, 0, tr(L"Anuluj"));
         if (state->confirm_delete) desktopHot({Kind::action, -21}, can_b);
+        if (view.keyboard) desktopFocusRing(state->confirm_choice == 0 ? del_b : can_b, 8);
     }
 }

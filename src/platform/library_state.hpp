@@ -33,6 +33,9 @@ struct LibraryState {
     CollectionEdits collections;
     std::map<std::string, uint64_t> playtime_ms;
     std::map<std::string, std::string> preferred_versions;
+    // Połącz z inną grą…: a game joined by hand to another (its gameKey -> the other's), one tile with
+    // Zmień wersję whatever their titles (versions::Links). Row: merged-game "<key>" "<key>".
+    std::map<std::string, std::string> merged_games;
     // Games hidden in Launchme (Szczegóły → "…" → "Ukryj"), by gameKey; Steam uses
     // "steam-user:<account>/<gameKey>". They join "Ukryte". Row: hidden "<key>".
     std::set<std::string> hidden;

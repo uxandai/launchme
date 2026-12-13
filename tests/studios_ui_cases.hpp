@@ -240,15 +240,13 @@ int LauncherUiTest::studioLibraries(HWND window) {
     app.desktop_mode_ = false; app.audio_.setDesktop(false);
     app.buildShelves(); app.showCategory(0);
 
-    // ---- Edytuj metadane in Tryb TV: the Details menu's row, the pad and its keyboard.
+    // ---- The metadata in Tryb TV: Właściwości gry (the Details menu's row) on Ogólne, the pad and its keyboard.
     const auto mist = *std::find_if(app.public_library_.begin(), app.public_library_.end(), [](const Game& game) { return game.app_id == 9803; });
     app.openDetails(mist);
     const auto menu = app.menuRows();
-    if (!menu.metadata || context_menu::row(context_menu::Item::metadata, menu) < 0) return 9837;
-    app.openContextMenu();
-    app.menu_selected_ = context_menu::row(context_menu::Item::metadata, menu);
-    app.menuAccept();
-    // Item::metadata now opens unified Właściwości gry on the Ogólne tab with the same metadata fields.
+    if (!menu.launch || context_menu::row(context_menu::Item::launch, menu) < 0) return 9837;
+    app.openLaunchEditor(mist, custom_game_ui::Tab::general);
+    // Właściwości gry on the Ogólne tab: the metadata fields (the menu has no Edytuj metadane of its own).
     if (!app.customEditorOpen() || app.topModal() != Modal::custom_editor || !app.custom_editor_.general() || app.menu_open_) return 9838;
     if (app.custom_editor_.fields[custom_game_ui::meta_dev_field] != L"Capcom" ||
         app.custom_editor_.fields[custom_game_ui::meta_pub_field] != L"Sega") return 9839;

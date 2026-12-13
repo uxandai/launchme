@@ -204,15 +204,23 @@ void Launcher::tickVideo(bool& needs_paint) {
         return;
     }
     uint32_t width = 0, height = 0;
+    bool fresh = false;
     if (void* device = video_player_.device()) {
         // Decoded on the window's GPU and drawn into a texture there (Windows). A new device (lost,
         // or given back behind a game) cannot show its frames: the video starts again on it.
         if (device != renderer_.videoDevice()) { stopVideo(); video_requested_ = false; return; }
         if (video_player_.nextFrame(width, height, 1920))
-            if (void* texture = renderer_.videoTexture(width, height); texture && video_player_.transfer(texture, width, height))
+            if (void* texture = renderer_.videoTexture(width, height); texture && video_player_.transfer(texture, width, height)) {
                 renderer_.showVideoTexture();
-    } else if (video_player_.frame(video_frame_, width, height)) renderer_.setVideoFrame(video_frame_.data(), width, height);
-    needs_paint = true; // New frames and the fade-in.
+                fresh = true;
+            }
+    } else if (video_player_.frame(video_frame_, width, height)) {
+        renderer_.setVideoFrame(video_frame_.data(), width, height);
+        fresh = true;
+    }
+    // A new frame, or the fade-in under way: a 30 fps video is not drawn at the screen's 144 or 240 Hz.
+    const float fade = renderer_.videoFade();
+    if (fresh || (fade > 0.0f && fade < 1.0f)) needs_paint = true;
 }
 
 void Launcher::onVideo(std::unique_ptr<VideoMessage> message) {

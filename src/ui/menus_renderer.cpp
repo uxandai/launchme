@@ -249,7 +249,7 @@ void Renderer::drawContextMenu() {
         case context_menu::Item::update: return tr(L"Aktualizuj");
         case context_menu::Item::launch: return tr(L"Właściwości gry");
         case context_menu::Item::remove: return tr(L"Usuń z biblioteki");
-        case context_menu::Item::metadata: return tr(L"Edytuj metadane");
+        case context_menu::Item::merge: return tr(L"Połącz z inną grą");
         case context_menu::Item::aurelia: return tr(L"Zarządzaj · Aurelia");
         case context_menu::Item::steam_account: return account_label.c_str();
         case context_menu::Item::compat: return L"Proton / Wine";

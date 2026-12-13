@@ -158,6 +158,7 @@ context_menu::Rows Launcher::menuRows() const {
                          shortcutAvailable(game, ShortcutPlace::steam);
         rows.metadata = isGame(game) && game.kind != GameKind::catalog && !gameKey(game).empty(); // Not a store's offer.
         rows.saves = rows.metadata;
+        rows.merge = versions::linkable(game) && game.visibility == GameVisibility::public_game;
         // Zidentyfikuj grę… / ponownie… (an unidentified game also has Details' own button).
         rows.identify = rows.metadata && !steamArtwork(game);
         rows.identified = rows.identify && !unidentifiedGame(game);
@@ -186,6 +187,7 @@ context_menu::Rows Launcher::menuRows() const {
         rows.metadata = !gameKey(game).empty();
         rows.saves = rows.metadata;
         rows.collections = rows.metadata;
+        rows.merge = versions::linkable(game) && game.visibility == GameVisibility::public_game;
         rows.favorite = rows.metadata && favoritesShown();
         rows.favorited = rows.favorite && isFavorite(game);
         if (const auto* group = versions_.find(game); group && group->size() > 1) rows.versions = true;

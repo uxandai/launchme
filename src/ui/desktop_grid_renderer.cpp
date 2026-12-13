@@ -25,7 +25,7 @@ void Renderer::drawDesktopHeader(const Layout& layout, const View& view) {
         textLine(view.title, layout.gridLeft(), ty, title_width + 2, desktop_heading_font_.Get(), palette::text());
     }
     if (!view.scanning) {
-        const auto count = std::to_wstring(view.count);
+        const auto count = view.total ? std::to_wstring(view.count) + L"/" + std::to_wstring(view.total) : std::to_wstring(view.count);
         const float w = textAdvance(count, desktop_small_font_.Get()) + 16;
         const Rect pill{layout.gridLeft() + title_width + 12, ty - 11, layout.gridLeft() + title_width + 12 + w, ty + 11};
         desktopFill(pill, 11, gray(1, 0.07f));
@@ -386,7 +386,8 @@ void Renderer::drawDesktopPoster(const Layout& layout, const View& view, size_t 
         else target_->FillGeometry(shape, solid_.Get());
     };
     if (shadow > 0.003f) {
-        if (shaped->shadow) target_->DrawBitmap(shaped->shadow.Get(), shaped->shadow_box, std::min(1.0f, shadow), D2D1_BITMAP_INTERPOLATION_MODE_LINEAR);
+        if (drawSoftShadow(D2D1::RectF(0, 0, local.right, local.bottom), 12, 9, 7, std::min(1.0f, 0.5f * shadow))) {} // Efekty wysokiej jakości.
+        else if (shaped->shadow) target_->DrawBitmap(shaped->shadow.Get(), shaped->shadow_box, std::min(1.0f, shadow), D2D1_BITMAP_INTERPOLATION_MODE_LINEAR);
         else desktopShadow({0, 0, local.right, local.bottom}, 12, shadow);
     }
     constexpr float tones[4][3] = {{0.13f, 0.21f, 0.24f}, {0.20f, 0.20f, 0.30f}, {0.28f, 0.20f, 0.17f}, {0.15f, 0.24f, 0.20f}};

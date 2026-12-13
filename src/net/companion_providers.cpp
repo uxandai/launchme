@@ -130,7 +130,7 @@ std::string body(const Connection& connection, const Request& request) {
         options.contents = request.contents;
         options.tools = request.tools;
         options.tools_off = request.tools_off;
-        options.no_thinking = request.no_thinking;
+        options.thinking = request.thinking;
         return requestBody(request.system, request.turns, request.limit, request.temperature, options);
     }
     }

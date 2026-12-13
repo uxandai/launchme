@@ -15,6 +15,10 @@
     void desktopStroke(settings_ui::Rect r, float radius, D2D1_COLOR_F ink, float width = 1);
     void desktopShadow(settings_ui::Rect r, float radius, float strength);
     void desktopCornerGlow(settings_ui::Rect r, float radius, float strength = 1.0f);
+    // Szkło (desktop_glass_): one background and one light for the whole window, without dividers between
+    // its regions; desktopWindowGlow lays that light (desktop_renderer.cpp).
+    bool desktopSeamless() const { return desktop_glass_; }
+    void desktopWindowGlow(float strength = 0.85f);
     void desktopSpecularRim(settings_ui::Rect r, float radius, float strength = 1.0f);
     void desktopGlassPanel(settings_ui::Rect r, float radius, D2D1_COLOR_F surface, float blur = 18.0f, float glow_strength = 1.0f, float opacity = 1.0f);
     void desktopCard(settings_ui::Rect r, float radius, float hover = 0.0f, float glow_strength = 0.75f);
@@ -63,8 +67,15 @@
     bool swap_failed_ = false; // Could not be made: the HWND target until releaseGraphics.
     bool tearing_wanted_ = false; // LAUNCHME_PRESENT_IMMEDIATE=1 (the uncapped benchmark).
     bool gpu_video_ = true;   // LAUNCHME_VIDEO_GPU=0: video frames copied through memory.
-    Microsoft::WRL::ComPtr<ID3D11Texture2D> video_texture_; // videoTexture, and its bitmap until the first frame shows.
-    Microsoft::WRL::ComPtr<ID2D1Bitmap> video_texture_bitmap_;
+    // videoTexture: a texture of the swap chain's device the player draws into, and its bitmap
+    // (the shown one once the first frame is there).
+    struct VideoSurface {
+        Microsoft::WRL::ComPtr<ID3D11Texture2D> texture;
+        Microsoft::WRL::ComPtr<ID2D1Bitmap> bitmap;
+        void reset() { texture.Reset(); bitmap.Reset(); }
+    };
+    VideoSurface video_surfaces_[3]; // By VideoSlot.
+    VideoSurface& videoSurface(VideoSlot slot) { return video_surfaces_[static_cast<size_t>(slot)]; }
 #endif
     uint64_t device_generation_ = 0;
     std::chrono::steady_clock::time_point caches_released_{};
@@ -87,9 +98,21 @@
     bool console_colors_ = AppSettings{}.console_colors; // Settings → Interfejs → Kolorowe kafelki konsol.
     float glass_level_ = AppSettings{}.glass;
     bool desktop_glass_ = AppSettings{}.desktop_glass;
+    bool hq_effects_ = false; // Efekty wysokiej jakości (setHighQualityEffects; Windows only).
+    // Its Gaussian shadows: a rounded rectangle's, blurred once per size, corner, blur and scale and kept as a
+    // bitmap (effects_renderer.cpp); the stalest go first.
+    struct SoftShadow { Microsoft::WRL::ComPtr<ID2D1Bitmap> bitmap; float pad = 0; uint64_t used = 0; };
+    std::unordered_map<uint64_t, SoftShadow> soft_shadows_;
+    uint64_t soft_shadow_clock_ = 0;
+    // Its blurred focus glow: the outline drawn into this surface, blurred onto the scene.
+    Microsoft::WRL::ComPtr<ID2D1BitmapRenderTarget> glow_target_;
+    Microsoft::WRL::ComPtr<ID2D1SolidColorBrush> glow_ink_;
+    Microsoft::WRL::ComPtr<ID2D1Effect> glow_blur_;
+    float glow_stamp_ = -1; // The frame (elapsed_) that last drew into glow_target_.
+    Microsoft::WRL::ComPtr<ID2D1Effect> frost_saturation_; // More colour under the glass (Efekty wysokiej jakości).
     // Scales of the frosted glass: the blur radius and how much of the tint stays over it.
     float glassBlur(float blur) const { return blur * (0.6f + 0.8f * glass_level_); }
-    float glassTint() const { return std::lerp(0.92f, 0.5f, glass_level_); }
+    float glassTint() const { return std::lerp(0.92f, 0.44f, glass_level_); } // A touch clearer: frostier glass.
     std::wstring font_family_ = L"SST";
     TextLayoutCache text_layouts_;
     // TextLayoutCache variants: textAdvance's unwrapped measure, textLine (+1 + alignment override),
@@ -401,6 +424,8 @@
     Microsoft::WRL::ComPtr<ID2D1Bitmap> desktop_backdrop_;
     bool desktop_backdrop_armed_ = false, desktop_backdrop_fresh_ = false;
     std::unordered_map<std::string, Microsoft::WRL::ComPtr<ID2D1Geometry>> brand_icons_; // Built once (device-independent).
+    // desktopGlyph's Phosphor icons (src/ui/phosphor_icons.hpp) by code point, built once; empty: none (the font draws it).
+    std::unordered_map<wchar_t, Microsoft::WRL::ComPtr<ID2D1Geometry>> phosphor_geometries_;
     // Tessellated once per mark and device scale (ID2D1DeviceContext1), not on every frame.
     std::unordered_map<std::string, Microsoft::WRL::ComPtr<ID2D1GeometryRealization>> brand_realizations_;
     // Desktop posters: the tile shape tessellated once per poster size, tile shape and scale
@@ -489,6 +514,15 @@
     // frame), the blur over the last one and where it was copied from (device pixels).
     std::array<Microsoft::WRL::ComPtr<ID2D1Bitmap>, 4> frost_bitmaps_;
     size_t frost_next_ = 0;
+    // gradientStops: by their stops (position and colour of each), the least recently used going past 64.
+    struct GradientEntry {
+        std::array<float, 20> key{};
+        UINT32 count = 0;
+        uint64_t used = 0;
+        Microsoft::WRL::ComPtr<ID2D1GradientStopCollection> stops;
+    };
+    std::vector<GradientEntry> gradient_cache_;
+    uint64_t gradient_uses_ = 0;
     Microsoft::WRL::ComPtr<ID2D1Effect> frost_blur_;
     Microsoft::WRL::ComPtr<ID2D1Bitmap> frost_foreground_;
     Microsoft::WRL::ComPtr<ID2D1Effect> frost_composite_;
@@ -550,7 +584,8 @@
     float desktop_pane_height_ = 0;
     std::vector<settings_ui::Rect> desktop_chips_;
     std::vector<settings_ui::Rect> desktop_filter_chips_;
-    settings_ui::Rect desktop_chip_add_{}, desktop_rating_{}, desktop_protondb_{}, desktop_hardware_{}, desktop_achievements_{}, desktop_cloud_{};
+    settings_ui::Rect desktop_chip_add_{}, desktop_rating_{}, desktop_protondb_{}, desktop_hardware_{}, desktop_achievements_{}, desktop_cloud_{}, desktop_backup_{};
+    std::array<settings_ui::Rect, 2> desktop_sections_{}; // The details column's Opis and Informacje headings (they fold).
     std::chrono::steady_clock::time_point skeleton_at_{}; // The last frame that drew a skeleton.
     std::array<settings_ui::Rect, 2> desktop_studios_{};
     std::vector<desktop_ui::SheetHotspot> desktop_hotspots_;
@@ -564,6 +599,7 @@
     // The pane's background picture and the one it replaces, cross-faded.
     Microsoft::WRL::ComPtr<ID2D1Bitmap> desktop_hero_, desktop_hero_previous_;
     std::chrono::steady_clock::time_point desktop_hero_changed_{};
+    uint64_t desktop_pane_frame_ = 0; // The last frame the pane drew a game: a pane opening anew fades from no old picture.
     std::unordered_map<IDWriteTextFormat*, TypeMetrics> type_metrics_; // Cleared with the fonts.
     // Screensaver: image slots and resources made on first use, released with the target.
     std::array<Cover, screensaver_slots> saver_slots_;

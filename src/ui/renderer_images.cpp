@@ -210,7 +210,7 @@ void Renderer::releaseGraphics() {
     type_metrics_.clear();
     // The factory keeps its Direct3D device while anything it made lives: its geometries and stroke
     // styles go too, and createTarget makes a new factory and the shapes again.
-    capped_shapes_.clear(); compact_shapes_.clear(); brand_icons_.clear(); controller_art_.clear(); poster_shapes_.clear();
+    capped_shapes_.clear(); compact_shapes_.clear(); brand_icons_.clear(); phosphor_geometries_.clear(); controller_art_.clear(); poster_shapes_.clear();
     squircle_.Reset(); squircle_compact_.Reset(); power_arc_.Reset(); controller_glyph_.Reset(); play_glyph_.Reset();
     controller_art_stroke_.Reset(); round_stroke_.Reset(); companion_stroke_.Reset(); tarot_stroke_.Reset();
     factory_.Reset();
@@ -399,7 +399,7 @@ void Renderer::setVideoFrame(const uint8_t* bgra, uint32_t width, uint32_t heigh
 void Renderer::clearVideo() {
     video_bitmap_.Reset();
 #ifdef _WIN32
-    video_texture_.Reset(); video_texture_bitmap_.Reset();
+    videoSurface(VideoSlot::game).reset();
 #endif
 }
 

@@ -17,6 +17,9 @@ void Renderer::setWallpaperImage(ImageBytes pixels) {
 
 void Renderer::setWallpaperFrame(const uint8_t* bgra, uint32_t width, uint32_t height) {
     if (!target_ || !bgra || !width || !height) return;
+#ifdef _WIN32
+    if (videoSurface(VideoSlot::wallpaper).bitmap) { wallpaper_video_.Reset(); videoSurface(VideoSlot::wallpaper).reset(); } // From the GPU before: copied frames now.
+#endif
     if (wallpaper_video_) {
         const auto size = wallpaper_video_->GetPixelSize();
         if (size.width == width && size.height == height) { wallpaper_video_->CopyFromMemory(nullptr, bgra, width * 4); return; }
@@ -26,10 +29,18 @@ void Renderer::setWallpaperFrame(const uint8_t* bgra, uint32_t width, uint32_t h
         D2D1::BitmapProperties(D2D1::PixelFormat(DXGI_FORMAT_B8G8R8A8_UNORM, D2D1_ALPHA_MODE_IGNORE)), wallpaper_video_.GetAddressOf());
 }
 
-void Renderer::clearWallpaperVideo() { wallpaper_video_.Reset(); }
+void Renderer::clearWallpaperVideo() {
+    wallpaper_video_.Reset();
+#ifdef _WIN32
+    videoSurface(VideoSlot::wallpaper).reset();
+#endif
+}
 
 void Renderer::setBootVideoFrame(const uint8_t* bgra, uint32_t width, uint32_t height) {
     if (!target_ || !bgra || !width || !height) return;
+#ifdef _WIN32
+    if (videoSurface(VideoSlot::boot).bitmap) { boot_video_.Reset(); videoSurface(VideoSlot::boot).reset(); } // From the GPU before: copied frames now.
+#endif
     if (boot_video_) {
         const auto size = boot_video_->GetPixelSize();
         if (size.width == width && size.height == height) { boot_video_->CopyFromMemory(nullptr, bgra, width * 4); return; }
@@ -39,7 +50,12 @@ void Renderer::setBootVideoFrame(const uint8_t* bgra, uint32_t width, uint32_t h
         D2D1::BitmapProperties(D2D1::PixelFormat(DXGI_FORMAT_B8G8R8A8_UNORM, D2D1_ALPHA_MODE_IGNORE)), boot_video_.GetAddressOf());
 }
 
-void Renderer::clearBootVideo() { boot_video_.Reset(); }
+void Renderer::clearBootVideo() {
+    boot_video_.Reset();
+#ifdef _WIN32
+    videoSurface(VideoSlot::boot).reset();
+#endif
+}
 
 void Renderer::drawBootVideo(float alpha, bool fill, std::array<float, 3> backdrop) {
     const float a = std::clamp(alpha, 0.0f, 1.0f);

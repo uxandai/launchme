@@ -208,6 +208,9 @@ constexpr FlagSetting flag_settings[] = {
     {"fps_limit_precise", &AppSettings::fps_limit_precise},
     {"xbox_own_install", &AppSettings::xbox_own_install},
     {"texture_compression", &AppSettings::texture_compression},
+    {"hq_effects", &AppSettings::hq_effects},
+    {"desktop_pane_description_folded", &AppSettings::desktop_pane_description_folded},
+    {"desktop_pane_info_folded", &AppSettings::desktop_pane_info_folded},
     {"aurelia", &AppSettings::aurelia},
     {"aurelia_intro_done", &AppSettings::aurelia_intro_done},
     {"steam_enabled", &AppSettings::steam_enabled},
@@ -774,10 +777,6 @@ AppSettings parseAppSettings(std::string_view text) {
                     return (ch >= 'a' && ch <= 'z') || (ch >= 'A' && ch <= 'Z') || (ch >= '0' && ch <= '9') || ch == '-' || ch == '.' || ch == '_'; }))
                 (key == "companion_model" ? settings.companion_model : settings.companion_xai_model) = std::string(value);
         }
-        else if (key == "companion_host") {
-            const auto decoded = text_encoding::wide(value);
-            if (decoded.starts_with(L"https://") && decoded.size() < 300 && decoded.find_first_of(L" \t\"") == std::wstring::npos) settings.companion_host = decoded;
-        }
         else if (key == "companion_provider") {
             const auto& keys = AppSettings::companion_provider_keys;
             const auto found = std::find(keys.begin(), keys.end(), value);
@@ -867,6 +866,11 @@ AppSettings parseAppSettings(std::string_view text) {
         }
         else if (key == "trailer_space_mb" && (value == "100" || value == "250" || value == "500" || value == "1000")) settings.trailer_space_mb = std::stoi(std::string(value));
         else if (key == "game_music") settings.game_music = value == "1";
+        else if (key == "game_music_normalize") settings.game_music_normalize = value == "1";
+        else if (key == "translate_descriptions") settings.translate_descriptions = value == "1";
+        else if (key == "translate_language" && (value.empty() || value == "pl" || value == "en" || value == "de" || value == "es" || value == "fr" || value == "pt-BR"))
+            settings.translate_language = std::string(value);
+        else if (key == "companion_translates") settings.companion_translates = value == "1";
         else if (key == "game_music_volume") {
             float level = 0;
             const auto result = std::from_chars(value.data(), value.data() + value.size(), level);
@@ -1011,7 +1015,7 @@ AppSettings parseAppSettings(std::string_view text) {
                 value = comma == value.npos ? std::string_view{} : value.substr(comma + 1);
             }
         } else if (key == "hidden_collections" || key == "collection_order" || key == "pc_platforms" || key == "hidden_studios" || key == "studio_order" ||
-                   key == "hidden_home_sections" || key == "hidden_library_tabs" || key == "home_row_order") {
+                   key == "sidebar_order" || key == "hidden_home_sections" || key == "hidden_library_tabs" || key == "home_row_order") {
             while (!value.empty()) {
                 const auto comma = value.find(',');
                 const auto id = trim(value.substr(0, comma));
@@ -1023,7 +1027,8 @@ AppSettings parseAppSettings(std::string_view text) {
                     } else if (auto* set = key == "hidden_collections" ? &settings.hidden_collections : key == "hidden_studios" ? &settings.hidden_studios :
                                            key == "hidden_home_sections" ? &settings.hidden_home_sections :
                                            key == "hidden_library_tabs" ? &settings.hidden_library_tabs : nullptr) set->emplace(id);
-                    else if (auto* order = key == "studio_order" ? &settings.studio_order : key == "home_row_order" ? &settings.home_row_order : nullptr) {
+                    else if (auto* order = key == "studio_order" ? &settings.studio_order : key == "home_row_order" ? &settings.home_row_order :
+                                           key == "sidebar_order" ? &settings.sidebar_order : nullptr) {
                         if (std::find(order->begin(), order->end(), id) == order->end()) order->emplace_back(id);
                     }
                     else settings.collection_order.emplace_back(id);

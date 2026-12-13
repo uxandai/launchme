@@ -219,6 +219,9 @@ void Renderer::drawDesktopCollectionsDialog() {
         if (ui.page == Page::excluded && ui.rows.empty())
             textLine(ui.input.empty() ? tr(L"Brak wykluczonych gier") : tr(L"Brak wyników"), p.left + 24, y + 22, p.right - p.left - 48,
                      desktop_body_font_.Get(), palette::muted());
+        if (ui.page == Page::merge && ui.rows.empty())
+            textLine(ui.input.empty() ? tr(L"Brak gier o podobnym tytule: wpisz nazwę") : tr(L"Brak wyników"), p.left + 24, y + 22, p.right - p.left - 48,
+                     desktop_body_font_.Get(), palette::muted());
     }
     if (!ui.error.empty()) textLine(ui.error, p.left + 22, p.bottom - 20, p.right - p.left - 44, desktop_small_font_.Get(), palette::danger());
     desktop_modal_ = DialogKind::collections;
@@ -251,6 +254,7 @@ void Renderer::drawDesktopCustomEditor() {
         if (state.artwork()) return 378.0f;
         if (state.mods()) return 66.0f + static_cast<float>(state.modCount()) * mod_step;
         if (state.extras()) return static_cast<float>(state.extraCount()) * 58.0f + (state.nfc() ? 2.0f * 64.0f : 0.0f);
+        if (state.music()) return 58.0f + field_step + static_cast<float>(custom_game_ui::music_results) * 54.0f;
         int fields = 0;
         for (int index = 0; index < custom_game_ui::field_count; ++index) fields += state.shows(index);
         return static_cast<float>(fields) * field_step + static_cast<float>(state.optionCount()) * option_step + (state.optionCount() ? 8.0f : 0.0f) +
@@ -290,7 +294,8 @@ void Renderer::drawDesktopCustomEditor() {
         trKey(L"Tytuł"), trKey(L"Plik"), trKey(L"Opcje uruchamiania"), trKey(L"Folder roboczy"),
         L"WINEDLLOVERRIDES", trKey(L"Opcje Protona i Wine (jak w Steamie)"), trKey(L"Platforma"),
         trKey(L"Przed uruchomieniem gry (Launchme czeka, aż skończy)"), trKey(L"Po uruchomieniu gry"), trKey(L"Po wyjściu z gry"),
-        trKey(L"Tytuł"), trKey(L"Opis"), trKey(L"Developer"), trKey(L"Wydawca"), trKey(L"Premiera"), trKey(L"Gatunek"), trKey(L"Czas gry")};
+        trKey(L"Tytuł"), trKey(L"Opis"), trKey(L"Developer"), trKey(L"Wydawca"), trKey(L"Premiera"), trKey(L"Gatunek"), trKey(L"Czas gry"),
+        trKey(L"Szukaj na YouTube")};
     const int focused_field = custom_game_ui::field(ui.focus);
     float y = p.top + sheet_header + 14;
     if (tabbed) {
@@ -333,11 +338,13 @@ void Renderer::drawDesktopCustomEditor() {
             const std::wstring label = tab == custom_game_ui::Tab::general ? std::wstring(tr(L"Ogólne")) :
                                        tab == custom_game_ui::Tab::artwork ? std::wstring(tr(L"Grafika")) :
                                        tab == custom_game_ui::Tab::extras ? std::wstring(tr(L"Zapisy i Skróty")) :
+                                       tab == custom_game_ui::Tab::music ? std::wstring(tr(L"Muzyka")) :
                                        tab == custom_game_ui::Tab::mods ? std::wstring(tr(L"Mody")) :
                                        tab == custom_game_ui::Tab::scripts ? std::wstring(tr(L"Skrypty")) : std::wstring(tr(L"Uruchamianie"));
             const wchar_t icon = tab == custom_game_ui::Tab::general ? glyph::info :
                                  tab == custom_game_ui::Tab::artwork ? glyph::picture :
                                  tab == custom_game_ui::Tab::extras ? glyph::sync :
+                                 tab == custom_game_ui::Tab::music ? glyph::play :
                                  tab == custom_game_ui::Tab::mods ? glyph::settings :
                                  tab == custom_game_ui::Tab::scripts ? glyph::edit : glyph::play;
             desktopGlyph(icon, r.left + 20, middle(r), 14, shown ? palette::text() : gray(0.62f));
@@ -469,6 +476,65 @@ void Renderer::drawDesktopCustomEditor() {
             desktopModalHot({Kind::action, static_cast<int>(art_btns[i].item)}, r);
         }
         y += 50;
+    } else if (ui.music()) {
+        // Muzyka: the game's track (Odsłuchaj, Bez muzyki), the search with "Szukaj", then a row per result.
+        const Rect current{content_left, y + 4, fields_right, y + 54};
+        desktopFill(current, 8, gray(1, 0.035f));
+        float right = current.right - 10;
+        const auto rowButton = [&](Item item, const std::wstring& label, bool enabled, bool danger, int sub = -1) {
+            const float bw = std::max(120.0f, textAdvance(label, desktop_button_font_.Get()) + 36);
+            const Rect b{right - bw, current.top + 7, right, current.bottom - 7};
+            const SheetHit hit{Kind::action, static_cast<int>(item), sub};
+            desktopButton(b, 1, hover == hit ? 1.0f : 0.0f, false, enabled, 0, label);
+            if (danger) desktopStroke(b, 8, palette::danger(0.5f), 1.0f);
+            if (ui.focus == item) desktopFocusRing(b, 8);
+            if (enabled) desktopModalHot(hit, b);
+            right = b.left - 10;
+        };
+        if (ui.music_has || ui.music_silenced)
+            rowButton(Item::music_forget, ui.music_silenced ? tr(L"Automatycznie") : ui.music_confirm_forget ? tr(L"Potwierdź") : tr(L"Bez muzyki"), true, !ui.music_silenced);
+        if (ui.music_has)
+            rowButton(Item::music_current, ui.music_loading == "@current" ? tr(L"Wczytywanie…") : ui.music_playing == "@current" ? tr(L"Zatrzymaj") : tr(L"Odsłuchaj"), true, false);
+        textLine(ui.music_title, current.left + 12, current.top + 17, right - current.left - 12, desktop_strong_font_.Get(), ui.music_has ? palette::text() : palette::muted());
+        textLine(ui.music_origin, current.left + 12, current.top + 36, right - current.left - 12, desktop_small_font_.Get(), ui.music_picked.empty() ? palette::muted() : uiAccent());
+        y += 58;
+        const int index = custom_game_ui::music_query_field;
+        textLine(tr(labels[static_cast<size_t>(index)]), content_left, y + 8, fields_right - content_left, desktop_label_font_.Get(), gray(0.62f));
+        const float field_right = fields_right - 130.0f;
+        const Rect f{content_left, y + 20, field_right, y + 60};
+        desktopTextField(f, ui.fields[static_cast<size_t>(index)], tr(L"Tytuł i „soundtrack” albo link z YouTube"),
+                         ui.caret, focused_field == index, ui.selected, hover == SheetHit{Kind::field, index} ? 1.0f : 0.0f);
+        desktopModalHot({Kind::field, index}, f);
+        const Rect b{field_right + 10, f.top, fields_right, f.bottom};
+        desktopButton(b, 2, hover == SheetHit{Kind::tile_action, index} ? 1.0f : 0.0f, false, !ui.music_searching, glyph::search,
+                      ui.music_searching ? std::wstring(tr(L"Szukanie…")) : std::wstring(tr(L"Szukaj")));
+        if (ui.focus == Item::music_search) desktopFocusRing(b, 8);
+        desktopModalHot({Kind::tile_action, index}, b);
+        y += field_step;
+        for (int row = 0; row < ui.musicCount(); ++row) {
+            const auto& item = ui.music_rows[static_cast<size_t>(row)];
+            const Rect r{content_left, y + 2, fields_right, y + 50};
+            const SheetHit row_hit{Kind::action, static_cast<int>(Item::music_row), row}, use_hit{Kind::action, static_cast<int>(Item::music_use), row};
+            const bool playing = ui.music_playing == item.id, loading = ui.music_loading == item.id;
+            const bool picked = !ui.music_picked.empty() && ui.music_picked == item.id, using_it = ui.music_loading == "@use:" + item.id;
+            desktopFill(r, 8, gray(1, playing ? 0.075f : hover == row_hit ? 0.055f : 0.035f));
+            const auto label = picked ? std::wstring(tr(L"Wybrana")) : using_it ? std::wstring(tr(L"Pobieranie…")) : std::wstring(tr(L"Użyj"));
+            const float bw = std::max(110.0f, textAdvance(label, desktop_button_font_.Get()) + 36);
+            const Rect use{r.right - 8 - bw, r.top + 7, r.right - 8, r.bottom - 7};
+            desktopModalHot(row_hit, {r.left, r.top, use.left - 6, r.bottom});
+            desktopGlyph(loading ? glyph::sync : playing ? glyph::stop : glyph::play, r.left + 20, middle(r), 13, playing ? uiAccent() : gray(0.75f));
+            const float tw = use.left - 12 - (r.left + 40);
+            textLine(item.title, r.left + 40, r.top + 16, tw, desktop_strong_font_.Get(), palette::text());
+            textLine(item.detail, r.left + 40, r.top + 34, tw, desktop_small_font_.Get(), palette::muted());
+            desktopButton(use, picked ? 1 : 2, hover == use_hit ? 1.0f : 0.0f, false, !picked && ui.music_loading.empty(), 0, label);
+            if (ui.focus == Item::music_row && ui.music_row == row) desktopFocusRing(r, 8);
+            if (ui.focus == Item::music_use && ui.music_row == row) desktopFocusRing(use, 8);
+            if (!picked && ui.music_loading.empty()) desktopModalHot(use_hit, use);
+            y += 54;
+        }
+        if (!ui.musicCount() && !ui.music_searching && ui.note.empty() && ui.error.empty())
+            textLine(tr(L"Wyniki pojawią się tutaj: odsłuchaj je, zanim wybierzesz."), content_left + 4, y + 22, fields_right - content_left - 8,
+                     desktop_small_font_.Get(), palette::muted());
     } else for (int index = 0; index < custom_game_ui::field_count; ++index) {
         if (!ui.shows(index)) continue;
         textLine(custom_game_ui::emulatedLabel(ui, index, tr(labels[static_cast<size_t>(index)])), content_left, y + 8, fields_right - content_left, desktop_label_font_.Get(), gray(0.62f));

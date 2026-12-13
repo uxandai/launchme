@@ -53,19 +53,23 @@ struct Layout {
     float content_height = 0.0f;
     float max_scroll = 0.0f;
 
-    static Layout of(float width, float height, size_t count, float progress = 1.0f) {
+    // top: where the drawer starts (the desktop window keeps its top bar, with its window buttons,
+    // above it). desktop: the window's compact canvas, Tryb TV's otherwise (bigger rows for the couch).
+    static Layout of(float width, float height, size_t count, float progress = 1.0f, float top = 0.0f, bool desktop = false) {
         Layout l;
-        const float pw = std::min(440.0f, width);
+        const float pw = std::min(desktop ? 460.0f : 540.0f, width);
         const float p = std::clamp(progress, 0.0f, 1.0f);
         const float px = width - pw * p;
-        l.panel = {px, 0.0f, px + pw, height};
+        l.panel = {px, top, px + pw, height};
+        l.row_height = desktop ? 84.0f : 100.0f;
+        l.row_gap = desktop ? 8.0f : 10.0f;
 
         const float pad = 24.0f;
         // Row 1: full-width title + compact Close button on the right (never clips the title).
-        l.close_button = {l.panel.right - pad - 34.0f, 22.0f, l.panel.right - pad, 56.0f};
+        l.close_button = {l.panel.right - pad - 34.0f, top + 22.0f, l.panel.right - pad, top + 56.0f};
         // Row 2: action pills cleanly below the title.
-        const float bar_y = 70.0f;
-        const float bar_h = 34.0f;
+        const float bar_y = top + 70.0f;
+        const float bar_h = desktop ? 34.0f : 40.0f;
         const float inner_w = std::max(120.0f, pw - 2.0f * pad);
         const float dnd_w = std::min(220.0f, inner_w * 0.60f);
         l.dnd_button = {l.panel.left + pad, bar_y, l.panel.left + pad + dnd_w, bar_y + bar_h};
