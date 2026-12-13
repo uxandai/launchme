@@ -23,19 +23,20 @@ no HTML UI. English, Polish, Brazilian Portuguese, Spanish, German and French.
 
 ## Features
 
-- **Two faces**: TV mode (shelves, XMB, Flix, Metro, PSfive, snitch, Glassy; fullscreen trailer viewer on `T` / `R3`, boot videos from Steam Deck Repo, Music visualizer screensaver, a CRT filter, a pad cursor on L3 + R3 and a handheld mode) and a desktop window with a sidebar, a game pane, Classic/Glass styles and dark colour themes.
-- **Every store**: local installs, GOG and Epic accounts, Amazon ([guide](docs/AMAZON_GAMES.md)), Xbox and Game Pass with offline play ([guide](docs/XBOX.md)), itch.io, EA, Battle.net, Ubisoft, Prism Launcher; a Launchers tab that installs the launchers themselves and a Deals tab with free and discounted games.
-- **Emulation**: EmuDeck / ES-DE ROM folders, about 30 systems with their logos, optional user-supplied console startup intro videos on launch (`%LOCALAPPDATA%\Launchme\emulation\intros\` or `assets/intros/`), emulators found or chosen by hand, BIOS readiness checks and ISO9660 / `PARAM.SFO` disc identification.
-- **Your own games**: DRM-free folders, an interactive `.exe`/`.msi` installer wizard with automatic executable detection, and anything added by hand or dropped on the window.
-- **Artwork**: SteamGridDB (animated too) and a dozen other sources, 4K backgrounds with FSR 1 upscaling, a variant browser and crop editor; animated wallpapers, also from Wallpaper Engine.
-- **Library**: grid (with your collections as tiles), list, Stage, coverflow, game-case shelf and more; filters by play mode and an advanced filter (rules clicked together), smart collections that fill themselves; one tile per game across stores and emulators with a version picker; collections synced with Steam; Recently played.
-- **Playing**: unified **Game properties** window (metadata, artwork, launch options, per-game FPS limit, scripts, mods, saves, shortcuts and NFC cartridges), Steam account switching, installs and downloads in one list, per-game logs, HDR switching and scripts before the launch, after the start and after the exit, one-click game mods (ReShade, RenoDX, OptiScaler, DLSS, DLSS 5, ANR frame generation), Proton per game on Linux (Steam games too), an in-game overlay (experimental) with a game switcher, a glass bar with the game's FPS and display mode and compact controllers and sound menus, an install queue for store downloads, GOG achievements and GOG's overlay without Galaxy (Comet).
-- **Details**: metadata (descriptions translated into your language by DeepL or the AI companion, optional), playtime, achievements (also GOG, Epic, RetroAchievements and local saves of DRM-free games, with an unlock card over the game), ratings, PCGamingWiki technical badges & anti-cheat status, system requirements, screenshots and similar games.
-- **Aurelia** (optional): Steam games without the Steam client, with cloud saves around play; Launchme installs the Aurelia release it was checked with ([guide](docs/AURELIA.md)).
-- **Extras**: Storage Manager, Notification Center with Do Not Disturb, Sunshine / Apollo streaming sync, Screenshot gallery (Steam and built-in capture with custom keyboard/gamepad shortcuts), Glance news hub, Tarot game picker, an AI companion, widgets (a power, settings and notifications toolbar, any Discord client, system media controls, performance, downloads, controllers and sound, quick switches, and an Inactive area to hide widgets), close to tray, profile with play stats, save backups (Ludusavi), a profile backup to move launchme to another PC or Steam Deck, import from Playnite.
-- **Plugins**: HowLongToBeat and Achievements built in; write your own with the [Plugin SDK](docs/plugins/README.md).
-- **Sound**: interface sounds from the [UI SFX](https://github.com/romainsimon/uisfx) Minimal pack (CC0), menu music themes, and optional TV-mode background game soundtracks (YouTube via `yt-dlp` / iTunes fallback, with prefetching and cache limits).
-- **Light on the PC**: drops to low priority and almost no drawing while a game runs; updates itself.
+- **Two faces**: TV mode for a pad (Shelves, XMB, Flix, Metro, PSfive, Snitch and Glassy layouts, a glass bottom bar,
+  an in-game overlay) and a desktop window (sidebar, game pane, Glass or Classic style, dark themes).
+- **One library for every store**: Steam, GOG, Epic, EA, Battle.net, Ubisoft, Amazon, Xbox / Game Pass, itch.io,
+  Prism Launcher, DRM-free folders and your own programs; one tile per game across stores and emulators.
+- **Emulation**: EmuDeck / ES-DE ROM folders, about 30 systems, emulators found or picked per game, BIOS checks.
+- **Library**: grid, list, coverflow, shelf and more; filters, smart collections, Steam collections, drag-to-order
+  sidebar.
+- **Game properties**: metadata (descriptions translated into your language, optional), artwork from SteamGridDB
+  and others, launch options, scripts, mods (ReShade, RenoDX, OptiScaler, DLSS), saves (Ludusavi), its own soundtrack.
+- **Details**: playtime, achievements (Steam, GOG, Epic, RetroAchievements), HowLongToBeat, PCGamingWiki badges.
+- **Extras**: downloads and install queue, screenshots, Notification Center, widgets, Glance news, an AI companion
+  (Gemini, Claude, Grok or Ollama), Sunshine / Apollo sync, Steam account switching, plugins
+  ([SDK](docs/plugins/README.md)), Aurelia for Steam games without the Steam client ([guide](docs/AURELIA.md)).
+- **Light on the PC**: almost no drawing while a game runs; updates itself.
 
 ## Download
 
