@@ -33,7 +33,7 @@ enum class Id { font, home_layout, ui_accent, accent, uninstalled, emulation, mu
                   glass, input_hints, hint_glyphs, audio_sources, system_volume, bt_audio, bt_devices, windows_sound, controller_pads, collections_open,
                   steam_silent_launch, steam_hide_launch_window, steam_account_switch, steam_install_dialog, gog_comet, gog_galaxy_service, gog_overlay, bulk_covers, screen_transitions, glance,
                   // Towarzyszka (Asystent).
-                  companion, companion_look, companion_model, companion_token, companion_host, companion_test,
+                  companion, companion_assets, companion_look, companion_model, companion_token, companion_host, companion_test,
                   companion_voice, companion_voice_key, companion_voice_model, companion_voice_style, companion_voice_test,
                   companion_memory, companion_notes, companion_semantic_memory, companion_forget, companion_provider, companion_ollama_model, companion_model_info,
                   companion_photos, companion_photo_folder, companion_guests, companion_gamification,

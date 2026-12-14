@@ -888,6 +888,7 @@ void Launcher::buildSettingsRows() {
         pluginSettingsRows();
         break;
     case settings_ui::Category::companion:
+        companionAssetsCheck(); // What "Zaktualizuj" can offer: companion-assets.json, once a run.
         for (auto& row : companionSettingsRows()) add(std::move(row)); // Her rows bring their own sections.
         break;
     case settings_ui::Category::storage:

@@ -261,6 +261,7 @@ list(APPEND LAUNCHME_CORE_LIBS PkgConfig::SQLITE3)
 # Companion assets and embeddings, updater.
 set(LAUNCHME_LINUX_COMPANION_SOURCES
     src/net/companion_characters.cpp
+    src/net/companion_assets.cpp
     src/net/companion_embeddings.cpp
     src/platform/embedded_resources.cpp
     src/platform/updater.cpp
@@ -475,6 +476,7 @@ if(BUILD_TESTING)
     add_dependencies(soundtrack_tests launchme_audio)
     launchme_executable(volume_monitor_tests TEST off_thread_system_volume SOURCES tests/volume_monitor_tests.cpp)
     launchme_executable(audio_output_tests TEST audio_cues_music_and_voice SOURCES tests/audio_output_tests.cpp)
+    launchme_executable(companion_assets_tests TEST companion_assets_manifest_and_install SOURCES tests/companion_assets_tests.cpp)
     launchme_executable(game_music_tests TEST game_music_sources_and_cache SOURCES tests/game_music_tests.cpp src/store/game_music.cpp src/platform/helper_process.cpp)
 
     # Controllers:

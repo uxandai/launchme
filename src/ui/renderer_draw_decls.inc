@@ -316,7 +316,7 @@ private:
     float drawCompanionRoulette(const companion_ui::Roulette& roulette, float left, float bottom, float width, float alpha);
     // A sprite of the executable's resources, decoded on first use; null until its bitmap is ready.
     Cover* companionSprite(companion::Look look, companion_ui::Frame frame, companion::Emotion emotion, int costume = 0);
-    Cover* companionResource(int id); // Any embedded companion picture by its RCDATA ID.
+    Cover* companionResource(int id); // Any companion picture by its RCDATA ID (embedded or the downloaded pack).
     // Her full-figure pose in that costume (companion_ui::poseId), fitted into `area`, standing on its
     // bottom; returns whether the costume has one (it may still be decoding).
     bool drawCompanionPose(companion::Look look, int costume, settings_ui::Rect area, float alpha, float slide);

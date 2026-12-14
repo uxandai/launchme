@@ -2,7 +2,7 @@
 
 Every costume is a folder of cut PNGs on one shared canvas:
 
-    res/companion/<key>/costume_<NN>[_<name>]/<emotion>[_talk|_blink].png   (with res/companion/<key>/character.txt)
+    res/companion/<key>/costume_<NN>[_<name>]/<emotion>[_talk|_blink].webp   (with res/companion/<key>/character.txt)
 
 costume_00 is her basic outfit; NN is the level that unlocks a costume with gamification on.
 
@@ -39,6 +39,11 @@ LOOKS = ["yuki", "akane"]
 COSTUME = re.compile(r"^costume_[0-9]{2}(_[A-Za-z0-9_-]+)?$")
 SHEET_SIZE = (2752, 1536)
 
+
+
+def save_sprite(image, path):
+    """Her pictures ship as lossy WebP with alpha (quality 70, alpha 80): about 30 KB each instead of 300 KB."""
+    image.save(path, "WEBP", quality=70, alpha_quality=80, method=6)
 
 def key(sheet: Image.Image) -> np.ndarray:
     """RGBA float array: green keyed out, edge colours un-mixed from it, spill removed."""
@@ -141,7 +146,7 @@ def save(folder: pathlib.Path, items, width: int, height: int):
     images = []
     for name, (sprite, centre) in zip(CLASSIC, items):
         image = place(sprite, centre, width, height)
-        image.save(folder / f"{name}.png", optimize=True)
+        save_sprite(image, folder / f"{name}.webp")
         images.append(image)
     return images
 
@@ -182,7 +187,7 @@ def images(folder: pathlib.Path, out: pathlib.Path, width: int, height: int, mat
     head_top = None
     if reference is not None:
         depth = int(height * 0.25)
-        existing = [Image.open(p).convert("RGBA") for p in sorted(reference.glob("*.png")) if p.stem in EMOTIONS]
+        existing = [Image.open(p).convert("RGBA") for p in sorted(reference.glob("*.webp")) if p.stem in EMOTIONS]
         if not existing:
             raise SystemExit(f"no pictures in {reference}")
         marks = [head_width(image, depth) for image in existing]
@@ -221,7 +226,7 @@ def images(folder: pathlib.Path, out: pathlib.Path, width: int, height: int, mat
         pixels = np.asarray(layer).copy()
         pixels[pixels[..., 3] == 0] = 0  # Fully transparent pixels carry no colour.
         result = Image.fromarray(pixels, "RGBA")
-        result.save(out / f"{name}.png", optimize=True)
+        save_sprite(result, out / f"{name}.webp")
         saved.append(result)
     missing = [e for e in EMOTIONS if e not in found]
     print(f"{len(saved)} pictures at scale {scale:.3f} -> {out}" + (f"; missing (shown as cool): {', '.join(missing)}" if missing else ""))
@@ -268,7 +273,7 @@ def template(out: pathlib.Path, width: int, height: int):
 
 def canvas_size(out: pathlib.Path):
     """The shared canvas: the size of her basic outfit's pictures."""
-    existing = out / LOOKS[0] / "costume_00" / "smile.png"
+    existing = out / LOOKS[0] / "costume_00" / "smile.webp"
     if existing.exists():
         with Image.open(existing) as image:
             return image.size

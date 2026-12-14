@@ -4,7 +4,7 @@
 # The companions (res/companion/README.md): one folder per character with its character.txt and
 # one folder per costume:
 #   res/companion/<key>/character.txt
-#   res/companion/<key>/costume_<NN>[_<name>]/<emotion>[_talk|_blink].png
+#   res/companion/<key>/costume_<NN>[_<name>]/<emotion>[_talk|_blink].webp
 # Characters come in the order of their `order=` line (then by key); NN is the level that unlocks a
 # costume with gamification on; costume_00 is the basic outfit (slot 0). Pictures are embedded as
 # RCDATA under companion_ui::spriteId: 2000 + ((character * 32 + slot) * 3 + frame) * 32 + emotion
@@ -14,8 +14,8 @@
 # A character's index here is her companion::Look and picks her pictures, so a folder the app would
 # not take is skipped here too (with a warning), never later: a key that is not 1–32 of a-z 0-9 _ -,
 # starts with _ or -, or names a line of companion_affinity.txt (day, streak, pick, card); no name=; no
-# costume_00/cool.png (every missing picture ends at her basic outfit's calm face) unless status=soon.
-file(GLOB LAUNCHME_COMPANION_SPRITES CONFIGURE_DEPENDS "${LAUNCHME_RES_DIR}/companion/*/*/*.png")
+# costume_00/cool.webp (every missing picture ends at her basic outfit's calm face) unless status=soon.
+file(GLOB LAUNCHME_COMPANION_SPRITES CONFIGURE_DEPENDS "${LAUNCHME_RES_DIR}/companion/*/*/*.webp")
 file(GLOB LAUNCHME_COMPANION_CHARACTERS CONFIGURE_DEPENDS "${LAUNCHME_RES_DIR}/companion/*/character.txt")
 file(GLOB LAUNCHME_COMPANION_COSTUME_FILES CONFIGURE_DEPENDS "${LAUNCHME_RES_DIR}/companion/*/costume_*/costume.txt"
      "${LAUNCHME_RES_DIR}/companion/*/costume_*/faces.txt") # A new one reconfigures.
@@ -50,8 +50,8 @@ foreach(file IN LISTS LAUNCHME_COMPANION_CHARACTERS)
         continue()
     endif()
     if(NOT "\n${character}\n" MATCHES "\n[ \t]*status[ \t]*=[ \t]*(soon|wip)[ \t\r]*\n" AND
-       NOT "${LAUNCHME_RES_DIR}/companion/${look}/costume_00/cool.png" IN_LIST LAUNCHME_COMPANION_SPRITES)
-        message(WARNING "res/companion/${look}: costume_00/cool.png is missing (her basic outfit's calm face, where every missing picture ends); skipped")
+       NOT "${LAUNCHME_RES_DIR}/companion/${look}/costume_00/cool.webp" IN_LIST LAUNCHME_COMPANION_SPRITES)
+        message(WARNING "res/companion/${look}: costume_00/cool.webp is missing (her basic outfit's calm face, where every missing picture ends); skipped")
         continue()
     endif()
     set(order 999)
@@ -129,7 +129,7 @@ foreach(entry IN LISTS LAUNCHME_COMPANION_ORDER)
         foreach(frame "" _talk _blink)
             set(LAUNCHME_COMPANION_EMOTION 0)
             foreach(emotion smile angry sad excited shock thinking smug shy fear sleepy playful cool love laugh cry confused determined wave drink gaming)
-                set(sprite "${LAUNCHME_RES_DIR}/companion/${look}/${costume}/${emotion}${frame}.png")
+                set(sprite "${LAUNCHME_RES_DIR}/companion/${look}/${costume}/${emotion}${frame}.webp")
                 if(sprite IN_LIST LAUNCHME_COMPANION_SPRITES)
                     math(EXPR id "2000 + ((${LAUNCHME_COMPANION_LOOK} * 32 + ${slot}) * 3 + ${LAUNCHME_COMPANION_FRAME}) * 32 + ${LAUNCHME_COMPANION_EMOTION}")
                     string(APPEND LAUNCHME_COMPANION_RC "${id} RCDATA \"${sprite}\"\n")
@@ -139,9 +139,9 @@ foreach(entry IN LISTS LAUNCHME_COMPANION_ORDER)
             endforeach()
             math(EXPR LAUNCHME_COMPANION_FRAME "${LAUNCHME_COMPANION_FRAME} + 1")
         endforeach()
-        # Her full-figure pose in this costume (pose.png, optional): shown as the chat opens, under
+        # Her full-figure pose in this costume (pose.webp, optional): shown as the chat opens, under
         # companion_ui::poseId = 64000 + character * 32 + slot (above every sprite ID).
-        set(pose "${LAUNCHME_RES_DIR}/companion/${look}/${costume}/pose.png")
+        set(pose "${LAUNCHME_RES_DIR}/companion/${look}/${costume}/pose.webp")
         if(pose IN_LIST LAUNCHME_COMPANION_SPRITES)
             math(EXPR id "64000 + ${LAUNCHME_COMPANION_LOOK} * 32 + ${slot}")
             string(APPEND LAUNCHME_COMPANION_RC "${id} RCDATA \"${pose}\"\n")

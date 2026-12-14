@@ -48,6 +48,12 @@ std::vector<settings_ui::Row> Launcher::companionSettingsRows() const {
         tr(L"Animowana postać na ekranie głównym (w Flix pasek u góry) i czat z nią: C, L2/LT albo kliknięcie. Reaguje na twoje gry; odpowiada wybrany model (Gemini, Claude, Grok albo Ollama)."), {},
         settings_.companion});
     section(tr(L"Towarzyszka AI"));
+    // Her files (companion_assets.cpp): the switch stays off until they are here; the row under it fetches them.
+    if (!settings_.companion && !companionAssetsReady()) {
+        rows.back().locked = true;
+        rows.back().description += L" " + std::wstring(tr(L"Najpierw pobierz wymagane pliki (poniżej)."));
+    }
+    rows.push_back(companionAssetsRow());
     if (!settings_.companion) return rows;
     // Each companion is who she is: her character (-dere) is fixed and shown on her card.
     Row look{Id::companion_look, Control::avatar, tr(L"Postać"), tr(L"Kto z tobą rozmawia (←/→): każda ma swój stały charakter, zainteresowania, emocje i stroje.")};
@@ -614,7 +620,18 @@ bool Launcher::companionSetting(const Row& row) {
         settings_.companion_look = std::string(companion::lookKey(next));
         settingsChanged();
     }
+    else if (row.id == Id::companion_assets) {
+        if (!companion_assets_.busy && (!companionAssetsReady() || !companionAssetUpdates().empty())) companionAssetsDownload();
+        else if (!companion_assets_.busy) { companionAssetsCheck(true); navigationBoundary(); }
+        buildSettingsRows();
+    }
     else if (row.id == Id::companion) {
+        if (!settings_.companion && !companionAssetsReady()) { // Her files first: the row under the switch.
+            companion_assets_.status = tr(L"Najpierw pobierz wymagane pliki.");
+            navigationBoundary();
+            buildSettingsRows();
+            return true;
+        }
         settings_.companion = !settings_.companion;
         if (!settings_.companion) companionReset();
         companionRemoteSync();

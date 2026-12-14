@@ -47,7 +47,7 @@ def detector():
 
 
 def costume_faces(folder: pathlib.Path, faces) -> dict[str, tuple[float, float, float]]:
-    found = {e: faces(Image.open(folder / f"{e}.png")) for e in EMOTIONS if (folder / f"{e}.png").exists()}
+    found = {e: faces(Image.open(folder / f"{e}.webp")) for e in EMOTIONS if (folder / f"{e}.webp").exists()}
     largest = [max(c, key=lambda f: f[2]) for c in found.values() if c]
     if not largest:
         return {}
@@ -86,7 +86,7 @@ def main():
             (folder / "faces.txt").write_bytes(("\r\n".join(lines) + "\r\n").encode("utf-8"))
             print(f"{character.name}/{folder.name}: {len(result)} faces", flush=True)
             if args.preview and "cool" in result:
-                picture = Image.open(folder / "cool.png").convert("RGBA")
+                picture = Image.open(folder / "cool.webp").convert("RGBA")
                 x, y, s = result["cool"]
                 ImageDraw.Draw(picture).rectangle((x - s / 2, y - s / 2, x + s / 2, y + s / 2), outline=(255, 0, 0, 255), width=3)
                 previews.append(picture)

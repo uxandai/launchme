@@ -1,4 +1,6 @@
-# Pinned, CPU-only local semantic memory. No runtime downloads or external service.
+# Pinned, CPU-only local semantic memory: no external service. Windows: ONNX Runtime, the model and its
+# tokenizer are not in the package but the memory pack (companion-memory-win-x64.zip), downloaded from the
+# `companion-assets` release when the player switches the assistant on (src/net/companion_assets.hpp).
 # Fetched from NuGet's immutable flatcontainer (byte-identical win-x64 and linux-x64 1.23.2 binaries).
 include(FetchContent)
 FetchContent_Declare(companion_ort
@@ -14,6 +16,8 @@ set_target_properties(companion_ort PROPERTIES
     IMPORTED_LOCATION "${companion_ort_SOURCE_DIR}/runtimes/win-x64/native/onnxruntime.dll"
     INTERFACE_INCLUDE_DIRECTORIES "${companion_ort_SOURCE_DIR}/build/native/include")
 set(COMPANION_ORT_RUNTIME onnxruntime.dll) # Its name next to the program.
+# The only build of it launchme loads (src/net/companion_embeddings.cpp checks the downloaded copy).
+file(SHA256 "${companion_ort_SOURCE_DIR}/runtimes/win-x64/native/onnxruntime.dll" COMPANION_ORT_SHA256)
 else()
 # Linux (cmake/Linux.cmake): the same release's x64 build; programs find it next to them ($ORIGIN).
 add_library(companion_ort SHARED IMPORTED GLOBAL)
@@ -96,13 +100,11 @@ function(companion_embedding_assets target)
         set_target_properties(${target} PROPERTIES BUILD_RPATH "$ORIGIN" INSTALL_RPATH "$ORIGIN")
     endif()
 endfunction()
-if(WIN32)
-    install(FILES "${companion_ort_SOURCE_DIR}/runtimes/win-x64/native/onnxruntime.dll" DESTINATION . COMPONENT Runtime)
-else()
+if(NOT WIN32) # Windows: in the memory pack below, not the package.
     install(FILES "${companion_ort_SOURCE_DIR}/runtimes/linux-x64/native/libonnxruntime.so" DESTINATION . RENAME libonnxruntime.so.1 COMPONENT Runtime)
+    install(FILES "${COMPANION_MODEL_DIR}/model.onnx" "${COMPANION_MODEL_DIR}/sentencepiece.bpe.model"
+        DESTINATION assets/companion-embeddings COMPONENT Runtime)
 endif()
-install(FILES "${COMPANION_MODEL_DIR}/model.onnx" "${COMPANION_MODEL_DIR}/sentencepiece.bpe.model"
-    DESTINATION assets/companion-embeddings COMPONENT Runtime)
 install(FILES "${companion_ort_SOURCE_DIR}/LICENSE" DESTINATION assets/companion-embeddings RENAME onnxruntime-license.txt COMPONENT Runtime)
 install(FILES "${companion_ort_SOURCE_DIR}/ThirdPartyNotices.txt" DESTINATION assets/companion-embeddings RENAME onnxruntime-third-party-notices.txt COMPONENT Runtime)
 install(FILES "${companion_spm_SOURCE_DIR}/LICENSE" DESTINATION assets/companion-embeddings RENAME sentencepiece-license.txt COMPONENT Runtime)
@@ -111,3 +113,4 @@ foreach(dependency absl darts_clone protobuf-lite esaxx)
         DESTINATION assets/companion-embeddings RENAME "sentencepiece-${dependency}-license.txt" COMPONENT Runtime)
 endforeach()
 install(FILES "${CMAKE_CURRENT_SOURCE_DIR}/docs/companion-embeddings-NOTICE.txt" DESTINATION assets/companion-embeddings COMPONENT Runtime)
+

@@ -191,8 +191,9 @@ int main(int argc, char** argv) {
     const companion_fixture::Cast cast;
     try {
         if (argc > 1 && std::string_view(argv[1]) == "--model") {
+            // `--model <folder>`: an unpacked memory pack (companion_semantic_install.cmake); else beside the program.
             wchar_t exe[32768]{}; GetModuleFileNameW(nullptr, exe, 32768);
-            model(std::filesystem::path(exe).parent_path() / L"assets/companion-embeddings");
+            model(argc > 2 ? std::filesystem::path(argv[2]) : std::filesystem::path(exe).parent_path() / L"assets/companion-embeddings");
         } else unit();
     } catch (const std::exception& e) { std::cerr << e.what() << '\n'; return 1; }
     return 0;

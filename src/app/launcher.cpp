@@ -331,6 +331,7 @@ bool Launcher::initialize(HWND hwnd) {
     startSteamSync();
     initializeGameSessions();
     startGameIndex();
+    companionAssetsStart(); // Her files: without them she stays off (fetched now when she was on).
     companionRemoteSync(); // Phone access, when switched on.
     restoreFrozenGames();
     announceImport();    // What a staged import brought in (applied by main before this).

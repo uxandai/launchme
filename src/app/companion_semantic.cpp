@@ -11,9 +11,7 @@ std::shared_ptr<companion::semantic::Service> Launcher::companionSemantic(bool s
 #ifdef LAUNCHME_UI_TEST
         return {}; // UI cases explicitly inject their own service; never load a real model by accident.
 #else
-        wchar_t exe[32768]{};
-        if (!GetModuleFileNameW(nullptr, exe, 32768)) return {};
-        const auto directory = std::filesystem::path(exe).parent_path() / L"assets/companion-embeddings";
+        const auto directory = companionMemoryFolder(); // The downloaded pack, or the one beside the program.
         companion_.semantic = std::make_shared<companion::semantic::Service>(userConfigDirectory() / L"companion_vectors.dat",
             [directory] { return companion::semantic::localEmbedder(directory); });
 #endif

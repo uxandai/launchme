@@ -82,6 +82,7 @@ public:
         background_grid_ = std::clamp(level, 0.0f, 1.0f); background_grid_style_ = style;
     }
     void setWallpaperUpscale(bool enabled) { wallpaper_upscale_ = enabled; }
+    void companionPicturesChanged(); // Her pictures were downloaded or updated: looked up again.
     void setTileShape(AppSettings::TileShape shape) { tile_shape_ = shape; }
     // Dostosuj wygląd → Inne → Filtr CRT (Tryb TV only): the whole frame through crt_filter.cpp.
     void setCrt(const crt_view::Settings& crt) { crt_ = crt; }

@@ -693,6 +693,17 @@
     LPCWSTR desktopModalCursor(float mouse_x, float mouse_y) const;
     bool tickDesktopDialog();
     launcher_state::DescriptionTranslationState description_translation_;
+    // Her downloaded files (companion_assets.cpp): she cannot be switched on before they are here.
+    launcher_state::CompanionAssetsState companion_assets_;
+    std::filesystem::path companionAssetsRoot() const;
+    std::filesystem::path companionMemoryFolder() const;
+    bool companionAssetPresent(companion_assets::Pack pack) const;
+    bool companionAssetsReady() const;
+    std::vector<companion_assets::Pack> companionAssetUpdates() const;
+    void companionAssetsStart();
+    void companionAssetsCheck(bool force = false);
+    void companionAssetsDownload();
+    settings_ui::Row companionAssetsRow() const;
     // The window (desktop_window.cpp).
     int desktop_strip_hover_ = -1; // Window button hovered over a TV screen in the desktop window.
     float windowDpi() const;

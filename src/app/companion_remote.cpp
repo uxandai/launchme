@@ -4,6 +4,7 @@
 // Launchfeed (read from disk on the server's thread). No game is ever started from here.
 #include "launcher.hpp"
 #include "../platform/embedded_resources.hpp"
+#include "../net/companion_assets.hpp"
 #include "../net/companion_characters.hpp"
 #include "../net/companion_feed.hpp"
 #include "../net/http.hpp"
@@ -26,10 +27,13 @@ std::string color(const companion::Character& character) {
     snprintf(out, sizeof(out), "#%02X%02X%02X", channel(character.r), channel(character.g), channel(character.b));
     return out;
 }
-std::optional<std::string_view> resource(int id) {
-    const auto bytes = embedded_resources::find(id);
-    if (!bytes || bytes->empty()) return std::nullopt;
-    return std::string_view(reinterpret_cast<const char*>(bytes->data()), bytes->size());
+std::optional<std::string> resource(int id) {
+    if (const auto bytes = embedded_resources::find(id); bytes && !bytes->empty())
+        return std::string(reinterpret_cast<const char*>(bytes->data()), bytes->size());
+    if (id == page_resource) return std::nullopt;
+    const auto file = companion_assets::picture(id); // Her pictures: the downloaded characters pack.
+    if (file.empty()) return std::nullopt;
+    return std::string(reinterpret_cast<const char*>(file.data()), file.size());
 }
 std::string imageType(std::string_view bytes) {
     if (bytes.starts_with("\x89PNG")) return "image/png";
@@ -87,7 +91,7 @@ remote::Response serve(const Context& context, const remote::Request& request, c
         const int slot = std::clamp(std::atoi(request.param("c").c_str()), 0, 31);
         for (const auto& [face, outfit] : {std::pair{emotion, slot}, std::pair{companion::calm, slot}, std::pair{emotion, 0}, std::pair{companion::calm, 0}})
             if (const auto bytes = resource(companion_ui::spriteId(*look, companion_ui::Frame::base, face, outfit)))
-                return {200, "image/png", std::string(*bytes), "max-age=86400"};
+                return {200, imageType(*bytes), std::move(*bytes), "max-age=86400"};
         return error(404, "sprite");
     }
     if (!path.starts_with("/api/")) return error(404, "path");

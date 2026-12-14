@@ -4,13 +4,16 @@ Each character is a folder, and each of her costumes is a subfolder with the cut
 
 ```
 res/companion/<key>/character.txt                        character (required)
-res/companion/<key>/costume_00/<emotion>.png             basic costume (required, at least cool.png)
-res/companion/<key>/costume_<NN>[_<name>]/<emotion>.png  further costumes
+res/companion/<key>/costume_00/<emotion>.webp            basic costume (required, at least cool.webp)
+res/companion/<key>/costume_<NN>[_<name>]/<emotion>.webp further costumes
 res/companion/<key>/costume_<NN>[_<name>]/costume.txt    optional costume description
 ```
 
 New character = new folder with `character.txt` and `costume_00`; the code does not change. CMake (`tools/build.ps1`)
-finds the characters and costumes on its own at configure time and embeds them in the exe (up to 20 characters with 32 costumes each), so
+finds the characters and costumes on its own at configure time (up to 20 characters with 32 costumes each). The pictures are not in
+launchme.exe: they are the characters pack (`companion-characters.zip`, built by the `companion_packs` target) that players
+download in Settings → Assistant; after changing them run `tools\companion-assets.ps1` to publish a new pack. The
+character list itself is in the exe, so
 **after adding or changing a character you have to rebuild the launcher** (unlike photos, below).
 
 The default character (nothing selected in Settings, or the selected one has disappeared) is the first one alphabetically by key.
@@ -100,7 +103,7 @@ Templates: any of the existing characters, e.g. `saki/character.txt`.
 
 - a key outside the rules above (including `day`, `streak`, `pick`, `card`),
 - no `name=` line,
-- no `costume_00/cool.png` (unless `status=soon`) - every fallback for a missing image ends at this face,
+- no `costume_00/cool.webp` (unless `status=soon`) - every fallback for a missing image ends at this face,
 - the 21st character and beyond, the 33rd costume and beyond, a costume folder with an invalid name.
 
 A skipped character does not shift the other characters' images (character index = her images in the exe).
@@ -130,10 +133,10 @@ you_en=You wear a navy kimono with white cranes and a red obi sash.
 
 20 emotions, exactly these names: `smile angry sad excited shock thinking smug shy fear sleepy
 playful cool` (classic) and `love laugh cry confused determined wave drink gaming` (with a can
-of drink, with a controller) → `smile.png`, `angry.png`, … Other names are ignored.
+of drink, with a controller) → `smile.webp`, `angry.webp`, … Other names are ignored.
 
-- Optionally `<emotion>_talk.png` (open mouth) and `<emotion>_blink.png` (closed eyes).
-- Optionally `pose.png`: the whole character in this costume (any size, transparent background, cropped to the
+- Optionally `<emotion>_talk.webp` (open mouth) and `<emotion>_blink.webp` (closed eyes).
+- Optionally `pose.webp`: the whole character in this costume (any size, transparent background, cropped to the
   character). When the chat opens and after a costume change it fills the left column of the screen for ~3 s (entrance 0.35 s,
   exit 0.5 s), standing on the bottom edge, then gives way to the bust.
 - A missing emotion in a costume: that costume's `cool` (the costume does not change); without it, that emotion from `costume_00`, and
@@ -143,7 +146,7 @@ of drink, with a controller) → `smile.png`, `angry.png`, … Other names are i
   images: `python tools/companion_faces.py [--only <key>]` (OpenCV 4.x, details in `--help`) and a rebuild.
   Without the file the avatar uses the center of the bust.
 
-Format: transparent PNG **560×560** (a shared square canvas, `companion_ui::sprite_width/height`; any other size
+Format: transparent lossy WebP **560×560** (quality 70, alpha 80: `tools/companion_sprites.py` writes them so) (a shared square canvas, `companion_ui::sprite_width/height`; any other size
 will be stretched). The bust, from the top of the head to the waist (with room for a can in hand and a waving hand), stands with its flat
 bottom cut on the bottom edge, centered. Manpu marks and head rotation are measured from the face in `faces.txt`.
 Generation (ComfyUI, the same models and LoRA as the photos; a local tool, not published in this repository): `tools/companion_gen/feed_v2.py` - `poses`, `bases`,

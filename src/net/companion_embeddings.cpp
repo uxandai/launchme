@@ -2,6 +2,11 @@
 #include "../platform/hashing.hpp"
 #include "../platform/text_encoding.hpp"
 #include "../platform/updater.hpp"
+#ifdef _WIN32
+// Windows: ONNX Runtime is not linked. The launcher starts without it (it is a download: Ustawienia →
+// Asystent → "Pobierz wymagane pliki", src/net/companion_assets.hpp) and loads it on first use.
+#define ORT_API_MANUAL_INIT
+#endif
 #include <onnxruntime_cxx_api.h>
 #include <sentencepiece_processor.h>
 #ifdef _WIN32
@@ -61,12 +66,43 @@ std::vector<int64_t> tokenize(const sentencepiece::SentencePieceProcessor& sp, s
     ids.push_back(2);
     return ids;
 }
+#ifdef _WIN32
+#ifndef LAUNCHME_ORT_SHA256
+#error "LAUNCHME_ORT_SHA256 (cmake/CompanionEmbeddings.cmake): the digest of the onnxruntime.dll this build was made against"
+#endif
+// The model's folder first (the downloaded pack), then the program's (a development build copies it there).
+// Only the pinned build of the library is ever loaded; once loaded it stays for the run.
+bool loadRuntime(const std::filesystem::path& directory) {
+    static std::mutex mutex;
+    static bool ready = false;
+    std::lock_guard lock(mutex);
+    if (ready) return true;
+    wchar_t exe[32768]{};
+    const auto program = GetModuleFileNameW(nullptr, exe, 32768) ? std::filesystem::path(exe).parent_path() : std::filesystem::path{};
+    for (const auto& candidate : {directory / L"onnxruntime.dll", program / L"onnxruntime.dll"}) {
+        if (!verified(candidate, LAUNCHME_ORT_SHA256)) continue;
+        const HMODULE module = LoadLibraryExW(candidate.c_str(), nullptr, LOAD_WITH_ALTERED_SEARCH_PATH);
+        if (!module) continue;
+        using Base = const OrtApiBase*(ORT_API_CALL*)();
+        const auto base = reinterpret_cast<Base>(reinterpret_cast<void*>(GetProcAddress(module, "OrtGetApiBase")));
+        const OrtApi* api = base ? base()->GetApi(ORT_API_VERSION) : nullptr;
+        if (!api) continue;
+        Ort::InitApi(api);
+        return ready = true;
+    }
+    throw std::runtime_error("ONNX Runtime is missing or has an unexpected digest.");
+}
+#else
+bool loadRuntime(const std::filesystem::path&) { return true; } // Linked ($ORIGIN).
+#endif
 class Local final : public Embedder {
-    Ort::Env environment_{ORT_LOGGING_LEVEL_ERROR, "launchme-embeddings"};
+    bool runtime_;
+    Ort::Env environment_;
     Ort::Session session_{nullptr};
     sentencepiece::SentencePieceProcessor tokenizer_;
 public:
-    explicit Local(const std::filesystem::path& directory) {
+    explicit Local(const std::filesystem::path& directory)
+        : runtime_(loadRuntime(directory)), environment_(ORT_LOGGING_LEVEL_ERROR, "launchme-embeddings") {
         environment_.DisableTelemetryEvents();
         const auto path = directory / L"model.onnx";
         if (!verified(path, model_sha)) throw std::runtime_error("Embedding model is missing or has an unexpected digest.");

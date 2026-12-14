@@ -121,6 +121,7 @@ set(LAUNCHME_APP_SOURCES
     src/app/companion_roulette.cpp
     src/app/companion_mind.cpp
     src/app/companion_social.cpp
+    src/app/companion_assets.cpp
     src/app/companion_semantic.cpp
     src/app/companion_guest.cpp
     src/app/companion_voice.cpp
@@ -198,6 +199,7 @@ set(LAUNCHME_APP_SOURCES
     src/net/companion_weather.cpp
     src/net/web_search.cpp
     src/net/companion_memory.cpp
+    src/net/companion_assets.cpp
     src/net/companion_embeddings.cpp
     src/net/companion_semantic.cpp
     src/net/companion_cognition.cpp

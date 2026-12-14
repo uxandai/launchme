@@ -15,7 +15,11 @@ int spriteId(companion::Look look, int frame, companion::Emotion emotion, int co
     return 2000 + ((static_cast<int>(look) * 32 + costume) * 3 + frame) * 32 + static_cast<int>(emotion);
 }
 int poseId(companion::Look look, int costume) { return 64000 + static_cast<int>(look) * 32 + costume; }
-bool png(std::span<const uint8_t> bytes) { return bytes.size() > 8 && std::string_view(reinterpret_cast<const char*>(bytes.data()), 4) == "\x89PNG"; }
+// Her pictures are WebP (RIFF....WEBP).
+bool webp(std::span<const uint8_t> bytes) {
+    return bytes.size() > 12 && std::string_view(reinterpret_cast<const char*>(bytes.data()), 4) == "RIFF" &&
+           std::string_view(reinterpret_cast<const char*>(bytes.data()) + 8, 4) == "WEBP";
+}
 }
 
 int main() {
@@ -26,15 +30,15 @@ int main() {
         const auto look = static_cast<companion::Look>(i);
         if (characters[i].soon) continue; // A card only: her pictures may not exist yet.
         const auto calm = embedded_resources::find(spriteId(look, 0, companion::calm, 0));
-        CHECK(calm && png(*calm));
+        CHECK(calm && webp(*calm));
         for (const auto& costume : characters[i].costumes) {
             for (int emotion = 0; emotion < companion::emotion_count; ++emotion)
                 for (int frame = 0; frame < 3; ++frame)
                     if (const auto sprite = embedded_resources::find(spriteId(look, frame, static_cast<companion::Emotion>(emotion), costume.slot))) {
-                        CHECK(png(*sprite));
+                        CHECK(webp(*sprite));
                         ++pictures;
                     }
-            if (const auto pose = embedded_resources::find(poseId(look, costume.slot))) { CHECK(png(*pose)); ++pictures; }
+            if (const auto pose = embedded_resources::find(poseId(look, costume.slot))) { CHECK(webp(*pose)); ++pictures; }
         }
     }
     CHECK(pictures > characters.size());

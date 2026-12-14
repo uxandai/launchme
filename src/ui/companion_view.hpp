@@ -214,7 +214,7 @@ struct Bubble {
     std::vector<companion::GameMention> mentions;
 };
 
-// Her pictures (res/companion/<key>/costume_<NN>[_<name>]/<emotion>[_talk|_blink].png, see
+// Her pictures (res/companion/<key>/costume_<NN>[_<name>]/<emotion>[_talk|_blink].webp, see
 // res/companion/README.md) are embedded as RCDATA (CMakeLists.txt): base frames, then the optional
 // open-mouth and closed-eyes frames, per character (her index) and costume slot (0: costume_00).
 enum class Frame { base, talk, blink };
