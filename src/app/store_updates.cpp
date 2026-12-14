@@ -13,6 +13,9 @@
 
 namespace {
 constexpr uint64_t recheck_ms = 6ull * 60 * 60 * 1000; // The same accounts and games: asked again after 6 h.
+constexpr uint64_t retry_ms = 5 * 60 * 1000;
+constexpr uint64_t next_batch_ms = 30000;
+constexpr size_t gog_batch_size = 64;
 constexpr auto answer_wait = std::chrono::seconds(25);
 
 std::optional<HttpResponse> await(std::future<std::optional<HttpResponse>> pending) {
@@ -62,67 +65,117 @@ void Launcher::openGameUpdate(const Game& game) {
     }
 }
 
+void Launcher::resetStoreUpdates(GameSource source) {
+    if (store_update_job_) { store_update_job_->store(false); store_update_job_.reset(); }
+    const std::string_view prefix = source == GameSource::epic ? "epic:" : "gog:";
+    std::erase_if(store_updates_, [&](const auto& key) { return key.starts_with(prefix); });
+    std::erase_if(store_update_due_, [&](const auto& entry) { return entry.first.starts_with(prefix); });
+    store_updates_at_ = 0; // The new account's library starts the next check.
+}
+
 void Launcher::storeUpdateInstalled(const Game& game) {
-    if (game.source == GameSource::epic) store_updates_.erase(store_updates::key("epic", game.source_id));
-    else if (game.source == GameSource::gog) store_updates_.erase(store_updates::key("gog", game.source_id));
-    else if (game.source == GameSource::amazon) std::erase(amazon_state_.updates, game.source_id);
+    if (game.source == GameSource::amazon) { std::erase(amazon_state_.updates, game.source_id); return; }
+    if (game.source != GameSource::epic && game.source != GameSource::gog) return;
+    const auto key = store_updates::key(game.source == GameSource::epic ? "epic" : "gog", game.source_id);
+    store_updates_.erase(key);
+    // A check may have read the previous version before the installer finished.
+    if (store_update_job_) { store_update_job_->store(false); store_update_job_.reset(); }
+    store_update_due_.erase(key);
+    store_updates_at_ = GetTickCount64() + next_batch_ms;
 }
 
 void Launcher::checkStoreUpdates() {
-    if (!runtime_started_ || store_updates_running_) return;
+    if (!runtime_started_) return;
+    const auto now = GetTickCount64();
     const bool epic = epic_service_ && !epic_state_.account.empty();
     const bool gog = gog_service_ && !gog_state_.account.empty();
-    std::vector<std::string> gog_games;
-    bool epic_games = false;
+    std::set<std::string> active;
     for (const auto* list : {&store_library_, &store_private_library_}) for (const auto& game : *list) {
         if (!game.installed) continue;
-        if (gog && game.source == GameSource::gog) gog_games.push_back(game.source_id);
-        epic_games |= epic && game.source == GameSource::epic && game.epic_managed;
+        if (gog && game.source == GameSource::gog) active.insert(store_updates::key("gog", game.source_id));
+        if (epic && game.source == GameSource::epic && game.epic_managed) active.insert(store_updates::key("epic", game.source_id));
     }
+    std::erase_if(store_updates_, [&](const auto& key) { return !active.contains(key); });
+    std::erase_if(store_update_due_, [&](const auto& entry) { return !active.contains(entry.first); });
+    for (const auto& key : active) store_update_due_.try_emplace(key, 0);
+    store_updates_at_ = 0;
+    if (store_update_job_) return; // Completion also schedules games added during this check.
+
+    std::vector<std::string> epic_games;
+    std::vector<std::pair<uint64_t, std::string>> gog_games;
+    for (const auto& [key, due] : store_update_due_) {
+        if (due > now) {
+            if (!store_updates_at_ || due < store_updates_at_) store_updates_at_ = due;
+        } else if (key.starts_with("epic:")) epic_games.push_back(key.substr(5));
+        else gog_games.emplace_back(due, key.substr(4));
+    }
+    if (epic_games.empty() && gog_games.empty()) return;
+    // Oldest deadlines first: a failing first page must not starve the rest.
     std::sort(gog_games.begin(), gog_games.end());
-    gog_games.erase(std::unique(gog_games.begin(), gog_games.end()), gog_games.end());
-    // Asked again when the accounts or the installed games change, otherwise every few hours.
-    std::string signature = (epic_games ? epic_state_.account : std::string{}) + "|" + (gog ? gog_state_.account : std::string{});
-    for (const auto& id : gog_games) signature += "|" + id;
-    const auto now = GetTickCount64();
-    if (signature == store_updates_signature_ && now - store_updates_at_ < recheck_ms) return;
-    store_updates_signature_ = signature; store_updates_at_ = now;
-    if (!epic_games && gog_games.empty()) { store_updates_.clear(); return; }
-    store_updates_running_ = true;
-    const auto generation = ++store_updates_generation_;
-    const auto deliver = [post = uiPost(), generation](std::set<std::string> keys) {
-        post([generation, keys = std::move(keys)](Launcher& app) mutable { app.storeUpdatesFinished(generation, std::move(keys)); });
+    store_updates_at_ = 0;
+    auto job = store_update_job_ = std::make_shared<std::atomic_bool>(true);
+    const auto deliver = [post = uiPost(), job](UpdateAnswers answers) {
+        post([job, answers = std::move(answers)](Launcher& app) { app.storeUpdatesFinished(job, answers); });
     };
-    const bool started = work_.start([gateway = store_gateway_, config = userConfigDirectory(), epic_games, gog_games, deliver] {
-        std::set<std::string> keys;
-        if (epic_games) {
+    const bool started = work_.start([gateway = store_gateway_, config = userConfigDirectory(), epic_games = std::move(epic_games),
+                                      gog_games = std::move(gog_games), deliver, job, alive = alive_] {
+        UpdateAnswers answers;
+        if (!*job || !*alive) return;
+        if (!epic_games.empty()) {
             const auto installed = epic::installedVersions(config);
             std::future<std::optional<HttpResponse>> pending;
             if (!installed.empty()) { std::lock_guard lock(gateway->mutex); if (gateway->epic) pending = gateway->epic->request({store_updates::epic_assets_url}); }
-            if (const auto answer = await(std::move(pending)); answer && answer->status == 200)
-                for (const auto& app : store_updates::epicUpdates(installed, store_updates::epicBuilds(body(*answer)))) keys.insert(store_updates::key("epic", app));
+            const auto answer = await(std::move(pending));
+            const auto builds = store_updates::epicBuilds(answer && answer->status == 200 && !answer->truncated ? body(*answer) : "[]");
+            const auto updates = store_updates::epicUpdates(installed, builds);
+            for (const auto& app : epic_games) {
+                auto& result = answers[store_updates::key("epic", app)];
+                if (installed.contains(app) && builds.contains(app)) result = updates.contains(app);
+            }
         }
-        // GOG: only the games installed through Launchme with a known installer (its .version marker).
         size_t asked = 0;
-        for (const auto& id : gog_games) {
+        const auto deadline = std::chrono::steady_clock::now() + answer_wait;
+        for (const auto& entry : gog_games) {
+            if (!*job || !*alive) return;
+            if (asked == gog_batch_size || std::chrono::steady_clock::now() >= deadline) break;
+            const auto& id = entry.second;
+            auto& result = answers[store_updates::key("gog", id)];
             const auto installed = store_updates::readGogInstalled(config, id);
-            if (!installed || ++asked > 64) continue;
+            if (!installed) { result = false; continue; }
+            ++asked;
             std::future<std::optional<HttpResponse>> pending;
             { std::lock_guard lock(gateway->mutex); if (gateway->gog) pending = gateway->gog->request({store_updates::gogProductsUrl(id)}); }
             const auto answer = await(std::move(pending));
-            if (!answer || answer->status != 200) continue;
-            if (const auto variants = gog::parseInstallers(body(*answer), id); variants && store_updates::gogUpdate(*installed, *variants))
-                keys.insert(store_updates::key("gog", id));
+            if (answer && answer->status == 429) {
+                // Back off for the rest of the batch as well.
+                for (const auto& game : gog_games) answers.try_emplace(store_updates::key("gog", game.second), std::nullopt);
+                break;
+            }
+            if (!answer || answer->status != 200 || answer->truncated) continue;
+            if (const auto variants = gog::parseInstallers(body(*answer), id))
+                result = store_updates::gogUpdate(*installed, *variants);
         }
-        deliver(std::move(keys));
+        deliver(std::move(answers));
     }, [deliver](std::exception_ptr) { deliver({}); });
-    if (!started) store_updates_running_ = false;
+    if (!started) { store_update_job_.reset(); store_updates_at_ = now + retry_ms; }
 }
 
-void Launcher::storeUpdatesFinished(uint32_t generation, std::set<std::string> keys) {
-    if (generation != store_updates_generation_) return;
-    store_updates_running_ = false;
-    if (keys == store_updates_) return;
-    store_updates_ = std::move(keys);
-    InvalidateRect(hwnd_, nullptr, FALSE);
+void Launcher::storeUpdatesFinished(const std::shared_ptr<std::atomic_bool>& job, const UpdateAnswers& answers) {
+    if (job != store_update_job_) return;
+    store_update_job_.reset();
+    const uint64_t now = GetTickCount64();
+    bool changed = false;
+    for (auto& [key, due] : store_update_due_) {
+        if (const auto it = answers.find(key); it != answers.end()) {
+            // Unknown is not "up to date": keep the badge and retry sooner.
+            due = now + (it->second ? recheck_ms : retry_ms);
+            if (it->second) {
+                if (*it->second) changed |= store_updates_.insert(key).second;
+                else changed |= store_updates_.erase(key) != 0;
+            }
+        }
+        const auto next = std::max(due, now + (answers.empty() ? retry_ms : next_batch_ms));
+        if (!store_updates_at_ || next < store_updates_at_) store_updates_at_ = next;
+    }
+    if (changed) InvalidateRect(hwnd_, nullptr, FALSE);
 }

@@ -7,7 +7,7 @@
 //   crashes\*.dmp           a minidump per crash, from the unhandled-exception filter
 //                           (Linux: crashes/*.txt, the signal and a backtrace)
 //   crashes\unseen.txt      the last crash, reported once at the next start (takeUnseenCrash)
-// Header-only: the filter and the log are usable before the Launcher exists.
+// The filter and the log are usable before the Launcher exists.
 #include "system.hpp"
 #include "text_encoding.hpp"
 #ifdef _WIN32
@@ -37,16 +37,11 @@
 #endif
 
 namespace diagnostics {
-// ProductVersion from the EXE's VERSIONINFO (CMake's project() version), e.g. "0.1.0";
-// elsewhere LAUNCHME_VERSION, defined by the build from the same project() version.
-inline std::wstring version() {
+// CMake's project version, from VERSIONINFO on Windows and version_linux.cpp on Linux.
 #ifndef _WIN32
-#ifdef LAUNCHME_VERSION
-    return text_encoding::wide(LAUNCHME_VERSION);
+std::wstring version();
 #else
-    return {};
-#endif
-#else
+inline std::wstring version() {
     wchar_t path[MAX_PATH * 2]{};
     if (!GetModuleFileNameW(nullptr, path, static_cast<DWORD>(std::size(path)))) return {};
     DWORD ignored = 0;
@@ -58,8 +53,8 @@ inline std::wstring version() {
     if (!VerQueryValueW(buffer.data(), L"\\", reinterpret_cast<void**>(&info), &length) || !info) return {};
     return std::to_wstring(HIWORD(info->dwProductVersionMS)) + L'.' + std::to_wstring(LOWORD(info->dwProductVersionMS)) + L'.' +
            std::to_wstring(HIWORD(info->dwProductVersionLS));
-#endif
 }
+#endif
 // Days of launchme-app logs kept (today included).
 inline constexpr int log_days = 3;
 namespace detail {

@@ -411,6 +411,7 @@
     std::vector<std::string> category_order_; // The ids of both, in the home order (that page lists them so).
     const Category* findCategory(const std::string& id) const; // categories_, then library_categories_.
     std::vector<Game> public_library_;
+    std::map<GameSource, size_t> pc_source_counts_;
     std::vector<Game> installed_library_, uninstalled_library_;
     bulk_covers_ui::State bulk_ui_;
     std::shared_ptr<bulk_covers::Control> bulk_control_;
@@ -432,10 +433,9 @@
     xbox_account::Snapshot xbox_state_;
     // Epic and GOG games with a newer build ("epic:<app>", "gog:<id>"; store_updates.cpp), the check's state.
     std::set<std::string> store_updates_;
-    std::string store_updates_signature_;
+    std::map<std::string, uint64_t> store_update_due_;
     uint64_t store_updates_at_ = 0;
-    uint32_t store_updates_generation_ = 0;
-    bool store_updates_running_ = false;
+    std::shared_ptr<std::atomic_bool> store_update_job_;
     bool xbox_enable_on_connect_ = false;
     gog::Snapshot gog_state_;
     gog_install_ui::State gog_install_ui_;

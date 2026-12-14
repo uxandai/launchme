@@ -222,6 +222,27 @@ int LauncherUiTest::studioLibraries(HWND window) {
     app.desktop_query_.clear(); app.desktop_caret_ = 0; app.desktopApplyQuery();
     // Ctrl+K: "devolver" offers Devolver Digital; Enter shows its games.
     app.desktopQuickOpen();
+    {
+        std::vector<Game> previous;
+        previous.swap(app.grouped_library_);
+        for (uint32_t i = 0; i < 20; ++i) {
+            Game match{11000 + i, L"Meadow"};
+            match.last_played = i == 19 ? 200 : 100;
+            app.grouped_library_.push_back(match);
+        }
+        // The last match is most recent. All the others tie and retain library order.
+        for (const auto* query : {L"", L"meadow"}) {
+            app.desktop_quick_.query = query;
+            app.desktopQuickUpdate();
+            const auto& items = app.desktop_quick_.items;
+            const size_t limit = *query ? 6 : 4;
+            if (items.size() < limit || items.front().target != gameKey(app.grouped_library_.back())) return 10927;
+            for (size_t i = 1; i < limit; ++i)
+                if (items[i].target != gameKey(app.grouped_library_[i - 1])) return 10928;
+            if (items.size() > limit && items[limit].kind == desktop_ui::QuickItem::Kind::game) return 10929;
+        }
+        previous.swap(app.grouped_library_);
+    }
     app.desktop_quick_.query = L"devolver"; app.desktopQuickUpdate();
     const auto quick = std::find_if(app.desktop_quick_.items.begin(), app.desktop_quick_.items.end(), [](const auto& item) { return item.target == "studio:Devolver Digital"; });
     if (quick == app.desktop_quick_.items.end()) return 9833;

@@ -105,6 +105,8 @@ std::vector<uint64_t> Launcher::tabsKey(bool home) const {
 }
 
 std::vector<Launcher::LibraryTab> Launcher::libraryTabs() const {
+    // The PC counts are already cached. Avoid walking every studio and console to build a memo key.
+    if (pc_source_) return countLibraryTabs();
     return library_tabs_memo_.get(tabsKey(false), GetTickCount64(), [this] { return countLibraryTabs(); });
 }
 
@@ -114,8 +116,7 @@ std::vector<Launcher::LibraryTab> Launcher::countLibraryTabs() const {
     if (pc_source_) {
         // The stores of the Platformy PC shelf, in its order.
         if (const auto* stores = shelf("pc-platforms")) {
-            std::map<GameSource, size_t> counts; // One pass over the library for every store.
-            for (const auto& game : public_library_) if (const auto source = effectivePcSource(game)) ++counts[*source];
+            const auto& counts = pc_source_counts_; // Built alongside platform_games_ when the library changes.
             for (const auto& tile : stores->games) {
                 if (tile.kind != GameKind::pc_platform) continue;
                 const auto found = counts.find(tile.source);
@@ -1064,8 +1065,7 @@ std::wstring Launcher::gameSummary(const Game& game) {
     if (const auto* own = metadataOverride(game); own && !own->description.empty()) return translatedDescription(own->description);
     if (steamArtwork(game) && game.app_id) {
         const auto* preview = preview_.find(game);
-        if (!preview) return {}; // Still being read: nothing yet (the space stays).
-        if (!preview->description.empty()) return translatedDescription(preview->description);
+        if (preview && !preview->description.empty()) return translatedDescription(preview->description);
     }
     bool loading = false;
     return desktopDetails(game, loading).description;

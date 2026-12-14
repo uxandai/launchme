@@ -48,10 +48,13 @@ void Launcher::desktopQuickUpdate() {
         if (query.empty() && !game.last_played) continue;
         if (const int score = matchScore(game.name, query)) games.push_back({score, &game});
     }
-    std::sort(games.begin(), games.end(), [](const auto& a, const auto& b) {
-        return a.first != b.first ? a.first > b.first : a.second->last_played > b.second->last_played;
+    const size_t shown = std::min(games.size(), query.empty() ? size_t{4} : max_games);
+    std::partial_sort(games.begin(), games.begin() + static_cast<std::ptrdiff_t>(shown), games.end(), [](const auto& a, const auto& b) {
+        if (a.first != b.first) return a.first > b.first;
+        if (a.second->last_played != b.second->last_played) return a.second->last_played > b.second->last_played;
+        return a.second < b.second; // Same grouped_library_ vector: keep library order for ties.
     });
-    for (size_t i = 0; i < games.size() && i < (query.empty() ? 4 : max_games); ++i) {
+    for (size_t i = 0; i < shown; ++i) {
         const auto& game = *games[i].second;
         QuickItem item;
         item.kind = QuickItem::Kind::game;

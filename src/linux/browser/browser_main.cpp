@@ -472,6 +472,14 @@ gboolean decidePolicy(WebKitWebView*, WebKitPolicyDecision* decision, WebKitPoli
         const char* disposition = headers ? soup_message_headers_get_one(headers, "Content-Disposition") : nullptr;
         const bool attachment = disposition && g_ascii_strncasecmp(disposition, "attachment", 10) == 0;
         if (webkit_response_policy_decision_is_mime_type_supported(response) && !attachment) return FALSE;
+        // A proxy can return an empty HTTP error without a renderable MIME type.
+        // Keep its address for the error page and Reload instead of treating it as a download.
+        if (webkit_uri_response_get_status_code(answer) >= 400) {
+            const char* uri = webkit_uri_response_get_uri(answer);
+            app.failed_url = uri ? uri : "";
+            webkit_policy_decision_ignore(decision);
+            return TRUE;
+        }
         webkit_policy_decision_ignore(decision);
         setError(text("downloads"));
         return TRUE;
@@ -526,8 +534,10 @@ void loadChanged(WebKitWebView* view, WebKitLoadEvent event, gpointer) {
 gboolean loadFailed(WebKitWebView* view, WebKitLoadEvent event, gchar* uri, GError* error, gpointer) {
     if (debug) g_printerr("launchme-browser: load failed %d %s: %s %d %s\n", event, uri, g_quark_to_string(error->domain), error->code, error->message);
     // A navigation replaced by another one or refused by our own policy is not a failure.
+    const bool interrupted = g_error_matches(error, WEBKIT_POLICY_ERROR, WEBKIT_POLICY_ERROR_FRAME_LOAD_INTERRUPTED_BY_POLICY_CHANGE);
+    const bool http_error = interrupted && uri && !app.failed_url.empty() && app.failed_url == uri;
     if (g_error_matches(error, WEBKIT_NETWORK_ERROR, WEBKIT_NETWORK_ERROR_CANCELLED) ||
-        g_error_matches(error, WEBKIT_POLICY_ERROR, WEBKIT_POLICY_ERROR_FRAME_LOAD_INTERRUPTED_BY_POLICY_CHANGE) ||
+        (interrupted && !http_error) ||
         g_error_matches(error, WEBKIT_POLICY_ERROR, WEBKIT_POLICY_ERROR_CANNOT_SHOW_MIME_TYPE)) return FALSE;
     app.load_failed = true;
     app.failed_url = uri ? uri : "";
@@ -535,7 +545,8 @@ gboolean loadFailed(WebKitWebView* view, WebKitLoadEvent event, gchar* uri, GErr
     // WebKit's error text on the window's colours, in place of the failed page (as its own error
     // page is, keeping back and forward); the footer says what to do.
     std::string message;
-    for (const char* ch = error->message; ch && *ch; ++ch) {
+    const auto reason = http_error ? text("load-failed") : std::string(error->message);
+    for (const char* ch = reason.c_str(); *ch; ++ch) {
         if (*ch == '<') message += "&lt;"; else if (*ch == '>') message += "&gt;"; else if (*ch == '&') message += "&amp;"; else message += *ch;
     }
     const auto page = "<!doctype html><meta charset=\"utf-8\"><style>:root{color-scheme:dark}body{background:#111318;color:#a6aebb;"

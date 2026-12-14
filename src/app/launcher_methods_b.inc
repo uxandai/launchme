@@ -83,7 +83,9 @@ private:
     void openGameUpdate(const Game& game);
     void storeUpdateInstalled(const Game& game);
     void checkStoreUpdates();
-    void storeUpdatesFinished(uint32_t generation, std::set<std::string> keys);
+    void resetStoreUpdates(GameSource source);
+    using UpdateAnswers = std::map<std::string, std::optional<bool>>;
+    void storeUpdatesFinished(const std::shared_ptr<std::atomic_bool>& job, const UpdateAnswers& answers);
     // The stored offline lease's end for this game on this PC (0: none, or it ended).
     uint64_t xboxOfflineUntil(const Game& game) const;
     // Szczegóły' badges of an Xbox game: Game Pass, Offline do <data>, Aktualizacja.

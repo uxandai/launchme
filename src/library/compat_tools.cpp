@@ -56,11 +56,16 @@ int64_t modifiedAt(const fs::path& path) {
     struct stat info{};
     return ::stat(path.c_str(), &info) == 0 ? static_cast<int64_t>(info.st_mtime) : 0;
 }
-std::vector<fs::path> folders(const fs::path& parent) {
+std::vector<fs::path> folders(const fs::path& parent, std::string_view prefix = {}) {
     std::vector<fs::path> result;
     std::error_code ec;
-    for (fs::directory_iterator it(parent, ec), end; !ec && it != end; it.increment(ec))
-        if (it->is_directory(ec) && !name(it->path()).starts_with('.')) result.push_back(it->path());
+    for (fs::directory_iterator it(parent, ec), end; !ec && it != end; it.increment(ec)) {
+        // Steam's common directory can contain thousands of unrelated games.
+        const auto filename = it->path().filename();
+        if (filename.native().starts_with('.') || !filename.native().starts_with(prefix)) continue;
+        std::error_code status;
+        if (it->is_directory(status)) result.push_back(it->path());
+    }
     std::sort(result.begin(), result.end());
     return result;
 }
@@ -298,6 +303,8 @@ Roots systemRoots() {
             data / "Steam", roots.home / ".local" / "share" / "Steam",
             roots.home / ".var" / "app" / "com.valvesoftware.Steam" / ".local" / "share" / "Steam",
             roots.home / ".var" / "app" / "com.valvesoftware.Steam" / "data" / "Steam",
+            roots.home / ".var/app/com.valvesoftware.Steam/.steam/steam",
+            roots.home / ".var/app/com.valvesoftware.Steam/.steam/root",
             roots.home / "snap" / "steam" / "common" / ".local" / "share" / "Steam"});
     }
     std::set<fs::path> seen;
@@ -384,8 +391,8 @@ std::vector<Tool> discover(const Roots& roots) {
         for (const auto& tool : folders(folder)) add(protonTool(tool, Origin::steam_system, "steam-system", false));
     // Steam's own Protons (Proton 10.0, Experimental, Hotfix) in every library.
     for (const auto& library : roots.steam_libraries)
-        for (const auto& tool : folders(library / "steamapps" / "common"))
-            if (name(tool).starts_with("Proton")) add(protonTool(tool, Origin::steam_official, "steam-common", false));
+        for (const auto& tool : folders(library / "steamapps" / "common", "Proton"))
+            add(protonTool(tool, Origin::steam_official, "steam-common", false));
     // Heroic's and Lutris' downloads (native and Flatpak).
     if (!roots.home.empty()) {
         for (const auto& base : {roots.home / ".config" / "heroic" / "tools", roots.home / ".var" / "app" / "com.heroicgameslauncher.hgl" / "config" / "heroic" / "tools"}) {

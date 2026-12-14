@@ -2,6 +2,7 @@
 
 #include <algorithm>
 #include <cwctype>
+#include <string_view>
 #include <thread>
 #include <vector>
 
@@ -16,12 +17,22 @@ bool sameText(const std::wstring& a, const wchar_t* b) {
     const std::wstring other = b;
     return a.size() == other.size() && std::equal(a.begin(), a.end(), other.begin(), [](wchar_t x, wchar_t y) { return std::towlower(x) == std::towlower(y); });
 }
+
+bool progressTitle(std::wstring_view title) {
+    // Never use a substring match. A game name or launch-options prompt can contain the same words.
+    if (title.ends_with(L"...")) title.remove_suffix(3);
+    else if (title.ends_with(L"…")) title.remove_suffix(1);
+    else return false;
+    return title == L"Launching" || title == L"Uruchamianie";
+}
 }
 
 bool isLaunchDialog(const Candidate& window) {
     if (!window.visible || !window.caption || !sameText(window.window_class, L"SDL_app")) return false;
     if (!sameText(window.image, L"steamwebhelper.exe") && !sameText(window.image, L"steam.exe")) return false;
-    return window.width >= 300 && window.width <= 900 && window.height >= 150 && window.height <= 500;
+    // Allow rounding when converting the observed 600 x 286 window back to logical pixels.
+    return window.width >= 598 && window.width <= 602 && window.height >= 284 && window.height <= 288 &&
+           progressTitle(window.title);
 }
 
 #ifdef _WIN32
@@ -47,6 +58,11 @@ int hideNow() {
         measure(GetDpiForWindow(window));
         candidate.visible = true;
         candidate.caption = (GetWindowLongW(window, GWL_STYLE) & WS_CAPTION) == WS_CAPTION;
+        if (!candidate.caption) return TRUE;
+        wchar_t title[64]{};
+        const int length = GetWindowTextW(window, title, 64);
+        if (!length) return TRUE;
+        candidate.title.assign(title, length);
         DWORD pid = 0;
         GetWindowThreadProcessId(window, &pid);
         if (const HANDLE process = OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, FALSE, pid)) {
@@ -61,10 +77,10 @@ int hideNow() {
         }
         if (!isLaunchDialog(candidate)) { measure(GetDpiForSystem()); if (!isLaunchDialog(candidate)) return TRUE; }
         // Asynchronous: Steam's own window procedure is never waited for. No activation, so no focus moves either.
-        SetWindowPos(window, nullptr, 0, 0, 0, 0,
-                     SWP_HIDEWINDOW | SWP_NOMOVE | SWP_NOSIZE | SWP_NOZORDER | SWP_NOACTIVATE | SWP_ASYNCWINDOWPOS);
+        if (!SetWindowPos(window, nullptr, 0, 0, 0, 0,
+                          SWP_HIDEWINDOW | SWP_NOMOVE | SWP_NOSIZE | SWP_NOZORDER | SWP_NOACTIVATE | SWP_ASYNCWINDOWPOS)) return TRUE;
         ++reinterpret_cast<Context*>(parameter)->hidden;
-        return TRUE;
+        return FALSE;
     }, reinterpret_cast<LPARAM>(&context));
     return context.hidden;
 }
@@ -73,7 +89,7 @@ void watch(uint32_t milliseconds, std::shared_ptr<std::atomic<bool>> alive) {
     std::thread([milliseconds, alive = std::move(alive)] {
         const ULONGLONG end = GetTickCount64() + milliseconds;
         while (GetTickCount64() < end && (!alive || alive->load())) {
-            hideNow();
+            if (hideNow()) break;
             Sleep(30);
         }
     }).detach();

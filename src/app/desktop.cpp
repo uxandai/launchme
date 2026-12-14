@@ -818,6 +818,7 @@ const GameDetails& Launcher::desktopDetails(const Game& game, bool& loading) {
     if (key != desktop_details_key_ || (preview != nullptr) != desktop_details_preview_ || game_index_revision_ != desktop_details_revision_) {
         const auto* local = localDetails(game);
         desktop_details_ = preview ? *preview : local ? *local : GameDetails{};
+        if (local && desktop_details_.description.empty()) desktop_details_.description = local->description;
         desktop_details_.playtime_minutes = gamePlaytime(game, desktop_details_.playtime_minutes);
         completeDetails(desktop_details_, game);
         if (const auto* own = metadataOverride(game)) metadata::apply(*own, desktop_details_); // Edytuj metadane wins.

@@ -489,6 +489,36 @@ void prefixRunners(const fs::path& root) {
     check(wine_runner::runnerMismatch(proton, staging) && wine_runner::runnerMismatch(wine, ge), "the other kind: warned");
     check(!wine_runner::runnerMismatch(proton, ge) && !wine_runner::runnerMismatch(wine, staging), "the same kind: quiet");
     check(!wine_runner::runnerMismatch(empty, staging) && !wine_runner::runnerMismatch(proton, std::nullopt), "unknown: quiet");
+    const auto data = root / "compatdata/570";
+    fs::create_directories(data / "pfx/drive_c/windows");
+    std::ofstream(data / "version") << "Proton 10";
+    std::ofstream(data / "tracked_files") << "x";
+    auto request = baseRequest();
+    request.launch.options.prefer_umu = false;
+    request.launch.prefix = data / "pfx";
+    auto plan = wine_runner::plan(request, baseContext());
+    check(plan.prefix == data / "pfx" && !plan.proton_prefix && variable(plan, "STEAM_COMPAT_DATA_PATH") == data.string() &&
+          wine_runner::prefixRunner(data / "pfx") == wine_runner::Runner::proton, "selected Steam pfx uses its parent data folder");
+    const auto linked = root / "linked";
+    fs::create_directories(linked);
+    fs::create_directory_symlink(wine, linked / "pfx");
+    request.launch.options.environment = {{"WINEPREFIX", linked.string()}};
+    request.program = linked / "pfx/drive_c/game.msi";
+    plan = wine_runner::plan(request, baseContext());
+    check(plan.prefix == linked / "pfx" && variable(plan, "WINEPREFIX") == plan.prefix.string() &&
+          variable(plan, "LAUNCHME_PREFIX") == plan.prefix.string() && variable(plan, "STEAM_COMPAT_DATA_PATH") == linked.string() &&
+          plan.argv.back() == "-dx12" && std::find(plan.argv.begin(), plan.argv.end(), "C:\\game.msi") != plan.argv.end(),
+          "external pfx link and WINEPREFIX override in paths and environment");
+    request.launch.options.environment = {{"WINEPREFIX", "relative"}};
+    check(wine_runner::plan(request, baseContext()).error == "bad-prefix", "relative prefix refused");
+    Plan blocked;
+    blocked.argv = {"/nonexistent-launchme-test"};
+    blocked.runner = wine_runner::Runner::proton;
+    blocked.prefix = empty;
+    blocked.proton_prefix = true;
+    std::ofstream(empty / "pfx") << "keep";
+    pid_t pid = 0;
+    check(wine_runner::start(blocked, pid) == ENOTDIR && !pid && fs::is_regular_file(empty / "pfx"), "conflicting pfx file preserved");
 }
 
 std::vector<uint8_t> shortcutBytes(const std::string& target, const std::u16string& folder, const std::u16string& arguments) {

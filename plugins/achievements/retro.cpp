@@ -95,7 +95,12 @@ std::filesystem::path zippedName(const std::filesystem::path& rom) {
     const auto size = std::filesystem::file_size(rom, ec);
     if (ec || !size || size > 64 * 1024 * 1024) return {};
     FILE* file = nullptr;
+#ifdef _WIN32
     if (_wfopen_s(&file, rom.c_str(), L"rb") || !file) return {};
+#else
+    file = std::fopen(rom.c_str(), "rb");
+    if (!file) return {};
+#endif
     struct Close { FILE* f; ~Close() { std::fclose(f); } } close{file};
     mz_zip_archive zip{};
     if (!mz_zip_reader_init_cfile(&zip, file, size, 0)) return {}; // Reads only the central directory.

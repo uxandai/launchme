@@ -13,6 +13,8 @@
 #include "text_encoding.hpp"
 #include "wine_runner.hpp"
 #include "../library/launch_options_store.hpp"
+#include "../library/steam.hpp"
+#include "../library/steam_flatpak.hpp"
 #include <algorithm>
 #include <cerrno>
 #include <cwctype>
@@ -281,16 +283,22 @@ INT_PTR executeGameAction(HWND window, const GameAction& action) {
     const auto environment = actionEnvironment(action);
     const auto* variables = environment ? &*environment : nullptr;
     if (link(target)) {
-        // The steam command hands the link to a running client (or starts it with the link);
-        // without it (Flatpak) the desktop's steam:// handler does the same.
+        // Match the installation that supplied the library, even when both clients exist.
         if (target.starts_with(L"steam:")) {
-            const auto result = handOver({"steam", utf8(target)}, {}, variables);
+            auto line = steam_flatpak::owns(findSteamRoot()) ? steam_flatpak::command() : std::vector<std::string>{"steam"};
+            line.push_back(utf8(target));
+            const auto result = handOver(line, {}, variables);
             if (result != launch_error::no_handler) return result;
         }
         return openWithDesktop(utf8(target), variables);
     }
     const auto arguments = splitArguments(utf8(action.arguments));
     std::filesystem::path file(target);
+    if (steam_flatpak::script(file)) {
+        auto line = steam_flatpak::command();
+        line.insert(line.end(), arguments.begin(), arguments.end());
+        return handOver(line, {}, variables);
+    }
     const bool bare = !file.has_parent_path() && !file.is_absolute(); // A program in PATH.
     if (!bare && file.is_relative() && !directory.empty()) file = directory / file;
     if (!bare) {

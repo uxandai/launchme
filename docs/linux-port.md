@@ -19,9 +19,9 @@ it has been tested far less than on Windows: expect bugs and missing pieces.
 | Renderer | Direct2D, DirectWrite and WIC on Impeller (`src/linux/gfx`, kernel in `src/linux/impeller`): GPU through Vulkan, else OpenGL; fonts through Fontconfig and Impeller's typography; no CPU renderer |
 | Windows games | umu-launcher, Proton or Wine with a prefix manager and per-game options (Settings → Library → Proton i Wine, [LINUX_WINE.md](LINUX_WINE.md)) |
 | Web view | `launchme-browser` helper on GTK 4 + WebKitGTK 6.0 when present, else the user's browser |
-| Plugins | The host loads `linux-x64` packages (`.so`); the Linux build does not package plugins yet |
+| Plugins | HowLongToBeat and Achievements ship as `linux-x64` packages (`.so`) in the build and AppImage |
 | Packaging | An AppImage (`tools/linux/make-appimage.sh`), published with each release and used by the updater |
-| Tests | About 64 CTest suites (`cmake/Linux.cmake`, `cmake/linux/*.cmake`); `webkit_browser_lifecycle` needs a display with EGL |
+| Tests | CTest suites in `cmake/Linux.cmake` and `cmake/linux/*.cmake`. The optional `webkit_browser_lifecycle` needs a display with EGL |
 
 The renderer, its SDK build and verification: [IMPELLER.md](IMPELLER.md).
 
@@ -44,6 +44,15 @@ tools/linux/make-appimage.sh build/linux out    # optional: the release's AppIma
 
 The data folder is `$XDG_DATA_HOME/launchme` (normally `~/.local/share/launchme`); `LAUNCHME_CONFIG_DIR`
 still overrides it.
+
+### Steam Flatpak
+
+When both clients are installed, native Steam has priority. To select the Flatpak library explicitly,
+set `STEAM_DIR` to the directory containing its `steamapps`, for example
+`~/.var/app/com.valvesoftware.Steam/.local/share/Steam` or `~/.var/app/com.valvesoftware.Steam/data/Steam`.
+Launchme uses the Flatpak registry and sends links and launch options through
+`flatpak run com.valvesoftware.Steam`. A Steam installation inside the sandbox still needs access
+to the drive containing the game.
 
 ### From Windows through WSL
 
@@ -88,7 +97,8 @@ path in their first lines; adjust it for another machine.
 - Heroic: Amazon and sideloaded games; Lutris: games without a store; Heroic's AppImage hides its
   backends (games then launch through `heroic://`).
 - Images: GIF, TIFF, ICO, RLE BMP and animated WebP are not decoded.
-- Flatpak Steam: the account switcher and Steam library sync expect the native layout.
+- Flatpak Steam: automatic client process identification and library sync across sandbox namespaces
+  remain experimental. Avoid running the native and Flatpak clients at the same time.
 - Updates: only as an AppImage (`launchme-<version>-x86_64.AppImage` release asset with a SHA-256).
 - Some messages still name Windows (no new translation keys yet).
 - No in-game overlay over other applications (Wayland): the Guide opens in the launcher's window.

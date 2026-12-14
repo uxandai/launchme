@@ -1,0 +1,52 @@
+# Only the shared code used by the modules needs position-independent objects.
+set_property(TARGET miniz PROPERTY POSITION_INDEPENDENT_CODE ON)
+configure_file("${miniz_SOURCE_DIR}/LICENSE" "${CMAKE_CURRENT_BINARY_DIR}/licenses/miniz.txt" COPYONLY)
+add_library(launchme_plugin_support STATIC src/net/http.cpp src/net/http_curl.cpp src/net/http_download.cpp
+    src/net/json.cpp src/platform/unicode_text.cpp)
+launchme_target_defaults(launchme_plugin_support)
+set_target_properties(launchme_plugin_support PROPERTIES POSITION_INDEPENDENT_CODE ON CXX_VISIBILITY_PRESET hidden)
+target_link_libraries(launchme_plugin_support PUBLIC Threads::Threads ICU::uc ICU::i18n CURL::libcurl)
+
+function(launchme_linux_plugin name)
+    set(target launchme_${name})
+    set(folder "${CMAKE_CURRENT_SOURCE_DIR}/plugins/${name}")
+    set(stage "${CMAKE_CURRENT_BINARY_DIR}/plugin-stage/${name}")
+    set(package "${CMAKE_CURRENT_BINARY_DIR}/plugin-packages/launchme.${name}.zip")
+    add_library(${target} MODULE "${folder}/plugin.cpp" ${ARGN})
+    launchme_target_defaults(${target})
+    target_compile_definitions(${target} PRIVATE LAUNCHME_PLUGIN_EXPORTS)
+    target_link_libraries(${target} PRIVATE launchme_plugin_support)
+    target_link_options(${target} PRIVATE -Wl,-z,defs)
+    set_target_properties(${target} PROPERTIES PREFIX "" OUTPUT_NAME "${name}" LIBRARY_OUTPUT_DIRECTORY "${stage}"
+        CXX_VISIBILITY_PRESET hidden VISIBILITY_INLINES_HIDDEN ON)
+    set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS "${folder}/plugin.json")
+    file(READ "${folder}/plugin.json" manifest)
+    string(JSON manifest SET "${manifest}" architecture "\"linux-x64\"")
+    string(JSON manifest SET "${manifest}" entry "\"${name}.so\"")
+    file(GENERATE OUTPUT "${stage}/plugin.json" CONTENT "${manifest}\n")
+    set(assets)
+    set(asset_files)
+    if(EXISTS "${folder}/NOTICE.md")
+        configure_file("${folder}/NOTICE.md" "${stage}/NOTICE.md" COPYONLY)
+        list(APPEND assets NOTICE.md)
+        list(APPEND asset_files "${stage}/NOTICE.md")
+    endif()
+    add_custom_command(OUTPUT "${package}"
+        COMMAND ${CMAKE_COMMAND} -E make_directory "${CMAKE_CURRENT_BINARY_DIR}/plugin-packages"
+        COMMAND ${CMAKE_COMMAND} -E tar cf "${package}" --format=zip -- plugin.json "${name}.so" ${assets}
+        WORKING_DIRECTORY "${stage}" DEPENDS ${target} "${stage}/plugin.json" ${asset_files}
+        VERBATIM)
+    add_custom_target(${target}_package DEPENDS "${package}")
+    add_dependencies(launchme ${target}_package)
+endfunction()
+
+launchme_linux_plugin(howlongtobeat plugins/howlongtobeat/hltb.cpp plugins/howlongtobeat/service.cpp)
+launchme_linux_plugin(achievements plugins/achievements/common.cpp plugins/achievements/retro.cpp
+    plugins/achievements/service.cpp plugins/achievements/stores.cpp plugins/achievements/trophies.cpp)
+target_link_libraries(launchme_achievements PRIVATE OpenSSL::Crypto miniz)
+
+if(BUILD_TESTING)
+    launchme_executable(linux_plugins_tests SOURCES tests/linux_plugins_tests.cpp)
+    add_dependencies(linux_plugins_tests launchme_howlongtobeat_package launchme_achievements_package)
+    add_test(NAME linux_bundled_plugins COMMAND linux_plugins_tests "${CMAKE_CURRENT_BINARY_DIR}/plugin-packages")
+endif()

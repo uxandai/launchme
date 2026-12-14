@@ -21,6 +21,7 @@ void Launcher::epicCommand(epic::Command command) {
         epic_service_->submit(command);
         if (command == epic::Command::connect || command == epic::Command::logout) {
             epic_enable_on_connect_ = command == epic::Command::connect;
+            resetStoreUpdates(GameSource::epic);
             epic_state_ = {}; epic_launch_pending_ = false;
             if (gog_install_ui_.game.source == GameSource::epic) { gog_install_ui_.snapshot.state = gog::InstallState::none; applyGogInstallProgress(); gog_install_ui_ = {}; }
             for (auto* games : {&store_library_, &store_private_library_})
@@ -56,6 +57,7 @@ void Launcher::pollEpic() {
         if (epic_state_.state == epic::State::signing_in && next->state != epic::State::signing_in && editingSecret() && settings_rows_[settings_state_.row()].id == settings_ui::Id::epic_callback) {
             clearSecretInput(); settings_state_.editing = false;
         }
+        if (epic_state_.account != next->account) resetStoreUpdates(GameSource::epic);
         epic_state_ = std::move(*next);
         const bool open_callback = !epic_state_.browser_url.empty();
         if (open_callback) {

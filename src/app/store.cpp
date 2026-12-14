@@ -305,6 +305,13 @@ void Launcher::requestDetails() {
         details_requested_ = true;
         return;
     }
+    // Populate Steam details from memory while the worker refreshes the store page and stats.
+    if (!details_requested_) {
+        if (const auto* preview = preview_.find(game)) details_ = *preview;
+        if (details_.description.empty())
+            if (const auto* local = localDetails(game)) details_.description = local->description;
+        completeDetails(details_, game);
+    }
     details_loading_ = true;
     const auto generation = store_jobs_->generation.fetch_add(1) + 1;
     std::lock_guard lock(store_jobs_->mutex);
@@ -325,6 +332,10 @@ void Launcher::onStore(std::unique_ptr<StoreMessage> message) {
         if (screen_ != ScreenMode::details || detail_games_.empty()) return;
         details_loading_ = false;
         if (message->info_ready) {
+            if (message->info.description.empty() && !details_.description.empty()) {
+                message->info.description = details_.description;
+                message->info.error.clear();
+            }
             details_ = std::move(message->info);
             completeDetails(details_, detail_games_[0]); // Offline or a gap in the store page: the index's facts.
             gameIndexTouch({gameKey(detail_games_[0])}); // Its store page and play time are on disk now.

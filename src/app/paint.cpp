@@ -425,7 +425,7 @@ void Launcher::paint(bool overlay) {
     context.crop_hover = cropOpen() ? crop_hover_ : -2;
     context.downloads_hover = downloadsOpen() ? downloads_hover_ : -2;
     context.custom_editor_hover = customEditorOpen() ? custom_editor_hover_ : std::nullopt;
-    context.details_loading = details_loading_ && details_.description.empty() && details_.error.empty();
+    context.details_loading = details_loading_ && context.game_details && context.game_details->description.empty() && context.game_details->error.empty();
     context.detail_action = detail_action_;
     context.detail_hover = screen_ == ScreenMode::details ? detail_hover_ : -3;
     if (detailsMediaReady()) {

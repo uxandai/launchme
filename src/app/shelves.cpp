@@ -352,7 +352,9 @@ void Launcher::buildShelves() {
         categories_.push_back(std::move(pcs));
     }
     platform_games_.clear();
+    pc_source_counts_.clear();
     for (const auto& game : public_library_) {
+        if (const auto source = effectivePcSource(game)) ++pc_source_counts_[*source];
         if (const auto console = effectiveConsolePlatform(game); !console.empty())
             platform_games_[console].push_back(game);
     }

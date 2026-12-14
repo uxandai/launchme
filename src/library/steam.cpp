@@ -7,6 +7,8 @@
 
 #ifdef _WIN32
 #include <Windows.h>
+#else
+#include "steam_flatpak.hpp"
 #endif
 
 #include <algorithm>
@@ -239,12 +241,15 @@ std::filesystem::path findSteamRoot() {
 #ifndef _WIN32
     // Native (~/.steam/steam links to the real one), then the Flatpak and Snap packages.
     const auto home = std::filesystem::path(system_info::environment(L"HOME").value_or(L""));
-    const auto data = system_info::environment(L"XDG_DATA_HOME");
-    std::vector<std::filesystem::path> candidates{home / L".steam" / L"steam", home / L".steam" / L"root",
-        data ? std::filesystem::path(*data) / L"Steam" : home / L".local" / L"share" / L"Steam",
+    const auto data = xdg_paths::dataHome();
+    std::vector<std::filesystem::path> candidates{home / L".steam" / L"steam", home / L".steam" / L"root", data / "Steam"};
+    if (data != home / ".local/share") candidates.push_back(home / ".local/share/Steam");
+    candidates.insert(candidates.end(), {
         home / L".var" / L"app" / L"com.valvesoftware.Steam" / L".local" / L"share" / L"Steam",
         home / L".var" / L"app" / L"com.valvesoftware.Steam" / L"data" / L"Steam",
-        home / L"snap" / L"steam" / L"common" / L".local" / L"share" / L"Steam"};
+        home / ".var/app/com.valvesoftware.Steam/.steam/steam",
+        home / ".var/app/com.valvesoftware.Steam/.steam/root",
+        home / L"snap" / L"steam" / L"common" / L".local" / L"share" / L"Steam"});
     for (const auto& candidate : candidates) {
         std::error_code ec;
         if (!home.empty() && std::filesystem::is_directory(candidate / L"steamapps", ec)) return std::filesystem::weakly_canonical(candidate, ec);
@@ -390,7 +395,9 @@ std::filesystem::path steamExecutable(const std::filesystem::path& steam_root) {
 #ifdef _WIN32
     const auto exe = steam_root / L"steam.exe";
 #else
-    const auto exe = steam_root / L"steam.sh"; // The native client's launcher script.
+    const auto exe = steam_root / L"steam.sh";
+    if (steam_flatpak::owns(steam_root) && !std::filesystem::is_regular_file(exe, ec))
+        return xdg_paths::flatpakWrapper(L"com.valvesoftware.Steam");
 #endif
     return std::filesystem::is_regular_file(exe, ec) ? exe.lexically_normal() : std::filesystem::path{};
 }

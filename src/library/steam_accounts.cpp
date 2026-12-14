@@ -8,6 +8,7 @@
 #include <Windows.h>
 #else
 #include "steam_registry.hpp"
+#include "steam_flatpak.hpp"
 #include "../platform/proc_fs.hpp"
 #include "../platform/process_spawn.hpp"
 #include "../platform/text_encoding.hpp"
@@ -82,10 +83,13 @@ bool startProcess(const std::filesystem::path& exe, const std::wstring& argument
 // steam.sh in its own session: Steam outlives the launcher, and is reaped if it does not.
 bool startProcess(const std::filesystem::path& exe, const std::wstring& arguments) {
     if (exe.empty()) return false;
-    std::vector<std::string> line{exe.string()};
+    const bool flatpak = steam_flatpak::script(exe);
+    auto line = flatpak ? steam_flatpak::command() : std::vector<std::string>{exe.string()};
     for (auto& argument : process_spawn::splitArguments(text_encoding::utf8Lenient(arguments))) line.push_back(std::move(argument));
     process_spawn::Options options;
-    options.directory = exe.parent_path(); options.session = true;
+    options.search = flatpak;
+    if (!flatpak) options.directory = exe.parent_path();
+    options.session = true;
     pid_t pid = 0;
     if (process_spawn::spawn(line, options, pid) != 0) return false;
     process_spawn::reapLater(pid);

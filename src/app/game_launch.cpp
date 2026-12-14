@@ -314,7 +314,7 @@ void Launcher::finishLaunch() {
         launchFlagsNote(flags_key, L"Proton / Wine logs: " + (wine_runner::logFolder(userConfigDirectory()) / wine_runner::logName(*action.compat)).wstring() + L"(.log)");
 #endif
 #ifndef LAUNCHME_UI_TEST
-    // Steam's "Uruchamianie…" window opens a second or two after steam.exe gets the command; always hide it.
+    // Watch for Steam's progress window. Leave launch options and unknown dialogs visible.
     if (pending_game_.source == GameSource::steam && action.kind == ActionKind::play)
         steam_launch_window::watch(30000, alive_);
 #endif

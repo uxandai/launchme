@@ -48,7 +48,8 @@ struct Window {
 struct Timer { HWND window; UINT_PTR id; UINT interval; uint64_t due; };
 
 struct State {
-    bool started = false;
+    std::atomic_bool started{false};
+    std::mutex wake_mutex; // Serialize worker wakeups with SDL startup and shutdown.
     bool gamepads = false;       // SDL_INIT_GAMEPAD held by start().
     std::recursive_mutex windows_mutex; // Guards `live` (PostMessageW checks it from other threads).
     std::unordered_set<Window*> live;

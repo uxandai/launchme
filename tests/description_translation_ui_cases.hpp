@@ -69,6 +69,28 @@ int LauncherUiTest::descriptionTranslation(HWND window) {
     if (shown(first) != L"Przemierzaj rozległą krainę." || shown(second) != L"Przemierzaj rozległą krainę." || calls != 1) return 9656;
     app.descriptionTranslationReset();
     if (shown(first) != L"Przemierzaj rozległą krainę." || calls != 1) return 9657;
+    // The disk hit for the visible game bypasses another translation in flight, or a paused service.
+    for (const bool stopped : {false, true}) {
+        app.descriptionTranslationReset();
+        state.busy = !stopped;
+        state.stopped = stopped;
+        app.runtime_started_ = true;
+        const auto initial = shown(first);
+        const auto until = GetTickCount64() + 3000;
+        while (app.translatedDescription(english) == english && GetTickCount64() < until) {
+            MSG msg{};
+            while (PeekMessageW(&msg, window, remote_message, remote_message, PM_REMOVE))
+                app.onRemote(std::unique_ptr<RemoteMessage>(reinterpret_cast<RemoteMessage*>(msg.lParam)));
+            Sleep(1);
+        }
+        app.runtime_started_ = false;
+        if (initial != english || shown(first) != L"Przemierzaj rozległą krainę." || calls != 1 ||
+            state.busy != !stopped || !state.waiting.empty()) return 10930;
+    }
+    state.stopped = false;
+    Game steam{10931, L"Meadow"};
+    app.emulation_metadata_[gameKey(steam)].description = english;
+    if (app.preview_.find(steam) || app.gameSummary(steam) != L"Przemierzaj rozległą krainę.") return 10931;
     // Already Polish: shown as it is, never sent. Krótki opis takes the translation too.
     if (shown(native) != polish || calls != 1) return 9658;
     if (app.gameSummary(first) != L"Przemierzaj rozległą krainę.") return 9659;

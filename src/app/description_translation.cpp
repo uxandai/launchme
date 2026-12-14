@@ -124,7 +124,12 @@ bool Launcher::queueDescriptionTranslation(const std::wstring& text, bool first)
     // Stopped (no key, the limit...): nothing is asked, so the text is not even read for its language.
     if (state.stopped) return false;
     if (!dt::needsTranslation(text, target)) { state.known.emplace(id, std::wstring{}); return false; }
-    if (state.waiting.size() >= waiting_cap) return false; // Asked again when it can be.
+    if (state.waiting.size() >= waiting_cap) {
+        if (!first) return false;
+        // Never leave the visible description out of a full queue.
+        state.known.erase(state.waiting.back().first);
+        state.waiting.pop_back();
+    }
     state.known.emplace(id, std::nullopt);
     if (first) state.waiting.emplace_front(id, text);
     else state.waiting.emplace_back(id, text);
@@ -154,7 +159,26 @@ std::wstring Launcher::translatedDescriptionNow(const std::wstring& text, descri
         return found->second->empty() ? text : *found->second; // Empty: it needs none.
     };
     if (const auto known = shown()) return *known;
-    queueDescriptionTranslation(text, true);
+    const bool probe = runtime_started_ && (state.busy || state.stopped) && !state.known.contains(id);
+    const bool queued = queueDescriptionTranslation(text, true);
+    if (probe && (queued || state.stopped)) {
+        // A slow request for another game (or a refused key) must not block a disk hit.
+        // On a miss the existing serial queue still owns all network work.
+        state.known.try_emplace(id, std::nullopt);
+        runOnWorker([folder = userConfigDirectory() / L"translations", target, text] {
+            return dt::load(folder, target, text).value_or(std::wstring{});
+        }, [generation = state.generation, id](Launcher& app, std::optional<std::wstring> cached) {
+            auto& current = app.description_translation_;
+            if (generation != current.generation || !cached || cached->empty()) return;
+            const auto found = current.known.find(id);
+            if (found == current.known.end() || found->second) return;
+            std::erase_if(current.waiting, [&](const auto& item) { return item.first == id; });
+            found->second = std::move(*cached);
+            ++current.revision;
+            app.desktop_details_key_.clear();
+            InvalidateRect(app.hwnd_, nullptr, FALSE);
+        });
+    }
     pumpDescriptionTranslations();
     return shown().value_or(text); // UI tests answer at once.
 }

@@ -30,12 +30,15 @@ function(launchme_target_defaults name)
     # Partial aggregate initialisation ({200}) is the codebase's style.
     target_compile_options(${name} PRIVATE -Wall -Wextra -Wno-missing-field-initializers -finput-charset=UTF-8
         -include "${CMAKE_CURRENT_SOURCE_DIR}/src/platform/crt_compat.hpp")
-    target_compile_definitions(${name} PRIVATE LAUNCHME_VERSION="${PROJECT_VERSION}")
     target_include_directories(${name} PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}/src")
 endfunction()
 
+# Keep version bumps local to diagnostics instead of rebuilding every object and test.
+set_property(SOURCE src/platform/version_linux.cpp APPEND PROPERTY COMPILE_DEFINITIONS LAUNCHME_VERSION="${PROJECT_VERSION}")
+
 # The core sources ported so far; each moves here once it builds and its tests pass on Linux.
 set(LAUNCHME_CORE_SOURCES
+    src/platform/version_linux.cpp
     ${LAUNCHME_I18N_SOURCES}
     src/artwork/background_focus.cpp
     src/artwork/battlenet_art.cpp
@@ -491,3 +494,4 @@ endif()
 include(cmake/linux/Stores.cmake)
 include(cmake/linux/Wine.cmake)
 include(cmake/linux/Browser.cmake)
+include(cmake/linux/Plugins.cmake)

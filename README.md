@@ -77,8 +77,9 @@ Installer: `tools\build-installer.ps1` (Inno Setup 6.6+). Code layout and conven
 
 ### Linux (highly experimental, WIP)
 
-SDL3 and Impeller (Vulkan/OpenGL) in place of Win32 and Direct2D; Steam, Heroic, Lutris and Prism; Windows games
-through umu-launcher, Proton or Wine ([docs/LINUX_WINE.md](docs/LINUX_WINE.md)). Expect bugs. Details: [docs/linux-port.md](docs/linux-port.md).
+The Linux build uses SDL3 and Impeller (Vulkan/OpenGL) and supports Steam (native and Flatpak), Heroic, Lutris and Prism.
+The AppImage includes HowLongToBeat and Achievements. Windows games run through
+[umu-launcher, Proton or Wine](docs/LINUX_WINE.md). See the [Linux port notes](docs/linux-port.md) for limitations.
 
 ```sh
 tools/linux/build-impeller.sh   # once

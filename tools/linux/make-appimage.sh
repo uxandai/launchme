@@ -33,6 +33,10 @@ strip --strip-debug "$APPDIR/usr/bin/launchme"
 cp -r "$BUILD/assets" "$APPDIR/usr/bin/assets"
 [ -d "$BUILD/companion-model" ] && cp -r "$BUILD/companion-model" "$APPDIR/usr/bin/companion-model"
 cp "$SRC/LICENSE" "$APPDIR/usr/bin/LICENSE.txt"
+mkdir -p "$APPDIR/usr/bin/plugin-packages"
+for plugin in howlongtobeat achievements; do
+  cp "$BUILD/plugin-packages/launchme.$plugin.zip" "$APPDIR/usr/bin/plugin-packages/"
+done
 if [ -d "$BUILD/licenses" ]; then cp -r "$BUILD/licenses" "$APPDIR/usr/bin/licenses"; fi
 
 # The desktop entry and the icon.

@@ -2,6 +2,8 @@
 // and the Linux side of the store helpers. Only shell scripts in a temporary folder are started;
 // no link, file or folder is handed to the desktop (xdg-open), and the user's Steam is untouched.
 #include "../src/library/steam_accounts.hpp"
+#include "../src/library/steam.hpp"
+#include "../src/library/steam_flatpak.hpp"
 #include "../src/library/steam_registry.hpp"
 #include "../src/platform/atomic_file.hpp"
 #include "../src/platform/command_line.hpp"
@@ -96,6 +98,31 @@ void launches(const std::filesystem::path& root) {
         for (const auto* name : {"PATH", "HOME", "LAUNCHME_CONFIG_DIR", "XDG_DATA_HOME"}) ::setenv(name, (root / "empty").c_str(), 1);
         ::unsetenv("STEAM_DIR");
         check(executeGameAction(nullptr, {(root / "game.exe").wstring(), {}, {}, ActionKind::play}) == launch_error::no_handler, "Windows program needs Wine");
+        // Only fake clients on PATH. The Flatpak install has its own registry and runtime.
+        const auto fake = root / "empty";
+        const auto sandbox = fake / ".var/app/com.valvesoftware.Steam";
+        const auto client = sandbox / "data/Steam";
+        std::filesystem::create_directories(client / "steamapps");
+        std::filesystem::create_directories(fake / ".steam");
+        std::filesystem::create_directories(sandbox / ".steam");
+        std::ofstream(sandbox / ".steam/registry.vdf") << "flatpak";
+        std::ofstream(fake / ".steam/registry.vdf") << "native";
+        writeScript(fake / "flatpak", "printf '%s|' \"$@\" > \"" + marker.string() + "\"\n", true);
+        writeScript(fake / "steam", "exit 1\n", true);
+        writeScript(client / "steam.sh", "exit 1\n", true);
+        check(findSteamRoot() == client && steam_flatpak::owns(client) && !steam_flatpak::owns(fake / "Steam"), "Flatpak root");
+        check(steam_registry::file() == sandbox / ".steam/registry.vdf", "ignore a stale native registry");
+        ::setenv("STEAM_DIR", client.c_str(), 1);
+        check(steam_registry::file() == sandbox / ".steam/registry.vdf", "Flatpak registry even with native registry present");
+        const auto verify = [&](const GameAction& launch, const std::string& expected) {
+            check(executeGameAction(nullptr, launch) == 33, "fake Flatpak started");
+            check(waitFor([&] { std::ifstream in(marker); std::string text; std::getline(in, text);
+                return text == "run|com.valvesoftware.Steam|" + expected; }), "Flatpak Steam arguments");
+        };
+        const GameAction play{L"steam://rungameid/570", {}, {}, ActionKind::play};
+        verify(play, "steam://rungameid/570|");
+        verify(silentSteamAction(play, steamExecutable(client)), "-silent|--|steam://rungameid/570|");
+        verify(steamOptionsAction(play, steamExecutable(client), 570, L"-map \"two words\"", true), "-silent|-applaunch|570|-map|two words|");
         const auto restore = [](const char* name, const std::optional<std::string>& value) { if (value) ::setenv(name, value->c_str(), 1); else ::unsetenv(name); };
         restore("PATH", path); restore("HOME", home); restore("LAUNCHME_CONFIG_DIR", config); restore("XDG_DATA_HOME", data); restore("STEAM_DIR", steam);
     }

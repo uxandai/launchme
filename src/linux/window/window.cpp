@@ -16,6 +16,15 @@
 namespace lm_window::detail {
 State& state() { static State instance; return instance; }
 
+static void wakeUi(State& s) {
+    std::lock_guard lock(s.wake_mutex);
+    if (!s.started || s.wake_pending.exchange(true)) return;
+    SDL_Event wake{};
+    wake.type = s.wake_event;
+    // A full queue or an event filter can reject the wake. Let the next post try again.
+    if (!SDL_PushEvent(&wake)) s.wake_pending = false;
+}
+
 uint64_t now() { return SDL_GetTicks(); }
 
 Window* window(HWND handle) {
@@ -570,11 +579,7 @@ BOOL PostMessageW(HWND handle, UINT message, WPARAM wparam, LPARAM lparam) {
         s.posted.push_back(MSG{handle, message, wparam, lparam, static_cast<DWORD>(now()), {}});
     }
     // Wakes waitForInput on the UI thread (one pending wake is enough).
-    if (s.started && !s.wake_pending.exchange(true)) {
-        SDL_Event wake{};
-        wake.type = s.wake_event;
-        SDL_PushEvent(&wake);
-    }
+    wakeUi(s);
     return TRUE;
 }
 
@@ -924,15 +929,22 @@ bool start(std::string& error) {
                 });
             dlclose(xlib);
         }
-    s.wake_event = SDL_RegisterEvents(1);
-    s.started = true;
+    {
+        std::lock_guard lock(s.wake_mutex);
+        s.wake_event = SDL_RegisterEvents(1);
+        s.wake_pending = false;
+        s.started = true;
+    }
     return true;
 }
 
 void stop() {
     auto& s = state();
     if (!s.started) return;
-    s.started = false;
+    {
+        std::lock_guard lock(s.wake_mutex);
+        s.started = false;
+    }
     gpu::shutdown();
     if (s.gamepads) SDL_QuitSubSystem(SDL_INIT_GAMEPAD);
     s.gamepads = false;
@@ -957,6 +969,10 @@ void waitForInput(double seconds) {
         if (!s.posted.empty()) return;
     }
     if (!s.input.empty() || !s.started) return;
+    {
+        std::lock_guard lock(s.work_mutex);
+        if (!s.work.empty()) return;
+    }
     // An early timer cuts the wait short.
     const uint64_t time = now();
     for (const auto& timer : s.timers) seconds = std::min(seconds, timer.due > time ? (timer.due - time) / 1000.0 : 0.0);
@@ -969,11 +985,7 @@ SDL_Window* sdlWindow(HWND handle) { Window* target = detail::window(handle); re
 void post(std::function<void()> work) {
     auto& s = state();
     { std::lock_guard lock(s.work_mutex); s.work.push_back(std::move(work)); }
-    if (s.started && !s.wake_pending.exchange(true)) {
-        SDL_Event wake{};
-        wake.type = s.wake_event;
-        SDL_PushEvent(&wake);
-    }
+    wakeUi(s);
 }
 
 void enableCustomFrame(HWND handle, bool enabled) {

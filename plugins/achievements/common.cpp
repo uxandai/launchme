@@ -1,8 +1,12 @@
 #include "achievements.hpp"
 #include "../../src/platform/text_encoding.hpp"
 
+#ifdef _WIN32
 #include <Windows.h>
 #include <bcrypt.h>
+#else
+#include <openssl/evp.h>
+#endif
 
 #include <charconv>
 
@@ -78,12 +82,18 @@ uint64_t parseIsoTime(std::string_view text) {
 }
 
 std::string md5Hex(const std::vector<uint8_t>& bytes) {
+    uint8_t digest[16]{};
+#ifdef _WIN32
     BCRYPT_ALG_HANDLE algorithm = nullptr;
     if (BCryptOpenAlgorithmProvider(&algorithm, BCRYPT_MD5_ALGORITHM, nullptr, 0) < 0) return {};
-    uint8_t digest[16]{};
     const bool ok = BCryptHash(algorithm, nullptr, 0, const_cast<PUCHAR>(bytes.data()), static_cast<ULONG>(bytes.size()), digest, sizeof(digest)) >= 0;
     BCryptCloseAlgorithmProvider(algorithm, 0);
     if (!ok) return {};
+#else
+    // RetroAchievements identifies ROMs by this digest.
+    unsigned size = 0;
+    if (EVP_Digest(bytes.data(), bytes.size(), digest, &size, EVP_md5(), nullptr) != 1 || size != sizeof(digest)) return {};
+#endif
     constexpr char hex[] = "0123456789abcdef";
     std::string out;
     for (const auto b : digest) { out += hex[b >> 4]; out += hex[b & 15]; }

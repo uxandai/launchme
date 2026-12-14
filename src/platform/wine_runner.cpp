@@ -58,12 +58,28 @@ bool lsfgLayerInstalled() {
     return false;
 }
 
-// The Wine prefix inside a prefix folder: <prefix>/pfx when that is a real folder (a Proton prefix
-// made by Steam or Heroic), else the folder itself (umu's pfx → . link, or plain Wine).
+// A direct selection of Steam's compatdata/<id>/pfx still uses the parent for Proton metadata.
+fs::path compatFolder(const fs::path& prefix) {
+    if (!prefix.has_filename() && prefix != prefix.root_path()) return compatFolder(prefix.parent_path());
+    const auto parent = prefix.parent_path();
+    if (prefix.filename() == "pfx" && (parent.parent_path().filename() == "compatdata" ||
+        (isFile(parent / "version") && (isFile(parent / "tracked_files") || isFile(parent / "config_info"))))) return parent;
+    return prefix;
+}
+
+fs::path selectedFolder(const CompatLaunch& launch) {
+    for (auto it = launch.options.environment.rbegin(); it != launch.options.environment.rend(); ++it)
+        if (it->name == "WINEPREFIX") return compatFolder(it->value);
+    return compatFolder(launch.prefix);
+}
+
+// Keep umu's pfx -> . alias at the root, but respect a pfx symlink to a different directory.
 fs::path winePrefix(const fs::path& prefix) {
     std::error_code ec;
     const auto pfx = prefix / "pfx";
-    return fs::is_directory(fs::symlink_status(pfx, ec)) ? pfx : prefix;
+    const auto status = fs::symlink_status(pfx, ec);
+    if (fs::is_symlink(status)) return fs::equivalent(prefix, pfx, ec) ? prefix : pfx;
+    return fs::is_directory(status) ? pfx : prefix;
 }
 
 std::vector<std::string> gamescopeArguments(const Options& o, const fs::path& gamescope, bool mangoapp) {
@@ -324,7 +340,8 @@ Plan plan(const Request& request, const Context& context) {
         runner_program = tool.wine;
     } else { result.error = "no-tool"; return result; }
 
-    const auto folder = launch.prefix;
+    const auto folder = selectedFolder(launch);
+    if (!folder.is_absolute() || folder.lexically_normal() == folder.root_path()) { result.error = "bad-prefix"; return result; }
     // umu: WINEPREFIX is the prefix folder (umu links pfx to it); otherwise the real Wine prefix.
     result.prefix = result.runner == Runner::umu ? folder : winePrefix(folder);
     result.proton_prefix = result.runner == Runner::proton && result.prefix == folder;
@@ -462,10 +479,10 @@ Plan plan(const Request& request, const Context& context) {
         }
     }
     for (const auto& variable : o.environment) {
+        if (variable.name == "WINEPREFIX") continue; // Already applied before mapping paths and building the command.
         add(env, variable.name, variable.value);
         // A variable the user sets is not removed again.
         result.unset.erase(std::remove(result.unset.begin(), result.unset.end(), variable.name), result.unset.end());
-        if (variable.name == "WINEPREFIX" && fs::path(variable.value).is_absolute()) result.prefix = variable.value;
     }
 
     // The working folder.
@@ -519,6 +536,7 @@ launch_options_catalog::Text problemText(std::string_view code) {
         {"no-umu", {L"Brak umu-launcher", L"umu-launcher is missing"}},
         {"no-wine", {L"Wybrane narzędzie nie ma programu wine", L"The chosen tool has no wine program"}},
         {"no-program", {L"Brak programu do uruchomienia", L"No program to run"}},
+        {"bad-prefix", {L"Prefiks Wine wymaga ścieżki bezwzględnej", L"Wine requires an absolute prefix path"}},
         {"no-winetricks", {L"Brak winetricks", L"winetricks is missing"}},
         {"bad-verb", {L"Nieprawidłowa nazwa w winetricks", L"An invalid winetricks name"}},
         {"gamemoderun", {L"GameMode nie jest zainstalowany", L"GameMode is not installed"}},
@@ -571,9 +589,12 @@ int start(const Plan& plan, pid_t& pid) {
         // umu makes the prefix (and its pfx link) itself; Wine and Proton get the folder ready.
         if (plan.runner == Runner::umu) fs::create_directories(plan.prefix.parent_path(), ec);
         else fs::create_directories(plan.prefix, ec);
+        if (ec) return ec.value();
         if (plan.proton_prefix) {
             const auto pfx = plan.prefix / "pfx";
-            if (!fs::exists(fs::symlink_status(pfx, ec))) fs::create_directory_symlink(".", pfx, ec);
+            if (fs::symlink_status(pfx, ec).type() == fs::file_type::not_found) fs::create_directory_symlink(".", pfx, ec);
+            if (ec && ec != std::errc::file_exists) return ec.value();
+            if (!fs::is_directory(pfx, ec)) return ec ? ec.value() : ENOTDIR;
         }
     }
     // Proton's script opens $PROTON_LOG_DIR/steam-<id>.log without creating the folder: a missing
@@ -809,12 +830,15 @@ fs::path findIgnoringCase(const fs::path& path) {
 
 Request resolveShortcut(Request request) {
     if (extension(request.program) != ".lnk") return request;
-    std::ifstream input(request.program, std::ios::binary);
-    std::vector<uint8_t> bytes((std::istreambuf_iterator<char>(input)), std::istreambuf_iterator<char>());
-    if (bytes.size() > 1024 * 1024) return request;
+    std::ifstream input(request.program, std::ios::binary | std::ios::ate);
+    const auto size = input.tellg();
+    if (size <= 0 || size > 1024 * 1024) return request;
+    std::vector<uint8_t> bytes(static_cast<size_t>(size));
+    input.seekg(0);
+    if (!input.read(reinterpret_cast<char*>(bytes.data()), static_cast<std::streamsize>(bytes.size()))) return request;
     const auto shortcut = parseShortcut(bytes);
     if (!shortcut) return request;
-    const auto prefix = winePrefix(request.launch.prefix);
+    const auto prefix = winePrefix(selectedFolder(request.launch));
     fs::path target;
     if (shortcut->target.size() > 1 && shortcut->target[1] == ':') target = unixPath(shortcut->target, prefix);
     else { // A path relative to the shortcut's folder.
@@ -1001,7 +1025,8 @@ bool prefixExists(const fs::path& prefix) {
 Runner prefixRunner(const fs::path& prefix) {
     if (!prefixExists(prefix)) return Runner::none;
     // Proton writes these into the compat data folder (the prefix's parent of pfx/, here the same folder).
-    if (isFile(prefix / "version") && (isFile(prefix / "tracked_files") || isFile(prefix / "config_info"))) return Runner::proton;
+    const auto folder = compatFolder(prefix);
+    if (isFile(folder / "version") && (isFile(folder / "tracked_files") || isFile(folder / "config_info"))) return Runner::proton;
     return Runner::wine;
 }
 

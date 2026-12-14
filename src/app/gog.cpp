@@ -18,6 +18,7 @@ void Launcher::gogCommand(gog::Command command) {
         if (command == gog::Command::connect || command == gog::Command::logout) {
             stopGogComet(); // It holds the old account's session.
             gog_enable_on_connect_ = command == gog::Command::connect;
+            resetStoreUpdates(GameSource::gog);
             gog_state_ = {};
             // Invalidate old membership and queued scans before the worker can
             // finish. Local GOG games remain available during account changes.
@@ -62,6 +63,7 @@ void Launcher::pollGog() {
         clearSecretInput();
         settings_state_.editing = false;
     }
+    if (gog_state_.account != result->account) resetStoreUpdates(GameSource::gog);
     gog_state_ = std::move(*result);
     if (!gog_state_.browser_url.empty()) {
         const auto url = std::move(gog_state_.browser_url); gog_state_.browser_url.clear();

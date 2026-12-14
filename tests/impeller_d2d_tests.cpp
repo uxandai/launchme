@@ -2,6 +2,7 @@
 // render-target snapshots and a target surviving destruction of its window.
 #include "linux/gfx/d2d_internal.hpp"
 #include "linux/window/window_system.hpp"
+#include <SDL3/SDL.h>
 #include <d2d1_2helper.h>
 #include <cstdlib>
 #include <cmath>
@@ -144,6 +145,19 @@ int main(int argc, char** argv) {
         HWND handle = nullptr;
         ~Window() { if (handle) DestroyWindow(handle); lm_window::stop(); }
     } window;
+    // A rejected wake must not suppress the next one, even across the two posting APIs.
+    int wakes = 0;
+    SDL_SetEventFilter([](void* data, SDL_Event* event) {
+        if (event->type < SDL_EVENT_USER) return true;
+        ++*static_cast<int*>(data);
+        return false;
+    }, &wakes);
+    bool ran = false;
+    lm_window::post([&ran] { ran = true; });
+    PostMessageW(nullptr, WM_APP + 1, 0, 0);
+    SDL_SetEventFilter(nullptr, nullptr);
+    MSG message{};
+    if (wakes != 2 || !PeekMessageW(&message, nullptr, WM_APP + 1, WM_APP + 1, PM_REMOVE) || !ran) return 70;
     WNDCLASSEXW type{sizeof(type)};
     type.lpfnWndProc = DefWindowProcW;
     type.lpszClassName = L"LaunchmeImpellerTest";

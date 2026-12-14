@@ -91,7 +91,12 @@ and installers to `<game>.tools.log`. With logging on, Proton also writes `steam
   title gets `-2`. The assignment is stored (`"prefixes"` in the store), so a rename keeps the prefix.
   `<root>/default` is the shared prefix of programs without a game.
 - A game may name any prefix (`LaunchOptions::prefix`), e.g. one store's shared prefix (EA app,
-  Ubisoft Connect, Battle.net) or a Heroic/Steam Proton prefix (a real `pfx/` folder inside is used).
+  Ubisoft Connect, Battle.net) or a Heroic/Steam Proton prefix. Direct Proton launches accept either
+  Steam's `compatdata/<id>` or its `pfx/` directory. Proton keeps its metadata in the parent and
+  Wine uses the existing `pfx/`, including a link to a prefix on another drive.
+- A per-game `WINEPREFIX` override must be absolute. It is applied before resolving Windows shortcuts,
+  mapping installer paths and setting the runner's environment. A conflicting file at `pfx` stops
+  a direct Proton launch and is left untouched.
 - One layout serves every runner: `<prefix>/pfx` is a link to `.` (umu-launcher's convention, made
   by umu itself and by `start()` before Proton runs), so `WINEPREFIX = STEAM_COMPAT_DATA_PATH = <prefix>`
   and a prefix can move between umu, Proton and Wine.

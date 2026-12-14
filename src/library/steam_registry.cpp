@@ -1,4 +1,6 @@
 #include "steam_registry.hpp"
+#include "steam_flatpak.hpp"
+#include "steam.hpp"
 #include "../platform/ascii_text.hpp"
 #include "../platform/atomic_file.hpp"
 #include "../platform/system.hpp"
@@ -62,8 +64,15 @@ std::filesystem::path file() {
     if (home.empty()) return {};
     const auto native = home / L".steam" / L"registry.vdf";
     const auto flatpak = home / L".var" / L"app" / L"com.valvesoftware.Steam" / L".steam" / L"registry.vdf";
+    if (const auto root = xdg_paths::variable(L"STEAM_DIR"); !root.empty())
+        return steam_flatpak::owns(root) ? flatpak : native;
     std::error_code ec;
-    if (!std::filesystem::exists(native, ec) && std::filesystem::exists(flatpak, ec)) return flatpak;
+    if (std::filesystem::is_directory(flatpak.parent_path().parent_path(), ec)) {
+        const auto root = findSteamRoot();
+        if (steam_flatpak::owns(root)) return flatpak;
+        if (!std::filesystem::is_directory(root / "steamapps", ec) && !std::filesystem::exists(native, ec) &&
+            std::filesystem::exists(flatpak, ec)) return flatpak;
+    }
     return native;
 }
 
