@@ -43,9 +43,9 @@ using text_encoding::wideLenient;
 
 #ifdef _WIN32
 // The helper is published with Launchme's releases (tools/build-xbox-helper.ps1 prints both values).
-constexpr auto helper_digest = "9a71049983cba69da8e145532d4d0fc1d60c673ab7ffc5d7e4292e61a1e8b9ec";
-constexpr auto helper_url = L"https://github.com/uxandai/launchme/releases/download/xbox-helper-v0.2.0/launchme-xbox-0.2.0.exe";
-constexpr auto helper_release = L"https://github.com/uxandai/launchme/releases/download/xbox-helper-v0.2.0/";
+constexpr auto helper_digest = "788d5f996282431ea91cc5b27d1fefd17a086406ffb940727fd6fa0977ab2f5d";
+constexpr auto helper_url = L"https://github.com/uxandai/launchme/releases/download/xbox-helper-v0.2.1/launchme-xbox-0.2.1.exe";
+constexpr auto helper_release = L"https://github.com/uxandai/launchme/releases/download/xbox-helper-v0.2.1/";
 #endif
 constexpr std::wstring_view marker_name = L".launchme-xbox.json";
 constexpr std::wstring_view header_name = L".xodus-streaming.msixvc";

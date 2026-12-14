@@ -78,6 +78,12 @@ private:
     // A game Launchme installed whose package has a newer version: Aktualizuj installs into its folder.
     bool xboxUpdateAvailable(const Game& game) const;
     void openXboxUpdate(const Game& game);
+    // Aktualizuj of any store (store_updates.cpp): Xbox, Epic, GOG and Amazon installs, a held Steam update.
+    bool gameUpdateAvailable(const Game& game) const;
+    void openGameUpdate(const Game& game);
+    void storeUpdateInstalled(const Game& game);
+    void checkStoreUpdates();
+    void storeUpdatesFinished(uint32_t generation, std::set<std::string> keys);
     // The stored offline lease's end for this game on this PC (0: none, or it ended).
     uint64_t xboxOfflineUntil(const Game& game) const;
     // Szczegóły' badges of an Xbox game: Game Pass, Offline do <data>, Aktualizacja.

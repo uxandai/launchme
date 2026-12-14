@@ -134,7 +134,7 @@ async fn run(args: Arguments) -> Outcome {
     let tokens = Arc::new(store::token_manager(&args.profile));
     let client = client();
     match args.command.as_str() {
-        "version" => Ok(serde_json::json!({ "version": env!("CARGO_PKG_VERSION"), "xodus": "514dd56f", "offline": true })),
+        "version" => Ok(serde_json::json!({ "version": env!("CARGO_PKG_VERSION"), "xodus": "14783203", "offline": true })),
         "status" => tokens::status(&tokens),
         "login" => login::run(&client, &tokens, &args.profile).await,
         "logout" => {

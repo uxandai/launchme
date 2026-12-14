@@ -1,4 +1,5 @@
 #include "gog_install.hpp"
+#include "store_updates.hpp"
 #include "../platform/hashing.hpp"
 #include "../net/http_download.hpp"
 #include "../net/json.hpp"
@@ -71,7 +72,10 @@ bool detect(const InstallRequest& request) {
         bool parent = false; for (const auto& component : relative) parent |= component == L"..";
         std::error_code ec;
         if (!parent && std::filesystem::is_regular_file(request.install_directory / relative, ec)) {
-            return atomic_file::write(userConfigDirectory() / L"installed" / L"gog" / (text_encoding::wide(request.product) + L".path"),
+            const auto config = userConfigDirectory();
+            // The installer's version beside the marker: Aktualizuj when GOG's same installer is newer.
+            store_updates::writeGogInstalled(config, request.product, {request.variant, text_encoding::utf8(request.version)});
+            return atomic_file::write(config / L"installed" / L"gog" / (text_encoding::wide(request.product) + L".path"),
                 text_encoding::utf8(request.install_directory.wstring()));
         }
     }

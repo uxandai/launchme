@@ -10,7 +10,16 @@ use xodus::tokens::TokenManager;
 use crate::output::{Failure, Outcome};
 
 pub const HOSTING_APP: &str = "{d6d5a677-0872-4ab0-9442-bb792fce85c5}";
-pub const MSA_SCOPE: &str = "www.microsoft.com";
+
+// The Store tickets' scope as Windows asks for it (Xodus #256, 2026-12): since Microsoft's server change
+// in December the old `www.microsoft.com` + MBI_SSL request returns delegated tickets that the licensing
+// and collections services refuse. A fresh `uaid` per request, as in the Windows trace.
+fn store_scope() -> String {
+    format!(
+        "scope=service::www.microsoft.com::mbi_ssl&uaid={}&clientid={HOSTING_APP}",
+        uuid::Uuid::new_v4().to_string().to_uppercase()
+    )
+}
 
 pub fn status(tokens: &TokenManager) -> Outcome {
     match (tokens.get_user(), tokens.get_user_sts_token()) {
@@ -81,9 +90,10 @@ pub struct StoreTickets {
     pub puid: String,
 }
 
+// A Store ticket goes out as issued: a delegated one without the `d=` prefix (the services answer 400 to it).
 fn compact(token: Token) -> Result<String, Failure> {
     match token {
-        Token::Compact(value) => Ok(value),
+        Token::Compact(value) | Token::DelegatedCompact(value) => Ok(value),
         Token::Legacy(_) => Err(Failure::new("internal", "expected a compact ticket")),
     }
 }
@@ -94,8 +104,8 @@ pub async fn store_tickets(client: &reqwest::Client, tokens: &TokenManager) -> R
         client,
         signed.device.clone(),
         HOSTING_APP.to_string(),
-        MSA_SCOPE.to_string(),
-        Some(soap::PolicyReference::mbi_ssl()),
+        store_scope(),
+        Some(soap::PolicyReference::token_broker()),
     )
     .await
     .map_err(Failure::network)?;
@@ -109,7 +119,7 @@ pub async fn store_tickets(client: &reqwest::Client, tokens: &TokenManager) -> R
         None,
         Some("Silent".to_string()),
         HOSTING_APP.to_string(),
-        &[(MSA_SCOPE.to_string(), Some(soap::PolicyReference::mbi_ssl()))],
+        &[(store_scope(), Some(soap::PolicyReference::token_broker()))],
     )
     .await
     .map_err(Failure::network)?;

@@ -166,7 +166,7 @@ void Launcher::pollGogInstall() {
         }
     }
     if (status.state == gog::InstallState::completed || status.error == gog::InstallError::cleanup) {
-        completed_pc_installs_.insert(gameKey(gog_install_ui_.game));
+        completed_pc_installs_.insert(gameKey(gog_install_ui_.game)); storeUpdateInstalled(gog_install_ui_.game);
         refreshPcLibraries();
         if (status.error == gog::InstallError::cleanup) showNotification(NotificationKind::error, L"GOG", gog::installStatusText(status));
         else if (previous_state != gog::InstallState::completed) downloadFinished(gog_install_ui_.game.name, &gog_install_ui_.game);

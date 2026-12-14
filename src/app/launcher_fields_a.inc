@@ -430,6 +430,12 @@
     bool amazon_enable_on_connect_ = false;
     std::unique_ptr<xbox_account::Service> xbox_service_;
     xbox_account::Snapshot xbox_state_;
+    // Epic and GOG games with a newer build ("epic:<app>", "gog:<id>"; store_updates.cpp), the check's state.
+    std::set<std::string> store_updates_;
+    std::string store_updates_signature_;
+    uint64_t store_updates_at_ = 0;
+    uint32_t store_updates_generation_ = 0;
+    bool store_updates_running_ = false;
     bool xbox_enable_on_connect_ = false;
     gog::Snapshot gog_state_;
     gog_install_ui::State gog_install_ui_;

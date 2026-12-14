@@ -33,7 +33,7 @@ no HTML UI. English, Polish, Brazilian Portuguese, Spanish, German and French.
 - **Game properties**: metadata (descriptions translated into your language, optional), artwork from SteamGridDB
   and others, launch options, scripts, mods (ReShade, RenoDX, OptiScaler, DLSS), saves (Ludusavi), its own soundtrack.
 - **Details**: playtime, achievements (Steam, GOG, Epic, RetroAchievements), HowLongToBeat, PCGamingWiki badges.
-- **Extras**: downloads and install queue, screenshots, Notification Center, widgets, Glance news, an AI companion
+- **Extras**: downloads, install queue and game updates (Epic, GOG, Amazon, Xbox), screenshots, Notification Center, widgets, Glance news, an AI companion
   (Gemini, Claude, Grok or Ollama), Sunshine / Apollo sync, Steam account switching, plugins
   ([SDK](docs/plugins/README.md)), Aurelia for Steam games without the Steam client ([guide](docs/AURELIA.md)).
 - **Light on the PC**: almost no drawing while a game runs; updates itself.

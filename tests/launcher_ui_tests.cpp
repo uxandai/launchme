@@ -173,6 +173,7 @@ public:
     static int gameMusic(HWND window);
     static int xboxAccount(HWND window);
     static int xboxGamePass(HWND window);
+    static int storeUpdates(HWND window);
     static int versionMerge(HWND window);
     static int descriptionTranslation(HWND window);
     static int companionAssets(HWND window);
@@ -1720,6 +1721,7 @@ public:
 #include "aurelia_ui_cases.hpp"
 #include "amazon_ui_cases.hpp"
 #include "xbox_ui_cases.hpp"
+#include "store_updates_ui_cases.hpp"
 #include "versions_ui_cases.hpp"
 #include "description_translation_ui_cases.hpp"
 #include "companion_assets_ui_cases.hpp"
@@ -2665,6 +2667,15 @@ int main(int argc, char** argv) {
         CoUninitialize();
         if (code) std::cerr << "Xbox Game Pass UI failed at checkpoint " << code << '\n';
         else std::cout << "Xbox: offline PC, Game Pass row and filters, achievements and Aktualizuj passed\n";
+        return code;
+    }
+    if (argc == 2 && std::string_view(argv[1]) == "--store-updates") {
+        std::filesystem::create_directories(root);
+        const auto code = window ? LauncherUiTest::storeUpdates(window) : 99;
+        if (window) DestroyWindow(window);
+        CoUninitialize();
+        if (code) std::cerr << "Store updates UI failed at checkpoint " << code << '\n';
+        else std::cout << "Aktualizuj for Epic, GOG, Amazon and a held Steam update passed\n";
         return code;
     }
     if (argc == 2 && std::string_view(argv[1]) == "--xbox") {

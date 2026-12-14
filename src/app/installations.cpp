@@ -28,7 +28,7 @@ void Launcher::updateSteamInstallations(const LibraryMessage& library) {
             game->visibility != old.visibility || game->name != old.name || game->last_played != old.last_played || game->last_updated != old.last_updated ||
             game->added_at != old.added_at)
             structure = changed = true;
-        if (game->installation != old.installation) changed = true;
+        if (game->installation != old.installation || game->steam_update_waiting != old.steam_update_waiting) changed = true;
     }
     if (!changed) return;
     const auto selected = cards_.empty() ? std::string{} : gameKey(cards_[selected_].game);

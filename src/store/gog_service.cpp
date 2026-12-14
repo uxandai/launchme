@@ -105,10 +105,11 @@ class AccountService final : public Service {
         std::vector<InstallerVariant> variants;
         if (result && !cancel()) result = backend_->installers(request.product, next.tokens, config_, cancel, variants);
         std::vector<InstallerPart> parts;
+        auto run = request;
         if (result && !cancel() && !request.variant.empty()) {
             const auto selected = std::find_if(variants.begin(), variants.end(), [&](const InstallerVariant& item) { return item.choice.id == request.variant; });
             if (selected == variants.end()) result = {Failure::invalid};
-            else result = backend_->resolveInstaller(*selected, next.tokens, config_, cancel, parts);
+            else { run.version = selected->choice.version; result = backend_->resolveInstaller(*selected, next.tokens, config_, cancel, parts); }
         }
         // Exactly one account worker owns refresh and durable token rotation.
         // Signed CDN links go directly to this worker's downloader, never to UI.
@@ -129,7 +130,7 @@ class AccountService final : public Service {
         }
         auto last = std::chrono::steady_clock::time_point{};
         auto phase = InstallState::none;
-        const auto error = runOfflineInstaller(request, parts, install_operations_, cancel, [&](InstallState state, uint64_t done, uint64_t total) {
+        const auto error = runOfflineInstaller(run, parts, install_operations_, cancel, [&](InstallState state, uint64_t done, uint64_t total) {
             const auto now = std::chrono::steady_clock::now();
             if (state == phase && done != total && now - last < std::chrono::milliseconds(200)) return;
             phase = state; last = now;

@@ -15,6 +15,8 @@ if(BUILD_TESTING)
     # Fake Nile and helper_process fixtures as shell scripts.
     launchme_executable(amazon_tests TEST amazon_nile_contracts
         SOURCES tests/amazon_tests.cpp src/store/amazon.cpp src/platform/helper_process.cpp)
+    # Epic, GOG and Amazon game updates: fixture files only (store_updates.cpp is in the core).
+    launchme_executable(store_updates_tests TEST store_game_updates_epic_gog_amazon SOURCES tests/store_updates_tests.cpp)
     # A fake launchme-xbox as a shell script (LAUNCHME_XBOX_HELPER).
     launchme_executable(xbox_account_tests TEST xbox_account_contracts
         SOURCES tests/xbox_account_tests.cpp src/store/xbox_account.cpp src/store/xbox_activity.cpp src/platform/helper_process.cpp)

@@ -32,13 +32,13 @@ json::Value parsed(std::string_view text) { const auto v = json::parse(text); if
 // The compat list: the minimum and the pinned release; tags with or without "v".
 int compatList() {
     using S = aurelia::Support;
-    if (aurelia::minimum_version != L"v0.3.1" || aurelia::pinned_version != L"v0.5.7" ||
+    if (aurelia::minimum_version != L"v0.3.1" || aurelia::pinned_version != L"v0.5.8" ||
         aurelia::pinned_version != aurelia::compatible_versions[std::size(aurelia::compatible_versions) - 1]) return 1;
     if (aurelia::support(L"") != S::missing || aurelia::support(L"garbage") != S::missing) return 2;
     if (aurelia::support(L"v0.2.6") != S::outdated || aurelia::support(L"0.3.0") != S::outdated) return 3;
-    if (aurelia::support(L"v0.3.1") != S::older || aurelia::support(L"0.4.1") != S::older || aurelia::support(L"v0.5.6") != S::older) return 4;
-    if (aurelia::support(L"v0.5.7") != S::supported || aurelia::support(L"0.5.7") != S::supported) return 5;
-    if (aurelia::support(L"v0.5.8") != S::newer || aurelia::support(L"v1.0.0") != S::newer) return 6;
+    if (aurelia::support(L"v0.3.1") != S::older || aurelia::support(L"0.4.1") != S::older || aurelia::support(L"v0.5.7") != S::older) return 4;
+    if (aurelia::support(L"v0.5.8") != S::supported || aurelia::support(L"0.5.8") != S::supported) return 5;
+    if (aurelia::support(L"v0.5.9") != S::newer || aurelia::support(L"v1.0.0") != S::newer) return 6;
     if (aurelia::releaseUrl(L"v0.5.7") != L"https://api.github.com/repos/Drackrath/Aurelia/releases/tags/v0.5.7") return 7;
     // config game: read only, the game's id.
     if (aurelia::arguments({aurelia::Command::game_config, 902}) != std::vector<std::wstring>{L"--json", L"config", L"game", L"902"}) return 8;
@@ -172,7 +172,8 @@ int main(int argc, char** argv) {
     // Steam Family Sharing: a borrowed game is kept and marked; one neither owned nor shared is not.
     // Aurelia 0.4+ also returns non-game types (Soundtrack, Music, Tool, DLC) in list --json: skip them.
     {
-        const auto shared = aurelia::library(parsed(R"([{"app_id":902,"name":"Owned","type":"Game","is_installed":true,"is_owned":true},{"app_id":903,"name":"Borrowed","type":"Removed","is_installed":false,"is_owned":false,"is_family_shared":true},{"app_id":904,"name":"Neither","is_installed":true,"is_owned":false},{"app_id":905,"name":"OST","type":"Soundtrack","is_installed":true,"is_owned":true},{"app_id":906,"name":"Album","type":"Music","is_installed":true,"is_owned":true},{"app_id":907,"name":"Legacy","type":null,"is_installed":false,"is_owned":true}])"), 76561198000000001ULL);
+        const auto shared = aurelia::library(parsed(R"([{"app_id":902,"name":"Owned","type":"Game","is_installed":true,"is_owned":true},{"app_id":903,"name":"Borrowed","type":"Removed","is_installed":false,"is_owned":false,"is_family_shared":true},{"app_id":904,"name":"Neither","is_installed":true,"is_owned":false},{"app_id":905,"name":"OST","type":"Soundtrack","is_installed":true,"is_owned":true},{"app_id":906,"name":"Album","type":"Music","is_installed":true,"is_owned":true},{"app_id":907,"name":"Legacy","type":null,"is_installed":false,"is_owned":true},{"app_id":908,"name":"App 908","is_installed":false,"is_owned":true}])"), 76561198000000001ULL);
+        // 908: Aurelia 0.5.8's stand-in for an app without app info, not installed: left out.
         CHECK(shared && shared->size() == 3 && !shared->front().family_shared && (*shared)[1].app_id == 903 && (*shared)[1].family_shared && shared->back().app_id == 907);
     }
     std::vector<json::Value> frames;

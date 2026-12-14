@@ -28,6 +28,7 @@ struct InstallRequest {
     std::string product, variant; // Empty variant requests the language/version list.
     std::filesystem::path download_root, install_directory;
     uintptr_t owner_window = 0;
+    std::wstring version; // The chosen variant's version (the account worker sets it): Aktualizuj compares it.
 };
 struct InstallSnapshot {
     std::string product;

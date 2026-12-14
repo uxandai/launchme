@@ -53,7 +53,7 @@ void Launcher::desktopOpenGameMenu(float x, float y, bool keyboard, bool pane) {
         const auto session = sessionState(game);
         if (settings_.quick_resume && session == SessionState::running) items.push_back({Action::suspend, tr(L"Wstrzymaj"), {}, glyph::pause});
         if (session != SessionState::none) items.push_back({Action::close_game, tr(L"Zamknij grę"), {}, glyph::stop});
-        if (session == SessionState::none && xboxUpdateAvailable(game)) items.push_back({Action::xbox_update, tr(L"Aktualizuj"), {}, glyph::sync});
+        if (session == SessionState::none && gameUpdateAvailable(game)) items.push_back({Action::xbox_update, tr(L"Aktualizuj"), {}, glyph::sync});
         separator();
         const bool favorite = isFavorite(game);
         if (favoritesShown()) items.push_back({Action::favorite, favorite ? tr(L"Usuń z ulubionych") : tr(L"Dodaj do ulubionych"), {}, favorite ? glyph::star_fill : glyph::star});
@@ -505,7 +505,7 @@ void Launcher::desktopMenuPick(const desktop_ui::MenuItem& item, bool /*from_sub
     case Action::exclude: if (game) askExcludeGame(*game); return;
     case Action::forget_recent: if (game) forgetRecent(*game); return;
     case Action::uninstall: if (game) uninstallGame(*game); return;
-    case Action::xbox_update: if (game) openXboxUpdate(*game); return;
+    case Action::xbox_update: if (game) openGameUpdate(*game); return;
     case Action::remove_game: if (game) askRemoveFromLibrary(*game); return;
     case Action::sort:
         settings_.desktop_sort = std::clamp(item.value, 1, library_view::persisted_order_count - 1);

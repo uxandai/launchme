@@ -411,6 +411,18 @@ std::vector<Game> installedGames(const std::filesystem::path& root) {
     }
     return games;
 }
+std::map<std::string, std::string> installedVersions(const std::filesystem::path& root) {
+    std::map<std::string, std::string> versions;
+    const auto json = json::parse(readText(root / L"epic" / L"legendary" / L"installed.json")); if (!json || json->type != json::Value::Type::object) return versions;
+    for (const auto& [id, item] : json->properties) {
+        // The games installedGames() lists: Launchme's own Windows installations, not a DLC or a preload.
+        if (!identifier(id) || field(item, "app_name") != id || flag(item, "is_dlc") || flag(item, "needs_verification") || flag(item, "is_preloaded") || field(item, "platform") != "Windows") continue;
+        const auto marker = root / L"installed" / L"epic" / (key_codec::encode(id) + ".path");
+        if (readText(marker, 32768) != utf8(std::filesystem::path(wide(field(item, "install_path"))).wstring())) continue;
+        if (auto version = field(item, "version"); !version.empty() && version.size() <= 256) versions.emplace(id, std::move(version));
+    }
+    return versions;
+}
 bool uninstallManaged(const std::filesystem::path& root, const Game& game, const Cancel& cancel) {
     if (!game.epic_managed || !identifier(game.source_id)) return false;
     const auto profile = root / L"epic" / L"legendary";

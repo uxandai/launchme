@@ -25,7 +25,7 @@ namespace context_menu {
 // "more": Więcej opcji, the game's menu only: Details with its "…" open (every other row lives there).
 // "collections": Kolekcje, the game's menu after Szczegóły and a running game's rows (second on PSfive, third
 // elsewhere): the game's collections (tick, untick, a new one), as Szczegóły' own Kolekcje button.
-// "update": Aktualizuj, a newer package of a game Launchme installed from Xbox (Launcher::xboxUpdateAvailable),
+// "update": Aktualizuj, a newer build of a game Launchme installed (Xbox, Epic, GOG, Amazon) or a Steam update held back (Launcher::gameUpdateAvailable),
 // right after the play rows in every menu.
 enum class Item { primary, suspend, plugin, details, artwork, retry, close, folder, hide, steam_private, exclude, uninstall, launch, merge, aurelia, steam_account, remove, compat, shortcuts, identify,
                   studio_earlier, studio_later, studio_hide, forget_recent, more, collections, update, favorite, versions, saves };
@@ -50,7 +50,7 @@ struct Rows {
     bool recent = false;         // The game stands in the recent rows (Launcher::inRecent): Usuń z ostatnio granych.
     bool full = false;           // The game's menu with every row (Details' "…" ones too) instead of Więcej opcji.
     bool collections = false;    // The game's menu: Kolekcje (a game with its own key).
-    bool update = false;         // Aktualizuj (Launcher::xboxUpdateAvailable; never while the game runs).
+    bool update = false;         // Aktualizuj (Launcher::gameUpdateAvailable; never while the game runs).
     bool favorite = false;       // Dodaj / Usuń z ulubionych (when favorites are enabled).
     bool favorited = false;      // True when the game is currently in Favorites.
     bool versions = false;       // Zmień wersję (when multiple merged copies exist).

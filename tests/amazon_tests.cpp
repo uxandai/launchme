@@ -139,6 +139,8 @@ int main() {
             write(target / L"bin" / L"Game.exe", "MZ"); write(target / L"fuel.json", fuel);
             write(nile / L"installed.json", "[{\"id\":\"" + std::string(product) + "\",\"version\":\"v1\",\"path\":" + json::quote(text_encoding::utf8(target.wstring())) + "}]");
         } else if (!args.empty() && args[0] == L"uninstall") write(nile / L"installed.json", "[]");
+        else if (args.size() == 2 && args[0] == L"list-updates" && args[1] == L"--json")
+            result.output = "INFO [CLI]: Checking for updates\n[\"" + std::string(product) + "\", \"not-a-product\"]\n";
         return result;
     };
     {
@@ -177,6 +179,10 @@ int main() {
         const auto profile = readProfile(config);
         CHECK(profile.account && profile.games.size() == 2 && profile.games[0].installed &&
               profile.games[0].install_directory == request.install_directory);
+        // With a game installed, a sync also asks Nile which have a newer version (read-only).
+        service->submit(Command::sync);
+        CHECK(wait([&] { if (auto s = service->take()) snapshot = std::move(s); return snapshot && snapshot->state == State::connected && !service->busy() && !snapshot->updates.empty(); }));
+        CHECK(snapshot->updates == std::vector<std::string>{product});
         Game stranger = game; stranger.source_id = "amzn1.adg.product.11111111-2222-3333-4444-555555555555";
         CHECK(service->install(stranger, request));
         CHECK(wait([&] { while (auto s = service->takeInstall()) install = *s; return install.state == gog::InstallState::error; }));

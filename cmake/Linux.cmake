@@ -159,6 +159,7 @@ set(LAUNCHME_CORE_SOURCES
     src/store/gog_api.cpp
     src/store/gog_config.cpp
     src/store/gog_install.cpp
+    src/store/store_updates.cpp
     src/store/gog_service.cpp
     src/store/gog_vault.cpp
     src/store/itch.cpp

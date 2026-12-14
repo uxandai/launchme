@@ -185,8 +185,10 @@ void Launcher::openXboxUpdate(const Game& game) {
     if (!xboxOwnInstall(account_game)) { showNotification(NotificationKind::error, L"Xbox", tr(L"Włącz instalację przez Launchme w Biblioteka → Xbox.")); return; }
     openXboxInstall(account_game);
     // The same folder: the helper downloads only the files that changed.
-    if (gog_install_ui_.open && gog_install_ui_.game.source_id == game.source_id && !gog_install_ui_.snapshot.busy())
+    if (gog_install_ui_.open && gog_install_ui_.game.source_id == game.source_id && !gog_install_ui_.snapshot.busy()) {
         gog_install_ui_.request.install_directory = game.install_directory;
+        gog_install_ui_.update = true;
+    }
 }
 
 uint64_t Launcher::xboxOfflineUntil(const Game& game) const {
@@ -206,7 +208,10 @@ void Launcher::xboxOfflineAction() {
 
 std::vector<std::wstring> Launcher::xboxBadges(const Game& game) const {
     std::vector<std::wstring> badges;
-    if (game.source != GameSource::xbox) return badges;
+    if (game.source != GameSource::xbox) { // Other stores: only their update (store_updates.cpp).
+        if (gameUpdateAvailable(game)) badges.push_back(game.source == GameSource::steam ? tr(L"Aktualizacja czeka w Steamie") : tr(L"Dostępna aktualizacja"));
+        return badges;
+    }
     if (game.xbox_game_pass) badges.push_back(L"Game Pass"); // Played through the subscription, not bought.
     if (const auto until = xboxOfflineUntil(game)) badges.push_back(tr(L"Offline do ") + xbox_account::offlineDate(until));
     if (xboxUpdateAvailable(game)) badges.push_back(tr(L"Dostępna aktualizacja"));

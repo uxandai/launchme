@@ -79,6 +79,9 @@ struct Game {
     // Steam: a preload, the content downloaded ahead of the release (its manifest waits on "not released");
     // neither installed nor installing, playable from the release day.
     bool preloaded = false;
+    // Steam: an update the client holds back (UpdateRequired with nothing transferring, e.g. "only
+    // update when launched" or a scheduled update); Aktualizuj opens Steam's Downloads page.
+    bool steam_update_waiting = false;
     // Steam Family Sharing: borrowed from another member of the account's Steam Family (Aurelia's
     // list); it installs and starts through the Steam client, which authorises the licence.
     bool family_shared = false;

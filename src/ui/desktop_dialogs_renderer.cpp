@@ -1002,7 +1002,7 @@ void Renderer::drawDesktopGogInstall() {
     float y = p.top + sheet_header + 14;
     // Its state, with a turning disc while the store works.
     const bool busy = state.busy() || (steam && ui.steam_busy);
-    const auto status = steam ? gog_install_ui::steamInstallStatus(ui) : ui.game.source == GameSource::xbox ? xbox_account::installStatusText(state) : epic && !amazon ? epic::installStatusText(state) : gog::installStatusText(state);
+    const auto status = steam ? gog_install_ui::steamInstallStatus(ui) : gog_install_ui::updateReady(ui) ? gog_install_ui::updateStatus() : ui.game.source == GameSource::xbox ? xbox_account::installStatusText(state) : epic && !amazon ? epic::installStatusText(state) : gog::installStatusText(state);
     if (busy) desktopArc(p.left + 30, y + 14, 8, elapsed_ * 5.0f, 4.2f, uiAccent(), 2);
     paragraph(status, p.left + (busy ? 48.0f : 22.0f), y + 2, p.right - p.left - 70, desktop_font_.Get(), palette::muted(), 2);
     y += 56;

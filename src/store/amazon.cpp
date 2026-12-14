@@ -1,4 +1,5 @@
 #include "amazon.hpp"
+#include "store_updates.hpp"
 #include "../platform/file_io.hpp"
 #include "../net/http_download.hpp"
 #include "../net/json.hpp"
@@ -394,6 +395,7 @@ class NileService final : public Service {
     gog::InstallSnapshot install_;
     bool install_dirty_ = false;
     std::optional<Login> login_;
+    std::vector<std::string> updates_; // Worker only: the last `list-updates` answer.
     std::thread worker_;
 
     Snapshot profileSnapshot(Failure failure = Failure::none) const {
@@ -402,6 +404,7 @@ class NileService final : public Service {
         if (profile.account) {
             s.state = State::connected; s.account = profile.account->user_id; s.name = profile.account->name;
             s.games = profile.games.size(); s.synced_at = profile.synced_at;
+            s.updates = updates_;
         }
         if (failure != Failure::none && failure != Failure::cancelled && !profile.account) s.state = State::error;
         return s;
@@ -517,6 +520,13 @@ class NileService final : public Service {
             if (exe.empty()) { publish(generation, profileSnapshot(Failure::helper)); return; }
             const auto result = operations_.invoke(exe, config_, {L"library", L"sync"}, cancel, {});
             if (cancel()) return;
+            // Installed games: Amazon's current versions against installed.json (read-only; `update` downloads).
+            const auto profile = readProfile(config_);
+            if (result.ok && std::any_of(profile.games.begin(), profile.games.end(), [](const Game& g) { return g.installed; })) {
+                const auto answer = operations_.invoke(exe, config_, {L"list-updates", L"--json"}, cancel, {});
+                if (cancel()) return;
+                if (answer.ok) { const auto ids = store_updates::amazonUpdates(answer.output); updates_.assign(ids.begin(), ids.end()); }
+            } else if (result.ok) updates_.clear();
             publish(generation, profileSnapshot(result.ok ? Failure::none : Failure::network));
             break;
         }
@@ -526,6 +536,7 @@ class NileService final : public Service {
             if (const auto exe = helper(generation, false, cancel); !exe.empty() && readProfile(config_).account)
                 operations_.invoke(exe, config_, {L"auth", L"--logout"}, [&] { return stop_.load(); }, {});
             removeCredentials(); // The device registration is gone with them even when Amazon was unreachable.
+            updates_.clear();
             publish(generation, profileSnapshot());
             break;
         }

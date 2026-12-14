@@ -24,7 +24,16 @@ struct State {
     bool steam = false, steam_busy = false;
     std::vector<steam_accounts::Folder> libraries;
     int library = 0;
+    // Aktualizuj (src/app/store_updates.cpp, xbox.cpp): the installed game, in its own folder.
+    bool update = false;
 };
+// Waiting for the player to start the update (not running, not done, not failed).
+inline bool updateReady(const State& ui) {
+    const auto& v = ui.snapshot;
+    return ui.update && !ui.steam && !v.busy() && v.state != gog::InstallState::completed && v.state != gog::InstallState::error &&
+           v.state != gog::InstallState::cancelled && v.error != gog::InstallError::cleanup;
+}
+inline std::wstring updateStatus() { return tr(L"Dostępna nowsza wersja. Zostanie zainstalowana w folderze gry."); }
 // "812 GB wolne z 1,8 TB" for a library's drive.
 inline std::wstring spaceText(uint64_t free, uint64_t total) {
     const auto size = [](uint64_t bytes) {
@@ -62,6 +71,7 @@ struct Layout {
 inline std::wstring action(const gog::InstallSnapshot& value);
 inline std::wstring action(const State& ui) {
     if (ui.steam) return ui.steam_busy ? tr(L"Przygotowywanie…") : tr(L"Zainstaluj");
+    if (updateReady(ui)) return tr(L"Aktualizuj");
     return action(ui.snapshot);
 }
 inline std::wstring action(const gog::InstallSnapshot& value) {

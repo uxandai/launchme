@@ -365,6 +365,7 @@ void Launcher::onPcLibrary(std::unique_ptr<PcLibraryMessage> message) {
         if (std::find(pc_scan_errors_.begin(), pc_scan_errors_.end(), error) == pc_scan_errors_.end())
             showNotification(NotificationKind::error, tr(L"Biblioteka PC"), error);
     pc_scan_errors_ = std::move(message->library.errors);
+    checkStoreUpdates(); // Epic and GOG builds of the installed games (store_updates.cpp; rate-limited).
     if (settingsOpen() && settings_state_.category == static_cast<int>(settings_ui::Category::library)) buildSettingsRows();
     if (!changed) { restorePlace(); return; }
     const auto visible = [&](const Game& game) {

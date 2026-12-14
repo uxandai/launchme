@@ -40,8 +40,8 @@
 namespace xbox_account {
 using Cancel = std::function<bool()>;
 
-inline constexpr std::wstring_view helper_version = L"0.2.0";
-inline constexpr uint64_t helper_bytes = 15333376;
+inline constexpr std::wstring_view helper_version = L"0.2.1";
+inline constexpr uint64_t helper_bytes = 17304576;
 
 std::filesystem::path profileDirectory(const std::filesystem::path& config); // <config>\xbox
 std::filesystem::path libraryPath(const std::filesystem::path& config);      // The helper's synced library.

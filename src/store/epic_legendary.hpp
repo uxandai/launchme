@@ -2,11 +2,15 @@
 #include "epic_account.hpp"
 #include "../net/json.hpp"
 
+#include <map>
+
 namespace epic {
 std::wstring quoteArgument(std::wstring_view);
 std::optional<unsigned> downloadPercent(std::string_view line); // Hundredths of an actual reported percent.
 std::optional<GameAction> launchAction(const json::Value&, const std::filesystem::path& install);
 std::vector<Game> installedGames(const std::filesystem::path& root);
+// The same games' installed builds (installed.json "version"), app → version: Aktualizuj when Epic's differs.
+std::map<std::string, std::string> installedVersions(const std::filesystem::path& root);
 // "Odinstaluj" for a game Launchme installed through Legendary (the Epic launcher does not know
 // it): Legendary deletes it, then Launchme's installation marker goes. Worker only.
 bool uninstallManaged(const std::filesystem::path& root, const Game& game, const Cancel& cancel);

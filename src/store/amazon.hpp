@@ -80,6 +80,7 @@ struct Snapshot {
     size_t games = 0;
     std::wstring browser_url; // Sign-in: opened once by the UI.
     bool helper = false;      // Nile is downloaded.
+    std::vector<std::string> updates; // Installed games (product ids) with a newer version: Aktualizuj.
     bool downloading = false; uint64_t download_done = 0, download_total = 0;
 };
 

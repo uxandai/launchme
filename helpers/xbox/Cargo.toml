@@ -1,6 +1,6 @@
 [package]
 name = "launchme-xbox"
-version = "0.2.0"
+version = "0.2.1"
 edition = "2024"
 rust-version = "1.98.0"
 license = "GPL-3.0-or-later"
@@ -10,8 +10,8 @@ publish = false
 # Xodus (https://github.com/xodus-gaming/xodus, GPL-3.0) is pinned to one commit: its crates are
 # not published and its API moves quickly. Bump XODUS_REV in tools/build-xbox-helper.ps1 too.
 [dependencies]
-xodus = { git = "https://github.com/xodus-gaming/xodus", rev = "514dd56f360a4bdf12f4acde5148bac5ce5f957f" }
-msixvc = { git = "https://github.com/xodus-gaming/xodus", rev = "514dd56f360a4bdf12f4acde5148bac5ce5f957f" }
+xodus = { git = "https://github.com/xodus-gaming/xodus", rev = "14783203aa8aab0b6382e656c083aef12a33abd9" }
+msixvc = { git = "https://github.com/xodus-gaming/xodus", rev = "14783203aa8aab0b6382e656c083aef12a33abd9" }
 tokio = { version = "1.53.1", features = ["full"] }
 reqwest = { version = "0.13.4", features = ["json", "stream"] }
 serde = { version = "1.0.229", features = ["derive"] }

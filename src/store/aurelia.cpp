@@ -162,6 +162,10 @@ std::optional<std::vector<Game>> library(const json::Value& value, uint64_t acco
         if (!flag(item, "is_owned") && !flag(item, "is_family_shared")) continue;
         // Aurelia 0.4+ lists soundtracks (steamapps/music) and other non-game types alongside games.
         if (isNonGameType(text(item, "type"))) continue;
+        // Aurelia 0.5.8+ adds owned apps Steam returns without app info (unvetted: playtests, betas,
+        // pulled apps) under a stand-in name "App <id>". Not installed, Launchme would show only that
+        // name with no art: left out, as 0.5.7 and older never listed them.
+        if (!*installed && name == "App " + std::to_string(id)) continue;
         Game g; g.app_id = id; g.name = wideLenient(name); g.installed = *installed;
         g.family_shared = !flag(item, "is_owned") && flag(item, "is_family_shared");
         g.install_directory = wideLenient(text(item, "install_path"));

@@ -79,7 +79,7 @@ void Launcher::pollAmazon() {
             gog_install_ui_.snapshot = std::move(*next); applyGogInstallProgress();
             const auto& status = gog_install_ui_.snapshot;
             if (status.state == gog::InstallState::completed) {
-                completed_pc_installs_.insert(gameKey(gog_install_ui_.game));
+                completed_pc_installs_.insert(gameKey(gog_install_ui_.game)); storeUpdateInstalled(gog_install_ui_.game);
                 if (previous_state != gog::InstallState::completed) downloadFinished(gog_install_ui_.game.name, &gog_install_ui_.game);
             }
             if (!status.busy()) { pc_token_->fetch_add(1); refreshPcLibraries(); }

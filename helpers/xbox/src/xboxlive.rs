@@ -16,6 +16,10 @@ use crate::output::{Failure, Outcome};
 
 const PROFILE: &str = "https://profile.xboxlive.com/users/me/profile/settings?settings=Gamertag";
 const MAX_TITLES: usize = 3000;
+// The Xbox app's client and the user.auth scope Windows asks for (Xodus #256): the old hosting-app
+// request for `user.auth.xboxlive.com` is refused with HTTP 400 since Microsoft's change in December.
+const XBOX_CLIENT: &str = "000000004424da1f";
+const XBOX_SCOPE: &str = "scope=service::user.auth.xboxlive.com::mbi_ssl&api-version=2.0&clientid=000000004424da1f&ssoappgroup=none";
 const STATS_BATCH: usize = 50;
 
 pub struct Session {
@@ -33,8 +37,8 @@ pub async fn session(client: &reqwest::Client, tokens: &TokenManager) -> Result<
         signed.device,
         None,
         Some("Silent".to_string()),
-        crate::tokens::HOSTING_APP.to_string(),
-        &[("user.auth.xboxlive.com".to_string(), Some(soap::PolicyReference::mbi_ssl()))],
+        XBOX_CLIENT.to_string(),
+        &[(XBOX_SCOPE.to_string(), Some(soap::PolicyReference::token_broker()))],
     )
     .await
     .map_err(Failure::network)?;
@@ -45,8 +49,11 @@ pub async fn session(client: &reqwest::Client, tokens: &TokenManager) -> Result<
         ExchangeUserTokenOutcome::Issued(soap::BodyContent::RequestSecurityTokenResponse(t)) => (*t).into(),
         _ => return Err(Failure::new("signed_out", "the session expired, sign in again")),
     };
-    let Token::Compact(ticket) = token else {
-        return Err(Failure::new("internal", "expected a compact ticket"));
+    // Xbox Live takes a delegated ticket with `d=` (Xodus #256); a plain compact one as it is.
+    let ticket = match token {
+        Token::Compact(ticket) => ticket,
+        Token::DelegatedCompact(ticket) => format!("d={ticket}"),
+        Token::Legacy(_) => return Err(Failure::new("internal", "expected a compact ticket")),
     };
     let user = xodus::api::xbox::authenticate_xbox_user(client, ticket).await.map_err(Failure::network)?;
     let xsts = xodus::api::xbox::request_xsts_token(client, user.token, "http://xboxlive.com").await.map_err(Failure::network)?;
