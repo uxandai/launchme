@@ -461,6 +461,7 @@ void Launcher::settingsActivate() {
     // Its settings on a page of their own; a row of one kind (Emulacja's systems) passes which one.
     if (row.control == Control::page) { openSettingsPage(row.page, row.id == Id::page ? std::string{} : row.key); return; }
     if (row.id == Id::bulk_covers) { openBulkCovers(); return; }
+    if (row.id == Id::default_grid_options) { openSettingsPage(Page::default_grid, row.key); return; }
     if (row.id == Id::default_view_reset) { resetLibraryViews(row.key); return; }
     if (settingsExtraActivate(row)) return; // The wallpaper picker, Bez tapety (settings_extras.cpp).
     if (row.id == Id::platforms_more) {
@@ -479,7 +480,7 @@ void Launcher::settingsActivate() {
                 std::ofstream out(flag, std::ios::binary);
                 if (out) {
                     out.close();
-                    showNotification(NotificationKind::launch, L"Steam", tr(L"Utworzono .cef-enable-remote-debugging — zrestartuj Steam, aby włączyć synchronizację."));
+                    showNotification(NotificationKind::launch, L"Steam", tr(L"Utworzono .cef-enable-remote-debugging — zrestartuj Steam, aby włączyć synchronizację."), 0, {NoticeTarget::Action::history});
                     buildSettingsRows();
                 }
             }
@@ -502,7 +503,7 @@ void Launcher::settingsActivate() {
                 std::ofstream out(flag, std::ios::binary);
                 if (out) {
                     out.close();
-                    showNotification(NotificationKind::launch, L"Steam", tr(L"Utworzono .cef-enable-remote-debugging — zrestartuj Steam, aby włączyć synchronizację."));
+                    showNotification(NotificationKind::launch, L"Steam", tr(L"Utworzono .cef-enable-remote-debugging — zrestartuj Steam, aby włączyć synchronizację."), 0, {NoticeTarget::Action::history});
                 } else {
                     showNotification(NotificationKind::error, L"Steam", tr(L"Nie można utworzyć pliku .cef-enable-remote-debugging."));
                 }
@@ -634,7 +635,7 @@ void Launcher::settingsActivate() {
     if (row.id == Id::fps_access) {
         if (etw_access::state() != etw_access::State::missing) return;
         if (etw_access::grant()) {
-            showNotification(NotificationKind::launch, tr(L"Uprawnienia nadane"), tr(L"Wyloguj się z Windows i zaloguj ponownie, aby pomiar FPS zadziałał."));
+            showNotification(NotificationKind::launch, tr(L"Uprawnienia nadane"), tr(L"Wyloguj się z Windows i zaloguj ponownie, aby pomiar FPS zadziałał."), 0, {NoticeTarget::Action::history});
             settingsChanged(); // Rebuilds the page: the row now says to sign in again.
         } else showNotification(NotificationKind::error, tr(L"Nie nadano uprawnień"), tr(L"Potrzebna jest zgoda administratora."));
         return;
@@ -644,12 +645,12 @@ void Launcher::settingsActivate() {
         const auto folder = diagnostics::logsFolder().empty() ? userConfigDirectory() / L"logs" : diagnostics::logsFolder();
         std::error_code ec; std::filesystem::create_directories(folder / L"launchme-app", ec);
         if (execute_(hwnd_, GameAction{folder.wstring(), {}, {}, ActionKind::open_client}) <= 32)
-            showNotification(NotificationKind::error, tr(L"Nie można otworzyć folderu"), folder.wstring());
+            showNotification(NotificationKind::error, tr(L"Nie można otworzyć folderu"), folder.wstring(), 0, {NoticeTarget::Action::temporary});
         return;
     }
     if (row.id == Id::about) { // The data folder: crashes\ to send with a report.
         if (execute_(hwnd_, GameAction{userConfigDirectory().wstring(), {}, {}, ActionKind::open_client}) <= 32)
-            showNotification(NotificationKind::error, tr(L"Nie można otworzyć folderu"), userConfigDirectory().wstring());
+            showNotification(NotificationKind::error, tr(L"Nie można otworzyć folderu"), userConfigDirectory().wstring(), 0, {NoticeTarget::Action::temporary});
         return;
     }
     if (row.id == Id::discord) { // The community server, in the browser.

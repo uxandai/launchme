@@ -29,7 +29,6 @@ std::wstring Launcher::wallpaperDescription() const {
 // The wallpaper from the settings, shown again: a picture to the renderer, a video to the player.
 void Launcher::applyWallpaper() {
     renderer_.setWallpaperPlaces(settings_.wallpaper_snitch, settings_.wallpaper_menus, settings_.wallpaper_artwork, settings_.wallpaper_tiles);
-    if (!wallpaper_preview_.empty()) return; // The picker's preview plays meanwhile; closing it calls this again.
     if (settings_.wallpaper == AppSettings::WallpaperKind::picture && file_io::isFile(settings_.wallpaper_file)) {
         stopWallpaperVideo();
         auto bytes = file_io::readBytes(settings_.wallpaper_file, 40 * 1024 * 1024);
@@ -38,16 +37,17 @@ void Launcher::applyWallpaper() {
     }
     renderer_.setWallpaperImage({});
     if (settings_.wallpaper == AppSettings::WallpaperKind::video && file_io::isFile(settings_.wallpaper_file)) {
-        if (wallpaper_playing_ != settings_.wallpaper_file) stopWallpaperVideo(); // Opened by tickWallpaper while watched.
+        if (wallpaper_background_.playing != settings_.wallpaper_file) stopWallpaperVideo(); // Opened by tickWallpaper while watched.
         return;
     }
     stopWallpaperVideo();
 }
 
-void Launcher::stopWallpaperVideo() {
-    if (wallpaper_player_.active()) wallpaper_player_.stop();
-    wallpaper_playing_.clear();
-    renderer_.clearWallpaperVideo();
+void Launcher::stopWallpaperVideo(bool preview) {
+    auto& video = preview ? wallpaper_tile_ : wallpaper_background_;
+    if (video.player.active()) video.player.stop();
+    video.playing.clear();
+    renderer_.clearWallpaperVideo(preview);
 }
 
 void Launcher::showWallpaperPreview(const std::filesystem::path& file, double volume, uint32_t asset_id) {
@@ -56,8 +56,7 @@ void Launcher::showWallpaperPreview(const std::filesystem::path& file, double vo
     wallpaper_preview_active_id_ = asset_id;
     wallpaper_preview_volume_ = std::clamp(volume, 0.0, 1.0);
     if (wallpaper_preview_volume_ > 0.0) audio_.duckMusic(true);
-    stopWallpaperVideo(); // tickWallpaper opens the preview on its next frame.
-    if (!artwork_state_.boot_video) renderer_.setWallpaperImage({});
+    stopWallpaperVideo(true);
     InvalidateRect(hwnd_, nullptr, FALSE);
 }
 
@@ -69,53 +68,54 @@ void Launcher::stopWallpaperPreview() {
     if (had_sound) audio_.duckMusic(video_player_.active() && settings_.video_volume > 0);
     if (wallpaper_preview_.empty()) return;
     wallpaper_preview_.clear();
-    stopWallpaperVideo();
-    applyWallpaper();
+    stopWallpaperVideo(true);
+    InvalidateRect(hwnd_, nullptr, FALSE);
 }
 
-// Every frame: the video's player opened while the launcher is seen (and let go behind a game),
-// its new frames handed to the renderer.
+// The applied wallpaper and the gallery preview have independent players and textures.
+// Keep the wallpaper frame in place while the smaller, focused tile plays.
 void Launcher::tickWallpaper(bool& needs_paint) {
-    const auto wanted = !wallpaper_preview_.empty() ? wallpaper_preview_ :
-        settings_.wallpaper == AppSettings::WallpaperKind::video ? settings_.wallpaper_file : std::filesystem::path{};
-    const bool seen = !wanted.empty() && windowWatched() && !IsIconic(hwnd_) && !background_mode_ && !screensaverActive();
-    if (!seen) {
-        if (wallpaper_player_.active()) stopWallpaperVideo();
-        return;
-    }
-    // Decoded on the window's GPU where the renderer has its own device (as the game videos): its frames
-    // never pass through memory. A new device (lost, given back behind a game, or the first one made
-    // after the player opened) opens it again on that one.
-    void* device = renderer_.videoDevice();
-    if (wallpaper_playing_ == wanted && wallpaper_player_.active() &&
-        (wallpaper_device_ != device || (device && wallpaper_device_generation_ != renderer_.deviceGeneration()))) stopWallpaperVideo();
-    if (wallpaper_playing_ != wanted) {
-        stopWallpaperVideo();
-        if (wallpaper_failed_ == wanted) return; // An unplayable file is not tried every frame.
-        const double volume = !wallpaper_preview_.empty() ? wallpaper_preview_volume_ : 0.0;
-        if (!wallpaper_player_.open(wanted, volume, device)) { wallpaper_failed_ = wanted; return; }
-        wallpaper_playing_ = wanted;
-        wallpaper_device_ = device;
-        wallpaper_device_generation_ = renderer_.deviceGeneration();
-    }
-    if (wallpaper_player_.failed()) { wallpaper_failed_ = wanted; stopWallpaperVideo(); return; }
-    // Behind Ustawienia (blurred) or hidden under a game's background: pause the player so it
-    // decodes nothing and Media Foundation's frame-server queue never stalls waiting for a
-    // keyframe when the wallpaper becomes visible again. The picker's preview always plays.
-    const bool still = wallpaper_preview_.empty() && renderer_.hasWallpaperVideo() &&
-                       (settingsOpen() || !renderer_.wallpaperVisible());
-    wallpaper_player_.setPaused(still);
-    if (still) return;
-    uint32_t width = 0, height = 0;
-    if (wallpaper_player_.device()) {
-        if (wallpaper_player_.nextFrame(width, height, wallpaper_video_width))
-            if (void* texture = renderer_.videoTexture(width, height, Renderer::VideoSlot::wallpaper);
-                texture && wallpaper_player_.transfer(texture, width, height)) {
-                renderer_.showVideoTexture(Renderer::VideoSlot::wallpaper);
-                needs_paint = true;
-            }
-    } else if (wallpaper_player_.frame(wallpaper_frame_, width, height, wallpaper_video_width)) {
-        renderer_.setWallpaperFrame(wallpaper_frame_.data(), width, height);
-        needs_paint = true;
-    }
+    if (artworkOpen() && artwork_state_.videoWallpapers()) syncArtworkPreview();
+    const bool background = settings_.wallpaper == AppSettings::WallpaperKind::video && !settings_.wallpaper_file.empty();
+    const bool seen = (background || !wallpaper_preview_.empty()) && windowWatched() && !IsIconic(hwnd_) &&
+                      !background_mode_ && !screensaverActive();
+    const auto tick = [&](WallpaperPlayback& video, const std::filesystem::path& wanted, bool preview) {
+        auto& player = video.player;
+        if (!seen || wanted.empty() || (!preview && !background)) {
+            if (player.active()) stopWallpaperVideo(preview);
+            return;
+        }
+        void* device = renderer_.videoDevice();
+        if (video.playing == wanted && player.active() &&
+            (video.device != device || (device && video.generation != renderer_.deviceGeneration()))) stopWallpaperVideo(preview);
+        if (video.playing != wanted) {
+            if (video.failed == wanted) return;
+            stopWallpaperVideo(preview);
+            if (!player.open(wanted, preview ? wallpaper_preview_volume_ : 0.0, device)) { video.failed = wanted; return; }
+            video.playing = wanted;
+            video.device = device;
+            video.generation = renderer_.deviceGeneration();
+        }
+        if (player.failed()) { video.failed = wanted; stopWallpaperVideo(preview); return; }
+        const bool still = !preview && renderer_.hasWallpaperVideo() &&
+                           (!wallpaper_preview_.empty() || settingsOpen() || !renderer_.wallpaperVisible());
+        player.setPaused(still);
+        if (still) return;
+        const auto limit = preview ? 640u : wallpaper_video_width;
+        uint32_t width = 0, height = 0;
+        if (player.device()) {
+            const auto slot = preview ? Renderer::VideoSlot::preview : Renderer::VideoSlot::wallpaper;
+            if (player.nextFrame(width, height, limit))
+                if (void* texture = renderer_.videoTexture(width, height, slot);
+                    texture && player.transfer(texture, width, height)) {
+                    renderer_.showVideoTexture(slot);
+                    needs_paint = true;
+                }
+        } else if (player.frame(wallpaper_frame_, width, height, limit)) {
+            renderer_.setWallpaperFrame(wallpaper_frame_.data(), width, height, preview);
+            needs_paint = true;
+        }
+    };
+    tick(wallpaper_background_, settings_.wallpaper_file, false);
+    tick(wallpaper_tile_, wallpaper_preview_, true);
 }

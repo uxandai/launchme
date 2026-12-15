@@ -103,7 +103,11 @@ void Launcher::launchFlagsEnd(const std::string& key, std::wstring_view how) {
 #endif
         if (const auto diag = launch_diagnosis::diagnose(ctx); diag.matched) {
             game_log::write(run.log, L"Diagnosis: " + diag.title + L" - " + diag.explanation);
-            showNotification(NotificationKind::error, diag.title, diag.explanation);
+#ifndef _WIN32
+            if (auto report = launch_reports_.find(key); report != launch_reports_.end())
+                report->second.failure = diag.title + L" · " + diag.explanation;
+#endif
+            showNotification(NotificationKind::error, diag.title, diag.explanation, 0, {NoticeTarget::Action::launch_options, key});
         }
     }
     launch_runs_.erase(found);

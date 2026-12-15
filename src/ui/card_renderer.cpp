@@ -60,7 +60,7 @@ void Renderer::drawCard(const GameCard& card, size_t index) {
         squircle_corner_ = previous;
         return;
     }
-    if (context_->shelf_posters && context_->screen == ScreenMode::shelves && std::abs(card.aspect - 1.0f) > 0.01f) {
+    if (context_->mist_top || (context_->shelf_posters && context_->screen == ScreenMode::shelves && std::abs(card.aspect - 1.0f) > 0.01f)) {
         // Shelves of posters: the same fade with distance from the focused card as the squares.
         const bool focused = index == selected_;
         drawRectangularCard(card, index, focused ? 1.0f : std::max(0.42f, 0.91f - 0.105f * std::abs(distance(index))));
@@ -146,7 +146,9 @@ void Renderer::drawCard(const GameCard& card, size_t index) {
     auto& cover = covers_[index];
     const auto session = sessionOf(card.game);
     const float status_fade = card.game.installation.active() ? 1.0f : statusFade(card.game);
-    if (cover.brush && cover.bitmap) {
+    if (card.game.kind == GameKind::pc_platform && card.game.source == GameSource::gacha && !cover.bitmap) {
+        desktopBrand("gacha", 0.5f, 0.5f, 0.52f, color(1.0f, 1.0f, 1.0f, transparency));
+    } else if (cover.brush && cover.bitmap) {
         const float cover_opacity = card.cover_opacity * reveal(cover);
         const auto dimensions = cover.bitmap->GetPixelSize();
         if (platform_tile) {

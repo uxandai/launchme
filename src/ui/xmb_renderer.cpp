@@ -97,11 +97,7 @@ void Renderer::drawXmbTileIcon(const GameCard& card, size_t index, float x, floa
                 factory_->CreateStrokeStyle(D2D1::StrokeStyleProperties(D2D1_CAP_STYLE_ROUND, D2D1_CAP_STYLE_ROUND, D2D1_CAP_STYLE_ROUND,
                                                                         D2D1_LINE_JOIN_ROUND), nullptr, 0, controller_art_stroke_.GetAddressOf());
             if (card.game.source_id == "xmb:clock") {
-                brush(ink);
-                target_->DrawEllipse(D2D1::Ellipse(D2D1::Point2F(cx, cy), size * 0.205f, size * 0.205f), solid_.Get(), stroke);
-                target_->DrawLine(D2D1::Point2F(cx, cy), D2D1::Point2F(cx, cy - size * 0.12f), solid_.Get(), stroke * 1.15f, controller_art_stroke_.Get());
-                target_->DrawLine(D2D1::Point2F(cx, cy), D2D1::Point2F(cx + size * 0.085f, cy + size * 0.05f), solid_.Get(), stroke * 1.15f, controller_art_stroke_.Get());
-                target_->FillEllipse(D2D1::Ellipse(D2D1::Point2F(cx, cy), stroke * 0.85f, stroke * 0.85f), solid_.Get());
+                desktopGlyph(desktop_ui::glyph::history, cx, cy, size * 0.48f, ink);
                 return;
             }
             Microsoft::WRL::ComPtr<ID2D1PathGeometry> star;
@@ -197,25 +193,9 @@ void Renderer::drawXmbTileIcon(const GameCard& card, size_t index, float x, floa
         line(cx, cy - size * 0.09f, cx, cy + size * 0.09f, ink, stroke * 1.3f);
         return;
     }
-    brush(ink);
-    if (card.game.kind == GameKind::settings) {
-        target_->DrawEllipse(D2D1::Ellipse(D2D1::Point2F(cx, cy), size * 0.13f, size * 0.13f), solid_.Get(), stroke);
-        target_->DrawEllipse(D2D1::Ellipse(D2D1::Point2F(cx, cy), size * 0.047f, size * 0.047f), solid_.Get(), stroke * 0.85f);
-        for (int spoke = 0; spoke < 8; ++spoke) {
-            const float angle = spoke * std::numbers::pi_v<float> / 4;
-            line(cx + std::cos(angle) * size * 0.155f, cy + std::sin(angle) * size * 0.155f,
-                 cx + std::cos(angle) * size * 0.215f, cy + std::sin(angle) * size * 0.215f, ink, stroke * 1.25f);
-        }
-        return;
-    }
-    // "Wszystkie gry": the same 2x2 grid glyph as the quick menu shortcut.
-    const float cell = size * 0.13f, gap = size * 0.035f;
-    for (int tile = 0; tile < 4; ++tile) {
-        const float left = tile % 2 ? cx + gap * 0.5f : cx - gap * 0.5f - cell;
-        const float top = tile / 2 ? cy + gap * 0.5f : cy - gap * 0.5f - cell;
-        target_->DrawRoundedRectangle(D2D1::RoundedRect(D2D1::RectF(left, top, left + cell, top + cell), cell * 0.25f, cell * 0.25f),
-                                      solid_.Get(), stroke);
-    }
+    const bool settings = card.game.kind == GameKind::settings;
+    desktopGlyph(settings ? desktop_ui::glyph::settings : desktop_ui::glyph::library,
+                 cx, cy, size * (settings ? 0.48f : 0.43f), ink);
 }
 
 void Renderer::drawXmbGlowText(const std::wstring& value, float x, float y, float width, float height,
@@ -334,6 +314,7 @@ void Renderer::drawXmbLabels() {
         const float glow = context_->xmb_title_glow && isGame(game) ? alpha * (1.0f - smoothFade(context_->quick_progress)) : 0.0f;
         if (glow > 0.004f) drawXmbGlowText(game.name, label_x, middle - 31, width, 32, category_font_.Get(), gray(0.97f, alpha), glow);
         else text(game.name, label_x, middle - 31, width, 32, category_font_.Get(), gray(0.97f, alpha));
+        if (platform_line && context_->hide_meta) continue;
         if (platform_line && context_->xmb_platform_badge && !status.empty()) drawPsfiveBadge(status, label_x, middle + 17, alpha);
         else text(status, label_x, middle + 5, width, 24, settings_body_font_.Get(), gray(0.62f, alpha));
     }
@@ -355,6 +336,7 @@ std::optional<D2D1_RECT_F> Renderer::cornerLogoRect(float max_width, float max_h
 }
 
 std::optional<D2D1_RECT_F> Renderer::xmbLogoRect() const {
+    if (context_->title_text) return std::nullopt;
     const float scale = context_->xmb_scale;
     // Button hints along the bottom edge lift the logo with the platform badge under it.
     return cornerLogoRect(std::min(400.0f * scale, viewport_.width * 0.3f), 118.0f * scale, viewport_.width - 57,

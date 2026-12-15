@@ -60,18 +60,6 @@ void Launcher::openBootVideoBrowser() {
     audio_.context();
 }
 
-void Launcher::syncBootVideoPreview() {
-    auto& state = artwork_state_;
-    if (!artworkOpen() || !state.boot_video) return;
-    if (!state.gallery || state.assets.empty() || state.selected >= state.assets.size()) {
-        stopWallpaperPreview();
-        return;
-    }
-    const uint32_t id = state.assets[state.selected].id;
-    if (wallpaper_preview_active_id_ != 0 && wallpaper_preview_active_id_ != id) stopWallpaperPreview();
-    requestArtworkThumbnails();
-}
-
 void Launcher::pickLocalBootVideo() {
     auto& state = artwork_state_;
     state.local_focus = true;

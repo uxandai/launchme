@@ -70,7 +70,10 @@ bool saveAppSettings(const AppSettings& settings, const std::filesystem::path& f
            << "default_view_collection=" << std::clamp(settings.default_view_collection, 0, 12) << '\n'
            << "default_view_studio=" << std::clamp(settings.default_view_studio, 0, 12) << '\n'
            << "default_view_pc=" << std::clamp(settings.default_view_pc, 0, 12) << '\n'
-           << "show_emulation=" << settings.show_emulation << '\n'
+           << "default_view_all=" << std::clamp(settings.default_view_all, 0, 12) << '\n';
+    for (const auto& [kind, grid] : settings.default_grids)
+        output << "default_grid_" << kind << '=' << grid.art << ',' << grid.columns << '\n';
+    output << "show_emulation=" << settings.show_emulation << '\n'
            << "home_rows_migrated=" << settings.home_rows_migrated << '\n'
            << "show_private=" << settings.show_private << '\n'
            << "show_store=" << settings.show_store << '\n'
@@ -117,6 +120,9 @@ bool saveAppSettings(const AppSettings& settings, const std::filesystem::path& f
            << "boot_sound=" << std::clamp(settings.boot_sound, 0, static_cast<int>(boot_sounds.size()) - 1) << '\n'
            << "sound_folder=" << text_encoding::utf8Lenient(settings.sound_folder.wstring()) << '\n'
            << "file_browser_folder=" << text_encoding::utf8Lenient(settings.file_browser_folder.wstring()) << '\n'
+           << "gacha_folder=" << text_encoding::utf8Lenient(settings.gacha_folder.wstring()) << '\n'
+           << "gacha_hoyo=" << text_encoding::utf8Lenient(settings.gacha_hoyo.wstring()) << '\n'
+           << "gacha_kuro=" << text_encoding::utf8Lenient(settings.gacha_kuro.wstring()) << '\n'
            << "multimc_path=" << text_encoding::utf8Lenient(settings.multimc_path.wstring()) << '\n'
            << "music_file=" << text_encoding::utf8Lenient(settings.music_file) << '\n'
            << "boot_file=" << text_encoding::utf8Lenient(settings.boot_file) << '\n'
@@ -165,6 +171,20 @@ bool saveAppSettings(const AppSettings& settings, const std::filesystem::path& f
                              settings.xmb_size == AppSettings::XmbSize::large ? "large" : "default") << '\n';
     output << "flix_size=" << (settings.flix_size == AppSettings::FlixSize::large ? "large" : "default") << '\n';
     output << "flix_category_all=" << settings.flix_category_all << '\n';
+    for (const auto& path : settings.gacha_pins)
+        output << "gacha_pin=" << text_encoding::utf8Lenient(path.wstring()) << '\n';
+    output << "mist_top=" << settings.mist_top << '\n';
+    output << "mist_expand=" << settings.mist_expand << '\n';
+    output << "mist_text=" << settings.mist_text << '\n';
+    output << "mist_compact=" << settings.mist_compact << '\n';
+    output << "xmb_text=" << settings.xmb_text << '\n';
+    output << "xmb_lower=" << settings.xmb_lower << '\n';
+    output << "xmb_compact=" << settings.xmb_compact << '\n';
+    output << "xmb_hide_meta=" << settings.xmb_hide_meta << '\n';
+    output << "psfive_text=" << settings.psfive_text << '\n';
+    output << "psfive_lower=" << settings.psfive_lower << '\n';
+    output << "psfive_compact=" << settings.psfive_compact << '\n';
+    output << "psfive_hide_meta=" << settings.psfive_hide_meta << '\n';
     output << "shelves_hero_facts=" << settings.shelves_hero_facts << '\n';
     output << "search_art=" << (settings.search_art == AppSettings::SearchArt::poster ? "poster" :
                                 settings.search_art == AppSettings::SearchArt::landscape ? "landscape" : "square") << '\n';
@@ -435,7 +455,7 @@ bool saveAppSettings(const AppSettings& settings, const std::filesystem::path& f
     output << '\n';
     output << "pc_platforms=";
     bool first_platform = true;
-    for (const auto* source : {"drmfree", "gog", "battlenet", "ea", "ubisoft", "epic", "xbox", "multimc", "amazon", "itch"}) if (settings.enabled_pc_sources.contains(source)) {
+    for (const auto* source : {"drmfree", "gog", "battlenet", "ea", "ubisoft", "epic", "xbox", "multimc", "amazon", "itch", "gacha"}) if (settings.enabled_pc_sources.contains(source)) {
         if (!first_platform) output << ',';
         output << source;
         first_platform = false;

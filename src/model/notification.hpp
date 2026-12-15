@@ -10,6 +10,15 @@
 // error: a failed action (red badge, longer on screen, room for a full path or reason).
 enum class NotificationKind { controller, volume, launch, headphones, error, download };
 
+// Behaviour and navigation are independent of the toast icon. Never keep a pointer into the library.
+struct NoticeTarget {
+    enum class Action { automatic, temporary, history, details, downloads, screenshots, emulation, launch_options, plugins, updates };
+    Action action = Action::automatic;
+    std::string key;
+    uint64_t account = 0;
+    bool operator==(const NoticeTarget&) const = default;
+};
+
 struct Notification {
     NotificationKind kind = NotificationKind::controller;
     std::wstring title;

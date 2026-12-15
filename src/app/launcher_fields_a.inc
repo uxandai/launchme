@@ -239,6 +239,7 @@
     Game blocked_switch_game_;
     std::vector<BlockingGame> blocking_games_;
     Game remove_game_;
+    std::vector<Game> exclude_selection_;
     Game exclude_game_; // PromptKind::exclude: Wyklucz grę, asked first (Biblioteka → Co pokazywać → Wykluczone).
     std::string delete_collection_key_;
     Game uninstall_game_; // PromptKind::uninstall: the game Launchme itself would remove (Legendary, GOG silently).

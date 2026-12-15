@@ -17,7 +17,7 @@ std::filesystem::path pickPluginPackage(HWND owner) {
 
 std::filesystem::path pickGamesFolder(HWND owner) { return lm_window::pickFile(owner, true, {}, {}); }
 
-std::filesystem::path pickArtworkImage(HWND owner) {
+std::filesystem::path pickArtworkImage(HWND owner, bool) {
     return lm_window::pickFile(owner, false, {{label(L"Obrazy PNG i JPEG"), "png;jpg;jpeg"}}, {});
 }
 

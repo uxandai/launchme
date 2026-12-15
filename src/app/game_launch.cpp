@@ -195,7 +195,7 @@ void Launcher::launchGame(const Game& original, bool via_steam) {
         audio_.context(); return;
     }
     if (aurelia_active_ && aurelia::validGame(active) && (aurelia_operations_.contains(active.app_id) || aurelia_playing_.contains(active.app_id))) {
-        showNotification(NotificationKind::error, L"Aurelia", tr(L"Operacja dla tej gry już trwa")); return;
+        showNotification(NotificationKind::error, L"Aurelia", tr(L"Operacja dla tej gry już trwa"), 0, {NoticeTarget::Action::temporary}); return;
     }
     // A game Aurelia manages is installed and launched through it; any other Steam game, or one
     // whose launch through Aurelia was refused, keeps the Steam client (below).
@@ -232,9 +232,9 @@ void Launcher::launchGame(const Game& original, bool via_steam) {
     // An emulated game whose console has no emulator here: one added by hand can name its own command.
     if (active.kind == GameKind::nonsteam && active.source == GameSource::custom && active.installed && !active.play_action) {
         dismissMenu();
-        if (!active.source_id.empty()) openCustomEditor(active.source_id, custom_game_ui::Item::arguments);
+        if (canRemoveFromLibrary(active)) openCustomEditor(active.source_id, custom_game_ui::Item::arguments);
         showNotification(NotificationKind::error, std::wstring(tr(L"Brak emulatora: ")) + active.platform,
-                         tr(L"Zainstaluj go w EmuDecku albo wpisz polecenie emulatora w Opcjach uruchamiania."));
+                         tr(L"Zainstaluj go w EmuDecku albo wpisz polecenie emulatora w Opcjach uruchamiania."), 0, {NoticeTarget::Action::emulation});
         return;
     }
     // A game added by hand without its file ("Wskaż plik"): its editor opens at the file.
@@ -248,7 +248,7 @@ void Launcher::launchGame(const Game& original, bool via_steam) {
         if (localFileGame(active.source))
             showNotification(NotificationKind::error, tr(L"Nie znaleziono pliku gry"), active.play_action.target);
         else showNotification(NotificationKind::error, tr(L"Brak akcji dla tej gry"),
-                              std::wstring(tr(L"Sprawdź konfigurację ")) + sourceName(active.source));
+                              std::wstring(tr(L"Sprawdź konfigurację ")) + sourceName(active.source), 0, {NoticeTarget::Action::temporary});
         return;
     }
 #ifndef _WIN32
@@ -338,6 +338,10 @@ void Launcher::finishLaunch() {
 #ifndef _WIN32
     for (const auto& code : problems.missing)
         if (const auto* text = launch_options_catalog::text(wine_runner::problemText(code)); text && *text) skipped += (skipped.empty() ? L"" : L"; ") + std::wstring(text);
+    if (action.kind == ActionKind::play && result != launch_error::cancelled) {
+        if (launch_reports_.size() >= 128 && !launch_reports_.contains(flags_key)) launch_reports_.erase(launch_reports_.begin());
+        launch_reports_[flags_key] = {problems.runner, problems.prefix, problems.client, skipped, {}};
+    }
 #endif
     if (result <= 32) launchFlagsEnd(flags_key, L"Not started (error " + std::to_wstring(static_cast<long long>(result)) + L")");
     // Not started after its script before the launch ran: the script after the exit undoes what it did.
@@ -365,12 +369,18 @@ void Launcher::finishLaunch() {
             detail = std::wstring(tr(L"Brak dostępu: ")) + action.target;
         else if (file || localFileGame(pending_game_.source)) detail = action.target; // A file on disk: show which one.
         else detail = std::wstring(tr(L"Sprawdź, czy ")) + sourceName(pending_game_.source) + tr(L" jest dostępny");
-        showNotification(NotificationKind::error, title, pending_game_.name + L" · " + detail);
+#ifndef _WIN32
+        if (action.kind == ActionKind::play) launch_reports_[flags_key].failure = detail;
+#endif
+        showNotification(NotificationKind::error, title, pending_game_.name + L" · " + detail, 0,
+                         {NoticeTarget::Action::launch_options, flags_key});
     } else if (action.kind == ActionKind::play) {
         // Silent Steam (and console startup intros): wait longer for the game's window so we can focus it cleanly.
         beginGameSession(pending_game_, (action.keep_focus || emulationIntroActive()) ? silent_focus_ms : default_focus_ms, std::move(job));
         // Clients and updates can take a while. An option whose program is missing is named.
-        showNotification(NotificationKind::launch, pending_game_.name, skipped.empty() ? std::wstring(tr(L"Uruchamianie…")) : tr(L"Uruchamianie bez: ") + skipped);
+        if (!skipped.empty())
+            showNotification(NotificationKind::launch, pending_game_.name, tr(L"Uruchamianie bez: ") + skipped, 0,
+                             {NoticeTarget::Action::launch_options, flags_key});
         if (settings_.quick_resume) freezeOthers(gameKey(pending_game_));
         // On return the started game waits at the front of Recent, focused; under the
         // cover animation (or console startup intro) the view behind it changes only when it ends.

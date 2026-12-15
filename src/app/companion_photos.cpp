@@ -140,7 +140,7 @@ bool Launcher::companionPhotoSetting(const settings_ui::Row& row) {
             std::error_code ec;
             if (value.size() >= 1024 || value.find_first_of(L"\r\n") != value.npos ||
                 (!value.empty() && !std::filesystem::is_directory(value, ec))) {
-                showNotification(NotificationKind::error, tr(L"Nie ma takiego katalogu"), value);
+                showNotification(NotificationKind::error, tr(L"Nie ma takiego katalogu"), value, 0, {NoticeTarget::Action::temporary});
                 return false;
             }
             const auto path = value.empty() ? std::filesystem::path{} : std::filesystem::absolute(value, ec).lexically_normal();
@@ -158,7 +158,7 @@ bool Launcher::companionPhotoSetting(const settings_ui::Row& row) {
         settingsTextRow(feed ? settings_.companion_feed_folder : settings_.companion_photo_folder, [&](const std::wstring& value) {
             std::error_code ec;
             if (!value.empty() && !std::filesystem::is_directory(value, ec)) {
-                showNotification(NotificationKind::error, tr(L"Nie ma takiego katalogu"), value);
+                showNotification(NotificationKind::error, tr(L"Nie ma takiego katalogu"), value, 0, {NoticeTarget::Action::temporary});
                 return false;
             }
             if (feed) {

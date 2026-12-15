@@ -176,6 +176,7 @@ void Renderer::showVideoTexture(VideoSlot slot) {
     const auto& surface = videoSurface(slot);
     if (!surface.bitmap) return;
     if (slot == VideoSlot::wallpaper) { wallpaper_video_ = surface.bitmap; return; }
+    if (slot == VideoSlot::preview) { wallpaper_preview_video_ = surface.bitmap; return; }
     if (slot == VideoSlot::boot) { boot_video_ = surface.bitmap; return; }
     if (video_bitmap_ == surface.bitmap) return;
     const bool first = !video_bitmap_; // The video starts: its fade-in (a new size only swaps the picture).
@@ -366,7 +367,7 @@ void Renderer::discardTarget() {
     for (auto& animation : artwork_animations_) { animation.bitmap.Reset(); animation.brush.Reset(); }
     hero_shown_.bitmap.Reset(); hero_leaving_ = {}; hero_mix_ = 1; // The shown picture comes back from its slot.
     video_bitmap_.Reset(); video_blur_.Reset(); // The next video frame creates them again.
-    wallpaper_.bitmap.Reset(); wallpaper_.brush.Reset(); wallpaper_video_.Reset(); boot_video_.Reset();
+    wallpaper_.bitmap.Reset(); wallpaper_.brush.Reset(); wallpaper_video_.Reset(); wallpaper_preview_video_.Reset(); boot_video_.Reset();
     psfive_shot_full_.bitmap.Reset(); psfive_shot_full_.brush.Reset();
     shot_prev_bitmap_.Reset(); shot_last_index_ = SIZE_MAX;
     for (auto* list : {&psfive_shots_, &psfive_similar_}) for (auto& image : *list) { image.bitmap.Reset(); image.brush.Reset(); }

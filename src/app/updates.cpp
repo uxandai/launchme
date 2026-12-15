@@ -164,7 +164,7 @@ void Launcher::updateFound(uint32_t generation, std::optional<updater::Release> 
     if (update_.phase == Phase::checking) update_.phase = Phase::idle;
     const bool manual = std::exchange(update_.manual, false);
     if (failed) {
-        if (manual) showNotification(NotificationKind::error, tr(L"Nie udało się sprawdzić aktualizacji"), tr(L"GitHub nie odpowiada. Spróbuj później."));
+        if (manual) showNotification(NotificationKind::error, tr(L"Nie udało się sprawdzić aktualizacji"), tr(L"GitHub nie odpowiada. Spróbuj później."), 0, {NoticeTarget::Action::updates});
     } else if (release && updater::newer(release->version, app_version_)) {
         const auto version = release->version;
         if (!update_.available || update_.available->version != version) { update_.files.clear(); if (update_.phase == Phase::ready) update_.phase = Phase::idle; }
@@ -172,7 +172,7 @@ void Launcher::updateFound(uint32_t generation, std::optional<updater::Release> 
         if (update_.announced != version && (manual || version != settings_.update_skipped)) {
             update_.announced = version;
             showNotification(NotificationKind::download, tr(L"Dostępna aktualizacja: Launchme ") + version,
-                             desktop_mode_ ? tr(L"Czeka w Ustawienia → System (albo ikona na górnym pasku)") : tr(L"Czeka w Ustawienia → System → Aktualizacje"));
+                             desktop_mode_ ? tr(L"Czeka w Ustawienia → System (albo ikona na górnym pasku)") : tr(L"Czeka w Ustawienia → System → Aktualizacje"), 0, {NoticeTarget::Action::updates});
         }
     } else {
         update_.available.reset();
@@ -207,7 +207,7 @@ void Launcher::startUpdate() {
         if (available.installer_url.empty()) {
             update_.phase = Phase::failed;
             update_.error = tr(L"Ta wersja nie ma instalatora. Pobierz ją ze strony wydania.");
-            showNotification(NotificationKind::error, tr(L"Aktualizacja nie powiodła się"), update_.error);
+            showNotification(NotificationKind::error, tr(L"Aktualizacja nie powiodła się"), update_.error, 0, {NoticeTarget::Action::updates});
             if (settingsOpen()) buildSettingsRows();
             InvalidateRect(hwnd_, nullptr, FALSE);
             return;
@@ -283,11 +283,11 @@ void Launcher::updateStaged(uint32_t generation, std::wstring error, std::vector
         update_.phase = Phase::failed;
         update_.error = error;
         diagnostics::log("error", L"Update failed: " + error);
-        showNotification(NotificationKind::error, tr(L"Aktualizacja nie powiodła się"), error);
+        showNotification(NotificationKind::error, tr(L"Aktualizacja nie powiodła się"), error, 0, {NoticeTarget::Action::updates});
     } else {
         update_.phase = Phase::ready;
         update_.files = std::move(files);
-        if (blockingGame()) showNotification(NotificationKind::download, tr(L"Aktualizacja gotowa"), tr(L"Zamknij grę i kliknij Aktualizuj."));
+        if (blockingGame()) showNotification(NotificationKind::download, tr(L"Aktualizacja gotowa"), tr(L"Zamknij grę i kliknij Aktualizuj."), 0, {NoticeTarget::Action::updates});
         else installUpdate();
     }
     if (settingsOpen()) buildSettingsRows();
@@ -305,7 +305,7 @@ void Launcher::installUpdate() {
         update_.files.clear(); // Downloaded again on the next try.
         update_.error = error;
         diagnostics::log("error", L"Update failed: " + error);
-        showNotification(NotificationKind::error, tr(L"Aktualizacja nie powiodła się"), error);
+        showNotification(NotificationKind::error, tr(L"Aktualizacja nie powiodła się"), error, 0, {NoticeTarget::Action::updates});
         if (settingsOpen()) buildSettingsRows();
         InvalidateRect(hwnd_, nullptr, FALSE);
     };

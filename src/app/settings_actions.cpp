@@ -1,5 +1,6 @@
 // Settings choice and toggle handlers (split from settings.cpp).
 #include "launcher.hpp"
+#include "layout_options.hpp"
 #include "../library/description_translation.hpp"
 #include "../platform/flac.hpp"
 #include "../platform/music_themes.hpp"
@@ -14,8 +15,22 @@ using namespace settings_ui;
 void Launcher::settingsChoose(const Row& row) {
     if (storageChoose(row)) return;
     // Interfejs / Biblioteka → Widoki bibliotek, its choices in the view drawer's order.
-    if (row.id == Id::default_view_console || row.id == Id::default_view_collection || row.id == Id::default_view_studio || row.id == Id::default_view_pc) {
-        auto& view = row.id == Id::default_view_console ? settings_.default_view_console :
+    if (row.id == Id::default_grid_art || row.id == Id::default_grid_columns) {
+        auto& grid = settings_.default_grids[row.key];
+        library_view::Options options;
+        if (row.id == Id::default_grid_art) grid.art = std::clamp(settings_state_.choice, 0, 2);
+        library_view::setGridArt(options, grid.art);
+        if (row.id == Id::default_grid_columns) {
+            library_view::setGridColumnsChoice(options, std::clamp(settings_state_.choice, 0, library_view::gridColumnChoices(options) - 1));
+            grid.columns = options.grid_columns;
+        } else if (grid.columns)
+            grid.columns = std::clamp(grid.columns, library_view::gridColumnsMin(options), library_view::gridColumnsMax(options));
+        settings_state_.editing = false;
+        settingsChanged();
+        return;
+    }
+    if (row.id == Id::default_view_all || row.id == Id::default_view_console || row.id == Id::default_view_collection || row.id == Id::default_view_studio || row.id == Id::default_view_pc) {
+        auto& view = row.id == Id::default_view_all ? settings_.default_view_all : row.id == Id::default_view_console ? settings_.default_view_console :
                      row.id == Id::default_view_collection ? settings_.default_view_collection :
                      row.id == Id::default_view_pc ? settings_.default_view_pc : settings_.default_view_studio;
         view = static_cast<int>(library_view::drawerView(settings_state_.choice));
@@ -142,6 +157,14 @@ void Launcher::settingsChoose(const Row& row) {
 // A switch (or a collection's visibility). Most rebuild the shelves; visual-only switches and
 // those read later just save and repaint. Unknown rows do nothing.
 void Launcher::settingsToggle(const Row& row) {
+    for (const auto& opt : layout_options::switches) if (row.id == opt.id) {
+        settings_.*opt.field = !(settings_.*opt.field);
+        if (row.id == Id::mist_top && settings_.mist_top) settings_.shelves_hero_facts = true;
+        if (row.id == Id::mist_top || row.id == Id::mist_expand) prefetchPosters();
+        settingsChanged();
+        audio_.context();
+        return;
+    }
     // Outside the else-if chain below (MSVC's nesting limit): read after the next game.
     if (row.id == Id::save_backups) { settings_.save_backup_after_game = !settings_.save_backup_after_game; settingsChanged(); audio_.context(); return; }
     if (row.id == Id::notifications_dnd) { settings_.notifications_dnd = !settings_.notifications_dnd; notification_center_.dnd = settings_.notifications_dnd; settingsChanged(); audio_.context(); return; }

@@ -236,7 +236,7 @@ bool Launcher::desktopChromeClick(float mouse_x, float mouse_y, bool double_clic
             if (!double_click) desktopActivate(hit);
             return true;
         }
-        if (hit.target != Target::tool && hit.target != Target::search && hit.target != Target::search_clear && hit.target != Target::sidebar_toggle) return false;
+        if (hit.target != Target::tool && hit.target != Target::search && hit.target != Target::search_clear && hit.target != Target::search_scope && hit.target != Target::sidebar_toggle) return false;
     } else if (x >= L.sidebarRight()) return false;
     if (hit.target == Target::none) return true; // The sidebar's empty space.
     const auto rows = desktopRows();

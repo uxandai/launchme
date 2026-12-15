@@ -23,10 +23,11 @@ no HTML UI. English, Polish, Brazilian Portuguese, Spanish, German and French.
 
 ## Features
 
-- **Two faces**: TV mode for a pad (Shelves, XMB, Flix, Metro, PSfive, Snitch and Glassy layouts, a glass bottom bar,
+- **Two faces**: TV mode for a pad (Mist, XMB, Flix, Metro, PSfive, Snitch and Glassy layouts, a glass bottom bar,
   an in-game overlay) and a desktop window (sidebar, game pane, Glass or Classic style, dark themes).
 - **One library for every store**: Steam, GOG, Epic, EA, Battle.net, Ubisoft, Amazon, Xbox / Game Pass, itch.io,
-  Prism Launcher, DRM-free folders and your own programs; one tile per game across stores and emulators.
+  Prism Launcher, HoYoPlay and Wuthering Waves (Gacha), DRM-free folders and your own programs; one tile per game
+  across stores and emulators.
 - **Emulation**: EmuDeck / ES-DE ROM folders, about 30 systems, emulators found or picked per game, BIOS checks.
 - **Library**: grid, list, coverflow, shelf and more; filters, smart collections, Steam collections, drag-to-order
   sidebar.

@@ -38,7 +38,7 @@ void Launcher::installLudusavi() {
         auto message = std::make_unique<RemoteMessage>();
         message->run = [error = std::move(error)](Launcher& app) {
             app.ludusavi_busy_ = false;
-            if (error.empty()) app.showNotification(NotificationKind::download, L"Ludusavi", tr(L"Zainstalowano"));
+            if (error.empty()) app.showNotification(NotificationKind::download, L"Ludusavi", tr(L"Zainstalowano"), 0, {NoticeTarget::Action::history});
             else app.showNotification(NotificationKind::error, tr(L"Nie udało się pobrać Ludusavi"), error);
             if (app.settingsOpen()) app.buildSettingsRows();
         };
@@ -129,7 +129,7 @@ void Launcher::gameSaves(const Game& game, bool restore, bool quiet) {
             }
             const auto detail = std::to_wstring(outcome.files) + tr(L" plików · ") + sizeLabel(outcome.bytes);
             if (!restore) app.save_backup_states_[key] = tr(L"Kopia zapisów: ") + detail;
-            app.showNotification(NotificationKind::download, name, (restore ? tr(L"Przywrócono zapisy: ") : tr(L"Kopia zapisów: ")) + detail);
+            app.showNotification(NotificationKind::download, name, (restore ? tr(L"Przywrócono zapisy: ") : tr(L"Kopia zapisów: ")) + detail, 0, {NoticeTarget::Action::history});
         };
         if (PostMessageW(hwnd, remote_message, 0, reinterpret_cast<LPARAM>(message.get()))) message.release();
     });
@@ -137,7 +137,7 @@ void Launcher::gameSaves(const Game& game, bool restore, bool quiet) {
 
 void Launcher::askRestoreSaves(const Game& game) {
     if (sessionState(game) != SessionState::none) { // Never under a running game.
-        showNotification(NotificationKind::error, game.name, tr(L"Zamknij grę przed przywróceniem zapisów."));
+        showNotification(NotificationKind::error, game.name, tr(L"Zamknij grę przed przywróceniem zapisów."), 0, {NoticeTarget::Action::temporary});
         return;
     }
     dismissMenu();

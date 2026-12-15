@@ -510,16 +510,20 @@ private:
     void openWallpaperBrowser();
     void pickLocalWallpaper();
     void applyWallpaper();
-    void stopWallpaperVideo();
+    void stopWallpaperVideo(bool preview = false);
+    size_t artworkMotionIndex() const;
     void showWallpaperPreview(const std::filesystem::path& file, double volume = 0.0, uint32_t asset_id = 0);
     void stopWallpaperPreview();
-    void syncBootVideoPreview();
+    void syncArtworkPreview();
     void tickWallpaper(bool& needs_paint);
     std::wstring wallpaperLabel() const;
     std::wstring wallpaperDescription() const;
-    VideoPlayer wallpaper_player_;
-    void* wallpaper_device_ = nullptr; // The renderer's device the player was opened with (it may fall back to copies),
-    uint64_t wallpaper_device_generation_ = 0; // and which one it was (a new device can reuse the address).
+    struct WallpaperPlayback {
+        VideoPlayer player;
+        void* device = nullptr;
+        uint64_t generation = 0;
+        std::filesystem::path playing, failed;
+    } wallpaper_background_, wallpaper_tile_;
     std::vector<uint8_t> wallpaper_frame_;
     double wallpaper_preview_volume_ = 0.0;
     // Interfejs → Start → Wideo startowe (src/app/boot_video.cpp): startup video from SteamDeckRepo / disk.
@@ -591,10 +595,12 @@ private:
     std::vector<std::unique_ptr<AnimatedArtPlay>> animated_art_plays_;
     std::unordered_map<std::string, std::array<std::filesystem::path, 6>> animated_art_files_; // By game key, per ArtworkKind.
     std::vector<ArtworkKind> animated_art_failed_; // Of the card in focus: files that would not play.
+    // A disengaged value follows keyboard/pad focus. SIZE_MAX is a pointer outside the tiles.
+    std::optional<size_t> art_pointer_card_;
     size_t animated_art_index_ = SIZE_MAX;
     std::string animated_art_key_;
     std::chrono::steady_clock::time_point animated_art_since_{};
-    std::filesystem::path wallpaper_playing_, wallpaper_preview_, wallpaper_failed_;
+    std::filesystem::path wallpaper_preview_;
     uint32_t wallpaper_preview_id_ = 0;
     uint32_t wallpaper_preview_active_id_ = 0;
     // 0.4.9's settings rows (src/app/settings_extras.cpp); false: not theirs.
@@ -720,7 +726,8 @@ private:
     void buildSettingsRows();
     void settingsAppearanceRows();
     // Notification Center & Do Not Disturb (src/app/notifications.cpp).
-    void recordNotification(NotificationKind kind, const std::wstring& title, const std::wstring& subtitle, bool muted_by_dnd = false);
+    void recordNotification(NotificationKind kind, const std::wstring& title, const std::wstring& subtitle, bool muted_by_dnd = false, NoticeTarget target = {});
+    void notificationsActivateRow();
     void recordAchievementNotification(const std::wstring& title, const std::wstring& subtitle, bool rare, bool muted_by_dnd = false);
     void toggleNotificationsDnd();
     void clearNotificationHistory();
@@ -837,6 +844,7 @@ private:
     bool applyLanguage();
     // Default layout with "Pionowe plakaty": the shown shelf holds games (stores and consoles keep
     // their square logo tiles), drawn as 2:3 posters.
+    bool mistTop() const;
     bool shelfPosters() const; // Posters bind through bindLibraryPoster.
     bool shelfSteamRow() const;             // Wygląd Steam on Ostatnio grane: carousel::steam_row.
     bool shelfWideCard(size_t index) const; // Its first tile, when a game: the wide capsule.

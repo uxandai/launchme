@@ -348,26 +348,30 @@ void Renderer::drawHero() {
     const auto& logo = logos_[selected_];
     // With the facts under it (Opcje układu → Informacje pod logo) the logo stands on a raised line.
     const bool facts = !context_->hero_facts.empty();
-    constexpr float facts_base = 296;
-    float center = inset + 112 + 255; // The logo's horizontal centre: the facts centre under it.
-    if (logo.bitmap) {
+    const float facts_base = context_->mist_top ? context_->mist_bottom + 159.0f : 296.0f;
+    const float left = context_->mist_top ? 72.0f : inset + 112.0f;
+    float center = left + 255; // The logo's horizontal centre: the facts centre under it.
+    if (!context_->title_text && logo.bitmap) {
         const auto size = logo.bitmap->GetPixelSize();
         const auto source = logo.has_ink_bounds ? logo.ink_bounds :
                             D2D1::RectF(0, 0, static_cast<float>(size.width), static_cast<float>(size.height));
         const float ink_width = source.right - source.left, ink_height = source.bottom - source.top;
-        const float factor = std::min(510.0f / ink_width, (facts ? 150.0f : 160.0f) / ink_height);
+        const float factor = std::min(510.0f / ink_width, (context_->mist_top ? 126.0f : facts ? 150.0f : 160.0f) / ink_height);
         const float width = ink_width * factor, height = ink_height * factor;
-        const float top = (facts ? facts_base - height : 183 + (165 - height) / 2) + (1.0f - fade) * 8.0f;
-        target_->DrawBitmap(logo.bitmap.Get(), D2D1::RectF(inset + 112, top, inset + 112 + width, top + height), fade * reveal(logo),
+        const float top = (context_->mist_top ? context_->mist_bottom + 32 : facts ? facts_base - height : 183 + (165 - height) / 2) + (1.0f - fade) * 8.0f;
+        target_->DrawBitmap(logo.bitmap.Get(), D2D1::RectF(left, top, left + width, top + height), fade * reveal(logo),
                             D2D1_BITMAP_INTERPOLATION_MODE_LINEAR, &source);
-        center = inset + 112 + width * 0.5f;
-    } else if (!context_->logo_pending && !logo.decoding) { // Wait for the lookup/download as well as decoding.
+        center = left + width * 0.5f;
+    } else if (context_->mist_top || context_->title_text || (!context_->logo_pending && !logo.decoding)) { // Wait for the lookup/download as well as decoding.
         const auto& name = (*cards_)[selected_].game.name;
         const float box = viewport_.width - inset - 185;
-        text(name, inset + 110, (facts ? 165.0f : 205.0f) + (1 - fade) * 12, box, 92, hero_font_.Get(), color(0.93f, 0.96f, 0.95f, fade));
-        center = inset + 110 + std::min(box, textAdvance(name, hero_font_.Get())) * 0.5f;
+        text(name, left - 2, (context_->mist_top ? context_->mist_bottom + 28 : facts ? 165.0f : 205.0f) + (1 - fade) * 12, box, 92, hero_font_.Get(), color(0.93f, 0.96f, 0.95f, fade));
+        center = left - 2 + std::min(box, textAdvance(name, hero_font_.Get())) * 0.5f;
     }
-    if (facts) drawHeroFacts(center, facts_base + 30, inset + 56, fade);
+    if (facts) {
+        const float y = context_->mist_top && (context_->title_text || !logo.bitmap) ? context_->mist_bottom + 142 : facts_base + 30;
+        drawHeroFacts(context_->mist_top ? left : center, y, context_->mist_top ? left : inset + 56, fade);
+    }
 }
 
 // The default home's facts under the logo: columns of a small capitalised heading over its value

@@ -193,7 +193,7 @@ public:
     // the next frame is drawn into, and that frame shown once it is there. Linux copies frames
     // (setVideoFrame). deviceGeneration() changes with every new device. The wallpaper's and the
     // startup video's frames come the same way, each into a texture of its own (VideoSlot).
-    enum class VideoSlot { game, wallpaper, boot };
+    enum class VideoSlot { game, wallpaper, boot, preview };
     void* videoDevice();
     void* videoTexture(uint32_t width, uint32_t height, VideoSlot slot = VideoSlot::game);
     void showVideoTexture(VideoSlot slot = VideoSlot::game);
@@ -251,8 +251,8 @@ public:
     // Interfejs → Tapeta (wallpaper_renderer.cpp): the picture (null removes it), the video's
     // frames, where it shows, and whether the last frame drew it.
     void setWallpaperImage(ImageBytes pixels);
-    void setWallpaperFrame(const uint8_t* bgra, uint32_t width, uint32_t height);
-    void clearWallpaperVideo();
+    void setWallpaperFrame(const uint8_t* bgra, uint32_t width, uint32_t height, bool preview = false);
+    void clearWallpaperVideo(bool preview = false);
     void setWallpaperPlaces(bool snitch, bool menus, bool artwork, bool tiles);
     bool wallpaperVisible() const { return wallpaper_drawn_; }
     bool hasWallpaperVideo() const { return wallpaper_video_ != nullptr; }

@@ -1,4 +1,7 @@
 #include "pc_platforms.hpp"
+#ifndef _WIN32
+#include "xdg_paths.hpp"
+#endif
 #include "../platform/file_io.hpp"
 #include "battlenet.hpp"
 #include "ubisoft.hpp"
@@ -223,7 +226,7 @@ PcDiscovery discoverPcInstallations(const std::vector<std::filesystem::path>& mu
             result.clients.push_back({source, result.multimc.empty() ? std::filesystem::path{} : result.multimc.front().executable});
             continue;
         }
-        if (source == GameSource::amazon) {
+        if (source == GameSource::amazon || source == GameSource::gacha) {
             // Amazon's games go through Nile (src/store/amazon.cpp): no client to find (the defaults
             // below are Epic's).
             result.clients.push_back({source, {}});
@@ -286,7 +289,7 @@ PcDiscovery discoverPcInstallations(const std::vector<std::filesystem::path>& mu
         std::filesystem::path executable;
         if (source == GameSource::multimc) { if (!result.multimc.empty()) executable = result.multimc.front().executable; }
         else if (source == GameSource::gog || source == GameSource::epic) executable = heroic_client.empty() ? result.lutris : heroic_client;
-        else if (source != GameSource::xbox) executable = result.lutris;
+        else if (source != GameSource::xbox && source != GameSource::gacha) executable = result.lutris;
         result.clients.push_back({source, executable});
     }
     return result;
@@ -415,6 +418,7 @@ StoreLibrary scanNativePcLibraries(const PcDiscovery& discovery, const std::vect
         game.play_action = {L"shell:AppsFolder\\" + wide(install.family) + L"!" + install.app_id};
         add(std::move(game));
     }
+    for (auto& game : gacha::scan(discovery.gacha)) add(std::move(game));
     for (auto& game : multimc::scan(discovery.multimc)) add(std::move(game));
     if (ubisoft_account) {
         // Not installed here: Instaluj hands the product to Ubisoft Connect (uplay://install).
@@ -614,8 +618,24 @@ StoreLibrary scanPcLibraries(const std::filesystem::path& catalogs, const std::v
                              const std::vector<Game>& previous_battlenet, const std::vector<Game>& epic_owned,
                              const std::string& epic_account, const std::vector<Game>& epic_installed,
                              const std::vector<Game>& imported, const std::vector<std::filesystem::path>& multimc_chosen,
-                             const std::vector<Game>& amazon, const std::vector<Game>& xbox) {
+                             const std::vector<Game>& amazon, const std::vector<Game>& xbox, const gacha::Locations& paths) {
     auto discovery = discoverPcInstallations(multimc_chosen);
+    discovery.gacha = paths;
+#ifdef _WIN32
+    for (const auto* key : {L"ProgramFiles", L"ProgramFiles(x86)", L"LOCALAPPDATA"})
+        if (const auto dir = environment(key); dir.is_absolute()) discovery.gacha.roots.push_back(dir);
+    for (const auto& p : discovery.programs) {
+        const auto title = lower(p.name);
+        if (p.directory.is_absolute() && (title.find(L"hoyoplay") != title.npos || title.find(L"wuthering waves") != title.npos ||
+            title.find(L"genshin impact") != title.npos || title.find(L"star rail") != title.npos || title.find(L"zenless") != title.npos))
+            discovery.gacha.roots.push_back(p.directory);
+    }
+#else
+    if (const auto home = xdg_paths::home(); home.is_absolute()) {
+        discovery.gacha.roots.push_back(home / ".wine/drive_c/Program Files");
+        discovery.gacha.roots.push_back(home / "Games");
+    }
+#endif
     discovery.ubisoft_names = catalogs.parent_path() / L"ubisoft" / L"names.tsv";
     // Offline GOG installers are also tracked independently of account state,
     // including installers that did not create an uninstall registry entry.
@@ -675,7 +695,7 @@ GameAction uninstallAction(const Game& game, const std::vector<InstalledProgram>
         return {L"steam://uninstall/" + std::to_wstring(game.app_id), {}, {}, ActionKind::open_client};
     }
     // Removing an entry is not uninstalling; a Minecraft instance is removed in its own launcher.
-    if (game.kind == GameKind::nonsteam || localFileGame(game.source) || game.source == GameSource::multimc) return {};
+    if (game.kind == GameKind::nonsteam || localFileGame(game.source) || game.source == GameSource::multimc || game.source == GameSource::gacha) return {};
     const auto folder = [](const std::filesystem::path& path) {
         auto text = lower(path.lexically_normal().wstring());
         std::replace(text.begin(), text.end(), L'/', L'\\');

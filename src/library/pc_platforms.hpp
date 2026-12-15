@@ -1,6 +1,7 @@
 #pragma once
 #include "store_adapter.hpp"
 #include "multimc.hpp"
+#include "gacha.hpp"
 
 #include <functional>
 #include <string_view>
@@ -23,6 +24,7 @@ struct XboxInstall {
     std::filesystem::path directory;
 };
 struct PcDiscovery {
+    gacha::Locations gacha;
     std::vector<StoreClient> clients;
     std::vector<NativeInstall> installs;
     std::vector<InstalledProgram> programs;
@@ -56,7 +58,7 @@ StoreLibrary scanPcLibraries(const std::filesystem::path& catalogs, const std::v
                              const std::vector<Game>& previous_battlenet = {}, const std::vector<Game>& epic_owned = {},
                              const std::string& epic_account = {}, const std::vector<Game>& epic_installed = {},
                              const std::vector<Game>& imported = {}, const std::vector<std::filesystem::path>& multimc_chosen = {},
-                             const std::vector<Game>& amazon = {}, const std::vector<Game>& xbox = {});
+                             const std::vector<Game>& amazon = {}, const std::vector<Game>& xbox = {}, const gacha::Locations& gacha = {});
 GameAction connectPcClient(GameSource source, const std::vector<StoreClient>& clients);
 // How Windows itself would remove this installed game (Ustawienia → Aplikacje): the uninstall
 // entry its installer registered, matched by the store's key (GOG "<id>_is1") or by its install

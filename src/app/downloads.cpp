@@ -64,7 +64,6 @@ void Launcher::downloadQueued(const std::wstring& title) {
 
 void Launcher::downloadFinished(const std::wstring& title, const Game* game) {
     download_announced_.erase(title); // The next download of it is news again.
-    showNotification(NotificationKind::download, tr(L"Pobieranie zakończone"), title);
     // Reuse available artwork only. Ambiguous titles don't borrow another game's picture.
     const Game* matched = game;
     if (!matched) for (const auto& candidate : public_library_) {
@@ -72,7 +71,10 @@ void Launcher::downloadFinished(const std::wstring& title, const Game* game) {
         if (matched) { matched = nullptr; break; }
         matched = &candidate;
     }
-    if (matched) {
+    const bool announced = showNotification(NotificationKind::download, tr(L"Pobieranie zakończone"), title, 0,
+        matched && matched->visibility == GameVisibility::public_game ?
+            NoticeTarget{NoticeTarget::Action::details, gameKey(*matched)} : NoticeTarget{NoticeTarget::Action::downloads});
+    if (matched && announced) {
         requestDownloadArt(*matched);
         const auto key = downloadArtTarget(*matched).key();
         auto& notice = notifications_.back(); notice.art_key = key;

@@ -1,5 +1,5 @@
 #include "launcher.hpp"
-#include "../artwork/animated_image.hpp"
+#include "../artwork/local_artwork.hpp"
 #include "../artwork/artwork_sources.hpp"
 #include "../artwork/cover_cache.hpp"
 #include "../artwork/esde_art.hpp"
@@ -25,6 +25,14 @@ std::vector<uint8_t> cachedImage(const std::filesystem::path& file) {
 void saveThumbnail(const std::filesystem::path& file, const std::vector<uint8_t>& bytes) {
     atomic_file::write(file, bytes);
 }
+void decodeAnimatedThumbnail(const std::vector<uint8_t>& bytes, ArtworkKind kind, ArtworkBrowserMessage& result) {
+    if (bytes.empty()) return;
+    const uint32_t edge = kind == ArtworkKind::hero ? 640 : kind == ArtworkKind::landscape ? 480 : 360;
+    // About two to three seconds at 10 frames a second, at most 8 MB of pixels a tile.
+    if (auto loop = animated_image::decodeLoop(bytes, edge, edge, 8u << 20, 30, 100))
+        result.animation = std::make_shared<const animated_image::Frames>(std::move(*loop));
+    else result.bytes = animatedStill(bytes);
+}
 // An animated SteamGridDB asset's tile: its first seconds (kept in thumbnails\<type>\<id>.webp)
 // decoded as a short loop about the tile's size, or its first frame where it does not decode.
 void animatedThumbnail(const GridAsset& asset, ArtworkKind kind, const std::filesystem::path& folder, ArtworkBrowserMessage& result) {
@@ -34,12 +42,7 @@ void animatedThumbnail(const GridAsset& asset, ArtworkKind kind, const std::file
         bytes = downloadAnimatedPreview(asset);
         if (!bytes.empty()) saveThumbnail(file, bytes);
     }
-    if (bytes.empty()) return;
-    const uint32_t edge = kind == ArtworkKind::hero ? 640 : kind == ArtworkKind::landscape ? 480 : 360;
-    // About two to three seconds at 10 frames a second, at most 8 MB of pixels a tile.
-    if (auto loop = animated_image::decodeLoop(bytes, edge, edge, 8u << 20, 30, 100))
-        result.animation = std::make_shared<const animated_image::Frames>(std::move(*loop));
-    else result.bytes = animatedStill(bytes);
+    decodeAnimatedThumbnail(bytes, kind, result);
 }
 CoverMessage::Kind coverKind(ArtworkKind kind) {
     switch (kind) {
@@ -86,6 +89,7 @@ GridPage providerPage(const Game& game, ArtworkKind kind, ArtworkProvider provid
         for (const auto id : localArtworkIds(game, kind, cache)) {
             GridAsset asset;
             asset.id = id;
+            asset.animated = local_artwork::acceptsWebp(kind) && file_io::isFile(artworkAnimationPath(game, kind, id, cache));
             asset.url = asset.thumbnail = artworkVariantPath(game, kind, id, cache).wstring();
             asset.author = tr(L"Z dysku");
             page.assets.push_back(std::move(asset));
@@ -168,20 +172,17 @@ void Launcher::initializeArtworkBrowser() {
                 result->video = wallpaper_sources::video(job.provider);
             } else if (job.type == ArtworkBrowserMessage::Type::local) {
                 // An image from disk becomes one more variant of this game, kept like a SteamGridDB pick.
-                auto bytes = cachedImage(std::filesystem::path(job.query));
-                if (bytes.empty()) result->error = tr(L"Wybierz obraz PNG lub JPEG (do 20 MB).");
+                auto imported = local_artwork::store(job.game, job.kind, job.query, cache);
+                if (imported.write_failed) result->error = tr(L"Nie można zapisać grafiki w cache.");
+                else if (imported.still.empty()) result->error = local_artwork::acceptsWebp(job.kind) ?
+                    tr(L"Wybierz obraz PNG, JPEG lub WebP (do 20 MB).") : tr(L"Wybierz obraz PNG lub JPEG (do 20 MB).");
                 else {
-                    uint32_t hash = 2166136261u;
-                    for (const auto byte : bytes) { hash ^= byte; hash *= 16777619u; }
-                    result->asset_id = 0x80000000u | (hash & 0x7fffffffu); // Above SteamGridDB asset IDs.
-                    if (!cacheArtworkVariant(job.game, job.kind, result->asset_id, bytes, cache)) result->error = tr(L"Nie można zapisać grafiki w cache.");
-                    else {
-                        if (job.kind == ArtworkKind::cover) {
-                            const auto file = artworkVariantPath(job.game, job.kind, result->asset_id, cache);
-                            auto focus = file; focus.replace_extension(L".focus");
-                            result->focus = cachedTextCrop(file, focus, job.game.name);
-                        }
-                        result->bytes = std::move(bytes);
+                    result->asset_id = imported.id;
+                    result->bytes = std::move(imported.still);
+                    if (job.kind == ArtworkKind::cover) {
+                        const auto file = artworkVariantPath(job.game, job.kind, imported.id, cache);
+                        auto focus = file; focus.replace_extension(L".focus");
+                        result->focus = cachedTextCrop(file, focus, job.game.name);
                     }
                 }
             } else if (job.type == ArtworkBrowserMessage::Type::list) {
@@ -239,7 +240,11 @@ void Launcher::initializeArtworkBrowser() {
                 const auto file = (thumbnail && esde) || own_file ? (own_file ? artworkVariantPath(job.game, job.kind, job.asset.id, cache) : std::filesystem::path(job.asset.url)) : thumbnail ? cache.parent_path() / L"artwork" / L"thumbnails" /
                     artworkKindSlug(job.kind) / (std::to_wstring(job.asset.id) + L".img") :
                     artworkVariantPath(job.game, job.kind, job.asset.id, cache);
-                result->bytes = cachedImage(file);
+                if (own_file && thumbnail && job.asset.animated) {
+                    const auto motion = artworkAnimationPath(job.game, job.kind, job.asset.id, cache);
+                    decodeAnimatedThumbnail(file_io::readBytes(motion, 20u << 20), job.kind, *result);
+                }
+                if (!result->animation && result->bytes.empty()) result->bytes = cachedImage(file);
                 if (result->bytes.empty() && !own_file) {
                     result->bytes = job.provider == ArtworkProvider::screenscraper ? screenscraperImage(job.asset.url, thumbnail) :
                                     esde ? cachedImage(std::filesystem::path(job.asset.url)) :
@@ -314,7 +319,7 @@ void Launcher::openArtworkBrowser(const Game& game, std::optional<ArtworkKind> i
 }
 
 // Interfejs → Tapeta: "Zmień grafikę" with Zdjęcia (Wallhaven, Danbooru) and Animowane (MotionBGs,
-// Steam's animated profile backgrounds); the focused animated one plays behind the gallery.
+// Steam's animated profile backgrounds); the focused video plays inside its tile.
 void Launcher::openWallpaperBrowser() {
     if (pending_launch_ || desktop_mode_) return;
     artwork_return_ = screen_;
@@ -506,7 +511,7 @@ void Launcher::editArtworkQuery() {
     auto& state = artwork_state_;
     if (state.applying) return;
     state.search_focus = true; state.gallery = false; state.loading = false;
-    if (state.boot_video) stopWallpaperPreview();
+    if (state.picker()) stopWallpaperPreview();
     state.results_mode = true; state.games.clear(); state.assets.clear(); state.status.clear();
     { std::lock_guard lock(artwork_jobs_->mutex); ++artwork_jobs_->generation; artwork_jobs_->jobs.clear(); }
     renderer_.resetArtworkThumbnails(0);
@@ -542,6 +547,35 @@ void Launcher::searchArtwork() {
     artwork_jobs_->wake.notify_one();
 }
 
+size_t Launcher::artworkMotionIndex() const {
+    const auto& state = artwork_state_;
+    if (!artworkOpen() || state.results_mode || state.local_open || state.provider_open) return SIZE_MAX;
+    if (desktopSheet() && !desktop_sheet_keyboard_)
+        return desktop_sheet_hover_.kind == desktop_ui::SheetHit::Kind::tile ? static_cast<size_t>(desktop_sheet_hover_.sub) : SIZE_MAX;
+    if (!desktopSheet() && art_pointer_card_) return static_cast<size_t>(artwork_hover_cell_);
+    return state.gallery ? state.selected : SIZE_MAX;
+}
+
+void Launcher::syncArtworkPreview() {
+    const auto& state = artwork_state_;
+    if (!state.videoWallpapers()) return;
+    const auto focus = artworkMotionIndex();
+    const auto id = focus < state.assets.size() && !state.assets[focus].preview.empty() ? state.assets[focus].id : 0;
+    if (id == wallpaper_preview_id_) return;
+    stopWallpaperPreview();
+    std::lock_guard lock(artwork_jobs_->mutex);
+    std::erase_if(artwork_jobs_->jobs, [](const auto& job) { return job.type == ArtworkBrowserMessage::Type::preview; });
+    if (!id) return;
+    wallpaper_preview_id_ = id;
+    ArtworkBrowserJob job{ArtworkBrowserMessage::Type::preview, artwork_jobs_->generation.load(), state.game,
+                          state.kind(), state.page, state.category, state.source, state.assets[focus]};
+    job.provider = state.provider;
+    job.wallpaper = state.wallpaper;
+    job.boot_video = state.boot_video;
+    artwork_jobs_->jobs.push_front(std::move(job));
+    artwork_jobs_->wake.notify_all();
+}
+
 void Launcher::requestArtworkThumbnails() {
     if (!artworkOpen() || artwork_state_.assets.empty()) return;
     const auto view = renderer_.viewport();
@@ -556,6 +590,8 @@ void Launcher::requestArtworkThumbnails() {
             ArtworkBrowserJob job{ArtworkBrowserMessage::Type::thumbnail, artwork_jobs_->generation.load(), state.game,
                                   state.kind(), state.page, state.category, state.source, asset};
             job.provider = state.provider;
+            job.wallpaper = state.wallpaper;
+            job.boot_video = state.boot_video;
             artwork_jobs_->jobs.push_back(std::move(job));
         }
         artwork_jobs_->wake.notify_all();
@@ -580,18 +616,6 @@ void Launcher::requestArtworkThumbnails() {
         const auto r = layout.cell(i, state.scroll);
         if (r.bottom >= layout.top && r.top < layout.bottom()) request(i);
     }
-    // Animated wallpapers and boot videos: the focused one's moving preview plays before it is chosen.
-    const bool want_preview = state.boot_video ? state.gallery : state.videoWallpapers();
-    if (want_preview && state.selected < state.assets.size() && !state.assets[state.selected].preview.empty() &&
-        wallpaper_preview_id_ != state.assets[state.selected].id) {
-        wallpaper_preview_id_ = state.assets[state.selected].id;
-        ArtworkBrowserJob job{ArtworkBrowserMessage::Type::preview, artwork_jobs_->generation.load(), state.game,
-                              state.kind(), state.page, state.category, state.source, state.assets[state.selected]};
-        job.provider = state.provider;
-        job.wallpaper = state.wallpaper;
-        job.boot_video = state.boot_video;
-        artwork_jobs_->jobs.push_front(std::move(job));
-    }
     artwork_jobs_->wake.notify_all();
 }
 
@@ -601,8 +625,9 @@ void Launcher::onArtworkBrowser(std::unique_ptr<ArtworkBrowserMessage> message) 
     auto& state = artwork_state_;
     if (message->type == ArtworkBrowserMessage::Type::preview) {
         // Still the focused animated wallpaper / boot video: its preview plays.
-        if (state.picker() && (!state.boot_video || state.gallery) && !message->file.empty() &&
-            state.selected < state.assets.size() && state.assets[state.selected].id == message->asset_id) {
+        const auto focus = artworkMotionIndex();
+        if (state.videoWallpapers() && !message->file.empty() && wallpaper_preview_id_ == message->asset_id &&
+            focus < state.assets.size() && state.assets[focus].id == message->asset_id) {
             showWallpaperPreview(message->file, state.boot_video ? bootVideoVolume() : 0.0, message->asset_id);
         }
         return;
@@ -880,7 +905,10 @@ void Launcher::pickLocalArtwork() {
         request.title = tr(L"Wybierz grafikę");
         request.extensions = {L".png", L".jpg", L".jpeg"};
         request.images = true;
-        request.native = [this] { return pickArtworkImage(hwnd_); };
+        const int index = std::clamp(state.local_kind, 0, static_cast<int>(artwork_ui::kinds.size()) - 1);
+        const bool webp = local_artwork::acceptsWebp(artwork_ui::kinds[index]);
+        if (webp) request.extensions.push_back(L".webp");
+        request.native = [this, webp] { return pickArtworkImage(hwnd_, webp); };
         openFileBrowser(std::move(request), [this](const std::filesystem::path& picked) { applyLocalArtwork(picked); });
         return;
     }
@@ -915,6 +943,8 @@ void Launcher::applyLocalArtwork(const std::filesystem::path& picked) {
 }
 
 void Launcher::artworkMove(int horizontal, int vertical) {
+    art_pointer_card_.reset();
+    artwork_hover_cell_ = -1;
     if (!artworkOpen() || artwork_state_.applying) return;
     auto& state = artwork_state_;
     const auto view = renderer_.viewport();
@@ -985,7 +1015,7 @@ void Launcher::artworkMove(int horizontal, int vertical) {
     if (horizontal > 0 && !state.gallery && !state.search_focus) {
         if (state.boot_video && !state.railButton() && !state.assets.empty()) {
             state.gallery = true;
-            syncBootVideoPreview();
+            syncArtworkPreview();
         } else {
             state.search_focus = state.query_selected = true;
         }
@@ -1013,7 +1043,7 @@ void Launcher::artworkMove(int horizontal, int vertical) {
         else if (vertical > 0) {
             if ((state.results_mode && !state.games.empty()) || (!state.results_mode && !state.assets.empty())) {
                 state.search_focus = state.query_selected = false; state.gallery = true;
-                syncBootVideoPreview();
+                syncArtworkPreview();
             }
             else leaveArtworkSearch();
             audio_.navigate();
@@ -1041,17 +1071,17 @@ void Launcher::artworkMove(int horizontal, int vertical) {
             else if (vertical > 0) state.local_focus = true; // Below the last type: "Z dysku…".
             else navigationBoundary();
         }
-    } else if (horizontal < 0 && state.selected % layout.columns() == 0) { state.gallery = false; syncBootVideoPreview(); }
+    } else if (horizontal < 0 && state.selected % layout.columns() == 0) { state.gallery = false; syncArtworkPreview(); }
     else if (vertical < 0 && static_cast<int>(state.selected) < layout.columns()) {
         state.gallery = false; state.search_focus = true; state.query_selected = true; // Top row → the search field.
-        syncBootVideoPreview();
+        syncArtworkPreview();
     } else if (!state.assets.empty()) {
         const int next = std::clamp(static_cast<int>(state.selected) + horizontal + vertical * layout.columns(),
                                     0, static_cast<int>(state.assets.size()) - 1);
         if (next == static_cast<int>(state.selected)) navigationBoundary();
         state.selected = static_cast<size_t>(next);
-        if (state.boot_video) syncBootVideoPreview();
-        else requestArtworkThumbnails();
+        requestArtworkThumbnails();
+        syncArtworkPreview();
     }
     audio_.navigate();
     InvalidateRect(hwnd_, nullptr, FALSE);
@@ -1085,7 +1115,7 @@ void Launcher::artworkAccept() {
     }
     if (!state.gallery) {
         state.gallery = !state.assets.empty();
-        syncBootVideoPreview();
+        syncArtworkPreview();
         InvalidateRect(hwnd_, nullptr, FALSE);
         return;
     }
@@ -1148,11 +1178,11 @@ void Launcher::artworkClick(float x, float y, bool double_click) {
     state.local_focus = state.provider_focus = state.crop_focus = state.back_focus = false;
     state.page_focus = 0;
     if (!state.query.empty() && layout.clearButton().contains(x, y)) { clearArtworkQuery(); return; }
-    if (layout.searchBox().contains(x, y)) { state.search_focus = true; state.gallery = false; state.query_selected = true; syncBootVideoPreview(); InvalidateRect(hwnd_, nullptr, FALSE); return; }
+    if (layout.searchBox().contains(x, y)) { state.search_focus = true; state.gallery = false; state.query_selected = true; syncArtworkPreview(); InvalidateRect(hwnd_, nullptr, FALSE); return; }
     if (layout.searchButton().contains(x, y)) { searchArtwork(); return; }
     for (int i = 0; i < state.railCount(); ++i) if (layout.base().rail(i).contains(x, y)) {
         state.gallery = false;
-        syncBootVideoPreview();
+        syncArtworkPreview();
         if (i != state.category || state.results_mode) showArtworkCategory(i);
         InvalidateRect(hwnd_, nullptr, FALSE);
         return;
@@ -1170,8 +1200,8 @@ void Launcher::artworkClick(float x, float y, bool double_click) {
         state.selected = static_cast<size_t>(index);
         state.gallery = true;
         if (double_click) artworkAccept();
-        if (state.boot_video) syncBootVideoPreview();
-        else requestArtworkThumbnails();
+        requestArtworkThumbnails();
+        syncArtworkPreview();
         InvalidateRect(hwnd_, nullptr, FALSE);
     }
 }

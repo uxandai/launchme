@@ -24,6 +24,7 @@ void Launcher::desktopActivate(const desktop_ui::Hit& hit) {
     case Target::tool:
         if (hit.index >= 0 && hit.index < static_cast<int>(tools.size())) desktopToolPick(tools[static_cast<size_t>(hit.index)]);
         return;
+    case Target::search_scope: desktopClearScope(); return;
     case Target::search_clear:
         desktop_query_.clear(); desktop_caret_ = 0; desktopApplyQuery(); desktopSearchFocus(true);
         return;
@@ -97,7 +98,7 @@ void Launcher::desktopActivate(const desktop_ui::Hit& hit) {
         else if (hit.index == 2) {
             if (const auto folder = gameFolder(game); !folder.empty())
                 if (execute_(hwnd_, GameAction{folder.wstring(), {}, {}, ActionKind::open_client}) <= 32)
-                    showNotification(NotificationKind::error, tr(L"Nie można otworzyć folderu"), folder.wstring());
+                    showNotification(NotificationKind::error, tr(L"Nie można otworzyć folderu"), folder.wstring(), 0, {NoticeTarget::Action::temporary});
         } else if (hit.index == 3) openLaunchEditor(game);
         return;
     }
@@ -156,10 +157,10 @@ void Launcher::desktopActivate(const desktop_ui::Hit& hit) {
             showNotification(NotificationKind::launch, tr(L"Dodano do ulubionych"), gamesLabel(games.size()));
         } else if (hit.index == 2) {
             for (const auto& game : games) retryGameArtwork(game, &game == &games.front());
-        } else if (hit.index == 3) {
-            for (const auto& game : games) if (!hideableCopies(game).empty() && !hiddenInLauncher(game)) toggleHidden(game);
-            desktop_marked_.clear();
-        } else { desktop_marked_.clear(); InvalidateRect(hwnd_, nullptr, FALSE); }
+        } else if (hit.index == 3) desktopBatch(Action::hide, games);
+        else if (hit.index == 5) desktopBatch(Action::merge, games);
+        else if (hit.index == 6) desktopBatch(Action::exclude, games);
+        else { desktop_marked_.clear(); InvalidateRect(hwnd_, nullptr, FALSE); }
         return;
     }
     case Target::menu_item: case Target::submenu_item: {
@@ -364,4 +365,61 @@ void Launcher::desktopRefreshLibraries() {
     if (!gog_state_.account.empty()) gogCommand(gog::Command::sync);
     if (!epic_state_.account.empty()) epicCommand(epic::Command::sync);
     showNotification(NotificationKind::launch, tr(L"Odświeżanie biblioteki"), L"");
+}
+
+// Validate the full selection before mutating it. Rebuild the library only once per operation.
+void Launcher::desktopBatch(Action action, const std::vector<Game>& games) {
+    if (games.empty() || !library_state_readable_) { navigationBoundary(); return; }
+    const auto unavailable = [&] {
+        showNotification(NotificationKind::error, tr(L"Nie można wykonać tej akcji dla całego zaznaczenia"), {}, 0, {NoticeTarget::Action::temporary});
+    };
+    if (action == Action::merge) {
+        if (games.size() < 2 || !std::all_of(games.begin(), games.end(), [](const Game& g) {
+            return versions::linkable(g) && g.visibility == GameVisibility::public_game;
+        })) { unavailable(); return; }
+        const auto first = gameKey(games.front());
+        auto links = library_state_.merged_games;
+        for (size_t i = 1; i < games.size(); ++i)
+            links = versions::linked(std::move(links), first, gameKey(games[i]));
+        library_state_.merged_games = std::move(links);
+        desktop_marked_.clear();
+        versionsChanged();
+        for (size_t i = 0; i < cards_.size(); ++i)
+            if (const auto* group = versions_.find(cards_[i].game); group &&
+                std::any_of(group->begin(), group->end(), [&](const Game& g) { return gameKey(g) == first; })) {
+                desktopFocus(i); break;
+            }
+        showNotification(NotificationKind::launch, tr(L"Połączono gry"), gamesLabel(games.size()));
+        return;
+    }
+    std::vector<Game> copies;
+    std::unordered_set<std::string> seen;
+    for (const auto& game : games) {
+        auto list = hideableCopies(game);
+        if (action == Action::exclude) {
+            if (const auto* group = versions_.find(game); !game.version_group.empty() && group) list = *group;
+            else list = {game};
+        }
+        if (list.empty()) { unavailable(); return; }
+        for (const auto& copy : list) if (seen.insert(gameKey(copy)).second) copies.push_back(copy);
+    }
+    if (action == Action::exclude) {
+        for (const auto& copy : copies) if (!canExclude(copy)) { unavailable(); return; }
+        askExcludeGame(copies.front());
+        exclude_selection_ = std::move(copies);
+        return;
+    }
+    if (action != Action::hide) return;
+    const bool hide = !std::all_of(copies.begin(), copies.end(), [&](const Game& g) { return hiddenInLauncher(g); });
+    for (const auto& copy : copies) {
+        const auto key = hiddenKey(copy);
+        if (copy.source == GameSource::steam && copy.kind == GameKind::steam) library_state_.steam_hidden_pending[key] = hide;
+        if (hide) library_state_.hidden.insert(key);
+        else library_state_.hidden.erase(key);
+    }
+    desktop_marked_.clear();
+    library_state_dirty_ = true;
+    requestSteamSync();
+    refreshRecentGames();
+    showNotification(NotificationKind::launch, hide ? tr(L"Ukryto zaznaczone gry") : tr(L"Usunięto z ukrytych"), gamesLabel(copies.size()));
 }

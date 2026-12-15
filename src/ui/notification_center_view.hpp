@@ -21,6 +21,7 @@ struct Entry {
     std::wstring title;
     std::wstring subtitle;
     std::wstring time_text;
+    NoticeTarget target;
 };
 
 struct State {

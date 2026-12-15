@@ -273,7 +273,7 @@ void Launcher::companionOpenArchive(int index) {
     const auto started = companion_.history[static_cast<size_t>(index)];
     const auto conversation = chats::read(chats::file(userConfigDirectory(), companionLook(), started));
     if (!conversation) {
-        showNotification(NotificationKind::error, tr(L"Historia czatu"), tr(L"Nie udało się odczytać tej rozmowy."));
+        showNotification(NotificationKind::error, tr(L"Historia czatu"), tr(L"Nie udało się odczytać tej rozmowy."), 0, {NoticeTarget::Action::temporary});
         return;
     }
     companionFlush();

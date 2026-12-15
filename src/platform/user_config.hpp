@@ -83,6 +83,8 @@ struct AppSettings {
     // Platformy PC → MultiMC / Prism: a launcher the user pointed at (portable MultiMC is never
     // installed anywhere Launchme looks); empty: only the ones found on their own.
     std::filesystem::path multimc_path;
+    std::filesystem::path gacha_folder, gacha_hoyo, gacha_kuro;
+    std::vector<std::filesystem::path> gacha_pins;
     float music_volume = 0.075f;
     int music_theme = 1; // An index of music_themes.hpp (saved by its id); 1: Launchme - Horizons.
     // Settings → Dźwięk → "Folder dźwięków": its audio files can be picked by name. music_file /
@@ -224,6 +226,19 @@ struct AppSettings {
     // Default home: the focused game's playtime, last played, release date and platform centred under
     // its logo (raised a little), each under a small capitalised heading; the corner badge moves there.
     bool shelves_hero_facts = false;
+    bool mist_top = false;
+    bool mist_expand = false;
+    bool mist_text = false;
+    bool mist_compact = false;
+    bool xmb_text = false;
+    bool xmb_lower = false;
+    bool xmb_compact = false;
+    bool xmb_hide_meta = false;
+    bool psfive_text = false;
+    bool psfive_lower = false;
+    bool psfive_compact = false;
+    bool psfive_hide_meta = false;
+
     bool xmb_posters = false;        // XMB: portrait game artwork instead of square covers.
     bool xmb_landscape = false;      // XMB: landscape game tiles instead of square covers or posters.
     bool xmb_recent_icon = false;    // XMB: Ostatnio grane as one clock-icon tile with its games in a column.
@@ -245,7 +260,9 @@ struct AppSettings {
     SearchArt search_art = SearchArt::square;
     // Tryb TV: the view (library_view::View's saved number) of a console's, a collection's and a
     // publisher's or developer's library until it gets its own (Interfejs → Widoki biblioteki).
-    int default_view_console = 0, default_view_collection = 0, default_view_studio = 0, default_view_pc = 0;
+    int default_view_console = 0, default_view_collection = 0, default_view_studio = 0, default_view_pc = 0, default_view_all = 0;
+    struct GridDefault { int art = 0, columns = 0; bool operator==(const GridDefault&) const = default; };
+    std::map<std::string, GridDefault> default_grids; // pc, console, collection, studio, all
     // Metro: the pages beside the focused one stand back at 80% until they take the focus.
     bool metro_3d = false;
     // Metro / Flix: the library's category strip in the middle at the top (LB/RB, Page Up/Down change

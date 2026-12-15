@@ -254,7 +254,7 @@ void Launcher::onDrmFree(std::unique_ptr<DrmFreeMessage> message) {
             applyDrmFree(message->artwork_reset);
         }
         if (added && settings_.enabled_pc_sources.contains(sourceSlug(GameSource::drmfree)))
-            showNotification(NotificationKind::launch, tr(L"Nowe gry DRM-free"), tr(L"Dodano do biblioteki: ") + std::to_wstring(added));
+            showNotification(NotificationKind::launch, tr(L"Nowe gry DRM-free"), tr(L"Dodano do biblioteki: ") + std::to_wstring(added), 0, {NoticeTarget::Action::history});
         if (page) buildSettingsRows();
         return;
     }
@@ -537,7 +537,7 @@ bool Launcher::drmSettingsActivate(const Row& row) {
             break;
         case GameChoice::folder:
             if (execute_(hwnd_, GameAction{entry->folder.wstring(), {}, {}, ActionKind::open_client}) <= 32)
-                showNotification(NotificationKind::error, tr(L"Nie można otworzyć folderu"), entry->folder.wstring());
+                showNotification(NotificationKind::error, tr(L"Nie można otworzyć folderu"), entry->folder.wstring(), 0, {NoticeTarget::Action::temporary});
             buildSettingsRows();
             return true;
         }

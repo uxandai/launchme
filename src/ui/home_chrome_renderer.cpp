@@ -76,6 +76,7 @@ void Renderer::drawEmptyLibrary() {
 
 void Renderer::drawFooter() {
     if (context_->screen != ScreenMode::shelves || context_->xmb || context_->flix || context_->metro || context_->psfive || context_->snitch || context_->glassy) return;
+    if (context_->mist_top && cards_ && selected_ < cards_->size() && isGame((*cards_)[selected_].game)) return;
     const float y = viewport_.height - 65;
     if (context_->category_rail) {
         if (cards_ && selected_ < cards_->size()) {
@@ -238,7 +239,7 @@ void Renderer::drawCategoryRail() {
     std::optional<D2D1_RECT_F> active_pill;
     if (context_->category_rail_focus && context_->active_category < context_->categories->size()) {
         const auto& active_name = (*context_->categories)[context_->active_category];
-        const float width = std::min(layout.right() - layout.left + 24, textAdvance(active_name, category_active_font_.Get()) + 40);
+        const float width = std::min(layout.right() - layout.left + 40, textAdvance(active_name, category_active_font_.Get()) + 44);
         const float center = layout.rowTop(context_->active_category) + category_rail::Layout::row_height * 0.5f;
         const float half = category_rail::Layout::row_height * 0.5f - 4;
         float top = center - half, bottom = center + half;
@@ -308,7 +309,7 @@ void Renderer::drawCategoryMenu() {
     for (size_t i = 0; i < context_->categories->size(); ++i) {
         const float y = top + i * category_menu::row_height - context_->category_scroll;
         if (y > height || y + category_menu::row_height < 40) continue;
-        text((*context_->categories)[i], x + 27, y + 17, width - 57, 42,
+        text((*context_->categories)[i], x + 42, y + 17, width - 82, 42,
              sidebar_font_.Get(), color(i == static_cast<size_t>(context_->category_cursor) ? 0.97f : 0.75f,
                                       i == static_cast<size_t>(context_->category_cursor) ? 0.97f : 0.75f,
                                       i == static_cast<size_t>(context_->category_cursor) ? 0.97f : 0.75f));

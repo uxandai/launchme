@@ -109,7 +109,7 @@ void Launcher::onStoreImport(std::unique_ptr<StoreImportMessage> message) {
         if (!message->save_failed) state.snapshot.reset();
         else showNotification(NotificationKind::error, name, tr(L"Nie udało się usunąć zapisanej biblioteki."));
     } else if (message->invalid) {
-        showNotification(NotificationKind::error, name, tr(L"To nie jest lista gier Battle.net. Skopiuj całą stronę po zalogowaniu."));
+        showNotification(NotificationKind::error, name, tr(L"To nie jest lista gier Battle.net. Skopiuj całą stronę po zalogowaniu."), 0, {NoticeTarget::Action::temporary});
     } else if (message->failure != ea::Failure::none) {
         showNotification(NotificationKind::error, name, ea::failureText(message->failure));
     } else if (message->save_failed) {

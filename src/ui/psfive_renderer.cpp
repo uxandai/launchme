@@ -196,7 +196,7 @@ void Renderer::drawPsfiveLabel(const GameCard& card, const GameCard& placed) {
     // Where the next tile starts; at the corner, a little after the cover.
     float x = placed.x + placed.size + std::lerp(psfive_layout::focus_gap * context_->psfive_scale, 20.0f, hub);
     // The badge leaves as the cover heads for the corner; the name slides into its place.
-    if (const float badge = psfive_layout::hubBadge(context_->psfive_corner); isGame(game) && badge > 0) {
+    if (const float badge = psfive_layout::hubBadge(context_->psfive_corner); isGame(game) && !context_->hide_meta && badge > 0) {
         const auto platform = activePlatformName(game);
         if (!platform.empty()) {
             const float w = drawPsfiveBadge(platform, x, center, alpha * badge, badge > 0.01f);
@@ -356,14 +356,14 @@ void Renderer::drawPsfiveLogo(float lift) {
     const float width = viewport_.width, bottom = psfive_layout::logoBottom(viewport_.height, lift, context_->psfive_raise, context_->psfive_summary_shown);
     const float left = psfive_layout::anchorX(context_->psfive_scale);
     const float fade = smoothFade(detail_) * (1.0f - smoothFade(context_->quick_progress));
-    if (auto box = cornerLogoRect(std::min(psfive_layout::logo_width, width * 0.4f), psfive_layout::logo_height, left, bottom)) {
+    if (auto box = cornerLogoRect(std::min(psfive_layout::logo_width, width * 0.4f), psfive_layout::logo_height, left, bottom); !context_->title_text && box) {
         const float w = box->right - box->left;
         const float shift = (1.0f - fade) * 8.0f;
         drawCornerLogo(D2D1::RectF(left, box->top + shift, left + w, box->bottom + shift)); // Left-aligned instead of right.
         return;
     }
     const auto& logo = logos_[selected_];
-    if (logo.bitmap || logo.decoding || context_->logo_pending) return; // Wait for the lookup and the decode.
+    if (!context_->title_text && (logo.bitmap || logo.decoding || context_->logo_pending)) return; // Wait for the lookup and the decode.
     if (fade < 0.01f) return;
     text((*cards_)[selected_].game.name, left, bottom - 76 + (1.0f - fade) * 10.0f, std::min(width * 0.5f, width - left - 64), 76,
          hero_font_.Get(), gray(0.97f, fade));

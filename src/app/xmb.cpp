@@ -335,7 +335,8 @@ void Launcher::xmbTarget(size_t index, float& x, float& y, float& size, float& a
             if (index > xmb_column_) for (size_t i = xmb_column_; i < index; ++i) x += topWidth(i) + gap * scale;
             else for (size_t i = index; i < xmb_column_; ++i) x -= topWidth(i) + gap * scale;
         } else x = tileLeft(offset, scale);
-        y = tileTop(size);
+        if (settings_.xmb_compact) x -= offset * 10.0f * scale;
+        y = tileTop(size) + (settings_.xmb_lower ? 42.0f : 0);
         delay = std::min(std::abs(offset), 8) * 0.045f;
         return;
     }
@@ -344,7 +345,7 @@ void Launcher::xmbTarget(size_t index, float& x, float& y, float& size, float& a
     const float width = columnItemWidth(focused, card_art, scale);
     size = columnItemHeight(focused, card_art, scale);
     x = itemLeft(width, scale);
-    y = itemTop(row, xmb_row_, column_art, scale);
+    y = itemTop(row, xmb_row_, column_art, scale) + (settings_.xmb_lower ? 42.0f : 0);
     delay = 0.12f + std::min(row, 8) * 0.04f;
 }
 

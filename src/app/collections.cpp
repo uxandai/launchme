@@ -61,7 +61,7 @@ std::vector<Game> Launcher::hideableCopies(const Game& game) const {
     if (!game.version_group.empty()) if (const auto* group = versions_.find(game)) copies = *group;
     if (copies.empty()) copies = {game};
     for (const auto& copy : copies) {
-        if (!isGame(copy) || copy.kind == GameKind::catalog || copy.kind == GameKind::nonsteam || gameKey(copy).empty() ||
+        if (!isGame(copy) || copy.kind == GameKind::catalog || gameKey(copy).empty() ||
             (copy.source == GameSource::steam && excluded_ids_.contains(copy.app_id) && !hiddenInSteam(copy)) ||
             (copy.visibility != GameVisibility::public_game && !locallyHidden(copy) && !hiddenInSteam(copy) && !hiddenByFlag(copy))) return {};
     }
@@ -85,7 +85,7 @@ void Launcher::toggleHidden(const Game& original) {
     if (copies.empty()) return;
     const bool hide = !hiddenInLauncher(game);
     for (const auto& copy : copies) {
-        if (copy.source == GameSource::steam) library_state_.steam_hidden_pending[hiddenKey(copy)] = hide;
+        if (copy.source == GameSource::steam && copy.kind == GameKind::steam) library_state_.steam_hidden_pending[hiddenKey(copy)] = hide;
         if (hide) library_state_.hidden.insert(hiddenKey(copy));
         else library_state_.hidden.erase(hiddenKey(copy));
     }
@@ -127,7 +127,7 @@ void Launcher::toggleSteamPrivate(const Game& original) {
         else showNotification(NotificationKind::launch, tr(L"Usunięto z prywatnych w Steam"), game.name);
     } else {
         showNotification(NotificationKind::launch, tr(L"Zapisano w kolejce dla Steam"),
-                         tr(L"Wymaga aktywnego mostka Steam (Ustawienia → Platformy → Steam)."));
+                         tr(L"Wymaga aktywnego mostka Steam (Ustawienia → Platformy → Steam)."), 0, {NoticeTarget::Action::history});
     }
     if (screen_ == ScreenMode::details && make_private && !private_shelf_) {
         back();
@@ -146,7 +146,10 @@ void Launcher::toggleSteamPrivate(const Game& original) {
 }
 bool Launcher::canExclude(const Game& game) const {
     if (!isGame(game) || game.kind == GameKind::catalog || gameKey(game).empty()) return false;
-    return !(game.source == GameSource::custom && !game.source_id.empty()); // Added by hand: Usuń z biblioteki.
+    // A PlayStation disc serial is not a custom entry id. Only hand-added games use Remove.
+    if (game.source == GameSource::custom && !game.source_id.empty())
+        return game.kind == GameKind::nonsteam && !canRemoveFromLibrary(game);
+    return true;
 }
 bool Launcher::excludedGame(const Game& game) const {
     return !library_state_.excluded_games.empty() && canExclude(game) && library_state_.excluded_games.contains(gameKey(game));
@@ -154,6 +157,7 @@ bool Launcher::excludedGame(const Game& game) const {
 void Launcher::askExcludeGame(const Game& game) {
     if (!canExclude(game)) return;
     dismissMenu();
+    exclude_selection_.clear();
     exclude_game_ = game;
     prompt_kind_ = PromptKind::exclude;
     exit_prompt_ = 2; // Anuluj: the safe default.
@@ -161,31 +165,35 @@ void Launcher::askExcludeGame(const Game& game) {
     InvalidateRect(hwnd_, nullptr, FALSE);
 }
 void Launcher::excludeGame(const Game& original) {
-    const Game game = original;
-    if (!canExclude(game)) return;
+    excludeGames({original});
+}
+void Launcher::excludeGames(const std::vector<Game>& games) {
+    if (games.empty() || !std::all_of(games.begin(), games.end(), [&](const Game& g) { return canExclude(g); })) return;
     if (!library_state_readable_) { showNotification(NotificationKind::error, tr(L"Nie można odczytać historii biblioteki"), L""); return; }
-    const auto key = gameKey(game);
-    library_state_.excluded_games[key] = game.name.substr(0, 200);
-    library_state_.hidden.erase(key);
-    // Drop an active (non-frozen) background session immediately so excluding a running desktop/idle app
-    // unblocks updates, Steam restarts and music without restarting Launchme.
-    if (const auto active = game_sessions_.find(key); active != game_sessions_.end() && !active->second.frozen()) {
-        game_sessions_.erase(active);
-        launched_here_.erase(key);
-        {
-            std::lock_guard lock(game_activity_jobs_->mutex);
-            game_activity_jobs_->active.erase(key);
-            game_activity_jobs_->generation.fetch_add(1);
-            game_activity_jobs_->wake.notify_one();
+    for (const auto& game : games) {
+        const auto key = gameKey(game);
+        library_state_.excluded_games[key] = game.name.substr(0, 200);
+        library_state_.hidden.erase(hiddenKey(game));
+        // Drop an active (non-frozen) background session immediately so excluding a running desktop/idle app
+        // unblocks updates, Steam restarts and music without restarting Launchme.
+        if (const auto active = game_sessions_.find(key); active != game_sessions_.end() && !active->second.frozen()) {
+            game_sessions_.erase(active);
+            launched_here_.erase(key);
+            {
+                std::lock_guard lock(game_activity_jobs_->mutex);
+                game_activity_jobs_->active.erase(key);
+                game_activity_jobs_->generation.fetch_add(1);
+                game_activity_jobs_->wake.notify_one();
+            }
+            const bool playing = std::any_of(game_sessions_.begin(), game_sessions_.end(),
+                                             [](const auto& entry) { return entry.second.running() && !entry.second.frozen(); });
+            if (playing != sleep_inhibited_) {
+                sleep_inhibited_ = playing;
+                SetThreadExecutionState(playing ? ES_CONTINUOUS | ES_SYSTEM_REQUIRED | ES_DISPLAY_REQUIRED : ES_CONTINUOUS);
+            }
+            const bool another_play = pending_launch_ && primaryGameAction(pending_game_).kind == ActionKind::play;
+            if (!anyActiveSession() && !another_play) { audio_.resumeMusic(); leaveTray(); }
         }
-        const bool playing = std::any_of(game_sessions_.begin(), game_sessions_.end(),
-                                         [](const auto& entry) { return entry.second.running() && !entry.second.frozen(); });
-        if (playing != sleep_inhibited_) {
-            sleep_inhibited_ = playing;
-            SetThreadExecutionState(playing ? ES_CONTINUOUS | ES_SYSTEM_REQUIRED | ES_DISPLAY_REQUIRED : ES_CONTINUOUS);
-        }
-        const bool another_play = pending_launch_ && primaryGameAction(pending_game_).kind == ActionKind::play;
-        if (!anyActiveSession() && !another_play) { audio_.resumeMusic(); leaveTray(); }
     }
     library_state_dirty_ = true;
     saveLibraryPreferences();
@@ -194,7 +202,7 @@ void Launcher::excludeGame(const Game& original) {
     refreshRecentGames();
     updateRunningCandidates();
     audio_.context();
-    showNotification(NotificationKind::launch, tr(L"Gra wykluczona"), tr(L"Przywrócisz ją w Biblioteka → Co pokazywać → Wykluczone gry."));
+    showNotification(NotificationKind::launch, games.size() > 1 ? tr(L"Wykluczono gry") : tr(L"Gra wykluczona"), tr(L"Przywrócisz ją w Biblioteka → Co pokazywać → Wykluczone gry."));
 }
 void Launcher::restoreExcludedGame(const std::string& key) {
     if (!library_state_.excluded_games.erase(key)) return;

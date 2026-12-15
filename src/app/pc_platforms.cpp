@@ -36,7 +36,8 @@ PcLibraryMessage readPcLibrary(const PcLibraryRequest& request, const std::funct
         if (*snapshot) imported.insert(imported.end(), (*snapshot)->games.begin(), (*snapshot)->games.end());
     const auto scan = [&] { return scanPcLibraries(root / L"libraries", request.gog_owned, request.gog_account,
         request.previous_battlenet, request.epic_owned, request.epic_account, epic::installedGames(root), imported, request.multimc,
-        amazon::readProfile(root).games, xbox_account::readProfile(root).games); };
+        amazon::readProfile(root).games, xbox_account::readProfile(root).games,
+        {request.gacha_folder, request.gacha_hoyo, request.gacha_kuro, request.gacha_pins, {}, true}); };
     if (cancel()) return message;
     message.library = scan();
     // Owned Ubisoft products are listed by title only; new titles come from the public catalogue.
@@ -46,14 +47,22 @@ PcLibraryMessage readPcLibrary(const PcLibraryRequest& request, const std::funct
 }
 }
 
+std::vector<Game> Launcher::pcSourceGames(GameSource source) const {
+    std::vector<Game> games;
+    for (const auto& game : public_library_) if (effectivePcSource(game) == source) games.push_back(game);
+    if (!versions_.by_game.empty()) games = versions_.collapse(games, library_state_.preferred_versions, library_state_.first_seen);
+    if (source == GameSource::gacha && settings_.enabled_pc_sources.contains("gacha"))
+        for (const auto& game : gacha_catalog_)
+            if (!excludedGame(game) && !locallyHidden(game)) games.push_back(game);
+    return games;
+}
+
 void Launcher::openPcLibrary(GameSource source) {
     rememberPlace(); library_controls_ = {};
     source = platformSource(source); // Gry dodane ręcznie: DRM-free's library.
     pc_source_ = source; library_console_.clear();
     library_category_.clear(); category_library_.clear();
-    pc_library_.clear();
-    for (const auto& game : public_library_)
-        if (effectivePcSource(game) == source) pc_library_.push_back(game);
+    pc_library_ = pcSourceGames(source);
     screen_ = ScreenMode::library;
     grid_scroll_ = 0;
     closeQuick();
@@ -78,6 +87,10 @@ void Launcher::refreshPcLibraries() {
     const auto alive = alive_;
     const auto window = hwnd_;
     PcLibraryRequest request{gog_state_.games, epic_state_.games, {}, gog_state_.account, epic_state_.account, {}};
+    request.gacha_folder = settings_.gacha_folder;
+    request.gacha_hoyo = settings_.gacha_hoyo;
+    request.gacha_kuro = settings_.gacha_kuro;
+    request.gacha_pins = settings_.gacha_pins;
     if (!settings_.multimc_path.empty()) request.multimc.push_back(settings_.multimc_path);
     for (const auto* list : {&store_library_, &store_private_library_}) for (const auto& game : *list)
         if (game.source == GameSource::battlenet && !game.manifest_path.empty()) request.previous_battlenet.push_back(game);
@@ -188,8 +201,8 @@ void Launcher::onStoreChange(std::unique_ptr<StoreChangeMessage> message) {
     if (!message->uninstalled.empty()) {
         if (message->failed) showNotification(NotificationKind::error, tr(L"Nie udało się odinstalować gry"), message->uninstalled);
         else if (message->prefix_asked && !message->prefix_deleted)
-            showNotification(NotificationKind::error, tr(L"Gra odinstalowana, ale nie udało się usunąć prefiksu"), message->uninstalled);
-        else showNotification(NotificationKind::launch, message->prefix_asked ? tr(L"Gra i jej prefiks usunięte") : tr(L"Gra odinstalowana"), message->uninstalled);
+            showNotification(NotificationKind::error, tr(L"Gra odinstalowana, ale nie udało się usunąć prefiksu"), message->uninstalled, 0, {NoticeTarget::Action::history});
+        else showNotification(NotificationKind::launch, message->prefix_asked ? tr(L"Gra i jej prefiks usunięte") : tr(L"Gra odinstalowana"), message->uninstalled, 0, {NoticeTarget::Action::history});
     }
     refreshPcLibraries(); // Coalesced with a scan already running.
 }
@@ -201,7 +214,7 @@ bool Launcher::askUninstallPrefix(const Game&, const GameAction&) { return false
 bool Launcher::canUninstall(const Game& game) const {
     if (!isGame(game) || !game.installed || game.installation.active() || game.kind == GameKind::catalog || game.kind == GameKind::nonsteam) return false;
     if (game.source == GameSource::steam) return game.kind == GameKind::steam && game.app_id;
-    if (localFileGame(game.source) || game.source == GameSource::multimc) return false; // Removing an entry from the list is not uninstalling.
+    if (localFileGame(game.source) || game.source == GameSource::multimc || game.source == GameSource::gacha) return false; // Removing an entry from the list is not uninstalling.
     return game.epic_managed || game.source == GameSource::gog || game.source == GameSource::xbox || game.install_directory.is_absolute();
 }
 
@@ -312,6 +325,16 @@ void Launcher::onPcLibrary(std::unique_ptr<PcLibraryMessage> message) {
     const auto category_id = categories_.empty() ? std::string{} : categories_[category_].id;
     std::map<std::string, Game> previous;
     for (const auto* list : {&store_library_, &store_private_library_}) for (const auto& game : *list) previous.emplace(gameKey(game), game);
+    std::vector<Game> catalog;
+    std::erase_if(message->library.visible, [&](const Game& game) {
+        if (game.source != GameSource::gacha || game.installed) return false;
+        catalog.push_back(game);
+        return true;
+    });
+    if (catalog.size() != gacha_catalog_.size() || !std::equal(catalog.begin(), catalog.end(), gacha_catalog_.begin(),
+        [](const Game& a, const Game& b) { return a.source_id == b.source_id && a.install_action.target == b.install_action.target; }))
+        structure = true;
+    gacha_catalog_ = std::move(catalog);
     store_library_ = std::move(message->library.visible);
     store_private_library_ = std::move(message->library.private_games);
     pc_clients_ = std::move(message->library.clients);

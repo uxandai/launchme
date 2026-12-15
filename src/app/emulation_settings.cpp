@@ -478,7 +478,7 @@ bool Launcher::emulationSettingsActivate(const Row& row) {
         if (!entry || !entry->found() || entry->via == emulators::Via::flatpak) { navigationBoundary(); return true; }
         const auto folder = (entry->target.empty() ? entry->program : entry->target).parent_path();
         if (execute_(hwnd_, GameAction{folder.wstring(), {}, {}, ActionKind::open_client}) <= 32)
-            showNotification(NotificationKind::error, tr(L"Nie można otworzyć folderu"), folder.wstring());
+            showNotification(NotificationKind::error, tr(L"Nie można otworzyć folderu"), folder.wstring(), 0, {NoticeTarget::Action::temporary});
         return true;
     }
     if (row.id == Id::emulation_program_reset) {

@@ -27,7 +27,7 @@ std::string_view viewKind(std::string_view scope) {
         scope.remove_prefix(9);
         return std::find(std::begin(built_in), std::end(built_in), scope) != std::end(built_in) ? std::string_view{} : std::string_view("collection");
     }
-    if (scope == "all" || scope.starts_with("all:")) return {};
+    if (scope == "all" || scope.starts_with("all:")) return "all";
     return "pc";
 }
 }
@@ -185,7 +185,7 @@ void Launcher::switchLibraryTab(int amount) {
         // Another store or console: its own library, in the same view.
         if (pc_source_) {
             for (const auto source : {GameSource::steam, GameSource::gog, GameSource::epic, GameSource::ea, GameSource::ubisoft, GameSource::battlenet,
-                                      GameSource::amazon, GameSource::itch, GameSource::xbox, GameSource::multimc, GameSource::drmfree, GameSource::custom})
+                                      GameSource::amazon, GameSource::itch, GameSource::xbox, GameSource::multimc, GameSource::gacha, GameSource::drmfree, GameSource::custom})
                 if (sourceSlug(source) == tab.id) { openPcLibrary(source); break; }
         } else openPlatform(text_encoding::wide(tab.id));
         auto options = libraryOptions();
@@ -394,7 +394,15 @@ void Launcher::focusCard(size_t index, bool reveal) {
     // on the shelves or in the library, Scena included) keeps its settled background, logo and title.
     const bool same_focus = (screen_ == ScreenMode::shelves || screen_ == ScreenMode::library) && std::min(index, cards_.size() - 1) == selected_;
     if (!same_focus) psfive_action_ = psfive_top_ = psfive_details_ = -1; // PSfive: another tile takes the focus back from the buttons and the top bar.
+    const size_t previous = selected_;
     selected_ = std::min(index, cards_.size() - 1);
+    if (!same_focus && mistTop() && settings_.mist_expand) {
+        if (previous < cards_.size() && isGame(cards_[previous].game)) {
+            renderer_.setPoster(previous, {});
+            bindLibraryPoster(previous, true);
+        }
+        if (isGame(cards_[selected_].game)) bindLibraryPoster(selected_, true);
+    }
     if (screen_ == ScreenMode::shelves) {
         categories_[category_].selected = selected_;
     } else if (gridScreen(screen_) && reveal) {
@@ -480,13 +488,17 @@ library_view::Options Launcher::libraryOptions() const {
     if (studioBoard()) return {}; // The board of logos: square tiles, its own order.
     const auto found = library_state_.options.find(libraryScope());
     if (found != library_state_.options.end()) return found->second;
-    library_view::Options options; options.view = defaultLibraryView(); // Not chosen for it yet: its kind's view.
+    library_view::Options options; options.view = defaultLibraryView();
+    if (const auto it = settings_.default_grids.find(std::string(viewKind(libraryScope()))); it != settings_.default_grids.end()) {
+        library_view::setGridArt(options, it->second.art);
+        options.grid_columns = it->second.columns;
+    }
     return options;
 }
 library_view::View Launcher::defaultLibraryView() const {
     const auto kind = viewKind(libraryScope());
     const int saved = kind == "console" ? settings_.default_view_console : kind == "collection" ? settings_.default_view_collection :
-                      kind == "studio" ? settings_.default_view_studio : kind == "pc" ? settings_.default_view_pc : 0;
+                      kind == "studio" ? settings_.default_view_studio : kind == "pc" ? settings_.default_view_pc : kind == "all" ? settings_.default_view_all : 0;
     return library_view::viewFromPersisted(std::clamp(saved, 0, library_view::persisted_view_count - 1));
 }
 int Launcher::libraryViewOverrides(std::string_view kind) const {
@@ -640,7 +652,7 @@ void Launcher::restorePlace() {
     const bool category_library = saved.source == "category"; // A shelf category's own library.
     if (!saved.source.empty() && !category_library) {
         for (const auto candidate : {GameSource::steam, GameSource::gog, GameSource::battlenet, GameSource::ea, GameSource::ubisoft, GameSource::epic, GameSource::amazon, GameSource::itch,
-                                     GameSource::xbox, GameSource::multimc, GameSource::drmfree, GameSource::custom})
+                                     GameSource::xbox, GameSource::multimc, GameSource::gacha, GameSource::drmfree, GameSource::custom})
             if (saved.source == sourceSlug(candidate)) source = candidate;
         // User-added and DRM-free games are loaded before the first shelves; stores wait for their scan.
         // Gry dodane ręcznie (an older bookmark) is DRM-free's library now.

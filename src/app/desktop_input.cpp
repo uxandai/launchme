@@ -55,7 +55,11 @@ desktop_ui::Hit Launcher::desktopHit(float x, float y) const {
         for (int i = 0; i < static_cast<int>(tools.size()); ++i) if (L.tool(i).contains(x, y)) return {Target::tool, i};
         if (L.sidebarToggle().contains(x, y)) return {Target::sidebar_toggle, 0};
         if (!desktop_query_.empty() && L.searchClear().contains(x, y)) return {Target::search_clear, 0};
-        if (L.search().contains(x, y)) return {Target::search, 0};
+        if (L.search().contains(x, y)) {
+            const auto scope = desktopSearchScope();
+            if (!scope.empty() && L.searchScope(scope.size()).contains(x, y)) return {Target::search_scope, 0};
+            return {Target::search, 0};
+        }
         return {Target::caption, 0};
     }
     if (settings_.companion && renderer_.companionBubble().contains(x, y)) return {Target::companion_bubble, 0};
@@ -208,7 +212,7 @@ void Launcher::desktopClick(float mouse_x, float mouse_y, bool double_click) {
     }
     case Target::search:
         desktopSearchFocus(true);
-        desktopTextPress(desktopLayout().search().left + 36, x, desktopScale(), double_click, false); // Caret where it falls; drag selects.
+        desktopTextPress(desktopLayout().searchTextLeft(desktopSearchScope().size()), x, desktopScale(), double_click, false); // Caret where it falls; drag selects.
         return;
     case Target::scrollbar: {
         const auto L = desktopLayout();
@@ -540,6 +544,7 @@ std::wstring Launcher::desktopTooltip(const desktop_ui::Hit& hit) const {
         case Tool::update: return std::get<0>(updateRow()) + L" · " + std::get<2>(updateRow());
         }
         return {};
+    case Target::search_scope: return tr(L"Szukaj we wszystkich grach");
     case Target::search_clear: return tr(L"Wyczyść");
     case Target::sidebar_add: return tr(L"Nowa kolekcja");
     case Target::library_add: return tr(L"Dodaj grę z dysku");
@@ -593,6 +598,7 @@ desktop_ui::Rect Launcher::desktopTooltipAnchor(const desktop_ui::Hit& hit) cons
         return hit.index >= 0 && hit.index < static_cast<int>(rows.size()) ? L.sidebarRow(rows[static_cast<size_t>(hit.index)], desktop_sidebar_scroll_) : Rect{};
     }
     case Target::tool: return L.tool(hit.index);
+    case Target::search_scope: return L.searchScope(desktopSearchScope().size());
     case Target::search_clear: return L.searchClear();
     case Target::sidebar_add: {
         const auto rows = desktopRows();

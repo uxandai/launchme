@@ -276,7 +276,9 @@ struct CropMessage {
 struct PcLibraryRequest {
     std::vector<Game> gog_owned, epic_owned, previous_battlenet;
     std::string gog_account, epic_account;
-    std::vector<std::filesystem::path> multimc; // Launchers the user pointed at (Ustawienia → MultiMC / Prism).
+    std::vector<std::filesystem::path> multimc;
+    std::filesystem::path gacha_folder, gacha_hoyo, gacha_kuro;
+    std::vector<std::filesystem::path> gacha_pins;
 };
 struct PcLibraryMessage {
     uint32_t generation = 0;

@@ -83,14 +83,19 @@ int main() {
     const auto until = std::chrono::steady_clock::now() + std::chrono::seconds(3);
     std::vector<uint8_t> frame;
     uint32_t width = 0, height = 0;
-    while (seen.size() < 3 && std::chrono::steady_clock::now() < until && !player.failed()) {
+    std::vector<uint8_t> first_frame;
+    unsigned wraps = 0;
+    while (wraps < 2 && std::chrono::steady_clock::now() < until && !player.failed()) {
         if (player.frame(frame, width, height)) {
             if (!check(width == 4 && height == 6 && frame.size() == 4 * 6 * 4, "frames at the asked size, aspect kept")) return 18;
+            if (first_frame.empty()) first_frame = frame;
+            if (frame == first_frame && seen.size() == 3) ++wraps;
             seen.insert(frame);
         }
         std::this_thread::sleep_for(std::chrono::milliseconds(10));
     }
     if (!check(seen.size() == 3, "the player shows every frame in turn")) return 19;
+    if (!check(wraps == 2, "the first frame returns after two full WebP loops")) return 37;
     player.stop();
     if (!check(!player.active() && !player.frame(frame, width, height), "stopped")) return 20;
     if (!check(!player.open(root / L"missing.webp", 4, 4), "a missing file does not open")) return 21;

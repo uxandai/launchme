@@ -148,5 +148,5 @@ void Launcher::epicInstallAccept() {
 void Launcher::startEpicGame(const Game& game) {
     if (!epic_service_ || epic_state_.account.empty()) { showNotification(NotificationKind::error, L"Epic Games", tr(L"Połącz konto Epic w Ustawieniach → Biblioteka.")); return; }
     if (epic_launch_pending_ || !epic_service_->launch(game)) { showNotification(NotificationKind::error, L"Epic Games", tr(L"Najpierw dokończ lub anuluj bieżące pobieranie.")); return; }
-    epic_launch_pending_ = true; dismissMenu(); showNotification(NotificationKind::launch, game.name, tr(L"Przygotowanie uruchomienia…"));
+    epic_launch_pending_ = true; dismissMenu();
 }

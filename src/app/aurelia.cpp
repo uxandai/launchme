@@ -359,9 +359,9 @@ void Launcher::aureliaVersionNotice() {
     const std::wstring pinned(aurelia::pinned_version);
     if (support == aurelia::Support::outdated)
         showNotification(NotificationKind::error, tr(L"Wymagana aktualizacja Aurelii do ") + pinned,
-                         tr(L"Masz ") + aurelia_version_ + L". " + tr(L"Zaktualizuj w Zarządzaj Aurelią."));
+                         tr(L"Masz ") + aurelia_version_ + L". " + tr(L"Zaktualizuj w Zarządzaj Aurelią."), 0, {NoticeTarget::Action::history});
     else if (support == aurelia::Support::older)
-        showNotification(NotificationKind::download, tr(L"Dostępna aktualizacja: Aurelia ") + pinned, tr(L"Zaktualizuj w Zarządzaj Aurelią."));
+        showNotification(NotificationKind::download, tr(L"Dostępna aktualizacja: Aurelia ") + pinned, tr(L"Zaktualizuj w Zarządzaj Aurelią."), 0, {NoticeTarget::Action::history});
 }
 
 void Launcher::aureliaPoll(uint64_t now) {
@@ -537,7 +537,7 @@ void Launcher::aureliaOperation(aurelia::Request request, const Game& game) {
         openAurelia(); return;
     }
     if (aurelia_operations_.contains(request.app) || aurelia_operations_.contains(game.app_id) || (request.command != C::install_resume && aurelia_downloads_.contains(request.app))) {
-        showNotification(NotificationKind::error, L"Aurelia", tr(L"Operacja dla tej gry już trwa")); return;
+        showNotification(NotificationKind::error, L"Aurelia", tr(L"Operacja dla tej gry już trwa"), 0, {NoticeTarget::Action::temporary}); return;
     }
     aurelia_operations_.insert(request.app); aurelia_operations_.insert(game.app_id);
     const bool transfer = request.command == C::install || request.command == C::install_resume || request.command == C::update || request.command == C::verify || request.command == C::downgrade || request.command == C::move;
@@ -559,7 +559,7 @@ void Launcher::aureliaOperation(aurelia::Request request, const Game& game) {
         }
         if (reply.ok && transfer) app.downloadFinished(game.name, &game);
         else if (!reply.ok && !reply.cancelled && aurelia::text(reply.data, "type") != "cancelled") app.showNotification(NotificationKind::error, L"Aurelia · " + game.name, reply.error);
-        if (aurelia::flag(reply.data, "steam_restart_required")) app.showNotification(NotificationKind::launch, L"Aurelia", tr(L"Uruchom ponownie klienta Steam, aby zobaczył zmianę DLC."));
+        if (aurelia::flag(reply.data, "steam_restart_required")) app.showNotification(NotificationKind::launch, L"Aurelia", tr(L"Uruchom ponownie klienta Steam, aby zobaczył zmianę DLC."), 0, {NoticeTarget::Action::history});
         if (reply.ok && request.command == C::move) {
             if (const auto* warnings = reply.data.get("warnings"); warnings && warnings->type == json::Value::Type::array) {
                 for (const auto& item : warnings->elements) {
@@ -614,11 +614,11 @@ void Launcher::aureliaLaunch(const Game& game) {
     // Older than this Launchme supports: not through it; its update is one row away in the panel.
     if (aurelia::support(aurelia_version_) == aurelia::Support::outdated) {
         showNotification(NotificationKind::error, tr(L"Wymagana aktualizacja Aurelii do ") + std::wstring(aurelia::pinned_version),
-                         tr(L"Masz ") + aurelia_version_ + L". " + tr(L"Zaktualizuj w Zarządzaj Aurelią."));
+                         tr(L"Masz ") + aurelia_version_ + L". " + tr(L"Zaktualizuj w Zarządzaj Aurelią."), 0, {NoticeTarget::Action::history});
         openAurelia(&game);
         return;
     }
-    if (aurelia_operations_.contains(game.app_id)) { showNotification(NotificationKind::error, L"Aurelia", tr(L"Operacja dla tej gry już trwa")); return; }
+    if (aurelia_operations_.contains(game.app_id)) { showNotification(NotificationKind::error, L"Aurelia", tr(L"Operacja dla tej gry już trwa"), 0, {NoticeTarget::Action::temporary}); return; }
     if (!game.installed) { openAurelia(&game); aurelia_library_action_ = A::install; aureliaPage(P::libraries); return; }
     if (aurelia_downloads_.contains(game.app_id)) { openAurelia(&game); return; }
     aurelia_playing_.insert(game.app_id);
@@ -669,7 +669,6 @@ void Launcher::aureliaLaunch(const Game& game) {
         if (!app.anyActiveSession()) app.audio_.resumeMusic();
         app.aureliaRescan();
         if (to_steam) {
-            app.showNotification(NotificationKind::launch, game.name, tr(L"Uruchamianie przez klienta Steam"));
             app.launchGame(game, true);
         }
     }, [game, auto_cloud = request.auto_cloud](Launcher& app, json::Value event) {

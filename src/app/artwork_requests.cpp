@@ -82,7 +82,9 @@ void Launcher::onCover(std::unique_ptr<CoverMessage> cover) {
         if (cover->kind == CoverMessage::Kind::landscape) desktopRecentArtArrived(cover->key, cover->kind, asset.landscape); // Kontynuuj grę.
         if (shelfPosters() && cover->kind == CoverMessage::Kind::poster)
             for (size_t i = 0; i < cards_.size(); ++i) if (gameKey(cards_[i].game) == cover->key) bindLibraryPoster(i, true);
-        if (cover->kind == CoverMessage::Kind::landscape && shelfWideCard(0) && gameKey(cards_[0].game) == cover->key) bindLibraryLandscape(0, true);
+        const size_t wide = mistTop() ? selected_ : 0;
+        if ((cover->kind == CoverMessage::Kind::landscape || (mistTop() && cover->kind == CoverMessage::Kind::hero)) &&
+            shelfWideCard(wide) && gameKey(cards_[wide].game) == cover->key) bindLibraryLandscape(wide, true);
         if (xmbActive() && ((settings_.xmb_posters && cover->kind == CoverMessage::Kind::poster) ||
                             (settings_.xmb_landscape && cover->kind == CoverMessage::Kind::landscape)))
             for (size_t i = 0; i < cards_.size(); ++i) if (gameKey(cards_[i].game) == cover->key) bindXmbArt(i, true);
@@ -254,7 +256,7 @@ void Launcher::prefetchPosters() {
     const bool metro = settings_.home_layout == AppSettings::HomeLayout::metro;
     const bool xmb = settings_.home_layout == AppSettings::HomeLayout::xmb && settings_.xmb_posters;
     const bool xmb_wide = settings_.home_layout == AppSettings::HomeLayout::xmb && settings_.xmb_landscape;
-    const bool shelves = settings_.home_layout == AppSettings::HomeLayout::shelves && settings_.shelves_posters;
+    const bool shelves = settings_.home_layout == AppSettings::HomeLayout::shelves && (settings_.shelves_posters || settings_.mist_top);
     const bool glassy = settings_.home_layout == AppSettings::HomeLayout::glassy;
     const bool steam = shelves && settings_.shelves_steam; // Wygląd Steam: a wide capsule for Ostatnio grane's first tile.
     const bool desktop = desktop_mode_; // The desktop window's grid: a poster for every game.
@@ -429,7 +431,11 @@ void Launcher::bindLibraryLandscape(size_t index, bool replace) {
 
 void Launcher::bindLibraryPoster(size_t index, bool replace) {
     if (index >= cards_.size()) return;
-    if (shelfWideCard(index)) { bindLibraryLandscape(index, replace); return; } // Wygląd Steam: the wide first tile.
+    if (shelfWideCard(index)) {
+        bindLibraryLandscape(index, replace);
+        const auto* art = art_.find(gameKey(cards_[index].game));
+        if (!mistTop() || (art && (art->hero || art->landscape))) return;
+    } // Wygląd Steam: the wide first tile.
     const auto& game = cards_[index].game;
     if (const auto* art = art_.find(gameKey(game)); art && art->poster) {
         if (replace || !renderer_.hasPoster(index)) renderer_.setPoster(index, art->poster);

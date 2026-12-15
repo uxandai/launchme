@@ -96,7 +96,11 @@ void Launcher::applyCustomGames() {
     rebuildCustomLibrary();
     const auto selected_key = cards_.empty() ? std::string{} : library_view::selectionKey(cards_[selected_].game);
     const auto category_id = categories_.empty() ? std::string{} : categories_[category_].id;
-    const auto custom = [](const Game& game) { return game.source == GameSource::custom && !game.source_id.empty() && isGame(game); };
+    const auto custom = [&](const Game& game) {
+        if (game.source != GameSource::custom || game.source_id.empty() || !isGame(game)) return false;
+        return game.kind != GameKind::nonsteam || std::none_of(rom_library_.begin(), rom_library_.end(),
+            [&](const Game& rom) { return gameKey(rom) == gameKey(game); });
+    };
     const auto current = [&](const Game& game) -> const Game* {
         const auto key = gameKey(game);
         const auto found = std::find_if(custom_library_.begin(), custom_library_.end(), [&](const Game& item) { return gameKey(item) == key; });
@@ -308,7 +312,8 @@ bool Launcher::launchEditable(const Game& game) const {
 
 void Launcher::openLaunchEditor(const Game& game, custom_game_ui::Tab initial_tab) {
     if (!launchEditable(game)) return;
-    if (game.source == GameSource::custom && !game.source_id.empty()) {
+    // Scanned PlayStation discs also carry a source_id (the disc serial).
+    if (canRemoveFromLibrary(game)) {
         openCustomEditor(game.source_id);
         if (custom_editor_.open && custom_editor_.general_offered && initial_tab != custom_game_ui::Tab::general)
             customEditorTab(initial_tab);

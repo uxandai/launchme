@@ -126,7 +126,8 @@ void Launcher::psfiveTarget(size_t index, float& x, float& y, float& size, float
     const float scale = psfiveScale();
     size = psfive_layout::tileSize(offset == 0, scale);
     x = psfive_layout::tileLeft(offset, scale, psfive_layout::rowAnchor(selected_, scale));
-    y = psfive_layout::row_top;
+    if (settings_.psfive_compact) x -= offset * 3.5f * scale;
+    y = psfive_layout::row_top + (settings_.psfive_lower ? 40.0f : 0);
     aspect = 1;
     // The row enters from the focused tile outwards.
     delay = static_cast<float>(std::min(std::abs(offset), 8)) * 0.04f;

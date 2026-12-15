@@ -82,7 +82,7 @@ bool Launcher::compatSettingsActivate(const Row& row) {
     };
     const auto openFolder = [&](const std::filesystem::path& folder) {
         if (execute_(hwnd_, GameAction{folder.wstring(), {}, {}, ActionKind::open_client}) <= 32)
-            showNotification(NotificationKind::error, tr(L"Nie można otworzyć folderu"), folder.wstring());
+            showNotification(NotificationKind::error, tr(L"Nie można otworzyć folderu"), folder.wstring(), 0, {NoticeTarget::Action::temporary});
     };
     // Any other row cancels a pending confirmation.
     const auto confirmed = [&](const std::string& what) {
@@ -332,7 +332,7 @@ bool Launcher::compatSettingsActivate(const Row& row) {
             const auto equals = text.find('=');
             const auto dlls = text.substr(0, equals);
             if (equals == std::string::npos || catalog::dllEntries(dlls + "=x").empty()) {
-                showNotification(NotificationKind::error, tr(L"Nieprawidłowy wpis"), tr(L"Wpisz nazwa=tryb, np. dinput8=n,b."));
+                showNotification(NotificationKind::error, tr(L"Nieprawidłowy wpis"), tr(L"Wpisz nazwa=tryb, np. dinput8=n,b."), 0, {NoticeTarget::Action::temporary});
                 return false;
             }
             return compatSaveOptions(page_key, [&](LaunchOptions& options) {
@@ -361,7 +361,7 @@ bool Launcher::compatSettingsActivate(const Row& row) {
             const auto text = narrow(value);
             const auto equals = text.find('=');
             if (equals == std::string::npos || !catalog::variableName(text.substr(0, equals))) {
-                showNotification(NotificationKind::error, tr(L"Nieprawidłowa zmienna"), tr(L"Wpisz NAZWA=wartość, np. DXVK_HUD=fps."));
+                showNotification(NotificationKind::error, tr(L"Nieprawidłowa zmienna"), tr(L"Wpisz NAZWA=wartość, np. DXVK_HUD=fps."), 0, {NoticeTarget::Action::temporary});
                 return false;
             }
             return compatSaveOptions(page_key, [&](LaunchOptions& options) {
@@ -427,7 +427,7 @@ bool Launcher::compatSettingsActivate(const Row& row) {
             auto text = narrow(value);
             if (text.empty() && option->type == catalog::Type::number) text = catalog::value(LaunchOptions{}, option->id);
             const bool saved = compatSaveOptions(page_key, [&](LaunchOptions& options) { return catalog::setValue(options, option->id, text); });
-            if (!saved) showNotification(NotificationKind::error, tr(L"Nieprawidłowa wartość"), label(option->label));
+            if (!saved) showNotification(NotificationKind::error, tr(L"Nieprawidłowa wartość"), label(option->label), 0, {NoticeTarget::Action::temporary});
             return saved;
         }, option->type == catalog::Type::path);
         if (!settings_state_.editing) buildSettingsRows();

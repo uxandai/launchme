@@ -127,6 +127,10 @@
     DiscordBackend discord_;
     // Opcje uruchamiania's switches (launch_flags.cpp): a launch's log and whether it switched HDR
     // on, by gameKey, until its session ends; the display Launchme switched HDR on for (empty: none).
+#ifndef _WIN32
+    struct LaunchReport { std::wstring runner, prefix, client, warning, failure; };
+    std::unordered_map<std::string, LaunchReport> launch_reports_;
+#endif
     struct LaunchRun { std::filesystem::path log; bool hdr = false; uint64_t started = 0; };
     std::map<std::string, LaunchRun> launch_runs_;
     std::wstring hdr_device_;
@@ -525,6 +529,8 @@
     void desktopReflow();             // After the grid's width changed: scroll kept, art asked for.
     void desktopToggleMark(size_t index);
     void desktopMarkRange(size_t from, size_t to);
+    std::vector<Game> gacha_catalog_; // Uninstalled, only inside the Gacha source.
+    std::vector<Game> pcSourceGames(GameSource source) const;
     std::vector<Game> desktopTargets() const;
     std::vector<Game> desktopGamesOf(const std::vector<std::string>& keys) const;
     std::pair<bool, bool> desktopEmptyButtons() const; // The empty grid's primary and secondary buttons.

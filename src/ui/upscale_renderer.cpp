@@ -38,7 +38,9 @@ void Renderer::drawUpscaledBitmap(ID2D1Bitmap* image, const D2D1_RECT_F& dest, f
     const auto drawLinear = [&] {
         target_->DrawBitmap(image, dest, opacity, D2D1_BITMAP_INTERPOLATION_MODE_LINEAR);
     };
-    if (!wallpaper_upscale_ || layered_ || (context_ && context_->desktop_window)) {
+    // Animated artwork's frames go straight through: they change in place 30 times a second, and the
+    // effect caches its output (a settled background would stop moving).
+    if (!wallpaper_upscale_ || layered_ || (context_ && context_->desktop_window) || liveBitmap(image)) {
         drawLinear();
         return;
     }
@@ -138,7 +140,7 @@ void Renderer::drawUpscaledBitmap(ID2D1Bitmap* image, const D2D1_RECT_F& dest, f
 
 bool Renderer::drawCoverUpscaled(ID2D1Bitmap* image, const D2D1_RECT_F& dest, const D2D1_RECT_F& box, float radius,
                                  ID2D1Geometry* clip, float opacity) {
-    if (!image || opacity <= 0.001f || !target_ || !wallpaper_upscale_ || layered_ || cover_upscale_off_) return false;
+    if (!image || opacity <= 0.001f || !target_ || !wallpaper_upscale_ || layered_ || cover_upscale_off_ || liveBitmap(image)) return false;
     opacity = std::clamp(opacity, 0.0f, 1.0f);
     const auto src_px = image->GetPixelSize();
     if (src_px.width < 64 || src_px.height < 64 || dest.right <= dest.left || dest.bottom <= dest.top ||

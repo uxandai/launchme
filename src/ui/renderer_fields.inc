@@ -74,7 +74,7 @@
         Microsoft::WRL::ComPtr<ID2D1Bitmap> bitmap;
         void reset() { texture.Reset(); bitmap.Reset(); }
     };
-    VideoSurface video_surfaces_[3]; // By VideoSlot.
+    VideoSurface video_surfaces_[4]; // By VideoSlot.
     VideoSurface& videoSurface(VideoSlot slot) { return video_surfaces_[static_cast<size_t>(slot)]; }
 #endif
     uint64_t device_generation_ = 0;
@@ -187,6 +187,7 @@
     // Moving tiles of Zmień grafikę, indexed like artwork_thumbnails_: one bitmap each, the loop's
     // frame of the moment copied in (stepArtworkAnimations, every paint).
     struct ThumbnailAnimation {
+        bool playing = false;
         std::shared_ptr<const animated_image::Frames> frames;
         std::chrono::steady_clock::time_point started{};
         size_t shown = SIZE_MAX;
@@ -194,7 +195,8 @@
         Microsoft::WRL::ComPtr<ID2D1BitmapBrush> brush;
     };
     std::vector<ThumbnailAnimation> artwork_animations_;
-    void stepArtworkAnimations();
+    void stepArtworkAnimations(size_t focus);
+    bool drawArtworkPreview(uint32_t id, D2D1_RECT_F r);
     // A card slot showing an animation's frame: the slot, and its still to put back.
     struct ArtFrame {
         std::vector<Cover>* slots = nullptr;
@@ -206,6 +208,8 @@
         Microsoft::WRL::ComPtr<ID2D1BitmapBrush> brush;
     };
     std::vector<ArtFrame> art_frames_;
+    // A bitmap animated artwork's frames are copied into (in place): drawn without the upscaler.
+    bool liveBitmap(ID2D1Bitmap* bitmap) const;
     static const Cover* artHolding(const std::vector<Cover>& slots, size_t index, const ImageBytes& still) {
         return index < slots.size() && slots[index].bitmap && slots[index].same(still) ? &slots[index] : nullptr;
     }
@@ -342,7 +346,7 @@
     Microsoft::WRL::ComPtr<ID2D1Bitmap> video_bitmap_;
     // Tapeta: its picture, its video's latest frame, where it shows, whether this frame drew it.
     Cover wallpaper_;
-    Microsoft::WRL::ComPtr<ID2D1Bitmap> wallpaper_video_;
+    Microsoft::WRL::ComPtr<ID2D1Bitmap> wallpaper_video_, wallpaper_preview_video_;
     Microsoft::WRL::ComPtr<ID2D1Bitmap> boot_video_;
     uint32_t exit_color_ = 0x57D1F0;
     struct WallpaperPlaces { bool snitch = true, menus = true, artwork = true, tiles = true; } wallpaper_places_;

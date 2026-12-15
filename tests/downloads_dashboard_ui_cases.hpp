@@ -233,5 +233,21 @@ int LauncherUiTest::downloadsDashboard(HWND window) {
         if (!capturePng(L"details-desktop-hdr-pcgw-anticheat.png")) return 9419;
     }
 
+    app.notification_center_.items.clear();
+    app.showNotification(NotificationKind::launch, L"Saved", L"");
+    app.showNotification(NotificationKind::download, L"Installing", L"");
+    if (!app.notification_center_.items.empty()) return 10943;
+    app.showNotification(NotificationKind::error, L"Failure", L"");
+    app.downloadFinished(owned.name, &owned);
+    if (app.notification_center_.items.size() != 2 || app.notification_center_.items.front().target.key != gameKey(owned)) return 10944;
+    app.openNotificationCenter();
+    app.notifications_progress_ = 1;
+    if (!capturePng(L"notifications-action.png")) return 10945;
+    app.notificationsKey(VK_RETURN, false);
+    if (app.notification_center_.open || app.detail_games_.empty() || gameKey(app.detail_games_.front()) != gameKey(owned)) return 10946;
+    app.showNotification(NotificationKind::error, L"Gone", L"", 0, {NoticeTarget::Action::details, "missing-key"});
+    app.openNotificationCenter(); app.notificationsKey(VK_RETURN, false);
+    if (!app.notification_center_.open) return 10947;
+    app.closeNotificationCenter();
     return 0;
 }

@@ -32,15 +32,15 @@ std::filesystem::path pickGamesFolder(HWND owner) {
     std::filesystem::path result(path); CoTaskMemFree(path); return result;
 }
 
-std::filesystem::path pickArtworkImage(HWND owner) {
+std::filesystem::path pickArtworkImage(HWND owner, bool webp) {
     Microsoft::WRL::ComPtr<IFileOpenDialog> dialog;
     if (FAILED(CoCreateInstance(CLSID_FileOpenDialog, nullptr, CLSCTX_INPROC_SERVER, IID_PPV_ARGS(dialog.GetAddressOf())))) return {};
     DWORD options = 0;
     dialog->GetOptions(&options);
     dialog->SetOptions(options | FOS_FORCEFILESYSTEM | FOS_PATHMUSTEXIST | FOS_FILEMUSTEXIST | FOS_DONTADDTORECENT);
     dialog->SetTitle(tr(L"Wybierz grafikę"));
-    const std::wstring images = tr(L"Obrazy PNG i JPEG");
-    const COMDLG_FILTERSPEC types[]{{images.c_str(), L"*.png;*.jpg;*.jpeg"}};
+    const std::wstring images = webp ? tr(L"Obrazy PNG, JPEG i WebP") : tr(L"Obrazy PNG i JPEG");
+    const COMDLG_FILTERSPEC types[]{{images.c_str(), webp ? L"*.png;*.jpg;*.jpeg;*.webp" : L"*.png;*.jpg;*.jpeg"}};
     dialog->SetFileTypes(1, types);
     if (FAILED(dialog->Show(owner))) return {};
     Microsoft::WRL::ComPtr<IShellItem> item; PWSTR path = nullptr;

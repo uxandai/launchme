@@ -12,7 +12,7 @@ std::filesystem::path pickPluginPackage(HWND owner);
 // A folder whose subfolders are games (Settings → Platformy PC → DRM-free).
 std::filesystem::path pickGamesFolder(HWND owner);
 // A PNG/JPEG image for "Zmień grafikę → Z dysku…".
-std::filesystem::path pickArtworkImage(HWND owner);
+std::filesystem::path pickArtworkImage(HWND owner, bool webp = false);
 // Settings → Dźwięk → "Folder dźwięków": music themes and start sounds, opened at `initial`.
 std::filesystem::path pickSoundFolder(HWND owner, const std::filesystem::path& initial);
 std::filesystem::path pickVideoFolder(HWND owner, const std::filesystem::path& initial);

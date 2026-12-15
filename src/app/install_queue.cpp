@@ -26,7 +26,7 @@ void Launcher::queueInstall(const Game& game) {
     if (!queuedSource(game.source)) return;
     dismissMenu(); closeQuick(); closeCategoryMenu(); cancelEnterHold();
     if (int position = installQueuePosition(game)) {
-        showNotification(NotificationKind::launch, tr(L"Już w kolejce instalacji"), game.name + L" · " + std::to_wstring(position));
+        showNotification(NotificationKind::launch, tr(L"Już w kolejce instalacji"), game.name + L" · " + std::to_wstring(position), 0, {NoticeTarget::Action::temporary});
         return;
     }
     install_queue_.push_back(game);

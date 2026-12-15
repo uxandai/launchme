@@ -1,4 +1,5 @@
 #include "launcher.hpp"
+#include "../ui/mist_layout.hpp"
 #include "launcher_internal.hpp"
 #include "../artwork/image_compact.hpp"
 #include "../platform/diagnostics.hpp"
@@ -245,7 +246,7 @@ bool Launcher::initialize(HWND hwnd) {
         if (!crashed_plugin_.empty()) {
             diagnostics::log("error", "Previous run crashed in plugin " + crashed_plugin_ + "; it is switched off");
             showNotification(NotificationKind::error, tr(L"Plugin spowodował awarię i został wyłączony"),
-                text_encoding::wide(crashed_plugin_) + L" · " + tr(L"Raport: ") + L"crashes\\" + crash->dump);
+                text_encoding::wide(crashed_plugin_) + L" · " + tr(L"Raport: ") + L"crashes\\" + crash->dump, 0, {NoticeTarget::Action::plugins});
         } else showNotification(NotificationKind::error, tr(L"Launcher zakończył się błędem"),
             tr(L"Raport: ") + (userConfigDirectory() / L"crashes" / crash->dump).wstring());
     }
@@ -469,6 +470,9 @@ void Launcher::snapCardsForTransition() {
     const bool xmb = xmbActive(), flix = flixActive(), metro = metroActive(), psfive = psfiveActive(), list = libraryList();
     const bool psfive_buttons = psfive && (psfiveActions() || psfiveTopFocused() || psfiveDetailsShown());
     const float shelf_aspect = shelfPosters() ? 2.0f / 3.0f : 1.0f;
+    const bool mist = mistTop();
+    const auto* banner = mist && shelfWideCard(selected_) ? art_.find(gameKey(cards_[selected_].game)) : nullptr;
+    const mist_layout::Row mist_row{view.height, settings_.mist_compact, banner && (banner->landscape || banner->hero)};
     const bool steam_row = shelfSteamRow(); // Wygląd Steam: the first row's own geometry (steamTarget).
     const int grid_columns = libraryView() == library_view::View::grid ? libraryPresentation().grid_columns : 0; // Siatka's option (0: by the width).
     const float search_pad = (screen_ == ScreenMode::search || (screen_ == ScreenMode::library && library_controls_.search)) && !desktopActive() ? 22.0f : 0.0f;
@@ -518,7 +522,12 @@ void Launcher::snapCardsForTransition() {
             if (!grid) aspect = shelf_aspect;
             target_y = grid ? grid_layout::top(i, view.width, grid_scroll_, false, grid_columns, grid_head) :
                        carousel::bottom(view.height) - target_size - (quick_open_ ? 100.0f : 0.0f);
-            if (steam_row && !grid) steamTarget(i, view, shelf_inset, target_x, target_y, target_size, aspect);
+            if (mist && !grid) {
+                target_size = mist_row.size();
+                aspect = mist_row.aspect(i == selected_);
+                target_x = mist_row.left(i, selected_);
+                target_y = mist_row.top();
+            } else if (steam_row && !grid) steamTarget(i, view, shelf_inset, target_x, target_y, target_size, aspect);
             if (rail) {
                 if (i < selected_) target_x -= category_rail::Layout::hidden_card_offset;
                 if (i != selected_) target_y -= category_rail::Layout::compact_lift;
@@ -708,6 +717,10 @@ void Launcher::tick() {
     const bool psfive_buttons = psfive && (psfiveActions() || psfiveTopFocused() || psfiveDetailsShown());
     // Shelves of posters: 2:3 cards as wide as the square covers (so 1.5x as tall).
     const float shelf_aspect = shelfPosters() ? 2.0f / 3.0f : 1.0f;
+    const bool mist = mistTop();
+    // Let quick navigation pass without widening each poster in turn.
+    const auto* banner = mist && library_focus_age_ >= 0.16f && shelfWideCard(selected_) ? art_.find(gameKey(cards_[selected_].game)) : nullptr;
+    const mist_layout::Row mist_row{view.height, settings_.mist_compact, banner && (banner->landscape || banner->hero)};
     const bool steam_row = shelfSteamRow(); // Wygląd Steam: the first row's own geometry (steamTarget).
     // Per frame, not per card: a library grid can hold thousands of cards.
     const int grid_columns = libraryView() == library_view::View::grid ? libraryPresentation().grid_columns : 0; // Siatka's option (0: by the width).
@@ -822,7 +835,12 @@ void Launcher::tick() {
             if (!grid) aspect = shelf_aspect;
             target_y = grid ? grid_layout::top(i, view.width, grid_scroll_, false, grid_columns, grid_head) :
                        carousel::bottom(view.height) - target_size - (quick_open_ ? 100.0f : 0.0f);
-            if (steam_row && !grid) steamTarget(i, view, shelf_inset, target_x, target_y, target_size, aspect);
+            if (mist && !grid) {
+                target_size = mist_row.size();
+                aspect = mist_row.aspect(i == selected_);
+                target_x = mist_row.left(i, selected_);
+                target_y = mist_row.top();
+            } else if (steam_row && !grid) steamTarget(i, view, shelf_inset, target_x, target_y, target_size, aspect);
             if (rail) {
                 // Keep earlier covers (including their shadows) behind the rail's clip.
                 if (i < selected_) target_x -= category_rail::Layout::hidden_card_offset;
@@ -834,7 +852,10 @@ void Launcher::tick() {
             const size_t wave_first = fixed_row || !selected_ ? 0 : selected_ - 1;
             delay = grid ? std::min<size_t>(i, 10) * 0.035f : static_cast<float>(i > wave_first ? i - wave_first : 0) * 0.09f;
         }
-        card.aspect = aspect;
+        if (mist && card.size > 0 && std::abs(card.aspect - aspect) > 0.001f) {
+            card.aspect += (aspect - card.aspect) * ease_x;
+            needs_paint = true;
+        } else card.aspect = aspect;
         if (i == selected_) { focus_x = target_x; focus_y = target_y; focus_w = target_size * aspect; focus_h = target_size; }
         const float emphasis = i == selected_ && !quick_open_ && !snitchProfileFocused() && !flixRailFocused() && !(metro && metro_tabs_) && !psfive_buttons && !searchBackFocused() && !libraryBandFocused() &&
             !(libraryControls() && (library_controls_.focus >= 0 || library_controls_.open() ||
@@ -1101,7 +1122,7 @@ void Launcher::tick() {
         using State = FrameProfiler::State;
         unsigned bits = (screensaverActive() ? State::screensaver : 0u) | (anyActiveSession() ? State::game_session : 0u) |
                         (audio_.gameMusicActive() ? State::game_music : 0u) | (video_player_.active() ? State::video : 0u) |
-                        (background_mode_ ? State::background : 0u) | (wallpaper_player_.active() ? State::wallpaper : 0u);
+                        (background_mode_ ? State::background : 0u) | ((wallpaper_background_.player.active() || wallpaper_tile_.player.active()) ? State::wallpaper : 0u);
         bits |= static_cast<unsigned>(std::min<size_t>(work_.owned(), 255)) << 8;
         profiler_.state(bits, screensaverActive() ? 30 : frame_limit_);
     }

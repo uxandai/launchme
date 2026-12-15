@@ -503,6 +503,8 @@ struct ViewContext {
     // XMB home: cards = [xmb_top tiles..., focused column games...].
     bool xmb = false, xmb_posters = false, xmb_landscape = false, xmb_title_glow = false;
     bool xmb_icons_only = false; // Unfocused top-row tiles translucent (PS3).
+    bool mist_top = false, title_text = false, hide_meta = false;
+    float mist_bottom = 0;
     bool shelf_posters = false; // Default layout: the shown shelf's cards are 2:3 posters (GameCard::aspect).
     float xmb_scale = 1;
     size_t xmb_top = 0;
@@ -747,6 +749,7 @@ struct ViewContext {
     float boot_video_alpha = 0;
     bool boot_video_fill = false;
     std::array<float, 3> boot_video_color{0.0f, 0.0f, 0.0f};
+    size_t artwork_motion_index = SIZE_MAX;
     uint32_t artwork_preview_id = 0; // Active video preview asset in the artwork / boot video picker.
     bool trailer_fullscreen = false;
     bool trailer_fullscreen_loading = false;

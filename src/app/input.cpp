@@ -72,6 +72,8 @@ bool Launcher::homeKeyIsGuide() const {
 }
 
 bool Launcher::modalKey(WPARAM key, bool repeated) {
+    art_pointer_card_.reset();
+    artwork_hover_cell_ = -1;
     if (trailer_fullscreen_) {
         if (key == VK_F11 || key == VK_F8) return false;
         if (!repeated && (key == VK_ESCAPE || key == VK_BACK || key == 'T' || key == VK_RETURN || key == VK_SPACE))
@@ -513,7 +515,11 @@ void Launcher::controllerInput(const PadReading& state) {
     if (screensaverVerdict(saver_gate_.pad(buttons, stick || state.left_trigger))) { swallow(); return; }
     // Any pad activity restarts the screensaver's idle period, also buttons without an action here.
     if (buttons != controller_buttons_ || stick || left_trigger) last_input_ = std::chrono::steady_clock::now();
-    if ((buttons & ~controller_buttons_) || stick || left_trigger) pad_input_ = true; // A field reached now brings up the keyboard.
+    if ((buttons & ~controller_buttons_) || stick || left_trigger) {
+        pad_input_ = true; // A field reached now brings up the keyboard.
+        art_pointer_card_.reset();
+        artwork_hover_cell_ = -1;
+    }
     const auto pressed = [&](WORD button) { return (buttons & button) && !(controller_buttons_ & button); };
     const auto vertical = [&] {
         return (buttons & XINPUT_GAMEPAD_DPAD_UP) || state.y > 16000 ? -2 : (buttons & XINPUT_GAMEPAD_DPAD_DOWN) || state.y < -16000 ? 2 : 0;

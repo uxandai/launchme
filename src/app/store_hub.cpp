@@ -235,7 +235,7 @@ void Launcher::storeHubDetect() {
             // The installer the user was finishing is done once its launcher is there.
             for (auto it = hub.handed.begin(); it != hub.handed.end();) {
                 if (!found.contains(*it)) { ++it; continue; }
-                if (const auto* entry = launchers::find(*it)) app.showNotification(NotificationKind::download, tr(L"Zainstalowano"), std::wstring(entry->name));
+                if (const auto* entry = launchers::find(*it)) app.showNotification(NotificationKind::download, tr(L"Zainstalowano"), std::wstring(entry->name), 0, {NoticeTarget::Action::history});
                 hub.notes.erase(*it);
                 it = hub.handed.erase(it);
             }
@@ -499,7 +499,7 @@ void Launcher::storeHubInstalled(const std::string& id, const launcher_install::
         showNotification(NotificationKind::download, name, tr(L"Instalator jest otwarty: dokończ instalację w jego oknie."));
     } else if (result.ok()) {
         // Found by the detection below when it is really there (Wine installers report little).
-        if (result.method != launchers::Method::wine) showNotification(NotificationKind::download, tr(L"Zainstalowano"), name);
+        if (result.method != launchers::Method::wine) showNotification(NotificationKind::download, tr(L"Zainstalowano"), name, 0, {NoticeTarget::Action::history});
         else hub.handed.insert(id), hub.detect_at = GetTickCount64() + 1000;
     } else if (result.error != Error::cancelled) {
         const auto reason = result.error == Error::network ? tr(L"Nie udało się pobrać instalatora.") :

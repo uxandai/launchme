@@ -229,7 +229,7 @@ void Launcher::gogGalaxyServiceFinished(bool install, bool ok) {
     gog_galaxy_service_busy_ = false;
     if (ok) showNotification(NotificationKind::launch, tr(L"Usługa zastępcza Galaxy"), install ? tr(L"Zainstalowana.") : tr(L"Usunięta."));
     else showNotification(NotificationKind::error, tr(L"Usługa zastępcza Galaxy"),
-                          install ? tr(L"Nie zainstalowano (odmowa uprawnień lub brak sieci).") : tr(L"Nie usunięto (odmowa uprawnień)."));
+                          install ? tr(L"Nie zainstalowano (odmowa uprawnień lub brak sieci).") : tr(L"Nie usunięto (odmowa uprawnień)."), 0, {NoticeTarget::Action::history});
     if (settingsOpen()) buildSettingsRows();
     InvalidateRect(hwnd_, nullptr, FALSE);
 }

@@ -44,11 +44,21 @@ void Launcher::tickAnimatedArt(bool& needs_paint) {
     using desktop_ui::Target;
     size_t index = SIZE_MAX;
     const bool seen = windowWatched() && !IsIconic(hwnd_) && !background_mode_ && !screensaverActive() && !pending_launch_ &&
-                      !artworkOpen() && !settingsOpen() && !cropOpen() && !closing_;
+                      !artworkOpen() && !settingsOpen() && !cropOpen() && !closing_ && !menu_open_ &&
+                      !friends_open_ && !quick_open_ && topModal() == Modal::none;
     if (seen && !cards_.empty()) {
         const bool hovered = desktop_mode_ && !desktop_drag_.active && desktop_hover_.index >= 0 &&
             (desktop_hover_.target == Target::card || desktop_hover_.target == Target::card_play || desktop_hover_.target == Target::card_check);
-        index = hovered ? static_cast<size_t>(desktop_hover_.index) : selected_;
+        if (!desktopActive()) {
+            index = screen_ == ScreenMode::details ? selected_ : art_pointer_card_.value_or(selected_);
+            if (art_pointer_card_ && index < cards_.size() && screen_ != ScreenMode::details) {
+                const auto scale = renderer_.viewport().scale;
+                if (!cardHit(index, pointer_last_x_ / scale, pointer_last_y_ / scale)) index = SIZE_MAX;
+            }
+        } else if (!desktop_menu_ && !desktop_drag_.active && !desktop_search_focus_) {
+            if (desktop_keyboard_ && desktop_zone_ == 1) index = selected_;
+            else if (hovered) index = static_cast<size_t>(desktop_hover_.index);
+        }
     }
     if (index >= cards_.size() || !isGame(cards_[index].game)) index = SIZE_MAX;
     const auto key = index == SIZE_MAX ? std::string{} : gameKey(cards_[index].game);
@@ -61,7 +71,7 @@ void Launcher::tickAnimatedArt(bool& needs_paint) {
     }
     if (index == SIZE_MAX || key.empty() || now - animated_art_since_ < animated_art_rest) return;
     const auto* art = art_.find(key);
-    if (!art) return;
+    if (!art) { if (!animated_art_plays_.empty()) stopAnimatedArt(); return; }
     const auto stillOf = [](const CachedArt& cached, ArtworkKind kind) {
         return kind == ArtworkKind::cover ? cached.cover : kind == ArtworkKind::poster ? cached.poster :
                kind == ArtworkKind::landscape ? cached.landscape : kind == ArtworkKind::hero ? cached.hero : ImageBytes{};

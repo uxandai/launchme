@@ -687,7 +687,7 @@ bool Launcher::storageDeleteGame(const std::string& key) {
     const Game* found = findByKey(key);
     if (!found) { audio_.navigate(); return false; }
     if (sessionState(*found) != SessionState::none) {
-        showNotification(NotificationKind::error, found->name, tr(L"Zamknij grę przed jej usunięciem."));
+        showNotification(NotificationKind::error, found->name, tr(L"Zamknij grę przed jej usunięciem."), 0, {NoticeTarget::Action::temporary});
         return true;
     }
     // Two-press confirmation directly on the red trash button.
@@ -739,7 +739,7 @@ bool Launcher::storageDeleteGame(const std::string& key) {
                 list.erase(std::remove_if(list.begin(), list.end(), [&](const auto& e) { return e.id == game.source_id; }), list.end());
                 app.saveDrmFree();
                 app.applyDrmFree();
-            } else if (game.source == GameSource::custom && !game.source_id.empty()) {
+            } else if (app.canRemoveFromLibrary(game)) {
                 app.removeCustomGame(game.source_id);
             } else if (!game.rom.empty()) {
                 // Async ROM rescan will call buildShelves() -> storageSyncLibrary() once done;

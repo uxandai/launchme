@@ -21,7 +21,7 @@ std::wstring excludedSourceName(std::string_view key) {
     const auto slug = key.substr(0, key.find(':'));
     if (slug == "shortcut") return tr(L"Emulacja lub skrót Steam");
     for (const auto source : {GameSource::steam, GameSource::gog, GameSource::epic, GameSource::battlenet, GameSource::ea, GameSource::ubisoft,
-                              GameSource::amazon, GameSource::itch, GameSource::xbox, GameSource::multimc, GameSource::drmfree})
+                              GameSource::amazon, GameSource::itch, GameSource::xbox, GameSource::multimc, GameSource::gacha, GameSource::drmfree})
         if (slug == sourceSlug(source)) return sourceName(source);
     return {};
 }
@@ -65,6 +65,7 @@ std::wstring Launcher::settingsPageTitle(const settings_ui::PageFrame* frame) co
     case Page::home_row: return homeRowTitle(frame->key);
     case Page::library_visibility: return tr(L"Co pokazywać");
     case Page::library_views: return tr(L"Widoki bibliotek");
+    case Page::default_grid: return tr(L"Opcje siatki");
     case Page::launching: return tr(L"Uruchamianie i mody");
     case Page::save_games: return tr(L"Zapisy gier");
     case Page::outside_shortcuts: return tr(L"Skróty poza Launchme");
@@ -161,6 +162,15 @@ void Launcher::buildSettingsRows() {
         row.key = std::to_string(static_cast<int>(target));
         add(std::move(row));
     };
+    const auto gridOptions = [&](const std::string& kind) {
+        library_view::Options options;
+        if (const auto it = settings_.default_grids.find(kind); it != settings_.default_grids.end()) {
+            library_view::setGridArt(options, it->second.art);
+            options.grid_columns = it->second.columns;
+        }
+        return options;
+    };
+    const wchar_t* gridShapes[] = {tr(L"Kwadratowe"), tr(L"Pionowe plakaty"), tr(L"Poziome")};
     const auto viewRows = [&] {
         // Default view per library kind. When some libraries of that kind have custom overrides,
         // the value shows "Mieszany" and a focusable "Przywróć domyślny" row appears right below it.
@@ -184,6 +194,14 @@ void Launcher::buildSettingsRows() {
                 reset.key = kind;
                 add(std::move(reset));
             }
+            if (library_view::viewFromPersisted(saved) == library_view::View::grid) {
+                const auto options = gridOptions(kind);
+                const auto columns = options.grid_columns ? std::to_wstring(options.grid_columns) : std::wstring(tr(L"Automatycznie"));
+                Row detail{Id::default_grid_options, Control::action, tr(L"Opcje siatki"), title,
+                           std::wstring(gridShapes[library_view::gridArt(options)]) + L" · " + columns};
+                detail.key = kind;
+                add(std::move(detail));
+            }
         };
         viewRow(Id::default_view_pc, tr(L"Domyślny widok platform PC"),
                 tr(L"Biblioteki sklepów PC (Steam, GOG, Epic, DRM-free) bez własnego widoku."), settings_.default_view_pc, "pc");
@@ -193,6 +211,7 @@ void Launcher::buildSettingsRows() {
                 tr(L"Kolekcje Steam i własne bez własnego widoku."), settings_.default_view_collection, "collection");
         viewRow(Id::default_view_studio, tr(L"Domyślny widok wydawców"),
                 tr(L"Wydawcy i developerzy bez własnego widoku."), settings_.default_view_studio, "studio");
+        viewRow(Id::default_view_all, tr(L"Wszystkie gry"), tr(L"Domyślny widok całej biblioteki."), settings_.default_view_all, "all");
     };
     // Biblioteka → Skróty poza Launchme: the place exists (Menu Start, Steam) and an installed game has none there yet.
     const auto shortcutsEverywhere = [&](bool steam) {
@@ -204,6 +223,24 @@ void Launcher::buildSettingsRows() {
     if (settings_state_.at(Page::settings_search)) settingsSearchRows(add, true);
     else if (desktopSettingsSearchActive()) settingsSearchRows(add, false);
     else if (settings_state_.at(Page::library_views)) viewRows();
+    else if (settings_state_.at(Page::default_grid)) {
+        const auto kind = settings_state_.pages.back().key;
+        const auto options = gridOptions(kind);
+        Row shape{Id::default_grid_art, Control::choice, tr(L"Kształt kafelków"), {}};
+        shape.key = kind;
+        for (const auto* label : gridShapes) shape.choices.push_back({label});
+        shape.choice = library_view::gridArt(options);
+        shape.value = shape.choices[shape.choice].label;
+        add(std::move(shape));
+        Row columns{Id::default_grid_columns, Control::choice, tr(L"Liczba kolumn"), {}};
+        columns.key = kind;
+        columns.choices.push_back({tr(L"Automatycznie")});
+        for (int i = library_view::gridColumnsMin(options); i <= library_view::gridColumnsMax(options); ++i)
+            columns.choices.push_back({std::to_wstring(i)});
+        columns.choice = library_view::gridColumnsChoice(options);
+        columns.value = columns.choices[columns.choice].label;
+        add(std::move(columns));
+    }
     else switch (static_cast<settings_ui::Category>(settings_state_.category)) {
     case settings_ui::Category::appearance: settingsAppearanceRows(); break;
 #ifndef _WIN32

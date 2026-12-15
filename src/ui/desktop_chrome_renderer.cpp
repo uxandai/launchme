@@ -52,13 +52,23 @@ void Renderer::drawDesktopTitlebar(const Layout& layout, const View& view) {
         desktopStroke(inflate(search, 1), 10, uiAccent(0.9f), 1.5f);
     } else desktopSpecularRim(search, 9, 0.55f + 0.40f * search_hover);
     desktopGlyph(glyph::search, search.left + 18, cy, 14, palette::muted(ink_alpha));
-    const float text_left = search.left + 36, text_right = search.right - (view.query.empty() ? 104 : 36);
+    const float text_left = layout.searchTextLeft(view.search_scope.size());
+    const bool hint = view.query.empty() && search.right - text_left > 236;
+    const float text_right = search.right - (hint ? 104 : view.query.empty() ? 8 : 36);
+    if (!view.search_scope.empty()) {
+        const auto chip = layout.searchScope(view.search_scope.size());
+        const bool over = view.hover.target == Target::search_scope;
+        desktopFill(chip, 6, uiAccent(over ? 0.30f : 0.17f));
+        if (chip.right - chip.left > 36)
+            textLine(view.search_scope, chip.left + 8, cy, chip.right - chip.left - 30, desktop_small_font_.Get(), palette::text());
+        desktopGlyph(glyph::close, chip.right - 12, cy, 10, palette::text());
+    }
     const auto metrics = typeMetrics(desktop_font_.Get());
     const float text_top = cy - metrics.line * 0.5f;
     if (view.query.empty()) {
         textLine(tr(L"Szukaj w bibliotece"), text_left, cy, text_right - text_left, desktop_font_.Get(), palette::muted(0.85f * ink_alpha));
         if (view.search_focus && view.caret_on) text(L"│", text_left - 1, text_top, 8, metrics.line, desktop_font_.Get(), palette::text());
-        else if (!view.search_focus) {
+        else if (!view.search_focus && hint) {
             const Rect key{search.right - 96, cy - 10, search.right - 10, cy + 10};
             desktopStroke(key, 5, gray(1, 0.12f));
             // Ctrl+F filters the library; Ctrl+K opens global command/quick search.

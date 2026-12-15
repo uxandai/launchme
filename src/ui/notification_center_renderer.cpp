@@ -134,14 +134,22 @@ void Renderer::drawNotificationCenter() {
         target_->FillEllipse(D2D1::Ellipse(D2D1::Point2F(r.left + 20.0f, (r.top + r.bottom) * 0.5f), 5.0f, 5.0f), solid_.Get());
 
         const float text_x = r.left + 34.0f;
-        const float time_w = desktop ? 82.0f : 104.0f;
+        using Action = NoticeTarget::Action;
+        const auto action = item.target.action;
+        const auto* label = action == Action::details ? tr(L"Szczegóły") :
+            action == Action::screenshots ? tr(L"Galeria") : action == Action::downloads ? tr(L"Pobierania") :
+            action == Action::launch_options ? tr(L"Opcje") : action == Action::emulation || action == Action::plugins || action == Action::updates ? tr(L"Ustawienia") : nullptr;
+        const float time_w = label ? (desktop ? 112.0f : 160.0f) : (desktop ? 82.0f : 104.0f);
         const float line1 = r.top + layout.row_height * 0.34f, line2 = r.top + layout.row_height * 0.68f;
         const float text_w = std::max(40.0f, r.right - text_x - time_w - 14.0f);
         if (!item.time_text.empty()) {
             textLine(item.time_text, r.right - time_w - 14.0f, line1, time_w,
                      sub_font, color(0.70f, 0.74f, 0.80f, 0.72f), DWRITE_TEXT_ALIGNMENT_TRAILING);
         }
-        if (item.muted_by_dnd) {
+        if (label) {
+            textLine(std::wstring(label) + L"  ›", r.right - time_w - 14.0f, line2, time_w,
+                     sub_font, uiAccent(0.98f), DWRITE_TEXT_ALIGNMENT_TRAILING);
+        } else if (item.muted_by_dnd) {
             textLine(tr(L"Wyciszone"), r.right - time_w - 14.0f, line2, time_w,
                      sub_font, uiAccent(0.82f), DWRITE_TEXT_ALIGNMENT_TRAILING);
         }

@@ -281,6 +281,10 @@ void Launcher::steamGameRows() {
         if (state.pending->launch_options) what += (what.empty() ? L"" : L", ") + std::wstring(tr(L"opcje uruchamiania"));
         about += L" " + std::wstring(tr(L"Czeka na zamknięcie Steama: ")) + what + L".";
     }
+    if (const auto last = launch_reports_.find(gameKey(state.game)); last != launch_reports_.end()) {
+        if (!last->second.client.empty()) about = last->second.client + L" · " + about;
+        if (!last->second.failure.empty()) about = last->second.failure + L" · " + about;
+    }
     Row status{Id::steam_game_mode, Control::action, tr(L"Zapis"), about, mode};
     status.lines = 3;
     settings_rows_.push_back(std::move(status));

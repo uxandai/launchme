@@ -86,7 +86,7 @@ void Launcher::onControllers(std::unique_ptr<ControllersMessage> message) {
     };
     controller_input_.enrich(message->controllers);
     const auto notify = [&](const devices::Controller& pad, bool connected) {
-        showNotification(NotificationKind::controller, connected ? tr(L"Kontroler połączony") : tr(L"Kontroler rozłączony"), pad.name);
+        if (!showNotification(NotificationKind::controller, connected ? tr(L"Kontroler połączony") : tr(L"Kontroler rozłączony"), pad.name)) return;
         auto& notification = notifications_.back();
         notification.connected = connected;
         notification.controller_picture = pad.picture;

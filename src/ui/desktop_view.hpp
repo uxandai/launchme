@@ -220,7 +220,7 @@ inline int stepItem(const std::vector<MenuItem>& items, int from, int direction)
 // ---- Hit targets and the top bar's shortcuts ---------------------------------------------------
 
 enum class Target {
-    none, caption, minimize, maximize, close, search, search_clear, tool, sidebar_row, sidebar_add, companion_card, start_card,
+    none, caption, minimize, maximize, close, search, search_clear, search_scope, tool, sidebar_row, sidebar_add, companion_card, start_card,
     companion_bubble, card, card_play, card_check, popover_clear, popover_action, scrollbar, sort, filters, size_slider, pane_primary, pane_favorite, pane_versions,
     pane_more, pane_quick, pane_chip, pane_chip_add, pane_rating, pane_studio, bulk, menu_item, submenu_item, popover_row, popover_all,
     empty_primary, empty_secondary, grid, library_add, library_refresh, companion_more,
@@ -269,6 +269,7 @@ struct Pane {
     bool folder = false, hideable = false, hidden = false;
     GameDetails details;
     bool details_loading = false;
+    bool unhide = false;
     size_t marked = 0; // More than one: the bulk actions.
 };
 // Kontynuuj grę: the last games played, as wide tiles above Wszystkie gry.
@@ -434,7 +435,7 @@ struct View {
     std::wstring title_mark; // A studio's section: its logo (a platform badge) in place of the title.
     size_t count = 0;
     size_t total = 0; // Filtered (Zainstalowane, filtry): the section's games without them; the title shows "count/total".
-    std::wstring query;
+    std::wstring query, search_scope;
     size_t caret = 0;
     bool search_focus = false, caret_on = false;
     std::wstring sort_label;
@@ -588,6 +589,13 @@ struct Layout {
         if (left < brand_limit) { left = brand_limit; right = std::min(tools_limit, left + w); }
         return {left, 7, std::max(left + 120, right), title_h - 7};
     }
+    Rect searchScope(size_t letters) const {
+        const auto s = search();
+        const float space = std::max(0.0f, (s.right - s.left - 62) * 0.53f);
+        const float w = letters ? std::min({space, 170.0f, 35.0f + static_cast<float>(letters) * 7.5f}) : 0;
+        return {s.left + 32, s.top + 4, s.left + 32 + w, s.bottom - 4};
+    }
+    float searchTextLeft(size_t letters) const { return letters ? searchScope(letters).right + 7 : search().left + 36; }
     Rect searchClear() const { const auto s = search(); return {s.right - 32, s.top + 4, s.right - 4, s.bottom - 4}; }
 
     // The section's heading with its controls; narrow, they move to a second line.
@@ -784,7 +792,7 @@ struct Layout {
     }
     float paneContentTop(float scroll) const { return paneY(288, scroll); }
     // Several games marked: their actions in a column.
-    static constexpr int bulk_count = 5; // Dodaj do kolekcji, Ulubione, Pobierz grafiki ponownie, Ukryj, Wyczyść zaznaczenie.
+    static constexpr int bulk_count = 7; // Collection, favorites, artwork, hide, clear, merge, exclude.
     Rect paneBulk(int i) const { const float y = title_h + 132 + static_cast<float>(i) * 50; return {paneLeft() + 20, y, paneRight() - 20, y + 42}; }
 
     // Pobierania under its shortcut.

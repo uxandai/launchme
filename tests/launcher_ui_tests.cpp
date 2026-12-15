@@ -1064,7 +1064,16 @@ public:
             for (size_t i = 0; i < app.settings_rows_.size(); ++i)
                 if (app.settings_rows_[i].id == settings_ui::Id::pc_platform && app.settings_rows_[i].source == source) app.settings_state_.selected[app.settings_state_.category] = static_cast<int>(i);
         };
-        app.settingsActivate(); select(GameSource::gog); app.settingsActivate(); // Enable GOG.
+        app.settingsActivate();
+        select(GameSource::gacha);
+        if (app.settings_.enabled_pc_sources.contains("gacha")) return 10948;
+        app.settingsActivate();
+        if (!app.settings_.enabled_pc_sources.contains("gacha") ||
+            std::none_of(app.public_library_.begin(), app.public_library_.end(), [](const auto& game) { return game.source == GameSource::gacha; })) return 10949;
+        select(GameSource::gacha); app.settingsActivate();
+        if (app.settings_.enabled_pc_sources.contains("gacha")) return 10950;
+        app.platforms_all_ = true; app.buildSettingsRows();
+        select(GameSource::gog); app.settingsActivate(); // Enable GOG.
         {
             // Switched on, GOG moves above "Więcej platform" at once, the focus with it.
             const auto fold = std::find_if(app.settings_rows_.begin(), app.settings_rows_.end(), [](const auto& r) { return r.id == settings_ui::Id::platforms_more; });

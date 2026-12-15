@@ -124,14 +124,126 @@ int LauncherUiTest::versionMerge(HWND window) {
     // Again: Rozłącz gry first.
     app.openMergeDialog(app.cards_[swords()[0]].game);
     if (!app.libraryDialogOpen() || ui.rows.empty() || ui.rows[0].key != "@unmerge") return 9391;
-    // The desktop window: the menu's Dane i grafika group has it; the same dialog in the window's look.
+    // The desktop window: merge is directly in the game's menu.
     app.desktop_mode_ = true; app.rebuildCards(true);
-    const auto items = app.desktopGroupItems(sword, 0);
+    app.selected_ = swords()[0];
+    app.desktopOpenGameMenu(120, 120, false);
+    if (!app.desktop_menu_) return 10958;
+    const auto items = app.desktop_menu_->items;
+    app.desktopCloseMenu();
     if (std::none_of(items.begin(), items.end(), [](const auto& item) { return item.action == desktop_ui::Action::merge; }) ||
         std::any_of(items.begin(), items.end(), [](const auto& item) { return item.label == tr(L"Edytuj metadane…"); })) return 9392;
     if (!capture(L"versions-desktop-merge.png")) return 9393;
     ui.focus = 0; app.libraryDialogKey(VK_RETURN, false);
     app.desktop_mode_ = false; app.openLibrary();
     if (app.libraryDialogOpen() || !app.library_state_.merged_games.empty() || app.versions_.find(sword) || swords().size() != 2) return 9394;
+    // A disc serial identifies the release, not a row in the hand-added games file.
+    app.settings_.show_emulation = true;
+    app.settings_.merge_versions = false;
+    std::vector<Game> discs;
+    for (const auto* console : {L"PS2", L"PS1", L"PSP", L"PS3"}) {
+        Game disc = rom; disc.platform = console; disc.source_id = "SLES-50000";
+        disc.name = L"TimeSplitters"; disc.rom = L"C:\\roms\\game.iso";
+        app.openLaunchEditor(disc);
+        if (!app.custom_editor_.open || !app.custom_editor_.general_offered ||
+            app.custom_editor_.flags_key != gameKey(disc) || !app.canExclude(disc)) return 10959;
+        app.closeCustomEditor();
+    }
+    for (int i = 0; i < 3; ++i) {
+        Game disc = rom; disc.platform = L"PS2"; disc.name = L"TimeSplitters " + std::to_wstring(i);
+        disc.source_id = "SLES-5000" + std::to_string(i);
+        disc.app_id += 300 + i; disc.shortcut_id += 300 + i;
+        disc.rom = L"C:\\roms\\" + disc.name + L".iso";
+        discs.push_back(disc);
+        app.custom_library_.push_back(disc);
+    }
+    app.desktop_mode_ = true; app.screen_ = ScreenMode::shelves;
+    app.buildShelves(); app.desktopShowSection("console:PS2");
+    if (app.cards_.size() != 3 || app.desktopSearchScope() != L"PS2") return 10960;
+    app.desktopSearchFocus(true); app.desktop_query_ = L"Time"; app.desktop_caret_ = 0;
+    app.desktopKey(VK_BACK, false);
+    if (app.desktop_section_ != "all" || app.desktop_query_ != L"Time" || !app.desktop_search_focus_) return 10961;
+    app.desktop_query_.clear(); app.desktop_caret_ = 0;
+    app.desktopShowSection("console:PS2");
+    app.desktop_marked_.insert(app.desktop_keys_.begin(), app.desktop_keys_.end());
+    for (int i = 0; i < 16; ++i) { app.last_frame_ -= std::chrono::milliseconds(50); app.tick(); }
+    if (!capture(L"desktop-ps2-selection.png")) return 10962;
+    app.desktopOpenGameMenu(120, 120, false);
+    if (!app.desktop_menu_ || app.desktop_menu_->games.size() != 3) return 10963;
+    for (const auto action : {desktop_ui::Action::merge, desktop_ui::Action::hide, desktop_ui::Action::exclude})
+        if (std::none_of(app.desktop_menu_->items.begin(), app.desktop_menu_->items.end(),
+                         [&](const auto& item) { return item.action == action; })) return 10964;
+    app.desktopCloseMenu();
+    app.desktopActivate({desktop_ui::Target::bulk, 5});
+    if (app.cards_.size() != 1 || app.cards_[0].game.version_group.empty() || !app.desktop_marked_.empty() ||
+        !app.versions_.find(discs[0]) || app.versions_.find(discs[0])->size() != 3) return 10965;
+    app.desktop_mode_ = false;
+    app.openPlatform(L"PS2");
+    if (app.cards_.size() != 1 || app.cards_[0].game.version_group.empty()) return 10966;
+    app.openMergeDialog(app.cards_[0].game); app.mergeDialogAccept("@unmerge");
+    if (app.cards_.size() != 2) return 10967;
+    app.openMergeDialog(app.cards_[0].game); app.mergeDialogAccept(gameKey(app.cards_[1].game));
+    if (app.cards_.size() != 1) return 10968;
+    app.desktop_mode_ = true; app.screen_ = ScreenMode::shelves; app.buildShelves(); app.rebuildCards(true);
+    app.desktopBatch(desktop_ui::Action::exclude, discs);
+    if (!app.exit_prompt_ || app.exclude_selection_.size() != 3) return 10969;
+    app.exit_prompt_ = 2; app.exitPromptAccept();
+    if (!app.library_state_.excluded_games.empty()) return 10970;
+    app.desktopBatch(desktop_ui::Action::hide, discs);
+    for (const auto& disc : discs) if (!app.locallyHidden(disc)) return 10971;
+    app.desktopBatch(desktop_ui::Action::hide, discs);
+    for (const auto& disc : discs) if (app.locallyHidden(disc)) return 10972;
+    app.desktopBatch(desktop_ui::Action::exclude, discs);
+    app.exit_prompt_ = 0; app.exitPromptAccept();
+    for (const auto& disc : discs) if (!app.excludedGame(disc)) return 10973;
+
+    // The global and per-source grids must use the chosen shape and columns, and honor overrides.
+    app.desktop_mode_ = false;
+    app.settings_.home_layout = AppSettings::HomeLayout::shelves;
+    app.openSettings();
+    app.openSettingsPage(settings_ui::Page::library_views);
+    const auto setup = std::find_if(app.settings_rows_.begin(), app.settings_rows_.end(), [](const auto& row) {
+        return row.id == settings_ui::Id::default_grid_options && row.key == "console";
+    });
+    if (setup == app.settings_rows_.end()) return 10975;
+    app.openSettingsPage(settings_ui::Page::default_grid, setup->key);
+    if (app.settings_rows_.size() != 2 || app.settings_rows_[1].id != settings_ui::Id::default_grid_columns) return 10976;
+    app.settings_state_.choice = 3; // Automatic, 3, 4, 5.
+    app.settingsChoose(app.settings_rows_[1]);
+    if (app.settings_.default_grids.at("console").columns != 5 || !capture(L"default-grid-console.png")) return 10977;
+    app.library_console_ = L"PSP";
+    if (app.libraryOptions().grid_columns != 5 || library_view::gridArt(app.libraryOptions()) != 0) return 10978;
+    app.library_state_.options[app.libraryScope()].grid_columns = 8;
+    if (app.libraryOptions().grid_columns != 8) return 10979;
+
+    // An empty installation has a browseable Gacha source, without polluting All or Recent.
+    app.library_console_.clear();
+    app.settings_.enabled_pc_sources.insert("gacha");
+    gacha::Locations empty_store; empty_store.catalog = true;
+    auto scan = std::make_unique<PcLibraryMessage>();
+    scan->generation = app.pc_token_->load();
+    scan->library.visible = gacha::scan(empty_store);
+    app.onPcLibrary(std::move(scan));
+    app.buildShelves();
+    app.openPcLibrary(GameSource::gacha);
+    if (app.cards_.size() != 5 || std::any_of(app.public_library_.begin(), app.public_library_.end(),
+        [](const Game& g) { return g.source == GameSource::gacha; })) return 10980;
+    for (const auto& card : app.cards_) if (card.game.installed || !app.actionEnabled(card.game)) return 10981;
+    const auto platforms = std::find_if(app.categories_.begin(), app.categories_.end(),
+        [](const auto& category) { return category.id == "pc-platforms"; });
+    if (platforms == app.categories_.end()) return 10982;
+    app.showCategory(static_cast<size_t>(platforms - app.categories_.begin()));
+    for (size_t i = 0; i < app.cards_.size(); ++i)
+        if (app.cards_[i].game.source == GameSource::gacha) app.focusCard(i);
+    app.scanning_ = app.startup_hold_ = false;
+    app.snapCardsForTransition(); app.screen_transition_ = 1; app.arrived_ = 5;
+    if (!capture(L"gacha-tv-icon.png")) return 10983;
+    app.openCategoryMenu(); app.category_menu_progress_ = 1;
+    if (!capture(L"mist-category-menu.png")) return 10984;
+    app.closeCategoryMenu();
+    app.desktop_mode_ = true; app.buildDesktopSidebar(); app.desktopShowSection("source:gacha");
+    if (app.cards_.size() != 5 || app.desktopSearchScope() != L"Gacha") return 10985;
+    for (int i = 0; i < 16; ++i) { app.last_frame_ -= std::chrono::milliseconds(50); app.tick(); }
+    if (!capture(L"gacha-desktop.png")) return 10986;
     return 0;
 }

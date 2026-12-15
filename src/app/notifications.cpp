@@ -36,18 +36,19 @@ std::wstring formatTimeStamp(uint64_t unix_sec) {
 
 } // namespace
 
-void Launcher::recordNotification(NotificationKind kind, const std::wstring& title, const std::wstring& subtitle, bool muted_by_dnd) {
+void Launcher::recordNotification(NotificationKind kind, const std::wstring& title, const std::wstring& subtitle, bool muted_by_dnd, NoticeTarget target) {
     if (kind == NotificationKind::volume || title.empty()) return;
     const uint64_t now = unix_time::now();
     // Avoid spamming duplicate consecutive entries within 10 seconds.
     if (!notification_center_.items.empty()) {
         const auto& top = notification_center_.items.front();
-        if (!top.achievement && top.kind == kind && top.title == title && top.subtitle == subtitle &&
+        if (!top.achievement && top.target == target && top.kind == kind && top.title == title && top.subtitle == subtitle &&
             now >= top.timestamp && now - top.timestamp <= 10)
             return;
     }
     notifications_ui::Entry entry;
     entry.kind = kind;
+    entry.target = std::move(target);
     entry.muted_by_dnd = muted_by_dnd;
     entry.unread = !notification_center_.open;
     entry.timestamp = now;
@@ -140,6 +141,41 @@ void Launcher::notificationsEnsureVisible() {
     notification_center_.scroll = std::clamp(notification_center_.scroll, 0.0f, layout.max_scroll);
 }
 
+void Launcher::notificationsActivateRow() {
+    const auto index = static_cast<size_t>(notification_center_.selected);
+    if (index >= notification_center_.items.size()) return;
+    const auto target = notification_center_.items[index].target;
+    using Action = NoticeTarget::Action;
+    if (target.action == Action::automatic || target.action == Action::history || target.action == Action::temporary) return;
+    if (target.account != account_) { navigationBoundary(); return; }
+    // Resolve against the current public library, even if a refresh replaced all its objects.
+    if (target.action == Action::details || target.action == Action::launch_options) {
+        const auto it = std::find_if(public_library_.begin(), public_library_.end(),
+            [&](const Game& g) { return !target.key.empty() && gameKey(g) == target.key; });
+        if (it == public_library_.end()) { navigationBoundary(); return; }
+        const Game game = *it;
+        closeNotificationCenter();
+        if (target.action == Action::launch_options) {
+#ifndef _WIN32
+            if (compatGame(game) || steamGameConfigurable(game)) { openGameCompatSettings(game); return; }
+#endif
+            if (launchEditable(game)) { openLaunchEditor(game, custom_game_ui::Tab::launch); return; }
+        }
+        openDetails(game);
+        return;
+    }
+    closeNotificationCenter();
+    if (target.action == Action::screenshots) openScreenshots(target.key);
+    else if (target.action == Action::downloads) openDownloads();
+    else {
+        const auto category = target.action == Action::emulation ? settings_ui::Category::emulation :
+                              target.action == Action::updates ? settings_ui::Category::system : settings_ui::Category::plugins;
+        if (!settingsOpen()) openSettings();
+        settings_state_.selectCategory(static_cast<int>(category));
+        buildSettingsRows();
+    }
+}
+
 void Launcher::notificationsActivateHeader(int button) {
     if (button == 0) toggleNotificationsDnd();
     else if (button == 1) clearNotificationHistory();
@@ -200,6 +236,7 @@ void Launcher::notificationsKey(WPARAM key, bool repeated) {
     if (key == VK_RETURN || key == VK_SPACE) {
         if (!repeated && notification_center_.header_focus >= 0)
             notificationsActivateHeader(notification_center_.header_focus);
+        else if (!repeated) notificationsActivateRow();
         return;
     }
     if (key == VK_DELETE && !repeated && count > 0) {
@@ -235,7 +272,7 @@ void Launcher::notificationsClick(float x, float y) {
     if (row >= 0) {
         notification_center_.header_focus = -1;
         notification_center_.selected = row;
-        audio_.navigate();
+        notificationsActivateRow();
         InvalidateRect(hwnd_, nullptr, FALSE);
     }
 }

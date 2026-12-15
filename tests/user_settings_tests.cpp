@@ -366,6 +366,24 @@ int main() {
     if (AppSettings{}.shelves_posters || !parseAppSettings("shelves_posters=1\n").shelves_posters || parseAppSettings("shelves_posters=on\n").shelves_posters ||
         !saveAppSettings(posters, file) || !loadAppSettings(file).shelves_posters || !saveAppSettings(config, file)) return 50;
     // Wygląd Steam: off by default, strict 0/1, and it implies the posters.
+    {
+        auto look = config;
+        look.default_view_all = 1;
+        look.default_grids["console"] = {0, 5};
+        look.default_grids["pc"] = {2, 4};
+        look.mist_top = look.mist_expand = look.mist_text = look.psfive_lower = look.xmb_compact = true;
+        look.enabled_pc_sources.insert("gacha");
+        look.gacha_folder = std::filesystem::absolute(file).parent_path() / "Gacha";
+        look.gacha_hoyo = look.gacha_folder / "launcher.exe";
+        look.gacha_pins = {look.gacha_folder / "Sample game.lnk"};
+        if (!saveAppSettings(look, file)) return 10940;
+        const auto restored = loadAppSettings(file);
+        if (restored.default_view_all != 1 || restored.default_grids != look.default_grids) return 10974;
+        if (!restored.mist_top || !restored.mist_expand || !restored.mist_text || !restored.psfive_lower ||
+            !restored.xmb_compact || restored.gacha_pins != look.gacha_pins || restored.gacha_hoyo != look.gacha_hoyo ||
+            restored.gacha_folder != look.gacha_folder || !restored.enabled_pc_sources.contains("gacha") ||
+            AppSettings{}.mist_top || !saveAppSettings(config, file)) return 10941;
+    }
     auto steam_look = config; steam_look.shelves_steam = steam_look.shelves_posters = true;
     if (AppSettings{}.shelves_steam || !parseAppSettings("shelves_steam=1\n").shelves_posters || parseAppSettings("shelves_steam=on\n").shelves_steam ||
         !saveAppSettings(steam_look, file) || !loadAppSettings(file).shelves_steam || !saveAppSettings(config, file)) return 8346;

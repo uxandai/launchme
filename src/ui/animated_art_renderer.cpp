@@ -27,19 +27,23 @@ void Renderer::setArtworkThumbnailAnimation(size_t index, std::shared_ptr<const 
 
 bool Renderer::artworkAnimationDue() const {
     for (const auto& animation : artwork_animations_)
-        if (animation.frames && animation.frames->pixels.size() > 1 &&
+        if (animation.playing && animation.frames && animation.frames->pixels.size() > 1 &&
             animation.frames->at(sinceMs(animation.started)) != animation.shown) return true;
     return false;
 }
 
 // Each moving tile's frame of this moment copied into its bitmap, which stands in its thumbnail slot.
-void Renderer::stepArtworkAnimations() {
+void Renderer::stepArtworkAnimations(size_t focus) {
     if (!target_) return;
     for (size_t i = 0; i < artwork_animations_.size() && i < artwork_thumbnails_.size(); ++i) {
         auto& animation = artwork_animations_[i];
         if (!animation.frames) continue;
         const auto& frames = *animation.frames;
-        const size_t index = frames.at(sinceMs(animation.started));
+        if (animation.playing != (focus == i)) {
+            animation.playing = focus == i;
+            animation.started = std::chrono::steady_clock::now();
+        }
+        const size_t index = animation.playing ? frames.at(sinceMs(animation.started)) : 0;
         if (!animation.bitmap) {
             animation.brush.Reset();
             animation.shown = SIZE_MAX;
@@ -67,7 +71,8 @@ bool Renderer::setAnimatedArtFrame(size_t index, const ImageBytes& still, const 
         // This slot's stand-in already: the next frame into the same bitmap.
         auto found = std::find_if(art_frames_.begin(), art_frames_.end(), [&](const ArtFrame& frame) { return frame.slots == slots && frame.index == index; });
         if (found != art_frames_.end()) {
-            const bool current = index < slots->size() && (*slots)[index].bitmap == found->frame && found->still_pixels == still;
+            const bool current = index < slots->size() && (*slots)[index].bitmap == found->frame;
+            if (current && found->still_pixels != still) continue; // Another live slot, e.g. the same game's hero.
             if (!current) { art_frames_.erase(found); found = art_frames_.end(); } // Bound anew since: the still there is another.
         }
         if (found == art_frames_.end()) {
@@ -112,3 +117,10 @@ void Renderer::clearAnimatedArt() {
 }
 
 bool Renderer::animatedArtShown() const { return !art_frames_.empty(); }
+
+bool Renderer::liveBitmap(ID2D1Bitmap* bitmap) const {
+    if (!bitmap) return false;
+    for (const auto& frame : art_frames_) if (frame.frame.Get() == bitmap) return true;
+    for (const auto& animation : artwork_animations_) if (animation.bitmap.Get() == bitmap) return true;
+    return false;
+}

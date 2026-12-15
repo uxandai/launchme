@@ -65,6 +65,41 @@ int main() {
     std::ofstream(instance / "mmc-pack.json") << R"({"components":[{"uid":"org.lwjgl3","version":"3.3.1"},{"uid":"net.minecraft","version":"1.20.1"}],"formatVersion":1})";
     std::ofstream(prism_data / "instances" / "instgroups.json") << R"({"formatVersion":"1","groups":{"Modded":{"hidden":false,"instances":["Fabric 1.20"]}}})";
     input.multimc.push_back({multimc::Flavor::prism, prism, prism_data});
+    const auto vendor = root / "HoYoPlay";
+    const auto title = vendor / "games/Genshin Impact game/GenshinImpact.exe";
+    fs::create_directories(title.parent_path());
+    std::ofstream(title) << "fixture";
+    input.gacha.folder = root;
+    if (!gacha::scan(input.gacha).empty()) return 90; // Never launch the game binary without its client.
+    std::ofstream(vendor / "launcher.exe") << "client";
+    const auto pin = root / "My game.lnk";
+    std::ofstream(pin) << "fixture";
+    auto chosen_paths = input.gacha;
+    chosen_paths.pins = {pin, pin, root / "absent.exe"};
+    const auto games = gacha::scan(chosen_paths);
+    if (games.size() != 2 || games[0].executable != title || games[0].play_action.target != (vendor / "launcher.exe").wstring() ||
+        games[1].play_action.target != pin.wstring() || games[1].source != GameSource::gacha) return 91;
+    const auto wuwa = root / "Wuthering Waves";
+    fs::create_directories(wuwa / "Wuthering Waves Game");
+    std::ofstream(wuwa / "Wuthering Waves Game/Wuthering Waves.exe") << "game";
+    chosen_paths.kuro = root / "Kuro.exe";
+    std::ofstream(chosen_paths.kuro) << "client";
+    gacha::Locations empty_store;
+    empty_store.catalog = true;
+    const auto catalog = gacha::scan(empty_store);
+    if (catalog.size() != 5) return 93;
+    for (const auto& game : catalog)
+        if (game.installed || !game.install_action.target.starts_with(L"https://") ||
+            game.install_action.kind != ActionKind::open_client || game.play_action) return 94;
+    auto with_catalog = chosen_paths;
+    with_catalog.catalog = true;
+    const auto full_store = gacha::scan(with_catalog);
+    if (full_store.size() != 6 || !full_store[0].installed || full_store[1].installed || !full_store[4].installed) return 95;
+#ifdef _WIN32
+    if (full_store[1].install_action.target != (vendor / "launcher.exe").wstring()) return 96;
+#endif
+    const auto both = gacha::scan(chosen_paths);
+    if (both.size() != 3 || both[1].play_action.target != chosen_paths.kuro.wstring() || gameKey(both[0]) != gameKey(games[0])) return 92;
     auto result = scanNativePcLibraries(input);
     // Every store but Amazon Games (Nile, tests/amazon_tests.cpp) and itch.io (API, tests/itch_tests.cpp).
     const auto native_sources = pc_sources.size() - 2;

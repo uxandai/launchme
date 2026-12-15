@@ -133,7 +133,7 @@ bool Launcher::desktopKey(WPARAM key, bool repeated) {
         case VK_HOME: caret = 0; InvalidateRect(hwnd_, nullptr, FALSE); return true;
         case VK_END: caret = query.size(); InvalidateRect(hwnd_, nullptr, FALSE); return true;
         case VK_BACK:
-            if (!caret) return true;
+            if (!caret) { if (!repeated) desktopClearScope(); return true; }
             if (control) { // The word before the caret.
                 size_t start = caret;
                 while (start && query[start - 1] == L' ') --start;

@@ -212,7 +212,7 @@ void Launcher::compatInstall(const compat_tools::Release& release) {
             const auto waiting = std::exchange(app.compat_.launch_after, std::string{});
             if (result.error == compat_tools::Error::none) {
                 app.compat_.status.clear();
-                app.showNotification(NotificationKind::download, release.name, tr(L"Zainstalowano"));
+                app.showNotification(NotificationKind::download, release.name, tr(L"Zainstalowano"), 0, {NoticeTarget::Action::history});
             } else if (result.error != compat_tools::Error::cancelled) {
                 app.compat_.status = label(compat_tools::errorText(result.error));
                 app.showNotification(NotificationKind::error, tr(L"Nie udało się zainstalować ") + release.name, app.compat_.status);
@@ -240,7 +240,7 @@ void Launcher::compatAutoUpdate(bool now) {
         if (!release || !alive->load()) return;
         post([release = std::move(*release)](Launcher& app) {
             if (!app.settings_.compat_auto_update || app.compat_.install) return;
-            app.showNotification(NotificationKind::download, release.name, tr(L"Nowy GE-Proton: pobieranie…"));
+            app.showNotification(NotificationKind::download, release.name, tr(L"Nowy GE-Proton: pobieranie…"), 0, {NoticeTarget::Action::history});
             app.compatInstall(release);
         });
     });
@@ -394,7 +394,7 @@ void Launcher::compatPrefixAction(const std::filesystem::path& prefix, const std
                     app.showNotification(NotificationKind::launch, title, tr(L"Prefiks usunięty"));
                     if (app.settingsOpen() && app.settings_state_.at(Page::prefix)) app.closeSettingsPage();
                 } else if (remove) app.showNotification(NotificationKind::error, tr(L"Nie udało się usunąć prefiksu"), title);
-                else app.showNotification(NotificationKind::launch, title, done ? tr(L"Procesy prefiksu zakończone") : tr(L"Nie wszystkie procesy się zakończyły"));
+                else app.showNotification(NotificationKind::launch, title, done ? tr(L"Procesy prefiksu zakończone") : tr(L"Nie wszystkie procesy się zakończyły"), 0, {NoticeTarget::Action::history});
                 app.compatLoadTools();
             });
         })) failed(EAGAIN);
@@ -529,7 +529,7 @@ void Launcher::compatInstallerFinished(const std::filesystem::path& prefix, cons
             if (id.empty()) { showNotification(NotificationKind::error, tr(L"Nie udało się dodać gry"), entry.path.wstring()); return; }
             compatSaveOptions("custom:" + id, [&](LaunchOptions& options) { options.prefix = prefix; return true; });
             compatLoadTools();
-            showNotification(NotificationKind::download, name, tr(L"Dodano do biblioteki: gry instalujesz już w nim."));
+            showNotification(NotificationKind::download, name, tr(L"Dodano do biblioteki: gry instalujesz już w nim."), 0, {NoticeTarget::Action::history});
             if (settingsOpen()) buildSettingsRows();
             return;
         }
@@ -559,7 +559,7 @@ void Launcher::compatInstallerFinished(const std::filesystem::path& prefix, cons
         // The game runs in the prefix it was installed into.
         compatSaveOptions("custom:" + id, [&](LaunchOptions& options) { options.prefix = prefix; return true; });
         compatLoadTools();
-        showNotification(NotificationKind::download, name, tr(L"Dodano do biblioteki"));
+        showNotification(NotificationKind::download, name, tr(L"Dodano do biblioteki"), 0, {NoticeTarget::Action::history});
         openCustomEditor(id); // Its name and artwork, at once.
     });
 }

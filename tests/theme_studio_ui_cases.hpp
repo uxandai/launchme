@@ -22,6 +22,7 @@ int LauncherUiTest::themeStudio(HWND window) {
     auto library = std::make_unique<LibraryMessage>(); library->account = 1;
     for (uint32_t i = 0; i < 12; ++i) { Game game{9300 + i, L"Studio fixture " + std::to_wstring(i)}; game.installed = true; game.last_played = 1000 + i; library->games.push_back(game); }
     app.onLibrary(std::move(library));
+    app.scanning_ = false; app.startup_hold_ = false;
     app.settings_.home_layout = AppSettings::HomeLayout::shelves;
 
     // Interfejs: the short list ends in the studio's door; the classic list is a page behind a tile.
@@ -35,6 +36,51 @@ int LauncherUiTest::themeStudio(HWND window) {
     app.settingsActivate();
     if (!app.themeStudioOpen() || app.topModal() != Launcher::Modal::theme_studio) return 8103;
     if (!capture(L"theme-studio-layout.png")) return 8104;
+    {
+        if (find(Id::mist_top) < 0 || find(Id::mist_expand) >= 0 || app.cards_.size() < 3) return 10951;
+        app.focusCard(1);
+        const auto chosen = gameKey(app.cards_[1].game);
+        app.themeToggle(find(Id::mist_top));
+        if (app.theme_.row != find(Id::mist_top)) return 10957;
+        if (!app.mistTop() || find(Id::mist_expand) < 0 || gameKey(app.cards_[app.selected_].game) != chosen) return 10952;
+        app.themeToggle(find(Id::mist_expand));
+        app.themeToggle(find(Id::mist_text));
+        app.snapCardsForTransition();
+        if (app.cards_[1].aspect >= 1.0f) return 10953; // A missing banner keeps the poster's aspect.
+        for (size_t i = 0; i < app.cards_.size(); ++i) {
+            const auto art_key = gameKey(app.cards_[i].game);
+            if (art_key.empty() || !isGame(app.cards_[i].game)) continue;
+            image_codec::Image img;
+            img.width = i == 1 ? 300 : 100; img.height = 150;
+            img.pixels.resize(img.width * img.height * 4);
+            for (size_t j = 0; j < img.pixels.size(); j += 4) {
+                img.pixels[j] = static_cast<uint8_t>(80 + i * 19);
+                img.pixels[j + 1] = static_cast<uint8_t>(55 + j / (img.width * 4));
+                img.pixels[j + 2] = static_cast<uint8_t>(170 - i * 14);
+                img.pixels[j + 3] = 255;
+            }
+            auto png = shareImage(image_codec::encodePng(img));
+            auto& art = app.art_.at(art_key);
+            if (i == 1) art.landscape = png;
+            else art.poster = png;
+            app.art_.resize(art_key);
+            app.bindLibraryPoster(i, true);
+        }
+        app.snapCardsForTransition();
+        const auto& focus = app.cards_[1];
+        if (focus.aspect <= 1 || focus.y >= app.renderer_.viewport().height * 0.3f ||
+            app.cards_[2].x <= focus.x + focus.size * focus.aspect) return 10954;
+        app.theme_.open = false;
+        app.detail_ = 1; app.screen_transition_ = 1; app.arrived_ = 5;
+        for (auto& card : app.cards_) card.cover_opacity = 1;
+        for (int i = 0; i < 10 && !app.renderer_.hasPoster(1); ++i) { app.paint(); Sleep(10); }
+        if (!capture(L"mist-top-banner.png")) return 10955;
+        app.theme_.open = true;
+        app.settings_.psfive_lower = true;
+        app.themeAction(find(Id::layout_reset));
+        if (app.settings_.mist_top || app.settings_.mist_expand || app.settings_.mist_text || !app.settings_.psfive_lower) return 10956;
+        app.settings_.psfive_lower = false;
+    }
     // The Pasek dolny tab (before Kafelki) holds the bottom bar's switches: the bar rises in the live preview, its
     // circle on the focused item; it goes away with the tab.
     {

@@ -3,6 +3,7 @@
 // the preview on the right are the real thing; Cofnij restores the look the studio was opened with.
 // Looks are saved by name in <config>\themes (src/platform/theme_preset.hpp).
 #include "launcher.hpp"
+#include "layout_options.hpp"
 #include "../platform/theme_preset.hpp"
 #include "../ui/quick_menu.hpp"
 
@@ -130,9 +131,11 @@ void Launcher::themeBuildOptions() {
         toggle(Id::installed_only, L"Pokaż tylko zainstalowane", !s.show_uninstalled);
         toggle(Id::show_private, L"Pokaż ukryte", s.show_private);
         if (s.home_layout == HomeLayout::shelves) {
-            toggle(Id::show_categories, L"Kategorie zawsze widoczne", s.show_categories);
-            toggle(Id::shelves_posters, L"Pionowe plakaty", s.shelves_posters);
-            toggle(Id::shelves_steam, L"Wygląd Steam", s.shelves_steam);
+            if (!s.mist_top) {
+                toggle(Id::show_categories, L"Kategorie zawsze widoczne", s.show_categories);
+                toggle(Id::shelves_posters, L"Pionowe plakaty", s.shelves_posters);
+                toggle(Id::shelves_steam, L"Wygląd Steam", s.shelves_steam);
+            }
             toggle(Id::shelves_category_all, L"Kafelek „Wszystkie” w rzędach", s.shelves_category_all);
             toggle(Id::shelves_hero_facts, L"Informacje pod logo", s.shelves_hero_facts);
         } else if (s.home_layout == HomeLayout::xmb) {
@@ -156,7 +159,7 @@ void Launcher::themeBuildOptions() {
             toggle(Id::metro_light, L"Jasny motyw", s.metro_light);
             toggle(Id::metro_title_corner, L"Tytuł w lewym dolnym rogu", s.metro_title_corner);
         } else if (s.home_layout == HomeLayout::psfive) {
-            cards(Id::psfive_size, Look::size, L"Rozmiar kafelków PSfive", static_cast<int>(s.psfive_size), names(xmb_sizes, xmb_sizes.size()));
+            cards(Id::psfive_size, Look::size, L"Rozmiar kafelków PSFive", static_cast<int>(s.psfive_size), names(xmb_sizes, xmb_sizes.size()));
             toggle(Id::psfive_clock, L"Zegar", s.psfive_clock);
             slider(Id::psfive_dim, L"Przyciemnienie tła", s.psfive_dim, percent(s.psfive_dim));
             toggle(Id::psfive_details, L"Szczegóły pod rzędem", s.psfive_details);
@@ -175,6 +178,9 @@ void Launcher::themeBuildOptions() {
             toggle(Id::glassy_video, L"Zwiastuny w karcie logo", s.glassy_video);
             toggle(Id::glassy_clock, L"Zegar", s.glassy_clock);
         }
+        for (const auto& opt : layout_options::switches)
+            if (layout_options::visible(opt, s)) toggle(opt.id, opt.label, s.*opt.field);
+        action(Id::layout_reset, L"Przywróć ustawienia tego układu", tr(L"Przywróć"));
         if (s.home_layout != HomeLayout::glassy) {
             cards(Id::home_tiles, Look::place, L"Kafle Wszystkie, Glance, Tarot i Towarzyszka", static_cast<int>(s.home_tiles),
                   {{tr(placeName(0))}, {tr(placeName(1))}, {tr(placeName(2))}});
@@ -210,7 +216,7 @@ void Launcher::themeBuildOptions() {
             options.back().trash = s.wallpaper != AppSettings::WallpaperKind::none;
             if (s.wallpaper != AppSettings::WallpaperKind::none) {
                 toggle(Id::wallpaper_tiles, L"Pod kategoriami i kaflami bez grafiki", s.wallpaper_tiles);
-                toggle(Id::wallpaper_snitch, L"Na ekranie snitch", s.wallpaper_snitch);
+                toggle(Id::wallpaper_snitch, L"Na ekranie Snitch", s.wallpaper_snitch);
                 toggle(Id::wallpaper_menus, L"W Ustawieniach i menu", s.wallpaper_menus);
                 toggle(Id::wallpaper_artwork, L"W „Zmień grafikę”", s.wallpaper_artwork);
             }
@@ -404,6 +410,11 @@ void Launcher::themeToggle(int option) {
     state.active = -1;
     if (state.current() == theme_ui::Tab::layout) themeRefreshHome(false);
     themeBuildOptions();
+    // A variant can hide options above its own switch. Keep A/Enter on that switch.
+    if (row.id == Id::mist_top) {
+        for (size_t i = 0; i < state.options.size(); ++i)
+            if (state.options[i].id == row.id) { state.row = static_cast<int>(i); break; }
+    }
     themeEnsureVisible(); // Options may appear or go.
     InvalidateRect(hwnd_, nullptr, FALSE);
 }
@@ -446,6 +457,17 @@ void Launcher::themeAction(int option) {
         if (id == Id::boot_video_pick) openBootVideoBrowser();
         else openWallpaperBrowser();
         if (screen_ != ScreenMode::artwork) { state.resume = false; state.open = true; }
+        InvalidateRect(hwnd_, nullptr, FALSE);
+        return;
+    }
+    if (id == Id::layout_reset) {
+        layout_options::reset(settings_);
+        settingsChanged();
+        prefetchPosters();
+        themeRefreshHome(false);
+        themeBuildOptions();
+        themeEnsureVisible();
+        audio_.context();
         InvalidateRect(hwnd_, nullptr, FALSE);
         return;
     }
@@ -498,8 +520,18 @@ void Launcher::themeClearWallpaper() {
 // that on leaving). The preview comes back from black instead of the tiles flying about.
 void Launcher::themeRefreshHome(bool black) {
     if (desktop_mode_ || categories_.empty()) return;
+    const auto focused = !black && selected_ < cards_.size() && isGame(cards_[selected_].game) ?
+        gameKey(cards_[selected_].game) : std::string{};
+    const size_t category = category_;
     buildShelves();
-    themeApplyExample();
+    if (focused.empty() || theme_.example != 0 || category >= categories_.size()) themeApplyExample();
+    else {
+        showCategory(category);
+        for (size_t i = 0; i < cards_.size(); ++i)
+            if (gameKey(cards_[i].game) == focused) { focusCard(i); break; }
+        theme_.idle = 0;
+        theme_.demoing = false;
+    }
     if (black) theme_.scene_in = 0;
 }
 

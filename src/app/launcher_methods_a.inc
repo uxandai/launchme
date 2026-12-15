@@ -468,6 +468,10 @@ private:
     bool excludedGame(const Game& game) const;
     void askExcludeGame(const Game& game); // The question first (PromptKind::exclude).
     void excludeGame(const Game& game);
+    void excludeGames(const std::vector<Game>& games);
+    void desktopBatch(desktop_ui::Action action, const std::vector<Game>& games);
+    std::wstring desktopSearchScope() const;
+    void desktopClearScope();
     void restoreExcludedGame(const std::string& key);
     void openExcludedGames(GameSource source);
     uint32_t localPlaytime(const Game& game) const; // Launchme's own count (minutes), never Steam's.
@@ -946,8 +950,8 @@ private:
     void prefetchPosters();
     void invalidateArtwork(const Game& game, CoverMessage::Kind kind);
     void retryGameArtwork(const Game& game, bool notify = true);
-    void showNotification(NotificationKind kind, std::wstring title,
-                          std::wstring subtitle, float level = 0);
+    bool showNotification(NotificationKind kind, std::wstring title,
+                          std::wstring subtitle, float level = 0, NoticeTarget target = {});
     void showVolume(float level, bool muted, bool input = false);
     void pollVolume();
     void finishLaunch();

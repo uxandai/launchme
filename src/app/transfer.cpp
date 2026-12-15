@@ -234,10 +234,10 @@ void Launcher::transferFinished(uint32_t generation, const profile_transfer::Res
     else if (staged) {
         transfer_.status.clear();
         transfer_.restart_ready = true;
-        showNotification(NotificationKind::launch, tr(L"Import gotowy"), tr(L"Uruchom ponownie Launchme, aby go wczytać."));
+        showNotification(NotificationKind::launch, tr(L"Import gotowy"), tr(L"Uruchom ponownie Launchme, aby go wczytać."), 0, {NoticeTarget::Action::history});
     } else {
         transfer_.status = tr(L"Kopia zapisana: ") + result.path.wstring() + L" (" + amount(result.files, result.bytes) + L")";
-        showNotification(NotificationKind::launch, tr(L"Kopia gotowa"), result.path.filename().wstring());
+        showNotification(NotificationKind::launch, tr(L"Kopia gotowa"), result.path.filename().wstring(), 0, {NoticeTarget::Action::history});
     }
     if (!result.ok && !result.cancelled) showNotification(NotificationKind::error, tr(L"Kopia i przenoszenie"), result.error);
     if (settingsOpen()) buildSettingsRows();
@@ -319,7 +319,7 @@ void Launcher::transferPickBackup() {
         if (zip.empty()) return;
         std::wstring error;
         auto manifest = profile_transfer::inspect(zip, error);
-        if (!manifest) { showNotification(NotificationKind::error, tr(L"To nie jest kopia Launchme"), error); return; }
+        if (!manifest) { showNotification(NotificationKind::error, tr(L"To nie jest kopia Launchme"), error, 0, {NoticeTarget::Action::temporary}); return; }
         transfer_.zip = zip;
         transfer_.import_parts.clear();
         for (const auto& [part, info] : manifest->parts) if (part != Part::artwork_cache) transfer_.import_parts.insert(part);
@@ -463,6 +463,6 @@ bool Launcher::transferSetting(const Row& row) {
 void Launcher::announceImport() {
     const auto applied = profile_transfer::takeApplied(userConfigDirectory());
     if (!applied) return;
-    if (applied->ok) showNotification(NotificationKind::launch, tr(L"Import wczytany"), tr(L"Pliki: ") + std::to_wstring(applied->files));
+    if (applied->ok) showNotification(NotificationKind::launch, tr(L"Import wczytany"), tr(L"Pliki: ") + std::to_wstring(applied->files), 0, {NoticeTarget::Action::history});
     else showNotification(NotificationKind::error, tr(L"Import nie powiódł się"), applied->error);
 }

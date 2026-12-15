@@ -226,6 +226,37 @@ void Launcher::pcSettingsRows() {
         if (connected) add({Id::amazon_logout, Control::action, tr(L"Połączenie konta"), tr(L"Usuń lokalną sesję i bibliotekę kontową."), tr(L"Wyloguj")});
         return;
     }
+    if (source == GameSource::gacha) {
+        add({Id::pc_refresh, Control::action, tr(L"Biblioteka"), library(source), tr(L"Odśwież")});
+        const auto location = [&](Id id, const wchar_t* name, const std::filesystem::path& path) {
+            add({id, Control::action, name, path.empty() ? std::wstring(tr(L"Wykrywanie automatyczne")) : path.wstring(),
+                 path.empty() ? tr(L"Wskaż…") : tr(L"Wyczyść")});
+        };
+        location(Id::gacha_folder, tr(L"Folder gier Gacha"), settings_.gacha_folder);
+        location(Id::gacha_hoyo, L"HoYoPlay", settings_.gacha_hoyo);
+        location(Id::gacha_kuro, L"Kuro Games", settings_.gacha_kuro);
+        add({Id::gacha_pin, Control::action, tr(L"Przypnij grę do Gacha"),
+             tr(L"Wykryte gry otwierają oficjalnego klienta. Możesz też wskazać własny skrót lub program."), tr(L"Wskaż…")});
+        for (const auto& game : store_library_) {
+            if (game.source != GameSource::gacha || game.source_id.starts_with("pin")) continue;
+#ifdef _WIN32
+            const auto status = tr(L"Wykryto grę i klienta Windows");
+#else
+            const auto status = tr(L"Klient Windows · zgodność z Wine niezweryfikowana");
+#endif
+            Row detected{Id::pc_refresh, Control::action, game.name, status,
+                         game.source_id == "wuwa" ? L"Kuro Games" : L"HoYoPlay"};
+            detected.key = gameKey(game);
+            detected.locked = true;
+            add(std::move(detected));
+        }
+        for (const auto& pin : settings_.gacha_pins) {
+            Row item{Id::gacha_unpin, Control::action, pin.stem().wstring(), pin.wstring(), tr(L"Odepnij")};
+            item.key = text_encoding::utf8Lenient(pin.wstring());
+            add(std::move(item));
+        }
+        return;
+    }
     if (source == GameSource::itch) {
         const bool has_key = !userSecret(L"ITCH_API_KEY", L"itch_api_key.txt").empty();
         add({Id::itch_key, Control::secret, tr(L"Klucz API itch.io"),
@@ -388,6 +419,39 @@ bool Launcher::pcSettingsActivate(const Row& row) {
         else if (row.source == GameSource::ea) { if (ea_import_.awaiting) cancelWebImport(row.source); else startWebImport(row.source); }
     } else if (row.id == Id::pc_excluded) openExcludedGames(row.source);
     else if (row.id == Id::pc_refresh) refreshPcLibraries();
+    else if (row.id == Id::gacha_folder || row.id == Id::gacha_hoyo || row.id == Id::gacha_kuro ||
+             row.id == Id::gacha_pin || row.id == Id::gacha_unpin) {
+        const auto id = row.id;
+        const auto update = [this, id, key = row.key](const std::filesystem::path& path) {
+            if (id == Id::gacha_unpin) std::erase(settings_.gacha_pins, std::filesystem::path(text_encoding::wide(key)));
+            else if (id == Id::gacha_pin) {
+                auto& pins = settings_.gacha_pins;
+                if (!path.is_absolute() || std::find(pins.begin(), pins.end(), path) != pins.end()) return;
+                if (pins.size() >= 128) { navigationBoundary(); return; }
+                pins.push_back(path);
+            } else if (id == Id::gacha_folder) settings_.gacha_folder = path;
+            else if (id == Id::gacha_hoyo) settings_.gacha_hoyo = path;
+            else settings_.gacha_kuro = path;
+            if (!path.empty()) settings_.enabled_pc_sources.insert("gacha");
+            settingsChanged(true);
+            refreshPcLibraries();
+            if (settingsOpen()) buildSettingsRows();
+        };
+        if (id == Id::gacha_unpin || (id == Id::gacha_folder && !settings_.gacha_folder.empty()) ||
+            (id == Id::gacha_hoyo && !settings_.gacha_hoyo.empty()) || (id == Id::gacha_kuro && !settings_.gacha_kuro.empty())) {
+            update({});
+            return true;
+        }
+        file_browser::Request request;
+        request.mode = id == Id::gacha_folder ? file_browser::Mode::folder : file_browser::Mode::file;
+        request.title = id == Id::gacha_pin ? tr(L"Przypnij grę do Gacha") : id == Id::gacha_folder ? tr(L"Folder gier Gacha") :
+                        id == Id::gacha_hoyo ? L"HoYoPlay" : L"Kuro Games";
+        if (id != Id::gacha_folder) {
+            request.extensions = {L".exe"};
+            if (id == Id::gacha_pin) request.extensions.push_back(L".lnk");
+        }
+        openFileBrowser(std::move(request), update);
+    }
     else if (row.id == Id::multimc_path) {
         if (!settings_.multimc_path.empty()) { setMultimcPath({}); return true; }
         file_browser::Request request;
@@ -489,7 +553,7 @@ bool Launcher::pcSettingsActivate(const Row& row) {
 // the source is switched on (the user asked for its instances).
 void Launcher::setMultimcPath(const std::filesystem::path& picked) {
     if (!picked.empty() && !multimc::flavorOf(picked)) {
-        showNotification(NotificationKind::error, tr(L"To nie jest Prism Launcher ani MultiMC"), picked.wstring());
+        showNotification(NotificationKind::error, tr(L"To nie jest Prism Launcher ani MultiMC"), picked.wstring(), 0, {NoticeTarget::Action::temporary});
         return;
     }
     settings_.multimc_path = picked;

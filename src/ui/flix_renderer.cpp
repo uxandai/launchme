@@ -167,7 +167,9 @@ void Renderer::drawRectangularCard(const GameCard& card, size_t index, float alp
             const float lw = (source.right - source.left) * factor, lh = (source.bottom - source.top) * factor;
             target_->DrawBitmap(cover->bitmap.Get(), D2D1::RectF(x + (tile_w - lw) * 0.5f, y + (tile_h - lh) * 0.5f, x + (tile_w + lw) * 0.5f, y + (tile_h + lh) * 0.5f),
                                 transparency * card.cover_opacity * reveal(*cover), D2D1_BITMAP_INTERPOLATION_MODE_LINEAR, &source);
-        } else if (!covers_[index].decoding)
+        } else if (game.kind == GameKind::pc_platform && game.source == GameSource::gacha)
+            desktopBrand("gacha", x + tile_w * 0.5f, y + tile_h * 0.5f, std::min(tile_h, tile_w) * 0.52f, D2D1::ColorF(1.0f, 1.0f, 1.0f, transparency));
+        else if (!covers_[index].decoding)
             text(game.name, x + 12, y + tile_h * 0.5f - 24, tile_w - 24, 48, category_font_.Get(), gray(0.94f, transparency));
     } else if (game.kind == GameKind::all || game.kind == GameKind::category) {
         // "Wszystkie gry" and a row's "Wszystkie": the quick bar's 2x2 glyph and the caption under

@@ -595,8 +595,9 @@ void Launcher::captureScreenshot(bool manual_button) {
                 return;
             }
             app.audio_.context();
-            app.showNotification(NotificationKind::launch, tr(L"Zapisano zrzut ekranu"), saved->game_name);
-            if (!app.notifications_.empty() && thumb) app.notifications_.back().cover = thumb;
+            if (app.showNotification(NotificationKind::launch, tr(L"Zapisano zrzut ekranu"), saved->game_name, 0,
+                                     {NoticeTarget::Action::screenshots, saved->game_key}) && thumb)
+                app.notifications_.back().cover = thumb;
             // Prepend to the gallery immediately so the newest screenshot appears on top.
             app.screenshots_.ui.all.insert(app.screenshots_.ui.all.begin(), *saved);
             app.screenshots_.ui.rebuildVisible();

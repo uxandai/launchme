@@ -285,7 +285,7 @@ void Launcher::desktopPageActivate(const SheetHit& hit, bool double_click) {
             } else if (hit.sub == static_cast<int>(DetailsExtra::artwork)) openArtworkBrowser(game);
             else if (hit.sub == static_cast<int>(DetailsExtra::folder)) {
                 if (const auto folder = gameFolder(game); !folder.empty() && execute_(hwnd_, GameAction{folder.wstring(), {}, {}, ActionKind::open_client}) <= 32)
-                    showNotification(NotificationKind::error, tr(L"Nie można otworzyć folderu"), folder.wstring());
+                    showNotification(NotificationKind::error, tr(L"Nie można otworzyć folderu"), folder.wstring(), 0, {NoticeTarget::Action::temporary});
             } else if (!hideableCopies(game).empty()) toggleHidden(game);
             return;
         default: return;

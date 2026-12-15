@@ -3,7 +3,7 @@
 void Launcher::companionBackup() {
     if (companion_.backup_busy) { navigationBoundary(); return; }
     if (companion_.busy || companion_.life_busy || companion_.reading_busy || companion_.feed.view.busy || companion_.feed.view.social_busy) {
-        showNotification(NotificationKind::launch, tr(L"Poczekaj na zakończenie odpowiedzi"), tr(L"Kopia powstanie ze spójnego stanu postaci. Spróbuj ponownie za chwilę."));
+        showNotification(NotificationKind::launch, tr(L"Poczekaj na zakończenie odpowiedzi"), tr(L"Kopia powstanie ze spójnego stanu postaci. Spróbuj ponownie za chwilę."), 0, {NoticeTarget::Action::temporary});
         return;
     }
     file_browser::Request request;
@@ -33,7 +33,7 @@ void Launcher::companionBackup() {
 
 void Launcher::onCompanionBackup(std::unique_ptr<CompanionBackupMessage> message) {
     companion_.backup_busy = false;
-    if (message->result.ok) showNotification(NotificationKind::launch, message->name + L" · " + tr(L"Kopia gotowa"), message->result.path.wstring());
+    if (message->result.ok) showNotification(NotificationKind::launch, message->name + L" · " + tr(L"Kopia gotowa"), message->result.path.wstring(), 0, {NoticeTarget::Action::history});
     else showNotification(NotificationKind::error, tr(L"Nie udało się utworzyć kopii"), message->result.error);
     if (settingsOpen()) buildSettingsRows();
     InvalidateRect(hwnd_, nullptr, FALSE);

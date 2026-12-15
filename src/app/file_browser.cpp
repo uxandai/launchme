@@ -42,7 +42,7 @@ std::filesystem::path parentOf(const std::filesystem::path& folder) {
 bool imageFile(const std::filesystem::path& path) {
     auto extension = path.extension().wstring();
     std::transform(extension.begin(), extension.end(), extension.begin(), ::towlower);
-    return extension == L".png" || extension == L".jpg" || extension == L".jpeg";
+    return extension == L".png" || extension == L".jpg" || extension == L".jpeg" || extension == L".webp";
 }
 } // namespace
 
@@ -474,7 +474,7 @@ void Launcher::fileBrowserHover(float x, float y) {
     InvalidateRect(hwnd_, nullptr, FALSE);
 }
 
-// Images: the highlighted PNG/JPEG is read a moment after the highlight settles.
+// Images: the highlighted image is read a moment after the highlight settles.
 void Launcher::fileBrowserPreview() {
     const auto& ui = file_browser_;
     if (!ui.request.images) return;

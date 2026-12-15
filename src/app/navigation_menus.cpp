@@ -117,7 +117,7 @@ void Launcher::togglePrivateCategory() {
 }
 
 bool Launcher::categoryRailActive() const {
-    return settings_.show_categories && settings_.home_layout == AppSettings::HomeLayout::shelves &&
+    return !mistTop() && settings_.show_categories && settings_.home_layout == AppSettings::HomeLayout::shelves &&
            screen_ == ScreenMode::shelves && !desktop_mode_;
 }
 
@@ -327,7 +327,7 @@ void Launcher::menuAccept() {
         dismissMenu();
         if (const auto folder = gameFolder(game); !folder.empty())
             if (execute_(hwnd_, GameAction{folder.wstring(), {}, {}, ActionKind::open_client}) <= 32)
-                showNotification(NotificationKind::error, tr(L"Nie można otworzyć folderu"), folder.wstring());
+                showNotification(NotificationKind::error, tr(L"Nie można otworzyć folderu"), folder.wstring(), 0, {NoticeTarget::Action::temporary});
         break;
     case Item::hide: dismissMenu(); toggleHidden(game); break;
     case Item::steam_private: dismissMenu(); toggleSteamPrivate(game); break;

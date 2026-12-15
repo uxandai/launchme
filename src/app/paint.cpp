@@ -1,6 +1,7 @@
 // Frame output and window state: ViewContext assembly for the renderer, notifications,
 // system volume polling, resize/fullscreen/focus handling and the performance overlay.
 #include "launcher.hpp"
+#include "../ui/mist_layout.hpp"
 #include "launcher_internal.hpp"
 #include "../ui/drawer_clock.hpp"
 #include "../ui/flix_layout.hpp"
@@ -420,6 +421,7 @@ void Launcher::paint(bool overlay) {
         }
     }
     context.artwork_browser = artworkOpen() ? &artwork_state_ : nullptr;
+    context.artwork_motion_index = artworkMotionIndex();
     context.artwork_preview_id = wallpaper_preview_active_id_;
     context.artwork_hover_cell = artworkOpen() ? artwork_hover_cell_ : -1;
     context.crop_hover = cropOpen() ? crop_hover_ : -2;
@@ -537,6 +539,10 @@ void Launcher::paint(bool overlay) {
         context.prompt_labels = {std::wstring(tr(L"Wyklucz")), std::wstring(tr(L"Ukryj")), std::wstring(tr(L"Anuluj"))};
         context.prompt_body = std::wstring(tr(L"Zniknie z biblioteki, kolekcji i wyszukiwania. Trafi do Biblioteka → Co pokazywać → Wykluczone gry")) +
                               L" (" + std::to_wstring(library_state_.excluded_games.size() + 1) + L"), " + tr(L"skąd ją przywrócisz.");
+        if (!exclude_selection_.empty()) {
+            context.prompt_question = std::wstring(tr(L"Wykluczyć zaznaczone gry?")) + L" (" + std::to_wstring(exclude_selection_.size()) + L")";
+            context.prompt_body = tr(L"Pliki pozostaną na dysku. Gry przywrócisz w Biblioteka → Co pokazywać → Wykluczone gry.");
+        }
         context.prompt_danger = true;
     }
     if (exit_prompt_ && prompt_kind_ == PromptKind::blocking_games) {
@@ -743,6 +749,15 @@ void Launcher::paint(bool overlay) {
         }
     }
     context.shelf_posters = shelfPosters();
+    context.mist_top = mistTop();
+    context.mist_bottom = mist_layout::Row{renderer_.viewport().height, settings_.mist_compact, false}.bottom();
+    context.title_text = xmbActive() ? settings_.xmb_text : psfiveActive() ? settings_.psfive_text :
+        settings_.home_layout == AppSettings::HomeLayout::shelves && settings_.mist_text;
+    context.hide_meta = (xmbActive() && settings_.xmb_hide_meta) || (psfiveActive() && settings_.psfive_hide_meta);
+    if (context.hide_meta && !context.xmb_subcaption_platform.empty()) {
+        context.xmb_subcaption.clear();
+        context.xmb_subcaption_platform.clear();
+    }
     if (metroActive() && !metro_pages_.empty() && metro_tiles_.size() == cards_.size()) {
         using metro_layout::Role;
         context.metro = true;
@@ -1018,6 +1033,7 @@ void Launcher::paint(bool overlay) {
         context.launch_animation_seconds = std::chrono::duration<float>(now - *launch_animation_started_).count();
         if (launch_animation_ending_) context.launch_animation_ending = std::chrono::duration<float>(now - *launch_animation_ending_).count();
         context.launch_animation_title = launch_animation_title_;
+        context.sessions = &game_sessions_;
         // The focused card first: its background and logo are the ones bound in the renderer.
         if (selected_ < cards_.size() && gameKey(cards_[selected_].game) == launch_artwork_key_) context.launch_artwork_index = selected_;
         else for (size_t i = 0; i < cards_.size(); ++i) if (gameKey(cards_[i].game) == launch_artwork_key_) { context.launch_artwork_index = i; break; }
@@ -1173,21 +1189,28 @@ void Launcher::togglePerformance() {
     InvalidateRect(hwnd_, nullptr, FALSE);
 }
 
-void Launcher::showNotification(NotificationKind kind, std::wstring title,
-                                std::wstring subtitle, float level) {
-    if (kind == NotificationKind::volume) { showVolume(level, false); return; }
+bool Launcher::showNotification(NotificationKind kind, std::wstring title,
+                                std::wstring subtitle, float level, NoticeTarget target) {
+    if (kind == NotificationKind::volume) { showVolume(level, false); return false; }
     if (kind == NotificationKind::error) diagnostics::log("error", title + (subtitle.empty() ? std::wstring{} : L" - " + subtitle));
     // Closed into the tray (a game started from the icon's menu, say): an error shows by the icon too.
     if (kind == NotificationKind::error && tray_closed_) trayBalloon(title, subtitle);
     // Archive into Notification Center; Do Not Disturb suppresses non-error popups while playing.
     const bool dnd_suppressed = settings_.notifications_dnd && anyActiveSession() && kind != NotificationKind::error;
-    recordNotification(kind, title, subtitle, dnd_suppressed);
-    if (dnd_suppressed) { InvalidateRect(hwnd_, nullptr, FALSE); return; }
+    // An icon does not imply a durable event. Routine confirmations, intermediate download
+    // stages and device changes expire with their toast. Background results opt into history.
+    if (target.action == NoticeTarget::Action::automatic)
+        target.action = kind == NotificationKind::error ? NoticeTarget::Action::history : NoticeTarget::Action::temporary;
+    if (target.action != NoticeTarget::Action::temporary) {
+        target.account = account_;
+        recordNotification(kind, title, subtitle, dnd_suppressed, std::move(target));
+    }
+    if (dnd_suppressed) { InvalidateRect(hwnd_, nullptr, FALSE); return false; }
     // The same message already waiting (e.g. a save retried every frame) is not queued twice.
     const bool queued = std::any_of(notifications_.begin(), notifications_.end(), [&](const Notification& notice) {
         return notice.kind == kind && notice.title == title && notice.subtitle == subtitle;
     });
-    if (queued && kind != NotificationKind::controller && kind != NotificationKind::headphones && kind != NotificationKind::download) return;
+    if (queued && kind != NotificationKind::controller && kind != NotificationKind::headphones && kind != NotificationKind::download) return false;
     audio_.toast();
     if (notifications_.size() >= 64 || (notifications_.size() >= 3 && kind != NotificationKind::download &&
         std::none_of(notifications_.begin(), notifications_.end(), [](const auto& n) { return n.kind == NotificationKind::download; }))) {
@@ -1198,6 +1221,7 @@ void Launcher::showNotification(NotificationKind kind, std::wstring title,
     }
     notifications_.push_back(Notification{kind, std::move(title), std::move(subtitle), level, 0});
     InvalidateRect(hwnd_, nullptr, FALSE);
+    return true;
 }
 
 void Launcher::pollVolume() {

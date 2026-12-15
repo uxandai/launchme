@@ -542,6 +542,17 @@ void Launcher::mouseMove(float mouse_x, float mouse_y) {
     if (mouse_x != pointer_last_x_ || mouse_y != pointer_last_y_) {
         pointer_last_x_ = mouse_x; pointer_last_y_ = mouse_y;
         pointer_moved_at_ = GetTickCount64();
+        if (!desktop_mode_) {
+            art_pointer_card_ = SIZE_MAX;
+            if ((screen_ == ScreenMode::shelves || screen_ == ScreenMode::platform_games || gridScreen(screen_)) && !menu_open_ && topModal() == Modal::none) {
+                const auto scale = renderer_.viewport().scale;
+                for (size_t i = 0; i < cards_.size(); ++i) {
+                    if (cards_[i].opacity < 0.05f || !cardHit(i, mouse_x / scale, mouse_y / scale)) continue;
+                    art_pointer_card_ = i;
+                    break;
+                }
+            }
+        }
         if (pointer_hidden_) {
             pointer_hidden_ = false;
             POINT cursor{};
@@ -755,6 +766,11 @@ void Launcher::mouseMove(float mouse_x, float mouse_y) {
 }
 
 void Launcher::mouseLeave() {
+    if (art_pointer_card_) art_pointer_card_ = SIZE_MAX;
+    if (desktop_sheet_hover_.kind == desktop_ui::SheetHit::Kind::tile) {
+        desktop_sheet_hover_ = {};
+        InvalidateRect(hwnd_, nullptr, FALSE);
+    }
     if (companion_.link_pointer || companion_.picker.hover != companion_ui::no_hit) {
         companion_.link_pointer.reset(); companion_.picker.hover = companion_ui::no_hit;
         InvalidateRect(hwnd_, nullptr, FALSE);

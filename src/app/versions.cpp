@@ -94,7 +94,7 @@ void Launcher::mergeDialogAccept(const std::string& other) {
 void Launcher::versionsChanged() {
     library_state_dirty_ = true;
     refreshRecentGames();
-    if (desktop_mode_) rebuildDesktop(true);
+    // refreshRecentGames already rebuilds the active library. Keep an open details page intact.
     InvalidateRect(hwnd_, nullptr, FALSE);
 }
 int Launcher::versionsDetailAction() const {

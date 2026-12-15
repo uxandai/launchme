@@ -40,6 +40,7 @@ home_widgets::Placement Launcher::homeWidgets() const {
     if (desktop_mode_) return Placement::tiles;
     // Interfejs → Kafle Wszystkie, Glance…: they are tiles of the first row in every layout.
     if (settings_.home_tiles != AppSettings::HomeTiles::layout) return Placement::tiles;
+    if (mistTop()) return Placement::corner;
     switch (settings_.home_layout) {
     case AppSettings::HomeLayout::xmb:
     case AppSettings::HomeLayout::metro: return Placement::tiles;

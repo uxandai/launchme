@@ -149,6 +149,18 @@ constexpr FlagSetting flag_settings[] = {
     {"notifications_dnd", &AppSettings::notifications_dnd},
     {"close_to_tray", &AppSettings::close_to_tray}, {"close_to_tray_told", &AppSettings::close_to_tray_told},
     {"mod_badges", &AppSettings::mod_badges},
+    {"mist_top", &AppSettings::mist_top},
+    {"mist_expand", &AppSettings::mist_expand},
+    {"mist_text", &AppSettings::mist_text},
+    {"mist_compact", &AppSettings::mist_compact},
+    {"xmb_text", &AppSettings::xmb_text},
+    {"xmb_lower", &AppSettings::xmb_lower},
+    {"xmb_compact", &AppSettings::xmb_compact},
+    {"xmb_hide_meta", &AppSettings::xmb_hide_meta},
+    {"psfive_text", &AppSettings::psfive_text},
+    {"psfive_lower", &AppSettings::psfive_lower},
+    {"psfive_compact", &AppSettings::psfive_compact},
+    {"psfive_hide_meta", &AppSettings::psfive_hide_meta},
     {"shelves_hero_facts", &AppSettings::shelves_hero_facts},
     {"wallpaper_snitch", &AppSettings::wallpaper_snitch},
     {"wallpaper_menus", &AppSettings::wallpaper_menus},
@@ -671,11 +683,23 @@ AppSettings parseAppSettings(std::string_view text) {
             }
             continue;
         }
-        if (key == "default_view_console" || key == "default_view_collection" || key == "default_view_studio" || key == "default_view_pc") {
+        if (key.starts_with("default_grid_")) {
+            const std::string kind(key.substr(13));
+            if ((kind == "pc" || kind == "console" || kind == "collection" || kind == "studio" || kind == "all") &&
+                value.size() >= 3 && value[0] >= '0' && value[0] <= '2' && value[1] == ',') {
+                const auto digits = value.substr(2);
+                const int columns = digits == "10" ? 10 : digits.size() == 1 && digits[0] >= '0' && digits[0] <= '9' ? digits[0] - '0' : -1;
+                const int art = value[0] - '0';
+                if (columns == 0 || (columns >= (art == 2 ? 2 : 3) && columns <= (art == 2 ? 6 : 10)))
+                    settings.default_grids[kind] = {art, columns};
+            }
+            continue;
+        }
+        if (key == "default_view_all" || key == "default_view_console" || key == "default_view_collection" || key == "default_view_studio" || key == "default_view_pc") {
             // library_view::View's saved numbers, 0..12 (library_view::persisted_view_count).
             if (!value.empty() && value.size() <= 2 && std::all_of(value.begin(), value.end(), [](char c) { return c >= '0' && c <= '9'; })) {
                 const int view = value.size() == 2 ? (value[0] - '0') * 10 + (value[1] - '0') : value[0] - '0';
-                if (view < 13) (key == "default_view_console" ? settings.default_view_console :
+                if (view < 13) (key == "default_view_all" ? settings.default_view_all : key == "default_view_console" ? settings.default_view_console :
                                 key == "default_view_collection" ? settings.default_view_collection :
                                 key == "default_view_pc" ? settings.default_view_pc : settings.default_view_studio) = view;
             }
@@ -913,10 +937,19 @@ AppSettings parseAppSettings(std::string_view text) {
             const auto decoded = text_encoding::wide(value);
             if (std::filesystem::path(decoded).is_absolute()) settings.discord_program = decoded;
         }
-        else if (key == "sound_folder" || key == "file_browser_folder" || key == "music_file" || key == "boot_file" || key == "multimc_path") {
+        else if (key == "gacha_pin") {
+            const std::filesystem::path path(text_encoding::wide(value));
+            if (path.is_absolute() && settings.gacha_pins.size() < 128 &&
+                std::find(settings.gacha_pins.begin(), settings.gacha_pins.end(), path) == settings.gacha_pins.end())
+                settings.gacha_pins.push_back(path);
+        }
+        else if (key == "sound_folder" || key == "file_browser_folder" || key == "music_file" || key == "boot_file" || key == "multimc_path" || key == "gacha_folder" || key == "gacha_hoyo" || key == "gacha_kuro") {
             // UTF-8; a folder must be absolute, a file a plain name (no folders, no line breaks).
             const auto decoded = text_encoding::wide(value);
             if (key == "sound_folder") { if (std::filesystem::path(decoded).is_absolute()) settings.sound_folder = decoded; }
+            else if (key == "gacha_folder") { if (std::filesystem::path(decoded).is_absolute()) settings.gacha_folder = decoded; }
+            else if (key == "gacha_hoyo") { if (std::filesystem::path(decoded).is_absolute()) settings.gacha_hoyo = decoded; }
+            else if (key == "gacha_kuro") { if (std::filesystem::path(decoded).is_absolute()) settings.gacha_kuro = decoded; }
             else if (key == "multimc_path") { if (std::filesystem::path(decoded).is_absolute()) settings.multimc_path = decoded; }
             else if (key == "file_browser_folder") { if (std::filesystem::path(decoded).is_absolute()) settings.file_browser_folder = decoded; }
             else if (!decoded.empty() && decoded.find_first_of(L"\\/:\r\n") == std::wstring::npos) (key == "music_file" ? settings.music_file : settings.boot_file) = decoded;
@@ -1022,7 +1055,7 @@ AppSettings parseAppSettings(std::string_view text) {
                 if (!id.empty() && id.size() < 120) {
                     if (key == "pc_platforms") {
                         if (id == "gog" || id == "battlenet" || id == "ea" || id == "ubisoft" || id == "epic" || id == "xbox" || id == "drmfree" ||
-                            id == "multimc" || id == "amazon" || id == "itch")
+                            id == "multimc" || id == "amazon" || id == "itch" || id == "gacha")
                             settings.enabled_pc_sources.emplace(id);
                     } else if (auto* set = key == "hidden_collections" ? &settings.hidden_collections : key == "hidden_studios" ? &settings.hidden_studios :
                                            key == "hidden_home_sections" ? &settings.hidden_home_sections :

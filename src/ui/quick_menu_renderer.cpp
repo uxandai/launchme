@@ -352,10 +352,10 @@ void Renderer::drawQuickGlyph(quick_menu::Action action, float x, float cy, D2D1
         case A::close_game: return 0xE711;   // x
         case A::switch_game: return 0xE7C4;  // cards: another game behind this one
         case A::search: return 0xE721;
-        case A::library: return 0xE8F1;      // books, as the sidebar's Biblioteka
+        case A::library: return 0xE8F1;      // squares-four, as in the library sidebar
         case A::downloads: return 0xE896;
         case A::screenshots: return 0xE91B;  // images: the gallery
-        case A::widgets: return 0xE7B3;      // squares-four
+        case A::widgets: return 0xE7B3;      // asymmetric dashboard
         case A::controllers: return 0xE7FC;
         case A::settings: return 0xE713;
         case A::power: return 0xE7E8;

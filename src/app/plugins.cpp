@@ -246,7 +246,7 @@ std::optional<plugins::Action> Launcher::selectedLaunchProvider(const Game& game
     return std::nullopt;
 }
 void Launcher::pluginLaunch(const Game& game, const plugins::Action& provider) {
-    if (plugins_busy_) { showNotification(NotificationKind::error, tr(L"Wtyczki"), tr(L"Wtyczki są zajęte")); return; }
+    if (plugins_busy_) { showNotification(NotificationKind::error, tr(L"Wtyczki"), tr(L"Wtyczki są zajęte"), 0, {NoticeTarget::Action::temporary}); return; }
     if (const auto it = game_sessions_.find(gameKey(game)); it != game_sessions_.end() && it->second.running()) return;
     plugins::Job job; job.kind = plugins::Job::Kind::launch; job.plugin = provider.plugin; job.key = provider.item.id; job.game = game;
     job.value = object();
@@ -256,7 +256,6 @@ void Launcher::pluginLaunch(const Game& game, const plugins::Action& provider) {
     if (settings_.launch_animation) startLaunchAnimation(game);
     audio_.launch(); audio_.stopMusic();
     beginGameSession(game, default_focus_ms);
-    showNotification(NotificationKind::launch, game.name, tr(L"Uruchamianie przez wtyczkę…"));
     submitPlugin(std::move(job));
 }
 void Launcher::onPluginLaunch(const PluginsMessage& message) {
@@ -273,7 +272,6 @@ void Launcher::onPluginLaunch(const PluginsMessage& message) {
     if (launch_artwork_key_ == key) stopLaunchAnimation();
     if (!anyActiveSession()) audio_.resumeMusic();
     if (message.error.empty() && field(message.response, "steamRequired").flag) {
-        showNotification(NotificationKind::launch, job.game.name, tr(L"Uruchamianie przez klienta Steam"));
         launchGame(job.game, true);
     } else {
         const auto detail = message.error.empty() ? text_encoding::wideLenient(text(message.response, "message")) : text_encoding::wideLenient(message.error);
@@ -346,7 +344,7 @@ void Launcher::onPlugins(std::unique_ptr<PluginsMessage> message) {
     if (!message->error.empty()) {
         if (job.game.kind == GameKind::catalog) add_requests_.clear(job.game.app_id);
         if (job.kind == plugins::Job::Kind::details && job.background) return; // A quiet lookup for the game index.
-        showNotification(NotificationKind::error, tr(L"Błąd pluginu"), text_encoding::wideLenient(message->error));
+        showNotification(NotificationKind::error, tr(L"Błąd pluginu"), text_encoding::wideLenient(message->error), 0, {NoticeTarget::Action::plugins});
         if (job.kind == plugins::Job::Kind::search) { store_loading_ = false; store_status_ = text_encoding::wideLenient(message->error); }
     } else if (job.kind == plugins::Job::Kind::downloads) {
         const auto* owner = plugins_.find(job.plugin);
@@ -402,18 +400,18 @@ void Launcher::onPlugins(std::unique_ptr<PluginsMessage> message) {
         if (job.background && (!page_shown || plugin_page_.plugin != job.plugin)) return;
         if (const auto* page = message->response.get("page")) {
             try { openPluginPage(job.plugin, *page, false, job.refresh || (plugin_page_.dialog && field(*page, "dialog").flag)); plugin_page_action_ = job.key; plugin_page_game_ = job.game; }
-            catch (const std::exception& error) { showNotification(NotificationKind::error, tr(L"Błąd pluginu"), text_encoding::wideLenient(error.what())); }
+            catch (const std::exception& error) { showNotification(NotificationKind::error, tr(L"Błąd pluginu"), text_encoding::wideLenient(error.what()), 0, {NoticeTarget::Action::plugins}); }
         }
         if (const auto* drawer = message->response.get("drawer")) {
             try { openPluginPage(job.plugin, *drawer, true, job.refresh); plugin_page_action_ = job.key; plugin_page_game_ = job.game; }
-            catch (const std::exception& error) { showNotification(NotificationKind::error, tr(L"Błąd pluginu"), text_encoding::wideLenient(error.what())); }
+            catch (const std::exception& error) { showNotification(NotificationKind::error, tr(L"Błąd pluginu"), text_encoding::wideLenient(error.what()), 0, {NoticeTarget::Action::plugins}); }
         }
         const auto uri = text_encoding::wide(text(message->response, "uri"));
         if (!job.background && !job.refresh) if (const auto* reveal = message->response.get("revealFile")) {
             const auto path = std::filesystem::path(text_encoding::wide(reveal->stringOr()));
             if (!path.empty() && path.is_absolute()) {
                 const bool opened = reveal_download_ ? reveal_download_(path) : revealDownload(hwnd_, path);
-                if (!opened) showNotification(NotificationKind::error, tr(L"Nie można otworzyć folderu"), path.wstring());
+                if (!opened) showNotification(NotificationKind::error, tr(L"Nie można otworzyć folderu"), path.wstring(), 0, {NoticeTarget::Action::temporary});
             }
         }
         if (!job.background && !job.refresh) if (const auto* add = message->response.get("addGame")) {
@@ -596,7 +594,7 @@ bool Launcher::pluginSettingsActivate(const settings_ui::Row& row) {
             openFileBrowser(std::move(request), [this, plugin = row.key, id = s->id](const std::filesystem::path& picked) {
                 if (plugins_busy_ || picked.empty() || !picked.is_absolute()) return;
                 const auto value = text_encoding::utf8(picked.wstring());
-                if (value.size() > 512) { showNotification(NotificationKind::error, tr(L"Ścieżka jest za długa"), picked.wstring()); return; }
+                if (value.size() > 512) { showNotification(NotificationKind::error, tr(L"Ścieżka jest za długa"), picked.wstring(), 0, {NoticeTarget::Action::temporary}); return; }
                 plugins::Job job; job.kind = plugins::Job::Kind::setting; job.plugin = plugin; job.key = id; job.value = string(value);
                 submitPlugin(std::move(job)); buildSettingsRows();
             });

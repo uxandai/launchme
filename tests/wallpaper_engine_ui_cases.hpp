@@ -50,6 +50,11 @@ int LauncherUiTest::wallpaperEngine(HWND window) {
     if (assets.empty() || (!GetEnvironmentVariableW(L"LAUNCHME_UI_WALLPAPER_ENGINE_LIBRARY", nullptr, 0) && assets.size() != 2)) return 4405;
     app.onArtworkBrowser(std::move(listed));
     if (app.artwork_state_.assets.size() != assets.size() || !app.artwork_state_.status.empty()) return 4406;
+    // No video is requested while still on the rail. Moving onto the tile starts its preview.
+    if (app.wallpaper_preview_id_ != 0) return 4413;
+    app.artwork_state_.gallery = true;
+    app.syncArtworkPreview();
+    if (app.wallpaper_preview_id_ != assets.front().id) return 4414;
     // Tiles from the preview pictures; the focused video's preview is the file where it is.
     {
         std::lock_guard lock(app.artwork_jobs_->mutex);

@@ -1,5 +1,6 @@
 // Settings rows for the Interface / Appearance category (split from settings_rows.cpp).
 #include "launcher.hpp"
+#include "layout_options.hpp"
 #include "../platform/text_encoding.hpp"
 #include <algorithm>
 #include <cmath>
@@ -73,12 +74,14 @@ void Launcher::settingsAppearanceRows() {
     if (settings_state_.at(Page::layout_options)) {
         // The chosen Tryb TV layout's own options.
         if (settings_.home_layout == HomeLayout::shelves) {
-            add({Id::show_categories, Control::toggle, tr(L"Kategorie zawsze widoczne"),
-                tr(L"Stała lista po lewej stronie zamiast wysuwanej szuflady."), {}, settings_.show_categories});
-            add({Id::shelves_posters, Control::toggle, tr(L"Pionowe plakaty"),
-                tr(L"Plakaty gier zamiast kwadratowych okładek na półkach. Sklepy i konsole zostają kwadratowe."), {}, settings_.shelves_posters});
-            add({Id::shelves_steam, Control::toggle, tr(L"Wygląd Steam"),
-                tr(L"Plakaty; w „Ostatnio grane” pierwszy kafel jest szeroki, wszystkie tej samej wysokości, a zaznaczony nie rośnie."), {}, settings_.shelves_steam});
+            if (!settings_.mist_top) {
+                add({Id::show_categories, Control::toggle, tr(L"Kategorie zawsze widoczne"),
+                    tr(L"Stała lista po lewej stronie zamiast wysuwanej szuflady."), {}, settings_.show_categories});
+                add({Id::shelves_posters, Control::toggle, tr(L"Pionowe plakaty"),
+                    tr(L"Plakaty gier zamiast kwadratowych okładek na półkach. Sklepy i konsole zostają kwadratowe."), {}, settings_.shelves_posters});
+                add({Id::shelves_steam, Control::toggle, tr(L"Wygląd Steam"),
+                    tr(L"Plakaty; w „Ostatnio grane” pierwszy kafel jest szeroki, wszystkie tej samej wysokości, a zaznaczony nie rośnie."), {}, settings_.shelves_steam});
+            }
             add({Id::shelves_category_all, Control::toggle, tr(L"Kafelek „Wszystkie” w rzędach"),
                 tr(L"Pierwszy na każdej półce z grami; otwiera bibliotekę jej kategorii."), {}, settings_.shelves_category_all});
             add({Id::shelves_hero_facts, Control::toggle, tr(L"Informacje pod logo"),
@@ -98,7 +101,7 @@ void Launcher::settingsAppearanceRows() {
             add({Id::xmb_icons_only, Control::toggle, tr(L"Przygaszone ikony"),
                 tr(L"Kafle górnego rzędu poza zaznaczonym są półprzezroczyste, więc wybrany wyraźnie się wyróżnia."), {}, settings_.xmb_icons_only});
             add({Id::xmb_platform_badge, Control::toggle, tr(L"Platforma jako logo"),
-                tr(L"Logo platformy na białej plakietce pod nazwą gry, jak w PSfive, zamiast jej nazwy."), {}, settings_.xmb_platform_badge});
+                tr(L"Logo platformy na białej plakietce pod nazwą gry, jak w PSFive, zamiast jej nazwy."), {}, settings_.xmb_platform_badge});
             const int size = std::clamp(static_cast<int>(settings_.xmb_size), 0, 2);
             add({Id::xmb_size, Control::slider, tr(L"Rozmiar kafelków XMB"),
                 tr(L"Mały, domyślny lub duży - dla okładek, plakatów i poziomych kafli."), tr(xmb_sizes[size]), false, size / 2.0f});
@@ -157,7 +160,7 @@ void Launcher::settingsAppearanceRows() {
         }
         if (settings_.home_layout == HomeLayout::psfive) {
             const int size = std::clamp(static_cast<int>(settings_.psfive_size), 0, 2);
-            add({Id::psfive_size, Control::slider, tr(L"Rozmiar kafelków PSfive"),
+            add({Id::psfive_size, Control::slider, tr(L"Rozmiar kafelków PSFive"),
                 tr(L"Mały, domyślny lub duży - dla kafelków w rzędzie."), tr(xmb_sizes[size]), false, size / 2.0f});
             add({Id::psfive_clock, Control::toggle, tr(L"Zegar"), L"", {}, settings_.psfive_clock});
             add({Id::psfive_dim, Control::slider, tr(L"Przyciemnienie tła"),
@@ -174,6 +177,9 @@ void Launcher::settingsAppearanceRows() {
                 add({Id::home_tab_icons, Control::toggle, tr(L"Ikony zamiast nazw"),
                     tr(L"Zakładki Platformy PC, Emulacja, Wydawcy, Developerzy i Ulubione jako ikony; inne kolekcje zostają z nazwą."), {}, settings_.home_tab_icons});
         }
+        for (const auto& opt : layout_options::switches)
+            if (layout_options::visible(opt, settings_))
+                add({opt.id, Control::toggle, tr(opt.label), tr(opt.help), {}, settings_.*opt.field});
         return;
     }
     if (settings_state_.at(Page::cover_focus)) {
@@ -222,7 +228,7 @@ void Launcher::settingsAppearanceRows() {
                 tr(L"Wraca animowane tło launchera z kropkami krążącymi po liniach."), tr(L"Usuń")});
             add({Id::wallpaper_tiles, Control::toggle, tr(L"Pod kategoriami i kaflami bez grafiki"),
                 tr(L"Ekran główny: kategorie XMB, Wszystkie, Glance, Towarzyszka i gry bez tła."), {}, settings_.wallpaper_tiles});
-            add({Id::wallpaper_snitch, Control::toggle, tr(L"Na ekranie snitch"),
+            add({Id::wallpaper_snitch, Control::toggle, tr(L"Na ekranie Snitch"),
                 tr(L"Zamiast jednolitego szarego tła, lekko przyciemniona."), {}, settings_.wallpaper_snitch});
             add({Id::wallpaper_menus, Control::toggle, tr(L"W Ustawieniach i menu"),
                 tr(L"Pod rozmytym szkłem Ustawień, Pobierania, Urządzeń, Glance i czatu."), {}, settings_.wallpaper_menus});
@@ -277,7 +283,7 @@ void Launcher::settingsAppearanceRows() {
                 tr(L"Otwiera „Dostosuj wygląd” z podglądem na żywo w trybie TV."),
                 tr(L"Otwórz w trybie TV")});
         } else {
-            Row layout{Id::home_layout, Control::layout, tr(L"Układ trybu TV"), tr(L"Półki, XMB, Flix, Metro, PSfive, snitch lub Glassy.")};
+            Row layout{Id::home_layout, Control::layout, tr(L"Układ trybu TV"), tr(L"Mist (domyślny), XMB, Flix, Metro, PSFive, Snitch lub Glassy.")};
             layout.choice = std::clamp(static_cast<int>(settings_.home_layout), 0, static_cast<int>(home_layouts.size()) - 1);
             layout.value = tr(home_layouts[layout.choice]);
             add(std::move(layout));
@@ -343,7 +349,7 @@ void Launcher::settingsAppearanceRows() {
     }
     // The console layouts are Tryb TV; the desktop window is the other mode (src/app/desktop*.cpp).
     section(tr(L"Tryb TV"));
-    Row layout{Id::home_layout, Control::layout, tr(L"Układ trybu TV"), tr(L"Półki, XMB, Flix, Metro, PSfive, snitch lub Glassy.")};
+    Row layout{Id::home_layout, Control::layout, tr(L"Układ trybu TV"), tr(L"Mist (domyślny), XMB, Flix, Metro, PSFive, Snitch lub Glassy.")};
     layout.choice = std::clamp(static_cast<int>(settings_.home_layout), 0, static_cast<int>(home_layouts.size()) - 1);
     layout.value = tr(home_layouts[layout.choice]);
     const auto layout_name = layout.value;

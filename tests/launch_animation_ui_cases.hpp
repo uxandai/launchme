@@ -16,11 +16,13 @@ int LauncherUiTest::launchAnimation(HWND window) {
     app.showCategory(0); app.openLibrary(); app.focusCard(0);
     const auto game = app.cards_[0].game;
 
+    app.notification_center_.items.clear(); app.notifications_.clear();
     dispatched.clear(); app.launch();
     if (!app.launchAnimationActive() || !app.pending_launch_ || app.launch_animation_title_ != game.name || app.launch_artwork_key_ != gameKey(game)) return 2508;
     const auto started = *app.launch_animation_started_;
     app.tick(); // Launch immediately, rather than waiting for the animation to finish.
     if (app.pending_launch_ || dispatched.size() != 1 || !app.launchAnimationActive() || app.launch_progress_ != 0) return 2509;
+    if (!app.notification_center_.items.empty() || !app.notifications_.empty()) return 10942;
     app.launch(); app.click(200, 200, true);
     PadReading pad{}; pad.connected = true;
     app.controller(pad); pad.buttons = XINPUT_GAMEPAD_A | XINPUT_GAMEPAD_DPAD_RIGHT; app.controller(pad);

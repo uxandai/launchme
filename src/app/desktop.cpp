@@ -183,11 +183,21 @@ void Launcher::buildDesktopSidebar() {
     }
     // Every store with games, in the TV mode's order; each copy under its own store.
     std::map<GameSource, size_t> per_source, per_source_installed;
-    for (const auto& game : public_library_)
-        if (shown(game)) if (const auto src = effectivePcSource(game)) { ++per_source[*src]; if (game.installed) ++per_source_installed[*src]; }
+    std::set<std::pair<GameSource, std::string>> counted, installed_groups;
+    for (const auto& game : public_library_) {
+        if (!shown(game)) continue;
+        const auto src = effectivePcSource(game);
+        if (!src) continue;
+        const auto group = versions_.by_game.find(gameKey(game));
+        if (group == versions_.by_game.end() || counted.emplace(*src, group->second).second) ++per_source[*src];
+        if (game.installed && (group == versions_.by_game.end() || installed_groups.emplace(*src, group->second).second))
+            ++per_source_installed[*src];
+    }
     // DRM-free: the scanned games and those added by hand, one section.
     for (const auto source : {GameSource::steam, GameSource::gog, GameSource::epic, GameSource::battlenet, GameSource::ea, GameSource::ubisoft,
-                              GameSource::amazon, GameSource::itch, GameSource::xbox, GameSource::multimc, GameSource::drmfree}) {
+                              GameSource::amazon, GameSource::itch, GameSource::xbox, GameSource::multimc, GameSource::gacha, GameSource::drmfree}) {
+        if (source == GameSource::gacha && settings_.enabled_pc_sources.contains("gacha"))
+            for (const auto& game : gacha_catalog_) if (!excludedGame(game) && !locallyHidden(game)) ++per_source[source];
         const auto found = per_source.find(source);
         if (!settings_.desktop_sidebar_platforms || found == per_source.end() || !found->second) continue;
         auto& entry = add(EntryKind::source, Group::platforms, std::string("source:") + sourceSlug(source), sourceName(source), found->second,
@@ -300,6 +310,21 @@ SteamCollection Launcher::desktopFavorites() const {
 
 // ---- The section's games ---------------------------------------------------------------------
 
+std::wstring Launcher::desktopSearchScope() const {
+    const auto* entry = desktopEntry();
+    if (!entry || entry->kind == EntryKind::all || actionEntry(entry->kind)) return {};
+    return entry->title;
+}
+
+void Launcher::desktopClearScope() {
+    if (desktopSearchScope().empty()) return;
+    const auto caret = desktop_caret_;
+    desktopShowSection("all"); // Keep the text, caret and other filters.
+    desktopSearchFocus(true);
+    desktop_caret_ = std::min(caret, desktop_query_.size());
+    InvalidateRect(hwnd_, nullptr, FALSE);
+}
+
 std::vector<Game> Launcher::desktopSource() const {
     const auto* entry = desktopEntry();
     const auto kind = entry ? entry->kind : EntryKind::all;
@@ -313,9 +338,7 @@ std::vector<Game> Launcher::desktopSource() const {
         for (const auto& game : private_category_.games)
             if (settings_.show_uninstalled || game.installed || game.installation.active()) games.push_back(game);
         return games;
-    case EntryKind::source:
-        for (const auto& game : public_library_) if (effectivePcSource(game) == entry->source) games.push_back(game);
-        return games;
+    case EntryKind::source: return pcSourceGames(entry->source);
     case EntryKind::console:
         if (const auto found = platform_games_.find(entry->console); found != platform_games_.end()) return found->second;
         return games;
@@ -852,6 +875,7 @@ void Launcher::desktopChromeView(desktop_ui::View& view) {
     view.refresh_angle = desktop_refresh_angle_;
     view.tools = desktopTools();
     view.query = desktop_query_;
+    view.search_scope = desktopSearchScope();
     view.caret = std::min(desktop_caret_, desktop_query_.size());
     view.search_focus = desktop_search_focus_;
     view.caret_on = (GetTickCount64() / 530) % 2 == 0;
@@ -1047,6 +1071,7 @@ void Launcher::desktopView(desktop_ui::View& view) {
     // The pane: the selected game, or the marked ones.
     auto& pane = view.pane;
     pane.marked = view.marked_count;
+    pane.unhide = pane.marked > 1 && desktop_section_ == "hidden";
     if (cards_.empty() || view.marked_count > 1) return;
     const auto& game = cards_[selected_].game;
     pane.game = true;

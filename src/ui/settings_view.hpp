@@ -73,7 +73,7 @@ enum class Id { font, home_layout, ui_accent, accent, uninstalled, emulation, mu
                    // Interfejs: opens the theme studio (Dostosuj wygląd).
                    theme_studio,
                    // Opcje układu: the default home's facts under the logo.
-                   shelves_hero_facts,
+                   shelves_hero_facts, mist_top, mist_expand, mist_text, mist_compact, xmb_text, xmb_lower, xmb_compact, xmb_hide_meta, psfive_text, psfive_lower, psfive_compact, psfive_hide_meta, layout_reset, gacha_folder, gacha_hoyo, gacha_kuro, gacha_pin, gacha_unpin,
                    // System → Funkcje: Tarot, the card reading (src/app/tarot.cpp).
                    tarot,
                    // System → Funkcje: the Stores' built-in tabs, Launchery and Promocje (src/app/store_hub.cpp).
@@ -131,7 +131,7 @@ enum class Id { font, home_layout, ui_accent, accent, uninstalled, emulation, mu
                    // A game's page: winetricks and Wine programs with its own Proton or Wine and prefix.
                    launch_tricks,
                    // Interfejs / Biblioteka → Widoki bibliotek: Tryb TV's default view per library kind.
-                   default_view_console, default_view_collection, default_view_studio, default_view_pc, default_view_reset,
+                   default_view_console, default_view_collection, default_view_studio, default_view_pc, default_view_all, default_grid_options, default_grid_art, default_grid_columns, default_view_reset,
                    // Dostosuj wygląd: inverted alias of uninstalled ("Tylko zainstalowane") and bottom quick-bar items.
                    installed_only, quick_bar_store, quick_bar_downloads, quick_bar_controllers, quick_bar_audio, quick_bar_widgets,
                    // Media i dane → Źródła grafik: one source on or off (Row::key its slug); TheGamesDB's key.
@@ -233,7 +233,7 @@ enum class Page {
     // Biblioteka → Ekran główny i kolekcje: every home row (key: its id on Page::home_row) with where it shows.
     home_rows, home_row,
     // Biblioteka's other pages: what the libraries list, their default views, starting games, saves, shortcuts.
-    library_visibility, library_views, launching, save_games, outside_shortcuts,
+    library_visibility, library_views, default_grid, launching, save_games, outside_shortcuts,
     drm_roots, // DRM-free → Katalogi: adding a folder and every folder with its removal.
     settings_search, // Search in every category's settings: the field and the settings found (src/app/settings_search.cpp).
     appearance_all, // Interfejs → Wszystkie opcje wyglądu: the classic list of every appearance setting (the studio has them as pictures).
@@ -252,7 +252,7 @@ inline std::wstring companionImportHelp() {
         tr(L"Zamiast saki użyj klucza postaci. Zdjęcia: PNG, JPEG, WebP, GIF lub BMP; opis o tej samej nazwie w TXT jest opcjonalny. Zakresy 00-09 … 50-59 odblokowują się z poziomem postaci (od pierwszej liczby; najwyższy poziom to 50). Feed wymaga pary zdjęcie + TXT. Brak plików oznacza brak zdjęć lub postów.");
 }
 // Polish keys: draw them through tr(). Indexed like AppSettings::HomeLayout.
-inline constexpr std::array<const wchar_t*, 7> home_layouts{trKey(L"Domyślny"), L"XMB", L"Flix", L"Metro", L"PSfive", L"snitch", L"Glassy"};
+inline constexpr std::array<const wchar_t*, 7> home_layouts{L"Mist", L"XMB", L"Flix", L"Metro", L"PSFive", L"Snitch", L"Glassy"};
 inline constexpr std::array<const wchar_t*, 3> glassy_tints{trKey(L"Ciemne szkło"), trKey(L"Neutralne"), trKey(L"Kolor okładki")};
 inline constexpr int home_layout_count = static_cast<int>(home_layouts.size());
 // The layout tiles of Settings, the desktop window's settings and the walkthrough are a slider:

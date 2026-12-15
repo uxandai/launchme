@@ -707,14 +707,15 @@ void Renderer::drawDesktopArtwork() {
             const SheetHit hit{Kind::tile, -1, static_cast<int>(i)};
             const bool selected = state->gallery && state->selected == i, applied = (asset.id || asset.current) && asset.id == state->applied_id;
             desktopFill(r, 8, kind == ArtworkKind::logo ? rgb(0.16f, 0.17f, 0.2f) : rgb(0.11f, 0.12f, 0.14f));
-            if (i < artwork_thumbnails_.size() && artwork_thumbnails_[i].bitmap) {
+            const bool live = state->videoWallpapers() && context_->artwork_motion_index == i && drawArtworkPreview(asset.id, box(r));
+            if (!live && i < artwork_thumbnails_.size() && artwork_thumbnails_[i].bitmap) {
                 ComPtr<ID2D1RoundedRectangleGeometry> clip;
                 factory_->CreateRoundedRectangleGeometry(D2D1::RoundedRect(box(r), 8, 8), clip.GetAddressOf());
                 const bool contain = kind == ArtworkKind::logo || kind == ArtworkKind::disc;
                 const float inset = kind == ArtworkKind::logo ? 14.0f : 0.0f;
                 fillImage(artwork_thumbnails_[i], D2D1::RectF(r.left + inset, r.top + inset, r.right - inset, r.bottom - inset), 8,
                           reveal(artwork_thumbnails_[i]), false, contain ? nullptr : clip.Get(), contain);
-            } else {
+            } else if (!live) {
                 const float pulse = 0.03f + 0.02f * (0.5f + 0.5f * std::sin(elapsed_ * 2.6f - static_cast<float>(i) * 0.3f));
                 desktopFill(r, 8, gray(1, pulse));
                 skeleton_at_ = std::chrono::steady_clock::now(); // Keeps the frames coming (animating()).

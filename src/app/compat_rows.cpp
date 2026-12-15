@@ -371,6 +371,16 @@ void Launcher::compatSettingsRows() {
                 stored ? std::wstring(tr(L"Opcje z plakietką „Ta gra” są jej własne (↺ wraca do domyślnej); reszta podąża za domyślnymi.")) :
                          std::wstring(tr(L"Gra używa ustawień domyślnych. Zmiana dowolnej opcji zapisze ją tylko dla tej gry.")),
                 stored ? (compat_.confirm == "reset:" + key ? tr(L"Potwierdź") : tr(L"Przywróć wszystkie")) : tr(L"Edytuj domyślne")};
+            if (const auto found = launch_reports_.find(key); found != launch_reports_.end()) {
+                const auto& report = found->second;
+                const auto info = [&](const wchar_t* title, const std::wstring& value) {
+                    if (!value.empty()) add({Id::compat_status, Control::action, title, value, {}}).locked = true;
+                };
+                info(tr(L"Problem z uruchomieniem"), report.failure);
+                info(tr(L"Pominięte opcje"), report.warning);
+                info(tr(L"Ostatnie uruchomienie"), report.runner);
+                info(tr(L"Użyty prefiks"), report.prefix);
+            }
             add(std::move(scope));
             if (const auto rating = protonDbLabel(compat_.game); !rating.empty())
                 add({Id::launch_protondb, Control::action, L"ProtonDB", rating + L"\n" + tr(L"Ocena graczy i Valve: jak gra działa przez Protona i na Steam Decku."),

@@ -572,7 +572,11 @@ void Launcher::exitPromptAccept() {
         prompt_kind_ = PromptKind::exit;
         const int index = static_cast<int>(choice); // 0 exclude it, 1 only hide it (Ctrl+H shows it), 2 cancel.
         const auto game = std::exchange(exclude_game_, Game{});
-        if (index == 0) excludeGame(game);
+        auto selection = std::exchange(exclude_selection_, {});
+        if (!selection.empty()) {
+            if (index == 0) { desktop_marked_.clear(); excludeGames(selection); }
+            else if (index == 1) desktopBatch(desktop_ui::Action::hide, selection);
+        } else if (index == 0) excludeGame(game);
         else if (index == 1 && !hiddenInLauncher(game)) toggleHidden(game);
         return;
     }

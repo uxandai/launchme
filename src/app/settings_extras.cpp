@@ -307,7 +307,7 @@ bool Launcher::settingsExtraActivate(const Row& row) {
     if (row.id == Id::emulation_intros_folder) {
         const auto folder = emulation_intros::ensureUserDirectoryWithGuide(userConfigDirectory());
         if (execute_(hwnd_, GameAction{folder.wstring(), {}, {}, ActionKind::open_client}) <= 32)
-            showNotification(NotificationKind::error, tr(L"Nie można otworzyć folderu"), folder.wstring());
+            showNotification(NotificationKind::error, tr(L"Nie można otworzyć folderu"), folder.wstring(), 0, {NoticeTarget::Action::temporary});
         else
             audio_.context();
         return true;

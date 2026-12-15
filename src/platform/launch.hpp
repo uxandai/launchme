@@ -34,5 +34,9 @@ HANDLE takeLaunchedProcess();
 // wine_runner::Plan has them. Empty after it was taken; always empty on Windows.
 #include <string>
 #include <vector>
-struct LaunchProblems { std::string error; std::vector<std::string> missing; };
+struct LaunchProblems {
+    std::string error;
+    std::vector<std::string> missing;
+    std::wstring runner, prefix, client;
+};
 LaunchProblems takeLaunchProblems();

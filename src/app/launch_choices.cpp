@@ -396,7 +396,7 @@ void Launcher::customEditorOptionMore() {
         std::filesystem::create_directories(folder, error);
         const bool shown = !error && (reveal_download_ ? reveal_download_(folder) :
                            reinterpret_cast<INT_PTR>(ShellExecuteW(hwnd_, L"open", folder.wstring().c_str(), nullptr, nullptr, SW_SHOWNORMAL)) > 32);
-        if (!shown) showNotification(NotificationKind::error, tr(L"Nie można otworzyć folderu"), folder.wstring());
+        if (!shown) showNotification(NotificationKind::error, tr(L"Nie można otworzyć folderu"), folder.wstring(), 0, {NoticeTarget::Action::temporary});
         return;
     }
     if (kind != Kind::aurelia || !launch_choices_.aurelia_shown) return;

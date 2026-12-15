@@ -481,7 +481,7 @@ bool Launcher::companionSetting(const Row& row) {
         settingsTextRow(stored, [&](const std::wstring& input) {
             const auto host = companion::normalizeServer(input);
             if (input.find_first_not_of(L" \t") != std::wstring::npos && host.empty()) {
-                showNotification(NotificationKind::error, tr(L"Nieprawidłowy adres Ollama"), tr(L"Podaj adres serwera, np. 127.0.0.1:11434 albo https://…"));
+                showNotification(NotificationKind::error, tr(L"Nieprawidłowy adres Ollama"), tr(L"Podaj adres serwera, np. 127.0.0.1:11434 albo https://…"), 0, {NoticeTarget::Action::temporary});
                 return false;
             }
             stored = host; // Empty: the environment (OLLAMA_HOST) or the default again.
@@ -503,7 +503,7 @@ bool Launcher::companionSetting(const Row& row) {
             const bool valid = name.size() < 160 && std::all_of(name.begin(), name.end(), [](wchar_t ch) {
                 return (ch >= L'a' && ch <= L'z') || (ch >= L'A' && ch <= L'Z') || (ch >= L'0' && ch <= L'9') || ch == L'-' || ch == L'.' || ch == L'_' || ch == L':' || ch == L'/'; });
             if (!valid) {
-                showNotification(NotificationKind::error, tr(L"Nieprawidłowa nazwa modelu"), tr(L"Np. llama3.1:8b albo qwen3 - jak w „ollama list”."));
+                showNotification(NotificationKind::error, tr(L"Nieprawidłowa nazwa modelu"), tr(L"Np. llama3.1:8b albo qwen3 - jak w „ollama list”."), 0, {NoticeTarget::Action::temporary});
                 return false;
             }
             settings_.companion_ollama_model = text_encoding::utf8(name); // Empty: the first one the server has.

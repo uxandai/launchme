@@ -154,7 +154,7 @@ void Renderer::paint(const std::vector<GameCard>& cards, size_t selected, bool s
     if (createTarget()) {
         updateViewport();
         const bool exit_snapshot = context.exit_progress >= 0 && exit_frame_;
-        if (!exit_snapshot) { uploadDecoded(); stepArtworkAnimations(); }
+        if (!exit_snapshot) { uploadDecoded(); stepArtworkAnimations(context.artwork_motion_index); }
         if (exit_snapshot || (context.screensaver && context.screensaver->opacity >= 0.999f)) {
             // A captured exit frame or opaque screensaver covers everything. Skip
             // the launcher scene and leave its selection/hero handoff untouched.
@@ -301,7 +301,7 @@ void Renderer::paint(const std::vector<GameCard>& cards, size_t selected, bool s
                 drawPlatformBadge();
                 drawLibraryControls();
                 if (!context.flix_rail.empty() && context.screen == ScreenMode::shelves) drawFlixRail();
-                if (!context.home_tabs.empty() && context.screen == ScreenMode::shelves && (context.flix || context.metro || context.psfive)) drawHomeTabs();
+                if (!context.home_tabs.empty() && context.screen == ScreenMode::shelves && (context.flix || context.metro || context.psfive || context.mist_top)) drawHomeTabs();
                 if (context.glance_shortcut) drawGlanceShortcut();
                 if (context.companion && (context.companion->tile || context.companion->pill)) drawCompanionTile();
             }

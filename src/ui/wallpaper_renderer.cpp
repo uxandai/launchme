@@ -15,24 +15,27 @@ void Renderer::setWallpaperImage(ImageBytes pixels) {
     createBitmap(wallpaper_);
 }
 
-void Renderer::setWallpaperFrame(const uint8_t* bgra, uint32_t width, uint32_t height) {
+void Renderer::setWallpaperFrame(const uint8_t* bgra, uint32_t width, uint32_t height, bool preview) {
+    auto& bitmap = preview ? wallpaper_preview_video_ : wallpaper_video_;
     if (!target_ || !bgra || !width || !height) return;
 #ifdef _WIN32
-    if (videoSurface(VideoSlot::wallpaper).bitmap) { wallpaper_video_.Reset(); videoSurface(VideoSlot::wallpaper).reset(); } // From the GPU before: copied frames now.
+    auto& surface = videoSurface(preview ? VideoSlot::preview : VideoSlot::wallpaper);
+    if (surface.bitmap) { bitmap.Reset(); surface.reset(); } // From the GPU before: copied frames now.
 #endif
-    if (wallpaper_video_) {
-        const auto size = wallpaper_video_->GetPixelSize();
-        if (size.width == width && size.height == height) { wallpaper_video_->CopyFromMemory(nullptr, bgra, width * 4); return; }
+    if (bitmap) {
+        const auto size = bitmap->GetPixelSize();
+        if (size.width == width && size.height == height) { bitmap->CopyFromMemory(nullptr, bgra, width * 4); return; }
     }
-    wallpaper_video_.Reset();
+    bitmap.Reset();
     target_->CreateBitmap(D2D1::SizeU(width, height), bgra, width * 4,
-        D2D1::BitmapProperties(D2D1::PixelFormat(DXGI_FORMAT_B8G8R8A8_UNORM, D2D1_ALPHA_MODE_IGNORE)), wallpaper_video_.GetAddressOf());
+        D2D1::BitmapProperties(D2D1::PixelFormat(DXGI_FORMAT_B8G8R8A8_UNORM, D2D1_ALPHA_MODE_IGNORE)), bitmap.GetAddressOf());
 }
 
-void Renderer::clearWallpaperVideo() {
-    wallpaper_video_.Reset();
+void Renderer::clearWallpaperVideo(bool preview) {
+    auto& bitmap = preview ? wallpaper_preview_video_ : wallpaper_video_;
+    bitmap.Reset();
 #ifdef _WIN32
-    videoSurface(VideoSlot::wallpaper).reset();
+    videoSurface(preview ? VideoSlot::preview : VideoSlot::wallpaper).reset();
 #endif
 }
 

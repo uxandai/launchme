@@ -50,6 +50,7 @@ void Launcher::desktopOpenGameMenu(float x, float y, bool keyboard, bool pane) {
             items.push_back({Action::details, tr(L"Szczegóły"), enter_details ? std::wstring(tr(L"Enter")) : std::wstring{}, glyph::info}); // Second, under Graj.
         }
         if (launchEditable(game)) items.push_back({Action::launch_options, tr(L"Właściwości gry…"), {}, glyph::settings});
+        if (versions::linkable(game) && game.visibility == GameVisibility::public_game) items.push_back({Action::merge, tr(L"Połącz z inną grą…"), {}, glyph::link});
         const auto session = sessionState(game);
         if (settings_.quick_resume && session == SessionState::running) items.push_back({Action::suspend, tr(L"Wstrzymaj"), {}, glyph::pause});
         if (session != SessionState::none) items.push_back({Action::close_game, tr(L"Zamknij grę"), {}, glyph::stop});
@@ -110,7 +111,14 @@ void Launcher::desktopOpenGameMenu(float x, float y, bool keyboard, bool pane) {
         items.push_back({Action::retry_art, tr(L"Pobierz grafiki ponownie"), {}, glyph::refresh});
         items.push_back({Action::missing_art, tr(L"Pobierz brakujące okładki…"), {}, glyph::picture});
         if (std::all_of(games.begin(), games.end(), [&](const Game& game) { return !hideableCopies(game).empty(); }))
-            items.push_back({Action::hide, tr(L"Ukryj zaznaczone"), {}, glyph::hide});
+            items.push_back({Action::hide, std::all_of(games.begin(), games.end(), [&](const Game& g) { return hiddenInLauncher(g); }) ?
+                tr(L"Usuń z ukrytych") : tr(L"Ukryj zaznaczone"), {}, glyph::hide});
+        if (std::all_of(games.begin(), games.end(), [](const Game& g) { return versions::linkable(g) && g.visibility == GameVisibility::public_game; }))
+            items.push_back({Action::merge, tr(L"Połącz zaznaczone gry"), {}, glyph::link});
+        if (std::all_of(games.begin(), games.end(), [&](const Game& g) { return canExclude(g); })) {
+            MenuItem exclude{Action::exclude, tr(L"Wyklucz zaznaczone…"), {}, glyph::exclude};
+            exclude.danger = true; items.push_back(std::move(exclude));
+        }
         separator();
         items.push_back({Action::clear_marks, tr(L"Wyczyść zaznaczenie"), tr(L"Esc"), glyph::close});
     }
@@ -127,8 +135,6 @@ std::vector<MenuItem> Launcher::desktopGroupItems(const Game& game, int group) {
     if (group == 0) {
         items.push_back({Action::artwork, tr(L"Zmień grafikę…"), {}, glyph::picture});
         items.push_back({Action::retry_art, tr(L"Pobierz grafiki ponownie"), {}, glyph::refresh});
-        // Połącz z inną grą…: one tile with Zmień wersję (the title and details are Właściwości gry's, Ogólne).
-        if (versions::linkable(game) && game.visibility == GameVisibility::public_game) items.push_back({Action::merge, tr(L"Połącz z inną grą…"), {}, glyph::link});
     } else if (group == 1) {
         // Właściwości gry… lives at the top level of the menu now; keep Proton / Wine… on Linux.
         if (compatMenu(game)) items.push_back({Action::compat_options, L"Proton / Wine…", {}, glyph::settings});
@@ -425,6 +431,10 @@ void Launcher::desktopMenuPick(const desktop_ui::MenuItem& item, bool /*from_sub
     const auto games = desktopGamesOf(desktop_menu_->games);
     const auto entry = desktop_menu_->entry;
     desktopCloseMenu();
+    if (games.size() > 1 && (item.action == Action::merge || item.action == Action::hide || item.action == Action::exclude)) {
+        desktopBatch(item.action, games);
+        return;
+    }
     const Game* game = games.empty() ? nullptr : &games.front();
     switch (item.action) {
     case Action::tool: desktopToolPick(static_cast<Tool>(item.value)); return;
@@ -486,7 +496,7 @@ void Launcher::desktopMenuPick(const desktop_ui::MenuItem& item, bool /*from_sub
     case Action::folder:
         if (game) if (const auto folder = gameFolder(*game); !folder.empty())
             if (execute_(hwnd_, GameAction{folder.wstring(), {}, {}, ActionKind::open_client}) <= 32)
-                showNotification(NotificationKind::error, tr(L"Nie można otworzyć folderu"), folder.wstring());
+                showNotification(NotificationKind::error, tr(L"Nie można otworzyć folderu"), folder.wstring(), 0, {NoticeTarget::Action::temporary});
         return;
     case Action::plugin:
         if (game) {

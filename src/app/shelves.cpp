@@ -233,7 +233,7 @@ void Launcher::buildShelves() {
     std::vector<const Game*> emulated;
     if (steam) for (const auto& shortcut : shortcut_library_) {
         if (roms && shortcut.platform != L"PC") continue;
-        if (excludedGame(shortcut)) continue;
+        if (user_hidden(shortcut)) continue;
         public_library_.push_back(shortcut);
         // A Steam shortcut to a PC program is no emulated game: in the library, not on Emulacja's consoles.
         if (shortcut.platform != L"PC") emulated.push_back(&shortcut);
@@ -265,7 +265,7 @@ void Launcher::buildShelves() {
     recordLibraryGames(); // Record fallbacks before sorting and grouping this snapshot.
     indexVersions();
     grouped_library_ = versions_.collapse(public_library_, library_state_.preferred_versions, library_state_.first_seen);
-    if (screen_ == ScreenMode::details && !detail_games_.empty() && !detail_games_[0].version_group.empty()) {
+    if (screen_ == ScreenMode::details && !detail_games_.empty()) {
         const auto group = versions_.by_game.find(gameKey(detail_games_[0]));
         detail_games_[0].version_group = group == versions_.by_game.end() ? std::string{} : group->second;
         if (!cards_.empty()) cards_[0].game.version_group = detail_games_[0].version_group;
@@ -336,7 +336,7 @@ void Launcher::buildShelves() {
         pcs.id = "pc-platforms";
         // DRM-free: the scanned games and those added by hand, one tile.
         for (const auto source : {GameSource::steam, GameSource::gog, GameSource::battlenet, GameSource::ea, GameSource::ubisoft, GameSource::epic, GameSource::amazon, GameSource::itch,
-                                  GameSource::xbox, GameSource::multimc, GameSource::drmfree}) {
+                                  GameSource::xbox, GameSource::multimc, GameSource::gacha, GameSource::drmfree}) {
             if (source == GameSource::drmfree ? !has_drm_pc_games :
                 (source == GameSource::steam ? !steam : !settings_.enabled_pc_sources.contains(sourceSlug(source)))) continue;
             // Steam without an account here and none of its games: its tile would open an empty library.
@@ -353,11 +353,21 @@ void Launcher::buildShelves() {
     }
     platform_games_.clear();
     pc_source_counts_.clear();
+    std::set<std::pair<GameSource, std::string>> counted_groups;
     for (const auto& game : public_library_) {
-        if (const auto source = effectivePcSource(game)) ++pc_source_counts_[*source];
+        if (const auto source = effectivePcSource(game)) {
+            const auto group = versions_.by_game.find(gameKey(game));
+            if (group == versions_.by_game.end() || counted_groups.emplace(*source, group->second).second)
+                ++pc_source_counts_[*source];
+        }
         if (const auto console = effectiveConsolePlatform(game); !console.empty())
             platform_games_[console].push_back(game);
     }
+    if (settings_.enabled_pc_sources.contains("gacha"))
+        for (const auto& game : gacha_catalog_) if (!excludedGame(game) && !locallyHidden(game)) ++pc_source_counts_[GameSource::gacha];
+    // Collapse after partitioning: keep the local copy even if the preferred one is on another console.
+    if (!versions_.by_game.empty()) for (auto& [name, games] : platform_games_)
+        games = versions_.collapse(games, library_state_.preferred_versions, library_state_.first_seen);
     if (settings_.show_emulation && !platform_games_.empty()) {
         Category emulation{tr(L"Emulacja")};
         emulation.id = "emulation";
@@ -515,9 +525,8 @@ void Launcher::buildShelves() {
         }
         if (!expanded.empty()) categories_ = std::move(expanded);
     }
-    pc_library_.clear();
-    if (pc_source_) for (const auto& game : public_library_)
-        if (effectivePcSource(game) == *pc_source_) pc_library_.push_back(game);
+    if (pc_source_) pc_library_ = pcSourceGames(*pc_source_);
+    else pc_library_.clear();
     category_library_.clear();
     if (!library_category_.empty())
         if (const auto* category = findCategory(library_category_)) {
@@ -751,18 +760,24 @@ void Launcher::rebuildCards(bool preserve_background) {
     InvalidateRect(hwnd_, nullptr, FALSE);
 }
 
+bool Launcher::mistTop() const {
+    return settings_.mist_top && !desktop_mode_ && settings_.home_layout == AppSettings::HomeLayout::shelves &&
+           screen_ == ScreenMode::shelves;
+}
+
 bool Launcher::shelfPosters() const {
-    if (desktop_mode_ || !settings_.shelves_posters || settings_.home_layout != AppSettings::HomeLayout::shelves ||
+    if (desktop_mode_ || (!settings_.shelves_posters && !settings_.mist_top) || settings_.home_layout != AppSettings::HomeLayout::shelves ||
         screen_ != ScreenMode::shelves || category_ >= categories_.size()) return false;
     const auto& games = categories_[category_].games;
     return std::any_of(games.begin(), games.end(), [](const Game& game) { return isGame(game); });
 }
 
 bool Launcher::shelfSteamRow() const {
-    return settings_.shelves_steam && category_ == 0 && !cards_.empty() && shelfPosters();
+    return !settings_.mist_top && settings_.shelves_steam && category_ == 0 && !cards_.empty() && shelfPosters();
 }
 
 bool Launcher::shelfWideCard(size_t index) const {
+    if (mistTop()) return settings_.mist_expand && index == selected_ && index < cards_.size() && isGame(cards_[index].game);
     return index == 0 && shelfSteamRow() && isGame(cards_[0].game);
 }
 

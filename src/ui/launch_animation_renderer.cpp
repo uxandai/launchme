@@ -192,7 +192,13 @@ void Renderer::drawLaunchAnimation() {
 
         // 7. Frosted status pill underneath the loader.
         if (desktop_label_font_) {
-            const std::wstring status = render_detail::upper(tr(L"Uruchamianie"));
+            auto label = tr(L"Uruchamianie");
+            if (age >= 3.0f && context_->sessions && cards_ && index < cards_->size()) {
+                const auto session = context_->sessions->find(gameKey((*cards_)[index].game));
+                if (session != context_->sessions->end())
+                    label = session->second.running() ? tr(L"Oczekiwanie na okno gry") : tr(L"Oczekiwanie na start gry");
+            }
+            const std::wstring status = render_detail::upper(label);
             const float text_w = textAdvance(status, desktop_label_font_.Get());
             const float pill_w = text_w + 36.0f, pill_h = 26.0f;
             const float pill_top = ring_y + radius + 18.0f;

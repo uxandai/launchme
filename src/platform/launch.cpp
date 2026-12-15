@@ -174,8 +174,12 @@ INT_PTR startWindowsProgram(const GameAction& action, const std::filesystem::pat
     request.launch = action.compat ? *action.compat : launch_options_store::defaultCompatLaunch();
     if (action.kind != ActionKind::play) request.purpose = wine_runner::Purpose::tool; // Installers and clients: no wrappers.
     request = wine_runner::resolveShortcut(std::move(request));
-    const auto plan = wine_runner::plan(request, wine_runner::context(request.launch));
+    const auto context = wine_runner::context(request.launch);
+    const auto plan = wine_runner::plan(request, context);
     launch_problems = {plan.error, plan.missing};
+    if (context.tool) launch_problems.runner = context.tool->name;
+    if (plan.runner == wine_runner::Runner::umu) launch_problems.runner = L"umu · " + launch_problems.runner;
+    launch_problems.prefix = plan.prefix.wstring();
     if (!plan.error.empty()) return launch_error::no_handler; // No Proton, Wine or umu-launcher installed.
     pid_t process = 0;
     const int error = wine_runner::start(plan, process);
@@ -274,6 +278,7 @@ INT_PTR executeGameAction(HWND window, const GameAction& action) {
     }
 #else
     (void)window;
+    launch_problems = {};
     launched_process = 0; // An earlier process is the reaper's; nothing to close.
     if (!action) return launch_error::other;
     const auto& target = action.target;
@@ -285,16 +290,22 @@ INT_PTR executeGameAction(HWND window, const GameAction& action) {
     if (link(target)) {
         // Match the installation that supplied the library, even when both clients exist.
         if (target.starts_with(L"steam:")) {
-            auto line = steam_flatpak::owns(findSteamRoot()) ? steam_flatpak::command() : std::vector<std::string>{"steam"};
+            const bool flatpak = steam_flatpak::owns(findSteamRoot());
+            launch_problems.client = flatpak ? L"Steam Flatpak" : L"Steam";
+            auto line = flatpak ? steam_flatpak::command() : std::vector<std::string>{"steam"};
             line.push_back(utf8(target));
             const auto result = handOver(line, {}, variables);
             if (result != launch_error::no_handler) return result;
         }
+        if (target.starts_with(L"steam:")) launch_problems.client = L"steam://";
         return openWithDesktop(utf8(target), variables);
     }
     const auto arguments = splitArguments(utf8(action.arguments));
     std::filesystem::path file(target);
+    if (file.filename() == "steam.sh" || file.filename() == "steam") launch_problems.client = L"Steam";
+    if (file.filename() == "com.valvesoftware.Steam") launch_problems.client = L"Steam Flatpak";
     if (steam_flatpak::script(file)) {
+        launch_problems.client = L"Steam Flatpak";
         auto line = steam_flatpak::command();
         line.insert(line.end(), arguments.begin(), arguments.end());
         return handOver(line, {}, variables);

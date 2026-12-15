@@ -534,6 +534,17 @@ std::shared_ptr<const CompatLaunch> compatLaunch(const Game& game) {
     auto document = loadUnlocked();
     result->options = resolvedOptions(document, result->game_key);
     if (!result->options.prefix.empty()) result->prefix = result->options.prefix;
+    else if (game.source == GameSource::gacha && !game.play_action.target.empty()) {
+        // A vendor launcher already installed under Wine needs its own registry and drive mappings.
+        auto dir = std::filesystem::path(game.play_action.target).parent_path();
+        while (dir.has_relative_path() && dir.filename() != "drive_c") dir = dir.parent_path();
+        if (dir.filename() == "drive_c") result->prefix = dir.parent_path();
+        else {
+            bool changed = false;
+            result->prefix = assign(document, game, result->game_key, changed);
+            if (changed) saveUnlocked(document);
+        }
+    }
     else if (result->game_key.empty()) result->prefix = rootOf(document) / L"default";
     else {
         bool changed = false;

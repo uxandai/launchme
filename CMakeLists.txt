@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 3.24)
-project(launchme VERSION 0.9.11 LANGUAGES C CXX)
+project(launchme VERSION 0.9.12 LANGUAGES C CXX)
 
 if(NOT WIN32)
     # Linux (highly experimental, docs/linux-port.md): the shared core, its tests and the launcher on SDL3 + Skia.
@@ -630,6 +630,10 @@ add_test(NAME low_memory_mode COMMAND launcher_ui_tests --low-memory)
     launchme_executable(user_settings_tests TEST drawer_appearance_settings
         SOURCES tests/user_settings_tests.cpp src/platform/user_config.cpp
         LIBS shell32 ole32)
+    if(MSVC)
+        # This test keeps many independent AppSettings round trips in one stack frame.
+        target_link_options(user_settings_tests PRIVATE /STACK:4194304)
+    endif()
     launchme_executable(theme_preset_tests TEST theme_presets
         SOURCES tests/theme_preset_tests.cpp src/platform/theme_preset.cpp src/platform/user_config.cpp
         LIBS shell32 ole32)
