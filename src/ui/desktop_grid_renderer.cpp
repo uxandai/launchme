@@ -313,8 +313,11 @@ void Renderer::drawDesktopListRow(const Layout& layout, const View& view, size_t
         right = left - 20;
     }
     // The name and its state.
-    const float name_left = thumb.right + 14, name_width = std::max(1.0f, right - name_left);
-    textLine(game.name, name_left, cy - 9, name_width, selected ? desktop_strong_font_.Get() : desktop_font_.Get(), palette::text(alpha));
+    const bool spinning = identifyingGame(game); // Room after the name for its spinner.
+    const float name_left = thumb.right + 14, name_width = std::max(1.0f, right - name_left - (spinning ? 18.0f : 0.0f));
+    auto* const name_font = selected ? desktop_strong_font_.Get() : desktop_font_.Get();
+    textLine(game.name, name_left, cy - 9, name_width, name_font, palette::text(alpha));
+    if (spinning) identifyingMark(game, name_left + std::min(name_width, textAdvance(game.name, name_font)) + 7, cy - 9, 5, palette::text(alpha));
     std::wstring state = session == SessionState::running ? std::wstring(tr(L"W grze")) : frozen ? std::wstring(tr(L"Wstrzymana")) :
                          installing ? installationText(game.installation) :
                          game.installed || game.kind == GameKind::catalog ? std::wstring(tr(L"Zainstalowana")) :
@@ -540,7 +543,11 @@ void Renderer::drawDesktopPoster(const Layout& layout, const View& view, size_t 
     if (wide) { drawDesktopContinueText(view, index, poster, hover, alpha); return; }
     // Caption: the name, then where it comes from and what state it is in.
     const float name_y = cell.bottom + 15, meta_y = cell.bottom + 33;
-    textLine(game.name, cell.left + 2, name_y, cell.right - cell.left - 4, desktop_strong_font_.Get(), palette::text((selected ? 1.0f : 0.88f) * alpha));
+    const bool spinning = identifyingGame(game);
+    const float name_width = cell.right - cell.left - 4 - (spinning ? 16.0f : 0.0f);
+    textLine(game.name, cell.left + 2, name_y, name_width, desktop_strong_font_.Get(), palette::text((selected ? 1.0f : 0.88f) * alpha));
+    if (spinning)
+        identifyingMark(game, cell.left + 2 + std::min(name_width, textAdvance(game.name, desktop_strong_font_.Get())) + 6, name_y, 5, palette::text(alpha));
     std::wstring meta = activePlatformName(game);
     if (meta.empty() && !game.version_group.empty()) meta = tr(L"Kilka wersji");
     if (!game.installed && !installing && game.kind != GameKind::catalog)

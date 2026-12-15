@@ -226,7 +226,7 @@ int LauncherUiTest::versionMerge(HWND window) {
     app.onPcLibrary(std::move(scan));
     app.buildShelves();
     app.openPcLibrary(GameSource::gacha);
-    if (app.cards_.size() != 5 || std::any_of(app.public_library_.begin(), app.public_library_.end(),
+    if (app.cards_.size() != std::size(gacha::titles) || std::any_of(app.public_library_.begin(), app.public_library_.end(),
         [](const Game& g) { return g.source == GameSource::gacha; })) return 10980;
     for (const auto& card : app.cards_) if (card.game.installed || !app.actionEnabled(card.game)) return 10981;
     const auto platforms = std::find_if(app.categories_.begin(), app.categories_.end(),
@@ -242,7 +242,7 @@ int LauncherUiTest::versionMerge(HWND window) {
     if (!capture(L"mist-category-menu.png")) return 10984;
     app.closeCategoryMenu();
     app.desktop_mode_ = true; app.buildDesktopSidebar(); app.desktopShowSection("source:gacha");
-    if (app.cards_.size() != 5 || app.desktopSearchScope() != L"Gacha") return 10985;
+    if (app.cards_.size() != std::size(gacha::titles) || app.desktopSearchScope() != L"Gacha") return 10985;
     for (int i = 0; i < 16; ++i) { app.last_frame_ -= std::chrono::milliseconds(50); app.tick(); }
     if (!capture(L"gacha-desktop.png")) return 10986;
     return 0;

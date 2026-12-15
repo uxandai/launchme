@@ -379,6 +379,8 @@ int main() {
     {
         const auto scan = discFixture(), square = discFixture(false);
         if (!discImage(scan) || discImage(square) || discImage({1, 2, 3})) return 50;
+        // A square picture (a disc on a background) is cut to its circle; a scan stays as it is.
+        if (discCutout(scan) != scan || !discImage(discCutout(square)) || !discCutout({1, 2, 3}).empty()) return 64;
         Game pc{620, L"Disc Fixture"};
         auto cartridge = game; cartridge.platform = L"Switch"; cartridge.rom = L"D:\\roms\\switch\\Game.nsp";
         if (discSystemId(pc) != 138 || discSystemId(cartridge) != 0) return 51;

@@ -624,16 +624,34 @@ StoreLibrary scanPcLibraries(const std::filesystem::path& catalogs, const std::v
 #ifdef _WIN32
     for (const auto* key : {L"ProgramFiles", L"ProgramFiles(x86)", L"LOCALAPPDATA"})
         if (const auto dir = environment(key); dir.is_absolute()) discovery.gacha.roots.push_back(dir);
-    for (const auto& p : discovery.programs) {
-        const auto title = lower(p.name);
-        if (p.directory.is_absolute() && (title.find(L"hoyoplay") != title.npos || title.find(L"wuthering waves") != title.npos ||
-            title.find(L"genshin impact") != title.npos || title.find(L"star rail") != title.npos || title.find(L"zenless") != title.npos))
-            discovery.gacha.roots.push_back(p.directory);
-    }
+    // NIKKE (C:\NIKKE), Yostar's launchers (C:\YostarGames) and Endfield (C:\GRYPHLINK\games) default to the system drive.
+    if (const auto drive = environment(L"SystemDrive"); !drive.empty())
+        for (const auto* folder : {L"\\", L"\\YostarGames", L"\\GRYPHLINK"}) discovery.gacha.roots.push_back(drive.wstring() + folder);
+    // The catalog's clients by their installed-program names (gacha::Title::programs).
+    for (const auto& p : discovery.programs)
+        if (p.directory.is_absolute()) discovery.gacha.programs.push_back({p.name, p.directory});
 #else
     if (const auto home = xdg_paths::home(); home.is_absolute()) {
         discovery.gacha.roots.push_back(home / ".wine/drive_c/Program Files");
+        discovery.gacha.roots.push_back(home / ".wine/drive_c");
         discovery.gacha.roots.push_back(home / "Games");
+        // The clients installed under Wine or Proton: each prefix's C: drive (Launchme's own prefixes in
+        // ~/Games/launchme/prefixes/<game>, Lutris' ~/Games/<game>, Proton's pfx/ inside).
+        for (const auto& folder : {home / "Games", home / "Games" / "launchme" / "prefixes"}) {
+            std::error_code ec;
+            int count = 0;
+            for (std::filesystem::directory_iterator it(folder, std::filesystem::directory_options::skip_permission_denied, ec), end;
+                 !ec && it != end && count < 128; it.increment(ec)) {
+                if (!it->is_directory(ec)) continue;
+                ++count;
+                for (const auto& drive : {it->path() / "drive_c", it->path() / "pfx" / "drive_c"}) {
+                    if (!std::filesystem::is_directory(drive, ec)) continue;
+                    discovery.gacha.roots.push_back(drive);
+                    discovery.gacha.roots.push_back(drive / "Program Files");
+                    discovery.gacha.roots.push_back(drive / "Program Files (x86)");
+                }
+            }
+        }
     }
 #endif
     discovery.ubisoft_names = catalogs.parent_path() / L"ubisoft" / L"names.tsv";

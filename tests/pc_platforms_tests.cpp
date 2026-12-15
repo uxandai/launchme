@@ -87,17 +87,40 @@ int main() {
     gacha::Locations empty_store;
     empty_store.catalog = true;
     const auto catalog = gacha::scan(empty_store);
-    if (catalog.size() != 5) return 93;
+    if (catalog.size() != std::size(gacha::titles)) return 93;
     for (const auto& game : catalog)
         if (game.installed || !game.install_action.target.starts_with(L"https://") ||
             game.install_action.kind != ActionKind::open_client || game.play_action) return 94;
+    // Every title once (its Steam app too); a coming one has no client to look for.
+    for (const auto& title : gacha::titles) {
+        if (gacha::find(title.id) != &title || (title.coming && title.binaries[0])) return 97;
+        for (const auto& other : gacha::titles)
+            if (&other != &title && title.steam_app_id && other.steam_app_id == title.steam_app_id) return 97;
+    }
     auto with_catalog = chosen_paths;
     with_catalog.catalog = true;
     const auto full_store = gacha::scan(with_catalog);
-    if (full_store.size() != 6 || !full_store[0].installed || full_store[1].installed || !full_store[4].installed) return 95;
+    const auto entry = [&](std::string_view id) {
+        const auto found = std::find_if(full_store.begin(), full_store.end(), [&](const Game& game) { return game.source_id == id; });
+        return found == full_store.end() ? nullptr : &*found;
+    };
+    if (full_store.size() != std::size(gacha::titles) + 1 || !entry("genshin") || !entry("genshin")->installed ||
+        !entry("starrail") || entry("starrail")->installed || !entry("wuwa") || !entry("wuwa")->installed) return 95;
 #ifdef _WIN32
-    if (full_store[1].install_action.target != (vendor / "launcher.exe").wstring()) return 96;
+    if (entry("starrail")->install_action.target != (vendor / "launcher.exe").wstring()) return 96;
 #endif
+    // A client found by its installed program's name; its game a few folders down under any name.
+    {
+        const auto nikke = root / "Level Infinite" / "NIKKE";
+        fs::create_directories(nikke / "game" / "Win64");
+        std::ofstream(nikke / "nikke_launcher.exe") << "client";
+        std::ofstream(nikke / "game" / "Win64" / "nikke.exe") << "game";
+        gacha::Locations installed;
+        installed.programs = {{L"NIKKE", nikke}, {L"Something else", root}};
+        const auto found = gacha::scan(installed);
+        if (found.size() != 1 || found[0].source_id != "nikke" || found[0].executable != nikke / "game" / "Win64" / "nikke.exe" ||
+            found[0].play_action.target != (nikke / "nikke_launcher.exe").wstring()) return 98;
+    }
     const auto both = gacha::scan(chosen_paths);
     if (both.size() != 3 || both[1].play_action.target != chosen_paths.kuro.wstring() || gameKey(both[0]) != gameKey(games[0])) return 92;
     auto result = scanNativePcLibraries(input);

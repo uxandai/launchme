@@ -250,8 +250,9 @@ void Launcher::initializeArtworkBrowser() {
                                     esde ? cachedImage(std::filesystem::path(job.asset.url)) :
                                     artwork_sources::own(job.provider) ? artwork_sources::download(job.provider, job.asset, thumbnail) :
                                     downloadGridImage(job.asset, thumbnail);
-                    if (job.kind == ArtworkKind::disc && !thumbnail && !result->bytes.empty() && !discImage(result->bytes)) {
-                        result->bytes.clear(); result->error = tr(L"Wybrana grafika nie jest skanem płyty.");
+                    if (job.kind == ArtworkKind::disc && !thumbnail && !result->bytes.empty()) {
+                        result->bytes = discCutout(result->bytes); // A square picture is cut to its circle.
+                        if (result->bytes.empty()) result->error = tr(L"Wybrana grafika nie jest skanem płyty.");
                     }
                     if (!result->bytes.empty()) {
                         if (thumbnail) { if (!esde) saveThumbnail(file, result->bytes); } // Never write into ES-DE's folders.

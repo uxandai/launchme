@@ -99,6 +99,7 @@ void Launcher::metaFindSearch() {
     const std::wstring title(ascii_text::trim(find.query));
     find.results.clear(); find.scores.clear(); find.chosen = 0; find.take = {}; find.fetching.clear();
     find.generation = ++metadata_find_generation_;
+    find.searched = title;
     if (title.empty()) { find.busy = false; find.waiting = 0; find.status = tr(L"Wpisz tytuł gry."); InvalidateRect(hwnd_, nullptr, FALSE); return; }
     metadata_sources::Query query;
     query.title = title;
@@ -233,6 +234,12 @@ void Launcher::metaFindResults(uint32_t generation, std::vector<std::pair<int, m
         for (int i = 0; i < static_cast<int>(find.results.size()); ++i)
             if (find.results[static_cast<size_t>(i)].title == kept_title && find.results[static_cast<size_t>(i)].source == kept_source) { index = i; break; }
     if (!kept || index != find.chosen || !find.has(find.chosen)) metaFindChoose(index);
+    // The first matches of the title as it was searched: the focus goes to the list (Enter takes the game; typing
+    // goes back to the title). A title changed since keeps it.
+    if (!kept && !find.results.empty() && find.focus == mf::item::query && ascii_text::trim(find.query) == find.searched) {
+        find.focus = mf::item::result_first + find.chosen;
+        find.selected = false;
+    }
     if (!find.results.empty()) find.status.clear();
     else if (find.busy) find.status = tr(L"Szukanie…");
     else find.status = !find.errors.empty() ? find.errors.front() : std::wstring(tr(L"Nic nie znaleziono. Zmień tytuł i szukaj ponownie."));
@@ -339,7 +346,7 @@ void Launcher::metaFindIdentified(IdentifyMessage& message) {
     const std::wstring name = message.picked ? message.picked->name : message.metadata->name;
     identifyApplied(game, message);
     audio_.context();
-    showNotification(NotificationKind::launch, tr(L"Gra zidentyfikowana"), name);
+    showNotification(NotificationKind::launch, tr(L"Gra zidentyfikowana"), name + L"  ·  " + tr(L"Grafiki pobiorą się w tle."));
     if (find.direct) { desktopMetaClose(); return; }
     metaFindClose();
     desktop_details_key_.clear(); // The details are read again.
@@ -455,6 +462,7 @@ bool Launcher::metaFindKey(WPARAM key, bool repeated) {
         if (repeated) return true;
         if (!in_query) metaFindActivate(find.focus);
         else if (pad) openKeyboard();
+        else if (ascii_text::trim(find.query) == find.searched && find.has(find.chosen)) metaFindActivate(mf::item::result_first + find.chosen); // Searched already.
         else metaFindSearch();
         return true;
     case VK_SPACE:
@@ -492,6 +500,10 @@ bool Launcher::metaFindKey(WPARAM key, bool repeated) {
 
 void Launcher::metaFindChar(wchar_t character) {
     if (character < L' ' || character == 127) return; // Enter, Tab and Backspace are keys.
+    auto& find = desktop_meta_.find;
+    if (find.open && !find.applying && find.focus != mf::item::query && (desktop_mode_ || !pad_input_) && character != L' ') {
+        find.focus = mf::item::query; find.caret = find.query.size(); find.selected = false; // Typing: back to the title.
+    }
     metaFindText(std::wstring_view(&character, 1));
 }
 

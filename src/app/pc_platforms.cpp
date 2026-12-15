@@ -53,8 +53,18 @@ std::vector<Game> Launcher::pcSourceGames(GameSource source) const {
     if (!versions_.by_game.empty()) games = versions_.collapse(games, library_state_.preferred_versions, library_state_.first_seen);
     if (source == GameSource::gacha && settings_.enabled_pc_sources.contains("gacha"))
         for (const auto& game : gacha_catalog_)
-            if (!excludedGame(game) && !locallyHidden(game)) games.push_back(game);
+            if (gachaCatalogShown(game)) games.push_back(game);
     return games;
+}
+
+// A catalog title the Steam library already has (owned there) shows once, as the Steam game.
+bool Launcher::gachaCatalogShown(const Game& game) const {
+    if (excludedGame(game) || locallyHidden(game)) return false;
+    const auto* title = gacha::find(game.source_id);
+    if (!title || !title->steam_app_id) return true;
+    return std::none_of(public_library_.begin(), public_library_.end(), [&](const Game& other) {
+        return other.source == GameSource::steam && other.app_id == title->steam_app_id;
+    });
 }
 
 void Launcher::openPcLibrary(GameSource source) {

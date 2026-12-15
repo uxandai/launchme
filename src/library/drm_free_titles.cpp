@@ -346,6 +346,11 @@ Identity lookUp(const Lookup& lookup, const std::wstring& rawg_key, const Identi
     struct Pick { int score = INT_MIN; rawg::Candidate candidate; bool steam = false; };
     Pick pick;
     bool rawg_usable = !rawg_key.empty();
+    if (lookup.rawg_id && rawg_usable) { // Known: its page, without asking which game the title means.
+        rawg::Candidate known;
+        known.id = lookup.rawg_id;
+        pick = {1000, std::move(known), false};
+    }
     const auto consider = [&](const Title& query, const std::vector<rawg::Candidate>& candidates, bool steam) {
         if (const auto best = bestMatch(query, candidates)) {
             const int score = matchScore(query, candidates[*best], *best);
@@ -401,7 +406,9 @@ namespace {
 std::filesystem::path storeFile(const Game& game, const std::filesystem::path& metadata) {
     return metadata / (text_encoding::wide(gameCacheKey(game)) + L".store.json");
 }
-const char* sourceName(Identity::Source source) { return source == Identity::Source::steam ? "steam" : source == Identity::Source::gog ? "gog" : ""; }
+const char* sourceName(Identity::Source source) {
+    return source == Identity::Source::steam ? "steam" : source == Identity::Source::gog ? "gog" : source == Identity::Source::nintendo ? "nintendo" : "";
+}
 } // namespace
 
 std::optional<StoreDetails> loadStoreDetails(const Game& game, const std::filesystem::path& metadata) {
@@ -419,7 +426,8 @@ std::optional<StoreDetails> loadStoreDetails(const Game& game, const std::filesy
     };
     StoreDetails result;
     const auto source = value("source");
-    result.source = source == L"steam" ? Identity::Source::steam : source == L"gog" ? Identity::Source::gog : Identity::Source::none;
+    result.source = source == L"steam" ? Identity::Source::steam : source == L"gog" ? Identity::Source::gog
+                  : source == L"nintendo" ? Identity::Source::nintendo : Identity::Source::none;
     result.id = text_encoding::utf8(value("id"));
     result.name = value("name");
     if (result.source == Identity::Source::none || result.name.empty()) return std::nullopt;
@@ -449,7 +457,8 @@ bool saveStoreDetails(const Game& game, const StoreDetails& value, const std::fi
     return atomic_file::write(storeFile(game, metadata), output);
 }
 
-bool applyIdentity(const Game& game, const Identity& identity, const IdentifyPaths& paths, const IdentifyBackend& backend, const Cancelled& cancelled) {
+bool applyIdentity(const Game& game, const Identity& identity, const IdentifyPaths& paths, const IdentifyBackend& backend, const Cancelled& cancelled,
+                   bool artwork) {
     if (identity.source == Identity::Source::none) return false;
     std::error_code ec;
     if (identity.source == Identity::Source::rawg) {
@@ -463,7 +472,7 @@ bool applyIdentity(const Game& game, const Identity& identity, const IdentifyPat
                                  identity.name, identity.details};
         if (!saveStoreDetails(game, value, paths.metadata)) return false;
     }
-    if (selectedArtworkSource(game, paths.covers).id) return false; // Chosen before (or by the user): it stays.
+    if (!artwork || selectedArtworkSource(game, paths.covers).id) return false; // Chosen before (or by the user): it stays.
     if (identity.steam_app_id) return selectArtworkSource(game, {identity.steam_app_id, true}, paths.covers);
     if (backend.sgdb_key.empty() || (cancelled && cancelled())) return false;
     // Several games share a title ("Revenant"): the identified year picks the right artwork.

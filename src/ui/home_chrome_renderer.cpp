@@ -101,8 +101,9 @@ void Renderer::drawFooter() {
         const float shown = 1.0f - smoothFade(std::min(1.0f, context_->quick_progress * 2.0f));
         if (shown < 0.004f) return;
         textLine(game.name, 57, cy, name_width + 2, category_font_.Get(), color(0.96f, 0.96f, 0.96f, shown));
+        const float spinner = identifyingMark(game, 57 + name_width + 12, cy, 6, color(0.96f, 0.96f, 0.96f, shown));
         if (!platform.empty()) {
-            const float x = 57 + name_width + 22;
+            const float x = 57 + name_width + 22 + spinner;
             brush(color(1, 1, 1, 0.28f * shown));
             target_->FillEllipse(D2D1::Ellipse(D2D1::Point2F(x - 11, cy + 1), 2.2f, 2.2f), solid_.Get());
             drawPlatformMark(platform, x, cy, 22, std::max(0.0f, std::min(120.0f, right - x)), shown, toast_font_.Get());

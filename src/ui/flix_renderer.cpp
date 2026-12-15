@@ -69,6 +69,9 @@ void Renderer::drawFlix() {
             target_->FillEllipse(D2D1::Ellipse(D2D1::Point2F(offset, header_y + 22), 2.8f, 2.8f), solid_.Get());
             textLine(cards[selected_].game.name, offset + 16, header_y + 22, width - offset - 16 - flix_layout::right_margin,
                      category_font_.Get(), gray(0.98f, alpha));
+            if (identifyingGame(cards[selected_].game))
+                identifyingMark(cards[selected_].game, offset + 16 + std::min(width - offset - 16 - flix_layout::right_margin, measure(cards[selected_].game.name)) + 10,
+                                header_y + 22, 6, gray(0.98f, alpha));
         }
         // The unfolded tile is drawn over its row (a folding one too, after the focus moved on).
         const size_t unfolded = context_->flix_unfold > 0.0005f ? context_->flix_unfold_index : static_cast<size_t>(-1);

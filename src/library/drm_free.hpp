@@ -155,6 +155,7 @@ struct Lookup {
     std::wstring product;   // The executable's ProductName or name: a second query.
     uint32_t steam_app_id = 0;
     uint64_t gog_id = 0;
+    uint32_t rawg_id = 0;   // Known already (the Gacha catalog): RAWG's own page, no search, with a key.
 };
 // A program added by hand: its folders up to the game's own (out of bin, x64, Binaries\Win64...) are
 // read for GOG's info file and steam_appid.txt, the file for its ProductName; the title is GOG's name,
@@ -162,7 +163,7 @@ struct Lookup {
 Lookup describeExecutable(const std::filesystem::path& executable);
 
 struct Identity {
-    enum class Source { none, steam, gog, rawg } source = Source::none;
+    enum class Source { none, steam, gog, rawg, nintendo } source = Source::none; // nintendo: its eShop, saved details only.
     std::wstring name;
     uint32_t steam_app_id = 0, rawg_id = 0;
     uint64_t gog_id = 0;
@@ -185,7 +186,9 @@ bool saveStoreDetails(const Game& game, const StoreDetails& value, const std::fi
 // artwork: the Steam page, else the SteamGridDB game of that name and year. A chosen source stays.
 // True when the artwork source changed (the automatic artwork found by the old title should go).
 struct IdentifyPaths;
-bool applyIdentity(const Game& game, const Identity& identity, const IdentifyPaths& paths, const IdentifyBackend& backend, const Cancelled& cancelled);
+// artwork false: the details only, the game's artwork source left as it is (a store's own pictures).
+bool applyIdentity(const Game& game, const Identity& identity, const IdentifyPaths& paths, const IdentifyBackend& backend, const Cancelled& cancelled,
+                   bool artwork = true);
 struct IdentifyPaths { std::filesystem::path metadata, ratings, covers; };
 struct IdentifyLimits {
     size_t games = 40;                         // RAWG lookups per run (each 2-3 requests).

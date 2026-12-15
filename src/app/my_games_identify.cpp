@@ -4,6 +4,7 @@
 // game, its artwork source chosen; its name stays the one the user saved. Once for a game: a game
 // without a match is asked again after a week (a marker file), one the user identified never.
 #include "launcher.hpp"
+#include "identify_marks.hpp"
 #include "../artwork/cover_cache.hpp"
 #include "../library/drm_free.hpp"
 #include "../library/game_ratings.hpp"
@@ -16,18 +17,6 @@
 #include <cwctype>
 #include <fstream>
 #include <thread>
-
-namespace {
-constexpr uint64_t retry_unmatched = 7 * 24 * 3600;
-std::filesystem::path missFile(const Game& game, const std::filesystem::path& metadata) {
-    return metadata / (text_encoding::wide(gameCacheKey(game)) + L".identify-miss");
-}
-bool triedRecently(const Game& game, const std::filesystem::path& metadata, uint64_t now) {
-    std::ifstream input(missFile(game, metadata));
-    uint64_t at = 0;
-    return input >> at && at <= now && now < at + retry_unmatched;
-}
-} // namespace
 
 void Launcher::identifyCustomGames(const std::vector<custom_games::Entry>& entries) {
     if (!runtime_started_) return;
@@ -54,7 +43,7 @@ void Launcher::identifyCustomGames(const std::vector<custom_games::Entry>& entri
             if (!alive->load()) return;
             const auto now = unix_time::now();
             // Identified already (here, or by the user in Zidentyfikuj grę), or no match lately.
-            if (rawg::load(game, paths.metadata) || drm_free::loadStoreDetails(game, paths.metadata) || triedRecently(game, paths.metadata, now)) continue;
+            if (rawg::load(game, paths.metadata) || drm_free::loadStoreDetails(game, paths.metadata) || identify_marks::triedRecently(game, paths.metadata, now)) continue;
             auto extension = entry.path.extension().wstring();
             for (auto& ch : extension) ch = static_cast<wchar_t>(std::towlower(ch));
             auto lookup = extension == L".exe" ? drm_free::describeExecutable(entry.path) : drm_free::Lookup{};
@@ -62,6 +51,7 @@ void Launcher::identifyCustomGames(const std::vector<custom_games::Entry>& entri
             const auto described = lookup.title.text;
             lookup.title = {entry.name, drm_free::cleanTitle(entry.name).year};
             if (lookup.product.empty() && ratings::normalizedTitle(described) != ratings::normalizedTitle(entry.name)) lookup.product = described;
+            const IdentifyingGuard busy(hwnd, alive, gameKey(game));
             auto identity = drm_free::lookUp(lookup, rawg_key, backend, pace);
             if (identity.rawg_refused) {
                 rawg_key.clear();
@@ -69,9 +59,7 @@ void Launcher::identifyCustomGames(const std::vector<custom_games::Entry>& entri
             }
             if (identity.failed || !alive->load()) return; // The network: asked again at the next start.
             if (identity.source == drm_free::Identity::Source::none) {
-                std::error_code ec;
-                std::filesystem::create_directories(paths.metadata, ec);
-                atomic_file::write(missFile(game, paths.metadata), std::to_string(now));
+                identify_marks::markMiss(game, paths.metadata, now);
                 continue;
             }
             const bool artwork = drm_free::applyIdentity(game, identity, paths, backend, cancelled);

@@ -153,8 +153,10 @@ Game Launcher::installedCatalogGame(const Game& game) const {
 // catalog entries can resolve to another game, so the rest are used in place, not copied.
 std::wstring Launcher::actionLabel(const Game& game) const {
     if (launcherTile(game)) return tr(L"Otwórz");
-    if (game.source == GameSource::gacha && !game.installed)
+    if (game.source == GameSource::gacha && !game.installed) {
+        if (const auto* title = gacha::find(game.source_id); title && title->coming) return tr(L"Strona gry"); // Not out yet.
         return game.install_action.target.starts_with(L"https://") ? tr(L"Pobierz klienta") : tr(L"Instaluj w kliencie");
+    }
     const auto resolved = game.kind == GameKind::catalog ? std::optional<Game>(installedCatalogGame(game)) : std::nullopt;
     const Game& effective = resolved ? *resolved : game;
     const auto session = sessionState(effective);

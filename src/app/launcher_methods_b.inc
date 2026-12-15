@@ -152,6 +152,22 @@ private:
     // a game without a match again after a week. custom_identified_: the startup pass ran.
     void identifyCustomGames(const std::vector<custom_games::Entry>& entries);
     void customGameIdentified(const std::string& key, const std::optional<rawg::Metadata>& metadata, const GameDetails& details, bool artwork);
+    // Uzupełniaj opisy w tle (src/app/background_identify.cpp).
+    static bool identifiedInBackground(const Game& game);
+    bool gachaCatalogShown(const Game& game) const;
+    // From a worker: `key` is being identified (on) or no longer (off); its spinner follows (identifying_).
+    static void postIdentifying(HWND hwnd, const std::shared_ptr<std::atomic_bool>& alive, const std::string& key, bool on);
+    struct IdentifyingGuard { // On while it lives.
+        HWND hwnd; std::shared_ptr<std::atomic_bool> alive; std::string key;
+        IdentifyingGuard(HWND window, std::shared_ptr<std::atomic_bool> flag, std::string game) : hwnd(window), alive(std::move(flag)), key(std::move(game)) {
+            postIdentifying(hwnd, alive, key, true);
+        }
+        ~IdentifyingGuard() { postIdentifying(hwnd, alive, key, false); }
+        IdentifyingGuard(const IdentifyingGuard&) = delete;
+        IdentifyingGuard& operator=(const IdentifyingGuard&) = delete;
+    };
+    void identifyStoreGames();
+    void storeGameIdentified(const Game& game, const std::optional<rawg::Metadata>& metadata, const GameDetails& details, bool artwork);
     bool custom_identified_ = false;
     // `focus`: where the panel opens (a new game: "Wybierz…"; an existing one: its name).
     void openCustomEditor(const std::string& id, std::optional<custom_game_ui::Item> focus = std::nullopt);

@@ -128,6 +128,7 @@ void Renderer::drawDesktopDetails() {
     }
     float y = banner.bottom + 30;
     textLine(game.name, left, y, right - left, desktop_heading_font_.Get(), palette::text());
+    if (identifyingGame(game)) identifyingMark(game, left + std::min(right - left - 20, textAdvance(game.name, desktop_heading_font_.Get())) + 10, y, 7, palette::text());
     y += 28;
     // Platform, original origin pill (when overridden), year, developer - and the rating, which opens its source.
     const auto* details = context_->game_details;

@@ -367,6 +367,10 @@ struct AppSettings {
     // companion_translates while the assistant is on, by her model. Each text once; the player's own stay.
     bool translate_descriptions = false;
     std::string translate_language;
+    // Uzupełniaj opisy w tle (src/app/background_identify.cpp): PC games from other stores and the Gacha catalog
+    // without a description are identified a few at a time after the start (Steam store, RAWG with a key,
+    // SteamGridDB artwork for the Gacha catalog).
+    bool identify_in_background = true;
     bool companion_translates = false;
     // Emulated shortcuts: the title ES-DE/ScreenScraper give the ROM instead of the shortcut name.
     bool emulation_names = false;

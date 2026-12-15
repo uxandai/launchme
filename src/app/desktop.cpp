@@ -197,7 +197,7 @@ void Launcher::buildDesktopSidebar() {
     for (const auto source : {GameSource::steam, GameSource::gog, GameSource::epic, GameSource::battlenet, GameSource::ea, GameSource::ubisoft,
                               GameSource::amazon, GameSource::itch, GameSource::xbox, GameSource::multimc, GameSource::gacha, GameSource::drmfree}) {
         if (source == GameSource::gacha && settings_.enabled_pc_sources.contains("gacha"))
-            for (const auto& game : gacha_catalog_) if (!excludedGame(game) && !locallyHidden(game)) ++per_source[source];
+            for (const auto& game : gacha_catalog_) if (gachaCatalogShown(game)) ++per_source[source];
         const auto found = per_source.find(source);
         if (!settings_.desktop_sidebar_platforms || found == per_source.end() || !found->second) continue;
         auto& entry = add(EntryKind::source, Group::platforms, std::string("source:") + sourceSlug(source), sourceName(source), found->second,

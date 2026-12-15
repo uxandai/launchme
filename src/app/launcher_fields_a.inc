@@ -378,6 +378,10 @@
     std::filesystem::path gameMusicYtDlpProgram() const;
     void installGameMusicYtDlp(bool quiet = false);
     bool ratings_started_ = false;
+    // Uzupełniaj opisy w tle: a pass is under way (background_identify.cpp); its worker clears it.
+    std::shared_ptr<std::atomic_bool> background_identify_running_ = std::make_shared<std::atomic_bool>(false);
+    // Games being identified now (gameKey), in the background or by Zidentyfikuj grę: a spinner after their name.
+    std::unordered_set<std::string> identifying_;
     uint32_t ratings_generation_ = 0;
     std::shared_ptr<std::atomic_bool> ratings_alive_ = std::make_shared<std::atomic_bool>(true);
     identify_ui::State identify_state_;

@@ -88,6 +88,12 @@ bool Launcher::settingsExtraToggle(const Row& row) {
         settingsChanged(); audio_.context();
         return true;
     }
+    if (row.id == Id::identify_in_background) {
+        settings_.identify_in_background = !settings_.identify_in_background;
+        if (settings_.identify_in_background) identifyStoreGames(); // Now, not only at the next start.
+        settingsChanged(); audio_.context();
+        return true;
+    }
     if (row.id == Id::translate_descriptions) {
         settings_.translate_descriptions = !settings_.translate_descriptions;
         descriptionTranslationReset();

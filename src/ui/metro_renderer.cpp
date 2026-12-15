@@ -46,8 +46,9 @@ void Renderer::drawMetro() {
         const float name_width = std::min(std::max(0.0f, right - 57 - mark_room), std::ceil(textAdvance(game.name, category_font_.Get())));
         const auto ink = metro_light_ ? gray(0.08f) : gray(0.96f);
         textLine(game.name, 57, cy, name_width + 2, category_font_.Get(), ink);
+        const float spinner = identifyingMark(game, 57 + name_width + 12, cy, 6, ink);
         if (!platform.empty()) {
-            const float x = 57 + name_width + 22;
+            const float x = 57 + name_width + 22 + spinner;
             brush(metro_light_ ? gray(0, 0.35f) : gray(1, 0.28f));
             target_->FillEllipse(D2D1::Ellipse(D2D1::Point2F(x - 11, cy + 1), 2.2f, 2.2f), solid_.Get());
             drawPlatformMark(platform, x, cy, 22, std::max(0.0f, std::min(120.0f, right - x)), 1.0f, toast_font_.Get());

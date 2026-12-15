@@ -892,6 +892,7 @@ AppSettings parseAppSettings(std::string_view text) {
         else if (key == "game_music") settings.game_music = value == "1";
         else if (key == "game_music_normalize") settings.game_music_normalize = value == "1";
         else if (key == "translate_descriptions") settings.translate_descriptions = value == "1";
+        else if (key == "identify_in_background") settings.identify_in_background = value == "1";
         else if (key == "translate_language" && (value.empty() || value == "pl" || value == "en" || value == "de" || value == "es" || value == "fr" || value == "pt-BR"))
             settings.translate_language = std::string(value);
         else if (key == "companion_translates") settings.companion_translates = value == "1";

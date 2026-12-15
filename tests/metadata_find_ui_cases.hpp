@@ -124,17 +124,30 @@ int LauncherUiTest::metadataFind(HWND window) {
     if (meta.hover != static_cast<int>(MetaItem::find)) return 11031;
     if (!capture(app, L"meta-find-desktop-dialog.png")) return 11032;
     click(dialog.button(MetaItem::find));
-    if (!meta.find.open || meta.find.results.size() != 1 || meta.find.focus != mf::item::query) return 11033;
+    // The matches of the title as opened: the focus on the list (Enter takes the game, typing goes back to the title).
+    if (!meta.find.open || meta.find.results.size() != 1 || meta.find.focus != mf::item::result_first) return 11033;
     if (!capture(app, L"meta-find-desktop.png")) return 11034;
     if (app.desktopCursor((layout.field().left + 40) * scale, (layout.field().top + 10) * scale) != IDC_IBEAM ||
         app.desktopCursor((layout.result(0).left + 40) * scale, (layout.result(0).top + 10) * scale) != IDC_HAND) return 11035;
     // Typing changes the title; Enter searches it, without the file's title ID.
     asked.clear();
     const auto generation = meta.find.generation;
-    for (const wchar_t c : std::wstring(L" 2")) app.onCharacter(c);
-    if (meta.find.query != L"Star Fox 2") return 11036;
+    for (const wchar_t c : std::wstring(L"2")) app.onCharacter(c);
+    if (meta.find.query != L"Star Fox2" || meta.find.focus != mf::item::query) return 11036;
     app.desktopMetaKey(VK_RETURN);
     if (meta.find.generation == generation || std::any_of(asked.begin(), asked.end(), [](const std::wstring& url) { return url.find(L"application_id_s") != std::wstring::npos; })) return 11037;
+    // Its matches take the focus too; Up returns to the title, where Enter on the title searched takes the chosen game
+    // instead of searching again (Zidentyfikuj, the button, gets the focus).
+    if (!meta.find.results.empty()) {
+        if (meta.find.focus != mf::item::result_first) return 11053;
+        app.desktopMetaKey(VK_UP);
+        if (meta.find.focus != mf::item::query) return 11054;
+        const auto searched = meta.find.generation;
+        app.desktopMetaKey(VK_RETURN);
+        if (meta.find.generation != searched || meta.find.focus == mf::item::query) return 11055;
+        for (int i = 0; i < 12 && meta.find.focus != mf::item::query; ++i) app.desktopMetaKey(VK_UP);
+        if (meta.find.focus != mf::item::query) return 11056;
+    }
     // Tab walks the pane; Esc leaves it for the fields, the dialog stays.
     app.desktopMetaKey(VK_TAB);
     if (meta.find.focus != mf::item::search) return 11038;

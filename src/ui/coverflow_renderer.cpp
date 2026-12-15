@@ -78,6 +78,9 @@ void Renderer::drawLibraryCoverflow() {
     const float position_width = textAdvance(position, settings_body_font_.Get());
     fadingLine(game.name, layout.left(), bottom + 12 * (1 - fade), right - layout.left() - position_width - 24,
                settings_heading_font_.Get(), gray(0.97f, fade), true);
+    if (identifyingGame(game))
+        identifyingMark(game, layout.left() + std::min(right - layout.left() - position_width - 24, textAdvance(game.name, settings_heading_font_.Get())) + 12,
+                        bottom + 12 * (1 - fade), 7, gray(0.97f, fade));
     textLine(position, right - position_width, bottom + 12 * (1 - fade), position_width + 1, settings_body_font_.Get(), gray(0.6f, fade),
              DWRITE_TEXT_ALIGNMENT_TRAILING);
     // The platform's logo under the title (its name while there is none), then what Półka and

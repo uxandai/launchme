@@ -58,6 +58,7 @@ struct State {
     std::vector<Result> results;        // Best first.
     std::vector<int> scores;            // Parallel to results (ordering only).
     std::wstring seed;                  // The title the pane opened with: only a search for it uses the game's ids.
+    std::wstring searched;              // The title of the last search: Enter on it unchanged takes the chosen game.
     int chosen = 0;                     // The highlighted result.
     std::array<bool, take_count> take{};
     int focus = item::query;

@@ -511,6 +511,9 @@ void Launcher::buildSettingsRows() {
                     tr(L"Zapisane: ") + std::to_wstring(stored) + L"/6");
         }
         section(tr(L"Opisy gier"));
+        add({Id::identify_in_background, Control::toggle, tr(L"Uzupełniaj opisy w tle"),
+            tr(L"Gry spoza Steama bez opisu dostają opis, twórcę i datę premiery ze sklepu Steam, RAWG (z kluczem) lub Nintendo eShop (gry ze Switcha), po kilka przy każdym starcie."),
+            {}, settings_.identify_in_background});
         add({Id::translate_descriptions, Control::toggle, tr(L"Tłumacz opisy gier"),
             descriptionTranslationNote(), {}, settings_.translate_descriptions});
         if (settings_.translate_descriptions) {

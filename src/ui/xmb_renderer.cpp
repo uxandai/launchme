@@ -314,6 +314,7 @@ void Renderer::drawXmbLabels() {
         const float glow = context_->xmb_title_glow && isGame(game) ? alpha * (1.0f - smoothFade(context_->quick_progress)) : 0.0f;
         if (glow > 0.004f) drawXmbGlowText(game.name, label_x, middle - 31, width, 32, category_font_.Get(), gray(0.97f, alpha), glow);
         else text(game.name, label_x, middle - 31, width, 32, category_font_.Get(), gray(0.97f, alpha));
+        if (identifyingGame(game)) identifyingMark(game, label_x + std::min(width, textAdvance(game.name, category_font_.Get())) + 12, middle - 15, 7, gray(0.97f, alpha));
         if (platform_line && context_->hide_meta) continue;
         if (platform_line && context_->xmb_platform_badge && !status.empty()) drawPsfiveBadge(status, label_x, middle + 17, alpha);
         else text(status, label_x, middle + 5, width, 24, settings_body_font_.Get(), gray(0.62f, alpha));

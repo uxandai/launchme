@@ -114,9 +114,12 @@ HttpResponse http_detail::request(const std::wstring& url, const std::wstring& h
         WINHTTP_PROXY_INFO direct{WINHTTP_ACCESS_TYPE_NO_PROXY, nullptr, nullptr};
         WinHttpSetOption(request.value, WINHTTP_OPTION_PROXY, &direct, sizeof(direct));
     }
-    // Timeouts belong to the request now that the session is shared by every worker.
+    // Timeouts belong to the request now that the session is shared by every worker. Resolving, connecting
+    // and sending get a share of the budget; the wait for the answer gets what is left (within receive_ms):
+    // with a quarter, a server that thinks a few seconds before answering (RAWG's uncached games) was cut off
+    // with budget to spare. Reading the body sets its own timeout per chunk below.
     const int phase = std::max(1, remaining() / 4);
-    WinHttpSetTimeouts(request.value, std::min(3000, phase), std::min(3000, phase), std::min(5000, phase), receive_ms <= 8000 ? std::min(receive_ms, phase) : std::min(receive_ms, remaining()));
+    WinHttpSetTimeouts(request.value, std::min(3000, phase), std::min(3000, phase), std::min(5000, phase), std::min(receive_ms, remaining()));
     winhttp::isolate(request.value);
     if (page) {
         DWORD auth = WINHTTP_AUTOLOGON_SECURITY_LEVEL_HIGH;

@@ -132,6 +132,7 @@ void Launcher::startRatings() {
     ratings_started_ = true;
     auto games = public_library_;
     for (const auto& [platform, list] : platform_games_) games.insert(games.end(), list.begin(), list.end());
+    games.insert(games.end(), gacha_catalog_.begin(), gacha_catalog_.end()); // Their saved descriptions too.
     const auto alive = ratings_alive_; const auto hwnd = hwnd_; const auto generation = ++ratings_generation_;
     // Its own worker: ScreenScraper's spacing never delays the Steam/RAWG ratings.
     work_.start([games, alive, hwnd, generation] { screenscraperPass(games, alive, hwnd, generation); });
@@ -165,10 +166,11 @@ void Launcher::startRatings() {
             if (!steamArtwork(game) && game.visibility == GameVisibility::public_game)
                 if (auto metadata = rawg::load(game, root / L"metadata")) cached->metadata.emplace(gameKey(game), std::move(*metadata));
         }
-        // DRM-free games and games added by hand that the Steam store or GOG identified: their details.
+        // DRM-free games, games added by hand and the other stores' games (Uzupełniaj opisy w tle) that the Steam
+        // store or GOG identified: their details.
         for (const auto& game : games) {
             if (!alive->load()) return;
-            if (!localFileGame(game.source) || cached->metadata.contains(gameKey(game))) continue;
+            if ((!localFileGame(game.source) && !identifiedInBackground(game)) || !game.rom.empty() || cached->metadata.contains(gameKey(game))) continue;
             if (auto store = drm_free::loadStoreDetails(game, root / L"metadata")) cached->emulation.emplace(gameKey(game), std::move(store->details));
         }
         // Emulated shortcuts: what ES-DE scraped for the same ROM file. Local files only.
@@ -192,7 +194,19 @@ void Launcher::startRatings() {
                 }
             }
         }
+        // A Nintendo console's ROM the eShop described (Uzupełniaj opisy w tle): when ES-DE knew nothing.
+        for (const auto& game : games) {
+            if (!alive->load()) return;
+            if (game.rom.empty() || !identifiedInBackground(game) || cached->emulation.contains(gameKey(game))) continue;
+            if (auto store = drm_free::loadStoreDetails(game, root / L"metadata")) cached->emulation.emplace(gameKey(game), std::move(store->details));
+        }
         if ((!cached->metadata.empty() || !cached->emulation.empty()) && alive->load() && PostMessageW(hwnd, ratings_message, 0, reinterpret_cast<LPARAM>(cached.get()))) cached.release();
+        // What is saved is shown; then the games still without a description, a few at a time.
+        if (alive->load()) {
+            auto next = std::make_unique<RemoteMessage>();
+            next->run = [](Launcher& app) { app.identifyStoreGames(); };
+            if (PostMessageW(hwnd, remote_message, 0, reinterpret_cast<LPARAM>(next.get()))) next.release();
+        }
         ratings::collect(games, root / L"ratings", userSecret(L"RAWG_API_KEY", L"rawg_api_key.txt"), *alive, [&](ratings::Map values) {
             if (!alive->load()) return;
             auto message = std::make_unique<RatingsMessage>(); message->generation = generation; message->ratings = std::move(values);

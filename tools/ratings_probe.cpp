@@ -5,11 +5,57 @@
 #include "../src/platform/user_config.hpp"
 #include "../src/platform/text_encoding.hpp"
 #include "../src/net/json.hpp"
+#include <Windows.h>
+#include <chrono>
 #include <iostream>
 
 int wmain(int argc, wchar_t** argv) {
+    if (argc == 4 && std::wstring_view(argv[1]) == L"--timing") {
+        // One title's search results fetched raw with a given budget: status, WinHTTP error and time.
+        const auto key = userSecret(L"RAWG_API_KEY", L"rawg_api_key.txt");
+        const auto budget_ms = static_cast<uint32_t>(_wtoi(argv[3]));
+        if (std::wstring_view(argv[2]).starts_with(L"https://")) { // Any slow public URL: how the budget's phases cut it.
+            const auto started = std::chrono::steady_clock::now();
+            HttpBudget budget(budget_ms);
+            const auto response = httpGetPrivate(argv[2], L"Accept: application/json\r\n", 512 * 1024);
+            std::cout << "  status=" << response.status << " bytes=" << response.body.size() << " ms="
+                      << std::chrono::duration_cast<std::chrono::milliseconds>(std::chrono::steady_clock::now() - started).count() << '\n';
+            return 0;
+        }
+        const auto found = rawg::search(argv[2], key);
+        for (const auto& game : found.games) {
+            const auto started = std::chrono::steady_clock::now();
+            HttpBudget budget(budget_ms);
+            SetLastError(0);
+            const auto response = httpGetPrivate(L"https://api.rawg.io/api/games/" + std::to_wstring(game.id) + L"?key=" + key, L"Accept: application/json\r\n", 512 * 1024);
+            const auto error = GetLastError();
+            std::cout << "  " << game.id << " status=" << response.status << " bytes=" << response.body.size() << " lasterror=" << error << " ms="
+                      << std::chrono::duration_cast<std::chrono::milliseconds>(std::chrono::steady_clock::now() - started).count() << '\n';
+        }
+        return 0;
+    }
+    if (argc == 3 && std::wstring_view(argv[1]) == L"--search") {
+        // "Zidentyfikuj grę" as the app runs it: search, then the first result's details and store links.
+        const auto key = userSecret(L"RAWG_API_KEY", L"rawg_api_key.txt");
+        const auto found = rawg::search(argv[2], key);
+        std::cout << "search: " << found.games.size() << " games; error=" << text_encoding::utf8(found.error) << '\n';
+        for (const auto& game : found.games) std::cout << "  " << game.id << " " << text_encoding::utf8(game.name) << " (" << text_encoding::utf8(game.released) << ")\n";
+        if (found.games.empty()) return 4;
+        for (const auto& game : found.games) {
+            const auto started = std::chrono::steady_clock::now();
+            const auto each = rawg::fetch(game.id, key);
+            std::cout << "  fetch " << game.id << " " << std::chrono::duration_cast<std::chrono::milliseconds>(std::chrono::steady_clock::now() - started).count() << " ms\n";
+            if (!each.data) std::cout << "  fetch " << game.id << " failed: bytes=" << each.json.size() << "; error=" << text_encoding::utf8(each.error)
+                                      << "; head=" << each.json.substr(0, 160) << '\n';
+        }
+        const auto details = rawg::fetch(found.games.front().id, key);
+        std::cout << "fetch: " << (details.data ? "ok" : "none") << "; bytes=" << details.json.size() << "; error=" << text_encoding::utf8(details.error) << '\n';
+        const auto links = rawg::stores(found.games.front().id, key);
+        std::cout << "stores: valid=" << links.valid << "; steam=" << links.steam_app_id << "; error=" << text_encoding::utf8(links.error) << '\n';
+        return details.data ? 0 : 5;
+    }
     if (argc < 2 || argc > 3 || (argc == 3 && std::wstring_view(argv[2]) != L"--artwork")) {
-        std::cerr << "Usage: ratings_probe <RAWG game ID> [--artwork]\n"; return 2;
+        std::cerr << "Usage: ratings_probe <RAWG game ID> [--artwork] | --search <title>\n"; return 2;
     }
     const std::wstring id = argv[1];
     if (id.empty() || id.find_first_not_of(L"0123456789") != id.npos) return 2;

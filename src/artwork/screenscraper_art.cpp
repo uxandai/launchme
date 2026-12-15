@@ -1,4 +1,6 @@
 #include "screenscraper_art.hpp"
+#include <algorithm>
+#include <cmath>
 #include "../platform/unicode_text.hpp"
 #include "image_codec.hpp"
 #include "image_compact.hpp"
@@ -251,11 +253,36 @@ bool discImage(const std::vector<uint8_t>& bytes) {
     if (!image) return false;
     const uint32_t w = image->width, h = image->height;
     const auto alpha = [&](uint32_t x, uint32_t y) { return static_cast<int>(image->pixels[(size_t(y) * w + x) * 4 + 3]); };
-    for (const auto& [x, y] : {std::pair{0u, 0u}, {w - 1, 0u}, {0u, h - 1}, {w - 1, h - 1}, {w / 2, h / 2}})
+    // A round label: transparent corners, an opaque ring. Its hole may be cut out or painted (a white
+    // spindle hole, Pizza Connection 3's): the centre is not asked.
+    for (const auto& [x, y] : {std::pair{0u, 0u}, {w - 1, 0u}, {0u, h - 1}, {w - 1, h - 1}})
         if (const int a = alpha(x, y); a < 0 || a > 32) return false;
-    for (const auto& [x, y] : {std::pair{w / 4, h / 2}, {w * 3 / 4, h / 2}, {w / 2, h / 4}, {w / 2, h * 3 / 4}})
+    for (const auto& [x, y] : {std::pair{w / 4, h / 2}, {w * 3 / 4, h / 2}, {w / 2, h / 4}, {w / 2, h * 3 / 4},
+                               std::pair{w * 3 / 10, h * 3 / 10}, {w * 7 / 10, h * 3 / 10}, {w * 3 / 10, h * 7 / 10}, {w * 7 / 10, h * 7 / 10}})
         if (alpha(x, y) < 180) return false;
     return true;
+}
+
+std::vector<uint8_t> discCutout(const std::vector<uint8_t>& bytes) {
+    if (discImage(bytes)) return bytes;
+    if (bytes.empty() || bytes.size() > 20 * 1024 * 1024) return {};
+    auto image = image_codec::decode(bytes, [](const image_codec::Info& info) -> std::optional<image_codec::Size> {
+        const uint32_t w = info.width, h = info.height;
+        if (w < 64 || h < 64 || w > 4096 || h > 4096 || static_cast<double>(w) / h < 0.92 || static_cast<double>(w) / h > 1.08) return {};
+        return image_codec::Size{w, h};
+    });
+    if (!image) return {};
+    const float cx = image->width * 0.5f, cy = image->height * 0.5f, radius = std::min(cx, cy);
+    for (uint32_t y = 0; y < image->height; ++y)
+        for (uint32_t x = 0; x < image->width; ++x) {
+            const float dx = x + 0.5f - cx, dy = y + 0.5f - cy;
+            const float outside = std::sqrt(dx * dx + dy * dy) - (radius - 0.5f); // A pixel of soft edge.
+            if (outside <= 0) continue;
+            auto& alpha = image->pixels[(static_cast<size_t>(y) * image->width + x) * 4 + 3];
+            alpha = outside >= 1 ? 0 : static_cast<uint8_t>(alpha * (1 - outside));
+        }
+    auto png = image_codec::encodePng(*image);
+    return discImage(png) ? png : std::vector<uint8_t>{};
 }
 
 DiscArtwork discArtwork(const Game& game, const std::filesystem::path& cache, const screenscraper::Get& get) {
@@ -274,7 +301,8 @@ DiscArtwork discArtwork(const Game& game, const std::filesystem::path& cache, co
         auto bytes = screenscraper::downloadMedia(config, media, get, &status);
         screenscraper::pauseAfter(cache.parent_path() / L"metadata", status);
         if (!status || status == 429 || status == 430 || status == 431 || status >= 500) return {{}, true};
-        if (!discImage(bytes)) continue;
+        bytes = discCutout(bytes); // A disc on a background: its circle.
+        if (bytes.empty()) continue;
         if (!writeCachedImage(automatic, bytes)) return {{}, true};
         return {std::move(bytes)};
     }

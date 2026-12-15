@@ -42,5 +42,8 @@ uint32_t discSystemId(const Game& game);
 ScreenScraperGallery screenscraperDiscGallery(const Game& game, const std::filesystem::path& config_root,
                                              const screenscraper::Get& get = httpGetPrivate);
 bool discImage(const std::vector<uint8_t>& bytes); // A square transparent scan with an optical-disc silhouette.
+// A disc scan as it is (discImage), else a square picture cut to its circle (a disc photographed or scanned on a
+// background): everything outside the circle transparent, its centre left as it was. Empty: not square.
+std::vector<uint8_t> discCutout(const std::vector<uint8_t>& bytes);
 struct DiscArtwork { std::vector<uint8_t> bytes; bool retryable = false; };
 DiscArtwork discArtwork(const Game& game, const std::filesystem::path& cache, const screenscraper::Get& get = httpGetPrivate);

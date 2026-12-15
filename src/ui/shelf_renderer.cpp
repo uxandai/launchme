@@ -439,6 +439,9 @@ void Renderer::drawLibraryShelf() {
     if (fade < 0.003f) return;
     const float text_left = 68, text_width = viewport_.width - 136;
     fadingLine(card.game.name, text_left, layout.titleY() + rise, text_width, settings_heading_font_.Get(), gray(0.97f, fade), true, DWRITE_TEXT_ALIGNMENT_CENTER);
+    if (identifyingGame(card.game))
+        identifyingMark(card.game, text_left + (text_width + std::min(text_width, textAdvance(card.game.name, settings_heading_font_.Get()))) * 0.5f + 12,
+                        layout.titleY() + rise, 7, gray(0.97f, fade));
     // Under it, as in PSfive: the platform's badge, then year · developer · playtime, all at once when
     // the game's details are in (never the platform first and the rest replacing it later).
     if (context_->preview_waiting || !isGame(card.game)) return;

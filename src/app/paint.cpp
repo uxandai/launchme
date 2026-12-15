@@ -327,6 +327,7 @@ void Launcher::paint(bool overlay) {
         }
     }
     context.store_status = store_status_;
+    if (!identifying_.empty()) context.identifying = &identifying_;
     context.game_details = &details_;
     if (const auto action = pluginDetailProvider()) {
         context.detail_comparison_title = action->item.title.localized();

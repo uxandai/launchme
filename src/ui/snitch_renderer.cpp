@@ -100,6 +100,9 @@ void Renderer::drawSnitch() {
     }
     textLine(focused.game.name, snitch_layout::left, title_y, width - snitch_layout::left - 80,
              psfive_name_font_.Get(), tint);
+    const float spinner = identifyingGame(focused.game)
+        ? identifyingMark(focused.game, snitch_layout::left + std::min(width - snitch_layout::left - 80, textAdvance(focused.game.name, psfive_name_font_.Get())) + 14,
+                          title_y, 7, tint) : 0.0f;
     if (isGame(focused.game)) {
         // Beside the title, in words: its state (the cartridge glyph alone was easy to miss) and platform.
         const auto& game = focused.game;
@@ -110,7 +113,7 @@ void Renderer::drawSnitch() {
             !game.installed && game.kind != GameKind::catalog ? std::wstring(localFileGame(game.source) ? missingFileLabel(game) : tr(L"Do instalacji")) : std::wstring();
         if (const auto platform = activePlatformName(game); !platform.empty() && !studioPlatform(platform))
             status += (status.empty() ? L"" : L"   ·   ") + platform;
-        const float after = snitch_layout::left + textAdvance(game.name, psfive_name_font_.Get()) + 24;
+        const float after = snitch_layout::left + textAdvance(game.name, psfive_name_font_.Get()) + 24 + spinner;
         if (!status.empty() && after < width - 200)
             textLine(status, after, title_y, width - after - 80, menu_font_.Get(), gray(0.66f, tint.a));
     }

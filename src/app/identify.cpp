@@ -56,7 +56,8 @@ void Launcher::identifyManual() {
     auto& state = identify_state_;
     if (!state.open || state.applying || state.manual) return;
     if (state.accept_ms) { state.accept_ms = 0; state.busy = false; } // The match waiting for its 3 s: the list shows it instead.
-    state.manual = true; state.query_focus = true; state.select_all = true; state.back_focus = false;
+    // Matches already on the list: the focus on them (Enter takes one); none yet: the title, to type.
+    state.manual = true; state.query_focus = state.games.empty(); state.select_all = state.query_focus; state.back_focus = false;
     audio_.context();
     InvalidateRect(hwnd_, nullptr, FALSE);
 }
@@ -320,8 +321,10 @@ void Launcher::onIdentify(std::unique_ptr<IdentifyMessage> message) {
         if (state.games.empty()) { state.manual = true; state.select_all = true; } // Nothing found by itself: the player types.
     } else if (!message->metadata && !message->picked) { state.status = std::move(message->error); state.manual = true; state.query_focus = false; }
     else {
+        const std::wstring name = message->picked ? message->picked->name : message->metadata->name;
         identifyApplied(state.game, *message);
         closeIdentify(); audio_.context();
+        showNotification(NotificationKind::launch, tr(L"Gra zidentyfikowana"), name + L"  ·  " + tr(L"Grafiki pobiorą się w tle."));
     }
     InvalidateRect(hwnd_, nullptr, FALSE);
 }

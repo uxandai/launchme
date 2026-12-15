@@ -302,6 +302,8 @@ struct ViewContext {
     std::vector<PluginWidget> plugin_widgets;
     std::wstring store_status;
     std::wstring store_title;
+    // Games whose details or artwork are being looked up in the background (gameKey): a small spinner after their name.
+    const std::unordered_set<std::string>* identifying = nullptr;
     const GameDetails* game_details = nullptr;
     std::optional<plugins::TimeComparison> detail_comparison;
     std::wstring detail_last_played; // Szczegóły' Czas gry card: "Wczoraj" (empty: never).

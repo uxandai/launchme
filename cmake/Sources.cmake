@@ -245,6 +245,7 @@ set(LAUNCHME_APP_SOURCES
     src/app/custom_editor_keys.cpp
     src/app/launch_choices.cpp
     src/app/my_games_identify.cpp
+    src/app/background_identify.cpp
     src/app/file_browser.cpp
     src/app/add_game.cpp
     src/app/drm_free.cpp

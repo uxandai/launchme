@@ -418,6 +418,10 @@ private:
     void drawLibraryManager();
     void drawIdentify();
     void drawSpinner(float cx, float cy, float radius, D2D1_COLOR_F color); // Ten dots chasing each other; keeps frames coming.
+    // After a game's name ending at `x`: a small spinner while the game is identified (ViewContext::identifying).
+    // The room it took (0: not drawn), for what follows the name.
+    float identifyingMark(const Game& game, float x, float cy, float radius, D2D1_COLOR_F ink);
+    bool identifyingGame(const Game& game) const;
     void drawBulkCovers();
     float drawRating(float x, float y, float width, float alpha = 1);
     void drawAchievements(); // src/ui/achievements_renderer.cpp

@@ -378,6 +378,7 @@ bool saveAppSettings(const AppSettings& settings, const std::filesystem::path& f
     output << "game_music_normalize=" << settings.game_music_normalize << '\n';
     output << "game_music_space_mb=" << settings.game_music_space_mb << '\n';
     output << "translate_descriptions=" << settings.translate_descriptions << '\n';
+    output << "identify_in_background=" << settings.identify_in_background << '\n';
     output << "translate_language=" << settings.translate_language << '\n';
     output << "companion_translates=" << settings.companion_translates << '\n';
     output << "emulation_names=" << settings.emulation_names << '\n';

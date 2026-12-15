@@ -364,7 +364,7 @@ void Launcher::buildShelves() {
             platform_games_[console].push_back(game);
     }
     if (settings_.enabled_pc_sources.contains("gacha"))
-        for (const auto& game : gacha_catalog_) if (!excludedGame(game) && !locallyHidden(game)) ++pc_source_counts_[GameSource::gacha];
+        for (const auto& game : gacha_catalog_) if (gachaCatalogShown(game)) ++pc_source_counts_[GameSource::gacha];
     // Collapse after partitioning: keep the local copy even if the preferred one is on another console.
     if (!versions_.by_game.empty()) for (auto& [name, games] : platform_games_)
         games = versions_.collapse(games, library_state_.preferred_versions, library_state_.first_seen);

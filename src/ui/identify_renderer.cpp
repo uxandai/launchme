@@ -104,6 +104,16 @@ void Renderer::drawIdentify() {
     }
 }
 
+bool Renderer::identifyingGame(const Game& game) const {
+    return context_ && context_->identifying && context_->identifying->contains(::gameKey(game));
+}
+
+float Renderer::identifyingMark(const Game& game, float x, float cy, float radius, D2D1_COLOR_F ink) {
+    if (ink.a < 0.01f || !identifyingGame(game)) return 0;
+    drawSpinner(x + radius, cy, radius, D2D1::ColorF(ink.r, ink.g, ink.b, ink.a * 0.8f));
+    return radius * 2 + 10;
+}
+
 void Renderer::drawSpinner(float cx, float cy, float radius, D2D1_COLOR_F color) {
     using clock = std::chrono::steady_clock;
     skeleton_at_ = clock::now(); // animating() stays true while this is drawn: the next frame is asked for.
