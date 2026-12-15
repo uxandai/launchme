@@ -211,23 +211,26 @@ void Renderer::glassFill(const Glass& glass, D2D1_COLOR_F tint, float opacity) {
         }
         return;
     }
-    if (glass.frosted) {
-        // Frosted: a faint milky light over the blur, most of it at the top (the frost scatters the light
-        // from above), then the rim lit from above.
-        D2D1_RECT_F bounds{};
-        if (SUCCEEDED(glass.shape->GetBounds(nullptr, &bounds))) {
-            const float h = std::max(1.0f, bounds.bottom - bounds.top), g = glass_level_;
-            const D2D1_GRADIENT_STOP stops[] = {{0.0f, D2D1::ColorF(1, 1, 1, 0.07f * g)},
-                                                {std::clamp(110.0f / h, 0.05f, 0.6f), D2D1::ColorF(1, 1, 1, 0.022f * g)},
-                                                {1.0f, D2D1::ColorF(1, 1, 1, 0.014f * g)}};
-            ComPtr<ID2D1LinearGradientBrush> frost;
-            if (auto* collection = gradientStops(stops, 3);
-                collection && SUCCEEDED(target_->CreateLinearGradientBrush(D2D1::LinearGradientBrushProperties(D2D1::Point2F(0, bounds.top),
-                    D2D1::Point2F(0, bounds.bottom)), D2D1::BrushProperties(std::clamp(opacity, 0.0f, 1.0f)), collection, frost.GetAddressOf())))
-                target_->FillGeometry(glass.shape.Get(), frost.Get());
-        }
-        glassRim(glass.shape.Get(), (0.7f + 0.5f * glass_level_) * opacity);
+    if (glass.frosted) glassHighlight(glass.shape.Get(), opacity);
+}
+
+void Renderer::glassHighlight(ID2D1Geometry* shape, float opacity) {
+    if (!shape || glass_level_ <= 0.01f || opacity <= 0.003f || (desktop_style_ && !desktop_glass_)) return;
+    // Frosted: a faint milky light over the blur, most of it at the top (the frost scatters the light
+    // from above), then the rim lit from above.
+    D2D1_RECT_F bounds{};
+    if (SUCCEEDED(shape->GetBounds(nullptr, &bounds))) {
+        const float h = std::max(1.0f, bounds.bottom - bounds.top), g = glass_level_;
+        const D2D1_GRADIENT_STOP stops[] = {{0.0f, D2D1::ColorF(1, 1, 1, 0.07f * g)},
+                                            {std::clamp(110.0f / h, 0.05f, 0.6f), D2D1::ColorF(1, 1, 1, 0.022f * g)},
+                                            {1.0f, D2D1::ColorF(1, 1, 1, 0.014f * g)}};
+        ComPtr<ID2D1LinearGradientBrush> frost;
+        if (auto* collection = gradientStops(stops, 3);
+            collection && SUCCEEDED(target_->CreateLinearGradientBrush(D2D1::LinearGradientBrushProperties(D2D1::Point2F(0, bounds.top),
+                D2D1::Point2F(0, bounds.bottom)), D2D1::BrushProperties(std::clamp(opacity, 0.0f, 1.0f)), collection, frost.GetAddressOf())))
+            target_->FillGeometry(shape, frost.Get());
     }
+    glassRim(shape, (0.7f + 0.5f * glass_level_) * opacity);
 }
 
 void Renderer::glassRim(ID2D1Geometry* shape, float strength, D2D1_COLOR_F light) {

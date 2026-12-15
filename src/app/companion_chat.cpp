@@ -212,7 +212,7 @@ void Launcher::companionSend(std::wstring text) {
 }
 
 void Launcher::companionQuick() {
-    if (companion_.chat.mind && !companion_.chat.mind_confirm) { companionMindNextFilter(); return; }
+    if (companion_.chat.mind && !companion_.chat.mind_confirm) { companionMindStepFilter(1); return; }
     if (companion_.chat.confirm || companion_.chat.viewer || companion_.chat.mind || companion_.chat.feed) { navigationBoundary(); return; } // The reset dialog or overlay waits.
     companionSend(tr(L"W co mam zagrać?"));
 }

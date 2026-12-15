@@ -121,29 +121,6 @@ float Renderer::stepCinematicFade(ID2D1Bitmap* candidate) {
 
 void Renderer::drawBackground() {
     const float width = viewport_.width, height = viewport_.height;
-    // A console's colour behind it; a store's or a studio's library stays neutral.
-    const bool tinted = !context_->platform.empty() && !studioPlatform(context_->platform);
-    if (tinted) {
-        const auto tint = platformColor(context_->platform);
-        brush(color(0.015f + tint.r * 0.18f, 0.018f + tint.g * 0.18f,
-                    0.025f + tint.b * 0.18f));
-        target_->FillRectangle(D2D1::RectF(0, 0, width, height), solid_.Get());
-        if (platform_aura_name_ != context_->platform || !platform_aura_) {
-            platform_aura_.Reset();
-            platform_aura_name_ = context_->platform;
-            const D2D1_GRADIENT_STOP stops_data[] = {
-                {0.0f, color(tint.r, tint.g, tint.b, 0.30f)},
-                {0.55f, color(tint.r, tint.g, tint.b, 0.07f)},
-                {1.0f, color(0, 0, 0, 0)}
-            };
-            ComPtr<ID2D1GradientStopCollection> stops;
-            if (SUCCEEDED(target_->CreateGradientStopCollection(stops_data, 3, stops.GetAddressOf())))
-                target_->CreateRadialGradientBrush(D2D1::RadialGradientBrushProperties(
-                    D2D1::Point2F(width * 0.60f, height * 0.30f), D2D1::Point2F(0, 0),
-                    width * 0.64f, height * 0.82f), stops.Get(), platform_aura_.GetAddressOf());
-        }
-        if (platform_aura_) target_->FillRectangle(D2D1::RectF(0, 0, width, height), platform_aura_.Get());
-    }
     // Tapeta (wallpaper_renderer.cpp) where a screen had no picture: home tiles without a background
     // of their own (it gives way as a game's background fades in) and Settings with the menu screens.
     const auto screen = context_->screen;
@@ -154,7 +131,7 @@ void Renderer::drawBackground() {
     bool menu_wallpaper = false;
     // It waits while the focused game's own background is on its way (and an empty home for its library),
     // fading in and out instead of showing for the moment a background takes to load.
-    const bool home_wallpaper = !tinted && home && wallpaper_places_.tiles && context_->library_mode != library_view::View::cinematic;
+    const bool home_wallpaper = home && wallpaper_places_.tiles && context_->library_mode != library_view::View::cinematic;
     {
         const auto now = std::chrono::steady_clock::now();
         const float dt = home_wallpaper_at_ == std::chrono::steady_clock::time_point{} ? 1.0f :
@@ -173,7 +150,7 @@ void Renderer::drawBackground() {
         const float shown = hero_shown_.bitmap ? hero_shown_.level : 0.0f, leaving = hero_leaving_.bitmap ? hero_leaving_.level : 0.0f;
         const float presence = std::max({shown, leaving, 1.0f - (1.0f - shown) * (1.0f - leaving), leaving > 0.001f && shown > 0.001f ? 1.0f : 0.0f});
         if (presence < 0.999f) drawWallpaperBackdrop((1.0f - presence) * home_wallpaper_mix_);
-    } else if (!tinted && menu_screen && wallpaper_places_.menus) menu_wallpaper = drawWallpaperBackdrop(1.0f);
+    } else if (menu_screen && wallpaper_places_.menus) menu_wallpaper = drawWallpaperBackdrop(1.0f);
     // PSfive and Szczegóły use brighter artwork and their own shade. Still images
     // share the same full-screen crop; only the video's presentation follows this mix.
     const bool full_screen = context_->psfive || context_->glassy || context_->screen == ScreenMode::details;
@@ -237,15 +214,15 @@ void Renderer::drawBackground() {
     } else if (cards_ && !cards_->empty()) {
         const Cover* slot = selected_ < heroes_.size() ? &heroes_[selected_] : nullptr;
         stepHeroFade(slot, slot && slot->loaded() ? slot->pixels : nullptr);
-        // A console logo standing in is faint; a game's art behind a console tile is dimmed, and
-        // behind a full library grid of covers it stays quieter than behind a shelf.
+        // Borrowed game art stays a step below a game's own background. A stand-in logo stays faint.
         const bool grid = (context_->screen == ScreenMode::library || context_->screen == ScreenMode::search) &&
                           context_->library_mode == library_view::View::grid;
         // Szukaj (Tryb TV): the focused result's picture and video at half strength behind the results.
         const bool search = context_->screen == ScreenMode::search;
         const auto alpha = [&](const HeroLayer& layer) {
-            return layer.tone == HeroTone::logo ? 0.13f : layer.tone == HeroTone::dimmed ? 0.32f :
-                   grid || search ? 0.5f : std::lerp(0.75f, 0.96f, full_screen_mix_);
+            if (layer.tone == HeroTone::logo) return 0.13f;
+            if (grid || search) return 0.5f;
+            return layer.tone == HeroTone::dimmed ? 0.60f : std::lerp(0.75f, 0.96f, full_screen_mix_);
         };
         // PSfive: the new picture comes in a little larger and settles (an ease-out over hero_zoom_seconds).
         float arriving = 1;
@@ -276,7 +253,7 @@ void Renderer::drawBackground() {
         target_->FillRectangle(D2D1::RectF(0, 0, width, height), backdrop_fade_.Get());
         backdrop_fade_->SetOpacity(1.0f);
     }
-    if (aura_ && !tinted && shelf_shade > 0.002f) {
+    if (aura_ && shelf_shade > 0.002f) {
         aura_->SetCenter(D2D1::Point2F(200, focusY() + 170));
         aura_->SetOpacity((heroes_.empty() || !heroes_[selected_].bitmap ? 1.0f : 0.22f) * shelf_shade);
         target_->FillRectangle(D2D1::RectF(0, 50, width, height), aura_.Get());

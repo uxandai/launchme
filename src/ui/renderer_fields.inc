@@ -225,7 +225,8 @@
     Cover companion_photo_; // The picture she sent in the chat.
     // The gliding focus frame of card rows: TV settings' companions, desktop settings', the picker,
     // the TV layouts in Settings, the controller tiles (Settings → Kontrolery and the Kontrolery screen).
-    std::array<SpringBox, 5> companion_card_focus_;
+    static constexpr int wardrobe_surface = 5;
+    std::array<SpringBox, wardrobe_surface + 1> companion_card_focus_;
     std::unordered_map<uint64_t, Spring> store_tile_springs_;
     std::unordered_map<uint64_t, float> store_tile_at_;
     SpringBox store_bar_glide_;
@@ -258,7 +259,7 @@
     bool plugin_scroll_init_ = false;
     std::string plugin_scroll_owner_;
     std::wstring plugin_scroll_title_;
-    std::array<float, 5> companion_card_frame_{-1, -1, -1, -1, -1};
+    std::array<float, wardrobe_surface + 1> companion_card_frame_{-1, -1, -1, -1, -1, -1};
     // Settings → Asystent: the cards' slider gliding to its first card (fractional), and when it last moved.
     float companion_strip_first_ = 0, companion_strip_time_ = -1;
     float layout_strip_first_ = 0, layout_strip_time_ = -1; // The layout slider (glideLayoutStrip).
@@ -392,8 +393,6 @@
     Microsoft::WRL::ComPtr<ID2D1Bitmap> cinematic_hero_, cinematic_previous_hero_;
     std::chrono::steady_clock::time_point cinematic_changed_{};
     bool cinematic_waiting_ = false; // A settled picture waits for the cross-fade under way.
-    std::wstring platform_aura_name_;
-    Microsoft::WRL::ComPtr<ID2D1RadialGradientBrush> platform_aura_;
     Microsoft::WRL::ComPtr<ID2D1LinearGradientBrush> steelbook_edge_;
     Microsoft::WRL::ComPtr<ID2D1RadialGradientBrush> steelbook_light_, steelbook_sheen_, steelbook_haze_;
     Microsoft::WRL::ComPtr<ID2D1BitmapBrush> steelbook_streak_; // A8 smooth anisotropic band across the brush lines.

@@ -5,13 +5,13 @@
 // thoughts are masked there like spoilers until the player shows one (Pokaż). Geometry:
 // companion_ui::Layout (companion_view.hpp); the nodes and her telemetry: src/app/companion_mind_view.cpp.
 #include "renderer.hpp"
+#include "desktop_view.hpp"
 #include "renderer_internal.hpp"
 #include "../net/companion_memory.hpp"
 
 #include <array>
 #include <cmath>
 #include <cwctype>
-#include <initializer_list>
 #include <vector>
 
 using Microsoft::WRL::ComPtr;
@@ -22,16 +22,7 @@ using render_detail::box;
 float clamp01(float t) { return std::clamp(t, 0.0f, 1.0f); }
 float span(float t, float from, float to) { return clamp01((t - from) / (to - from)); }
 float easeOut(float t) { const float u = 1 - clamp01(t); return 1 - u * u * u; }
-float easeInOut(float t) { t = clamp01(t); return t < 0.5f ? 4 * t * t * t : 1 - std::pow(-2 * t + 2, 3.0f) * 0.5f; }
-// A pop: past its size a little, then settled.
-float easeBack(float t) {
-    t = clamp01(t);
-    constexpr float c1 = 1.70158f, c3 = c1 + 1;
-    const float u = t - 1;
-    return 1 + c3 * u * u * u + c1 * u * u;
-}
 float fract(float v) { return v - std::floor(v); }
-float hash01(float v) { return fract(std::sin(v * 12.9898f) * 43758.5453f); }
 D2D1_COLOR_F affinityPink(float alpha) { return D2D1::ColorF(1.0f, 0.47f, 0.64f, alpha); }
 bool tagChar(wchar_t c) { return (c >= L'a' && c <= L'z') || (c >= L'A' && c <= L'Z') || (c >= L'0' && c <= L'9') || c == L'_' || c == L'-' || c == L':'; }
 // Her words as they read: emotion and state tags ([smug], [zycie:chora]) left out, game links
@@ -159,62 +150,22 @@ void Renderer::drawCompanionMind(const companion_ui::Layout& layout, const compa
     using MindLayout = companion_ui::Layout;
     using Kind = CompanionView::MindNode::Kind;
     const float base_alpha = clamp01(shown);
-    float alpha = base_alpha; // A card coming in scales it for a moment (holo, charColor and the cards follow it).
+    float alpha = base_alpha; // A card coming in scales it for a moment (charColor and the cards follow it).
     const auto tint = companion_ui::tint(view->look);
     // The build: 0 as the screen opens … 1 after mind_build_seconds; each part has its stretch of it.
     const float build = clamp01(chat.mind_age / MindLayout::mind_build_seconds);
     const auto stage = [&](float from, float to) { return span(build, from, to); };
-    // Her hologram's palette: a deep shade of her colour -> her colour -> a luminous pastel white at high heat.
-    const auto holo = [&](float a, float heat = 0.5f) {
-        const float h = clamp01(heat);
-        float r = 0, g = 0, b = 0;
-        if (h < 0.55f) {
-            const float t = h / 0.55f;
-            r = tint.r * (0.28f + 0.72f * t);
-            g = tint.g * (0.24f + 0.76f * t);
-            b = tint.b * (0.32f + 0.68f * t);
-        } else {
-            const float t = (h - 0.55f) / 0.45f;
-            r = tint.r + (1.0f - tint.r) * (t * 0.88f);
-            g = tint.g + (0.98f - tint.g) * (t * 0.85f);
-            b = tint.b + (1.0f - tint.b) * (t * 0.88f);
-        }
-        return D2D1::ColorF(clamp01(r), clamp01(g), clamp01(b), a * alpha);
-    };
     const auto charColor = [&](float a) { return D2D1::ColorF(0.38f + 0.62f * tint.r, 0.38f + 0.62f * tint.g, 0.38f + 0.62f * tint.b, a * alpha); };
-    const auto radial = [&](D2D1_POINT_2F center, float r, std::initializer_list<D2D1_GRADIENT_STOP> stops) {
-        ComPtr<ID2D1GradientStopCollection> collection;
-        ComPtr<ID2D1RadialGradientBrush> fill;
-        if (r <= 0.5f || FAILED(target_->CreateGradientStopCollection(stops.begin(), static_cast<UINT32>(stops.size()), collection.GetAddressOf())) ||
-            FAILED(target_->CreateRadialGradientBrush(D2D1::RadialGradientBrushProperties(center, {}, r, r), collection.Get(), fill.GetAddressOf()))) return;
-        target_->FillEllipse(D2D1::Ellipse(center, r, r), fill.Get());
-    };
-    const D2D1_COLOR_F clear = D2D1::ColorF(0, 0, 0, 0);
     if (!companion_stroke_)
         factory_->CreateStrokeStyle(D2D1::StrokeStyleProperties(D2D1_CAP_STYLE_ROUND, D2D1_CAP_STYLE_ROUND, D2D1_CAP_STYLE_ROUND, D2D1_LINE_JOIN_ROUND),
                                     nullptr, 0, companion_stroke_.GetAddressOf());
 
-    // Frosted backdrop over the chat, in Launchme's neutral dark slate.
-    {
-        const D2D1_RECT_F screen = D2D1::RectF(0, 0, viewport_.width, viewport_.height);
-        ComPtr<ID2D1RectangleGeometry> screen_geo;
-        if (glass_level_ > 0.01f && SUCCEEDED(factory_->CreateRectangleGeometry(screen, screen_geo.GetAddressOf())) && frostCapture(screen_geo.Get(), 32.0f))
-            frostDraw(screen_geo.Get(), alpha);
-        brush(D2D1::ColorF(0.02f, 0.022f, 0.027f, 0.9f * alpha));
-        target_->FillRectangle(screen, solid_.Get());
-    }
+    // The chat and the sphere share the same frosted backdrop.
+    brush(gray(0, 0.34f * alpha));
+    target_->FillRectangle(D2D1::RectF(0, 0, viewport_.width, viewport_.height), solid_.Get());
 
     const auto sphere_rect = box(layout.mindSphere());
     const auto panel_rect = box(layout.mindPanel());
-    const float cx = (sphere_rect.left + sphere_rect.right) * 0.5f;
-    const float cy = (sphere_rect.top + sphere_rect.bottom) * 0.5f;
-    const float grow = easeOut(stage(0.0f, 0.5f));
-    // The wheel's zoom (100–200%): the sphere grows about its centre and what is on it grows a little too.
-    const float zoom = std::clamp(chat.mind_zoom_spring.value, 1.0f, MindLayout::mind_zoom_max);
-    const float magnify = std::sqrt(zoom);
-    const float radius = layout.mindRadius(zoom) * (0.94f + 0.06f * alpha) * (0.8f + 0.2f * grow);
-    // Zoomed past its column, it fades out before the cards, the header and the hints.
-    const bool zoomed = zoom > 1.002f;
     const auto inside = [&](float x, float y) { return x < panel_rect.left - 24 && y > MindLayout::mind_top - 20 && y < viewport_.height - 40; };
 
     // The chat's header row, in place: Back, her name in her light with the screen's name after it,
@@ -224,415 +175,35 @@ void Renderer::drawCompanionMind(const companion_ui::Layout& layout, const compa
         drawButtonGlass(back, alpha, false, chat.mind_hover == companion_ui::focus_back);
         const auto ink = buttonInk(0, true, alpha);
         const float head_y = (back.top + back.bottom) * 0.5f;
-        line(back.left + 22, head_y, back.left + 34, head_y, ink, 2);
-        line(back.left + 22, head_y, back.left + 28, head_y - 6, ink, 2);
-        line(back.left + 22, head_y, back.left + 28, head_y + 6, ink, 2);
+        desktopGlyph(desktop_ui::glyph::back, (back.left + back.right) * 0.5f, head_y, 26, ink);
         auto* heading = settings_heading_font_.Get();
         const float title_x = back.right + 26, title_right = panel_rect.left - 12;
         textLine(view->name, title_x, head_y, title_right - title_x, heading, D2D1::ColorF(0.5f + 0.5f * tint.r, 0.5f + 0.5f * tint.g, 0.5f + 0.5f * tint.b, alpha));
         const float after_name = title_x + textAdvance(view->name, heading);
         textLine(std::wstring(L" · ") + tr(L"Umysł i pamięć"), after_name, head_y, title_right - after_name, heading, gray(0.6f, alpha));
         if (!view->status.empty())
-            textLine(view->status, panel_rect.left, head_y, panel_rect.right - panel_rect.left, friend_status_font_.Get(),
+            textLine(view->status, panel_rect.left, head_y, layout.headerRight() - panel_rect.left, prompt_body_font_.Get(),
                      view->chat && view->chat->offline ? palette::danger(0.9f * alpha) : palette::muted(alpha), DWRITE_TEXT_ALIGNMENT_TRAILING);
     }
 
-    // Zoomed: everything of the sphere goes through two soft masks (its column's right edge; above
     for (int i = 0; i < companion_ui::mind_filter_count; ++i) {
         const auto r = box(layout.mindFilter(i));
         const bool selected = static_cast<int>(chat.mind_filter) == i;
         const bool hovered = chat.mind_hover == companion_ui::mind_filter_hit_base - i;
-        brush(selected ? charColor(0.14f) : gray(1, hovered ? 0.09f * alpha : 0.035f * alpha));
-        target_->FillRoundedRectangle(D2D1::RoundedRect(r, 12, 12), solid_.Get());
-        if (selected) { brush(charColor(0.55f)); target_->DrawRoundedRectangle(D2D1::RoundedRect(r, 12, 12), solid_.Get(), 1); }
+        const auto ink = drawButton(r, selected ? 1.0f : 0.0f, alpha, false, hovered);
         textLine(companion_ui::mindFilterLabel(static_cast<companion_ui::MindFilter>(i)), r.left + 8, (r.top + r.bottom) / 2, r.right - r.left - 16,
-                 settings_body_font_.Get(), selected ? charColor(1) : gray(0.62f, alpha), DWRITE_TEXT_ALIGNMENT_CENTER);
+                 menu_font_.Get(), ink, DWRITE_TEXT_ALIGNMENT_CENTER);
     }
 
-    // Zoomed: everything of the sphere goes through two soft masks (its column's right edge; above
-    // and below), so it melts away before the cards instead of being cut.
-    int faded_layers = 0;
-    if (zoomed) {
-        const auto fade = [&](D2D1_POINT_2F from, D2D1_POINT_2F to, std::initializer_list<D2D1_GRADIENT_STOP> stops) {
-            ComPtr<ID2D1GradientStopCollection> collection;
-            ComPtr<ID2D1LinearGradientBrush> mask;
-            if (FAILED(target_->CreateGradientStopCollection(stops.begin(), static_cast<UINT32>(stops.size()), collection.GetAddressOf())) ||
-                FAILED(target_->CreateLinearGradientBrush(D2D1::LinearGradientBrushProperties(from, to), collection.Get(), mask.GetAddressOf()))) return;
-            target_->PushLayer(D2D1::LayerParameters(D2D1::InfiniteRect(), nullptr, D2D1_ANTIALIAS_MODE_PER_PRIMITIVE, D2D1::IdentityMatrix(), 1.0f, mask.Get()), nullptr);
-            ++faded_layers;
-        };
-        const D2D1_COLOR_F on = D2D1::ColorF(0, 0, 0, 1), off = D2D1::ColorF(0, 0, 0, 0);
-        fade(D2D1::Point2F(panel_rect.left - 110, 0), D2D1::Point2F(panel_rect.left - 14, 0), {{0.0f, on}, {1.0f, off}});
-        const float top = MindLayout::mind_top - 14, bottom = viewport_.height - 56, h = bottom - top;
-        fade(D2D1::Point2F(0, top), D2D1::Point2F(0, bottom), {{0.0f, off}, {std::clamp(64.0f / h, 0.0f, 0.4f), on},
-                                                                {std::clamp(1 - 96.0f / h, 0.6f, 1.0f), on}, {1.0f, off}});
-    }
-
-    // Eclipsed dark hemisphere behind the hologram, in her colour, swelling in with the build.
-    radial(D2D1::Point2F(cx - radius * 0.06f, cy - radius * 0.05f), radius * 1.2f,
-           {{0.0f, holo(0.22f * grow, 0.35f)}, {0.68f, holo(0.11f * grow, 0.15f)}, {0.93f, holo(0.09f * grow, 0.55f)}, {1.0f, clear}});
-
-    const float yaw = chat.mind_yaw_spring.value;
-    const float pitch = chat.mind_pitch_spring.value;
-    const float cyaw = std::cos(yaw), syaw = std::sin(yaw);
-    const float cpitch = std::cos(pitch), spitch = std::sin(pitch);
-    const auto project = [&](float x, float y, float z, float& sx, float& sy, float& rz, float& scale) {
-        const float rx = x * cyaw - z * syaw;
-        const float rz0 = x * syaw + z * cyaw;
-        const float ry = y * cpitch - rz0 * spitch;
-        rz = y * spitch + rz0 * cpitch;
-        const float perspective = 2.4f / (2.4f + rz * 0.65f);
-        sx = cx + rx * radius * perspective;
-        sy = cy - ry * radius * perspective;
-        scale = perspective * magnify; // Sizes of what is drawn there.
-    };
-
-    // Additive light from here on: the particle cloud, ribbons, combs, threads and stars.
-    ComPtr<ID2D1DeviceContext> context;
-    target_.As(&context);
-    if (context) context->SetPrimitiveBlend(D2D1_PRIMITIVE_BLEND_ADD);
-
-    // 0. Rim light: a soft halo just outside her sphere's edge.
-    radial(D2D1::Point2F(cx, cy), radius * 1.34f,
-           {{0.0f, clear}, {0.64f, clear}, {0.73f, holo(0.12f * grow, 0.62f)}, {0.8f, holo(0.05f * grow, 0.5f)}, {1.0f, clear}});
-
-    // 1. The core: it ignites with a flash first, then breathes.
-    {
-        const float ignite = stage(0.0f, 0.3f);
-        const float flash = std::sin(3.14159265f * stage(0.02f, 0.42f));
-        const float breathe = 1.0f + 0.05f * std::sin(elapsed_ * 2.2f);
-        const float core_r = radius * 0.86f * breathe * (0.16f + 0.84f * easeBack(ignite));
-        radial(D2D1::Point2F(cx, cy), core_r,
-               {{0.0f, holo(0.92f, 0.98f)}, {0.1f, holo(0.62f, 0.88f)}, {0.3f, holo(0.26f, 0.62f)}, {0.62f, holo(0.08f, 0.36f)}, {1.0f, clear}});
-        if (flash > 0.01f)
-            radial(D2D1::Point2F(cx, cy), radius * (0.3f + 0.55f * ignite),
-                   {{0.0f, D2D1::ColorF(1, 1, 1, 0.75f * flash * alpha)}, {0.35f, holo(0.4f * flash, 0.9f)}, {1.0f, clear}});
-        brush(D2D1::ColorF(1, 1, 1, 0.9f * alpha * std::min(1.0f, ignite * 3)));
-        target_->FillEllipse(D2D1::Ellipse(D2D1::Point2F(cx, cy), radius * 0.03f, radius * 0.03f), solid_.Get());
-    }
-
-    // 2. Plasma ribbons around the nucleus: each draws itself in, then swirls (soft bloom, a body and a bright filament).
-    for (int rib = 0; rib < 5; ++rib) {
-        const float drawn = easeInOut(stage(0.06f + rib * 0.05f, 0.5f + rib * 0.05f));
-        if (drawn <= 0.001f) continue;
-        const float r_base = rib < 2 ? 0.22f + rib * 0.09f : 0.48f + (rib - 2) * 0.16f;
-        const float tilt_a = rib * 1.12f + elapsed_ * (rib % 2 == 0 ? 0.22f : -0.17f);
-        const float tilt_b = rib * 0.74f - 0.4f;
-        const float ca = std::cos(tilt_a), sa = std::sin(tilt_a);
-        const float cb = std::cos(tilt_b), sb = std::sin(tilt_b);
-        const bool inner = rib < 2;
-        constexpr int steps = 72;
-        D2D1_POINT_2F prev{};
-        bool has_prev = false;
-        float head_depth = 0;
-        for (int s = 0; s <= steps; ++s) {
-            const float t = static_cast<float>(s) / steps;
-            if (t > drawn) break;
-            if (std::sin(t * 6.2831853f * 2.0f + rib * 1.7f) < -0.35f) { has_prev = false; continue; }
-            const float ang = t * 6.2831853f;
-            const float wobble = 1.0f + 0.12f * std::sin(ang * 3.0f + elapsed_ * 1.2f);
-            const float x0 = r_base * wobble * std::cos(ang);
-            const float z0 = r_base * wobble * std::sin(ang);
-            const float y0 = 0.08f * r_base * std::sin(ang * 2.0f);
-            const float y1 = y0 * ca - z0 * sa, z1 = y0 * sa + z0 * ca;
-            const float x2 = x0 * cb - y1 * sb, y2 = x0 * sb + y1 * cb;
-            float sx = 0, sy = 0, rz = 0, sc = 1;
-            project(x2, y2, z1, sx, sy, rz, sc);
-            const D2D1_POINT_2F pt = D2D1::Point2F(sx, sy);
-            const float depth = std::clamp(1.0f - (rz + 1.0f) * 0.38f, 0.15f, 1.0f);
-            if (has_prev) {
-                const float heat = inner ? 0.85f : 0.5f;
-                brush(holo(0.05f * depth, heat * 0.7f));
-                target_->DrawLine(prev, pt, solid_.Get(), (inner ? 10.0f : 7.0f) * sc);
-                brush(holo(0.1f * depth, heat * 0.85f));
-                target_->DrawLine(prev, pt, solid_.Get(), (inner ? 4.2f : 3.0f) * sc);
-                brush(holo(0.34f * depth, heat));
-                target_->DrawLine(prev, pt, solid_.Get(), (inner ? 1.9f : 1.3f) * sc);
-            }
-            prev = pt;
-            has_prev = true;
-            head_depth = depth;
-        }
-        if (drawn < 1 && has_prev) { // The pen's bright head while it draws.
-            radial(prev, 10.0f, {{0.0f, holo(0.8f * head_depth, 0.97f)}, {0.4f, holo(0.25f * head_depth, 0.8f)}, {1.0f, clear}});
-        }
-    }
-
-    // 3. Telemetry comb sectors along the outer limb, ticking in one by one.
-    for (int sec = 0; sec < 3; ++sec) {
-        const float shown_ticks = easeOut(stage(0.3f + sec * 0.07f, 0.72f + sec * 0.07f)) * 28.0f;
-        if (shown_ticks <= 0.01f) continue;
-        const float tilt_x = 0.55f + sec * 1.05f;
-        const float tilt_z = -0.35f + sec * 0.82f;
-        const float ctx = std::cos(tilt_x), stx = std::sin(tilt_x);
-        const float ctz = std::cos(tilt_z), stz = std::sin(tilt_z);
-        const float start_a = sec * 2.1f + elapsed_ * (sec % 2 == 0 ? 0.05f : -0.04f);
-        D2D1_POINT_2F prev_outer{};
-        bool has_outer = false;
-        for (int t = 0; t <= 28 && static_cast<float>(t) <= shown_ticks; ++t) {
-            const float a = start_a + static_cast<float>(t) * 0.052f;
-            const float r_in = 0.96f;
-            const float tick_h = (t % 4 == 0 ? 0.095f : t % 2 == 0 ? 0.06f : 0.035f);
-            const float r_out = r_in + tick_h;
-            const float ca = std::cos(a), sa = std::sin(a);
-            const auto rot3d = [&](float r, float& ox, float& oy, float& oz) {
-                const float x0 = r * ca, z0 = r * sa;
-                const float y1 = -z0 * stx, z1 = z0 * ctx;
-                ox = x0 * ctz - y1 * stz;
-                oy = x0 * stz + y1 * ctz;
-                oz = z1;
-            };
-            float ix = 0, iy = 0, iz = 0, ox = 0, oy = 0, oz = 0;
-            rot3d(r_in, ix, iy, iz);
-            rot3d(r_out, ox, oy, oz);
-            float six = 0, siy = 0, irz = 0, isc = 1;
-            float sox = 0, soy = 0, orz = 0, osc = 1;
-            project(ix, iy, iz, six, siy, irz, isc);
-            project(ox, oy, oz, sox, soy, orz, osc);
-            const float depth = std::clamp(1.05f - (orz + 1.0f) * 0.42f, 0.12f, 1.0f);
-            brush(holo((t % 4 == 0 ? 0.4f : 0.22f) * depth, 0.6f));
-            target_->DrawLine(D2D1::Point2F(six, siy), D2D1::Point2F(sox, soy), solid_.Get(), t % 4 == 0 ? 1.6f : 1.0f);
-            if (t % 4 == 0) {
-                float r2x = 0, r2y = 0, r2z = 0, s2x = 0, s2y = 0, r2rz = 0, s2sc = 1;
-                rot3d(r_in + 0.095f, r2x, r2y, r2z);
-                project(r2x, r2y, r2z, s2x, s2y, r2rz, s2sc);
-                const D2D1_POINT_2F cur_outer = D2D1::Point2F(s2x, s2y);
-                if (has_outer) {
-                    brush(holo(0.26f * depth, 0.48f));
-                    target_->DrawLine(prev_outer, cur_outer, solid_.Get(), 1.1f);
-                }
-                prev_outer = cur_outer;
-                has_outer = true;
-            }
-        }
-    }
-
-    // 4. Organic particle continents (~1,150 embers): they fly out of the core to their shells,
-    // the inner ones first, then breathe with a travelling wave of light.
-    {
-        constexpr int particle_count = 1150;
-        D2D1_POINT_2F prev_pt{};
-        float prev_rz = 0;
-        bool prev_valid = false;
-        for (int i = 0; i < particle_count; ++i) {
-            const float fi = static_cast<float>(i);
-            const float k = fi + 0.5f;
-            const float phi = std::acos(1.0f - 2.0f * k / particle_count);
-            const float theta = 2.3999632f * fi;
-            const float ridge = std::sin(phi * 3.5f + std::cos(theta * 2.0f)) * std::cos(theta * 3.0f - phi * 2.0f);
-            if (ridge < -0.22f && (i % 5 != 0)) { prev_valid = false; continue; }
-            const float shell_base = i % 9 == 0 ? 0.42f : i % 4 == 0 ? 0.78f : 0.97f;
-            const float start = 0.07f + 0.3f * (shell_base - 0.42f) / 0.55f + 0.24f * hash01(fi);
-            const float out = easeOut(span(build, start, start + 0.3f));
-            if (out <= 0.001f) { prev_valid = false; continue; }
-            const float drift = 0.035f * std::sin(fi * 0.19f + elapsed_ * 0.85f);
-            const float shell = (shell_base + drift + ridge * 0.04f) * (0.22f + 0.78f * out);
-            const float sp = std::sin(phi), cp = std::cos(phi);
-            const float px = shell * sp * std::cos(theta + ridge * 0.18f);
-            const float py = shell * cp;
-            const float pz = shell * sp * std::sin(theta + ridge * 0.18f);
-            float sx = 0, sy = 0, rz = 0, sc = 1;
-            project(px, py, pz, sx, sy, rz, sc);
-            const float depth = std::clamp(1.08f - (rz + 1.0f) * 0.44f, 0.10f, 1.0f);
-            const float shimmer = 0.45f + 0.55f * std::sin(elapsed_ * (1.4f + (i % 7) * 0.28f) + fi * 0.91f);
-            const float wave_flare = std::max(0.0f, std::cos(phi * 2.8f - elapsed_ * 1.5f + std::sin(theta)));
-            const float flare = wave_flare * wave_flare * wave_flare;
-            const float heat = std::clamp(0.35f + ridge * 0.45f + flare * 0.42f + (i % 13 == 0 ? 0.25f : 0.0f), 0.15f, 1.0f);
-            const float sz = (i % 17 == 0 ? 2.3f : i % 5 == 0 ? 1.35f : 0.85f) * sc * (0.82f + 0.36f * shimmer + 0.35f * flare);
-            const float op = (i % 17 == 0 ? 0.66f : 0.34f) * depth * (0.45f + 0.55f * shimmer + 0.4f * flare) * std::min(1.0f, out * 1.5f);
-            if (i % 17 == 0 || flare > 0.45f) {
-                brush(holo(op * 0.2f, heat * 0.8f));
-                target_->FillEllipse(D2D1::Ellipse(D2D1::Point2F(sx, sy), sz * 3.6f, sz * 3.6f), solid_.Get());
-                brush(holo(op * 0.3f, heat * 0.85f));
-                target_->FillEllipse(D2D1::Ellipse(D2D1::Point2F(sx, sy), sz * 2.0f, sz * 2.0f), solid_.Get());
-            }
-            brush(holo(op, heat));
-            target_->FillEllipse(D2D1::Ellipse(D2D1::Point2F(sx, sy), sz, sz), solid_.Get());
-            if (prev_valid && (i % 3 == 0) && std::abs(rz - prev_rz) < 0.22f) {
-                const float dx = sx - prev_pt.x, dy = sy - prev_pt.y;
-                if (dx * dx + dy * dy < (radius * 0.14f) * (radius * 0.14f)) {
-                    brush(holo(0.16f * depth * (0.5f + 0.5f * shimmer) * out, heat * 0.8f));
-                    target_->DrawLine(prev_pt, D2D1::Point2F(sx, sy), solid_.Get(), 1.0f);
-                }
-            }
-            prev_pt = D2D1::Point2F(sx, sy);
-            prev_rz = rz;
-            prev_valid = true;
-        }
-        // Sparks shooting out beyond the surface and fading into space, once the sphere stands.
-        const float sparks = stage(0.72f, 1.0f);
-        for (int j = 0; j < 28 && sparks > 0.001f; ++j) {
-            const float fj = static_cast<float>(j);
-            const float period = 2.8f + (j % 5) * 0.45f;
-            const float phase = std::fmod(elapsed_ + fj * 0.67f, period) / period;
-            if (phase > 0.65f) continue; // Rest between ejections.
-            const float progress = phase / 0.65f;
-            const float fade = std::sin(progress * 3.14159265f) * sparks;
-            const float phi = std::acos(1.0f - 2.0f * ((j * 17 % 28) + 0.5f) / 28.0f);
-            const float theta = 2.3999632f * fj * 3.0f + std::floor((elapsed_ + fj * 0.67f) / period) * 1.7f;
-            const float r_head = 0.96f + progress * (0.28f + (j % 3) * 0.09f);
-            const float r_tail = std::max(0.94f, r_head - 0.11f * (1.0f - progress * 0.5f));
-            const float sp = std::sin(phi), cp = std::cos(phi);
-            const float ux = sp * std::cos(theta), uy = cp, uz = sp * std::sin(theta);
-            float hx = 0, hy = 0, hrz = 0, hsc = 1;
-            float tx_pt = 0, ty_pt = 0, trz = 0, tsc = 1;
-            project(ux * r_head, uy * r_head, uz * r_head, hx, hy, hrz, hsc);
-            project(ux * r_tail, uy * r_tail, uz * r_tail, tx_pt, ty_pt, trz, tsc);
-            const float depth = std::clamp(1.05f - (hrz + 1.0f) * 0.4f, 0.15f, 1.0f);
-            brush(holo(0.34f * fade * depth, 0.78f));
-            target_->DrawLine(D2D1::Point2F(tx_pt, ty_pt), D2D1::Point2F(hx, hy), solid_.Get(), 1.4f * hsc);
-            brush(holo(0.22f * fade * depth, 0.85f));
-            target_->FillEllipse(D2D1::Ellipse(D2D1::Point2F(hx, hy), 4.6f * hsc, 4.6f * hsc), solid_.Get());
-            brush(holo(0.9f * fade * depth, 0.98f));
-            target_->FillEllipse(D2D1::Ellipse(D2D1::Point2F(hx, hy), 1.6f * hsc, 1.6f * hsc), solid_.Get());
-        }
-    }
-
-    // 5. Her memories as stars: each pops in shell by shell (the core first), a thread reaching it
-    // from its parent just before.
-    struct ProjectedNode {
-        size_t index = 0;
-        float sx = 0, sy = 0, rz = 0, scale = 1;
-        float start = 0, appear = 0; // Its moment in the build, and how far it has come in (0–1).
-    };
     const auto& nodes = view->mind_nodes;
-    std::vector<ProjectedNode> projected(nodes.size());
-    for (size_t i = 0; i < nodes.size(); ++i) {
-        auto& p = projected[i];
-        p.index = i;
-        project(nodes[i].x, nodes[i].y, nodes[i].z, p.sx, p.sy, p.rz, p.scale);
-        const float reach = std::sqrt(nodes[i].x * nodes[i].x + nodes[i].y * nodes[i].y + nodes[i].z * nodes[i].z);
-        p.start = nodes[i].kind == Kind::core ? 0.04f : 0.3f + 0.34f * clamp01(reach) + 0.1f * fract(static_cast<float>(i) * 0.6180339f);
-        p.appear = span(build, p.start, p.start + 0.22f);
-    }
     const int selected_idx = nodes.empty() ? -1 : std::clamp(chat.mind_selected, 0, static_cast<int>(nodes.size()) - 1);
-    for (size_t i = 0; i < nodes.size(); ++i) {
-        if (nodes[i].kind == Kind::core) continue;
-        const size_t p = static_cast<size_t>(std::clamp(nodes[i].parent, 0, static_cast<int>(nodes.size()) - 1));
-        if (p == i) continue;
-        const auto& a = projected[p];
-        const auto& b = projected[i];
-        const float reach = easeInOut(span(build, b.start - 0.08f, b.start + 0.14f));
-        if (reach <= 0.001f) continue;
-        const bool matches = nodes[i].matches_filter && (nodes[p].matches_filter || nodes[p].kind == Kind::core);
-        const bool active = matches && (static_cast<int>(i) == selected_idx || static_cast<int>(i) == chat.mind_hover || nodes[i].excited);
-        const float depth = std::clamp(1.0f - (b.rz + 1.0f) * 0.36f, 0.18f, 1.0f);
-        const float mx = (a.sx + b.sx) * 0.5f + (b.sy - cy) * 0.12f;
-        const float my = (a.sy + b.sy) * 0.5f - (b.sx - cx) * 0.12f;
-        // Only the part of the curve drawn so far (the quadratic split at `reach`).
-        const float u = 1.0f - reach;
-        const auto q1 = D2D1::Point2F(a.sx + (mx - a.sx) * reach, a.sy + (my - a.sy) * reach);
-        const auto q2 = D2D1::Point2F(u * u * a.sx + 2.0f * u * reach * mx + reach * reach * b.sx, u * u * a.sy + 2.0f * u * reach * my + reach * reach * b.sy);
-        ComPtr<ID2D1PathGeometry> arc;
-        ComPtr<ID2D1GeometrySink> sink;
-        if (SUCCEEDED(factory_->CreatePathGeometry(arc.GetAddressOf())) && SUCCEEDED(arc->Open(sink.GetAddressOf()))) {
-            sink->BeginFigure(D2D1::Point2F(a.sx, a.sy), D2D1_FIGURE_BEGIN_HOLLOW);
-            sink->AddQuadraticBezier(D2D1::QuadraticBezierSegment(q1, q2));
-            sink->EndFigure(D2D1_FIGURE_END_OPEN);
-            sink->Close();
-            brush(!matches ? gray(0.45f, 0.025f * depth * alpha) : active ? holo(0.12f, 0.85f) : holo(0.05f * depth, 0.6f));
-            target_->DrawGeometry(arc.Get(), solid_.Get(), active ? 9.0f : 5.0f, companion_stroke_.Get());
-            if (active) { brush(holo(0.24f, 0.9f)); target_->DrawGeometry(arc.Get(), solid_.Get(), 4.0f, companion_stroke_.Get()); }
-            brush(!matches ? gray(0.52f, 0.12f * depth * alpha) : active ? holo(0.85f, 0.97f) : holo(0.3f * depth, 0.62f));
-            target_->DrawGeometry(arc.Get(), solid_.Get(), active ? 2.0f : 1.35f, companion_stroke_.Get());
-        }
-        if (!matches) continue;
-        if (reach < 1) { // The thread's bright tip as it reaches out.
-            radial(q2, 8.0f, {{0.0f, holo(0.85f * depth, 0.98f)}, {0.45f, holo(0.25f * depth, 0.8f)}, {1.0f, clear}});
-            continue;
-        }
-        // A pulse travelling along the thread.
-        const float t = std::fmod(elapsed_ * (active ? 0.75f : 0.32f) + static_cast<float>(i) * 0.19f, 1.0f);
-        const float w = 1.0f - t;
-        const float ix = w * w * a.sx + 2.0f * w * t * mx + t * t * b.sx;
-        const float iy = w * w * a.sy + 2.0f * w * t * my + t * t * b.sy;
-        const float pulse_r = active ? 7.0f : 5.0f;
-        radial(D2D1::Point2F(ix, iy), pulse_r, {{0.0f, holo((active ? 0.95f : 0.6f) * depth, 0.98f)}, {0.4f, holo((active ? 0.35f : 0.18f) * depth, 0.85f)}, {1.0f, clear}});
-    }
-
-    // 6. The stars, back to front: a wide soft glow (a radial gradient per heat), a body and a
-    // white core; a masked thought is a veiled ring; the selection pulses with a ring and brackets.
-    {
-        const auto glow_brush = [&](float heat) {
-            ComPtr<ID2D1RadialGradientBrush> fill;
-            ComPtr<ID2D1GradientStopCollection> collection;
-            const D2D1_GRADIENT_STOP stops[4]{{0.0f, holo(1.0f, heat)}, {0.2f, holo(0.5f, heat * 0.92f)}, {0.55f, holo(0.13f, heat * 0.78f)}, {1.0f, clear}};
-            if (SUCCEEDED(target_->CreateGradientStopCollection(stops, 4, collection.GetAddressOf())))
-                target_->CreateRadialGradientBrush(D2D1::RadialGradientBrushProperties({}, {}, 1, 1), collection.Get(), fill.GetAddressOf());
-            return fill;
-        };
-        const std::array<ComPtr<ID2D1RadialGradientBrush>, 3> glows{glow_brush(0.66f), glow_brush(0.84f), glow_brush(0.97f)};
-        auto sorted = projected;
-        std::sort(sorted.begin(), sorted.end(), [](const ProjectedNode& a, const ProjectedNode& b) { return a.rz > b.rz; });
-        for (const auto& item : sorted) {
-            if (item.appear <= 0.001f) continue;
-            const auto& node = nodes[item.index];
-            const bool is_selected = static_cast<int>(item.index) == selected_idx;
-            const bool is_hovered = static_cast<int>(item.index) == chat.mind_hover;
-            const bool is_excited = node.excited;
-            const bool is_core = node.kind == Kind::core;
-            const float depth = std::clamp(1.06f - (item.rz + 1.0f) * 0.38f, 0.22f, 1.0f);
-            const float pop = easeBack(item.appear), fade = std::min(1.0f, item.appear * 1.8f);
-            const float node_pulse = 0.65f + 0.35f * std::sin(elapsed_ * 2.4f + static_cast<float>(item.index) * 1.13f);
-            const float r = (is_core ? 6.5f : 3.3f * node.weight) * item.scale * pop *
-                            (is_selected ? 1.35f : is_hovered || is_excited ? 1.22f : (0.92f + 0.18f * node_pulse));
-            const int heat_level = is_core || is_selected || is_excited ? 2 : node.kind == Kind::note || node.kind == Kind::reflection || node.kind == Kind::thought ? 1 : 0;
-            const float heat = heat_level == 2 ? 0.96f : heat_level == 1 ? 0.84f : 0.64f;
-            const D2D1_POINT_2F at = D2D1::Point2F(item.sx, item.sy);
-            if (!node.matches_filter) {
-                brush(gray(0.58f, 0.26f * depth * fade * alpha));
-                target_->FillEllipse(D2D1::Ellipse(at, r * 0.8f, r * 0.8f), solid_.Get());
-                if (is_selected || is_hovered) target_->DrawEllipse(D2D1::Ellipse(at, r * 2, r * 2), solid_.Get(), 1);
-                continue;
-            }
-            if (const auto& glow = glows[static_cast<size_t>(heat_level)]) {
-                const float glow_r = r * (is_selected || is_excited ? 9.0f : is_core ? 8.0f : 6.5f) * (0.85f + 0.3f * node_pulse);
-                glow->SetCenter(at);
-                glow->SetRadiusX(glow_r);
-                glow->SetRadiusY(glow_r);
-                glow->SetOpacity(std::min(1.0f, (is_selected || is_excited ? 0.8f : 0.3f + 0.25f * node_pulse) * depth * fade));
-                target_->FillEllipse(D2D1::Ellipse(at, glow_r, glow_r), glow.Get());
-            }
-            if (node.masked) {
-                // Veiled: a ring and a dim heart instead of a bright core.
-                brush(holo(0.85f * depth * fade, heat));
-                target_->DrawEllipse(D2D1::Ellipse(at, r * 1.3f, r * 1.3f), solid_.Get(), 1.4f);
-                brush(holo(0.5f * depth * fade, heat));
-                target_->FillEllipse(D2D1::Ellipse(at, r * 0.42f, r * 0.42f), solid_.Get());
-            } else {
-                brush(holo((is_selected || is_excited ? 0.6f : 0.36f * node_pulse) * depth * fade, heat));
-                target_->FillEllipse(D2D1::Ellipse(at, r * 1.6f, r * 1.6f), solid_.Get());
-                brush(D2D1::ColorF(1.0f, 0.98f, 1.0f, (is_selected || is_excited ? 1.0f : (0.68f + 0.3f * node_pulse) * depth) * fade * alpha));
-                target_->FillEllipse(D2D1::Ellipse(at, r * 0.72f, r * 0.72f), solid_.Get());
-            }
-            if (is_selected) { // A ring keeps rippling out of the chosen one.
-                const float ripple = fract(elapsed_ * 0.6f);
-                brush(holo(0.6f * (1 - ripple) * (1 - ripple) * fade, 0.95f));
-                target_->DrawEllipse(D2D1::Ellipse(at, r * (2.2f + 5.0f * ripple), r * (2.2f + 5.0f * ripple)), solid_.Get(), 1.4f);
-            }
-            if (is_selected || is_hovered) {
-                const float box_r = r * 2.5f + 4.0f;
-                const float tick = 5.0f;
-                brush(is_selected ? holo(0.95f * fade, 0.92f) : gray(1.0f, 0.65f * alpha * fade));
-                for (const float dx : {-1.0f, 1.0f}) {
-                    for (const float dy : {-1.0f, 1.0f}) {
-                        const float px = item.sx + dx * box_r, py = item.sy + dy * box_r;
-                        target_->DrawLine(D2D1::Point2F(px, py), D2D1::Point2F(px - dx * tick, py), solid_.Get(), 1.3f);
-                        target_->DrawLine(D2D1::Point2F(px, py), D2D1::Point2F(px, py - dy * tick), solid_.Get(), 1.3f);
-                    }
-                }
-            }
-        }
-    }
-
-    if (context) context->SetPrimitiveBlend(D2D1_PRIMITIVE_BLEND_SOURCE_OVER);
-    while (faded_layers-- > 0) target_->PopLayer();
+    const auto projected = drawCompanionSphere(layout, chat, alpha, build, selected_idx);
 
     // The label beside the selected (or hovered) star, on a dark plate in her colour; a hidden
     // thought keeps its words masked there too.
     const float labels_in = stage(0.78f, 1.0f);
     if (labels_in > 0.003f) {
-        auto* font = friend_status_font_.Get();
+        auto* font = prompt_body_font_.Get();
         const float saved = alpha;
         alpha *= labels_in;
         for (const auto& item : projected) {
@@ -643,16 +214,18 @@ void Renderer::drawCompanionMind(const companion_ui::Layout& layout, const compa
             if (!node.matches_filter) continue;
             constexpr float inset = 12.0f, mask_w = 88.0f;
             const std::wstring text = node.masked ? node.category : readable(node.label);
-            const float text_w = std::min(textAdvance(text, font) + 2.0f, 220.0f);
-            const float tw = node.masked ? text_w + 10.0f + mask_w : text_w;
-            const float dir = item.sx >= cx ? 1.0f : -1.0f;
-            float lx = dir > 0 ? item.sx + 16.0f + inset : item.sx - 16.0f - inset - tw;
-            lx = std::clamp(lx, sphere_rect.left + inset, std::max(sphere_rect.left + inset, sphere_rect.right - inset - tw));
-            const float ly = item.sy - 12.0f;
-            const float edge = lx + tw * 0.5f < item.sx ? lx + tw + inset : lx - inset;
+            const float extra = node.masked ? 10.0f + mask_w : 0;
+            const float max_width = std::min(284.0f, sphere_rect.right - sphere_rect.left - 2 * inset - extra);
+            const float text_w = std::min(textAdvance(text, font) + 2.0f, max_width);
+            const float tw = text_w + extra;
+            // Keep the label clear of the selection ring, including near the edge at full zoom.
+            const float lx = std::clamp(item.sx - tw * 0.5f, sphere_rect.left + inset, sphere_rect.right - inset - tw);
+            const float side = item.sy < sphere_rect.top + 82 ? 1.0f : -1.0f;
+            const float ly = item.sy + side * 62.0f;
+            const float anchor = std::clamp(item.sx, lx, lx + tw);
             brush(is_sel ? charColor(0.6f) : gray(1.0f, 0.35f * alpha));
-            target_->DrawLine(D2D1::Point2F(item.sx + (edge > item.sx ? 5.0f : -5.0f), item.sy), D2D1::Point2F(edge, ly), solid_.Get(), 1.0f);
-            const auto plate = D2D1::RectF(lx - inset, ly - 14.0f, lx + tw + inset, ly + 14.0f);
+            target_->DrawLine(D2D1::Point2F(item.sx, item.sy + side * 12), D2D1::Point2F(anchor, ly - side * 17), solid_.Get(), 1);
+            const auto plate = D2D1::RectF(lx - inset, ly - 17.0f, lx + tw + inset, ly + 17.0f);
             const auto shape = desktop_style_ ? D2D1::RoundedRect(plate, 7, 7) : pill(plate);
             brush(D2D1::ColorF(0.03f, 0.032f, 0.04f, 0.86f * alpha));
             target_->FillRoundedRectangle(shape, solid_.Get());
@@ -672,16 +245,14 @@ void Renderer::drawCompanionMind(const companion_ui::Layout& layout, const compa
     {
         const auto bar = box(layout.mindLiveBar());
         const float bcy = (bar.top + bar.bottom) * 0.5f;
-        auto* font = friend_status_font_.Get();
+        auto* font = prompt_body_font_.Get();
         const float bar_in = stage(0.6f, 0.9f);
         if (!tel.live_thought.empty() && bar_in > 0.003f) {
             const float saved = alpha;
             alpha *= bar_in;
             const bool hovered = chat.mind_hover == companion_ui::mind_live_hit;
             const auto shape = desktop_style_ ? D2D1::RoundedRect(bar, 10, 10) : pill(bar);
-            brush(D2D1::ColorF(0.05f, 0.054f, 0.065f, 0.86f * alpha));
-            target_->FillRoundedRectangle(shape, solid_.Get());
-            if (hovered) { brush(gray(1, 0.05f * alpha)); target_->FillRoundedRectangle(shape, solid_.Get()); }
+            drawButtonGlass(bar, alpha, false, hovered);
             brush(charColor(hovered ? 0.8f : tel.live_busy ? 0.55f : 0.3f));
             target_->DrawRoundedRectangle(shape, solid_.Get(), 1.2f);
             const float dot_pulse = tel.live_busy ? (0.45f + 0.55f * std::sin(elapsed_ * 6.0f)) : 0.85f;
@@ -702,7 +273,7 @@ void Renderer::drawCompanionMind(const companion_ui::Layout& layout, const compa
             alpha = saved;
         } else if (tel.live_thought.empty()) {
             textLine(tr(L"Przeciągnij, by obrócić · kółkiem przybliżysz · strzałkami wybierzesz wspomnienie"), sphere_rect.left, bcy, sphere_rect.right - sphere_rect.left,
-                     friend_status_font_.Get(), palette::muted(0.75f * alpha * stage(0.6f, 1.0f)), DWRITE_TEXT_ALIGNMENT_CENTER);
+                     prompt_body_font_.Get(), palette::muted(0.75f * alpha * stage(0.6f, 1.0f)), DWRITE_TEXT_ALIGNMENT_CENTER);
         }
     }
 
@@ -710,18 +281,18 @@ void Renderer::drawCompanionMind(const companion_ui::Layout& layout, const compa
     // gap apart, each coming up in turn as the sphere builds.
     constexpr float pad = MindLayout::mind_padding;
     const float card_radius = desktop_style_ ? 12.0f : 18.0f;
-    // A card: flat - the frosted scene under an even tint (no sheen) and a faint hairline, barely
-    // there (a little stronger with Ramki paneli on).
     const auto card = [&](D2D1_RECT_F r) {
         const auto shape = D2D1::RoundedRect(r, card_radius, card_radius);
-        const auto glass = glassPanel(shape);
-        if (glass.frosted) frostDraw(glass.shape.Get(), alpha);
-        brush(D2D1::ColorF(0.064f, 0.068f, 0.08f, (glass.frosted ? 0.84f : 0.96f) * alpha));
+        ComPtr<ID2D1RoundedRectangleGeometry> clip;
+        factory_->CreateRoundedRectangleGeometry(shape, clip.GetAddressOf());
+        brush(gray(1, 0.055f * alpha));
         target_->FillRoundedRectangle(shape, solid_.Get());
-        brush(gray(1.0f, (panel_borders_ ? 0.16f : 0.045f) * alpha));
-        target_->DrawRoundedRectangle(D2D1::RoundedRect(D2D1::RectF(r.left + 0.35f, r.top + 0.35f, r.right - 0.35f, r.bottom - 0.35f),
-                                                        card_radius - 0.35f, card_radius - 0.35f), solid_.Get(), 0.7f);
-        return shape;
+        glassHighlight(clip.Get(), 0.85f * alpha);
+        if (panel_borders_) {
+            brush(gray(1, 0.14f * alpha));
+            target_->DrawRoundedRectangle(shape, solid_.Get(), 1);
+        }
+        return clip;
     };
     // A card comes up from a little below and fades in, in its turn.
     const auto entering = [&](int order, const auto& draw) {
@@ -739,7 +310,7 @@ void Renderer::drawCompanionMind(const companion_ui::Layout& layout, const compa
     // A small pill, filled only: her colour for what is hers (her persona, the memory's kind, what
     // she likes), else neutral. Returns its width, or 0 (and draws nothing) when it would pass `right`.
     const auto badge = [&](float x, float cy_badge, const std::wstring& label, bool accent, float right) -> float {
-        auto* font = friend_status_font_.Get();
+        auto* font = prompt_body_font_.Get();
         const float w = textAdvance(label, font) + 24.0f;
         if (label.empty() || x + w > right) return 0.0f;
         const auto r = D2D1::RectF(x, cy_badge - 13.0f, x + w, cy_badge + 13.0f);
@@ -757,20 +328,19 @@ void Renderer::drawCompanionMind(const companion_ui::Layout& layout, const compa
     // gamification), her mood now, who she is and what she likes.
     entering(0, [&] {
         const auto profile = box(layout.mindProfile());
-        const auto shape = card(profile);
+        const auto clip = card(profile);
         const float fig_h = (profile.bottom - profile.top) * 1.12f;
         const float fig_x = profile.left + 104.0f;
-        ComPtr<ID2D1RoundedRectangleGeometry> clip;
-        if (SUCCEEDED(factory_->CreateRoundedRectangleGeometry(shape, clip.GetAddressOf()))) {
+        if (clip) {
             target_->PushLayer(D2D1::LayerParameters(D2D1::InfiniteRect(), clip.Get()), nullptr);
-            radial(D2D1::Point2F(fig_x, profile.bottom - 56.0f), 132.0f, {{0.0f, holo(0.3f, 0.7f)}, {0.5f, holo(0.1f, 0.5f)}, {1.0f, clear}});
+            drawCompanionCardGlow(D2D1::RectF(fig_x - 164, profile.top, fig_x + 164, profile.bottom), view->look, 0.72f * alpha);
             drawCompanionFigure(view->look, view->pose, fig_x, profile.bottom + fig_h * 0.08f, fig_h, alpha, view->costume);
             target_->PopLayer();
         }
         const float tx = profile.left + 212.0f, right = profile.right - pad, tw = right - tx;
         auto* name_font = category_font_.Get();
-        auto* mood_font = friend_status_font_.Get();
-        auto* body = settings_body_font_.Get();
+        auto* mood_font = prompt_body_font_.Get();
+        auto* body = details_body_font_.Get();
         const auto name_metrics = typeMetrics(name_font), mood_metrics = typeMetrics(mood_font);
         const bool tastes = !tel.likes.empty() || !tel.dislikes.empty();
         const bool mood = !tel.mood.empty();
@@ -831,12 +401,15 @@ void Renderer::drawCompanionMind(const companion_ui::Layout& layout, const compa
             {counted(tel.summaries_count), tr(L"Wspomnienia rozmów"), filled(tel.summaries_count, companion::max_summaries_capacity), memory_ink},
             {counted(tel.picks_count), tr(L"Polecone gry"), filled(tel.picks_count, companion::max_picks_capacity), memory_ink},
         }};
-        constexpr float cell_gap = 22.0f;
+        constexpr float cell_gap = 16.0f;
         const float cell_w = (stats.right - stats.left - 2 * pad - 3 * cell_gap) / 4.0f;
+        auto* caption = settings_body_font_.Get();
+        for (const auto& cell : cells)
+            if (textAdvance(cell.caption, caption) > cell_w) { caption = friend_status_font_.Get(); break; }
         for (size_t i = 0; i < cells.size(); ++i) {
             const float x0 = stats.left + pad + static_cast<float>(i) * (cell_w + cell_gap);
             textLine(cells[i].value, x0, stats.top + 33.0f, cell_w, category_font_.Get(), palette::text(alpha));
-            textLine(cells[i].caption, x0, stats.top + 60.0f, cell_w, friend_status_font_.Get(), palette::muted(alpha));
+            textLine(cells[i].caption, x0, stats.top + 60.0f, cell_w, caption, palette::muted(alpha));
             const float bar_y = stats.bottom - 19.0f;
             brush(gray(1.0f, 0.09f * alpha));
             target_->FillRoundedRectangle(D2D1::RoundedRect(D2D1::RectF(x0, bar_y, x0 + cell_w, bar_y + 4.0f), 2.0f, 2.0f), solid_.Get());
@@ -877,45 +450,27 @@ void Renderer::drawCompanionMind(const companion_ui::Layout& layout, const compa
             if (const float w = badge(meta_x, head_y, node.feeling_label, false, head_right); w > 0) meta_x += w + 12.0f;
         }
         if (!node.when.empty() && node.when != node.category)
-            textLine(node.when, meta_x + 2.0f, head_y, head_right - meta_x - 2.0f, toast_sub_font_.Get(), palette::muted(alpha));
-        const auto quiet = [&](D2D1_RECT_F r, bool hovered, D2D1_COLOR_F fill) {
-            const auto shape = desktop_style_ ? D2D1::RoundedRect(r, 8, 8) : pill(r);
-            if (hovered) { brush(fill); target_->FillRoundedRectangle(shape, solid_.Get()); }
-            else drawButtonGlass(r, alpha, false);
-        };
-        if (node.revealable) { // Pokaż / Ukryj, with an eye (struck through to mask it again).
-            const bool hovered = chat.mind_hover == companion_ui::mind_reveal_hit;
-            quiet(reveal, hovered, charColor(0.5f));
-            if (!hovered) { brush(charColor(0.45f)); target_->DrawRoundedRectangle(desktop_style_ ? D2D1::RoundedRect(reveal, 8, 8) : pill(reveal), solid_.Get(), 1.0f); }
-            const auto ink = hovered ? gray(1.0f, alpha) : charColor(1.0f);
-            const auto label = node.masked ? std::wstring(tr(L"Pokaż")) : std::wstring(tr(L"Ukryj"));
-            const float label_w = textAdvance(label, settings_body_font_.Get());
-            const float eye_x = (reveal.left + reveal.right - label_w - 26.0f) * 0.5f + 8.0f, eye_y = (reveal.top + reveal.bottom) * 0.5f;
-            ComPtr<ID2D1PathGeometry> eye;
-            ComPtr<ID2D1GeometrySink> sink;
-            if (SUCCEEDED(factory_->CreatePathGeometry(eye.GetAddressOf())) && SUCCEEDED(eye->Open(sink.GetAddressOf()))) {
-                sink->BeginFigure(D2D1::Point2F(eye_x - 8.0f, eye_y), D2D1_FIGURE_BEGIN_HOLLOW);
-                sink->AddQuadraticBezier(D2D1::QuadraticBezierSegment(D2D1::Point2F(eye_x, eye_y - 8.5f), D2D1::Point2F(eye_x + 8.0f, eye_y)));
-                sink->AddQuadraticBezier(D2D1::QuadraticBezierSegment(D2D1::Point2F(eye_x, eye_y + 8.5f), D2D1::Point2F(eye_x - 8.0f, eye_y)));
-                sink->EndFigure(D2D1_FIGURE_END_CLOSED);
-                if (SUCCEEDED(sink->Close())) { brush(ink); target_->DrawGeometry(eye.Get(), solid_.Get(), 1.5f, companion_stroke_.Get()); }
+            textLine(node.when, meta_x + 2.0f, head_y, head_right - meta_x - 2.0f, desktop_body_font_.Get(), palette::muted(alpha));
+        namespace glyph = desktop_ui::glyph;
+        const auto actionButton = [&](D2D1_RECT_F r, const std::wstring& label, wchar_t icon, int hit, bool danger) {
+            const bool hovered = chat.mind_hover == hit;
+            auto ink = drawButton(r, 0, alpha, false, hovered);
+            if (danger) ink = palette::danger(alpha);
+            auto* font = toast_font_.Get();
+            const float width = r.right - r.left, mid = (r.top + r.bottom) * 0.5f;
+            const float label_w = textAdvance(label, font);
+            if (label_w + 42 > width) {
+                textLine(label, r.left + 6, mid, width - 12, font, ink, DWRITE_TEXT_ALIGNMENT_CENTER);
+                return;
             }
-            brush(ink);
-            target_->FillEllipse(D2D1::Ellipse(D2D1::Point2F(eye_x, eye_y), 2.3f, 2.3f), solid_.Get());
-            if (!node.masked) target_->DrawLine(D2D1::Point2F(eye_x - 7.0f, eye_y + 6.0f), D2D1::Point2F(eye_x + 7.0f, eye_y - 6.0f), solid_.Get(), 1.6f, companion_stroke_.Get());
-            textLine(label, eye_x + 14.0f, eye_y, label_w + 4.0f, settings_body_font_.Get(), ink);
-        }
-        if (node.locked) {
-            const bool hovered = chat.mind_hover == companion_ui::mind_delete_hit;
-            quiet(del, hovered, charColor(0.55f));
-            textLine(tr(L"Odkryj"), del.left, (del.top + del.bottom) * 0.5f, del.right - del.left, settings_body_font_.Get(),
-                     hovered ? gray(1.0f, alpha) : palette::text(alpha), DWRITE_TEXT_ALIGNMENT_CENTER);
-        } else if (node.deletable) {
-            const bool hovered = chat.mind_hover == companion_ui::mind_delete_hit;
-            quiet(del, hovered, palette::dangerStrong(0.85f * alpha));
-            textLine(tr(L"Usuń"), del.left, (del.top + del.bottom) * 0.5f, del.right - del.left, settings_body_font_.Get(),
-                     hovered ? gray(1.0f, alpha) : palette::danger(alpha), DWRITE_TEXT_ALIGNMENT_CENTER);
-        }
+            const float x = r.left + (width - label_w - 26) * 0.5f;
+            desktopGlyph(icon, x + 10, mid, 20, ink);
+            textLine(label, x + 26, mid, label_w + 4, font, ink);
+        };
+        if (node.revealable)
+            actionButton(reveal, node.masked ? tr(L"Pokaż") : tr(L"Ukryj"), node.masked ? glyph::view : glyph::hide, companion_ui::mind_reveal_hit, false);
+        if (node.locked) actionButton(del, tr(L"Odkryj"), glyph::unlock, companion_ui::mind_delete_hit, false);
+        else if (node.deletable) actionButton(del, tr(L"Usuń"), glyph::remove, companion_ui::mind_delete_hit, true);
         // Its whole text, a size up; a hidden thought masked (a click on it shows it, as Pokaż does).
         const auto detail = box(layout.mindDetail());
         if (node.masked) {
@@ -965,21 +520,21 @@ void Renderer::drawCompanionMind(const companion_ui::Layout& layout, const compa
             if (item.masked) target_->DrawEllipse(D2D1::Ellipse(dot_at, 3.4f, 3.4f), solid_.Get(), 1.3f);
             else target_->FillEllipse(D2D1::Ellipse(dot_at, is_sel ? 3.4f : 2.6f, is_sel ? 3.4f : 2.6f), solid_.Get());
             const float text_left = row.left + 32.0f, text_right = row.right - 16.0f;
-            auto* when_font = toast_sub_font_.Get();
+            auto* when_font = desktop_body_font_.Get();
             const std::wstring right_meta = item.memory_tier.empty() ? item.when
                                           : item.when.empty()        ? item.memory_tier
                                                                      : item.memory_tier + L" · " + item.when;
-            const float when_w = right_meta.empty() ? 0.0f : textAdvance(right_meta, when_font) + 18.0f;
-            auto* row_font = settings_body_font_.Get();
+            const float when_w = right_meta.empty() ? 0.0f : std::min(textAdvance(right_meta, when_font) + 18.0f, (text_right - text_left) * 0.47f);
+            auto* row_font = details_body_font_.Get();
             const auto row_ink = !item.matches_filter ? gray(0.58f, 0.35f * alpha) : is_sel ? palette::text(alpha) : gray(0.78f, alpha);
             if (item.masked) {
-                const float lead = textAdvance(item.category, row_font) + 10.0f;
+                const float lead = std::min(textAdvance(item.category, row_font) + 10.0f, text_right - text_left - when_w);
                 textLine(item.category, text_left, rcy, lead, row_font, row_ink);
                 drawMaskedText(item.detail, text_left + lead, rcy - (typeMetrics(row_font).baseline - typeMetrics(row_font).cap * 0.5f),
                                text_right - text_left - when_w - lead, row_font, 1, item.matches_filter ? charColor(1) : gray(0.5f), alpha * (item.matches_filter ? 0.85f : 0.2f), seedOf(item.detail));
             } else textLine(readable(item.detail), text_left, rcy, text_right - text_left - when_w, row_font, row_ink);
             if (!right_meta.empty())
-                textLine(right_meta, text_left, rcy, text_right - text_left, when_font, palette::muted(alpha * (item.matches_filter ? 1.0f : 0.3f)), DWRITE_TEXT_ALIGNMENT_TRAILING);
+                textLine(right_meta, text_right - when_w + 12, rcy, when_w - 12, when_font, palette::muted(alpha * (item.matches_filter ? 1.0f : 0.3f)), DWRITE_TEXT_ALIGNMENT_TRAILING);
         }
     });
 

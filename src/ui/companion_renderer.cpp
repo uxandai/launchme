@@ -24,7 +24,7 @@ using render_detail::smoothFade;
 Renderer::CompanionText Renderer::companionText(const std::wstring& value, const std::vector<companion::GameMention>& mentions,
                                                float width, int max_lines) {
     CompanionText result;
-    auto* font = settings_body_font_.Get();
+    auto* font = context_->screen == ScreenMode::companion ? details_body_font_.Get() : settings_body_font_.Get();
     if (value.empty() || width <= 0 || !font) return result;
     const float max_height = typeMetrics(font).line * max_lines;
     if (FAILED(dwrite_->CreateTextLayout(value.c_str(), static_cast<UINT32>(value.size()), font, width, max_height,

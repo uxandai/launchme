@@ -452,10 +452,6 @@ void Launcher::paint(bool overlay) {
     context.main_row = category_ == 0;
     context.category = categories_.empty() ? tr(L"Ostatnio grane") : categories_[category_].title;
     if (screen_ == ScreenMode::platform_games) context.category = nested_platform_;
-    context.platform = screen_ == ScreenMode::platform_games ? nested_platform_ :
-                       screen_ == ScreenMode::library && !library_console_.empty() ? library_console_ :
-                       screen_ == ScreenMode::shelves && !cards_.empty() &&
-                       cards_[selected_].game.kind == GameKind::platform ? cards_[selected_].game.platform : L"";
     context.menu_progress = menu_progress_;
     context.menu_selected = menu_selected_;
     const auto menu_rows = menuRows();

@@ -3,6 +3,7 @@
 // it: home_widgets.hpp) and her chat screen. Geometry here is shared by drawing
 // (companion_renderer.cpp), clicks and keyboard/pad focus (src/app/companion_input.cpp).
 #include "settings_view.hpp"
+#include "desktop_view.hpp"
 #include "../net/companion_characters.hpp"
 #include "avatar.hpp"
 #include "spring.hpp"
@@ -107,15 +108,17 @@ struct Picker {
     std::vector<companion::Look> choices;
     int focus = 0, hover = no_hit;
 };
+inline constexpr float dialog_padding = 28, dialog_header = 76;
+
 struct PickerLayout {
     float width, height;
     static constexpr int page_size = 8, cancel = -1, previous = -2, next = -3;
-    static constexpr float padding = 28, gap = 14, tile_height = 216;
+    static constexpr float padding = dialog_padding, gap = 14, tile_height = 216;
     int columns(const Picker& picker) const { return std::clamp(static_cast<int>(picker.choices.size()), 1, 4); }
     int first(const Picker& picker) const { return picker.focus / page_size * page_size; }
     Rect panel(const Picker& picker) const {
         const int rows = (std::min(page_size, static_cast<int>(picker.choices.size())) + columns(picker) - 1) / columns(picker);
-        const float w = std::min(width - 64, 920.0f), h = 76 + rows * (tile_height + gap) + 80;
+        const float w = std::min(width - 64, 920.0f), h = dialog_header + rows * (tile_height + gap) + 80;
         return {(width - w) * 0.5f, (height - h) * 0.5f, (width + w) * 0.5f, (height + h) * 0.5f};
     }
     Rect tile(const Picker& picker, int index) const {
@@ -123,7 +126,7 @@ struct PickerLayout {
         const int local = index - first(picker), cols = columns(picker);
         if (local < 0 || local >= page_size) return {};
         const float w = (p.right - p.left - 2 * padding - (cols - 1) * gap) / cols;
-        const float x = p.left + padding + (local % cols) * (w + gap), y = p.top + 76 + (local / cols) * (tile_height + gap);
+        const float x = p.left + padding + (local % cols) * (w + gap), y = p.top + dialog_header + (local / cols) * (tile_height + gap);
         return {x, y, x + w, y + tile_height};
     }
     Rect button(const Picker& picker, int button) const {
@@ -291,15 +294,34 @@ inline Rect hitArea(float width) { return hitArea(tile(width)); }
 inline float chipWidth(const std::wstring& label) { return std::clamp(46.0f + 9.4f * static_cast<float>(label.size()), 120.0f, 440.0f); }
 struct Layout {
     float width, height;
+    // Window DPI divided by the TV viewport scale, zero outside a desktop window.
+    float strip_scale = 0;
+    float headerRight() const {
+        if (strip_scale * desktop_ui::strip_height + 8 <= back().top) return right();
+        return std::min(right(), desktop_ui::stripButton(0, width, strip_scale).left - 16);
+    }
     Rect back() const { return {56, 38, 110, 92}; }
-    Rect more() const { return {right() - 54, 38, right(), 92}; } // "…": the chat's menu.
-    Rect feed() const { return {right() - 118, 38, right() - 64, 92}; }
+    Rect more() const { return {headerRight() - 54, 38, headerRight(), 92}; }
+    Rect feed() const { return {headerRight() - 118, 38, headerRight() - 64, 92}; }
     // The menu under "…", right-aligned, one row per item.
-    static constexpr float menu_width = 340, menu_row = 52, menu_padding = 8;
+    static constexpr float menu_width = 404, menu_row = 52, menu_padding = 10, menu_gap = 14;
+    float menuRight() const { return std::max(menu_width + menu_padding, headerRight()); }
+    static bool menuDivider(const Chat& chat, int row) {
+        if (row <= 0) return false;
+        using Kind = MenuItem::Kind;
+        const auto kind = chat.menu_items[static_cast<size_t>(row)].kind;
+        return kind == Kind::costumes || kind == Kind::backup || kind == Kind::reset_affinity ||
+               (kind == Kind::clear && chat.menu_items[static_cast<size_t>(row - 1)].kind != Kind::reset_affinity);
+    }
+    static float menuOffset(const Chat& chat, int count) {
+        float offset = menu_row * count;
+        for (int i = 1; i <= count && i < static_cast<int>(chat.menu_items.size()); ++i)
+            if (menuDivider(chat, i)) offset += menu_gap;
+        return offset;
+    }
     // "Zmień strój": her costumes as tiles instead - her picture in each one and its name below,
     // under a title; several to a row, Left/Right and Up/Down between them.
-    static constexpr float wardrobe_tile = 196, wardrobe_thumb = 168, wardrobe_caption = 58, wardrobe_gap = 12,
-                           wardrobe_padding = 14, wardrobe_title = 46;
+    static constexpr float wardrobe_tile = 196, wardrobe_thumb = 168, wardrobe_caption = 58, wardrobe_gap = PickerLayout::gap;
     static bool wardrobe(const Chat& chat) { return !chat.menu_items.empty() && chat.menu_items.front().kind == MenuItem::Kind::wear; }
     static int wardrobeColumns(const Chat& chat) {
         const int count = static_cast<int>(chat.menu_items.size());
@@ -309,23 +331,24 @@ struct Layout {
         const float top = more().bottom + 10;
         if (wardrobe(chat)) {
             const int columns = wardrobeColumns(chat), rows = (static_cast<int>(chat.menu_items.size()) + columns - 1) / columns;
-            const float w = 2 * wardrobe_padding + columns * wardrobe_tile + (columns - 1) * wardrobe_gap;
-            const float h = 2 * wardrobe_padding + wardrobe_title + rows * (wardrobe_thumb + wardrobe_caption) + (rows - 1) * wardrobe_gap;
-            return {right() - w, top, right(), top + h};
+            const float w = 2 * dialog_padding + columns * wardrobe_tile + (columns - 1) * wardrobe_gap;
+            const float h = dialog_padding + dialog_header + rows * (wardrobe_thumb + wardrobe_caption) + (rows - 1) * wardrobe_gap;
+            return {(width - w) * 0.5f, (height - h) * 0.5f, (width + w) * 0.5f, (height + h) * 0.5f};
         }
-        return {right() - menu_width, top, right(), top + 2 * menu_padding + menu_row * static_cast<float>(chat.menu_items.size())};
-    }
-    Rect menuRow(int row) const {
-        const float top = more().bottom + 10 + menu_padding + menu_row * static_cast<float>(row);
-        return {right() - menu_width + menu_padding, top, right() - menu_padding, top + menu_row - 4};
+        const float edge = menuRight();
+        return {edge - menu_width, top, edge, top + 2 * menu_padding + menuOffset(chat, static_cast<int>(chat.menu_items.size()))};
     }
     // One item of the open menu: a row, or a costume's tile.
     Rect menuItem(const Chat& chat, int item) const {
-        if (!wardrobe(chat)) return menuRow(item);
+        if (!wardrobe(chat)) {
+            const float top = more().bottom + 10 + menu_padding + menuOffset(chat, item);
+            const float edge = menuRight();
+            return {edge - menu_width + menu_padding, top, edge - menu_padding, top + menu_row - 4};
+        }
         const auto panel = menu(chat);
         const int columns = wardrobeColumns(chat), column = item % columns, line = item / columns;
-        const float left = panel.left + wardrobe_padding + column * (wardrobe_tile + wardrobe_gap);
-        const float top = panel.top + wardrobe_padding + wardrobe_title + line * (wardrobe_thumb + wardrobe_caption + wardrobe_gap);
+        const float left = panel.left + dialog_padding + column * (wardrobe_tile + wardrobe_gap);
+        const float top = panel.top + dialog_header + line * (wardrobe_thumb + wardrobe_caption + wardrobe_gap);
         return {left, top, left + wardrobe_tile, top + wardrobe_thumb + wardrobe_caption};
     }
     // Her pose as the chat opens: the left column, top to bottom (companion_ui::poseAlpha).
@@ -339,13 +362,13 @@ struct Layout {
     Rect mindFilter(int index) const {
         const float w = (width - 112 - 7 * 8) / mind_filter_count;
         const float x = 56 + index * (w + 8);
-        return {x, 108, x + w, 146};
+        return {x, 104, x + w, 148};
     }
     static constexpr float mind_profile_height = 188, mind_stats_height = 96;
     // Inside the memory card, from its top: the header row's centre (category, when, Pokaż, Usuń),
     // the memory's first line, the hairline under it, the list's title and its first row.
     static constexpr float mind_header_y = 40, mind_detail_top = 68, mind_divider_y = 152, mind_list_title_y = 172, mind_list_top = 190;
-    static constexpr float mind_row_pitch = 38, mind_row_height = 34, mind_delete_width = 96, mind_delete_height = 34, mind_reveal_width = 118;
+    static constexpr float mind_row_pitch = 38, mind_row_height = 34, mind_delete_width = 116, mind_delete_height = 40, mind_reveal_width = 124;
     // The sphere builds itself as the screen opens (core, ribbons, embers, memories, threads).
     static constexpr float mind_build_seconds = 3.0f;
     static constexpr float mind_zoom_max = 2.0f;
@@ -402,7 +425,7 @@ struct Layout {
         return {card.left + 12, y, card.right - 12, y + mind_row_height};
     }
     // The reset dialog: centred over the conversation, its two buttons side by side at the bottom.
-    static constexpr float confirm_width = 560, confirm_height = 214, confirm_padding = 30, confirm_button = 56;
+    static constexpr float confirm_width = 560, confirm_height = 214, confirm_padding = dialog_padding, confirm_button = 56;
     Rect confirm() const {
         const float cx = (left() + right()) * 0.5f, cy = height * 0.5f;
         const float w = std::min(confirm_width, right() - left());

@@ -135,16 +135,11 @@ void Renderer::drawSettings() {
         textLine(on ? tr(L"Włączone") : tr(L"Wyłączone"), label_right - 148, y, 148, body, palette::stateLabel(locked),
                  DWRITE_TEXT_ALIGNMENT_TRAILING);
     };
-    // One edge-to-edge sheet over the already frosted background (its blur reused). A dark one: it
-    // takes the same share of what still shows through (drawFrostedBackdrop lets more through with
-    // more glass), so the rail is a step darker than the rows over a bright or a dark picture alike,
-    // never lit by a light tint. A hairline marks its edge.
+    // Keep a little light in the rail over dark artwork while still shading a bright backdrop.
     const float edge = layout.railRight() + 8;
     const bool frosted = glass_level_ > 0.001f;
-    brush(frosted ? D2D1::ColorF(0.014f, 0.016f, 0.021f, 0.5f) : D2D1::ColorF(0.05f, 0.054f, 0.062f, 1));
+    brush(frosted ? D2D1::ColorF(0.073f, 0.078f, 0.088f, 0.4f) : D2D1::ColorF(0.065f, 0.07f, 0.08f, 1));
     target_->FillRectangle(D2D1::RectF(0, 0, edge, viewport_.height), solid_.Get());
-    brush(gray(1, 0.06f));
-    target_->FillRectangle(D2D1::RectF(edge - 1, 0, edge, viewport_.height), solid_.Get());
     // The heading beside Back (a dot at the top, as on the other screens).
     textGroup(tr(L"Ustawienia"), {}, 108, Layout::heading_cap_top, layout.railRight() - 114, heading, gray(0.96f), body, gray(0.55f), 1, true);
     // Rail pill: solid white while the rail has focus, a faint fill while the rows do. It glides
@@ -455,10 +450,9 @@ void Renderer::drawSettings() {
     if (context_->settings_save_failed) {
         const auto status = layout.saveStatus();
         centered(tr(L"Błąd zapisu · F5, aby ponowić"), status, palette::danger());
+    } else if (state.category == static_cast<int>(Category::system) && !state.subpage()) {
+        drawLaunchmeLogo(left + 4, hintsCenterY(), Layout::footer_logo, gray(0.96f, 0.5f));
     }
-    // System signs off with the logo at the very bottom, level with Back.
-    if (state.category == static_cast<int>(Category::system) && !state.subpage())
-        drawLaunchmeLogo(left + 4, middle(layout.backBar()), Layout::footer_logo, gray(0.96f, 0.5f));
 
     if (const auto* editor = context_->color_editor) {
         // "Inny…": the swatch with its hex, three gradient sliders, then Cancel and Save.

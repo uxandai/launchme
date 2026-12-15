@@ -403,9 +403,14 @@ std::vector<Game> Launcher::backdropGames(const Game& tile) {
         if (const auto* games = consoleGames(tile.platform))
             for (const auto& game : *games) pool.push_back(&game);
     } else if (tile.kind == GameKind::pc_platform) {
-        // The games its library page lists (openPcLibrary).
+        // Match pcSourceGames without copying the entire library before sampling.
+        const auto source = platformSource(tile.source);
         for (const auto& game : public_library_)
-            if (effectivePcSource(game) == platformSource(tile.source)) pool.push_back(&game);
+            if (effectivePcSource(game) == source) pool.push_back(&game);
+        // Uninstalled Gacha titles live only in the catalog, outside All and Recent.
+        if (source == GameSource::gacha && settings_.enabled_pc_sources.contains("gacha"))
+            for (const auto& game : gacha_catalog_)
+                if (gachaCatalogShown(game)) pool.push_back(&game);
     }
     std::shuffle(pool.begin(), pool.end(), flix_random_);
     if (pool.size() > limit) pool.resize(limit);

@@ -342,8 +342,14 @@ void Launcher::onPcLibrary(std::unique_ptr<PcLibraryMessage> message) {
         return true;
     });
     if (catalog.size() != gacha_catalog_.size() || !std::equal(catalog.begin(), catalog.end(), gacha_catalog_.begin(),
-        [](const Game& a, const Game& b) { return a.source_id == b.source_id && a.install_action.target == b.install_action.target; }))
+        [](const Game& a, const Game& b) { return a.source_id == b.source_id && a.install_action.target == b.install_action.target; })) {
         structure = true;
+        // The tile may already have requested its logo before the first catalog scan finished.
+        Game tile;
+        tile.kind = GameKind::pc_platform;
+        tile.source = GameSource::gacha;
+        invalidateArtwork(tile, CoverMessage::Kind::hero);
+    }
     gacha_catalog_ = std::move(catalog);
     store_library_ = std::move(message->library.visible);
     store_private_library_ = std::move(message->library.private_games);

@@ -285,6 +285,7 @@ private:
     void drawWidgetPill(D2D1_RECT_F rect, float alpha, float hover);
     void drawCompanion();
     void drawCompanionFeed();
+    void drawCompanionDialog(D2D1_RECT_F panel, const std::wstring& title, float alpha = 1);
     void drawCompanionPicker();
     void drawThemeStudio();
     bool beginThemeScene();
@@ -323,6 +324,12 @@ private:
     // "…" → "Zmień strój": her costumes as tiles (companion_ui::Layout::wardrobe).
     void drawCompanionWardrobe(const companion_ui::Layout& layout, const companion_ui::Chat& chat);
     // "…" → "Umysł i pamięć": 3D holographic sphere on the left and telemetry/inspector panel on the right.
+    struct MindStar {
+        size_t index = 0;
+        float sx = 0, sy = 0, rz = 0, scale = 1;
+        float start = 0, appear = 0;
+    };
+    std::vector<MindStar> drawCompanionSphere(const companion_ui::Layout& layout, const companion_ui::Chat& chat, float alpha, float build, int selected);
     void drawCompanionMind(const companion_ui::Layout& layout, const companion_ui::Chat& chat, float shown);
     // A hidden text masked like a spoiler: one capsule per word where the word would wrap (at most
     // `max_lines` lines from `top`), in `ink`, with a light sweeping across and twinkling grain.
@@ -629,6 +636,8 @@ private:
     // inner_sigma/inner_opacity: a second, tighter glow from the same outline.
     bool drawBlurredStroke(ID2D1Geometry* shape, D2D1_COLOR_F ink, float width, float sigma, float opacity,
                            float inner_sigma = 0, float inner_opacity = 0);
+    // Light on a surface over an already blurred backdrop, without a second capture.
+    void glassHighlight(ID2D1Geometry* shape, float opacity = 1);
     // The rim of a glass panel lit from above: brightest along the top (most at its left third and down the
     // left side), fading down the sides, with a faint catch-light along the bottom edge (glass_renderer.cpp).
     void glassRim(ID2D1Geometry* shape, float strength, D2D1_COLOR_F light = D2D1::ColorF(1, 1, 1, 1));

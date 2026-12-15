@@ -379,7 +379,8 @@ bool Launcher::hoverButton(float mouse_x, float mouse_y) const {
         if (companion_.chat.mind)
             return companion_.chat.mind_hover != companion_ui::no_hit ||
                    companion_ui::Layout{view.width, view.height}.mindClose().contains(x, y);
-        return companion_.chat.viewer || companion_ui::Layout{view.width, view.height}.hit(x, y, companion_.chat) != companion_ui::no_hit ||
+        const companion_ui::Layout layout{view.width, view.height, desktop_mode_ ? windowDpi() / view.scale : 0};
+        return companion_.chat.viewer || layout.hit(x, y, companion_.chat) != companion_ui::no_hit ||
                (!companion_.chat.menu && !companion_.chat.confirm && (renderer_.companionPhoto().contains(x, y) || !renderer_.companionLinkAt(x, y).empty() || !renderer_.companionVideoAt(x, y).empty()));
     }
     if (metroActive() && !friends_open_ && !menu_open_ && !quick_open_ && renderer_.metroTabAt(x, y) >= 0) return true;
@@ -659,10 +660,17 @@ void Launcher::mouseMove(float mouse_x, float mouse_y) {
         if (companion_.hover != hover) { companion_.hover = hover; InvalidateRect(hwnd_, nullptr, FALSE); }
         if (companionOpen() && !friends_open_ && !power_menu_ && !exit_prompt_) {
             const auto& chat = companion_.chat;
-            int hit = (chat.viewer || chat.mind || chat.feed) ? companion_ui::no_hit : companion_ui::Layout{glance_view.width, glance_view.height}.hit(x, y, chat);
+            const companion_ui::Layout layout{glance_view.width, glance_view.height, desktop_mode_ ? windowDpi() / glance_view.scale : 0};
+            int hit = (chat.viewer || chat.mind || chat.feed) ? companion_ui::no_hit : layout.hit(x, y, chat);
             // Her photo in the log: a click enlarges it.
             if (hit == companion_ui::no_hit && !chat.viewer && !chat.mind && !chat.feed && !chat.menu && !chat.confirm && renderer_.companionPhoto().contains(x, y)) hit = companion_ui::photo_hit;
-            if (companion_.chat.hover != hit) { companion_.chat.hover = hit; InvalidateRect(hwnd_, nullptr, FALSE); }
+            if (chat.hover != hit) {
+                companion_.chat.hover = hit;
+                if (chat.menu && companion_ui::Layout::wardrobe(chat)) {
+                    if (const int row = companion_ui::menuRowOf(hit); row >= 0) companion_.chat.menu_focus = row;
+                }
+                InvalidateRect(hwnd_, nullptr, FALSE);
+            }
         }
     }
     if (library_view_drag_) {

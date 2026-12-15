@@ -17,6 +17,15 @@ int main() {
     if (row.top < layout.listTop() || row.bottom > layout.listBottom() + 0.1f ||
         layout.hitRow(row.left + 8, row.top + 8, 60, state.offset()) != 45 ||
         layout.hitRow(row.left + 8, row.bottom + 4, 60, state.offset()) != -1) return 2;
+    // The lower strip above the hints belongs to the scrollable list, including pointer input.
+    for (const float height : {720.0f, 900.0f, 1080.0f}) {
+        const auto page = Layout::of(1600, height, 2);
+        const float end = page.maxScroll(60);
+        const auto last = page.row(59, end);
+        if (last.bottom < height - 80 || last.bottom >= page.saveStatus().top ||
+            page.hitRow(last.left + 20, last.bottom - 2, 60, end) != 59 ||
+            page.hitRow(last.left + 20, page.listBottom(), 60, end) != -1) return 35;
+    }
     state.editing = true;
     if (!state.back() || !state.options || state.editing || !state.back() || state.options) return 3;
     state.selectCategory(0);

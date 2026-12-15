@@ -219,7 +219,8 @@ void Launcher::companionClick(float x, float y) {
         }
         return;
     }
-    const int hit = companion_ui::Layout{view.width, view.height}.hit(x, y, companion_.chat);
+    const companion_ui::Layout layout{view.width, view.height, desktop_mode_ ? windowDpi() / view.scale : 0};
+    const int hit = layout.hit(x, y, companion_.chat);
     if (companion_.chat.confirm) {
         // The reset dialog: a button picks; a click beside the dialog cancels (as Anuluj).
         const int button = companion_ui::confirmButtonOf(hit);
@@ -229,9 +230,9 @@ void Launcher::companionClick(float x, float y) {
         return;
     }
     if (companion_.chat.menu) {
-        // Open menu: a row picks, "…" or anywhere else closes it.
+        // The wardrobe is a dialog: clicks in its header and gaps leave it open.
         if (const int row = companion_ui::menuRowOf(hit); row >= 0) companionMenuPick(row);
-        else companionMenu(false);
+        else if (!layout.wardrobe(companion_.chat) || !layout.menu(companion_.chat).contains(x, y)) companionMenu(false);
         return;
     }
     // Her photo in the log (live or a history page): enlarged.
@@ -412,20 +413,20 @@ std::vector<companion_ui::MenuItem> Launcher::companionMenuItems() const {
         }
         if (found) break;
     }
-    items.push_back({Kind::diagnostics, settings_.companion_debug ? tr(L"Ukryj diagnostykę") : tr(L"Pokaż diagnostykę"), true});
-    items.push_back({Kind::costumes, tr(L"Zmień strój"), true});
-    items.push_back({Kind::change, tr(L"Zmień towarzyszkę"), companion::availableLooks().size() > 1});
     items.push_back({Kind::mind, tr(L"Umysł i pamięć"), true});
-    if (settings_.companion_gamification) {
-        items.push_back({Kind::reset_affinity, tr(L"Zresetuj sympatię"), true});
-    }
     // Her older conversations, read only (never while a reply or a guest is in this one).
     if (companion_.persist) {
         const auto all = companion::chats::list(userConfigDirectory(), companionLook());
         const bool older = std::any_of(all.begin(), all.end(), [&](uint64_t started) { return started != companion_.chat_started; });
         items.push_back({Kind::history, tr(L"Historia czatu"), older && !chat.waiting && !chat.talking() && !companionRouletteSpinning() && !guest.look});
     }
+    items.push_back({Kind::costumes, tr(L"Zmień strój"), true});
+    items.push_back({Kind::change, tr(L"Zmień towarzyszkę"), companion::availableLooks().size() > 1});
     items.push_back({Kind::backup, tr(L"Pełna kopia postaci"), !companion_.backup_busy && !companion_.busy});
+    items.push_back({Kind::diagnostics, settings_.companion_debug ? tr(L"Ukryj diagnostykę") : tr(L"Pokaż diagnostykę"), true});
+    if (settings_.companion_gamification) {
+        items.push_back({Kind::reset_affinity, tr(L"Zresetuj sympatię"), true});
+    }
     // The conversation: ended by the player (her goodbye, then her rest), or a new one once she is back.
     if (chat.ended) {
         companion_ui::MenuItem item{Kind::clear, tr(L"Nowa rozmowa"), !companionResting()};

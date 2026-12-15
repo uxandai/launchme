@@ -548,6 +548,16 @@ int LauncherUiTest::companionAppearance(HWND window) {
     if (!capture(L"desktop-companion-input-hover.png")) return 7932;
     chat.hover = companion_ui::no_hit;
     if (!capture(L"desktop-companion-input-normal.png")) return 7933;
+    size = app.renderer_.viewport();
+    const companion_ui::Layout window_chat{size.width, size.height, app.windowDpi() / size.scale};
+    const auto chat_more = window_chat.more();
+    const auto strip = desktop_ui::stripButton(0, size.width, window_chat.strip_scale);
+    if (chat_more.top < strip.bottom && chat_more.right > strip.left) return 8016;
+    app.companionClick(chat_more.left + 20, chat_more.top + 20);
+    if (!chat.menu || !capture(L"desktop-companion-chat-menu.png")) return 8011;
+    app.companionMind(true);
+    if (!capture(L"desktop-companion-mind.png")) return 8012;
+    app.companionMind(false);
     const auto openFromChat = [&] {
         app.companionMenu(true);
         const auto found = std::find_if(chat.menu_items.begin(), chat.menu_items.end(), [](const auto& item) { return item.kind == companion_ui::MenuItem::Kind::change; });
@@ -1180,10 +1190,21 @@ int LauncherUiTest::companionChat(HWND window) {
     if (chat.focus != companion_ui::focus_more) return 7136;
     app.companionAccept();
     if (!chat.menu || chat.menu_items.size() != 7 || chat.menu_items[0].label != L"Zawołaj Rin" || chat.menu_focus != 0 ||
-        chat.menu_items[1].label != L"Pokaż diagnostykę" || chat.menu_items[2].label != L"Zmień strój" ||
-        chat.menu_items[3].kind != companion_ui::MenuItem::Kind::change || chat.menu_items[4].kind != companion_ui::MenuItem::Kind::mind ||
-        chat.menu_items[5].kind != companion_ui::MenuItem::Kind::backup || chat.menu_items[6].kind != companion_ui::MenuItem::Kind::clear ||
+        chat.menu_items[1].kind != companion_ui::MenuItem::Kind::mind || chat.menu_items[2].label != L"Zmień strój" ||
+        chat.menu_items[3].kind != companion_ui::MenuItem::Kind::change || chat.menu_items[4].kind != companion_ui::MenuItem::Kind::backup ||
+        chat.menu_items[5].label != L"Pokaż diagnostykę" || chat.menu_items[6].kind != companion_ui::MenuItem::Kind::clear ||
         !capture(L"companion-chat-menu.png")) return 7137;
+    {
+        const auto size = app.renderer_.viewport();
+        const companion_ui::Layout layout{size.width, size.height};
+        const auto panel = layout.menu(chat);
+        for (int i = 0; i < static_cast<int>(chat.menu_items.size()); ++i) {
+            const auto row = layout.menuItem(chat, i);
+            const float x = row.left + 30;
+            if (row.bottom > panel.bottom || layout.hit(x, (row.top + row.bottom) / 2, chat) != companion_ui::menuFocus(i)) return 8013;
+            if (layout.menuDivider(chat, i) && companion_ui::menuRowOf(layout.hit(x, row.top - layout.menu_gap / 2, chat)) >= 0) return 8014;
+        }
+    }
     app.back(); // Esc/B closes the menu first.
     if (chat.menu || !app.companionOpen()) return 7138;
     app.companionMenu(true);
@@ -1202,7 +1223,7 @@ int LauncherUiTest::companionChat(HWND window) {
         const companion_ui::Layout layout{size.width, size.height};
         app.click((layout.more().left + 10) * size.scale, (layout.more().top + 10) * size.scale, false);
         if (!chat.menu || chat.menu_items[0].kind != companion_ui::MenuItem::Kind::farewell || chat.menu_items[0].label != L"Pożegnaj Rin") return 7144;
-        app.click((layout.menuRow(0).left + 20) * size.scale, (layout.menuRow(0).top + 10) * size.scale, false);
+        app.click((layout.menuItem(chat, 0).left + 20) * size.scale, (layout.menuItem(chat, 0).top + 10) * size.scale, false);
         if (chat.menu || !guest.leaving || !chat.waiting) return 7145;
     }
     if (!wait()) return 7146;
@@ -1330,10 +1351,11 @@ int LauncherUiTest::companionChat(HWND window) {
     // Visits switched off (Settings): nobody to call.
     app.settings_.companion_guests = false;
     app.companionMenu(true);
-    if (chat.menu_items.size() != 6 || chat.menu_items[0].kind != companion_ui::MenuItem::Kind::diagnostics ||
+    if (chat.menu_items.size() != 6 || chat.menu_focus != 0 || chat.menu_items[0].kind != companion_ui::MenuItem::Kind::mind ||
         chat.menu_items[1].kind != companion_ui::MenuItem::Kind::costumes ||
-        chat.menu_items[3].kind != companion_ui::MenuItem::Kind::mind) return 7150; // "Zmień strój" and "Umysł i pamięć".
-    // Diagnostics: where her last answer's time went (each call, its tokens, her typewriter), kept in settings.
+        chat.menu_items[4].kind != companion_ui::MenuItem::Kind::diagnostics) return 7150;
+    // Diagnostics are below the backup and above the final chat action.
+    chat.menu_focus = 4;
     app.companionAccept();
     if (chat.menu || !app.settings_.companion_debug || app.companion_.diagnostics.empty()) return 7151;
     const auto& measured = app.companion_.diagnostics.back();
@@ -1344,7 +1366,7 @@ int LauncherUiTest::companionChat(HWND window) {
         std::none_of(view.diagnostics.begin(), view.diagnostics.end(), [](const auto& line) { return line.find(L"zapytanie 1: ") == 0; })) return 7153;
     settle(10);
     if (!capture(L"companion-chat-diagnostics.png")) return 7154;
-    app.companionMenu(true); app.companionAccept(); // "Ukryj diagnostykę".
+    app.companionMenu(true); chat.menu_focus = 4; app.companionAccept(); // "Ukryj diagnostykę".
     app.companionView(view);
     if (app.settings_.companion_debug || !view.diagnostics.empty()) return 7155;
     // "Umysł i pamięć": 3D holographic sphere and telemetry panel opened from "…". One of her
@@ -1369,7 +1391,6 @@ int LauncherUiTest::companionChat(HWND window) {
         self.curious = {asked, set_aside};
     }
     app.companionMenu(true);
-    chat.menu_focus = 3; // Kind::mind
     app.companionAccept();
     if (!chat.mind || chat.menu || chat.mind_age != 0) return 7156;
     settle(14); // A moment into its build: the core lit, ribbons drawing, the first embers out.
@@ -1383,6 +1404,9 @@ int LauncherUiTest::companionChat(HWND window) {
         std::none_of(view.mind_nodes.begin(), view.mind_nodes.end(),
                      [](const auto& n) { return n.category == L"Twój świat" && n.label == L"Tomek (brat)"; }) ||
         !capture(L"companion-mind.png")) return 7157;
+    app.renderer_.setGlass(0);
+    if (!capture(L"companion-mind-solid.png")) return 8015;
+    app.renderer_.setGlass(app.settings_.glass);
     {
         // Her curiosity is on the graph: what she asked back (a lit thought, never masked) and the question for later.
         using Kind = CompanionView::MindNode::Kind;
@@ -1417,6 +1441,14 @@ int LauncherUiTest::companionChat(HWND window) {
         const auto all_chip = companion_ui::Layout{size.width, size.height}.mindFilter(0);
         app.companionClick(all_chip.left + 8, all_chip.top + 8);
         if (chat.mind_filter != companion_ui::MindFilter::all) return 8006;
+        app.companionMindStepFilter(-1); // Q wraps to the last tab.
+        if (chat.mind_filter != companion_ui::MindFilter::active) return 8017;
+        app.companionMindStepFilter(1); // E or F wraps back to the first.
+        if (chat.mind_filter != companion_ui::MindFilter::all) return 8018;
+        const bool previous_pad_input = app.pad_input_;
+        app.pad_input_ = false;
+        if (!capture(L"companion-mind-keyboard.png")) return 8019;
+        app.pad_input_ = previous_pad_input;
         app.companionQuick(); // Y cycles the graph filter instead of sending a chat prompt.
         if (chat.mind_filter != companion_ui::MindFilter::feelings || !chat.mind) return 8007;
         app.companionMindFilter(companion_ui::MindFilter::all);
@@ -1467,6 +1499,9 @@ int LauncherUiTest::companionChat(HWND window) {
         if (!capture(L"companion-mind-memory.png")) return 7188;
         app.companionMindDeleteConfirm(true);
         if (!chat.mind_confirm || chat.mind_confirm_focus != companion_ui::confirm_cancel) return 7189;
+        const auto filter = chat.mind_filter;
+        app.companionMindStepFilter(-1);
+        if (chat.mind_filter != filter) return 8020;
         settle(4);
         if (!capture(L"companion-mind-delete.png")) return 7196;
         app.back();
@@ -1540,10 +1575,22 @@ int LauncherUiTest::companionChat(HWND window) {
             chat.menu_items[1].enabled || chat.menu_items[1].label != L"Kimono" || chat.menu_items[1].detail != L"od poziomu 10") return 7174;
         settle(5);
         if (!capture(L"companion-costume-menu.png")) return 7180;
-        app.companionMenu(false);
+        app.companionMove(1, 0);
+        app.ambient_time_ += 0.045f;
+        if (chat.menu_focus != 1 || !capture(L"companion-costume-glide.png")) return 8021;
+        for (int i = 0; i < 10; ++i) { app.ambient_time_ += 0.04f; app.paint(); }
+        if (!capture(L"companion-costume-focused.png")) return 8022;
+        const auto viewport = app.renderer_.viewport();
+        const companion_ui::Layout wardrobe{viewport.width, viewport.height};
+        const auto panel = wardrobe.menu(chat);
+        app.companionClick(panel.left + 12, panel.top + 10);
+        if (!chat.menu || chat.menu_focus != 1) return 8023;
+        app.companionClick(panel.left - 10, panel.top + 10);
+        if (chat.menu) return 8024;
         points = affinity::threshold(10); // Level 10: the kimono opens.
         if (!pickMenu(Kind::costumes) || !chat.menu_items[1].enabled) return 7175;
-        chat.menu_focus = 1; app.companionAccept();
+        const auto kimono = wardrobe.menuItem(chat, 1);
+        app.companionClick(kimono.left + 30, kimono.top + 30);
         app.companionView(view);
         if (chat.menu || app.settings_.companion_costumes["hana"] != "costume_10_kimono" || view.costume != 1) return 7176;
         settle(10);
@@ -1583,7 +1630,7 @@ int LauncherUiTest::companionChat(HWND window) {
         }
         app.companionMenu(true);
         const auto found = std::find_if(chat.menu_items.begin(), chat.menu_items.end(), [](const auto& item) { return item.kind == Kind::reset_affinity; });
-        if (found == chat.menu_items.end() || chat.menu_items.back().kind != Kind::clear) return 7164;
+        if (found == chat.menu_items.end() || chat.menu_items.end() - found != 2 || chat.menu_items.back().kind != Kind::clear) return 7164;
         const int reset_row = static_cast<int>(found - chat.menu_items.begin());
         chat.menu_focus = reset_row; app.companionAccept();
         if (!chat.confirm || chat.menu || chat.confirm_focus != companion_ui::confirm_cancel) return 7165;

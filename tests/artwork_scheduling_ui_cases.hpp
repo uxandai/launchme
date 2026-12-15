@@ -1,3 +1,5 @@
+#include "../src/library/gacha.hpp"
+
 // Actual disk worker with network workers disabled: queued slow/missing downloads must not
 // stop cached Overview landscapes, backdrop and saved square-cover crop from reaching the UI.
 int LauncherUiTest::artworkScheduling(HWND window) {
@@ -150,5 +152,37 @@ int LauncherUiTest::artworkScheduling(HWND window) {
     const auto* wiiu = app.art_.peek(gameKey(wiiu_tile));
     if (*gog->cover != gog_logo || *gog->hero != gog_hero || gog->hero_tone != HeroTone::dimmed) return 3914;
     if (*wiiu->cover != wiiu_logo || *wiiu->hero != wiiu_hero || wiiu->hero_tone != HeroTone::dimmed) return 3915;
+
+    // Gacha with no installed games. A verified Steam hero can stand in for the catalog
+    // title, but its own cached hero takes priority. Both must work with the disk worker alone.
+    app.settings_.enabled_pc_sources.insert("gacha");
+    Game title;
+    title.kind = GameKind::store; title.source = GameSource::gacha; title.installed = false;
+    title.source_id = "zzz"; title.name = L"Zenless Zone Zero";
+    app.gacha_catalog_ = {title};
+    Game tile;
+    tile.kind = GameKind::pc_platform; tile.source = GameSource::gacha;
+    tile.platform = tile.name = sourceName(tile.source);
+    const auto load = [&](const std::vector<uint8_t>& expected) {
+        app.invalidateArtwork(tile, Kind::hero);
+        if (!app.requestArt(tile, Kind::hero)) return false;
+        for (const auto deadline = GetTickCount64() + 4000; GetTickCount64() < deadline; Sleep(5)) {
+            MSG message{};
+            while (PeekMessageW(&message, window, cover_message, cover_message, PM_REMOVE)) {
+                auto result = std::unique_ptr<CoverMessage>(reinterpret_cast<CoverMessage*>(message.lParam));
+                if (result->key == gameKey(tile) && result->kind == Kind::hero)
+                    return result->bytes == expected && result->hero_tone == HeroTone::dimmed;
+                app.onCover(std::move(result));
+            }
+        }
+        return false;
+    };
+    const auto steam_art = pngFixture(150, 96, 54), catalog_art = pngFixture(190, 96, 54);
+    const auto* release = gacha::find(title.source_id);
+    if (!release || !release->steam_app_id) return 3918;
+    put(Game{release->steam_app_id, title.name}, ArtworkKind::hero, steam_art);
+    if (!load(steam_art)) return 3916;
+    put(title, ArtworkKind::hero, catalog_art);
+    if (!load(catalog_art)) return 3917;
     return 0;
 }

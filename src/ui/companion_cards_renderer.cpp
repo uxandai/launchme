@@ -25,11 +25,10 @@ void Renderer::drawCompanionCardGlow(D2D1_RECT_F rect, companion::Look look, flo
         {0, D2D1::ColorF(tint.r, tint.g, tint.b, 0.42f * alpha)},
         {0.48f, D2D1::ColorF(tint.r, tint.g, tint.b, 0.18f * alpha)},
         {1, D2D1::ColorF(tint.r, tint.g, tint.b, 0)}};
-    ComPtr<ID2D1GradientStopCollection> collection;
     ComPtr<ID2D1RadialGradientBrush> glow;
-    if (SUCCEEDED(target_->CreateGradientStopCollection(stops, 3, collection.GetAddressOf())) &&
+    if (auto* collection = gradientStops(stops, 3); collection &&
         SUCCEEDED(target_->CreateRadialGradientBrush(D2D1::RadialGradientBrushProperties(
-            D2D1::Point2F(rect.left + w * 0.5f, rect.top + h * 0.48f), {}, w * 0.62f, h * 0.58f), collection.Get(), glow.GetAddressOf())))
+            D2D1::Point2F(rect.left + w * 0.5f, rect.top + h * 0.48f), {}, w * 0.62f, h * 0.58f), collection, glow.GetAddressOf())))
         target_->FillRoundedRectangle(D2D1::RoundedRect(rect, 12, 12), glow.Get());
 }
 
@@ -46,7 +45,9 @@ void Renderer::drawCompanionCardFocus(D2D1_RECT_F rect, int surface, float alpha
     auto& frame = companion_card_focus_[static_cast<size_t>(surface)];
     auto& previous = companion_card_frame_[static_cast<size_t>(surface)];
     const float dt = elapsed_ - previous;
-    if (previous < 0 || dt < 0 || dt > 0.2f || screen_changed_)
+    const bool resized = std::abs((frame.right.value - frame.left.value) - (rect.right - rect.left)) > 1 ||
+                         std::abs((frame.bottom.value - frame.top.value) - (rect.bottom - rect.top)) > 1;
+    if (previous < 0 || dt < 0 || dt > 0.2f || screen_changed_ || ((surface == 2 || surface == wardrobe_surface) && resized))
         frame.snap(rect.left, rect.top, rect.right, rect.bottom);
     else frame.step(rect.left, rect.top, rect.right, rect.bottom, std::min(dt, 0.05f), spring::glide);
     previous = elapsed_;
@@ -73,20 +74,34 @@ void Renderer::drawCompanionCardFocus(D2D1_RECT_F rect, int surface, float alpha
     } else drawCoverOutline(shape.Get(), uiAccent(), alpha, true);
 }
 
+void Renderer::drawCompanionDialog(D2D1_RECT_F panel, const std::wstring& title, float alpha) {
+    constexpr float padding = companion_ui::dialog_padding;
+    const float radius = desktop_style_ ? 14.0f : 22.0f;
+    const auto shape = D2D1::RoundedRect(panel, radius, radius);
+    const auto glass = glassPanel(shape); // Frost the scene before dimming the surrounding area.
+    brush(gray(0, 0.6f * alpha));
+    target_->FillRectangle(D2D1::RectF(0, 0, viewport_.width, viewport_.height), solid_.Get());
+    tvModalShadow(panel, radius, alpha);
+    glassFill(glass, D2D1::ColorF(0.035f, 0.038f, 0.044f, 0.94f), alpha);
+    if (panel_borders_) {
+        brush(gray(1, 0.16f * alpha));
+        target_->DrawRoundedRectangle(shape, solid_.Get(), 1);
+    }
+    textLine(title, panel.left + padding, panel.top + companion_ui::dialog_header * 0.5f,
+             panel.right - panel.left - 2 * padding, category_font_.Get(), gray(0.97f, alpha));
+}
+
 void Renderer::drawCompanionPicker() {
     const auto* view = context_->companion;
-    if (!view || !view->picker) return;
+    if (!view || !view->picker) {
+        companion_card_frame_[2] = -1; // A fresh picker can open in a different viewport.
+        return;
+    }
     const auto& picker = *view->picker;
     using L = companion_ui::PickerLayout;
     const L layout{viewport_.width, viewport_.height};
     const auto panel = box(layout.panel(picker));
-    const auto shape = D2D1::RoundedRect(panel, desktop_style_ ? 14.0f : 22.0f, desktop_style_ ? 14.0f : 22.0f);
-    const auto glass = glassPanel(shape);
-    brush(gray(0, 0.6f)); target_->FillRectangle(D2D1::RectF(0, 0, viewport_.width, viewport_.height), solid_.Get());
-    glassFill(glass, D2D1::ColorF(0.035f, 0.038f, 0.05f, 0.97f));
-    brush(gray(1, 0.16f)); target_->DrawRoundedRectangle(shape, solid_.Get(), 1);
-    textLine(tr(L"Wybierz towarzyszkę"), panel.left + L::padding, panel.top + 37, panel.right - panel.left - 2 * L::padding,
-             settings_heading_font_.Get(), gray(0.97f));
+    drawCompanionDialog(panel, tr(L"Wybierz towarzyszkę"));
     const int first = layout.first(picker), count = static_cast<int>(picker.choices.size());
     for (int i = first; i < std::min(first + L::page_size, count); ++i) {
         const auto look = picker.choices[static_cast<size_t>(i)];
@@ -111,18 +126,19 @@ void Renderer::drawCompanionPicker() {
         const int costume = index >= 0 && index < static_cast<int>(view->preview_costumes.size()) ? view->preview_costumes[static_cast<size_t>(index)] : 0;
         drawCompanionFigure(look, pose, (r.left + r.right) * 0.5f, thumb.bottom + 10, 176, 1, costume);
         target_->PopAxisAlignedClip();
-        textLine(companion::name(look), r.left + 12, r.bottom - 39, r.right - r.left - 24, settings_body_font_.Get(), color, DWRITE_TEXT_ALIGNMENT_CENTER);
+        textLine(companion::name(look), r.left + 12, r.bottom - 39, r.right - r.left - 24, menu_font_.Get(), color, DWRITE_TEXT_ALIGNMENT_CENTER);
         textLine(chosen ? tr(L"Wybrana") : companion::personaName(character->persona), r.left + 12, r.bottom - 17, r.right - r.left - 24,
-                 friend_status_font_.Get(), chosen ? color : gray(0.6f), DWRITE_TEXT_ALIGNMENT_CENTER);
+                 settings_body_font_.Get(), chosen ? color : gray(0.6f), DWRITE_TEXT_ALIGNMENT_CENTER);
+        glassHighlight(card_shape.Get(), 0.72f);
         if (!focused) {
-            brush(gray(1, hovered ? 0.25f : 0.08f));
+            brush(gray(1, hovered ? 0.25f : 0.06f));
             target_->DrawGeometry(card_shape.Get(), solid_.Get(), 1);
         }
     }
     if (!picker.cancel_focus && count) drawCompanionCardFocus(box(layout.tile(picker, picker.focus)), 2);
     const auto cancel = box(layout.button(picker, L::cancel));
     const auto ink = drawButton(cancel, picker.cancel_focus ? 1.0f : 0.0f, 1, false, picker.hover == L::cancel);
-    textLine(tr(L"Anuluj"), cancel.left, (cancel.top + cancel.bottom) * 0.5f, cancel.right - cancel.left, settings_body_font_.Get(), ink, DWRITE_TEXT_ALIGNMENT_CENTER);
+    textLine(tr(L"Anuluj"), cancel.left, (cancel.top + cancel.bottom) * 0.5f, cancel.right - cancel.left, toast_font_.Get(), ink, DWRITE_TEXT_ALIGNMENT_CENTER);
     if (count > L::page_size) {
         for (const int button : {L::previous, L::next}) {
             const auto r = box(layout.button(picker, button));
@@ -258,7 +274,7 @@ void Renderer::drawCompanionPreviews(const settings_ui::Layout& layout, const se
             drawCompanionAffinity(tile.left + 16, tile.top + 28, 1, true, level, -1);
         // Her name and, under it, her fixed character (Tsundere, Kuudere…).
         textGroup(character.soon ? std::wstring(tr(L"Wkrótce")) : character.name, companion::personaName(character.persona), tile.left + 20, tile.bottom - 38,
-                  tile.right - tile.left - 40, category_font_.Get(), character.soon ? gray(0.6f) : gray(0.97f), settings_body_font_.Get(), gray(0.78f), 1);
+                  tile.right - tile.left - 40, category_font_.Get(), character.soon ? gray(0.6f) : gray(0.97f), prompt_body_font_.Get(), gray(0.82f), 1);
     }
     target_->PopAxisAlignedClip();
     if (count) {

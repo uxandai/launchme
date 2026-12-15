@@ -499,7 +499,7 @@
     bool companionPhotoSetting(const settings_ui::Row& row); // Settings rows of hers; true when handled.
     void companionView(CompanionView& view) const;
     void companionMindFilter(companion_ui::MindFilter filter);
-    void companionMindNextFilter();
+    void companionMindStepFilter(int direction);
     void companionBackup();
     void onCompanionBackup(std::unique_ptr<CompanionBackupMessage> message);
     std::optional<companion::chats::Conversation> companionChatSnapshot() const;

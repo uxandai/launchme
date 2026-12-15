@@ -105,6 +105,33 @@ int LauncherUiTest::studioTiles(HWND window) {
         settle();
         const auto file = L"studio-tiles-home-" + text_encoding::wide(id) + L".png";
         if (!capture(file.c_str())) return 9904;
+        if (std::string_view(id) == "emulation") {
+            // Console logos keep their colours, but selecting a different one must not replace the wallpaper.
+            const auto draw = [&] {
+                const uint32_t pixels[]{0xff173857, 0xff794437, 0xff112838, 0xff332042};
+                app.renderer_.setWallpaperFrame(reinterpret_cast<const uint8_t*>(pixels), 2, 2);
+                app.paint();
+            };
+            wchar_t folder[4096]{};
+            const auto length = GetEnvironmentVariableW(L"LAUNCHME_UI_CAPTURE_DIR", folder, 4096);
+            for (size_t index : {0u, 2u}) {
+                app.focusCard(index);
+                settle();
+                if (length && length < 4096) {
+                    const auto path = std::filesystem::path(folder) / (L"studio-tiles-wallpaper-" + std::to_wstring(index) + L".png");
+                    if (!app.renderer_.captureForTest(path, draw)) return 9917;
+                } else {
+                    app.paint(); // Create the render target before uploading the frame.
+                    draw();
+                }
+                if (!app.renderer_.wallpaperVisible()) return 9916;
+            }
+            app.renderer_.clearWallpaperVideo();
+            app.renderer_.setHero(app.selected_, pngFixture(138, 32, 18), HeroTone::dimmed, true);
+            app.detail_ = 0; app.paint();
+            app.detail_ = 1; app.paint();
+            if (!capture(L"studio-tiles-console-backdrop.png")) return 9918;
+        }
     }
     // The boards.
     for (const auto* id : {"publishers", "emulation"}) {

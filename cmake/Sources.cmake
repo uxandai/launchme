@@ -173,6 +173,7 @@ set(LAUNCHME_APP_SOURCES
     src/ui/companion_chat_renderer.cpp
     src/ui/companion_cards_renderer.cpp
     src/ui/companion_mind_renderer.cpp
+    src/ui/companion_sphere_renderer.cpp
     src/ui/companion_feed_renderer.cpp
     src/ui/companion_marks.cpp
     src/net/glance.cpp

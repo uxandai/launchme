@@ -194,7 +194,7 @@ void Launcher::inputHints(ViewContext& context) const {
         if (chat.viewer) { add(HintButton::back, tr(L"Zamknij")); return; } // Her enlarged photo.
         if (chat.confirm || (chat.mind && chat.mind_confirm)) { add(HintButton::accept, tr(L"Wybierz")); add(HintButton::back, tr(L"Anuluj")); return; }
         if (chat.mind) { // Umysł i pamięć: X / Delete removes the selected memory, LB/RB turn the sphere.
-            hints.push_back({HintButton::menu, tr(L"Filtr grafu"), L"F"});
+            hints.push_back({HintButton::menu, tr(L"Filtr grafu"), L"Q E"});
             const auto nodes = companionMindNodes();
             const int selected = std::clamp(chat.mind_selected, 0, std::max(0, static_cast<int>(nodes.size()) - 1));
             // A hidden thought: A / Enter shows it or masks it again.

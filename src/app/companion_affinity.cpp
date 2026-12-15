@@ -478,6 +478,7 @@ void Launcher::companionCostumeMenu() {
     if (chat.menu_items.empty()) chat.menu_items.push_back({Kind::wear, tr(L"Podstawowy"), true, 0, L"\u2713"});
     const auto current = std::find_if(chat.menu_items.begin(), chat.menu_items.end(), [&](const auto& item) { return item.value == worn; });
     chat.menu_focus = current == chat.menu_items.end() ? 0 : static_cast<int>(current - chat.menu_items.begin());
+    chat.hover = companion_ui::no_hit;
     chat.menu = true;
     chat.focus = companion_ui::focus_more;
     audio_.context();

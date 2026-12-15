@@ -237,6 +237,11 @@ int LauncherUiTest::versionMerge(HWND window) {
         if (app.cards_[i].game.source == GameSource::gacha) app.focusCard(i);
     app.scanning_ = app.startup_hold_ = false;
     app.snapCardsForTransition(); app.screen_transition_ = 1; app.arrived_ = 5;
+    const auto& gacha_tile = app.cards_[app.selected_].game;
+    if (gacha_tile.source != GameSource::gacha || app.backdropGames(gacha_tile).size() != std::size(gacha::titles)) return 10987;
+    app.renderer_.setHero(app.selected_, pngFixture(138, 32, 18), HeroTone::dimmed, true);
+    app.detail_ = 0; app.paint();
+    app.detail_ = 1; app.paint();
     if (!capture(L"gacha-tv-icon.png")) return 10983;
     app.openCategoryMenu(); app.category_menu_progress_ = 1;
     if (!capture(L"mist-category-menu.png")) return 10984;

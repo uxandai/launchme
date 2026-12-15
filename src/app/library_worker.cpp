@@ -12,6 +12,7 @@
 #include "../artwork/retry_policy.hpp"
 #include "../artwork/failure_cache.hpp"
 #include "../library/visibility.hpp"
+#include "../library/gacha.hpp"
 #include "../library/owned_games.hpp"
 #include "../library/steam_owned.hpp"
 #include "../net/http.hpp"
@@ -21,6 +22,22 @@
 
 #include <algorithm>
 #include <thread>
+
+namespace {
+// A catalog game's verified Steam release can lend the tile a background even before
+// background identification runs. This lookup never changes the game's store or launch action.
+std::vector<uint8_t> gachaBackdrop(const std::vector<Game>& candidates, const std::filesystem::path& cache,
+                                   const std::filesystem::path* steam) {
+    for (const auto& game : candidates) {
+        const auto* title = gacha::find(game.source_id);
+        if (!title || !title->steam_app_id) continue;
+        const Game release{title->steam_app_id, title->name};
+        if (steam) return artworkForGame(release, ArtworkKind::hero, cache, *steam);
+        if (auto bytes = cachedArtwork(release, ArtworkKind::hero, cache); !bytes.empty()) return bytes;
+    }
+    return {};
+}
+}
 
 void Launcher::startLibraryWorker() {
     // Aurelia supplements Steam: the Steam client's own library (every account's installations,
@@ -361,6 +378,10 @@ void Launcher::startArtworkWorkers(bool network) {
                                 break;
                             }
                         }
+                        if (result->bytes.empty() && job.game.source == GameSource::gacha) {
+                            result->bytes = gachaBackdrop(job.backdrop_games, cache, nullptr);
+                            if (!result->bytes.empty()) result->hero_tone = HeroTone::dimmed;
+                        }
                         // Emulated games: ES-DE's scraped fanart is on disk too (copied to the cache once read).
                         for (size_t i = 0, tried = 0; result->bytes.empty() && i < job.backdrop_games.size() && tried < 4; ++i) {
                             const auto& candidate = job.backdrop_games[i];
@@ -470,8 +491,12 @@ void Launcher::startArtworkWorkers(bool network) {
                                 result->bytes = backdrop(candidate);
                                 if (!result->bytes.empty()) break;
                             }
-                    for (size_t i = 0; result->bytes.empty() && i < std::min<size_t>(job.backdrop_games.size(), 4); ++i)
+                    const bool gacha_tile = game.source == GameSource::gacha;
+                    const size_t attempts = std::min<size_t>(job.backdrop_games.size(), gacha_tile ? 3 : 4);
+                    for (size_t i = 0; result->bytes.empty() && i < attempts; ++i)
                         result->bytes = backdrop(job.backdrop_games[i]);
+                    if (result->bytes.empty() && gacha_tile)
+                        result->bytes = gachaBackdrop(job.backdrop_games, cache, &steam);
                     if (!result->bytes.empty()) result->hero_tone = HeroTone::dimmed;
                     else {
                         bool logo = game.kind == GameKind::pc_platform;

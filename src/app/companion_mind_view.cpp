@@ -554,8 +554,10 @@ void Launcher::companionMindFilter(companion_ui::MindFilter filter) {
     audio_.context(); InvalidateRect(hwnd_, nullptr, FALSE);
 }
 
-void Launcher::companionMindNextFilter() {
-    companionMindFilter(static_cast<companion_ui::MindFilter>((static_cast<int>(companion_.chat.mind_filter) + 1) % companion_ui::mind_filter_count));
+void Launcher::companionMindStepFilter(int direction) {
+    constexpr int count = companion_ui::mind_filter_count;
+    const int current = static_cast<int>(companion_.chat.mind_filter);
+    companionMindFilter(static_cast<companion_ui::MindFilter>((current + direction + count) % count));
 }
 
 CompanionView::MindTelemetry Launcher::companionMindTelemetry() const {

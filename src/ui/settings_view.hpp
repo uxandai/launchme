@@ -676,7 +676,7 @@ struct Layout {
     }
     static constexpr float badge_space = 148; // What a badge takes from the row's text.
     static constexpr float heading_cap_top = 90, described_top = 186, plain_top = 156, rail_top = plain_top;
-    static constexpr float footer_logo = 36; // System's logo at the bottom, level with Back (Renderer::drawLaunchmeLogo).
+    static constexpr float footer_logo = 36; // System's logo on the hints line.
     // Extra space above a row that starts a section; its heading is centred section_label above the row.
     static constexpr float section_gap = 78, section_label = 34;
     // Without the rows: the Interfejs layout preview is its first row (settings_rows.cpp).
@@ -718,7 +718,8 @@ struct Layout {
     float railRight() const { return std::clamp(width * 0.235f, 300.0f, 374.0f); }
     float contentLeft() const { return railRight() + 56; }
     float contentRight() const { return width - 64; }
-    float listBottom() const { return height - 138; }
+    // The hints start 53 units above the bottom. Keep a small gap below the last visible row.
+    float listBottom() const { return height - 72; }
     Rect rail(int index) const { return {56, rail_top + index * 74, railRight() - 22, rail_top + 64 + index * 74}; }
     // Settings' categories down the rail: 74 apart, closer (and their pills lower) when they would
     // reach Back (Linux has a ninth, Zgodność, on the 900-high canvas).
@@ -733,7 +734,7 @@ struct Layout {
     // Back: a glass dot level with the heading (the rail's pill glides up onto it); backBar is the line at the bottom the file browser's buttons use.
     Rect backButton() const { return {56, 86, 92, 122}; }
     Rect backBar() const { return {56, height - 110, railRight() - 22, height - 62}; }
-    Rect saveStatus() const { return {contentRight() - 340, height - 100, contentRight(), height - 58}; }
+    Rect saveStatus() const { return {contentLeft(), height - 55, contentLeft() + 340, height - 13}; }
     Rect row(int index, float scroll) const {
         const float y = listTop() + rowOffset(index) - scroll;
         return {contentLeft(), y, contentRight(), y + rowHeight(index)};

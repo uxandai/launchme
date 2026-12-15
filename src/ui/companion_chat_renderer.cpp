@@ -2,6 +2,7 @@
 // log of messages with links, photos and the roulette, the input with chips, the menu, the photo
 // viewer, the wardrobe, and the reset and question dialogs.
 #include "renderer.hpp"
+#include "desktop_view.hpp"
 #include "renderer_internal.hpp"
 #include "../net/companion_links.hpp"
 #include "../platform/text_encoding.hpp"
@@ -15,17 +16,35 @@ namespace {
 using palette::gray;
 using render_detail::box;
 using render_detail::smoothFade;
+
+wchar_t menuIcon(companion_ui::MenuItem::Kind kind, bool ended) {
+    using Kind = companion_ui::MenuItem::Kind;
+    namespace glyph = desktop_ui::glyph;
+    switch (kind) {
+    case Kind::invite: return glyph::people;
+    case Kind::farewell: return glyph::back;
+    case Kind::mind: return 0xE950; // Phosphor CPU
+    case Kind::costumes: case Kind::wear: return 0xE771; // Paint brush
+    case Kind::change: return glyph::swap;
+    case Kind::history: return glyph::history;
+    case Kind::archive: return 0xE8F2; // Chat circle
+    case Kind::backup: return glyph::copy;
+    case Kind::diagnostics: return 0xE9D2; // Chart line
+    case Kind::reset_affinity: return glyph::refresh;
+    case Kind::relationship: case Kind::relation_pick: return glyph::profile;
+    case Kind::photo: return glyph::picture;
+    case Kind::video: return glyph::play;
+    case Kind::clear: return ended ? glyph::add : glyph::stop;
+    }
+    return glyph::more;
+}
 }
 
 void Renderer::drawCompanionWardrobe(const companion_ui::Layout& layout, const companion_ui::Chat& chat) {
     const auto* view = context_->companion;
     if (!view) return;
     using W = companion_ui::Layout;
-    const auto panel = box(layout.menu(chat));
-    glassFill(glassPanel(D2D1::RoundedRect(panel, 22, 22)), D2D1::ColorF(0.022f, 0.024f, 0.027f, 0.93f));
-    if (panel_borders_) { brush(gray(0.9f, 0.63f)); target_->DrawRoundedRectangle(D2D1::RoundedRect(panel, 22, 22), solid_.Get(), 1.4f); }
-    textLine(tr(L"Zmień strój"), panel.left + W::wardrobe_padding + 8, panel.top + W::wardrobe_padding + W::wardrobe_title * 0.45f,
-             panel.right - panel.left - 2 * W::wardrobe_padding, menu_font_.Get(), gray(0.96f));
+    drawCompanionDialog(box(layout.menu(chat)), tr(L"Zmień strój"));
     avatar::Pose still; // Her picture in each outfit: calm, smiling, unmoved.
     still.emotion = still.previous = companion::Emotion::smile;
     for (size_t i = 0; i < chat.menu_items.size(); ++i) {
@@ -33,28 +52,35 @@ void Renderer::drawCompanionWardrobe(const companion_ui::Layout& layout, const c
         const auto tile = box(layout.menuItem(chat, static_cast<int>(i)));
         const bool focused = chat.menu_focus == static_cast<int>(i), hovered = chat.hover == companion_ui::menuFocus(static_cast<int>(i));
         const bool worn = item.detail == L"\u2713";
-        const auto shape = D2D1::RoundedRect(tile, 18, 18);
-        brush(gray(1, focused ? 0.16f : hovered ? 0.11f : 0.06f)); target_->FillRoundedRectangle(shape, solid_.Get());
+        const auto shape = companionCardShape(tile);
+        if (!shape) continue;
+        brush(gray(1, focused ? 0.12f : 0.045f));
+        target_->FillGeometry(shape.Get(), solid_.Get());
+        target_->PushLayer(D2D1::LayerParameters(D2D1::InfiniteRect(), shape.Get()), nullptr);
+        drawCompanionCardGlow(tile, view->look, item.enabled ? 0.8f : 0.2f);
         // Her picture in it, clipped to the tile's upper part; a locked one is only a faint hint.
         const auto thumb = D2D1::RectF(tile.left, tile.top, tile.right, tile.top + W::wardrobe_thumb);
         target_->PushAxisAlignedClip(D2D1::RectF(thumb.left + 1, thumb.top + 1, thumb.right - 1, thumb.bottom), D2D1_ANTIALIAS_MODE_PER_PRIMITIVE);
         const float height = W::wardrobe_thumb * 1.12f;
         drawCompanionFigure(view->look, still, (thumb.left + thumb.right) * 0.5f, thumb.bottom + height * 0.06f, height, item.enabled ? 1.0f : 0.3f, item.value);
         target_->PopAxisAlignedClip();
+        target_->PopLayer();
         brush(gray(1, 0.1f)); target_->DrawLine(D2D1::Point2F(tile.left + 12, thumb.bottom), D2D1::Point2F(tile.right - 12, thumb.bottom), solid_.Get(), 1);
         // Its name, and below it "od poziomu 10" (locked) or "Założony" (worn).
         const float caption_top = thumb.bottom + 6;
-        textLine(item.label, tile.left + 12, caption_top + 15, tile.right - tile.left - 24, settings_body_font_.Get(),
+        textLine(item.label, tile.left + 12, caption_top + 15, tile.right - tile.left - 24, toast_font_.Get(),
                  item.enabled ? gray(0.97f) : gray(0.55f, 0.85f), DWRITE_TEXT_ALIGNMENT_CENTER);
         const std::wstring detail = worn ? std::wstring(tr(L"Założony")) : item.detail;
         if (!detail.empty())
-            textLine(detail, tile.left + 12, caption_top + 37, tile.right - tile.left - 24, friend_status_font_.Get(),
+            textLine(detail, tile.left + 12, caption_top + 37, tile.right - tile.left - 24, settings_body_font_.Get(),
                      item.enabled ? uiAccent(0.95f) : gray(0.55f, 0.85f), DWRITE_TEXT_ALIGNMENT_CENTER);
-        // The worn one keeps an accent rim; focus is a bright white one.
-        if (worn) { brush(uiAccent(0.75f)); target_->DrawRoundedRectangle(shape, solid_.Get(), 1.6f); }
-        if (focused) { brush(gray(1, 0.92f)); target_->DrawRoundedRectangle(D2D1::RoundedRect(D2D1::RectF(tile.left - 2, tile.top - 2, tile.right + 2, tile.bottom + 2), 20, 20), solid_.Get(), 2.4f); }
-        else if (hovered) { brush(gray(1, 0.4f)); target_->DrawRoundedRectangle(shape, solid_.Get(), 1.2f); }
+        glassHighlight(shape.Get(), 0.72f);
+        if (!focused) {
+            brush(worn ? uiAccent(0.6f) : gray(1, hovered ? 0.25f : 0.06f));
+            target_->DrawGeometry(shape.Get(), solid_.Get(), 1);
+        }
     }
+    drawCompanionCardFocus(box(layout.menuItem(chat, chat.menu_focus)), wardrobe_surface);
 }
 
 void Renderer::drawCompanion() {
@@ -67,9 +93,20 @@ void Renderer::drawCompanion() {
     if (!view || !view->chat) return;
     beginScreenForeground();
     const auto& chat = *view->chat;
+    if (!chat.menu || !companion_ui::Layout::wardrobe(chat)) companion_card_frame_[wardrobe_surface] = -1;
     if (chat.feed) { companion_links_.clear(); companion_videos_.clear(); companion_photo_rect_ = {}; drawCompanionFeed(); return; }
     companion_feed_images_.clear();
-    const companion_ui::Layout layout{viewport_.width, viewport_.height};
+    const companion_ui::Layout layout{viewport_.width, viewport_.height, context_->window_strip ? context_->window_dpi / viewport_.scale : 0};
+    // Crossfade just the foreground. Once the sphere is up, skip the figures, log and link layout entirely.
+    const float mind = smoothFade(std::clamp(chat.mind_motion, 0.0f, 1.0f));
+    if (mind >= 0.999f) {
+        companion_photo_rect_ = {};
+        drawCompanionMind(layout, chat, 1);
+        return;
+    }
+    if (mind > 0.003f)
+        target_->PushLayer(D2D1::LayerParameters(D2D1::InfiniteRect(), nullptr, D2D1_ANTIALIAS_MODE_PER_PRIMITIVE,
+                                                  D2D1::IdentityMatrix(), 1.0f - mind), nullptr);
     const float enter = smoothFade(chat.age / 0.45f);
     // Each companion's colour: her light behind her, her name, her bubbles' rim.
     const auto tint = [](companion::Look look, float alpha) { const auto t = companion_ui::tint(look); return D2D1::ColorF(t.r, t.g, t.b, alpha); };
@@ -119,9 +156,7 @@ void Renderer::drawCompanion() {
     drawButtonFocus(box(back), back_focus);
     const auto ink = buttonInk(back_focus);
     const float cy = (back.top + back.bottom) * 0.5f;
-    line(back.left + 22, cy, back.left + 34, cy, ink, 2);
-    line(back.left + 22, cy, back.left + 28, cy - 6, ink, 2);
-    line(back.left + 22, cy, back.left + 28, cy + 6, ink, 2);
+    desktopGlyph(desktop_ui::glyph::back, (back.left + back.right) * 0.5f, cy, 26, ink);
     float name_x = back.right + 26;
     textLine(view->name, name_x, cy, 360, settings_heading_font_.Get(), light(view->look, 1));
     if (view->guest && duo > 0.003f) {
@@ -136,7 +171,7 @@ void Renderer::drawCompanion() {
     const auto more = layout.more();
     const auto personas = view->guest && duo > 0.5f ? view->persona + L" & " + view->guest_persona : view->persona;
     textLine(view->status.empty() ? personas : personas + L" · " + view->status, layout.left(), cy, (chat.archive ? more.right : layout.feed().left - 18) - layout.left(),
-             friend_status_font_.Get(), view->chat->offline && !chat.archive ? palette::danger(0.9f) : palette::muted(), DWRITE_TEXT_ALIGNMENT_TRAILING);
+             prompt_body_font_.Get(), view->chat->offline && !chat.archive ? palette::danger(0.9f) : palette::muted(), DWRITE_TEXT_ALIGNMENT_TRAILING);
     if (!chat.archive) { // A history page has no menu.
         const auto phone = layout.feed();
         const float focus = chat.focus == companion_ui::focus_feed ? 1.0f : 0.0f;
@@ -150,14 +185,11 @@ void Renderer::drawCompanion() {
         const float more_focus = chat.focus == companion_ui::focus_more || chat.menu ? 1.0f : 0.0f;
         drawButtonGlass(box(more), 1, false, chat.hover == companion_ui::focus_more);
         drawButtonFocus(box(more), more_focus);
-        for (int i = -1; i <= 1; ++i) {
-            brush(buttonInk(more_focus));
-            target_->FillEllipse(D2D1::Ellipse(D2D1::Point2F((more.left + more.right) * 0.5f + i * 8.0f, cy), 2.6f, 2.6f), solid_.Get());
-        }
+        desktopGlyph(desktop_ui::glyph::more, (more.left + more.right) * 0.5f, cy, 30, buttonInk(more_focus));
     }
     // The conversation, newest at the bottom; her last line is typed out as she speaks. Each
     // companion's run of messages is signed with her name in her colour.
-    auto* font = settings_body_font_.Get();
+    auto* font = details_body_font_.Get();
     const float top = layout.logTop(), bottom = layout.logBottom(chat);
     const float column = layout.right() - layout.left();
     const float max_width = std::min(720.0f, column * 0.78f);
@@ -165,15 +197,15 @@ void Renderer::drawCompanion() {
     target_->PushAxisAlignedClip(D2D1::RectF(layout.left() - 30, top, layout.right() + 4, bottom), D2D1_ANTIALIAS_MODE_PER_PRIMITIVE);
     float y = bottom + scroll;
     float content = 0;
-    constexpr float name_height = 24;
+    constexpr float name_height = 27;
     const auto signature = [&](companion::Look speaker, float left) {
         y -= name_height; content += name_height;
         if (y + name_height >= top - 4 && y <= bottom + 4)
-            textLine(companion::name(speaker), left + 6, y + name_height * 0.5f - 2, 300, friend_section_font_.Get(), tint(speaker, 0.95f));
+            textLine(companion::name(speaker), left + 10, y + name_height * 0.5f - 3, 300, friend_section_font_.Get(), tint(speaker, 1));
     };
     const auto bubble = [&](const std::wstring& value, bool user, bool typing, bool error, companion::Look speaker, bool named,
                             const std::vector<companion::GameMention>& mentions) {
-        const float padding_x = 18, padding_y = 12;
+        const float padding_x = 20, padding_y = 13;
         const auto text = companionText(value, mentions, max_width - 2 * padding_x, 40);
         const float text_width = typing ? 54 : text.width;
         const float text_height = typing ? typeMetrics(font).line : text.height;
@@ -182,16 +214,28 @@ void Renderer::drawCompanion() {
         const float left = user ? layout.right() - w : layout.left();
         const auto rect = D2D1::RectF(left, y, left + w, y + h);
         if (rect.bottom >= top - 4 && rect.top <= bottom + 4) {
-            const auto shape = D2D1::RoundedRect(rect, 18, 18);
-            if (user) brush(gray(0.96f, 0.95f));
-            else if (error) brush(D2D1::ColorF(0.32f, 0.12f, 0.14f, 0.78f));
-            else brush(D2D1::ColorF(0.13f, 0.14f, 0.18f, 0.82f));
+            const auto shape = D2D1::RoundedRect(rect, 21, 21);
+            // Give each speaker a hint of their colour without a separate backdrop capture per message.
+            const auto accent = error ? palette::danger(1) : tint(speaker, 1);
+            const auto base = user ? gray(0.94f, 0.94f) : error ? D2D1::ColorF(0.29f, 0.09f, 0.12f, 0.9f)
+                : D2D1::ColorF(0.082f + accent.r * 0.07f, 0.086f + accent.g * 0.07f, 0.108f + accent.b * 0.07f, 0.9f);
+            brush(base);
             target_->FillRoundedRectangle(shape, solid_.Get());
-            if (!user) { brush(tint(speaker, 0.34f)); target_->DrawRoundedRectangle(shape, solid_.Get(), 1.2f); }
+            const float glass = desktop_style_ && !desktop_glass_ ? 0 : glass_level_;
+            if (glass > 0.01f) {
+                const D2D1_GRADIENT_STOP stops[] = {{0, gray(1, user ? 0.32f : 0.075f)}, {1, gray(1, 0)}};
+                ComPtr<ID2D1LinearGradientBrush> sheen;
+                if (auto* collection = gradientStops(stops, 2); collection && SUCCEEDED(target_->CreateLinearGradientBrush(
+                    D2D1::LinearGradientBrushProperties(D2D1::Point2F(left, y), D2D1::Point2F(left, y + std::min(h, 80.0f))),
+                    D2D1::BrushProperties(glass), collection, sheen.GetAddressOf())))
+                    target_->FillRoundedRectangle(shape, sheen.Get());
+            }
+            brush(user ? gray(1, 0.45f) : D2D1::ColorF(accent.r, accent.g, accent.b, error ? 0.55f : 0.28f));
+            target_->DrawRoundedRectangle(shape, solid_.Get(), 1);
             if (typing) {
                 for (int i = 0; i < 3; ++i) {
                     const float lift = std::max(0.0f, std::sin(elapsed_ * 7 - i * 0.9f)) * 4;
-                    brush(gray(0.85f));
+                    brush(light(speaker, 0.96f));
                     target_->FillEllipse(D2D1::Ellipse(D2D1::Point2F(rect.left + padding_x + 9 + i * 18.0f, (rect.top + rect.bottom) * 0.5f - lift), 4.2f, 4.2f), solid_.Get());
                 }
             } else drawCompanionText(text, value, mentions, rect.left + padding_x, rect.top + padding_y, user ? gray(0.08f) : gray(0.96f),
@@ -289,7 +333,7 @@ void Renderer::drawCompanion() {
         const auto chip = box(chips[i]);
         const float focus = chat.focus == static_cast<int>(i) ? 1.0f : 0.0f;
         const auto label_ink = drawButton(chip, focus, enter, false, chat.hover == static_cast<int>(i));
-        textLine(chat.chips[i].label, chip.left + 18, (chip.top + chip.bottom) * 0.5f, chip.right - chip.left - 36, settings_body_font_.Get(), label_ink,
+        textLine(chat.chips[i].label, chip.left + 18, (chip.top + chip.bottom) * 0.5f, chip.right - chip.left - 36, prompt_body_font_.Get(), label_ink,
                  DWRITE_TEXT_ALIGNMENT_CENTER);
     }
     const auto field = box(layout.input(chat));
@@ -318,7 +362,7 @@ void Renderer::drawCompanion() {
     const auto send = box(layout.send(chat));
     const bool can_send = chat.ended ? view->can_restart : !chat.input.empty() && !chat.waiting;
     const auto send_ink = drawButton(send, chat.focus == companion_ui::focus_send ? 1.0f : 0.0f, 1, false, chat.hover == companion_ui::focus_send, can_send);
-    textLine(chat.ended ? tr(L"Nowa rozmowa") : tr(L"Wyślij"), send.left, (send.top + send.bottom) * 0.5f, send.right - send.left, settings_body_font_.Get(), send_ink,
+    textLine(chat.ended ? tr(L"Nowa rozmowa") : tr(L"Wyślij"), send.left, (send.top + send.bottom) * 0.5f, send.right - send.left, menu_font_.Get(), send_ink,
              DWRITE_TEXT_ALIGNMENT_CENTER);
     }
     // Diagnostics ("…" → Pokaż diagnostykę): where the last answer's time went, in the free space
@@ -337,24 +381,41 @@ void Renderer::drawCompanion() {
             line_y += row + (heading ? 8 : 0);
         }
     }
-    // "…": call another companion in or say goodbye to her, and clear the chat.
     if (chat.menu && companion_ui::Layout::wardrobe(chat)) drawCompanionWardrobe(layout, chat);
     else if (chat.menu && !chat.menu_items.empty()) {
+        using Kind = companion_ui::MenuItem::Kind;
         const auto panel = box(layout.menu(chat));
-        glassFill(glassPanel(D2D1::RoundedRect(panel, 22, 22)), D2D1::ColorF(0.022f, 0.024f, 0.027f, 0.93f));
-        if (panel_borders_) { brush(gray(0.9f, 0.63f)); target_->DrawRoundedRectangle(D2D1::RoundedRect(panel, 22, 22), solid_.Get(), 1.4f); }
-        for (size_t i = 0; i < chat.menu_items.size(); ++i) {
-            const auto& item = chat.menu_items[i];
-            const auto row = box(layout.menuRow(static_cast<int>(i)));
-            const bool focused = chat.menu_focus == static_cast<int>(i), hovered = chat.hover == companion_ui::menuFocus(static_cast<int>(i));
-            if (focused || hovered) { brush(gray(0.86f, focused ? 0.16f : 0.08f)); target_->FillRoundedRectangle(pill(row), solid_.Get()); }
-            const bool clear = item.kind == companion_ui::MenuItem::Kind::clear && !chat.ended; // Ending is red; a new one is not.
-            const auto label_ink = !item.enabled ? gray(0.5f, 0.75f) : clear ? palette::danger(1) : gray(0.96f);
-            const float detail_w = item.detail.empty() ? 0.0f : textAdvance(item.detail, friend_status_font_.Get()) + 12;
-            textLine(item.label, row.left + 22, (row.top + row.bottom) * 0.5f, row.right - row.left - 44 - detail_w, menu_font_.Get(), label_ink);
-            if (!item.detail.empty()) // "od poziomu 10" for a locked costume, ✓ for the one she wears.
-                textLine(item.detail, row.left + 22, (row.top + row.bottom) * 0.5f, row.right - row.left - 44, friend_status_font_.Get(),
-                         item.enabled ? uiAccent(0.95f) : gray(0.55f, 0.85f), DWRITE_TEXT_ALIGNMENT_TRAILING);
+        const float radius = desktop_style_ ? 14.0f : 24.0f;
+        const auto shape = D2D1::RoundedRect(panel, radius, radius);
+        tvModalShadow(panel, radius, 1);
+        glassFill(glassPanel(shape, 24), D2D1::ColorF(0.065f, 0.07f, 0.085f, 0.97f));
+        if (panel_borders_) { brush(gray(1, 0.16f)); target_->DrawRoundedRectangle(shape, solid_.Get(), 1); }
+        for (int i = 0; i < static_cast<int>(chat.menu_items.size()); ++i) {
+            const auto& item = chat.menu_items[static_cast<size_t>(i)];
+            const auto row = box(layout.menuItem(chat, i));
+            const float mid = (row.top + row.bottom) * 0.5f;
+            if (layout.menuDivider(chat, i)) {
+                const float divider = row.top - layout.menu_gap * 0.5f - 2;
+                line(row.left + 18, divider, row.right - 18, divider, gray(1, 0.13f), 1);
+            }
+            const bool focused = chat.menu_focus == i, hovered = chat.hover == companion_ui::menuFocus(i);
+            const bool danger = (item.kind == Kind::clear && !chat.ended) || item.kind == Kind::reset_affinity;
+            auto tone = item.enabled ? (danger ? palette::danger(1) : gray(0.96f)) : gray(0.55f);
+            if (focused && danger && item.enabled) {
+                brush(palette::dangerStrong(1));
+                target_->FillRoundedRectangle(desktop_style_ ? D2D1::RoundedRect(row, 8, 8) : pill(row), solid_.Get());
+                tone = gray(1);
+            } else if (focused && item.enabled) tone = drawButton(row, 1, 1, false);
+            else if (hovered || focused) drawButtonGlass(row, 1, false, hovered, item.enabled);
+            desktopGlyph(menuIcon(item.kind, chat.ended), row.left + 30, mid, 25, tone);
+            const bool submenu = item.kind == Kind::costumes || item.kind == Kind::change || item.kind == Kind::history || item.kind == Kind::relationship;
+            const float detail = item.detail.empty() ? (submenu ? 24.0f : 0.0f) : textAdvance(item.detail, settings_body_font_.Get()) + 12;
+            const float left = row.left + 56, room = row.right - 20 - left;
+            auto* label = textAdvance(item.label, friend_name_font_.Get()) <= room - detail ? friend_name_font_.Get() : prompt_body_font_.Get();
+            textLine(item.label, left, mid, room - detail, label, tone);
+            tone.a *= 0.74f;
+            if (!item.detail.empty()) textLine(item.detail, left, mid, room, settings_body_font_.Get(), tone, DWRITE_TEXT_ALIGNMENT_TRAILING);
+            else if (submenu) desktopGlyph(desktop_ui::glyph::chevron_right, row.right - 26, mid, 17, tone);
         }
     }
     if (chat.confirm) drawCompanionResetDialog(layout, chat);
@@ -379,8 +440,10 @@ void Renderer::drawCompanion() {
         textLine(tr(L"Kliknij, aby zamknąć"), area.left, area.bottom + 34, area.right - area.left, friend_status_font_.Get(), gray(0.72f, shown),
                  DWRITE_TEXT_ALIGNMENT_CENTER);
     }
-    if (const float shown = smoothFade(std::clamp(chat.mind_motion, 0.0f, 1.0f)); shown > 0.003f)
-        drawCompanionMind(layout, chat, shown);
+    if (mind > 0.003f) {
+        target_->PopLayer();
+        drawCompanionMind(layout, chat, mind);
+    }
 }
 
 void Renderer::drawCompanionResetDialog(const companion_ui::Layout& layout, const companion_ui::Chat& chat) {
@@ -394,15 +457,9 @@ void Renderer::drawCompanionQuestion(settings_ui::Rect area, const std::wstring&
                                      const std::wstring& action, int focus, int hover, float alpha) {
     using companion_ui::confirm_reset, companion_ui::confirm_cancel, companion_ui::confirmFocus;
     const auto dialog = box(area);
-    const float radius = desktop_style_ ? 14.0f : 22.0f;
-    const auto shape = D2D1::RoundedRect(dialog, radius, radius);
-    const auto glass = glassPanel(shape); // The scene before the dim, frosted in the panel.
-    brush(gray(0, 0.6f * alpha)); target_->FillRectangle(D2D1::RectF(0, 0, viewport_.width, viewport_.height), solid_.Get());
-    glassFill(glass, D2D1::ColorF(0.04f, 0.042f, 0.05f, 0.96f), alpha);
-    brush(gray(1, (panel_borders_ ? 0.3f : 0.14f) * alpha)); target_->DrawRoundedRectangle(shape, solid_.Get(), 1.2f);
+    drawCompanionDialog(dialog, title, alpha);
     constexpr float padding = companion_ui::Layout::confirm_padding;
     const float width = dialog.right - dialog.left - 2 * padding;
-    textLine(title, dialog.left + padding, dialog.top + padding + 16, width, category_font_.Get(), gray(0.97f, alpha));
     paragraph(body, dialog.left + padding, dialog.top + padding + 46, width, settings_body_font_.Get(), gray(0.68f, alpha), 2);
     // The action: a red pill (brighter, with a white rim, when focused); Anuluj: an ordinary button.
     const auto act = box(companion_ui::Layout::dialogButton(area, confirm_reset));
@@ -410,10 +467,10 @@ void Renderer::drawCompanionQuestion(settings_ui::Rect area, const std::wstring&
     const bool act_focus = focus == confirm_reset, act_hover = hover == confirmFocus(confirm_reset);
     brush(palette::dangerStrong((act_focus ? 1.0f : act_hover ? 0.88f : 0.72f) * alpha)); target_->FillRoundedRectangle(act_shape, solid_.Get());
     if (act_focus) { brush(gray(1, 0.95f * alpha)); target_->DrawRoundedRectangle(act_shape, solid_.Get(), 2.4f); }
-    textLine(action, act.left, (act.top + act.bottom) * 0.5f, act.right - act.left, settings_body_font_.Get(), gray(1, alpha), DWRITE_TEXT_ALIGNMENT_CENTER);
+    textLine(action, act.left, (act.top + act.bottom) * 0.5f, act.right - act.left, toast_font_.Get(), gray(1, alpha), DWRITE_TEXT_ALIGNMENT_CENTER);
     const auto cancel = box(companion_ui::Layout::dialogButton(area, confirm_cancel));
     const auto ink = drawButton(cancel, focus == confirm_cancel ? 1.0f : 0.0f, alpha, false, hover == confirmFocus(confirm_cancel));
-    textLine(tr(L"Anuluj"), cancel.left, (cancel.top + cancel.bottom) * 0.5f, cancel.right - cancel.left, settings_body_font_.Get(), ink, DWRITE_TEXT_ALIGNMENT_CENTER);
+    textLine(tr(L"Anuluj"), cancel.left, (cancel.top + cancel.bottom) * 0.5f, cancel.right - cancel.left, toast_font_.Get(), ink, DWRITE_TEXT_ALIGNMENT_CENTER);
 }
 
 float Renderer::drawCompanionRoulette(const companion_ui::Roulette& roulette, float left, float bottom, float width, float alpha) {
