@@ -853,7 +853,7 @@ public:
             const bool desktop_views = capture(L"settings-library-views-desktop.png"); app.desktop_mode_ = false;
             if (!desktop_views) return 7103;
             app.settingsActivate(); // The picker,
-            app.settings_state_.choice = library_view::drawerRow(library_view::View::list);
+            app.settings_state_.choice = library_view::defaultViewChoice(library_view::View::list);
             app.settingsActivate(); // Lista.
             if (app.settings_.default_view_collection != static_cast<int>(library_view::View::list) || app.settings_state_.editing) return 7104;
             // A collection without its own view opens in Lista, one with its own keeps it; Zresetuj: Lista for all, consoles keep theirs.

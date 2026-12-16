@@ -346,6 +346,8 @@ void Launcher::fillGlassyContext(ViewContext& context) {
         const auto& cid = categories_[category_].id;
         if (cid.starts_with("glassy-pc-") || cid.starts_with("glassy-emu-"))
             g.category_logo = categories_[category_].title;
+        else if (!settings_.tile_logos.empty() && settings_.tile_logos.contains(tileScope("collection:" + cid)))
+            g.category_logo = text_encoding::wide("collection:" + cid);
     }
     g.category_count = cards_.size();
     g.has_prev_category = category_ > 0;

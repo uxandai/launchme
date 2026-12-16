@@ -271,6 +271,7 @@ struct ViewContext {
     std::wstring search_query;
     std::vector<std::wstring> recent_searches; // Shown under the empty search field.
     int recent_search_focus = -1;
+    bool clear_history_confirm = false;
     std::wstring library_title;
     const std::vector<settings_ui::Row>* settings_rows = nullptr;
     std::vector<float> settings_toggles; // Per row, 0..1 animated switch position.
@@ -338,7 +339,7 @@ struct ViewContext {
     std::wstring library_note; // Under the tabs: what the screen is (the board of studio logos).
     // Siatka's "Kolekcje jako kafle" (collection_band): the tiles (name, games, three covers), the focused and
     // pointed ones, the row's sideways slide, the line under them ("Wszystkie gry: 513", the order).
-    struct BandTile { std::wstring name, count; std::array<ImageBytes, 4> covers; size_t games = 0; };
+    struct BandTile { std::wstring name, count; std::array<ImageBytes, 4> covers; size_t games = 0; std::wstring logo; };
     bool band = false;
     std::vector<BandTile> band_tiles;
     // Guide over a game, Przełącz grę: the running and suspended games rising from its button (the game in
@@ -444,6 +445,10 @@ struct ViewContext {
     int flix_rail_focus = -1, flix_rail_hover = -1, flix_rail_active = -1;
     std::optional<float> flix_rail_glide; // The white disc's place, a fractional icon (springs to flix_rail_focus).
     float flix_rail_alpha = 1;
+    const std::vector<desktop_ui::MenuItem>* tile_menu = nullptr;
+    std::wstring tile_title, collection_logo;
+    std::unordered_map<size_t, std::wstring> collection_logos;
+    bool moving_tile = false;
     context_menu::Rows menu_rows{};  // The menu's rows as Launcher::menuRows builds them (every flag, the studio's too).
     std::wstring aurelia_cloud;
     // Szczegóły: the cloud icon after "…" (Aurelia-managed games), its state and its action's index.

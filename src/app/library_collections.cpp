@@ -22,12 +22,12 @@ bool Launcher::libraryBandFocused() const {
     return band_focus_ >= 0 && libraryBandShown() && library_controls_.focus < 0 && !library_controls_.open();
 }
 
-// The user's collections in their order (those kept off the library's tabs and SRM's left out), each
+// The user's collections in their order (those kept off the grid and SRM's left out), each
 // with its games and the first four of them for the tile's covers.
 std::vector<Launcher::BandTile> Launcher::libraryBandTiles() const {
     std::vector<BandTile> tiles;
     for (const auto& collection : settings_collections_) {
-        if ((srmCollectionsHidden() && srmCollection(collection)) || !homeRowTab(collection.id)) continue;
+        if ((srmCollectionsHidden() && srmCollection(collection)) || settings_.hidden_band.contains(collectionKey(account_, collection))) continue;
         const auto* category = findCategory(collection.id);
         if (!category) continue;
         BandTile tile{collection.id, collection.name, 0, {}};
@@ -57,6 +57,7 @@ float bandSlide(int focus, int count, float width, const library_view::Options& 
 
 // Up from the first row (or Down from the top bar): the tile last focused.
 void Launcher::libraryBandFocus(int index) {
+    band_hover_ = -1;
     const int count = static_cast<int>(libraryBandTiles().size());
     if (!count) { if (!cards_.empty()) focusCard(selected_); return; }
     library_controls_.focus = library_controls_.action = -1;
@@ -68,6 +69,7 @@ void Launcher::libraryBandFocus(int index) {
 }
 
 void Launcher::libraryBandMove(int amount) {
+    band_hover_ = -1;
     const int count = static_cast<int>(libraryBandTiles().size());
     const int next = std::clamp(band_focus_ + amount, 0, std::max(0, count - 1));
     if (next == band_focus_) { navigationBoundary(); return; }
@@ -109,7 +111,7 @@ bool Launcher::libraryBandReturn() {
 namespace {
 // The grid's art (Opcje widoku: Okładki, Plakaty, Kapsuły): the tiles' covers take its shape.
 CoverMessage::Kind bandKind(const library_view::Options& options) {
-    return options.grid_landscape ? CoverMessage::Kind::landscape : options.grid_posters ? CoverMessage::Kind::poster : CoverMessage::Kind::cover;
+    return library_view::gridLandscape(options) ? CoverMessage::Kind::landscape : library_view::gridPosters(options) ? CoverMessage::Kind::poster : CoverMessage::Kind::cover;
 }
 }
 
@@ -134,6 +136,7 @@ void Launcher::libraryBandContext(ViewContext& context) {
     const auto kind = bandKind(library_controls_.options);
     for (const auto& tile : tiles) {
         ViewContext::BandTile view{tile.name, gamesLabel(tile.count), {}, tile.count};
+        if (!settings_.tile_logos.empty()) view.logo = text_encoding::wide("collection:" + tile.id);
         for (size_t i = 0; i < tile.games.size(); ++i) {
             if (!tile.games[i]) continue;
             const auto* found = art_.find(gameKey(*tile.games[i]));
@@ -156,4 +159,25 @@ void Launcher::libraryBandContext(ViewContext& context) {
     context.band_summary = tab + L": " + std::to_wstring(cards_.size());
     context.band_order = std::wstring(tr(L"Sortuj")) + L": " + library_view::label(options.order);
     if (const int filters = library_view::activeFilters(options) + static_cast<int>(library_rules_.size())) context.band_order += L"  ·  " + std::wstring(tr(L"Filtry")) + L": " + std::to_wstring(filters);
+
+    // Borrow a game from the highlighted collection without replacing the selected game's art.
+    const int band = context.band_hover >= 0 ? context.band_hover : context.band_focus;
+    if (band < 0) return;
+    const auto& tile = tiles[static_cast<size_t>(band)];
+    const auto key = "collection:" + tile.id;
+    if (settings_.tile_backgrounds.contains(tileScope(key))) {
+        loadTileArtwork(key, false);
+        return;
+    }
+    const auto* row = findCategory(tile.id);
+    const auto* game = row ? collectionBackdrop(*row) : nullptr;
+    if (!game) game = tile.games.front(); // Only non-empty collections have a tile.
+    const auto id = gameKey(*game);
+    const auto* art = art_.find(id);
+    const auto identity = "band:" + id;
+    if (identity != tile_backdrop_) {
+        tile_backdrop_ = identity;
+        if (!art || !art->hero) requestArt(*game, CoverMessage::Kind::hero);
+    }
+    renderer_.setTileBackdrop(!art ? ImageBytes{} : art->hero ? art->hero : art->landscape ? art->landscape : art->cover);
 }

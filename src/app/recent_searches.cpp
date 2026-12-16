@@ -51,13 +51,14 @@ bool Launcher::recentSearchesShown() const {
 
 bool Launcher::recentSearchFocused() const {
     return recentSearchesShown() && !grid_back_focus_ && recent_search_focus_ >= 0 &&
-           recent_search_focus_ < static_cast<int>(recent_searches_.size());
+           recent_search_focus_ <= static_cast<int>(recent_searches_.size());
 }
 
 // Up from the first row: Back; Down from Back (or the field): the first row.
 bool Launcher::recentSearchMove(int amount) {
     if (!recentSearchesShown()) return false;
-    const int count = static_cast<int>(recent_searches_.size());
+    clear_history_confirm_ = false;
+    const int count = static_cast<int>(recent_searches_.size()) + 1;
     if (grid_back_focus_) {
         if (amount > 0) { grid_back_focus_ = false; recent_search_focus_ = 0; audio_.navigate(); }
         else navigationBoundary();
@@ -73,6 +74,13 @@ bool Launcher::recentSearchMove(int amount) {
 
 void Launcher::useRecentSearch() {
     if (!recentSearchFocused()) return;
+    if (static_cast<size_t>(recent_search_focus_) == recent_searches_.size()) {
+        if (clear_history_confirm_) forgetSearch(true);
+        else { clear_history_confirm_ = true; InvalidateRect(hwnd_, nullptr, FALSE); }
+        audio_.context();
+        return;
+    }
+    clear_history_confirm_ = false;
     search_query_ = recent_searches_[static_cast<size_t>(recent_search_focus_)];
     search_after_ = 0;
     recent_search_focus_ = -1;
@@ -83,6 +91,7 @@ void Launcher::useRecentSearch() {
 
 void Launcher::askForgetSearch() {
     if (!recentSearchFocused()) return;
+    if (static_cast<size_t>(recent_search_focus_) == recent_searches_.size()) { useRecentSearch(); return; }
     forget_search_ = static_cast<size_t>(recent_search_focus_);
     prompt_kind_ = PromptKind::forget_search;
     exit_prompt_ = 2; // Anuluj: the safe default.
@@ -91,6 +100,7 @@ void Launcher::askForgetSearch() {
 }
 
 void Launcher::forgetSearch(bool all) {
+    clear_history_confirm_ = false;
     if (all) recent_searches_.clear();
     else if (forget_search_ < recent_searches_.size()) recent_searches_.erase(recent_searches_.begin() + static_cast<ptrdiff_t>(forget_search_));
     else return;

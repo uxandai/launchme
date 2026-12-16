@@ -582,7 +582,7 @@ void Launcher::requestVisibleArt() {
     if (screen_ == ScreenMode::shelves || screen_ == ScreenMode::platform_games || screen_ == ScreenMode::details || libraryPreview()) {
         requestArt(selected, CoverMessage::Kind::hero);
         if (!libraryListPlus() && !libraryBookshelf()) requestArt(selected, CoverMessage::Kind::logo); // Their titles are text.
-    } else if (libraryGridBackdrop()) {
+    } else if (libraryGridBackdrop() && !libraryBandFocused() && (band_hover_ < 0 || !libraryBandShown())) {
         // The grid: the focused game's background behind the covers (no logo; titles are on the tiles).
         {
             // Fast scrolling leaves no queue of backgrounds for games already passed.

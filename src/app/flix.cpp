@@ -108,8 +108,12 @@ void Launcher::flixFocusArt() {
 
 const Game* Launcher::flixBackdrop(size_t category) {
     if (category >= categories_.size()) return nullptr;
-    const auto& games = categories_[category].games;
-    auto& chosen = flix_backdrops_[categories_[category].id];
+    return collectionBackdrop(categories_[category]);
+}
+
+const Game* Launcher::collectionBackdrop(const Category& category) {
+    const auto& games = category.games;
+    auto& chosen = flix_backdrops_[category.id];
     const auto usable = [&](const Game& game) { return isGame(game) && !artBlocked(game, CoverMessage::Kind::hero); };
     // Kept for the session while the game stays in the category and its background loads.
     for (const auto& game : games) if (!chosen.empty() && gameKey(game) == chosen && usable(game)) return &game;

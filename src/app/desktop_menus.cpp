@@ -213,10 +213,11 @@ void Launcher::desktopOpenSectionMenu(int entry_index, float x, float y) {
         MenuItem games{Action::section_games, tr(L"Wybierz gry…"), {}, glyph::check};
         games.key = desktopFavorites().id;
         menu.items.push_back(std::move(games));
+    } else if (entry.kind == EntryKind::source || entry.kind == EntryKind::console) {
+        menu.items = tileOptions(entry.id, true);
     } else if (entry.kind == EntryKind::collection) {
         const auto* collection = desktopCollection(entry.collection);
         if (!collection) return;
-        const auto scope = collectionKey(account_, *collection);
         const auto add = [&](Action action, std::wstring label, wchar_t icon, std::wstring shortcut = {}) -> MenuItem& {
             MenuItem item{action, std::move(label), std::move(shortcut), icon};
             item.key = collection->id;
@@ -225,7 +226,7 @@ void Launcher::desktopOpenSectionMenu(int entry_index, float x, float y) {
         };
         add(Action::section_rename, tr(L"Zmień nazwę…"), glyph::edit, L"F2");
         add(Action::section_games, tr(L"Wybierz gry…"), glyph::check);
-        add(Action::section_tv, tr(L"Na ekranie głównym (TV)"), glyph::tv).checked = !settings_.hidden_collections.contains(scope);
+        for (auto& option : tileOptions(entry.id, true)) menu.items.push_back(std::move(option));
         MenuItem line; line.separator = true; menu.items.push_back(line);
         std::vector<std::string> shown;
         for (const auto& item : desktop_entries_) if (item.kind == EntryKind::collection) shown.push_back(item.collection);
@@ -414,6 +415,7 @@ void Launcher::desktopCloseMenu() {
 
 void Launcher::desktopMenuPick(const desktop_ui::MenuItem& item, bool /*from_sub*/) {
     if (!desktop_menu_) return;
+    if (item.action == Action::tile_option) { auto pick = item; desktopCloseMenu(); tileAction(pick); return; }
     if (item.action == Action::filter) { // The list filtered beneath the menu, which stays open on the same row.
         const int hover = desktop_menu_->hover;
         const bool keyboard = desktop_menu_->keyboard;

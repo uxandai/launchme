@@ -155,7 +155,9 @@ void Launcher::buildDesktopSidebar() {
         auto& entry = add(EntryKind::all, Group::library, "all", tr(L"Wszystkie gry"), all, glyph::library);
         if (installed_only && all_installed < all) { entry.count = all_installed; entry.total = all; }
     }
-    if (favoritesShown()) split(add(EntryKind::favorites, Group::library, "favorites", tr(L"Ulubione"), favorites.size(), glyph::star), favorites).droppable = true;
+    const bool hide_favorites = settings_.hidden_sidebar.contains(collectionKey(account_, desktopFavorites()));
+    if (hide_favorites && desktop_section_ == "favorites") desktop_section_ = "all";
+    if (favoritesShown() && !hide_favorites) split(add(EntryKind::favorites, Group::library, "favorites", tr(L"Ulubione"), favorites.size(), glyph::star), favorites).droppable = true;
     if (private_shelf_ && !private_category_.games.empty()) // Ctrl+H shows the hidden games; their menu: "Usuń z ukrytych".
         add(EntryKind::hidden, Group::library, "hidden", tr(L"Ukryte"), private_category_.games.size(), glyph::hide);
     {
@@ -194,7 +196,7 @@ void Launcher::buildDesktopSidebar() {
             ++per_source_installed[*src];
     }
     // DRM-free: the scanned games and those added by hand, one section.
-    for (const auto source : {GameSource::steam, GameSource::gog, GameSource::epic, GameSource::battlenet, GameSource::ea, GameSource::ubisoft,
+    for (const auto source : {GameSource::steam, GameSource::gog, GameSource::battlenet, GameSource::ea, GameSource::ubisoft, GameSource::epic,
                               GameSource::amazon, GameSource::itch, GameSource::xbox, GameSource::multimc, GameSource::gacha, GameSource::drmfree}) {
         if (source == GameSource::gacha && settings_.enabled_pc_sources.contains("gacha"))
             for (const auto& game : gacha_catalog_) if (gachaCatalogShown(game)) ++per_source[source];
@@ -249,6 +251,11 @@ void Launcher::buildDesktopSidebar() {
             split(add(EntryKind::studio, role == studios::Role::publisher ? Group::publishers : Group::developers, key, std::wstring(studio.studio->name),
                       games->size(), glyph::tag), *games);
         }
+    std::erase_if(entries, [&](const Entry& entry) {
+        return entry.kind == EntryKind::collection ? settings_.hidden_sidebar.contains(tileScope(entry.id)) :
+            (entry.kind == EntryKind::source || entry.kind == EntryKind::console) && settings_.hidden_sidebar.contains(entry.id);
+    });
+    if (settings_.hidden_sidebar.contains(tileScope(desktop_section_))) desktop_section_ = "all";
     // Platformy and Emulacja in the player's order (dragged in the sidebar); the rest after them as built.
     for (const auto group : {Group::platforms, Group::emulation}) {
         const auto first = std::find_if(entries.begin(), entries.end(), [&](const Entry& e) { return e.group == group; });

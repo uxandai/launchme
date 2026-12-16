@@ -212,7 +212,7 @@ void Renderer::drawViewDrawer() {
     target_->FillRoundedRectangle(pill(shifted(selector)), solid_.Get());
     if (selector_focus) drawButtonFocus(shifted(selector), progress);
     const auto selector_ink = buttonInk(selector_focus ? 1.0f : 0.0f, true, progress);
-    textLine(library_view::label(state.options.view), selector.left + x + 24, (selector.top + selector.bottom) * 0.5f,
+    textLine(library_view::label(library_view::family(state.options.view)), selector.left + x + 24, (selector.top + selector.bottom) * 0.5f,
              selector.right - selector.left - 76, category_font_.Get(), selector_ink);
     const float chevron_x = selector.right + x - 24, chevron_y = (selector.top + selector.bottom) * 0.5f;
     const float flip = 1 - 2 * unfold;
@@ -220,10 +220,6 @@ void Renderer::drawViewDrawer() {
     line(chevron_x, chevron_y + 3 * flip, chevron_x + 5, chevron_y - 2 * flip, selector_ink, 1.7f);
     const float options_alpha = progress * (1 - smoothFade(unfold * 4));
     if (options_alpha > 0.004f) {
-        using library_view::View;
-        if (!library_ui::views::optionCount(state.options.view))
-            textLine(tr(L"Brak opcji widoku"), library_ui::views::padding + x, (selector.bottom + close.top) * 0.5f,
-                width - 2 * library_ui::views::padding, settings_body_font_.Get(), palette::muted(options_alpha), DWRITE_TEXT_ALIGNMENT_CENTER);
         for (int i = 0; i < library_ui::views::optionCount(state.options.view); ++i) {
             auto r = library_ui::views::option(i);
             r.top += unfold * 12; r.bottom += unfold * 12;
@@ -236,50 +232,41 @@ void Renderer::drawViewDrawer() {
             }
             const wchar_t* label = L""; std::wstring value;
             bool toggle = false, checked = false;
-            switch (state.options.view) {
-            case View::grid:
-                if (i == 0) {
-                    label = tr(L"Okładki");
-                    value = state.options.grid_landscape ? tr(L"Poziome kafle") : state.options.grid_posters ? tr(L"Pionowe plakaty") : tr(L"Kwadratowe");
-                } else if (i == 1) {
-                    label = tr(L"Liczba kolumn");
-                    const int choice = library_view::gridColumnsChoice(state.options);
-                    value = choice ? std::to_wstring(library_view::gridColumnsMin(state.options) + choice - 1) : std::wstring(tr(L"Automatycznie"));
-                } else { label = tr(L"Kolekcje jako kafle"); toggle = true; checked = state.options.grid_collections; }
+            const auto option = library_ui::views::optionAt(state.options.view, i + 1);
+            const auto check = [&](const wchar_t* text, bool on) { label = text; toggle = true; checked = on; };
+            using Option = library_ui::views::Option;
+            switch (option) {
+            case Option::variant:
+                label = tr(L"Wariant");
+                value = library_view::label(library_view::variantAt(library_view::family(state.options.view), library_view::variantIndex(state.options)));
                 break;
-            case View::list:
-                label = i == 0 ? tr(L"Rok") : i == 1 ? tr(L"Czas gry") : tr(L"Ocena"); toggle = true;
-                checked = i == 0 ? state.options.list_year : i == 1 ? state.options.list_playtime : state.options.list_rating; break;
-            case View::cinematic:
-                if (i == 0) {
-                    label = tr(L"Przewijanie");
-                    value = state.options.cinematic_column ? tr(L"Jedna kolumna") : state.options.cinematic_horizontal ? tr(L"W bok") : tr(L"W dół");
-                } else {
-                    // Beside the year in the sideways and column synopses.
-                    label = i == 1 ? tr(L"Platforma") : i == 2 ? tr(L"Ostatnio grane") : tr(L"Czas gry"); toggle = true;
-                    checked = i == 1 ? state.options.cinematic_platform : i == 2 ? state.options.cinematic_played : state.options.cinematic_playtime;
-                }
+            case Option::grid_art:
+                label = tr(L"Okładki");
+                value = library_view::gridLandscape(state.options) ? tr(L"Poziome kafle") : library_view::gridPosters(state.options) ? tr(L"Pionowe plakaty") : tr(L"Kwadratowe");
                 break;
-            case View::overview: label = tr(L"Liczba kolumn"); value = std::to_wstring(state.options.overview_columns); break;
-            case View::coverflow:
-            case View::bookshelf:
-                if (i == 0) {
-                    const int variant = library_view::coverflowVariant(state.options);
-                    label = tr(L"Wariant"); value = variant == 0 ? tr(L"Półka") : variant == 2 ? tr(L"Piracka płyta") : L"Steelbook";
-                } else {
-                    label = i == 1 ? tr(L"Szare pudełka z boku") : tr(L"Platforma na grzbiecie"); toggle = true;
-                    checked = i == 1 ? state.options.bookshelf_gray : state.options.bookshelf_platform;
-                }
+            case Option::grid_columns: {
+                label = tr(L"Liczba kolumn");
+                const int choice = library_view::gridColumnsChoice(state.options);
+                value = choice ? std::to_wstring(library_view::gridColumnsMin(state.options) + choice - 1) : std::wstring(tr(L"Automatycznie"));
                 break;
-            case View::list_plus: label = tr(L"Efekt steelbooka"); toggle = true; checked = state.options.list_plus_steelbook; break;
-            case View::stage:
-                if (i == 0) { label = tr(L"Krótki opis"); toggle = true; checked = state.options.stage_summary; }
-                else {
-                    label = tr(L"Przyciemnij tło");
-                    value = context_->stage_dim ? std::to_wstring(context_->stage_dim) + L"%" : std::wstring(tr(L"Wyłączone"));
-                }
+            }
+            case Option::grid_collections: check(tr(L"Kolekcje jako kafle"), state.options.grid_collections); break;
+            case Option::list_year: check(tr(L"Rok"), state.options.list_year); break;
+            case Option::list_playtime: check(tr(L"Czas gry"), state.options.list_playtime); break;
+            case Option::list_rating: check(tr(L"Ocena"), state.options.list_rating); break;
+            // Beside the year in the sideways and column synopses.
+            case Option::cinematic_platform: check(tr(L"Platforma"), state.options.cinematic_platform); break;
+            case Option::cinematic_played: check(tr(L"Ostatnio grane"), state.options.cinematic_played); break;
+            case Option::cinematic_playtime: check(tr(L"Czas gry"), state.options.cinematic_playtime); break;
+            case Option::overview_columns: label = tr(L"Liczba kolumn"); value = std::to_wstring(state.options.overview_columns); break;
+            case Option::list_plus_steelbook: check(tr(L"Efekt steelbooka"), state.options.list_plus_steelbook); break;
+            case Option::bookshelf_gray: check(tr(L"Szare pudełka z boku"), state.options.bookshelf_gray); break;
+            case Option::bookshelf_platform: check(tr(L"Platforma na grzbiecie"), state.options.bookshelf_platform); break;
+            case Option::stage_summary: check(tr(L"Krótki opis"), state.options.stage_summary); break;
+            case Option::stage_dim:
+                label = tr(L"Przyciemnij tło");
+                value = context_->stage_dim ? std::to_wstring(context_->stage_dim) + L"%" : std::wstring(tr(L"Wyłączone"));
                 break;
-            default: break;
             }
             if (toggle) {
                 textLine(label, r.left + x + 24, (r.top + r.bottom) * 0.5f, r.right - r.left - 98, menu_font_.Get(), palette::text(options_alpha));
@@ -290,9 +277,9 @@ void Renderer::drawViewDrawer() {
                 target_->FillEllipse(D2D1::Ellipse({tx + (checked ? 25.0f : 11.0f), ty}, 7, 7), solid_.Get());
             } else {
                 textLine(label, r.left + x + 24, r.top + 22, r.right - r.left - 48, settings_body_font_.Get(), palette::muted(options_alpha));
-                if (state.options.view == View::overview) {
+                if (option == Option::overview_columns) {
                     textLine(value, r.right + x - 54, r.top + 22, 30, menu_font_.Get(), palette::text(options_alpha), DWRITE_TEXT_ALIGNMENT_TRAILING);
-                    const auto bar = library_ui::views::track();
+                    const auto bar = library_ui::views::track(i);
                     const float knob = bar.left + (bar.right - bar.left) * (state.options.overview_columns - 2) / 3;
                     line(bar.left + x, bar.top + 2, bar.right + x, bar.top + 2, gray(1, 0.16f * options_alpha), 4);
                     line(bar.left + x, bar.top + 2, knob + x, bar.top + 2, uiAccent(options_alpha), 4);
@@ -313,8 +300,8 @@ void Renderer::drawViewDrawer() {
         target_->FillRoundedRectangle(D2D1::RoundedRect(D2D1::RectF(x + library_ui::views::padding, highlight + 4,
             x + width - library_ui::views::padding, highlight + step - 4), 12, 12), solid_.Get());
     }
-    for (int i = 0; i < library_view::view_count; ++i) {
-        const auto row_view = library_view::drawerView(i); // Drawer order, not the saved numbers.
+    for (int i = 0; i < library_view::drawer_rows; ++i) {
+        const auto row_view = library_view::drawerView(i); // The family's first view, its icon.
         const float y = top + i * step;
         const auto ink = gray(0.75f + (close_focus ? 0 : 0.22f * std::max(0.0f, 1 - std::abs(choice - i))), dropdown_alpha);
         // Glyph: a 2x2 grid or three list rows.
@@ -328,22 +315,12 @@ void Renderer::drawViewDrawer() {
         } else if (row_view == library_view::View::cinematic) {
             target_->DrawRoundedRectangle(D2D1::RoundedRect(D2D1::RectF(gx - 13, gy - 9, gx + 13, gy + 7), 3, 3), solid_.Get(), 1.8f);
             line(gx - 7, gy + 12, gx + 7, gy + 12, ink, 1.8f);
-        } else if (row_view == library_view::View::list_plus) {
-            target_->DrawRoundedRectangle(D2D1::RoundedRect(D2D1::RectF(gx - 14, gy - 11, gx - 5, gy + 11), 2, 2), solid_.Get(), 1.6f);
-            for (int bar = -1; bar <= 1; ++bar) line(gx - 1, gy + bar * 7.0f, gx + 5, gy + bar * 7.0f, ink, 1.6f);
-            target_->DrawRoundedRectangle(D2D1::RoundedRect(D2D1::RectF(gx + 9, gy - 11, gx + 16, gy - 3), 1.5f, 1.5f), solid_.Get(), 1.4f);
-            line(gx + 9, gy + 4, gx + 16, gy + 4, ink, 1.4f);
         } else if (row_view == library_view::View::detailed) {
             target_->DrawRoundedRectangle(D2D1::RoundedRect(D2D1::RectF(gx - 13, gy - 11, gx + 13, gy + 11), 3, 3), solid_.Get(), 1.8f);
             line(gx - 4, gy - 11, gx - 4, gy + 11, ink, 1.8f);
             line(gx + 1, gy + 3, gx + 8, gy + 3, ink, 1.5f);
             line(gx + 1, gy + 7, gx + 8, gy + 7, ink, 1.5f);
-        } else if (row_view == library_view::View::stage) {
-            // Short title lines beside a wide picture with its button.
-            for (int bar = -1; bar <= 1; ++bar) line(gx - 15, gy + bar * 7.0f, gx - 7, gy + bar * 7.0f, ink, 1.6f);
-            target_->DrawRoundedRectangle(D2D1::RoundedRect(D2D1::RectF(gx - 3, gy - 11, gx + 16, gy + 11), 2.5f, 2.5f), solid_.Get(), 1.6f);
-            target_->FillRoundedRectangle(D2D1::RoundedRect(D2D1::RectF(gx + 0.5f, gy + 3, gx + 8.5f, gy + 7), 2, 2), solid_.Get());
-        } else if (row_view == library_view::View::coverflow || row_view == library_view::View::bookshelf) {
+        } else if (row_view == library_view::View::bookshelf) {
             // Cover Flow: one cover facing front between two turned in perspective, over a floor line.
             target_->DrawRoundedRectangle(D2D1::RoundedRect(D2D1::RectF(gx - 5, gy - 11, gx + 5, gy + 5), 1.5f, 1.5f), solid_.Get(), 1.6f);
             for (const float side : {-1.0f, 1.0f}) {
@@ -351,20 +328,13 @@ void Renderer::drawViewDrawer() {
                 for (int edge = 0; edge < 4; ++edge) line(quad[edge].x, quad[edge].y, quad[(edge + 1) % 4].x, quad[(edge + 1) % 4].y, ink, 1.4f);
             }
             line(gx - 4, gy + 9, gx + 4, gy + 9, gray(ink.r, ink.a * 0.45f), 1.4f);
-        } else if (row_view == library_view::View::overview) {
-            // A tall panel beside a grid of wide tiles.
-            target_->DrawRoundedRectangle(D2D1::RoundedRect(D2D1::RectF(gx - 14, gy - 12, gx - 5, gy + 12), 2, 2), solid_.Get(), 1.8f);
-            for (int tile = 0; tile < 4; ++tile) {
-                const float tx = gx - 1 + (tile % 2) * 8.0f, ty = gy - 11 + (tile / 2) * 12.0f;
-                target_->DrawRoundedRectangle(D2D1::RoundedRect(D2D1::RectF(tx, ty, tx + 6.5f, ty + 9), 1.5f, 1.5f), solid_.Get(), 1.5f);
-            }
         } else {
             for (int bar = -1; bar <= 1; ++bar) {
                 target_->FillRectangle(D2D1::RectF(gx - 11, gy + bar * 7.0f - 2, gx - 7, gy + bar * 7.0f + 2), solid_.Get());
                 line(gx - 3, gy + bar * 7.0f, gx + 11, gy + bar * 7.0f, ink, 2.0f);
             }
         }
-        textLine(library_view::label(row_view), x + library_ui::views::padding + 68, gy,
+        textLine(library_view::label(library_view::family(row_view)), x + library_ui::views::padding + 68, gy,
                  width - 2 * library_ui::views::padding - 92, category_font_.Get(), ink);
     }
     target_->PopAxisAlignedClip();
@@ -713,9 +683,9 @@ bool Renderer::drawCinematicFacts(float x, float center_y, float width, float al
 void Renderer::drawLibraryCinematic() {
     const float width = viewport_.width, height = viewport_.height;
     const float fade = smoothFade(detail_);
-    const bool column = context_->library_options.cinematic_column;
+    const bool column = library_view::cinematicColumn(context_->library_options);
     const float list_top = column ? cinematic_column::list_top :
-                           context_->library_options.cinematic_horizontal ? cinematic_row::top(width, height) : cinematic_layout::list_top;
+                           library_view::cinematicSideways(context_->library_options) ? cinematic_row::top(width, height) : cinematic_layout::list_top;
     if (column) {
         // One column of capsules on the right; the game's logo, facts, description and details on the left.
         const auto area = cinematic_column::summary(width, height);
@@ -746,7 +716,7 @@ void Renderer::drawLibraryCinematic() {
                 textLine(rows[i].second, area.left + label_width + 12, row_y, w - label_width - 12, settings_body_font_.Get(), palette::text(fade));
             }
         }
-    } else if (context_->library_options.cinematic_horizontal) {
+    } else if (library_view::cinematicSideways(context_->library_options)) {
         // A short, left-aligned game synopsis leaves the right side to the artwork, like a streaming-service spotlight.
         const auto area = cinematic_row::summary(width, height);
         const float w = area.right - area.left, lift = 8 * (1 - fade);
@@ -834,7 +804,8 @@ void Renderer::drawListPlusPoster() {
 
 void Renderer::drawLibraryAmbient(float opacity) {
     if (!cards_ || selected_ >= cards_->size()) return;
-    auto* candidate = selected_ < heroes_.size() ? heroes_[selected_].bitmap.Get() : nullptr;
+    auto* candidate = tile_backdrop_.bitmap.Get();
+    if (!candidate && selected_ < heroes_.size()) candidate = heroes_[selected_].bitmap.Get();
     if (!candidate && selected_ < posters_.size()) candidate = posters_[selected_].bitmap.Get();
     const float fade = stepCinematicFade(candidate);
     const CropFocus focus = selected_ < heroes_.size() && heroes_[selected_].bitmap.Get() == cinematic_hero_.Get() ? heroes_[selected_].focus : CropFocus{};

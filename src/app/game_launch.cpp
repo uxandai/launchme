@@ -27,6 +27,10 @@ void Launcher::enterDown(bool repeated) {
     if (downloadsOpen()) { downloadsAccept(); return; }
     if (searchBackFocused()) { back(); return; }
     if (recentSearchFocused()) { useRecentSearch(); return; }
+    if (!menu_open_ && !quick_open_ && !category_menu_open_ && acceptHoldsForMenu() && !focusedTileKey().empty()) {
+        if (!enter_held_) { enter_held_ = true; enter_started_ = std::chrono::steady_clock::now(); }
+        return;
+    }
     if (libraryAccept()) return;
     if (cropOpen()) { cropAccept(); return; }
     if (devicesOpen()) { deviceAccept(); return; }
@@ -80,6 +84,7 @@ bool Launcher::acceptHoldsForMenu() const {
         (libraryControls() && (library_controls_.focus >= 0 || library_controls_.open() || library_controls_.action >= 0)) ||
         searchBackFocused() || cards_.empty() || selected_ >= cards_.size()) return false;
     const auto& game = cards_[selected_].game;
+    if (!focusedTileKey().empty()) return true;
     return isGame(game) && game.kind != GameKind::platform && game.kind != GameKind::pc_platform && !uiTile(game);
 }
 

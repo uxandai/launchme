@@ -280,12 +280,16 @@ void Launcher::initializeArtworkBrowser() {
 void Launcher::refreshArtworkSet() {
     auto& state = artwork_state_;
     if (state.picker()) return;
+    if (!state.tile_key.empty()) {
+        state.custom[0] = (state.kind() == ArtworkKind::logo ? settings_.tile_logos : settings_.tile_backgrounds).contains(tileScope(state.tile_key));
+        return;
+    }
     const auto cache = coverCacheDirectory();
     for (size_t i = 0; i < artwork_ui::kinds.size(); ++i)
         state.custom[i] = selectedArtworkId(state.game, artwork_ui::kinds[i], cache) != 0 || cachedArtworkAvailable(state.game, artwork_ui::kinds[i], cache, false);
 }
 
-void Launcher::openArtworkBrowser(const Game& game, std::optional<ArtworkKind> initial) {
+void Launcher::openArtworkBrowser(const Game& game, std::optional<ArtworkKind> initial, std::string tile_key) {
     if (!isGame(game) || gameKey(game).empty() || pending_launch_) return;
     desktopLeaveLibrary(); rememberPlace();
     artwork_return_ = screen_;
@@ -305,7 +309,9 @@ void Launcher::openArtworkBrowser(const Game& game, std::optional<ArtworkKind> i
     artwork_state_.game = game;
     artwork_state_.source = artwork_state_.override_source = selectedArtworkSource(game, coverCacheDirectory());
     artwork_state_.query = game.name;
-    artwork_state_.category = artwork_ui::category(opened_from);
+    artwork_state_.tile_key = std::move(tile_key);
+    artwork_state_.tile_kind = opened_from;
+    artwork_state_.category = artwork_state_.tile_key.empty() ? artwork_ui::category(opened_from) : 0;
     artwork_state_.choices = artworkChoices(artwork_state_);
     artwork_state_.provider = artwork_state_.choices.front();
     refreshArtworkSet();
@@ -377,10 +383,10 @@ std::vector<ArtworkProvider> Launcher::artworkChoices(const artwork_ui::State& s
 // gallery's first picture at once, before the source answers. Not in the wallpaper pickers or on later pages.
 bool Launcher::artworkInUse(GridAsset& asset, std::vector<uint8_t>& bytes) {
     const auto& state = artwork_state_;
-    if (state.picker() || state.page != 0 || state.results_mode) return false;
+    if (state.picker() || state.page != 0 || state.results_mode || (!state.tile_key.empty() && !state.custom[0])) return false;
     const auto kind = state.kind();
     ImageBytes shown;
-    if (const auto* art = art_.find(gameKey(state.game))) {
+    if (const auto* art = art_.find(gameKey(state.game)); state.tile_key.empty() && art) {
         switch (kind) {
         case ArtworkKind::cover: shown = art->cover; break;
         case ArtworkKind::poster: shown = art->poster; break;
@@ -421,7 +427,11 @@ void Launcher::closeArtworkBrowser() {
         return;
     }
     rebuildCards(false);
-    if (screen_ == ScreenMode::details) requestDetails();
+    if (!artwork_state_.tile_key.empty() && libraryBandShown()) {
+        const auto tiles = libraryBandTiles();
+        for (size_t i = 0; i < tiles.size(); ++i)
+            if ("collection:" + tiles[i].id == artwork_state_.tile_key) { libraryBandFocus(static_cast<int>(i)); break; }
+    } else if (screen_ == ScreenMode::details) requestDetails();
     else if (!cards_.empty()) navigate(static_cast<int>(std::min(artwork_return_selected_, cards_.size() - 1)) - static_cast<int>(selected_), false);
     propsReturnIfPending();
 }
@@ -463,6 +473,7 @@ void Launcher::loadArtworkPage() {
         state.assets = page.assets; state.provider = page.provider; state.more = page.more; state.status = page.status;
         if (page.provider == ArtworkProvider::steamgriddb) state.source = page.source;
         state.applied_id = state.boot_video ? settings_.boot_video_id : state.wallpaper ? settings_.wallpaper_id : selectedArtworkId(state.game, state.kind(), coverCacheDirectory()); // A pick made since.
+        if (!state.tile_key.empty() && !state.custom[0]) state.applied_id = 0;
         renderer_.resetArtworkThumbnails(state.assets.size());
         for (size_t i = 0; i < state.assets.size(); ++i) {
             if (const auto bytes = page.thumbnails->pictures.find(state.assets[i].id); bytes != page.thumbnails->pictures.end()) {
@@ -709,6 +720,7 @@ void Launcher::onArtworkBrowser(std::unique_ptr<ArtworkBrowserMessage> message) 
             if (!state.page_focus) state.local_focus = true;
         }
         state.applied_id = state.boot_video ? settings_.boot_video_id : state.wallpaper ? settings_.wallpaper_id : message->applied_id;
+        if (!state.tile_key.empty() && !state.custom[0]) state.applied_id = 0;
         state.status = message->page.error;
         // The art in use stays first: the page's own picture moved there, else the one the screens show.
         GridAsset current;
@@ -770,6 +782,7 @@ void Launcher::onArtworkBrowser(std::unique_ptr<ArtworkBrowserMessage> message) 
             state.status = tr(L"Nie można zastosować grafiki.");
         if (state.status.empty()) {
             state.applied_id = message->asset_id;
+            if (!state.tile_key.empty()) setTileArtwork(state.tile_key, kind == ArtworkKind::logo, message->bytes);
             refreshArtworkSet();
             if (local) { state.status = tr(L"Zastosowano grafikę z dysku."); local_added = true; }
             const auto key = gameKey(state.game);
@@ -805,6 +818,12 @@ void Launcher::openLocalArtwork() {
     if (state.boot_video) { pickLocalBootVideo(); return; }
     if (state.wallpaper) { pickLocalWallpaper(); return; } // One kind of file: the picker at once.
     state.local_open = true; state.local_focus = true; state.gallery = state.search_focus = false;
+    if (!state.tile_key.empty()) {
+        state.local_kind = artwork_ui::category(state.kind());
+        pickLocalArtwork();
+        state.local_open = false;
+        return;
+    }
     state.local_kind = state.local_row = state.category; // The type in view is the likely one.
     audio_.context();
     InvalidateRect(hwnd_, nullptr, FALSE);
@@ -922,11 +941,12 @@ void Launcher::pickLocalArtwork() {
 
 void Launcher::applyLocalArtwork(const std::filesystem::path& picked) {
     auto& state = artwork_state_;
-    if (!artworkOpen() || !state.local_open || state.applying) return;
+    if (!artworkOpen() || (!state.local_open && state.tile_key.empty()) || state.applying) return;
     const int kind = std::clamp(state.local_kind, 0, static_cast<int>(artwork_ui::kinds.size()) - 1);
     state.local_open = false;
     // The chosen type's gallery behind it; the file is read and applied on a worker.
-    if (state.category != kind || state.results_mode) { state.category = kind; state.page = 0; state.source = state.override_source; loadArtworkPage(); }
+    const int rail = state.tile_key.empty() ? kind : 0;
+    if (state.category != rail || state.results_mode) { state.category = rail; state.page = 0; state.source = state.override_source; loadArtworkPage(); }
     // The file becomes one of the game's "Lokalne" pictures: that source is offered from now on.
     if (!state.hasLocal()) state.choices.push_back(ArtworkProvider::local);
     state.applying = true;

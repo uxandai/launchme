@@ -10,6 +10,7 @@
 #include <algorithm>
 
 void Launcher::navigate(int amount, bool edge_menu) {
+    if (moving_tile_) { moveTile(amount); return; }
     if (libraryDialogOpen()) { libraryDialogKey(amount < 0 ? VK_LEFT : VK_RIGHT, false); return; }
     if (edge_menu && amount) { nav_direction_ = amount < 0 ? -1 : 1; nav_direction_at_ = GetTickCount64(); } // Grid rows: changeCategory.
     if (identifyOpen()) return;
@@ -215,7 +216,7 @@ void Launcher::openSearch() {
     screen_ = ScreenMode::search;
     grid_back_focus_ = false;
     search_query_.clear(); search_after_ = 0;
-    loadRecentSearches(); recent_search_focus_ = -1;
+    loadRecentSearches(); recent_search_focus_ = -1; clear_history_confirm_ = false;
     search_results_.clear(); search_shown_query_.clear();
     search_dirty_ = false;
     grid_scroll_ = 0;
@@ -294,6 +295,11 @@ void Launcher::back(bool escape) {
     if (quick_open_) { closeQuick(); return; }
     if (category_menu_open_) { closeCategoryMenu(); return; }
     if (menu_open_) { dismissMenu(); return; }
+    if (recentSearchesShown() && clear_history_confirm_) {
+        clear_history_confirm_ = false;
+        InvalidateRect(hwnd_, nullptr, FALSE);
+        return;
+    }
     if (screen_ == ScreenMode::settings) {
         pointerUp();
         mouseLeave();
@@ -315,11 +321,29 @@ void Launcher::back(bool escape) {
         // opened from outside Settings (a game's Proton / Wine…) → where it was opened.
         if (settings_state_.subpage() && !settings_state_.editing) {
             if (settings_page_exits_ && settings_state_.pages.size() == 1) {
+                const auto* page = settings_state_.top();
+                const bool tile = page && (page->page == settings_ui::Page::tile_places || page->page == settings_ui::Page::tile_members);
+                const auto key = tile ? page->key : std::string{};
+                const int band = tile ? page->value - 1 : -1;
                 settings_page_exits_ = false;
                 settings_state_.closeAll();
                 settings_state_.options = false;
                 saveSettings();
+                if (band >= 0) {
+                    screen_ = ScreenMode::library;
+                    rebuildCards(true);
+                    const auto tiles = libraryBandTiles();
+                    const auto found = std::find_if(tiles.begin(), tiles.end(), [&](const BandTile& t) { return "collection:" + t.id == key; });
+                    libraryBandFocus(found == tiles.end() ? band : static_cast<int>(found - tiles.begin()));
+                    return;
+                }
                 showCategory(category_);
+                // Visibility changes rebuild the shelves. Restore the opener by identity if it is still visible.
+                if (tile && !desktopActive()) {
+                    for (size_t i = 0; i < cards_.size(); ++i) {
+                        if (tileKey(cards_[i].game) == key) { focusCard(i); break; }
+                    }
+                }
                 return;
             }
             closeSettingsPage();
@@ -458,7 +482,7 @@ void Launcher::onCharacter(wchar_t character) {
     if (!searching() || character < L' ' || character == 127 || search_query_.size() >= 70) return;
     dismissMenu();
     grid_back_focus_ = false; // Typing returns to the field and its results.
-    recent_search_focus_ = -1;
+    recent_search_focus_ = -1; clear_history_confirm_ = false;
     if (screen_ == ScreenMode::store) {
         store_jobs_->generation.fetch_add(1);
         store_loading_ = false;

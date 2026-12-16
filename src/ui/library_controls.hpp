@@ -102,26 +102,44 @@ struct Layout {
 // Full-height drawer. The selector expands above a pinned close button.
 namespace views {
 constexpr float width = 400, padding = 28;
-inline int optionCount(library_view::View view) {
+// The options under the selector, by view. Wariant comes first in a family of several views (Lista,
+// Kinowy, Szczegółowy, Coverflow: library_view::variants), then the shown view's own options.
+enum class Option {
+    variant, grid_art, grid_columns, grid_collections, list_year, list_playtime, list_rating, cinematic_platform, cinematic_played,
+    cinematic_playtime, overview_columns, list_plus_steelbook, bookshelf_gray, bookshelf_platform, stage_summary, stage_dim
+};
+struct OptionList { Option items[4]; int count = 0; };
+inline OptionList options(library_view::View view) {
     using library_view::View;
-    // Kinowy: its scrolling, then the platform, last played and playtime beside the year. Coverflow:
-    // its variant; on Półka also the grey side cases and the platform band.
-    // Siatka: its artwork, its number of columns, the collections as tiles above the games. Scena: its
-    // short summary, then how dark its background is (one setting for every Scena).
-    return view == View::cinematic ? 4 : view == View::list ? 3 : view == View::bookshelf ? 3 : view == View::grid ? 3 : view == View::stage ? 2 :
-        view == View::overview || view == View::coverflow || view == View::list_plus ? 1 : 0;
+    switch (view) {
+    case View::grid: return {{Option::grid_art, Option::grid_columns, Option::grid_collections}, 3};
+    case View::list: return {{Option::variant, Option::list_year, Option::list_playtime, Option::list_rating}, 4};
+    case View::list_plus: return {{Option::variant, Option::list_plus_steelbook}, 2};
+    // Platform, last played and playtime beside the year (the sideways and column synopses).
+    case View::cinematic: return {{Option::variant, Option::cinematic_platform, Option::cinematic_played, Option::cinematic_playtime}, 4};
+    case View::overview: return {{Option::variant, Option::overview_columns}, 2};
+    case View::stage: return {{Option::variant, Option::stage_summary, Option::stage_dim}, 3}; // Przyciemnij tło: every Scena's.
+    case View::bookshelf: return {{Option::variant, Option::bookshelf_gray, Option::bookshelf_platform}, 3};
+    default: return {{Option::variant}, 1}; // Szczegółowy's Karta, Coverflow's flat carousels.
+    }
+}
+inline int optionCount(library_view::View view) { return options(view).count; }
+// The option on a drawer row (0 is the selector, so the first option is row 1).
+inline Option optionAt(library_view::View view, int row) {
+    const auto list = options(view);
+    return list.items[std::clamp(row - 1, 0, std::max(0, list.count - 1))];
 }
 inline int closeRow(library_view::View view) { return optionCount(view) + 1; }
 inline float eased(float progress) { const float t = std::clamp(progress, 0.0f, 1.0f); return t * t * (3 - 2 * t); }
 inline float offset(float progress) { return width * (eased(progress) - 1); }
 inline settings_ui::Rect close(float height) { return {padding, height - 88, width - padding, height - 32}; }
 inline float top(float) { return 152; }
-inline float rowHeight(float height) { return std::min(54.0f, (close(height).top - 24 - top(height)) / library_view::view_count); }
-inline float revealedBottom(float height, float progress) { return top(height) + rowHeight(height) * library_view::view_count * eased(progress); }
+inline float rowHeight(float height) { return std::min(54.0f, (close(height).top - 24 - top(height)) / library_view::drawer_rows); }
+inline float revealedBottom(float height, float progress) { return top(height) + rowHeight(height) * library_view::drawer_rows * eased(progress); }
 inline settings_ui::Rect selector() { return {padding, 64, width - padding, 128}; }
 inline settings_ui::Rect option(int index) { return {padding, 160.0f + index * 92, width - padding, 240.0f + index * 92}; }
 inline settings_ui::Rect panel(float height) { return {0, 0, width, height}; }
-inline settings_ui::Rect track() { const auto r = option(0); return {r.left + 16, r.bottom - 20, r.right - 16, r.bottom - 16}; }
+inline settings_ui::Rect track(int index = 0) { const auto r = option(index); return {r.left + 16, r.bottom - 20, r.right - 16, r.bottom - 16}; }
 inline int columnsAt(float x) { const auto r = track(); return std::clamp(2 + static_cast<int>(std::lround((x - r.left) / (r.right - r.left) * 3)), 2, 5); }
 inline int hit(float x, float y, float height, float progress = 1) {
     if (x < padding || x >= width - padding || y < top(height) || y >= revealedBottom(height, progress)) return -1;

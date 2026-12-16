@@ -424,7 +424,11 @@ bool saveAppSettings(const AppSettings& settings, const std::filesystem::path& f
     std::vector<std::string> hidden_studios(settings.hidden_studios.begin(), settings.hidden_studios.end());
     std::sort(hidden_studios.begin(), hidden_studios.end());
     for (size_t i = 0; i < hidden_studios.size(); ++i) output << (i ? "," : "") << hidden_studios[i];
-    for (const auto& [name, set] : {std::pair{"hidden_home_sections", &settings.hidden_home_sections}, std::pair{"hidden_library_tabs", &settings.hidden_library_tabs}}) {
+    for (const auto& [name, set] : {std::pair{"hidden_home_sections", &settings.hidden_home_sections}, std::pair{"hidden_library_tabs", &settings.hidden_library_tabs},
+                                   std::pair{"hidden_sidebar", &settings.hidden_sidebar},
+                                   std::pair{"hidden_band", &settings.hidden_band},
+                                   std::pair{"tile_logos", &settings.tile_logos},
+                                   std::pair{"tile_backgrounds", &settings.tile_backgrounds}}) {
         std::vector<std::string> ids(set->begin(), set->end());
         std::sort(ids.begin(), ids.end());
         output << '\n' << name << '=';

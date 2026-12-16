@@ -61,6 +61,9 @@ std::wstring Launcher::settingsPageTitle(const settings_ui::PageFrame* frame) co
     case Page::custom_games: return tr(L"Gry dodane ręcznie");
     case Page::hidden_studios: return tr(L"Ukryci wydawcy i developerzy");
     case Page::excluded_games: return tr(L"Wykluczone gry");
+    case Page::tile_visibility: return tr(L"Widoczność platform i kolekcji");
+    case Page::tile_places: return tileTitle(frame->key);
+    case Page::tile_members: return tr(L"Logo z gry");
     case Page::home_rows: return tr(L"Ekran główny i kolekcje");
     case Page::home_row: return homeRowTitle(frame->key);
     case Page::library_visibility: return tr(L"Co pokazywać");
@@ -176,8 +179,8 @@ void Launcher::buildSettingsRows() {
         // the value shows "Mieszany" and a focusable "Przywróć domyślny" row appears right below it.
         const auto viewRow = [&](Id id, const wchar_t* title, const wchar_t* description, int saved, const char* kind) {
             Row row{id, Control::choice, title, description};
-            for (const auto view : library_view::drawer_order) row.choices.push_back({library_view::label(view)});
-            row.choice = library_view::drawerRow(library_view::viewFromPersisted(std::clamp(saved, 0, library_view::persisted_view_count - 1)));
+            for (const auto view : library_view::default_views) row.choices.push_back({library_view::label(view)});
+            row.choice = library_view::defaultViewChoice(library_view::viewFromPersisted(std::clamp(saved, 0, library_view::persisted_view_count - 1)));
             const int own = libraryViewOverrides(kind);
             if (own > 0) {
                 row.value = tr(L"Mieszany");
@@ -277,6 +280,8 @@ void Launcher::buildSettingsRows() {
             }
             break;
         }
+        if (settings_state_.at(Page::tile_visibility) || settings_state_.at(Page::tile_places) ||
+            settings_state_.at(Page::tile_members)) { tileSettingsRows(add); break; }
         if (settings_state_.at(Page::home_rows)) { homeRowsSettingsRows(add); break; } // Ekran główny i kolekcje (home_rows.cpp).
         if (settings_state_.at(Page::home_row)) { homeRowSettingsRows(settings_state_.top()->key, add); break; } // One row's page.
         if (settings_state_.at(Page::save_games)) {
@@ -350,6 +355,8 @@ void Launcher::buildSettingsRows() {
                     tr(L"Rzędy ekranu głównego, zakładki Wszystkich gier i kolekcje."),
                     tr(L"Na ekranie: ") + std::to_wstring(shown));
         }
+        pageRow(Page::tile_visibility, tr(L"Widoczność platform i kolekcji"),
+                tr(L"Ekran główny TV, zakładki, kafle kolekcji i pasek boczny na pulpicie."), {});
         {
             std::wstring summary = settings_.show_uninstalled ? tr(L"Wszystkie gry") : tr(L"Tylko zainstalowane");
             if (!library_state_.excluded_games.empty()) summary += L" · " + (tr(L"Wykluczone: ") + std::to_wstring(library_state_.excluded_games.size()));

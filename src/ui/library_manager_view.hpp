@@ -62,12 +62,17 @@ struct State {
 struct Layout {
     float width, height;
     int versions_count = -1;
+    float list_height = 820;
+    static constexpr float step = 76, row_height = 68;
     static Layout of(float width, float height, const State& state) {
-        return {width, height, state.page == Page::versions ? static_cast<int>(state.versions.size()) : -1};
+        const bool fixed = state.textField() && state.page != Page::name;
+        const float content = (state.textField() ? 164.0f : 96.0f) + std::max<size_t>(1, state.rows.size()) * step + (state.error.empty() ? 24 : 62);
+        return {width, height, state.page == Page::versions ? static_cast<int>(state.versions.size()) : -1,
+                fixed ? 820.0f : std::min(820.0f, content)};
     }
     settings_ui::Rect panel() const {
         const float w = std::min(980.0f, width - 80);
-        const float wanted = versions_count < 0 ? 820.0f : std::min(820.0f, 126.0f + ((versions_count + 1) / 2) * 146.0f);
+        const float wanted = versions_count < 0 ? list_height : std::min(820.0f, 126.0f + ((versions_count + 1) / 2) * 146.0f);
         const float h = std::min(wanted, height - 64);
         return {(width - w) / 2, (height - h) / 2, (width + w) / 2, (height + h) / 2};
     }
@@ -79,10 +84,10 @@ struct Layout {
         return {left, top, left + w, top + 126};
     }
     float listTop(const State& s) const { return panel().top + (s.textField() ? 164 : 96); }
-    int capacity(const State& s) const { return std::max(1, static_cast<int>((panel().bottom - 64 - listTop(s)) / 66)); }
+    int capacity(const State& s) const { return std::max(1, static_cast<int>((panel().bottom - (s.error.empty() ? 23 : 61) - listTop(s)) / step)); }
     settings_ui::Rect row(const State& s, int i) const {
-        const auto p = panel(); const float y = listTop(s) + (i - s.scroll) * 66;
-        return {p.left + 28, y, p.right - 28, y + 60};
+        const auto p = panel(); const float y = listTop(s) + (i - s.scroll) * step;
+        return {p.left + 28, y, p.right - 28, y + row_height};
     }
     int hit(const State& s, float x, float y) const {
         if (back().contains(x, y)) return -1;

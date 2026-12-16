@@ -33,7 +33,7 @@ void Launcher::settingsChoose(const Row& row) {
         auto& view = row.id == Id::default_view_all ? settings_.default_view_all : row.id == Id::default_view_console ? settings_.default_view_console :
                      row.id == Id::default_view_collection ? settings_.default_view_collection :
                      row.id == Id::default_view_pc ? settings_.default_view_pc : settings_.default_view_studio;
-        view = static_cast<int>(library_view::drawerView(settings_state_.choice));
+        view = static_cast<int>(library_view::defaultView(settings_state_.choice));
         settings_state_.editing = false;
         settingsChanged();
         return;
@@ -168,6 +168,7 @@ void Launcher::settingsToggle(const Row& row) {
     // Outside the else-if chain below (MSVC's nesting limit): read after the next game.
     if (row.id == Id::save_backups) { settings_.save_backup_after_game = !settings_.save_backup_after_game; settingsChanged(); audio_.context(); return; }
     if (row.id == Id::notifications_dnd) { settings_.notifications_dnd = !settings_.notifications_dnd; notification_center_.dnd = settings_.notifications_dnd; settingsChanged(); audio_.context(); return; }
+    if (tileSettingsActivate(row)) return;
     if (settingsExtraToggle(row)) return; // 0.4.9's switches (settings_extras.cpp).
     if ((row.id == Id::home_section || row.id == Id::library_tab) && !row.key.empty()) {
         // A row's page (Ekran główny i kolekcje): on the home screen, a tab of Wszystkie gry (home_rows.cpp).

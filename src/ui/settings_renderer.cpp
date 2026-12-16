@@ -148,7 +148,7 @@ void Renderer::drawSettings() {
     const auto& motion = context_->settings_motion;
     const auto back = layout.backButton();
     const auto pill_target = state.backFocused() ? back : layout.categoryRail(state.category);
-    const float solid = motion ? motion->rail_focus : state.options ? 0.0f : 1.0f;
+    const float solid = motion ? motion->rail_focus : (state.options || state.pageBackFocused()) ? 0.0f : 1.0f;
     const Rect pill{pill_target.left, motion ? motion->pill_top : pill_target.top, pill_target.right, motion ? motion->pill_bottom : pill_target.bottom};
     drawButtonGlass(box(back), 1, false); // Back: a glass pill, the rail's white pill glides onto it.
     fill(pill, gray(std::lerp(1.0f, 0.91f, solid), std::lerp(0.07f, 1.0f, solid)), (pill.bottom - pill.top) * 0.5f);
@@ -180,12 +180,18 @@ void Renderer::drawSettings() {
     }
 
     // Heading with its description directly beneath (one line); Layout::listTop() leaves the same gap below either.
-    // A page names its category there, the way back.
+    float heading_left = left;
+    if (state.subpage()) {
+        const auto back_button = layout.pageBack();
+        const auto ink = drawButton(box(back_button), state.pageBackFocused() ? 1.0f : 0.0f, 1, false);
+        drawBackArrow(box(back_button), ink, 6.0f);
+        heading_left = back_button.right + 16;
+    }
     textGroup(context_->settings_title.empty() ? tr(categories[state.category].title) : context_->settings_title,
               context_->settings_title.empty() ? std::wstring(tr(categories[state.category].description)) :
-                                                 L"‹  " + (context_->settings_parent.empty() ? std::wstring(tr(categories[state.category].title)) : context_->settings_parent),
-              left, Layout::heading_cap_top,
-              right - left, heading, gray(0.96f), body, gray(0.55f), 1, true, heading_group_gap);
+                                                 (context_->settings_parent.empty() ? std::wstring(tr(categories[state.category].title)) : context_->settings_parent),
+              heading_left, Layout::heading_cap_top,
+              right - heading_left, heading, gray(0.96f), body, gray(0.55f), 1, true, heading_group_gap);
     target_->PushAxisAlignedClip(D2D1::RectF(left - 3, list_top - 2, right + 3, list_bottom), D2D1_ANTIALIAS_MODE_PER_PRIMITIVE);
     // The list scrolls and the row highlight moves smoothly (settings_motion); hit tests use the targets.
     const bool row_motion = motion && motion->rows;
@@ -214,7 +220,7 @@ void Renderer::drawSettings() {
             outline(r, uiAccent(0.92f * context_->settings_flash_level), 2.0f, 16);
         }
     }
-    if (!rows.empty() && 1.0f - solid > 0.004f && !tiled(rows[state.row()].control)) {
+    if (!state.pageBackFocused() && !rows.empty() && 1.0f - solid > 0.004f && !tiled(rows[state.row()].control)) {
         const float row_top = list_top + (row_motion ? motion->row : layout.rowOffset(state.row())) - scroll;
         const float row_left = left + 36.0f * static_cast<float>(rows[state.row()].indent);
         const Rect highlight{row_left, row_top, right, row_top + (row_motion ? motion->height : layout.rowHeight(state.row()))};

@@ -143,10 +143,19 @@ void Launcher::inputHints(ViewContext& context) const {
     const Game* game = selected_ < cards_.size() ? &cards_[selected_].game : nullptr;
     const auto play = [&] {
         if (searchBackFocused() || (libraryControls() && library_controls_.focus == library_ui::back_button)) { add(HintButton::accept, tr(L"Wstecz")); return; }
-        if (recentSearchFocused()) { add(HintButton::accept, tr(L"Szukaj")); if (pad) add(HintButton::search, tr(L"Usuń")); return; }
-        if (libraryBandFocused()) { add(HintButton::accept, tr(L"Otwórz")); return; } // Siatka's collection tiles.
+        if (recentSearchFocused()) {
+            const bool clear = static_cast<size_t>(recent_search_focus_) == recent_searches_.size();
+            add(HintButton::accept, clear ? (clear_history_confirm_ ? tr(L"Potwierdź") : tr(L"Wyczyść")) : tr(L"Szukaj"));
+            if (pad && !clear) add(HintButton::search, tr(L"Usuń"));
+            return;
+        }
+        if (libraryBandFocused()) { add(HintButton::accept, tr(L"Otwórz")); add(HintButton::menu, tr(L"Opcje")); return; } // Siatka's collection tiles.
         if (!game) return;
-        if (!isGame(*game)) { add(HintButton::accept, tr(L"Otwórz")); return; }
+        if (!isGame(*game)) {
+            add(HintButton::accept, tr(L"Otwórz"));
+            if (!focusedTileKey().empty()) add(HintButton::menu, tr(L"Opcje"));
+            return;
+        }
         // A focused button beside the games says what it does (Przegląd: "Szczegóły", the primary action).
         const int button = libraryControls() && libraryButtons() && !library_controls_.open() && library_controls_.focus < 0 ? library_controls_.action : -1;
         if (button >= 0) add(HintButton::accept, libraryOverview() ? (button == 0 ? std::wstring(tr(L"Szczegóły")) : actionLabel(*game)) :
@@ -222,6 +231,7 @@ void Launcher::inputHints(ViewContext& context) const {
         return;
     }
     case ScreenMode::settings: {
+        if (settings_state_.pageBackFocused() || settings_state_.backFocused()) { add(HintButton::accept, tr(L"Wstecz")); return; }
         if (settings_rows_.empty() && settings_state_.options) { add(HintButton::back, tr(L"Wstecz")); return; }
         const auto* row = settings_state_.options && !settings_rows_.empty() ? &settings_rows_[settings_state_.row()] : nullptr;
         if (!home_row_moving_.empty() && settings_state_.at(settings_ui::Page::home_rows)) { // A lifted collection.

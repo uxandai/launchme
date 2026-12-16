@@ -86,8 +86,14 @@ int main() {
         auto groups = config;
         groups.desktop_collapsed = {"library", "recent"};
         groups.desktop_expanded = {"platforms", "emulation", "collections", "developers"};
+        groups.tile_backgrounds = {"console:Game Boy", "source:steam"};
+        groups.tile_logos = {"local:abc"};
+        groups.hidden_sidebar = {"source:gog"};
+        groups.hidden_band = {"42:collection"};
         if (!saveAppSettings(groups, file)) return 160;
         const auto read = loadAppSettings(file);
+        if (read.tile_backgrounds != groups.tile_backgrounds || read.tile_logos != groups.tile_logos ||
+            read.hidden_sidebar != groups.hidden_sidebar || read.hidden_band != groups.hidden_band) return 312;
         if (read.desktop_collapsed != groups.desktop_collapsed || read.desktop_expanded != groups.desktop_expanded) return 161;
     }
     {

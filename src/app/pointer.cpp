@@ -194,6 +194,18 @@ void Launcher::click(float mouse_x, float mouse_y, bool double_click) {
         return;
     }
     if (gridScreen(screen_) && gridBackHit(x, y)) { back(); return; }
+    if (recentSearchesShown()) {
+        const grid_layout::RecentSearchLayout history{view.width, view.height, static_cast<int>(recent_searches_.size())};
+        const int hit = history.hit(x, y);
+        if (hit >= 0) {
+            if (double_click) return;
+            grid_back_focus_ = false;
+            recent_search_focus_ = hit;
+            if (hit < history.count && x >= history.row(hit).right - 54) askForgetSearch();
+            else useRecentSearch();
+            return;
+        }
+    }
     if (screen_ == ScreenMode::store && !catalog_plugin_.empty()) {
         const auto view = renderer_.viewport();
         if (plugin_ui::Layout::storeSettingsBox(view.width).contains(x, y)) { audio_.context(); openPluginSettings(catalog_plugin_); return; }
@@ -233,6 +245,11 @@ void Launcher::click(float mouse_x, float mouse_y, bool double_click) {
         return;
     }
     if (menu_open_ && !cards_.empty() && menuDialog()) {
+        if (moving_tile_) {
+            const int direction = context_menu::TileStrip{view.width, view.height}.hit(x, y);
+            if (direction == 2) dismissMenu(); else if (direction) moveTile(direction); else commitTileMove();
+            return;
+        }
         // Duże menu gry: a row runs its action, a click outside the dialog closes it.
         const auto rows = menuRows();
         const context_menu::Dialog dialog{view.width, view.height, context_menu::rows(rows), rows};
@@ -428,7 +445,7 @@ bool Launcher::hoverButton(float mouse_x, float mouse_y) const {
                                     (layout.import_help && layout.secretBrowse().contains(x, y));
         if (settings_state_.editing && !settings_rows_.empty() && settings_rows_[settings_state_.row()].picker())
             return layout.hitChoice(x, y, static_cast<int>(settings_rows_[settings_state_.row()].pickList(settings_state_.tile).size()), settings_state_.choice) >= 0;
-        return layout.hitRail(x, y) >= 0 || layout.backButton().contains(x, y) ||
+        return layout.hitRail(x, y) >= 0 || layout.backButton().contains(x, y) || (settings_state_.subpage() && layout.pageBack().contains(x, y)) ||
                (settings_save_failed_ && layout.saveStatus().contains(x, y)) ||
                layout.hitRow(x, y, static_cast<int>(settings_rows_.size()), settings_state_.offset()) >= 0;
     }
@@ -463,6 +480,7 @@ bool Launcher::hoverButton(float mouse_x, float mouse_y) const {
     if (category_menu_open_ && overCategoryMenu(mouse_x)) {
         return category_menu::hit(y, view.height, categories_.size(), category_menu_scroll_) >= 0;
     }
+    if (recentSearchesShown() && grid_layout::RecentSearchLayout{view.width, view.height, static_cast<int>(recent_searches_.size())}.hit(x, y) >= 0) return true;
     if (gridScreen(screen_) && gridBackHit(x, y) && !(libraryControls() && library_controls_.open())) return true;
     if (screen_ == ScreenMode::store && !catalog_plugin_.empty() && plugin_ui::Layout::storeSettingsBox(view.width).contains(x, y)) return true;
     if (libraryControls()) {
@@ -500,6 +518,7 @@ bool Launcher::hoverButton(float mouse_x, float mouse_y) const {
     if (menu_open_ && !cards_.empty() && menuDialog()) {
         const auto rows = menuRows();
         const context_menu::Dialog dialog{view.width, view.height, context_menu::rows(rows), rows};
+        if (moving_tile_) return context_menu::TileStrip{view.width, view.height}.hit(x, y) != 2;
         return dialog.hit(x, y, dialog.first(menu_selected_)) >= 0;
     }
     if (menu_open_ && !cards_.empty()) {
@@ -642,6 +661,14 @@ void Launcher::mouseMove(float mouse_x, float mouse_y) {
         // The empty home's buttons: the one under the pointer lights up.
         const int empty = emptyHomeActive() ? emptyHomeLayout().hit(mouse_x / glance_view.scale, mouse_y / glance_view.scale) : -1;
         if (empty_hover_ != empty) { empty_hover_ = empty; InvalidateRect(hwnd_, nullptr, FALSE); }
+        if (recentSearchesShown() && topModal() == Modal::none && !quick_open_ && !friends_open_) {
+            const grid_layout::RecentSearchLayout history{glance_view.width, glance_view.height, static_cast<int>(recent_searches_.size())};
+            const int hit = history.hit(mouse_x / glance_view.scale, mouse_y / glance_view.scale);
+            if (hit >= 0 && hit != recent_search_focus_) {
+                grid_back_focus_ = false; recent_search_focus_ = hit; clear_history_confirm_ = false;
+                InvalidateRect(hwnd_, nullptr, FALSE);
+            }
+        }
         // Siatka's collection tiles: the one under the pointer lights up.
         const int band = libraryBandHit(mouse_x / glance_view.scale, mouse_y / glance_view.scale);
         if (band_hover_ != band) { band_hover_ = band; InvalidateRect(hwnd_, nullptr, FALSE); }

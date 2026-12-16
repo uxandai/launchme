@@ -88,6 +88,11 @@ float Renderer::xmbTransparency(size_t index, bool selected) const {
 void Renderer::drawXmbTileIcon(const GameCard& card, size_t index, float x, float y, float size, float transparency) {
     const auto base = D2D1::Matrix3x2F::Scale(viewport_.scale, viewport_.scale);
     if (card.game.kind == GameKind::category) {
+        if (const auto it = context_->collection_logos.find(card.game.app_id); it != context_->collection_logos.end()) {
+            target_->SetTransform(base);
+            const float p = size * 0.09f;
+            if (drawCollectionLogo(it->second, D2D1::RectF(x + p, y + p, x + size - p, y + size - p), transparency)) return;
+        }
         if (card.game.source_id == "xmb:clock" || card.game.source_id == "xmb:star") {
             target_->SetTransform(base);
             const float cx = x + size * 0.5f, cy = y + size * 0.5f;

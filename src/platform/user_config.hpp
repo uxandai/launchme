@@ -404,6 +404,7 @@ struct AppSettings {
     // Biblioteka → Ekran główny i kolekcje: home rows (category ids: "pc-platforms", "emulation", a collection's id...) kept off
     // the home screen (still tabs of Wszystkie gry), and the tabs left out of Wszystkie gry ("recent"...).
     std::unordered_set<std::string> hidden_home_sections, hidden_library_tabs;
+    std::unordered_set<std::string> hidden_sidebar, hidden_band, tile_logos, tile_backgrounds;
     bool home_rows_migrated = false; // hidden_collections (once: home and tabs) carried into hidden_library_tabs.
     std::vector<std::string> studio_order;
     // The desktop sidebar's Platformy and Emulacja in the player's order (dragged): their ids ("source:gog",

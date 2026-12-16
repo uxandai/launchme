@@ -5,6 +5,7 @@
 #include "../src/platform/atomic_file.hpp"
 #include <Windows.h>
 #include <fstream>
+#include <iterator>
 #include <iostream>
 
 int main() {
@@ -27,12 +28,12 @@ int main() {
     state.options["44:gog"].list_plus_steelbook = true;
     state.options["45:all"] = {library_view::Order::alphabetical, false, library_view::View::overview};
     // Siatka's landscape tiles and Kinowy's column with its facts (appended columns) survive too.
-    state.options["45:all"].grid_landscape = true; state.options["45:all"].cinematic_column = true;
+    state.options["45:all"].grid_art = library_view::GridArt::landscape; state.options["45:all"].cinematic_scroll = library_view::CinematicScroll::column;
     state.options["45:all"].cinematic_platform = true; state.options["45:all"].cinematic_playtime = true;
     state.options["46:all"] = {library_view::Order::last_played, false, library_view::View::list_plus};
-    state.options["46:all"].grid_posters = true;
+    state.options["46:all"].grid_art = library_view::GridArt::posters;
     state.options["46:all"].list_year = false; state.options["46:all"].list_rating = false;
-    state.options["46:all"].cinematic_horizontal = true; state.options["46:all"].overview_columns = 2;
+    state.options["46:all"].cinematic_scroll = library_view::CinematicScroll::sideways; state.options["46:all"].overview_columns = 2;
     state.options["46:all"].coverflow_cd = true;
     state.first_seen = {{"steam:1", 10}, {"steam:2", 20}, {"steam:3", 30}};
     state.last_played = {{"steam-user:42/steam:1", 300}, {"gog-user:A/gog:123", 400}};
@@ -115,6 +116,30 @@ int main() {
     if (!saveLibraryState(state, file)) return 1;
     const auto restored = loadLibraryState(file);
     if (restored != state) return 2;
+    {
+        // View options are written as key=value pairs, never as the older positional row.
+        std::ifstream written(file); const std::string text((std::istreambuf_iterator<char>(written)), std::istreambuf_iterator<char>());
+        if (text.find("\nview-options ") == std::string::npos || text.find("\noption ") != std::string::npos ||
+            text.find(" grid-art=landscape ") == std::string::npos || text.find(" cinematic-scroll=column ") == std::string::npos) return 160;
+        // Absent keys keep their defaults, unknown ones (a newer build's) are skipped; a bad value rejects the row.
+        const auto keyed = root / L"view-options-keyed.ini";
+        { std::ofstream output(keyed); output << "launchme-library 1\nview-options \"" << key_codec::encode("1:all")
+                                              << "\" view=11 grid-art=posters future-option=7 cinematic-scroll=sideways list-year=0\n"; }
+        const auto read = loadLibraryState(keyed);
+        library_view::Options expected; expected.view = library_view::View::list_plus; expected.grid_art = library_view::GridArt::posters;
+        expected.cinematic_scroll = library_view::CinematicScroll::sideways; expected.list_year = false;
+        if (!read || read->options.size() != 1 || read->options.at("1:all") != expected) return 161;
+        for (const auto* bad : {"grid-art=round", "view=13", "list-year=2", "overview-columns=6", "grid-columns=1", "order", "=1", "filters=-1"}) {
+            { std::ofstream output(keyed); output << "launchme-library 1\nview-options \"" << key_codec::encode("1:all") << "\" " << bad << '\n'; }
+            if (loadLibraryState(keyed)) return 162;
+        }
+        // The older positional row: posters win over landscape tiles, sideways over one column (both were saved apart).
+        { std::ofstream output(keyed); output << "launchme-library 1\noption \"" << key_codec::encode("1:all")
+                                              << "\" 1 0 2 1 1 1 1 1 5 0 0 1 1 0 0 0\n"; }
+        const auto legacy = loadLibraryState(keyed);
+        if (!legacy || legacy->options.at("1:all").grid_art != library_view::GridArt::posters ||
+            legacy->options.at("1:all").cinematic_scroll != library_view::CinematicScroll::sideways) return 163;
+    }
     {
         auto invalid = state; invalid.excluded_games["platform:456"] = L"Not a game";
         if (saveLibraryState(invalid, file) || loadLibraryState(file) != state) return 44;
@@ -257,7 +282,7 @@ int main() {
     if (!saveLibraryState(*legacy, file)) return 22;
     {
         std::ifstream written(file); const std::string text{std::istreambuf_iterator<char>{written}, {}};
-        if (text.find("\" 2 0 0 0 1 1 1 0 5 0 0 0 0 0 0 0 1 1 1 0 0 0\n") == std::string::npos || text.find("\" 0 0") != std::string::npos) return 23;
+        if (text.find("\" order=2 view=0 ") == std::string::npos || text.find("order=0") != std::string::npos) return 23;
     }
     // Removed views keep their numbers out of new files: Plakat (4) reads as Lista+, the media
     // carousels (6 Dyskietka, 7 Kartridż Switch, 8 Kartridż NES) as Półka; 12 is out of range. Rows

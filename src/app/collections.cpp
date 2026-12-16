@@ -1,4 +1,5 @@
 #include "launcher.hpp"
+#include "launcher_internal.hpp"
 #include "../library/search.hpp"
 #include "../library/steam_sync_state.hpp"
 #include "../platform/text_encoding.hpp"
@@ -235,6 +236,8 @@ void Launcher::deleteCollection(const SteamCollection& collection) {
     library_state_.collections.rules.erase(collection.id);
     if (!library_state_.collections.creates.contains(scope)) library_state_.collections.names.erase(scope);
     settings_.hidden_collections.erase(scope); std::erase(settings_.collection_order, scope);
+    settings_.hidden_sidebar.erase(scope); settings_.hidden_band.erase(scope);
+    settings_.tile_logos.erase(scope); settings_.tile_backgrounds.erase(scope);
     settings_.hidden_library_tabs.erase(collection.id);
     // Its page in Settings (Ekran główny i kolekcje) has nothing left to show: the list again.
     if (settings_state_.at(settings_ui::Page::home_row) && settings_state_.top()->key == collection.id) settings_state_.close();
@@ -295,7 +298,7 @@ void Launcher::rebuildCollectionDialog() {
             bool member = ui.page == Page::membership && collectionContains(library_state_.collections, account_, c, ui.game, &smart_members_);
             if (ui.page == Page::membership && !ui.game.version_group.empty()) if (const auto* copies = versions_.find(ui.game))
                 member = std::any_of(copies->begin(), copies->end(), [&](const Game& game) { return collectionContains(library_state_.collections, account_, c, game, &smart_members_); });
-            add(c.name, c.id, (origin.empty() ? L"" : origin + L" · ") + std::to_wstring(count), ui.page == Page::membership,
+            add(c.name, c.id, (origin.empty() ? L"" : origin + L" · ") + gamesLabel(count), ui.page == Page::membership,
                 member);
         }
     } else if (ui.page == Page::collection) {
@@ -351,7 +354,7 @@ void Launcher::rebuildCollectionDialog() {
         add(tr(L"Zapisz"), "@save");
     }
     ui.focus = std::clamp(ui.focus, ui.textField() ? -2 : -1, std::max(-1, static_cast<int>(ui.rows.size()) - 1));
-    const auto view = renderer_.viewport(); const library_manager_ui::Layout layout{view.width, view.height};
+    const auto view = renderer_.viewport(); const auto layout = library_manager_ui::Layout::of(view.width, view.height, ui);
     const int capacity = layout.capacity(ui);
     if (ui.focus >= 0) ui.scroll = std::clamp(ui.scroll, std::max(0, ui.focus - capacity + 1), ui.focus);
     ui.scroll = std::clamp(ui.scroll, 0, std::max(0, static_cast<int>(ui.rows.size()) - capacity));

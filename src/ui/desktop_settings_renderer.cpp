@@ -202,7 +202,7 @@ void Renderer::drawDesktopSettings() {
     const int category = std::clamp(state.category, 0, static_cast<int>(settings_ui::categories.size()) - 1);
     const bool subpage = state.subpage();
     const std::wstring page_title = context_->settings_title.empty() ? std::wstring(tr(settings_ui::categories[category].title)) : context_->settings_title;
-    drawDesktopSheetFrame(L, view, subpage ? page_title : std::wstring(tr(L"Ustawienia")), subpage);
+    drawDesktopSheetFrame(L, view, std::wstring(tr(L"Ustawienia")), subpage);
     const auto p = L.panel();
     if (context_->settings_save_failed) {
         const auto r = L.saveStatus();
@@ -287,12 +287,20 @@ void Renderer::drawDesktopSettings() {
         } else desktopGlyph(settings_sheet::categoryGlyph(i), r.left + 20, cy, 15, active ? palette::text() : gray(0.62f));
         textLine(tr(settings_ui::categories[i].title), r.left + 42, cy, r.right - r.left - 50,
                  active ? desktop_strong_font_.Get() : desktop_font_.Get(), active ? palette::text() : gray(0.8f));
-        if (view.keyboard && !state.options && active) desktopFocusRing(r, 8);
+        if (view.keyboard && !state.options && !state.pageBackFocused() && active) desktopFocusRing(r, 8);
     }
     // The page's heading.
     const float left = L.contentLeft(), right = L.contentRight();
     const bool inline_search = !view.settings_search_query.empty();
-    textLine(inline_search ? std::wstring(tr(L"Wyniki wyszukiwania")) : page_title, left, L.headingY(), right - left, desktop_heading_font_.Get(), palette::text());
+    float heading_left = left;
+    if (subpage && !inline_search) {
+        const auto b = L.pageBack();
+        desktopFill(b, 15, gray(1, view.hover.kind == Kind::back ? 0.15f : 0.07f));
+        desktopGlyph(glyph::chevron_left, (b.left + b.right) * 0.5f, middle(b), 13, palette::text());
+        if (view.keyboard && state.pageBackFocused()) desktopFocusRing(b, 15);
+        heading_left = b.right + 10;
+    }
+    textLine(inline_search ? std::wstring(tr(L"Wyniki wyszukiwania")) : page_title, heading_left, L.headingY(), right - heading_left, desktop_heading_font_.Get(), palette::text());
     if (inline_search)
         textLine(L"„" + view.settings_search_query + L"”", left, L.headingY() + 26, right - left, desktop_small_font_.Get(), palette::muted());
     else if (!subpage && *settings_ui::categories[category].description)

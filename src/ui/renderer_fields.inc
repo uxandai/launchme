@@ -304,6 +304,7 @@
     struct TileMouth { D2D1_RECT_F tile; float mouth, alpha; };
     std::optional<TileMouth> companion_tile_mouth_;
     float companion_scroll_limit_ = 0;
+    Cover tile_backdrop_;
     std::unordered_map<std::wstring, Cover> platform_badges_;
     // The background picture on screen and the one fading out, followed by their encoded bytes:
     // a rebuilt shelf or a new decode of the same picture continues it from its visible level

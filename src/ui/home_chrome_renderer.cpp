@@ -119,7 +119,9 @@ void Renderer::drawFooter() {
         DWRITE_TEXT_METRICS metrics{};
         if (SUCCEEDED(layout->GetMetrics(&metrics))) measured = std::min(label_width, metrics.widthIncludingTrailingWhitespace);
     }
-    text(context_->category, 57, y, label_width, 48, category_font_.Get(),
+    if (hasPlatformMark(context_->collection_logo))
+        measured = drawPlatformMark(context_->collection_logo, 57, y + 24, 46, label_width, 1, category_font_.Get());
+    else text(context_->category, 57, y, label_width, 48, category_font_.Get(),
          color(0.92f, 0.92f, 0.92f, 0.66f));
     const float separator = 57 + measured + 15;
     text(L"·", separator, y, 23, 48, category_font_.Get(), color(0.9f, 0.9f, 0.9f, 0.66f));
@@ -127,6 +129,14 @@ void Renderer::drawFooter() {
         text((*cards_)[selected_].game.name, separator + 30, y,
              std::max(0.0f, viewport_.width - separator - 195), 48,
              category_font_.Get(), color(0.96f, 0.96f, 0.96f));
+}
+
+bool Renderer::drawCollectionLogo(const std::wstring& key, D2D1_RECT_F box, float alpha) {
+    if (key.empty() || !hasPlatformMark(key)) return false;
+    const float h = box.bottom - box.top, w = box.right - box.left;
+    const float width = platformMarkWidth(key, h, w);
+    drawPlatformMark(key, (box.left + box.right - width) * 0.5f, (box.top + box.bottom) * 0.5f, h, w, alpha, menu_font_.Get());
+    return true;
 }
 
 static bool isWindowsPcMark(std::wstring_view platform) {

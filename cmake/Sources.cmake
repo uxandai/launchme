@@ -102,6 +102,8 @@ set(LAUNCHME_APP_SOURCES
     src/app/screenshots.cpp
     src/app/glance.cpp
     src/app/home_rows.cpp
+    src/app/tile_options.cpp
+    src/app/tile_artwork.cpp
     src/app/tarot.cpp
     src/app/transfer.cpp
     src/app/storage.cpp

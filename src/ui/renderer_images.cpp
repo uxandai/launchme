@@ -320,6 +320,15 @@ void Renderer::setPluginThumbnail(size_t index, ImageBytes pixels, CropFocus foc
     if (image.pixels) createBitmap(image);
 }
 
+void Renderer::setTileBackdrop(ImageBytes bytes) {
+    if (tile_backdrop_.pixels == bytes) return;
+    tile_backdrop_ = {};
+    if (!bytes || bytes->empty()) return;
+    tile_backdrop_.pixels = std::move(bytes);
+    tile_backdrop_.tone = HeroTone::dimmed;
+    createBitmap(tile_backdrop_);
+}
+
 void Renderer::setPlatformBadge(const std::wstring& platform, std::vector<uint8_t> pixels) {
     auto& badge = platform_badges_[platform];
     if (badge.loaded() ? *badge.pixels == pixels : pixels.empty()) return;

@@ -402,7 +402,7 @@ void Renderer::drawDesktop() {
     const bool seamless = desktopSeamless();
     if (!seamless) desktopCornerGlow(layout.main(), 0, 0.72f);
     // The selected game's colours as a smooth, cross-fading optical glow behind the grid.
-    ID2D1Bitmap* current_ambient = (selected_ < heroes_.size() && heroes_[selected_].bitmap) ? artGlow(heroes_[selected_]) : nullptr;
+    ID2D1Bitmap* current_ambient = tile_backdrop_.bitmap ? tile_backdrop_.bitmap.Get() : (selected_ < heroes_.size() && heroes_[selected_].bitmap) ? artGlow(heroes_[selected_]) : nullptr;
     if (current_ambient != desktop_ambient_.Get()) {
         desktop_ambient_prev_ = desktop_ambient_;
         desktop_ambient_ = current_ambient;
@@ -415,7 +415,11 @@ void Renderer::drawDesktop() {
         const auto glow_rect = D2D1::RectF(m.left - 120, m.top - 120, m.right + 120, m.top + (m.bottom - m.top) * 0.78f);
         if (desktop_ambient_prev_ && ambient_fade < 1.0f)
             target_->DrawBitmap(desktop_ambient_prev_.Get(), glow_rect, 0.18f * (1.0f - ambient_fade), D2D1_BITMAP_INTERPOLATION_MODE_LINEAR);
-        if (desktop_ambient_)
+        if (tile_backdrop_.bitmap) {
+            target_->PushAxisAlignedClip(D2D1::RectF(m.left, m.top, m.right, m.bottom), D2D1_ANTIALIAS_MODE_ALIASED);
+            fillImage(tile_backdrop_, D2D1::RectF(m.left, m.top, m.right, m.bottom), 0, 0.35f * ambient_fade);
+            target_->PopAxisAlignedClip();
+        } else if (desktop_ambient_)
             target_->DrawBitmap(desktop_ambient_.Get(), glow_rect, 0.18f * ambient_fade, D2D1_BITMAP_INTERPOLATION_MODE_LINEAR);
         if (auto* fade = desktopGradient(desktop_hero_fade_, rgb(app_bg.r, app_bg.g, app_bg.b, 0), app_bg, m.top + 100, m.top + (m.bottom - m.top) * 0.72f))
             target_->FillRectangle(seamless ? D2D1::RectF(glow_rect.left, m.top, glow_rect.right, m.bottom) : D2D1::RectF(m.left, m.top, m.right, m.bottom), fade);

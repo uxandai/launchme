@@ -102,7 +102,7 @@ int LauncherUiTest::uiRefresh(HWND window) {
     app.openLibrary(); settle();
     auto& options = app.library_controls_.options;
     options.view = library_view::View::cinematic;
-    library_view::setCinematicScroll(options, 2);
+    options.cinematic_scroll = library_view::CinematicScroll::column;
     options.cinematic_platform = options.cinematic_played = options.cinematic_playtime = true;
     app.applyLibraryOptions(); settle();
     if (app.libraryColumns() != 1 || app.libraryHorizontalCinematic()) return 7730;
@@ -113,12 +113,14 @@ int LauncherUiTest::uiRefresh(HWND window) {
         if (std::abs(card.x - cinematic_column::x(view.width)) > 1 || std::abs(card.y + card.size * 0.5f - middle) > 2) return 7731;
     }
     if (!capture(L"refresh-cinematic-column.png")) return 7732;
-    // The scrolling option cycles down → sideways → one column → down.
+    // Kinowy's Wariant cycles down → sideways → one column → Przegląd → down.
     app.openLibraryPanel(library_ui::Panel::views); app.library_controls_.view_row = 1;
     app.adjustLibraryView(0);
-    if (library_view::cinematicScroll(app.library_controls_.options) != 0) return 7733;
+    if (app.libraryView() != library_view::View::overview) return 7733;
+    app.adjustLibraryView(0);
+    if (app.libraryView() != library_view::View::cinematic || app.library_controls_.options.cinematic_scroll != library_view::CinematicScroll::down) return 7733;
     app.adjustLibraryView(1);
-    if (!app.library_controls_.options.cinematic_horizontal) return 7734;
+    if (!library_view::cinematicSideways(app.library_controls_.options)) return 7734;
     settle();
     if (!capture(L"refresh-cinematic-horizontal-facts.png")) return 7735;
     app.closeLibraryPanel();

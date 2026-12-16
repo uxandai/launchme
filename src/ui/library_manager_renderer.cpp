@@ -1,4 +1,5 @@
 #include "renderer.hpp"
+#include "library_manager_icons.hpp"
 #include "../library/versions.hpp"
 
 void Renderer::drawLibraryManager() {
@@ -20,32 +21,28 @@ void Renderer::drawLibraryManager() {
     const bool fading = ease < 0.999f;
     if (fading) target_->PushLayer(D2D1::LayerParameters(D2D1::InfiniteRect(), nullptr, D2D1_ANTIALIAS_MODE_PER_PRIMITIVE, D2D1::IdentityMatrix(), ease), nullptr);
     struct Restore { Renderer* self; bool fading; D2D1_MATRIX_3X2_F base; ~Restore() { if (fading) self->target_->PopLayer(); self->target_->SetTransform(base); } } restore{this, fading, base};
-    glassFill(glass, D2D1::ColorF(0.055f, 0.06f, 0.07f, 0.94f));
+    glassFill(glass, D2D1::ColorF(0.035f, 0.038f, 0.044f, 0.94f));
     if (panel_borders_) { brush(D2D1::ColorF(1, 1, 1, 0.16f)); target_->DrawRoundedRectangle(D2D1::RoundedRect(rect(p), 22, 22), solid_.Get(), 1.0f); }
-    // The focus glides (ViewContext::manager_glide): a white pill on Back, a lighter fill on a row,
-    // a version card or "Zapamiętaj wybór". The text field keeps its accent outline instead.
     const bool versions = ui.page == library_manager_ui::Page::versions;
-    const auto highlight = [&](settings_ui::Rect target, bool card) {
-        auto r = rect(target);
-        if (context_->manager_glide) { const auto& g = *context_->manager_glide; r = D2D1::RectF(g.left, g.top, g.right, g.bottom); }
-        brush(palette::gray(1, card ? 0.10f : 0.12f));
-        target_->FillRoundedRectangle(card ? D2D1::RoundedRect(r, 16, 16) : pill(r), solid_.Get());
+    const auto glide = [&](settings_ui::Rect target) {
+        if (const auto& g = context_->manager_glide) return D2D1::RectF(g->left, g->top, g->right, g->bottom);
+        return rect(target);
     };
     // Back: a glass circle with a back arrow (the panel is frosted already), white while focused.
     const auto back = layout.back();
-    const auto circle = backCircle(back.left, back.top, back.right, back.bottom);
-    drawButtonGlass(circle, 1, false);
+    const auto back_button = backCircle(back.left, back.top, back.right, back.bottom);
+    drawButtonGlass(back_button, 1, false);
     if (ui.focus == -1) {
-        auto r = circle;
+        auto r = back_button;
         if (context_->manager_glide) { const auto& g = *context_->manager_glide; r = D2D1::RectF(g.left, g.top, g.right, g.bottom); }
         drawButtonFocus(r);
     }
-    drawBackArrow(circle, buttonInk(ui.focus == -1 ? 1.0f : 0.0f));
-    if (versions && ui.focus >= 0) {
-        if (ui.focus >= ui.scroll && ui.focus < ui.scroll + layout.versionCapacity()) highlight(layout.version(ui.focus - ui.scroll), true);
-    } else if (!versions && ui.focus >= ui.scroll && ui.focus < std::min(static_cast<int>(ui.rows.size()), ui.scroll + layout.capacity(ui)))
-        highlight(layout.row(ui, ui.focus), false);
-    textLine(ui.title, p.left + 108, p.top + 46, p.right - p.left - 140, category_font_.Get(), white);
+    drawBackArrow(back_button, buttonInk(ui.focus == -1 ? 1.0f : 0.0f));
+    if (versions && ui.focus >= ui.scroll && ui.focus < ui.scroll + layout.versionCapacity()) {
+        brush(palette::gray(1, 0.10f));
+        target_->FillRoundedRectangle(D2D1::RoundedRect(glide(layout.version(ui.focus - ui.scroll)), 16, 16), solid_.Get());
+    }
+    textLine(ui.title, back.right + 18, p.top + 46, p.right - back.right - 46, category_font_.Get(), white);
     if (ui.page == library_manager_ui::Page::versions) {
         for (int i = ui.scroll; i < std::min(static_cast<int>(ui.versions.size()), ui.scroll + layout.versionCapacity()); ++i) {
             const auto& game = ui.versions[i]; const auto r = layout.version(i - ui.scroll);
@@ -78,25 +75,55 @@ void Renderer::drawLibraryManager() {
         textLine(ui.input.empty() ? std::wstring(placeholder) : ui.input + (ui.focus == -2 && !ui.selected ? L"│" : L""), r.left + 16,
             (r.top + r.bottom) / 2, r.right - r.left - 32, settings_body_font_.Get(), ui.input.empty() ? muted : white);
     }
-    for (int i = ui.scroll; i < std::min(static_cast<int>(ui.rows.size()), ui.scroll + layout.capacity(ui)); ++i) {
-        const auto r = layout.row(ui, i); const auto& row = ui.rows[i]; // Its focus: the gliding fill drawn above.
+    const int count = static_cast<int>(ui.rows.size()), capacity = layout.capacity(ui);
+    const int end = std::min(count, ui.scroll + capacity);
+    for (int i = ui.scroll; i < end; ++i) {
+        const auto box = rect(layout.row(ui, i));
+        brush(palette::gray(1, 0.048f));
+        target_->FillRoundedRectangle(pill(box), solid_.Get());
+    }
+    const bool selected = ui.focus >= ui.scroll && ui.focus < end;
+    const auto focus = selected ? glide(layout.row(ui, ui.focus)) : D2D1::RectF();
+    if (selected) drawButtonFocus(focus);
+    for (int i = ui.scroll; i < end; ++i) {
+        const auto r = layout.row(ui, i);
+        const auto& row = ui.rows[i];
+        const float y = (r.top + r.bottom) * 0.5f;
+        const float hot = selected ? std::clamp(1.0f - std::abs(y - (focus.top + focus.bottom) * 0.5f) / layout.step, 0.0f, 1.0f) : 0;
+        const auto ink = row.key == "@delete" ? (hot > 0.5f ? D2D1::ColorF(0.65f, 0.09f, 0.09f) : palette::danger()) : buttonInk(hot);
+        const auto secondary = palette::gray(std::lerp(0.65f, 0.32f, hot));
+        float left = r.left + 26;
+        if (const auto glyph = library_manager_ui::rowIcon(ui.page, row)) {
+            const float cx = r.left + 38;
+            brush(palette::gray(hot > 0.5f ? 0.0f : 1.0f, 0.08f));
+            target_->FillEllipse(D2D1::Ellipse(D2D1::Point2F(cx, y), 22, 22), solid_.Get());
+            desktopGlyph(glyph, cx, y, 19, ink);
+            left = cx + 40;
+        }
+        const float x = r.right - 40;
         if (row.toggle) {
-            const float x = r.right - 28, y = (r.top + r.bottom) / 2;
-            brush(row.checked ? uiAccent() : muted);
-            if (row.radio) {
-                target_->DrawEllipse(D2D1::Ellipse(D2D1::Point2F(x, y), 11, 11), solid_.Get(), 1.5f);
-                if (row.checked) target_->FillEllipse(D2D1::Ellipse(D2D1::Point2F(x, y), 6, 6), solid_.Get());
-            } else {
-                target_->DrawRoundedRectangle(D2D1::RoundedRect(D2D1::RectF(x - 12, y - 12, x + 12, y + 12), 4, 4), solid_.Get(), 1.5f);
-                if (row.checked) { line(x - 6, y, x - 1, y + 5, white, 2); line(x - 1, y + 5, x + 7, y - 5, white, 2); }
-            }
-        }
-        const float room = r.right - r.left - (row.toggle ? 76 : 32);
-        if (row.subtitle.empty()) textLine(row.title, r.left + 16, (r.top + r.bottom) / 2, room, settings_body_font_.Get(), white);
+            brush(row.checked ? ink : secondary);
+            const auto circle = D2D1::Ellipse(D2D1::Point2F(x, y), 13, 13);
+            if (row.checked) {
+                target_->FillEllipse(circle, solid_.Get());
+                const auto mark = palette::gray(hot > 0.5f ? 1 : 0.06f);
+                if (row.radio) { brush(mark); target_->FillEllipse(D2D1::Ellipse(circle.point, 6, 6), solid_.Get()); }
+                else desktopGlyph(desktop_ui::glyph::check, x, y, 14, mark);
+            } else target_->DrawEllipse(circle, solid_.Get(), 1.6f);
+        } else if (ui.page == library_manager_ui::Page::collections && row.key != "@new")
+            desktopGlyph(desktop_ui::glyph::chevron_right, x, y, 16, secondary);
+        const float room = r.right - left - 72;
+        if (row.subtitle.empty()) textLine(row.title, left, y, room, category_font_.Get(), ink);
         else {
-            textLine(row.title, r.left + 16, r.top + 19, room, settings_body_font_.Get(), white);
-            textLine(row.subtitle, r.left + 16, r.top + 43, room, friend_status_font_.Get(), muted);
+            textLine(row.title, left, y - 11, room, menu_font_.Get(), ink);
+            textLine(row.subtitle, left, y + 14, room, toast_sub_font_.Get(), secondary);
         }
+    }
+    if (count > capacity) {
+        const float track = capacity * layout.step - 8, length = std::max(28.0f, track * capacity / count);
+        const float top = layout.listTop(ui) + (track - length) * ui.scroll / (count - capacity);
+        brush(palette::gray(1, 0.28f));
+        target_->FillRoundedRectangle(D2D1::RoundedRect(D2D1::RectF(p.right - 15, top, p.right - 11, top + length), 2, 2), solid_.Get());
     }
     if (ui.page == library_manager_ui::Page::merge && ui.rows.empty())
         textLine(ui.input.empty() ? tr(L"Brak gier o podobnym tytule: wpisz nazwę") : tr(L"Brak wyników"), p.left + 44, layout.listTop(ui) + 30,

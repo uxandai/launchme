@@ -477,6 +477,7 @@ void Launcher::buildShelves() {
     }
     // Biblioteka → Ekran główny i kolekcje: rows kept off the home screen stay libraries (tabs of Wszystkie gry, their tiles').
     // Ostatnio grane (the first row: the home layouts' own) and Ctrl+H's hidden games always stay.
+    preparePlatformTiles();
     library_categories_.clear();
     category_order_.clear();
     for (const auto& category : categories_) category_order_.push_back(category.id);

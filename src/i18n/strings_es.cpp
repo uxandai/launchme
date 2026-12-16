@@ -843,7 +843,7 @@ constexpr Entry entries[] = {
     {L"ScreenScraper znalazł kilka wydań tej gry.", L"ScreenScraper encontró varias ediciones de este juego."},
     {L"Wybrana grafika nie jest skanem płyty.", L"La imagen seleccionada no es un escaneo de disco."},
     {L"Grafiki płyt pochodzą ze ScreenScraper.", L"El arte de los discos lo proporciona ScreenScraper."},
-    {L"Przewijanie", L"Desplazamiento"},
+    {L"Karta", L"Tarjeta"},
     {L"W bok", L"Horizontal"},
     {L"W dół", L"Vertical"},
     {L"Liczba kolumn", L"Columnas"},

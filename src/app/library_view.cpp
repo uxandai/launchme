@@ -43,15 +43,15 @@ library_view::Options Launcher::libraryPresentation() const {
     }
     library_view::Options options;
     if (screen_ == ScreenMode::search && !desktopActive()) library_view::setGridArt(options, static_cast<int>(settings_.search_art));
-    if (screen_ == ScreenMode::store && !desktopActive()) options.grid_landscape = true;
+    if (screen_ == ScreenMode::store && !desktopActive()) options.grid_art = library_view::GridArt::landscape;
     return options;
 }
-bool Launcher::libraryGridPosters() const { return libraryView() == library_view::View::grid && libraryPresentation().grid_posters; }
-bool Launcher::libraryGridLandscape() const { return libraryView() == library_view::View::grid && libraryPresentation().grid_landscape; }
+bool Launcher::libraryGridPosters() const { return libraryView() == library_view::View::grid && library_view::gridPosters(libraryPresentation()); }
+bool Launcher::libraryGridLandscape() const { return libraryView() == library_view::View::grid && library_view::gridLandscape(libraryPresentation()); }
 bool Launcher::libraryGridBackdrop() const {
     return !desktopActive() && (screen_ == ScreenMode::library || screen_ == ScreenMode::search) && libraryView() == library_view::View::grid;
 }
-bool Launcher::libraryHorizontalCinematic() const { return libraryCinematic() && libraryPresentation().cinematic_horizontal; }
+bool Launcher::libraryHorizontalCinematic() const { return libraryCinematic() && library_view::cinematicSideways(libraryPresentation()); }
 bool Launcher::libraryList() const { return library_view::rows(libraryView()); }
 bool Launcher::libraryPreview() const { return library_view::preview(libraryView()); }
 bool Launcher::libraryCinematic() const { return libraryView() == library_view::View::cinematic; }
@@ -112,12 +112,12 @@ std::vector<Launcher::LibraryTab> Launcher::libraryTabs() const {
 
 std::vector<Launcher::LibraryTab> Launcher::countLibraryTabs() const {
     std::vector<LibraryTab> tabs;
-    const auto shelf = [&](const char* id) { return findCategory(id); };
     if (pc_source_) {
         // The stores of the Platformy PC shelf, in its order.
-        if (const auto* stores = shelf("pc-platforms")) {
+        {
             const auto& counts = pc_source_counts_; // Built alongside platform_games_ when the library changes.
-            for (const auto& tile : stores->games) {
+            for (const auto& tile : pc_tiles_) {
+                if (tile.source != *pc_source_ && settings_.hidden_library_tabs.contains(tileKey(tile))) continue;
                 if (tile.kind != GameKind::pc_platform) continue;
                 const auto found = counts.find(tile.source);
                 const size_t games = found == counts.end() ? 0 : found->second;
@@ -144,7 +144,8 @@ std::vector<Launcher::LibraryTab> Launcher::countLibraryTabs() const {
     }
     if (!library_console_.empty()) {
         // The consoles of the Emulacja shelf.
-        if (const auto* consoles = shelf("emulation")) for (const auto& tile : consoles->games) {
+        for (const auto& tile : console_tiles_) {
+            if (tile.platform != library_console_ && settings_.hidden_library_tabs.contains(tileKey(tile))) continue;
             if (tile.kind != GameKind::platform) continue;
             const auto found = platform_games_.find(tile.platform);
             if (found != platform_games_.end() && !found->second.empty())
@@ -384,7 +385,7 @@ uint64_t Launcher::installTime(const Game& game) const {
 void Launcher::focusCard(size_t index, bool reveal) {
     if (cards_.empty()) return;
     snitch_profile_focus_ = false; // Snitch: a card takes the focus back from the profile picture.
-    band_focus_ = -1;              // Siatka: and from the collection tiles.
+    band_focus_ = band_hover_ = -1; // Siatka: and from the collection tiles.
     if (xmbActive()) { xmbFocusCard(std::min(index, cards_.size() - 1)); return; }
     if (flixActive()) { flixFocusCard(std::min(index, cards_.size() - 1)); return; }
     if (metroActive()) { metroFocus(std::min(index, cards_.size() - 1)); return; }
@@ -470,7 +471,7 @@ bool Launcher::cardHit(size_t index, float x, float y) const {
         return y >= list_layout::list_top - 10 && y < view.height - list_layout::bottom_margin && x >= left && x < right &&
             y >= list_layout::rowTop(card.y) && y < list_layout::rowTop(card.y) + list_layout::row_height;
     }
-    if (libraryCinematic() && y < (libraryPresentation().cinematic_column ? cinematic_column::list_top :
+    if (libraryCinematic() && y < (library_view::cinematicColumn(libraryPresentation()) ? cinematic_column::list_top :
                                    libraryHorizontalCinematic() ? cinematic_row::top(view.width, view.height) : cinematic_layout::list_top) - 12) return false;
     if (libraryOverview() && (y < overview_layout::list_top - 6 || x < overview_layout::gridLeft(view.width) - 6)) return false;
     if (screen_ == ScreenMode::library && library_controls_.search && y < list_layout::list_top) return false;
@@ -701,43 +702,35 @@ bool Launcher::adjustLibraryView(int amount) {
     const auto toggle = [&](bool& value) { value = amount ? amount > 0 : !value; };
     // A list of values: Left/Right step without wrapping, Enter/A/a click cycles.
     const auto step = [&](int current, int count) { return amount ? std::clamp(current + amount, 0, count - 1) : (current + 1) % count; };
-    using library_view::View;
-    switch (options.view) {
-    case View::grid:
-        if (library_controls_.view_row <= 1) library_view::setGridArt(options, step(library_view::gridArt(options), 3));
-        else if (library_controls_.view_row == 2)
-            library_view::setGridColumnsChoice(options, step(library_view::gridColumnsChoice(options), library_view::gridColumnChoices(options)));
-        else { toggle(options.grid_collections); band_focus_ = -1; grid_scroll_ = 0; }
+    using library_ui::views::Option;
+    switch (library_ui::views::optionAt(options.view, library_controls_.view_row)) {
+    case Option::variant: // Another view of the family: the option list below follows it.
+        library_view::setVariant(options, step(library_view::variantIndex(options), library_view::variantCount(library_view::family(options.view))));
         break;
-    case View::list:
-        if (library_controls_.view_row == 1) toggle(options.list_year);
-        else if (library_controls_.view_row == 2) toggle(options.list_playtime);
-        else if (library_controls_.view_row == 3) toggle(options.list_rating);
+    case Option::grid_art: library_view::setGridArt(options, step(library_view::gridArt(options), 3)); break;
+    case Option::grid_columns:
+        library_view::setGridColumnsChoice(options, step(library_view::gridColumnsChoice(options), library_view::gridColumnChoices(options)));
         break;
-    case View::cinematic:
-        if (library_controls_.view_row <= 1) library_view::setCinematicScroll(options, step(library_view::cinematicScroll(options), 3));
-        else if (library_controls_.view_row == 2) toggle(options.cinematic_platform);
-        else if (library_controls_.view_row == 3) toggle(options.cinematic_played);
-        else if (library_controls_.view_row == 4) toggle(options.cinematic_playtime);
+    case Option::grid_collections: toggle(options.grid_collections); band_focus_ = -1; grid_scroll_ = 0; break;
+    case Option::list_year: toggle(options.list_year); break;
+    case Option::list_playtime: toggle(options.list_playtime); break;
+    case Option::list_rating: toggle(options.list_rating); break;
+    case Option::cinematic_platform: toggle(options.cinematic_platform); break;
+    case Option::cinematic_played: toggle(options.cinematic_played); break;
+    case Option::cinematic_playtime: toggle(options.cinematic_playtime); break;
+    case Option::overview_columns:
+        options.overview_columns = std::clamp(options.overview_columns + (amount ? amount : options.overview_columns == 5 ? -3 : 1), 2, 5);
         break;
-    case View::overview: options.overview_columns = std::clamp(options.overview_columns + (amount ? amount : options.overview_columns == 5 ? -3 : 1), 2, 5); break;
-    case View::coverflow:
-    case View::bookshelf:
-        // Wariant: Półka / Steelbook / Piracka płyta; Półka's own switches below it.
-        if (library_controls_.view_row <= 1)
-            library_view::setCoverflowVariant(options, step(library_view::coverflowVariant(options), library_view::coverflow_variants));
-        else toggle(library_controls_.view_row == 2 ? options.bookshelf_gray : options.bookshelf_platform);
-        break;
-    case View::list_plus: toggle(options.list_plus_steelbook); break;
-    case View::stage:
-        if (library_controls_.view_row <= 1) { toggle(options.stage_summary); break; }
-        { // Przyciemnij tło: every Scena's, in steps of 10% (A/Enter cycles back to none after 80%).
-            const int dim = std::clamp(settings_.stage_dim + (amount ? amount * 10 : settings_.stage_dim >= 80 ? -80 : 10), 0, 80);
-            if (dim != settings_.stage_dim) { settings_.stage_dim = dim; saveSettings(); audio_.navigate(); InvalidateRect(hwnd_, nullptr, FALSE); }
-            else if (amount) navigationBoundary();
-        }
+    case Option::list_plus_steelbook: toggle(options.list_plus_steelbook); break;
+    case Option::bookshelf_gray: toggle(options.bookshelf_gray); break;
+    case Option::bookshelf_platform: toggle(options.bookshelf_platform); break;
+    case Option::stage_summary: toggle(options.stage_summary); break;
+    case Option::stage_dim: { // Przyciemnij tło: every Scena's, in steps of 10% (A/Enter cycles back to none after 80%).
+        const int dim = std::clamp(settings_.stage_dim + (amount ? amount * 10 : settings_.stage_dim >= 80 ? -80 : 10), 0, 80);
+        if (dim != settings_.stage_dim) { settings_.stage_dim = dim; saveSettings(); audio_.navigate(); InvalidateRect(hwnd_, nullptr, FALSE); }
+        else if (amount) navigationBoundary();
         return true;
-    default: return true;
+    }
     }
     if (options != before) { applyLibraryOptions(); audio_.navigate(); }
     return true;
@@ -783,7 +776,7 @@ bool Launcher::libraryHorizontal(int amount, bool edge_menu) {
             else { const int next = std::clamp(action + amount, 0, library_presentation::action_count - 1); if (next == action) navigationBoundary(); action = next; }
             audio_.navigate(); InvalidateRect(hwnd_, nullptr, FALSE); return true;
         }
-        if ((libraryView() == library_view::View::detailed || libraryView() == library_view::View::stage) && amount > 0) {
+        if (amount > 0) {
             action = 0; audio_.navigate(); InvalidateRect(hwnd_, nullptr, FALSE); return true;
         }
     }
@@ -826,13 +819,13 @@ bool Launcher::libraryVertical(int amount) {
         audio_.navigate();
     } else if (library_controls_.panel == Panel::views && library_controls_.view_dropdown &&
                (library_controls_.view_row == library_ui::views::closeRow(libraryView()) ||
-                (amount > 0 && library_controls_.choice + amount >= library_view::view_count))) {
+                (amount > 0 && library_controls_.choice + amount >= library_view::drawer_rows))) {
         if (library_controls_.view_row == library_ui::views::closeRow(libraryView())) {
-            if (amount < 0) { library_controls_.view_row = 0; library_controls_.choice = library_view::view_count - 1; audio_.navigate(); }
+            if (amount < 0) { library_controls_.view_row = 0; library_controls_.choice = library_view::drawer_rows - 1; audio_.navigate(); }
         } else { library_controls_.view_row = library_ui::views::closeRow(libraryView()); audio_.navigate(); }
     } else if (library_controls_.open()) {
         const int next = library_controls_.panel == Panel::filters ? library_ui::filterMove(library_controls_.choice, 0, amount) :
-                         std::clamp(library_controls_.choice + amount, 0, library_view::view_count - 1);
+                         std::clamp(library_controls_.choice + amount, 0, library_view::drawer_rows - 1);
         if (next == library_controls_.choice) navigationBoundary();
         if (next != library_controls_.choice) audio_.navigate();
         library_controls_.choice = next;
@@ -879,7 +872,7 @@ bool Launcher::libraryAccept() {
         const auto view = library_view::drawerView(library_controls_.choice);
         library_controls_.view_dropdown = false; library_controls_.view_row = 0;
         audio_.context();
-        // Coverflow's row keeps the variant already shown (Półka or the flat carousel).
+        // The shown family's row keeps its variant (Lista+, Przegląd, Scena, a flat Coverflow…).
         if (library_view::drawerRow(view) != library_view::drawerRow(options.view)) { options.view = view; applyLibraryOptions(); }
         InvalidateRect(hwnd_, nullptr, FALSE);
         return true;
@@ -956,7 +949,8 @@ bool Launcher::libraryClick(float x, float y, bool double_click) {
         }
         if (const int row = library_ui::views::hitOption(x, y, library_controls_, view.height, library_dropdown_progress_); row >= 0) {
             library_controls_.view_row = row;
-            if (row == 1 && libraryOverview()) {
+            if (row > 0 && row < library_ui::views::closeRow(libraryView()) &&
+                library_ui::views::optionAt(libraryView(), row) == library_ui::views::Option::overview_columns) {
                 const int columns = library_ui::views::columnsAt(x);
                 if (columns != library_controls_.options.overview_columns) { library_controls_.options.overview_columns = columns; applyLibraryOptions(); }
                 library_view_drag_ = true; SetCapture(hwnd_); return true;

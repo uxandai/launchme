@@ -55,6 +55,7 @@ struct Rows {
     bool favorited = false;      // True when the game is currently in Favorites.
     bool versions = false;       // Zmień wersję (when multiple merged copies exist).
     bool saves = false;          // Zrób kopię zapisów (Ludusavi).
+    int tile_actions = 0;
 };
 constexpr auto order(Rows options) {
     using enum Item;
@@ -112,11 +113,13 @@ constexpr bool visible(Item entry, Rows options) {
 constexpr int rows(Rows options);
 constexpr Item item(int row, Rows options);
 constexpr int rows(Rows options) {
+    if (options.tile_actions) return options.tile_actions;
     int count = 0;
     for (const auto entry : order(options)) count += visible(entry, options);
     return count + (visible(Item::plugin, options) ? std::max(0, options.plugins - 1) : 0);
 }
 constexpr Item item(int row, Rows options) {
+    if (options.tile_actions) return Item::plugin;
     Item last = Item::primary;
     int shown = 0;
     for (const auto entry : order(options)) {
@@ -200,6 +203,15 @@ inline settings_ui::Rect bounds(const GameCard& card, Rows rows, bool beside, fl
 }
 // Okna i podpowiedzi → Duże menu gry: the same rows as a large dialog in the middle of the screen,
 // an icon beside each, the game's name and cover in its header; logical groups separated by a band.
+struct TileStrip {
+    float width, height;
+    float step() const { return std::min(288.0f, width / 3.6f); }
+    int hit(float x, float y) const {
+        if (std::abs(y - height * 0.5f) > 85) return 2;
+        const float dx = x - width * 0.5f;
+        return std::abs(dx) < step() / 2 ? 0 : dx < 0 ? -1 : 1;
+    }
+};
 struct Dialog {
     static constexpr float max_width = 760, row_height = 70, row_step = 78, group_band = 14, header = 150, padding = 26;
     settings_ui::Rect panel{};

@@ -495,7 +495,7 @@ private:
     json::Value pluginLibrary() const;
     bool storeEnabled() const;
     void initializeArtworkBrowser();
-    void openArtworkBrowser(const Game& game, std::optional<ArtworkKind> initial = std::nullopt);
+    void openArtworkBrowser(const Game& game, std::optional<ArtworkKind> initial = std::nullopt, std::string tile_key = {});
     void closeArtworkBrowser();
     // A game that is gone (account change, removed folder or entry, excluded from Steam): the
     // artwork browser, then the crop editor showing it close.

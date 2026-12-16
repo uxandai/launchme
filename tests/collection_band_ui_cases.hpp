@@ -12,7 +12,11 @@ int LauncherUiTest::collectionBand(HWND window) {
         const auto count = GetEnvironmentVariableW(L"LAUNCHME_UI_CAPTURE_DIR", folder, 4096);
         if (!count || count >= 4096) return true;
         app.notifications_.clear();
-        return app.renderer_.captureForTest(std::filesystem::path(folder) / name, [&] { app.paint(); Sleep(320); app.paint(); });
+        // The capture recreates the target. Give decoded art a frame to upload, then let the
+        // grid's 350 ms cross-fade finish before sampling the wallpaper.
+        return app.renderer_.captureForTest(std::filesystem::path(folder) / name, [&] {
+            app.paint(); Sleep(100); app.paint(); Sleep(380); app.paint();
+        });
     };
     const auto settle = [&] { for (int i = 0; i < 40; ++i) { app.last_frame_ -= std::chrono::milliseconds(50); app.tick(); } };
     const wchar_t* titles[] = {L"Alan Wake", L"Bastion", L"Celeste", L"Dead Cells", L"Elden Ring", L"Factorio", L"Gris", L"Hades",
@@ -57,12 +61,22 @@ int LauncherUiTest::collectionBand(HWND window) {
     app.changeCategory(-1);
     if (!app.libraryBandFocused() || app.band_focus_ != 0) return 13005;
     settle();
+    app.openContextMenu(); settle();
+    if (!app.menu_open_ || app.tile_menu_.empty() || !app.tile_menu_.front().key.starts_with("collection:") ||
+        !capture(L"collection-options.png")) return 13041;
+    app.back();
+    if (!app.libraryBandFocused()) return 13042;
+    app.paint();
+    if (!app.tile_backdrop_.starts_with("band:")) return 13052;
+    const auto initial_backdrop = app.tile_backdrop_;
     for (size_t i = 0; i < app.cards_.size(); ++i) if (app.cards_[i].emphasis > 0.05f) return 13006; // No card looks focused.
     app.navigate(1); app.navigate(1); app.navigate(1); app.navigate(1);
     if (app.band_focus_ != 3) return 13007;
     settle();
     // The tiles stand in the grid's columns: the row slides only when there are more of them.
     if ((app.band_slide_ > 0) != (app.libraryBandTiles().size() > static_cast<size_t>(app.libraryColumns()))) return 13008;
+    app.paint();
+    if (!app.tile_backdrop_.starts_with("band:") || app.tile_backdrop_ == initial_backdrop) return 13053;
     if (!capture(L"collection-band-focus.png")) return 13009;
     if (app.libraryTabsShown()) return 13022; // The tiles lead to the collections: no tabs above them.
     { // Left on the first tile opens Opcje widoku, as from the grid's first column; Back returns to the tile.
@@ -99,7 +113,7 @@ int LauncherUiTest::collectionBand(HWND window) {
     app.back();
     if (!app.library_category_.empty()) return 13018;
     // Plakaty: the tiles' covers take the grid's shape; Kształt kafelków (square) their corners.
-    app.library_controls_.options.grid_posters = true; app.applyLibraryOptions();
+    app.library_controls_.options.grid_art = library_view::GridArt::posters; app.applyLibraryOptions();
     app.renderer_.setTileShape(AppSettings::TileShape::square); app.focusCard(0); app.changeCategory(-1); settle();
     {
         const auto posters = app.libraryPresentation();
@@ -108,7 +122,7 @@ int LauncherUiTest::collectionBand(HWND window) {
         if (!context.band_glide) return 13024; // The ring springs.
     }
     if (!capture(L"collection-band-posters.png")) return 13025;
-    app.library_controls_.options.grid_posters = false; app.applyLibraryOptions();
+    app.library_controls_.options.grid_art = library_view::GridArt::squares; app.applyLibraryOptions();
     app.renderer_.setTileShape(AppSettings::TileShape::squircle); app.focusCard(0); settle();
     { // Scrolling: the collection tiles ride with the game tiles, gliding at their rate instead of jumping.
         const float maximum = library_layout::maxScroll(app.libraryView(), app.cards_.size(), view.width, view.height, app.libraryPresentation());
@@ -131,6 +145,58 @@ int LauncherUiTest::collectionBand(HWND window) {
         if (app.libraryBandFocused() || app.selected_ != 1) return 13033;
         app.focusCard(0); settle();
     }
+    // A tile has its own artwork identity. A local pick must keep the requested kind on both screens.
+    app.libraryBandFocus(0);
+    const auto key = app.focusedTileKey(), scope = app.tileScope(key);
+    const auto pick = [&](ArtworkKind kind, uint32_t id) {
+        const auto game = app.tileArtworkGame(key);
+        app.openArtworkBrowser(game, kind, key);
+        if (!app.artworkOpen() || app.artwork_state_.kind() != kind || app.artwork_state_.railCount() != 1) return false;
+        app.pick_image_ = [](HWND) { return std::filesystem::path(L"tile.png"); };
+        app.openLocalArtwork();
+        {
+            std::lock_guard lock(app.artwork_jobs_->mutex);
+            if (app.artwork_jobs_->jobs.empty() || app.artwork_jobs_->jobs.front().kind != kind ||
+                app.artwork_jobs_->jobs.front().type != ArtworkBrowserMessage::Type::local) return false;
+        }
+        auto applied = std::make_unique<ArtworkBrowserMessage>();
+        applied->type = ArtworkBrowserMessage::Type::local; applied->generation = app.artwork_jobs_->generation.load();
+        applied->kind = kind; applied->asset_id = id; applied->bytes = pngFixture(196, 160, 80, true, WICRect{10, 10, 120, 42});
+        if (!cacheArtworkVariant(game, kind, id, applied->bytes, coverCacheDirectory())) return false;
+        app.onArtworkBrowser(std::move(applied));
+        if (app.artwork_state_.applying || !app.artwork_state_.custom[0] || selectedArtworkId(game, kind, coverCacheDirectory()) != id) return false;
+        app.closeArtworkBrowser();
+        return app.focusedTileKey() == key;
+    };
+    if (!pick(ArtworkKind::logo, 0x80000031u) || !app.settings_.tile_logos.contains(scope)) return 13043;
+    if (!pick(ArtworkKind::hero, 0x80000032u) || !app.settings_.tile_backgrounds.contains(scope)) return 13044;
+    // Loading the selected backdrop reads the saved variant on a worker and posts it back to this window.
+    app.paint();
+    bool delivered = false;
+    for (const auto end = GetTickCount64() + 3000; !delivered && GetTickCount64() < end; Sleep(5)) {
+        MSG m{};
+        while (PeekMessageW(&m, window, remote_message, remote_message, PM_REMOVE)) {
+            app.onRemote(std::unique_ptr<RemoteMessage>(reinterpret_cast<RemoteMessage*>(m.lParam)));
+            delivered = true;
+        }
+    }
+    if (!delivered || app.tile_backdrop_ != scope) return 13051;
+    settle(); app.detail_ = 0; app.paint(); app.detail_ = 1; app.paint();
+    if (!capture(L"collection-custom-logo.png")) return 13045;
+    app.setTileArtwork(key, true, {}); app.setTileArtwork(key, false, {});
+    if (app.settings_.tile_logos.contains(scope) || app.settings_.tile_backgrounds.contains(scope)) return 13046;
+    app.openTileSettings(key, settings_ui::Page::tile_places);
+    if (!app.settings_state_.at(settings_ui::Page::tile_places) || app.settings_rows_.size() < 5) return 13047;
+    app.tileSettingsActivate(app.settings_rows_.back());
+    if (!app.settings_.hidden_sidebar.contains(scope) || !app.settings_.hidden_band.contains(scope) ||
+        app.homeRowOnHome("band-coop") || app.homeRowTab("band-coop") || app.notifications_.empty()) return 13048;
+    app.tileSettingsActivate(app.settings_rows_.back());
+    if (app.settings_.hidden_sidebar.contains(scope) || app.settings_.hidden_band.contains(scope) || !app.homeRowOnHome("band-coop")) return 13049;
+    const auto settings = settings_ui::Layout::of(view.width, view.height, app.settings_state_, app.settings_rows_);
+    const auto back = settings.pageBack();
+    app.settingsClick(back.left + 10, back.top + 10);
+    if (!app.libraryBandFocused()) return 13050;
+    app.focusCard(0);
     // Off again: the rows return to the top.
     app.openLibraryPanel(library_ui::Panel::views);
     app.library_controls_.view_row = 3; app.adjustLibraryView(-1);

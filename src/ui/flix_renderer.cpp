@@ -108,7 +108,7 @@ void Renderer::drawRectangularCard(const GameCard& card, size_t index, float alp
     // tile while the previous one settles back, instead of both snapping in one frame.
     // Landscape capsules fill their tile (Kinowy, Przegląd, Siatka's and the search's landscape tiles).
     const bool cinematic = (library_view::landscape(context_->library_mode) && context_->screen == ScreenMode::library) ||
-        (gridScreen(context_->screen) && context_->library_mode == library_view::View::grid && context_->library_options.grid_landscape);
+        (gridScreen(context_->screen) && context_->library_mode == library_view::View::grid && library_view::gridLandscape(context_->library_options));
     const bool landscape_fill = cinematic || (context_->xmb && context_->xmb_landscape);
     const bool xmb = context_->xmb && !cinematic;
     const float emphasis = xmb ? (focused ? 1.0f - smoothFade(context_->quick_progress) : 0.0f) : card.emphasis;
@@ -183,8 +183,11 @@ void Renderer::drawRectangularCard(const GameCard& card, size_t index, float alp
             target_->FillGeometry(shape.Get(), solid_.Get());
         }
         const float cx = x + tile_w * 0.5f, cy = y + tile_h * 0.44f, cell = std::min(tile_w, tile_h) * 0.11f, gap = cell * 0.3f;
+        const auto logo = context_->collection_logos.find(game.app_id);
+        const bool custom = game.kind == GameKind::category && logo != context_->collection_logos.end() &&
+            drawCollectionLogo(logo->second, D2D1::RectF(x + 16, y + 20, x + tile_w - 16, cy + cell), transparency);
         brush(gray(0.94f, 0.9f * transparency));
-        for (int tile = 0; tile < 4; ++tile) {
+        for (int tile = 0; !custom && tile < 4; ++tile) {
             const float left = tile % 2 ? cx + gap * 0.5f : cx - gap * 0.5f - cell, top = tile / 2 ? cy + gap * 0.5f : cy - gap * 0.5f - cell;
             target_->DrawRoundedRectangle(D2D1::RoundedRect(D2D1::RectF(left, top, left + cell, top + cell), cell * 0.25f, cell * 0.25f), solid_.Get(), 2.2f);
         }

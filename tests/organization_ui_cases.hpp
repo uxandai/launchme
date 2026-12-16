@@ -41,7 +41,14 @@ int LauncherUiTest::organization(HWND window) {
     const auto id = app.library_dialog_.collection;
     if (!id.starts_with("local:") || !shelf(id) || shelf(id)->games.size() != 1) return 3007;
     app.back(); app.openCollectionManager();
-    if (!choose(id) || !choose("@rename")) return 3008;
+    app.paint(); Sleep(190); app.paint();
+    if (!capture(L"collection-manager-tv.png")) return 3061;
+    app.desktop_mode_ = true;
+    if (!capture(L"collection-manager-desktop.png")) return 3062;
+    app.desktop_mode_ = false;
+    if (!choose(id)) return 3008;
+    if (!capture(L"collection-manager-detail.png")) return 3063;
+    if (!choose("@rename")) return 3064;
     app.onCharacter(L'X'); app.libraryDialogKey(VK_RETURN, false); app.libraryDialogKey(VK_RETURN, false);
     if (!shelf(id) || shelf(id)->title != L"X") return 3009;
     app.paint();

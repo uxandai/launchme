@@ -9,7 +9,7 @@
 namespace local_artwork {
 inline bool acceptsWebp(ArtworkKind kind) {
     return animated_image::supported() && (kind == ArtworkKind::cover || kind == ArtworkKind::poster ||
-                                           kind == ArtworkKind::landscape || kind == ArtworkKind::hero);
+                                           kind == ArtworkKind::logo || kind == ArtworkKind::landscape || kind == ArtworkKind::hero);
 }
 
 struct Import {
@@ -25,7 +25,7 @@ inline Import store(const Game& game, ArtworkKind kind, const std::filesystem::p
                       std::string_view(reinterpret_cast<const char*>(bytes.data()), 4) == "RIFF" &&
                       std::string_view(reinterpret_cast<const char*>(bytes.data() + 8), 4) == "WEBP";
     const bool moving = webp && animated_image::animatedWebp(bytes);
-    if (moving && animated_image::frameDurations(bytes).empty()) return {};
+    if (moving && (kind == ArtworkKind::logo || animated_image::frameDurations(bytes).empty())) return {};
     if (!webp && !decodableArtwork(bytes)) return {};
     uint32_t hash = 2166136261u;
     for (const auto byte : bytes) { hash ^= byte; hash *= 16777619u; }

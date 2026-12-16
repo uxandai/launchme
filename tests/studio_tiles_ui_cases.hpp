@@ -133,6 +133,54 @@ int LauncherUiTest::studioTiles(HWND window) {
             if (!capture(L"studio-tiles-console-backdrop.png")) return 9918;
         }
     }
+    // Platform actions are separate from game actions. A short press still opens the library.
+    app.showCategory(static_cast<size_t>(row("emulation")));
+    app.focusCard(1); bindLogos(); settle();
+    const auto key = app.focusedTileKey();
+    app.enterDown(false);
+    if (!app.enter_held_ || !key.starts_with("console:")) return 9920;
+    app.enter_started_ -= std::chrono::seconds(1);
+    app.enterUp(); settle();
+    if (!app.menu_open_ || app.tile_menu_.size() != 4 || !capture(L"platform-options.png")) return 9921;
+    app.menuMove(1); app.menuAccept(); app.navigate(1); settle();
+    if (!app.moving_tile_ || app.tile_menu_[2].key != key || !capture(L"platform-move.png")) return 9922;
+    app.back();
+    if (app.menu_open_ || app.moving_tile_ || app.focusedTileKey() != key || !app.settings_.sidebar_order.empty()) return 9923;
+    app.openContextMenu(); app.menuMove(1); app.menuAccept(); app.navigate(1); app.menuAccept();
+    if (app.moving_tile_ || app.settings_.sidebar_order.size() < 3 || app.settings_.sidebar_order[2] != key || app.focusedTileKey() != key) return 9924;
+    app.openContextMenu(); app.menuMove(2); app.menuAccept(); settle();
+    if (!app.settings_state_.at(settings_ui::Page::tile_places) || !capture(L"platform-visibility.png")) return 9925;
+    app.settingsActivate();
+    if (!app.settings_.hidden_home_sections.contains(key) || app.settings_.hidden_library_tabs.contains(key)) return 9926;
+    app.settingsActivate();
+    if (app.settings_.hidden_home_sections.contains(key)) return 9927;
+    app.changeCategory(-1); settle();
+    if (!app.settings_state_.pageBackFocused() || !capture(L"platform-visibility-back.png")) return 13961;
+    app.changeCategory(1);
+    if (!app.settings_state_.options || app.settings_state_.row() != 0) return 13962;
+    app.changeCategory(-1); app.enterDown(false);
+    if (app.settingsOpen() || app.focusedTileKey() != key) return 13963;
+    app.showCategory(static_cast<size_t>(row("pc-platforms"))); app.focusCard(0);
+    app.openContextMenu(); settle();
+    if (app.tile_menu_.empty() || !capture(L"pc-options.png")) return 9928;
+    app.dismissMenu();
+    app.desktop_mode_ = true; app.buildDesktopSidebar(); app.rebuildCards(true);
+    const int entry = app.desktopEntryIndex(key);
+    if (entry < 0) return 9929;
+    app.desktopOpenSectionMenu(entry, 192, 264); settle();
+    if (!app.desktop_menu_ || app.desktop_menu_->items.size() != 5 || !capture(L"desktop-platform-options.png")) return 9930;
+    app.desktopMenuPick(app.desktop_menu_->items[3], false); settle();
+    if (!app.settings_state_.at(settings_ui::Page::tile_places) || !capture(L"desktop-platform-visibility.png")) return 9931;
+    app.tileSettingsActivate(app.settings_rows_[2]);
+    if (app.desktopEntryIndex(key) >= 0 || !app.settings_.hidden_sidebar.contains(key)) return 9932;
+    app.tileSettingsActivate(app.settings_rows_[2]);
+    if (app.desktopEntryIndex(key) < 0) return 9933;
+    app.changeCategory(-1); settle();
+    if (!app.settings_state_.pageBackFocused() || !capture(L"desktop-platform-visibility-back.png")) return 13964;
+    app.enterDown(false);
+    if (app.settingsOpen()) return 13965;
+    app.desktop_mode_ = false;
+    app.settings_.sidebar_order.clear(); app.buildShelves(); app.showCategory(0);
     // The boards.
     for (const auto* id : {"publishers", "emulation"}) {
         app.openCategoryLibrary(id);

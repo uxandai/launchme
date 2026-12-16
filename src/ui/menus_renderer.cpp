@@ -196,7 +196,7 @@ void Renderer::drawExitPrompt() {
 void Renderer::drawContextMenu() {
     if (cards_->empty() || context_->menu_progress < 0.005f) return;
     const auto& active = (*cards_)[selected_];
-    if (!isGame(active.game) && !context_->menu_rows.studio) return; // A studio's logo has its menu too.
+    if (!isGame(active.game) && !context_->menu_rows.studio && !context_->tile_menu) return; // A studio's logo has its menu too.
     // Duże menu gry: the home screen's menu as the large dialog (menu_dialog_renderer.cpp).
     if (context_->menu_dialog) { drawContextMenuDialog(); return; }
     const float alpha = smoothFade(context_->menu_progress);

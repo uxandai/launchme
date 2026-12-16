@@ -214,6 +214,7 @@ private:
     // centred on center_y; its name in `fallback` while it has no logo. Returns the width used.
     bool hasPlatformMark(const std::wstring& platform) const;
     float platformMarkWidth(const std::wstring& platform, float height, float max_width) const;
+    bool drawCollectionLogo(const std::wstring& key, D2D1_RECT_F box, float alpha);
     float drawPlatformMark(const std::wstring& platform, float x, float center_y, float height, float max_width, float alpha,
                            IDWriteTextFormat* fallback);
     void drawContextMenu();

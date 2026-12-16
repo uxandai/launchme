@@ -212,7 +212,7 @@ void Renderer::drawBackground() {
         const CropFocus focus = candidate == cinematic_hero_.Get() && selected_ < heroes_.size() ? heroes_[selected_].focus : CropFocus{};
         drawWallpapers({cinematic_previous_hero_.Get(), 0.85f * (1 - fade)}, {cinematic_hero_.Get(), 0.85f * fade, focus});
     } else if (cards_ && !cards_->empty()) {
-        const Cover* slot = selected_ < heroes_.size() ? &heroes_[selected_] : nullptr;
+        const Cover* slot = tile_backdrop_.bitmap ? &tile_backdrop_ : selected_ < heroes_.size() ? &heroes_[selected_] : nullptr;
         stepHeroFade(slot, slot && slot->loaded() ? slot->pixels : nullptr);
         // Borrowed game art stays a step below a game's own background. A stand-in logo stays faint.
         const bool grid = (context_->screen == ScreenMode::library || context_->screen == ScreenMode::search) &&

@@ -42,7 +42,7 @@ bool Launcher::desktopKey(WPARAM key, bool repeated) {
                 desktopSettingsSearchFocus(false);
                 desktop_sheet_keyboard_ = true;
                 if (!settings_rows_.empty()) {
-                    settings_state_.options = true;
+                    settings_state_.enter(static_cast<int>(settings_rows_.size()));
                     settings_state_.selected[settings_state_.category] = 0;
                     desktop_sheet_row_ = 0;
                     InvalidateRect(hwnd_, nullptr, FALSE);

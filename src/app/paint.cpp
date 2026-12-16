@@ -242,7 +242,7 @@ void Launcher::paint(bool overlay) {
     context.crop_editor = cropOpen() ? &crop_state_ : nullptr;
     context.device_panel = devicesOpen() ? &device_state_ : nullptr;
     context.search_query = search_query_;
-    if (recentSearchesShown()) { context.recent_searches = recent_searches_; context.recent_search_focus = recentSearchFocused() ? recent_search_focus_ : -1; }
+    if (recentSearchesShown()) { context.recent_searches = recent_searches_; context.clear_history_confirm = clear_history_confirm_; context.recent_search_focus = recentSearchFocused() ? recent_search_focus_ : -1; }
     context.search_caret = searchCaret();
     context.library_title = pc_source_ ? sourceName(*pc_source_) : !library_console_.empty() ? library_console_ :
                             !library_category_.empty() ? category_library_title_ : tr(L"Wszystkie gry");
@@ -456,6 +456,8 @@ void Launcher::paint(bool overlay) {
     context.menu_selected = menu_selected_;
     const auto menu_rows = menuRows();
     context.menu_rows = menu_rows;
+    if (!tile_menu_.empty()) { context.tile_menu = &tile_menu_; context.tile_title = tile_title_; context.moving_tile = moving_tile_; }
+    bindTileArtwork(context);
     context.menu_detail_options = menu_rows.detail_options;
     context.menu_folder = menu_rows.folder;
     context.menu_exclude = menu_rows.exclude;
@@ -651,7 +653,7 @@ void Launcher::paint(bool overlay) {
         context.hero_platform = activePlatformName(game);
         if (!context.hero_platform.empty()) context.hero_facts.push_back({tr(L"PLATFORMA"), context.hero_platform});
     }
-    if (libraryCinematic() && (context.library_options.cinematic_horizontal || context.library_options.cinematic_column) && !cards_.empty()) {
+    if (libraryCinematic() && context.library_options.cinematic_scroll != library_view::CinematicScroll::down && !cards_.empty()) {
         // Kinowy's synopsis: the optional platform, last played and playtime beside year and genres.
         const auto& options = context.library_options;
         const auto& game = cards_[selected_].game;

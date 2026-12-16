@@ -105,6 +105,20 @@ int LauncherUiTest::tvShots(HWND window) {
     if (app.recent_searches_.empty()) return 9818;
     app.useRecentSearch();
     if (app.search_query_ != L"title 1" || app.cards_.empty()) return 9819;
+    app.back(); app.openSearch(); settle();
+    const auto search_view = app.renderer_.viewport();
+    const grid_layout::RecentSearchLayout history{search_view.width, search_view.height, static_cast<int>(app.recent_searches_.size())};
+    const auto clear = history.row(history.count);
+    app.click((clear.left + 24) * search_view.scale, (clear.top + 10) * search_view.scale, false);
+    if (!app.clear_history_confirm_ || app.recent_searches_.empty()) return 13951;
+    app.back();
+    if (app.clear_history_confirm_ || !app.recentSearchFocused()) return 13952;
+    app.enterDown(false);
+    if (!app.clear_history_confirm_ || !capture(L"tv-shots-search-clear.png")) return 13953;
+    app.enterDown(false);
+    app.recent_searches_loaded_ = false;
+    app.loadRecentSearches();
+    if (!app.recent_searches_.empty() || app.recentSearchFocused()) return 13954;
     // Tryb handhelda (Interfejs): Tryb TV on a 1280x720 canvas, everything a quarter larger.
     {
         const bool was = app.settings_.handheld_mode;

@@ -7,6 +7,7 @@
 #include "context_menu.hpp"
 #include "desktop_view.hpp"
 #include "../i18n/i18n.hpp"
+#include "../platform/text_encoding.hpp"
 
 #include <algorithm>
 #include <cmath>
@@ -70,6 +71,60 @@ void Renderer::drawContextMenuDialog() {
     // The home dims under it, as under the other dialogs.
     brush(color(0, 0, 0, 0.72f * alpha));
     target_->FillRectangle(D2D1::RectF(0, 0, viewport_.width, viewport_.height), solid_.Get());
+    if (context_->moving_tile && context_->tile_menu) {
+        const float cx = viewport_.width * 0.5f, cy = viewport_.height * 0.5f;
+        const float step = context_menu::TileStrip{viewport_.width, viewport_.height}.step();
+        const int focus = context_->menu_selected;
+        const float glide = context_->menu_glide.value_or(static_cast<float>(focus));
+        const auto center = DWRITE_TEXT_ALIGNMENT_CENTER;
+        textLine(tr(L"Przesuń") + std::wstring(L"   ·   ") + std::to_wstring(focus + 1) + L" / " + std::to_wstring(count),
+                 0, cy - 148, viewport_.width, category_font_.Get(), color(1, 1, 1), center);
+        const auto tile = [&](int index) {
+            const bool here = index == focus;
+            const auto& option = (*context_->tile_menu)[index];
+            const float x = cx + (here ? 0 : (index - glide) * step);
+            const float y = cy - (here ? 14 : 0);
+            const float w = step * (here ? 0.49f : 0.45f);
+            const float opacity = here ? 1 : std::clamp(1.1f - 0.34f * std::abs(index - glide), 0.08f, 0.85f);
+            const auto box = D2D1::RectF(x - w, y - 78, x + w, y + 78);
+            if (here) tvModalShadow(box, 22, 1);
+            const auto shape = tileShape(box, tile_shape_);
+            if (shape) {
+                brush(color(0.030f, 0.034f, 0.043f, 1.0f));
+                target_->FillGeometry(shape.Get(), solid_.Get());
+                brush(color(1, 1, 1, 0.13f * opacity));
+                target_->DrawGeometry(shape.Get(), solid_.Get(), 1);
+            }
+            const auto ink = color(1, 1, 1, opacity);
+            const auto slot = static_cast<size_t>(option.value);
+            if (here) {
+                D2D1_COLOR_F tint = color(0.94f, 0.96f, 0.97f);
+                if (cover_accent_) tint = D2D1::ColorF(cover_accent_);
+                else if (slot < cards_->size() && (*cards_)[slot].game.kind == GameKind::platform)
+                    tint = platformColor((*cards_)[slot].game.platform);
+                else if (slot < covers_.size() && covers_[slot].bitmap) tint = covers_[slot].accent;
+                const float gap = focusOutset(3.2f);
+                const auto ring = tileShape(D2D1::RectF(box.left - gap, box.top - gap, box.right + gap, box.bottom + gap), tile_shape_);
+                drawCoverOutline(ring.Get(), tint, 1, true);
+            }
+            if (slot < covers_.size() && covers_[slot].bitmap && covers_[slot].logo) {
+                const auto& logo = covers_[slot];
+                const auto size = logo.bitmap->GetSize();
+                const auto source = logo.has_ink_bounds ? logo.ink_bounds : D2D1::RectF(0, 0, size.width, size.height);
+                const float iw = std::max(1.0f, source.right - source.left), ih = std::max(1.0f, source.bottom - source.top);
+                const float scale = std::min((w - 24) / iw, 34.0f / ih);
+                const auto dst = D2D1::RectF(x - iw * scale, y - 20 - ih * scale, x + iw * scale, y - 20 + ih * scale);
+                target_->DrawBitmap(logo.bitmap.Get(), dst, opacity, D2D1_BITMAP_INTERPOLATION_MODE_LINEAR, &source);
+            } else if (option.shortcut.empty() || !desktopBrand(text_encoding::utf8(option.shortcut), x, y - 20, 44, ink)) {
+                if (!drawCollectionLogo(text_encoding::wide(option.key), D2D1::RectF(x - w + 26, y - 56, x + w - 26, y + 12), opacity))
+                    desktopGlyph(option.key.starts_with("collection:") ? desktop_ui::glyph::folder : desktop_ui::glyph::game, x, y - 20, 40, ink);
+            }
+            textLine(option.label, x - w + 12, y + 42, w * 2 - 24, menu_font_.Get(), ink, center);
+        };
+        for (int i = std::max(0, focus - 4); i < std::min(count, focus + 5); ++i) if (i != focus) tile(i);
+        tile(focus);
+        return;
+    }
     const float rise = (1.0f - alpha) * 20.0f;
     const auto panel = D2D1::RectF(dialog.panel.left, dialog.panel.top + rise, dialog.panel.right, dialog.panel.bottom + rise);
     D2D1_MATRIX_3X2_F base{}; target_->GetTransform(&base);
@@ -87,7 +142,7 @@ void Renderer::drawContextMenuDialog() {
     // Header: the cover (when decoded) and the game's name.
     const float header_left = panel.left + context_menu::Dialog::padding;
     float title_left = header_left;
-    if (selected_ < covers_.size() && covers_[selected_].bitmap) {
+    if (!context_->tile_menu && selected_ < covers_.size() && covers_[selected_].bitmap) {
         const auto& cover = covers_[selected_];
         const auto box = D2D1::RectF(header_left, panel.top + 26, header_left + 96, panel.top + 122);
         const auto size = cover.bitmap->GetSize();
@@ -100,8 +155,8 @@ void Renderer::drawContextMenuDialog() {
         }
         title_left = box.right + 24;
     }
-    textLine(active.game.name, title_left, panel.top + 64, panel.right - title_left - 30, psfive_name_font_.Get(), color(0.97f, 0.97f, 0.97f, alpha));
-    textLine(tr(L"Menu gry"), title_left, panel.top + 93, panel.right - title_left - 30, settings_body_font_.Get(), color(0.6f, 0.6f, 0.6f, alpha));
+    textLine(context_->tile_menu ? context_->tile_title : active.game.name, title_left, panel.top + 64, panel.right - title_left - 30, psfive_name_font_.Get(), color(0.97f, 0.97f, 0.97f, alpha));
+    textLine(context_->tile_menu ? tr(L"Opcje") : tr(L"Menu gry"), title_left, panel.top + 93, panel.right - title_left - 30, settings_body_font_.Get(), color(0.6f, 0.6f, 0.6f, alpha));
     const std::wstring account_label = tr(L"Konto Steam: ") + context_->menu_steam_account;
     const auto label = [&](context_menu::Item item, int row) -> std::wstring {
         switch (item) {
@@ -175,8 +230,9 @@ void Renderer::drawContextMenuDialog() {
         const float cx = box.left + 44, cy = (box.top + box.bottom) * 0.5f;
         brush(focus > 0.5f ? color(0, 0, 0, 0.08f * alpha) : color(1, 1, 1, 0.07f * alpha));
         target_->FillEllipse(D2D1::Ellipse(D2D1::Point2F(cx, cy), 23, 23), solid_.Get());
-        desktopGlyph(icon(entry, context_->menu_hidden, context_->menu_private), cx, cy, 20, tone);
-        textLine(label(entry, row), box.left + 88, cy, box.right - box.left - 110, category_font_.Get(), tone);
+        const auto* option = context_->tile_menu ? &context_->tile_menu->at(static_cast<size_t>(row)) : nullptr;
+        desktopGlyph(option ? option->icon : icon(entry, context_->menu_hidden, context_->menu_private), cx, cy, 20, tone);
+        textLine(option ? option->label : label(entry, row), box.left + 88, cy, box.right - box.left - 110, category_font_.Get(), tone);
     }
     target_->PopAxisAlignedClip();
     // A scroll bar when not every row fits.

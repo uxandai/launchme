@@ -259,8 +259,12 @@ void Launcher::openContextMenu() {
     if (pending_launch_ || friends_open_ || category_menu_open_ || quick_open_ || cards_.empty() ||
         (screen_ != ScreenMode::shelves && screen_ != ScreenMode::platform_games && screen_ != ScreenMode::details && !gridScreen(screen_)) ||
         (libraryControls() && (library_controls_.focus >= 0 || library_controls_.open())) || searchBackFocused() ||
-        (!isGame(cards_[selected_].game) && !studioMenuTile(cards_[selected_].game))) return;
+        (!isGame(cards_[selected_].game) && !studioMenuTile(cards_[selected_].game) && focusedTileKey().empty())) return;
     if (menu_open_) { dismissMenu(); return; }
+    if (const auto key = focusedTileKey(); !key.empty()) {
+        tile_menu_ = tileOptions(key, false);
+        tile_title_ = tileTitle(key);
+    }
     cancelEnterHold(); menu_open_ = true; menu_selected_ = 0;
     library_menu_from_action_ = psfiveActions(); // PSfive buttons: the menu unfolds from "…".
     audio_.context(); InvalidateRect(hwnd_, nullptr, FALSE);
@@ -280,8 +284,9 @@ void Launcher::contextClick(float mouse_x, float mouse_y) {
         return;
     }
     const auto view = renderer_.viewport(); const float x = mouse_x / view.scale, y = mouse_y / view.scale;
+    if (const int hit = libraryBandHit(x, y); hit >= 0) { libraryBandFocus(hit); openContextMenu(); return; }
     for (size_t i = 0; i < cards_.size(); ++i) {
-        if ((!isGame(cards_[i].game) && !studioMenuTile(cards_[i].game)) || !cardHit(i, x, y)) continue;
+        if (!cardHit(i, x, y) || (!isGame(cards_[i].game) && !studioMenuTile(cards_[i].game) && tileKey(cards_[i].game).empty())) continue;
         library_controls_.focus = -1; closeLibraryPanel();
         dismissMenu(); focusCard(i); openContextMenu(); return;
     }
@@ -292,6 +297,7 @@ void Launcher::contextClick(float mouse_x, float mouse_y) {
 }
 
 void Launcher::menuMove(int amount) {
+    if (moving_tile_) return;
     if (!menu_open_) return;
     const int next = std::clamp(menu_selected_ + amount, 0, context_menu::rows(menuRows()) - 1);
     if (next == menu_selected_) { navigationBoundary(); return; }
@@ -302,6 +308,13 @@ void Launcher::menuMove(int amount) {
 
 void Launcher::menuAccept() {
     if (!menu_open_) return;
+    if (moving_tile_) { commitTileMove(); return; }
+    if (!tile_menu_.empty()) {
+        const auto item = tile_menu_.at(static_cast<size_t>(menu_selected_));
+        dismissMenu();
+        tileAction(item);
+        return;
+    }
     using context_menu::Item;
     const auto item = context_menu::item(menu_selected_, menuRows());
     if (item == Item::primary) {
@@ -359,6 +372,10 @@ void Launcher::menuAccept() {
 }
 
 void Launcher::dismissMenu() {
+    if (!tile_menu_.empty()) {
+        tile_menu_.clear(); tile_title_.clear(); moving_tile_ = false;
+        menu_progress_ = 0; menu_glide_ = {};
+    }
     enter_held_ = false;
     menu_open_ = false;
     InvalidateRect(hwnd_, nullptr, FALSE);

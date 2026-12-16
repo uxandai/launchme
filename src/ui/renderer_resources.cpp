@@ -313,6 +313,7 @@ bool Renderer::createTargetResources() {
     }
     for (auto& cover : covers_) createBitmap(cover);
     for (auto& logo : logos_) createBitmap(logo);
+    createBitmap(tile_backdrop_);
     for (auto& hero : heroes_) createBitmap(hero);
     for (auto& poster : posters_) createBitmap(poster);
     for (auto& disc : discs_) createBitmap(disc);
@@ -377,6 +378,7 @@ void Renderer::discardTarget() {
     // gray_failed may come from the lost target: the new one tries again.
     for (auto& cover : covers_) { cover.bitmap.Reset(); cover.brush.Reset(); cover.gray_bitmap.Reset(); cover.gray_brush.Reset(); cover.gray_failed = false; cover.blurred.Reset(); cover.blurred_source.Reset(); cover.desaturated.Reset(); cover.desaturated_source.Reset(); cover.glow.Reset(); cover.glow_source.Reset(); }
     for (auto& logo : logos_) { logo.bitmap.Reset(); logo.brush.Reset(); }
+    tile_backdrop_.bitmap.Reset(); tile_backdrop_.brush.Reset(); tile_backdrop_.glow.Reset(); tile_backdrop_.glow_source.Reset();
     for (auto& hero : heroes_) { hero.bitmap.Reset(); hero.brush.Reset(); hero.blurred.Reset(); hero.blurred_source.Reset(); hero.desaturated.Reset(); hero.desaturated_source.Reset(); hero.glow.Reset(); hero.glow_source.Reset(); }
     for (auto& poster : posters_) { poster.bitmap.Reset(); poster.brush.Reset(); poster.gray_bitmap.Reset(); poster.gray_brush.Reset(); poster.gray_failed = false; poster.blurred.Reset(); poster.blurred_source.Reset(); poster.desaturated.Reset(); poster.desaturated_source.Reset(); poster.glow.Reset(); poster.glow_source.Reset(); }
     for (auto& disc : discs_) { disc.bitmap.Reset(); disc.brush.Reset(); disc.gray_bitmap.Reset(); disc.gray_brush.Reset(); disc.gray_failed = false; }
@@ -587,6 +589,7 @@ void Renderer::uploadDecoded() {
     for (auto& tile : tile_thumbnails_) for (auto& thumbnail : tile) collect(thumbnail);
     for (auto& [id, avatar] : avatars_) { (void)id; collect(avatar); }
     for (auto& [id, icon] : widget_icons_) { (void)id; collect(icon); }
+    collect(tile_backdrop_);
     for (auto& [name, badge] : platform_badges_) { (void)name; collect(badge); }
     for (auto& image : saver_slots_) collect(image);
     collect(wallpaper_);

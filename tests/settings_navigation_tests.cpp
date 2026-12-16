@@ -56,7 +56,18 @@ int main() {
     rail.move(1, 3);
     if (rail.backFocused() || rail.category != last_category) return 16; // Down at the last category stays there.
     rail.selectCategory(0);
-    if (rail.backFocused() || rail.category != 0) return 17;    for (const auto size : {std::pair{1600.0f, 900.0f}, {2400.0f, 900.0f}, {1200.0f, 900.0f}}) {
+    if (rail.backFocused() || rail.category != 0) return 17;
+    rail.open(Page::tile_places);
+    rail.move(-1, 4);
+    if (!rail.pageBackFocused() || rail.backFocused() || rail.options) return 36;
+    rail.move(-1, 4);
+    if (!rail.pageBackFocused() || rail.row() != 0) return 37;
+    rail.move(1, 4);
+    if (rail.pageBackFocused() || !rail.options || rail.row() != 0) return 38;
+    rail.move(-1, 4);
+    rail.close();
+    if (rail.pageBackFocused() || !rail.options || rail.subpage()) return 39;
+    for (const auto size : {std::pair{1600.0f, 900.0f}, {2400.0f, 900.0f}, {1200.0f, 900.0f}}) {
         Layout scaled{size.first, size.second};
         for (int i = 0; i < static_cast<int>(categories.size()); ++i) {
             auto r = scaled.categoryRail(i);

@@ -780,7 +780,7 @@
     bool keyboardClick(float x, float y); // Logical coordinates; true when the keyboard took it.
     bool menuOpen() const { return menu_open_; }
     // Okna i podpowiedzi → Duże menu gry: the home screen's game menu is the large dialog.
-    bool menuDialog() const { return settings_.menu_dialog && !desktop_mode_; } // Every TV screen's game menu (home, Szczegóły, libraries).
+    bool menuDialog() const { return (settings_.menu_dialog || !tile_menu_.empty()) && !desktop_mode_; } // Every TV screen's game menu (home, Szczegóły, libraries).
     void menuMove(int amount);
     void menuAccept();
     void openContextMenu();

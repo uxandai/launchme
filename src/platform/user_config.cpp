@@ -1049,7 +1049,8 @@ AppSettings parseAppSettings(std::string_view text) {
                 value = comma == value.npos ? std::string_view{} : value.substr(comma + 1);
             }
         } else if (key == "hidden_collections" || key == "collection_order" || key == "pc_platforms" || key == "hidden_studios" || key == "studio_order" ||
-                   key == "sidebar_order" || key == "hidden_home_sections" || key == "hidden_library_tabs" || key == "home_row_order") {
+                   key == "sidebar_order" || key == "hidden_home_sections" || key == "hidden_library_tabs" || key == "home_row_order" ||
+                   key == "hidden_sidebar" || key == "hidden_band" || key == "tile_logos" || key == "tile_backgrounds") {
             while (!value.empty()) {
                 const auto comma = value.find(',');
                 const auto id = trim(value.substr(0, comma));
@@ -1060,6 +1061,10 @@ AppSettings parseAppSettings(std::string_view text) {
                             settings.enabled_pc_sources.emplace(id);
                     } else if (auto* set = key == "hidden_collections" ? &settings.hidden_collections : key == "hidden_studios" ? &settings.hidden_studios :
                                            key == "hidden_home_sections" ? &settings.hidden_home_sections :
+                                           key == "hidden_sidebar" ? &settings.hidden_sidebar :
+                                           key == "hidden_band" ? &settings.hidden_band :
+                                           key == "tile_logos" ? &settings.tile_logos :
+                                           key == "tile_backgrounds" ? &settings.tile_backgrounds :
                                            key == "hidden_library_tabs" ? &settings.hidden_library_tabs : nullptr) set->emplace(id);
                     else if (auto* order = key == "studio_order" ? &settings.studio_order : key == "home_row_order" ? &settings.home_row_order :
                                            key == "sidebar_order" ? &settings.sidebar_order : nullptr) {

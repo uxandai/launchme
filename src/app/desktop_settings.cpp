@@ -379,7 +379,7 @@ SheetHit Launcher::desktopSettingsHit(float x, float y) const {
         return {K::dropdown};
     }
     if (L.close().contains(x, y)) return {K::close};
-    if (settings_state_.subpage() && L.back().contains(x, y)) return {K::back};
+    if (settings_state_.subpage() && (L.back().contains(x, y) || (settings_search_query_.empty() && L.pageBack().contains(x, y)))) return {K::back};
     if (settings_save_failed_ && L.saveStatus().contains(x, y)) return {K::save_status};
     if (!settings_save_failed_ && !settings_state_.at(settings_ui::Page::settings_search) && L.searchButton().contains(x, y)) {
         if (!settings_search_query_.empty() && L.searchClear().contains(x, y)) return {K::search_clear};
@@ -489,7 +489,7 @@ void Launcher::desktopSettingsClick(float mouse_x, float mouse_y, bool double_cl
         return;
     }
     case K::track: {
-        settings_state_.options = true;
+        settings_state_.enter(static_cast<int>(settings_rows_.size()));
         settings_state_.selected[settings_state_.category] = hit.index;
         settings_state_.editing = false;
         settings_dragging_ = true;
@@ -542,11 +542,9 @@ void Launcher::desktopSettingsRelease(float mouse_x, float mouse_y) {
 
 void Launcher::desktopSettingsActivate(const SheetHit& hit) {
     const auto focus = [&](int row) {
-        settings_state_.options = true;
+        settings_state_.enter(static_cast<int>(settings_rows_.size()));
         settings_state_.editing = false;
-        settings_state_.subcontrol = 0;
         settings_state_.selected[settings_state_.category] = row;
-        settings_state_.back_focused = false;
     };
     switch (hit.kind) {
     case K::close:

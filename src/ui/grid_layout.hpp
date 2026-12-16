@@ -11,6 +11,20 @@
 #include "grid_columns.hpp"
 
 namespace grid_layout {
+// One additional action after the queries. Keep it above the hints on the handheld canvas.
+struct RecentSearchLayout {
+    float width, height;
+    int count;
+    settings_ui::Rect row(int i) const {
+        const float step = std::clamp((height - 300.0f) / (count + 1), 42.0f, 54.0f);
+        const float y = 236 + step * i + (i == count ? 8 : 0);
+        return {52, y, 52 + std::min(640.0f, width - 136), y + step - 4};
+    }
+    int hit(float x, float y) const {
+        for (int i = 0; i <= count; ++i) if (row(i).contains(x, y)) return i;
+        return -1;
+    }
+};
 inline bool hitBack(float x, float y) { return x >= 16 && x < 52 && y >= 35 && y < 71; }
 // head: room above the rows (Siatka's collection tiles: collection_band).
 inline float top(size_t index, float width, float scroll, bool posters = false, int n = 0, float head = 0) {
@@ -167,12 +181,12 @@ constexpr float caption = 44, text = 58, under = 26, summary = 40, seam = 4;
 using Options = library_view::Options;
 // A tile is one of the grid's cells, in its art's shape (square covers, 2:3 posters, 920:430
 // capsules), in the grid's columns: the collections read as a first row of the grid.
-inline float coverAspect(const Options& o) { return o.grid_landscape ? 430.0f / 920.0f : o.grid_posters ? 1.5f : 1.0f; }
+inline float coverAspect(const Options& o) { return library_view::gridLandscape(o) ? 430.0f / 920.0f : library_view::gridPosters(o) ? 1.5f : 1.0f; }
 inline float cellWidth(float width, const Options& o) {
-    return o.grid_landscape ? landscape_grid::cellWidth(width, o.grid_columns) : grid_layout::cell(width, o.grid_columns);
+    return library_view::gridLandscape(o) ? landscape_grid::cellWidth(width, o.grid_columns) : grid_layout::cell(width, o.grid_columns);
 }
 inline float columnLeft(float width, size_t index, const Options& o) {
-    return o.grid_landscape ? landscape_grid::left(width, index, o.grid_columns) : grid_layout::left(width, index, o.grid_columns);
+    return library_view::gridLandscape(o) ? landscape_grid::left(width, index, o.grid_columns) : grid_layout::left(width, index, o.grid_columns);
 }
 // The band spans the grid's width: from its first column to its last.
 inline float left(float width, const Options& o) { return columnLeft(width, 0, o); }
@@ -393,15 +407,15 @@ inline float rowRight(View view, float width, float height) {
 inline float rowThumbLeft(View view, float width, float height) {
     return rowLeft(view, width, height) + (list_layout::row_height - list_layout::thumb) * 0.5f;
 }
-inline bool cinematicColumn(View view, const library_view::Options& options) { return view == View::cinematic && options.cinematic_column; }
-inline bool gridLandscape(View view, const library_view::Options& options) { return view == View::grid && options.grid_landscape; }
+inline bool cinematicColumn(View view, const library_view::Options& options) { return view == View::cinematic && library_view::cinematicColumn(options); }
+inline bool gridLandscape(View view, const library_view::Options& options) { return view == View::grid && library_view::gridLandscape(options); }
 inline int gridColumns(View view, const library_view::Options& options) { return view == View::grid ? options.grid_columns : 0; }
 // Siatka's collection tiles above the rows (the Launcher clears the option where they are not shown).
 inline float gridHead(View view, float width, const library_view::Options& options) {
     return view == View::grid && options.grid_collections ? collection_band::height(width, options) : 0.0f;
 }
 inline int columns(View view, float width, const library_view::Options& options = {}) {
-    if (view == View::cinematic && (options.cinematic_horizontal || options.cinematic_column)) return 1;
+    if (view == View::cinematic && options.cinematic_scroll != library_view::CinematicScroll::down) return 1;
     if (library_view::carousel(view)) return 1;
     if (gridLandscape(view, options)) return landscape_grid::columns(width, options.grid_columns);
     return library_view::rows(view) ? 1 : view == View::cinematic ? cinematic_layout::columns(width) :
@@ -414,29 +428,29 @@ inline float top(View view, size_t index, float width, float scroll, const libra
     return library_view::rows(view) ? list_layout::top(index, scroll) :
         view == View::cinematic ? cinematic_layout::top(index, width, scroll) :
         view == View::overview ? overview_layout::top(index, width, scroll, options.overview_columns) :
-        grid_layout::top(index, width, scroll, view == View::grid && options.grid_posters, gridColumns(view, options), gridHead(view, width, options));
+        grid_layout::top(index, width, scroll, view == View::grid && library_view::gridPosters(options), gridColumns(view, options), gridHead(view, width, options));
 }
 inline float extent(View view, float width, const library_view::Options& options = {}) {
     if (view == View::overview) return overview_layout::cell(width, options.overview_columns);
     if (cinematicColumn(view, options)) return cinematic_column::cell(width);
     if (gridLandscape(view, options)) return landscape_grid::cell(width, options.grid_columns) + 48;
-    return library_view::rows(view) ? list_layout::row_height : (view == View::cinematic ? cinematic_layout::cell(width) : grid_layout::cell(width, gridColumns(view, options)) * (view == View::grid && options.grid_posters ? 1.5f : 1)) + 48;
+    return library_view::rows(view) ? list_layout::row_height : (view == View::cinematic ? cinematic_layout::cell(width) : grid_layout::cell(width, gridColumns(view, options)) * (view == View::grid && library_view::gridPosters(options) ? 1.5f : 1)) + 48;
 }
 inline float maxScroll(View view, size_t count, float width, float height, const library_view::Options& options = {}) {
-    if (view == View::cinematic && options.cinematic_horizontal) return cinematic_row::maxScroll(count, width);
+    if (view == View::cinematic && library_view::cinematicSideways(options)) return cinematic_row::maxScroll(count, width);
     if (cinematicColumn(view, options)) return cinematic_column::maxScroll(count, width, height);
     if (gridLandscape(view, options)) return landscape_grid::maxScroll(count, width, height, options.grid_columns, gridHead(view, width, options));
     if (library_view::carousel(view)) return 0;
     return library_view::rows(view) ? list_layout::maxScroll(count, height) :
         view == View::cinematic ? cinematic_layout::maxScroll(count, width, height) :
         view == View::overview ? overview_layout::maxScroll(count, width, height, options.overview_columns) :
-        grid_layout::maxScroll(count, width, height, view == View::grid && options.grid_posters, gridColumns(view, options), gridHead(view, width, options));
+        grid_layout::maxScroll(count, width, height, view == View::grid && library_view::gridPosters(options), gridColumns(view, options), gridHead(view, width, options));
 }
 // Kinowy's capsule targets for the three scrolling options (x, y and the height; 920:430).
 inline void cinematicTarget(size_t index, float width, float height, float scroll, const library_view::Options& options, float& x, float& y, float& size) {
-    if (options.cinematic_column) {
+    if (library_view::cinematicColumn(options)) {
         size = cinematic_column::cell(width); x = cinematic_column::x(width); y = cinematic_column::top(index, width, scroll);
-    } else if (options.cinematic_horizontal) {
+    } else if (library_view::cinematicSideways(options)) {
         size = cinematic_row::cellWidth(width) / cinematic_layout::aspect; x = cinematic_row::x(index, width, scroll); y = cinematic_row::top(width, height);
     } else {
         size = cinematic_layout::cell(width); x = cinematic_layout::x(index, width); y = cinematic_layout::top(index, width, scroll);
@@ -445,7 +459,7 @@ inline void cinematicTarget(size_t index, float width, float height, float scrol
 inline std::pair<size_t, size_t> visibleRange(View view, size_t count, float width, float height, float scroll, const library_view::Options& options = {}) {
     if (cinematicColumn(view, options)) return cinematic_column::visibleRange(count, width, height, scroll);
     if (gridLandscape(view, options)) return landscape_grid::visibleRange(count, width, height, scroll, options.grid_columns, gridHead(view, width, options));
-    if (view == View::cinematic && options.cinematic_horizontal) {
+    if (view == View::cinematic && library_view::cinematicSideways(options)) {
         const auto first = static_cast<size_t>(std::max(0.0f, std::floor((scroll - cinematic_row::left) / cinematic_row::step(width))));
         const auto end = static_cast<size_t>(std::max(0.0f, (scroll + width) / cinematic_row::step(width))) + 1;
         return {std::min(first, count), std::min(end, count)};
@@ -453,11 +467,11 @@ inline std::pair<size_t, size_t> visibleRange(View view, size_t count, float wid
     return library_view::rows(view) ? list_layout::visibleRange(count, height, scroll) :
         view == View::cinematic ? cinematic_layout::visibleRange(count, width, height, scroll) :
         view == View::overview ? overview_layout::visibleRange(count, width, height, scroll, options.overview_columns) :
-        grid_layout::visibleRange(count, width, height, scroll, view == View::grid && options.grid_posters, gridColumns(view, options), gridHead(view, width, options));
+        grid_layout::visibleRange(count, width, height, scroll, view == View::grid && library_view::gridPosters(options), gridColumns(view, options), gridHead(view, width, options));
 }
 // Scroll that keeps `index` visible below the header.
 inline float reveal(View view, size_t index, size_t count, float width, float height, float scroll, const library_view::Options& options = {}) {
-    if (view == View::cinematic && options.cinematic_horizontal) {
+    if (view == View::cinematic && library_view::cinematicSideways(options)) {
         const float x = cinematic_row::x(index, width, scroll), w = cinematic_row::cellWidth(width);
         if (x < cinematic_row::left) scroll += x - cinematic_row::left;
         else if (x + w > width - cinematic_row::left) scroll += x + w - width + cinematic_row::left;

@@ -414,6 +414,7 @@
     // tabs of Wszystkie gry and the libraries their tiles open, in their home order.
     std::vector<Category> library_categories_;
     std::vector<std::string> category_order_; // The ids of both, in the home order (that page lists them so).
+    const Game* collectionBackdrop(const Category& category);
     const Category* findCategory(const std::string& id) const; // categories_, then library_categories_.
     std::vector<Game> public_library_;
     std::map<GameSource, size_t> pc_source_counts_;
@@ -724,6 +725,7 @@
     std::vector<std::wstring> recent_searches_;
     bool recent_searches_loaded_ = false;
     int recent_search_focus_ = -1; // Row of recent_searches_ under the empty field; -1: none.
+    bool clear_history_confirm_ = false;
     size_t forget_search_ = 0;     // PromptKind::forget_search: the row asked about.
     std::chrono::steady_clock::time_point search_edited_{};
     std::vector<settings_ui::Row> settings_rows_;

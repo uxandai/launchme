@@ -250,6 +250,7 @@ struct Layout : Sheet {
     static constexpr float content_max = 820; // A docked page in a wide window keeps its rows scannable and calm.
     float contentRight() const { return std::min(panel().right - pad, contentLeft() + content_max); }
     float headingY() const { return panel().top + sheet_header + 26; }
+    Rect pageBack() const { return {contentLeft(), headingY() - 15, contentLeft() + 30, headingY() + 15}; }
     float listTop() const { return panel().top + sheet_header + 84; }
     float listBottom() const { return panel().bottom - 12; }
     float viewHeight() const { return listBottom() - listTop(); }

@@ -29,8 +29,9 @@ no HTML UI. English, Polish, Brazilian Portuguese, Spanish, German and French.
   Prism Launcher, a Gacha catalog (HoYoPlay, Kuro, Yostar, Gryphline and more, 22 titles), DRM-free folders and your
   own programs; one tile per game across stores and emulators.
 - **Emulation**: EmuDeck / ES-DE ROM folders, about 30 systems, emulators found or picked per game, BIOS checks.
-- **Library**: grid, list, coverflow, shelf and more; filters, smart collections, Steam collections, drag-to-order
-  sidebar.
+- **Library** offers Grid, List, Cinematic, Detailed and Coverflow views with variants, filters, smart collections
+  and Steam collections. Choose where platforms and collections appear, arrange their tiles, set backgrounds
+  and pick collection logos. Restore hidden items in **Settings → Library → Platform and collection visibility**.
 - **Game properties**: metadata (descriptions translated into your language, optional), artwork from SteamGridDB
   and others, launch options, scripts, mods (ReShade, RenoDX, OptiScaler, DLSS), saves (Ludusavi), its own soundtrack.
 - **Details**: playtime, achievements (Steam, GOG, Epic, RetroAchievements), HowLongToBeat, PCGamingWiki badges.
@@ -38,6 +39,16 @@ no HTML UI. English, Polish, Brazilian Portuguese, Spanish, German and French.
   (Gemini, Claude, Grok or Ollama), Sunshine / Apollo sync, Steam account switching, plugins
   ([SDK](docs/plugins/README.md)), Aurelia for Steam games without the Steam client ([guide](docs/AURELIA.md)).
 - **Light on the PC**: almost no drawing while a game runs; updates itself.
+
+## Controls
+
+| Action | Keyboard or mouse | Controller |
+| --- | --- | --- |
+| Open a platform or collection menu in TV mode | Right-click or hold Enter | Y or hold A |
+| Open a platform or collection menu on the desktop | Right-click the sidebar entry | — |
+| Reorder a TV tile after selecting *Move* | ← / →, Enter to save, Esc to cancel | Left / Right, A to save, B to cancel |
+| Go back from the first option on a nested settings page | ↑ then Enter, or Esc | Up then A, or B |
+| Clear recent TV searches | Select *Clear search history* and confirm with Enter | Select and confirm with A |
 
 ## Download
 

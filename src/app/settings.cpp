@@ -161,9 +161,9 @@ void Launcher::settingsMove(int amount) {
         settings_state_.editing = false;
         const int previous = settings_state_.category;
         const int row = settings_state_.row();
-        const bool back = settings_state_.backFocused();
+        const bool back = settings_state_.backFocused() || settings_state_.pageBackFocused();
         settings_state_.move(amount, static_cast<int>(settings_rows_.size()));
-        if (previous == settings_state_.category && row == settings_state_.row() && back == settings_state_.backFocused()) {
+        if (previous == settings_state_.category && row == settings_state_.row() && back == (settings_state_.backFocused() || settings_state_.pageBackFocused())) {
             navigationBoundary(); return;
         }
         if (settings_state_.category != previous) buildSettingsRows();
@@ -319,8 +319,11 @@ void Launcher::settingsAdjust(int amount) {
         return;
     }
     if (!settings_state_.options) {
-        if (settings_state_.backFocused()) return; // Back has no row to the right of it.
-        if (amount > 0) settings_state_.enter(static_cast<int>(settings_rows_.size()));
+        if (settings_state_.pageBackFocused()) {
+            if (amount < 0) settings_state_.page_back_focused = false; // Left goes to the category rail.
+            else return;
+        } else if (settings_state_.backFocused()) return;
+        else if (amount > 0) settings_state_.enter(static_cast<int>(settings_rows_.size()));
     } else if (!settings_rows_.empty() && settings_rows_[settings_state_.row()].control == Control::layout) {
         // Left/Right pick the preview directly; Left on the first one returns to the category rail.
         const auto& row = settings_rows_[settings_state_.row()];
@@ -387,7 +390,7 @@ void Launcher::settingsActivate() {
     // The key/text dialog: Save, or Cancel (Left) as Esc does.
     if (editingSecret() && settings_secret_browse_) { browseCompanionImport(); return; }
     if (editingSecret() && settings_secret_cancel_) { back(); return; }
-    if (settings_state_.backFocused()) { back(); return; } // Same as the mouse on Back: leave Settings.
+    if (settings_state_.backFocused() || settings_state_.pageBackFocused()) { back(); return; }
     if (!settings_state_.options) {
         settings_state_.enter(static_cast<int>(settings_rows_.size()));
         settingsPreviewFocus();
@@ -469,6 +472,7 @@ void Launcher::settingsActivate() {
         buildSettingsRows(); audio_.context(); InvalidateRect(hwnd_, nullptr, FALSE);
         return;
     }
+    if (tileSettingsActivate(row)) return;
     if (homeRowActivate(row)) return; // Ekran główny i kolekcje: a collection's games, name, place (home_rows.cpp).
     if (row.id == Id::steam_sync) {
 #ifndef LAUNCHME_UI_TEST
@@ -815,6 +819,7 @@ void Launcher::settingsClick(float x, float y) {
         else if (!layout.picker(count).contains(x, y)) back();
         return;
     }
+    if (settings_state_.subpage() && layout.pageBack().contains(x, y)) { back(); return; }
     if (layout.backButton().contains(x, y)) {
         settings_state_.options = settings_state_.editing = false;
         back();
@@ -832,7 +837,7 @@ void Launcher::settingsClick(float x, float y) {
     const int index = layout.hitRow(x, y, static_cast<int>(settings_rows_.size()), settings_state_.offset());
     if (index < 0) return;
     const bool revealing = settings_rows_[index].dense && !(settings_state_.options && settings_state_.row() == index);
-    settings_state_.options = true;
+    settings_state_.enter(static_cast<int>(settings_rows_.size()));
     settings_state_.editing = false;
     settings_state_.selected[settings_state_.category] = index;
     const auto& row = settings_rows_[index];
@@ -930,7 +935,9 @@ void Launcher::setHomeLayout(int option) {
 void Launcher::settingsWheel(float mouse_x, int amount) {
     if (!settingsOpen() || customEditorOpen()) return;
     const auto view = renderer_.viewport();
-    if (!settings_state_.editing)
+    if (!settings_state_.editing) {
+        settings_state_.page_back_focused = false;
         settings_state_.options = mouse_x / view.scale > Layout{view.width, view.height}.railRight() && !settings_rows_.empty();
+    }
     settingsMove(amount);
 }

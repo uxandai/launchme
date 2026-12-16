@@ -1,6 +1,7 @@
 // Desktop mode's frame around the library: the top bar (tabs, search, tools, window buttons) and
 // the sidebar (sections, platforms, collections and her card).
 #include "renderer.hpp"
+#include "../platform/text_encoding.hpp"
 #include "desktop_render_internal.hpp"
 
 #include <algorithm>
@@ -315,7 +316,9 @@ void Renderer::drawDesktopSidebar(const Layout& layout, const View& view) {
         const float narrow = std::clamp(view.sidebar_narrow, 0.0f, 1.0f);
         const float icon_x = r.left + 20 + ((r.left + r.right) * 0.5f - r.left - 20) * narrow;
         const bool has_solid_badge = !entry.badge.empty();
-        if (!desktopBrand(entry.brand, icon_x, cy, 15, active ? palette::text(alpha) : has_solid_badge ? uiAccent(alpha) : gray(0.78f, alpha)))
+        const bool custom = entry.kind == EntryKind::collection &&
+            drawCollectionLogo(text_encoding::wide(entry.id), D2D1::RectF(icon_x - 13, cy - 11, icon_x + 13, cy + 11), alpha);
+        if (!custom && !desktopBrand(entry.brand, icon_x, cy, 15, active ? palette::text(alpha) : has_solid_badge ? uiAccent(alpha) : gray(0.78f, alpha)))
             desktopGlyph(entry.kind == EntryKind::favorites && active ? glyph::star_fill : entry.icon, icon_x, cy, 14,
                          active ? palette::text(alpha) : has_solid_badge ? uiAccent(alpha) : gray(0.62f, alpha));
         if (has_solid_badge && narrow > 0.5f) {

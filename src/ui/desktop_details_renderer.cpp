@@ -615,12 +615,12 @@ void Renderer::drawDesktopArtwork() {
         desktopFill({active_rect.left, active_rect.top + 9, active_rect.left + 3, active_rect.bottom - 9}, 1.5f, uiAccent(0.95f));
     }
     float ny = h.bottom + 10;
-    for (int i = 0; i < static_cast<int>(artwork_ui::kinds.size()); ++i) {
+    for (int i = 0; i < state->railCount(); ++i) {
         const Rect r{p.left + 12, ny, nav_right - 12, ny + 36};
         const SheetHit hit{Kind::nav, i};
         const bool active = state->category == i && !state->results_mode;
         if (!active && hover(hit) > 0) desktopFill(r, 8, gray(1, 0.045f));
-        textLine(tr(artwork_ui::names[static_cast<size_t>(i)]), r.left + 16, middle(r), r.right - r.left - 48, active ? desktop_strong_font_.Get() : desktop_font_.Get(),
+        textLine(tr(state->railName(i)), r.left + 16, middle(r), r.right - r.left - 48, active ? desktop_strong_font_.Get() : desktop_font_.Get(),
                  active ? palette::text() : gray(0.8f));
         drawSetDot(r.right - 20, middle(r), state->custom[static_cast<size_t>(i)], active ? palette::text() : gray(0.75f)); // Set: filled.
         if (!state->applying) desktopHot(hit, r);

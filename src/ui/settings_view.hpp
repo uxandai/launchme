@@ -85,7 +85,7 @@ enum class Id { font, home_layout, ui_accent, accent, uninstalled, emulation, mu
                    // Platformy PC → MultiMC / Prism: the launcher picked by hand (portable MultiMC).
                    multimc_path, studio_publishers, studio_developers, studio_companies, studio_min_games, studio_hidden, studio_hidden_entry, studio_show_all,
                    updated_row, discovery_row, home_section, library_tab, home_row, home_row_new, home_row_games, home_row_rename, home_row_move,
-                   home_row_steam, home_row_delete, home_row_default_order, home_row_reset, home_row_options, home_tab_icons, flix_rail, excluded_games, excluded_game, excluded_restore_all,
+                   home_row_steam, home_row_delete, home_row_default_order, home_row_reset, home_row_options, home_tab_icons, tile_place, tile_all, tile_member, flix_rail, excluded_games, excluded_game, excluded_restore_all,
                    // System → Wydajność: the low memory mode (AppSettings::low_memory) and Kompresja grafik
                    // (AppSettings::texture_compression), Efekty wysokiej jakości (AppSettings::hq_effects).
                    low_memory, texture_compression, background_yield, hq_effects,
@@ -231,7 +231,7 @@ enum class Page {
     hidden_studios, // Biblioteka → Ukryci wydawcy i developerzy: each one with a switch to show it again.
     excluded_games, // Biblioteka → Co pokazywać → Wykluczone gry: each title with Przywróć.
     // Biblioteka → Ekran główny i kolekcje: every home row (key: its id on Page::home_row) with where it shows.
-    home_rows, home_row,
+    home_rows, home_row, tile_visibility, tile_places, tile_members,
     // Biblioteka's other pages: what the libraries list, their default views, starting games, saves, shortcuts.
     library_visibility, library_views, default_grid, launching, save_games, outside_shortcuts,
     drm_roots, // DRM-free → Katalogi: adding a folder and every folder with its removal.
@@ -515,8 +515,9 @@ struct State {
     // moves `choice` within it and the wheel scrolls it, so the list never slides from under the pointer.
     int choice_first = -1;
     int subcontrol = 0;
-    // Rail focus on the Back button under the last category (Down from it); keyboard and pad.
+    // Up from the first category or the first nested row reaches its column's Back button.
     bool back_focused = false;
+    bool page_back_focused = false;
     // Pages opened from the category's rows, innermost last; empty: the category's own list.
     std::vector<PageFrame> pages;
     // Set when a page closes: the row it was opened from, focused by the next rebuild of the rows.
@@ -528,6 +529,7 @@ struct State {
     int row() const { return selected[category]; }
     float offset() const { return scroll[category]; }
     bool backFocused() const { return back_focused && !options; }
+    bool pageBackFocused() const { return page_back_focused && !options && subpage(); }
     bool pluginList() const { return category == static_cast<int>(Category::plugins) && pages.empty(); }
     // A page opened from a row of its category (its rows replace the category's list).
     bool subpage() const { return !pages.empty(); }
@@ -550,7 +552,7 @@ struct State {
     void open(Page page, std::string key = {}, int value = 0, std::optional<RowRef> opener = std::nullopt) {
         pages.push_back({page, std::move(key), value, row(), offset(), std::move(opener)});
         selected[category] = 0; scroll[category] = 0;
-        options = true; editing = false; subcontrol = 0;
+        options = true; back_focused = page_back_focused = editing = false; subcontrol = 0;
         reopen.reset();
     }
     // Back from the innermost page to the row it was opened from.
@@ -560,7 +562,7 @@ struct State {
         pages.pop_back();
         selected[category] = frame.parent_row; scroll[category] = frame.parent_scroll;
         reopen = std::move(frame.opener);
-        editing = false; options = true; subcontrol = 0;
+        back_focused = page_back_focused = editing = false; options = true; subcontrol = 0;
     }
     // Closes `page` and every page opened from it; false when it is not open.
     bool close(Page page) {
@@ -577,17 +579,28 @@ struct State {
     void selectCategory(int index) {
         closeAll();
         category = std::clamp(index, 0, static_cast<int>(categories.size()) - 1);
-        options = editing = back_focused = false;
+        options = editing = back_focused = page_back_focused = false;
         subcontrol = 0;
         tile = 0;
     }
     void move(int amount, int rows) {
-        if (options) { selected[category] += amount; clamp(rows); return; }
+        if (pageBackFocused()) {
+            if (amount > 0) enter(rows);
+            return;
+        }
+        if (options) {
+            if (amount < 0 && row() == 0 && subpage()) {
+                options = false;
+                page_back_focused = true;
+                subcontrol = 0;
+            } else { selected[category] += amount; clamp(rows); }
+            return;
+        }
         if (back_focused) { if (amount > 0) back_focused = false; return; } // Down returns to the first category.
         if (amount < 0 && category == 0) { back_focused = true; return; }  // Up from the first one: Back at the top.
         selectCategory(category + amount);
     }
-    void enter(int count) { if (count > 0) { options = true; back_focused = false; subcontrol = 0; clamp(count); } }
+    void enter(int count) { if (count > 0) { options = true; back_focused = page_back_focused = false; subcontrol = 0; clamp(count); } }
     // False means the caller should leave Settings. Back never changes a value.
     bool back() {
         if (editing) { editing = false; return true; }
@@ -733,6 +746,7 @@ struct Layout {
     }
     // Back: a glass dot level with the heading (the rail's pill glides up onto it); backBar is the line at the bottom the file browser's buttons use.
     Rect backButton() const { return {56, 86, 92, 122}; }
+    Rect pageBack() const { return {contentLeft(), 84, contentLeft() + 42, 126}; }
     Rect backBar() const { return {56, height - 110, railRight() - 22, height - 62}; }
     Rect saveStatus() const { return {contentLeft(), height - 55, contentLeft() + 340, height - 13}; }
     Rect row(int index, float scroll) const {

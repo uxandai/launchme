@@ -145,6 +145,7 @@ void Launcher::focusPlayedGame(const std::string& key) {
 }
 
 context_menu::Rows Launcher::menuRows() const {
+    if (!tile_menu_.empty()) { context_menu::Rows rows{}; rows.tile_actions = static_cast<int>(tile_menu_.size()); return rows; }
     if (cards_.empty()) return {};
     const auto& game = cards_[selected_].game;
     if (studioMenuTile(game)) { context_menu::Rows rows; rows.studio = true; return rows; }

@@ -55,6 +55,8 @@ struct State {
     // "Kadruj" right of "Szukaj" (square artwork and backgrounds); Back is the top-left circle.
     bool crop_focus = false, back_focus = false;
     // Interfejs → Tapeta / Start → Wideo startowe: the same screen picks a wallpaper or startup video.
+    std::string tile_key;
+    ArtworkKind tile_kind = ArtworkKind::hero;
     bool wallpaper = false;
     bool boot_video = false;
     bool picker() const { return wallpaper || boot_video; }
@@ -66,15 +68,17 @@ struct State {
     bool railFocus() const { return !gallery && !search_focus && !provider_focus && !crop_focus; }
     bool emulated() const { return game.kind == GameKind::nonsteam && game.platform != L"PC"; }
     int railCount() const {
+        if (!tile_key.empty()) return 1;
         return boot_video ? static_cast<int>(boot_video_names.size()) :
                wallpaper ? static_cast<int>(wallpaper_names.size()) : static_cast<int>(kinds.size());
     }
     const wchar_t* railName(int index) const {
+        if (!tile_key.empty()) return names[static_cast<size_t>(artwork_ui::category(tile_kind))];
         return boot_video ? boot_video_names[static_cast<size_t>(std::clamp(index, 0, 3))] :
                wallpaper ? wallpaper_names[static_cast<size_t>(std::clamp(index, 0, 1))] :
                            names[static_cast<size_t>(std::clamp(index, 0, 5))];
     }
-    ArtworkKind kind() const { return picker() ? ArtworkKind::hero : kinds[static_cast<size_t>(std::clamp(category, 0, 5))]; }
+    ArtworkKind kind() const { return !tile_key.empty() ? tile_kind : picker() ? ArtworkKind::hero : kinds[static_cast<size_t>(std::clamp(category, 0, 5))]; }
     bool videoWallpapers() const { return (wallpaper && category == 1) || boot_video; }
     // The types the player has set an artwork for (a filled dot on the list and on the "Z dysku" board, else an empty one).
     std::array<bool, 6> custom{};
@@ -96,7 +100,7 @@ struct State {
         return choices.empty() ? ArtworkProvider::steamgriddb : choices.front();
     }
     // "Kadruj": the cover's square or the part of the background a screen shows (src/app/crop.cpp).
-    bool croppable() const { return !picker() && (kind() == ArtworkKind::cover || kind() == ArtworkKind::hero); }
+    bool croppable() const { return tile_key.empty() && !picker() && (kind() == ArtworkKind::cover || kind() == ArtworkKind::hero); }
     Layout layout(float width, float height) const;
 };
 struct Layout {
@@ -215,6 +219,6 @@ struct Layout {
     }
 };
 inline Layout State::layout(float width, float height) const {
-    return {width, height, kind(), providerChoice(), static_cast<int>(shown().size()), railCount(), !picker()};
+    return {width, height, kind(), providerChoice(), static_cast<int>(shown().size()), railCount(), tile_key.empty() && !picker()};
 }
 }

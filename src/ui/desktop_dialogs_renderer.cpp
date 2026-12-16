@@ -3,6 +3,7 @@
 // (library_manager_view.hpp, custom_game_view.hpp, identify_view.hpp); drawn in desktop DIPs, every
 // control recording the area that answers for it (Renderer::desktopModalHotspots).
 #include "renderer.hpp"
+#include "library_manager_icons.hpp"
 #include "../library/versions.hpp"
 #include "renderer_internal.hpp"
 #include "desktop_theme.hpp"
@@ -185,7 +186,15 @@ void Renderer::drawDesktopCollectionsDialog() {
             const bool confirming = focused && ui.confirm;
             if (confirming) desktopFill(r, 8, rgb(0.86f, 0.26f, 0.22f, 0.16f));
             else if (focused || over) desktopFill(r, 8, gray(1, focused ? 0.075f : 0.045f));
-            float right = r.right - 12;
+            float right = r.right - 12, left = r.left + 14;
+            if (const auto icon = library_manager_ui::rowIcon(ui.page, row)) {
+                desktopGlyph(icon, left + 10, middle(r), 16, row.key == "@delete" ? palette::danger() : gray(0.85f));
+                left += 36;
+            }
+            if (ui.page == Page::collections && row.key != "@new") {
+                desktopGlyph(glyph::chevron_right, right - 12, middle(r), 12, palette::muted());
+                right -= 32;
+            }
             if (row.toggle) {
                 const float cx = r.right - 22, cy = middle(r);
                 if (row.radio) {
@@ -203,11 +212,11 @@ void Renderer::drawDesktopCollectionsDialog() {
                 }
                 right = cx - 22;
             }
-            const auto ink = confirming ? palette::danger() : palette::text();
-            if (row.subtitle.empty()) textLine(row.title, r.left + 14, middle(r), right - r.left - 14, desktop_body_font_.Get(), ink);
+            const auto ink = confirming || row.key == "@delete" ? palette::danger() : palette::text();
+            if (row.subtitle.empty()) textLine(row.title, left, middle(r), right - left, desktop_strong_font_.Get(), ink);
             else {
-                textLine(row.title, r.left + 14, r.top + 18, right - r.left - 14, desktop_body_font_.Get(), ink);
-                textLine(row.subtitle, r.left + 14, r.top + 39, right - r.left - 14, desktop_font_.Get(), palette::muted());
+                textLine(row.title, left, r.top + 18, right - left, desktop_strong_font_.Get(), ink);
+                textLine(row.subtitle, left, r.top + 39, right - left, desktop_font_.Get(), palette::muted());
             }
             desktopModalHot({Kind::row, i}, r);
         }

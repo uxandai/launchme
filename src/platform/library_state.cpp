@@ -7,7 +7,11 @@
 #include <fstream>
 #include <iomanip>
 #include <sstream>
+#include <charconv>
 #include <cmath>
+#include <iterator>
+#include <optional>
+#include <type_traits>
 
 namespace {
 std::string encoded(std::string_view value) { return key_codec::encode(value); }
@@ -30,6 +34,63 @@ bool field(std::istream& input, std::string& value) {
 }
 }
 namespace {
+// A library's view options: `key=value` pairs, every one optional (its default when absent); keys this
+// build does not know are skipped, so a newer build's row still loads here.
+constexpr const char* grid_arts[] = {"squares", "posters", "landscape"};
+constexpr const char* cinematic_scrolls[] = {"down", "sideways", "column"};
+bool readViewOptions(std::istream& row, library_view::Options& options) {
+    std::string pair;
+    while (row >> pair) {
+        const auto equals = pair.find('=');
+        if (equals == std::string::npos || !equals) return false;
+        const std::string_view key = std::string_view(pair).substr(0, equals), value = std::string_view(pair).substr(equals + 1);
+        const auto number = [&](long long low, long long high) -> std::optional<long long> {
+            long long parsed = 0;
+            const auto [end, error] = std::from_chars(value.data(), value.data() + value.size(), parsed);
+            if (error != std::errc{} || end != value.data() + value.size() || parsed < low || parsed > high) return {};
+            return parsed;
+        };
+        const auto flag = [&](bool& target) { const auto bit = number(0, 1); if (bit) target = *bit != 0; return bit.has_value(); };
+        const auto name = [&](const auto& names, auto& target) {
+            for (size_t i = 0; i < std::size(names); ++i)
+                if (value == names[i]) { target = static_cast<std::remove_reference_t<decltype(target)>>(i); return true; }
+            return false;
+        };
+        bool ok = true;
+        if (key == "order") { const auto order = number(0, library_view::persisted_order_count - 1); ok = order.has_value(); if (ok) options.order = library_view::orderFromPersisted(static_cast<int>(*order)); }
+        else if (key == "view") { const auto view = number(0, library_view::persisted_view_count - 1); ok = view.has_value(); if (ok) options.view = library_view::viewFromPersisted(static_cast<int>(*view)); }
+        else if (key == "installed") ok = flag(options.installed_only);
+        else if (key == "filters") { const auto bits = number(0, (1ll << library_view::filter_count) - 1); ok = bits.has_value(); if (ok) options.filters = static_cast<uint32_t>(*bits); }
+        else if (key == "grid-art") ok = name(grid_arts, options.grid_art);
+        else if (key == "grid-columns") { const auto columns = number(0, 10); ok = columns && *columns != 1; if (ok) options.grid_columns = static_cast<int>(*columns); }
+        else if (key == "grid-collections") ok = flag(options.grid_collections);
+        else if (key == "list-year") ok = flag(options.list_year);
+        else if (key == "list-playtime") ok = flag(options.list_playtime);
+        else if (key == "list-rating") ok = flag(options.list_rating);
+        else if (key == "list-plus-steelbook") ok = flag(options.list_plus_steelbook);
+        else if (key == "cinematic-scroll") ok = name(cinematic_scrolls, options.cinematic_scroll);
+        else if (key == "cinematic-platform") ok = flag(options.cinematic_platform);
+        else if (key == "cinematic-played") ok = flag(options.cinematic_played);
+        else if (key == "cinematic-playtime") ok = flag(options.cinematic_playtime);
+        else if (key == "overview-columns") { const auto columns = number(2, 5); ok = columns.has_value(); if (ok) options.overview_columns = static_cast<int>(*columns); }
+        else if (key == "coverflow-cd") ok = flag(options.coverflow_cd);
+        else if (key == "bookshelf-gray") ok = flag(options.bookshelf_gray);
+        else if (key == "bookshelf-platform") ok = flag(options.bookshelf_platform);
+        else if (key == "stage-summary") ok = flag(options.stage_summary);
+        if (!ok) return false;
+    }
+    return row.eof() && !row.bad();
+}
+void writeViewOptions(std::ostream& output, const library_view::Options& o) {
+    output << "order=" << library_view::persistedOrder(o.order) << " view=" << static_cast<int>(o.view) << " installed=" << o.installed_only
+           << " filters=" << o.filters << " grid-art=" << grid_arts[static_cast<int>(o.grid_art)] << " grid-columns=" << o.grid_columns
+           << " grid-collections=" << o.grid_collections << " list-year=" << o.list_year << " list-playtime=" << o.list_playtime
+           << " list-rating=" << o.list_rating << " list-plus-steelbook=" << o.list_plus_steelbook
+           << " cinematic-scroll=" << cinematic_scrolls[static_cast<int>(o.cinematic_scroll)] << " cinematic-platform=" << o.cinematic_platform
+           << " cinematic-played=" << o.cinematic_played << " cinematic-playtime=" << o.cinematic_playtime
+           << " overview-columns=" << o.overview_columns << " coverflow-cd=" << o.coverflow_cd << " bookshelf-gray=" << o.bookshelf_gray
+           << " bookshelf-platform=" << o.bookshelf_platform << " stage-summary=" << o.stage_summary;
+}
 // One row into `result`; false when it is malformed or of an unknown kind.
 bool parseRow(const std::string& line, LibraryState& result) {
         std::istringstream row(line); row.imbue(std::locale::classic());
@@ -44,7 +105,14 @@ bool parseRow(const std::string& line, LibraryState& result) {
             if (!endOfRow(row) && !field(row, bookmark.gog_account)) return {};
             if (!endOfRow(row) && !field(row, bookmark.epic_account)) return {};
             result.bookmark = std::move(bookmark);
-        } else if (kind == "option") {
+        } else if (kind == "view-options") {
+            std::string scope;
+            if (!field(row, scope)) return {};
+            library_view::Options options;
+            if (!readViewOptions(row, options)) return {};
+            result.options[scope] = options;
+            return true;
+        } else if (kind == "option") { // Older files: the same as positional columns, each one appended at the end.
             std::string scope; int order = 0, installed = 0, view = 0;
             if (!(field(row, scope) && row >> order >> installed && order >= 0 && order < library_view::persisted_order_count && (installed == 0 || installed == 1))) return {};
             // The view column was added later; older files have none (grid). Removed views read as their nearest one.
@@ -56,8 +124,9 @@ bool parseRow(const std::string& line, LibraryState& result) {
                 if (!(row >> poster >> year >> time >> rating >> horizontal >> columns >> cd) || !bit(poster) || !bit(year) ||
                     !bit(time) || !bit(rating) || !bit(horizontal) || columns < 2 || columns > 5 || !bit(cd)) return {};
                 auto& options = result.options[scope];
-                options.grid_posters = poster != 0; options.list_year = year != 0; options.list_playtime = time != 0;
-                options.list_rating = rating != 0; options.cinematic_horizontal = horizontal != 0;
+                if (poster) options.grid_art = library_view::GridArt::posters;
+                options.list_year = year != 0; options.list_playtime = time != 0; options.list_rating = rating != 0;
+                if (horizontal) options.cinematic_scroll = library_view::CinematicScroll::sideways;
                 options.overview_columns = columns; options.coverflow_cd = cd != 0;
                 // Lista+'s steelbook, appended later: older rows end before it (off).
                 if (!endOfRow(row)) {
@@ -70,8 +139,8 @@ bool parseRow(const std::string& line, LibraryState& result) {
                     int landscape = 0, column = 0, platform = 0, played = 0, playtime = 0;
                     if (!(row >> landscape >> column >> platform >> played >> playtime) || !bit(landscape) || !bit(column) ||
                         !bit(platform) || !bit(played) || !bit(playtime)) return {};
-                    options.grid_landscape = landscape != 0 && !options.grid_posters;
-                    options.cinematic_column = column != 0 && !options.cinematic_horizontal;
+                    if (landscape && !poster) options.grid_art = library_view::GridArt::landscape;
+                    if (column && !horizontal) options.cinematic_scroll = library_view::CinematicScroll::column;
                     options.cinematic_platform = platform != 0; options.cinematic_played = played != 0; options.cinematic_playtime = playtime != 0;
                 }
                 // Półka's grey side cases and platform band, appended after that (on when absent).
@@ -255,14 +324,11 @@ bool saveLibraryState(const LibraryState& state, const std::filesystem::path& fi
             static_cast<int>(options.view) < 0 || static_cast<int>(options.view) >= library_view::persisted_view_count ||
             library_view::viewFromPersisted(static_cast<int>(options.view)) != options.view ||
             options.overview_columns < 2 || options.overview_columns > 5 || options.filters >= (1u << library_view::filter_count) ||
-            (options.grid_columns != 0 && (options.grid_columns < 2 || options.grid_columns > 10))) return false;
-        output << "option " << std::quoted(encoded(scope)) << ' ' << library_view::persistedOrder(options.order) << ' ' << options.installed_only
-               << ' ' << static_cast<int>(options.view) << ' ' << options.grid_posters << ' ' << options.list_year << ' '
-               << options.list_playtime << ' ' << options.list_rating << ' ' << options.cinematic_horizontal << ' '
-               << options.overview_columns << ' ' << options.coverflow_cd << ' ' << options.list_plus_steelbook << ' '
-               << options.grid_landscape << ' ' << options.cinematic_column << ' ' << options.cinematic_platform << ' '
-               << options.cinematic_played << ' ' << options.cinematic_playtime << ' ' << options.bookshelf_gray << ' ' << options.bookshelf_platform << ' '
-               << options.stage_summary << ' ' << options.filters << ' ' << options.grid_columns << ' ' << options.grid_collections << '\n';
+            (options.grid_columns != 0 && (options.grid_columns < 2 || options.grid_columns > 10)) ||
+            static_cast<int>(options.grid_art) > 2 || static_cast<int>(options.cinematic_scroll) > 2) return false;
+        output << "view-options " << std::quoted(encoded(scope)) << ' ';
+        writeViewOptions(output, options);
+        output << '\n';
         if (!bounded()) return false;
     }
     for (const auto* history : {&state.first_seen, &state.last_played, &state.playtime_ms}) for (const auto& [key, time] : *history) {

@@ -1,7 +1,7 @@
 // Renderer: Siatka's "Kolekcje jako kafle" above the games (collection_band in src/ui/grid_layout.hpp; the
 // Launcher side is src/app/library_collections.cpp). "Kolekcje: N", the tiles (each one of the grid's cells
 // in its shape: four covers, or one for a single game; the name and how many games under it; the focused
-// one with the white ring, springing between them), then the shown games' count and their order.
+// one with the game focus outline, springing between them), then the shown games' count and their order.
 #include "renderer.hpp"
 #include "renderer_internal.hpp"
 #include "grid_layout.hpp"
@@ -30,8 +30,9 @@ void Renderer::drawCollectionBand() {
     // The tiles, clipped to the band's width (the focused one's ring included); one cut at the right edge
     // shows that more follow. Each is the grid's cell: its art's shape, its corners (Kształt kafelków).
     const float tiles_top = cb::tilesTop(scroll), tile_h = cb::tileHeight(width, options);
-    const bool posters = options.grid_posters && !options.grid_landscape;
-    target_->PushAxisAlignedClip(D2D1::RectF(left - 12, tiles_top - 12, right + 12, tiles_top + tile_h + cb::text + 4), D2D1_ANTIALIAS_MODE_PER_PRIMITIVE);
+    const bool posters = library_view::gridPosters(options);
+    D2D1_COLOR_F tint = gray(0.96f);
+    target_->PushAxisAlignedClip(D2D1::RectF(left - 24, tiles_top - 24, right + 24, tiles_top + tile_h + cb::text + 4), D2D1_ANTIALIAS_MODE_PER_PRIMITIVE);
     for (size_t i = 0; i < tiles.size(); ++i) {
         const auto r = cb::tile(static_cast<int>(i), width, scroll, context_->band_slide, options);
         if (r.right < left - 12 || r.left > right + 12) continue;
@@ -42,11 +43,13 @@ void Renderer::drawCollectionBand() {
         target_->FillGeometry(shape.Get(), solid_.Get());
         // The covers inside the tile's shape: four quarters of it, or one cover for a single game.
         target_->PushLayer(D2D1::LayerParameters(box(r), shape.Get()), nullptr);
-        const size_t games = tiles[i].games, slots = games <= 1 ? 1 : 4;
+        const bool logo = drawCollectionLogo(tiles[i].logo, D2D1::RectF(r.left + 14, r.top + 14, r.right - 14, r.bottom - 14), 1);
+        const size_t games = tiles[i].games, slots = logo ? 0 : games <= 1 ? 1 : 4;
         for (size_t slot = 0; slot < slots; ++slot) {
             const auto c = cb::cover(r, static_cast<int>(slot), games);
             auto& image = band_covers_[i * 4 + slot];
             if (auto* shown = dialogImage(image, tiles[i].covers[slot])) {
+                if (focused && !slot) tint = shown->accent;
                 if (posters) fillPoster(*shown, box(c), 0, reveal(*shown), false, nullptr);
                 else fillImage(*shown, box(c), 0, reveal(*shown));
             } else {
@@ -65,10 +68,10 @@ void Renderer::drawCollectionBand() {
     if (context_->band_focus >= 0 && context_->band_focus < static_cast<int>(tiles.size())) {
         auto r = cb::tile(context_->band_focus, width, scroll, context_->band_slide, options);
         if (const auto& glide = context_->band_glide) r = {glide->left, glide->top, glide->right, glide->bottom};
-        if (const auto ring = tileShape(D2D1::RectF(r.left - 6, r.top - 6, r.right + 6, r.bottom + 6), tile_shape_)) {
-            brush(gray(0.96f));
-            target_->DrawGeometry(ring.Get(), solid_.Get(), 2.5f);
-        }
+        const float gap = focusOutset(3.2f);
+        if (cover_accent_) tint = D2D1::ColorF(cover_accent_);
+        const auto ring = tileShape(D2D1::RectF(r.left - gap, r.top - gap, r.right + gap, r.bottom + gap), tile_shape_);
+        drawCoverOutline(ring.Get(), tint, 1, !posters);
     }
     target_->PopAxisAlignedClip();
 

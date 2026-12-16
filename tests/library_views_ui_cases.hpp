@@ -30,10 +30,13 @@ int LauncherUiTest::libraryViews(HWND window) {
     const auto chooseView = [&](library_view::View mode) {
         app.openLibraryPanel(library_ui::Panel::views); app.libraryAccept();
         app.library_controls_.choice = library_view::drawerRow(mode); app.libraryAccept();
-        // Coverflow's row opens on Półka; its Wariant row turns it into the flat carousel and back.
-        if (library_view::coverflowFamily(mode) && app.library_controls_.options.view != mode) {
+        // A family's row opens its first view (Coverflow's on Półka); its Wariant row picks the others.
+        if (app.library_controls_.options.view != mode) {
             app.library_controls_.view_row = 1;
-            app.adjustLibraryView(mode == library_view::View::bookshelf ? -2 : 1);
+            int target = 0;
+            for (; target < library_view::variantCount(library_view::family(mode)); ++target)
+                if (library_view::variantAt(library_view::family(mode), target).view == mode) break;
+            app.adjustLibraryView(target - library_view::variantIndex(app.library_controls_.options));
             app.library_controls_.view_row = 0;
         }
         app.closeLibraryPanel(); app.library_controls_.focus = -1; app.focusCard(app.selected_);
@@ -78,7 +81,7 @@ int LauncherUiTest::libraryViews(HWND window) {
     if (app.library_dropdown_progress_ <= 0 || app.library_dropdown_progress_ >= 1) return 2861;
     if (!capture(L"library-view-select-opening.png")) return 2862;
     const float drawer_height = app.renderer_.viewport().height;
-    const float last_choice_y = library_ui::views::top(drawer_height) + (library_view::view_count - 0.5f) * library_ui::views::rowHeight(drawer_height);
+    const float last_choice_y = library_ui::views::top(drawer_height) + (library_view::drawer_rows - 0.5f) * library_ui::views::rowHeight(drawer_height);
     if (library_ui::views::hit(120, last_choice_y, drawer_height, app.library_dropdown_progress_) >= 0) return 2863;
     app.libraryClick(120, last_choice_y);
     if (!app.library_controls_.view_dropdown || app.library_controls_.choice != 0) return 2864;
@@ -495,9 +498,9 @@ int LauncherUiTest::libraryViews(HWND window) {
         app.navigate(1); settle();
         capture(L"library-stage-actions.png");
         app.navigate(-1);
-        // Przyciemnij tło (Opcje widoku): one setting for every Scena, in steps of 10%.
+        // Przyciemnij tło (Opcje widoku, under Wariant and Krótki opis): one setting for every Scena, in steps of 10%.
         const int dim = app.settings_.stage_dim;
-        app.openLibraryPanel(library_ui::Panel::views); app.library_controls_.view_row = 2;
+        app.openLibraryPanel(library_ui::Panel::views); app.library_controls_.view_row = 3;
         app.adjustLibraryView(1); app.adjustLibraryView(1); app.adjustLibraryView(1);
         if (app.settings_.stage_dim != std::min(80, dim + 30)) return 2759;
         settle(); capture(L"library-stage-dim-options.png");
@@ -567,7 +570,7 @@ int LauncherUiTest::libraryViews(HWND window) {
     app.openPcLibrary(GameSource::steam);
     if (app.libraryView() != library_view::View::detailed) return 1974;
     // Plakat (saved as 4) was removed: such a library opens in Lista+ (library_state_tests).
-    if (library_view::viewFromPersisted(4) != library_view::View::list_plus || library_view::drawerView(library_view::view_count - 1) != library_view::View::bookshelf) return 1981;
+    if (library_view::viewFromPersisted(4) != library_view::View::list_plus || library_view::drawerView(library_view::drawer_rows - 1) != library_view::View::bookshelf) return 1981;
     const auto deliver_poster = [&](size_t index) {
         auto image = std::make_unique<CoverMessage>();
         image->generation = app.jobs_->generation.load(); image->kind = CoverMessage::Kind::poster;
@@ -774,10 +777,14 @@ int LauncherUiTest::libraryViews(HWND window) {
         app.library_controls_.options.coverflow_cd = false; app.applyLibraryOptions();
         app.closeLibraryPanel(); app.library_views_progress_ = 0; app.library_controls_.focus = -1; settle();
     }
-    // The drawer lists Przegląd beside Kinowy; Półka has no row of its own; the saved numbers stay.
-    if (library_view::drawerView(library_view::drawerRow(library_view::View::cinematic) + 1) != library_view::View::overview ||
+    // One drawer row per family: Lista+ under Lista, Przegląd under Kinowy, Scena under Szczegółowy, Półka
+    // under Coverflow (each a Wariant there); the saved numbers stay.
+    if (library_view::drawerRow(library_view::View::list_plus) != library_view::drawerRow(library_view::View::list) ||
+        library_view::drawerRow(library_view::View::overview) != library_view::drawerRow(library_view::View::cinematic) ||
+        library_view::drawerRow(library_view::View::stage) != library_view::drawerRow(library_view::View::detailed) ||
         library_view::drawerRow(library_view::View::bookshelf) != library_view::drawerRow(library_view::View::coverflow) ||
-        library_view::view_count != 8 || static_cast<int>(library_view::View::overview) != 9 || static_cast<int>(library_view::View::bookshelf) != 10) return 2670;
+        library_view::variantCount(library_view::Family::cinematic) != 4 || library_view::variantCount(library_view::Family::grid) != 1 ||
+        library_view::drawer_rows != 5 || static_cast<int>(library_view::View::overview) != 9 || static_cast<int>(library_view::View::bookshelf) != 10) return 2670;
     const auto screen = app.renderer_.viewport();
     // Półka in the steam library: Cover Flow. The focused poster faces front in the middle with
     // its title, year and developer under it; the others stand turned on both sides in perspective
@@ -1177,10 +1184,10 @@ int LauncherUiTest::libraryViews(HWND window) {
         app.renderer_.clearVideo();
     }
     {
-        // Its one option: Coverflow's steelbook finish on the poster, without the disc. It shows at
-        // once behind the open drawer, and is saved with the view.
-        if (library_ui::views::optionCount(library_view::View::list_plus) != 1 || app.library_controls_.options.list_plus_steelbook) return 2824;
-        app.openLibraryPanel(library_ui::Panel::views); app.changeCategory(1); app.navigate(1);
+        // Its own option, under Lista's Wariant: Coverflow's steelbook finish on the poster, without the
+        // disc. It shows at once behind the open drawer, and is saved with the view.
+        if (library_ui::views::optionCount(library_view::View::list_plus) != 2 || app.library_controls_.options.list_plus_steelbook) return 2824;
+        app.openLibraryPanel(library_ui::Panel::views); app.changeCategory(1); app.changeCategory(1); app.navigate(1);
         if (!app.library_controls_.options.list_plus_steelbook || !app.library_controls_.open() || !app.libraryListPlus() ||
             gameKey(app.cards_[app.selected_].game) != plus_key) return 2825;
         settle(); app.paint();
@@ -1221,7 +1228,7 @@ int LauncherUiTest::libraryViews(HWND window) {
         const auto v = app.renderer_.viewport();
         const list_plus_layout::Layout compact{v.width, v.height};
         if (compact.poster().bottom > compact.bottom() + 1 || compact.infoWidth() < 280 || compact.listRight() - compact.listLeft() < 280 ||
-            library_ui::views::hit(120, library_ui::views::top(v.height) + library_ui::views::rowHeight(v.height) * (library_view::view_count - 0.5f), v.height) != library_view::view_count - 1) return 2822;
+            library_ui::views::hit(120, library_ui::views::top(v.height) + library_ui::views::rowHeight(v.height) * (library_view::drawer_rows - 0.5f), v.height) != library_view::drawer_rows - 1) return 2822;
         if (!capture(w == 1280 ? L"library-list-plus-720p.png" : L"library-list-plus-4x3.png")) return 2823;
     }
     SetWindowPos(window, nullptr, 0, 0, 1600, 900, SWP_NOZORDER | SWP_NOMOVE | SWP_NOACTIVATE);
@@ -1238,8 +1245,8 @@ int LauncherUiTest::libraryViews(HWND window) {
     if (app.cards_[app.selected_].y < 154 || app.cards_[app.selected_].y + app.cards_[app.selected_].size + 48 > screen.height - 29) return 2835;
     if (!capture(L"library-grid-posters-scrolled.png")) return 2836;
     chooseView(library_view::View::list);
-    app.openLibraryPanel(library_ui::Panel::views); app.changeCategory(1); app.navigate(-1);
-    app.changeCategory(2); app.navigate(-1);
+    app.openLibraryPanel(library_ui::Panel::views); app.changeCategory(1); app.changeCategory(1); app.navigate(-1); // Under Wariant: Rok,
+    app.changeCategory(2); app.navigate(-1); // Ocena.
     if (app.library_controls_.options.list_year || app.library_controls_.options.list_rating || !app.library_controls_.options.list_playtime) return 2837;
     settle(); if (!capture(L"library-options-list-columns.png")) return 2838;
     chooseView(library_view::View::cinematic); app.focusCard(0);
@@ -1290,7 +1297,7 @@ int LauncherUiTest::libraryViews(HWND window) {
     chooseView(library_view::View::overview);
     app.openLibraryPanel(library_ui::Panel::views);
     settle();
-    const auto track = library_ui::views::track();
+    const auto track = library_ui::views::track(1); // Under Kinowy's Wariant.
     app.mouse_transition_until_ = 0;
     app.click(track.left * scale, track.top * scale, false);
     if (!app.library_view_drag_ || app.libraryColumns() != 2) return 2846;
@@ -1397,7 +1404,7 @@ int LauncherUiTest::libraryViews(HWND window) {
     app.changeCategory(20);
     if (app.library_controls_.view_row != library_ui::views::closeRow(app.libraryView()) || !app.library_controls_.view_dropdown) return 2876;
     app.changeCategory(-1);
-    if (app.library_controls_.choice != library_view::view_count - 1 || app.library_controls_.view_row != 0) return 2877;
+    if (app.library_controls_.choice != library_view::drawer_rows - 1 || app.library_controls_.view_row != 0) return 2877;
     settle();
     if (!capture(L"library-view-last-choice.png")) return 2878;
     app.mouse_transition_until_ = 0;

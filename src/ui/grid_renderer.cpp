@@ -28,7 +28,7 @@ void Renderer::drawGrid() {
     if (context_->library_mode == library_view::View::cinematic) {
         drawBackground();
         // Let the artwork show behind the spotlight, then fade to black under the capsules.
-        if (status_shade_ && context_->library_options.cinematic_column) {
+        if (status_shade_ && library_view::cinematicColumn(context_->library_options)) {
             // One column: the picture stays clear behind the capsules and darkens under the synopsis.
             status_shade_->SetStartPoint(D2D1::Point2F(width * 0.78f, 0));
             status_shade_->SetEndPoint(D2D1::Point2F(width * 0.12f, 0));
@@ -138,17 +138,26 @@ void Renderer::drawGrid() {
         if (searching && !store && context_->search_query.empty() && !context_->recent_searches.empty()) {
             // Ostatnie wyszukiwania: a short list under the empty field; the pad's row a white pill.
             textLine(tr(L"Ostatnie wyszukiwania"), 68, 214, width - 136, toast_sub_font_.Get(), palette::muted());
-            const float row_w = std::min(640.0f, width - 136);
-            for (size_t i = 0; i < context_->recent_searches.size(); ++i) {
-                const float top = 236 + static_cast<float>(i) * 54, cy = top + 25;
-                const bool focused = context_->recent_search_focus == static_cast<int>(i);
-                if (focused) {
-                    brush(palette::gray(0.96f));
-                    target_->FillRoundedRectangle(D2D1::RoundedRect(D2D1::RectF(52, top, 52 + row_w, top + 50), 25, 25), solid_.Get());
+            const grid_layout::RecentSearchLayout history{width, viewport_.height, static_cast<int>(context_->recent_searches.size())};
+            for (int i = 0; i <= history.count; ++i) {
+                const auto row = history.row(i);
+                const auto box = D2D1::RectF(row.left, row.top, row.right, row.bottom);
+                const float cy = (row.top + row.bottom) * 0.5f;
+                const bool focused = context_->recent_search_focus == i, clear = i == history.count;
+                if (focused || clear) {
+                    brush(palette::gray(1, focused ? 0.96f : 0.065f));
+                    target_->FillRoundedRectangle(pill(box), solid_.Get());
                 }
-                const auto ink = focused ? palette::gray(0.06f) : palette::gray(0.82f);
-                desktopGlyph(desktop_ui::glyph::history, 82, cy, 20, focused ? ink : palette::muted());
-                textLine(context_->recent_searches[i], 108, cy, row_w - 72, menu_font_.Get(), ink);
+                const auto ink = focused ? palette::gray(0.06f) : palette::gray(0.86f);
+                const auto icon = focused ? ink : palette::muted();
+                desktopGlyph(clear ? desktop_ui::glyph::remove : desktop_ui::glyph::history, 82, cy, 19, icon);
+                if (clear) {
+                    textLine(context_->clear_history_confirm ? tr(L"Potwierdź wyczyszczenie historii") : tr(L"Wyczyść historię wyszukiwania"),
+                             108, cy, row.right - 130, menu_font_.Get(), context_->clear_history_confirm ? palette::dangerStrong() : ink);
+                } else {
+                    textLine(context_->recent_searches[i], 108, cy, row.right - 168, menu_font_.Get(), ink);
+                    desktopGlyph(desktop_ui::glyph::close, row.right - 27, cy, 14, icon);
+                }
             }
             return;
         }
@@ -207,7 +216,7 @@ void Renderer::drawGrid() {
             target_->PushAxisAlignedClip(D2D1::RectF(0, grid_clip_top, width, viewport_.height), D2D1_ANTIALIAS_MODE_PER_PRIMITIVE);
         // Captions (17 px, readable from the sofa): a square fallback tile that already prints its
         // name does not repeat it under itself.
-        const bool squares = !context_->library_options.grid_posters && !context_->library_options.grid_landscape;
+        const bool squares = context_->library_options.grid_art == library_view::GridArt::squares;
         for (size_t i = 0; i < cards_->size(); ++i) {
             const auto& card = (*cards_)[i];
             if (card.y < -180 || card.y > viewport_.height - 30) continue;
