@@ -148,6 +148,7 @@ Launcher::~Launcher() {
     desktopSaveState(); rememberDesktopWindow(); rememberTvMonitor(); // The window's section, selection and placement.
     rememberPlace(); saveLibraryPreferences();
     if (settings_dirty_) saveSettings();
+    shutdownMusicPlayer();
     alive_->store(false);
     shutdownNfc();
     if (remote_) remote_->stop(); // Phone access: its requests waiting on this thread give up.
@@ -215,6 +216,7 @@ bool Launcher::initialize(HWND hwnd) {
     audio_.setMusicLevel(settings_.music_volume);
     audio_.suppressMusic(settings_.game_music);
     audio_.setGameMusicLevel(settings_.game_music_volume);
+    audio_.setSoundtrackLevel(settings_.music_player_volume);
     applyUiSounds();
     prepareBootVideo();
     initializeMusic(); // Decode boot first, in parallel with renderer and library startup.
@@ -303,6 +305,7 @@ bool Launcher::initialize(HWND hwnd) {
     initializeControllerMonitor();
     initializeHeadphoneMonitor();
     initializeNfc();
+    initMusicPlayer();
     initializeStore();
     initializePlugins();
     if (aurelia_active_) preview_.start(work_, hwnd_, [invoke = aurelia_transport_, alive = alive_](uint32_t app, uint64_t) {
@@ -1071,6 +1074,7 @@ void Launcher::tick() {
     updateScreensaver(now, dt);
     if (screensaverActive()) needs_paint = true;
     tickVideo(needs_paint); // After the screensaver: it stops the video the moment it starts.
+    tickMusicPlayer(dt, needs_paint); // Built-in Soundtrack Player (before game music so it holds floor cleanly).
     tickGameMusic();        // Focused game's soundtrack when AppSettings::game_music is active.
     if (runtime_started_ && watched && !screensaverActive()) prefetchDescriptionTranslations(); // Tłumacz opisy gier, ahead.
     tickWallpaper(needs_paint); // A video wallpaper's frames while it is seen (src/app/wallpaper.cpp).

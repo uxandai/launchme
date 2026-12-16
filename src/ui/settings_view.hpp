@@ -200,7 +200,9 @@ enum class Id { font, home_layout, ui_accent, accent, uninstalled, emulation, mu
                    // Kontrolery → the in-game overlay's look, and its door into Dostosuj wygląd → Nakładka.
                    overlay_style, overlay_studio,
                    // Pasek dolny / Nakładka: Kontrolery and Dźwięk as a compact menu over the bar or full screen.
-                   device_menu };
+                   device_menu,
+                   // Odtwarzacz soundtracków (src/app/music_player.cpp): visibility and playback rules.
+                   music_tile, music_bar, sidebar_music, music_mute_on_game, music_resume_tv, music_resume_desktop, music_player_volume };
 inline bool hasOptionsButton(Id id) { return id == Id::plugin_enabled || id == Id::pc_platform; }
 // layout: drawn preview tiles in the row (one per home layout); Row::choice is the active one.
 // count: Row::value as a large number with a chevron; activating opens a sub-list.

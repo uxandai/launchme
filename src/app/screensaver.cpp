@@ -207,7 +207,7 @@ void Launcher::updateScreensaver(std::chrono::steady_clock::time_point now, floa
     saver_.time += dt;
     if (saver_.style == screensaver::Style::visualizer) {
         std::array<float, 20> raw{};
-        if (audio_.gameMusicActive()) audio_.gameMusicSpectrum(raw);
+        if (audio_.soundtrackPlaying() || audio_.gameMusicActive()) audio_.activeMusicSpectrum(raw);
         const float rise = std::min(1.0f, dt * 18.0f);
         const float fall = std::min(1.0f, dt * 5.5f);
         for (size_t i = 0; i < saver_.spectrum.size(); ++i) {
@@ -261,6 +261,7 @@ void Launcher::updateScreensaver(std::chrono::steady_clock::time_point now, floa
 
 void Launcher::screensaverPlayCachedMusic(const std::string& key) {
     if (!saver_.active || saver_.style != screensaver::Style::visualizer || key.empty()) return;
+    if (audio_.soundtrackHoldsFloor()) return;
     if (saver_.active_music_key == key) return;
     const auto found = saver_.games.find(key);
     if (found == saver_.games.end()) return;

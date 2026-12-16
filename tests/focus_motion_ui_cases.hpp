@@ -140,6 +140,7 @@ int LauncherUiTest::focusMotion(HWND window) {
     app.back(); settle();
 
     // Context menu, power menu: the highlight glides between rows.
+    app.focusCard(0); settle();
     app.openContextMenu(); settle();
     app.menuMove(1); frame(33);
     if (!(app.menu_glide_.value.value > 0.05f && app.menu_glide_.value.value < 0.95f)) return 1645;

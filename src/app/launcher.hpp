@@ -19,6 +19,7 @@
 #include "../platform/launch_scripts.hpp"
 #include "../platform/nfc_reader.hpp"
 #include "game_mods_state.hpp"
+#include "music_player_state.hpp"
 #include "nfc_state.hpp"
 #include "../friends/steam_friends.hpp"
 #include "../library/collections.hpp"

@@ -127,7 +127,7 @@ void Renderer::drawBackground() {
     const bool home = screen == ScreenMode::shelves || screen == ScreenMode::platform_games;
     const bool menu_screen = screen == ScreenMode::settings || screen == ScreenMode::downloads || screen == ScreenMode::devices ||
                              screen == ScreenMode::glance || screen == ScreenMode::companion || screen == ScreenMode::plugin_page ||
-                             screen == ScreenMode::screenshots || screen == ScreenMode::search;
+                             screen == ScreenMode::screenshots || screen == ScreenMode::music || screen == ScreenMode::search;
     bool menu_wallpaper = false;
     // It waits while the focused game's own background is on its way (and an empty home for its library),
     // fading in and out instead of showing for the moment a background takes to load.
@@ -240,7 +240,7 @@ void Renderer::drawBackground() {
             art = video_bitmap_ ? video : 0.0f;
         }
     } else if (hero_shown_.bitmap && !menu_wallpaper && (context_->screen == ScreenMode::settings || context_->screen == ScreenMode::downloads || context_->screen == ScreenMode::devices || context_->screen == ScreenMode::glance ||
-                                     context_->screen == ScreenMode::companion || context_->screen == ScreenMode::screenshots || context_->screen == ScreenMode::search)) {
+                                     context_->screen == ScreenMode::companion || context_->screen == ScreenMode::screenshots || context_->screen == ScreenMode::music || context_->screen == ScreenMode::search)) {
         const float alpha = hero_shown_.tone == HeroTone::logo ? 0.13f : hero_shown_.tone == HeroTone::dimmed ? 0.32f : 0.75f;
         drawWallpaper(hero_shown_.bitmap.Get(), alpha * hero_shown_.level * picture_share, 0, hero_shown_.focus);
     }

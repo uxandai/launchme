@@ -52,8 +52,9 @@ int LauncherUiTest::psfive(HWND window) {
     app.onLibrary(std::move(library));
     app.showCategory(0);
     if (!app.psfiveActive() || app.category_ != 0 || app.psfiveAllTile()) return 4901;
-    // Twelve games (the ten played, latest first, then two installed ones never played) and the library.
-    if (app.cards_.size() != layout::row_games + 1 || app.cards_.back().game.kind != GameKind::all) return 4902;
+    // Twelve games (the ten played, latest first, then two installed ones never played), the library, and Muzyka.
+    if (app.cards_.size() != layout::row_games + 2 || app.cards_[layout::row_games].game.kind != GameKind::all ||
+        app.cards_.back().game.kind != GameKind::music) return 4902;
     if (app.cards_[0].game.app_id != 4909 || app.cards_[9].game.app_id != 4900 ||
         app.cards_[10].game.last_played || app.cards_[11].game.last_played || !isGame(app.cards_[11].game)) return 4903;
     const auto deliver = [&](const Game& game, CoverMessage::Kind kind, std::vector<uint8_t> bytes) {
@@ -447,8 +448,8 @@ int LauncherUiTest::psfive(HWND window) {
     // Another tile takes the focus back from the buttons.
     app.changeCategory(1); app.wheel(1, -1);
     if (app.psfive_action_ != -1 || app.selected_ != 3) return 4928;
-    // The last tile is the library: no buttons, Down to the quick bar, Enter opens it at once.
-    app.focusCard(app.cards_.size() - 1); settle();
+    // The library tile (followed by Muzyka): no buttons, Down to the quick bar, Enter opens it at once.
+    app.focusCard(layout::row_games); settle();
     if (app.psfiveButtons() || app.cards_[app.selected_].game.kind != GameKind::all) return 4929;
     if (!capture(L"psfive-library.png")) return 4930;
     app.changeCategory(1);
@@ -458,7 +459,7 @@ int LauncherUiTest::psfive(HWND window) {
     if (app.screen_ != ScreenMode::library) return 4932;
     if (context_menu::item(0, app.menuRows()) != MenuItem::primary) return 5054; // PSfive selected, but outside its home view.
     app.back();
-    if (!app.psfiveActive() || app.selected_ != app.cards_.size() - 1) return 4933;
+    if (!app.psfiveActive() || app.selected_ != layout::row_games) return 4933;
     // Left at the start stays at the boundary. An overflow category shows its first games, then its
     // "Wszystkie" (a 2x2 preview of its covers), which opens the category's library.
     app.focusCard(0); app.navigate(-1);
@@ -480,7 +481,7 @@ int LauncherUiTest::psfive(HWND window) {
     app.back();
     if (!app.psfiveActive() || app.category_ != action_category || app.selected_ != app.cards_.size() - 1) return 4959;
     app.back();
-    if (app.category_ != 0 || app.cards_.back().game.kind != GameKind::all) return 4960;
+    if (app.category_ != 0 || app.cards_[layout::row_games].game.kind != GameKind::all) return 4960;
     // Mouse: with "Szczegóły", a click on a tile focuses it and goes down to "Graj" (the hub rises);
     // "…" opens the menu, "Graj" starts the game. With "Uruchom / instaluj", clicking a focused tile
     // launches it immediately.
@@ -643,9 +644,9 @@ int LauncherUiTest::psfive(HWND window) {
         std::abs(app.cards_[app.selected_ + 1].size - 91.52f) > 1 ||
         std::abs(app.cards_[app.selected_].x - layout::rowAnchor(app.selected_, layout::sizeScale(0))) > 1) return 4962;
     if (!capture(L"psfive-small.png")) return 5043;
-    // Leaving PSfive: Recent is eight games again and the slider is gone.
+    // Leaving PSfive: Recent is eight games again (plus Wszystkie gry and Muzyka) and the slider is gone.
     app.setHomeLayout(0); app.showCategory(0);
-    if (app.psfiveActive() || app.cards_.size() != 9 || app.psfive_action_ != -1) return 4945;
+    if (app.psfiveActive() || app.cards_.size() != 10 || app.psfive_action_ != -1) return 4945;
     if (context_menu::item(0, app.menuRows()) != MenuItem::primary || app.menuRows().secondary_only) return 5056;
     app.openCategoryMenu();
     app.categoryMenuHorizontal(-1, true);

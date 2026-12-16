@@ -27,8 +27,9 @@ int LauncherUiTest::snitch(HWND window) {
     }
     library->collections.push_back(SteamCollection{L"Akcja", {8200, 8201, 8202}, "snitch-action"});
     app.onLibrary(std::move(library)); app.showCategory(0);
-    if (!app.snitchActive() || app.cards_.size() != 13 || app.cards_.back().game.kind != GameKind::all ||
-        app.cards_.back().game.name != L"Wszystkie" || app.cards_[0].game.app_id != 8207 || app.cards_[7].game.app_id != 8200 ||
+    if (!app.snitchActive() || app.cards_.size() != 14 || app.cards_[12].game.kind != GameKind::all ||
+        app.cards_[12].game.name != L"Wszystkie" || app.cards_[13].game.kind != GameKind::music ||
+        app.cards_[0].game.app_id != 8207 || app.cards_[7].game.app_id != 8200 ||
         app.cards_[8].game.last_played || !isGame(app.cards_[11].game)) return 8201;
     for (const auto& game : app.public_library_) {
         auto image = std::make_unique<CoverMessage>(); image->key = gameKey(game);
@@ -85,7 +86,7 @@ int LauncherUiTest::snitch(HWND window) {
     if (!app.settingsOpen()) return 8213;
     if (!capture(L"settings-snitch.png")) return 8214;
     app.back(); app.showCategory(2); settle();
-    if (app.category_ || app.cards_.size() != 13) return 8215;
+    if (app.category_ || app.cards_.size() != 14) return 8215;
     app.settings_.companion = app.settings_.glance = true;
     const auto spots = app.homeWidgetSpots();
     if (!spots.companion || !spots.glance || spots.companion->left < snitch_layout::profile().right ||

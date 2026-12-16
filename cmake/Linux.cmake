@@ -85,6 +85,7 @@ set(LAUNCHME_CORE_SOURCES
     src/library/steam_achievements.cpp
     src/library/steam_appinfo.cpp
     src/library/steam_owned.cpp
+    src/library/steam_soundtracks.cpp
     src/library/steam_stats.cpp
     src/library/system_requirements.cpp
     src/library/metadata_sources.cpp
@@ -300,12 +301,14 @@ list(APPEND LAUNCHME_CORE_LIBS PkgConfig::GIO ${CMAKE_DL_LIBS})
 set(LAUNCHME_LINUX_MEDIA_SOURCES
     src/platform/audio.cpp
     src/platform/audio_sdl.cpp
+    src/platform/audio_stream_ffmpeg.cpp
     src/platform/flac.cpp
     src/platform/flac_ffmpeg.cpp
     src/platform/system_audio_pulse.cpp
     src/platform/video_player_ffmpeg.cpp
     src/platform/volume_monitor.cpp
     src/platform/media_session_linux.cpp
+    src/platform/media_publisher_linux.cpp
 )
 pkg_check_modules(FFMPEG REQUIRED IMPORTED_TARGET libavformat libavcodec libavutil libswresample libswscale)
 pkg_check_modules(LIBPULSE REQUIRED IMPORTED_TARGET libpulse)
@@ -480,8 +483,11 @@ if(BUILD_TESTING)
     add_dependencies(soundtrack_tests launchme_audio)
     launchme_executable(volume_monitor_tests TEST off_thread_system_volume SOURCES tests/volume_monitor_tests.cpp)
     launchme_executable(audio_output_tests TEST audio_cues_music_and_voice SOURCES tests/audio_output_tests.cpp)
+    launchme_executable(audio_stream_tests TEST streaming_audio_and_soundtrack_channel SOURCES tests/audio_stream_tests.cpp)
     launchme_executable(companion_assets_tests TEST companion_assets_manifest_and_install SOURCES tests/companion_assets_tests.cpp)
     launchme_executable(game_music_tests TEST game_music_sources_and_cache SOURCES tests/game_music_tests.cpp src/store/game_music.cpp src/platform/helper_process.cpp)
+    launchme_executable(soundtrack_catalog_tests TEST soundtrack_catalog_youtube_and_session SOURCES tests/soundtrack_catalog_tests.cpp src/store/soundtrack_catalog.cpp src/store/game_music.cpp src/platform/helper_process.cpp)
+    launchme_executable(steam_soundtracks_tests TEST steam_soundtracks_scanner SOURCES tests/steam_soundtracks_tests.cpp)
 
     # Controllers:
     launchme_executable(controller_linux_tests TEST controller_linux_sysfs_and_bluez SOURCES tests/controller_linux_tests.cpp)

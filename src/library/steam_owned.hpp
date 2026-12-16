@@ -4,10 +4,15 @@
 #include <functional>
 #include <optional>
 #include <span>
+#include <unordered_set>
 
 // Appinfo is only a list of candidates, never evidence of account ownership.
 std::optional<std::vector<uint32_t>> steamAppInfoIds(std::span<const uint8_t> bytes);
 std::optional<std::vector<Game>> clientSteamOwnedGames(const std::filesystem::path& root, uint64_t account);
+// Owned Steam soundtracks (common/type == "Music") for the active account via the same public Steam IPC.
+std::optional<std::unordered_set<uint32_t>> clientSteamOwnedMusic(const std::filesystem::path& root, uint64_t account);
+std::unordered_set<uint32_t> loadCachedSteamOwnedMusic(const std::filesystem::path& cache_dir, uint64_t account);
+void saveCachedSteamOwnedMusic(const std::filesystem::path& cache_dir, uint64_t account, const std::unordered_set<uint32_t>& ids);
 void mergeSteamOwnedGames(SteamLibrary& library, const std::vector<Game>& owned);
 
 // Worker-owned, account-scoped snapshot. Refresh at most every 30 s; keep the last

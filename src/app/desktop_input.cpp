@@ -257,6 +257,8 @@ void Launcher::desktopClick(float mouse_x, float mouse_y, bool double_click) {
 
 void Launcher::desktopPointerUp(float mouse_x, float mouse_y) {
     if (!desktop_mode_) return;
+    musicUp();
+    musicDesktopBarUp();
     if (desktopSheet()) {
         desktopSettingsRelease(mouse_x, mouse_y); // Its buttons act on release; drags end in pointerUp().
         if (GetCapture() == hwnd_ && !settings_dragging_ && !color_editor_.dragging) ReleaseCapture();
@@ -414,6 +416,10 @@ bool Launcher::desktopWheel(float mouse_x, float mouse_y, int delta, bool contro
         return true;
     }
     if ((desktop_quick_.open || desktop_meta_.open) && desktopActive()) return true; // The list under them stays put.
+    if (musicDesktopBarShown() && topModal() == Modal::none && !friends_open_) {
+        const auto bar_view = renderer_.desktopViewport();
+        if (mouse_y / bar_view.scale >= bar_view.height - 68.0f) return true;
+    }
     {   // Ustawienia, Profil or Znajomi in the library's place: the sidebar beside them still scrolls.
         const bool settings = desktopPageDocked() && topModal() == Modal::none && !friends_open_ && !menu_open_ && !color_editor_.open && !settingsPicking();
         const bool profile = profileDocked() && profile_.open && topModal() == Modal::profile;
@@ -425,6 +431,7 @@ bool Launcher::desktopWheel(float mouse_x, float mouse_y, int delta, bool contro
             InvalidateRect(hwnd_, nullptr, FALSE);
             return true;
         }
+        if (musicPlayerOpen() && topModal() == Modal::none && !friends_open_ && musicWheel(mouse_x, mouse_y, delta)) return true;
     }
     if (desktopSheet()) return desktopSheetWheel(mouse_x, mouse_y, delta);
     if (!desktopActive() || topModal() != Modal::none || friends_open_ || keyboard_.open) return false;
@@ -487,6 +494,10 @@ LPCWSTR Launcher::desktopCursor(float mouse_x, float mouse_y) const {
         const float scale = desktopScale();
         const auto view = renderer_.desktopViewport();
         return embedSheet(view.width, view.height).close().contains(mouse_x / scale, mouse_y / scale) ? IDC_HAND : nullptr;
+    }
+    if (musicDesktopBarShown() && topModal() == Modal::none && !friends_open_) {
+        const auto bar_view = renderer_.desktopViewport();
+        if (mouse_y / bar_view.scale >= bar_view.height - 68.0f) return music_.bar_hover >= 0 ? IDC_HAND : IDC_ARROW;
     }
     if (desktopSheet()) return windowStripHit(mouse_x, mouse_y) >= 0 ? nullptr : desktopSheetCursor(mouse_x, mouse_y);
     if (!desktopActive() || topModal() != Modal::none || friends_open_ || pending_launch_) return nullptr;

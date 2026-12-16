@@ -170,6 +170,7 @@ public:
     static int amazonGames(HWND window);
     static int transferSettings(HWND window);
     static int screenshots(HWND window);
+    static int musicPlayer(HWND window);
     static int gameMusic(HWND window);
     static int xboxAccount(HWND window);
     static int xboxGamePass(HWND window);
@@ -1679,22 +1680,22 @@ public:
         app.store_library_ = {recent_gog}; app.store_private_library_ = {recent_hidden}; app.uninstalled_library_.clear();
         app.settings_.enabled_pc_sources.insert("gog"); app.buildShelves(); app.showCategory(0);
         const auto selected_before_play = gameKey(app.cards_[app.selected_].game);
-        if (app.categories_[0].games.size() != 3 || gameKey(app.categories_[0].games[0]) != gameKey(recent_external)) return 218;
+        if (app.categories_[0].games.size() != 4 || gameKey(app.categories_[0].games[0]) != gameKey(recent_external)) return 218;
         app.beginGameSession(recent_gog);
         if (!app.library_state_.last_played.empty()) return 219; // Dispatch is not a confirmed start.
         auto running_gog = std::make_unique<GameActivityMessage>(); running_gog->generation = app.game_activity_jobs_->generation.load();
         running_gog->observed_at = GetTickCount64(); running_gog->activities = {{gameKey(recent_gog), GameActivity::running}};
         app.onGameActivity(std::move(running_gog));
-        if (app.categories_[0].games.size() != 4 || gameKey(app.categories_[0].games[0]) != gameKey(recent_gog) ||
+        if (app.categories_[0].games.size() != 5 || gameKey(app.categories_[0].games[0]) != gameKey(recent_gog) ||
             gameKey(app.cards_[app.selected_].game) != selected_before_play) return 220;
         for (int i = 0; i < 40; ++i) { app.last_frame_ -= std::chrono::milliseconds(50); app.tick(); }
         app.notifications_.clear();
         if (!capture(L"mixed-recent-dashboard.png")) return 221;
         // Running, the game stays at the front under any account; ended, account B lacks A's history.
         app.gog_state_.account = "history-B"; app.buildShelves();
-        if (app.categories_[0].games.size() != 4 || gameKey(app.categories_[0].games[0]) != gameKey(recent_gog)) return 1097;
+        if (app.categories_[0].games.size() != 5 || gameKey(app.categories_[0].games[0]) != gameKey(recent_gog)) return 1097;
         app.game_sessions_.clear(); app.buildShelves();
-        if (app.categories_[0].games.size() != 3) return 222;
+        if (app.categories_[0].games.size() != 4) return 222;
         return 0;
     }
 };
@@ -1770,20 +1771,20 @@ int LauncherUiTest::xmb(HWND window) {
     app.onLibrary(std::move(library));
     app.showCategory(0);
     const size_t top = app.xmb_top_.size();
-    // 8 recent games, "Wszystkie gry", one tile per collection, then Settings last.
-    if (!app.xmbActive() || top != 13 || app.xmb_top_[8].kind != GameKind::all ||
-        app.xmb_top_[9].kind != GameKind::category || app.xmb_top_.back().kind != GameKind::settings) return 201;
+    // 8 recent games, "Wszystkie gry", "Muzyka", one tile per collection, then Settings last.
+    if (!app.xmbActive() || top != 14 || app.xmb_top_[8].kind != GameKind::all || app.xmb_top_[9].kind != GameKind::music ||
+        app.xmb_top_[10].kind != GameKind::category || app.xmb_top_.back().kind != GameKind::settings) return 201;
     if (app.cards_.size() != top || app.selected_ != 0) return 202; // A recent game has no column.
-    app.navigate(9);
-    if (app.xmb_column_ != 9 || app.selected_ != 9 || app.cards_.size() != top + 5 || app.cards_[top].game.app_id != 2000) return 203;
+    app.navigate(10);
+    if (app.xmb_column_ != 10 || app.selected_ != 10 || app.cards_.size() != top + 5 || app.cards_[top].game.app_id != 2000) return 203;
     app.changeCategory(1); app.changeCategory(1);
     if (app.xmb_row_ != 1 || app.selected_ != top + 1) return 204;
     app.navigate(1); // Next collection, first game.
-    if (app.xmb_column_ != 10 || app.xmb_row_ != 0 || app.cards_[top].game.app_id != 2001) return 205;
+    if (app.xmb_column_ != 11 || app.xmb_row_ != 0 || app.cards_[top].game.app_id != 2001) return 205;
     app.navigate(-1); // Back to the remembered game of the first collection.
-    if (app.xmb_column_ != 9 || app.xmb_row_ != 1) return 206;
+    if (app.xmb_column_ != 10 || app.xmb_row_ != 1) return 206;
     app.back();
-    if (app.xmb_row_ != -1 || app.selected_ != 9) return 207;
+    if (app.xmb_row_ != -1 || app.selected_ != 10) return 207;
     app.changeCategory(-1);
     if (!app.quick_open_) return 208;
     app.closeQuick();
@@ -1792,7 +1793,7 @@ int LauncherUiTest::xmb(HWND window) {
     auto thumbnail = std::make_unique<CoverMessage>();
     thumbnail->key = gameKey(app.cards_[top].game); thumbnail->generation = app.jobs_->generation.load(); thumbnail->bytes = pixel();
     app.onCover(std::move(thumbnail));
-    if (!app.renderer_.hasTileThumbnail(9, 0) || !app.renderer_.hasCover(top)) return 210;
+    if (!app.renderer_.hasTileThumbnail(10, 0) || !app.renderer_.hasCover(top)) return 210;
     app.openContextMenu();
     if (!app.menu_open_) return 211;
     app.dismissMenu();
@@ -1921,11 +1922,11 @@ int LauncherUiTest::xmb(HWND window) {
         if (std::abs(recent.width() - expected_width) > 1 ||
             std::abs(recent.size - expected_width * (posters ? 1.5f : 1.0f)) > 1 || app.cards_[8].aspect != 1) return 226;
         if (!capture(std::wstring(posters ? L"xmb-posters-" : L"xmb-squares-") + std::to_wstring(size) + L".png")) return 227;
-        app.xmbFocus(9, 0); settle();
+        app.xmbFocus(10, 0); settle();
         const auto& active = app.cards_[top];
         const auto next = app.cards_[top + 1];
         if (active.y + active.size >= next.y || (posters && !app.renderer_.hasPoster(top))) return 228;
-        if (std::abs(active.y - (app.cards_[9].y + app.cards_[9].size + 58)) > 1) return 233;
+        if (std::abs(active.y - (app.cards_[10].y + app.cards_[10].size + 58)) > 1) return 233;
         if (posters && !capture(L"xmb-posters-column-" + std::to_wstring(size) + L".png")) return 229;
         app.mouse_transition_until_ = 0;
         app.click((next.x + next.width() * 0.5f) * view.scale, (next.y + next.size - 5) * view.scale, false);
@@ -2511,6 +2512,7 @@ int LauncherUiTest::language(HWND window) {
 #include "modal_layers_ui_cases.hpp"
 #include "transfer_ui_cases.hpp"
 #include "screenshots_ui_cases.hpp"
+#include "music_player_ui_cases.hpp"
 #include "game_music_ui_cases.hpp"
 #include "downloads_dashboard_ui_cases.hpp"
 
@@ -3063,6 +3065,13 @@ int main(int argc, char** argv) {
         CoUninitialize();
         if (code) std::cerr << "DRM-free/artwork regression failed at checkpoint " << code << '\n';
         else std::cout << "DRM-free library, artwork search, square/background crop and Back routing passed\n";
+        return code;
+    }
+    if (argc == 2 && std::string_view(argv[1]) == "--music-player") {
+        std::filesystem::create_directories(root);
+        const auto code = window ? LauncherUiTest::musicPlayer(window) : 99;
+        if (window) DestroyWindow(window);
+        std::error_code ec; std::filesystem::remove_all(root, ec);
         return code;
     }
     if (argc == 2 && std::string_view(argv[1]) == "--screenshots") {

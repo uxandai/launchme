@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 3.24)
-project(launchme VERSION 0.9.14 LANGUAGES C CXX)
+project(launchme VERSION 0.9.15 LANGUAGES C CXX)
 
 if(NOT WIN32)
     # Linux (highly experimental, docs/linux-port.md): the shared core, its tests and the launcher on SDL3 + Skia.
@@ -319,6 +319,7 @@ if(BUILD_TESTING)
     launchme_executable(tarot_tests TEST tarot_deck_wish_and_picks SOURCES tests/tarot_tests.cpp)
     launchme_executable(screenshots_tests TEST screenshots_gallery_and_settings SOURCES tests/screenshots_tests.cpp)
     add_test(NAME screenshots_gallery_tv_and_desktop COMMAND launcher_ui_tests --screenshots)
+    add_test(NAME soundtrack_player_tv_and_desktop COMMAND launcher_ui_tests --music-player)
     add_test(NAME game_music_settings_and_suppression COMMAND launcher_ui_tests --game-music)
     launchme_executable(store_hub_tests TEST store_hub_launchers_promotions_and_grid SOURCES tests/store_hub_tests.cpp)
     launchme_executable(updater_tests TEST updater_release_package_and_swap SOURCES tests/updater_tests.cpp)
@@ -689,6 +690,12 @@ add_test(NAME low_memory_mode COMMAND launcher_ui_tests --low-memory)
             src/library/visibility.cpp src/library/collections.cpp
             src/library/owned_games.cpp src/friends/steam_friends.cpp ${LAUNCHME_WEB_SOURCES}
         LIBS winhttp shell32 ole32 advapi32)
+    launchme_executable(audio_stream_tests TEST streaming_audio_and_soundtrack_channel
+        SOURCES tests/audio_stream_tests.cpp)
+    launchme_executable(soundtrack_catalog_tests TEST soundtrack_catalog_youtube_and_session
+        SOURCES tests/soundtrack_catalog_tests.cpp)
+    launchme_executable(steam_soundtracks_tests TEST steam_soundtracks_scanner
+        SOURCES tests/steam_soundtracks_tests.cpp)
     launchme_executable(i18n_tests TEST polish_english_translations
         SOURCES tests/i18n_tests.cpp
         DEFINES LAUNCHME_SOURCE_DIR="${CMAKE_CURRENT_SOURCE_DIR}")

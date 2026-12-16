@@ -68,6 +68,13 @@
     bool downloadsOpen() const { return screen_ == ScreenMode::downloads; }
     bool glanceOpen() const { return screen_ == ScreenMode::glance; }
     bool screenshotsOpen() const { return screen_ == ScreenMode::screenshots; }
+    bool musicPlayerOpen() const { return screen_ == ScreenMode::music; }
+    bool musicPopupOpen() const { return music_.popup_open; }
+    bool musicKey(UINT key, bool repeat);
+    bool musicPopupKey(UINT key, bool repeat);
+    bool musicWheel(float x, float y, int delta);
+    void musicUp();
+    void musicDesktopBarUp();
     void openScreenshots(std::string game_filter = {});
     void closeScreenshots();
     void refreshScreenshots();

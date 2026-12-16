@@ -215,6 +215,7 @@ void Renderer::paint(const std::vector<GameCard>& cards, size_t selected, bool s
         else if (context.desktop_sheet && context.screen == ScreenMode::downloads) drawDesktopDownloadsPage();
         else if (context.desktop_sheet && context.screen == ScreenMode::glance) drawDesktopGlance();
         else if (context.desktop_sheet && context.screen == ScreenMode::screenshots) drawDesktopScreenshots();
+        else if (context.desktop_sheet && context.screen == ScreenMode::music) drawDesktopMusicPlayer();
         else if (context.desktop_sheet && context.screen == ScreenMode::store) drawDesktopStore();
         else if (context.desktop_sheet && context.screen == ScreenMode::plugin_page) drawDesktopStorePage();
         else if (context.desktop_embed) drawDesktopEmbedded();
@@ -223,6 +224,7 @@ void Renderer::paint(const std::vector<GameCard>& cards, size_t selected, bool s
         else if (context.screen == ScreenMode::downloads) drawDownloads();
         else if (context.screen == ScreenMode::glance) drawGlance();
         else if (context.screen == ScreenMode::screenshots) drawScreenshots();
+        else if (context.screen == ScreenMode::music) drawMusicPlayer();
         else if (context.screen == ScreenMode::companion) drawCompanion();
         else if (context.screen == ScreenMode::artwork) drawArtworkBrowser();
         else if (context.screen == ScreenMode::details) { drawDetails(); if (context.achievements) drawAchievements(); }
@@ -286,6 +288,8 @@ void Renderer::paint(const std::vector<GameCard>& cards, size_t selected, bool s
             squircle_corner_ = full_corner;
             corner_reference_ = 0;
         }
+        if (context.music_bar.shown && (context.desktop || context.desktop_sheet) && context.launch_animation_seconds < 0)
+            drawDesktopMusicBar();
         const auto screen_viewport = viewport_;
         if ((context.desktop || context.desktop_sheet) && context.launch_animation_seconds < 0) {
             // Tryb TV's menus, drawers and dialogs over a desktop page: the same layouts (and hit
@@ -314,7 +318,7 @@ void Renderer::paint(const std::vector<GameCard>& cards, size_t selected, bool s
                 const auto scene = endThemeScene(); if (FAILED(scene)) foreground_result = scene;
             }
             drawContextMenu();
-            if (!context.snitch && !theme_scene) { drawQuickPanel(); drawDevicePopup(); } // snitch's permanent dock belongs below overlays.
+            if (!context.snitch && !theme_scene && !context.desktop && !context.desktop_sheet) { drawQuickPanel(); drawDevicePopup(); drawMusicPopup(); } // snitch's permanent dock belongs below overlays.
             drawCategoryMenu();
             drawFriends();
             drawGogInstall();

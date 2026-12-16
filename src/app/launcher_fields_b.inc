@@ -724,6 +724,9 @@
     LPCWSTR desktopModalCursor(float mouse_x, float mouse_y) const;
     bool tickDesktopDialog();
     launcher_state::DescriptionTranslationState description_translation_;
+    MusicPlayerState music_;
+    // Test seam: inject custom yt-dlp runner for soundtrack player tests.
+    game_music::RunProcess music_player_run_;
     // Her downloaded files (companion_assets.cpp): she cannot be switched on before they are here.
     launcher_state::CompanionAssetsState companion_assets_;
     std::filesystem::path companionAssetsRoot() const;

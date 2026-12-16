@@ -428,7 +428,8 @@ void Launcher::dashboardActivate(int tile) {
     case dashboard::Tile::cpu: openHudMenu(); break;
     case dashboard::Tile::gpu: openHudMenu(); break;
     case dashboard::Tile::media:
-        if (media_.active) mediaCommand(media_session::Command::play_pause);
+        if (music_.active || media_.active) mediaCommand(media_session::Command::play_pause);
+        else if (!gameOverlayOpen()) { closeFriends(); openMusicPlayer(); }
         else navigationBoundary();
         break;
     case dashboard::Tile::downloads: if (!gameOverlayOpen()) { closeFriends(); openDownloads(); } break;
@@ -472,7 +473,8 @@ bool Launcher::overFriends(float mouse_x) const {
 bool Launcher::dashboardSecondary() {
     if (!friends_open_ || friends_list_ || plugin_drawer_active_) return false;
     if (dashboardEditing()) { if (!dashboardToggleHidden()) navigationBoundary(); return true; }
-    if (dashboard_tile_ == static_cast<int>(dashboard::Tile::media) && media_.active && media_.can_next) {
+    if (dashboard_tile_ == static_cast<int>(dashboard::Tile::media) &&
+        ((music_.active && music_.playing_album.tracks.size() > 1) || (media_.active && media_.can_next))) {
         mediaCommand(media_session::Command::next);
         return true;
     }
@@ -482,6 +484,13 @@ bool Launcher::dashboardSecondary() {
 // Play/pause, next or previous in the system's media session, off the UI thread; the widget shows the
 // expected state at once and the next reading (about two seconds) confirms it.
 void Launcher::mediaCommand(media_session::Command command) {
+    if (music_.active) {
+        musicMediaCommand(command);
+        audio_.context();
+        invalidateGameOverlay();
+        InvalidateRect(hwnd_, nullptr, FALSE);
+        return;
+    }
 #ifndef LAUNCHME_UI_TEST
     work_.start([command] { media_session::send(command); });
 #endif

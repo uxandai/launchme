@@ -161,13 +161,14 @@ void Launcher::buildDesktopSidebar() {
     if (private_shelf_ && !private_category_.games.empty()) // Ctrl+H shows the hidden games; their menu: "Usuń z ukrytych".
         add(EntryKind::hidden, Group::library, "hidden", tr(L"Ukryte"), private_category_.games.size(), glyph::hide);
     {
-        // Znajomi (the drawer's list) with how many are online; Profil (its page in the library's place).
         const auto online = static_cast<size_t>(std::count_if(friends_.friends.begin(), friends_.friends.end(), [](const auto& person) { return person.status != 0; }));
         add(EntryKind::friends, Group::library, "friends", tr(L"Znajomi"), online, glyph::people).counted = online > 0;
         add(EntryKind::profile, Group::library, "profile", tr(L"Profil"), 0, glyph::profile).counted = false;
-        // Pobierania (with how many move now), Ustawienia and Sklep: pages in the library's place.
+        // Pobierania (with how many move now), Soundtracki, Zrzuty ekranu, Ustawienia and Sklep: pages in the library's place.
         const auto moving = static_cast<size_t>(std::count_if(desktop_download_rows_.begin(), desktop_download_rows_.end(), [](const auto& row) { return row.moving; }));
         add(EntryKind::downloads, Group::library, "downloads", tr(L"Pobierania"), moving, glyph::download).counted = moving > 0;
+        if (settings_.desktop_sidebar_music)
+            add(EntryKind::music, Group::library, "music", tr(L"Soundtracki"), 0, glyph::music).counted = false;
         add(EntryKind::screenshots, Group::library, "screenshots", tr(L"Zrzuty ekranu"), screenshots_.ui.all.size(), glyph::picture).counted = !screenshots_.ui.all.empty();
         add(EntryKind::settings, Group::library, "settings", tr(L"Ustawienia"), 0, glyph::settings).counted = false;
         if (settings_.desktop_sidebar_store) add(EntryKind::store, Group::library, "store", tr(L"Sklep"), 0, glyph::shop).counted = false;
@@ -337,7 +338,7 @@ std::vector<Game> Launcher::desktopSource() const {
     const auto kind = entry ? entry->kind : EntryKind::all;
     std::vector<Game> games;
     switch (kind) {
-    case EntryKind::all: case EntryKind::friends: case EntryKind::profile: case EntryKind::downloads: case EntryKind::screenshots: case EntryKind::settings: case EntryKind::store:
+    case EntryKind::all: case EntryKind::music: case EntryKind::friends: case EntryKind::profile: case EntryKind::downloads: case EntryKind::screenshots: case EntryKind::settings: case EntryKind::store:
     case EntryKind::glance:
     case EntryKind::game: return grouped_library_;
     case EntryKind::favorites: return desktopFavoriteGames();
@@ -947,6 +948,7 @@ int Launcher::desktopActiveEntry() const {
     if (desktopPageDocked()) {
         if (screen_ == ScreenMode::downloads) return desktopEntryIndex("downloads");
         if (screen_ == ScreenMode::screenshots) return desktopEntryIndex("screenshots");
+        if (screen_ == ScreenMode::music) return desktopEntryIndex("music");
         if (screen_ == ScreenMode::settings) return desktopEntryIndex("settings");
         if (screen_ == ScreenMode::store || desktopStorePage()) return desktopEntryIndex("store");
         if (screen_ == ScreenMode::glance) return desktopEntryIndex("glance");

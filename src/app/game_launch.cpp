@@ -172,6 +172,7 @@ void Launcher::launch() {
     if (active.kind == GameKind::tarot) { openTarot(); return; }
     if (active.kind == GameKind::add) { openCustomEditor({}); return; }
     if (active.kind == GameKind::screenshots) { openScreenshots(); return; }
+    if (active.kind == GameKind::music) { openMusicPlayer(); return; }
     // XMB collection/console tiles open their column below instead of a separate screen.
     if (xmbActive() && selected_ < xmb_top_.size() && xmbColumn(active)) { xmbVertical(1); return; }
     if (active.kind == GameKind::category && (flixActive() || shelfAllTile() || psfiveActive() || glassyActive())) { openCategoryLibrary(active.source_id); return; }

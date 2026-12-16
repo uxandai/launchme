@@ -176,6 +176,11 @@ constexpr FlagSetting flag_settings[] = {
     {"screenshots_steam", &AppSettings::screenshots_steam},
     {"screenshots_tile", &AppSettings::screenshots_tile},
     {"screenshots_bar", &AppSettings::screenshots_bar},
+    {"music_tile", &AppSettings::music_tile},
+    {"music_bar", &AppSettings::music_bar},
+    {"music_mute_on_game", &AppSettings::music_mute_on_game},
+    {"music_resume_tv", &AppSettings::music_resume_tv},
+    {"music_resume_desktop", &AppSettings::music_resume_desktop},
     {"screenshots_jpeg", &AppSettings::screenshots_jpeg},
     {"screenshots_outside_games", &AppSettings::screenshots_outside_games},
     {"screenshot_custom_pad_lt", &AppSettings::screenshot_custom_pad_lt},
@@ -249,6 +254,7 @@ constexpr FlagSetting flag_settings[] = {
     {"desktop_sidebar_store", &AppSettings::desktop_sidebar_store},
     {"desktop_sidebar_platforms", &AppSettings::desktop_sidebar_platforms},
     {"desktop_sidebar_studios", &AppSettings::desktop_sidebar_studios},
+    {"desktop_sidebar_music", &AppSettings::desktop_sidebar_music},
     {"desktop_maximized", &AppSettings::desktop_maximized},
     {"desktop_installed", &AppSettings::desktop_installed},
     {"desktop_narrow", &AppSettings::desktop_narrow},
@@ -708,7 +714,7 @@ AppSettings parseAppSettings(std::string_view text) {
         if (key == "quick_bar_mask") {
             uint32_t mask = 0;
             const auto r = std::from_chars(value.data(), value.data() + value.size(), mask);
-            if (r.ec == std::errc{} && r.ptr == value.data() + value.size()) settings.quick_bar_mask = mask & 0x3Fu;
+            if (r.ec == std::errc{} && r.ptr == value.data() + value.size()) settings.quick_bar_mask = mask & 0x7Fu;
             continue;
         }
         if (key.starts_with("crt")) {
@@ -901,6 +907,12 @@ AppSettings parseAppSettings(std::string_view text) {
             const auto result = std::from_chars(value.data(), value.data() + value.size(), level);
             if (result.ec == std::errc{} && result.ptr == value.data() + value.size() && std::isfinite(level))
                 settings.game_music_volume = std::clamp(level, 0.0f, 1.0f);
+        }
+        else if (key == "music_player_volume") {
+            float level = 0;
+            const auto result = std::from_chars(value.data(), value.data() + value.size(), level);
+            if (result.ec == std::errc{} && result.ptr == value.data() + value.size() && std::isfinite(level))
+                settings.music_player_volume = std::clamp(level, 0.0f, 1.0f);
         }
         else if (key == "game_music_space_mb" && (value == "100" || value == "250" || value == "500" || value == "1000" || value == "2000"))
             settings.game_music_space_mb = std::stoi(std::string(value));

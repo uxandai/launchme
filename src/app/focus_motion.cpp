@@ -339,7 +339,7 @@ void Launcher::animateFocus(float dt, float target_x, float target_y, float targ
         } else glassy_action_glide_.valid = false;
 
         std::array<float, 20> raw{};
-        const bool audible = settings_.glassy_visualizer && audio_.gameMusicSpectrum(raw);
+        const bool audible = settings_.glassy_visualizer && audio_.activeMusicSpectrum(raw);
         const float target_a = audible ? 1.0f : 0.0f;
         const float fade_rate = audible ? 5.5f : 4.0f;
         glassy_visualizer_alpha_ += (target_a - glassy_visualizer_alpha_) * (1.0f - std::exp(-dt * fade_rate));

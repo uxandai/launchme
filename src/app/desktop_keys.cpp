@@ -81,6 +81,9 @@ bool Launcher::desktopKey(WPARAM key, bool repeated) {
         screenshotsKey(key);
         return true;
     }
+    if (desktop_mode_ && screen_ == ScreenMode::music && topModal() == Modal::none && !friends_open_ && !keyboard_.open && !launchAnimationActive()) {
+        return musicKey(static_cast<UINT>(key), repeated);
+    }
     if (desktop_meta_.open) {
         if (desktopActive() && topModal() == Modal::none && !friends_open_) return desktopMetaKey(key);
         desktopMetaClose();

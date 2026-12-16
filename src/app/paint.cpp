@@ -82,6 +82,16 @@ void Launcher::paint(bool overlay) {
     if (widget_spots.glance) context.glance_spot = *widget_spots.glance;
     context.glance = glanceOpen() ? &glance_ : nullptr;
     context.screenshots = screenshotsOpen() ? &screenshots_.ui : nullptr;
+    music_ui::View music_view;
+    music_ui::PopupView music_popup_view;
+    if (musicPlayerOpen()) { musicFillView(music_view, desktop_mode_); context.music = &music_view; }
+    if (music_.popup_open) { musicFillPopup(music_popup_view); context.music_popup = &music_popup_view; }
+    musicFillDesktopBar(context.music_bar);
+    context.music_playing = music_.active && audio_.soundtrackPlaying();
+    if (music_.active) {
+        if (const auto it = music_.cover_slots.find(music_.playing_album.id); it != music_.cover_slots.end())
+            context.media_cover_slot = it->second;
+    }
     context.screenshots_bar = settings_.screenshots_bar;
     context.quick_bar_mask = quickBarMask();
     context.theme_studio = theme_.open ? &theme_ : nullptr; if (theme_.open) context.hint_device = hintDevice();
@@ -952,7 +962,21 @@ void Launcher::paint(bool overlay) {
         clock_minute_ = drawer_clock::minute(local); // tick() repaints when this goes stale.
         profileTile(context.dashboard);
         auto& board = context.dashboard;
-        board.media = media_;
+        if (music_.active && music_.playing_index >= 0 &&
+            music_.playing_index < static_cast<int>(music_.playing_album.tracks.size())) {
+            const auto& cur = music_.playing_album.tracks[static_cast<size_t>(music_.playing_index)];
+            board.media.active = true;
+            board.media.playing = !music_.buffering && !audio_.soundtrackUserPaused() && !audio_.soundtrackSystemPaused() &&
+                                  (!runtime_started_ || audio_.soundtrackPlaying());
+            board.media.can_play_pause = true;
+            board.media.can_next = music_.playing_album.tracks.size() > 1;
+            board.media.can_previous = true;
+            board.media.title = cur.title;
+            board.media.artist = music_.playing_album.title;
+            board.media.app_name = music_.playing_album.source == "steam" ? std::wstring(tr(L"Steam OST")) : std::wstring(tr(L"Soundtracki"));
+        } else {
+            board.media = media_;
+        }
         {
             std::vector<downloads_ui::Row> rows;
             const auto games = collectDownloads(rows);
@@ -998,6 +1022,7 @@ void Launcher::paint(bool overlay) {
         case quick_menu::bar_item::screenshots: wanted = quick_menu::Action::screenshots; break;
         case quick_menu::bar_item::controllers: wanted = quick_menu::Action::controllers; break;
         case quick_menu::bar_item::audio: wanted = quick_menu::Action::audio; break;
+        case quick_menu::bar_item::music: wanted = quick_menu::Action::music; break;
         case quick_menu::bar_item::widgets: wanted = quick_menu::Action::widgets; break;
         default: break;
         }

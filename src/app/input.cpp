@@ -608,6 +608,24 @@ void Launcher::controllerInput(const PadReading& state) {
         else if (pressed(XINPUT_GAMEPAD_B)) screenshotsBack();
         controller_direction_ = direction; controller_buttons_ = buttons; return;
     }
+    if (musicPlayerOpen() && !friends_open_) {
+        const int dx = (buttons & XINPUT_GAMEPAD_DPAD_LEFT) || state.x < -16000 ? -1 :
+                       (buttons & XINPUT_GAMEPAD_DPAD_RIGHT) || state.x > 16000 ? 1 : 0;
+        const int dy = vertical();
+        const int dir = dy ? (dy * 2) : dx;
+        if (dir && (dir != controller_direction_ || now >= controller_repeat_)) {
+            noteUserInput();
+            musicPad(dy ? 0 : dx, dy, false, false, false, false, false, false);
+            controller_repeat_ = now + (dir != controller_direction_ ? 280 : 150);
+        }
+        if (pressed(XINPUT_GAMEPAD_A) || pressed(XINPUT_GAMEPAD_B) || pressed(XINPUT_GAMEPAD_X) ||
+            pressed(XINPUT_GAMEPAD_Y) || pressed(XINPUT_GAMEPAD_LEFT_SHOULDER) || pressed(XINPUT_GAMEPAD_RIGHT_SHOULDER)) {
+            noteUserInput();
+            musicPad(0, 0, pressed(XINPUT_GAMEPAD_A), pressed(XINPUT_GAMEPAD_B), pressed(XINPUT_GAMEPAD_X),
+                     pressed(XINPUT_GAMEPAD_Y), pressed(XINPUT_GAMEPAD_LEFT_SHOULDER), pressed(XINPUT_GAMEPAD_RIGHT_SHOULDER));
+        }
+        controller_direction_ = dir; controller_buttons_ = buttons; return;
+    }
     if (friendChatOpen()) {
         // A friend's conversation in the drawer: up/down scroll it (up from its top reaches Back),
         // A types (or takes Back), B returns to the list, X the keyboard, Y reconnects, LB/RB a page.

@@ -63,6 +63,26 @@ bool Launcher::settingsExtraToggle(const Row& row) {
         settingsChanged(); audio_.context();
         return true;
     }
+    if (row.id == Id::music_tile) {
+        settings_.music_tile = !settings_.music_tile;
+        settingsChanged(true); audio_.context();
+        return true;
+    }
+    if (row.id == Id::music_bar) {
+        settings_.music_bar = !settings_.music_bar;
+        if (settings_.music_bar) settings_.quick_bar_mask |= quick_menu::bar_item::music;
+        else settings_.quick_bar_mask &= ~quick_menu::bar_item::music;
+        quick_selected_ = std::clamp(quick_selected_, 0, quick_menu::count(quick_menu::store_slots, false, settings_.screenshots_bar, quickBarMask()) - 1);
+        settingsChanged(); audio_.context();
+        return true;
+    }
+    if (row.id == Id::music_mute_on_game || row.id == Id::music_resume_tv || row.id == Id::music_resume_desktop) {
+        auto& flag = row.id == Id::music_mute_on_game ? settings_.music_mute_on_game :
+                     row.id == Id::music_resume_tv ? settings_.music_resume_tv : settings_.music_resume_desktop;
+        flag = !flag;
+        settingsChanged(); audio_.context();
+        return true;
+    }
     if (row.id == Id::quick_bar_store || row.id == Id::quick_bar_downloads || row.id == Id::quick_bar_controllers ||
         row.id == Id::quick_bar_audio || row.id == Id::quick_bar_widgets) {
         const uint32_t bit = row.id == Id::quick_bar_store ? quick_menu::bar_item::store :

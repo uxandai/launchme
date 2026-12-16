@@ -326,6 +326,7 @@ bool Renderer::createTargetResources() {
     for (auto& image : tarot_images_) createBitmap(image);
     for (auto& image : profile_images_) createBitmap(image);
     for (auto& image : storage_covers_) createBitmap(image);
+    for (auto& image : music_covers_) createBitmap(image);
     for (auto& image : desktop_recent_) createBitmap(image);
     createBitmap(case_back_);
     createBitmap(case_side_);
@@ -411,6 +412,7 @@ void Renderer::discardTarget() {
     for (auto& image : tarot_images_) { image.bitmap.Reset(); image.brush.Reset(); }
     for (auto& image : profile_images_) { image.bitmap.Reset(); image.brush.Reset(); }
     for (auto& image : storage_covers_) { image.bitmap.Reset(); image.brush.Reset(); }
+    for (auto& image : music_covers_) { image.bitmap.Reset(); image.brush.Reset(); }
     for (auto& image : desktop_recent_) { image.bitmap.Reset(); image.brush.Reset(); }
     for (auto& [id, sprite] : companion_sprites_) { (void)id; sprite.cover.bitmap.Reset(); sprite.cover.brush.Reset(); sprite.cover.decoding.reset(); }
     for (auto& [id, icon] : widget_icons_) { (void)id; icon.bitmap.Reset(); icon.brush.Reset(); }
@@ -579,7 +581,7 @@ void Renderer::uploadDecoded() {
             ready.emplace_back(cover.decoding->priority.load(std::memory_order_relaxed), &cover);
         uploadSteelbook(cover);
     };
-    for (auto* list : {&covers_, &logos_, &heroes_, &posters_, &discs_, &artwork_thumbnails_, &plugin_thumbnails_, &glance_thumbnails_, &screenshot_thumbs_, &screenshot_group_covers_, &tarot_images_, &profile_images_, &storage_covers_,
+    for (auto* list : {&covers_, &logos_, &heroes_, &posters_, &discs_, &artwork_thumbnails_, &plugin_thumbnails_, &glance_thumbnails_, &screenshot_thumbs_, &screenshot_group_covers_, &tarot_images_, &profile_images_, &storage_covers_, &music_covers_,
                        &desktop_recent_})
         for (auto& cover : *list) collect(cover);
     collect(screenshot_full_);

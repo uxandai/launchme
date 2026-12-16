@@ -136,6 +136,12 @@ void Launcher::rebuildMetro(bool preserve_background) {
             tile.name = tr(L"Zrzuty ekranu");
             middle.emplace_back(std::move(tile), Role::screenshots);
         }
+        if (settings_.music_tile) {
+            Game tile;
+            tile.kind = GameKind::music;
+            tile.name = tr(L"Muzyka");
+            middle.emplace_back(std::move(tile), Role::music);
+        }
         for (const auto& [id, role] : {std::pair{"pc-platforms", Role::pc_platforms}, std::pair{"emulation", Role::emulation}})
             if (const auto category = shortcut(id); category && middle.size() < 2) {
                 Game tile;

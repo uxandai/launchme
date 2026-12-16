@@ -18,6 +18,10 @@ bool Audio::createEngine() {
 void Audio::releaseEngine() {
     speech_voice_.reset();
     speech_.clear(); speech_format_.clear(); speech_frames_ = 0; speech_ducked_ = false;
+    soundtrack_voice_.reset();
+    soundtrack_chunks_.clear(); soundtrack_format_.clear(); soundtrack_frames_ = 0;
+    soundtrack_running_ = false; soundtrack_clearing_ = false; soundtrack_last_pushed_ = false;
+    soundtrack_volume_ = 0; soundtrack_target_ = 0;
     game_music_voice_.reset(); game_music_running_ = false; game_music_volume_ = 0;
     music_voice_.reset(); music_running_ = false; music_volume_ = 0;
     playing_.clear();
@@ -162,6 +166,7 @@ void Audio::suppressMusic(bool suppressed) {
     retargetMusic();
 }
 void Audio::retargetMusic() {
+    retargetSoundtrack();
     if (music_paused_) return; // Games keep it off; resumeMusic applies the rest.
     retargetGameMusic();
     music_target_ = musicTarget();
@@ -225,6 +230,118 @@ void Audio::retargetGameMusic() {
     game_music_target_ = gameMusicTarget();
     if (!musicBlocked() && !themeBlocksGame() && game_music_target_ > 0 && game_music_voice_ && !game_music_running_ && game_music_voice_->start())
         game_music_running_ = true;
+}
+
+bool Audio::beginSoundtrack(const std::vector<uint8_t>& format, double start_seconds) {
+    soundtrack_voice_.reset();
+    soundtrack_chunks_.clear();
+    soundtrack_format_.clear();
+    soundtrack_frames_ = 0;
+    soundtrack_start_seconds_ = std::max(0.0, start_seconds);
+    soundtrack_running_ = false;
+    soundtrack_clearing_ = false;
+    soundtrack_last_pushed_ = false;
+    soundtrack_volume_ = 0.0f;
+    soundtrack_target_ = 0.0f;
+    if (!engine_ || format.size() < sizeof(WAVEFORMATEX)) return false;
+    const auto* wave = reinterpret_cast<const WAVEFORMATEX*>(format.data());
+    if (!wave->nBlockAlign || !wave->nSamplesPerSec || !wave->nChannels) return false;
+    soundtrack_voice_ = engine_->voice(*wave);
+    if (!soundtrack_voice_) return false;
+    soundtrack_format_ = format;
+    soundtrack_voice_->setVolume(0.0f);
+    retargetMusic();
+    return true;
+}
+
+bool Audio::pushSoundtrackChunk(std::vector<uint8_t> pcm, double start_seconds, bool last) {
+    if (!soundtrack_voice_ || soundtrack_clearing_ || soundtrack_format_.size() < sizeof(WAVEFORMATEX)) return false;
+    const auto* wave = reinterpret_cast<const WAVEFORMATEX*>(soundtrack_format_.data());
+    if (!wave->nBlockAlign) return false;
+    const size_t aligned = pcm.size() - (pcm.size() % wave->nBlockAlign);
+    pcm.resize(aligned);
+    if (pcm.empty()) {
+        if (last) soundtrack_last_pushed_ = true;
+        return true;
+    }
+    const uint64_t frames = pcm.size() / wave->nBlockAlign;
+    soundtrack_chunks_.push_back({std::move(pcm), soundtrack_frames_, start_seconds});
+    const auto& stored = soundtrack_chunks_.back().samples;
+    if (!soundtrack_voice_->submit(stored.data(), stored.size(), false, last)) {
+        soundtrack_chunks_.pop_back();
+        return false;
+    }
+    soundtrack_frames_ += frames;
+    if (last) soundtrack_last_pushed_ = true;
+    retargetSoundtrack();
+    return true;
+}
+
+void Audio::stopSoundtrack(bool immediate) {
+    if (immediate || !soundtrack_voice_ || soundtrack_volume_ <= 0.0005f) {
+        soundtrack_voice_.reset();
+        soundtrack_chunks_.clear();
+        soundtrack_format_.clear();
+        soundtrack_frames_ = 0;
+        soundtrack_running_ = false;
+        soundtrack_clearing_ = false;
+        soundtrack_last_pushed_ = false;
+        soundtrack_volume_ = 0.0f;
+        soundtrack_target_ = 0.0f;
+        retargetMusic();
+        return;
+    }
+    soundtrack_clearing_ = true;
+    soundtrack_target_ = 0.0f;
+}
+
+void Audio::setSoundtrackUserPaused(bool paused) {
+    if (soundtrack_user_paused_ == paused) return;
+    soundtrack_user_paused_ = paused;
+    retargetSoundtrack();
+}
+
+void Audio::setSoundtrackSystemPaused(bool paused) {
+    if (soundtrack_system_paused_ == paused) return;
+    soundtrack_system_paused_ = paused;
+    retargetSoundtrack();
+}
+
+void Audio::setSoundtrackLevel(float volume) {
+    preferred_soundtrack_volume_ = std::clamp(volume, 0.0f, 1.0f);
+    retargetSoundtrack();
+}
+
+void Audio::retargetSoundtrack() {
+    soundtrack_target_ = soundtrackTarget();
+    if (!musicBlocked() && soundtrack_target_ > 0.0f && soundtrack_voice_ && !soundtrack_running_ && soundtrack_voice_->start())
+        soundtrack_running_ = true;
+}
+
+uint32_t Audio::soundtrackQueuedChunks() const {
+    return soundtrack_voice_ ? soundtrack_voice_->queued() : 0;
+}
+
+double Audio::soundtrackPosition() const {
+    if (!soundtrack_voice_ || soundtrack_format_.size() < sizeof(WAVEFORMATEX)) return soundtrack_start_seconds_;
+    const auto* wave = reinterpret_cast<const WAVEFORMATEX*>(soundtrack_format_.data());
+    if (!wave->nSamplesPerSec || !wave->nBlockAlign) return soundtrack_start_seconds_;
+    if (soundtrack_chunks_.empty()) return soundtrack_start_seconds_;
+    const uint64_t played = soundtrack_voice_->played();
+    for (const auto& chunk : soundtrack_chunks_) {
+        const uint64_t frames = chunk.samples.size() / wave->nBlockAlign;
+        if (played >= chunk.first_frame && played < chunk.first_frame + frames)
+            return chunk.start_seconds + static_cast<double>(played - chunk.first_frame) / static_cast<double>(wave->nSamplesPerSec);
+    }
+    const auto& back = soundtrack_chunks_.back();
+    const uint64_t frames = back.samples.size() / wave->nBlockAlign;
+    if (played >= back.first_frame + frames)
+        return back.start_seconds + static_cast<double>(frames) / static_cast<double>(wave->nSamplesPerSec);
+    return soundtrack_chunks_.front().start_seconds;
+}
+
+bool Audio::soundtrackFinished() const {
+    return soundtrack_voice_ && !soundtrack_clearing_ && soundtrack_last_pushed_ && soundtrack_voice_->queued() == 0;
 }
 
 void Audio::speak(AudioClip clip, int speaker) {
@@ -392,7 +509,53 @@ void Audio::update(float seconds) {
             }
         }
     }
+    if (soundtrack_voice_) {
+        const uint32_t queued = soundtrack_voice_->queued();
+        while (soundtrack_chunks_.size() > static_cast<size_t>(queued) + 1) soundtrack_chunks_.pop_front();
+        const float effective_target = soundtrack_target_;
+        if (!soundtrack_running_ && effective_target > 0.0f && soundtrack_voice_->start()) soundtrack_running_ = true;
+        if (soundtrack_clearing_) {
+            soundtrack_volume_ = std::max(0.0f, soundtrack_volume_ - seconds * std::max(0.18f, preferred_soundtrack_volume_) * 5.0f);
+            if (soundtrack_volume_ < 0.0005f) stopSoundtrack(true);
+        } else if (effective_target == 0.0f) {
+            soundtrack_volume_ = std::max(0.0f, soundtrack_volume_ - seconds * std::max(0.18f, preferred_soundtrack_volume_) * 6.0f);
+        } else {
+            soundtrack_volume_ += (effective_target - soundtrack_volume_) * std::min(1.0f, seconds * 5.0f);
+        }
+        if (soundtrack_voice_) {
+            if (effective_target == 0.0f && soundtrack_volume_ < 0.0005f) soundtrack_volume_ = 0.0f;
+            soundtrack_voice_->setVolume(soundtrack_volume_);
+            if (soundtrack_running_ && effective_target == 0.0f && soundtrack_volume_ == 0.0f) {
+                soundtrack_voice_->stop();
+                soundtrack_running_ = false;
+            }
+        }
+    }
 }
+
+namespace {
+void computeSpectrum20(const float window[512], float rate, float gain, std::array<float, 20>& bands) {
+    constexpr size_t N = 512;
+    constexpr float two_pi = 6.28318530718f;
+    const float min_f = 65.0f, max_f = std::min(9000.0f, rate * 0.42f);
+    const float ratio = std::pow(max_f / min_f, 1.0f / static_cast<float>(bands.size() - 1));
+    for (size_t b = 0; b < bands.size(); ++b) {
+        const float freq = min_f * std::pow(ratio, static_cast<float>(b));
+        const float omega = two_pi * freq / rate;
+        const float coeff = 2.0f * std::cos(omega);
+        float s1 = 0.0f, s2 = 0.0f;
+        for (size_t i = 0; i < N; ++i) {
+            const float s0 = window[i] + coeff * s1 - s2;
+            s2 = s1;
+            s1 = s0;
+        }
+        const float power = std::max(0.0f, s1 * s1 + s2 * s2 - coeff * s1 * s2);
+        const float mag = std::sqrt(power) / (static_cast<float>(N) * 0.25f);
+        const float tilt = 0.85f + 0.075f * static_cast<float>(b);
+        bands[b] = std::clamp(std::sqrt(mag * tilt * 2.2f) * gain, 0.0f, 1.0f);
+    }
+}
+} // namespace
 
 bool Audio::gameMusicSpectrum(std::array<float, 20>& bands) const {
     bands.fill(0.0f);
@@ -419,25 +582,64 @@ bool Audio::gameMusicSpectrum(std::array<float, 20>& bands) const {
         window[i] = sample * hann;
     }
 
-    const float rate = static_cast<float>(format->nSamplesPerSec);
-    const float min_f = 65.0f, max_f = std::min(9000.0f, rate * 0.42f);
-    const float ratio = std::pow(max_f / min_f, 1.0f / static_cast<float>(bands.size() - 1));
     const float gain = std::clamp(game_music_volume_ / std::max(0.05f, preferred_game_music_volume_), 0.0f, 1.0f);
-
-    for (size_t b = 0; b < bands.size(); ++b) {
-        const float freq = min_f * std::pow(ratio, static_cast<float>(b));
-        const float omega = two_pi * freq / rate;
-        const float coeff = 2.0f * std::cos(omega);
-        float s1 = 0.0f, s2 = 0.0f;
-        for (size_t i = 0; i < N; ++i) {
-            const float s0 = window[i] + coeff * s1 - s2;
-            s2 = s1;
-            s1 = s0;
-        }
-        const float power = std::max(0.0f, s1 * s1 + s2 * s2 - coeff * s1 * s2);
-        const float mag = std::sqrt(power) / (static_cast<float>(N) * 0.25f);
-        const float tilt = 0.85f + 0.075f * static_cast<float>(b);
-        bands[b] = std::clamp(std::sqrt(mag * tilt * 2.2f) * gain, 0.0f, 1.0f);
-    }
+    computeSpectrum20(window, static_cast<float>(format->nSamplesPerSec), gain, bands);
     return true;
+}
+
+bool Audio::soundtrackSpectrum(std::array<float, 20>& bands) const {
+    bands.fill(0.0f);
+    if (!soundtrack_voice_ || !soundtrack_running_ || soundtrack_volume_ <= 0.004f ||
+        soundtrack_chunks_.empty() || soundtrack_format_.size() < sizeof(WAVEFORMATEX)) return false;
+    const auto* format = reinterpret_cast<const WAVEFORMATEX*>(soundtrack_format_.data());
+    if (!format->nBlockAlign || !format->nSamplesPerSec || !format->nChannels || format->wBitsPerSample != 16) return false;
+
+    constexpr size_t N = 512;
+    const uint64_t pos = soundtrack_voice_->played();
+    const uint32_t channels = format->nChannels;
+
+    size_t chunk_idx = 0;
+    bool found = false;
+    for (size_t i = 0; i < soundtrack_chunks_.size(); ++i) {
+        const uint64_t frames = soundtrack_chunks_[i].samples.size() / format->nBlockAlign;
+        if (pos >= soundtrack_chunks_[i].first_frame && pos < soundtrack_chunks_[i].first_frame + frames) {
+            chunk_idx = i;
+            found = true;
+            break;
+        }
+    }
+    if (!found) return false;
+
+    float window[N]{};
+    constexpr float two_pi = 6.28318530718f;
+    uint64_t cur_frame = pos;
+    size_t ci = chunk_idx;
+    for (size_t i = 0; i < N; ++i) {
+        while (ci < soundtrack_chunks_.size()) {
+            const auto& c = soundtrack_chunks_[ci];
+            const uint64_t frames = c.samples.size() / format->nBlockAlign;
+            if (cur_frame < c.first_frame + frames) break;
+            ++ci;
+        }
+        if (ci >= soundtrack_chunks_.size()) break;
+        const auto& c = soundtrack_chunks_[ci];
+        if (cur_frame < c.first_frame) break;
+        const uint64_t local = cur_frame - c.first_frame;
+        const auto* pcm = reinterpret_cast<const int16_t*>(c.samples.data());
+        float sample = 0.0f;
+        for (uint32_t ch = 0; ch < channels; ++ch) sample += pcm[local * channels + ch] / 32768.0f;
+        sample /= static_cast<float>(channels);
+        const float hann = 0.5f * (1.0f - std::cos(two_pi * static_cast<float>(i) / static_cast<float>(N - 1)));
+        window[i] = sample * hann;
+        ++cur_frame;
+    }
+
+    const float gain = std::clamp(soundtrack_volume_ / std::max(0.05f, preferred_soundtrack_volume_), 0.0f, 1.0f);
+    computeSpectrum20(window, static_cast<float>(format->nSamplesPerSec), gain, bands);
+    return true;
+}
+
+bool Audio::activeMusicSpectrum(std::array<float, 20>& bands) const {
+    if (soundtrackSpectrum(bands)) return true;
+    return gameMusicSpectrum(bands);
 }

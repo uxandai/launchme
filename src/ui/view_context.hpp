@@ -37,6 +37,7 @@
 #include "onscreen_keyboard.hpp"
 #include "downloads_view.hpp"
 #include "screenshots_view.hpp"
+#include "music_player_view.hpp"
 #include "glance_view.hpp"
 #include "tarot_view.hpp"
 #include "game_case_view.hpp"
@@ -57,7 +58,7 @@
 #include <string>
 #include <vector>
 
-enum class ScreenMode { shelves, library, search, settings, platform_games, store, details, artwork, devices, crop, plugin_page, downloads, glance, companion, screenshots };
+enum class ScreenMode { shelves, library, search, settings, platform_games, store, details, artwork, devices, crop, plugin_page, downloads, glance, companion, screenshots, music };
 inline bool gridScreen(ScreenMode screen) {
     return screen == ScreenMode::library || screen == ScreenMode::search || screen == ScreenMode::store;
 }
@@ -239,6 +240,11 @@ struct ViewContext {
     std::wstring glance_key = L"G";
     const glance_ui::State* glance = nullptr;
     const screenshots_ui::State* screenshots = nullptr;
+    const music_ui::View* music = nullptr;
+    const music_ui::PopupView* music_popup = nullptr;
+    music_ui::DesktopBarView music_bar;
+    bool music_playing = false;      // Soundtrack player is currently playing (bar/sidebar/tile indicator).
+    int media_cover_slot = -1;       // Renderer music_covers_ slot for dashboard Media tile cover art.
     bool screenshots_bar = true;
     uint32_t quick_bar_mask = quick_menu::bar_item::all;
     const TourView* tour = nullptr;

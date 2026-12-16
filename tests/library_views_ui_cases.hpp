@@ -1654,9 +1654,9 @@ int LauncherUiTest::flix(HWND window) {
     }
     app.onLibrary(std::move(library));
     app.showCategory(0);
-    // "Ostatnio grane" (8 games and "Wszystkie gry"), then one row per collection.
-    if (!app.flixActive() || app.flix_rows_.size() != 3 || app.flix_row_ != 0 || app.flix_rows_[0].count != 9 ||
-        app.cards_[8].game.kind != GameKind::all || app.flix_rows_[1].count != 10) return 951;
+    // "Ostatnio grane" (8 games, "Wszystkie gry", and "Muzyka"), then one row per collection.
+    if (!app.flixActive() || app.flix_rows_.size() != 3 || app.flix_row_ != 0 || app.flix_rows_[0].count != 10 ||
+        app.cards_[8].game.kind != GameKind::all || app.cards_[9].game.kind != GameKind::music || app.flix_rows_[1].count != 10) return 951;
     const auto deliver = [&](const Game& game, CoverMessage::Kind kind, std::vector<uint8_t> bytes) {
         auto message = std::make_unique<CoverMessage>();
         message->key = gameKey(game); message->generation = app.jobs_->generation.load(); message->kind = kind; message->bytes = std::move(bytes);
@@ -1811,7 +1811,7 @@ int LauncherUiTest::flix(HWND window) {
         app.rebuildCards();
         const auto row = app.flix_rows_[1];
         const auto tile = app.cards_[row.begin].game; // Copies: the library replaces cards_ and rows.
-        if (app.flix_rows_[0].count != 9 || app.cards_[8].game.kind != GameKind::all || row.count != 11 || app.flix_rows_[2].count != 11 ||
+        if (app.flix_rows_[0].count != 10 || app.cards_[8].game.kind != GameKind::all || row.count != 11 || app.flix_rows_[2].count != 11 ||
             tile.kind != GameKind::category || tile.source_id != app.categories_[row.category].id) return 982;
         const auto chosen = app.flix_backdrops_[tile.source_id];
         const auto& games = app.categories_[row.category].games;

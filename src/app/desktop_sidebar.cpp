@@ -22,6 +22,17 @@ constexpr float profile_compact = 0.86f; // As Renderer::desktopModalViewport: T
 
 void Launcher::desktopPickEntry(const desktop_ui::Entry& entry, bool double_click) {
     switch (entry.kind) {
+    case EntryKind::music:
+        if (screen_ == ScreenMode::music) return;
+        {
+            const bool leaving = profile_.open || desktopSheet();
+            const bool prev = std::exchange(desktop_switching_page_, desktop_switching_page_ || leaving);
+            if (profile_.open) closeProfile();
+            if (desktopSheet()) desktopLeavePage();
+            openMusicPlayer();
+            desktop_switching_page_ = prev;
+        }
+        return;
     case EntryKind::friends: desktopOpenFriends(); return;
     case EntryKind::profile:
         if (profile_.open) return;

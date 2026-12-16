@@ -339,6 +339,12 @@ LRESULT CALLBACK windowProc(HWND hwnd, UINT message, WPARAM wparam, LPARAM lpara
                 app->screenshotsKey(wparam);
                 return 0;
             }
+            if (app->musicPopupOpen() && !app->friendsOpen() && !app->desktopMode()) {
+                if (app->musicPopupKey(static_cast<UINT>(wparam), (lparam & (1LL << 30)) != 0)) return 0;
+            }
+            if (app->musicPlayerOpen() && !app->friendsOpen() && !app->desktopMode()) {
+                if (app->musicKey(static_cast<UINT>(wparam), (lparam & (1LL << 30)) != 0)) return 0;
+            }
             // The desktop library: its keys, shortcuts and search field (false: the shared handling below).
             if (app->desktopKey(wparam, (lparam & (1LL << 30)) != 0)) return 0;
             if (wparam == VK_HOME && app->homeKeyIsGuide()) app->homeDown((lparam & (1LL << 30)) != 0); // Guide: short = menu, hold = power.
@@ -504,6 +510,7 @@ LRESULT CALLBACK windowProc(HWND hwnd, UINT message, WPARAM wparam, LPARAM lpara
                                   (GET_KEYSTATE_WPARAM(wparam) & MK_CONTROL) != 0)) {} // Grid, sidebar, pane, poster size.
             else if (app->companionOpen() && !app->friendsOpen() && modal == Launcher::Modal::none) app->companionWheel(raw);
             else if (app->screenshotsOpen() && !app->friendsOpen() && !app->desktopMode() && modal == Launcher::Modal::none) app->screenshotsWheel(raw > 0 ? -1 : 1);
+            else if (app->musicPlayerOpen() && !app->friendsOpen() && !app->desktopMode() && modal == Launcher::Modal::none) app->musicWheel(static_cast<float>(point.x), static_cast<float>(point.y), raw);
             else if (modal == Launcher::Modal::custom_editor && app->customEditorDropdownOpen()) app->customEditorDropdownWheel(raw > 0 ? -1 : 1);
             else if (modal == Launcher::Modal::tarot) {} // Nothing to scroll.
             else if (modal == Launcher::Modal::notifications) app->notificationsScroll(-static_cast<float>(raw) / WHEEL_DELTA * 84.0f);
@@ -550,7 +557,7 @@ LRESULT CALLBACK windowProc(HWND hwnd, UINT message, WPARAM wparam, LPARAM lpara
     case WM_LBUTTONUP:
     case WM_CAPTURECHANGED:
         // Desktop buttons act on release over the same target; drags drop here.
-        if (app && message == WM_LBUTTONUP) { const auto [x, y] = pointerAt(app, lparam); app->desktopPointerUp(x, y); }
+        if (app && message == WM_LBUTTONUP) { const auto [x, y] = pointerAt(app, lparam); app->musicUp(); app->musicDesktopBarUp(); app->desktopPointerUp(x, y); }
         if (app) app->pointerUp(message == WM_CAPTURECHANGED);
         return 0;
     case WM_SETCURSOR:

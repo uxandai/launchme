@@ -102,14 +102,38 @@ struct Connection {
 bool gameType(std::string_view type) {
     return type == "Game" || type == "game" || type == "Demo" || type == "demo";
 }
+bool musicType(std::string_view type) {
+    return type == "Music" || type == "music";
+}
 }
 
 std::optional<std::vector<uint32_t>> steamAppInfoIds(std::span<const uint8_t> data) {
-    // Valve appcache v27/v28/v29. Each record's size counts bytes after its size
-    // field, including metadata and the KV payload. v29 adds a string-table offset.
+    // Valve appcache v27/v28/v29 (monolithic) and v30 (sharded).
     if (data.size() < 8) return {};
     const auto u32 = [&](size_t at) { uint32_t n; memcpy(&n, data.data() + at, 4); return n; };
     const auto magic = u32(0);
+    if (magic == 0x0756442au) {
+        if (data.size() < 44) return {};
+        const auto count = u32(16);
+        const auto idx_bytes = u32(20);
+        const auto str_bytes = u32(28);
+        const auto data_bytes = u32(32);
+        if (count > 200000 || idx_bytes > data.size() - 44 || str_bytes > data.size() - 44 - idx_bytes ||
+            data_bytes > data.size() - 44 - idx_bytes - str_bytes) return {};
+        std::vector<uint32_t> ids;
+        if (count == 0) return ids;
+        if (idx_bytes % count != 0) return {};
+        const size_t entry_size = idx_bytes / count;
+        if (entry_size < 12) return {};
+        ids.reserve(count);
+        for (uint32_t i = 0; i < count; ++i) {
+            const auto id = u32(44 + static_cast<size_t>(i) * entry_size);
+            if (id && id < 0x80000000u) ids.push_back(id);
+        }
+        std::sort(ids.begin(), ids.end());
+        ids.erase(std::unique(ids.begin(), ids.end()), ids.end());
+        return ids;
+    }
     if (magic != 0x07564427 && magic != 0x07564428 && magic != 0x07564429) return {};
     size_t cursor = 8, end = data.size();
     if (magic == 0x07564429) {
@@ -136,6 +160,33 @@ std::optional<std::vector<uint32_t>> steamAppInfoIds(std::span<const uint8_t> da
     return {}; // Torn/unknown cache must not erase a previous ownership snapshot.
 }
 
+namespace {
+std::optional<std::vector<uint32_t>> readSteamAppInfoIds(const std::filesystem::path& root) {
+    if (auto legacy = steamAppInfoIds(bytes(root / L"appcache" / L"appinfo.vdf", 128 * 1024 * 1024)))
+        return legacy;
+    const auto shard_dir = root / L"appcache" / L"appinfo";
+    std::error_code ec;
+    if (!std::filesystem::is_directory(shard_dir, ec)) return {};
+    std::vector<uint32_t> all;
+    bool parsed_any = false;
+    for (std::filesystem::directory_iterator it(shard_dir, std::filesystem::directory_options::skip_permission_denied, ec), end;
+         !ec && it != end; it.increment(ec)) {
+        if (!it->is_regular_file(ec)) continue;
+        const auto name = it->path().filename().wstring();
+        if (!name.starts_with(L"appinfo_") || !name.ends_with(L".vdf")) continue;
+        if (auto shard = steamAppInfoIds(bytes(it->path(), 64 * 1024 * 1024))) {
+            parsed_any = true;
+            all.insert(all.end(), shard->begin(), shard->end());
+            if (all.size() >= 250000) break;
+        }
+    }
+    if (!parsed_any) return {};
+    std::sort(all.begin(), all.end());
+    all.erase(std::unique(all.begin(), all.end()), all.end());
+    return all;
+}
+}
+
 std::optional<std::vector<Game>> clientSteamOwnedGames(const std::filesystem::path& root, uint64_t account) {
 #if !(defined(_WIN32) && defined(_M_X64)) && !(defined(__linux__) && defined(__x86_64__))
     (void)root; (void)account; return {};
@@ -143,7 +194,7 @@ std::optional<std::vector<Game>> clientSteamOwnedGames(const std::filesystem::pa
     const auto pid = activeValue(L"pid");
     if (!root.is_absolute() || !sameAccount(account, pid) || activeSteamId(root) != account) return {};
     if (!processRunning(pid)) return {};
-    const auto candidates = steamAppInfoIds(bytes(root / L"appcache" / L"appinfo.vdf", 128 * 1024 * 1024));
+    const auto candidates = readSteamAppInfoIds(root);
     if (!candidates) return {};
     Connection connection;
 #ifdef _WIN32
@@ -187,6 +238,75 @@ std::optional<std::vector<Game>> clientSteamOwnedGames(const std::filesystem::pa
     if (!sameAccount(account, pid) || activeSteamId(root) != account) return {};
     return result;
 #endif
+}
+
+std::optional<std::unordered_set<uint32_t>> clientSteamOwnedMusic(const std::filesystem::path& root, uint64_t account) {
+#if !(defined(_WIN32) && defined(_M_X64)) && !(defined(__linux__) && defined(__x86_64__))
+    (void)root; (void)account; return {};
+#else
+    const auto pid = activeValue(L"pid");
+    if (!root.is_absolute() || !sameAccount(account, pid) || activeSteamId(root) != account) return {};
+    if (!processRunning(pid)) return {};
+    const auto candidates = readSteamAppInfoIds(root);
+    if (!candidates) return {};
+    Connection connection;
+#ifdef _WIN32
+    connection.module = LoadLibraryExW((root / L"steamclient64.dll").c_str(), nullptr,
+        LOAD_LIBRARY_SEARCH_DLL_LOAD_DIR | LOAD_LIBRARY_SEARCH_SYSTEM32);
+    if (!connection.module) return {};
+    using Factory = void* (__cdecl*)(const char*, int*);
+    const auto factory = reinterpret_cast<Factory>(GetProcAddress(connection.module, "CreateInterface"));
+#else
+    connection.module = dlopen((root / L"linux64" / L"steamclient.so").c_str(), RTLD_NOW | RTLD_LOCAL);
+    if (!connection.module) return {};
+    using Factory = void* (*)(const char*, int*);
+    const auto factory = reinterpret_cast<Factory>(dlsym(connection.module, "CreateInterface"));
+#endif
+    if (!factory || !(connection.client = factory("SteamClient021", nullptr))) return {};
+    connection.pipe = invoke<int>(connection.client, 0);
+    if (!connection.pipe) return {};
+    connection.user = invoke<int>(connection.client, 2, connection.pipe);
+    if (!connection.user) return {};
+    auto* apps = invoke<void*>(connection.client, 15, connection.user, connection.pipe, "STEAMAPPS_INTERFACE_VERSION008");
+    auto* metadata = invoke<void*>(connection.client, 15, connection.user, connection.pipe, "STEAMAPPS_INTERFACE_VERSION001");
+    if (!apps || !metadata) return {};
+    std::unordered_set<uint32_t> result;
+    for (const auto id : *candidates) {
+        if (id == 480 || !invoke<bool>(apps, 6, id)) continue;
+        char type[64]{};
+        const int type_size = invoke<int>(metadata, 0, id, "common/type", type, static_cast<int>(sizeof(type)));
+        if (type_size <= 0 || type_size >= static_cast<int>(sizeof(type))) continue;
+        if (musicType(type)) result.insert(id);
+    }
+    if (!sameAccount(account, pid) || activeSteamId(root) != account) return {};
+    return result;
+#endif
+}
+
+std::unordered_set<uint32_t> loadCachedSteamOwnedMusic(const std::filesystem::path& cache_dir, uint64_t account) {
+    std::unordered_set<uint32_t> ids;
+    if (account <= steam_id_offset || cache_dir.empty()) return ids;
+    const auto content = bytes(cache_dir / (L"music-" + std::to_wstring(account) + L".txt"), 1024 * 1024);
+    std::istringstream input(std::string(content.begin(), content.end()));
+    std::string line;
+    if (!std::getline(input, line) || line != "steam-owned-music-v1 " + std::to_string(account)) return ids;
+    while (std::getline(input, line)) {
+        uint32_t id = 0;
+        const auto [ptr, ec] = std::from_chars(line.data(), line.data() + line.size(), id);
+        if (ec == std::errc{} && ptr == line.data() + line.size() && id && id < 0x80000000u) ids.insert(id);
+    }
+    return ids;
+}
+
+void saveCachedSteamOwnedMusic(const std::filesystem::path& cache_dir, uint64_t account, const std::unordered_set<uint32_t>& ids) {
+    if (account <= steam_id_offset || cache_dir.empty()) return;
+    std::vector<uint32_t> sorted(ids.begin(), ids.end());
+    std::sort(sorted.begin(), sorted.end());
+    std::string content = "steam-owned-music-v1 " + std::to_string(account) + '\n';
+    for (const uint32_t id : sorted) content += std::to_string(id) + '\n';
+    std::error_code ec;
+    std::filesystem::create_directories(cache_dir, ec);
+    atomic_file::write(cache_dir / (L"music-" + std::to_wstring(account) + L".txt"), content);
 }
 
 void mergeSteamOwnedGames(SteamLibrary& library, const std::vector<Game>& owned) {

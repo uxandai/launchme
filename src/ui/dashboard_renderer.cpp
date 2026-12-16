@@ -386,7 +386,14 @@ void Renderer::drawMediaWave(float x, float center_y, float height, bool playing
 void Renderer::drawMediaTile(const friends_layout::Rect& r, bool wide, bool focused) {
     const auto& media = context_->dashboard.media;
     const float left = r.left + tile_padding, inner = r.right - r.left - 2 * tile_padding;
-    drawMediaWave(left + 46, r.top + tile_padding + 15, 22, media.active && media.playing, focused ? 1.0f : 0.85f);
+    const bool has_cover = media.active && context_->media_cover_slot >= 0;
+    if (has_cover) {
+        const float side = 46.0f;
+        drawMusicCoverRounded(context_->media_cover_slot, D2D1::RectF(left, r.top + tile_padding - 2.0f, left + side, r.top + tile_padding - 2.0f + side), 9.0f);
+        drawMediaWave(left + side + 18.0f, r.top + tile_padding + 19.0f, 18.0f, media.active && media.playing, focused ? 1.0f : 0.85f);
+    } else {
+        drawMediaWave(left + 46, r.top + tile_padding + 15, 22, media.active && media.playing, focused ? 1.0f : 0.85f);
+    }
     if (wide && media.active) {
         for (int i = 0; i < 3; ++i) {
             const auto b = friends_layout::dashboard::Layout::mediaButton({r.left, r.top, r.right, r.bottom}, i);

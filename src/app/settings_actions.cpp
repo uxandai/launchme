@@ -301,8 +301,9 @@ void Launcher::settingsToggle(const Row& row) {
         settings_.panel_borders = !settings_.panel_borders;
         settingsChanged(); audio_.context(); return; // Visual only: no shelf rebuild.
     }
-    else if (row.id == Id::sidebar_store || row.id == Id::sidebar_platforms || row.id == Id::sidebar_studios) {
-        auto& value = row.id == Id::sidebar_store ? settings_.desktop_sidebar_store :
+    else if (row.id == Id::sidebar_music || row.id == Id::sidebar_store || row.id == Id::sidebar_platforms || row.id == Id::sidebar_studios) {
+        auto& value = row.id == Id::sidebar_music ? settings_.desktop_sidebar_music :
+                      row.id == Id::sidebar_store ? settings_.desktop_sidebar_store :
                       row.id == Id::sidebar_platforms ? settings_.desktop_sidebar_platforms : settings_.desktop_sidebar_studios;
         value = !value;
         buildDesktopSidebar();

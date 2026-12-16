@@ -11,7 +11,7 @@
 
 namespace steam_appinfo {
 namespace {
-constexpr uint32_t v27 = 0x07564427, v28 = 0x07564428, v29 = 0x07564429;
+constexpr uint32_t v27 = 0x07564427, v28 = 0x07564428, v29 = 0x07564429, v30 = 0x0756442a;
 
 std::vector<uint8_t> bytes(const std::filesystem::path& path, size_t limit) { return file_io::readBytes(path, limit); }
 std::wstring wide(const binary_kv::Node* node) {
@@ -95,6 +95,10 @@ App decode(uint32_t id, const binary_kv::Node& root) {
     app.controller_support = wide(common->child("controller_support"));
     if (const auto* deck = common->child("steam_deck_compatibility"))
         if (const auto value = integer(deck->child("category")); value >= 0 && value <= 3) app.deck = static_cast<int>(value);
+    if (const auto parent = integer(common->child("parent")); parent > 0 && parent <= UINT32_MAX)
+        app.parent_app_id = static_cast<uint32_t>(parent);
+    if (const auto* config = info->child("config"))
+        app.install_dir = wide(config->child("installdir"));
     return app;
 }
 }
@@ -103,6 +107,52 @@ std::optional<std::vector<App>> parse(std::span<const uint8_t> data, const std::
     if (data.size() < 8) return std::nullopt;
     const auto u32 = [&](size_t at) { uint32_t n; std::memcpy(&n, data.data() + at, 4); return n; };
     const auto magic = u32(0);
+    if (magic == v30) {
+        if (data.size() < 44) return std::nullopt;
+        const auto count = u32(16);
+        const auto idx_bytes = u32(20);
+        const auto str_count = u32(24);
+        const auto str_bytes = u32(28);
+        const auto data_bytes = u32(32);
+        if (count > 1'000'000 || str_count > 1'000'000) return std::nullopt;
+        if (idx_bytes > data.size() - 44) return std::nullopt;
+        if (str_bytes > data.size() - 44 - idx_bytes) return std::nullopt;
+        if (data_bytes > data.size() - 44 - idx_bytes - str_bytes) return std::nullopt;
+        if (count == 0) return std::vector<App>{};
+        if (idx_bytes % count != 0) return std::nullopt;
+        const size_t entry_size = idx_bytes / count;
+        if (entry_size < 12) return std::nullopt;
+        const size_t str_start = 44 + static_cast<size_t>(idx_bytes);
+        const size_t str_end = str_start + static_cast<size_t>(str_bytes);
+        std::vector<std::string> table;
+        table.reserve(str_count);
+        size_t at = str_start;
+        for (uint32_t i = 0; i < str_count; ++i) {
+            if (at >= str_end) return std::nullopt;
+            const auto* start = data.data() + at;
+            const auto* stop = static_cast<const uint8_t*>(std::memchr(start, 0, str_end - at));
+            if (!stop) return std::nullopt;
+            table.emplace_back(reinterpret_cast<const char*>(start), static_cast<size_t>(stop - start));
+            at += static_cast<size_t>(stop - start) + 1;
+        }
+        const size_t data_start = str_end;
+        std::vector<App> apps;
+        for (uint32_t i = 0; i < count; ++i) {
+            const size_t off = 44 + static_cast<size_t>(i) * entry_size;
+            const auto id = u32(off);
+            const auto data_off = u32(off + 4);
+            const auto data_sz = u32(off + 8);
+            if (data_off > data_bytes || data_sz > data_bytes - data_off) return std::nullopt;
+            if (id && wanted && wanted(id) && data_sz > 20) {
+                const auto payload = data.subspan(data_start + data_off + 20, data_sz - 20);
+                if (const auto root = binary_kv::parse(payload, &table)) {
+                    auto app = decode(id, *root);
+                    if (!app.name.empty()) apps.push_back(std::move(app));
+                }
+            }
+        }
+        return apps;
+    }
     if (magic != v27 && magic != v28 && magic != v29) return std::nullopt;
     size_t cursor = 8, end = data.size();
     std::vector<std::string> table;
@@ -151,7 +201,24 @@ std::optional<std::vector<App>> parse(std::span<const uint8_t> data, const std::
 
 std::optional<std::vector<App>> read(const std::filesystem::path& steam_root, const std::function<bool(uint32_t)>& wanted) {
     if (steam_root.empty()) return std::nullopt;
-    return parse(bytes(steam_root / L"appcache" / L"appinfo.vdf", 512ull * 1024 * 1024), wanted);
+    if (auto legacy = parse(bytes(steam_root / L"appcache" / L"appinfo.vdf", 512ull * 1024 * 1024), wanted))
+        return legacy;
+    const auto shard_dir = steam_root / L"appcache" / L"appinfo";
+    std::error_code ec;
+    if (!std::filesystem::is_directory(shard_dir, ec)) return std::nullopt;
+    std::vector<App> combined;
+    bool parsed_any = false;
+    for (std::filesystem::directory_iterator it(shard_dir, std::filesystem::directory_options::skip_permission_denied, ec), end;
+         !ec && it != end; it.increment(ec)) {
+        if (!it->is_regular_file(ec)) continue;
+        const auto name = it->path().filename().wstring();
+        if (!name.starts_with(L"appinfo_") || !name.ends_with(L".vdf")) continue;
+        if (auto shard = parse(bytes(it->path(), 64ull * 1024 * 1024), wanted)) {
+            parsed_any = true;
+            for (auto& app : *shard) combined.push_back(std::move(app));
+        }
+    }
+    return parsed_any ? std::optional(std::move(combined)) : std::nullopt;
 }
 
 const wchar_t* genreName(uint32_t id) {

@@ -65,6 +65,7 @@ void Launcher::settingsAppearanceRows() {
     // The desktop window's sidebar: what it lists besides the library itself.
     const auto sidebarRows = [&] {
         section(tr(L"Panel boczny"));
+        add({Id::sidebar_music, Control::toggle, tr(L"Soundtracki"), tr(L"Pozycja nad Znajomymi: wbudowany odtwarzacz soundtracków z gier (YouTube i Steam OST)."), {}, settings_.desktop_sidebar_music});
         add({Id::sidebar_store, Control::toggle, tr(L"Sklep"), tr(L"Pozycja pod Ustawieniami: wyszukiwanie gier w sklepach."), {}, settings_.desktop_sidebar_store});
         add({Id::sidebar_platforms, Control::toggle, tr(L"Platformy"), tr(L"Biblioteki sklepów i launcherów: Steam, GOG, Epic i inne."), {}, settings_.desktop_sidebar_platforms});
         if (studiosShown())
@@ -389,6 +390,10 @@ void Launcher::settingsAppearanceRows() {
         tr(L"Kafel galerii zrzutów ekranu w pierwszym rzędzie trybu TV."), {}, settings_.screenshots_tile});
     add({Id::screenshots_bar, Control::toggle, tr(L"Zrzuty ekranu na dolnym pasku"),
         tr(L"Ikona galerii zrzutów na dolnym pasku trybu TV (obok kontrolerów i dźwięku)."), {}, settings_.screenshots_bar});
+    add({Id::music_tile, Control::toggle, tr(L"Kafel „Muzyka”"),
+        tr(L"Kafel odtwarzacza soundtracków w pierwszym rzędzie trybu TV (niezależny od muzyki z gier w tle)."), {}, settings_.music_tile});
+    add({Id::music_bar, Control::toggle, tr(L"Muzyka na dolnym pasku"),
+        tr(L"Mini odtwarzacz soundtracków na dolnym pasku trybu TV (obok dźwięku i kontrolerów)."), {}, settings_.music_bar});
     section(tr(L"Wygląd"));
     if (!desktop_mode_) add({Id::wallpaper_pick, Control::action, tr(L"Tapeta"), wallpaperDescription(), wallpaperLabel()});
     accentRow(Id::ui_accent, tr(L"Kolor akcentu interfejsu"), tr(L"Przełączniki, suwaki, zaznaczenia i powiadomienia."),

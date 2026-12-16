@@ -25,6 +25,8 @@ struct App {
     std::vector<std::wstring> developers, publishers, franchises;
     std::wstring controller_support;       // "full", "partial" or empty.
     int deck = 0;                          // Steam Deck: 0 unknown, 1 unsupported, 2 playable, 3 verified.
+    uint32_t parent_app_id = 0;            // Soundtrack / DLC base game app ID (common/parent), 0 if none.
+    std::wstring install_dir;              // config/installdir (used for Steam soundtracks on disk).
 };
 // `wanted(app_id)` selects the records to decode (the file lists every app the client knows).
 // nullopt: not an appinfo cache or a torn/unknown layout.

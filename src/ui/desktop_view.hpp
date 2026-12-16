@@ -33,7 +33,8 @@ inline constexpr wchar_t library = 0xE8F1, history = 0xE81C, star = 0xE734, star
     stop = 0xE71A, copy = 0xE8C8, filter = 0xE71C, cloud = 0xE753, lock = 0xE72E, unlock = 0xE785, exclude = 0xE733, back = 0xE72B,
     bell = 0xEA8F, // Centrum powiadomień.
     swap = 0xE8AB, // Zmień wersję: another copy of the game.
-    link = 0xE71B; // Połącz z inną grą….
+    link = 0xE71B, // Połącz z inną grą….
+    music = 0xE8D6; // Soundtracki.
 }
 
 // ---- Sidebar ----------------------------------------------------------------------------------
@@ -51,9 +52,9 @@ inline bool settingsGroup(Group group) { return group == Group::platforms || gro
 // friends, profile: Znajomi (the drawer's list) and Profil (a page in the library's place); game: a
 // recent game's shortcut. These three are not sections: a click acts, the grid stays as it is.
 // friends … store: Biblioteka's entries that act (a drawer, a page in the library's place) instead of listing games.
-enum class EntryKind { all, favorites, hidden, friends, profile, downloads, screenshots, settings, store, glance, source, console, collection, studio, game };
+enum class EntryKind { all, favorites, hidden, music, friends, profile, downloads, screenshots, settings, store, glance, source, console, collection, studio, game };
 inline bool actionEntry(EntryKind kind) {
-    return kind == EntryKind::friends || kind == EntryKind::profile || kind == EntryKind::downloads || kind == EntryKind::screenshots || kind == EntryKind::settings ||
+    return kind == EntryKind::music || kind == EntryKind::friends || kind == EntryKind::profile || kind == EntryKind::downloads || kind == EntryKind::screenshots || kind == EntryKind::settings ||
            kind == EntryKind::store || kind == EntryKind::glance || kind == EntryKind::game;
 }
 struct Entry {

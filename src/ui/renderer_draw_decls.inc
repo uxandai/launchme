@@ -251,6 +251,7 @@ private:
     void drawThemeOverlayPreview(); // Dostosuj wygląd → Nakładka: the overlay over the preview's home.
     void drawGameSwitcher(); // Guide's Przełącz grę: the list rising from its button (quick_menu_renderer.cpp).
     void drawDevicePopup(); // Kontrolery / Dźwięk as the compact menu over the bar (device_popup_renderer.cpp).
+    void drawMusicPopup();  // Compact mini-player popup anchored over Tryb TV's bottom bar Muzyka button.
     void drawQuickGlyph(quick_menu::Action action, float x, float cy, D2D1_COLOR_F ink, int index, bool home);
     void drawFlixRail();  // Flix (AppSettings::flix_rail): the icons at the left edge (src/ui/flix_rail_renderer.cpp).
     void drawEmptyLibrary(); // The TV home without games: why, and its three buttons (empty_library.hpp).
@@ -270,6 +271,10 @@ private:
     void drawDownloadProgressBar(float left, float right, float cy, float height, std::optional<float> fraction, bool moving, int row_index, float alpha = 1.0f);
     void drawGlance();
     void drawScreenshots();
+    void drawMusicPlayer();
+    void drawDesktopMusicPlayer();
+    void drawDesktopMusicBar();
+    void drawMusicCoverRounded(int slot, D2D1_RECT_F rect, float radius, float alpha = 1.0f);
     void drawScreenshotGlyph(float x, float y, float size, D2D1_COLOR_F ink);
     void drawGlanceTimelineCard(size_t index, settings_ui::Rect rect, float alpha, float weight);
     // Glance's free-standing home tile, or its Flix pill (home_widgets.hpp).

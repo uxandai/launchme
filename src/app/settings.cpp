@@ -202,6 +202,7 @@ void Launcher::settingsChanged(bool shelves) {
     audio_.setMusicLevel(settings_.music_volume);
     audio_.suppressMusic(settings_.game_music);
     audio_.setGameMusicLevel(settings_.game_music_volume);
+    audio_.setSoundtrackLevel(settings_.music_player_volume);
     applyUiSounds();
     if (shelves) buildShelves(); else buildSettingsRows();
 }
@@ -280,6 +281,11 @@ void Launcher::settingsSetLevel(float level) {
     case Id::game_music_volume:
         settings_.game_music_volume = std::round(level * 20) / 20.0f;
         audio_.setGameMusicLevel(settings_.game_music_volume);
+        settingsChanged();
+        return;
+    case Id::music_player_volume:
+        settings_.music_player_volume = std::round(level * 20) / 20.0f;
+        audio_.setSoundtrackLevel(settings_.music_player_volume);
         settingsChanged();
         return;
     default: return;
@@ -365,7 +371,7 @@ void Launcher::settingsAdjust(int amount) {
         const int steps = sizeSteps(row.id);
         const float range = steps ? steps - 1.0f : row.id == Id::music ? 40.0f : row.id == Id::opacity ? 98.0f : row.id == Id::ui_volume ? 20.0f :
                             row.id == Id::system_volume ? 50.0f :
-                            row.id == Id::glow_level || row.id == Id::background_grid || row.id == Id::glass || row.id == Id::psfive_dim || row.id == Id::glassy_dim || row.id == Id::trailer_volume || row.id == Id::game_music_volume ? 20.0f : 69.0f;
+                            row.id == Id::glow_level || row.id == Id::background_grid || row.id == Id::glass || row.id == Id::psfive_dim || row.id == Id::glassy_dim || row.id == Id::trailer_volume || row.id == Id::game_music_volume || row.id == Id::music_player_volume ? 20.0f : 69.0f;
         settingsSetLevel(row.level + amount / range);
     } else if (amount < 0) settings_state_.options = false;
     else if (!settings_rows_.empty() && (settings_rows_[settings_state_.row()].control == Control::platform ||

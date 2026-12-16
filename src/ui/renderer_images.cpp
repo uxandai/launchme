@@ -353,6 +353,40 @@ void Renderer::setStorageCover(size_t index, ImageBytes pixels) {
     if (cover.pixels) createBitmap(cover);
 }
 
+void Renderer::setMusicCover(size_t index, ImageBytes pixels, CropFocus focus) {
+    if (index >= music_covers_.size()) music_covers_.resize(index + 1);
+    auto& cover = music_covers_[index];
+    pixels = shared(std::move(pixels));
+    if (cover.same(pixels)) { rebindPicture(cover, pixels); cover.focus = focus; createBitmap(cover); return; }
+    cover = {};
+    bindPicture(cover, std::move(pixels));
+    cover.focus = focus;
+    cover.short_edge = 512;
+    if (cover.loaded()) createBitmap(cover);
+}
+
+void Renderer::drawMusicCoverRounded(int slot, D2D1_RECT_F r, float radius, float alpha) {
+    const auto rr = D2D1::RoundedRect(r, radius, radius);
+    brush(D2D1::ColorF(1, 1, 1, 0.06f * alpha));
+    target_->FillRoundedRectangle(rr, solid_.Get());
+    if (slot >= 0 && static_cast<size_t>(slot) < music_covers_.size()) {
+        auto& cover = music_covers_[static_cast<size_t>(slot)];
+        if (!cover.bitmap && cover.loaded()) createBitmap(cover);
+        if (cover.bitmap && cover.brush) {
+            fillImage(cover, r, radius, alpha * reveal(cover));
+            brush(D2D1::ColorF(1, 1, 1, 0.12f * alpha));
+            target_->DrawRoundedRectangle(rr, solid_.Get(), 1.0f);
+            return;
+        }
+    }
+    // Tasteful fallback music note icon when no cover is loaded yet.
+    const float cx = (r.left + r.right) * 0.5f, cy = (r.top + r.bottom) * 0.5f;
+    const float side = std::min(r.right - r.left, r.bottom - r.top);
+    desktopGlyph(0xE8D6, cx, cy, std::clamp(side * 0.36f, 14.0f, 44.0f), D2D1::ColorF(0.92f, 0.94f, 0.97f, 0.45f * alpha));
+    brush(D2D1::ColorF(1, 1, 1, 0.10f * alpha));
+    target_->DrawRoundedRectangle(rr, solid_.Get(), 1.0f);
+}
+
 void Renderer::drawStorageCover(int slot, D2D1_RECT_F r, float radius) {
     const auto rr = D2D1::RoundedRect(r, radius, radius);
     brush(D2D1::ColorF(1, 1, 1, 0.06f));
@@ -429,7 +463,7 @@ Renderer::TextureStats Renderer::textureStats() const {
             ++stats.bitmaps; stats.bytes += static_cast<size_t>(relief.width) * relief.height * 4;
         }
     };
-    for (const auto* list : {&covers_, &logos_, &heroes_, &posters_, &discs_, &plugin_thumbnails_, &glance_thumbnails_, &screenshot_thumbs_, &screenshot_group_covers_, &tarot_images_, &profile_images_, &storage_covers_,
+    for (const auto* list : {&covers_, &logos_, &heroes_, &posters_, &discs_, &plugin_thumbnails_, &glance_thumbnails_, &screenshot_thumbs_, &screenshot_group_covers_, &tarot_images_, &profile_images_, &storage_covers_, &music_covers_,
                              &psfive_shots_, &psfive_similar_, &desktop_recent_, &find_thumbs_, &band_covers_, &switcher_covers_})
         for (const auto& cover : *list) count(cover);
     count(wallpaper_);

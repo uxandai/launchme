@@ -187,6 +187,19 @@ void Renderer::drawXmbTileIcon(const GameCard& card, size_t index, float x, floa
         drawScreenshotGlyph(cx, cy, size * 0.42f, ink);
         return;
     }
+    if (card.game.kind == GameKind::music) {
+        if (const auto shape = tileShape(D2D1::RectF(x, y, x + size, y + size), tile_shape_)) {
+            brush(context_->music_playing ? uiAccent(0.14f * transparency) : gray(1, 0.06f * transparency));
+            target_->FillGeometry(shape.Get(), solid_.Get());
+        }
+        if (context_->music_playing && context_->media_cover_slot >= 0) {
+            drawMusicCoverRounded(context_->media_cover_slot, D2D1::RectF(x, y, x + size, y + size), 18.0f, 0.82f * transparency);
+            brush(D2D1::ColorF(0.03f, 0.04f, 0.06f, 0.36f * transparency));
+            target_->FillRoundedRectangle(D2D1::RoundedRect(D2D1::RectF(x, y, x + size, y + size), 18.0f, 18.0f), solid_.Get());
+        }
+        desktopGlyph(0xE8D6, cx, cy, size * 0.36f, context_->music_playing ? uiAccent(transparency) : ink);
+        return;
+    }
     if (card.game.kind == GameKind::add) {
         // Dodaj grę: a plus in a ring.
         if (const auto shape = tileShape(D2D1::RectF(x, y, x + size, y + size), tile_shape_)) {

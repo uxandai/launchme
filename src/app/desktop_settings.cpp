@@ -31,7 +31,7 @@ bool Launcher::desktopStorePage() const {
 
 bool Launcher::desktopSheet() const {
     return desktopStorePage() || desktop_mode_ && (screen_ == ScreenMode::settings || screen_ == ScreenMode::details || screen_ == ScreenMode::artwork ||
-                             screen_ == ScreenMode::downloads || screen_ == ScreenMode::glance || screen_ == ScreenMode::screenshots || screen_ == ScreenMode::store);
+                             screen_ == ScreenMode::downloads || screen_ == ScreenMode::glance || screen_ == ScreenMode::screenshots || screen_ == ScreenMode::music || screen_ == ScreenMode::store);
 }
 
 // ---- Tryb TV's screens inside a desktop sheet: Urządzenia, kadrowanie, plugin pages ----------------
@@ -451,6 +451,7 @@ void Launcher::desktopSettingsClick(float mouse_x, float mouse_y, bool double_cl
     desktop_sheet_keyboard_ = false;
     if (screen_ == ScreenMode::settings && homeRowMoving()) { stopHomeRowMove(); return; } // A click puts the lifted row down.
     if (screen_ != ScreenMode::settings) {
+        if (screen_ == ScreenMode::music && musicClick(mouse_x, mouse_y, double_click)) return;
         const auto hit = desktopHotspotHit(x, y);
         // A click beside the artwork's "Z dysku" panel closes it.
         if (screen_ == ScreenMode::artwork && artwork_state_.local_open && hit.kind != K::dialog && hit.kind != K::dropdown_item &&
@@ -621,6 +622,7 @@ void Launcher::desktopSettingsActivate(const SheetHit& hit) {
 void Launcher::desktopSettingsMove(float mouse_x, float mouse_y) {
     const float scale = desktopScale(), x = mouse_x / scale, y = mouse_y / scale;
     if (screen_ != ScreenMode::settings) {
+        if (screen_ == ScreenMode::music) musicMove(mouse_x, mouse_y);
         const auto hit = desktopHotspotHit(x, y);
         if (!(hit == desktop_sheet_hover_)) { desktop_sheet_hover_ = hit; InvalidateRect(hwnd_, nullptr, FALSE); }
         return;
@@ -701,6 +703,10 @@ LPCWSTR Launcher::desktopSheetCursor(float mouse_x, float mouse_y) const {
     if (!desktopSheet() || topModal() != Modal::none || friends_open_) return nullptr;
     const float scale = desktopScale();
     if (screen_ != ScreenMode::settings) {
+        if (screen_ == ScreenMode::music) {
+            if (music_.hover_part == 6) return IDC_IBEAM;
+            if (music_.hover_part >= 1) return IDC_HAND;
+        }
         const auto hit = desktopHotspotHit(mouse_x / scale, mouse_y / scale);
         return hit.kind == K::none || hit.kind == K::dialog ? IDC_ARROW : hit.kind == K::field ? IDC_IBEAM : IDC_HAND;
     }

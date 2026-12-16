@@ -70,7 +70,9 @@ int LauncherUiTest::homeWidgets(HWND window) {
             spots.glance->right != glance_ui::shortcut(view.width).right) return 7301;
     }
 
-    // Metro: Towarzyszka and Glance in the bottom row's middle cells; the PC shortcut gives way.
+    // Metro: Towarzyszka and Glance in the bottom row's middle cells; the PC shortcut gives way
+    // (with optional extra tiles off so those two cells are unshared).
+    app.settings_.music_tile = false;
     layout(AppSettings::HomeLayout::metro);
     const auto metroTile = [&](Role wanted) -> std::optional<size_t> {
         if (app.metro_pages_.empty()) return std::nullopt;
@@ -113,6 +115,7 @@ int LauncherUiTest::homeWidgets(HWND window) {
         if (!metroTile(Role::glance) || !metroTile(Role::pc_platforms) || metroTile(Role::companion) ||
             app.metro_tiles_[*metroTile(Role::glance)].rect.left != first.left) return 7312;
         app.settings_.companion = true;
+        app.settings_.music_tile = true;
     }
 
     // XMB: right after the recent games, before "Wszystkie gry".

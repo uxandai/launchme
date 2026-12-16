@@ -77,6 +77,27 @@ public:
     // Real-time 20-band spectrum (0..1 per band) of the currently playing game soundtrack, sampled
     // around the voice's live playback position. Returns false when no game music is audible.
     bool gameMusicSpectrum(std::array<float, 20>& bands) const;
+    // Dedicated streaming soundtrack player (src/app/music_player.cpp): works in both TV and
+    // Desktop modes, independent of AppSettings::game_music. Higher priority than menu and game
+    // background music (neither plays on top of it), ducked under the companion's voice.
+    bool beginSoundtrack(const std::vector<uint8_t>& format, double start_seconds = 0.0);
+    bool pushSoundtrackChunk(std::vector<uint8_t> pcm, double start_seconds, bool last = false);
+    void stopSoundtrack(bool immediate = false);
+    void setSoundtrackUserPaused(bool paused);
+    void setSoundtrackSystemPaused(bool paused);
+    void setSoundtrackLevel(float volume);
+    bool soundtrackActive() const { return soundtrack_voice_ != nullptr && !soundtrack_clearing_; }
+    bool soundtrackPlaying() const { return soundtrackActive() && !soundtrack_user_paused_ && !soundtrack_system_paused_; }
+    bool soundtrackUserPaused() const { return soundtrack_user_paused_; }
+    bool soundtrackSystemPaused() const { return soundtrack_system_paused_; }
+    bool soundtrackHoldsFloor() const { return soundtrack_voice_ != nullptr && !soundtrack_clearing_; }
+    uint32_t soundtrackQueuedChunks() const;
+    double soundtrackPosition() const;
+    bool soundtrackFinished() const;
+    bool soundtrackSpectrum(std::array<float, 20>& bands) const;
+    // Returns the live spectrum of whichever music source is audible (soundtrack player first,
+    // then focused game's background soundtrack).
+    bool activeMusicSpectrum(std::array<float, 20>& bands) const;
     void muteUiForVideo(bool muted) { ui_video_muted_ = muted; }
     bool uiMutedForVideo() const { return ui_video_muted_; }
     void update(float seconds);
@@ -128,9 +149,10 @@ private:
     bool music_suppressed_ = false;
     bool ui_video_muted_ = false;
     bool desktop_ = false;
-    float musicTarget() const { return music_paused_ || music_ducked_ || desktop_ || music_suppressed_ ? 0.0f : preferred_music_volume_ * (speech_ducked_ ? 0.3f : 1.0f); }
-    bool gameBlocksTheme() const { return game_music_voice_ && (game_music_volume_ > 0.0005f || game_music_target_ > 0.0f); }
-    bool themeBlocksGame() const { return music_voice_ && music_volume_ > 0.0005f; }
+    float musicTarget() const { return music_paused_ || music_ducked_ || desktop_ || music_suppressed_ || soundtrackHoldsFloor() ? 0.0f : preferred_music_volume_ * (speech_ducked_ ? 0.3f : 1.0f); }
+    bool soundtrackBlocksOthers() const { return soundtrack_voice_ && (!soundtrack_clearing_ || soundtrack_volume_ > 0.0005f); }
+    bool gameBlocksTheme() const { return soundtrackBlocksOthers() || (game_music_voice_ && (game_music_volume_ > 0.0005f || game_music_target_ > 0.0f)); }
+    bool themeBlocksGame() const { return soundtrackBlocksOthers() || (music_voice_ && music_volume_ > 0.0005f); }
     void retargetMusic();
     AudioClip game_music_clip_;
     AudioClip pending_game_music_;
@@ -141,8 +163,33 @@ private:
     float game_music_volume_ = 0.0f;
     float game_music_target_ = 0.0f;
     float preferred_game_music_volume_ = 0.25f;
-    float gameMusicTarget() const { return music_paused_ || music_ducked_ || desktop_ || game_music_focus_paused_ || game_music_clearing_ ? 0.0f : preferred_game_music_volume_ * (speech_ducked_ ? 0.3f : 1.0f); }
+    float gameMusicTarget() const { return music_paused_ || music_ducked_ || desktop_ || game_music_focus_paused_ || game_music_clearing_ || soundtrackHoldsFloor() ? 0.0f : preferred_game_music_volume_ * (speech_ducked_ ? 0.3f : 1.0f); }
     void retargetGameMusic();
+    // Streaming soundtrack player voice: chunked 16-bit PCM buffers queued back-to-back.
+    struct SoundtrackChunk {
+        std::vector<uint8_t> samples;
+        uint64_t first_frame = 0;
+        double start_seconds = 0.0;
+    };
+    std::unique_ptr<audio_output::Voice> soundtrack_voice_;
+    std::vector<uint8_t> soundtrack_format_;
+    std::deque<SoundtrackChunk> soundtrack_chunks_;
+    uint64_t soundtrack_frames_ = 0;
+    double soundtrack_start_seconds_ = 0.0;
+    bool soundtrack_running_ = false;
+    bool soundtrack_clearing_ = false;
+    bool soundtrack_user_paused_ = false;
+    bool soundtrack_system_paused_ = false;
+    bool soundtrack_last_pushed_ = false;
+    float soundtrack_volume_ = 0.0f;
+    float soundtrack_target_ = 0.0f;
+    float preferred_soundtrack_volume_ = 0.55f;
+    float soundtrackTarget() const {
+        return soundtrack_user_paused_ || soundtrack_system_paused_ || soundtrack_clearing_
+                   ? 0.0f
+                   : preferred_soundtrack_volume_ * (speech_ducked_ ? 0.3f : 1.0f);
+    }
+    void retargetSoundtrack();
     // Her voice: the clips still queued, each with the index of its first frame in the voice's stream.
     struct Speech { std::vector<uint8_t> samples; uint64_t first = 0; int speaker = -1; };
     std::unique_ptr<audio_output::Voice> speech_voice_;

@@ -275,6 +275,7 @@
     std::vector<bool> tarot_posters_; // Per result: the image is its poster (else a cover standing in).
     std::vector<Cover> profile_images_; // Profil's pictures (Launcher::profile_slots_).
     std::vector<Cover> storage_covers_; // Pamięć masowa: square game covers for largest/library/duplicate rows.
+    std::vector<Cover> music_covers_;   // Soundtrack Player & Media tile square album/game covers.
     std::vector<Cover> desktop_recent_ = std::vector<Cover>(6); // setDesktopRecent's slots.
     Microsoft::WRL::ComPtr<IDWriteTextFormat> profile_name_font_, profile_value_font_, profile_big_font_, profile_title_font_, profile_body_font_, profile_small_font_;
     std::wstring profile_fonts_family_;

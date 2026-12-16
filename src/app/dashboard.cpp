@@ -170,7 +170,7 @@ void Launcher::dashboardPointerDown(float x, float y) {
             dashboard_tile_ = tile; dashboardToggleHidden(); return;
         }
         const auto* item = layout.find(tile);
-        if (!dashboardEditing() && tile == static_cast<int>(board::Tile::media) && item && item->size == widgets::Size::wide && media_.active)
+        if (!dashboardEditing() && tile == static_cast<int>(board::Tile::media) && item && item->size == widgets::Size::wide && (music_.active || media_.active))
             for (int i = 0; i < 3; ++i) if (board::Layout::mediaButton(r, i).contains(x, y)) {
                 dashboard_tile_ = tile;
                 mediaCommand(i == 0 ? media_session::Command::previous : i == 1 ? media_session::Command::play_pause : media_session::Command::next);

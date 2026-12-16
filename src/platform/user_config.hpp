@@ -31,8 +31,8 @@ struct AppSettings {
     bool pad_cursor = true; // Tryb TV: L3 + R3 turns the pad into a mouse (left stick moves, R2 clicks, L2 goes back).
     bool desktop_platform_badges = false;     // The desktop window's posters: the store's or console's mark top right.
     bool desktop_gray_uninstalled = false;    // ...and games not installed in black and white.
-    // The desktop window's sidebar (Interfejs → Panel boczny): Sklep, Platformy, Wydawcy and Developerzy shown.
-    bool desktop_sidebar_store = true, desktop_sidebar_platforms = true, desktop_sidebar_studios = true;
+    // The desktop window's sidebar (Interfejs → Panel boczny): Soundtracki, Sklep, Platformy, Wydawcy and Developerzy shown.
+    bool desktop_sidebar_store = true, desktop_sidebar_platforms = true, desktop_sidebar_studios = true, desktop_sidebar_music = true;
     // Widżety → Discord: the client its tile opens (Vesktop, Legcord…); empty: Discord's own (stable, PTB, Canary).
     std::filesystem::path discord_program;
     // The selected poster: an outline in the cover's colour (Kolor akcentu okładek) and its art's glow behind it.
@@ -605,7 +605,14 @@ struct AppSettings {
     bool screenshots_tile = false;          // Opt-in TV home tile (like add_game_tile); bottom bar is on by default.
     bool screenshots_bar = true;
     // Bitmask of optional items shown on Tryb TV's bottom quick bar (quick_menu::bar_item).
-    uint32_t quick_bar_mask = 0x3Fu;
+    uint32_t quick_bar_mask = 0x7Fu;
+    // Soundtrack player (src/app/music_player.cpp): independent of AppSettings::game_music.
+    bool music_tile = true;                 // TV home tile "Muzyka" (configurable in Dostosuj wygląd).
+    bool music_bar = true;                  // Bottom bar mini-widget "Muzyka" (synced with quick_bar_mask).
+    bool music_mute_on_game = true;         // Pause/mute soundtrack playback while a game is running.
+    bool music_resume_tv = false;           // Resume last played soundtrack when starting in TV mode.
+    bool music_resume_desktop = false;      // Resume last played soundtrack when starting in Desktop mode.
+    float music_player_volume = 0.55f;      // Independent volume of the soundtrack player (0..1).
     bool screenshots_jpeg = false;          // false: lossless PNG, true: JPEG 92%.
     bool screenshots_outside_games = true;  // Allow taking screenshots when no game is running.
     // Built-in capture shortcuts (when custom_* is non-zero, the recorded custom binding wins).

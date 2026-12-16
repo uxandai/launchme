@@ -356,6 +356,14 @@ void Renderer::drawDesktopSidebar(const Layout& layout, const View& view) {
                 textLine(count, r.right - 10 - count_width, cy, count_width + 2, desktop_strong_font_.Get(), uiAccent(text_alpha));
                 target_->SetTransform(base);
             } else if (!count.empty()) textLine(count, r.right - 10 - count_width, cy, count_width + 2, desktop_small_font_.Get(), palette::muted(text_alpha));
+            if (entry.kind == EntryKind::music && context_->music_playing) {
+                for (int b = 0; b < 3; ++b) {
+                    const float h = 4.0f + 5.0f * (0.5f + 0.5f * std::sin(elapsed_ * 7.5f + static_cast<float>(b) * 1.9f));
+                    const float bx = r.right - 22.0f + static_cast<float>(b) * 4.5f;
+                    brush(uiAccent(text_alpha));
+                    target_->FillRoundedRectangle(D2D1::RoundedRect(D2D1::RectF(bx, cy + 5.0f - h, bx + 2.4f, cy + 5.0f), 1.2f, 1.2f), solid_.Get());
+                }
+            }
         }
     }
     if (view.reorder_y >= 0) {

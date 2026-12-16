@@ -1,0 +1,1762 @@
+// Built-in Soundtrack Player (TV & Desktop, Windows & Linux):
+// - Streams YouTube OST playlists, Full OST videos (with clickable chapter tracklists) and single tracks via yt-dlp
+// - Scans installed and owned Steam soundtracks (appinfo.vdf type == "music") with offline playback & steam://install
+// - Dedicated Audio streaming channel (higher priority than TV menu music and background game music)
+// - Independent of AppSettings::game_music; persists last session, favorites and recents in music_player_state.json
+#include "launcher.hpp"
+#include "launcher_internal.hpp"
+#include "../artwork/cover_cache.hpp"
+#include "../artwork/text_crop.hpp"
+#include "../library/steam.hpp"
+#include "../library/steam_appinfo.hpp"
+#include "../library/steam_owned.hpp"
+#include "../library/steam_soundtracks.hpp"
+#include "../platform/audio_stream.hpp"
+#include "../platform/file_io.hpp"
+#include "../platform/helper_process.hpp"
+#include "../platform/launch.hpp"
+#include "../platform/text_encoding.hpp"
+#include "../platform/unicode_text.hpp"
+
+#include <algorithm>
+#include <cmath>
+#include <numeric>
+#include <random>
+#include <thread>
+
+using namespace soundtrack_catalog;
+
+namespace {
+
+constexpr uint32_t stream_target_queued = 20; // Keep ~5.0 s of 0.25 s PCM chunks buffered ahead.
+constexpr uint32_t stream_prebuffer_chunks = 3; // Pre-buffer ~0.75 s before starting voice so first note never stutters.
+
+bool matchesFilter(const std::wstring& haystack, const std::wstring& needle) {
+    if (needle.empty()) return true;
+    const auto h = unicode_text::lower(haystack);
+    const auto n = unicode_text::lower(needle);
+    return h.find(n) != std::wstring::npos;
+}
+
+std::wstring normalizeOstTitle(std::wstring title) {
+    title = unicode_text::lower(title);
+    const wchar_t* suffixes[] = {
+        L" original game soundtrack",
+        L" official soundtrack",
+        L" original soundtrack",
+        L" digital soundtrack",
+        L" digital mini artbook & soundtrack",
+        L" bonus content",
+        L" soundtrack",
+        L" ost",
+    };
+    bool stripped = true;
+    while (stripped) {
+        stripped = false;
+        while (!title.empty() && (title.back() == L' ' || title.back() == L'-' || title.back() == L':' || title.back() == L')'))
+            title.pop_back();
+        for (const auto* s : suffixes) {
+            const std::wstring_view sv(s);
+            if (title.size() > sv.size() && title.ends_with(sv)) {
+                title.resize(title.size() - sv.size());
+                stripped = true;
+                break;
+            }
+        }
+    }
+    while (!title.empty() && std::iswspace(title.front())) title.erase(title.begin());
+    while (!title.empty() && std::iswspace(title.back())) title.pop_back();
+    return title;
+}
+
+} // namespace
+
+void Launcher::initMusicPlayer() {
+    if (!music_.session_loaded) {
+        music_.session = loadSession(userConfigDirectory());
+        music_.session_loaded = true;
+    }
+    audio_.setSoundtrackLevel(settings_.music_player_volume);
+#ifndef LAUNCHME_UI_TEST
+    if (runtime_started_ && !music_.media_publisher) {
+        music_.media_publisher = std::make_unique<media_publisher::Publisher>();
+        music_.media_publisher->start(hwnd_, [alive = alive_, hwnd = hwnd_](media_session::Command cmd) {
+            if (!alive->load()) return;
+            auto msg = std::make_unique<RemoteMessage>();
+            msg->run = [cmd](Launcher& app) { app.musicMediaCommand(cmd); };
+            if (PostMessageW(hwnd, remote_message, 0, reinterpret_cast<LPARAM>(msg.get()))) msg.release();
+        });
+    }
+#endif
+    if (runtime_started_ && !music_.steam_scanning &&
+        (!music_.steam_scanned || music_.steam_scanned_account != account_)) {
+        music_.steam_scanned_account = account_;
+        musicScanSteamSoundtracks();
+    }
+
+    const bool want_resume = desktop_mode_ ? settings_.music_resume_desktop : settings_.music_resume_tv;
+    if (want_resume && !music_.startup_resumed && !music_.active &&
+        !music_.session.current_album.tracks.empty()) {
+        music_.startup_resumed = true;
+        const int idx = std::clamp(music_.session.track_index, 0,
+                                   static_cast<int>(music_.session.current_album.tracks.size()) - 1);
+        musicPlayAlbum(music_.session.current_album, idx, music_.session.shuffle, music_.session.position_sec);
+    }
+}
+
+void Launcher::shutdownMusicPlayer() {
+    music_.stream_generation->fetch_add(1);
+    if (music_.media_publisher) { music_.media_publisher->stop(); music_.media_publisher.reset(); }
+    musicSaveSession(true);
+    audio_.stopSoundtrack(true);
+}
+
+void Launcher::openMusicPlayer() {
+    if (!music_.session_loaded) initMusicPlayer();
+    closeMusicPopup();
+    if (quick_open_) closeQuick();
+    if (desktop_mode_) {
+        desktopLeaveLibrary();
+        if (profile_.open) closeProfile();
+        if (friends_open_) { friends_open_ = false; friends_docked_ = false; }
+        if (screen_ != ScreenMode::music) {
+            screen_ = ScreenMode::music;
+            desktop_sheet_scroll_ = desktop_sheet_scroll_target_ = 0;
+        }
+    } else {
+        rememberPlace();
+        cancelEnterHold();
+        screen_ = ScreenMode::music;
+        beginScreenTransition();
+    }
+    music_.search_focused = false;
+    music_.caret_since = std::chrono::steady_clock::now();
+    if (runtime_started_ && !music_.steam_scanning &&
+        (!music_.steam_scanned || music_.steam_scanned_account != account_)) {
+        music_.steam_scanned_account = account_;
+        musicScanSteamSoundtracks();
+    }
+    musicBuildCatalog();
+    InvalidateRect(hwnd_, nullptr, FALSE);
+}
+
+void Launcher::closeMusicPlayer() {
+    music_.search_focused = false;
+    music_.dragging_seek = music_.dragging_volume = false;
+    if (desktop_mode_) {
+        screen_ = ScreenMode::shelves;
+        InvalidateRect(hwnd_, nullptr, FALSE);
+        return;
+    }
+    screen_ = ScreenMode::shelves;
+    beginScreenTransition();
+    InvalidateRect(hwnd_, nullptr, FALSE);
+}
+
+void Launcher::openMusicPopup() {
+    if (!music_.session_loaded) initMusicPlayer();
+    if (device_popup_ && !device_popup_->overlay) closeDevicePopup();
+    music_.popup_open = true;
+    music_.popup_row = music_.active ? 0 : 2;
+    music_.popup_button = 1;
+    audio_.context();
+    InvalidateRect(hwnd_, nullptr, FALSE);
+}
+
+void Launcher::closeMusicPopup() {
+    if (!music_.popup_open) return;
+    music_.popup_open = false;
+    InvalidateRect(hwnd_, nullptr, FALSE);
+}
+
+void Launcher::musicScanSteamSoundtracks() {
+    if (music_.steam_scanning) return;
+    music_.steam_scanning = true;
+    const uint64_t gen = ++music_.steam_generation;
+    const uint64_t account = account_;
+    const auto cache_dir = userConfigDirectory() / L"steam-owned";
+    std::unordered_set<uint32_t> owned_game_ids;
+    for (const auto& g : public_library_)
+        if (g.source == GameSource::steam && g.app_id) owned_game_ids.insert(g.app_id);
+    for (const auto& g : uninstalled_library_)
+        if (g.source == GameSource::steam && g.app_id) owned_game_ids.insert(g.app_id);
+
+    runOnWorker([owned_game_ids = std::move(owned_game_ids), account, cache_dir]() {
+        const auto root = findSteamRoot();
+        if (root.empty()) return std::vector<Album>{};
+        std::unordered_set<uint32_t> music_ids;
+        // 1. Ask the running Steam client for the active account's subscribed "music" apps (installed + "Do instalacji").
+        if (auto live = clientSteamOwnedMusic(root, account)) {
+            saveCachedSteamOwnedMusic(cache_dir, account, *live);
+            music_ids = std::move(*live);
+        } else {
+            // 2. Steam is closed/offline: reuse the last account snapshot, or fall back to appinfo music apps
+            //    linked to games in the user's Steam library.
+            music_ids = loadCachedSteamOwnedMusic(cache_dir, account);
+            if (music_ids.empty()) {
+                if (const auto info = steam_appinfo::read(root, [](uint32_t) { return true; })) {
+                    for (const auto& info_app : *info) {
+                        if (info_app.type == L"music" &&
+                            (owned_game_ids.contains(info_app.app_id) ||
+                             (info_app.parent_app_id && owned_game_ids.contains(info_app.parent_app_id)))) {
+                            music_ids.insert(info_app.app_id);
+                        }
+                    }
+                }
+            }
+        }
+        return steam_soundtracks::scan(root, music_ids);
+    }, [gen](Launcher& app, std::optional<std::vector<Album>> scanned) {
+        if (app.music_.steam_generation != gen) return;
+        app.music_.steam_scanning = false;
+        app.music_.steam_scanned = true;
+        if (scanned) {
+            app.music_.steam_albums = std::move(*scanned);
+            // Link Steam OST albums to matching library games by parent_steam_appid, or by normalized base title.
+            auto matchIn = [](const std::vector<Game>& list, const Album& album, const std::wstring& norm) -> std::string {
+                if (album.parent_steam_appid) {
+                    for (const auto& g : list)
+                        if (g.source == GameSource::steam && g.app_id == album.parent_steam_appid) return gameKey(g);
+                }
+                if (!norm.empty()) {
+                    for (const auto& g : list) {
+                        if (!g.name.empty() && unicode_text::lower(g.name) == norm) return gameKey(g);
+                    }
+                }
+                return {};
+            };
+            for (auto& album : app.music_.steam_albums) {
+                const auto norm = normalizeOstTitle(album.title);
+                album.game_key = matchIn(app.public_library_, album, norm);
+                if (album.game_key.empty()) album.game_key = matchIn(app.uninstalled_library_, album, norm);
+            }
+        }
+        if (app.musicPlayerOpen()) {
+            app.musicBuildCatalog();
+            InvalidateRect(app.hwnd_, nullptr, FALSE);
+        }
+    });
+}
+
+int Launcher::musicCoverSlotFor(const std::string& key, const std::filesystem::path& cover_file, const std::string& game_key) {
+    if (key.empty()) return -1;
+    if (const auto it = music_.cover_slots.find(key); it != music_.cover_slots.end()) {
+        const int slot = it->second;
+        if (!renderer_.hasMusicCover(static_cast<size_t>(slot)) && !game_key.empty()) {
+            if (const auto* art = art_.find(game_key); art && art->cover)
+                renderer_.setMusicCover(static_cast<size_t>(slot), art->cover, art->focus);
+        }
+        return slot;
+    }
+
+    const int slot = music_.next_cover_slot++;
+    music_.cover_slots.emplace(key, slot);
+
+    // 1. Instant hit from in-memory cover cache when linked to a library game (preserving its CropFocus!).
+    if (!game_key.empty()) {
+        if (const auto* art = art_.find(game_key); art && art->cover) {
+            renderer_.setMusicCover(static_cast<size_t>(slot), art->cover, art->focus);
+            return slot;
+        }
+    }
+
+    // 2. Async load from disk (Launchme cover cache + stored text-aware CropFocus first, then Steam cover file).
+    if (!music_.cover_requested.insert(key).second) return slot;
+    std::optional<Game> matched_game;
+    if (!game_key.empty()) {
+        for (const auto& g : public_library_) {
+            if (gameKey(g) == game_key) { matched_game = g; break; }
+        }
+    }
+    const auto cache_dir = coverCacheDirectory();
+    const bool rom_first = settings_.emulation_rom_art;
+    struct CoverResult {
+        std::vector<uint8_t> bytes;
+        CropFocus focus{};
+    };
+    runOnWorker([cover_file, matched_game = std::move(matched_game), cache_dir, rom_first]() -> CoverResult {
+        CoverResult out;
+        // Prefer the game's cached Launchme cover with its stored OCR/user square crop focus when available.
+        if (matched_game) {
+            if (const auto file = cachedArtworkFile(*matched_game, ArtworkKind::cover, cache_dir, rom_first); !file.empty()) {
+                out.bytes = file_io::readBytes(file, 12 * 1024 * 1024);
+                if (!out.bytes.empty()) {
+                    auto meta = file; meta.replace_extension(L".focus");
+                    if (const auto focus = storedTextCrop(file, meta, matched_game->name)) out.focus = *focus;
+                    else out.focus = {0.5f, 0.36f}; // Portrait box art fallback: keep title/character framed.
+                    return out;
+                }
+            }
+        }
+        if (!cover_file.empty()) {
+            out.bytes = file_io::readBytes(cover_file, 12 * 1024 * 1024);
+            if (!out.bytes.empty()) {
+                // Steam 600x900 vertical library capsules look best framed slightly higher than geometric center.
+                const auto fname = unicode_text::lower(cover_file.filename().wstring());
+                if (fname.find(L"600x900") != std::wstring::npos || fname.find(L"capsule") != std::wstring::npos)
+                    out.focus = {0.5f, 0.36f};
+                return out;
+            }
+        }
+        if (matched_game) {
+            out.bytes = cachedArtwork(*matched_game, ArtworkKind::poster, cache_dir, rom_first);
+            if (!out.bytes.empty()) { out.focus = {0.5f, 0.36f}; return out; }
+        }
+        return out;
+    }, [slot](Launcher& app, std::optional<CoverResult> res) {
+        if (res && !res->bytes.empty()) {
+            app.renderer_.setMusicCover(static_cast<size_t>(slot),
+                                        std::make_shared<std::vector<uint8_t>>(std::move(res->bytes)),
+                                        res->focus);
+            InvalidateRect(app.hwnd_, nullptr, FALSE);
+        }
+    });
+    return slot;
+}
+
+void Launcher::musicBuildCatalog() {
+    music_.catalog_entries.clear();
+    const auto query = trimmedQuery(music_.query);
+
+    if (music_.showing_yt_results) {
+        for (size_t i = 0; i < music_.yt_results.size(); ++i) {
+            const auto& r = music_.yt_results[i];
+            MusicPlayerState::CatalogEntry e;
+            e.id = (r.is_playlist ? "ytpl:" : "ytvid:") + r.id;
+            e.title = r.title;
+            std::wstring sub = r.channel;
+            if (r.is_playlist) {
+                if (!sub.empty()) sub += L" · ";
+                sub += r.track_count > 0 ? (std::to_wstring(r.track_count) + L" " + std::wstring(tr(L"utworów")))
+                                         : std::wstring(tr(L"Playlista YouTube"));
+            } else if (r.duration > 0.0) {
+                if (!sub.empty()) sub += L" · ";
+                sub += music_ui::formatTime(r.duration);
+            }
+            e.subtitle = std::move(sub);
+            e.yt_idx = static_cast<int>(i);
+            e.is_playlist = r.is_playlist;
+            music_.catalog_entries.push_back(std::move(e));
+        }
+        music_.catalog_selected = std::clamp(music_.catalog_selected, 0, std::max(0, static_cast<int>(music_.catalog_entries.size()) - 1));
+        return;
+    }
+
+    auto steamForGame = [&](const Game& g, const std::string& key) -> int {
+        for (size_t i = 0; i < music_.steam_albums.size(); ++i) {
+            const auto& s = music_.steam_albums[i];
+            if (g.source == GameSource::steam && g.app_id && s.parent_steam_appid == g.app_id)
+                return static_cast<int>(i);
+            if (!s.game_key.empty() && s.game_key == key)
+                return static_cast<int>(i);
+        }
+        return -1;
+    };
+
+    std::unordered_map<std::string, int> listened_rank;
+    for (size_t i = 0; i < music_.session.recent.size(); ++i) {
+        const auto& r = music_.session.recent[i];
+        listened_rank.try_emplace(r.id, static_cast<int>(i));
+        if (!r.game_key.empty()) listened_rank.try_emplace(r.game_key, static_cast<int>(i));
+        if (r.id.starts_with("game:")) listened_rank.try_emplace(r.id.substr(5), static_cast<int>(i));
+    }
+    std::unordered_map<std::string, uint64_t> game_last_played;
+    for (const auto& g : grouped_library_)
+        if (!g.name.empty()) game_last_played.try_emplace(gameKey(g), g.last_played);
+
+    if (music_.filter == music_ui::Filter::all) {
+        struct RankedEntry {
+            MusicPlayerState::CatalogEntry entry;
+            int listen_idx = 1000000;
+            uint64_t played = 0;
+            bool steam_installed_boost = false;
+        };
+        std::vector<RankedEntry> items;
+        std::unordered_set<int> linked_steam;
+
+        for (const auto& g : grouped_library_) {
+            if (!isGame(g) || g.visibility != GameVisibility::public_game || g.name.empty()) continue;
+            const auto key = gameKey(g);
+            const int s_idx = steamForGame(g, key);
+            if (s_idx >= 0) linked_steam.insert(s_idx);
+            const bool title_hit = matchesFilter(g.name, query) ||
+                                   (s_idx >= 0 && matchesFilter(music_.steam_albums[static_cast<size_t>(s_idx)].title, query));
+            if (!title_hit) continue;
+
+            MusicPlayerState::CatalogEntry e;
+            e.game_key = key;
+            e.id = "game:" + key;
+            e.title = g.name;
+            e.steam_idx = s_idx;
+            if (s_idx >= 0) {
+                const auto& sa = music_.steam_albums[static_cast<size_t>(s_idx)];
+                e.steam_ost = true;
+                e.steam_installed = sa.steam_installed;
+                e.cover_file = sa.cover_file;
+                e.subtitle = sa.steam_installed
+                                 ? (sa.subtitle + L" · " + std::to_wstring(sa.tracks.size()) + L" " + std::wstring(tr(L"utworów")))
+                                 : (std::wstring(tr(L"Steam OST")) + L" · " + tr(L"Do instalacji"));
+            } else {
+                e.subtitle = g.platform.empty() ? sourceName(g.source) : g.platform;
+            }
+            int l_idx = 1000000;
+            if (const auto it = listened_rank.find(key); it != listened_rank.end()) l_idx = it->second;
+            if (s_idx >= 0) {
+                if (const auto it = listened_rank.find(music_.steam_albums[static_cast<size_t>(s_idx)].id); it != listened_rank.end())
+                    l_idx = std::min(l_idx, it->second);
+            }
+            items.push_back({std::move(e), l_idx, g.last_played, s_idx >= 0 && music_.steam_albums[static_cast<size_t>(s_idx)].steam_installed});
+        }
+
+        // Also include standalone Steam OSTs whose base game is not in grouped_library_ (e.g. uninstalled game
+        // with installed OST on another drive, like WUCHANG OST on K:).
+        for (size_t i = 0; i < music_.steam_albums.size(); ++i) {
+            if (linked_steam.contains(static_cast<int>(i))) continue;
+            const auto& a = music_.steam_albums[i];
+            if (!matchesFilter(a.title, query)) continue;
+            MusicPlayerState::CatalogEntry e;
+            e.id = a.id;
+            e.game_key = a.game_key;
+            e.title = a.title;
+            e.subtitle = a.steam_installed
+                             ? (a.subtitle + L" · " + std::to_wstring(a.tracks.size()) + L" " + std::wstring(tr(L"utworów")))
+                             : (std::wstring(tr(L"Steam OST")) + L" · " + tr(L"Do instalacji"));
+            e.cover_file = a.cover_file;
+            e.steam_idx = static_cast<int>(i);
+            e.steam_ost = true;
+            e.steam_installed = a.steam_installed;
+            int l_idx = 1000000;
+            if (const auto it = listened_rank.find(a.id); it != listened_rank.end()) l_idx = it->second;
+            uint64_t played = 0;
+            if (!a.game_key.empty()) {
+                if (const auto it = game_last_played.find(a.game_key); it != game_last_played.end()) played = it->second;
+            }
+            items.push_back({std::move(e), l_idx, played, a.steam_installed});
+        }
+
+        std::sort(items.begin(), items.end(), [&](const RankedEntry& a, const RankedEntry& b) {
+            if (music_.sort_mode == music_ui::SortMode::recent_listened) {
+                if (a.listen_idx != b.listen_idx) return a.listen_idx < b.listen_idx;
+                if (a.played != b.played) return a.played > b.played;
+            } else if (music_.sort_mode == music_ui::SortMode::recent_played) {
+                if (a.played != b.played) return a.played > b.played;
+                if (a.steam_installed_boost != b.steam_installed_boost) return a.steam_installed_boost > b.steam_installed_boost;
+                if (a.listen_idx != b.listen_idx) return a.listen_idx < b.listen_idx;
+            }
+            return unicode_text::compareNatural(a.entry.title, b.entry.title) < 0;
+        });
+
+        for (auto& item : items) {
+            musicCoverSlotFor(item.entry.id, item.entry.cover_file, item.entry.game_key);
+            music_.catalog_entries.push_back(std::move(item.entry));
+        }
+    } else if (music_.filter == music_ui::Filter::steam_ost) {
+        struct RankedOst {
+            MusicPlayerState::CatalogEntry entry;
+            int listen_idx = 1000000;
+            uint64_t played = 0;
+        };
+        std::vector<RankedOst> osts;
+        for (size_t i = 0; i < music_.steam_albums.size(); ++i) {
+            const auto& a = music_.steam_albums[i];
+            if (!matchesFilter(a.title, query)) continue;
+            MusicPlayerState::CatalogEntry e;
+            e.id = a.id;
+            e.game_key = a.game_key;
+            e.title = a.title;
+            e.subtitle = a.steam_installed
+                             ? (a.subtitle + L" · " + std::to_wstring(a.tracks.size()) + L" " + std::wstring(tr(L"utworów")))
+                             : std::wstring(tr(L"Do instalacji"));
+            e.cover_file = a.cover_file;
+            e.steam_idx = static_cast<int>(i);
+            e.steam_ost = true;
+            e.steam_installed = a.steam_installed;
+            int l_idx = 1000000;
+            if (const auto it = listened_rank.find(a.id); it != listened_rank.end()) l_idx = it->second;
+            uint64_t played = 0;
+            if (!a.game_key.empty()) {
+                if (const auto it = game_last_played.find(a.game_key); it != game_last_played.end()) played = it->second;
+            }
+            osts.push_back({std::move(e), l_idx, played});
+        }
+        std::sort(osts.begin(), osts.end(), [&](const RankedOst& a, const RankedOst& b) {
+            if (a.entry.steam_installed != b.entry.steam_installed) return a.entry.steam_installed > b.entry.steam_installed;
+            if (music_.sort_mode == music_ui::SortMode::recent_listened && a.listen_idx != b.listen_idx)
+                return a.listen_idx < b.listen_idx;
+            if (music_.sort_mode == music_ui::SortMode::recent_played && a.played != b.played)
+                return a.played > b.played;
+            return unicode_text::compareNatural(a.entry.title, b.entry.title) < 0;
+        });
+        for (auto& o : osts) {
+            musicCoverSlotFor(o.entry.id, o.entry.cover_file, o.entry.game_key);
+            music_.catalog_entries.push_back(std::move(o.entry));
+        }
+    } else if (music_.filter == music_ui::Filter::favorites) {
+        std::unordered_set<std::string> added;
+        for (const auto& fav : music_.session.favorites) {
+            if (!added.insert(fav).second) continue;
+            bool matched = false;
+            for (size_t i = 0; i < music_.steam_albums.size(); ++i) {
+                const auto& a = music_.steam_albums[i];
+                if (a.id != fav && ("game:" + a.game_key) != fav) continue;
+                if (!matchesFilter(a.title, query)) { matched = true; break; }
+                MusicPlayerState::CatalogEntry e;
+                e.id = a.id; e.game_key = a.game_key; e.title = a.title; e.subtitle = a.subtitle;
+                e.cover_file = a.cover_file; e.steam_idx = static_cast<int>(i); e.steam_ost = true; e.steam_installed = a.steam_installed;
+                musicCoverSlotFor(e.id, e.cover_file, e.game_key);
+                music_.catalog_entries.push_back(std::move(e));
+                matched = true;
+                break;
+            }
+            if (matched) continue;
+            for (const auto& g : grouped_library_) {
+                const auto key = "game:" + gameKey(g);
+                if (key != fav && gameKey(g) != fav) continue;
+                if (!matchesFilter(g.name, query)) { matched = true; break; }
+                MusicPlayerState::CatalogEntry e;
+                e.id = key; e.game_key = gameKey(g); e.title = g.name; e.subtitle = sourceName(g.source);
+                musicCoverSlotFor(e.id, {}, e.game_key);
+                music_.catalog_entries.push_back(std::move(e));
+                matched = true;
+                break;
+            }
+            if (matched) continue;
+            for (size_t i = 0; i < music_.session.recent.size(); ++i) {
+                const auto& r = music_.session.recent[i];
+                if (r.id != fav || !matchesFilter(r.title, query)) continue;
+                MusicPlayerState::CatalogEntry e;
+                e.id = r.id; e.game_key = r.game_key; e.title = r.title; e.subtitle = r.subtitle;
+                e.cover_file = r.cover_file; e.recent_idx = static_cast<int>(i);
+                musicCoverSlotFor(e.id, e.cover_file, e.game_key);
+                music_.catalog_entries.push_back(std::move(e));
+                break;
+            }
+        }
+    } else if (music_.filter == music_ui::Filter::recent_listened) {
+        for (size_t i = 0; i < music_.session.recent.size(); ++i) {
+            const auto& r = music_.session.recent[i];
+            if (!matchesFilter(r.title, query)) continue;
+            MusicPlayerState::CatalogEntry e;
+            e.id = r.id;
+            e.game_key = r.game_key;
+            e.title = r.title;
+            e.subtitle = r.subtitle;
+            e.cover_file = r.cover_file;
+            e.recent_idx = static_cast<int>(i);
+            e.steam_ost = r.source == "steam";
+            e.steam_installed = r.steam_installed;
+            musicCoverSlotFor(e.id, e.cover_file, e.game_key);
+            music_.catalog_entries.push_back(std::move(e));
+        }
+    }
+
+    music_.catalog_selected = std::clamp(music_.catalog_selected, 0, std::max(0, static_cast<int>(music_.catalog_entries.size()) - 1));
+}
+
+void Launcher::musicOpenCatalogIndex(int index) {
+    if (index < 0 || index >= static_cast<int>(music_.catalog_entries.size())) return;
+    const auto entry = music_.catalog_entries[static_cast<size_t>(index)];
+
+    // 1. Steam OST entry.
+    if (entry.steam_idx >= 0 && entry.steam_idx < static_cast<int>(music_.steam_albums.size())) {
+        music_.source_switch_target.reset();
+        const auto& album = music_.steam_albums[static_cast<size_t>(entry.steam_idx)];
+        if (album.steam_installed && !album.tracks.empty()) {
+            music_.opened_album = album;
+            music_.in_album = true;
+            music_.album_loading = false;
+            music_.track_selected = 0;
+            music_.track_scroll = music_.track_scroll_target = 0;
+            music_.focus = music_ui::FocusZone::tracks;
+            music_.game_yt_alternatives.clear();
+            music_.status.clear();
+            musicCoverSlotFor(album.id, album.cover_file, album.game_key);
+            InvalidateRect(hwnd_, nullptr, FALSE);
+            return;
+        }
+        // Owned Steam OST not installed yet: show its page with "Zainstaluj ze Steam" + "Słuchaj z YouTube".
+        music_.opened_album = album;
+        music_.in_album = true;
+        music_.album_loading = false;
+        music_.track_selected = 0;
+        music_.focus = music_ui::FocusZone::album_actions;
+        music_.album_action = 0;
+        music_.status = tr(L"Ten Steam OST jest do instalacji — możesz zainstalować go ze Steam albo od razu posłuchać z YouTube.");
+        music_.status_error = false;
+        musicCoverSlotFor(album.id, album.cover_file, album.game_key);
+        InvalidateRect(hwnd_, nullptr, FALSE);
+        return;
+    }
+
+    // 2. YouTube search result entry.
+    if (entry.yt_idx >= 0 && entry.yt_idx < static_cast<int>(music_.yt_results.size())) {
+        const auto item = music_.yt_results[static_cast<size_t>(entry.yt_idx)];
+        const auto switch_target = music_.source_switch_target;
+        const bool replacing_source = switch_target.has_value();
+        music_.source_switch_target.reset();
+
+        Album album;
+        album.id = (item.is_playlist ? "ytpl:" : "ytvid:") + item.id;
+        album.title = item.title;
+        album.subtitle = item.channel.empty() ? std::wstring(L"YouTube") : item.channel;
+        album.source = item.is_playlist ? "youtube_playlist" : "youtube_video";
+        album.youtube_url = item.url;
+        if (replacing_source) {
+            if (!switch_target->album_id.empty()) album.id = switch_target->album_id;
+            album.game_key = switch_target->game_key;
+            album.cover_file = switch_target->cover_file;
+            if (!switch_target->title.empty()) album.title = switch_target->title;
+            musicCoverSlotFor(album.id, album.cover_file, album.game_key);
+        }
+
+        music_.opened_album = album;
+        music_.in_album = true;
+        music_.album_loading = true;
+        music_.track_selected = 0;
+        music_.track_scroll = music_.track_scroll_target = 0;
+        music_.focus = music_ui::FocusZone::tracks;
+        music_.status_error = false;
+        const auto ytdlp = music_player_run_ ? std::filesystem::path(L"yt-dlp-test") : gameMusicYtDlpProgram();
+        if (ytdlp.empty()) {
+            music_.pending_ytdlp_kind = MusicPlayerState::PendingYtDlp::open_yt_entry;
+            music_.pending_ytdlp_yt_item = item;
+            music_.pending_ytdlp_source_switch = switch_target;
+            music_.status = tr(L"Pobieranie yt-dlp…");
+            musicBeginYtDlpDownload();
+            InvalidateRect(hwnd_, nullptr, FALSE);
+            return;
+        }
+        music_.status = tr(L"Wczytywanie listy utworów…");
+        const uint64_t gen = ++music_.catalog_generation;
+        const auto folder = game_music::musicFolder(userConfigDirectory());
+        const auto run = music_player_run_ ? music_player_run_ : musicTabRunner();
+        const auto root = userConfigDirectory();
+        runOnWorker([ytdlp, folder, root, album, is_pl = item.is_playlist, replacing_source, run, alive = alive_]() {
+            if (!replacing_source) {
+                if (auto cached = loadAlbumCache(root, album.id)) return cached->tracks;
+            }
+            auto tracks = loadAlbumTracks(ytdlp, folder, album.youtube_url, is_pl, album.subtitle, run, [alive] { return !alive->load(); });
+            if (!tracks.empty()) {
+                Album to_save = album;
+                to_save.tracks = tracks;
+                saveAlbumCache(root, album.id, to_save);
+            }
+            return tracks;
+        }, [gen](Launcher& app, std::optional<std::vector<Track>> tracks) {
+            if (app.music_.catalog_generation != gen) return;
+            app.music_.album_loading = false;
+            if (tracks && !tracks->empty()) {
+                app.music_.opened_album.tracks = std::move(*tracks);
+                app.music_.status.clear();
+            } else {
+                app.music_.status = tr(L"Nie udało się wczytać listy utworów z YouTube.");
+                app.music_.status_error = true;
+            }
+            InvalidateRect(app.hwnd_, nullptr, FALSE);
+        });
+        InvalidateRect(hwnd_, nullptr, FALSE);
+        return;
+    }
+
+    // 3. Recent album entry (if cached or local).
+    if (entry.recent_idx >= 0 && entry.recent_idx < static_cast<int>(music_.session.recent.size())) {
+        music_.source_switch_target.reset();
+        const auto rec = music_.session.recent[static_cast<size_t>(entry.recent_idx)];
+        if (rec.source == "steam") {
+            for (const auto& s : music_.steam_albums) {
+                if (s.id == rec.id && s.steam_installed) {
+                    music_.opened_album = s;
+                    music_.in_album = true;
+                    music_.album_loading = false;
+                    music_.track_selected = 0;
+                    music_.focus = music_ui::FocusZone::tracks;
+                    musicCoverSlotFor(s.id, s.cover_file, s.game_key);
+                    InvalidateRect(hwnd_, nullptr, FALSE);
+                    return;
+                }
+            }
+        }
+        if (auto cached = loadAlbumCache(userConfigDirectory(), rec.id)) {
+            music_.opened_album = std::move(*cached);
+            music_.in_album = true;
+            music_.album_loading = false;
+            music_.track_selected = 0;
+            music_.focus = music_ui::FocusZone::tracks;
+            musicCoverSlotFor(music_.opened_album.id, music_.opened_album.cover_file, music_.opened_album.game_key);
+            InvalidateRect(hwnd_, nullptr, FALSE);
+            return;
+        }
+    }
+
+    // 4. Library game entry: look up its OST on YouTube (checking cache first).
+    for (const auto& g : grouped_library_) {
+        if (gameKey(g) == entry.game_key) {
+            musicOpenGame(g);
+            return;
+        }
+    }
+}
+
+void Launcher::musicOpenGame(const Game& game) {
+    const auto gkey = gameKey(game);
+    const auto cache_id = "game:" + gkey;
+    const auto clean_title = gameMusicTitle(game);
+
+    Album album;
+    album.id = cache_id;
+    album.title = game.name;
+    album.subtitle = L"YouTube OST";
+    album.game_key = gkey;
+    album.source = "youtube_playlist";
+    musicCoverSlotFor(album.id, {}, gkey);
+
+    music_.opened_album = album;
+    music_.in_album = true;
+    music_.track_selected = 0;
+    music_.track_scroll = music_.track_scroll_target = 0;
+    music_.focus = music_ui::FocusZone::tracks;
+    music_.game_yt_alternatives.clear();
+    music_.game_yt_alt_index = 0;
+    music_.source_switch_target.reset();
+
+    // Instant open if we already cached this game's soundtrack tracklist.
+    if (auto cached = loadAlbumCache(userConfigDirectory(), cache_id)) {
+        music_.opened_album = std::move(*cached);
+        if (music_.opened_album.game_key.empty()) music_.opened_album.game_key = gkey;
+        musicCoverSlotFor(music_.opened_album.id, music_.opened_album.cover_file, music_.opened_album.game_key);
+        music_.album_loading = false;
+        music_.status.clear();
+        InvalidateRect(hwnd_, nullptr, FALSE);
+        return;
+    }
+
+    const auto ytdlp = music_player_run_ ? std::filesystem::path(L"yt-dlp-test") : gameMusicYtDlpProgram();
+    if (ytdlp.empty()) {
+        music_.pending_ytdlp_kind = MusicPlayerState::PendingYtDlp::open_game;
+        music_.pending_ytdlp_game_key = gkey;
+        music_.album_loading = true;
+        music_.status = tr(L"Pobieranie yt-dlp…");
+        music_.status_error = false;
+        musicBeginYtDlpDownload();
+        InvalidateRect(hwnd_, nullptr, FALSE);
+        return;
+    }
+
+    music_.album_loading = true;
+    music_.status = tr(L"Szukanie soundtracku na YouTube…");
+    music_.status_error = false;
+    const uint64_t gen = ++music_.catalog_generation;
+    const auto folder = game_music::musicFolder(userConfigDirectory());
+    const auto run = music_player_run_ ? music_player_run_ : musicTabRunner();
+    const auto root = userConfigDirectory();
+
+    struct LookupResult {
+        std::vector<SearchItem> alternatives;
+        Album resolved;
+    };
+
+    runOnWorker([ytdlp, folder, root, album, clean_title, run, alive = alive_]() {
+        LookupResult out;
+        out.resolved = album;
+        const auto cancel = [alive] { return !alive->load(); };
+        out.alternatives = searchGameSoundtracks(ytdlp, folder, clean_title, run, cancel);
+        if (cancel() || out.alternatives.empty()) return out;
+        const auto& best = out.alternatives.front();
+        out.resolved.subtitle = best.channel.empty() ? std::wstring(L"YouTube OST") : best.channel;
+        out.resolved.source = best.is_playlist ? "youtube_playlist" : "youtube_video";
+        out.resolved.youtube_url = best.url;
+        out.resolved.tracks = loadAlbumTracks(ytdlp, folder, best.url, best.is_playlist, out.resolved.subtitle, run, cancel);
+        if (!out.resolved.tracks.empty()) saveAlbumCache(root, album.id, out.resolved);
+        return out;
+    }, [gen](Launcher& app, std::optional<LookupResult> res) {
+        if (app.music_.catalog_generation != gen) return;
+        app.music_.album_loading = false;
+        if (!res || res->resolved.tracks.empty()) {
+            app.music_.status = tr(L"Nie znaleziono soundtracku na YouTube. Spróbuj wyszukać ręcznie.");
+            app.music_.status_error = true;
+        } else {
+            app.music_.game_yt_alternatives = std::move(res->alternatives);
+            app.music_.game_yt_alt_index = 0;
+            app.music_.opened_album = std::move(res->resolved);
+            app.music_.status.clear();
+        }
+        InvalidateRect(app.hwnd_, nullptr, FALSE);
+    });
+    InvalidateRect(hwnd_, nullptr, FALSE);
+}
+
+void Launcher::musicSwitchGameAlternative() {
+    if (!music_.in_album) return;
+    if (music_.opened_album.source == "steam" && !music_.opened_album.steam_installed && music_.opened_album.steam_appid) {
+        if (execute_) execute_(hwnd_, GameAction{steam_soundtracks::installUri(music_.opened_album.steam_appid), {}, {}, ActionKind::install});
+        showNotification(NotificationKind::download, tr(L"Steam OST"), tr(L"Uruchomiono pobieranie soundtracku w Steam."));
+        return;
+    }
+    if (music_.game_yt_alternatives.size() < 2) {
+        // Trigger a fresh YouTube search for this album's title so user can pick another version,
+        // preserving the game's cover, identity and cache slot when a result is chosen.
+        if (!music_.opened_album.game_key.empty() || !music_.opened_album.cover_file.empty() ||
+            music_.opened_album.id.starts_with("game:")) {
+            const std::string target_id =
+                music_.opened_album.source == "steam"
+                    ? (!music_.opened_album.game_key.empty() ? ("game:" + music_.opened_album.game_key) : ("yt:" + music_.opened_album.id))
+                    : music_.opened_album.id;
+            music_.source_switch_target = MusicPlayerState::SourceSwitchContext{
+                target_id,
+                music_.opened_album.game_key,
+                music_.opened_album.title,
+                music_.opened_album.cover_file,
+            };
+        }
+        music_.in_album = false;
+        music_.query = music_.opened_album.title + L" ost";
+        music_.caret = music_.query.size();
+        musicSearchYoutube(music_.query);
+        return;
+    }
+    const auto ytdlp = music_player_run_ ? std::filesystem::path(L"yt-dlp-test") : gameMusicYtDlpProgram();
+    if (ytdlp.empty()) {
+        music_.pending_ytdlp_kind = MusicPlayerState::PendingYtDlp::switch_alt;
+        music_.album_loading = true;
+        music_.status = tr(L"Pobieranie yt-dlp…");
+        music_.status_error = false;
+        musicBeginYtDlpDownload();
+        InvalidateRect(hwnd_, nullptr, FALSE);
+        return;
+    }
+    music_.game_yt_alt_index = (music_.game_yt_alt_index + 1) % static_cast<int>(music_.game_yt_alternatives.size());
+    const auto item = music_.game_yt_alternatives[static_cast<size_t>(music_.game_yt_alt_index)];
+    music_.album_loading = true;
+    music_.opened_album.tracks.clear();
+    music_.opened_album.subtitle = item.channel.empty() ? std::wstring(L"YouTube OST") : item.channel;
+    music_.opened_album.source = item.is_playlist ? "youtube_playlist" : "youtube_video";
+    music_.opened_album.youtube_url = item.url;
+    musicCoverSlotFor(music_.opened_album.id, music_.opened_album.cover_file, music_.opened_album.game_key);
+    music_.status = tr(L"Wczytywanie innej wersji OST…");
+    music_.status_error = false;
+    const uint64_t gen = ++music_.catalog_generation;
+    const auto folder = game_music::musicFolder(userConfigDirectory());
+    const auto run = music_player_run_ ? music_player_run_ : musicTabRunner();
+    const auto root = userConfigDirectory();
+    const auto album_copy = music_.opened_album;
+    runOnWorker([ytdlp, folder, root, album_copy, is_pl = item.is_playlist, run, alive = alive_]() {
+        auto tracks = loadAlbumTracks(ytdlp, folder, album_copy.youtube_url, is_pl, album_copy.subtitle, run, [alive] { return !alive->load(); });
+        if (!tracks.empty()) {
+            Album to_save = album_copy;
+            to_save.tracks = tracks;
+            saveAlbumCache(root, album_copy.id, to_save);
+        }
+        return tracks;
+    }, [gen](Launcher& app, std::optional<std::vector<Track>> tracks) {
+        if (app.music_.catalog_generation != gen) return;
+        app.music_.album_loading = false;
+        if (tracks && !tracks->empty()) {
+            app.music_.opened_album.tracks = std::move(*tracks);
+            app.music_.status.clear();
+        } else {
+            app.music_.status = tr(L"Nie udało się wczytać tej wersji OST.");
+            app.music_.status_error = true;
+        }
+        InvalidateRect(app.hwnd_, nullptr, FALSE);
+    });
+    InvalidateRect(hwnd_, nullptr, FALSE);
+}
+
+const Game* Launcher::musicFindAlbumGame(const Album& album) const {
+    auto findIn = [&](const std::vector<Game>& list) -> const Game* {
+        if (!album.game_key.empty()) {
+            for (const auto& g : list)
+                if (isGame(g) && gameKey(g) == album.game_key) return &g;
+        }
+        if (album.parent_steam_appid) {
+            for (const auto& g : list)
+                if (isGame(g) && g.source == GameSource::steam && g.app_id == album.parent_steam_appid) return &g;
+        }
+        if (album.id.starts_with("game:")) {
+            const auto key = album.id.substr(5);
+            for (const auto& g : list)
+                if (isGame(g) && gameKey(g) == key) return &g;
+        }
+        return nullptr;
+    };
+    if (const auto* g = findIn(public_library_)) return g;
+    return findIn(uninstalled_library_);
+}
+
+void Launcher::musicOpenAlbumGame() {
+    if (!music_.in_album) return;
+    if (const auto* g = musicFindAlbumGame(music_.opened_album)) {
+        const Game copy = *g;
+        music_.search_focused = false;
+        openDetails(copy);
+        InvalidateRect(hwnd_, nullptr, FALSE);
+    }
+}
+
+void Launcher::musicOpenPlayingAlbum() {
+    if (!music_.active || music_.playing_album.tracks.empty()) return;
+    music_.opened_album = music_.playing_album;
+    music_.in_album = true;
+    music_.album_loading = false;
+    music_.showing_yt_results = false;
+    music_.track_selected = std::clamp(music_.playing_index, 0,
+                                       std::max(0, static_cast<int>(music_.opened_album.tracks.size()) - 1));
+    music_.track_scroll = music_.track_scroll_target =
+        std::max(0.0f, static_cast<float>(music_.track_selected) * (music_ui::ScreenLayout::track_row_h + music_ui::ScreenLayout::track_row_gap) - 96.0f);
+    music_.focus = music_ui::FocusZone::tracks;
+    musicCoverSlotFor(music_.opened_album.id, music_.opened_album.cover_file, music_.opened_album.game_key);
+    InvalidateRect(hwnd_, nullptr, FALSE);
+}
+
+void Launcher::musicSearchYoutube(const std::wstring& query) {
+    const auto q = trimmedQuery(query);
+    if (q.empty()) {
+        music_.showing_yt_results = false;
+        music_.yt_results.clear();
+        musicBuildCatalog();
+        InvalidateRect(hwnd_, nullptr, FALSE);
+        return;
+    }
+    const auto ytdlp = music_player_run_ ? std::filesystem::path(L"yt-dlp-test") : gameMusicYtDlpProgram();
+    if (ytdlp.empty()) {
+        music_.pending_ytdlp_kind = MusicPlayerState::PendingYtDlp::search_youtube;
+        music_.pending_ytdlp_query = q;
+        music_.pending_ytdlp_source_switch = music_.source_switch_target;
+        music_.in_album = false;
+        music_.searching_yt = true;
+        music_.showing_yt_results = true;
+        music_.yt_results.clear();
+        music_.catalog_entries.clear();
+        music_.status = tr(L"Pobieranie yt-dlp…");
+        music_.status_error = false;
+        musicBeginYtDlpDownload();
+        InvalidateRect(hwnd_, nullptr, FALSE);
+        return;
+    }
+    music_.in_album = false;
+    music_.searching_yt = true;
+    music_.showing_yt_results = true;
+    music_.yt_results.clear();
+    music_.catalog_entries.clear();
+    music_.catalog_selected = 0;
+    music_.catalog_scroll = music_.catalog_scroll_target = 0;
+    music_.status = tr(L"Szukanie na YouTube…");
+    music_.status_error = false;
+    const uint64_t gen = ++music_.catalog_generation;
+    const auto folder = game_music::musicFolder(userConfigDirectory());
+    const auto run = music_player_run_ ? music_player_run_ : musicTabRunner();
+
+    runOnWorker([ytdlp, folder, q, run, alive = alive_]() {
+        return searchQuery(ytdlp, folder, q, 14, run, [alive] { return !alive->load(); });
+    }, [gen](Launcher& app, std::optional<std::vector<SearchItem>> items) {
+        if (app.music_.catalog_generation != gen) return;
+        app.music_.searching_yt = false;
+        if (items && !items->empty()) {
+            app.music_.yt_results = std::move(*items);
+            app.music_.status.clear();
+        } else {
+            app.music_.yt_results.clear();
+            app.music_.status = tr(L"YouTube nic nie znalazł. Spróbuj innych słów lub wklej link.");
+            app.music_.status_error = true;
+        }
+        app.musicBuildCatalog();
+        InvalidateRect(app.hwnd_, nullptr, FALSE);
+    });
+    InvalidateRect(hwnd_, nullptr, FALSE);
+}
+
+void Launcher::musicPlayAlbum(const Album& album, int track_index, bool shuffle, double start_pos) {
+    if (album.tracks.empty()) return;
+    music_.consecutive_stream_errors = 0;
+    music_.playing_album = album;
+    music_.session.shuffle = shuffle;
+    music_.bar_dismissed = false;
+    musicCoverSlotFor(album.id, album.cover_file, album.game_key);
+
+    // Build playback order.
+    music_.play_order.resize(album.tracks.size());
+    std::iota(music_.play_order.begin(), music_.play_order.end(), 0);
+    const int safe_idx = std::clamp(track_index, 0, static_cast<int>(album.tracks.size()) - 1);
+    if (shuffle && music_.play_order.size() > 1) {
+        std::mt19937 rng(static_cast<uint32_t>(std::chrono::steady_clock::now().time_since_epoch().count()));
+        std::shuffle(music_.play_order.begin(), music_.play_order.end(), rng);
+        const auto it = std::find(music_.play_order.begin(), music_.play_order.end(), safe_idx);
+        if (it != music_.play_order.end()) std::iter_swap(music_.play_order.begin(), it);
+    }
+
+    // Push into recent history (front, deduped by album.id, max 20).
+    std::erase_if(music_.session.recent, [&](const Album& a) { return a.id == album.id; });
+    Album compact = album;
+    compact.tracks.clear();
+    music_.session.recent.insert(music_.session.recent.begin(), std::move(compact));
+    if (music_.session.recent.size() > 20) music_.session.recent.resize(20);
+
+    musicPlayTrackIndex(safe_idx, start_pos);
+}
+
+void Launcher::musicPlayTrackIndex(int index, double start_pos) {
+    if (index < 0 || index >= static_cast<int>(music_.playing_album.tracks.size())) return;
+    const auto& next_track = music_.playing_album.tracks[static_cast<size_t>(index)];
+
+    // Fast path: switching chapters inside the SAME Full OST video that is already streaming!
+    if (music_.active && music_.playing_index >= 0 &&
+        music_.playing_index < static_cast<int>(music_.playing_album.tracks.size()) &&
+        !next_track.isLocal() && !next_track.youtube_id.empty()) {
+        const auto& prev_track = music_.playing_album.tracks[static_cast<size_t>(music_.playing_index)];
+        if (prev_track.youtube_id == next_track.youtube_id && audio_.soundtrackActive() && !music_.buffering) {
+            music_.playing_index = index;
+            const double target = start_pos > 0.0 ? start_pos : next_track.start_sec;
+            music_.track_duration = next_track.duration > 0.0 ? next_track.duration : music_.track_duration;
+            audio_.setSoundtrackUserPaused(false);
+            musicSeek(target);
+            musicSaveSession(true);
+            musicSyncMediaPublisher();
+            InvalidateRect(hwnd_, nullptr, FALSE);
+            return;
+        }
+    }
+
+    music_.playing_index = index;
+    music_.active = true;
+    music_.buffering = true;
+    music_.bar_dismissed = false;
+    music_.track_duration = next_track.duration;
+    const double initial_pos = start_pos > 0.0 ? start_pos : next_track.start_sec;
+    music_.last_known_pos = initial_pos;
+    audio_.setSoundtrackUserPaused(false);
+    audio_.setSoundtrackLevel(settings_.music_player_volume);
+
+    // Smoothly fade out the previous track immediately so the old audio never lingers under the new title.
+    if (audio_.soundtrackActive()) audio_.stopSoundtrack(false);
+
+    // Silence TV menu music and background game music immediately.
+    stopGameMusic(false);
+    audio_.suppressMusic(true);
+
+    musicStartStreamWorker(next_track, initial_pos);
+    musicSaveSession(true);
+    musicSyncMediaPublisher();
+    InvalidateRect(hwnd_, nullptr, FALSE);
+}
+
+void Launcher::musicStartStreamWorker(const Track& track, double start_pos) {
+    const uint64_t gen = music_.stream_generation->fetch_add(1) + 1;
+    music_.seek_request_ms->store(-1);
+    music_.queued_chunks_hint->store(0);
+
+    // UI tests: keep state deterministic without spawning external yt-dlp or decoding real audio.
+    if (!runtime_started_) {
+        music_.buffering = false;
+        return;
+    }
+
+    const auto ytdlp = music_player_run_ ? std::filesystem::path(L"yt-dlp-test") : gameMusicYtDlpProgram();
+    if (!track.isLocal() && ytdlp.empty()) {
+        music_.pending_ytdlp_kind = MusicPlayerState::PendingYtDlp::play_track;
+        music_.pending_ytdlp_track_index = music_.playing_index;
+        music_.pending_ytdlp_start_pos = start_pos;
+        music_.buffering = true;
+        music_.status = tr(L"Pobieranie yt-dlp…");
+        music_.status_error = false;
+        musicBeginYtDlpDownload();
+        InvalidateRect(hwnd_, nullptr, FALSE);
+        return;
+    }
+    const auto folder = game_music::musicFolder(userConfigDirectory());
+    const auto run = music_player_run_ ? music_player_run_ : musicTabRunner();
+    std::optional<StreamInfo> cached_stream;
+    if (!track.isLocal()) {
+        const auto now = std::chrono::steady_clock::now();
+        if (const auto it = music_.stream_url_cache.find(track.youtube_id);
+            it != music_.stream_url_cache.end() && now - it->second.fetched_at < std::chrono::hours(3)) {
+            cached_stream = it->second.info;
+        } else if (music_.prefetched_yt_id == track.youtube_id && music_.prefetched_stream) {
+            cached_stream = music_.prefetched_stream;
+        }
+    }
+
+    work_.start([alive = alive_, hwnd = hwnd_, gen_atom = music_.stream_generation,
+                 queued_hint = music_.queued_chunks_hint, seek_ms = music_.seek_request_ms,
+                 gen, track, start_pos, ytdlp, folder, run, cached_stream]() mutable {
+        const auto cancelled = [&] { return !alive->load() || gen_atom->load() != gen; };
+        if (cancelled()) return;
+
+        auto postUi = [&](std::function<void(Launcher&)> fn) {
+            if (!alive->load()) return;
+            auto msg = std::make_unique<RemoteMessage>();
+            msg->run = std::move(fn);
+            if (PostMessageW(hwnd, remote_message, 0, reinterpret_cast<LPARAM>(msg.get()))) msg.release();
+        };
+
+        std::wstring source;
+        std::wstring headers;
+        double resolved_duration = track.duration;
+        std::optional<StreamInfo> freshly_resolved;
+        audio_stream::Decoder decoder;
+        std::vector<uint8_t> fmt;
+        size_t chunk_bytes = 0;
+        std::vector<audio_stream::Chunk> initial_chunks;
+        bool initial_eof = false;
+        bool opened_and_buffered = false;
+
+        const int max_attempts = track.isLocal() ? 1 : 2;
+        for (int attempt = 0; attempt < max_attempts && !cancelled(); ++attempt) {
+            source.clear();
+            headers.clear();
+            freshly_resolved.reset();
+            initial_chunks.clear();
+            initial_eof = false;
+            decoder.close();
+
+            if (track.isLocal()) {
+                source = track.local_file.wstring();
+            } else {
+                const bool use_cache = (attempt == 0 && cached_stream.has_value());
+                auto info = use_cache ? cached_stream : resolveStreamUrl(ytdlp, folder, track.youtube_id, run, cancelled);
+                if (cancelled()) return;
+                if (!info || info->url.empty()) {
+                    if (use_cache) { cached_stream.reset(); continue; }
+                    continue;
+                }
+                if (!use_cache) freshly_resolved = *info;
+                source = info->url;
+                headers = info->headers;
+                if (info->duration > 0.0 && track.end_sec <= 0.0) resolved_duration = info->duration;
+            }
+
+            if (!decoder.open(source, headers, cancelled) || cancelled()) {
+                if (cancelled()) return;
+                cached_stream.reset();
+                continue;
+            }
+
+            if (start_pos > 0.5) decoder.seek(start_pos);
+            fmt = decoder.format();
+            if (fmt.size() < sizeof(WAVEFORMATEX)) {
+                cached_stream.reset();
+                continue;
+            }
+            const auto* wave = reinterpret_cast<const WAVEFORMATEX*>(fmt.data());
+            chunk_bytes = std::max<size_t>(wave->nBlockAlign * 1024, wave->nAvgBytesPerSec / 4);
+            if (decoder.duration() > 0.0 && track.end_sec <= 0.0) resolved_duration = decoder.duration();
+
+            // Pre-buffer the first ~0.75 s on the worker BEFORE opening the audio voice so playback starts glitch-free.
+            bool read_failed = false;
+            initial_chunks.reserve(stream_prebuffer_chunks);
+            for (uint32_t k = 0; k < stream_prebuffer_chunks; ++k) {
+                if (cancelled()) return;
+                audio_stream::Chunk c;
+                const auto st = decoder.readChunk(c, chunk_bytes, cancelled);
+                if (st == audio_stream::ReadStatus::cancelled || cancelled()) return;
+                if (st == audio_stream::ReadStatus::error) { read_failed = true; break; }
+                const bool is_eof = (st == audio_stream::ReadStatus::eof);
+                if (!c.pcm.empty() || is_eof) initial_chunks.push_back(std::move(c));
+                if (is_eof) { initial_eof = true; break; }
+            }
+            if (cancelled()) return;
+
+            // Never hand an empty voice to the UI on a transient first-read failure: retry with a fresh stream URL!
+            bool has_pcm = false;
+            for (const auto& c : initial_chunks) if (!c.pcm.empty()) { has_pcm = true; break; }
+            if (has_pcm && (!read_failed || initial_chunks.size() >= 1)) {
+                opened_and_buffered = true;
+                break;
+            }
+            cached_stream.reset();
+        }
+
+        if (cancelled()) return;
+        if (!opened_and_buffered) {
+            postUi([gen, yt_id = track.youtube_id](Launcher& app) {
+                if (!yt_id.empty()) app.music_.stream_url_cache.erase(yt_id);
+                if (app.music_.stream_generation->load() != gen) return;
+                // Auto-skip unavailable / region-blocked playlist entries (capped at 3 consecutive errors).
+                if (app.music_.playing_album.tracks.size() > 1 && app.music_.consecutive_stream_errors < 3) {
+                    ++app.music_.consecutive_stream_errors;
+                    app.music_.status = tr(L"Pominięto niedostępny utwór…");
+                    app.music_.status_error = false;
+                    app.musicNext(false);
+                    return;
+                }
+                app.music_.buffering = false;
+                app.music_.status = tr(L"Nie udało się zdekodować strumienia audio.");
+                app.music_.status_error = true;
+                InvalidateRect(app.hwnd_, nullptr, FALSE);
+            });
+            return;
+        }
+
+        queued_hint->store(static_cast<uint32_t>(initial_chunks.size()));
+        postUi([gen, fmt, start_pos, resolved_duration, yt_id = track.youtube_id,
+                freshly_resolved = std::move(freshly_resolved),
+                initial_chunks = std::move(initial_chunks), initial_eof](Launcher& app) mutable {
+            if (freshly_resolved && !yt_id.empty()) {
+                app.music_.stream_url_cache[yt_id] = {std::move(*freshly_resolved), std::chrono::steady_clock::now()};
+            }
+            if (app.music_.stream_generation->load() != gen) return;
+            app.music_.consecutive_stream_errors = 0;
+            app.audio_.beginSoundtrack(fmt, start_pos);
+            for (size_t i = 0; i < initial_chunks.size(); ++i) {
+                const bool last = initial_eof && (i + 1 == initial_chunks.size());
+                app.audio_.pushSoundtrackChunk(std::move(initial_chunks[i].pcm), initial_chunks[i].start_seconds, last);
+            }
+            app.music_.queued_chunks_hint->store(app.audio_.soundtrackQueuedChunks());
+            app.music_.buffering = false;
+            if (resolved_duration > 0.0) app.music_.track_duration = resolved_duration;
+            app.music_.status.clear();
+            app.musicSyncMediaPublisher();
+            app.musicPrefetchNext(); // Immediately resolve the next track URL in background for instant Next!
+            InvalidateRect(app.hwnd_, nullptr, FALSE);
+        });
+        if (initial_eof) return;
+
+        for (;;) {
+            if (cancelled()) break;
+            const int64_t req_ms = seek_ms->exchange(-1);
+            if (req_ms >= 0) {
+                const double target_sec = static_cast<double>(req_ms) / 1000.0;
+                if (decoder.seek(target_sec)) {
+                    queued_hint->store(0);
+                    postUi([gen, fmt, target_sec](Launcher& app) {
+                        if (app.music_.stream_generation->load() != gen) return;
+                        app.audio_.beginSoundtrack(fmt, target_sec);
+                        app.music_.queued_chunks_hint->store(0);
+                    });
+                }
+            }
+            while (!cancelled() && seek_ms->load() < 0 && queued_hint->load() >= stream_target_queued) {
+                std::this_thread::sleep_for(std::chrono::milliseconds(30));
+            }
+            if (cancelled()) break;
+            if (seek_ms->load() >= 0) continue;
+
+            audio_stream::Chunk chunk;
+            const auto st = decoder.readChunk(chunk, chunk_bytes, cancelled);
+            if (st == audio_stream::ReadStatus::cancelled || cancelled()) break;
+            if (st == audio_stream::ReadStatus::error) break;
+            const bool is_eof = (st == audio_stream::ReadStatus::eof);
+            queued_hint->fetch_add(1);
+            postUi([gen, pcm = std::move(chunk.pcm), start = chunk.start_seconds, is_eof](Launcher& app) mutable {
+                if (app.music_.stream_generation->load() != gen) return;
+                app.audio_.pushSoundtrackChunk(std::move(pcm), start, is_eof);
+                app.music_.queued_chunks_hint->store(app.audio_.soundtrackQueuedChunks());
+            });
+            if (is_eof) break;
+        }
+    });
+}
+
+void Launcher::musicTogglePlayPause() {
+    if (!music_.active) {
+        // Resume last saved session if available, else play opened album.
+        if (music_.in_album && !music_.opened_album.tracks.empty()) {
+            musicPlayAlbum(music_.opened_album, std::max(0, music_.track_selected), music_.session.shuffle);
+            return;
+        }
+        if (!music_.session.current_album.tracks.empty()) {
+            const int idx = std::clamp(music_.session.track_index, 0, static_cast<int>(music_.session.current_album.tracks.size()) - 1);
+            musicPlayAlbum(music_.session.current_album, idx, music_.session.shuffle, music_.session.position_sec);
+            return;
+        }
+        return;
+    }
+    const bool next_paused = !audio_.soundtrackUserPaused();
+    audio_.setSoundtrackUserPaused(next_paused);
+    if (next_paused) musicSaveSession(true);
+    musicSyncMediaPublisher();
+    InvalidateRect(hwnd_, nullptr, FALSE);
+}
+
+void Launcher::musicBeginYtDlpDownload() {
+    if (ytdlp_busy_) {
+        showNotification(NotificationKind::download, L"yt-dlp", tr(L"Pobieranie yt-dlp z GitHuba…"));
+        return;
+    }
+    installGameMusicYtDlp(false);
+}
+
+void Launcher::musicOnYtDlpReady(const std::wstring& error) {
+    const auto kind = music_.pending_ytdlp_kind;
+    const auto game_key = std::move(music_.pending_ytdlp_game_key);
+    const auto query = std::move(music_.pending_ytdlp_query);
+    const int track_index = music_.pending_ytdlp_track_index;
+    const double start_pos = music_.pending_ytdlp_start_pos;
+    const auto yt_item = std::move(music_.pending_ytdlp_yt_item);
+    const auto switch_ctx = std::move(music_.pending_ytdlp_source_switch);
+
+    music_.pending_ytdlp_kind = MusicPlayerState::PendingYtDlp::none;
+    music_.pending_ytdlp_game_key.clear();
+    music_.pending_ytdlp_query.clear();
+    music_.pending_ytdlp_track_index = -1;
+    music_.pending_ytdlp_start_pos = 0.0;
+    music_.pending_ytdlp_source_switch.reset();
+
+    if (kind == MusicPlayerState::PendingYtDlp::none) return;
+
+    if (!error.empty()) {
+        music_.album_loading = false;
+        music_.searching_yt = false;
+        music_.buffering = false;
+        music_.status = error;
+        music_.status_error = true;
+        InvalidateRect(hwnd_, nullptr, FALSE);
+        return;
+    }
+
+    switch (kind) {
+    case MusicPlayerState::PendingYtDlp::none:
+        break;
+    case MusicPlayerState::PendingYtDlp::open_game: {
+        const Game* found = nullptr;
+        for (const auto& g : grouped_library_)
+            if (gameKey(g) == game_key) { found = &g; break; }
+        if (!found) {
+            for (const auto& g : public_library_)
+                if (gameKey(g) == game_key) { found = &g; break; }
+        }
+        if (found) {
+            const Game copy = *found;
+            musicOpenGame(copy);
+        } else {
+            music_.album_loading = false;
+            music_.status.clear();
+        }
+        break;
+    }
+    case MusicPlayerState::PendingYtDlp::search_youtube:
+        music_.source_switch_target = switch_ctx;
+        musicSearchYoutube(query);
+        break;
+    case MusicPlayerState::PendingYtDlp::open_yt_entry: {
+        music_.yt_results = {yt_item};
+        music_.showing_yt_results = true;
+        music_.source_switch_target = switch_ctx;
+        musicBuildCatalog();
+        if (!music_.catalog_entries.empty()) musicOpenCatalogIndex(0);
+        break;
+    }
+    case MusicPlayerState::PendingYtDlp::play_track:
+        if (music_.active && track_index >= 0 && track_index < static_cast<int>(music_.playing_album.tracks.size())) {
+            musicPlayTrackIndex(track_index, start_pos);
+        } else {
+            music_.buffering = false;
+        }
+        break;
+    case MusicPlayerState::PendingYtDlp::switch_alt:
+        if (music_.in_album) musicSwitchGameAlternative();
+        else music_.album_loading = false;
+        break;
+    }
+    InvalidateRect(hwnd_, nullptr, FALSE);
+}
+
+void Launcher::musicStop() {
+    music_.stream_generation->fetch_add(1);
+    if (music_.pending_ytdlp_kind == MusicPlayerState::PendingYtDlp::play_track)
+        music_.pending_ytdlp_kind = MusicPlayerState::PendingYtDlp::none;
+    music_.active = false;
+    music_.buffering = false;
+    music_.playing_index = -1;
+    music_.spectrum.fill(0.0f);
+    audio_.setSoundtrackUserPaused(false);
+    audio_.stopSoundtrack(false);
+    musicSaveSession(true);
+    musicSyncMediaPublisher();
+    // Restore TV background music / game music cleanly once floor is released.
+    tickGameMusic();
+    InvalidateRect(hwnd_, nullptr, FALSE);
+}
+
+void Launcher::musicNext(bool from_eof) {
+    if (music_.playing_album.tracks.empty()) return;
+    if (from_eof && music_.session.repeat == 2 && music_.playing_index >= 0) {
+        musicPlayTrackIndex(music_.playing_index, 0.0);
+        return;
+    }
+    if (music_.play_order.size() != music_.playing_album.tracks.size()) {
+        music_.play_order.resize(music_.playing_album.tracks.size());
+        std::iota(music_.play_order.begin(), music_.play_order.end(), 0);
+    }
+    const auto it = std::find(music_.play_order.begin(), music_.play_order.end(), music_.playing_index);
+    size_t pos = it == music_.play_order.end() ? 0 : static_cast<size_t>(it - music_.play_order.begin()) + 1;
+    if (pos >= music_.play_order.size()) {
+        if (music_.session.repeat == 1 || !from_eof) pos = 0;
+        else { musicStop(); return; }
+    }
+    musicPlayTrackIndex(music_.play_order[pos], 0.0);
+}
+
+void Launcher::musicPrevious() {
+    if (music_.playing_album.tracks.empty()) return;
+    // If more than 4 seconds into the track, restart the current track first (standard player UX).
+    double track_start = 0.0;
+    if (music_.playing_index >= 0 && music_.playing_index < static_cast<int>(music_.playing_album.tracks.size()))
+        track_start = music_.playing_album.tracks[static_cast<size_t>(music_.playing_index)].start_sec;
+    if (music_.last_known_pos - track_start > 4.0) {
+        musicSeek(track_start);
+        return;
+    }
+    if (music_.play_order.size() != music_.playing_album.tracks.size()) {
+        music_.play_order.resize(music_.playing_album.tracks.size());
+        std::iota(music_.play_order.begin(), music_.play_order.end(), 0);
+    }
+    const auto it = std::find(music_.play_order.begin(), music_.play_order.end(), music_.playing_index);
+    size_t pos = it == music_.play_order.end() ? 0 : static_cast<size_t>(it - music_.play_order.begin());
+    pos = pos == 0 ? music_.play_order.size() - 1 : pos - 1;
+    musicPlayTrackIndex(music_.play_order[pos], 0.0);
+}
+
+void Launcher::musicSeek(double seconds) {
+    if (!music_.active) return;
+    double target = std::max(0.0, seconds);
+    if (music_.playing_index >= 0 && music_.playing_index < static_cast<int>(music_.playing_album.tracks.size())) {
+        const auto& t = music_.playing_album.tracks[static_cast<size_t>(music_.playing_index)];
+        if (t.end_sec > t.start_sec) target = std::clamp(target, t.start_sec, t.end_sec - 0.5);
+        else if (music_.track_duration > 0.0) target = std::min(target, std::max(0.0, music_.track_duration - 0.5));
+    }
+    music_.last_known_pos = target;
+    music_.seek_request_ms->store(static_cast<int64_t>(std::llround(target * 1000.0)));
+    InvalidateRect(hwnd_, nullptr, FALSE);
+}
+
+void Launcher::musicSetVolume(float volume) {
+    settings_.music_player_volume = std::clamp(std::round(volume * 20.0f) / 20.0f, 0.0f, 1.0f);
+    audio_.setSoundtrackLevel(settings_.music_player_volume);
+    settingsChanged();
+    InvalidateRect(hwnd_, nullptr, FALSE);
+}
+
+void Launcher::musicToggleShuffle() {
+    music_.session.shuffle = !music_.session.shuffle;
+    if (!music_.playing_album.tracks.empty()) {
+        music_.play_order.resize(music_.playing_album.tracks.size());
+        std::iota(music_.play_order.begin(), music_.play_order.end(), 0);
+        if (music_.session.shuffle && music_.play_order.size() > 1) {
+            std::mt19937 rng(static_cast<uint32_t>(std::chrono::steady_clock::now().time_since_epoch().count()));
+            std::shuffle(music_.play_order.begin(), music_.play_order.end(), rng);
+            const auto it = std::find(music_.play_order.begin(), music_.play_order.end(), music_.playing_index);
+            if (it != music_.play_order.end()) std::iter_swap(music_.play_order.begin(), it);
+        }
+    }
+    musicSaveSession(true);
+    InvalidateRect(hwnd_, nullptr, FALSE);
+}
+
+void Launcher::musicCycleRepeat() {
+    music_.session.repeat = (music_.session.repeat + 1) % 3;
+    musicSaveSession(true);
+    InvalidateRect(hwnd_, nullptr, FALSE);
+}
+
+bool Launcher::musicIsFavorite(const std::string& id) const {
+    return !id.empty() && std::find(music_.session.favorites.begin(), music_.session.favorites.end(), id) != music_.session.favorites.end();
+}
+
+void Launcher::musicToggleFavorite(const std::string& id) {
+    if (id.empty()) return;
+    const auto it = std::find(music_.session.favorites.begin(), music_.session.favorites.end(), id);
+    if (it != music_.session.favorites.end()) music_.session.favorites.erase(it);
+    else music_.session.favorites.push_back(id);
+    musicSaveSession(true);
+    if (music_.filter == music_ui::Filter::favorites) musicBuildCatalog();
+    InvalidateRect(hwnd_, nullptr, FALSE);
+}
+
+void Launcher::musicSaveSession(bool force) {
+    if (!runtime_started_) return;
+    const auto now = std::chrono::steady_clock::now();
+    if (!force && now - music_.last_session_save < std::chrono::seconds(15)) return;
+    music_.last_session_save = now;
+    if (!music_.playing_album.id.empty() && !music_.playing_album.tracks.empty()) {
+        music_.session.current_album = music_.playing_album;
+        music_.session.track_index = std::max(0, music_.playing_index);
+        music_.session.position_sec = std::max(0.0, music_.last_known_pos);
+    }
+    const auto root = userConfigDirectory();
+    const auto snapshot = music_.session;
+    work_.start([root, snapshot] { saveSession(root, snapshot); });
+}
+
+void Launcher::musicPrefetchNext() {
+    if (music_.prefetching || music_.playing_album.tracks.empty() || !runtime_started_) return;
+    if (music_.play_order.size() != music_.playing_album.tracks.size()) return;
+    const auto it = std::find(music_.play_order.begin(), music_.play_order.end(), music_.playing_index);
+    if (it == music_.play_order.end()) return;
+    const size_t next_pos = static_cast<size_t>(it - music_.play_order.begin()) + 1;
+    if (next_pos >= music_.play_order.size()) return;
+    const auto& next_t = music_.playing_album.tracks[static_cast<size_t>(music_.play_order[next_pos])];
+    if (next_t.isLocal() || next_t.youtube_id.empty() || next_t.youtube_id == music_.prefetched_yt_id) return;
+    if (music_.playing_index >= 0 && music_.playing_album.tracks[static_cast<size_t>(music_.playing_index)].youtube_id == next_t.youtube_id) return;
+
+    const auto ytdlp = music_player_run_ ? std::filesystem::path(L"yt-dlp-test") : gameMusicYtDlpProgram();
+    if (ytdlp.empty()) return;
+    music_.prefetching = true;
+    const auto yt_id = next_t.youtube_id;
+    const auto folder = game_music::musicFolder(userConfigDirectory());
+    const auto run = music_player_run_ ? music_player_run_ : musicTabRunner();
+    runOnWorker([ytdlp, folder, yt_id, run, alive = alive_]() {
+        return resolveStreamUrl(ytdlp, folder, yt_id, run, [alive] { return !alive->load(); });
+    }, [yt_id](Launcher& app, std::optional<std::optional<StreamInfo>> res) {
+        app.music_.prefetching = false;
+        if (res && *res) {
+            app.music_.stream_url_cache[yt_id] = {**res, std::chrono::steady_clock::now()};
+            app.music_.prefetched_yt_id = yt_id;
+            app.music_.prefetched_stream = std::move(*res);
+        }
+    });
+}
+
+void Launcher::tickMusicPlayer(float dt, bool& needs_paint) {
+    // 1. Keep system pause synced with audible trailers, boot videos, game music preview, and running games.
+    const bool game_running = anyActiveSession() || pending_launch_ || launchAnimationActive();
+    const bool sys_paused = music_preview_ || emulationIntroActive() || videoHasAudibleSound() ||
+                            bootVideoActive() || (settings_.music_mute_on_game && game_running);
+    audio_.setSoundtrackSystemPaused(sys_paused);
+
+    // 2. Feed buffer queue depth hint to the streaming decoder worker.
+    music_.queued_chunks_hint->store(audio_.soundtrackQueuedChunks());
+
+    // 3. Track playback progress, chapter boundaries, EOF auto-advance, and prefetch.
+    if (music_.active && !music_.buffering && audio_.soundtrackActive()) {
+        music_.last_known_pos = audio_.soundtrackPosition();
+        if (music_.playing_index >= 0 && music_.playing_index < static_cast<int>(music_.playing_album.tracks.size())) {
+            const auto& cur = music_.playing_album.tracks[static_cast<size_t>(music_.playing_index)];
+            const double end_boundary = cur.end_sec > cur.start_sec ? cur.end_sec : music_.track_duration;
+            if (cur.end_sec > cur.start_sec && music_.last_known_pos >= cur.end_sec - 0.15) {
+                musicNext(true);
+            } else if (audio_.soundtrackFinished()) {
+                musicNext(true);
+            } else if (end_boundary > 30.0 && (end_boundary - music_.last_known_pos) < 28.0) {
+                musicPrefetchNext();
+            }
+        }
+        if (audio_.soundtrackPlaying()) musicSaveSession(false);
+    }
+
+    // 4. Smooth 20-band spectrum animation for visualizers.
+    std::array<float, 20> raw{};
+    const bool audible = audio_.soundtrackSpectrum(raw);
+    float max_bar = 0.0f;
+    for (size_t i = 0; i < music_.spectrum.size(); ++i) {
+        const float target = audible ? std::clamp(raw[i], 0.0f, 1.0f) : 0.0f;
+        const float speed = target > music_.spectrum[i] ? 22.0f : 7.5f;
+        music_.spectrum[i] += (target - music_.spectrum[i]) * (1.0f - std::exp(-dt * speed));
+        if (music_.spectrum[i] < 0.002f) music_.spectrum[i] = 0.0f;
+        max_bar = std::max(max_bar, music_.spectrum[i]);
+    }
+
+    // 5. Smooth scroll animation for the player lists.
+    auto easeScroll = [&](float& val, float target) {
+        const float d = target - val;
+        if (std::abs(d) > 0.4f) { val += d * (1.0f - std::exp(-dt * 18.0f)); needs_paint = true; }
+        else val = target;
+    };
+    if (musicPlayerOpen()) {
+        easeScroll(music_.catalog_scroll, music_.catalog_scroll_target);
+        easeScroll(music_.track_scroll, music_.track_scroll_target);
+    }
+
+    if ((audible || max_bar > 0.004f || music_.buffering || music_.album_loading || music_.searching_yt) &&
+        (musicPlayerOpen() || musicPopupOpen() || musicDesktopBarShown() || friends_open_ || quick_open_)) {
+        needs_paint = true;
+    }
+}
+
+bool Launcher::musicDesktopBarShown() const {
+    return desktop_mode_ && music_.active && !music_.bar_dismissed;
+}
+
+music_ui::DesktopBarLayout Launcher::musicDesktopBarLayout() const {
+    const auto view = renderer_.desktopViewport();
+    const float w = view.width, h = view.height;
+    return {{0.0f, h - 68.0f, w, h}};
+}
+
+void Launcher::musicFillView(music_ui::View& out, bool desktop) const {
+    out = {};
+    out.open = musicPlayerOpen();
+    out.desktop = desktop;
+    out.filter = music_.filter;
+    out.sort_mode = music_.sort_mode;
+    out.steam_ost_count = static_cast<int>(music_.steam_albums.size());
+    out.focus = music_.focus;
+    out.query = music_.query;
+    out.caret = music_.caret;
+    out.search_focused = music_.search_focused;
+    const auto caret_ms = std::chrono::duration_cast<std::chrono::milliseconds>(
+        std::chrono::steady_clock::now() - music_.caret_since).count();
+    out.caret_on = (caret_ms / 500) % 2 == 0;
+    out.searching_yt = music_.searching_yt;
+    out.showing_yt_results = music_.showing_yt_results;
+    out.ytdlp_downloading = ytdlp_busy_ && (music_.pending_ytdlp_kind != MusicPlayerState::PendingYtDlp::none ||
+                                            music_.album_loading || music_.searching_yt);
+    out.status = music_.status;
+    out.status_error = music_.status_error;
+
+    auto findCoverSlot = [&](const Album& a) -> int {
+        if (const auto it = music_.cover_slots.find(a.id); it != music_.cover_slots.end()) return it->second;
+        if (!a.game_key.empty()) {
+            if (const auto it = music_.cover_slots.find("game:" + a.game_key); it != music_.cover_slots.end()) return it->second;
+        }
+        return -1;
+    };
+
+    out.in_album = music_.in_album;
+    out.album_title = music_.opened_album.title;
+    out.album_subtitle = music_.opened_album.subtitle;
+    out.album_cover_slot = findCoverSlot(music_.opened_album);
+    out.album_favorite = musicIsFavorite(music_.opened_album.id);
+    out.album_has_game = music_.in_album && musicFindAlbumGame(music_.opened_album) != nullptr;
+    out.album_steam_installable = music_.opened_album.source == "steam" && !music_.opened_album.steam_installed && music_.opened_album.steam_appid != 0;
+    out.album_can_switch_yt = music_.opened_album.source != "steam";
+    out.album_loading = music_.album_loading;
+    out.album_action = music_.album_action;
+
+    out.catalog.reserve(music_.catalog_entries.size());
+    for (const auto& e : music_.catalog_entries) {
+        music_ui::CatalogRow row;
+        row.id = e.id;
+        row.title = e.title;
+        row.subtitle = e.subtitle;
+        if (const auto it = music_.cover_slots.find(e.id); it != music_.cover_slots.end())
+            row.cover_slot = it->second;
+        row.steam_ost = e.steam_ost;
+        row.steam_installed = e.steam_installed;
+        row.favorite = musicIsFavorite(e.id);
+        row.is_playlist = e.is_playlist;
+        row.playing_now = music_.active && music_.playing_album.id == e.id;
+        out.catalog.push_back(std::move(row));
+    }
+    out.catalog_selected = music_.catalog_selected;
+    out.catalog_scroll = music_.catalog_scroll;
+
+    const bool effectively_playing = music_.active && !music_.buffering &&
+                                     !audio_.soundtrackUserPaused() && !audio_.soundtrackSystemPaused() &&
+                                     (!runtime_started_ || audio_.soundtrackPlaying());
+
+    out.tracks.reserve(music_.opened_album.tracks.size());
+    for (size_t i = 0; i < music_.opened_album.tracks.size(); ++i) {
+        const auto& t = music_.opened_album.tracks[i];
+        music_ui::TrackRow r;
+        r.id = t.id;
+        r.title = t.title;
+        r.artist = t.artist;
+        r.duration = t.duration;
+        r.duration_text = t.duration > 0.0 ? music_ui::formatTime(t.duration) : std::wstring{};
+        const bool same_track = music_.active && music_.playing_album.id == music_.opened_album.id &&
+                                music_.playing_index == static_cast<int>(i);
+        r.playing = same_track && effectively_playing;
+        r.loading = same_track && music_.buffering;
+        out.tracks.push_back(std::move(r));
+    }
+    out.track_selected = music_.track_selected;
+    out.track_scroll = music_.track_scroll;
+    out.control_index = music_.control_index;
+    out.hover_part = music_.hover_part;
+    out.hover_index = music_.hover_index;
+
+    // Fill Now Playing block.
+    auto& np = out.now;
+    np.active = music_.active;
+    np.playing = effectively_playing;
+    np.buffering = music_.buffering;
+    np.ytdlp_downloading = ytdlp_busy_ && music_.buffering;
+    np.volume = settings_.music_player_volume;
+    np.shuffle = music_.session.shuffle;
+    np.repeat = music_.session.repeat;
+    np.spectrum = music_.spectrum;
+    if (music_.active && music_.playing_index >= 0 && music_.playing_index < static_cast<int>(music_.playing_album.tracks.size())) {
+        const auto& cur = music_.playing_album.tracks[static_cast<size_t>(music_.playing_index)];
+        np.title = cur.title;
+        np.album = music_.playing_album.title;
+        np.source_label = music_.playing_album.source == "steam" ? std::wstring(tr(L"Steam OST")) : std::wstring(L"YouTube");
+        np.cover_slot = findCoverSlot(music_.playing_album);
+        if (cur.end_sec > cur.start_sec) {
+            np.position = std::max(0.0, music_.last_known_pos - cur.start_sec);
+            np.duration = cur.end_sec - cur.start_sec;
+        } else {
+            np.position = std::max(0.0, music_.last_known_pos);
+            np.duration = music_.track_duration > 0.0 ? music_.track_duration : cur.duration;
+        }
+        // Up next (4 tracks).
+        const auto it = std::find(music_.play_order.begin(), music_.play_order.end(), music_.playing_index);
+        if (it != music_.play_order.end()) {
+            size_t pos = static_cast<size_t>(it - music_.play_order.begin()) + 1;
+            for (int k = 0; k < 4 && pos < music_.play_order.size(); ++k, ++pos) {
+                const int ti = music_.play_order[pos];
+                if (ti < 0 || ti >= static_cast<int>(music_.playing_album.tracks.size())) continue;
+                const auto& nt = music_.playing_album.tracks[static_cast<size_t>(ti)];
+                music_ui::TrackRow ur;
+                ur.id = nt.id; ur.title = nt.title; ur.artist = nt.artist;
+                ur.duration = nt.duration;
+                ur.queue_index = ti;
+                ur.duration_text = nt.duration > 0.0 ? music_ui::formatTime(nt.duration) : std::wstring{};
+                np.up_next.push_back(std::move(ur));
+            }
+        }
+    }
+}
+
+void Launcher::musicFillPopup(music_ui::PopupView& out) const {
+    out = {};
+    out.open = music_.popup_open;
+    if (!out.open) return;
+    const auto view = renderer_.viewport();
+    const bool glass = overlayGlass() && !desktop_mode_;
+    out.anchor_x = quick_menu::center(view.width, quick_selected_, quick_menu::store_slots, false, settings_.screenshots_bar, quickBarMask(), glass);
+    out.bottom_y = device_popup::bottom(view.height, quick_progress_, false, glass);
+    out.row = music_.popup_row;
+    out.button = music_.popup_button;
+    out.has_resume = !music_.active && !music_.session.current_album.tracks.empty();
+    if (out.has_resume) out.resume_title = music_.session.current_album.title;
+
+    music_ui::View full;
+    musicFillView(full, false);
+    out.now = std::move(full.now);
+}
+
+void Launcher::musicFillDesktopBar(music_ui::DesktopBarView& out) const {
+    out = {};
+    out.shown = musicDesktopBarShown();
+    if (!out.shown) return;
+    out.hover_button = music_.bar_hover;
+    music_ui::View full;
+    musicFillView(full, true);
+    out.now = std::move(full.now);
+}
+
+void Launcher::musicMediaCommand(media_session::Command cmd) {
+    switch (cmd) {
+    case media_session::Command::play_pause: musicTogglePlayPause(); break;
+    case media_session::Command::next: musicNext(false); break;
+    case media_session::Command::previous: musicPrevious(); break;
+    }
+}
+
+void Launcher::musicSyncMediaPublisher() {
+    if (!music_.media_publisher) return;
+    media_publisher::Metadata meta;
+    meta.active = music_.active;
+    meta.playing = music_.active && audio_.soundtrackPlaying();
+    meta.can_next = music_.playing_album.tracks.size() > 1;
+    meta.can_previous = music_.active;
+    if (music_.active && music_.playing_index >= 0 &&
+        music_.playing_index < static_cast<int>(music_.playing_album.tracks.size())) {
+        const auto& cur = music_.playing_album.tracks[static_cast<size_t>(music_.playing_index)];
+        meta.title = cur.title;
+        meta.album = music_.playing_album.title;
+        meta.artist = cur.artist.empty() ? music_.playing_album.title : cur.artist;
+        if (!music_.playing_album.cover_file.empty()) {
+            meta.cover_file = music_.playing_album.cover_file;
+        } else if (!music_.playing_album.game_key.empty()) {
+            const auto cache = coverCacheDirectory();
+            for (const auto& g : public_library_) {
+                if (gameKey(g) == music_.playing_album.game_key) {
+                    meta.cover_file = cachedArtworkFile(g, ArtworkKind::cover, cache, settings_.emulation_rom_art);
+                    break;
+                }
+            }
+        }
+    }
+    music_.media_publisher->update(meta);
+}

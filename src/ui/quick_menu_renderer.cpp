@@ -42,6 +42,7 @@ void Renderer::drawQuickPanel() {
         case quick_menu::Action::search: return color(0.90f, 0.10f, 0.22f);      // News red.
         case quick_menu::Action::store: return color(1.00f, 0.47f, 0.00f);       // eShop orange.
         case quick_menu::Action::screenshots: return color(0.15f, 0.62f, 0.90f); // Album blue.
+        case quick_menu::Action::music: return color(0.18f, 0.80f, 0.46f);       // Soundtrack emerald.
         case quick_menu::Action::library: return shots ? color(0.31f, 0.31f, 0.31f) : color(0.15f, 0.62f, 0.90f);
         case quick_menu::Action::controllers: return color(0.00f, 0.76f, 0.86f); // Controllers cyan.
         default: break;
@@ -355,6 +356,7 @@ void Renderer::drawQuickGlyph(quick_menu::Action action, float x, float cy, D2D1
         case A::library: return 0xE8F1;      // squares-four, as in the library sidebar
         case A::downloads: return 0xE896;
         case A::screenshots: return 0xE91B;  // images: the gallery
+        case A::music: return 0xE8D6;        // music-notes: soundtrack player
         case A::widgets: return 0xE7B3;      // asymmetric dashboard
         case A::controllers: return 0xE7FC;
         case A::settings: return 0xE713;
@@ -372,7 +374,14 @@ void Renderer::drawQuickGlyph(quick_menu::Action action, float x, float cy, D2D1
         }
         return 0;
     }();
-    if (phosphor) { desktopGlyph(phosphor, x, cy, 40, ink); return; }
+    if (phosphor) {
+        desktopGlyph(phosphor, x, cy, 40, ink);
+        if (action == quick_menu::Action::music && context_->music_playing) {
+            brush(uiAccent(ink.a));
+            target_->FillEllipse(D2D1::Ellipse(D2D1::Point2F(x + 19.0f, cy - 17.0f), 4.5f, 4.5f), solid_.Get());
+        }
+        return;
+    }
     brush(ink);
     if (action == quick_menu::Action::dashboard) {
         line(x - 20, cy - 2, x, cy - 20, ink, 2.6f);
@@ -418,6 +427,12 @@ void Renderer::drawQuickGlyph(quick_menu::Action action, float x, float cy, D2D1
         drawDownloadGlyph(x, cy, 1, ink);
     } else if (action == quick_menu::Action::screenshots) {
         drawScreenshotGlyph(x, cy, 42.0f, ink);
+    } else if (action == quick_menu::Action::music) {
+        desktopGlyph(0xE8D6, x, cy, 26.0f, ink);
+        if (context_->music_playing) {
+            brush(uiAccent(ink.a));
+            target_->FillEllipse(D2D1::Ellipse(D2D1::Point2F(x + 15.0f, cy - 13.0f), 4.0f, 4.0f), solid_.Get());
+        }
     } else if (action == quick_menu::Action::widgets) {
         // The same asymmetric widget layout as the PSfive drawer icon.
         target_->DrawRoundedRectangle(D2D1::RoundedRect(D2D1::RectF(x - 19, cy - 17, x - 3, cy + 17), 3.5f, 3.5f), solid_.Get(), 2.4f);

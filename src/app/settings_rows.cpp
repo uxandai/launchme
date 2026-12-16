@@ -695,6 +695,20 @@ void Launcher::buildSettingsRows() {
             settings_.sound_folder.empty() ? std::wstring(tr(L"Pliki .mp3, .flac, .wav do motywu muzycznego i dźwięku startu.")) :
                                              settings_.sound_folder.wstring() + L" · " + std::to_wstring(sound_files_.size()) + tr(L" plików"),
             tr(L"Wybierz")});
+        section(tr(L"Odtwarzacz soundtracków"));
+        add({Id::music_player_volume, Control::slider, tr(L"Głośność odtwarzacza soundtracków"),
+            tr(L"Niezależna głośność wbudowanego odtwarzacza muzyki (YouTube i Steam OST)."),
+            percent(settings_.music_player_volume), false, settings_.music_player_volume});
+        add({Id::music_mute_on_game, Control::toggle, tr(L"Wyciszaj muzykę po uruchomieniu gry"),
+            tr(L"Wstrzymuje odtwarzacz soundtracków na czas gry i wznawia po powrocie do Launchme."), {}, settings_.music_mute_on_game});
+        add({Id::music_resume_tv, Control::toggle, tr(L"Wznawiaj muzykę przy starcie (Tryb TV)"),
+            tr(L"Po uruchomieniu Launchme w trybie TV automatycznie wznawia ostatnio słuchany soundtrack."), {}, settings_.music_resume_tv});
+        add({Id::music_resume_desktop, Control::toggle, tr(L"Wznawiaj muzykę przy starcie (Desktop)"),
+            tr(L"Po uruchomieniu okna desktopowego automatycznie wznawia ostatnio słuchany soundtrack."), {}, settings_.music_resume_desktop});
+        add({Id::music_tile, Control::toggle, tr(L"Kafel „Muzyka”"),
+            tr(L"Kafel odtwarzacza soundtracków w pierwszym rzędzie trybu TV (niezależny od muzyki z gier w tle)."), {}, settings_.music_tile});
+        add({Id::music_bar, Control::toggle, tr(L"Muzyka na dolnym pasku"),
+            tr(L"Mini odtwarzacz soundtracków na dolnym pasku trybu TV (obok dźwięku i kontrolerów)."), {}, settings_.music_bar});
         // Bluetooth headphones and speakers seen by the device watcher: paired ones first.
         section(L"Bluetooth");
         std::vector<const devices::BluetoothDevice*> audio_devices;

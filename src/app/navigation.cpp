@@ -427,6 +427,7 @@ void Launcher::onCharacter(wchar_t character) {
     default: break; // No dialog, or one without a text field (Pobierz brakujące okładki).
     }
     if (friendChatOpen() && topDialog() == Modal::none) { friendChatCharacter(character); return; } // The drawer's conversation.
+    if (musicPlayerOpen() && topDialog() == Modal::none && musicCharacter(character)) return;
     if (desktopActive() && desktopCharacter(character)) return; // Type-to-search in the desktop window.
     // A store page: any letter typed anywhere on it goes into its search field.
     if (screen_ == ScreenMode::plugin_page && !plugin_drawer_active_ && !friends_open_ && !plugin_page_.dialog && !plugin_page_.typing() &&
@@ -630,6 +631,7 @@ void Launcher::changeCategory(int amount) {
     if (flixRailFocused()) { flixRailMove(amount); return; }
     if (snitchProfileFocused()) { if (amount > 0) snitchFocusProfile(false); return; } // Down: back to the row.
     if (quick_open_) {
+        if (music_.popup_open) { musicPopupKey(amount < 0 ? VK_UP : VK_DOWN, false); return; }
         if (device_popup_ && !device_popup_->overlay) { devicePopupKey(amount < 0 ? VK_UP : VK_DOWN, false); return; }
         if (psfiveActive() && settings_.psfive_details) { if (amount > 0) closeQuick(); else navigationBoundary(); return; }
         if (psfiveActive() || ((metroActive() || snitchActive()) ? amount < 0 : amount > 0)) closeQuick();

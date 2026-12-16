@@ -234,7 +234,7 @@ int LauncherUiTest::uiRefresh(HWND window) {
         stores.settings_.store_hub = false; // The plugins' tabs alone (the built-in ones: store_hub_ui_cases.hpp).
         stores.hwnd_ = window; stores.execute_ = fakeExecute;
         if (!stores.renderer_.initialize(window)) return 99301;
-        if (quick_menu::count(quick_menu::store_slots) != 10 || quick_menu::count(quick_menu::store_slots, false, false) != 9 ||
+        if (quick_menu::count(quick_menu::store_slots) != 11 || quick_menu::count(quick_menu::store_slots, false, false) != 10 ||
             quick_menu::action(2, quick_menu::store_slots) != quick_menu::Action::store) return 99302;
         // The desktop window: the sidebar's Sklep (under Profil), never a tool of the top bar or "…".
         const auto tools = stores.desktopMoreTools();

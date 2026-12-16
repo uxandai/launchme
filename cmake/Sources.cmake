@@ -74,6 +74,10 @@ set(LAUNCHME_APP_SOURCES
     src/app/game_video.cpp
     src/app/game_music.cpp
     src/app/game_music_tab.cpp
+    src/app/music_player.cpp
+    src/app/music_player_input.cpp
+    src/ui/music_player_renderer.cpp
+    src/ui/music_popup_renderer.cpp
     src/app/memory.cpp
     src/app/screenscraper_ui.cpp
     src/app/identify.cpp
@@ -291,6 +295,8 @@ set(LAUNCHME_APP_SOURCES
     src/store/nintendo_trailer.cpp
     src/store/steam_trailer.cpp
     src/store/game_music.cpp
+    src/store/soundtrack_catalog.cpp
+    src/library/steam_soundtracks.cpp
     src/store/steam_app_match.cpp
     src/ui/renderer.cpp
     src/ui/renderer_images.cpp
@@ -439,10 +445,12 @@ set(LAUNCHME_APP_SOURCES
     src/friends/steam_friends.cpp
     src/platform/audio.cpp
     src/platform/audio_windows.cpp
+    src/platform/audio_stream_windows.cpp
     src/platform/flac.cpp
     src/platform/system_audio_windows.cpp
     src/platform/volume_monitor.cpp
     src/platform/media_session_windows.cpp
+    src/platform/media_publisher_windows.cpp
     src/platform/game_controllers.cpp
     src/platform/game_controllers_windows.cpp
     src/platform/bluetooth_controllers_windows.cpp

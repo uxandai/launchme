@@ -200,6 +200,17 @@ void Launcher::tickGameMusic() {
         if (!custom_editor_.open || !custom_editor_.music()) musicTabStop();
         else { audio_.pauseGameMusic(false); audio_.suppressMusic(true); return; }
     }
+    // Dedicated soundtrack player holds the audio floor (playing or user-paused): keep Launchme's
+    // menu music and per-game background music completely silent and avoid background lookups.
+    if (audio_.soundtrackHoldsFloor()) {
+        audio_.suppressMusic(true);
+        if (!game_music_key_.empty() || audio_.gameMusicActive() || audio_.gameMusicPaused()) {
+            stopGameMusic(false);
+            game_music_key_.clear();
+            game_music_requested_ = false;
+        }
+        return;
+    }
     if (screensaverActive() && saver_.style == screensaver::Style::visualizer) {
         audio_.pauseGameMusic(false);
         audio_.suppressMusic(true);
@@ -343,12 +354,17 @@ void Launcher::installGameMusicYtDlp(bool quiet) {
             app.ytdlp_busy_ = false;
             if (!error.empty()) {
                 if (!quiet) app.showNotification(NotificationKind::error, L"yt-dlp", error);
+                app.musicOnYtDlpReady(error);
             } else {
-                app.showNotification(NotificationKind::download, L"yt-dlp", tr(L"Gotowe — muzyka z gier używa teraz YouTube."));
+                const bool music_waiting = app.music_.pending_ytdlp_kind != MusicPlayerState::PendingYtDlp::none;
+                app.showNotification(NotificationKind::download, L"yt-dlp",
+                                     music_waiting ? tr(L"Gotowe — wznawianie soundtracku…")
+                                                   : tr(L"Gotowe — muzyka z gier używa teraz YouTube."));
                 app.game_music_key_.clear();
                 app.game_music_requested_ = false;
                 app.game_music_missing_ = false;
                 if (app.settings_.game_music) app.prefetchGameMusic(true);
+                app.musicOnYtDlpReady({});
             }
             if (app.settingsOpen()) { app.buildSettingsRows(); InvalidateRect(app.hwnd_, nullptr, FALSE); }
         };

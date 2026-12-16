@@ -172,6 +172,13 @@ void Launcher::inputHints(ViewContext& context) const {
     case ScreenMode::glance:
         add(HintButton::accept, tr(L"Otwórz")); add(HintButton::shoulders, tr(L"Kategorie")); add(HintButton::back, tr(L"Wstecz"));
         return;
+    case ScreenMode::music:
+        add(HintButton::accept, tr(L"Wybierz"));
+        hints.push_back({HintButton::search, tr(L"Graj / Pauza"), L"Space"});
+        if (pad) add(HintButton::menu, tr(L"Szukaj"));
+        add(HintButton::shoulders, tr(L"Utwór"));
+        add(HintButton::back, tr(L"Wstecz"));
+        return;
     case ScreenMode::screenshots:
         if (screenshots_.ui.confirm_delete) { add(HintButton::accept, tr(L"Wybierz")); add(HintButton::back, tr(L"Anuluj")); return; }
         if (screenshots_.ui.dropdown_open) { add(HintButton::accept, tr(L"Wybierz")); add(HintButton::back, tr(L"Zamknij")); return; }

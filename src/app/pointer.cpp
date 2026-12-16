@@ -42,6 +42,9 @@ void Launcher::click(float mouse_x, float mouse_y, bool double_click) {
     const auto modal = topModal();
     // On-screen keyboard keys; a click elsewhere goes to the layer beneath (and may close its field).
     if (keyboard_.open && modal != Modal::exit_prompt && modal != Modal::power_menu && keyboardClick(x, y)) return;
+    // Desktop bottom Now Playing bar sits above the sidebar, library grid and docked pages.
+    if (musicDesktopBarShown() && modal == Modal::none && !friends_open_ && !menu_open_ && !pending_launch_ &&
+        musicDesktopBarClick(mouse_x, mouse_y)) return;
     // Ustawienia or Profil in the library's place: the sidebar and top bar around them still work.
     if (desktopChromeClick(mouse_x, mouse_y, double_click)) return;
     // Desktop mode draws some of them as desktop dialogs: their own controls (desktop_dialogs.cpp).
@@ -86,6 +89,10 @@ void Launcher::click(float mouse_x, float mouse_y, bool double_click) {
     }
     if (screenshotsOpen() && !friends_open_) {
         if (!double_click) screenshotsClick(x, y);
+        return;
+    }
+    if (musicPlayerOpen() && !friends_open_) {
+        musicClick(mouse_x, mouse_y, double_click);
         return;
     }
     // Its free-standing tile or Flix pill (Metro and XMB: a tile of the layout, below).
@@ -144,6 +151,7 @@ void Launcher::click(float mouse_x, float mouse_y, bool double_click) {
         if (const int rail = flixRailAt(x, y); rail >= 0) { flixRailAccept(rail); return; }
     if (emptyHomeClick(x, y, double_click)) return;
     if (quick_open_) {
+        if (music_.popup_open) { musicPopupClick(mouse_x, mouse_y); return; }
         if (device_popup_ && !device_popup_->overlay) { devicePopupClick(x, y); return; }
         if (snitchActive()) { closeQuick(); return; }
         const int item = quick_menu::hit(view.width, view.height, x, y, quick_menu::store_slots, false, quick_progress_, settings_.screenshots_bar,
@@ -631,6 +639,12 @@ void Launcher::mouseMove(float mouse_x, float mouse_y) {
         if (desktopModalMove(mouse_x, mouse_y)) return; // A desktop dialog over everything else.
         const int strip = windowStripHit(mouse_x, mouse_y);
         if (strip != desktop_strip_hover_) { desktop_strip_hover_ = strip; InvalidateRect(hwnd_, nullptr, FALSE); }
+        if (musicDesktopBarShown() && topModal() == Modal::none && !friends_open_ && !power_menu_ && !exit_prompt_ &&
+            musicDesktopBarMove(mouse_x, mouse_y)) {
+            if (!(desktop_hover_ == desktop_ui::Hit{})) { desktop_hover_ = {}; InvalidateRect(hwnd_, nullptr, FALSE); }
+            if (!(desktop_sheet_hover_ == desktop_ui::SheetHit{})) { desktop_sheet_hover_ = {}; InvalidateRect(hwnd_, nullptr, FALSE); }
+            return;
+        }
         // The library: its hover, drags and menus (open dialogs and the drawer keep theirs).
         if (desktopActive() && ((topModal() == Modal::none && !friends_open_ && !quick_open_) || desktop_drag_.kind != DesktopDrag::Kind::none)) {
             desktopMouseMove(mouse_x, mouse_y);
@@ -679,6 +693,9 @@ void Launcher::mouseMove(float mouse_x, float mouse_y) {
     }
     if (screenshotsOpen() && !friends_open_ && !power_menu_ && !exit_prompt_) {
         screenshotsHover(mouse_x / glance_view.scale, mouse_y / glance_view.scale);
+    }
+    if (musicPlayerOpen() && !desktop_mode_ && !friends_open_ && !power_menu_ && !exit_prompt_) {
+        musicMove(mouse_x, mouse_y);
     }
     {
         const auto tile = home_widgets::companionArea(widget_spots);
