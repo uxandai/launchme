@@ -284,6 +284,7 @@ void Launcher::settingsAppearanceRows() {
                 tr(L"Otwiera „Dostosuj wygląd” z podglądem na żywo w trybie TV."),
                 tr(L"Otwórz w trybie TV")});
         } else {
+            add(readyLookRow()); // Steam-ish, Xbox-ish… or a saved look first: it sets the layout below and more at once.
             Row layout{Id::home_layout, Control::layout, tr(L"Układ trybu TV"), tr(L"Mist (domyślny), XMB, Flix, Metro, PSFive, Snitch lub Glassy.")};
             layout.choice = std::clamp(static_cast<int>(settings_.home_layout), 0, static_cast<int>(home_layouts.size()) - 1);
             layout.value = tr(home_layouts[layout.choice]);

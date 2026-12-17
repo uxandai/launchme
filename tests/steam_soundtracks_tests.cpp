@@ -62,9 +62,21 @@ int main() {
            << "}\n";
     }
     touch(steam_root / L"appcache" / L"librarycache" / L"3758190" / L"bc5573e0" / L"header.jpg");
+    soundtrack_catalog::Album pending;
+    pending.source = "steam";
+    pending.steam_appid = 3758190;
+    pending.id = "steam:3758190";
+    pending.game_key = "linked-game";
+    if (!steam_soundtracks::installedAlbums(steam_root, {pending}).empty()) return 12;
     touch(ext_lib / L"steamapps" / L"music" / L"Wuchang Fallen Feathers Soundtrack" / L"01 Wuchang.flac");
     touch(ext_lib / L"steamapps" / L"music" / L"Wuchang Fallen Feathers Soundtrack" / L"01 Wuchang.mp3");
     touch(ext_lib / L"steamapps" / L"music" / L"Loose Bonus OST" / L"01 Theme.mp3");
+
+    auto other = pending;
+    other.steam_appid = 7654321;
+    const auto ready = steam_soundtracks::installedAlbums(steam_root, {other, pending});
+    if (ready.size() != 1 || !ready[0].steam_installed || ready[0].game_key != pending.game_key ||
+        ready[0].tracks.size() != 1 || ready[0].tracks[0].local_file.extension() != L".flac") return 13;
 
     const auto scanned = steam_soundtracks::scan(steam_root, {});
     if (scanned.size() != 2) {

@@ -93,6 +93,8 @@ public:
     bool soundtrackHoldsFloor() const { return soundtrack_voice_ != nullptr && !soundtrack_clearing_; }
     uint32_t soundtrackQueuedChunks() const;
     double soundtrackPosition() const;
+    double soundtrackBufferedPosition() const;
+    bool soundtrackLastPushed() const { return soundtrack_last_pushed_; }
     bool soundtrackFinished() const;
     bool soundtrackSpectrum(std::array<float, 20>& bands) const;
     // Returns the live spectrum of whichever music source is audible (soundtrack player first,

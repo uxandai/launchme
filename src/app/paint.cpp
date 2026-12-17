@@ -84,6 +84,10 @@ void Launcher::paint(bool overlay) {
     context.screenshots = screenshotsOpen() ? &screenshots_.ui : nullptr;
     music_ui::View music_view;
     music_ui::PopupView music_popup_view;
+    if (music_.active) {
+        const auto& album = music_.playing_album;
+        musicCoverSlotFor(album.id, album.cover_file, album.game_key);
+    }
     if (musicPlayerOpen()) { musicFillView(music_view, desktop_mode_); context.music = &music_view; }
     if (music_.popup_open) { musicFillPopup(music_popup_view); context.music_popup = &music_popup_view; }
     musicFillDesktopBar(context.music_bar);
@@ -1097,7 +1101,7 @@ void Launcher::paint(bool overlay) {
     if (fileBrowserOpen()) context.file_browser = &file_browser_;
     if (color_editor_.open && settingsOpen()) context.color_editor = &color_editor_;
     screensaver::View screensaver;
-    if (screensaverActive()) { screensaver = screensaverView(); context.screensaver = &screensaver; }
+    if (screensaverActive()) { screensaver = screensaverView(); context.screensaver = &screensaver; context.hint_device = hintDevice(); }
     TourView tour;
     if (tour_.alpha > 0.003f) { tourView(tour); context.tour = &tour; }
     context.quick_ring_time = static_cast<float>(ambient_time_);

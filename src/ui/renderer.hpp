@@ -308,9 +308,9 @@ public:
     // Storage Manager game cover thumbnails (src/app/storage.cpp).
     void resetStorageCovers(size_t count) { storage_covers_.clear(); storage_covers_.resize(count); }
     void setStorageCover(size_t index, ImageBytes pixels);
-    // Soundtrack Player album/game cover slots (src/app/music_player.cpp).
+    // Soundtrack Player album/game cover & backdrop slots (src/app/music_player.cpp).
     void resetMusicCovers(size_t count) { music_covers_.clear(); music_covers_.resize(count); }
-    void setMusicCover(size_t index, ImageBytes pixels, CropFocus focus = {});
+    void setMusicCover(size_t index, ImageBytes pixels, CropFocus focus = {}, uint32_t short_edge = 512);
     bool hasMusicCover(size_t index) const { return index < music_covers_.size() && music_covers_[index].loaded(); }
     void setTileBackdrop(ImageBytes bytes);
     void setPlatformBadge(const std::wstring& platform, std::vector<uint8_t> pixels);

@@ -158,33 +158,39 @@ void Launcher::openSettingsSearch() {
     settingsActivate(); // Straight into the field: type.
 }
 
+// Every typed word in the hit's title, description or place; 0 = no, 2 = all of them in the title, 1 = elsewhere.
+int Launcher::settingsHitMatch(const SettingsHit& hit, const std::vector<std::wstring>& words) {
+    if (words.empty()) return 0;
+    const auto title = unicode_text::lower(hit.title);
+    const auto rest = title + L' ' + unicode_text::lower(hit.description) + L' ' + unicode_text::lower(hit.where);
+    const auto all = [&](const std::wstring& text) {
+        return std::all_of(words.begin(), words.end(), [&](const std::wstring& word) { return text.find(word) != std::wstring::npos; });
+    };
+    return !all(rest) ? 0 : all(title) ? 2 : 1;
+}
+
+std::vector<std::wstring> Launcher::settingsSearchWords(const std::wstring& query) {
+    std::vector<std::wstring> words;
+    const auto lowered = unicode_text::lower(query);
+    size_t start = 0;
+    while (start < lowered.size()) {
+        const auto end = lowered.find_first_of(L" \t", start);
+        if (end == std::wstring::npos) { words.push_back(lowered.substr(start)); break; }
+        if (end > start) words.push_back(lowered.substr(start, end - start));
+        start = end + 1;
+    }
+    return words;
+}
+
 // The field (in Tryb TV's search page) and the settings that have every typed word (titles first).
 void Launcher::settingsSearchRows(const std::function<void(Row)>& add, bool include_field) {
     if (include_field) add({Id::settings_search, Control::text, tr(L"Szukaj w ustawieniach"), {}, settings_search_query_});
-    std::vector<std::wstring> words;
-    {
-        const auto lowered = unicode_text::lower(settings_search_query_);
-        size_t start = 0;
-        while (start < lowered.size()) {
-            const auto end = lowered.find_first_of(L" \t", start);
-            if (end == std::wstring::npos) { words.push_back(lowered.substr(start)); break; }
-            if (end > start) words.push_back(lowered.substr(start, end - start));
-            start = end + 1;
-        }
-    }
+    const auto words = settingsSearchWords(settings_search_query_);
     if (words.empty()) return;
     struct Scored { size_t index; int rank; };
     std::vector<Scored> found;
-    for (size_t i = 0; i < settings_hits_.size(); ++i) {
-        const auto& hit = settings_hits_[i];
-        const auto title = unicode_text::lower(hit.title);
-        const auto rest = title + L' ' + unicode_text::lower(hit.description) + L' ' + unicode_text::lower(hit.where);
-        const auto all = [&](const std::wstring& text) {
-            return std::all_of(words.begin(), words.end(), [&](const std::wstring& word) { return text.find(word) != std::wstring::npos; });
-        };
-        if (!all(rest)) continue;
-        found.push_back({i, all(title) ? 0 : 1});
-    }
+    for (size_t i = 0; i < settings_hits_.size(); ++i)
+        if (const int match = settingsHitMatch(settings_hits_[i], words)) found.push_back({i, match == 2 ? 0 : 1});
     std::stable_sort(found.begin(), found.end(), [](const Scored& a, const Scored& b) { return a.rank < b.rank; });
     if (found.empty()) {
         Row none{Id::settings_hit, Control::action, tr(L"Nic nie pasuje"), tr(L"Spróbuj innej nazwy."), {}};
@@ -213,7 +219,11 @@ void Launcher::settingsSearchEdited() {
 // To the setting: its category, the tiles on the way, the row focused (and scrolled into view).
 void Launcher::settingsSearchJump(size_t index) {
     if (index >= settings_hits_.size()) return;
-    const auto hit = settings_hits_[index];
+    settingsJumpTo(settings_hits_[index]);
+}
+
+// Also from Ctrl+K (desktop_quick.cpp), with a hit from its own copy of the index: Settings already open.
+void Launcher::settingsJumpTo(SettingsHit hit) {
     settings_search_query_.clear();
     desktop_settings_search_focus_ = false;
     desktop_settings_search_caret_ = 0;

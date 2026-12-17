@@ -143,6 +143,7 @@ struct View {
     float time = 0;     // Seconds since it started: glow drift.
     bool empty = false; // No game qualifies: a dim screen with a slow accent glow.
     std::array<float, 20> spectrum{}; // Visualizer: smoothed live spectrum of the cached soundtrack.
+    bool can_open = false, can_step = false; // Hints in the corner: A opens the game, LB/RB step the slideshow.
     struct Item {
         int slot = -1;      // Renderer image slot; -1 = nothing.
         float age = 0;      // Seconds since this game became current.
@@ -161,8 +162,13 @@ struct View {
 // that wakes it never acts on the screen beneath: neither its character, key release,
 // auto-repeat, the right-button release, a double-click's second press, nor a pad
 // button or stick that is still held.
-enum class Verdict { pass, swallow, wake };
+// While a game is on screen a few inputs steer it instead of waking it: `open` ends the
+// screensaver and opens that game's details, `next` and `previous` step the slideshow
+// and keep it running. The launcher decides which of them are available (Action, PadActions).
+enum class Verdict { pass, swallow, wake, open, next, previous };
 enum class Button { left, left_double, right, middle, extra };
+enum class Action { none, open, next, previous };
+struct PadActions { uint16_t open = 0, next = 0, previous = 0; }; // Pad buttons for each action.
 
 class InputGate {
 public:
@@ -178,10 +184,14 @@ public:
     void deactivate() { active_ = false; key_ = 0; character_ = false; right_up_ = false; pad_ = false; double_click_until_ = 0; }
     bool active() const { return active_; }
 
-    Verdict keyDown(unsigned key, bool repeated) {
+    Verdict keyDown(unsigned key, bool repeated, Action action = Action::none) {
         if (active_) {
-            if (repeated) return Verdict::swallow; // Held since before it started.
+            if (repeated) return Verdict::swallow; // Held since before it started (or a held step key).
+            // Steps keep it running: their characters and releases are swallowed while it is active.
+            if (action == Action::next) return Verdict::next;
+            if (action == Action::previous) return Verdict::previous;
             key_ = key; character_ = true;
+            if (action == Action::open) { active_ = false; return Verdict::open; }
             return wake();
         }
         if (key_ && key == key_ && repeated) return Verdict::swallow;
@@ -217,12 +227,19 @@ public:
         return dx * dx + dy * dy > wake_distance * wake_distance ? wake() : Verdict::swallow;
     }
     // One gamepad frame. Buttons and a stick held when it started are ignored until released.
-    Verdict pad(uint16_t buttons, bool stick) {
+    Verdict pad(uint16_t buttons, bool stick, PadActions actions = {}) {
         if (active_) {
             if (pad_baseline_) { held_ = buttons; stick_held_ = stick; pad_baseline_ = false; return Verdict::swallow; }
             held_ &= buttons;
             if (!stick) stick_held_ = false;
-            if ((buttons & ~held_) || (stick && !stick_held_)) { pad_ = true; return wake(); }
+            const uint16_t fresh = buttons & ~held_;
+            const uint16_t steps = actions.next | actions.previous;
+            if (fresh && !(fresh & ~steps)) { // Only step buttons: one step per press, held ones wait for release.
+                held_ |= fresh;
+                return (fresh & actions.next) ? Verdict::next : Verdict::previous;
+            }
+            if (fresh && fresh == (fresh & actions.open)) { pad_ = true; active_ = false; return Verdict::open; }
+            if (fresh || (stick && !stick_held_)) { pad_ = true; return wake(); }
             return Verdict::swallow;
         }
         if (pad_) {

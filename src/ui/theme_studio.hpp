@@ -14,9 +14,8 @@
 namespace theme_ui {
 using Rect = settings_ui::Rect;
 enum class Tab { layout, wallpaper, bar, tiles, colors, fonts, overlay, startup, other, looks };
-// TODO: the Looks tab (Wyglądy: Cofnij zmiany, Zapisz wygląd, the saved looks) is hidden for now. Its state, rows,
-// drawing, the preset files and the tests stay; set this to true to bring it back as the last tab.
-inline constexpr bool looks_tab_shown = false;
+// The Looks tab (Wyglądy: Cofnij zmiany, Zapisz wygląd, the ready-made and saved looks), the last tab.
+inline constexpr bool looks_tab_shown = true;
 inline constexpr int tab_count = looks_tab_shown ? 10 : 9;
 inline constexpr const wchar_t* tab_names[] = {trKey(L"Układ"), trKey(L"Tapeta"), trKey(L"Pasek dolny"), trKey(L"Kafelki"), trKey(L"Kolory"),
                                                trKey(L"Czcionki"), trKey(L"Nakładka"), trKey(L"Rozruch"), trKey(L"Inne"), trKey(L"Wyglądy")};
@@ -59,7 +58,8 @@ struct State {
     int item = 0;           // Wyglądy: 0 undo, 1 save, 2.. the saved looks.
     float scroll = 0;
     std::vector<Option> options;
-    std::vector<std::wstring> saved;
+    std::vector<std::wstring> saved; // The ready-made looks (the first `builtins`), then the saved ones.
+    int builtins = 0;
     int active = -1;        // The saved look the current one equals.
     int layout = 0;         // The home layout in use (the preview's scene).
     bool naming = false;
@@ -245,7 +245,7 @@ struct Layout {
             for (int i = 0; i < static_cast<int>(state.saved.size()); ++i) {
                 const auto c = chip(i, state.scroll);
                 if (!c.contains(x, y)) continue;
-                h.kind = chipDelete(c).contains(x, y) ? Hit::chip_delete : Hit::chip; h.index = i;
+                h.kind = i >= state.builtins && chipDelete(c).contains(x, y) ? Hit::chip_delete : Hit::chip; h.index = i;
                 return h;
             }
             return h;

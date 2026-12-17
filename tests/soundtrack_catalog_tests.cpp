@@ -140,6 +140,30 @@ int main() {
     if (normalized.size() != 3 || normalized[0].id != "hades000001" || normalized[1].id != "hades000002" || normalized[2].id != "hades000034")
         return 18;
 
+    // 10. Fast --print stream line parsing & batch resolveStreamUrls.
+    const std::string print_out =
+        "dQw4w9WgXcQ\t185.5\thttps://rr1.googlevideo.com/videoplayback?id=1\t{\"User-Agent\": \"Mozilla/5.0 Test\"}\n"
+        "bad_id\t10\thttps://ignored\tNA\n"
+        "abc123XYZ89\tNA\thttps://rr2.googlevideo.com/videoplayback?id=2\tNA\n";
+    const auto parsed_lines = parseStreamPrintLines(print_out);
+    if (parsed_lines.size() != 2 || parsed_lines[0].first != "dQw4w9WgXcQ" ||
+        parsed_lines[0].second.duration < 185.0 || parsed_lines[0].second.headers.find(L"User-Agent: Mozilla/5.0 Test") == std::wstring::npos ||
+        parsed_lines[1].first != "abc123XYZ89" || parsed_lines[1].second.url.find(L"videoplayback?id=2") == std::wstring::npos)
+        return 19;
+
+    int batch_calls = 0;
+    auto fake_batch = [&](const std::filesystem::path&, const std::filesystem::path&,
+                          const std::vector<std::wstring>& args, const std::function<bool()>&) {
+        ++batch_calls;
+        helper_process::Result r;
+        r.ok = false; // Even if 1 video in a batch fails under --ignore-errors, valid lines must be returned.
+        r.output = print_out;
+        (void)args;
+        return r;
+    };
+    const auto batched = resolveStreamUrls(L"yt-dlp-test", {}, {"dQw4w9WgXcQ", "abc123XYZ89"}, fake_batch, {});
+    if (batch_calls != 1 || batched.size() != 2) return 20;
+
     std::cout << "soundtrack_catalog tests passed\n";
     return 0;
 }

@@ -6,6 +6,7 @@
 #include "../artwork/artwork_sources.hpp"
 #include "../artwork/image_compact.hpp"
 #include "../library/emulation_intros.hpp"
+#include "../platform/sound_packs.hpp"
 
 using namespace settings_ui;
 
@@ -206,6 +207,7 @@ bool Launcher::settingsExtraToggle(const Row& row) {
 bool Launcher::settingsExtraChoose(const Row& row) {
     if (emulationSettingsChoose(row)) return true; // Gry emulowane (emulation_library.cpp).
     if (gameModsSettingsChoose(row)) return true;  // Uruchamianie → Mody gier (game_mods.cpp).
+    if (readyLookChoose(row)) return true;         // Interfejs → Gotowy wygląd (theme_looks.cpp).
     if (row.id == Id::glassy_tint) {
         settings_.glassy_tint = static_cast<AppSettings::GlassyTint>(std::clamp(settings_state_.choice, 0, 2));
         settings_state_.editing = false;
@@ -336,6 +338,16 @@ bool Launcher::settingsExtraActivate(const Row& row) {
             showNotification(NotificationKind::error, tr(L"Nie można otworzyć folderu"), folder.wstring(), 0, {NoticeTarget::Action::temporary});
         else
             audio_.context();
+        return true;
+    }
+    if (row.id == Id::ui_sound_packs) { // How a set's folder looks; its button opens <config>/sounds (made with a README).
+        const auto sounds = sound_packs::root(userConfigDirectory());
+        sound_packs::prepare(sounds);
+        openInfoSheet(tr(L"Własne zestawy dźwięków"), tr(L"Jak przygotować folder z dźwiękami"), sound_packs::guide(sounds), tr(L"Otwórz folder"),
+                      [this, sounds] {
+                          if (execute_(hwnd_, GameAction{sounds.wstring(), {}, {}, ActionKind::open_client}) <= 32)
+                              showNotification(NotificationKind::error, tr(L"Nie można otworzyć folderu"), sounds.wstring(), 0, {NoticeTarget::Action::temporary});
+                      });
         return true;
     }
     if (row.id == Id::screenshots_open) { openScreenshots(); return true; }

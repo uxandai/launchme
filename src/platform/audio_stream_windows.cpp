@@ -91,8 +91,8 @@ std::wstring virtualNameForContentType(const std::wstring& content_type) {
 // Seekable, range-cached WinHTTP IMFByteStream + IMFAttributes for Media Foundation.
 class WinHttpByteStream final : public IMFByteStream, public IMFAttributes {
 public:
-    static constexpr uint64_t block_size = 256 * 1024;
-    static constexpr size_t max_cached_blocks = 20; // Up to 5 MB LRU cache (covers moov + smooth lookahead).
+    static constexpr uint64_t block_size = 128 * 1024;
+    static constexpr size_t max_cached_blocks = 32; // Up to 4 MB LRU cache (faster first probe + smooth lookahead).
 
     WinHttpByteStream() {
         MFCreateAttributes(attrs_.GetAddressOf(), 4);

@@ -106,7 +106,12 @@ void Launcher::settingsChoose(const Row& row) {
         requestMusic();
     }
     else if (row.id == Id::ui_sound) { // Zestaw dźwięków: heard once it is read (Brak: silence).
-        settings_.ui_sound = std::clamp(settings_state_.choice, 0, static_cast<int>(ui_sounds.size()) - 1);
+        const int builtin = static_cast<int>(ui_sounds.size());
+        if (settings_state_.choice < builtin) { settings_.ui_sound = std::max(0, settings_state_.choice); settings_.ui_sound_pack.clear(); }
+        else if (static_cast<size_t>(settings_state_.choice - builtin) < ui_sound_packs_.size()) {
+            settings_.ui_sound_pack = ui_sound_packs_[static_cast<size_t>(settings_state_.choice - builtin)];
+            settings_.ui_sound = 0; // Under it: the built-in set, if its folder goes away.
+        }
         applyUiSounds();
         requestSound(SoundCue::navigation, settings_.ui_sound, true);
         requestSound(SoundCue::toast, settings_.toast_sound, false);

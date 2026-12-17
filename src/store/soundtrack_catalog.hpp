@@ -72,10 +72,11 @@ struct SessionState {
 // Detects a YouTube playlist ID ("list=...") from a URL.
 std::optional<std::string> youtubePlaylistId(std::wstring_view text);
 
-// Pure JSON parsers (directly unit-tested).
+// Pure JSON & fast --print parsers (directly unit-tested).
 std::vector<SearchItem> parseSearchJson(std::string_view json, bool assume_playlist = false);
 std::vector<Track> parseAlbumTracksJson(std::string_view json, const std::wstring& fallback_artist = {});
 std::optional<StreamInfo> parseStreamInfoJson(std::string_view json);
+std::vector<std::pair<std::string, StreamInfo>> parseStreamPrintLines(std::string_view output);
 
 // Scores a YouTube search result for a game OST lookup (higher = better; < 0 = reject).
 int scoreSearchItem(std::wstring_view clean_game_title, const SearchItem& item);
@@ -110,6 +111,13 @@ std::optional<StreamInfo> resolveStreamUrl(const std::filesystem::path& ytdlp,
                                            std::string_view youtube_id,
                                            const game_music::RunProcess& run,
                                            const std::function<bool()>& cancel);
+
+// Batch-resolves multiple YouTube video IDs in a single yt-dlp invocation (amortizes startup overhead).
+std::vector<std::pair<std::string, StreamInfo>> resolveStreamUrls(const std::filesystem::path& ytdlp,
+                                                                  const std::filesystem::path& work_dir,
+                                                                  const std::vector<std::string>& youtube_ids,
+                                                                  const game_music::RunProcess& run,
+                                                                  const std::function<bool()>& cancel);
 
 // Metadata cache & persistent session storage under <config>.
 std::filesystem::path catalogCacheFolder(const std::filesystem::path& config_root);

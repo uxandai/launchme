@@ -11,6 +11,7 @@
 #include <string>
 #include <unordered_map>
 #include <utility>
+#include <vector>
 
 namespace launcher_state {
 // One game of the slideshow bound to a renderer image slot (0-2; the three items
@@ -39,6 +40,9 @@ struct ScreensaverState {
     bool owned_audio = false;      // Visualizer called audio_.setGameMusic itself (stop cleanly on wake).
     std::shared_ptr<std::atomic_uint64_t> music_generation = std::make_shared<std::atomic_uint64_t>(0);
     std::array<float, 20> spectrum{};
+    std::vector<std::string> history; // Games shown before the current one, oldest first (LB / Left steps back).
+    bool skip = false;                // A step was asked for: advance as soon as the upcoming game is ready.
+    bool stepping_back = false;       // The upcoming game came from `history`: the current one is not pushed.
     ScreensaverItem previous{.slot = 0}, current{.slot = 1}, upcoming{.slot = 2};
 };
 } // namespace launcher_state

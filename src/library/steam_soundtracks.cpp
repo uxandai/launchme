@@ -444,6 +444,31 @@ std::vector<soundtrack_catalog::Album> scan(const std::filesystem::path& steam_r
     return albums;
 }
 
+std::vector<soundtrack_catalog::Album> installedAlbums(const std::filesystem::path& steam_root,
+                                                       std::vector<soundtrack_catalog::Album> pending) {
+    if (steam_root.empty() || pending.empty()) return {};
+    const auto libs = libraryFolders(steam_root);
+    std::vector<soundtrack_catalog::Album> ready;
+    for (auto& album : pending) {
+        const auto id = album.steam_appid;
+        if (!id || album.source != "steam") continue;
+        const auto file = L"appmanifest_" + std::to_wstring(id) + L".acf";
+        for (const auto& lib : libs) {
+            const auto m = parseManifest(lib / L"steamapps" / file);
+            if (!m || m->app_id != id || !m->installed) continue;
+            const auto dir = findInstalledMusicFolder(m->steamapps, m->install_dir, album.title);
+            std::wstring fmt;
+            album.tracks = scanAudioFolder(dir, album.title, &fmt);
+            if (album.tracks.empty()) continue;
+            album.steam_installed = true;
+            album.subtitle = fmt.empty() ? L"Steam OST" : (L"Steam OST · " + fmt);
+            ready.push_back(std::move(album));
+            break;
+        }
+    }
+    return ready;
+}
+
 std::wstring installUri(uint32_t app_id) {
     return app_id ? (L"steam://install/" + std::to_wstring(app_id)) : std::wstring{};
 }

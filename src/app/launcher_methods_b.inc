@@ -846,6 +846,10 @@ private:
     bool steam_rows_available_ = false; // buildShelves: Ostatnio zaktualizowane and Jeszcze niegrane can be rows.
     void settingsSearchEdited(); // The typed words changed: the list follows.
     void settingsSearchJump(size_t hit);
+    void settingsJumpTo(SettingsHit hit);
+    static int settingsHitMatch(const SettingsHit& hit, const std::vector<std::wstring>& words);
+    static std::vector<std::wstring> settingsSearchWords(const std::wstring& query);
+    std::vector<SettingsHit> quick_hits_; // Ctrl+K's own copy of the settings index, built on the first typed letter.
     void openSettingsCollections();
     // Bottom-right button hints (input_hints.cpp): for the screen and the last used input.
     void inputHints(ViewContext& context) const;
@@ -1040,9 +1044,11 @@ private:
     void closeMusicPlayer();
     void openMusicPopup();
     void closeMusicPopup();
-    void tickMusicPlayer(float dt, bool& needs_paint);
+    void tickMusicPlayer(float dt, bool& needs_paint, bool& decorative);
     void musicBuildCatalog();
     void musicScanSteamSoundtracks();
+    void musicCheckInstalls();
+    void musicInstallFinished(const soundtrack_catalog::Album& album);
     void musicOpenCatalogIndex(int index);
     void musicOpenGame(const Game& game);
     void musicSearchYoutube(const std::wstring& query);
@@ -1064,8 +1070,18 @@ private:
     bool musicIsFavorite(const std::string& id) const;
     void musicSaveSession(bool force = false);
     void musicPrefetchNext();
+    void musicPrepareNextTrack(const soundtrack_catalog::Track& track);
+    void musicCancelPrebuffer();
+    void musicWarmAlbumUrls(const std::vector<std::string>& youtube_ids);
+    int musicImageSlot(const std::string& key, bool backdrop);
     int musicCoverSlotFor(const std::string& key, const std::filesystem::path& cover_file, const std::string& game_key);
-    void musicFillView(music_ui::View& out, bool desktop) const;
+    int musicAlbumSlot(const soundtrack_catalog::Album& album) const;
+    music_ui::ScreenLayout musicScreenLayout() const;
+    const Game* musicBackdropGame() const;
+    int musicBackdropSlotFor(const Game& game);
+    void musicSyncBackdrop();
+    void musicFillNow(music_ui::NowPlaying& out) const;
+    void musicFillView(music_ui::View& out, bool desktop);
     void musicFillPopup(music_ui::PopupView& out) const;
     void musicFillDesktopBar(music_ui::DesktopBarView& out) const;
     bool musicCharacter(wchar_t ch);

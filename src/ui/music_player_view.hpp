@@ -44,7 +44,7 @@ inline const wchar_t* filterLabel(Filter filter) {
 }
 
 // Which zone holds focus in TV / keyboard navigation.
-enum class FocusZone { back, search, filters, sort, list, album_actions, tracks, controls, volume };
+enum class FocusZone { back, search, filters, sort, list, album_actions, tracks, seek, controls, volume };
 
 struct CatalogRow {
     std::string id;          // Game key, steam:<appid>, ytpl:<id>, ytvid:<id>
@@ -79,17 +79,21 @@ struct NowPlaying {
     std::wstring source_label;  // "Steam OST", "YouTube", ...
     int cover_slot = -1;        // Renderer slot for the playing album's cover.
     double position = 0.0;
+    double buffered = 0.0;      // Buffered position in seconds (for secondary translucent bar).
     double duration = 0.0;
     float volume = 0.55f;
     bool shuffle = false;
     int repeat = 0;             // 0 = off, 1 = all, 2 = one.
     std::array<float, 20> spectrum{};
-    std::vector<TrackRow> up_next; // Next few tracks in queue.
 };
 
 struct View {
     bool open = false;
     bool desktop = false;
+    int backdrop_slot = -1;      // Renderer music_covers_ slot for ambient game hero backdrop.
+    int prev_backdrop_slot = -1; // Outgoing backdrop slot during cross-fade.
+    float backdrop_fade = 1.0f;  // 0 -> 1 cross-fade between prev_backdrop_slot and backdrop_slot.
+    float view_fade = 1.0f;      // 0 -> 1 fast fade when switching catalog <-> album / YT results.
     Filter filter = Filter::all;
     SortMode sort_mode = SortMode::recent_played;
     int steam_ost_count = 0;
@@ -118,7 +122,8 @@ struct View {
     bool album_loading = false;
     int album_action = 0;                 // 0: Play, 1: Shuffle, 2: Favorite, 3: Alt YT / Install Steam.
 
-    std::vector<CatalogRow> catalog;
+    size_t catalog_first = 0, catalog_count = 0;
+    std::vector<CatalogRow> catalog; // Visible rows indexed from catalog_first.
     int catalog_selected = 0;
     float catalog_scroll = 0.0f;
 
@@ -250,7 +255,7 @@ struct ScreenLayout {
     // Scrollable catalog grid viewport beneath the filter bar (zero extra box inset!).
     Rect gridArea() const {
         const auto l = leftPane();
-        return {l.left, l.top + filterBarH() + (desktop ? 16.0f : 20.0f), l.right, l.bottom};
+        return {l.left, l.top + filterBarH() + (desktop ? 20.0f : 24.0f), l.right, l.bottom};
     }
 
     // Explicit "Szukaj „<query>” na YouTube" banner below filtered catalog tiles.
@@ -279,7 +284,7 @@ struct ScreenLayout {
         const float w = g.right - g.left;
         return std::clamp(static_cast<int>((w + catalogCellGap()) / (desktop ? 176.0f : 222.0f)), 2, 5);
     }
-    float catalogCellGap() const { return desktop ? 18.0f : 22.0f; }
+    float catalogCellGap() const { return desktop ? 22.0f : 26.0f; }
     float catalogCardW() const {
         const auto g = gridArea();
         const int cols = catalogCols();
@@ -311,12 +316,12 @@ struct ScreenLayout {
 
     // Compact album detail header & tracklist directly on the clean leftPane canvas:
     // small square cover (so browsing album X while playing Y stays unmistakable) + title/subtitle + compact icon actions.
-    static constexpr float track_row_h = 48.0f;
-    static constexpr float track_row_gap = 4.0f;
+    static constexpr float track_row_h = 50.0f;
+    static constexpr float track_row_gap = 6.0f;
 
     float albumHeaderH(bool steam_installable = false) const {
-        if (steam_installable) return desktop ? 112.0f : 124.0f;
-        return desktop ? 68.0f : 76.0f;
+        if (steam_installable) return desktop ? 118.0f : 130.0f;
+        return desktop ? 74.0f : 82.0f;
     }
     Rect albumHeader(bool steam_installable = false) const {
         const auto l = leftPane();
@@ -370,7 +375,7 @@ struct ScreenLayout {
     }
     Rect trackListArea(bool steam_installable = false) const {
         const auto l = leftPane();
-        return {l.left, l.top + albumHeaderH(steam_installable) + 12.0f, l.right, l.bottom};
+        return {l.left, l.top + albumHeaderH(steam_installable) + (desktop ? 16.0f : 18.0f), l.right, l.bottom};
     }
     Rect trackRow(size_t index, float scroll, bool steam_installable = false) const {
         const auto a = trackListArea(steam_installable);
@@ -378,66 +383,85 @@ struct ScreenLayout {
         return {a.left, y, a.right, y + track_row_h};
     }
 
-    // Right pane (Now Playing) internal geometry.
-    Rect nowCover() const {
+    // Right pane (Now Playing): spacious, optically balanced vertical composition with a prominent visualizer.
+    float nowCoverSide() const {
         const auto r = rightPane();
         const float w = r.right - r.left;
         const float h = r.bottom - r.top;
-        const float side = desktop
-                               ? std::clamp(std::min(w - 48.0f, h * 0.34f), 140.0f, 232.0f)
-                               : std::clamp(std::min(w - 56.0f, h * 0.34f), 116.0f, 224.0f);
+        return desktop
+                   ? std::clamp(std::min(w - 56.0f, h * 0.33f), 132.0f, 232.0f)
+                   : std::clamp(std::min(w - 64.0f, h * 0.34f), 130.0f, 248.0f);
+    }
+    float visualizerH() const {
+        const auto r = rightPane();
+        const float h = r.bottom - r.top;
+        return desktop
+                   ? std::clamp(h * 0.135f, 52.0f, 92.0f)
+                   : std::clamp(h * 0.145f, 62.0f, 112.0f);
+    }
+    float nowContentTop() const {
+        const auto r = rightPane();
+        const float h = r.bottom - r.top;
+        const float gap_cov_vis   = desktop ? 22.0f : 26.0f;
+        const float gap_vis_title = desktop ? 20.0f : 24.0f;
+        const float title_block   = desktop ? 52.0f : 56.0f;
+        const float gap_title_prg = desktop ? 22.0f : 26.0f;
+        const float prg_h         = 18.0f;
+        const float gap_prg_ctrl  = desktop ? 44.0f : 48.0f;
+        const float ctrl_rad      = desktop ? 22.0f : 26.0f;
+        const float gap_ctrl_vol  = desktop ? 28.0f : 32.0f;
+        const float vol_h         = 20.0f;
+        const float total = nowCoverSide() + gap_cov_vis + visualizerH() + gap_vis_title +
+                            title_block + gap_title_prg + prg_h + gap_prg_ctrl + ctrl_rad + gap_ctrl_vol + vol_h;
+        return r.top + std::max(desktop ? 22.0f : 24.0f, (h - total) * 0.44f);
+    }
+    Rect nowCover() const {
+        const auto r = rightPane();
+        const float side = nowCoverSide();
         const float cx = (r.left + r.right) * 0.5f;
-        const float top = r.top + (desktop ? 24.0f : 22.0f);
+        const float top = nowContentTop();
         return {cx - side * 0.5f, top, cx + side * 0.5f, top + side};
     }
     Rect visualizerRect() const {
         const auto r = rightPane();
         const auto c = nowCover();
-        const float inset = desktop ? 28.0f : 28.0f;
-        return {r.left + inset, c.bottom + 14.0f, r.right - inset, c.bottom + (desktop ? 44.0f : 54.0f)};
+        const float inset = desktop ? 24.0f : 26.0f;
+        const float top = c.bottom + (desktop ? 22.0f : 26.0f);
+        return {r.left + inset, top, r.right - inset, top + visualizerH()};
     }
-    float titleTop() const { return visualizerRect().bottom + 10.0f; }
+    float titleTop() const { return visualizerRect().bottom + (desktop ? 20.0f : 24.0f); }
     Rect nowTitleArea() const {
         const auto r = rightPane();
         const float ty = titleTop();
-        return {r.left + 16.0f, ty, r.right - 16.0f, ty + 48.0f};
+        return {r.left + 16.0f, ty, r.right - 16.0f, ty + 52.0f};
     }
     Rect progressBar() const {
         const auto r = rightPane();
-        const float y = titleTop() + (desktop ? 52.0f : 56.0f);
-        return {r.left + 24.0f, y, r.right - 24.0f, y + 18.0f};
+        const float y = titleTop() + (desktop ? 74.0f : 82.0f);
+        return {r.left + 26.0f, y, r.right - 26.0f, y + 18.0f};
     }
     // Transport buttons: 0=Shuffle, 1=Prev, 2=Play/Pause, 3=Next, 4=Repeat, 5=Stop.
     Rect controlButton(int idx) const {
         const auto r = rightPane();
         const float cx = (r.left + r.right) * 0.5f;
-        const float cy = progressBar().bottom + (desktop ? 34.0f : 36.0f);
+        const float cy = progressBar().bottom + (desktop ? 44.0f : 48.0f);
         if (desktop) {
             const float half = std::max(100.0f, (r.right - r.left) * 0.5f - 28.0f);
             const float s = std::min(1.0f, half / 132.0f);
             const float offsets[6] = {-118.0f * s, -62.0f * s, -8.0f * s, 46.0f * s, 94.0f * s, 132.0f * s};
-            const float rad = idx == 2 ? 21.0f : 15.0f;
+            const float rad = idx == 2 ? 22.0f : 16.0f;
             const float x = cx + offsets[std::clamp(idx, 0, 5)];
             return {x - rad, cy - rad, x + rad, cy + rad};
         }
-        const float offsets[6] = {-118.0f, -62.0f, 0.0f, 62.0f, 118.0f, 162.0f};
-        const float rad = idx == 2 ? 24.0f : 18.0f;
+        const float offsets[6] = {-124.0f, -66.0f, 0.0f, 66.0f, 124.0f, 170.0f};
+        const float rad = idx == 2 ? 26.0f : 19.0f;
         const float x = cx + offsets[std::clamp(idx, 0, 5)];
         return {x - rad, cy - rad, x + rad, cy + rad};
     }
     Rect volumeBar() const {
         const auto r = rightPane();
-        const float y = controlButton(2).bottom + 18.0f;
-        return {r.left + 52.0f, y, r.right - 24.0f, y + 20.0f};
-    }
-    Rect upNextArea() const {
-        const auto r = rightPane();
-        return {r.left + 22.0f, volumeBar().bottom + 18.0f, r.right - 22.0f, r.bottom - 14.0f};
-    }
-    Rect upNextRow(size_t index) const {
-        const auto up = upNextArea();
-        const float y = up.top + 24.0f + static_cast<float>(index) * 26.0f;
-        return {up.left - 8.0f, y, up.right + 8.0f, y + 25.0f};
+        const float y = controlButton(2).bottom + (desktop ? 28.0f : 32.0f);
+        return {r.left + 54.0f, y, r.right - 26.0f, y + 20.0f};
     }
 };
 

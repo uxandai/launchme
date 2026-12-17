@@ -254,6 +254,31 @@ int LauncherUiTest::studioLibraries(HWND window) {
     app.desktop_quick_.query = L"capcom"; app.desktopQuickUpdate();
     if (std::none_of(app.desktop_quick_.items.begin(), app.desktop_quick_.items.end(), [](const auto& item) { return item.target == "publisher:capcom"; })) return 9835;
     app.desktopQuickClose();
+    // Single settings: "wygaszacz" offers the screensaver's own settings with where they are; Enter opens
+    // Settings on that row (flashing), the library left as it was.
+    app.desktopQuickOpen();
+    app.desktop_quick_.query = L"wygaszacz"; app.desktopQuickUpdate();
+    {
+        const auto& items = app.desktop_quick_.items;
+        const auto hit = std::find_if(items.begin(), items.end(), [](const auto& item) {
+            return item.kind == desktop_ui::QuickItem::Kind::setting && item.target.starts_with("hit:") && item.detail.find(L"›") != std::wstring::npos;
+        });
+        if (hit == items.end() || app.quick_hits_.empty() || app.settingsOpen()) return 9891;
+        const auto title = hit->title;
+        if (!capture(L"quick-settings.png")) return 9896;
+        app.desktopQuickRun(static_cast<int>(hit - items.begin()), false);
+        if (!app.settingsOpen() || app.desktop_quick_.open || !app.quick_hits_.empty() || app.settings_flash_row_ < 0 ||
+            app.settings_state_.row() < 0 || app.settings_rows_[static_cast<size_t>(app.settings_state_.row())].title != title) return 9892;
+        if (!capture(L"quick-setting-jump.png")) return 9893;
+        app.back(); app.back();
+        if (app.settingsOpen()) { app.settings_state_.closeAll(); app.back(); }
+        if (app.settingsOpen()) return 9894;
+    }
+    // A single letter does not search the settings (too many of them).
+    app.desktopQuickOpen();
+    app.desktop_quick_.query = L"w"; app.desktopQuickUpdate();
+    if (!app.quick_hits_.empty()) return 9895;
+    app.desktopQuickClose();
     // The gold edge on a poster.
     app.desktopShowSection("all");
     for (int i = 0; i < 30; ++i) { app.last_frame_ -= std::chrono::milliseconds(50); app.tick(); }

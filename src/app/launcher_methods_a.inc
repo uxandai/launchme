@@ -386,6 +386,10 @@ private:
     // System → Aktualizacje's row: its title, help and button.
     std::tuple<std::wstring, std::wstring, std::wstring> updateRow() const;
     void openWhatsNew(std::wstring version, std::wstring text);
+    // The Co nowego window with other text: its button (Enter, A) runs `action`, then closes it.
+    void openInfoSheet(std::wstring title, std::wstring subtitle, std::wstring text, std::wstring button, std::function<void()> action);
+    std::function<void()> info_sheet_action_;
+    void acceptWhatsNew();
     void closeWhatsNew();
     void whatsNewKey(WPARAM key);
     void whatsNewClick(float x, float y);

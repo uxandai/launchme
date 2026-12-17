@@ -65,7 +65,11 @@
     // `woken`: ended by input, whose remaining messages the gate keeps swallowing.
     void stopScreensaver(bool woken);
     void updateScreensaver(std::chrono::steady_clock::time_point now, float dt);
-    void screensaverAssign(ScreensaverItem& item);
+    void screensaverAssign(ScreensaverItem& item, const std::string& wanted = {});
+    bool screensaverCanOpen() const;  // A: the game on screen has fully faded in and nothing sits over the launcher.
+    bool screensaverCanStep() const;  // LB/RB, Left/Right: more than one game and the current one is shown.
+    void screensaverStep(bool forward);
+    screensaver::PadActions screensaverPadActions() const;
     void screensaverPlayCachedMusic(const std::string& key);
     bool screensaverVerdict(screensaver::Verdict verdict);
     screensaver::View screensaverView() const;
@@ -631,6 +635,7 @@
     void pickMusicFile(); // Motyw muzyczny → Własny plik… (settings.cpp).
     void applyUiSounds(); // Dźwięki interfejsu's set, switches, volume and mute into audio_ (music.cpp).
     std::vector<std::wstring> sound_files_; // Audio files of settings_.sound_folder, as listed in Settings → Dźwięk.
+    std::vector<std::wstring> ui_sound_packs_; // Custom sets (<config>/sounds) after the built-in ones in Zestaw dźwięków.
     std::function<std::filesystem::path(HWND)> pick_image_; // Tests only ("Zmień grafikę → Z dysku…").
     std::vector<Game> shortcut_library_, nested_games_;
     std::unordered_map<std::wstring, std::vector<Game>> platform_games_;

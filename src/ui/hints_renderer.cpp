@@ -88,18 +88,39 @@ float Renderer::drawHintGlyph(const InputHint& hint, float x, float cy, float al
     return glyph_size;
 }
 
+float Renderer::hintGlyphWidth(const InputHint& hint) {
+    if (context_->hint_device == HintDevice::keyboard) {
+        const auto caption = hint.key.empty() ? keyCaption(hint.button, context_->qe_categories) : hint.key;
+        return std::max(glyph_size + 6, textAdvance(caption, friend_section_font_.Get()) + 18);
+    }
+    if (hint.button == HintButton::shoulders) return textAdvance(shoulderCaption(context_->hint_device), friend_section_font_.Get()) + 18;
+    if (hint.button == HintButton::stick_press) return std::max(glyph_size + 6, textAdvance(L"R3", friend_section_font_.Get()) + 18);
+    if (hint.button == HintButton::drawer) return 30;
+    return glyph_size;
+}
+
+// A bare row of hints (no pill) ending at `right`, e.g. over the screensaver.
+void Renderer::drawHintRow(const std::vector<InputHint>& hints, float right, float cy, float alpha) {
+    if (hints.empty() || alpha < 0.01f) return;
+    const auto label_font = settings_body_font_.Get();
+    float total = 0;
+    for (const auto& hint : hints) total += hintGlyphWidth(hint) + gap + std::ceil(textAdvance(hint.label, label_font)) + spacing;
+    float x = right - (total - spacing);
+    for (const auto& hint : hints) {
+        x += drawHintGlyph(hint, x, cy, alpha) + gap;
+        const float label = std::ceil(textAdvance(hint.label, label_font));
+        textLine(hint.label, x + 1, cy + 1, label + 4, label_font, D2D1::ColorF(0, 0, 0, 0.55f * alpha));
+        textLine(hint.label, x, cy, label + 4, label_font, gray(0.9f, alpha));
+        x += label + spacing;
+    }
+}
+
 float Renderer::hintsWidth(std::vector<float>* glyph_widths, std::vector<float>* label_widths) {
     const auto label_font = settings_body_font_.Get();
     std::vector<float> glyphs, labels;
     float total = 0;
     for (const auto& hint : context_->hints) {
-        float glyph = glyph_size;
-        if (context_->hint_device == HintDevice::keyboard) {
-            const auto caption = hint.key.empty() ? keyCaption(hint.button, context_->qe_categories) : hint.key;
-            glyph = std::max(glyph_size + 6, textAdvance(caption, friend_section_font_.Get()) + 18);
-        } else if (hint.button == HintButton::shoulders) glyph = textAdvance(shoulderCaption(context_->hint_device), friend_section_font_.Get()) + 18;
-        else if (hint.button == HintButton::stick_press) glyph = std::max(glyph_size + 6, textAdvance(L"R3", friend_section_font_.Get()) + 18);
-        else if (hint.button == HintButton::drawer) glyph = 30;
+        const float glyph = hintGlyphWidth(hint);
         const float label = std::ceil(textAdvance(hint.label, label_font));
         glyphs.push_back(glyph); labels.push_back(label);
         total += glyph + gap + label;

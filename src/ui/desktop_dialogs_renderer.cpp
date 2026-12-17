@@ -1115,9 +1115,11 @@ void Renderer::drawDesktopWhatsNew() {
     D2D1_MATRIX_3X2_F saved{};
     target_->GetTransform(&saved);
     target_->SetTransform(D2D1::Matrix3x2F::Scale(view.scale, view.scale));
-    const auto p = desktopDialogFrame(view, 680, std::min(560.0f, view.height - 80), std::wstring(tr(L"Co nowego w Launchme ")) + state.version, false);
+    const std::wstring title = state.title.empty() ? std::wstring(tr(L"Co nowego w Launchme ")) + state.version : state.title;
+    const auto p = desktopDialogFrame(view, 680, std::min(560.0f, view.height - 80), title, false);
     const float x = p.left + 22, w = p.right - p.left - 44;
-    textLine(tr(L"Zaktualizowano. Zmiany w tej wersji:"), x, p.top + sheet_header + 22, w, desktop_small_font_.Get(), palette::muted());
+    textLine(state.title.empty() ? std::wstring(tr(L"Zaktualizowano. Zmiany w tej wersji:")) : state.subtitle, x, p.top + sheet_header + 22, w,
+             desktop_small_font_.Get(), palette::muted());
     const Rect area{x, p.top + sheet_header + 44, p.right - 26, p.bottom - 76};
     const auto& body = state.text.empty() ? std::wstring(tr(L"Brak opisu zmian.")) : state.text;
     Microsoft::WRL::ComPtr<IDWriteTextLayout> layout;
@@ -1139,8 +1141,10 @@ void Renderer::drawDesktopWhatsNew() {
         }
     }
     desktop_font_->SetWordWrapping(DWRITE_WORD_WRAPPING_NO_WRAP);
-    const Rect ok{p.right - 22 - 120, p.bottom - 20 - 38, p.right - 22, p.bottom - 20};
-    desktopButton(ok, 2, smoothHover(0xD770, hover == SheetHit{Kind::row, 0}), false, true, 0, L"OK");
+    const std::wstring button = state.button.empty() ? std::wstring(L"OK") : state.button;
+    const float button_width = std::max(120.0f, std::ceil(textAdvance(button, desktop_font_.Get())) + 40);
+    const Rect ok{p.right - 22 - button_width, p.bottom - 20 - 38, p.right - 22, p.bottom - 20};
+    desktopButton(ok, 2, smoothHover(0xD770, hover == SheetHit{Kind::row, 0}), false, true, 0, button);
     if (kb) desktopFocusRing(ok, 8);
     desktopModalHot({Kind::row, 0}, ok);
     desktop_modal_ = DialogKind::whats_new;

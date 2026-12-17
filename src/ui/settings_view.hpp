@@ -71,7 +71,7 @@ enum class Id { font, home_layout, ui_accent, accent, uninstalled, emulation, mu
                    // Interfejs → Tryb TV: how tiles appear; the artwork of search results.
                    tile_entrance, search_art,
                    // Interfejs: opens the theme studio (Dostosuj wygląd).
-                   theme_studio,
+                   theme_studio, ready_look,
                    // Opcje układu: the default home's facts under the logo.
                    shelves_hero_facts, mist_top, mist_expand, mist_text, mist_compact, xmb_text, xmb_lower, xmb_compact, xmb_hide_meta, psfive_text, psfive_lower, psfive_compact, psfive_hide_meta, layout_reset, gacha_folder, gacha_hoyo, gacha_kuro, gacha_pin, gacha_unpin,
                    // System → Funkcje: Tarot, the card reading (src/app/tarot.cpp).
@@ -179,7 +179,7 @@ enum class Id { font, home_layout, ui_accent, accent, uninstalled, emulation, mu
                    // Interfejs → Tło i szkło / Media i dane → Okładki: non-4K background upscaler and 4K background downloads.
                    wallpaper_upscale, backgrounds_4k,
                    // Dźwięk → Dźwięki interfejsu: the set's volume, mute and the moments it plays at.
-                   ui_volume, ui_muted, ui_sound_moves, ui_sound_menus, ui_sound_launch,
+                   ui_volume, ui_muted, ui_sound_moves, ui_sound_menus, ui_sound_launch, ui_sound_packs,
                    // Media i dane → Zrzuty ekranu: gallery visibility, folder, format and shortcuts.
                    screenshots_tile, screenshots_bar, screenshots_steam, screenshots_jpeg, screenshots_outside_games,
                    screenshots_folder, screenshots_folder_reset, screenshot_key, screenshot_key_custom,
@@ -694,10 +694,10 @@ struct Layout {
     static constexpr float footer_logo = 36; // System's logo on the hints line.
     // Extra space above a row that starts a section; its heading is centred section_label above the row.
     static constexpr float section_gap = 78, section_label = 34;
-    // Without the rows: the Interfejs layout preview is its first row (settings_rows.cpp).
+    // Without the rows: the Interfejs layout preview is its second row, under Gotowy wygląd (settings_rows_appearance.cpp).
     static Layout of(float width, float height, int category, bool plugin_list = false) {
         Layout result{width, height, settings_ui::described(category), plugin_list};
-        if (category == static_cast<int>(Category::appearance)) { result.layout_index = 0; result.talls = {{0, layout_height}}; }
+        if (category == static_cast<int>(Category::appearance)) { result.layout_index = 1; result.talls = {{1, layout_height}}; }
         return result;
     }
     // The page currently shown by `state` (plugin list, compact DRM-free game list).

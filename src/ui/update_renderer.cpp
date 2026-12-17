@@ -36,8 +36,10 @@ void Renderer::drawWhatsNew() {
         target_->DrawRoundedRectangle(D2D1::RoundedRect(box(p), 22, 22), solid_.Get(), 1.0f);
     }
     // Standard modal heading matching the other TV dialogs.
-    textLine(std::wstring(tr(L"Co nowego w Launchme ")) + state.version, p.left + 44, p.top + 56, p.right - p.left - 88, settings_heading_font_.Get(), palette::text());
-    textLine(tr(L"Zaktualizowano. Zmiany w tej wersji:"), p.left + 44, p.top + 96, p.right - p.left - 88, settings_body_font_.Get(), palette::muted());
+    const std::wstring title = state.title.empty() ? std::wstring(tr(L"Co nowego w Launchme ")) + state.version : state.title;
+    const std::wstring subtitle = state.title.empty() ? std::wstring(tr(L"Zaktualizowano. Zmiany w tej wersji:")) : state.subtitle;
+    textLine(title, p.left + 44, p.top + 56, p.right - p.left - 88, settings_heading_font_.Get(), palette::text());
+    textLine(subtitle, p.left + 44, p.top + 96, p.right - p.left - 88, settings_body_font_.Get(), palette::muted());
     // The changes: wrapped, clipped to their area, scrolled.
     const auto area = layout.text();
     const float width = area.right - area.left;
@@ -66,6 +68,6 @@ void Renderer::drawWhatsNew() {
     }
     // OK: the only button, so it has the focus.
     const auto ok = layout.ok();
-    textLine(L"OK", ok.left, (ok.top + ok.bottom) * 0.5f, ok.right - ok.left, action_font_.Get(), drawButton(box(ok), 1.0f, 1, false),
-             DWRITE_TEXT_ALIGNMENT_CENTER);
+    textLine(state.button.empty() ? std::wstring(L"OK") : state.button, ok.left, (ok.top + ok.bottom) * 0.5f, ok.right - ok.left, action_font_.Get(),
+             drawButton(box(ok), 1.0f, 1, false), DWRITE_TEXT_ALIGNMENT_CENTER);
 }

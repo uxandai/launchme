@@ -231,5 +231,59 @@ int LauncherUiTest::settingsDevices(HWND window) {
         find(Id::boot_sound) < 0) return 3257;
     select(find(Id::ui_sound)); app.settingsActivate(); app.settings_state_.choice = 0; app.settingsActivate();
     if (app.settings_.ui_sound != 0 || !app.audio_.ui_.on || find(Id::ui_volume) < 0) return 3258;
+
+    // Custom sets (<config>/sounds/<name>, sound_packs.hpp): a folder with focus is listed after the built-in
+    // sets; choosing it queues its files for the cues it has. Jak dodać shows the layout, its button opens the folder.
+    const auto sounds = sound_packs::root(userConfigDirectory());
+    std::error_code fs_error;
+    std::filesystem::remove_all(sounds, fs_error);
+    const auto drop = [&](const std::filesystem::path& file) {
+        std::filesystem::create_directories(file.parent_path());
+        std::ofstream(file, std::ios::binary) << "RIFF";
+    };
+    drop(sounds / L"Arcade" / L"focus.wav"); drop(sounds / L"Arcade" / L"open.mp3"); drop(sounds / L"Empty" / L"back.wav");
+    app.buildSettingsRows();
+    {
+        const int row = find(Id::ui_sound);
+        if (row < 0 || app.settings_rows_[static_cast<size_t>(row)].choices.size() != ui_sounds.size() + 1 ||
+            app.settings_rows_[static_cast<size_t>(row)].choices.back().label != L"Arcade" || find(Id::ui_sound_packs) != row + 1) return 3259;
+        { std::lock_guard lock(app.music_jobs_->mutex); app.music_jobs_->cues.clear(); }
+        select(row); app.settingsActivate(); app.settings_state_.choice = static_cast<int>(ui_sounds.size()); app.settingsActivate();
+        if (app.settings_.ui_sound_pack != L"Arcade" || app.settings_.ui_sound != 0 || !app.audio_.ui_.on ||
+            app.settings_rows_[static_cast<size_t>(find(Id::ui_sound))].value != L"Arcade") return 3260;
+        std::lock_guard lock(app.music_jobs_->mutex);
+        const auto queued = [&](SoundCue cue, const wchar_t* name) {
+            return std::any_of(app.music_jobs_->cues.begin(), app.music_jobs_->cues.end(), [&](const auto& request) {
+                return request.cue == cue && std::filesystem::path(request.file).filename() == name;
+            });
+        };
+        const bool back_queued = std::any_of(app.music_jobs_->cues.begin(), app.music_jobs_->cues.end(), [](const auto& r) { return r.cue == SoundCue::back; });
+        if (!queued(SoundCue::navigation, L"focus.wav") || !queued(SoundCue::open, L"open.mp3") || back_queued) return 3261;
+    }
+    // Saved by name and read back.
+    {
+        const auto ini = userConfigDirectory() / L"sound-pack-roundtrip.ini";
+        if (!saveAppSettings(app.settings_, ini)) return 3262;
+        if (loadAppSettings(ini).ui_sound_pack != L"Arcade") return 3262;
+    }
+    // The guide: an info sheet over Settings with the tree; Esc closes it, its button opens the folder (and README).
+    dispatched.clear();
+    select(find(Id::ui_sound_packs)); app.settingsActivate();
+    if (!app.whatsNewOpen() || app.topModal() != Launcher::Modal::whats_new || app.whats_new_.title.empty() ||
+        app.whats_new_.text.find(L"focus.wav") == std::wstring::npos || !std::filesystem::is_regular_file(sounds / L"README.txt")) return 3263;
+    if (!capture(L"settings-sound-sets-guide.png")) return 3264;
+    app.whatsNewKey(VK_ESCAPE);
+    if (app.whatsNewOpen() || !dispatched.empty() || !app.settingsOpen()) return 3265;
+    app.settingsActivate();
+    app.whatsNewKey(VK_RETURN);
+    if (app.whatsNewOpen() || dispatched.size() != 1 || std::filesystem::path(dispatched.front()) != sounds) return 3266;
+    // A set whose folder went away: the built-in set plays and the list shows it.
+    std::filesystem::remove_all(sounds / L"Arcade", fs_error);
+    app.buildSettingsRows();
+    if (app.settings_rows_[static_cast<size_t>(find(Id::ui_sound))].choice != 0 ||
+        app.settings_rows_[static_cast<size_t>(find(Id::ui_sound))].choices.size() != ui_sounds.size()) return 3267;
+    select(find(Id::ui_sound)); app.settingsActivate(); app.settings_state_.choice = 0; app.settingsActivate();
+    if (!app.settings_.ui_sound_pack.empty()) return 3268;
+    std::filesystem::remove_all(sounds, fs_error);
     return 0;
 }

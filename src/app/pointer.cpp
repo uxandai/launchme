@@ -696,6 +696,7 @@ void Launcher::mouseMove(float mouse_x, float mouse_y) {
     }
     if (musicPlayerOpen() && !desktop_mode_ && !friends_open_ && !power_menu_ && !exit_prompt_) {
         musicMove(mouse_x, mouse_y);
+        return;
     }
     {
         const auto tile = home_widgets::companionArea(widget_spots);

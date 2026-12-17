@@ -98,6 +98,7 @@ struct AppSettings {
     // The launcher's file picker opens here when a request names no folder ("Ostatnio używany").
     std::filesystem::path file_browser_folder;
     int ui_sound = 0;    // Zestaw dźwięków: ui_sounds (sound_cues.hpp), ui_sound_none = Brak.
+    std::wstring ui_sound_pack; // A custom set (sound_packs.hpp, <config>/sounds/<name>); empty or gone: ui_sound plays.
     int toast_sound = 0; // Powiadomienia: 0 off, 1 on (toast_sounds).
     int boot_sound = 0;
     // Dźwięki interfejsu: which moments of the set play (moves, menus and Back, a game's start), its

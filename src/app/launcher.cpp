@@ -1074,7 +1074,8 @@ void Launcher::tick() {
     updateScreensaver(now, dt);
     if (screensaverActive()) needs_paint = true;
     tickVideo(needs_paint); // After the screensaver: it stops the video the moment it starts.
-    tickMusicPlayer(dt, needs_paint); // Built-in Soundtrack Player (before game music so it holds floor cleanly).
+    bool music_decorative = false;
+    tickMusicPlayer(dt, needs_paint, music_decorative); // Built-in Soundtrack Player (before game music so it holds floor cleanly).
     tickGameMusic();        // Focused game's soundtrack when AppSettings::game_music is active.
     if (runtime_started_ && watched && !screensaverActive()) prefetchDescriptionTranslations(); // Tłumacz opisy gier, ahead.
     tickWallpaper(needs_paint); // A video wallpaper's frames while it is seen (src/app/wallpaper.cpp).
@@ -1091,7 +1092,7 @@ void Launcher::tick() {
     tickDetailsMedia(dt, needs_paint);  // Szczegóły's screenshots and similar games (src/app/details_media.cpp).
     // Endless decorative motion alone (below) draws at most 60 times a second: on a 144 or 240 Hz
     // screen a gliding name or a pulsing frame does not need every refresh.
-    bool decorative = false;
+    bool decorative = music_decorative;
     if (renderer_.marqueeActive() && GetForegroundWindow() == hwnd_) decorative = true; // A long focused name glides (fadingLine).
     // Card rows (controllers, companions, the TV layouts): their focus frame glides, pulses or
     // carries its travelling light as a focused cover's does.

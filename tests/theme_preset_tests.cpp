@@ -31,6 +31,40 @@ int main() {
     if (theme_preset::sameLook(mine, AppSettings{}) || theme_preset::load(L"missing", mine, base)) return 7;
     if (!theme_preset::remove(L"Neon", base) || theme_preset::remove(L"Neon", base) || theme_preset::list(base).size() != 1) return 8;
 
+    // The ready-made looks: Steam-ish first; found by name in any case; each sets its own look and nothing else.
+    const auto ready = theme_preset::builtins();
+    if (ready.size() != 5 || ready[0].name != L"Steam-ish" || ready[1].name != L"Xbox-ish" || ready[2].name != L"PS5-ish" ||
+        ready[3].name != L"PS3-ish" || ready[4].name != L"Switch-ish") return 9;
+    if (theme_preset::builtin(L"xbox-ISH") != &ready[1] || theme_preset::builtin(L"Xbox") || theme_preset::builtin(L"")) return 10;
+    AppSettings base_look;
+    base_look.wallpaper = AppSettings::WallpaperKind::none; base_look.glass = 0.33f; base_look.windowed = true;
+    for (const auto& look : ready) {
+        AppSettings applied = base_look;
+        if (theme_preset::matches(look, applied)) return 11; // The defaults are none of them.
+        look.apply(applied);
+        if (!theme_preset::matches(look, applied) || applied.glass != 0.33f || !applied.windowed) return 12; // Only what makes the look.
+        for (const auto& other : ready) if (&other != &look && theme_preset::matches(other, applied)) return 13; // All three differ.
+    }
+    AppSettings steam = base_look; ready[0].apply(steam);
+    // Steam: posters with square corners, the first one wide.
+    if (steam.home_layout != AppSettings::HomeLayout::shelves || !steam.shelves_steam || !steam.shelves_posters ||
+        steam.tile_shape != AppSettings::TileShape::square || steam.ui_accent_rgb != 0x1A9FFF) return 14;
+    AppSettings xbox = base_look; ready[1].apply(xbox);
+    // Xbox-ish and PS5-ish: their layouts' own tabs, not the library's category strip.
+    if (xbox.home_layout != AppSettings::HomeLayout::metro || xbox.tile_shape != AppSettings::TileShape::square || xbox.ui_accent_rgb != 0x107C10 ||
+        xbox.metro_category_tabs) return 15;
+    AppSettings ps5 = base_look; ready[2].apply(ps5);
+    if (ps5.home_layout != AppSettings::HomeLayout::psfive || ps5.font_family != L"SST" || ps5.psfive_category_tabs) return 16;
+    AppSettings ps3 = base_look; ready[3].apply(ps3);
+    if (ps3.home_layout != AppSettings::HomeLayout::xmb || !ps3.xmb_landscape || ps3.xmb_posters || !ps3.xmb_icons_only || !ps3.xmb_title_glow) return 18;
+    AppSettings console = base_look; ready[4].apply(console);
+    if (console.home_layout != AppSettings::HomeLayout::snitch || !console.snitch_colour_icons || console.ui_accent_rgb != 0x00C3E3) return 19;
+    // A changed ready-made look saved under its own name loads back as it was saved.
+    xbox.glass = 0.9f;
+    AppSettings loaded;
+    if (!theme_preset::save(L"Moje Xbox", xbox, base) || !theme_preset::load(L"Moje Xbox", loaded, base) || !theme_preset::sameLook(loaded, xbox) ||
+        theme_preset::matches(ready[1], AppSettings{})) return 17;
+
     std::filesystem::remove_all(base, error);
     std::cout << "Theme presets passed\n";
     return 0;

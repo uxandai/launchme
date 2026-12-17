@@ -5,6 +5,7 @@
 #include "../platform/flac.hpp"
 #include "../platform/music_themes.hpp"
 #include "../platform/sound_cues.hpp"
+#include "../platform/sound_packs.hpp"
 #include "../platform/text_encoding.hpp"
 #include "../library/description_translation.hpp"
 #include "../library/screenscraper_config.hpp"
@@ -630,7 +631,27 @@ void Launcher::buildSettingsRows() {
         if (settings_state_.at(Page::sounds)) {
             // One set of interface sounds (or none), its volume with a mute that keeps it, and the moments it
             // plays at; the start sound is a file of its own.
-            soundRow(Id::ui_sound, tr(L"Zestaw dźwięków"), tr(L"Nawigacja, menu, uruchomienie gry i powiadomienia."), settings_.ui_sound, ui_sounds, nullptr);
+            // The built-in sets, then the custom ones found in <config>/sounds (sound_packs.hpp), by folder name.
+            const auto sounds = sound_packs::root(userConfigDirectory());
+            ui_sound_packs_.clear();
+            for (const auto& pack : sound_packs::list(sounds)) ui_sound_packs_.push_back(pack.name);
+            {
+                const int index = std::clamp(settings_.ui_sound, 0, static_cast<int>(ui_sounds.size()) - 1);
+                Row row{Id::ui_sound, Control::choice, tr(L"Zestaw dźwięków"), tr(L"Nawigacja, menu, uruchomienie gry i powiadomienia."), tr(ui_sounds[index].name)};
+                row.choice = index;
+                for (const auto& option : ui_sounds) row.choices.push_back({tr(option.name)});
+                for (const auto& name : ui_sound_packs_) row.choices.push_back({name});
+                const auto chosen = std::find(ui_sound_packs_.begin(), ui_sound_packs_.end(), settings_.ui_sound_pack);
+                if (index != ui_sound_none && !settings_.ui_sound_pack.empty() && chosen != ui_sound_packs_.end()) {
+                    row.choice = static_cast<int>(ui_sounds.size() + static_cast<size_t>(chosen - ui_sound_packs_.begin()));
+                    row.value = *chosen;
+                }
+                add(std::move(row));
+            }
+            add({Id::ui_sound_packs, Control::action, tr(L"Własne zestawy dźwięków"),
+                 ui_sound_packs_.empty() ? std::wstring(tr(L"Twoje pliki .wav lub .mp3 jako dźwięki interfejsu."))
+                                         : tr(L"Zestawy w folderze sounds: ") + std::to_wstring(ui_sound_packs_.size()),
+                 tr(L"Jak dodać")});
             if (settings_.ui_sound != ui_sound_none) {
                 const float volume = std::clamp(settings_.ui_volume, 0, 100) / 100.0f;
                 add({Id::ui_volume, Control::slider, tr(L"Głośność interfejsu"), tr(L"0% wycisza dźwięki interfejsu."),

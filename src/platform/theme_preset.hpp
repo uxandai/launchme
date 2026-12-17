@@ -3,6 +3,7 @@
 #include "user_config.hpp"
 
 #include <filesystem>
+#include <span>
 #include <string>
 #include <string_view>
 #include <vector>
@@ -29,6 +30,19 @@ bool save(std::wstring_view name, const AppSettings& settings, const std::filesy
 // The saved look over `settings`; false when there is none or it cannot be read.
 bool load(std::wstring_view name, AppSettings& settings, const std::filesystem::path& base);
 bool remove(std::wstring_view name, const std::filesystem::path& base);
+
+// Ready-made looks in the spirit of a console's or store's interface (Settings → Interfejs → Gotowy wygląd and
+// Dostosuj wygląd → Wyglądy). Each sets only what makes it recognisable: the home layout and its main options,
+// the accent, buttons, tile shape and font; the wallpaper, boot video and the rest of the look stay as they are.
+// Their names are not translated and cannot be used for a saved look.
+struct Builtin {
+    std::wstring_view name;
+    void (*apply)(AppSettings&);
+};
+std::span<const Builtin> builtins();
+const Builtin* builtin(std::wstring_view name);
+// `settings` already looks like the ready-made look (applying it would change nothing).
+bool matches(const Builtin& look, const AppSettings& settings);
 
 inline std::vector<std::wstring> list() { return list(folder()); }
 inline bool save(std::wstring_view name, const AppSettings& settings) { return save(name, settings, folder()); }

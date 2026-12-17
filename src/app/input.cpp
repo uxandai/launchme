@@ -510,9 +510,9 @@ void Launcher::controllerInput(const PadReading& state) {
         if ((buttons & XINPUT_GAMEPAD_B) && !(controller_buttons_ & XINPUT_GAMEPAD_B)) dismissLaunchAnimation();
         swallow(); return;
     }
-    // Screensaver: any button or stick ends it; the waking input is swallowed until released.
+    // Screensaver: any button or stick ends it (A opens the shown game, LB/RB step); the waking input is swallowed until released.
     const bool stick = std::abs(state.x) > screensaver::stick_threshold || std::abs(state.y) > screensaver::stick_threshold;
-    if (screensaverVerdict(saver_gate_.pad(buttons, stick || state.left_trigger))) { swallow(); return; }
+    if (screensaverVerdict(saver_gate_.pad(buttons, stick || state.left_trigger, screensaverPadActions()))) { swallow(); return; }
     // Any pad activity restarts the screensaver's idle period, also buttons without an action here.
     if (buttons != controller_buttons_ || stick || left_trigger) last_input_ = std::chrono::steady_clock::now();
     if ((buttons & ~controller_buttons_) || stick || left_trigger) {
@@ -772,7 +772,8 @@ bool Launcher::modalPad(const PadReading& state, WORD buttons, ULONGLONG now) {
             noteUserInput(); whatsNewKey(direction);
             controller_repeat_ = now + (direction != controller_direction_ ? 280 : 90);
         }
-        if (pressed(XINPUT_GAMEPAD_A) || pressed(XINPUT_GAMEPAD_B)) { noteUserInput(); closeWhatsNew(); }
+        if (pressed(XINPUT_GAMEPAD_A)) { noteUserInput(); acceptWhatsNew(); }
+        else if (pressed(XINPUT_GAMEPAD_B)) { noteUserInput(); closeWhatsNew(); }
         break;
     case Modal::tarot:
         // The reading: D-pad/stick move between the cards (and the buttons under the games), A picks,

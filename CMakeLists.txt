@@ -677,6 +677,8 @@ add_test(NAME low_memory_mode COMMAND launcher_ui_tests --low-memory)
         SOURCES tests/background_work_tests.cpp)
     launchme_executable(screensaver_tests TEST screensaver_idle_playlist_and_input
         SOURCES tests/screensaver_tests.cpp)
+    launchme_executable(sound_packs_tests TEST custom_ui_sound_sets
+        SOURCES tests/sound_packs_tests.cpp)
     launchme_executable(input_gesture_tests TEST guide_start_hold_gestures
         SOURCES tests/input_gesture_tests.cpp)
     launchme_executable(low_memory_tests TEST low_memory_block_compression

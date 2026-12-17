@@ -394,9 +394,29 @@ void Launcher::openWhatsNew(std::wstring version, std::wstring text) {
     if (hwnd_) InvalidateRect(hwnd_, nullptr, FALSE);
 }
 
+void Launcher::openInfoSheet(std::wstring title, std::wstring subtitle, std::wstring text, std::wstring button, std::function<void()> action) {
+    whats_new_ = {};
+    whats_new_.open = true;
+    whats_new_.title = std::move(title);
+    whats_new_.subtitle = std::move(subtitle);
+    whats_new_.text = std::move(text);
+    whats_new_.button = std::move(button);
+    info_sheet_action_ = std::move(action);
+    audio_.context();
+    if (hwnd_) InvalidateRect(hwnd_, nullptr, FALSE);
+}
+
+void Launcher::acceptWhatsNew() {
+    if (!whats_new_.open) return;
+    auto action = std::move(info_sheet_action_);
+    closeWhatsNew();
+    if (action) action();
+}
+
 void Launcher::closeWhatsNew() {
     if (!whats_new_.open) return;
     whats_new_.open = false;
+    info_sheet_action_ = nullptr;
     audio_.navigate();
     InvalidateRect(hwnd_, nullptr, FALSE);
 }
@@ -421,11 +441,13 @@ void Launcher::whatsNewKey(WPARAM key) {
     else if (key == VK_NEXT) whatsNewScroll(page);
     else if (key == VK_HOME) whatsNewScroll(-1e9f);
     else if (key == VK_END) whatsNewScroll(1e9f);
-    else if (key == VK_RETURN || key == VK_SPACE || key == VK_ESCAPE || key == VK_BACK) closeWhatsNew();
+    else if (key == VK_RETURN || key == VK_SPACE) acceptWhatsNew();
+    else if (key == VK_ESCAPE || key == VK_BACK) closeWhatsNew();
 }
 
 void Launcher::whatsNewClick(float x, float y) {
     const auto view = renderer_.viewport();
     const update_ui::WhatsNewLayout layout{view.width, view.height};
-    if (layout.ok().contains(x, y) || !layout.panel().contains(x, y)) closeWhatsNew();
+    if (layout.ok().contains(x, y)) acceptWhatsNew();
+    else if (!layout.panel().contains(x, y)) closeWhatsNew();
 }

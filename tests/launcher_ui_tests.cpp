@@ -14,6 +14,7 @@
 #include "image_fixture.hpp"
 #include "../src/ui/carousel.hpp"
 #include "../src/platform/sound_cues.hpp"
+#include "../src/platform/sound_packs.hpp"
 #include "../src/platform/music_themes.hpp"
 #include "../src/ui/grid_layout.hpp"
 #include "../src/platform/frame_clock.hpp"
@@ -3081,6 +3082,24 @@ int main(int argc, char** argv) {
         CoUninitialize();
         if (code) std::cerr << "Screenshots UI regression failed at checkpoint " << code << '\n';
         else std::cout << "Screenshot gallery TV tile, bottom bar, Desktop sidebar, capture, lightbox and deletion passed\n";
+        return code;
+    }
+    if (argc == 2 && std::string_view(argv[1]) == "--settings-devices") {
+        std::filesystem::create_directories(root);
+        const auto code = window ? LauncherUiTest::settingsDevices(window) : 99;
+        if (window) DestroyWindow(window);
+        CoUninitialize();
+        if (code) std::cerr << "Settings devices UI regression failed at checkpoint " << code << '\n';
+        else std::cout << "Settings audio, controllers, hints and interface sound sets passed\n";
+        return code;
+    }
+    if (argc == 2 && std::string_view(argv[1]) == "--screensaver") {
+        std::filesystem::create_directories(root);
+        const auto code = window ? LauncherUiTest::screensaver(window) : 99;
+        if (window) DestroyWindow(window);
+        CoUninitialize();
+        if (code) std::cerr << "Screensaver UI regression failed at checkpoint " << code << '\n';
+        else std::cout << "Screensaver settings, slideshow, steering and wake input passed\n";
         return code;
     }
     if (argc == 2 && std::string_view(argv[1]) == "--game-music") {

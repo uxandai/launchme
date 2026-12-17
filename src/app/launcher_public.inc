@@ -292,6 +292,14 @@
     void themeDeleteLook(int index);
     void themeActivateBar();
     void themeRefreshActive();
+    // The ready-made and saved looks (theme_looks.cpp).
+    std::vector<std::wstring> themeLookNames(int* builtins) const;
+    bool themeLookFor(const std::wstring& name, AppSettings& look) const;
+    int themeMatchingLook(const std::vector<std::wstring>& names) const;
+    void themeListLooks();
+    settings_ui::Row readyLookRow();
+    bool readyLookChoose(const settings_ui::Row& row);
+    std::vector<std::wstring> ready_looks_; // Interfejs → Gotowy wygląd: its choices after Własny.
     theme_ui::State theme_;
     AppSettings theme_backup_;
     void companionPicker(bool open);

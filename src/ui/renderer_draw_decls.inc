@@ -275,6 +275,7 @@ private:
     void drawDesktopMusicPlayer();
     void drawDesktopMusicBar();
     void drawMusicCoverRounded(int slot, D2D1_RECT_F rect, float radius, float alpha = 1.0f);
+    void drawMusicBackdrop(int slot, D2D1_RECT_F rect, float alpha = 1.0f);
     void drawScreenshotGlyph(float x, float y, float size, D2D1_COLOR_F ink);
     void drawGlanceTimelineCard(size_t index, settings_ui::Rect rect, float alpha, float weight);
     // Glance's free-standing home tile, or its Flix pill (home_widgets.hpp).
@@ -405,6 +406,8 @@ private:
     // Bottom-right button hints (src/ui/hints_renderer.cpp).
     void drawHints();
     float hintsWidth(std::vector<float>* glyph_widths, std::vector<float>* label_widths); // The pill's content, glyphs and labels.
+    float hintGlyphWidth(const InputHint& hint);
+    void drawHintRow(const std::vector<InputHint>& hints, float right, float cy, float alpha);
     float hintsLeft();          // The hints pill's left edge (the screen's width without one).
     float hintsCenterY() const; // The middle of the hints' line.
     bool footerShowsPlatform() const; // The default home's footer: the platform beside the game's name.

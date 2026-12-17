@@ -283,6 +283,31 @@ int LauncherUiTest::screensaver(HWND window) {
     watched = true;
     app.tick();
 
+    // Steering: Right steps to the next game at once and Left back to the one before, while it keeps
+    // running; Enter opens the shown game's details. Before the game has faded in, keys only wake it.
+    app.startScreensaver();
+    if (!wait([&] { return app.saver_.scanned; }) || !wait(shown) || app.screensaverCanOpen()) return 855;
+    advance(1.5f);
+    if (!app.screensaverCanStep() || !app.screensaverCanOpen() || !app.screensaverView().can_open) return 855;
+    const auto first_shown = app.saver_.current.key;
+    if (!wait(preloaded) || !key(VK_RIGHT) || !app.screensaverActive()) return 856;
+    if (!wait([&] { return app.saver_.current.key != first_shown; }) || app.saver_.history.empty() ||
+        app.saver_.history.back() != first_shown || !app.screensaverInput(WM_KEYUP, VK_RIGHT, 0)) return 857;
+    advance(1.5f);
+    if (!key(VK_LEFT) || !app.screensaverActive()) return 858;
+    if (!wait([&] { return app.saver_.current.key == first_shown; }) || !app.saver_.history.empty()) return 859;
+    app.screensaverInput(WM_KEYUP, VK_LEFT, 0);
+    if (!key(VK_LEFT) || !app.screensaverActive() || app.saver_.upcoming.key == first_shown) return 862; // Nothing before: stays.
+    app.screensaverInput(WM_KEYUP, VK_LEFT, 0);
+    advance(1.5f);
+    if (!capture(L"screensaver-hints.png")) return 863;
+    if (!key(VK_RETURN) || app.screensaverActive() || app.screen_ != ScreenMode::details || app.detail_games_.empty() ||
+        gameKey(app.detail_games_.front()) != first_shown) return 864;
+    // The opening Enter's character and release do nothing on the page beneath.
+    if (!app.screensaverInput(WM_CHAR, L'\r', 0) || !app.screensaverInput(WM_KEYUP, VK_RETURN, 0) || app.screen_ != ScreenMode::details) return 865;
+    app.back();
+    if (app.screen_ != screen) return 866;
+
     // Music visualizer: cache-only; without cached game music on disk it shows its empty state cleanly.
     app.settings_.screensaver_style = AppSettings::ScreensaverStyle::visualizer;
     app.startScreensaver();

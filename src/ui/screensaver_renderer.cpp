@@ -146,6 +146,12 @@ void Renderer::drawScreensaver(const screensaver::View& view) {
         draw(view.previous, view.previous.alpha);
         draw(view.current, view.current.alpha);
     }
+    // What the pad and keys do here besides waking it: open the shown game, step the slideshow.
+    std::vector<InputHint> hints;
+    if (view.can_open) hints.push_back({HintButton::accept, tr(L"Szczegóły")});
+    if (view.can_step) hints.push_back({HintButton::shoulders, tr(L"Inna gra"), L"\u2190 \u2192"});
+    const float hint_alpha = saver_alpha_ * std::clamp(view.current.age / screensaver::fade_seconds, 0.0f, 1.0f) * 0.85f;
+    drawHintRow(hints, width - 58, height - 52, hint_alpha);
 }
 
 void Renderer::drawSaverGlow(D2D1_COLOR_F ink, float cx, float cy, float radius, float alpha) {

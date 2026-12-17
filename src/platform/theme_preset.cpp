@@ -41,6 +41,85 @@ bool sameLook(const AppSettings& a, const AppSettings& b) {
     return std::abs(a.drawer.opacity - b.drawer.opacity) < 0.0005f && std::abs(a.drawer.fade_fraction - b.drawer.fade_fraction) < 0.0005f;
 }
 
+namespace {
+// Steam-ish: the default home with Steam's look (posters, Ostatnio grane as one row with a wide first tile),
+// Steam's blue with a white focus frame, tiles with square corners.
+void steamish(AppSettings& s) {
+    s.home_layout = AppSettings::HomeLayout::shelves;
+    s.shelves_steam = true; s.shelves_posters = true; s.mist_top = false; s.mist_text = false;
+    s.ui_accent_rgb = 0x1A9FFF; s.button_rgb = 0x1A9FFF; s.button_idle = AppSettings::ButtonIdle::gray;
+    s.cover_accent_rgb = 0xFFFFFF; // A white focus frame, Steam's blue on switches and buttons.
+    s.tile_shape = AppSettings::TileShape::square;
+    s.font_family = L"Segoe UI";
+    s.hint_style = AppSettings::HintStyle::glass;
+}
+// Xbox-ish: Metro's pages of tiles under its own lower-case tabs, Xbox green, square tiles, Segoe UI.
+void xboxish(AppSettings& s) {
+    s.home_layout = AppSettings::HomeLayout::metro;
+    s.metro_category_tabs = false; s.metro_title_corner = false; s.metro_3d = false; s.metro_light = false;
+    s.ui_accent_rgb = 0x107C10; s.button_rgb = 0x107C10; s.button_idle = AppSettings::ButtonIdle::dark;
+    s.cover_accent_rgb = 0x107C10;
+    s.tile_shape = AppSettings::TileShape::square;
+    s.font_family = L"Segoe UI";
+    s.hint_style = AppSettings::HintStyle::glass;
+}
+// PS5-ish: PSfive's row of games over a full-screen picture under its own tabs (not the category strip), white
+// focus and buttons with PlayStation blue as the accent, rounded tiles, the SST font.
+void ps5ish(AppSettings& s) {
+    s.home_layout = AppSettings::HomeLayout::psfive;
+    s.psfive_category_tabs = false; s.psfive_clock = true; s.psfive_lower = false; s.psfive_text = false;
+    s.ui_accent_rgb = 0x0072CE; s.button_rgb = 0xF5F5F5; s.button_idle = AppSettings::ButtonIdle::gray;
+    s.cover_accent_rgb = 0xFFFFFF;
+    s.tile_shape = AppSettings::TileShape::rounded;
+    s.font_family = L"SST";
+    s.hint_style = AppSettings::HintStyle::white;
+}
+// PS3-ish: the XMB with landscape game icons (as PS3 games have), the unfocused icons translucent and the
+// focused title glowing; white focus, square tiles, SST.
+void ps3ish(AppSettings& s) {
+    s.home_layout = AppSettings::HomeLayout::xmb;
+    s.xmb_landscape = true; s.xmb_posters = false; s.xmb_icons_only = true; s.xmb_title_glow = true;
+    s.xmb_recent_icon = true; s.xmb_favorites_icon = true; s.xmb_platform_badge = false;
+    s.xmb_text = false; s.xmb_lower = false; s.xmb_compact = false; s.xmb_hide_meta = false;
+    s.ui_accent_rgb = 0xEEEEEE; s.button_rgb = 0xF5F5F5; s.button_idle = AppSettings::ButtonIdle::gray;
+    s.cover_accent_rgb = 0xFFFFFF;
+    s.tile_shape = AppSettings::TileShape::square;
+    s.font_family = L"SST";
+    s.hint_style = AppSettings::HintStyle::glass;
+}
+// Switch-ish: Snitch's one row of games and its dock with the discs in colour, the pulsing cyan focus
+// frame, rounded tiles, white buttons and hints.
+void switchish(AppSettings& s) {
+    s.home_layout = AppSettings::HomeLayout::snitch;
+    s.snitch_colour_icons = true;
+    s.ui_accent_rgb = 0x00C3E3; s.button_rgb = 0xF5F5F5; s.button_idle = AppSettings::ButtonIdle::gray;
+    s.cover_accent_rgb = 0x00C3E3;
+    s.glow_pulse = true; s.glow_trace = false;
+    s.tile_shape = AppSettings::TileShape::rounded;
+    s.font_family = L"Segoe UI";
+    s.hint_style = AppSettings::HintStyle::white;
+}
+constexpr Builtin ready_made[] = {{L"Steam-ish", steamish}, {L"Xbox-ish", xboxish}, {L"PS5-ish", ps5ish},
+                                  {L"PS3-ish", ps3ish}, {L"Switch-ish", switchish}};
+} // namespace
+
+std::span<const Builtin> builtins() { return ready_made; }
+
+const Builtin* builtin(std::wstring_view name) {
+    for (const auto& look : ready_made) {
+        if (look.name.size() != name.size()) continue;
+        if (std::equal(look.name.begin(), look.name.end(), name.begin(), [](wchar_t a, wchar_t b) { return std::towlower(a) == std::towlower(b); }))
+            return &look;
+    }
+    return nullptr;
+}
+
+bool matches(const Builtin& look, const AppSettings& settings) {
+    AppSettings applied = settings;
+    look.apply(applied);
+    return sameLook(applied, settings);
+}
+
 std::wstring cleanName(std::wstring_view name) {
     std::wstring clean;
     for (const wchar_t ch : name) {

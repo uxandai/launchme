@@ -46,7 +46,7 @@ void Renderer::drawMusicPopup() {
 
     const float tx = cov.right + 14.0f;
     const float tw = std::max(60.0f, p.right - tx - 60.0f);
-    textLine(np.active ? (np.buffering ? tr(L"Buforowanie…") : np.title) : tr(L"Nic nie gra"),
+    textLine(np.active ? (np.buffering ? (np.ytdlp_downloading ? tr(L"Pobieranie yt-dlp…") : tr(L"Buforowanie…")) : np.title) : tr(L"Nic nie gra"),
              tx, cov.top + 19.0f, tw, menu_font_.Get(), white(), DWRITE_TEXT_ALIGNMENT_LEADING);
     const std::wstring sub = np.active ? np.album
                            : pv.has_resume ? (std::wstring(tr(L"Ostatnio: ")) + pv.resume_title)
@@ -67,13 +67,18 @@ void Renderer::drawMusicPopup() {
         }
     }
 
-    // Progress bar.
+    // Progress bar with 36% buffered secondary rail.
     {
         const auto pb = layout.progressBar();
         const float cy = (pb.top + pb.bottom) * 0.5f;
         const float frac = (np.active && np.duration > 0.1) ? static_cast<float>(std::clamp(np.position / np.duration, 0.0, 1.0)) : 0.0f;
+        const float buf_frac = (np.active && np.duration > 0.1) ? static_cast<float>(std::clamp(np.buffered / np.duration, static_cast<double>(frac), 1.0)) : 0.0f;
         brush(color(1, 1, 1, 0.16f * alpha));
         target_->FillRoundedRectangle(D2D1::RoundedRect(D2D1::RectF(pb.left, cy - 2.0f, pb.right, cy + 2.0f), 2.0f, 2.0f), solid_.Get());
+        if (buf_frac > frac + 0.002f) {
+            brush(color(1, 1, 1, 0.36f * alpha));
+            target_->FillRoundedRectangle(D2D1::RoundedRect(D2D1::RectF(pb.left, cy - 2.0f, pb.left + (pb.right - pb.left) * buf_frac, cy + 2.0f), 2.0f, 2.0f), solid_.Get());
+        }
         if (frac > 0.001f) {
             brush(white());
             target_->FillRoundedRectangle(D2D1::RoundedRect(D2D1::RectF(pb.left, cy - 2.0f, pb.left + (pb.right - pb.left) * frac, cy + 2.0f), 2.0f, 2.0f), solid_.Get());

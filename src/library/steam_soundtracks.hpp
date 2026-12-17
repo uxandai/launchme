@@ -29,4 +29,8 @@ std::vector<soundtrack_catalog::Album> scan(const std::filesystem::path& steam_r
 // Builds the steam://install/<appid> URI to trigger Steam download of an owned soundtrack.
 std::wstring installUri(uint32_t app_id);
 
+// Probe only the requested manifests. Return albums once their audio is available.
+std::vector<soundtrack_catalog::Album> installedAlbums(const std::filesystem::path& steam_root,
+                                                       std::vector<soundtrack_catalog::Album> pending);
+
 } // namespace steam_soundtracks

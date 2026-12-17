@@ -12,6 +12,8 @@ int LauncherUiTest::themeStudio(HWND window) {
         app.launch_animation_started_.reset();
         app.theme_.appear = 1; app.theme_.tab_fade = 1; app.theme_.tab_pos = static_cast<float>(app.theme_.tab); app.theme_.shown_scroll = app.theme_.scroll; // Settled.
         for (auto& option : app.theme_.options) { option.on_shown = option.on ? 1.0f : 0.0f; option.level_shown = option.level; }
+        app.theme_.scene_in = 1;
+        app.ambient_time_ += 1.0f; // The focus frame snaps to its row after a pause (it glides only between close frames).
         return app.renderer_.captureForTest(std::filesystem::path(folder) / name, [&] { app.paint(); });
     };
     const auto key = [&](WPARAM vk) { app.themeStudioKey(vk, false); };
@@ -30,7 +32,7 @@ int LauncherUiTest::themeStudio(HWND window) {
     const auto has = [&](Id id) {
         return std::any_of(app.settings_rows_.begin(), app.settings_rows_.end(), [&](const Row& row) { return row.id == id; });
     };
-    if (!has(Id::theme_studio) || !has(Id::home_layout) || !has(Id::launch_tv_mode) || has(Id::font) || has(Id::tile_shape)) return 8101;
+    if (!has(Id::theme_studio) || !has(Id::ready_look) || !has(Id::home_layout) || !has(Id::launch_tv_mode) || has(Id::font) || has(Id::tile_shape)) return 8101;
     if (!capture(L"settings-interface-short.png")) return 8102;
     app.revealSetting(Id::theme_studio);
     app.settingsActivate();
@@ -185,7 +187,7 @@ int LauncherUiTest::themeStudio(HWND window) {
     const int last = static_cast<int>(app.theme_.options.size()) - 1;
     app.theme_.row = last; key(VK_DOWN);
     if (app.theme_.row != last || app.theme_.bar) return 8125;
-    if (theme_ui::looks_tab_shown) { // The Looks tab is hidden for now (theme_ui::looks_tab_shown).
+    {
     app.themeSetTab(static_cast<int>(theme_ui::Tab::looks));
     if (!app.theme_.bar || app.theme_.item != theme_ui::State::undo_item) return 8125;
     key(VK_RIGHT); key(VK_RETURN); // Zapisz wygląd…
@@ -194,18 +196,57 @@ int LauncherUiTest::themeStudio(HWND window) {
     for (const wchar_t ch : std::wstring(L"Neon: 1/x")) app.themeStudioChar(ch); // The file-name characters are left out.
     if (app.theme_.name != L"Neon 1x" || !capture(L"theme-studio-naming.png")) return 8127;
     key(VK_RETURN);
-    if (app.theme_.naming || app.theme_.saved != std::vector<std::wstring>{L"Neon 1x"} || app.theme_.active != 0) return 8128;
+    // The ready-made looks come first, the saved one after them.
+    const int ready = static_cast<int>(theme_preset::builtins().size());
+    if (app.theme_.naming || app.theme_.builtins != ready || app.theme_.saved.size() != static_cast<size_t>(ready + 1) ||
+        app.theme_.saved[0] != L"Steam-ish" || app.theme_.saved.back() != L"Neon 1x" || app.theme_.active != ready) return 8128;
     app.themeSetTab(static_cast<int>(theme_ui::Tab::tiles)); // Tab change keeps the saved list.
     if (app.theme_.bar) return 8139;
     app.settings_.tile_shape = AppSettings::TileShape::rounded; app.settings_.font_family = L"Arial"; app.settingsChanged();
-    app.themeSetTab(static_cast<int>(theme_ui::Tab::looks)); app.theme_.item = theme_ui::State::first_saved;
+    app.themeSetTab(static_cast<int>(theme_ui::Tab::looks)); app.theme_.item = theme_ui::State::first_saved + ready;
     key(VK_RETURN); // Load.
-    if (!theme_preset::sameLook(app.settings_, saved_look) || app.settings_.font_family != fonts[2] || app.theme_.active != 0) return 8129;
+    if (!theme_preset::sameLook(app.settings_, saved_look) || app.settings_.font_family != fonts[2] || app.theme_.active != ready) return 8129;
     if (!capture(L"theme-studio-saved.png")) return 8130;
     key(VK_DELETE);
-    if (!app.theme_.delete_armed || app.theme_.saved.size() != 1) return 8131;
+    if (!app.theme_.delete_armed || app.theme_.saved.size() != static_cast<size_t>(ready + 1)) return 8131;
     key(VK_DELETE);
-    if (!app.theme_.saved.empty() || app.theme_.active != -1) return 8132;
+    if (app.theme_.saved.size() != static_cast<size_t>(ready) || app.theme_.active != -1) return 8132;
+
+    // Steam-ish: the default home with Steam's posters and its blue; Xbox-ish: Metro, square tiles, green.
+    // A ready-made look stays (Delete only says so), and its name is not free for a saved one.
+    app.theme_.item = theme_ui::State::first_saved; app.theme_.bar = true;
+    key(VK_RETURN);
+    if (app.settings_.home_layout != AppSettings::HomeLayout::shelves || !app.settings_.shelves_steam || app.settings_.ui_accent_rgb != 0x1A9FFF ||
+        app.theme_.active != 0) return 8157;
+    if (!capture(L"theme-studio-ready-steam.png")) return 8158;
+    key(VK_DELETE); key(VK_DELETE);
+    if (app.theme_.delete_armed || app.theme_.saved.size() != static_cast<size_t>(ready) || app.theme_.status.empty()) return 8159;
+    key(VK_DOWN); key(VK_RETURN);
+    if (app.settings_.home_layout != AppSettings::HomeLayout::metro || app.settings_.tile_shape != AppSettings::TileShape::square ||
+        app.settings_.ui_accent_rgb != 0x107C10 || app.theme_.active != 1) return 8160;
+    if (!capture(L"theme-studio-ready-xbox.png")) return 8161;
+    // PS3-ish: the XMB with landscape icons; Switch-ish: Snitch with the dock in colour.
+    key(VK_DOWN); key(VK_DOWN); key(VK_RETURN);
+    if (app.settings_.home_layout != AppSettings::HomeLayout::xmb || !app.settings_.xmb_landscape || app.theme_.active != 3) return 8171;
+    if (!capture(L"theme-studio-ready-ps3.png")) return 8172;
+    key(VK_DOWN); key(VK_RETURN);
+    if (app.settings_.home_layout != AppSettings::HomeLayout::snitch || !app.settings_.snitch_colour_icons || app.theme_.active != 4) return 8173;
+    if (!capture(L"theme-studio-ready-switch.png")) return 8174;
+    app.settings_.ui_accent_rgb = 0xE60012; app.settingsChanged(); // Its accent changed: no look matches; saved under a name of its own.
+    app.themeRefreshActive();
+    if (app.theme_.active != -1) return 8162;
+    app.theme_.item = theme_ui::State::save_item; key(VK_RETURN);
+    for (int i = 0; i < 20; ++i) key(VK_BACK);
+    for (const wchar_t ch : std::wstring(L"xbox-ish")) app.themeStudioChar(ch);
+    key(VK_RETURN);
+    if (!app.theme_.naming || app.theme_.saved.size() != static_cast<size_t>(ready)) return 8163; // Taken by the ready-made look.
+    for (const wchar_t ch : std::wstring(L" mój")) app.themeStudioChar(ch);
+    key(VK_RETURN);
+    if (app.theme_.naming || app.theme_.saved.size() != static_cast<size_t>(ready + 1) || app.theme_.active != ready ||
+        app.theme_.saved[static_cast<size_t>(ready)] != L"xbox-ish mój") return 8164;
+    if (!capture(L"theme-studio-ready-saved.png")) return 8165;
+    app.theme_.item = theme_ui::State::first_saved + ready; key(VK_DELETE); key(VK_DELETE);
+    if (app.theme_.saved.size() != static_cast<size_t>(ready)) return 8166;
 
     // Cofnij zmiany restores the look the studio opened with; Back leaves it with the changes kept on disk.
     app.theme_.item = theme_ui::State::undo_item;
@@ -216,6 +257,19 @@ int LauncherUiTest::themeStudio(HWND window) {
     key(VK_ESCAPE);
     if (app.themeStudioOpen() || app.topModal() != Launcher::Modal::none && app.topModal() != Launcher::Modal::theme_studio) return 8134;
     if (std::abs(loadAppSettings().glass - 0.35f) > 0.001f) return 8135;
+
+    // Interfejs → Gotowy wygląd: Własny, then the ready-made looks; choosing one applies it and saves it.
+    {
+        const auto before = app.settings_;
+        auto row = app.readyLookRow();
+        if (row.id != Id::ready_look || row.choices.size() < 4 || row.choice != 0 || row.choices[1].label != L"Steam-ish") return 8167;
+        app.settings_state_.choice = 3; // PS5-ish.
+        if (!app.readyLookChoose(row)) return 8168;
+        if (app.settings_.home_layout != AppSettings::HomeLayout::psfive || loadAppSettings().home_layout != AppSettings::HomeLayout::psfive ||
+            app.readyLookRow().choice != 3) return 8169;
+        app.themeApplyLook(before); app.saveSettings();
+        if (app.readyLookRow().choice != 0) return 8170;
+    }
 
     // The pointer: the tabs, a card and the close button.
     app.themeStudio(true);

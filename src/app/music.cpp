@@ -2,6 +2,7 @@
 #include "../platform/flac.hpp"
 #include "../platform/music_themes.hpp"
 #include "../platform/sound_cues.hpp"
+#include "../platform/sound_packs.hpp"
 #include <mfapi.h>
 
 #include <algorithm>
@@ -54,7 +55,14 @@ void Launcher::requestSound(SoundCue cue, int index, bool preview) {
     const uint32_t generation = ++sound_generation_[slot];
     const auto* option = soundOption(cue, index);
     // The start sound can be any file the sound folder holds (its full path).
-    const std::wstring file = cue == SoundCue::boot ? soundFolderFile(settings_.sound_folder, settings_.boot_file).wstring() : std::wstring{};
+    std::wstring file = cue == SoundCue::boot ? soundFolderFile(settings_.sound_folder, settings_.boot_file).wstring() : std::wstring{};
+    // A custom set (<config>/sounds/<name>) while its folder still holds focus: its files replace the built-in
+    // navigation cues, and its notification (when it has one) the built-in toast while notifications sound.
+    std::optional<sound_packs::Pack> custom;
+    if ((cue == SoundCue::navigation || cue == SoundCue::toast) && settings_.ui_sound != ui_sound_none && !settings_.ui_sound_pack.empty())
+        custom = sound_packs::find(sound_packs::root(userConfigDirectory()), settings_.ui_sound_pack);
+    if (custom && cue == SoundCue::navigation) file = custom->file(sound_packs::Cue::focus).wstring();
+    if (custom && cue == SoundCue::toast && index != 0) file = custom->file(sound_packs::Cue::notification).wstring();
     if (cue == SoundCue::navigation) // UI SFX's other cues come with its focus one; another choice drops them.
         for (const auto extra : {SoundCue::open, SoundCue::back, SoundCue::start}) audio_.setCue(extra, {});
     if (file.empty() && (!option || !option->file)) {
@@ -65,7 +73,7 @@ void Launcher::requestSound(SoundCue cue, int index, bool preview) {
     }
     MusicQueue::CueRequest request{cue, index, preview, generation, file};
     std::lock_guard lock(music_jobs_->mutex);
-    const bool pack = cue == SoundCue::navigation && uiSoundPack(option);
+    const bool pack = cue == SoundCue::navigation && !custom && uiSoundPack(option);
     std::erase_if(music_jobs_->cues, [&](const MusicQueue::CueRequest& item) {
         return item.cue == cue || (cue == SoundCue::navigation && (item.cue == SoundCue::open || item.cue == SoundCue::back || item.cue == SoundCue::start));
     });
@@ -77,6 +85,11 @@ void Launcher::requestSound(SoundCue cue, int index, bool preview) {
             for (const auto& [extra, name] : {std::pair{SoundCue::open, L"open.mp3"}, std::pair{SoundCue::back, L"back.mp3"}, std::pair{SoundCue::start, L"start.mp3"}})
                 music_jobs_->cues.push_back({extra, index, false, generation, (folder / name).wstring()});
     }
+    if (custom && cue == SoundCue::navigation) // The set's own open, back and start; a missing one plays focus.
+        for (const auto& [extra, which] : {std::pair{SoundCue::open, sound_packs::Cue::open}, std::pair{SoundCue::back, sound_packs::Cue::back},
+                                           std::pair{SoundCue::start, sound_packs::Cue::start}})
+            if (const auto& path = custom->file(which); !path.empty())
+                music_jobs_->cues.push_back({extra, index, false, generation, path.wstring()});
     music_jobs_->wake.notify_one();
 }
 

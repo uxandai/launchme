@@ -1,7 +1,9 @@
 #pragma once
 // Co nowego (src/app/updates.cpp, src/ui/update_renderer.cpp): after an update's restart, the new
 // version's changes once, over whatever screen opened (Tryb TV or the desktop window's compact
-// canvas). Text scrolls; OK, Enter, Esc, A or B close it.
+// canvas). Text scrolls; OK, Enter, Esc, A or B close it. The same window shows other long help
+// (Launcher::openInfoSheet: its own title, subtitle and button, e.g. custom sound sets): its button,
+// Enter or A run the action, Esc or B only close it.
 #include "settings_view.hpp"
 
 #include <algorithm>
@@ -12,6 +14,7 @@ namespace update_ui {
 struct WhatsNew {
     bool open = false;
     std::wstring version, text;
+    std::wstring title, subtitle, button; // An info sheet's own; empty: Co nowego's.
     float scroll = 0, content = 0; // content: the text's height as drawn last (Renderer).
 };
 struct WhatsNewLayout {

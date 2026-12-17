@@ -47,12 +47,52 @@ void Renderer::drawMusicPlayer() {
     if (alpha < 0.004f) return;
 
     const Rect full{0.0f, 0.0f, viewport_.width, viewport_.height};
-    // Match drawScreenshots(): subtle smoked veil over the launcher's live background/wallpaper.
-    brush(color(0.03f, 0.035f, 0.045f, 0.66f * alpha));
-    target_->FillRectangle(toD2D(full), solid_.Get());
-
     const auto& v = *context_->music;
+    const float va = alpha * smoothFade(v.view_fade);
+    // Game hero artwork as ambient backdrop with smooth cross-fade behind the soundtrack screen.
+    const float bf = smoothFade(v.backdrop_fade);
+    const bool has_backdrop = v.backdrop_slot >= 0 || (v.prev_backdrop_slot >= 0 && bf < 0.999f);
+    if (v.prev_backdrop_slot >= 0 && v.prev_backdrop_slot != v.backdrop_slot && bf < 0.999f) {
+        drawMusicBackdrop(v.prev_backdrop_slot, toD2D(full), 0.78f * (1.0f - bf) * alpha);
+    }
+    if (v.backdrop_slot >= 0) {
+        drawMusicBackdrop(v.backdrop_slot, toD2D(full), 0.78f * bf * alpha);
+    }
+    {
+        const D2D1_GRADIENT_STOP stops[] = {
+            {0.0f, color(0.035f, 0.038f, 0.045f, (has_backdrop ? 0.56f : 0.64f) * alpha)},
+            {0.55f, color(0.032f, 0.035f, 0.042f, (has_backdrop ? 0.72f : 0.68f) * alpha)},
+            {1.0f, color(0.025f, 0.027f, 0.032f, (has_backdrop ? 0.88f : 0.74f) * alpha)},
+        };
+        Microsoft::WRL::ComPtr<ID2D1GradientStopCollection> coll;
+        Microsoft::WRL::ComPtr<ID2D1LinearGradientBrush> grad;
+        if (SUCCEEDED(target_->CreateGradientStopCollection(stops, 3, &coll)) &&
+            SUCCEEDED(target_->CreateLinearGradientBrush(
+                D2D1::LinearGradientBrushProperties(D2D1::Point2F(0, 0), D2D1::Point2F(0, viewport_.height)),
+                coll.Get(), &grad))) {
+            target_->FillRectangle(toD2D(full), grad.Get());
+        } else {
+            brush(color(0.03f, 0.033f, 0.04f, 0.68f * alpha));
+            target_->FillRectangle(toD2D(full), solid_.Get());
+        }
+    }
+
     const ScreenLayout layout{full, false};
+    const auto coverAccentOf = [&](int slot) -> D2D1_COLOR_F {
+        if (cover_accent_) {
+            return color(((cover_accent_ >> 16) & 255) / 255.0f,
+                         ((cover_accent_ >> 8) & 255) / 255.0f,
+                         (cover_accent_ & 255) / 255.0f);
+        }
+        if (slot >= 0 && static_cast<size_t>(slot) < music_covers_.size() && music_covers_[static_cast<size_t>(slot)].bitmap)
+            return music_covers_[static_cast<size_t>(slot)].accent;
+        return color(0.94f, 0.96f, 0.97f);
+    };
+    const auto scaledRectD2D = [](D2D1_RECT_F r, float sc) -> D2D1_RECT_F {
+        const float cx = (r.left + r.right) * 0.5f, cy = (r.top + r.bottom) * 0.5f;
+        const float hw = (r.right - r.left) * 0.5f * sc, hh = (r.bottom - r.top) * 0.5f * sc;
+        return D2D1::RectF(cx - hw, cy - hh, cx + hw, cy + hh);
+    };
 
     const auto drawFocusFrame = [&](D2D1_RECT_F r, float radius) {
         const auto outer = D2D1::RoundedRect(D2D1::RectF(r.left - 2.0f, r.top - 2.0f, r.right + 2.0f, r.bottom + 2.0f), radius + 2.0f, radius + 2.0f);
@@ -104,6 +144,12 @@ void Renderer::drawMusicPlayer() {
 
     // ---- Left Column (Open, frameless canvas — zero outer box around the catalog!) --------------
     const auto lp = layout.leftPane();
+    const bool tv_pane_fading = v.view_fade < 0.999f;
+    if (tv_pane_fading) {
+        const auto lb = D2D1::RectF(lp.left - 32.0f, lp.top - 32.0f, lp.right + 32.0f, lp.bottom + 32.0f);
+        target_->PushLayer(D2D1::LayerParameters(lb, nullptr, D2D1_ANTIALIAS_MODE_PER_PRIMITIVE,
+                                                 D2D1::IdentityMatrix(), smoothFade(v.view_fade)), nullptr);
+    }
 
     if (v.in_album) {
         // Compact album header: small square cover (for browsing album X while playing Y) + title/subtitle + icon actions.
@@ -284,7 +330,7 @@ void Renderer::drawMusicPlayer() {
             desktopArc(area.left + 16.0f, sy, 9.5f, std::fmod(elapsed_ * 4.8f, 6.2831853f), 4.4f, uiAccent(alpha), 2.2f);
             textLine(v.ytdlp_downloading ? tr(L"Pobieranie yt-dlp…") : tr(L"Szukanie na YouTube…"), area.left + 36.0f, sy, area.right - area.left - 48.0f,
                      settings_body_font_.Get(), palette::gray(0.76f, alpha), DWRITE_TEXT_ALIGNMENT_LEADING);
-        } else if (v.catalog.empty()) {
+        } else if (v.catalog_count == 0) {
             const std::wstring msg = !v.status.empty() ? v.status :
                                      v.filter == Filter::steam_ost ? std::wstring(tr(L"Nie znaleziono soundtracków Steam na tym komputerze.")) :
                                      v.filter == Filter::favorites ? std::wstring(tr(L"Brak ulubionych soundtracków. Dodaj gwiazdkę przy wybranym OST.")) :
@@ -294,10 +340,10 @@ void Renderer::drawMusicPlayer() {
             textLine(msg, area.left + 4, my, area.right - area.left - 16, settings_body_font_.Get(),
                      v.status_error ? palette::danger(alpha) : palette::gray(0.68f, alpha), DWRITE_TEXT_ALIGNMENT_LEADING);
         } else if (v.showing_yt_results) {
-            for (size_t i = 0; i < v.catalog.size(); ++i) {
+            for (size_t i = v.catalog_first; i < v.catalog_first + v.catalog.size(); ++i) {
                 const auto r = layout.searchResultRow(i, v.catalog_scroll);
                 if (r.bottom < clip_r.top || r.top > clip_r.bottom) continue;
-                const auto& item = v.catalog[i];
+                const auto& item = v.catalog[i - v.catalog_first];
                 const bool focused = v.focus == FocusZone::list && v.catalog_selected == static_cast<int>(i);
                 const bool hovered = v.hover_part == 1 && v.hover_index == static_cast<int>(i);
                 const auto row_rect = toD2D(r);
@@ -317,74 +363,82 @@ void Renderer::drawMusicPlayer() {
                 }
             }
         } else {
-            // Library-style square cover tiles: smooth scale + soft shadow + crisp focus/hover frame!
-            D2D1_MATRIX_3X2_F base_xf{};
-            target_->GetTransform(&base_xf);
+            // Library-style square cover tiles: same native art glow + cover outline (orbit/pulse/accent),
+            // computed via direct scaled rects (zero D2D transform shadow-cache churn) and multi-top pass (zero flicker!).
             auto drawTile = [&](size_t i) {
                 const auto r = layout.catalogCard(i, v.catalog_scroll);
                 if (r.bottom < clip_r.top || r.top > clip_r.bottom) return;
-                const auto& item = v.catalog[i];
+                const auto& item = v.catalog[i - v.catalog_first];
                 const bool focused = v.focus == FocusZone::list && v.catalog_selected == static_cast<int>(i);
                 const bool hovered = v.hover_part == 1 && v.hover_index == static_cast<int>(i);
                 const float hv = smoothHover(0x6D0100u + static_cast<uint64_t>(i), focused || hovered);
                 const float side = r.right - r.left;
-                const auto cov_r = D2D1::RectF(r.left, r.top, r.left + side, r.top + side);
+                const auto base_cov = D2D1::RectF(r.left, r.top, r.left + side, r.top + side);
+                const float sc = 1.0f + 0.045f * hv;
+                const auto cov_r = hv > 0.004f ? scaledRectD2D(base_cov, sc) : base_cov;
                 const bool installable = item.steam_ost && !item.steam_installed;
 
-                if (hv > 0.004f) {
-                    const float sc = 1.0f + 0.045f * hv;
-                    const float cx = (cov_r.left + cov_r.right) * 0.5f;
-                    const float cy = (cov_r.top + cov_r.bottom) * 0.5f;
-                    target_->SetTransform(D2D1::Matrix3x2F::Scale(sc, sc, D2D1::Point2F(cx, cy)) * base_xf);
-                    tvModalShadow(cov_r, 12.0f, 0.72f * hv * alpha);
+                // Same native cover art glow behind focused/hovered covers as Library tiles!
+                if (cover_art_glow_ && hv > 0.004f && item.cover_slot >= 0 &&
+                    static_cast<size_t>(item.cover_slot) < music_covers_.size() &&
+                    music_covers_[static_cast<size_t>(item.cover_slot)].bitmap) {
+                    drawArtGlow(music_covers_[static_cast<size_t>(item.cover_slot)], cov_r,
+                                hv * va * std::min(1.0f, (0.55f + 0.35f * glowAlpha()) * (0.88f + 0.12f * glowPulse())));
                 }
-                drawMusicCoverRounded(item.cover_slot, cov_r, 12.0f, installable ? 0.72f * alpha : alpha);
+                if (hv > 0.004f) tvModalShadow(cov_r, 12.0f, 0.72f * hv * va);
+                drawMusicCoverRounded(item.cover_slot, cov_r, 12.0f, installable ? 0.72f * va : va);
                 if (hv > 0.004f) {
-                    brush(color(1, 1, 1, 0.055f * hv * alpha));
+                    brush(color(1, 1, 1, 0.045f * hv * va));
                     target_->FillRoundedRectangle(D2D1::RoundedRect(cov_r, 12.0f, 12.0f), solid_.Get());
                 }
                 if (focused) {
-                    drawFocusFrame(cov_r, 12.0f);
+                    const float out = focusOutset(3.2f);
+                    const auto fr = D2D1::RectF(cov_r.left - out, cov_r.top - out, cov_r.right + out, cov_r.bottom + out);
+                    Microsoft::WRL::ComPtr<ID2D1RoundedRectangleGeometry> shape;
+                    if (factory_ && SUCCEEDED(factory_->CreateRoundedRectangleGeometry(D2D1::RoundedRect(fr, 12.0f + out, 12.0f + out), &shape))) {
+                        drawCoverOutline(shape.Get(), coverAccentOf(item.cover_slot), va, true);
+                    } else {
+                        drawFocusFrame(cov_r, 12.0f);
+                    }
                 } else if (item.playing_now) {
-                    brush(uiAccent(0.88f * alpha));
+                    brush(uiAccent(0.88f * va));
                     target_->DrawRoundedRectangle(D2D1::RoundedRect(cov_r, 12.0f, 12.0f), solid_.Get(), 2.0f);
                 } else {
-                    brush(color(1, 1, 1, (0.10f + 0.30f * hv) * alpha));
+                    brush(color(1, 1, 1, (0.10f + 0.30f * hv) * va));
                     target_->DrawRoundedRectangle(D2D1::RoundedRect(cov_r, 12.0f, 12.0f), solid_.Get(), 1.0f + 0.8f * hv);
                 }
                 if (item.steam_ost) {
                     const std::wstring badge_lbl = installable ? std::wstring(tr(L"Do instalacji")) : std::wstring(L"Steam OST");
                     const float bw = std::min(side - 24.0f, std::ceil(textAdvance(badge_lbl, toast_sub_font_.Get())) + 32.0f);
                     const auto b = D2D1::RectF(cov_r.left + 8, cov_r.top + 8, cov_r.left + 8 + bw, cov_r.top + 28);
-                    brush(color(0.03f, 0.04f, 0.06f, 0.86f * alpha));
+                    brush(color(0.03f, 0.04f, 0.06f, 0.86f * va));
                     target_->FillRoundedRectangle(D2D1::RoundedRect(b, 10.0f, 10.0f), solid_.Get());
                     desktopGlyph(installable ? glyph_download : glyph_music, b.left + 12.0f, (b.top + b.bottom) * 0.5f, 10.5f,
-                                 installable ? palette::gray(0.92f, alpha) : uiAccent(alpha));
+                                 installable ? palette::gray(0.92f, va) : uiAccent(va));
                     textLine(badge_lbl, b.left + 22.0f, (b.top + b.bottom) * 0.5f, b.right - b.left - 28.0f,
-                             toast_sub_font_.Get(), installable ? palette::gray(0.92f, alpha) : palette::gray(0.97f, alpha), DWRITE_TEXT_ALIGNMENT_LEADING);
+                             toast_sub_font_.Get(), installable ? palette::gray(0.92f, va) : palette::gray(0.97f, va), DWRITE_TEXT_ALIGNMENT_LEADING);
                 }
                 if (item.favorite)
-                    desktopGlyph(glyph_star_on, cov_r.right - 15, cov_r.top + 15, 13, color(1.0f, 0.84f, 0.30f, 0.95f * alpha));
-                if (hv > 0.004f) target_->SetTransform(base_xf);
-                textLine(item.title, r.left + 2.0f, cov_r.bottom + 17.0f + 3.0f * hv, side - 4.0f, toast_font_.Get(),
-                         item.playing_now ? uiAccent(alpha) : palette::gray(std::lerp(0.93f, 1.0f, hv), alpha), DWRITE_TEXT_ALIGNMENT_LEADING);
-                textLine(item.subtitle, r.left + 2.0f, cov_r.bottom + 36.0f + 3.0f * hv, side - 4.0f, toast_sub_font_.Get(),
-                         palette::gray(0.62f, alpha), DWRITE_TEXT_ALIGNMENT_LEADING);
+                    desktopGlyph(glyph_star_on, cov_r.right - 15, cov_r.top + 15, 13, color(1.0f, 0.84f, 0.30f, 0.95f * va));
+                textLine(item.title, r.left + 2.0f, base_cov.bottom + 17.0f + 4.0f * hv, side - 4.0f, toast_font_.Get(),
+                         item.playing_now ? uiAccent(va) : palette::gray(std::lerp(0.93f, 1.0f, hv), va), DWRITE_TEXT_ALIGNMENT_LEADING);
+                textLine(item.subtitle, r.left + 2.0f, base_cov.bottom + 36.0f + 4.0f * hv, side - 4.0f, toast_sub_font_.Get(),
+                         palette::gray(0.62f, va), DWRITE_TEXT_ALIGNMENT_LEADING);
             };
-            // Draw unfocused tiles first, then focused/hovered tile on top so its scaled cover + shadow never get covered!
-            int top_tile = -1;
-            for (size_t i = 0; i < v.catalog.size(); ++i) {
-                if ((v.focus == FocusZone::list && v.catalog_selected == static_cast<int>(i)) ||
-                    (v.hover_part == 1 && v.hover_index == static_cast<int>(i))) {
-                    top_tile = static_cast<int>(i);
-                    continue;
-                }
+            // Draw resting tiles first, then BOTH hovered and focused tiles on top so neither ever vanishes!
+            int focused_tile = -1, hovered_tile = -1;
+            for (size_t i = v.catalog_first; i < v.catalog_first + v.catalog.size(); ++i) {
+                const bool is_foc = v.focus == FocusZone::list && v.catalog_selected == static_cast<int>(i);
+                const bool is_hov = v.hover_part == 1 && v.hover_index == static_cast<int>(i);
+                if (is_foc) { focused_tile = static_cast<int>(i); continue; }
+                if (is_hov) { hovered_tile = static_cast<int>(i); continue; }
                 drawTile(i);
             }
-            if (top_tile >= 0) drawTile(static_cast<size_t>(top_tile));
+            if (hovered_tile >= 0) drawTile(static_cast<size_t>(hovered_tile));
+            if (focused_tile >= 0) drawTile(static_cast<size_t>(focused_tile));
         }
         if (!v.showing_yt_results && !v.searching_yt && !v.query.empty()) {
-            const auto bn = layout.ytSearchBannerRect(v.catalog.size(), v.catalog_scroll);
+            const auto bn = layout.ytSearchBannerRect(v.catalog_count, v.catalog_scroll);
             if (bn.bottom >= clip_r.top && bn.top <= clip_r.bottom) {
                 brush(uiAccent(0.14f * alpha));
                 target_->FillRoundedRectangle(D2D1::RoundedRect(toD2D(bn), 12.0f, 12.0f), solid_.Get());
@@ -398,6 +452,7 @@ void Renderer::drawMusicPlayer() {
         }
         target_->PopAxisAlignedClip();
     }
+    if (tv_pane_fading) target_->PopLayer();
 
     // ---- Right Pane: Now Playing + 20-Band Visualizer + Transport + Volume + Up Next ------------
     const auto rp = layout.rightPane();
@@ -411,25 +466,41 @@ void Renderer::drawMusicPlayer() {
 
     const auto& np = v.now;
     const auto nc = layout.nowCover();
+    if (cover_art_glow_ && np.active && np.cover_slot >= 0 &&
+        static_cast<size_t>(np.cover_slot) < music_covers_.size() &&
+        music_covers_[static_cast<size_t>(np.cover_slot)].bitmap) {
+        drawArtGlow(music_covers_[static_cast<size_t>(np.cover_slot)], toD2D(nc),
+                    alpha * std::min(0.85f, (0.45f + 0.30f * glowAlpha()) * (0.90f + 0.10f * glowPulse())));
+    }
     tvModalShadow(toD2D(nc), 16.0f, alpha * 0.55f);
     drawMusicCoverRounded(np.cover_slot, toD2D(nc), 16.0f, alpha);
 
-    // 20-band symmetrical live visualizer.
+    // 24-band symmetrical live visualizer with generous height and subtle active glow.
     {
         const auto vr = layout.visualizerRect();
-        constexpr int bars = 20;
+        constexpr int bars = 24;
         const float w = vr.right - vr.left;
         const float step = w / static_cast<float>(bars);
-        const float bar_w = std::max(3.0f, step * 0.54f);
+        const float bar_w = std::max(4.0f, step * 0.52f);
         const float cy = (vr.top + vr.bottom) * 0.5f;
-        const float max_half = (vr.bottom - vr.top) * 0.46f;
+        const float max_half = (vr.bottom - vr.top) * 0.48f;
         for (int i = 0; i < bars; ++i) {
             const float dist = std::abs((static_cast<float>(i) + 0.5f) / static_cast<float>(bars) - 0.5f) * 2.0f;
-            const int spec_idx = std::clamp(static_cast<int>(dist * 19.0f), 0, 19);
-            const float lvl = np.playing ? std::clamp(np.spectrum[static_cast<size_t>(spec_idx)], 0.04f, 1.0f) : 0.06f;
-            const float half_h = std::max(2.0f, lvl * max_half);
+            const float fidx = dist * 19.0f;
+            const int lo = std::clamp(static_cast<int>(fidx), 0, 19);
+            const int hi = std::clamp(lo + 1, 0, 19);
+            const float t = fidx - static_cast<float>(lo);
+            const float raw = std::lerp(np.spectrum[static_cast<size_t>(lo)], np.spectrum[static_cast<size_t>(hi)], t);
+            const float lvl = np.playing ? std::clamp(raw, 0.05f, 1.0f) : 0.055f;
+            const float half_h = std::max(2.5f, lvl * max_half);
             const float bx = vr.left + static_cast<float>(i) * step + (step - bar_w) * 0.5f;
-            brush(uiAccent((np.playing ? (0.45f + 0.55f * lvl) : 0.22f) * alpha));
+            if (np.playing && lvl > 0.16f) {
+                brush(uiAccent(0.16f * lvl * alpha));
+                target_->FillRoundedRectangle(D2D1::RoundedRect(
+                    D2D1::RectF(bx - 2.0f, cy - half_h - 3.0f, bx + bar_w + 2.0f, cy + half_h + 3.0f),
+                    (bar_w + 4.0f) * 0.5f, (bar_w + 4.0f) * 0.5f), solid_.Get());
+            }
+            brush(uiAccent((np.playing ? (0.42f + 0.58f * lvl) : 0.22f) * alpha));
             target_->FillRoundedRectangle(D2D1::RoundedRect(
                 D2D1::RectF(bx, cy - half_h, bx + bar_w, cy + half_h), bar_w * 0.5f, bar_w * 0.5f), solid_.Get());
         }
@@ -447,22 +518,38 @@ void Renderer::drawMusicPlayer() {
     textLine(np.active ? np_sub : tr(L"YouTube OST · Steam Soundtracks"),
              rx, ty + 38.0f, rw, toast_sub_font_.Get(), palette::gray(0.66f, alpha), DWRITE_TEXT_ALIGNMENT_CENTER);
 
-    // Seek bar + timestamps.
+    // Seek bar (with gamepad FocusZone::seek + 36% buffered progress rail) + timestamps.
     {
         const auto pb = layout.progressBar();
         const float cy = (pb.top + pb.bottom) * 0.5f;
+        const bool seek_focused = v.focus == FocusZone::seek;
         const float frac = (np.active && np.duration > 0.1) ? static_cast<float>(std::clamp(np.position / np.duration, 0.0, 1.0)) : 0.0f;
-        brush(color(1, 1, 1, 0.15f * alpha));
-        target_->FillRoundedRectangle(D2D1::RoundedRect(D2D1::RectF(pb.left, cy - 2.5f, pb.right, cy + 2.5f), 2.5f, 2.5f), solid_.Get());
-        if (frac > 0.001f) {
-            const float px = pb.left + (pb.right - pb.left) * frac;
-            brush(palette::gray(0.96f, alpha));
-            target_->FillRoundedRectangle(D2D1::RoundedRect(D2D1::RectF(pb.left, cy - 2.5f, px, cy + 2.5f), 2.5f, 2.5f), solid_.Get());
-            target_->FillEllipse(D2D1::Ellipse(D2D1::Point2F(px, cy), 5.5f, 5.5f), solid_.Get());
+        const float buf_frac = (np.active && np.duration > 0.1) ? static_cast<float>(std::clamp(np.buffered / np.duration, static_cast<double>(frac), 1.0)) : 0.0f;
+        if (seek_focused) {
+            const auto pill = D2D1::RectF(pb.left - 8.0f, pb.top - 2.0f, pb.right + 8.0f, pb.bottom + 2.0f);
+            brush(uiAccent(0.14f * alpha));
+            target_->FillRoundedRectangle(D2D1::RoundedRect(pill, 10.0f, 10.0f), solid_.Get());
+            brush(uiAccent(0.75f * alpha));
+            target_->DrawRoundedRectangle(D2D1::RoundedRect(pill, 10.0f, 10.0f), solid_.Get(), 1.6f);
         }
-        textLine(formatTime(np.position), pb.left, pb.bottom + 9, 64, toast_sub_font_.Get(), palette::gray(0.64f, alpha), DWRITE_TEXT_ALIGNMENT_LEADING);
+        const float hh = seek_focused ? 3.2f : 2.5f;
+        brush(color(1, 1, 1, (seek_focused ? 0.22f : 0.15f) * alpha));
+        target_->FillRoundedRectangle(D2D1::RoundedRect(D2D1::RectF(pb.left, cy - hh, pb.right, cy + hh), hh, hh), solid_.Get());
+        if (buf_frac > frac + 0.002f) {
+            const float bx = pb.left + (pb.right - pb.left) * buf_frac;
+            brush(color(1, 1, 1, 0.36f * alpha));
+            target_->FillRoundedRectangle(D2D1::RoundedRect(D2D1::RectF(pb.left, cy - hh, bx, cy + hh), hh, hh), solid_.Get());
+        }
+        if (frac > 0.001f || seek_focused) {
+            const float px = pb.left + (pb.right - pb.left) * frac;
+            brush(seek_focused ? uiAccent(alpha) : palette::gray(0.96f, alpha));
+            if (frac > 0.001f)
+                target_->FillRoundedRectangle(D2D1::RoundedRect(D2D1::RectF(pb.left, cy - hh, px, cy + hh), hh, hh), solid_.Get());
+            target_->FillEllipse(D2D1::Ellipse(D2D1::Point2F(px, cy), seek_focused ? 7.5f : 5.5f, seek_focused ? 7.5f : 5.5f), solid_.Get());
+        }
+        textLine(formatTime(np.position), pb.left, pb.bottom + 9, 64, toast_sub_font_.Get(), palette::gray(seek_focused ? 0.94f : 0.64f, alpha), DWRITE_TEXT_ALIGNMENT_LEADING);
         textLine(np.duration > 0.0 ? formatTime(np.duration) : L"--:--", pb.right - 64, pb.bottom + 9, 64,
-                 toast_sub_font_.Get(), palette::gray(0.64f, alpha), DWRITE_TEXT_ALIGNMENT_TRAILING);
+                 toast_sub_font_.Get(), palette::gray(seek_focused ? 0.94f : 0.64f, alpha), DWRITE_TEXT_ALIGNMENT_TRAILING);
     }
 
     // Transport buttons using Launchme's native drawButton fills.
@@ -505,31 +592,6 @@ void Renderer::drawMusicPlayer() {
         target_->FillRoundedRectangle(D2D1::RoundedRect(D2D1::RectF(vb.left, cy - 3.0f, std::max(vb.left + 6.0f, vx), cy + 3.0f), 3.0f, 3.0f), solid_.Get());
         target_->FillEllipse(D2D1::Ellipse(D2D1::Point2F(vx, cy), focused ? 7.5f : 5.5f, focused ? 7.5f : 5.5f), solid_.Get());
     }
-
-    // Clickable Up Next preview list with smooth hover.
-    {
-        const auto up = layout.upNextArea();
-        if (up.bottom - up.top > 48.0f && !np.up_next.empty()) {
-            textLine(tr(L"Następne w kolejce"), up.left + 4, up.top + 8, up.right - up.left - 8, toast_sub_font_.Get(),
-                     palette::gray(0.60f, alpha), DWRITE_TEXT_ALIGNMENT_LEADING);
-            for (size_t i = 0; i < np.up_next.size(); ++i) {
-                const auto rr = layout.upNextRow(i);
-                if (rr.bottom > up.bottom) break;
-                const auto& nt = np.up_next[i];
-                const float hv = smoothHover(0x6D0500u + static_cast<uint64_t>(i), v.hover_part == 5 && v.hover_index == static_cast<int>(i));
-                if (hv > 0.004f) {
-                    brush(color(1, 1, 1, 0.09f * hv * alpha));
-                    target_->FillRoundedRectangle(D2D1::RoundedRect(toD2D(rr), 7.0f, 7.0f), solid_.Get());
-                }
-                const float cy = (rr.top + rr.bottom) * 0.5f;
-                textLine(nt.title, up.left + 4, cy, up.right - up.left - 62, toast_sub_font_.Get(),
-                         palette::gray(std::lerp(0.84f, 1.0f, hv), alpha), DWRITE_TEXT_ALIGNMENT_LEADING);
-                if (!nt.duration_text.empty())
-                    textLine(nt.duration_text, up.right - 52, cy, 48, toast_sub_font_.Get(),
-                             palette::gray(std::lerp(0.58f, 0.85f, hv), alpha), DWRITE_TEXT_ALIGNMENT_TRAILING);
-            }
-        }
-    }
 }
 
 void Renderer::drawDesktopMusicPlayer() {
@@ -545,15 +607,45 @@ void Renderer::drawDesktopMusicPlayer() {
     const float bottom = std::min(p.bottom, viewport_.height - (context_->music_bar.shown ? context_->music_bar.height : 0.0f));
     const Rect area{p.left, h.bottom, p.right, bottom};
 
-    // Match Desktop Library's clean neutral dark canvas (no blue-tinted panel_bg or glass sheen wash).
+    // Match Desktop Library's clean neutral dark canvas + subtle ambient game hero backdrop (zero blue tint!).
+    const auto& v = *context_->music;
     if (!desktopSeamless()) {
         brush(desktop_draw::app_bg);
         target_->FillRectangle(D2D1::RectF(p.left, h.bottom, p.right, bottom), solid_.Get());
     }
 
     target_->PushAxisAlignedClip(toD2D(area), D2D1_ANTIALIAS_MODE_PER_PRIMITIVE);
-    const auto& v = *context_->music;
+    const float bf = smoothFade(v.backdrop_fade);
+    const float va = smoothFade(v.view_fade);
+    const bool has_backdrop = v.backdrop_slot >= 0 || (v.prev_backdrop_slot >= 0 && bf < 0.999f);
+    if (v.prev_backdrop_slot >= 0 && v.prev_backdrop_slot != v.backdrop_slot && bf < 0.999f) {
+        drawMusicBackdrop(v.prev_backdrop_slot, toD2D(area), 0.28f * (1.0f - bf));
+    }
+    if (v.backdrop_slot >= 0) {
+        drawMusicBackdrop(v.backdrop_slot, toD2D(area), 0.28f * bf);
+    }
+    if (has_backdrop) {
+        const auto bg = desktop_draw::app_bg;
+        const D2D1_GRADIENT_STOP stops[] = {
+            {0.0f, D2D1::ColorF(bg.r, bg.g, bg.b, 0.42f)},
+            {0.48f, D2D1::ColorF(bg.r, bg.g, bg.b, 0.78f)},
+            {1.0f, D2D1::ColorF(bg.r, bg.g, bg.b, 0.96f)},
+        };
+        Microsoft::WRL::ComPtr<ID2D1GradientStopCollection> coll;
+        Microsoft::WRL::ComPtr<ID2D1LinearGradientBrush> grad;
+        if (SUCCEEDED(target_->CreateGradientStopCollection(stops, 3, &coll)) &&
+            SUCCEEDED(target_->CreateLinearGradientBrush(
+                D2D1::LinearGradientBrushProperties(D2D1::Point2F(0, area.top), D2D1::Point2F(0, area.bottom)),
+                coll.Get(), &grad))) {
+            target_->FillRectangle(toD2D(area), grad.Get());
+        }
+    }
     const ScreenLayout layout{area, true};
+    const auto scaledRect = [](Rect r, float sc) -> Rect {
+        const float cx = (r.left + r.right) * 0.5f, cy = (r.top + r.bottom) * 0.5f;
+        const float hw = (r.right - r.left) * 0.5f * sc, hh = (r.bottom - r.top) * 0.5f * sc;
+        return {cx - hw, cy - hh, cx + hw, cy + hh};
+    };
 
     // Row 1: Clean neutral search bar aligned with the left catalog column (zero blue rim).
     {
@@ -583,6 +675,12 @@ void Renderer::drawDesktopMusicPlayer() {
 
     // Left Column: Clean frameless canvas (matches Desktop Library & Screenshots — no outer box around the grid!).
     const auto lp = layout.leftPane();
+    const bool desk_pane_fading = v.view_fade < 0.999f;
+    if (desk_pane_fading) {
+        const auto lb = D2D1::RectF(lp.left - 24.0f, lp.top - 24.0f, lp.right + 24.0f, lp.bottom + 24.0f);
+        target_->PushLayer(D2D1::LayerParameters(lb, nullptr, D2D1_ANTIALIAS_MODE_PER_PRIMITIVE,
+                                                 D2D1::IdentityMatrix(), smoothFade(v.view_fade)), nullptr);
+    }
 
     if (v.in_album) {
         // Compact album header: Back arrow + small square cover + title/subtitle + compact icon actions.
@@ -745,7 +843,7 @@ void Renderer::drawDesktopMusicPlayer() {
             desktopArc(g_area.left + 14.0f, sy, 8.0f, std::fmod(elapsed_ * 4.8f, 6.2831853f), 4.4f, uiAccent(1.0f), 2.0f);
             textLine(v.ytdlp_downloading ? tr(L"Pobieranie yt-dlp…") : tr(L"Szukanie na YouTube…"), g_area.left + 32.0f, sy, g_area.right - g_area.left - 44.0f,
                      desktop_font_.Get(), palette::muted(), DWRITE_TEXT_ALIGNMENT_LEADING);
-        } else if (v.catalog.empty()) {
+        } else if (v.catalog_count == 0) {
             const std::wstring msg = !v.status.empty() ? v.status :
                                      v.filter == Filter::steam_ost ? std::wstring(tr(L"Nie znaleziono soundtracków Steam na tym komputerze.")) :
                                      v.filter == Filter::favorites ? std::wstring(tr(L"Brak ulubionych soundtracków. Dodaj gwiazdkę przy wybranym OST.")) :
@@ -754,10 +852,10 @@ void Renderer::drawDesktopMusicPlayer() {
             const float my = v.showing_yt_results ? layout.ytResultsBackRect().bottom + 28.0f : g_area.top + 22.0f;
             textLine(msg, g_area.left + 4, my, g_area.right - g_area.left - 12, desktop_font_.Get(), palette::muted(), DWRITE_TEXT_ALIGNMENT_LEADING);
         } else if (v.showing_yt_results) {
-            for (size_t i = 0; i < v.catalog.size(); ++i) {
+            for (size_t i = v.catalog_first; i < v.catalog_first + v.catalog.size(); ++i) {
                 const auto r = layout.searchResultRow(i, v.catalog_scroll);
                 if (r.bottom < clip_r.top || r.top > clip_r.bottom) continue;
-                const auto& item = v.catalog[i];
+                const auto& item = v.catalog[i - v.catalog_first];
                 const bool hovered = v.hover_part == 1 && v.hover_index == static_cast<int>(i);
                 desktopFill(r, 10, palette::gray(1, hovered ? 0.075f : 0.03f));
                 if (hovered) desktopStroke(r, 10, palette::gray(1, 0.12f), 1.0f);
@@ -772,62 +870,63 @@ void Renderer::drawDesktopMusicPlayer() {
                 }
             }
         } else {
-            // Library-style square cover tiles: smooth scale + soft shadow + crisp outline on hover!
-            D2D1_MATRIX_3X2_F base_xf{};
-            target_->GetTransform(&base_xf);
+            // Library-style square cover tiles: direct scaled rect (zero shadow-cache flicker!) + native glow!
             auto drawDesktopTile = [&](size_t i) {
                 const auto r = layout.catalogCard(i, v.catalog_scroll);
                 if (r.bottom < clip_r.top || r.top > clip_r.bottom) return;
-                const auto& item = v.catalog[i];
+                const auto& item = v.catalog[i - v.catalog_first];
                 const bool hovered = v.hover_part == 1 && v.hover_index == static_cast<int>(i);
                 const float hv = smoothHover(0x6D0200u + static_cast<uint64_t>(i), hovered);
                 const float side = r.right - r.left;
-                const Rect cov_rect{r.left, r.top, r.left + side, r.top + side};
+                const Rect base_rect{r.left, r.top, r.left + side, r.top + side};
+                const Rect cov_rect = hv > 0.004f ? scaledRect(base_rect, 1.0f + 0.032f * hv) : base_rect;
                 const bool installable = item.steam_ost && !item.steam_installed;
 
-                if (hv > 0.004f) {
-                    const float sc = 1.0f + 0.032f * hv;
-                    const float cx = (cov_rect.left + cov_rect.right) * 0.5f;
-                    const float cy = (cov_rect.top + cov_rect.bottom) * 0.5f;
-                    target_->SetTransform(D2D1::Matrix3x2F::Scale(sc, sc, D2D1::Point2F(cx, cy)) * base_xf);
-                    desktopShadow(cov_rect, 10.0f, 0.85f * hv);
+                if (cover_art_glow_ && hv > 0.004f && item.cover_slot >= 0 &&
+                    static_cast<size_t>(item.cover_slot) < music_covers_.size() &&
+                    music_covers_[static_cast<size_t>(item.cover_slot)].bitmap) {
+                    drawArtGlow(music_covers_[static_cast<size_t>(item.cover_slot)], toD2D(cov_rect),
+                                hv * va * std::min(0.75f, 0.40f + 0.30f * glowAlpha()));
                 }
-                drawMusicCoverRounded(item.cover_slot, toD2D(cov_rect), 10.0f, installable ? 0.72f : 1.0f);
-                if (hv > 0.004f) desktopFill(cov_rect, 10.0f, color(1, 1, 1, 0.055f * hv));
+                if (hv > 0.004f) desktopShadow(cov_rect, 10.0f, 0.85f * hv * va);
+                drawMusicCoverRounded(item.cover_slot, toD2D(cov_rect), 10.0f, (installable ? 0.72f : 1.0f) * va);
+                if (hv > 0.004f) {
+                    desktopFill(cov_rect, 10.0f, color(1, 1, 1, 0.045f * hv * va));
+                    desktopCornerGlow(cov_rect, 10.0f, hv * va);
+                }
                 if (item.playing_now) {
-                    desktopStroke(cov_rect, 10.0f, uiAccent(0.88f), 1.8f);
+                    desktopStroke(cov_rect, 10.0f, uiAccent(0.88f * va), 1.8f);
                 } else if (hv > 0.004f) {
-                    desktopStroke(cov_rect, 10.0f, palette::gray(1, 0.10f + 0.30f * hv), 1.0f + 0.6f * hv);
+                    desktopStroke(cov_rect, 10.0f, palette::gray(1, (0.10f + 0.30f * hv) * va), 1.0f + 0.6f * hv);
                 } else {
-                    desktopStroke(cov_rect, 10.0f, palette::gray(1, 0.08f), 1.0f);
+                    desktopStroke(cov_rect, 10.0f, palette::gray(1, 0.08f * va), 1.0f);
                 }
                 if (item.steam_ost) {
                     const std::wstring badge_lbl = installable ? std::wstring(tr(L"Do instalacji")) : std::wstring(L"Steam OST");
                     const float bw = std::min(side - 14.0f, std::ceil(textAdvance(badge_lbl, desktop_small_font_.Get())) + 28.0f);
                     const Rect b{cov_rect.left + 7, cov_rect.top + 7, cov_rect.left + 7 + bw, cov_rect.top + 25};
-                    desktopFill(b, 9, color(0.03f, 0.035f, 0.045f, 0.86f));
+                    desktopFill(b, 9, color(0.03f, 0.035f, 0.045f, 0.86f * va));
                     desktopGlyph(installable ? glyph_download : glyph_music, b.left + 11.0f, (b.top + b.bottom) * 0.5f, 9.5f,
-                                 installable ? palette::gray(0.92f) : uiAccent(1.0f));
+                                 installable ? palette::gray(0.92f, va) : uiAccent(va));
                     textLine(badge_lbl, b.left + 20.0f, (b.top + b.bottom) * 0.5f, b.right - b.left - 24.0f,
-                             desktop_small_font_.Get(), installable ? palette::gray(0.92f) : palette::gray(0.97f), DWRITE_TEXT_ALIGNMENT_LEADING);
+                             desktop_small_font_.Get(), installable ? palette::gray(0.92f, va) : palette::gray(0.97f, va), DWRITE_TEXT_ALIGNMENT_LEADING);
                 }
                 if (item.favorite)
-                    desktopGlyph(glyph_star_on, cov_rect.right - 13, cov_rect.top + 13, 12, color(1.0f, 0.84f, 0.30f, 0.95f));
-                if (hv > 0.004f) target_->SetTransform(base_xf);
-                textLine(item.title, r.left + 1.0f, cov_rect.bottom + 15.0f + 2.0f * hv, side - 2.0f, desktop_strong_font_.Get(),
-                         item.playing_now ? uiAccent(1.0f) : palette::text(), DWRITE_TEXT_ALIGNMENT_LEADING);
-                textLine(item.subtitle, r.left + 1.0f, cov_rect.bottom + 33.0f + 2.0f * hv, side - 2.0f, desktop_small_font_.Get(),
-                         palette::muted(), DWRITE_TEXT_ALIGNMENT_LEADING);
+                    desktopGlyph(glyph_star_on, cov_rect.right - 13, cov_rect.top + 13, 12, color(1.0f, 0.84f, 0.30f, 0.95f * va));
+                textLine(item.title, r.left + 1.0f, base_rect.bottom + 15.0f + 3.0f * hv, side - 2.0f, desktop_strong_font_.Get(),
+                         item.playing_now ? uiAccent(va) : palette::text(va), DWRITE_TEXT_ALIGNMENT_LEADING);
+                textLine(item.subtitle, r.left + 1.0f, base_rect.bottom + 33.0f + 3.0f * hv, side - 2.0f, desktop_small_font_.Get(),
+                         palette::muted(va), DWRITE_TEXT_ALIGNMENT_LEADING);
             };
             int top_tile = -1;
-            for (size_t i = 0; i < v.catalog.size(); ++i) {
+            for (size_t i = v.catalog_first; i < v.catalog_first + v.catalog.size(); ++i) {
                 if (v.hover_part == 1 && v.hover_index == static_cast<int>(i)) { top_tile = static_cast<int>(i); continue; }
                 drawDesktopTile(i);
             }
             if (top_tile >= 0) drawDesktopTile(static_cast<size_t>(top_tile));
         }
         if (!v.showing_yt_results && !v.searching_yt && !v.query.empty()) {
-            const auto bn = layout.ytSearchBannerRect(v.catalog.size(), v.catalog_scroll);
+            const auto bn = layout.ytSearchBannerRect(v.catalog_count, v.catalog_scroll);
             if (bn.bottom >= clip_r.top && bn.top <= clip_r.bottom) {
                 desktopFill(bn, 9, uiAccent(0.14f));
                 desktopStroke(bn, 9, uiAccent(0.45f), 1.0f);
@@ -839,6 +938,7 @@ void Renderer::drawDesktopMusicPlayer() {
         }
         target_->PopAxisAlignedClip();
     }
+    if (desk_pane_fading) target_->PopLayer();
 
     // Right pane (Docked Spotify / desktop_pane_renderer style — clean 1px hairline divider, ZERO blue card box!).
     const auto rp = layout.rightPane();
@@ -852,25 +952,41 @@ void Renderer::drawDesktopMusicPlayer() {
     const auto& np = v.now;
     const auto nc = layout.nowCover();
     const float nc_hv = smoothHover(0x6D0604u, np.active && v.hover_part == 7 && v.hover_index == 25);
+    if (cover_art_glow_ && np.active && np.cover_slot >= 0 &&
+        static_cast<size_t>(np.cover_slot) < music_covers_.size() &&
+        music_covers_[static_cast<size_t>(np.cover_slot)].bitmap) {
+        drawArtGlow(music_covers_[static_cast<size_t>(np.cover_slot)], toD2D(nc),
+                    std::min(0.65f, 0.32f + 0.25f * glowAlpha() + 0.12f * nc_hv));
+    }
     desktopShadow(nc, 12.0f, 0.70f + 0.25f * nc_hv);
     drawMusicCoverRounded(np.cover_slot, toD2D(nc), 12.0f);
     desktopStroke(nc, 12.0f, palette::gray(1, 0.08f + 0.20f * nc_hv), 1.0f + 0.4f * nc_hv);
 
-    // 20-band live visualizer.
+    // 24-band live visualizer with generous height and subtle active glow.
     {
         const auto vr = layout.visualizerRect();
-        constexpr int bars = 20;
+        constexpr int bars = 24;
         const float step = (vr.right - vr.left) / static_cast<float>(bars);
-        const float bar_w = std::max(2.5f, step * 0.50f);
+        const float bar_w = std::max(3.0f, step * 0.50f);
         const float cy = (vr.top + vr.bottom) * 0.5f;
-        const float max_half = (vr.bottom - vr.top) * 0.46f;
+        const float max_half = (vr.bottom - vr.top) * 0.48f;
         for (int i = 0; i < bars; ++i) {
             const float dist = std::abs((static_cast<float>(i) + 0.5f) / static_cast<float>(bars) - 0.5f) * 2.0f;
-            const int si = std::clamp(static_cast<int>(dist * 19.0f), 0, 19);
-            const float lvl = np.playing ? std::clamp(np.spectrum[static_cast<size_t>(si)], 0.04f, 1.0f) : 0.06f;
+            const float fidx = dist * 19.0f;
+            const int lo = std::clamp(static_cast<int>(fidx), 0, 19);
+            const int hi = std::clamp(lo + 1, 0, 19);
+            const float t = fidx - static_cast<float>(lo);
+            const float raw = std::lerp(np.spectrum[static_cast<size_t>(lo)], np.spectrum[static_cast<size_t>(hi)], t);
+            const float lvl = np.playing ? std::clamp(raw, 0.05f, 1.0f) : 0.055f;
             const float half_h = std::max(2.0f, lvl * max_half);
             const float bx = vr.left + static_cast<float>(i) * step + (step - bar_w) * 0.5f;
-            brush(uiAccent(np.playing ? (0.45f + 0.55f * lvl) : 0.18f));
+            if (np.playing && lvl > 0.16f) {
+                brush(uiAccent(0.14f * lvl));
+                target_->FillRoundedRectangle(D2D1::RoundedRect(
+                    D2D1::RectF(bx - 1.5f, cy - half_h - 2.5f, bx + bar_w + 1.5f, cy + half_h + 2.5f),
+                    (bar_w + 3.0f) * 0.5f, (bar_w + 3.0f) * 0.5f), solid_.Get());
+            }
+            brush(uiAccent(np.playing ? (0.42f + 0.58f * lvl) : 0.20f));
             target_->FillRoundedRectangle(D2D1::RoundedRect(D2D1::RectF(bx, cy - half_h, bx + bar_w, cy + half_h), bar_w * 0.5f, bar_w * 0.5f), solid_.Get());
         }
     }
@@ -889,17 +1005,31 @@ void Renderer::drawDesktopMusicPlayer() {
     {
         const auto pb = layout.progressBar();
         const float cy = (pb.top + pb.bottom) * 0.5f;
+        const bool seek_focused = v.focus == FocusZone::seek;
         const float frac = (np.active && np.duration > 0.1) ? static_cast<float>(std::clamp(np.position / np.duration, 0.0, 1.0)) : 0.0f;
-        brush(color(1, 1, 1, 0.13f));
-        target_->FillRoundedRectangle(D2D1::RoundedRect(D2D1::RectF(pb.left, cy - 2, pb.right, cy + 2), 2, 2), solid_.Get());
-        if (frac > 0.001f) {
-            const float px = pb.left + (pb.right - pb.left) * frac;
-            brush(palette::gray(0.95f));
-            target_->FillRoundedRectangle(D2D1::RoundedRect(D2D1::RectF(pb.left, cy - 2, px, cy + 2), 2, 2), solid_.Get());
-            target_->FillEllipse(D2D1::Ellipse(D2D1::Point2F(px, cy), 4.5f, 4.5f), solid_.Get());
+        const float buf_frac = (np.active && np.duration > 0.1) ? static_cast<float>(std::clamp(np.buffered / np.duration, static_cast<double>(frac), 1.0)) : 0.0f;
+        if (seek_focused) {
+            const Rect pill{pb.left - 7.0f, pb.top - 1.0f, pb.right + 7.0f, pb.bottom + 1.0f};
+            desktopFill(pill, 9.0f, uiAccent(0.12f));
+            desktopStroke(pill, 9.0f, uiAccent(0.70f), 1.4f);
         }
-        textLine(formatTime(np.position), pb.left, pb.bottom + 8, 56, desktop_small_font_.Get(), palette::muted(), DWRITE_TEXT_ALIGNMENT_LEADING);
-        textLine(np.duration > 0.0 ? formatTime(np.duration) : L"--:--", pb.right - 56, pb.bottom + 8, 56, desktop_small_font_.Get(), palette::muted(), DWRITE_TEXT_ALIGNMENT_TRAILING);
+        const float hh = seek_focused ? 2.6f : 2.0f;
+        brush(color(1, 1, 1, seek_focused ? 0.20f : 0.13f));
+        target_->FillRoundedRectangle(D2D1::RoundedRect(D2D1::RectF(pb.left, cy - hh, pb.right, cy + hh), hh, hh), solid_.Get());
+        if (buf_frac > frac + 0.002f) {
+            const float bx = pb.left + (pb.right - pb.left) * buf_frac;
+            brush(color(1, 1, 1, 0.36f));
+            target_->FillRoundedRectangle(D2D1::RoundedRect(D2D1::RectF(pb.left, cy - hh, bx, cy + hh), hh, hh), solid_.Get());
+        }
+        if (frac > 0.001f || seek_focused) {
+            const float px = pb.left + (pb.right - pb.left) * frac;
+            brush(seek_focused ? uiAccent(1.0f) : palette::gray(0.95f));
+            if (frac > 0.001f)
+                target_->FillRoundedRectangle(D2D1::RoundedRect(D2D1::RectF(pb.left, cy - hh, px, cy + hh), hh, hh), solid_.Get());
+            target_->FillEllipse(D2D1::Ellipse(D2D1::Point2F(px, cy), seek_focused ? 6.0f : 4.5f, seek_focused ? 6.0f : 4.5f), solid_.Get());
+        }
+        textLine(formatTime(np.position), pb.left, pb.bottom + 8, 56, desktop_small_font_.Get(), seek_focused ? palette::text() : palette::muted(), DWRITE_TEXT_ALIGNMENT_LEADING);
+        textLine(np.duration > 0.0 ? formatTime(np.duration) : L"--:--", pb.right - 56, pb.bottom + 8, 56, desktop_small_font_.Get(), seek_focused ? palette::text() : palette::muted(), DWRITE_TEXT_ALIGNMENT_TRAILING);
     }
 
     // Clean Spotify-style transport: solid light Play circle; secondary controls stay frameless at rest with hover plate!
@@ -934,30 +1064,6 @@ void Renderer::drawDesktopMusicPlayer() {
         brush(palette::gray(0.92f));
         target_->FillRoundedRectangle(D2D1::RoundedRect(D2D1::RectF(vb.left, cy - 2.0f, vx, cy + 2.0f), 2.0f, 2.0f), solid_.Get());
         target_->FillEllipse(D2D1::Ellipse(D2D1::Point2F(vx, cy), 4.2f, 4.2f), solid_.Get());
-    }
-
-    // Clickable Up Next queue in Desktop right pane with smooth hover.
-    {
-        const auto up = layout.upNextArea();
-        if (up.bottom - up.top > 48.0f && !np.up_next.empty()) {
-            brush(palette::gray(1, 0.06f));
-            target_->FillRectangle(D2D1::RectF(up.left, up.top - 6.0f, up.right, up.top - 5.0f), solid_.Get());
-            textLine(tr(L"Następne w kolejce"), up.left, up.top + 8.0f, up.right - up.left, desktop_small_font_.Get(),
-                     palette::muted(), DWRITE_TEXT_ALIGNMENT_LEADING);
-            for (size_t i = 0; i < np.up_next.size(); ++i) {
-                const auto rr = layout.upNextRow(i);
-                if (rr.bottom > up.bottom) break;
-                const auto& nt = np.up_next[i];
-                const float hv = smoothHover(0x6D0520u + static_cast<uint64_t>(i), v.hover_part == 5 && v.hover_index == static_cast<int>(i));
-                if (hv > 0.004f) desktopFill(rr, 6.0f, palette::gray(1, 0.075f * hv));
-                const float cy = (rr.top + rr.bottom) * 0.5f;
-                textLine(nt.title, up.left, cy, up.right - up.left - 54.0f, desktop_small_font_.Get(),
-                         palette::text(std::lerp(0.84f, 1.0f, hv)), DWRITE_TEXT_ALIGNMENT_LEADING);
-                if (!nt.duration_text.empty())
-                    textLine(nt.duration_text, up.right - 48.0f, cy, 48.0f, desktop_small_font_.Get(),
-                             palette::muted(std::lerp(0.9f, 1.0f, hv)), DWRITE_TEXT_ALIGNMENT_TRAILING);
-            }
-        }
     }
 
     target_->PopAxisAlignedClip();
@@ -1022,8 +1128,14 @@ void Renderer::drawDesktopMusicBar() {
         const auto sb = layout.seekBar();
         const float cy = (sb.top + sb.bottom) * 0.5f;
         const float frac = np.duration > 0.1 ? static_cast<float>(std::clamp(np.position / np.duration, 0.0, 1.0)) : 0.0f;
+        const float buf_frac = np.duration > 0.1 ? static_cast<float>(std::clamp(np.buffered / np.duration, static_cast<double>(frac), 1.0)) : 0.0f;
         brush(color(1, 1, 1, 0.15f));
         target_->FillRoundedRectangle(D2D1::RoundedRect(D2D1::RectF(sb.left, cy - 2, sb.right, cy + 2), 2, 2), solid_.Get());
+        if (buf_frac > frac + 0.002f) {
+            const float bx = sb.left + (sb.right - sb.left) * buf_frac;
+            brush(color(1, 1, 1, 0.36f));
+            target_->FillRoundedRectangle(D2D1::RoundedRect(D2D1::RectF(sb.left, cy - 2, bx, cy + 2), 2, 2), solid_.Get());
+        }
         if (frac > 0.001f) {
             const float px = sb.left + (sb.right - sb.left) * frac;
             brush(uiAccent(0.95f));

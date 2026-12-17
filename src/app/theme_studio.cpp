@@ -1,7 +1,7 @@
 // Settings → Interfejs → Dostosuj wygląd: the theme studio (src/ui/theme_studio.hpp). Every choice is
 // applied to the running launcher at once through the settings' own handlers, so the screen behind and
 // the preview on the right are the real thing; Cofnij restores the look the studio was opened with.
-// Looks are saved by name in <config>\themes (src/platform/theme_preset.hpp).
+// The Wyglądy tab (ready-made and saved looks) is src/app/theme_looks.cpp.
 #include "launcher.hpp"
 #include "layout_options.hpp"
 #include "../platform/theme_preset.hpp"
@@ -54,7 +54,7 @@ void Launcher::themeStudio(bool open) {
         state.open = true;
         state.from_settings = from_settings;
         theme_backup_ = settings_;
-        state.saved = theme_preset::list();
+        themeListLooks();
         themeBuildOptions();
         themeRefreshActive();
         closeKeyboard(); cancelEnterHold(); cancelTabHold();
@@ -74,16 +74,6 @@ void Launcher::themeStudio(bool open) {
         }
     }
     InvalidateRect(hwnd_, nullptr, FALSE);
-}
-
-// Which saved look equals the current one (its chip is marked).
-void Launcher::themeRefreshActive() {
-    auto& state = theme_;
-    state.active = -1;
-    for (size_t i = 0; i < state.saved.size(); ++i) {
-        AppSettings look = settings_;
-        if (theme_preset::load(state.saved[i], look) && theme_preset::sameLook(look, settings_)) { state.active = static_cast<int>(i); break; }
-    }
 }
 
 void Launcher::themeBuildOptions() {
@@ -573,87 +563,6 @@ void Launcher::themeApplyExample() {
         focusCard(tile);
     }
     theme_.idle = 0; theme_.demoing = false;
-}
-
-void Launcher::themeRevert() {
-    auto& state = theme_;
-    if (theme_preset::sameLook(theme_backup_, settings_)) { state.status = tr(L"Nic do cofnięcia."); navigationBoundary(); InvalidateRect(hwnd_, nullptr, FALSE); return; }
-    themeApplyLook(theme_backup_);
-    themeBuildOptions();
-    themeRefreshActive();
-    state.status = tr(L"Przywrócono wygląd sprzed otwarcia.");
-    audio_.context();
-    InvalidateRect(hwnd_, nullptr, FALSE);
-}
-
-void Launcher::themeBeginSave() {
-    auto& state = theme_;
-    state.naming = true;
-    state.name = theme_ui::freshName(state.saved, tr(L"Wygląd"));
-    state.status.clear();
-    audio_.context();
-    InvalidateRect(hwnd_, nullptr, FALSE);
-}
-
-void Launcher::themeSaveLook() {
-    auto& state = theme_;
-    const auto name = theme_preset::cleanName(state.name);
-    if (name.empty() || !theme_preset::save(name, settings_)) {
-        state.status = tr(L"Nie udało się zapisać wyglądu.");
-        navigationBoundary();
-    } else {
-        state.naming = false;
-        state.saved = theme_preset::list();
-        themeRefreshActive();
-        state.item = theme_ui::State::first_saved + std::max(0, state.active);
-        state.bar = true;
-        state.status = tr(L"Zapisano: ") + name;
-        audio_.context();
-    }
-    InvalidateRect(hwnd_, nullptr, FALSE);
-}
-
-void Launcher::themeLoadLook(int index) {
-    auto& state = theme_;
-    if (index < 0 || index >= static_cast<int>(state.saved.size())) return;
-    AppSettings look = settings_;
-    if (!theme_preset::load(state.saved[static_cast<size_t>(index)], look)) { state.status = tr(L"Nie udało się wczytać wyglądu."); navigationBoundary(); return; }
-    themeApplyLook(look);
-    themeBuildOptions();
-    themeEnsureVisible();
-    state.active = index;
-    state.status = tr(L"Wczytano: ") + state.saved[static_cast<size_t>(index)];
-    audio_.context();
-    InvalidateRect(hwnd_, nullptr, FALSE);
-}
-
-void Launcher::themeDeleteLook(int index) {
-    auto& state = theme_;
-    if (index < 0 || index >= static_cast<int>(state.saved.size())) return;
-    const auto name = state.saved[static_cast<size_t>(index)];
-    if (!state.delete_armed) { // Twice: the first press only asks.
-        state.delete_armed = true;
-        state.item = theme_ui::State::first_saved + index; state.bar = true;
-        state.status = tr(L"Usunąć „") + name + tr(L"”? Naciśnij jeszcze raz.");
-        navigationBoundary();
-        InvalidateRect(hwnd_, nullptr, FALSE);
-        return;
-    }
-    state.delete_armed = false;
-    theme_preset::remove(name);
-    state.saved = theme_preset::list();
-    state.item = std::min(state.item, state.items() - 1);
-    themeRefreshActive();
-    state.status = tr(L"Usunięto: ") + name;
-    audio_.context();
-    InvalidateRect(hwnd_, nullptr, FALSE);
-}
-
-void Launcher::themeActivateBar() {
-    auto& state = theme_;
-    if (state.item == theme_ui::State::undo_item) themeRevert();
-    else if (state.item == theme_ui::State::save_item) themeBeginSave();
-    else themeLoadLook(state.item - theme_ui::State::first_saved);
 }
 
 void Launcher::themeStudioKey(WPARAM key, bool repeated) {

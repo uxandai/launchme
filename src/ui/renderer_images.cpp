@@ -353,7 +353,7 @@ void Renderer::setStorageCover(size_t index, ImageBytes pixels) {
     if (cover.pixels) createBitmap(cover);
 }
 
-void Renderer::setMusicCover(size_t index, ImageBytes pixels, CropFocus focus) {
+void Renderer::setMusicCover(size_t index, ImageBytes pixels, CropFocus focus, uint32_t short_edge) {
     if (index >= music_covers_.size()) music_covers_.resize(index + 1);
     auto& cover = music_covers_[index];
     pixels = shared(std::move(pixels));
@@ -361,8 +361,16 @@ void Renderer::setMusicCover(size_t index, ImageBytes pixels, CropFocus focus) {
     cover = {};
     bindPicture(cover, std::move(pixels));
     cover.focus = focus;
-    cover.short_edge = 512;
+    cover.short_edge = short_edge;
     if (cover.loaded()) createBitmap(cover);
+}
+
+void Renderer::drawMusicBackdrop(int slot, D2D1_RECT_F r, float alpha) {
+    if (alpha <= 0.004f || slot < 0 || static_cast<size_t>(slot) >= music_covers_.size()) return;
+    auto& cover = music_covers_[static_cast<size_t>(slot)];
+    if (!cover.bitmap && cover.loaded()) createBitmap(cover);
+    if (!cover.bitmap || !cover.brush) return;
+    fillImage(cover, r, 0.0f, alpha * reveal(cover));
 }
 
 void Renderer::drawMusicCoverRounded(int slot, D2D1_RECT_F r, float radius, float alpha) {

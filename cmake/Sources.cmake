@@ -76,6 +76,7 @@ set(LAUNCHME_APP_SOURCES
     src/app/game_music_tab.cpp
     src/app/music_player.cpp
     src/app/music_player_input.cpp
+    src/app/music_player_view.cpp
     src/ui/music_player_renderer.cpp
     src/ui/music_popup_renderer.cpp
     src/app/memory.cpp
@@ -462,6 +463,7 @@ set(LAUNCHME_APP_SOURCES
     src/platform/user_config_save.cpp
     src/platform/theme_preset.cpp
     src/app/theme_studio.cpp
+    src/app/theme_looks.cpp
     src/ui/theme_studio_renderer.cpp
     src/platform/embedded_resources.cpp
     src/platform/unicode_text.cpp

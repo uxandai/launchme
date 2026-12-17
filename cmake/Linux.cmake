@@ -393,6 +393,7 @@ if(BUILD_TESTING)
     launchme_executable(lru_cache_tests TEST artwork_memory_lru SOURCES tests/lru_cache_tests.cpp)
     launchme_executable(background_work_tests TEST owned_background_workers SOURCES tests/background_work_tests.cpp)
     launchme_executable(screensaver_tests TEST screensaver_idle_playlist_and_input SOURCES tests/screensaver_tests.cpp)
+    launchme_executable(sound_packs_tests TEST custom_ui_sound_sets SOURCES tests/sound_packs_tests.cpp)
     launchme_executable(input_gesture_tests TEST guide_start_hold_gestures SOURCES tests/input_gesture_tests.cpp)
 
     # Tests per area, as their sources are ported (same areas as above).

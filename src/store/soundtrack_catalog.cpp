@@ -399,6 +399,53 @@ std::optional<StreamInfo> parseStreamInfoJson(std::string_view json_text) {
     return info;
 }
 
+std::vector<std::pair<std::string, StreamInfo>> parseStreamPrintLines(std::string_view output) {
+    std::vector<std::pair<std::string, StreamInfo>> out;
+    size_t pos = 0;
+    while (pos < output.size()) {
+        size_t end = output.find('\n', pos);
+        if (end == std::string_view::npos) end = output.size();
+        std::string_view line = output.substr(pos, end - pos);
+        pos = end + 1;
+        if (!line.empty() && line.back() == '\r') line.remove_suffix(1);
+        if (line.empty()) continue;
+
+        const size_t t1 = line.find('\t');
+        if (t1 == std::string_view::npos) continue;
+        const size_t t2 = line.find('\t', t1 + 1);
+        if (t2 == std::string_view::npos) continue;
+        const size_t t3 = line.find('\t', t2 + 1);
+
+        const std::string_view id = line.substr(0, t1);
+        const std::string_view dur_s = line.substr(t1 + 1, t2 - t1 - 1);
+        const std::string_view url = t3 == std::string_view::npos ? line.substr(t2 + 1) : line.substr(t2 + 1, t3 - t2 - 1);
+        const std::string_view hdrs_json = t3 == std::string_view::npos ? std::string_view{} : line.substr(t3 + 1);
+
+        if (!validVideoId(id) || url.empty() || url == "NA" ||
+            (!url.starts_with("http://") && !url.starts_with("https://")))
+            continue;
+
+        StreamInfo info;
+        info.url = wide(url);
+        if (!dur_s.empty() && dur_s != "NA") {
+            try { info.duration = std::max(0.0, std::stod(std::string(dur_s))); } catch (...) {}
+        }
+        if (!hdrs_json.empty() && hdrs_json != "NA" && hdrs_json.front() == '{') {
+            if (const auto parsed = json::parse(hdrs_json, 64 * 1024); parsed && parsed->type == json::Value::Type::object) {
+                std::wstring joined;
+                for (const auto& [k, v] : parsed->properties) {
+                    const auto val = v.stringOr();
+                    if (k.empty() || val.empty()) continue;
+                    joined += wide(k) + L": " + wide(val) + L"\r\n";
+                }
+                info.headers = std::move(joined);
+            }
+        }
+        out.emplace_back(std::string(id), std::move(info));
+    }
+    return out;
+}
+
 int scoreSearchItem(std::wstring_view clean_game_title, const SearchItem& item) {
     const auto title_l = lowerClean(item.title);
     const auto chan_l = lowerClean(item.channel);
@@ -570,6 +617,14 @@ std::vector<Track> loadAlbumTracks(const std::filesystem::path& ytdlp,
     return parseAlbumTracksJson(res.output, fallback_artist);
 }
 
+namespace {
+constexpr const wchar_t* stream_format_selector =
+    L"bestaudio[protocol^=http][protocol!=m3u8_native][protocol!=m3u8][ext=m4a]/"
+    L"bestaudio[protocol^=http][protocol!=m3u8_native][protocol!=m3u8][ext=mp4]/"
+    L"140/bestaudio[ext=m4a]/bestaudio";
+constexpr const wchar_t* stream_print_template = L"%(id)s\t%(duration)s\t%(url)s\t%(http_headers)j";
+} // namespace
+
 std::optional<StreamInfo> resolveStreamUrl(const std::filesystem::path& ytdlp,
                                            const std::filesystem::path& work_dir,
                                            std::string_view youtube_id,
@@ -578,13 +633,38 @@ std::optional<StreamInfo> resolveStreamUrl(const std::filesystem::path& ytdlp,
     if (ytdlp.empty() || !validVideoId(youtube_id) || !run || (cancel && cancel())) return std::nullopt;
     const auto res = run(ytdlp, work_dir,
                          {L"--no-playlist", L"--no-warnings", L"--socket-timeout", L"15",
-                          L"-f", L"bestaudio[protocol^=http][protocol!=m3u8_native][protocol!=m3u8][ext=m4a]/"
-                                 L"bestaudio[protocol^=http][protocol!=m3u8_native][protocol!=m3u8][ext=mp4]/"
-                                 L"140/bestaudio[ext=m4a]/bestaudio",
-                          L"--dump-single-json", game_music::youtubeUrl(youtube_id)},
+                          L"-f", stream_format_selector,
+                          L"--print", stream_print_template, game_music::youtubeUrl(youtube_id)},
                          cancel);
-    if (!res.ok || res.output.empty()) return std::nullopt;
-    return parseStreamInfoJson(res.output);
+    if (res.output.empty()) return std::nullopt;
+    auto lines = parseStreamPrintLines(res.output);
+    if (!lines.empty()) return std::move(lines.front().second);
+    if (res.ok) return parseStreamInfoJson(res.output);
+    return std::nullopt;
+}
+
+std::vector<std::pair<std::string, StreamInfo>> resolveStreamUrls(const std::filesystem::path& ytdlp,
+                                                                  const std::filesystem::path& work_dir,
+                                                                  const std::vector<std::string>& youtube_ids,
+                                                                  const game_music::RunProcess& run,
+                                                                  const std::function<bool()>& cancel) {
+    if (ytdlp.empty() || youtube_ids.empty() || !run || (cancel && cancel())) return {};
+    std::vector<std::wstring> args = {
+        L"--no-playlist", L"--no-warnings", L"--ignore-errors", L"--socket-timeout", L"15",
+        L"-f", stream_format_selector,
+        L"--print", stream_print_template,
+    };
+    std::unordered_set<std::string> seen;
+    size_t added = 0;
+    for (const auto& id : youtube_ids) {
+        if (!validVideoId(id) || !seen.insert(id).second) continue;
+        args.push_back(game_music::youtubeUrl(id));
+        if (++added >= 5) break;
+    }
+    if (added == 0) return {};
+    const auto res = run(ytdlp, work_dir, args, cancel);
+    if (res.output.empty()) return {};
+    return parseStreamPrintLines(res.output);
 }
 
 std::filesystem::path catalogCacheFolder(const std::filesystem::path& config_root) {

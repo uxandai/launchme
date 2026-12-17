@@ -34,7 +34,9 @@ int LauncherUiTest::musicPlayer(HWND window) {
         return std::make_shared<std::vector<uint8_t>>(image_codec::encodePng(img));
     };
     app.art_.at(gameKey(g1)).cover = makeCover(42, 92, 165);
+    app.art_.at(gameKey(g1)).hero = makeCover(26, 62, 118);
     app.art_.at(gameKey(g2)).cover = makeCover(168, 128, 42);
+    app.art_.at(gameKey(g2)).hero = makeCover(126, 92, 32);
     app.art_.at(gameKey(g3)).cover = makeCover(175, 42, 62);
     app.art_.at(gameKey(g4)).cover = makeCover(52, 130, 95);
 
@@ -207,16 +209,17 @@ int LauncherUiTest::musicPlayer(HWND window) {
         app.click(cx, cy, false);
         if (!app.musicPlayerOpen() || !app.desktopSheet()) return 8930;
 
-        // Clicking the first row of "Następne w kolejce" switches from track 1 ("Dirtmouth") to track 2 ("Crossroads").
+        // Ambient game hero backdrop is wired into View::backdrop_slot for linked games.
+        music_ui::View bv;
+        app.musicFillView(bv, true);
+        if (bv.backdrop_slot < 0) return 8931;
+
         const auto dock = app.desktopDock();
         const auto sheet = desktop_ui::artworkSheet(bar_view.width, bar_view.height, dock.left);
         const auto sp = sheet.panel();
         const auto sh = sheet.header();
         const float bot = std::min(sp.bottom, bar_view.height - 68.0f);
         const music_ui::ScreenLayout ml{{sp.left, sh.bottom, sp.right, bot}, true};
-        const auto up0 = ml.upNextRow(0);
-        app.click((up0.left + up0.right) * 0.5f * bar_view.scale, (up0.top + up0.bottom) * 0.5f * bar_view.scale, false);
-        if (app.music_.playing_index != 2) return 8931;
 
         // Clicking Now Playing cover while browsing the catalog jumps straight into the playing album's tracklist!
         const auto nc = ml.nowCover();
@@ -238,7 +241,7 @@ int LauncherUiTest::musicPlayer(HWND window) {
         yt_game_album.game_key = gameKey(g1);
         yt_game_album.source = "youtube_playlist";
         yt_game_album.youtube_url = "https://www.youtube.com/playlist?list=PLold0000000001";
-        app.music_.cover_slots[yt_game_album.id] = 0;
+        const int original_slot = app.musicCoverSlotFor(yt_game_album.id, {}, yt_game_album.game_key);
         app.music_.opened_album = yt_game_album;
         app.music_.in_album = true;
         app.music_.game_yt_alternatives.clear();
@@ -260,7 +263,7 @@ int LauncherUiTest::musicPlayer(HWND window) {
         app.musicOpenCatalogIndex(0);
         music_ui::View sv;
         app.musicFillView(sv, true);
-        if (!sv.in_album || sv.album_cover_slot != 0 || !sv.album_has_game ||
+        if (!sv.in_album || original_slot < 0 || sv.album_cover_slot != original_slot || !sv.album_has_game ||
             app.music_.opened_album.id != yt_game_album.id || app.music_.opened_album.youtube_url != picked.url)
             return 8936;
         app.music_player_run_ = {};
@@ -279,7 +282,90 @@ int LauncherUiTest::musicPlayer(HWND window) {
         if (app.music_.pending_ytdlp_kind != MusicPlayerState::PendingYtDlp::none ||
             app.music_.playing_index != 1 || app.music_.buffering)
             return 8938;
+
+        // Switching from album A (track 0 playing) to album B (track 0 clicked) must start a new stream
+        // instead of falsely matching album B's track 0 against itself on the chapter-seek fast path!
+        soundtrack_catalog::Album yt_a;
+        yt_a.id = "game:hades"; yt_a.title = L"Hades"; yt_a.source = "youtube_playlist";
+        yt_a.tracks = {{"h0", L"No Escape", L"Darren Korb", 140.0, 0.0, 0.0, "HADES_VID_0", {}}};
+        soundtrack_catalog::Album yt_b;
+        yt_b.id = "game:nfs2"; yt_b.title = L"Need for Speed II SE"; yt_b.source = "youtube_playlist";
+        yt_b.tracks = {{"n0", L"Romulus 3", L"Rom Di Prisco", 210.0, 0.0, 0.0, "NFS2_VID_00", {}}};
+        app.musicPlayAlbum(yt_a, 0, false);
+        app.music_.active_stream_yt_id = "HADES_VID_0";
+        const uint64_t gen_before = app.music_.stream_generation->load();
+        app.musicPlayAlbum(yt_b, 0, false);
+        if (app.music_.stream_generation->load() <= gen_before ||
+            app.music_.active_stream_yt_id == "HADES_VID_0" ||
+            app.music_.playing_album.id != yt_b.id)
+            return 8939;
+
+        // Explicit Play while a game is running overrides music_mute_on_game for that session,
+        // and background_mode_ suppresses all UI repaint requests so gaming never glitches.
+        app.settings_.music_mute_on_game = true;
+        app.pending_launch_ = true;
+        bool np = false, dec = false;
+        app.tickMusicPlayer(0.016f, np, dec);
+        if (!app.audio_.soundtrackSystemPaused()) return 8940;
+        app.musicPlayAlbum(yt_b, 0, false);
+        app.tickMusicPlayer(0.016f, np, dec);
+        if (app.audio_.soundtrackSystemPaused() || !app.music_.manual_override_game_mute) return 8941;
+        app.background_mode_ = true;
+        app.music_.buffering = true;
+        np = false; dec = false;
+        app.tickMusicPlayer(0.016f, np, dec);
+        if (np || dec) return 8942;
+        app.background_mode_ = false;
+        app.music_.buffering = false;
+        app.pending_launch_ = false;
+
+        // Gamepad/keyboard focus on the seek bar (Up from controls -> FocusZone::seek, Left/Right +/- 10 s).
+        app.music_.focus = music_ui::FocusZone::controls;
+        app.music_.last_known_pos = 30.0;
+        app.music_.track_duration = 180.0;
+        app.musicPad(0, -1, false, false, false, false, false, false);
+        if (app.music_.focus != music_ui::FocusZone::seek) return 8943;
+        app.musicPad(1, 0, false, false, false, false, false, false);
+        if (std::abs(app.music_.last_known_pos - 40.0) > 0.5) return 8944;
+        app.musicPad(-1, 0, false, false, false, false, false, false);
+        if (std::abs(app.music_.last_known_pos - 30.0) > 0.5) return 8945;
+        app.musicPad(0, 1, false, false, false, false, false, false);
+        if (app.music_.focus != music_ui::FocusZone::controls) return 8946;
     }
+
+    // A long library must not become a per-frame copy or an unbounded list of artwork reads.
+    app.music_.in_album = app.music_.showing_yt_results = app.music_.searching_yt = false;
+    app.music_.catalog_entries.clear();
+    for (int i = 0; i < 3000; ++i) {
+        MusicPlayerState::CatalogEntry entry;
+        entry.id = "test:" + std::to_string(i);
+        entry.game_key = gameKey(g1);
+        app.music_.catalog_entries.push_back(std::move(entry));
+    }
+    app.music_.catalog_scroll = 0;
+    music_ui::View grid;
+    app.musicFillView(grid, true);
+    if (grid.catalog_count != 3000 || grid.catalog.empty() || grid.catalog.size() >= 64 ||
+        app.music_.cover_slots.contains("test:2999")) return 8947;
+    const auto layout = app.musicScreenLayout();
+    for (int row = 10; row <= 200; row += 10) {
+        app.music_.catalog_scroll = row * (layout.catalogCardH() + layout.catalogCellGap());
+        app.musicFillView(grid, true);
+        if (!grid.catalog_first || grid.catalog.empty() ||
+            grid.catalog.front().id != "test:" + std::to_string(grid.catalog_first) ||
+            app.music_.cover_slots.size() > MusicPlayerState::cover_limit + MusicPlayerState::backdrop_limit ||
+            app.music_.image_reads > MusicPlayerState::read_limit) return 8948;
+    }
+    if (app.music_.cover_slots.contains("test:0") || !app.music_.cover_slots.contains(app.music_.playing_album.id)) return 8949;
+    const auto clock_before = app.music_.image_clock;
+    music_ui::DesktopBarView bar;
+    music_ui::PopupView popup;
+    app.music_.popup_open = true;
+    app.musicFillDesktopBar(bar);
+    app.musicFillPopup(popup);
+    app.music_.popup_open = false;
+    if (!bar.shown || !popup.open || bar.now.title.empty() || bar.now.title != popup.now.title ||
+        app.music_.image_clock != clock_before) return 8950;
 
     // 9. Pause keeps active session (holds audio floor & keeps bar); Stop clears active playback and hides bar.
     app.musicTogglePlayPause();
@@ -288,6 +374,38 @@ int LauncherUiTest::musicPlayer(HWND window) {
     if (!app.music_.active || app.audio_.soundtrackUserPaused()) return 8924;
     app.musicStop();
     if (app.music_.active || app.musicDesktopBarShown()) return 8921;
+
+    app.music_.in_album = true;
+    app.music_.opened_album = ost_uninstalled;
+    app.music_.focus = music_ui::FocusZone::album_actions;
+    app.execute_ = [](HWND, const GameAction&) -> INT_PTR { return 32; };
+    app.musicSwitchGameAlternative();
+    if (!app.music_.pending_installs.empty() || app.notification_center_.items.empty() ||
+        app.notification_center_.items.front().kind != NotificationKind::error) return 8951;
+    app.execute_ = [](HWND, const GameAction&) -> INT_PTR { return 33; };
+    app.musicSwitchGameAlternative();
+    app.musicInstallFinished(ost_uninstalled);
+    if (!app.music_.pending_installs.contains(ost_uninstalled.steam_appid) || app.music_.opened_album.steam_installed ||
+        app.notifications_.empty() || app.notifications_.back().kind != NotificationKind::download) return 8952;
+    auto installed = ost_uninstalled;
+    installed.steam_installed = true;
+    installed.tracks = ost.tracks;
+    app.musicInstallFinished(installed);
+    if (!app.music_.pending_installs.empty() || !app.music_.opened_album.steam_installed ||
+        !app.music_.steam_albums[1].steam_installed || app.music_.focus != music_ui::FocusZone::tracks) return 8953;
+
+    // Hold the first snapshot while two newer saves arrive. Only the latest must follow it.
+    MusicPlayerState::SessionWrites writes;
+    soundtrack_catalog::SessionState snapshot;
+    if (!writes.enqueue(snapshot) || !writes.take()) return 8954;
+    snapshot.track_index = 1;
+    if (writes.enqueue(snapshot)) return 8955;
+    snapshot.track_index = 2;
+    snapshot.favorites = {"last"};
+    if (writes.enqueue(snapshot)) return 8956;
+    const auto last = writes.take();
+    if (!last || last->track_index != 2 || last->favorites != snapshot.favorites || writes.take() ||
+        !writes.enqueue(snapshot)) return 8957;
 
     return 0;
 }

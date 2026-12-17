@@ -149,6 +149,29 @@ int main() {
     gate.deactivate();
     if (gate.active() || gate.pad(a_button, false) != Verdict::pass || gate.keyUp('A') != Verdict::pass ||
         gate.character() != Verdict::pass) return 48;
+    // Steering keys: a step keeps it running (its repeats too), open ends it like a wake.
+    using screensaver::Action;
+    gate.activate(std::nullopt);
+    if (gate.keyDown(0x27, false, Action::next) != Verdict::next || !gate.active()) return 49;
+    if (gate.keyDown(0x27, true, Action::next) != Verdict::swallow || gate.keyUp(0x27) != Verdict::swallow || !gate.active()) return 50;
+    if (gate.keyDown(0x25, false, Action::previous) != Verdict::previous || gate.character() != Verdict::swallow) return 51;
+    if (gate.keyDown(0x0D, false, Action::open) != Verdict::open || gate.active()) return 52;
+    if (gate.character() != Verdict::swallow || gate.keyUp(0x0D) != Verdict::swallow || gate.keyDown(0x0D, false) != Verdict::pass) return 53;
+    // Pad: RB steps once per press, A opens and stays swallowed until released, other buttons wake.
+    constexpr uint16_t lb = 0x0100, rb = 0x0200;
+    const screensaver::PadActions actions{a_button, rb, lb};
+    gate.activate(std::nullopt);
+    gate.pad(0, false, actions);
+    if (gate.pad(rb, false, actions) != Verdict::next || gate.pad(rb, false, actions) != Verdict::swallow || !gate.active()) return 54;
+    if (gate.pad(0, false, actions) != Verdict::swallow || gate.pad(lb, false, actions) != Verdict::previous) return 55;
+    if (gate.pad(lb | a_button, false, actions) != Verdict::open || gate.active()) return 56;
+    if (gate.pad(a_button, false, actions) != Verdict::swallow || gate.pad(0, false) != Verdict::swallow || gate.pad(a_button, false) != Verdict::pass) return 57;
+    gate.activate(std::nullopt);
+    gate.pad(0, false, actions);
+    if (gate.pad(b_button, false, actions) != Verdict::wake) return 58;
+    gate.activate(std::nullopt);
+    gate.pad(0, false, {});
+    if (gate.pad(rb, false, {}) != Verdict::wake) return 59; // No steps offered: a plain wake.
     std::cout << "Screensaver idle timer, playlist, shuffle and input gate passed\n";
     return 0;
 }

@@ -505,10 +505,12 @@ void Renderer::drawThemeStudio() {
             const bool active = state.active == i;
             fill(r, gray(1, active ? 0.14f : hovered || focused ? 0.1f : 0.045f), 16);
             outline(r, gray(1, active ? 0.24f : 0.08f), 1.0f, 16);
-            const bool delete_visible = focused || hovered;
+            const bool ready = i < state.builtins; // Ready-made: no bin, a "gotowy" tag instead.
+            const bool delete_visible = !ready && (focused || hovered);
             const float text_left = r.left + (active ? 44 : 22);
             if (active) { brush(uiAccent(0.95f)); target_->FillEllipse(D2D1::Ellipse(D2D1::Point2F(r.left + 26, middle(r)), 5, 5), solid_.Get()); }
-            textLine(state.saved[static_cast<size_t>(i)], text_left, middle(r), r.right - text_left - (delete_visible ? 60 : 20), settings_body_font_.Get(), gray(1, active || focused ? 0.97f : 0.75f));
+            if (ready) textLine(tr(L"gotowy"), r.right - 140, middle(r), 122, settings_body_font_.Get(), gray(1, 0.42f), DWRITE_TEXT_ALIGNMENT_TRAILING);
+            textLine(state.saved[static_cast<size_t>(i)], text_left, middle(r), r.right - text_left - (delete_visible ? 60 : ready ? 150 : 20), settings_body_font_.Get(), gray(1, active || focused ? 0.97f : 0.75f));
             if (delete_visible) {
                 const auto d = layout.chipDelete(r);
                 const float dx = (d.left + d.right) * 0.5f, dy = middle(d);

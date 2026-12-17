@@ -6,8 +6,9 @@ int LauncherUiTest::settingsDesign(HWND window) {
     const auto view = app.renderer_.viewport();
     const auto layout = settings_ui::Layout::of(view.width, view.height, app.settings_state_, app.settings_rows_);
     const int big = layout.layout_index;
-    // Interfejs starts with "Tryb TV": the tall layout row first.
-    if (big != 0 || app.settings_rows_[0].id != settings_ui::Id::home_layout || app.settings_rows_[big].section.empty()) return 1801;
+    // Interfejs starts with "Tryb TV": Gotowy wygląd, then the tall layout row.
+    if (big != 1 || app.settings_rows_[0].id != settings_ui::Id::ready_look || app.settings_rows_[0].section.empty() ||
+        app.settings_rows_[big].id != settings_ui::Id::home_layout) return 1801;
     const auto large = layout.row(big, 0);
     if (large.bottom - large.top < 250 || layout.row(big + 1, 0).top <= large.bottom) return 1801;
     const auto baseline = app.settings_.home_layout;

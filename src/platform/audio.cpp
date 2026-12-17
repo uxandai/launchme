@@ -340,6 +340,15 @@ double Audio::soundtrackPosition() const {
     return soundtrack_chunks_.front().start_seconds;
 }
 
+double Audio::soundtrackBufferedPosition() const {
+    if (!soundtrack_voice_ || soundtrack_format_.size() < sizeof(WAVEFORMATEX)) return soundtrack_start_seconds_;
+    const auto* wave = reinterpret_cast<const WAVEFORMATEX*>(soundtrack_format_.data());
+    if (!wave->nSamplesPerSec || !wave->nBlockAlign || soundtrack_chunks_.empty()) return soundtrack_start_seconds_;
+    const auto& back = soundtrack_chunks_.back();
+    const uint64_t frames = back.samples.size() / wave->nBlockAlign;
+    return back.start_seconds + static_cast<double>(frames) / static_cast<double>(wave->nSamplesPerSec);
+}
+
 bool Audio::soundtrackFinished() const {
     return soundtrack_voice_ && !soundtrack_clearing_ && soundtrack_last_pushed_ && soundtrack_voice_->queued() == 0;
 }

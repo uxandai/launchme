@@ -956,7 +956,7 @@ AppSettings parseAppSettings(std::string_view text) {
                 std::find(settings.gacha_pins.begin(), settings.gacha_pins.end(), path) == settings.gacha_pins.end())
                 settings.gacha_pins.push_back(path);
         }
-        else if (key == "sound_folder" || key == "file_browser_folder" || key == "music_file" || key == "boot_file" || key == "multimc_path" || key == "gacha_folder" || key == "gacha_hoyo" || key == "gacha_kuro") {
+        else if (key == "sound_folder" || key == "file_browser_folder" || key == "music_file" || key == "boot_file" || key == "ui_sound_pack" || key == "multimc_path" || key == "gacha_folder" || key == "gacha_hoyo" || key == "gacha_kuro") {
             // UTF-8; a folder must be absolute, a file a plain name (no folders, no line breaks).
             const auto decoded = text_encoding::wide(value);
             if (key == "sound_folder") { if (std::filesystem::path(decoded).is_absolute()) settings.sound_folder = decoded; }
@@ -965,7 +965,8 @@ AppSettings parseAppSettings(std::string_view text) {
             else if (key == "gacha_kuro") { if (std::filesystem::path(decoded).is_absolute()) settings.gacha_kuro = decoded; }
             else if (key == "multimc_path") { if (std::filesystem::path(decoded).is_absolute()) settings.multimc_path = decoded; }
             else if (key == "file_browser_folder") { if (std::filesystem::path(decoded).is_absolute()) settings.file_browser_folder = decoded; }
-            else if (!decoded.empty() && decoded.find_first_of(L"\\/:\r\n") == std::wstring::npos) (key == "music_file" ? settings.music_file : settings.boot_file) = decoded;
+            else if (!decoded.empty() && decoded.find_first_of(L"\\/:\r\n") == std::wstring::npos && decoded != L"." && decoded != L"..")
+                (key == "music_file" ? settings.music_file : key == "ui_sound_pack" ? settings.ui_sound_pack : settings.boot_file) = decoded;
         }
         else if (key == "music_track") {
             if (const int theme = musicThemeIndex(value); theme >= 0) { settings.music_theme = theme; music_track = true; }

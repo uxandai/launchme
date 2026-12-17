@@ -127,6 +127,7 @@ bool saveAppSettings(const AppSettings& settings, const std::filesystem::path& f
            << "multimc_path=" << text_encoding::utf8Lenient(settings.multimc_path.wstring()) << '\n'
            << "music_file=" << text_encoding::utf8Lenient(settings.music_file) << '\n'
            << "boot_file=" << text_encoding::utf8Lenient(settings.boot_file) << '\n'
+           << "ui_sound_pack=" << text_encoding::utf8Lenient(settings.ui_sound_pack) << '\n'
            << "font_family=";
     for (wchar_t ch : settings.font_family) output << static_cast<char>(ch); // Supported font names are ASCII.
     output << '\n';

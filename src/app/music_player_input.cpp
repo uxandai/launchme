@@ -22,6 +22,12 @@ Rect musicScreenBounds(float width, float height, bool desktop, const Rect& dock
 }
 } // namespace
 
+music_ui::ScreenLayout Launcher::musicScreenLayout() const {
+    const auto vp = desktop_mode_ ? renderer_.desktopViewport() : renderer_.viewport();
+    const auto dock = desktop_mode_ ? desktopDock() : settings_ui::Rect{0, 0, vp.width, vp.height};
+    return {musicScreenBounds(vp.width, vp.height, desktop_mode_, dock, musicDesktopBarShown()), desktop_mode_};
+}
+
 bool Launcher::musicKey(UINT key, bool repeat) {
     if (!musicPlayerOpen()) return false;
     (void)repeat;
@@ -105,6 +111,7 @@ bool Launcher::musicKey(UINT key, bool repeat) {
                 music_.pending_ytdlp_kind = MusicPlayerState::PendingYtDlp::none;
             }
             music_.focus = FocusZone::list;
+            musicSyncBackdrop();
             audio_.back();
             InvalidateRect(hwnd_, nullptr, FALSE);
             return true;
@@ -128,11 +135,6 @@ bool Launcher::musicKey(UINT key, bool repeat) {
         return true;
     }
 
-    const auto vp = renderer_.viewport();
-    const auto dock = desktop_mode_ ? desktopDock() : settings_ui::Rect{0, 0, vp.width, vp.height};
-    const ScreenLayout layout{musicScreenBounds(vp.width, vp.height, desktop_mode_, dock, musicDesktopBarShown()), desktop_mode_};
-    const int cols = music_.showing_yt_results ? 1 : layout.catalogCols();
-
     if (key == VK_LEFT || key == VK_RIGHT || key == VK_UP || key == VK_DOWN) {
         const int dx = key == VK_LEFT ? -1 : key == VK_RIGHT ? 1 : 0;
         const int dy = key == VK_UP ? -1 : key == VK_DOWN ? 1 : 0;
@@ -145,7 +147,6 @@ bool Launcher::musicKey(UINT key, bool repeat) {
         InvalidateRect(hwnd_, nullptr, FALSE);
         return true;
     }
-    (void)cols;
     return false;
 }
 
@@ -176,9 +177,7 @@ bool Launcher::musicPad(int dx, int dy, bool accept, bool back, bool x, bool y, 
     }
     if (back) return musicKey(VK_ESCAPE, false);
 
-    const auto vp = renderer_.viewport();
-    const auto dock = desktop_mode_ ? desktopDock() : settings_ui::Rect{0, 0, vp.width, vp.height};
-    const ScreenLayout layout{musicScreenBounds(vp.width, vp.height, desktop_mode_, dock, musicDesktopBarShown()), desktop_mode_};
+    const auto layout = musicScreenLayout();
     const int cols = music_.showing_yt_results ? 1 : layout.catalogCols();
 
     if (accept) {
@@ -243,6 +242,9 @@ bool Launcher::musicPad(int dx, int dy, bool accept, bool back, bool x, bool y, 
         case FocusZone::tracks:
             if (music_.track_selected >= 0 && music_.track_selected < static_cast<int>(music_.opened_album.tracks.size()))
                 musicPlayAlbum(music_.opened_album, music_.track_selected, music_.session.shuffle);
+            break;
+        case FocusZone::seek:
+            musicTogglePlayPause();
             break;
         case FocusZone::controls:
             if (music_.control_index == 0) musicToggleShuffle();
@@ -336,6 +338,7 @@ bool Launcher::musicPad(int dx, int dy, bool accept, bool back, bool x, bool y, 
             } else {
                 music_.catalog_selected = std::clamp(music_.catalog_selected + dx, 0, static_cast<int>(music_.catalog_entries.size()) - 1);
                 ensureCatalogVisible();
+                musicSyncBackdrop();
             }
         } else if (dy != 0) {
             const int next = music_.catalog_selected + dy * cols;
@@ -343,6 +346,7 @@ bool Launcher::musicPad(int dx, int dy, bool accept, bool back, bool x, bool y, 
             else if (next < static_cast<int>(music_.catalog_entries.size())) {
                 music_.catalog_selected = next;
                 ensureCatalogVisible();
+                musicSyncBackdrop();
             }
         }
         break;
@@ -373,6 +377,15 @@ bool Launcher::musicPad(int dx, int dy, bool accept, bool back, bool x, bool y, 
             }
         }
         break;
+    case FocusZone::seek:
+        if (dx != 0) {
+            if (music_.active) musicSeek(music_.last_known_pos + 10.0 * static_cast<double>(dx));
+        } else if (dy < 0) {
+            music_.focus = FocusZone::search;
+        } else if (dy > 0) {
+            music_.focus = FocusZone::controls;
+        }
+        break;
     case FocusZone::controls:
         if (dx != 0) {
             if (dx < 0 && music_.control_index == 0)
@@ -380,7 +393,7 @@ bool Launcher::musicPad(int dx, int dy, bool accept, bool back, bool x, bool y, 
             else
                 music_.control_index = std::clamp(music_.control_index + dx, 0, 5);
         } else if (dy < 0) {
-            music_.focus = FocusZone::search;
+            music_.focus = music_.active ? FocusZone::seek : FocusZone::search;
         } else if (dy > 0) {
             music_.focus = FocusZone::volume;
         }
@@ -404,8 +417,7 @@ bool Launcher::musicClick(float x, float y, bool double_click) {
     (void)double_click;
     const auto view = desktop_mode_ ? renderer_.desktopViewport() : renderer_.viewport();
     const float lx = x / view.scale, ly = y / view.scale;
-    const auto dock = desktop_mode_ ? desktopDock() : settings_ui::Rect{0, 0, view.width, view.height};
-    const ScreenLayout layout{musicScreenBounds(view.width, view.height, desktop_mode_, dock, musicDesktopBarShown()), desktop_mode_};
+    const auto layout = musicScreenLayout();
 
     // TV top-left native Back button.
     if (!desktop_mode_ && hitRect(layout.backButton(), lx, ly)) {
@@ -506,31 +518,12 @@ bool Launcher::musicClick(float x, float y, bool double_click) {
         musicSetVolume(std::clamp((lx - vb.left) / std::max(1.0f, vb.right - vb.left), 0.0f, 1.0f));
         return true;
     }
-    // Clickable "Następne w kolejce" rows in the right pane!
-    if (music_.active && !music_.play_order.empty()) {
-        const auto up = layout.upNextArea();
-        const auto cur_it = std::find(music_.play_order.begin(), music_.play_order.end(), music_.playing_index);
-        if (cur_it != music_.play_order.end()) {
-            size_t pos = static_cast<size_t>(cur_it - music_.play_order.begin()) + 1;
-            for (size_t k = 0; k < 4 && pos < music_.play_order.size(); ++k, ++pos) {
-                const auto rr = layout.upNextRow(k);
-                if (rr.bottom > up.bottom) break;
-                if (hitRect(rr, lx, ly)) {
-                    const int ti = music_.play_order[pos];
-                    if (ti >= 0 && ti < static_cast<int>(music_.playing_album.tracks.size())) {
-                        musicPlayTrackIndex(ti, 0.0);
-                        return true;
-                    }
-                }
-            }
-        }
-    }
-
     // Left pane: Album view OR Catalog view.
     if (music_.in_album) {
         if (desktop_mode_ && hitRect(layout.albumBackBtn(), lx, ly)) {
             music_.in_album = false;
             music_.focus = FocusZone::list;
+            musicSyncBackdrop();
             audio_.back();
             InvalidateRect(hwnd_, nullptr, FALSE);
             return true;
@@ -622,8 +615,7 @@ bool Launcher::musicMove(float x, float y) {
     if (!musicPlayerOpen()) return false;
     const auto view = desktop_mode_ ? renderer_.desktopViewport() : renderer_.viewport();
     const float lx = x / view.scale, ly = y / view.scale;
-    const auto dock = desktop_mode_ ? desktopDock() : settings_ui::Rect{0, 0, view.width, view.height};
-    const ScreenLayout layout{musicScreenBounds(view.width, view.height, desktop_mode_, dock, musicDesktopBarShown()), desktop_mode_};
+    const auto layout = musicScreenLayout();
 
     if (music_.dragging_seek && music_.active) {
         const auto pb = layout.progressBar();
@@ -660,20 +652,8 @@ bool Launcher::musicMove(float x, float y) {
             if (hitRect(layout.controlButton(i), lx, ly)) { music_.hover_part = 7; music_.hover_index = i; break; }
         }
     }
-    if (music_.hover_part < 0 && music_.active && !music_.play_order.empty()) {
-        const auto up = layout.upNextArea();
-        const auto cur_it = std::find(music_.play_order.begin(), music_.play_order.end(), music_.playing_index);
-        if (cur_it != music_.play_order.end()) {
-            size_t pos = static_cast<size_t>(cur_it - music_.play_order.begin()) + 1;
-            for (size_t k = 0; k < 4 && pos < music_.play_order.size(); ++k, ++pos) {
-                const auto rr = layout.upNextRow(k);
-                if (rr.bottom > up.bottom) break;
-                if (hitRect(rr, lx, ly)) { music_.hover_part = 5; music_.hover_index = static_cast<int>(k); break; }
-            }
-        }
-    }
     if (music_.hover_part >= 0) {
-        // Already matched top search / right pane controls / Up Next.
+        // Already matched top search / right pane controls.
     } else if (music_.in_album) {
         const bool steam_inst = music_.opened_album.source == "steam" && !music_.opened_album.steam_installed && music_.opened_album.steam_appid != 0;
         const bool can_switch_yt = music_.opened_album.source != "steam";
@@ -735,8 +715,7 @@ bool Launcher::musicWheel(float x, float y, int delta) {
     if (!musicPlayerOpen()) return false;
     const auto view = desktop_mode_ ? renderer_.desktopViewport() : renderer_.viewport();
     const float lx = x / view.scale, ly = y / view.scale;
-    const auto dock = desktop_mode_ ? desktopDock() : settings_ui::Rect{0, 0, view.width, view.height};
-    const ScreenLayout layout{musicScreenBounds(view.width, view.height, desktop_mode_, dock, musicDesktopBarShown()), desktop_mode_};
+    const auto layout = musicScreenLayout();
     if (!hitRect(layout.leftPane(), lx, ly)) return false;
 
     const float step = -static_cast<float>(delta) * 0.65f;

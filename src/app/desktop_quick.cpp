@@ -1,6 +1,7 @@
 // Ctrl+K in the desktop window: one field over the library finding games, its sections, the pages of
-// Ustawienia and the window's actions. Enter shows a game in the library (Ctrl+Enter plays it), opens
-// a section or page, or runs the action; Esc or a click outside closes it.
+// Ustawienia and their single settings, the window's actions and the plugins' menu entries. Enter shows
+// a game in the library (Ctrl+Enter plays it), opens a section, page or setting, or runs the action;
+// Esc or a click outside closes it.
 #include "launcher.hpp"
 #include "../library/search.hpp"
 #include "../ui/brand_icons.hpp"
@@ -8,6 +9,7 @@
 
 #include <algorithm>
 #include <cwctype>
+#include <optional>
 
 using namespace desktop_ui;
 
@@ -18,7 +20,7 @@ std::wstring lower(const std::wstring& text) { return foldGameTitle(text); }
 int matchScore(const std::wstring& text, const std::wstring& query) {
     return query.empty() ? 1 : titleMatch(foldGameTitle(text), query);
 }
-constexpr size_t max_games = 6, max_sections = 4, max_settings = 3;
+constexpr size_t max_games = 6, max_sections = 4, max_settings = 3, max_setting_hits = 4;
 } // namespace
 
 void Launcher::desktopQuickOpen() {
@@ -28,12 +30,14 @@ void Launcher::desktopQuickOpen() {
     desktopSearchFocus(false);
     desktop_quick_ = {};
     desktop_quick_.open = true;
+    quick_hits_.clear(); // Settings may have changed since: indexed again on the first letter.
     desktopQuickUpdate();
 }
 
 void Launcher::desktopQuickClose() {
     if (!desktop_quick_.open) return;
     desktop_quick_ = {};
+    quick_hits_.clear();
     InvalidateRect(hwnd_, nullptr, FALSE);
 }
 
@@ -103,6 +107,24 @@ void Launcher::desktopQuickUpdate() {
             items.push_back({QuickItem::Kind::setting, title, tr(L"Ustawienia"), glyph::settings, {}, std::to_string(i)});
             ++pages;
         }
+        // Single settings, as Szukaj w ustawieniach finds them (titles first), from two letters on.
+        if (quick.query.size() >= 2) {
+            if (quick_hits_.empty()) {
+                auto kept = std::move(settings_hits_); // An open Settings search keeps its own list.
+                buildSettingsSearchIndex();
+                quick_hits_ = std::move(settings_hits_);
+                settings_hits_ = std::move(kept);
+            }
+            const auto words = settingsSearchWords(quick.query);
+            std::vector<std::pair<int, size_t>> hits;
+            for (size_t i = 0; i < quick_hits_.size(); ++i)
+                if (const int match = settingsHitMatch(quick_hits_[i], words)) hits.push_back({match, i});
+            std::stable_sort(hits.begin(), hits.end(), [](const auto& a, const auto& b) { return a.first > b.first; });
+            for (size_t i = 0; i < hits.size() && i < max_setting_hits; ++i) {
+                const auto& hit = quick_hits_[hits[i].second];
+                items.push_back({QuickItem::Kind::setting, hit.title, hit.where, glyph::settings, {}, "hit:" + std::to_string(hits[i].second)});
+            }
+        }
     }
     // The window's actions.
     const struct { const char* name; const wchar_t* title; wchar_t icon; } actions[] = {
@@ -123,6 +145,12 @@ void Launcher::desktopQuickUpdate() {
         if (!query.empty() && !matchScore(title, query)) continue;
         items.push_back({QuickItem::Kind::action, title, tr(L"Polecenie"), action.icon, {}, action.name});
     }
+    // The plugins' own menu entries (the Stores tabs they add).
+    for (size_t i = 0; i < plugin_menu_.size(); ++i) {
+        const std::wstring title = plugin_menu_[i].item.title.localized();
+        if (title.empty() || (!query.empty() && !matchScore(title, query))) continue;
+        items.push_back({QuickItem::Kind::action, title, tr(L"Wtyczka"), glyph::shop, {}, "plugin:" + std::to_string(i)});
+    }
     if (items.size() > static_cast<size_t>(quick_rows)) items.resize(static_cast<size_t>(quick_rows));
     quick.items = std::move(items);
     quick.selected = std::clamp(quick.selected, 0, std::max(0, static_cast<int>(quick.items.size()) - 1));
@@ -132,6 +160,11 @@ void Launcher::desktopQuickUpdate() {
 void Launcher::desktopQuickRun(int index, bool play) {
     if (index < 0 || static_cast<size_t>(index) >= desktop_quick_.items.size()) return;
     const auto item = desktop_quick_.items[static_cast<size_t>(index)];
+    std::optional<SettingsHit> hit; // Closing drops Ctrl+K's index, and opening Settings clears the other one.
+    if (item.target.starts_with("hit:")) {
+        const auto at = static_cast<size_t>(std::stoul(item.target.substr(4)));
+        if (item.kind == QuickItem::Kind::setting && at < quick_hits_.size()) hit = quick_hits_[at];
+    }
     desktopQuickClose();
     switch (item.kind) {
     case QuickItem::Kind::game: {
@@ -161,6 +194,12 @@ void Launcher::desktopQuickRun(int index, bool play) {
         if (item.target.starts_with("studio:")) { desktopFilterStudio(text_encoding::wide(item.target.substr(7))); return; }
         desktopShowSection(item.target); return;
     case QuickItem::Kind::setting: {
+        if (item.target.starts_with("hit:")) {
+            if (!hit) return;
+            if (!settingsOpen()) openSettings();
+            if (settingsOpen()) settingsJumpTo(*hit);
+            return;
+        }
         openSettings();
         if (!settingsOpen()) return;
         settings_state_.selectCategory(std::stoi(item.target));
@@ -182,6 +221,12 @@ void Launcher::desktopQuickRun(int index, bool play) {
         else if (item.target == "settings") openSettings();
         else if (item.target == "tv") setDesktopMode(false);
         else if (item.target == "power") openPowerMenu();
+        else if (item.target.starts_with("plugin:")) {
+            const auto plugin = static_cast<size_t>(std::stoul(item.target.substr(7)));
+            if (plugin >= plugin_menu_.size()) return;
+            store_tab_ = storeHubTabs() + static_cast<int>(plugin);
+            openStores();
+        }
         return;
     }
 }

@@ -15,6 +15,7 @@
 #endif
 
 #include <windowsx.h>
+#include <xinput.h>
 
 #include <algorithm>
 #include <cmath>
@@ -161,16 +162,74 @@ void Launcher::stopScreensaver(bool woken) {
 }
 
 bool Launcher::screensaverVerdict(Verdict verdict) {
-    if (verdict == Verdict::wake) { stopScreensaver(true); noteUserInput(); }
-    return verdict != Verdict::pass;
+    switch (verdict) {
+    case Verdict::pass: return false;
+    case Verdict::swallow: return true;
+    case Verdict::wake: stopScreensaver(true); noteUserInput(); return true;
+    case Verdict::next: case Verdict::previous: screensaverStep(verdict == Verdict::next); return true;
+    case Verdict::open: {
+        // The live library's copy (a refresh may have replaced it), else the slideshow's snapshot.
+        std::optional<Game> game;
+        if (const auto& key = saver_.current.key; !key.empty()) {
+            const auto it = std::find_if(public_library_.begin(), public_library_.end(), [&](const Game& g) { return gameKey(g) == key; });
+            if (it != public_library_.end()) game = *it;
+            else if (const auto found = saver_.games.find(key); found != saver_.games.end()) game = found->second.first;
+        }
+        stopScreensaver(true); noteUserInput();
+        if (game) openDetails(*game);
+        return true;
+    }
+    }
+    return true;
+}
+
+bool Launcher::screensaverCanOpen() const {
+    return saver_.active && !saver_.current.key.empty() && saver_.current.shown_at >= 0 &&
+           saver_.time - saver_.current.shown_at >= screensaver::fade_seconds && topModal() == Modal::none && !settingsOpen();
+}
+
+bool Launcher::screensaverCanStep() const {
+    return saver_.active && saver_.playlist.size() > 1 && !saver_.current.key.empty() && saver_.current.shown_at >= 0;
+}
+
+screensaver::PadActions Launcher::screensaverPadActions() const {
+    screensaver::PadActions actions;
+    if (screensaverCanOpen()) actions.open = XINPUT_GAMEPAD_A;
+    if (screensaverCanStep()) {
+        actions.next = XINPUT_GAMEPAD_RIGHT_SHOULDER | XINPUT_GAMEPAD_DPAD_RIGHT;
+        actions.previous = XINPUT_GAMEPAD_LEFT_SHOULDER | XINPUT_GAMEPAD_DPAD_LEFT;
+    }
+    return actions;
+}
+
+void Launcher::screensaverStep(bool forward) {
+    if (!screensaverCanStep()) return;
+    auto& s = saver_;
+    if (!forward) {
+        if (s.history.empty()) return; // Nothing shown before this one.
+        const auto key = s.history.back();
+        s.history.pop_back();
+        screensaverAssign(s.upcoming, key); // Replaces a preloaded game; its late answer is stale by sequence.
+        s.stepping_back = true;
+    }
+    s.skip = true; // updateScreensaver advances as soon as the upcoming image is ready.
+    InvalidateRect(hwnd_, nullptr, FALSE);
 }
 
 bool Launcher::screensaverInput(UINT message, WPARAM wparam, LPARAM lparam) {
     using screensaver::Button;
     const auto button = [&](Button which) { return screensaverVerdict(saver_gate_.button(which, GetTickCount64(), GetDoubleClickTime())); };
     switch (message) {
-    case WM_KEYDOWN: case WM_SYSKEYDOWN:
-        return screensaverVerdict(saver_gate_.keyDown(static_cast<unsigned>(wparam), (lparam & (1LL << 30)) != 0));
+    case WM_KEYDOWN: case WM_SYSKEYDOWN: {
+        using screensaver::Action;
+        auto action = Action::none;
+        if (message == WM_KEYDOWN) {
+            if (wparam == VK_RETURN && screensaverCanOpen()) action = Action::open;
+            else if ((wparam == VK_RIGHT || wparam == VK_NEXT) && screensaverCanStep()) action = Action::next;
+            else if ((wparam == VK_LEFT || wparam == VK_PRIOR) && screensaverCanStep()) action = Action::previous;
+        }
+        return screensaverVerdict(saver_gate_.keyDown(static_cast<unsigned>(wparam), (lparam & (1LL << 30)) != 0, action));
+    }
     case WM_KEYUP: case WM_SYSKEYUP: return screensaverVerdict(saver_gate_.keyUp(static_cast<unsigned>(wparam)));
     case WM_CHAR: case WM_SYSCHAR: case WM_DEADCHAR: case WM_SYSDEADCHAR: return screensaverVerdict(saver_gate_.character());
     case WM_LBUTTONDOWN: return button(Button::left);
@@ -242,11 +301,17 @@ void Launcher::updateScreensaver(std::chrono::steady_clock::time_point now, floa
     if (!s.upcoming.key.empty()) {
         const auto upcoming = state(s.upcoming);
         if (upcoming == Slot::failed) drop(s.upcoming);
-        else if (upcoming == Slot::ready && age >= hold_seconds) {
+        else if (upcoming == Slot::ready && (age >= hold_seconds || s.skip)) {
+            if (!s.stepping_back) {
+                s.history.push_back(s.current.key);
+                if (s.history.size() > 32) s.history.erase(s.history.begin());
+            }
+            s.skip = s.stepping_back = false;
             std::swap(s.previous, s.current); // The shown game fades out,
             std::swap(s.current, s.upcoming); // the preloaded one fades in,
             s.upcoming.clear();               // and the slot faded out long ago takes the next.
             s.current.shown_at = s.time;
+            InvalidateRect(hwnd_, nullptr, FALSE);
             if (s.style == screensaver::Style::visualizer) screensaverPlayCachedMusic(s.current.key);
         }
     } else if (s.playlist.size() == 1 && age >= hold_seconds) {
@@ -303,9 +368,9 @@ void Launcher::screensaverPlayCachedMusic(const std::string& key) {
     });
 }
 
-void Launcher::screensaverAssign(ScreensaverItem& item) {
+void Launcher::screensaverAssign(ScreensaverItem& item, const std::string& wanted) {
     for (size_t attempt = 0; attempt <= saver_.playlist.size() + 1 && !saver_.playlist.empty(); ++attempt) {
-        const auto key = saver_.playlist.next();
+        const auto key = !wanted.empty() && attempt == 0 ? wanted : saver_.playlist.next();
         // After a dropped game a new pass may repeat the one on screen; skip it.
         if (&item == &saver_.upcoming && key == saver_.current.key && saver_.playlist.size() > 1) continue;
         const auto found = saver_.games.find(key);
@@ -360,6 +425,8 @@ screensaver::View Launcher::screensaverView() const {
     view.opacity = std::clamp(saver_.time / screensaver::intro_seconds, 0.0f, 1.0f);
     view.empty = saver_.scanned && saver_.playlist.empty() && saver_.current.key.empty();
     view.spectrum = saver_.spectrum;
+    view.can_open = screensaverCanOpen();
+    view.can_step = screensaverCanStep();
     const auto& current = saver_.current;
     if (current.key.empty() || current.shown_at < 0) return view;
     const auto describe = [&](const ScreensaverItem& item, float alpha) {
