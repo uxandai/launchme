@@ -128,7 +128,9 @@ struct AppSettings {
     // metro: Xbox 360-style pages of tiles, a start page then one page per category.
     // psfive: PS5-style row of the recent games on top of a full-screen background, then Biblioteka.
     // glassy: three floating smoked frosted-glass panels (library list, poster showcase, logo + description/actions).
-    enum class HomeLayout { shelves, xmb, flix, metro, psfive, snitch, glassy };
+    // retro: a pixel-font list of games and the focused game's poster on the right, in retro_theme's colours.
+    // wee: pages of twelve rounded channels on a light background, a clock in the curved bar below.
+    enum class HomeLayout { shelves, xmb, flix, metro, psfive, snitch, glassy, retro, wee };
     HomeLayout home_layout = HomeLayout::shelves;
     bool glance = true; // Default home's shortcut-only gaming hub (G / right trigger).
     // Tarot (src/app/tarot.cpp): a short card reading that recommends up to three games, from the
@@ -599,6 +601,9 @@ struct AppSettings {
     bool glassy_visualizer = true;
     bool glassy_video = true;
     bool glassy_clock = true;
+    // Retro: the colour theme (retro_layout::themes: Fosfor, Bursztyn, Kieszonkowa zieleń, Niebieski BASIC, 8-bit, Tęcza) and pixelated posters.
+    int retro_theme = 0;
+    bool retro_pixel_art = true;
     // Screenshot gallery & capture (src/library/screenshots.hpp, src/app/screenshots.cpp):
     // Custom save folder (empty = Pictures/Launchme), Steam gallery scan, TV tile and bottom bar visibility.
     std::filesystem::path screenshots_folder;

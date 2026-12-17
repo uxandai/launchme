@@ -4245,6 +4245,21 @@ constexpr Entry entries[] = {
     {L"Wpisz co najmniej 3 znaki tytułu albo AppID.", L"Saisissez au moins 3 caractères du titre ou l'AppID."},
     {L"Wpisz klucz API w Ustawieniach → Pluginy → Sklep.", L"Saisissez la clé API dans Paramètres → Plugins → Boutique."},
     {L"Wyszukiwarka gier i dodawanie przez Stooler.", L"Recherche de jeux et ajout via Stooler."},
+    {L"Motyw", L"Thème"},
+    {L"Gotowa", L"Prêt"},
+    {L"Wciśnij start", L"Press start"},
+    {L"Fosfor", L"Phosphore"},
+    {L"Bursztyn", L"Ambre"},
+    {L"Kieszonkowa zieleń", L"Vert de poche"},
+    {L"Niebieski BASIC", L"Bleu BASIC"},
+    {L"8-bit", L"8 bits"},
+    {L"Tęcza", L"Arc-en-ciel"},
+    {L"Pikselowe okładki", L"Jaquettes pixelisées"},
+    {L"Motyw kolorów starego ekranu i pikselowe okładki.", L"Les couleurs d'un vieil écran et des jaquettes pixelisées."},
+    {L"Kolory starego ekranu: zielony fosfor, bursztyn, kieszonkowa konsola, niebieski BASIC, 8-bit albo tęcza na czerni.", L"Les couleurs d'un vieil écran : phosphore vert, ambre, console de poche, bleu BASIC, 8 bits ou arc-en-ciel sur noir."},
+    {L"Plakat zaznaczonej gry w dużych pikselach, na ekranach jednokolorowych w odcieniach motywu.", L"L'affiche du jeu sélectionné en gros pixels, dans les teintes du thème sur les écrans monochromes."},
+    {L"Strony kanałów: ostatnie gry i kafel Wszystkie otwierający pełną bibliotekę. LB/RB zmieniają stronę.", L"Pages de chaînes : jeux récents et la tuile Tous qui ouvre toute la bibliothèque. LB/RB changent de page."},
+    {L"W lewo i w prawo albo LB / RB; strzałki w nagłówku też je zmieniają.", L"Gauche et droite ou LB / RB ; les flèches de l'en-tête les changent aussi."},
 };
 } // namespace
 

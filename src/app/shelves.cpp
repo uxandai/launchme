@@ -13,6 +13,8 @@
 #include "../ui/psfive_layout.hpp"
 #include "../ui/snitch_layout.hpp"
 #include "../ui/glassy_layout.hpp"
+#include "../ui/retro_layout.hpp"
+#include "../ui/wee_layout.hpp"
 
 #include <algorithm>
 
@@ -279,7 +281,10 @@ void Launcher::buildShelves() {
     const bool psfive = settings_.home_layout == AppSettings::HomeLayout::psfive;
     const bool snitch = settings_.home_layout == AppSettings::HomeLayout::snitch;
     const bool glassy = settings_.home_layout == AppSettings::HomeLayout::glassy;
-    const size_t recent_limit = snitch ? snitch_layout::row_games : psfive ? psfive_layout::row_games : glassy ? glassy_layout::recent_games : 8;
+    const bool retro = settings_.home_layout == AppSettings::HomeLayout::retro;
+    const bool wee = settings_.home_layout == AppSettings::HomeLayout::wee; // Its channels: Recent and "Wszystkie" alone.
+    const size_t recent_limit = snitch ? snitch_layout::row_games : psfive ? psfive_layout::row_games : glassy ? glassy_layout::recent_games :
+                                retro ? retro_layout::recent_games : wee ? wee_layout::recent_games : 8;
     std::vector<const Game*> played;
     played.reserve(public_library_.size());
     for (const auto& game : grouped_library_) played.push_back(&game);
@@ -310,8 +315,8 @@ void Launcher::buildShelves() {
     } else
         for (const auto* game : played)
             // snitch retains uninstalled recent games too; public_library_ already respects show_uninstalled.
-            if ((game->installed || game->installation.update || snitch) && game->last_played && !recentHidden(*game)) pick(*game);
-    if ((psfive || snitch || glassy) && recent.games.size() < recent_limit) {
+            if ((game->installed || game->installation.update || snitch || wee) && game->last_played && !recentHidden(*game)) pick(*game);
+    if ((psfive || snitch || glassy || retro || wee) && recent.games.size() < recent_limit) {
         // The console rows stay full: installed games never played yet follow, newest additions first.
         std::vector<std::pair<uint64_t, const Game*>> added;
         for (const auto* game : played) {
@@ -587,7 +592,7 @@ void Launcher::onMetadata(std::unique_ptr<MetadataMessage> message) {
 
 void Launcher::rebuildCards(bool preserve_background) {
     if (desktopActive()) { rebuildDesktop(preserve_background); return; }
-    if (snitchActive()) category_ = 0; // Restored places and couch collections cannot introduce a category row.
+    if (snitchActive() || weeActive()) category_ = 0; // Restored places and couch collections cannot introduce a category row.
     if (xmbActive()) { rebuildXmb(false, preserve_background); return; }
     if (flixActive()) { rebuildFlix(preserve_background); return; }
     if (metroActive()) { rebuildMetro(preserve_background); return; }
@@ -757,6 +762,8 @@ void Launcher::rebuildCards(bool preserve_background) {
         if (glassyActive()) { glassy_top_ = glassy_action_ = -1; glassy_desc_scroll_ = 0; }
     }
     if (glassyActive()) glassyEnsureVisible(!same_list);
+    if (retroActive()) { if (!same_list) retro_first_ = 0; retroEnsureVisible(); }
+    if (weeActive()) { if (!same_list) wee_button_ = -1; wee_page_ = static_cast<float>(selected_ / wee_layout::per_page); }
     requestVisibleArt();
     InvalidateRect(hwnd_, nullptr, FALSE);
 }

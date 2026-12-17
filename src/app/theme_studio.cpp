@@ -6,6 +6,7 @@
 #include "layout_options.hpp"
 #include "../platform/theme_preset.hpp"
 #include "../ui/quick_menu.hpp"
+#include "../ui/retro_layout.hpp"
 
 using namespace settings_ui;
 
@@ -117,7 +118,7 @@ void Launcher::themeBuildOptions() {
     const auto& s = settings_;
     switch (state.current()) {
     case theme_ui::Tab::layout: {
-        cards(Id::home_layout, Look::layout, L"Układ trybu TV", static_cast<int>(s.home_layout), names(home_layouts, home_layouts.size()));
+        cards(Id::home_layout, Look::layout, L"Układ trybu TV", std::min(static_cast<int>(s.home_layout), home_layout_count - 1), names(home_layouts, home_layout_count));
         toggle(Id::installed_only, L"Pokaż tylko zainstalowane", !s.show_uninstalled);
         toggle(Id::show_private, L"Pokaż ukryte", s.show_private);
         if (s.home_layout == HomeLayout::shelves) {
@@ -167,6 +168,11 @@ void Launcher::themeBuildOptions() {
             toggle(Id::glassy_visualizer, L"Visualizer muzyki", s.glassy_visualizer);
             toggle(Id::glassy_video, L"Zwiastuny w karcie logo", s.glassy_video);
             toggle(Id::glassy_clock, L"Zegar", s.glassy_clock);
+        } else if (s.home_layout == HomeLayout::retro) {
+            std::vector<theme_ui::Card> themes;
+            for (size_t i = 0; i < retro_themes.size(); ++i) themes.push_back({tr(retro_themes[i]), retro_layout::themes[i].bar});
+            cards(Id::retro_theme, Look::swatch, L"Motyw", std::clamp(s.retro_theme, 0, static_cast<int>(themes.size()) - 1), std::move(themes));
+            toggle(Id::retro_pixel_art, L"Pikselowe okładki", s.retro_pixel_art);
         }
         for (const auto& opt : layout_options::switches)
             if (layout_options::visible(opt, s)) toggle(opt.id, opt.label, s.*opt.field);

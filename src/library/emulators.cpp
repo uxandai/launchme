@@ -52,6 +52,10 @@ constexpr Info table[] = {
      {L"MELONDS"}, {L"melonDS"}, L"net.kuribo64.melonDS", {L"melonDS"}, L"-f"},
     {L"xemu", L"xemu", L"xemu", L"-full-screen -dvd_path", L"xemu", {L"xemu.exe"},
      {L"XEMU"}, {L"xemu"}, L"app.xemu.xemu", {L"xemu"}, L"-full-screen -dvd_path"},
+    // xbased (github.com/crazyriddler/xbased): ISO, XISO, CHD and CCI images or a game's folder, as its only argument;
+    // it starts full screen by itself and goes back to its dashboard when the game is quit.
+    {L"xbased", L"xbased", L"xbased", L"", L"xbased", {L"xbased.exe"},
+     {L"XBASED"}, {L"xbased"}, L"", {L"xbased"}, L""},
     {L"xenia", L"Xenia", L"xenia", L"", L"xenia", {L"xenia_canary.exe", L"xenia.exe"},
      {L"XENIA"}, {L"Xenia", L"xenia"}, L"", {}, L""},
     // A game is a .scummvm file in its folder (ES-DE's and EmuDeck's layout): ScummVM finds the game beside it.

@@ -58,6 +58,7 @@ int main(int argc, char** argv) {
             {L"K:\\Emulation\\custom_emulators\\switch2\\orchid-v0.7.0-windows-x86_64-pgo\\orchid.exe", L"switch2"},
             {L"C:\\Emu\\Eglantine.exe", L"switch2"}, {L"C:\\Emu\\KytyPS5.exe", L"ps5"},
             {L"C:\\Emu\\xenia_canary.exe", L"xenia"}, {L"C:\\Emu\\xenia.exe", L"xenia"},
+            {L"D:\\Games\\xbased-1.3.9-windows-x64\\xbased.exe", L"xbased"}, {L"/home/deck/Applications/xbased-1.3.9-x86_64.AppImage", L"xbased"},
             {L"C:\\Emu\\pcsx2-qtx64-avx2.exe", L"pcsx2"}, {L"C:\\Emu\\rpcs3.exe", L"rpcs3"},
             {L"C:\\Emu\\Dolphin.exe", L"dolphin"}, {L"C:\\Emu\\PrimeHack.exe", L"primehack"},
             {L"C:\\Emu\\duckstation-qt-x64-ReleaseLTCG.exe", L"duckstation"}, {L"C:\\Emu\\shadPS4.exe", L"shadps4"},
@@ -130,6 +131,10 @@ int main(int argc, char** argv) {
             write(roms / L"ps4" / L"CUSA00900" / L"eboot.bin", "elf");
             write(roms / L"psvita" / L"PCSE00000" / L"eboot.bin", "elf");
             write(roms / L"scummvm" / L"Monkey Island" / L"monkey.scummvm", "monkey");
+            // Xbox: xbased (beside EmuDeck's emulators) takes CHD and XISO images too.
+            write(emulators / L"xbased" / L"xbased.exe", "exe");
+            write(roms / L"xbox" / L"Halo (USA).chd", "chd");
+            write(roms / L"xbox" / L"Fable (Europe).xiso", "xiso");
             choices = {};
             setup = load(environment, roms, choices);
             const auto result = scan(setup);
@@ -144,6 +149,10 @@ int main(int argc, char** argv) {
             const auto* vita = game(L"PS Vita", L"PCSE00000");
             const auto* monkey = game(L"Retro", L"monkey");
             if (!motorstorm || !demons || result.system_counts.at(L"ps3") != 2 || !bloodborne || !cusa || !vita || !monkey) return 48;
+            const auto* halo = game(L"Xbox", L"Halo");
+            if (!halo || !game(L"Xbox", L"Fable") || result.system_counts.at(L"xbox") != 2 ||
+                halo->play_action.target.find(L"xbased.exe") == std::wstring::npos ||
+                halo->play_action.arguments != L"\"" + (roms / L"xbox" / L"Halo (USA).chd").wstring() + L"\"") return 93;
             if (motorstorm->play_action.target.find(L"rpcs3.exe") == std::wstring::npos ||
                 motorstorm->play_action.arguments != L"--no-gui \"" + (roms / L"ps3" / L"MotorStorm - Apocalypse (Europe) (En,Fr,Pl) (v02.00).iso").wstring() + L"\"")
                 return 89;

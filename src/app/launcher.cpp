@@ -492,6 +492,8 @@ void Launcher::snapCardsForTransition() {
         else if (psfive) psfiveTarget(i, target_x, target_y, target_size, aspect, delay);
         else if (snitchActive()) snitchTarget(i, target_x, target_y, target_size, aspect, delay);
         else if (glassyActive()) glassyTarget(i, target_x, target_y, target_size, aspect, delay);
+        else if (retroActive()) retroTarget(i, target_x, target_y, target_size, aspect, delay);
+        else if (weeActive()) weeTarget(i, target_x, target_y, target_size, aspect, delay);
         else if (libraryCarousel()) {
             const coverflow_layout::Layout flow{view.width, view.height, libraryView(), libraryPresentation().coverflow_cd};
             flow.target(i, selected_, target_x, target_y, target_size, aspect);
@@ -799,6 +801,8 @@ void Launcher::tick() {
         else if (psfive) psfiveTarget(i, target_x, target_y, target_size, aspect, delay);
         else if (snitchActive()) snitchTarget(i, target_x, target_y, target_size, aspect, delay);
         else if (glassyActive()) glassyTarget(i, target_x, target_y, target_size, aspect, delay);
+        else if (retroActive()) retroTarget(i, target_x, target_y, target_size, aspect, delay);
+        else if (weeActive()) weeTarget(i, target_x, target_y, target_size, aspect, delay);
         else if (libraryCarousel()) {
             const coverflow_layout::Layout flow{view.width, view.height, libraryView(), libraryPresentation().coverflow_cd};
             flow.target(i, selected_, target_x, target_y, target_size, aspect);
@@ -1045,7 +1049,13 @@ void Launcher::tick() {
     }
     // Drawer clock (and PSfive's in its top bar): one repaint when the displayed minute changes,
     // also while idle. The local time is read at most once a second (and right at the minute boundary).
-    if ((friends_open_ && !friends_list_) || (psfive && settings_.psfive_clock) || snitchActive() || (glassyActive() && settings_.glassy_clock)) {
+    // Retro: PRESS START and the cursor blink (a repaint per half-second, also while idle).
+    if (retroActive()) {
+        const bool blink = (GetTickCount64() / 530) % 2 != 0;
+        if (blink != retro_blink_) { retro_blink_ = blink; needs_paint = true; }
+    }
+    if ((friends_open_ && !friends_list_) || (psfive && settings_.psfive_clock) || snitchActive() || (glassyActive() && settings_.glassy_clock) ||
+        retroActive() || weeActive()) {
         const auto ms = GetTickCount64();
         if (ms >= clock_check_at_) {
             const auto local = local_time_();

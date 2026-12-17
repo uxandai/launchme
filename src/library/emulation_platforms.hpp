@@ -82,7 +82,7 @@ inline constexpr std::array<EmulationPlatform, 34> emulation_platforms{{
      {L"sega saturn", L"saturn"}, 0.22f, 0.24f, 0.30f},
     {L"Dreamcast", L"dreamcast", L"sega_dreamcast.png", {L"dreamcast"}, {L"\\dreamcast\\", L"redream"},
      {L"sega dreamcast", L"dreamcast"}, 0.74f, 0.36f, 0.12f},
-    {L"Xbox", L"xbox", L"xbox_original.png", {L"xbox"}, {L"xemu", L"\\xbox\\"},
+    {L"Xbox", L"xbox", L"xbox_original.png", {L"xbox"}, {L"xemu", L"xbased", L"\\xbox\\"},
      {L"microsoft xbox", L"xbox"}, 0.18f, 0.42f, 0.16f},
     {L"Xbox 360", L"xbox360", L"xbox_360.png", {L"xbox360"}, {L"xenia", L"\\xbox360\\"},
      {L"microsoft xbox 360", L"xbox 360"}, 0.24f, 0.52f, 0.18f},

@@ -319,7 +319,7 @@ GameActivity scan(const Game& game, const ProcessMatch& match, std::vector<Held>
 bool emulatorStem(std::wstring_view stem) {
     static const wchar_t* names[]{L"cemu", L"retroarch", L"dolphin", L"rpcs3", L"pcsx2", L"yuzu", L"ryujinx", L"suyu", L"sudachi", L"eden",
         L"citra", L"azahar", L"lime3ds", L"xenia", L"ppsspp", L"duckstation", L"epsxe", L"pcsxr", L"vita3k", L"melonds", L"mgba",
-        L"snes9x", L"mesen", L"bsnes", L"project64", L"flycast", L"redream", L"xemu", L"mame", L"shadps4", L"ares", L"winuae", L"fs-uae"};
+        L"snes9x", L"mesen", L"bsnes", L"project64", L"flycast", L"redream", L"xemu", L"xbased", L"mame", L"shadps4", L"ares", L"winuae", L"fs-uae"};
     for (const std::wstring_view item : names) {
         if (!stem.starts_with(item)) continue;
         if (stem.size() == item.size()) return true;

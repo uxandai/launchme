@@ -95,6 +95,8 @@ void Launcher::navigate(int amount, bool edge_menu) {
     if (psfiveDetailsShown() && edge_menu) { if (menu_open_) dismissMenu(); psfiveDetailsHorizontal(amount); return; } // Screenshots, similar games.
     if ((psfiveActions() || psfiveTopFocused()) && edge_menu) { if (menu_open_) dismissMenu(); psfiveHorizontal(amount); return; } // "Graj" / "…", top bar.
     if (glassyActive() && edge_menu) { if (menu_open_) dismissMenu(); glassyHorizontal(amount); return; }
+    if (retroActive() && edge_menu) { if (menu_open_) dismissMenu(); homePage(amount > 0 ? 1 : -1); return; } // Left/Right: the categories.
+    if (weeActive() && !quick_open_) { weeMove(amount > 0 ? 1 : -1, 0); return; }
     if (screen_ == ScreenMode::shelves && edge_menu && amount < 0 && selected_ == 0) {
         if (psfiveActive() || snitchActive() || glassyActive()) { navigationBoundary(); return; }
         openCategoryMenu();
@@ -403,6 +405,8 @@ void Launcher::back(bool escape) {
     if (psfiveTopFocused()) { psfiveFocusTop(-1); audio_.navigate(); return; } // So does the top bar.
     if (psfiveActive() && category_ != 0) { showCategory(0); audio_.navigate(); return; } // Another shelf: back to Recent.
     if (glassyBack()) return;
+    if (retroActive() && category_ != 0) { showCategory(0); audio_.navigate(); return; } // Another category: back to Recent.
+    if (weeBack()) return;
     if (categoryRailActive() && !category_rail_focus_) { focusCategoryRail(true); return; }
     if (escape) openPowerMenu(); // Home with nothing left to close: Esc shows Zasilanie.
 }
@@ -646,6 +650,8 @@ void Launcher::changeCategory(int amount) {
     if (metroActive()) { dismissMenu(); metroMove(0, amount); return; }
     if (psfiveActive()) { dismissMenu(); psfiveVertical(amount); return; }
     if (glassyActive()) { dismissMenu(); glassyVertical(amount); return; }
+    if (retroActive()) { retroVertical(amount); return; }
+    if (weeActive()) { weeMove(0, amount > 0 ? 1 : -1); return; }
     if (category_ == 0 && amount < 0) { openQuick(); return; }
     dismissMenu();
     const int next = std::clamp(static_cast<int>(category_) + amount, 0,

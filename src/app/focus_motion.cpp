@@ -26,7 +26,7 @@ constexpr ULONGLONG move_window_ms = 400; // Key/pad input this recent explains 
 }
 
 bool Launcher::cardFocusVisible() const {
-    if (desktopActive() || glassyActive()) return false; // The desktop grid and Glassy draw their own selection highlights.
+    if (desktopActive() || glassyActive() || retroActive() || weeActive()) return false; // The desktop grid, Glassy, Retro and Wee draw their own selection highlights.
     const bool cards_screen = screen_ == ScreenMode::shelves || screen_ == ScreenMode::platform_games || gridScreen(screen_);
     return cards_screen && !scanning_ && !cards_.empty() && selected_ < cards_.size() && !libraryList() &&
            !menu_open_ && !quick_open_ && !friends_open_ && !category_menu_open_ && !category_rail_focus_ &&
@@ -301,6 +301,7 @@ void Launcher::animateFocus(float dt, float target_x, float target_y, float targ
         const auto r = psfive_layout::action(psfive_action_, view.height, psfiveScale());
         glideBox(psfive_action_glide_, true, 0, r.left, r.top, r.right, r.bottom);
     } else psfive_action_glide_.valid = false;
+    weeMotion(dt, needs_paint); // Wee: the page slides, the focused channel grows.
     // Glassy: smooth list scroll, gliding row/top/action highlights, spring tooltip, and live game music spectrum.
     if (glassyActive()) {
         const bool large = settings_.glassy_large_tiles;

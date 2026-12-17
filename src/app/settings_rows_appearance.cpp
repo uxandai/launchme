@@ -159,6 +159,13 @@ void Launcher::settingsAppearanceRows() {
                 {}, settings_.glassy_video});
             add({Id::glassy_clock, Control::toggle, tr(L"Zegar"), L"", {}, settings_.glassy_clock});
         }
+        if (settings_.home_layout == HomeLayout::retro) {
+            choiceRow(Id::retro_theme, tr(L"Motyw"),
+                      tr(L"Kolory starego ekranu: zielony fosfor, bursztyn, kieszonkowa konsola, niebieski BASIC, 8-bit albo tęcza na czerni."),
+                      retro_themes, std::clamp(settings_.retro_theme, 0, static_cast<int>(retro_themes.size()) - 1));
+            add({Id::retro_pixel_art, Control::toggle, tr(L"Pikselowe okładki"),
+                tr(L"Plakat zaznaczonej gry w dużych pikselach, na ekranach jednokolorowych w odcieniach motywu."), {}, settings_.retro_pixel_art});
+        }
         if (settings_.home_layout == HomeLayout::psfive) {
             const int size = std::clamp(static_cast<int>(settings_.psfive_size), 0, 2);
             add({Id::psfive_size, Control::slider, tr(L"Rozmiar kafelków PSFive"),
@@ -286,8 +293,8 @@ void Launcher::settingsAppearanceRows() {
         } else {
             add(readyLookRow()); // Steam-ish, Xbox-ish… or a saved look first: it sets the layout below and more at once.
             Row layout{Id::home_layout, Control::layout, tr(L"Układ trybu TV"), tr(L"Mist (domyślny), XMB, Flix, Metro, PSFive, Snitch lub Glassy.")};
-            layout.choice = std::clamp(static_cast<int>(settings_.home_layout), 0, static_cast<int>(home_layouts.size()) - 1);
-            layout.value = tr(home_layouts[layout.choice]);
+            layout.choice = std::clamp(static_cast<int>(settings_.home_layout), 0, home_layout_count - 1);
+            layout.value = tr(home_layouts[std::min(static_cast<size_t>(settings_.home_layout), home_layouts.size() - 1)]);
             add(std::move(layout));
             // The rest of Tryb TV's look (tiles, colours, fonts, wallpaper) is in Dostosuj wygląd with a live preview, not in this list.
             add({Id::theme_studio, Control::action, tr(L"Dostosuj wygląd"),
@@ -352,8 +359,8 @@ void Launcher::settingsAppearanceRows() {
     // The console layouts are Tryb TV; the desktop window is the other mode (src/app/desktop*.cpp).
     section(tr(L"Tryb TV"));
     Row layout{Id::home_layout, Control::layout, tr(L"Układ trybu TV"), tr(L"Mist (domyślny), XMB, Flix, Metro, PSFive, Snitch lub Glassy.")};
-    layout.choice = std::clamp(static_cast<int>(settings_.home_layout), 0, static_cast<int>(home_layouts.size()) - 1);
-    layout.value = tr(home_layouts[layout.choice]);
+    layout.choice = std::clamp(static_cast<int>(settings_.home_layout), 0, home_layout_count - 1);
+    layout.value = tr(home_layouts[std::min(static_cast<size_t>(settings_.home_layout), home_layouts.size() - 1)]);
     const auto layout_name = layout.value;
     add(std::move(layout));
     {
@@ -364,7 +371,8 @@ void Launcher::settingsAppearanceRows() {
                                  settings_.home_layout == HomeLayout::metro ? trKey(L"Efekt 3D stron obok bieżącej.") :
                                  settings_.home_layout == HomeLayout::psfive ? trKey(L"Rozmiar kafelków i zegar.") :
                                  settings_.home_layout == HomeLayout::snitch ? trKey(L"Kolorowe ikony dolnego paska.") :
-                                 settings_.home_layout == HomeLayout::glassy ? trKey(L"Przyciemnienie tła, odcień szkła, duże kafle i visualizer.") : nullptr;
+                                 settings_.home_layout == HomeLayout::glassy ? trKey(L"Przyciemnienie tła, odcień szkła, duże kafle i visualizer.") :
+                                 settings_.home_layout == HomeLayout::retro ? trKey(L"Motyw kolorów starego ekranu i pikselowe okładki.") : nullptr;
         if (options) pageRow(Page::layout_options, tr(L"Opcje układu"), tr(options), layout_name);
     }
     add({Id::launch_tv_mode, Control::toggle, tr(L"Uruchamiaj w trybie TV"),

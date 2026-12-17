@@ -1,5 +1,6 @@
 #include "../src/platform/theme_preset.hpp"
 
+#include <cmath>
 #include <iostream>
 #include <Windows.h>
 
@@ -59,6 +60,16 @@ int main() {
     if (ps3.home_layout != AppSettings::HomeLayout::xmb || !ps3.xmb_landscape || ps3.xmb_posters || !ps3.xmb_icons_only || !ps3.xmb_title_glow) return 18;
     AppSettings console = base_look; ready[4].apply(console);
     if (console.home_layout != AppSettings::HomeLayout::snitch || !console.snitch_colour_icons || console.ui_accent_rgb != 0x00C3E3) return 19;
+    // The ready-made looks turn the CRT filter off.
+    AppSettings retro = base_look; retro.home_layout = AppSettings::HomeLayout::retro; retro.crt = true;
+    for (size_t i = 0; i < ready.size(); ++i) { AppSettings other = retro; ready[i].apply(other); if (other.crt) return 22; }
+    // A saved look keeps the layout, the Retro theme and the CRT filter with its sliders.
+    retro.retro_theme = 4; retro.crt_glow = 0.8f; retro.crt_mask = 2;
+    AppSettings retro_loaded;
+    if (!theme_preset::save(L"Moje Retro", retro, base) || !theme_preset::load(L"Moje Retro", retro_loaded, base) ||
+        !theme_preset::sameLook(retro_loaded, retro) || retro_loaded.home_layout != AppSettings::HomeLayout::retro ||
+        retro_loaded.retro_theme != 4 || !retro_loaded.crt || retro_loaded.crt_mask != 2 || std::abs(retro_loaded.crt_glow - 0.8f) > 0.001f) return 23;
+    if (!theme_preset::remove(L"Moje Retro", base)) return 24;
     // A changed ready-made look saved under its own name loads back as it was saved.
     xbox.glass = 0.9f;
     AppSettings loaded;

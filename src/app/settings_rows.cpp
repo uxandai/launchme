@@ -73,7 +73,7 @@ std::wstring Launcher::settingsPageTitle(const settings_ui::PageFrame* frame) co
     case Page::launching: return tr(L"Uruchamianie i mody");
     case Page::save_games: return tr(L"Zapisy gier");
     case Page::outside_shortcuts: return tr(L"Skróty poza Launchme");
-    case Page::layout_options: return tr(L"Opcje układu: ") + std::wstring(tr(home_layouts[std::clamp(static_cast<int>(settings_.home_layout), 0, home_layout_count - 1)]));
+    case Page::layout_options: return tr(L"Opcje układu: ") + std::wstring(tr(home_layouts[std::min(static_cast<size_t>(settings_.home_layout), home_layouts.size() - 1)]));
     case Page::cover_focus: return tr(L"Zaznaczona okładka");
     case Page::backdrop: return tr(L"Tło i szkło");
     case Page::settings_search: return tr(L"Szukaj w ustawieniach");

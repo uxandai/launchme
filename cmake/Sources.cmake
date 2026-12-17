@@ -286,6 +286,8 @@ set(LAUNCHME_APP_SOURCES
     src/app/psfive.cpp
     src/app/snitch.cpp
     src/app/glassy.cpp
+    src/app/retro.cpp
+    src/app/wee.cpp
     src/app/achievements.cpp
     src/app/game_sessions.cpp
     src/app/tray.cpp
@@ -355,6 +357,8 @@ set(LAUNCHME_APP_SOURCES
     src/ui/psfive_renderer.cpp
     src/ui/snitch_renderer.cpp
     src/ui/glassy_renderer.cpp
+    src/ui/retro_renderer.cpp
+    src/ui/wee_renderer.cpp
     src/ui/tv_metadata_renderer.cpp
     src/ui/meta_find_renderer.cpp
     src/ui/flix_rail_renderer.cpp

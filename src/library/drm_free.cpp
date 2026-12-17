@@ -382,7 +382,7 @@ std::optional<Detection> gogInfo(const std::filesystem::path& folder, const std:
 bool emulator(std::wstring_view stem) {
     static const wchar_t* names[]{L"shadps4", L"bb_launcher", L"retroarch", L"rpcs3", L"pcsx2", L"yuzu", L"ryujinx", L"suyu", L"sudachi",
         L"citra", L"lime3ds", L"azahar", L"cemu", L"xenia", L"dolphin", L"ppsspp", L"duckstation", L"vita3k", L"melonds", L"mgba",
-        L"snes9x", L"mesen", L"bsnes", L"project64", L"flycast", L"redream", L"xemu", L"mame", L"esde", L"es-de", L"emulationstation",
+        L"snes9x", L"mesen", L"bsnes", L"project64", L"flycast", L"redream", L"xemu", L"xbased", L"mame", L"esde", L"es-de", L"emulationstation",
         L"launchbox", L"bigbox", L"playnite", L"pegasus-fe"};
     const auto name = lower(stem);
     // "pcsx2-qt", "mame64", "Playnite.DesktopApp" match; "Dolphin Olympics" does not.

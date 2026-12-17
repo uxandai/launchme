@@ -338,7 +338,7 @@ void Launcher::settingsAdjust(int amount) {
         else if (row.id == Id::desktop_glass) {
             const int next = std::clamp(current + amount, 0, static_cast<int>(desktop_glass_styles.size()) - 1);
             if (next != current) { settings_.desktop_glass = (next == 0); settingsChanged(); }
-        } else setHomeLayout(std::clamp(current + amount, 0, static_cast<int>(home_layouts.size()) - 1));
+        } else setHomeLayout(std::clamp(current + amount, 0, home_layout_count - 1));
     } else if (!settings_rows_.empty() && settings_rows_[settings_state_.row()].control == Control::avatar) {
         // Left/Right pick a companion (past the "Wkrótce" cards); Left on the first one returns to the category rail.
         const int current = settings_rows_[settings_state_.row()].choice;
@@ -740,7 +740,7 @@ void Launcher::settingsActivate() {
     } else if (row.control == Control::slider) settings_state_.editing = !settings_state_.editing;
     else if (row.control == Control::layout) {
         if (row.id == Id::desktop_glass) { settings_.desktop_glass = !settings_.desktop_glass; settingsChanged(); }
-        else setHomeLayout((row.choice + 1) % static_cast<int>(home_layouts.size()));
+        else setHomeLayout((row.choice + 1) % home_layout_count);
     }
     else { settingsToggle(row); return; }
     audio_.context();
@@ -883,7 +883,7 @@ void Launcher::settingsClick(float x, float y) {
         // The slider: a tile half out of view comes into it once chosen.
         const float first = layout.layoutFirstOf(index, row.choice);
         if (layout.layoutBand(index, settings_state_.offset()).contains(x, y))
-            for (int option = 0; option < static_cast<int>(home_layouts.size()); ++option)
+            for (int option = 0; option < home_layout_count; ++option)
                 if (layout.layoutOption(index, settings_state_.offset(), option, first).contains(x, y)) { setHomeLayout(option); audio_.context(); break; }
     } else if (tiled(row.control)) {
         const int count = static_cast<int>(row.tiles.size());
@@ -916,12 +916,14 @@ bool Launcher::applyLanguage() {
 
 void Launcher::setHomeLayout(int option) {
     settings_preview_.focus(std::clamp(option, 0, home_layout_count - 1), GetTickCount64());
-    const auto layout = static_cast<AppSettings::HomeLayout>(std::clamp(option, 0, static_cast<int>(home_layouts.size()) - 1));
+    const auto layout = static_cast<AppSettings::HomeLayout>(std::clamp(option, 0, home_layout_count - 1));
     if (settings_.home_layout == layout) return;
     // The console rows keep twelve games: rebuild Recent when entering or leaving them.
     const bool recent_count = layout == AppSettings::HomeLayout::psfive || settings_.home_layout == AppSettings::HomeLayout::psfive ||
                               layout == AppSettings::HomeLayout::snitch || settings_.home_layout == AppSettings::HomeLayout::snitch ||
-                              layout == AppSettings::HomeLayout::glassy || settings_.home_layout == AppSettings::HomeLayout::glassy;
+                              layout == AppSettings::HomeLayout::glassy || settings_.home_layout == AppSettings::HomeLayout::glassy ||
+                              layout == AppSettings::HomeLayout::retro || settings_.home_layout == AppSettings::HomeLayout::retro ||
+                              layout == AppSettings::HomeLayout::wee || settings_.home_layout == AppSettings::HomeLayout::wee;
     settings_.home_layout = layout;
     category_rail_focus_ = false;
     closeCategoryMenu(); category_menu_progress_ = 0;
@@ -930,6 +932,8 @@ void Launcher::setHomeLayout(int option) {
     metro_page_ = 0; metro_scroll_ = metro_tab_ = 0; metro_tabs_ = false;
     psfive_action_ = psfive_top_ = psfive_details_ = -1;
     glassy_top_ = glassy_action_ = -1; glassy_scroll_ = 0; glassy_desc_scroll_ = 0;
+    retro_first_ = 0; retro_row_hover_ = retro_arrow_hover_ = -1;
+    wee_button_ = wee_button_hover_ = wee_tile_hover_ = wee_arrow_hover_ = -1; wee_page_ = 0;
     closeQuick(); quick_progress_ = 0; quick_circle_valid_ = false;
     // Metro pages keep a tile per category; positions from a row layout mean nothing there.
     if (layout == AppSettings::HomeLayout::metro) for (auto& category : categories_) category.selected = 0;

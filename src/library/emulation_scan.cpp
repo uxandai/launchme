@@ -379,7 +379,8 @@ const Builtin builtin[] = {
     {L"switch2", L".kip|.nca|.nro|.nso|.nsp|.nup|.xci", {}, {}, {L"switch2"}},
     {L"n3ds", L".3ds|.3dsx|.app|.axf|.cii|.cxi|.elf|.cci|.zcci|.z3dsx|.zcxi", {}, {}, {L"azahar"}},
     {L"nds", L".nds|.app", L"melondsds_libretro", {}, {L"melonds", L"retroarch"}},
-    {L"xbox", L".iso", {}, {}, {L"xemu"}},
+    // xbased plays CHD (and XISO) too; xemu only ISO/XISO, so xbased goes first when both are there.
+    {L"xbox", L".iso|.xiso|.chd", {}, {}, {L"xbased", L"xemu"}},
     {L"xbox360", L".iso|.xex", {}, L"${title}@(.iso|.xex)", {L"xenia"}},
     {L"gb", L".7z|.gb|.dmg|.zip", L"gambatte_libretro"},
     {L"gbc", L".7z|.gb|.gbc|.zip", L"gambatte_libretro"},

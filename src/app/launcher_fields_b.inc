@@ -317,6 +317,15 @@
     float glassy_tip_alpha_ = 0;
     int glassy_tip_item_ = -1;
     BoxGlide glassy_action_glide_{};
+    // Retro home state (src/app/retro.cpp): the first row shown, the pointer, the blink's half, the details' game.
+    size_t retro_first_ = 0;
+    int retro_row_hover_ = -1, retro_arrow_hover_ = -1;
+    bool retro_blink_ = false;
+    std::string retro_details_key_;
+    // Wee home state (src/app/wee.cpp): the focused bottom button (-1: the channels), the sliding page, the pointer.
+    int wee_button_ = -1, wee_button_hover_ = -1, wee_tile_hover_ = -1, wee_arrow_hover_ = -1;
+    float wee_page_ = 0, wee_focus_ = 1;
+    size_t wee_focus_index_ = SIZE_MAX;
     BoxGlide category_rail_glide_; // Category rail: focused category pill.
     Spring achievements_scroll_glide_;
     bool achievements_scroll_valid_ = false;

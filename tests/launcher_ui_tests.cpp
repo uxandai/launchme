@@ -161,6 +161,8 @@ public:
     static int detailsMedia(HWND window);
     static int psfive(HWND window);
     static int snitch(HWND window);
+    static int retro(HWND window);
+    static int wee(HWND window);
     static int glanceHub(HWND window, bool live = false);
     static int padCursor(HWND window);
     static int tarotReading(HWND window);
@@ -1723,6 +1725,7 @@ public:
 #include "details_media_ui_cases.hpp"
 #include "psfive_ui_cases.hpp"
 #include "snitch_ui_cases.hpp"
+#include "retro_wee_ui_cases.hpp"
 #include "glance_ui_cases.hpp"
 #include "pad_cursor_ui_cases.hpp"
 #include "tarot_ui_cases.hpp"
@@ -2963,6 +2966,16 @@ int main(int argc, char** argv) {
         if (window) DestroyWindow(window);
         CoUninitialize();
         if (code) std::cerr << "Plugin library supplement regression: " << code << '\n';
+        return code;
+    }
+    if (argc == 2 && (std::string_view(argv[1]) == "--retro" || std::string_view(argv[1]) == "--wee")) {
+        std::filesystem::create_directories(root);
+        const bool retro = std::string_view(argv[1]) == "--retro";
+        const auto code = window ? (retro ? LauncherUiTest::retro(window) : LauncherUiTest::wee(window)) : 99;
+        if (window) DestroyWindow(window);
+        CoUninitialize();
+        if (code) std::cerr << (retro ? "retro" : "wee") << " home layout regression: " << code << '\n';
+        else std::cout << (retro ? "retro: list, scrolling, categories, pointer, themes and library passed\n" : "wee: channels, pages, buttons, quick bar, pointer and library passed\n");
         return code;
     }
     if (argc == 2 && std::string_view(argv[1]) == "--snitch") {

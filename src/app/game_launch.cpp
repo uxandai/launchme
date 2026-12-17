@@ -49,6 +49,7 @@ void Launcher::enterDown(bool repeated) {
     if (psfiveActions()) { psfiveActivate(); return; } // "Graj" / "…" act at once, no hold.
     if (psfiveTopFocused()) { psfiveTopActivate(); return; } // The top bar acts immediately too.
     if (glassyTopFocused() || glassyActionsFocused()) { glassyAccept(); return; } // Glassy toolbar and action buttons act immediately.
+    if (weeButtonsFocused()) { weeAccept(); return; } // Wee's round buttons too.
     // No games: nothing to hold for, so Enter presses the empty home's focused button at once (as Space does).
     if (emptyHomeActive()) { emptyHomeActivate(empty_focus_); return; }
     if (cards_.empty()) return;
@@ -97,6 +98,7 @@ void Launcher::accept() {
     if (snitchProfileFocused()) { openProfile(); return; }
     if (psfiveAccept()) return; // PSfive: a game goes down to "Graj" / "…", a button acts.
     if (glassyAccept()) return;
+    if (weeAccept()) return;
     // Only a plain pick of a game card; dialogs, panels, menus, tiles, the Store (always
     // details), the details screen and the Detailed view's buttons keep launch()'s handling.
     const bool details = settings_.accept_action == AppSettings::AcceptAction::details &&

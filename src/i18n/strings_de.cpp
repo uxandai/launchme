@@ -4245,6 +4245,21 @@ constexpr Entry entries[] = {
     {L"Wpisz co najmniej 3 znaki tytułu albo AppID.", L"Gib mindestens 3 Zeichen des Titels oder die AppID ein."},
     {L"Wpisz klucz API w Ustawieniach → Pluginy → Sklep.", L"Gib den API-Schlüssel unter Einstellungen → Plugins → Shop ein."},
     {L"Wyszukiwarka gier i dodawanie przez Stooler.", L"Spielesuche und Hinzufügen über Stooler."},
+    {L"Motyw", L"Farbschema"},
+    {L"Gotowa", L"Bereit"},
+    {L"Wciśnij start", L"Press start"},
+    {L"Fosfor", L"Phosphor"},
+    {L"Bursztyn", L"Bernstein"},
+    {L"Kieszonkowa zieleń", L"Taschengrün"},
+    {L"Niebieski BASIC", L"BASIC-Blau"},
+    {L"8-bit", L"8-Bit"},
+    {L"Tęcza", L"Regenbogen"},
+    {L"Pikselowe okładki", L"Pixel-Cover"},
+    {L"Motyw kolorów starego ekranu i pikselowe okładki.", L"Farben eines alten Bildschirms und Pixel-Cover."},
+    {L"Kolory starego ekranu: zielony fosfor, bursztyn, kieszonkowa konsola, niebieski BASIC, 8-bit albo tęcza na czerni.", L"Farben eines alten Bildschirms: grüner Phosphor, Bernstein, Taschenkonsole, BASIC-Blau, 8-Bit oder Regenbogen auf Schwarz."},
+    {L"Plakat zaznaczonej gry w dużych pikselach, na ekranach jednokolorowych w odcieniach motywu.", L"Das Poster des gewählten Spiels in großen Pixeln, auf einfarbigen Bildschirmen in den Tönen des Schemas."},
+    {L"Strony kanałów: ostatnie gry i kafel Wszystkie otwierający pełną bibliotekę. LB/RB zmieniają stronę.", L"Kanalseiten: zuletzt gespielte Spiele und die Kachel Alle, die die ganze Bibliothek öffnet. LB/RB wechseln die Seite."},
+    {L"W lewo i w prawo albo LB / RB; strzałki w nagłówku też je zmieniają.", L"Links und rechts oder LB / RB; die Pfeile in der Kopfzeile wechseln sie auch."},
 };
 } // namespace
 

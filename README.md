@@ -25,10 +25,13 @@ no HTML UI. English, Polish, Brazilian Portuguese, Spanish, German and French.
 
 - **Two faces**: TV mode for a pad (Mist, XMB, Flix, Metro, PSfive, Snitch and Glassy layouts, a glass bottom bar,
   an in-game overlay) and a desktop window (sidebar, game pane, Glass or Classic style, dark themes).
+- **Looks**: ready-made Steam-ish, Xbox-ish, PS5-ish, PS3-ish and Switch-ish looks, your own saved looks, a CRT
+  filter, wallpapers and custom interface sound sets (WAV, MP3 or FLAC).
 - **One library for every store**: Steam, GOG, Epic, EA, Battle.net, Ubisoft, Amazon, Xbox / Game Pass, itch.io,
   Prism Launcher, a Gacha catalog (HoYoPlay, Kuro, Yostar, Gryphline and more, 22 titles), DRM-free folders and your
   own programs; one tile per game across stores and emulators.
-- **Emulation**: EmuDeck / ES-DE ROM folders, about 30 systems, emulators found or picked per game, BIOS checks.
+- **Emulation**: EmuDeck / ES-DE ROM folders, about 30 systems, emulators found or picked per game (xbased for
+  original Xbox CHD images), BIOS checks.
 - **Library** offers Grid, List, Cinematic, Detailed and Coverflow views with variants, filters, smart collections
   and Steam collections. Choose where platforms and collections appear, arrange their tiles, set backgrounds
   and pick collection logos. Restore hidden items in **Settings → Library → Platform and collection visibility**.
@@ -49,6 +52,7 @@ no HTML UI. English, Polish, Brazilian Portuguese, Spanish, German and French.
 | Reorder a TV tile after selecting *Move* | ← / →, Enter to save, Esc to cancel | Left / Right, A to save, B to cancel |
 | Go back from the first option on a nested settings page | ↑ then Enter, or Esc | Up then A, or B |
 | Clear recent TV searches | Select *Clear search history* and confirm with Enter | Select and confirm with A |
+| Screensaver: open the shown game / step through games | Enter / ← → or PgUp PgDn | A / LB RB |
 | Soundtrack Player playback | Space (play/pause), PgUp / PgDn (prev/next track), Ctrl+F (search) | X (play/pause), LB / RB (prev/next), Y (search) |
 
 ## Download

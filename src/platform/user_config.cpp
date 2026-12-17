@@ -196,6 +196,7 @@ constexpr FlagSetting flag_settings[] = {
     {"glassy_visualizer", &AppSettings::glassy_visualizer},
     {"glassy_video", &AppSettings::glassy_video},
     {"glassy_clock", &AppSettings::glassy_clock},
+    {"retro_pixel_art", &AppSettings::retro_pixel_art},
     {"qe_categories", &AppSettings::qe_categories},
     {"metro_category_tabs", &AppSettings::metro_category_tabs},
     {"xmb_platform_badge", &AppSettings::xmb_platform_badge},
@@ -432,6 +433,11 @@ bool parseExtraSetting(AppSettings& settings, std::string_view key, std::string_
             if (key == "glassy_dim") settings.glassy_dim = std::clamp(level, 0.0f, 1.0f);
             else settings.psfive_dim = std::clamp(level, 0.0f, 1.0f);
         }
+        return true;
+    }
+    if (key == "retro_theme") {
+        static constexpr std::string_view names[]{"phosphor", "amber", "pocket", "basic", "eightbit", "rainbow"};
+        for (int i = 0; i < static_cast<int>(std::size(names)); ++i) if (value == names[i]) settings.retro_theme = i;
         return true;
     }
     if (key == "glassy_tint") {
@@ -1009,6 +1015,8 @@ AppSettings parseAppSettings(std::string_view text) {
             else if (value == "psfive") settings.home_layout = AppSettings::HomeLayout::psfive;
             else if (value == "snitch") settings.home_layout = AppSettings::HomeLayout::snitch;
             else if (value == "glassy") settings.home_layout = AppSettings::HomeLayout::glassy;
+            else if (value == "retro") settings.home_layout = AppSettings::HomeLayout::retro;
+            else if (value == "wee") settings.home_layout = AppSettings::HomeLayout::wee;
             else if (value == "default") settings.home_layout = AppSettings::HomeLayout::shelves;
         } else if (key == "xmb_size" || key == "psfive_size") {
             auto& size = key == "xmb_size" ? settings.xmb_size : settings.psfive_size;

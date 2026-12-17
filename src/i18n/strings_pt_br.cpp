@@ -4245,6 +4245,21 @@ constexpr Entry entries[] = {
     {L"Wpisz co najmniej 3 znaki tytułu albo AppID.", L"Digite pelo menos 3 caracteres do título ou o AppID."},
     {L"Wpisz klucz API w Ustawieniach → Pluginy → Sklep.", L"Digite a chave de API em Configurações → Plugins → Loja."},
     {L"Wyszukiwarka gier i dodawanie przez Stooler.", L"Busca de jogos e adição pelo Stooler."},
+    {L"Motyw", L"Tema"},
+    {L"Gotowa", L"Pronto"},
+    {L"Wciśnij start", L"Press start"},
+    {L"Fosfor", L"Fósforo"},
+    {L"Bursztyn", L"Âmbar"},
+    {L"Kieszonkowa zieleń", L"Verde de bolso"},
+    {L"Niebieski BASIC", L"Azul BASIC"},
+    {L"8-bit", L"8 bits"},
+    {L"Tęcza", L"Arco-íris"},
+    {L"Pikselowe okładki", L"Capas pixeladas"},
+    {L"Motyw kolorów starego ekranu i pikselowe okładki.", L"As cores de uma tela antiga e capas pixeladas."},
+    {L"Kolory starego ekranu: zielony fosfor, bursztyn, kieszonkowa konsola, niebieski BASIC, 8-bit albo tęcza na czerni.", L"Cores de uma tela antiga: fósforo verde, âmbar, console de bolso, azul BASIC, 8 bits ou arco-íris sobre preto."},
+    {L"Plakat zaznaczonej gry w dużych pikselach, na ekranach jednokolorowych w odcieniach motywu.", L"O pôster do jogo selecionado em pixels grandes, nos tons do tema em telas monocromáticas."},
+    {L"Strony kanałów: ostatnie gry i kafel Wszystkie otwierający pełną bibliotekę. LB/RB zmieniają stronę.", L"Páginas de canais: jogos recentes e o bloco Todos que abre a biblioteca completa. LB/RB mudam a página."},
+    {L"W lewo i w prawo albo LB / RB; strzałki w nagłówku też je zmieniają.", L"Esquerda e direita ou LB / RB; as setas no cabeçalho também as mudam."},
 };
 } // namespace
 

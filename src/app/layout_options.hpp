@@ -98,6 +98,12 @@ inline void reset(AppSettings& s) {
         s.glassy_video = defaults.glassy_video;
         s.glassy_clock = defaults.glassy_clock;
         break;
+    case Home::retro:
+        s.retro_theme = defaults.retro_theme;
+        s.retro_pixel_art = defaults.retro_pixel_art;
+        break;
+    case Home::wee:
+        break;
     }
 }
 }

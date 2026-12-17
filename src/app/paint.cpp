@@ -817,6 +817,8 @@ void Launcher::paint(bool overlay) {
         if (settings_.glassy_clock) clock_minute_ = drawer_clock::minute(local_time_());
         fillGlassyContext(context);
     }
+    if (retroActive()) fillRetroContext(context);
+    if (weeActive()) fillWeeContext(context);
     if (psfiveActive()) {
         context.psfive = true;
         context.psfive_action = psfiveActions() ? psfive_action_ : -1;

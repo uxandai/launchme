@@ -4510,6 +4510,21 @@ constexpr Entry entries[] = {
     {L"Otwórz odtwarzacz Muzyki…", L"Open Music player…"},
     {L"Graj / Pauza", L"Play / Pause"},
     {L"Utwór", L"Track"},
+    {L"Motyw", L"Theme"},
+    {L"Gotowa", L"Ready"},
+    {L"Wciśnij start", L"Press start"},
+    {L"Fosfor", L"Phosphor"},
+    {L"Bursztyn", L"Amber"},
+    {L"Kieszonkowa zieleń", L"Pocket green"},
+    {L"Niebieski BASIC", L"BASIC blue"},
+    {L"8-bit", L"8-bit"},
+    {L"Tęcza", L"Rainbow"},
+    {L"Pikselowe okładki", L"Pixel covers"},
+    {L"Motyw kolorów starego ekranu i pikselowe okładki.", L"The colours of an old screen and pixel covers."},
+    {L"Kolory starego ekranu: zielony fosfor, bursztyn, kieszonkowa konsola, niebieski BASIC, 8-bit albo tęcza na czerni.", L"An old screen's colours: green phosphor, amber, a pocket console, BASIC blue, 8-bit or a rainbow on black."},
+    {L"Plakat zaznaczonej gry w dużych pikselach, na ekranach jednokolorowych w odcieniach motywu.", L"The selected game's poster in big pixels, in the theme's shades on one-colour screens."},
+    {L"Strony kanałów: ostatnie gry i kafel Wszystkie otwierający pełną bibliotekę. LB/RB zmieniają stronę.", L"Pages of channels: recent games and the All tile that opens the full library. LB/RB change the page."},
+    {L"W lewo i w prawo albo LB / RB; strzałki w nagłówku też je zmieniają.", L"Left and right or LB / RB; the arrows in the header change them too."},
 };
 } // namespace
 

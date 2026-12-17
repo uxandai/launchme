@@ -42,6 +42,7 @@ bool Renderer::font(ComPtr<IDWriteTextFormat>& destination, float size, DWRITE_F
 
 bool Renderer::createFonts() {
     type_metrics_.clear();
+    for (auto& format : retro_fonts_) format.Reset(); // Their stand-in without the pixel font follows the interface's.
     shelf_spines_.clear(); // Printed in the interface's font.
     text_layouts_.clear();
     summary_fit_ = {};

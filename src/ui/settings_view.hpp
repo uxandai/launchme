@@ -143,6 +143,7 @@ enum class Id { font, home_layout, ui_accent, accent, uninstalled, emulation, mu
                    // Opcje układu: PSfive's details under the row; Metro's light theme. Okna: the game menu as a dialog.
                    psfive_details, psfive_summary, metro_light, snitch_colour_icons,
                    glassy_dim, glassy_tint, glassy_large_tiles, glassy_title, glassy_list_meta, glassy_visualizer, glassy_video, glassy_clock,
+                   retro_theme, retro_pixel_art,
                    qe_categories,
                    menu_dialog, emulation_source, emulation_folder, emulation_folder_reset, emulation_folder_extra, emulation_folder_add,
                    // Biblioteka → Emulacja (src/app/emulation_settings.cpp): a system's row (Row::key its folder),
@@ -254,9 +255,14 @@ inline std::wstring companionImportHelp() {
         tr(L"Zamiast saki użyj klucza postaci. Zdjęcia: PNG, JPEG, WebP, GIF lub BMP; opis o tej samej nazwie w TXT jest opcjonalny. Zakresy 00-09 … 50-59 odblokowują się z poziomem postaci (od pierwszej liczby; najwyższy poziom to 50). Feed wymaga pary zdjęcie + TXT. Brak plików oznacza brak zdjęć lub postów.");
 }
 // Polish keys: draw them through tr(). Indexed like AppSettings::HomeLayout.
-inline constexpr std::array<const wchar_t*, 7> home_layouts{L"Mist", L"XMB", L"Flix", L"Metro", L"PSFive", L"Snitch", L"Glassy"};
+inline constexpr std::array<const wchar_t*, 9> home_layouts{L"Mist", L"XMB", L"Flix", L"Metro", L"PSFive", L"Snitch", L"Glassy", L"Retro", L"Wee"};
 inline constexpr std::array<const wchar_t*, 3> glassy_tints{trKey(L"Ciemne szkło"), trKey(L"Neutralne"), trKey(L"Kolor okładki")};
-inline constexpr int home_layout_count = static_cast<int>(home_layouts.size());
+// Retro's colour themes, indexed like AppSettings::retro_theme (retro_layout::themes).
+inline constexpr std::array<const wchar_t*, 6> retro_themes{trKey(L"Fosfor"), trKey(L"Bursztyn"), trKey(L"Kieszonkowa zieleń"),
+                                                            trKey(L"Niebieski BASIC"), trKey(L"8-bit"), trKey(L"Tęcza")};
+// The layouts offered in the pickers: Retro and Wee are hidden while they are being finished (home_layout=retro|wee
+// in settings.ini still opens them).
+inline constexpr int home_layout_count = 7;
 // The layout tiles of Settings, the desktop window's settings and the walkthrough are a slider:
 // `visible` tiles at a time, the one cut at an edge shows there are more. Its leftmost slot
 // (fractional while it glides) keeps `focus` in the middle.

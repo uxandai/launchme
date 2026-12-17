@@ -48,6 +48,8 @@ home_widgets::Placement Launcher::homeWidgets() const {
     case AppSettings::HomeLayout::flix: return Placement::pills;
     case AppSettings::HomeLayout::snitch: return Placement::pills;
     case AppSettings::HomeLayout::glassy: return Placement::tiles;
+    case AppSettings::HomeLayout::retro:
+    case AppSettings::HomeLayout::wee: return Placement::pills;
     default: return Placement::column;
     }
 }

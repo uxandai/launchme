@@ -177,7 +177,7 @@ void Launcher::tourFinish() {
 // The chosen layout applies at once; the home screen behind the tour is rebuilt in it.
 void Launcher::tourLayout(int option, bool keyed) {
     const int current = static_cast<int>(settings_.home_layout);
-    option = std::clamp(option, 0, static_cast<int>(settings_ui::home_layouts.size()) - 1);
+    option = std::clamp(option, 0, settings_ui::home_layout_count - 1);
     tour_.tiles = true;
     tour_.preview.focus(option, GetTickCount64());
     if (option == current) { if (keyed) navigationBoundary(); return; }
@@ -283,6 +283,11 @@ void Launcher::tourView(TourView& view) const {
         break;
     case Step::categories:
         view.title = tr(L"Kategorie");
+        if (weeActive()) {
+            view.title = tr(L"Wszystkie gry");
+            how = tr(L"Strony kanałów: ostatnie gry i kafel Wszystkie otwierający pełną bibliotekę. LB/RB zmieniają stronę.");
+            break;
+        }
         if (snitchActive()) {
             view.title = tr(L"Wszystkie gry");
             how = tr(L"Dwanaście ostatnich gier i kafel Wszystkie otwierający pełną bibliotekę.");
@@ -297,6 +302,7 @@ void Launcher::tourView(TourView& view) const {
         what = tr(L"Ostatnio grane, platformy PC, emulacja i kolekcje Steam.");
         if (metroActive()) { how = tr(L"Zakładki u góry: ruch w górę z górnego rzędu kafli, potem w lewo i w prawo. LB/RB zmieniają stronę od razu."); break; }
         if (glassyActive()) { how = tr(L"Przełącz kategorie przez LB / RB albo kliknij nagłówek nad listą."); break; }
+        if (retroActive()) { how = tr(L"W lewo i w prawo albo LB / RB; strzałki w nagłówku też je zmieniają."); break; }
         if (categoryRailActive()) { target = Target::category_rail; how = tr(L"Lista po lewej stronie jest zawsze widoczna."); }
         else {
             how = tr(L"Ruch w lewo z pierwszej okładki rzędu.");

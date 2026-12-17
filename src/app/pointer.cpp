@@ -228,6 +228,8 @@ void Launcher::click(float mouse_x, float mouse_y, bool double_click) {
     if (achievementsOpen()) { if (!double_click) achievementsClick(x, y); return; }
     if (psfiveClick(x, y, double_click)) return; // PSfive "Graj" / "…".
     if (glassyClick(x, y, double_click)) return;
+    if (retroClick(x, y, double_click)) return;
+    if (weeClick(x, y, double_click)) return;
     if (!menu_open_ && !library_controls_.open() && screen_ != ScreenMode::details && library_view::metadata(libraryPresentation()) &&
         !ratingUrl().empty() && renderer_.ratingLink().contains(x, y)) { if (!double_click) openRatingSource(); return; }
     if (screen_ == ScreenMode::details && !menu_open_) {
@@ -540,6 +542,7 @@ bool Launcher::hoverButton(float mouse_x, float mouse_y) const {
     if (psfiveActive() && !menu_open_ && (psfive_details_hover_section_ >= 0 || (psfiveDetailsShown() && (psfive_shot_view_ || psfive_text_view_ || psfive_card_modal_)) ||
         (psfiveButtons() && psfive_layout::hitAction(x, y, view.height, psfiveScale(), psfiveRaise()) >= 0) ||
         (psfive_corner_ < 0.5f && psfive_layout::hitTop(x, y, view.width, settings_.psfive_clock) >= 0) || renderer_.psfiveTabAt(x, y) >= 0)) return true;
+    if (retroPointerTarget(x, y) || weePointerTarget(x, y)) return true;
     if (glassyActive() && !menu_open_) {
         const bool real_game = selected_ < cards_.size() && isGame(cards_[selected_].game);
         const bool glance_chip = settings_.glance && settings_.home_tiles == AppSettings::HomeTiles::layout;
@@ -726,6 +729,8 @@ void Launcher::mouseMove(float mouse_x, float mouse_y) {
     }
     psfiveHover(mouse_x / renderer_.viewport().scale, mouse_y / renderer_.viewport().scale);
     glassyHover(mouse_x / renderer_.viewport().scale, mouse_y / renderer_.viewport().scale);
+    retroHover(mouse_x / renderer_.viewport().scale, mouse_y / renderer_.viewport().scale);
+    weeHover(mouse_x / renderer_.viewport().scale, mouse_y / renderer_.viewport().scale);
     {
         const auto view = renderer_.viewport();
         const float vx = mouse_x / view.scale, vy = mouse_y / view.scale;

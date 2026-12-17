@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 3.24)
-project(launchme VERSION 0.9.15 LANGUAGES C CXX)
+project(launchme VERSION 0.9.16 LANGUAGES C CXX)
 
 if(NOT WIN32)
     # Linux (highly experimental, docs/linux-port.md): the shared core, its tests and the launcher on SDL3 + Skia.
@@ -220,12 +220,14 @@ install(FILES ${LAUNCHME_CASE_FRONTS} res/cases/LICENSE.txt DESTINATION assets/c
 
 # Lexend (Google Fonts, SIL OFL): the static weights cut from the variable font, loaded by Renderer::loadLocalFonts.
 file(GLOB LAUNCHME_LEXEND CONFIGURE_DEPENDS "${LAUNCHME_RES_DIR}/fonts/Lexend-*.ttf")
+# Press Start 2P (Google Fonts, SIL OFL): the Retro home layout's pixel font.
+list(APPEND LAUNCHME_LEXEND "${LAUNCHME_RES_DIR}/fonts/PressStart2P-Regular.ttf")
 add_custom_target(launchme_fonts ALL
     COMMAND ${CMAKE_COMMAND} -E make_directory "${CMAKE_CURRENT_BINARY_DIR}/$<CONFIG>/assets/fonts"
-    COMMAND ${CMAKE_COMMAND} -E copy_if_different ${LAUNCHME_LEXEND} "${LAUNCHME_RES_DIR}/fonts/Lexend-OFL.txt" "${CMAKE_CURRENT_BINARY_DIR}/$<CONFIG>/assets/fonts/"
+    COMMAND ${CMAKE_COMMAND} -E copy_if_different ${LAUNCHME_LEXEND} "${LAUNCHME_RES_DIR}/fonts/Lexend-OFL.txt" "${LAUNCHME_RES_DIR}/fonts/PressStart2P-OFL.txt" "${CMAKE_CURRENT_BINARY_DIR}/$<CONFIG>/assets/fonts/"
     DEPENDS ${LAUNCHME_LEXEND} VERBATIM)
 add_dependencies(launchme launchme_fonts)
-install(FILES ${LAUNCHME_LEXEND} res/fonts/Lexend-OFL.txt DESTINATION assets/fonts COMPONENT Runtime)
+install(FILES ${LAUNCHME_LEXEND} res/fonts/Lexend-OFL.txt res/fonts/PressStart2P-OFL.txt DESTINATION assets/fonts COMPONENT Runtime)
 
 # Bundled extensions are separate DLL/ZIPs, built by the normal launcher target.
 # Packaging also runs for manifest-only edits, without relying on a DLL relink.
@@ -529,6 +531,9 @@ add_test(NAME low_memory_mode COMMAND launcher_ui_tests --low-memory)
     add_test(NAME psfive_home_layout COMMAND launcher_ui_tests --psfive)
     add_test(NAME snitch_home_layout COMMAND launcher_ui_tests --snitch)
     set_tests_properties(snitch_home_layout PROPERTIES TIMEOUT 60)
+    add_test(NAME retro_home_layout COMMAND launcher_ui_tests --retro)
+    add_test(NAME wee_home_layout COMMAND launcher_ui_tests --wee)
+    set_tests_properties(retro_home_layout wee_home_layout PROPERTIES TIMEOUT 90)
     add_test(NAME glance_shortcut_navigation_and_hints COMMAND launcher_ui_tests --glance)
     add_test(NAME pad_cursor_toggle_and_buttons COMMAND launcher_ui_tests --pad-cursor)
     set_tests_properties(glance_shortcut_navigation_and_hints PROPERTIES TIMEOUT 60)

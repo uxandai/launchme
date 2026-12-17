@@ -566,6 +566,8 @@ struct ViewContext {
     bool psfive = false;
     bool snitch = false;
     bool glassy = false;
+    bool retro = false;
+    bool wee = false;
     struct Glassy {
         std::wstring category_title;
         std::wstring category_logo; // Platform / console name when browsing a platform or emulation collection.
@@ -612,6 +614,35 @@ struct ViewContext {
         float visualizer_alpha = 0;
     };
     std::optional<Glassy> glassy_view;
+    // Retro home (src/ui/retro_renderer.cpp): texts already in capitals, rows only for those shown.
+    struct Retro {
+        int theme = 0;
+        bool pixel_art = true;
+        bool blink = true; // PRESS START and the cursor: shown or in their dark half of the blink.
+        std::wstring brand, category, clock, counter, library, press_start;
+        bool has_prev = false, has_next = false;
+        int arrow_hover = -1; // 0 the previous category, 1 the next.
+        int row_hover = -1;
+        size_t first = 0; // The first row shown.
+        struct Row {
+            std::wstring name, tag;
+            bool dim = false;
+        };
+        std::vector<Row> rows; // From `first`.
+        std::wstring title, platform;
+        std::vector<std::pair<std::wstring, std::wstring>> facts; // Label, value.
+    };
+    std::optional<Retro> retro_view;
+    // Wee home (src/ui/wee_renderer.cpp): pages of channels, the bottom bar's buttons and clock.
+    struct Wee {
+        float page = 0;   // The page shown (fractional while it slides).
+        size_t pages = 1;
+        int button = -1;  // The focused bottom button (0 the left, 1 the right); -1 the channels.
+        int button_hover = -1, tile_hover = -1, arrow_hover = -1;
+        std::wstring clock, date, title;
+        float focus = 1;  // The focused channel's zoom, eased.
+    };
+    std::optional<Wee> wee_view;
     std::wstring snitch_clock;
     int snitch_battery = -1; // Unknown/no battery: no fabricated percentage.
     bool snitch_charging = false;

@@ -143,7 +143,7 @@ void Launcher::focusCategoryRail(bool focus) {
 
 void Launcher::openCategoryMenu() {
     if (categoryRailActive()) { focusCategoryRail(true); return; }
-    if (metroActive() || snitchActive() || glassyActive()) return; // Metro has tabs; snitch has no categories; Glassy uses LB/RB.
+    if (metroActive() || snitchActive() || glassyActive() || retroActive() || weeActive()) return; // Metro has tabs; snitch and Wee have no categories; Glassy and Retro use LB/RB.
     if (psfiveActive() && (categories_.size() <= psfiveVisibleTabs() || psfiveStrip())) return; // The strip has every category.
     if (categories_.size() < 2 || pending_launch_) return;
     dismissMenu();
