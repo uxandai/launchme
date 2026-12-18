@@ -153,13 +153,10 @@ std::vector<MenuItem> Launcher::desktopGroupItems(const Game& game, int group) {
             if (items.empty() || items.back().action != Action::shortcut_toggle) line();
             items.push_back(std::move(item));
         }
-        // Zapisy: Ludusavi's backup and restore.
+        // Zapisy: a backup now, the newest one back, every backup (Ustawienia → Zapisy), Ludusavi for PC games.
         if (!gameKey(game).empty()) {
-            const bool ready = !ludusaviProgram().empty();
             line();
-            items.push_back({Action::save_backup, tr(L"Zrób kopię zapisów"), {}, glyph::copy});
-            items.push_back({Action::save_restore, tr(L"Przywróć ostatnią kopię…"), {}, glyph::refresh});
-            items.push_back({Action::save_ludusavi, ready ? tr(L"Otwórz Ludusavi") : tr(L"Pobierz Ludusavi"), {}, ready ? glyph::open : glyph::download});
+            for (auto& item : desktopSaveItems(game)) items.push_back(std::move(item));
         }
         const auto plugins = pluginContext(game);
         if (!plugins.empty()) line();
@@ -169,6 +166,19 @@ std::vector<MenuItem> Launcher::desktopGroupItems(const Game& game, int group) {
             items.push_back(std::move(item));
         }
         while (!items.empty() && items.front().separator) items.erase(items.begin());
+    }
+    return items;
+}
+
+// Zapisy ▸ of a game: a backup now, the newest back, every backup; Ludusavi itself for a PC game.
+std::vector<desktop_ui::MenuItem> Launcher::desktopSaveItems(const Game& game) const {
+    std::vector<desktop_ui::MenuItem> items{{Action::save_backup, tr(L"Zrób kopię zapisów"), {}, glyph::copy},
+                                {Action::save_restore, tr(L"Przywróć ostatnią kopię…"), {}, glyph::refresh},
+                                {Action::save_center, tr(L"Wszystkie kopie…"), {}, glyph::history}};
+    const bool emulated = game.kind == GameKind::nonsteam && !game.platform.empty() && game.platform != L"PC" && !game.rom.empty();
+    if (!emulated) {
+        const bool ready = !ludusaviProgram().empty();
+        items.push_back({Action::save_ludusavi, ready ? tr(L"Otwórz Ludusavi") : tr(L"Pobierz Ludusavi"), {}, ready ? glyph::open : glyph::download});
     }
     return items;
 }
@@ -194,10 +204,8 @@ void Launcher::desktopOpenSubmenu(int index) {
                 menu.sub.push_back(std::move(item));
             }
     } else if (menu.items[static_cast<size_t>(index)].action == Action::saves) {
-        const bool ready = !ludusaviProgram().empty();
-        menu.sub = {{Action::save_backup, tr(L"Zrób kopię zapisów"), {}, glyph::copy},
-                    {Action::save_restore, tr(L"Przywróć ostatnią kopię…"), {}, glyph::refresh},
-                    {Action::save_ludusavi, ready ? tr(L"Otwórz Ludusavi") : tr(L"Pobierz Ludusavi"), {}, ready ? glyph::open : glyph::download}};
+        const auto games = desktopGamesOf(menu.games);
+        menu.sub = games.empty() ? std::vector<MenuItem>{} : desktopSaveItems(games.front());
     } else menu.sub = desktopCollectionItems(desktopGamesOf(menu.games));
     menu.sub_hover = menu.keyboard ? stepItem(menu.sub, -1, 1) : -1;
     InvalidateRect(hwnd_, nullptr, FALSE);
@@ -494,6 +502,7 @@ void Launcher::desktopMenuPick(const desktop_ui::MenuItem& item, bool /*from_sub
     case Action::save_backup: if (game) gameSaves(*game, false, false); return;
     case Action::save_restore: if (game) askRestoreSaves(*game); return;
     case Action::save_ludusavi: openLudusavi(); return;
+    case Action::save_center: if (game) openSaveCenter(game); return;
     case Action::shortcut_toggle: if (game) setShortcut(*game, static_cast<ShortcutPlace>(item.value), !item.checked); return;
     case Action::folder:
         if (game) if (const auto folder = gameFolder(*game); !folder.empty())

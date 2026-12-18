@@ -19,6 +19,7 @@ std::wstring Launcher::protonDbLabel(const Game&) { return {}; }
 void Launcher::openProtonDb(const Game&) {}
 #else
 std::wstring Launcher::protonDbLabel(const Game& game) {
+    if (!settings_.protondb) return {}; // Media i dane → ProtonDB off: neither asked nor shown.
     const auto key = gameKey(game);
     if (key.empty() || !isGame(game)) return {};
     if (const auto found = protondb_.find(key); found != protondb_.end()) return protondb::label(found->second.summary, i18n::english());

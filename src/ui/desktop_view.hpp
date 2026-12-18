@@ -134,7 +134,7 @@ enum class Action {
     shortcuts,      // Skróty ▸: the game's shortcuts outside Launchme (Launcher::setGameShortcut).
     shortcut_toggle, // One of them (value: ShortcutPlace), checked when it exists.
     saves,          // Zapisy ▸: Ludusavi's backup and restore of the game's saves.
-    save_backup, save_restore, save_ludusavi,
+    save_backup, save_restore, save_ludusavi, save_center, // save_center: the game's page in Ustawienia → Zapisy.
     group,          // The game menu's groups (submenus; value: 0 Dane i grafika, 1 Opcje gry, 2 Więcej).
     tool,           // A title bar tool from the "…" menu (value: Tool).
     view_mode,      // The grid's cells (value: 0 posters, 1 squares, 2 landscape, 3 list).

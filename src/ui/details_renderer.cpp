@@ -10,7 +10,9 @@
 #include <algorithm>
 #include <cmath>
 #include <cwctype>
+#include <initializer_list>
 #include <numbers>
+#include <optional>
 
 using Microsoft::WRL::ComPtr;
 
@@ -471,7 +473,29 @@ float Renderer::drawModBadges(const std::vector<std::wstring>& badges, float x, 
                                                  label.find(L"Denied") != std::wstring::npos ||
                                                  label.find(L"Nie działa") != std::wstring::npos ||
                                                  label.find(L"Broken") != std::wstring::npos);
-        const float dot_extra = is_aurelia ? std::round(height * 0.42f) : 0.0f;
+        // ProtonDB / Steam Deck (Linux): a dot in the rating's colour (protondb::label, English or Polish).
+        std::optional<D2D1_COLOR_F> rating_dot;
+        if (label.starts_with(L"ProtonDB:") || label.starts_with(L"Steam Deck:")) {
+            const auto has = [&](std::initializer_list<const wchar_t*> words) {
+                for (const auto* word : words) if (label.find(word) != std::wstring::npos) return true;
+                return false;
+            };
+            // The first tier named (the overall one; "(now …)" follows it).
+            const auto tier = label.substr(0, label.find(L" ("));
+            const auto tierHas = [&](std::initializer_list<const wchar_t*> words) {
+                for (const auto* word : words) if (tier.find(word) != std::wstring::npos) return true;
+                return false;
+            };
+            if (tierHas({L"Platinum", L"Platyna", L"Native", L"Natywna"})) rating_dot = D2D1::ColorF(0.71f, 0.78f, 0.86f);
+            else if (tierHas({L"Gold", L"Złoto"})) rating_dot = D2D1::ColorF(0.85f, 0.71f, 0.23f);
+            else if (tierHas({L"Silver", L"Srebro"})) rating_dot = D2D1::ColorF(0.66f, 0.66f, 0.66f);
+            else if (tierHas({L"Bronze", L"Brąz"})) rating_dot = D2D1::ColorF(0.80f, 0.50f, 0.20f);
+            else if (tierHas({L"Borked", L"Nie działa"})) rating_dot = D2D1::ColorF(0.92f, 0.26f, 0.26f);
+            else if (has({L"Verified", L"Zweryfikowana"})) rating_dot = D2D1::ColorF(0.36f, 0.82f, 0.45f);
+            else if (has({L"Playable", L"Grywalna"})) rating_dot = D2D1::ColorF(0.95f, 0.78f, 0.25f);
+            else if (has({L"Unsupported", L"Nieobsługiwana"})) rating_dot = D2D1::ColorF(0.62f, 0.64f, 0.68f);
+        }
+        const float dot_extra = is_aurelia || rating_dot ? std::round(height * 0.42f) : 0.0f;
         const float text_w = std::ceil(textAdvance(label, font));
         const float w = text_w + height + dot_extra;
         if (x + w > right) break;
@@ -532,6 +556,14 @@ float Renderer::drawModBadges(const std::vector<std::wstring>& badges, float x, 
                 brush(D2D1::ColorF(accent.r, accent.g, accent.b, 0.34f));
                 target_->FillEllipse(D2D1::Ellipse(D2D1::Point2F(dot_x, cy), dot_r * 1.85f, dot_r * 1.85f), solid_.Get());
                 brush(D2D1::ColorF(std::lerp(accent.r, 1.0f, 0.25f), std::lerp(accent.g, 1.0f, 0.25f), std::lerp(accent.b, 1.0f, 0.25f), 0.98f));
+                target_->FillEllipse(D2D1::Ellipse(D2D1::Point2F(dot_x, cy), dot_r, dot_r), solid_.Get());
+            }
+            if (rating_dot) {
+                const float dot_r = std::max(2.8f, height * 0.13f);
+                const float dot_x = x + radius * 0.85f + dot_r * 0.5f;
+                brush(D2D1::ColorF(rating_dot->r, rating_dot->g, rating_dot->b, 0.30f));
+                target_->FillEllipse(D2D1::Ellipse(D2D1::Point2F(dot_x, cy), dot_r * 1.8f, dot_r * 1.8f), solid_.Get());
+                brush(D2D1::ColorF(rating_dot->r, rating_dot->g, rating_dot->b, 0.98f));
                 target_->FillEllipse(D2D1::Ellipse(D2D1::Point2F(dot_x, cy), dot_r, dot_r), solid_.Get());
             }
         }

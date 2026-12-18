@@ -129,8 +129,17 @@ std::vector<std::wstring> Launcher::modBadges(const Game& game) {
 }
 
 std::vector<std::wstring> Launcher::techBadges(const Game& game) {
-    if (!settings_.pcgw_badges || !isGame(game)) return {};
+    if (!isGame(game)) return {};
     std::vector<std::wstring> badges;
+    // Linux: ProtonDB's tier and Steam Deck's rating first, a badge each (Media i dane → ProtonDB).
+    if (const auto proton = protonDbLabel(game); !proton.empty()) {
+        for (size_t start = 0; start < proton.size();) {
+            const auto dot = proton.find(L" \u00B7 ", start);
+            badges.push_back(proton.substr(start, dot == std::wstring::npos ? std::wstring::npos : dot - start));
+            start = dot == std::wstring::npos ? proton.size() : dot + 3;
+        }
+    }
+    if (!settings_.pcgw_badges) return badges;
     if (settings_.pcgw_enabled) {
         if (const auto* pcgw = pcgwFacts(game)) {
             for (auto& chip : pcgamingwiki::factChips(*pcgw)) {

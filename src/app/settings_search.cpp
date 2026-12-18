@@ -20,6 +20,9 @@ bool content(Id id) {
     case Id::home_row_move: case Id::home_row_default_order: case Id::home_row_steam: case Id::home_row_delete: case Id::home_row_reset: case Id::custom_game: case Id::drm_game: case Id::drm_root: case Id::excluded_game:
     case Id::studio_hidden_entry: case Id::prefix_entry: case Id::launch_env: case Id::launch_dll: case Id::launch_option:
     case Id::launch_fold: case Id::artwork_source: case Id::settings_search: case Id::settings_hit:
+    case Id::save_game_entry: case Id::save_restore_entry: case Id::save_open_folder: case Id::save_emulator_entry: case Id::save_info:
+    case Id::save_search: case Id::save_sort: case Id::save_show_all: case Id::save_filter:
+    case Id::save_ludusavi_title: case Id::save_title_query: case Id::save_title_pick: case Id::save_title_auto:
         return true;
     default: return false;
     }

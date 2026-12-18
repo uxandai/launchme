@@ -341,6 +341,29 @@ std::filesystem::path Launcher::gameMusicYtDlpProgram() const {
     return game_music::findYtDlp(userConfigDirectory());
 }
 
+void Launcher::checkYtDlpVersion() {
+#ifndef LAUNCHME_UI_TEST // Tests never ask GitHub.
+    if (ytdlp_checked_ || ytdlp_busy_) return;
+    const auto program = gameMusicYtDlpProgram();
+    if (program.empty()) return;
+    ytdlp_checked_ = true;
+    ytdlp_check_done_ = false;
+    const auto root = userConfigDirectory();
+    work_.start([alive = alive_, hwnd = hwnd_, root, program] {
+        auto installed = game_music::installedYtDlpVersion(root, program);
+        auto latest = game_music::latestYtDlpVersion();
+        auto message = std::make_unique<RemoteMessage>();
+        message->run = [installed = std::move(installed), latest = std::move(latest)](Launcher& app) {
+            app.ytdlp_version_ = installed;
+            if (!latest.empty()) app.ytdlp_latest_ = latest;
+            app.ytdlp_check_done_ = true;
+            if (app.settingsOpen()) { app.buildSettingsRows(); InvalidateRect(app.hwnd_, nullptr, FALSE); }
+        };
+        if (alive->load() && PostMessageW(hwnd, remote_message, 0, reinterpret_cast<LPARAM>(message.get()))) message.release();
+    });
+#endif
+}
+
 void Launcher::installGameMusicYtDlp(bool quiet) {
     if (ytdlp_busy_) return;
     ytdlp_busy_ = true;
@@ -360,6 +383,8 @@ void Launcher::installGameMusicYtDlp(bool quiet) {
                 app.showNotification(NotificationKind::download, L"yt-dlp",
                                      music_waiting ? tr(L"Gotowe — wznawianie soundtracku…")
                                                    : tr(L"Gotowe — muzyka z gier używa teraz YouTube."));
+                app.ytdlp_checked_ = app.ytdlp_check_done_ = false; // The row reads the new version again.
+                app.ytdlp_version_.clear();
                 app.game_music_key_.clear();
                 app.game_music_requested_ = false;
                 app.game_music_missing_ = false;

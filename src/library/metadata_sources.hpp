@@ -9,20 +9,24 @@
 //   steam     the store search and appdetails of each match;
 //   gog       catalog.gog.com and the game's product API (the description);
 //   xbox      the Microsoft Store display catalog;
-//   titledb   TitleDB (api.nlib.cc) of a Switch title ID in the file name.
+//   titledb   TitleDB (api.nlib.cc) of a Switch title ID in the file name;
+//   igdb      IGDB (Twitch's Client ID and Secret): the console's games, summary, companies, genres, cover;
+//   thegamesdb TheGamesDB (its API key): the console's games, overview, companies, genres, box art.
 #include "../artwork/steamgriddb_search.hpp"
 #include "../model/game_details.hpp"
 
 #include <array>
 #include <filesystem>
+#include <functional>
+#include <map>
 #include <optional>
 #include <string>
 #include <string_view>
 #include <vector>
 
 namespace metadata_sources {
-enum class Source { nintendo, steam, gog, xbox, titledb };
-inline constexpr std::array<Source, 5> all{Source::nintendo, Source::steam, Source::gog, Source::xbox, Source::titledb};
+enum class Source { nintendo, steam, gog, xbox, titledb, igdb, thegamesdb };
+inline constexpr std::array<Source, 7> all{Source::nintendo, Source::steam, Source::gog, Source::xbox, Source::titledb, Source::igdb, Source::thegamesdb};
 const wchar_t* name(Source source);
 
 struct Offer {
@@ -42,15 +46,24 @@ struct Query {
     std::string gog_id;            // A GOG game's product id.
     std::string xbox_product;      // A Microsoft Store product id.
     bool polish = false;           // Steam, GOG and the Microsoft Store answer in Polish when they can.
+    std::wstring platform;         // Launchme's console (Game::platform): IGDB and TheGamesDB search its games only.
+    // The databases' keys (addKeys); one without its key is not asked.
+    std::wstring thegamesdb_key, igdb_client, igdb_secret;
 };
+// The keys of IGDB and TheGamesDB (Ustawienia → Media i dane → Klucze usług). Never in UI tests: no network.
+void addKeys(Query& query);
 struct Found {
     std::vector<Offer> offers;     // At most a few per source, best first.
     std::wstring error;            // Why there is none ("Sklep nie zna tej gry."), else empty.
+    bool answered = false;         // IGDB, TheGamesDB: the database answered (with games or none); false: the network or the key.
 };
 
 // Whether the source can know this game at all (TitleDB: only with a Switch title ID).
 bool applicable(Source source, const Query& query);
 Found find(Source source, const Query& query, const ArtworkHttp& get = httpGet);
+using HttpPost = std::function<HttpResponse(const std::wstring& url, const std::wstring& headers, const std::string& body, size_t limit)>;
+Found findIgdb(const Query& query, const HttpPost& post = httpPostPrivate);
+Found findTheGamesDb(const Query& query, const ArtworkHttp& get = httpGetPrivate);
 
 // The first 16-hex Switch title ID in `text` (01… Switch, 04… Switch 2), its base game's ("…000").
 std::string titleId(std::wstring_view text);
@@ -68,4 +81,7 @@ std::wstring parseGogDescription(std::string_view body);
 std::vector<std::pair<std::string, std::wstring>> parseXboxSuggest(std::string_view body); // (product id, title)
 std::vector<Offer> parseXboxProducts(std::string_view body, const Query& query);
 std::optional<Offer> parseTitleDb(std::string_view body);
+std::vector<Offer> parseIgdb(std::string_view body, const Query& query);
+struct TheGamesDbLists { const std::map<long long, std::wstring>& developers; const std::map<long long, std::wstring>& publishers; const std::map<long long, std::wstring>& genres; };
+std::vector<Offer> parseTheGamesDb(std::string_view body, const Query& query, const TheGamesDbLists* names = nullptr);
 } // namespace metadata_sources

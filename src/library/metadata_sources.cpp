@@ -142,6 +142,8 @@ const wchar_t* name(Source source) {
     case Source::steam: return L"Steam";
     case Source::gog: return L"GOG";
     case Source::xbox: return L"Microsoft Store";
+    case Source::igdb: return L"IGDB";
+    case Source::thegamesdb: return L"TheGamesDB";
     default: return L"TitleDB";
     }
 }
@@ -255,6 +257,8 @@ std::wstring isoDate(std::string_view input) {
 }
 
 bool applicable(Source source, const Query& query) {
+    if (source == Source::igdb) return !query.igdb_client.empty() && !query.igdb_secret.empty() && !query.title.empty();
+    if (source == Source::thegamesdb) return !query.thegamesdb_key.empty() && !query.title.empty();
     return source != Source::titledb || (!query.switch_id.empty() && query.switch_id.starts_with("01"));
 }
 
@@ -533,6 +537,8 @@ Found find(Source source, const Query& query, const ArtworkHttp& get) {
     case Source::steam: found = findSteam(query, get); break;
     case Source::gog: found = findGog(query, get); break;
     case Source::xbox: found = findXbox(query, get); break;
+    case Source::igdb: found = findIgdb(query); break;
+    case Source::thegamesdb: found = findTheGamesDb(query, get); break;
     default: found = findTitleDb(query, get); break;
     }
     // The dialog's description box holds this much.

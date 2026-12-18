@@ -346,6 +346,9 @@
     bool game_music_requested_ = false;
     bool game_music_missing_ = false; // Confirmed no audio for game_music_key_: allow menu theme fallback.
     bool ytdlp_busy_ = false;
+    // yt-dlp's versions, read once a session when its row shows (checkYtDlpVersion): installed, latest on GitHub.
+    std::string ytdlp_version_, ytdlp_latest_;
+    bool ytdlp_checked_ = false, ytdlp_check_done_ = false;
     std::shared_ptr<std::atomic_uint64_t> game_music_generation_ = std::make_shared<std::atomic_uint64_t>(0);
     std::shared_ptr<std::atomic_uint64_t> game_music_prefetch_generation_ = std::make_shared<std::atomic_uint64_t>(0);
     std::shared_ptr<std::atomic_bool> game_music_foreground_busy_ = std::make_shared<std::atomic_bool>(false);
@@ -381,6 +384,7 @@
     void cancelGameMusicPrefetch();
     std::filesystem::path gameMusicYtDlpProgram() const;
     void installGameMusicYtDlp(bool quiet = false);
+    void checkYtDlpVersion(); // In the background, once (ytdlp_checked_); the settings row shows Aktualny or Aktualizuj.
     bool ratings_started_ = false;
     // Uzupełniaj opisy w tle: a pass is under way (background_identify.cpp); its worker clears it.
     std::shared_ptr<std::atomic_bool> background_identify_running_ = std::make_shared<std::atomic_bool>(false);

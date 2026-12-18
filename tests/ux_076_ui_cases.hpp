@@ -163,7 +163,8 @@ int LauncherUiTest::ux076(HWND window) {
     app.identifySwitchSource();
     if (state.source != identify_ui::State::Source::screenscraper) return 12061; // Emulated games: the third provider.
     for (const auto expected : {identify_ui::State::Source::nintendo, identify_ui::State::Source::steam, identify_ui::State::Source::gog,
-                                identify_ui::State::Source::xbox, identify_ui::State::Source::titledb, identify_ui::State::Source::all}) {
+                                identify_ui::State::Source::xbox, identify_ui::State::Source::titledb,
+                                identify_ui::State::Source::igdb, identify_ui::State::Source::thegamesdb, identify_ui::State::Source::all}) {
         app.identifySwitchSource();
         if (state.source != expected) return 12062; // Then each store on its own, and round to Wszyscy dostawcy.
     }

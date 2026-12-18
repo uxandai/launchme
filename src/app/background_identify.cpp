@@ -12,6 +12,8 @@
 #include "../library/drm_free.hpp"
 #include "../library/gacha.hpp"
 #include "../library/metadata_sources.hpp"
+#include "../library/rawg.hpp"
+#include "../library/screenscraper.hpp"
 #include "../platform/unix_time.hpp"
 
 #include <chrono>
@@ -24,6 +26,56 @@ bool eshopGame(const Game& game) {
     return !game.rom.empty() && (game.platform == L"Switch" || game.platform == L"Switch 2" || game.platform == L"Wii U" ||
                                  game.platform == L"3DS" || game.platform == L"Nintendo 3DS");
 }
+// Another console's ROM: RAWG (with a key) by a sure match of its title on that console's list.
+// RAWG's platform names for Launchme's consoles; empty: any platform (the title alone must be sure).
+std::vector<std::wstring_view> rawgPlatforms(std::wstring_view platform) {
+    if (platform == L"NES") return {L"NES"};
+    if (platform == L"SNES") return {L"SNES"};
+    if (platform == L"N64") return {L"Nintendo 64"};
+    if (platform == L"Game Boy") return {L"Game Boy"};
+    if (platform == L"Game Boy Color") return {L"Game Boy Color", L"Game Boy"};
+    if (platform == L"Game Boy Advance") return {L"Game Boy Advance"};
+    if (platform == L"GameCube") return {L"GameCube"};
+    if (platform == L"Wii") return {L"Wii"};
+    if (platform == L"Wii / GameCube") return {L"Wii", L"GameCube"};
+    if (platform == L"DS") return {L"Nintendo DS"};
+    if (platform == L"PS1") return {L"PlayStation"};
+    if (platform == L"PS2") return {L"PlayStation 2"};
+    if (platform == L"PS3") return {L"PlayStation 3"};
+    if (platform == L"PS4") return {L"PlayStation 4"};
+    if (platform == L"PS5") return {L"PlayStation 5"};
+    if (platform == L"PSP") return {L"PSP"};
+    if (platform == L"PS Vita") return {L"PS Vita"};
+    if (platform == L"Master System") return {L"SEGA Master System"};
+    if (platform == L"Mega Drive") return {L"Genesis", L"SEGA CD", L"SEGA 32X"};
+    if (platform == L"Saturn") return {L"SEGA Saturn"};
+    if (platform == L"Dreamcast") return {L"Dreamcast"};
+    if (platform == L"Xbox") return {L"Xbox"};
+    if (platform == L"Xbox 360") return {L"Xbox 360"};
+    if (platform == L"Xbox One") return {L"Xbox One"};
+    if (platform == L"Xbox Series") return {L"Xbox Series S/X"};
+    if (platform == L"Amiga") return {L"Commodore / Amiga"};
+    return {};
+}
+// "Xbox" is not "Xbox 360": a whole name between RAWG's commas.
+bool onRawgPlatform(std::wstring_view list, const std::vector<std::wstring_view>& wanted) {
+    if (wanted.empty()) return true;
+    for (size_t start = 0; start <= list.size();) {
+        auto end = list.find(L',', start);
+        if (end == std::wstring_view::npos) end = list.size();
+        auto name = list.substr(start, end - start);
+        while (!name.empty() && name.front() == L' ') name.remove_prefix(1);
+        while (!name.empty() && name.back() == L' ') name.remove_suffix(1);
+        for (const auto platform : wanted) if (name == platform) return true;
+        start = end + 1;
+    }
+    return false;
+}
+bool rawgRomGame(const Game& game) {
+    return !game.rom.empty() && !eshopGame(game) && game.platform != L"PC" && game.platform != L"Arcade" && game.platform != L"Retro" &&
+           game.platform != L"DOS" && !game.platform.empty();
+}
+
 // Lookups per pass (each one to three requests), a person's pace between requests.
 constexpr size_t lookups_per_pass = 20;
 constexpr auto spacing = std::chrono::milliseconds(760);
@@ -32,7 +84,7 @@ constexpr auto spacing = std::chrono::milliseconds(760);
 // Its own description and pictures come from elsewhere: Steam's store, a ROM's scrapers, the user's editor.
 bool Launcher::identifiedInBackground(const Game& game) {
     if (!isGame(game) || game.visibility != GameVisibility::public_game || game.name.empty() || placeholderGameName(game.name)) return false;
-    if (!game.rom.empty()) return eshopGame(game);
+    if (!game.rom.empty()) return eshopGame(game) || rawgRomGame(game);
     if (steamArtwork(game) || game.kind == GameKind::nonsteam || !game.rom.empty()) return false;
     switch (game.source) {
     case GameSource::gacha: return !game.source_id.starts_with("pin"); // A pin is the user's shortcut, named by its file.
@@ -53,7 +105,7 @@ void Launcher::identifyStoreGames() {
         if (seen.insert(key).second) waiting.push_back(game);
     };
     for (const auto& game : public_library_) consider(game);
-    for (const auto& [platform, list] : platform_games_) for (const auto& game : list) if (eshopGame(game)) consider(game);
+    for (const auto& [platform, list] : platform_games_) for (const auto& game : list) if (!game.rom.empty()) consider(game);
     if (settings_.enabled_pc_sources.contains("gacha")) for (const auto& game : gacha_catalog_) consider(game);
     if (waiting.empty()) return;
     // Installed first, then the most recently played: what the player looks at gets its description first.
@@ -84,6 +136,58 @@ void Launcher::identifyStoreGames() {
             // Identified already (by an earlier pass or the user), or no match lately.
             if (rawg::load(game, paths.metadata) || drm_free::loadStoreDetails(game, paths.metadata) ||
                 identify_marks::triedRecently(game, paths.metadata, now)) continue;
+            if (rawgRomGame(game)) {
+                // Another console's ROM: ScreenScraper's answer (ratings.cpp, when it is set up) comes first, then IGDB,
+                // TheGamesDB and RAWG, each with its key, each a sure match of the title on that console.
+                if (screenscraper::loadCached(game, paths.metadata).value_or(screenscraper::Cached{}).game) continue;
+                metadata_sources::Query query;
+                query.title = game.name;
+                query.platform = game.platform;
+                metadata_sources::addKeys(query);
+                const bool databases = metadata_sources::applicable(metadata_sources::Source::igdb, query) ||
+                                       metadata_sources::applicable(metadata_sources::Source::thegamesdb, query);
+                if (rawg_key.empty() && !databases) continue;
+                ++lookups;
+                const IdentifyingGuard busy(hwnd, alive, gameKey(game));
+                bool identified = false, answered = false;
+                for (const auto source : {metadata_sources::Source::igdb, metadata_sources::Source::thegamesdb}) {
+                    if (identified || !metadata_sources::applicable(source, query)) continue;
+                    if (!pace()) return;
+                    const auto found = source == metadata_sources::Source::igdb ? metadata_sources::findIgdb(query)
+                                                                                : metadata_sources::findTheGamesDb(query);
+                    if (!alive->load()) return;
+                    answered = answered || found.answered;
+                    const auto sure = std::find_if(found.offers.begin(), found.offers.end(),
+                                                   [](const auto& offer) { return offer.score >= 930 && !offer.details.description.empty(); });
+                    if (sure == found.offers.end()) continue;
+                    const drm_free::StoreDetails value{source == metadata_sources::Source::igdb ? drm_free::Identity::Source::igdb : drm_free::Identity::Source::thegamesdb,
+                                                       sure->id, sure->title, sure->details};
+                    if (!drm_free::saveStoreDetails(game, value, paths.metadata)) continue;
+                    identified = true;
+                    auto message = std::make_unique<RemoteMessage>();
+                    message->run = [game, details = sure->details](Launcher& app) { app.storeGameIdentified(game, std::nullopt, details, false); };
+                    if (alive->load() && PostMessageW(hwnd, remote_message, 0, reinterpret_cast<LPARAM>(message.get()))) message.release();
+                }
+                if (identified) continue;
+                if (rawg_key.empty()) { if (answered) identify_marks::markMiss(game, paths.metadata, now); continue; }
+                if (!pace()) return;
+                const auto found = rawg::search(game.name, rawg_key);
+                if (!alive->load()) return;
+                if (!found.error.empty()) { if (found.games.empty()) return; } // The network or the key: the rest at the next start.
+                const auto wanted = rawgPlatforms(game.platform);
+                const rawg::Candidate* sure = nullptr;
+                for (const auto& candidate : found.games)
+                    if (metadata_sources::titleScore(game.name, candidate.name) >= 930 && onRawgPlatform(candidate.platforms, wanted)) { sure = &candidate; break; }
+                if (!sure) { identify_marks::markMiss(game, paths.metadata, now); continue; }
+                if (!pace()) return;
+                const auto details = rawg::fetch(sure->id, rawg_key);
+                if (!details.data) { if (!details.error.empty()) return; identify_marks::markMiss(game, paths.metadata, now); continue; }
+                if (!rawg::save(game, details, paths.metadata)) continue;
+                auto message = std::make_unique<RemoteMessage>();
+                message->run = [game, metadata = *details.data](Launcher& app) { app.storeGameIdentified(game, metadata, {}, false); };
+                if (alive->load() && PostMessageW(hwnd, remote_message, 0, reinterpret_cast<LPARAM>(message.get()))) message.release();
+                continue;
+            }
             if (eshopGame(game)) {
                 // The Nintendo eShop: its title ID's game, else only a sure match of the name (as Zidentyfikuj grę).
                 metadata_sources::Query query;

@@ -259,6 +259,8 @@ void Launcher::beginGameSession(const Game& game, uint64_t focus_ms, std::shared
         }
     }
     ensurePluginPlaytime(game);
+    // Zapisy → Kopia przy uruchomieniu gry: a restore point (none when nothing changed since the last one).
+    if (settings_.save_backup_before_game && isGame(game)) gameSaves(game, false, true);
     companionSessionStarted(game, true);
     launchScriptsStarted(game); // Opcje uruchamiania → Skrypty: after the start (its exit awaited).
     requestGameFocus(game, focus_ms);

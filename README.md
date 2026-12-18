@@ -35,9 +35,13 @@ no HTML UI. English, Polish, Brazilian Portuguese, Spanish, German and French.
 - **Library** offers Grid, List, Cinematic, Detailed and Coverflow views with variants, filters, smart collections
   and Steam collections. Choose where platforms and collections appear, arrange their tiles, set backgrounds
   and pick collection logos. Restore hidden items in **Settings → Library → Platform and collection visibility**.
-- **Game properties**: metadata (descriptions translated into your language, optional), artwork from SteamGridDB
-  and others, launch options, scripts, mods (ReShade, RenoDX, OptiScaler, DLSS), saves (Ludusavi), its own soundtrack.
-- **Details**: playtime, achievements (Steam, GOG, Epic, RetroAchievements), HowLongToBeat, PCGamingWiki badges.
+- **Game properties**: metadata (descriptions translated into your language, optional; IGDB, TheGamesDB, RAWG,
+  ScreenScraper and the stores), artwork from SteamGridDB and others, launch options, scripts, mods (ReShade, RenoDX,
+  OptiScaler, DLSS), its own soundtrack.
+- **Saves**: automatic backups of PC games (Ludusavi) and emulated games (launchme's own, with or without EmuDeck),
+  every backup listed and restorable, whole-emulator backups, Steam Cloud and Aurelia cloud shown per game.
+- **Details**: playtime, achievements (Steam, GOG, Epic, RetroAchievements), HowLongToBeat, PCGamingWiki badges,
+  ProtonDB and Steam Deck ratings (Linux).
 - **Extras**: built-in **Soundtrack Player** (YouTube OST streaming via `yt-dlp` + offline Steam OSTs, 20-band visualizer, TV mini-player & desktop bar), downloads, install queue and game updates (Epic, GOG, Amazon, Xbox), screenshots, Notification Center, widgets, Glance news, an AI companion
   (Gemini, Claude, Grok or Ollama), Sunshine / Apollo sync, Steam account switching, plugins
   ([SDK](docs/plugins/README.md)), Aurelia for Steam games without the Steam client ([guide](docs/AURELIA.md)).
@@ -72,7 +76,8 @@ Nothing is needed to start; paste keys in **Settings → Media & data → Servic
 | [Steam Web API](https://steamcommunity.com/dev/apikey) | any domain, e.g. `localhost` | friends, uninstalled games, achievements |
 | [RAWG](https://rawg.io/apidocs) | *Get API key* | ratings and metadata outside Steam |
 | [ScreenScraper](https://www.screenscraper.fr) | account + developer credentials | emulated games |
-| [TheGamesDB](https://forums.thegamesdb.net) | public key from the forum | more artwork |
+| [TheGamesDB](https://forums.thegamesdb.net) | public key from the forum | console games' descriptions, more artwork |
+| [IGDB](https://api-docs.igdb.com) | a free Twitch app's Client ID and Client Secret ([dev.twitch.tv/console](https://dev.twitch.tv/console)) | games' descriptions, dates and covers on every console |
 | [DeepL](https://www.deepl.com/pro-api) | API Free | translated game descriptions |
 
 The AI companion needs a model: a free [Gemini key](https://aistudio.google.com/apikey) (**Settings → Assistant**),

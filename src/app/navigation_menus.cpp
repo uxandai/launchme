@@ -363,7 +363,7 @@ void Launcher::menuAccept() {
     case Item::collections: openCollectionManager(game); break; // Its collections, ticked (the menu closes).
     case Item::favorite: dismissMenu(); toggleFavorite(game); break;
     case Item::versions: dismissMenu(); openVersions(game, false); break;
-    case Item::saves: dismissMenu(); gameSaves(game, false, false); break;
+    case Item::saves: dismissMenu(); openSaveCenter(&game); break; // Its page in Ustawienia → Zapisy.
     case Item::launch: dismissMenu(); openLaunchEditor(game); break;
     case Item::compat: dismissMenu(); openGameCompatSettings(game); break;
     case Item::shortcuts: dismissMenu(); openGameShortcuts(game); break;

@@ -564,6 +564,7 @@ void Launcher::settingsActivate() {
     if (row.id == Id::screensaver_start) { startScreensaver(); return; } // Also while it is switched off: a preview.
     if (transferSetting(row)) return; // Kopia i przenoszenie (transfer.cpp).
     if (storageSettingsActivate(row)) return; // Pamięć masowa (storage.cpp).
+    if (saveCenterActivate(row)) return; // Zapisy (save_center.cpp).
     if (row.id == Id::notifications_open) { openNotificationCenter(); return; }
     if (companionSetting(row)) return; // Towarzyszka's rows (companion_settings.cpp).
     if (row.id == Id::screenscraper_test) { testScreenScraper(); return; }
@@ -707,6 +708,8 @@ void Launcher::settingsActivate() {
                                row.id == Id::rawg_key ? saveUserSecret(L"rawg_api_key.txt", settings_secret_input_) :
                                row.id == Id::sgdb_key ? saveUserSecret(L"steamgriddb_api_key.txt", settings_secret_input_) :
                                row.id == Id::thegamesdb_key ? saveUserSecret(L"thegamesdb_api_key.txt", settings_secret_input_) :
+                               row.id == Id::igdb_client ? saveUserSecret(L"igdb_client_id.txt", settings_secret_input_) :
+                               row.id == Id::igdb_secret ? saveUserSecret(L"igdb_client_secret.txt", settings_secret_input_) :
                                row.id == Id::deepl_key ? saveUserSecret(L"deepl_api_key.txt", settings_secret_input_) :
                                row.id == Id::sunshine_password ? saveUserSecret(L"sunshine_password.txt", settings_secret_input_) :
                                row.id == Id::itch_key ? saveUserSecret(L"itch_api_key.txt", settings_secret_input_) :
@@ -727,6 +730,8 @@ void Launcher::settingsActivate() {
                                      row.id == Id::rawg_key ? userSecret(L"RAWG_API_KEY", L"rawg_api_key.txt") :
                                      row.id == Id::sgdb_key ? userSecret(L"STEAMGRIDDB_API_KEY", L"steamgriddb_api_key.txt") :
                                      row.id == Id::thegamesdb_key ? userSecret(L"THEGAMESDB_API_KEY", L"thegamesdb_api_key.txt") :
+                                     row.id == Id::igdb_client ? userSecret(L"IGDB_CLIENT_ID", L"igdb_client_id.txt") :
+                                     row.id == Id::igdb_secret ? userSecret(L"IGDB_CLIENT_SECRET", L"igdb_client_secret.txt") :
                                      row.id == Id::deepl_key ? userSecret(L"DEEPL_API_KEY", L"deepl_api_key.txt") :
                                      row.id == Id::sunshine_password ? userSecret(L"SUNSHINE_PASSWORD", L"sunshine_password.txt") :
                                      row.id == Id::itch_key ? userSecret(L"ITCH_API_KEY", L"itch_api_key.txt") : std::wstring{};
@@ -781,6 +786,7 @@ bool Launcher::settingsNeedsConfirm(const settings_ui::Row& row) const {
     case Id::screenscraper_clear:
     case Id::mod_cache:
     case Id::storage_clear_cache:
+    case Id::save_restore_entry: // Overwrites the saves there now (a copy of them is kept: Przed ostatnim przywróceniem).
         return true;
     case Id::amazon_helper: return amazon_state_.helper;
     case Id::xbox_helper: return xbox_state_.helper;

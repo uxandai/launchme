@@ -5,6 +5,7 @@
 // <data>/tools/ludusavi, PATH, Flatpak) or downloads the newest release for this system. Portable.
 #include <cstdint>
 #include <filesystem>
+#include <map>
 #include <optional>
 #include <string>
 #include <string_view>
@@ -33,9 +34,16 @@ struct Query {
 };
 std::vector<std::wstring> findArguments(const Query& query); // find --api ...
 std::optional<std::wstring> parseFind(std::string_view json); // The best title; nullopt: not in the data set.
+// Zapisy → Nazwa w Ludusavi: every title like `text` (find --api --multiple --fuzzy), best first.
+std::vector<std::wstring> searchArguments(const std::wstring& text);
+std::vector<std::wstring> parseFindAll(std::string_view json, size_t limit = 15);
 
-// backup / restore of one game: --api --force [--wine-prefix <prefix>] <title>.
-std::vector<std::wstring> operationArguments(bool restore, const std::wstring& title, const std::filesystem::path& wine_prefix);
+// backup / restore of one game: --api --force [--wine-prefix <prefix>] [--full-limit <keep>] [--backup <id>] <title>.
+// keep: full backups Ludusavi keeps of it (0: its own setting); backup: the one to restore (empty: the newest).
+// folder: another backup folder than Ludusavi's own (--path; Launchme's copy made before a restore, one full
+// backup and no differential ones there).
+std::vector<std::wstring> operationArguments(bool restore, const std::wstring& title, const std::filesystem::path& wine_prefix,
+                                             int keep = 0, const std::wstring& backup = {}, const std::filesystem::path& folder = {});
 struct Outcome {
     bool ok = false;
     uint32_t games = 0;  // Games processed.
@@ -43,4 +51,23 @@ struct Outcome {
     uint32_t files = 0;
 };
 Outcome parseOperation(std::string_view json);
+
+// The backups Ludusavi keeps: `backups --api [title]` (every game's without a title).
+struct Backup {
+    std::wstring name;    // Its ID for restore --backup.
+    std::wstring when;    // ISO 8601, as Ludusavi writes it.
+    uint64_t seconds = 0; // The same as Unix seconds (0: unreadable).
+    std::wstring comment;
+    bool locked = false;
+};
+struct GameBackups {
+    std::filesystem::path folder; // The game's folder of backups.
+    std::vector<Backup> backups;  // Newest first.
+};
+std::vector<std::wstring> backupsArguments(const std::wstring& title = {}, const std::filesystem::path& folder = {});
+std::map<std::wstring, GameBackups> parseBackups(std::string_view json);
+uint64_t parseWhen(std::string_view iso); // "2026-12-18T14:32:05.123Z" / "+01:00" -> Unix seconds.
+// Its backup folder (config.yaml's backup.path): Launchme's portable copy's, else the user's
+// (%APPDATA%\ludusavi, ~/.config/ludusavi); empty when it does not say.
+std::filesystem::path backupFolder(const std::filesystem::path& program);
 }

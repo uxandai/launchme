@@ -7,6 +7,8 @@
 #include "../artwork/image_compact.hpp"
 #include "../library/emulation_intros.hpp"
 #include "../platform/sound_packs.hpp"
+#include "../platform/text_encoding.hpp"
+#include "../store/game_music.hpp"
 
 using namespace settings_ui;
 
@@ -359,7 +361,9 @@ bool Launcher::settingsExtraActivate(const Row& row) {
     }
     if (row.id == Id::screenshots_open) { openScreenshots(); return true; }
     if (row.id == Id::game_music_ytdlp) {
-        if (!ytdlp_busy_) installGameMusicYtDlp(false);
+        const bool current = !gameMusicYtDlpProgram().empty() && ytdlp_check_done_ && !game_music::ytDlpOutdated(ytdlp_version_, ytdlp_latest_);
+        if (current) showNotification(NotificationKind::download, L"yt-dlp", tr(L"Masz najnowszą wersję: ") + text_encoding::wideLenient(ytdlp_version_));
+        else if (!ytdlp_busy_) installGameMusicYtDlp(false);
         audio_.context();
         return true;
     }

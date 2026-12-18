@@ -53,6 +53,13 @@ std::filesystem::path findYtDlp(const std::filesystem::path& config_root);
 std::optional<YtDlpRelease> parseYtDlpRelease(std::string_view json);
 // Downloads the latest yt-dlp standalone release into <config>/tools/yt-dlp. Returns empty on success.
 std::wstring installYtDlp(const std::filesystem::path& config_root, const HttpGet& get = {}, const DownloadFile& download = {});
+// The installed yt-dlp's version ("2025.12.08"): what installYtDlp wrote next to it, else `yt-dlp --version`
+// (worker threads only); empty when unknown.
+std::string installedYtDlpVersion(const std::filesystem::path& config_root, const std::filesystem::path& program);
+// The latest release's tag on GitHub, empty when it cannot be read.
+std::string latestYtDlpVersion(const HttpGet& get = {});
+// A newer release than the installed one (both yt-dlp's dated versions, compared as text; unknown: true).
+bool ytDlpOutdated(std::string_view installed, std::string_view latest);
 
 // Strips trademark marks, ROM region tags and edition suffixes so searches hit the base soundtrack.
 std::wstring cleanTitle(std::wstring_view raw_title);

@@ -133,9 +133,38 @@ std::optional<std::wstring> parseFind(std::string_view json) {
     return best ? std::optional<std::wstring>(text_encoding::wideLenient(*best)) : std::nullopt;
 }
 
-std::vector<std::wstring> operationArguments(bool restore, const std::wstring& title, const std::filesystem::path& wine_prefix) {
+std::vector<std::wstring> searchArguments(const std::wstring& text) {
+    return {L"find", L"--api", L"--multiple", L"--fuzzy", L"--", text};
+}
+
+std::vector<std::wstring> parseFindAll(std::string_view json, size_t limit) {
+    const auto root = json::parse(json, 8 * 1024 * 1024);
+    const auto* games = root ? root->get("games") : nullptr;
+    if (!games || games->type != json::Value::Type::object) return {};
+    std::vector<std::pair<double, std::string>> found;
+    for (const auto& [title, entry] : games->properties) {
+        const auto* score = entry.get("score");
+        found.emplace_back(score && score->type == json::Value::Type::number ? score->numeric : 1.0, title);
+    }
+    std::sort(found.begin(), found.end(), [](const auto& a, const auto& b) { return a.first != b.first ? a.first > b.first : a.second < b.second; });
+    std::vector<std::wstring> titles;
+    for (const auto& [score, title] : found) {
+        if (titles.size() >= limit) break;
+        titles.push_back(text_encoding::wideLenient(title));
+    }
+    return titles;
+}
+
+std::vector<std::wstring> operationArguments(bool restore, const std::wstring& title, const std::filesystem::path& wine_prefix,
+                                             int keep, const std::wstring& backup, const std::filesystem::path& folder) {
     std::vector<std::wstring> arguments{restore ? L"restore" : L"backup", L"--api", L"--force"};
+    if (!folder.empty()) {
+        arguments.insert(arguments.end(), {L"--path", folder.wstring()});
+        if (!restore) { arguments.insert(arguments.end(), {L"--full-limit", L"1", L"--differential-limit", L"0"}); keep = 0; }
+    }
     if (!restore && !wine_prefix.empty()) arguments.insert(arguments.end(), {L"--wine-prefix", wine_prefix.wstring()});
+    if (!restore && keep > 0) arguments.insert(arguments.end(), {L"--full-limit", std::to_wstring(std::min(keep, 255))});
+    if (restore && !backup.empty()) arguments.insert(arguments.end(), {L"--backup", backup});
     arguments.insert(arguments.end(), {L"--", title}); // A title is never read as an option.
     return arguments;
 }
@@ -157,5 +186,91 @@ Outcome parseOperation(std::string_view json) {
             if (const auto* files = game.get("files"); files && files->type == json::Value::Type::object) result.files += static_cast<uint32_t>(files->properties.size());
     result.ok = !root->get("errors");
     return result;
+}
+
+std::vector<std::wstring> backupsArguments(const std::wstring& title, const std::filesystem::path& folder) {
+    std::vector<std::wstring> arguments{L"backups", L"--api"};
+    if (!folder.empty()) arguments.insert(arguments.end(), {L"--path", folder.wstring()});
+    if (!title.empty()) arguments.insert(arguments.end(), {L"--", title});
+    return arguments;
+}
+
+uint64_t parseWhen(std::string_view iso) {
+    // YYYY-MM-DDTHH:MM:SS[.fraction](Z|±HH:MM)
+    if (iso.size() < 19 || iso[4] != '-' || iso[7] != '-' || (iso[10] != 'T' && iso[10] != ' ') || iso[13] != ':' || iso[16] != ':') return 0;
+    const auto number = [&](size_t at, size_t length) {
+        int value = 0;
+        for (size_t i = at; i < at + length; ++i) { if (iso[i] < '0' || iso[i] > '9') return -1; value = value * 10 + (iso[i] - '0'); }
+        return value;
+    };
+    const int year = number(0, 4), month = number(5, 2), day = number(8, 2), hour = number(11, 2), minute = number(14, 2), second = number(17, 2);
+    if (year < 1970 || month < 1 || month > 12 || day < 1 || day > 31 || hour < 0 || minute < 0 || second < 0) return 0;
+    // Days from the civil date (Howard Hinnant's algorithm).
+    const int y = year - (month <= 2);
+    const int era = y / 400, yoe = y - era * 400;
+    const int doy = (153 * (month + (month > 2 ? -3 : 9)) + 2) / 5 + day - 1;
+    const int doe = yoe * 365 + yoe / 4 - yoe / 100 + doy;
+    const int64_t days = static_cast<int64_t>(era) * 146097 + doe - 719468;
+    int64_t seconds = days * 86400 + hour * 3600 + minute * 60 + second;
+    size_t at = 19;
+    if (at < iso.size() && iso[at] == '.') { ++at; while (at < iso.size() && iso[at] >= '0' && iso[at] <= '9') ++at; }
+    if (at + 6 <= iso.size() && (iso[at] == '+' || iso[at] == '-') && iso[at + 3] == ':') {
+        const int offset_hours = number(at + 1, 2), offset_minutes = number(at + 4, 2);
+        if (offset_hours >= 0 && offset_minutes >= 0) {
+            const int64_t offset = offset_hours * 3600 + offset_minutes * 60;
+            seconds += iso[at] == '+' ? -offset : offset;
+        }
+    }
+    return seconds > 0 ? static_cast<uint64_t>(seconds) : 0;
+}
+
+std::map<std::wstring, GameBackups> parseBackups(std::string_view json) {
+    std::map<std::wstring, GameBackups> result;
+    const auto root = json::parse(json, 32 * 1024 * 1024);
+    const auto* games = root ? root->get("games") : nullptr;
+    if (!games || games->type != json::Value::Type::object) return result;
+    for (const auto& [title, game] : games->properties) {
+        GameBackups entry;
+        if (const auto* folder = game.get("backupPath")) entry.folder = std::filesystem::path(text_encoding::wideLenient(folder->stringOr()));
+        if (const auto* backups = game.get("backups"); backups && backups->type == json::Value::Type::array)
+            for (const auto& item : backups->elements) {
+                Backup backup;
+                if (const auto* name = item.get("name")) backup.name = text_encoding::wideLenient(name->stringOr());
+                if (const auto* when = item.get("when")) { const auto text = when->stringOr(); backup.when = text_encoding::wideLenient(text); backup.seconds = parseWhen(text); }
+                if (const auto* comment = item.get("comment"); comment && comment->type == json::Value::Type::string) backup.comment = text_encoding::wideLenient(comment->stringOr());
+                if (const auto* locked = item.get("locked"); locked && locked->type == json::Value::Type::boolean) backup.locked = locked->flag;
+                if (!backup.name.empty()) entry.backups.push_back(std::move(backup));
+            }
+        std::sort(entry.backups.begin(), entry.backups.end(), [](const Backup& a, const Backup& b) { return a.seconds > b.seconds; });
+        if (!entry.backups.empty()) result.emplace(text_encoding::wideLenient(title), std::move(entry));
+    }
+    return result;
+}
+
+std::filesystem::path backupFolder(const std::filesystem::path& program) {
+    std::filesystem::path config;
+    if (!program.empty() && isFile(program.parent_path() / L"ludusavi.portable")) config = program.parent_path() / L"config.yaml";
+#ifdef _WIN32
+    else if (const auto app_data = system_info::environment(L"APPDATA", 4095)) config = std::filesystem::path(*app_data) / L"ludusavi" / L"config.yaml";
+#else
+    else config = xdg_paths::configHome() / L"ludusavi" / L"config.yaml";
+#endif
+    const auto text = file_io::readText(config, 4 * 1024 * 1024);
+    // backup:\n  path: "C:/Users/…/ludusavi-backup"
+    const auto section = text.find("\nbackup:");
+    if (section == std::string::npos && !text.starts_with("backup:")) return {};
+    size_t at = section == std::string::npos ? 0 : section + 1;
+    for (at = text.find('\n', at); at != std::string::npos && at + 1 < text.size(); at = text.find('\n', at + 1)) {
+        const auto end = text.find('\n', at + 1);
+        std::string_view line(text.data() + at + 1, (end == std::string::npos ? text.size() : end) - at - 1);
+        if (!line.empty() && line.front() != ' ' && line.front() != '\r') break; // The next top-level key.
+        while (!line.empty() && line.front() == ' ') line.remove_prefix(1);
+        if (!line.starts_with("path:")) continue;
+        line.remove_prefix(5);
+        while (!line.empty() && (line.front() == ' ' || line.front() == '"' || line.front() == '\'')) line.remove_prefix(1);
+        while (!line.empty() && (line.back() == '\r' || line.back() == ' ' || line.back() == '"' || line.back() == '\'')) line.remove_suffix(1);
+        return std::filesystem::path(text_encoding::wideLenient(std::string(line))).lexically_normal();
+    }
+    return {};
 }
 }

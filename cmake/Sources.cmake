@@ -152,6 +152,8 @@ set(LAUNCHME_APP_SOURCES
     src/app/game_links.cpp
     src/app/compat_ratings.cpp
     src/app/save_backups.cpp
+    src/app/save_center.cpp
+    src/app/save_center_rows.cpp
     src/app/desktop_quick.cpp
     src/app/desktop_metadata.cpp
     src/app/getting_started.cpp
@@ -421,6 +423,10 @@ set(LAUNCHME_APP_SOURCES
     src/library/shortcuts.cpp
     src/library/screenshots.cpp
     src/library/ludusavi.cpp
+    src/library/game_serials.cpp
+    src/library/save_snapshots.cpp
+    src/library/emulator_saves.cpp
+    src/library/metadata_databases.cpp
     src/library/emulation_scan.cpp
     src/library/emulation_bios.cpp
     src/library/disc_identity.cpp

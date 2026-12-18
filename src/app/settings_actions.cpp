@@ -14,6 +14,7 @@ using namespace settings_ui;
 
 void Launcher::settingsChoose(const Row& row) {
     if (storageChoose(row)) return;
+    if (saveCenterChoose(row)) return; // Zapisy (save_center.cpp).
     // Interfejs / Biblioteka → Widoki bibliotek, its choices in the view drawer's order.
     if (row.id == Id::default_grid_art || row.id == Id::default_grid_columns) {
         auto& grid = settings_.default_grids[row.key];
@@ -171,6 +172,11 @@ void Launcher::settingsToggle(const Row& row) {
         return;
     }
     // Outside the else-if chain below (MSVC's nesting limit): read after the next game.
+    if (row.id == Id::protondb_enabled) {
+        settings_.protondb = !settings_.protondb;
+        settingsChanged(); audio_.context(); InvalidateRect(hwnd_, nullptr, FALSE);
+        return;
+    }
     if (row.id == Id::save_backups) { settings_.save_backup_after_game = !settings_.save_backup_after_game; settingsChanged(); audio_.context(); return; }
     if (row.id == Id::notifications_dnd) { settings_.notifications_dnd = !settings_.notifications_dnd; notification_center_.dnd = settings_.notifications_dnd; settingsChanged(); audio_.context(); return; }
     if (tileSettingsActivate(row)) return;

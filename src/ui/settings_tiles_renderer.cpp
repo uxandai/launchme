@@ -245,6 +245,11 @@ void Renderer::drawSettingsIcon(int category, float cx, float cy, D2D1_COLOR_F i
         line(cx + 11, cy - 9, cx + 11, cy + 5, ink, 1.7f); line(cx + 11, cy + 5, cx + 5, cy + 5, ink, 1.7f);
         break;
 #endif
+    case Category::saves: // A floppy disk: its shutter and label.
+        rounded(-10, -10, 10, 10, 2.5f);
+        rounded(-5, -10, 5, -4, 1.0f, 1.5f);
+        rounded(-6, 2, 6, 10, 1.0f, 1.5f);
+        break;
     case Category::storage: // A drive/SSD: rounded chassis, slot line and activity LED.
         rounded(-11, -8, 11, 8, 3);
         line(cx - 11, cy + 2, cx + 11, cy + 2, ink, 1.5f);

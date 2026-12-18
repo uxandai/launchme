@@ -26,6 +26,14 @@ constexpr const char* gog_game = R"({"overview":"\n\n<p>\nThe Witcher is a role-
 constexpr const char* xbox_suggest = R"({"Results":[{"Source":"Games","Products":[{"ProductId":"9NKX70BBCDRN","Title":"Forza Horizon 5 Standard Edition"},{"ProductId":"9P1HX37NMJLT","Title":"Forza Horizon 5 Deluxe Edition"}]}]})";
 constexpr const char* xbox_products = R"({"Products":[{"ProductId":"9NKX70BBCDRN","LocalizedProperties":[{"ProductTitle":"Forza Horizon 5 Standard Edition","ShortDescription":"Limitless driving fun.","ProductDescription":"Your Ultimate Horizon Adventure awaits!","DeveloperName":"Playground Games","PublisherName":"Xbox Game Studios"}],"Properties":{"Category":"Racing & flying"},"MarketProperties":[{"OriginalReleaseDate":"2021-11-09T05:00:00.0000000Z"}]}]})";
 constexpr const char* titledb = R"({"id":"0100F2C0115B6000","name":"The Legend of Zelda: Tears of the Kingdom","publisher":"Nintendo","description":"An epic adventure.\n\nSecond paragraph.","releaseDate":"2023-05-12","category":["Adventure","Action"],"developer":null,"intro":"Intro"})";
+constexpr const char* igdb_games = R"([{"id":1074,"name":"Black","first_release_date":1140739200,"summary":"A first-person shooter.","genres":[{"id":5,"name":"Shooter"}],
+ "involved_companies":[{"id":1,"company":{"id":10,"name":"Criterion Games"},"developer":true,"publisher":false},{"id":2,"company":{"id":11,"name":"Electronic Arts"},"developer":false,"publisher":true}],
+ "cover":{"id":7,"image_id":"co1abc"}},{"id":2,"name":"Black & White","storyline":"A god game."}])";
+constexpr const char* tgdb_games = R"({"code":200,"status":"Success","data":{"count":2,"games":[
+ {"id":53,"game_title":"Black","release_date":"2006-02-24","platform":14,"developers":[7],"publishers":[8],"genres":[1],"overview":"Shoot everything."},
+ {"id":54,"game_title":"Black Belt","release_date":"1986-01-01","platform":35,"developers":[],"overview":null}]},
+ "include":{"boxart":{"base_url":{"original":"https://cdn.thegamesdb.net/images/original/","medium":"https://cdn.thegamesdb.net/images/medium/"},
+ "data":{"53":[{"id":1,"type":"boxart","side":"back","filename":"boxart/back/53-1.jpg"},{"id":2,"type":"boxart","side":"front","filename":"boxart/front/53-2.jpg"}]}}}})";
 } // namespace
 
 int main(int argc, char** argv) {
@@ -137,6 +145,49 @@ int main(int argc, char** argv) {
     {
         const ArtworkHttp http = [&](const std::wstring&, const std::wstring&, size_t) { return reply(titledb); };
         if (find(Source::titledb, Query{L"Zelda", "0100F2C0115B6000"}, http).offers.size() != 1 || find(Source::titledb, Query{L"Zelda"}, http).error.empty()) return 53;
+    }
+
+    // IGDB and TheGamesDB: the parsers, the platform filter, the token and a missing key.
+    {
+        Query black{L"Black"};
+        black.platform = L"Xbox";
+        const auto igdb = parseIgdb(igdb_games, black);
+        if (igdb.size() != 2 || igdb[0].title != L"Black" || igdb[0].details.release_date != L"2006-02-24" || igdb[0].details.developer != L"Criterion Games" ||
+            igdb[0].details.publisher != L"Electronic Arts" || igdb[0].details.genres != L"Shooter" || igdb[0].image != L"https://images.igdb.com/igdb/image/upload/t_cover_big/co1abc.jpg" ||
+            igdb[1].details.description != L"A god game.") return 70;
+        const std::map<long long, std::wstring> developers{{7, L"Criterion Games"}}, publishers{{8, L"EA"}}, genres{{1, L"Action"}};
+        const TheGamesDbLists lists{developers, publishers, genres};
+        const auto tgdb = parseTheGamesDb(tgdb_games, black, &lists);
+        if (tgdb.size() != 2 || tgdb[0].id != "53" || tgdb[0].details.description != L"Shoot everything." || tgdb[0].details.release_date != L"2006-02-24" ||
+            tgdb[0].details.developer != L"Criterion Games" || tgdb[0].details.publisher != L"EA" || tgdb[0].details.genres != L"Action" ||
+            tgdb[0].image != L"https://cdn.thegamesdb.net/images/medium/boxart/front/53-2.jpg" || !tgdb[1].image.empty()) return 71;
+        if (find(Source::igdb, black).error.empty() || find(Source::thegamesdb, black).error.empty()) return 72; // No key: said, nothing sent.
+
+        black.igdb_client = L"client";
+        black.igdb_secret = L"secret";
+        std::wstring token_url, games_headers;
+        std::string games_body;
+        const HttpPost post = [&](const std::wstring& url, const std::wstring& headers, const std::string& body, size_t) {
+            if (url.find(L"id.twitch.tv") != std::wstring::npos) { token_url = url; return reply(R"({"access_token":"abc","expires_in":5000000,"token_type":"bearer"})"); }
+            games_headers = headers;
+            games_body = body;
+            return reply(igdb_games);
+        };
+        const auto found = findIgdb(black, post);
+        if (found.offers.size() != 2 || !found.answered || token_url.find(L"client_id=client") == std::wstring::npos || token_url.find(L"grant_type=client_credentials") == std::wstring::npos ||
+            games_headers.find(L"Client-ID: client") == std::wstring::npos || games_headers.find(L"Authorization: Bearer abc") == std::wstring::npos ||
+            games_body.find("search \"Black\";") == std::string::npos || games_body.find("where platforms = (11);") == std::string::npos) return 73;
+
+        black.thegamesdb_key = L"key";
+        std::wstring games_url;
+        const ArtworkHttp get = [&](const std::wstring& url, const std::wstring&, size_t) {
+            if (url.find(L"/Games/ByGameName") != std::wstring::npos) { games_url = url; return reply(tgdb_games); }
+            if (url.find(L"/Developers") != std::wstring::npos) return reply(R"({"data":{"count":1,"developers":{"7":{"id":7,"name":"Criterion Games"}}}})");
+            return reply(R"({"data":{"count":0}})");
+        };
+        const auto tgdb_found = findTheGamesDb(black, get);
+        if (tgdb_found.offers.size() != 2 || !tgdb_found.answered || tgdb_found.offers[0].details.developer != L"Criterion Games" ||
+            games_url.find(L"filter%5Bplatform%5D=14") == std::wstring::npos || games_url.find(L"name=Black") == std::wstring::npos) return 74;
     }
 
     // A failing transport is an error text, never a crash.

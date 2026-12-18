@@ -149,6 +149,8 @@ void Launcher::identifySearch() {
         const auto lookupOf = [&] {
             metadata_sources::Query lookup;
             lookup.title = query; lookup.polish = i18n::language() == i18n::Language::pl;
+            lookup.platform = game.platform;
+            metadata_sources::addKeys(lookup); // This worker runs only outside UI tests (runtime_started_).
             const bool own_title = query == game.name; // The game's own ids only for its own title.
             if (own_title && !game.rom.empty()) {
                 lookup.switch_id = metadata_sources::titleId(game.rom.filename().wstring());

@@ -1061,6 +1061,15 @@ bool romFolder(const std::filesystem::path& folder) {
 
 std::wstring displayTitle(std::wstring_view raw) {
     std::wstring text(raw);
+    // A dump's own extension before the file's ("Black.xiso.iso", "Metroid Prime.nkit.iso" give the stem "Black.xiso").
+    for (bool again = true; again;) {
+        again = false;
+        for (const std::wstring_view inner : {L".xiso", L".nkit", L".dec", L".trim", L".trimmed", L".iso", L".cso", L".zso", L".chd", L".rvz"}) {
+            if (text.size() <= inner.size()) continue;
+            const auto tail = lower(std::wstring_view(text).substr(text.size() - inner.size()));
+            if (tail == inner) { text.resize(text.size() - inner.size()); again = true; break; }
+        }
+    }
     // WHDLoad style ("CannonFodder_v1.2_CD32"): the name before its version, its words apart.
     if (text.find(L' ') == std::wstring::npos && text.find(L'_') != std::wstring::npos) {
         for (size_t at = text.find(L'_'); at != std::wstring::npos; at = text.find(L'_', at + 1))

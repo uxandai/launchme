@@ -1124,6 +1124,9 @@ void Launcher::desktopView(desktop_ui::View& view) {
     }
     // The rating link left the column (Szczegóły show it); Zapisy: Steam Cloud, beside Aurelia's state.
     pane.steam_cloud = steamCloudLabel(game);
+#ifndef LAUNCHME_UI_TEST
+    if (!saves_.loaded && !saves_.loading) saveCenterLoad(false); // The pane's "Ostatnia kopia" (Zapisy's lists, read once).
+#endif
     pane.ludusavi = ludusaviPaneLabel(game);
     pane.description_folded = settings_.desktop_pane_description_folded;
     pane.info_folded = settings_.desktop_pane_info_folded;

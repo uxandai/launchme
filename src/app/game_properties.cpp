@@ -291,23 +291,33 @@ void Launcher::propsRefreshExtras() {
     ui.extra_rows.clear();
     if (!ui.open || !ui.flags) return;
     const auto& game = launch_choices_.game;
-    const bool ludusavi_ready = !ludusaviProgram().empty();
+    // Emulated games: Launchme copies the emulator's save files itself; PC games: Ludusavi.
+    const bool emulated = game.kind == GameKind::nonsteam && !game.platform.empty() && game.platform != L"PC" && !game.rom.empty();
+    const bool ready = emulated || !ludusaviProgram().empty();
     ui.extra_rows.push_back({
         ExtraRow::Kind::save_backup,
-        tr(L"Kopia zapisów (Ludusavi)"),
-        ludusavi_ready ? tr(L"Tworzy lokalną kopię stanów gry przez Ludusavi.") : tr(L"Ludusavi nie jest jeszcze zainstalowane."),
-        ludusavi_ready ? tr(L"Utwórz kopię") : tr(L"Pobierz Ludusavi"),
+        emulated ? tr(L"Kopia zapisów") : tr(L"Kopia zapisów (Ludusavi)"),
+        emulated ? tr(L"Kopiuje pliki zapisów z emulatora do kopii Launchme.") :
+        ready ? tr(L"Tworzy lokalną kopię stanów gry przez Ludusavi.") : tr(L"Ludusavi nie jest jeszcze zainstalowane."),
+        ready ? tr(L"Utwórz kopię") : tr(L"Pobierz Ludusavi"),
         false, false, true
     });
-    if (ludusavi_ready) {
+    if (ready) {
         ui.extra_rows.push_back({
             ExtraRow::Kind::save_restore,
-            tr(L"Przywróć zapisy (Ludusavi)"),
+            emulated ? tr(L"Przywróć zapisy") : tr(L"Przywróć zapisy (Ludusavi)"),
             tr(L"Przywraca ostatnią lokalną kopię stanów gry."),
             tr(L"Przywróć…"),
             false, false, sessionState(game) == SessionState::none
         });
     }
+    ui.extra_rows.push_back({
+        ExtraRow::Kind::save_center,
+        tr(L"Wszystkie kopie zapisów"),
+        tr(L"Lista kopii tej gry, przywracanie wybranej, pliki zapisów i chmura (Ustawienia → Zapisy)."),
+        tr(L"Otwórz"),
+        false, false, true
+    });
     if (aureliaCloudFor(game)) {
         ui.extra_rows.push_back({
             ExtraRow::Kind::aurelia_cloud,
@@ -357,8 +367,12 @@ void Launcher::propsExtraAccept(int row) {
     const auto game = launch_choices_.game;
     ui.error.clear();
     switch (item.kind) {
+    case ExtraRow::Kind::save_center:
+        closeCustomEditor();
+        openSaveCenter(&game);
+        return;
     case ExtraRow::Kind::save_backup:
-        if (ludusaviProgram().empty()) {
+        if (ludusaviProgram().empty() && !(game.kind == GameKind::nonsteam && !game.platform.empty() && game.platform != L"PC" && !game.rom.empty())) {
             openLudusavi();
             ui.note = tr(L"Pobieranie Ludusavi…");
         } else {

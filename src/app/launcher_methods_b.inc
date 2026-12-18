@@ -420,18 +420,50 @@ private:
     // A game added without the editor (from an installer): saved and in the library; its id, or
     // empty when the list cannot be saved.
     std::string addCustomGame(custom_games::Entry entry);
-    // Kopie zapisów (src/app/save_backups.cpp): Ludusavi backs up or restores a game's saves; quiet: no
-    // notice unless it worked (after a game).
+    // Kopie zapisów (src/app/save_backups.cpp): a game's saves backed up or restored, PC games through
+    // Ludusavi, emulated ones by Launchme; quiet: no notice unless it worked (after a game); backup: the
+    // one to restore (Ludusavi's ID or Launchme's folder name; empty: the newest).
     std::filesystem::path ludusaviProgram() const;
     void installLudusavi();
     void openLudusavi();
-    void gameSaves(const Game& game, bool restore, bool quiet);
+    void gameSaves(const Game& game, bool restore, bool quiet, const std::wstring& backup = {});
+    void emulatorGameSaves(const Game& game, bool restore, bool quiet, const std::wstring& backup);
     void askRestoreSaves(const Game& game); // A question first: restoring overwrites the current saves.
-    std::map<std::string, std::wstring> ludusavi_titles_; // Game key → Ludusavi's title, once found.
+    void loadLudusaviTitles();
+    void saveLudusaviTitles() const;
+    std::map<std::string, std::wstring> ludusavi_titles_; // Game key → Ludusavi's title, once found (ludusavi-titles.tsv).
+    bool ludusavi_titles_loaded_ = false;
     bool ludusavi_busy_ = false;                          // Its download.
-    std::map<std::string, std::wstring> save_backup_states_; // Game key → the pane's Ludusavi line: running, or this session's last backup.
+    std::map<std::string, std::wstring> save_backup_states_; // Game key → the pane's line: running, or this session's last backup.
     std::wstring ludusaviPaneLabel(const Game& game) const;
     Game restore_game_;
+    // Zapisy (src/app/save_center.cpp, save_center_rows.cpp): Settings' category of every backup.
+    struct SaveStatus {
+        int ludusavi = 0, own = 0;   // Backups in Ludusavi, in Launchme.
+        uint64_t last = 0;           // The newest one's Unix seconds.
+        bool steam_cloud = false, aurelia = false;
+        std::wstring ludusavi_title;
+    };
+    launcher_state::SaveCenterState saves_;
+    bool savesPage() const;
+    void saveCenterLoad(bool force);
+    std::vector<settings_ui::Row> saveCenterRows();
+    bool saveCenterActivate(const settings_ui::Row& row);
+    bool saveCenterChoose(const settings_ui::Row& row);
+    const Game* saveGame(const std::string& key) const;
+    std::optional<emulator_saves::GameQuery> saveQuery(const Game& game) const;
+    std::wstring saveLudusaviTitle(const Game& game) const;
+    SaveStatus saveStatus(const Game& game) const;
+    std::wstring saveStatusText(const SaveStatus& status) const;
+    std::vector<const Game*> saveListGames() const;
+    void saveGameLocate(const Game& game);
+    void saveTitleSearch(const std::string& key, const std::wstring& text); // Nazwa w Ludusavi: its titles like `text`.
+    void emulatorSaves(const std::wstring& id, bool restore, const std::wstring& backup);
+    void saveOpenFolder(const std::filesystem::path& path);
+    static std::string saveEntryKey(char kind, const std::string& owner, const std::wstring& name);
+public:
+    void openSaveCenter(const Game* game); // Zapisy, on the game's page when one is given.
+private:
     // Skróty (src/app/game_links.cpp): the game's shortcut on the desktop, in the Start menu (Linux:
     // the applications menu) and in Steam. Each starts the game through Launchme, with its launch
     // options.

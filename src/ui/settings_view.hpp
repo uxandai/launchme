@@ -17,10 +17,10 @@ namespace settings_ui {
 // collections page; Emulacja the ROM folders, emulators and systems (Page::emulation opens it);
 // Media i dane the background videos, emulation data and API keys.
 #ifdef _WIN32
-enum class Category { appearance, library, emulation, media, audio, controllers, plugins, companion, storage, system };
+enum class Category { appearance, library, emulation, saves, media, audio, controllers, plugins, companion, storage, system };
 #else
 // Linux: Zgodność (compat) after Emulacja: Proton and Wine, their prefixes and Windows games' options.
-enum class Category { appearance, library, emulation, compat, media, audio, controllers, plugins, companion, storage, system };
+enum class Category { appearance, library, emulation, saves, compat, media, audio, controllers, plugins, companion, storage, system };
 #endif
 enum class Id { font, home_layout, ui_accent, accent, uninstalled, emulation, music, music_theme, ui_sound, toast_sound, boot_sound, opacity, fade, pc_platform, gog_callback, gog_refresh, gog_logout, quick_resume, guide_menu, guide_overlay, overlay_key, overlay_pad, game_fps, game_fps_low, language, custom_add, custom_game,
                 screensaver, screensaver_style, screensaver_minutes, screensaver_start, steam_key, sgdb_key, epic_callback, epic_refresh, epic_logout, tile_shape, rawg_key, show_categories, xmb_posters, xmb_size,
@@ -121,8 +121,15 @@ enum class Id { font, home_layout, ui_accent, accent, uninstalled, emulation, mu
                    launch_protondb,
                    // Zgodność → Sklepy i launchery: the page, and one launcher to install (Row::key: its id).
                    compat_stores_open, compat_store_install,
-                   // Biblioteka → Kopie zapisów: Ludusavi after each game, and Ludusavi itself.
-                   save_backups, ludusavi,
+                   // Zapisy (src/app/save_center*.cpp): backups after each game, and Ludusavi itself; before each
+                   // game, how many are kept, Ludusavi's folder, the cloud of Aurelia, the list's filter, a game
+                   // (Row::key its game key), a backup now (Row::key the game key, or "emu:" and the emulator),
+                   // a backup to restore (Row::key: see save_center.cpp), a folder to open (Row::key its path),
+                   // an emulator (Row::key its ID), the lists read again; Biblioteka's door to it.
+                   save_backups, ludusavi, save_before_game, save_keep, save_ludusavi_folder, save_aurelia, save_filter,
+                   save_game_entry, save_backup_now, save_restore_entry, save_open_folder, save_emulator_entry, save_refresh,
+                   save_info, save_open_center, save_search, save_sort, save_show_all,
+                   save_limit, save_ludusavi_title, save_title_query, save_title_pick, save_title_auto,
                    // Biblioteka → Skróty gier: every installed game into the Start/applications menu or Steam.
                    shortcuts_all_menu, shortcuts_all_steam,
                    // A game's (or the default) options: their search and its clearing; WINEDLLOVERRIDES
@@ -135,7 +142,7 @@ enum class Id { font, home_layout, ui_accent, accent, uninstalled, emulation, mu
                    // Dostosuj wygląd: inverted alias of uninstalled ("Tylko zainstalowane") and bottom quick-bar items.
                    installed_only, quick_bar_store, quick_bar_downloads, quick_bar_controllers, quick_bar_audio, quick_bar_widgets,
                    // Media i dane → Źródła grafik: one source on or off (Row::key its slug); TheGamesDB's key.
-                   artwork_source, thegamesdb_key, deepl_key,
+                   artwork_source, thegamesdb_key, igdb_client, igdb_secret, deepl_key,
                    // Interfejs → Tapeta: the picker, back to none, and where it shows.
                    wallpaper_pick, wallpaper_clear, wallpaper_snitch, wallpaper_menus, wallpaper_artwork, wallpaper_tiles,
                    // Interfejs → Tryb TV: the special tiles in the first row; the "+" tile (Dodaj grę).
@@ -195,7 +202,7 @@ enum class Id { font, home_layout, ui_accent, accent, uninstalled, emulation, mu
                    // System → Streaming: Sunshine / Apollo integration (src/net/sunshine.hpp).
                    sunshine_enabled, sunshine_url, sunshine_user, sunshine_password,
                    // Media i dane → PCGamingWiki: technical facts lookup and badges toggle.
-                   pcgw_enabled, pcgw_badges,
+                   pcgw_enabled, pcgw_badges, protondb_enabled,
                    // Biblioteka → Platformy: itch.io (src/store/itch.hpp).
                    itch_key, itch_refresh, itch_logout,
                    // Kontrolery → the in-game overlay's look, and its door into Dostosuj wygląd → Nakładka.
@@ -236,7 +243,7 @@ enum class Page {
     // Biblioteka → Ekran główny i kolekcje: every home row (key: its id on Page::home_row) with where it shows.
     home_rows, home_row, tile_visibility, tile_places, tile_members,
     // Biblioteka's other pages: what the libraries list, their default views, starting games, saves, shortcuts.
-    library_visibility, library_views, default_grid, launching, save_games, outside_shortcuts,
+    library_visibility, library_views, default_grid, launching, outside_shortcuts,
     drm_roots, // DRM-free → Katalogi: adding a folder and every folder with its removal.
     settings_search, // Search in every category's settings: the field and the settings found (src/app/settings_search.cpp).
     appearance_all, // Interfejs → Wszystkie opcje wyglądu: the classic list of every appearance setting (the studio has them as pictures).
@@ -245,7 +252,10 @@ enum class Page {
     // Pamięć masowa: overview and drill-down library sorted by size or last played.
     storage, storage_games,
     // Media i dane → Zrzuty ekranu: save folder, format, shortcuts and TV visibility.
-    screenshots
+    screenshots,
+    // Zapisy: every game with its backups' state; one game (key: its game key); the emulators; one
+    // emulator (key: its ID).
+    saves_list, save_game, save_emulators, save_emulator, save_ludusavi_title
 };
 // A row drawn as tiles, with State::tile picking one of them.
 inline bool tiled(Control control) { return control == Control::sources || control == Control::pads; }
@@ -292,6 +302,7 @@ inline constexpr auto categories = std::to_array<CategoryInfo>({
     {trKey(L"Interfejs"), trKey(L"Układ ekranu, wygląd, kolory i wygaszacz.")},
     {trKey(L"Biblioteka"), trKey(L"Platformy, kolekcje, zapisy gier i skróty.")},
     {trKey(L"Emulacja"), trKey(L"Folder ROM-ów, emulatory i systemy.")},
+    {trKey(L"Zapisy"), trKey(L"Kopie zapisów gier i emulatorów, Ludusavi i chmura.")},
 #ifndef _WIN32
     {trKey(L"Zgodność"), trKey(L"Proton, Wine, prefiksy i domyślne opcje gier Windows.")},
 #endif

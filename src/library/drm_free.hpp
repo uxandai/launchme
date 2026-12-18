@@ -163,7 +163,7 @@ struct Lookup {
 Lookup describeExecutable(const std::filesystem::path& executable);
 
 struct Identity {
-    enum class Source { none, steam, gog, rawg, nintendo } source = Source::none; // nintendo: its eShop, saved details only.
+    enum class Source { none, steam, gog, rawg, nintendo, igdb, thegamesdb } source = Source::none; // nintendo, igdb, thegamesdb: saved details only.
     std::wstring name;
     uint32_t steam_app_id = 0, rawg_id = 0;
     uint64_t gog_id = 0;

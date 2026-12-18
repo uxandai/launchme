@@ -7,6 +7,7 @@
 #include "../platform/sound_cues.hpp"
 #include "../platform/sound_packs.hpp"
 #include "../platform/text_encoding.hpp"
+#include "../store/game_music.hpp"
 #include "../library/description_translation.hpp"
 #include "../library/screenscraper_config.hpp"
 #include "../library/search.hpp"
@@ -71,7 +72,6 @@ std::wstring Launcher::settingsPageTitle(const settings_ui::PageFrame* frame) co
     case Page::library_views: return tr(L"Widoki bibliotek");
     case Page::default_grid: return tr(L"Opcje siatki");
     case Page::launching: return tr(L"Uruchamianie i mody");
-    case Page::save_games: return tr(L"Zapisy gier");
     case Page::outside_shortcuts: return tr(L"Skróty poza Launchme");
     case Page::layout_options: return tr(L"Opcje układu: ") + std::wstring(tr(home_layouts[std::min(static_cast<size_t>(settings_.home_layout), home_layouts.size() - 1)]));
     case Page::cover_focus: return tr(L"Zaznaczona okładka");
@@ -87,6 +87,19 @@ std::wstring Launcher::settingsPageTitle(const settings_ui::PageFrame* frame) co
     case Page::transfer: return tr(L"Kopia i przenoszenie");
     case Page::transfer_import: return tr(L"Wczytaj kopię");
     case Page::playnite: return tr(L"Import z Playnite");
+    case Page::saves_list: return tr(L"Gry i ich kopie");
+    case Page::save_game: {
+        if (const auto* game = saveGame(frame->key)) return game->name;
+        const auto title = saves_.titles.find(frame->key);
+        return title != saves_.titles.end() ? title->second : std::wstring(tr(L"Zapisy"));
+    }
+    case Page::save_emulators: return tr(L"Emulatory");
+    case Page::save_ludusavi_title: return tr(L"Nazwa w Ludusavi");
+    case Page::save_emulator: {
+        const auto id = text_encoding::wideLenient(frame->key);
+        for (const auto& emulator : saves_.found) if (emulator.id == id) return emulator.name;
+        return id;
+    }
     case Page::storage: return tr(L"Pamięć masowa");
     case Page::storage_games:
         return frame->key.empty() ? std::wstring(tr(L"Wszystkie zainstalowane gry"))
@@ -285,18 +298,6 @@ void Launcher::buildSettingsRows() {
             settings_state_.at(Page::tile_members)) { tileSettingsRows(add); break; }
         if (settings_state_.at(Page::home_rows)) { homeRowsSettingsRows(add); break; } // Ekran główny i kolekcje (home_rows.cpp).
         if (settings_state_.at(Page::home_row)) { homeRowSettingsRows(settings_state_.top()->key, add); break; } // One row's page.
-        if (settings_state_.at(Page::save_games)) {
-            const auto program = ludusaviProgram();
-            add({Id::save_backups, Control::toggle, tr(L"Kopia zapisów po każdej grze"),
-                 tr(L"Automatyczna kopia w Ludusavi po zamknięciu gry."), {}, settings_.save_backup_after_game});
-            Row row{Id::ludusavi, Control::action, L"Ludusavi",
-                program.empty() ? std::wstring(tr(L"Program do kopii zapisów (baza PCGamingWiki), pobierany z GitHuba."))
-                                : tr(L"Zainstalowany: ") + program.wstring() + L"\n" + tr(L"Folder kopii i chmurę ustawisz w jego oknie."),
-                ludusavi_busy_ ? tr(L"Pobieranie…") : program.empty() ? tr(L"Pobierz") : tr(L"Otwórz")};
-            row.locked = ludusavi_busy_;
-            add(std::move(row));
-            break;
-        }
         if (settings_state_.at(Page::outside_shortcuts)) {
             if (shortcutsEverywhere(false))
                 add({Id::shortcuts_all_menu, Control::action, shortcutPlaceName(ShortcutPlace::menu),
@@ -366,8 +367,8 @@ void Launcher::buildSettingsRows() {
         pageRow(Page::library_views, tr(L"Widoki bibliotek"), tr(L"Domyślny widok platform PC, emulatorów, kolekcji i wydawców."),
                 library_view::label(library_view::viewFromPersisted(std::clamp(settings_.default_view_collection, 0, library_view::persisted_view_count - 1))));
         section(tr(L"Zapisy i skróty"));
-        pageRow(Page::save_games, tr(L"Zapisy gier"), tr(L"Automatyczne kopie zapisów po zamknięciu gry (Ludusavi)."),
-                settings_.save_backup_after_game ? tr(L"Włączone") : tr(L"Wyłączone"));
+        add({Id::save_open_center, Control::action, tr(L"Zapisy gier"), tr(L"Kopie zapisów gier i emulatorów, Ludusavi i chmura: osobna kategoria Zapisy."),
+             settings_.save_backup_after_game ? tr(L"Kopie włączone") : tr(L"Otwórz")});
         if (shortcutsEverywhere(false) || shortcutsEverywhere(true))
             pageRow(Page::outside_shortcuts, tr(L"Skróty poza Launchme"), tr(L"Skróty gier w Menu Start i bibliotece Steam."), {});
         break;
@@ -484,8 +485,14 @@ void Launcher::buildSettingsRows() {
                 tr(L"Oceny przy starcie i identyfikacja metadanych gier spoza Steam."),
                 storedUserSecret(L"rawg_api_key.txt") ? tr(L"Klucz zapisany") : tr(L"Wpisz klucz")});
             add({Id::thegamesdb_key, Control::secret, tr(L"Klucz TheGamesDB"),
-                tr(L"Pudełka, tła, logo i zrzuty z TheGamesDB w „Zmień grafikę” (darmowy klucz z forum TheGamesDB)."),
+                tr(L"Opisy gier z konsol (identyfikacja w tle i „Zidentyfikuj grę”) oraz pudełka, tła, logo i zrzuty w „Zmień grafikę” (darmowy klucz z forum TheGamesDB)."),
                 storedUserSecret(L"thegamesdb_api_key.txt") ? tr(L"Klucz zapisany") : tr(L"Wpisz klucz")});
+            add({Id::igdb_client, Control::secret, tr(L"IGDB: Client ID (Twitch)"),
+                tr(L"Opisy, daty premier, producenci i okładki gier ze wszystkich konsol. Darmowa aplikacja w dev.twitch.tv/console → Client ID."),
+                storedUserSecret(L"igdb_client_id.txt") ? tr(L"Klucz zapisany") : tr(L"Wpisz klucz")});
+            add({Id::igdb_secret, Control::secret, tr(L"IGDB: Client Secret (Twitch)"),
+                tr(L"Sekret tej samej aplikacji Twitch (Nowy sekret w jej ustawieniach)."),
+                storedUserSecret(L"igdb_client_secret.txt") ? tr(L"Klucz zapisany") : tr(L"Wpisz klucz")});
             add({Id::deepl_key, Control::secret, tr(L"Klucz DeepL"),
                 tr(L"Tłumaczenie opisów gier (darmowy klucz DeepL API Free: 500 tys. znaków miesięcznie)."),
                 storedUserSecret(L"deepl_api_key.txt") ? tr(L"Klucz zapisany") : tr(L"Wpisz klucz")});
@@ -581,10 +588,17 @@ void Launcher::buildSettingsRows() {
                 add(std::move(music_space));
             }
             const auto ytdlp = gameMusicYtDlpProgram();
+            if (!ytdlp.empty()) checkYtDlpVersion();
+            // Aktualizuj only when GitHub has a newer release (or it could not be told).
+            const bool outdated = game_music::ytDlpOutdated(ytdlp_version_, ytdlp_latest_);
+            std::wstring installed = tr(L"Zainstalowany: ") + ytdlp.wstring();
+            if (!ytdlp_version_.empty()) installed += L" · " + text_encoding::wideLenient(ytdlp_version_);
+            if (ytdlp_check_done_ && outdated && !ytdlp_latest_.empty()) installed += L" · " + std::wstring(tr(L"nowa: ")) + text_encoding::wideLenient(ytdlp_latest_);
             Row ytdlp_row{Id::game_music_ytdlp, Control::action, L"yt-dlp (YouTube)",
                 ytdlp.empty() ? std::wstring(tr(L"Pełne utwory z YouTube (pobierane z GitHuba). Bez niego działa fallback iTunes (30 s)."))
-                              : tr(L"Zainstalowany: ") + ytdlp.wstring(),
-                ytdlp_busy_ ? tr(L"Pobieranie…") : ytdlp.empty() ? tr(L"Pobierz") : tr(L"Aktualizuj")};
+                              : std::move(installed),
+                ytdlp_busy_ ? tr(L"Pobieranie…") : ytdlp.empty() ? tr(L"Pobierz") :
+                !ytdlp_check_done_ ? tr(L"Sprawdzanie…") : outdated ? tr(L"Aktualizuj") : tr(L"Aktualny")};
             ytdlp_row.locked = ytdlp_busy_;
             add(std::move(ytdlp_row));
         }
@@ -602,6 +616,12 @@ void Launcher::buildSettingsRows() {
         add({Id::pcgw_badges, Control::toggle, tr(L"Plakietki PCGamingWiki i Anti-Cheat"),
             tr(L"Pokazuje chipy techniczne i status Anti-Cheat w sekcji Informacje na stronie gry."),
             {}, settings_.pcgw_badges});
+#ifndef _WIN32
+        section(L"ProtonDB");
+        add({Id::protondb_enabled, Control::toggle, tr(L"Oceny ProtonDB i Steam Deck"),
+            tr(L"Jak gra działa przez Protona (ProtonDB) i na Steam Decku: plakietki w Szczegółach i w panelu gry. Pobierane w tle, cache na 3 dni."),
+            {}, settings_.protondb});
+#endif
         // Names and artwork of emulated games: Biblioteka → Emulacja (emulation_settings.cpp).
         break;
     }
@@ -972,6 +992,9 @@ void Launcher::buildSettingsRows() {
     case settings_ui::Category::companion:
         companionAssetsCheck(); // What "Zaktualizuj" can offer: companion-assets.json, once a run.
         for (auto& row : companionSettingsRows()) add(std::move(row)); // Her rows bring their own sections.
+        break;
+    case settings_ui::Category::saves:
+        for (auto& row : saveCenterRows()) add(std::move(row)); // They bring their own sections.
         break;
     case settings_ui::Category::storage:
         storageMeasure(false); // Manifest sizes + cached non-manifest folders.

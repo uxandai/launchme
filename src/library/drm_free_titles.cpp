@@ -407,7 +407,8 @@ std::filesystem::path storeFile(const Game& game, const std::filesystem::path& m
     return metadata / (text_encoding::wide(gameCacheKey(game)) + L".store.json");
 }
 const char* sourceName(Identity::Source source) {
-    return source == Identity::Source::steam ? "steam" : source == Identity::Source::gog ? "gog" : source == Identity::Source::nintendo ? "nintendo" : "";
+    return source == Identity::Source::steam ? "steam" : source == Identity::Source::gog ? "gog" : source == Identity::Source::nintendo ? "nintendo"
+         : source == Identity::Source::igdb ? "igdb" : source == Identity::Source::thegamesdb ? "thegamesdb" : "";
 }
 } // namespace
 
@@ -427,7 +428,8 @@ std::optional<StoreDetails> loadStoreDetails(const Game& game, const std::filesy
     StoreDetails result;
     const auto source = value("source");
     result.source = source == L"steam" ? Identity::Source::steam : source == L"gog" ? Identity::Source::gog
-                  : source == L"nintendo" ? Identity::Source::nintendo : Identity::Source::none;
+                  : source == L"nintendo" ? Identity::Source::nintendo : source == L"igdb" ? Identity::Source::igdb
+                  : source == L"thegamesdb" ? Identity::Source::thegamesdb : Identity::Source::none;
     result.id = text_encoding::utf8(value("id"));
     result.name = value("name");
     if (result.source == Identity::Source::none || result.name.empty()) return std::nullopt;

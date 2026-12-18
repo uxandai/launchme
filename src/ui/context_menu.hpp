@@ -54,7 +54,7 @@ struct Rows {
     bool favorite = false;       // Dodaj / Usuń z ulubionych (when favorites are enabled).
     bool favorited = false;      // True when the game is currently in Favorites.
     bool versions = false;       // Zmień wersję (when multiple merged copies exist).
-    bool saves = false;          // Zrób kopię zapisów (Ludusavi).
+    bool saves = false;          // Zapisy i kopie…: the game's page in Ustawienia → Zapisy.
     int tile_actions = 0;
 };
 constexpr auto order(Rows options) {

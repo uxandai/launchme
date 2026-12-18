@@ -575,6 +575,7 @@
     void desktopOpenSortMenu();
     void desktopOpenCollectionsMenu(float x, float y);
     std::vector<desktop_ui::MenuItem> desktopCollectionItems(const std::vector<Game>& games) const;
+    std::vector<desktop_ui::MenuItem> desktopSaveItems(const Game& game) const; // Zapisy ▸ (desktop_menus.cpp).
     void desktopMenuKey(WPARAM key);
     void desktopMenuPick(const desktop_ui::MenuItem& item, bool from_sub);
     void desktopCloseMenu();

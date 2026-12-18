@@ -84,7 +84,7 @@ struct MusicRow {
 inline constexpr int music_results = 6; // Rows the tab keeps for results (the panel's size stays).
 // One row on the "Zapisy i Skróty" tab: Ludusavi backup/restore, Aurelia Cloud, or a system/Steam shortcut toggle.
 struct ExtraRow {
-    enum class Kind { save_backup, save_restore, save_ludusavi, aurelia_cloud, shortcut_desktop, shortcut_menu, shortcut_steam, shortcut_sunshine } kind = Kind::save_backup;
+    enum class Kind { save_backup, save_restore, save_ludusavi, save_center, aurelia_cloud, shortcut_desktop, shortcut_menu, shortcut_steam, shortcut_sunshine } kind = Kind::save_backup;
     std::wstring label;
     std::wstring status;
     std::wstring action; // Button caption for action rows; empty for toggle rows.

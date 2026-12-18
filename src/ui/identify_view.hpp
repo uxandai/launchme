@@ -15,7 +15,7 @@ struct State {
     // Where to look: every provider in turn (ScreenScraper for emulated games, RAWG, then the stores' text
     // details), or one of them. Emulated games may be identified on ScreenScraper (jeuRecherche.php on their system).
     // The stores follow in metadata_sources::Source order: only their text details (no artwork).
-    enum class Source { all, rawg, screenscraper, nintendo, steam, gog, xbox, titledb };
+    enum class Source { all, rawg, screenscraper, nintendo, steam, gog, xbox, titledb, igdb, thegamesdb }; // nintendo on: metadata_sources::Source's order.
     Source source = Source::all;
     Source resolved = Source::rawg; // The provider whose answer `games` / `found` hold.
     bool emulated = false;
@@ -41,6 +41,7 @@ inline std::vector<State::Source> providers(bool emulated) {
     if (emulated) list.push_back(S::screenscraper);
     list.insert(list.end(), {S::nintendo, S::steam, S::gog, S::xbox});
     if (emulated) list.push_back(S::titledb);
+    list.insert(list.end(), {S::igdb, S::thegamesdb});
     return list;
 }
 inline bool storeSource(State::Source source) { return source >= State::Source::nintendo; }

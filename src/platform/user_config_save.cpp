@@ -67,6 +67,9 @@ bool saveAppSettings(const AppSettings& settings, const std::filesystem::path& f
            << "merge_versions=" << settings.merge_versions << '\n'
            << "recent_uninstalled=" << settings.recent_uninstalled << '\n'
            << "save_backup_after_game=" << settings.save_backup_after_game << '\n'
+           << "save_backup_before_game=" << settings.save_backup_before_game << '\n'
+           << "save_backup_keep=" << settings.save_backup_keep << '\n'
+           << "save_backup_limit_gb=" << settings.save_backup_limit_gb << '\n'
            << "default_view_console=" << std::clamp(settings.default_view_console, 0, 12) << '\n'
            << "default_view_collection=" << std::clamp(settings.default_view_collection, 0, 12) << '\n'
            << "default_view_studio=" << std::clamp(settings.default_view_studio, 0, 12) << '\n'
@@ -365,6 +368,7 @@ bool saveAppSettings(const AppSettings& settings, const std::filesystem::path& f
         if (!key.empty()) output << "sunshine_game=" << key << '\n';
     output << "pcgw_enabled=" << settings.pcgw_enabled << '\n';
     output << "pcgw_badges=" << settings.pcgw_badges << '\n';
+    output << "protondb=" << settings.protondb << '\n';
     output << "close_to_tray=" << settings.close_to_tray << '\n';
     output << "close_to_tray_told=" << settings.close_to_tray_told << '\n';
     output << "steam_account_switch=" << settings.steam_account_switch << '\n';

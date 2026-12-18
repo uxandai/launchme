@@ -44,7 +44,7 @@ wchar_t icon(context_menu::Item item, bool hidden, bool priv) {
     case context_menu::Item::collections: return glyph::folder;
     case context_menu::Item::favorite: return glyph::star;
     case context_menu::Item::versions: return glyph::swap;
-    case context_menu::Item::saves: return glyph::copy;
+    case context_menu::Item::saves: return glyph::history;
     case context_menu::Item::studio_earlier: return L'\uE70E'; // Chevron up.
     case context_menu::Item::studio_later: return glyph::chevron_down;
     case context_menu::Item::studio_hide: return glyph::hide;
@@ -189,7 +189,7 @@ void Renderer::drawContextMenuDialog() {
         case context_menu::Item::collections: return tr(L"Kolekcje");
         case context_menu::Item::favorite: return rows.favorited ? tr(L"Usuń z ulubionych") : tr(L"Dodaj do ulubionych");
         case context_menu::Item::versions: return tr(L"Zmień wersję");
-        case context_menu::Item::saves: return tr(L"Zrób kopię zapisów");
+        case context_menu::Item::saves: return tr(L"Zapisy i kopie…");
         case context_menu::Item::studio_earlier: return tr(L"Przesuń wcześniej");
         case context_menu::Item::studio_later: return tr(L"Przesuń dalej");
         case context_menu::Item::studio_hide: return tr(L"Ukryj");

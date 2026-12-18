@@ -277,7 +277,41 @@ std::wstring installYtDlp(const std::filesystem::path& config_root, const HttpGe
         std::filesystem::remove(staging, ec);
         return L"Cannot replace " + target.wstring();
     }
+    if (!release->tag.empty()) atomic_file::write(folder / L"version.txt", release->tag + "\n");
     return {};
+}
+
+namespace {
+std::string trimmedVersion(std::string_view text) {
+    const auto first = text.find_first_not_of(" \t\r\n"), last = text.find_last_not_of(" \t\r\n");
+    if (first == std::string_view::npos) return {};
+    std::string version(text.substr(first, last - first + 1));
+    if (const auto line = version.find_first_of("\r\n"); line != std::string::npos) version.resize(line);
+    return version.size() <= 40 ? version : std::string{};
+}
+}
+
+std::string installedYtDlpVersion(const std::filesystem::path& config_root, const std::filesystem::path& program) {
+    if (program.empty()) return {};
+    // Our own copy: the release tag written when it was downloaded.
+    if (!config_root.empty() && program == ytDlpFolder(config_root) / ytdlp_program)
+        if (auto version = trimmedVersion(file_io::readText(ytDlpFolder(config_root) / L"version.txt", 256)); !version.empty()) return version;
+    const auto result = helper_process::run(program, program.parent_path(), {L"--version"}, {}, [] { return false; });
+    return result.ok ? trimmedVersion(result.output) : std::string{};
+}
+
+std::string latestYtDlpVersion(const HttpGet& get) {
+    const auto fetch = get ? get : [](const std::wstring& u, const std::wstring& h, size_t m) { return httpGet(u, h, m); };
+    const auto latest = fetch(L"https://api.github.com/repos/yt-dlp/yt-dlp/releases/latest",
+                              L"Accept: application/vnd.github+json\r\n", 2 * 1024 * 1024);
+    if (latest.status != 200) return {};
+    const auto release = parseYtDlpRelease(std::string_view(reinterpret_cast<const char*>(latest.body.data()), latest.body.size()));
+    return release ? trimmedVersion(release->tag) : std::string{};
+}
+
+bool ytDlpOutdated(std::string_view installed, std::string_view latest) {
+    if (installed.empty() || latest.empty()) return true;
+    return installed < latest; // "2025.12.08" < "2026.01.02"; a nightly "2026.01.02.1234" is newer than its day.
 }
 
 std::wstring cleanTitle(std::wstring_view raw_title) {

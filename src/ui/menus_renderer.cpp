@@ -259,7 +259,7 @@ void Renderer::drawContextMenu() {
         case context_menu::Item::collections: return tr(L"Kolekcje");
         case context_menu::Item::favorite: return rows.favorited ? tr(L"Usuń z ulubionych") : tr(L"Dodaj do ulubionych");
         case context_menu::Item::versions: return tr(L"Zmień wersję");
-        case context_menu::Item::saves: return tr(L"Zrób kopię zapisów");
+        case context_menu::Item::saves: return tr(L"Zapisy i kopie…");
         case context_menu::Item::studio_earlier: return tr(L"Przesuń wcześniej");
         case context_menu::Item::studio_later: return tr(L"Przesuń dalej");
         case context_menu::Item::studio_hide: return tr(L"Ukryj");

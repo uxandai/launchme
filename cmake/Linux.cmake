@@ -89,6 +89,7 @@ set(LAUNCHME_CORE_SOURCES
     src/library/steam_stats.cpp
     src/library/system_requirements.cpp
     src/library/metadata_sources.cpp
+    src/library/metadata_databases.cpp
     src/library/hardware_rating.cpp
     src/platform/hardware_profile.cpp
     src/platform/handheld.cpp
@@ -101,6 +102,9 @@ set(LAUNCHME_CORE_SOURCES
     src/library/ubisoft_catalog.cpp
     src/library/versions.cpp
     src/library/storage.cpp
+    src/library/game_serials.cpp
+    src/library/save_snapshots.cpp
+    src/library/emulator_saves.cpp
     src/library/view_options.cpp
     src/library/smart_filter.cpp
     src/library/visibility.cpp

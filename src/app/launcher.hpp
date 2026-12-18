@@ -107,6 +107,7 @@
 #include "../library/description_translation.hpp"
 #include "transfer_state.hpp"
 #include "storage_state.hpp"
+#include "save_center_state.hpp"
 #include "companion_state.hpp"
 #include "screenshots_state.hpp"
 #include "library_preview.hpp"

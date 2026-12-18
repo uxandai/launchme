@@ -236,6 +236,7 @@ constexpr FlagSetting flag_settings[] = {
     {"aurelia_cloud", &AppSettings::aurelia_cloud},
     {"recent_uninstalled", &AppSettings::recent_uninstalled},
     {"save_backup_after_game", &AppSettings::save_backup_after_game},
+    {"save_backup_before_game", &AppSettings::save_backup_before_game},
     {"desktop_poster_glow", &AppSettings::desktop_poster_glow},
     {"desktop_glass", &AppSettings::desktop_glass},
     {"pad_cursor", &AppSettings::pad_cursor},
@@ -498,6 +499,14 @@ bool parseExtraSetting(AppSettings& settings, std::string_view key, std::string_
         if (value == "last") settings.home_tiles = AppSettings::HomeTiles::last;
         return true;
     }
+    if (key == "save_backup_limit_gb") {
+        for (const int gb : {0, 1, 5, 10, 25, 50, 100}) if (value == std::to_string(gb)) settings.save_backup_limit_gb = gb;
+        return true;
+    }
+    if (key == "save_backup_keep") {
+        if (value == "1" || value == "3" || value == "5" || value == "10") settings.save_backup_keep = value == "10" ? 10 : value[0] - '0';
+        return true;
+    }
     if (key == "studio_min_games") {
         if (value == "1" || value == "2" || value == "3" || value == "5") settings.studio_min_games = value[0] - '0';
         return true;
@@ -601,6 +610,7 @@ AppSettings parseAppSettings(std::string_view text) {
         }
         if (key == "pcgw_enabled") { settings.pcgw_enabled = value != "0"; continue; }
         if (key == "pcgw_badges") { settings.pcgw_badges = value != "0"; continue; }
+        if (key == "protondb") { settings.protondb = value != "0"; continue; }
         if (key == "desktop_view") { if (value == "0" || value == "1" || value == "2" || value == "3") settings.desktop_view = value[0] - '0'; continue; }
         if (key == "start_done") {
             if (!value.empty() && value.size() <= 3 && value.find_first_not_of("0123456789") == std::string_view::npos)

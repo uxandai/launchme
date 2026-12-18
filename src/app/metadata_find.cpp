@@ -104,6 +104,8 @@ void Launcher::metaFindSearch() {
     metadata_sources::Query query;
     query.title = title;
     query.polish = i18n::language() == i18n::Language::pl;
+    query.platform = desktop_meta_game_.platform;
+    if (runtime_started_) metadata_sources::addKeys(query); // IGDB and TheGamesDB; never in UI tests (no network).
     query.switch_id = metadata_sources::titleId(title);
     const auto& game = desktop_meta_game_;
     if (title == find.seed) { // The game's own ids: its file name, its store.
