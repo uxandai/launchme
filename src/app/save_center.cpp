@@ -65,11 +65,13 @@ void Launcher::saveCenterLoad(bool force) {
             if (!alive->load()) return;
             emulator.folders = emulator_saves::emulatorFolders(emulator.id, emulator.program, environment);
             emulator.data = emulator_saves::dataFolder(emulator.id, emulator.program, environment);
+            emulator.chosen = environment.folders.contains(emulator.id);
             std::tie(emulator.files, emulator.bytes) = save_snapshots::measure(emulator.folders);
         }
-        // Only the emulators with saves somewhere (or a backup) are listed.
+        // Listed: the emulators with saves somewhere or a backup, and every one whose saves Launchme knows how to find
+        // (its data folder can be chosen when it is not found: a fork, a folder of its own).
         std::erase_if(emulators, [&](const launcher_state::SaveEmulator& emulator) {
-            return emulator.folders.empty() && !emulator_backups.contains(text_encoding::utf8Lenient(emulator.id));
+            return emulator.folders.empty() && !emulator_backups.contains(text_encoding::utf8Lenient(emulator.id)) && !emulator_saves::knows(emulator.id);
         });
         UiPost{hwnd, alive}([generation, ludusavi = std::move(ludusavi), ludusavi_undo = std::move(ludusavi_undo), ludusavi_folder, ludusavi_bytes, own_bytes,
                              games = std::move(games), emulator_backups = std::move(emulator_backups),
@@ -331,6 +333,14 @@ bool Launcher::saveCenterActivate(const Row& row) {
     case Id::save_open_folder:
         saveOpenFolder(std::filesystem::path(text_encoding::wideLenient(row.key)));
         return true;
+    case Id::save_emulator_folder: saveChooseEmulatorFolder(row.key); return true;
+    case Id::save_emulator_auto:
+        emulator_saves::chooseFolder(text_encoding::wideLenient(row.key), {});
+        showNotification(NotificationKind::download, tr(L"Zapisy"), tr(L"Folder danych emulatora: wykrywany automatycznie."), 0, {NoticeTarget::Action::temporary});
+        saves_.located_key.clear();
+        saveCenterLoad(true);
+        audio_.context();
+        return true;
     case Id::save_aurelia:
         if (const auto* game = saveGame(row.key)) { openAurelia(game); if (aurelia_ui_.open) aureliaPage(aurelia_ui::Page::cloud); }
         else openAurelia();
@@ -401,4 +411,23 @@ bool Launcher::saveCenterChoose(const Row& row) {
     audio_.context();
     InvalidateRect(hwnd_, nullptr, FALSE);
     return true;
+}
+
+// "Zmień folder danych": a fork or a folder of its own; its saves are then read from there (emulator_saves::chooseFolder).
+void Launcher::saveChooseEmulatorFolder(const std::string& key) {
+    const auto id = text_encoding::wideLenient(key);
+    const auto found = std::find_if(saves_.found.begin(), saves_.found.end(), [&](const auto& emulator) { return emulator.id == id; });
+    file_browser::Request request;
+    request.mode = file_browser::Mode::folder;
+    request.title = tr(L"Folder danych emulatora") + (found != saves_.found.end() ? L": " + found->name : std::wstring{});
+    request.initial = found != saves_.found.end() && !found->data.empty() ? found->data : emulator_saves::systemEnvironment().app_data;
+    request.native = [this, title = request.title] { return pickPath(hwnd_, true, title, {}, {}, false, {}); };
+    const auto generation = saves_.generation;
+    openFileBrowser(std::move(request), [this, id, generation](const std::filesystem::path& folder) {
+        if (folder.empty() || !folder.is_absolute() || saves_.generation != generation) return;
+        if (!emulator_saves::chooseFolder(id, folder)) return;
+        showNotification(NotificationKind::download, tr(L"Zapisy"), tr(L"Folder danych emulatora: ") + folder.wstring(), 0, {NoticeTarget::Action::temporary});
+        saves_.located_key.clear();
+        saveCenterLoad(true);
+    });
 }

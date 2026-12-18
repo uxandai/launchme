@@ -280,9 +280,24 @@ std::vector<Row> Launcher::saveCenterRows() {
                 row.key = text_encoding::utf8Lenient(folder.wstring());
                 add(std::move(row));
             }
+            section = tr(L"Folder danych emulatora");
+            {
+                Row row{Id::save_emulator_folder, Control::action, found->chosen ? tr(L"Wybrany folder") : tr(L"Wykryty folder"),
+                        found->data.empty() ? std::wstring(tr(L"Nie znaleziono: wskaż folder emulatora (np. fork pod inną nazwą).")) : found->data.wstring(),
+                        tr(L"Zmień…")};
+                row.key = frame->key;
+                row.locked = busy;
+                add(std::move(row));
+            }
             if (!found->data.empty()) {
-                Row row{Id::save_open_folder, Control::action, tr(L"Folder danych emulatora"), found->data.wstring(), tr(L"Otwórz folder")};
+                Row row{Id::save_open_folder, Control::action, tr(L"Otwórz folder danych"), {}, tr(L"Otwórz folder")};
                 row.key = text_encoding::utf8Lenient(found->data.wstring());
+                add(std::move(row));
+            }
+            if (found->chosen) {
+                Row row{Id::save_emulator_auto, Control::action, tr(L"Wykrywaj automatycznie"), tr(L"Launchme znowu sam szuka folderu emulatora."), tr(L"Przywróć")};
+                row.key = frame->key;
+                row.locked = busy;
                 add(std::move(row));
             }
         }

@@ -431,6 +431,7 @@ private:
     void askRestoreSaves(const Game& game); // A question first: restoring overwrites the current saves.
     void loadLudusaviTitles();
     void saveLudusaviTitles() const;
+    void saveChooseEmulatorFolder(const std::string& key);
     std::map<std::string, std::wstring> ludusavi_titles_; // Game key → Ludusavi's title, once found (ludusavi-titles.tsv).
     bool ludusavi_titles_loaded_ = false;
     bool ludusavi_busy_ = false;                          // Its download.

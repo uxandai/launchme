@@ -130,6 +130,8 @@ enum class Id { font, home_layout, ui_accent, accent, uninstalled, emulation, mu
                    save_game_entry, save_backup_now, save_restore_entry, save_open_folder, save_emulator_entry, save_refresh,
                    save_info, save_open_center, save_search, save_sort, save_show_all,
                    save_limit, save_ludusavi_title, save_title_query, save_title_pick, save_title_auto,
+                   // An emulator's data folder chosen by hand (Row::key its ID), and found by itself again.
+                   save_emulator_folder, save_emulator_auto,
                    // Biblioteka → Skróty gier: every installed game into the Start/applications menu or Steam.
                    shortcuts_all_menu, shortcuts_all_steam,
                    // A game's (or the default) options: their search and its clearing; WINEDLLOVERRIDES

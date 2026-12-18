@@ -18,6 +18,7 @@ namespace launcher_state {
 struct SaveEmulator {
     std::wstring id, name;
     std::filesystem::path program, data;
+    bool chosen = false; // `data` is the folder the player chose (emulator_saves::chooseFolder).
     std::vector<std::filesystem::path> folders;
     uint32_t files = 0;
     uint64_t bytes = 0;

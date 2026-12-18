@@ -11,11 +11,13 @@
 //     PCSX2, DuckStation   save states by serial, DuckStation's per-game memory cards by title or serial
 //                          (PCSX2's memory cards are shared: `shared`);
 //     RPCS3, PPSSPP, Vita3K, shadPS4   save folders of its serial;
-//     Eden, Citron, yuzu   nand\user\save\0…0\<user>\<title ID>; Ryujinx through its save index (imkvdb.arc);
+//     Eden, Citron, yuzu   nand\user\save\0…0\<user>\<title ID> (forks found by their program's name or folder:
+//                          Lichii, Suyu, Sudachi, Torzu…); Ryujinx through its save index (imkvdb.arc);
 //     Azahar, Cemu         the title's save folder; ScummVM: <target>.* of its .scummvm file;
 //     xemu, Xenia          shared (an HDD image, profiles): only the emulator's whole backup.
 // Pure file reading: run on a worker.
 #include <filesystem>
+#include <map>
 #include <string>
 #include <vector>
 
@@ -26,8 +28,16 @@ struct Environment {
     std::filesystem::path home;
     std::filesystem::path documents;      // Documents (Windows), the home elsewhere.
     bool windows = true;
+    // Data folders the player chose by emulator ID (Zapisy → the emulator → Folder danych): used instead of the one
+    // found, for a fork or a folder of its own Launchme does not find.
+    std::map<std::wstring, std::filesystem::path> folders;
 };
-Environment systemEnvironment();
+Environment systemEnvironment(); // Also reads the chosen folders.
+
+// The chosen data folder of an emulator (empty: found by itself), and choosing one (empty: automatic again).
+bool knows(std::wstring_view emulator); // An emulator whose saves Launchme finds.
+std::filesystem::path chosenFolder(std::wstring_view emulator);
+bool chooseFolder(std::wstring_view emulator, const std::filesystem::path& folder);
 
 // The emulator's save folders (and files: xemu's disk) that exist, each once.
 std::vector<std::filesystem::path> emulatorFolders(std::wstring_view emulator, const std::filesystem::path& program, const Environment& environment);

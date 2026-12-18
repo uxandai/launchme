@@ -1,0 +1,73 @@
+// Where emulators keep their saves (src/library/emulator_saves.cpp): yuzu-family forks found by their program's
+// name or folder, and a data folder the player chose. Temporary folders only.
+#include "../src/library/emulator_saves.hpp"
+
+#include <cstdlib>
+#include <filesystem>
+#include <fstream>
+#include <iostream>
+
+namespace fs = std::filesystem;
+using namespace emulator_saves;
+
+namespace {
+void touch(const fs::path& file) { fs::create_directories(file.parent_path()); std::ofstream(file) << ""; }
+bool same(const fs::path& a, const fs::path& b) { return fs::weakly_canonical(a) == fs::weakly_canonical(b); }
+} // namespace
+
+int main() {
+    const auto root = fs::temp_directory_path() / "launchme_emulator_saves_tests";
+    std::error_code ec;
+    fs::remove_all(root, ec);
+    Environment env;
+    env.app_data = root / "appdata";
+    env.local_app_data = root / "local";
+    env.home = root / "home";
+    env.documents = root / "documents";
+    // Eden's own folder, a fork's (Lichii), and a folder only named like a program's folder.
+    fs::create_directories(env.app_data / "eden" / "nand" / "user" / "save");
+    touch(env.app_data / "lichii" / "config" / "qt-config.ini");
+    fs::create_directories(env.app_data / "lichii" / "nand" / "user" / "save");
+    fs::create_directories(env.app_data / "games");
+
+    if (!same(dataFolder(L"eden", root / "emu" / "eden" / "eden.exe", env), env.app_data / "eden")) return 1;
+    if (!same(dataFolder(L"eden", root / "emu" / "Lichii" / "lichii.exe", env), env.app_data / "lichii")) return 2;          // Its program's name.
+    if (!same(dataFolder(L"eden", root / "emu" / "Lichii-Windows-0.3" / "eden.exe", env), env.app_data / "lichii")) return 3; // Eden's name, its folder's.
+    if (!same(dataFolder(L"eden", root / "emu" / "games" / "eden.exe", env), env.app_data / "eden")) return 4;               // Not a yuzu-family folder.
+    if (!same(dataFolder(L"eden", {}, env), env.app_data / "eden")) return 5;
+    fs::create_directories(root / "emu" / "portable" / "user");
+    if (!same(dataFolder(L"eden", root / "emu" / "portable" / "eden.exe", env), root / "emu" / "portable" / "user")) return 6;
+    {
+        const auto folders = emulatorFolders(L"eden", root / "emu" / "Lichii" / "lichii.exe", env);
+        if (folders.size() != 1 || !same(folders[0], env.app_data / "lichii" / "nand" / "user" / "save")) return 7;
+    }
+
+    // A chosen folder replaces the one found; its configuration is read from there.
+    fs::create_directories(root / "custom" / "nand" / "user" / "save");
+    env.folders[L"eden"] = root / "custom";
+    if (!same(dataFolder(L"eden", root / "emu" / "eden" / "eden.exe", env), root / "custom")) return 10;
+    {
+        const auto folders = emulatorFolders(L"eden", root / "emu" / "eden" / "eden.exe", env);
+        if (folders.size() != 1 || !same(folders[0], root / "custom" / "nand" / "user" / "save")) return 11;
+    }
+    env.folders[L"eden"] = root / "missing"; // Gone: found by itself again.
+    if (!same(dataFolder(L"eden", root / "emu" / "eden" / "eden.exe", env), env.app_data / "eden")) return 12;
+
+    // Kept in the settings folder.
+    const auto config = root / "config";
+    fs::create_directories(config);
+#ifdef _WIN32
+    _wputenv_s(L"LAUNCHME_CONFIG_DIR", config.wstring().c_str());
+#else
+    setenv("LAUNCHME_CONFIG_DIR", config.string().c_str(), 1);
+#endif
+    if (!chosenFolder(L"eden").empty() || !systemEnvironment().folders.empty()) return 20;
+    if (!chooseFolder(L"eden", root / "custom") || !chooseFolder(L"pcsx2", root / "pcsx2 folder")) return 21;
+    if (!same(chosenFolder(L"eden"), root / "custom") || systemEnvironment().folders.size() != 2) return 22;
+    if (!chooseFolder(L"eden", {}) || !chosenFolder(L"eden").empty() || chosenFolder(L"pcsx2") != root / "pcsx2 folder") return 23;
+    if (chooseFolder(L"bad\tid", root) || !knows(L"eden") || knows(L"xbased")) return 24;
+
+    fs::remove_all(root, ec);
+    std::cout << "emulator_saves passed\n";
+    return 0;
+}

@@ -1,8 +1,10 @@
 #include "emulator_saves.hpp"
 #include "game_serials.hpp"
+#include "../platform/atomic_file.hpp"
 #include "../platform/file_io.hpp"
 #include "../platform/system.hpp"
 #include "../platform/text_encoding.hpp"
+#include "../platform/user_config.hpp"
 
 #include <algorithm>
 #include <cstring>
@@ -107,24 +109,57 @@ struct Places {
     bool saves_by_rom = false, states_by_rom = false; // Beside the ROM (RetroArch's content folder, melonDS's default).
 };
 
-std::wstring yuzuName(std::wstring_view id, const fs::path& program) {
-    if (id != L"yuzu") return std::wstring(id);
-    const auto stem = lower(program.stem().wstring());
-    for (const auto* fork : {L"suyu", L"sudachi", L"torzu"}) if (stem.starts_with(fork)) return fork;
-    return L"yuzu";
+// A yuzu-family emulator's user folder: portable (user\ beside the program), else the per-user folder named after
+// the program or its folder (forks: lichii.exe → %APPDATA%\lichii), the emulator, then the forks Launchme knows.
+fs::path yuzuFamilyFolder(std::wstring_view id, const fs::path& program, const Environment& env) {
+    const auto exe = program.empty() ? fs::path{} : program.parent_path();
+    if (!exe.empty() && isFolder(exe / L"user")) return exe / L"user";
+    std::vector<std::wstring> names;
+    const auto add = [&](std::wstring name) {
+        name = lower(name);
+        if (!name.empty() && std::find(names.begin(), names.end(), name) == names.end()) names.push_back(std::move(name));
+    };
+    if (!program.empty()) {
+        auto stem = lower(program.stem().wstring());
+        for (const auto* suffix : {L"-cmd", L"_cmd", L"-qt", L"_qt", L"-cli", L".appimage"})
+            if (stem.size() > std::wcslen(suffix) && stem.ends_with(suffix)) stem.resize(stem.size() - std::wcslen(suffix));
+        // A fork that kept the emulator's program name (Lichii\eden.exe) is told by its folder first.
+        const bool generic = stem == lower(id);
+        if (!generic) add(stem);
+        if (!exe.empty()) {
+            const auto folder = exe.filename().wstring();
+            add(folder);
+            add(folder.substr(0, folder.find_first_of(L" -_."))); // "Lichii-Windows-0.3", "lichii_win64": its first word.
+        }
+        add(stem);
+    }
+    add(std::wstring(id));
+    for (const auto* fork : {L"eden", L"lichii", L"citron", L"suyu", L"sudachi", L"torzu", L"yuzu"}) add(fork);
+    // A folder of this family: its config or NAND, so an unrelated folder named like the program is not taken.
+    const auto family = [](const fs::path& folder) {
+        return isFile(folder / L"config" / L"qt-config.ini") || isFolder(folder / L"nand") || isFolder(folder / L"keys");
+    };
+    for (const auto& name : names)
+        for (const auto& root : {env.app_data, env.local_app_data})
+            if (!root.empty() && family(root / name)) return root / name;
+    return {};
 }
 
 Places places(std::wstring_view id, const fs::path& program, const Environment& env) {
     Places p;
     const auto exe = program.empty() ? fs::path{} : program.parent_path();
+    // The data folder the player chose replaces the one found (its configuration is read from there, as usual).
+    fs::path own;
+    if (const auto chosen = env.folders.find(std::wstring(id)); chosen != env.folders.end() && isFolder(chosen->second)) own = chosen->second;
+    const auto pick = [&](fs::path found) { return own.empty() ? std::move(found) : own; };
     const auto flatpak = [&](std::wstring_view app, std::wstring_view kind, std::wstring_view name) {
         return env.windows || env.home.empty() ? fs::path{} : env.home / L".var" / L"app" / app / kind / name;
     };
     if (id == L"retroarch") {
-        p.base = isFile(exe / L"retroarch.cfg") ? exe : firstFolder({env.app_data / L"RetroArch", env.app_data / L"retroarch",
-                                                                      flatpak(L"org.libretro.RetroArch", L"config", L"retroarch")});
+        p.base = pick(isFile(exe / L"retroarch.cfg") ? exe : firstFolder({env.app_data / L"RetroArch", env.app_data / L"retroarch",
+                                                                      flatpak(L"org.libretro.RetroArch", L"config", L"retroarch")}));
         const auto cfg = readConfig(p.base / L"retroarch.cfg");
-        const auto root = exe.empty() ? p.base : exe;
+        const auto root = exe.empty() || !own.empty() ? p.base : exe;
         p.saves = pathValue(configValue(cfg, "savefile_directory"), root);
         p.states = pathValue(configValue(cfg, "savestate_directory"), root);
         if (p.saves.empty()) p.saves = p.base / L"saves";
@@ -133,37 +168,37 @@ Places places(std::wstring_view id, const fs::path& program, const Environment& 
         p.states_by_rom = configValue(cfg, "savestates_in_content_dir") == "true";
     } else if (id == L"dolphin" || id == L"primehack") {
         const bool prime = id == L"primehack";
-        p.base = (isFile(exe / L"portable.txt") || isFolder(exe / L"User")) ? exe / L"User" :
+        p.base = pick((isFile(exe / L"portable.txt") || isFolder(exe / L"User")) ? exe / L"User" :
                  prime ? firstFolder({env.documents / L"PrimeHack", env.app_data / L"PrimeHack", env.local_app_data / L"primehack",
                                       flatpak(L"io.github.shiiion.primehack", L"data", L"primehack")}) :
                          firstFolder({env.documents / L"Dolphin Emulator", env.app_data / L"Dolphin Emulator", env.local_app_data / L"dolphin-emu",
-                                      flatpak(L"org.DolphinEmu.dolphin-emu", L"data", L"dolphin-emu")});
+                                      flatpak(L"org.DolphinEmu.dolphin-emu", L"data", L"dolphin-emu")}));
         if (!p.base.empty()) { p.saves = p.base / L"GC"; p.states = p.base / L"StateSaves"; p.extra = {p.base / L"Wii" / L"title"}; }
     } else if (id == L"pcsx2") {
-        p.base = (isFile(exe / L"portable.ini") || isFile(exe / L"portable.txt") || isFolder(exe / L"inis")) ? exe :
-                 firstFolder({env.documents / L"PCSX2", env.app_data / L"PCSX2", flatpak(L"net.pcsx2.PCSX2", L"config", L"PCSX2")});
+        p.base = pick((isFile(exe / L"portable.ini") || isFile(exe / L"portable.txt") || isFolder(exe / L"inis")) ? exe :
+                 firstFolder({env.documents / L"PCSX2", env.app_data / L"PCSX2", flatpak(L"net.pcsx2.PCSX2", L"config", L"PCSX2")}));
         const auto ini = readConfig(p.base / L"inis" / L"PCSX2.ini");
         p.saves = pathValue(configValue(ini, "MemoryCards", "Folders"), p.base);
         p.states = pathValue(configValue(ini, "Savestates", "Folders"), p.base);
         if (p.saves.empty() && !p.base.empty()) p.saves = p.base / L"memcards";
         if (p.states.empty() && !p.base.empty()) p.states = p.base / L"sstates";
     } else if (id == L"duckstation") {
-        p.base = (isFile(exe / L"portable.txt") || isFile(exe / L"settings.ini")) ? exe :
-                 firstFolder({env.documents / L"DuckStation", env.local_app_data / L"duckstation", flatpak(L"org.duckstation.DuckStation", L"data", L"duckstation")});
+        p.base = pick((isFile(exe / L"portable.txt") || isFile(exe / L"settings.ini")) ? exe :
+                 firstFolder({env.documents / L"DuckStation", env.local_app_data / L"duckstation", flatpak(L"org.duckstation.DuckStation", L"data", L"duckstation")}));
         const auto ini = readConfig(p.base / L"settings.ini");
         p.saves = pathValue(configValue(ini, "Directory", "MemoryCards"), p.base);
         if (p.saves.empty() && !p.base.empty()) p.saves = p.base / L"memcards";
         if (!p.base.empty()) p.states = p.base / L"savestates";
     } else if (id == L"rpcs3") {
-        p.base = (isFolder(exe / L"config") || isFile(exe / L"vfs.yml")) ? exe :
-                 firstFolder({env.app_data / L"rpcs3", env.app_data / L"RPCS3", flatpak(L"net.rpcs3.RPCS3", L"config", L"rpcs3")});
+        p.base = pick((isFolder(exe / L"config") || isFile(exe / L"vfs.yml")) ? exe :
+                 firstFolder({env.app_data / L"rpcs3", env.app_data / L"RPCS3", flatpak(L"net.rpcs3.RPCS3", L"config", L"rpcs3")}));
         const auto vfs = readConfig(firstFile({p.base / L"config" / L"vfs.yml", p.base / L"vfs.yml"}));
         auto hdd = pathValue(configValue(vfs, "/dev_hdd0/"), p.base);
         if (hdd.empty() && !p.base.empty()) hdd = p.base / L"dev_hdd0";
         for (const auto& user : children(hdd / L"home", true)) if (isFolder(user / L"savedata")) p.extra.push_back(user / L"savedata");
     } else if (id == L"shadps4") {
-        p.base = isFolder(exe / L"user") ? exe / L"user" : firstFolder({env.app_data / L"shadPS4", env.local_app_data / L"shadPS4"});
-        for (const auto& root : {exe.empty() ? fs::path{} : exe / L"user", env.app_data / L"shadPS4", env.local_app_data / L"shadPS4"}) {
+        p.base = pick(isFolder(exe / L"user") ? exe / L"user" : firstFolder({env.app_data / L"shadPS4", env.local_app_data / L"shadPS4"}));
+        for (const auto& root : {own, exe.empty() ? fs::path{} : exe / L"user", env.app_data / L"shadPS4", env.local_app_data / L"shadPS4"}) {
             if (root.empty()) continue;
             if (isFolder(root / L"savedata")) p.extra.push_back(root / L"savedata");
             for (const auto& user : children(root / L"home", true)) if (isFolder(user / L"savedata")) p.extra.push_back(user / L"savedata");
@@ -171,16 +206,16 @@ Places places(std::wstring_view id, const fs::path& program, const Environment& 
     } else if (id == L"vita3k") {
         const auto config = readConfig(firstFile({exe / L"config.yml", env.app_data / L"Vita3K" / L"Vita3K" / L"config.yml",
                                                   env.local_app_data / L"Vita3K" / L"Vita3K" / L"config.yml"}));
-        p.base = pathValue(configValue(config, "pref-path"), exe);
-        if (p.base.empty()) p.base = isFolder(exe / L"ux0") ? exe : firstFolder({env.app_data / L"Vita3K" / L"Vita3K", env.local_app_data / L"Vita3K" / L"Vita3K"});
+        p.base = pick(pathValue(configValue(config, "pref-path"), exe));
+        if (p.base.empty()) p.base = pick(isFolder(exe / L"ux0") ? exe : firstFolder({env.app_data / L"Vita3K" / L"Vita3K", env.local_app_data / L"Vita3K" / L"Vita3K"}));
         if (!p.base.empty()) p.saves = p.base / L"ux0" / L"user" / L"00" / L"savedata";
     } else if (id == L"ppsspp") {
-        p.base = isFolder(exe / L"memstick") ? exe / L"memstick" :
-                 firstFolder({env.documents / L"PPSSPP", env.app_data / L"ppsspp", flatpak(L"org.ppsspp.PPSSPP", L"config", L"ppsspp")});
+        p.base = pick(isFolder(exe / L"memstick") ? exe / L"memstick" :
+                 firstFolder({env.documents / L"PPSSPP", env.app_data / L"ppsspp", flatpak(L"org.ppsspp.PPSSPP", L"config", L"ppsspp")}));
         if (!p.base.empty()) { p.saves = p.base / L"PSP" / L"SAVEDATA"; p.states = p.base / L"PSP" / L"PPSSPP_STATE"; }
     } else if (id == L"cemu") {
-        p.base = isFolder(exe / L"portable") ? exe / L"portable" : (isFile(exe / L"settings.xml") || isFolder(exe / L"mlc01")) ? exe :
-                 firstFolder({env.app_data / L"Cemu", env.local_app_data / L"Cemu", flatpak(L"info.cemu.Cemu", L"data", L"Cemu")});
+        p.base = pick(isFolder(exe / L"portable") ? exe / L"portable" : (isFile(exe / L"settings.xml") || isFolder(exe / L"mlc01")) ? exe :
+                 firstFolder({env.app_data / L"Cemu", env.local_app_data / L"Cemu", flatpak(L"info.cemu.Cemu", L"data", L"Cemu")}));
         const auto xml = readConfig(firstFile({p.base / L"settings.xml", env.app_data / L"Cemu" / L"settings.xml"}));
         fs::path mlc;
         if (const auto tag = xml.find("<mlc_path>"); tag != std::string::npos)
@@ -188,30 +223,29 @@ Places places(std::wstring_view id, const fs::path& program, const Environment& 
         if (mlc.empty() && !p.base.empty()) mlc = p.base / L"mlc01";
         if (!mlc.empty()) p.saves = mlc / L"usr" / L"save";
     } else if (id == L"eden" || id == L"citron" || id == L"yuzu") {
-        const auto name = yuzuName(id, program);
-        p.base = isFolder(exe / L"user") ? exe / L"user" : firstFolder({env.app_data / name, env.local_app_data / name});
+        p.base = pick(yuzuFamilyFolder(id, program, env));
         const auto ini = readConfig(p.base / L"config" / L"qt-config.ini");
         auto nand = pathValue(configValue(ini, "nand_directory"), p.base);
         if (nand.empty() && !p.base.empty()) nand = p.base / L"nand";
         if (!nand.empty()) p.saves = nand / L"user" / L"save";
     } else if (id == L"ryujinx") {
-        p.base = isFolder(exe / L"portable" / L"bis") ? exe / L"portable" :
-                 firstFolder({env.app_data / L"Ryujinx", flatpak(L"org.ryujinx.Ryujinx", L"config", L"Ryujinx")});
+        p.base = pick(isFolder(exe / L"portable" / L"bis") ? exe / L"portable" :
+                 firstFolder({env.app_data / L"Ryujinx", flatpak(L"org.ryujinx.Ryujinx", L"config", L"Ryujinx")}));
         if (!p.base.empty()) {
             p.saves = p.base / L"bis" / L"user" / L"save";
             p.extra = {p.base / L"bis" / L"user" / L"saveMeta", p.base / L"bis" / L"system" / L"save" / L"8000000000000000"};
         }
     } else if (id == L"azahar") {
-        p.base = isFolder(exe / L"user") ? exe / L"user" :
+        p.base = pick(isFolder(exe / L"user") ? exe / L"user" :
                  firstFolder({env.app_data / L"Azahar", env.app_data / L"Lime3DS", env.app_data / L"Citra",
-                              env.local_app_data / L"azahar-emu", env.local_app_data / L"lime3ds-emu", env.local_app_data / L"citra-emu"});
+                              env.local_app_data / L"azahar-emu", env.local_app_data / L"lime3ds-emu", env.local_app_data / L"citra-emu"}));
         const auto ini = readConfig(p.base / L"config" / L"qt-config.ini");
         auto sdmc = pathValue(configValue(ini, "sdmc_directory"), p.base);
         if (sdmc.empty() && !p.base.empty()) sdmc = p.base / L"sdmc";
         if (!sdmc.empty()) p.saves = sdmc / L"Nintendo 3DS";
         if (!p.base.empty()) p.states = p.base / L"states";
     } else if (id == L"melonds") {
-        p.base = exe;
+        p.base = pick(exe);
         const auto config = readConfig(firstFile({exe / L"melonDS.toml", exe / L"melonDS.ini", env.app_data / L"melonDS" / L"melonDS.toml",
                                                   env.app_data / L"melonDS" / L"melonDS.ini"}));
         p.saves = pathValue(configValue(config, "SaveFilePath"), exe);
@@ -220,12 +254,12 @@ Places places(std::wstring_view id, const fs::path& program, const Environment& 
         p.states_by_rom = p.states.empty();
     } else if (id == L"scummvm") {
         const auto ini_file = firstFile({exe / L"scummvm.ini", env.app_data / L"ScummVM" / L"scummvm.ini", env.app_data / L"scummvm" / L"scummvm.ini"});
-        p.base = ini_file.empty() ? firstFolder({env.app_data / L"ScummVM", env.local_app_data / L"scummvm"}) : ini_file.parent_path();
+        p.base = pick(ini_file.empty() ? firstFolder({env.app_data / L"ScummVM", env.local_app_data / L"scummvm"}) : ini_file.parent_path());
         p.saves = pathValue(configValue(readConfig(ini_file), "savepath", "scummvm"), p.base);
         if (p.saves.empty()) p.saves = env.windows ? env.app_data / L"ScummVM" / L"Saved games" : env.local_app_data / L"scummvm" / L"saves";
     } else if (id == L"xemu") {
         const auto toml_file = firstFile({exe / L"xemu.toml", env.app_data / L"xemu" / L"xemu" / L"xemu.toml", env.local_app_data / L"xemu" / L"xemu" / L"xemu.toml"});
-        p.base = toml_file.empty() ? exe : toml_file.parent_path();
+        p.base = pick(toml_file.empty() ? exe : toml_file.parent_path());
         const auto toml = readConfig(toml_file);
         for (const char* key : {"eeprom_path", "hdd_path"}) {
             const auto file = pathValue(configValue(toml, key), p.base);
@@ -233,7 +267,7 @@ Places places(std::wstring_view id, const fs::path& program, const Environment& 
             if (!file.empty() && isFile(file) && fs::file_size(file, ec) < 2ULL * 1024 * 1024 * 1024) p.extra.push_back(file);
         }
     } else if (id == L"xenia") {
-        p.base = isFile(exe / L"portable.txt") ? exe : firstFolder({env.documents / L"Xenia"});
+        p.base = pick(isFile(exe / L"portable.txt") ? exe : firstFolder({env.documents / L"Xenia"}));
         if (!p.base.empty()) p.saves = p.base / L"content";
     }
     return p;
@@ -312,6 +346,8 @@ void addUnique(std::vector<fs::path>& list, const fs::path& path) {
 }
 } // namespace
 
+namespace { std::map<std::wstring, std::filesystem::path> readFolders(); }
+
 Environment systemEnvironment() {
     Environment env;
     const auto variable = [](const wchar_t* name) { return std::filesystem::path(system_info::environment(name, 4095).value_or(std::wstring{})); };
@@ -330,7 +366,47 @@ Environment systemEnvironment() {
     if (env.local_app_data.empty() && !env.home.empty()) env.local_app_data = env.home / L".local" / L"share";
     env.documents = env.home;
 #endif
+    env.folders = readFolders();
     return env;
+}
+
+namespace {
+fs::path foldersFile() { return userConfigDirectory() / L"emulator-save-folders.tsv"; }
+std::map<std::wstring, fs::path> readFolders() {
+    std::map<std::wstring, fs::path> folders;
+    const auto text = file_io::readText(foldersFile(), 64 * 1024);
+    size_t at = 0;
+    while (at < text.size()) {
+        auto end = text.find('\n', at);
+        if (end == std::string::npos) end = text.size();
+        const auto line = std::string_view(text).substr(at, end - at);
+        at = end + 1;
+        const auto tab = line.find('\t');
+        if (tab == std::string_view::npos || tab == 0) continue;
+        auto folder = text_encoding::wideLenient(line.substr(tab + 1));
+        while (!folder.empty() && (folder.back() == L'\r' || folder.back() == L' ')) folder.pop_back();
+        if (!folder.empty()) folders[text_encoding::wideLenient(line.substr(0, tab))] = fs::path(folder);
+    }
+    return folders;
+}
+} // namespace
+
+bool knows(std::wstring_view emulator) { return knownEmulator(emulator); }
+
+fs::path chosenFolder(std::wstring_view emulator) {
+    const auto folders = readFolders();
+    const auto found = folders.find(std::wstring(emulator));
+    return found == folders.end() ? fs::path{} : found->second;
+}
+
+bool chooseFolder(std::wstring_view emulator, const fs::path& folder) {
+    if (emulator.empty() || emulator.find_first_of(L"\t\r\n") != std::wstring_view::npos) return false;
+    auto folders = readFolders();
+    if (folder.empty()) folders.erase(std::wstring(emulator));
+    else folders[std::wstring(emulator)] = folder;
+    std::string text;
+    for (const auto& [id, path] : folders) text += text_encoding::utf8Lenient(id) + '\t' + text_encoding::utf8Lenient(path.wstring()) + '\n';
+    return atomic_file::write(foldersFile(), text);
 }
 
 std::filesystem::path dataFolder(std::wstring_view emulator, const fs::path& program, const Environment& environment) {
