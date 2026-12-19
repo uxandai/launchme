@@ -24,7 +24,10 @@ struct LibraryBookmark {
 // A game's switches in Opcje uruchamiania: its launches logged (logs/games/<slug>), HDR on while it runs (Windows),
 // Aurelia's own output of its launches and syncs logged (<time>.aurelia.log beside them), and suspending the game
 // when its bound NFC card is removed (requires Quick Resume).
-namespace launch_flag { inline constexpr unsigned log = 1, hdr = 2, aurelia_log = 4, nfc_suspend = 8, all = log | hdr | aurelia_log | nfc_suspend; }
+// dualsense_off: "Pełna obsługa DualSense po BT" switched off for this game (on by default while the bridge is
+// on): the bridge stops for the game's run, e.g. for anti-cheat that refuses virtual pads.
+namespace launch_flag { inline constexpr unsigned log = 1, hdr = 2, aurelia_log = 4, nfc_suspend = 8, dualsense_off = 16,
+                        all = log | hdr | aurelia_log | nfc_suspend | dualsense_off; }
 struct LibraryState {
     std::optional<LibraryBookmark> bookmark;
     std::map<std::string, library_view::Options> options;
@@ -39,6 +42,7 @@ struct LibraryState {
     // Games hidden in Launchme (Szczegóły → "…" → "Ukryj"), by gameKey; Steam uses
     // "steam-user:<account>/<gameKey>". They join "Ukryte". Row: hidden "<key>".
     std::set<std::string> hidden;
+    std::set<std::string> dismissed_mod_tips;
     // Durable pending native Steam hide/show operations; false must survive a client outage too.
     std::map<std::string, bool> steam_hidden_pending;
     // Durable pending native Steam private/unprivate operations (AccountPrivateApps.ToggleAppPrivacy).

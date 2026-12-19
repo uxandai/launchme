@@ -308,7 +308,7 @@ void Launcher::settingsAppearanceRows() {
                 library_view::label(library_view::viewFromPersisted(std::clamp(settings_.default_view_collection, 0, library_view::persisted_view_count - 1))));
         add({Id::windowed, Control::toggle, tr(L"Tryb TV w oknie"), tr(L"Okno zamiast pełnego ekranu (także F11)."), {}, settings_.windowed});
         add({Id::handheld_mode, Control::toggle, tr(L"Tryb handhelda"),
-            tr(L"Powiększa tekst, okładki i przyciski o 25% na małych ekranach."),
+            tr(L"Powiększa okładki i przyciski o 25% na małych ekranach bez powiększania tekstu."),
             {}, settings_.handheld_mode});
         add({Id::qe_categories, Control::toggle, tr(L"Q / E zamiast PgUp / PgDn"),
             tr(L"Przełączanie kategorii i zakładek klawiszami Q i E zamiast PgUp/PgDn. Wyłącza szybkie wyszukiwanie z klawiatury w bibliotece."),
@@ -379,7 +379,7 @@ void Launcher::settingsAppearanceRows() {
         tr(L"Start od razu w pełnym ekranie trybu TV zamiast okna desktopowego."),
         {}, settings_.launch_tv_mode});
     add({Id::handheld_mode, Control::toggle, tr(L"Tryb handhelda"),
-        tr(L"Powiększa tekst, okładki i przyciski o 25% na małych ekranach."),
+        tr(L"Powiększa okładki i przyciski o 25% na małych ekranach bez powiększania tekstu."),
         {}, settings_.handheld_mode});
     add({Id::qe_categories, Control::toggle, tr(L"Q / E zamiast PgUp / PgDn"),
         tr(L"Przełączanie kategorii i zakładek klawiszami Q i E zamiast PgUp/PgDn. Wyłącza szybkie wyszukiwanie z klawiatury w bibliotece."),

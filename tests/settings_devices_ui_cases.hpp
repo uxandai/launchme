@@ -127,7 +127,8 @@ int LauncherUiTest::settingsDevices(HWND window) {
     if (app.settings_device_panel_ != devices::Panel::controllers) return 3216;
     {
         const auto& pads = app.settings_rows_[0];
-        if (pads.control != Control::pads || pads.tiles.size() != 4 || pads.tiles[0].title != L"DualSense" || !pads.tiles[0].action.empty() ||
+        if (pads.control != Control::pads || pads.tiles.size() != 4 || pads.tiles[0].title != L"DualSense" ||
+            pads.tiles[0].caption != L"USB+" || pads.tiles[0].action != tr(L"Opcje USB+") ||
             pads.tiles[1].action != L"Rozłącz" || pads.tiles[2].action != L"Połącz" || pads.tiles[2].connected ||
             !pads.tiles[3].pair || pads.tiles[0].picture != devices::Picture::dualsense) return 3217;
     }

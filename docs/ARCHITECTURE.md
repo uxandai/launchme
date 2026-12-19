@@ -36,6 +36,7 @@ workers and comes back as posted messages.
 | `plugins/` | Public plugins built with the launcher: HowLongToBeat and Achievements. |
 | `sdk/` | `launchme_plugin.h` and an example plugin. |
 | `helpers/xbox/` | The Rust helper for the Xbox account (built separately). |
+| `src/dualsense_bridge/`, `third_party/vds/` | [DualSense over Bluetooth](dualsense.md). The shared vds-based core presents each Bluetooth pad as a USB device. Windows uses an on-demand service, usbip-win2 and HidHide. Linux uses a child process, hidraw, vhci_hcd and a socket-activated helper. `src/platform/dualsense_bridge*.cpp` handles setup and IPC. `src/app/dualsense_bt.cpp` owns the UI and session lifetime. |
 | `tests/` | Unit tests (`*_tests.cpp`) and the UI regression cases (`*_ui_cases.hpp`) of `launcher_ui_tests`. |
 | `tools/` | `build.ps1`, probes for real services (manual), `tools/linux/` (Impeller SDK, AppImage, WSL scripts). |
 | `cmake/` | Source lists and the Linux, companion and dependency modules. |

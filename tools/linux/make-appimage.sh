@@ -33,7 +33,9 @@ strip --strip-debug "$APPDIR/usr/bin/launchme"
 cp -r "$BUILD/assets" "$APPDIR/usr/bin/assets"
 [ -d "$BUILD/companion-model" ] && cp -r "$BUILD/companion-model" "$APPDIR/usr/bin/companion-model"
 cp "$SRC/LICENSE" "$APPDIR/usr/bin/LICENSE.txt"
-mkdir -p "$APPDIR/usr/bin/plugin-packages"
+mkdir -p "$APPDIR/usr/bin/plugin-packages/licenses"
+cp "$BUILD/plugin-packages/licenses/"{vds,opus}.txt "$APPDIR/usr/bin/plugin-packages/licenses/"
+cp "$BUILD/dualsense-setup.sh" "$APPDIR/usr/bin/"
 for plugin in howlongtobeat achievements; do
   cp "$BUILD/plugin-packages/launchme.$plugin.zip" "$APPDIR/usr/bin/plugin-packages/"
 done
@@ -63,6 +65,11 @@ LD_LIBRARY_PATH="$BUILD${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}" \
   "$TOOLS/linuxdeploy-x86_64.AppImage" --appdir "$APPDIR" --executable "$APPDIR/usr/bin/launchme" \
   --desktop-file "$OUT/launchme.desktop" --icon-file "$OUT/launchme.png"
 
+# Keep the system helper independent of the AppImage's private libraries.
+for program in launchme_dualsense_bridge launchme-dualsense-helper; do
+  cp "$BUILD/$program" "$APPDIR/usr/bin/"
+  strip --strip-debug "$APPDIR/usr/bin/$program"
+done
 if [ -x "$BUILD/launchme-browser" ]; then
   cp "$BUILD/launchme-browser" "$APPDIR/usr/bin/launchme-browser"
   strip --strip-debug "$APPDIR/usr/bin/launchme-browser"

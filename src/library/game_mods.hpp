@@ -22,9 +22,9 @@
 #include <vector>
 
 namespace game_mods {
-enum class Mod { reshade, renodx, optiscaler, dlss, dlss5, anr };
-inline constexpr int mod_count = 6;
-inline constexpr std::array<Mod, mod_count> all_mods{Mod::reshade, Mod::renodx, Mod::optiscaler, Mod::dlss, Mod::dlss5, Mod::anr};
+enum class Mod { reshade, renodx, optiscaler, dlss, dlss5, anr, unhobblex };
+inline constexpr int mod_count = 7;
+inline constexpr std::array<Mod, mod_count> all_mods{Mod::reshade, Mod::renodx, Mod::optiscaler, Mod::dlss, Mod::dlss5, Mod::anr, Mod::unhobblex};
 const char* slug(Mod mod);           // "reshade", "renodx", "optiscaler", "dlss", "dlss5", "anr" (the record, the settings).
 std::optional<Mod> fromSlug(std::string_view slug);
 const wchar_t* name(Mod mod);        // "ReShade", "RenoDX", "OptiScaler", "DLSS", "DLSS 5", "ANR FG".

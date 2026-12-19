@@ -194,10 +194,10 @@ bool parseRow(const std::string& line, LibraryState& result) {
             std::string key, other;
             if (!field(row, key) || !field(row, other) || key.empty() || other.empty() || key == other) return {};
             result.merged_games[std::move(key)] = std::move(other);
-        } else if (kind == "hidden") {
+        } else if (kind == "hidden" || kind == "mod-tip") {
             std::string key;
             if (!field(row, key) || key.empty()) return {};
-            result.hidden.insert(std::move(key));
+            (kind == "hidden" ? result.hidden : result.dismissed_mod_tips).insert(std::move(key));
         } else if (kind == "steam-hidden-pending") {
             std::string key; int hidden = 0;
             if (!field(row, key) || !key.starts_with("steam-user:") || key.find("/steam:") == key.npos ||
@@ -370,6 +370,11 @@ bool saveLibraryState(const LibraryState& state, const std::filesystem::path& fi
     for (const auto& key : state.hidden) {
         if (key.empty() || !validField(key)) return false;
         output << "hidden " << std::quoted(encoded(key)) << '\n';
+        if (!bounded()) return false;
+    }
+    for (const auto& key : state.dismissed_mod_tips) {
+        if (key.empty() || !validField(key)) return false;
+        output << "mod-tip " << std::quoted(encoded(key)) << '\n';
         if (!bounded()) return false;
     }
     for (const auto& [key, name] : state.excluded_games) {

@@ -943,6 +943,44 @@ private:
     void requestHeadphonePicture();
     void requestControllerPicture(devices::Picture picture);
     void focusCouchCategory();
+    // Obsługa DualSense przez Bluetooth (src/app/dualsense_bt.cpp).
+    void readDualSenseStatus();
+    void dualSenseControllers(const std::vector<devices::Controller>& pads);
+    void showDualSenseOffer();
+    desktop_ui::PadTip controllerTip() const;
+    void controllerTipAction(bool dismiss);
+    void openPadMonitor();
+    void dualSenseOfferAnswer(int index); // PromptKind::dualsense_bt.
+    void openDualSenseTests(const std::wstring& target);
+    void openDualSenseOptions(const devices::Controller& pad);
+    void selectDualSenseColor(uint32_t color);
+    void sendDualSenseTest(int effect);
+    void tickDualSenseDirectTest(const PadReading* reading = nullptr);
+    void syncDualSenseColors(bool reset_game = false);
+    void syncDualSenseDsxServer();
+    void onDualSenseDsxPacket(const dualsense_effects::DsxPacket& packet);
+    void resetDualSenseGameOverrides();
+    std::wstring dualSenseDsxDescription() const;
+    std::wstring dualSensePageSummary() const;
+    void openDualSenseSetup(bool enable_after);
+    void startDualSenseSetup();
+    void onDualSenseProgress(uint64_t generation, dualsense_bridge::Progress progress);
+    void dualSenseSetupKey(WPARAM key, bool repeated);
+    void dualSenseSetupAccept();
+    void dualSenseSetupClose();
+    void setDualSenseBridge(bool on);
+    void toggleDualSenseBridge();
+    void toggleDualSenseSpeaker();
+    std::wstring dualSenseRowDescription() const;
+    void syncDualSenseBridge(); // Starts or stops the bridge to match the switch and the system.
+    void onDualSenseBridgeStarted(uint64_t generation, std::shared_ptr<std::unique_ptr<dualsense_bridge::Client>> client, std::wstring error);
+    void onDualSenseBridgeLine(uint64_t generation, const std::string& line);
+    void onDualSenseBridgeExit(uint64_t generation);
+    void stopDualSenseBridge();
+    void sendDualSenseConfigure();
+    bool dualSenseToastQuiet(const devices::Controller& pad) const;
+    bool dualSenseBridgeOffered() const;  // Opcje uruchamiania shows "Pełna obsługa DualSense po BT".
+    bool dualSensePausedForGame() const;  // A running game turned the bridge off for itself.
     void showCategory(size_t index);
     void rebuildCards(bool preserve_background = true);
     void requestVisibleArt();

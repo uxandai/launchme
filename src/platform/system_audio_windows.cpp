@@ -1,4 +1,5 @@
 #include "system_audio.hpp"
+#include "bridge_audio_windows.hpp"
 #include "../i18n/i18n.hpp"
 #include "../model/headphones.hpp"
 #ifdef _WIN32
@@ -51,6 +52,33 @@ std::optional<GUID> nodeContainer(DEVINST node) {
         type != DEVPROP_TYPE_GUID || size != sizeof(GUID) || IsEqualGUID(value, GUID_NULL)) return {};
     return value;
 }
+
+// Match the actual USB/IP device tree, independent of the endpoint's
+// localized name. A wired DualSense has the same VID/PID on a different hub.
+bool virtualDualSenseOutput(const std::wstring& endpoint) {
+    auto instance = L"SWD\\MMDEVAPI\\" + endpoint;
+    DEVINST node{};
+    if (CM_Locate_DevNodeW(&node, instance.data(), CM_LOCATE_DEVNODE_NORMAL) != CR_SUCCESS) return false;
+    bool sony = false;
+    for (int depth = 0; depth < 8; ++depth) {
+        DEVINST parent{};
+        if (CM_Get_Parent(&parent, node, 0) != CR_SUCCESS) return false;
+        node = parent;
+        wchar_t id[MAX_DEVICE_ID_LEN]{};
+        if (CM_Get_Device_IDW(node, id, MAX_DEVICE_ID_LEN, 0) != CR_SUCCESS) return false;
+        const auto begins = [&](const wchar_t* prefix) { return !_wcsnicmp(id, prefix, std::wcslen(prefix)); };
+        if (begins(L"USB\\VID_054C&PID_0CE6&MI_00") || begins(L"USB\\VID_054C&PID_0DF2&MI_00")) sony = true;
+        if (sony && begins(L"ROOT\\USB\\")) {
+            wchar_t service[128]{};
+            DEVPROPTYPE type{};
+            ULONG size = sizeof(service);
+            return CM_Get_DevNode_PropertyW(node, &DEVPKEY_Device_Service, &type,
+                reinterpret_cast<PBYTE>(service), &size, 0) == CR_SUCCESS && type == DEVPROP_TYPE_STRING &&
+                _wcsicmp(service, L"usbip2_ude") == 0;
+        }
+    }
+    return false;
+}
 std::optional<int> headphoneBattery(IPropertyStore* properties) {
     // Audio profiles can expose a function node or a software endpoint. Follow the former's
     // parents, then use the physical container to associate the latter with its Bluetooth node.
@@ -102,6 +130,57 @@ struct SystemAudio::Impl {
     Microsoft::WRL::ComPtr<IMMDeviceEnumerator> devices;
     std::array<Microsoft::WRL::ComPtr<IAudioEndpointVolume>, 2> endpoints;
 };
+
+unsigned dualsense_bridge::PlaybackDefaults::interval() const {
+    return GetTickCount64() < deadline_ ? 150 : 1500;
+}
+
+void dualsense_bridge::PlaybackDefaults::observe(bool attached) {
+    using Microsoft::WRL::ComPtr;
+    const auto now = GetTickCount64();
+    if (attached) deadline_ = now + 4000;
+    ComPtr<IMMDeviceEnumerator> devices;
+    if (FAILED(CoCreateInstance(__uuidof(MMDeviceEnumerator), nullptr, CLSCTX_INPROC_SERVER,
+                                IID_PPV_ARGS(devices.GetAddressOf())))) return;
+    ComPtr<IMMDeviceCollection> outputs;
+    if (FAILED(devices->EnumAudioEndpoints(eRender, DEVICE_STATE_ACTIVE, outputs.GetAddressOf()))) return;
+    UINT count = 0;
+    if (FAILED(outputs->GetCount(&count))) return;
+    std::vector<std::wstring> current;
+    for (UINT i = 0; i < count; ++i) {
+        ComPtr<IMMDevice> item;
+        if (FAILED(outputs->Item(i, item.GetAddressOf()))) return;
+        current.push_back(endpointId(item.Get()));
+        if (current.back().empty()) return;
+    }
+    const auto selected = [&](ERole role) {
+        ComPtr<IMMDevice> device;
+        if (FAILED(devices->GetDefaultAudioEndpoint(eRender, role, device.GetAddressOf()))) return std::wstring{};
+        return endpointId(device.Get());
+    };
+    for (const auto role : {eConsole, eMultimedia, eCommunications}) {
+        const auto id = selected(role);
+        auto& old = previous_[role];
+        if (id.empty()) continue;
+        // Only undo a move to a newly enumerated bridge endpoint during
+        // attachment. Later manual choices and unrelated hotplug are left alone.
+        if (initialized_ && now < deadline_ && id != old && id != handled_[role] &&
+            std::ranges::find(present_, id) == present_.end() &&
+            std::ranges::find(current, old) != current.end() && virtualDualSenseOutput(id)) {
+            handled_[role] = id;
+            ComPtr<PolicyConfig> policy;
+            if (SUCCEEDED(CoCreateInstance(policy_class, nullptr, CLSCTX_ALL, __uuidof(PolicyConfig),
+                                            reinterpret_cast<void**>(policy.GetAddressOf()))) &&
+                selected(role) == id && SUCCEEDED(policy->SetDefaultEndpoint(old.c_str(), role))) continue;
+        }
+        old = id;
+    }
+    if (!initialized_ || now >= deadline_) {
+        present_ = std::move(current);
+        handled_ = {};
+    }
+    initialized_ = true;
+}
 
 SystemAudio::SystemAudio() : impl_(std::make_unique<Impl>()) {}
 SystemAudio::~SystemAudio() = default;

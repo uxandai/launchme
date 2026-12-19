@@ -24,7 +24,7 @@ enum class Category { appearance, library, emulation, saves, compat, media, audi
 #endif
 enum class Id { font, home_layout, ui_accent, accent, uninstalled, emulation, music, music_theme, ui_sound, toast_sound, boot_sound, opacity, fade, pc_platform, gog_callback, gog_refresh, gog_logout, quick_resume, guide_menu, guide_overlay, overlay_key, overlay_pad, game_fps, game_fps_low, language, custom_add, custom_game,
                 screensaver, screensaver_style, screensaver_minutes, screensaver_start, steam_key, sgdb_key, epic_callback, epic_refresh, epic_logout, tile_shape, rawg_key, show_categories, xmb_posters, xmb_size,
-                ea_callback, ea_refresh, ea_remove, battlenet_import, battlenet_callback, battlenet_remove, steam_controller, focus_spring, flix_size,
+                ea_callback, ea_refresh, ea_remove, battlenet_import, battlenet_callback, battlenet_remove, steam_controller, pad_monitor, dualsense_bt, dualsense_bt_speaker, dualsense_bt_mic, dualsense_bt_haptics, dualsense_bt_setup, dualsense_dsx_udp, focus_spring, flix_size,
                 plugin_install, plugin_enabled, plugin_setting, plugin_remove, pc_connect, pc_client, pc_refresh, pc_excluded, steam_sync, steam_cef_bridge,
                  drm_scan, drm_background, drm_add_root, drm_root, drm_game, show_private, drm_games, tour, start_reset, panel_borders,
                  flix_category_all, accept_action, console_colors, metro_3d, shelves_posters, shelves_steam, shelves_category_all, sound_folder, collection_manage, windowed,
@@ -240,6 +240,7 @@ enum class Page {
     // Biblioteka → Emulacja: the ROM folder, the emulators and the console row; one system (key: its folder).
     emulation, emulation_system,
     fps_limiter, // Funkcje -> FPS i limiter: the widget, its graph, the frame limiter and the limits of single games.
+    dualsense, // Granie i Kontrolery -> DualSense: Bluetooth BT+ bridge, speaker/haptics/mic, drivers and DSX UDP 6969.
     hidden_studios, // Biblioteka → Ukryci wydawcy i developerzy: each one with a switch to show it again.
     excluded_games, // Biblioteka → Co pokazywać → Wykluczone gry: each title with Przywróć.
     // Biblioteka → Ekran główny i kolekcje: every home row (key: its id on Page::home_row) with where it shows.
@@ -289,6 +290,7 @@ inline int sizeSteps(Id id) { return id == Id::xmb_size || id == Id::psfive_size
 // Indexed like AppSettings::AcceptAction.
 inline constexpr std::array<const wchar_t*, 2> accept_actions{trKey(L"Uruchom / instaluj"), trKey(L"Szczegóły")};
 inline constexpr std::array<int, 4> video_delays{1, 3, 5, 10};
+inline constexpr std::array<int, 6> dualsense_haptics_gains{50, 75, 100, 150, 200, 300}; // Percent.
 inline constexpr std::array<int, 4> trailer_spaces{100, 250, 500, 1000}; // MB
 inline constexpr std::array<int, 5> game_music_spaces{100, 250, 500, 1000, 2000}; // MB
 inline constexpr std::array<int, 4> studio_min_counts{1, 2, 3, 5};      // Najmniej gier of a studio.
@@ -440,14 +442,17 @@ struct ColorEditor {
 // pads:    title the pad's name, value its connection and battery, picture its family; key the
 //          Bluetooth address for Połącz/Rozłącz (action), empty = the "Sparuj kontroler" tile.
 struct Tile {
-    std::wstring caption, title, value, key;
+    std::wstring caption, title, value, key, pad_id;
     devices::Picture picture = devices::Picture::none;
     float level = -1;
     std::optional<int> battery;
+    std::optional<uint32_t> led_color;
+    int player_index = 0;
     bool muted = false, input = false, connected = true, pair = false, charging = false;
     std::wstring action; // Button caption; empty: the tile has no action.
     std::vector<Choice> choices;
     int choice = 0;
+    devices::ReportTiming timing;
 };
 struct Row {
     Id id;
@@ -749,20 +754,26 @@ struct Layout {
     float rowStep() const { return compact ? compact_step : row_step; }
     static float middle(const Rect& r) { return (r.top + r.bottom) * 0.5f; }
     float listTop() const { return described ? described_top : plain_top; }
-    float railRight() const { return std::clamp(width * 0.235f, 300.0f, 374.0f); }
+    float railRight() const { return std::clamp(width * 0.255f, 326.0f, 374.0f); }
     float contentLeft() const { return railRight() + 56; }
     float contentRight() const { return width - 64; }
     // The hints start 53 units above the bottom. Keep a small gap below the last visible row.
     float listBottom() const { return height - 72; }
     Rect rail(int index) const { return {56, rail_top + index * 74, railRight() - 22, rail_top + 64 + index * 74}; }
-    // Settings' categories down the rail: 74 apart, closer (and their pills lower) when they would
-    // reach Back (Linux has a ninth, Zgodność, on the 900-high canvas).
+    // Settings' categories down the rail: comfortably spaced across the full rail height
+    // (Back sits above the rail, not below it).
     float categoryStep() const {
         const int count = static_cast<int>(categories.size());
-        return count > 1 ? std::min(74.0f, (height - 110 - 12 - rail_top - 64) / static_cast<float>(count - 1)) : 74.0f;
+        if (count <= 1) return 70.0f;
+        const float bottom_margin = height < 800.0f ? 28.0f : 44.0f;
+        const float max_pill = height < 800.0f ? 42.0f : 52.0f;
+        return std::min(70.0f, (height - bottom_margin - rail_top - max_pill) / static_cast<float>(count - 1));
     }
     Rect categoryRail(int index) const {
-        const float step = categoryStep(), pill = std::min(64.0f, step - 8);
+        const float step = categoryStep();
+        const float max_pill = height < 800.0f ? 42.0f : 52.0f;
+        const float gap = height < 800.0f ? 8.0f : 12.0f;
+        const float pill = std::min(max_pill, std::max(28.0f, step - gap));
         return {56, rail_top + index * step, railRight() - 22, rail_top + pill + index * step};
     }
     // Back: a glass dot level with the heading (the rail's pill glides up onto it); backBar is the line at the bottom the file browser's buttons use.

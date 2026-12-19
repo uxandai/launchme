@@ -487,6 +487,9 @@ void Launcher::beginClose() {
     cancelGameFocus();
     cancelEnterHold(); cancelTabHold(); pointerUp(true);
     controller_input_.stopRumble();
+    dualsense_.dsx_server.stop();
+    resetDualSenseGameOverrides();
+    stopDualSenseBridge(); // The bridge reveals the Bluetooth pads it hid before launchme is gone.
     audio_.cancelPendingMusic(); audio_.stopMusic();
     POINT cursor{};
     if (GetCursorPos(&cursor) && WindowFromPoint(cursor) == hwnd_) SetCursor(nullptr);
@@ -634,6 +637,21 @@ void Launcher::exitPromptAccept() {
         const auto game = std::exchange(restore_game_, Game{});
         if (index == 0) gameSaves(game, true, false);
         else if (index == 1) gameSaves(game, false, false);
+        return;
+    }
+    if (prompt_kind_ == PromptKind::steam_controller) {
+        prompt_kind_ = PromptKind::exit;
+        if (static_cast<int>(choice) == 0) {
+            settings_.steam_controller = true;
+            controller_input_.steamController(true);
+        } else if (static_cast<int>(choice) == 2) settings_.steam_controller_prompt_dismissed = true;
+        else return;
+        settingsChanged();
+        return;
+    }
+    if (prompt_kind_ == PromptKind::dualsense_bt) {
+        prompt_kind_ = PromptKind::exit;
+        dualSenseOfferAnswer(static_cast<int>(choice)); // 0 install or switch on, 1 later, 2 never ask again.
         return;
     }
     if (prompt_kind_ == PromptKind::move_videos) {

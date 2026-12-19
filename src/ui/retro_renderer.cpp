@@ -25,7 +25,7 @@ IDWriteTextFormat* Renderer::retroFont(int which) {
     which = std::clamp(which, 0, 3);
     auto& format = retro_fonts_[static_cast<size_t>(which)];
     if (format) return format.Get();
-    const float size = sizes[which];
+    const float size = sizes[which] * (handheld_ ? 0.8f : 1.0f);
     if (!pixel_fonts_ || FAILED(dwrite_->CreateTextFormat(L"Press Start 2P", pixel_fonts_.Get(), DWRITE_FONT_WEIGHT_NORMAL, DWRITE_FONT_STYLE_NORMAL,
                                                           DWRITE_FONT_STRETCH_NORMAL, size, L"pl-PL", format.GetAddressOf()))) {
         format.Reset();

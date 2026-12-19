@@ -1,4 +1,5 @@
 #include "steam_controller.hpp"
+#include "controller_timing.hpp"
 #include <hidsdi.h>
 #include <xinput.h>
 #include <algorithm>
@@ -84,6 +85,7 @@ struct Reader::Worker {
         size_t feature_length = 0;
         bool connected = false, lizard_off = false;
         ULONGLONG last_state = 0, last_lizard = 0;
+        devices::ControllerTiming meter;
         PadReading reading;
         std::optional<Battery> battery;
 
@@ -128,14 +130,15 @@ struct Reader::Worker {
         registry_active = false;
     }
 
-    static std::unique_ptr<Slot> open(const Interface& item) {
+    std::unique_ptr<Slot> open(const Interface& item) {
         auto slot = std::make_unique<Slot>();
         slot->path = item.path;
         slot->product = item.product;
         slot->bluetooth = bluetoothPath(item.path, item.product);
         // Shared access: Steam, SDL games and other tools may open the same collection.
         constexpr DWORD share = FILE_SHARE_READ | FILE_SHARE_WRITE;
-        slot->file = CreateFileW(item.path.c_str(), GENERIC_READ | GENERIC_WRITE, share, nullptr, OPEN_EXISTING, FILE_FLAG_OVERLAPPED, nullptr);
+        // A null owner only discovers live devices, including occupied Puck slots.
+        if (window) slot->file = CreateFileW(item.path.c_str(), GENERIC_READ | GENERIC_WRITE, share, nullptr, OPEN_EXISTING, FILE_FLAG_OVERLAPPED, nullptr);
         slot->writable = slot->file != INVALID_HANDLE_VALUE;
         if (!slot->writable)
             slot->file = CreateFileW(item.path.c_str(), GENERIC_READ, share, nullptr, OPEN_EXISTING, FILE_FLAG_OVERLAPPED, nullptr);
@@ -173,6 +176,7 @@ struct Reader::Worker {
             slot.reading.id = slot.path;
             slot.connected = true;
             slot.last_state = now;
+            slot.meter.observe();
         } else if (auto battery = parseBattery(report)) slot.battery = battery;
         else if (const auto link = parseWireless(report); link && !*link) slot.connected = false;
     }
@@ -210,7 +214,8 @@ struct Reader::Worker {
         std::vector<Pad> live;
         for (const auto& slot : slots) {
             if (!slot->live(now)) continue;
-            Pad pad{slot->path, slot->product, slot->reading, receiver(slot->product), slot->bluetooth, !steam};
+            Pad pad{slot->path, slot->product, slot->reading, receiver(slot->product), slot->bluetooth, window && !steam};
+            pad.timing = slot->meter.current();
             if (slot->battery) { pad.reading.battery = slot->battery->level; pad.reading.charging = slot->battery->charging; }
             live.push_back(std::move(pad));
         }
@@ -223,7 +228,7 @@ struct Reader::Worker {
         bool steam = false;
         for (;;) {
             const auto now = GetTickCount64();
-            if (now >= next_steam) { steam = steamRunning(); next_steam = now + steam_check_ms; }
+            if (window && now >= next_steam) { steam = steamRunning(); next_steam = now + steam_check_ms; }
             if (now >= next_scan) { scan(); next_scan = now + rescan_ms; }
             std::vector<HANDLE> waits{stop};
             for (const auto& slot : slots)
@@ -234,11 +239,11 @@ struct Reader::Worker {
             const auto time = GetTickCount64();
             for (auto& slot : slots) service(*slot, time);
             std::erase_if(slots, [](const auto& slot) { return slot->failed; });
-            const bool own = !steam && GetForegroundWindow() == window;
+            const bool own = window && !steam && GetForegroundWindow() == window;
             for (auto& slot : slots) heartbeat(*slot, own, steam, time);
             publish(steam, time);
         }
-        const bool steam_now = steamRunning();
+        const bool steam_now = window && steamRunning();
         for (auto& slot : slots)
             if (slot->lizard_off && !steam_now) slot->feature(lizardReport(true, slot->feature_length));
         slots.clear();

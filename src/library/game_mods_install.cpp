@@ -1,4 +1,5 @@
 #include "game_mods_install.hpp"
+#include "recommended_mods.hpp"
 #include "game_mods_sources.hpp"
 #include "../i18n/i18n.hpp"
 #include "../platform/ascii_text.hpp"
@@ -11,6 +12,7 @@
 
 #include <algorithm>
 #include <chrono>
+#include <thread>
 
 namespace fs = std::filesystem;
 
@@ -127,11 +129,12 @@ struct Job {
         if (!removeFiles(found->second)) { save(); return fail(tr(L"Nie udało się usunąć wszystkich plików (czy gra działa?).")); }
         record.mods.erase(found);
         rescan();
-        restoreSlot(taker);
+        if (mod == Mod::optiscaler || mod == Mod::anr) restoreSlot(taker);
         return true;
     }
     bool anyOptiScaler() const { return file_io::isFile(folder() / L"OptiScaler.ini") || state[Mod::optiscaler].present; }
 
+    bool unhobblex();
     bool reshade(std::string method);
     bool reshadeShaders(RecordEntry& own);
     void reshadePresets(RecordEntry& own);
@@ -621,6 +624,48 @@ bool Job::removeAnr() {
     return true;
 }
 
+constexpr auto loader_hash = "96002cad648f0dc7ff82ba2f22104d1df9c4eac2bec7f1321f79190da6653a14";
+
+bool Job::unhobblex() {
+    const auto loader = folder() / L"PhysXLoader.dll";
+    if (!compatiblePhysX(request.target)) return fail(tr(L"Nieobsługiwana wersja PhysX. Sprawdź folder programu gry."));
+    const auto original = hashing::fileHex(hashing::Algorithm::sha256, loader);
+    const auto backupExists = [&] {
+        return file_io::isFile(folder() / L"PhysXLoader.dll.orig") || file_io::isFile(folder() / L"PhysXLoader.dll.orig_bl2") ||
+               file_io::isFile(folder() / L"PhysXLoader.dll.launchme-backup");
+    };
+    if (record.find(Mod::unhobblex) || backupExists() || original.empty() || original == loader_hash)
+        return fail(tr(L"Wykryto istniejącą instalację lub kopię PhysXLoader.dll."));
+    const auto archive = cache("UnhobbleX-0.0.1-windows.zip");
+    if (!file(L"https://github.com/villevu/UnhobbleX/releases/download/v0.0.1/UnhobbleX-0.0.1-windows.zip", archive, L"UnhobbleX")) return false;
+    if (hashing::fileHex(hashing::Algorithm::sha256, archive) != "46e1ce3998a229af370c0710384691eaee100159986ad80e6fffaf47052d2462") {
+        std::error_code ec;
+        fs::remove(archive, ec);
+        return fail(tr(L"Błędna suma kontrolna UnhobbleX."));
+    }
+    zip_archive::Reader zip;
+    if (!zip.open(archive)) return false;
+    const auto dll = zip.read("UnhobbleX-0.0.1/UnhobbleX-files/loader/PhysXLoader.dll", 8 * 1024 * 1024);
+    if (!dll || cancelled() || hashing::bytesHex(hashing::Algorithm::sha256,
+            {reinterpret_cast<const uint8_t*>(dll->data()), dll->size()}) != loader_hash) return false;
+    // A download can take minutes. Do not replace a loader updated by the store in the meantime.
+    if (backupExists() || original != hashing::fileHex(hashing::Algorithm::sha256, loader) || !compatiblePhysX(request.target))
+        return fail(tr(L"Zmieniono plik PhysX lub brakuje kopii zapasowej."));
+    auto& own = entry(Mod::unhobblex);
+    own.version = "0.0.1";
+    if (!placeBytes(*dll, loader, own)) return fail(tr(L"Nie udało się zapisać PhysXLoader.dll."));
+    // Without a thread count the standalone hook stays dormant until the vendor app connects.
+    const auto config = folder() / L"physx_par.txt";
+    const auto threads = std::clamp(std::thread::hardware_concurrency(), 2u, 12u);
+    if (!file_io::isFile(config)) own.detail = std::to_wstring(threads);
+    if (!own.detail.empty() && !placeBytes(std::to_string(threads), config, own)) {
+        removeFiles(own);
+        return fail(tr(L"Nie udało się zapisać konfiguracji PhysX."));
+    }
+    if (!save()) { removeFiles(own); return false; }
+    return true;
+}
+
 bool Job::remove(Mod mod) {
     auto found = record.mods.find(slug(mod));
     if (found == record.mods.end()) {
@@ -642,6 +687,17 @@ bool Job::remove(Mod mod) {
         }
         break;
     case Mod::anr: return removeAnr() && save();
+    case Mod::unhobblex:
+        if (found->second.files.empty() || found->second.files.front().path != folder() / L"PhysXLoader.dll" ||
+            found->second.files.front().backup != folder() / L"PhysXLoader.dll.launchme-backup" ||
+            hashing::fileHex(hashing::Algorithm::sha256, folder() / L"PhysXLoader.dll") != loader_hash ||
+            !file_io::isFile(folder() / L"PhysXLoader.dll.launchme-backup"))
+            return fail(tr(L"Zmieniono plik PhysX lub brakuje kopii zapasowej."));
+        // Keep a thread configuration that has been edited since installation.
+        std::erase_if(found->second.files, [&](const PlacedFile& file) {
+            return file.path == folder() / L"physx_par.txt" && file_io::readText(file.path, 256) != utf8(found->second.detail);
+        });
+        break;
     default: break;
     }
     progress(std::wstring(tr(L"Usuwanie: ")) + name(mod) + L"…");
@@ -672,6 +728,44 @@ bool extractZip(const fs::path& archive, const fs::path& folder) {
     return true;
 }
 
+// Check the fresh scan before any download or rename. Keep hard incompatibilities in the
+// installers. A warning can only approve the same combination and destination on the next press.
+std::wstring overlap(const Request& request, const State& state) {
+    const auto mod = request.mod;
+    const auto& reshade = state[Mod::reshade];
+    const auto& opti = state[Mod::optiscaler];
+    if (request.remove) {
+        if (mod == Mod::reshade && (state[Mod::renodx].ours || state[Mod::dlss5].ours))
+            return tr(L"Usunięcie ReShade usunie też jego dodatki Launchme (RenoDX lub DLSS 5).");
+        if (mod == Mod::optiscaler && state[Mod::anr].ours && state[Mod::anr].method == "addon")
+            return tr(L"Usunięcie OptiScalera usunie też dodatek ANR FG.");
+        return {};
+    }
+    const auto& current = state[mod];
+    if (current.present && !current.ours && mod != Mod::dlss && !(mod == Mod::optiscaler && state[Mod::anr].method == "full"))
+        return std::wstring(name(mod)) + tr(L" pochodzi z innego narzędzia. Zastąpić jego pliki?");
+    const bool full = mod == Mod::anr && !opti.present && request.method != "addon";
+    const bool proxy = mod == Mod::optiscaler || full;
+    const bool adds_reshade = mod == Mod::reshade || ((mod == Mod::renodx || mod == Mod::dlss5) && !reshade.present);
+    if (proxy || adds_reshade) {
+        const auto slot = proxy ? methodOr(Mod::optiscaler, full ? request.optiscaler_method : request.method) :
+            methodOr(Mod::reshade, mod == Mod::reshade ? request.method : request.reshade_method);
+        const auto target = request.target.folder / wide(slot);
+        if (proxy && reshade.present && ascii_text::equalIgnoreCase(reshade.method, slot))
+            return wide(slot) + tr(L" należy do ReShade. Przenieść ReShade i wczytywać go przez OptiScaler?");
+        if (adds_reshade && opti.present && !reshade.present)
+            return tr(L"OptiScaler jest już w grze. Włączyć w nim ładowanie ReShade?");
+        if (!(adds_reshade && opti.present) && file_io::isFile(target) &&
+            !(current.ours && ascii_text::equalIgnoreCase(current.method, slot)))
+            return wide(slot) + tr(L" już istnieje. Zastąpić plik po wykonaniu kopii?");
+    }
+    if ((mod == Mod::dlss5 && state[Mod::renodx].present) || (mod == Mod::renodx && state[Mod::dlss5].present))
+        return tr(L"RenoDX i DLSS 5 używają dodatków ReShade. Mogą zmieniać te same shadery. Kontynuować?");
+    if ((mod == Mod::anr && state[Mod::dlss5].present) || (mod == Mod::dlss5 && state[Mod::anr].present))
+        return tr(L"ANR FG i DLSS 5 zmieniają renderowanie klatek. Połączenie może być niestabilne. Kontynuować?");
+    return {};
+}
+
 Outcome apply(const Request& request, const fs::path& data, const Services& services) {
     Outcome outcome;
     const auto& target = request.target;
@@ -691,6 +785,10 @@ Outcome apply(const Request& request, const fs::path& data, const Services& serv
         outcome.message = std::wstring(tr(L"Gra ma zabezpieczenie: ")) + names + tr(L". Mod może skończyć się banem w grze sieciowej. Naciśnij jeszcze raz, by zainstalować.");
         return outcome;
     }
+    if (!request.remove) {
+        const auto warning = overlap(request, job.state);
+        if (!warning.empty() && warning != request.confirmed_warning) return {Problem::conflict, warning};
+    }
     const auto method = request.method;
     bool ok = false;
     if (request.remove) ok = job.remove(request.mod);
@@ -701,6 +799,7 @@ Outcome apply(const Request& request, const fs::path& data, const Services& serv
     case Mod::dlss: ok = job.dlss(method); break;
     case Mod::dlss5: ok = job.dlss5(); break;
     case Mod::anr: ok = job.anr(method); break;
+    case Mod::unhobblex: ok = job.unhobblex(); break;
     }
     if (!ok) { outcome.message = job.error.empty() ? std::wstring(tr(L"Nie udało się.")) : job.error; return outcome; }
     outcome.problem = Problem::none;
@@ -712,6 +811,7 @@ Outcome apply(const Request& request, const fs::path& data, const Services& serv
         if (request.mod == Mod::renodx || request.mod == Mod::dlss5) outcome.message += tr(L" Wyłącz Auto HDR i RTX HDR dla tej gry.");
         if (request.mod == Mod::optiscaler || (request.mod == Mod::anr && job.record.find(Mod::anr) && job.record.find(Mod::anr)->method == "full"))
             outcome.message += tr(L" Menu OptiScalera: klawisz Insert.");
+        if (request.mod == Mod::unhobblex) outcome.message += tr(L" Włącz efekty PhysX w grze i wybierz CPU w panelu NVIDIA.");
         if (request.mod == Mod::reshade) outcome.message += std::wstring(tr(L" Menu ReShade: klawisz ")) + reshadeKey(request.reshade_key).label + L".";
     }
     return outcome;

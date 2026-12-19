@@ -38,6 +38,11 @@ std::optional<PadReading> parseState(std::span<const uint8_t> report) {
     for (const auto& [from, to] : button_map) if (bits & from) reading.buttons |= to;
     reading.x = le16(report, 10);
     reading.y = le16(report, 12);
+    reading.rx = le16(report, 14);
+    reading.ry = le16(report, 16);
+    reading.l2 = static_cast<uint8_t>(std::clamp<int>(le16(report, 6), 0, 32767) >> 7);
+    reading.r2 = static_cast<uint8_t>(std::clamp<int>(le16(report, 8), 0, 32767) >> 7);
+    // Trigger travel is for the monitor. Keep the existing navigation bindings unchanged.
     return reading;
 }
 

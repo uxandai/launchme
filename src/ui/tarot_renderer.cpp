@@ -110,14 +110,15 @@ bool Renderer::createTarotFonts() {
         return true;
     };
     // Launchme's own typeface everywhere (Interfejs → Czcionka), as the rest of Tryb TV.
+    const float tv = handheld_ ? 0.8f : 1.0f;
     const std::initializer_list<const wchar_t*> own = {};
-    if (!make(tarot_title_font_, own, 56, DWRITE_FONT_WEIGHT_SEMI_LIGHT, DWRITE_FONT_STYLE_NORMAL, false) ||
-        !make(tarot_name_font_, own, 17, DWRITE_FONT_WEIGHT_SEMI_BOLD, DWRITE_FONT_STYLE_NORMAL, false) ||
-        !make(tarot_numeral_font_, own, 15, DWRITE_FONT_WEIGHT_NORMAL, DWRITE_FONT_STYLE_NORMAL, false) ||
-        !make(tarot_question_font_, own, 28, DWRITE_FONT_WEIGHT_NORMAL, DWRITE_FONT_STYLE_NORMAL, true) ||
-        !make(tarot_body_font_, own, 15, DWRITE_FONT_WEIGHT_NORMAL, DWRITE_FONT_STYLE_NORMAL, true) ||
-        !make(tarot_small_font_, own, 15, DWRITE_FONT_WEIGHT_NORMAL, DWRITE_FONT_STYLE_NORMAL, false) ||
-        !make(tarot_result_font_, own, 21, DWRITE_FONT_WEIGHT_SEMI_BOLD, DWRITE_FONT_STYLE_NORMAL, true)) return false;
+    if (!make(tarot_title_font_, own, 56 * tv, DWRITE_FONT_WEIGHT_SEMI_LIGHT, DWRITE_FONT_STYLE_NORMAL, false) ||
+        !make(tarot_name_font_, own, 17 * tv, DWRITE_FONT_WEIGHT_SEMI_BOLD, DWRITE_FONT_STYLE_NORMAL, false) ||
+        !make(tarot_numeral_font_, own, 15 * tv, DWRITE_FONT_WEIGHT_NORMAL, DWRITE_FONT_STYLE_NORMAL, false) ||
+        !make(tarot_question_font_, own, 28 * tv, DWRITE_FONT_WEIGHT_NORMAL, DWRITE_FONT_STYLE_NORMAL, true) ||
+        !make(tarot_body_font_, own, 15 * tv, DWRITE_FONT_WEIGHT_NORMAL, DWRITE_FONT_STYLE_NORMAL, true) ||
+        !make(tarot_small_font_, own, 15 * tv, DWRITE_FONT_WEIGHT_NORMAL, DWRITE_FONT_STYLE_NORMAL, false) ||
+        !make(tarot_result_font_, own, 21 * tv, DWRITE_FONT_WEIGHT_SEMI_BOLD, DWRITE_FONT_STYLE_NORMAL, true)) return false;
     if (!tarot_stroke_)
         factory_->CreateStrokeStyle(D2D1::StrokeStyleProperties(D2D1_CAP_STYLE_ROUND, D2D1_CAP_STYLE_ROUND, D2D1_CAP_STYLE_ROUND,
                                                                 D2D1_LINE_JOIN_ROUND), nullptr, 0, tarot_stroke_.GetAddressOf());

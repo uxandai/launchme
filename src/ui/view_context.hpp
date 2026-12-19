@@ -27,6 +27,7 @@
 #include "screensaver.hpp"
 #include "identify_view.hpp"
 #include "bulk_covers_view.hpp"
+#include "dualsense_setup_view.hpp"
 #include "plugin_page.hpp"
 #include "../model/game_fps.hpp"
 #include "../platform/display_mode.hpp"
@@ -413,6 +414,7 @@ struct ViewContext {
     bool details_loading = false;
     const identify_ui::State* identify = nullptr;
     const bulk_covers_ui::State* bulk_covers = nullptr;
+    const dualsense_setup_ui::State* dualsense_setup = nullptr; // Obsługa DualSense przez Bluetooth.
     std::wstring rating_label;
     int detail_rating = -2, detail_identify = -2;
     int detail_action = 0;
@@ -463,6 +465,7 @@ struct ViewContext {
     // The details page's game: its mods found in its folder (Opcje uruchamiania → Mody), a badge each on a
     // line of their own under the facts; empty: none, not scanned yet, or the badges are off.
     std::vector<std::wstring> mod_badges;
+    std::wstring mod_tip;
     std::vector<std::wstring> tech_badges; // PCGamingWiki + Anti-Cheat chips drawn at the top of Information.
     int detail_close_action = -2; // "Zamknij grę" beside Wróć while the game runs; -2 = none.
     bool menu_beside = false;  // The game menu opens beside the card (XMB, Flix, list view).

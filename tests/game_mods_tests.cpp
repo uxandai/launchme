@@ -1,3 +1,5 @@
+#include "../src/library/recommended_mods.hpp"
+#include "../src/library/emulator_mods.hpp"
 // Opcje uruchamiania → Mody (src/library/game_mods*.hpp): the sources' formats, the record, the INI edits,
 // and whole installs and removals in a temporary game folder with every outside effect faked (pages and
 // releases served from memory, downloads copied from local fixtures, ANR FG's PowerShell installer played
@@ -228,7 +230,12 @@ int main() {
         Request request;
         request.mod = mod; request.method = std::move(method); request.remove = remove; request.target = target;
         request.reshade_method = "dxgi.dll";
-        return apply(request, data, services);
+        auto result = apply(request, data, services);
+        if (result.problem == Problem::conflict) {
+            request.confirmed_warning = result.message;
+            result = apply(request, data, services);
+        }
+        return result;
     };
 
     // ReShade as dxgi.dll with its ini, custom menu key, trimmed shader packs and ready-made presets.
@@ -258,6 +265,16 @@ int main() {
     outcome = run(Mod::renodx, "game");
     if (!outcome.ok() || read(game / L"renodx-1000xresist.addon64") != "renodx addon") return 43;
     // OptiScaler as dxgi.dll: ReShade moves to ReShade64.dll, which OptiScaler loads.
+    {
+        Request conflict;
+        conflict.target = target;
+        conflict.mod = Mod::optiscaler;
+        conflict.method = "dxgi.dll";
+        conflict.confirmed_warning = L"stale";
+        const auto warning = apply(conflict, data, services);
+        if (warning.problem != Problem::conflict || warning.message.find(L"ReShade") == std::wstring::npos ||
+            read(game / "dxgi.dll") != "reshade 64" || fs::exists(game / "OptiScaler.ini")) return 101;
+    }
     outcome = run(Mod::optiscaler, "dxgi.dll");
     if (!outcome.ok() || read(game / L"dxgi.dll") != "optiscaler" || read(game / L"ReShade64.dll") != "reshade 64" ||
         read(game / L"D3D12_Optiscaler" / L"D3D12Core.dll") != "core" || file_io::isFile(game / L"setup_windows.bat") ||
@@ -364,5 +381,50 @@ int main() {
     pe[0x84] = static_cast<char>(0x64); pe[0x85] = static_cast<char>(0x86);
     write(root / L"x64.exe", pe);
     if (!x86Image(root / L"x86.exe") || x86Image(root / L"x64.exe") || x86Image(root / L"Bare" / L"Bare.exe")) return 67;
+    Target pc;
+    pc.steam_appid = 49520;
+    pc.title = L"Metro 2033 Redux";
+    if (!localPhysX(pc) || recommend(pc, {}).size() != 1) return 102;
+    pc.steam_appid = 0;
+    if (!recommend(pc, {}).empty()) return 103;
+    pc.steam_appid = 200260;
+    pc.folder = root / "arkham";
+    write(pc.folder / "BatmanAC.exe", "game");
+    write(pc.folder / "PhysXLoader.dll", "original");
+    write(pc.folder / "PhysXCore.dll", "unsupported");
+    Request unsupported;
+    unsupported.mod = Mod::unhobblex;
+    unsupported.target = pc;
+    if (apply(unsupported, data, {}).ok() || read(pc.folder / "PhysXLoader.dll") != "original") return 104;
+    pc.kind = TargetKind::emulator;
+    if (recommend(pc, L"GZLE01").empty() || !recommend(pc, L"GZLP01").empty() ||
+        recommend(pc, L"SCUS97399").empty() || recommend(pc, L"01006F8002326000").empty()) return 105;
+    const auto fire_emblem = recommend(pc, L"010055D009F78000");
+    if (fire_emblem.empty() || fire_emblem.front()->url.find(L"010055D009F78800") == std::wstring_view::npos) return 111;
+    emulator_saves::Environment env;
+    const auto profile = root / "profiles";
+    env.folders[L"ryujinx"] = profile;
+    const auto mods = profile / "games" / "01006f8002326000" / "mods.json";
+    write(mods, R"({"mods":[{"name":"60 FPS","enabled":false},{"name":"21:9","enabled":true}],"untouched":42})");
+    emulator_saves::GameQuery query{L"ryujinx", root / "Ryujinx.exe", root / "Animal Crossing [01006F8002326000].nsp"};
+    const auto first = emulator_mods::read(query, env);
+    if (first.options.size() != 2 || first.options[0].enabled || !first.options[1].enabled || !emulator_mods::toggle(first, 0)) return 106;
+    if (emulator_mods::toggle(first, 1) || read(mods).find("42") == std::string::npos ||
+        !file_io::isFile(mods.parent_path() / "mods.json.launchme-backup")) return 107;
+    const auto second = emulator_mods::read(query, env);
+    if (second.options.size() != 2 || !second.options[0].enabled || !second.options[1].enabled) return 108;
+    query = {L"dolphin", root / "Dolphin.exe", root / "game.iso"};
+    env.folders[L"dolphin"] = profile;
+    std::string disc(128, '\0');
+    disc.replace(0, 6, "GZLE01");
+    disc.replace(0x1c, 4, "\xc2\x33\x9f\x3d");
+    write(query.rom, disc);
+    const auto ini = profile / "GameSettings" / "GZLE01.ini";
+    write(ini, "[Gecko]\r\n$Wide [Author]\r\n01234567 12345678\r\n[Gecko_Enabled]\r\n$Wide\r\n[Core]\r\nCPUThread = True\r\n");
+    const auto gc = emulator_mods::read(query, env);
+    if (gc.options.size() != 1 || !gc.options.front().enabled || !emulator_mods::toggle(gc, 0)) return 109;
+    const auto off = emulator_mods::read(query, env);
+    if (off.options.size() != 1 || off.options.front().enabled || read(ini).find("CPUThread = True\r\n") == std::string::npos ||
+        !emulator_mods::toggle(off, 0) || emulator_mods::toggle(off, 0)) return 110;
     return 0;
 }

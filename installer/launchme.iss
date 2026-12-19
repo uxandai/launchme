@@ -117,6 +117,11 @@ Filename: "{app}\{#AppExe}"; Description: "{cm:LaunchProgram,{#AppName}}"; Flags
 ; The launcher's own update (/RELAUNCH=1): the new version starts again, as the user, not elevated.
 Filename: "{app}\{#AppExe}"; Flags: nowait runasoriginaluser; Check: Relaunch
 
+[UninstallRun]
+; The DualSense over Bluetooth bridge's service (registered only if the player set it up): stopped and removed,
+; its pads revealed. Exits at once without a UAC prompt when there is no service.
+Filename: "{app}\launchme_dualsense_bridge.exe"; Parameters: "--uninstall-service"; Flags: runhidden waituntilterminated skipifdoesntexist; RunOnceId: "LaunchmeDualSenseBridge"
+
 [InstallDelete]
 ; An interrupted self-update's leftovers.
 Type: filesandordirs; Name: "{app}\.update"

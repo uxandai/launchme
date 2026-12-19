@@ -73,6 +73,13 @@ void Launcher::click(float mouse_x, float mouse_y, bool double_click) {
         if (hit >= 0 && !double_click) { bulk_ui_.focus = hit; bulkCoversKey(VK_RETURN, false); }
         return;
     }
+    case Modal::dualsense_setup: {
+        const auto& ui = dualsense_.setup;
+        const int hit = (ui.testing() ? dualsense_setup_ui::TestLayout{view.width, view.height, false, ui.pad_mode}.hit(x, y) :
+            dualsense_setup_ui::Layout{view.width, view.height, static_cast<int>(ui.progress.steps.size()), ui.buttons()}.hit(x, y));
+        if (hit >= 0 && !double_click) { dualsense_.setup.focus = hit; dualSenseSetupAccept(); }
+        return;
+    }
     case Modal::identify: if (!double_click) identifyClick(x, y); return;
     case Modal::gog_install: {
         const auto row = gog_install_ui::Layout{view.width, view.height, gog_install_ui::helperInstall(gog_install_ui_.game.source) || gog_install_ui_.steam}.hit(x, y);
@@ -377,6 +384,11 @@ bool Launcher::hoverButton(float mouse_x, float mouse_y) const {
         if (desktop_meta_.find.open) return meta_find::Layout{view.width, view.height, true}.hit(x, y, desktop_meta_.find) >= 0;
         return desktop_ui::MetaLayout{view.width, view.height, true}.hit(x, y) >= desktop_ui::meta_fields;
     case Modal::bulk_covers: return bulk_covers_ui::Layout{view.width, view.height, bulk_ui_.buttons()}.hit(x, y) >= 0;
+    case Modal::dualsense_setup: {
+        const auto& ui = dualsense_.setup;
+        return (ui.testing() ? dualsense_setup_ui::TestLayout{view.width, view.height, false, ui.pad_mode}.hit(x, y) :
+            dualsense_setup_ui::Layout{view.width, view.height, static_cast<int>(ui.progress.steps.size()), ui.buttons()}.hit(x, y)) >= 0;
+    }
     case Modal::identify: {
         const identify_ui::Layout layout{view.width, view.height};
         if (!identify_state_.manual) return layout.back().contains(x, y) || (!identify_state_.applying && layout.manualButton().contains(x, y));

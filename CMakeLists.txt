@@ -291,6 +291,7 @@ launchme_executable(rebuild_crops
     LIBS windowscodecs shell32 ole32 advapi32)
 
 include(CTest)
+include(cmake/DualSenseBridge.cmake)
 launchme_executable(battlenet_install_probe
     SOURCES tools/battlenet_install_probe.cpp ${LAUNCHME_PC_SCAN_SOURCES}
     LIBS advapi32 shell32)
@@ -329,6 +330,7 @@ if(BUILD_TESTING)
     launchme_executable(amazon_tests TEST amazon_nile_contracts SOURCES tests/amazon_tests.cpp)
     launchme_executable(store_updates_tests TEST store_game_updates_epic_gog_amazon SOURCES tests/store_updates_tests.cpp)
     add_test(NAME aurelia_desktop_tv_integration COMMAND launcher_ui_tests --aurelia)
+    add_test(NAME dualsense_bluetooth_offer_and_setup COMMAND launcher_ui_tests --dualsense-bt)
     add_test(NAME amazon_games_nile_flow COMMAND launcher_ui_tests --amazon)
     add_test(NAME profile_transfer_settings_flow COMMAND launcher_ui_tests --transfer)
     launchme_executable(xbox_account_tests TEST xbox_account_contracts SOURCES tests/xbox_account_tests.cpp)
@@ -465,6 +467,8 @@ if(BUILD_TESTING)
         LIBS windowsapp hid xinput)
     launchme_executable(controller_models_tests TEST controller_picture_classification
         SOURCES tests/controller_models_tests.cpp)
+    launchme_executable(dualsense_bridge_tests TEST dualsense_bridge_plan_protocol_and_offer
+        SOURCES tests/dualsense_bridge_tests.cpp src/dualsense_bridge/bridge_protocol.cpp)
     launchme_executable(device_live_test
         SOURCES tests/device_live_test.cpp src/platform/device_service.cpp src/platform/device_service_windows.cpp
             src/platform/game_controllers.cpp src/platform/game_controllers_windows.cpp src/platform/steam_controller.cpp
@@ -501,6 +505,7 @@ if(BUILD_TESTING)
     companion_embedding_assets(launcher_ui_tests)
     if(MSVC)
         target_compile_options(launcher_ui_tests PRIVATE /bigobj) # Every *_ui_cases.hpp lands in one object file.
+        target_link_options(launcher_ui_tests PRIVATE /STACK:4194304) # Multi-Launcher UI test cases exceed the 1 MiB default stack.
     endif()
     target_sources(launcher_ui_tests PRIVATE "${CMAKE_CURRENT_BINARY_DIR}/companion.rc")
     add_dependencies(launcher_ui_tests launchme_audio)

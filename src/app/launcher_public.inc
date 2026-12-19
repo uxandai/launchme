@@ -8,6 +8,7 @@
     void onBulkCovers(std::unique_ptr<BulkCoversMessage> message);
     void onSteamSync(std::unique_ptr<SteamSyncMessage> message);
     bool bulkCoversOpen() const { return bulk_ui_.open; }
+    bool dualSenseSetupOpen() const { return dualsense_.setup.open; } // Obsługa DualSense przez Bluetooth (dualsense_bt.cpp).
     void bulkCoversKey(WPARAM key, bool repeated);
     void bulkCoversClose();
     void onFriends(std::unique_ptr<FriendsMessage> message);
@@ -742,7 +743,7 @@
         return prompt_kind_ == PromptKind::uninstall || prompt_kind_ == PromptKind::uninstall_prefix ||
                prompt_kind_ == PromptKind::remove || prompt_kind_ == PromptKind::forget_search ||
                prompt_kind_ == PromptKind::exclude || prompt_kind_ == PromptKind::delete_collection ||
-               prompt_kind_ == PromptKind::blocking_games
+               prompt_kind_ == PromptKind::blocking_games || prompt_kind_ == PromptKind::dualsense_bt || prompt_kind_ == PromptKind::steam_controller
 #ifndef _WIN32
                || prompt_kind_ == PromptKind::steam_game_save
 #endif
@@ -918,7 +919,7 @@
     // exit prompt over the power menu over the walkthrough … the GOG/Epic installer lowest. The
     // topmost open one takes keys, pad buttons, the wheel and clicks before any screen, drawer or
     // menu. The on-screen keyboard is not a layer: it types into the field of the layer beneath.
-    enum class Modal { none, exit_prompt, power_menu, tour, file_browser, library_dialog, custom_editor, bulk_covers, identify, gog_install, companion_picker, tarot,
+    enum class Modal { none, exit_prompt, power_menu, tour, file_browser, library_dialog, custom_editor, bulk_covers, dualsense_setup, identify, gog_install, companion_picker, tarot,
                        whats_new, profile, notifications, metadata, aurelia, theme_studio, game_case };
     Modal topModal() const;
     // The topmost of the dialogs under the walkthrough (file picker … installer): Back and typed

@@ -93,7 +93,13 @@ struct ExtraRow {
     bool enabled = true;
 };
 // One mod's row on the Mody tab, as the launcher describes it.
+enum class ModGroup { none, graphics, scaling, emulator };
 struct ModRow {
+    ModGroup group = ModGroup::none;
+    int install_index = -1;
+    bool recommended = false, next_page = false;
+    int profile_index = -1;
+    std::wstring url;
     std::wstring name;    // "ReShade"
     std::wstring status;  // "Zainstalowany przez Launchme · 6.8.0 · dxgi.dll", "Nie zainstalowano"…
     std::wstring method;  // The chosen method's label.
@@ -110,7 +116,7 @@ struct ModRow {
 // aurelia: managed by Aurelia instead of the Steam client, with "…" (Zarządzaj · Aurelia);
 // log, hdr, aurelia_log (Aurelia's own log): its switches.
 struct Option {
-    enum class Kind { display_platform, emulator, steam_account, fps_limit, aurelia, launch, log, hdr, aurelia_log } kind = Kind::log;
+    enum class Kind { display_platform, emulator, steam_account, fps_limit, aurelia, launch, log, hdr, aurelia_log, dualsense } kind = Kind::log;
     std::wstring label;
     std::wstring value; // A choice's current value.
     bool on = false;    // A switch's state.
@@ -182,6 +188,7 @@ struct State {
     // The Mody tab: offered (a Windows game with a folder), its rows, the focused one, where they go.
     bool mods_offered = false;
     std::vector<ModRow> mod_rows;
+    ModGroup mod_group = ModGroup::graphics;
     int mod_row = 0;
     std::wstring mod_folder;  // The program's folder ("" while unknown).
     std::wstring mod_target;  // "Emulator: PCSX2" for an emulated game; empty for a game.
@@ -424,6 +431,7 @@ struct Layout {
     bool music_has = false, music_forget = false;
     bool instant = false;
     int mod_count = 0;
+    std::vector<bool> mod_headers, mod_methods;
     int option_count = 0;
     std::vector<bool> removable, more; // Per mod row: its "Usuń"; per option: its "…".
     int rows = 0;          // The tallest tab's rows: the panel keeps its size across the tabs.
@@ -463,7 +471,11 @@ struct Layout {
         layout.instant = state.instantTab();
         layout.mod_count = state.modCount();
         layout.option_count = state.optionCount();
-        for (const auto& row : state.mod_rows) layout.removable.push_back(row.removable);
+        for (const auto& row : state.mod_rows) {
+            layout.removable.push_back(row.removable);
+            layout.mod_headers.push_back(row.group != ModGroup::none);
+            layout.mod_methods.push_back(row.methods);
+        }
         for (const auto& option : state.options) layout.more.push_back(option.more);
         layout.dropdown = state.dropdown;
         layout.rows = rowsOf(state);
@@ -678,7 +690,8 @@ struct Layout {
         if (mods) {
             if (modsFolderButton().contains(x, y)) return Item::mods_folder;
             for (int row = 0; row < mod_count; ++row) {
-                if (modMethod(row).contains(x, y)) return Item::mod_method;
+                if (mod_headers[row] && modRow(row).contains(x, y)) return Item::mod_action;
+                if (mod_methods[row] && modMethod(row).contains(x, y)) return Item::mod_method;
                 if (modAction(row).contains(x, y)) return Item::mod_action;
                 if (row < static_cast<int>(removable.size()) && removable[static_cast<size_t>(row)] && modRemove(row).contains(x, y)) return Item::mod_remove;
             }

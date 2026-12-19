@@ -711,13 +711,29 @@ void Renderer::drawDesktopSettings() {
                     textLine(level, bar_right + 16, y, t.right - bar_right - 30, desktop_small_font_.Get(), gray(0.75f), DWRITE_TEXT_ALIGNMENT_TRAILING);
                     if (picking && selected && state.tile == t_index) desktopStroke(inflate(t, 1), 11, uiAccent(0.9f), 1.5f);
                 } else {
-                    const Rect picture{t.left + 24, t.top + 10, t.right - 24, t.bottom - 92};
+                    const Rect picture{t.left + 24, t.top + 10, t.right - 24, tile.connected && tile.led_color ? t.bottom - 99.f : t.bottom - 92.f};
                     if (tile.pair) desktopGlyph(glyph::add, (picture.left + picture.right) * 0.5f, middle(picture), 28, gray(0.7f));
-                    else drawControllerPicture(tile.picture, box(picture));
+                    else {
+                        drawControllerPicture(tile.picture, box(picture));
+                        if (tile.connected && tile.player_index > 0) {
+                            const Rect pr{t.left + 10, t.top + 10, t.left + 36, t.top + 26};
+                            if (tile.led_color) {
+                                const uint32_t c = *tile.led_color;
+                                desktopFill(pr, 8, D2D1::ColorF(((c >> 16) & 0xff) / 255.f, ((c >> 8) & 0xff) / 255.f, (c & 0xff) / 255.f, 0.28f));
+                            } else desktopFill(pr, 8, gray(1, 0.10f));
+                            textLine(L"P" + std::to_wstring(tile.player_index), pr.left, middle(pr), pr.right - pr.left,
+                                     desktop_label_font_.Get(), palette::text(), DWRITE_TEXT_ALIGNMENT_CENTER);
+                        }
+                        if (tile.connected && tile.led_color) {
+                            const uint32_t c = *tile.led_color;
+                            const auto led = D2D1::ColorF(((c >> 16) & 0xff) / 255.f, ((c >> 8) & 0xff) / 255.f, (c & 0xff) / 255.f, 1.f);
+                            const float cx = (t.left + t.right) * 0.5f, ly = t.bottom - 91.f;
+                            desktopFill({cx - 20, ly - 2.5f, cx + 20, ly + 2.5f}, 2.5f, D2D1::ColorF(led.r, led.g, led.b, 0.28f));
+                            desktopFill({cx - 15, ly - 1.5f, cx + 15, ly + 1.5f}, 1.5f, led);
+                        }
+                    }
                     textLine(tile.title, t.left + 12, t.bottom - 78, t.right - t.left - 24, desktop_strong_font_.Get(), palette::text(), DWRITE_TEXT_ALIGNMENT_CENTER);
-                    std::wstring status = tile.value;
-                    if (tile.battery) status += (status.empty() ? L"" : L" · ") + std::to_wstring(*tile.battery) + L"%" + (tile.charging ? L" ⚡" : L"");
-                    textLine(status, t.left + 12, t.bottom - 58, t.right - t.left - 24, desktop_small_font_.Get(), palette::muted(), DWRITE_TEXT_ALIGNMENT_CENTER);
+                    drawPadStatus(tile, t.left + 10, t.bottom - 58, t.right - t.left - 20, true);
                     if (!tile.action.empty())
                         desktopButton(L_t::tileAction(t), 1, hovered(Kind::tile_action, t_index), view.pressed == SheetHit{Kind::tile_action, i, t_index}, true, 0, tile.action);
                 }

@@ -168,7 +168,7 @@ void Renderer::drawSettings() {
             const float base = active ? 0.96f : 0.57f;
             const auto ink = gray(on_pill ? std::lerp(base, 0.08f, solid) : base);
             drawSettingsIcon(i, r.left + 34, y, ink);
-            textLine(tr(categories[i].title), r.left + 62, y, r.right - r.left - 80, category_font_.Get(), ink);
+            textLine(tr(categories[i].title), r.left + 62, y, r.right - r.left - 74, category_font_.Get(), ink);
         }
         drawBackArrow(box(back), gray(on_pill ? std::lerp(0.96f, 0.08f, solid) : 0.96f, 0.92f), 6.0f);
     };

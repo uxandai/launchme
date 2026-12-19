@@ -238,7 +238,7 @@
     // The same three-button prompt also asks whether downloaded videos follow a new video folder.
     // remove: "Usuń z biblioteki" of a user-added game (remove_game_); its file stays on disk.
     // delete_collection: an own collection's trash (Ustawienia → Biblioteka → Kolekcje); its key.
-    enum class PromptKind { exit, move_videos, uninstall, uninstall_prefix, steam_game_save, remove, restore_saves, delete_collection, exclude, forget_search, blocking_games };
+    enum class PromptKind { exit, move_videos, uninstall, uninstall_prefix, steam_game_save, remove, restore_saves, delete_collection, exclude, forget_search, blocking_games, dualsense_bt, steam_controller };
     BlockedAction blocked_action_ = BlockedAction::update;
     Game blocked_switch_game_;
     std::vector<BlockingGame> blocking_games_;
@@ -428,6 +428,8 @@
     std::map<GameSource, size_t> pc_source_counts_;
     std::vector<Game> installed_library_, uninstalled_library_;
     bulk_covers_ui::State bulk_ui_;
+    DualSenseBtState dualsense_;
+    bool steam_offer_shown_ = false; // Obsługa DualSense przez Bluetooth (dualsense_bt.cpp).
     std::shared_ptr<bulk_covers::Control> bulk_control_;
     uint64_t bulk_generation_ = 0;
     std::vector<Game> bulk_games_;

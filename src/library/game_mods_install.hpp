@@ -48,14 +48,17 @@ struct Request {
     std::string reshade_key = "home"; // Menu hotkey written to ReShade.ini [INPUT] KeyOverlay.
     std::string optiscaler_method; // ANR FG's full package: OptiScaler's file (dxgi.dll, winmm.dll or version.dll).
     bool allow_anticheat = false;  // Asked once: the game has anti-cheat.
+    std::wstring confirmed_warning; // The exact overlap confirmed in the panel.
 };
 
-enum class Problem { none, failed, anticheat };
+enum class Problem { none, failed, anticheat, conflict };
 struct Outcome {
     Problem problem = Problem::failed;
     std::wstring message;          // What happened (the panel's note, a toast).
     bool ok() const { return problem == Problem::none; }
 };
+
+std::wstring overlap(const Request& request, const State& state);
 
 // Installs (or updates, or changes the method of) one mod, or removes it.
 Outcome apply(const Request& request, const std::filesystem::path& data, const Services& services);

@@ -1,4 +1,5 @@
 #include "user_config.hpp"
+#include "../dualsense_bridge/dualsense_effects.hpp"
 #include "atomic_file.hpp"
 #include "file_io.hpp"
 #include "protected_file.hpp"
@@ -305,6 +306,12 @@ constexpr FlagSetting flag_settings[] = {
     {"game_fps", &AppSettings::game_fps},
     {"game_fps_low", &AppSettings::game_fps_low},
     {"steam_controller", &AppSettings::steam_controller},
+    {"dualsense_bt_bridge", &AppSettings::dualsense_bt_bridge},
+    {"dualsense_bt_speaker", &AppSettings::dualsense_bt_speaker},
+    {"dualsense_bt_mic", &AppSettings::dualsense_bt_mic},
+    {"dualsense_bt_prompt_dismissed", &AppSettings::dualsense_bt_prompt_dismissed},
+    {"steam_controller_prompt_dismissed", &AppSettings::steam_controller_prompt_dismissed},
+    {"dualsense_dsx_udp", &AppSettings::dualsense_dsx_udp},
     {"focus_spring", &AppSettings::focus_spring},
     {"glow_pulse", &AppSettings::glow_pulse},
     {"glow_trace", &AppSettings::glow_trace},
@@ -900,6 +907,17 @@ AppSettings parseAppSettings(std::string_view text) {
             const auto result = std::from_chars(value.data(), value.data() + value.size(), level);
             if (result.ec == std::errc{} && result.ptr == value.data() + value.size() && std::isfinite(level))
                 settings.glass = std::clamp(level, 0.0f, 1.0f);
+        }
+        else if (key == "dualsense_bt_haptics" &&
+                 (value == "50" || value == "75" || value == "100" || value == "150" || value == "200" || value == "300"))
+            settings.dualsense_bt_haptics = std::stoi(std::string(value));
+        else if (key.starts_with("dualsense_color_") && key.size() > 16 && key.size() <= 80) {
+            uint32_t color = 0;
+            if (dualsense_effects::parseColorSetting(value, color)) {
+                const std::string id(key.substr(16));
+                if (color == dualsense_effects::color_auto) settings.dualsense_colors.erase(id);
+                else settings.dualsense_colors[id] = color;
+            }
         }
         else if (key == "video_delay" && (value == "1" || value == "3" || value == "5" || value == "10")) settings.video_delay = value == "1" ? 1 : value == "3" ? 3 : value == "5" ? 5 : 10;
         else if (key == "video_volume" && value.size() == 1 && value[0] >= '0' && value[0] <= '3') settings.video_volume = value[0] - '0';

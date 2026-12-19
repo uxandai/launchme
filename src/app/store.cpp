@@ -234,6 +234,7 @@ details_layout::Actions Launcher::detailsActions() const {
         actions.facts = details_layout::facts_action;
         const auto& game = cards_[0].game;
         actions.playtime = game.last_played || game.store_playtime_minutes || (details_.playtime_minutes && *details_.playtime_minutes);
+        actions.mod_tip = !modTip(game).empty();
         actions.badges = modBadgesShown(game); // As drawn: the facts above the line of badges.
     }
     if (actions.rating >= 0 && screen_ == ScreenMode::details) actions.rating_rect = renderer_.ratingLink(); // As last drawn.

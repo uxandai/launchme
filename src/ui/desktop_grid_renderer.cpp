@@ -93,6 +93,22 @@ void Renderer::drawDesktopHeader(const Layout& layout, const View& view) {
         const float knob_r = 6.5f + 1.5f * slider_hover;
         target_->FillEllipse(D2D1::Ellipse(D2D1::Point2F(knob, y), knob_r, knob_r), solid_.Get());
     }
+    if (layout.pad_tip != PadTip::none) {
+        const auto bar = layout.padTip();
+        const float cy = (bar.top + bar.bottom) * .5f;
+        const float span = bar.right - bar.left;
+        const bool steam = layout.pad_tip == PadTip::steam;
+        const auto title = steam ? tr(L"Steam Controller bez Steam") : tr(L"DualSense przez Bluetooth");
+        const auto over = smoothHover(0xD415, view.hover.target == Target::pad_tip);
+        desktopFill(bar, 12, uiAccent(.09f + .07f * over));
+        desktopStroke(bar, 12, uiAccent(.22f + .18f * over));
+        desktopGlyph(0xE7FC, bar.left + 23, cy, 18, uiAccent());
+        const float dx = span > 420 ? 154.f : 54.f;
+        textLine(title, bar.left + 44, cy, span - dx - 46, desktop_strong_font_.Get(), palette::text());
+        if (span > 420) textLine(tr(L"Ustawienia"), bar.right - 152, cy, 88, desktop_font_.Get(), uiAccent(), DWRITE_TEXT_ALIGNMENT_TRAILING);
+        desktopGlyph(0xE76C, bar.right - 53, cy, 11, uiAccent());
+        desktopGlyph(glyph::close, bar.right - 20, cy, 12, view.hover.target == Target::pad_dismiss ? palette::text() : palette::muted());
+    }
     desktop_filter_chips_.clear();
     if (layout.filter_bar && !view.filter_chips.empty()) {
         float fx = layout.gridLeft();

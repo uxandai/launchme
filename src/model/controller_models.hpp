@@ -85,6 +85,7 @@ inline constexpr ControllerModel controller_models[] = {
     {0x2dc8, 0x6006, Picture::eightbitdo_pro, L"8BitDo Pro 2"}, // Bluetooth
     {0x2dc8, 0x6009, Picture::eightbitdo_pro, L"8BitDo Pro 3"},
     {0x2dc8, 0x6012, Picture::ultimate2},       // Ultimate 2 Wireless
+    {0x2dc8, 0x310b, Picture::ultimate2},       // Ultimate 2 Wireless in XInput mode
     {0x2dc8, 0x2002, Picture::eightbitdo_ultimate},  // Ultimate Wired for Xbox
     {0x2dc8, 0x3106, Picture::eightbitdo_ultimate},  // Ultimate Wired
     {0x2dc8, 0x310a, Picture::eightbitdo_ultimate, L"8BitDo Ultimate 2C Wireless"},
@@ -93,6 +94,20 @@ inline constexpr ControllerModel controller_models[] = {
 // Xbox-style pads share XInput; their "IG_" HID shadow is not a second controller.
 inline bool xboxFamily(Picture picture) {
     return picture == Picture::xbox || picture == Picture::xbox360 || picture == Picture::xbox_elite || picture == Picture::xbox_adaptive;
+}
+
+// A Windows HID interface path of a Bluetooth device: Classic HID ({00001124-…}, the HID service UUID)
+// or Bluetooth LE HID over GATT ({00001812-…}). USB paths (and usbip-win2's virtual pads) are HID#VID_….
+inline bool bluetoothHidPath(std::wstring_view path) {
+    std::wstring lower(path);
+    for (auto& c : lower) c = static_cast<wchar_t>(std::towlower(c));
+    return lower.find(L"{00001124-0000-1000-8000-00805f9b34fb}") != lower.npos ||
+           lower.find(L"{00001812-0000-1000-8000-00805f9b34fb}") != lower.npos;
+}
+
+// The DualSense bridge's offer: a DualSense or DualSense Edge connected over Bluetooth.
+inline bool bluetoothDualSense(const Controller& pad) {
+    return pad.bluetooth && pad.connected && (pad.picture == Picture::dualsense || pad.picture == Picture::dualsense_edge);
 }
 
 inline Picture classifyController(uint16_t vendor, uint16_t product, std::wstring_view name) {

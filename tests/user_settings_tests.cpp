@@ -314,8 +314,38 @@ int main() {
     // Steam Controller without Steam: opt-in, strict 0/1, survives a round trip.
     if (AppSettings{}.steam_controller || !parseAppSettings(" steam_controller = 1 \r\n").steam_controller ||
         parseAppSettings("steam_controller=on\n").steam_controller || loadAppSettings(file).steam_controller) return 27;
-    experimental = config; experimental.steam_controller = true;
-    if (!saveAppSettings(experimental, file) || !loadAppSettings(file).steam_controller || !saveAppSettings(config, file)) return 28;
+    experimental = config; experimental.steam_controller = true; experimental.steam_controller_prompt_dismissed = true;
+    if (!saveAppSettings(experimental, file) || !loadAppSettings(file).steam_controller || !loadAppSettings(file).steam_controller_prompt_dismissed || !saveAppSettings(config, file)) return 28;
+    // DualSense over Bluetooth: the bridge, its speaker and the dismissed offer are off by default and survive a round trip.
+    if (parseAppSettings("dualsense_bt_speaker=1\n").dualsense_bt_mic || AppSettings{}.dualsense_bt_bridge || AppSettings{}.dualsense_bt_speaker || AppSettings{}.dualsense_bt_prompt_dismissed ||
+        !parseAppSettings("dualsense_bt_bridge=1\ndualsense_bt_speaker=1\ndualsense_bt_prompt_dismissed=1\n").dualsense_bt_speaker ||
+        parseAppSettings("dualsense_bt_bridge=on\n").dualsense_bt_bridge || loadAppSettings(file).dualsense_bt_bridge) return 15508;
+    experimental = config;
+    experimental.dualsense_bt_bridge = experimental.dualsense_bt_mic = experimental.dualsense_bt_speaker = experimental.dualsense_bt_prompt_dismissed = true;
+    if (const auto saved = saveAppSettings(experimental, file) ? loadAppSettings(file) : AppSettings{};
+        !saved.dualsense_bt_bridge || !saved.dualsense_bt_mic || !saved.dualsense_bt_speaker || !saved.dualsense_bt_prompt_dismissed || !saveAppSettings(config, file)) return 15509;
+    // Its haptics strength: 100 % by default, only the offered steps are taken, and it survives a round trip.
+    if (AppSettings{}.dualsense_bt_haptics != 100 || parseAppSettings("dualsense_bt_haptics=200\n").dualsense_bt_haptics != 200 ||
+        parseAppSettings("dualsense_bt_haptics=120\n").dualsense_bt_haptics != 100 || parseAppSettings("dualsense_bt_haptics=x\n").dualsense_bt_haptics != 100)
+        return 15510;
+    experimental = config;
+    experimental.dualsense_bt_haptics = 300;
+    if (!saveAppSettings(experimental, file) || loadAppSettings(file).dualsense_bt_haptics != 300 || !saveAppSettings(config, file)) return 15511;
+    // DSX UDP receiver (on by default) and per-pad DualSense lightbar colours survive a round trip.
+    if (!AppSettings{}.dualsense_dsx_udp || parseAppSettings("dualsense_dsx_udp=0\n").dualsense_dsx_udp) return 15512;
+    {
+        const auto parsed = parseAppSettings("dualsense_color_aabbccddeeff=22c55e\ndualsense_color_112233445566=off\ndualsense_color_bad=xyz\n");
+        if (parsed.dualsense_colors.size() != 2 || parsed.dualsense_colors.at("aabbccddeeff") != 0x22c55eu ||
+            parsed.dualsense_colors.at("112233445566") != 0x01000000u) return 15513;
+        experimental = config;
+        experimental.dualsense_dsx_udp = false;
+        experimental.dualsense_colors["aabbccddeeff"] = 0xE62E2Du;
+        experimental.dualsense_colors["112233445566"] = 0x01000000u;
+        const auto saved = saveAppSettings(experimental, file) ? loadAppSettings(file) : AppSettings{};
+        if (saved.dualsense_dsx_udp || saved.dualsense_colors.size() != 2 ||
+            saved.dualsense_colors.at("aabbccddeeff") != 0xE62E2Du ||
+            saved.dualsense_colors.at("112233445566") != 0x01000000u || !saveAppSettings(config, file)) return 15514;
+    }
     // Springy focus outline: opt-in, strict 0/1, survives a round trip.
     if (AppSettings{}.focus_spring || !parseAppSettings("focus_spring=1\n").focus_spring ||
         parseAppSettings("focus_spring=true\n").focus_spring || loadAppSettings(file).focus_spring) return 29;

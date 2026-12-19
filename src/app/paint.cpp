@@ -41,7 +41,11 @@ void Launcher::paint(bool overlay) {
     const bool desktop = !overlay && desktopActive() && !launchAnimationActive() && !emulation_intro_expanded_;
     const bool sheet = !overlay && desktopSheet() && !launchAnimationActive() && !emulation_intro_expanded_; // Ustawienia as a desktop dialog.
     const bool embed = !overlay && desktopEmbedded() && !launchAnimationActive() && !emulation_intro_expanded_; // Urządzenia, kadrowanie, plugin pages in a sheet.
+    const auto previous_view = renderer_.viewport();
     renderer_.setDesktopViewport(desktop || sheet || embed);
+    // The animation may have ticked on desktop's shorter canvas before the first TV frame.
+    if (previous_view.height != renderer_.viewport().height || previous_view.width != renderer_.viewport().width)
+        details_glide_.valid = false;
     ViewContext context;
     desktopText(); // Pairs the selection with the field that has the focus now.
     std::tie(context.desktop_text_begin, context.desktop_text_end) = desktopTextSelection();
@@ -130,6 +134,7 @@ void Launcher::paint(bool overlay) {
     }
     context.identify = identifyOpen() ? &identify_state_ : nullptr;
     context.bulk_covers = bulkCoversOpen() ? &bulk_ui_ : nullptr;
+    context.dualsense_setup = dualSenseSetupOpen() ? &dualsense_.setup : nullptr;
     context.rating_label = ratingLabel();
     context.detail_rating = ratingDetailAction();
     context.detail_identify = identifyDetailAction();
@@ -360,6 +365,8 @@ void Launcher::paint(bool overlay) {
         context.mod_badges = xboxBadges(cards_[0].game); // Game Pass, Offline do, Aktualizacja first.
         for (auto& badge : modBadges(cards_[0].game)) context.mod_badges.push_back(std::move(badge)); // Asks for its folder's scan the first time.
         context.tech_badges = techBadges(cards_[0].game);
+        if (!settings_.mod_badges && !mods_.scanned.contains(gameKey(cards_[0].game))) requestModScan(cards_[0].game);
+        context.mod_tip = modTip(cards_[0].game);
         if (cards_[0].game.last_played) context.detail_last_played = desktopPlayedWhen(cards_[0].game.last_played);
         context.detail_text_view = details_text_view_;
         context.detail_text_scroll = psfive_modal_scroll_;
@@ -597,6 +604,20 @@ void Launcher::paint(bool overlay) {
     if (exit_prompt_ && prompt_kind_ == PromptKind::restore_saves) {
         context.prompt_question = std::wstring(tr(L"Przywrócić zapisy z ostatniej kopii?")) + L" " + restore_game_.name;
         context.prompt_labels = {std::wstring(tr(L"Przywróć")), std::wstring(tr(L"Najpierw zrób kopię obecnych")), std::wstring(tr(L"Anuluj"))};
+    }
+    if (exit_prompt_ && prompt_kind_ == PromptKind::steam_controller) {
+        context.prompt_question = tr(L"Wykryto Steam Controller (2026)");
+        context.prompt_labels = {tr(L"Włącz"), tr(L"Później"), tr(L"Nie pytaj ponownie")};
+        context.prompt_body = tr(L"Chcesz sterować Launchme bez uruchamiania Steam? Eksperymentalna obsługa HID działa, gdy Steam jest zamknięty. Zmienisz to w ustawieniach kontrolerów.");
+    }
+    if (exit_prompt_ && prompt_kind_ == PromptKind::dualsense_bt) {
+        // A DualSense came over Bluetooth while the bridge is off (dualsense_bt.cpp); Esc is "Później".
+        const bool installed = dualsense_.status && dualsense_.status->ready();
+        context.prompt_question = tr(L"Wykryto DualSense przez Bluetooth");
+        context.prompt_labels = {std::wstring(installed ? tr(L"Włącz") : tr(L"Zainstaluj")), std::wstring(tr(L"Później")), std::wstring(tr(L"Nie pytaj ponownie"))};
+        context.prompt_body = installed
+            ? tr(L"Obsługa jest zainstalowana: włącz pełną haptykę, adaptacyjne triggery i głośnik kontrolera bez kabla.")
+            : tr(L"Możesz doinstalować obsługę pełnej haptyki, adaptacyjnych triggerów i głośnika kontrolera bez kabla (wymaga jednorazowych sterowników systemowych).");
     }
     if (exit_prompt_ && prompt_kind_ == PromptKind::move_videos) {
         const auto megabytes = std::to_wstring((video_move_bytes_ + 512 * 1024) / (1024 * 1024));

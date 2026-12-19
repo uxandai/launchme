@@ -8,14 +8,29 @@
 
 using custom_game_ui::Item;
 using game_mods::Mod;
+using custom_game_ui::ModGroup;
 
 namespace {
 size_t modIndex(Mod mod) { return static_cast<size_t>(mod); }
+constexpr size_t profile_rows = 4;
+std::wstring categoryLabel(game_mods::Category group) {
+    using game_mods::Category;
+    switch (group) {
+    case Category::physx: return L"CPU PhysX";
+    case Category::triggers: return tr(L"Adaptacyjne spusty");
+    case Category::dolphin: return tr(L"Poprawki Dolphin");
+    case Category::switch_pack: return L"Nintendo Switch";
+    case Category::widescreen: return tr(L"Obraz panoramiczny");
+    case Category::patches: return tr(L"Poprawki gry");
+    }
+    return {};
+}
 } // namespace
 
 void Launcher::modsPanelOpen(const Game& game) {
     auto& ui = custom_editor_;
     mods_.key.clear();
+    mods_.profile_page = 0;
     mods_.anticheat_row = mods_.remove_row = -1;
     mods_.adopted = false;
     ui.mods_offered = false;
@@ -25,6 +40,7 @@ void Launcher::modsPanelOpen(const Game& game) {
     mods_game_ = game;
     mods_.key = gameKey(game);
     mods_.emulator = target->emulator;
+    ui.mod_group = mods_.emulator ? ModGroup::emulator : ModGroup::graphics;
     for (const auto mod : game_mods::all_mods) mods_.methods[modIndex(mod)] = preferredModMethod(mod);
     ui.mods_offered = true;
     ui.mod_row = 0;
@@ -33,12 +49,17 @@ void Launcher::modsPanelOpen(const Game& game) {
 
 std::vector<Mod> Launcher::modsPanelMods() const {
     std::vector<Mod> result;
+    const auto scan = mods_.scanned.find(mods_.key);
+    if (scan != mods_.scanned.end() && scan->second.direct) result.push_back(Mod::unhobblex);
     for (const auto mod : game_mods::all_mods)
-        if (!mods_.emulator || game_mods::forEmulators(mod)) result.push_back(mod);
+        if (mod != Mod::unhobblex && (!mods_.emulator || game_mods::forEmulators(mod))) result.push_back(mod);
     return result;
 }
 
 void Launcher::modsScanArrived(const std::string& key) {
+    // A recommendation can move the action row on the first scan. Snap the TV focus with it.
+    if (screen_ == ScreenMode::details && !cards_.empty() && gameKey(cards_.front().game) == key)
+        details_glide_.valid = false;
     if (key == mods_.key && custom_editor_.open && custom_editor_.mods_offered) modsPanelRefresh(false);
     InvalidateRect(hwnd_, nullptr, FALSE); // The badges on the game's page.
 }
@@ -46,7 +67,11 @@ void Launcher::modsScanArrived(const std::string& key) {
 void Launcher::modsPanelRefresh(bool scan) {
     auto& ui = custom_editor_;
     if (!ui.open || !ui.mods_offered || mods_.key.empty()) return;
-    if (scan && !mods_.busy) { forgetModScans(mods_.key); requestModScan(mods_game_); }
+    if (scan && !mods_.busy) {
+        mods_.anticheat_row = mods_.remove_row = -1;
+        forgetModScans(mods_.key);
+        requestModScan(mods_game_);
+    }
     const auto found = mods_.scanned.find(mods_.key);
     const GameModsState::Scanned* scanned = found == mods_.scanned.end() ? nullptr : &found->second;
     if (!scanned && !mods_.scanning.contains(mods_.key)) requestModScan(mods_game_);
@@ -59,11 +84,88 @@ void Launcher::modsPanelRefresh(bool scan) {
         mods_.adopted = true;
     }
     const auto mods = modsPanelMods();
+    const auto previous = ui.mod_row >= 0 && ui.mod_row < ui.modCount() ? ui.mod_rows[ui.mod_row] : custom_game_ui::ModRow{};
     ui.mod_rows.clear();
+    if (scanned) for (const auto* item : scanned->recommendations) {
+        const auto& rec = *item;
+        if (scanned->direct && rec.category == game_mods::Category::physx) continue;
+        custom_game_ui::ModRow line;
+        line.name = rec.label;
+        line.status = categoryLabel(rec.category);
+        if (!rec.serial.empty()) line.status += L" · " + scanned->profile.serial;
+        else line.status += rec.url.find(L"nexusmods.com") != rec.url.npos ? L" · Nexus Mods" :
+                            rec.url.find(L"github.com") != rec.url.npos ? L" · GitHub" : L"";
+        line.method = tr(L"Polecane");
+        line.action = tr(L"Otwórz link");
+        line.recommended = true;
+        line.url = rec.url;
+        ui.mod_rows.push_back(std::move(line));
+    }
+    const auto group = [&](ModGroup id, const wchar_t* name, std::wstring summary, bool installed) {
+        custom_game_ui::ModRow header;
+        header.group = id;
+        header.name = name;
+        header.installed = installed;
+        header.status = std::move(summary);
+        header.action = ui.mod_group == id ? tr(L"Zwiń") : tr(L"Rozwiń");
+        ui.mod_rows.push_back(std::move(header));
+    };
+    if (scanned && !scanned->profile.options.empty()) {
+        const auto& options = scanned->profile.options;
+        const auto count = std::count_if(options.begin(), options.end(), [](const auto& o) { return o.enabled; });
+        group(ModGroup::emulator, tr(L"Mody tej gry"), std::wstring(tr(L"Włączone")) + L"   " + std::to_wstring(count) +
+              L" / " + std::to_wstring(options.size()) + L"   ·   " + scanned->profile.serial, count != 0);
+    }
+    if (scanned && !scanned->profile.options.empty() && ui.mod_group == ModGroup::emulator) {
+        const auto& options = scanned->profile.options;
+        const size_t pages = (options.size() + profile_rows - 1) / profile_rows;
+        mods_.profile_page %= pages;
+        const size_t first = mods_.profile_page * profile_rows;
+        for (size_t i = first; i < std::min(options.size(), first + profile_rows); ++i) {
+            const auto& option = options[i];
+            custom_game_ui::ModRow line;
+            line.profile_index = static_cast<int>(i);
+            line.name = option.name;
+            line.status = text_encoding::wideLenient(option.group) + L" · " + scanned->profile.serial;
+            line.installed = option.enabled;
+            line.method = option.enabled ? tr(L"Włączony") : tr(L"Wyłączony");
+            line.action = option.enabled ? tr(L"Wyłącz") : tr(L"Włącz");
+            ui.mod_rows.push_back(std::move(line));
+        }
+        if (pages > 1) {
+            custom_game_ui::ModRow line;
+            line.next_page = true;
+            line.name = tr(L"Mody tej gry");
+            line.status = std::to_wstring(mods_.profile_page + 1) + L" / " + std::to_wstring(pages);
+            line.action = tr(L"Następna");
+            ui.mod_rows.push_back(std::move(line));
+        }
+    }
+    const auto addCategory = [&](ModGroup id, const wchar_t* title, const wchar_t* contents, std::initializer_list<Mod> members) {
+        std::wstring summary;
+        if (scanned) for (const auto member : members) {
+            const auto& installed = scanned->state[member];
+            if (!installed.present) continue;
+            if (!summary.empty()) summary += L"  ·  ";
+            summary += game_mods::name(member);
+            if (member == Mod::dlss && !installed.ours) summary += L" (" + std::wstring(tr(L"Pliki gry")) + L")";
+        }
+        group(id, title, !scanned ? tr(L"Sprawdzanie…") : summary.empty() ? std::wstring(contents) :
+            std::wstring(tr(L"Wykryto")) + L"   " + summary, !summary.empty());
+    };
     for (size_t row = 0; row < mods.size(); ++row) {
         const auto mod = mods[row];
+        if (mod == Mod::reshade && !mods_.emulator)
+            addCategory(ModGroup::graphics, tr(L"Grafika i HDR"), L"ReShade  ·  RenoDX", {Mod::reshade, Mod::renodx});
+        if (mod == Mod::optiscaler)
+            addCategory(ModGroup::scaling, tr(L"Skalowanie i generowanie klatek"), L"OptiScaler  ·  DLSS  ·  DLSS 5  ·  ANR FG",
+                        {Mod::optiscaler, Mod::dlss, Mod::dlss5, Mod::anr});
+        if (!mods_.emulator && mod != Mod::unhobblex &&
+            ui.mod_group != (mod == Mod::reshade || mod == Mod::renodx ? ModGroup::graphics : ModGroup::scaling)) continue;
         custom_game_ui::ModRow line;
         line.name = game_mods::name(mod);
+        line.install_index = static_cast<int>(row);
+        line.recommended = mod == Mod::unhobblex;
         const auto list = game_mods::methods(mod);
         line.methods = list.size() > 1;
         if (const auto* method = game_mods::findMethod(mod, mods_.methods[modIndex(mod)])) line.method = tr(std::wstring(method->label).c_str());
@@ -94,15 +196,27 @@ void Launcher::modsPanelRefresh(bool scan) {
         if ((mod == Mod::dlss5 || mod == Mod::anr) && state.x86 && !installed.present) { line.available = false; status = tr(L"Tylko gry 64-bitowe"); }
         line.status = std::move(status);
         line.action = !installed.present ? tr(L"Zainstaluj") : installed.ours || own_dlss ? tr(L"Aktualizuj") : tr(L"Zastąp");
-        if (mods_.anticheat_row == static_cast<int>(row)) line.action = tr(L"Zainstaluj mimo to");
-        line.confirm_remove = mods_.remove_row == static_cast<int>(row);
+        if (line.recommended) {
+            line.method = tr(L"Polecane");
+            if (!installed.present) line.status = L"CPU PhysX · 0.0.1";
+            else { line.available = false; line.action = tr(L"Zainstalowany"); }
+        }
+        if (mods_.anticheat_row == ui.modCount()) line.action = tr(L"Potwierdź");
+        line.confirm_remove = mods_.remove_row == ui.modCount();
         ui.mod_rows.push_back(std::move(line));
+    }
+    if (previous.install_index >= 0 || previous.group != ModGroup::none) {
+        for (int i = 0; i < ui.modCount(); ++i) {
+            const auto& line = ui.mod_rows[i];
+            if (previous.group != ModGroup::none ? previous.group == line.group :
+                (previous.install_index == line.install_index && previous.name == line.name)) ui.mod_row = i;
+        }
     }
     ui.mod_row = std::clamp(ui.mod_row, 0, std::max(0, ui.modCount() - 1));
     ui.mod_busy = mods_.busy;
     if (scanned) {
         ui.mod_folder = scanned->target.folder.wstring();
-        ui.mod_target = scanned->emulator ? std::wstring(tr(L"Emulator: ")) + scanned->emulator_name + tr(L" · mody działają we wszystkich jego grach") : std::wstring{};
+        ui.mod_target = scanned->emulator ? std::wstring(tr(L"Emulator: ")) + scanned->emulator_name + tr(L" · ReShade dotyczy wszystkich gier") : std::wstring{};
         if (ui.mods() && !mods_.busy && ui.note.empty() && !scanned->state.anticheat.empty()) {
             std::wstring names;
             for (const auto& name : scanned->state.anticheat) names += (names.empty() ? L"" : L", ") + name;
@@ -116,8 +230,9 @@ void Launcher::modsPanelRefresh(bool scan) {
 void Launcher::modsPanelMethod(int step) {
     auto& ui = custom_editor_;
     const auto mods = modsPanelMods();
-    if (!ui.mods() || ui.mod_row < 0 || ui.mod_row >= static_cast<int>(mods.size()) || mods_.busy) return;
-    const auto mod = mods[static_cast<size_t>(ui.mod_row)];
+    if (!ui.mods() || ui.mod_row < 0 || ui.mod_row >= ui.modCount() || mods_.busy) return;
+    if (ui.mod_rows[ui.mod_row].install_index < 0) return;
+    const auto mod = mods[static_cast<size_t>(ui.mod_rows[ui.mod_row].install_index)];
     const auto list = game_mods::methods(mod);
     if (list.size() < 2) return;
     auto& chosen = mods_.methods[modIndex(mod)];
@@ -125,6 +240,7 @@ void Launcher::modsPanelMethod(int step) {
     for (int i = 0; i < static_cast<int>(list.size()); ++i) if (list[static_cast<size_t>(i)].id == chosen) index = i;
     index = (index + step + static_cast<int>(list.size())) % static_cast<int>(list.size());
     chosen = std::string(list[static_cast<size_t>(index)].id);
+    if (mods_.anticheat_row >= 0 || mods_.remove_row >= 0) ui.note.clear();
     mods_.anticheat_row = mods_.remove_row = -1;
     audio_.navigate();
     modsPanelRefresh(false);
@@ -135,8 +251,8 @@ std::vector<std::wstring> Launcher::modsPanelMethodLabels(int* chosen) const {
     const auto mods = modsPanelMods();
     const auto& ui = custom_editor_;
     if (chosen) *chosen = 0;
-    if (ui.mod_row < 0 || ui.mod_row >= static_cast<int>(mods.size())) return labels;
-    const auto mod = mods[static_cast<size_t>(ui.mod_row)];
+    if (ui.mod_row < 0 || ui.mod_row >= ui.modCount() || ui.mod_rows[ui.mod_row].install_index < 0) return labels;
+    const auto mod = mods[static_cast<size_t>(ui.mod_rows[ui.mod_row].install_index)];
     const auto list = game_mods::methods(mod);
     for (size_t i = 0; i < list.size(); ++i) {
         labels.push_back(tr(std::wstring(list[i].label).c_str()));
@@ -149,11 +265,13 @@ std::vector<std::wstring> Launcher::modsPanelMethodLabels(int* chosen) const {
 void Launcher::modsPanelChooseMethod(int index) {
     auto& ui = custom_editor_;
     const auto mods = modsPanelMods();
-    if (!ui.mods() || ui.mod_row < 0 || ui.mod_row >= static_cast<int>(mods.size()) || mods_.busy) return;
-    const auto mod = mods[static_cast<size_t>(ui.mod_row)];
+    if (!ui.mods() || ui.mod_row < 0 || ui.mod_row >= ui.modCount() || mods_.busy) return;
+    if (ui.mod_rows[ui.mod_row].install_index < 0) return;
+    const auto mod = mods[static_cast<size_t>(ui.mod_rows[ui.mod_row].install_index)];
     const auto list = game_mods::methods(mod);
     if (index < 0 || index >= static_cast<int>(list.size())) return;
     mods_.methods[modIndex(mod)] = std::string(list[static_cast<size_t>(index)].id);
+    if (mods_.anticheat_row >= 0 || mods_.remove_row >= 0) ui.note.clear();
     mods_.anticheat_row = mods_.remove_row = -1;
     modsPanelRefresh(false);
 }
@@ -161,17 +279,57 @@ void Launcher::modsPanelChooseMethod(int index) {
 void Launcher::modsPanelAction(bool remove) {
     auto& ui = custom_editor_;
     const auto mods = modsPanelMods();
-    if (!ui.mods() || mods_.busy || ui.mod_row < 0 || ui.mod_row >= static_cast<int>(mods.size())) return;
+    if (!ui.mods() || mods_.busy || ui.mod_row < 0 || ui.mod_row >= ui.modCount()) return;
     const int row = ui.mod_row;
-    const auto mod = mods[static_cast<size_t>(row)];
     const auto found = mods_.scanned.find(mods_.key);
     if (found == mods_.scanned.end()) { navigationBoundary(); return; } // Still scanning.
     const auto& line = ui.mod_rows[static_cast<size_t>(row)];
     if (remove && !line.removable) return;
+    if (line.group != ModGroup::none) {
+        const auto selected = line.group;
+        ui.mod_group = ui.mod_group == selected ? ModGroup::none : selected;
+        mods_.remove_row = mods_.anticheat_row = -1;
+        ui.note.clear();
+        modsPanelRefresh(false);
+        for (int i = 0; i < ui.modCount(); ++i) if (ui.mod_rows[i].group == selected) ui.mod_row = i;
+        audio_.navigate();
+        return;
+    }
+    if (!line.url.empty()) { const auto url = line.url; openGlanceBrowser(url); return; }
+    if (line.next_page) {
+        ++mods_.profile_page;
+        ui.mod_row = 0;
+        modsPanelRefresh(false);
+        return;
+    }
+    if (line.profile_index >= 0) {
+        ui.mod_busy = mods_.busy = true;
+        const auto key = mods_.key;
+        runOnWorker([profile = found->second.profile, index = line.profile_index] {
+            return emulator_mods::toggle(profile, static_cast<size_t>(index));
+        }, [key](Launcher& app, std::optional<bool> result) {
+            app.mods_.busy = false;
+            app.forgetModScans(key);
+            if (key == app.mods_.key) {
+                app.custom_editor_.note_failed = !result.value_or(false);
+                app.custom_editor_.note = app.custom_editor_.note_failed ? tr(L"Profil zmienił się lub jest niedostępny. Sprawdź ponownie.") :
+                    tr(L"Zapisano w profilu gry. Uruchom grę ponownie.");
+            }
+            app.modsPanelRefresh(false);
+        });
+        return;
+    }
+    if (line.install_index < 0 || line.install_index >= static_cast<int>(mods.size())) return;
+    const auto mod = mods[static_cast<size_t>(line.install_index)];
     if (!remove && !line.available) { ui.note = line.status; ui.note_failed = true; navigationBoundary(); InvalidateRect(hwnd_, nullptr, FALSE); return; }
     if (remove && mods_.remove_row != row) { // Asked twice: the files go back to what they were.
         mods_.remove_row = row;
         ui.note = std::wstring(tr(L"Naciśnij „Usuń” jeszcze raz, by usunąć ")) + game_mods::name(mod) + tr(L" z gry.");
+        game_mods::Request removal;
+        removal.mod = mod;
+        removal.remove = true;
+        const auto warning = game_mods::overlap(removal, found->second.state);
+        if (!warning.empty()) ui.note = warning;
         ui.note_failed = false;
         audio_.context();
         modsPanelRefresh(false);
@@ -186,7 +344,11 @@ void Launcher::modsPanelAction(bool remove) {
     request.reshade_key = settings_.reshade_key;
     const auto& opti = mods_.methods[modIndex(Mod::optiscaler)];
     request.optiscaler_method = opti == "winmm.dll" || opti == "version.dll" ? opti : std::string("dxgi.dll");
-    request.allow_anticheat = mods_.anticheat_row == row;
+    if (mods_.anticheat_row == row && !remove) {
+        request.allow_anticheat = mods_.anticheat_confirmed || mods_.confirmed_warning.empty();
+        request.confirmed_warning = mods_.confirmed_warning;
+    }
+    mods_.anticheat_confirmed = request.allow_anticheat;
     mods_.remove_row = -1;
     mods_.busy = true;
     ui.mod_busy = true;
@@ -232,12 +394,17 @@ void Launcher::modsJobDone(uint64_t generation, Mod mod, bool remove, game_mods:
     auto& ui = custom_editor_;
     const bool shown = ui.open && ui.mods_offered && !mods_.key.empty() && mods_.key == mods_.job_key; // Not another game's panel.
     const auto rows = modsPanelMods();
-    const auto row = static_cast<int>(std::find(rows.begin(), rows.end(), mod) - rows.begin());
-    mods_.anticheat_row = outcome.problem == game_mods::Problem::anticheat ? row : -1;
-    // Every game sharing the folder (an emulator's) shows the change: every scan goes.
+    const bool confirm = outcome.problem == game_mods::Problem::anticheat || outcome.problem == game_mods::Problem::conflict;
+    mods_.anticheat_row = -1;
+    mods_.confirmed_warning.clear();
+    if (shown && confirm) {
+        const auto index = static_cast<int>(std::find(rows.begin(), rows.end(), mod) - rows.begin());
+        for (int i = 0; i < ui.modCount(); ++i) if (ui.mod_rows[i].install_index == index) mods_.anticheat_row = i;
+        if (outcome.problem == game_mods::Problem::conflict) mods_.confirmed_warning = outcome.message;
+    }
     const auto key = mods_.key;
-    forgetModScans({});
-    if (outcome.problem != game_mods::Problem::anticheat)
+    if (!confirm) forgetModScans({});
+    if (!confirm)
         showNotification(outcome.ok() ? NotificationKind::download : NotificationKind::error,
                          std::wstring(game_mods::name(mod)) + (remove ? tr(L" · usuwanie") : tr(L" · instalacja")), outcome.message);
     audio_.context();
@@ -245,8 +412,8 @@ void Launcher::modsJobDone(uint64_t generation, Mod mod, bool remove, game_mods:
     ui.mod_busy = false;
     ui.note = std::move(outcome.message);
     ui.note_failed = !outcome.ok();
-    mods_.adopted = false; // What is there now (a changed method) is what the row shows.
-    if (!key.empty()) requestModScan(mods_game_);
+    if (!confirm) mods_.adopted = false; // Adopt an installed method only after the operation.
+    if (!key.empty() && !mods_.scanned.contains(key)) requestModScan(mods_game_);
     modsPanelRefresh(false);
 }
 

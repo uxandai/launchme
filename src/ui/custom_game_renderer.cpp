@@ -229,16 +229,27 @@ void Renderer::drawCustomGameEditor() {
                   folder.left + 24, middle(folder), text_right - folder.left - 24, title_font, gray(0.93f), body, gray(0.58f), 1);
         if (!emulator) button(layout.modsFolderButton(), tr(L"Zmień…"), !ui.mod_busy);
         for (int row = 0; row < ui.modCount(); ++row) {
+            const D2D1_COLOR_F featured = D2D1::ColorF(0xffcf82);
+            const D2D1_COLOR_F detected = D2D1::ColorF(0x7fe0c3);
             const auto& mod = ui.mod_rows[static_cast<size_t>(row)];
             const auto r = layout.modRow(row);
             card(r);
-            const auto name = layout.modName(row);
+            auto name = layout.modName(row);
+            if (mod.group != custom_game_ui::ModGroup::none || mod.recommended) {
+                const auto color = mod.recommended ? D2D1_COLOR_F{featured.r, featured.g, featured.b, .085f} : gray(1, .055f);
+                brush(color);
+                target_->FillRoundedRectangle(D2D1::RoundedRect(D2D1::RectF(r.left, r.top, r.right, r.bottom), 14, 14), solid_.Get());
+                const auto icon = mod.recommended ? 0xE734 : ui.mod_group == mod.group ? 0xE70D : 0xE76C;
+                desktopGlyph(static_cast<wchar_t>(icon), name.left + 8, middle(name), 17, mod.recommended ? featured : gray(.88f));
+                name.left += 34;
+                if (!mod.recommended) name.right = layout.modAction(row).left - 16;
+            } else if (ui.mod_group != custom_game_ui::ModGroup::none) name.left += 34;
             textGroup(mod.name, mod.status, name.left, middle(name), name.right - name.left, title_font,
-                      mod.installed ? gray(0.96f) : gray(mod.available ? 0.88f : 0.48f), body,
-                      mod.installed ? uiAccent(0.95f) : gray(mod.available ? 0.56f : 0.40f), 1);
+                      mod.recommended ? featured : mod.installed ? gray(0.96f) : gray(mod.available ? 0.88f : 0.48f), body,
+                      mod.installed ? detected : gray(mod.available ? 0.56f : 0.40f), 1);
             const auto method = layout.modMethod(row);
             if (mod.methods) picker(method, mod.method, !ui.mod_busy);
-            else if (!mod.method.empty()) textLine(mod.method, method.left, middle(method), method.right - method.left - 16, body, gray(0.55f), DWRITE_TEXT_ALIGNMENT_TRAILING);
+            else if (!mod.method.empty()) textLine(mod.method, method.left, middle(method), method.right - method.left - 16, body, mod.recommended ? featured : gray(0.55f), DWRITE_TEXT_ALIGNMENT_TRAILING);
             button(layout.modAction(row), mod.action, mod.available && !ui.mod_busy);
             if (mod.removable) button(layout.modRemove(row), mod.confirm_remove ? tr(L"Potwierdź") : tr(L"Usuń"), !ui.mod_busy, true);
         }

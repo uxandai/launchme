@@ -39,6 +39,7 @@ struct Pad {
     bool receiver = false;  // Through the Puck.
     bool bluetooth = false;
     bool input = false;     // Drives the launcher: Steam is not running.
+    devices::ReportTiming timing;
 };
 
 // One background worker per process with shared-access HID handles, so Steam can still open

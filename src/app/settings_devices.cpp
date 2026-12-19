@@ -2,6 +2,7 @@
 // one of them is shown; its snapshots fill the source tiles, the Bluetooth audio rows and the
 // controller gallery. The devices screen (quick bar) takes the service over while it is open.
 #include "launcher.hpp"
+#include "../model/bridged_controllers.hpp"
 #include "../platform/text_encoding.hpp"
 
 #include <algorithm>
@@ -52,6 +53,8 @@ void Launcher::pollSettingsDevices() {
             renderer_.setPlatformBadge(L"controller:" + std::to_wstring(static_cast<int>(kind)), bytes);
     if (snapshot.revision == settings_devices_.revision) return;
     controller_input_.enrich(snapshot.controllers);
+    devices::mergeBridgedControllers(snapshot.controllers, dualsense_.attached);
+    devices::assignDualSenseVisuals(snapshot.controllers, settings_.dualsense_colors);
     for (const auto& pad : snapshot.controllers) requestControllerPicture(pad.picture);
     // The volumes follow the slider / LB/RB until Windows acknowledged their last command.
     for (int channel = 0; channel < 2; ++channel) {
@@ -78,6 +81,10 @@ bool Launcher::settingsTileActivate(const Row& row) {
         settings_state_.editing = true;
         audio_.context();
         InvalidateRect(hwnd_, nullptr, FALSE);
+        return true;
+    }
+    if (tile.connected && devices::dualSenseFamily(tile.picture)) {
+        openDualSenseTests(!tile.pad_id.empty() ? tile.pad_id : tile.key);
         return true;
     }
     if (tile.pair) { openDevices(devices::Panel::bluetooth); return true; }

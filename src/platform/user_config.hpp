@@ -462,6 +462,18 @@ struct AppSettings {
     std::vector<widgets::Preference> widget_layout; // Stable IDs, including temporarily disabled plugins.
     // Experimental: read the 2026 Steam Controller over HID while Steam is not running.
     bool steam_controller = false;
+    bool steam_controller_prompt_dismissed = false;
+    // DualSense / DualSense Edge over Bluetooth as a virtual USB pad (src/platform/dualsense_bridge.hpp): the bridge
+    // runs while on; its speaker toggle is applied live; the Bluetooth pad's offer is not asked again once dismissed.
+    bool dualsense_bt_bridge = false;
+    bool dualsense_bt_speaker = false;
+    bool dualsense_bt_mic = false;
+    bool dualsense_bt_prompt_dismissed = false;
+    int dualsense_bt_haptics = 100; // Haptics and rumble strength, percent: 50, 75, 100, 150, 200 or 300.
+    // Loopback DSX UDP mod receiver (127.0.0.1:6969): adaptive triggers & LEDs for DSX game mods (USB+, BT+, BT).
+    bool dualsense_dsx_udp = true;
+    // Per-controller DualSense lightbar colour (normalized MAC/id -> 0x00RRGGBB or dualsense_effects::color_off).
+    std::map<std::string, uint32_t> dualsense_colors;
     // Experimental: the focus outline springs on its own, apart from the cover (PS5-like),
     // with an inner glow at list edges; menu highlights overshoot slightly too.
     bool focus_spring = false;

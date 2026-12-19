@@ -144,6 +144,30 @@ void Renderer::drawPadTile(const settings_ui::Tile& tile, settings_ui::Rect t, b
     } else {
         // Disconnected or not, the pad is shown as it is: the border and the dot tell its state.
         drawControllerPicture(tile.picture, picture);
+        if (tile.connected && tile.player_index > 0) {
+            // Player badge (P1..P4) cleanly under the connection dot, clear of the controller picture.
+            const std::wstring badge = L"P" + std::to_wstring(tile.player_index);
+            const D2D1_RECT_F pr = D2D1::RectF(t.left + 10, t.top + 36, t.left + 35, t.top + 52);
+            if (tile.led_color) {
+                const uint32_t c = *tile.led_color;
+                brush(D2D1::ColorF(((c >> 16) & 0xff) / 255.f, ((c >> 8) & 0xff) / 255.f, (c & 0xff) / 255.f, 0.30f));
+            } else {
+                brush(gray(1, 0.10f));
+            }
+            target_->FillRoundedRectangle(D2D1::RoundedRect(pr, 8, 8), solid_.Get());
+            textLine(badge, pr.left, (pr.top + pr.bottom) * 0.5f, pr.right - pr.left, desktop_label_font_.Get(),
+                     gray(0.95f), DWRITE_TEXT_ALIGNMENT_CENTER);
+        }
+        if (tile.connected && tile.led_color) {
+            // Subtle DualSense lightbar accent centred under the controller picture.
+            const uint32_t c = *tile.led_color;
+            const auto led = D2D1::ColorF(((c >> 16) & 0xff) / 255.f, ((c >> 8) & 0xff) / 255.f, (c & 0xff) / 255.f, 1.0f);
+            const float cx = (t.left + t.right) * 0.5f, ly = picture_bottom + 4.f;
+            brush(D2D1::ColorF(led.r, led.g, led.b, 0.28f));
+            target_->FillRoundedRectangle(D2D1::RoundedRect(D2D1::RectF(cx - 24, ly - 3.5f, cx + 24, ly + 3.5f), 3.5f, 3.5f), solid_.Get());
+            brush(led);
+            target_->FillRoundedRectangle(D2D1::RoundedRect(D2D1::RectF(cx - 18, ly - 2.0f, cx + 18, ly + 2.0f), 2.0f, 2.0f), solid_.Get());
+        }
         if (tile.battery) {
             // Battery outline with its level, top-right over the picture.
             const float bx = t.right - 50, by = t.top + 16;
@@ -156,8 +180,7 @@ void Renderer::drawPadTile(const settings_ui::Tile& tile, settings_ui::Rect t, b
     }
     const float text_left = t.left + 18, text_width = t.right - t.left - 36;
     textLine(tile.title, text_left, picture_bottom + 22, text_width, menu_font_.Get(), gray(0.96f));
-    const std::wstring status = tile.pair ? tile.value : tile.caption.empty() ? tile.value : tile.caption + L" · " + tile.value;
-    if (!status.empty()) textLine(status, text_left, picture_bottom + 48, text_width, toast_sub_font_.Get(), gray(0.55f));
+    drawPadStatus(tile, text_left, picture_bottom + 48, text_width, false);
     if (!tile.action.empty()) {
         const Rect action{t.left + 16, t.bottom - 58, t.right - 16, t.bottom - 16};
         // A glass pill (its panel is frosted already), white on the focused tile.
@@ -166,6 +189,38 @@ void Renderer::drawPadTile(const settings_ui::Tile& tile, settings_ui::Rect t, b
         textLine(tile.action, action.left + inset, (action.top + action.bottom) * 0.5f, action.right - action.left - 2 * inset,
                  settings_body_font_.Get(), ink, DWRITE_TEXT_ALIGNMENT_CENTER);
     }
+}
+
+void Renderer::drawPadStatus(const settings_ui::Tile& tile, float x, float y, float width, bool desktop) {
+    auto* font = desktop ? desktop_small_font_.Get() : toast_sub_font_.Get();
+    const auto align = desktop ? DWRITE_TEXT_ALIGNMENT_CENTER : DWRITE_TEXT_ALIGNMENT_LEADING;
+    if (tile.pair || !tile.connected || tile.caption.empty()) {
+        textLine(tile.value, x, y, width, font, gray(0.68f), align);
+        return;
+    }
+    const bool live = tile.timing.bars > 0;
+    const float pill = tile.caption.size() <= 3 ? 41.0f : tile.caption.size() <= 4 ? 49.0f : tile.caption.size() <= 7 ? 59.0f : live ? 80.0f : 111.0f;
+    const bool plus = tile.caption == L"BT+" || tile.caption == L"USB+";
+    brush(plus ? uiAccent(0.23f) : gray(1, 0.11f));
+    target_->FillRoundedRectangle(D2D1::RoundedRect(D2D1::RectF(x, y - 10, x + pill, y + 10), 10, 10), solid_.Get());
+    textLine(tile.caption, x + 3, y, pill - 6, desktop_label_font_.Get(), gray(0.95f), DWRITE_TEXT_ALIGNMENT_CENTER);
+    const float right = x + width;
+    x += pill + 7;
+    if (live) {
+        const D2D1_COLOR_F color = tile.timing.bars >= 3 ? D2D1::ColorF(0.38f, 0.85f, 0.56f) :
+            tile.timing.bars == 2 ? D2D1::ColorF(1.0f, 0.73f, 0.30f) : D2D1::ColorF(1.0f, 0.42f, 0.35f);
+        for (int i = 0; i < 4; ++i) {
+            const float bx = right - 79 + 5 * i;
+            brush(i < tile.timing.bars ? color : gray(1, 0.2f));
+            target_->FillRoundedRectangle(D2D1::RoundedRect(D2D1::RectF(bx, y + 2 - 3 * i, bx + 3, y + 6), 1, 1), solid_.Get());
+        }
+        textLine(std::wstring(tr(L"co ")) + std::to_wstring(tile.timing.interval_ms) + L" ms",
+                 right - 57, y, 57, font, gray(0.82f), DWRITE_TEXT_ALIGNMENT_TRAILING);
+    }
+    const float available = right - x - (live ? 82 : 0);
+    const auto battery = tile.battery ? std::to_wstring(*tile.battery) + L"%" + (tile.charging && available >= 46 ? L" ⚡" : L"") :
+                         available >= 105 ? tile.value : std::wstring{};
+    if (!battery.empty() && available >= 28) textLine(battery, x, y, available, font, gray(0.82f), align);
 }
 
 // The focused controller tile's frame: the companions' gliding frame (surface 4), only on the focus.

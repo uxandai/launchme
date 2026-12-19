@@ -1,5 +1,6 @@
 #include "launcher.hpp"
 #include "../model/controller_pictures.hpp"
+#include "../model/bridged_controllers.hpp"
 #include <cmath>
 #ifdef _WIN32
 #include <winrt/base.h>
@@ -24,7 +25,8 @@ void Launcher::initializeControllerMonitor() {
             auto controllers = read();
             if (!alive->load()) return;
             const auto same = [](const auto& a, const auto& b) {
-                return a.id == b.id && a.name == b.name && a.picture == b.picture &&
+                return a.id == b.id && a.name == b.name && a.picture == b.picture && a.bluetooth == b.bluetooth &&
+                    a.bluetooth_id == b.bluetooth_id && a.usbip == b.usbip && a.bridge_id == b.bridge_id &&
                     a.battery == b.battery && a.charging == b.charging && a.approximate == b.approximate;
             };
             if (first || !std::equal(previous.begin(), previous.end(), controllers.begin(), controllers.end(), same)) {
@@ -85,7 +87,10 @@ void Launcher::onControllers(std::unique_ptr<ControllersMessage> message) {
         return std::any_of(pads.begin(), pads.end(), [&](const auto& pad) { return pad.id == id; });
     };
     controller_input_.enrich(message->controllers);
+    devices::mergeBridgedControllers(message->controllers, dualsense_.attached);
+    devices::assignDualSenseVisuals(message->controllers, settings_.dualsense_colors);
     const auto notify = [&](const devices::Controller& pad, bool connected) {
+        if (dualSenseToastQuiet(pad)) return; // The DualSense bridge swapping a Bluetooth pad for its USB twin.
         if (!showNotification(NotificationKind::controller, connected ? tr(L"Kontroler połączony") : tr(L"Kontroler rozłączony"), pad.name)) return;
         auto& notification = notifications_.back();
         notification.connected = connected;
@@ -103,6 +108,7 @@ void Launcher::onControllers(std::unique_ptr<ControllersMessage> message) {
         requestControllerPicture(pad.picture);
     }
     connected_pads_ = std::move(message->controllers);
+    dualSenseControllers(connected_pads_);
     onControllerCount(connected_pads_.size());
 }
 
@@ -179,6 +185,8 @@ void Launcher::pollDevices() {
     auto snapshot = device_service_->snapshot();
     if (device_state_.panel == devices::Panel::audio && snapshot.revision && snapshot.revision == device_state_.data.revision) return;
     controller_input_.enrich(snapshot.controllers);
+    devices::mergeBridgedControllers(snapshot.controllers, dualsense_.attached);
+    devices::assignDualSenseVisuals(snapshot.controllers, settings_.dualsense_colors);
     for (int column = 0; column < 2; ++column) {
         auto& incoming = snapshot.audio[column];
         const auto& previous = device_state_.data.audio[column];
@@ -306,6 +314,13 @@ void Launcher::deviceAccept() {
     }
     if (kind == Kind::cancel) { if (device_service_) device_service_->submit({devices::Action::cancel}); return; }
     if (device_state_.data.busy) return;
+    if (row.kind == Kind::controller) {
+        const auto* pad = device_state_.selectedController();
+        if (pad && pad->connected && devices::dualSenseFamily(pad->picture)) {
+            openDualSenseOptions(*pad);
+            return;
+        }
+    }
     if (kind == Kind::bluetooth) { openDevices(devices::Panel::bluetooth); return; }
     if (kind == Kind::windows_bluetooth || kind == Kind::windows_audio) {
         const auto result = execute_(hwnd_, GameAction{kind == Kind::windows_audio ? L"ms-settings:sound" : L"ms-settings:bluetooth"});

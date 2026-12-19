@@ -587,6 +587,8 @@ void Renderer::drawDesktopCustomEditor() {
         }
         y += 66;
         for (int row = 0; row < ui.modCount(); ++row) {
+            const D2D1_COLOR_F featured = D2D1::ColorF(0xffcf82);
+            const D2D1_COLOR_F detected = D2D1::ColorF(0x7fe0c3);
             const auto& mod = ui.mod_rows[static_cast<size_t>(row)];
             const bool current = row == ui.mod_row;
             if (row) { const Rect rule{content_left, y, fields_right, y + 1}; desktopFill(rule, 0, gray(1, 0.06f)); }
@@ -595,9 +597,16 @@ void Renderer::drawDesktopCustomEditor() {
             const Rect action{fields_right - action_w, y + 10, fields_right, y + 44};
             const Rect remove{action.left - 10 - remove_w, y + 10, action.left - 10, y + 44};
             const Rect method{remove.left - 10 - method_w, y + 10, remove.left - 10, y + 44};
-            const float text_w = method.left - 12 - content_left;
-            textLine(mod.name, content_left, y + 18, text_w, desktop_strong_font_.Get(), mod.available || mod.installed ? palette::text() : palette::muted());
-            textLine(mod.status, content_left, y + 37, text_w, desktop_small_font_.Get(), mod.installed ? uiAccent() : palette::muted());
+            const bool header = mod.group != custom_game_ui::ModGroup::none;
+            const float start = content_left + 36;
+            if (header || mod.recommended) {
+                desktopFill({content_left, y + 2, fields_right, y + 52}, 10, mod.recommended ? D2D1_COLOR_F{featured.r, featured.g, featured.b, .085f} : gray(1, .04f));
+                const auto icon = mod.recommended ? 0xE734 : ui.mod_group == mod.group ? 0xE70D : 0xE76C;
+                desktopGlyph(static_cast<wchar_t>(icon), content_left + 18, y + 27, 14, mod.recommended ? featured : palette::text());
+            }
+            const float text_w = (mod.methods ? method.left : (mod.removable ? remove.left : action.left) - (mod.method.empty() ? 0.f : 146.f)) - 12 - start;
+            textLine(mod.name, start, y + 18, text_w, desktop_strong_font_.Get(), mod.recommended ? featured : mod.available || mod.installed ? palette::text() : palette::muted());
+            textLine(mod.status, start, y + 37, text_w, desktop_small_font_.Get(), mod.installed ? detected : palette::muted());
             if (mod.methods) {
                 const SheetHit hit{Kind::action, static_cast<int>(Item::mod_method), row};
                 picker(method, mod.method, hover == hit ? 1.0f : 0.0f, !ui.mod_busy);
@@ -605,12 +614,13 @@ void Renderer::drawDesktopCustomEditor() {
                 desktopModalHot(hit, method);
                 if (ui.dropdown.open && ui.dropdown.owner == Item::mod_method && ui.dropdown.index == row) drop_anchor = method;
             } else if (!mod.method.empty()) {
-                textLine(mod.method, method.left, middle(method), method.right - method.left, desktop_small_font_.Get(), palette::muted(), DWRITE_TEXT_ALIGNMENT_CENTER);
+                textLine(mod.method, (mod.removable ? remove.left : action.left) - 146, middle(method), 136, desktop_small_font_.Get(), mod.recommended ? featured : mod.profile_index >= 0 && mod.installed ? detected : palette::muted(), DWRITE_TEXT_ALIGNMENT_CENTER);
             }
             desktopButton(action, 1, hover == SheetHit{Kind::action, static_cast<int>(Item::mod_action), row} ? 1.0f : 0.0f, false,
                           mod.available && !ui.mod_busy, 0, mod.action);
             if (current && ui.focus == Item::mod_action) desktopFocusRing(action, 8);
-            desktopModalHot({Kind::action, static_cast<int>(Item::mod_action), row}, action);
+            desktopModalHot({Kind::action, static_cast<int>(Item::mod_action), row}, header ?
+                Rect{content_left, y, fields_right, y + mod_step} : action);
             if (mod.removable) {
                 const auto label = mod.confirm_remove ? std::wstring(tr(L"Potwierdź")) : std::wstring(tr(L"Usuń"));
                 desktopButton(remove, 1, hover == SheetHit{Kind::action, static_cast<int>(Item::mod_remove), row} ? 1.0f : 0.0f, false, !ui.mod_busy, glyph::remove, label);

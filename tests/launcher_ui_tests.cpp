@@ -206,6 +206,7 @@ public:
     static int privateGames(HWND window);
     static int steamVisibility(HWND window);
     static int bulkCovers(HWND window);
+    static int dualSenseBluetooth(HWND window); // dualsense_bt_ui_cases.hpp
     static int animatedArt(HWND window); // animated_art_ui_cases.hpp
     static int wallpaperEngine(HWND window); // wallpaper_engine_ui_cases.hpp
     static int tour(HWND window);
@@ -226,7 +227,8 @@ public:
         const bool uncapped = enabled(L"LAUNCHME_PERF_UNCAPPED");
         const bool profile_xmb = enabled(L"LAUNCHME_PERF_XMB");
         if (uncapped) SetEnvironmentVariableW(L"LAUNCHME_PRESENT_IMMEDIATE", L"1");
-        Launcher app;
+        auto app_owner = std::make_unique<Launcher>();
+    auto& app = *app_owner;
         app.hwnd_ = window; app.execute_ = fakeExecute;
         app.foreground_ = [](HWND) { return true; }; // Animate deterministically even if Windows denies focus.
         if (profile_xmb) {
@@ -514,7 +516,8 @@ public:
         return 0;
     }
     static int run(HWND window) {
-        Launcher app;
+        auto app_owner = std::make_unique<Launcher>();
+    auto& app = *app_owner;
         app.settings_.launch_animation = false; // This flow tests immediate navigation; the launch animation has its own case.
         app.hwnd_ = window;
         app.execute_ = fakeExecute; // This test can never start a game/client or install anything.
@@ -1753,7 +1756,8 @@ public:
 #include "desktop_perf_case.hpp"
 
 int LauncherUiTest::xmb(HWND window) {
-    Launcher app;
+    auto app_owner = std::make_unique<Launcher>();
+    auto& app = *app_owner;
     app.settings_.launch_animation = false;
     app.hwnd_ = window;
     app.execute_ = fakeExecute;
@@ -2021,7 +2025,8 @@ int LauncherUiTest::quickResume(HWND window) {
     backend.terminate = [&](const std::vector<GameProcess>& list) { log.push_back(describe("terminate", list)); return process_freeze::Result::ok; };
     backend.alive = [](const std::vector<GameProcess>&) { return true; };
     backend.focus = [&](const std::vector<GameProcess>& list) { log.push_back(describe("focus", list)); return true; };
-    Launcher app;
+    auto app_owner = std::make_unique<Launcher>();
+    auto& app = *app_owner;
     app.settings_.launch_animation = false;
     app.hwnd_ = window; app.execute_ = fakeExecute; app.quick_resume_ = backend;
     if (!app.renderer_.initialize(window)) return 300;
@@ -2154,7 +2159,8 @@ int LauncherUiTest::quickResume(HWND window) {
     if (app.requestClose() || !PeekMessageW(&close, window, WM_CLOSE, WM_CLOSE, PM_REMOVE)) return 328;
 
     // A new launcher adopts the suspended game; turning the feature off resumes it.
-    Launcher next;
+    auto next_owner = std::make_unique<Launcher>();
+    auto& next = *next_owner;
     next.hwnd_ = window; next.execute_ = fakeExecute; next.quick_resume_ = backend;
     if (!next.renderer_.initialize(window)) return 319;
     next.settings_.quick_resume = true;
@@ -2190,7 +2196,8 @@ int LauncherUiTest::quickResume(HWND window) {
 
     // A game started elsewhere (from Steam, before the launcher) is taken up as running. The
     // scan itself (findRunningGames) is covered by game_session_tests; no worker runs here.
-    Launcher third;
+    auto third_owner = std::make_unique<Launcher>();
+    auto& third = *third_owner;
     third.hwnd_ = window; third.execute_ = fakeExecute; third.quick_resume_ = backend;
     if (!third.renderer_.initialize(window)) return 333;
     third.settings_.quick_resume = true;
@@ -2231,7 +2238,8 @@ int LauncherUiTest::quickResume(HWND window) {
 // can never sleep, restart or shut down the machine.
 int LauncherUiTest::power(HWND window) {
     std::vector<PowerAction> requested;
-    Launcher app;
+    auto app_owner = std::make_unique<Launcher>();
+    auto& app = *app_owner;
     app.hwnd_ = window; app.execute_ = fakeExecute;
     app.power_actions_ = [] { return std::vector<PowerAction>{PowerAction::sleep, PowerAction::restart, PowerAction::shutdown}; };
     app.power_ = [&](PowerAction action) { requested.push_back(action); return action != PowerAction::shutdown; };
@@ -2307,7 +2315,8 @@ int LauncherUiTest::power(HWND window) {
 // Settings -> Appearance -> Language switches the whole UI at once, without a restart:
 // settings rows and rail, shelf titles, tiles, stand-in names, quick bar and menus.
 int LauncherUiTest::language(HWND window) {
-    Launcher app;
+    auto app_owner = std::make_unique<Launcher>();
+    auto& app = *app_owner;
     app.hwnd_ = window; app.execute_ = fakeExecute;
     app.power_actions_ = [] { return std::vector<PowerAction>{PowerAction::sleep, PowerAction::hibernate, PowerAction::restart, PowerAction::shutdown}; };
     app.power_ = [](PowerAction) { return true; };
@@ -2494,6 +2503,7 @@ int LauncherUiTest::language(HWND window) {
 #include "private_games_ui_cases.hpp"
 #include "steam_visibility_ui_cases.hpp"
 #include "bulk_covers_ui_cases.hpp"
+#include "dualsense_bt_ui_cases.hpp"
 #include "animated_art_ui_cases.hpp"
 #include "wallpaper_engine_ui_cases.hpp"
 #include "exit_ui_cases.hpp"
@@ -2854,6 +2864,15 @@ int main(int argc, char** argv) {
         if (window) DestroyWindow(window);
         CoUninitialize();
         if (code) std::cerr << "Animated artwork regression: " << code << '\n';
+        return code;
+    }
+    if (argc == 2 && std::string_view(argv[1]) == "--dualsense-bt") {
+        std::filesystem::create_directories(root);
+        const auto code = window ? LauncherUiTest::dualSenseBluetooth(window) : 99;
+        if (window) DestroyWindow(window);
+        CoUninitialize();
+        if (code) std::cerr << "DualSense over Bluetooth regression failed at checkpoint " << code << '\n';
+        else std::cout << "DualSense over Bluetooth switches, offer, setup dialog (TV and desktop) passed\n";
         return code;
     }
     if (argc == 2 && std::string_view(argv[1]) == "--bulk-covers") {

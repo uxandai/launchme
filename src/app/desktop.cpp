@@ -75,6 +75,7 @@ desktop_ui::Layout Launcher::desktopLayout() const {
     layout.list = settings_.desktop_view == 3;
     layout.continue_count = static_cast<int>(std::min(desktop_continue_count_, cards_.size())); // rebuildDesktop put them first.
     layout.filter_bar = desktopFiltered();
+    layout.pad_tip = controllerTip();
     return layout;
 }
 
@@ -959,6 +960,7 @@ int Launcher::desktopActiveEntry() const {
 }
 
 void Launcher::desktopView(desktop_ui::View& view) {
+    view.pad_tip = controllerTip();
     desktopChromeView(view);
     const auto* entry = desktopEntry();
     view.title = entry ? entry->title : std::wstring(tr(L"Wszystkie gry"));

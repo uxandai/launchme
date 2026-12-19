@@ -69,6 +69,21 @@ int main() {
     if (!reading.connected || reading.x || reading.y || reading.battery != 45 || !reading.charging ||
         !(reading.buttons & XINPUT_GAMEPAD_A) || !(reading.buttons & XINPUT_GAMEPAD_DPAD_RIGHT)) return 1;
     std::vector<uint8_t> bt(78); bt[0] = 0x31; bt[2] = bt[3] = 128; bt[9] = 0x48; bt[54] = 0x20;
+    // Independent zlib CRC32 fixtures over 0xa1 and the first 74 bytes.
+    const auto setHeader = [&](uint8_t header, uint32_t crc) {
+        bt[1] = header;
+        for (int i = 0; i < 4; ++i) bt[74 + i] = static_cast<uint8_t>(crc >> (8 * i));
+    };
+    setHeader(0x82, 0x40feee23); // Microphone audio that looks like Circle.
+    if (parseDualSense(bt).connected) return 101;
+    setHeader(0x80, 0x7417507e);
+    if (parseDualSense(bt).connected) return 102;
+    setHeader(0x81, 0x83db0c70);
+    bt[9] ^= 0x20;
+    if (parseDualSense(bt).connected) return 103;
+    bt[9] ^= 0x20;
+    std::vector<uint8_t> blank(64); blank[0] = 1;
+    if (parseDualSense(blank).connected) return 104;
     const auto wireless = parseDualSense(bt);
     if (wireless.battery != 100 || wireless.charging || wireless.buttons != XINPUT_GAMEPAD_B) return 2;
     std::vector<uint8_t> short_bt(10); short_bt[0] = 1; short_bt[5] = 8;
@@ -98,6 +113,7 @@ int main() {
     usb[6] = 128;
     if (parseDualSense(usb).buttons) return 95;
     bt[7] = 255;
+    setHeader(0x81, 0x7693c972);
     if (parseDualSense(bt).buttons != (XINPUT_GAMEPAD_B | pad_right_trigger)) return 96;
     short_bt[9] = 255;
     if (parseDualSense(short_bt).buttons != pad_right_trigger) return 97;
@@ -194,6 +210,9 @@ int main() {
     std::vector<uint8_t> extras(54); extras[0] = 0x45; extras[2] = 0x90; extras[3] = 0x01; extras[4] = 0xf6; extras[5] = 0x3f;
     extras[6] = extras[8] = 0xff; extras[7] = extras[9] = 0x7f;
     if (!steam_controller::parseState(extras) || steam_controller::parseState(extras)->buttons) return 42;
+    extras[14] = 45; extras[17] = 1;
+    const auto monitor = steam_controller::parseState(extras);
+    if (!monitor || monitor->rx != 45 || monitor->ry != 256 || monitor->l2 != 255 || monitor->r2 != 255) return 23701;
     extras[0] = 0x47; if (!steam_controller::parseState(extras)) return 43;
     extras[0] = 0x43; if (steam_controller::parseState(extras) || steam_controller::parseState(std::span(triton).first(17))) return 44;
     const uint8_t battery_sc[] = {0x43, 0x01, 0x5f, 0x0e, 0x10}; // Captured: discharging, 95 %.

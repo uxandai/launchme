@@ -225,7 +225,7 @@ enum class Target {
     companion_bubble, card, card_play, card_check, popover_clear, popover_action, scrollbar, sort, filters, size_slider, pane_primary, pane_favorite, pane_versions,
     pane_more, pane_quick, pane_chip, pane_chip_add, pane_rating, pane_studio, bulk, menu_item, submenu_item, popover_row, popover_all,
     empty_primary, empty_secondary, grid, library_add, library_refresh, companion_more,
-    sidebar_toggle, pane_resize, pane_close, view_mode, pane_achievements, pane_cloud, pane_backup,
+    sidebar_toggle, pane_resize, pane_close, pad_tip, pad_dismiss, view_mode, pane_achievements, pane_cloud, pane_backup,
     pane_protondb, // Linux: ProtonDB and Steam Deck ratings, opening ProtonDB's page.
     pane_hardware, // The hardware check above Opis: unfolds this PC against the game's requirements.
     pane_section,  // Opis (0) or Informacje (1): its heading folds and unfolds it.
@@ -414,7 +414,9 @@ struct FilterChip {
     int value = 0; // -1 installed_only, 0..filter_count-1 Filter bit, filter_advanced rules, filter_clear all.
 };
 
+enum class PadTip { none, dualsense, steam };
 struct View {
+    PadTip pad_tip = PadTip::none;
     const std::vector<Entry>* entries = nullptr;
     bool companies = false; // Firmy: the publishers' group holds both, and is named so.
     std::vector<Row> rows;
@@ -544,6 +546,7 @@ struct Layout {
     int continue_count = 0; // Kontynuuj grę: the first cards drawn as wide tiles above the grid (0: none), scrolling with it.
     float pane_t = 1;      // The pane sliding in (0 … 1) over the grid, which takes its final width at once.
     bool pane_leaving = false; // Its ✕: it slides out over a grid already as wide as without it.
+    PadTip pad_tip = PadTip::none;
     bool filter_bar = false;   // Active filter chips strip below the grid header.
 
     float sidebarWide() const { return std::clamp(std::round(width * 0.17f), 228.0f, 272.0f); }
@@ -621,7 +624,9 @@ struct Layout {
     // The poster grid: columns around `poster` wide (down to 88% of it), stretched to the row; a
     // strict minimum left narrow windows with a few oversized posters. The list: one row per game.
     static constexpr float list_row = 56, list_gap = 2;
-    float gridTop() const { return title_h + headerHeight(); }
+    float gridTop() const { return title_h + headerHeight() + (pad_tip == PadTip::none ? 0.f : 54.f); }
+    Rect padTip() const { return {gridLeft(), gridTop() - 52, gridRight(), gridTop() - 6}; }
+    Rect padDismiss() const { auto r = padTip(); r.left = r.right - 42; return r; }
     float gridLeft() const { return main().left + grid_pad; }
     float gridRight() const { return main().right - grid_pad; }
     int columns() const {

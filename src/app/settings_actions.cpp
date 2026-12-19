@@ -81,6 +81,11 @@ void Launcher::settingsChoose(const Row& row) {
         const uint64_t limit = uint64_t(std::max(100, settings_.game_music_space_mb)) * 1024 * 1024;
         work_.start([folder, limit] { game_music::trimCache(folder, limit); });
     }
+    else if (row.id == Id::dualsense_bt_haptics) {
+        settings_.dualsense_bt_haptics =
+            dualsense_haptics_gains[std::clamp<size_t>(settings_state_.choice, 0, dualsense_haptics_gains.size() - 1)];
+        sendDualSenseConfigure(); // Live, like the speaker.
+    }
     else if (row.id == Id::video_delay)
         settings_.video_delay = video_delays[std::clamp<size_t>(settings_state_.choice, 0, video_delays.size() - 1)];
     else if (row.id == Id::video_volume) {
@@ -271,6 +276,23 @@ void Launcher::settingsToggle(const Row& row) {
     else if (row.id == Id::steam_controller) {
         settings_.steam_controller = !settings_.steam_controller;
         controller_input_.steamController(settings_.steam_controller);
+    }
+    else if (row.id == Id::dualsense_bt) { toggleDualSenseBridge(); audio_.context(); return; }
+    else if (row.id == Id::dualsense_bt_mic) {
+        settings_.dualsense_bt_mic = !settings_.dualsense_bt_mic;
+        settingsChanged();
+        sendDualSenseConfigure();
+        audio_.context();
+        return;
+    }
+    else if (row.id == Id::dualsense_bt_speaker) { toggleDualSenseSpeaker(); audio_.context(); return; }
+    else if (row.id == Id::dualsense_dsx_udp) {
+        settings_.dualsense_dsx_udp = !settings_.dualsense_dsx_udp;
+        settingsChanged();
+        syncDualSenseDsxServer();
+        buildSettingsRows();
+        audio_.context();
+        return;
     }
     else if (row.id == Id::focus_spring) {
         settings_.focus_spring = !settings_.focus_spring;

@@ -94,7 +94,8 @@ void Launcher::inputHints(ViewContext& context) const {
         add(HintButton::back, tr(L"Anuluj"));
         return;
     }
-    if (modal == Modal::library_dialog || modal == Modal::identify || modal == Modal::gog_install || modal == Modal::bulk_covers || modal == Modal::aurelia) {
+    if (modal == Modal::dualsense_setup && dualsense_.setup.pad_mode == dualsense_setup_ui::PadMode::monitor) return;
+    if (modal == Modal::library_dialog || modal == Modal::identify || modal == Modal::gog_install || modal == Modal::bulk_covers || modal == Modal::dualsense_setup || modal == Modal::aurelia) {
         add(HintButton::accept, tr(L"Wybierz"));
         add(HintButton::back, tr(L"Zamknij"));
         return;

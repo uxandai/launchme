@@ -4,6 +4,7 @@
 // pad, the keyboard and the mouse all drive it; its last row opens the full-screen panel. Geometry and rows:
 // src/ui/device_popup.hpp; drawing: src/ui/device_popup_renderer.cpp.
 #include "launcher.hpp"
+#include "../model/bridged_controllers.hpp"
 #include "../ui/quick_menu.hpp"
 
 #include <algorithm>
@@ -58,6 +59,8 @@ void Launcher::pollDevicePopup() {
     auto snapshot = device_service_->snapshot();
     if (state.panel == devices::Panel::audio && snapshot.revision && snapshot.revision == state.data.revision) return;
     controller_input_.enrich(snapshot.controllers);
+    devices::mergeBridgedControllers(snapshot.controllers, dualsense_.attached);
+    devices::assignDualSenseVisuals(snapshot.controllers, settings_.dualsense_colors);
     auto& incoming = snapshot.audio[0];
     const auto& previous = state.data.audio[0];
     if (incoming.endpoint != previous.endpoint) volume_monitor_.refresh();

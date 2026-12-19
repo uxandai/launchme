@@ -1,4 +1,5 @@
 #include "game_controllers.hpp"
+#include "../dualsense_bridge/dualsense_input.hpp"
 #include "pad_rumble.hpp"
 #ifdef _WIN32
 #include <xinput.h>
@@ -71,7 +72,7 @@ PadReading parseDualSense(std::span<const uint8_t> report) {
     PadReading result;
     if (report.empty()) return result;
     const bool bt = report[0] == 0x31;
-    if (bt && report.size() < 78) return result;
+    if (bt && !dualsense_input::control(report)) return result;
     if (!bt && report.size() != 10 && report.size() != 64 && report.size() != 78) return result;
     // USB 0x01 is exactly 64 bytes. Windows pads Bluetooth's simple 0x01 report
     // (10 meaningful bytes) to 78: treating it as USB reads a trigger as the hat
@@ -80,9 +81,13 @@ PadReading parseDualSense(std::span<const uint8_t> report) {
     const size_t offset = bt ? 2 : 1;
     if ((!bt && report[0] != 1) || report.size() < offset + (full ? 10 : 9)) return result;
     const auto data = report.subspan(offset);
+    if ((data[full ? 7 : 4] & 15) > 8 || std::all_of(data.begin(), data.end(), [](auto byte) { return byte == 0; }))
+        return result;
     result.connected = true;
-    if (data[full ? 5 : 8] > 128) result.buttons |= pad_right_trigger;
-    result.left_trigger = data[full ? 4 : 7] > 128;
+    result.l2 = data[full ? 4 : 7];
+    result.r2 = data[full ? 5 : 8];
+    if (result.r2 > 128) result.buttons |= pad_right_trigger;
+    result.left_trigger = result.l2 > 128;
     result.x = static_cast<int16_t>((static_cast<int>(data[0]) - 128) * 255);
     result.y = static_cast<int16_t>((128 - static_cast<int>(data[1])) * 255);
     result.rx = static_cast<int16_t>((static_cast<int>(data[2]) - 128) * 255);
@@ -142,6 +147,7 @@ PadReading parseDualShock4(std::span<const uint8_t> report) {
     if (data[5] & 0x80) result.buttons |= XINPUT_GAMEPAD_RIGHT_THUMB;
     if (data[6] & 0x01) result.buttons |= pad_guide; // PS
     result.left_trigger = data[7] > 128;
+    result.l2 = data[7]; result.r2 = data[8];
     if (data[8] > 128) result.buttons |= pad_right_trigger;
     return result;
 }

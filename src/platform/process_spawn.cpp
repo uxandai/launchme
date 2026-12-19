@@ -57,7 +57,8 @@ int spawn(const std::vector<std::string>& arguments, const Options& options, pid
     posix_spawnattr_t attributes;
     if (posix_spawn_file_actions_init(&actions) != 0) return ENOMEM;
     if (posix_spawnattr_init(&attributes) != 0) { posix_spawn_file_actions_destroy(&actions); return ENOMEM; }
-    int error = posix_spawn_file_actions_addopen(&actions, 0, "/dev/null", O_RDONLY, 0);
+    int error = options.input >= 0 ? posix_spawn_file_actions_adddup2(&actions, options.input, 0) :
+                                     posix_spawn_file_actions_addopen(&actions, 0, "/dev/null", O_RDONLY, 0);
     if (!error && options.output >= 0) error = posix_spawn_file_actions_adddup2(&actions, options.output, 1);
     if (!error && options.error >= 0) error = posix_spawn_file_actions_adddup2(&actions, options.error, 2);
 #if defined(__GLIBC__) && (__GLIBC__ > 2 || __GLIBC_MINOR__ >= 34)

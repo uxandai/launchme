@@ -24,6 +24,8 @@ struct PadReading {
     bool charging = false;
     std::wstring name;
     int16_t rx = 0, ry = 0; // The right stick, Y up (zero where a reader has none).
+    uint8_t l2 = 0, r2 = 0; // Analog triggers (0..255) when reported by DualSense.
+    bool switched_from_idle = false; // Both pads were present and neutral before this input.
 };
 // Pure parser: Bluetooth 0x01 (10 bytes, padded to 78 by Raw Input) is distinct
 // from USB 0x01 (64 bytes); simple reports never fabricate battery information.

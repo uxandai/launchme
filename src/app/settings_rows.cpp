@@ -84,6 +84,7 @@ std::wstring Launcher::settingsPageTitle(const settings_ui::PageFrame* frame) co
     case Page::sounds: return tr(L"Dźwięki interfejsu");
     case Page::screensaver: return tr(L"Wygaszacz ekranu");
     case Page::fps_limiter: return tr(L"FPS i limiter");
+    case Page::dualsense: return L"DualSense";
     case Page::transfer: return tr(L"Kopia i przenoszenie");
     case Page::transfer_import: return tr(L"Wczytaj kopię");
     case Page::playnite: return tr(L"Import z Playnite");
@@ -912,21 +913,67 @@ void Launcher::buildSettingsRows() {
 #endif
             break;
         }
+        if (settings_state_.at(Page::dualsense)) {
+            if (!dualsense_.status || dualsense_.status->supported) {
+                section(L"Bluetooth (BT+)");
+                // DualSense over Bluetooth as a virtual USB pad (dualsense_bt.cpp).
+                const auto& status = dualsense_.status;
+                add({Id::dualsense_bt, Control::toggle, tr(L"DualSense przez Bluetooth"), dualSenseRowDescription(), {},
+                     settings_.dualsense_bt_bridge});
+                if (settings_.dualsense_bt_bridge || (status && status->installed()))
+                    add({Id::dualsense_bt_speaker, Control::toggle, tr(L"Głośnik w kontrolerze DualSense"),
+                         tr(L"Przekazuje dźwięk z gier do głośnika lub gniazda słuchawkowego pada przez Bluetooth."), {},
+                         settings_.dualsense_bt_speaker});
+                if (settings_.dualsense_bt_bridge || (status && status->installed())) {
+                    Row haptics{Id::dualsense_bt_haptics, Control::choice, tr(L"Siła haptyki DualSense"),
+                                tr(L"Wzmacnia lub osłabia haptykę i wibracje pada przez Bluetooth (100% = tak jak w grze).")};
+                    for (const int percent : dualsense_haptics_gains) haptics.choices.push_back({std::to_wstring(percent) + L"%"});
+                    haptics.choice = std::clamp(static_cast<int>(std::find(dualsense_haptics_gains.begin(), dualsense_haptics_gains.end(),
+                                                                           settings_.dualsense_bt_haptics) - dualsense_haptics_gains.begin()),
+                                                0, static_cast<int>(dualsense_haptics_gains.size()) - 1);
+                    haptics.value = haptics.choices[haptics.choice].label;
+                    add(std::move(haptics));
+                    add({Id::dualsense_bt_mic, Control::toggle, tr(L"Mikrofon w kontrolerze DualSense"),
+                         tr(L"Udostępnia dźwięk z mikrofonu pada aplikacjom korzystającym z jego wejścia USB."), {},
+                         settings_.dualsense_bt_mic});
+                }
+                if (status && status->supported && (!status->installed() || !status->bridge))
+                    add({Id::dualsense_bt_setup, Control::action, tr(L"Sterowniki DualSense przez Bluetooth"),
+                         status->detail.empty() ? std::wstring(tr(L"Jednorazowa instalacja sterowników systemowych.")) : tr(status->detail),
+                         status->driver && status->hider ? tr(L"Napraw") : tr(L"Zainstaluj")});
+                else if (status && status->reboot_pending)
+                    add({Id::dualsense_bt_setup, Control::action, tr(L"Sterowniki DualSense przez Bluetooth"),
+                         tr(L"Wymaga restartu komputera."), tr(L"Uruchom ponownie")});
+            }
+            section(tr(L"Mody DSX"));
+            add({Id::dualsense_dsx_udp, Control::toggle, tr(L"Odbiornik modów DSX (UDP 6969)"),
+                 dualSenseDsxDescription(), {}, settings_.dualsense_dsx_udp});
+            break;
+        }
         // Gallery: every pad with its picture (downloaded or drawn), battery and Bluetooth action.
         section(tr(L"Połączone"));
         Row pads{Id::controller_pads, Control::pads, tr(L"Kontrolery")};
         const auto& list = settings_devices_ready_ && settings_device_panel_ == devices::Panel::controllers ? settings_devices_.controllers : connected_pads_;
         for (const auto& pad : list) {
             Tile tile;
-            tile.caption = pad.connection;
+            tile.caption = devices::connectionBadge(pad);
+            tile.timing = pad.timing;
             tile.title = pad.name;
             tile.picture = pad.picture;
             tile.connected = pad.connected;
             tile.battery = pad.connected ? pad.battery : std::nullopt;
+            tile.led_color = pad.led_color;
+            tile.player_index = pad.player_index;
             tile.charging = pad.charging;
             tile.value = pad.connected ? devices::batteryLabel(pad) : std::wstring(pad.radio_off ? tr(L"wyłączony") : tr(L"Rozłączono"));
             tile.key = pad.bluetooth_id;
-            if (!pad.bluetooth_id.empty()) tile.action = pad.connected ? tr(L"Rozłącz") : tr(L"Połącz");
+            tile.pad_id = pad.id;
+            if (pad.connected && devices::dualSenseFamily(pad.picture)) {
+                tile.action = tile.caption == L"BT+" ? tr(L"Opcje BT+")
+                            : tile.caption == L"USB+" ? tr(L"Opcje USB+")
+                            : tr(L"Opcje");
+            }
+            else if (!pad.bluetooth_id.empty()) tile.action = pad.connected ? tr(L"Rozłącz") : tr(L"Połącz");
             else if (pad.connection == L"Bluetooth LE" || pad.radio_off) tile.action = tr(L"Ustawienia"); // Windows' Bluetooth settings.
             pads.tiles.push_back(std::move(tile));
         }
@@ -938,6 +985,8 @@ void Launcher::buildSettingsRows() {
         pair.action = tr(L"Sparuj");
         pads.tiles.push_back(std::move(pair));
         add(std::move(pads));
+        add({Id::pad_monitor, Control::action, tr(L"Tester kontrolera"),
+             tr(L"Sprawdź przyciski, drążki i spusty aktywnego pada."), tr(L"Testuj")});
         section(tr(L"Sterowanie i nakładka"));
         add({Id::pad_cursor, Control::toggle, tr(L"Kursor na padzie (L3 + R3)"),
             tr(L"L3 + R3 włącza kursor w trybie TV (lewa gałka: ruch, R2: klik, L2: wstecz)."),
@@ -984,6 +1033,9 @@ void Launcher::buildSettingsRows() {
         add({Id::steam_controller, Control::toggle, tr(L"Steam Controller bez Steam"),
             tr(L"Obsługa HID dla Steam Controllera (2026), gdy Steam nie działa."), {},
             settings_.steam_controller});
+        pageRow(Page::dualsense, L"DualSense",
+                tr(L"Mostek BT+, głośnik, haptyka, mikrofon i odbiornik modów DSX (UDP 6969)."),
+                dualSensePageSummary());
         break;
     }
     case settings_ui::Category::plugins:

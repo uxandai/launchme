@@ -21,6 +21,7 @@
 #include "game_mods_state.hpp"
 #include "music_player_state.hpp"
 #include "nfc_state.hpp"
+#include "dualsense_bt_state.hpp"
 #include "../friends/steam_friends.hpp"
 #include "../library/collections.hpp"
 #include "../library/versions.hpp"

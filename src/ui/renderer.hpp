@@ -109,8 +109,8 @@ public:
     // viewport whatever the current screen (hit tests between two frames).
     void setDesktopViewport(bool desktop) { if (desktop_viewport_ != desktop) { desktop_viewport_ = desktop; updateViewport(); } }
     // Tryb TV on a handheld's small screen (Steam Deck 1280x800): the layout on a 1280x720 canvas
-    // instead of 1600x900, so everything is drawn a quarter larger.
-    void setHandheld(bool handheld) { if (handheld_ != handheld) { handheld_ = handheld; updateViewport(); } }
+    // instead of 1600x900, scaling covers and controls 25% larger while keeping TV text at 1.0x.
+    void setHandheld(bool handheld);
     bool handheld() const { return handheld_; }
     Viewport desktopViewport() const;
     // As drawn last: the pane's content height and its collection chips, "+" chip, rating link and

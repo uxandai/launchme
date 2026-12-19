@@ -20,7 +20,8 @@
 // then the ones a game may have (identify, favourite, collections, versions, Zamknij grę beside
 // Wróć while it runs, the cloud after "…"), then the achievements card, the rating and the plugin card.
 namespace details_layout {
-enum class Kind { back, rating, primary, close, more, cloud, collections, favorite, versions, identify, achievements, plugin, playtime, description, facts, shot, similar };
+inline constexpr int mods_action = 90003, dismiss_mods_action = 90004;
+enum class Kind { mods, dismiss_mods, back, rating, primary, close, more, cloud, collections, favorite, versions, identify, achievements, plugin, playtime, description, facts, shot, similar };
 // The strips' targets: a screenshot's and a similar game's action, by index; the Opis, Informacje and Czas gry cards'.
 inline constexpr int shot_action = 100000, similar_action = 200000, description_action = 90000, facts_action = 90001, playtime_action = 90002;
 inline bool shotAction(int action) { return action >= shot_action && action < similar_action; }
@@ -33,6 +34,7 @@ struct Actions {
     int description = -2;   // The Opis card (description_action): Enter shows the whole description.
     int facts = -2;         // The Informacje card (facts_action): Enter shows the full metadata modal.
     bool playtime = false;  // A Czas gry card (play time, last played, the plugin's comparison) even without the plugin.
+    bool mod_tip = false;
     bool badges = false;    // The game's mods: a line of badges under the facts (the facts and logo move up).
     // The rating pill ends the line of facts, after text only the renderer measures: its
     // rectangle as last drawn (Renderer::ratingLink); empty before the first frame.
@@ -100,13 +102,17 @@ struct Layout {
             x += w + gap;
         }
         const int lines = line + 1;
-        const float bottom = cardsTop() - 40;
+        const float bottom = cardsTop() - (a.mod_tip ? 88.f : 40.f);
         for (auto& item : items) {
             const float row = item.rect.top;
             item.rect.top = bottom - (lines - row) * button_height - (lines - 1 - row) * gap;
             item.rect.bottom = item.rect.top + button_height;
         }
         return items;
+    }
+    settings_ui::Rect modTip(bool dismiss) const {
+        const float end = std::min(right(), left() + 596);
+        return {dismiss ? end - 46 : left(), cardsTop() - 70, dismiss ? end : end - 54, cardsTop() - 24};
     }
     float buttonsTop(const Actions& a) const {
         const auto list = buttons(a);
@@ -173,6 +179,10 @@ struct Layout {
         if (a.rating >= 0) all.push_back({a.rating, Kind::rating, rating(a)});
         const auto row = buttons(a);
         all.insert(all.end(), row.begin(), row.end());
+        if (a.mod_tip) {
+            all.push_back({mods_action, Kind::mods, modTip(false)});
+            all.push_back({dismiss_mods_action, Kind::dismiss_mods, modTip(true)});
+        }
         if (a.description >= 0) all.push_back({a.description, Kind::description, description(a)});
         if (a.facts >= 0) all.push_back({a.facts, Kind::facts, facts(a)});
         if (a.plugin >= 0) all.push_back({a.plugin, Kind::plugin, progressCard(a, true)});

@@ -31,6 +31,9 @@ set(LAUNCHME_APP_SOURCES
     src/app/artwork_requests.cpp
     src/app/bulk_covers.cpp
     src/ui/bulk_covers_renderer.cpp
+    src/app/dualsense_bt.cpp
+    src/app/controller_tips.cpp
+    src/ui/dualsense_setup_renderer.cpp
     src/app/navigation.cpp
     src/app/navigation_menus.cpp
     src/app/flix_rail.cpp
@@ -385,6 +388,8 @@ set(LAUNCHME_APP_SOURCES
     src/library/steam_appinfo.cpp
     src/library/game_index.cpp
     src/library/game_mods.cpp
+    src/library/recommended_mods.cpp
+    src/library/emulator_mods.cpp
     src/library/game_mods_install.cpp
     src/library/game_mods_sources.cpp
     src/library/pe_version.cpp
@@ -467,6 +472,11 @@ set(LAUNCHME_APP_SOURCES
     src/platform/bluetooth_controllers_windows.cpp
     src/platform/steam_controller.cpp
     src/platform/steam_controller_windows.cpp
+    src/platform/dualsense_bridge.cpp
+    src/platform/dualsense_bridge_windows.cpp
+    src/platform/dualsense_output.cpp
+    src/dualsense_bridge/dualsense_effects.cpp
+    src/net/dsx_udp_server.cpp
     src/platform/device_service.cpp
     src/platform/device_service_windows.cpp
     src/platform/user_config.cpp

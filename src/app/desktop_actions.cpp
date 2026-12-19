@@ -20,6 +20,9 @@ void Launcher::desktopActivate(const desktop_ui::Hit& hit) {
     case Target::maximize: toggleMaximized(); return;
     case Target::close: PostMessageW(hwnd_, WM_CLOSE, 0, 0); return;
     case Target::sidebar_toggle: desktopToggleSidebar(); return;
+    case Target::pad_tip: case Target::pad_dismiss:
+        if (static_cast<int>(controllerTip()) == hit.index) controllerTipAction(hit.target == Target::pad_dismiss);
+        return;
     case Target::pane_close: desktop_pane_closed_ = true; desktopReflow(); return;
     case Target::tool:
         if (hit.index >= 0 && hit.index < static_cast<int>(tools.size())) desktopToolPick(tools[static_cast<size_t>(hit.index)]);

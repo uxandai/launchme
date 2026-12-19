@@ -233,6 +233,7 @@ void Launcher::back(bool escape) {
     if (dialog == Modal::none && !friends_open_ && !quick_open_ && !menu_open_ && !achievementsOpen() && detailsMediaBack()) return; // The viewer, a strip.
     if (desktopActive() && dialog == Modal::none && !friends_open_ && !quick_open_ && !menu_open_) { desktopBack(); return; }
     if (dialog == Modal::bulk_covers) { bulkCoversClose(); return; }
+    if (dialog == Modal::dualsense_setup) { dualSenseSetupClose(); return; }
     if (dialog == Modal::library_dialog) { collectionDialogBack(); return; }
     if (plugin_command_pending_) { ++plugin_command_generation_; plugin_command_pending_ = false; }
     switch (dialog) {
@@ -427,7 +428,7 @@ void Launcher::onCharacter(wchar_t character) {
     case Modal::metadata: desktopMetaChar(character); return;
     case Modal::identify: identifyEdit(character); return;
     case Modal::theme_studio: themeStudioChar(character); return;
-    case Modal::gog_install: case Modal::companion_picker: case Modal::tarot: case Modal::whats_new: case Modal::notifications: case Modal::profile: case Modal::game_case: return;
+    case Modal::gog_install: case Modal::dualsense_setup: case Modal::companion_picker: case Modal::tarot: case Modal::whats_new: case Modal::notifications: case Modal::profile: case Modal::game_case: return;
     default: break; // No dialog, or one without a text field (Pobierz brakujące okładki).
     }
     if (friendChatOpen() && topDialog() == Modal::none) { friendChatCharacter(character); return; } // The drawer's conversation.
@@ -572,12 +573,15 @@ void Launcher::detailsMove(int dx, int dy) {
     const int current = detail_action_;
     const auto* from = layout.find(all, current);
     int next = !from ? 0 : details_layout::move(all, current, dx, dy); // A target that is gone: the primary button.
+    // The wide tip spans several columns. Its centre can be farther from Play than the card below it.
+    if (actions.mod_tip && dy > 0 && current == 0) next = details_layout::mods_action;
     // Up from a card or a strip to the buttons: the button last left.
-    if (const auto* to = layout.find(all, next); from && (from->card() || from->media()) && dy < 0 && to && !to->card() && !to->media()) {
+    if (const auto* to = layout.find(all, next); from && (from->card() || from->media() || current == details_layout::mods_action || current == details_layout::dismiss_mods_action) && dy < 0 && to &&
+        to->action != details_layout::mods_action && to->action != details_layout::dismiss_mods_action && !to->card() && !to->media()) {
         const auto row = layout.buttons(actions);
         if (std::any_of(row.begin(), row.end(), [&](const details_layout::Item& item) { return item.action == detail_column_; })) next = detail_column_;
     }
-    if (const auto* to = layout.find(all, next); to && !to->card() && !to->media() && to->kind != details_layout::Kind::back && to->kind != details_layout::Kind::rating)
+    if (const auto* to = layout.find(all, next); to && next != details_layout::mods_action && next != details_layout::dismiss_mods_action && !to->card() && !to->media() && to->kind != details_layout::Kind::back && to->kind != details_layout::Kind::rating)
         detail_column_ = next;
     if (next == current) { navigationBoundary(); return; }
     audio_.navigate();

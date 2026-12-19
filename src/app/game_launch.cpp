@@ -149,6 +149,23 @@ void Launcher::launch() {
     const auto& active = cards_[selected_].game;
     if (screen_ == ScreenMode::search && isGame(active)) rememberSearch();
     if (screen_ == ScreenMode::store) { openDetails(active); return; }
+    if (screen_ == ScreenMode::details && (detail_action_ == details_layout::mods_action || detail_action_ == details_layout::dismiss_mods_action)) {
+        const bool open = detail_action_ == details_layout::mods_action;
+        detail_action_ = 0;
+        if (modTip(active).empty()) return;
+        const auto key = gameKey(active);
+        if (open) {
+            openLaunchEditor(active);
+            if (!custom_editor_.open || !custom_editor_.mods_offered) return;
+            customEditorTab(custom_game_ui::Tab::mods);
+        }
+        library_state_.dismissed_mod_tips.insert(key);
+        details_glide_.valid = false;
+        library_state_dirty_ = true;
+        saveLibraryPreferences();
+        InvalidateRect(hwnd_, nullptr, FALSE);
+        return;
+    }
     if (screen_ == ScreenMode::details && detail_action_ == -1) { back(); return; }
     if (screen_ == ScreenMode::details && detail_action_ >= 0 && detail_action_ == closeDetailAction()) { const auto game = active; detail_action_ = 0; closeGame(game); return; } // ✕ beside Wróć.
     if (screen_ == ScreenMode::details && detail_action_ >= 0 && detail_action_ == cloudDetailAction()) {

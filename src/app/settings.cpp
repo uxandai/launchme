@@ -135,6 +135,7 @@ bool Launcher::revealSetting(Id id, const std::string& key) {
 
 void Launcher::settingsMove(int amount) {
     if (bulkCoversOpen()) { bulkCoversKey(amount < 0 ? VK_LEFT : VK_RIGHT, false); return; }
+    if (dualSenseSetupOpen()) { dualSenseSetupKey(amount < 0 ? VK_LEFT : VK_RIGHT, false); return; }
     if (!settingsOpen() || !amount) return;
     desktop_sheet_keyboard_ = true; // Keys or the pad: the desktop dialog shows its focus.
     settings_hold_ = false; // Moving away while A is held: no lift, no page.
@@ -295,6 +296,7 @@ void Launcher::settingsSetLevel(float level) {
 
 void Launcher::settingsAdjust(int amount) {
     if (bulkCoversOpen()) { bulkCoversKey(amount < 0 ? VK_LEFT : VK_RIGHT, false); return; }
+    if (dualSenseSetupOpen()) { dualSenseSetupKey(amount < 0 ? VK_LEFT : VK_RIGHT, false); return; }
     if (!settingsOpen() || !amount) return;
     if (homeRowMoving()) { stopHomeRowMove(); return; }
     desktop_sheet_keyboard_ = true;
@@ -386,6 +388,7 @@ void Launcher::settingsAdjust(int amount) {
 
 void Launcher::settingsActivate() {
     if (bulkCoversOpen()) { bulkCoversKey(VK_RETURN, false); return; }
+    if (dualSenseSetupOpen()) { dualSenseSetupAccept(); return; }
     if (!settingsOpen()) return;
     if (homeRowMoving()) { stopHomeRowMove(); return; }
     if (color_editor_.open) {
@@ -470,6 +473,12 @@ void Launcher::settingsActivate() {
     // Its settings on a page of their own; a row of one kind (Emulacja's systems) passes which one.
     if (row.control == Control::page) { openSettingsPage(row.page, row.id == Id::page ? std::string{} : row.key); return; }
     if (row.id == Id::bulk_covers) { openBulkCovers(); return; }
+    if (row.id == Id::pad_monitor) { openPadMonitor(); return; }
+    if (row.id == Id::dualsense_bt_setup) {
+        // The setup also confirms a pending restart. A single press on a settings row never reboots the PC.
+        openDualSenseSetup(false);
+        return;
+    }
     if (row.id == Id::default_grid_options) { openSettingsPage(Page::default_grid, row.key); return; }
     if (row.id == Id::default_view_reset) { resetLibraryViews(row.key); return; }
     if (settingsExtraActivate(row)) return; // The wallpaper picker, Bez tapety (settings_extras.cpp).

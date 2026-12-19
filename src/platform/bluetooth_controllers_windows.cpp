@@ -9,6 +9,7 @@
 #include <bthioctl.h>
 #ifdef _WIN32
 #include <cfgmgr32.h>
+#include <hidsdi.h>
 #include <initguid.h>
 #include <devpkey.h>
 #endif
@@ -31,7 +32,7 @@ std::wstring controllerId(ULONGLONG value) {
     swprintf_s(id, L"bluetooth:%012llx", value);
     return id;
 }
-std::wstring bluetoothId(const std::wstring& path) {
+std::wstring bluetoothId(const std::wstring& path, devices::Controller& pad) {
     // Resolve the HID interface's parents: Classic HID paths themselves omit the
     // Bluetooth address. Never associate two pads by a shared VID/PID or name.
     std::array<wchar_t, MAX_DEVICE_ID_LEN> instance{};
@@ -44,6 +45,28 @@ std::wstring bluetoothId(const std::wstring& path) {
         if (CM_Get_Device_IDW(node, instance.data(), static_cast<ULONG>(instance.size()), 0) != CR_SUCCESS) break;
         std::wstring id(instance.data());
         for (auto& c : id) c = static_cast<wchar_t>(std::towlower(c));
+        if (id.starts_with(L"usb\\vid_2dc8&pid_310b\\") || id.starts_with(L"usb\\vid_2dc8&pid_6012\\")) {
+            // Ultimate 2 re-enumerates on pairing. Only match the idle
+            // receiver (6013) with the same USB serial, never a nearby cable.
+            const auto serial = id.substr(id.rfind(L'\\') + 1);
+            auto idle = L"USB\\VID_2DC8&PID_6013\\" + serial;
+            DEVINST receiver{};
+            if (!serial.empty() && serial.find(L'&') == serial.npos &&
+                CM_Locate_DevNodeW(&receiver, idle.data(), CM_LOCATE_DEVNODE_PHANTOM) == CR_SUCCESS)
+                pad.connection = tr(L"2,4 GHz");
+        }
+        if (id.starts_with(L"usb\\vid_28de&pid_1304") || id.starts_with(L"usb\\vid_28de&pid_1305"))
+            pad.connection = tr(L"2,4 GHz");
+        if (pad.picture == devices::Picture::dualsense || pad.picture == devices::Picture::dualsense_edge) {
+            if (id.starts_with(L"usb\\vid_054c&pid_")) pad.connection = L"USB";
+            if (id.starts_with(L"root\\usb\\")) {
+                wchar_t service[128]{};
+                ULONG bytes = sizeof(service);
+                if (CM_Get_DevNode_PropertyW(node, &DEVPKEY_Device_Service, &type,
+                    reinterpret_cast<PBYTE>(service), &bytes, 0) == CR_SUCCESS && type == DEVPROP_TYPE_STRING)
+                    pad.usbip = _wcsicmp(service, L"usbip2_ude") == 0;
+            }
+        }
         if (id.starts_with(L"bthenum\\")) {
             const auto start = id.find(L"dev_");
             if (start != id.npos && start + 16 < id.size() && id[start + 16] == L'\\')
@@ -57,6 +80,20 @@ std::wstring bluetoothId(const std::wstring& path) {
         node = parent;
     }
     return {};
+}
+// USB pairing feature 0x09 carries the pad address in bytes 1..6, little endian.
+// Only query the virtual devices. The service caches the reply for the session.
+std::wstring virtualPadAddress(const std::wstring& path) {
+    const auto device = CreateFileW(path.c_str(), GENERIC_READ, FILE_SHARE_READ | FILE_SHARE_WRITE,
+                                    nullptr, OPEN_EXISTING, 0, nullptr);
+    if (device == INVALID_HANDLE_VALUE) return {};
+    std::array<unsigned char, 64> report{0x09};
+    const bool ok = HidD_GetFeature(device, report.data(), static_cast<ULONG>(report.size())) != FALSE;
+    CloseHandle(device);
+    if (!ok || report[0] != 0x09) return {};
+    ULONGLONG mac = 0;
+    for (int i = 6; i > 0; --i) mac = (mac << 8) | report[i];
+    return mac ? controllerId(mac) : std::wstring{};
 }
 bool gamepad(ULONG class_of_device) {
     // Bluetooth Class of Device: peripheral major, joystick/gamepad minor.
@@ -135,13 +172,24 @@ std::vector<devices::Controller> pairedPadsWithoutRadio() {
 }
 }
 
-std::vector<devices::Controller> controllerPanelControllers() {
-    auto pads = enumerateControllers();
+void resolveControllerConnections(std::vector<devices::Controller>& pads) {
     for (auto& pad : pads) {
-        pad.bluetooth_id = bluetoothId(pad.id);
+        pad.bluetooth_id = bluetoothId(pad.id, pad);
         if (!pad.bluetooth_id.empty()) pad.connection = L"Bluetooth";
         else if (pad.id.find(L"{00001812-") != pad.id.npos) pad.connection = L"Bluetooth LE";
     }
+    // Read pairing report 0x09 on USB and USB/IP DualSense pads so per-pad colours and multi-pad matching
+    // follow the physical controller's permanent address across USB+ and BT+.
+    for (auto& pad : pads) {
+        if (devices::dualSenseFamily(pad.picture) && !pad.bluetooth && pad.connected &&
+            pad.bridge_id.empty() && (pad.usbip || pad.connection == L"USB")) {
+            pad.bridge_id = virtualPadAddress(pad.id);
+        }
+    }
+}
+
+std::vector<devices::Controller> controllerPanelControllers() {
+    auto pads = enumerateControllers();
     const bool radio = visitPads([&](HANDLE, const BLUETOOTH_DEVICE_INFO& info) {
         const auto id = controllerId(info.Address.ullLong);
         if (std::any_of(pads.begin(), pads.end(), [&](const auto& pad) { return pad.bluetooth_id == id; })) return false;

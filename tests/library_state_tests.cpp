@@ -12,6 +12,7 @@ int main() {
     const auto root = std::filesystem::temp_directory_path() / (L"launchme-library-state-" + std::to_wstring(GetCurrentProcessId()));
     struct Cleanup { std::filesystem::path path; ~Cleanup() { std::error_code ec; std::filesystem::remove_all(path, ec); } } cleanup{root};
     LibraryState state;
+    state.dismissed_mod_tips = {"steam:49520", "custom:Mod Test"};
     state.bookmark = LibraryBookmark{42, LibraryPlace::library, "recent", "gog:123", "gog", L"PS2 · Gry", 725.5f};
     state.options["42:gog"] = {library_view::Order::alphabetical, true};
     state.options["43:gog"] = {library_view::Order::added, false};
@@ -115,6 +116,7 @@ int main() {
     }
     if (!saveLibraryState(state, file)) return 1;
     const auto restored = loadLibraryState(file);
+    if (!restored || restored->dismissed_mod_tips != state.dismissed_mod_tips) return 23702;
     if (restored != state) return 2;
     {
         // View options are written as key=value pairs, never as the older positional row.

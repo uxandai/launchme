@@ -154,12 +154,20 @@ void Renderer::drawControllerGallery() {
             tile.title = row.title;
             for (const auto& pad : state.data.controllers) {
                 if (row.id != pad.id && row.id != L"controller:" + pad.bluetooth_id) continue;
-                tile.caption = pad.connection; tile.picture = pad.picture; tile.connected = pad.connected;
+                tile.caption = devices::connectionBadge(pad); tile.picture = pad.picture; tile.connected = pad.connected;
+                tile.timing = pad.timing;
+                tile.led_color = pad.led_color; tile.player_index = pad.player_index; tile.pad_id = pad.id;
                 tile.battery = pad.connected ? pad.battery : std::nullopt; tile.charging = pad.charging;
                 tile.value = pad.connected ? devices::batteryLabel(pad) : std::wstring(tr(L"Rozłączono"));
                 break;
             }
-            if (row.action) tile.action = row.actionLabel();
+            if (tile.connected && devices::dualSenseFamily(tile.picture)) {
+                tile.action = tile.caption == L"BT+" ? tr(L"Opcje BT+")
+                            : tile.caption == L"USB+" ? tr(L"Opcje USB+")
+                            : tr(L"Opcje");
+            } else if (row.action) {
+                tile.action = row.actionLabel();
+            }
         }
         drawPadTile(tile, t, focused);
     }

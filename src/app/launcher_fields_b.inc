@@ -131,7 +131,7 @@
     struct LaunchReport { std::wstring runner, prefix, client, warning, failure; };
     std::unordered_map<std::string, LaunchReport> launch_reports_;
 #endif
-    struct LaunchRun { std::filesystem::path log; bool hdr = false; uint64_t started = 0; };
+    struct LaunchRun { std::filesystem::path log; bool hdr = false, dualsense_paused = false; uint64_t started = 0; };
     std::map<std::string, LaunchRun> launch_runs_;
     std::wstring hdr_device_;
     HdrBackend hdr_;
@@ -164,6 +164,7 @@
     std::filesystem::path modsData() const;
     std::optional<GameModsState::Scanned> modTarget(const Game& game) const;
     void requestModScan(const Game& game);
+    std::wstring modTip(const Game& game) const;
     void forgetModScans(const std::string& key);  // Empty key: every game's.
     void modsScanArrived(const std::string& key);
     std::vector<std::wstring> modBadges(const Game& game); // Empty: none, off, or not scanned yet (asks).

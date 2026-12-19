@@ -343,6 +343,7 @@ void Renderer::paint(const std::vector<GameCard>& cards, size_t selected, bool s
             drawCategoryMenu();
             drawFriends();
             drawGogInstall();
+            drawDualSenseSetup();
             drawBulkCovers();
             dialog_motion_ = context.editor_motion;
             drawCustomGameEditor();

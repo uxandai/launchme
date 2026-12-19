@@ -84,6 +84,13 @@ void Launcher::launchFlagsBegin(const Game& game, const GameAction* action) {
         }
     }
 #endif
+    // "Pełna obsługa DualSense po BT" off for this game: the bridge stops for its run (the pads come back as
+    // Bluetooth pads) and starts again once no such game runs.
+    if (flags & launch_flag::dualsense_off) {
+        launch_runs_[key].dualsense_paused = true;
+        note(L"DualSense: the Bluetooth bridge is off for this game");
+        syncDualSenseBridge();
+    }
 }
 
 void Launcher::launchFlagsEnd(const std::string& key, std::wstring_view how) {
@@ -111,6 +118,8 @@ void Launcher::launchFlagsEnd(const std::string& key, std::wstring_view how) {
         }
     }
     launch_runs_.erase(found);
+    if (run.dualsense_paused) syncDualSenseBridge(); // Back on once no game wants it off.
+    if (launch_runs_.empty()) resetDualSenseGameOverrides(); // Restore user DualSense colours & neutral triggers.
     if (!run.hdr || hdr_device_.empty()) return;
     // Another game that wanted HDR still runs: it stays on.
     if (std::any_of(launch_runs_.begin(), launch_runs_.end(), [](const auto& item) { return item.second.hdr; })) return;

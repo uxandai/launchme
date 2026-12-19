@@ -94,6 +94,7 @@ void Renderer::drawDetails() {
         actions.shots_scroll = media->shots_scroll; actions.similar_scroll = media->similar_scroll;
     }
     actions.badges = !context_->mod_badges.empty();
+    actions.mod_tip = !context_->mod_tip.empty();
     // Per-game hash so fast fade-ins for async facts, rating and achievements stay scoped to this game.
     uint64_t ghash = 1469598103934665603ull ^ (static_cast<uint64_t>(game.app_id) * 1099511628211ull) ^ (static_cast<uint64_t>(game.source) << 40);
     for (wchar_t ch : game.name) ghash = (ghash ^ static_cast<uint64_t>(ch)) * 1099511628211ull;
@@ -165,7 +166,7 @@ void Renderer::drawDetails() {
     if (async_width > 0 && async_alpha > 0.005f) textLine(async_draw, async_x, facts_y, async_width + 4, menu_font_.Get(), gray(0.86f, async_alpha));
     if (actions.badges) drawModBadges(context_->mod_badges, layout.left(), layout.badgesCenter(actions), layout.right(), settings_body_font_.Get(), 34);
     // Icon-only buttons explain themselves directly underneath when focused (Gestalt proximity).
-    if (focus) {
+    if (focus && !actions.mod_tip) {
         std::wstring hint_label;
         if (focus->kind == details_layout::Kind::close) hint_label = tr(L"Zamknij grę");
         else if (focus->kind == details_layout::Kind::cloud && !context_->aurelia_cloud.empty()) hint_label = context_->aurelia_cloud;
@@ -200,12 +201,30 @@ void Renderer::drawDetails() {
         drawButtonGlass(r, 1, true, false, item.kind != details_layout::Kind::primary || context_->primary_enabled);
         btnHover(item.action, r);
     }
+    if (actions.mod_tip) {
+        for (const bool dismiss : {false, true}) {
+            const auto r = box(layout.modTip(dismiss));
+            drawButtonGlass(r);
+            brush(uiAccent(.14f));
+            target_->FillRoundedRectangle(D2D1::RoundedRect(r, 23, 23), solid_.Get());
+            btnHover(dismiss ? details_layout::dismiss_mods_action : details_layout::mods_action, r);
+        }
+    }
     if (focus && !focus->card() && !focus->media()) {
         auto r = box(focus->rect);
         if (context_->details_glide) { const auto& g = *context_->details_glide; r = D2D1::RectF(g.left, g.top, g.right, g.bottom); }
         drawButtonFocus(r);
     }
     {
+        if (actions.mod_tip) {
+            const auto a = layout.modTip(false), close = layout.modTip(true);
+            const float cy = (a.top + a.bottom) * .5f;
+            const auto ink = buttonInk(focused(details_layout::mods_action));
+            desktopGlyph(0xE734, a.left + 26, cy, 18, focused(details_layout::mods_action) ? ink : uiAccent());
+            textLine(std::wstring(tr(L"Polecane mody")) + L"   ·   " + context_->mod_tip, a.left + 48, cy, a.right - a.left - 100, settings_body_font_.Get(), ink);
+            desktopGlyph(0xE76C, a.right - 25, cy, 14, ink);
+            desktopGlyph(0xE711, close.left + 23, cy, 15, buttonInk(focused(details_layout::dismiss_mods_action)));
+        }
         const auto back = layout.back();
         drawBackArrow(box(back), buttonInk(focused(-1)));
     }

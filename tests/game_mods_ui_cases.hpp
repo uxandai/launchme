@@ -108,23 +108,38 @@ int LauncherUiTest::gameMods(HWND window) {
     if (!app.customEditorOpen() || !editor.mods_offered || !editor.music_offered || editor.tabCount() != 7) return 23003; // Muzyka included.
     app.customEditorTab(ui::Tab::mods);
     if (!editor.mods() || editor.focus != Item::tab_mods || editor.shows(ui::arguments_field) || editor.optionCount()) return 23004;
-    if (editor.modCount() != game_mods::mod_count) return 23005;
-    if (!wait([&] { return app.mods_.scanned.contains(key) && editor.mod_rows[0].available; })) return 23006;
+    if (editor.modCount() != 4) return 23005;
+    if (!wait([&] { return app.mods_.scanned.contains(key) && editor.mod_rows[1].available; })) return 23006;
     if (editor.mod_folder != binaries.wstring()) return 23007; // The Shipping program's folder, not the installation's.
+    if (editor.mod_rows[3].group != ui::ModGroup::scaling || editor.mod_rows[3].status.find(L"DLSS") == std::wstring::npos) return 23301;
+    editor.mod_row = 3;
+    app.modsPanelAction(false);
+    if (editor.modCount() != 6 || editor.mod_row != 1 || editor.mod_group != ui::ModGroup::scaling) return 23302;
+    if (!capture(L"game-mods-upscalers.png")) return 23303;
     const auto rows = app.modsPanelMods();
-    const auto row_of = [&](game_mods::Mod mod) { return static_cast<int>(std::find(rows.begin(), rows.end(), mod) - rows.begin()); };
+    const auto row_of = [&](game_mods::Mod mod) {
+        const auto id = static_cast<int>(std::find(rows.begin(), rows.end(), mod) - rows.begin());
+        for (int i = 0; i < editor.modCount(); ++i) if (editor.mod_rows[i].install_index == id) return i;
+        return -1;
+    };
+    if (row_of(game_mods::Mod::dlss) < 0) return 23304;
     if (!editor.mod_rows[static_cast<size_t>(row_of(game_mods::Mod::dlss))].available) return 23008; // Its own DLSS was found under the root.
     if (!editor.mod_rows[static_cast<size_t>(row_of(game_mods::Mod::dlss))].installed) return 23009; // Shown as what the game runs with.
+    editor.mod_row = 0;
+    app.modsPanelAction(false);
+    if (editor.modCount() != 4 || editor.mod_group != ui::ModGroup::graphics) return 23305;
     // Right enters the tab: the folder's "Zmień…", then Down reaches ReShade's install; Left: its method, Left again: left tab rail.
     app.customEditorKey(VK_RIGHT, false);
     if (editor.focus != Item::mods_folder) return 23010;
     app.customEditorKey(VK_DOWN, false);
     if (editor.focus != Item::mod_action || editor.mod_row != 0) return 23011;
+    app.customEditorKey(VK_DOWN, false);
+    if (editor.mod_row != 1) return 23306;
     app.customEditorKey(VK_LEFT, false);
     if (editor.focus != Item::mod_method) return 23012;
     app.customEditorKey(VK_LEFT, false);
     if (editor.focus != Item::tab_mods) return 23013;
-    app.customEditorKey(VK_RIGHT, false); app.customEditorKey(VK_DOWN, false); app.customEditorKey(VK_LEFT, false);
+    app.customEditorKey(VK_RIGHT, false); app.customEditorKey(VK_DOWN, false); app.customEditorKey(VK_DOWN, false); app.customEditorKey(VK_LEFT, false);
     if (editor.focus != Item::mod_method) return 23014;
     if (!capture(L"game-mods-tv.png")) return 23015;
     // A: the methods' list (DX11-12, OpenGL…); A picks one and goes on to the install; A again installs (the
@@ -138,8 +153,8 @@ int LauncherUiTest::gameMods(HWND window) {
     if (app.mods_.busy || editor.note_failed || editor.note.find(L"ReShade 6.8.0") == std::wstring::npos) return 23017;
     if (file_io::readText(binaries / L"dxgi.dll", 1024) != "reshade 64" || !file_io::isFile(binaries / L"ReShade.ini") ||
         !file_io::isFile(binaries / L"reshade-shaders" / L"Shaders" / L"ReShade.fxh")) return 23018;
-    if (!wait([&] { return app.mods_.scanned.contains(key) && editor.mod_rows[0].removable; })) return 23019;
-    if (editor.mod_rows[0].action != tr(L"Aktualizuj") || editor.mod_rows[0].status.find(L"6.8.0") == std::wstring::npos) return 23020;
+    if (!wait([&] { return app.mods_.scanned.contains(key) && editor.mod_rows[1].removable; })) return 23019;
+    if (editor.mod_rows[1].action != tr(L"Aktualizuj") || editor.mod_rows[1].status.find(L"6.8.0") == std::wstring::npos) return 23020;
     if (!capture(L"game-mods-tv-installed.png")) return 23021;
     // The badges: the game's page in Tryb TV (a line under the facts), the desktop window's pane.
     app.closeCustomEditor();
@@ -163,20 +178,20 @@ int LauncherUiTest::gameMods(HWND window) {
     // "Usuń": asked twice, then the game's files are as before.
     app.openLaunchEditor(steam);
     app.customEditorTab(ui::Tab::mods);
-    if (!wait([&] { return app.mods_.scanned.contains(key) && editor.mod_rows[0].removable; })) return 23026;
+    if (!wait([&] { return app.mods_.scanned.contains(key) && editor.mod_rows[1].removable; })) return 23026;
     app.desktop_mode_ = true; editor.desktop = true;
     const bool desktop_shot = capture(L"game-mods-desktop.png");
     app.desktop_mode_ = false; editor.desktop = false;
     if (!desktop_shot) return 23022;
-    editor.mod_row = 0;
+    editor.mod_row = 1;
     app.customEditorFocus(Item::mod_action);
     app.customEditorKey(VK_LEFT, false); // "Usuń" stands before the install.
     if (editor.focus != Item::mod_remove) return 23027;
     app.customEditorAccept();
-    if (!editor.mod_rows[0].confirm_remove || !fs::exists(binaries / L"dxgi.dll")) return 23028; // Not yet.
+    if (!editor.mod_rows[1].confirm_remove || !fs::exists(binaries / L"dxgi.dll")) return 23028; // Not yet.
     app.customEditorAccept();
     if (editor.note_failed || fs::exists(binaries / L"dxgi.dll") || fs::exists(binaries / L"reshade-shaders")) return 23029;
-    if (!wait([&] { return app.mods_.scanned.contains(key) && !editor.mod_rows[0].installed; })) return 23030;
+    if (!wait([&] { return app.mods_.scanned.contains(key) && !editor.mod_rows[1].installed; })) return 23030;
     // "Zmień…": another folder is kept for the game (library state); the program's own drops it again.
     app.pick_path_ = [&](HWND, bool, const fs::path&) { return install; };
     app.customEditorFocus(Item::mods_folder);
@@ -219,6 +234,88 @@ int LauncherUiTest::gameMods(HWND window) {
     app.openLaunchEditor(Game{23001, L"Bez folderu"}); // Not installed: no Mody.
     if (editor.mods_offered) return 23035;
     app.closeCustomEditor();
+    Game suggested = steam;
+    suggested.name = L"Cyberpunk 2077";
+    suggested.app_id = 1091500;
+    const auto suggested_key = gameKey(suggested);
+    app.openDetails(suggested);
+    settle();
+    app.requestModScan(suggested);
+    if (!wait([&] { return !app.modTip(suggested).empty(); })) return 23307;
+    settle();
+    app.detailsMove(0, 1);
+    if (app.detail_action_ != details_layout::mods_action) return 23316;
+    app.detailsMove(1, 0);
+    if (app.detail_action_ != details_layout::dismiss_mods_action) return 23317;
+    app.detailsMove(-1, 0);
+    app.detailsMove(0, -1);
+    if (app.detail_action_ != 0) return 23318;
+    settle();
+    if (!app.detailsActions().mod_tip || !capture(L"mods-tip-tv.png")) return 23308;
+    const auto play = app.detailsLayout().rect(app.detailsActions(), 0);
+    if (app.details_glide_.valid && std::abs(app.details_glide_.box.top.value - play.top) > 1) return 23335;
+    app.detailsMove(0, 1);
+    settle();
+    const auto banner = app.detailsLayout().modTip(false);
+    if (!app.details_glide_.valid || std::abs(app.details_glide_.box.top.value - banner.top) > 1 ||
+        !capture(L"mods-tip-tv-selected.png")) return 23336;
+    app.desktop_mode_ = true;
+    if (!capture(L"mods-tip-desktop.png")) return 23309;
+    app.desktop_mode_ = false;
+    app.detail_action_ = details_layout::mods_action;
+    app.launch();
+    if (!editor.mods() || !app.modTip(suggested).empty()) return 23310;
+    if (!wait([&] { return editor.mod_rows.front().url.starts_with(L"https://www.nexusmods.com/"); })) return 23311;
+    if (!capture(L"mods-recommended-tv.png")) return 23312;
+    app.desktop_mode_ = true;
+    if (!capture(L"mods-recommended-desktop.png")) return 23313;
+    std::wstring visited;
+    app.browse_ = [&](const std::wstring& url) { visited = url; };
+    editor.mod_row = 0;
+    app.modsPanelAction(false);
+    if (visited != editor.mod_rows.front().url) return 23319;
+    // A new third-party file found after the scan triggers a fresh check before any download.
+    write(binaries / "d3d12.dll", "external");
+    editor.mod_row = 2;
+    editor.focus = Item::mod_action;
+    app.modsPanelAction(false);
+    if (app.mods_.anticheat_row != 2 || !editor.note_failed || file_io::readText(binaries / "d3d12.dll", 100) != "external" ||
+        !capture(L"mods-conflict-desktop.png")) return 23330;
+    // Approving a collision must never silently approve newly discovered anti-cheat.
+    write(binaries / "EasyAntiCheat" / "Settings.json", "{}");
+    app.modsPanelAction(false);
+    if (app.mods_.anticheat_row != 2 || editor.note.find(L"Easy Anti-Cheat") == std::wstring::npos ||
+        file_io::readText(binaries / "d3d12.dll", 100) != "external") return 23337;
+    app.modsPanelAction(false);
+    if (app.mods_.anticheat_row != 2 || editor.note.find(L"d3d12.dll") == std::wstring::npos) return 23338;
+    app.modsPanelMethod(1);
+    if (app.mods_.anticheat_row >= 0) return 23331;
+    auto& emu = app.mods_.scanned.at(suggested_key);
+    emu.emulator = app.mods_.emulator = true;
+    emu.emulator_name = L"Dolphin";
+    emu.profile.serial = L"GMSE01";
+    emu.target.kind = game_mods::TargetKind::emulator;
+    emu.recommendations = game_mods::recommend(emu.target, emu.profile.serial);
+    emu.profile.options = {{L"60 FPS", "Gecko", true}, {L"16:9 Widescreen", "Gecko", false},
+                           {L"Skip intro", "ActionReplay", true}, {L"Camera", "OnFrame", false},
+                           {L"HUD", "Gecko", false}};
+    editor.mod_group = custom_game_ui::ModGroup::emulator;
+    editor.title = L"Super Mario Sunshine";
+    app.modsPanelRefresh(false);
+    if (editor.modCount() != 8 || !editor.mod_rows[2].installed || editor.mod_rows[3].installed ||
+        !capture(L"mods-emulator-desktop.png")) return 23332;
+    editor.mod_row = 6;
+    app.modsPanelAction(false);
+    if (editor.mod_rows[2].name != L"HUD") return 23333;
+    app.desktop_mode_ = false;
+    app.closeCustomEditor();
+    app.library_state_.dismissed_mod_tips.erase(suggested_key);
+    app.detail_action_ = details_layout::dismiss_mods_action;
+    app.launch();
+    if (!app.modTip(suggested).empty() || app.customEditorOpen()) return 23314;
+    app.library_state_.dismissed_mod_tips.erase(suggested_key);
+    suggested.installed = false;
+    if (!app.modTip(suggested).empty()) return 23315;
     fs::remove_all(root, ec);
     return 0;
 }

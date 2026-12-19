@@ -67,6 +67,8 @@ set(LAUNCHME_CORE_SOURCES
     src/library/esde_gamelist.cpp
     src/library/game_index.cpp
     src/library/game_mods.cpp
+    src/library/recommended_mods.cpp
+    src/library/emulator_mods.cpp
     src/library/game_mods_install.cpp
     src/library/game_mods_sources.cpp
     src/library/game_index_service.cpp
@@ -327,6 +329,11 @@ set(LAUNCHME_LINUX_CONTROLLER_SOURCES
     src/platform/bluez.cpp
     src/platform/device_service.cpp
     src/platform/device_service_linux.cpp
+    src/platform/dualsense_bridge.cpp
+    src/platform/dualsense_bridge_linux.cpp
+    src/platform/dualsense_output.cpp
+    src/dualsense_bridge/dualsense_effects.cpp
+    src/net/dsx_udp_server.cpp
     src/platform/game_controllers.cpp
     src/platform/game_controllers_linux.cpp
     src/platform/linux_hid.cpp
@@ -353,6 +360,7 @@ set_target_properties(miniz PROPERTIES INTERFACE_SYSTEM_INCLUDE_DIRECTORIES "${m
 
 # The launcher itself: window, input, renderer and every screen (phase 3).
 include(cmake/LinuxApp.cmake)
+include(cmake/DualSenseBridge.cmake)
 
 # Same signature as the Windows build's helper (the WIN32 flag is ignored).
 function(launchme_executable name)
@@ -386,6 +394,18 @@ if(BUILD_TESTING)
     launchme_executable(description_translation_tests TEST description_translation SOURCES tests/description_translation_tests.cpp)
     launchme_executable(ludusavi_tests TEST ludusavi_save_backups SOURCES tests/ludusavi_tests.cpp src/library/ludusavi.cpp src/platform/helper_process.cpp)
     launchme_executable(controller_models_tests TEST controller_picture_classification SOURCES tests/controller_models_tests.cpp)
+    # Exercise a private socketpair as the kernel end of the USB/IP session. No root, devices or system service.
+    add_executable(dualsense_usbip_tests tests/dualsense_usbip_tests.cpp
+        src/dualsense_bridge/usbip_device_linux.cpp src/dualsense_bridge/bridge_protocol.cpp
+        src/dualsense_bridge/dualsense_effects.cpp
+        ${LAUNCHME_VDS_DIR}/src/vds_protocol.cc ${LAUNCHME_VDS_DIR}/src/vds_log.cc)
+    target_compile_features(dualsense_usbip_tests PRIVATE cxx_std_20)
+    target_include_directories(dualsense_usbip_tests PRIVATE ${LAUNCHME_VDS_DIR}/include ${LAUNCHME_VDS_DIR}/src
+        src/dualsense_bridge ${LAUNCHME_OPUS_INCLUDE})
+    target_link_libraries(dualsense_usbip_tests PRIVATE opus Threads::Threads)
+    add_test(NAME dualsense_usbip_virtual_device COMMAND dualsense_usbip_tests)
+    set_tests_properties(dualsense_usbip_virtual_device PROPERTIES TIMEOUT 10)
+    launchme_executable(dualsense_bridge_tests TEST dualsense_bridge_plan_protocol_and_offer SOURCES tests/dualsense_bridge_tests.cpp src/dualsense_bridge/bridge_protocol.cpp)
     launchme_executable(profile_data_tests TEST play_journal_achievement_history_and_playtime SOURCES tests/profile_data_tests.cpp)
     launchme_executable(local_achievements_tests TEST local_achievements SOURCES tests/local_achievements_tests.cpp)
     launchme_executable(visibility_tests TEST steam_visibility SOURCES tests/visibility_tests.cpp)

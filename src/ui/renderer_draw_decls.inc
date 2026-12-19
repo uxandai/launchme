@@ -76,6 +76,7 @@ private:
     bool font(Microsoft::WRL::ComPtr<IDWriteTextFormat>& destination, float size,
               DWRITE_FONT_WEIGHT weight, DWRITE_TEXT_ALIGNMENT alignment = DWRITE_TEXT_ALIGNMENT_LEADING);
     bool createFonts();
+    void rebuildFonts();
     void loadLocalFonts();
     bool ensureFactory();
     bool createTarget();
@@ -397,6 +398,7 @@ private:
     void drawSettingsTiles(const settings_ui::Layout& layout, const settings_ui::Row& row, int index, float scroll, bool focused);
     void drawSettingsIcon(int category, float cx, float cy, D2D1_COLOR_F ink);
     void drawPadTile(const settings_ui::Tile& tile, settings_ui::Rect rect, bool lit);
+    void drawPadStatus(const settings_ui::Tile& tile, float x, float y, float width, bool desktop);
     void drawPadFocus(settings_ui::Rect rect);
     void drawControllerGallery(); // The Kontrolery screen (device_renderer.cpp) with pads present.
     // A controller's picture fitted into `box`: the downloaded photo, else its drawn family.
@@ -439,6 +441,8 @@ private:
     float identifyingMark(const Game& game, float x, float cy, float radius, D2D1_COLOR_F ink);
     bool identifyingGame(const Game& game) const;
     void drawBulkCovers();
+    void drawDualSenseTests();
+    void drawDualSenseSetup(); // Obsługa DualSense przez Bluetooth (dualsense_setup_renderer.cpp).
     float drawRating(float x, float y, float width, float alpha = 1);
     void drawAchievements(); // src/ui/achievements_renderer.cpp
     void drawWhatsNew();     // src/ui/update_renderer.cpp
@@ -744,6 +748,7 @@ private:
     void drawDesktopPrompts(); // Zasilanie and the question before closing.
     void drawDesktopGogInstall();
     void drawDesktopBulkCovers();
+    void drawDesktopDualSenseSetup();
     void drawDesktopWhatsNew();
     void desktopModalHot(desktop_ui::SheetHit hit, settings_ui::Rect rect) { desktop_modal_hotspots_.push_back({hit, rect}); }
     void desktopSwitch(settings_ui::Rect r, float on, bool locked, float hover);

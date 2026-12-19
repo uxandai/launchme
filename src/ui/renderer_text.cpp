@@ -46,40 +46,43 @@ bool Renderer::createFonts() {
     shelf_spines_.clear(); // Printed in the interface's font.
     text_layouts_.clear();
     summary_fit_ = {};
+    // In handheld mode the TV canvas is 1280x720 (drawn at 1.25x viewport scale), so scale TV fonts
+    // by 0.8x to keep on-screen text at 1.0x and prevent clipping in narrower logical controls.
+    const float tv = handheld_ ? 0.8f : 1.0f;
     cd_pen_font_.Reset();
     if (FAILED(dwrite_->CreateTextFormat(L"Segoe Print", nullptr, DWRITE_FONT_WEIGHT_NORMAL, DWRITE_FONT_STYLE_NORMAL,
-        DWRITE_FONT_STRETCH_NORMAL, 23, L"pl-PL", cd_pen_font_.GetAddressOf())) && !font(cd_pen_font_, 23, DWRITE_FONT_WEIGHT_NORMAL)) return false;
-    return font(hero_font_, 53, DWRITE_FONT_WEIGHT_LIGHT) &&
-           font(label_font_, 12, DWRITE_FONT_WEIGHT_SEMI_BOLD) &&
-           font(button_font_, 15, DWRITE_FONT_WEIGHT_SEMI_BOLD, DWRITE_TEXT_ALIGNMENT_CENTER) &&
-           font(action_font_, 19, DWRITE_FONT_WEIGHT_SEMI_BOLD, DWRITE_TEXT_ALIGNMENT_CENTER) &&
+        DWRITE_FONT_STRETCH_NORMAL, 23 * tv, L"pl-PL", cd_pen_font_.GetAddressOf())) && !font(cd_pen_font_, 23 * tv, DWRITE_FONT_WEIGHT_NORMAL)) return false;
+    return font(hero_font_, 53 * tv, DWRITE_FONT_WEIGHT_LIGHT) &&
+           font(label_font_, 12 * tv, DWRITE_FONT_WEIGHT_SEMI_BOLD) &&
+           font(button_font_, 15 * tv, DWRITE_FONT_WEIGHT_SEMI_BOLD, DWRITE_TEXT_ALIGNMENT_CENTER) &&
+           font(action_font_, 19 * tv, DWRITE_FONT_WEIGHT_SEMI_BOLD, DWRITE_TEXT_ALIGNMENT_CENTER) &&
            SUCCEEDED(action_font_->SetParagraphAlignment(DWRITE_PARAGRAPH_ALIGNMENT_CENTER)) &&
-            font(category_font_, 23, DWRITE_FONT_WEIGHT_SEMI_BOLD) &&
-            font(menu_font_, 19, DWRITE_FONT_WEIGHT_SEMI_BOLD) &&
-             font(sidebar_font_, 26, DWRITE_FONT_WEIGHT_MEDIUM) &&
-             font(category_active_font_, 30, DWRITE_FONT_WEIGHT_BOLD) &&
-            font(friend_name_font_, 20, DWRITE_FONT_WEIGHT_MEDIUM) &&
-            font(friend_status_font_, 14, DWRITE_FONT_WEIGHT_SEMI_BOLD) &&
-            font(friend_section_font_, 14, DWRITE_FONT_WEIGHT_BOLD) &&
-           font(toast_font_, 17, DWRITE_FONT_WEIGHT_SEMI_BOLD) &&
-           font(toast_sub_font_, 13, DWRITE_FONT_WEIGHT_NORMAL) &&
-           font(settings_heading_font_, 38, DWRITE_FONT_WEIGHT_SEMI_BOLD) &&
-           font(settings_body_font_, 16, DWRITE_FONT_WEIGHT_NORMAL) &&
-           font(prompt_body_font_, 17, DWRITE_FONT_WEIGHT_MEDIUM) &&
-           font(details_body_font_, 18, DWRITE_FONT_WEIGHT_NORMAL) &&
-           font(clock_font_, 64, DWRITE_FONT_WEIGHT_LIGHT) &&
-           font(metro_tab_font_, 40, DWRITE_FONT_WEIGHT_LIGHT) &&
-           font(psfive_name_font_, 29, DWRITE_FONT_WEIGHT_LIGHT) &&
-           font(psfive_clock_font_, 29, DWRITE_FONT_WEIGHT_LIGHT) &&
-           font(psfive_tab_font_, 30, DWRITE_FONT_WEIGHT_SEMI_BOLD) &&
-           font(psfive_tab_idle_font_, 30, DWRITE_FONT_WEIGHT_NORMAL) &&
-           font(psfive_button_font_, 27, DWRITE_FONT_WEIGHT_SEMI_BOLD, DWRITE_TEXT_ALIGNMENT_CENTER) &&
-           font(psfive_summary_font_, 24, DWRITE_FONT_WEIGHT_MEDIUM) &&
+            font(category_font_, 23 * tv, DWRITE_FONT_WEIGHT_SEMI_BOLD) &&
+            font(menu_font_, 19 * tv, DWRITE_FONT_WEIGHT_SEMI_BOLD) &&
+             font(sidebar_font_, 26 * tv, DWRITE_FONT_WEIGHT_MEDIUM) &&
+             font(category_active_font_, 30 * tv, DWRITE_FONT_WEIGHT_BOLD) &&
+            font(friend_name_font_, 20 * tv, DWRITE_FONT_WEIGHT_MEDIUM) &&
+            font(friend_status_font_, 14 * tv, DWRITE_FONT_WEIGHT_SEMI_BOLD) &&
+            font(friend_section_font_, 14 * tv, DWRITE_FONT_WEIGHT_BOLD) &&
+           font(toast_font_, 17 * tv, DWRITE_FONT_WEIGHT_SEMI_BOLD) &&
+           font(toast_sub_font_, 13 * tv, DWRITE_FONT_WEIGHT_NORMAL) &&
+           font(settings_heading_font_, 38 * tv, DWRITE_FONT_WEIGHT_SEMI_BOLD) &&
+           font(settings_body_font_, 16 * tv, DWRITE_FONT_WEIGHT_NORMAL) &&
+           font(prompt_body_font_, 17 * tv, DWRITE_FONT_WEIGHT_MEDIUM) &&
+           font(details_body_font_, 18 * tv, DWRITE_FONT_WEIGHT_NORMAL) &&
+           font(clock_font_, 64 * tv, DWRITE_FONT_WEIGHT_LIGHT) &&
+           font(metro_tab_font_, 40 * tv, DWRITE_FONT_WEIGHT_LIGHT) &&
+           font(psfive_name_font_, 29 * tv, DWRITE_FONT_WEIGHT_LIGHT) &&
+           font(psfive_clock_font_, 29 * tv, DWRITE_FONT_WEIGHT_LIGHT) &&
+           font(psfive_tab_font_, 30 * tv, DWRITE_FONT_WEIGHT_SEMI_BOLD) &&
+           font(psfive_tab_idle_font_, 30 * tv, DWRITE_FONT_WEIGHT_NORMAL) &&
+           font(psfive_button_font_, 27 * tv, DWRITE_FONT_WEIGHT_SEMI_BOLD, DWRITE_TEXT_ALIGNMENT_CENTER) &&
+           font(psfive_summary_font_, 24 * tv, DWRITE_FONT_WEIGHT_MEDIUM) &&
            SUCCEEDED(psfive_button_font_->SetParagraphAlignment(DWRITE_PARAGRAPH_ALIGNMENT_CENTER)) &&
-           font(clock_date_font_, 19, DWRITE_FONT_WEIGHT_NORMAL) &&
-           font(tile_value_font_, 20, DWRITE_FONT_WEIGHT_SEMI_BOLD) &&
+           font(clock_date_font_, 19 * tv, DWRITE_FONT_WEIGHT_NORMAL) &&
+           font(tile_value_font_, 20 * tv, DWRITE_FONT_WEIGHT_SEMI_BOLD) &&
            SUCCEEDED(tile_value_font_->SetWordWrapping(DWRITE_WORD_WRAPPING_WRAP)) &&
-           font(index_font_, 230, DWRITE_FONT_WEIGHT_SEMI_BOLD, DWRITE_TEXT_ALIGNMENT_CENTER) &&
+           font(index_font_, 230 * tv, DWRITE_FONT_WEIGHT_SEMI_BOLD, DWRITE_TEXT_ALIGNMENT_CENTER) &&
            SUCCEEDED(index_font_->SetParagraphAlignment(DWRITE_PARAGRAPH_ALIGNMENT_CENTER)) &&
            createDesktopFonts();
 }
@@ -111,9 +114,7 @@ bool Renderer::createDesktopFonts() {
            font(desktop_body_font_, 15, DWRITE_FONT_WEIGHT_NORMAL);
 }
 
-void Renderer::setFontFamily(std::wstring family) {
-    if (family == font_family_) return;
-    font_family_ = std::move(family);
+void Renderer::rebuildFonts() {
     hero_font_.Reset(); label_font_.Reset(); button_font_.Reset(); action_font_.Reset(); category_font_.Reset();
     menu_font_.Reset(); sidebar_font_.Reset(); category_active_font_.Reset(); friend_name_font_.Reset();
     friend_status_font_.Reset(); friend_section_font_.Reset(); toast_font_.Reset(); toast_sub_font_.Reset();
@@ -121,13 +122,26 @@ void Renderer::setFontFamily(std::wstring family) {
     details_body_font_.Reset();
     clock_font_.Reset(); clock_date_font_.Reset(); tile_value_font_.Reset();
     index_font_.Reset(); metro_tab_font_.Reset(); psfive_name_font_.Reset(); psfive_clock_font_.Reset();
-    psfive_tab_font_.Reset(); psfive_tab_idle_font_.Reset(); psfive_button_font_.Reset();
+    psfive_tab_font_.Reset(); psfive_tab_idle_font_.Reset(); psfive_button_font_.Reset(); psfive_summary_font_.Reset();
     desktop_font_.Reset(); desktop_strong_font_.Reset(); desktop_small_font_.Reset(); desktop_label_font_.Reset();
     desktop_title_font_.Reset(); desktop_heading_font_.Reset(); desktop_button_font_.Reset(); desktop_body_font_.Reset();
     // Made on the first reading in the chosen family too: made again on the next.
     tarot_title_font_.Reset(); tarot_name_font_.Reset(); tarot_numeral_font_.Reset(); tarot_question_font_.Reset();
     tarot_body_font_.Reset(); tarot_small_font_.Reset(); tarot_result_font_.Reset();
     createFonts();
+}
+
+void Renderer::setFontFamily(std::wstring family) {
+    if (family == font_family_) return;
+    font_family_ = std::move(family);
+    if (dwrite_) rebuildFonts();
+}
+
+void Renderer::setHandheld(bool handheld) {
+    if (handheld_ == handheld) return;
+    handheld_ = handheld;
+    updateViewport();
+    if (dwrite_) rebuildFonts();
 }
 
 void Renderer::line(float x1, float y1, float x2, float y2, D2D1_COLOR_F ink, float width) {

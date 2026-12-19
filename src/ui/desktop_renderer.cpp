@@ -375,6 +375,8 @@ Layout Renderer::desktopLayoutOf(const View& view) const {
     Layout layout;
     layout.width = viewport_.width; layout.height = viewport_.height;
     layout.poster_width = view.poster;
+    layout.pad_tip = view.pad_tip;
+    layout.filter_bar = !view.filter_chips.empty();
     layout.tools = static_cast<int>(view.tools.size());
     layout.companion_card = view.companion_card;
     layout.start_card = view.start_card;

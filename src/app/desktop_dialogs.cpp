@@ -18,6 +18,7 @@ bool matches(DialogKind drawn, Launcher::Modal modal) {
            (drawn == DialogKind::gog_install && modal == Launcher::Modal::gog_install) ||
            (drawn == DialogKind::aurelia && modal == Launcher::Modal::aurelia) ||
            (drawn == DialogKind::bulk_covers && modal == Launcher::Modal::bulk_covers) ||
+           (drawn == DialogKind::dualsense_setup && modal == Launcher::Modal::dualsense_setup) ||
            (drawn == DialogKind::whats_new && modal == Launcher::Modal::whats_new);
 }
 }
@@ -55,6 +56,10 @@ bool Launcher::desktopModalClick(float mouse_x, float mouse_y, bool double_click
     case Modal::bulk_covers:
         if (hit.kind == K::row && hit.index >= 0) { bulk_ui_.focus = hit.index; bulkCoversKey(VK_RETURN, false); }
         else if (hit.kind == K::close) bulkCoversClose();
+        return true;
+    case Modal::dualsense_setup:
+        if (hit.kind == K::row && hit.index >= 0) { dualsense_.setup.focus = hit.index; dualSenseSetupAccept(); }
+        else if (hit.kind == K::close) dualSenseSetupClose();
         return true;
     case Modal::whats_new:
         if (hit.kind == K::row) acceptWhatsNew();

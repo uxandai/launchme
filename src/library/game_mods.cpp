@@ -96,6 +96,7 @@ const char* slug(Mod mod) {
     case Mod::dlss: return "dlss";
     case Mod::dlss5: return "dlss5";
     case Mod::anr: return "anr";
+    case Mod::unhobblex: return "unhobblex";
     }
     return "reshade";
 }
@@ -113,6 +114,7 @@ const wchar_t* name(Mod mod) {
     case Mod::dlss: return L"DLSS";
     case Mod::dlss5: return L"DLSS 5";
     case Mod::anr: return L"ANR FG";
+    case Mod::unhobblex: return L"UnhobbleX";
     }
     return L"";
 }
@@ -125,6 +127,7 @@ std::span<const Method> methods(Mod mod) {
     case Mod::dlss: return dlss_methods;
     case Mod::dlss5: return dlss5_methods;
     case Mod::anr: return anr_methods;
+    case Mod::unhobblex: { static constexpr Method loader[]{{"loader", L"CPU PhysX"}}; return loader; }
     }
     return {};
 }
@@ -407,7 +410,7 @@ State scan(const Target& target, const Record* record) {
         for (const auto mod : all_mods) {
             const auto* entry = record->find(mod);
             if (!entry) continue;
-            const bool there = entry->files.empty() ? mod == Mod::anr :
+            const bool there = mod == Mod::unhobblex ? file_io::isFile(folder / L"PhysXLoader.dll") : entry->files.empty() ? mod == Mod::anr :
                                std::any_of(entry->files.begin(), entry->files.end(), [](const PlacedFile& file) { return pathExists(file.path); });
             if (!there && mod != Mod::anr) continue;
             auto& found = state[mod];
@@ -527,7 +530,10 @@ bool placeBytes(std::string_view bytes, const fs::path& target, RecordEntry& ent
         }
         placed.backup = backup;
     }
-    if (!atomic_file::write(target, std::span<const uint8_t>(reinterpret_cast<const uint8_t*>(bytes.data()), bytes.size()))) return false;
+    if (!atomic_file::write(target, std::span<const uint8_t>(reinterpret_cast<const uint8_t*>(bytes.data()), bytes.size()))) {
+        if (own == entry.files.end() && !placed.backup.empty() && !fs::exists(target, ec)) fs::rename(placed.backup, target, ec);
+        return false;
+    }
     if (own == entry.files.end()) entry.files.push_back(placed);
     return true;
 }

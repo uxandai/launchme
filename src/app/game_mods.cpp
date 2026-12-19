@@ -10,6 +10,7 @@
 #include "launcher.hpp"
 #include "../library/emulators.hpp"
 #include "../platform/text_encoding.hpp"
+#include "../platform/unicode_text.hpp"
 
 #include <algorithm>
 
@@ -20,11 +21,12 @@ std::optional<GameModsState::Scanned> Launcher::modTarget(const Game& game) cons
     (void)game;
     return std::nullopt;
 #else
-    if (!isGame(game) || launcherTile(game) || game.kind == GameKind::catalog || gameKey(game).empty()) return std::nullopt;
+    if (!game.installed || !isGame(game) || launcherTile(game) || game.kind == GameKind::catalog || gameKey(game).empty()) return std::nullopt;
     GameModsState::Scanned result;
     const auto key = gameKey(game);
     // An emulated game: its emulator's program.
-    if (!game.rom.empty() && emulation_setup_) {
+    if (!game.rom.empty()) {
+        if (!emulation_setup_) return std::nullopt;
         const auto* rule = emulation_setup_->forFile(game.platform, game.rom);
         if (!rule) return std::nullopt;
         const emulators::Found* found = nullptr;
@@ -38,6 +40,7 @@ std::optional<GameModsState::Scanned> Launcher::modTarget(const Game& game) cons
         if (program.empty() || program.extension() != L".exe") return std::nullopt; // A flatpak, a script without its program.
         const auto* info = found ? emulators::find(found->id) : nullptr;
         result.emulator = true;
+        result.query = {found ? found->id : unicode_text::lower(program.stem().wstring()), program, game.rom, game.name};
         result.emulator_name = info ? std::wstring(info->name) : program.stem().wstring();
         result.target.kind = game_mods::TargetKind::emulator;
         result.target.exe = program;
@@ -73,6 +76,14 @@ void Launcher::requestModScan(const Game& game) {
     const auto window = hwnd_;
     const bool started = work_.start([alive, window, key, generation, data, scanned = std::move(*target)]() mutable {
         auto& target = scanned.target;
+        // The largest executable can be a launcher. Prefer the actual supported PhysX game.
+        if (game_mods::localPhysX(target) && target.folder.empty()) {
+            const auto directory = target.steam_appid == 43160 ? target.root : target.root / "Binaries" / "Win32";
+            const auto exe = directory / (target.steam_appid == 43160 ? L"MetroLL.exe" :
+                target.steam_appid == 49520 ? L"Borderlands2.exe" : L"BatmanAC.exe");
+            std::error_code ec;
+            if (std::filesystem::is_regular_file(exe, ec)) { target.exe = exe; target.folder = directory; }
+        }
         // The program's folder: the main program of the installation when the game names none.
         if (target.folder.empty()) {
             target.exe = game_mods::mainExecutable(target.root);
@@ -83,11 +94,14 @@ void Launcher::requestModScan(const Game& game) {
         const auto record = game_mods::loadRecord(data, target.folder);
         scanned.state = game_mods::scan(target, record ? &*record : nullptr);
         target.x86 = scanned.state.x86;
+        if (scanned.emulator) scanned.profile = emulator_mods::read(scanned.query, emulator_saves::systemEnvironment());
+        scanned.recommendations = game_mods::recommend(target, scanned.profile.serial);
+        scanned.direct = scanned.state[game_mods::Mod::unhobblex].ours || game_mods::compatiblePhysX(target);
         if (!alive->load()) return;
         auto message = std::make_unique<RemoteMessage>();
         message->run = [key, generation, scanned = std::move(scanned)](Launcher& app) mutable {
-            app.mods_.scanning.erase(key);
-            if (generation != app.mods_.scan_generation) return; // Stale: an install or a new folder meanwhile.
+            if (generation != app.mods_.scan_generation) return;
+            app.mods_.scanning.erase(key); // Stale: an install or a new folder meanwhile.
             app.mods_.scanned[key] = std::move(scanned);
             app.modsScanArrived(key);
         };
@@ -261,4 +275,13 @@ bool Launcher::gameModsSettingsActivate(const settings_ui::Row& row) {
 std::string Launcher::preferredModMethod(game_mods::Mod mod) const {
     const auto found = settings_.mod_methods.find(game_mods::slug(mod));
     return std::string(game_mods::methodOr(mod, found == settings_.mod_methods.end() ? std::string_view{} : std::string_view(found->second)));
+}
+
+std::wstring Launcher::modTip(const Game& game) const {
+    const auto key = gameKey(game);
+    if (!game.installed || library_state_.dismissed_mod_tips.contains(key) || !launchEditable(game)) return {};
+    const auto found = mods_.scanned.find(key);
+    if (found == mods_.scanned.end() || found->second.recommendations.empty() ||
+        found->second.state[game_mods::Mod::unhobblex].ours) return {};
+    return std::wstring(found->second.recommendations.front()->label);
 }

@@ -20,8 +20,9 @@ struct Options {
     bool session = false;            // Its own session (setsid): not ended with the launcher's terminal.
     int output = -1, error = -1;     // Descriptors for stdout/stderr; -1 keeps the launcher's.
     const std::vector<std::string>* environment = nullptr; // "KEY=value" entries; null inherits.
+    int input = -1; // Optional descriptor for stdin. Default /dev/null.
 };
-// Starts `arguments` (argv[0] is the program). stdin is /dev/null, every other descriptor of the
+// Starts `arguments` (argv[0] is the program). stdin defaults to /dev/null, every other descriptor of the
 // launcher is closed in the child, and signal handling starts from the defaults. 0 or an errno.
 int spawn(const std::vector<std::string>& arguments, const Options& options, pid_t& pid);
 // The child is waited for on a thread of its own once it exits, so it never lingers as a zombie.

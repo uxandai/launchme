@@ -1,5 +1,6 @@
 // Settings persistence (saveAppSettings); loading and parsing live in user_config.cpp.
 #include "user_config.hpp"
+#include "../dualsense_bridge/dualsense_effects.hpp"
 #include "atomic_file.hpp"
 #include "sound_cues.hpp"
 #include "music_themes.hpp"
@@ -94,6 +95,13 @@ bool saveAppSettings(const AppSettings& settings, const std::filesystem::path& f
            << "game_fps=" << settings.game_fps << '\n'
            << "game_fps_low=" << settings.game_fps_low << '\n'
            << "steam_controller=" << settings.steam_controller << '\n'
+           << "dualsense_bt_bridge=" << settings.dualsense_bt_bridge << '\n'
+           << "dualsense_bt_speaker=" << settings.dualsense_bt_speaker << '\n'
+           << "dualsense_bt_mic=" << settings.dualsense_bt_mic << '\n'
+           << "dualsense_bt_prompt_dismissed=" << settings.dualsense_bt_prompt_dismissed << '\n'
+           << "steam_controller_prompt_dismissed=" << settings.steam_controller_prompt_dismissed << '\n'
+           << "dualsense_bt_haptics=" << settings.dualsense_bt_haptics << '\n'
+           << "dualsense_dsx_udp=" << settings.dualsense_dsx_udp << '\n'
            << "focus_spring=" << settings.focus_spring << '\n'
            << "focus_gap=" << (settings.focus_gap == AppSettings::FocusGap::outside ? "outside" :
                                settings.focus_gap == AppSettings::FocusGap::inside ? "inside" : "none") << '\n'
@@ -501,6 +509,9 @@ bool saveAppSettings(const AppSettings& settings, const std::filesystem::path& f
            << "hud_label_colors=" << settings.hud_label_colors << '\n'
            << "hud_size=" << settings.hud_size << '\n'
            << "cpu_temp_source=" << settings.cpu_temp_source << '\n';
+    for (const auto& [pad, color] : settings.dualsense_colors)
+        if (!pad.empty() && color != dualsense_effects::color_auto)
+            output << "dualsense_color_" << pad << '=' << dualsense_effects::formatColorSetting(color) << '\n';
     for (const auto& [game, limit] : settings.fps_game_limits) output << "fps_game_limit=" << limit << ':' << game << '\n';
     output << "widget_layout=";
     for (size_t i = 0; i < settings.widget_layout.size(); ++i) {

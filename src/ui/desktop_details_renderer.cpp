@@ -227,6 +227,21 @@ void Renderer::drawDesktopDetails() {
         outline(context_->detail_cloud_action, 0xE753, context_->aurelia_cloud.empty() ? std::wstring(tr(L"Zapisy w chmurze")) : context_->aurelia_cloud);
         y = row_top + bh + 28;
     }
+    if (!context_->mod_tip.empty()) {
+        const SheetHit open{Kind::action, details_layout::mods_action}, dismiss{Kind::action, details_layout::dismiss_mods_action};
+        const Rect bar{left, y - 10, right, y + 36};
+        const float cy = y + 13;
+        desktopFill(bar, 12, uiAccent(.09f + hover(open) * .07f));
+        desktopStroke(bar, 12, uiAccent(.24f));
+        desktopGlyph(0xE734, left + 24, cy, 17, uiAccent());
+        textLine(std::wstring(tr(L"Polecane mody")) + L"   ·   " + context_->mod_tip, left + 44, cy, right - left - 194, desktop_strong_font_.Get(), palette::text());
+        textLine(tr(L"Zobacz"), right - 148, cy, 80, desktop_font_.Get(), uiAccent(), DWRITE_TEXT_ALIGNMENT_TRAILING);
+        desktopGlyph(0xE76C, right - 56, cy, 11, uiAccent());
+        desktopGlyph(0xE711, right - 22, cy, 13, hover(dismiss) ? palette::text() : palette::muted());
+        desktopHot(open, {left, bar.top, right - 42, bar.bottom});
+        desktopHot(dismiss, {right - 42, bar.top, right, bar.bottom});
+        y += 62;
+    }
     // Two columns: the description and facts; the numbers and cards.
     const float side_w = std::clamp((right - left) * 0.33f, 260.0f, 320.0f), main_right = right - side_w - 28, side_left = main_right + 28;
     float main_y = y, side_y = y;

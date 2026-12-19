@@ -54,6 +54,7 @@ Launcher::Modal Launcher::topDialog() const {
     if (customEditorOpen()) return Modal::custom_editor;
     if (metadataOpen()) return Modal::metadata; // From the game's menu.
     if (bulkCoversOpen()) return Modal::bulk_covers;
+    if (dualSenseSetupOpen()) return Modal::dualsense_setup;
     if (gogInstallOpen()) return Modal::gog_install;
     if (tarot_.open) return Modal::tarot; // Opened only from the bare home.
     if (notification_center_.open) return Modal::notifications; // Centrum powiadomień.
@@ -97,6 +98,7 @@ bool Launcher::modalKey(WPARAM key, bool repeated) {
         metadataKey(key, repeated);
         break;
     case Modal::bulk_covers: bulkCoversKey(key, repeated); break;
+    case Modal::dualsense_setup: dualSenseSetupKey(key, repeated); break;
     case Modal::identify: identifyKey(key, repeated); break;
     case Modal::gog_install: gogInstallKey(key, repeated); break;
     case Modal::companion_picker: companionPickerKey(key, repeated); break;
@@ -335,6 +337,22 @@ void Launcher::controller() {
 void Launcher::controller(const PadReading& reading) {
     if (closing_) return;
     const auto polled = GetTickCount64();
+    auto& monitor = dualsense_.setup;
+    if (monitor.open && monitor.pad_mode == dualsense_setup_ui::PadMode::monitor && topModal() == Modal::dualsense_setup) {
+        const auto& prev = monitor.reading;
+        const bool changed = prev.connected != reading.connected || prev.id != reading.id || prev.buttons != reading.buttons ||
+            prev.x != reading.x || prev.y != reading.y || prev.rx != reading.rx || prev.ry != reading.ry ||
+            prev.l2 != reading.l2 || prev.r2 != reading.r2 || prev.left_trigger != reading.left_trigger;
+        if (changed) noteUserInput();
+        controller_buttons_ = reading.buttons;
+        controller_direction_ = 0;
+        if (!reading.connected || !(reading.buttons & XINPUT_GAMEPAD_B)) monitor.back_since = 0;
+        else if (!monitor.back_since || prev.id != reading.id) monitor.back_since = polled;
+        else if (polled - monitor.back_since >= 1000) dualSenseSetupClose();
+        if (changed) monitor.reading = reading;
+        if (changed || monitor.back_since) InvalidateRect(hwnd_, nullptr, FALSE);
+        return;
+    }
 #ifndef _WIN32
     // Steam's desktop layout turns the pad into keys only while the client runs; looked for every 2 s.
     if (!pad_echo_checked_ || polled - pad_echo_checked_ >= 2000) {
@@ -396,12 +414,17 @@ void Launcher::controllerInput(const PadReading& state) {
         pad_start_.swallow(buttons & XINPUT_GAMEPAD_START);
     };
     if (!pad_connected_ || controller_id_ != state.id) {
+        const bool fresh = pad_connected_ && state.switched_from_idle && !controller_buttons_;
         controller_id_ = state.id;
         controller_name_ = state.name;
         // Connection toasts come from the WGI/HID census, including inactive/second pads.
         pad_connected_ = true;
-        swallow();
-        return;
+        // A newly connected pad can already be held. An idle pad that was
+        // present on the previous poll is switching focus with a new press.
+        if (!fresh) { swallow(); return; }
+        controller_direction_ = 0;
+        pad_guide_.swallow(false);
+        pad_start_.swallow(false);
     }
     if (browser_ && browser_->owns(overlay_backend_.foreground())) {
         // The owned browser is a separate foreground HWND. Its input must never navigate
@@ -532,7 +555,7 @@ void Launcher::controllerInput(const PadReading& state) {
         controller_buttons_ = buttons; controller_direction_ = 0; return;
     }
     // Guide/PS and Start/Options: short press vs hold, above every screen but the exit prompt.
-    if (bulkCoversOpen() || identifyOpen() || tour_.open || libraryDialogOpen() || keyboard_.open || companion_.picker.open || tarot_.open || whats_new_.open ||
+    if (bulkCoversOpen() || dualSenseSetupOpen() || identifyOpen() || tour_.open || libraryDialogOpen() || keyboard_.open || companion_.picker.open || tarot_.open || whats_new_.open ||
         profile_.open || aurelia_ui_.open) { // The keyboard: Start = "Gotowe".
         pad_guide_.swallow(buttons & pad_guide); pad_start_.swallow(buttons & XINPUT_GAMEPAD_START);
     } else if (!exit_prompt_) {
@@ -843,6 +866,18 @@ bool Launcher::modalPad(const PadReading& state, WORD buttons, ULONGLONG now) {
         if (direction && direction != controller_direction_) bulkCoversKey(direction, false);
         if (pressed(XINPUT_GAMEPAD_A)) bulkCoversKey(VK_RETURN, false);
         else if (pressed(XINPUT_GAMEPAD_B)) bulkCoversKey(VK_ESCAPE, false);
+        break;
+    case Modal::dualsense_setup:
+        controllerNavigate(0);
+        tickDualSenseDirectTest(&state);
+        direction = (buttons & XINPUT_GAMEPAD_DPAD_LEFT) || state.x < -16000 ? VK_LEFT : // Its buttons are a row.
+            (buttons & XINPUT_GAMEPAD_DPAD_RIGHT) || state.x > 16000 ? VK_RIGHT : 0;
+        if (dualsense_.setup.testing() && !direction)
+            direction = (buttons & XINPUT_GAMEPAD_DPAD_UP) || state.y > 16000 ? VK_UP :
+                (buttons & XINPUT_GAMEPAD_DPAD_DOWN) || state.y < -16000 ? VK_DOWN : 0;
+        if (direction && direction != controller_direction_) { noteUserInput(); dualSenseSetupKey(direction, false); }
+        if (pressed(XINPUT_GAMEPAD_A)) { noteUserInput(); dualSenseSetupKey(VK_RETURN, false); }
+        else if (pressed(XINPUT_GAMEPAD_B)) { noteUserInput(); dualSenseSetupKey(VK_ESCAPE, false); }
         break;
     case Modal::file_browser:
         // File picker: D-pad/stick move (lists repeat faster), A opens or picks, B goes one folder

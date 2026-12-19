@@ -70,6 +70,8 @@ PadReading reading(SDL_Gamepad* pad, SDL_JoystickID id) {
     for (const auto& [button, bit] : button_map) if (SDL_GetGamepadButton(pad, button)) result.buttons |= bit;
     if (SDL_GetGamepadAxis(pad, SDL_GAMEPAD_AXIS_RIGHT_TRIGGER) > 16384) result.buttons |= pad_right_trigger;
     result.left_trigger = SDL_GetGamepadAxis(pad, SDL_GAMEPAD_AXIS_LEFT_TRIGGER) > 16384;
+    result.l2 = static_cast<uint8_t>(SDL_GetGamepadAxis(pad, SDL_GAMEPAD_AXIS_LEFT_TRIGGER) >> 7);
+    result.r2 = static_cast<uint8_t>(SDL_GetGamepadAxis(pad, SDL_GAMEPAD_AXIS_RIGHT_TRIGGER) >> 7);
     result.x = SDL_GetGamepadAxis(pad, SDL_GAMEPAD_AXIS_LEFTX);
     result.y = static_cast<int16_t>(-1 - SDL_GetGamepadAxis(pad, SDL_GAMEPAD_AXIS_LEFTY)); // SDL: down is positive.
     result.rx = SDL_GetGamepadAxis(pad, SDL_GAMEPAD_AXIS_RIGHTX);
@@ -108,7 +110,8 @@ std::vector<devices::Controller> enumerateControllers() {
             pad.name = name && *name ? text_encoding::wideLenient(name) : std::wstring(tr(L"Kontroler HID"));
             const auto node = linux_hid::node(pad.id);
             if (node && !node->name.empty() && (!name || !*name)) pad.name = text_encoding::wideLenient(node->name);
-            pad.connection = node && node->bus == linux_hid::bus_bluetooth ? tr(L"Bezprzewodowo") : tr(L"USB / odbiornik");
+            pad.bluetooth = node && node->bus == linux_hid::bus_bluetooth;
+            pad.connection = pad.bluetooth ? tr(L"Bezprzewodowo") : tr(L"USB / odbiornik");
             pad.picture = devices::classifyController(vendor, product, pad.name);
             pad.name = devices::controllerDisplayName(vendor, product, pad.name);
             // Open pads (ControllerInput's) answer through SDL; others through the kernel driver.
@@ -127,6 +130,7 @@ std::vector<devices::Controller> enumerateControllers() {
         pad.id = steam.path; pad.name = steam.reading.name;
         pad.picture = devices::classifyController(steam_controller::valve_vendor, steam.product, pad.name);
         pad.connection = steam.bluetooth ? std::wstring(L"Bluetooth") : steam.receiver ? std::wstring(tr(L"Bezprzewodowo")) : std::wstring(L"USB");
+        pad.bluetooth = steam.bluetooth;
         pad.battery = steam.reading.battery; pad.charging = steam.reading.charging;
         result.push_back(std::move(pad));
     }

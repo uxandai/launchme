@@ -301,6 +301,8 @@ bool Launcher::initialize(HWND hwnd) {
     controller_input_.initialize(lm_window::sdlWindow(hwnd)); // SDL's window: the Steam Controller's focus check.
 #endif
     controller_input_.steamController(settings_.steam_controller);
+    readDualSenseStatus(); // The switch's state line and the Bluetooth offer.
+    syncDualSenseDsxServer(); // Optional loopback DSX UDP (127.0.0.1:6969) mod receiver.
     configureGameOverlay();
     initializeControllerMonitor();
     initializeHeadphoneMonitor();
@@ -571,6 +573,7 @@ void Launcher::tick() {
     pollLibrarySave();
     pollPluginGameViews();
     focusCouchCategory();
+    showDualSenseOffer();
     pollJumpList();
     rememberPlace();
     if (library_state_dirty_ && !restore_pending_ && GetTickCount64() >= next_library_save_) {
@@ -1018,6 +1021,7 @@ void Launcher::tick() {
     pollDevicePopup();
     syncSettingsDevices();
     pollSettingsDevices();
+    tickDualSenseDirectTest();
     pollGog();
     tickGogComet();
     pollEpic();

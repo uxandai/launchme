@@ -26,6 +26,10 @@ enum class Picture {
     eightbitdo_zero2, // Yellow Zero 2; append new families to preserve downloaded image IDs.
     count
 };
+struct ReportTiming {
+    int interval_ms = 0; // Mean time between HID reports, not end-to-end latency.
+    int bars = 0; // 1..4 by longest gap. Zero when no live measurement is available.
+};
 struct Controller {
     std::wstring id, name, connection;
     Picture picture = Picture::none;
@@ -36,7 +40,26 @@ struct Controller {
     bool connected = true;
     // Paired, but Windows' Bluetooth is off: listed greyed, its action opens Windows' Bluetooth settings.
     bool radio_off = false;
+    // Connected over Bluetooth (the HID interface's own transport, not the localized `connection`): the DualSense
+    // bridge's offer looks at it; the bridge's virtual pad is a USB device and never counts.
+    bool bluetooth = false;
+    bool usbip = false;
+    ReportTiming timing;
+    std::wstring bridge_id; // Pairing address read from a USB or virtual USB DualSense pad.
+    std::optional<uint32_t> led_color; // Assigned DualSense lightbar RGB (0x00RRGGBB); empty if off or not DualSense.
+    int player_index = 0;              // 1..N player slot among connected DualSense pads (0 = none).
 };
+inline bool dualSenseFamily(Picture picture) {
+    return picture == Picture::dualsense || picture == Picture::dualsense_edge;
+}
+inline std::wstring connectionBadge(const Controller& pad) {
+    if (pad.usbip && pad.connection == L"BT+") return pad.connection;
+    if (!pad.usbip && !pad.bluetooth && pad.connected && dualSenseFamily(pad.picture) &&
+        (pad.connection == L"USB" || pad.connection == L"USB+"))
+        return L"USB+";
+    if (pad.bluetooth || !pad.bluetooth_id.empty() || pad.connection.starts_with(L"Bluetooth")) return L"BT";
+    return pad.connection;
+}
 struct Endpoint { std::wstring id, name; bool input = false, active = false; };
 struct BluetoothDevice { std::wstring id, name; bool paired = false, connected = false, audio = false; };
 // Bluetooth class of device / LE appearance of headphones, speakers and headsets.

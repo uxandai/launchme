@@ -1,4 +1,6 @@
 #include "game_controllers.hpp"
+#include "bluetooth_controllers.hpp"
+#include "../dualsense_bridge/dualsense_input.hpp"
 #include "pad_rumble.hpp"
 #include "steam_controller.hpp"
 #include "controller_overrides.hpp"
@@ -14,6 +16,9 @@
 #include <map>
 #include <cwctype>
 #include <array>
+#include "controller_timing.hpp"
+#include <cstring>
+#include <algorithm>
 #include <utility>
 
 // XInput, Windows.Gaming.Input and Raw Input; the shared parsers are in game_controllers.cpp.
@@ -63,7 +68,7 @@ bool otherReader(const HidInfo& hid) {
 struct GenericPad {
     std::vector<uint8_t> preparsed;
     struct Axis { USAGE usage = 0; LONG min = 0, max = 0; bool present = false; };
-    Axis x, y, hat;
+    Axis x, y, rx, ry, hat;
     bool nintendo = false, valid = false;
     std::wstring name;
 };
@@ -90,6 +95,8 @@ GenericPad describeGeneric(HANDLE device, const HidInfo& hid) {
                 if (axis.max <= axis.min && value.BitSize > 0 && value.BitSize < 32) { axis.min = 0; axis.max = (1L << value.BitSize) - 1; }
                 if (usage == 0x30 && !pad.x.present) pad.x = axis;
                 else if (usage == 0x31 && !pad.y.present) pad.y = axis;
+                else if (usage == 0x33 && !pad.rx.present) pad.rx = axis;
+                else if (usage == 0x34 && !pad.ry.present) pad.ry = axis;
                 else if (usage == 0x39 && !pad.hat.present) pad.hat = axis;
             }
         }
@@ -136,6 +143,8 @@ PadReading parseGeneric(const GenericPad& pad, std::span<const uint8_t> report) 
         return static_cast<int>(std::clamp(t * 65535.0 - 32768.0, -32768.0, 32767.0));
     };
     if (const auto x = axis(pad.x)) result.x = static_cast<SHORT>(*x);
+    if (const auto x = axis(pad.rx)) result.rx = static_cast<SHORT>(*x);
+    if (const auto y = axis(pad.ry)) result.ry = static_cast<SHORT>(std::clamp(-*y - 1, -32768, 32767));
     if (const auto y = axis(pad.y)) result.y = static_cast<SHORT>(std::clamp(-*y - 1, -32768, 32767)); // HID: down is positive.
     if (pad.hat.present) {
         ULONG value = 0;
@@ -226,6 +235,7 @@ std::vector<devices::Controller> enumerateControllers() {
                 if (!item.name.empty()) pad.name = item.name;
                 break;
             }
+            pad.bluetooth = devices::bluetoothHidPath(pad.id);
             pad.picture = picture(vendor, product, pad.name);
             pad.name = devices::controllerDisplayName(vendor, product, pad.name);
             if (auto info = raw.try_as<winrt::Windows::Gaming::Input::IGameControllerBatteryInfo>()) {
@@ -247,6 +257,7 @@ std::vector<devices::Controller> enumerateControllers() {
         if (item.path.find(L"IG_") != item.path.npos && std::any_of(result.begin(), result.end(), [](const auto& pad) { return devices::xboxFamily(pad.picture); })) continue;
         devices::Controller pad;
         pad.id = item.path; pad.name = item.name.empty() ? std::wstring(tr(L"Kontroler HID")) : item.name;
+        pad.bluetooth = devices::bluetoothHidPath(item.path);
         pad.picture = picture(item.vendor, item.product, pad.name);
         pad.name = devices::controllerDisplayName(item.vendor, item.product, pad.name);
         pad.connection = L"HID";
@@ -256,10 +267,12 @@ std::vector<devices::Controller> enumerateControllers() {
         devices::Controller pad;
         pad.id = steam.path; pad.name = steam.reading.name;
         pad.picture = picture(steam_controller::valve_vendor, steam.product, pad.name);
-        pad.connection = steam.bluetooth ? std::wstring(L"Bluetooth") : steam.receiver ? std::wstring(tr(L"Bezprzewodowo")) : std::wstring(L"USB");
+        pad.connection = steam.bluetooth ? std::wstring(L"Bluetooth") : steam.receiver ? std::wstring(tr(L"2,4 GHz")) : std::wstring(L"USB");
+        pad.bluetooth = steam.bluetooth; pad.timing = steam.timing;
         pad.battery = steam.reading.battery; pad.charging = steam.reading.charging;
         result.push_back(std::move(pad));
     }
+    resolveControllerConnections(result);
     loadControllerOverrides(result, userConfigDirectory() / L"controller_overrides.json");
     return result;
 }
@@ -267,30 +280,34 @@ std::vector<devices::Controller> enumerateControllers() {
 struct ControllerInput::State {
     // continuous: the pad reports all the time (Sony's), so a silent one has gone; other HID pads
     // may report only changes, and a held button stays held until the next report.
-    struct Sample { PadReading reading; ULONGLONG time = 0; bool bluetooth = false; bool continuous = true; bool dualsense = true; };
+    struct Sample {
+        PadReading reading;
+        ULONGLONG time = 0;
+        bool bluetooth = false, continuous = true, dualsense = true;
+        uint32_t sensor_time = 0;
+        devices::ControllerTiming meter;
+    };
     std::map<HANDLE, HidInfo> devices;
     std::map<HANDLE, Sample> samples;
     std::map<HANDLE, GenericPad> generic;
-    // Steam Input mirrors a PlayStation/Nintendo/generic pad as a virtual XInput pad: while Steam
-    // runs and an XInput pad is there, the raw HID reading of that same pad is not read twice
-    // (alternating between the two lost presses). Checked every two seconds.
-    ULONGLONG steam_checked = 0;
-    bool steam_running = false;
+    // A real XInput controller can coexist with a HID pad even when Steam runs.
+    // Keep ownership through a press, including a slightly delayed Steam copy.
+    std::vector<std::wstring> previous_idle;
     std::array<ULONGLONG, XUSER_MAX_COUNT> next_probe{};
     std::wstring active;
     std::unique_ptr<PadRumble> rumble;
     HWND window = nullptr;
+    bool steam_input = false;
     std::unique_ptr<steam_controller::Reader> steam; // Experimental: Steam Controller without Steam.
 };
 ControllerInput::ControllerInput() : state_(std::make_unique<State>()) {}
 ControllerInput::~ControllerInput() = default;
 void ControllerInput::steamController(bool enabled) {
-    if (enabled == static_cast<bool>(state_->steam) || (enabled && !state_->window)) return;
-    if (enabled) state_->steam = std::make_unique<steam_controller::Reader>(state_->window);
-    else {
-        if (steam_controller::known(state_->active)) stopRumble();
-        state_->steam.reset(); // Joins the worker; it restores lizard mode first.
-    }
+    if (!state_->window || (state_->steam && enabled == state_->steam_input)) return;
+    if (steam_controller::known(state_->active)) stopRumble();
+    state_->steam.reset(); // Restore lizard mode before switching to read-only discovery.
+    state_->steam_input = enabled;
+    state_->steam = std::make_unique<steam_controller::Reader>(enabled ? state_->window : nullptr);
 }
 void ControllerInput::initialize(HWND window) {
     state_->window = window;
@@ -320,7 +337,18 @@ void ControllerInput::rawInput(HRAWINPUT input) {
         hid.path.resize(wcslen(hid.path.c_str()));
         it = state_->devices.emplace(raw->header.hDevice, std::move(hid)).first;
     }
-    if (it == state_->devices.end() || otherReader(it->second)) return;
+    if (it == state_->devices.end()) return;
+    if (otherReader(it->second)) {
+        // XInput owns the buttons. Observe only the arrival cadence of the
+        // Ultimate 2's HID shadow, when Windows actually sends it.
+        if (it->second.vendor == 0x2dc8 && it->second.product == 0x310b) {
+            auto& sample = state_->samples[raw->header.hDevice];
+            sample.reading.id = it->second.path;
+            sample.time = GetTickCount64();
+            sample.meter.observe();
+        }
+        return;
+    }
     if (steam_controller::supported(it->second.vendor, it->second.product)) return;
     const auto& hid = raw->data.hid;
     const size_t offset = reinterpret_cast<const uint8_t*>(hid.bRawData) - bytes.data();
@@ -340,9 +368,26 @@ void ControllerInput::rawInput(HRAWINPUT input) {
         reading.id = it->second.path;
         reading.name = sense ? (it->second.product == 0x0df2 ? L"DualSense Edge" : L"DualSense") : shock ? L"DualShock 4" :
                        !generic->name.empty() ? generic->name : std::wstring(tr(L"Kontroler HID"));
-        if (reading.connected)
-            state_->samples[raw->header.hDevice] = {reading, GetTickCount64(), report[0] == 0x31 || report[0] == 0x11 || hid.dwSizeHid != 64,
-                                                    sense || shock, sense};
+        if (!reading.connected) continue;
+        auto& sample = state_->samples[raw->header.hDevice];
+        sample.bluetooth = report[0] == 0x31 || report[0] == 0x11 || hid.dwSizeHid != 64;
+        sample.continuous = sense || shock;
+        sample.dualsense = sense;
+        if (sense && hid.dwSizeHid == 64) {
+            // A USB/IP keepalive repeats the previous sensor clock. It must
+            // never improve the displayed timing or extend a button hold.
+            uint32_t stamp = 0;
+            std::memcpy(&stamp, report.data() + 28, sizeof(stamp));
+            if (stamp && stamp == sample.sensor_time) continue;
+            sample.sensor_time = stamp;
+            if (!stamp && std::ranges::equal(report, dualsense_input::neutralUsb())) {
+                sample = {};
+                continue;
+            }
+        }
+        if (sample.continuous || (it->second.vendor == 0x2dc8 && it->second.product == 0x6012)) sample.meter.observe();
+        sample.reading = std::move(reading);
+        sample.time = GetTickCount64();
     }
 }
 PadReading ControllerInput::read() {
@@ -356,29 +401,44 @@ PadReading ControllerInput::read() {
                 (input.Gamepad.bRightTrigger > 128 ? pad_right_trigger : 0)), input.Gamepad.sThumbLX, input.Gamepad.sThumbLY,
                 input.Gamepad.bLeftTrigger > 128});
             available.back().rx = input.Gamepad.sThumbRX; available.back().ry = input.Gamepad.sThumbRY;
+            available.back().l2 = input.Gamepad.bLeftTrigger; available.back().r2 = input.Gamepad.bRightTrigger;
+            available.back().name = L"XInput " + std::to_wstring(slot + 1);
         } else state_->next_probe[slot] = now + 500;
     }
-    if (now >= state_->steam_checked) {
-        state_->steam_checked = now + 2000;
-        DWORD pid = 0, size = sizeof(pid);
-        RegGetValueW(HKEY_CURRENT_USER, L"Software\\Valve\\Steam\\ActiveProcess", L"pid", RRF_RT_REG_DWORD, nullptr, &pid, &size);
-        state_->steam_running = false;
-        if (const HANDLE process = pid ? OpenProcess(SYNCHRONIZE, FALSE, pid) : nullptr) {
-            state_->steam_running = WaitForSingleObject(process, 0) == WAIT_TIMEOUT;
-            CloseHandle(process);
-        }
+    for (const auto& [handle, sample] : state_->samples) {
+        // A stalled DualSense must release navigation before the first repeat.
+        const auto expiry = sample.dualsense ? dualsense_input::stale_ms : 3000;
+        if ((!sample.continuous || now - sample.time < expiry) && sample.reading.connected)
+            available.push_back(sample.reading);
     }
-    const bool mirrored = state_->steam_running && !available.empty(); // `available` holds the XInput pads so far.
-    for (const auto& [handle, sample] : state_->samples)
-        if ((!sample.continuous || now - sample.time < 3000) && sample.reading.connected && !mirrored) available.push_back(sample.reading);
     // While Steam runs it owns the Steam Controller (desktop layout / Steam Input): no double input.
-    if (state_->steam)
+    if (state_->steam_input)
         for (auto& pad : steam_controller::pads()) if (pad.input) available.push_back(std::move(pad.reading));
-    if (available.empty()) { if (!state_->active.empty()) stopRumble(); state_->active.clear(); return {}; }
+    if (available.empty()) {
+        if (!state_->active.empty()) stopRumble();
+        state_->active.clear();
+        state_->previous_idle.clear();
+        return {};
+    }
+    const auto idle = [](const PadReading& pad) {
+        const auto centered = [](int v) { return std::abs(v) <= 16000; };
+        return !pad.buttons && !pad.left_trigger && centered(pad.x) && centered(pad.y) && centered(pad.rx) && centered(pad.ry);
+    };
+    const auto was_idle = [&](const PadReading& pad) {
+        return std::ranges::find(state_->previous_idle, pad.id) != state_->previous_idle.end();
+    };
     const auto active = std::find_if(available.begin(), available.end(), [&](const auto& pad) { return pad.id == state_->active; });
     auto chosen = active != available.end() ? active : available.begin();
-    for (auto it = available.begin(); it != available.end(); ++it)
-        if (it->buttons || std::abs(static_cast<int>(it->x)) > 16000 || std::abs(static_cast<int>(it->y)) > 16000) { chosen = it; break; }
+    if (active == available.end() || (idle(*active) && was_idle(*active))) {
+        for (auto it = available.begin(); it != available.end(); ++it) {
+            if (idle(*it) || (active != available.end() && !was_idle(*it))) continue;
+            chosen = it;
+            chosen->switched_from_idle = active != available.end();
+            break;
+        }
+    }
+    state_->previous_idle.clear();
+    for (const auto& pad : available) if (idle(pad)) state_->previous_idle.push_back(pad.id);
     if (state_->active != chosen->id) stopRumble();
     state_->active = chosen->id;
     return *chosen;
@@ -409,7 +469,10 @@ void ControllerInput::pulseBoundary() {
 void ControllerInput::stopRumble() { if (state_->rumble) state_->rumble->stop(); }
 void ControllerInput::enrich(std::vector<devices::Controller>& controllers) const {
     for (auto& pad : controllers) for (const auto& [handle, sample] : state_->samples) {
-        if (pad.id != sample.reading.id || !sample.reading.battery || GetTickCount64() - sample.time > 10000) continue;
+        if (!pad.connected || pad.id != sample.reading.id) continue;
+        const auto age = GetTickCount64() - sample.time;
+        if (age < dualsense_input::stale_ms) pad.timing = sample.meter.current();
+        if (!sample.reading.battery || age > 10000) continue;
         pad.battery = sample.reading.battery; pad.approximate = true; pad.charging = sample.reading.charging;
     }
 }

@@ -135,6 +135,9 @@ void Launcher::customEditorFlags(custom_game_ui::State& ui, const Game& game) {
 #ifdef _WIN32
     ui.options.push_back({Kind::hdr, tr(L"HDR na czas gry"), {}, (bits & launch_flag::hdr) != 0});
 #endif
+    // With DualSense over Bluetooth on: per game, on unless this game turned it off (dualsense_bt.cpp).
+    if (dualSenseBridgeOffered())
+        ui.options.push_back({Kind::dualsense, tr(L"Pełna obsługa DualSense po BT"), {}, (bits & launch_flag::dualsense_off) == 0});
     launchChoicesShow(ui);
 }
 
@@ -425,7 +428,12 @@ unsigned Launcher::customEditorFlagBits() const {
                                            launchFlags(launch_choices_.game) & launch_flag::aurelia_log;
     const unsigned nfc_suspend = ui.nfc_offered ? (ui.nfc_suspend ? launch_flag::nfc_suspend : 0u) :
                                                   launchFlags(launch_choices_.game) & launch_flag::nfc_suspend;
-    return (ui.switchOn(Kind::log) ? launch_flag::log : 0u) | (ui.switchOn(Kind::hdr) ? launch_flag::hdr : 0u) | aurelia_log | nfc_suspend;
+    // Not offered now (the bridge off): this game's choice is kept for when it is on again.
+    const bool dualsense_offered = std::any_of(ui.options.begin(), ui.options.end(), [](const auto& o) { return o.kind == Kind::dualsense; });
+    const unsigned dualsense_off = dualsense_offered ? (ui.switchOn(Kind::dualsense) ? 0u : launch_flag::dualsense_off) :
+                                                       launchFlags(launch_choices_.game) & launch_flag::dualsense_off;
+    return (ui.switchOn(Kind::log) ? launch_flag::log : 0u) | (ui.switchOn(Kind::hdr) ? launch_flag::hdr : 0u) | aurelia_log | nfc_suspend |
+           dualsense_off;
 }
 
 // Zapisz: the switches, the scripts and the choices that changed.

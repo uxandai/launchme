@@ -62,6 +62,8 @@ desktop_ui::Hit Launcher::desktopHit(float x, float y) const {
         }
         return {Target::caption, 0};
     }
+    if (L.pad_tip != PadTip::none && L.padTip().contains(x, y))
+        return {L.padDismiss().contains(x, y) ? Target::pad_dismiss : Target::pad_tip, static_cast<int>(L.pad_tip)};
     if (settings_.companion && renderer_.companionBubble().contains(x, y)) return {Target::companion_bubble, 0};
     // The pane's left edge: dragged, it resizes the pane (and the grid's columns).
     if (L.paneClose().contains(x, y) && !desktop_downloads_open_) return {Target::pane_close, 0};
@@ -528,6 +530,8 @@ std::wstring Launcher::desktopTooltip(const desktop_ui::Hit& hit) const {
     case Target::close: return tr(L"Zamknij");
     case Target::sidebar_toggle: return settings_.desktop_narrow ? tr(L"Rozwiń panel boczny") : tr(L"Zwiń panel boczny");
     case Target::pane_resize: return tr(L"Przeciągnij, aby zmienić szerokość; dwuklik: domyślna");
+    case Target::pad_dismiss: return tr(L"Nie pytaj ponownie");
+    case Target::pad_tip: return tr(L"Ustawienia kontrolerów");
     case Target::pane_close: return tr(L"Zamknij panel gry");
     case Target::sidebar_row: { // Narrow, the icons alone: their names on hover.
         if (!settings_.desktop_narrow) return {};
