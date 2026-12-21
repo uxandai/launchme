@@ -131,7 +131,7 @@ public:
     static int onscreenKeyboard(HWND window);
     static int battlenet(HWND window);
     static int ubisoft(HWND window);
-    static int webImports(HWND window);
+    static int webImports(HWND window, bool exercise_browser = false);
     static int epicAccount(HWND window);
     static int power(HWND window);
     static int modalLayers(HWND window);
@@ -3080,6 +3080,14 @@ int main(int argc, char** argv) {
         CoUninitialize();
         if (code) std::cerr << "Emulation settings regression failed at checkpoint " << code << '\n';
         else std::cout << "Emulacja page, system pages, emulator choice, program by hand, missing core and Wskaż folder passed\n";
+        return code;
+    }
+    if (argc == 2 && std::string_view(argv[1]) == "--web-imports") {
+        std::filesystem::create_directories(root);
+        const auto code = window ? LauncherUiTest::webImports(window, true) : 99;
+        if (window) DestroyWindow(window);
+        CoUninitialize();
+        if (code) std::cerr << "Account settings regression failed at checkpoint " << code << '\n';
         return code;
     }
     if (argc == 2 && std::string_view(argv[1]) == "--theme-studio") {

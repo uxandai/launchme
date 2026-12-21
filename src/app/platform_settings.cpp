@@ -1,5 +1,10 @@
 // PC settings: one store row on the overview; its account/library actions behind the cog.
 #include "launcher.hpp"
+#include "../library/openbnet.hpp"
+#ifndef _WIN32
+#include "../platform/process_spawn.hpp"
+#include "../platform/system.hpp"
+#endif
 #include "../net/json.hpp"
 #include "../platform/atomic_file.hpp"
 #include "../platform/file_io.hpp"
@@ -327,15 +332,80 @@ void Launcher::pcSettingsRows() {
             ea_import_.snapshot ? syncedAt(ea_import_.snapshot->synced_at) : library(source), tr(L"Odśwież")});
         if (ea_import_.snapshot) add({Id::ea_remove, Control::action, tr(L"Zapisana biblioteka"), tr(L"Usuń zapisaną bibliotekę konta."), tr(L"Usuń")});
     } else if (source == GameSource::battlenet) {
+        const bool enabled = settings_.openbnet_enabled;
         const auto& state = battlenet_import_;
-        const auto description = state.snapshot ? tr(L"Zaimportowano: ") + std::to_wstring(state.snapshot->games.size()) +
-            (state.snapshot->synced_at ? L" · " + syncedAt(state.snapshot->synced_at) : std::wstring{}) : std::wstring(tr(L"Nie zaimportowano"));
-        add({Id::battlenet_import, Control::action, tr(L"Gry konta"), description,
-            state.busy ? tr(L"Importowanie…") : state.awaiting ? tr(L"Anuluj") : state.snapshot ? tr(L"Odśwież") : tr(L"Importuj")});
-        if (state.awaiting) add({Id::battlenet_callback, Control::secret, tr(L"Lista gier"),
-            tr(L"Po zalogowaniu odśwież kartę games-and-subs, skopiuj całą stronę i wklej tutaj."), tr(L"Wklej listę")});
+        const bool linked = state.snapshot && state.snapshot->account.starts_with("openbnet:");
+        const auto tag = linked ? text_encoding::wideLenient(state.snapshot->account.substr(9)) : std::wstring{};
+        Row toggle{Id::openbnet_toggle, Control::toggle, tr(L"Używaj OpenBNet"),
+#ifdef _WIN32
+            tr(L"Połącz konto, instaluj i uruchamiaj zgodne gry bez oficjalnego klienta."),
+#else
+            tr(L"Importuj instalacje z OpenBNet i uruchamiaj je przez umu i Proton."),
+#endif
+            {}, enabled};
+        toggle.locked = state.busy || openbnet_pause_ != nullptr;
+        add(std::move(toggle));
+#ifdef _WIN32
+        if (enabled) {
+            Row login{Id::pc_connect, Control::action, tag.empty() ? std::wstring(tr(L"Konto Battle.net")) : tag,
+                linked ? syncedAt(state.snapshot->synced_at) : std::wstring(tr(L"Zaloguj się w oknie Battle.net, aby pobrać swoje gry.")),
+                state.busy ? tr(L"Łączenie…") : linked ? tr(L"Odśwież") : tr(L"Zaloguj się")};
+            login.locked = state.busy;
+            add(std::move(login));
+        }
+#else
+        if (enabled) {
+            const auto paths = openbnet::locations();
+            Row client_row{Id::openbnet_client, Control::action, tr(L"Klient OpenBNet"),
+                openbnet_building_ ? std::wstring(tr(L"Kompilacja w tle może potrwać kilka minut.")) :
+                paths.program.empty() ? std::wstring(tr(L"Budowa ze źródeł wymaga Rust 1.92+, Cargo i kompilatora C.")) :
+                std::wstring(tr(L"Gry i aktualizacje w kliencie OpenBNet.")), openbnet_building_ ? tr(L"Instalowanie…") :
+                paths.program.empty() ? tr(L"Pobierz i zbuduj") : tr(L"Otwórz")};
+            client_row.locked = openbnet_building_;
+            add(std::move(client_row));
+        }
+#endif
+        if (state.snapshot || installed(source)) {
+            const auto counts = (state.snapshot ? tr(L"Gry konta: ") + std::to_wstring(state.snapshot->games.size()) + L" · " : std::wstring{}) +
+                tr(L"Zainstalowane: ") + std::to_wstring(installed(source));
+            Row games{Id::openbnet_library, Control::action, tr(L"Biblioteka Battle.net"), counts, tr(L"Otwórz")};
+            games.locked = state.busy || pc_scanning_;
+            add(std::move(games));
+        }
+        if (!enabled && !linked) {
+            add({Id::battlenet_import, Control::action, tr(L"Ręczny import gier"),
+                state.snapshot ? syncedAt(state.snapshot->synced_at) : std::wstring(tr(L"Skopiuj listę gier ze strony konta lub włącz OpenBNet.")),
+                state.busy ? tr(L"Importowanie…") : state.awaiting ? tr(L"Anuluj") : state.snapshot ? tr(L"Odśwież") : tr(L"Importuj")});
+            if (state.awaiting) add({Id::battlenet_callback, Control::secret, tr(L"Lista gier"),
+                tr(L"Po zalogowaniu odśwież kartę games-and-subs, skopiuj całą stronę i wklej tutaj."), tr(L"Wklej listę")});
+        }
+        add({Id::openbnet_more, Control::fold, tr(L"Więcej opcji"), tr(L"Instalacje, oficjalny klient i projekt OpenBNet"), {}, openbnet_more_});
+        if (!openbnet_more_) return;
+        const auto first = settings_rows_.size();
+#ifdef _WIN32
+        if (enabled) {
+            const auto paths = openbnet::locations(settings_.openbnet_folder);
+            Row folder{Id::openbnet_folder, Control::action, tr(L"Folder gier OpenBNet"),
+                paths.program.empty() ? std::wstring(tr(L"Brakuje launchme-openbnet.exe obok programu Launchme.")) :
+                settings_.openbnet_folder.empty() ? std::wstring(tr(L"Wykrywanie automatyczne lub folder z plikiem .build.info.")) :
+                settings_.openbnet_folder.wstring(), settings_.openbnet_folder.empty() ? tr(L"Wskaż…") : tr(L"Wyczyść")};
+            folder.locked = paths.program.empty();
+            add(std::move(folder));
+        }
+#endif
         add({Id::pc_refresh, Control::action, tr(L"Zainstalowane gry"), library(source), tr(L"Odśwież")});
+        const bool client = std::any_of(pc_clients_.begin(), pc_clients_.end(), [&](const auto& entry) { return entry.source == source && !entry.executable.empty(); });
+        add({Id::pc_client, Control::action, tr(L"Oficjalny klient Battle.net"), tr(L"Instalacja i aktualizacja gier."),
+            client ? tr(L"Otwórz") : tr(L"Pobierz")});
+        add({Id::openbnet_source, Control::action, tr(L"Projekt OpenBNet"), L"GloriousEggroll / openbnet", L"GitHub"});
+#ifdef _WIN32
+        if (linked || enabled)
+            add({Id::battlenet_remove, Control::action, tr(L"Wyloguj z OpenBNet"), tr(L"Usuń lokalną sesję OpenBNet i gry pobrane z konta. Instalacje zostaną."), tr(L"Wyloguj")});
+        else
+#endif
         if (state.snapshot) add({Id::battlenet_remove, Control::action, tr(L"Zapisana biblioteka"), tr(L"Usuń zaimportowaną listę gier."), tr(L"Usuń")});
+        for (auto i = first; i < settings_rows_.size(); ++i) settings_rows_[i].indent = 1;
+        return;
     } else if (source == GameSource::multimc) {
         // Every instance is a game; MultiMC itself is portable, so it can be pointed at by hand.
         add({Id::pc_refresh, Control::action, tr(L"Instancje"), library(source), tr(L"Odśwież")});
@@ -364,6 +434,7 @@ std::vector<GameSource> Launcher::platformOrder() const {
 }
 
 void Launcher::openPlatformSettings(GameSource source) {
+    openbnet_more_ = false;
     const auto order = platformOrder();
     const auto found = std::find(order.begin(), order.end(), source);
     if (found == order.end()) return;
@@ -412,12 +483,99 @@ bool Launcher::pcSettingsActivate(const Row& row) {
             }
         }
     } else if (row.id == Id::pc_connect) {
+#ifdef _WIN32
+        if (row.source == GameSource::battlenet && settings_.openbnet_enabled) { openBnetAccount(false); return true; }
+#endif
         if (row.source == GameSource::gog) gogCommand(working(gog_state_.state) ? gog::Command::cancel : gog::Command::connect);
         else if (row.source == GameSource::epic) epicCommand(working(epic_state_.state) ? epic::Command::cancel : epic::Command::connect);
         else if (row.source == GameSource::amazon) amazonCommand(working(amazon_state_.state) ? amazon::Command::cancel : amazon::Command::connect);
         else if (row.source == GameSource::xbox) xboxCommand(xboxWorking(xbox_state_.state) ? xbox_account::Command::cancel : xbox_account::Command::connect);
         else if (row.source == GameSource::ea) { if (ea_import_.awaiting) cancelWebImport(row.source); else startWebImport(row.source); }
     } else if (row.id == Id::pc_excluded) openExcludedGames(row.source);
+    else if (row.id == Id::openbnet_more) {
+        openbnet_more_ = !openbnet_more_;
+        buildSettingsRows(); audio_.context(); ensureSettingVisible();
+    }
+    else if (row.id == Id::openbnet_library) {
+        if (row.locked) return true;
+        if (pcSourceGames(GameSource::battlenet).empty()) {
+            showNotification(NotificationKind::launch, L"Battle.net", tr(L"Brak widocznych gier. Sprawdź filtry biblioteki."));
+            return true;
+        }
+        saveSettings();
+        settings_state_.closeAll();
+        showCategory(category_);
+        if (desktop_mode_) desktopShowSection("source:battlenet");
+        else openPcLibrary(GameSource::battlenet);
+    }
+    else if (row.id == Id::openbnet_source) {
+        if (execute_(hwnd_, GameAction{openbnet::repository, {}, {}, ActionKind::open_client}) <= 32)
+            showNotification(NotificationKind::error, tr(L"Nie można otworzyć klienta"), L"GitHub");
+    }
+    else if (row.id == Id::openbnet_toggle) {
+        if (battlenet_import_.busy || openbnet_pause_) return true;
+        if (battlenet_import_.awaiting) cancelWebImport(GameSource::battlenet);
+        openbnet_more_ = false;
+        settings_.openbnet_enabled = !settings_.openbnet_enabled;
+        if (settings_.openbnet_enabled) settings_.enabled_pc_sources.insert("battlenet");
+        settingsChanged(true);
+        refreshPcLibraries();
+        buildSettingsRows();
+        audio_.context();
+    }
+#ifdef _WIN32
+    else if (row.id == Id::openbnet_folder) {
+        const auto update = [this](const std::filesystem::path& path) {
+            settings_.openbnet_folder = path;
+            settingsChanged(true);
+            refreshPcLibraries();
+            if (settingsOpen()) buildSettingsRows();
+        };
+        if (!settings_.openbnet_folder.empty()) { update({}); return true; }
+        file_browser::Request request;
+        request.mode = file_browser::Mode::folder;
+        request.title = tr(L"Folder gier OpenBNet");
+        request.native = [this, title = request.title] { return pickPath(hwnd_, true, title, {}, {}, false, {}); };
+        openFileBrowser(std::move(request), [update](const std::filesystem::path& picked) {
+            if (picked.is_absolute()) update(picked);
+        });
+    }
+#else
+    else if (row.id == Id::openbnet_client) {
+        if (openbnet_building_) return true;
+        const auto program = openbnet::locations().program;
+        if (!program.empty()) {
+            GameAction open{program.wstring(), {}, program.parent_path(), ActionKind::open_client};
+            open.environment.emplace_back(L"LD_LIBRARY_PATH", L"");
+            if (execute_(hwnd_, open) <= 32)
+                showNotification(NotificationKind::error, tr(L"Nie można otworzyć klienta"), L"OpenBNet");
+            return true;
+        }
+        openbnet_building_ = true;
+        buildSettingsRows();
+        runOnWorker([alive = alive_] {
+            const auto script = system_info::executablePath().parent_path() / "assets/install-openbnet.sh";
+            if (!script.is_absolute() || !file_io::isFile(script)) return false;
+            pid_t pid{};
+            process_spawn::Options options;
+            options.session = true;
+            if (process_spawn::spawn({"/bin/bash", script.string()}, options, pid)) return false;
+            while (alive->load()) {
+                const auto status = process_spawn::waitExit(pid, std::chrono::milliseconds(500));
+                if (status) return *status == 0 && !openbnet::locations().program.empty();
+            }
+            process_spawn::reapLater(pid);
+            return false;
+        }, [](Launcher& app, std::optional<bool> result) {
+            app.openbnet_building_ = false;
+            const bool ok = result.value_or(false);
+            app.showNotification(ok ? NotificationKind::download : NotificationKind::error, L"OpenBNet",
+                ok ? tr(L"Klient OpenBNet jest gotowy.") : tr(L"Instalacja nie powiodła się. Sprawdź launchme/openbnet/build.log w katalogu danych."));
+            if (ok) app.refreshPcLibraries();
+            if (app.settingsOpen()) app.buildSettingsRows();
+        });
+    }
+#endif
     else if (row.id == Id::pc_refresh) refreshPcLibraries();
     else if (row.id == Id::gacha_folder || row.id == Id::gacha_hoyo || row.id == Id::gacha_kuro ||
              row.id == Id::gacha_pin || row.id == Id::gacha_unpin) {
@@ -529,7 +687,14 @@ bool Launcher::pcSettingsActivate(const Row& row) {
     else if (row.id == Id::battlenet_import) {
         if (battlenet_import_.awaiting) cancelWebImport(GameSource::battlenet); else startWebImport(GameSource::battlenet);
     }
-    else if (row.id == Id::battlenet_remove) clearWebImport(GameSource::battlenet);
+    else if (row.id == Id::battlenet_remove) {
+#ifdef _WIN32
+        if (settings_.openbnet_enabled || (battlenet_import_.snapshot && battlenet_import_.snapshot->account.starts_with("openbnet:"))) {
+            openBnetAccount(true); return true;
+        }
+#endif
+        clearWebImport(GameSource::battlenet);
+    }
     // Sign-in codes and pasted store pages: an empty field opens, the second Enter submits it.
     else if (row.id == Id::gog_callback || row.id == Id::epic_callback || row.id == Id::ea_callback || row.id == Id::battlenet_callback ||
              row.id == Id::amazon_callback) {

@@ -12,7 +12,7 @@
 namespace gog_install_ui {
 // Epic (Legendary), Amazon Games (Nile) and Xbox (launchme-xbox): a helper downloads straight into
 // the game's folder, so there is no installer and no download folder to choose.
-inline bool helperInstall(GameSource source) { return source == GameSource::epic || source == GameSource::amazon || source == GameSource::xbox; }
+inline bool helperInstall(GameSource source) { return source == GameSource::epic || source == GameSource::amazon || source == GameSource::xbox || source == GameSource::battlenet; }
 struct State {
     bool open = false;
     Game game;
@@ -26,6 +26,7 @@ struct State {
     int library = 0;
     // Aktualizuj (src/app/store_updates.cpp, xbox.cpp): the installed game, in its own folder.
     bool update = false;
+    bool resuming = false;
 };
 // Waiting for the player to start the update (not running, not done, not failed).
 inline bool updateReady(const State& ui) {
@@ -69,7 +70,20 @@ struct Layout {
     int hit(float x, float y) const { for (int i = 0; i < 5; ++i) if ((!epic || i != 2) && row(i).contains(x, y)) return i; return -1; }
 };
 inline std::wstring action(const gog::InstallSnapshot& value);
+inline std::wstring openBnetStatus(const State& ui) {
+    const auto& s = ui.snapshot;
+    if (s.waiting_for_game) return tr(L"Pobrano pozostałe pliki. Zamknij grę, aby dokończyć instalację.");
+    if (s.state == gog::InstallState::ready || s.state == gog::InstallState::cancelled)
+        return ui.resuming ? tr(L"Wstrzymano. Wznów pobieranie w tym samym folderze.") : tr(L"Wybierz folder gry. OpenBNet pobierze pliki bezpośrednio od Blizzard.");
+    if (s.state == gog::InstallState::loading) return tr(L"Przygotowywanie…");
+    if (s.state == gog::InstallState::completed) return tr(L"Zainstalowana w całości");
+    return gog::installStatusText(s);
+}
 inline std::wstring action(const State& ui) {
+    if (ui.game.source == GameSource::battlenet) {
+        if (ui.snapshot.busy() && ui.snapshot.state != gog::InstallState::installing) return tr(L"Wstrzymaj");
+        if (ui.resuming && !ui.snapshot.busy() && ui.snapshot.state != gog::InstallState::completed) return tr(L"Wznów");
+    }
     if (ui.steam) return ui.steam_busy ? tr(L"Przygotowywanie…") : tr(L"Zainstaluj");
     if (updateReady(ui)) return tr(L"Aktualizuj");
     return action(ui.snapshot);

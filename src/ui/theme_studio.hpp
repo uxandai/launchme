@@ -30,7 +30,7 @@ struct Option {
     settings_ui::Id id = settings_ui::Id::font;
     Kind kind = Kind::cards;
     Look look = Look::text;
-    std::wstring title, note, value; // value: a slider's readout or an action's caption.
+    std::wstring title, section, value; // value: a slider's readout or an action's caption.
     std::vector<Card> cards;
     int current = 0;
     bool on = false;
@@ -95,7 +95,7 @@ struct State {
 
 struct Layout {
     float width, height;
-    static constexpr float side = 56, inner = 14, title_h = 30, option_gap = 18, card_gap = 10, toggle_h = 62, slider_h = 66, action_h = 62;
+    static constexpr float side = 56, inner = 14, title_h = 30, option_gap = 12, section_h = 44, card_gap = 10, toggle_h = 56, slider_h = 62, action_h = 62;
 
     // The heading as on the other screens: the back dot at the top left, the title beside it, the tabs centred.
     Rect backGlass() const { return {56, 86, 92, 122}; }
@@ -174,9 +174,16 @@ struct Layout {
         default: return action_h;
         }
     }
+    // A heading belongs to its first option. It never takes focus or responds to clicks.
+    static float headingHeight(const Option& option) { return option.section.empty() ? 0.0f : section_h; }
     float optionTop(const std::vector<Option>& options, int index) const {
         float y = 0;
-        for (int i = 0; i < index && i < static_cast<int>(options.size()); ++i) y += optionHeight(options[static_cast<size_t>(i)]) + option_gap;
+        for (int i = 0; i < static_cast<int>(options.size()); ++i) {
+            const auto& option = options[static_cast<size_t>(i)];
+            y += headingHeight(option);
+            if (i == index) break;
+            y += optionHeight(option) + option_gap;
+        }
         return y;
     }
     float total(const std::vector<Option>& options) const {
@@ -254,7 +261,7 @@ struct Layout {
         for (int i = 0; i < static_cast<int>(state.options.size()); ++i) {
             const auto& o = state.options[static_cast<size_t>(i)];
             const auto r = option(state.options, i, state.scroll);
-            if (y < r.top - option_gap * 0.5f || y >= r.bottom + option_gap * 0.5f) continue;
+            if (y < r.top - (o.section.empty() ? option_gap * 0.5f : 0.0f) || y >= r.bottom + option_gap * 0.5f) continue;
             h.index = i;
             switch (o.kind) {
             case Kind::cards:

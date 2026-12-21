@@ -4,6 +4,8 @@
 #include "../store/amazon.hpp"
 #include "../store/xbox_account.hpp"
 #include "../library/ubisoft_catalog.hpp"
+#include "../library/openbnet.hpp"
+#include "../platform/helper_process.hpp"
 #include "../platform/text_encoding.hpp"
 #ifndef _WIN32
 #include "../library/heroic.hpp"
@@ -20,7 +22,7 @@ bool sameAction(const GameAction& a, const GameAction& b) {
     return a.target == b.target && a.arguments == b.arguments && a.working_directory == b.working_directory && a.kind == b.kind;
 }
 bool sameStructure(const Game& a, const Game& b) {
-    return gameKey(a) == gameKey(b) && a.name == b.name && a.installed == b.installed &&
+    return gameKey(a) == gameKey(b) && a.name == b.name && a.installed == b.installed && a.openbnet_managed == b.openbnet_managed &&
         a.installation.active() == b.installation.active() && a.visibility == b.visibility &&
         a.last_played == b.last_played && a.last_updated == b.last_updated && a.added_at == b.added_at && a.account_id == b.account_id &&
         a.install_directory == b.install_directory && a.executable == b.executable &&
@@ -34,10 +36,15 @@ PcLibraryMessage readPcLibrary(const PcLibraryRequest& request, const std::funct
     std::vector<Game> imported;
     for (const auto* snapshot : {&message.ea_import, &message.battlenet_import})
         if (*snapshot) imported.insert(imported.end(), (*snapshot)->games.begin(), (*snapshot)->games.end());
+#ifdef _WIN32
+    if (request.openbnet_enabled && message.battlenet_import && !openbnet::locations().program.empty())
+        openbnet::addAccountVariants(imported, message.battlenet_import->account);
+#endif
     const auto scan = [&] { return scanPcLibraries(root / L"libraries", request.gog_owned, request.gog_account,
         request.previous_battlenet, request.epic_owned, request.epic_account, epic::installedGames(root), imported, request.multimc,
         amazon::readProfile(root).games, xbox_account::readProfile(root).games,
-        {request.gacha_folder, request.gacha_hoyo, request.gacha_kuro, request.gacha_pins, {}, true}); };
+        {request.gacha_folder, request.gacha_hoyo, request.gacha_kuro, request.gacha_pins, {}, true},
+        request.openbnet_enabled, request.openbnet_folder); };
     if (cancel()) return message;
     message.library = scan();
     // Owned Ubisoft products are listed by title only; new titles come from the public catalogue.
@@ -101,6 +108,8 @@ void Launcher::refreshPcLibraries() {
     request.gacha_hoyo = settings_.gacha_hoyo;
     request.gacha_kuro = settings_.gacha_kuro;
     request.gacha_pins = settings_.gacha_pins;
+    request.openbnet_enabled = settings_.openbnet_enabled && settings_.enabled_pc_sources.contains("battlenet");
+    request.openbnet_folder = settings_.openbnet_folder;
     if (!settings_.multimc_path.empty()) request.multimc.push_back(settings_.multimc_path);
     for (const auto* list : {&store_library_, &store_private_library_}) for (const auto& game : *list)
         if (game.source == GameSource::battlenet && !game.manifest_path.empty()) request.previous_battlenet.push_back(game);
@@ -157,6 +166,7 @@ void Launcher::startPcWatcher() {
             for (const auto& database : lutris::databases()) watch.directory(database.parent_path());
             for (const auto* data : {L"PrismLauncher", L"PolyMC", L"multimc"}) watch.directory(xdg_paths::dataHome() / data / L"instances");
             watch.directory(xdg_paths::configHome() / L"legendary");
+            watch.directory(xdg_paths::configHome() / L"openbnet");
 #else
             for (const REGSAM view : {KEY_WOW64_64KEY, KEY_WOW64_32KEY}) {
                 watch.registry(HKEY_LOCAL_MACHINE, L"SOFTWARE\\Microsoft\\Windows\\CurrentVersion\\Uninstall", view);
@@ -243,7 +253,7 @@ void Launcher::uninstallGame(const Game& game) {
         audio_.context();
         InvalidateRect(hwnd_, nullptr, FALSE);
     };
-    if (game.epic_managed || game.source == GameSource::amazon) { ask({}); return; } // Nile deletes it too.
+    if (game.openbnet_managed || game.epic_managed || game.source == GameSource::amazon) { ask({}); return; } // Nile deletes it too.
     if (game.source == GameSource::gog)
         if (auto silent = silentUninstallAction(uninstallAction(game, installed_programs_()))) { ask(std::move(silent)); return; }
     if (xbox_account::ownInstall(game)) { ask({}); return; } // Installed by the Xbox helper: Launchme deletes its folder.
@@ -270,7 +280,7 @@ void Launcher::uninstallGame(const Game& game) {
 
 void Launcher::uninstallManagedGame(const Game& game, const GameAction& silent, const std::filesystem::path& prefix) {
     const bool xbox_own = xbox_account::ownInstall(game);
-    if (!game.epic_managed && game.source != GameSource::amazon && !xbox_own && !silent) return;
+    if (!game.openbnet_managed && !game.epic_managed && game.source != GameSource::amazon && !xbox_own && !silent) return;
 #ifndef _WIN32
     // The prefix's processes and folder go after the game (its wineserver, then the files).
     std::shared_ptr<const CompatLaunch> launch = prefix.empty() ? nullptr : launch_options_store::compatLaunch(game);
@@ -281,7 +291,20 @@ void Launcher::uninstallManagedGame(const Game& game, const GameAction& silent, 
         auto message = std::make_unique<StoreChangeMessage>();
         message->uninstalled = game.name;
         const auto cancel = [&] { return !alive->load(); };
-        if (game.epic_managed) message->failed = !epic::uninstallManaged(root, game, cancel);
+        if (game.openbnet_managed) {
+            const auto code = openbnet::product(game);
+            const auto records = root / "installed/openbnet";
+            const auto exe = openbnet::locations().program;
+            message->failed = code.empty() || exe.empty() || !game.install_directory.is_absolute() ||
+                openbnet::savedFolder(records, code) != game.install_directory ||
+                !helper_process::run(exe, exe.parent_path(), {L"--remove", text_encoding::wide(code),
+                    L"--root", game.install_directory.wstring()}, {}, cancel).ok;
+            if (!message->failed) {
+                std::error_code ec;
+                std::filesystem::remove(records / (code + ".path"), ec);
+            }
+        }
+        else if (game.epic_managed) message->failed = !epic::uninstallManaged(root, game, cancel);
         else if (game.source == GameSource::amazon) message->failed = !amazon::uninstall(root, game, cancel);
         else if (xbox_own) message->failed = !xbox_account::uninstall(root, game);
         else {
@@ -361,11 +384,11 @@ void Launcher::onPcLibrary(std::unique_ptr<PcLibraryMessage> message) {
     for (const auto* list : {&store_library_, &store_private_library_}) for (const auto& game : *list) {
         const auto key = gameKey(game);
         current.emplace(key, &game);
-        active |= game.source == GameSource::battlenet && game.installation.active();
+        active |= game.source == GameSource::battlenet && !game.openbnet_managed && game.installation.active();
         const auto old = previous.find(key);
         if (old == previous.end() || !sameStructure(old->second, game)) structure = changed = true;
         if (old != previous.end()) {
-            if (game.source == GameSource::battlenet && game.visibility == GameVisibility::public_game) {
+            if (game.source == GameSource::battlenet && !game.openbnet_managed && game.visibility == GameVisibility::public_game) {
                 if (old->second.installation.active() && old->second.installation.phase != InstallPhase::unknown &&
                     !game.installation.active() && (!old->second.installation.update || game.last_updated > old->second.last_updated) &&
                     game.installed) downloadFinished(game.name, &game);
@@ -380,7 +403,7 @@ void Launcher::onPcLibrary(std::unique_ptr<PcLibraryMessage> message) {
                 if ((old->second.store_tall_art.empty() && !game.store_tall_art.empty()) || (old->second.store_wide_art.empty() && !game.store_wide_art.empty()) ||
                     (old->second.store_logo_art.empty() && !game.store_logo_art.empty())) art_arrived.push_back(key);
             }
-            if (game.source == GameSource::battlenet && old->second.installation.active() &&
+            if (game.source == GameSource::battlenet && !game.openbnet_managed && old->second.installation.active() &&
                 old->second.installation.phase != InstallPhase::unknown && game.installed && game.visibility == GameVisibility::public_game)
                 completed_pc_installs_.insert(key);
         }

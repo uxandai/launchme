@@ -1,9 +1,11 @@
 #include "pc_platforms.hpp"
+#include "installed_program.hpp"
 #ifndef _WIN32
 #include "xdg_paths.hpp"
 #endif
 #include "../platform/file_io.hpp"
 #include "battlenet.hpp"
+#include "openbnet.hpp"
 #include "ubisoft.hpp"
 #include "../net/json.hpp"
 #include "../platform/text_encoding.hpp"
@@ -179,7 +181,8 @@ std::vector<XboxInstall> discoverXboxGames() {
         Key executable(entry.handle, L"Executable\\00000000", 0);
         auto name = packageString(installed.front(), regString(visuals.handle, L"DefaultDisplayName"));
         if (name.empty()) name = regString(entry.handle, L"Name");
-        result.push_back({utf8(family), std::move(name), regString(executable.handle, L"Id"), packagePath(installed.front())});
+        result.push_back({utf8(family), std::move(name), regString(executable.handle, L"Id"),
+                          packagePath(installed.front()), regString(executable.handle, L"Name")});
     }
     return result;
 }
@@ -341,19 +344,21 @@ StoreLibrary scanNativePcLibraries(const PcDiscovery& discovery, const std::vect
             }
         }
         configureStoreActions(game, client(discovery, game.source), install.directory.wstring());
-        if (manifest && !game.play_action) {
+        if (manifest) {
             const auto* tasks = manifest->get("playTasks");
             if (tasks && tasks->type == json::Value::Type::array) for (const auto& task : tasks->elements) {
                 const auto* primary = task.get("isPrimary");
                 const auto relative = std::filesystem::path(wide(field(task, "path")));
                 if (!primary || !primary->flag || field(task, "type") != "FileTask" || relative.empty() || relative.is_absolute()) continue;
-                const auto executable = install.directory / relative;
-                if (file(executable) && lower(executable.extension().wstring()) == L".exe") {
+                const auto executable = installed_program::resolve(install.directory, relative);
+                if (!executable.empty() && lower(executable.extension().wstring()) == L".exe") {
+                    game.executable = executable;
+                    if (game.play_action) break; // Galaxy keeps its launch command.
                     const std::filesystem::path specified(wide(field(task, "workingDir")));
                     const auto working = specified.empty() ? install.directory : specified.is_absolute() ? specified : install.directory / specified;
                     if (directory(working)) {
                         game.play_action = {executable.wstring(), wide(field(task, "arguments")), working};
-                        game.executable = executable;
+                        break;
                     }
                 }
             }
@@ -402,8 +407,10 @@ StoreLibrary scanNativePcLibraries(const PcDiscovery& discovery, const std::vect
         auto folder = std::filesystem::path(wide(field(*manifest, "InstallLocation")));
         if (!directory(folder) && epic_locations.contains(app)) folder = epic_locations[app];
         const std::filesystem::path launch(wide(field(*manifest, "LaunchExecutable")));
-        if (!directory(folder) || launch.empty() || launch.is_absolute() || !file(folder / launch)) continue;
+        const auto program = installed_program::resolve(folder, launch);
+        if (program.empty()) continue;
         auto game = baseGame(GameSource::epic, app, wide(field(*manifest, "DisplayName")));
+        game.executable = program;
         configureStoreActions(game, client(discovery, game.source), folder.wstring(), space, field(*manifest, "CatalogItemId"));
         if (game.play_action) add(std::move(game));
     }
@@ -414,6 +421,7 @@ StoreLibrary scanNativePcLibraries(const PcDiscovery& discovery, const std::vect
         if (!app || !directory(install.directory)) continue;
         auto game = baseGame(GameSource::xbox, install.family, install.name.empty() ? wide(install.family) : install.name);
         configureStoreActions(game, {}, install.directory.wstring());
+        if (lower(install.program.extension().wstring()) == L".exe") game.executable = installed_program::resolve(install.directory, install.program);
         if (!validStoreGameId(GameSource::xbox, game.source_id)) continue;
         game.play_action = {L"shell:AppsFolder\\" + wide(install.family) + L"!" + install.app_id};
         add(std::move(game));
@@ -618,7 +626,8 @@ StoreLibrary scanPcLibraries(const std::filesystem::path& catalogs, const std::v
                              const std::vector<Game>& previous_battlenet, const std::vector<Game>& epic_owned,
                              const std::string& epic_account, const std::vector<Game>& epic_installed,
                              const std::vector<Game>& imported, const std::vector<std::filesystem::path>& multimc_chosen,
-                             const std::vector<Game>& amazon, const std::vector<Game>& xbox, const gacha::Locations& paths) {
+                             const std::vector<Game>& amazon, const std::vector<Game>& xbox, const gacha::Locations& paths,
+                             bool use_openbnet, const std::filesystem::path& openbnet_folder) {
     auto discovery = discoverPcInstallations(multimc_chosen);
     discovery.gacha = paths;
 #ifdef _WIN32
@@ -667,8 +676,15 @@ StoreLibrary scanPcLibraries(const std::filesystem::path& catalogs, const std::v
         if (directory(folder) && file(folder / (L"goggame-" + wide(id) + L".info")))
             discovery.installs.push_back({GameSource::gog, id, {}, folder});
     }
-    return mergePcLibraries(mergeXboxLibrary(mergeAmazonLibrary(mergeImportedLibrary(mergeEpicLibrary(mergeGogLibrary(scanNativePcLibraries(discovery, previous_battlenet), gog_owned, gog_account),
-        epic_owned, epic_account, epic_installed), imported), amazon), xbox), catalogs);
+    auto games = mergeXboxLibrary(mergeAmazonLibrary(mergeImportedLibrary(mergeEpicLibrary(mergeGogLibrary(scanNativePcLibraries(discovery, previous_battlenet), gog_owned, gog_account),
+        epic_owned, epic_account, epic_installed), imported), amazon), xbox);
+    // Apply privacy overrides last, including to newly discovered OpenBNet games.
+    if (use_openbnet) {
+        auto paths = openbnet::locations(openbnet_folder);
+        if (paths.native_windows) paths.settings = catalogs.parent_path() / "installed/openbnet";
+        openbnet::apply(games, paths);
+    }
+    return mergePcLibraries(std::move(games), catalogs);
 }
 
 GameAction connectPcClient(GameSource source, const std::vector<StoreClient>& clients) {

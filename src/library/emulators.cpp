@@ -402,7 +402,7 @@ const Info* find(std::wstring_view id) {
 std::wstring_view forProgram(const path& program) {
     // Forks and builds named after none of the catalogue's programs: the start of a name -> whose arguments it takes.
     static constexpr std::pair<std::wstring_view, std::wstring_view> forks[] = {
-        {L"ryubing", L"ryujinx"},
+        {L"ryubing", L"ryujinx"}, {L"lichii", L"eden"},
         {L"suyu", L"yuzu"}, {L"sudachi", L"yuzu"}, {L"torzu", L"yuzu"},
         {L"lime3ds", L"azahar"}, {L"citra", L"azahar"},
         {L"orchid", L"switch2"}, {L"eglantine", L"switch2"},

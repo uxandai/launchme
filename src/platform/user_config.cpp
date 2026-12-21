@@ -167,6 +167,8 @@ constexpr FlagSetting flag_settings[] = {
     {"wallpaper_menus", &AppSettings::wallpaper_menus},
     {"wallpaper_artwork", &AppSettings::wallpaper_artwork},
     {"wallpaper_tiles", &AppSettings::wallpaper_tiles},
+    {"hide_home_game_background", &AppSettings::hide_home_game_background},
+    {"hide_details_game_background", &AppSettings::hide_details_game_background},
     {"wallpaper_upscale", &AppSettings::wallpaper_upscale},
     {"backgrounds_4k", &AppSettings::backgrounds_4k},
     {"boot_video_random", &AppSettings::boot_video_random},
@@ -233,6 +235,7 @@ constexpr FlagSetting flag_settings[] = {
     {"aurelia", &AppSettings::aurelia},
     {"aurelia_intro_done", &AppSettings::aurelia_intro_done},
     {"steam_enabled", &AppSettings::steam_enabled},
+    {"openbnet_enabled", &AppSettings::openbnet_enabled},
     {"aurelia_default", &AppSettings::aurelia_default},
     {"aurelia_cloud", &AppSettings::aurelia_cloud},
     {"recent_uninstalled", &AppSettings::recent_uninstalled},
@@ -990,7 +993,7 @@ AppSettings parseAppSettings(std::string_view text) {
                 std::find(settings.gacha_pins.begin(), settings.gacha_pins.end(), path) == settings.gacha_pins.end())
                 settings.gacha_pins.push_back(path);
         }
-        else if (key == "sound_folder" || key == "file_browser_folder" || key == "music_file" || key == "boot_file" || key == "ui_sound_pack" || key == "multimc_path" || key == "gacha_folder" || key == "gacha_hoyo" || key == "gacha_kuro") {
+        else if (key == "sound_folder" || key == "file_browser_folder" || key == "music_file" || key == "boot_file" || key == "ui_sound_pack" || key == "multimc_path" || key == "openbnet_folder" || key == "gacha_folder" || key == "gacha_hoyo" || key == "gacha_kuro") {
             // UTF-8; a folder must be absolute, a file a plain name (no folders, no line breaks).
             const auto decoded = text_encoding::wide(value);
             if (key == "sound_folder") { if (std::filesystem::path(decoded).is_absolute()) settings.sound_folder = decoded; }
@@ -998,6 +1001,7 @@ AppSettings parseAppSettings(std::string_view text) {
             else if (key == "gacha_hoyo") { if (std::filesystem::path(decoded).is_absolute()) settings.gacha_hoyo = decoded; }
             else if (key == "gacha_kuro") { if (std::filesystem::path(decoded).is_absolute()) settings.gacha_kuro = decoded; }
             else if (key == "multimc_path") { if (std::filesystem::path(decoded).is_absolute()) settings.multimc_path = decoded; }
+            else if (key == "openbnet_folder") { if (std::filesystem::path(decoded).is_absolute()) settings.openbnet_folder = decoded; }
             else if (key == "file_browser_folder") { if (std::filesystem::path(decoded).is_absolute()) settings.file_browser_folder = decoded; }
             else if (!decoded.empty() && decoded.find_first_of(L"\\/:\r\n") == std::wstring::npos && decoded != L"." && decoded != L"..")
                 (key == "music_file" ? settings.music_file : key == "ui_sound_pack" ? settings.ui_sound_pack : settings.boot_file) = decoded;

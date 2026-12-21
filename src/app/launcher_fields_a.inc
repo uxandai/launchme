@@ -335,6 +335,7 @@
     bool swallow_next_char_ = false; // Consume WM_CHAR produced by a shortcut WM_KEYDOWN (e.g. F -> Search).
     std::vector<uint8_t> video_frame_;
     const Game* videoCandidate() const;
+    bool hideGameBackground() const;
     bool trailerByTitle(const Game& game) const;        // Another store's PC game: the Steam trailer of its title.
     bool nintendoSwitchTrailer(const Game& game) const; // Switch / Switch 2: nintendo.com first, before ScreenScraper and Steam.
     void requestVideoLookup(const Game& game, const std::string& key, bool force_audio);
@@ -559,6 +560,9 @@
     uint32_t pc_scan_generation_ = 0; // Completion identity, even when its result has been invalidated.
     std::function<PcLibraryMessage(const PcLibraryRequest&, const std::function<bool()>&)> read_pc_library_;
     bool battlenet_available_ = true;
+    bool openbnet_building_ = false;
+    bool openbnet_more_ = false;
+    std::shared_ptr<std::atomic_bool> openbnet_pause_;
     bool ubisoft_account_ = false; // Ubisoft Connect's ownership cache was read in the last scan.
     ULONGLONG next_pc_poll_ = 0;
     std::vector<std::wstring> pc_scan_errors_;

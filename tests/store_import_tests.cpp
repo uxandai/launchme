@@ -73,6 +73,13 @@ int main() {
     check(!battlenet::parseGamesAndSubs("<html>401</html>") && !battlenet::parseGamesAndSubs(R"({"error":"unauthorized"})"), "sign-in page is not a list");
     check(battlenet::parseGamesAndSubs(R"({"gameAccounts":[]})")->empty(), "empty account");
 
+    const auto linked = battlenet::parseGamesAndSubs(R"({
+        "kind":"openbnet-library","gameAccounts":[{"titleId":4613486},{"titleId":0,"name":"Hearthstone"}],
+        "names":["Warcraft Remastered Battle Chest","Diablo IV Deluxe Edition","StarCraft II","Unknown"]})");
+    check(linked && linked->size() == 5 && gameKey(linked->front()) == "battlenet:fen" &&
+          gameKey(linked->back()) == "battlenet:s2", "OpenBNet merges classic games, purchases and game accounts");
+    check(!battlenet::parseGamesAndSubs(R"({"kind":"openbnet-error"})"), "failed sync is not an empty library");
+
     // EA: the pasted sign-in page yields the token; the library comes from GraphQL, the token is not kept.
     check(ea::accessToken(R"( {"access_token":")" + token + R"(","token_type":"Bearer","expires_in":"3599"} )") == token, "token from JSON");
     check(ea::accessToken(token) == token && ea::accessToken("short").empty() && ea::accessToken("{\"access_token\":\"a b\"}").empty(), "bare token, rejects");

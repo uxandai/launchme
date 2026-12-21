@@ -183,6 +183,7 @@ bool Launcher::actionEnabled(const Game& game) const {
         ((effective.source == GameSource::gog && !gog_state_.account.empty()) || (effective.source == GameSource::epic && !epic_state_.account.empty()) ||
          (effective.source == GameSource::amazon && amazonConnected()) || (xboxOwnInstall(effective) && xboxConnected())))
         return true;
+    if (effective.openbnet_managed && !effective.installed) return settings_.openbnet_enabled;
     if (effective.source == GameSource::epic && effective.epic_managed) return true;
     if (fileNotChosen(effective)) return true; // "Wskaż plik": its editor, at the file (launchGame).
     const auto* owner = plugins_.find(game.catalog_plugin);

@@ -22,6 +22,7 @@ struct XboxInstall {
     std::wstring name;       // ShellVisuals DefaultDisplayName.
     std::wstring app_id;     // Application ID in the package: shell:AppsFolder\<family>!<app_id>.
     std::filesystem::path directory;
+    std::filesystem::path program; // Gaming Services Executable\\00000000 Name, relative to the package.
 };
 struct PcDiscovery {
     gacha::Locations gacha;
@@ -58,7 +59,8 @@ StoreLibrary scanPcLibraries(const std::filesystem::path& catalogs, const std::v
                              const std::vector<Game>& previous_battlenet = {}, const std::vector<Game>& epic_owned = {},
                              const std::string& epic_account = {}, const std::vector<Game>& epic_installed = {},
                              const std::vector<Game>& imported = {}, const std::vector<std::filesystem::path>& multimc_chosen = {},
-                             const std::vector<Game>& amazon = {}, const std::vector<Game>& xbox = {}, const gacha::Locations& gacha = {});
+                             const std::vector<Game>& amazon = {}, const std::vector<Game>& xbox = {}, const gacha::Locations& gacha = {},
+                             bool use_openbnet = false, const std::filesystem::path& openbnet_folder = {});
 GameAction connectPcClient(GameSource source, const std::vector<StoreClient>& clients);
 // How Windows itself would remove this installed game (Ustawienia → Aplikacje): the uninstall
 // entry its installer registered, matched by the store's key (GOG "<id>_is1") or by its install

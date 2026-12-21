@@ -35,3 +35,12 @@ if(LAUNCHME_BASH)
         WORKING_DIRECTORY "${CMAKE_CURRENT_SOURCE_DIR}"
         USES_TERMINAL VERBATIM)
 endif()
+
+# Package the pinned Linux client next to the executable. Ordinary C++ development
+# builds can instead use an existing installation on PATH.
+if(LAUNCHME_BASH)
+    add_custom_target(launchme_openbnet
+        COMMAND "${LAUNCHME_BASH}" "${CMAKE_CURRENT_SOURCE_DIR}/tools/linux/install-openbnet.sh"
+                --bundle "${CMAKE_CURRENT_BINARY_DIR}"
+        USES_TERMINAL VERBATIM)
+endif()

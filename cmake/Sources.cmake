@@ -1,7 +1,7 @@
 # The launcher's sources, shared by the Windows build (CMakeLists.txt) and the Linux build
 # (cmake/Linux.cmake, cmake/LinuxApp.cmake): one list, so neither drifts.
 # Source groups reused by tools and tests.
-set(LAUNCHME_PC_SCAN_SOURCES src/library/pc_platforms.cpp src/library/multimc.cpp src/library/battlenet.cpp src/library/ubisoft.cpp
+set(LAUNCHME_PC_SCAN_SOURCES src/library/pc_platforms.cpp src/library/multimc.cpp src/library/battlenet.cpp src/library/openbnet.cpp src/library/ubisoft.cpp
     src/library/store_adapter.cpp src/library/steam.cpp src/library/visibility.cpp src/net/json.cpp)
 set(LAUNCHME_WEB_SOURCES src/net/http.cpp src/net/json.cpp src/platform/user_config.cpp src/platform/user_config_save.cpp)
 set(LAUNCHME_COVER_SOURCES src/artwork/cover_cache.cpp src/artwork/battlenet_art.cpp src/artwork/gog_art.cpp src/artwork/steamgriddb_search.cpp src/artwork/image_compact.cpp src/artwork/download_art.cpp)
@@ -253,6 +253,7 @@ set(LAUNCHME_APP_SOURCES
     src/store/xbox_account.cpp
     src/store/xbox_activity.cpp
     src/app/gog_install.cpp
+    src/app/openbnet_install.cpp
     src/app/gog_comet.cpp
     src/app/my_games.cpp
     src/app/custom_editor_keys.cpp
@@ -390,6 +391,8 @@ set(LAUNCHME_APP_SOURCES
     src/library/game_mods.cpp
     src/library/recommended_mods.cpp
     src/library/emulator_mods.cpp
+    src/library/emulator_mods_switch.cpp
+    src/library/emulator_mods_cemu.cpp
     src/library/game_mods_install.cpp
     src/library/game_mods_sources.cpp
     src/library/pe_version.cpp
@@ -414,6 +417,7 @@ set(LAUNCHME_APP_SOURCES
     src/library/pc_platforms.cpp
     src/library/multimc.cpp
     src/library/battlenet.cpp
+    src/library/openbnet.cpp
     src/library/ubisoft.cpp
     src/library/ubisoft_catalog.cpp
     src/library/visibility.cpp

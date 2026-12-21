@@ -102,6 +102,11 @@ int LauncherUiTest::gameMods(HWND window) {
     app.showCategory(0); settle();
     const auto key = gameKey(steam);
     auto& editor = app.custom_editor_;
+    using OptionKind = ui::Option::Kind;
+    const auto location = [&](OptionKind kind) {
+        const auto it = std::find_if(editor.options.begin(), editor.options.end(), [&](const auto& option) { return option.kind == kind; });
+        return it == editor.options.end() ? fs::path{} : fs::path(it->value);
+    };
 
     // Tryb TV: six tabs (Ogólne, Grafika, Uruchamianie, Skrypty, Mody, Zapisy i Skróty); switching to Mody scans the folder.
     app.openLaunchEditor(steam);
@@ -111,6 +116,12 @@ int LauncherUiTest::gameMods(HWND window) {
     if (editor.modCount() != 4) return 23005;
     if (!wait([&] { return app.mods_.scanned.contains(key) && editor.mod_rows[1].available; })) return 23006;
     if (editor.mod_folder != binaries.wstring()) return 23007; // The Shipping program's folder, not the installation's.
+    if (location(OptionKind::folder) != install || location(OptionKind::detected_file) != binaries / L"CmaNocna-Win64-Shipping.exe") return 23401;
+    Game epic = steam;
+    epic.kind = GameKind::store; epic.source = GameSource::epic; epic.source_id = "Fixture";
+    epic.executable = install / L"CmaNocna.exe";
+    const auto target = app.modTarget(epic);
+    if (!target || !target->target.folder.empty() || target->target.root != install) return 23416;
     if (editor.mod_rows[3].group != ui::ModGroup::scaling || editor.mod_rows[3].status.find(L"DLSS") == std::wstring::npos) return 23301;
     editor.mod_row = 3;
     app.modsPanelAction(false);
@@ -214,10 +225,78 @@ int LauncherUiTest::gameMods(HWND window) {
     // A game found in a ROM folder (RPCS3's PS3_GAME): Właściwości gry → Uruchamianie with its switches and scripts.
     GameAction run; run.kind = ActionKind::play;
     const auto rom = emulation_scan::makeGame(L"Gra z PS3", L"PS3", root / L"roms" / L"BLES00001" / L"PS3_GAME" / L"USRDIR" / L"EBOOT.BIN", run);
+    write(rom.rom, "fixture");
     if (!app.launchEditable(rom)) return 23041;
     app.openLaunchEditor(rom, ui::Tab::launch);
     if (!app.customEditorOpen() || editor.target != ui::Target::other || !editor.flags || editor.key != gameKey(rom) ||
         editor.managed.empty() || editor.focus != Item::option) return 23042;
+    if (location(OptionKind::rom_file) != rom.rom || !location(OptionKind::game_file).empty() ||
+        location(OptionKind::folder) != root / L"roms" / L"BLES00001") return 23402;
+    const auto selectPath = [&](OptionKind kind) {
+        for (int i = 0; i < editor.optionCount(); ++i) if (editor.options[i].kind == kind) {
+            app.customEditorOption(i);
+            return i;
+        }
+        return -1;
+    };
+    dispatched.clear();
+    if (selectPath(OptionKind::folder) < 0) return 23403;
+    app.customEditorKey(VK_RETURN, false);
+    if (dispatched.size() != 1 || dispatched.back() != rom.install_directory.wstring() || editor.dirty) return 23404;
+    if (selectPath(OptionKind::rom_file) < 0 || !capture(L"properties-rom-tv.png")) return 23405;
+    app.customEditorKey(VK_RETURN, false);
+    if (dispatched.size() != 2 || dispatched.back() != rom.rom.parent_path().wstring()) return 23406;
+    app.closeCustomEditor();
+    auto directory = rom;
+    directory.rom = rom.install_directory;
+    directory.install_directory = directory.rom.parent_path();
+    app.openLaunchEditor(directory, ui::Tab::launch);
+    if (location(OptionKind::folder) != directory.rom || !location(OptionKind::rom_file).empty()) return 23407;
+    app.closeCustomEditor();
+
+    Game bnet;
+    bnet.source = GameSource::battlenet; bnet.source_id = "WoW"; bnet.name = L"World of Warcraft";
+    bnet.kind = GameKind::store; bnet.openbnet_managed = true; bnet.installed = false;
+    bnet.installation.phase = InstallPhase::downloading; bnet.installation.playable = true;
+    bnet.play_action.target = (root / "launchme-openbnet.exe").wstring();
+    bnet.install_directory = root / "OpenBNet-wow";
+    write(bnet.install_directory / ".launchme-owner", "wow");
+    write(bnet.install_directory / ".launchme-executable", "_retail_/Wow.exe");
+    const auto wow = bnet.install_directory / "_retail_" / "Wow.exe";
+    write(wow, "fixture");
+    app.openLaunchEditor(bnet, ui::Tab::launch);
+    if (location(OptionKind::game_file) != wow || location(OptionKind::folder) != bnet.install_directory ||
+        editor.managed != tr(L"Uruchamia OpenBNet.") || !capture(L"properties-pc-tv.png")) return 23408;
+    app.desktop_mode_ = editor.desktop = true;
+    if (!capture(L"properties-pc-desktop.png")) return 23409;
+    const auto& spots = app.renderer_.desktopModalHotspots();
+    const desktop_ui::SheetHit wanted{desktop_ui::SheetHit::Kind::action, static_cast<int>(Item::option), selectPath(OptionKind::game_file)};
+    const auto hit = std::find_if(spots.begin(), spots.end(), [&](const auto& spot) { return spot.hit == wanted; });
+    if (hit == spots.end()) return 23410;
+    const float scale = app.renderer_.desktopViewport().scale;
+    app.desktopModalClick((hit->rect.right - 42) * scale, (hit->rect.top + hit->rect.bottom) * 0.5f * scale, false);
+    if (dispatched.size() != 3 || dispatched.back() != wow.parent_path().wstring() || editor.dirty) return 23411;
+    app.desktop_mode_ = editor.desktop = false;
+    app.closeCustomEditor();
+    bnet.installation = {};
+    app.openLaunchEditor(bnet, ui::Tab::launch);
+    if (!location(OptionKind::folder).empty() || !location(OptionKind::game_file).empty()) return 23412;
+    app.closeCustomEditor();
+    // An older installation without a binary hint. The editor is bigger than the game.
+    bnet.source_id = "S2"; bnet.name = L"StarCraft II"; bnet.installed = true;
+    bnet.install_directory = root / "OpenBNet-s2";
+    const auto switcher = bnet.install_directory / "Support64" / "SC2Switcher_x64.exe";
+    const auto runtime = bnet.install_directory / "Versions" / "Base98745" / "SC2_x64.exe";
+    write(bnet.install_directory / ".launchme-owner", "s2");
+    write(switcher, "MZ");
+    write(bnet.install_directory / "Support64" / "SC2Editor_x64.exe", std::string(512, 'x'));
+    write(runtime, std::string(128, 'x'));
+    app.openLaunchEditor(bnet, ui::Tab::launch);
+    if (location(OptionKind::game_file) != switcher || !wait([&] { return location(OptionKind::detected_file) == runtime; })) return 23413;
+    if (!capture(L"properties-sc2-tv.png")) return 23414;
+    app.desktop_mode_ = editor.desktop = true;
+    if (!capture(L"properties-sc2-desktop.png")) return 23415;
+    app.desktop_mode_ = editor.desktop = false;
     app.closeCustomEditor();
 
     // Settings → Uruchamianie → Mody gier: the badges' switch, ReShade menu key, and a method per mod.
@@ -293,7 +372,11 @@ int LauncherUiTest::gameMods(HWND window) {
     auto& emu = app.mods_.scanned.at(suggested_key);
     emu.emulator = app.mods_.emulator = true;
     emu.emulator_name = L"Dolphin";
+    editor.managed = std::wstring(tr(L"Uruchamia emulator: ")) + emu.emulator_name + L".";
     emu.profile.serial = L"GMSE01";
+    emu.profile.folder = root / "Dolphin" / "GameSettings";
+    emu.profile.format = emulator_mods::Format::dolphin;
+    editor.note.clear();
     emu.target.kind = game_mods::TargetKind::emulator;
     emu.recommendations = game_mods::recommend(emu.target, emu.profile.serial);
     emu.profile.options = {{L"60 FPS", "Gecko", true}, {L"16:9 Widescreen", "Gecko", false},
@@ -302,11 +385,48 @@ int LauncherUiTest::gameMods(HWND window) {
     editor.mod_group = custom_game_ui::ModGroup::emulator;
     editor.title = L"Super Mario Sunshine";
     app.modsPanelRefresh(false);
+    editor.mod_row = 2;
+    editor.focus = Item::mod_action;
+    fs::path opened_mods;
+    app.reveal_download_ = [&](const fs::path& path) { opened_mods = path; return true; };
+    app.modsPanelFolder();
+    if (opened_mods != emu.profile.folder || !fs::is_directory(opened_mods)) return 23339;
     if (editor.modCount() != 8 || !editor.mod_rows[2].installed || editor.mod_rows[3].installed ||
         !capture(L"mods-emulator-desktop.png")) return 23332;
+    app.desktop_mode_ = false;
+    if (!capture(L"mods-emulator-tv.png")) return 23340;
+    app.desktop_mode_ = true;
     editor.mod_row = 6;
     app.modsPanelAction(false);
     if (editor.mod_rows[2].name != L"HUD") return 23333;
+    app.mods_.profile_page = 0;
+    emu.profile.format = emulator_mods::Format::yuzu;
+    emu.emulator_name = L"Eden";
+    editor.managed = std::wstring(tr(L"Uruchamia emulator: ")) + emu.emulator_name + L".";
+    emu.profile.serial = L"01006000040C2000";
+    emu.profile.folder = root / "Eden" / "user" / "load" / emu.profile.serial;
+    emu.recommendations.clear();
+    emu.profile.options = {{L"1920x1080_widescreen_v101_", "ExeFS", true},
+                           {L"3840x2160_widescreen_v101__db65b", "ExeFS", false}, {L"60fps_v101_", "ExeFS", true}};
+    editor.title = L"Yoshi's Crafted World";
+    app.modsPanelRefresh(false);
+    editor.mod_row = 2;
+    if (editor.mod_rows.at(2).profile_index != 1) return 23341;
+    app.modsPanelAction(false);
+    if (app.mods_.anticheat_row != 2 || editor.note.find(L"1920x1080") == std::wstring::npos ||
+        !capture(L"mods-eden-conflict.png")) return 23342;
+    emu.profile.format = emulator_mods::Format::cemu;
+    emu.emulator_name = L"Cemu";
+    editor.managed = std::wstring(tr(L"Uruchamia emulator: ")) + emu.emulator_name + L".";
+    emu.profile.serial = L"00050000101C9500";
+    emu.profile.folder = root / "Cemu" / "graphicPacks";
+    emu.profile.options = {{L"FPS++", "Cemu", true, {}, true}};
+    editor.title = L"The Legend of Zelda: Breath of the Wild";
+    app.modsPanelRefresh(false);
+    editor.mod_row = 1;
+    app.modsPanelAction(false);
+    if (app.mods_.anticheat_row != 1 || editor.note.find(L"Cemu") == std::wstring::npos ||
+        !capture(L"mods-cemu-confirm.png")) return 23343;
     app.desktop_mode_ = false;
     app.closeCustomEditor();
     app.library_state_.dismissed_mod_tips.erase(suggested_key);

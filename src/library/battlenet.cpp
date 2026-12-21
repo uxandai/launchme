@@ -78,7 +78,8 @@ struct Product { const char* uid; const char* code; const char* family; const wc
 // Retail UID -> family from pinned Playnite; Agent codes from Lutris/Unifideck.
 // No prefix matching (e.g. wow_beta != wow); preserve existing family keys.
 constexpr Product products[] = {
-    {"wow", "wow", "WoW", L"World of Warcraft"}, {"diablo3", "d3", "D3", L"Diablo III"},
+    {"wow", "wow", "WoW", L"World of Warcraft"},
+    {"wowf", "wowf", "WoWF", L"WoW: Forever"}, {"diablo3", "d3", "D3", L"Diablo III"},
     {"s2", "s2", "S2", L"StarCraft II"}, {"s1", "s1", "S1", L"StarCraft"},
     {"hs_beta", "hsb", "WTCG", L"Hearthstone"}, {"heroes", "hero", "Hero", L"Heroes of the Storm"},
     {"prometheus", "pro", "Pro", L"Overwatch 2"}, {"w3", "w3", "W3", L"Warcraft III: Reforged"},
@@ -238,6 +239,55 @@ std::optional<std::vector<Game>> parseGamesAndSubs(std::string_view bytes) {
         game.source = GameSource::battlenet; game.kind = GameKind::store; game.installed = false;
         game.source_id = product->family; game.name = product->name;
         result.push_back(std::move(game));
+    }
+    // OpenBNet supplements game accounts with the names of classics and purchases.
+    // Accept only local catalogue identities. The page never supplies a launch target.
+    const auto* kind = root->get("kind");
+    if (kind && kind->stringOr() == "openbnet-library") {
+        const auto plain = [](std::string_view text) {
+            std::string words;
+            for (const unsigned char c : text) {
+                if (c >= 'A' && c <= 'Z') words += static_cast<char>(c + 32);
+                else if ((c >= 'a' && c <= 'z') || (c >= '0' && c <= '9')) words += static_cast<char>(c);
+                else if (!words.empty() && words.back() != ' ') words += ' ';
+            }
+            if (!words.empty() && words.back() == ' ') words.pop_back();
+            return words;
+        };
+        const auto add = [&](const Product& product) {
+            if (!seen.insert(fold(product.family)).second) return;
+            auto& game = result.emplace_back();
+            game.source = GameSource::battlenet; game.kind = GameKind::store;
+            game.installed = false; game.source_id = product.family; game.name = product.name;
+        };
+        const auto match = [&](const json::Value* name) {
+            if (!name || name->type != json::Value::Type::string || name->text.size() > 640) return;
+            const auto words = plain(name->text);
+            if ((" " + words + " ").find(" world of warcraft forever ") != std::string::npos) {
+                add(*byCode("wowf"));
+                return;
+            }
+            if (words.find("warcraft") != words.npos && words.find("remastered") != words.npos &&
+                words.find("battle chest") != words.npos) {
+                add(*byCode("w1r")); add(*byCode("w2r"));
+                return;
+            }
+            const Product* best = nullptr;
+            size_t longest = 0;
+            for (const auto& product : products) {
+                const auto title = plain(text_encoding::utf8Lenient(product.name));
+                if (title.size() <= longest) continue;
+                if (words == title || (title != "diablo" && title != "starcraft" &&
+                    (" " + words + " ").find(" " + title + " ") != words.npos)) {
+                    best = &product; longest = title.size();
+                }
+            }
+            if (best) add(*best);
+        };
+        for (const auto& entry : accounts->elements)
+            if (const auto* title = entry.get("titleId"); title && title->intOr() == 0) match(entry.get("name"));
+        if (const auto* names = root->get("names"); names && names->elements.size() <= 5000)
+            for (const auto& name : names->elements) match(&name);
     }
     return result;
 }

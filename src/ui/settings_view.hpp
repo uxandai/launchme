@@ -24,7 +24,7 @@ enum class Category { appearance, library, emulation, saves, compat, media, audi
 #endif
 enum class Id { font, home_layout, ui_accent, accent, uninstalled, emulation, music, music_theme, ui_sound, toast_sound, boot_sound, opacity, fade, pc_platform, gog_callback, gog_refresh, gog_logout, quick_resume, guide_menu, guide_overlay, overlay_key, overlay_pad, game_fps, game_fps_low, language, custom_add, custom_game,
                 screensaver, screensaver_style, screensaver_minutes, screensaver_start, steam_key, sgdb_key, epic_callback, epic_refresh, epic_logout, tile_shape, rawg_key, show_categories, xmb_posters, xmb_size,
-                ea_callback, ea_refresh, ea_remove, battlenet_import, battlenet_callback, battlenet_remove, steam_controller, pad_monitor, dualsense_bt, dualsense_bt_speaker, dualsense_bt_mic, dualsense_bt_haptics, dualsense_bt_setup, dualsense_dsx_udp, focus_spring, flix_size,
+                ea_callback, ea_refresh, ea_remove, battlenet_import, battlenet_callback, battlenet_remove, openbnet_toggle, openbnet_source, openbnet_client, openbnet_folder, openbnet_more, openbnet_library, steam_controller, pad_monitor, dualsense_bt, dualsense_bt_speaker, dualsense_bt_mic, dualsense_bt_haptics, dualsense_bt_setup, dualsense_dsx_udp, focus_spring, flix_size,
                 plugin_install, plugin_enabled, plugin_setting, plugin_remove, pc_connect, pc_client, pc_refresh, pc_excluded, steam_sync, steam_cef_bridge,
                  drm_scan, drm_background, drm_add_root, drm_root, drm_game, show_private, drm_games, tour, start_reset, panel_borders,
                  flix_category_all, accept_action, console_colors, metro_3d, shelves_posters, shelves_steam, shelves_category_all, sound_folder, collection_manage, windowed,
@@ -147,6 +147,7 @@ enum class Id { font, home_layout, ui_accent, accent, uninstalled, emulation, mu
                    artwork_source, thegamesdb_key, igdb_client, igdb_secret, deepl_key,
                    // Interfejs → Tapeta: the picker, back to none, and where it shows.
                    wallpaper_pick, wallpaper_clear, wallpaper_snitch, wallpaper_menus, wallpaper_artwork, wallpaper_tiles,
+                   hide_home_game_background, hide_details_game_background,
                    // Interfejs → Tryb TV: the special tiles in the first row; the "+" tile (Dodaj grę).
                    home_tiles, add_game_tile,
                    // Opcje układu: PSfive's details under the row; Metro's light theme. Okna: the game menu as a dialog.

@@ -2,7 +2,12 @@
 // method chosen per row, and the one install or removal at a time on a worker (src/library/game_mods_install.hpp),
 // whose progress is the panel's note and whose outcome is a toast too (the panel may be closed by then).
 #include "launcher.hpp"
+#include "../library/openbnet.hpp"
 #include "../platform/text_encoding.hpp"
+#include "../platform/unicode_text.hpp"
+#ifdef _WIN32
+#include <shellapi.h>
+#endif
 
 #include <algorithm>
 
@@ -13,6 +18,24 @@ using custom_game_ui::ModGroup;
 namespace {
 size_t modIndex(Mod mod) { return static_cast<size_t>(mod); }
 constexpr size_t profile_rows = 4;
+// Only warn about competing variants of the same kind. A translation and an FPS patch can coexist.
+std::wstring profileWarning(const emulator_mods::Profile& profile, size_t index) {
+    const auto& option = profile.options[index];
+    if (option.shared) return tr(L"Pakiet Cemu jest wspólny dla kilku wydań gry. Zmienić go dla wszystkich?");
+    if (option.enabled) return {};
+    const auto family = [](const std::wstring& name) {
+        const auto text = unicode_text::lower(name);
+        if (text.find(L"fps") != text.npos) return 1;
+        if (text.find(L"widescreen") != text.npos || text.find(L"ultrawide") != text.npos ||
+            text.find(L"16:9") != text.npos || text.find(L"21:9") != text.npos || text.find(L"32:9") != text.npos) return 2;
+        return 0;
+    };
+    const int kind = family(option.name);
+    if (kind) for (const auto& other : profile.options)
+        if (other.enabled && family(other.name) == kind)
+            return std::wstring(tr(L"Możliwy konflikt z modem „")) + other.name.substr(0, 40) + tr(L"”. Włączyć oba?");
+    return {};
+}
 std::wstring categoryLabel(game_mods::Category group) {
     using game_mods::Category;
     switch (group) {
@@ -31,6 +54,8 @@ void Launcher::modsPanelOpen(const Game& game) {
     auto& ui = custom_editor_;
     mods_.key.clear();
     mods_.profile_page = 0;
+    ui.mod_target.clear();
+    ui.mod_folder.clear();
     mods_.anticheat_row = mods_.remove_row = -1;
     mods_.adopted = false;
     ui.mods_offered = false;
@@ -74,6 +99,28 @@ void Launcher::modsPanelRefresh(bool scan) {
     }
     const auto found = mods_.scanned.find(mods_.key);
     const GameModsState::Scanned* scanned = found == mods_.scanned.end() ? nullptr : &found->second;
+    // Reuse the background scan for stores without an explicit program. A selected mod
+    // folder and an emulator are unrelated to the game's launch file.
+    if (scanned && !scanned->emulator && scanned->target.exe.is_absolute() &&
+        !library_state_.mod_folders.contains(mods_.key) && mods_game_.rom.empty() &&
+        scanned->target.root == mods_game_.install_directory && ui.flags_key == mods_.key &&
+        (ui.target == custom_game_ui::Target::steam || ui.target == custom_game_ui::Target::other)) {
+        using Kind = custom_game_ui::Option::Kind;
+        const auto folder = std::find_if(ui.options.begin(), ui.options.end(), [](const auto& o) { return o.kind == Kind::folder; });
+        auto pos = folder;
+        if (pos != ui.options.end()) ++pos;
+        // A Blizzard switcher starts the versioned game binary. Keep both paths visible.
+        if (pos != ui.options.end() && pos->kind == Kind::game_file && mods_game_.source == GameSource::battlenet) {
+            const auto name = openbnet::runtimeForSwitcher(pos->value);
+            if (!name.empty() && unicode_text::equalIgnoreCase(name, scanned->target.exe.filename().wstring())) ++pos;
+        }
+        if (folder != ui.options.end() && (pos == ui.options.end() || !pos->location())) {
+            const int index = static_cast<int>(pos - ui.options.begin());
+            ui.options.insert(pos, custom_game_ui::Option{Kind::detected_file, tr(L"Wykryty plik wykonywalny"), scanned->target.exe.wstring()});
+            if (ui.option >= index) ++ui.option;
+            if (ui.dropdown.open && ui.dropdown.owner == Item::option && ui.dropdown.index >= index) ++ui.dropdown.index;
+        }
+    }
     if (!scanned && !mods_.scanning.contains(mods_.key)) requestModScan(mods_game_);
     if (scanned && !mods_.adopted) {
         // An installed mod keeps its own method in the panel (another one would move it).
@@ -113,7 +160,8 @@ void Launcher::modsPanelRefresh(bool scan) {
     if (scanned && !scanned->profile.options.empty()) {
         const auto& options = scanned->profile.options;
         const auto count = std::count_if(options.begin(), options.end(), [](const auto& o) { return o.enabled; });
-        group(ModGroup::emulator, tr(L"Mody tej gry"), std::wstring(tr(L"Włączone")) + L"   " + std::to_wstring(count) +
+        group(ModGroup::emulator, scanned->profile.format == emulator_mods::Format::cemu ?
+              tr(L"Pakiety graficzne Cemu") : tr(L"Mody tej gry"), std::wstring(tr(L"Włączone")) + L"   " + std::to_wstring(count) +
               L" / " + std::to_wstring(options.size()) + L"   ·   " + scanned->profile.serial, count != 0);
     }
     if (scanned && !scanned->profile.options.empty() && ui.mod_group == ModGroup::emulator) {
@@ -126,17 +174,20 @@ void Launcher::modsPanelRefresh(bool scan) {
             custom_game_ui::ModRow line;
             line.profile_index = static_cast<int>(i);
             line.name = option.name;
-            line.status = text_encoding::wideLenient(option.group) + L" · " + scanned->profile.serial;
+            line.status = text_encoding::wideLenient(option.group);
+            if (option.shared) line.status += std::wstring(L" · ") + tr(L"Kilka wydań");
             line.installed = option.enabled;
             line.method = option.enabled ? tr(L"Włączony") : tr(L"Wyłączony");
-            line.action = option.enabled ? tr(L"Wyłącz") : tr(L"Włącz");
+            line.action = mods_.anticheat_row == ui.modCount() ? tr(L"Potwierdź") :
+                          option.enabled ? tr(L"Wyłącz") : tr(L"Włącz");
             ui.mod_rows.push_back(std::move(line));
         }
         if (pages > 1) {
             custom_game_ui::ModRow line;
             line.next_page = true;
-            line.name = tr(L"Mody tej gry");
-            line.status = std::to_wstring(mods_.profile_page + 1) + L" / " + std::to_wstring(pages);
+            line.name = std::wstring(tr(L"Strona")) + L" " + std::to_wstring(mods_.profile_page + 1) + L" / " + std::to_wstring(pages);
+            line.status = std::to_wstring(first + 1) + L"–" + std::to_wstring(std::min(options.size(), first + profile_rows)) +
+                          L" / " + std::to_wstring(options.size());
             line.action = tr(L"Następna");
             ui.mod_rows.push_back(std::move(line));
         }
@@ -215,7 +266,11 @@ void Launcher::modsPanelRefresh(bool scan) {
     ui.mod_row = std::clamp(ui.mod_row, 0, std::max(0, ui.modCount() - 1));
     ui.mod_busy = mods_.busy;
     if (scanned) {
-        ui.mod_folder = scanned->target.folder.wstring();
+        ui.mod_folder = (scanned->profile.folder.empty() ? scanned->target.folder : scanned->profile.folder).wstring();
+        if (ui.mods() && !mods_.busy && ui.note.empty() && !scanned->profile.writable) {
+            ui.note = tr(L"Nie można odczytać profilu modów. Sprawdź ustawienia emulatora.");
+            ui.note_failed = true;
+        }
         ui.mod_target = scanned->emulator ? std::wstring(tr(L"Emulator: ")) + scanned->emulator_name + tr(L" · ReShade dotyczy wszystkich gier") : std::wstring{};
         if (ui.mods() && !mods_.busy && ui.note.empty() && !scanned->state.anticheat.empty()) {
             std::wstring names;
@@ -223,7 +278,7 @@ void Launcher::modsPanelRefresh(bool scan) {
             ui.note = std::wstring(tr(L"Zabezpieczenie przed oszustwami: ")) + names + tr(L". Mody tylko w trybie offline.");
             ui.note_failed = true;
         }
-    } else if (ui.mod_folder.empty()) ui.mod_folder = tr(L"Sprawdzanie…");
+    } else ui.mod_folder = tr(L"Sprawdzanie…");
     InvalidateRect(hwnd_, nullptr, FALSE);
 }
 
@@ -298,20 +353,47 @@ void Launcher::modsPanelAction(bool remove) {
     if (!line.url.empty()) { const auto url = line.url; openGlanceBrowser(url); return; }
     if (line.next_page) {
         ++mods_.profile_page;
-        ui.mod_row = 0;
+        mods_.anticheat_row = mods_.remove_row = -1;
+        ui.note.clear();
         modsPanelRefresh(false);
+        for (int i = 0; i < ui.modCount(); ++i) if (ui.mod_rows[i].profile_index >= 0) { ui.mod_row = i; break; }
         return;
     }
     if (line.profile_index >= 0) {
+        if (const auto* session = tileSession(mods_game_); session && (session->running() || session->frozen())) {
+            ui.note_failed = true;
+            ui.note = tr(L"Zamknij emulator przed zmianą modów.");
+            InvalidateRect(hwnd_, nullptr, FALSE);
+            return;
+        }
+        const auto& profile = found->second.profile;
+        if (static_cast<size_t>(line.profile_index) >= profile.options.size()) return;
+        const auto warning = profileWarning(profile, static_cast<size_t>(line.profile_index));
+        if (!warning.empty() && (mods_.anticheat_row != row || mods_.confirmed_warning != warning)) {
+            mods_.confirmed_warning = ui.note = warning;
+            mods_.anticheat_row = row;
+            ui.note_failed = true;
+            audio_.context();
+            modsPanelRefresh(false);
+            return;
+        }
+        mods_.anticheat_row = mods_.remove_row = -1;
+        mods_.confirmed_warning.clear();
+        ui.note.clear();
         ui.mod_busy = mods_.busy = true;
         const auto key = mods_.key;
-        runOnWorker([profile = found->second.profile, index = line.profile_index] {
-            return emulator_mods::toggle(profile, static_cast<size_t>(index));
-        }, [key](Launcher& app, std::optional<bool> result) {
+        const auto generation = mods_.scan_generation;
+        runOnWorker([profile, query = found->second.query, index = line.profile_index] {
+            const bool saved = emulator_mods::toggle(profile, static_cast<size_t>(index));
+            return std::pair{saved, emulator_mods::read(query, emulator_saves::systemEnvironment())};
+        }, [key, generation](Launcher& app, std::optional<std::pair<bool, emulator_mods::Profile>> result) {
             app.mods_.busy = false;
-            app.forgetModScans(key);
-            if (key == app.mods_.key) {
-                app.custom_editor_.note_failed = !result.value_or(false);
+            auto current = app.mods_.scanned.find(key);
+            if (generation == app.mods_.scan_generation && current != app.mods_.scanned.end() && result)
+                current->second.profile = std::move(result->second);
+            else app.forgetModScans(key);
+            if (key == app.mods_.key && app.custom_editor_.open) {
+                app.custom_editor_.note_failed = !result || !result->first;
                 app.custom_editor_.note = app.custom_editor_.note_failed ? tr(L"Profil zmienił się lub jest niedostępny. Sprawdź ponownie.") :
                     tr(L"Zapisano w profilu gry. Uruchom grę ponownie.");
             }
@@ -419,8 +501,25 @@ void Launcher::modsJobDone(uint64_t generation, Mod mod, bool remove, game_mods:
 
 void Launcher::modsPanelFolder() {
     auto& ui = custom_editor_;
-    if (!ui.mods() || mods_.busy || mods_.emulator || mods_.key.empty()) return;
+    if (!ui.mods() || mods_.busy || mods_.key.empty()) return;
     const auto found = mods_.scanned.find(mods_.key);
+    if (mods_.emulator) {
+        if (found == mods_.scanned.end()) return;
+        const auto& profile = found->second.profile;
+        const auto& folder = profile.folder.empty() ? found->second.target.folder : profile.folder;
+        std::error_code ec;
+        bool shown = false;
+        if (folder.is_absolute() && !profile.folder.empty()) std::filesystem::create_directories(folder, ec);
+        if (!ec && folder.is_absolute() && std::filesystem::is_directory(folder, ec)) {
+            if (reveal_download_) shown = reveal_download_(folder);
+#ifdef _WIN32
+            else shown = reinterpret_cast<INT_PTR>(ShellExecuteW(hwnd_, L"open", folder.c_str(), nullptr, nullptr, SW_SHOWNORMAL)) > 32;
+#endif
+        }
+        if (!shown) { ui.note = tr(L"Nie można otworzyć folderu"); ui.note_failed = true; }
+        InvalidateRect(hwnd_, nullptr, FALSE);
+        return;
+    }
     const auto initial = found == mods_.scanned.end() ? std::filesystem::path{} : found->second.target.folder;
     const auto apply = [this, key = mods_.key](const std::filesystem::path& picked) {
         if (picked.empty() || key != mods_.key) { InvalidateRect(hwnd_, nullptr, FALSE); return; }

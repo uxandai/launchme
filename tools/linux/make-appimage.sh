@@ -66,6 +66,13 @@ LD_LIBRARY_PATH="$BUILD${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}" \
   --desktop-file "$OUT/launchme.desktop" --icon-file "$OUT/launchme.png"
 
 # Keep the system helper independent of the AppImage's private libraries.
+# OpenBNet and its optional sign-in window use the host GTK stack, like launchme-browser.
+# The release build must contain both executables and the upstream notices.
+mkdir -p "$APPDIR/usr/bin/openbnet/bin"
+for program in openbattlenet openbnet-webview; do
+  install -m 755 "$BUILD/openbnet/bin/$program" "$APPDIR/usr/bin/openbnet/bin/$program"
+done
+install -m 644 "$BUILD/openbnet/"{COPYING,NOTICE,umu-LICENSE,revision} "$APPDIR/usr/bin/openbnet/"
 for program in launchme_dualsense_bridge launchme-dualsense-helper; do
   cp "$BUILD/$program" "$APPDIR/usr/bin/"
   strip --strip-debug "$APPDIR/usr/bin/$program"

@@ -55,7 +55,7 @@ void Launcher::customEditorFocus(Item item) {
         if (item == Item::nfc_unbind && (ui.nfc_uid.empty() || ui.nfc_pairing)) return;
     }
     if (item == Item::mods_folder || custom_game_ui::modItem(item)) { // The Mody tab's folder and its rows.
-        if (!ui.mods() || (item == Item::mods_folder && mods_.emulator)) return;
+        if (!ui.mods()) return;
         const auto* line = ui.mod_row < ui.modCount() ? &ui.mod_rows[static_cast<size_t>(ui.mod_row)] : nullptr;
         if (custom_game_ui::modItem(item) && !line) return;
         if (item == Item::mod_remove && !line->removable) return;
@@ -256,7 +256,6 @@ void Launcher::customEditorMove(int horizontal, int vertical) {
             }
             if (vertical < 0) {
                 if (ui.mod_row > 0) toRow(ui.mod_row - 1, focus);
-                else if (mods_.emulator) customEditorFocus(Item::tab_mods);
                 else customEditorFocus(Item::mods_folder);
                 return;
             }
@@ -460,7 +459,7 @@ void Launcher::customEditorKey(WPARAM key, bool repeated) {
         std::vector<Item> order;
         if (ui.tabs()) order.push_back(ui.tabItemOf(ui.tab));
         if (ui.mods()) {
-            if (!mods_.emulator) order.push_back(Item::mods_folder);
+            order.push_back(Item::mods_folder);
             if (ui.mod_row < ui.modCount()) {
                 const auto& line = ui.mod_rows[static_cast<size_t>(ui.mod_row)];
                 if (line.methods) order.push_back(Item::mod_method);

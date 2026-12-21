@@ -332,6 +332,7 @@ struct ViewContext {
     // The TV home's focused game has its own background on the way (or the library is still loading):
     // the wallpaper behind tiles waits instead of showing for the moment it takes (background_renderer.cpp).
     bool home_background_pending = false;
+    bool hide_game_background = false;
     library_view::Options library_options;
     float library_search_progress = 0;                            // The library's search field unfolding.
     std::optional<float> library_choice_glide;

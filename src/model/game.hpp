@@ -97,6 +97,7 @@ struct Game {
     // client's catalog (library/battlenet_art.hpp).
     std::string store_tall_art, store_wide_art, store_logo_art;
     bool epic_managed = false;
+    bool openbnet_managed = false; // Native Windows installer, including resumable games.
     // Xbox account games (store/xbox_account.hpp): the Store product ID (BigId) and whether its PC
     // package is a GDK MSIXVC one the helper can install itself (Instalacja przez Launchme).
     std::string xbox_product;
@@ -232,6 +233,11 @@ inline std::string gameCacheKey(const Game& game) {
 }
 
 inline const wchar_t* primaryActionLabel(const Game& game) {
+    if (game.openbnet_managed && !game.installed) {
+        if (game.installation.playable) return tr(L"Graj");
+        if (game.installation.phase == InstallPhase::paused) return tr(L"Wznów");
+        if (!game.installation.active()) return tr(L"Zainstaluj");
+    }
     if (game.source == GameSource::battlenet && game.installation.phase == InstallPhase::unknown) return tr(L"Otwórz klienta");
     if (game.preloaded) return tr(L"Wstępnie pobrana");
     if (game.installation.active()) return game.source == GameSource::gog ? tr(L"Instalacja GOG") :

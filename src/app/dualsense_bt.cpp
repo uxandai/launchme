@@ -2,6 +2,7 @@
 // Zaawansowane, the offer shown when a DualSense or DualSense Edge connects over Bluetooth, and the one-time
 // setup's dialog (Tryb TV: dualsense_setup_renderer.cpp, the desktop window: desktop_dialogs_renderer.cpp).
 #include "launcher.hpp"
+#include "../platform/atomic_file.hpp"
 #include "../dualsense_bridge/dualsense_effects.hpp"
 #include "../dualsense_bridge/feature_test.hpp"
 #include "../model/controller_models.hpp"
@@ -739,6 +740,17 @@ void Launcher::syncDualSenseDsxServer() {
             return dsx_udp::StatusSnapshot{count > 0, state->dsx_battery.load(), count};
         });
     dualsense_.dsx_port_busy = !ok && dualsense_.dsx_server.portBusy();
+#ifdef _WIN32
+    // ArtOfRallyDSX reads the port before its first packet. Never overwrite another receiver's file.
+    if (ok) {
+        const std::filesystem::path file = LR"(C:\Temp\DualSenseX\DualSenseX_PortNumber.txt)";
+        std::error_code ec;
+        if (!std::filesystem::exists(file, ec) && !ec) {
+            const auto port = std::to_string(dualsense_.dsx_server.port());
+            atomic_file::write(file, std::span(reinterpret_cast<const uint8_t*>(port.data()), port.size()), false);
+        }
+    }
+#endif
 #endif
 }
 

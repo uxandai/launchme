@@ -553,7 +553,9 @@ bool Renderer::drawInstallProgress(const Game& game, D2D1_RECT_F button, D2D1_CO
     const auto& install = game.installation;
     const auto percent = install.percent();
     // The same words as on the tiles ("Pobieranie · 37%").
-    std::wstring status = installationText(install);
+    std::wstring status = install.playable ? std::wstring(tr(L"Graj")) :
+        game.openbnet_managed && install.phase == InstallPhase::paused ? std::wstring(tr(L"Wznów")) : installationText(install);
+    if (install.playable && percent) status += L" · " + std::to_wstring(*percent) + L"%";
     if (!percent && install.moving()) status += L"...";
     const float h = button.bottom - button.top;
     const float pad = std::clamp(h * 0.37f, 14.0f, 22.0f);

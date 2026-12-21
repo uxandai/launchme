@@ -140,6 +140,41 @@ int main(int argc,char** argv) {
     browser.close();
     wait([] { return false; },1000);
     if (browser.isOpen() || !IsWindowEnabled(owner) || closes!=3) return 16;
+    if (!live) {
+        // testPage intercepts every navigation. The fixture replaces fetch before the account script runs.
+        BrowserWindow::Options account;
+        account.activate = false;
+        std::string result;
+        account.openbnet = [&](std::string value) { result = std::move(value); };
+        browser.testPage(LR"html(<!doctype html><script>
+            window.fetch = async path => ({ok:true, json:async () => {
+                if (path === '/api/games-and-subs') return {games:{gameAccounts:[{titleId:'4613486', privateValue:'never-export'}]}};
+                if (path === '/api/overview') return {profile:{battleTag:'Demo#0000'}};
+                if (path === '/api/classic-games') return {classicGames:[{localizedGameName:'Warcraft II',privateValue:'never-export'}]};
+                return {purchases:[{productTitle:'Diablo III', status:'REFUNDED'},{productTitle:'StarCraft II'}]};
+            }});
+            localStorage.setItem('test','clear-me');
+            </script>)html");
+        if (!browser.open(owner,L"https://account.battle.net/overview",root/L"isolated",account) ||
+            !wait([&] { return !browser.isOpen(); },30000)) return 40;
+        if (result.find("Demo#0000") == result.npos || result.find("4613486") == result.npos ||
+            result.find("Warcraft II") == result.npos || result.find("StarCraft II") == result.npos ||
+            result.find("never-export") != result.npos || result.find("Diablo III") != result.npos) return 41;
+        result.clear();
+        browser.testPage(LR"html(<script>chrome.webview.postMessage({kind:'openbnet-library',gameAccounts:[]})</script>)html");
+        if (!browser.open(owner,L"https://account.battle.net.launchme.test/overview",root/L"isolated",account) ||
+            !wait([&] { return browser.status()==BrowserWindow::Status::ready && !browser.loadingForTest(); })) return 42;
+        if (!result.empty() || !browser.isOpen()) return 43;
+        browser.close();
+        account.sign_out=true;
+        if (!browser.open(owner,L"https://account.battle.net/overview",root/L"isolated",account) ||
+            !wait([&] { return !browser.isOpen(); },30000) || result!="cleared") return 44;
+        browser.testPage(L"<html>signed out</html>");
+        if (!browser.open(owner,L"https://account.battle.net/overview",root/L"isolated",options) ||
+            !wait([&] { return browser.status()==BrowserWindow::Status::ready && !browser.loadingForTest(); }) ||
+            query(browser,L"localStorage.getItem('test')")!=L"null") return 45;
+        browser.close();
+    }
     std::cout << (live_video ? "YouTube embed: live player ready, play/pause and cleanup passed\n" :
                               "Evergreen browser: navigation, scrolling, embed, close, missing runtime and late callbacks passed\n");
 }

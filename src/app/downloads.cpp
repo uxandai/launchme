@@ -32,6 +32,7 @@ downloads_ui::Row rowOf(const Game& game, const Installation& install, bool epic
     downloads_ui::Row row;
     row.store = sourceName(game.source);
     row.status = std::wstring(install.update ? std::wstring(tr(L"Aktualizacja")) + L" · " : L"") + installationLabel(install.phase);
+    if (install.playable) row.status = std::wstring(tr(L"Gotowa do gry")) + L" · " + row.status;
     if (install.total && install.done <= install.total && (install.done || install.live)) {
         row.fraction = static_cast<float>(static_cast<double>(install.done) / install.total);
         // Epic reports hundredths of a percent, not bytes; below a megabyte the sizes say nothing.
@@ -147,8 +148,7 @@ std::vector<Game> Launcher::collectDownloads(std::vector<downloads_ui::Row>& row
         if (gog_install_ui_.snapshot.state == gog::InstallState::loading) install.phase = InstallPhase::allocating; // Asking for the files.
         add(gog_install_ui_.game, install, gog_install_ui_.game.source == GameSource::epic);
         for (auto& item : found) if (gameKey(item.first) == gameKey(gog_install_ui_.game)) {
-            item.second.destination = (gog_install_ui_.game.source == GameSource::epic || gog_install_ui_.game.source == GameSource::amazon ||
-                gog_install_ui_.game.source == GameSource::xbox ||
+            item.second.destination = (gog_install_ui::helperInstall(gog_install_ui_.game.source) ||
                 gog_install_ui_.snapshot.state == gog::InstallState::installing ?
                 gog_install_ui_.request.install_directory : gog_install_ui_.request.download_root).wstring();
         }
@@ -581,7 +581,10 @@ void Launcher::openDownloadSource(const Game& game, const downloads_ui::Row& row
     case GameSource::xbox:
         if (xboxOwnInstall(game) && xboxConnected()) openXboxInstall(game); else launchGame(game);
         break;
-    default: launchGame(game); break; // Battle.net: its client.
+    case GameSource::battlenet:
+        if (game.openbnet_managed) openBnetInstall(game); else launchGame(game);
+        break;
+    default: launchGame(game); break;
     }
     InvalidateRect(hwnd_, nullptr, FALSE);
 }

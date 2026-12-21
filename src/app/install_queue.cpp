@@ -7,7 +7,7 @@
 
 namespace {
 bool queuedSource(GameSource source) {
-    return source == GameSource::gog || source == GameSource::epic || source == GameSource::amazon || source == GameSource::xbox;
+    return source == GameSource::gog || source == GameSource::epic || source == GameSource::amazon || source == GameSource::xbox || source == GameSource::battlenet;
 }
 }
 
@@ -53,6 +53,7 @@ void Launcher::openStoreInstall(const Game& game) {
     case GameSource::epic: openEpicInstall(game); break;
     case GameSource::amazon: openAmazonInstall(game); break;
     case GameSource::xbox: openXboxInstall(game); break;
+    case GameSource::battlenet: openBnetInstall(game); break;
     default: break;
     }
 }

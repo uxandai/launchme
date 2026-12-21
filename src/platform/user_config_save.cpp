@@ -136,6 +136,8 @@ bool saveAppSettings(const AppSettings& settings, const std::filesystem::path& f
            << "gacha_hoyo=" << text_encoding::utf8Lenient(settings.gacha_hoyo.wstring()) << '\n'
            << "gacha_kuro=" << text_encoding::utf8Lenient(settings.gacha_kuro.wstring()) << '\n'
            << "multimc_path=" << text_encoding::utf8Lenient(settings.multimc_path.wstring()) << '\n'
+           << "openbnet_enabled=" << settings.openbnet_enabled << '\n'
+           << "openbnet_folder=" << text_encoding::utf8Lenient(settings.openbnet_folder.wstring()) << '\n'
            << "music_file=" << text_encoding::utf8Lenient(settings.music_file) << '\n'
            << "boot_file=" << text_encoding::utf8Lenient(settings.boot_file) << '\n'
            << "ui_sound_pack=" << text_encoding::utf8Lenient(settings.ui_sound_pack) << '\n'
@@ -218,6 +220,8 @@ bool saveAppSettings(const AppSettings& settings, const std::filesystem::path& f
     output << "wallpaper_menus=" << settings.wallpaper_menus << '\n';
     output << "wallpaper_artwork=" << settings.wallpaper_artwork << '\n';
     output << "wallpaper_tiles=" << settings.wallpaper_tiles << '\n';
+    output << "hide_home_game_background=" << settings.hide_home_game_background << '\n';
+    output << "hide_details_game_background=" << settings.hide_details_game_background << '\n';
     output << "boot_video_file=" << text_encoding::utf8Lenient(settings.boot_video_file.wstring()) << '\n';
     output << "music_path=" << text_encoding::utf8Lenient(settings.music_path.wstring()) << '\n';
     output << "boot_video_id=" << settings.boot_video_id << '\n';

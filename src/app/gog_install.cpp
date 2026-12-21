@@ -83,10 +83,21 @@ void Launcher::gogInstallAccept() {
     if (!ui.open) return;
     if (ui.steam) { steamInstallAccept(); InvalidateRect(hwnd_, nullptr, FALSE); return; } // src/app/steam_install.cpp
     const bool amazon = ui.game.source == GameSource::amazon, xbox = ui.game.source == GameSource::xbox;
-    const bool epic = ui.game.source == GameSource::epic || amazon || xbox; // One game folder, the helper downloads.
-    if (xbox ? !xbox_service_ : amazon ? !amazon_service_ : ui.game.source == GameSource::epic ? !epic_service_ : !gog_service_) return;
+    const bool bnet = ui.game.source == GameSource::battlenet;
+    if (bnet && ui.row == 0 && ui.snapshot.playable && !ui.snapshot.waiting_for_game) {
+        auto game = ui.game;
+        game.install_directory = ui.request.install_directory;
+        game.installation = ui.snapshot.progress();
+        game.installed = false;
+        gogInstallKey(VK_ESCAPE, false);
+        launchGame(game);
+        return;
+    }
+    const bool epic = gog_install_ui::helperInstall(ui.game.source); // One game folder, the helper downloads.
+    if (bnet ? false : xbox ? !xbox_service_ : amazon ? !amazon_service_ : ui.game.source == GameSource::epic ? !epic_service_ : !gog_service_) return;
     if (ui.row == 4) { gogInstallKey(VK_ESCAPE, false); return; }
     if (ui.row == 3) {
+        if (bnet) { bnetInstallAccept(); InvalidateRect(hwnd_, nullptr, FALSE); return; }
         if (amazon) { amazonInstallAccept(); InvalidateRect(hwnd_, nullptr, FALSE); return; }
         if (xbox) { xboxInstallAccept(); InvalidateRect(hwnd_, nullptr, FALSE); return; }
         if (epic) { epicInstallAccept(); InvalidateRect(hwnd_, nullptr, FALSE); return; }
@@ -99,10 +110,10 @@ void Launcher::gogInstallAccept() {
             ui.snapshot.state = gog::InstallState::loading; ui.snapshot.error = gog::InstallError::none;
         }
     } else if (!ui.snapshot.busy()) {
-        if (epic && (ui.row == 0 || ui.row == 2)) return;
+        if ((bnet && ui.update) || (epic && (ui.row == 0 || ui.row == 2))) return;
         if (ui.row == 0) { gogInstallKey(VK_RIGHT, false); return; }
         const bool game = ui.row == 1;
-        const std::wstring title = xbox ? tr(L"Wybierz folder nadrzędny gry - Launchme doda podfolder Xbox") : amazon ? tr(L"Wybierz folder nadrzędny gry - Launchme doda podfolder Amazon") :
+        const std::wstring title = bnet ? tr(L"Wybierz folder nadrzędny gry - Launchme doda podfolder OpenBNet") : xbox ? tr(L"Wybierz folder nadrzędny gry - Launchme doda podfolder Xbox") : amazon ? tr(L"Wybierz folder nadrzędny gry - Launchme doda podfolder Amazon") :
                                    epic ? tr(L"Wybierz folder nadrzędny gry - Launchme doda podfolder Epic") :
                                    game ? tr(L"Wybierz folder nadrzędny gry - Launchme doda podfolder GOG") :
                                           tr(L"Wybierz folder na pobierane części instalatora");
@@ -113,13 +124,20 @@ void Launcher::gogInstallAccept() {
         request.initial = initial;
         request.native = [this, title, initial] { return pickFolder(hwnd_, title.c_str(), initial); };
         const auto product = ui.request.product;
-        const auto subfolder = xbox ? L"Xbox-" + xbox_account::folderName(ui.game.name, ui.game.xbox_product) :
+        const auto subfolder = bnet ? ui.request.install_directory.filename().wstring() : xbox ? L"Xbox-" + xbox_account::folderName(ui.game.name, ui.game.xbox_product) :
                                amazon ? L"Amazon-" + amazon::folderName(ui.game.name, product) :
                                (epic ? L"Epic-" : L"GOG-") + text_encoding::wide(product);
         openFileBrowser(std::move(request), [this, game, product, subfolder](const std::filesystem::path& folder) {
             auto& install = gog_install_ui_;
             if (!install.open || install.request.product != product || install.snapshot.busy()) return;
-            if (game) install.request.install_directory = folder / subfolder;
+            if (game) {
+                install.request.install_directory = folder / subfolder;
+                if (install.game.source == GameSource::battlenet) {
+                    install.resuming = install.request.install_directory == install.game.install_directory;
+                    install.snapshot.state = gog::InstallState::ready;
+                    install.snapshot.error = gog::InstallError::none;
+                }
+            }
             else install.request.download_root = folder;
             InvalidateRect(hwnd_, nullptr, FALSE);
         });
@@ -131,7 +149,14 @@ void Launcher::applyGogInstallProgress() {
     if (status.product.empty()) return;
     const auto update = [&](Game& game) {
         if (game.source != gog_install_ui_.game.source || game.source_id != status.product) return;
+        if (game.source == GameSource::battlenet) {
+            if (!game.openbnet_managed || !status.busy()) return;
+            game.install_directory = gog_install_ui_.request.install_directory;
+            game.play_action = gog_install_ui_.game.play_action;
+        }
         game.installation = status.progress();
+        if (game.source == GameSource::battlenet && status.state == gog::InstallState::loading)
+            game.installation.phase = InstallPhase::allocating;
         if (game.installation.active()) game.installed = false;
     };
     for (auto* list : {&store_library_, &store_private_library_, &public_library_, &grouped_library_, &pc_library_, &search_results_, &detail_games_, &store_results_, &private_category_.games})

@@ -1,0 +1,72 @@
+Launchme Windows port
+Native Windows file access, managed installs, update and removal commands,
+and experimental early play with a separate background cache.
+Based on GloriousEggroll/openbnet commit 05324d2d66961ab93ec45d464ca2babbff5324b5
+https://github.com/GloriousEggroll/openbnet
+Changes and sources are distributed under GPL-3.0-or-later.
+
+openbnet
+Copyright (C) 2026 The openbnet contributors
+
+This program is free software: you can redistribute it and/or modify it under
+the terms of the GNU General Public License as published by the Free Software
+Foundation, either version 3 of the License, or (at your option) any later
+version.
+
+This program is distributed in the hope that it will be useful, but WITHOUT
+ANY WARRANTY; without even the implied warranty of MERCHANTABILITY or FITNESS
+FOR A PARTICULAR PURPOSE. See the GNU General Public License in COPYING for
+more details.
+
+
+Independence and trademarks
+---------------------------
+
+openbnet is an independent interoperability project. It is not affiliated
+with, endorsed by, or sponsored by Blizzard Entertainment or any other game
+publisher.
+
+Battle.net, Blizzard, Warcraft, World of Warcraft, StarCraft, Diablo,
+Overwatch, Hearthstone, Heroes of the Storm and other product names are
+trademarks of their respective owners. They are used here only to identify the
+products this client interoperates with.
+
+This repository contains no Blizzard software, game data, logos, artwork or
+fonts, and no credentials or private keys. The game pictures, logos and icons
+that openbnet shows are downloaded from Blizzard's servers while it runs, and
+remain the property of their owners. openbnet's own logo and interface icons
+were drawn for it.
+
+
+Bundled third-party software
+----------------------------
+
+umu-launcher 1.x zipapp (crates/openbnet-runner/vendor/umu/umu-run)
+  Copyright (C) the umu-launcher / Open Wine Components contributors.
+  Licensed under the GNU General Public License, version 3; the license text
+  is in crates/openbnet-runner/vendor/umu/LICENSE. The zipapp is embedded
+  unmodified in the openbnet binary and run as a separate program.
+  Source: https://github.com/Open-Wine-Components/umu-launcher at the release
+  tag named in crates/openbnet-runner/vendor/umu/VERSION.
+  The zipapp itself bundles python-xlib (LGPL-2.1-or-later), urllib3 (MIT),
+  truststore (MIT) and six (MIT).
+
+
+System libraries used at run time
+---------------------------------
+
+The sign-in window (openbnet-webview) links dynamically to GTK 4
+(LGPL-2.1-or-later) and WebKitGTK 6.0 (LGPL-2.1-or-later and BSD-2-Clause)
+as installed on the system. Neither is included in openbnet.
+
+
+Acknowledgements
+----------------
+
+The file formats were implemented from the public documentation at
+https://wowdev.wiki (TACT, BLTE, CASC) and of the cascette project
+(https://cascette-rs.readthedocs.io), and from observing the public version
+service and CDNs and the files of installed games. The documentation and
+sources of the OpenBlizz project (https://github.com/mateusbentes/openblizz,
+Apache-2.0) were consulted as a reference for scope and behaviour; openbnet
+contains no OpenBlizz source code. docs/SOURCES.md lists all sources.

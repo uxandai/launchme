@@ -1016,7 +1016,7 @@ void Launcher::desktopView(desktop_ui::View& view) {
     view.download_rows = desktop_download_rows_;
     for (const auto& game : desktop_download_games_) {
         view.download_names.push_back(game.name);
-        view.download_actions.push_back(desktopOwnInstall(game) ? std::wstring(tr(L"Anuluj")) : std::wstring(tr(L"Otwórz")));
+        view.download_actions.push_back(game.openbnet_managed ? std::wstring(tr(L"Otwórz")) : desktopOwnInstall(game) ? std::wstring(tr(L"Anuluj")) : std::wstring(tr(L"Otwórz")));
     }
     view.downloads_clearable = desktopDownloadsClearable();
     if (desktop_tooltip_ > 0.01f) {
@@ -1104,8 +1104,12 @@ void Launcher::desktopView(desktop_ui::View& view) {
         // The button becomes the installation: its share fills it, its state is its label.
         const auto percent = game.installation.percent();
         pane.progress = percent ? *percent / 100.0f : -1.0f; // -1: still unknown, the bar sweeps.
-        pane.primary = installationText(game.installation);
-        pane.status = tr(L"Instalacja w toku");
+        if (game.installation.playable || (game.openbnet_managed && game.installation.phase == InstallPhase::paused))
+            pane.status = installationText(game.installation);
+        else {
+            pane.primary = installationText(game.installation);
+            pane.status = tr(L"Instalacja w toku");
+        }
     } else pane.status = pane.frozen ? tr(L"Wstrzymana") : pane.running ? tr(L"W grze") :
                          game.installed ? tr(L"Zainstalowana") : localFileGame(game.source) ? missingFileLabel(game) : tr(L"Niezainstalowana");
     if (game.installed) if (const uint64_t sz = gameSizeBytes(game); sz > 0) pane.status += L" · " + storage::formatBytes(sz);

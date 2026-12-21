@@ -27,9 +27,14 @@ no HTML UI. English, Polish, Brazilian Portuguese, Spanish, German and French.
   an in-game overlay) and a desktop window (sidebar, game pane, Glass or Classic style, dark themes).
 - **Looks**: ready-made Steam-ish, Xbox-ish, PS5-ish, PS3-ish and Switch-ish looks, your own saved looks, a CRT
   filter, wallpapers and custom interface sound sets (WAV, MP3 or FLAC).
+  Keep a still or animated wallpaper visible on the home screen and in the library, in game details, or both.
 - **One library for every store**: Steam, GOG, Epic, EA, Battle.net, Ubisoft, Amazon, Xbox / Game Pass, itch.io,
   Prism Launcher, a Gacha catalog (HoYoPlay, Kuro, Yostar, Gryphline and more, 22 titles), DRM-free folders and your
   own programs; one tile per game across stores and emulators.
+- **Battle.net with [OpenBNet](docs/openbnet.md)** offers optional account sync, direct installs and experimental
+  early play for selected Windows titles. Linux includes the upstream client.
+- **Controllers** have a live button, stick and trigger tester. The optional [DualSense Bluetooth bridge](docs/dualsense.md)
+  brings haptics and adaptive triggers to compatible games.
 - **Emulation**: EmuDeck / ES-DE ROM folders, about 30 systems, emulators found or picked per game (xbased for
   original Xbox CHD images), BIOS checks.
 - **Library** offers Grid, List, Cinematic, Detailed and Coverflow views with variants, filters, smart collections
@@ -38,6 +43,8 @@ no HTML UI. English, Polish, Brazilian Portuguese, Spanish, German and French.
 - **Game properties**: metadata (descriptions translated into your language, optional; IGDB, TheGamesDB, RAWG,
   ScreenScraper and the stores), artwork from SteamGridDB and others, launch options, scripts, mods (ReShade, RenoDX,
   OptiScaler, DLSS), its own soundtrack.
+  Open the installation folder or locate the game executable, ROM or disc image under **Launching**.
+  On Windows, browse [recommended mods](docs/recommended-mods.md) and manage supported emulator profiles under **Mods**.
 - **Saves**: automatic backups of PC games (Ludusavi) and emulated games (launchme's own, with or without EmuDeck),
   every backup listed and restorable, whole-emulator backups, Steam Cloud and Aurelia cloud shown per game.
 - **Details**: playtime, achievements (Steam, GOG, Epic, RetroAchievements), HowLongToBeat, PCGamingWiki badges,
@@ -53,6 +60,7 @@ no HTML UI. English, Polish, Brazilian Portuguese, Spanish, German and French.
 | --- | --- | --- |
 | Open a platform or collection menu in TV mode | Right-click or hold Enter | Y or hold A |
 | Open a platform or collection menu on the desktop | Right-click the sidebar entry | — |
+| Open a game location in *Game properties → Launching* | Click the path or press Enter | A |
 | Reorder a TV tile after selecting *Move* | ← / →, Enter to save, Esc to cancel | Left / Right, A to save, B to cancel |
 | Go back from the first option on a nested settings page | ↑ then Enter, or Esc | Up then A, or B |
 | Clear recent TV searches | Select *Clear search history* and confirm with Enter | Select and confirm with A |
@@ -89,6 +97,7 @@ such as `%LOCALAPPDATA%\Launchme\steamgriddb_api_key.txt`, which launchme encryp
 ## Building
 
 Windows 10/11 x64, Visual Studio 2026 with the C++ workload, Git and network on the first configure.
+The optional Windows OpenBNet helper requires Cargo and Rust 1.92 or newer.
 
 ```powershell
 .\tools\build.ps1          # Release, runtime in build\vs

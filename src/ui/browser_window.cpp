@@ -1,4 +1,5 @@
 #include "browser_window.hpp"
+#include "openbnet_account_windows.hpp"
 #include "../i18n/i18n.hpp"
 #include "../platform/text_encoding.hpp"
 #include "../net/companion_links.hpp"
@@ -33,6 +34,7 @@ ComPtr<CoreWebView2EnvironmentOptions> evergreenOptions() {
 struct BrowserWindow::State : std::enable_shared_from_this<State> {
     HWND window = nullptr, owner = nullptr;
     Options options;
+    bool account_done = false;
     Status status = Status::closed;
     std::wstring url, title, error;
     std::filesystem::path profile;
@@ -119,7 +121,8 @@ struct BrowserWindow::State : std::enable_shared_from_this<State> {
                         state->controller=control;
                         if (FAILED(control->get_CoreWebView2(&state->web)) || !state->web) { state->fail(Status::failed,tr(L"Nie można uruchomić przeglądarki WebView2.")); return S_OK; }
                         state->configure(); state->resize(); state->status=Status::ready; control->put_IsVisible(TRUE); state->memoryTarget();
-                        state->navigate(state->url);
+                        if (state->options.openbnet && state->options.sign_out) state->clearAccount();
+                        else state->navigate(state->url);
                         return S_OK;
                     }).Get());
                 if (FAILED(created)) s->fail(Status::failed,tr(L"Nie można uruchomić przeglądarki WebView2."));
@@ -127,11 +130,30 @@ struct BrowserWindow::State : std::enable_shared_from_this<State> {
             }).Get());
         if (FAILED(start)) fail(Status::failed,tr(L"Nie można uruchomić przeglądarki WebView2."));
     }
+    void finishAccount(std::string result) {
+        if (account_done || !window || !options.openbnet) return;
+        account_done = true;
+        options.openbnet(std::move(result));
+        PostMessageW(window, WM_CLOSE, 0, 0);
+    }
+    void clearAccount() {
+        ComPtr<ICoreWebView2_13> profiles;
+        ComPtr<ICoreWebView2Profile> profile_handle;
+        ComPtr<ICoreWebView2Profile2> data;
+        const auto weak = weak_from_this();
+        const auto epoch = generation;
+        if (FAILED(web.As(&profiles)) || FAILED(profiles->get_Profile(&profile_handle)) ||
+            FAILED(profile_handle.As(&data)) || FAILED(data->ClearBrowsingDataAll(
+                Callback<ICoreWebView2ClearBrowsingDataCompletedHandler>([weak, epoch](HRESULT hr) -> HRESULT {
+                    if (const auto s = weak.lock(); s && s->generation == epoch) s->finishAccount(SUCCEEDED(hr) ? "cleared" : "");
+                    return S_OK;
+                }).Get()))) finishAccount({});
+    }
     void configure() {
         ComPtr<ICoreWebView2Settings> settings;
         if (SUCCEEDED(web->get_Settings(&settings))) {
             settings->put_IsStatusBarEnabled(FALSE); settings->put_AreDevToolsEnabled(FALSE);
-            settings->put_AreDefaultContextMenusEnabled(FALSE); settings->put_IsWebMessageEnabled(FALSE);
+            settings->put_AreDefaultContextMenusEnabled(FALSE); settings->put_IsWebMessageEnabled(options.openbnet && !options.sign_out);
             settings->put_AreHostObjectsAllowed(FALSE); settings->put_AreDefaultScriptDialogsEnabled(FALSE);
             ComPtr<ICoreWebView2Settings3> keys; if (SUCCEEDED(settings.As(&keys))) keys->put_AreBrowserAcceleratorKeysEnabled(FALSE);
             ComPtr<ICoreWebView2Settings4> passwords; if (SUCCEEDED(settings.As(&passwords))) {
@@ -146,6 +168,22 @@ struct BrowserWindow::State : std::enable_shared_from_this<State> {
         ComPtr<ICoreWebView2_13> profiles; ComPtr<ICoreWebView2Profile> browser_profile;
         if (SUCCEEDED(web.As(&profiles)) && SUCCEEDED(profiles->get_Profile(&browser_profile))) browser_profile->put_PreferredColorScheme(COREWEBVIEW2_PREFERRED_COLOR_SCHEME_DARK);
         const auto weak=weak_from_this(); const auto epoch=generation; EventRegistrationToken token{};
+        if (options.openbnet && !options.sign_out) {
+            web->add_WebMessageReceived(Callback<ICoreWebView2WebMessageReceivedEventHandler>(
+                [weak, epoch](auto*, ICoreWebView2WebMessageReceivedEventArgs* args) -> HRESULT {
+                    const auto s = weak.lock();
+                    if (!s || !s->window || s->generation != epoch || s->account_done) return S_OK;
+                    LPWSTR raw = nullptr;
+                    if (FAILED(args->get_Source(&raw))) return S_OK;
+                    const auto source = take(raw);
+                    if (!openbnet_account::accountPage(source) || source != s->url) return S_OK;
+                    if (FAILED(args->get_WebMessageAsJson(&raw))) return S_OK;
+                    const auto json = take(raw);
+                    if (json.size() <= 2 * 1024 * 1024 && json.find(L"openbnet-") != json.npos)
+                        s->finishAccount(text_encoding::utf8Lenient(json));
+                    return S_OK;
+                }).Get(), &token);
+        }
         controller->add_AcceleratorKeyPressed(Callback<ICoreWebView2AcceleratorKeyPressedEventHandler>([weak,epoch](auto*,ICoreWebView2AcceleratorKeyPressedEventArgs* args)->HRESULT {
             const auto s=weak.lock(); if (!s || !s->window || s->generation!=epoch) return S_OK;
             COREWEBVIEW2_KEY_EVENT_KIND kind{}; UINT key=0; args->get_KeyEventKind(&kind); args->get_VirtualKey(&key);
@@ -161,7 +199,7 @@ struct BrowserWindow::State : std::enable_shared_from_this<State> {
         web->add_NavigationStarting(Callback<ICoreWebView2NavigationStartingEventHandler>([weak,epoch](auto*,ICoreWebView2NavigationStartingEventArgs* args)->HRESULT {
             const auto s=weak.lock(); if (!s || !s->window || s->generation!=epoch) return S_OK;
             LPWSTR uri=nullptr; args->get_Uri(&uri); auto url=take(uri);
-            if (!BrowserWindow::supportedUrl(url)) { args->put_Cancel(TRUE); s->error=tr(L"Ten rodzaj linku nie jest obsługiwany w przeglądarce."); }
+            if (!BrowserWindow::supportedUrl(url) || (s->options.openbnet && !url.starts_with(L"https://"))) { args->put_Cancel(TRUE); s->error=tr(L"Ten rodzaj linku nie jest obsługiwany w przeglądarce."); }
             else {
                 s->url=std::move(url); s->error.clear(); s->loading=true; args->get_NavigationId(&s->navigation);
                 s->video=!companion::links::playerHtml(s->url,true).empty();
@@ -175,6 +213,9 @@ struct BrowserWindow::State : std::enable_shared_from_this<State> {
             BOOL ok=FALSE; args->get_IsSuccess(&ok); s->loading=false;
             if (!ok) s->error=tr(L"Nie udało się wczytać strony. Użyj Odśwież.");
             s->history();
+            if (ok && s->options.openbnet && !s->options.sign_out && openbnet_account::accountPage(s->url)) {
+                if (FAILED(s->web->ExecuteScript(openbnet_account::library, nullptr))) s->finishAccount({});
+            }
             s->invalidate(); return S_OK;
         }).Get(),&token);
         web->add_HistoryChanged(Callback<ICoreWebView2HistoryChangedEventHandler>([weak,epoch](auto*,auto*)->HRESULT {
@@ -294,7 +335,7 @@ struct BrowserWindow::State : std::enable_shared_from_this<State> {
         const int heading_left=video && status==Status::ready ? 446 : 244;
         const RECT heading{px(static_cast<float>(heading_left)),px(10),r.right-px(228),px(42)}, address{px(static_cast<float>(heading_left)),px(43),r.right-px(228),px(73)};
         text(loading ? tr(L"Wczytywanie…") : title.empty() ? L"Glance" : title,heading,white);
-        text(url,address,muted);
+        text(options.openbnet ? url.substr(0, url.find(L'/', 8)) : url,address,muted);
         const RECT footer{px(20),r.bottom-px(40),r.right-px(20),r.bottom};
         text(error.empty() ? tr(L"↑ ↓ / gałka: przewijaj    ← →: przyciski    A: wybierz    B / Esc: zamknij") : error,footer,muted);
         if (status==Status::missing_runtime || status==Status::failed || status==Status::starting) {
@@ -380,6 +421,7 @@ bool BrowserWindow::runtimeAvailable() {
 bool BrowserWindow::open(HWND owner,const std::wstring& url,const std::filesystem::path& profile,Options options) {
     if (!supportedUrl(url) || !IsWindow(owner) || !profile.is_absolute()) return false;
     if (isOpen()) {
+        if (state_->options.openbnet || options.openbnet || state_->profile != profile) return false;
         if (state_->status==Status::failed || state_->status==Status::missing_runtime) { state_->url=url; state_->initialize(); }
         else state_->navigate(url);
         if (options.activate) SetForegroundWindow(handle());
@@ -399,7 +441,7 @@ bool BrowserWindow::open(HWND owner,const std::wstring& url,const std::filesyste
     const int width=std::min(std::max(static_cast<LONG>(900*dpi),rect.right-rect.left-inset),work.right-work.left);
     const int height=std::min(std::max(static_cast<LONG>(600*dpi),rect.bottom-rect.top-inset),work.bottom-work.top);
     const int x=work.left+(work.right-work.left-width)/2,y=work.top+(work.bottom-work.top-height)/2;
-    if (!CreateWindowExW(0,type.lpszClassName,L"Glance - Launchme",WS_POPUP|WS_THICKFRAME|WS_SYSMENU|WS_MAXIMIZEBOX|WS_CLIPCHILDREN,x,y,width,height,owner,nullptr,type.hInstance,&s)) return false;
+    if (!CreateWindowExW(0,type.lpszClassName,s.options.openbnet ? L"Battle.net - OpenBNet" : L"Glance - Launchme",WS_POPUP|WS_THICKFRAME|WS_SYSMENU|WS_MAXIMIZEBOX|WS_CLIPCHILDREN,x,y,width,height,owner,nullptr,type.hInstance,&s)) return false;
     BOOL dark=TRUE; DwmSetWindowAttribute(s.window,DWMWA_USE_IMMERSIVE_DARK_MODE,&dark,sizeof(dark));
     s.owner_enabled=IsWindowEnabled(owner)!=FALSE;
     if (s.owner_enabled) EnableWindow(owner,FALSE);

@@ -86,6 +86,8 @@ struct AppSettings {
     // Platformy PC → MultiMC / Prism: a launcher the user pointed at (portable MultiMC is never
     // installed anywhere Launchme looks); empty: only the ones found on their own.
     std::filesystem::path multimc_path;
+    bool openbnet_enabled = false;
+    std::filesystem::path openbnet_folder; // Optional Windows games root or one installation.
     std::filesystem::path gacha_folder, gacha_hoyo, gacha_kuro;
     std::vector<std::filesystem::path> gacha_pins;
     float music_volume = 0.075f;
@@ -552,6 +554,8 @@ struct AppSettings {
     // Where it shows: snitch's backdrop, Settings and the menu screens, Zmień grafikę, and home tiles
     // without a picture of their own (XMB categories, Wszystkie, Glance...).
     bool wallpaper_snitch = true, wallpaper_menus = true, wallpaper_artwork = true, wallpaper_tiles = true;
+    bool hide_home_game_background = false;
+    bool hide_details_game_background = false;
     // Interfejs → Tło i szkło: spatial upscaler for non-4K backgrounds and wallpapers in Tryb TV
     // (AMD FSR 1.0 EASU + RCAS on Windows, 5-tap Catmull-Rom + CAS on Linux).
     bool wallpaper_upscale = true;

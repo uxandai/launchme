@@ -44,11 +44,16 @@ jobs:
       - name: Build launchme (Release)
         shell: pwsh
         run: |
-          cmake -S . -B build/temp/ci -A x64 -DLAUNCHME_STATIC_RUNTIME=ON -DBUILD_TESTING=OFF
+          rustup toolchain install stable --profile minimal
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          $env:RUSTUP_TOOLCHAIN = 'stable'
+          cmake -S . -B build/temp/ci -A x64 -DLAUNCHME_STATIC_RUNTIME=ON -DLAUNCHME_OPENBNET=ON -DBUILD_TESTING=OFF
           if ($LASTEXITCODE) { exit $LASTEXITCODE }
           cmake --build build/temp/ci --config Release --target launchme --parallel
           if ($LASTEXITCODE) { exit $LASTEXITCODE }
           cmake --install build/temp/ci --config Release --component Runtime --prefix build/vs
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          if (!(Test-Path -LiteralPath 'build/vs/launchme-openbnet.exe')) { throw 'Missing OpenBNet for Windows' }
 
       - name: Install Inno Setup
         run: choco upgrade innosetup -y --no-progress
@@ -117,6 +122,8 @@ jobs:
           cmake -S . -B build/linux -G Ninja -DCMAKE_BUILD_TYPE=Release -DBUILD_TESTING=OFF \
             "-DCMAKE_PREFIX_PATH=$HOME/sdl3"
           cmake --build build/linux --target launchme
+          rustup toolchain install stable --profile minimal
+          RUSTUP_TOOLCHAIN=stable cmake --build build/linux --target launchme_openbnet
 
       - name: Fetch linuxdeploy
         run: |

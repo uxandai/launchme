@@ -77,6 +77,7 @@ void Launcher::setGameEmulator(const Game& game, std::optional<LibraryState::Gam
     if (key.empty()) return;
     if (choice) library_state_.game_emulators[key] = std::move(*choice);
     else library_state_.game_emulators.erase(key);
+    forgetModScans(key);
     library_state_dirty_ = true;
     saveLibraryPreferences();
     // Its command again: the ROM folder's game from the system's parser (then its own), one added by hand rebuilt.

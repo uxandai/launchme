@@ -15,6 +15,11 @@ public:
         std::function<void()> closed;
         std::function<void(const std::wstring&)> external;
         bool activate = true;
+#ifdef _WIN32
+        // Dedicated account profile. Only a filtered game list leaves the browser.
+        std::function<void(std::string)> openbnet;
+        bool sign_out = false;
+#endif
     };
     BrowserWindow();
     ~BrowserWindow();

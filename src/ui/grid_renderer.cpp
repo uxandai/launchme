@@ -47,13 +47,16 @@ void Renderer::drawGrid() {
     }
     // List view: the focused game's background, faint, behind the header, rows and panel. Półka:
     // only a hint of it above the black stage (its floor reflects the covers).
-    if (library_view::preview(context_->library_mode) && context_->library_mode != library_view::View::cinematic)
+    if (context_->hide_game_background && context_->library_mode != library_view::View::cinematic) {
+        // Stage supplies its own shade. Keep the text and the smaller grid cards legible elsewhere.
+        drawWallpaperBackdrop(context_->library_mode == library_view::View::stage ? 1.0f : 0.48f);
+    } else if (library_view::preview(context_->library_mode) && context_->library_mode != library_view::View::cinematic)
         drawLibraryAmbient(context_->library_mode == library_view::View::stage ? 0.96f : context_->library_mode == library_view::View::detailed ? 0.12f :
             context_->library_mode == library_view::View::list ? 0.18f : context_->library_mode == library_view::View::list_plus ? 0.08f :
             bookshelf ? 0.14f : 0.32f);
     if (context_->library_mode == library_view::View::stage) drawLibraryStageShade();
     // Siatka (the library, global search, and Store): the focused game's background, faint, under the covers.
-    if (!context_->desktop &&
+    if (!context_->desktop && !context_->hide_game_background &&
         (context_->screen == ScreenMode::store ||
          (context_->library_mode == library_view::View::grid &&
           (context_->screen == ScreenMode::library || context_->screen == ScreenMode::search)))) drawLibraryAmbient(0.14f);

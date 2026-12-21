@@ -4,6 +4,11 @@
 // (store/web_import.hpp) and the PC scan merges that list. Refreshing = pasting again.
 #include "launcher.hpp"
 #include "../library/battlenet.hpp"
+#ifdef _WIN32
+#include "../ui/openbnet_account_windows.hpp"
+#include "../platform/unix_time.hpp"
+#include "../net/json.hpp"
+#endif
 #include "../platform/text_encoding.hpp"
 #include <algorithm>
 #include <chrono>
@@ -16,6 +21,71 @@ constexpr const wchar_t* battlenet_games = L"https://account.battle.net/api/game
 
 Launcher::WebImportState& Launcher::webImport(GameSource source) { return source == GameSource::ea ? ea_import_ : battlenet_import_; }
 const Launcher::WebImportState& Launcher::webImport(GameSource source) const { return source == GameSource::ea ? ea_import_ : battlenet_import_; }
+
+#ifdef _WIN32
+void Launcher::openBnetAccount(bool sign_out) {
+    auto& state = battlenet_import_;
+    if (state.busy || (browser_ && browser_->isOpen())) return;
+    if (!browser_) browser_ = std::make_unique<BrowserWindow>();
+    const auto result = std::make_shared<std::optional<std::string>>();
+    BrowserWindow::Options options;
+    options.sign_out = sign_out;
+    options.openbnet = [result](std::string library) { *result = std::move(library); };
+    const auto generation = ++state.generation;
+    options.closed = [this, generation, result, sign_out] {
+        noteUserInput(); cancelEnterHold(); cancelTabHold();
+        if (generation != battlenet_import_.generation) return;
+        battlenet_import_.busy = false;
+        if (*result) {
+            if (sign_out) {
+                if (**result == "cleared") {
+                    if (battlenet_import_.snapshot && battlenet_import_.snapshot->account.starts_with("openbnet:"))
+                        clearWebImport(GameSource::battlenet);
+                    else showNotification(NotificationKind::launch, L"OpenBNet", tr(L"Wylogowano"));
+                } else showNotification(NotificationKind::error, L"OpenBNet", tr(L"Nie udało się wylogować."));
+            } else importBnetAccount(std::move(**result));
+        }
+        if (settingsOpen()) buildSettingsRows();
+        InvalidateRect(hwnd_, nullptr, FALSE);
+    };
+    options.external = [this](const std::wstring& url) { execute_(hwnd_, {url, {}, {}, ActionKind::open_client}); };
+    cancelEnterHold(); cancelTabHold();
+    state.busy = true;
+    if (!browser_->open(hwnd_, openbnet_account::sign_in, userConfigDirectory() / L"openbnet-webview", std::move(options))) {
+        state.busy = false;
+        showNotification(NotificationKind::error, L"OpenBNet", tr(L"Nie można otworzyć przeglądarki."));
+    }
+    buildSettingsRows();
+}
+
+void Launcher::importBnetAccount(std::string library) {
+    auto& state = battlenet_import_;
+    state.busy = true;
+    const auto generation = ++state.generation;
+    work_.start([generation, alive = alive_, window = hwnd_, library = std::move(library)] {
+        auto message = std::make_unique<StoreImportMessage>();
+        message->source = GameSource::battlenet;
+        message->generation = generation;
+        message->snapshot.account = "openbnet:";
+        const auto doc = json::parse(library);
+        const auto* kind = doc ? doc->get("kind") : nullptr;
+        auto games = kind && kind->stringOr() == "openbnet-library" ? battlenet::parseGamesAndSubs(library) : std::nullopt;
+        if (!games) message->invalid = true;
+        else {
+            auto& snapshot = message->snapshot;
+            if (const auto* name = doc->get("battleTag"); name && name->type == json::Value::Type::string &&
+                name->text.size() <= 100 && name->text.find('"') == name->text.npos &&
+                std::none_of(name->text.begin(), name->text.end(), [](unsigned char ch) { return ch < 32; }))
+                snapshot.account += name->text;
+            snapshot.synced_at = unix_time::now();
+            snapshot.games = std::move(*games);
+            for (auto& game : snapshot.games) game.account_id = snapshot.account;
+            message->save_failed = !web_import::save(userConfigDirectory(), message->source, snapshot);
+        }
+        if (alive->load() && PostMessageW(window, store_import_message, 0, reinterpret_cast<LPARAM>(message.get()))) message.release();
+    });
+}
+#endif
 
 void Launcher::startWebImport(GameSource source) {
     auto& state = webImport(source);
@@ -109,7 +179,8 @@ void Launcher::onStoreImport(std::unique_ptr<StoreImportMessage> message) {
         if (!message->save_failed) state.snapshot.reset();
         else showNotification(NotificationKind::error, name, tr(L"Nie udało się usunąć zapisanej biblioteki."));
     } else if (message->invalid) {
-        showNotification(NotificationKind::error, name, tr(L"To nie jest lista gier Battle.net. Skopiuj całą stronę po zalogowaniu."), 0, {NoticeTarget::Action::temporary});
+        showNotification(NotificationKind::error, name, message->snapshot.account.starts_with("openbnet:") ?
+            tr(L"Nie udało się pobrać gier z konta. Spróbuj ponownie.") : tr(L"To nie jest lista gier Battle.net. Skopiuj całą stronę po zalogowaniu."), 0, {NoticeTarget::Action::temporary});
     } else if (message->failure != ea::Failure::none) {
         showNotification(NotificationKind::error, name, ea::failureText(message->failure));
     } else if (message->save_failed) {

@@ -5,6 +5,9 @@
 // game. A choice, and a mod's method, opens a list (custom_game_ui::Dropdown).
 #include "launcher.hpp"
 #include "../library/game_log.hpp"
+#include "../library/openbnet.hpp"
+#include "../platform/file_io.hpp"
+#include "../platform/unicode_text.hpp"
 #include <shellapi.h>
 #include "../library/custom_games.hpp"
 #include "../library/emulation_platforms.hpp"
@@ -83,6 +86,26 @@ void Launcher::customEditorFlags(custom_game_ui::State& ui, const Game& game) {
         choices.emulators = gameEmulatorChoices(game);
         choices.emulator = gameEmulatorIndex(game, choices.emulators);
         ui.options.push_back({Kind::emulator, tr(L"Emulator")});
+    }
+    // A ROM shortcut can name the emulator as its executable. Only use the game content here.
+    if (game.installed || (game.openbnet_managed && game.installation.active())) {
+        const bool emulated = !game.rom.empty();
+        auto folder = game.install_directory;
+        auto file = emulated ? game.rom : game.executable;
+        if (emulated && file.is_absolute() && file_io::isFolder(file)) {
+            folder = file;
+            file.clear();
+        }
+        if (game.source == GameSource::battlenet && !file.is_absolute()) file = openbnet::installedProgram(game);
+        const bool switcher = game.source == GameSource::battlenet && !openbnet::runtimeForSwitcher(file).empty();
+        // A manually added PC game's working directory can be unrelated to its files.
+        if (file.is_absolute() && (!folder.is_absolute() || (ui.target == custom_game_ui::Target::custom && !emulated)))
+            folder = file.parent_path();
+        if (folder.is_absolute()) ui.options.push_back({Kind::folder, tr(L"Folder gry"), folder.wstring()});
+        // User-added and DRM-free games already have an editable file field.
+        if (file.is_absolute() && (!ui.shows(custom_game_ui::file_field) || file != ui.fields[custom_game_ui::file_field]))
+            ui.options.push_back({emulated ? Kind::rom_file : Kind::game_file,
+                                  emulated ? tr(L"Plik ROM lub obraz płyty") : switcher ? tr(L"Plik startowy") : tr(L"Plik wykonywalny"), file.wstring()});
     }
     choices.accounts = steamAccountChoices(game);
     if (!choices.accounts.empty()) {
@@ -190,6 +213,13 @@ void Launcher::launchChoicesShow(custom_game_ui::State& ui) const {
     } else if (game.source == GameSource::custom) line = tr(L"Uruchamia plik gry wskazany niżej.");
     else if (game.source == GameSource::drmfree) line = tr(L"Uruchamia plik gry wskazany niżej (DRM-free).");
     else if (game.source == GameSource::steam && game.kind == GameKind::nonsteam) line = tr(L"Uruchamia skrót Steam (bez opcji uruchamiania).");
+    else if (game.source == GameSource::battlenet && (game.openbnet_managed ||
+             unicode_text::equalIgnoreCase(fileName(game.play_action.target), L"launchme-openbnet.exe") ||
+             fileName(game.play_action.target) == L"openbattlenet")) line = tr(L"Uruchamia OpenBNet.");
+    else if (game.installed && game.executable.is_absolute() && game.play_action.target == game.executable.wstring())
+        line = tr(L"Uruchamia plik gry wskazany niżej.");
+    else if (game.installed && game.source == GameSource::xbox && game.xbox_own_install)
+        line = tr(L"Uruchamia Launchme.");
     else line = std::wstring(tr(L"Uruchamia klient ")) + sourceName(game.source) + tr(L" (bez opcji uruchamiania).");
     ui.managed = std::move(line);
 }
@@ -210,6 +240,7 @@ void Launcher::customEditorOptionStep(int step) {
     auto& ui = custom_editor_;
     if (ui.option < 0 || ui.option >= ui.optionCount()) return;
     auto& option = ui.options[static_cast<size_t>(ui.option)];
+    if (option.location()) return;
     auto& choices = launch_choices_;
     const auto walk = [&](int& index, int count) {
         if (count < 2) { navigationBoundary(); return false; }
@@ -244,7 +275,15 @@ void Launcher::customEditorOptionStep(int step) {
 void Launcher::customEditorOptionAccept() {
     auto& ui = custom_editor_;
     if (ui.option < 0 || ui.option >= ui.optionCount()) return;
-    if (ui.options[static_cast<size_t>(ui.option)].choice()) customEditorDropdown(Item::option, ui.option);
+    const auto& option = ui.options[static_cast<size_t>(ui.option)];
+    if (option.location()) {
+        std::filesystem::path folder(option.value);
+        if (option.kind != Kind::folder) folder = folder.parent_path();
+        // Never hand a file (including a directory replaced with an executable) to ShellExecute.
+        if (!folder.is_absolute() || !file_io::isFolder(folder) ||
+            execute_(hwnd_, GameAction{folder.wstring(), {}, {}, ActionKind::open_client}) <= 32)
+            showNotification(NotificationKind::error, tr(L"Nie można otworzyć folderu"), folder.wstring(), 0, {NoticeTarget::Action::temporary});
+    } else if (option.choice()) customEditorDropdown(Item::option, ui.option);
     else customEditorOptionStep(1);
 }
 

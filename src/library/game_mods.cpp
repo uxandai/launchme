@@ -376,7 +376,8 @@ fs::path mainExecutable(const fs::path& root, int depth) {
     if (root.empty() || !fs::is_directory(root, ec)) return {};
     static constexpr std::wstring_view tools[] = {L"unins", L"crash", L"setup", L"redist", L"vc_", L"vcredist", L"dxsetup", L"dotnet", L"ue4prereq",
                                                   L"ueprereq", L"easyanticheat", L"start_protected", L"beservice", L"battleye", L"cefprocess",
-                                                  L"helper", L"report", L"touchup", L"cleanup", L"uploader", L"activation", L"launcherpatcher"};
+                                                  L"helper", L"report", L"touchup", L"cleanup", L"uploader", L"activation", L"launcherpatcher",
+                                                  L"sc2editor", L"starcraft ii editor", L"heroeseditor"};
     fs::path shipping, largest;
     uintmax_t largest_size = 0;
     fs::recursive_directory_iterator it(root, fs::directory_options::skip_permission_denied, ec), end;

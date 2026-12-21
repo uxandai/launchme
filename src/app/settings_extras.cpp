@@ -22,6 +22,12 @@ bool Launcher::settingsExtraToggle(const Row& row) {
         settingsChanged(); audio_.context();
         return true;
     }
+    if (row.id == Id::hide_home_game_background || row.id == Id::hide_details_game_background) {
+        auto& flag = row.id == Id::hide_home_game_background ? settings_.hide_home_game_background : settings_.hide_details_game_background;
+        flag = !flag;
+        settingsChanged(); audio_.context();
+        return true;
+    }
     if (row.id == Id::wallpaper_snitch || row.id == Id::wallpaper_menus || row.id == Id::wallpaper_artwork || row.id == Id::wallpaper_tiles) {
         auto& flag = row.id == Id::wallpaper_snitch ? settings_.wallpaper_snitch : row.id == Id::wallpaper_menus ? settings_.wallpaper_menus :
                      row.id == Id::wallpaper_artwork ? settings_.wallpaper_artwork : settings_.wallpaper_tiles;

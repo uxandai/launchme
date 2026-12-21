@@ -14,6 +14,14 @@ namespace {
 constexpr uint32_t wallpaper_video_width = 1600;
 }
 
+bool Launcher::hideGameBackground() const {
+    if (desktop_mode_) return false;
+    if (screen_ == ScreenMode::library) return settings_.hide_home_game_background;
+    if (screen_ == ScreenMode::details || psfiveDetailsShown()) return settings_.hide_details_game_background;
+    return settings_.hide_home_game_background && (screen_ == ScreenMode::shelves || screen_ == ScreenMode::platform_games) &&
+           !cards_.empty() && isGame(cards_[std::min(selected_, cards_.size() - 1)].game);
+}
+
 std::wstring Launcher::wallpaperLabel() const {
     switch (settings_.wallpaper) {
     case AppSettings::WallpaperKind::picture: return tr(L"Zdjęcie");

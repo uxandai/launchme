@@ -202,6 +202,16 @@ int main() {
         if (pkt.instructions[3].kind != DsxInstructionKind::player_led || pkt.instructions[3].player_leds != 0x15) return 50;
         if (pkt.instructions[4].kind != DsxInstructionKind::mic_led || pkt.instructions[4].mic_led != 2) return 51; // Pulse -> 2.
 
+        // ArtOfRallyDSX sends both pedals, fractional machine strength and the light bar in one frame.
+        const auto rally = parseDsxPacket(
+            R"({"instructions":[{"type":1,"parameters":[0,2,18,1,9,0,4.7,30,1.5]},)"
+            R"({"type":1,"parameters":[0,1,13,0,6]},{"type":2,"parameters":[0,55,200,0]},)"
+            R"({"type":3,"parameters":[0,false,true,false,false,false]},{"type":4,"parameters":[0,2,0]}]})");
+        if (!rally.valid || rally.instructions.size() < 4 || rally.instructions[0].trigger_block[0] != 0x27 ||
+            rally.instructions[0].trigger_block[3] != 40 || rally.instructions[0].trigger_block[5] != 15 ||
+            rally.instructions[1].trigger_block[0] != 0x21 || rally.instructions[2].g != 200 ||
+            rally.instructions[3].player_leds != 2) return 101;
+
         // Other modes: Bow, Galloping, SemiAutomaticGun, Machine (float period), CustomTriggerValue, ResetToUserSettings.
         const auto more = parseDsxPacket(
             R"({"instructions":[)"

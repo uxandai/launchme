@@ -401,7 +401,14 @@ void Renderer::drawThemeStudio() {
     for (int i = 0; i < static_cast<int>(state.options.size()); ++i) {
         const auto& o = state.options[static_cast<size_t>(i)];
         const auto r = layout.option(state.options, i, scroll);
-        if (r.bottom < list.top - 20 || r.top > list.bottom + 20) continue;
+        if (r.bottom < list.top - 20 || r.top - layout.headingHeight(o) > list.bottom + 20) continue;
+        if (!o.section.empty()) {
+            const float y = r.top - layout.section_h * 0.5f - 1;
+            const float left = r.left + 5;
+            textLine(o.section, left, y, r.right - left, settings_body_font_.Get(), gray(1, 0.68f));
+            const float rule = left + textAdvance(o.section, settings_body_font_.Get()) + 16;
+            if (rule < r.right) line(rule, y, r.right - 4, y, gray(1, 0.15f), 1.0f);
+        }
         const bool focused = state.row == i;
         const auto name_ink = gray(1, focused ? 0.97f : 0.85f);
         const auto row_panel = [&](bool hovered) {
@@ -420,9 +427,15 @@ void Renderer::drawThemeStudio() {
             break;
         case Kind::toggle: {
             row_panel(state.hover.index == i && state.hover.kind == theme_ui::Hit::toggle);
-            textLine(o.title, r.left + 22, middle(r), r.right - r.left - 270, settings_body_font_.Get(), name_ink);
             const float y = middle(r), right = r.right - 22;
-            textLine(o.on ? tr(L"Włączone") : tr(L"Wyłączone"), right - 52 - 16 - 148, y, 148, settings_body_font_.Get(), palette::stateLabel(false), DWRITE_TEXT_ALIGNMENT_TRAILING);
+            const auto* label = o.on ? tr(L"Włączone") : tr(L"Wyłączone");
+            const float label_width = std::max(textAdvance(tr(L"Włączone"), settings_body_font_.Get()),
+                                               textAdvance(tr(L"Wyłączone"), settings_body_font_.Get())) + 4;
+            const float room = right - 52 - 16 - (r.left + 22);
+            const bool show_label = textAdvance(o.title, settings_body_font_.Get()) + label_width + 16 <= room;
+            textLine(o.title, r.left + 22, y, show_label ? room - label_width - 16 : room, settings_body_font_.Get(), name_ink);
+            if (show_label) textLine(label, right - 52 - 16 - label_width, y, label_width, settings_body_font_.Get(),
+                                     palette::stateLabel(false), DWRITE_TEXT_ALIGNMENT_TRAILING);
             const float on = std::clamp(o.on_shown, 0.0f, 1.0f);
             const auto off_bg = gray(0.23f), accent = uiAccent();
             fill({right - 52, y - 14, right, y + 14}, D2D1::ColorF(std::lerp(off_bg.r, accent.r, on), std::lerp(off_bg.g, accent.g, on), std::lerp(off_bg.b, accent.b, on), 1.0f), 14);

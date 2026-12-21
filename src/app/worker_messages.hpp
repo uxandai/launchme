@@ -279,6 +279,8 @@ struct PcLibraryRequest {
     std::vector<std::filesystem::path> multimc;
     std::filesystem::path gacha_folder, gacha_hoyo, gacha_kuro;
     std::vector<std::filesystem::path> gacha_pins;
+    bool openbnet_enabled = false;
+    std::filesystem::path openbnet_folder;
 };
 struct PcLibraryMessage {
     uint32_t generation = 0;

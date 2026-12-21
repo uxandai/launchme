@@ -37,12 +37,13 @@ struct InstallSnapshot {
     InstallError error = InstallError::none;
     std::vector<InstallerChoice> choices;
     uint64_t done = 0, total = 0;
+    bool playable = false, waiting_for_game = false; // OpenBNet streams remaining assets into a separate cache.
     bool busy() const { return state == InstallState::loading || state == InstallState::downloading || state == InstallState::verifying || state == InstallState::installing; }
     Installation progress() const {
         return {state == InstallState::downloading ? InstallPhase::downloading :
             state == InstallState::verifying ? InstallPhase::verifying :
             state == InstallState::installing ? InstallPhase::staging : InstallPhase::none,
-            state == InstallState::downloading ? done : 0, state == InstallState::downloading ? total : 0, true};
+            state == InstallState::downloading ? done : 0, state == InstallState::downloading ? total : 0, true, false, false, playable};
     }
 };
 using InstallCancel = std::function<bool()>;

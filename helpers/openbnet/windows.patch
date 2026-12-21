@@ -1,0 +1,807 @@
+diff --git a/crates/openbnet-core/src/lib.rs b/crates/openbnet-core/src/lib.rs
+index 12a5ed2..6c9cfe1 100644
+--- a/crates/openbnet-core/src/lib.rs
++++ b/crates/openbnet-core/src/lib.rs
+@@ -15,5 +15,7 @@ pub mod install;
+ pub mod product_config;
+ pub mod ribbit;
+ pub mod transport;
++#[cfg(windows)]
++pub mod windows_io;
+ 
+ pub use error::{Error, Result};
+diff --git a/crates/openbnet-core/src/product_config.rs b/crates/openbnet-core/src/product_config.rs
+index 28e4482..77d11ab 100644
+--- a/crates/openbnet-core/src/product_config.rs
++++ b/crates/openbnet-core/src/product_config.rs
+@@ -224,12 +224,12 @@ impl ProductConfig {
+     pub fn program_in(&self, root: &Path, binary: &Binary) -> PathBuf {
+         let path = self.path_in_install(binary);
+         let exact = root.join(&path);
+-        if exact.exists() {
++        if !cfg!(windows) && exact.exists() {
+             return exact;
+         }
+         let found = path.iter().try_fold(root.to_owned(), |folder, name| {
+             let exact = folder.join(name);
+-            if exact.exists() {
++            if !cfg!(windows) && exact.exists() {
+                 return Some(exact);
+             }
+             let mut entries = std::fs::read_dir(folder).ok()?.flatten();
+diff --git a/crates/openbnet-install/Cargo.toml b/crates/openbnet-install/Cargo.toml
+index 3a622c2..cc48836 100644
+--- a/crates/openbnet-install/Cargo.toml
++++ b/crates/openbnet-install/Cargo.toml
+@@ -12,12 +12,14 @@ openbnet-core.workspace = true
+ openbnet-tact.workspace = true
+ 
+ flate2 = "1.1"
+-rustix = { version = "1", features = ["fs"] }
+ sha1 = "0.11"
+ serde.workspace = true
+ serde_json.workspace = true
+ thiserror.workspace = true
+ 
++[target.'cfg(unix)'.dependencies]
++rustix = { version = "1", features = ["fs"] }
++
+ [dev-dependencies]
+ openbnet-tact = { workspace = true, features = ["fixtures"] }
+ tempfile.workspace = true
+diff --git a/crates/openbnet-install/src/classic.rs b/crates/openbnet-install/src/classic.rs
+index 9f12f30..ad0d8b1 100644
+--- a/crates/openbnet-install/src/classic.rs
++++ b/crates/openbnet-install/src/classic.rs
+@@ -18,7 +18,10 @@ mod key;
+ mod mpq;
+ 
+ use std::fs::{self, File, OpenOptions};
++#[cfg(unix)]
+ use std::os::unix::fs::FileExt;
++#[cfg(windows)]
++use openbnet_core::windows_io::Positioned;
+ use std::path::{Component, Path, PathBuf};
+ use std::sync::atomic::Ordering;
+ use std::thread;
+diff --git a/crates/openbnet-install/src/classic/mpq.rs b/crates/openbnet-install/src/classic/mpq.rs
+index 2afdb8a..f37cd0d 100644
+--- a/crates/openbnet-install/src/classic/mpq.rs
++++ b/crates/openbnet-install/src/classic/mpq.rs
+@@ -6,7 +6,10 @@
+ 
+ use std::fs::{File, OpenOptions};
+ use std::io::{self, Read, Write};
++#[cfg(unix)]
+ use std::os::unix::fs::FileExt;
++#[cfg(windows)]
++use openbnet_core::windows_io::Positioned;
+ use std::path::Path;
+ 
+ const MAGIC: &[u8; 4] = b"MPQ\x1a";
+diff --git a/crates/openbnet-install/src/disk.rs b/crates/openbnet-install/src/disk.rs
+index ad576f5..552efbd 100644
+--- a/crates/openbnet-install/src/disk.rs
++++ b/crates/openbnet-install/src/disk.rs
+@@ -32,8 +32,24 @@ pub fn is_temporary(path: &Path) -> bool {
+ /// Bytes free for this user where `path` is or will be.
+ pub fn free_space(path: &Path) -> Option<u64> {
+     let existing = path.ancestors().find(|folder| folder.exists())?;
+-    let stats = rustix::fs::statvfs(existing).ok()?;
+-    stats.f_bavail.checked_mul(stats.f_frsize)
++    #[cfg(unix)]
++    {
++        let stats = rustix::fs::statvfs(existing).ok()?;
++        stats.f_bavail.checked_mul(stats.f_frsize)
++    }
++    #[cfg(windows)]
++    {
++        use std::os::windows::ffi::OsStrExt;
++        #[link(name = "kernel32")]
++        unsafe extern "system" {
++            fn GetDiskFreeSpaceExW(path: *const u16, available: *mut u64, total: *mut u64, free: *mut u64) -> i32;
++        }
++        let folder = existing.as_os_str().encode_wide().chain([0]).collect::<Vec<_>>();
++        let mut available = 0;
++        // SAFETY: the path is terminated and both optional outputs are null.
++        let ok = unsafe { GetDiskFreeSpaceExW(folder.as_ptr(), &mut available, std::ptr::null_mut(), std::ptr::null_mut()) };
++        (ok != 0).then_some(available)
++    }
+ }
+ 
+ /// `relative` below `root`. Windows does not tell upper and lower case
+@@ -43,7 +59,7 @@ pub fn place(root: &Path, relative: &Path) -> PathBuf {
+     for part in relative.components() {
+         let exact = path.join(part);
+         let wanted = part.as_os_str().to_string_lossy();
+-        let same = (!exact.exists())
++        let same = (cfg!(windows) || !exact.exists())
+             .then(|| fs::read_dir(&path).ok())
+             .flatten()
+             .into_iter()
+diff --git a/crates/openbnet-install/src/job.rs b/crates/openbnet-install/src/job.rs
+index 1986edf..f0c7e16 100644
+--- a/crates/openbnet-install/src/job.rs
++++ b/crates/openbnet-install/src/job.rs
+@@ -4,7 +4,10 @@
+ use std::collections::{BTreeMap, HashSet, VecDeque};
+ use std::fs::{self, File};
+ use std::io::{self, Read};
++#[cfg(unix)]
+ use std::os::unix::fs::{FileExt, PermissionsExt};
++#[cfg(windows)]
++use openbnet_core::windows_io::Positioned;
+ use std::path::{Path, PathBuf};
+ use std::sync::atomic::{AtomicU64, AtomicUsize, Ordering};
+ use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
+@@ -28,6 +31,9 @@ use crate::plan::{self, Contents, Group, Place, PlainFile};
+ use crate::progress::{Counters, State};
+ use crate::{Error, Order, build_info, disk, pool};
+ 
++#[path = "stream.rs"]
++mod stream;
++
+ /// The most that one request asks for, and one thread holds in memory.
+ #[cfg(not(test))]
+ const REQUEST: u64 = 16 << 20;
+@@ -68,6 +74,13 @@ fn lock<T>(mutex: &Mutex<T>) -> MutexGuard<'_, T> {
+ 
+ pub fn run(order: &Order, transport: &dyn Transport, counters: &Counters) -> Result<(), Error> {
+     let root = &order.root;
++    let managed = root.join(".launchme-owner").is_file();
++    let mut guard = managed.then(|| stream::exclusive(root)).transpose()?;
++    if managed {
++        for marker in [".launchme-ready", ".launchme-waiting"] {
++            let _ = fs::remove_file(root.join(marker));
++        }
++    }
+     let ribbit = Ribbit::new(transport, order.region);
+     let version = if order.ahead {
+         match ribbit.background(&order.product)? {
+@@ -119,7 +132,7 @@ pub fn run(order: &Order, transport: &dyn Transport, counters: &Counters) -> Res
+     drop(encoding);
+     check(counters)?;
+ 
+-    let store = (!config.containerless).then(|| open_store(&objects_dir, counters)).transpose()?;
++    let mut store = (!config.containerless).then(|| open_store(&objects_dir, counters)).transpose()?;
+     let missing = Missing::find(root, &contents, store.as_ref(), counters)?;
+     let wanted = missing.objects.iter().map(|(key, _)| *key);
+     let wanted: HashSet<Key> = wanted.chain(missing.files.iter().map(|f| f.encoding)).collect();
+@@ -156,8 +169,13 @@ pub fn run(order: &Order, transport: &dyn Transport, counters: &Counters) -> Res
+         let objects = missing.objects.iter().filter(move |object| object.1 == group);
+         objects.map(|(key, _)| (*key, place(key))).collect()
+     };
++    let mut groups = [0, 1, 2].map(of_group);
++    let later = if managed && store.is_some() && config.game().is_some() &&
++        stream::supported(order, old.map(|b| b.build_key.as_str()), &version.build_config) {
++        stream::defer(root, write, &mut groups[2])
++    } else { Vec::new() };
+     loader.load(
+-        [0, 1, 2].map(of_group),
++        groups,
+         missing.files.iter().map(|file| (place(&file.encoding), file.clone())).collect(),
+     )?;
+     if order.ahead {
+@@ -166,7 +184,7 @@ pub fn run(order: &Order, transport: &dyn Transport, counters: &Counters) -> Res
+         return Ok(());
+     }
+ 
+-    counters.set(State::Finishing);
++    if later.is_empty() { counters.set(State::Finishing); }
+     // Until here the version before is untouched and can be played.
+     for file in &missing.changed {
+         let path = disk::place(root, &file.path);
+@@ -192,6 +210,30 @@ pub fn run(order: &Order, transport: &dyn Transport, counters: &Counters) -> Res
+     };
+     let old_build = old.map(|old| old.build_key.clone());
+     build_info::write(root, &row).map_err(|error| Error::write(root, error))?;
++    // Properties can show the exact product binary offline, including during early play.
++    // This optional hint is never used for launching the game.
++    if managed {
++        let hint = root.join(".launchme-executable");
++        let _ = fs::remove_file(&hint);
++        if let Some(binary) = config.game() {
++            let program = config.program_in(root, binary);
++            if let Ok(relative) = program.strip_prefix(root) {
++                if let Some(text) = relative.to_str() {
++                    let _ = put(&hint, text.as_bytes());
++                }
++            }
++        }
++    }
++    if !later.is_empty() {
++        let Loader { archives, note, .. } = loader;
++        drop(store.take());
++        let buffered = Loader {
++            root, cdn: &cdn, archives, store: None, unsaved: AtomicU64::new(0), note, counters,
++        };
++        store = Some(stream::rest(order, &config, &objects_dir, buffered, later, &mut guard)?);
++    } else if managed {
++        stream::cleanup(root);
++    }
+ 
+     // The game is complete from here on: what follows only tidies up.
+     crate::record::write(root, &order.product);
+@@ -729,6 +771,10 @@ fn blte_chunk(chunk: &(ChunkInfo, u64, u64), bytes: &[u8]) -> Result<(), Error>
+ 
+ /// Programs can be started by Wine without it, but the official client sets
+ /// it for some too.
++#[cfg(windows)]
++fn make_executable(_name: &Path, _path: &Path) {}
++
++#[cfg(unix)]
+ fn make_executable(name: &Path, path: &Path) {
+     if name.extension().is_some_and(|extension| extension.eq_ignore_ascii_case("exe")) {
+         let _ = fs::set_permissions(path, fs::Permissions::from_mode(0o755));
+diff --git a/crates/openbnet-install/src/job_tests.rs b/crates/openbnet-install/src/job_tests.rs
+index 51a8571..033f014 100644
+--- a/crates/openbnet-install/src/job_tests.rs
++++ b/crates/openbnet-install/src/job_tests.rs
+@@ -22,6 +22,8 @@ struct Server {
+     /// How many of those there were, and their bytes.
+     parts: AtomicUsize,
+     sent: AtomicU64,
++    stream: bool,
++    barrier: Option<Arc<AtomicUsize>>,
+ }
+ 
+ impl Transport for Server {
+@@ -34,6 +36,14 @@ impl Transport for Server {
+ 
+     fn get_range(&self, url: &str, from: u64, size: u64) -> openbnet_core::Result<Vec<u8>> {
+         let all = self.get(url, u64::MAX)?;
++        if self.stream && size == encoded(&noise(800, 5)).len() as u64 {
++            if let Some(b) = &self.barrier {
++                let end = Instant::now() + Duration::from_secs(8);
++                while b.load(Ordering::Acquire) == 0 && Instant::now() < end {
++                    thread::sleep(Duration::from_millis(1));
++                }
++            }
++        }
+         self.sent.fetch_add(size, Ordering::Relaxed);
+         let before = self.parts.fetch_add(1, Ordering::Relaxed);
+         if let Some(counters) = self.stops.as_ref().filter(|_| before >= self.lets) {
+@@ -95,7 +105,8 @@ impl Server {
+             let bytes = encoded(content);
+             let key = blte::encoding_key(&bytes).unwrap();
+             entries.push((key, bytes.len() as u32, archive.len() as u32));
+-            downloads.push((key, bytes.len() as u64, 0));
++            let priority = if self.stream && content == &noise(800, 5) { 2 } else { 0 };
++            downloads.push((key, bytes.len() as u64, priority));
+             known.push((Key::md5(content), content.len() as u64, vec![key]));
+             archive.extend(bytes);
+         }
+@@ -147,7 +158,7 @@ impl Server {
+             "opaque_complex_data":{{"tags_config_uri":{{"install_packages":[
+                 {{"default_checked":false,"tags":["HighRes"]}}]}}}},
+             "supported_locales":["enUS"],"shared_container_default_subfolder":"{}"}}}},
+-            "platform":{{"win":{{"config":{{"tags":["Windows"],"uninstall":[
++            "platform":{{"win":{{"config":{{"tags":["Windows"],"binaries":{{"game":{{"relative_path":"Demo.exe"}}}},"uninstall":[
+                 {{"delete_folder":{{"root":"%titlepath%","relative_paths":["Data"]}}}},
+                 {{"delete_file":{{"root":"%game%","relative_paths":["Demo.exe"]}}}}]}}}}}}}}"#,
+             build.subfolder
+@@ -257,7 +268,9 @@ fn a_game_with_a_storage_is_installed_and_updated() {
+     assert_eq!(read(root, "Demo.exe"), noise(710, 7));
+     assert_eq!(read(root, "Support/mine.txt"), b"mine");
+     assert!(!root.join("Support/Old.dll").exists());
+-    assert!(!root.join("support").exists(), "a second folder that differs in case only");
++    let support = fs::read_dir(root).unwrap().flatten()
++        .filter(|item| item.file_name().eq_ignore_ascii_case("support")).count();
++    assert_eq!(support, 1, "a second folder that differs in case only");
+     let store = Store::open(&root.join("Data/data")).unwrap();
+     assert!(store.contains(&key_of(&noise(850, 8))));
+     assert!(!store.contains(&key_of(&noise(800, 5))), "the old version's data is gone");
+@@ -308,6 +321,7 @@ fn a_big_object_goes_on_where_it_was() {
+     // Something else has used a little of the room meanwhile.
+     let damaged = OpenOptions::new().write(true).open(data.join("data.000")).unwrap();
+     damaged.write_all_at(&[7; 100], 50_000).unwrap();
++    drop(damaged); // Close the competing writer before resuming the job.
+     server.stops = None;
+     let counters = Counters::new();
+     run(&order(root), &server, &counters).unwrap();
+@@ -443,6 +457,12 @@ fn a_game_is_changed_to_other_languages() {
+ }
+ 
+ /// `size` bytes on the disk, which can be fewer than a file seems to have.
++#[cfg(windows)]
++fn used(folder: &Path) -> u64 {
++    fs::read_dir(folder).unwrap().flatten().map(|file| file.metadata().unwrap().len()).sum()
++}
++
++#[cfg(unix)]
+ fn used(folder: &Path) -> u64 {
+     use std::os::unix::fs::MetadataExt;
+     let files = fs::read_dir(folder).unwrap().flatten();
+@@ -488,6 +508,14 @@ fn a_pack_is_added_and_removed() {
+ 
+     run(&change(false), &server, &Counters::new()).unwrap();
+     assert!(!has(&large) && has(&noise(9000, 4)) && !tags().contains("HighRes"));
++    #[cfg(windows)]
++    {
++        let logical_size = used(&data);
++        run(&change(true), &server, &Counters::new()).unwrap();
++        assert!(has(&large));
++        assert!(used(&data) < logical_size + (64 << 10));
++    }
++    #[cfg(unix)]
+     assert!(used(&data) < before + (64 << 10), "{} {before}", used(&data));
+ }
+ 
+@@ -578,3 +606,51 @@ fn the_real_big_objects_are_whole() {
+     println!("{} begun, whole: {sizes:?}", note.begun.len());
+     assert!(sizes.iter().any(|size| *size > 512 << 20));
+ }
++
++#[test]
++fn early_play_with_a_separate_cache() {
++    let dir = tempfile::tempdir().unwrap();
++    let root = dir.path();
++    fs::write(root.join(".launchme-owner"), "demo").unwrap();
++    fs::write(root.join(".launchme-incomplete"), "demo").unwrap();
++    let barrier = Arc::new(AtomicUsize::new(0));
++    let mut server = Server { stream: true, barrier: Some(barrier.clone()), ..Server::default() };
++    server.publish(&first());
++    let counters = Counters::new();
++    thread::scope(|scope| {
++        let job = scope.spawn(|| run(&order(root), &server, &counters));
++        let end = Instant::now() + Duration::from_secs(8);
++        while !root.join(".launchme-ready").is_file() && Instant::now() < end && !job.is_finished() {
++            thread::sleep(Duration::from_millis(1));
++        }
++        let game = stream::exclusive(root).unwrap();
++        barrier.store(1, Ordering::Release);
++        assert_eq!(installed(root).as_deref(), Some("1.0"));
++        assert_eq!(read(root, "Demo.exe"), noise(700, 1));
++        while !root.join(".launchme-waiting").is_file() && Instant::now() < end {
++            thread::sleep(Duration::from_millis(1));
++        }
++        assert!(root.join(".launchme-waiting").is_file());
++        assert!(!root.join(".product.db").exists());
++        assert!(!job.is_finished());
++        let store = Store::open(&root.join("Data/data")).unwrap();
++        assert!(store.contains(&key_of(&noise(9000, 4))));
++        assert!(!store.contains(&key_of(&noise(800, 5))));
++        drop(store);
++        counters.stop();
++        assert!(matches!(job.join().unwrap(), Err(Error::Stopped)));
++        assert!(root.join(".launchme-ready").is_file());
++        assert!(matches!(run(&order(root), &server, &Counters::new()), Err(Error::InUse(_))));
++        drop(game);
++    });
++    server.barrier = None;
++    let sent = server.sent.load(Ordering::Relaxed);
++    run(&order(root), &server, &Counters::new()).unwrap();
++    assert_eq!(server.sent.load(Ordering::Relaxed), sent);
++    let store = Store::open(&root.join("Data/data")).unwrap();
++    assert_eq!(store.read(&key_of(&noise(800, 5))).unwrap(), encoded(&noise(800, 5)));
++    assert!(root.join(".product.db").exists());
++    for name in [NOTE, ".launchme-ready", ".launchme-stream", ".launchme-waiting"] {
++        assert!(!root.join(name).exists(), "{name}");
++    }
++}
+diff --git a/crates/openbnet-install/src/record.rs b/crates/openbnet-install/src/record.rs
+index cdf8b3d..2825d2f 100644
+--- a/crates/openbnet-install/src/record.rs
++++ b/crates/openbnet-install/src/record.rs
+@@ -89,7 +89,11 @@ fn subfolder(root: &Path, product: &str) -> Option<String> {
+ fn encode(root: &Path, build: &InstalledBuild, subfolder: &str) -> Vec<u8> {
+     let mut settings = Vec::new();
+     // As games see it, under Wine.
+-    bytes(&mut settings, 1, format!("Z:{}", root.display()).as_bytes());
++    #[cfg(unix)]
++    let location = format!("Z:{}", root.display());
++    #[cfg(windows)]
++    let location = root.to_string_lossy().trim_start_matches(r"\\?\").to_string();
++    bytes(&mut settings, 1, location.as_bytes());
+     bytes(&mut settings, 2, build.branch.as_bytes());
+     if let Some(Languages { text, speech }) = build.languages() {
+         number(&mut settings, 5, 3);
+@@ -213,7 +217,11 @@ us|1|aabb|tpr/hs|Windows enUS speech?:Windows deDE text?|1.2.3|hsb
+         let all = fields(&record).unwrap();
+         assert_eq!(all[..2], [(1, &b"hs_beta"[..]), (2, &b"hsb"[..])]);
+         let holds = |text: &str| record.windows(text.len()).any(|part| part == text.as_bytes());
+-        assert!(holds("Z:/") && holds("1.2.3") && holds("aabb") && holds("enUS") && holds("deDE"));
++        #[cfg(unix)]
++        assert!(holds("Z:/"));
++        #[cfg(windows)]
++        assert!(holds(&root.to_string_lossy()) && !holds("Z:C:"));
++        assert!(holds("1.2.3") && holds("aabb") && holds("enUS") && holds("deDE"));
+         assert_eq!(install().build("hsb").unwrap().version, "1.2.3");
+         assert_eq!(openbnet_core::install::unfinished(root, "hsb"), None);
+ 
+diff --git a/crates/openbnet-install/src/remove.rs b/crates/openbnet-install/src/remove.rs
+index 2106653..5d9d68c 100644
+--- a/crates/openbnet-install/src/remove.rs
++++ b/crates/openbnet-install/src/remove.rs
+@@ -230,7 +230,10 @@ mod tests {
+             "data/data/data.000", "Maps/a", "Maps/Save/mine", "mods/core.mod/a", "Mods.txt",
+             "Demo.exe", "demo_x64.EXE", "Demo.txt", "Other/a", ".product.db", ".build.info",
+         ]);
++        #[cfg(unix)]
+         std::os::unix::fs::symlink(&outside, root.join("data/link")).unwrap();
++        #[cfg(windows)]
++        fs::hard_link(outside.join("mine"), root.join("data/link")).unwrap();
+         delete(&root, &config(None), true).unwrap();
+         let left = |path: &str| root.join(path).exists();
+         for path in ["data", "Maps/a", "mods", "Demo.exe", "demo_x64.EXE", ".product.db"] {
+diff --git a/crates/openbnet-tact/Cargo.toml b/crates/openbnet-tact/Cargo.toml
+index d68efdb..ca88239 100644
+--- a/crates/openbnet-tact/Cargo.toml
++++ b/crates/openbnet-tact/Cargo.toml
+@@ -17,8 +17,10 @@ openbnet-core.workspace = true
+ flate2 = "1.1"
+ hex.workspace = true
+ md-5.workspace = true
+-rustix = { version = "1", features = ["fs"] }
+ thiserror.workspace = true
+ 
++[target.'cfg(unix)'.dependencies]
++rustix = { version = "1", features = ["fs"] }
++
+ [dev-dependencies]
+ tempfile.workspace = true
+diff --git a/crates/openbnet-tact/src/store.rs b/crates/openbnet-tact/src/store.rs
+index 6481ab1..9a1fd1f 100644
+--- a/crates/openbnet-tact/src/store.rs
++++ b/crates/openbnet-tact/src/store.rs
+@@ -12,7 +12,10 @@
+ use std::collections::{BTreeMap, BTreeSet};
+ use std::fs::{self, File, OpenOptions, TryLockError};
+ use std::io;
++#[cfg(unix)]
+ use std::os::unix::fs::{FileExt, MetadataExt};
++#[cfg(windows)]
++use openbnet_core::windows_io::Positioned;
+ use std::path::{Path, PathBuf};
+ use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
+ use std::sync::{Arc, Mutex, MutexGuard, PoisonError, mpsc};
+@@ -34,6 +37,7 @@ const ENTRY: usize = 18;
+ const HEADER: usize = 30;
+ /// Every data file starts with one header without an object for each bucket.
+ /// The smallest piece worth giving back to the disk.
++#[cfg(unix)]
+ const HOLE: u64 = 1 << 20;
+ const PREFIX: u32 = (BUCKETS * HEADER) as u32;
+ /// Of a data file. Positions have 30 bits for the offset in one.
+@@ -452,7 +456,15 @@ impl Store {
+     pub fn open(dir: &Path) -> Result<Store> {
+         let failed = |source| storage(dir, source);
+         fs::create_dir_all(dir).map_err(failed)?;
++        #[cfg(unix)]
+         let lock = File::open(dir).map_err(failed)?;
++        #[cfg(windows)]
++        let lock = {
++            use std::os::windows::fs::OpenOptionsExt;
++            // Windows byte-range locks require a file. Delete the marker on final close.
++            OpenOptions::new().read(true).write(true).create(true).truncate(false)
++                .custom_flags(0x04000000).open(dir.join(".openbnet.lock")).map_err(failed)?
++        };
+         match lock.try_lock() {
+             Ok(()) => {}
+             Err(TryLockError::WouldBlock) => return Err(Error::StorageBusy(dir.to_owned())),
+@@ -735,6 +747,12 @@ impl Store {
+     /// of the data files, where new objects can go. Only larger pieces: many
+     /// small holes would make the files slow. Not every disk can do this, and
+     /// nothing depends on it.
++    #[cfg(windows)]
++    fn give_back(&self, _released: &[Extent]) {
++        // Space remains available for reuse inside the CASC archive.
++    }
++
++    #[cfg(unix)]
+     fn give_back(&self, released: &[Extent]) {
+         use rustix::fs::{FallocateFlags, fallocate};
+         let mut pieces: Vec<(u16, u64, u64)> = Vec::new();
+@@ -761,7 +779,11 @@ impl Store {
+     fn write_work(&self, work: &Work) -> Result<()> {
+         for archive in work.unsynced.difference(&work.doomed) {
+             let path = archive_path(&self.dir, *archive);
+-            let synced = File::open(&path).and_then(|file| file.sync_data());
++            #[cfg(unix)]
++            let file = File::open(&path);
++            #[cfg(windows)]
++            let file = OpenOptions::new().write(true).open(&path);
++            let synced = file.and_then(|file| file.sync_data());
+             synced.map_err(|source| storage(&path, source))?;
+         }
+         if work.indexes.is_empty() {
+@@ -800,6 +822,11 @@ impl Store {
+         self.sync_dir()
+     }
+ 
++    // FlushFileBuffers applies to the index files themselves on Windows.
++    #[cfg(windows)]
++    fn sync_dir(&self) -> Result<()> { Ok(()) }
++
++    #[cfg(unix)]
+     fn sync_dir(&self) -> Result<()> {
+         let synced = File::open(&self.dir).and_then(|dir| dir.sync_all());
+         synced.map_err(|source| storage(&self.dir, source))
+@@ -869,6 +896,19 @@ struct Work {
+ /// Whether a running program has a file of this storage open, such as the
+ /// game. Sees the programs of the same user only, and cannot see one that
+ /// starts right after.
++#[cfg(windows)]
++pub fn is_in_use(dir: &Path) -> bool {
++    use std::os::windows::fs::OpenOptionsExt;
++    let Ok(mut entries) = fs::read_dir(dir) else { return dir.exists() };
++    entries.any(|item| {
++        let Ok(item) = item else { return true };
++        let path = item.path();
++        path.is_file() && item.file_name() != ".openbnet.lock" &&
++            OpenOptions::new().read(true).share_mode(0).open(path).is_err()
++    })
++}
++
++#[cfg(unix)]
+ pub fn is_in_use(dir: &Path) -> bool {
+     let files = fs::read_dir(dir).into_iter().flatten().flatten();
+     let ours: BTreeSet<(u64, u64)> = files
+diff --git a/crates/openbnet-tact/src/store_tests.rs b/crates/openbnet-tact/src/store_tests.rs
+index 2a37eb6..d8856bb 100644
+--- a/crates/openbnet-tact/src/store_tests.rs
++++ b/crates/openbnet-tact/src/store_tests.rs
+@@ -62,6 +62,11 @@ fn objects_survive_a_flush_and_a_reopening() {
+     }
+     assert!(store.verify(&mut |_, _| true).is_empty());
+     let names = files(dir.path());
++    #[cfg(windows)]
++    let names = {
++        assert!(names.iter().any(|name| name == ".openbnet.lock"));
++        names.into_iter().filter(|name| name != ".openbnet.lock").collect::<Vec<_>>()
++    };
+     assert_eq!(names.len(), 17);
+     assert_eq!((names[0].as_str(), names[16].as_str()), ("0000000001.idx", "data.000"));
+     assert!(matches!(store.read(&Key([9; 16])), Err(Error::NotStored(_))));
+diff --git a/crates/openbnet-core/src/windows_io.rs b/crates/openbnet-core/src/windows_io.rs
+new file mode 100644
+--- /dev/null
++++ b/crates/openbnet-core/src/windows_io.rs
+@@ -0,0 +1,32 @@
++// SPDX-License-Identifier: GPL-3.0-or-later
++//! Positioned I/O for the native Windows build.
++use std::fs::File;
++use std::io::{self, ErrorKind};
++use std::os::windows::fs::FileExt;
++
++pub trait Positioned {
++    fn read_exact_at(&self, buf: &mut [u8], offset: u64) -> io::Result<()>;
++    fn write_all_at(&self, buf: &[u8], offset: u64) -> io::Result<()>;
++}
++
++impl Positioned for File {
++    fn read_exact_at(&self, mut buf: &mut [u8], mut offset: u64) -> io::Result<()> {
++        while !buf.is_empty() {
++            let n = self.seek_read(buf, offset)?;
++            if n == 0 { return Err(ErrorKind::UnexpectedEof.into()); }
++            buf = &mut buf[n..];
++            offset = offset.checked_add(n as u64).ok_or(ErrorKind::InvalidInput)?;
++        }
++        Ok(())
++    }
++
++    fn write_all_at(&self, mut buf: &[u8], mut offset: u64) -> io::Result<()> {
++        while !buf.is_empty() {
++            let n = self.seek_write(buf, offset)?;
++            if n == 0 { return Err(ErrorKind::WriteZero.into()); }
++            buf = &buf[n..];
++            offset = offset.checked_add(n as u64).ok_or(ErrorKind::InvalidInput)?;
++        }
++        Ok(())
++    }
++}
+diff --git a/crates/openbnet-install/src/stream.rs b/crates/openbnet-install/src/stream.rs
+new file mode 100644
+--- /dev/null
++++ b/crates/openbnet-install/src/stream.rs
+@@ -0,0 +1,210 @@
++// SPDX-License-Identifier: GPL-3.0-or-later
++// Early play for fresh, managed installations only. Keep the game's archives immutable
++// while it runs, even if it writes streamed assets of its own.
++use super::*;
++
++pub(super) fn exclusive(root: &Path) -> Result<File, Error> {
++    let path = root.join(".launchme-play.lock");
++    let file = fs::OpenOptions::new()
++        .read(true)
++        .write(true)
++        .create(true)
++        .truncate(false)
++        .open(&path)
++        .map_err(|e| Error::write(&path, e))?;
++    file.try_lock()
++        .map_err(|_| Error::InUse("The game".into()))?;
++    Ok(file)
++}
++
++pub(super) fn supported(order: &Order, old: Option<&str>, build: &str) -> bool {
++    !order.ahead
++        && old.is_none_or(|v| v == build)
++        && (matches!(
++            order.product.as_str(),
++            "wow" | "wowf" | "wow_classic" | "wow_classic_era" | "d3" | "fenris"
++        ) || cfg!(test) && order.product == "demo")
++        && fs::read(order.root.join(".launchme-owner")).ok().as_deref()
++            == Some(order.product.as_bytes())
++        && order.root.join(".launchme-incomplete").is_file()
++}
++
++type Items = Vec<(Key, Option<Place>)>;
++
++// Keep split objects in phase one. Cap the extra disk footprint, crediting files
++// already buffered on a previous run. A tight drive simply becomes playable later.
++pub(super) fn defer(root: &Path, write: u64, group: &mut Items) -> Items {
++    let path = root.join(".launchme-stream");
++    let Some(free) = disk::free_space(root) else {
++        return Vec::new();
++    };
++    let mut budget = free.saturating_sub(write.saturating_add(RESERVE));
++    let cache = if path.exists() {
++        if !owned_cache(&path) {
++            return Vec::new();
++        }
++        Store::open(&path).ok()
++    } else {
++        None
++    };
++    let (later, now) = std::mem::take(group).into_iter().partition(|(key, p)| {
++        let Some(place) = p else { return false };
++        if place.size == 0 || place.size > REQUEST {
++            return false;
++        }
++        if cache.as_ref().is_some_and(|c| c.contains(key)) {
++            return true;
++        }
++        let needed = place.size + 128;
++        if needed > budget {
++            return false;
++        }
++        budget -= needed;
++        true
++    });
++    *group = now;
++    later
++}
++
++fn owned_cache(path: &Path) -> bool {
++    #[cfg(windows)]
++    {
++        use std::os::windows::fs::MetadataExt;
++        if !fs::symlink_metadata(path).is_ok_and(|m| m.is_dir() && m.file_attributes() & 0x400 == 0)
++        {
++            return false;
++        }
++    }
++    !path.is_symlink() && fs::read(path.join(".launchme-cache")).ok().as_deref() == Some(b"1")
++}
++
++pub(super) fn rest(
++    order: &Order,
++    config: &ProductConfig,
++    objects_dir: &Path,
++    loader: Loader<'_>,
++    later: Items,
++    guard: &mut Option<File>,
++) -> Result<Store, Error> {
++    let root = &order.root;
++    let counters = loader.counters;
++    let staging = root.join(".launchme-stream");
++    if !staging.exists() {
++        fs::create_dir(&staging).map_err(|e| Error::write(&staging, e))?;
++        put(&staging.join(".launchme-cache"), b"1")?;
++    }
++    if !owned_cache(&staging) {
++        return Err(Error::Incomplete);
++    }
++    let cache = open_store(&staging, counters)?;
++    let ready = root.join(".launchme-ready");
++    let waiting = root.join(".launchme-waiting");
++    let binary = config.game().ok_or(Error::Incomplete)?;
++    if !config.program_in(root, binary).is_file() {
++        return Err(Error::Incomplete);
++    }
++    let _ = fs::remove_file(&waiting);
++    put(&ready, order.product.as_bytes())?;
++    drop(guard.take());
++    let keys: Vec<_> = later.iter().map(|(key, _)| *key).collect();
++    let pending = later
++        .into_iter()
++        .filter(|(key, place)| {
++            if cache.contains(key) && cache.read(key).is_ok() {
++                let size = place.map_or(0, |p| p.size);
++                loader.count_download(size);
++                loader.count_write(size);
++                false
++            } else {
++                true
++            }
++        })
++        .collect();
++    let buffered = Loader {
++        store: Some(&cache),
++        ..loader
++    };
++    buffered.load([Vec::new(), Vec::new(), pending], Vec::new())?;
++    put(&waiting, b"1")?;
++    loop {
++        check(counters)?;
++        match exclusive(root) {
++            Ok(lock) if !store::is_in_use(objects_dir) => {
++                *guard = Some(lock);
++                break;
++            }
++            Ok(_) | Err(Error::InUse(_)) => thread::sleep(Duration::from_millis(250)),
++            Err(e) => return Err(e),
++        }
++    }
++    fs::remove_file(&ready).map_err(|e| Error::write(&ready, e))?;
++    let _ = fs::remove_file(waiting);
++    counters.set(State::Finishing);
++    let store = open_store(objects_dir, counters)?;
++    let mut dirty = 0;
++    for key in keys {
++        if store.contains(&key) {
++            continue;
++        }
++        let bytes = cache.read(&key)?;
++        store.write(&key, &bytes)?;
++        dirty += bytes.len() as u64;
++        if dirty >= FLUSH {
++            store.flush()?;
++            dirty = 0;
++        }
++    }
++    store.flush()?;
++    drop(cache);
++    cleanup(root);
++    Ok(store)
++}
++
++// Only the private cache's own archive and index files. Never recursively remove a
++// user directory or follow a reparse point.
++pub(super) fn cleanup(root: &Path) {
++    let path = root.join(".launchme-stream");
++    if !owned_cache(&path) {
++        return;
++    }
++    for entry in fs::read_dir(&path).into_iter().flatten().flatten() {
++        let name = entry.file_name();
++        let name = name.to_string_lossy();
++        if (name.starts_with("data.") || name.ends_with(".idx"))
++            && entry.file_type().is_ok_and(|t| t.is_file())
++        {
++            let _ = fs::remove_file(entry.path());
++        }
++    }
++    let _ = fs::remove_file(path.join(".launchme-cache"));
++    let _ = fs::remove_dir(path);
++}
++
++#[cfg(test)]
++mod tests {
++    use super::*;
++    #[test]
++    fn only_eligible_objects_and_owned_cache() {
++        let dir = tempfile::tempdir().unwrap();
++        let root = dir.path();
++        let object = |size: u64| {
++            (
++                Key::md5(&size.to_le_bytes()),
++                Some(Place {
++                    archive: None,
++                    offset: 0,
++                    size,
++                }),
++            )
++        };
++        let mut group = vec![object(400), object(REQUEST + 1), (Key::md5(b"loose"), None)];
++        assert!(defer(root, u64::MAX, &mut group).is_empty());
++        assert_eq!(defer(root, 0, &mut group), vec![object(400)]);
++        assert_eq!(group.len(), 2);
++        let path = root.join(".launchme-stream");
++        fs::create_dir(&path).unwrap();
++        fs::write(path.join("data.000"), b"mine").unwrap();
++        cleanup(root);
++        assert!(path.join("data.000").exists());
++    }
++}

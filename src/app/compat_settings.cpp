@@ -60,6 +60,8 @@ bool windowsProgram(const std::wstring& target) {
 bool Launcher::compatGame(const Game& game) const {
     if (!isGame(game) || game.kind == GameKind::nonsteam || game.source == GameSource::steam || game.source == GameSource::multimc) return false;
     const auto& target = game.play_action.target;
+    // OpenBNet is a native ELF client and provisions its own Proton environment.
+    if (game.source == GameSource::battlenet && std::filesystem::path(target).filename() == "openbattlenet") return false;
     if (localFileGame(game.source)) return fileNotChosen(game) || windowsProgram(target) || windowsProgram(game.executable.wstring());
     // A store's game: its Windows build, unless the action starts a native program.
     if (target.empty() || target.find(L"://") != std::wstring::npos) return true;

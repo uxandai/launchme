@@ -243,6 +243,13 @@ void Launcher::settingsAppearanceRows() {
             add({Id::wallpaper_artwork, Control::toggle, tr(L"W „Zmień grafikę”"),
                 tr(L"Przyciemniona za galerią zamiast czarnego tła."), {}, settings_.wallpaper_artwork});
         }
+        if (!desktop_mode_) {
+            section(tr(L"Tła gier"));
+            add({Id::hide_home_game_background, Control::toggle, tr(L"Ukrywaj tło gry na ekranie głównym i w bibliotece"),
+                tr(L"Przy wyborze gry pozostaw tapetę lub domyślne tło zamiast grafiki i zwiastuna w tle."), {}, settings_.hide_home_game_background});
+            add({Id::hide_details_game_background, Control::toggle, tr(L"Ukrywaj tło gry w szczegółach gry"),
+                tr(L"Po otwarciu szczegółów pozostaw tapetę lub domyślne tło zamiast grafiki i zwiastuna w tle."), {}, settings_.hide_details_game_background});
+        }
         section(tr(L"Szkło i siatka"));
         if (!desktop_mode_)
             add({Id::wallpaper_upscale, Control::toggle, tr(L"Wyostrzanie teł poniżej 4K"),

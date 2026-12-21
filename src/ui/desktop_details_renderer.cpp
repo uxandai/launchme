@@ -184,7 +184,8 @@ void Renderer::drawDesktopDetails() {
             const SheetHit hit{Kind::action, 0};
             const auto& install = game.installation;
             const bool installing = install.active() && !session;
-            const auto label = installing ? installationText(install) : context_->primary_action;
+            const auto label = installing && !install.playable && !(game.openbnet_managed && install.phase == InstallPhase::paused) ?
+                installationText(install) : context_->primary_action;
             const auto r = place(std::max(installing ? 220.0f : 180.0f, textAdvance(label, desktop_button_font_.Get()) + 64));
             if (installing) { // Its share fills the button, as in the pane.
                 const auto percent = install.percent();

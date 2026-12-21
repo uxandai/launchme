@@ -157,7 +157,8 @@ void Launcher::paint(bool overlay) {
     context.library_panel = library_controls_.open() ? library_controls_.panel : library_panel_shown_;
     context.library_list = libraryList();
     context.library_mode = libraryView();
-    context.home_background_pending = (screen_ == ScreenMode::shelves || screen_ == ScreenMode::platform_games) && selectedHeroPending();
+    context.hide_game_background = hideGameBackground();
+    context.home_background_pending = !context.hide_game_background && (screen_ == ScreenMode::shelves || screen_ == ScreenMode::platform_games) && selectedHeroPending();
     context.library_options = libraryPresentation();
     context.library_search_progress = library_search_progress_;
     libraryBandContext(context); // Siatka's collection tiles.

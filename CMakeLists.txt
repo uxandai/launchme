@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 3.24)
-project(launchme VERSION 0.9.18 LANGUAGES C CXX)
+project(launchme VERSION 0.9.19 LANGUAGES C CXX)
 
 if(NOT WIN32)
     # Linux (highly experimental, docs/linux-port.md): the shared core, its tests and the launcher on SDL3 + Skia.
@@ -113,6 +113,7 @@ target_precompile_headers(launchme_core PRIVATE <Windows.h> <string> <vector> <f
 launchme_executable(steam_library_sync_probe SOURCES tools/steam_library_sync_probe.cpp)
 
 launchme_executable(launchme WIN32 SOURCES src/main.cpp ${LAUNCHME_APP_SOURCES} LIBS ${LAUNCHME_APP_LIBS})
+include(cmake/OpenBNet.cmake)
 target_precompile_headers(launchme PRIVATE src/app/launcher.hpp)
 companion_embedding_assets(launchme)
 # Link-time code generation of the shipped launcher (its app and UI code is compiled for it alone):

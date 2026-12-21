@@ -7,6 +7,9 @@
 #include "launcher.hpp"
 #include "../store/epic_legendary.hpp"
 #include "../store/store_updates.hpp"
+#include "../library/openbnet.hpp"
+#include "../platform/helper_process.hpp"
+#include "../platform/text_encoding.hpp"
 
 #include <algorithm>
 #include <future>
@@ -31,6 +34,7 @@ bool Launcher::gameUpdateAvailable(const Game& game) const {
     if (!game.installed || game.install_directory.empty()) return false;
     switch (game.source) {
     case GameSource::xbox: return xboxUpdateAvailable(game);
+    case GameSource::battlenet: return settings_.openbnet_enabled && game.openbnet_managed && store_updates_.contains(store_updates::key("bnet", game.source_id));
     case GameSource::epic: return game.epic_managed && !epic_state_.account.empty() && store_updates_.contains(store_updates::key("epic", game.source_id));
     case GameSource::gog: return !gog_state_.account.empty() && store_updates_.contains(store_updates::key("gog", game.source_id));
     case GameSource::amazon:
@@ -44,6 +48,7 @@ void Launcher::openGameUpdate(const Game& game) {
     if (!gameUpdateAvailable(game)) return;
     switch (game.source) {
     case GameSource::xbox: openXboxUpdate(game); return;
+    case GameSource::battlenet: openBnetInstall(game); return;
     case GameSource::steam:
         // Steam has no address that starts an update: its Downloads page, where it waits.
         dismissMenu();
@@ -75,8 +80,8 @@ void Launcher::resetStoreUpdates(GameSource source) {
 
 void Launcher::storeUpdateInstalled(const Game& game) {
     if (game.source == GameSource::amazon) { std::erase(amazon_state_.updates, game.source_id); return; }
-    if (game.source != GameSource::epic && game.source != GameSource::gog) return;
-    const auto key = store_updates::key(game.source == GameSource::epic ? "epic" : "gog", game.source_id);
+    if (game.source != GameSource::epic && game.source != GameSource::gog && !game.openbnet_managed) return;
+    const auto key = store_updates::key(game.openbnet_managed ? "bnet" : game.source == GameSource::epic ? "epic" : "gog", game.source_id);
     store_updates_.erase(key);
     // A check may have read the previous version before the installer finished.
     if (store_update_job_) { store_update_job_->store(false); store_update_job_.reset(); }
@@ -92,6 +97,7 @@ void Launcher::checkStoreUpdates() {
     std::set<std::string> active;
     for (const auto* list : {&store_library_, &store_private_library_}) for (const auto& game : *list) {
         if (!game.installed) continue;
+        if (settings_.openbnet_enabled && game.openbnet_managed) active.insert(store_updates::key("bnet", game.source_id));
         if (gog && game.source == GameSource::gog) active.insert(store_updates::key("gog", game.source_id));
         if (epic && game.source == GameSource::epic && game.epic_managed) active.insert(store_updates::key("epic", game.source_id));
     }
@@ -102,14 +108,16 @@ void Launcher::checkStoreUpdates() {
     if (store_update_job_) return; // Completion also schedules games added during this check.
 
     std::vector<std::string> epic_games;
+    std::vector<std::string> bnet_games;
     std::vector<std::pair<uint64_t, std::string>> gog_games;
     for (const auto& [key, due] : store_update_due_) {
         if (due > now) {
             if (!store_updates_at_ || due < store_updates_at_) store_updates_at_ = due;
         } else if (key.starts_with("epic:")) epic_games.push_back(key.substr(5));
+        else if (key.starts_with("bnet:")) bnet_games.push_back(key.substr(5));
         else gog_games.emplace_back(due, key.substr(4));
     }
-    if (epic_games.empty() && gog_games.empty()) return;
+    if (epic_games.empty() && gog_games.empty() && bnet_games.empty()) return;
     // Oldest deadlines first: a failing first page must not starve the rest.
     std::sort(gog_games.begin(), gog_games.end());
     store_updates_at_ = 0;
@@ -118,7 +126,7 @@ void Launcher::checkStoreUpdates() {
         post([job, answers = std::move(answers)](Launcher& app) { app.storeUpdatesFinished(job, answers); });
     };
     const bool started = work_.start([gateway = store_gateway_, config = userConfigDirectory(), epic_games = std::move(epic_games),
-                                      gog_games = std::move(gog_games), deliver, job, alive = alive_] {
+                                      gog_games = std::move(gog_games), bnet_games = std::move(bnet_games), deliver, job, alive = alive_] {
         UpdateAnswers answers;
         if (!*job || !*alive) return;
         if (!epic_games.empty()) {
@@ -155,6 +163,23 @@ void Launcher::checkStoreUpdates() {
             if (const auto variants = gog::parseInstallers(body(*answer), id))
                 result = store_updates::gogUpdate(*installed, *variants);
         }
+#if defined(_WIN32) && !defined(LAUNCHME_UI_TEST)
+        for (const auto& id : bnet_games) {
+            if (!*job || !*alive) return;
+            auto& result = answers[store_updates::key("bnet", id)];
+            Game game;
+            game.source = GameSource::battlenet;
+            game.source_id = id;
+            const auto code = openbnet::product(game);
+            const auto exe = openbnet::locations().program;
+            const auto folder = openbnet::savedFolder(config / "installed/openbnet", code);
+            if (exe.empty() || folder.empty()) continue;
+            const auto answer = helper_process::run(exe, exe.parent_path(),
+                {L"--check", text_encoding::wide(code), L"--root", folder.wstring()}, {},
+                [&] { return !*job || !*alive || std::chrono::steady_clock::now() >= deadline; });
+            if (answer.ok || answer.exit_code == 10) result = !answer.ok;
+        }
+#endif
         deliver(std::move(answers));
     }, [deliver](std::exception_ptr) { deliver({}); });
     if (!started) { store_update_job_.reset(); store_updates_at_ = now + retry_ms; }

@@ -115,6 +115,7 @@ public:
     }
     GameAction action(const Game& game) const override {
         if (game.source != Source || !isGame(game) || !validId(Source, game.source_id)) return {};
+        if (game.openbnet_managed && game.installation.playable) return game.play_action;
         if (game.installation.active()) return game.install_action;
         return game.installed ? game.play_action : game.install_action;
     }

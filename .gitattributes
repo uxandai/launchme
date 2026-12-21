@@ -1,2 +1,4 @@
 # Shell scripts keep LF everywhere, also in a Windows checkout (.github/workflows/release.yml runs them in Git Bash).
 *.sh text eol=lf
+# Keep unified diff context intact when the pinned upstream tree is extracted on Windows.
+helpers/openbnet/windows.patch text eol=lf -whitespace

@@ -26,7 +26,8 @@ void Renderer::drawGogInstall() {
     const auto& state = ui.snapshot;
     const bool epic = gog_install_ui::helperInstall(ui.game.source), steam = ui.steam;
     const bool xbox = ui.game.source == GameSource::xbox;
-    const bool amazon = ui.game.source == GameSource::amazon || xbox; // Nile and the Xbox helper report bytes, Legendary percent.
+    const bool bnet = ui.game.source == GameSource::battlenet;
+    const bool amazon = ui.game.source == GameSource::amazon || xbox || bnet; // Nile and the Xbox helper report bytes, Legendary percent.
     const gog_install_ui::Layout layout{viewport_.width, viewport_.height, epic || steam};
     const auto panel = layout.panel();
     const auto rect = [](settings_ui::Rect r) { return D2D1::RectF(r.left, r.top, r.right, r.bottom); };
@@ -44,7 +45,7 @@ void Renderer::drawGogInstall() {
     glassFill(glass, D2D1::ColorF(0.045f, 0.05f, 0.06f, 0.94f));
     if (panel_borders_) { brush(D2D1::ColorF(1, 1, 1, 0.16f)); target_->DrawRoundedRectangle(D2D1::RoundedRect(rect(panel), 22, 22), solid_.Get(), 1.0f); }
     // Title with the status directly beneath; the capitals start at the 32 px padding line.
-    textGroup(ui.game.name, steam ? gog_install_ui::steamInstallStatus(ui) : gog_install_ui::updateReady(ui) ? gog_install_ui::updateStatus() : ui.game.source == GameSource::xbox ? xbox_account::installStatusText(state) : epic && !amazon ? epic::installStatusText(state) : gog::installStatusText(state),
+    textGroup(ui.game.name, bnet && !gog_install_ui::updateReady(ui) ? gog_install_ui::openBnetStatus(ui) : steam ? gog_install_ui::steamInstallStatus(ui) : gog_install_ui::updateReady(ui) ? gog_install_ui::updateStatus() : ui.game.source == GameSource::xbox ? xbox_account::installStatusText(state) : epic && !amazon ? epic::installStatusText(state) : gog::installStatusText(state),
               panel.left + 32, panel.top + 32, 770, category_font_.Get(), palette::text(),
               settings_body_font_.Get(), palette::muted(), 2, true);
     if (state.busy() || (steam && ui.steam_busy)) drawInstallDisc(panel.right - 48, panel.top + 48, 18, 1, true);
@@ -60,19 +61,21 @@ void Renderer::drawGogInstall() {
     }
     const std::array<std::wstring, 5> labels = steam ?
         std::array<std::wstring, 5>{tr(L"Biblioteka Steam"), tr(L"Okno instalacji Steam"), {}, gog_install_ui::action(ui), tr(L"Powrót")} :
-        std::array<std::wstring, 5>{xbox ? std::wstring(L"Xbox · Windows (Xodus)") : amazon ? std::wstring(L"Amazon Games · Windows") : epic ? std::wstring(L"Epic Games · Windows") : std::wstring(tr(L"Język / wersja")), tr(L"Folder gry"),
+        std::array<std::wstring, 5>{bnet ? std::wstring(L"Battle.net · Windows") : xbox ? std::wstring(L"Xbox · Windows (Xodus)") : amazon ? std::wstring(L"Amazon Games · Windows") : epic ? std::wstring(L"Epic Games · Windows") : std::wstring(tr(L"Język / wersja")), tr(L"Folder gry"),
                                     tr(L"Folder pobierania (tymczasowo)"), gog_install_ui::action(ui), tr(L"Powrót")};
     const std::array<std::wstring, 3> values = steam ?
         std::array<std::wstring, 3>{gog_install_ui::steamLibraryText(ui) + (ui.libraries.size() > 1 ? L"  ◀ ▶" : L""), tr(L"Wybór biblioteki i instalacja w samym Steamie"), {}} :
-        std::array<std::wstring, 3>{xbox ? L"launchme-xbox " + std::wstring(xbox_account::helper_version) : amazon ? L"Nile " + std::wstring(amazon::helper_version) : epic ? std::wstring(L"Legendary 0.21.1") : variant, ui.request.install_directory.wstring(), ui.request.download_root.wstring()};
+        std::array<std::wstring, 3>{bnet ? (ui.game.source_id == "WoWF" ?
+            std::wstring(tr(L"OpenBNet · Gra wymaga abonamentu WoW lub czasu gry.")) : std::wstring(L"OpenBNet")) : xbox ? L"launchme-xbox " + std::wstring(xbox_account::helper_version) : amazon ? L"Nile " + std::wstring(amazon::helper_version) : epic ? std::wstring(L"Legendary 0.21.1") : variant, ui.request.install_directory.wstring(), ui.request.download_root.wstring()};
     for (int i = 0; i < 5; ++i) {
         if ((epic || steam) && i == 2) continue;
         const auto r = layout.row(i);
-        const bool action_row = i >= 3;
+        const bool early_play = bnet && i == 0 && state.playable && !state.waiting_for_game;
+        const bool action_row = i >= 3 || early_play;
         const bool focused = i == ui.row;
         if (action_row) {
             const auto ink = drawButton(rect(r), focused ? 1.0f : 0.0f, 1, false);
-            textLine(labels[i], r.left + 20, (r.top + r.bottom) * 0.5f, r.right - r.left - 40, menu_font_.Get(), ink, DWRITE_TEXT_ALIGNMENT_CENTER);
+            textLine(early_play ? std::wstring(tr(L"Graj")) : labels[i], r.left + 20, (r.top + r.bottom) * 0.5f, r.right - r.left - 40, menu_font_.Get(), ink, DWRITE_TEXT_ALIGNMENT_CENTER);
         } else {
             brush(palette::gray(1, focused ? 0.12f : 0.035f)); target_->FillRoundedRectangle(D2D1::RoundedRect(rect(r), 16, 16), solid_.Get());
             textGroup(labels[i], values[i], r.left + 16, (r.top + r.bottom) * 0.5f, r.right - r.left - 32,

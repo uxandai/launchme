@@ -22,6 +22,7 @@ namespace {
     X(glassy_dim) X(glassy_tint) X(glassy_large_tiles) X(glassy_title) X(glassy_list_meta) X(glassy_visualizer) X(glassy_video) X(glassy_clock) X(psfive_size) X(psfive_clock) X(psfive_dim) X(psfive_details) \
     X(psfive_category_tabs) X(home_tab_icons) X(wallpaper) X(wallpaper_file) X(wallpaper_id) X(wallpaper_snitch) \
     X(wallpaper_menus) X(wallpaper_artwork) X(wallpaper_tiles) X(wallpaper_upscale) \
+    X(hide_home_game_background) X(hide_details_game_background) \
     X(boot_video_file) X(boot_video_id) X(boot_video_title) X(boot_video_random) X(boot_video_fill) \
     X(exit_animation) X(exit_color_rgb) X(overlay_style) X(retro_theme) X(retro_pixel_art) \
     X(crt) X(crt_mask) X(crt_warp_x) X(crt_warp_y) X(crt_mask_level) X(crt_scanlines) X(crt_glow) X(crt_phosphor)

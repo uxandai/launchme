@@ -27,6 +27,68 @@ int LauncherUiTest::themeStudio(HWND window) {
     app.scanning_ = false; app.startup_hold_ = false;
     app.settings_.home_layout = AppSettings::HomeLayout::shelves;
 
+    // A real game with available artwork, and two frames uploaded to the video wallpaper slot.
+    {
+        app.showCategory(0);
+        const auto game = std::find_if(app.cards_.begin(), app.cards_.end(), [](const auto& c) { return isGame(c.game); });
+        if (game == app.cards_.end()) return 15720;
+        app.focusCard(static_cast<size_t>(game - app.cards_.begin()));
+        app.snapCardsForTransition();
+        app.detail_ = 1; app.screen_transition_ = 1; app.arrived_ = 5;
+        app.renderer_.setHero(app.selected_, pngFixture(200, 64, 36), HeroTone::full, true);
+        app.paint(); app.paint();
+        if (!app.renderer_.heroShownForTest() || app.hideGameBackground()) return 15721;
+        app.settings_.hide_home_game_background = true;
+        app.paint();
+        if (!app.hideGameBackground() || app.renderer_.heroShownForTest() || app.renderer_.heroLeavingForTest() ||
+            app.renderer_.wallpaperVisible() || app.trailerFullscreenSupported()) return 15722;
+        const auto frame = [&](const wchar_t* name, uint32_t accent) {
+            const auto draw = [&] {
+                const uint32_t pixels[]{0xff122048, accent, 0xff241a39, 0xff12364b};
+                app.renderer_.setWallpaperFrame(reinterpret_cast<const uint8_t*>(pixels), 2, 2);
+                app.paint();
+            };
+            wchar_t folder[4096]{};
+            const auto length = GetEnvironmentVariableW(L"LAUNCHME_UI_CAPTURE_DIR", folder, 4096);
+            if (length && length < 4096) {
+                if (!app.renderer_.captureForTest(std::filesystem::path(folder) / name, draw)) return false;
+            } else draw();
+            return app.renderer_.wallpaperVisible() && !app.renderer_.heroShownForTest() && !app.renderer_.heroLeavingForTest();
+        };
+        if (!frame(L"wallpaper-home.png", 0xff3775bc)) return 15723;
+        app.openLibrary();
+        using View = library_view::View;
+        for (auto mode : {View::grid, View::list, View::list_plus, View::cinematic, View::overview,
+                          View::detailed, View::stage, View::coverflow, View::bookshelf}) {
+            app.library_controls_.options.view = mode;
+            app.snapCardsForTransition();
+            app.detail_ = 1; app.screen_transition_ = 1;
+            app.renderer_.setHero(app.selected_, pngFixture(200, 64, 36), HeroTone::full, true);
+            const auto name = L"wallpaper-library-" + std::to_wstring(static_cast<int>(mode)) + L".png";
+            if (!app.hideGameBackground() || !frame(name.c_str(), 0xff308ca0)) return 15740 + static_cast<int>(mode);
+        }
+        app.library_controls_.options.view = View::grid;
+        app.showCategory(0);
+        app.snapCardsForTransition();
+        app.detail_ = 1; app.screen_transition_ = 1;
+        app.screen_ = ScreenMode::details;
+        if (app.hideGameBackground()) return 15724;
+        app.settings_.hide_details_game_background = true;
+        app.settings_.hide_home_game_background = false;
+        app.renderer_.setHero(0, pngFixture(200, 64, 36), HeroTone::full, true);
+        if (!app.hideGameBackground() || !frame(L"wallpaper-details.png", 0xff93477b)) return 15725;
+        app.screen_ = ScreenMode::shelves;
+        if (app.hideGameBackground()) return 15726;
+        app.settings_.home_layout = AppSettings::HomeLayout::psfive;
+        app.psfive_details_ = 0;
+        if (!app.hideGameBackground()) return 15732;
+        app.psfive_details_ = -1;
+        if (app.hideGameBackground()) return 15733;
+        app.settings_.home_layout = AppSettings::HomeLayout::shelves;
+        app.settings_.hide_details_game_background = false;
+        app.renderer_.clearWallpaperVideo();
+    }
+
     // Interfejs: the short list ends in the studio's door; the classic list is a page behind a tile.
     app.openSettings(); app.settings_state_.selectCategory(0); app.buildSettingsRows();
     const auto has = [&](Id id) {
@@ -170,7 +232,25 @@ int LauncherUiTest::themeStudio(HWND window) {
     if (!capture(L"theme-studio-fonts.png")) return 8120;
     app.themeSetTab(static_cast<int>(theme_ui::Tab::wallpaper));
     if (find(Id::glass) < 0 || find(Id::background_grid_style) < 0 || find(Id::wallpaper_pick) < 0) return 8121;
+    if (find(Id::hide_home_game_background) < 0 || find(Id::hide_details_game_background) < 0) return 15727;
+    app.themeToggle(find(Id::hide_home_game_background));
+    if (!app.settings_.hide_home_game_background || app.settings_.hide_details_game_background) return 15728;
+    app.themeToggle(find(Id::hide_details_game_background));
+    if (!app.settings_.hide_home_game_background || !app.settings_.hide_details_game_background) return 15729;
     app.settings_.wallpaper = AppSettings::WallpaperKind::picture; app.themeBuildOptions(); // The bin appears beside Tapeta.
+    {
+        const auto view = app.renderer_.viewport();
+        const theme_ui::Layout tabs{view.width, view.height};
+        for (const auto id : {Id::hide_home_game_background, Id::wallpaper_tiles, Id::glass, Id::opacity}) {
+            const int i = find(id);
+            if (i < 0 || app.theme_.options[i].section.empty()) return 15734;
+            app.theme_.row = i; app.themeEnsureVisible();
+            const auto r = tabs.option(app.theme_.options, i, app.theme_.scroll);
+            if (tabs.hit(app.theme_, r.left + 10, r.top - tabs.section_h / 2).kind != theme_ui::Hit::none) return 15735;
+            if (id == Id::opacity && !capture(L"theme-wallpaper-effects.png")) return 15736;
+        }
+        app.theme_.scroll = app.theme_.shown_scroll = 0;
+    }
     if (!app.theme_.options[static_cast<size_t>(find(Id::wallpaper_pick))].trash || find(Id::wallpaper_clear) >= 0) return 8140;
     app.theme_.row = find(Id::wallpaper_pick); key(VK_LEFT); // Left reaches the bin.
     if (app.theme_.card != 1) return 8141;
@@ -203,6 +283,7 @@ int LauncherUiTest::themeStudio(HWND window) {
     app.themeSetTab(static_cast<int>(theme_ui::Tab::tiles)); // Tab change keeps the saved list.
     if (app.theme_.bar) return 8139;
     app.settings_.tile_shape = AppSettings::TileShape::rounded; app.settings_.font_family = L"Arial"; app.settingsChanged();
+    app.settings_.hide_home_game_background = app.settings_.hide_details_game_background = false;
     app.themeSetTab(static_cast<int>(theme_ui::Tab::looks)); app.theme_.item = theme_ui::State::first_saved + ready;
     key(VK_RETURN); // Load.
     if (!theme_preset::sameLook(app.settings_, saved_look) || app.settings_.font_family != fonts[2] || app.theme_.active != ready) return 8129;
@@ -391,5 +472,8 @@ int LauncherUiTest::themeStudio(HWND window) {
     app.settingsActivate();
     app.back(); // The search closes; Settings stay open.
     if (!app.settingsOpen() || app.settings_state_.at(Page::settings_search)) return 8156;
+    for (auto id : {Id::hide_home_game_background, Id::hide_details_game_background})
+        if (!revealClassicSetting(app, id) || !app.settings_state_.at(Page::backdrop)) return 15730;
+    if (!capture(L"wallpaper-settings.png")) return 15731;
     return 0;
 }

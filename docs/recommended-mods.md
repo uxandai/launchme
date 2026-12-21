@@ -30,8 +30,21 @@ The installer rescans the folder before writing. It requests confirmation for kn
 
 ## Emulator profiles
 
-The active emulator and the save manager's data folder determine which profile is available. Close the emulator before saving. For Dolphin and PrimeHack only locally defined Gecko, ActionReplay and OnFrame entries in `GameSettings/<disc>.ini` can be toggled. For Ryujinx only existing `mods[].enabled` flags in `games/<lowercase-title-id>/mods.json` can be toggled. These flags describe saved selections. The emulator's global settings and the game's version still determine what runs. ReShade is shared across games run by the same emulator executable.
+The active emulator and the save manager's data folder determine which profile is available. Opening Mods scans the profile on a worker. Open folder goes to the mod directory, or the emulator program directory when no profile is available. Close the emulator before saving. Selections reflect saved settings. Global settings, the game version and the emulator itself determine what runs. ReShade is shared across games run by the same executable.
 
-The reader accepts up to 1 MiB. A changed snapshot aborts the write and triggers a refresh. The first edit saves a sibling `.launchme-backup` and uses atomic replacement. To recover the initial state, close the emulator and restore that backup. Unknown schemas, other emulators and built-in codes have no write action.
+| Emulator | Discovery and updates |
+| --- | --- |
+| Eden, Lichii, Citron, yuzu and compatible Qt forks | Looks for mod subdirectories with RomFS or ExeFS in `load/<title-id>`, honoring an absolute `load_directory`. Edits the title's disabled list and its Qt array counters in `config/qt-config.ini`. Keeps DLC and other titles. |
+| Ryujinx and Ryubing | Matches `mods/contents/<lowercase-id>` to entries in `games/<lowercase-id>/mods.json`. New folders start enabled. The first toggle can create the profile. JSON formatting may change. |
+| Dolphin and PrimeHack | Merges Gecko, ActionReplay and OnFrame definitions in the program's `Sys/GameSettings` and the user's `GameSettings` for the three-character prefix and full disc ID. Writes selections only in the user's full-ID INI. Revision-specific files and the global cheats setting are outside this editor. |
+| Cemu | Matches `graphicPacks/**/rules.txt` by title ID using the RPX metadata, filename or an exact path in GameCache. Reads the pack default and GraphicPack entries in [settings.xml](https://github.com/cemu-project/Cemu/blob/main/src/config/CemuConfig.cpp). Changes enablement while preserving presets. Packs listing several IDs require confirmation. Legacy entries with a nested filename are skipped. |
 
-Run the CTest groups `game_mods`, `library_view_state` and `polish_english`. UI tests use fake games and injected network services.
+The editor warns about a second enabled FPS or widescreen variant based on names. It cannot detect arbitrary patch conflicts. The UI shows four entries at a time and the total enabled across pages. Launchme blocks edits while it tracks the game as running. An emulator started separately can still overwrite the profile on exit.
+
+Configuration files are limited to 8 MiB and Cemu rules to 1 MiB each. A changed configuration digest aborts the write and triggers a refresh. The first edit of an existing file saves a sibling `.launchme-backup` and uses atomic replacement. To recover the initial state, close the emulator and restore that backup. Keep backups private as they can contain settings for other games.
+
+## DSX integration
+
+[ArtOfRallyDSX](https://github.com/Theaninova/ArtOfRallyDSX) requires Unity Mod Manager installed for the copy of the game that actually launches. The installer itself can live elsewhere. After a successful local DSX bind on Windows, Launchme creates `C:\Temp\DualSenseX\DualSenseX_PortNumber.txt` if absent. Existing port files are left untouched. With DSX enabled, start Launchme before the game and check the manager log for a loaded DSX entry. The mod sends pedal effects, gear indicators and RPM colours from the car's physics update. A successful status request alone does not confirm in-game telemetry.
+
+Run the CTest groups `game_mods`, `emulator`, `dualsense`, `library_view_state` and `polish_english`. UI tests use fake games and injected network services.

@@ -131,7 +131,7 @@ void Renderer::drawBackground() {
     bool menu_wallpaper = false;
     // It waits while the focused game's own background is on its way (and an empty home for its library),
     // fading in and out instead of showing for the moment a background takes to load.
-    const bool home_wallpaper = home && wallpaper_places_.tiles && context_->library_mode != library_view::View::cinematic;
+    const bool home_wallpaper = home && !context_->hide_game_background && wallpaper_places_.tiles && context_->library_mode != library_view::View::cinematic;
     {
         const auto now = std::chrono::steady_clock::now();
         const float dt = home_wallpaper_at_ == std::chrono::steady_clock::time_point{} ? 1.0f :
@@ -204,7 +204,11 @@ void Renderer::drawBackground() {
         target_->DrawBitmap(video_bitmap_.Get(), D2D1::RectF(x, y, x + w, y + h), opacity, D2D1_BITMAP_INTERPOLATION_MODE_LINEAR);
     };
     float art = 0; // How much video shows: the dot grid lies over video only, pictures stay clean.
-    if (cards_ && !cards_->empty() && context_->library_mode == library_view::View::cinematic) {
+    if (context_->hide_game_background) {
+        // Discard the previous cross-fade so it cannot resurface when the next screen shows artwork.
+        hero_shown_ = {}; hero_leaving_ = {}; hero_mix_ = 1; hero_waiting_ = false;
+        drawWallpaperBackdrop(1.0f);
+    } else if (cards_ && !cards_->empty() && context_->library_mode == library_view::View::cinematic) {
         // Hold the last settled image during fast navigation; then cross-fade over 350 ms.
         auto* candidate = selected_ < heroes_.size() ? heroes_[selected_].bitmap.Get() : nullptr;
         const float fade = stepCinematicFade(candidate);

@@ -11,6 +11,7 @@
 #include "../src/library/game_mods_sources.hpp"
 #include "../src/platform/file_io.hpp"
 #include "../src/platform/hashing.hpp"
+#include "../src/platform/text_encoding.hpp"
 #include "../src/platform/zip_archive.hpp"
 
 #include <Windows.h>
@@ -426,5 +427,82 @@ int main() {
     const auto off = emulator_mods::read(query, env);
     if (off.options.size() != 1 || off.options.front().enabled || read(ini).find("CPUThread = True\r\n") == std::string::npos ||
         !emulator_mods::toggle(off, 0) || emulator_mods::toggle(off, 0)) return 110;
+    const auto sys = root / "Sys" / "GameSettings" / "GZL.ini";
+    const std::string shipped = "[OnFrame]\n$Fast boot\n0x80000000:byte:1\n[OnFrame_Enabled]\n$Fast boot\n";
+    write(sys, shipped);
+    const auto merged = emulator_mods::read(query, env);
+    if (merged.options.size() != 2 || !merged.options[0].enabled || !emulator_mods::toggle(merged, 0) ||
+        read(sys) != shipped || read(ini).find("[OnFrame_Disabled]\r\n$Fast boot") == std::string::npos ||
+        emulator_mods::read(query, env).options.at(0).enabled) return 112;
+
+    // A portable Qt fork, an unrelated title, DLC and stale keys left over from a larger list.
+    const auto portable = root / "Lichii" / "user";
+    const auto qt = portable / "config" / "qt-config.ini";
+    const auto load = portable / "load" / "01006000040C2000";
+    const auto decimal = std::to_string(0x01006000040C2000ULL);
+    const auto settings = "[DisabledAddOns]\nsize=2\n1\\title_id=42\n1\\disabled\\size=0\n2\\title_id=" + decimal +
+        "\n2\\disabled\\size=2\n2\\disabled\\1\\d=DLC\n2\\disabled\\2\\d=Wide\n2\\disabled\\3\\d=60 FPS\n[Other]\na=b\n";
+    write(qt, settings);
+    write(load / "60 FPS" / "exefs" / "patch.ips", "test");
+    write(load / "Wide" / "romfs" / "patch", "test");
+    write(load / "notes" / "README.txt", "test");
+    query = {L"lichii", root / "Lichii" / "lichii.exe", root / "Game [01006000040C2000].nsp"};
+    const auto light = emulator_mods::read(query, env, false);
+    if (light.serial != L"01006000040C2000" || !light.options.empty() || !light.file.empty()) return 113;
+    const auto eden = emulator_mods::read(query, env);
+    if (eden.folder != load || eden.options.size() != 2 || !eden.options[0].enabled || eden.options[1].enabled ||
+        !emulator_mods::toggle(eden, 0) || emulator_mods::toggle(eden, 1)) return 114;
+    const auto changed = emulator_mods::read(query, env);
+    if (changed.options.size() != 2 || changed.options[0].enabled || changed.options[1].enabled ||
+        !emulator_mods::toggle(changed, 1) || read(qt.parent_path() / "qt-config.ini.launchme-backup") != settings ||
+        read(qt).find("1\\title_id=42") == std::string::npos || read(qt).find("1\\d=DLC") == std::string::npos ||
+        read(qt).find("[Other]\na=b") == std::string::npos || read(qt).find("=Wide") != std::string::npos) return 115;
+    write(qt, "[DisabledAddOns]\nsize=1\n1\\title_id=42\n");
+    if (!emulator_mods::toggle(emulator_mods::read(query, env), 0) || read(qt).find("2\\title_id=" + decimal) == std::string::npos ||
+        emulator_mods::read(query, env).options.at(0).enabled) return 116;
+    write(qt, "[DisabledAddOns]\nsize=1\n");
+    if (emulator_mods::read(query, env).writable) return 117;
+    query.emulator = L"switch";
+    write(qt, "[Data%20Storage]\nload_directory=ignored\nload_directory\\default=true\n");
+    if (emulator_mods::read(query, env).options.size() != 2) return 124;
+    query.program = root / "unknown" / "fork.exe";
+    env.folders[L"eden"] = portable;
+    if (!emulator_mods::read(query, env).file.empty()) return 125;
+
+    // Ryujinx enables folders by default, even before its manager first saves mods.json.
+    const auto ryu = root / "ryu";
+    env.folders[L"ryujinx"] = ryu;
+    query.emulator = L"ryujinx";
+    const auto content = ryu / "mods" / "contents" / "01006000040c2000";
+    write(content / "60FPS" / "exefs" / "patch", "test");
+    write(content / "Translation" / "romfs" / "text", "test");
+    const auto fresh = emulator_mods::read(query, env);
+    if (fresh.options.size() != 2 || fs::exists(fresh.file) || !fresh.options[0].enabled ||
+        !emulator_mods::toggle(fresh, 0) || emulator_mods::toggle(fresh, 1)) return 118;
+    const auto disabled = emulator_mods::read(query, env);
+    if (disabled.options.size() != 2 || disabled.options[0].enabled || !disabled.options[1].enabled ||
+        !emulator_mods::toggle(disabled, 0) || !emulator_mods::read(query, env).options.at(0).enabled) return 119;
+    write(fresh.file, R"({"mods":"invalid"})");
+    if (emulator_mods::read(query, env).writable) return 120;
+
+    const auto cemu = root / "cemu";
+    env.folders[L"cemu"] = cemu;
+    query = {L"cemu", cemu / "Cemu.exe", root / "Game.wux"};
+    const auto xml = cemu / "settings.xml";
+    const auto packs = cemu / "graphicPacks";
+    const auto cache = "<content><GameCache><Entry><title_id>" + std::to_string(0x00050000101C9500ULL) +
+        "</title_id><path>" + text_encoding::utf8Lenient(query.rom.generic_wstring()) + "</path></Entry></GameCache>";
+    write(packs / "One" / "rules.txt", "[Definition]\nversion = 6\ntitleIds = 00050000101c9500, 00050000101C9400\nname = FPS++\n");
+    write(packs / "Two" / "rules.txt", "[Definition]\nversion=4\ntitleIds=00050000101C9500\nname=Wide\ndefault=1\n");
+    write(packs / "Other" / "rules.txt", "[Definition]\nversion=6\ntitleIds=00050000101C9400\n");
+    write(xml, cache + R"(<GraphicPack><Entry filename="graphicPacks/One/rules.txt" disabled="true"><Preset>A</Preset></Entry></GraphicPack></content>)");
+    const auto wiiu = emulator_mods::read(query, env);
+    if (wiiu.serial != L"00050000101C9500" || wiiu.options.size() != 2 || !wiiu.options[0].shared ||
+        wiiu.options[0].enabled || !wiiu.options[1].enabled || !emulator_mods::toggle(wiiu, 0) ||
+        read(xml).find("<Preset>A</Preset>") == std::string::npos || !emulator_mods::read(query, env).options.at(0).enabled) return 121;
+    write(xml, cache + "<GraphicPack /></content>");
+    if (!emulator_mods::toggle(emulator_mods::read(query, env), 1) || emulator_mods::read(query, env).options.at(1).enabled) return 122;
+    write(xml, cache + "<GraphicPack><Entry /></GraphicPack></content>");
+    if (emulator_mods::read(query, env).writable) return 123;
     return 0;
 }

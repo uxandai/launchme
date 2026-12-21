@@ -69,6 +69,8 @@ set(LAUNCHME_CORE_SOURCES
     src/library/game_mods.cpp
     src/library/recommended_mods.cpp
     src/library/emulator_mods.cpp
+    src/library/emulator_mods_switch.cpp
+    src/library/emulator_mods_cemu.cpp
     src/library/game_mods_install.cpp
     src/library/game_mods_sources.cpp
     src/library/game_index_service.cpp
@@ -261,6 +263,7 @@ set(LAUNCHME_LINUX_FILES_SOURCES
 # Game store discovery on Linux (Steam, Heroic, Lutris, Prism Launcher, ...).
 set(LAUNCHME_LINUX_STORE_SOURCES
     src/library/battlenet.cpp
+    src/library/openbnet.cpp
     src/library/heroic.cpp
     src/library/lutris.cpp
     src/library/multimc.cpp
@@ -527,3 +530,6 @@ include(cmake/linux/Stores.cmake)
 include(cmake/linux/Wine.cmake)
 include(cmake/linux/Browser.cmake)
 include(cmake/linux/Plugins.cmake)
+
+# The AppImage includes the entire assets directory.
+configure_file(tools/linux/install-openbnet.sh assets/install-openbnet.sh COPYONLY)

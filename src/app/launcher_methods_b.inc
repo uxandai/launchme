@@ -47,6 +47,13 @@ private:
     void cancelWebImport(GameSource source);
     void submitWebImport(GameSource source);
     void clearWebImport(GameSource source);
+    void openBnetInstall(const Game& game);
+    void bnetInstallAccept();
+    void bnetInstallProgress(const gog::InstallSnapshot& snapshot);
+#ifdef _WIN32
+    void openBnetAccount(bool sign_out);
+    void importBnetAccount(std::string library);
+#endif
     void initializeEpic();
     void epicCommand(epic::Command command);
     void pollEpic();

@@ -516,12 +516,27 @@ int main() {
     // The desktop's sort and filters: every order (1..9) and all ten Filter bits (Game Pass, Kupione).
     auto desktop = config; desktop.desktop_sort = 9; desktop.desktop_filters = 0x300;
     if (!saveAppSettings(desktop, file) || loadAppSettings(file).desktop_sort != 9 || loadAppSettings(file).desktop_filters != 0x300) return 304;
+    // Existing profiles keep both backgrounds. The two switches persist independently.
+    const auto old_look = parseAppSettings("wallpaper_tiles=1\n");
+    if (old_look.hide_home_game_background || old_look.hide_details_game_background) return 702;
+    for (bool home : {true, false}) {
+        auto look = config;
+        look.hide_home_game_background = home;
+        look.hide_details_game_background = !home;
+        if (!saveAppSettings(look, file)) return 703;
+        const auto loaded = loadAppSettings(file);
+        if (loaded.hide_home_game_background != home || loaded.hide_details_game_background == home) return 704;
+    }
     // Aurelia and Steam: what Aurelia manages, its cloud, Steam switched off and a game's account.
     auto steam = config; steam.steam_enabled = false; steam.aurelia_default = true; steam.aurelia_cloud = false;
+    steam.openbnet_enabled = true;
+    steam.openbnet_folder = std::filesystem::absolute(file).parent_path() / "Battle.net Games";
     steam.aurelia_steam = {"620"}; steam.steam_launch_accounts["400"] = 76561198000000002ULL;
     if (!saveAppSettings(steam, file)) return 31;
     {
         const auto loaded = loadAppSettings(file);
+        if (AppSettings{}.openbnet_enabled || !loaded.openbnet_enabled || loaded.openbnet_folder != steam.openbnet_folder ||
+            !parseAppSettings("openbnet_folder=relative\n").openbnet_folder.empty()) return 701;
         if (loaded.steam_enabled || !loaded.aurelia_default || loaded.aurelia_cloud || loaded.aurelia_steam != std::unordered_set<std::string>{"620"} ||
             loaded.steam_launch_accounts.size() != 1 || loaded.steam_launch_accounts.at("400") != 76561198000000002ULL) return 31;
         if (!AppSettings{}.steam_enabled || AppSettings{}.aurelia_default || !AppSettings{}.aurelia_cloud ||

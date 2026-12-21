@@ -116,11 +116,12 @@ struct ModRow {
 // aurelia: managed by Aurelia instead of the Steam client, with "…" (Zarządzaj · Aurelia);
 // log, hdr, aurelia_log (Aurelia's own log): its switches.
 struct Option {
-    enum class Kind { display_platform, emulator, steam_account, fps_limit, aurelia, launch, log, hdr, aurelia_log, dualsense } kind = Kind::log;
+    enum class Kind { display_platform, emulator, steam_account, fps_limit, aurelia, launch, log, hdr, aurelia_log, dualsense, folder, game_file, rom_file, detected_file } kind = Kind::log;
     std::wstring label;
-    std::wstring value; // A choice's current value.
+    std::wstring value; // A choice's current value or a read-only absolute path.
     bool on = false;    // A switch's state.
     bool more = false;  // "…" at the row's end.
+    bool location() const { return kind == Kind::folder || kind == Kind::game_file || kind == Kind::rom_file || kind == Kind::detected_file; }
     bool choice() const { return kind == Kind::display_platform || kind == Kind::emulator || kind == Kind::steam_account || kind == Kind::fps_limit; }
 };
 // A list opened from a choice (Item::option, its index) or a mod's method (Item::mod_method, its row):

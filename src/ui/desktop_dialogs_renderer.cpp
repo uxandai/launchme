@@ -312,7 +312,7 @@ void Renderer::drawDesktopCustomEditor() {
         bindCustomPoster();
         const bool adding = ui.target == custom_game_ui::Target::custom && !ui.editing();
         const std::wstring head_title = adding ? std::wstring(tr(L"Dodaj grę")) : !ui.title.empty() ? ui.title : !ui.art_name.empty() ? ui.art_name : std::wstring(tr(L"Właściwości gry"));
-        const std::wstring head_sub = adding ? std::wstring{} : ui.managed.empty() ? std::wstring(tr(L"Właściwości gry")) : (ui.managed + L" · " + tr(L"Właściwości gry"));
+        const std::wstring head_sub = adding ? std::wstring{} : ui.managed.empty() ? std::wstring(tr(L"Właściwości gry")) : (std::wstring(tr(L"Właściwości gry")) + L" · " + ui.managed);
         if (!adding) {
             const Rect cov{p.left + 16, p.top + 8, p.left + 56, p.top + 48};
             desktopFill(cov, 7, gray(1, 0.05f));
@@ -575,13 +575,13 @@ void Renderer::drawDesktopCustomEditor() {
         // state, the method (‹ › halves step it), install/update, and "Usuń" for Launchme's own.
         const bool emulator = !ui.mod_target.empty();
         textLine(emulator ? ui.mod_target : std::wstring(tr(L"Folder programu gry")), content_left, y + 8, fields_right - content_left, desktop_label_font_.Get(), gray(0.62f));
-        const float folder_right = emulator ? fields_right : fields_right - 130;
+        const float folder_right = fields_right - (emulator ? 162.f : 130.f);
         const Rect f{content_left, y + 20, folder_right, y + 56};
         desktopFill(f, 8, gray(1, 0.035f));
         textLine(elideStart(ui.mod_folder, f.right - f.left - 24, desktop_font_.Get()), f.left + 12, middle(f), f.right - f.left - 24, desktop_font_.Get(), palette::text());
-        if (!emulator) {
+        {
             const Rect b{folder_right + 10, f.top, fields_right, f.bottom};
-            desktopButton(b, 1, hover == SheetHit{Kind::action, static_cast<int>(Item::mods_folder)} ? 1.0f : 0.0f, false, !ui.mod_busy, glyph::folder_open, tr(L"Zmień…"));
+            desktopButton(b, 1, hover == SheetHit{Kind::action, static_cast<int>(Item::mods_folder)} ? 1.0f : 0.0f, false, !ui.mod_busy, glyph::folder_open, emulator ? tr(L"Otwórz folder") : tr(L"Zmień…"));
             if (ui.focus == Item::mods_folder) desktopFocusRing(b, 8);
             desktopModalHot({Kind::action, static_cast<int>(Item::mods_folder)}, b);
         }
@@ -613,8 +613,12 @@ void Renderer::drawDesktopCustomEditor() {
                 if (current && ui.focus == Item::mod_method) desktopFocusRing(method, 8);
                 desktopModalHot(hit, method);
                 if (ui.dropdown.open && ui.dropdown.owner == Item::mod_method && ui.dropdown.index == row) drop_anchor = method;
+            } else if (mod.profile_index >= 0) {
+                const Rect badge{action.left - 134, y + 14, action.left - 18, y + 40};
+                desktopFill(badge, 13, mod.installed ? D2D1_COLOR_F{detected.r, detected.g, detected.b, .12f} : gray(1, .05f));
+                textLine(mod.method, badge.left, middle(method), 116, desktop_small_font_.Get(), mod.installed ? detected : palette::muted(), DWRITE_TEXT_ALIGNMENT_CENTER);
             } else if (!mod.method.empty()) {
-                textLine(mod.method, (mod.removable ? remove.left : action.left) - 146, middle(method), 136, desktop_small_font_.Get(), mod.recommended ? featured : mod.profile_index >= 0 && mod.installed ? detected : palette::muted(), DWRITE_TEXT_ALIGNMENT_CENTER);
+                textLine(mod.method, (mod.removable ? remove.left : action.left) - 146, middle(method), 136, desktop_small_font_.Get(), mod.recommended ? featured : palette::muted(), DWRITE_TEXT_ALIGNMENT_CENTER);
             }
             desktopButton(action, 1, hover == SheetHit{Kind::action, static_cast<int>(Item::mod_action), row} ? 1.0f : 0.0f, false,
                           mod.available && !ui.mod_busy, 0, mod.action);
@@ -714,7 +718,15 @@ void Renderer::drawDesktopCustomEditor() {
             const bool focused = ui.focus == Item::option && ui.option == index;
             desktopFill(r, 8, gray(1, 0.035f + 0.025f * hv));
             float right = r.right - 6;
-            if (option.choice()) {
+            if (option.location()) {
+                const Rect open{right - 150, r.top + 4, right, r.bottom - 4};
+                desktopButton(open, 1, hv, false, true, glyph::folder_open, tr(L"Otwórz folder"));
+                const float path_width = open.left - r.left - 24;
+                auto* font = desktop_small_font_.Get();
+                textLine(option.label, r.left + 12, middle(r) - 9, path_width, font, palette::muted());
+                if (focused || hv > 0) fadingLine(option.value, r.left + 12, middle(r) + 8, path_width, font, palette::text(), true);
+                else textLine(elideStart(option.value, path_width, font), r.left + 12, middle(r) + 8, path_width, font, palette::text());
+            } else if (option.choice()) {
                 const Rect value{r.right - 6 - 300, r.top + 4, r.right - 6, r.bottom - 4};
                 picker(value, option.value, hv, true);
                 if (ui.dropdown.open && ui.dropdown.owner == Item::option && ui.dropdown.index == index) drop_anchor = value;
@@ -732,7 +744,7 @@ void Renderer::drawDesktopCustomEditor() {
                 desktopSwitch({right - 42, middle(r) - 11, right - 2, middle(r) + 11}, option.on ? 1.0f : 0.0f, false, hv);
                 right -= 54;
             }
-            textLine(option.label, r.left + 12, middle(r), right - r.left - 12, desktop_font_.Get(), palette::text());
+            if (!option.location()) textLine(option.label, r.left + 12, middle(r), right - r.left - 12, desktop_font_.Get(), palette::text());
             if (focused) desktopFocusRing(r, 8);
             if (!option.more) desktopModalHot(hit, r);
         }
@@ -1008,7 +1020,8 @@ void Renderer::drawDesktopGogInstall() {
     const auto& hover = context_->desktop_dialog_hover;
     const bool epic = gog_install_ui::helperInstall(ui.game.source), steam = ui.steam;
     const bool xbox = ui.game.source == GameSource::xbox;
-    const bool amazon = ui.game.source == GameSource::amazon || xbox; // Nile and the Xbox helper report bytes, Legendary percent.
+    const bool bnet = ui.game.source == GameSource::battlenet;
+    const bool amazon = ui.game.source == GameSource::amazon || xbox || bnet; // Nile and the Xbox helper report bytes, Legendary percent.
     const auto view = desktopViewport();
     D2D1_MATRIX_3X2_F saved{};
     target_->GetTransform(&saved);
@@ -1021,7 +1034,7 @@ void Renderer::drawDesktopGogInstall() {
     float y = p.top + sheet_header + 14;
     // Its state, with a turning disc while the store works.
     const bool busy = state.busy() || (steam && ui.steam_busy);
-    const auto status = steam ? gog_install_ui::steamInstallStatus(ui) : gog_install_ui::updateReady(ui) ? gog_install_ui::updateStatus() : ui.game.source == GameSource::xbox ? xbox_account::installStatusText(state) : epic && !amazon ? epic::installStatusText(state) : gog::installStatusText(state);
+    const auto status = bnet && !gog_install_ui::updateReady(ui) ? gog_install_ui::openBnetStatus(ui) : steam ? gog_install_ui::steamInstallStatus(ui) : gog_install_ui::updateReady(ui) ? gog_install_ui::updateStatus() : ui.game.source == GameSource::xbox ? xbox_account::installStatusText(state) : epic && !amazon ? epic::installStatusText(state) : gog::installStatusText(state);
     if (busy) desktopArc(p.left + 30, y + 14, 8, elapsed_ * 5.0f, 4.2f, uiAccent(), 2);
     paragraph(status, p.left + (busy ? 48.0f : 22.0f), y + 2, p.right - p.left - 70, desktop_font_.Get(), palette::muted(), 2);
     y += 56;
@@ -1034,18 +1047,26 @@ void Renderer::drawDesktopGogInstall() {
     }
     const std::array<std::wstring, 3> labels = steam ?
         std::array<std::wstring, 3>{tr(L"Biblioteka Steam"), tr(L"Okno instalacji Steam"), {}} :
-        std::array<std::wstring, 3>{xbox ? std::wstring(L"Xbox · Windows (Xodus)") : amazon ? std::wstring(L"Amazon Games · Windows") : epic ? std::wstring(L"Epic Games · Windows") : std::wstring(tr(L"Język / wersja")), tr(L"Folder gry"), tr(L"Folder pobierania (tymczasowo)")};
+        std::array<std::wstring, 3>{bnet ? std::wstring(L"Battle.net · Windows") : xbox ? std::wstring(L"Xbox · Windows (Xodus)") : amazon ? std::wstring(L"Amazon Games · Windows") : epic ? std::wstring(L"Epic Games · Windows") : std::wstring(tr(L"Język / wersja")), tr(L"Folder gry"), tr(L"Folder pobierania (tymczasowo)")};
     const std::array<std::wstring, 3> values = steam ?
         std::array<std::wstring, 3>{gog_install_ui::steamLibraryText(ui), tr(L"Wybór biblioteki i instalacja w samym Steamie"), {}} :
-        std::array<std::wstring, 3>{xbox ? L"launchme-xbox " + std::wstring(xbox_account::helper_version) : amazon ? L"Nile " + std::wstring(amazon::helper_version) : epic ? std::wstring(L"Legendary 0.21.1") : variant, ui.request.install_directory.wstring(), ui.request.download_root.wstring()};
+        std::array<std::wstring, 3>{bnet ? (ui.game.source_id == "WoWF" ?
+            std::wstring(tr(L"OpenBNet · Gra wymaga abonamentu WoW lub czasu gry.")) : std::wstring(L"OpenBNet")) : xbox ? L"launchme-xbox " + std::wstring(xbox_account::helper_version) : amazon ? L"Nile " + std::wstring(amazon::helper_version) : epic ? std::wstring(L"Legendary 0.21.1") : variant, ui.request.install_directory.wstring(), ui.request.download_root.wstring()};
     for (int i = 0; i < 3; ++i) {
         if ((epic || steam) && i == 2) continue;
         const Rect r{p.left + 16, y, p.right - 16, y + item_h - 8};
         const bool focused = ui.row == i, over = hover == SheetHit{Kind::row, i};
+        if (bnet && i == 0 && state.playable && !state.waiting_for_game) {
+            desktopButton(r, 2, smoothHover(0xD752, over), false, true, glyph::play, tr(L"Graj"));
+            if (focused && context_->desktop && context_->desktop->keyboard) desktopFocusRing(r, 8);
+            desktopModalHot({Kind::row, i}, r);
+            y += item_h;
+            continue;
+        }
         desktopFill(r, 10, gray(1, focused ? 0.075f : over ? 0.055f : 0.035f));
         textLine(labels[static_cast<size_t>(i)], r.left + 14, r.top + 18, r.right - r.left - 50, desktop_small_font_.Get(), palette::muted());
         textLine(values[static_cast<size_t>(i)], r.left + 14, r.top + 38, r.right - r.left - 50, desktop_font_.Get(), palette::text());
-        desktopGlyph(i == 0 ? glyph::chevron_down : steam ? glyph::open : glyph::folder_open, r.right - 22, middle(r), i == 0 ? 9.0f : 13.0f, gray(0.65f));
+        if (!bnet || i != 0) desktopGlyph(i == 0 ? glyph::chevron_down : steam ? glyph::open : glyph::folder_open, r.right - 22, middle(r), i == 0 ? 9.0f : 13.0f, gray(0.65f));
         desktopModalHot({Kind::row, i}, r);
         y += item_h;
     }

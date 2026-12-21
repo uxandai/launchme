@@ -5,8 +5,8 @@
 //
 // A PC game's mods go into its program's folder: the file it starts (DRM-free, added by hand, Epic…), else
 // the installation's main program (an Unreal game's *-Win64-Shipping.exe) found by the scan, or the folder
-// the user chose ("Zmień…", LibraryState::mod_folders). An emulated game's go into its emulator's folder
-// (the game's own emulator, else its system's), shared by every game it runs.
+// the user chose ("Zmień…", LibraryState::mod_folders). Emulator profiles belong to the selected game.
+// ReShade still targets the shared emulator executable.
 #include "launcher.hpp"
 #include "../library/emulators.hpp"
 #include "../platform/text_encoding.hpp"
@@ -38,10 +38,13 @@ std::optional<GameModsState::Scanned> Launcher::modTarget(const Game& game) cons
         if (!found && program.empty()) found = emulation_setup_->emulatorFor(*rule);
         if (found && found->found()) program = found->target.empty() ? found->program : found->target;
         if (program.empty() || program.extension() != L".exe") return std::nullopt; // A flatpak, a script without its program.
-        const auto* info = found ? emulators::find(found->id) : nullptr;
+        std::wstring id(found ? std::wstring_view(found->id) : emulators::forProgram(program));
+        if (id.empty() && rule->system == L"switch") id = L"switch"; // Unknown build. Check its portable folder on the worker.
+        const auto* info = emulators::find(id);
         result.emulator = true;
-        result.query = {found ? found->id : unicode_text::lower(program.stem().wstring()), program, game.rom, game.name};
-        result.emulator_name = info ? std::wstring(info->name) : program.stem().wstring();
+        result.query = {id, program, game.rom, game.name};
+        result.emulator_name = info && found ? std::wstring(info->name) : program.stem().wstring();
+        if (unicode_text::lower(program.stem().wstring()).starts_with(L"lichii")) result.emulator_name = L"Lichii";
         result.target.kind = game_mods::TargetKind::emulator;
         result.target.exe = program;
         result.target.folder = result.target.root = program.parent_path();
@@ -53,7 +56,10 @@ std::optional<GameModsState::Scanned> Launcher::modTarget(const Game& game) cons
     result.target.root = root;
     result.target.title = game.name;
     result.target.steam_appid = game.source == GameSource::steam ? game.app_id : 0;
-    if (game.executable.is_absolute() && game.executable.extension() == L".exe") {
+    // Epic's native manifest often names a bootstrapper. Keep looking for the
+    // shipping binary in the install tree when deciding where mods belong.
+    const bool native_epic = game.source == GameSource::epic && !game.epic_managed;
+    if (!native_epic && game.executable.is_absolute() && game.executable.extension() == L".exe") {
         result.target.exe = game.executable;
         result.target.folder = game.executable.parent_path();
     }
@@ -74,7 +80,9 @@ void Launcher::requestModScan(const Game& game) {
     const auto data = modsData();
     const auto alive = alive_;
     const auto window = hwnd_;
-    const bool started = work_.start([alive, window, key, generation, data, scanned = std::move(*target)]() mutable {
+    // Badges and recommendations only need the game ID. Enumerate packs when opening Mods.
+    const bool load_options = custom_editor_.open && custom_editor_.mods() && key == mods_.key;
+    const bool started = work_.start([alive, window, key, generation, data, load_options, scanned = std::move(*target)]() mutable {
         auto& target = scanned.target;
         // The largest executable can be a launcher. Prefer the actual supported PhysX game.
         if (game_mods::localPhysX(target) && target.folder.empty()) {
@@ -94,7 +102,7 @@ void Launcher::requestModScan(const Game& game) {
         const auto record = game_mods::loadRecord(data, target.folder);
         scanned.state = game_mods::scan(target, record ? &*record : nullptr);
         target.x86 = scanned.state.x86;
-        if (scanned.emulator) scanned.profile = emulator_mods::read(scanned.query, emulator_saves::systemEnvironment());
+        if (scanned.emulator) scanned.profile = emulator_mods::read(scanned.query, emulator_saves::systemEnvironment(), load_options);
         scanned.recommendations = game_mods::recommend(target, scanned.profile.serial);
         scanned.direct = scanned.state[game_mods::Mod::unhobblex].ours || game_mods::compatiblePhysX(target);
         if (!alive->load()) return;

@@ -29,7 +29,8 @@ int main() {
         input.clients.push_back({source, folder / "client.exe"});
     }
     const auto gog = root / "gog", ea = root / "ea", ubi = root / "ubisoft", epic = root / "epic", battle = root / "battlenet";
-    std::ofstream(gog / "goggame-123.info") << R"({"gameId":"123","rootGameId":"123","name":"GOG Fixture"})";
+    std::ofstream(gog / "goggame-123.info") << R"({"gameId":"123","rootGameId":"123","name":"GOG Fixture","playTasks":[{"isPrimary":true,"type":"FileTask","path":"Play.exe"}]})";
+    std::ofstream(gog / "Play.exe") << "fixture";
     input.installs.push_back({GameSource::gog, "123", L"Old title", gog});
     std::ofstream(gog / "goggame-124.info") << R"({"gameId":"124","rootGameId":"123","name":"DLC"})";
     input.installs.push_back({GameSource::gog, "124", L"DLC", gog});
@@ -37,7 +38,8 @@ int main() {
     std::ofstream(ea / "__Installer" / "installerdata.xml") << "<DiPManifest><contentIDs><contentID>OFB-EAST:55</contentID></contentIDs></DiPManifest>";
     input.installs.push_back({GameSource::ea, {}, L"EA Fixture", ea});
     input.installs.push_back({GameSource::ubisoft, "456", {}, fs::path(ubi.wstring() + static_cast<wchar_t>(fs::path::preferred_separator))});
-    input.xbox.push_back({"Fixture.Game_8wekyb3d8bbwe", L"Xbox Fixture", L"Game", root / "xbox"});
+    input.xbox.push_back({"Fixture.Game_8wekyb3d8bbwe", L"Xbox Fixture", L"Game", root / "xbox", "Game.exe"});
+    std::ofstream(root / "xbox" / "Game.exe") << "fixture";
     input.xbox.push_back({"Fixture.Evil_8wekyb3d8bbwe", L"Injected", L"Game\" /evil", root / "xbox"}); // Not an application ID.
     input.xbox.push_back({"Fixture.Gone_8wekyb3d8bbwe", L"Removed", L"Game", root / "xbox-removed"});  // No folder.
     input.battlenet_database = root / "product.db";
@@ -133,6 +135,9 @@ int main() {
         if (game == result.visible.end() || game->app_id || !primaryGameAction(*game)) return 2;
         const auto connection = connectPcClient(source, input.clients);
         if (connection.kind != ActionKind::open_client || !connection.arguments.empty() || connection.target.starts_with(L"http")) return 3;
+        if (source == GameSource::epic && game->executable != epic / "game.exe") return 51;
+        if (source == GameSource::xbox && game->executable != root / "xbox" / "Game.exe") return 52;
+        if (source == GameSource::gog && (game->executable != gog / "Play.exe" || game->play_action.target == game->executable.wstring())) return 53;
         if (source == GameSource::epic && game->play_action.target != L"com.epicgames.launcher://apps/space%3Aitem%3AEpicFixture?action=launch&silent=true") return 4;
         if (source == GameSource::ea && game->play_action.target != L"origin2://game/launch?offerIds=OFB-EAST%3A55") return 5;
         if (source == GameSource::battlenet && game->play_action.arguments != L"--exec=\"launch Fen\"") return 6;

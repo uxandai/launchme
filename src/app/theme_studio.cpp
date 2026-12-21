@@ -120,7 +120,9 @@ void Launcher::themeBuildOptions() {
     case theme_ui::Tab::layout: {
         cards(Id::home_layout, Look::layout, L"Układ trybu TV", std::min(static_cast<int>(s.home_layout), home_layout_count - 1), names(home_layouts, home_layout_count));
         toggle(Id::installed_only, L"Pokaż tylko zainstalowane", !s.show_uninstalled);
+        options.back().section = tr(L"Widoczność gier");
         toggle(Id::show_private, L"Pokaż ukryte", s.show_private);
+        const auto layout_start = options.size();
         if (s.home_layout == HomeLayout::shelves) {
             if (!s.mist_top) {
                 toggle(Id::show_categories, L"Kategorie zawsze widoczne", s.show_categories);
@@ -176,11 +178,13 @@ void Launcher::themeBuildOptions() {
         }
         for (const auto& opt : layout_options::switches)
             if (layout_options::visible(opt, s)) toggle(opt.id, opt.label, s.*opt.field);
+        if (options.size() > layout_start) options[layout_start].section = tr(L"Opcje układu");
         action(Id::layout_reset, L"Przywróć ustawienia tego układu", tr(L"Przywróć"));
         if (s.home_layout != HomeLayout::glassy) {
             cards(Id::home_tiles, Look::place, L"Kafle Wszystkie, Glance, Tarot i Towarzyszka", static_cast<int>(s.home_tiles),
                   {{tr(placeName(0))}, {tr(placeName(1))}, {tr(placeName(2))}});
             toggle(Id::add_game_tile, L"Kafel „Dodaj grę”", s.add_game_tile);
+            options.back().section = tr(L"Dodatkowe kafelki");
             toggle(Id::screenshots_tile, L"Kafel „Zrzuty ekranu”", s.screenshots_tile);
             toggle(Id::music_tile, L"Kafel „Muzyka”", s.music_tile);
         }
@@ -189,6 +193,7 @@ void Launcher::themeBuildOptions() {
     case theme_ui::Tab::bar: // The bar's look (the same as the overlay's), then what it holds (Szukaj, Wszystkie gry, Ustawienia and Zasilanie always).
         cards(Id::overlay_style, Look::overlay, L"Styl paska", static_cast<int>(s.overlay_style), names(overlay_styles, overlay_styles.size()));
         toggle(Id::quick_bar_store, L"Sklepy", (s.quick_bar_mask & quick_menu::bar_item::store) != 0);
+        options.back().section = tr(L"Elementy paska");
         toggle(Id::quick_bar_downloads, L"Pobierania", (s.quick_bar_mask & quick_menu::bar_item::downloads) != 0);
         toggle(Id::screenshots_bar, L"Zrzuty ekranu", s.screenshots_bar);
         toggle(Id::quick_bar_controllers, L"Kontrolery", (s.quick_bar_mask & quick_menu::bar_item::controllers) != 0);
@@ -212,15 +217,23 @@ void Launcher::themeBuildOptions() {
         if (!desktop_mode_) {
             action(Id::wallpaper_pick, L"Tapeta", wallpaperLabel());
             options.back().trash = s.wallpaper != AppSettings::WallpaperKind::none;
+            toggle(Id::hide_home_game_background, L"Ukrywaj tło gry na ekranie głównym i w bibliotece", s.hide_home_game_background);
+            options.back().section = tr(L"Tła gier");
+            toggle(Id::hide_details_game_background, L"Ukrywaj tło gry w szczegółach gry", s.hide_details_game_background);
             if (s.wallpaper != AppSettings::WallpaperKind::none) {
                 toggle(Id::wallpaper_tiles, L"Pod kategoriami i kaflami bez grafiki", s.wallpaper_tiles);
+                options.back().section = tr(L"Gdzie wyświetlać tapetę");
                 toggle(Id::wallpaper_snitch, L"Na ekranie Snitch", s.wallpaper_snitch);
                 toggle(Id::wallpaper_menus, L"W Ustawieniach i menu", s.wallpaper_menus);
                 toggle(Id::wallpaper_artwork, L"W „Zmień grafikę”", s.wallpaper_artwork);
             }
         }
-        if (!desktop_mode_) toggle(Id::wallpaper_upscale, L"Wyostrzanie teł poniżej 4K", s.wallpaper_upscale);
+        if (!desktop_mode_) {
+            toggle(Id::wallpaper_upscale, L"Wyostrzanie teł poniżej 4K", s.wallpaper_upscale);
+            options.back().section = tr(L"Jakość obrazu");
+        }
         slider(Id::glass, L"Efekt szkła", s.glass, percent(s.glass));
+        options.back().section = tr(L"Szkło i siatka");
         slider(Id::background_grid, L"Siatka na tle", s.background_grid, percent(s.background_grid));
         {
             std::vector<theme_ui::Card> patterns{{tr(L"Brak")}};
@@ -228,6 +241,7 @@ void Launcher::themeBuildOptions() {
             cards(Id::background_grid_style, Look::grid, L"Wzór siatki tła wideo", s.background_grid <= 0.001f ? 0 : static_cast<int>(s.background_grid_style) + 1, std::move(patterns));
         }
         slider(Id::opacity, L"Krycie tła", s.drawer.opacity / 0.98f, percent(s.drawer.opacity));
+        options.back().section = tr(L"Tło paneli");
         slider(Id::fade, L"Szerokość zanikania", (s.drawer.fade_fraction - 0.06f) / 0.69f, percent(s.drawer.fade_fraction));
         break;
     case theme_ui::Tab::tiles:
@@ -236,6 +250,7 @@ void Launcher::themeBuildOptions() {
               {{tr(entranceName(0))}, {tr(entranceName(1))}, {tr(entranceName(2))}});
         cards(Id::focus_gap, Look::gap, L"Odstęp obrysu od grafiki", static_cast<int>(s.focus_gap), {{tr(gapName(0))}, {tr(gapName(1))}, {tr(gapName(2))}});
         slider(Id::glow_level, L"Poświata", s.glow_level / 2.0f, percent(s.glow_level));
+        options.back().section = tr(L"Poświata i fokus");
         cards(Id::glow_motion, Look::motion, L"Animacja poświaty", s.glow_pulse ? 1 : s.glow_trace ? 2 : 0,
               {{tr(motionName(0))}, {tr(motionName(1))}, {tr(motionName(2))}});
         toggle(Id::cover_art_glow, L"Poświata z okładki", s.cover_art_glow);
@@ -270,6 +285,7 @@ void Launcher::themeBuildOptions() {
             }
         }
         toggle(Id::emulation_launch_intro, L"Intro startowe emulacji", s.emulation_launch_intro);
+        options.back().section = tr(L"Animacje");
         toggle(Id::exit_animation, L"Animacja wyłączenia", s.exit_animation);
         if (s.exit_animation) colors(Id::exit_color, L"Kolor animacji wyłączenia", s.exit_color_rgb, exit_colors, exit_color_names);
         break;
@@ -283,12 +299,14 @@ void Launcher::themeBuildOptions() {
         toggle(Id::launch_tv_mode, L"Uruchamiaj w trybie TV", s.launch_tv_mode);
         if (desktop_mode_) {
             toggle(Id::desktop_platform_badges, L"Ikona platformy na okładkach", s.desktop_platform_badges);
+            options.back().section = tr(L"Okładki");
             toggle(Id::desktop_gray_uninstalled, L"Niezainstalowane w czerni i bieli", s.desktop_gray_uninstalled);
             toggle(Id::desktop_poster_glow, L"Kolorowy obrys i poświata", s.desktop_poster_glow);
         }
 #ifdef _WIN32
         if (!desktop_mode_) { // Tryb TV's CRT filter, last; its own options only while it is on. Windows only for now.
             toggle(Id::crt, L"Filtr CRT", s.crt);
+            options.back().section = tr(L"Efekty obrazu");
             if (s.crt) {
                 cards(Id::crt_mask, Look::text, L"Rodzaj filtra CRT", s.crt_mask, names(crt_view::mask_names, crt_view::mask_count));
                 slider(Id::crt_warp_x, L"Wygięcie ekranu w poziomie", s.crt_warp_x, percent(s.crt_warp_x));
@@ -337,7 +355,9 @@ void Launcher::themeEnsureVisible() {
     }
     if (state.options.empty()) { state.scroll = 0; return; }
     const int row = std::clamp(state.row, 0, static_cast<int>(state.options.size()) - 1);
-    const float top = layout.optionTop(state.options, row), bottom = top + layout.optionHeight(state.options[static_cast<size_t>(row)]);
+    const auto& option = state.options[static_cast<size_t>(row)];
+    const float y = layout.optionTop(state.options, row);
+    const float top = y - layout.headingHeight(option), bottom = y + layout.optionHeight(option);
     const float room = layout.list().bottom - layout.list().top;
     if (top < state.scroll) state.scroll = top;
     else if (bottom > state.scroll + room) state.scroll = bottom - room;

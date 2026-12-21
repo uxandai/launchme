@@ -14,7 +14,7 @@ it has been tested far less than on Windows: expect bugs and missing pieces.
 | Build (`cmake/Linux.cmake`) | CMake + Ninja, GCC or Clang, C++20 without GNU extensions |
 | Shared core (`launchme_core`) | Every shared source builds on Linux or has a Linux counterpart |
 | Platform services | Audio (SDL3), decoding and trailers (FFmpeg), system volume (PulseAudio/PipeWire), controllers (SDL3, hidraw, BlueZ), processes (`/proc`, signals), power (logind), sensors (hwmon), memory, Discord, Steam downloads |
-| Stores | Steam (native, Flatpak, Snap), Heroic (Epic and GOG, launched through its legendary/gogdl backends with the game's Wine/Proton settings), Lutris, Prism Launcher/PolyMC/MultiMC, Amazon Games (Nile), Xbox (the `launchme-xbox` helper), Aurelia; store launchers (Battle.net, EA app, Epic, Ubisoft, Rockstar, GOG Galaxy) installed into a prefix of their own |
+| Stores | Steam (native, Flatpak, Snap), Heroic (Epic and GOG, launched through its legendary/gogdl backends with the game's Wine/Proton settings), Lutris, Prism Launcher/PolyMC/MultiMC, Amazon Games (Nile), Xbox (the `launchme-xbox` helper), Aurelia, [OpenBNet](openbnet.md) for Battle.net games; store launchers (Battle.net, EA app, Epic, Ubisoft, Rockstar, GOG Galaxy) installed into a prefix of their own |
 | Launcher window | The full launcher (`cmake/LinuxApp.cmake`): the Win32 surface the shared code calls is implemented on SDL3 (`src/linux/window`, `src/linux/win32`) |
 | Renderer | Direct2D, DirectWrite and WIC on Impeller (`src/linux/gfx`, kernel in `src/linux/impeller`): GPU through Vulkan, else OpenGL; fonts through Fontconfig and Impeller's typography; no CPU renderer |
 | Windows games | umu-launcher, Proton or Wine with a prefix manager and per-game options (Settings → Library → Proton i Wine, [LINUX_WINE.md](LINUX_WINE.md)) |
@@ -39,7 +39,9 @@ cmake -S . -B build/linux -G Ninja -DCMAKE_BUILD_TYPE=Release
 cmake --build build/linux
 ctest --test-dir build/linux --output-on-failure
 ./build/linux/launchme
-tools/linux/make-appimage.sh build/linux out    # optional: the release's AppImage
+# Optional AppImage packaging requires Rust 1.92+, Cargo, GTK 4 and WebKitGTK 6.0 development files.
+cmake --build build/linux --target launchme_openbnet
+LM_SRC="$PWD" bash tools/linux/make-appimage.sh "$PWD/build/linux" "$PWD/out"
 ```
 
 The data folder is `$XDG_DATA_HOME/launchme` (normally `~/.local/share/launchme`); `LAUNCHME_CONFIG_DIR`

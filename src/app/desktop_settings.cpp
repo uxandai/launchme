@@ -38,7 +38,7 @@ bool Launcher::desktopSheet() const {
 
 // As launchGame() decides: a GOG or Epic game with its account signed in installs through the launcher.
 bool Launcher::desktopOwnInstall(const Game& game) const {
-    return (game.source == GameSource::gog && !gog_state_.account.empty()) || (game.source == GameSource::epic && !epic_state_.account.empty()) ||
+    return (game.openbnet_managed && !game.installed) || (game.source == GameSource::gog && !gog_state_.account.empty()) || (game.source == GameSource::epic && !epic_state_.account.empty()) ||
            (game.source == GameSource::amazon && amazonConnected()) || (xboxOwnInstall(game) && xboxConnected());
 }
 
@@ -206,6 +206,7 @@ void Launcher::desktopPageActivate(const SheetHit& hit, bool double_click) {
                 if (game.source == GameSource::epic) openEpicInstall(game);
                 else if (game.source == GameSource::amazon) openAmazonInstall(game);
                 else if (game.source == GameSource::xbox) openXboxInstall(game);
+                else if (game.openbnet_managed) openBnetInstall(game);
                 else openGogInstall(game);
                 return;
             }
@@ -869,7 +870,7 @@ void Launcher::desktopSheetView(SheetView& view) const {
     if (screen_ == ScreenMode::store) view.store_loading = store_loading_;
     if (screen_ == ScreenMode::downloads) {
         for (size_t i = 0; i < downloads_state_.rows.size(); ++i) {
-            const bool own = i < downloads_games_.size() && desktopOwnInstall(downloads_games_[i]);
+            const bool own = i < downloads_games_.size() && !downloads_games_[i].openbnet_managed && desktopOwnInstall(downloads_games_[i]);
             view.download_actions.push_back(own ? std::wstring(tr(L"Anuluj")) : std::wstring(tr(L"Otwórz")));
             bool hidden = false;
             if (i < downloads_games_.size() && !downloads_state_.rows[i].moving)

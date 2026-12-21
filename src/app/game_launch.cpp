@@ -238,6 +238,7 @@ void Launcher::launchGame(const Game& original, bool via_steam) {
             return;
         }
     }
+    if (active.openbnet_managed && !active.installed && !active.installation.playable) { openBnetInstall(active); return; }
     if (active.source == GameSource::gog && !active.installed && !gog_state_.account.empty() &&
         (!active.account_id.empty() || active.installation.active())) { openGogInstall(active); return; }
     if (active.source == GameSource::epic && !active.installed && !epic_state_.account.empty() &&
