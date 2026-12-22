@@ -1349,6 +1349,7 @@ constexpr Entry entries[] = {
     {L"Pobierania", L"Downloads"},
     {L"Pobieranie i instalacja", L"Downloads and installs"},
     {L"Następne", L"Next"},
+    {L"Nie udało się odczytać listy z Ubisoft Connect", L"Could not read the list from Ubisoft Connect"},
     {L"Skróty uruchamiają", L"Shortcuts start"},
     {L"Bezpośrednio: plik gry albo jej klienta (np. Steam), bez opcji z Launchme. Gdy gra tego nie obsługuje, startuje przez Launchme.", L"Directly: the game's file or its client (Steam, for example), without Launchme's options. A game that cannot do that starts through Launchme."},
     {L"Grę przez Launchme", L"The game through Launchme"},

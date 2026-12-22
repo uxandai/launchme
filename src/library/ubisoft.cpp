@@ -1,4 +1,6 @@
 #include "ubisoft.hpp"
+#include "protobuf_fields.hpp"
+#include "ubisoft_vdat.hpp"
 #include "../platform/file_io.hpp"
 #include "../net/json.hpp"
 #include "../platform/text_encoding.hpp"
@@ -12,42 +14,7 @@
 namespace ubisoft {
 namespace {
 constexpr size_t max_cache_bytes = 4 * 1024 * 1024;
-struct Field { unsigned id = 0, wire = 0; uint64_t number = 0; std::string_view bytes; };
-
-// Plain protobuf fields. Groups and malformed lengths reject the whole buffer.
-std::optional<std::vector<Field>> decode(std::string_view bytes) {
-    std::vector<Field> fields;
-    size_t cursor = 0;
-    const auto varint = [&]() -> std::optional<uint64_t> {
-        uint64_t value = 0;
-        for (unsigned shift = 0; shift < 64 && cursor < bytes.size(); shift += 7) {
-            const auto byte = static_cast<unsigned char>(bytes[cursor++]);
-            if (shift == 63 && byte > 1) return {};
-            value |= static_cast<uint64_t>(byte & 127) << shift;
-            if (!(byte & 128)) return value;
-        }
-        return {};
-    };
-    while (cursor < bytes.size()) {
-        if (fields.size() >= 20000) return {};
-        const auto tag = varint();
-        if (!tag || !(*tag >> 3) || (*tag >> 3) > 0x1fffffff) return {};
-        Field field{static_cast<unsigned>(*tag >> 3), static_cast<unsigned>(*tag & 7)};
-        if (!field.wire) {
-            const auto value = varint();
-            if (!value) return {};
-            field.number = *value;
-        } else {
-            const auto size = field.wire == 2 ? varint() : field.wire == 1 ? std::optional<uint64_t>{8} :
-                              field.wire == 5 ? std::optional<uint64_t>{4} : std::nullopt;
-            if (!size || *size > bytes.size() - cursor) return {};
-            field.bytes = bytes.substr(cursor, static_cast<size_t>(*size));
-            cursor += static_cast<size_t>(*size);
-        }
-        fields.push_back(field);
-    }
-    return fields;
-}
+using protobuf::decode;
 uint32_t littleEndian(std::string_view bytes, size_t offset) {
     uint32_t value = 0;
     std::memcpy(&value, bytes.data() + offset, sizeof(value));
@@ -71,6 +38,28 @@ std::wstring cleanTitle(std::wstring name) {
     if (name.size() > 200 || std::any_of(name.begin(), name.end(), [](wchar_t ch) { return ch < 0x20 || ch == 0x7f; })) return {};
     return name;
 }
+// A scalar of the client's YAML: quotes dropped; one with escapes is left out.
+std::string_view yamlText(std::string_view value) {
+    const auto trim = [&](std::string_view ends) {
+        while (!value.empty() && ends.find(value.front()) != std::string_view::npos) value.remove_prefix(1);
+        while (!value.empty() && ends.find(value.back()) != std::string_view::npos) value.remove_suffix(1);
+    };
+    trim(" \r\t"); trim("\"'");
+    return value.find('\\') == std::string_view::npos ? value : std::string_view{};
+}
+// What the client leaves where a product was never named: a text's key ("l1") or a template's word.
+bool placeholderName(std::string_view name) {
+    if (name.empty() || name == "NAME" || name == "GAMENAME") return true;
+    return (name.front() == 'l' || name.front() == 'L') && name.size() > 1 &&
+           std::all_of(name.begin() + 1, name.end(), [](char ch) { return ch >= '0' && ch <= '9'; });
+}
+// The folders with the keys of the client's encrypted files, one beside each cache.
+std::vector<std::filesystem::path> keyStores(const std::vector<std::filesystem::path>& caches) {
+    std::vector<std::filesystem::path> stores;
+    for (const auto& cache : caches) stores.push_back(cache.parent_path() / L"store");
+    return stores;
+}
+std::filesystem::path encrypted(std::filesystem::path file) { file += L".vdat"; return file; }
 bool validKey(std::string_view key) { return validUuid(key) || decimalId(key); }
 }
 
@@ -89,7 +78,12 @@ std::optional<std::vector<Product>> parseOwnership(std::string_view bytes) {
     const auto signature = littleEndian(bytes, 0);
     if (signature > 4096 || bytes.size() < 8ull + signature) return {};
     if (littleEndian(bytes, 4 + signature) != bytes.size() - 8 - signature) return {};
-    const auto top = decode(bytes.substr(8 + signature));
+    return parseProducts(bytes.substr(8 + signature));
+}
+
+std::optional<std::vector<Product>> parseProducts(std::string_view payload) {
+    if (payload.size() > max_cache_bytes) return {};
+    const auto top = decode(payload);
     if (!top) return {};
     std::vector<Product> result;
     std::set<std::string> seen;
@@ -165,55 +159,90 @@ std::map<std::string, Art> parseConfigurations(std::string_view bytes) {
             else if (value.id == 3 && value.wire == 2) yaml = value.bytes;
         }
         if (!id || id > 0xffffffffull || yaml.empty()) continue;
-        // The product's own images: two-space keys under "root:" (localizations and DLC lists are deeper).
+        // The product's own values: two-space keys under "root:" (DLC lists and start options are deeper). A name
+        // may be a key of "localizations:" → "default:" ("l1").
         Art art;
-        bool root = false;
+        std::string_view name;
+        std::map<std::string_view, std::string_view> texts;
+        enum class Part { other, root, localizations, defaults } part = Part::other;
         size_t start = 0;
         while (start < yaml.size()) {
             auto end = yaml.find('\n', start);
             if (end == std::string_view::npos) end = yaml.size();
             const auto line = yaml.substr(start, end - start);
             start = end + 1;
-            if (!line.empty() && line.front() != ' ') { root = line.starts_with("root:"); continue; }
-            if (!root || !line.starts_with("  ") || line.starts_with("   ")) continue;
-            const auto text = line.substr(2);
-            if (text.starts_with("thumb_image:")) art.thumb = asset(text.substr(12));
-            else if (text.starts_with("background_image:")) art.background = asset(text.substr(17));
-            else if (text.starts_with("logo_image:")) art.logo = asset(text.substr(11));
+            const auto indent = line.find_first_not_of(' ');
+            if (indent == std::string_view::npos) continue;
+            const auto text = line.substr(indent);
+            if (!indent) part = text.starts_with("root:") ? Part::root : text.starts_with("localizations:") ? Part::localizations : Part::other;
+            else if (part == Part::root && indent == 2) {
+                if (text.starts_with("thumb_image:")) art.thumb = asset(text.substr(12));
+                else if (text.starts_with("background_image:")) art.background = asset(text.substr(17));
+                else if (text.starts_with("logo_image:")) art.logo = asset(text.substr(11));
+                else if (text.starts_with("name:")) name = yamlText(text.substr(5));
+            } else if ((part == Part::localizations || part == Part::defaults) && indent == 2) {
+                part = text.starts_with("default:") ? Part::defaults : Part::localizations;
+            } else if (part == Part::defaults && indent == 4 && texts.size() < 4096) {
+                if (const auto colon = text.find(':'); colon != std::string_view::npos) texts.try_emplace(text.substr(0, colon), yamlText(text.substr(colon + 1)));
+            }
         }
-        if (!art.thumb.empty() || !art.background.empty() || !art.logo.empty()) result[std::to_string(id)] = std::move(art);
+        if (const auto translated = texts.find(name); translated != texts.end()) name = translated->second;
+        if (!placeholderName(name)) art.name = cleanTitle(text_encoding::wideLenient(name));
+        if (!art.thumb.empty() || !art.background.empty() || !art.logo.empty() || !art.name.empty()) result[std::to_string(id)] = std::move(art);
     }
     return result;
 }
 
 std::map<std::string, Art> readConfigurations(const std::vector<std::filesystem::path>& caches) {
+    const auto stores = keyStores(caches);
     for (const auto& cache : caches) {
-        auto art = parseConfigurations(readFile(cache / L"configuration" / L"configurations", max_configuration_bytes));
-        if (!art.empty()) return art;
+        const auto plain = cache / L"configuration" / L"configurations";
+        if (const auto text = ubisoft_vdat::read(encrypted(plain), stores, max_configuration_bytes))
+            if (auto art = parseConfigurations(*text); !art.empty()) return art;
+        if (auto art = parseConfigurations(readFile(plain, max_configuration_bytes)); !art.empty()) return art;
     }
     return {};
 }
 
-std::optional<Account> readAccount(const std::vector<std::filesystem::path>& caches) {
+std::optional<Account> readAccount(const std::vector<std::filesystem::path>& caches, bool* unreadable) {
+    if (unreadable) *unreadable = false;
     std::filesystem::path newest;
     std::filesystem::file_time_type newest_time{};
+    bool newest_encrypted = false;
     for (const auto& cache : caches) {
         std::error_code ec;
         size_t count = 0;
         for (std::filesystem::directory_iterator it(cache / L"ownership", ec), end; !ec && it != end && count++ < 64; it.increment(ec)) {
-            const auto name = text_encoding::utf8(it->path().filename().wstring());
+            const bool vdat = lower(text_encoding::utf8(it->path().extension().wstring())) == ".vdat";
+            const auto name = text_encoding::utf8((vdat ? it->path().stem() : it->path().filename()).wstring());
             if (!validUuid(name) || !it->is_regular_file(ec)) continue;
             const auto time = it->last_write_time(ec);
-            if (!ec && (newest.empty() || time > newest_time)) { newest = it->path(); newest_time = time; }
+            if (ec) continue;
+            // The plain files a client left behind when it began to encrypt never win over its new ones.
+            if (newest.empty() || (vdat && !newest_encrypted) || (vdat == newest_encrypted && time > newest_time)) {
+                newest = it->path(); newest_time = time; newest_encrypted = vdat;
+            }
         }
     }
     if (newest.empty()) return {};
-    auto products = parseOwnership(readFile(newest, max_cache_bytes));
-    if (!products) return {};
+    const auto stores = keyStores(caches);
+    std::optional<std::vector<Product>> products;
+    if (!newest_encrypted) products = parseOwnership(readFile(newest, max_cache_bytes));
+    else if (const auto text = ubisoft_vdat::read(newest, stores, max_cache_bytes)) {
+        products = parseProducts(*text);
+        if (!products) products = parseOwnership(*text);
+    }
+    if (!products) {
+        if (unreadable) *unreadable = true;
+        return {};
+    }
     Account account;
-    account.id = lower(text_encoding::utf8(newest.filename().wstring()));
+    const auto name = newest_encrypted ? newest.stem() : newest.filename();
+    account.id = lower(text_encoding::utf8(name.wstring()));
     account.products = std::move(*products);
-    account.last_played = parseRecentlyPlayed(readFile(newest.parent_path().parent_path() / L"settings" / newest.filename(), max_cache_bytes));
+    const auto settings = newest.parent_path().parent_path() / L"settings" / name;
+    const auto recent = ubisoft_vdat::read(encrypted(settings), stores, max_cache_bytes);
+    account.last_played = parseRecentlyPlayed(recent ? *recent : readFile(settings, max_cache_bytes));
     return account;
 }
 

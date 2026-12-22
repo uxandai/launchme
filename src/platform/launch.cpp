@@ -211,7 +211,7 @@ INT_PTR startWindowsProgram(const GameAction& action, const std::filesystem::pat
     for (const auto& [name, value] : action.environment)
         if (!name.empty() && name.find(L'=') == std::wstring::npos) request.environment.emplace_back(utf8(name), utf8(value));
     for (const auto& part : action.wrapper) request.helper.push_back(utf8(part));
-    request.launch = action.compat ? *action.compat : launch_options_store::defaultCompatLaunch();
+    request.launch = action.compat ? *action.compat : launch_options_store::defaultCompatLaunch(file);
     if (action.kind != ActionKind::play) request.purpose = wine_runner::Purpose::tool; // Installers and clients: no wrappers.
     request = wine_runner::resolveShortcut(std::move(request));
     const auto context = wine_runner::context(request.launch);

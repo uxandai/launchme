@@ -19,6 +19,7 @@ struct StoreLibrary {
     // Ubisoft Connect: an account's ownership cache was read; owned products still without a
     // title as {product ID, catalogue UUID (may be empty)}.
     bool ubisoft_account = false;
+    bool ubisoft_unreadable = false; // The client's account file is there but could not be read.
     std::vector<std::pair<std::string, std::string>> ubisoft_unnamed;
 };
 

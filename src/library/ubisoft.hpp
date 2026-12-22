@@ -6,7 +6,8 @@
 #include <vector>
 
 // Ubisoft Connect keeps a Ubisoft-signed list of the signed-in account's products in its
-// cache (cache/ownership/<account GUID>) and the recently played ones in cache/settings/.
+// cache (cache/ownership/<account GUID>) and the recently played ones in cache/settings/. Version 175 encrypts
+// them (<name>.vdat, ubisoft_vdat.hpp).
 // Reading them needs neither a running client nor credentials. The files carry product
 // IDs, not titles; titles come from a public catalogue (ubisoft_catalog.hpp).
 namespace ubisoft {
@@ -23,6 +24,7 @@ struct Account {
 // <u32 signature size><signature><u32 payload size><protobuf>. Record field 4 may hold a
 // CD key: it is never read. nullopt = unreadable/unknown layout, not an empty library.
 std::optional<std::vector<Product>> parseOwnership(std::string_view bytes);
+std::optional<std::vector<Product>> parseProducts(std::string_view payload); // The protobuf alone, as a .vdat file holds it.
 std::map<std::string, uint64_t> parseRecentlyPlayed(std::string_view bytes);
 // Ubisoft Connect's own artwork of each product, from cache/configuration/configurations (one record per
 // product: field 1 its ID, field 3 its YAML configuration). The YAML names files on Ubisoft's public CDN:
@@ -30,12 +32,12 @@ std::map<std::string, uint64_t> parseRecentlyPlayed(std::string_view bytes);
 // Full https URLs; empty when the client has none.
 inline constexpr std::string_view asset_cdn = "https://ubistatic3-a.akamaihd.net/orbit/uplay_launcher_3_0/assets/";
 inline constexpr size_t max_configuration_bytes = 32 * 1024 * 1024;
-struct Art { std::string thumb, background, logo; };
+struct Art { std::string thumb, background, logo; std::wstring name; }; // name: the client's own title, when it has one.
 std::map<std::string, Art> parseConfigurations(std::string_view bytes); // Product ID -> its images.
 std::map<std::string, Art> readConfigurations(const std::vector<std::filesystem::path>& caches);
 // The most recently written account among the client's cache roots. A newer but unreadable
-// file is reported as unavailable instead of falling back to another (older) account.
-std::optional<Account> readAccount(const std::vector<std::filesystem::path>& caches);
+// file is reported as unavailable (`unreadable`) instead of falling back to another (older) account.
+std::optional<Account> readAccount(const std::vector<std::filesystem::path>& caches, bool* unreadable = nullptr);
 
 // Title cache: "<key>\t<name>" UTF-8 lines; key = lowercase UUID or decimal product ID.
 std::map<std::string, std::wstring> parseNames(std::string_view text);

@@ -132,6 +132,8 @@ std::string effectiveTool(const std::string& key, const std::filesystem::path& p
 // its identity for umu (STORE, store ID, Steam app ID), its install folder, its effective options
 // with compat_tool "default" replaced by the global choice, and its prefix (assigned on first use).
 std::shared_ptr<const CompatLaunch> compatLaunch(const Game& game);
-// No game known: the default options in <root>/default.
-CompatLaunch defaultCompatLaunch();
+// No game known: the default options in <root>/default, or in the prefix `program` is installed in.
+CompatLaunch defaultCompatLaunch(const std::filesystem::path& program = {});
+// The prefix whose drive_c holds the program; empty when none does.
+std::filesystem::path programPrefix(const std::filesystem::path& program);
 }

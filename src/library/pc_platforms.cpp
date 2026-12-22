@@ -7,6 +7,11 @@
 #include "battlenet.hpp"
 #include "openbnet.hpp"
 #include "ubisoft.hpp"
+#ifndef _WIN32
+#include "launch_options_store.hpp"
+#include "ubisoft_prefix.hpp"
+#include "../store/launchers.hpp"
+#endif
 #include "../net/json.hpp"
 #include "../platform/text_encoding.hpp"
 
@@ -320,8 +325,11 @@ StoreLibrary scanNativePcLibraries(const PcDiscovery& discovery, const std::vect
         if (const auto uid = battlenet::uninstallUid(program.uninstall); !uid.empty()) battle_hints.push_back({uid, program.directory});
     }
     // Ubisoft Connect: owned products of the last signed-in account, from the client's cache files.
-    const auto ubisoft_account = ubisoft::readAccount(discovery.ubisoft_caches);
-    const auto ubisoft_names = ubisoft::loadNames(discovery.ubisoft_names);
+    const auto ubisoft_account = ubisoft::readAccount(discovery.ubisoft_caches, &result.ubisoft_unreadable);
+    // Titles from the public catalogue, then the client's own; its art too.
+    const auto ubisoft_art = ubisoft::readConfigurations(discovery.ubisoft_caches);
+    auto ubisoft_names = ubisoft::loadNames(discovery.ubisoft_names);
+    for (const auto& [id, art] : ubisoft_art) if (!art.name.empty()) ubisoft_names.try_emplace(id, art.name);
     const auto ubisoftTitle = [&](const std::string& id) {
         if (ubisoft_account) for (const auto& product : ubisoft_account->products)
             if (product.id == id) return ubisoft::title(ubisoft_names, product);
@@ -460,11 +468,11 @@ StoreLibrary scanNativePcLibraries(const PcDiscovery& discovery, const std::vect
     }
     // Ubisoft Connect's own art of its games (installed or owned), where its client keeps it: a stand-in
     // where SteamGridDB has nothing (artworkForGame).
-    if (const auto art = ubisoft::readConfigurations(discovery.ubisoft_caches); !art.empty())
+    if (!ubisoft_art.empty())
         for (auto& [key, game] : games) {
             (void)key;
             if (game.source != GameSource::ubisoft) continue;
-            if (const auto found = art.find(game.source_id); found != art.end()) {
+            if (const auto found = ubisoft_art.find(game.source_id); found != ubisoft_art.end()) {
                 game.store_tall_art = found->second.thumb; game.store_wide_art = found->second.background; game.store_logo_art = found->second.logo;
             }
         }
@@ -476,6 +484,7 @@ StoreLibrary mergePcLibraries(StoreLibrary native, const std::filesystem::path& 
     StoreLibrary result;
     result.battlenet_available = native.battlenet_available;
     result.ubisoft_account = native.ubisoft_account;
+    result.ubisoft_unreadable = native.ubisoft_unreadable;
     result.ubisoft_unnamed = std::move(native.ubisoft_unnamed);
     result.clients = std::move(native.clients);
     for (const auto source : pc_sources) {
@@ -670,6 +679,16 @@ StoreLibrary scanPcLibraries(const std::filesystem::path& catalogs, const std::v
                 }
             }
         }
+    }
+    // Ubisoft Connect in a prefix: the one its installer made here, then any other Launchme knows.
+    std::vector<std::filesystem::path> prefixes;
+    if (const auto* entry = launchers::find("ubisoft"))
+        if (const auto found = launchers::detect(*entry, launchers::systemProbe(catalogs.parent_path())); found && !found->prefix.empty()) prefixes.push_back(found->prefix);
+    for (const auto& prefix : launch_options_store::prefixes()) prefixes.push_back(prefix.path);
+    if (auto ubisoft = ubisoft::prefixClient(prefixes); !ubisoft.program.empty()) {
+        for (auto& client : discovery.clients) if (client.source == GameSource::ubisoft) client.executable = ubisoft.program;
+        discovery.ubisoft_caches = std::move(ubisoft.caches);
+        for (auto& [id, folder] : ubisoft.installs) discovery.installs.push_back({GameSource::ubisoft, std::move(id), {}, std::move(folder)});
     }
 #endif
     discovery.ubisoft_names = catalogs.parent_path() / L"ubisoft" / L"names.tsv";

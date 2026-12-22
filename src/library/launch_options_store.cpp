@@ -521,6 +521,12 @@ std::vector<std::string> gamesUsingPrefix(const std::filesystem::path& prefix) {
     return result;
 }
 
+std::filesystem::path programPrefix(const std::filesystem::path& program) {
+    auto dir = program.parent_path();
+    while (dir.has_relative_path() && dir.filename() != "drive_c") dir = dir.parent_path();
+    return dir.filename() == "drive_c" ? dir.parent_path() : std::filesystem::path{};
+}
+
 std::shared_ptr<const CompatLaunch> compatLaunch(const Game& game) {
     auto result = std::make_shared<CompatLaunch>();
     result->game_key = gameKey(game);
@@ -534,13 +540,11 @@ std::shared_ptr<const CompatLaunch> compatLaunch(const Game& game) {
     auto document = loadUnlocked();
     result->options = resolvedOptions(document, result->game_key);
     if (!result->options.prefix.empty()) result->prefix = result->options.prefix;
-    else if ((game.source == GameSource::gacha || localFileGame(game.source)) && !game.play_action.target.empty()) {
+    else if ((game.source == GameSource::gacha || game.source == GameSource::ubisoft || localFileGame(game.source)) && !game.play_action.target.empty()) {
         // A program already installed under Wine (a vendor's launcher, a game its installer put there) needs
         // that prefix's registry and drive mappings.
-        auto dir = std::filesystem::path(game.play_action.target).parent_path();
-        while (dir.has_relative_path() && dir.filename() != "drive_c") dir = dir.parent_path();
-        if (dir.filename() == "drive_c") result->prefix = dir.parent_path();
-        else {
+        result->prefix = programPrefix(game.play_action.target);
+        if (result->prefix.empty()) {
             bool changed = false;
             result->prefix = assign(document, game, result->game_key, changed);
             if (changed) saveUnlocked(document);
@@ -556,11 +560,12 @@ std::shared_ptr<const CompatLaunch> compatLaunch(const Game& game) {
     return result;
 }
 
-CompatLaunch defaultCompatLaunch() {
+CompatLaunch defaultCompatLaunch(const std::filesystem::path& program) {
     CompatLaunch result;
     const auto document = load();
     result.options = resolvedOptions(document, {});
-    result.prefix = result.options.prefix.empty() ? rootOf(document) / L"default" : result.options.prefix;
+    result.prefix = programPrefix(program);
+    if (result.prefix.empty()) result.prefix = result.options.prefix.empty() ? rootOf(document) / L"default" : result.options.prefix;
     result.options.compat_tool = toolOf(document, {}, result.prefix);
     return result;
 }
