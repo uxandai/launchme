@@ -480,7 +480,7 @@ private:
     // macOS: "Natywna" at the bottom left of a cover built for Apple silicon (Game::mac_build).
     void drawNativeMark(const Game& game, settings_ui::Rect cover, IDWriteTextFormat* font, float height, float alpha);
     void drawAureliaCard(const aurelia_ui::Row& row, settings_ui::Rect r, float pad, float radius, float hover, IDWriteTextFormat* title,
-                         IDWriteTextFormat* body, IDWriteTextFormat* small);
+                         IDWriteTextFormat* body, IDWriteTextFormat* fine);
     void drawDetails();
     // A game's mods as accent badges from x on the centre line cy, until `right`; returns where they end.
     float drawModBadges(const std::vector<std::wstring>& badges, float x, float cy, float right, IDWriteTextFormat* font, float height);

@@ -160,8 +160,8 @@ void Renderer::drawInstallMedal(const Medal& medal, float cx, float cy, float ra
     float to_x = 0, to_y = 0;
     medal_spot_ = {frame_seq_, cx, cy, radius * 1.7f};
     if (context_->pointer) {
-        const float dx = (context_->pointer->first - cx) / radius, dy = (context_->pointer->second - cy) / radius, far = std::hypot(dx, dy);
-        const float pull = smoothFade((1.7f - far) / 0.6f) / std::max(1.0f, far);
+        const float dx = (context_->pointer->first - cx) / radius, dy = (context_->pointer->second - cy) / radius, distance = std::hypot(dx, dy);
+        const float pull = smoothFade((1.7f - distance) / 0.6f) / std::max(1.0f, distance);
         to_x = dx * pull; to_y = dy * pull;
     }
     glide(motion.lean_x, to_x, 7);
@@ -188,7 +188,7 @@ void Renderer::drawInstallMedal(const Medal& medal, float cx, float cy, float ra
         SUCCEEDED(target_->CreateRadialGradientBrush(D2D1::RadialGradientBrushProperties(D2D1::Point2F(cx, cy), D2D1::Point2F(0, 0), reach, reach), stops.Get(), pool.GetAddressOf())))
         target_->FillEllipse(D2D1::Ellipse(D2D1::Point2F(cx, cy), reach, reach), pool.Get());
 
-    const float inner = radius * 0.86f, small = radius * 0.60f; // A disc's radius, a cartridge's size inside the ring.
+    const float inner = radius * 0.86f, inside = radius * 0.60f; // A disc's radius, a cartridge's size inside the ring.
     const float vacant = (1 - motion.present) * alpha;
     // A thing seen at an angle is narrower along its lean. Faint, it is still one thing: its parts do not show through.
     const auto object = [&](float scale, float opacity, const auto& paint) {
@@ -211,7 +211,7 @@ void Renderer::drawInstallMedal(const Medal& medal, float cx, float cy, float ra
             line(cx + std::cos(a) * radius, cy + std::sin(a) * radius, cx + std::cos(b) * radius, cy + std::sin(b) * radius, uiAccent(0.85f * vacant), 3);
         }
         object(1, 0.26f * vacant, [&] {
-            if (medal.medium == Medium::cartridge) drawInstallMedium(cx, cy, small, medal.shape, medal.tone, 0, motion.lean_x, motion.lean_y, nullptr);
+            if (medal.medium == Medium::cartridge) drawInstallMedium(cx, cy, inside, medal.shape, medal.tone, 0, motion.lean_x, motion.lean_y, nullptr);
             else drawRecompDisc(cx, cy, inner, motion.turn, 0, motion.lean_x, motion.lean_y, nullptr);
         });
         desktopGlyph(desktop_ui::glyph::download, cx, cy - 30 + std::sin(elapsed_ * 2.4f) * 5, 34, rgba(1, 1, 1, 0.92f * vacant));
@@ -223,8 +223,8 @@ void Renderer::drawInstallMedal(const Medal& medal, float cx, float cy, float ra
     object(grow * breath, shown, [&] {
         if (medal.medium == Medium::disc && motion.side >= 0) drawTurningDisc(cx, cy, inner, motion, art, scan);
         else if (medal.medium == Medium::disc) drawRecompDisc(cx, cy, inner, motion.turn, motion.printed, motion.lean_x, motion.lean_y, art);
-        else if (medal.medium == Medium::cartridge) drawInstallMedium(cx, cy, small, medal.shape, medal.tone, motion.printed, motion.lean_x, motion.lean_y, art);
-        else drawRecompBox(cx, cy, small, medal.tone, art);
+        else if (medal.medium == Medium::cartridge) drawInstallMedium(cx, cy, inside, medal.shape, medal.tone, motion.printed, motion.lean_x, motion.lean_y, art);
+        else drawRecompBox(cx, cy, inside, medal.tone, art);
     });
     // Its ring.
     if (!medal.running && !medal.done && !medal.failed) return;

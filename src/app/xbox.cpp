@@ -16,6 +16,9 @@ void Launcher::initializeXbox() {
     if (!xbox_service_) xbox_service_ = xbox_account::makeService(userConfigDirectory());
     xbox_state_.helper = xbox_account::helperInstalled(userConfigDirectory());
     xbox_service_->submit(xbox_account::Command::restore);
+    // Asked for once already: after an update of Launchme the signed-in account's helper is replaced by itself.
+    if (xbox_account::helperOutdated(userConfigDirectory()) && xbox_account::readProfile(userConfigDirectory()).account)
+        xbox_service_->submit(xbox_account::Command::download);
 }
 
 bool Launcher::xboxOwnInstall(const Game& game) const {

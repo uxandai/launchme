@@ -58,16 +58,16 @@ void Renderer::drawDownloadGlyph(float x, float cy, float scale, D2D1_COLOR_F in
 // The live rate over a bare bar chart: no card, no axes; the newest bar at the right is the brightest.
 void Renderer::drawDownloadSpeed(D2D1_RECT_F area, const downloads_ui::Telemetry& telemetry, bool tv, float alpha) {
     const bool comma = useCommaDecimal();
-    auto* small = tv ? friend_status_font_.Get() : desktop_small_font_.Get();
+    auto* fine = tv ? friend_status_font_.Get() : desktop_small_font_.Get();
     auto* large = tv ? settings_heading_font_.Get() : desktop_heading_font_.Get();
     const float width = area.right - area.left;
     const auto rate = downloads_ui::formatSpeedValue(telemetry.current_bps, comma), unit = downloads_ui::formatSpeedUnit(telemetry.current_bps);
-    const float unit_width = std::ceil(textAdvance(unit, small)) + 2, y = area.top + (tv ? 18.0f : 13.0f);
-    textLine(unit, area.right - unit_width, y + (tv ? 6.0f : 4.0f), unit_width, small, palette::muted(alpha), DWRITE_TEXT_ALIGNMENT_TRAILING);
+    const float unit_width = std::ceil(textAdvance(unit, fine)) + 2, y = area.top + (tv ? 18.0f : 13.0f);
+    textLine(unit, area.right - unit_width, y + (tv ? 6.0f : 4.0f), unit_width, fine, palette::muted(alpha), DWRITE_TEXT_ALIGNMENT_TRAILING);
     textLine(rate, area.left, y, width - unit_width - 8, large, palette::text(alpha), DWRITE_TEXT_ALIGNMENT_TRAILING);
     const float foot = area.bottom - (tv ? 9.0f : 7.0f);
     textLine(std::wstring(tr(L"Średnia")) + L" " + downloads_ui::formatSpeed(telemetry.avg_bps, comma) + L"  ·  " + tr(L"Szczyt") + L" " + downloads_ui::formatSpeed(telemetry.peak_bps, comma),
-             area.left, foot, width, small, palette::muted(alpha), DWRITE_TEXT_ALIGNMENT_TRAILING);
+             area.left, foot, width, fine, palette::muted(alpha), DWRITE_TEXT_ALIGNMENT_TRAILING);
 
     const float top = area.top + (tv ? 52.0f : 36.0f), bottom = foot - (tv ? 20.0f : 15.0f), height = bottom - top;
     const size_t slots = downloads_ui::Telemetry::sample_count, count = std::min(telemetry.samples.size(), slots);
@@ -151,16 +151,16 @@ void Renderer::drawDownloadHero(const downloads_ui::State& state, size_t index, 
     target_->PopAxisAlignedClip();
 
     const float x = hero.textLeft(), right = hero.textRight(samples), width = right - x;
-    auto* small = tv ? settings_body_font_.Get() : desktop_small_font_.Get();
+    auto* fine = tv ? settings_body_font_.Get() : desktop_small_font_.Get();
     auto* title = tv ? settings_heading_font_.Get() : desktop_heading_font_.Get();
     auto* strong = tv ? category_font_.Get() : desktop_title_font_.Get();
     float y = area.top + (tv ? 42.0f : 30.0f);
-    textLine(row.store + (row.status.empty() ? L"" : L"  ·  " + row.status), x, y, width, small, done ? palette::good(alpha) : palette::muted(alpha));
+    textLine(row.store + (row.status.empty() ? L"" : L"  ·  " + row.status), x, y, width, fine, done ? palette::good(alpha) : palette::muted(alpha));
     y += tv ? 40.0f : 28.0f;
     fadingLine(name, x, y, width, title, palette::text(alpha), focused);
     y += tv ? 52.0f : 38.0f;
     if (row.step >= 0 || row.finishing) { drawInstallSteps(install_card::steps(row.finishing ? 4 : row.step), x, right, y, tv, alpha); y += tv ? 66.0f : 50.0f; }
-    else if (!row.destination.empty()) { fadingLine(row.destination, x, y, width, small, palette::muted(alpha), false); y += tv ? 40.0f : 30.0f; }
+    else if (!row.destination.empty()) { fadingLine(row.destination, x, y, width, fine, palette::muted(alpha), false); y += tv ? 40.0f : 30.0f; }
     if (!done && (row.moving || share)) {
         drawDownloadProgressBar(x, right, y, tv ? 9.0f : 6.0f, share, row.moving, static_cast<int>(index), alpha);
         y += tv ? 30.0f : 22.0f;
@@ -169,7 +169,7 @@ void Renderer::drawDownloadHero(const downloads_ui::State& state, size_t index, 
         if (!percent.empty()) textLine(percent, x, y, taken, strong, palette::text(alpha));
         auto shown = row;
         if (hero.chart(samples)) shown.speed_bps = 0; // The chart says it.
-        textLine(rowMetricsLine(shown, comma), x + taken, y, width - taken, small, palette::muted(alpha));
+        textLine(rowMetricsLine(shown, comma), x + taken, y, width - taken, fine, palette::muted(alpha));
     }
     if (hero.chart(samples)) { const auto c = hero.chartBox(); drawDownloadSpeed(D2D1::RectF(c.left, c.top, c.right, c.bottom), state.telemetry, tv, alpha); }
 }

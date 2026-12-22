@@ -335,10 +335,10 @@ plugin_ui::Page Launcher::promosPage() {
             // The big tile is a game with a large picture, if one is near the top.
             const bool big = front && list.size() >= 3;
             if (big) {
-                const auto near = list.begin() + static_cast<std::ptrdiff_t>(std::min<size_t>(list.size(), 6));
-                auto hero = std::find_if(list.begin(), near, [](const Offer* offer) { return !offer->hero.empty(); });
-                if (hero == near) hero = std::find_if(list.begin(), near, [](const Offer* offer) { return promos::tilePicture(offer->image, true) != offer->image; });
-                if (hero != near) std::rotate(list.begin(), hero, hero + 1);
+                const auto front = list.begin() + static_cast<std::ptrdiff_t>(std::min<size_t>(list.size(), 6));
+                auto hero = std::find_if(list.begin(), front, [](const Offer* offer) { return !offer->hero.empty(); });
+                if (hero == front) hero = std::find_if(list.begin(), front, [](const Offer* offer) { return promos::tilePicture(offer->image, true) != offer->image; });
+                if (hero != front) std::rotate(list.begin(), hero, hero + 1);
             }
             const size_t room = !big ? columns : columns > 2 ? 1 + (columns - 2) * 2 : 3;
             const bool more = list.size() > room;

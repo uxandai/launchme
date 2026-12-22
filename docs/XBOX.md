@@ -13,8 +13,8 @@ asked. Its source is in [`helpers/xbox`](../helpers/xbox).
 
 ## Setup
 
-1. Open **Settings → Library → Xbox (⚙)**. **Xbox helper → Download** fetches `launchme-xbox-0.2.1.exe` of the
-   pinned release, checks its size and SHA-256 and stores it as `%LOCALAPPDATA%\Launchme\tools\launchme-xbox-0.2.1.exe`.
+1. Open **Settings → Library → Xbox (⚙)**. **Xbox helper → Download** fetches `launchme-xbox-0.3.0.exe` of the
+   pinned release, checks its size and SHA-256 and stores it as `%LOCALAPPDATA%\Launchme\tools\launchme-xbox-0.3.0.exe`.
    **Remove** deletes it again.
 2. **Account → Connect** opens Microsoft's sign-in in a small window of the helper (WebView2). After signing
    in, the library is downloaded. Closing the window cancels.

@@ -39,6 +39,13 @@
     // Screensaver (src/app/screensaver.cpp). Keyboard and mouse messages pass this gate
     // first; true = swallowed (it is running, or the input that ended it is still arriving).
     bool screensaverActive() const { return saver_.active; }
+    // Frames a second it needs: its slow pans look right at 30; with no artwork to show there is only
+    // a glow drifting over a dim screen, and 10 are enough once the intro fade is over.
+    int screensaverRate() const {
+        const bool glow_only = saver_.scanned && saver_.playlist.empty() && saver_.current.key.empty() &&
+                               saver_.time > screensaver::intro_seconds;
+        return glow_only ? 10 : 30;
+    }
     bool qeCategories() const { return settings_.qe_categories; }
     void swallowNextChar() { swallow_next_char_ = true; }
     bool trailerFullscreenOpen() const { return trailer_fullscreen_; }

@@ -150,7 +150,7 @@ void Renderer::drawAurelia() {
 // A way to choose (aurelia_ui::Row::card): its name and what it is, who it is for, then what it gives (a check)
 // and what it costs (an exclamation mark). The chosen one is outlined in the accent. A shorter card drops facts from the end.
 void Renderer::drawAureliaCard(const aurelia_ui::Row& row, Rect r, float pad, float radius, float hover, IDWriteTextFormat* title, IDWriteTextFormat* body,
-                               IDWriteTextFormat* small) {
+                               IDWriteTextFormat* fine) {
     const auto accent = uiAccent();
     const auto shape = corners::rect(box(r), radius, radius);
     brush(row.checked ? D2D1::ColorF(accent.r, accent.g, accent.b, 0.13f) : cardLift(0.04f, 1, hover, 0.03f));
@@ -171,25 +171,25 @@ void Renderer::drawAureliaCard(const aurelia_ui::Row& row, Rect r, float pad, fl
     // The cards stand side by side: the longest text sets where every one's line and list begin.
     float about = 0, whom = 0;
     for (const auto& other : context_->aurelia->rows) if (other.card) {
-        about = std::max(about, paragraph(other.description, 0, 0, width, small, gray(0), 2, false));
+        about = std::max(about, paragraph(other.description, 0, 0, width, fine, gray(0), 2, false));
         whom = std::max(whom, paragraph(other.audience, 0, 0, width, body, gray(0), 3, false));
     }
-    paragraph(row.description, left, y, width, small, gray(0.58f), 2); y += about + 12 * unit;
+    paragraph(row.description, left, y, width, fine, gray(0.58f), 2); y += about + 12 * unit;
     paragraph(row.audience, left, y, width, body, gray(0.86f), 3); y += whom + 12 * unit;
     line(left, y, left + width, y, gray(1, 0.10f));
     y += 12 * unit;
     const float foot = row.value.empty() ? 0.0f : 30 * unit; // What it still needs ("Wymaga macOS 15").
     for (const auto& fact : row.facts) {
-        const float indent = 26 * unit, height = paragraph(fact.text, 0, 0, width - indent, small, gray(0), 2, false);
+        const float indent = 26 * unit, height = paragraph(fact.text, 0, 0, width - indent, fine, gray(0), 2, false);
         if (y + height > bottom - foot) break;
         const auto ink = fact.good ? D2D1::ColorF(0.45f, 0.82f, 0.56f) : D2D1::ColorF(0.95f, 0.72f, 0.36f);
         const float cx = left + 8 * unit, cy = y + 11 * unit, k = 5 * unit;
         if (fact.good) { line(cx - k, cy, cx - k * 0.25f, cy + k * 0.75f, ink, 1.8f * unit); line(cx - k * 0.25f, cy + k * 0.75f, cx + k, cy - k * 0.7f, ink, 1.8f * unit); }
         else { line(cx, cy - k * 1.1f, cx, cy + k * 0.25f, ink, 2 * unit); line(cx, cy + k * 0.95f, cx, cy + k * 1.2f, ink, 2 * unit); }
-        paragraph(fact.text, left + indent, y, width - indent, small, gray(0.78f), 2);
+        paragraph(fact.text, left + indent, y, width - indent, fine, gray(0.78f), 2);
         y += height + 7 * unit;
     }
-    if (foot > 0) textLine(row.value, left, r.bottom - pad * 0.7f - 9 * unit, width, small, D2D1::ColorF(0.95f, 0.72f, 0.36f));
+    if (foot > 0) textLine(row.value, left, r.bottom - pad * 0.7f - 9 * unit, width, fine, D2D1::ColorF(0.95f, 0.72f, 0.36f));
 }
 
 // The desktop window: a desktop dialog (its frame, ✕ and Back on inner pages), rows as the

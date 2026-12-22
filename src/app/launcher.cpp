@@ -1159,7 +1159,7 @@ void Launcher::tick() {
                         (audio_.gameMusicActive() ? State::game_music : 0u) | (video_player_.active() ? State::video : 0u) |
                         (background_mode_ ? State::background : 0u) | ((wallpaper_background_.player.active() || wallpaper_tile_.player.active()) ? State::wallpaper : 0u);
         bits |= static_cast<unsigned>(std::min<size_t>(work_.owned(), 255)) << 8;
-        profiler_.state(bits, screensaverActive() ? 30 : frame_limit_);
+        profiler_.state(bits, screensaverActive() ? screensaverRate() : frame_limit_);
     }
 }
 

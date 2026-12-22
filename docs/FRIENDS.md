@@ -20,8 +20,8 @@ once a minute. Nothing is written to any account.
 
 - **Xbox**: the `friends` command of `launchme-xbox` (0.3.0 or newer) with the session used for the library. It
   reads Xbox Live's people service, as [xbox-webapi](https://github.com/OpenXbox/xbox-webapi-python) does. Linux
-  and macOS build the helper from this repository. Windows downloads the pinned release: until a release with
-  0.3.0 is published and pinned (`tools/pin_xbox_helper.py`), its tab asks for a newer helper.
+  and macOS build the helper from this repository. Windows downloads the pinned release
+  (`tools/pin_xbox_helper.py`); an older one is replaced by itself after an update of Launchme.
 - **Epic**: the launcher's own friends and account services, through the account worker that keeps the token.
   They are undocumented; [egs-api](https://docs.rs/crate/egs-api) uses the same addresses. Presence needs Epic's
   chat protocol, which Launchme does not speak, so Epic friends are listed without a status.

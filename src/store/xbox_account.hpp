@@ -41,9 +41,9 @@ namespace xbox_account {
 using Cancel = std::function<bool()>;
 
 // The published Windows helper (tag xbox-helper-v<version>); tools/pin_xbox_helper.py writes all three.
-inline constexpr std::wstring_view helper_version = L"0.2.1";
-inline constexpr uint64_t helper_bytes = 17304576;
-inline constexpr std::string_view helper_digest = "788d5f996282431ea91cc5b27d1fefd17a086406ffb940727fd6fa0977ab2f5d";
+inline constexpr std::wstring_view helper_version = L"0.3.0";
+inline constexpr uint64_t helper_bytes = 17355776;
+inline constexpr std::string_view helper_digest = "dbe661723d0248ed1bff747f22e7f43cf59ad8dbe1dd198994a59be82e7557c9";
 
 std::filesystem::path profileDirectory(const std::filesystem::path& config); // <config>\xbox
 std::filesystem::path libraryPath(const std::filesystem::path& config);      // The helper's synced library.
@@ -52,6 +52,8 @@ std::filesystem::path offlinePath(const std::filesystem::path& config);      // 
 std::filesystem::path updatesPath(const std::filesystem::path& config);      // Products with a newer package.
 // <config>\tools\launchme-xbox-<version>.exe; Linux: launchme-xbox next to the launcher, or $LAUNCHME_XBOX_HELPER.
 std::filesystem::path helperPath(const std::filesystem::path& config);
+// Windows: only a helper of another version is there (Launchme was updated since), so the pinned one replaces it.
+bool helperOutdated(const std::filesystem::path& config);
 bool helperInstalled(const std::filesystem::path& config); // Present with the pinned size (hashed when used); Linux: executable.
 
 bool validProductId(std::string_view id);      // Store BigId, e.g. 9NBLGGH4R315.

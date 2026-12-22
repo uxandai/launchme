@@ -158,6 +158,18 @@ bool privateDirectory(const std::filesystem::path& path) {
     const bool ok = SetFileSecurityW(path.c_str(), DACL_SECURITY_INFORMATION | PROTECTED_DACL_SECURITY_INFORMATION, descriptor) != FALSE;
     LocalFree(descriptor); return ok;
 }
+// Helpers of other versions beside the pinned one.
+std::vector<std::filesystem::path> otherHelpers(const std::filesystem::path& config) {
+    std::vector<std::filesystem::path> found;
+    const auto exe = helperPath(config);
+    std::error_code ec;
+    for (std::filesystem::directory_iterator it(exe.parent_path(), ec), end; !ec && it != end; it.increment(ec)) {
+        const auto name = it->path().filename().native();
+        if (name.starts_with(L"launchme-xbox-") && name.ends_with(L".exe") && it->path().filename() != exe.filename() && regular(it->path()))
+            found.push_back(it->path());
+    }
+    return found;
+}
 std::filesystem::path prepareNative(const std::filesystem::path& config, bool download, const Cancel& cancel, const std::function<void(uint64_t)>& progress) {
     const auto exe = helperPath(config);
     std::error_code ec;
@@ -173,6 +185,7 @@ std::filesystem::path prepareNative(const std::filesystem::path& config, bool do
     if (error != DownloadError::none || cancel()) return {};
     if (updater::sha256File(part) != helper_digest) { std::filesystem::remove(part, ec); return {}; }
     if (!MoveFileExW(part.c_str(), exe.c_str(), MOVEFILE_REPLACE_EXISTING | MOVEFILE_WRITE_THROUGH)) return {};
+    for (const auto& old : otherHelpers(config)) std::filesystem::remove(old, ec); // One still running stays until the next time.
     return exe;
 }
 helper_process::Result invokeNative(const std::filesystem::path& exe, const std::filesystem::path& config, const std::vector<std::wstring>& arguments,
@@ -210,6 +223,7 @@ bool helperInstalled(const std::filesystem::path& config) {
     std::error_code ec; const auto exe = helperPath(config);
     return regular(exe) && std::filesystem::file_size(exe, ec) == helper_bytes;
 }
+bool helperOutdated(const std::filesystem::path& config) { return !helperInstalled(config) && !otherHelpers(config).empty(); }
 #else
 // Linux: next to the launcher (the AppImage ships it); LAUNCHME_XBOX_HELPER names another build.
 std::filesystem::path helperPath(const std::filesystem::path&) {
@@ -218,6 +232,7 @@ std::filesystem::path helperPath(const std::filesystem::path&) {
     return launcher.empty() ? std::filesystem::path{} : launcher.parent_path() / "launchme-xbox";
 }
 bool helperInstalled(const std::filesystem::path& config) { return xdg_paths::executableFile(helperPath(config)); }
+bool helperOutdated(const std::filesystem::path&) { return false; } // Shipped with the launcher.
 #endif
 
 bool validProductId(std::string_view id) { return token(id, 9, 16); }
