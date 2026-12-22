@@ -83,10 +83,11 @@ if [ -x "$BUILD/launchme-browser" ]; then
 fi
 
 # The build system's C and C++ libraries with their loader, for systems older than it (tools/linux/AppRun).
+# HarfBuzz too: linuxdeploy leaves it to the system, and the bundled Pango needs one as new as here.
 COMPAT="$APPDIR/usr/lib/compat"
 mkdir -p "$COMPAT"
 for library in ld-linux-x86-64.so.2 libc.so.6 libm.so.6 libmvec.so.1 libdl.so.2 libpthread.so.0 librt.so.1 libresolv.so.2 \
-  libutil.so.1 libanl.so.1 libstdc++.so.6 libgcc_s.so.1; do
+  libutil.so.1 libanl.so.1 libstdc++.so.6 libgcc_s.so.1 libharfbuzz.so.0; do
   file=$(ldconfig -p | awk -v name="$library" '$1 == name && /x86-64/ { print $NF; exit }')
   [ -n "$file" ] || { echo "no $library on this system"; exit 1; }
   cp -L "$file" "$COMPAT/$library"
