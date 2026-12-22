@@ -261,6 +261,19 @@ mod linux {
         entry: Option<String>,
     }
 
+    #[cfg(target_os = "linux")]
+    fn memory_file() -> std::io::Result<std::os::fd::RawFd> {
+        // SAFETY: memfd_create with a NUL-terminated name; the result is checked.
+        let fd = unsafe { libc::memfd_create(c"launchme-xbox".as_ptr(), 0) };
+        if fd < 0 { Err(std::io::Error::last_os_error()) } else { Ok(fd) }
+    }
+
+    // No memfd elsewhere, and no Wine there reads WINE_DLL_FILE_MAP: the caller decrypts in place.
+    #[cfg(not(target_os = "linux"))]
+    fn memory_file() -> std::io::Result<std::os::fd::RawFd> {
+        Err(std::io::ErrorKind::Unsupported.into())
+    }
+
     // Xodus' `run`: every encrypted file decrypted into a memfd the runner inherits, named in
     // WINE_DLL_FILE_MAP as "<fd>:\??\Z:\<unix path with backslashes>", '|' between files.
     pub async fn prepare_mapped(
@@ -292,11 +305,7 @@ mod linux {
                 continue;
             }
             // Without close-on-exec: the runner (and Wine in it) inherits the descriptor.
-            // SAFETY: memfd_create with a NUL-terminated name; the result is checked before use.
-            let fd = unsafe { libc::memfd_create(c"launchme-xbox".as_ptr(), 0) };
-            if fd < 0 {
-                return Err(Failure::new("storage", format!("memfd: {}", std::io::Error::last_os_error())));
-            }
+            let fd = memory_file().map_err(|e| Failure::new("storage", format!("memory file: {e}")))?;
             // SAFETY: a fresh descriptor this process owns alone.
             let owned = unsafe { OwnedFd::from_raw_fd(fd) };
             let mut output = File::from_std(std::fs::File::from(owned));

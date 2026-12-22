@@ -14,7 +14,8 @@
 // install --product <id> --dest <dir>, launch-prepare/run/launch-cleanup --dir <dir>,
 // offline-pc [--set true|false --confirm yes] (the designated offline PC; <profile>/offline.json),
 // activity --out <file> (played titles: last play, achievement counts, minutes),
-// achievements --title <id>, updates (newer packages of the games `install` put down).
+// achievements --title <id>, friends (names, presence, pictures), updates (newer packages of the games
+// `install` put down).
 // * stderr: progress as JSON lines {"progress":{"stage":"...","done":N,"total":M}}; anything else
 //   on stderr is a log line.
 // * The profile folder holds everything (DPAPI-protected tokens, the WebView2 data of the sign-in
@@ -33,7 +34,7 @@ mod install;
 mod launch;
 mod library;
 mod licensing;
-#[cfg(windows)]
+#[cfg(any(windows, target_os = "macos"))]
 mod login;
 #[cfg(target_os = "linux")]
 #[path = "login_linux.rs"]
@@ -212,6 +213,7 @@ async fn run(args: Arguments) -> Outcome {
         }
         "activity" => xboxlive::activity(&client, &tokens, &PathBuf::from(args.required("out")?)).await,
         "achievements" => xboxlive::achievements(&client, &tokens, args.required("title")?).await,
+        "friends" => xboxlive::friends(&client, &tokens).await,
         "updates" => updates::run(&client, &tokens, &args.profile).await,
         other => Err(Failure::new("usage", format!("unknown command {other}"))),
     }

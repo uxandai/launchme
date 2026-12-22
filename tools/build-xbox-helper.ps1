@@ -1,5 +1,7 @@
 # Builds the Xbox account helper (helpers/xbox, Rust, on Xodus) and prints what
-# src/store/xbox_account.cpp pins: its size and SHA-256. The published asset must be this file.
+# src/store/xbox_account.hpp pins: its size and SHA-256. The published asset must be this file: the tag
+# xbox-helper-v<version> builds and publishes it (.github/workflows/xbox-helper.yml), then
+# tools/pin_xbox_helper.py writes the pins.
 # -Install also copies it where Launchme looks for it (%LOCALAPPDATA%\Launchme\tools), for local testing.
 # Needs rustup's stable toolchain (Rust 1.98+) and protoc on PATH (Xodus compiles .proto files).
 param([switch]$Install)
@@ -31,7 +33,7 @@ $sha = (Get-FileHash -LiteralPath $published -Algorithm SHA256).Hash.ToLowerInva
 "Version: $version"
 "Bytes:   $bytes"
 "SHA-256: $sha"
-"Pin in src/store/xbox_account.hpp (helper_bytes) and .cpp (helper_digest)."
+"Pin with: python tools/pin_xbox_helper.py $published"
 
 if ($Install) {
     $config = if ($env:LAUNCHME_CONFIG_DIR) { $env:LAUNCHME_CONFIG_DIR } else { Join-Path $env:LOCALAPPDATA 'Launchme' }

@@ -1,5 +1,5 @@
-// Read-only Xbox Live: the account's played titles (last played, achievement counts, minutes played)
-// and one title's achievements. Endpoints and checks follow the Nexus backend's `game-activity` and
+// Read-only Xbox Live: the account's played titles (last played, achievement counts, minutes played),
+// one title's achievements and the account's friends. Endpoints and checks follow the Nexus backend's `game-activity` and
 // `achievements` commands (https://github.com/domsvoboda/nexus-backend, GPL-3.0); nothing here
 // writes presence, statistics or achievement progress.
 
@@ -16,6 +16,7 @@ use crate::output::{Failure, Outcome};
 
 const PROFILE: &str = "https://profile.xboxlive.com/users/me/profile/settings?settings=Gamertag";
 const MAX_TITLES: usize = 3000;
+const MAX_FRIENDS: usize = 1000;
 // The Xbox app's client and the user.auth scope Windows asks for (Xodus #256): the old hosting-app
 // request for `user.auth.xboxlive.com` is refused with HTTP 400 since Microsoft's change in December.
 const XBOX_CLIENT: &str = "000000004424da1f";
@@ -96,10 +97,14 @@ async fn read(response: reqwest::Response, limit: usize) -> Result<Value, Failur
 }
 
 async fn get(client: &reqwest::Client, authorization: &str, url: &str, limit: usize) -> Result<Value, Failure> {
+    get_version(client, authorization, url, "2", limit).await
+}
+
+async fn get_version(client: &reqwest::Client, authorization: &str, url: &str, contract: &str, limit: usize) -> Result<Value, Failure> {
     let response = client
         .get(url)
         .header("Authorization", authorization)
-        .header("x-xbl-contract-version", "2")
+        .header("x-xbl-contract-version", contract)
         .header("Accept-Language", "en-US")
         .timeout(std::time::Duration::from_secs(30))
         .send()
@@ -352,9 +357,81 @@ pub async fn achievements(client: &reqwest::Client, tokens: &TokenManager, title
     Ok(json!({ "title_id": title.to_string(), "unlocked": unlocked, "total": items.len(), "partial": partial, "items": items }))
 }
 
+// One person of the people hub's list. The game is only named while the presence says it is one
+// ("Home" and the store are titles too); a hidden presence reads as offline, as in the Xbox app.
+pub fn friend(person: &Value) -> Option<Value> {
+    let id = person["xuid"].as_str().filter(|id| decimal(id))?;
+    let gamertag = ["modernGamertag", "gamertag"].iter().find_map(|key| text(&person[*key], 64).filter(|s| !s.is_empty()))?;
+    // A modern gamertag shared by several players carries its number apart ("#1234").
+    let suffix = text(&person["modernGamertagSuffix"], 16).filter(|s| !s.is_empty() && s.bytes().all(|b| b.is_ascii_digit()));
+    let name = match (&suffix, person["modernGamertag"].as_str()) {
+        (Some(suffix), Some(modern)) if !modern.is_empty() => format!("{gamertag}#{suffix}"),
+        _ => gamertag,
+    };
+    let online = person["presenceState"].as_str() == Some("Online");
+    let game = online
+        .then(|| {
+            person["presenceDetails"]
+                .as_array()
+                .into_iter()
+                .flatten()
+                .find(|d| d["IsGame"] == json!(true) && d["State"].as_str() != Some("Inactive"))
+                .and_then(|d| text(&d["PresenceText"], 256))
+                .filter(|s| !s.is_empty())
+        })
+        .flatten();
+    Some(json!({
+        "xuid": id,
+        "gamertag": text(&person["gamertag"], 64),
+        "name": name,
+        "online": online,
+        "game": game,
+        "picture": safe_icon(&person["displayPicRaw"]),
+    }))
+}
+
+// `friends`: the account's friends with their presence (nothing is written, neither here nor there).
+pub async fn friends(client: &reqwest::Client, tokens: &TokenManager) -> Outcome {
+    let session = session(client, tokens).await?;
+    // Contract 3 and the decorations as OpenXbox's xbox-webapi asks for them (its `people` provider).
+    let value = get_version(
+        client,
+        &session.authorization,
+        "https://peoplehub.xboxlive.com/users/me/people/social/decoration/detail,presenceDetail",
+        "3",
+        8 * 1024 * 1024,
+    )
+    .await?;
+    let people = value["people"].as_array().ok_or_else(|| Failure::new("internal", "people answer"))?;
+    let friends: Vec<Value> = people.iter().filter_map(friend).take(MAX_FRIENDS).collect();
+    Ok(json!({ "friends": friends }))
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn friends_carry_a_name_a_presence_and_a_safe_picture_only() {
+        let person = json!({"xuid":"2535","gamertag":"Luna4821","modernGamertag":"Luna","modernGamertagSuffix":"4821","presenceState":"Online",
+            "displayPicRaw":"https://images-eds-ssl.xboxlive.com/image?url=abc&format=png",
+            "presenceDetails":[{"IsGame":false,"State":"Active","PresenceText":"Home"},{"IsGame":true,"State":"Active","PresenceText":"Forza Horizon 6"}]});
+        let v = friend(&person).unwrap();
+        assert_eq!(v["name"], "Luna#4821");
+        assert_eq!(v["gamertag"], "Luna4821");
+        assert_eq!(v["online"], true);
+        assert_eq!(v["game"], "Forza Horizon 6");
+        assert!(v["picture"].as_str().unwrap().starts_with("https://images-eds-ssl.xboxlive.com/"));
+        let mut away = person.clone();
+        away["presenceState"] = json!("Offline");
+        away["displayPicRaw"] = json!("https://evil.test/a.png");
+        away["modernGamertag"] = json!("");
+        let v = friend(&away).unwrap();
+        assert_eq!((v["online"].clone(), v["name"].clone()), (json!(false), json!("Luna4821")));
+        assert!(v["game"].is_null() && v["picture"].is_null());
+        assert!(friend(&json!({"xuid":"x","gamertag":"A"})).is_none());
+        assert!(friend(&json!({"xuid":"1"})).is_none());
+    }
 
     fn row() -> Value {
         json!({"id":"1","serviceConfigId":"11111111-1111-4111-8111-111111111111","titleAssociations":[{"id":42}],

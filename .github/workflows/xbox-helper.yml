@@ -1,0 +1,69 @@
+# Builds the Xbox account helper for Windows (helpers/xbox) with tools/build-xbox-helper.ps1, runs its
+# tests and prints the size and SHA-256 Launchme pins.
+#
+# A pushed xbox-helper-v<version> tag also publishes launchme-xbox-<version>.exe (the tag must match
+# helpers/xbox/Cargo.toml). The release is never GitHub's "latest": that one is Launchme's own, which
+# its updater reads. Afterwards: python3 tools/pin_xbox_helper.py, and commit the new pins.
+# workflow_dispatch only builds and keeps the file as a workflow artifact.
+
+name: Xbox helper
+
+env:
+  FORCE_JAVASCRIPT_ACTIONS_TO_NODE24: true
+
+on:
+  push:
+    tags:
+      - "xbox-helper-v[0-9]*"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  windows:
+    name: Windows helper
+    runs-on: windows-2025
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Version
+        id: version
+        shell: bash
+        run: |
+          version=$(sed -n 's/^version = "\(.*\)"/\1/p' helpers/xbox/Cargo.toml | head -1)
+          if [[ "$GITHUB_REF" == refs/tags/* && "$GITHUB_REF_NAME" != "xbox-helper-v$version" ]]; then
+            echo "::error::Tag $GITHUB_REF_NAME does not match helpers/xbox version $version"; exit 1
+          fi
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+
+      - name: Install protoc
+        run: choco upgrade protoc -y --no-progress
+
+      - name: Build and test
+        shell: pwsh
+        run: |
+          rustup toolchain install stable --profile minimal
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          $env:RUSTUP_TOOLCHAIN = 'stable'
+          ./tools/build-xbox-helper.ps1 | Tee-Object -FilePath $env:GITHUB_STEP_SUMMARY -Append
+
+      - uses: actions/upload-artifact@v7
+        with:
+          name: launchme-xbox
+          path: build/launchme-xbox-${{ steps.version.outputs.version }}.exe
+          if-no-files-found: error
+
+      # A published file is pinned by its hash, so an existing release is never overwritten.
+      - name: Publish the release
+        if: startsWith(github.ref, 'refs/tags/')
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          VERSION: ${{ steps.version.outputs.version }}
+        run: |
+          gh release create "$GITHUB_REF_NAME" "build/launchme-xbox-$VERSION.exe" --repo "$GITHUB_REPOSITORY" \
+            --title "Xbox helper $VERSION" --verify-tag --prerelease --latest=false \
+            --notes "The Xbox account helper Launchme downloads when asked (source: helpers/xbox, GPL-3.0). It is not Launchme itself."

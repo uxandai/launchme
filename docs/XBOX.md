@@ -13,8 +13,8 @@ asked. Its source is in [`helpers/xbox`](../helpers/xbox).
 
 ## Setup
 
-1. Open **Settings → Library → Xbox (⚙)**. **Xbox helper → Download** fetches `launchme-xbox-0.2.0.exe` of the
-   pinned release, checks its size and SHA-256 and stores it as `%LOCALAPPDATA%\Launchme\tools\launchme-xbox-0.2.0.exe`.
+1. Open **Settings → Library → Xbox (⚙)**. **Xbox helper → Download** fetches `launchme-xbox-0.2.1.exe` of the
+   pinned release, checks its size and SHA-256 and stores it as `%LOCALAPPDATA%\Launchme\tools\launchme-xbox-0.2.1.exe`.
    **Remove** deletes it again.
 2. **Account → Connect** opens Microsoft's sign-in in a small window of the helper (WebView2). After signing
    in, the library is downloaded. Closing the window cancels.
@@ -44,6 +44,7 @@ Microsoft (as Windows itself does). **Account connection → Sign out** removes 
   a refused license or signing out deletes the stored leases.
 - **Game Pass**: a *Game Pass* badge, *Game Pass* / *Purchased* filters and a *New in Game Pass* home row.
 - **Xbox Live**: achievements, playtime and last played, also for games the Xbox app installed.
+- **Friends**: a tab of the friends list, see [Friends](FRIENDS.md).
 - **Updates**: *Update available* when the store has a newer package of a game installed through Launchme;
   *Update* downloads only the changed files into the same folder.
 - **Bundles and add-ons**: a bought bundle's games appear one by one; its add-ons are counted on their game
@@ -62,7 +63,7 @@ Microsoft (as Windows itself does). **Account connection → Sign out** removes 
 ## Implementation
 
 - `helpers/xbox` (Rust): `status`, `login`, `logout`, `library`, `install`, `launch-prepare`, `run`,
-  `launch-cleanup`, `offline-pc`, `activity`, `achievements`, `updates`; one JSON answer on stdout, JSON progress on stderr. `tools/build-xbox-helper.ps1` builds it
+  `launch-cleanup`, `offline-pc`, `activity`, `achievements`, `friends`, `updates`; one JSON answer on stdout, JSON progress on stderr. `tools/build-xbox-helper.ps1` builds it
   and prints the size and SHA-256 pinned in `src/store/xbox_account.*` (the published asset must be that file).
 - `src/store/xbox_account.*`: the pinned download, the answers, the library and install records, the
   account/install worker, uninstall.
@@ -78,3 +79,8 @@ On the Linux build (highly experimental) the helper is not downloaded: `tools/bu
 `LAUNCHME_XBOX_HELPER` can name another build. Games install to `~/Games/Xbox/<title>` and run through Proton or
 Wine like other Windows games ([LINUX_WINE.md](LINUX_WINE.md)); before the first start Launchme installs Visual C++
 (`vcrun2022`, winetricks) into the game's prefix.
+
+## macOS
+
+Experimental. The helper is built like on Linux (`cargo build --release --manifest-path helpers/xbox/Cargo.toml`) and looked
+for next to the launcher; its sign-in window is macOS's own web view. Games run in Wine ([macos-port.md](macos-port.md)).

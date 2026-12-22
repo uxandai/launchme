@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
-# Builds the Xbox account helper for Linux (helpers/xbox, Rust, on Xodus) and prints its path, size
-# and SHA-256. Launchme does not download it on Linux: it runs the launchme-xbox next to its own
+# Builds the Xbox account helper for Linux and macOS (helpers/xbox, Rust, on Xodus) and prints its path, size
+# and SHA-256. Launchme does not download it there: it runs the launchme-xbox next to its own
 # executable (src/store/xbox_account.cpp), so a package (the AppImage) ships this file there.
 #
 #   tools/build-xbox-helper.sh [--out DIR] [--xgameruntime]
@@ -14,6 +14,7 @@
 # files), pkg-config and the development files of gtk4, webkitgtk-6.0, libsoup-3.0, dbus-1 and openssl
 # (Arch: gtk4 webkitgtk-6.0 dbus openssl protobuf; Debian/Ubuntu: libgtk-4-dev libwebkitgtk-6.0-dev
 # libsoup-3.0-dev libdbus-1-dev libssl-dev protobuf-compiler).
+# macOS needs only Rust and protoc: the sign-in window is the system's WebKit.
 set -euo pipefail
 
 root="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
@@ -28,28 +29,33 @@ while [ $# -gt 0 ]; do
     esac
 done
 
-for tool in cargo pkg-config; do
+mac=0; [ "$(uname -s)" = Darwin ] && mac=1
+if [ "$mac" = 1 ]; then tools=(cargo); modules=(); else tools=(cargo pkg-config); modules=(gtk4 webkitgtk-6.0 libsoup-3.0 dbus-1 openssl); fi
+bytes() { wc -c < "$1" | tr -d ' '; }
+sha256() { if [ "$mac" = 1 ]; then shasum -a 256 "$1"; else sha256sum "$1"; fi | cut -d' ' -f1; }
+
+for tool in "${tools[@]}"; do
     command -v "$tool" >/dev/null || { echo "$tool not found on PATH" >&2; exit 1; }
 done
 if [ -z "${PROTOC:-}" ] && ! command -v protoc >/dev/null; then
     echo "protoc not found (PATH or \$PROTOC)" >&2; exit 1
 fi
-for module in gtk4 webkitgtk-6.0 libsoup-3.0 dbus-1 openssl; do
+for module in ${modules[@]+"${modules[@]}"}; do
     pkg-config --exists "$module" || { echo "missing development files: $module" >&2; exit 1; }
 done
 
 version="$(sed -n 's/^version = "\(.*\)"/\1/p' "$crate/Cargo.toml" | head -1)"
-export CARGO_TARGET_DIR="${CARGO_TARGET_DIR:-$root/build/temp/xbox-helper-linux}"
+export CARGO_TARGET_DIR="${CARGO_TARGET_DIR:-$root/build/temp/xbox-helper-$(uname -s | tr '[:upper:]' '[:lower:]')}"
 cargo build --release --locked --manifest-path "$crate/Cargo.toml"
 cargo test --release --locked --manifest-path "$crate/Cargo.toml"
 
 mkdir -p "$root/build"
-published="$root/build/launchme-xbox-$version-linux-$(uname -m)"
+published="$root/build/launchme-xbox-$version-$([ "$mac" = 1 ] && echo macos || echo linux)-$(uname -m)"
 install -m 0755 "$CARGO_TARGET_DIR/release/launchme-xbox" "$published"
 echo "Helper:  $published"
 echo "Version: $version"
-echo "Bytes:   $(stat -c %s "$published")"
-echo "SHA-256: $(sha256sum "$published" | cut -d' ' -f1)"
+echo "Bytes:   $(bytes "$published")"
+echo "SHA-256: $(sha256 "$published")"
 if [ -n "$out" ]; then
     mkdir -p "$out"
     install -m 0755 "$published" "$out/launchme-xbox"
@@ -78,5 +84,5 @@ if [ "$runtime" = 1 ]; then
     destination="${out:-$root/build}/xgameruntime"
     mkdir -p "$destination"
     install -m 0644 "$source_dir/build/bin/xgameruntime.dll" "$destination/xgameruntime.dll"
-    echo "xgameruntime: $destination/xgameruntime.dll ($(stat -c %s "$destination/xgameruntime.dll") bytes, $rev)"
+    echo "xgameruntime: $destination/xgameruntime.dll ($(bytes "$destination/xgameruntime.dll") bytes, $rev)"
 fi

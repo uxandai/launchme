@@ -42,10 +42,10 @@ using text_encoding::wide;
 using text_encoding::wideLenient;
 
 #ifdef _WIN32
-// The helper is published with Launchme's releases (tools/build-xbox-helper.ps1 prints both values).
-constexpr auto helper_digest = "788d5f996282431ea91cc5b27d1fefd17a086406ffb940727fd6fa0977ab2f5d";
-constexpr auto helper_url = L"https://github.com/uxandai/launchme/releases/download/xbox-helper-v0.2.1/launchme-xbox-0.2.1.exe";
-constexpr auto helper_release = L"https://github.com/uxandai/launchme/releases/download/xbox-helper-v0.2.1/";
+// Published on its own tag (.github/workflows/xbox-helper.yml).
+std::wstring helperRelease() {
+    return L"https://github.com/uxandai/launchme/releases/download/xbox-helper-v" + std::wstring(helper_version) + L"/";
+}
 #endif
 constexpr std::wstring_view marker_name = L".launchme-xbox.json";
 constexpr std::wstring_view header_name = L".xodus-streaming.msixvc";
@@ -165,8 +165,9 @@ std::filesystem::path prepareNative(const std::filesystem::path& config, bool do
     if (!download || cancel()) return {};
     std::filesystem::create_directories(exe.parent_path(), ec); if (ec) return {};
     const std::filesystem::path part = exe.native() + L".part";
-    const auto error = httpDownload(helper_url, part, helper_bytes, cancel, progress, [](std::wstring_view url) {
-        return url.starts_with(helper_release) ||
+    const auto release = helperRelease();
+    const auto error = httpDownload(release + exe.filename().wstring(), part, helper_bytes, cancel, progress, [&release](std::wstring_view url) {
+        return url.starts_with(release) ||
                url.starts_with(L"https://release-assets.githubusercontent.com/") || url.starts_with(L"https://objects.githubusercontent.com/");
     });
     if (error != DownloadError::none || cancel()) return {};

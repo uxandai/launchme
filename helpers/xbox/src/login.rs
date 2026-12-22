@@ -1,5 +1,5 @@
 // Microsoft account sign-in, as xodus-cli's `login` (GPL-3.0, the Xodus authors): the Windows
-// "TokenBroker" inline login page in a WebView2 window, whose host bridge hands over the DA token
+// "TokenBroker" inline login page in a WebView2 window (macOS: WebKit), whose host bridge hands over the DA token
 // that is exchanged for the user's STS tokens. The WebView2 profile lives in <profile>\webview.
 
 use std::path::Path;
@@ -112,7 +112,7 @@ fn open(
             }
         })
         .build(window)
-        .map_err(|e| Failure::new("internal", format!("WebView2: {e}")))?;
+        .map_err(|e| Failure::new("internal", format!("web view: {e}")))?;
     session.webview = Some(webview);
     Ok(())
 }

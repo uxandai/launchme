@@ -40,8 +40,10 @@
 namespace xbox_account {
 using Cancel = std::function<bool()>;
 
+// The published Windows helper (tag xbox-helper-v<version>); tools/pin_xbox_helper.py writes all three.
 inline constexpr std::wstring_view helper_version = L"0.2.1";
 inline constexpr uint64_t helper_bytes = 17304576;
+inline constexpr std::string_view helper_digest = "788d5f996282431ea91cc5b27d1fefd17a086406ffb940727fd6fa0977ab2f5d";
 
 std::filesystem::path profileDirectory(const std::filesystem::path& config); // <config>\xbox
 std::filesystem::path libraryPath(const std::filesystem::path& config);      // The helper's synced library.

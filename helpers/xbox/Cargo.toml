@@ -1,6 +1,6 @@
 [package]
 name = "launchme-xbox"
-version = "0.2.1"
+version = "0.3.0"
 edition = "2024"
 rust-version = "1.98.0"
 license = "GPL-3.0-or-later"
@@ -31,6 +31,12 @@ sha2 = "0.10.9"
 windows-sys = { version = "0.61", features = ["Win32_Foundation", "Win32_Security_Cryptography", "Win32_System_Memory", "Win32_UI_WindowsAndMessaging"] }
 tao = "0.37.0"
 wry = "0.56.1"
+
+# macOS: the same window over the system's WebKit; libc for signals in `run`.
+[target.'cfg(target_os = "macos")'.dependencies]
+tao = "0.37.0"
+wry = "0.56.1"
+libc = "0.2"
 
 # Linux: the sign-in window is GTK 4 + WebKitGTK 6.0 (the WebKit the launcher's own browser uses);
 # libc for memfd_create and signals in `run`. webkit6 0.6 names gtk4's Accessible, which gtk4 0.11
