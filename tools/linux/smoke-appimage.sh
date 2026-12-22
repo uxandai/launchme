@@ -10,7 +10,7 @@ if [ "${1:-}" != --inside ]; then
   mkdir -p "$shots"
   docker build -q -t launchme-smoke - <<EOF
 FROM ubuntu:${LM_UBUNTU:-22.04}
-RUN apt-get update && DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends xvfb xdotool \
+RUN apt-get update && DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends xvfb xdotool x11-utils \
     imagemagick libgl1 libegl1 libgles2 libgl1-mesa-dri libfontconfig1 libfreetype6 libharfbuzz0b libfribidi0 fonts-dejavu-core \
     libasound2 libx11-6 libx11-xcb1 libxcb1 libxext6 libxcursor1 libxi6 libxrandr2 libxss1 libxfixes3 libxkbcommon0 libgbm1 libdrm2 \
     libexpat1 libusb-1.0-0 zlib1g
@@ -38,12 +38,15 @@ pid=$!
 window=""
 for ((i = 0; i < 60; ++i)); do
   kill -0 "$pid" 2>/dev/null || break
-  window="$(xdotool search --onlyvisible --name '^launchme$' 2>/dev/null | head -n 1 || true)"
+  # By its class: without the X11 data of the program's locale a window gets no title. Else any as large as the screen.
+  window="$(xdotool search --onlyvisible --class launchme 2>/dev/null | head -n 1 || true)"
+  [ -n "$window" ] || window="$(xwininfo -root -tree 2>/dev/null | awk '$1 ~ /^0x/ && / 1280x800\+/ { print $1; exit }' || true)"
   [ -n "$window" ] && break
   sleep 1
 done
 sleep 10
 import -window root /shots/appimage.png || true
+xwininfo -root -tree | sed -n '/child/,$p' || true
 cat /tmp/log
 [ -n "$window" ] || { echo "no window"; exit 1; }
 kill -0 "$pid" 2>/dev/null || { echo "the program ended"; exit 1; }
