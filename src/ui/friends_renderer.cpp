@@ -147,18 +147,19 @@ void Renderer::drawFriendChat(float x, float width) {
     if (!layout.page) { // The page needs none: the list stays beside the conversation.
         drawBackArrow(back_rect, drawButton(back_rect, s.back_focus ? 1.0f : 0.0f, 1, false, s.hover == 1), 6.0f);
     }
-    const float title_left = layout.page ? x + 26 : back.right + 14, title_width = x + layout.width - 24 - title_left - (s.joinable ? 112 : 0);
+    // Who it is: the picture as in the list, then the name over one quiet line: what is happening, else what the friend is doing.
+    const float picture_left = layout.page ? x + 26 : back.right + 14, title_left = picture_left + 58, title_mid = (back.top + back.bottom) * 0.5f;
+    const float title_width = x + layout.width - 24 - title_left - (s.joinable ? 112 : 0);
+    friendPicture(s.id, s.name, FriendNetwork::steam, D2D1::RectF(picture_left, title_mid - 22, picture_left + 44, title_mid + 22), 1);
     if (s.joinable) {
         const auto j = layout.join();
         const auto box = D2D1::RectF(j.left, j.top, j.right, j.bottom);
         brush(uiAccent()); target_->FillRoundedRectangle(pill(box), solid_.Get());
         textLine(tr(L"Dołącz"), box.left + 6, (box.top + box.bottom) * 0.5f, box.right - box.left - 12, friend_status_font_.Get(), inkOn(uiAccent(), 1), DWRITE_TEXT_ALIGNMENT_CENTER);
     }
-    textLine(s.name, title_left, (back.top + back.bottom) * 0.5f, title_width, category_font_.Get(), color(0.95f, 0.95f, 0.95f));
-    // One quiet line under it: what is happening, else what the friend is doing.
     const bool problem = s.failed && !s.status.empty();
-    textLine(s.status.empty() ? s.presence : s.status, x + 26, 94, layout.width - 50, friend_status_font_.Get(),
-             problem ? palette::danger() : color(0.62f, 0.62f, 0.62f));
+    textGroup(s.name, s.status.empty() ? s.presence : s.status, title_left, title_mid, title_width, friend_name_font_.Get(), color(0.95f, 0.95f, 0.95f),
+              friend_status_font_.Get(), problem ? palette::danger() : color(0.62f, 0.62f, 0.62f), 1);
     // Messages, measured first: the newest stay in view while the list follows them.
     const auto log = layout.log();
     const float log_width = log.right - log.left, bubble_max = std::floor(log_width * 0.82f), pad_x = 14, pad_y = 10, gap = 8;
