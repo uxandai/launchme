@@ -26,6 +26,13 @@ export HOME=/tmp/home XDG_RUNTIME_DIR=/tmp/run DISPLAY=:7 LIBGL_ALWAYS_SOFTWARE=
 mkdir -p "$HOME" "$XDG_RUNTIME_DIR"; chmod 700 "$XDG_RUNTIME_DIR"
 Xvfb :7 -screen 0 1280x800x24 > /dev/null 2>&1 &
 sleep 2
+# Everything an older system's libraries lack, at once (the start below stops at the first).
+compat=squashfs-root/usr/lib/compat
+missing="$(for file in squashfs-root/usr/bin/launchme squashfs-root/usr/lib/*.so*; do
+  LD_WARN=1 LD_BIND_NOW=1 LD_TRACE_LOADED_OBJECTS=1 "$compat/ld-linux-x86-64.so.2" --library-path "$compat" "$file" 2>&1 |
+    grep -E 'not found|undefined symbol' || true
+done | sort -u)"
+[ -z "$missing" ] || { echo "missing here:"; echo "$missing"; exit 1; }
 squashfs-root/AppRun > /tmp/log 2>&1 &
 pid=$!
 window=""
