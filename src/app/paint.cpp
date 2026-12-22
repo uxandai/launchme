@@ -1062,6 +1062,7 @@ void Launcher::paint(bool overlay) {
         case quick_menu::bar_item::controllers: wanted = quick_menu::Action::controllers; break;
         case quick_menu::bar_item::audio: wanted = quick_menu::Action::audio; break;
         case quick_menu::bar_item::music: wanted = quick_menu::Action::music; break;
+        case quick_menu::bar_item::friends: wanted = quick_menu::Action::friends; break;
         case quick_menu::bar_item::widgets: wanted = quick_menu::Action::widgets; break;
         default: break;
         }

@@ -74,7 +74,7 @@ void Launcher::loadNetworkFriends(uint32_t generation) {
             else app.friend_sources_at_.erase(network);
             auto people = result.friends;
             app.friend_sources_[network] = std::move(result);
-            if (!app.friends_open_) return;
+            if (!app.friendsWanted()) return;
             app.composeFriends();
             if (!people.empty()) app.loadFriendAvatars(std::move(people), app.friends_generation_);
         });
@@ -110,6 +110,7 @@ void Launcher::composeFriends() {
         const float limit = std::max(0.0f, friends_layout::bottom(friends_.friends, friendTabs()) - friendsFrame().height + 12);
         friends_scroll_ = static_cast<int>(std::clamp(static_cast<float>(friends_scroll_) + friends_layout::rowTop(friends_.friends, friends_cursor_, friendTabs()) - before, 0.0f, limit));
     } else friendsEnsureVisible();
+    friendsPopupRefresh();
     invalidateGameOverlay();
     InvalidateRect(hwnd_, nullptr, FALSE);
 }
@@ -149,7 +150,12 @@ void Launcher::friendsListClick(float left, float x, float y, bool back) {
     if (friendClientOffered()) { if (friends_layout::clientButton(left).contains(x, y)) openFriendClient(); return; }
     if (y < friends_layout::listTop(friendTabs())) return; // Rows scrolled under the header are hidden.
     const auto index = friends_layout::hit(friends_.friends, y + static_cast<float>(friends_scroll_), friendTabs());
-    if (index) { friends_cursor_ = *index; friends_back_ = false; friendsChat(); }
+    if (index) {
+        friends_cursor_ = *index; friends_back_ = false;
+        const float top = friends_layout::rowTop(friends_.friends, *index, friendTabs()) - static_cast<float>(friends_scroll_);
+        if (friendJoinable(friends_.friends[*index]) && friends_layout::joinButton(left, top).contains(x, y)) friendsJoinFocused();
+        else friendsChat();
+    }
 }
 
 bool Launcher::friendsListHit(float left, float x, float y, bool back) const {

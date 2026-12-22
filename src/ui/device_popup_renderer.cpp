@@ -132,6 +132,22 @@ void Renderer::drawDevicePopup() {
             }
             break;
         }
+        case dp::Kind::person: {
+            friendPicture(row.person, row.title, row.network, D2D1::RectF(r.left + 12, mid - 24, r.left + 60, mid + 24), alpha);
+            const bool join = row.connected;
+            const float text_left = r.left + 80, text_right = r.right - (join ? 124 : 16);
+            textLine(row.title, text_left, mid - 12, text_right - text_left, menu_font_.Get(), white());
+            textLine(row.subtitle, text_left, mid + 14, text_right - text_left, toast_sub_font_.Get(), row.playing ? white(0.82f) : gray());
+            if (join) { // Into their game: X, or a click here.
+                const auto c = layout.chip(*state, i);
+                const auto chip = D2D1::RectF(c.left, c.top, c.right, c.bottom);
+                brush(chosen ? white() : color(1, 1, 1, 0.16f * alpha));
+                target_->FillRoundedRectangle(corners::rect(chip, 18, 18), solid_.Get());
+                textLine(tr(L"Dołącz"), chip.left, mid, chip.right - chip.left, toast_font_.Get(),
+                         chosen ? color(0.06f, 0.065f, 0.075f, alpha) : white(), DWRITE_TEXT_ALIGNMENT_CENTER);
+            }
+            break;
+        }
         case dp::Kind::pair: {
             const float x = r.left + 32;
             line(x - 9, mid, x + 9, mid, white(), 2.4f); line(x, mid - 9, x, mid + 9, white(), 2.4f);

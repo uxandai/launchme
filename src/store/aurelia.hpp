@@ -27,7 +27,7 @@ inline constexpr const wchar_t* compatible_versions[] = {
     L"v0.3.1", L"v0.4.0", L"v0.4.1",
     L"v0.5.0", L"v0.5.1", L"v0.5.2", L"v0.5.3", L"v0.5.4", L"v0.5.5", L"v0.5.6", L"v0.5.7", L"v0.5.8",
     L"v0.6.0", L"v0.6.1", L"v0.6.2",
-    L"v0.7.0"
+    L"v0.7.0", L"v0.7.1"
 };
 inline constexpr std::wstring_view minimum_version = compatible_versions[0];
 inline constexpr std::wstring_view pinned_version = compatible_versions[std::size(compatible_versions) - 1];
@@ -36,6 +36,9 @@ inline constexpr std::wstring_view pinned_version = compatible_versions[std::siz
 // newer: past the list, not checked with this Launchme (it is used, and said so).
 enum class Support { missing, outdated, older, supported, newer };
 Support support(std::wstring_view installed);
+// The installed release is `version` or later: for options an older one would refuse.
+bool atLeast(std::wstring_view installed, std::wstring_view version);
+inline constexpr std::wstring_view stand_in_version = L"0.7.0", device_name_version = L"0.7.1";
 // GitHub's API address of one release (a tag from the list).
 std::wstring releaseUrl(std::wstring_view version);
 // The release asset for this system and the name it is installed under (<root>/<release>/<name>).
@@ -71,7 +74,7 @@ enum class Command {
     // in-app sign-ins of `--json login` (events on stderr, stdin kept open for the code and cancel).
     login_qr, login_password,
     health, login, logout, reconnect, library, libraries, info, achievements, friends, presence,
-    chat_history, chat_send, chat_live, install, downloads, cancel_install, update, verify, uninstall,
+    chat_history, chat_send, chat_live, join, install, downloads, cancel_install, update, verify, uninstall,
     play, launch_targets, running, stop, available, cloud_list, cloud_sync, dlc, enable_dlc, disable_dlc,
     manifests, pin, unpin, downgrade, branches, set_branch, move,
     // Aurelia's install backlog: pause keeps the partial files, stop (cancel_install) leaves the entry
@@ -86,6 +89,9 @@ enum class Command {
     collections_pull, collections_list, collections_show,
     // `config game <id>`, read only: the game's own settings (cloud_sync_effective: whether `play` syncs its saves).
     game_config,
+    // aureliaworks, the stand-in for the Steam client (`text`: "on", "auto": only while Steam is not running,
+    // "off"); turned on it is downloaded too. A game's licence is always asked of Steam first.
+    stand_in,
     // macOS, the Windows Steam client in Aurelia's own Wine prefix, which its Windows games run through: the Wine
     // it uses (folder: the program), and what is there (read only), its installation, sign-in and removal.
     steam_wine_runner, steam_wine_status, steam_wine_install, steam_wine_login, steam_wine_uninstall,
@@ -109,6 +115,8 @@ struct Request {
     bool force = false; // stop: end the recorded process tree at once (taskkill /F), as Zamknij grę does.
     // login_password: the password, given to the child as AURELIA_PASSWORD (never on a command line).
     std::wstring secret;
+    std::wstring device; // login_qr, login_password: the name Steam shows for this sign-in (device_name_version).
+    uint64_t lobby = 0; // join, and standalone started to join a friend (`id`): the lobby they are in.
     std::shared_ptr<Input> input; // login_qr, login_password: lines for the child's stdin.
     // play, cloud_sync, standalone: the game's Aurelia log (Opcje uruchamiania → Log Aurelii). They run
     // with -vv and all they write is appended there (play in this child, AURELIA_NO_DAEMON; a sync

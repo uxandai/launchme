@@ -70,6 +70,10 @@ Support support(std::wstring_view installed) {
     if (updater::newer(bare(pinned_version), v)) return Support::older;
     return Support::supported;
 }
+bool atLeast(std::wstring_view installed, std::wstring_view version) {
+    if (!installed.empty() && (installed.front() == L'v' || installed.front() == L'V')) installed.remove_prefix(1);
+    return !installed.empty() && (installed == version || updater::newer(installed, version));
+}
 std::wstring releaseUrl(std::wstring_view version) {
     return L"https://api.github.com/repos/Drackrath/Aurelia/releases/tags/" + std::wstring(version);
 }

@@ -17,6 +17,9 @@ Reply checked(const Request& request, Reply reply) {
     case Command::move: status = "moved"; break;
     case Command::downgrade: status = "downgraded"; break;
     case Command::play: status = "finished"; break;
+    case Command::join: // The running game was asked to join, or it was started for it and has ended.
+        if (const auto* launched = reply.data.get("launched"); !launched || launched->flag) status = "finished";
+        break;
     default: break;
     }
     if (status && (text(reply.data, "status") != status || integer(reply.data.get("app_id")) != request.app)) {
@@ -68,7 +71,8 @@ Reply launchStandalone(const Transport& invoke, Request request, const Cancel& c
 #ifndef _WIN32
     bool native = false; // The game's native build when it is installed, else the Windows one through Proton (macOS: Steam in Wine).
 #ifdef __APPLE__
-    constexpr const char* own = "macos", *windows_mode = "wine";
+    constexpr const char* own = "macos";
+    const char* windows_mode = request.folder.empty() ? "wine" : "none"; // A Wine given: there, without Steam.
 #else
     constexpr const char* own = "linux", *windows_mode = "none";
 #endif
@@ -115,7 +119,7 @@ Reply launchStandalone(const Transport& invoke, Request request, const Cancel& c
     }
     if (stopped()) return result({false, true, {}, tr(L"Anulowano")});
     if (event) { auto e = json::object(); e.properties["event"] = json::string("launchme-starting"); event(e); }
-    request.command = Command::play; request.steam = false;
+    request.command = request.lobby ? Command::join : Command::play; request.steam = false;
     auto played = send(request);
     // The game ran, or tried to: its saves go up even when `play` reported an error (a crash, an exit
     // code still leaves what it saved). Not when this was cancelled (Launchme closing): Launchme sends

@@ -492,7 +492,7 @@ void Launcher::controllerInput(const PadReading& state) {
             if (friends_open_) dashboardStick(state.ry, now); // The right stick scrolls the widgets.
             if (pressed(XINPUT_GAMEPAD_A) && !dashboardPress(2, true, now)) overlayKey(VK_RETURN);
             else if (pressed(XINPUT_GAMEPAD_B)) overlayKey(VK_ESCAPE);
-            else if (pressed(XINPUT_GAMEPAD_X) && dashboardSecondary()) invalidateGameOverlay();
+            else if (pressed(XINPUT_GAMEPAD_X) && (friendsJoinFocused() || dashboardSecondary())) invalidateGameOverlay();
         }
         controller_direction_ = direction; controller_buttons_ = buttons;
         return;
@@ -695,7 +695,7 @@ void Launcher::controllerInput(const PadReading& state) {
     if (cropOpen()) {
         if (shoulder) cropTab(shoulder);
         if (pressed(XINPUT_GAMEPAD_X)) cropReset();
-    } else if (pressed(XINPUT_GAMEPAD_X)) { noteUserInput(); if (dashboardSecondary()) {} else if (recentSearchFocused()) askForgetSearch(); else if (!settingsResetFocused()) openKeyboard(); } // Settings: a row's own value back to the default.
+    } else if (pressed(XINPUT_GAMEPAD_X)) { noteUserInput(); if (friendsJoinFocused() || dashboardSecondary()) {} else if (recentSearchFocused()) askForgetSearch(); else if (!settingsResetFocused()) openKeyboard(); } // Settings: a row's own value back to the default.
     if (shoulder && settingsOpen() && !settings_state_.editing) { noteUserInput(); settingsShoulder(shoulder); }
     if (shoulder && artworkOpen()) artworkPage(shoulder);
     if (shoulder && devicesOpen()) deviceColumn(shoulder);

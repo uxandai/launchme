@@ -420,6 +420,8 @@ void Launcher::settingsAppearanceRows() {
         tr(L"W pierwszym rzędzie trybu TV."), {}, settings_.music_tile});
     add({Id::music_bar, Control::toggle, tr(L"Muzyka na dolnym pasku"),
         L"", {}, settings_.music_bar});
+    add({Id::friends_bar, Control::toggle, tr(L"Znajomi na dolnym pasku"),
+        tr(L"Kto gra i kto jest dostępny, w małym panelu nad paskiem."), {}, settings_.friends_bar});
     section(tr(L"Wygląd"));
     if (!desktop_mode_) add({Id::wallpaper_pick, Control::action, tr(L"Tapeta"), wallpaperDescription(), wallpaperLabel()});
     accentRow(Id::ui_accent, tr(L"Kolor akcentu interfejsu"), tr(L"Przełączniki, suwaki, zaznaczenia i powiadomienia."),

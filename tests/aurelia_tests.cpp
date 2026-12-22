@@ -33,14 +33,15 @@ json::Value parsed(std::string_view text) { const auto v = json::parse(text); if
 // The compat list: the minimum and the pinned release; tags with or without "v".
 int compatList() {
     using S = aurelia::Support;
-    if (aurelia::minimum_version != L"v0.3.1" || aurelia::pinned_version != L"v0.7.0" ||
+    if (aurelia::minimum_version != L"v0.3.1" || aurelia::pinned_version != L"v0.7.1" ||
         aurelia::pinned_version != aurelia::compatible_versions[std::size(aurelia::compatible_versions) - 1]) return 1;
     if (aurelia::support(L"") != S::missing || aurelia::support(L"garbage") != S::missing) return 2;
     if (aurelia::support(L"v0.2.6") != S::outdated || aurelia::support(L"0.3.0") != S::outdated) return 3;
-    if (aurelia::support(L"v0.3.1") != S::older || aurelia::support(L"0.4.1") != S::older || aurelia::support(L"v0.5.8") != S::older) return 4;
-    if (aurelia::support(L"v0.7.0") != S::supported || aurelia::support(L"0.7.0") != S::supported) return 5;
-    if (aurelia::support(L"v0.7.1") != S::newer || aurelia::support(L"v1.0.0") != S::newer) return 6;
+    if (aurelia::support(L"v0.3.1") != S::older || aurelia::support(L"0.4.1") != S::older || aurelia::support(L"v0.7.0") != S::older) return 4;
+    if (aurelia::support(L"v0.7.1") != S::supported || aurelia::support(L"0.7.1") != S::supported) return 5;
+    if (aurelia::support(L"v0.7.2") != S::newer || aurelia::support(L"v1.0.0") != S::newer) return 6;
     if (aurelia::releaseUrl(L"v0.5.7") != L"https://api.github.com/repos/Drackrath/Aurelia/releases/tags/v0.5.7") return 7;
+    if (!aurelia::atLeast(L"v0.7.1", L"0.7.1") || !aurelia::atLeast(L"0.8.0", L"0.7.1") || aurelia::atLeast(L"v0.7.0", L"0.7.1") || aurelia::atLeast(L"", L"0.7.0")) return 9;
     // config game: read only, the game's id.
     if (aurelia::arguments({aurelia::Command::game_config, 902}) != std::vector<std::wstring>{L"--json", L"config", L"game", L"902"}) return 8;
     return 0;
@@ -98,6 +99,11 @@ int main(int argc, char** argv) {
     for (const auto invalid : {"-1", "1.0", "1e3", "18446744073709551616", "null", "true"}) { const auto n = parsed(invalid); CHECK(!aurelia::integer(&n)); }
     aurelia::Request request{C::downgrade, 902, 903, 8593343465227540543ULL};
     CHECK(aurelia::arguments(request) == std::vector<std::wstring>({L"--json", L"downgrade", L"902", L"--depot", L"903", L"--manifest", L"8593343465227540543"}));
+    request = {C::stand_in}; CHECK(aurelia::arguments(request).empty());
+    request.text = L"off"; CHECK(aurelia::arguments(request) == std::vector<std::wstring>({L"--json", L"config", L"aureliaworks", L"off"}));
+    request.text = L"auto"; CHECK(aurelia::arguments(request) == std::vector<std::wstring>({L"--json", L"config", L"aureliaworks", L"auto", L"--install", L"--ticket-check", L"on"}));
+    request = {C::login_qr}; request.device = L"Launchme on host";
+    CHECK(aurelia::arguments(request) == std::vector<std::wstring>({L"--json", L"login", L"--qr", L"--timeout", L"300", L"--device-name", L"Launchme on host"}));
     request = {C::chat_send}; request.id = 76561198000000001ULL; request.text = L"--help & \"hello\" \\";
     CHECK(aurelia::arguments(request).back() == request.text && aurelia::arguments(request)[4] == L"--");
     request.text.assign(4001, L'a'); CHECK(aurelia::arguments(request).empty());
@@ -111,6 +117,9 @@ int main(int argc, char** argv) {
     CHECK(aurelia::arguments(request) == std::vector<std::wstring>({L"--json", L"play", L"902", L"--no-update", L"--steam-mode", L"none"}));
     request.text = L"windows";
     CHECK(aurelia::arguments(request) == std::vector<std::wstring>({L"--json", L"play", L"902", L"--no-update", L"--platform", L"windows", L"--steam-mode", L"wine"}));
+    request.folder = L"/soju/bin/wine"; // aureliaworks: in this Wine, without the Steam client.
+    CHECK(aurelia::arguments(request) == std::vector<std::wstring>({L"--json", L"play", L"902", L"--no-update", L"--platform", L"windows", L"--steam-mode", L"none", L"--proton", L"/soju/bin/wine"}));
+    request.folder.clear();
     request.text = L"linux"; CHECK(aurelia::arguments(request).empty());
     request = {C::install, 902}; request.text = L"macos"; CHECK(aurelia::arguments(request) == std::vector<std::wstring>({L"--json", L"install", L"902"}));
     request.text = L"windows"; request.folder = L"/games/steam";
@@ -581,6 +590,10 @@ int main(int argc, char** argv) {
     std::cout << "Aurelia native runner: output limit" << std::endl;
     reply = aurelia::invoke(runtime, {C::info, 903}, never); CHECK(!reply.ok);
     std::cout << "Aurelia native runner: streaming cancellation" << std::endl;
+    request = {C::join, 1145350}; request.id = 76561198000000001ULL;
+    CHECK(aurelia::arguments(request).empty());
+    request.lobby = 109775240912345678ULL;
+    CHECK(aurelia::arguments(request) == std::vector<std::wstring>({L"--json", L"join", L"76561198000000001", L"--app", L"1145350", L"--lobby", L"109775240912345678"}));
     std::atomic_bool stop = false; request = {C::chat_live}; request.id = 76561198000000001ULL;
     const auto live_start = GetTickCount64();
     reply = aurelia::invoke(runtime, request, [&] { return stop.load() || GetTickCount64() - live_start > 3000; }, [&](const auto& v) { if (aurelia::text(v, "event") == "ready") stop = true; });

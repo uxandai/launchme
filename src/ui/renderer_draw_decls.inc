@@ -270,6 +270,8 @@ private:
     const ControllerArt* controllerArt(devices::Picture picture);
     void drawFriends();
     void drawFriendsList(float x);
+    // A friend's picture with their network's mark at its corner: the list's rows and the bar's Znajomi.
+    void friendPicture(uint64_t id, const std::wstring& name, FriendNetwork network, D2D1_RECT_F box, float alpha = 1);
     void drawFriendChat(float x, float width = 440.0f); // A friend's conversation (friend_chat_view.hpp): the drawer's width or the page's.
     void drawFriendsPage(float progress);
     void pageBack(D2D1_RECT_F back, float focus, bool hovered);

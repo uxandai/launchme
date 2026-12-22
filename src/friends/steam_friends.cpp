@@ -83,12 +83,29 @@ FriendsResult fetchSteamFriends(uint64_t steam_id) {
             const auto name = string(&profile, "personaname");
             if (!name.empty()) person.name = wide(name);
             person.game = wide(string(&profile, "gameextrainfo"));
+            if (const auto app = steamId(string(&profile, "gameid")); app && app <= UINT32_MAX) person.app_id = static_cast<uint32_t>(app);
+            person.lobby = steamId(string(&profile, "lobbysteamid"));
+            person.server = publicServer(string(&profile, "gameserverip"));
             person.avatar_url = wide(string(&profile, "avatarmedium"));
             if (const auto* state = profile.get("personastate")) person.status = state->intOr();
         }
     }
     sortFriends(result.friends);
     return result;
+}
+
+std::wstring publicServer(std::string_view address) {
+    unsigned parts[5]{};
+    size_t at = 0;
+    for (int i = 0; i < 5; ++i) {
+        const size_t first = at;
+        while (at < address.size() && at - first < 5 && address[at] >= '0' && address[at] <= '9') parts[i] = parts[i] * 10 + static_cast<unsigned>(address[at++] - '0');
+        if (at == first || parts[i] > (i < 4 ? 255u : 65535u)) return {};
+        if (i < 4 && (at >= address.size() || address[at++] != (i < 3 ? '.' : ':'))) return {};
+    }
+    const bool reachable = parts[0] != 0 && parts[0] != 10 && parts[0] != 127 && parts[0] < 224 && !(parts[0] == 169 && parts[1] == 254) &&
+                           !(parts[0] == 192 && parts[1] == 168) && !(parts[0] == 172 && parts[1] >= 16 && parts[1] < 32) && parts[4] != 0;
+    return at == address.size() && reachable ? wide(address) : std::wstring{};
 }
 
 void sortFriends(std::vector<FriendInfo>& friends) {
@@ -121,8 +138,14 @@ ProfilePresence profilePresence(std::string_view xml) {
     presence.known = true;
     presence.status = *state == "online" || *state == "in-game" ? 1 : 0;
     if (*state == "in-game")
-        if (const auto info = element(xml, "inGameInfo"))
+        if (const auto info = element(xml, "inGameInfo")) {
             if (const auto game = element(*info, "gameName")) presence.game = wide(game->substr(0, 256));
+            if (const auto link = element(*info, "gameLink"))
+                if (const auto app = link->find("/app/"); app != std::string_view::npos)
+                    if (const auto id = steamId(std::string(link->substr(app + 5, 10))); id <= UINT32_MAX) presence.app_id = static_cast<uint32_t>(id);
+        }
+    if (*state == "in-game")
+        if (const auto server = element(xml, "inGameServerIP")) presence.server = publicServer(*server);
     // Without <inGameInfo> the state message names the game ("In-Game<br/>Name", "In non-Steam game").
     if (*state == "in-game" && presence.game.empty())
         if (auto message = element(xml, "stateMessage")) {

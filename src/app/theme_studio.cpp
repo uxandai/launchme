@@ -200,6 +200,7 @@ void Launcher::themeBuildOptions() {
         toggle(Id::quick_bar_controllers, L"Kontrolery", (s.quick_bar_mask & quick_menu::bar_item::controllers) != 0);
         toggle(Id::quick_bar_audio, L"Dźwięk", (s.quick_bar_mask & quick_menu::bar_item::audio) != 0);
         toggle(Id::music_bar, L"Muzyka", s.music_bar);
+        toggle(Id::friends_bar, L"Znajomi", s.friends_bar);
         toggle(Id::quick_bar_widgets, L"Widżety", (s.quick_bar_mask & quick_menu::bar_item::widgets) != 0);
         cards(Id::device_menu, Look::text, L"Menu kontrolerów i dźwięku", static_cast<int>(s.device_menu), names(device_menus, device_menus.size()));
         break;
@@ -886,6 +887,7 @@ uint32_t Launcher::themeBarItem() const {
     case Id::quick_bar_controllers: return quick_menu::bar_item::controllers;
     case Id::quick_bar_audio: return quick_menu::bar_item::audio;
     case Id::music_bar: return quick_menu::bar_item::music;
+    case Id::friends_bar: return quick_menu::bar_item::friends;
     case Id::quick_bar_widgets: return quick_menu::bar_item::widgets;
     default: return 0;
     }

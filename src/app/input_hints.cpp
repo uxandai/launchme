@@ -122,6 +122,12 @@ void Launcher::inputHints(ViewContext& context) const {
         add(HintButton::back, tr(L"Zamknij"));
         return;
     }
+    if (friendToJoin()) { // A friend whose game can be joined, in the list or in the bar's small panel.
+        add(HintButton::accept, tr(L"Wybierz"));
+        hints.push_back({HintButton::search, tr(L"Dołącz"), L"J"});
+        add(HintButton::back, friends_open_ ? tr(L"Wstecz") : tr(L"Zamknij"));
+        return;
+    }
     if (friends_open_ || menu_open_ || category_menu_open_) { selectAndClose(); return; }
     if (libraryControls() && library_controls_.open()) {
         const bool views = library_controls_.panel == library_ui::Panel::views;

@@ -54,18 +54,29 @@ void Launcher::aureliaWindowsRows() {
         row.locked = true;
         return;
     }
+    if (settings_.aurelia_stand_in) { // Without the Steam client: nothing to install or sign in to.
+        aureliaStandInRow();
+        aureliaWindowsBuildsRow();
+        return;
+    }
     const auto& client = aurelia_steam_wine_;
     auto& row = add(A::steam_wine, tr(L"Steam dla Windows"), tr(L"Działa w Wine (Soju) i ma własne logowanie"),
                     aurelia_steam_wine_busy_ ? tr(L"Czekam na okno Steam…") : !client.known ? tr(L"Sprawdzanie…") :
                     !client.installed ? tr(L"Zainstaluj") : !client.signed_in ? tr(L"Zaloguj") : tr(L"Gotowy"));
     row.locked = !settings_.aurelia || aurelia_steam_wine_busy_ || !client.known;
-    auto& builds = add(A::windows_builds, tr(L"Zawsze wersja dla Windows"), tr(L"Także wtedy, gdy gra ma wersję na Maca"));
-    builds.toggle = true; builds.checked = settings_.aurelia_windows_builds; builds.locked = !settings_.aurelia;
+    aureliaStandInRow();
+    aureliaWindowsBuildsRow();
     if (client.installed) {
         auto& remove = add(A::steam_wine_remove, tr(L"Usuń Steam dla Windows"), {});
         remove.danger = true; remove.locked = aurelia_steam_wine_busy_;
     }
 #endif
+}
+
+void Launcher::aureliaWindowsBuildsRow() {
+    aurelia_ui::Row row{tr(L"Zawsze wersja dla Windows"), tr(L"Także wtedy, gdy gra ma wersję na Maca"), {}, A::windows_builds};
+    row.toggle = true; row.checked = settings_.aurelia_windows_builds; row.locked = !settings_.aurelia;
+    aurelia_ui_.rows.push_back(std::move(row));
 }
 
 // Downloads the project's package (kept for the undo) and opens it; its own window does the rest.

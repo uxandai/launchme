@@ -160,6 +160,9 @@ void Launcher::aureliaRows() {
                 replaces.description = tr(L"Konto, gry, kolekcje i czas gry z Aurelii; gry bez klienta Steam.");
                 replaces.locked = !settings_.aurelia;
             }
+#if !defined(_WIN32) && !defined(__APPLE__) // macOS: on the page of Steam's Windows games.
+            aureliaStandInRow();
+#endif
         }
 #ifdef __APPLE__
         {
@@ -391,6 +394,7 @@ void Launcher::aureliaActivate(Row row, bool confirmed) {
         if (settingsOpen()) buildSettingsRows();
         aureliaRows(); audio_.context(); return;
     }
+    if (row.action == A::stand_in) { aureliaStandIn(); return; }
     if (row.action == A::helper) { installAurelia(); return; }
     if (row.action == A::windows_page) { aureliaPage(P::windows); return; }
     if (row.action == A::windows_mode) {
@@ -532,6 +536,46 @@ void Launcher::aureliaActivate(Row row, bool confirmed) {
     InvalidateRect(hwnd_, nullptr, FALSE);
 }
 
+// aureliaworks, experimental: Aurelia answers a game's Steam calls itself, so a game that needs Steam runs without
+// its client. On Linux only while Steam is not running; on macOS for Windows games, run in Wine without Steam.
+void Launcher::aureliaStandInRow() {
+    Row row; row.action = A::stand_in; row.toggle = true; row.checked = settings_.aurelia_stand_in;
+    const bool able = aurelia::atLeast(aurelia_version_, aurelia::stand_in_version);
+    row.title = tr(L"Zastępnik klienta Steam (eksperyment)");
+    row.description = aurelia_stand_in_busy_ ? tr(L"Pobieranie…") : !able ? tr(L"Najpierw zaktualizuj Aurelię") :
+                      tr(L"Gry, które wymagają Steama, działają bez niego. Gry z anti-cheatem są pomijane.");
+    row.locked = !settings_.aurelia || aurelia_stand_in_busy_ || (!able && !row.checked);
+    aurelia_ui_.rows.push_back(std::move(row));
+}
+
+void Launcher::aureliaStandIn() {
+    if (!aurelia_transport_ || aurelia_stand_in_busy_) return;
+    const bool on = !settings_.aurelia_stand_in;
+    aurelia_stand_in_busy_ = true;
+    aurelia::Request request{C::stand_in};
+#ifdef __APPLE__
+    request.text = on ? L"on" : L"off"; // The Mac's own Steam does not serve a game in Wine.
+#else
+    request.text = on ? L"auto" : L"off";
+#endif
+    aureliaRequest(std::move(request), [on](Launcher& app, aurelia::Reply reply) {
+        app.aurelia_stand_in_busy_ = false;
+        if (reply.ok) { app.settings_.aurelia_stand_in = on; app.settings_dirty_ = true; app.saveSettings(); }
+        if (!app.aurelia_ui_.open) return;
+        app.aureliaRows(); // The setup page says its own status.
+        if (!reply.ok && !reply.cancelled) app.aurelia_ui_.status = reply.error;
+    });
+    aureliaRows(); audio_.context();
+}
+
+// The name of this sign-in in Steam's prompt on the phone and in its list of devices.
+std::wstring Launcher::signInName() {
+    wchar_t host[256]{}; DWORD size = 256;
+    std::wstring name = GetComputerNameW(host, &size) ? std::wstring(host) : std::wstring{};
+    std::erase_if(name, [](wchar_t c) { return c < 0x20 || c == 0x7f; });
+    return name.empty() ? std::wstring(L"Launchme") : L"Launchme on " + name.substr(0, 40);
+}
+
 // macOS: is the Windows Steam client there, and signed in? Asked when the setup page opens.
 void Launcher::aureliaSteamWineCheck() {
 #ifdef __APPLE__
@@ -628,6 +672,7 @@ void Launcher::aureliaLoginProcess(aurelia::Request request) {
     aurelia_login_input_ = std::make_shared<aurelia::Input>();
     aurelia_login_cancel_ = std::make_shared<std::atomic_bool>(false);
     request.input = aurelia_login_input_;
+    if (aurelia::atLeast(aurelia_version_, aurelia::device_name_version)) request.device = signInName();
     const auto generation = ++aurelia_login_generation_;
     s.qr.clear(); s.qr_size = 0; s.qr_scanned = false; s.qr_failed = false;
     if (qr) aurelia_setup_status_ = s.login_account.empty() ? tr(L"Pobieranie kodu QR…") : tr(L"Konto: ") + s.login_account;

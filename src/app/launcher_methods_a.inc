@@ -119,6 +119,7 @@ private:
     // macOS: the Windows Steam client in Wine that runs Windows builds (the setup page).
     aurelia::SteamWine aurelia_steam_wine_;
     bool aurelia_steam_wine_busy_ = false;
+    bool aurelia_stand_in_busy_ = false; // aureliaworks is being downloaded or switched.
     // macOS: what each installed game was built for (library/mac_build.hpp), read once per installation in the
     // background (src/app/mac_builds.cpp). macBuildFor answers `unknown` until then; the cards carry it for drawing.
     struct KnownMacBuild { std::wstring place; MacBuild build = MacBuild::unknown; bool ready = false; };
@@ -134,6 +135,10 @@ private:
     void steamPatchOpen(bool undo);
     void aureliaSteamWineCheck();
     void aureliaSteamWine(aurelia_ui::Action action);
+    void aureliaStandInRow();      // aureliaworks (experimental): its switch, on the setup page or macOS's page of Windows games.
+    void aureliaStandIn();
+    void aureliaWindowsBuildsRow();
+    static std::wstring signInName();
     json::Value aurelia_page_data_;
     aurelia_ui::Action aurelia_library_action_ = aurelia_ui::Action::install;
     const wchar_t* aureliaLibraryTitle() const;
@@ -163,7 +168,7 @@ private:
     void aureliaRequest(aurelia::Request request, std::function<void(Launcher&, aurelia::Reply)> done,
                        std::function<void(Launcher&, json::Value)> progress = {}, std::shared_ptr<std::atomic_bool> cancel = {});
     void aureliaOperation(aurelia::Request request, const Game& game);
-    void aureliaLaunch(const Game& game);
+    void aureliaLaunch(const Game& game, uint64_t join_friend = 0, uint64_t lobby = 0); // Both: into that friend's lobby.
     void aureliaStop(const Game& game);
     void aureliaUninstall(const Game& game);
     void aureliaAnswer(bool yes);
@@ -587,6 +592,16 @@ private:
     uint64_t next_popup_poll_ = 0;
     bool devicePopupWanted() const;
     void openDevicePopup(devices::Panel panel, bool overlay);
+    // Znajomi's popup over the bottom bar (friends_popup.cpp) and Dołącz do gry (friend_join.cpp).
+    void openFriendsPopup();
+    void friendsPopupRefresh();
+    void friendsPopupAccept(const device_popup::Row& row);
+    void openFriendsList();
+    void openFriend(const FriendInfo& person);
+    bool friendsWanted() const; // The drawer or the popup shows friends: answers are for them.
+    bool friendJoinable(const FriendInfo& person) const;
+    const FriendInfo* friendToJoin() const; // The chosen friend, when their game can be joined.
+    void joinFriend(const FriendInfo& person);
     void closeDevicePopup();
     void devicePopupKey(WPARAM key, bool repeated);
     void devicePopupAccept();
