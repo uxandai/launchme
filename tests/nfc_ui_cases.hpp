@@ -50,10 +50,10 @@ int LauncherUiTest::nfcCartridges(HWND window) {
     const auto key2 = gameKey(second);
     auto& editor = app.custom_editor_;
 
-    // 1. Tryb TV: Właściwości gry shows Ogólne, Grafika, Uruchamianie, Skrypty, Mody, Zapisy i Skróty (6 tabs).
+    // 1. Tryb TV: Właściwości gry shows Ogólne, Grafika, Uruchamianie, Skrypty, Mody, Zapisy i skróty (6 tabs).
     app.openLaunchEditor(first);
     if (!app.customEditorOpen() || !editor.nfc_offered || !editor.music_offered || editor.tabCount() != 6 + editor.mods_offered) return 24101; // Muzyka included.
-    // Step to Zapisy i Skróty tab (last tab).
+    // Step to Zapisy i skróty tab (last tab).
     app.customEditorTab(ui::Tab::extras);
     if (!editor.nfc() || editor.focus != Item::tab_extras) return 24102;
     if (!editor.nfc_reader.empty() || !editor.nfc_uid.empty() || editor.nfc_pairing) return 24103;
@@ -61,7 +61,7 @@ int LauncherUiTest::nfcCartridges(HWND window) {
     // Reader connects.
     app.onNfcEvent({nfc::Event::Kind::reader_changed, {}, L"ACS ACR122 0"});
     if (editor.nfc_reader != L"ACS ACR122 0") return 24104;
-    // Right enters Zapisy i Skróty content, then Down reaches nfc_bind ("Powiąż kartę").
+    // Right enters Zapisy i skróty content, then Down reaches nfc_bind ("Powiąż kartę").
     app.customEditorKey(VK_RIGHT, false);
     for (int i = 0; i < 10 && editor.focus != Item::nfc_bind; ++i) app.customEditorKey(VK_DOWN, false);
     if (editor.focus != Item::nfc_bind) return 24105;
@@ -123,7 +123,7 @@ int LauncherUiTest::nfcCartridges(HWND window) {
 
     // 3. Re-bind tag to first, then move same tag to second (must unbind from first).
     app.nfcBind(key1, "04:A2:3F:11:9B:5C:80");
-    app.openLaunchEditor(second); // No install folder → 5 tabs (Ogólne, Grafika, Uruchamianie, Skrypty, Zapisy i Skróty).
+    app.openLaunchEditor(second); // No install folder → 5 tabs (Ogólne, Grafika, Uruchamianie, Skrypty, Zapisy i skróty).
     if (!editor.nfc_offered || editor.mods_offered || !editor.music_offered || editor.tabCount() != 6) return 24119;
     app.customEditorTab(ui::Tab::extras);
     app.nfcPanelTogglePair();

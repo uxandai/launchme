@@ -223,7 +223,7 @@ private:
     // "Opcje uruchamiania…" of a library game (my_games.cpp): user-added, DRM-free and Steam games.
     bool launchEditable(const Game& game) const;
     void openLaunchEditor(const Game& game, custom_game_ui::Tab initial_tab = custom_game_ui::Tab::general);
-    // Unified Game Properties helpers (src/app/game_properties.cpp): Ogólne, Grafika, Zapisy i Skróty.
+    // Unified Game Properties helpers (src/app/game_properties.cpp): Ogólne, Grafika, Zapisy i skróty.
     void propsPanelOpen(const Game& game, custom_game_ui::Tab initial_tab);
     void propsLoadMetadata(const Game& game);
     bool propsSaveMetadata();

@@ -344,7 +344,7 @@ int LauncherUiTest::trayAndBackgroundCrop(HWND window) {
         app.back();
     }
     {
-        // Granie i Kontrolery → Sterowanie i nakładka: the client the Widżety's Discord tile opens.
+        // Granie i kontrolery → Sterowanie i nakładka: the client the Widżety's Discord tile opens.
         app.openSettings(); app.settings_state_.selectCategory(static_cast<int>(settings_ui::Category::controllers)); app.buildSettingsRows();
         const auto row = std::find_if(app.settings_rows_.begin(), app.settings_rows_.end(), [](const auto& r) { return r.id == settings_ui::Id::discord_program; });
         if (row == app.settings_rows_.end() || std::any_of(app.settings_rows_.begin(), app.settings_rows_.end(), [](const auto& r) { return r.id == settings_ui::Id::discord_program_reset; })) return 28423;

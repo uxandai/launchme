@@ -1,7 +1,7 @@
 # DualSense over Bluetooth
 
 The optional bridge presents up to four Bluetooth DualSense and DualSense Edge pads as USB controllers.
-In **Settings → Gaming & Controllers → Advanced**, enable **DualSense over Bluetooth**.
+In **Settings → Gaming & controllers → Advanced**, enable **DualSense over Bluetooth**.
 The first Bluetooth connection can also offer setup. A wired controller does not trigger the offer.
 Speaker and microphone are separate, both off by default. Microphone capture requires both permission
 in Launchme and an open capture stream on the virtual device. Haptics strength also affects rumble.
@@ -33,7 +33,7 @@ Controller tiles show **BT** for Bluetooth, **BT+** for a DualSense on the activ
 wired USB DualSense with Launchme's LED, test and DSX mod support. Each connected DualSense gets a player slot
 (P1–P4) with its own lightbar colour and player indicator LEDs; clicking the controller tile opens its options
 (per-pad lightbar colour saved by hardware address across USB+ and BT+, plus trigger/haptics/audio tests).
-The optional loopback **DSX mod receiver** (`127.0.0.1:6969`, enabled in **Settings → Gaming & Controllers → Advanced**)
+The optional loopback **DSX mod receiver** (`127.0.0.1:6969`, enabled in **Settings → Gaming & controllers → Advanced**)
 translates DSX UDP instructions (`TriggerUpdate`, `RGBUpdate`, `PlayerLED`, `MicLED`, `ResetToUserSettings`,
 `GetDSXStatus`) for USB+, BT+ and Bluetooth DualSense pads without running external DSX software.
 The controller list counts a bridged pad once. Its **Disconnect** button targets the physical

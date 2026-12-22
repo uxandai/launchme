@@ -3,7 +3,7 @@
 //   Zidentyfikuj grę… and 2-press Przywróć automatyczne.
 // - Grafika: 4-slot artwork preview hub (Okładka, Plakat, Tło, Logo) that jumps straight into
 //   the full artwork browser on the chosen slot, plus Kadruj and Pobierz grafiki ponownie.
-// - Zapisy i Skróty: Ludusavi backup/restore, Aurelia Cloud, desktop/Start/Steam shortcut toggles,
+// - Zapisy i skróty: Ludusavi backup/restore, Aurelia Cloud, desktop/Start/Steam shortcut toggles,
 //   and the NFC cartridge controls below them.
 #include "launcher.hpp"
 #include "launcher_internal.hpp"

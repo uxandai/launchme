@@ -121,10 +121,9 @@ void Launcher::compatSettingsRows() {
             row.locked = compat_.installer.has_value();
             add(std::move(row));
         }
-        add({Id::compat_stores_open, Control::count, tr(L"Sklepy i launchery"),
-             tr(L"Każdy w swoim prefiksie, jednym kliknięciem."),
-             std::to_wstring(std::count_if(std::begin(store_installers), std::end(store_installers),
-                                           [&](const StoreInstaller& store) { return installedStore(store); }))});
+        const auto stores = std::count_if(std::begin(store_installers), std::end(store_installers), [&](const StoreInstaller& store) { return installedStore(store); });
+        add({Id::compat_stores_open, Control::count, tr(L"Sklepy i launchery"), tr(L"Każdy w swoim prefiksie, jednym kliknięciem."),
+             stores ? std::to_wstring(stores) : std::wstring{}});
         section(tr(L"Domyślnie"));
         {
             Row row{Id::compat_default_tool, Control::choice, tr(L"Wersja Protona / Wine"),

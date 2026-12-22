@@ -28,15 +28,16 @@ void Renderer::drawFriends() {
     // scene one-third of a viewport away from its edge. With glass the scene under the drawer
     // is frosted and the black lets more of it through.
     if (desktop_style_) {
-        // The desktop window: a solid side panel, as its other panels, over the dimmed window. Its shadow parts it
-        // from the game's own panel under it, which may be a little wider.
+        // The desktop window: a solid side panel, as its other panels, over the dimmed window. It reaches a little
+        // past the game's own panel, which may lie under it.
+        const float pane = x - 5;
         brush(D2D1::ColorF(0.01f, 0.012f, 0.016f, 0.28f * progress));
         target_->FillRectangle(D2D1::RectF(0, 0, viewport_.width, height), solid_.Get());
-        drawSoftShadow(D2D1::RectF(x, -60, viewport_.width + 60, height + 60), 0, 26, 0, 0.7f * progress);
+        drawSoftShadow(D2D1::RectF(pane, -60, viewport_.width + 60, height + 60), 0, 26, 0, 0.7f * progress);
         brush(desktop_theme::current().menu); // Motyw okna.
-        target_->FillRectangle(D2D1::RectF(x, 0, viewport_.width, height), solid_.Get());
+        target_->FillRectangle(D2D1::RectF(pane, 0, viewport_.width, height), solid_.Get());
         brush(palette::gray(1, 0.08f));
-        target_->FillRectangle(D2D1::RectF(x, 0, x + 1, height), solid_.Get());
+        target_->FillRectangle(D2D1::RectF(pane, 0, pane + 1, height), solid_.Get());
     } else if (flipped()) {
         // The light one: a white pane with an edge of its own; a fade would run into the white page.
         const float edge = std::min(1.0f, progress * 1.4f);

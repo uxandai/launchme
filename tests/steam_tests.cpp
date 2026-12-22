@@ -230,7 +230,7 @@ int main(int argc, char** argv) {
         login << "\"users\"\n{\n\"76561198000000042\"\n{\n"
               << "\"AutoLogin\" \"1\"\n\"timestamp\" \"100\"\n}\n}\n";
     }
-    manifest(root, 10, "Zainstalowana", 4, 0, 300);
+    manifest(root, 10, "Zainstalowana", 4, 86400, 300); // Steam's mark for "played, no date".
     manifest(root, 20, "Grana", 4, 100, 100);
     manifest(root, 30, "Powtorzona", 4, 50, 10);
     manifest(second, 30, "Powtorzona", 4, 180, 10);
@@ -242,7 +242,7 @@ int main(int argc, char** argv) {
     const auto games = scanInstalledGames(root);
     const auto limited = scanInstalledGames(root, 2);
     if (games.size() != 3 || games[0].app_id != 30 || games[0].last_played != 180 ||
-        games[1].app_id != 20 || games[2].app_id != 10 ||
+        games[1].app_id != 20 || games[2].app_id != 10 || games[2].last_played ||
         limited.size() != 2 || limited[0].app_id != 30) {
         std::cerr << "Library scanning, ranking, filtering, or limit failed\n";
         return 1;

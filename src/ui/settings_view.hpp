@@ -246,7 +246,7 @@ enum class Page {
     // Biblioteka → Emulacja: the ROM folder, the emulators and the console row; one system (key: its folder).
     emulation, emulation_system,
     fps_limiter, // Funkcje -> FPS i limiter: the widget, its graph, the frame limiter and the limits of single games.
-    dualsense, // Granie i Kontrolery -> DualSense: Bluetooth BT+ bridge, speaker/haptics/mic, drivers and DSX UDP 6969.
+    dualsense, // Granie i kontrolery -> DualSense: Bluetooth BT+ bridge, speaker/haptics/mic, drivers and DSX UDP 6969.
     hidden_studios, // Biblioteka → Ukryci wydawcy i developerzy: each one with a switch to show it again.
     excluded_games, // Biblioteka → Co pokazywać → Wykluczone gry: each title with Przywróć.
     // Biblioteka → Ekran główny i kolekcje: every home row (key: its id on Page::home_row) with where it shows.
@@ -321,7 +321,7 @@ inline constexpr auto categories = std::to_array<CategoryInfo>({
 #endif
     {trKey(L"Media i dane"), trKey(L"Okładki, filmy w tle i klucze usług.")},
     {trKey(L"Dźwięk"), trKey(L"Urządzenia audio, głośność, muzyka i dźwięki.")},
-    {trKey(L"Granie i Kontrolery"), trKey(L"Pady, nakładka w grze, uruchamianie i FPS.")},
+    {trKey(L"Granie i kontrolery"), trKey(L"Pady, nakładka w grze, uruchamianie i FPS.")},
     {trKey(L"Pluginy"), trKey(L"Rozszerzenia launchera i ich ustawienia.")},
     {trKey(L"Asystent"), trKey(L"Postać, model AI, głos, zdjęcia i Launchfeed.")},
     {trKey(L"Pamięć masowa"), trKey(L"Dyski, rozmiary gier, duplikaty i czyszczenie cache.")},

@@ -183,62 +183,31 @@ void Renderer::drawDownloadProgressBar(float left, float right, float cy, float 
     if (end <= begin + 0.5f) return;
 
     const auto accent = uiAccent();
-    const auto white = gray(1.0f);
     const auto fill_rect = corners::rect(D2D1::RectF(begin, bar_top, end, bar_bottom), half, half);
-    // The fill itself says how far it is; the PS5-style sweep over it is only a light, never read as its end.
-    if (moving) brush(D2D1::ColorF(accent.r, accent.g, accent.b, 0.66f * alpha));
+    // The fill alone says how far it is; the light gliding over it fades out on both sides, so it never reads as an end.
+    if (moving) brush(D2D1::ColorF(accent.r, accent.g, accent.b, 0.72f * alpha));
     else brush(fraction && *fraction >= 0.999f ? D2D1::ColorF(accent.r, accent.g, accent.b, 0.78f * alpha) : gray(0.62f, 0.36f * alpha));
     target_->FillRoundedRectangle(fill_rect, solid_.Get());
-
     if (!moving) return;
 
-    // Fast, even PS5-style sweep: a stronger accent bar-on-bar with a crisp white sheen travelling left to right.
     const float span = end - begin;
+    if (span <= 6.0f) return;
 #ifdef LAUNCHME_UI_TEST
-    const float cycle = 0.65f;
+    const float phase = 0.5f;
 #else
-    const float cycle = std::fmod(elapsed_ * 1.15f + static_cast<float>(row_index) * 0.21f, 1.35f);
+    const float phase = std::fmod(elapsed_ * 0.62f + static_cast<float>(row_index) * 0.21f, 1.0f);
     ui_animating_ = true;
 #endif
-    const float t = std::clamp(cycle, 0.0f, 1.0f);
-    const float fade_in = std::clamp(t / 0.06f, 0.0f, 1.0f);
-    const float fade_out = t <= 0.80f ? 1.0f : 1.0f - std::clamp((t - 0.80f) / 0.20f, 0.0f, 1.0f);
-    const float env = fade_in * fade_out * alpha;
-    if (span > 6.0f && env > 0.004f) {
-        const float sweep_end = begin + span * t;
-        if (sweep_end > begin + 1.0f) {
-            const auto sweep_rr = corners::rect(D2D1::RectF(begin, bar_top, sweep_end, bar_bottom), half, half);
-            Microsoft::WRL::ComPtr<ID2D1GradientStopCollection> stops;
-            Microsoft::WRL::ComPtr<ID2D1LinearGradientBrush> fill_sweep;
-            const D2D1_GRADIENT_STOP s[] = {
-                {0.00f, D2D1::ColorF(accent.r, accent.g, accent.b, 0.10f * env)},
-                {0.52f, D2D1::ColorF(accent.r, accent.g, accent.b, 0.76f * env)},
-                {0.84f, blendColor(accent, white, 0.55f, 0.94f * env)},
-                {1.00f, blendColor(accent, white, 0.96f, 1.00f * env)}
-            };
-            if (SUCCEEDED(createStops(s, 4, stops.GetAddressOf())) &&
-                SUCCEEDED(target_->CreateLinearGradientBrush(
-                    D2D1::LinearGradientBrushProperties(D2D1::Point2F(begin, cy), D2D1::Point2F(sweep_end, cy)),
-                    stops.Get(), fill_sweep.GetAddressOf()))) {
-                target_->FillRoundedRectangle(sweep_rr, fill_sweep.Get());
-            }
-            // Crisp white glint band riding the leading edge, clipped strictly inside the filled bar.
-            const float glint_w = std::min(span * 0.28f, 44.0f);
-            Microsoft::WRL::ComPtr<ID2D1GradientStopCollection> gstops;
-            Microsoft::WRL::ComPtr<ID2D1LinearGradientBrush> glint;
-            const D2D1_GRADIENT_STOP gs[] = {
-                {0.0f, D2D1::ColorF(1.0f, 1.0f, 1.0f, 0.0f)},
-                {0.78f, D2D1::ColorF(1.0f, 1.0f, 1.0f, 0.65f * env)},
-                {1.0f, D2D1::ColorF(1.0f, 1.0f, 1.0f, 0.0f)}
-            };
-            if (SUCCEEDED(createStops(gs, 3, gstops.GetAddressOf())) &&
-                SUCCEEDED(target_->CreateLinearGradientBrush(
-                    D2D1::LinearGradientBrushProperties(D2D1::Point2F(sweep_end - glint_w, cy), D2D1::Point2F(sweep_end + 4.0f, cy)),
-                    gstops.Get(), glint.GetAddressOf()))) {
-                target_->FillRoundedRectangle(fill_rect, glint.Get());
-            }
-        }
-    }
+    const float reach = std::clamp(span * 0.35f, 24.0f, 140.0f); // From the light's middle to where it is gone.
+    const float middle = begin - reach + (span + 2 * reach) * phase;
+    const auto light = [&](float strength) { return D2D1::ColorF(accent.r, accent.g, accent.b, strength * alpha); };
+    const D2D1_GRADIENT_STOP glow[] = {{0.0f, light(0)}, {0.3f, light(0.35f)}, {0.5f, light(0.95f)}, {0.7f, light(0.35f)}, {1.0f, light(0)}};
+    Microsoft::WRL::ComPtr<ID2D1GradientStopCollection> stops;
+    Microsoft::WRL::ComPtr<ID2D1LinearGradientBrush> glide;
+    if (SUCCEEDED(createStops(glow, static_cast<UINT32>(std::size(glow)), stops.GetAddressOf())) &&
+        SUCCEEDED(target_->CreateLinearGradientBrush(D2D1::LinearGradientBrushProperties(D2D1::Point2F(middle - reach, cy), D2D1::Point2F(middle + reach, cy)),
+                                                     stops.Get(), glide.GetAddressOf())))
+        target_->FillRoundedRectangle(fill_rect, glide.Get());
 }
 
 void Renderer::drawDownloads() {

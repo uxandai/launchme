@@ -927,7 +927,7 @@ void Launcher::desktopChromeView(desktop_ui::View& view) {
         auto& entry = desktop_entries_[static_cast<size_t>(at)];
         if (view.downloads_moving > 0) {
             entry.badge = view.downloads_fraction >= 0
-                ? std::to_wstring(static_cast<int>(std::lround(view.downloads_fraction * 100.0f))) + L"%"
+                ? std::to_wstring(static_cast<int>(std::floor(view.downloads_fraction * 100.0f + 0.001f))) + L"%"
                 : std::to_wstring(view.downloads_moving);
             entry.count = static_cast<size_t>(view.downloads_moving);
             entry.counted = true;

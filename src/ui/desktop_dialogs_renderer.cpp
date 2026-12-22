@@ -343,7 +343,7 @@ void Renderer::drawDesktopCustomEditor() {
             }
             const std::wstring label = tab == custom_game_ui::Tab::general ? std::wstring(tr(L"Ogólne")) :
                                        tab == custom_game_ui::Tab::artwork ? std::wstring(tr(L"Grafika")) :
-                                       tab == custom_game_ui::Tab::extras ? std::wstring(tr(L"Zapisy i Skróty")) :
+                                       tab == custom_game_ui::Tab::extras ? std::wstring(tr(L"Zapisy i skróty")) :
                                        tab == custom_game_ui::Tab::music ? std::wstring(tr(L"Muzyka")) :
                                        tab == custom_game_ui::Tab::mods ? std::wstring(tr(L"Mody")) :
                                        tab == custom_game_ui::Tab::scripts ? std::wstring(tr(L"Skrypty")) : std::wstring(tr(L"Uruchamianie"));
@@ -630,7 +630,7 @@ void Renderer::drawDesktopCustomEditor() {
         }
     }
     if (ui.extras()) {
-        // Zapisy i Skróty: Ludusavi, Aurelia Cloud, Shortcuts toggles, then compact NFC rows.
+        // Zapisy i skróty: Ludusavi, Aurelia Cloud, Shortcuts toggles, then compact NFC rows.
         for (int row = 0; row < ui.extraCount(); ++row) {
             const auto& ex = ui.extra_rows[static_cast<size_t>(row)];
             const Rect r{content_left, y + 4, fields_right, y + 54};
@@ -693,7 +693,7 @@ void Renderer::drawDesktopCustomEditor() {
             const float suspend_w = r_suspend.right - 64 - (r_suspend.left + 12);
             const std::wstring suspend_hint = ui.nfc_quick_resume
                 ? tr(L"Szybkie wznawianie wstrzymuje grę po zdjęciu karty")
-                : tr(L"Wymaga Szybkiego wznawiania (Ustawienia → Granie i Kontrolery)");
+                : tr(L"Wymaga Szybkiego wznawiania (Ustawienia → Granie i kontrolery)");
             textLine(tr(L"Wstrzymaj grę po zdjęciu karty"), r_suspend.left + 12, r_suspend.top + 18, suspend_w, desktop_strong_font_.Get(), palette::text());
             textLine(suspend_hint, r_suspend.left + 12, r_suspend.top + 37, suspend_w, desktop_small_font_.Get(), palette::muted());
             if (ui.focus == Item::nfc_suspend) desktopFocusRing(r_suspend, 8);

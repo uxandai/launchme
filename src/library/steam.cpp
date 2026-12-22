@@ -107,7 +107,10 @@ std::optional<Game> manifest(const std::filesystem::path& path, bool& complete) 
         const auto& [key, value] = *field;
         if (key == "appid") { const auto id = number(value); game.app_id = id <= UINT32_MAX ? static_cast<uint32_t>(id) : 0; }
         else if (key == "name") game.name = wide(value);
-        else if (key == "LastPlayed") game.last_played = number(value);
+        else if (key == "LastPlayed") { // 2 January 1970 is Steam's mark for a game played before it kept dates.
+            const auto played = number(value);
+            game.last_played = played == 86400 ? 0 : played;
+        }
         else if (key == "LastUpdated") game.last_updated = number(value);
         else if (key == "LastOwner") game.steam_owner = number(value);
         else if (key == "StateFlags") { state = number(value); has_state = true; }

@@ -82,7 +82,7 @@ struct MusicRow {
     std::wstring title, detail; // detail: its channel and length.
 };
 inline constexpr int music_results = 6; // Rows the tab keeps for results (the panel's size stays).
-// One row on the "Zapisy i Skróty" tab: Ludusavi backup/restore, Aurelia Cloud, or a system/Steam shortcut toggle.
+// One row on the "Zapisy i skróty" tab: Ludusavi backup/restore, Aurelia Cloud, or a system/Steam shortcut toggle.
 struct ExtraRow {
     enum class Kind { save_backup, save_restore, save_ludusavi, save_center, aurelia_cloud, shortcut_desktop, shortcut_menu, shortcut_steam, shortcut_sunshine } kind = Kind::save_backup;
     std::wstring label;
@@ -194,14 +194,14 @@ struct State {
     std::wstring mod_folder;  // The program's folder ("" while unknown).
     std::wstring mod_target;  // "Emulator: PCSX2" for an emulated game; empty for a game.
     bool mod_busy = false;    // An install or removal runs (the note says what).
-    // The NFC / Zapisy i Skróty tab: saves (Ludusavi, Aurelia Cloud), system/Steam shortcuts, and NFC tags.
+    // The NFC / Zapisy i skróty tab: saves (Ludusavi, Aurelia Cloud), system/Steam shortcuts, and NFC tags.
     bool nfc_offered = false;
     std::wstring nfc_reader;   // Connected PC/SC reader name; empty when none.
     std::wstring nfc_uid;      // Bound tag UID ("04:A2:..."); empty when unbound.
     bool nfc_pairing = false;  // Waiting for a card tap to bind to this game.
     bool nfc_suspend = false;  // Suspend running game when its tag is removed (requires Quick Resume).
     bool nfc_quick_resume = false;
-    // Unified Game Properties: Ogólne (metadata), Grafika (4-slot artwork hub), Zapisy i Skróty (extra_rows).
+    // Unified Game Properties: Ogólne (metadata), Grafika (4-slot artwork hub), Zapisy i skróty (extra_rows).
     bool general_offered = false;
     std::array<std::wstring, 7> meta_shown; // Original metadata values when opened (to save only modified fields).
     std::wstring meta_identity;
@@ -437,9 +437,9 @@ struct Layout {
     bool meta_identify = false, meta_overridden = false;
     bool artwork = false;
     bool mods = false;     // State::mods(): the Mody tab is shown.
-    bool extras = false;   // State::extras(): the Zapisy i Skróty tab is shown.
+    bool extras = false;   // State::extras(): the Zapisy i skróty tab is shown.
     int extra_count = 0;
-    bool nfc = false;      // State::nfc(): the NFC rows inside Zapisy i Skróty are shown.
+    bool nfc = false;      // State::nfc(): the NFC rows inside Zapisy i skróty are shown.
     bool nfc_bound = false, nfc_pairing = false;
     bool music = false;    // State::music(): the Muzyka tab is shown.
     int music_count = 0;
@@ -622,7 +622,7 @@ struct Layout {
         const float top = artSlot(3).bottom + 18.0f;
         return {left, top, left + w, top + 52.0f};
     }
-    // Zapisy i Skróty: extra_rows (Ludusavi, Aurelia Cloud, Shortcuts) followed by compact NFC rows.
+    // Zapisy i skróty: extra_rows (Ludusavi, Aurelia Cloud, Shortcuts) followed by compact NFC rows.
     settings_ui::Rect extraRow(int index) const { return card(index); }
     settings_ui::Rect extraAction(int index) const { return control(extraRow(index), 0, button_width + 30); }
     int extraAt(float x, float y) const {
@@ -630,7 +630,7 @@ struct Layout {
         for (int row = 0; row < extra_count; ++row) if (extraRow(row).contains(x, y)) return row;
         return -1;
     }
-    // The NFC rows at the bottom of Zapisy i Skróty (compact: reader + bound card in one card, suspend below).
+    // The NFC rows at the bottom of Zapisy i skróty (compact: reader + bound card in one card, suspend below).
     settings_ui::Rect nfcCardRow() const { return card(extra_count); }
     settings_ui::Rect nfcBindButton() const { return control(nfcCardRow(), 0, button_width); }
     settings_ui::Rect nfcUnbindButton() const { return control(nfcCardRow(), button_width + gap, remove_width); }

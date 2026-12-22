@@ -87,7 +87,7 @@ int LauncherUiTest::downloadsDashboard(HWND window) {
         desktop_ui::View chrome;
         app.desktopChromeView(chrome);
         const int dl_idx = app.desktopEntryIndex("downloads");
-        if (dl_idx < 0 || app.desktop_entries_[static_cast<size_t>(dl_idx)].badge != L"37%") return 9408;
+        if (dl_idx < 0 || app.desktop_entries_[static_cast<size_t>(dl_idx)].badge != L"36%") return 9408; // As the page itself counts it.
         if (chrome.notifications_unread != 3) return 9409;
     }
     if (!capturePng(L"downloads-desktop-dashboard.png")) return 9403;

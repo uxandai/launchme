@@ -163,7 +163,7 @@ void Renderer::drawDesktopDownloads(const Layout& layout, const View& view) {
             desktopButton(action, 1, smoothHover(0xD6A0u + static_cast<uint64_t>(i), view.hover == hit), view.pressed == hit, true, 0, view.download_actions[static_cast<size_t>(i)]);
             meta_right = action.left - 8;
         } else if (row.fraction) {
-            const auto percent = std::to_wstring(static_cast<int>(std::lround(*row.fraction * 100))) + L"%";
+            const auto percent = std::to_wstring(static_cast<int>(std::floor(*row.fraction * 100 + 0.001f))) + L"%";
             const float pw = textAdvance(percent, desktop_strong_font_.Get());
             textLine(percent, meta_right - pw, cy - 9, pw + 2, desktop_strong_font_.Get(), row.moving ? palette::text() : gray(0.7f));
         }

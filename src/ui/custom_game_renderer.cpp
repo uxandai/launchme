@@ -126,7 +126,7 @@ void Renderer::drawCustomGameEditor() {
             if (shown) fill(r, gray(1, 0.13f), pill_r);
             const std::wstring label = tab == Tab::general ? std::wstring(tr(L"Ogólne")) :
                                        tab == Tab::artwork ? std::wstring(tr(L"Grafika")) :
-                                       tab == Tab::extras ? std::wstring(tr(L"Zapisy i Skróty")) :
+                                       tab == Tab::extras ? std::wstring(tr(L"Zapisy i skróty")) :
                                        tab == Tab::music ? std::wstring(tr(L"Muzyka")) :
                                        tab == Tab::mods ? std::wstring(tr(L"Mody")) :
                                        tab == Tab::scripts ? std::wstring(tr(L"Skrypty")) : std::wstring(tr(L"Uruchamianie"));
@@ -414,7 +414,7 @@ void Renderer::drawCustomGameEditor() {
             toggle(suspend_right, middle(suspend), ui.nfc_suspend);
             const std::wstring suspend_hint = ui.nfc_quick_resume
                 ? tr(L"Szybkie wznawianie wstrzymuje grę po zdjęciu karty")
-                : tr(L"Wymaga Szybkiego wznawiania (Ustawienia → Granie i Kontrolery)");
+                : tr(L"Wymaga Szybkiego wznawiania (Ustawienia → Granie i kontrolery)");
             textGroup(tr(L"Wstrzymaj grę po zdjęciu karty"), suspend_hint, suspend.left + 24, middle(suspend),
                       suspend_right - 66 - 148 - 12 - suspend.left - 24, title_font, gray(0.93f), body, gray(0.55f), 1);
         }
