@@ -19,19 +19,27 @@ runs:
     - name: Install system dependencies
       shell: bash
       run: |
-        # A mirror that stops answering is left after half a minute and tried again, instead of holding the build.
-        printf 'Acquire::Retries "5";\nAcquire::http::Timeout "30";\nAcquire::https::Timeout "30";\n' | sudo tee /etc/apt/apt.conf.d/99launchme >/dev/null
-        sudo apt-get update
-        sudo apt-get install -y --no-install-recommends \
-          gcc-14 g++-14 clang cmake ninja-build pkg-config git python3 nasm file imagemagick \
-          libicu-dev libssl-dev libsecret-1-dev libcurl4-openssl-dev libpng-dev libwebp-dev libexpat1-dev \
-          libsqlite3-dev libglib2.0-dev libarchive-dev libsystemd-dev libpulse-dev \
-          libavformat-dev libavcodec-dev libavutil-dev libswresample-dev libswscale-dev \
-          libfontconfig-dev libfreetype-dev libharfbuzz-dev libgl-dev libegl-dev \
-          libgtk-4-dev libwebkitgtk-6.0-dev libsoup-3.0-dev libx11-dev \
-          libxext-dev libxrandr-dev libxcursor-dev libxi-dev libxss-dev libxfixes-dev libxtst-dev libxkbcommon-dev \
-          libwayland-dev wayland-protocols libdecor-0-dev libdrm-dev libgbm-dev libgles-dev \
+        # A mirror that stops answering is left after half a minute; one that only trickles is left after
+        # four, and the next try goes past the runner's nearest mirror. What has come so far is kept.
+        printf 'Acquire::Retries "3";\nAcquire::http::Timeout "30";\nAcquire::https::Timeout "30";\n' | sudo tee /etc/apt/apt.conf.d/99launchme >/dev/null
+        packages=(
+          gcc-14 g++-14 clang cmake ninja-build pkg-config git python3 nasm file imagemagick
+          libicu-dev libssl-dev libsecret-1-dev libcurl4-openssl-dev libpng-dev libwebp-dev libexpat1-dev
+          libsqlite3-dev libglib2.0-dev libarchive-dev libsystemd-dev libpulse-dev
+          libavformat-dev libavcodec-dev libavutil-dev libswresample-dev libswscale-dev
+          libfontconfig-dev libfreetype-dev libharfbuzz-dev libgl-dev libegl-dev
+          libgtk-4-dev libwebkitgtk-6.0-dev libsoup-3.0-dev libx11-dev
+          libxext-dev libxrandr-dev libxcursor-dev libxi-dev libxss-dev libxfixes-dev libxtst-dev libxkbcommon-dev
+          libwayland-dev wayland-protocols libdecor-0-dev libdrm-dev libgbm-dev libgles-dev
           libasound2-dev libpipewire-0.3-dev libudev-dev libdbus-1-dev libusb-1.0-0-dev
+        )
+        for try in 1 2 3 4; do
+          if sudo timeout 120 apt-get update && sudo timeout 240 apt-get install -y --no-install-recommends --download-only "${packages[@]}"; then break; fi
+          [ "$try" = 4 ] && exit 1
+          echo "::warning::The package mirror is too slow, trying another one"
+          [ ! -f /etc/apt/apt-mirrors.txt ] || sudo sed -i '/azure/d' /etc/apt/apt-mirrors.txt
+        done
+        sudo apt-get install -y --no-install-recommends "${packages[@]}"
 
     # The Impeller SDK (a pinned Flutter engine revision plus our C ABI extension) takes the longest;
     # it is rebuilt only when its build inputs change. ~/launchme-impeller/sdk is where
