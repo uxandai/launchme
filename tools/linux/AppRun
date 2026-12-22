@@ -1,0 +1,16 @@
+#!/bin/sh
+# The AppImage's entry (make-appimage.sh). On a system with the C library the program was built with, or a
+# newer one, it starts as is. An older system (the oldest supported Ubuntu LTS) gets the C and C++ libraries
+# in usr/lib/compat through their own loader. They are not used everywhere: a newer system's graphics
+# drivers need that system's C library. Only this program is loaded that way; nothing is put in the
+# environment of the games it starts except LAUNCHME_PROGRAM (system_info::executablePath).
+here="$(dirname "$(readlink -f "$0")")"
+program="$here/usr/bin/launchme"
+compat="$here/usr/lib/compat"
+need="$(cat "$compat/glibc-version" 2>/dev/null)"
+host="$(getconf GNU_LIBC_VERSION 2>/dev/null | cut -d' ' -f2)"
+if [ -n "$need" ] && [ "$host" != "$need" ] && [ "$(printf '%s\n%s\n' "${host:-0}" "$need" | sort -V | head -n 1)" != "$need" ]; then
+  export LAUNCHME_PROGRAM="$program"
+  exec "$compat/ld-linux-x86-64.so.2" --library-path "$compat" --argv0 "$program" "$program" "$@"
+fi
+exec "$program" "$@"

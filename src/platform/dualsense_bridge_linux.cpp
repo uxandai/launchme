@@ -6,6 +6,7 @@
 #include "file_io.hpp"
 
 #include "process_spawn.hpp"
+#include "system.hpp"
 #include "../dualsense_bridge/linux_helper/helper_protocol.h"
 
 #include <cerrno>
@@ -45,10 +46,9 @@ bool immutableSystem() {
 }
 
 std::filesystem::path bridgeProgram() {
-    char path[PATH_MAX]{};
-    const auto length = readlink("/proc/self/exe", path, sizeof(path) - 1);
-    if (length <= 0) return {};
-    auto program = std::filesystem::path(std::string(path, static_cast<size_t>(length))).parent_path() / "launchme_dualsense_bridge";
+    const auto self = system_info::executablePath();
+    if (self.empty()) return {};
+    auto program = self.parent_path() / "launchme_dualsense_bridge";
     return access(program.c_str(), X_OK) == 0 ? program : std::filesystem::path{};
 }
 

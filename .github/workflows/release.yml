@@ -140,6 +140,17 @@ jobs:
           LD_LIBRARY_PATH="$HOME/sdl3/lib" LM_SRC="$GITHUB_WORKSPACE" LM_APPIMAGE_TOOLS="$RUNNER_TEMP/appimage-tools" \
             bash tools/linux/make-appimage.sh "$GITHUB_WORKSPACE/build/linux" "$GITHUB_WORKSPACE/out"
 
+      # The AppImage catalogue's conditions: the oldest Ubuntu LTS in standard support, no network, no GPU.
+      - name: Start the AppImage on an older system
+        run: bash tools/linux/smoke-appimage.sh "out/launchme-${{ steps.version.outputs.version }}-x86_64.AppImage" smoke
+
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: appimage-smoke
+          path: smoke
+          if-no-files-found: ignore
+
       - uses: actions/upload-artifact@v7
         with:
           name: linux-appimage

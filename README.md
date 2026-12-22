@@ -1,3 +1,5 @@
+# Launchme
+
 ![launchme](docs/branding/readme-banner.svg)
 
 **[Website](https://uxandai.github.io/launchme-website/)** · **[Changelog](changelog/)** · **[Download](../../releases/latest)** ·

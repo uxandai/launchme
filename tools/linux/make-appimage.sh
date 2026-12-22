@@ -8,8 +8,8 @@
 # Environment: LM_SRC (the checkout, default ~/lm/src), LM_APPIMAGE_TOOLS (linuxdeploy-x86_64.AppImage and
 # linuxdeploy-plugin-appimage-x86_64.AppImage, default ~/lm/appimage-tools).
 #
-# The launcher's libraries are bundled by linuxdeploy (glibc, the GPU drivers, Vulkan's loader, Fontconfig and
-# FreeType stay the system's). launchme-browser (GTK 4 + WebKitGTK) goes in afterwards with no libraries of its
+# The launcher's libraries are bundled by linuxdeploy (the GPU drivers, Vulkan's loader, Fontconfig and
+# FreeType stay the system's; so do the C and C++ libraries, except on systems with older ones: AppRun). launchme-browser (GTK 4 + WebKitGTK) goes in afterwards with no libraries of its
 # own: it uses the system's WebKitGTK, and without one pages open in the user's browser.
 set -euo pipefail
 BUILD="${1:-$HOME/lm/build}"
@@ -81,6 +81,20 @@ if [ -x "$BUILD/launchme-browser" ]; then
   cp "$BUILD/launchme-browser" "$APPDIR/usr/bin/launchme-browser"
   strip --strip-debug "$APPDIR/usr/bin/launchme-browser"
 fi
+
+# The build system's C and C++ libraries with their loader, for systems older than it (tools/linux/AppRun).
+COMPAT="$APPDIR/usr/lib/compat"
+mkdir -p "$COMPAT"
+for library in ld-linux-x86-64.so.2 libc.so.6 libm.so.6 libmvec.so.1 libdl.so.2 libpthread.so.0 librt.so.1 libresolv.so.2 \
+  libutil.so.1 libanl.so.1 libstdc++.so.6 libgcc_s.so.1; do
+  file=$(ldconfig -p | awk -v name="$library" '$1 == name && /x86-64/ { print $NF; exit }')
+  [ -n "$file" ] || { echo "no $library on this system"; exit 1; }
+  cp -L "$file" "$COMPAT/$library"
+done
+chmod +x "$COMPAT/ld-linux-x86-64.so.2"
+getconf GNU_LIBC_VERSION | cut -d' ' -f2 > "$COMPAT/glibc-version"
+rm -f "$APPDIR/AppRun"
+install -m 755 "$SRC/tools/linux/AppRun" "$APPDIR/AppRun"
 
 LDAI_OUTPUT="$NAME" VERSION="$VERSION" "$TOOLS/linuxdeploy-plugin-appimage-x86_64.AppImage" --appdir "$APPDIR"
 sha256sum "$NAME"

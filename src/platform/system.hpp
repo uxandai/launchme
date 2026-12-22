@@ -67,6 +67,9 @@ inline std::filesystem::path executablePath() {
     auto path = std::filesystem::canonical(name, error);
 #else
     auto path = std::filesystem::read_symlink("/proc/self/exe", error);
+    // Started through the AppImage's own loader (tools/linux/AppRun): that is the loader's file.
+    if (!error && path.filename().native().starts_with("ld-linux"))
+        if (const char* program = std::getenv("LAUNCHME_PROGRAM"); program && *program == '/') path = program;
 #endif
     return error ? std::filesystem::path{} : path;
 #endif
