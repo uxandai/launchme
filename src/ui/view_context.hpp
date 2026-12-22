@@ -17,6 +17,7 @@
 #include "library_controls.hpp"
 #include "achievements_view.hpp"
 #include "gog_install_view.hpp"
+#include "recomps_view.hpp"
 #include "custom_game_view.hpp"
 #include "file_browser_view.hpp"
 #include "library_manager_view.hpp"
@@ -41,7 +42,7 @@
 #include "music_player_view.hpp"
 #include "glance_view.hpp"
 #include "tarot_view.hpp"
-#include "game_case_view.hpp"
+#include "big_box_view.hpp"
 #include "game_manual_view.hpp"
 #include "profile_view.hpp"
 #include "notification_center_view.hpp"
@@ -107,6 +108,8 @@ struct TourView {
     int layout_choice = 0, focus_tile = -1, hover_tile = -1, preview_option = -1;
     float preview_seconds = 0;
     std::array<std::wstring, settings_ui::home_layout_count> layout_descriptions; // Indexed like AppSettings::HomeLayout.
+    struct Setup { std::wstring title, line; wchar_t icon = 0; bool done = false; };
+    std::vector<Setup> setup; // The last step's cards (src/app/first_steps.hpp); focus_tile and hover_tile are theirs then.
 };
 
 // Bottom-right button hints (src/app/input_hints.cpp, src/ui/hints_renderer.cpp). The device decides
@@ -224,6 +227,7 @@ struct ViewContext {
     bool toast_bottom = false;
     // Tryb TV's pad cursor (src/app/pad_cursor.cpp): on, and the pointer in window pixels; a pad mark beside it.
     bool pad_cursor = false;
+    std::optional<std::pair<float, float>> pointer; // The mouse over the window, in layout pixels; none while it is hidden or away.
     float pad_cursor_x = 0, pad_cursor_y = 0;
     // A TV screen inside the desktop window: its window buttons (desktop_ui::stripButton).
     bool window_strip = false, window_max_hover = false, window_maximized = false;
@@ -367,6 +371,7 @@ struct ViewContext {
     // home_tab: the shown category's (fractional while gliding) index; home_tabs_focus: Metro's Up from the tiles.
     std::vector<LibraryTab> home_tabs;
     float home_tab = 0, home_tabs_alpha = 1;
+    float home_tabs_taken = 0; // The width of what stands right of the strip (library_tabs::home).
     bool home_tabs_focus = false;
     bool strip_hints = false; // The small LB/RB (PgUp/PgDn) caps beside a category strip (Podpowiedzi przycisków on).
     bool hint_white = false;  // Interfejs → Wygląd podpowiedzi: white key caps with dark ink instead of glass.
@@ -378,14 +383,11 @@ struct ViewContext {
     // Quick vertical scrolling: the focused game's initial over a dimmed screen.
     std::wstring scroll_letter;
     float scroll_letter_alpha = 0;
+    const recomps_ui::State* recomp = nullptr; // Recompy's screen of one game, while open.
     const gog_install_ui::State* gog_install = nullptr;
     const tarot_ui::State* tarot = nullptr; // Tarot's reading, while open or fading out.
-    // Półka's open case (game_case_view.hpp), while open or closing: the focused card's game.
-    const game_case_ui::State* game_case = nullptr;
-    game_case::Kind game_case_kind;
-    std::wstring game_case_action; // Graj / Zainstaluj / …
-    bool game_case_action_enabled = true;
-    const manual_ui::State* manual = nullptr; // Instrukcja over the case, while open or fading out.
+    const big_box::State* big_box = nullptr; // How Big Box's box is turned.
+    const manual_ui::State* manual = nullptr; // Instrukcja, while open or fading out.
     const profile_ui::State* profile = nullptr; // Profil, while open or fading out.
     const notifications_ui::State* notification_center = nullptr;
     float notifications_progress = 0; // Centrum powiadomień.
@@ -478,6 +480,7 @@ struct ViewContext {
     const osk::State* keyboard = nullptr;
     float keyboard_progress = 0;
     std::wstring keyboard_text;
+    bool keyboard_pad = false; // The keys show the pad button that does the same (X erases, Y a space, Start done).
     size_t keyboard_caret = 0; // Insertion point within keyboard_text.
     size_t search_caret = 0;   // Insertion point within search_query.
     size_t desktop_text_begin = 0, desktop_text_end = 0; // The desktop window's focused field: its selected range.
@@ -722,6 +725,9 @@ struct ViewContext {
     float volume_level = -1; // Unknown until the first system audio reading.
     bool volume_muted = false;
     const FriendsResult* friends = nullptr;
+    std::vector<std::wstring> friends_tabs; // "Wszyscy" and the networks; empty with Steam alone.
+    int friends_tab = 0;
+    std::wstring friends_client;            // The chosen network shows its friends in its client only: that client's name.
     float friends_progress = 0;
     // The desktop window's Znajomi page: the list and the conversation in the library's place
     // (desktop-viewport units), instead of the drawer.

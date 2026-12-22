@@ -2,7 +2,10 @@
 #include "../src/net/json.hpp"
 #include "../src/platform/atomic_file.hpp"
 #include "../src/net/companion_links.hpp"
+#include "../src/platform/embedded_resources.hpp"
+#ifdef _WIN32
 #include <ole2.h>
+#endif
 
 // Phone access (companion_remote.cpp): the same conversation from the phone while this screen
 // shows the home, her reply whole (no chat screen to reveal it), the key and the real HTTP path.
@@ -119,6 +122,7 @@ int LauncherUiTest::companionRemote(HWND window) {
     return 0;
 }
 
+#ifdef _WIN32 // The real clipboard, kept and put back: only Windows gives every format of it.
 int LauncherUiTest::companionPaste(HWND window) {
     // Exercise the actual Win32 clipboard/key state and restore them on every exit. The clipboard is
     // kept as a copy of each memory format (a picture as its DIB, from which Windows makes the bitmap
@@ -243,6 +247,7 @@ int LauncherUiTest::companionPaste(HWND window) {
     if (feed.input.size() != 300 || !feed.input.ends_with(L"\U0001F3AE") || chat.input != L"Keep") return 8267;
     return 0;
 }
+#endif
 
 int LauncherUiTest::companionLinks(HWND window) {
     const companion_fixture::Cast cast;
@@ -326,7 +331,8 @@ int LauncherUiTest::companionLinks(HWND window) {
     app.browse_ = {}; app.desktop_mode_ = true;
     app.browser_ = std::make_unique<BrowserWindow>(); app.browser_->testPage(L"", true);
     app.companionVideo(L"https://youtu.be/AbCdEF_12-3");
-    if (!app.browser_->isOpen() || app.browser_->status() != BrowserWindow::Status::missing_runtime || app.browser_->urlForTest() != L"https://www.youtube.com/watch?v=AbCdEF_12-3") return 8212;
+    // Elsewhere a missing engine opens the address in the system's browser, and no window stays.
+    if (app.browser_->isOpen() != (hostGameSystem() == GameSystem::windows) || app.browser_->status() != BrowserWindow::Status::missing_runtime || app.browser_->urlForTest() != L"https://www.youtube.com/watch?v=AbCdEF_12-3") return 8212;
     app.browser_->close(); app.desktop_mode_ = false;
     if (!IsWindowEnabled(window)) return 8213;
     return 0;
@@ -613,13 +619,9 @@ int LauncherUiTest::companionAppearance(HWND window) {
     feed.view.loaded = true;
     feed.view.archive.posts = {{"fixture-one", app.companionNow(), 20261017, L"A photoshoot for myself", L"Sesja tylko dla mnie. Może jakiś magazyn mnie wypatrzy? Na razie mam zdjęcia, które po prostu lubię."},
                                {"fixture-two", app.companionNow() - 18000, 20261017, L"Morning coffee", L"Dzisiaj bez pośpiechu. Kawa, słońce i chwila tylko dla siebie."}};
-    const HRSRC image_resource = FindResourceW(nullptr, MAKEINTRESOURCEW(companion_ui::spriteId(companion::Look{}, companion_ui::Frame::base, companion::calm)), RT_RCDATA);
-    const HGLOBAL handle = image_resource ? LoadResource(nullptr, image_resource) : nullptr;
-    if (handle) {
-        const auto* bytes = static_cast<const uint8_t*>(LockResource(handle));
-        const auto image_size = SizeofResource(nullptr, image_resource);
+    if (const auto picture = embedded_resources::find(companion_ui::spriteId(companion::Look{}, companion_ui::Frame::base, companion::calm))) {
         for (const auto& post : feed.view.archive.posts) {
-            feed.view.images[post.id] = std::make_shared<const std::vector<uint8_t>>(bytes, bytes + image_size);
+            feed.view.images[post.id] = std::make_shared<const std::vector<uint8_t>>(picture->begin(), picture->end());
             feed.requested_images.insert(post.id);
         }
     }
@@ -874,7 +876,7 @@ int LauncherUiTest::companionChat(HWND window) {
     // least her basic outfit's calm face, where every missing picture ends (CMake leaves out one without).
     for (size_t i = 0; i < cast.built_in.size(); ++i)
         if (!cast.built_in[i].soon &&
-            !FindResourceW(nullptr, MAKEINTRESOURCEW(companion_ui::spriteId(static_cast<companion::Look>(i), companion_ui::Frame::base, companion::calm)), RT_RCDATA)) return 7060;
+            !embedded_resources::find(companion_ui::spriteId(static_cast<companion::Look>(i), companion_ui::Frame::base, companion::calm))) return 7060;
     // Home: the tile beside Glance, then her greeting once the library is in.
     if (!app.companionAvailable() || !app.glanceAvailable()) return 7001;
     // On start she jumps up out of her tile, then greets.

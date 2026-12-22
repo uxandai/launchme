@@ -157,9 +157,14 @@ HRESULT STDMETHODCALLTYPE Stream::Stat(STATSTG* statistics, DWORD statFlags) {
         struct stat status{};
         if (::fstat(file_, &status) != 0) return STG_E_ACCESSDENIED;
         statistics->cbSize.QuadPart = static_cast<ULONGLONG>(status.st_size);
-        statistics->mtime = fileTime(status.st_mtim);
-        statistics->ctime = fileTime(status.st_ctim);
-        statistics->atime = fileTime(status.st_atim);
+#ifdef __APPLE__
+        const timespec times[] = {status.st_mtimespec, status.st_ctimespec, status.st_atimespec};
+#else
+        const timespec times[] = {status.st_mtim, status.st_ctim, status.st_atim};
+#endif
+        statistics->mtime = fileTime(times[0]);
+        statistics->ctime = fileTime(times[1]);
+        statistics->atime = fileTime(times[2]);
         if (!(statFlags & STATFLAG_NONAME)) {
             auto* name = static_cast<LPOLESTR>(CoTaskMemAlloc((name_.size() + 1) * sizeof(OLECHAR)));
             if (!name) return E_OUTOFMEMORY;

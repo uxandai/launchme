@@ -65,7 +65,7 @@ bool Renderer::drawSoftShadow(D2D1_RECT_F r, float radius, float sigma, float dr
     found->second.used = ++soft_shadow_clock_;
     const float pad = found->second.pad;
     const auto dest = D2D1::RectF(r.left - spread - pad, r.top - spread - pad + drop, r.right + spread + pad, r.bottom + spread + pad + drop);
-    target_->DrawBitmap(found->second.bitmap.Get(), dest, std::min(alpha, 1.0f), D2D1_BITMAP_INTERPOLATION_MODE_LINEAR);
+    target_->DrawBitmap(found->second.bitmap.Get(), dest, shadowAlpha(std::min(alpha, 1.0f)), D2D1_BITMAP_INTERPOLATION_MODE_LINEAR);
     return true;
 #else
     (void)r; (void)radius; (void)sigma; (void)drop; (void)alpha; (void)spread;
@@ -96,7 +96,7 @@ bool Renderer::drawBlurredStroke(ID2D1Geometry* shape, D2D1_COLOR_F ink, float w
     // A second glow in the same frame redraws the surface: what the scene still has to draw from it goes first.
     if (glow_stamp_ == elapsed_) target_->Flush();
     glow_stamp_ = elapsed_;
-    glow_ink_->SetColor(D2D1::ColorF(ink.r, ink.g, ink.b, 1));
+    glow_ink_->SetColor(shown(D2D1::ColorF(ink.r, ink.g, ink.b, 1)));
     glow_target_->BeginDraw();
     glow_target_->Clear(D2D1::ColorF(0, 0, 0, 0));
     glow_target_->SetTransform(D2D1::Matrix3x2F::Translation(-origin.x, -origin.y));

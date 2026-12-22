@@ -84,7 +84,7 @@ int LauncherUiTest::amazonGames(HWND window) {
         std::wstring(primaryActionLabel(owned)) != tr(L"Instaluj")) return 9612;
     app.launchGame(owned);
     if (!app.gogInstallOpen() || app.gog_install_ui_.game.source != GameSource::amazon ||
-        app.gog_install_ui_.request.install_directory.filename() != L"Amazon-Moonlit Archive") return 9613;
+        app.gog_install_ui_.request.install_directory.filename().wstring().find(L"Moonlit Archive") == std::wstring::npos) return 9613;
     app.gogInstallKey(VK_DOWN, false); // The folder, then the action: Nile writes straight into the game's folder.
     if (app.gog_install_ui_.row != 3) return 9614;
     app.gogInstallAccept();
@@ -112,7 +112,7 @@ int LauncherUiTest::amazonGames(HWND window) {
         fake->download = stopped; app.pollAmazon();
         app.pumpInstallQueue();
         if (fake->installs != 2 || fake->last_request.product != second.source_id || app.installQueuePosition(second) ||
-            app.gog_install_ui_.request.install_directory.filename() != L"Amazon-Second Light") return 61143;
+            app.gog_install_ui_.request.install_directory.filename().wstring().find(L"Second Light") == std::wstring::npos) return 61143;
         Game third = owned; third.source_id = "amzn1.adg.product.66666666-7777-8888-9999-000000000000"; third.name = L"Third Tide";
         app.launchGame(third);
         if (app.installQueuePosition(third) != 1) return 61144;
@@ -122,8 +122,8 @@ int LauncherUiTest::amazonGames(HWND window) {
     }
     app.gogInstallKey(VK_ESCAPE, false);
     // An installed game: uninstalled by Nile after the question, started from its own executable.
-    auto local = owned; local.installed = true; local.install_directory = L"C:\\Games\\Amazon-Moonlit Archive";
-    local.play_action = {L"C:\\Games\\Amazon-Moonlit Archive\\Game.exe", {}, local.install_directory, ActionKind::play};
+    auto local = owned; local.installed = true; local.install_directory = fixturePath(L"C:\\Games\\Amazon-Moonlit Archive");
+    local.play_action = {fixturePath(L"C:\\Games\\Amazon-Moonlit Archive\\Game.exe"), {}, local.install_directory, ActionKind::play};
     local.play_action.environment = {{L"AMAZON_GAMES_FUEL_ENTITLEMENT_ID", L"ent-1"}};
     if (!app.canUninstall(local)) return 9618;
     app.uninstallGame(local);

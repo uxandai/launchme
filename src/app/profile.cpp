@@ -497,7 +497,7 @@ void Launcher::rebuildProfile() {
         add(static_cast<int>(GameSource::multimc), GameSource::multimc, sourceName(GameSource::multimc), "minecraft", launcher, false);
     }
     add(emulation, GameSource::steam, tr(L"Emulacja"), "retroarch", tr(L"Skróty Steam i emulatory"), false);
-    add(static_cast<int>(GameSource::drmfree), GameSource::drmfree, L"DRM-free", "windows", tr(L"Katalogi na dysku"), false);
+    add(static_cast<int>(GameSource::drmfree), GameSource::drmfree, L"DRM-free", "drmfree", tr(L"Katalogi na dysku"), false);
     add(static_cast<int>(GameSource::custom), GameSource::custom, tr(L"Moje gry"), {}, tr(L"Dodane ręcznie"), false);
 
     // Keep the focus on something that still exists.

@@ -10,6 +10,10 @@
 #include "../src/platform/zip_archive.hpp"
 
 int LauncherUiTest::gameMods(HWND window) {
+#ifndef _WIN32
+    (void)window;
+    return 0; // Mods are put beside a Windows program by Launchme for Windows only (Launcher::modTarget).
+#endif
     using custom_game_ui::Item;
     namespace ui = custom_game_ui;
     namespace fs = std::filesystem;

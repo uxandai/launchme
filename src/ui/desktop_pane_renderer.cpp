@@ -89,7 +89,7 @@ void Renderer::drawDesktopPane(const Layout& layout, const View& view) {
         const auto& under = desktopSeamless() ? app_bg : side_bg; // The picture fades into what is around it.
         const D2D1_GRADIENT_STOP shade_stops[] = {{0, rgb(under.r, under.g, under.b, 0.15f)}, {0.45f, rgb(under.r, under.g, under.b, 0.05f)},
                                                   {1, under}};
-        if (SUCCEEDED(target_->CreateGradientStopCollection(shade_stops, 3, stops.GetAddressOf())) &&
+        if (SUCCEEDED(createStops(shade_stops, 3, stops.GetAddressOf())) &&
             SUCCEEDED(target_->CreateLinearGradientBrush(D2D1::LinearGradientBrushProperties(D2D1::Point2F(0, banner.top), D2D1::Point2F(0, banner.bottom)),
                                                         stops.Get(), shade.GetAddressOf())))
             target_->FillRectangle(banner, shade.Get());
@@ -104,7 +104,7 @@ void Renderer::drawDesktopPane(const Layout& layout, const View& view) {
             const float max_w = std::min(width * 0.72f, 260.0f), max_h = std::min(76.0f, (banner.bottom - banner.top) * 0.4f);
             const float k = std::min(max_w / w, max_h / h);
             const auto r = D2D1::RectF(left, banner.bottom - 16 - h * k, left + w * k, banner.bottom - 16);
-            target_->DrawBitmap(logo.bitmap.Get(), r, reveal(logo), D2D1_BITMAP_INTERPOLATION_MODE_LINEAR, &source);
+            drawLogo(logo, r, reveal(logo), source);
         }
     }
     // Name, origin and state.
@@ -112,22 +112,15 @@ void Renderer::drawDesktopPane(const Layout& layout, const View& view) {
     float x = left;
     const float meta_y = layout.paneY(50, s);
     if (!pane.platform.empty()) {
-        const float w = std::min(textAdvance(pane.platform, desktop_small_font_.Get()) + 18, width * 0.6f);
-        const Rect pill{x, meta_y - 11, x + w, meta_y + 11};
-        desktopStroke(pill, 11, gray(1, 0.16f));
-        textLine(pane.platform, pill.left + 9, meta_y, w - 16, desktop_small_font_.Get(), gray(0.85f));
-        x = pill.right + 8;
+        x += draw(ui::Chip{.text = pane.platform, .left = x, .y = meta_y, .outline = true, .height = 22, .max_width = width * 0.6f}) + 8;
     }
     if (!pane.origin_platform.empty() && x + 48 < left + width) {
-        const float w = std::min(textAdvance(pane.origin_platform, desktop_small_font_.Get()) + 16, std::max(44.0f, (left + width - x) * 0.45f));
-        const Rect origin{x, meta_y - 11, x + w, meta_y + 11};
-        desktopStroke(origin, 11, gray(1, 0.11f));
-        textLine(pane.origin_platform, origin.left + 8, meta_y, w - 16, desktop_small_font_.Get(), palette::muted());
-        x = origin.right + 10;
+        x += draw(ui::Chip{.text = pane.origin_platform, .left = x, .y = meta_y, .outline = true, .alpha = 0.8f, .height = 22,
+                           .max_width = std::max(44.0f, (left + width - x) * 0.45f)}) + 10;
     } else if (!pane.platform.empty()) {
         x += 2;
     }
-    const auto state_ink = pane.running ? rgb(0.36f, 0.86f, 0.52f) : pane.progress || pane.launching ? uiAccent() : palette::muted();
+    const auto state_ink = pane.running ? palette::good() : pane.progress || pane.launching ? uiAccent() : palette::muted();
     if (pane.running) {
         drawRunningDot(x + 4, meta_y, 3.5f);
         x += 13;
@@ -169,7 +162,7 @@ void Renderer::drawDesktopPane(const Layout& layout, const View& view) {
     // Numbers.
     const auto stats = layout.paneStats(s);
     // The same material as the quick actions under it (one family of controls, one colour).
-    desktopFill(stats, 10, gray(1, 0.038f));
+    desktopFill(stats, 10, cardLift(0.038f));
     desktopSpecularRim(stats, 10, 0.50f);
     const float column = (stats.right - stats.left) / 3;
     const auto stat = [&](int i, const wchar_t* label, const std::wstring& value, float share, bool link = false) {
@@ -181,11 +174,11 @@ void Renderer::drawDesktopPane(const Layout& layout, const View& view) {
             desktopGlyph(glyph::chevron_right, cell.right - 12, stats.top + 43, 9, gray(0.55f + 0.40f * hover));
             desktop_achievements_ = cell;
         }
-        textLine(upper(tr(label)), cx, stats.top + 20, column - 20, desktop_label_font_.Get(), palette::muted());
+        textLine(tr(label), cx, stats.top + 20, column - 20, desktop_label_font_.Get(), palette::muted());
         textLine(value.empty() ? L"-" : value, cx, stats.top + 43, column - (link ? 36 : 20), desktop_strong_font_.Get(), palette::text());
         if (share >= 0) {
             desktopFill({cx, stats.bottom - 9, cx + column - 28, stats.bottom - 6}, 1.5f, gray(1, 0.1f));
-            desktopFill({cx, stats.bottom - 9, cx + (column - 28) * share, stats.bottom - 6}, 1.5f, share >= 0.999f ? rgb(0.96f, 0.78f, 0.32f) : uiAccent());
+            desktopFill({cx, stats.bottom - 9, cx + (column - 28) * share, stats.bottom - 6}, 1.5f, share >= 0.999f ? palette::gold() : uiAccent());
         }
         if (i) { brush(gray(1, 0.06f)); target_->FillRectangle(D2D1::RectF(cx - 14, stats.top + 12, cx - 13, stats.bottom - 12), solid_.Get()); }
     };
@@ -199,7 +192,7 @@ void Renderer::drawDesktopPane(const Layout& layout, const View& view) {
         const auto r = layout.paneQuick(i, s);
         const bool enabled = (i != 2 || pane.folder);
         const float hover = smoothHover(0xD210u + static_cast<uint64_t>(i), enabled && view.hover == Hit{Target::pane_quick, i});
-        desktopFill(r, 9, gray(1, 0.038f + 0.048f * hover));
+        desktopFill(r, 9, cardLift(0.038f, 1, hover, 0.048f));
         desktopSpecularRim(r, 9, enabled ? 0.50f + 0.45f * hover : 0.25f);
         if (hover > 0.5f && view.pressed == Hit{Target::pane_quick, i}) desktopFill(r, 9, gray(1, 0.04f));
         const auto ink = enabled ? gray(0.82f + 0.16f * hover) : gray(0.38f);
@@ -212,7 +205,7 @@ void Renderer::drawDesktopPane(const Layout& layout, const View& view) {
     float y = layout.paneContentTop(s);
     constexpr float section_gap = 30, heading_gap = 18;
     const auto heading = [&](const wchar_t* label) {
-        textLine(upper(tr(label)), left, y, width, desktop_label_font_.Get(), palette::muted());
+        textLine(tr(label), left, y, width, desktop_label_font_.Get(), palette::muted());
         y += heading_gap;
     };
     // A folding heading: the whole line answers the pointer; the chevron turns as it folds.
@@ -220,7 +213,7 @@ void Renderer::drawDesktopPane(const Layout& layout, const View& view) {
         const Rect line{left - 8, y - 13, left + width + 8, y + 13};
         const float hover = smoothHover(0xD420u + static_cast<uint64_t>(index), view.hover == Hit{Target::pane_section, index});
         if (hover > 0.005f) desktopFill(line, 8, gray(1, (view.pressed == Hit{Target::pane_section, index} ? 0.04f : 0.06f) * hover));
-        textLine(upper(tr(label)), left, y, width - 24, desktop_label_font_.Get(), hover > 0.5f ? gray(0.86f) : palette::muted());
+        textLine(tr(label), left, y, width - 24, desktop_label_font_.Get(), hover > 0.5f ? gray(0.86f) : palette::muted());
         const float ax = left + width - 6, ink_level = 0.55f + 0.35f * hover;
         if (folded) desktopGlyph(glyph::chevron_right, ax, y, 9, gray(ink_level));
         else desktopGlyph(glyph::chevron_down, ax, y, 9, gray(ink_level));
@@ -237,7 +230,7 @@ void Renderer::drawDesktopPane(const Layout& layout, const View& view) {
         if (cx + w > left + width && cx > left) { cx = left; y += chip_h + 6; }
         const Rect chip{cx, y, cx + w, y + chip_h};
         const float hover = smoothHover(0xD410u + static_cast<uint64_t>(i), view.hover == Hit{Target::pane_chip, i});
-        desktopFill(chip, chip_h * 0.5f, gray(1, 0.06f + 0.055f * hover));
+        desktopFill(chip, chip_h * 0.5f, cardLift(0.06f, 1, hover, 0.055f));
         desktopStroke(chip, chip_h * 0.5f, gray(1, 0.09f + 0.06f * hover));
         textLine(name, chip.left + 11, (chip.top + chip.bottom) * 0.5f, w - 20, desktop_small_font_.Get(), gray(0.9f + 0.08f * hover));
         desktop_chips_.push_back(chip);
@@ -318,7 +311,7 @@ void Renderer::drawDesktopPane(const Layout& layout, const View& view) {
             const float hover = smoothHover(0xD404, !hw.loading && view.hover.target == Target::pane_hardware);
             const Rect chip{left, y - 12, left + width, y + 16}; // Aligned with the cards and buttons above.
             const float mid = (chip.top + chip.bottom) * 0.5f;
-            desktopFill(chip, 9, gray(1, 0.038f + 0.045f * hover));
+            desktopFill(chip, 9, cardLift(0.038f, 1, hover, 0.045f));
             desktopSpecularRim(chip, 9, 0.50f + 0.40f * hover);
             brush(ink(hw.level));
             target_->FillEllipse(D2D1::Ellipse(D2D1::Point2F(chip.left + 17, mid), 5.0f, 5.0f), solid_.Get());
@@ -393,9 +386,5 @@ void Renderer::drawDesktopPane(const Layout& layout, const View& view) {
     target_->PopAxisAlignedClip();
     // A long page shows how far it has scrolled.
     const float page = layout.height - title_h;
-    if (desktop_pane_height_ > page + 1) {
-        const float track = page - 12, length = std::max(30.0f, track * page / desktop_pane_height_);
-        const float top = title_h + 6 + (track - length) * std::clamp(s / (desktop_pane_height_ - page), 0.0f, 1.0f);
-        desktopFill({p.right - 6, top, p.right - 3, top + length}, 1.5f, gray(1, 0.14f));
-    }
+    draw(ui::Scrollbar{.x = p.right - 7, .top = title_h + 6, .bottom = layout.height - 6, .offset = s, .range = desktop_pane_height_ - page, .page = page, .alpha = 0.65f});
 }

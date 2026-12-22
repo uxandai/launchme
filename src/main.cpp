@@ -1,4 +1,6 @@
 #include "app/launcher.hpp"
+#include "platform/unicode_text.hpp"
+#include "platform/unix_descriptors.hpp"
 #include "app/message_dispatch.hpp"
 #include "platform/diagnostics.hpp"
 #include "platform/frame_clock.hpp"
@@ -22,7 +24,6 @@
 #include <fcntl.h>
 #include <poll.h>
 #include <signal.h>
-#include <sys/eventfd.h>
 #include <sys/file.h>
 #include <sys/socket.h>
 #include <sys/stat.h>
@@ -305,6 +306,9 @@ LRESULT CALLBACK windowProc(HWND hwnd, UINT message, WPARAM wparam, LPARAM lpara
     case WM_DISPLAYCHANGE:
         if (app) app->displayChanged(); // A game changed the resolution, a TV switched mode, a monitor left.
         break;
+    case WM_SETTINGCHANGE:
+        if (app) app->applyScheme(); // The system went dark or light.
+        break;
     case WM_POWERBROADCAST:
         if (app && wparam == PBT_APMRESUMEAUTOMATIC) app->resumedFromSleep();
 #ifdef _WIN32
@@ -325,6 +329,7 @@ LRESULT CALLBACK windowProc(HWND hwnd, UINT message, WPARAM wparam, LPARAM lpara
     case WM_KEYDOWN:
         if (app) {
             if (app->padKeyEcho(wparam)) return 0; // Steam's echo of a pad press the pad itself already made.
+            app->soundKey(wparam, true);
             if (wparam != VK_F8 && wparam != VK_F11) { app->noteUserInput(); app->noteDesktopInput(); }
             if (app->screenshotsRecordKey(wparam)) return 0;
             // The topmost modal layer (exit prompt, power menu, walkthrough, dialogs) takes the key first.
@@ -413,6 +418,7 @@ LRESULT CALLBACK windowProc(HWND hwnd, UINT message, WPARAM wparam, LPARAM lpara
             else if (wparam == VK_F6 && !(lparam & (1LL << 30))) app->focusLibraryControls();
             else if (app->settingsOpen() && !(lparam & (1LL << 30)) && (wparam == VK_F3 || (wparam == 'F' && (GetKeyState(VK_CONTROL) & 0x8000)))) app->openSettingsSearch();
             else if (wparam == VK_F8 && !(lparam & (1LL << 30))) app->togglePerformance();
+            else if (wparam == VK_F2 && !(lparam & (1LL << 30)) && app->bigBoxReachable()) app->bigBoxTurn(); // Letters open the search.
             else if (wparam == VK_F5 && app->settingsOpen()) { app->saveSettings(); app->retryStore(); }
             else if (wparam == VK_F5) app->retryStore();
             else {
@@ -468,12 +474,13 @@ LRESULT CALLBACK windowProc(HWND hwnd, UINT message, WPARAM wparam, LPARAM lpara
         if (app && !app->exitPromptOpen() && !app->powerMenuOpen() && !app->tourOpen()) app->onCharacter(static_cast<wchar_t>(wparam));
         return 0;
     case WM_KEYUP:
+        if (app) app->soundKey(wparam, false);
         if (app && wparam == VK_RETURN) app->enterUp();
         if (app && wparam == VK_TAB) app->tabUp();
         if (app && wparam == VK_HOME) app->homeUp();
         return 0;
     case WM_KILLFOCUS:
-        if (app) { app->cancelEnterHold(); app->cancelTabHold(); app->pointerUp(); }
+        if (app) { app->cancelEnterHold(); app->cancelTabHold(); app->pointerUp(); app->soundKey(0, false); }
         return 0;
     case WM_SETFOCUS:
         if (app) app->focusRegained();
@@ -519,7 +526,8 @@ LRESULT CALLBACK windowProc(HWND hwnd, UINT message, WPARAM wparam, LPARAM lpara
             else if (modal == Launcher::Modal::theme_studio) app->themeStudioWheel(-static_cast<float>(raw) / WHEEL_DELTA * 90.0f);
             else if (modal == Launcher::Modal::whats_new) app->whatsNewScroll(-static_cast<float>(raw) / WHEEL_DELTA * 60.0f); // Smooth, as text scrolls.
             else if (const int step = notch(); !step) {}
-            else if (modal == Launcher::Modal::game_case) app->gameCaseWheel(-step); // The manual's pages, else a quarter turn.
+            else if (modal == Launcher::Modal::recomp) app->recompWheel(step); // Its list: ports, files or a pack's games.
+            else if (modal == Launcher::Modal::game_manual) app->manualTurn(step > 0 ? 1 : -1);
             else if (modal == Launcher::Modal::file_browser) app->fileBrowserWheel(step);
             else if (modal == Launcher::Modal::library_dialog) app->libraryDialogKey(step > 0 ? VK_DOWN : VK_UP, false);
             else if (modal == Launcher::Modal::companion_picker) app->companionPickerKey(step > 0 ? VK_NEXT : VK_PRIOR, false);
@@ -774,7 +782,7 @@ public:
     ~SingleInstance() {
         if (thread_.joinable()) {
             const uint64_t one = 1;
-            [[maybe_unused]] const auto written = ::write(stop_, &one, sizeof(one));
+            [[maybe_unused]] const auto written = ::write(stop_[1], &one, sizeof(one));
             thread_.join();
         }
         {
@@ -784,7 +792,7 @@ public:
             waiting_.clear();
         }
         if (listener_ >= 0) { ::close(listener_); ::unlink(socket_path_.c_str()); }
-        if (stop_ >= 0) ::close(stop_);
+        for (const int end : stop_) if (end >= 0) ::close(end);
         if (lock_ >= 0) ::close(lock_); // Releases the lock; the file stays for the next start.
     }
     // false: the running launcher took `command` (this process ends). true: this one continues,
@@ -813,14 +821,14 @@ public:
     void serve() {
         if (lock_ < 0 || socket_path_.native().size() >= sizeof(sockaddr_un::sun_path)) return;
         ::unlink(socket_path_.c_str()); // A crashed launcher's.
-        listener_ = ::socket(AF_UNIX, SOCK_STREAM | SOCK_CLOEXEC, 0);
+        listener_ = unix_descriptors::socket(AF_UNIX, SOCK_STREAM, 0);
         sockaddr_un address{};
         address.sun_family = AF_UNIX;
         std::memcpy(address.sun_path, socket_path_.c_str(), socket_path_.native().size());
         const mode_t mask = ::umask(0077);
         const bool bound = listener_ >= 0 && ::bind(listener_, reinterpret_cast<const sockaddr*>(&address), sizeof(address)) == 0;
         ::umask(mask);
-        if (!bound || ::listen(listener_, 4) != 0 || (stop_ = eventfd(0, EFD_CLOEXEC)) < 0) {
+        if (!bound || ::listen(listener_, 4) != 0 || !unix_descriptors::pipe(stop_)) {
             if (listener_ >= 0) ::close(listener_);
             listener_ = -1;
             return;
@@ -832,12 +840,12 @@ public:
         std::lock_guard guard(waiting_mutex_);
         const auto found = waiting_.find(command);
         if (found == waiting_.end()) return;
-        for (const int client : found->second) { ::send(client, "2", 1, MSG_NOSIGNAL); ::close(client); }
+        for (const int client : found->second) { ::send(client, "2", 1, unix_descriptors::no_signal); ::close(client); }
         waiting_.erase(found);
     }
 private:
     std::filesystem::path lock_path_, socket_path_;
-    int lock_ = -1, listener_ = -1, stop_ = -1;
+    int lock_ = -1, listener_ = -1, stop_[2] = {-1, -1};
     std::thread thread_;
     std::mutex waiting_mutex_;
     std::map<std::string, std::vector<int>> waiting_; // play: commands → their senders' connections.
@@ -852,7 +860,7 @@ private:
     // The running launcher's answer to `command`: true when its window took it.
     bool deliver(const std::string& command) const {
         if (socket_path_.native().size() >= sizeof(sockaddr_un::sun_path)) return false;
-        const int connection = ::socket(AF_UNIX, SOCK_STREAM | SOCK_CLOEXEC, 0);
+        const int connection = unix_descriptors::socket(AF_UNIX, SOCK_STREAM, 0);
         if (connection < 0) return false;
         sockaddr_un address{};
         address.sun_family = AF_UNIX;
@@ -862,7 +870,7 @@ private:
         ::setsockopt(connection, SOL_SOCKET, SO_SNDTIMEO, &timeout, sizeof(timeout));
         bool accepted = false;
         if (::connect(connection, reinterpret_cast<const sockaddr*>(&address), sizeof(address)) == 0 &&
-            ::send(connection, command.data(), command.size(), MSG_NOSIGNAL) == static_cast<ssize_t>(command.size())) {
+            ::send(connection, command.data(), command.size(), unix_descriptors::no_signal) == static_cast<ssize_t>(command.size())) {
             ::shutdown(connection, SHUT_WR);
             char reply = 0;
             accepted = ::recv(connection, &reply, 1, 0) == 1 && reply == '1';
@@ -878,16 +886,15 @@ private:
     }
     void answer() {
         while (true) {
-            pollfd items[2]{{listener_, POLLIN, 0}, {stop_, POLLIN, 0}};
+            pollfd items[2]{{listener_, POLLIN, 0}, {stop_[0], POLLIN, 0}};
             if (::poll(items, 2, -1) < 0) { if (errno == EINTR) continue; return; }
             if (items[1].revents) return;
             if (!(items[0].revents & POLLIN)) continue;
-            const int client = ::accept4(listener_, nullptr, nullptr, SOCK_CLOEXEC);
+            const int client = unix_descriptors::accept(listener_);
             if (client < 0) continue;
             // This user's own starts only (the data folder's socket may be reachable by others).
-            ucred peer{};
-            socklen_t size = sizeof(peer);
-            if (::getsockopt(client, SOL_SOCKET, SO_PEERCRED, &peer, &size) != 0 || peer.uid != ::getuid()) { ::close(client); continue; }
+            const auto peer = unix_descriptors::peer(client);
+            if (!peer || peer->user != ::getuid()) { ::close(client); continue; }
             const timeval timeout{2, 0};
             ::setsockopt(client, SOL_SOCKET, SO_RCVTIMEO, &timeout, sizeof(timeout));
             std::string text;
@@ -908,7 +915,7 @@ private:
                 });
                 accepted = result.wait_for(std::chrono::seconds(2)) == std::future_status::ready && result.get();
             }
-            ::send(client, accepted ? "1" : "0", 1, MSG_NOSIGNAL);
+            ::send(client, accepted ? "1" : "0", 1, unix_descriptors::no_signal);
             if (accepted && text.starts_with("play:")) { // Kept until the game ends (finish).
                 std::lock_guard guard(waiting_mutex_);
                 waiting_[text].push_back(client);
@@ -936,6 +943,17 @@ void waitForExit(pid_t pid) {
 } // namespace
 
 int main(int argc, char** argv) {
+    unicode_text::useUnicodeCase();
+#ifdef __APPLE__
+    // Started by Finder it has the system's own folders only: Homebrew's and MacPorts' programs come after them.
+    {
+        const char* path = std::getenv("PATH");
+        std::string folders = path && *path ? path : "/usr/bin:/bin:/usr/sbin:/sbin";
+        for (const char* more : {"/opt/homebrew/bin", "/usr/local/bin", "/opt/local/bin"})
+            if ((":" + folders + ":").find(std::string(":") + more + ":") == std::string::npos) folders += std::string(":") + more;
+        ::setenv("PATH", folders.c_str(), 1);
+    }
+#endif
     // A second start (--jump=<command>): a running launcher takes it and this process ends; else it
     // waits in this one until its library is ready.
     std::wstring jump;

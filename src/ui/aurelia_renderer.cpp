@@ -21,7 +21,7 @@ void Renderer::drawAurelia() {
     if (!context_ || !context_->aurelia || !context_->aurelia->open) return;
     if (desktopDialogs()) { drawDesktopAurelia(); return; }
     auto& s = *context_->aurelia;
-    const aurelia_ui::Layout layout{viewport_.width, viewport_.height};
+    const auto layout = aurelia_ui::layoutFor(s, viewport_.width, viewport_.height);
     const auto p = layout.panel();
     const auto accent = uiAccent();
     // As Tryb TV's other dialogs (Opcje uruchamiania, Edytuj metadane): the dim, the panel and their entrance
@@ -29,7 +29,7 @@ void Renderer::drawAurelia() {
     // to the focused item (ViewContext::aurelia_glide).
     dialogScrim(gray(0, 0.72f));
     const DialogMotion motion(*this, p);
-    const auto shape = D2D1::RoundedRect(box(p), 22, 22);
+    const auto shape = corners::rect(box(p), 22, 22);
     tvModalShadow(box(p), 22);
     glassFill(glassPanel(shape), gray(0.055f, 0.94f));
     if (panel_borders_) { brush(gray(1, 0.16f)); target_->DrawRoundedRectangle(shape, solid_.Get(), 1.0f); }
@@ -48,10 +48,7 @@ void Renderer::drawAurelia() {
     if (s.busy || s.progress >= 0) {
         // Working: a thin bar under the header, its share when known, else a gliding segment.
         const float left = p.left + layout.pad, right = p.right - layout.pad, y = p.top + layout.header - 18;
-        brush(gray(1, 0.08f)); target_->FillRoundedRectangle(D2D1::RoundedRect(D2D1::RectF(left, y, right, y + 3), 1.5f, 1.5f), solid_.Get());
-        float from = left, to = left + (right - left) * std::clamp(s.progress, 0.0f, 1.0f);
-        if (s.progress < 0) { const float segment = (right - left) * 0.18f; from = left + (right - left - segment) * (0.5f + 0.5f * std::sin(elapsed_ * 2.4f)); to = from + segment; }
-        brush(accent); target_->FillRoundedRectangle(D2D1::RoundedRect(D2D1::RectF(from, y, to, y + 3), 1.5f, 1.5f), solid_.Get());
+        draw(ui::Bar{.left = left, .right = right, .y = y + 1.5f, .value = s.progress, .height = 3});
     }
     const auto button = [&](Rect r, const std::wstring& label, bool hover, bool enabled) {
         textLine(label, r.left + 12, middle(r), r.right - r.left - 24, settings_body_font_.Get(), drawButton(box(r), 0, 1, false, hover && enabled, enabled),
@@ -89,9 +86,9 @@ void Renderer::drawAurelia() {
     const auto toggle = [&](float right, float y, bool on, bool locked) {
         const auto off = gray(locked ? 0.15f : 0.23f);
         brush(on ? (locked ? D2D1::ColorF(accent.r, accent.g, accent.b, 0.45f) : accent) : off);
-        target_->FillRoundedRectangle(D2D1::RoundedRect(D2D1::RectF(right - 52, y - 14, right, y + 14), 14, 14), solid_.Get());
+        target_->FillRoundedRectangle(corners::rect(D2D1::RectF(right - 52, y - 14, right, y + 14), 14, 14), solid_.Get());
         brush(gray(on ? 0.08f : locked ? 0.36f : 0.67f));
-        target_->FillEllipse(D2D1::Ellipse(D2D1::Point2F(on ? right - 14 : right - 38, y), 10, 10), solid_.Get());
+        target_->FillRoundedRectangle(corners::round(D2D1::Point2F(on ? right - 14 : right - 38, y), 10), solid_.Get());
         textLine(on ? tr(L"Włączone") : tr(L"Wyłączone"), right - 66 - 148, y, 148, settings_body_font_.Get(), palette::stateLabel(locked), DWRITE_TEXT_ALIGNMENT_TRAILING);
     };
     const int last = std::min(static_cast<int>(s.rows.size()), s.first + s.visible);
@@ -99,9 +96,14 @@ void Renderer::drawAurelia() {
         const auto& row = s.rows[static_cast<size_t>(i)];
         const auto r = layout.row(s, i);
         const bool focused = !s.input_focus && !s.back_focus && s.focus == i, hover = s.hover == i;
+        if (row.card) {
+            drawAureliaCard(row, r, 22, 18, hover ? 1.0f : 0.0f, menu_font_.Get(), settings_body_font_.Get(), settings_body_font_.Get());
+            if (focused) focusOn(r, 18);
+            continue;
+        }
         // Rows as the launch options' cards: a faint card, a little lighter under the pointer; the focus is the ring.
         brush(gray(1, hover ? 0.065f : 0.04f));
-        target_->FillRoundedRectangle(D2D1::RoundedRect(box(r), 16, 16), solid_.Get());
+        target_->FillRoundedRectangle(corners::rect(box(r), 16, 16), solid_.Get());
         if (focused) focusOn(r, 16);
         const float y = middle(r), left = r.left + 24;
         float right = r.right - 24;
@@ -123,9 +125,7 @@ void Renderer::drawAurelia() {
         textLine(tr(L"Brak pozycji"), p.left + layout.pad + 4, layout.rowsTop(s) + 24, p.right - p.left - 2 * layout.pad, settings_body_font_.Get(), gray(0.58f));
     if (static_cast<int>(s.rows.size()) > s.visible) {
         const float top = layout.rowsTop(s), track = s.visible * layout.row_step - (layout.row_step - layout.row_height);
-        const float thumb = std::max(28.0f, track * s.visible / static_cast<float>(s.rows.size()));
-        const float y = top + (track - thumb) * s.first / std::max(1, static_cast<int>(s.rows.size()) - s.visible);
-        brush(gray(1, 0.25f)); target_->FillRoundedRectangle(D2D1::RoundedRect(D2D1::RectF(p.right - 18, y, p.right - 15, y + thumb), 1.5f, 1.5f), solid_.Get());
+        draw(ui::Scrollbar{.x = p.right - 18, .top = top, .bottom = top + track, .offset = static_cast<float>(s.first), .range = static_cast<float>(static_cast<int>(s.rows.size()) - s.visible), .page = static_cast<float>(s.visible)});
     }
     if (!s.status.empty()) textLine(s.status, p.left + layout.pad + 4, layout.statusY(s), p.right - p.left - 2 * layout.pad, settings_body_font_.Get(), gray(0.58f));
     if (layout.field(s)) {
@@ -147,6 +147,51 @@ void Renderer::drawAurelia() {
     drawRing();
 }
 
+// A way to choose (aurelia_ui::Row::card): its name and what it is, who it is for, then what it gives (a check)
+// and what it costs (an exclamation mark). The chosen one is outlined in the accent. A shorter card drops facts from the end.
+void Renderer::drawAureliaCard(const aurelia_ui::Row& row, Rect r, float pad, float radius, float hover, IDWriteTextFormat* title, IDWriteTextFormat* body,
+                               IDWriteTextFormat* small) {
+    const auto accent = uiAccent();
+    const auto shape = corners::rect(box(r), radius, radius);
+    brush(row.checked ? D2D1::ColorF(accent.r, accent.g, accent.b, 0.13f) : cardLift(0.04f, 1, hover, 0.03f));
+    target_->FillRoundedRectangle(shape, solid_.Get());
+    brush(row.checked ? D2D1::ColorF(accent.r, accent.g, accent.b, 0.9f) : gray(1, 0.10f));
+    target_->DrawRoundedRectangle(shape, solid_.Get(), row.checked ? 1.8f : 1.0f);
+    const float left = r.left + pad, width = r.right - r.left - 2 * pad, unit = pad / 22; // Its marks and gaps follow the padding.
+    const float bottom = r.bottom - pad * 0.7f;
+    float y = r.top + pad * 0.8f, title_width = width;
+    if (row.checked) {
+        const float cx = r.right - pad - 9 * unit, cy = y + 14 * unit, k = 5 * unit;
+        brush(accent); target_->FillEllipse(D2D1::Ellipse(D2D1::Point2F(cx, cy), 11 * unit, 11 * unit), solid_.Get());
+        const auto ink = inkOn(accent);
+        line(cx - k, cy, cx - k * 0.25f, cy + k * 0.75f, ink, 2 * unit); line(cx - k * 0.25f, cy + k * 0.75f, cx + k, cy - k * 0.7f, ink, 2 * unit);
+        title_width -= 30 * unit;
+    }
+    y += paragraph(row.title, left, y, title_width, title, gray(0.96f), 1) + 2 * unit;
+    // The cards stand side by side: the longest text sets where every one's line and list begin.
+    float about = 0, whom = 0;
+    for (const auto& other : context_->aurelia->rows) if (other.card) {
+        about = std::max(about, paragraph(other.description, 0, 0, width, small, gray(0), 2, false));
+        whom = std::max(whom, paragraph(other.audience, 0, 0, width, body, gray(0), 3, false));
+    }
+    paragraph(row.description, left, y, width, small, gray(0.58f), 2); y += about + 12 * unit;
+    paragraph(row.audience, left, y, width, body, gray(0.86f), 3); y += whom + 12 * unit;
+    line(left, y, left + width, y, gray(1, 0.10f));
+    y += 12 * unit;
+    const float foot = row.value.empty() ? 0.0f : 30 * unit; // What it still needs ("Wymaga macOS 15").
+    for (const auto& fact : row.facts) {
+        const float indent = 26 * unit, height = paragraph(fact.text, 0, 0, width - indent, small, gray(0), 2, false);
+        if (y + height > bottom - foot) break;
+        const auto ink = fact.good ? D2D1::ColorF(0.45f, 0.82f, 0.56f) : D2D1::ColorF(0.95f, 0.72f, 0.36f);
+        const float cx = left + 8 * unit, cy = y + 11 * unit, k = 5 * unit;
+        if (fact.good) { line(cx - k, cy, cx - k * 0.25f, cy + k * 0.75f, ink, 1.8f * unit); line(cx - k * 0.25f, cy + k * 0.75f, cx + k, cy - k * 0.7f, ink, 1.8f * unit); }
+        else { line(cx, cy - k * 1.1f, cx, cy + k * 0.25f, ink, 2 * unit); line(cx, cy + k * 0.95f, cx, cy + k * 1.2f, ink, 2 * unit); }
+        paragraph(fact.text, left + indent, y, width - indent, small, gray(0.78f), 2);
+        y += height + 7 * unit;
+    }
+    if (foot > 0) textLine(row.value, left, r.bottom - pad * 0.7f - 9 * unit, width, small, D2D1::ColorF(0.95f, 0.72f, 0.36f));
+}
+
 // The desktop window: a desktop dialog (its frame, ✕ and Back on inner pages), rows as the
 // Kolekcje dialog's, switches, the field and buttons as the game editor's.
 void Renderer::drawDesktopAurelia() {
@@ -158,8 +203,9 @@ void Renderer::drawDesktopAurelia() {
     target_->SetTransform(D2D1::Matrix3x2F::Scale(view.scale, view.scale));
     using desktop_ui::SheetHit;
     using desktop_ui::sheet_header;
-    const float width = 600, line_h = 50, field_h = s.input_hint.empty() || s.confirmation ? 0.0f : 56.0f;
-    const bool inner = s.page != aurelia_ui::Page::setup && s.page != aurelia_ui::Page::game;
+    const int cards = s.confirmation ? 0 : s.cards(); // Side by side, two and two in a narrow window.
+    const float width = cards ? std::min(1080.0f, std::max(600.0f, view.width - 48)) : 600, line_h = 50, field_h = s.input_hint.empty() || s.confirmation ? 0.0f : 56.0f;
+    const bool inner = s.page != aurelia_ui::Page::setup && s.page != aurelia_ui::Page::game; // Back leads to one of them.
     // The note (setup) and the game's name, measured; then as many rows as the window allows.
     const float text_width = width - 44;
     const float subtitle = s.subtitle.empty() || s.confirmation ? 0.0f : 24.0f;
@@ -171,14 +217,19 @@ void Renderer::drawDesktopAurelia() {
     constexpr float qr_side = 196;
     const float qr_h = qr ? qr_side + 40 : 0.0f;
     const float chrome = sheet_header + 12 + subtitle + note + qr_h + field_h + status + 14;
-    const float most = std::min(640.0f, view.height - 80);
-    int capacity = std::max(2, static_cast<int>((most - chrome) / line_h));
+    const float most = std::min(cards ? 760.0f : 640.0f, view.height - (cards ? 40 : 80));
+    const int columns = cards ? (width >= 900 ? cards : std::min(cards, 2)) : 1, lines = cards ? (cards + columns - 1) / columns : 0;
+    constexpr float card_gap = 12;
+    const float rows_h = static_cast<float>(static_cast<int>(s.rows.size()) - cards) * line_h;
+    const float card_h = cards ? std::clamp((most - chrome - rows_h) / static_cast<float>(lines) - card_gap, 96.0f, 300.0f) : 0.0f;
+    const float cards_h = static_cast<float>(lines) * (card_h + card_gap);
+    int capacity = cards ? static_cast<int>(s.rows.size()) : std::max(2, static_cast<int>((most - chrome) / line_h));
     if (s.confirmation) capacity = 0;
     const int count = static_cast<int>(s.rows.size());
     const int shown = s.confirmation ? 0 : std::clamp(count, 1, capacity);
     const float confirm_h = s.confirmation ? (s.confirmation->description.empty() ? 0.0f :
         paragraph(s.confirmation->description, 0, 0, text_width, desktop_font_.Get(), palette::muted(), 4, false) + 20) + 72 : 0.0f;
-    const float height = s.confirmation ? sheet_header + 20 + confirm_h : chrome + static_cast<float>(shown) * line_h;
+    const float height = s.confirmation ? sheet_header + 20 + confirm_h : chrome + cards_h + static_cast<float>(shown - cards) * line_h;
     const auto p = desktopDialogFrame(view, width, height, s.confirmation ? s.confirmation->title : s.title, inner && !s.confirmation);
     float y = p.top + sheet_header + 12;
     // Back on inner pages, else ✕, with the keyboard's or the pad's focus (Up from the first row).
@@ -220,7 +271,16 @@ void Renderer::drawDesktopAurelia() {
     s.first = std::clamp(s.first, 0, std::max(0, count - capacity));
     for (int i = s.first; i < std::min(count, s.first + capacity); ++i) {
         const auto& row = s.rows[static_cast<size_t>(i)];
-        const float top = y + static_cast<float>(i - s.first) * line_h;
+        if (row.card) {
+            const float w = (p.right - p.left - 40 - card_gap * static_cast<float>(columns - 1)) / static_cast<float>(columns);
+            const float x = p.left + 20 + static_cast<float>(i % columns) * (w + card_gap), card_top = y + static_cast<float>(i / columns) * (card_h + card_gap);
+            const Rect card{x, card_top, x + w, card_top + card_h};
+            drawAureliaCard(row, card, 16, 12, hover == SheetHit{Kind::row, i} ? 1.0f : 0.0f, desktop_strong_font_.Get(), desktop_font_.Get(), desktop_small_font_.Get());
+            if (!s.back_focus && s.focus == i) desktopFocusRing(card, 12);
+            desktopModalHot({Kind::row, i}, card);
+            continue;
+        }
+        const float top = y + cards_h + static_cast<float>(i - cards - s.first) * line_h;
         const Rect r{p.left + 12, top, p.right - 12, top + line_h - 4};
         const bool focused = !s.input_focus && !s.back_focus && s.focus == i, over = hover == SheetHit{Kind::row, i};
         if (focused || over) desktopFill(r, 8, gray(1, focused ? 0.075f : 0.045f));
@@ -243,12 +303,10 @@ void Renderer::drawDesktopAurelia() {
         if (!row.locked && row.action != aurelia_ui::Action::none) desktopModalHot({Kind::row, i}, r);
     }
     if (count > capacity) {
-        const float track = static_cast<float>(capacity) * line_h - 8, length = std::max(24.0f, track * static_cast<float>(capacity) / static_cast<float>(count));
-        const float top = y + (track - length) * static_cast<float>(s.first) / static_cast<float>(count - capacity);
-        desktopFill({p.right - 7, top, p.right - 4, top + length}, 1.5f, gray(1, 0.22f));
+        draw(ui::Scrollbar{.x = p.right - 8, .top = y, .bottom = y + static_cast<float>(capacity) * line_h - 8, .offset = static_cast<float>(s.first), .range = static_cast<float>(count - capacity), .page = static_cast<float>(capacity)});
     }
     if (!count && !s.busy) textLine(tr(L"Brak pozycji"), p.left + 24, y + 22, p.right - p.left - 48, desktop_font_.Get(), palette::muted());
-    y += static_cast<float>(shown) * line_h;
+    y += cards_h + static_cast<float>(shown - cards) * line_h;
     if (status > 0) textLine(s.status, p.left + 22, y + 12, p.right - p.left - 44, desktop_small_font_.Get(), palette::muted());
     if (field_h > 0) {
         const float fy = p.bottom - 20 - 40;
@@ -268,7 +326,7 @@ void Renderer::drawDesktopAurelia() {
 void Renderer::drawQrCode(settings_ui::Rect r, const std::vector<uint8_t>& modules, int size) {
     if (size <= 0 || modules.size() != static_cast<size_t>(size) * static_cast<size_t>(size)) return;
     brush(D2D1::ColorF(1, 1, 1));
-    target_->FillRoundedRectangle(D2D1::RoundedRect(box(r), 8, 8), solid_.Get());
+    target_->FillRoundedRectangle(corners::rect(box(r), 8, 8), solid_.Get());
     const float cell = std::max(1.0f, std::floor((r.right - r.left) / static_cast<float>(size + 6)));
     const float left = std::round(r.left + ((r.right - r.left) - cell * static_cast<float>(size)) * 0.5f);
     const float top = std::round(r.top + ((r.bottom - r.top) - cell * static_cast<float>(size)) * 0.5f);
@@ -291,7 +349,7 @@ void Renderer::drawCloudGlyph(float cx, float cy, D2D1_COLOR_F ink, std::optiona
     target_->FillEllipse(D2D1::Ellipse(D2D1::Point2F(cx - 1.5f, cy - 2.5f), 7.0f, 7.0f), solid_.Get());
     target_->FillEllipse(D2D1::Ellipse(D2D1::Point2F(cx - 8.0f, cy + 1.5f), 4.8f, 4.8f), solid_.Get());
     target_->FillEllipse(D2D1::Ellipse(D2D1::Point2F(cx + 7.0f, cy + 1.0f), 5.4f, 5.4f), solid_.Get());
-    target_->FillRoundedRectangle(D2D1::RoundedRect(D2D1::RectF(cx - 8.0f, cy + 0.5f, cx + 7.5f, cy + 6.4f), 2.5f, 2.5f), solid_.Get());
+    target_->FillRoundedRectangle(corners::rect(D2D1::RectF(cx - 8.0f, cy + 0.5f, cx + 7.5f, cy + 6.4f), 2.5f, 2.5f), solid_.Get());
     if (!state) return;
     const bool synced = *state == S::synced, problem = *state == S::conflicts || *state == S::incomplete || *state == S::failed;
     const bool moving = *state == S::syncing || *state == S::checking;

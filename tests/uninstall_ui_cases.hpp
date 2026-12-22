@@ -6,8 +6,8 @@ int LauncherUiTest::uninstallGames(HWND window) {
     if (!app.renderer_.initialize(window)) return 9400;
     app.settings_.enabled_pc_sources = {"gog"}; app.settings_.show_uninstalled = true;
     Game gog; gog.kind = GameKind::store; gog.source = GameSource::gog; gog.source_id = "1207658924";
-    gog.name = L"GOG uninstall fixture"; gog.install_directory = L"C:\\Synthetic GOG game"; gog.last_played = 100;
-    gog.play_action = {L"C:\\Synthetic GOG game\\game.exe"};
+    gog.name = L"GOG uninstall fixture"; gog.install_directory = fixturePath(L"C:\\Synthetic GOG game"); gog.last_played = 100;
+    gog.play_action = {fixturePath(L"C:\\Synthetic GOG game\\game.exe")};
     Game shortcut = gog; shortcut.kind = GameKind::nonsteam; shortcut.source = GameSource::steam; shortcut.source_id.clear();
     shortcut.name = L"Shortcut fixture"; shortcut.app_id = 0;
     app.store_library_ = {gog};
@@ -23,7 +23,7 @@ int LauncherUiTest::uninstallGames(HWND window) {
     UninstallResult outcome = UninstallResult::done;
     app.installed_programs_ = [] {
         return std::vector<InstalledProgram>{{L"1207658924_is1", L"GOG uninstall fixture", L"GOG.com",
-            L"\"C:\\Synthetic GOG game\\unins000.exe\"", L"C:\\Synthetic GOG game"}};
+            fixturePath(L"\"C:\\Synthetic GOG game\\unins000.exe\""), fixturePath(L"C:\\Synthetic GOG game")}};
     };
     app.silent_uninstall_ = [&](const GameAction& action, void*, const std::function<bool()>&) {
         started.push_back(action); ++finished; return outcome;
@@ -65,7 +65,7 @@ int LauncherUiTest::uninstallGames(HWND window) {
     // GOG: Launchme asks, defaulting to the folder; nothing has run yet.
     app.menu_selected_ = context_menu::row(Item::uninstall, rows); app.menuAccept();
     if (!app.exit_prompt_ || *app.exit_prompt_ != 1 || app.prompt_kind_ != Launcher::PromptKind::uninstall || app.menu_open_ ||
-        app.uninstall_silent_.target != L"C:\\Synthetic GOG game\\unins000.exe" ||
+        app.uninstall_silent_.target != fixturePath(L"C:\\Synthetic GOG game\\unins000.exe") ||
         app.uninstall_silent_.arguments != L"/VERYSILENT /SUPPRESSMSGBOXES /NORESTART" || !started.empty()) return 9407;
     if (!capture(L"uninstall-prompt.png")) return 9408;
     // Cancel leaves everything as it was.

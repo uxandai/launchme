@@ -25,6 +25,15 @@ struct Row {
     std::wstring badge;
     bool badge_strong = false;
     bool busy = false;
+    float progress = -1; // 0..1: a bar along the tile's bottom edge (Recompy's installation); -2: under way, no share known.
+    // The built-in tabs' grid pages only (a plugin's page never sets these).
+    int span = 1;            // 2: a big tile, two columns by two lines, its words over the picture.
+    bool chip = false;       // A category: a pill in a flowing line; `selected`: the one shown.
+    bool selected = false;
+    bool more = false;       // The last tile of a shortened section: opens all of it.
+    std::wstring corner;     // The picture's other corner: a rating, "W bibliotece", a launcher's games.
+    std::wstring price, was; // At the caption's right: what it costs, and what it did (struck through).
+    float left = 0, width = 0, picture = 0; // Set by Page::arrange: where a tile or chip stands and its picture's height.
     std::wstring artwork_name, platform;
     std::wstring meta; // Optional right-aligned count/badge on section headings.
     bool actionable() const { return enabled && (input || !uri.empty() || !command.empty()); }
@@ -91,32 +100,69 @@ struct Page {
     }
 
     static constexpr float tile_gap = 22, tile_caption = 66, tile_minimum = 280;
+    static constexpr size_t max_filter_columns = 3; // A plugin's own page has at most two (parse).
     bool tiled = false;
+    bool posters = false; // Tall 2:3 pictures (Recompy) instead of wide ones.
     int columns = 0;
+    bool compact = false; // The desktop window's smaller letters and captions.
     float tile_width = 0, tile_height = 0, arranged_width = 0;
+    static constexpr float chip_height = 44, chip_gap = 10, compact_caption = 52;
+    bool mosaic() const { return std::any_of(rows.begin(), rows.end(), [](const Row& row) { return row.chip || row.span > 1; }); }
 
+    static int columnsFor(float width, float minimum) { return std::max(2, static_cast<int>((width + tile_gap) / (minimum + tile_gap))); }
+    // The first tile (chips and the search field stand before it), else the first row to act on.
+    int firstTile() const {
+        for (size_t i = 0; i < rows.size(); ++i) if (rows[i].tile && rows[i].actionable()) return static_cast<int>(i);
+        for (size_t i = 0; i < rows.size(); ++i) if (rows[i].actionable() && !rows[i].input) return static_cast<int>(i);
+        return focus_back;
+    }
     void arrange(float width, float minimum = tile_minimum) {
         if (!tiled || width <= 0 || width == arranged_width) return;
         arranged_width = width;
-        columns = std::max(2, static_cast<int>((width + tile_gap) / (minimum + tile_gap)));
+        columns = columnsFor(width, minimum);
         tile_width = std::floor((width - tile_gap * static_cast<float>(columns - 1)) / static_cast<float>(columns));
-        tile_height = std::round(tile_width * 9.0f / 16.0f);
+        tile_height = std::round(posters ? tile_width * 1.5f : tile_width * 9.0f / 16.0f);
         total = 0;
         int column = 0;
         float line = 0;
         bool had_section = false;
+        const float step = tile_height + tile_caption + tile_gap;
+        int beside = 0;       // Lines still standing beside a big tile, the current one too.
+        float chip_x = -1, chip_line = 0;
         for (auto& row : rows) {
-            if (!row.tile) {
-                column = 0;
-                if (row.heading && had_section) total += 26.0f; // Generous breathing room between sections.
-                if (row.heading) had_section = true;
-                row.top = total;
-                total += row.height();
+            if (row.chip) { // Pills, one after another, as many lines as they need.
+                row.width = std::min(width, std::round((compact ? 24.0f : 34.0f) + static_cast<float>(row.title.size()) * (compact ? 7.6f : 9.8f)));
+                const float height = compact ? 34.0f : chip_height;
+                if (chip_x < 0) { chip_x = 0; chip_line = total; total += height + chip_gap; }
+                else if (chip_x + row.width > width) { chip_x = 0; chip_line = total; total += height + chip_gap; }
+                row.left = chip_x; row.top = chip_line; row.picture = height; row.extent = height + chip_gap;
+                chip_x += row.width + chip_gap;
                 continue;
             }
-            if (column == 0) { line = total; total += tile_height + tile_caption + tile_gap; }
-            row.top = line; row.column = column; row.extent = tile_height + tile_caption + tile_gap;
-            column = (column + 1) % columns;
+            chip_x = -1;
+            if (!row.tile) {
+                column = 0; beside = 0;
+                if (row.heading && had_section) total += 12.0f; // On top of the room the captions above leave.
+                if (row.heading) had_section = true;
+                row.top = total;
+                total += row.height() + (row.heading ? 6.0f : 0.0f); // Clear of the focused tile's outline.
+                continue;
+            }
+            if (row.span > 1 && column == 0 && !beside) {
+                line = total; total += 2 * step;
+                row.top = line; row.column = 0; row.extent = 2 * step; row.left = 0;
+                row.width = 2 * tile_width + tile_gap;
+                row.picture = 2 * tile_height + tile_caption + tile_gap + (compact ? compact_caption : 0.0f);
+                if (columns > 2) { beside = 2; column = 2; }
+                continue;
+            }
+            if (row.span > 1) row.span = 1; // Only the first tile of a section has the room.
+            if (column == 0) { line = total; total += step; }
+            row.top = line; row.column = column; row.extent = step;
+            row.left = static_cast<float>(column) * (tile_width + tile_gap); row.width = tile_width; row.picture = tile_height;
+            if (++column < columns) continue;
+            column = 0;
+            if (beside && --beside) { column = 2; line += step; }
         }
     }
 
@@ -124,6 +170,7 @@ struct Page {
         const int count = static_cast<int>(rows.size());
         if (focus < 0 || focus >= count) return dx > 0 || dy > 0 ? next(1) : focus_back;
         const auto& from = rows[static_cast<size_t>(focus)];
+        if (mosaic()) return beside(from, dx, dy);
         if (dx) {
             const int beside = focus + (dx < 0 ? -1 : 1);
             if (from.tile && beside >= 0 && beside < count && rows[static_cast<size_t>(beside)].tile &&
@@ -144,6 +191,34 @@ struct Page {
             if (rows[static_cast<size_t>(i)].actionable() &&
                 std::abs(rows[static_cast<size_t>(i)].column - from.column) < std::abs(rows[static_cast<size_t>(best)].column - from.column)) best = i;
         return best;
+    }
+
+    // Tiles of two sizes and pills: the nearest one that way, by where they stand.
+    int beside(const Row& from, int dx, int dy) const {
+        const float wide = arranged_width;
+        const auto left = [&](const Row& row) { return row.tile || row.chip ? row.left : 0.0f; };
+        const auto right = [&](const Row& row) { return row.tile || row.chip ? row.left + row.width : wide; };
+        int best = -1;
+        float nearest = 0;
+        for (int i = 0; i < static_cast<int>(rows.size()); ++i) {
+            const auto& row = rows[static_cast<size_t>(i)];
+            if (&row == &from || !row.actionable() || (row.input && !showSearchBar())) continue;
+            float distance;
+            if (dx) {
+                if (row.top >= from.top + from.height() - 1 || from.top >= row.top + row.height() - 1) continue; // Another line.
+                if (dx < 0 ? right(row) > left(from) + 1 : left(row) < right(from) - 1) continue;
+                distance = (dx < 0 ? left(from) - right(row) : left(row) - right(from)) + std::abs(row.top - from.top) * 0.01f;
+            } else {
+                const float gap = dy < 0 ? from.top - (row.top + row.height()) : row.top - (from.top + from.height());
+                if (gap < -1) continue;
+                const float middle = (left(from) + right(from)) * 0.5f;
+                const float aside = std::max({0.0f, left(row) - middle, middle - right(row)});
+                distance = gap * 100 + aside + std::abs((left(row) + right(row)) * 0.5f - middle) * 0.01f;
+            }
+            if (best < 0 || distance < nearest) { best = i; nearest = distance; }
+        }
+        if (best >= 0) return best;
+        return dx < 0 || dy < 0 ? focus_back : focus;
     }
 
     void asDrawer() {
@@ -268,7 +343,7 @@ struct Layout {
 
     static constexpr float filter_col_w = 276.0f, filter_col_gap = 12.0f, filter_head_h = 38.0f, filter_row_h = 48.0f;
     Box filterMenuBox(const Page& page) const {
-        const size_t cols = std::clamp<size_t>(page.filter_groups.size(), 1, 2);
+        const size_t cols = std::clamp<size_t>(page.filter_groups.size(), 1, Page::max_filter_columns);
         size_t max_items = 0;
         for (size_t c = 0; c < cols; ++c) max_items = std::max(max_items, page.filter_groups[c].items.size());
         const float w = static_cast<float>(cols) * filter_col_w + static_cast<float>(cols - 1) * filter_col_gap + 24.0f;
@@ -287,7 +362,7 @@ struct Layout {
 
     bool filterMenuHit(const Page& page, float x, float y, int& out_group, int& out_item) const {
         if (!page.menu_open || !page.hasFilters()) return false;
-        const size_t cols = std::min<size_t>(page.filter_groups.size(), 2);
+        const size_t cols = std::min(page.filter_groups.size(), Page::max_filter_columns);
         for (size_t g = 0; g < cols; ++g) {
             for (size_t i = 0; i < page.filter_groups[g].items.size(); ++i) {
                 if (page.filter_groups[g].items[i].enabled && filterItemBox(page, g, i).contains(x, y)) {
@@ -306,15 +381,16 @@ struct Layout {
         for (size_t i = 0; i < page.rows.size(); ++i) {
             if (page.rows[i].input && framed()) continue;
             if (!page.rows[i].actionable()) continue;
-            if (page.rows[i].tile) { if (tile(page, i).contains(x, y)) return static_cast<int>(i); continue; }
+            if (page.rows[i].tile || page.rows[i].chip) { if (tile(page, i).contains(x, y)) return static_cast<int>(i); continue; }
             if (y >= rowTop(page, i) && y < rowTop(page, i) + page.rows[i].height() - 6) return static_cast<int>(i);
         }
         return -2;
     }
 
     Box tile(const Page& page, size_t i) const {
-        const float x = left + static_cast<float>(page.rows[i].column) * (page.tile_width + Page::tile_gap), y = rowTop(page, i);
-        return {x, y, x + page.tile_width, y + page.tile_height + Page::tile_caption};
+        const auto& row = page.rows[i];
+        const float x = left + row.left, y = rowTop(page, i);
+        return {x, y, x + row.width, y + row.picture + (row.chip || row.span > 1 ? 0.0f : Page::tile_caption)};
     }
 
     float contentWidth() const { return width - 2 * left; }

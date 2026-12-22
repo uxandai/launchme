@@ -13,7 +13,9 @@
 #include "../platform/command_line.hpp"
 #include "../platform/file_dialog.hpp"
 #ifndef _WIN32
+#include "../library/launch_options_store.hpp"
 #include "../platform/process_spawn.hpp"
+#include "../platform/wine_runner.hpp"
 #include <unistd.h>
 #endif
 #include "../platform/text_encoding.hpp"
@@ -23,11 +25,6 @@
 #include <cwctype>
 
 namespace {
-bool programFile(const std::filesystem::path& file) {
-    auto extension = file.extension().wstring();
-    for (auto& ch : extension) ch = static_cast<wchar_t>(std::towlower(ch));
-    return extension == L".exe" || extension == L".lnk" || extension == L".bat" || extension == L".cmd" || extension == L".url";
-}
 // A PC game's folder as the DRM-free scan found its program.
 void fillProgram(custom_game_ui::State& ui, const std::filesystem::path& folder, const drm_free::Detection& found, bool unnamed) {
     using namespace custom_game_ui;
@@ -53,7 +50,7 @@ std::vector<std::wstring> platformChoices() {
 
 bool Launcher::addableFile(const std::filesystem::path& path) const {
     std::error_code error;
-    return programFile(path) || emulation_scan::romFile(path) || exefsMain(path) || std::filesystem::is_directory(path, error);
+    return program_files::program(path) || emulation_scan::romFile(path) || exefsMain(path) || std::filesystem::is_directory(path, error);
 }
 
 void Launcher::customEditorApplyFile(const std::filesystem::path& picked) {
@@ -74,7 +71,7 @@ void Launcher::customEditorApplyFile(const std::filesystem::path& picked) {
     };
     std::error_code error;
     if (exefsMain(picked) || std::filesystem::is_directory(picked, error)) {
-        if (const auto game = emulation_scan::folderGame(exefsMain(picked) ? picked.parent_path() : picked)) { emulated(game->rom, game->platform, game->title); }
+        if (const auto game = mac_build::application(picked) ? std::nullopt : emulation_scan::folderGame(exefsMain(picked) ? picked.parent_path() : picked)) { emulated(game->rom, game->platform, game->title); }
         else {
             const auto found = drm_free::detect(picked);
             if (found.executable.empty()) {
@@ -86,7 +83,7 @@ void Launcher::customEditorApplyFile(const std::filesystem::path& picked) {
             }
             fillProgram(ui, picked, found, unnamed);
         }
-    } else if (!programFile(picked) && emulation_scan::romFile(picked)) {
+    } else if (!program_files::program(picked) && emulation_scan::romFile(picked)) {
         // A PS3 game's EBOOT.BIN or a Wii U .rpx picked inside the game's folder: the folder is the game.
         if (const auto up = picked.parent_path().parent_path(); !up.empty())
             if (const auto game = emulation_scan::folderGame(up.parent_path()); game && game->rom == picked) { emulated(game->rom, game->platform, game->title); }
@@ -244,19 +241,19 @@ void Launcher::runSetupInstaller(const std::filesystem::path& installer, const s
     if (installer.empty() || target_dir.empty()) return;
     const auto kind = setup_installer::detect(installer);
     const auto inferred = setup_installer::inferTitleFromInstaller(installer);
-    const auto data_dir = userConfigDirectory();
     showNotification(NotificationKind::launch, tr(L"Uruchamianie instalatora"),
                      inferred.empty() ? installer.filename().wstring() : inferred);
 
     auto post = uiPost();
-    work_.start([post, alive = alive_, installer, target_dir, kind, inferred, data_dir] {
+    work_.start([post, alive = alive_, installer, target_dir, kind, inferred] {
         std::vector<std::filesystem::path> scan_roots{target_dir};
 #ifndef _WIN32
         const std::string slug = game_log::slug(inferred.empty() ? installer.stem().wstring() : inferred, "setup");
-        const auto prefix = data_dir / "prefixes" / slug;
+        const auto prefix = launch_options_store::prefixRoot() / slug;
         std::error_code ec;
-        std::filesystem::create_directories(prefix / "drive_c", ec);
-        scan_roots.push_back(prefix / "drive_c");
+        std::filesystem::create_directories(prefix, ec);
+        // Proton keeps drive_c in pfx, or links it there; before the first start neither exists.
+        for (const auto& drive : {prefix / "drive_c", prefix / "pfx" / "drive_c"}) scan_roots.push_back(drive);
 #endif
         const auto before = setup_installer::captureSnapshot(scan_roots);
 #ifdef _WIN32
@@ -275,26 +272,17 @@ void Launcher::runSetupInstaller(const std::filesystem::path& installer, const s
             CloseHandle(pi.hProcess);
         }
 #else
+        // With the user's own Proton or Wine, as the installed game will be started later.
+        auto launch = launch_options_store::defaultCompatLaunch();
+        launch.title = inferred;
+        launch.prefix = prefix;
+        launch.options.prefix.clear();
         const auto cmd = setup_installer::buildCommand(kind, installer, target_dir, false, true);
-        std::vector<std::string> argv{"wine", text_encoding::utf8Lenient(cmd.program)};
-        if (!cmd.arguments.empty()) {
-            for (auto& a : process_spawn::splitArguments(text_encoding::utf8Lenient(cmd.arguments)))
-                argv.push_back(std::move(a));
-        }
-        std::vector<std::string> env;
-        if (environ) {
-            for (char** e = environ; *e; ++e) {
-                if (std::string_view(*e).starts_with("WINEPREFIX=")) continue;
-                env.emplace_back(*e);
-            }
-        }
-        env.push_back("WINEPREFIX=" + text_encoding::utf8Lenient(prefix.wstring()));
-        process_spawn::Options opts;
-        opts.directory = installer.parent_path();
-        opts.search = true;
-        opts.environment = &env;
+        auto arguments = process_spawn::splitArguments(text_encoding::utf8Lenient(cmd.arguments));
+        // The runner starts msiexec for an .msi itself: only what follows "/i <file>" is left to say.
+        if (kind == setup_installer::Kind::msi) arguments.erase(arguments.begin(), arguments.begin() + std::min<std::ptrdiff_t>(2, std::ssize(arguments)));
         pid_t pid = 0;
-        const bool launched = process_spawn::spawn(argv, opts, pid) == 0 && pid > 0;
+        const bool launched = wine_runner::runInPrefix(launch, installer, arguments, pid) == 0 && pid > 0;
         if (launched) {
             while (alive->load() && !process_spawn::waitExit(pid, std::chrono::milliseconds(250)).has_value()) {}
         }

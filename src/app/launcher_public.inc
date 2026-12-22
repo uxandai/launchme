@@ -133,32 +133,20 @@
     void tarotPointer(float x, float y); // Hover.
     bool tarotPointerOver(float x, float y) const;
     bool tickTarot(float dt);
-    // The case in the hand, on Półka and in Cover Flow (src/app/game_case.cpp, src/ui/game_case_view.hpp):
-    // Enter on the focused game holds its case up in 3D, turned by the right stick, LB / RB or a drag;
-    // Graj, Otwórz (the lid opens, the medium slides out), Instrukcja and Szczegóły on the right. A modal
-    // layer while open (Modal::game_case); Back shuts an open case, then puts the case back.
-    bool gameCaseOpen() const { return game_case_.open; }
-    bool gameCaseShown() const { return game_case_.shown(); }
-    bool gameCaseLibrary() const; // Półka or Cover Flow: the views a case is held in.
-    game_case::Layout gameCaseLayout() const;
-    void openGameCase();
-    void closeGameCase(bool at_once = false);
-    void gameCaseBack();
-    void gameCaseKey(WPARAM key, bool repeated);
-    void gameCaseAccept();
-    void gameCaseShowInside();
-    void gameCaseHints(ViewContext& context) const; // input_hints.cpp // Pokaż środek (R3, O, a click on the case): opens it, or shuts it again.
-    void gameCaseTurn(int quarters);
-    void gameCaseStick(int16_t x, int16_t y);
-    void gameCaseClick(float x, float y);
-    void gameCasePointer(float x, float y);
-    void gameCaseRelease();
-    void gameCaseWheel(int delta);
-    bool gameCasePointerOver(float x, float y) const;
-    bool tickGameCase(float dt);
-    game_case::Kind gameCaseKind() const;
-    // The back of its box and its manual (src/app/game_manual.cpp, src/artwork/case_extras.hpp), and
-    // Instrukcja: the manual read like its booklet over the case (src/ui/game_manual_view.hpp).
+    // Big Box (src/app/big_box.cpp, src/ui/big_box_view.hpp): the library's view with the focused game's box in 3D,
+    // leaning to the pointer, turned by a drag or the right stick; a click, R3 or F2 shows its back.
+    bool libraryBigBox() const;
+    game_case::Kind bigBoxKind() const;
+    bool bigBoxReachable() const;
+    bool bigBoxOver(float x, float y) const;
+    bool tickBigBox(float dt);
+    void bigBoxStick(int16_t x, int16_t y);
+    void bigBoxTurn();
+    bool bigBoxPress(float x, float y);
+    void bigBoxDrag(float x, float y);
+    void bigBoxRelease(bool cancelled = false);
+    // The back of a box, its spine and the game's manual (src/app/game_manual.cpp, src/artwork/case_extras.hpp), and
+    // Instrukcja: the manual read like its booklet (Modal::game_manual, src/ui/game_manual_view.hpp).
     void requestCaseExtras(const Game& game);
     void caseExtrasArrived(uint32_t generation, const std::string& key, std::vector<uint8_t> back, std::vector<uint8_t> side,
                            const std::filesystem::path& manual);
@@ -171,8 +159,10 @@
     void manualTurn(int spreads);
     void manualKey(WPARAM key, bool repeated);
     void manualClick(float x, float y);
+    void manualStick(int16_t x, int16_t y);
+    void manualHints(ViewContext& context) const; // input_hints.cpp
     bool tickGameManual(float dt);
-    // Disc art is wanted: Coverflow's discs, or a disc sliding out of Półka's open case.
+    // Disc art is wanted: Coverflow's discs, or the one beside Big Box's box.
     bool discArt() const;
     // Profil (src/app/profile.cpp): the player's page over the launcher, a modal layer
     // (Modal::profile) opened from its widget in the drawer and the desktop window's widgets.
@@ -533,6 +523,7 @@
     uint64_t gameSizeBytes(const Game& game) const;
     bool storagePage() const;
     void storageCancel();
+    std::filesystem::path storageTrashTarget(const Game& game) const;
     void storageMeasure(bool force);
     void storageSyncLibrary();
     void storageLoadCovers();
@@ -597,6 +588,10 @@
     bool tickCompanionRoulette(float dt);
     // Pobierania (src/app/downloads.cpp): the games with an install in progress and their rows.
     std::vector<Game> collectDownloads(std::vector<downloads_ui::Row>& rows) const;
+    std::vector<Game> downloadRows(std::vector<downloads_ui::Row>& rows) const; // With this session's finished ones and each row's buttons.
+    void downloadButtons(const Game& game, downloads_ui::Row& row) const;
+    void downloadAct(size_t index, downloads_ui::Act act);
+    const Game* installedCopy(const Game& game) const;
     int downloadsMoving() const;
     void openDownloads();
     void refreshDownloads();
@@ -609,6 +604,7 @@
     void onDownloadArt(std::unique_ptr<DownloadArtMessage> message);
     download_art::Target downloadArtTarget(const Game& game) const;
     void downloadsMove(int amount);
+    void downloadsSide(int amount); // Left/right: the row's buttons, then Back.
     void downloadsAccept();
     void downloadsClick(float x, float y);
     bool downloadsHover(float x, float y) const;
@@ -658,6 +654,7 @@
     bool settingsOpen() const { return screen_ == ScreenMode::settings; }
     void openSettingsSearch(); // F3, Ctrl+F or Y in Settings (src/app/settings_search.cpp).
     bool gogInstallOpen() const { return gog_install_ui_.open; }
+    bool recompOpen() const { return recomps_.ui.open; }
     void gogInstallKey(WPARAM key, bool repeated);
     void settingsMove(int amount);
     void settingsAdjust(int amount);
@@ -702,6 +699,10 @@
     void storeHubReload();
     void storeHubDetect();
     void storeHubLoadPromos(bool refresh);
+    void launchersCommand(const std::string& command);
+    void promosCommand(const std::string& command, const std::wstring* query = nullptr);
+    void storeHubTyped(); // The search field of a built-in tab was edited.
+    std::pair<float, float> storeHubRoom(bool desktop, bool posters) const; // A grid page's width and its smallest tile's.
     void storeHubAccept();
     // A launcher's card: the dialog a tile opens, with what can be done with it now (confirm: "Odinstalować?").
     void openLauncherCard(const std::string& id, bool confirm = false);
@@ -716,6 +717,65 @@
     void arrangeStoreHub();
     void requestStoreHubArt();
     plugin_ui::Page launchersPage() const;
+    // Recompy (src/app/recomps.cpp): the tab, one game's screen with its installer, and the installations.
+    recomp::State& recompState();
+    std::filesystem::path recompRoot();
+    void recompEnvironment(const std::string& entry, GameAction& action);
+    void recompRegister(recomp::Installed& game);
+    const Game* recompLibraryGame(const recomp::Installed& game, const std::string& pack) const;
+    bool recompRunning(const recomp::Installed& game) const;
+    void recompPlay(const std::string& id, const std::string& pack);
+    void recompsLoad(bool refresh);
+    plugin_ui::Page recompsPage();
+    void recompTile(plugin_ui::Row& row, const recomp::Installed* installed, const recomp::App* app) const;
+    void recompsTiles();
+    void recompsCommand(const std::string& command, const std::wstring* query);
+    void recompsTyped();
+    void recompsAccept(const plugin_ui::Row& row);
+    void pollRecomps();
+    void requestRecompArt();
+    std::optional<recomp::App> recompApp(const std::string& id);
+    std::shared_ptr<const recomp::Catalog> recompCatalog(const std::string& id) const; // The list a game is on.
+    // Switch, macOS (src/app/nxnative.cpp): nxnative's games, in Recompy's screen.
+    static bool switchGame(const std::string& id);
+    void switchLoad(bool refresh);
+    void switchFound(const std::vector<nxnative::Found>& found);
+    plugin_ui::Page switchPage();
+    void switchGamePage(const recomp::App& app, const recomp::Installed* installed, bool working, bool waiting);
+    void switchNeeds();
+    static std::vector<std::pair<std::wstring, std::wstring>> switchTexts(const std::wstring& name);
+    void switchArt();
+    void switchScan();
+    void switchFolder();
+    void switchSettingsOpen();
+    void switchSettingsRows();
+    void switchSettingsMove(int index, int direction);
+    void switchSettingsSave();
+    std::filesystem::path switchBundle(const std::string& id);
+    static std::pair<std::wstring, std::wstring> switchInput(const std::string& id, const recomp::App& app);
+    static std::pair<std::wstring, std::wstring> switchOption(const std::string& id);
+    static std::wstring switchPhase(recomp::Phase phase);
+    void openRecomp(const std::string& id);
+    void closeRecomp();
+    void composeRecomp();
+    recomps_ui::Layout recompLayout() const;
+    void recompStage(recomps_ui::Stage stage);
+    void recompSetup();
+    void recompGive(std::vector<std::pair<std::string, std::filesystem::path>> files);
+    void recompDrop(const std::vector<std::filesystem::path>& files);
+    void recompPick(int index);
+    void recompStart(bool with_files);
+    void recompPump();
+    void recompFinished(uint32_t number, recomp::Outcome outcome);
+    void recompCancel(const std::string& id);
+    void recompUninstall(const std::string& id);
+    void recompAct(recomps_ui::Act act, int index);
+    void recompAccept();
+    void recompBack();
+    void recompKey(WPARAM key, bool repeated);
+    void recompClick(float x, float y);
+    void recompPointer(float x, float y);
+    void recompWheel(int rows);
     plugin_ui::Page promosPage();
     bool gridBackHit(float x, float y) const;
     void settingsWheel(float mouse_x, int amount);
@@ -815,6 +875,7 @@
     void saveSessionState();
     // Resolution, monitor layout or DPI changed: full-screen Tryb TV covers its monitor again.
     void displayChanged();
+    void applyScheme(); // Dark or light, by this mode's setting or the system (src/app/desktop_window.cpp).
     bool coversMonitor() const { return !desktop_mode_ && fullscreen_; }
     void placeOnTvMonitor();  // Start: the monitor Tryb TV covered last, when it is connected.
     void rememberTvMonitor();
@@ -883,8 +944,10 @@
     void focusLibraryControls();
     void setFrameRate(int target, int refresh) { target_hz_ = target; refresh_hz_ = refresh; }
     // The frame clock's bound for this launcher's ticks (FrameClock::limit): fewer wake-ups while
-    // the screen stands still or a game is in front.
-    int frameLimit() const { return frame_limit_; }
+    // the screen stands still or a game is in front. Input is answered at the full rate at once.
+    int frameLimit() const {
+        return !background_mode_ && std::chrono::steady_clock::now() - last_input_ < std::chrono::milliseconds(500) ? 240 : frame_limit_;
+    }
     bool bootVideoActive() const { return !boot_video_pending_.empty() || boot_video_playing_; }
     bool bootVideoVisible() const { return bootVideoActive() || boot_video_alpha_ > 0.001f; }
     void dismissBootVideo();
@@ -919,14 +982,16 @@
     // exit prompt over the power menu over the walkthrough … the GOG/Epic installer lowest. The
     // topmost open one takes keys, pad buttons, the wheel and clicks before any screen, drawer or
     // menu. The on-screen keyboard is not a layer: it types into the field of the layer beneath.
-    enum class Modal { none, exit_prompt, power_menu, tour, file_browser, library_dialog, custom_editor, bulk_covers, dualsense_setup, identify, gog_install, companion_picker, tarot,
-                       whats_new, profile, notifications, metadata, aurelia, theme_studio, game_case };
+    enum class Modal { none, exit_prompt, power_menu, tour, file_browser, library_dialog, custom_editor, bulk_covers, dualsense_setup, identify, gog_install, recomp, companion_picker, tarot,
+                       whats_new, profile, notifications, metadata, aurelia, theme_studio, game_manual };
     Modal topModal() const;
     // The topmost of the dialogs under the walkthrough (file picker … installer): Back and typed
     // characters reach it even under the exit prompt or the power menu.
     Modal topDialog() const;
     // A key while a layer is open goes to that layer's handler (true). False: no layer is open, or
     // Home is the Guide gesture there.
+    // The interface sounds' runs (navigation_sound.hpp): an arrow or page key goes down or up; 0: focus lost.
+    void soundKey(WPARAM key, bool down);
     bool modalKey(WPARAM key, bool repeated);
     // Keyboard Home acts as the pad's Guide button (homeDown) unless a field or a dialog uses it.
     bool homeKeyIsGuide() const;

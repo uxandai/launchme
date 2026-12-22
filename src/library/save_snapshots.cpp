@@ -31,7 +31,7 @@ void walk(const std::vector<fs::path>& items, Walk& out) {
     for (const auto& item : items) {
         if (fs::is_regular_file(item, ec)) {
             const auto size = fs::file_size(item, ec);
-            const auto time = fs::last_write_time(item, ec).time_since_epoch().count();
+            const auto time = static_cast<int64_t>(fs::last_write_time(item, ec).time_since_epoch().count());
             out.mix(text_encoding::utf8Lenient(item.wstring())); out.mix(std::to_string(size)); out.mix(std::to_string(time));
             ++out.files; out.bytes += size;
             continue;

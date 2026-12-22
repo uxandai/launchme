@@ -229,7 +229,12 @@ int main() try {
         multimc::flavorOf("/x/PrismLauncher-Linux-x86_64.AppImage") == multimc::Flavor::prism && multimc::flavorOf("/usr/bin/multimc") == multimc::Flavor::multimc &&
         !multimc::flavorOf("/usr/bin/java"), "Linux launcher names");
     require(multimc::dataDirectory(wrapper, multimc::Flavor::prism) == sandbox, "Flatpak data folder");
-    require(multimc::dataDirectory("/usr/bin/prismlauncher", multimc::Flavor::prism) == home / ".local" / "share" / "PrismLauncher", "XDG data folder");
+#ifdef __APPLE__
+    const auto data = home / "Library" / "Application Support";
+#else
+    const auto data = home / ".local" / "share";
+#endif
+    require(multimc::dataDirectory("/usr/bin/prismlauncher", multimc::Flavor::prism) == data / "PrismLauncher", "The system's data folder");
     const auto found = multimc::discover();
     const auto flatpak = std::find_if(found.begin(), found.end(), [&](const auto& installation) { return installation.executable == wrapper; });
     require(flatpak != found.end() && flatpak->data == sandbox, "Flatpak Prism Launcher found");

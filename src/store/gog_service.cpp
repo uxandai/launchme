@@ -109,7 +109,7 @@ class AccountService final : public Service {
         if (result && !cancel() && !request.variant.empty()) {
             const auto selected = std::find_if(variants.begin(), variants.end(), [&](const InstallerVariant& item) { return item.choice.id == request.variant; });
             if (selected == variants.end()) result = {Failure::invalid};
-            else { run.version = selected->choice.version; result = backend_->resolveInstaller(*selected, next.tokens, config_, cancel, parts); }
+            else { run.version = selected->choice.version; run.system = selected->choice.system; result = backend_->resolveInstaller(*selected, next.tokens, config_, cancel, parts); }
         }
         // Exactly one account worker owns refresh and durable token rotation.
         // Signed CDN links go directly to this worker's downloader, never to UI.

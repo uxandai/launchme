@@ -23,11 +23,11 @@ void Renderer::drawDevicePopup() {
     const bool glass = context_->overlay_glass;
     const float radius = glass ? 24.0f : 16.0f;
     tvModalShadow(rect, radius, alpha * 0.8f);
-    const auto panel = glassPanel(D2D1::RoundedRect(rect, radius, radius), 24);
+    const auto panel = glassPanel(corners::rect(rect, radius, radius), 24);
     glassFill(panel, color(0.035f, 0.038f, 0.047f, panel.frosted ? 0.66f : 0.92f), alpha);
     if (!glass && panel_borders_) {
         brush(color(1, 1, 1, 0.16f * alpha));
-        target_->DrawRoundedRectangle(D2D1::RoundedRect(rect, radius, radius), solid_.Get(), 1.0f);
+        target_->DrawRoundedRectangle(corners::rect(rect, radius, radius), solid_.Get(), 1.0f);
     }
     const auto& output = state->data.audio[0];
     const auto white = [&](float a = 1.0f) { return color(0.96f, 0.96f, 0.96f, a * alpha); };
@@ -65,7 +65,7 @@ void Renderer::drawDevicePopup() {
         const bool editing = state->editing;
         brush(color(0.86f, 0.86f, 0.86f, (editing ? 0.2f : 0.14f) * alpha));
         const float corner = glass ? 16.0f : 12.0f;
-        target_->FillRoundedRectangle(D2D1::RoundedRect(D2D1::RectF(h.left, h.top, h.right, h.bottom), corner, corner), solid_.Get());
+        target_->FillRoundedRectangle(corners::rect(D2D1::RectF(h.left, h.top, h.right, h.bottom), corner, corner), solid_.Get());
     }
     for (int i = 0; i < static_cast<int>(state->rows.size()); ++i) {
         const auto& row = state->rows[static_cast<size_t>(i)];
@@ -80,10 +80,10 @@ void Renderer::drawDevicePopup() {
             const auto t = layout.track(*state, i);
             const float cy = (t.top + t.bottom) * 0.5f, level = on ? std::clamp(output.volume, 0.0f, 1.0f) : 0.0f;
             brush(color(1, 1, 1, 0.16f * alpha));
-            target_->FillRoundedRectangle(D2D1::RoundedRect(D2D1::RectF(t.left, cy - 3, t.right, cy + 3), 3, 3), solid_.Get());
+            target_->FillRoundedRectangle(corners::rect(D2D1::RectF(t.left, cy - 3, t.right, cy + 3), 3, 3), solid_.Get());
             const float x = t.left + (t.right - t.left) * level;
             brush(white(output.muted ? 0.4f : 1.0f));
-            target_->FillRoundedRectangle(D2D1::RoundedRect(D2D1::RectF(t.left, cy - 3, std::max(t.left + 6, x), cy + 3), 3, 3), solid_.Get());
+            target_->FillRoundedRectangle(corners::rect(D2D1::RectF(t.left, cy - 3, std::max(t.left + 6, x), cy + 3), 3, 3), solid_.Get());
             // The knob: grows and gets a ring while Left / Right drive it (A on the row).
             if (on) {
                 const float knob = editing ? 11.0f : chosen ? 9.0f : 7.5f;
@@ -99,7 +99,7 @@ void Renderer::drawDevicePopup() {
             // A switch: lit when muted.
             const auto track = D2D1::RectF(r.right - 66, mid - 13, r.right - 18, mid + 13);
             brush(row.checked ? white() : color(1, 1, 1, 0.18f * alpha));
-            target_->FillRoundedRectangle(D2D1::RoundedRect(track, 13, 13), solid_.Get());
+            target_->FillRoundedRectangle(corners::rect(track, 13, 13), solid_.Get());
             brush(row.checked ? color(0.06f, 0.065f, 0.075f, alpha) : white());
             target_->FillEllipse(D2D1::Ellipse(D2D1::Point2F(row.checked ? track.right - 13 : track.left + 13, mid), 9.5f, 9.5f), solid_.Get());
             break;
@@ -126,7 +126,7 @@ void Renderer::drawDevicePopup() {
             if (action) { // Połącz / Rozłącz for a Bluetooth pad: A does it.
                 const auto chip = D2D1::RectF(r.right - 112, mid - 18, r.right - 12, mid + 18);
                 brush(white());
-                target_->FillRoundedRectangle(D2D1::RoundedRect(chip, 18, 18), solid_.Get());
+                target_->FillRoundedRectangle(corners::rect(chip, 18, 18), solid_.Get());
                 textLine(row.connected ? tr(L"Rozłącz") : tr(L"Połącz"), chip.left, mid, chip.right - chip.left, toast_font_.Get(),
                          color(0.06f, 0.065f, 0.075f, alpha), DWRITE_TEXT_ALIGNMENT_CENTER);
             }

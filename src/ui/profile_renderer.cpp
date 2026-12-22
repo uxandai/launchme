@@ -20,7 +20,7 @@ using palette::gray;
 D2D1_COLOR_F rgba(float r, float g, float b, float a) { return D2D1::ColorF(r, g, b, std::clamp(a, 0.0f, 1.0f)); }
 using render_detail::box;
 D2D1_RECT_F shifted(settings_ui::Rect r, float dy) { return D2D1::RectF(r.left, r.top + dy, r.right, r.bottom + dy); }
-const D2D1_COLOR_F gold_ink = D2D1::ColorF(1.0f, 0.80f, 0.38f, 1);
+const D2D1_COLOR_F gold_ink = palette::gold();
 const D2D1_COLOR_F good_ink = D2D1::ColorF(0.52f, 0.86f, 0.62f, 1);
 } // namespace
 
@@ -57,16 +57,16 @@ void Renderer::drawProfileCard(D2D1_RECT_F r, float alpha, float focus, float ho
         if (focus > 0.01f) desktopStroke(rect, 14.0f, uiAccent(0.9f * focus * alpha), 2.0f);
         return;
     }
-    const auto rounded = D2D1::RoundedRect(r, 16, 16);
+    const auto rounded = corners::rect(r, 16, 16);
     if (focus > 0.01f) {
         for (int i = 3; i >= 1; --i) { // A soft halo in the accent.
             const float spread = static_cast<float>(i) * 3.5f;
             brush(uiAccent(0.05f * focus * alpha));
-            target_->FillRoundedRectangle(D2D1::RoundedRect(D2D1::RectF(r.left - spread, r.top - spread, r.right + spread, r.bottom + spread), 16 + spread, 16 + spread),
+            target_->FillRoundedRectangle(corners::rect(D2D1::RectF(r.left - spread, r.top - spread, r.right + spread, r.bottom + spread), 16 + spread, 16 + spread),
                                           solid_.Get());
         }
     }
-    brush(gray(1, (0.045f + 0.035f * hover + 0.03f * focus) * alpha));
+    brush(cardLift(0.045f + 0.03f * focus, alpha, hover, 0.035f));
     target_->FillRoundedRectangle(rounded, solid_.Get());
     brush(focus > 0.01f ? uiAccent(0.9f * focus * alpha) : gray(1, 0.075f * alpha));
     target_->DrawRoundedRectangle(rounded, solid_.Get(), focus > 0.01f ? 2.0f : 1.0f);
@@ -77,17 +77,17 @@ void Renderer::drawProfileCard(D2D1_RECT_F r, float alpha, float focus, float ho
 void Renderer::drawProfileImage(size_t index, D2D1_RECT_F r, float radius, float alpha, const std::wstring& fallback) {
     auto* image = index < profile_images_.size() && profile_images_[index].bitmap ? &profile_images_[index] : nullptr;
     if (image) {
-        brush(gray(0.08f, alpha)); target_->FillRoundedRectangle(D2D1::RoundedRect(r, radius, radius), solid_.Get());
+        brush(gray(0.08f, alpha)); target_->FillRoundedRectangle(corners::rect(r, radius, radius), solid_.Get());
         fillImage(*image, r, radius, alpha * reveal(*image));
         return;
     }
     ComPtr<ID2D1GradientStopCollection> stops;
     ComPtr<ID2D1LinearGradientBrush> fill;
     const D2D1_GRADIENT_STOP colors[] = {{0, uiAccent(0.36f * alpha)}, {1, gray(0.1f, 0.9f * alpha)}};
-    if (SUCCEEDED(target_->CreateGradientStopCollection(colors, 2, stops.GetAddressOf())) &&
+    if (SUCCEEDED(createStops(colors, 2, stops.GetAddressOf())) &&
         SUCCEEDED(target_->CreateLinearGradientBrush(D2D1::LinearGradientBrushProperties(D2D1::Point2F(r.left, r.top), D2D1::Point2F(r.right, r.bottom)),
                                                      stops.Get(), fill.GetAddressOf())))
-        target_->FillRoundedRectangle(D2D1::RoundedRect(r, radius, radius), fill.Get());
+        target_->FillRoundedRectangle(corners::rect(r, radius, radius), fill.Get());
     if (!fallback.empty()) {
         const float h = r.bottom - r.top;
         auto* format = h >= 90 ? profile_name_font_.Get() : profile_title_font_.Get();
@@ -162,7 +162,7 @@ void Renderer::drawProfilePage(bool docked) {
             ComPtr<ID2D1GradientStopCollection> stops;
             ComPtr<ID2D1RadialGradientBrush> glow;
             const D2D1_GRADIENT_STOP colors[] = {{0, uiAccent(strength * alpha)}, {1, uiAccent(0)}};
-            if (SUCCEEDED(target_->CreateGradientStopCollection(colors, 2, stops.GetAddressOf())) &&
+            if (SUCCEEDED(createStops(colors, 2, stops.GetAddressOf())) &&
                 SUCCEEDED(target_->CreateRadialGradientBrush(D2D1::RadialGradientBrushProperties(D2D1::Point2F(cx, cy), {}, radius, radius * 0.8f),
                                                              stops.Get(), glow.GetAddressOf())))
                 target_->FillRectangle(D2D1::RectF(0, 0, w, h), glow.Get());
@@ -177,7 +177,7 @@ void Renderer::drawProfilePage(bool docked) {
     target_->PushAxisAlignedClip(D2D1::RectF(0, bar_bottom - 6, w, h), D2D1_ANTIALIAS_MODE_PER_PRIMITIVE);
     const float dy = -p.scroll;
     const auto label = [&](const std::wstring& text, float top, const std::wstring& note = {}) {
-        capsLine(text, left + 2, top - layout.label_h * 0.5f - 2, right - left - 300, gray(0.62f));
+        sectionLabel(text, left + 2, top - layout.label_h * 0.5f - 2, right - left - 300, gray(0.62f));
         if (!note.empty()) textLine(note, right - 420, top - layout.label_h * 0.5f - 2, 418, profile_small_font_.Get(), palette::muted(), DWRITE_TEXT_ALIGNMENT_TRAILING);
     };
 
@@ -187,7 +187,7 @@ void Renderer::drawProfilePage(bool docked) {
         const float size = avatar.bottom - avatar.top, radius = size * 0.5f;
         // A ring in the accent around the picture.
         brush(uiAccent(0.85f));
-        target_->DrawEllipse(D2D1::Ellipse(D2D1::Point2F(avatar.left + radius, avatar.top + radius), radius + 4, radius + 4), solid_.Get(), 2.2f);
+        target_->DrawRoundedRectangle(corners::rect(D2D1::RectF(avatar.left - 4, avatar.top - 4, avatar.right + 4, avatar.bottom + 4), radius + 4, radius + 4), solid_.Get(), 2.2f);
         drawProfileImage(p.avatar ? 0 : profile_ui::no_image, avatar, radius, 1, p.initials);
         const float x = avatar.right + 28, cy = (avatar.top + avatar.bottom) * 0.5f;
         textLine(p.name, x, cy - 14, right - x - 240, profile_name_font_.Get(), palette::text());
@@ -205,7 +205,7 @@ void Renderer::drawProfilePage(bool docked) {
         drawProfileCard(r, 1, 0, 0);
         const auto& stat = p.stats[static_cast<size_t>(i)];
         const float inner = r.right - r.left - 40;
-        capsLine(stat.label, r.left + 20, r.top + 26, inner, gray(0.6f));
+        sectionLabel(stat.label, r.left + 20, r.top + 26, inner, gray(0.6f));
         textLine(stat.value, r.left + 20, r.top + 60, inner, profile_value_font_.Get(), palette::text());
         textLine(stat.note, r.left + 20, r.top + 92, inner, profile_small_font_.Get(), stat.good ? good_ink : stat.bad ? palette::danger(0.9f) : palette::muted());
     }
@@ -213,7 +213,7 @@ void Renderer::drawProfilePage(bool docked) {
     {
         const auto card = shifted(layout.chart(), dy);
         drawProfileCard(card, 1, 0, 0);
-        capsLine(tr(L"Ostatnie 7 dni"), card.left + 22, card.top + 28, 260, gray(0.6f));
+        sectionLabel(tr(L"Ostatnie 7 dni"), card.left + 22, card.top + 28, 260, gray(0.6f));
         textLine(p.week_total, card.right - 320, card.top + 28, 298, profile_small_font_.Get(), palette::muted(), DWRITE_TEXT_ALIGNMENT_TRAILING);
         const float top = card.top + 64, bottom = card.bottom - 46, slot = (card.right - card.left - 44) / 7;
         // Faint guides.
@@ -230,15 +230,15 @@ void Renderer::drawProfilePage(bool docked) {
                 ComPtr<ID2D1GradientStopCollection> stops;
                 ComPtr<ID2D1LinearGradientBrush> fill;
                 const D2D1_GRADIENT_STOP colors[] = {{0, uiAccent(today ? 1.0f : 0.78f)}, {1, uiAccent(today ? 0.55f : 0.28f)}};
-                if (SUCCEEDED(target_->CreateGradientStopCollection(colors, 2, stops.GetAddressOf())) &&
+                if (SUCCEEDED(createStops(colors, 2, stops.GetAddressOf())) &&
                     SUCCEEDED(target_->CreateLinearGradientBrush(D2D1::LinearGradientBrushProperties(D2D1::Point2F(0, rect.top), D2D1::Point2F(0, rect.bottom)),
                                                                  stops.Get(), fill.GetAddressOf())))
-                    target_->FillRoundedRectangle(D2D1::RoundedRect(rect, 7, 7), fill.Get());
+                    target_->FillRoundedRectangle(corners::rect(rect, 7, 7), fill.Get());
                 if (!p.week_times[i].empty())
                     textLine(p.week_times[i], cx - slot * 0.5f, rect.top - 14, slot, profile_small_font_.Get(), gray(today ? 0.95f : 0.7f, grow), DWRITE_TEXT_ALIGNMENT_CENTER);
             } else {
                 brush(gray(1, 0.08f));
-                target_->FillRoundedRectangle(D2D1::RoundedRect(rect, 1.5f, 1.5f), solid_.Get());
+                target_->FillRoundedRectangle(corners::rect(rect, 1.5f, 1.5f), solid_.Get());
             }
             textLine(p.week_days[i], cx - slot * 0.5f, bottom + 22, slot, today ? profile_title_font_.Get() : profile_body_font_.Get(),
                      today ? uiAccent(1) : gray(0.62f), DWRITE_TEXT_ALIGNMENT_CENTER);
@@ -248,7 +248,7 @@ void Renderer::drawProfilePage(bool docked) {
     {
         const auto card = shifted(layout.topCard(), dy);
         drawProfileCard(card, 1, 0, 0);
-        capsLine(tr(L"Najczęściej grane"), card.left + 22, card.top + 28, card.right - card.left - 44, gray(0.6f));
+        sectionLabel(tr(L"Najczęściej grane"), card.left + 22, card.top + 28, card.right - card.left - 44, gray(0.6f));
         if (p.top.empty())
             paragraph(tr(L"Zagraj w coś w tym tygodniu, a pojawi się tutaj."), card.left + 24, card.top + 70, card.right - card.left - 48,
                       profile_body_font_.Get(), palette::muted(), 3);
@@ -258,8 +258,8 @@ void Renderer::drawProfilePage(bool docked) {
             const auto [focus, hover] = focusOf(Section::top, static_cast<int>(i));
             if (focus > 0 || hover > 0) {
                 brush(gray(1, 0.06f + 0.03f * hover));
-                target_->FillRoundedRectangle(D2D1::RoundedRect(row, 12, 12), solid_.Get());
-                if (focus > 0) { brush(uiAccent(0.9f)); target_->DrawRoundedRectangle(D2D1::RoundedRect(row, 12, 12), solid_.Get(), 2); }
+                target_->FillRoundedRectangle(corners::rect(row, 12, 12), solid_.Get());
+                if (focus > 0) { brush(uiAccent(0.9f)); target_->DrawRoundedRectangle(corners::rect(row, 12, 12), solid_.Get(), 2); }
             }
             const float size = row.bottom - row.top - 12;
             const auto cover = D2D1::RectF(row.left + 8, row.top + 6, row.left + 8 + size, row.bottom - 6);
@@ -267,10 +267,7 @@ void Renderer::drawProfilePage(bool docked) {
             const float x = cover.right + 14, inner = row.right - x - 12, cy = (row.top + row.bottom) * 0.5f;
             textLine(game.name, x, cy - 9, inner - 110, profile_title_font_.Get(), palette::text());
             textLine(game.time, row.right - 120, cy - 9, 108, profile_body_font_.Get(), gray(0.8f), DWRITE_TEXT_ALIGNMENT_TRAILING);
-            const auto track = D2D1::RectF(x, cy + 12, row.right - 12, cy + 16);
-            brush(gray(1, 0.08f)); target_->FillRoundedRectangle(D2D1::RoundedRect(track, 2, 2), solid_.Get());
-            brush(uiAccent(i == 0 ? 0.95f : 0.6f));
-            target_->FillRoundedRectangle(D2D1::RoundedRect(D2D1::RectF(x, track.top, x + (track.right - x) * game.share * grow, track.bottom), 2, 2), solid_.Get());
+            draw(ui::Bar{.left = x, .right = row.right - 12, .y = cy + 14, .value = game.share * grow, .height = 4, .ink = uiAccent(i == 0 ? 0.95f : 0.6f)});
         }
     }
 
@@ -283,7 +280,7 @@ void Renderer::drawProfilePage(bool docked) {
     if (p.recent.empty()) {
         const auto r = D2D1::RectF(left, layout.recentTop() + dy, right, layout.recentTop() + dy + layout.recentHeight(0));
         drawProfileCard(r, 1, 0, 0);
-        textLine(tr(L"Tu pojawią się zdobyte osiągnięcia: Steam od razu, GOG, Epic i RetroAchievements z wtyczką osiągnięć."),
+        textLine(tr(L"Tu pojawią się zdobyte osiągnięcia."),
                  left + 24, (r.top + r.bottom) * 0.5f, right - left - 48, profile_body_font_.Get(), palette::muted());
     } else {
         target_->PushAxisAlignedClip(D2D1::RectF(left - 8, layout.recentTop() + dy - 10, right + 8, layout.recentTop() + dy + layout.unlock_h + 10),
@@ -312,11 +309,7 @@ void Renderer::drawProfilePage(bool docked) {
             float rx = x;
             if (unlock.rare) { // "Rzadkie": a gold pill.
                 const auto text = std::wstring(tr(L"Rzadkie"));
-                const float pill_w = textAdvance(text, profile_small_font_.Get()) + 18;
-                const auto tag = D2D1::RectF(x, r.top + 74, x + pill_w, r.top + 96);
-                brush(rgba(gold_ink.r, gold_ink.g, gold_ink.b, 0.16f)); target_->FillRoundedRectangle(pill(tag), solid_.Get());
-                textLine(text, tag.left, (tag.top + tag.bottom) * 0.5f, pill_w, profile_small_font_.Get(), gold_ink, DWRITE_TEXT_ALIGNMENT_CENTER);
-                rx = tag.right + 10;
+                rx += draw(ui::Chip{.text = text, .left = x, .y = r.top + 85, .tone = ui::Tone::gold, .height = 22, .font = profile_small_font_.Get()}) + 10;
             }
             textLine(unlock.when + (unlock.rarity.empty() ? std::wstring{} : L"  \u00b7  " + unlock.rarity), rx, r.top + 85, r.right - rx - 16,
                      profile_small_font_.Get(), palette::muted());
@@ -350,7 +343,7 @@ void Renderer::drawProfilePage(bool docked) {
             const auto rect = D2D1::RectF(cx - bar * 0.5f, base - height, cx + bar * 0.5f, base);
             const bool current = i == 11;
             brush(p.months[i] > 0 ? uiAccent(current ? 0.95f : 0.35f + 0.45f * p.months[i]) : gray(1, 0.08f));
-            target_->FillRoundedRectangle(D2D1::RoundedRect(rect, p.months[i] > 0 ? 5.0f : 1.0f, p.months[i] > 0 ? 5.0f : 1.0f), solid_.Get());
+            target_->FillRoundedRectangle(corners::rect(rect, p.months[i] > 0 ? 5.0f : 1.0f, p.months[i] > 0 ? 5.0f : 1.0f), solid_.Get());
             if (!p.month_counts[i].empty())
                 textLine(p.month_counts[i], cx - slot * 0.5f, rect.top - 13, slot, profile_small_font_.Get(), gray(current ? 0.95f : 0.7f, grow), DWRITE_TEXT_ALIGNMENT_CENTER);
             textLine(p.month_labels[i], cx - slot * 0.5f, base + 20, slot, profile_small_font_.Get(), current ? uiAccent(1) : gray(0.55f), DWRITE_TEXT_ALIGNMENT_CENTER);
@@ -360,7 +353,7 @@ void Renderer::drawProfilePage(bool docked) {
         for (size_t i = 0; i < p.history.size(); ++i) {
             const auto& stat = p.history[i];
             const float y = card.top + 16 + row * static_cast<float>(i);
-            capsLine(stat.label, split + 26, y + 18, side - 44, gray(0.58f));
+            sectionLabel(stat.label, split + 26, y + 18, side - 44, gray(0.58f));
             const float value_w = textAdvance(stat.value, profile_value_font_.Get());
             textLine(stat.value, split + 26, y + 46, side - 44, profile_value_font_.Get(), stat.good ? gold_ink : palette::text());
             textLine(stat.note, split + 34 + value_w, y + 48, side - 52 - value_w, profile_small_font_.Get(), palette::muted());
@@ -391,10 +384,7 @@ void Renderer::drawProfilePage(bool docked) {
             textLine(std::to_wstring(i + 1) + L".", x, cy - 10, 30, profile_small_font_.Get(), gray(0.5f));
             textLine(game.name, x + 26, cy - 10, r.right - x - 26 - 170, profile_title_font_.Get(), palette::text());
             textLine(game.count, r.right - 186, cy - 10, 170, profile_body_font_.Get(), perfect ? gold_ink : gray(0.78f), DWRITE_TEXT_ALIGNMENT_TRAILING);
-            const auto track = D2D1::RectF(x, cy + 13, r.right - 16, cy + 18);
-            brush(gray(1, 0.08f)); target_->FillRoundedRectangle(D2D1::RoundedRect(track, 2.5f, 2.5f), solid_.Get());
-            brush(perfect ? gold_ink : uiAccent(0.9f));
-            target_->FillRoundedRectangle(D2D1::RoundedRect(D2D1::RectF(x, track.top, x + (track.right - x) * game.share * grow, track.bottom), 2.5f, 2.5f), solid_.Get());
+            draw(ui::Bar{.left = x, .right = r.right - 16, .y = cy + 15.5f, .value = game.share * grow, .height = 5, .ink = perfect ? gold_ink : uiAccent(0.9f)});
         }
     }
 
@@ -433,7 +423,7 @@ void Renderer::drawProfilePage(bool docked) {
         const auto bg = desktop_style_ ? desktop_theme::current().panel : rgba(0.016f, 0.019f, 0.025f, 1);
         const D2D1_GRADIENT_STOP colors[] = {{0, rgba(bg.r, bg.g, bg.b, 0.96f * under)}, {0.7f, rgba(bg.r, bg.g, bg.b, 0.8f * under)},
                                              {1, rgba(bg.r, bg.g, bg.b, 0)}};
-        if (under > 0 && SUCCEEDED(target_->CreateGradientStopCollection(colors, 3, stops.GetAddressOf())) &&
+        if (under > 0 && SUCCEEDED(createStops(colors, 3, stops.GetAddressOf())) &&
             SUCCEEDED(target_->CreateLinearGradientBrush(D2D1::LinearGradientBrushProperties(D2D1::Point2F(0, 0), D2D1::Point2F(0, bar_bottom + 30)),
                                                          stops.Get(), shade.GetAddressOf())))
             target_->FillRectangle(D2D1::RectF(0, 0, w, bar_bottom + 30), shade.Get());
@@ -455,12 +445,7 @@ void Renderer::drawProfilePage(bool docked) {
         pageTitle(tr(L"Profil"), back, 400);
         // How far down the page is: a thin track on the right.
         const float maximum = layout.maxScroll(p);
-        if (maximum > 1) {
-            const float track = h - bar_bottom - 24, thumb = std::max(40.0f, track * h / (h + maximum));
-            const float y = bar_bottom + (track - thumb) * std::clamp(p.scroll / maximum, 0.0f, 1.0f);
-            brush(gray(1, 0.18f));
-            target_->FillRoundedRectangle(D2D1::RoundedRect(D2D1::RectF(w - 10, y, w - 6, y + thumb), 2, 2), solid_.Get());
-        }
+        draw(ui::Scrollbar{.x = w - 10, .top = bar_bottom, .bottom = h - 24, .offset = p.scroll, .range = maximum, .page = h});
     }
     if (faded) target_->PopLayer();
 }

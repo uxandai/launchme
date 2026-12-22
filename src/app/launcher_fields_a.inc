@@ -80,6 +80,9 @@
     ActionExecutor execute_ = executeGameAction;
     // steam.exe for Ciche uruchamianie Steam (registry + one file check, at launch time); tests inject a path.
     std::filesystem::path (*steam_executable_)() = installedSteamExecutable;
+    mutable std::filesystem::path (*steam_seen_by_)() = nullptr; // emptyLibraryReason's last look: with which of these, when, found.
+    mutable uint64_t steam_seen_at_ = 0;
+    mutable bool steam_seen_ = false;
     // Steam accounts and installs (src/library/steam_accounts.hpp); tests replace each backend.
     std::function<std::vector<steam_accounts::Account>()> steam_accounts_ = [] { return steam_accounts::loginUsers(findSteamRoot()); };
     mutable std::vector<steam_accounts::Account> steam_accounts_cache_; // Remembered ones, refreshed every few seconds.
@@ -118,7 +121,7 @@
     WebImportState ea_import_, battlenet_import_;
     std::shared_ptr<std::atomic_bool> alive_ = std::make_shared<std::atomic_bool>(true);
     std::shared_ptr<std::atomic_uint32_t> friends_token_ = std::make_shared<std::atomic_uint32_t>(0);
-    std::function<std::vector<uint8_t>(const SteamFriend&)> fetch_friend_avatar_; // Tests: no network.
+    std::function<std::vector<uint8_t>(const FriendInfo&)> fetch_friend_avatar_; // Tests: no network.
     std::function<std::string(uint64_t)> fetch_friend_profile_; // Tests: a profile's ?xml=1 page without the network.
     // The public profiles' presence read for Aurelia's silent roster, kept two minutes: opening the friends
     // again asks Steam only for the friends not read lately (the workers share it, hence the lock).
@@ -142,6 +145,10 @@
     bool stores_open_ = false, stores_opening_ = false; // The page was opened through the Stores entry / is being.
     int store_tab_ = 0;
     launcher_state::StoreHub store_hub_;
+    launcher_state::Recomps recomps_;
+    std::function<nxnative::Machine()> switch_machine_; // Tests: another Mac than this one, and nothing looked for on the disk.
+    recomp::Download recomp_download_; // Tests: the catalogue without the network, and the installer's outside effects.
+    std::function<recomp::Services(std::function<bool()>, std::function<void(const recomp::Progress&)>)> recomp_services_;
     // The Stores' built-in tabs' outside world; UI tests answer in its place (empty: the real one).
     promos::Get promos_get_;
     std::function<promos::Region()> promos_region_;
@@ -465,6 +472,7 @@
     gog::GalaxyServiceState gog_galaxy_service_state_ = gog::GalaxyServiceState::unknown;
     bool gog_galaxy_service_busy_ = false;
     std::filesystem::path gog_galaxy_service_exe_; // Linux: the stand-in, once fetched (for prefixes).
+    std::function<bool()> soundtrack_playing_ = [this] { return audio_.soundtrackPlaying(); }; // Tests play nothing.
     std::shared_ptr<gog::Comet> gog_overlay_; // Windows: GalaxyOverlay.exe beside comet's game.
     // Is this PC a handheld (first start only); UI tests never read the real hardware.
     std::function<bool()> handheld_detect_ =
@@ -646,6 +654,18 @@
     void applyUiSounds(); // Dźwięki interfejsu's set, switches, volume and mute into audio_ (music.cpp).
     std::vector<std::wstring> sound_files_; // Audio files of settings_.sound_folder, as listed in Settings → Dźwięk.
     std::vector<std::wstring> ui_sound_packs_; // Custom sets (<config>/sounds) after the built-in ones in Zestaw dźwięków.
+    // Motywy AudioLoadera (sound_themes.cpp): the list as far as it was read, and the theme being downloaded.
+    struct SoundThemes {
+        std::vector<audioloader::Theme> list;
+        int next = 1;          // The page to read; 0: all of it is here.
+        bool loading = false, failed = false;
+        std::string installing; // A theme's id.
+    } sound_themes_;
+    audioloader::Get sound_themes_get_ = [](const std::wstring& url, size_t limit) { return httpGet(url, L"", limit); };
+    void soundThemeRows();
+    void loadSoundThemes();
+    bool soundThemeActivate(const settings_ui::Row& row);
+    void useSoundPack(const std::wstring& name); // Chosen and heard at once.
     std::function<std::filesystem::path(HWND)> pick_image_; // Tests only ("Zmień grafikę → Z dysku…").
     std::vector<Game> shortcut_library_, nested_games_;
     std::unordered_map<std::wstring, std::vector<Game>> platform_games_;
@@ -776,6 +796,8 @@
     void steamGameRows();
     bool steamGameActivate(const settings_ui::Row& row);
     void steamGameApply(steam_game_config::Pending change);
+    // A Steam game's mods changed: its WINEDLLOVERRIDES in Steam's launch options (Linux).
+    void steamGameOverrides(const Game& game, const std::string& want, const std::string& drop);
     void steamGameAnswer(int index); // PromptKind::steam_game_save.
     using ProtonDbEntry = launcher_state::ProtonDbEntry;
     std::map<std::string, ProtonDbEntry> protondb_;  // By game key, once fetched.
@@ -793,10 +815,13 @@
     // Sunshine / Apollo sync state (src/app/settings_actions.cpp).
     bool sunshine_syncing_ = false;
     std::wstring sunshine_status_;
-    // itch.io library sync state (src/app/platform_settings.cpp).
+    // itch.io: the library and its installations (src/app/itch.cpp).
     bool itch_syncing_ = false;
     std::wstring itch_status_;
     std::vector<Game> itch_library_;
+    std::map<std::string, uint64_t> itch_keys_;              // Game → the account's download key (a paid game's files).
+    std::shared_ptr<std::atomic_bool> itch_install_job_;     // The request or installation under way; false: cancelled.
+    std::function<itch::InstallOperations()> itch_operations_; // Tests: no network.
     AppSettings settings_;
     LibraryState library_state_;
     std::unique_ptr<LibraryStateWriter> library_writer_;

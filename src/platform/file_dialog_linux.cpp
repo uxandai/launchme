@@ -7,6 +7,11 @@
 
 namespace {
 using Filters = std::vector<lm_window::FileFilter>;
+#ifdef __APPLE__
+constexpr auto game_patterns = "app;command;sh;exe;bat;msi";
+#else
+constexpr auto game_patterns = "sh;desktop;AppImage;exe;bat;msi;lnk;x86_64";
+#endif
 std::string label(const wchar_t* text) { return text_encoding::utf8(tr(text)); }
 Filters allFiles() { return {{label(L"Wszystkie pliki"), "*"}}; }
 }
@@ -25,7 +30,7 @@ std::filesystem::path pickArtworkImage(HWND owner, bool) {
 std::filesystem::path pickGamePath(HWND owner, bool folder, const std::filesystem::path& initial) {
     if (folder) return lm_window::pickFile(owner, true, {}, initial);
     auto filters = allFiles();
-    filters.insert(filters.begin(), {label(L"Programy i skróty"), "sh;desktop;AppImage;exe;bat;msi;lnk;x86_64"});
+    filters.insert(filters.begin(), {label(L"Programy i skróty"), game_patterns});
     return lm_window::pickFile(owner, false, filters, initial);
 }
 

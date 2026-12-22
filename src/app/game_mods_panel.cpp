@@ -75,9 +75,12 @@ void Launcher::modsPanelOpen(const Game& game) {
 std::vector<Mod> Launcher::modsPanelMods() const {
     std::vector<Mod> result;
     const auto scan = mods_.scanned.find(mods_.key);
-    if (scan != mods_.scanned.end() && scan->second.direct) result.push_back(Mod::unhobblex);
+    const bool found = scan != mods_.scanned.end();
+    if (found && scan->second.direct && game_mods::offered(Mod::unhobblex)) result.push_back(Mod::unhobblex);
+    // A native emulator loads no Windows DLL: only its own mods.
+    if (mods_.emulator && found && !unicode_text::equalIgnoreCase(scan->second.target.exe.extension().wstring(), L".exe")) return result;
     for (const auto mod : game_mods::all_mods)
-        if (mod != Mod::unhobblex && (!mods_.emulator || game_mods::forEmulators(mod))) result.push_back(mod);
+        if (mod != Mod::unhobblex && game_mods::offered(mod) && (!mods_.emulator || game_mods::forEmulators(mod))) result.push_back(mod);
     return result;
 }
 
@@ -122,6 +125,14 @@ void Launcher::modsPanelRefresh(bool scan) {
         }
     }
     if (!scanned && !mods_.scanning.contains(mods_.key)) requestModScan(mods_game_);
+    // No Windows program in the folder: the game's native build (Steam on Linux), which takes none of them.
+    if (scanned && !scanned->emulator && scanned->target.exe.empty() && game_mods::this_system != game_mods::System::windows &&
+        !library_state_.mod_folders.contains(mods_.key)) {
+        ui.mods_offered = false;
+        if (ui.tab == custom_game_ui::Tab::mods) customEditorTab(custom_game_ui::Tab::general);
+        InvalidateRect(hwnd_, nullptr, FALSE);
+        return;
+    }
     if (scanned && !mods_.adopted) {
         // An installed mod keeps its own method in the panel (another one would move it).
         for (const auto mod : game_mods::all_mods) {
@@ -209,7 +220,7 @@ void Launcher::modsPanelRefresh(bool scan) {
         if (mod == Mod::reshade && !mods_.emulator)
             addCategory(ModGroup::graphics, tr(L"Grafika i HDR"), L"ReShade  ·  RenoDX", {Mod::reshade, Mod::renodx});
         if (mod == Mod::optiscaler)
-            addCategory(ModGroup::scaling, tr(L"Skalowanie i generowanie klatek"), L"OptiScaler  ·  DLSS  ·  DLSS 5  ·  ANR FG",
+            addCategory(ModGroup::scaling, tr(L"Skalowanie i generowanie klatek"), game_mods::offered(Mod::dlss5) ? L"OptiScaler  ·  DLSS  ·  DLSS 5  ·  ANR FG" : L"OptiScaler  ·  DLSS",
                         {Mod::optiscaler, Mod::dlss, Mod::dlss5, Mod::anr});
         if (!mods_.emulator && mod != Mod::unhobblex &&
             ui.mod_group != (mod == Mod::reshade || mod == Mod::renodx ? ModGroup::graphics : ModGroup::scaling)) continue;
@@ -436,6 +447,9 @@ void Launcher::modsPanelAction(bool remove) {
     ui.mod_busy = true;
     const auto generation = ++mods_.job_generation;
     mods_.job_key = mods_.key;
+    mods_.job_game = mods_game_;
+    mods_.job_overrides = game_mods::overridesUnder(modsData(), request.target.root, true);
+    mods_.job_root = request.target.root;
     mods_.cancel = std::make_shared<std::atomic_bool>(false);
     ui.note = std::wstring(remove ? tr(L"Usuwanie: ") : tr(L"Instalowanie: ")) + game_mods::name(mod) + L"…";
     ui.note_failed = false;
@@ -486,6 +500,11 @@ void Launcher::modsJobDone(uint64_t generation, Mod mod, bool remove, game_mods:
     }
     const auto key = mods_.key;
     if (!confirm) forgetModScans({});
+#ifndef _WIN32
+    // Steam starts its games itself: what Proton does not load on its own goes into Steam's launch options.
+    if (outcome.ok() && mods_.job_game.source == GameSource::steam)
+        steamGameOverrides(mods_.job_game, game_mods::overridesUnder(modsData(), mods_.job_root, true), mods_.job_overrides);
+#endif
     if (!confirm)
         showNotification(outcome.ok() ? NotificationKind::download : NotificationKind::error,
                          std::wstring(game_mods::name(mod)) + (remove ? tr(L" · usuwanie") : tr(L" · instalacja")), outcome.message);

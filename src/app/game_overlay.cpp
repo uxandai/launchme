@@ -52,7 +52,7 @@ void Launcher::configureGameOverlay() {
     const bool guide = settings_.guide_overlay && settings_.guide_menu;
     if (!guide && gameOverlayOpen()) closeGameOverlay(true);
     if (runtime_started_) {
-        if (guide && !guide_timer_active_) guide_timer_active_ = SetTimer(hwnd_, guide_timer, 16, nullptr) != 0;
+        if (guide && !guide_timer_active_) guide_timer_active_ = SetTimer(hwnd_, guide_timer, guide_period_, nullptr) != 0;
         else if (!guide && guide_timer_active_) { KillTimer(hwnd_, guide_timer); guide_timer_active_ = false; }
         if (guide || settings_.game_fps || settings_.fps_limiter) overlay_monitor_.start(work_);
     }
@@ -122,6 +122,18 @@ void Launcher::pollGuideInput() {
     controller();
     tickGameOverlay(GetTickCount64());
     updateHud();
+    paceGuideTimer();
+}
+
+// The timer reads the pads 60 times a second. Without a pad there is nothing to read (four looks a
+// second find a new one), and in front of a still screen 30 are enough, as for the frames (tick).
+void Launcher::paceGuideTimer() {
+#ifndef _WIN32 // Windows: its overlay's shortcut and frame counter follow this timer too.
+    const unsigned period = gameOverlayOpen() ? 16 : !pad_connected_ ? 250 : anyActiveSession() ? 16 : frameLimit() <= 30 ? 33 : 16;
+    if (period == guide_period_) return;
+    guide_period_ = period;
+    SetTimer(hwnd_, guide_timer, period, nullptr);
+#endif
 }
 
 void Launcher::toggleHudPin(const std::string& id) {
@@ -238,16 +250,29 @@ void Launcher::dismissGameOverlay() {
     invalidateGameOverlay();
 }
 
-void Launcher::toggleGameOverlay(bool widgets_first) {
+void Launcher::toggleGameOverlay([[maybe_unused]] bool widgets_first) {
     if (!settings_.guide_overlay || !settings_.guide_menu) return;
     if (gameOverlayOpen()) { overlayKey(VK_HOME); return; }
     if (overlay_backend_.foreground() == hwnd_) { openGuideMenu(); return; }
+#ifndef _WIN32
+    // Nothing is drawn over another program there: Guide shows the launcher with the game in play selected, whose
+    // menu suspends or closes it, and Graj goes back to it.
+    if (pending_launch_) return;
+    const std::pair<const std::string, GameSession>* latest = nullptr;
+    for (const auto& entry : game_sessions_)
+        if (entry.second.running() && !entry.second.frozen() && (!latest || entry.second.startedAt() > latest->second.startedAt())) latest = &entry;
+    if (!latest && anyActiveSession()) return; // Started, its window not seen yet.
+    const auto key = latest ? latest->first : std::string{};
+    bringToFront();
+    focusPlayedGame(key);
+#else
     const auto snapshot = overlay_backend_.read ? overlay_backend_.read() : overlay_monitor_.snapshot();
     if (snapshot.target && overlay_backend_.foreground() == snapshot.target->window) openGameOverlay(*snapshot.target, widgets_first);
     // No game in front and none running (it was killed, or another program took the focus while the launcher
     // stayed on screen): Guide is the way home, as without the overlay. Before this the pad was swallowed
     // with nothing to open, and Tryb TV looked frozen until a mouse click or Alt+Tab.
     else if (!anyActiveSession() && !pending_launch_) bringToFront();
+#endif
 }
 
 void Launcher::openOverlayDrawer() {
@@ -333,6 +358,7 @@ void Launcher::closeGameOverlay(bool return_to_game) {
     overlay_monitor_.configure((settings_.guide_overlay && settings_.guide_menu) || settings_.game_fps || settings_.fps_limiter, settings_.game_fps);
     next_overlay_poll_ = 0;
     updateGuideHotkey();
+    if (guide_timer_active_) paceGuideTimer(); // Its motion runs on that timer.
 }
 
 void Launcher::overlayDashboard() {
@@ -472,12 +498,7 @@ void Launcher::overlayClick(float x, float y) {
             const int tile = dashboardLayout().hit(left, x, y, dashboard_scroll_, view.height);
             if (tile != friends_layout::dashboard::no_hit) dashboardActivate(tile);
         } else if (friend_chat_.open) friendChatClick(x - left, y);
-        else if (friends_layout::listBack(left).contains(x, y)) friendsBack();
-        else if (y >= 104) {
-            if (const auto friend_index = friends_layout::hit(friends_.friends, y + friends_scroll_)) {
-                friends_cursor_ = *friend_index; friendsChat();
-            }
-        }
+        else friendsListClick(left, x, y, true);
     } else {
         const int hit = quick_menu::guideHit(view.width, view.height, x, y, overlay_motion_.bar, overlayGlass());
         const bool fps_card = overlayFpsCard() && std::abs(x - quick_menu::glass::fpsCenter(view.width)) < quick_menu::glass::fps_w * 0.5f &&
@@ -507,15 +528,18 @@ LRESULT Launcher::overlayMessage(HWND window, UINT message, WPARAM wparam, LPARA
             if (!(lparam & (1LL << 30))) dashboardPress(1, true, GetTickCount64());
             return 0;
         }
+        soundKey(wparam, true);
         overlayKeyboard(wparam, (lparam & (1LL << 30)) != 0, overlayChordModifiers());
         return 0;
     case WM_CHAR:
         if (friendChatOpen()) friendChatCharacter(static_cast<wchar_t>(wparam));
         return 0;
     case WM_KEYUP:
+        soundKey(wparam, false);
         if (wparam == VK_RETURN) dashboardPress(1, false, GetTickCount64());
         return 0;
     case WM_KILLFOCUS:
+        soundKey(0, false);
         if (dashboard_press_source_ == 1 || dashboard_press_source_ == 3) dashboardCancelPress();
         return 0;
     case WM_LBUTTONDOWN:
@@ -561,6 +585,31 @@ int Launcher::gameFpsLimit(const std::string& game_key) const {
     const auto own = settings_.fps_game_limits.find(game_key);
     return own != settings_.fps_game_limits.end() ? own->second : settings_.fps_limit;
 }
+
+#ifndef _WIN32
+// The widget and the reading as the settings have them, for one game about to start (game_hud.hpp).
+game_hud::Look Launcher::gameHudLook(const Game& game, const CompatLaunch* compat) const {
+    game_hud::Look look;
+    look.measure = settings_.game_fps;
+    look.shown = settings_.hud_enabled && !settings_.hud_pins.empty();
+    look.pins = settings_.hud_pins;
+    if (!settings_.game_fps) std::erase(look.pins, "fps");
+    look.shown = look.shown && !look.pins.empty();
+    look.frametime = settings_.fps_frametime; look.graph = settings_.fps_graph;
+    look.strip = settings_.hud_layout == 1; look.colours = settings_.hud_label_colors; look.size = settings_.hud_size;
+#ifndef __APPLE__
+    look.limit = gameFpsLimit(gameKey(game));
+#endif
+    look.smooth = settings_.fps_limit_mode != 1;
+    if (compat) {
+        const auto& options = compat->options;
+        look.own = options.mangohud || std::any_of(options.environment.begin(), options.environment.end(), [](const auto& one) {
+            return one.name == "MANGOHUD" || one.name == "MANGOHUD_CONFIG" || (one.name == "MTL_HUD_ENABLED" && one.value == "1");
+        });
+    }
+    return look;
+}
+#endif
 
 std::wstring Launcher::libraryGameName(const std::string& game_key) const {
     for (const auto* games : {&public_library_, &private_category_.games}) {

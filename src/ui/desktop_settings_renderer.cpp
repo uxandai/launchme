@@ -29,7 +29,6 @@ float middle(Rect r) { return (r.top + r.bottom) * 0.5f; }
 const D2D1_COLOR_F& side_bg = desktop_theme::current().side;
 const D2D1_COLOR_F& panel_bg = desktop_theme::current().panel;
 const D2D1_COLOR_F& popup_bg = desktop_theme::current().popup;
-bool lightAccent(D2D1_COLOR_F c) { return 0.2126f * c.r + 0.7152f * c.g + 0.0722f * c.b > 0.6f; }
 }
 
 // ---- The frame ---------------------------------------------------------------------------------
@@ -89,7 +88,7 @@ void Renderer::drawDesktopSheetFrame(const Sheet& sheet, const SheetView& view, 
         const auto layout = desktopLayoutOf(chrome);
         // Szkło: the library's one background and light under the bars and the page, with no divider.
         const bool seamless = desktopSeamless();
-        target_->Clear(seamless ? desktop_theme::current().app : panel_bg);
+        target_->Clear(shown(seamless ? desktop_theme::current().app : panel_bg));
         if (seamless) desktopWindowGlow();
         drawDesktopSidebar(layout, chrome);
         drawDesktopTitlebar(layout, chrome);
@@ -121,7 +120,7 @@ void Renderer::drawDesktopSheetFrame(const Sheet& sheet, const SheetView& view, 
     }
     // The library just left, barely dimmed, as behind a desktop app's dialog; before there is one (or
     // after a resize) the last game's picture, frosted. The window's bar either way.
-    target_->Clear(desktop_theme::current().app);
+    target_->Clear(shown(desktop_theme::current().app));
     if (drawDesktopBackdrop(0.36f)) drawDesktopWindowBar(view, false);
     else {
         drawBackground();
@@ -168,9 +167,9 @@ void Renderer::desktopSwitch(Rect r, float on, bool locked, float hover) {
     if (on < 0.99f) desktopStroke(r, radius, gray(1, 0.1f * (1.0f - on)));
     const float knob = radius - 3, cx = std::lerp(r.left + radius, r.right - radius, on);
     const float off_ink = locked ? 0.45f : 0.86f;
-    const float on_ink = lightAccent(uiAccent()) ? 0.08f : 0.98f;
+    const float on_ink = inkOn(uiAccent()).r;
     brush(gray(std::lerp(off_ink, on_ink, on)));
-    target_->FillEllipse(D2D1::Ellipse(D2D1::Point2F(cx, middle(r)), knob, knob), solid_.Get());
+    target_->FillRoundedRectangle(corners::round(D2D1::Point2F(cx, middle(r)), knob), solid_.Get());
 }
 
 void Renderer::desktopField(Rect r, const std::wstring& value, wchar_t glyph, float hover, bool open, uint32_t swatch, bool has_swatch) {
@@ -247,7 +246,12 @@ void Renderer::drawDesktopSettings() {
             desktopGlyph(glyph::close, (clear.left + clear.right) * 0.5f, cy, 10, gray(0.68f + 0.30f * ch));
         } else if (!focused) {
             desktopStroke(cap, 4, gray(1, 0.14f));
-            textLine(L"Ctrl+F", cap.left, cy, cap.right - cap.left, desktop_label_font_.Get(), palette::muted(), DWRITE_TEXT_ALIGNMENT_CENTER);
+#ifdef __APPLE__
+            constexpr auto keys = L"⌘F";
+#else
+            constexpr auto keys = L"Ctrl+F";
+#endif
+            textLine(keys, cap.left, cy, cap.right - cap.left, desktop_label_font_.Get(), palette::muted(), DWRITE_TEXT_ALIGNMENT_CENTER);
         }
     }
     // Categories: the active pill and its left bar glide on a spring across group gaps.
@@ -318,7 +322,7 @@ void Renderer::drawDesktopSettings() {
         while (end + 1 < static_cast<int>(rows.size()) && end + 1 < L.count() && L.join_next[static_cast<size_t>(end)]) ++end;
         const Rect group{L.row(i, s).left, L.row(i, s).top, L.row(i, s).right, L.row(end, s).bottom};
         if (group.bottom < top - 40 || group.top > bottom) { i = end; continue; }
-        desktopFill(group, 12, gray(1, 0.032f)); // No glow of its own: the window's light lies over every group.
+        desktopFill(group, 12, cardFill()); // No glow of its own: the window's light lies over every group.
         desktopSpecularRim(group, 12, 0.62f);
         i = end;
     }
@@ -327,7 +331,7 @@ void Renderer::drawDesktopSettings() {
         auto r = L.row(i, s);
         if (r.bottom < top - 40 || r.top > bottom) continue;
         if (!L.labels[static_cast<size_t>(i)].empty())
-            textLine(upper(L.labels[static_cast<size_t>(i)]), r.left + 4, r.top - 18, right - left, desktop_label_font_.Get(), gray(0.56f));
+            textLine(L.labels[static_cast<size_t>(i)], r.left + 4, r.top - 18, right - left, desktop_label_font_.Get(), gray(0.56f));
         const bool selected = state.options && state.row() == i;
         const bool hover_row = view.hover.index == i && view.hover.kind != Kind::nav && view.hover.kind != Kind::none;
         const float row_hv = smoothHover(0x7600u + static_cast<uint32_t>(i), hover_row);
@@ -362,7 +366,8 @@ void Renderer::drawDesktopSettings() {
             if (selected && context_->settings_hold > 0)
                 desktopStroke(focus_box, 9, uiAccent(context_->settings_hold), 1.0f + 1.5f * context_->settings_hold);
         } else {
-            desktopFill(r, 12, gray(1, fold ? 0.058f + 0.025f * row_hv : 0.032f + (tall ? 0.0f : 0.022f * row_hv)));
+            if (flipped()) desktopFill(r, 12, cardFill());
+            desktopFill(r, 12, gray(1, flipped() ? (tall ? 0.0f : 0.03f * row_hv) : fold ? 0.058f + 0.025f * row_hv : 0.032f + (tall ? 0.0f : 0.022f * row_hv)));
             desktopSpecularRim(r, 12, fold ? 0.68f + 0.30f * row_hv : 0.56f + (tall ? 0.0f : 0.30f * row_hv));
             if (flash > 0.004f) {
                 desktopFill(r, 12, uiAccent(0.18f * flash));
@@ -474,15 +479,10 @@ void Renderer::drawDesktopSettings() {
             const float bh = segmented ? 5.0f : 4.0f;
             const float bar_left = text_left, bar_right = controls_left - 20, bar_top = r.bottom - (segmented ? 10.0f : 9.0f);
             const float bw = std::max(0.0f, bar_right - bar_left);
-            desktopFill({bar_left, bar_top, bar_right, bar_top + bh}, bh * 0.5f, gray(1, 0.08f));
-            if (item.progress > 0) {
-                desktopFill({bar_left, bar_top, bar_left + bw * std::clamp(item.progress, 0.0f, 1.0f), bar_top + bh}, bh * 0.5f,
-                            segmented ? gray(1, 0.24f) : uiAccent(0.95f));
-            }
-            if (segmented && item.progress_secondary > 0) {
-                desktopFill({bar_left, bar_top, bar_left + bw * std::clamp(item.progress_secondary, 0.0f, 1.0f), bar_top + bh}, bh * 0.5f,
-                            uiAccent(0.92f));
-            }
+            if (segmented) draw(ui::Bar{.left = bar_left, .right = bar_right, .y = bar_top + bh * 0.5f, .value = item.progress, .height = bh, .ink = gray(1, 0.24f)});
+            const float share = segmented ? item.progress_secondary : item.progress, end = bar_left + bw * std::clamp(share, 0.0f, 1.0f);
+            if (!segmented) draw(ui::Bar{.left = bar_left, .right = bar_right, .y = bar_top + bh * 0.5f, .value = share, .height = bh});
+            else if (share > 0) desktopFill({bar_left, bar_top, end, bar_top + bh}, bh * 0.5f, uiAccent());
         }
         if (item.dense && !selected) {
             // A dense row without the focus: the title, then what it sets in one dim line.
@@ -608,17 +608,7 @@ void Renderer::drawDesktopSettings() {
         }
         case Control::slider: {
             const auto t = L.track(i, s);
-            const float level = std::clamp(item.level, 0.0f, 1.0f), x = std::lerp(t.left, t.right, level);
-            desktopFill({t.left, cy - 2, t.right, cy + 2}, 2, gray(1, 0.14f));
-            if (x > t.left) desktopFill({t.left, cy - 2, x, cy + 2}, 2, uiAccent());
-            const int steps = settings_ui::sizeSteps(item.id);
-            if (steps > 1) for (int step = 0; step < steps; ++step) {
-                const float tick = std::lerp(t.left, t.right, static_cast<float>(step) / static_cast<float>(steps - 1));
-                desktopFill({tick - 1, cy - 5, tick + 1, cy + 5}, 1, gray(0.7f));
-            }
-            const float knob = hovered(Kind::track) > 0 || (selected && state.editing) ? 8.0f : 7.0f;
-            brush(gray(0.97f));
-            target_->FillEllipse(D2D1::Ellipse(D2D1::Point2F(x, cy), knob, knob), solid_.Get());
+            draw(ui::Slider{.left = t.left, .right = t.right, .y = cy, .level = item.level, .focused = hovered(Kind::track) > 0 || (selected && state.editing), .steps = settings_ui::sizeSteps(item.id)});
             textLine(item.value, t.right + 12, cy, right - 16 - t.right - 12, desktop_font_.Get(), gray(0.85f), DWRITE_TEXT_ALIGNMENT_TRAILING);
             break;
         }
@@ -666,7 +656,7 @@ void Renderer::drawDesktopSettings() {
                 const bool chosen = item.choice == option, soon = character->soon;
                 const float h = hovered(Kind::avatar, option);
                 ComPtr<ID2D1RoundedRectangleGeometry> clip;
-                factory_->CreateRoundedRectangleGeometry(D2D1::RoundedRect(box(t), 10, 10), clip.GetAddressOf());
+                factory_->CreateRoundedRectangleGeometry(corners::rect(box(t), 10, 10), clip.GetAddressOf());
                 desktopFill(t, 10, gray(0, 0.14f));
                 drawCompanionCardGlow(box(t), look, soon ? 0.4f : 1.0f);
                 if (clip && her && static_cast<size_t>(option) < her->previews.size()) {
@@ -694,18 +684,16 @@ void Renderer::drawDesktopSettings() {
                 const auto& tile = item.tiles[static_cast<size_t>(t_index)];
                 const auto t = L.tile(i, s, item.control, t_index, count, state.tile);
                 const float h = std::max(hovered(Kind::tile, t_index), hovered(Kind::tile_action, t_index));
-                desktopFill(t, 10, gray(1, 0.04f + 0.03f * h));
+                desktopFill(t, 10, cardLift(0.04f, 1, h, 0.03f));
                 desktopStroke(t, 10, gray(1, 0.08f + 0.08f * h));
                 if (view.keyboard && selected && state.tile == t_index) desktopFocusRing(t, 10);
                 if (item.control == Control::sources) {
-                    textLine(upper(tile.caption), t.left + 14, t.top + 18, t.right - t.left - 28, desktop_label_font_.Get(), gray(0.52f));
+                    textLine(tile.caption, t.left + 14, t.top + 18, t.right - t.left - 28, desktop_label_font_.Get(), gray(0.52f));
                     desktopGlyph(tile.input ? 0xE720 : 0xE767, t.left + 22, t.top + 46, 15, tile.muted ? uiAccent() : gray(0.85f));
                     textLine(tile.title, t.left + 42, t.top + 46, t.right - t.left - 80, desktop_strong_font_.Get(), palette::text());
                     desktopGlyph(glyph::chevron_down, t.right - 20, t.top + 47, 9, gray(0.65f));
                     const float bar_left = t.left + 14, bar_right = t.right - 94, y = t.bottom - 22;
-                    desktopFill({bar_left, y - 2, bar_right, y + 2}, 2, gray(1, tile.level >= 0 ? 0.14f : 0.06f));
-                    if (tile.level >= 0) desktopFill({bar_left, y - 2, std::lerp(bar_left, bar_right, std::clamp(tile.level, 0.0f, 1.0f)), y + 2}, 2,
-                                                     tile.muted ? gray(0.45f) : uiAccent());
+                    draw(ui::Bar{.left = bar_left, .right = bar_right, .y = y, .value = std::max(0.0f, tile.level), .ink = tile.muted ? gray(0.45f) : uiAccent(), .faint = tile.level < 0});
                     const std::wstring level = tile.level < 0 ? L"-" : tile.muted ? std::wstring(tr(L"Wyciszone")) :
                                                std::to_wstring(static_cast<int>(std::lround(tile.level * 100))) + L"%";
                     textLine(level, bar_right + 16, y, t.right - bar_right - 30, desktop_small_font_.Get(), gray(0.75f), DWRITE_TEXT_ALIGNMENT_TRAILING);
@@ -755,7 +743,7 @@ void Renderer::drawDesktopSettings() {
     }
     if (rows.empty()) {
         const Rect card{left, top, right, top + 74};
-        desktopFill(card, 10, gray(1, 0.03f));
+        desktopFill(card, 10, cardFill());
         const bool collections = state.at(settings_ui::Page::home_rows);
         textLine(collections ? tr(L"Brak nazwanych kolekcji") : tr(L"Brak pozycji"), left + 16, top + 24, right - left - 32, desktop_strong_font_.Get(), gray(0.85f));
         if (collections)
@@ -768,16 +756,12 @@ void Renderer::drawDesktopSettings() {
         ComPtr<ID2D1GradientStopCollection> stops;
         ComPtr<ID2D1LinearGradientBrush> shade;
         const D2D1_GRADIENT_STOP shade_stops[] = {{0, panel_bg}, {1, rgb(panel_bg.r, panel_bg.g, panel_bg.b, 0)}};
-        if (SUCCEEDED(target_->CreateGradientStopCollection(shade_stops, 2, stops.GetAddressOf())) &&
+        if (SUCCEEDED(createStops(shade_stops, 2, stops.GetAddressOf())) &&
             SUCCEEDED(target_->CreateLinearGradientBrush(D2D1::LinearGradientBrushProperties(D2D1::Point2F(0, top - 4), D2D1::Point2F(0, top + 14)),
                                                         stops.Get(), shade.GetAddressOf())))
             target_->FillRectangle(D2D1::RectF(left - 4, top - 4, right + 4, top + 14), shade.Get());
     }
-    if (L.maxScroll() > 0) {
-        const float view_h = bottom - top, thumb = std::max(30.0f, view_h * view_h / (L.content_height));
-        const float y = top + (view_h - thumb) * std::clamp(s / L.maxScroll(), 0.0f, 1.0f);
-        desktopFill({p.right - 9, y, p.right - 5, y + thumb}, 2, gray(1, 0.22f));
-    }
+    draw(ui::Scrollbar{.x = p.right - 9, .top = top, .bottom = bottom, .offset = s, .range = L.maxScroll()});
     // The open list of a choice or sound source.
     if (picking) {
         const auto& item = rows[static_cast<size_t>(state.row())];
@@ -889,10 +873,10 @@ void Renderer::drawDesktopSettings() {
             ComPtr<ID2D1GradientStopCollection> collection;
             ComPtr<ID2D1LinearGradientBrush> gradient;
             const Rect bar{t.left, cy - 5, t.right, cy + 5};
-            if (SUCCEEDED(target_->CreateGradientStopCollection(stops.data(), static_cast<UINT32>(stops.size()), collection.GetAddressOf())) &&
+            if (SUCCEEDED(createStops(stops.data(), static_cast<UINT32>(stops.size()), collection.GetAddressOf())) &&
                 SUCCEEDED(target_->CreateLinearGradientBrush(D2D1::LinearGradientBrushProperties(D2D1::Point2F(bar.left, cy), D2D1::Point2F(bar.right, cy)),
                                                             collection.Get(), gradient.GetAddressOf())))
-                target_->FillRoundedRectangle(D2D1::RoundedRect(box(bar), 5, 5), gradient.Get());
+                target_->FillRoundedRectangle(corners::rect(box(bar), 5, 5), gradient.Get());
             const float x = std::lerp(t.left, t.right, editor->level(slider));
             brush(gray(0.98f));
             target_->FillEllipse(D2D1::Ellipse(D2D1::Point2F(x, cy), 8, 8), solid_.Get());

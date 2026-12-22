@@ -17,12 +17,12 @@ void Renderer::drawLibraryManager() {
     target_->SetTransform(D2D1::Matrix3x2F::Scale(sc, sc, D2D1::Point2F((p.left + p.right) * 0.5f, (p.top + p.bottom) * 0.5f)) *
                           D2D1::Matrix3x2F::Translation(0, 18.0f * (1.0f - ease)) * base);
     tvModalShadow(rect(p), 22, ease);
-    const auto glass = glassPanel(D2D1::RoundedRect(rect(p), 22, 22));
+    const auto glass = glassPanel(corners::rect(rect(p), 22, 22));
     const bool fading = ease < 0.999f;
     if (fading) target_->PushLayer(D2D1::LayerParameters(D2D1::InfiniteRect(), nullptr, D2D1_ANTIALIAS_MODE_PER_PRIMITIVE, D2D1::IdentityMatrix(), ease), nullptr);
     struct Restore { Renderer* self; bool fading; D2D1_MATRIX_3X2_F base; ~Restore() { if (fading) self->target_->PopLayer(); self->target_->SetTransform(base); } } restore{this, fading, base};
     glassFill(glass, D2D1::ColorF(0.035f, 0.038f, 0.044f, 0.94f));
-    if (panel_borders_) { brush(D2D1::ColorF(1, 1, 1, 0.16f)); target_->DrawRoundedRectangle(D2D1::RoundedRect(rect(p), 22, 22), solid_.Get(), 1.0f); }
+    if (panel_borders_) { brush(D2D1::ColorF(1, 1, 1, 0.16f)); target_->DrawRoundedRectangle(corners::rect(rect(p), 22, 22), solid_.Get(), 1.0f); }
     const bool versions = ui.page == library_manager_ui::Page::versions;
     const auto glide = [&](settings_ui::Rect target) {
         if (const auto& g = context_->manager_glide) return D2D1::RectF(g->left, g->top, g->right, g->bottom);
@@ -40,15 +40,15 @@ void Renderer::drawLibraryManager() {
     drawBackArrow(back_button, buttonInk(ui.focus == -1 ? 1.0f : 0.0f));
     if (versions && ui.focus >= ui.scroll && ui.focus < ui.scroll + layout.versionCapacity()) {
         brush(palette::gray(1, 0.10f));
-        target_->FillRoundedRectangle(D2D1::RoundedRect(glide(layout.version(ui.focus - ui.scroll)), 16, 16), solid_.Get());
+        target_->FillRoundedRectangle(corners::rect(glide(layout.version(ui.focus - ui.scroll)), 16, 16), solid_.Get());
     }
     textLine(ui.title, back.right + 18, p.top + 46, p.right - back.right - 46, category_font_.Get(), white);
     if (ui.page == library_manager_ui::Page::versions) {
         for (int i = ui.scroll; i < std::min(static_cast<int>(ui.versions.size()), ui.scroll + layout.versionCapacity()); ++i) {
             const auto& game = ui.versions[i]; const auto r = layout.version(i - ui.scroll);
             // Its card; the focus is the gliding fill drawn above.
-            brush(palette::gray(1, 0.035f));
-            target_->FillRoundedRectangle(D2D1::RoundedRect(rect(r), 16, 16), solid_.Get());
+            brush(cardLift(0.035f));
+            target_->FillRoundedRectangle(corners::rect(rect(r), 16, 16), solid_.Get());
             // The copy's store or, for a ROM, its console: the logo when there is one, else the name.
             const auto platform = versions::emulatedCopy(game) ? effectiveConsolePlatform(game) :
                                   hasDisplayPlatform(game) ? game.display_platform : sourceName(game.source);
@@ -79,7 +79,7 @@ void Renderer::drawLibraryManager() {
     const int end = std::min(count, ui.scroll + capacity);
     for (int i = ui.scroll; i < end; ++i) {
         const auto box = rect(layout.row(ui, i));
-        brush(palette::gray(1, 0.048f));
+        brush(cardLift(0.048f));
         target_->FillRoundedRectangle(pill(box), solid_.Get());
     }
     const bool selected = ui.focus >= ui.scroll && ui.focus < end;
@@ -120,10 +120,7 @@ void Renderer::drawLibraryManager() {
         }
     }
     if (count > capacity) {
-        const float track = capacity * layout.step - 8, length = std::max(28.0f, track * capacity / count);
-        const float top = layout.listTop(ui) + (track - length) * ui.scroll / (count - capacity);
-        brush(palette::gray(1, 0.28f));
-        target_->FillRoundedRectangle(D2D1::RoundedRect(D2D1::RectF(p.right - 15, top, p.right - 11, top + length), 2, 2), solid_.Get());
+        draw(ui::Scrollbar{.x = p.right - 15, .top = layout.listTop(ui), .bottom = layout.listTop(ui) + capacity * layout.step - 8, .offset = static_cast<float>(ui.scroll), .range = static_cast<float>(count - capacity), .page = static_cast<float>(capacity)});
     }
     if (ui.page == library_manager_ui::Page::merge && ui.rows.empty())
         textLine(ui.input.empty() ? tr(L"Brak gier o podobnym tytule: wpisz nazwę") : tr(L"Brak wyników"), p.left + 44, layout.listTop(ui) + 30,

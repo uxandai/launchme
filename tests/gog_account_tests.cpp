@@ -246,6 +246,7 @@ void installServiceTests(const std::filesystem::path& root) {
     auto stored = std::make_shared<Stored>(); auto control = std::make_shared<Control>();
     std::atomic_bool blocked{true}, entered{false}; std::atomic_int executed{0};
     auto operations = gog::nativeInstallOperations();
+    operations.prepare = {}; // This machine's Wine is not under test.
     operations.download = [&](const auto&, const std::filesystem::path& file, const auto& cancel, const auto& progress) {
         entered = true;
         while (blocked && !cancel()) std::this_thread::sleep_for(std::chrono::milliseconds(1));

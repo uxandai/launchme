@@ -1,4 +1,5 @@
 #include "esde_gamelist.hpp"
+#include "../platform/float_text.hpp"
 #include "../platform/file_io.hpp"
 #include "../platform/system.hpp"
 #include "../platform/unicode_text.hpp"
@@ -141,7 +142,7 @@ Gamelist parseGamelist(std::string_view xml) {
         const auto rating = std::string(element(game, "rating"));
         double score = -1;
         if (!rating.empty()) {
-            const auto [ptr, ec] = std::from_chars(rating.data(), rating.data() + rating.size(), score);
+            const auto [ptr, ec] = float_text::fromChars(rating.data(), rating.data() + rating.size(), score);
             if (ec != std::errc{} || score < 0 || score > 1) score = -1;
         }
         entry.rating = score;

@@ -15,6 +15,7 @@ public:
         std::function<void()> closed;
         std::function<void(const std::wstring&)> external;
         bool activate = true;
+        bool light = false; // The toolbar and the page's preferred colours, as the launcher's.
 #ifdef _WIN32
         // Dedicated account profile. Only a filtered game list leaves the browser.
         std::function<void(std::string)> openbnet;

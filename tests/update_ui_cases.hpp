@@ -9,6 +9,9 @@ int LauncherUiTest::updates(HWND window) {
     using Phase = Launcher::UpdateState::Phase;
     using Modal = Launcher::Modal;
     const auto root = userConfigDirectory() / L"update-fixture";
+#if !defined(_WIN32) && !defined(__APPLE__)
+    return 0; // Only an AppImage updates itself on Linux: tests/updater_tests.cpp.
+#endif
     std::error_code ignored;
     std::filesystem::remove_all(root, ignored);
     const auto app_dir = root / L"app";
@@ -32,11 +35,16 @@ int LauncherUiTest::updates(HWND window) {
     const auto sha = updater::sha256File(package);
     const auto size = std::filesystem::file_size(package);
     std::string answer_digest = sha;
+#ifdef __APPLE__
+    const std::string asset = plugins::host_architecture == "macos-arm64" ? "-macos-arm64.zip" : "-macos-x64.zip";
+#else
+    const std::string asset = "-win64.zip";
+#endif
     const auto release = [&](const std::string& tag) {
         return R"({"tag_name":"v)" + tag + R"(","html_url":"https://github.com/uxandai/launchme/releases/tag/v)" + tag +
                R"(","body":"### Install\n\n1. Unpack.\n\n### New\n\n- **Achievement card**: name, date and rarity.\n\nSHA-256: `x`\n","assets":[{"name":"launchme-)" + tag +
-               R"(-win64.zip","browser_download_url":"https://github.com/uxandai/launchme/releases/download/v)" + tag + "/launchme-" + tag +
-               R"(-win64.zip","size":)" + std::to_string(size) + R"(,"digest":"sha256:)" + answer_digest + R"("}]})";
+               asset + R"(","browser_download_url":"https://github.com/uxandai/launchme/releases/download/v)" + tag + "/launchme-" + tag +
+               asset + R"(","size":)" + std::to_string(size) + R"(,"digest":"sha256:)" + answer_digest + R"("}]})";
     };
 
     Launcher app;
@@ -108,6 +116,13 @@ int LauncherUiTest::updates(HWND window) {
     const auto tools = app.desktopTools();
     if (tools.empty() || tools.front() != desktop_ui::Tool::update) return 9208;
     app.openSettings(); app.settings_state_.selectCategory(static_cast<int>(settings_ui::Category::system)); app.buildSettingsRows();
+#ifdef __APPLE__ // Announced; the player replaces the application from the release's page.
+    if (!row() || row()->title.find(L"0.1.8") == std::wstring::npos || row()->value != tr(L"Otwórz stronę")) return 9209;
+    if (!capture(L"updates-settings.png")) return 9210;
+    dispatched.clear();
+    app.updateAction();
+    return dispatched.size() == 1 && dispatched.front() == L"https://github.com/uxandai/launchme/releases/tag/v0.1.8" ? 0 : 9211;
+#endif
     if (!row() || app.settings_rows_.front().id != settings_ui::Id::update || row()->title.find(L"0.1.8") == std::wstring::npos ||
         row()->value != L"Aktualizuj") return 9209;
     if (!capture(L"updates-settings.png")) return 9210;

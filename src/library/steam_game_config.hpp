@@ -71,4 +71,6 @@ bool has(std::string_view options, const Switch& item);
 // The options with the switch added (variables first, wrappers just before %command%) or removed;
 // the game's own arguments and anything else typed stay.
 std::string toggle(std::string_view options, const Switch& item, bool on);
+// The options with WINEDLLOVERRIDES naming `want` ("winmm=n,b") and no longer `drop`; what else it names stays.
+std::string withOverrides(std::string_view options, std::string_view want, std::string_view drop);
 }

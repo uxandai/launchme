@@ -103,11 +103,17 @@ void Launcher::stopGogComet() {
 
 // GOG Galaxy's overlay: a switch on the GOG page; switched on, it is fetched once (comet's
 // "overlay" command, GOG's own files; Linux also galaxy-helper).
-bool Launcher::gogOverlayReady() const { return gog_overlay_present_(userConfigDirectory()); }
+bool Launcher::gogOverlayReady() const {
+#if defined(__APPLE__) && !defined(LAUNCHME_UI_TEST)
+    return false; // galaxy-helper is a Linux library for Wine.
+#else
+    return gog_overlay_present_(userConfigDirectory());
+#endif
+}
 
 void Launcher::gogOverlayRow(std::vector<settings_ui::Row>& rows) {
     using namespace settings_ui;
-    std::wstring detail = tr(L"Nakładka GOG w grach GOG (Shift+Tab): znajomi, czat i zaproszenia do gry. Pobierana raz z GOG (około 100 MB, na dysku około 290 MB); działa tylko online.");
+    std::wstring detail = tr(L"Znajomi, czat i zaproszenia w grach GOG (Shift+Tab). Pobierana raz, około 100 MB; tylko online.");
     const bool ready = settings_.gog_overlay && !gog_overlay_busy_ && gogOverlayReady();
     if (!settings_.gog_comet) detail += L"\n" + std::wstring(tr(L"Wymaga osiągnięć bez Galaxy."));
     else if (gog_overlay_busy_) detail += L"\n" + std::wstring(tr(L"Pobieranie…"));
@@ -184,7 +190,7 @@ bool Launcher::gogOverlayOwnsShiftTab() const {
 // the service goes into a GOG game's prefix as the game starts (comet's first start fetches it).
 void Launcher::gogGalaxyServiceRow(std::vector<settings_ui::Row>& rows) {
     using namespace settings_ui;
-    const std::wstring why = tr(L"Część gier GOG (np. Cuphead) łączy się z Comet dopiero, gdy w Windows jest usługa GOG Galaxy. Zastępcza nic nie robi, tylko jest.");
+    const std::wstring why = tr(L"Niektóre gry GOG (np. Cuphead) łączą się z Comet dopiero, gdy ta usługa istnieje.");
 #ifdef _WIN32
     if (!gog_galaxy_service_busy_) gog_galaxy_service_state_ = gog_galaxy_service_query_();
     using State = gog::GalaxyServiceState;

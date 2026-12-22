@@ -11,12 +11,8 @@ INT_PTR customExecute(HWND, const GameAction& action) {
 }
 // GetKeyState() follows the thread keyboard state, so Ctrl+A goes through the real key path.
 void pressWithControl(Launcher& app, WPARAM key) {
-    BYTE keys[256]{};
-    GetKeyboardState(keys);
-    const BYTE previous = keys[VK_CONTROL];
-    keys[VK_CONTROL] = 0x80; SetKeyboardState(keys);
+    const HeldKey control(VK_CONTROL);
     app.customEditorKey(key, false);
-    keys[VK_CONTROL] = previous; SetKeyboardState(keys);
 }
 } // namespace
 
@@ -92,8 +88,8 @@ int LauncherUiTest::customGames(HWND window) {
     // "Wybierz…": the injected picker stands in for IFileOpenDialog. Name and folder follow the file.
     app.customEditorFocus(Item::pick_file);
     app.customEditorKey(VK_RETURN, false);
-    if (picks != std::vector<bool>{false} || editor.fields[ui::file_field] != exe.native() || editor.fields[ui::name_field] != L"Space Pirates" ||
-        editor.fields[ui::directory_field] != root.native() || editor.focus != Item::save || !editor.error.empty()) return 606;
+    if (picks != std::vector<bool>{false} || editor.fields[ui::file_field] != exe.wstring() || editor.fields[ui::name_field] != L"Space Pirates" ||
+        editor.fields[ui::directory_field] != root.wstring() || editor.focus != Item::save || !editor.error.empty()) return 606;
     // TV text fields need Enter to enter edit mode; typing before Enter is ignored.
     app.customEditorKey(VK_UP, false); app.customEditorKey(VK_UP, false);
     if (editor.focus != Item::arguments || editor.field_editing) return 607;
@@ -117,7 +113,7 @@ int LauncherUiTest::customGames(HWND window) {
     app.customEditorKey(VK_RIGHT, false);
     if (editor.focus != Item::directory_browse) return 610;
     app.customEditorKey(VK_RETURN, false);
-    if (picks != std::vector<bool>{false, true} || editor.fields[ui::directory_field] != tools.native()) return 611;
+    if (picks != std::vector<bool>{false, true} || editor.fields[ui::directory_field] != tools.wstring()) return 611;
     app.customEditorFocus(Item::arguments);
     if (!capture(L"custom-game-editor.png")) return 612;
     app.customEditorKey(VK_RETURN, false);
@@ -162,7 +158,7 @@ int LauncherUiTest::customGames(HWND window) {
     if (!capture(L"custom-games-library.png")) return 620;
     // Launch: ShellExecute gets the file, the options and the working directory.
     app.launch(); app.finishLaunch();
-    if (custom_launches.size() != 1 || custom_launches[0].target != exe.native() || custom_launches[0].arguments != L"-windowed -skipintro" ||
+    if (custom_launches.size() != 1 || custom_launches[0].target != exe.wstring() || custom_launches[0].arguments != L"-windowed -skipintro" ||
         custom_launches[0].working_directory != tools || custom_launches[0].kind != ActionKind::play || !app.game_sessions_.contains(key)) return 621;
     // Once its process is seen, history uses the stable key: "Ostatnio grane", "Wszystkie gry", search.
     auto activity = std::make_unique<GameActivityMessage>();
@@ -307,7 +303,8 @@ int LauncherUiTest::customGames(HWND window) {
         app.library_state_.last_played.contains("local/" + key) || category("pc-platforms") != app.categories_.end() ||
         listed(app.public_library_)) return 639;
     // The emptied page keeps "Dodaj grę"; Back leaves it, the Library page and Settings.
-    if (!app.settings_state_.at(settings_ui::Page::custom_games) || app.settings_rows_.size() != 1 || app.settings_rows_[0].id != settings_ui::Id::custom_add) return 647;
+    const size_t add_rows = hostGameSystem() == GameSystem::windows ? 1 : 2; // Off Windows also "Dodaj grę z instalatora" (through Wine).
+    if (!app.settings_state_.at(settings_ui::Page::custom_games) || app.settings_rows_.size() != add_rows || app.settings_rows_[0].id != settings_ui::Id::custom_add) return 647;
     app.back(); app.back(); app.back(); app.back();
     if (app.settingsOpen()) return 640;
 
@@ -404,7 +401,7 @@ int LauncherUiTest::customGames(HWND window) {
         if (editor.field_editing) return 6522;
         if (!capture(L"launch-options-steam.png")) return 653;
         app.customEditorKey(VK_DOWN, false);
-        if (editor.focus != Item::option || editor.option != 0 || editor.managed.find(L"steam.exe") == std::wstring::npos) return 654; // The options under the field…
+        if (editor.focus != Item::option || editor.option != 0 || !editor.managed.starts_with(L"Uruchamia Steam.")) return 654; // The options under the field…
         for (int option = 1; option < editor.optionCount(); ++option) app.customEditorKey(VK_DOWN, false); // A row each…
         if (editor.focus != Item::option || editor.option != editor.optionCount() - 1) return 678;
         app.customEditorKey(VK_DOWN, false);
@@ -412,9 +409,9 @@ int LauncherUiTest::customGames(HWND window) {
         app.customEditorKey(VK_RETURN, false);
         if (app.customEditorOpen() || app.launchArguments(steam_game) != L"-dx11 -skipintro" || !app.launchArguments(gog).empty()) return 655;
         custom_launches.clear();
-        app.steam_executable_ = [] { return std::filesystem::path(L"C:\\Steam\\steam.exe"); };
+        app.steam_executable_ = [] { return std::filesystem::path(fixturePath(L"C:\\Steam\\steam.exe")); };
         app.pending_game_ = steam_game; app.pending_launch_ = true; app.finishLaunch();
-        if (custom_launches.size() != 1 || custom_launches[0].target != L"C:\\Steam\\steam.exe" ||
+        if (custom_launches.size() != 1 || custom_launches[0].target != fixturePath(L"C:\\Steam\\steam.exe") ||
             custom_launches[0].arguments != L"-silent -applaunch 9100 -dx11 -skipintro") return 656;
         // Emptied, the game starts through its plain link again.
         app.openLaunchEditor(steam_game, ui::Tab::launch);
@@ -449,7 +446,7 @@ int LauncherUiTest::customGames(HWND window) {
         // The file's "Wybierz…" keeps the options typed beside it.
         app.openLaunchEditor(drm_free::makeGame(saved), ui::Tab::launch);
         app.customEditorFocus(Item::file_browse); app.customEditorAccept();
-        if (editor.fields[ui::arguments_field] != L"-gog -windowed" || editor.fields[ui::file_field] != exe.native()) return 664;
+        if (editor.fields[ui::arguments_field] != L"-gog -windowed" || editor.fields[ui::file_field] != exe.wstring()) return 664;
         app.closeCustomEditor();
     }
     // Another store's game: FPS limit + Zapisuj logi and HDR na czas gry. A launch with them writes
@@ -460,7 +457,25 @@ int LauncherUiTest::customGames(HWND window) {
         const auto findOpt = [&](ui::Option::Kind kind) {
             return static_cast<int>(std::find_if(editor.options.begin(), editor.options.end(), [&](const auto& o) { return o.kind == kind; }) - editor.options.begin());
         };
-        const int log_opt = findOpt(ui::Option::Kind::log), hdr_opt = findOpt(ui::Option::Kind::hdr);
+        const int log_opt = findOpt(ui::Option::Kind::log);
+#ifndef _WIN32 // No HDR switch of the launcher's there: the frame limit and the log.
+        if (!app.customEditorOpen() || editor.target != ui::Target::other || editor.optionCount() != 2 || log_opt != 1) return 665;
+        app.customEditorFocus(Item::option); app.customEditorKey(VK_DOWN, false);
+        if (editor.focus != Item::option || editor.option != log_opt) return 666;
+        app.customEditorAccept();
+        app.customEditorSave();
+        if (app.customEditorOpen() || app.launchFlags(gog) != launch_flag::log) return 668;
+        GameAction native{L"goggalaxy://openGameView/77", {}, {}, ActionKind::play};
+        app.launchFlagsBegin(gog, &native);
+        const auto native_log = app.launchLog(gameKey(gog));
+        if (native_log.empty() || native_log.parent_path().filename() != L"wiedzmin-dziki-gon") return 669;
+        app.launchFlagsEnd(gameKey(gog), L"Ended");
+        if (!app.launchLog(gameKey(gog)).empty()) return 670;
+        app.openLaunchEditor(gog, ui::Tab::launch);
+        app.customEditorFocus(Item::option); app.customEditorKey(VK_DOWN, false); app.customEditorAccept();
+        app.customEditorSave();
+#else
+        const int hdr_opt = findOpt(ui::Option::Kind::hdr);
         if (!app.customEditorOpen() || editor.target != ui::Target::other || editor.focus != Item::option || editor.optionCount() != 3 ||
             log_opt != 1 || hdr_opt != 2 || editor.option != 0 || editor.shows(ui::arguments_field) || editor.managed.empty()) return 665;
         app.customEditorKey(VK_DOWN, false); // Past Limit FPS to Zapisuj logi.
@@ -492,8 +507,23 @@ int LauncherUiTest::customGames(HWND window) {
         app.customEditorKey(VK_DOWN, false); app.customEditorAccept();
         app.customEditorKey(VK_DOWN, false); app.customEditorAccept();
         app.customEditorSave();
+#endif
         if (app.library_state_.launch_flags.contains(gameKey(gog))) return 671;
         app.hdr_ = {};
+        // Grafika: every picture whole and in its own proportions, its slot as wide as its kind asks.
+        const auto slot = [](int which) { return ui::artSlotRect(which, 0, 0, 900, 190, 14, 10, 42); };
+        const auto wide = [&](int which) { return slot(which).right - slot(which).left; };
+        if (!(wide(1) < wide(0)) || !(wide(0) < wide(2)) || !(wide(5) < wide(3)) || std::abs(slot(2).right - 900) > 0.01f || std::abs(slot(5).right - 900) > 0.01f) return 672;
+        for (const bool desktop : {false, true}) {
+            app.setDesktopMode(desktop);
+            app.openLaunchEditor(gog, ui::Tab::artwork);
+            if (!app.customEditorOpen() || !editor.artwork()) return 673;
+            constexpr std::pair<uint32_t, uint32_t> sizes[6]{{512, 512}, {400, 600}, {460, 215}, {960, 310}, {480, 160}, {300, 300}};
+            for (size_t i = 0; i < 6; ++i) app.props_art_[i] = shareImage(pngFixture(static_cast<uint8_t>(20 + i * 35), sizes[i].first, sizes[i].second));
+            if (!capture(desktop ? L"game-artwork-desktop.png" : L"game-artwork-tv.png")) return 674;
+            app.closeCustomEditor();
+        }
+        app.setDesktopMode(false);
     }
     return 0;
 }

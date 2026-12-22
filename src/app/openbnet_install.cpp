@@ -77,7 +77,7 @@ void Launcher::bnetInstallAccept() {
     const auto folder = ui.request.install_directory;
     const auto exe = openbnet::locations().program;
     if (code.empty() || !folder.is_absolute() || exe.empty()) {
-        showNotification(NotificationKind::error, L"OpenBNet", tr(L"Brakuje launchme-openbnet.exe obok programu Launchme."));
+        showNotification(NotificationKind::error, L"OpenBNet", tr(L"Brakuje programu launchme-openbnet obok Launchme."));
         return;
     }
     auto pause = openbnet_pause_ = std::make_shared<std::atomic_bool>(false);

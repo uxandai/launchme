@@ -55,9 +55,9 @@ inline const wchar_t* title(Reason reason) {
 inline const wchar_t* body(Reason reason) {
     switch (reason) {
     case Reason::no_steam:
-        return tr(L"Steam nie jest zainstalowany, a w innych sklepach nie ma gier. Dodaj grę z dysku albo włącz GOG, Epic, EA, Ubisoft, Battle.net lub Xbox w Platformach.");
+        return tr(L"Dodaj grę z dysku albo włącz swoje sklepy w Platformach.");
     case Reason::no_account:
-        return tr(L"Steam jest zainstalowany, ale nie ma w nim zalogowanego konta. Zaloguj się w kliencie Steam i odśwież albo dodaj gry z innych sklepów.");
+        return tr(L"Zaloguj się w kliencie Steam i odśwież albo dodaj gry z innych sklepów.");
     default:
         return tr(L"Zainstaluj grę w sklepie, włącz kolejne Platformy albo dodaj grę z dysku: program, skrót lub skrypt.");
     }

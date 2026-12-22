@@ -26,14 +26,14 @@ void Renderer::drawWhatsNew() {
     target_->SetTransform(D2D1::Matrix3x2F::Scale(sc, sc, D2D1::Point2F((p.left + p.right) * 0.5f, (p.top + p.bottom) * 0.5f)) *
                           D2D1::Matrix3x2F::Translation(0, 18.0f * (1.0f - ease)) * base);
     tvModalShadow(box(p), 22, ease);
-    const auto glass = glassPanel(D2D1::RoundedRect(box(p), 22, 22));
+    const auto glass = glassPanel(corners::rect(box(p), 22, 22));
     const bool fading = ease < 0.999f;
     if (fading) target_->PushLayer(D2D1::LayerParameters(D2D1::InfiniteRect(), nullptr, D2D1_ANTIALIAS_MODE_PER_PRIMITIVE, D2D1::IdentityMatrix(), ease), nullptr);
     struct Restore { Renderer* self; bool fading; D2D1_MATRIX_3X2_F base; ~Restore() { if (fading) self->target_->PopLayer(); self->target_->SetTransform(base); } } restore{this, fading, base};
     glassFill(glass, D2D1::ColorF(0.045f, 0.05f, 0.06f, 0.94f));
     if (panel_borders_) {
         brush(gray(1, 0.16f));
-        target_->DrawRoundedRectangle(D2D1::RoundedRect(box(p), 22, 22), solid_.Get(), 1.0f);
+        target_->DrawRoundedRectangle(corners::rect(box(p), 22, 22), solid_.Get(), 1.0f);
     }
     // Standard modal heading matching the other TV dialogs.
     const std::wstring title = state.title.empty() ? std::wstring(tr(L"Co nowego w Launchme ")) + state.version : state.title;
@@ -59,13 +59,7 @@ void Renderer::drawWhatsNew() {
     settings_body_font_->SetWordWrapping(DWRITE_WORD_WRAPPING_NO_WRAP);
     // A thin scrollbar when it does not fit.
     const float maximum = layout.maxScroll(state.content);
-    if (maximum > 0) {
-        const float length = area.bottom - area.top;
-        const float thumb = std::max(30.0f, length * length / (length + maximum));
-        const float y = area.top + (length - thumb) * std::min(1.0f, state.scroll / maximum);
-        brush(gray(1, 0.3f));
-        target_->FillRoundedRectangle(D2D1::RoundedRect(D2D1::RectF(area.right + 18, y, area.right + 21, y + thumb), 1.5f, 1.5f), solid_.Get());
-    }
+    draw(ui::Scrollbar{.x = area.right + 18, .top = area.top, .bottom = area.bottom, .offset = state.scroll, .range = maximum});
     // OK: the only button, so it has the focus.
     const auto ok = layout.ok();
     textLine(state.button.empty() ? std::wstring(L"OK") : state.button, ok.left, (ok.top + ok.bottom) * 0.5f, ok.right - ok.left, action_font_.Get(),

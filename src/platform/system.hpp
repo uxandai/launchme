@@ -8,7 +8,11 @@
 #pragma comment(lib, "bcrypt.lib")
 #else
 #include <cstdlib>
+#ifdef __APPLE__
+#include <mach-o/dyld.h>
+#else
 #include <sys/random.h>
+#endif
 #include <unistd.h>
 #endif
 
@@ -56,7 +60,14 @@ inline std::filesystem::path executablePath() {
     return path;
 #else
     std::error_code error;
+#ifdef __APPLE__
+    char name[4096];
+    uint32_t size = sizeof(name);
+    if (_NSGetExecutablePath(name, &size) != 0) return {};
+    auto path = std::filesystem::canonical(name, error);
+#else
     auto path = std::filesystem::read_symlink("/proc/self/exe", error);
+#endif
     return error ? std::filesystem::path{} : path;
 #endif
 }
@@ -66,6 +77,10 @@ inline bool randomBytes(void* data, size_t size) {
 #ifdef _WIN32
     return BCryptGenRandom(nullptr, static_cast<PUCHAR>(data), static_cast<ULONG>(size), BCRYPT_USE_SYSTEM_PREFERRED_RNG) >= 0;
 #else
+#ifdef __APPLE__
+    arc4random_buf(data, size);
+    return true;
+#else
     auto* bytes = static_cast<uint8_t*>(data);
     while (size) {
         const ssize_t got = getrandom(bytes, size, 0);
@@ -73,6 +88,7 @@ inline bool randomBytes(void* data, size_t size) {
         bytes += got; size -= static_cast<size_t>(got);
     }
     return true;
+#endif
 #endif
 }
 

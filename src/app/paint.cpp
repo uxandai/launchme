@@ -8,6 +8,7 @@
 #include "../ui/xmb_layout.hpp"
 #include "../ui/grid_layout.hpp"
 #include "../ui/psfive_layout.hpp"
+#include "../friends/friend_networks.hpp"
 #include "../library/steam_stats.hpp"
 
 #include <algorithm>
@@ -95,7 +96,7 @@ void Launcher::paint(bool overlay) {
     if (musicPlayerOpen()) { musicFillView(music_view, desktop_mode_); context.music = &music_view; }
     if (music_.popup_open) { musicFillPopup(music_popup_view); context.music_popup = &music_popup_view; }
     musicFillDesktopBar(context.music_bar);
-    context.music_playing = music_.active && audio_.soundtrackPlaying();
+    context.music_playing = music_.active && soundtrack_playing_();
     if (music_.active) {
         if (const auto it = music_.cover_slots.find(music_.playing_album.id); it != music_.cover_slots.end())
             context.media_cover_slot = it->second;
@@ -147,7 +148,7 @@ void Launcher::paint(bool overlay) {
     // The board of logos has no order, filter or view of its own: what it is says a line under its tabs.
     context.library_controls = libraryControls() && !studioBoard() ? &library_controls_ : nullptr;
     if (studioBoard()) context.library_note = settings_.show_companies ?
-        tr(L"Wydawcy i developerzy gier z Twojej biblioteki, którzy mają logo. Wybierz logo, aby zobaczyć ich gry.") :
+        tr(L"Wybierz logo, aby zobaczyć gry tej firmy.") :
         library_category_ == "publishers" ?
         tr(L"Wydawcy gier z Twojej biblioteki, którzy mają logo. Wybierz logo, aby zobaczyć ich gry.") :
         tr(L"Twórcy gier z Twojej biblioteki, którzy mają logo. Wybierz logo, aby zobaczyć ich gry.");
@@ -169,7 +170,7 @@ void Launcher::paint(bool overlay) {
         const auto* own = metadataOverride(game);
         // Scena shows playtime and achievements side by side: every source of both, a Steam game's too
         // (Steam's own file, Aurelia's or the store's count; the game index's achievements).
-        const bool stage = libraryView() == library_view::View::stage;
+        const bool stage = libraryView() == library_view::View::stage || libraryBigBox();
         if (!steamArtwork(game) || (own && own->playtime) || stage) {
             // What Szczegóły shows: the game index fills the gaps (store descriptions, RAWG, Edytuj metadane).
             // Drawn every frame: made again only when something it is made from changes.
@@ -212,7 +213,8 @@ void Launcher::paint(bool overlay) {
         if (library_tab_glide_.valid) context.library_tab_glide = library_tab_glide_.value.value;
     }
     if (storeTabsShown()) {
-        if (storeHubTabs()) { context.store_tabs.push_back({tr(L"Launchery"), 0, {}, true}); context.store_tabs.push_back({tr(L"Promocje"), 0, {}, true}); }
+        static constexpr const wchar_t* hub[]{trKey(L"Launchery"), trKey(L"Promocje"), trKey(L"Recompy")};
+        for (int i = 0; i < storeHubTabs(); ++i) context.store_tabs.push_back({i < static_cast<int>(std::size(hub)) ? std::wstring(tr(hub[i])) : std::wstring(L"Switch"), 0, {}, true}); // Switch: macOS only.
         for (const auto& entry : plugin_menu_) context.store_tabs.push_back({entry.item.title.localized(), 0, {}, true});
         context.store_tab = storeTabIndex();
         context.strip_hints = settings_.input_hints; context.hint_device = hintDevice(); // The LB/RB caps beside the strip, as in the library.
@@ -226,6 +228,7 @@ void Launcher::paint(bool overlay) {
         for (const auto& tab : homeTabs()) context.home_tabs.push_back({tab.title, tab.count, tab.mark});
         // Metro's glides with its pages; Flix's and PSfive's with their own spring.
         context.home_tab = metroActive() ? metro_tab_ : home_tab_glide_.valid ? home_tab_glide_.value.value : static_cast<float>(homeTabIndex());
+        context.home_tabs_taken = homeTabsTaken();
         context.home_tabs_focus = metroTabsFocused() || (psfiveTopFocused() && psfive_top_ < psfiveTabCount());
         // Out of the way of the quick bar, the drawers and the menus, as Flix's top icons.
         const float away = std::max({quick_progress_, friends_progress_, category_menu_progress_, menu_progress_});
@@ -507,6 +510,8 @@ void Launcher::paint(bool overlay) {
     if (keyboard_progress_ > 0) {
         context.keyboard = &keyboard_;
         context.keyboard_progress = keyboard_progress_;
+        context.keyboard_pad = settings_.input_hints && pad_input_ && pad_connected_;
+        context.hint_device = hintDevice();
         context.keyboard_text = keyboardPreview();
         context.keyboard_caret = std::min(keyboardPreviewCaret(), context.keyboard_text.size());
     }
@@ -522,7 +527,7 @@ void Launcher::paint(bool overlay) {
         // Linux: Steam runs without its CEF port, so it would not take a game's change now.
         context.prompt_question = std::wstring(tr(L"Steam jest włączony")) + L" · " + steam_game_.game.name;
         context.prompt_labels = {std::wstring(tr(L"Włącz zapis na żywo")), std::wstring(tr(L"Zapisz po zamknięciu Steama")), std::wstring(tr(L"Anuluj"))};
-        context.prompt_body = tr(L"Steam nie ma otwartego portu CEF (8080), więc nie przyjmie zmiany od razu. Zapis na żywo tworzy plik .cef-enable-remote-debugging w folderze Steama i może wymagać restartu Steama. Do tego czasu zmiana poczeka i zapisze się, gdy zamkniesz Steam.");
+        context.prompt_body = tr(L"Steam nie przyjmie teraz tej zmiany. Zapisze się po zamknięciu Steama albo od razu, jeśli włączysz zapis na żywo (może wymagać restartu Steama).");
     }
 #endif
     if (exit_prompt_ && prompt_kind_ == PromptKind::uninstall_prefix) {
@@ -609,7 +614,7 @@ void Launcher::paint(bool overlay) {
     if (exit_prompt_ && prompt_kind_ == PromptKind::steam_controller) {
         context.prompt_question = tr(L"Wykryto Steam Controller (2026)");
         context.prompt_labels = {tr(L"Włącz"), tr(L"Później"), tr(L"Nie pytaj ponownie")};
-        context.prompt_body = tr(L"Chcesz sterować Launchme bez uruchamiania Steam? Eksperymentalna obsługa HID działa, gdy Steam jest zamknięty. Zmienisz to w ustawieniach kontrolerów.");
+        context.prompt_body = tr(L"Kontroler może działać bez Steama (funkcja eksperymentalna). Zmienisz to w ustawieniach kontrolerów.");
     }
     if (exit_prompt_ && prompt_kind_ == PromptKind::dualsense_bt) {
         // A DualSense came over Bluetooth while the bridge is off (dualsense_bt.cpp); Esc is "Później".
@@ -618,7 +623,7 @@ void Launcher::paint(bool overlay) {
         context.prompt_labels = {std::wstring(installed ? tr(L"Włącz") : tr(L"Zainstaluj")), std::wstring(tr(L"Później")), std::wstring(tr(L"Nie pytaj ponownie"))};
         context.prompt_body = installed
             ? tr(L"Obsługa jest zainstalowana: włącz pełną haptykę, adaptacyjne triggery i głośnik kontrolera bez kabla.")
-            : tr(L"Możesz doinstalować obsługę pełnej haptyki, adaptacyjnych triggerów i głośnika kontrolera bez kabla (wymaga jednorazowych sterowników systemowych).");
+            : tr(L"Doinstaluj pełną haptykę, adaptacyjne triggery i głośnik kontrolera bez kabla. Wymaga sterowników systemowych.");
     }
     if (exit_prompt_ && prompt_kind_ == PromptKind::move_videos) {
         const auto megabytes = std::to_wstring((video_move_bytes_ + 512 * 1024) / (1024 * 1024));
@@ -681,13 +686,13 @@ void Launcher::paint(bool overlay) {
             if (indexed && *indexed) steam = indexed;
         }
         const auto minutes = gamePlaytime(game, steam);
-        if (minutes && *minutes) context.hero_facts.push_back({tr(L"CZAS GRY"), formatPlaytime(*minutes)});
-        context.hero_facts.push_back({tr(L"OSTATNIO GRANE"), desktopPlayedWhen(game.last_played)});
+        if (minutes && *minutes) context.hero_facts.push_back({tr(L"Czas gry"), formatPlaytime(*minutes)});
+        context.hero_facts.push_back({tr(L"Ostatnio grane"), desktopPlayedWhen(game.last_played)});
         std::wstring released = info ? info->release_date : std::wstring{};
         if (const auto* own = metadataOverride(game); own && !own->release_date.empty()) released = own->release_date;
-        if (!released.empty()) context.hero_facts.push_back({tr(L"DATA WYDANIA"), game_index::releaseLabel(released, i18n::english())});
+        if (!released.empty()) context.hero_facts.push_back({tr(L"Data wydania"), game_index::releaseLabel(released, i18n::english())});
         context.hero_platform = activePlatformName(game);
-        if (!context.hero_platform.empty()) context.hero_facts.push_back({tr(L"PLATFORMA"), context.hero_platform});
+        if (!context.hero_platform.empty()) context.hero_facts.push_back({tr(L"Platforma"), context.hero_platform});
     }
     if (libraryCinematic() && context.library_options.cinematic_scroll != library_view::CinematicScroll::down && !cards_.empty()) {
         // Kinowy's synopsis: the optional platform, last played and playtime beside year and genres.
@@ -971,6 +976,12 @@ void Launcher::paint(bool overlay) {
     context.friends_progress = friends_progress_;
     context.friends = &friends_;
     context.friends_loading = friends_loading_;
+    if (friendTabs()) {
+        context.friends_tabs.push_back(tr(L"Wszyscy"));
+        for (const auto network : friend_networks_) context.friends_tabs.push_back(network == FriendNetwork::epic ? L"Epic" : friend_networks::name(network));
+        context.friends_tab = friendTab();
+        if (friendClientOffered()) context.friends_client = friend_networks::name(*friend_filter_);
+    }
     context.friends_scroll = friends_scroll_;
     context.friends_cursor = friends_cursor_;
     context.dashboard.list = friends_list_;
@@ -1090,16 +1101,17 @@ void Launcher::paint(bool overlay) {
         if (selected_ < cards_.size() && gameKey(cards_[selected_].game) == launch_artwork_key_) context.launch_artwork_index = selected_;
         else for (size_t i = 0; i < cards_.size(); ++i) if (gameKey(cards_[i].game) == launch_artwork_key_) { context.launch_artwork_index = i; break; }
     }
-    if (gogInstallOpen()) context.gog_install = &gog_install_ui_;
-    if (tarot_.open || tarot_.alpha > 0.003f) { context.tarot = &tarot_; context.hint_device = hintDevice(); } // Its own line of hints.
-    if (gameCaseShown() && selected_ < cards_.size()) {
-        context.game_case = &game_case_;
-        context.game_case_kind = gameCaseKind();
-        context.game_case_action = actionLabel(cards_[selected_].game);
-        context.game_case_action_enabled = actionEnabled(cards_[selected_].game);
-        context.hint_device = hintDevice();
-        if (manual_.open || manual_.alpha > 0.003f) context.manual = &manual_;
+    if (recompOpen()) context.recomp = &recomps_.ui;
+    if (gogInstallOpen()) {
+        gog_install_ui_.can_play = gog_install_ui_.snapshot.state == gog::InstallState::completed && installedCopy(gog_install_ui_.game);
+        context.gog_install = &gog_install_ui_;
+        const auto* art = art_.find(downloadArtTarget(gog_install_ui_.game).key());
+        if (!art || !art->cover) art = art_.find(gameKey(gog_install_ui_.game));
+        renderer_.setInstallArt(art ? art->cover : nullptr);
     }
+    if (tarot_.open || tarot_.alpha > 0.003f) { context.tarot = &tarot_; context.hint_device = hintDevice(); } // Its own line of hints.
+    if (screen_ == ScreenMode::library && libraryBigBox()) context.big_box = &big_box_;
+    if (manual_.open || manual_.alpha > 0.003f) { context.manual = &manual_; context.hint_device = hintDevice(); }
     if (profile_.open || profile_.alpha > 0.003f) { context.profile = &profile_; context.hint_device = hintDevice(); }
     context.notifications_unread = static_cast<int>(notification_center_.unreadCount());
     context.notifications_dnd = settings_.notifications_dnd;
@@ -1196,6 +1208,10 @@ void Launcher::paint(bool overlay) {
         context.hints.clear();
     }
     context.pad_cursor = pad_cursor_.on;
+    if (pointer_last_x_ >= 0 && !pointer_hidden_ && !pointerIdle()) {
+        const float scale = std::max(0.01f, renderer_.viewport().scale);
+        context.pointer = {pointer_last_x_ / scale, pointer_last_y_ / scale};
+    }
     context.pad_cursor_x = pad_cursor_.x; context.pad_cursor_y = pad_cursor_.y;
     crtPoint(context.pad_cursor_x, context.pad_cursor_y); // Drawn where the CRT's bend shows it under the pointer.
     if (desktop_mode_) {

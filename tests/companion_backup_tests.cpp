@@ -2,6 +2,7 @@
 #include "../src/net/companion_backup.hpp"
 #include "../src/platform/atomic_file.hpp"
 #include "../src/platform/protected_file.hpp"
+#include <Windows.h>
 #include <iostream>
 
 int main() {

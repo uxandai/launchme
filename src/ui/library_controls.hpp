@@ -119,6 +119,7 @@ inline OptionList options(library_view::View view) {
     case View::cinematic: return {{Option::variant, Option::cinematic_platform, Option::cinematic_played, Option::cinematic_playtime}, 4};
     case View::overview: return {{Option::variant, Option::overview_columns}, 2};
     case View::stage: return {{Option::variant, Option::stage_summary, Option::stage_dim}, 3}; // Przyciemnij tło: every Scena's.
+    case View::big_box: return {}; // Nothing to choose.
     case View::bookshelf: return {{Option::variant, Option::bookshelf_gray, Option::bookshelf_platform}, 3};
     default: return {{Option::variant}, 1}; // Szczegółowy's Karta, Coverflow's flat carousels.
     }

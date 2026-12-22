@@ -20,7 +20,11 @@ constexpr const wchar_t* program_name = L"ludusavi.exe";
 constexpr std::string_view asset_suffix = "-win64.zip";
 #else
 constexpr const wchar_t* program_name = L"ludusavi";
+#ifdef __APPLE__
+constexpr std::string_view asset_suffix = "-mac.tar.gz";
+#else
 constexpr std::string_view asset_suffix = "-linux.tar.gz";
+#endif
 #endif
 
 bool isFile(const std::filesystem::path& path) { return file_io::isFile(path); }

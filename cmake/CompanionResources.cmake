@@ -8,6 +8,18 @@ list(SORT LAUNCHME_EMBEDDED COMPARE NATURAL) # By number: the table is binary-se
 set(LAUNCHME_EMBEDDED_ASM "")
 set(LAUNCHME_EMBEDDED_DECLARATIONS "")
 set(LAUNCHME_EMBEDDED_ENTRIES "")
+# ELF and Mach-O spell the same things differently; Mach-O's C names start with an underscore.
+if(APPLE)
+    set(_prefix "_")
+    set(_hidden ".private_extern")
+    set(_section ".section __TEXT,__const")
+    set(_section_end ".text")
+else()
+    set(_prefix "")
+    set(_hidden ".hidden")
+    set(_section ".section .rodata.launchme_resources,\"a\",@progbits")
+    set(_section_end ".previous")
+endif()
 set(LAUNCHME_EMBEDDED_FILES "")
 foreach(entry IN LISTS LAUNCHME_EMBEDDED)
     string(REGEX MATCH "^([0-9]+)\\|(.*)$" matched "${entry}")
@@ -17,8 +29,8 @@ foreach(entry IN LISTS LAUNCHME_EMBEDDED)
     string(REPLACE "\\" "\\\\" quoted "${file}")
     string(REPLACE "\"" "\\\"" quoted "${quoted}")
     set(symbol "launchme_resource_${id}")
-    string(APPEND LAUNCHME_EMBEDDED_ASM ".globl ${symbol}, ${symbol}_end\n.hidden ${symbol}, ${symbol}_end\n.balign 16\n"
-        "${symbol}:\n.incbin \"${quoted}\"\n${symbol}_end:\n")
+    string(APPEND LAUNCHME_EMBEDDED_ASM ".globl ${_prefix}${symbol}\n.globl ${_prefix}${symbol}_end\n${_hidden} ${_prefix}${symbol}\n${_hidden} ${_prefix}${symbol}_end\n.balign 16\n"
+        "${_prefix}${symbol}:\n.incbin \"${quoted}\"\n${_prefix}${symbol}_end:\n")
     string(APPEND LAUNCHME_EMBEDDED_DECLARATIONS "extern const uint8_t ${symbol}[], ${symbol}_end[];\n")
     string(APPEND LAUNCHME_EMBEDDED_ENTRIES "    {${id}, ${symbol}, ${symbol}_end},\n")
 endforeach()
@@ -28,8 +40,8 @@ file(WRITE "${CMAKE_CURRENT_BINARY_DIR}/generated/companion_resources.cpp.new"
 
 #include <iterator>
 
-__asm__(R\"launchme(.section .rodata.launchme_resources,\"a\",@progbits
-${LAUNCHME_EMBEDDED_ASM}.previous
+__asm__(R\"launchme(${_section}
+${LAUNCHME_EMBEDDED_ASM}${_section_end}
 )launchme\");
 
 extern \"C\" {

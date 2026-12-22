@@ -35,7 +35,7 @@ void Launcher::settingsAppearanceRows() {
         Row accent{id, Control::choice, title, description};
         accent.choice = -1;
         for (int i = 0; i < static_cast<int>(colors.size()); ++i) {
-            accent.choices.push_back({tr(names[i]), colors[i]});
+            accent.choices.push_back({tr(settings_ui::accentName(names[i], renderer_.light())), colors[i]});
             if (current == colors[i]) accent.choice = i;
         }
         if (accent.choice < 0) {
@@ -51,7 +51,11 @@ void Launcher::settingsAppearanceRows() {
     };
     // Okno desktopowe's colours: the window's theme, the selected poster's outline and glow.
     const auto desktopRows = [&] {
-        choiceRow(Id::desktop_theme, tr(L"Motyw okna"), tr(L"Ciemna paleta tła, paneli i menu."),
+        choiceRow(Id::desktop_scheme, tr(L"Kolory okna"), tr(L"Ciemne, jasne albo takie jak w systemie."),
+                  schemes, static_cast<int>(settings_.desktop_scheme));
+        choiceRow(Id::desktop_corners, tr(L"Rogi w oknie"), tr(L"Przyciski, okna, listy i pola. Okładki mają osobne ustawienie."),
+                  corner_shapes, settings_.desktop_square ? 1 : 0);
+        choiceRow(Id::desktop_theme, tr(L"Motyw okna"), tr(L"Paleta tła, paneli i menu, ciemna i jasna."),
                   desktop_themes, settings_.desktop_theme);
         accentRow(Id::desktop_accent, tr(L"Kolor akcentu"), tr(L"Przyciski, przełączniki, zaznaczenia i paski postępu."),
                   settings_.desktop_accent_rgb, desktop_accents, desktop_accent_names);
@@ -65,8 +69,8 @@ void Launcher::settingsAppearanceRows() {
     // The desktop window's sidebar: what it lists besides the library itself.
     const auto sidebarRows = [&] {
         section(tr(L"Panel boczny"));
-        add({Id::sidebar_music, Control::toggle, tr(L"Soundtracki"), tr(L"Pozycja nad Znajomymi: wbudowany odtwarzacz soundtracków z gier (YouTube i Steam OST)."), {}, settings_.desktop_sidebar_music});
-        add({Id::sidebar_store, Control::toggle, tr(L"Sklep"), tr(L"Pozycja pod Ustawieniami: wyszukiwanie gier w sklepach."), {}, settings_.desktop_sidebar_store});
+        add({Id::sidebar_music, Control::toggle, tr(L"Soundtracki"), tr(L"Odtwarzacz soundtracków z gier."), {}, settings_.desktop_sidebar_music});
+        add({Id::sidebar_store, Control::toggle, tr(L"Sklep"), tr(L"Wyszukiwanie gier w sklepach."), {}, settings_.desktop_sidebar_store});
         add({Id::sidebar_platforms, Control::toggle, tr(L"Platformy"), tr(L"Biblioteki sklepów i launcherów: Steam, GOG, Epic i inne."), {}, settings_.desktop_sidebar_platforms});
         if (studiosShown())
             add({Id::sidebar_studios, Control::toggle, tr(L"Wydawcy i developerzy"), tr(L"Loga wydawców i developerów gier z Twojej biblioteki."), {}, settings_.desktop_sidebar_studios});
@@ -79,111 +83,111 @@ void Launcher::settingsAppearanceRows() {
                 add({Id::show_categories, Control::toggle, tr(L"Kategorie zawsze widoczne"),
                     tr(L"Stała lista po lewej stronie zamiast wysuwanej szuflady."), {}, settings_.show_categories});
                 add({Id::shelves_posters, Control::toggle, tr(L"Pionowe plakaty"),
-                    tr(L"Plakaty gier zamiast kwadratowych okładek na półkach. Sklepy i konsole zostają kwadratowe."), {}, settings_.shelves_posters});
+                    tr(L"Plakaty zamiast kwadratowych okładek. Sklepy i konsole zostają kwadratowe."), {}, settings_.shelves_posters});
                 add({Id::shelves_steam, Control::toggle, tr(L"Wygląd Steam"),
-                    tr(L"Plakaty; w „Ostatnio grane” pierwszy kafel jest szeroki, wszystkie tej samej wysokości, a zaznaczony nie rośnie."), {}, settings_.shelves_steam});
+                    tr(L"Plakaty tej samej wysokości; pierwszy w „Ostatnio grane” jest szeroki."), {}, settings_.shelves_steam});
             }
             add({Id::shelves_category_all, Control::toggle, tr(L"Kafelek „Wszystkie” w rzędach"),
-                tr(L"Pierwszy na każdej półce z grami; otwiera bibliotekę jej kategorii."), {}, settings_.shelves_category_all});
+                tr(L"Pierwszy w rzędzie; otwiera bibliotekę kategorii."), {}, settings_.shelves_category_all});
             add({Id::shelves_hero_facts, Control::toggle, tr(L"Informacje pod logo"),
-                tr(L"Czas gry, ostatnie uruchomienie, data wydania i platforma wyśrodkowane pod logo zaznaczonej gry."), {}, settings_.shelves_hero_facts});
+                tr(L"Czas gry, data wydania i platforma pod logo zaznaczonej gry."), {}, settings_.shelves_hero_facts});
         }
         if (settings_.home_layout == HomeLayout::xmb) {
             add({Id::xmb_posters, Control::toggle, tr(L"Pionowe plakaty"),
-                tr(L"Plakaty gier zamiast kwadratowych okładek w układzie XMB."), {}, settings_.xmb_posters});
+                tr(L"Zamiast kwadratowych okładek."), {}, settings_.xmb_posters});
             add({Id::xmb_landscape, Control::toggle, tr(L"Poziome kafle"),
-                tr(L"Poziome kafle gier zamiast kwadratowych okładek lub plakatów w układzie XMB."), {}, settings_.xmb_landscape});
+                tr(L"Zamiast kwadratowych okładek lub plakatów."), {}, settings_.xmb_landscape});
             add({Id::xmb_recent_icon, Control::toggle, tr(L"„Ostatnio grane” jako ikona"),
-                tr(L"Jeden kafel z ikoną zegara i grami w kolumnie pod nim zamiast osobnych gier w górnym rzędzie."), {}, settings_.xmb_recent_icon});
+                tr(L"Ostatnie gry w jednym kaflu z zegarem zamiast w górnym rzędzie."), {}, settings_.xmb_recent_icon});
             add({Id::xmb_favorites_icon, Control::toggle, tr(L"„Ulubione” jako ikona gwiazdki"),
-                tr(L"Ikona gwiazdki na kafelku kolekcji Ulubione zamiast podglądu czterech okładek."), {}, settings_.xmb_favorites_icon});
+                tr(L"Zamiast podglądu czterech okładek."), {}, settings_.xmb_favorites_icon});
             add({Id::xmb_title_glow, Control::toggle, tr(L"Pulsująca poświata tytułu"),
-                tr(L"Delikatny, pulsujący blask na tytule zaznaczonej gry, jak w menu PS3."), {}, settings_.xmb_title_glow});
+                tr(L"Na tytule zaznaczonej gry, jak na PS3."), {}, settings_.xmb_title_glow});
             add({Id::xmb_icons_only, Control::toggle, tr(L"Przygaszone ikony"),
-                tr(L"Kafle górnego rzędu poza zaznaczonym są półprzezroczyste, więc wybrany wyraźnie się wyróżnia."), {}, settings_.xmb_icons_only});
+                tr(L"Niezaznaczone kafle górnego rzędu są półprzezroczyste."), {}, settings_.xmb_icons_only});
             add({Id::xmb_platform_badge, Control::toggle, tr(L"Platforma jako logo"),
-                tr(L"Logo platformy na białej plakietce pod nazwą gry, jak w PSFive, zamiast jej nazwy."), {}, settings_.xmb_platform_badge});
+                tr(L"Logo zamiast nazwy platformy pod tytułem gry."), {}, settings_.xmb_platform_badge});
             const int size = std::clamp(static_cast<int>(settings_.xmb_size), 0, 2);
             add({Id::xmb_size, Control::slider, tr(L"Rozmiar kafelków XMB"),
-                tr(L"Mały, domyślny lub duży - dla okładek, plakatów i poziomych kafli."), tr(xmb_sizes[size]), false, size / 2.0f});
+                L"", tr(xmb_sizes[size]), false, size / 2.0f});
         }
         if (settings_.home_layout == HomeLayout::flix) {
             const int size = std::clamp(static_cast<int>(settings_.flix_size), 0, 1);
             add({Id::flix_size, Control::slider, tr(L"Rozmiar kafelków Flix"),
-                tr(L"Domyślny lub duży - dla plakatów i kafelków ostatnio granych."), tr(flix_sizes[size]), false, static_cast<float>(size)});
+                L"", tr(flix_sizes[size]), false, static_cast<float>(size)});
             add({Id::flix_category_all, Control::toggle, tr(L"Kafelek „Wszystkie” w rzędach"),
-                tr(L"Pierwszy w każdym rzędzie gier, z losowym tłem kategorii; otwiera jej bibliotekę."), {}, settings_.flix_category_all});
+                tr(L"Pierwszy w rzędzie; otwiera bibliotekę kategorii."), {}, settings_.flix_category_all});
             add({Id::flix_category_tabs, Control::toggle, tr(L"Pasek kategorii"),
-                tr(L"Kategorie jak w bibliotece, na środku u góry; zmieniają je LB/RB albo Page Up/Down."), {}, settings_.flix_category_tabs});
+                tr(L"Kategorie na środku u góry (LB/RB)."), {}, settings_.flix_category_tabs});
             add({Id::flix_rail, Control::toggle, tr(L"Pasek boczny"),
-                tr(L"Ikony po lewej, jak w serwisach z filmami: start, kategorie (przewijają do swojego rzędu), szukaj i wszystkie gry; na dole profil, menu i widżety."),
+                tr(L"Ikony po lewej, jak w serwisach z filmami: kategorie, szukaj, wszystkie gry i menu."),
                 {}, settings_.flix_rail});
         }
         if (settings_.home_layout == HomeLayout::metro) {
             add({Id::metro_category_tabs, Control::toggle, tr(L"Pasek kategorii"),
-                tr(L"Kategorie jak w bibliotece, na środku u góry, zamiast zakładek; zmieniają je LB/RB albo Page Up/Down."), {}, settings_.metro_category_tabs});
+                tr(L"Kategorie na środku u góry zamiast zakładek (LB/RB)."), {}, settings_.metro_category_tabs});
             if (!settings_.metro_category_tabs)
                 add({Id::home_tab_icons, Control::toggle, tr(L"Ikony zamiast nazw"),
-                    tr(L"Zakładki Platformy PC, Emulacja, Wydawcy, Developerzy i Ulubione jako ikony; inne kolekcje zostają z nazwą."), {}, settings_.home_tab_icons});
+                    tr(L"Własne kolekcje zostają z nazwą."), {}, settings_.home_tab_icons});
             add({Id::metro_3d, Control::toggle, tr(L"Efekt 3D"),
-                tr(L"Strony obok bieżącej są mniejsze (80%) i powiększają się po przejściu na nie."), {}, settings_.metro_3d});
+                tr(L"Sąsiednie strony są mniejsze i rosną po przejściu na nie."), {}, settings_.metro_3d});
             add({Id::metro_light, Control::toggle, tr(L"Jasny motyw"),
-                tr(L"Białe tło i ciemne napisy, jak jasny motyw Windows Phone. Kafle zostają kolorowe."), {}, settings_.metro_light});
+                tr(L"Białe tło i ciemne napisy. Kafle zostają kolorowe."), {}, settings_.metro_light});
             add({Id::metro_title_corner, Control::toggle, tr(L"Tytuł w lewym dolnym rogu"),
-                tr(L"Nazwa zaznaczonej gry i logo jej platformy na dole po lewej zamiast na kaflu."), {}, settings_.metro_title_corner});
+                tr(L"Nazwa gry i logo platformy zamiast na kaflu."), {}, settings_.metro_title_corner});
         }
         if (settings_.home_layout == HomeLayout::snitch)
             add({Id::snitch_colour_icons, Control::toggle, tr(L"Kolorowe ikony"),
-                tr(L"Kilka ikon dolnego paska w kolorach, jak w prawdziwym Switchu: szukaj, biblioteka, sklep i kontrolery."), {}, settings_.snitch_colour_icons});
+                tr(L"Na dolnym pasku, jak w Switchu."), {}, settings_.snitch_colour_icons});
         if (settings_.home_layout == HomeLayout::glassy) {
             add({Id::glassy_dim, Control::slider, tr(L"Przyciemnienie tła"),
                 tr(L"Ciemniejszy obraz tła zaznaczonej gry. 0%: tak jak dotąd."), percent(settings_.glassy_dim), false,
                 std::clamp(settings_.glassy_dim, 0.0f, 1.0f)});
             choiceRow(Id::glassy_tint, tr(L"Odcień paneli"),
-                      tr(L"Ciemne przydymione szkło, neutralne szkło albo delikatny odcień dominującego koloru okładki."),
+                      tr(L"Ciemne, neutralne albo w odcieniu okładki."),
                       glassy_tints, static_cast<int>(settings_.glassy_tint));
             add({Id::glassy_large_tiles, Control::toggle, tr(L"Duże kafle"),
-                tr(L"Dwukrotnie większe okładki na lewej liście gier i tytuły zawijane do dwóch linii."),
+                tr(L"Dwa razy większe okładki na liście gier."),
                 {}, settings_.glassy_large_tiles});
             add({Id::glassy_title, Control::toggle, tr(L"Tytuł pod okładką"),
-                tr(L"Wyświetla nazwę gry pod okładką w środkowej karcie."),
+                tr(L"W środkowej karcie."),
                 {}, settings_.glassy_title});
             add({Id::glassy_list_meta, Control::toggle, tr(L"Platforma i rok na liście"),
-                tr(L"Pokazuje platformę i rok wydania pod tytułem każdej gry na lewej liście."),
+                tr(L"Pod tytułem każdej gry."),
                 {}, settings_.glassy_list_meta});
             add({Id::glassy_visualizer, Control::toggle, tr(L"Visualizer muzyki"),
-                tr(L"Subtelne słupki widma u dołu górnej prawej karty, reagujące na muzykę w tle zaznaczonej gry."),
+                tr(L"Słupki widma na prawej karcie, reagujące na muzykę gry."),
                 {}, settings_.glassy_visualizer});
             add({Id::glassy_video, Control::toggle, tr(L"Zwiastuny w karcie logo"),
-                tr(L"Odtwarza zwiastun lub wideo gry wewnątrz górnej prawej karty zamiast w tle ekranu, gdy filmy z gier są włączone."),
+                tr(L"Zwiastun w prawej karcie zamiast w tle ekranu."),
                 {}, settings_.glassy_video});
             add({Id::glassy_clock, Control::toggle, tr(L"Zegar"), L"", {}, settings_.glassy_clock});
         }
         if (settings_.home_layout == HomeLayout::retro) {
             choiceRow(Id::retro_theme, tr(L"Motyw"),
-                      tr(L"Kolory starego ekranu: zielony fosfor, bursztyn, kieszonkowa konsola, niebieski BASIC, 8-bit albo tęcza na czerni."),
+                      tr(L"Kolory starego ekranu, np. zielony fosfor albo bursztyn."),
                       retro_themes, std::clamp(settings_.retro_theme, 0, static_cast<int>(retro_themes.size()) - 1));
             add({Id::retro_pixel_art, Control::toggle, tr(L"Pikselowe okładki"),
-                tr(L"Plakat zaznaczonej gry w dużych pikselach, na ekranach jednokolorowych w odcieniach motywu."), {}, settings_.retro_pixel_art});
+                tr(L"Plakat zaznaczonej gry w dużych pikselach."), {}, settings_.retro_pixel_art});
         }
         if (settings_.home_layout == HomeLayout::psfive) {
             const int size = std::clamp(static_cast<int>(settings_.psfive_size), 0, 2);
             add({Id::psfive_size, Control::slider, tr(L"Rozmiar kafelków PSFive"),
-                tr(L"Mały, domyślny lub duży - dla kafelków w rzędzie."), tr(xmb_sizes[size]), false, size / 2.0f});
+                L"", tr(xmb_sizes[size]), false, size / 2.0f});
             add({Id::psfive_clock, Control::toggle, tr(L"Zegar"), L"", {}, settings_.psfive_clock});
             add({Id::psfive_dim, Control::slider, tr(L"Przyciemnienie tła"),
                 tr(L"Ciemniejszy obraz tła zaznaczonej gry. 0%: tak jak dotąd."), percent(settings_.psfive_dim), false,
                 std::clamp(settings_.psfive_dim, 0.0f, 1.0f)});
             add({Id::psfive_details, Control::toggle, tr(L"Szczegóły pod rzędem"),
-                tr(L"W dół z przycisków Graj / …: opis, informacje, zrzuty ekranu i podobne gry. Menu otwiera się wtedy ruchem w górę nad zakładkami."),
+                tr(L"Opis, informacje, zrzuty ekranu i podobne gry pod przyciskiem Graj."),
                 {}, settings_.psfive_details});
             add({Id::psfive_summary, Control::toggle, tr(L"Krótki opis"),
                 tr(L"Zdanie lub dwa o grze między jej logo a przyciskami Graj / …, jak na PS5."), {}, settings_.psfive_summary});
             add({Id::psfive_category_tabs, Control::toggle, tr(L"Pasek kategorii"),
-                tr(L"Kategorie jak w bibliotece, na środku u góry, zamiast zakładek; zmieniają je LB/RB albo Page Up/Down."), {}, settings_.psfive_category_tabs});
+                tr(L"Kategorie na środku u góry zamiast zakładek (LB/RB)."), {}, settings_.psfive_category_tabs});
             if (!settings_.psfive_category_tabs)
                 add({Id::home_tab_icons, Control::toggle, tr(L"Ikony zamiast nazw"),
-                    tr(L"Zakładki Platformy PC, Emulacja, Wydawcy, Developerzy i Ulubione jako ikony; inne kolekcje zostają z nazwą."), {}, settings_.home_tab_icons});
+                    tr(L"Własne kolekcje zostają z nazwą."), {}, settings_.home_tab_icons});
         }
         for (const auto& opt : layout_options::switches)
             if (layout_options::visible(opt, settings_))
@@ -199,12 +203,14 @@ void Launcher::settingsAppearanceRows() {
             std::clamp(settings_.glow_level, 0.0f, 2.0f) / 2.0f});
         static constexpr std::array<const wchar_t*, 3> motions{trKey(L"Bez animacji"), trKey(L"Pulsowanie"), trKey(L"Wędrujący obrys")};
         choiceRow(Id::glow_motion, tr(L"Animacja poświaty"),
-                  tr(L"Pulsowanie: blask rozjaśnia się i przygasa. Wędrujący obrys: jaśniejszy, grubszy fragment obiega ramkę."),
+                  tr(L"Pulsowanie: ramka jaśnieje i gaśnie. Wędrujący obrys: światło obiega ramkę."),
                   motions, settings_.glow_pulse ? 1 : settings_.glow_trace ? 2 : 0);
         add({Id::cover_art_glow, Control::toggle, tr(L"Poświata z okładki"),
-            tr(L"Miękki kolorowy blask samej grafiki okładki rozlany za zaznaczonym kafelkiem."), {}, settings_.cover_art_glow});
+            tr(L"Kolory okładki rozlane za zaznaczonym kafelkiem."), {}, settings_.cover_art_glow});
+        add({Id::glass_sweep, Control::toggle, tr(L"Szklany błysk"),
+            tr(L"Smuga światła na zaznaczonym kafelku, jak na PS5."), {}, settings_.glass_sweep});
         add({Id::focus_spring, Control::toggle, tr(L"Sprężysty obrys fokusu"),
-            tr(L"Obrys przeskakuje osobno od okładki i świeci od strony krawędzi listy, jak w PS5."), {}, settings_.focus_spring});
+            tr(L"Obrys przeskakuje sprężyście, jak na PS5."), {}, settings_.focus_spring});
         choiceRow(Id::focus_gap, tr(L"Odstęp obrysu od grafiki"),
                   tr(L"Przerwa między ramką fokusu a krawędzią okładki."),
                   focus_gaps, static_cast<int>(settings_.focus_gap));
@@ -214,7 +220,7 @@ void Launcher::settingsAppearanceRows() {
         add({Id::screensaver, Control::toggle, tr(L"Wygaszacz ekranu"),
             tr(L"Grafiki gier zapisane na dysku, gdy launcher jest bezczynny."), {}, settings_.screensaver});
         choiceRow(Id::screensaver_style, tr(L"Styl"),
-                  tr(L"Tła gier wymagają grafik tła. Visualizer muzyki odtwarza wyłącznie zapisaną w pamięci podręcznej muzykę z gier (wymaga włączenia pobierania muzyki z gier w ustawieniach dźwięku)."),
+                  tr(L"Visualizer działa tylko z pobraną muzyką z gier."),
                   screensaver_styles, static_cast<int>(settings_.screensaver_style));
         Row delay{Id::screensaver_minutes, Control::choice, tr(L"Po czasie"), tr(L"Bez klawiatury, myszy i kontrolera.")};
         for (const int minutes : screensaver::minute_choices) {
@@ -246,24 +252,24 @@ void Launcher::settingsAppearanceRows() {
         if (!desktop_mode_) {
             section(tr(L"Tła gier"));
             add({Id::hide_home_game_background, Control::toggle, tr(L"Ukrywaj tło gry na ekranie głównym i w bibliotece"),
-                tr(L"Przy wyborze gry pozostaw tapetę lub domyślne tło zamiast grafiki i zwiastuna w tle."), {}, settings_.hide_home_game_background});
+                tr(L"Tapeta zostaje na miejscu grafiki i zwiastuna."), {}, settings_.hide_home_game_background});
             add({Id::hide_details_game_background, Control::toggle, tr(L"Ukrywaj tło gry w szczegółach gry"),
-                tr(L"Po otwarciu szczegółów pozostaw tapetę lub domyślne tło zamiast grafiki i zwiastuna w tle."), {}, settings_.hide_details_game_background});
+                tr(L"Szczegóły gry na Twojej tapecie zamiast na grafice i zwiastunie."), {}, settings_.hide_details_game_background});
         }
         section(tr(L"Szkło i siatka"));
         if (!desktop_mode_)
             add({Id::wallpaper_upscale, Control::toggle, tr(L"Wyostrzanie teł poniżej 4K"),
-                 tr(L"Skaluje tła i tapety niższej rozdzielczości (FSR 1 / CAS)."),
+                 tr(L"Dla teł i tapet w niższej rozdzielczości."),
                  {}, settings_.wallpaper_upscale});
         // Glass under panels, the grid over background videos and the darkening under drawers.
         add({Id::glass, Control::slider, tr(L"Efekt szkła"),
             tr(L"Rozmycie pod oknami, menu, szufladami i Ustawieniami. 0%: pełne panele."), percent(settings_.glass), false,
             std::clamp(settings_.glass, 0.0f, 1.0f)});
         add({Id::background_grid, Control::slider, tr(L"Siatka na tle"),
-            tr(L"Drobne czarne kropki na wideo w tle: ukrywają niską rozdzielczość zwiastunów. 0%: wyłączona."),
+            tr(L"Drobne kropki ukrywają niską rozdzielczość zwiastunów. 0%: wyłączona."),
             percent(settings_.background_grid), false, std::clamp(settings_.background_grid, 0.0f, 1.0f)});
         choiceRow(Id::background_grid_style, tr(L"Wzór siatki"),
-                  tr(L"Kropki jak ekran LED, linie poziome jak kineskop albo kratka wokół każdego punktu."),
+                  tr(L"Kropki, linie albo kratka."),
                   grid_styles, static_cast<int>(settings_.background_grid_style));
         add({Id::opacity, Control::slider, tr(L"Krycie tła"),
             tr(L"Czarne tło pod listą znajomych i kolekcjami."), percent(settings_.drawer.opacity), false,
@@ -307,18 +313,22 @@ void Launcher::settingsAppearanceRows() {
             add({Id::theme_studio, Control::action, tr(L"Dostosuj wygląd"),
                 tr(L"Układ, tapeta, kafelki, kolory i czcionki z podglądem na żywo."), tr(L"Otwórz")});
         }
+        choiceRow(Id::tv_scheme, tr(L"Kolory trybu TV"), tr(L"Ciemne, jasne albo takie jak w systemie."),
+                  schemes, static_cast<int>(settings_.tv_scheme));
+        choiceRow(Id::tv_corners, tr(L"Rogi w trybie TV"), tr(L"Przyciski, okna, listy i pola. Okładki mają osobne ustawienie."),
+                  corner_shapes, settings_.tv_square ? 1 : 0);
         add({Id::launch_tv_mode, Control::toggle, tr(L"Uruchamiaj w trybie TV"),
-            tr(L"Start od razu w pełnym ekranie trybu TV zamiast okna desktopowego."),
+            tr(L"Zamiast okna desktopowego."),
             {}, settings_.launch_tv_mode});
         pageRow(Page::library_views, tr(L"Widoki bibliotek"),
                 tr(L"Domyślny widok platform PC, emulatorów, kolekcji i wydawców."),
                 library_view::label(library_view::viewFromPersisted(std::clamp(settings_.default_view_collection, 0, library_view::persisted_view_count - 1))));
         add({Id::windowed, Control::toggle, tr(L"Tryb TV w oknie"), tr(L"Okno zamiast pełnego ekranu (także F11)."), {}, settings_.windowed});
         add({Id::handheld_mode, Control::toggle, tr(L"Tryb handhelda"),
-            tr(L"Powiększa okładki i przyciski o 25% na małych ekranach bez powiększania tekstu."),
+            tr(L"Okładki i przyciski większe o 25%."),
             {}, settings_.handheld_mode});
         add({Id::qe_categories, Control::toggle, tr(L"Q / E zamiast PgUp / PgDn"),
-            tr(L"Przełączanie kategorii i zakładek klawiszami Q i E zamiast PgUp/PgDn. Wyłącza szybkie wyszukiwanie z klawiatury w bibliotece."),
+            tr(L"Q i E zamiast PgUp/PgDn. Wyłącza szybkie wyszukiwanie z klawiatury w bibliotece."),
             {}, settings_.qe_categories});
         {
             // Off, or on with the symbols of a pad family (automatically: the last used pad's).
@@ -331,14 +341,14 @@ void Launcher::settingsAppearanceRows() {
             add(std::move(hints));
         }
         add({Id::details_media, Control::toggle, tr(L"Zrzuty ekranu i podobne gry w szczegółach"),
-            tr(L"Sekcja ze zrzutami i podobnymi grami pod szczegółami gry."),
+            L"",
             {}, settings_.details_media});
         add({Id::emulation_launch_intro, Control::toggle, tr(L"Intro startowe emulacji"),
-            tr(L"Przy uruchomieniu gry z emulatora odtwarza wideo startowe konsoli z dźwiękiem na wierzchu, zamiast animacji Launchme. Pominięcie: Esc, Enter, Spacja lub A/B/X/Y."),
+            tr(L"Wideo startowe konsoli przed grą z emulatora. Pominiesz je dowolnym przyciskiem."),
             {}, settings_.emulation_launch_intro});
         if (settings_.emulation_launch_intro)
             add({Id::emulation_intros_folder, Control::action, tr(L"Folder intr startowych emulacji"),
-                tr(L"Wrzuć własne pliki .mp4 nazwane według konsoli (np. switch.mp4, ps2.mp4, wiiu.mp4). W folderze znajdziesz instrukcję HOW_TO_ADD_INTROS.txt."),
+                tr(L"Własne pliki .mp4 nazwane jak konsola, np. switch.mp4 lub ps2.mp4."),
                 tr(L"Otwórz folder")});
         section(tr(L"Wygaszacz"));
         pageRow(Page::screensaver, tr(L"Wygaszacz ekranu"), tr(L"Grafiki gier podczas bezczynności: styl, czas i podgląd."),
@@ -383,85 +393,89 @@ void Launcher::settingsAppearanceRows() {
         if (options) pageRow(Page::layout_options, tr(L"Opcje układu"), tr(options), layout_name);
     }
     add({Id::launch_tv_mode, Control::toggle, tr(L"Uruchamiaj w trybie TV"),
-        tr(L"Start od razu w pełnym ekranie trybu TV zamiast okna desktopowego."),
+        tr(L"Zamiast okna desktopowego."),
         {}, settings_.launch_tv_mode});
     add({Id::handheld_mode, Control::toggle, tr(L"Tryb handhelda"),
-        tr(L"Powiększa okładki i przyciski o 25% na małych ekranach bez powiększania tekstu."),
+        tr(L"Okładki i przyciski większe o 25%."),
         {}, settings_.handheld_mode});
     add({Id::qe_categories, Control::toggle, tr(L"Q / E zamiast PgUp / PgDn"),
-        tr(L"Przełączanie kategorii i zakładek klawiszami Q i E zamiast PgUp/PgDn. Wyłącza szybkie wyszukiwanie z klawiatury w bibliotece."),
+        tr(L"Q i E zamiast PgUp/PgDn. Wyłącza szybkie wyszukiwanie z klawiatury w bibliotece."),
         {}, settings_.qe_categories});
     add({Id::details_media, Control::toggle, tr(L"Zrzuty ekranu i podobne gry w szczegółach"),
-            tr(L"Sekcja ze zrzutami i podobnymi grami pod szczegółami gry."),
+            L"",
             {}, settings_.details_media});
     choiceRow(Id::search_art, tr(L"Grafiki w wyszukiwarce"),
-              tr(L"Wyniki wyszukiwania jako kwadratowe okładki, pionowe plakaty albo poziome kafle."),
+              L"",
               search_arts, static_cast<int>(settings_.search_art));
     choiceRow(Id::home_tiles, tr(L"Kafle Wszystkie, Glance, Tarot i Towarzyszka"),
-              tr(L"W każdym układzie jako kafle pierwszego rzędu: na jego początku albo końcu. Jak w układzie: pływające skróty jak dotąd."),
+              tr(L"Kafle na początku albo końcu pierwszego rzędu. Jak w układzie: pływające skróty."),
               home_tile_places, static_cast<int>(settings_.home_tiles));
     add({Id::add_game_tile, Control::toggle, tr(L"Kafel „Dodaj grę”"),
-        tr(L"Kafel z plusem w pierwszym rzędzie: dodasz grę spoza sklepów prosto z trybu TV."), {}, settings_.add_game_tile});
+        tr(L"W pierwszym rzędzie; dodaje grę spoza sklepów."), {}, settings_.add_game_tile});
     add({Id::screenshots_tile, Control::toggle, tr(L"Kafel „Zrzuty ekranu”"),
-        tr(L"Kafel galerii zrzutów ekranu w pierwszym rzędzie trybu TV."), {}, settings_.screenshots_tile});
+        tr(L"W pierwszym rzędzie trybu TV."), {}, settings_.screenshots_tile});
     add({Id::screenshots_bar, Control::toggle, tr(L"Zrzuty ekranu na dolnym pasku"),
-        tr(L"Ikona galerii zrzutów na dolnym pasku trybu TV (obok kontrolerów i dźwięku)."), {}, settings_.screenshots_bar});
+        L"", {}, settings_.screenshots_bar});
     add({Id::music_tile, Control::toggle, tr(L"Kafel „Muzyka”"),
-        tr(L"Kafel odtwarzacza soundtracków w pierwszym rzędzie trybu TV (niezależny od muzyki z gier w tle)."), {}, settings_.music_tile});
+        tr(L"W pierwszym rzędzie trybu TV."), {}, settings_.music_tile});
     add({Id::music_bar, Control::toggle, tr(L"Muzyka na dolnym pasku"),
-        tr(L"Mini odtwarzacz soundtracków na dolnym pasku trybu TV (obok dźwięku i kontrolerów)."), {}, settings_.music_bar});
+        L"", {}, settings_.music_bar});
     section(tr(L"Wygląd"));
     if (!desktop_mode_) add({Id::wallpaper_pick, Control::action, tr(L"Tapeta"), wallpaperDescription(), wallpaperLabel()});
     accentRow(Id::ui_accent, tr(L"Kolor akcentu interfejsu"), tr(L"Przełączniki, suwaki, zaznaczenia i powiadomienia."),
               settings_.ui_accent_rgb, ui_accents, ui_accent_names);
     accentRow(Id::button_color, tr(L"Kolor przycisków"),
-              tr(L"Wypełnienie zaznaczonego przycisku. Kolor napisów dobiera się sam, żeby zachować kontrast."),
+              tr(L"Wypełnienie zaznaczonego przycisku. Kolor napisu dobiera się sam."),
               settings_.button_rgb, button_colors, button_color_names);
-    choiceRow(Id::button_idle, tr(L"Pozostałe przyciski"), tr(L"Tło przycisków bez zaznaczenia: szare szkło, odcień koloru przycisku albo ciemne."),
+    choiceRow(Id::button_idle, tr(L"Pozostałe przyciski"), tr(L"Tło przycisków bez zaznaczenia."),
               button_idles, static_cast<int>(settings_.button_idle));
     {
-        Row font{Id::font, Control::choice, tr(L"Czcionka"), tr(L"Krój pisma w całym interfejsie."), settings_.font_family};
+        Row font{Id::font, Control::choice, tr(L"Czcionka"), L"", settings_.font_family};
         for (int i = 0; i < static_cast<int>(fonts.size()); ++i) {
             font.choices.push_back({fonts[i]});
             if (settings_.font_family == fonts[i]) font.choice = i;
         }
         add(std::move(font));
     }
-    choiceRow(Id::tile_shape, tr(L"Kształt kafelków"), tr(L"Okładki i kafelki w bibliotece, na ekranie głównym i w szufladzie."),
+    choiceRow(Id::tile_shape, tr(L"Kształt kafelków"), L"",
               tile_shapes, static_cast<int>(settings_.tile_shape));
     {
         const auto found = std::find(accents.begin(), accents.end(), settings_.cover_accent_rgb);
         wchar_t custom[16]{};
         swprintf_s(custom, L"#%06X", settings_.cover_accent_rgb);
         pageRow(Page::cover_focus, tr(L"Zaznaczona okładka"), tr(L"Kolor akcentu, poświata i jej animacja, sprężysty obrys fokusu."),
-                found != accents.end() ? std::wstring(tr(accent_names[found - accents.begin()])) : std::wstring(custom));
+                found != accents.end() ? std::wstring(tr(settings_ui::accentName(accent_names[found - accents.begin()], renderer_.light()))) : std::wstring(custom));
     }
-    pageRow(Page::backdrop, tr(L"Tło i szkło"), tr(L"Gdzie widać tapetę, efekt szkła, siatka na wideo w tle i przyciemnienie pod panelami."),
+    pageRow(Page::backdrop, tr(L"Tło i szkło"), tr(L"Tapeta, szkło, siatka na wideo i przyciemnienie."),
             tr(L"Szkło ") + percent(settings_.glass));
     add({Id::console_colors, Control::toggle, tr(L"Kolorowe kafelki konsol"),
         tr(L"Kolor platformy pod logo w rzędzie Emulacja. Wyłączone: ciemne tło."), {}, settings_.console_colors});
     section(tr(L"Okna i podpowiedzi"));
     add({Id::panel_borders, Control::toggle, tr(L"Ramki okien"),
-        tr(L"Cienka ramka wokół okien dialogowych, menu kontekstowych i przewodnika."), {}, settings_.panel_borders});
+        tr(L"Wokół okien, menu i przewodnika."), {}, settings_.panel_borders});
     add({Id::menu_dialog, Control::toggle, tr(L"Duże menu gry"),
-        tr(L"Menu gry (ekran główny, Szczegóły, biblioteki) jako duże przewijane okno z ikoną przy każdej opcji."), {}, settings_.menu_dialog});
+        tr(L"Menu gry jako duże okno z ikoną przy każdej opcji."), {}, settings_.menu_dialog});
     add({Id::screen_transitions, Control::toggle, tr(L"Animacje przejść ekranów"),
-        tr(L"Płynne pojawianie się z powiększeniem i lekkim odgięciem brzegów."), {}, settings_.screen_transitions});
+        L"", {}, settings_.screen_transitions});
     choiceRow(Id::tile_entrance, tr(L"Pojawianie się kafli"),
-              tr(L"Na nowym ekranie trybu TV kafle powiększają się po kolei jak w PS5, wysuwają się z dołu albo są od razu."),
+              tr(L"Jak kafle pojawiają się na nowym ekranie trybu TV."),
               tile_entrances, static_cast<int>(settings_.tile_entrance));
     {
         // Off, or on with the symbols of a pad family (automatically: the last used pad's).
         Row hints{Id::input_hints, Control::choice, tr(L"Podpowiedzi przycisków"),
-            tr(L"W prawym dolnym rogu: przyciski pada po jego użyciu, klawisze po klawiaturze. Automatycznie: symbole aktywnego pada.")};
+            tr(L"Przyciski w prawym dolnym rogu. Automatycznie: symbole aktywnego pada.")};
         hints.choices.push_back({tr(L"Wyłączone")});
         for (const auto* style : hint_glyph_styles) hints.choices.push_back({tr(style)});
         hints.choice = settings_.input_hints ? 1 + std::clamp(static_cast<int>(settings_.hint_glyphs), 0, static_cast<int>(hint_glyph_styles.size()) - 1) : 0;
         hints.value = hints.choices[hints.choice].label;
         add(std::move(hints));
     }
+    choiceRow(Id::tv_scheme, tr(L"Kolory trybu TV"), tr(L"Ciemne, jasne albo takie jak w systemie."),
+              schemes, static_cast<int>(settings_.tv_scheme));
+    choiceRow(Id::tv_corners, tr(L"Rogi w trybie TV"), tr(L"Przyciski, okna, listy i pola. Okładki mają osobne ustawienie."),
+              corner_shapes, settings_.tv_square ? 1 : 0);
     choiceRow(Id::hint_style, tr(L"Wygląd podpowiedzi"),
-              tr(L"Klawisze i przyciski pada w podpowiedziach, także przy paskach kategorii: szklane albo białe z ciemnym napisem."),
+              tr(L"Wygląd klawiszy i przycisków pada: szklane albo białe."),
               hint_styles, static_cast<int>(settings_.hint_style));
     section(tr(L"Start i wyjście"));
     if (!desktop_mode_) {
@@ -473,24 +487,24 @@ void Launcher::settingsAppearanceRows() {
                  tr(L"Wyłącza animację uruchamiania; pobrane pliki zostają na dysku."), tr(L"Usuń")});
         if (any_stored)
             add({Id::boot_video_random, Control::toggle, tr(L"Losuj przy uruchomieniu"),
-                 tr(L"Każdy start trybu TV wybiera losową animację spośród pobranych lub dodanych z dysku."), {}, settings_.boot_video_random});
+                 tr(L"Spośród pobranych i dodanych z dysku."), {}, settings_.boot_video_random});
         if (active_video) {
             choiceRow(Id::boot_video_fill, tr(L"Kadr wideo startowego"),
-                      tr(L"Dopasuj zachowuje pełny kadr 16:10 ze Steam Decka; Wypełnij rozciąga na cały ekran 16:9."),
+                      tr(L"Dopasuj: cały kadr. Wypełnij: cały ekran."),
                       boot_video_fits, settings_.boot_video_fill ? 1 : 0);
             add({Id::boot_video_preview, Control::action, tr(L"Podgląd wideo"),
-                 tr(L"Odtwarza wybraną animację startową na pełnym ekranie."), tr(L"Odtwórz")});
+                 L"", tr(L"Odtwórz")});
         }
     }
     add({Id::emulation_launch_intro, Control::toggle, tr(L"Intro startowe emulacji"),
-         tr(L"Przy uruchomieniu gry z emulatora odtwarza wideo startowe konsoli z dźwiękiem na wierzchu, zamiast animacji Launchme. Pominięcie: Esc, Enter, Spacja lub A/B/X/Y."),
+         tr(L"Wideo startowe konsoli przed grą z emulatora. Pominiesz je dowolnym przyciskiem."),
          {}, settings_.emulation_launch_intro});
     if (settings_.emulation_launch_intro)
         add({Id::emulation_intros_folder, Control::action, tr(L"Folder intr startowych emulacji"),
-             tr(L"Wrzuć własne pliki .mp4 nazwane według konsoli (np. switch.mp4, ps2.mp4, wiiu.mp4). W folderze znajdziesz instrukcję HOW_TO_ADD_INTROS.txt."),
+             tr(L"Własne pliki .mp4 nazwane jak konsola, np. switch.mp4 lub ps2.mp4."),
              tr(L"Otwórz folder")});
     add({Id::exit_animation, Control::toggle, tr(L"Animacja wyłączenia"),
-         tr(L"Wygaszanie ekranu ze smugą światła przy zamykaniu programu. Wyłączona: natychmiastowe zamknięcie."), {}, settings_.exit_animation});
+         tr(L"Smuga światła przy zamykaniu programu."), {}, settings_.exit_animation});
     if (settings_.exit_animation)
         accentRow(Id::exit_color, tr(L"Kolor animacji wyłączenia"),
                   tr(L"Kolor pionowej smugi światła przy zamykaniu programu."),

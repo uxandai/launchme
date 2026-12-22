@@ -5,6 +5,7 @@
 #include <cmath>
 #include <optional>
 #include <utility>
+#include "big_box_view.hpp"
 #include "../library/view_options.hpp"
 #include "settings_view.hpp"
 #include "coverflow_layout.hpp"
@@ -258,18 +259,24 @@ inline std::optional<int> hit(float x, float y, float width, int current, float 
 }
 // The same strip on the Metro, Flix and PSfive home screens (AppSettings::*_category_tabs): at the
 // top in the middle of the screen, three tabs as in the library (the first one at the left, later
-// selections in the middle).
+// selections in the middle). `taken`: what the icons in the screen's top right corner need; the tabs get
+// narrower, then the strip moves left, so it never runs under them.
 namespace home {
-inline float slot(float width) { return std::clamp(width * 0.18f, 210.0f, 250.0f); } // Room for "OSTATNIO GRANE" and its count.
-inline float center(float width) { return width * 0.5f; }
-inline settings_ui::Rect tab(float offset, float width, float current) {
-    const float c = center(width) + (offset + focusOffset(current)) * slot(width), half = slot(width) * 0.5f - 10;
+inline float slot(float width, float taken = 0) {
+    constexpr float narrow = 226; // Room for "OSTATNIO GRANE" and its count.
+    return std::clamp((width * 0.5f - taken - hint_room) / 1.5f, narrow, std::clamp(width * 0.18f, narrow, 250.0f));
+}
+inline float center(float width, float taken = 0) {
+    return taken > 0 ? std::min(width * 0.5f, width - taken - hint_room - 1.5f * slot(width, taken)) : width * 0.5f;
+}
+inline settings_ui::Rect tab(float offset, float width, float current, float taken = 0) {
+    const float each = slot(width, taken), c = center(width, taken) + (offset + focusOffset(current)) * each, half = each * 0.5f - 10;
     return {c - half, top, c + half, top + height};
 }
 // Offset from the active category.
-inline std::optional<int> hit(float x, float y, float width, int current, float dy = 0) {
+inline std::optional<int> hit(float x, float y, float width, int current, float dy = 0, float taken = 0) {
     if (y < top + dy || y >= top + dy + height) return std::nullopt;
-    const float offset = (x - center(width)) / slot(width);
+    const float offset = (x - center(width, taken)) / slot(width, taken);
     if (std::abs(offset) > 1.5f) return std::nullopt;
     return static_cast<int>(std::lround(offset - focusOffset(static_cast<float>(current))));
 }
@@ -371,7 +378,7 @@ constexpr int action_count = 2; // Primary action and the compact game menu.
 inline float listRight(float width) { return std::clamp(width * 0.33f, 420.0f, 600.0f); } // Room for longer titles.
 struct Layout {
     float width, height;
-    bool stage = false; // Scena: its actions (stage_layout); the rest is Szczegółowy's panel.
+    library_view::View view = library_view::View::detailed; // Scena and Big Box have their own buttons; the rest is Szczegółowy's panel.
     float left() const { return listRight(width) + 44; }
     float right() const { return width - 68; }
     float heroHeight() const { return std::clamp((height - list_layout::list_top - list_layout::bottom_margin) * 0.46f, 250.0f, 340.0f); }
@@ -380,7 +387,8 @@ struct Layout {
     float factsCenter() const { return hero().bottom - 104; }
     float actionTop() const { return hero().bottom - 76; }
     settings_ui::Rect action(int index) const {
-        if (stage) return stage_layout::Layout{width, height}.action(index);
+        if (view == library_view::View::stage) return stage_layout::Layout{width, height}.action(index);
+        if (view == library_view::View::big_box) return big_box::Layout{width, height}.action(index);
         const float primary_width = std::min(218.0f, right() - left() - 116);
         const float x = left() + 28 + (index == 0 ? 0 : primary_width + 12);
         return {x, actionTop(), x + (index == 0 ? primary_width : 48), actionTop() + 48};
@@ -402,7 +410,8 @@ inline float rowLeft(View view, float width, float height) {
 }
 inline float rowRight(View view, float width, float height) {
     return view == View::list_plus ? list_plus_layout::Layout{width, height}.listRight() :
-        view == View::detailed ? library_presentation::listRight(width) : view == View::stage ? stage_layout::listRight(width) : list_layout::right(width);
+        view == View::detailed ? library_presentation::listRight(width) : view == View::stage ? stage_layout::listRight(width) :
+        view == View::big_box ? big_box::listRight(width) : list_layout::right(width);
 }
 inline float rowThumbLeft(View view, float width, float height) {
     return rowLeft(view, width, height) + (list_layout::row_height - list_layout::thumb) * 0.5f;

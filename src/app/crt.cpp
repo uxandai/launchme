@@ -8,11 +8,7 @@
 
 crt_view::Settings Launcher::crtSettings() const {
     crt_view::Settings crt;
-#ifdef _WIN32
-    crt.on = settings_.crt && !desktop_mode_;
-#else
-    crt.on = false; // Windows only for now (crt_filter.cpp is a Direct2D effect).
-#endif
+    crt.on = crt_filter::available && settings_.crt && !desktop_mode_;
     crt.mask = static_cast<crt_view::Mask>(std::clamp(settings_.crt_mask, 0, crt_view::mask_count - 1));
     crt.warp_x = settings_.crt_warp_x; crt.warp_y = settings_.crt_warp_y;
     crt.mask_level = settings_.crt_mask_level; crt.scanlines = settings_.crt_scanlines;

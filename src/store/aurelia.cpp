@@ -39,6 +39,12 @@ std::string text(const json::Value& value, std::string_view key) { const auto* p
 bool flag(const json::Value& value, std::string_view key) { return boolean(value.get(key)).value_or(false); }
 bool validGame(const Game& game) { return game.source == GameSource::steam && game.kind == GameKind::steam && game.app_id; }
 
+SteamWine steamWine(const Reply& reply) {
+    if (!reply.ok || !boolean(reply.data.get("steam_exe_present"))) return {};
+    return {true, flag(reply.data, "steam_wine_runner_configured"), flag(reply.data, "steam_exe_present"),
+            flag(reply.data, "saved_login") || flag(reply.data, "logged_in")};
+}
+
 bool validAccount(std::wstring_view name) {
     return !name.empty() && name.size() <= 64 && name.front() != L'-' &&
            std::none_of(name.begin(), name.end(), [](wchar_t c) { return c <= L' ' || c == 0x7f; });
@@ -51,7 +57,8 @@ std::vector<std::wstring> arguments(const Request& r) {
     case C::health: case C::login: case C::logout: case C::reconnect: case C::library: case C::libraries:
     case C::friends: case C::presence: case C::chat_history: case C::chat_send: case C::chat_live:
     case C::downloads: case C::running: case C::workshop_install: case C::workshop_subscribe: case C::workshop_unsubscribe:
-    case C::collections_pull: case C::collections_list: case C::collections_show: case C::duplicates: break;
+    case C::collections_pull: case C::collections_list: case C::collections_show: case C::duplicates:
+    case C::steam_wine_runner: case C::steam_wine_status: case C::steam_wine_install: case C::steam_wine_login: case C::steam_wine_uninstall: break;
     default: if (!r.app) return {};
     }
     const auto app = std::to_wstring(r.app), id = std::to_wstring(r.id);
@@ -94,7 +101,11 @@ std::vector<std::wstring> arguments(const Request& r) {
 #else
     case C::install:
         add({L"install", app});
+#ifdef __APPLE__ // Aurelia has no name for the Mac's own build: it is what it takes without one.
+        if (r.text == L"windows") add({L"--platform", r.text}); else if (!r.text.empty() && r.text != L"macos") return {};
+#else
         if (r.text == L"linux" || r.text == L"windows") add({L"--platform", r.text}); else if (!r.text.empty()) return {};
+#endif
         if (!r.folder.empty()) add({L"--library", r.folder.wstring()});
         break;
 #endif
@@ -103,6 +114,13 @@ std::vector<std::wstring> arguments(const Request& r) {
     case C::uninstall: add({L"uninstall", app}); break;
 #ifdef _WIN32
     case C::play: add({L"play"}); if (!r.log.empty()) add({L"-vv"}); add({app, L"--windows", L"--no-update"}); if (r.steam) add({L"--steam"}); else add({L"--steam-mode", L"none", L"--platform", L"windows"}); break;
+#elif defined(__APPLE__)
+    // A Windows build runs through the Windows Steam client in Wine, the Mac's own directly.
+    case C::play:
+        if (!r.text.empty() && r.text != L"windows" && r.text != L"macos") return {};
+        add({L"play"}); if (!r.log.empty()) add({L"-vv"}); add({app, L"--no-update"});
+        if (r.text == L"windows") add({L"--platform", L"windows", L"--steam-mode", L"wine"}); else if (r.steam) add({L"--steam"});
+        break;
 #else
     // Linux: no `--windows` (it would skip Proton); a Windows build runs through Aurelia's own
     // Proton/Wine, the native build directly.
@@ -113,6 +131,11 @@ std::vector<std::wstring> arguments(const Request& r) {
         break;
 #endif
     case C::launch_targets: add({L"launch-targets", app}); break;
+    case C::steam_wine_runner: if (!r.folder.is_absolute()) return {}; add({L"config", L"steam-wine-runner", r.folder.wstring()}); break;
+    case C::steam_wine_status: add({L"steam-wine", L"status"}); break;
+    case C::steam_wine_install: add({L"steam-wine", L"install"}); break;
+    case C::steam_wine_login: add({L"steam-wine", L"login"}); break;
+    case C::steam_wine_uninstall: add({L"steam-wine", L"uninstall"}); break;
     case C::game_config: add({L"config", L"game", app}); break;
     case C::running: add({L"running"}); break;
     case C::stop: add({L"stop", app}); if (r.force) add({L"--force"}); break;
@@ -217,7 +240,7 @@ FriendsResult friends(const json::Value& value) {
     for (const auto& item : value.elements) {
         const auto id = integer(item.get("steam_id")); if (!id || !*id) continue;
         if (integer(item.get("persona_state")) || !text(item, "persona_name").empty()) known = true;
-        SteamFriend f; f.id = *id; f.name = wideLenient(text(item, "persona_name"));
+        FriendInfo f; f.id = *id; f.name = wideLenient(text(item, "persona_name"));
         if (f.name.empty()) f.name = std::to_wstring(f.id);
         f.game = wideLenient(text(item, "game_name")); f.avatar_url = wideLenient(text(item, "avatar_url"));
         f.status = static_cast<int>(std::min<uint64_t>(6, integer(item.get("persona_state")).value_or(0)));

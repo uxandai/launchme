@@ -10,6 +10,7 @@
 #include "../library/compat_tools.hpp"
 #include "../library/launch_options_store.hpp"
 #include "../net/http.hpp"
+#include "../net/url_encoding.hpp"
 
 #include <ctime>
 #endif
@@ -19,6 +20,10 @@ std::wstring Launcher::protonDbLabel(const Game&) { return {}; }
 void Launcher::openProtonDb(const Game&) {}
 #else
 std::wstring Launcher::protonDbLabel(const Game& game) {
+#ifdef __APPLE__ // They rate Proton on Linux: "Platinum" there says nothing of Apple's toolkit.
+    (void)game;
+    return {};
+#else
     if (!settings_.protondb) return {}; // Media i dane → ProtonDB off: neither asked nor shown.
     const auto key = gameKey(game);
     if (key.empty() || !isGame(game)) return {};
@@ -50,12 +55,17 @@ std::wstring Launcher::protonDbLabel(const Game& game) {
         if (PostMessageW(hwnd, remote_message, 0, reinterpret_cast<LPARAM>(message.get()))) message.release();
     });
     return {};
+#endif
 }
 
 void Launcher::openProtonDb(const Game& game) {
+#ifdef __APPLE__
+    const auto page = L"https://www.applegamingwiki.com/w/index.php?search=" + url_encoding::component(game.name);
+#else
     const auto found = protondb_.find(gameKey(game));
     if (found == protondb_.end() || !found->second.app) return;
     const auto page = protondb::page(found->second.app);
+#endif
     if (execute_(hwnd_, GameAction{page, {}, {}, ActionKind::open_client}) <= 32)
         showNotification(NotificationKind::error, tr(L"Nie można otworzyć strony"), page);
 }

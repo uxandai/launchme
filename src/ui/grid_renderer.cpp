@@ -18,7 +18,7 @@ void Renderer::drawGrid() {
     const bool store = context_->screen == ScreenMode::store;
     const bool search_screen = context_->screen == ScreenMode::search;
     if (store || search_screen) {
-        target_->Clear(D2D1::ColorF(0.022f, 0.024f, 0.030f));
+        target_->Clear(shown(D2D1::ColorF(0.022f, 0.024f, 0.030f)));
         drawBackground();
         drawFrostedBackdrop(1);
     } else {
@@ -28,21 +28,21 @@ void Renderer::drawGrid() {
     if (context_->library_mode == library_view::View::cinematic) {
         drawBackground();
         // Let the artwork show behind the spotlight, then fade to black under the capsules.
-        if (status_shade_ && library_view::cinematicColumn(context_->library_options)) {
+        if (column_shade_ && library_view::cinematicColumn(context_->library_options)) {
             // One column: the picture stays clear behind the capsules and darkens under the synopsis.
-            status_shade_->SetStartPoint(D2D1::Point2F(width * 0.78f, 0));
-            status_shade_->SetEndPoint(D2D1::Point2F(width * 0.12f, 0));
-            status_shade_->SetOpacity(0.96f);
-            target_->FillRectangle(D2D1::RectF(0, 0, width, viewport_.height), status_shade_.Get());
-            status_shade_->SetStartPoint(D2D1::Point2F(0, viewport_.height * 0.45f));
-            status_shade_->SetEndPoint(D2D1::Point2F(0, viewport_.height));
-            status_shade_->SetOpacity(0.7f);
-            target_->FillRectangle(D2D1::RectF(0, 0, width, viewport_.height), status_shade_.Get());
-        } else if (status_shade_) {
-            status_shade_->SetStartPoint(D2D1::Point2F(0, 120));
-            status_shade_->SetEndPoint(D2D1::Point2F(0, cinematic_layout::list_top + 220));
-            status_shade_->SetOpacity(1);
-            target_->FillRectangle(D2D1::RectF(0, 0, width, viewport_.height), status_shade_.Get());
+            column_shade_->SetStartPoint(D2D1::Point2F(width * 0.78f, 0));
+            column_shade_->SetEndPoint(D2D1::Point2F(width * 0.12f, 0));
+            column_shade_->SetOpacity(0.96f);
+            target_->FillRectangle(D2D1::RectF(0, 0, width, viewport_.height), column_shade_.Get());
+            column_shade_->SetStartPoint(D2D1::Point2F(0, viewport_.height * 0.45f));
+            column_shade_->SetEndPoint(D2D1::Point2F(0, viewport_.height));
+            column_shade_->SetOpacity(0.7f);
+            target_->FillRectangle(D2D1::RectF(0, 0, width, viewport_.height), column_shade_.Get());
+        } else if (column_shade_) {
+            column_shade_->SetStartPoint(D2D1::Point2F(0, 120));
+            column_shade_->SetEndPoint(D2D1::Point2F(0, cinematic_layout::list_top + 220));
+            column_shade_->SetOpacity(1);
+            target_->FillRectangle(D2D1::RectF(0, 0, width, viewport_.height), column_shade_.Get());
         }
     }
     // List view: the focused game's background, faint, behind the header, rows and panel. Półka:
@@ -52,7 +52,7 @@ void Renderer::drawGrid() {
         drawWallpaperBackdrop(context_->library_mode == library_view::View::stage ? 1.0f : 0.48f);
     } else if (library_view::preview(context_->library_mode) && context_->library_mode != library_view::View::cinematic)
         drawLibraryAmbient(context_->library_mode == library_view::View::stage ? 0.96f : context_->library_mode == library_view::View::detailed ? 0.12f :
-            context_->library_mode == library_view::View::list ? 0.18f : context_->library_mode == library_view::View::list_plus ? 0.08f :
+            context_->library_mode == library_view::View::big_box ? 0.20f : context_->library_mode == library_view::View::list ? 0.18f : context_->library_mode == library_view::View::list_plus ? 0.08f :
             bookshelf ? 0.14f : 0.32f);
     if (context_->library_mode == library_view::View::stage) drawLibraryStageShade();
     // Siatka (the library, global search, and Store): the focused game's background, faint, under the covers.
@@ -99,7 +99,7 @@ void Renderer::drawGrid() {
     const float lift = pinned ? 0.0f : context_->grid_scroll * 0.24f;
     // The title, unless the category tabs take its place in the top bar.
     if (header_alpha > 0.004f && context_->library_tabs.empty() && !store)
-        text(store ? std::wstring(tr(L"SKLEP")) : searching ? std::wstring(tr(L"SZUKAJ GIER")) : context_->library_title, 68,
+        text(store ? std::wstring(tr(L"Sklep")) : searching ? std::wstring(tr(L"Szukaj gier")) : context_->library_title, 68,
              37 - lift, context_->library_controls ? library_ui::Layout{width}.filters().left - 92 : width - 136, 45,
              category_font_.Get(), color(0.78f, 0.78f, 0.78f, header_alpha));
     if (store) {
@@ -230,11 +230,11 @@ void Renderer::drawGrid() {
         }
         if (pinned) target_->PopAxisAlignedClip();
         // The rows fade out before the screen's foot, so the button hints never sit on a cover.
-        if (status_shade_ && context_->screen == ScreenMode::library) {
-            status_shade_->SetStartPoint(D2D1::Point2F(0, viewport_.height - 150));
-            status_shade_->SetEndPoint(D2D1::Point2F(0, viewport_.height - 40));
-            status_shade_->SetOpacity(1);
-            target_->FillRectangle(D2D1::RectF(0, viewport_.height - 150, width, viewport_.height), status_shade_.Get());
+        if (column_shade_ && context_->screen == ScreenMode::library) {
+            column_shade_->SetStartPoint(D2D1::Point2F(0, viewport_.height - 150));
+            column_shade_->SetEndPoint(D2D1::Point2F(0, viewport_.height - 40));
+            column_shade_->SetOpacity(1);
+            target_->FillRectangle(D2D1::RectF(0, viewport_.height - 150, width, viewport_.height), column_shade_.Get());
         }
     }
     target_->SetTransform(frame);
@@ -250,7 +250,7 @@ void Renderer::drawScrollLetter() {
     const float cx = viewport_.width * 0.5f, cy = viewport_.height * 0.5f;
     const float half = 96.0f;
     const auto box = D2D1::RectF(cx - half, cy - half, cx + half, cy + half);
-    const auto shape = D2D1::RoundedRect(box, 28.0f, 28.0f);
+    const auto shape = corners::rect(box, 28.0f, 28.0f);
     D2D1_MATRIX_3X2_F base{}; target_->GetTransform(&base);
     if (alpha < 0.999f) {
         const float sc = 0.90f + 0.10f * alpha;

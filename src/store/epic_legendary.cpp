@@ -1,4 +1,5 @@
 #include "epic_legendary.hpp"
+#include "../platform/unix_descriptors.hpp"
 #include "../platform/file_io.hpp"
 #include "../platform/hashing.hpp"
 #include "../platform/unicode_text.hpp"
@@ -84,7 +85,7 @@ ProcessResult run(const std::filesystem::path& exe, const std::filesystem::path&
     if (cancel()) return {};
     int out[2]{-1, -1}, err[2]{-1, -1};
     struct Pipes { int* fds[2]; ~Pipes() { for (auto* pair : fds) for (int i = 0; i < 2; ++i) if (pair[i] >= 0) ::close(pair[i]); } } pipes{{out, err}};
-    if (::pipe2(out, O_CLOEXEC) != 0 || ::pipe2(err, O_CLOEXEC) != 0) return {};
+    if (!unix_descriptors::pipe(out) || !unix_descriptors::pipe(err)) return {};
     std::vector<std::string> environment;
     for (char** entry = environ; *entry; ++entry) {
         const std::string_view text(*entry);
@@ -267,7 +268,7 @@ public:
         const auto installed = json::parse(readText(profile_ / L"installed.json"));
         const bool repair = installed && installed->get(game.source_id);
         std::vector<std::wstring> args{L"-y", repair ? L"repair" : L"install", app, L"--base-path", request.install_directory.parent_path().wstring(),
-            L"--game-folder", request.install_directory.filename().wstring(), L"--platform", L"Windows", L"--skip-dlcs", L"--disable-sdl"};
+            L"--game-folder", request.install_directory.filename().wstring(), L"--platform", request.system == GameSystem::mac ? L"Mac" : L"Windows", L"--skip-dlcs", L"--disable-sdl"};
         if (repair) args.push_back(L"--repair-and-update");
         progress(gog::InstallState::downloading, 0, 0);
         auto proc = operations_.invoke(exe, profile_, args, cancel, [&](auto line) { if (const auto p = downloadPercent(line)) progress(gog::InstallState::downloading, *p, 10000); });
@@ -311,7 +312,11 @@ public:
         Credentials credentials(profile_); if (!credentials.write(t)) return {Failure::storage};
         const auto installed = json::parse(readText(profile_ / L"installed.json")); const auto item = installed ? installed->get(game.source_id) : nullptr;
         if (!item || (offline && !flag(*item, "can_run_offline"))) return {Failure::offline};
-        std::vector<std::wstring> args{L"launch", wide(game.source_id), L"--json", L"--skip-version-check"}; if (offline) args.push_back(L"--offline");
+        std::vector<std::wstring> args{L"launch", wide(game.source_id), L"--json", L"--skip-version-check"};
+#ifndef _WIN32
+        args.push_back(L"--no-wine"); // Launchme starts a Windows game in Wine or Proton itself, with the game's own options.
+#endif
+        if (offline) args.push_back(L"--offline");
         auto proc = operations_.invoke(exe, profile_, args, cancel, {});
         const auto parsed = proc.ok ? json::parse(proc.output) : std::nullopt;
         const auto next = parsed ? launchAction(*parsed, game.install_directory) : std::nullopt;
@@ -358,6 +363,16 @@ std::filesystem::path prepareLegendary(const std::filesystem::path& root, const 
     const auto bin = root / L"tools" / L"legendary-0.21.1.exe";
     constexpr auto url = L"https://github.com/legendary-gl/legendary/releases/download/0.21.1/legendary_windows_x64.exe";
     constexpr uint64_t bytes = 17654404;
+#elif defined(__APPLE__) && defined(__aarch64__)
+    constexpr auto digest = "d87978321dba9cb731fab40c72f0a30bed55baca8b5341ab21024c5733cd837e";
+    const auto bin = root / L"tools" / L"legendary-0.21.1";
+    constexpr auto url = L"https://github.com/legendary-gl/legendary/releases/download/0.21.1/legendary_macOS_arm64";
+    constexpr uint64_t bytes = 15275984;
+#elif defined(__APPLE__)
+    constexpr auto digest = "3dfab50277284b5bb0104f8710e4ff1d9ff00c992e44f5843fd0c977c5cc99c4";
+    const auto bin = root / L"tools" / L"legendary-0.21.1";
+    constexpr auto url = L"https://github.com/legendary-gl/legendary/releases/download/0.21.1/legendary_macOS_x64";
+    constexpr uint64_t bytes = 15566864;
 #elif defined(__aarch64__)
     constexpr auto digest = "e901cb52ada10d5cef6ffb2a0985099958124457bfb455a571023d1e042143d9";
     const auto bin = root / L"tools" / L"legendary-0.21.1";
@@ -391,12 +406,18 @@ std::filesystem::path prepareLegendary(const std::filesystem::path& root, const 
 #endif
     return bin;
 }
+namespace {
+// Legendary's platforms this system can start: Windows' everywhere (Wine, Proton), macOS' own on a Mac.
+bool hostBuild(std::string_view platform) {
+    return platform == "Windows" || (hostGameSystem() == GameSystem::mac && platform == "Mac");
+}
+}
 std::vector<Game> installedGames(const std::filesystem::path& root) {
     const auto profile = root / L"epic" / L"legendary";
     std::vector<Game> games;
     const auto json = json::parse(readText(profile / L"installed.json")); if (!json || json->type != json::Value::Type::object) return games;
     for (const auto& [id, item] : json->properties) {
-        if (!identifier(id) || field(item, "app_name") != id || flag(item, "is_dlc") || flag(item, "needs_verification") || flag(item, "is_preloaded") || field(item, "platform") != "Windows") continue;
+        if (!identifier(id) || field(item, "app_name") != id || flag(item, "is_dlc") || flag(item, "needs_verification") || flag(item, "is_preloaded") || !hostBuild(field(item, "platform"))) continue;
         const auto marker = root / L"installed" / L"epic" / (key_codec::encode(id) + ".path");
         const std::filesystem::path dir(wide(field(item, "install_path")));
         if (readText(marker, 32768) != utf8(dir.wstring())) continue;
@@ -411,14 +432,15 @@ std::vector<Game> installedGames(const std::filesystem::path& root) {
     }
     return games;
 }
-std::map<std::string, std::string> installedVersions(const std::filesystem::path& root) {
+std::map<std::string, std::string> installedVersions(const std::filesystem::path& root, GameSystem system) {
     std::map<std::string, std::string> versions;
     const auto json = json::parse(readText(root / L"epic" / L"legendary" / L"installed.json")); if (!json || json->type != json::Value::Type::object) return versions;
     for (const auto& [id, item] : json->properties) {
-        // The games installedGames() lists: Launchme's own Windows installations, not a DLC or a preload.
-        if (!identifier(id) || field(item, "app_name") != id || flag(item, "is_dlc") || flag(item, "needs_verification") || flag(item, "is_preloaded") || field(item, "platform") != "Windows") continue;
+        // The games installedGames() lists: Launchme's own installations, not a DLC or a preload.
+        if (!identifier(id) || field(item, "app_name") != id || flag(item, "is_dlc") || flag(item, "needs_verification") || flag(item, "is_preloaded") || !hostBuild(field(item, "platform"))) continue;
         const auto marker = root / L"installed" / L"epic" / (key_codec::encode(id) + ".path");
         if (readText(marker, 32768) != utf8(std::filesystem::path(wide(field(item, "install_path"))).wstring())) continue;
+        if ((field(item, "platform") == "Mac") != (system == GameSystem::mac)) continue;
         if (auto version = field(item, "version"); !version.empty() && version.size() <= 256) versions.emplace(id, std::move(version));
     }
     return versions;

@@ -3,6 +3,7 @@
 // Win32 helpers the tests use for temp folder names and environment variables (Sleep and
 // GetTickCount64 come from src/platform/crt_compat.hpp, force-included everywhere).
 // Production code never includes this; it uses #ifdef _WIN32 ports instead.
+#include "../../src/platform/system.hpp"
 #include "../../src/platform/text_encoding.hpp"
 
 #include <cstdint>
@@ -40,10 +41,8 @@ inline BOOL SetEnvironmentVariableW(const wchar_t* name, const wchar_t* value) {
 }
 // The running executable (nullptr module only).
 inline DWORD GetModuleFileNameW(void*, wchar_t* buffer, DWORD size) {
-    char path[4096];
-    const ssize_t length = readlink("/proc/self/exe", path, sizeof(path) - 1);
-    if (length <= 0) return 0;
-    const auto wide = text_encoding::wideLenient(std::string_view(path, static_cast<size_t>(length)));
+    const auto wide = system_info::executablePath().wstring();
+    if (wide.empty()) return 0;
     if (wide.size() + 1 > size) return 0;
     std::wmemcpy(buffer, wide.c_str(), wide.size() + 1);
     return static_cast<DWORD>(wide.size());

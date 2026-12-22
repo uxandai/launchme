@@ -43,5 +43,8 @@ struct GameModsState {
     bool busy = false;
     uint64_t job_generation = 0;
     std::string job_key;    // The game the running job is for (its panel may have closed).
+    Game job_game;
+    std::filesystem::path job_root; // Its installation.
+    std::string job_overrides;      // The WINEDLLOVERRIDES its mods needed before the job (Steam on Linux).
     std::shared_ptr<std::atomic_bool> cancel;
 };

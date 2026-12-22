@@ -175,7 +175,7 @@ void Renderer::showVideoTexture(VideoSlot slot) {
 #ifdef _WIN32
     const auto& surface = videoSurface(slot);
     if (!surface.bitmap) return;
-    if (slot == VideoSlot::wallpaper) { wallpaper_video_ = surface.bitmap; return; }
+    if (slot == VideoSlot::wallpaper) { wallpaper_video_ = surface.bitmap; wallpaper_video_brightness_ = 0.35f; return; }
     if (slot == VideoSlot::preview) { wallpaper_preview_video_ = surface.bitmap; return; }
     if (slot == VideoSlot::boot) { boot_video_ = surface.bitmap; return; }
     if (video_bitmap_ == surface.bitmap) return;
@@ -188,50 +188,17 @@ void Renderer::showVideoTexture(VideoSlot slot) {
 #endif
 }
 
-bool Renderer::createTargetResources() {
-    if (FAILED(target_->CreateSolidColorBrush(color(1, 1, 1), solid_.GetAddressOf()))) return false;
-    {
-        ComPtr<ID2D1DeviceContext> context;
-        bc1_supported_ = SUCCEEDED(target_.As(&context)) && context->IsDxgiFormatSupported(DXGI_FORMAT_BC1_UNORM);
-        bc3_supported_ = bc1_supported_ && context->IsDxgiFormatSupported(DXGI_FORMAT_BC3_UNORM);
-    }
-    if (SUCCEEDED(target_.As(&realizer_)) &&
-        FAILED(realizer_->CreateFilledGeometryRealization(squircle_.Get(), squircle_tolerance, squircle_fill_.GetAddressOf())))
-        realizer_.Reset();
-    if (realizer_ && squircle_compact_)
-        realizer_->CreateFilledGeometryRealization(squircle_compact_.Get(), squircle_tolerance, squircle_compact_fill_.GetAddressOf());
-    const D2D1_GRADIENT_STOP shade_stops[] = {
-        {0.0f, color(0, 0, 0, 0)}, {0.57f, color(0, 0, 0, 0)}, {1.0f, color(0, 0, 0, 0.54f)}
-    };
-    ComPtr<ID2D1GradientStopCollection> stops;
-    if (SUCCEEDED(target_->CreateGradientStopCollection(shade_stops, 3, stops.GetAddressOf())))
-        target_->CreateLinearGradientBrush(D2D1::LinearGradientBrushProperties(
-            D2D1::Point2F(0, 0), D2D1::Point2F(0, 1)), stops.Get(), shade_.GetAddressOf());
-    const D2D1_GRADIENT_STOP install_stops[] = {
-        {0.0f, color(0, 0, 0, 0)}, {0.56f, color(0, 0, 0, 0)},
-        {0.80f, color(0, 0, 0, 0.26f)}, {1.0f, color(0, 0, 0, 0.78f)}
-    };
-    stops.Reset();
-    if (SUCCEEDED(target_->CreateGradientStopCollection(install_stops, 4, stops.GetAddressOf())))
-        target_->CreateLinearGradientBrush(D2D1::LinearGradientBrushProperties(
-            D2D1::Point2F(0, 0), D2D1::Point2F(0, 1)), stops.Get(), install_vignette_.GetAddressOf());
-    // Readable status text on bright art, fading smoothly into the image instead
-    // of sitting in a separate panel. Reused by squares, posters and capsules.
-    const D2D1_GRADIENT_STOP status_stops[] = {
-        {0.0f, color(0, 0, 0, 0)}, {0.35f, color(0, 0, 0, 0.20f)},
-        {0.62f, color(0, 0, 0, 0.72f)}, {1.0f, color(0, 0, 0, 0.96f)}
-    };
-    stops.Reset();
-    if (SUCCEEDED(target_->CreateGradientStopCollection(status_stops, 4, stops.GetAddressOf())))
-        target_->CreateLinearGradientBrush(D2D1::LinearGradientBrushProperties(
-            D2D1::Point2F(0, 0), D2D1::Point2F(0, 1)), stops.Get(), status_shade_.GetAddressOf());
+// The gradients kept from frame to frame: first those on pictures and shortcut tiles, which keep their own
+// colours in the light interface, then the page's.
+void Renderer::createGradients() {
+    createPictureGradients();
     const D2D1_GRADIENT_STOP aura_stops[] = {
         {0.0f, color(0.27f, 0.56f, 0.56f, 0.17f)},
         {0.4f, color(0.16f, 0.31f, 0.34f, 0.055f)},
         {1.0f, color(0, 0, 0, 0)}
     };
-    stops.Reset();
-    if (SUCCEEDED(target_->CreateGradientStopCollection(aura_stops, 3, stops.GetAddressOf())))
+    ComPtr<ID2D1GradientStopCollection> stops;
+    if (SUCCEEDED(createStops(aura_stops, 3, stops.GetAddressOf())))
         target_->CreateRadialGradientBrush(D2D1::RadialGradientBrushProperties(
             D2D1::Point2F(0, 0), D2D1::Point2F(0, 0), 510, 380), stops.Get(), aura_.GetAddressOf());
     const D2D1_GRADIENT_STOP backdrop_stops[] = {
@@ -241,7 +208,7 @@ bool Renderer::createTargetResources() {
         {1.0f, color(0.016f, 0.019f, 0.025f, 0.91f)}
     };
     stops.Reset();
-    if (SUCCEEDED(target_->CreateGradientStopCollection(backdrop_stops, 4, stops.GetAddressOf())))
+    if (SUCCEEDED(createStops(backdrop_stops, 4, stops.GetAddressOf())))
         target_->CreateLinearGradientBrush(D2D1::LinearGradientBrushProperties(
             D2D1::Point2F(0, 0), D2D1::Point2F(0, 900)), stops.Get(), backdrop_fade_.GetAddressOf());
     const D2D1_GRADIENT_STOP friends_stops[] = {
@@ -250,7 +217,7 @@ bool Renderer::createTargetResources() {
         {1.0f, color(0, 0, 0, 1)}
     };
     stops.Reset();
-    if (SUCCEEDED(target_->CreateGradientStopCollection(friends_stops, 5, stops.GetAddressOf()))) {
+    if (SUCCEEDED(createStops(friends_stops, 5, stops.GetAddressOf()))) {
         target_->CreateLinearGradientBrush(D2D1::LinearGradientBrushProperties(
             D2D1::Point2F(0, 0), D2D1::Point2F(1600, 0)), stops.Get(), friends_backdrop_.GetAddressOf());
         target_->CreateLinearGradientBrush(D2D1::LinearGradientBrushProperties(
@@ -262,7 +229,7 @@ bool Renderer::createTargetResources() {
         {1.0f, color(0, 0, 0, 0)}
     };
     stops.Reset();
-    if (SUCCEEDED(target_->CreateGradientStopCollection(categories_stops, 5, stops.GetAddressOf())))
+    if (SUCCEEDED(createStops(categories_stops, 5, stops.GetAddressOf())))
         target_->CreateLinearGradientBrush(D2D1::LinearGradientBrushProperties(
             D2D1::Point2F(0, 0), D2D1::Point2F(1600, 0)), stops.Get(), category_backdrop_.GetAddressOf());
     // Quick bar: 0 at the bottom edge, 1 where the fade ends (drawQuickPanel sets the points).
@@ -272,7 +239,7 @@ bool Renderer::createTargetResources() {
         {1.0f, color(0, 0, 0, 0)}
     };
     stops.Reset();
-    if (SUCCEEDED(target_->CreateGradientStopCollection(quick_stops, 5, stops.GetAddressOf())))
+    if (SUCCEEDED(createStops(quick_stops, 5, stops.GetAddressOf())))
         target_->CreateLinearGradientBrush(D2D1::LinearGradientBrushProperties(
             D2D1::Point2F(0, 900), D2D1::Point2F(0, 0)), stops.Get(), quick_fade_.GetAddressOf());
     // Quick bar focus ring (PS5): drawn across the ring from its brightest point (0) to the
@@ -282,7 +249,7 @@ bool Renderer::createTargetResources() {
         {0.42f, color(0.97f, 0.97f, 0.97f, 0.36f)}, {1.0f, color(0.97f, 0.97f, 0.97f, 0.2f)}
     };
     stops.Reset();
-    if (SUCCEEDED(target_->CreateGradientStopCollection(ring_stops, 4, stops.GetAddressOf())))
+    if (SUCCEEDED(createStops(ring_stops, 4, stops.GetAddressOf())))
         target_->CreateLinearGradientBrush(D2D1::LinearGradientBrushProperties(
             D2D1::Point2F(0, 0), D2D1::Point2F(0, 1)), stops.Get(), quick_ring_.GetAddressOf());
     // PSfive: the picture stays bright in the middle, darker under the row of tiles at the top
@@ -292,9 +259,47 @@ bool Renderer::createTargetResources() {
         {0.6f, color(0, 0, 0, 0.04f)}, {0.82f, color(0, 0, 0, 0.30f)}, {1.0f, color(0, 0, 0, 0.62f)}
     };
     stops.Reset();
-    if (SUCCEEDED(target_->CreateGradientStopCollection(psfive_stops, 6, stops.GetAddressOf())))
+    if (SUCCEEDED(createStops(psfive_stops, 6, stops.GetAddressOf())))
         target_->CreateLinearGradientBrush(D2D1::LinearGradientBrushProperties(
             D2D1::Point2F(0, 0), D2D1::Point2F(0, 900)), stops.Get(), psfive_shade_.GetAddressOf());
+    // Cinematic's darkening under its words (the stops of a tile's status shade, but the page's colours).
+    const D2D1_GRADIENT_STOP column_stops[] = {
+        {0.0f, color(0, 0, 0, 0)}, {0.35f, color(0, 0, 0, 0.20f)},
+        {0.62f, color(0, 0, 0, 0.72f)}, {1.0f, color(0, 0, 0, 0.96f)}
+    };
+    stops.Reset();
+    if (SUCCEEDED(createStops(column_stops, 4, stops.GetAddressOf())))
+        target_->CreateLinearGradientBrush(D2D1::LinearGradientBrushProperties(
+            D2D1::Point2F(0, 0), D2D1::Point2F(0, 1)), stops.Get(), column_shade_.GetAddressOf());
+}
+
+void Renderer::createPictureGradients() {
+    const OwnColours own(*this);
+    const D2D1_GRADIENT_STOP shade_stops[] = {
+        {0.0f, color(0, 0, 0, 0)}, {0.57f, color(0, 0, 0, 0)}, {1.0f, color(0, 0, 0, 0.54f)}
+    };
+    ComPtr<ID2D1GradientStopCollection> stops;
+    if (SUCCEEDED(createStops(shade_stops, 3, stops.GetAddressOf())))
+        target_->CreateLinearGradientBrush(D2D1::LinearGradientBrushProperties(
+            D2D1::Point2F(0, 0), D2D1::Point2F(0, 1)), stops.Get(), shade_.GetAddressOf());
+    const D2D1_GRADIENT_STOP install_stops[] = {
+        {0.0f, color(0, 0, 0, 0)}, {0.56f, color(0, 0, 0, 0)},
+        {0.80f, color(0, 0, 0, 0.26f)}, {1.0f, color(0, 0, 0, 0.78f)}
+    };
+    stops.Reset();
+    if (SUCCEEDED(createStops(install_stops, 4, stops.GetAddressOf())))
+        target_->CreateLinearGradientBrush(D2D1::LinearGradientBrushProperties(
+            D2D1::Point2F(0, 0), D2D1::Point2F(0, 1)), stops.Get(), install_vignette_.GetAddressOf());
+    // Readable status text on bright art, fading smoothly into the image instead
+    // of sitting in a separate panel. Reused by squares, posters and capsules.
+    const D2D1_GRADIENT_STOP status_stops[] = {
+        {0.0f, color(0, 0, 0, 0)}, {0.35f, color(0, 0, 0, 0.20f)},
+        {0.62f, color(0, 0, 0, 0.72f)}, {1.0f, color(0, 0, 0, 0.96f)}
+    };
+    stops.Reset();
+    if (SUCCEEDED(createStops(status_stops, 4, stops.GetAddressOf())))
+        target_->CreateLinearGradientBrush(D2D1::LinearGradientBrushProperties(
+            D2D1::Point2F(0, 0), D2D1::Point2F(0, 1)), stops.Get(), status_shade_.GetAddressOf());
     // Metro shortcut tiles, lighter at the top-left corner (drawMetroTile sets the points):
     // Biblioteka green, Platformy PC blue, Emulacja violet, Ustawienia slate, Glance amber,
     // Towarzyszka a dark graphite (her picture is the colour).
@@ -307,10 +312,36 @@ bool Renderer::createTargetResources() {
         const D2D1_GRADIENT_STOP metro_stops[] = {{0.0f, color(light[0], light[1], light[2])},
                                                   {1.0f, color(dark[0], dark[1], dark[2])}};
         stops.Reset();
-        if (SUCCEEDED(target_->CreateGradientStopCollection(metro_stops, 2, stops.GetAddressOf())))
+        if (SUCCEEDED(createStops(metro_stops, 2, stops.GetAddressOf())))
             target_->CreateLinearGradientBrush(D2D1::LinearGradientBrushProperties(D2D1::Point2F(0, 0), D2D1::Point2F(1, 1)),
                                                stops.Get(), metro_gradients_[i].GetAddressOf());
     }
+}
+
+void Renderer::resetGradients() {
+    shade_.Reset(); install_vignette_.Reset(); status_shade_.Reset(); column_shade_.Reset(); backdrop_fade_.Reset();
+    friends_backdrop_.Reset(); category_backdrop_.Reset(); category_rail_mask_.Reset(); quick_fade_.Reset(); quick_ring_.Reset(); psfive_shade_.Reset();
+    desktop_shade_.Reset(); desktop_fade_top_.Reset(); desktop_fade_bottom_.Reset(); desktop_hero_fade_.Reset(); desktop_continue_fade_.Reset();
+    aura_.Reset();
+    for (auto& gradient : metro_gradients_) gradient.Reset();
+}
+
+bool Renderer::createTargetResources() {
+#ifdef LAUNCHME_UI_TEST
+    if (std::getenv("LAUNCHME_UI_LIGHT")) light_ = true; // Cases which never apply the settings.
+#endif
+    if (FAILED(target_->CreateSolidColorBrush(color(1, 1, 1), solid_.GetAddressOf()))) return false;
+    {
+        ComPtr<ID2D1DeviceContext> context;
+        bc1_supported_ = SUCCEEDED(target_.As(&context)) && context->IsDxgiFormatSupported(DXGI_FORMAT_BC1_UNORM);
+        bc3_supported_ = bc1_supported_ && context->IsDxgiFormatSupported(DXGI_FORMAT_BC3_UNORM);
+    }
+    if (SUCCEEDED(target_.As(&realizer_)) &&
+        FAILED(realizer_->CreateFilledGeometryRealization(squircle_.Get(), squircle_tolerance, squircle_fill_.GetAddressOf())))
+        realizer_.Reset();
+    if (realizer_ && squircle_compact_)
+        realizer_->CreateFilledGeometryRealization(squircle_compact_.Get(), squircle_tolerance, squircle_compact_fill_.GetAddressOf());
+    createGradients();
     for (auto& cover : covers_) createBitmap(cover);
     for (auto& logo : logos_) createBitmap(logo);
     createBitmap(tile_backdrop_);
@@ -325,6 +356,8 @@ bool Renderer::createTargetResources() {
     createBitmap(screenshot_full_);
     for (auto& image : tarot_images_) createBitmap(image);
     for (auto& image : profile_images_) createBitmap(image);
+    for (auto& image : recomp_images_) createBitmap(image);
+    createBitmap(install_art_);
     for (auto& image : storage_covers_) createBitmap(image);
     for (auto& image : music_covers_) createBitmap(image);
     for (auto& image : desktop_recent_) createBitmap(image);
@@ -412,6 +445,8 @@ void Renderer::discardTarget() {
     screenshot_full_.bitmap.Reset(); screenshot_full_.brush.Reset();
     for (auto& image : tarot_images_) { image.bitmap.Reset(); image.brush.Reset(); }
     for (auto& image : profile_images_) { image.bitmap.Reset(); image.brush.Reset(); }
+    for (auto& image : recomp_images_) { image.bitmap.Reset(); image.brush.Reset(); }
+    install_art_.bitmap.Reset(); install_art_.brush.Reset();
     for (auto& image : storage_covers_) { image.bitmap.Reset(); image.brush.Reset(); }
     for (auto& image : music_covers_) { image.bitmap.Reset(); image.brush.Reset(); }
     for (auto& image : desktop_recent_) { image.bitmap.Reset(); image.brush.Reset(); }
@@ -431,25 +466,22 @@ void Renderer::discardTarget() {
     steelbook_edge_.Reset(); steelbook_light_.Reset(); steelbook_sheen_.Reset(); steelbook_haze_.Reset();
     shelf_floor_.Reset(); shelf_fade_.Reset(); shelf_shade_.Reset(); shelf_gloss_.Reset(); shelf_glow_.Reset(); shelf_spines_.clear(); package_bands_.clear(); package_light_.Reset();
     steelbook_streak_.Reset(); steelbook_surface_.Reset();
-    media_plastic_.Reset(); media_edge_.Reset(); media_grain_.Reset(); media_gloss_.Reset(); disc_metal_.Reset(); disc_wedge_.Reset();
-    floppy_plastic_.Reset(); floppy_metal_.Reset(); floppy_paper_.Reset();
-    floppy_sheen_.Reset(); floppy_bevel_.Reset(); floppy_media_.Reset(); floppy_glint_.Reset();
+    media_edge_.Reset(); medium_images_.clear(); disc_metal_.Reset(); disc_wedge_.Reset();
+    disc_bare_.Reset(); disc_gloss_.Reset(); disc_bare_brush_.Reset(); disc_gloss_brush_.Reset(); disc_light_x_ = 1000;
     saver_context_.Reset(); saver_context_checked_ = false; saver_layer_.Reset();
     saver_mask_.Reset(); saver_sheen_.Reset(); saver_shade_.Reset(); saver_shadow_.Reset(); saver_glows_.clear();
-    category_backdrop_.Reset(); friends_backdrop_.Reset(); backdrop_fade_.Reset(); grid_mask_.Reset();
-    category_rail_mask_.Reset(); category_rail_layer_.Reset(); quick_fade_.Reset(); quick_ring_.Reset(); quick_layer_.Reset(); psfive_shade_.Reset();
+    resetGradients(); grid_mask_.Reset();
+    category_rail_layer_.Reset(); quick_layer_.Reset();
     for (auto& bitmap : frost_bitmaps_) bitmap.Reset();
     gradient_cache_.clear();
     frost_blur_.Reset(); frost_ready_ = false;
     frost_foreground_.Reset(); frost_composite_.Reset(); frost_saturation_.Reset();
     soft_shadows_.clear(); glow_target_.Reset(); glow_ink_.Reset(); glow_blur_.Reset();
     orbit_blur_.Reset(); orbit_ink_.Reset(); orbit_target_.Reset();
-    for (auto& gradient : metro_gradients_) gradient.Reset();
     squircle_strokes_.clear(); squircle_fill_.Reset(); realizer_.Reset();
     brand_realizations_.clear(); poster_shapes_.clear();
-    desktop_shade_.Reset(); desktop_fade_top_.Reset(); desktop_fade_bottom_.Reset(); desktop_hero_fade_.Reset(); desktop_continue_fade_.Reset();
     squircle_compact_strokes_.clear(); squircle_compact_fill_.Reset();
-    aura_.Reset(); status_shade_.Reset(); install_vignette_.Reset(); shade_.Reset(); solid_.Reset(); target_.Reset(); window_target_.Reset();
+    solid_.Reset(); target_.Reset(); window_target_.Reset();
 #ifdef _WIN32
     // Last: everything made on the device went above; a new one comes with the next target.
     for (auto& surface : video_surfaces_) surface.reset();
@@ -542,6 +574,7 @@ void Renderer::upload(Cover& cover, bool reveal) {
     } else if (FAILED(target_->CreateBitmap(D2D1::SizeU(image.width, image.height), image.pixels.data(), image.width * 4,
                                             properties, bitmap.GetAddressOf()))) return;
     cover.bitmap = std::move(bitmap);
+    cover.brightness = image.brightness;
     if (replacing) {
         cover.brush.Reset(); cover.gray_bitmap.Reset(); cover.gray_brush.Reset(); cover.gray_failed = false;
         cover.blurred.Reset(); cover.blurred_source.Reset(); cover.desaturated.Reset(); cover.desaturated_source.Reset(); cover.glow.Reset(); cover.glow_source.Reset();
@@ -552,6 +585,7 @@ void Renderer::upload(Cover& cover, bool reveal) {
         cover.ink_bounds = D2D1::RectF(static_cast<float>(image.ink.left), static_cast<float>(image.ink.top),
                                        static_cast<float>(image.ink.right), static_cast<float>(image.ink.bottom));
         cover.has_ink_bounds = true;
+        cover.ink_tone = image.ink_tone;
     }
     cover.brush.Reset();
     if (brush) cover.brush = std::move(brush);
@@ -582,7 +616,7 @@ void Renderer::uploadDecoded() {
             ready.emplace_back(cover.decoding->priority.load(std::memory_order_relaxed), &cover);
         uploadSteelbook(cover);
     };
-    for (auto* list : {&covers_, &logos_, &heroes_, &posters_, &discs_, &artwork_thumbnails_, &plugin_thumbnails_, &glance_thumbnails_, &screenshot_thumbs_, &screenshot_group_covers_, &tarot_images_, &profile_images_, &storage_covers_, &music_covers_,
+    for (auto* list : {&covers_, &logos_, &heroes_, &posters_, &discs_, &artwork_thumbnails_, &plugin_thumbnails_, &glance_thumbnails_, &screenshot_thumbs_, &screenshot_group_covers_, &tarot_images_, &profile_images_, &recomp_images_, &storage_covers_, &music_covers_,
                        &desktop_recent_})
         for (auto& cover : *list) collect(cover);
     collect(screenshot_full_);

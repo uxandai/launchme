@@ -6,12 +6,6 @@
 namespace plugins {
 using namespace wire;
 namespace {
-// Packages carry one native library for one system; others are refused when installed.
-#ifdef _WIN32
-constexpr std::string_view host_architecture = "windows-x64", library_extension = ".dll";
-#else
-constexpr std::string_view host_architecture = "linux-x64", library_extension = ".so";
-#endif
 void require(bool condition, const char* message) { if (!condition) throw std::runtime_error(message); }
 Text label(const json::Value& value, bool optional = false) {
     Text out;
@@ -68,7 +62,7 @@ Manifest parseManifest(std::string_view bytes) {
 #ifdef _WIN32
     require(text(*root, "architecture") == host_architecture, "Plugin must target windows-x64");
 #else
-    require(text(*root, "architecture") == host_architecture, "Plugin must target linux-x64");
+    require(text(*root, "architecture") == host_architecture, "Plugin must target this system");
 #endif
     Manifest out;
     out.library = field(*root, "library").type == json::Value::Type::boolean && field(*root, "library").flag;

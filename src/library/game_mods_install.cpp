@@ -1,6 +1,7 @@
 #include "game_mods_install.hpp"
 #include "recommended_mods.hpp"
 #include "game_mods_sources.hpp"
+#include "unpack.hpp"
 #include "../i18n/i18n.hpp"
 #include "../platform/ascii_text.hpp"
 #include "../platform/atomic_file.hpp"
@@ -231,6 +232,17 @@ bool Job::reshade(std::string method) {
     std::optional<std::string> dll;
     if (zip.open(installer)) dll = zip.read(dll_name, 64 * 1024 * 1024);
     if (!dll) { std::error_code ec; fs::remove(installer, ec); return fail(tr(L"Instalator ReShade jest uszkodzony.")); }
+    fs::path compiler;
+    if (services.wine) { // Wine's own shader compiler cannot build ReShade's effects.
+        const auto& source = state.x86 ? sources::compiler32 : sources::compiler64;
+        compiler = cache(state.x86 ? "d3dcompiler/x86" : "d3dcompiler/x64") / L"d3dcompiler_47.dll";
+        const std::string wanted = services.compiler_sha256.empty() ? std::string(source.sha256) : services.compiler_sha256;
+        const auto sound = [&] { return hashing::fileHex(hashing::Algorithm::sha256, compiler) == wanted; };
+        std::error_code ec;
+        if (!sound()) fs::remove(compiler, ec);
+        if (!file(std::wstring(source.url), compiler, L"d3dcompiler_47")) return false;
+        if (!sound()) { fs::remove(compiler, ec); return fail(tr(L"Pobrany kompilator shaderów jest uszkodzony.")); }
+    }
     // Where it goes: beside OptiScaler as ReShade64.dll (OptiScaler loads it), over another tool's
     // ReShade in its place, else the chosen file.
     auto& own = entry(Mod::reshade);
@@ -249,6 +261,8 @@ bool Job::reshade(std::string method) {
     if (!placeBytes(*dll, folder() / slot, own)) return fail(tr(L"Nie udało się zapisać ReShade w folderze gry (czy gra działa?)."));
     // Launchme's file first in the entry: the method's slot.
     std::stable_partition(own.files.begin(), own.files.end(), [&](const PlacedFile& placed) { return placed.path == folder() / slot; });
+    if (services.wine && !placeFile(compiler, folder() / L"d3dcompiler_47.dll", own))
+        return fail(tr(L"Nie udało się zapisać ReShade w folderze gry (czy gra działa?)."));
     const auto key = reshadeKey(request.reshade_key);
     const auto ini_path = folder() / L"ReShade.ini";
     if (!file_io::isFile(ini_path)) {
@@ -750,7 +764,7 @@ std::wstring overlap(const Request& request, const State& state) {
     if (proxy || adds_reshade) {
         const auto slot = proxy ? methodOr(Mod::optiscaler, full ? request.optiscaler_method : request.method) :
             methodOr(Mod::reshade, mod == Mod::reshade ? request.method : request.reshade_method);
-        const auto target = request.target.folder / wide(slot);
+        const auto target = onDisk(request.target.folder / wide(slot));
         if (proxy && reshade.present && ascii_text::equalIgnoreCase(reshade.method, slot))
             return wide(slot) + tr(L" należy do ReShade. Przenieść ReShade i wczytywać go przez OptiScaler?");
         if (adds_reshade && opti.present && !reshade.present)
@@ -808,7 +822,11 @@ Outcome apply(const Request& request, const fs::path& data, const Services& serv
         const auto* entry = job.record.find(request.mod);
         outcome.message = std::wstring(name(request.mod)) + (entry && !entry->version.empty() && request.mod != Mod::renodx ? L" " + wide(entry->version) : std::wstring{}) +
                           tr(L" zainstalowany.");
+#ifdef _WIN32
         if (request.mod == Mod::renodx || request.mod == Mod::dlss5) outcome.message += tr(L" Wyłącz Auto HDR i RTX HDR dla tej gry.");
+#else
+        if (request.mod == Mod::renodx) outcome.message += tr(L" Wymaga ekranu HDR i HDR włączonego w opcjach Protona.");
+#endif
         if (request.mod == Mod::optiscaler || (request.mod == Mod::anr && job.record.find(Mod::anr) && job.record.find(Mod::anr)->method == "full"))
             outcome.message += tr(L" Menu OptiScalera: klawisz Insert.");
         if (request.mod == Mod::unhobblex) outcome.message += tr(L" Włącz efekty PhysX w grze i wybierz CPU w panelu NVIDIA.");
@@ -847,15 +865,15 @@ Services defaultServices(std::function<bool()> cancelled, std::function<void(std
         launch_scripts::Context context{launch_scripts::Phase::before, L"Launchme", "mods"};
         return launch_scripts::run(command, context, std::chrono::minutes(10), cancelled);
     };
-    services.extract7z = [shell = services.shell](const fs::path& archive, const fs::path& folder) {
+    services.extract7z = [shell = services.shell, cancelled](const fs::path& archive, const fs::path& folder) {
 #ifdef _WIN32
         // Windows' own bsdtar (libarchive with LZMA) reads .7z.
         const auto result = shell(L"& \"$env:SystemRoot\\System32\\tar.exe\" -xf " + quotePowerShell(archive.wstring()) + L" -C " + quotePowerShell(folder.wstring()) +
                                   L"; exit $LASTEXITCODE");
         return result.ok();
 #else
-        (void)shell; (void)archive; (void)folder;
-        return false;
+        (void)shell;
+        return unpack::archive(archive, folder, cancelled);
 #endif
     };
     return services;

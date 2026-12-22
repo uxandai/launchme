@@ -50,6 +50,7 @@ void Launcher::rebuildCustomLibrary() {
             game.play_action = emulationAction(entry.platform, game.rom.empty() ? entry.path : game.rom, entry.arguments);
             if (entry.arguments.empty()) if (auto own = gameEmulatorAction(game); !own.target.empty()) game.play_action = std::move(own);
         }
+        recompEnvironment(entry.id, game.play_action); // Recompy: the variables its port asks for.
         custom_library_.push_back(std::move(game));
     }
 }
@@ -458,7 +459,8 @@ void Launcher::customEditorBrowse(bool folder) {
     request.title = folder ? tr(L"Wybierz folder roboczy") : tr(L"Wybierz plik gry");
     if (!folder) {
         // Programs and shortcuts (PC games), disc images and ROMs (emulated ones), or a game's folder.
-        request.extensions = {L".exe", L".lnk", L".bat", L".cmd", L".url"};
+        request.extensions = program_files::extensions();
+        request.programs = true;
         for (auto& extension : emulation_scan::romExtensions()) request.extensions.push_back(std::move(extension));
         request.folder_option = ui.editing() || ui.launchOptions(); // A new game has "Wskaż folder" / "Dodaj folder jako bibliotekę" of its own.
         request.filter_label = tr(L"Programy, skróty, obrazy płyt i ROM-y");
@@ -580,11 +582,11 @@ void Launcher::launchEditorSave() {
     // The fields are checked as a user-added game's are (one line of options, full paths).
     custom_games::Entry check;
     check.name = ui.title.empty() ? std::wstring(L"-") : ui.title.substr(0, custom_games::max_name);
-    check.path = ui.target == Target::drm_free ? custom_games::cleanPath(ui.fields[file_field]) : std::wstring(L"C:\\steam");
+    check.path = ui.target == Target::drm_free ? custom_games::cleanPath(ui.fields[file_field]) : std::wstring{}; // Steam starts its game: no file to check.
     check.arguments = custom_games::trim(ui.fields[arguments_field]);
     if (ui.target == Target::drm_free) check.directory = custom_games::cleanPath(ui.fields[directory_field]);
     // A DRM-free game is its folder's file: unlike a game added by hand, it always has one.
-    if (check.path.empty()) { fail(tr(L"Wybierz plik gry lub wpisz jego pełną ścieżkę."), Item::file); return; }
+    if (ui.target == Target::drm_free && check.path.empty()) { fail(tr(L"Wybierz plik gry lub wpisz jego pełną ścieżkę."), Item::file); return; }
     std::wstring compat_error;
     Item compat_field = Item::wine;
     if (!compatEditorApply(ui, false, compat_error, compat_field)) { fail(compat_error, compat_field); return; }

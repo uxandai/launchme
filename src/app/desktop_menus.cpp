@@ -137,16 +137,17 @@ std::vector<MenuItem> Launcher::desktopGroupItems(const Game& game, int group) {
         items.push_back({Action::retry_art, tr(L"Pobierz grafiki ponownie"), {}, glyph::refresh});
     } else if (group == 1) {
         // Właściwości gry… lives at the top level of the menu now; keep Proton / Wine… on Linux.
-        if (compatMenu(game)) items.push_back({Action::compat_options, L"Proton / Wine…", {}, glyph::settings});
+        if (compatMenu(game)) items.push_back({Action::compat_options, std::wstring(tr(L"Proton / Wine")) + L"…", {}, glyph::settings});
     } else {
         const auto line = [&] { if (!items.empty() && !items.back().separator) { MenuItem separator; separator.separator = true; items.push_back(separator); } };
         // Not for a Steam game: Steam knows what it is.
         if (!steamArtwork(game) && !gameKey(game).empty()) items.push_back({Action::identify, tr(L"Zidentyfikuj grę…"), {}, glyph::search});
         if (!gameFolder(game).empty()) items.push_back({Action::folder, tr(L"Otwórz folder gry"), {}, glyph::folder_open});
+        if (gameManualAvailable(game)) items.push_back({Action::manual, tr(L"Instrukcja"), {}, glyph::manual});
         // Skróty: the game started through Launchme from outside it (Pulpit, Menu Start, Steam), each a toggle.
         for (const auto place : {ShortcutPlace::desktop, ShortcutPlace::menu, ShortcutPlace::steam}) {
             if (!shortcutAvailable(game, place)) continue;
-            MenuItem item{Action::shortcut_toggle, std::wstring(tr(L"Skrót: ")) + shortcutPlaceName(place), {},
+            MenuItem item{Action::shortcut_toggle, shortcutLabel(place), {},
                           place == ShortcutPlace::desktop ? glyph::tv : place == ShortcutPlace::menu ? glyph::library : glyph::game};
             item.value = static_cast<int>(place);
             item.checked = hasShortcut(game, place);
@@ -421,7 +422,8 @@ void Launcher::desktopCloseMenu() {
     InvalidateRect(hwnd_, nullptr, FALSE);
 }
 
-void Launcher::desktopMenuPick(const desktop_ui::MenuItem& item, bool /*from_sub*/) {
+// By value: the menu it came from closes first.
+void Launcher::desktopMenuPick(desktop_ui::MenuItem item, bool /*from_sub*/) {
     if (!desktop_menu_) return;
     if (item.action == Action::tile_option) { auto pick = item; desktopCloseMenu(); tileAction(pick); return; }
     if (item.action == Action::filter) { // The list filtered beneath the menu, which stays open on the same row.
@@ -448,7 +450,7 @@ void Launcher::desktopMenuPick(const desktop_ui::MenuItem& item, bool /*from_sub
     const Game* game = games.empty() ? nullptr : &games.front();
     switch (item.action) {
     case Action::tool: desktopToolPick(static_cast<Tool>(item.value)); return;
-    case Action::start_step: desktopStartPick(item.value); return;
+    case Action::start_step: firstStepOpen(item.value); return;
     case Action::start_hide:
         settings_.start_hidden = true;
         settings_dirty_ = true; settings_edited_ = std::chrono::steady_clock::now();
@@ -503,6 +505,7 @@ void Launcher::desktopMenuPick(const desktop_ui::MenuItem& item, bool /*from_sub
     case Action::save_restore: if (game) askRestoreSaves(*game); return;
     case Action::save_ludusavi: openLudusavi(); return;
     case Action::save_center: if (game) openSaveCenter(game); return;
+    case Action::manual: if (game) openGameManual(*game); return;
     case Action::shortcut_toggle: if (game) setShortcut(*game, static_cast<ShortcutPlace>(item.value), !item.checked); return;
     case Action::folder:
         if (game) if (const auto folder = gameFolder(*game); !folder.empty())

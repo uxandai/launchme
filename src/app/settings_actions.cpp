@@ -49,8 +49,6 @@ void Launcher::settingsChoose(const Row& row) {
         settings_.background_grid_style = static_cast<AppSettings::GridStyle>(std::clamp(settings_state_.choice, 0, 2));
     else if (row.id == Id::accept_action)
         settings_.accept_action = static_cast<AppSettings::AcceptAction>(std::clamp(settings_state_.choice, 0, 1));
-    else if (row.id == Id::hint_glyphs)
-        settings_.hint_glyphs = static_cast<AppSettings::HintGlyphs>(std::clamp(settings_state_.choice, 0, static_cast<int>(hint_glyph_styles.size()) - 1));
     else if (row.id == Id::input_hints) { // Off, or on with these symbols.
         settings_.input_hints = settings_state_.choice > 0;
         if (settings_state_.choice > 0)
@@ -142,6 +140,11 @@ void Launcher::settingsChoose(const Row& row) {
     else if (row.id == Id::desktop_theme) settings_.desktop_theme = std::clamp(settings_state_.choice, 0, static_cast<int>(desktop_themes.size()) - 1);
     else if (row.id == Id::button_idle)
         settings_.button_idle = static_cast<AppSettings::ButtonIdle>(std::clamp(settings_state_.choice, 0, static_cast<int>(button_idles.size()) - 1));
+    else if (row.id == Id::tv_scheme || row.id == Id::desktop_scheme)
+        (row.id == Id::tv_scheme ? settings_.tv_scheme : settings_.desktop_scheme) =
+            static_cast<AppSettings::Scheme>(std::clamp(settings_state_.choice, 0, static_cast<int>(schemes.size()) - 1));
+    else if (row.id == Id::tv_corners) settings_.tv_square = settings_state_.choice == 1;
+    else if (row.id == Id::desktop_corners) settings_.desktop_square = settings_state_.choice == 1;
     else if (row.id == Id::hint_style)
         settings_.hint_style = static_cast<AppSettings::HintStyle>(std::clamp(settings_state_.choice, 0, static_cast<int>(hint_styles.size()) - 1));
     else if (row.id == Id::tile_entrance)
@@ -265,14 +268,12 @@ void Launcher::settingsToggle(const Row& row) {
         settings_.quick_resume = !settings_.quick_resume;
         // Without the feature there is no menu to resume from: never leave a game suspended.
         if (!settings_.quick_resume) resumeFrozenGames();
-    } else if (row.id == Id::guide_menu) settings_.guide_menu = !settings_.guide_menu;
+    }
     else if (row.id == Id::guide_overlay) {
         settings_.guide_overlay = !settings_.guide_overlay;
         if (settings_.guide_overlay) settings_.guide_menu = true;
     }
-    else if (row.id == Id::guide_open_widgets) settings_.guide_open_widgets = !settings_.guide_open_widgets;
     else if (row.id == Id::game_fps) settings_.game_fps = !settings_.game_fps;
-    else if (row.id == Id::game_fps_low) settings_.game_fps_low = !settings_.game_fps_low;
     else if (row.id == Id::steam_controller) {
         settings_.steam_controller = !settings_.steam_controller;
         controller_input_.steamController(settings_.steam_controller);
@@ -293,6 +294,10 @@ void Launcher::settingsToggle(const Row& row) {
         buildSettingsRows();
         audio_.context();
         return;
+    }
+    else if (row.id == Id::glass_sweep) {
+        settings_.glass_sweep = !settings_.glass_sweep;
+        settingsChanged(); audio_.context(); return; // Visual only: no shelf rebuild.
     }
     else if (row.id == Id::focus_spring) {
         settings_.focus_spring = !settings_.focus_spring;
@@ -373,16 +378,6 @@ void Launcher::settingsToggle(const Row& row) {
     else if (row.id == Id::screen_transitions) {
         settings_.screen_transitions = !settings_.screen_transitions;
         if (!settings_.screen_transitions) screen_transition_ = 1.0f;
-        settingsChanged(); audio_.context(); return; // Visual only: no shelf rebuild.
-    }
-    else if (row.id == Id::glow_pulse) {
-        settings_.glow_pulse = !settings_.glow_pulse;
-        if (settings_.glow_pulse) settings_.glow_trace = false;
-        settingsChanged(); audio_.context(); return; // Visual only: no shelf rebuild.
-    }
-    else if (row.id == Id::glow_trace) {
-        settings_.glow_trace = !settings_.glow_trace;
-        if (settings_.glow_trace) settings_.glow_pulse = false;
         settingsChanged(); audio_.context(); return; // Visual only: no shelf rebuild.
     }
     else if (row.id == Id::cover_art_glow) {
@@ -520,7 +515,7 @@ std::filesystem::path currentLauncherExe() {
     return len ? std::filesystem::path(buf, buf + len) : std::filesystem::path{};
 #else
     std::error_code ec;
-    const auto p = std::filesystem::read_symlink("/proc/self/exe", ec);
+    const auto p = system_info::executablePath();
     return ec ? std::filesystem::path{} : p;
 #endif
 }

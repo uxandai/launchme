@@ -10,6 +10,17 @@ const STORAGE: i32 = 3;
 const INVALID_REQUEST: i32 = 4;
 const NETWORK: i32 = 5;
 
+// A junction or symbolic link (FILE_ATTRIBUTE_REPARSE_POINT on Windows).
+fn redirects(info: &fs::Metadata) -> bool {
+    #[cfg(windows)]
+    {
+        use std::os::windows::fs::MetadataExt;
+        info.file_attributes() & 0x400 != 0
+    }
+    #[cfg(not(windows))]
+    info.file_type().is_symlink()
+}
+
 fn lock(path: PathBuf) -> Result<File, i32> {
     let file = OpenOptions::new()
         .create(true)
@@ -46,14 +57,7 @@ fn prepare(root: &Path, product: &str) -> Result<File, i32> {
         return Err(INVALID_REQUEST);
     }
     fs::create_dir_all(root).map_err(|_| STORAGE)?;
-    use std::os::windows::fs::MetadataExt;
-    if root
-        .symlink_metadata()
-        .map_err(|_| STORAGE)?
-        .file_attributes()
-        & 0x400
-        != 0
-    {
+    if redirects(&root.symlink_metadata().map_err(|_| STORAGE)?) {
         return Err(STORAGE);
     }
     let owner = root.join(".launchme-owner");
@@ -207,22 +211,15 @@ pub(super) fn manage(args: &[std::ffi::OsString]) -> Result<(), i32> {
 }
 
 fn check_tree(root: &Path) -> Result<(), i32> {
-    use std::os::windows::fs::MetadataExt;
     let mut pending = vec![root.to_owned()];
     while let Some(path) = pending.pop() {
-        if path
-            .symlink_metadata()
-            .map_err(|_| STORAGE)?
-            .file_attributes()
-            & 0x400
-            != 0
-        {
+        if redirects(&path.symlink_metadata().map_err(|_| STORAGE)?) {
             return Err(STORAGE);
         }
         for item in fs::read_dir(path).map_err(|_| STORAGE)? {
             let item = item.map_err(|_| STORAGE)?;
             let info = item.metadata().map_err(|_| STORAGE)?;
-            if info.file_attributes() & 0x400 != 0 {
+            if redirects(&info) {
                 return Err(STORAGE);
             }
             if info.is_dir() {

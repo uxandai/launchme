@@ -1,4 +1,5 @@
 #include "aurelia.hpp"
+#include "../platform/unix_descriptors.hpp"
 #include "../platform/file_io.hpp"
 #include "aurelia_stream.hpp"
 #include "../library/game_log.hpp"
@@ -9,6 +10,7 @@
 #include <bcrypt.h>
 #include <sddl.h>
 #include <algorithm>
+#include <array>
 #include <map>
 #include <fstream>
 
@@ -282,6 +284,8 @@ Transport transport(Runtime runtime) {
 // interactive sign-in runs in a terminal window.
 #include "../library/xdg_paths.hpp"
 #include "../platform/hashing.hpp"
+#include "../platform/atomic_file.hpp"
+#include "../platform/proc_fs.hpp"
 #include "../platform/process_spawn.hpp"
 #include "../platform/system.hpp"
 #include <algorithm>
@@ -315,13 +319,13 @@ struct Descriptor {
 };
 bool pipeOf(Descriptor& read_end, Descriptor& write_end) {
     int fds[2];
-    if (::pipe2(fds, O_CLOEXEC) != 0) return false;
+    if (!unix_descriptors::pipe(fds)) return false;
     read_end.fd = fds[0]; write_end.fd = fds[1];
     return ::fcntl(read_end.fd, F_SETFL, ::fcntl(read_end.fd, F_GETFL) | O_NONBLOCK) == 0;
 }
 bool longCommand(Command c) {
     return c == Command::install || c == Command::install_resume || c == Command::relink || c == Command::import_files || c == Command::update || c == Command::verify || c == Command::downgrade ||
-           c == Command::move || c == Command::workshop_install || c == Command::workshop_subscribe || c == Command::play || c == Command::chat_live;
+           c == Command::move || c == Command::workshop_install || c == Command::workshop_subscribe || c == Command::play || c == Command::steam_wine_install || c == Command::steam_wine_login || c == Command::chat_live;
 }
 std::string readSmall(const std::filesystem::path& file, std::streamoff limit) { return file_io::readText(file, static_cast<size_t>(limit)); }
 // The daemon sockets' folder: the user's runtime folder, else a private one under /tmp.
@@ -329,7 +333,11 @@ std::filesystem::path socketFolder() {
     struct stat status{};
     if (const auto runtime = xdg_paths::variable(L"XDG_RUNTIME_DIR");
         !runtime.empty() && ::stat(runtime.c_str(), &status) == 0 && S_ISDIR(status.st_mode) && status.st_uid == ::getuid()) return runtime;
+#ifdef __APPLE__
+    const std::filesystem::path temp = "/private/tmp"; // $TMPDIR is too long for a socket's 104 characters.
+#else
     std::error_code error; const auto temp = std::filesystem::temp_directory_path(error); if (error) return {};
+#endif
     const auto folder = temp / ("launchme-" + std::to_string(::getuid()));
     if (::mkdir(folder.c_str(), 0700) != 0 && errno != EEXIST) return {};
     if (::lstat(folder.c_str(), &status) != 0 || !S_ISDIR(status.st_mode) || status.st_uid != ::getuid() || (status.st_mode & 077)) return {};
@@ -343,13 +351,13 @@ int socketState(const std::filesystem::path& socket_path, pid_t* server = nullpt
     if (name.size() >= sizeof(address.sun_path)) return -1;
     std::memcpy(address.sun_path, name.c_str(), name.size() + 1);
     // Never waiting: a listener that does not accept (its queue full) answers EAGAIN instead of blocking.
-    const int fd = ::socket(AF_UNIX, SOCK_STREAM | SOCK_CLOEXEC | SOCK_NONBLOCK, 0);
+    const int fd = unix_descriptors::socket(AF_UNIX, SOCK_STREAM, 0, true);
     if (fd < 0) return -1;
     const bool connected = ::connect(fd, reinterpret_cast<const sockaddr*>(&address), sizeof(address)) == 0;
     const int error = errno;
     if (connected && server) {
-        ucred peer{}; socklen_t size = sizeof(peer);
-        *server = ::getsockopt(fd, SOL_SOCKET, SO_PEERCRED, &peer, &size) == 0 ? peer.pid : 0;
+        const auto peer = unix_descriptors::peer(fd);
+        *server = peer ? peer->process : 0;
     }
     ::close(fd);
     if (connected || error == EAGAIN || error == EINPROGRESS) return 1;
@@ -367,10 +375,9 @@ std::optional<pid_t> markerPid(const std::filesystem::path& marker) {
 std::optional<std::filesystem::path> ownAurelia(pid_t pid, const std::filesystem::path& executable) {
     if (pid <= 0 || pid == ::getpid()) return {};
     std::error_code error;
-    auto image = std::filesystem::read_symlink("/proc/" + std::to_string(pid) + "/exe", error).string();
-    if (error || image.empty()) return {};
-    if (image.ends_with(" (deleted)")) image.resize(image.size() - 10); // Its binary was replaced.
-    const std::filesystem::path path = std::filesystem::path(image).lexically_normal();
+    const auto image = proc_fs::image(static_cast<uint32_t>(pid));
+    if (!image) return {};
+    const std::filesystem::path path = image->lexically_normal();
     const auto folder = std::filesystem::weakly_canonical(executable.parent_path().parent_path(), error);
     if (error || path.filename() != executable.filename() || path.parent_path().parent_path() != folder.lexically_normal()) return {};
     return path;
@@ -382,10 +389,8 @@ bool current(const std::filesystem::path& image, const std::filesystem::path& ex
 // Still running: neither gone nor a zombie waiting for its parent.
 bool running(pid_t pid) {
     if (::kill(pid, 0) != 0 && errno == ESRCH) return false;
-    std::ifstream file("/proc/" + std::to_string(pid) + "/stat");
-    std::string stat; std::getline(file, stat);
-    const auto close = stat.rfind(')');
-    return close == std::string::npos || close + 2 >= stat.size() || stat[close + 2] != 'Z';
+    const auto stat = proc_fs::stat(static_cast<uint32_t>(pid));
+    return !stat || stat->state != 'Z';
 }
 // Before a command reaches the daemon. Upstream's stale-daemon fallback can stop every Aurelia
 // daemon when its marker is missing: never enter it for a listening socket without a usable marker
@@ -402,7 +407,11 @@ bool daemonReady(const std::wstring& endpoint, const std::filesystem::path& exec
     pid_t server = 0;
     // A daemon that has just bound its socket writes its marker right after: a moment for it.
     for (int wait = 0; wait < 20 && !server; ++wait) {
+#ifdef __APPLE__ // Its short queue of waiting connections fills up and then refuses, as if nobody listened.
+        const auto state = wait ? 1 : socketState(socket_path);
+#else
         const auto state = socketState(socket_path);
+#endif
         if (state != 1) return state == 0;
         if (const auto pid = markerPid(marker))
             if (const auto image = ownAurelia(*pid, executable)) { if (current(*image, executable)) return true; server = *pid; break; }
@@ -434,13 +443,14 @@ int spawnChild(const std::vector<std::string>& arguments, const std::vector<std:
     int error = posix_spawn_file_actions_adddup2(&actions, input, 0);
     if (!error) error = posix_spawn_file_actions_adddup2(&actions, output, 1);
     if (!error) error = posix_spawn_file_actions_adddup2(&actions, error_output, 2);
-    if (!error) error = posix_spawn_file_actions_addclosefrom_np(&actions, 3);
+    short flags = POSIX_SPAWN_SETSIGMASK | POSIX_SPAWN_SETSIGDEF | POSIX_SPAWN_SETSID;
+    if (!error) error = unix_descriptors::closeOthers(actions, flags);
     if (!error) error = posix_spawn_file_actions_addchdir_np(&actions, directory.c_str());
     sigset_t none, all;
     sigemptyset(&none); sigfillset(&all);
     if (!error) error = posix_spawnattr_setsigmask(&attributes, &none);
     if (!error) error = posix_spawnattr_setsigdefault(&attributes, &all);
-    if (!error) error = posix_spawnattr_setflags(&attributes, POSIX_SPAWN_SETSIGMASK | POSIX_SPAWN_SETSIGDEF | POSIX_SPAWN_SETSID);
+    if (!error) error = posix_spawnattr_setflags(&attributes, flags);
     if (!error) error = posix_spawn(&pid, argv[0], &actions, &attributes, argv.data(), envp.data());
     posix_spawnattr_destroy(&attributes);
     posix_spawn_file_actions_destroy(&actions);
@@ -457,8 +467,20 @@ std::string hexRandom() {
     if (!system_info::randomBytes(bytes, sizeof(bytes))) return std::to_string(::getpid());
     return hashing::hex(bytes);
 }
+#ifdef __APPLE__
+// Terminal (or the program the user opens .command files with) runs `script`, which holds the command.
+std::vector<std::string> terminalCommand(const std::vector<std::string>& command, const std::filesystem::path& script) {
+    std::string text = "#!/bin/sh\nclear\nexec";
+    for (const auto& argument : command) text += " " + process_spawn::shellQuote(argument);
+    std::error_code error;
+    if (!atomic_file::write(script, text + "\n")) return {};
+    std::filesystem::permissions(script, std::filesystem::perms::owner_all, error);
+    if (error) return {};
+    return {"/usr/bin/open", script.string()};
+}
+#else
 // A terminal window running `command`, from $TERMINAL or the usual emulators; empty when none is.
-std::vector<std::string> terminalCommand(const std::vector<std::string>& command) {
+std::vector<std::string> terminalCommand(const std::vector<std::string>& command, const std::filesystem::path&) {
     std::vector<std::string> line;
     if (const auto chosen = system_info::environment(L"TERMINAL", 4095); chosen && !chosen->empty()) {
         std::filesystem::path program(*chosen);
@@ -481,21 +503,22 @@ std::vector<std::string> terminalCommand(const std::vector<std::string>& command
     if (!line.empty()) line.insert(line.end(), command.begin(), command.end());
     return line;
 }
+#endif
 // `aurelia login` is interactive (password, Steam Guard): it gets a terminal window of its own, as
 // the Windows build gives it a console. The result comes back through files in the private profile,
 // so terminals that hand the window to a server process (and return at once) work too.
 Reply terminalLogin(const Runtime& runtime, const std::vector<std::string>& variables, const Cancel& cancel) {
     Reply result;
     const auto base = runtime.profile.string() + "/.launchme-login-" + hexRandom();
-    const std::filesystem::path pid_file = base + ".pid", status_file = base + ".status";
-    struct Files { std::filesystem::path a, b; ~Files() { std::error_code e; std::filesystem::remove(a, e); std::filesystem::remove(b, e); } } files{pid_file, status_file};
+    const std::filesystem::path pid_file = base + ".pid", status_file = base + ".status", script_file = base + ".command";
+    struct Files { std::array<std::filesystem::path, 3> all; ~Files() { std::error_code e; for (const auto& file : all) std::filesystem::remove(file, e); } } files{{pid_file, status_file, script_file}};
     std::vector<std::string> inner{"/usr/bin/env"};
     inner.insert(inner.end(), variables.begin(), variables.end());
     inner.insert(inner.end(), {"/bin/sh", "-c",
         "echo $$ > \"$1\"; \"$3\" login; code=$?; echo $code > \"$2\"; "
         "if [ $code -ne 0 ]; then printf '\\nPress Enter to close this window.'; read _; fi",
         "aurelia-login", pid_file.string(), status_file.string(), runtime.executable.string()});
-    const auto line = terminalCommand(inner);
+    const auto line = terminalCommand(inner, script_file);
     pid_t terminal = 0;
     process_spawn::Options options; options.session = true; options.directory = runtime.profile;
     if (line.empty() || process_spawn::spawn(line, options, terminal) != 0) { result.error = tr(L"Logowanie Aurelii nie powiodło się"); return result; }
@@ -525,7 +548,7 @@ Reply terminalLogin(const Runtime& runtime, const std::vector<std::string>& vari
         // The window was closed before the sign-in ended, or the terminal never ran the command.
         if (sh > 0 && ::kill(sh, 0) != 0 && errno == ESRCH && !(code = status())) break;
         if (code) break;
-        if (sh <= 0 && terminal_ended && std::chrono::steady_clock::now() - *terminal_ended > 10s) break;
+        if (sh <= 0 && terminal_ended && std::chrono::steady_clock::now() - *terminal_ended > 30s) break; // A terminal may start slowly.
         std::this_thread::sleep_for(200ms);
     }
     if (!terminal_ended) process_spawn::reapLater(terminal);
@@ -533,13 +556,18 @@ Reply terminalLogin(const Runtime& runtime, const std::vector<std::string>& vari
     if (!result.ok) result.error = tr(L"Logowanie Aurelii nie powiodło się");
     return result;
 }
-// Linux, a native build is preferred: `install` without a chosen platform asks the store first.
+#ifdef __APPLE__
+constexpr std::string_view native_platform = "macos";
+#else
+constexpr std::string_view native_platform = "linux";
+#endif
+// A native build is preferred: `install` without a chosen platform asks the store first.
 bool nativeBuild(const Runtime& runtime, const Request& request, const Cancel& cancel) {
     Request details{Command::info, request.app};
     const auto reply = invoke(runtime, details, cancel);
     const auto* platforms = reply.ok ? reply.data.get("platforms") : nullptr;
     if (!platforms || platforms->type != json::Value::Type::array) return false;
-    return std::any_of(platforms->elements.begin(), platforms->elements.end(), [](const json::Value& p) { return p.stringOr() == "linux"; });
+    return std::any_of(platforms->elements.begin(), platforms->elements.end(), [](const json::Value& p) { return p.stringOr() == native_platform; });
 }
 }
 std::wstring daemonEndpoint(const std::filesystem::path& profile) {
@@ -569,7 +597,7 @@ Reply invoke(const Runtime& runtime, const Request& request, const Cancel& cance
     std::error_code ec; std::filesystem::create_directories(runtime.profile, ec);
     if (ec) { result.error = tr(L"Nie można utworzyć profilu Aurelii"); return result; }
     Request effective = request;
-    if (request.command == Command::install && request.text.empty() && nativeBuild(runtime, request, cancel)) effective.text = L"linux";
+    if (request.command == Command::install && request.text.empty() && nativeBuild(runtime, request, cancel)) effective.text = text_encoding::wide(native_platform);
     if (cancel && cancel()) { result.cancelled = true; result.error = tr(L"Anulowano"); return result; }
     const auto args = arguments(effective);
     if (args.empty()) { result.error = tr(L"Nieprawidłowe polecenie Aurelii"); return result; }
@@ -600,6 +628,11 @@ Reply invoke(const Runtime& runtime, const Request& request, const Cancel& cance
         if (line.find('=') == std::string_view::npos || line.starts_with("AURELIA_") || line.starts_with("NO_COLOR=")) continue;
         environment.emplace_back(line);
     }
+    if (runtime.environment)
+        for (auto& line : runtime.environment()) {
+            const auto name = line.substr(0, line.find('=') + 1);
+            if (std::none_of(environment.begin(), environment.end(), [&](const std::string& other) { return other.starts_with(name); })) environment.push_back(std::move(line));
+        }
     environment.insert(environment.end(), own.begin(), own.end());
     std::vector<std::string> argv{runtime.executable.string()};
     for (const auto& arg : args) argv.push_back(text_encoding::utf8Lenient(arg));

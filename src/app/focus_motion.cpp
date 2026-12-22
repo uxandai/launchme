@@ -30,8 +30,21 @@ bool Launcher::cardFocusVisible() const {
     const bool cards_screen = screen_ == ScreenMode::shelves || screen_ == ScreenMode::platform_games || gridScreen(screen_);
     return cards_screen && !scanning_ && !cards_.empty() && selected_ < cards_.size() && !libraryList() &&
            !menu_open_ && !quick_open_ && !friends_open_ && !category_menu_open_ && !category_rail_focus_ &&
-           !pending_launch_ && !exit_prompt_ && !power_menu_ && !gogInstallOpen() && !customEditorOpen() && !identifyOpen() && !psfiveActions() && !psfiveTopFocused() &&
+           !pending_launch_ && !exit_prompt_ && !power_menu_ && !gogInstallOpen() && !recompOpen() && !customEditorOpen() && !identifyOpen() && !psfiveActions() && !psfiveTopFocused() &&
            !(libraryControls() && (library_controls_.focus >= 0 || library_controls_.action >= 0 || library_controls_.open())) && !searchBackFocused();
+}
+
+// Subsections and side elements: what opens over a screen, and the bars, tabs and buttons around its main list.
+navigation_sound::Weight Launcher::focusWeight() const {
+    const bool over = power_menu_ || exit_prompt_ || quick_open_ || friends_open_ || category_menu_open_ || menu_open_ || library_controls_.open();
+    const bool beside = library_controls_.focus >= 0 || searchBackFocused() || flixRailFocused() || metroTabsFocused() || psfiveTopFocused() ||
+        psfiveActions() || glassyTopFocused() || glassyActionsFocused() || weeButtonsFocused() || snitchProfileFocused();
+    // A plugin's page (Launchery, Promocje, Recompy): its top bar, filter chips and "more" rows.
+    const auto& page = plugin_page_;
+    const bool plugin_minor = screen_ == ScreenMode::plugin_page && !plugin_drawer_active_ &&
+        (page.focus < 0 || (page.focus < static_cast<int>(page.rows.size()) &&
+                            (page.rows[static_cast<size_t>(page.focus)].chip || page.rows[static_cast<size_t>(page.focus)].more)));
+    return over || beside || plugin_minor ? navigation_sound::Weight::minor : navigation_sound::Weight::main;
 }
 
 void Launcher::focusBoundary() {
@@ -91,13 +104,16 @@ void Launcher::animateMenuFocus(float dt, bool& needs_paint) {
         else if (!friends_list_) {
             const auto tile = dashboardLayout().tile(dashboard_tile_, 0, dashboard_scroll_);
             glideBox(drawer_glide_, true, 0, tile.left, tile.top, tile.right, tile.bottom);
+        } else if (friendClientOffered() && !friends_back_) {
+            const auto button = clientButton(0);
+            glideBox(drawer_glide_, true, 1, button.left, button.top, button.right, button.bottom);
         } else if (friendsDocked() && (friends_back_ || friends_.friends.empty() || friends_cursor_ >= friends_.friends.size())) {
             drawer_glide_.valid = false; // The desktop page has no Back to land on.
         } else if (friends_back_ || friends_.friends.empty() || friends_cursor_ >= friends_.friends.size()) {
             const auto back = listBack(0, friendsDocked());
             glideBox(drawer_glide_, true, 1, back.left, back.top, back.right, back.bottom);
         } else {
-            const float top = rowTop(friends_.friends, friends_cursor_) - friends_scroll_glide_.value;
+            const float top = rowTop(friends_.friends, friends_cursor_, friendTabs()) - friends_scroll_glide_.value;
             glideBox(drawer_glide_, true, 1, 18, top + row_padding, drawer_width - 17, top + row_height - row_padding);
         }
     } else { drawer_glide_.valid = false; friends_scroll_valid_ = false; }
@@ -267,7 +283,7 @@ void Launcher::animateFocus(float dt, float target_x, float target_y, float targ
     } else band_glide_.valid = false;
     // Aurelia (Tryb TV): Back, a row, the field, the question's answers; another page snaps.
     if (aurelia_ui_.open && !desktop_mode_) {
-        const aurelia_ui::Layout layout{view.width, view.height};
+        const auto layout = aurelia_ui::layoutFor(aurelia_ui_, view.width, view.height);
         if (const auto r = layout.focusRect(aurelia_ui_))
             glideBox(aurelia_glide_, true, aurelia_ui_.confirmation ? 100 : static_cast<int>(aurelia_ui_.page), r->left, r->top, r->right, r->bottom);
         else aurelia_glide_.valid = false;

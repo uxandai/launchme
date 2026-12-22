@@ -20,6 +20,10 @@ using namespace updater;
 const std::string hash = "051ed4cc99727575f3ee8ddbbed99739a1af944a0b82f181f31979f4efc48133";
 #ifdef _WIN32
 const std::string suffix = "-win64.zip";
+#elif defined(__APPLE__) && defined(__aarch64__)
+const std::string suffix = "-macos-arm64.zip";
+#elif defined(__APPLE__)
+const std::string suffix = "-macos-x64.zip";
 #else
 const std::string suffix = "-x86_64.AppImage";
 #endif
@@ -205,7 +209,10 @@ int main() {
 #ifndef _WIN32
     // Not running as an AppImage: nothing to replace, so no update is offered.
     SetEnvironmentVariableW(L"APPIMAGE", nullptr);
-    CHECK(!appImage() && !parseRelease(release("v0.1.8", "launchme-0.1.8" + suffix, "sha256:" + hash, R"("SHA-256: `)" + hash + R"(`")")));
+    CHECK(!appImage());
+#ifndef __APPLE__
+    CHECK(!parseRelease(release("v0.1.8", "launchme-0.1.8" + suffix, "sha256:" + hash, R"("SHA-256: `)" + hash + R"(`")")));
+#endif
     const auto running = root / L"Applications" / L"Launchme.AppImage";
     CHECK(write(running, "x") && SetEnvironmentVariableW(L"APPIMAGE", running.wstring().c_str()) && appImage() == running);
 #endif

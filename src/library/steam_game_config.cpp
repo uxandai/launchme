@@ -376,4 +376,29 @@ std::string toggle(std::string_view options, const Switch& item, bool on) {
     if (!after.empty()) result += ' ' + after;
     return result;
 }
+
+std::string withOverrides(std::string_view options, std::string_view want, std::string_view drop) {
+    constexpr std::string_view name = "WINEDLLOVERRIDES=";
+    auto [before, after] = split(options);
+    const auto at = std::find_if(before.begin(), before.end(), [&](const std::string& word) { return word.starts_with(name); });
+    std::string value;
+    if (at != before.end()) {
+        value = at->substr(name.size());
+        std::erase_if(value, [](char c) { return c == '"' || c == '\''; });
+    }
+    const auto old = value;
+    for (const auto& entry : launch_options_catalog::dllEntries(drop))
+        if (launch_options_catalog::dllOverride(value, entry.dlls) == entry.mode) value = launch_options_catalog::withDllOverride(value, entry.dlls, std::nullopt);
+    for (const auto& entry : launch_options_catalog::dllEntries(want))
+        if (!launch_options_catalog::dllOverride(value, entry.dlls)) value = launch_options_catalog::withDllOverride(value, entry.dlls, std::string_view(entry.mode));
+    if (value == old) return std::string(options);
+    if (at != before.end()) before.erase(at);
+    if (!value.empty()) before.insert(before.begin(), std::string(name) + '"' + value + '"');
+    if (before.empty()) return after;
+    std::string result;
+    for (const auto& word : before) result += word + ' ';
+    result += "%command%";
+    if (!after.empty()) result += ' ' + after;
+    return result;
+}
 }

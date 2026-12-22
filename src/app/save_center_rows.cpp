@@ -98,7 +98,7 @@ std::vector<Row> Launcher::saveCenterRows() {
             if (!emulated && !ludusaviProgram().empty()) {
                 // Nazwa w Ludusavi: the game Ludusavi backs up for it, picked by hand when it found none or another.
                 Row title{Id::save_ludusavi_title, Control::page, tr(L"Nazwa w Ludusavi"),
-                          tr(L"Gra z bazy Ludusavi, której zapisy są kopiowane. Wybierz ją, gdy Ludusavi nie znalazł gry albo znalazł inną."),
+                          tr(L"Zmień, gdy Ludusavi nie znalazł gry albo znalazł inną."),
                           status.ludusavi_title.empty() ? std::wstring(tr(L"Szukaj")) : status.ludusavi_title};
                 title.page = Page::save_ludusavi_title;
                 title.key = key;
@@ -363,7 +363,7 @@ std::vector<Row> Launcher::saveCenterRows() {
     }
     {
         Row limit{Id::save_limit, Control::choice, tr(L"Miejsce na kopie Launchme"),
-                  tr(L"Zajęte: ") + save_center::sizeLabel(s.own_bytes) + L". " + tr(L"Ponad limit najstarsze kopie są usuwane; najnowsza kopia każdej gry i emulatora zostaje.")};
+                  tr(L"Zajęte: ") + size_text::of(s.own_bytes) + L". " + tr(L"Ponad limit najstarsze kopie są usuwane; najnowsza kopia każdej gry i emulatora zostaje.")};
         for (const int gb : save_center::limit_choices) limit.choices.push_back({gb ? std::to_wstring(gb) + L" GB" : std::wstring(tr(L"Bez limitu"))});
         limit.choice = 0;
         for (size_t i = 0; i < std::size(save_center::limit_choices); ++i)
@@ -384,14 +384,14 @@ std::vector<Row> Launcher::saveCenterRows() {
             summary = tr(L"Z kopią: ") + std::to_wstring(backed_up) + L" · " + tr(L"bez ochrony: ") + std::to_wstring(unsafe);
         }
         Row row{Id::page, Control::page, tr(L"Gry i ich kopie"),
-                tr(L"Każda gra: kopie Ludusavi i Launchme, Steam Cloud, chmura Aurelii; przywracanie wybranej kopii."), std::move(summary)};
+                tr(L"Kopie i chmura każdej gry; tu przywrócisz wybraną kopię."), std::move(summary)};
         row.page = Page::saves_list;
         row.key = std::to_string(static_cast<int>(Page::saves_list));
         add(std::move(row));
     }
     {
         Row row{Id::page, Control::page, tr(L"Emulatory"),
-                tr(L"Kopie całych folderów zapisów emulatorów: z EmuDeckiem i bez niego."),
+                tr(L"Kopie całych folderów zapisów."),
                 s.loaded ? std::to_wstring(s.found.size()) + L" " + tr(L"emulatorów") : loading};
         row.page = Page::save_emulators;
         row.key = std::to_string(static_cast<int>(Page::save_emulators));
@@ -409,7 +409,7 @@ std::vector<Row> Launcher::saveCenterRows() {
         if (!program.empty() && !s.ludusavi_folder.empty())
             add({Id::save_ludusavi_folder, Control::action, tr(L"Folder kopii Ludusavi"),
                  s.ludusavi_folder.wstring() + L"\n" + tr(L"Folder i chmurę (rclone) zmienisz w oknie Ludusavi."),
-                 s.ludusavi_bytes ? save_center::sizeLabel(s.ludusavi_bytes) : std::wstring(tr(L"Otwórz"))});
+                 s.ludusavi_bytes ? size_text::of(s.ludusavi_bytes) : std::wstring(tr(L"Otwórz"))});
     }
     if (settings_.aurelia) {
         section = tr(L"Chmura");
@@ -428,7 +428,7 @@ std::vector<Row> Launcher::saveCenterRows() {
         folder.key = text_encoding::utf8Lenient(save_center::root().wstring());
         add(std::move(folder));
     }
-    add({Id::save_refresh, Control::action, tr(L"Odśwież listy kopii"), tr(L"Czyta ponownie kopie Ludusavi, Launchme i foldery emulatorów."),
+    add({Id::save_refresh, Control::action, tr(L"Odśwież listy kopii"), L"",
          s.loading ? tr(L"Wczytywanie…") : tr(L"Odśwież")});
     return rows;
 }

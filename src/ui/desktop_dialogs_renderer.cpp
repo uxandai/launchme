@@ -41,7 +41,7 @@ Rect Renderer::desktopDialogFrame(const Viewport& view, float width, float heigh
     // Dimmed clearly, as the window's sheets and Tryb TV's dialogs: the window behind stays recognisable,
     // the lighter panel stands out (desktop_theme::dialog_dim, Edytuj metadane's too).
     const float dim = motion ? std::clamp(dialog_motion_, 0.0f, 1.0f) : 1.0f; // With a motion the dim fades with it.
-    brush(rgb(0.01f, 0.012f, 0.016f, desktop_theme::dialog_dim * dim));
+    { const OwnColours own(*this); brush(rgb(0.01f, 0.012f, 0.016f, dimAlpha(desktop_theme::dialog_dim * dim))); }
     target_->FillRectangle(D2D1::RectF(0, 0, view.width, view.height), solid_.Get());
     width = std::min(width, view.width - 48);
     height = std::min(height, view.height - 48);
@@ -206,8 +206,7 @@ void Renderer::drawDesktopCollectionsDialog() {
                     desktopFill(box, 4, row.checked ? uiAccent() : gray(1, 0.05f));
                     if (!row.checked) desktopStroke(box, 4, gray(1, 0.3f));
                     else {
-                        const auto a = uiAccent();
-                        desktopGlyph(glyph::check, cx, cy, 10, 0.2126f * a.r + 0.7152f * a.g + 0.0722f * a.b > 0.6f ? gray(0.06f) : gray(0.98f));
+                        desktopGlyph(glyph::check, cx, cy, 10, inkOn(uiAccent()));
                     }
                 }
                 right = cx - 22;
@@ -221,9 +220,7 @@ void Renderer::drawDesktopCollectionsDialog() {
             desktopModalHot({Kind::row, i}, r);
         }
         if (count > capacity) {
-            const float track = static_cast<float>(capacity) * line_h - 8, length = std::max(24.0f, track * static_cast<float>(capacity) / static_cast<float>(count));
-            const float top = y + (track - length) * static_cast<float>(first) / static_cast<float>(count - capacity);
-            desktopFill({p.right - 7, top, p.right - 4, top + length}, 1.5f, gray(1, 0.22f));
+            draw(ui::Scrollbar{.x = p.right - 8, .top = y, .bottom = y + static_cast<float>(capacity) * line_h - 8, .offset = static_cast<float>(first), .range = static_cast<float>(count - capacity), .page = static_cast<float>(capacity)});
         }
         if (ui.page == Page::excluded && ui.rows.empty())
             textLine(ui.input.empty() ? tr(L"Brak wykluczonych gier") : tr(L"Brak wyników"), p.left + 24, y + 22, p.right - p.left - 48,
@@ -260,7 +257,7 @@ void Renderer::drawDesktopCustomEditor() {
     };
     const auto body = [&](const custom_game_ui::State& state) {
         if (state.general()) return 5.0f * 68.0f + ((state.meta_identify_offered || state.meta_overridden) ? 50.0f : 0.0f);
-        if (state.artwork()) return 378.0f;
+        if (state.artwork()) return 418.0f;
         if (state.mods()) return 66.0f + static_cast<float>(state.modCount()) * mod_step;
         if (state.extras()) return static_cast<float>(state.extraCount()) * 58.0f + (state.nfc() ? 2.0f * 64.0f : 0.0f);
         if (state.music()) return 58.0f + field_step + static_cast<float>(custom_game_ui::music_results) * 54.0f;
@@ -301,7 +298,7 @@ void Renderer::drawDesktopCustomEditor() {
     const float fields_right = p.right - 22 - (poster ? poster_column : 0.0f);
     const std::array<const wchar_t*, custom_game_ui::field_count> labels{
         trKey(L"Tytuł"), trKey(L"Plik"), trKey(L"Opcje uruchamiania"), trKey(L"Folder roboczy"),
-        L"WINEDLLOVERRIDES", trKey(L"Opcje Protona i Wine (jak w Steamie)"), trKey(L"Platforma"),
+        trKey(L"Własne DLL (WINEDLLOVERRIDES)"), trKey(L"Opcje Protona i Wine (jak w Steamie)"), trKey(L"Platforma"),
         trKey(L"Przed uruchomieniem gry (Launchme czeka, aż skończy)"), trKey(L"Po uruchomieniu gry"), trKey(L"Po wyjściu z gry"),
         trKey(L"Tytuł"), trKey(L"Opis"), trKey(L"Developer"), trKey(L"Wydawca"), trKey(L"Premiera"), trKey(L"Gatunek"), trKey(L"Czas gry"),
         trKey(L"Szukaj na YouTube")};
@@ -368,7 +365,7 @@ void Renderer::drawDesktopCustomEditor() {
         bindCustomPoster();
         const Rect box{p.right - 22 - poster_w, y + 20, p.right - 22, y + 20 + poster_w * 1.5f};
         const bool loading = ui.poster == custom_game_ui::Poster::loading;
-        desktopFill(box, 10, gray(1, 0.045f));
+        desktopFill(box, 10, cardLift(0.045f));
         if (custom_poster_.bitmap) fillPoster(custom_poster_, D2D1::RectF(box.left, box.top, box.right, box.bottom), 10, loading ? 0.45f : 1.0f, false, nullptr);
         const wchar_t* caption = loading ? tr(L"Szukanie okładki…") : ui.poster == custom_game_ui::Poster::missing ? tr(L"Nie znaleziono okładki") :
                                  ui.poster == custom_game_ui::Poster::none ? tr(L"Okładka według nazwy") : nullptr;
@@ -448,21 +445,18 @@ void Renderer::drawDesktopCustomEditor() {
         // Grafika: 6 preview slots in a 3×2 grid (Kwadrat, Plakat, Kafel poziomy / Tło, Logo, Płyta) + 3 action buttons.
         bindCustomPoster();
         const float total_w = fields_right - content_left;
-        const float slot_gap = 12.0f, slot_w = (total_w - 2.0f * slot_gap) / 3.0f, slot_h = 148.0f;
+        const float slot_gap = 12.0f, slot_h = 168.0f;
         const std::array<const wchar_t*, 6> slot_names{tr(L"Kwadrat"), tr(L"Plakat"), tr(L"Kafel poziomy"), tr(L"Tło"), tr(L"Logo"), tr(L"Płyta")};
         constexpr Item slot_items[6] = {Item::art_cover, Item::art_poster, Item::art_landscape, Item::art_hero, Item::art_logo, Item::art_disc};
         for (int i = 0; i < 6; ++i) {
-            const int col = i % 3, row = i / 3;
-            const float sx = content_left + static_cast<float>(col) * (slot_w + slot_gap);
-            const float sy = y + 8.0f + static_cast<float>(row) * (slot_h + slot_gap);
-            const Rect card_r{sx, sy, sx + slot_w, sy + slot_h};
+            const auto card_r = custom_game_ui::artSlotRect(i, content_left, y + 8, total_w, slot_h, slot_gap, 8, 36);
             const SheetHit hit{Kind::action, static_cast<int>(slot_items[i])};
             const float hv = smoothHover(0x6700u + static_cast<uint32_t>(i), hover == hit);
-            desktopFill(card_r, 10, gray(1, 0.035f + 0.035f * hv));
+            desktopFill(card_r, 10, cardLift(0.035f, 1, hv, 0.035f));
             const Rect prev{card_r.left + 8, card_r.top + 8, card_r.right - 8, card_r.bottom - 36};
-            desktopFill(prev, 8, gray(0.02f));
             auto& art = props_art_[static_cast<size_t>(i)];
-            if (art.bitmap) fillImage(art, D2D1::RectF(prev.left, prev.top, prev.right, prev.bottom), 8, 1.0f, false, nullptr, i == 4 || i == 5);
+            if (!art.bitmap) desktopFill(prev, 8, gray(0.02f));
+            if (art.bitmap) drawPropsPicture(art, D2D1::RectF(prev.left, prev.top, prev.right, prev.bottom), 8, i == 4);
             else textLine(tr(L"Brak"), prev.left + 6, middle(prev), prev.right - prev.left - 12, desktop_small_font_.Get(), palette::muted(), DWRITE_TEXT_ALIGNMENT_CENTER);
             desktopStroke(card_r, 10, hv > 0.01f ? uiAccent(0.65f * hv + 0.10f) : gray(1, 0.08f), 1.0f + 0.5f * hv);
             textLine(slot_names[static_cast<size_t>(i)], card_r.left + 8, card_r.bottom - 18, card_r.right - card_r.left - 16,
@@ -488,7 +482,7 @@ void Renderer::drawDesktopCustomEditor() {
     } else if (ui.music()) {
         // Muzyka: the game's track (Odsłuchaj, Bez muzyki), the search with "Szukaj", then a row per result.
         const Rect current{content_left, y + 4, fields_right, y + 54};
-        desktopFill(current, 8, gray(1, 0.035f));
+        desktopFill(current, 8, cardLift(0.035f));
         float right = current.right - 10;
         const auto rowButton = [&](Item item, const std::wstring& label, bool enabled, bool danger, int sub = -1) {
             const float bw = std::max(120.0f, textAdvance(label, desktop_button_font_.Get()) + 36);
@@ -564,7 +558,7 @@ void Renderer::drawDesktopCustomEditor() {
             const Item item = custom_game_ui::browseItem(index);
             desktopButton(b, 1, hover == SheetHit{Kind::tile_action, index} ? 1.0f : 0.0f, false, true,
                           page ? glyph::settings : test ? glyph::play : glyph::folder_open,
-                          page ? std::wstring(L"Proton / Wine…") : test ? std::wstring(ui.testing ? tr(L"Testowanie…") : tr(L"Testuj")) : std::wstring(tr(L"Wybierz")));
+                          page ? std::wstring(tr(L"Proton / Wine")) + L"…" : test ? std::wstring(ui.testing ? tr(L"Testowanie…") : tr(L"Testuj")) : std::wstring(tr(L"Wybierz")));
             if (ui.focus == item) desktopFocusRing(b, 8);
             desktopModalHot({Kind::tile_action, index}, b);
         }
@@ -577,7 +571,7 @@ void Renderer::drawDesktopCustomEditor() {
         textLine(emulator ? ui.mod_target : std::wstring(tr(L"Folder programu gry")), content_left, y + 8, fields_right - content_left, desktop_label_font_.Get(), gray(0.62f));
         const float folder_right = fields_right - (emulator ? 162.f : 130.f);
         const Rect f{content_left, y + 20, folder_right, y + 56};
-        desktopFill(f, 8, gray(1, 0.035f));
+        desktopFill(f, 8, cardLift(0.035f));
         textLine(elideStart(ui.mod_folder, f.right - f.left - 24, desktop_font_.Get()), f.left + 12, middle(f), f.right - f.left - 24, desktop_font_.Get(), palette::text());
         {
             const Rect b{folder_right + 10, f.top, fields_right, f.bottom};
@@ -642,7 +636,7 @@ void Renderer::drawDesktopCustomEditor() {
             const Rect r{content_left, y + 4, fields_right, y + 54};
             const SheetHit hit{Kind::action, static_cast<int>(Item::extra_row), row};
             const float hv = hover == hit ? 1.0f : 0.0f;
-            desktopFill(r, 8, gray(1, 0.035f + (ex.toggle ? 0.025f * hv : 0.0f)));
+            desktopFill(r, 8, cardLift(0.035f, 1, ex.toggle ? hv : 0.0f, 0.025f));
             if (ex.toggle) {
                 desktopSwitch({r.right - 50, middle(r) - 11, r.right - 10, middle(r) + 11}, ex.on ? 1.0f : 0.0f, false, hv);
                 const float tw = r.right - 64 - (r.left + 12);
@@ -665,7 +659,7 @@ void Renderer::drawDesktopCustomEditor() {
         if (ui.nfc()) {
             const float nfc_h = 54, row_step = 64;
             const Rect r_card{content_left, y + 4, fields_right, y + 4 + nfc_h};
-            desktopFill(r_card, 8, gray(1, 0.035f));
+            desktopFill(r_card, 8, cardLift(0.035f));
             const bool bound = !ui.nfc_uid.empty();
             const float bind_w = 148, unbind_w = 110;
             const Rect b_bind{r_card.right - 10 - bind_w, r_card.top + 9, r_card.right - 10, r_card.bottom - 9};
@@ -694,7 +688,7 @@ void Renderer::drawDesktopCustomEditor() {
             const Rect r_suspend{content_left, y + 4, fields_right, y + 4 + nfc_h};
             const SheetHit suspend_hit{Kind::action, static_cast<int>(Item::nfc_suspend)};
             const float hv = hover == suspend_hit ? 1.0f : 0.0f;
-            desktopFill(r_suspend, 8, gray(1, 0.035f + 0.025f * hv));
+            desktopFill(r_suspend, 8, cardLift(0.035f, 1, hv, 0.025f));
             desktopSwitch({r_suspend.right - 50, middle(r_suspend) - 11, r_suspend.right - 10, middle(r_suspend) + 11}, ui.nfc_suspend ? 1.0f : 0.0f, false, hv);
             const float suspend_w = r_suspend.right - 64 - (r_suspend.left + 12);
             const std::wstring suspend_hint = ui.nfc_quick_resume
@@ -716,7 +710,7 @@ void Renderer::drawDesktopCustomEditor() {
             const SheetHit hit{Kind::action, static_cast<int>(Item::option), index};
             const float hv = hover == hit ? 1.0f : 0.0f;
             const bool focused = ui.focus == Item::option && ui.option == index;
-            desktopFill(r, 8, gray(1, 0.035f + 0.025f * hv));
+            desktopFill(r, 8, cardLift(0.035f, 1, hv, 0.025f));
             float right = r.right - 6;
             if (option.location()) {
                 const Rect open{right - 150, r.top + 4, right, r.bottom - 4};
@@ -815,13 +809,7 @@ void Renderer::drawDesktopCustomEditor() {
             if (i == ui.dropdown.chosen) desktopGlyph(glyph::check, row.right - 18, middle(row), 13, uiAccent());
             desktopModalHot(item, row);
         }
-        if (count > shown) {
-            const float track_top = box.top + 8, track_h = std::max(16.0f, h - 16);
-            const float thumb_h = std::max(22.0f, track_h * (static_cast<float>(shown) / static_cast<float>(count)));
-            const float ratio = static_cast<float>(first) / static_cast<float>(std::max(1, count - shown));
-            const float thumb_top = track_top + (track_h - thumb_h) * ratio;
-            desktopFill({box.right - 6, thumb_top, box.right - 3, thumb_top + thumb_h}, 1.5f, gray(1, 0.24f));
-        }
+        draw(ui::Scrollbar{.x = box.right - 7, .top = box.top + 8, .bottom = box.top + h - 8, .offset = static_cast<float>(first), .range = static_cast<float>(count - shown), .page = static_cast<float>(shown)});
     }
     desktop_modal_ = DialogKind::custom_editor;
     motion.reset(); // Its layer closes under the window's own transform.
@@ -1012,87 +1000,6 @@ void Renderer::drawDesktopPrompts() {
     }
     target_->SetTransform(saved);
 }
-// ---- Instalacja GOG / Epic --------------------------------------------------------------------------
-
-void Renderer::drawDesktopGogInstall() {
-    const auto& ui = *context_->gog_install;
-    const auto& state = ui.snapshot;
-    const auto& hover = context_->desktop_dialog_hover;
-    const bool epic = gog_install_ui::helperInstall(ui.game.source), steam = ui.steam;
-    const bool xbox = ui.game.source == GameSource::xbox;
-    const bool bnet = ui.game.source == GameSource::battlenet;
-    const bool amazon = ui.game.source == GameSource::amazon || xbox || bnet; // Nile and the Xbox helper report bytes, Legendary percent.
-    const auto view = desktopViewport();
-    D2D1_MATRIX_3X2_F saved{};
-    target_->GetTransform(&saved);
-    target_->SetTransform(D2D1::Matrix3x2F::Scale(view.scale, view.scale));
-    const float item_h = 62;
-    const int settings_rows = epic || steam ? 2 : 3;
-    const bool downloading = state.state == gog::InstallState::downloading;
-    const float height = sheet_header + 70 + static_cast<float>(settings_rows) * item_h + (downloading ? 44.0f : 0.0f) + 70;
-    const auto p = desktopDialogFrame(view, 620, height, ui.game.name, false);
-    float y = p.top + sheet_header + 14;
-    // Its state, with a turning disc while the store works.
-    const bool busy = state.busy() || (steam && ui.steam_busy);
-    const auto status = bnet && !gog_install_ui::updateReady(ui) ? gog_install_ui::openBnetStatus(ui) : steam ? gog_install_ui::steamInstallStatus(ui) : gog_install_ui::updateReady(ui) ? gog_install_ui::updateStatus() : ui.game.source == GameSource::xbox ? xbox_account::installStatusText(state) : epic && !amazon ? epic::installStatusText(state) : gog::installStatusText(state);
-    if (busy) desktopArc(p.left + 30, y + 14, 8, elapsed_ * 5.0f, 4.2f, uiAccent(), 2);
-    paragraph(status, p.left + (busy ? 48.0f : 22.0f), y + 2, p.right - p.left - 70, desktop_font_.Get(), palette::muted(), 2);
-    y += 56;
-    // Language / version (Steam: its library), the game's folder (Steam: Steam's own install window)
-    // and the download folder: a click changes each.
-    std::wstring variant = tr(L"Brak dostępnych wariantów");
-    if (ui.variant >= 0 && ui.variant < static_cast<int>(state.choices.size())) {
-        const auto& choice = state.choices[static_cast<size_t>(ui.variant)];
-        variant = choice.language + (choice.version.empty() ? L"" : L" · " + choice.version) + L" · " + std::to_wstring(choice.bytes / (1024 * 1024)) + L" MiB";
-    }
-    const std::array<std::wstring, 3> labels = steam ?
-        std::array<std::wstring, 3>{tr(L"Biblioteka Steam"), tr(L"Okno instalacji Steam"), {}} :
-        std::array<std::wstring, 3>{bnet ? std::wstring(L"Battle.net · Windows") : xbox ? std::wstring(L"Xbox · Windows (Xodus)") : amazon ? std::wstring(L"Amazon Games · Windows") : epic ? std::wstring(L"Epic Games · Windows") : std::wstring(tr(L"Język / wersja")), tr(L"Folder gry"), tr(L"Folder pobierania (tymczasowo)")};
-    const std::array<std::wstring, 3> values = steam ?
-        std::array<std::wstring, 3>{gog_install_ui::steamLibraryText(ui), tr(L"Wybór biblioteki i instalacja w samym Steamie"), {}} :
-        std::array<std::wstring, 3>{bnet ? (ui.game.source_id == "WoWF" ?
-            std::wstring(tr(L"OpenBNet · Gra wymaga abonamentu WoW lub czasu gry.")) : std::wstring(L"OpenBNet")) : xbox ? L"launchme-xbox " + std::wstring(xbox_account::helper_version) : amazon ? L"Nile " + std::wstring(amazon::helper_version) : epic ? std::wstring(L"Legendary 0.21.1") : variant, ui.request.install_directory.wstring(), ui.request.download_root.wstring()};
-    for (int i = 0; i < 3; ++i) {
-        if ((epic || steam) && i == 2) continue;
-        const Rect r{p.left + 16, y, p.right - 16, y + item_h - 8};
-        const bool focused = ui.row == i, over = hover == SheetHit{Kind::row, i};
-        if (bnet && i == 0 && state.playable && !state.waiting_for_game) {
-            desktopButton(r, 2, smoothHover(0xD752, over), false, true, glyph::play, tr(L"Graj"));
-            if (focused && context_->desktop && context_->desktop->keyboard) desktopFocusRing(r, 8);
-            desktopModalHot({Kind::row, i}, r);
-            y += item_h;
-            continue;
-        }
-        desktopFill(r, 10, gray(1, focused ? 0.075f : over ? 0.055f : 0.035f));
-        textLine(labels[static_cast<size_t>(i)], r.left + 14, r.top + 18, r.right - r.left - 50, desktop_small_font_.Get(), palette::muted());
-        textLine(values[static_cast<size_t>(i)], r.left + 14, r.top + 38, r.right - r.left - 50, desktop_font_.Get(), palette::text());
-        if (!bnet || i != 0) desktopGlyph(i == 0 ? glyph::chevron_down : steam ? glyph::open : glyph::folder_open, r.right - 22, middle(r), i == 0 ? 9.0f : 13.0f, gray(0.65f));
-        desktopModalHot({Kind::row, i}, r);
-        y += item_h;
-    }
-    if (downloading) {
-        const float ratio = state.total ? static_cast<float>(static_cast<double>(state.done) / static_cast<double>(state.total)) : 0.0f;
-        desktopFill({p.left + 22, y + 8, p.right - 22, y + 12}, 2, gray(1, 0.1f));
-        if (state.total) desktopFill({p.left + 22, y + 8, p.left + 22 + (p.right - p.left - 44) * std::clamp(ratio, 0.0f, 1.0f), y + 12}, 2, uiAccent());
-        if (!epic || amazon || state.total)
-            textLine(epic && !amazon ? std::to_wstring(state.done / 100) + L"%" : std::to_wstring(state.done / (1024 * 1024)) + L" / " + std::to_wstring(state.total / (1024 * 1024)) + L" MiB",
-                     p.left + 22, y + 28, p.right - p.left - 44, desktop_small_font_.Get(), palette::muted());
-        y += 44;
-    }
-    // The store's action (Zainstaluj, Przerwij, …) and Powrót.
-    const bool kb = (context_->desktop && context_->desktop->keyboard) || (context_->desktop_sheet && context_->desktop_sheet->keyboard);
-    const float by = p.bottom - 20 - 38;
-    const Rect action{p.right - 22 - 170, by, p.right - 22, by + 38}, back{action.left - 10 - 120, by, action.left - 10, by + 38};
-    desktopButton(action, 2, smoothHover(0xD750, hover == SheetHit{Kind::row, 3}), false, true, 0, gog_install_ui::action(ui));
-    desktopButton(back, 1, smoothHover(0xD751, hover == SheetHit{Kind::row, 4}), false, true, 0, tr(L"Powrót"));
-    if (kb && ui.row == 3) desktopFocusRing(action, 8);
-    if (kb && ui.row == 4) desktopFocusRing(back, 8);
-    desktopModalHot({Kind::row, 3}, action);
-    desktopModalHot({Kind::row, 4}, back);
-    desktop_modal_ = DialogKind::gog_install;
-    target_->SetTransform(saved);
-}
-
 // ---- Pobierz brakujące okładki (Desktop) -------------------------------------------------------
 
 void Renderer::drawDesktopBulkCovers() {
@@ -1165,11 +1072,7 @@ void Renderer::drawDesktopWhatsNew() {
         brush(palette::text());
         target_->DrawTextLayout(D2D1::Point2F(area.left, area.top - state.scroll), layout.Get(), solid_.Get());
         target_->PopAxisAlignedClip();
-        if (max_scroll > 0) {
-            const float h = area.bottom - area.top, thumb = std::max(30.0f, h * h / (h + max_scroll));
-            const float ty = area.top + (h - thumb) * std::min(1.0f, state.scroll / max_scroll);
-            desktopFill({area.right + 4, ty, area.right + 8, ty + thumb}, 2, gray(1, 0.28f));
-        }
+        draw(ui::Scrollbar{.x = area.right + 4, .top = area.top, .bottom = area.bottom, .offset = state.scroll, .range = max_scroll});
     }
     desktop_font_->SetWordWrapping(DWRITE_WORD_WRAPPING_NO_WRAP);
     const std::wstring button = state.button.empty() ? std::wstring(L"OK") : state.button;

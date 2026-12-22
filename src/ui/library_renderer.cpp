@@ -5,6 +5,7 @@
 #include "plugin_page.hpp"
 #include "../library/steam_stats.hpp"
 
+#include <optional>
 #include <algorithm>
 #include <cmath>
 
@@ -14,11 +15,7 @@ using render_detail::box;
 using render_detail::smoothFade;
 using render_detail::upper;
 using render_detail::releaseText;
-std::wstring libraryStatus(const Game& game, SessionState session) {
-    return session == SessionState::frozen ? tr(L"Wstrzymana") : session == SessionState::running ? tr(L"W grze") :
-        game.installation.active() ? installationText(game.installation) : game.installed ? tr(L"Zainstalowane") :
-        localFileGame(game.source) ? missingFileLabel(game) : tr(L"Do instalacji");
-}
+using render_detail::libraryStatus;
 }
 
 void Renderer::drawSearchGlyph(float cx, float cy, float radius, D2D1_COLOR_F ink, float stroke) {
@@ -71,9 +68,9 @@ void Renderer::drawLibraryControls() {
             const float cx = (v.left + v.right) * 0.5f, cy = (v.top + v.bottom) * 0.5f;
             const auto v_ink = state.panel == library_ui::Panel::views ? uiAccent(alpha) : ink(library_ui::views_button);
             brush(v_ink);
-            target_->DrawRoundedRectangle(D2D1::RoundedRect(D2D1::RectF(cx - 9.5f, cy - 8.5f, cx - 2.0f, cy + 8.5f), 2, 2), solid_.Get(), 1.8f);
-            target_->DrawRoundedRectangle(D2D1::RoundedRect(D2D1::RectF(cx + 1.0f, cy - 8.5f, cx + 9.5f, cy - 1.5f), 2, 2), solid_.Get(), 1.8f);
-            target_->DrawRoundedRectangle(D2D1::RoundedRect(D2D1::RectF(cx + 1.0f, cy + 1.5f, cx + 9.5f, cy + 8.5f), 2, 2), solid_.Get(), 1.8f);
+            target_->DrawRoundedRectangle(corners::rect(D2D1::RectF(cx - 9.5f, cy - 8.5f, cx - 2.0f, cy + 8.5f), 2, 2), solid_.Get(), 1.8f);
+            target_->DrawRoundedRectangle(corners::rect(D2D1::RectF(cx + 1.0f, cy - 8.5f, cx + 9.5f, cy - 1.5f), 2, 2), solid_.Get(), 1.8f);
+            target_->DrawRoundedRectangle(corners::rect(D2D1::RectF(cx + 1.0f, cy + 1.5f, cx + 9.5f, cy + 8.5f), 2, 2), solid_.Get(), 1.8f);
         }
         const auto r = layout.filters();
         const auto filter_ink = ink(library_ui::filters_button);
@@ -113,14 +110,14 @@ void Renderer::drawFilterMenu() {
     const auto panel = box(layout.menu(), dy);
     // Frosted like the compact context menu: unified 16px radius, shadow and subtle border.
     tvModalShadow(panel, 16, alpha);
-    glassFill(glassPanel(D2D1::RoundedRect(panel, 16, 16)), D2D1::ColorF(0.035f, 0.038f, 0.044f, 0.94f), alpha);
+    glassFill(glassPanel(corners::rect(panel, 16, 16)), D2D1::ColorF(0.035f, 0.038f, 0.044f, 0.94f), alpha);
     if (panel_borders_) {
         brush(gray(1.0f, 0.16f * alpha));
-        target_->DrawRoundedRectangle(D2D1::RoundedRect(panel, 16, 16), solid_.Get(), 1.0f);
+        target_->DrawRoundedRectangle(corners::rect(panel, 16, 16), solid_.Get(), 1.0f);
     }
     for (int column = 0; column < 2; ++column) {
         const auto h = box(layout.heading(column), dy);
-        textLine(upper(tr(column ? L"Filtry" : L"Sortuj")), h.left + 20, (h.top + h.bottom) * 0.5f + 2, h.right - h.left - 40,
+        textLine(tr(column ? L"Filtry" : L"Sortuj"), h.left + 20, (h.top + h.bottom) * 0.5f + 2, h.right - h.left - 40,
                  friend_section_font_.Get(), palette::muted(alpha));
     }
     { // A hairline between the columns.
@@ -140,7 +137,7 @@ void Renderer::drawFilterMenu() {
             // Zaawansowany filtr…: its rules in force in an accent badge, else a chevron (it opens the editor).
             textLine(tr(L"Zaawansowany filtr…"), r.left + 20, cy, r.right - r.left - 80, menu_font_.Get(), gray(0.96f, alpha));
             if (state.advanced_rules) {
-                const auto badge = D2D1::RoundedRect(D2D1::RectF(cx - 14, cy - 12, cx + 14, cy + 12), 12, 12);
+                const auto badge = corners::rect(D2D1::RectF(cx - 14, cy - 12, cx + 14, cy + 12), 12, 12);
                 brush(uiAccent(alpha)); target_->FillRoundedRectangle(badge, solid_.Get());
                 textLine(std::to_wstring(state.advanced_rules), cx - 14, cy, 28, menu_font_.Get(), gray(0.05f, alpha), DWRITE_TEXT_ALIGNMENT_CENTER);
             } else {
@@ -171,7 +168,7 @@ void Renderer::drawFilterMenu() {
             continue;
         }
         // A check box: an accent square with a dark check, or an empty outline.
-        const auto square = D2D1::RoundedRect(D2D1::RectF(cx - 10, cy - 10, cx + 10, cy + 10), 5, 5);
+        const auto square = corners::rect(D2D1::RectF(cx - 10, cy - 10, cx + 10, cy + 10), 5, 5);
         if (active) {
             brush(uiAccent(alpha)); target_->FillRoundedRectangle(square, solid_.Get());
             const auto ink = gray(0.05f, alpha);
@@ -226,7 +223,7 @@ void Renderer::drawViewDrawer() {
             if (state.view_row == i + 1) {
                 // The focused option: a lighter card with a white outline, as visible as the
                 // selector's pill above it (a 9% card alone was lost from the sofa).
-                const auto card = D2D1::RoundedRect(shifted(r), 14, 14);
+                const auto card = corners::rect(shifted(r), 14, 14);
                 brush(gray(1, 0.13f * options_alpha)); target_->FillRoundedRectangle(card, solid_.Get());
                 brush(gray(0.96f, 0.9f * options_alpha)); target_->DrawRoundedRectangle(card, solid_.Get(), 2.0f);
             }
@@ -297,7 +294,7 @@ void Renderer::drawViewDrawer() {
     const float highlight = top + choice * step;
     if (!close_focus) {
         brush(gray(0.86f, 0.14f * dropdown_alpha));
-        target_->FillRoundedRectangle(D2D1::RoundedRect(D2D1::RectF(x + library_ui::views::padding, highlight + 4,
+        target_->FillRoundedRectangle(corners::rect(D2D1::RectF(x + library_ui::views::padding, highlight + 4,
             x + width - library_ui::views::padding, highlight + step - 4), 12, 12), solid_.Get());
     }
     for (int i = 0; i < library_view::drawer_rows; ++i) {
@@ -310,24 +307,30 @@ void Renderer::drawViewDrawer() {
         if (row_view == library_view::View::grid) {
             for (int cell = 0; cell < 4; ++cell) {
                 const float cx = gx + (cell % 2 ? 2.0f : -11.0f), cy = gy + (cell / 2 ? 2.0f : -11.0f);
-                target_->DrawRoundedRectangle(D2D1::RoundedRect(D2D1::RectF(cx, cy, cx + 9, cy + 9), 2.5f, 2.5f), solid_.Get(), 1.8f);
+                target_->DrawRoundedRectangle(corners::rect(D2D1::RectF(cx, cy, cx + 9, cy + 9), 2.5f, 2.5f), solid_.Get(), 1.8f);
             }
         } else if (row_view == library_view::View::cinematic) {
-            target_->DrawRoundedRectangle(D2D1::RoundedRect(D2D1::RectF(gx - 13, gy - 9, gx + 13, gy + 7), 3, 3), solid_.Get(), 1.8f);
+            target_->DrawRoundedRectangle(corners::rect(D2D1::RectF(gx - 13, gy - 9, gx + 13, gy + 7), 3, 3), solid_.Get(), 1.8f);
             line(gx - 7, gy + 12, gx + 7, gy + 12, ink, 1.8f);
         } else if (row_view == library_view::View::detailed) {
-            target_->DrawRoundedRectangle(D2D1::RoundedRect(D2D1::RectF(gx - 13, gy - 11, gx + 13, gy + 11), 3, 3), solid_.Get(), 1.8f);
+            target_->DrawRoundedRectangle(corners::rect(D2D1::RectF(gx - 13, gy - 11, gx + 13, gy + 11), 3, 3), solid_.Get(), 1.8f);
             line(gx - 4, gy - 11, gx - 4, gy + 11, ink, 1.8f);
             line(gx + 1, gy + 3, gx + 8, gy + 3, ink, 1.5f);
             line(gx + 1, gy + 7, gx + 8, gy + 7, ink, 1.5f);
         } else if (row_view == library_view::View::bookshelf) {
             // Cover Flow: one cover facing front between two turned in perspective, over a floor line.
-            target_->DrawRoundedRectangle(D2D1::RoundedRect(D2D1::RectF(gx - 5, gy - 11, gx + 5, gy + 5), 1.5f, 1.5f), solid_.Get(), 1.6f);
+            target_->DrawRoundedRectangle(corners::rect(D2D1::RectF(gx - 5, gy - 11, gx + 5, gy + 5), 1.5f, 1.5f), solid_.Get(), 1.6f);
             for (const float side : {-1.0f, 1.0f}) {
                 const D2D1_POINT_2F quad[] = {{gx + side * 8, gy - 9}, {gx + side * 14, gy - 12}, {gx + side * 14, gy + 8}, {gx + side * 8, gy + 3}};
                 for (int edge = 0; edge < 4; ++edge) line(quad[edge].x, quad[edge].y, quad[(edge + 1) % 4].x, quad[(edge + 1) % 4].y, ink, 1.4f);
             }
             line(gx - 4, gy + 9, gx + 4, gy + 9, gray(ink.r, ink.a * 0.45f), 1.4f);
+        } else if (row_view == library_view::View::big_box) {
+            // A box seen from its corner: the front, the spine beside it, the top.
+            const D2D1_POINT_2F front[] = {{gx - 5, gy - 7}, {gx + 11, gy - 9}, {gx + 11, gy + 10}, {gx - 5, gy + 13}};
+            for (int edge = 0; edge < 4; ++edge) line(front[edge].x, front[edge].y, front[(edge + 1) % 4].x, front[(edge + 1) % 4].y, ink, 1.6f);
+            line(gx - 5, gy - 7, gx - 11, gy - 10, ink, 1.6f); line(gx - 11, gy - 10, gx - 11, gy + 9, ink, 1.6f); line(gx - 11, gy + 9, gx - 5, gy + 13, ink, 1.6f);
+            line(gx - 11, gy - 10, gx + 4, gy - 12, ink, 1.6f); line(gx + 4, gy - 12, gx + 11, gy - 9, ink, 1.6f);
         } else {
             for (int bar = -1; bar <= 1; ++bar) {
                 target_->FillRectangle(D2D1::RectF(gx - 11, gy + bar * 7.0f - 2, gx - 7, gy + bar * 7.0f + 2), solid_.Get());
@@ -346,13 +349,14 @@ void Renderer::drawLibraryList() {
     const auto& cards = *cards_;
     const bool detailed = context_->library_mode == library_view::View::detailed;
     const bool plus = context_->library_mode == library_view::View::list_plus;
-    const bool stage = context_->library_mode == library_view::View::stage; // Titles alone, over the game's background.
+    const bool big = context_->library_mode == library_view::View::big_box;
+    const bool stage = context_->library_mode == library_view::View::stage || big; // Titles alone, over the game's background.
     const float left = library_layout::rowLeft(context_->library_mode, width, height);
     const float right = library_layout::rowRight(context_->library_mode, width, height);
     const list_layout::Columns columns{width, context_->library_options};
     if (!detailed && !plus && !stage && context_->library_search_progress < 0.005f) {
         const auto heading = [&](const wchar_t* title, settings_ui::Rect r) {
-            textLine(upper(title), r.left - 20, list_layout::list_top - 26, r.right - r.left + 20, friend_status_font_.Get(), palette::muted(), DWRITE_TEXT_ALIGNMENT_TRAILING);
+            textLine(title, r.left - 20, list_layout::list_top - 26, r.right - r.left + 20, friend_status_font_.Get(), palette::muted(), DWRITE_TEXT_ALIGNMENT_TRAILING);
         };
         if (context_->library_options.list_year) heading(tr(L"Rok"), columns.year());
         if (context_->library_options.list_playtime) heading(tr(L"Czas gry"), columns.playtime());
@@ -360,9 +364,9 @@ void Renderer::drawLibraryList() {
     }
     const float bottom = height - list_layout::bottom_margin;
     // A quiet surface keeps the browser legible even over very bright artwork.
-    if (!stage) { // Scena: its shade does it (drawLibraryStageShade).
+    if (!stage || big) { // Scena: its shade does it (drawLibraryStageShade).
         brush(gray(0.025f, 0.48f));
-        target_->FillRoundedRectangle(D2D1::RoundedRect(D2D1::RectF(left - 12, list_layout::list_top - 12, right + 12, bottom + 8), 22, 22), solid_.Get());
+        target_->FillRoundedRectangle(corners::rect(D2D1::RectF(left - 12, list_layout::list_top - 12, right + 12, bottom + 8), 22, 22), solid_.Get());
     }
     target_->PushAxisAlignedClip(D2D1::RectF(0, list_layout::list_top - 10, width, bottom), D2D1_ANTIALIAS_MODE_PER_PRIMITIVE);
     const bool row_focus = !context_->library_controls || (context_->library_controls->focus < 0 &&
@@ -377,11 +381,11 @@ void Renderer::drawLibraryList() {
         // A lighter card, no outline (as the rows of every menu); bright enough to find from the
         // sofa over the game's background.
         brush(gray(1, (row_focus ? (plus ? 0.92f : 0.22f) : 0.07f) * card.opacity));
-        target_->FillRoundedRectangle(row.bottom - row.top <= 64 ? pill(row) : D2D1::RoundedRect(row, 16, 16), solid_.Get());
+        target_->FillRoundedRectangle(row.bottom - row.top <= 64 ? pill(row) : corners::rect(row, 16, 16), solid_.Get());
         if (!plus && !stage) {
             // Keep the selected game identifiable while its actions or the top bar have focus.
             brush(uiAccent((row_focus ? 0.95f : 0.4f) * card.opacity));
-            target_->FillRoundedRectangle(D2D1::RoundedRect(D2D1::RectF(left - 8, row.top + 16, left - 3, row.bottom - 16), 2.5f, 2.5f), solid_.Get());
+            target_->FillRoundedRectangle(corners::rect(D2D1::RectF(left - 8, row.top + 16, left - 3, row.bottom - 16), 2.5f, 2.5f), solid_.Get());
         }
     }
     for (size_t i = 0; i < cards.size(); ++i) {
@@ -408,7 +412,7 @@ void Renderer::drawLibraryList() {
         if (!stage) {
             const auto thumb = D2D1::RectF(card.x, card.y, card.x + card.size, card.y + card.size);
             const auto shape = tileShape(thumb, tile_shape_);
-            brush(D2D1::ColorF(0.13f, 0.17f, 0.2f, card.opacity));
+            brush(flipped() ? gray(1, 0.10f * card.opacity) : D2D1::ColorF(0.13f, 0.17f, 0.2f, card.opacity));
             if (shape) target_->FillGeometry(shape.Get(), solid_.Get());
             if (shape && i < covers_.size())
                 fillImage(covers_[i], thumb, 9, card.opacity * card.cover_opacity * reveal(covers_[i]) * (uninstalled && !focused ? 0.55f : 1.0f),
@@ -443,7 +447,7 @@ void Renderer::drawLibraryList() {
         }
     }
     target_->PopAxisAlignedClip();
-    if (plus) drawLibraryListPlus(); else if (detailed) drawLibraryDetailed(); else if (stage) drawLibraryStage(); else drawLibraryPreview();
+    if (plus) drawLibraryListPlus(); else if (detailed) drawLibraryDetailed(); else if (big) drawLibraryBigBox(); else if (stage) drawLibraryStage(); else drawLibraryPreview();
 }
 
 void Renderer::drawLibraryListPlus() {
@@ -454,14 +458,14 @@ void Renderer::drawLibraryListPlus() {
     const float fade = smoothFade(detail_), left = layout.infoLeft(), width = layout.infoWidth();
     const auto hero = box(layout.hero());
     brush(gray(0.05f));
-    target_->FillRoundedRectangle(D2D1::RoundedRect(hero, 12, 12), solid_.Get());
+    target_->FillRoundedRectangle(corners::rect(hero, 12, 12), solid_.Get());
     auto* image = selected_ < heroes_.size() && heroes_[selected_].bitmap ? &heroes_[selected_] :
         selected_ < covers_.size() ? &covers_[selected_] : nullptr;
     if (image) fillImage(*image, hero, 12, fade * reveal(*image), false);
     // The game's video (Filmy w tle) takes the picture's place once it plays.
     if (videoShown()) {
         Microsoft::WRL::ComPtr<ID2D1RoundedRectangleGeometry> rounded;
-        if (SUCCEEDED(factory_->CreateRoundedRectangleGeometry(D2D1::RoundedRect(hero, 12, 12), rounded.GetAddressOf()))) drawVideoIn(hero, rounded.Get(), fade);
+        if (SUCCEEDED(factory_->CreateRoundedRectangleGeometry(corners::rect(hero, 12, 12), rounded.GetAddressOf()))) drawVideoIn(hero, rounded.Get(), fade);
     }
     float y = hero.bottom + 20;
     y += paragraph(game.name, left, y, width, category_font_.Get(), palette::text(fade), 2) + 12;
@@ -482,10 +486,10 @@ void Renderer::drawLibraryListPlus() {
                  left, y + 8, width, settings_body_font_.Get(), palette::muted(fade));
         const float share = std::clamp(static_cast<float>(info->achievements_unlocked) / info->achievements_total, 0.0f, 1.0f);
         brush(gray(1, 0.12f * fade));
-        target_->FillRoundedRectangle(D2D1::RoundedRect(D2D1::RectF(left, y + 26, left + width, y + 30), 2, 2), solid_.Get());
+        target_->FillRoundedRectangle(corners::rect(D2D1::RectF(left, y + 26, left + width, y + 30), 2, 2), solid_.Get());
         if (share > 0) {
             brush(uiAccent(fade));
-            target_->FillRoundedRectangle(D2D1::RoundedRect(D2D1::RectF(left, y + 26, left + width * share, y + 30), 2, 2), solid_.Get());
+            target_->FillRoundedRectangle(corners::rect(D2D1::RectF(left, y + 26, left + width * share, y + 30), 2, 2), solid_.Get());
         }
         y += 46;
     }
@@ -520,7 +524,7 @@ void Renderer::drawLibraryPreview() {
         const auto cover = D2D1::RectF(left - grow, top - grow + lift, left + size + grow, top + size + grow + lift);
         const auto shape = tileShape(cover, tile_shape_);
         if (!shape) return;
-        brush(D2D1::ColorF(0.13f, 0.17f, 0.2f));
+        brush(flipped() ? gray(1, 0.10f) : D2D1::ColorF(0.13f, 0.17f, 0.2f));
         target_->FillGeometry(shape.Get(), solid_.Get());
         if (selected_ < covers_.size()) fillImage(covers_[selected_], cover, 22, fade * card.cover_opacity * reveal(covers_[selected_]), false, shape.Get());
         brush(launch > 0.001f ? uiAccent(launch) : gray(1, 0.18f));
@@ -556,8 +560,8 @@ void Renderer::drawLibraryPreview() {
 // The same frosted information cards as the game's page, sized for an inline preview.
 void Renderer::drawLibraryDescription(settings_ui::Rect rect, float alpha) {
     if (rect.bottom - rect.top < 90) return;
-    glassFill(glassPanel(D2D1::RoundedRect(box(rect), 20, 20), 18), gray(0.04f, 0.78f), alpha);
-    textLine(upper(tr(L"Opis")), rect.left + 24, rect.top + 30, rect.right - rect.left - 48,
+    glassFill(glassPanel(corners::rect(box(rect), 20, 20), 18), gray(0.04f, 0.78f), alpha);
+    textLine(tr(L"Opis"), rect.left + 24, rect.top + 30, rect.right - rect.left - 48,
              friend_section_font_.Get(), palette::muted(alpha));
     const auto* info = context_->preview;
     const auto description = info && !info->description.empty() ? info->description : std::wstring(tr(L"Opis gry nie jest dostępny."));
@@ -568,15 +572,15 @@ void Renderer::drawLibraryDescription(settings_ui::Rect rect, float alpha) {
 }
 
 void Renderer::drawLibraryFacts(settings_ui::Rect rect, float alpha, bool metadata) {
-    glassFill(glassPanel(D2D1::RoundedRect(box(rect), 20, 20), 18), gray(0.04f, 0.78f), alpha);
+    glassFill(glassPanel(corners::rect(box(rect), 20, 20), 18), gray(0.04f, 0.78f), alpha);
     const float left = rect.left + 24, width = rect.right - rect.left - 48;
-    if (metadata) textLine(upper(tr(L"Informacje")), left, rect.top + 30, width, friend_section_font_.Get(), palette::muted(alpha));
+    if (metadata) textLine(tr(L"Informacje"), left, rect.top + 30, width, friend_section_font_.Get(), palette::muted(alpha));
     const auto* info = context_->preview;
     const bool achievements = info && info->achievements_total;
     const float stat_width = achievements ? (width - 24) * 0.5f : width;
     const float top = rect.top + (metadata ? 66 : 24);
     const auto stat = [&](const wchar_t* label, const std::wstring& value, float x) {
-        textLine(upper(label), x, top, stat_width, friend_section_font_.Get(), palette::muted(alpha));
+        textLine(label, x, top, stat_width, friend_section_font_.Get(), palette::muted(alpha));
         textLine(value, x, top + 28, stat_width, category_font_.Get(), palette::text(alpha));
     };
     stat(tr(L"Czas gry"), info && info->playtime_minutes ? formatPlaytime(*info->playtime_minutes) : L"-", left);
@@ -585,10 +589,10 @@ void Renderer::drawLibraryFacts(settings_ui::Rect rect, float alpha, bool metada
         stat(tr(L"Osiągnięcia"), std::to_wstring(info->achievements_unlocked) + L" / " + std::to_wstring(info->achievements_total), x);
         const float share = std::clamp(static_cast<float>(info->achievements_unlocked) / info->achievements_total, 0.0f, 1.0f);
         const auto bar = D2D1::RectF(x, top + 49, x + stat_width, top + 53);
-        brush(gray(1, 0.12f * alpha)); target_->FillRoundedRectangle(D2D1::RoundedRect(bar, 2, 2), solid_.Get());
+        brush(gray(1, 0.12f * alpha)); target_->FillRoundedRectangle(corners::rect(bar, 2, 2), solid_.Get());
         if (share > 0) {
             brush(uiAccent(alpha));
-            target_->FillRoundedRectangle(D2D1::RoundedRect(D2D1::RectF(x, bar.top, x + stat_width * share, bar.bottom), 2, 2), solid_.Get());
+            target_->FillRoundedRectangle(corners::rect(D2D1::RectF(x, bar.top, x + stat_width * share, bar.bottom), 2, 2), solid_.Get());
         }
     }
     if (!metadata || !info) return;
@@ -616,8 +620,8 @@ void Renderer::drawLibraryLogo(D2D1_RECT_F rect, float alpha) {
         const float w = source.right - source.left, h = source.bottom - source.top;
         if (w <= 0 || h <= 0) return;
         const float scale = std::min((rect.right - rect.left) / w, (rect.bottom - rect.top) / h);
-        target_->DrawBitmap(logo.bitmap.Get(), D2D1::RectF(rect.left, rect.bottom - h * scale, rect.left + w * scale, rect.bottom),
-            alpha * reveal(logo), D2D1_BITMAP_INTERPOLATION_MODE_LINEAR, &source);
+        drawLogo(logo, D2D1::RectF(rect.left, rect.bottom - h * scale, rect.left + w * scale, rect.bottom),
+            alpha * reveal(logo), source);
     } else if (!context_->logo_pending && (selected_ >= logos_.size() || !logos_[selected_].decoding)) {
         settings_heading_font_->SetWordWrapping(DWRITE_WORD_WRAPPING_WRAP);
         text((*cards_)[selected_].game.name, rect.left, rect.top, rect.right - rect.left, rect.bottom - rect.top,
@@ -629,7 +633,7 @@ void Renderer::drawLibraryLogo(D2D1_RECT_F rect, float alpha) {
 void Renderer::drawLibraryActions() {
     if (!context_->library_controls || !library_view::actions(context_->library_mode) || selected_ >= cards_->size()) return;
     const bool stage = context_->library_mode == library_view::View::stage;
-    const library_presentation::Layout layout{viewport_.width, viewport_.height, stage};
+    const library_presentation::Layout layout{viewport_.width, viewport_.height, context_->library_mode};
     const auto& state = *context_->library_controls;
     // PSfive's pair: glass pills, the white one gliding to the focused button.
     const bool on_actions = state.action >= 0 && !state.open() && state.focus < 0;
@@ -822,6 +826,7 @@ void Renderer::drawLibraryDetailed() {
     squircle_corner_ = 0.2f; // The wide preview banner needs shallower corners than a cover.
     const auto shape = tileShape(hero, tile_shape_);
     squircle_corner_ = previous_corner;
+    std::optional<OwnColours> own(std::in_place, *this); // The banner's picture, its shade and the words on it.
     brush(gray(0.045f));
     if (shape) {
         target_->FillGeometry(shape.Get(), solid_.Get());
@@ -852,12 +857,13 @@ void Renderer::drawLibraryDetailed() {
     if (info && !info->release_date.empty()) facts += L"   ·   " + releaseText(info->release_date);
     if (info && !info->genres.empty()) facts += L"   ·   " + info->genres;
     textLine(facts, left + 28, layout.factsCenter(), width - 56, settings_body_font_.Get(), gray(0.82f, fade));
-    drawLibraryDescription(layout.description(), fade);
-    drawLibraryFacts(layout.facts(), fade, true);
     // Glass captures the scene before any buttons are painted, as on the full details page.
     drawLibraryActions();
     const float rating_left = layout.action(1).right + 24;
     drawRating(rating_left, layout.actionTop() + 9, layout.right() - 28 - rating_left, fade);
+    own.reset();
+    drawLibraryDescription(layout.description(), fade);
+    drawLibraryFacts(layout.facts(), fade, true);
 }
 
 // Scena's background: dark under the titles on the left, fading out across the picture; the top bar
@@ -868,7 +874,7 @@ void Renderer::drawLibraryStageShade() {
     const auto fill = [&](D2D1_POINT_2F from, D2D1_POINT_2F to, std::initializer_list<D2D1_GRADIENT_STOP> stops) {
         Microsoft::WRL::ComPtr<ID2D1GradientStopCollection> collection;
         Microsoft::WRL::ComPtr<ID2D1LinearGradientBrush> shade;
-        if (SUCCEEDED(target_->CreateGradientStopCollection(stops.begin(), static_cast<UINT32>(stops.size()), collection.GetAddressOf())) &&
+        if (SUCCEEDED(createStops(stops.begin(), static_cast<UINT32>(stops.size()), collection.GetAddressOf())) &&
             SUCCEEDED(target_->CreateLinearGradientBrush(D2D1::LinearGradientBrushProperties(from, to), collection.Get(), shade.GetAddressOf())))
             target_->FillRectangle(D2D1::RectF(0, 0, width, height), shade.Get());
     };
@@ -915,12 +921,12 @@ void Renderer::drawLibraryStage() {
     if (!platform.empty()) x += drawPsfiveBadge(platform, x, cy, fade) + 12;
     const auto pill = [&](const std::wstring& value, const wchar_t* label, auto icon) {
         const float value_w = std::ceil(textAdvance(value, category_font_.Get()));
-        const std::wstring caption = upper(label);
+        const std::wstring caption = label;
         const float caption_w = std::ceil(textAdvance(caption, friend_section_font_.Get()));
         const float w = 18 + 24 + 12 + value_w + 10 + caption_w + 20;
         if (x + w > layout.right()) return;
         const auto r = D2D1::RectF(x, cy - h * 0.5f, x + w, cy + h * 0.5f);
-        glassFill(glassPanel(D2D1::RoundedRect(r, h * 0.5f, h * 0.5f), 12), gray(0.06f, 0.62f), fade);
+        glassFill(glassPanel(corners::rect(r, h * 0.5f, h * 0.5f), 12), gray(0.06f, 0.62f), fade);
         icon(x + 18 + 12, cy);
         textLine(value, x + 18 + 24 + 12, cy, value_w + 2, category_font_.Get(), gray(0.97f, fade));
         textLine(caption, x + 18 + 24 + 12 + value_w + 10, cy + 1, caption_w + 2, friend_section_font_.Get(), palette::muted(fade));
@@ -945,7 +951,7 @@ void Renderer::drawLibraryTabs() {
 
 // Metro, Flix and PSfive (their "Pasek kategorii" option): the library's strip in the middle of the screen.
 void Renderer::drawHomeTabs() {
-    drawCategoryStrip(context_->home_tabs, context_->home_tab, true, context_->home_tabs_alpha, context_->home_tabs_focus);
+    drawCategoryStrip(context_->home_tabs, context_->home_tab, true, context_->home_tabs_alpha, context_->home_tabs_focus, 0, false, context_->home_tabs_taken);
 }
 
 // The small LB / RB (L1 / R1, L / R, PgUp / PgDn) key caps beside the strip.
@@ -964,17 +970,17 @@ float Renderer::drawShoulderHint(bool next, float edge, float cy, float alpha) {
 // `home`: centred on the screen (library_tabs::home), else in the library's top bar. Both show three
 // tabs, the first one at the left and later selections in the middle. `focused`: the strip has the
 // pad focus (Metro's and PSfive's Up from the tiles).
-void Renderer::drawCategoryStrip(const std::vector<ViewContext::LibraryTab>& tabs, float glide, bool home, float bar, bool focused, float dy, bool fit) {
+void Renderer::drawCategoryStrip(const std::vector<ViewContext::LibraryTab>& tabs, float glide, bool home, float bar, bool focused, float dy, bool fit, float taken) {
     if (tabs.empty() || bar < 0.01f) return;
     const float width = viewport_.width;
-    const float slot = home ? library_tabs::home::slot(width) : library_tabs::slot(width);
-    const float cx = home ? library_tabs::home::center(width) : library_tabs::center(width);
+    const float slot = home ? library_tabs::home::slot(width, taken) : library_tabs::slot(width);
+    const float cx = home ? library_tabs::home::center(width, taken) : library_tabs::center(width);
     const float shift = library_tabs::focusOffset(glide);
     // fit: a strip of one to three tabs takes only the room they need, centred (the stores').
     fit = fit && tabs.size() <= 3;
     const float slots = fit ? static_cast<float>(tabs.size()) : 3.0f, half_span = slots * 0.5f * slot;
     const auto tabAt = [&](float offset) {
-        auto r = home ? library_tabs::home::tab(offset, width, glide) : library_tabs::tab(offset, width, glide);
+        auto r = home ? library_tabs::home::tab(offset, width, glide, taken) : library_tabs::tab(offset, width, glide);
         if (fit) { const float c = cx + (offset + glide - (slots - 1) * 0.5f) * slot, half = slot * 0.5f - 10; r = {c - half, library_tabs::top, c + half, library_tabs::top + library_tabs::height}; }
         r.top += dy; r.bottom += dy; // dy: the strip lowered to the height of a page's own back button.
         return r;
@@ -987,7 +993,7 @@ void Renderer::drawCategoryStrip(const std::vector<ViewContext::LibraryTab>& tab
         drawShoulderHint(true, cx + half_span + 8, cy, bar * std::lerp(0.4f, 1.0f, last));
     }
     const auto pill = tabAt(0);
-    const auto shape = D2D1::RoundedRect(box(pill), library_tabs::height * 0.5f, library_tabs::height * 0.5f);
+    const auto shape = corners::rect(box(pill), library_tabs::height * 0.5f, library_tabs::height * 0.5f);
     glassFill(glassPanel(shape, 12), D2D1::ColorF(0.16f, 0.17f, 0.19f, 0.78f), bar);
     if (focused) {
         Microsoft::WRL::ComPtr<ID2D1RoundedRectangleGeometry> outline;
@@ -1009,8 +1015,7 @@ void Renderer::drawCategoryStrip(const std::vector<ViewContext::LibraryTab>& tab
             drawPlatformMark(tabs[i].mark, (r.left + r.right) * 0.5f - logo_w * 0.5f, cy, 24, r.right - r.left - 40, alpha * std::lerp(0.5f, 1.0f, focus), button_font_.Get());
             continue;
         }
-        std::wstring title = tabs[i].title;
-        if (!title.empty()) CharUpperBuffW(title.data(), static_cast<DWORD>(title.size()));
+        const auto& title = tabs[i].title;
         // A home page without games of its own (Metro's start) has no count.
         const bool counted = (!home || tabs[i].count) && !tabs[i].uncounted;
         const std::wstring count = std::to_wstring(tabs[i].count);
@@ -1106,10 +1111,8 @@ void Renderer::drawOverviewPanel() {
     for (size_t i = 0; i < facts.size(); ++i) {
         const float x = left + (i % 2) * (box_width + 8), top = y + (i / 2) * (box_height + 8);
         brush(gray(1, 0.05f * fade));
-        target_->FillRoundedRectangle(D2D1::RoundedRect(D2D1::RectF(x, top, x + box_width, top + box_height), 14, 14), solid_.Get());
-        std::wstring label = facts[i].label;
-        if (!label.empty()) CharUpperBuffW(label.data(), static_cast<DWORD>(label.size()));
-        textLine(label, x + 12, top + 17, box_width - 24, friend_status_font_.Get(), gray(0.62f, fade));
+        target_->FillRoundedRectangle(corners::rect(D2D1::RectF(x, top, x + box_width, top + box_height), 14, 14), solid_.Get());
+        textLine(facts[i].label, x + 12, top + 17, box_width - 24, friend_status_font_.Get(), gray(0.62f, fade));
         textLine(facts[i].value, x + 12, top + 39, box_width - 24, menu_font_.Get(), gray(0.95f, fade));
         if (facts[i].share >= 0) {
             brush(gray(1, 0.12f * fade)); target_->FillRectangle(D2D1::RectF(x + 12, top + box_height - 6, x + box_width - 12, top + box_height - 4), solid_.Get());

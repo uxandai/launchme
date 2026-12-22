@@ -10,6 +10,10 @@
 #include <dxgi.h>
 #else
 #include <dlfcn.h>
+#ifdef __APPLE__
+#include <sys/mount.h>
+#include <sys/sysctl.h>
+#endif
 #include <iterator>
 #include <memory>
 #include <sstream>
@@ -124,6 +128,22 @@ void readVulkanGpu(HardwareProfile& profile) {
 
 HardwareProfile readHardwareProfile() {
     HardwareProfile profile;
+#ifdef __APPLE__
+    // One chip: its name is the processor's and the GPU's, and they share the installed memory.
+    char chip[256]{};
+    size_t size = sizeof(chip) - 1;
+    if (::sysctlbyname("machdep.cpu.brand_string", chip, &size, nullptr, 0) == 0) profile.cpu = profile.gpu = hardware_profile::cleanGpuName(chip);
+    uint64_t installed = 0;
+    size = sizeof(installed);
+    if (::sysctlbyname("hw.memsize", &installed, &size, nullptr, 0) == 0) profile.ram_mb = static_cast<uint32_t>(installed >> 20);
+    profile.vram_mb = hardware_profile::vramMb(0, installed);
+    struct statfs* mounted = nullptr;
+    for (int i = 0, count = ::getmntinfo(&mounted, MNT_NOWAIT); i < count; ++i) {
+        const auto& volume = mounted[i];
+        if (!(volume.f_flags & MNT_LOCAL) || (volume.f_flags & (MNT_RDONLY | MNT_DONTBROWSE))) continue;
+        profile.free_mb = std::max<uint64_t>(profile.free_mb, static_cast<uint64_t>(volume.f_bavail) * volume.f_bsize >> 20);
+    }
+#else
     readVulkanGpu(profile);
     std::ifstream cpu("/proc/cpuinfo");
     for (std::string line; std::getline(cpu, line);) {
@@ -152,6 +172,7 @@ HardwareProfile readHardwareProfile() {
         const auto space = std::filesystem::space(point, error);
         return error ? std::nullopt : std::optional<uint64_t>(space.available);
     });
+#endif
     if (!profile.free_mb) {
         std::error_code error;
         if (const char* home = std::getenv("HOME"))

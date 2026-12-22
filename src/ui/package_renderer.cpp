@@ -172,6 +172,7 @@ Renderer::Cover* Renderer::packageFrame(const package_look::Frame& frame) {
 }
 
 void Renderer::drawPackageFront(const PackageFront& p) {
+    const OwnColours own(*this);
     if (!p.at || p.alpha < 0.003f || !createShelfResources()) return;
     const auto look = package_look::of(p.kind);
     const float alpha = p.alpha;
@@ -249,7 +250,7 @@ void Renderer::drawPackageFront(const PackageFront& p) {
     if (!package_light_) {
         const D2D1_GRADIENT_STOP stops[] = {{0, gray(1, 0.075f)}, {0.30f, gray(1, 0.0f)}, {0.70f, gray(0, 0.0f)}, {1, gray(0, 0.20f)}};
         ComPtr<ID2D1GradientStopCollection> collection;
-        if (SUCCEEDED(target_->CreateGradientStopCollection(stops, 4, collection.GetAddressOf())))
+        if (SUCCEEDED(createStops(stops, 4, collection.GetAddressOf())))
             target_->CreateLinearGradientBrush(D2D1::LinearGradientBrushProperties({0, 0}, {0, 1}), collection.Get(), package_light_.GetAddressOf());
     }
     if (package_light_) {

@@ -1,5 +1,6 @@
 #pragma once
 #include "settings_view.hpp"
+#include "../platform/program_files.hpp"
 
 #include <algorithm>
 #include <cstdint>
@@ -23,6 +24,7 @@ struct Request {
     // Lower case, with the dot (".exe"); empty = every file. A folder picker lists no files.
     std::vector<std::wstring> extensions;
     std::wstring filter_label;  // The type button's label while `extensions` apply.
+    bool programs = false;         // Also the system's own programs `extensions` cannot name (program_files.hpp).
     bool all_files_option = false; // The type button switches to every file.
     bool images = false;           // Preview of the highlighted PNG/JPEG on the right.
     bool folder_option = false;    // A file picker that also takes the open folder ("Wybierz ten folder": Dodaj grę).
@@ -99,6 +101,7 @@ struct State {
     bool accepts(const std::filesystem::path& file) const {
         if (folderMode()) return false;
         if (request.extensions.empty() || all_files) return true;
+        if (request.programs && program_files::unnamed(file)) return true;
         auto extension = file.extension().wstring();
         std::transform(extension.begin(), extension.end(), extension.begin(), ::towlower);
         return std::find(request.extensions.begin(), request.extensions.end(), extension) != request.extensions.end();

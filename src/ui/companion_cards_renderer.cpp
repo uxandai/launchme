@@ -29,14 +29,14 @@ void Renderer::drawCompanionCardGlow(D2D1_RECT_F rect, companion::Look look, flo
     if (auto* collection = gradientStops(stops, 3); collection &&
         SUCCEEDED(target_->CreateRadialGradientBrush(D2D1::RadialGradientBrushProperties(
             D2D1::Point2F(rect.left + w * 0.5f, rect.top + h * 0.48f), {}, w * 0.62f, h * 0.58f), collection, glow.GetAddressOf())))
-        target_->FillRoundedRectangle(D2D1::RoundedRect(rect, 12, 12), glow.Get());
+        target_->FillRoundedRectangle(corners::rect(rect, 12, 12), glow.Get());
 }
 
 // A companion card: the interface's tile shape with the compact corners of the frame around it.
 ComPtr<ID2D1Geometry> Renderer::companionCardShape(D2D1_RECT_F rect) {
     const float corner = squircle_corner_, reference = corner_reference_;
     squircle_corner_ = 0.4f; corner_reference_ = 64;
-    auto shape = tileShape(rect, tile_shape_);
+    auto shape = tileShape(rect, widgetShape());
     squircle_corner_ = corner; corner_reference_ = reference;
     return shape;
 }
@@ -57,12 +57,12 @@ void Renderer::drawCompanionCardFocus(D2D1_RECT_F rect, int surface, float alpha
     const auto current = D2D1::RectF(frame.left.value - out, frame.top.value - out, frame.right.value + out, frame.bottom.value + out);
     const float corner = squircle_corner_, reference = corner_reference_;
     squircle_corner_ = 0.4f; corner_reference_ = 64 + out / 0.4f;
-    ComPtr<ID2D1Geometry> shape = tileShape(current, tile_shape_);
+    ComPtr<ID2D1Geometry> shape = tileShape(current, widgetShape());
     squircle_corner_ = corner; corner_reference_ = reference;
     if (surface == 1) {
         // The desktop window's cards keep its own 10 px corners: the frame follows them.
         ComPtr<ID2D1RoundedRectangleGeometry> rounded;
-        if (SUCCEEDED(factory_->CreateRoundedRectangleGeometry(D2D1::RoundedRect(current, 10 + out, 10 + out), rounded.GetAddressOf()))) shape = rounded;
+        if (SUCCEEDED(factory_->CreateRoundedRectangleGeometry(corners::rect(current, 10 + out, 10 + out), rounded.GetAddressOf()))) shape = rounded;
     }
     if (!shape) return;
     // As a focused cover's (Interfejs → Animacja poświaty): the travelling highlight on one thin
@@ -77,7 +77,7 @@ void Renderer::drawCompanionCardFocus(D2D1_RECT_F rect, int surface, float alpha
 void Renderer::drawCompanionDialog(D2D1_RECT_F panel, const std::wstring& title, float alpha) {
     constexpr float padding = companion_ui::dialog_padding;
     const float radius = desktop_style_ ? 14.0f : 22.0f;
-    const auto shape = D2D1::RoundedRect(panel, radius, radius);
+    const auto shape = corners::rect(panel, radius, radius);
     const auto glass = glassPanel(shape); // Frost the scene before dimming the surrounding area.
     brush(gray(0, 0.6f * alpha));
     target_->FillRectangle(D2D1::RectF(0, 0, viewport_.width, viewport_.height), solid_.Get());
@@ -194,7 +194,7 @@ float Renderer::drawCompanionAffinity(float left, float cy, float alpha, bool dr
     if (!flame.empty()) textLine(flame, rect.left + padding + level_w, text_y, flame_w + 4, font, D2D1::ColorF(1.0f, 0.66f, 0.3f, alpha));
     if (card) { // A referee's card, a little tilted, after the level and the streak.
         const float x = rect.left + padding + level_w + flame_w + card_gap + card_w * 0.5f;
-        const auto shape = D2D1::RoundedRect(D2D1::RectF(x - card_w * 0.5f, text_y - card_h * 0.5f, x + card_w * 0.5f, text_y + card_h * 0.5f), 1.6f, 1.6f);
+        const auto shape = corners::rect(D2D1::RectF(x - card_w * 0.5f, text_y - card_h * 0.5f, x + card_w * 0.5f, text_y + card_h * 0.5f), 1.6f, 1.6f);
         D2D1_MATRIX_3X2_F transform{};
         target_->GetTransform(&transform);
         target_->SetTransform(D2D1::Matrix3x2F::Rotation(12, D2D1::Point2F(x, text_y)) * transform);
@@ -205,12 +205,7 @@ float Renderer::drawCompanionAffinity(float left, float cy, float alpha, bool dr
     if (!bar) return width;
     // Her sympathy towards the next level: a thin bar along the badge's bottom.
     const float bar_left = rect.left + padding, bar_right = rect.right - padding, bar_y = rect.bottom - 6;
-    brush(gray(1, 0.16f * alpha)); target_->FillRoundedRectangle(D2D1::RoundedRect(D2D1::RectF(bar_left, bar_y - 1.5f, bar_right, bar_y + 1.5f), 1.5f, 1.5f), solid_.Get());
-    const float filled = bar_left + (bar_right - bar_left) * std::clamp(progress, 0.0f, 1.0f);
-    if (filled > bar_left + 0.5f) {
-        brush(affinityPink(alpha));
-        target_->FillRoundedRectangle(D2D1::RoundedRect(D2D1::RectF(bar_left, bar_y - 1.5f, filled, bar_y + 1.5f), 1.5f, 1.5f), solid_.Get());
-    }
+    this->draw(ui::Bar{.left = bar_left, .right = bar_right, .y = bar_y, .value = std::max(0.0f, progress), .height = 3, .alpha = alpha, .ink = affinityPink(1)});
     return width;
 }
 
@@ -263,7 +258,7 @@ void Renderer::drawCompanionPreviews(const settings_ui::Layout& layout, const se
             D2D1_GRADIENT_STOP stops[2]{{0, D2D1::ColorF(0, 0, 0, 0)}, {1, D2D1::ColorF(0, 0, 0, 0.72f)}};
             ComPtr<ID2D1GradientStopCollection> collection;
             ComPtr<ID2D1LinearGradientBrush> fade;
-            if (SUCCEEDED(target_->CreateGradientStopCollection(stops, 2, collection.GetAddressOf())) &&
+            if (SUCCEEDED(createStops(stops, 2, collection.GetAddressOf())) &&
                 SUCCEEDED(target_->CreateLinearGradientBrush(D2D1::LinearGradientBrushProperties(D2D1::Point2F(0, tile.bottom - 96), D2D1::Point2F(0, tile.bottom)),
                                                              collection.Get(), fade.GetAddressOf())))
                 target_->FillRectangle(D2D1::RectF(tile.left, tile.bottom - 96, tile.right, tile.bottom), fade.Get());

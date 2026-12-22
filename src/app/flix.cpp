@@ -77,6 +77,7 @@ void Launcher::rebuildFlix(bool preserve_background) {
     flix_rows_ = std::move(rows);
     flix_card_rows_ = std::move(card_rows);
     flix_unfold_index_ = SIZE_MAX; flix_unfold_ = 0; // Card indexes change: a new rest unfolds again.
+    stampMacBuilds();
     if (same_list) renderer_.remapCovers(from, preserve_background);
     else { renderer_.resetCovers(cards_.size(), preserve_background); arrived_ = 0; }
     flix_slots_ = renderer_.slotGeneration();

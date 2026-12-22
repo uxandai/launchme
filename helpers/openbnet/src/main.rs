@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-// Native Windows counterpart of openbnet's backend::launch and model::plan_launch.
+// Windows and macOS counterpart of openbnet's backend::launch and model::plan_launch.
 // OpenBNet owns product selection and metadata. No registry writes or account access.
 #![cfg_attr(all(windows, not(test)), windows_subsystem = "windows")]
 
@@ -16,10 +16,11 @@ use openbnet_core::{
 use std::path::{Path, PathBuf};
 use std::process::Command;
 
-const HELP: &str = "Launchme OpenBNet for Windows\n--play PRODUCT --root GAME_FOLDER\n--install PRODUCT --root GAME_FOLDER --locale LOCALE\n--check PRODUCT --root GAME_FOLDER\n--remove PRODUCT --root GAME_FOLDER\n\nBased on GloriousEggroll/openbnet\nhttps://github.com/GloriousEggroll/openbnet";
+const HELP: &str = "Launchme OpenBNet\n--play PRODUCT --root GAME_FOLDER\n--install PRODUCT --root GAME_FOLDER --locale LOCALE\n--check PRODUCT --root GAME_FOLDER\n--remove PRODUCT --root GAME_FOLDER\n\nBased on GloriousEggroll/openbnet\nhttps://github.com/GloriousEggroll/openbnet";
 const INVALID: &str =
     "No matching active Battle.net installation. Refresh your library or check the game folder.";
 const SERVICE: &str = "Could not read the public Battle.net build information. Check your connection or turn off OpenBNet in Launchme.";
+const NO_WINE: &str = "The game needs the Wine command Launchme gives it. Start it from Launchme.";
 const MISSING: &str = "The game executable is missing or outside its installation. Check the installation in Battle.net.";
 
 fn installed(root: &Path, product: &str) -> Result<(PathBuf, Region), &'static str> {
@@ -64,9 +65,40 @@ fn command(root: &Path, config: &ProductConfig) -> Result<Command, &'static str>
     Ok(launch)
 }
 
+// The game's command handed to `runner`, a command that ends in the program Launchme expected: the
+// publisher's own choice of program and arguments replaces it. No runner: the command as it is.
+fn through(game: Command, runner: &[std::ffi::OsString]) -> Result<Command, &'static str> {
+    let Some((wine, words)) = runner.split_first() else {
+        return if cfg!(windows) { Ok(game) } else { Err(NO_WINE) };
+    };
+    let expected = words
+        .iter()
+        .position(|word| {
+            Path::new(word)
+                .extension()
+                .is_some_and(|ext| ext.eq_ignore_ascii_case("exe"))
+        })
+        .ok_or(NO_WINE)?;
+    let mut launch = Command::new(wine);
+    launch
+        .args(&words[..expected])
+        .arg(game.get_program())
+        .args(game.get_args())
+        .args(&words[expected + 1..]);
+    if let Some(folder) = game.get_current_dir() {
+        launch.current_dir(folder);
+    }
+    Ok(launch)
+}
+
 fn run() -> Result<(), &'static str> {
     let args: Vec<_> = std::env::args_os().skip(1).collect();
-    let [play, product, folder, path] = args.as_slice() else {
+    // macOS: after "--", the Wine command Launchme built for the game's program.
+    let (args, runner) = match args.iter().position(|arg| arg == "--") {
+        Some(at) => (&args[..at], &args[at + 1..]),
+        None => (&args[..], &[][..]),
+    };
+    let [play, product, folder, path] = args else {
         return Err(HELP);
     };
     if play != "--play" || folder != "--root" {
@@ -81,7 +113,8 @@ fn run() -> Result<(), &'static str> {
     let cdn = ribbit.cdn(product).map_err(|_| SERVICE)?;
     let config =
         fetch_product_config(&transport, &cdn, &version.product_config).map_err(|_| SERVICE)?;
-    let mut game = command(&root, &config)?.spawn().map_err(|_| MISSING)?;
+    let mut game = through(command(&root, &config)?, runner)?
+        .spawn().map_err(|_| MISSING)?;
     // Keep the process Launchme tracks alive while the game runs.
     game.wait()
         .map_err(|_| "Could not monitor the running game.")?;
@@ -164,6 +197,13 @@ mod tests {
             "Branch!STRING:0|Active!DEC:1|Product!STRING:0\neu|0|fenris\n",
         )
         .unwrap();
+        let runner = ["/w/wine", "/g/Old.exe", "-user"].map(Into::into);
+        let wine = through(launch, &runner).unwrap();
+        assert_eq!(wine.get_program(), "/w/wine");
+        assert_eq!(
+            wine.get_args().skip(1).collect::<Vec<_>>(),
+            ["-launch", "two words", "-user"]
+        );
         assert!(installed(&root, "fenris").is_err());
         fs::remove_dir_all(&root).unwrap();
     }

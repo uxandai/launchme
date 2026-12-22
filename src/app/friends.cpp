@@ -1,8 +1,9 @@
 // Right drawer: a small dashboard (clock, Steam friends / Discord / CPU / GPU tiles) with
-// the Steam friends list inside it. Friends, avatars, temperatures and the Discord state
+// the list of friends inside it (Steam's here, other networks' in friend_networks.cpp). Friends, avatars, temperatures and the Discord state
 // load off-thread; the tiles repaint only when a value (or the displayed minute) changes.
 #include "launcher.hpp"
 #include "../artwork/cover_cache.hpp"
+#include "../friends/friend_networks.hpp"
 #include "../library/visibility.hpp"
 #include "../ui/friends_layout.hpp"
 
@@ -16,17 +17,15 @@ namespace dashboard = friends_layout::dashboard;
 void Launcher::onFriends(std::unique_ptr<FriendsMessage> message) {
     // Only for the open drawer's latest request.
     if (!friends_open_ || message->generation != friends_generation_) return;
-    friends_ = std::move(message->result);
-    friends_loading_ = false;
+    const bool silent = message->result.no_presence;
+    friend_sources_[FriendNetwork::steam] = std::move(message->result);
+    friend_pending_.erase(FriendNetwork::steam);
+    composeFriends();
     // Steam may still be answering (a fresh session): ask again soon, the third time after a reconnect.
-    if (friends_.no_presence && friends_retries_ < 3) {
+    if (silent && friends_retries_ < 3) {
         static constexpr int seconds[] = {6, 20, 20};
         friends_retry_at_ = std::chrono::steady_clock::now() + std::chrono::seconds(seconds[friends_retries_]);
     } else friends_retry_at_ = {};
-    friends_scroll_ = 0;
-    friends_cursor_ = 0;
-    invalidateGameOverlay();
-    InvalidateRect(hwnd_, nullptr, FALSE);
 }
 
 void Launcher::onAvatar(std::unique_ptr<AvatarMessage> message) {
@@ -38,16 +37,24 @@ void Launcher::onAvatar(std::unique_ptr<AvatarMessage> message) {
 }
 
 void Launcher::loadFriends(bool retry) {
-    if (!retry) friends_retries_ = 0;
+    if (!retry) {
+        friends_retries_ = 0;
+        friends_scroll_ = 0;
+        friends_cursor_ = 0;
+        friend_filter_.reset();
+        friend_networks_ = friendNetworks();
+        std::erase_if(friend_sources_, [&](const auto& source) { return std::find(friend_networks_.begin(), friend_networks_.end(), source.first) == friend_networks_.end(); });
+        friend_pending_.clear();
+    }
     friends_retry_at_ = {};
-    friends_ = {};
-    friends_loading_ = true;
-    friends_scroll_ = 0;
-    friends_cursor_ = 0;
+    friend_sources_.erase(FriendNetwork::steam);
+    friend_pending_.insert(FriendNetwork::steam);
     renderer_.clearFriendAvatars();
     if (game_overlay_) game_overlay_->renderer().clearFriendAvatars();
     const auto generation = ++friends_generation_;
     friends_token_->store(generation);
+    loadNetworkFriends(generation);
+    composeFriends();
     const auto alive = alive_;
     const auto token = friends_token_;
     const auto hwnd = hwnd_;
@@ -59,7 +66,7 @@ void Launcher::loadFriends(bool retry) {
             // Everyone offline with names known: a session that announces no presence of its own gets none from
             // Steam (Aurelia's chat presence "offline"); the public profiles say who is online.
             const bool silent = message->result.error.empty() && std::none_of(people.begin(), people.end(),
-                [](const SteamFriend& person) { return person.status > 0 || !person.game.empty(); });
+                [](const FriendInfo& person) { return person.status > 0 || !person.game.empty(); });
             app.onFriends(std::move(message));
             // Aurelia's roster carries no avatars: the Steam client's cache or the public profiles have them.
             if (generation != app.friends_generation_ || people.empty()) return;
@@ -96,7 +103,7 @@ void Launcher::loadFriends(bool retry) {
     });
 }
 
-void Launcher::loadFriendAvatars(std::vector<SteamFriend> people, uint32_t generation) {
+void Launcher::loadFriendAvatars(std::vector<FriendInfo> people, uint32_t generation) {
     work_.start([alive = alive_, token = friends_token_, hwnd = hwnd_, generation, people = std::move(people), fetch = fetch_friend_avatar_] {
         const auto cache = coverCacheDirectory().parent_path() / L"avatars";
         const auto root = findSteamRoot();
@@ -112,7 +119,7 @@ void Launcher::loadFriendAvatars(std::vector<SteamFriend> people, uint32_t gener
     });
 }
 
-void Launcher::loadFriendPresence(std::vector<SteamFriend> people, uint32_t generation) {
+void Launcher::loadFriendPresence(std::vector<FriendInfo> people, uint32_t generation) {
     work_.start([alive = alive_, token = friends_token_, hwnd = hwnd_, generation, people = std::move(people), fetch = fetch_friend_profile_,
                  cache = friend_presence_cache_]() mutable {
         const auto current = [&] { return alive->load() && token->load() == generation; };
@@ -164,19 +171,15 @@ void Launcher::loadFriendPresence(std::vector<SteamFriend> people, uint32_t gene
 }
 
 // The public profiles' presence over the shown roster: the same friend keeps the focus as the order changes.
-void Launcher::friendPresenceFound(uint32_t generation, std::vector<SteamFriend> people) {
+void Launcher::friendPresenceFound(uint32_t generation, std::vector<FriendInfo> people) {
     if (!friends_open_ || generation != friends_generation_) return;
-    const uint64_t focused = friends_cursor_ < friends_.friends.size() ? friends_.friends[friends_cursor_].id : 0;
-    for (auto& person : friends_.friends) {
-        const auto found = std::find_if(people.begin(), people.end(), [&](const SteamFriend& other) { return other.id == person.id; });
+    for (auto& person : friend_sources_[FriendNetwork::steam].friends) {
+        const auto found = std::find_if(people.begin(), people.end(), [&](const FriendInfo& other) { return other.id == person.id; });
         if (found == people.end()) continue;
         person.status = found->status; person.game = found->game;
         if (person.avatar_url.empty()) person.avatar_url = found->avatar_url;
     }
-    sortFriends(friends_.friends);
-    for (size_t i = 0; i < friends_.friends.size(); ++i) if (friends_.friends[i].id == focused) friends_cursor_ = i;
-    invalidateGameOverlay();
-    InvalidateRect(hwnd_, nullptr, FALSE);
+    composeFriends();
 }
 
 // Temperatures and the Discord state, every ~2 s while the drawer is open. The worker
@@ -248,6 +251,8 @@ void Launcher::closeFriends() {
     friends_docked_ = false;
     friends_retry_at_ = {};
     friends_token_->store(++friends_generation_);
+    friend_pending_.clear();
+    if (friend_filter_) { friend_filter_.reset(); composeFriends(); } // The sidebar and the tile count everyone.
     if (!hud_polling_) stopDashboardPoll(); // Pinned temperatures keep their reader.
     InvalidateRect(hwnd_, nullptr, FALSE);
 }
@@ -282,7 +287,7 @@ void Launcher::scrollFriends(int amount) {
         drawer_glide_.valid = false;
         invalidateGameOverlay(); InvalidateRect(hwnd_, nullptr, FALSE); return;
     }
-    const int total = static_cast<int>(friends_layout::bottom(friends_.friends));
+    const int total = static_cast<int>(friends_layout::bottom(friends_.friends, friendTabs()));
     const int limit = std::max(0, total - static_cast<int>(friendsFrame().height) + 12);
     friends_scroll_ = std::clamp(friends_scroll_ + amount * 70, 0, limit);
     InvalidateRect(hwnd_, nullptr, FALSE);
@@ -295,7 +300,7 @@ void Launcher::friendsMove(int amount) {
     if (friend_chat_.open) { friendChatKey(amount < 0 ? VK_UP : VK_DOWN, false); return; }
     // Back (top left) is the last stop above the first friend, also in an empty list.
     if (friends_back_) {
-        if (amount < 0 || friends_.friends.empty()) { navigationBoundary(); return; }
+        if (amount < 0 || (friends_.friends.empty() && !friendClientOffered())) { navigationBoundary(); return; }
         friends_back_ = false;
         audio_.navigate(); InvalidateRect(hwnd_, nullptr, FALSE);
         return;
@@ -306,18 +311,12 @@ void Launcher::friendsMove(int amount) {
         audio_.navigate(); InvalidateRect(hwnd_, nullptr, FALSE);
         return;
     }
-    if (friends_.friends.empty()) return;
+    if (friends_.friends.empty()) { if (friendClientOffered()) navigationBoundary(); return; }
     const auto before = friends_cursor_;
     friends_cursor_ = static_cast<size_t>(std::clamp(static_cast<int>(friends_cursor_) + amount,
                                     0, static_cast<int>(friends_.friends.size()) - 1));
     if (before == friends_cursor_) { navigationBoundary(); return; }
-    const float top = friends_layout::rowTop(friends_.friends, friends_cursor_);
-    const float height = friendsFrame().height;
-    if (top < 104 + friends_scroll_) friends_scroll_ = std::max(0, static_cast<int>(top - 108));
-    if (top + friends_layout::row_height - 5 > height - 12 + friends_scroll_)
-        friends_scroll_ = static_cast<int>(top + friends_layout::row_height + 7 - height);
-    friends_scroll_ = std::clamp(friends_scroll_, 0,
-                        std::max(0, static_cast<int>(friends_layout::bottom(friends_.friends) - height + 12)));
+    friendsEnsureVisible();
     audio_.navigate();
     InvalidateRect(hwnd_, nullptr, FALSE);
 }
@@ -332,7 +331,8 @@ void Launcher::friendsAccept() {
         else friendChatSend();
         return;
     }
-    if (friends_list_ && (friends_back_ || friends_.friends.empty())) friendsBack(); // Enter/A on Back: the tiles again.
+    if (friends_list_ && !friends_back_ && friendClientOffered()) openFriendClient();
+    else if (friends_list_ && (friends_back_ || friends_.friends.empty())) friendsBack(); // Enter/A on Back: the tiles again.
     else if (friends_list_) friendsChat();
     else dashboardActivate(dashboard_tile_);
 }
@@ -343,9 +343,15 @@ void Launcher::friendsChat() {
     const auto& person = friends_.friends[friends_cursor_];
     const auto id = person.id;
     if (!id) return;
+    if (person.network != FriendNetwork::steam) { // Their chats are their own applications': the friend's page on the network's site.
+        const auto address = friend_networks::page(person);
+        if (address.empty() || execute_(hwnd_, GameAction{address}) <= 32)
+            showNotification(NotificationKind::error, friend_networks::name(person.network), tr(L"Nie można otworzyć profilu znajomego."));
+        return;
+    }
     // With Aurelia the conversation opens here, in the drawer; the Steam client is never started.
     if (aurelia_active_) {
-        openFriendChat(id, person.name, person.game.empty() ? std::wstring(person.status ? tr(L"Dostępny") : tr(L"Niedostępny")) : person.game);
+        openFriendChat(id, person.name, friend_networks::statusText(person));
         return;
     }
     if (execute_(hwnd_, GameAction{L"steam://friends/message/" + std::to_wstring(id)}) <= 32)
@@ -359,6 +365,7 @@ void Launcher::dashboardMove(int horizontal, int vertical) {
         else if (plugin_page_.focus < 0) pluginPageMove(1);
         return;
     }
+    if (friends_open_ && friends_list_ && horizontal && friendTabs() && !friend_chat_.open) { friendsSelectTab(friendTab() + horizontal); return; }
     if (!friends_open_ || friends_list_) return;
     dashboardPollHold(GetTickCount64());
     int next = dashboardLayout().move(dashboard_tile_, horizontal, vertical);

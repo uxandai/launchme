@@ -32,6 +32,16 @@ void Renderer::drawWallpaper(ID2D1Bitmap* image, float opacity, float offset, Cr
     else target_->DrawBitmap(image, dest, opacity, D2D1_BITMAP_INTERPOLATION_MODE_LINEAR);
 }
 
+void Renderer::lightVeil(float brightness, float opacity, float floor) {
+    if (!flipped() || opacity <= 0.003f) return;
+    constexpr float page = 0.95f;
+    const float now = std::lerp(page, brightness, std::min(opacity, 1.0f));
+    if (now >= floor) return;
+    const OwnColours own(*this);
+    brush(D2D1::ColorF(page, page, 0.96f, (floor - now) / (page - now)));
+    target_->FillRectangle(D2D1::RectF(0, 0, viewport_.width, viewport_.height), solid_.Get());
+}
+
 void Renderer::drawWallpapers(const Wallpaper& under, const Wallpaper& over) {
     const bool lower = under.image && under.opacity > 0.001f, upper = over.image && over.opacity > 0.001f;
     ComPtr<ID2D1DeviceContext> context;
@@ -62,7 +72,7 @@ void Renderer::stepHeroFade(const Cover* slot, const ImageBytes& picture) {
     const bool ready = !picture || (slot && slot->bitmap);
     const auto bind = [&](HeroLayer& layer) {
         layer.pixels = picture; // Equal bytes from another load: compared by pointer from now on.
-        if (slot && slot->bitmap) { layer.bitmap = slot->bitmap; layer.tone = slot->tone; layer.focus = slot->focus; }
+        if (slot && slot->bitmap) { layer.bitmap = slot->bitmap; layer.tone = slot->tone; layer.focus = slot->focus; layer.brightness = slot->brightness; }
     };
     if (hero_leaving_.pixels && !hero_leaving_.bitmap) { hero_leaving_ = {}; hero_mix_ = 1; } // Its bitmap is gone (a new target).
     hero_waiting_ = false;
@@ -215,6 +225,7 @@ void Renderer::drawBackground() {
         // Kinowy plays the video in its focused tile (drawRectangularCard): the wallpaper stays.
         const CropFocus focus = candidate == cinematic_hero_.Get() && selected_ < heroes_.size() ? heroes_[selected_].focus : CropFocus{};
         drawWallpapers({cinematic_previous_hero_.Get(), 0.85f * (1 - fade)}, {cinematic_hero_.Get(), 0.85f * fade, focus});
+        lightVeil(selected_ < heroes_.size() ? heroes_[selected_].brightness : 0.35f, candidate ? 0.85f : 0.0f, 0.66f);
     } else if (cards_ && !cards_->empty()) {
         const Cover* slot = tile_backdrop_.bitmap ? &tile_backdrop_ : selected_ < heroes_.size() ? &heroes_[selected_] : nullptr;
         stepHeroFade(slot, slot && slot->loaded() ? slot->pixels : nullptr);
@@ -239,14 +250,21 @@ void Renderer::drawBackground() {
         }
         drawWallpapers({hero_leaving_.bitmap.Get(), alpha(hero_leaving_) * hero_leaving_.level * picture_share, hero_leaving_.focus},
                        {hero_shown_.bitmap.Get(), alpha(hero_shown_) * hero_shown_.level * picture_share, hero_shown_.focus, arriving});
+        // Pictures stay pictures: less of a veil than a wallpaper's, and less where the screen lays its own shade.
+        const float leaving = alpha(hero_leaving_) * hero_leaving_.level * picture_share, shown = alpha(hero_shown_) * hero_shown_.level * picture_share;
+        if (leaving + shown > 0.003f)
+            lightVeil((hero_leaving_.brightness * leaving + hero_shown_.brightness * shown) / (leaving + shown), leaving + shown,
+                      std::lerp(0.68f, 0.56f, full_screen_mix_));
         if (!context_->glassy) {
             drawVideo((search ? 0.5f : std::lerp(0.8f, 0.96f, full_screen_mix_)) * video);
             art = video_bitmap_ ? video : 0.0f;
+            if (video_bitmap_) lightVeil(0.35f, 0.9f * video, std::lerp(0.62f, 0.52f, full_screen_mix_));
         }
     } else if (hero_shown_.bitmap && !menu_wallpaper && (context_->screen == ScreenMode::settings || context_->screen == ScreenMode::downloads || context_->screen == ScreenMode::devices || context_->screen == ScreenMode::glance ||
                                      context_->screen == ScreenMode::companion || context_->screen == ScreenMode::screenshots || context_->screen == ScreenMode::music || context_->screen == ScreenMode::search)) {
         const float alpha = hero_shown_.tone == HeroTone::logo ? 0.13f : hero_shown_.tone == HeroTone::dimmed ? 0.32f : 0.75f;
         drawWallpaper(hero_shown_.bitmap.Get(), alpha * hero_shown_.level * picture_share, 0, hero_shown_.focus);
+        lightVeil(hero_shown_.brightness, alpha * hero_shown_.level * picture_share, 0.80f);
     }
     drawBackgroundGrid(std::clamp(art, 0.0f, 1.0f));
     if (full_screen && full_screen_mix_ >= 0.999f) return; // PSfive and Szczegóły lay their own shade over the picture.
@@ -318,6 +336,29 @@ void Renderer::drawBackgroundGrid(float art) {
     target_->FillRectangle(D2D1::RectF(0, 0, viewport_.width, viewport_.height), grid_mask_.Get());
 }
 
+void Renderer::drawLogo(const Cover& logo, D2D1_RECT_F dest, float opacity, const D2D1_RECT_F& source) {
+    if (!logo.bitmap || opacity <= 0.003f) return;
+    if (flipped() && logo.ink_tone != InkTone::strong) {
+        // FillOpacityMask needs aliased drawing; the mask keeps its own smooth edges.
+        const auto mode = target_->GetAntialiasMode();
+        target_->SetAntialiasMode(D2D1_ANTIALIAS_MODE_ALIASED);
+        const auto print = [&](float dx, float dy, float alpha) {
+            solid_->SetColor(D2D1::ColorF(0.06f, 0.06f, 0.06f, alpha * opacity));
+            const auto at = D2D1::RectF(dest.left + dx, dest.top + dy, dest.right + dx, dest.bottom + dy);
+            target_->FillOpacityMask(logo.bitmap.Get(), solid_.Get(), D2D1_OPACITY_MASK_CONTENT_GRAPHICS, &at, &source);
+        };
+        if (logo.ink_tone == InkTone::light) print(0, 0, 0.94f);
+        else {
+            const float edge = std::clamp((dest.bottom - dest.top) * 0.014f, 0.7f, 1.8f);
+            for (const auto& [dx, dy] : {std::pair{-1.0f, 0.0f}, {1.0f, 0.0f}, {0.0f, -1.0f}, {0.0f, 1.0f}, {0.7f, 0.7f}, {-0.7f, 0.7f}}) print(dx * edge, dy * edge, 0.42f);
+            print(0, edge * 2.4f, 0.22f);
+        }
+        target_->SetAntialiasMode(mode);
+        if (logo.ink_tone == InkTone::light) return;
+    }
+    target_->DrawBitmap(logo.bitmap.Get(), dest, opacity, D2D1_BITMAP_INTERPOLATION_MODE_LINEAR, &source);
+}
+
 void Renderer::drawHero() {
     if (cards_->empty()) return;
     if (gameKey((*cards_)[selected_].game).empty()) return;
@@ -340,8 +381,7 @@ void Renderer::drawHero() {
         const float factor = std::min(510.0f / ink_width, (context_->mist_top ? 126.0f : facts ? 150.0f : 160.0f) / ink_height);
         const float width = ink_width * factor, height = ink_height * factor;
         const float top = (context_->mist_top ? context_->mist_bottom + 32 : facts ? facts_base - height : 183 + (165 - height) / 2) + (1.0f - fade) * 8.0f;
-        target_->DrawBitmap(logo.bitmap.Get(), D2D1::RectF(left, top, left + width, top + height), fade * reveal(logo),
-                            D2D1_BITMAP_INTERPOLATION_MODE_LINEAR, &source);
+        drawLogo(logo, D2D1::RectF(left, top, left + width, top + height), fade * reveal(logo), source);
         center = left + width * 0.5f;
     } else if (context_->mist_top || context_->title_text || (!context_->logo_pending && !logo.decoding)) { // Wait for the lookup/download as well as decoding.
         const auto& name = (*cards_)[selected_].game.name;
@@ -422,6 +462,7 @@ bool Renderer::drawVideoIn(D2D1_RECT_F rect, ID2D1Geometry* clip, float opacity)
 }
 
 void Renderer::drawTrailerFullscreen() {
+    const OwnColours own(*this);
     if (!context_->trailer_fullscreen) return;
     const float alpha = modalEntrance(82, 0.22f);
     const float width = viewport_.width, height = viewport_.height;
@@ -445,7 +486,7 @@ void Renderer::drawTrailerFullscreen() {
         constexpr float h = 38.0f, left = 56.0f;
         const float pill_w = 18.0f + 16.0f + 10.0f + text_w + 18.0f;
         const auto pill_rect = D2D1::RectF(left, cy - h * 0.5f, left + pill_w, cy + h * 0.5f);
-        const auto shape = D2D1::RoundedRect(pill_rect, h * 0.5f, h * 0.5f);
+        const auto shape = corners::rect(pill_rect, h * 0.5f, h * 0.5f);
         const auto glass = glassPanel(shape, 14);
         glassFill(glass, D2D1::ColorF(0.04f, 0.045f, 0.055f, 0.62f), alpha);
         const float cx = left + 26.0f;

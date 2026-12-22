@@ -14,11 +14,21 @@ namespace nfc {
 
 namespace {
 // Minimal ABI declarations for libpcsclite.so.1 (loaded dynamically so Linux builds need no
-// pcsclite-dev header or runtime dependency).
+// pcsclite-dev header or runtime dependency) and macOS' own PCSC framework, whose types are 32-bit
+// and whose reader state is packed (PCSC/pcsclite.h).
+#ifdef __APPLE__
+constexpr const char* pcsc_library = "/System/Library/Frameworks/PCSC.framework/PCSC";
+using SCardContext = int32_t;
+using SCardHandle = int32_t;
+using SCardDword = uint32_t;
+using SCardLong = int32_t;
+#else
+constexpr const char* pcsc_library = "libpcsclite.so.1";
 using SCardContext = unsigned long;
 using SCardHandle = unsigned long;
 using SCardDword = unsigned long;
 using SCardLong = long;
+#endif
 
 constexpr SCardDword scard_scope_user = 0;
 constexpr SCardDword scard_share_shared = 2;
@@ -43,14 +53,24 @@ struct SCardIoRequest {
     SCardDword protocol;
     SCardDword pci_length;
 };
+#ifdef __APPLE__
+#pragma pack(push, 1)
+#endif
 struct SCardReaderState {
     const char* reader;
     void* user_data;
     SCardDword current_state;
     SCardDword event_state;
     SCardDword atr_length;
+#ifdef __APPLE__
+    unsigned char atr[33];
+};
+#pragma pack(pop)
+static_assert(sizeof(SCardReaderState) == 61);
+#else
     unsigned char atr[36];
 };
+#endif
 
 struct PcscLiteApi {
     void* so = nullptr;
@@ -64,7 +84,7 @@ struct PcscLiteApi {
     SCardLong (*cancel)(SCardContext) = nullptr;
 
     bool load() {
-        so = dlopen("libpcsclite.so.1", RTLD_LAZY);
+        so = dlopen(pcsc_library, RTLD_LAZY);
         if (!so) return false;
         const auto get = [&](auto& fn, const char* name) {
             fn = reinterpret_cast<std::decay_t<decltype(fn)>>(dlsym(so, name));

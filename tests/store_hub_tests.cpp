@@ -53,6 +53,48 @@ constexpr auto giveaways = R"([
 {"id":5,"title":"Obcy Giveaway","open_giveaway_url":"https://evil.example/open","type":"Game","platforms":"PC","end_date":"N/A","status":"Active"}
 ])";
 
+// The wider sources, their shared list and the tab's filters.
+int moreSources(const promos::Feed& first) {
+    using namespace promos;
+    const auto query = parseSteamQuery(R"({"response":{"store_items":[
+{"appid":20,"name":"Hit","best_purchase_option":{"final_price_in_cents":"4999","original_price_in_cents":"9998","formatted_final_price":"49,99 zł","formatted_original_price":"99,98 zł","discount_pct":50,"active_discounts":[{"discount_end_date":1794100000}]},
+ "reviews":{"summary_filtered":{"percent_positive":93}},"assets":{"asset_url_format":"steam/apps/20/${FILENAME}?t=1","main_capsule":"aa/c.jpg","main_capsule_2x":"aa/c2.jpg"}},
+{"appid":21,"name":"Dla dorosłych","content_descriptorids":[1,3],"best_purchase_option":{"final_price_in_cents":"100","discount_pct":50}},
+{"appid":22,"name":"Bez zniżki","best_purchase_option":{"final_price_in_cents":"100"}}]}})", now);
+    if (query.size() != 1 || query[0].amount != 4999 || query[0].ends != 1794100000 || query[0].rating != 93 || query[0].price != L"49,99 zł" ||
+        query[0].image != L"https://shared.akamai.steamstatic.com/store_item_assets/steam/apps/20/aa/c.jpg?t=1" || !query[0].hero.ends_with(L"aa/c2.jpg?t=1")) return 100;
+    const auto shops_list = parseCheapShark(R"([
+{"title":"- Hit","storeID":"15","dealID":"ab%2Bc%3D","salePrice":"3.00","normalPrice":"30.00","steamRatingPercent":"91","steamAppID":"20","thumb":"https://x.example/t.jpg"},
+{"title":"Prezent Epica","storeID":"25","dealID":"q","salePrice":"0.00","normalPrice":"16.99","steamAppID":null},
+{"title":"Steamowa","storeID":"1","dealID":"q","salePrice":"1.00","normalPrice":"2.00"},
+{"title":"Zły link","storeID":"15","dealID":"a b","salePrice":"1.00","normalPrice":"2.00"}])");
+    if (shops_list.size() != 2 || shops_list[0].title != L"Hit" || shops_list[0].where != L"Fanatical" || shops_list[0].discount != 90 || shops_list[0].price != L"$3.00" || shops_list[0].steam_app != 20 ||
+        shops_list[0].url != L"https://www.cheapshark.com/redirect?dealID=ab%2Bc%3D" || !shops_list[1].free || shops_list[1].store != Store::epic) return 101;
+    const auto itch = parseItch(R"(<rss><channel><item><title>x</title><plainTitle>Kot &amp; Pies</plainTitle><imageurl>https://img.itch.zone/a.png</imageurl><price>$9.09</price><currency>USD</currency><discountpercent>30</discountpercent><fullPrice>$12.99</fullPrice><saleends>Tue, 05 Jan 2027 18:00:00 GMT</saleends><link>https://a.itch.io/kot</link></item>
+<item><plainTitle>Zawsze Wolna</plainTitle><price>$0.00</price><currency>USD</currency><link>https://b.itch.io/w</link></item>
+<item><plainTitle>Obca</plainTitle><price>$0.00</price><link>https://evil.example/.itch.io</link></item></channel></rss>)", now);
+    if (itch.size() != 2 || itch[0].title != L"Kot & Pies" || itch[0].price != L"$9.09" || itch[0].regular != L"$12.99" || itch[0].ends != parseTime("2027-01-05 18:00:00") || itch[1].kind != Kind::online) return 102;
+    const auto online = parseFreeToGame(R"([{"title":"Arena","game_url":"https://www.freetogame.com/open/arena","genre":"Shooter","thumbnail":"https://www.freetogame.com/g/1/thumbnail.jpg"},{"title":"Obca","game_url":"https://evil.example"}])");
+    if (online.size() != 1 || online[0].where != L"Shooter · FreeToGame") return 103;
+
+    Sources sources; sources.steam = query; sources.shops = shops_list; sources.itch = itch; sources.online = online;
+    for (auto& offer : sources.steam) offer.currency = "PLN";
+    const auto feed = combine(sources, now);
+    // "Hit" once, from the shop with the deeper cut; the free one among the giveaways, the always free apart.
+    if (feed.deals.size() != 2 || feed.deals[0].where != L"Fanatical" || feed.free_now.size() != 1 || feed.online.size() != 2) return 104;
+    Filter filter;
+    if (filter.narrowed() || select(feed, filter, {}, now).size() != 5) return 105;
+    filter.level = 1; if (select(feed, filter, {}, now).size() != 4) return 106; // $9.09 is over the low limit.
+    filter = {}; filter.show = Show::deals; filter.sort = Sort::price;
+    if (auto found = select(feed, filter, {}, now); found.size() != 2 || found[0]->title != L"Hit") return 107;
+    filter = {}; filter.query = L"pies KOT"; if (select(feed, filter, {}, now).size() != 1) return 108;
+    filter = {}; filter.hide_owned = true; if (select(feed, filter, {titleKey(L"HIT")}, now).size() != 4) return 109;
+    filter = {}; filter.shop = L"itch.io"; if (select(feed, filter, {}, now).size() != 2 || filter.active() != 1) return 110;
+    filter = {}; filter.discount = 75; filter.show = Show::deals; if (select(feed, filter, {}, now).size() != 1) return 111;
+    if (shops(first).empty() || shops(feed)[0].first != L"itch.io" || priceLimit("PLN", 1) != 2000 || priceLimit("XXX", 1) || priceLimit("PLN", 4)) return 112;
+    return 0;
+}
+
 int promotions(const std::filesystem::path& root) {
     using namespace promos;
     if (parseTime("2026-11-05T16:00:00.000Z") != 1793894400 || parseTime("2026-11-12 23:59:00") != 1794527940 || parseTime("N/A") || parseTime("2026-13-01T00:00:00Z")) return 1;
@@ -80,27 +122,32 @@ int promotions(const std::filesystem::path& root) {
         g[0].url != L"https://www.gog.com/pl/game/stara_gra" || !g[1].free || g[1].discount != 100) return 10;
 
     const auto p = parseGamerPower(giveaways, now);
-    if (p.size() != 2 || p[0].title != L"Wolna Gra" || p[0].where != L"Epic Games Store · GamerPower" || p[0].store != Store::epic || p[0].regular != L"$24.99" || p[0].ends != 1794527940) return 11;
-    if (p[1].title != L"Mała Gra" || p[1].where != L"Itch.io, DRM-Free · GamerPower" || p[1].store != Store::other || !p[1].regular.empty() || p[1].ends) return 12;
+    if (p.size() != 3 || p[2].title != L"Skórka" || p[2].kind != Kind::addon || p[0].kind != Kind::game || p[0].title != L"Wolna Gra" || p[0].where != L"Epic Games Store · GamerPower" || p[0].store != Store::epic || p[0].regular != L"$24.99" || p[0].ends != 1794527940) return 11;
+    if (p[1].title != L"Mała Gra" || p[1].where != L"Itch.io, DRM-Free · GamerPower" || p[1].store != Store::itch || !p[1].regular.empty() || p[1].ends) return 12;
 
     // Damaged or foreign answers give nothing and never throw.
     for (const auto* broken : {"", "{", "[]", "{\"data\":7}", "null", "{\"specials\":{\"items\":7},\"products\":\"x\"}"})
-        if (!parseEpic(broken, now, region).empty() || !parseSteam(broken).empty() || !parseGog(broken).empty() || !parseGamerPower(broken, now).empty()) return 13;
+        if (!parseEpic(broken, now, region).empty() || !parseSteam(broken).empty() || !parseGog(broken).empty() || !parseGamerPower(broken, now).empty() ||
+            !parseSteamQuery(broken, now).empty() || !parseCheapShark(broken).empty() || !parseItch(broken, now).empty() || !parseFreeToGame(broken).empty()) return 13;
 
-    const auto feed = combine(e, s, g, p, now);
+    Sources sources; sources.epic = e; sources.steam = s; sources.gog = g; sources.giveaways = p;
+    const auto feed = combine(sources, now);
+    if (feed.addons.size() != 1 || !feed.online.empty()) return 22;
     // Free now: Epic's own (the aggregator's copy of it dropped), Steam's and GOG's giveaways, the itch.io one; the soonest end first.
     if (feed.free_now.size() != 4 || feed.free_now[0].title != L"Wolna Gra" || feed.free_now[0].where != L"Epic Games" || feed.free_now.back().title != L"Mała Gra") return 14;
     if (feed.free_soon.size() != 1 || feed.free_soon[0].title != L"Za Tydzień") return 15;
     if (feed.deals.size() != 3 || feed.deals[0].title != L"Tania" || feed.deals[1].title != L"Stara Gra" || feed.deals[2].title != L"Paczka") return 16;
+
+    if (const int code = moreSources(feed); code) return code;
 
     // The cache: one request per source, none within half an hour, the stale copy when the network fails.
     const auto cache = root / L"promos";
     std::map<std::string, int> asked;
     bool online = true;
     const Get get = [&](const std::wstring& url) {
-        const auto name = url.find(L"epicgames") != url.npos ? "epic" : url.find(L"steampowered") != url.npos ? "steam" : url.find(L"gog.com") != url.npos ? "gog" : "gamerpower";
+        const auto name = url.find(L"epicgames") != url.npos ? "epic" : url.find(L"featuredcategories") != url.npos ? "steam" : url.find(L"gog.com") != url.npos ? "gog" : url.find(L"gamerpower") != url.npos ? "gamerpower" : url.find(L"StoreQuery") != url.npos ? "query" : "other";
         ++asked[name];
-        if (!online) return HttpResponse{};
+        if (!online || name == std::string("other") || name == std::string("query")) return HttpResponse{};
         const std::string body = name == std::string("epic") ? epic : name == std::string("steam") ? steam : name == std::string("gog") ? gog : giveaways;
         if (name == std::string("epic") && (url.find(L"country=PL") == url.npos || url.find(L"locale=pl") == url.npos)) return HttpResponse{};
         if (name == std::string("gog") && url.find(L"currencyCode=PLN") == url.npos) return HttpResponse{};
@@ -108,7 +155,7 @@ int promotions(const std::filesystem::path& root) {
     };
     region.polish = true;
     auto loaded = load(cache, region, false, now, get);
-    if (loaded.unavailable || loaded.free_now.size() != 4 || asked.size() != 4 || asked["epic"] != 1) return 17;
+    if (loaded.unavailable || loaded.free_now.size() != 4 || asked.size() != 6 || asked["epic"] != 1 || asked["query"] != 1) return 17;
     loaded = load(cache, region, false, now + 60, get);
     if (loaded.free_now.size() != 4 || asked["epic"] != 1 || asked["gog"] != 1) return 18;
     online = false;
@@ -192,6 +239,30 @@ int catalogue() {
         removal(*find("battlenet"), {true, true, false, false}, *steam_found) != Removal::none) return 49;
     if (removal(steam_entry, {false, false, true, true}, *flat) != Removal::flatpak || removal(gog_entry, {false, false, true, true}, *galaxy) != Removal::none ||
         removal(lutris, {false, false, true, true}, *detect(lutris, linux_probe)) != Removal::none) return 50;
+    // macOS: the native application first, Soju's Windows client only as the fallback; Soju itself is the engine.
+    const Machine mac{false, false, false, false, true, true};
+    const auto& soju = *find("soju");
+    if (methods(steam_entry, mac) != std::vector<Method>{Method::brew, Method::soju, Method::page} ||
+        methods(*find("battlenet"), mac) != std::vector<Method>{Method::soju, Method::page} || !methods(lutris, mac).empty() ||
+        methods(steam_entry, {false, false, false, false, true, false}) != std::vector<Method>{Method::page} ||
+        methods(soju, mac) != std::vector<Method>{Method::soju, Method::page} || !methods(soju, {true, true, false, false}).empty()) return 52;
+    std::set<std::filesystem::path> mac_files{L"/Applications/Steam.app", L"/s/cx26-engine/bin/wine", prefixPath(L"%ProgramFiles(x86)%\\GOG Galaxy\\GalaxyClient.exe", L"/s/gog-bottle", L"")};
+    Probe mac_probe;
+    mac_probe.windows = false; mac_probe.mac = true;
+    mac_probe.applications = {L"/Applications"};
+    mac_probe.soju_base = L"/s"; mac_probe.soju = L"/b/soju";
+    mac_probe.exists = [&](const std::filesystem::path& file) { return mac_files.contains(file); };
+    const auto native = detect(steam_entry, mac_probe);
+    const auto bottled = detect(gog_entry, mac_probe);
+    if (!native || native->program != L"/Applications/Steam.app" || removal(steam_entry, mac, *native) != Removal::brew || !bottled ||
+        bottled->program != L"/b/soju" || bottled->arguments != L"gog" || removal(gog_entry, mac, *bottled) != Removal::none ||
+        !detect(soju, mac_probe) || detect(*find("epic"), mac_probe)) return 53;
+    if (brewArguments(steam_entry) != std::vector<std::wstring>{L"install", L"--cask", L"steam"} || !brewArguments(*find("battlenet")).empty()) return 54;
+#ifndef _WIN32
+    const auto script = sojuScript(soju, "/opt/homebrew/bin/brew");
+    if (script.find("SOJU_PLATFORMS=engine ") == script.npos || script.find("brew='/opt/homebrew/bin/brew'") == script.npos ||
+        !sojuScript(soju, "/x/it's/brew").empty() || !sojuScript(*find("heroic"), "/opt/homebrew/bin/brew").empty()) return 55;
+#endif
     const auto out = wingetUninstallArguments(steam_entry);
     if (out[0] != L"uninstall" || out[2] != L"Valve.Steam" || std::find(out.begin(), out.end(), L"--exact") == out.end() ||
         flatpakUninstallArguments(steam_entry) != std::vector<std::wstring>{L"uninstall", L"--user", L"--noninteractive", L"-y", L"com.valvesoftware.Steam"}) return 51;
@@ -305,8 +376,8 @@ int grid() {
     page.arrange(940, 280); // (940 + 22) / (280 + 22) = 3 columns.
     if (page.columns != 3 || page.tile_width != 298 || page.tile_height != 168) return 80;
     const float line = page.tile_height + Page::tile_caption + Page::tile_gap;
-    if (page.rows[1].top != 54 || page.rows[3].top != 54 || page.rows[3].column != 2 || page.rows[4].top != 54 + line || page.rows[4].column != 0 ||
-        page.rows[6].top != 80 + 2 * line || page.rows[7].top != 134 + 2 * line || page.rows[10].column != 0 || page.total != 134 + 4 * line) return 81;
+    if (page.rows[3].top != 60 || page.rows[3].column != 2 || page.rows[4].top != 60 + line || page.rows[4].column != 0 ||
+        page.rows[1].top != 60 || page.rows[6].top != 72 + 2 * line || page.rows[7].top != 132 + 2 * line || page.rows[10].column != 0 || page.total != 132 + 4 * line) return 81;
     page.focus = page.next(1);
     if (page.focus != 1) return 82;
     const auto go = [&](int dx, int dy) { page.focus = page.step(dx, dy); return page.focus; };
@@ -322,6 +393,35 @@ int grid() {
     // A narrower room: two columns, and the same width again changes nothing.
     page.arrange(500, 280);
     if (page.columns != 2 || page.rows[3].column != 0 || page.rows[3].top == page.rows[2].top) return 88;
+
+    // A store front: two pills, a heading, a big tile with four beside it, two more beneath, a second section.
+    for (const float width : {940.0f, 1420.0f, 500.0f, 700.0f}) for (const bool compact : {false, true}) {
+        Page shop; shop.tiled = true; shop.compact = compact;
+        const auto put = [&](bool tile, bool chip, int span = 1) { Row row; row.tile = tile; row.chip = chip; row.span = span; row.heading = !tile && !chip; row.title = L"Kategoria"; if (!row.heading) row.command = "go"; shop.rows.push_back(row); };
+        put(false, true); put(false, true); put(false, false); put(true, false, 2); for (int i = 0; i < 7; ++i) put(true, false);
+        put(false, false); put(true, false, 2); put(true, false);
+        shop.arrange(width, compact ? 190.0f : 280.0f);
+        if (shop.rows[0].top != shop.rows[1].top || shop.rows[1].left <= shop.rows[0].left + shop.rows[0].width || shop.rows[3].width <= shop.tile_width * 2) return 89;
+        for (size_t i = 0; i < shop.rows.size(); ++i) { // Nothing overlaps, nothing leaves the page.
+            const auto& a = shop.rows[i];
+            if (a.heading) continue;
+            if (a.left < 0 || a.left + a.width > width + 0.5f || a.top + a.extent > shop.total + 0.5f) return 90;
+            for (size_t k = i + 1; k < shop.rows.size(); ++k) {
+                const auto& b = shop.rows[k];
+                if (b.heading ? b.top + 0.5f < a.top + a.extent && b.top + b.height() > a.top + 0.5f :
+                                a.left + a.width > b.left + 0.5f && b.left + b.width > a.left + 0.5f && a.top + a.extent > b.top + 0.5f && b.top + b.extent > a.top + 0.5f) return 91;
+            }
+        }
+        // The arrows reach every pill and tile.
+        std::set<int> seen{0}; std::vector<int> open{0};
+        while (!open.empty()) {
+            shop.focus = open.back(); open.pop_back();
+            for (const auto& [dx, dy] : {std::pair{-1, 0}, {1, 0}, {0, -1}, {0, 1}}) if (const int to = shop.step(dx, dy); to >= 0 && seen.insert(to).second) open.push_back(to);
+        }
+        if (seen.size() != shop.rows.size() - 2) return 92;
+        shop.focus = 3;
+        if (shop.columns > 2 && (shop.step(1, 0) != 4 || shop.rows[static_cast<size_t>(shop.step(0, 1))].top < shop.rows[3].top + shop.rows[3].extent - 1)) return 93;
+    }
     return 0;
 }
 }

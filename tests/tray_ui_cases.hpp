@@ -279,12 +279,19 @@ int LauncherUiTest::trayAndBackgroundCrop(HWND window) {
             };
             const auto start = GetTickCount64();
             if (!play(start + 100)) return 1983;
+#ifdef _WIN32
             front = terminal; app.foregroundChanged(terminal); // The next window in line, as the game ended.
+#else
+            front = nullptr; // Another program's window is never named there.
+#endif
             if (!end(start + 900) || attempts != 1 || front == window || !app.return_focus_until_) return 1984;
             app.pollReturnFocus(); // Not before the retry interval.
             if (attempts != 1) return 1985;
             grant = true; app.return_focus_next_ = 0; app.pollReturnFocus();
             if (attempts != 2 || front != window || app.return_focus_until_) return 1986;
+#ifndef _WIN32
+            return 0; // The rest tells other programs' windows apart.
+#endif
             // Refused again, then the user goes to another program: no more attempts.
             grant = false;
             if (!play(start + 5000)) return 1987;
@@ -302,9 +309,11 @@ int LauncherUiTest::trayAndBackgroundCrop(HWND window) {
             if (!play(start + 15000)) return 1992;
             front = own;
             if (!end(start + 15000) || attempts != 3 || front != own) return 1993;
+#ifdef _WIN32 // The windows' order is known only there.
             bool behind = false;
             for (HWND next = GetWindow(own, GW_HWNDNEXT); next && !behind; next = GetWindow(next, GW_HWNDNEXT)) behind = next == window;
             if (!behind) return 1994;
+#endif
             return 0;
         }();
         app.game_sessions_.clear(); app.launched_here_.clear(); app.removeTrayIcon();

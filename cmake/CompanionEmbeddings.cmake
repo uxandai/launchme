@@ -18,14 +18,37 @@ set_target_properties(companion_ort PROPERTIES
 set(COMPANION_ORT_RUNTIME onnxruntime.dll) # Its name next to the program.
 # The only build of it launchme loads (src/net/companion_embeddings.cpp checks the downloaded copy).
 file(SHA256 "${companion_ort_SOURCE_DIR}/runtimes/win-x64/native/onnxruntime.dll" COMPANION_ORT_SHA256)
+elseif(APPLE)
+if(CMAKE_SYSTEM_PROCESSOR STREQUAL "x86_64")
+    set(COMPANION_ORT_FILE "${companion_ort_SOURCE_DIR}/runtimes/osx-x64/native/libonnxruntime.dylib")
 else()
-# Linux (cmake/Linux.cmake): the same release's x64 build; programs find it next to them ($ORIGIN).
+    set(COMPANION_ORT_FILE "${companion_ort_SOURCE_DIR}/runtimes/osx-arm64/native/libonnxruntime.dylib")
+endif()
+set(COMPANION_ORT_RUNTIME libonnxruntime.1.23.2.dylib) # Its install name (@rpath).
+# The package names the file without its version; programs in the build folder look for the install name.
+file(MAKE_DIRECTORY "${CMAKE_BINARY_DIR}/onnxruntime")
+file(COPY_FILE "${COMPANION_ORT_FILE}" "${CMAKE_BINARY_DIR}/onnxruntime/${COMPANION_ORT_RUNTIME}" ONLY_IF_DIFFERENT)
+set(COMPANION_ORT_FILE "${CMAKE_BINARY_DIR}/onnxruntime/${COMPANION_ORT_RUNTIME}")
 add_library(companion_ort SHARED IMPORTED GLOBAL)
 set_target_properties(companion_ort PROPERTIES
-    IMPORTED_LOCATION "${companion_ort_SOURCE_DIR}/runtimes/linux-x64/native/libonnxruntime.so"
+    IMPORTED_LOCATION "${COMPANION_ORT_FILE}"
+    IMPORTED_SONAME "@rpath/${COMPANION_ORT_RUNTIME}"
+    INTERFACE_SYSTEM_INCLUDE_DIRECTORIES "${companion_ort_SOURCE_DIR}/build/native/include"
+    INTERFACE_INCLUDE_DIRECTORIES "${companion_ort_SOURCE_DIR}/build/native/include")
+else()
+# Linux (cmake/Linux.cmake): the same release's build; programs find it next to them ($ORIGIN).
+if(CMAKE_SYSTEM_PROCESSOR MATCHES "^(aarch64|arm64)$")
+    set(companion_ort_linux "${companion_ort_SOURCE_DIR}/runtimes/linux-arm64/native")
+else()
+    set(companion_ort_linux "${companion_ort_SOURCE_DIR}/runtimes/linux-x64/native")
+endif()
+add_library(companion_ort SHARED IMPORTED GLOBAL)
+set_target_properties(companion_ort PROPERTIES
+    IMPORTED_LOCATION "${companion_ort_linux}/libonnxruntime.so"
     IMPORTED_SONAME "libonnxruntime.so.1"
     INTERFACE_SYSTEM_INCLUDE_DIRECTORIES "${companion_ort_SOURCE_DIR}/build/native/include"
     INTERFACE_INCLUDE_DIRECTORIES "${companion_ort_SOURCE_DIR}/build/native/include")
+set(COMPANION_ORT_FILE "${companion_ort_linux}/libonnxruntime.so")
 set(COMPANION_ORT_RUNTIME libonnxruntime.so.1) # Its SONAME: what the loader looks for.
 endif()
 
@@ -96,12 +119,15 @@ function(companion_embedding_assets target)
             "${COMPANION_MODEL_DIR}/model.onnx" "${COMPANION_MODEL_DIR}/sentencepiece.bpe.model"
             "$<TARGET_FILE_DIR:${target}>/assets/companion-embeddings/"
         VERBATIM)
-    if(NOT WIN32)
+    if(APPLE)
+        set_property(TARGET ${target} APPEND PROPERTY BUILD_RPATH "@executable_path")
+        set_property(TARGET ${target} APPEND PROPERTY INSTALL_RPATH "@executable_path")
+    elseif(NOT WIN32)
         set_target_properties(${target} PROPERTIES BUILD_RPATH "$ORIGIN" INSTALL_RPATH "$ORIGIN")
     endif()
 endfunction()
 if(NOT WIN32) # Windows: in the memory pack below, not the package.
-    install(FILES "${companion_ort_SOURCE_DIR}/runtimes/linux-x64/native/libonnxruntime.so" DESTINATION . RENAME libonnxruntime.so.1 COMPONENT Runtime)
+    install(FILES "${COMPANION_ORT_FILE}" DESTINATION . RENAME ${COMPANION_ORT_RUNTIME} COMPONENT Runtime)
     install(FILES "${COMPANION_MODEL_DIR}/model.onnx" "${COMPANION_MODEL_DIR}/sentencepiece.bpe.model"
         DESTINATION assets/companion-embeddings COMPONENT Runtime)
 endif()

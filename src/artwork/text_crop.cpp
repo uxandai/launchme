@@ -1,4 +1,5 @@
 #include "text_crop.hpp"
+#include "../platform/unix_descriptors.hpp"
 #include "../platform/atomic_file.hpp"
 #include "../platform/text_encoding.hpp"
 #include "../platform/unicode_text.hpp"
@@ -155,7 +156,7 @@ std::filesystem::path tesseractExecutable() {
 // Tesseract's TSV on stdout (stderr too, as on Windows), stopped after 6 s.
 std::string tesseractTsv(const std::filesystem::path& executable, const std::filesystem::path& image) {
     int pipe_ends[2];
-    if (::pipe2(pipe_ends, O_CLOEXEC) != 0) return {};
+    if (!unix_descriptors::pipe(pipe_ends)) return {};
     posix_spawn_file_actions_t actions;
     posix_spawn_file_actions_init(&actions);
     posix_spawn_file_actions_adddup2(&actions, pipe_ends[1], STDOUT_FILENO);
@@ -281,7 +282,13 @@ unsigned long threadId() {
 #ifdef _WIN32
     return GetCurrentThreadId();
 #else
+    #ifdef __APPLE__
+    uint64_t id = 0;
+    pthread_threadid_np(nullptr, &id);
+    return static_cast<unsigned long>(id);
+#else
     return static_cast<unsigned long>(::gettid());
+#endif
 #endif
 }
 
@@ -379,7 +386,7 @@ CropFocus cachedAutomaticCrop(const std::filesystem::path& image, const std::fil
     std::error_code ec;
     const auto bytes = std::filesystem::file_size(image, ec);
     if (ec) return {};
-    const auto modified = std::filesystem::last_write_time(image, ec).time_since_epoch().count();
+    const auto modified = static_cast<int64_t>(std::filesystem::last_write_time(image, ec).time_since_epoch().count());
     if (ec) return {};
     const auto signature = titleSignature(title);
     if (!force) {
@@ -478,7 +485,7 @@ std::optional<CropFocus> storedTextCrop(const std::filesystem::path& image, cons
     std::error_code ec;
     const auto bytes = std::filesystem::file_size(image, ec);
     if (ec) return {};
-    const auto modified = std::filesystem::last_write_time(image, ec).time_since_epoch().count();
+    const auto modified = static_cast<int64_t>(std::filesystem::last_write_time(image, ec).time_since_epoch().count());
     if (ec) return {};
     std::ifstream input(metadata); input.imbue(std::locale::classic());
     int version = 0; uint64_t cached_bytes = 0, title_hash = 0; int64_t cached_modified = 0; CropFocus focus;
@@ -500,7 +507,7 @@ bool storeAutomaticTextCrop(const std::filesystem::path& image, const std::files
     std::error_code ec;
     const auto bytes = std::filesystem::file_size(image, ec);
     if (ec) return false;
-    const auto modified = std::filesystem::last_write_time(image, ec).time_since_epoch().count();
+    const auto modified = static_cast<int64_t>(std::filesystem::last_write_time(image, ec).time_since_epoch().count());
     if (ec) return false;
     std::ostringstream output; output.imbue(std::locale::classic()); output.precision(9);
     output << crop_cache_version << ' ' << bytes << ' ' << modified << ' ' << titleSignature(title) << ' ' << focus.x << ' ' << focus.y << '\n';

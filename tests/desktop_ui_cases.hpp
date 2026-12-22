@@ -409,7 +409,7 @@ int LauncherUiTest::desktop(HWND window) {
             // A conversation beside the list: no Back of its own, the field on the page's bottom edge.
             app.friends_loading_ = false;
             app.friends_.error.clear();
-            app.friends_.friends = {SteamFriend{7, L"Luna", L"Hades II", L"", 1}, SteamFriend{8, L"Kuba", L"", L"", 1}};
+            app.friends_.friends = {FriendInfo{7, L"Luna", L"Hades II", L"", 1}, FriendInfo{8, L"Kuba", L"", L"", 1}};
             app.friend_chat_ = {};
             app.friend_chat_.open = true; app.friend_chat_.id = 7; app.friend_chat_.name = L"Luna"; app.friend_chat_.presence = L"Hades II";
             app.friend_chat_.messages = {{1, false, L"Grasz dziś?"}, {2, true, L"Za godzinę, kończę pracę."}};

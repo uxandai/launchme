@@ -147,7 +147,7 @@ bool Renderer::createShelfResources() {
     const auto linear = [&](ComPtr<ID2D1LinearGradientBrush>& brush, std::initializer_list<D2D1_GRADIENT_STOP> stops) {
         if (brush) return true;
         ComPtr<ID2D1GradientStopCollection> collection;
-        return SUCCEEDED(target_->CreateGradientStopCollection(stops.begin(), static_cast<UINT32>(stops.size()), collection.GetAddressOf())) &&
+        return SUCCEEDED(createStops(stops.begin(), static_cast<UINT32>(stops.size()), collection.GetAddressOf())) &&
                SUCCEEDED(target_->CreateLinearGradientBrush(D2D1::LinearGradientBrushProperties({0, 0}, {0, 1}), collection.Get(), brush.GetAddressOf()));
     };
     // The reflections' opacity mask, the floor darkening towards the viewer, a face turned away
@@ -162,7 +162,7 @@ bool Renderer::createShelfResources() {
         // Eased towards its rim, so it has no visible edge.
         const D2D1_GRADIENT_STOP stops[] = {{0, gray(1, 0.13f)}, {0.3f, gray(1, 0.085f)}, {0.6f, gray(1, 0.03f)}, {0.82f, gray(1, 0.008f)}, {1, gray(1, 0)}};
         ComPtr<ID2D1GradientStopCollection> collection;
-        if (FAILED(target_->CreateGradientStopCollection(stops, 5, collection.GetAddressOf())) ||
+        if (FAILED(createStops(stops, 5, collection.GetAddressOf())) ||
             FAILED(target_->CreateRadialGradientBrush(D2D1::RadialGradientBrushProperties({0, 0}, {0, 0}, 1, 1), collection.Get(),
                                                       shelf_glow_.GetAddressOf()))) return false;
     }
@@ -183,8 +183,6 @@ void Renderer::drawLibraryShelf() {
     std::vector<size_t> order;
     const auto side = static_cast<ptrdiff_t>(layout.sideCount());
     const auto centre = static_cast<ptrdiff_t>(std::lround(std::clamp(flow, 0.0f, static_cast<float>(count - 1))));
-    // The open case (game_case_renderer.cpp) has taken the focused one off the shelf.
-    const bool case_open = context_->game_case && context_->game_case->shown();
     for (ptrdiff_t i = std::max<ptrdiff_t>(0, centre - side); i < std::min<ptrdiff_t>(static_cast<ptrdiff_t>(count), centre + side + 1); ++i)
         if (cards[static_cast<size_t>(i)].opacity > 0.005f) order.push_back(static_cast<size_t>(i));
     std::stable_sort(order.begin(), order.end(), [&](size_t a, size_t b) {
@@ -361,7 +359,7 @@ void Renderer::drawLibraryShelf() {
                 brush(gray(1, (mirrored ? 0.03f : 0.09f) * alpha)); target_->DrawGeometry(edge.Get(), solid_.Get(), 0.7f * scale);
             }
         }
-        // The front (package_renderer.cpp): the same drawing as the open case's.
+        // The front (package_renderer.cpp): the same drawing as Big Box's.
         const float turned = std::min(1.0f, along);
         PackageFront face;
         face.kind = kind;
@@ -408,13 +406,13 @@ void Renderer::drawLibraryShelf() {
             target_->FillRectangle(D2D1::RectF(0, 180, viewport_.width, viewport_.height), solid_.Get());
             target_->SetTransform(D2D1::Matrix3x2F::Identity());
         }
-        if (!(case_open && index == selected_)) cover(index, false); // Its mirror image stays under the dimming.
+        cover(index, false);
     }
     target_->SetTransform(base);
 
     // The focused game's state over its cover once it faces front; its title when it has no art.
     const auto& card = cards[selected_];
-    const float facing = case_open ? 0.0f : std::clamp(1 - std::abs(static_cast<float>(selected_) - flow) * 3, 0.0f, 1.0f) * card.opacity;
+    const float facing = std::clamp(1 - std::abs(static_cast<float>(selected_) - flow) * 3, 0.0f, 1.0f) * card.opacity;
     const auto r = layout.bounds(static_cast<float>(selected_) - flow);
     const bool art = (selected_ < posters_.size() && posters_[selected_].bitmap) || (selected_ < covers_.size() && covers_[selected_].bitmap);
     if (!art && facing > 0.01f)
@@ -424,7 +422,7 @@ void Renderer::drawLibraryShelf() {
     if (facing > 0.01f && (card.game.installation.active() || session != SessionState::none)) {
         ComPtr<ID2D1RoundedRectangleGeometry> box;
         const float radius = (r.right - r.left) * shelf_layout::corner;
-        if (SUCCEEDED(factory_->CreateRoundedRectangleGeometry(D2D1::RoundedRect(D2D1::RectF(r.left, r.top, r.right, r.bottom), radius, radius),
+        if (SUCCEEDED(factory_->CreateRoundedRectangleGeometry(corners::rect(D2D1::RectF(r.left, r.top, r.right, r.bottom), radius, radius),
                                                                box.GetAddressOf()))) {
             const float status_fade = card.game.installation.active() ? 1.0f : statusFade(card.game);
             drawCardStatusShade(r.left, r.top, r.right - r.left, r.bottom - r.top, facing * status_fade, box.Get());
@@ -435,7 +433,7 @@ void Renderer::drawLibraryShelf() {
     target_->PopAxisAlignedClip();
 
     // Title, then year · developer, centred under the cover; they rise in with every new focus.
-    const float fade = smoothFade(detail_ * 1.6f) * (1 - launch * 0.6f) * (case_open ? 0.0f : 1.0f), rise = 10 * (1 - fade);
+    const float fade = smoothFade(detail_ * 1.6f) * (1 - launch * 0.6f), rise = 10 * (1 - fade);
     if (fade < 0.003f) return;
     const float text_left = 68, text_width = viewport_.width - 136;
     fadingLine(card.game.name, text_left, layout.titleY() + rise, text_width, settings_heading_font_.Get(), gray(0.97f, fade), true, DWRITE_TEXT_ALIGNMENT_CENTER);

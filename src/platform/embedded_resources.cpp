@@ -5,7 +5,11 @@
 #else
 #include <algorithm>
 // Defined by generated/companion_resources.cpp; a weak reference stays null when it is not linked in.
+#ifdef __APPLE__ // Mach-O's linker accepts a missing symbol only when told so (cmake/MacCore.cmake, -U).
+extern "C" __attribute__((weak_import)) const embedded_resources::Table launchme_embedded_resources;
+#else
 extern "C" __attribute__((weak)) const embedded_resources::Table launchme_embedded_resources;
+#endif
 #endif
 
 namespace embedded_resources {

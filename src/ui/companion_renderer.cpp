@@ -51,8 +51,8 @@ void Renderer::drawCompanionText(const CompanionText& text, const std::wstring& 
     if (!text.layout) return;
     ComPtr<ID2D1SolidColorBrush> link_ink, hover_ink;
     const auto tint = companion_ui::tint(speaker);
-    target_->CreateSolidColorBrush(D2D1::ColorF(tint.r, tint.g, tint.b, ink.a), link_ink.GetAddressOf());
-    target_->CreateSolidColorBrush(D2D1::ColorF(0.3f + 0.7f * tint.r, 0.3f + 0.7f * tint.g, 0.3f + 0.7f * tint.b, ink.a), hover_ink.GetAddressOf());
+    target_->CreateSolidColorBrush(shown(D2D1::ColorF(tint.r, tint.g, tint.b, ink.a)), link_ink.GetAddressOf());
+    target_->CreateSolidColorBrush(shown(D2D1::ColorF(0.3f + 0.7f * tint.r, 0.3f + 0.7f * tint.g, 0.3f + 0.7f * tint.b, ink.a)), hover_ink.GetAddressOf());
     for (const auto& mention : mentions) {
         if (!mention.length || mention.at >= value.size()) continue;
         const DWRITE_TEXT_RANGE range{static_cast<UINT32>(mention.at), static_cast<UINT32>(std::min(mention.length, value.size() - mention.at))};
@@ -206,7 +206,7 @@ D2D1_RECT_F Renderer::drawSpeechBubble(const std::wstring& value, bool typing, f
     ComPtr<ID2D1RoundedRectangleGeometry> body;
     ComPtr<ID2D1PathGeometry> tail, shape;
     ComPtr<ID2D1GeometrySink> sink;
-    if (FAILED(factory_->CreateRoundedRectangleGeometry(D2D1::RoundedRect(rect, 20, 20), body.GetAddressOf())) ||
+    if (FAILED(factory_->CreateRoundedRectangleGeometry(corners::rect(rect, 20, 20), body.GetAddressOf())) ||
         FAILED(factory_->CreatePathGeometry(tail.GetAddressOf())) || FAILED(tail->Open(sink.GetAddressOf()))) return rect;
     const bool right_side = tip_x >= rect.right;
     const float edge = right_side ? rect.right - 12 : rect.left + 12;
@@ -247,7 +247,7 @@ D2D1_RECT_F Renderer::drawSpeechBubble(const std::wstring& value, bool typing, f
 
 void Renderer::drawWidgetPill(D2D1_RECT_F rect, float alpha, float hover) {
     const float radius = (rect.bottom - rect.top) * 0.5f;
-    const auto glass = glassPanel(D2D1::RoundedRect(rect, radius, radius), 16);
+    const auto glass = glassPanel(corners::rect(rect, radius, radius), 16);
     if (!glass.shape) return;
     glassFill(glass, D2D1::ColorF(0.04f, 0.05f, 0.07f, glass_level_ > 0.01f ? 0.42f : 0.94f), alpha);
     brush(gray(1, (0.035f + hover * 0.075f) * alpha)); target_->FillGeometry(glass.shape.Get(), solid_.Get());
@@ -270,7 +270,7 @@ void Renderer::drawCompanionFace(companion::Look look, const avatar::Pose& pose,
         {1, D2D1::ColorF(tint.r, tint.g, tint.b, 0.06f * alpha)}};
     ComPtr<ID2D1GradientStopCollection> collection;
     ComPtr<ID2D1RadialGradientBrush> glow;
-    if (SUCCEEDED(target_->CreateGradientStopCollection(stops, 3, collection.GetAddressOf())) &&
+    if (SUCCEEDED(createStops(stops, 3, collection.GetAddressOf())) &&
         SUCCEEDED(target_->CreateRadialGradientBrush(D2D1::RadialGradientBrushProperties(D2D1::Point2F(cx, cy - radius * 0.08f), {}, radius * 1.1f, radius * 1.1f),
                                                     collection.Get(), glow.GetAddressOf())))
         target_->FillGeometry(circle.Get(), glow.Get());
@@ -342,7 +342,7 @@ void Renderer::drawCompanionTile() {
     const auto rect = box(r);
     const float previous_corner = squircle_corner_, previous_reference = corner_reference_;
     squircle_corner_ = 0.4f; corner_reference_ = 80;
-    const auto shape = tileShape(rect, tile_shape_);
+    const auto shape = tileShape(rect, widgetShape());
     squircle_corner_ = previous_corner; corner_reference_ = previous_reference;
     if (!shape) return;
     // A dark graphite behind her, not glass: a colourful wallpaper or the PSfive background never

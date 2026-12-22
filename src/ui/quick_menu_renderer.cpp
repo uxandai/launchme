@@ -51,7 +51,7 @@ void Renderer::drawQuickPanel() {
     };
     if (snitch) for (int i = 0; i < quick_menu::count(store, false, shots, mask); ++i) {
         brush(disc(quick_menu::action(i, store, false, shots, mask)));
-        target_->FillEllipse(D2D1::Ellipse(D2D1::Point2F(quick_menu::center(width, i, store, false, shots, mask), cy), 44, 44), solid_.Get());
+        target_->FillRoundedRectangle(corners::round(D2D1::Point2F(quick_menu::center(width, i, store, false, shots, mask), cy), 44), solid_.Get());
     }
     if (quick_fade_ && !snitch) {
         // Black rising from the bottom edge over the tiles still under the icons (Flix: the next
@@ -72,10 +72,10 @@ void Renderer::drawQuickPanel() {
     // ring stays; its opacity travels - a brighter stretch slowly circles it clockwise.
     const auto ring = [&](float radius, float stroke, float opacity) {
         if (opacity < 0.004f) return;
-        const auto ellipse = D2D1::Ellipse(D2D1::Point2F(circle_x, cy), radius, radius);
+        const auto shape = corners::round(D2D1::Point2F(circle_x, cy), radius);
         if (!quick_ring_) {
             brush(color(0.93f, 0.93f, 0.93f, 0.85f * opacity));
-            target_->DrawEllipse(ellipse, solid_.Get(), stroke);
+            target_->DrawRoundedRectangle(shape, solid_.Get(), stroke);
             return;
         }
         constexpr float period = 4.0f; // Seconds per lap.
@@ -85,12 +85,12 @@ void Renderer::drawQuickPanel() {
         quick_ring_->SetStartPoint(D2D1::Point2F(circle_x + dx, cy + dy));
         quick_ring_->SetEndPoint(D2D1::Point2F(circle_x - dx, cy - dy));
         quick_ring_->SetOpacity(opacity);
-        target_->DrawEllipse(ellipse, quick_ring_.Get(), stroke);
+        target_->DrawRoundedRectangle(shape, quick_ring_.Get(), stroke);
     };
     if (snitch) ring(48, 2.5f, solid * focus_alpha); // Around the dock's 44 discs.
     else {
         brush(color(0.93f, 0.93f, 0.93f, solid * focus_alpha));
-        target_->FillEllipse(D2D1::Ellipse(D2D1::Point2F(circle_x, cy), 36, 36), solid_.Get());
+        target_->FillRoundedRectangle(corners::round(D2D1::Point2F(circle_x, cy), 36), solid_.Get());
         // Only once the circle rests on an icon: a 3 px gap, then a 2 px ring.
         ring(36 + 3 + 1, 2.0f, smoothFade((solid - 0.28f) / 0.72f) * focus_alpha);
     }
@@ -102,9 +102,9 @@ void Renderer::drawQuickPanel() {
         glyph(quick_menu::action(i, store, home, shots, mask), x, color(0.94f, 0.94f, 0.94f, (snitch ? 1.0f : std::lerp(0.67f, 0.99f, lit)) * alpha), i);
     }
     // The same icons in dark, clipped to the circle: they flip exactly under its edge.
-    ComPtr<ID2D1EllipseGeometry> circle;
+    ComPtr<ID2D1RoundedRectangleGeometry> circle;
     if (!quick_layer_) target_->CreateLayer(quick_layer_.GetAddressOf());
-    if (!snitch && quick_layer_ && SUCCEEDED(factory_->CreateEllipseGeometry(D2D1::Ellipse(D2D1::Point2F(circle_x, cy), 36, 36), circle.GetAddressOf()))) {
+    if (!snitch && quick_layer_ && SUCCEEDED(factory_->CreateRoundedRectangleGeometry(corners::round(D2D1::Point2F(circle_x, cy), 36), circle.GetAddressOf()))) {
         target_->PushLayer(D2D1::LayerParameters(D2D1::InfiniteRect(), circle.Get()), quick_layer_.Get());
         for (int i = 0; i < count; ++i) {
             const float x = quick_menu::center(width, i, store, home, shots, mask);
@@ -153,7 +153,7 @@ void Renderer::drawGlassBar() {
     // Almost a pill, as the drawer's widgets and the hints, its corners concentric with the cards inside (as far
     // from them as the bar's padding).
     constexpr float card_radius = 22, radius = card_radius + gb::pad; // Concentric: the cards' corners plus the padding.
-    const auto panel = D2D1::RoundedRect(rect, radius, radius);
+    const auto panel = corners::rect(rect, radius, radius);
     // Squircles as the drawer's tiles: `corner` of the shorter side (0.5: the app-icon shape).
     const auto squircle = [&](D2D1_RECT_F box, float corner) {
         const float keep = squircle_corner_;
@@ -174,7 +174,7 @@ void Renderer::drawGlassBar() {
     const float half = gb::box * 0.5f;
     const auto card = [&](float x, float w, float fill) {
         brush(color(1, 1, 1, fill * alpha));
-        target_->FillRoundedRectangle(D2D1::RoundedRect(D2D1::RectF(x, cy - gb::box * 0.5f, x + w, cy + gb::box * 0.5f), card_radius, card_radius), solid_.Get());
+        target_->FillRoundedRectangle(corners::rect(D2D1::RectF(x, cy - gb::box * 0.5f, x + w, cy + gb::box * 0.5f), card_radius, card_radius), solid_.Get());
     };
     const float readouts = gb::readoutWidth(width, count, guide);
     if (readouts > 0) {
@@ -280,7 +280,7 @@ void Renderer::drawGameSwitcher() {
     const auto p = sw::panel(viewport_.width, viewport_.height, button_x, count, context_->quick_progress, glass);
     const auto p_rect = D2D1::RectF(p.left, p.top, p.right, p.bottom);
     tvModalShadow(p_rect, 16, alpha);
-    const auto panel = D2D1::RoundedRect(p_rect, 16, 16);
+    const auto panel = corners::rect(p_rect, 16, 16);
     brush(color(0.055f, 0.06f, 0.07f, 0.94f * alpha)); target_->FillRoundedRectangle(panel, solid_.Get());
     if (panel_borders_) { brush(color(1, 1, 1, 0.16f * alpha)); target_->DrawRoundedRectangle(panel, solid_.Get(), 1); }
     // A small notch pointing down at the button.
@@ -300,7 +300,7 @@ void Renderer::drawGameSwitcher() {
         const auto base = sw::row(viewport_.width, viewport_.height, button_x, 0, context_->quick_progress, glass);
         const float shift = at * (sw::row_height + sw::gap);
         brush(color(1, 1, 1, 0.13f * alpha));
-        target_->FillRoundedRectangle(D2D1::RoundedRect(D2D1::RectF(base.left, base.top - shift, base.right, base.bottom - shift), 12, 12), solid_.Get());
+        target_->FillRoundedRectangle(corners::rect(D2D1::RectF(base.left, base.top - shift, base.right, base.bottom - shift), 12, 12), solid_.Get());
     }
     for (int i = 0; i < count; ++i) {
         const auto& item = rows[static_cast<size_t>(i)];
@@ -311,11 +311,11 @@ void Renderer::drawGameSwitcher() {
         if (auto* shown = dialogImage(switcher_covers_[static_cast<size_t>(i)], item.cover)) {
             fillImage(*shown, art, 8, reveal(*shown) * alpha, item.frozen); // A suspended game in grey, as its tile.
         } else {
-            brush(color(1, 1, 1, 0.07f * alpha)); target_->FillRoundedRectangle(D2D1::RoundedRect(art, 8, 8), solid_.Get());
+            brush(color(1, 1, 1, 0.07f * alpha)); target_->FillRoundedRectangle(corners::rect(art, 8, 8), solid_.Get());
             const auto initial = item.name.empty() ? std::wstring(L"?") : item.name.substr(0, 1);
             textLine(initial, art.left, (art.top + art.bottom) * 0.5f, art.right - art.left, category_font_.Get(), color(0.8f, 0.8f, 0.8f, alpha), DWRITE_TEXT_ALIGNMENT_CENTER);
         }
-        if (chosen) { brush(color(0.96f, 0.96f, 0.96f, alpha)); target_->DrawRoundedRectangle(D2D1::RoundedRect(art, 8, 8), solid_.Get(), 2); }
+        if (chosen) { brush(color(0.96f, 0.96f, 0.96f, alpha)); target_->DrawRoundedRectangle(corners::rect(art, 8, 8), solid_.Get(), 2); }
         const float text_left = art.right + 16, text_width = r.right - text_left - 16, mid = (r.top + r.bottom) * 0.5f;
         textLine(item.name, text_left, mid - 12, text_width, menu_font_.Get(), color(0.96f, 0.96f, 0.96f, alpha));
         // Teraz grasz: a play mark; Wstrzymana: a pause mark; the status after it.
@@ -333,8 +333,8 @@ void Renderer::drawGameSwitcher() {
                     if (SUCCEEDED(sink->Close())) target_->FillGeometry(path.Get(), solid_.Get());
                 }
             } else {
-                target_->FillRoundedRectangle(D2D1::RoundedRect(D2D1::RectF(x, cy - 6, x + 3.5f, cy + 6), 1, 1), solid_.Get());
-                target_->FillRoundedRectangle(D2D1::RoundedRect(D2D1::RectF(x + 6.5f, cy - 6, x + 10, cy + 6), 1, 1), solid_.Get());
+                target_->FillRoundedRectangle(corners::rect(D2D1::RectF(x, cy - 6, x + 3.5f, cy + 6), 1, 1), solid_.Get());
+                target_->FillRoundedRectangle(corners::rect(D2D1::RectF(x + 6.5f, cy - 6, x + 10, cy + 6), 1, 1), solid_.Get());
             }
             status_left += 18;
         }
@@ -377,8 +377,12 @@ void Renderer::drawQuickGlyph(quick_menu::Action action, float x, float cy, D2D1
     if (phosphor) {
         desktopGlyph(phosphor, x, cy, 40, ink);
         if (action == quick_menu::Action::music && context_->music_playing) {
-            brush(uiAccent(ink.a));
-            target_->FillEllipse(D2D1::Ellipse(D2D1::Point2F(x + 19.0f, cy - 17.0f), 4.5f, 4.5f), solid_.Get());
+            // Clear of the notes, whose stem reaches the glyph's top right corner, and still inside the focus circle,
+            // where a light accent would vanish: there the dot takes the icon's dark ink.
+            const auto accent = uiAccent(ink.a);
+            const bool light = accent.r * 0.3f + accent.g * 0.59f + accent.b * 0.11f > 0.6f;
+            brush(ink.r < 0.5f && light ? ink : accent);
+            target_->FillEllipse(D2D1::Ellipse(D2D1::Point2F(x + 23.0f, cy - 21.0f), 4.0f, 4.0f), solid_.Get());
         }
         return;
     }
@@ -395,8 +399,8 @@ void Renderer::drawQuickGlyph(quick_menu::Action action, float x, float cy, D2D1
         line(x + 13, cy - 13, x - 13, cy + 13, ink, 2.8f);
     } else if (action == quick_menu::Action::switch_game) {
         // Two game cases, the back one offset up and to the right: another game behind this one.
-        target_->DrawRoundedRectangle(D2D1::RoundedRect(D2D1::RectF(x - 6, cy - 21, x + 18, cy + 11), 3.5f, 3.5f), solid_.Get(), 2.3f);
-        target_->DrawRoundedRectangle(D2D1::RoundedRect(D2D1::RectF(x - 18, cy - 11, x + 6, cy + 21), 3.5f, 3.5f), solid_.Get(), 2.3f);
+        target_->DrawRoundedRectangle(corners::rect(D2D1::RectF(x - 6, cy - 21, x + 18, cy + 11), 3.5f, 3.5f), solid_.Get(), 2.3f);
+        target_->DrawRoundedRectangle(corners::rect(D2D1::RectF(x - 18, cy - 11, x + 6, cy + 21), 3.5f, 3.5f), solid_.Get(), 2.3f);
         line(x - 11, cy + 5, x - 1, cy + 5, ink, 2.3f); line(x - 5, cy, x - 1, cy + 5, ink, 2.3f); line(x - 5, cy + 10, x - 1, cy + 5, ink, 2.3f);
     } else if (action == quick_menu::Action::search) {
         target_->DrawEllipse(D2D1::Ellipse(D2D1::Point2F(x - 4, cy - 4), 12, 12), solid_.Get(), 2.7f);
@@ -405,7 +409,7 @@ void Renderer::drawQuickGlyph(quick_menu::Action action, float x, float cy, D2D1
         // 2x2 tile grid: the same destination as the "Wszystkie gry" shelf tile.
         for (int tile = 0; tile < 4; ++tile) {
             const float tx = x + (tile % 2 ? 3.0f : -17.0f), ty = cy + (tile / 2 ? 3.0f : -17.0f);
-            target_->DrawRoundedRectangle(D2D1::RoundedRect(D2D1::RectF(tx, ty, tx + 14, ty + 14), 3.5f, 3.5f), solid_.Get(), 2.3f);
+            target_->DrawRoundedRectangle(corners::rect(D2D1::RectF(tx, ty, tx + 14, ty + 14), 3.5f, 3.5f), solid_.Get(), 2.3f);
         }
     } else if (action == quick_menu::Action::store) {
         const auto plugin = static_cast<size_t>(quick_menu::pluginIndex(index, home));
@@ -413,15 +417,15 @@ void Renderer::drawQuickGlyph(quick_menu::Action action, float x, float cy, D2D1
             // Two server bays and a downward transfer arrow, distinct from the Store bag.
             for (int bay = 0; bay < 2; ++bay) {
                 const float top = cy - 17 + bay * 18.0f;
-                target_->DrawRoundedRectangle(D2D1::RoundedRect(D2D1::RectF(x - 23, top, x + 1, top + 13), 3, 3), solid_.Get(), 2.4f);
+                target_->DrawRoundedRectangle(corners::rect(D2D1::RectF(x - 23, top, x + 1, top + 13), 3, 3), solid_.Get(), 2.4f);
                 target_->FillEllipse(D2D1::Ellipse(D2D1::Point2F(x - 16, top + 6.5f), 1.7f, 1.7f), solid_.Get());
             }
             line(x + 15, cy - 17, x + 15, cy + 15, ink, 2.5f);
             line(x + 7, cy + 7, x + 15, cy + 15, ink, 2.5f);
             line(x + 23, cy + 7, x + 15, cy + 15, ink, 2.5f);
         } else {
-            target_->DrawRoundedRectangle(D2D1::RoundedRect(D2D1::RectF(x - 16, cy - 10, x + 16, cy + 17), 4, 4), solid_.Get(), 2.4f);
-            target_->DrawRoundedRectangle(D2D1::RoundedRect(D2D1::RectF(x - 8, cy - 20, x + 8, cy - 2), 7, 7), solid_.Get(), 2.4f);
+            target_->DrawRoundedRectangle(corners::rect(D2D1::RectF(x - 16, cy - 10, x + 16, cy + 17), 4, 4), solid_.Get(), 2.4f);
+            target_->DrawRoundedRectangle(corners::rect(D2D1::RectF(x - 8, cy - 20, x + 8, cy - 2), 7, 7), solid_.Get(), 2.4f);
         }
     } else if (action == quick_menu::Action::downloads) {
         drawDownloadGlyph(x, cy, 1, ink);
@@ -435,13 +439,13 @@ void Renderer::drawQuickGlyph(quick_menu::Action action, float x, float cy, D2D1
         }
     } else if (action == quick_menu::Action::widgets) {
         // The same asymmetric widget layout as the PSfive drawer icon.
-        target_->DrawRoundedRectangle(D2D1::RoundedRect(D2D1::RectF(x - 19, cy - 17, x - 3, cy + 17), 3.5f, 3.5f), solid_.Get(), 2.4f);
+        target_->DrawRoundedRectangle(corners::rect(D2D1::RectF(x - 19, cy - 17, x - 3, cy + 17), 3.5f, 3.5f), solid_.Get(), 2.4f);
         for (int row = 0; row < 2; ++row) {
             const float top = cy - 17 + row * 20.0f;
-            target_->DrawRoundedRectangle(D2D1::RoundedRect(D2D1::RectF(x + 4, top, x + 19, top + 14), 3, 3), solid_.Get(), 2.4f);
+            target_->DrawRoundedRectangle(corners::rect(D2D1::RectF(x + 4, top, x + 19, top + 14), 3, 3), solid_.Get(), 2.4f);
         }
     } else if (action == quick_menu::Action::controllers) {
-        target_->DrawRoundedRectangle(D2D1::RoundedRect(D2D1::RectF(x - 22, cy - 13, x + 22, cy + 15), 10, 10), solid_.Get(), 2.4f);
+        target_->DrawRoundedRectangle(corners::rect(D2D1::RectF(x - 22, cy - 13, x + 22, cy + 15), 10, 10), solid_.Get(), 2.4f);
         line(x - 16, cy, x - 4, cy, ink, 2.4f); line(x - 10, cy - 6, x - 10, cy + 6, ink, 2.4f);
         target_->FillEllipse(D2D1::Ellipse(D2D1::Point2F(x + 9, cy - 4), 2.5f, 2.5f), solid_.Get());
         target_->FillEllipse(D2D1::Ellipse(D2D1::Point2F(x + 15, cy + 3), 2.5f, 2.5f), solid_.Get());

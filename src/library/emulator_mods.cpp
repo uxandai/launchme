@@ -42,7 +42,16 @@ struct DolphinCodes {
 
 void dolphin(Profile& profile, const fs::path& program, const std::string& text) {
     DolphinCodes codes;
-    const auto sys = program.parent_path() / "Sys" / "GameSettings";
+    auto sys = program.parent_path() / "Sys" / "GameSettings";
+#if defined(__APPLE__) // Dolphin.app, or the program inside it.
+    auto bundle = program;
+    while (bundle.has_relative_path() && bundle.extension() != ".app") bundle = bundle.parent_path();
+    if (bundle.extension() == ".app") sys = bundle / "Contents" / "Resources" / "Sys" / "GameSettings";
+#elif !defined(_WIN32) // Beside it (an unpacked build), its package's shared files, Flatpak's.
+    for (const auto& folder : {sys, program.parent_path().parent_path() / "share" / "dolphin-emu" / "sys" / "GameSettings", fs::path("/usr/share/dolphin-emu/sys/GameSettings"),
+             fs::path("/var/lib/flatpak/app/org.DolphinEmu.dolphin-emu/current/active/files/share/dolphin-emu/sys/GameSettings")})
+        if (std::error_code ec; fs::is_directory(folder, ec)) { sys = folder; break; }
+#endif
     for (const auto& id : {profile.serial.substr(0, 3), profile.serial}) {
         if (program.is_absolute()) codes.append(profile, file_io::readText(sys / (id + L".ini"), limit));
     }

@@ -17,7 +17,7 @@ void Renderer::drawPicker(const std::wstring& title, const std::vector<std::wstr
     const int count = static_cast<int>(labels.size());
     const settings_ui::Layout layout{viewport_.width, viewport_.height};
     const auto panel = layout.picker(count);
-    const auto shape = [](settings_ui::Rect r, float radius) { return D2D1::RoundedRect(D2D1::RectF(r.left, r.top, r.right, r.bottom), radius, radius); };
+    const auto shape = [](settings_ui::Rect r, float radius) { return corners::rect(D2D1::RectF(r.left, r.top, r.right, r.bottom), radius, radius); };
     brush(color(0, 0, 0, 0.78f));
     target_->FillRectangle(D2D1::RectF(0, 0, viewport_.width, viewport_.height), solid_.Get());
     // Capture the dimmed scene: otherwise the blur brings the bright background back inside the menu.
@@ -65,14 +65,14 @@ void Renderer::drawPowerMenu() {
     D2D1_MATRIX_3X2_F base; target_->GetTransform(&base);
     target_->SetTransform(D2D1::Matrix3x2F::Translation(0, 26.0f * (1.0f - entrance)) * base);
     tvModalShadow(panel, 22, entrance);
-    const auto glass = glassPanel(D2D1::RoundedRect(panel, 22, 22));
+    const auto glass = glassPanel(corners::rect(panel, 22, 22));
     const bool fading = entrance < 0.999f;
     if (fading) target_->PushLayer(D2D1::LayerParameters(D2D1::InfiniteRect(), nullptr, D2D1_ANTIALIAS_MODE_PER_PRIMITIVE, D2D1::IdentityMatrix(), entrance), nullptr);
     struct Restore { Renderer* self; bool fading; D2D1_MATRIX_3X2_F base; ~Restore() { if (fading) self->target_->PopLayer(); self->target_->SetTransform(base); } } restore{this, fading, base};
     glassFill(glass, color(0.035f, 0.038f, 0.044f, 0.94f));
     if (panel_borders_) {
         brush(color(1.0f, 1.0f, 1.0f, 0.16f));
-        target_->DrawRoundedRectangle(D2D1::RoundedRect(panel, 22, 22), solid_.Get(), 1.0f);
+        target_->DrawRoundedRectangle(corners::rect(panel, 22, 22), solid_.Get(), 1.0f);
     }
     // Header: only shown for sub-dialogs that set a title (HUD options, close game). Plain Zasilanie has no header.
     if (show_header) {
@@ -131,13 +131,7 @@ void Renderer::drawPowerMenu() {
 
 // A switch like Settings' (52 x 28), its right edge at `right`.
 void Renderer::drawRowSwitch(float right, float center_y, bool on) {
-    const auto accent = uiAccent();
-    const auto off = color(0.23f, 0.23f, 0.23f, 1.0f);
-    const float t = on ? 1.0f : 0.0f;
-    brush(D2D1::ColorF(std::lerp(off.r, accent.r, t), std::lerp(off.g, accent.g, t), std::lerp(off.b, accent.b, t), 1.0f));
-    target_->FillRoundedRectangle(D2D1::RoundedRect(D2D1::RectF(right - 52, center_y - 14, right, center_y + 14), 14, 14), solid_.Get());
-    { const float knob = on ? 0.08f : 0.67f; brush(color(knob, knob, knob, 1.0f)); }
-    target_->FillEllipse(D2D1::Ellipse(D2D1::Point2F(right - (on ? 14.0f : 38.0f), center_y), 10, 10), solid_.Get());
+    draw(ui::Switch{.right = right, .y = center_y, .on = on ? 1.0f : 0.0f});
 }
 
 void Renderer::drawExitPrompt() {
@@ -149,7 +143,7 @@ void Renderer::drawExitPrompt() {
     const exit_prompt::Layout layout{viewport_.width, viewport_.height, has_body};
     const auto panel = layout.panel();
     const auto shape = [](settings_ui::Rect r, float radius) {
-        return D2D1::RoundedRect(D2D1::RectF(r.left, r.top, r.right, r.bottom), radius, radius);
+        return corners::rect(D2D1::RectF(r.left, r.top, r.right, r.bottom), radius, radius);
     };
     const float entrance = modalEntrance(1, 0.17f);
     brush(color(0, 0, 0, 0.72f * entrance));
@@ -226,10 +220,10 @@ void Renderer::drawContextMenu() {
     // Frosted glass: the scene under the menu, blurred (it grows from its button with the transform).
     const auto menu_rect = D2D1::RectF(x, y, x + width, y + height);
     tvModalShadow(menu_rect, 16, alpha);
-    glassFill(glassPanel(D2D1::RoundedRect(menu_rect, 16, 16)), color(0.035f, 0.038f, 0.044f, 0.94f), alpha);
+    glassFill(glassPanel(corners::rect(menu_rect, 16, 16)), color(0.035f, 0.038f, 0.044f, 0.94f), alpha);
     if (panel_borders_) {
         brush(color(1.0f, 1.0f, 1.0f, 0.16f * alpha));
-        target_->DrawRoundedRectangle(D2D1::RoundedRect(menu_rect, 16, 16), solid_.Get(), 1.0f);
+        target_->DrawRoundedRectangle(corners::rect(menu_rect, 16, 16), solid_.Get(), 1.0f);
     }
     const std::wstring account_label = tr(L"Konto Steam: ") + context_->menu_steam_account;
     const auto label = [&](context_menu::Item item) -> const wchar_t* {
@@ -252,7 +246,7 @@ void Renderer::drawContextMenu() {
         case context_menu::Item::merge: return tr(L"Połącz z inną grą");
         case context_menu::Item::aurelia: return tr(L"Zarządzaj · Aurelia");
         case context_menu::Item::steam_account: return account_label.c_str();
-        case context_menu::Item::compat: return L"Proton / Wine";
+        case context_menu::Item::compat: return tr(L"Proton / Wine");
         case context_menu::Item::shortcuts: return tr(L"Skróty");
         case context_menu::Item::identify: return rows.identified ? tr(L"Zidentyfikuj ponownie…") : tr(L"Zidentyfikuj grę…");
         case context_menu::Item::forget_recent: return tr(L"Usuń z ostatnio granych");
@@ -260,6 +254,7 @@ void Renderer::drawContextMenu() {
         case context_menu::Item::favorite: return rows.favorited ? tr(L"Usuń z ulubionych") : tr(L"Dodaj do ulubionych");
         case context_menu::Item::versions: return tr(L"Zmień wersję");
         case context_menu::Item::saves: return tr(L"Zapisy i kopie…");
+        case context_menu::Item::manual: return tr(L"Instrukcja");
         case context_menu::Item::studio_earlier: return tr(L"Przesuń wcześniej");
         case context_menu::Item::studio_later: return tr(L"Przesuń dalej");
         case context_menu::Item::studio_hide: return tr(L"Ukryj");

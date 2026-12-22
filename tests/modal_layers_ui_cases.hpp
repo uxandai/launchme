@@ -17,9 +17,10 @@ int LauncherUiTest::modalLayers(HWND window) {
 
     // Paint order, bottom first; every layer hides the home widgets and the hints.
     const std::vector<std::pair<Modal, std::function<void(bool)>>> layers{
-        {Modal::game_case, [&](bool on) { app.game_case_.open = on; }}, // Półka's open case: the library's own layer.
+        {Modal::game_manual, [&](bool on) { app.manual_.open = on; }}, // Instrukcja.
         {Modal::profile, [&](bool on) { app.profile_.open = on; }},
         {Modal::tarot, [&](bool on) { app.tarot_.open = on; }},
+        {Modal::recomp, [&](bool on) { app.recomps_.ui.open = on; }}, // Recompy's game screen.
         {Modal::gog_install, [&](bool on) { app.gog_install_ui_.open = on; }},
         {Modal::dualsense_setup, [&](bool on) { app.dualsense_.setup.open = on; }}, // Obsługa DualSense przez Bluetooth.
         {Modal::bulk_covers, [&](bool on) { app.bulk_ui_.open = on; }},
@@ -43,6 +44,10 @@ int LauncherUiTest::modalLayers(HWND window) {
         const bool quiet = app.tour_.open || modal == Modal::tour || modal == Modal::tarot || modal == Modal::profile ||
                            modal == Modal::theme_studio || modal == Modal::companion_picker;
         if (quiet ? !context.hints.empty() : context.hints.empty()) return 6903;
+        app.openAudioShortcut(); // Start held.
+        if (app.devicesOpen()) return 6915;
+        if (modal != Modal::tour) app.toggleFriendsDrawer(); // Start: nothing opens under a dialog. The walkthrough shows the drawer itself.
+        if (app.friends_open_ || app.topModal() != modal) return 6916;
     }
     if (app.topDialog() != Modal::whats_new) return 6904; // Back and typing skip the prompts and the tour.
     for (auto layer = layers.rbegin(); layer != layers.rend(); ++layer) {

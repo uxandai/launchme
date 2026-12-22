@@ -9,9 +9,11 @@
 #include <array>
 #include <cstdint>
 #include <deque>
+#include <functional>
 #include <memory>
 #include <vector>
 #include "flac.hpp"
+#include "navigation_sound.hpp"
 
 // The platform half (audio_output.hpp): XAudio2 on Windows, SDL3 audio streams elsewhere.
 namespace audio_output { class Engine; class Voice; }
@@ -38,7 +40,14 @@ public:
     struct UiSounds { bool on = true, moves = true, menus = true, launch = true; float volume = 1; };
     void setUiSounds(UiSounds sounds) { ui_ = sounds; }
     // preview: a choice in Ustawienia, heard in the desktop window too and with moves switched off.
+    // Its pitch and volume follow navigation_sound.hpp: the focused element's weight, held directions, runs.
     void navigate(bool preview = false);
+    void edge(); // The end of a list or grid: the move's sound, low; once per press.
+    void setFocusWeight(std::function<navigation_sound::Weight()> weight) { focus_weight_ = std::move(weight); }
+    // A direction key or the pad's direction goes down / up (any id but 0).
+    void holdDirection(int id) { run_.hold(id); }
+    void releaseDirection(int id) { run_.release(id); }
+    void releaseDirections() { run_.releaseAll(); }
     void toast();
     void achievement(); // An achievement unlocked over a game (assets/achievement.mp3), at half volume.
     void prepareBoot() { boot_pending_ = true; }
@@ -122,8 +131,13 @@ private:
         std::unique_ptr<audio_output::Voice> voice;
         bool startup_boot = false;
     };
-    void play(bool confirm);
-    Playing* playClip(const AudioClip& clip, float volume);
+    void play(bool confirm, navigation_sound::Tone tone = {});
+    // pitch: how much faster (and higher) than recorded.
+    Playing* playClip(const AudioClip& clip, float volume, float pitch = 1);
+    bool movesHeard() const { return ui_.on && !desktop_ && ui_.moves && !ui_video_muted_; }
+    void playMove(navigation_sound::Tone tone);
+    navigation_sound::Run run_;
+    std::function<navigation_sound::Weight()> focus_weight_; // Of the element the focus is on now.
     bool musicBlocked() const;
     void startMusic(AudioClip clip);
     void startGameMusic(AudioClip clip);

@@ -7,6 +7,9 @@
 #ifndef _WIN32
 #include <sys/stat.h>
 #endif
+#ifdef __APPLE__
+#include <mach-o/loader.h>
+#endif
 #include <cstring>
 #include <fstream>
 #include <set>
@@ -25,6 +28,19 @@ bool pe64(const std::filesystem::path& file) {
     in.seekg(dos.e_lfanew);
     return in.read(reinterpret_cast<char*>(&sig), sizeof(sig)) && sig == IMAGE_NT_SIGNATURE &&
            in.read(reinterpret_cast<char*>(&header), sizeof(header)) && header.Machine == IMAGE_FILE_MACHINE_AMD64 && !(header.Characteristics & IMAGE_FILE_DLL);
+}
+#elif defined(__APPLE__)
+// A 64-bit Mach-O executable for this machine; never executed here.
+bool executable64(const std::filesystem::path& file) {
+    mach_header_64 header{};
+    std::ifstream in(file, std::ios::binary);
+#ifdef __aarch64__
+    constexpr cpu_type_t machine = CPU_TYPE_ARM64;
+#else
+    constexpr cpu_type_t machine = CPU_TYPE_X86_64;
+#endif
+    return in.read(reinterpret_cast<char*>(&header), sizeof(header)) && header.magic == MH_MAGIC_64 && header.cputype == machine &&
+           header.filetype == MH_EXECUTE;
 }
 #else
 // An ELF64 little-endian executable (static, PIE or dynamic) for this machine; never executed here.

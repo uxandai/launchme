@@ -1,4 +1,5 @@
 #include "../src/library/custom_games.hpp"
+#include "fixture_path.hpp"
 #include "../src/library/store_adapter.hpp"
 
 #include <Windows.h>
@@ -12,7 +13,7 @@ namespace {
 custom_games::Entry entry(std::string id, std::wstring name, std::wstring path, std::wstring arguments = {}, std::wstring directory = {}) {
     return {std::move(id), std::move(name), std::move(path), std::move(arguments), std::move(directory)};
 }
-std::string document(const std::string& games) { return R"({"version":1,"games":[)" + games + "]}"; }
+std::string document(const std::string& games) { return fixtureJson(R"({"version":1,"games":[)" + games + "]}"); }
 } // namespace
 
 int main() {
@@ -21,9 +22,9 @@ int main() {
 
     // (1) Round trip, including JSON escapes, Unicode and an empty (default) directory.
     const std::vector<Entry> games{
-        entry("0123456789abcdef", L"Wiedźmin 3 - \"GOTY\"", L"C:\\Gry\\Wiedźmin\\witcher3.exe", L"-config \"C:\\cfg\\a b.ini\" -fullscreen"),
-        entry("fedcba9876543210", L"Emulator", L"D:\\Tools\\start.bat", {}, L"D:\\Tools\\data"),
-        entry("00000000000000ff", L"Link", L"\\\\server\\share\\Games\\Game.lnk")};
+        entry("0123456789abcdef", L"Wiedźmin 3 - \"GOTY\"", fixturePath(L"C:\\Gry\\Wiedźmin\\witcher3.exe"), L"-config \"C:\\cfg\\a b.ini\" -fullscreen"),
+        entry("fedcba9876543210", L"Emulator", fixturePath(L"D:\\Tools\\start.bat"), {}, fixturePath(L"D:\\Tools\\data")),
+        entry("00000000000000ff", L"Link", fixturePath(L"\\\\server\\share\\Games\\Game.lnk"))};
     for (const auto& game : games) if (validate(game) != Problem::none) return 1;
     const auto text = format(games);
     const auto parsed = parse(text);
@@ -66,9 +67,9 @@ int main() {
         filtered.skipped != std::size(invalid)) return 6;
     // Surrounding spaces/quotes are cleaned; arguments are optional.
     const auto cleaned = parse(document(R"({"id":"cccccccccccccccc","name":"  Spaced  ","path":" \"C:\\Games\\x.exe\" "})"));
-    if (cleaned.games.size() != 1 || cleaned.games[0].name != L"Spaced" || cleaned.games[0].path != L"C:\\Games\\x.exe" ||
+    if (cleaned.games.size() != 1 || cleaned.games[0].name != L"Spaced" || cleaned.games[0].path != fixturePath(L"C:\\Games\\x.exe") ||
         !cleaned.games[0].arguments.empty() || !cleaned.games[0].directory.empty()) return 7;
-    if (cleanPath(L"  \"D:\\a b\\c.lnk\"  ") != L"D:\\a b\\c.lnk" || cleanPath(L"\"\"") != L"" || trim(L" \t x \t") != L"x") return 8;
+    if (cleanPath(fixturePath(L"  \"D:\\a b\\c.lnk\"  ")) != fixturePath(L"D:\\a b\\c.lnk") || cleanPath(L"\"\"") != L"" || trim(L" \t x \t") != L"x") return 8;
     std::string many;
     for (size_t i = 0; i < max_games + 5; ++i) {
         char id[17]{}; snprintf(id, sizeof(id), "%016zx", i);
@@ -84,7 +85,7 @@ int main() {
         if (!validId(id) || !seen.insert(id).second || id == games[0].id) return 10;
     }
     // The ID is the identity: renaming or moving keeps the key, history and artwork cache.
-    auto renamed = games[0]; renamed.name = L"The Witcher 3"; renamed.path = L"E:\\Games\\witcher3.exe";
+    auto renamed = games[0]; renamed.name = L"The Witcher 3"; renamed.path = fixturePath(L"E:\\Games\\witcher3.exe");
     const auto original = makeGame(games[0], true), moved = makeGame(renamed, true);
     if (gameKey(original) != "custom:0123456789abcdef" || gameKey(moved) != gameKey(original) ||
         gameCacheKey(moved) != gameCacheKey(original) || original.source != GameSource::custom || !isGame(original) ||
@@ -92,15 +93,15 @@ int main() {
 
     // (5) Launch action: file + arguments, working directory defaults to the file's folder.
     const auto play = primaryGameAction(original);
-    if (play.target != L"C:\\Gry\\Wiedźmin\\witcher3.exe" || play.arguments != L"-config \"C:\\cfg\\a b.ini\" -fullscreen" ||
-        play.working_directory != L"C:\\Gry\\Wiedźmin" || play.kind != ActionKind::play) return 12;
-    if (original.executable != L"C:\\Gry\\Wiedźmin\\witcher3.exe" || original.install_directory != L"C:\\Gry\\Wiedźmin") return 13;
+    if (play.target != fixturePath(L"C:\\Gry\\Wiedźmin\\witcher3.exe") || play.arguments != L"-config \"C:\\cfg\\a b.ini\" -fullscreen" ||
+        play.working_directory != fixturePath(L"C:\\Gry\\Wiedźmin") || play.kind != ActionKind::play) return 12;
+    if (original.executable != fixturePath(L"C:\\Gry\\Wiedźmin\\witcher3.exe") || original.install_directory != fixturePath(L"C:\\Gry\\Wiedźmin")) return 13;
     const auto script = makeGame(games[1], true);
     const auto script_action = primaryGameAction(script);
-    if (script_action.target != L"D:\\Tools\\start.bat" || !script_action.arguments.empty() ||
-        script_action.working_directory != L"D:\\Tools\\data" || !script.executable.empty() || script.install_directory != L"D:\\Tools\\data") return 14;
-    auto upper = games[0]; upper.path = L"C:\\Gry\\GAME.EXE";
-    if (makeGame(upper, true).executable != L"C:\\Gry\\GAME.EXE" || !makeGame(games[2], true).executable.empty()) return 15;
+    if (script_action.target != fixturePath(L"D:\\Tools\\start.bat") || !script_action.arguments.empty() ||
+        script_action.working_directory != fixturePath(L"D:\\Tools\\data") || !script.executable.empty() || script.install_directory != fixturePath(L"D:\\Tools\\data")) return 14;
+    auto upper = games[0]; upper.path = fixturePath(L"C:\\Gry\\GAME.EXE");
+    if (makeGame(upper, true).executable != fixturePath(L"C:\\Gry\\GAME.EXE") || !makeGame(games[2], true).executable.empty()) return 15;
     // A missing file is listed but has nothing to launch.
     const auto missing = makeGame(games[0], false);
     if (primaryGameAction(missing) || std::wstring(primaryActionLabel(missing)) != L"Brak pliku" ||

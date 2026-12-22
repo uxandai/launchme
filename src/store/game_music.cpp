@@ -31,7 +31,13 @@ constexpr const wchar_t* ytdlp_program = L"yt-dlp.exe";
 constexpr std::string_view ytdlp_asset = "yt-dlp.exe";
 #else
 constexpr const wchar_t* ytdlp_program = L"yt-dlp";
+#if defined(__APPLE__)
+constexpr std::string_view ytdlp_asset = "yt-dlp_macos";
+#elif defined(__aarch64__)
+constexpr std::string_view ytdlp_asset = "yt-dlp_linux_aarch64";
+#else
 constexpr std::string_view ytdlp_asset = "yt-dlp_linux";
+#endif
 #endif
 
 constexpr uint64_t miss_ttl_ms = 7ull * 24 * 60 * 60 * 1000;

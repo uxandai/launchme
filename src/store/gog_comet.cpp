@@ -1,4 +1,5 @@
 #include "gog_comet.hpp"
+#include "../platform/unix_descriptors.hpp"
 #include "../net/http_download.hpp"
 #include "../platform/atomic_file.hpp"
 #include "../platform/command_line.hpp"
@@ -215,7 +216,7 @@ std::shared_ptr<Comet> launch(const std::filesystem::path& exe, const std::files
     environment.push_back("XDG_CACHE_HOME=" + (data / "cache").string());
     environment.push_back("COMET_LOG=info");
     int log[2]{-1, -1};
-    if (::pipe2(log, O_CLOEXEC) != 0) return {};
+    if (!unix_descriptors::pipe(log)) return {};
     std::vector<std::string> command{exe.string()};
     command.insert(command.end(), arguments.begin(), arguments.end());
     process_spawn::Options options;
@@ -242,6 +243,16 @@ std::filesystem::path prepareComet(const std::filesystem::path& root, const std:
     constexpr auto asset = L"comet-x86_64-pc-windows-msvc.exe";
     constexpr uint64_t bytes = 13716480;
     const auto bin = root / L"tools" / L"comet-0.4.1.exe";
+#elif defined(__APPLE__) && defined(__aarch64__)
+    constexpr auto digest = "febd8a153282f997ecb6c372fa7cb1ea094481227655ab6b60b22c4af331cb6d";
+    constexpr auto asset = L"comet-aarch64-apple-darwin";
+    constexpr uint64_t bytes = 12437744;
+    const auto bin = root / L"tools" / L"comet-0.4.1";
+#elif defined(__APPLE__) && defined(__x86_64__)
+    constexpr auto digest = "0fd562bfa2d92652b80c8b3361fe40f55a9bc6aee5ba49ba21e7eb0e58e6578e";
+    constexpr auto asset = L"comet-x86_64-apple-darwin";
+    constexpr uint64_t bytes = 13561128;
+    const auto bin = root / L"tools" / L"comet-0.4.1";
 #elif defined(__linux__) && defined(__aarch64__)
     constexpr auto digest = "33c52a7f4747e4e3340b1de955683679e33d01ba1a4fd2f9d79d7eb4dc229fc8";
     constexpr auto asset = L"comet-aarch64-unknown-linux-gnu";
@@ -384,7 +395,7 @@ bool galaxyPortBusy() {
     closesocket(probe);
     return busy;
 #else
-    const int probe = ::socket(AF_INET, SOCK_STREAM | SOCK_CLOEXEC, 0);
+    const int probe = unix_descriptors::socket(AF_INET, SOCK_STREAM, 0);
     if (probe < 0) return false;
     sockaddr_in address{}; address.sin_family = AF_INET; address.sin_port = htons(galaxy_port);
     address.sin_addr.s_addr = htonl(INADDR_LOOPBACK);

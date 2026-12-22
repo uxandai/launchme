@@ -17,6 +17,7 @@
 #include <Windows.h>
 #include <filesystem>
 #include <fstream>
+#include <iostream>
 #include <map>
 #include <string>
 #include <vector>
@@ -46,6 +47,8 @@ int main() {
     if (methodOr(Mod::optiscaler, "winmm.dll") != "winmm.dll" || methodOr(Mod::optiscaler, "opengl32.dll") != "dxgi.dll" ||
         methodOr(Mod::reshade, "") != "dxgi.dll" || methodOr(Mod::anr, "addon") != "addon") return 2;
     if (!forEmulators(Mod::reshade) || forEmulators(Mod::optiscaler)) return 3;
+    for (const auto mod : all_mods) if (!offered(mod, System::windows) || offered(mod, System::mac)) return 140;
+    if (!offered(Mod::reshade, System::wine) || !offered(Mod::optiscaler, System::wine) || offered(Mod::dlss5, System::wine) || offered(Mod::anr, System::wine)) return 141;
     // Versions.
     if (compareVersions("310.10", "310.9.16") != 1 || compareVersions("v0.9.5", "0.9.5") != 0 || compareVersions("6.7.3", "6.8.0") != -1 ||
         compareVersions("", "1") != -1 || compareVersions("FG-V.B20", "FG-V.B19") != 1) return 4;
@@ -191,6 +194,7 @@ int main() {
     int downloads = 0;
     std::vector<std::wstring> commands;
     Services services;
+    services.wine = false; // Windows; Wine has its own part below.
     services.fetch = [&](const std::wstring& url) { const auto found = pages.find(url); return found == pages.end() ? HttpResponse{404} : ok(found->second); };
     services.download = [&](const std::wstring& url, const fs::path& file) {
         const auto found = files.find(url);
@@ -504,5 +508,35 @@ int main() {
     if (!emulator_mods::toggle(emulator_mods::read(query, env), 1) || emulator_mods::read(query, env).options.at(1).enabled) return 122;
     write(xml, cache + "<GraphicPack><Entry /></GraphicPack></content>");
     if (emulator_mods::read(query, env).writable) return 123;
+
+    // Under Wine: ReShade comes with Microsoft's shader compiler (its sum checked), and the DLLs placed are named to Wine.
+    {
+        const auto deck = root / L"Gra pod Wine";
+        write(deck / "Game.exe", "MZ fake game");
+        Request request;
+        request.mod = Mod::reshade; request.method = "dxgi.dll"; request.target.folder = request.target.root = deck; request.target.exe = deck / "Game.exe";
+        auto wine = services;
+        wine.wine = true;
+        files[std::wstring(sources::compiler64.url)] = server / L"slim.zip"; // Not the file expected.
+        if (apply(request, data, wine).ok() || file_io::isFile(deck / "dxgi.dll") || file_io::isFile(deck / "d3dcompiler_47.dll")) return 142;
+        const auto sum = hashing::fileHex(hashing::Algorithm::sha256, server / L"slim.zip");
+        wine.compiler_sha256 = sum;
+        if (!apply(request, data, wine).ok() || !file_io::isFile(deck / "dxgi.dll") || !file_io::isFile(deck / "d3dcompiler_47.dll")) return 143;
+        request.mod = Mod::optiscaler; request.method = "winmm.dll";
+        auto result = apply(request, data, wine);
+        request.confirmed_warning = result.message;
+        if (!result.ok() && !apply(request, data, wine).ok()) return 144;
+        // Another slot than ReShade's: both stay, each named to Wine; Proton takes dxgi from the game's folder by itself.
+        if (overridesUnder(data, deck) != "d3dcompiler_47=n,b;dxgi=n,b;winmm=n,b" || overridesUnder(data, deck, true) != "winmm=n,b" || !overridesUnder(data, root / L"Gra").empty()) {
+            std::cerr << overridesUnder(data, deck) << '\n'; return 145;
+        }
+        for (const auto mod : {Mod::optiscaler, Mod::reshade}) {
+            request.mod = mod; request.remove = true; request.confirmed_warning.clear();
+            result = apply(request, data, wine);
+            request.confirmed_warning = result.message;
+            if (!result.ok() && !apply(request, data, wine).ok()) return 146;
+        }
+        if (!overridesUnder(data, deck).empty() || file_io::isFile(deck / "winmm.dll") || file_io::isFile(deck / "d3dcompiler_47.dll")) return 147;
+    }
     return 0;
 }

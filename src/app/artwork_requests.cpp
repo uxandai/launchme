@@ -70,6 +70,7 @@ void Launcher::onCover(std::unique_ptr<CoverMessage> cover) {
         auto& asset = art_.at(cover->key); asset.disc = shareImage(std::move(cover->bytes)); art_.resize(cover->key);
         if (discArt()) for (size_t i = selected_; i < std::min(cards_.size(), selected_ + 2); ++i)
             if (gameKey(cards_[i].game) == cover->key) renderer_.setDisc(i, asset.disc);
+        if (downloadsOpen()) requestDownloadsArt();
         trimArt(); InvalidateRect(hwnd_, nullptr, FALSE); return;
     }
     if (cover->kind == CoverMessage::Kind::poster || cover->kind == CoverMessage::Kind::landscape) {
@@ -592,7 +593,7 @@ void Launcher::requestVisibleArt() {
     if (settings_.low_memory) releaseFarHeroes();
     for (size_t i = 0; i < cards_.size(); ++i)
         if (!discArt() || ((i < selected_ || i > selected_ + 1) && cards_[i].disc < 0.003f)) renderer_.releaseDisc(i);
-    if (libraryCoverflow()) for (size_t i = selected_; i < std::min(cards_.size(), selected_ + 2); ++i) {
+    if (discArt()) for (size_t i = selected_; i < std::min(cards_.size(), selected_ + 2); ++i) {
         if (const auto* art = art_.find(gameKey(cards_[i].game)); art && art->disc) renderer_.setDisc(i, art->disc);
         else requestArt(cards_[i].game, CoverMessage::Kind::disc, false,
             i == selected_ ? std::chrono::steady_clock::time_point{} : std::chrono::steady_clock::now() + std::chrono::milliseconds(350));

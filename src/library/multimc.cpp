@@ -1,4 +1,5 @@
 #include "multimc.hpp"
+#include "mac_build.hpp"
 #include "../platform/file_io.hpp"
 #include "../net/json.hpp"
 #include "../platform/command_line.hpp"
@@ -205,6 +206,12 @@ std::filesystem::path dataDirectory(const std::filesystem::path& executable, Fla
     // MultiMC's own Linux build is portable too; a packaged /usr/bin/multimc keeps ~/.local/share/multimc.
     if (flavor == Flavor::multimc && (isFile(folder / L"multimc.cfg") || isFolder(folder / L"instances"))) return folder;
     if (const auto sandbox = flatpakData(executable); !sandbox.empty()) return sandbox;
+#ifdef __APPLE__
+    // <Name>.app/Contents/MacOS/<program>: MultiMC keeps its data inside its own application.
+    if (flavor == Flavor::multimc)
+        for (const auto& data : {folder.parent_path() / L"Data", folder.parent_path().parent_path() / L"Data"})
+            if (isFile(data / L"multimc.cfg") || isFolder(data / L"instances")) return data;
+#endif
 #endif
     if (isFolder(folder / L"UserData")) return folder / L"UserData";
     std::error_code ec;
@@ -215,7 +222,11 @@ std::filesystem::path dataDirectory(const std::filesystem::path& executable, Fla
     const auto roaming = environment(L"APPDATA");
     return roaming.empty() ? std::filesystem::path{} : roaming / (flavor == Flavor::prism ? L"PrismLauncher" : L"PolyMC");
 #else
+#ifdef __APPLE__
+    const auto data = xdg_paths::home().empty() ? std::filesystem::path{} : xdg_paths::home() / L"Library" / L"Application Support";
+#else
     const auto data = xdg_paths::dataHome();
+#endif
     return data.empty() ? std::filesystem::path{} :
         data / (flavor == Flavor::prism ? L"PrismLauncher" : flavor == Flavor::polymc ? L"PolyMC" : L"multimc");
 #endif
@@ -314,6 +325,10 @@ std::vector<Installation> discover(const std::vector<std::filesystem::path>& cho
     for (const auto* name : {L"prismlauncher", L"polymc", L"multimc"}) add(xdg_paths::findProgram({name}));
     for (const auto* name : {prism_flatpak, polymc_flatpak}) add(xdg_paths::flatpakWrapper(name));
     if (const auto data = xdg_paths::dataHome(); !data.empty()) add(data / L"multimc" / L"MultiMC");
+#ifdef __APPLE__
+    for (const auto& applications : {std::filesystem::path(L"/Applications"), xdg_paths::home() / L"Applications"})
+        for (const auto* name : {L"Prism Launcher.app", L"PrismLauncher.app", L"PolyMC.app", L"MultiMC.app"}) add(mac_build::programOf(applications / name));
+#endif
 #endif
     std::vector<Installation> result;
     std::set<std::wstring> data_folders, executables;

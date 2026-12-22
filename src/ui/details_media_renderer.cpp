@@ -43,7 +43,7 @@ void Renderer::drawDetailsMedia(const details_layout::Layout& layout, const deta
     bool focus_similar = false;
     D2D1_COLOR_F focus_tint = color(0.94f, 0.96f, 0.97f);
     if (layout.hasShots(actions)) {
-        textLine(upper(tr(L"Zrzuty ekranu")), left, layout.shotsLabel(), 600, friend_section_font_.Get(), gray(0.6f, top_fade(layout.shotsLabel())));
+        textLine(tr(L"Zrzuty ekranu"), left, layout.shotsLabel(), 600, friend_section_font_.Get(), gray(0.6f, top_fade(layout.shotsLabel())));
         if (!actions.shots) {
             const auto r = layout.shot(actions, 0);
             if (r.top < height) drawSkeleton(D2D1::RectF(r.left, r.top, r.right, r.bottom), 1, r.bottom - r.top);
@@ -56,7 +56,7 @@ void Renderer::drawDetailsMedia(const details_layout::Layout& layout, const deta
             if (shown <= 0.003f) continue;
             const auto rect = D2D1::RectF(r.left, r.top, r.right, r.bottom);
             ComPtr<ID2D1RoundedRectangleGeometry> shape;
-            if (FAILED(factory_->CreateRoundedRectangleGeometry(D2D1::RoundedRect(rect, 14, 14), shape.GetAddressOf()))) continue;
+            if (FAILED(factory_->CreateRoundedRectangleGeometry(corners::rect(rect, 14, 14), shape.GetAddressOf()))) continue;
             brush(gray(1, 0.05f * shown));
             target_->FillGeometry(shape.Get(), solid_.Get());
             picture(psfive_shots_[i], rect, shape.Get(), shown, false);
@@ -68,7 +68,7 @@ void Renderer::drawDetailsMedia(const details_layout::Layout& layout, const deta
         }
     }
     if (actions.similar) {
-        textLine(upper(tr(L"Podobne gry")), left, layout.similarLabel(actions), 600, friend_section_font_.Get(), gray(0.6f, top_fade(layout.similarLabel(actions))));
+        textLine(tr(L"Podobne gry"), left, layout.similarLabel(actions), 600, friend_section_font_.Get(), gray(0.6f, top_fade(layout.similarLabel(actions))));
         const float step = details_layout::Layout::similar_size + details_layout::Layout::strip_gap;
         for (size_t i = 0; i < actions.similar; ++i) {
             const auto r = layout.similar(actions, i);
@@ -106,7 +106,7 @@ void Renderer::drawDetailsMedia(const details_layout::Layout& layout, const deta
         } else {
             const float rad = std::clamp(context_->details_focus_radius, 0.0f, std::min(r.right - r.left, r.bottom - r.top) * 0.5f);
             ComPtr<ID2D1RoundedRectangleGeometry> rounded;
-            if (SUCCEEDED(factory_->CreateRoundedRectangleGeometry(D2D1::RoundedRect(r, rad, rad), rounded.GetAddressOf())))
+            if (SUCCEEDED(factory_->CreateRoundedRectangleGeometry(corners::rect(r, rad, rad), rounded.GetAddressOf())))
                 drawCoverOutline(rounded.Get(), focus_tint, 1, true);
         }
     }
@@ -121,7 +121,7 @@ float Renderer::drawDesktopDetailsMedia(float left, float right, float y, const 
     const auto hovered = [&](SheetHit hit) { return view.hover == hit; };
     if (media->shots || media->loading) {
         y += 18;
-        textLine(upper(tr(L"Zrzuty ekranu")), left, y, right - left, desktop_label_font_.Get(), gray(0.52f));
+        textLine(tr(L"Zrzuty ekranu"), left, y, right - left, desktop_label_font_.Get(), gray(0.52f));
         y += 16;
         // As many 16:9 pictures in a row as fit at about 300 pixels wide.
         const int columns = std::max(2, static_cast<int>((right - left + gap) / (300 + gap)));
@@ -135,7 +135,7 @@ float Renderer::drawDesktopDetailsMedia(float left, float right, float y, const 
             desktopFill(r, 10, gray(1, 0.04f));
             ComPtr<ID2D1RoundedRectangleGeometry> clip;
             const auto& image = psfive_shots_[i];
-            if (image.bitmap && SUCCEEDED(factory_->CreateRoundedRectangleGeometry(D2D1::RoundedRect(D2D1::RectF(r.left, r.top, r.right, r.bottom), 10, 10), clip.GetAddressOf()))) {
+            if (image.bitmap && SUCCEEDED(factory_->CreateRoundedRectangleGeometry(corners::rect(D2D1::RectF(r.left, r.top, r.right, r.bottom), 10, 10), clip.GetAddressOf()))) {
                 const auto size = image.bitmap->GetSize();
                 const float scale = std::max(w / size.width, h / size.height);
                 const float iw = size.width * scale, ih = size.height * scale;
@@ -153,7 +153,7 @@ float Renderer::drawDesktopDetailsMedia(float left, float right, float y, const 
     }
     if (!media->similar_names.empty()) {
         y += 18;
-        textLine(upper(tr(L"Podobne gry")), left, y, right - left, desktop_label_font_.Get(), gray(0.52f));
+        textLine(tr(L"Podobne gry"), left, y, right - left, desktop_label_font_.Get(), gray(0.52f));
         y += 16;
         const int columns = std::max(3, static_cast<int>((right - left + gap) / (140 + gap)));
         const float size = (right - left - gap * (columns - 1)) / columns;
@@ -165,7 +165,7 @@ float Renderer::drawDesktopDetailsMedia(float left, float right, float y, const 
             desktopFill(r, 10, gray(1, 0.04f));
             const auto* image = i < psfive_similar_.size() ? &psfive_similar_[i] : nullptr;
             ComPtr<ID2D1RoundedRectangleGeometry> clip;
-            if (image && image->bitmap && SUCCEEDED(factory_->CreateRoundedRectangleGeometry(D2D1::RoundedRect(D2D1::RectF(r.left, r.top, r.right, r.bottom), 10, 10), clip.GetAddressOf()))) {
+            if (image && image->bitmap && SUCCEEDED(factory_->CreateRoundedRectangleGeometry(corners::rect(D2D1::RectF(r.left, r.top, r.right, r.bottom), 10, 10), clip.GetAddressOf()))) {
                 const auto pixels = image->bitmap->GetSize();
                 const float scale = size / std::min(pixels.width, pixels.height);
                 const float w = pixels.width * scale, h = pixels.height * scale;

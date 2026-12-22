@@ -65,7 +65,9 @@ bool Launcher::compatGame(const Game& game) const {
     if (localFileGame(game.source)) return fileNotChosen(game) || windowsProgram(target) || windowsProgram(game.executable.wstring());
     // A store's game: its Windows build, unless the action starts a native program.
     if (target.empty() || target.find(L"://") != std::wstring::npos) return true;
-    return windowsProgram(target) || !std::filesystem::path(target).has_extension();
+    if (windowsProgram(target)) return true;
+    // macOS' programs have no extension either: <Name>.app/Contents/MacOS/<program>.
+    return !std::filesystem::path(target).has_extension() && target.find(L".app/Contents/") == std::wstring::npos;
 }
 
 namespace {
@@ -74,7 +76,7 @@ std::string launchWord(const std::string& text) {
     const bool plain = !text.empty() && std::all_of(text.begin(), text.end(), [](char ch) {
         return (ch >= 'A' && ch <= 'Z') || (ch >= 'a' && ch <= 'z') || (ch >= '0' && ch <= '9') || std::string_view("_-.,:/@%+=").find(ch) != std::string_view::npos;
     });
-    return plain ? text : wine_runner::shellQuote(text);
+    return plain ? text : process_spawn::shellQuote(text);
 }
 // A game argument as process_spawn::splitArguments reads it (Windows rules), quoted only when needed.
 std::string argumentWord(const std::string& text) {

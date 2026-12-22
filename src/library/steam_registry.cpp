@@ -62,6 +62,9 @@ void write(const Node& node, int depth, std::string& out) {
 std::filesystem::path file() {
     const std::filesystem::path home = system_info::environment(L"HOME").value_or(L"");
     if (home.empty()) return {};
+#ifdef __APPLE__
+    return home / L"Library" / L"Application Support" / L"Steam" / L"registry.vdf";
+#endif
     const auto native = home / L".steam" / L"registry.vdf";
     const auto flatpak = home / L".var" / L"app" / L"com.valvesoftware.Steam" / L".steam" / L"registry.vdf";
     if (const auto root = xdg_paths::variable(L"STEAM_DIR"); !root.empty())

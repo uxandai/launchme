@@ -16,6 +16,10 @@ find_package(Git REQUIRED)
 execute_process(COMMAND "${CMAKE_COMMAND}" -E env "GIT_CEILING_DIRECTORIES=${STAGE}"
     "${GIT_EXECUTABLE}" apply --no-index --whitespace=nowarn "${SOURCE}/windows.patch"
     WORKING_DIRECTORY "${repo}" COMMAND_ERROR_IS_FATAL ANY)
+# On top of it: what macOS lacks.
+execute_process(COMMAND "${CMAKE_COMMAND}" -E env "GIT_CEILING_DIRECTORIES=${STAGE}"
+    "${GIT_EXECUTABLE}" apply --no-index --whitespace=nowarn "${SOURCE}/macos.patch"
+    WORKING_DIRECTORY "${repo}" COMMAND_ERROR_IS_FATAL ANY)
 if(NOT EXISTS "${repo}/crates/openbnet-core/src/windows_io.rs")
     message(FATAL_ERROR "The OpenBNet Windows adaptations did not apply")
 endif()

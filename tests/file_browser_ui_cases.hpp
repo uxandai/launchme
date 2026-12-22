@@ -10,8 +10,15 @@ int LauncherUiTest::fileBrowserAndColors(HWND window) {
     const auto browse = root / L"Browse";
     std::filesystem::create_directories(browse / L"Alpha" / L"Inner");
     std::filesystem::create_directories(browse / L"beta");
-    for (const auto* name : {L"Game 10.exe", L"Game 2.exe", L"notes.txt", L"hidden.exe"}) std::ofstream(browse / name) << "fixture";
-    SetFileAttributesW((browse / L"hidden.exe").c_str(), FILE_ATTRIBUTE_HIDDEN);
+#ifdef _WIN32
+    const std::wstring hidden_name = L"hidden.exe";
+#else
+    const std::wstring hidden_name = L".hidden.exe"; // Hidden by its name.
+#endif
+    for (const auto& name : {std::wstring(L"Game 10.exe"), std::wstring(L"Game 2.exe"), std::wstring(L"notes.txt"), hidden_name}) std::ofstream(browse / name) << "fixture";
+#ifdef _WIN32
+    SetFileAttributesW((browse / hidden_name).c_str(), FILE_ATTRIBUTE_HIDDEN);
+#endif
     { const auto png = pngFixture(90, 64, 40); std::ofstream(browse / L"picture.png", std::ios::binary).write(reinterpret_cast<const char*>(png.data()), static_cast<std::streamsize>(png.size())); }
 
     Launcher app;
@@ -81,9 +88,9 @@ int LauncherUiTest::fileBrowserAndColors(HWND window) {
     if (ui.focus != Focus::list || ui.selected != 4) return 3109;
     // Enter picks the file: the editor gets its path, name and folder.
     app.fileBrowserKey(VK_RETURN, false);
-    if (app.fileBrowserOpen() || app.custom_editor_.fields[custom_game_ui::file_field] != (browse / L"Game 10.exe").native() ||
+    if (app.fileBrowserOpen() || app.custom_editor_.fields[custom_game_ui::file_field] != (browse / L"Game 10.exe").wstring() ||
         app.custom_editor_.fields[custom_game_ui::name_field] != L"Game 10" ||
-        app.custom_editor_.fields[custom_game_ui::directory_field] != browse.native()) return 3110;
+        app.custom_editor_.fields[custom_game_ui::directory_field] != browse.wstring()) return 3110;
 
     // Again: the chosen file is highlighted. "Wszystkie pliki" and hidden files widen the list.
     app.customEditorFocus(custom_game_ui::Item::pick_file);
@@ -96,7 +103,7 @@ int LauncherUiTest::fileBrowserAndColors(HWND window) {
     if (std::find(every.begin(), every.end(), L"notes.txt") == every.end() || ui.current()->name != L"Game 10.exe") return 3113;
     app.fileBrowserButton(file_browser::Button::hidden);
     const auto all = names();
-    if (std::find(all.begin(), all.end(), L"hidden.exe") == all.end() || std::find(all.begin(), all.end(), L"picture.png") == all.end()) return 3114;
+    if (std::find(all.begin(), all.end(), hidden_name) == all.end() || std::find(all.begin(), all.end(), L"picture.png") == all.end()) return 3114;
     app.fileBrowserButton(file_browser::Button::hidden);
     // Backspace goes one folder up with the folder it came from highlighted; Esc cancels.
     app.fileBrowserKey(VK_BACK, false);
@@ -107,11 +114,12 @@ int LauncherUiTest::fileBrowserAndColors(HWND window) {
     // "Ten komputer": the drives; Backspace there closes the picker like Esc.
     ui.place = 0; app.fileBrowserKey(VK_RETURN, false);
     if (!ui.root() || ui.focus != Focus::list || ui.entries.empty() ||
-        std::any_of(ui.entries.begin(), ui.entries.end(), [](const auto& entry) { return entry.kind != Kind::drive; })) return 3117;
+        std::any_of(ui.entries.begin(), ui.entries.end(), [](const auto& entry) { return entry.kind != Kind::drive && entry.kind != Kind::folder; }) ||
+        ui.entries.front().kind != Kind::drive || ui.entries.front().name == L"/") return 3117; // Off Windows also the home folder.
     if (!capture(L"file-browser-drives.png")) return 3141;
     app.fileBrowserKey(VK_BACK, false);
     if (app.fileBrowserOpen() || !app.customEditorOpen() ||
-        app.custom_editor_.fields[custom_game_ui::file_field] != (browse / L"Game 10.exe").native()) return 3118;
+        app.custom_editor_.fields[custom_game_ui::file_field] != (browse / L"Game 10.exe").wstring()) return 3118;
     app.closeCustomEditor();
 
     // Mouse: a click highlights, a double click opens a folder; Back cancels.

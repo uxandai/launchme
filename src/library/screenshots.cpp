@@ -1,5 +1,6 @@
 #include "screenshots.hpp"
 #include "steam_accounts.hpp"
+#include "storage.hpp"
 #include "../net/json.hpp"
 #include "../platform/ascii_text.hpp"
 #include "../platform/atomic_file.hpp"
@@ -216,65 +217,9 @@ bool saveIndex(const std::filesystem::path& folder, const std::unordered_map<std
     return atomic_file::writeDurable(folder / index_filename, json::serialize(root));
 }
 
-bool moveFileToTrash(const std::filesystem::path& path) {
-    if (!file_io::isFile(path)) return true;
-#ifdef _WIN32
-    std::wstring wide = path.wstring();
-    wide.push_back(L'\0');
-    wide.push_back(L'\0'); // Double null terminated for SHFileOperationW.
-    SHFILEOPSTRUCTW op{};
-    op.wFunc = FO_DELETE;
-    op.pFrom = wide.c_str();
-    op.fFlags = FOF_ALLOWUNDO | FOF_NOCONFIRMATION | FOF_SILENT | FOF_NOERRORUI;
-    return SHFileOperationW(&op) == 0 && !op.fAnyOperationsAborted && !file_io::isFile(path);
-#else
-    const auto data = xdg_paths::dataHome();
-    if (data.empty()) return false;
-    const auto trash_files = data / "Trash" / "files";
-    const auto trash_info = data / "Trash" / "info";
-    std::error_code ec;
-    std::filesystem::create_directories(trash_files, ec);
-    std::filesystem::create_directories(trash_info, ec);
-    if (ec) return false;
-    const auto stem = path.stem().wstring();
-    const auto ext = path.extension().wstring();
-    std::filesystem::path dest = trash_files / path.filename();
-    std::filesystem::path info = trash_info / (path.filename().wstring() + L".trashinfo");
-    for (int n = 1; n <= 9999 && (std::filesystem::exists(dest, ec) || std::filesystem::exists(info, ec)); ++n) {
-        const auto name = stem + L"_" + std::to_wstring(n) + ext;
-        dest = trash_files / name;
-        info = trash_info / (name + L".trashinfo");
-    }
-    // Percent-encode path for .trashinfo per FreeDesktop Trash specification.
-    std::string encoded_path;
-    for (const unsigned char ch : text_encoding::utf8Lenient(path.wstring())) {
-        if ((ch >= 'A' && ch <= 'Z') || (ch >= 'a' && ch <= 'z') || (ch >= '0' && ch <= '9') ||
-            ch == '/' || ch == '-' || ch == '_' || ch == '.' || ch == '~') {
-            encoded_path.push_back(static_cast<char>(ch));
-        } else {
-            char hex[4]{};
-            std::snprintf(hex, sizeof(hex), "%%%02X", ch);
-            encoded_path += hex;
-        }
-    }
-    std::tm tm{};
-    char date_buf[32]{};
-    if (localTime(unix_time::now(), tm)) {
-        std::snprintf(date_buf, sizeof(date_buf), "%04d-%02d-%02dT%02d:%02d:%02d",
-                      tm.tm_year + 1900, tm.tm_mon + 1, tm.tm_mday, tm.tm_hour, tm.tm_min, tm.tm_sec);
-    }
-    const std::string meta = "[Trash Info]\nPath=" + encoded_path + "\nDeletionDate=" + date_buf + "\n";
-    if (!atomic_file::writeDurable(info, meta)) return false;
-    std::filesystem::rename(path, dest, ec);
-    if (!ec) return true;
-    std::filesystem::remove(info, ec);
-    return false;
-#endif
-}
-
 bool deleteFile(const std::filesystem::path& path, bool move_to_trash) {
     if (!file_io::isFile(path)) return true;
-    if (move_to_trash && moveFileToTrash(path)) return true;
+    if (move_to_trash && storage::movePathToTrash(path)) return true;
     std::error_code ec;
     return std::filesystem::remove(path, ec) && !ec;
 }

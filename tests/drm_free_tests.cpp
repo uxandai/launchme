@@ -358,7 +358,32 @@ int main() {
     const auto unreal = describeExecutable(root / L"Hand" / L"Space_Rangers_HD_v2.1" / L"Binaries" / L"Win64" / L"Rangers-Win64-Shipping.exe");
     if (unreal.title.text != L"Space Rangers HD" || unreal.steam_app_id != 214730) { std::wcerr << unreal.title.text << L'\n'; return 83; }
 
-#ifndef _WIN32
+#ifdef __APPLE__
+    // (8) Mac games: applications in a game's folder, right in the games folder, and the system's own apart.
+    const auto bundle = [&](const fs::path& where, const std::string& name, const std::string& program, const std::string& category) {
+        fs::create_directories(where / "Contents" / "MacOS");
+        std::string plist = "<plist><dict><key>CFBundleExecutable</key><string>" + program + "</string><key>CFBundleName</key><string>" + name + "</string>";
+        if (!category.empty()) plist += "<key>LSApplicationCategoryType</key><string>" + category + "</string>";
+        text(where / "Contents" / "Info.plist", plist + "</dict></plist>");
+        std::ofstream(where / "Contents" / "MacOS" / program, std::ios::binary) << std::string("\xCF\xFA\xED\xFE\x0C\x00\x00\x01", 8) << std::string(64, '\0');
+    };
+    const auto mac = base / L"Mac";
+    bundle(mac / "Celeste" / "Celeste.app", "Celeste", "Celeste", "");
+    executable(mac / L"Celeste" / L"Celeste.exe", 300 * 1024);
+    bundle(mac / "Hades.app", "Hades II", "Hades2", "public.app-category.role-playing-games");
+    bundle(mac / "Notes.app", "Notes", "Notes", "public.app-category.productivity");
+    bundle(base / "Applications" / "Unknown.app", "Unknown", "Unknown", "");
+    bundle(base / "Applications" / "Game.app", "A Game", "Game", "public.app-category.games");
+    Catalog mac_catalog; mac_catalog.roots = {mac, base / "Applications"};
+    ScanOptions mac_options; mac_options.full = true; mac_options.now = 3000;
+    const auto mac_scan = scan(mac_catalog, mac_options);
+    const auto* celeste = byFolder(mac_scan, mac / "Celeste");
+    const auto* hades_app = byFolder(mac_scan, mac / "Hades.app");
+    if (!celeste || celeste->executable != mac / "Celeste" / "Celeste.app" / "Contents" / "MacOS" / "Celeste" || celeste->working_directory != mac / "Celeste") return 70;
+    if (!hades_app || hades_app->title != L"Hades II" || hades_app->executable.filename() != "Hades2") return 71;
+    if (mac_scan.games.size() != 3 || !byFolder(mac_scan, base / "Applications" / "Game.app")) return 72; // Never Notes, nor an unmarked one among the applications.
+    if (detect(mac / "Notes.app").executable.empty() || describeExecutable(hades_app->executable).title.text != L"Hades II") return 73; // Picked by hand: any.
+#elif !defined(_WIN32)
     // (8) Native Linux games: ELF executables and launcher scripts, ahead of a Windows build beside them.
     const auto native = base / L"Linux";
     elf(native / L"Celeste" / L"Celeste.x86_64", 300 * 1024);

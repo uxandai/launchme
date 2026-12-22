@@ -193,6 +193,84 @@ void protonPlans() {
     check(wine_runner::plan(request, context).runner == wine_runner::Runner::proton, "Proton directly without umu-run");
 }
 
+// GameAction::wrapper (the Xbox helper): it gets the whole command, wrappers included, and starts it.
+void helperPlans() {
+    auto request = baseRequest();
+    request.helper = {"/app/launchme-xbox", "run", "--dir", "/games/bl3", "--"};
+    request.launch.options.mangohud = true;
+    auto plan = wine_runner::plan(request, baseContext());
+    check(plan.argv == std::vector<std::string>{"/app/launchme-xbox", "run", "--dir", "/games/bl3", "--", "/usr/bin/mangohud", "/usr/bin/umu-run",
+                                                "/games/bl3/game.exe", "-dx12"}, "the helper wraps the command: " + join(plan.argv));
+    // The sandbox holds the wrappers (gamescope's display must reach the game) but not the helper.
+    request.launch.options.gamescope = true;
+    request.launch.options.sandbox_no_network = true;
+    plan = wine_runner::plan(request, baseContext());
+    const auto at = [&](std::string_view word) { return std::find(plan.argv.begin(), plan.argv.end(), word) - plan.argv.begin(); };
+    check(at("/app/launchme-xbox") == 0 && at("bwrap") < at("/usr/bin/gamescope") && at("/usr/bin/gamescope") < at("/usr/bin/umu-run"),
+          "helper, sandbox, gamescope, runner: " + join(plan.argv));
+}
+
+// Soju's engine on macOS: its variables, and a notice when Apple's GPTK is not in it.
+void sojuPlans() {
+    auto context = baseContext();
+    context.tool = wineBuild();
+    context.tool->origin = compat_tools::Origin::soju;
+    const auto plan = wine_runner::plan(baseRequest(), context);
+    check(variable(plan, "WINEMSYNC") == "1" && variable(plan, "DYLD_FALLBACK_LIBRARY_PATH") == "/tools/wine-11.20/lib:/usr/lib" &&
+          !variable(plan, "CX_GRAPHICS_BACKEND") && std::find(plan.missing.begin(), plan.missing.end(), "gptk") != plan.missing.end(), "Soju without GPTK");
+
+    // "Grafika na Macu": what the game's options put in its command.
+    const auto with = [&](std::vector<std::pair<std::string, std::string>> variables, const fs::path& engine) {
+        auto request = baseRequest();
+        for (auto& [name, value] : variables) request.launch.options.environment.push_back({name, value});
+        auto own = context;
+        if (!engine.empty()) { own.tool->path = engine; own.tool->wine = engine / "bin" / "wine"; own.tool->wineserver = engine / "bin" / "wineserver"; }
+        return wine_runner::plan(request, own);
+    };
+    const auto script = [](const wine_runner::Plan& result) { return result.argv.size() > 2 && result.argv[0] == "/bin/sh" ? result.argv[2] : std::string{}; };
+    const auto retina = with({{"LAUNCHME_RETINA", "1"}, {"MTL_HUD_ENABLED", "1"}}, {});
+    check(script(retina).find("RetinaMode /t REG_SZ /f /d y") != std::string::npos && !variable(retina, "LAUNCHME_RETINA") && variable(retina, "MTL_HUD_ENABLED") == "1", "Retina through the registry, the HUD through its variable");
+    check(script(plan).find("RetinaMode /t REG_SZ /f /d n") != std::string::npos && script(plan).find("/d y") == std::string::npos && script(plan).find("NGXCore") == std::string::npos, "nothing turned on by itself");
+    const auto dlss = with({{"D3DM_ENABLE_METALFX", "1"}}, {});
+    check(script(dlss).find("nvngx-on-metalfx.dll") != std::string::npos && script(dlss).find("NGXCore") != std::string::npos && variable(dlss, "D3DM_ENABLE_METALFX") == "1", "DLSS through Apple's bridge");
+    const auto absent = with({{"CX_GRAPHICS_BACKEND", "dxmt"}}, {});
+    check(std::find(absent.missing.begin(), absent.missing.end(), "dxmt") != absent.missing.end() && !variable(absent, "CX_GRAPHICS_BACKEND"), "DXMT without its engine is reported");
+    const auto root = fs::temp_directory_path() / "launchme-soju-engines", engine = root / "cx26-engine", launchers = root / "cx26-engine-launchers";
+    fs::remove_all(root);
+    for (const auto& folder : {engine, launchers}) {
+        fs::create_directories(folder / "bin");
+        for (const char* name : {"wine", "wineserver"}) std::ofstream(folder / "bin" / name) << "x";
+    }
+    const auto dxmt = with({{"CX_GRAPHICS_BACKEND", "dxmt"}, {"DXMT_CONFIG", "d3d11.metalSpatialUpscaleFactor=2.0"}}, engine);
+    check(std::find(dxmt.argv.begin(), dxmt.argv.end(), (launchers / "bin" / "wine").string()) != dxmt.argv.end() &&
+          variable(dxmt, "CX_ACTIVE_GRAPHICS_BACKEND") == "dxmt" && variable(dxmt, "DXMT_METALFX_SPATIAL_SWAPCHAIN") == "1" &&
+          std::find(dxmt.missing.begin(), dxmt.missing.end(), "dxmt") == dxmt.missing.end(), "DXMT on Soju's second engine, with MetalFX upscaling");
+    fs::remove_all(root);
+}
+
+// CrossOver on macOS: started by the bottle's name, made on the first start and linked from the empty prefix folder.
+void crossoverPlans() {
+    auto context = baseContext();
+    context.tool = wineBuild();
+    context.tool->origin = compat_tools::Origin::crossover;
+    context.tool->path = "/Applications/CrossOver.app/Contents/SharedSupport/CrossOver";
+    context.tool->wine = context.tool->path / "bin" / "wine";
+    const auto script = [](const wine_runner::Plan& result) { return result.argv.size() > 2 && result.argv[0] == "/bin/sh" ? result.argv[2] : std::string{}; };
+    auto request = baseRequest();
+    request.launch.options.environment.push_back({"CX_GRAPHICS_BACKEND", "dxmt"});
+    const auto plan = wine_runner::plan(request, context);
+    const auto bottle = variable(plan, "CX_BOTTLE").value_or("");
+    check(plan.error.empty() && bottle.starts_with("Launchme-") && !variable(plan, "WINEPREFIX") && variable(plan, "CX_GRAPHICS_BACKEND") == "dxmt" &&
+          plan.prefix.filename() == bottle && plan.prefix.parent_path().filename() == "Bottles", "CrossOver starts by the bottle's name: " + bottle);
+    check(script(plan).find("/bin/cxbottle' --create --bottle") != std::string::npos && script(plan).find("--template win10_64") != std::string::npos &&
+          script(plan).find("ln -s") != std::string::npos, "its bottle is made first: " + script(plan));
+    auto own = request; // A bottle of the user's, picked as the prefix.
+    own.launch.prefix = plan.prefix.parent_path() / "Gry";
+    const auto picked = wine_runner::plan(own, context);
+    check(variable(picked, "CX_BOTTLE") == "Gry" && script(picked).find("ln -s") == std::string::npos, "a bottle picked by hand is used as it is");
+    check(wine_runner::winetricksPlan(request.launch, {"vcrun2022"}, context, "/usr/bin/winetricks").error == "crossover-tricks", "no winetricks in a bottle");
+}
+
 void winePlans() {
     auto request = baseRequest();
     auto& o = request.launch.options;
@@ -217,7 +295,7 @@ void winePlans() {
           "a new prefix is made before DXVK is copied");
     check(script.find("cp -f '/cfg/compatibilitytools/components/dxvk-3.1.1'/x64/*.dll \"$d/system32/\"") != std::string::npos &&
           script.find("'/cfg/compatibilitytools/components/dxvk-3.1.1'/x32/*.dll \"$d/syswow64/\"") != std::string::npos &&
-          script.find("grep -qxF 'dxvk-3.1.1'") != std::string::npos && script.ends_with("exec \"$@\"\n"), "DXVK copied once per version");
+          script.find("$WINEPREFIX/.launchme-dxvk") != std::string::npos && script.find("= 'dxvk-3.1.1' ]") != std::string::npos && script.ends_with("exec \"$@\"\n"), "DXVK copied once per version");
     check(variable(plan, "WINEDLLOVERRIDES") == "winemenubuilder.exe=d;d3d8,d3d9,d3d10core,d3d11,dxgi=n,b;dinput8=n,b", "DLL overrides: " + variable(plan, "WINEDLLOVERRIDES").value_or(""));
     check(std::find(plan.missing.begin(), plan.missing.end(), "vkd3d-proton") != plan.missing.end(), "VKD3D-Proton missing is reported");
     check(variable(plan, "WINEESYNC") == "1" && !variable(plan, "WINEFSYNC") && variable(plan, "WINEDEBUG") == "-all" &&
@@ -461,7 +539,7 @@ void helpers() {
     check(wine_runner::unixPath("z:/home/u/x.exe", "/pfx/a") == "/home/u/x.exe" && wine_runner::unixPath("D:\\x", "/pfx/a") == "/pfx/a/dosdevices/d:/x", "unix Z: and D:");
     check(wine_runner::unixPath("C:\\..\\..\\etc", "/pfx/a").empty() && wine_runner::unixPath("relative\\x", "/pfx/a").empty(), "no escape, no relative path");
     check(wine_runner::shellWords("a 'b c' \"d \\\"e\\\"\" f\\ g ''") == std::vector<std::string>{"a", "b c", "d \"e\"", "f g", ""}, "shell words");
-    check(wine_runner::shellQuote("it's") == "'it'\\''s'", "shell quote");
+    check(process_spawn::shellQuote("it's") == "'it'\\''s'", "shell quote");
     CompatLaunch launch;
     launch.game_key = "epic:Fortnite";
     check(wine_runner::logName(launch) == "epic-fortnite", "log name");
@@ -561,8 +639,17 @@ void shortcuts(const fs::path& root) {
     request.arguments = {"-extra"};
     request.launch.prefix = prefix;
     const auto resolved = wine_runner::resolveShortcut(request);
-    check(resolved.program == prefix / "drive_c" / "games" / "launcher" / "GAME.EXE", "shortcut target found: " + resolved.program.string());
-    check(resolved.arguments == std::vector<std::string>{"-skip", "two words", "-extra"} && resolved.working_directory == prefix / "drive_c" / "games" / "launcher",
+    // On a disk that ignores letter case (macOS) the shortcut's own spelling is as good.
+    const auto same = [](const fs::path& a, const fs::path& b) {
+#ifdef __APPLE__
+        std::error_code error;
+        return a == b || fs::equivalent(a, b, error);
+#else
+        return a == b;
+#endif
+    };
+    check(same(resolved.program, prefix / "drive_c" / "games" / "launcher" / "GAME.EXE"), "shortcut target found: " + resolved.program.string());
+    check(resolved.arguments == std::vector<std::string>{"-skip", "two words", "-extra"} && same(resolved.working_directory, prefix / "drive_c" / "games" / "launcher"),
           "shortcut arguments and folder");
     const auto missing = shortcutBytes("C:\\Nowhere\\x.exe", u"", u"");
     std::ofstream(link, std::ios::binary | std::ios::trunc).write(reinterpret_cast<const char*>(missing.data()), static_cast<std::streamsize>(missing.size()));
@@ -596,7 +683,7 @@ void catalog() {
     std::set<std::string> ids;
     std::set<c::Section> sections;
     for (const auto& section : c::sections()) sections.insert(section.section);
-    check(sections.size() == 8, "eight sections");
+    check(sections.size() == 9, "nine sections");
     const LaunchOptions defaults;
     for (const auto& option : c::options()) {
         check(ids.insert(option.id).second, std::string("unique option id ") + option.id);
@@ -904,6 +991,24 @@ void launches(const fs::path& root) {
 }
 }
 
+// A copy keeps the links (drive letters) as links and never lands inside the original.
+void copies(const fs::path& root) {
+    const auto from = root / "one", to = root / "two";
+    fs::create_directories(from / "drive_c" / "windows"); fs::create_directories(from / "dosdevices");
+    { std::ofstream(from / "system.reg") << "reg"; std::ofstream(from / "drive_c" / "save.dat") << "42"; }
+    fs::create_directory_symlink("../drive_c", from / "dosdevices" / "c:"); fs::create_directory_symlink("/", from / "dosdevices" / "z:");
+    check(wine_runner::copyPrefix(from, to), "a prefix is copied");
+    std::string saved; std::ifstream(to / "drive_c" / "save.dat") >> saved;
+    check(saved == "42" && wine_runner::prefixExists(to), "with its files");
+    check(fs::read_symlink(to / "dosdevices" / "c:") == "../drive_c" && fs::read_symlink(to / "dosdevices" / "z:") == "/", "links stay links");
+    { std::ofstream(to / "drive_c" / "save.dat") << "7"; }
+    saved.clear(); std::ifstream(from / "drive_c" / "save.dat") >> saved;
+    check(saved == "42", "changing the copy leaves the original");
+    check(!wine_runner::copyPrefix(from, to), "never over another prefix");
+    check(!wine_runner::copyPrefix(from, from / "drive_c" / "in"), "never into itself");
+    check(!wine_runner::copyPrefix(from, root / "three", [] { return true; }) && !fs::exists(root / "three"), "a cancelled copy leaves nothing");
+}
+
 int main() {
     const auto root = fs::temp_directory_path() / ("launchme-wine-tests-" + std::to_string(getpid()));
     fs::create_directories(root);
@@ -915,8 +1020,12 @@ int main() {
     environmentOrder();
     scriptsAndPrograms();
     winetricks();
+    helperPlans();
+    sojuPlans();
+    crossoverPlans();
     helpers();
     prefixRunners(root / "runners");
+    copies(root / "copies");
     shortcuts(root);
     catalog();
     store(root / "store");

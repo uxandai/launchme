@@ -29,8 +29,8 @@ const wchar_t* partTitle(Part part) {
 }
 const wchar_t* partDescription(Part part) {
     switch (part) {
-    case Part::settings: return trKey(L"Wygląd, motywy, tapety, czcionki, foldery bibliotek i opcje. Okno i monitor zostają z tego komputera.");
-    case Part::library: return trKey(L"Czas gry, ostatnio grane, kolekcje, ulubione, ukryte, gry dodane ręcznie i katalog DRM-free.");
+    case Part::settings: return trKey(L"Wygląd, foldery bibliotek i opcje. Okno i monitor zostają z tego komputera.");
+    case Part::library: return trKey(L"Czas gry, kolekcje, ulubione, ukryte i gry dodane ręcznie.");
     case Part::artwork: return trKey(L"Okładki, tła i loga wybrane lub dodane ręcznie.");
     case Part::artwork_cache: return trKey(L"Wszystkie pobrane grafiki: bez nich pobiorą się ponownie.");
     case Part::keys: return trKey(L"Steam Web API, SteamGridDB, RAWG, ScreenScraper i inne. Zaszyfrowane hasłem.");
@@ -101,7 +101,7 @@ std::vector<Row> Launcher::transferSettingsRows() const {
     if (settings_state_.at(Page::transfer_import) && t.manifest) {
         const auto& m = *t.manifest;
         Row info{Id::transfer_status, Control::action, t.zip.filename().wstring(),
-                 (m.app_version.empty() ? std::wstring(L"Launchme") : L"Launchme " + text_encoding::wideLenient(m.app_version)) + L" · " + (m.system == "linux" ? L"Linux" : L"Windows") + L" · " +
+                 (m.app_version.empty() ? std::wstring(L"Launchme") : L"Launchme " + text_encoding::wideLenient(m.app_version)) + L" · " + (m.system == "linux" ? L"Linux" : m.system == "macos" ? L"macOS" : L"Windows") + L" · " +
                      text_encoding::wideLenient(m.created.substr(0, 10)), {}};
         info.locked = true;
         if (t.job == TJob::none && !t.restart_ready && t.status.empty()) add(std::move(info));
@@ -118,7 +118,7 @@ std::vector<Row> Launcher::transferSettingsRows() const {
         if (sealed) add({Id::transfer_password, Control::secret, tr(L"Hasło kopii"), tr(L"To, które podano przy eksporcie."),
                          t.password.empty() ? tr(L"Wpisz hasło") : tr(L"Hasło wpisane")});
         add({Id::transfer_mode, Control::toggle, tr(L"Zastąp zamiast łączyć"),
-             tr(L"Wyłączone: kopia dopisuje to, czego tu brakuje (czas gry - większy, kolekcje - suma). Włączone: kopia zastępuje te części; obecne pliki trafią do folderu backups."),
+             tr(L"Wyłączone: kopia tylko dopisuje brakujące rzeczy. Włączone: zastępuje obecne, a stare pliki trafią do folderu backups."),
              {}, t.mode == profile_transfer::Mode::replace});
         add({Id::transfer_paths, Control::text, tr(L"Zmiana ścieżek"),
              tr(L"Gdy dyski lub system są inne: „D:\\ROMs => /home/deck/ROMs; E:\\Gry => F:\\Gry”. Folder danych Launchme przenosi się sam."),
@@ -157,7 +157,7 @@ std::vector<Row> Launcher::transferSettingsRows() const {
             add(std::move(row));
         }
         Row apply{Id::playnite_apply, Control::action, tr(L"Importuj z Playnite"),
-                  tr(L"Dopisuje do tego, co już jest; nic nie zostanie usunięte. Launchme wczyta import po ponownym uruchomieniu."), tr(L"Importuj")};
+                  tr(L"Niczego nie usuwa. Wczyta się po ponownym uruchomieniu Launchme."), tr(L"Importuj")};
         apply.locked = busy;
         add(std::move(apply));
         return rows;
@@ -181,9 +181,9 @@ std::vector<Row> Launcher::transferSettingsRows() const {
     add(std::move(save));
     section = tr(L"Import");
     add({Id::transfer_import, Control::action, tr(L"Wczytaj kopię"),
-         tr(L"Kopia z tego lub innego komputera, z Windows albo Linuksa. Wybierzesz, które części wczytać."), tr(L"Wybierz plik…")});
+         tr(L"Kopia z dowolnego komputera i systemu. Wybierzesz, co wczytać."), tr(L"Wybierz plik…")});
     Row playnite{Id::page, Control::page, tr(L"Import z Playnite"),
-                 tr(L"Czas gry, ulubione, ukryte, kategorie i tagi jako kolekcje, okładki oraz gry bez sklepu i z emulatorów."), {}};
+                 tr(L"Czas gry, ulubione, kolekcje, okładki oraz gry spoza sklepów."), {}};
     playnite.page = Page::playnite;
     playnite.key = std::to_string(static_cast<int>(Page::playnite));
     add(std::move(playnite));

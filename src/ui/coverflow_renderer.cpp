@@ -66,8 +66,7 @@ void Renderer::drawLibraryCoverflow() {
         brush(D2D1::ColorF(0.008f, 0.012f, 0.016f, context_->launch_progress * 0.82f));
         target_->FillRectangle(D2D1::RectF(0, 180, viewport_.width, viewport_.height), solid_.Get());
     }
-    // The case in the hand (game_case_view.hpp) has taken the focused poster away.
-    if (!(context_->game_case && context_->game_case->shown())) draw(selected_);
+    draw(selected_);
     target_->PopAxisAlignedClip();
     const float fade = std::clamp(detail_ * 2, 0.0f, 1.0f);
     const float bottom = std::min(viewport_.height - 88, layout.top() + layout.coverHeight() + 50);
@@ -186,6 +185,7 @@ ID2D1Bitmap* Renderer::artGlow(Cover& image) {
 }
 
 void Renderer::drawArtGlow(Cover& image, D2D1_RECT_F rect, float alpha) {
+    const OwnColours own(*this);
     if (alpha < 0.004f) return;
     auto* glow = artGlow(image);
     if (!glow) return;
@@ -198,10 +198,19 @@ void Renderer::drawArtGlow(Cover& image, D2D1_RECT_F rect, float alpha) {
 }
 
 void Renderer::drawCoverflowDisc(const GameCard& card, size_t index) {
+    const OwnColours own(*this);
     if (card.disc < 0.003f || !visible(card, viewport_.width)) return;
     auto* image = index < posters_.size() && posters_[index].bitmap ? &posters_[index] :
                   index < covers_.size() && covers_[index].bitmap ? &covers_[index] : nullptr;
     const auto disc = coverflow_layout::disc(card);
+    // A console's cartridge or card, a DOS or Amiga diskette: the thing itself, as far out as a disc would be.
+    if (const auto kind = game_case::kindOf(activePlatformName(card.game)); !game_case::bareDisc(kind)) {
+        const float aspect = media_relief::aspect(kind.shape), longer = 2 * disc.radius * (aspect > 1.2f ? 1.16f : 1.0f);
+        const float w = aspect >= 1 ? longer : longer * aspect, h = w / aspect, right = disc.x + disc.radius;
+        drawGameCartridge(D2D1::RectF(right - w, disc.y - h * 0.5f, right, disc.y + h * 0.5f), card.opacity, kind, activePlatformName(card.game), image,
+                          sessionOf(card.game) == SessionState::frozen, card.game.name);
+        return;
+    }
     auto* scan = index < discs_.size() && discs_[index].bitmap ? &discs_[index] : nullptr;
     const float radius = disc.radius, cx = disc.x, cy = disc.y;
     // The ambient clock pauses spinning when the launcher is idle or not being watched.
@@ -244,6 +253,7 @@ void Renderer::drawCoverflowDisc(const GameCard& card, size_t index) {
 }
 
 void Renderer::drawCdCase(const GameCard& card, size_t index) {
+    const OwnColours own(*this);
     if (!visible(card, viewport_.width)) return;
     const auto r = posterRect(card, index == selected_ ? context_->launch_progress : 0);
     const float w = r.right - r.left, h = r.bottom - r.top, alpha = card.opacity;
@@ -446,6 +456,7 @@ void Renderer::uploadSteelbook(Cover& image) {
 }
 
 void Renderer::drawSteelbook(Cover& image, D2D1_RECT_F rect, ID2D1Geometry* clip, float opacity, float sweep) {
+    const OwnColours own(*this);
 #ifdef LAUNCHME_UI_TEST
     if (!steelbook_for_test) return;
 #endif
@@ -498,7 +509,7 @@ void Renderer::drawSteelbook(Cover& image, D2D1_RECT_F rect, ID2D1Geometry* clip
         if (material.matte && !steelbook_haze_) {
             const D2D1_GRADIENT_STOP stops[] = {{0, gray(1, 0.085f)}, {0.5f, gray(1, 0.04f)}, {1, gray(1, 0)}};
             Microsoft::WRL::ComPtr<ID2D1GradientStopCollection> colors;
-            if (SUCCEEDED(target_->CreateGradientStopCollection(stops, 3, colors.GetAddressOf())))
+            if (SUCCEEDED(createStops(stops, 3, colors.GetAddressOf())))
                 target_->CreateRadialGradientBrush(D2D1::RadialGradientBrushProperties(D2D1::Point2F(0, 0), D2D1::Point2F(0, 0), 1, 1),
                     colors.Get(), steelbook_haze_.GetAddressOf());
         }
@@ -513,7 +524,7 @@ void Renderer::drawSteelbook(Cover& image, D2D1_RECT_F rect, ID2D1Geometry* clip
             // Softbox-like: a brighter core inside a broad, slowly fading halo.
             const D2D1_GRADIENT_STOP stops[] = {{0, gray(1, 0.15f)}, {0.30f, gray(1, 0.10f)}, {0.65f, gray(1, 0.04f)}, {1, gray(1, 0)}};
             Microsoft::WRL::ComPtr<ID2D1GradientStopCollection> colors;
-            if (SUCCEEDED(target_->CreateGradientStopCollection(stops, 4, colors.GetAddressOf())))
+            if (SUCCEEDED(createStops(stops, 4, colors.GetAddressOf())))
                 target_->CreateRadialGradientBrush(D2D1::RadialGradientBrushProperties(D2D1::Point2F(0, 0), D2D1::Point2F(0, 0), 1, 1),
                     colors.Get(), steelbook_sheen_.GetAddressOf());
         }
@@ -559,7 +570,7 @@ void Renderer::drawSteelbook(Cover& image, D2D1_RECT_F rect, ID2D1Geometry* clip
             if (!steelbook_light_) {
                 const D2D1_GRADIENT_STOP stops[] = {{0, gray(1, 0.78f)}, {0.4f, gray(1, 0.25f)}, {1, gray(1, 0)}};
                 Microsoft::WRL::ComPtr<ID2D1GradientStopCollection> colors;
-                if (SUCCEEDED(target_->CreateGradientStopCollection(stops, 3, colors.GetAddressOf())))
+                if (SUCCEEDED(createStops(stops, 3, colors.GetAddressOf())))
                     target_->CreateRadialGradientBrush(D2D1::RadialGradientBrushProperties(D2D1::Point2F(0, 0), D2D1::Point2F(0, 0), 1, 1),
                         colors.Get(), steelbook_light_.GetAddressOf());
             }
@@ -593,7 +604,7 @@ void Renderer::drawSteelbook(Cover& image, D2D1_RECT_F rect, ID2D1Geometry* clip
         const D2D1_GRADIENT_STOP stops[] = {{0, gray(1, 0.38f)}, {0.30f, gray(1, 0.16f)},
             {0.55f, gray(0, 0.06f)}, {1, gray(0, 0.42f)}};
         Microsoft::WRL::ComPtr<ID2D1GradientStopCollection> gradient;
-        if (SUCCEEDED(target_->CreateGradientStopCollection(stops, 4, gradient.GetAddressOf())))
+        if (SUCCEEDED(createStops(stops, 4, gradient.GetAddressOf())))
             target_->CreateLinearGradientBrush(D2D1::LinearGradientBrushProperties(D2D1::Point2F(0, 1), D2D1::Point2F(1, 0)),
                 gradient.Get(), steelbook_edge_.GetAddressOf());
     }

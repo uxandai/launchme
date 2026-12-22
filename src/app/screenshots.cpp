@@ -158,7 +158,7 @@ void Launcher::configureScreenshotHotkey() {
     bool pad_lt = false;
     const bool any_shortcut = screenshotKeyBinding(mods, vk) || screenshotPadBinding(pad_buttons, pad_lt);
     if (runtime_started_ && any_shortcut) {
-        if (!guide_timer_active_) guide_timer_active_ = SetTimer(hwnd_, guide_timer, 16, nullptr) != 0;
+        if (!guide_timer_active_) guide_timer_active_ = SetTimer(hwnd_, guide_timer, guide_period_, nullptr) != 0;
         overlay_monitor_.start(work_);
         overlay_monitor_.configure(true, settings_.game_fps, overlay_target_ ? overlay_target_->window : nullptr);
     }

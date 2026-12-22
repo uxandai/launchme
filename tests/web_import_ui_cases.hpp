@@ -82,8 +82,13 @@ int LauncherUiTest::webImports(HWND window, bool exercise_browser) {
     app.desktop_mode_ = true;
     if (!capture(L"openbnet-settings-desktop.png")) return 1923;
     app.desktop_mode_ = false;
-    if (find(settings_ui::Id::pc_connect) == app.settings_rows_.end() ||
-        find(settings_ui::Id::battlenet_import) != app.settings_rows_.end() ||
+#ifdef _WIN32
+    constexpr bool signs_in = true;
+#else
+    constexpr bool signs_in = false; // OpenBNet has no sign-in window there: the games come from the pasted page.
+#endif
+    if ((find(settings_ui::Id::pc_connect) == app.settings_rows_.end()) == signs_in ||
+        (find(settings_ui::Id::battlenet_import) != app.settings_rows_.end()) == signs_in ||
         find(settings_ui::Id::openbnet_folder) != app.settings_rows_.end()) return 1926;
     // The standalone case uses the real WebView2 control with every URL intercepted by testPage.
     const auto finish = [&] {
@@ -161,7 +166,12 @@ int LauncherUiTest::webImports(HWND window, bool exercise_browser) {
     install = {}; app.desktop_mode_ = false;
     if (dispatched.size() != count) return 1938;
     auto linked = find(settings_ui::Id::pc_connect);
-    if (linked == app.settings_rows_.end() || linked->title != L"Demo#0000" ||
+#ifdef __APPLE__ // No sign-in window of OpenBNet's there, so no account row.
+    const bool account_shown = linked == app.settings_rows_.end();
+#else
+    const bool account_shown = linked != app.settings_rows_.end() && linked->title == L"Demo#0000";
+#endif
+    if (!account_shown ||
         find(settings_ui::Id::openbnet_library) == app.settings_rows_.end() || !capture(L"openbnet-linked.png")) return 1927;
     select(find(settings_ui::Id::openbnet_more));
     app.settingsActivate();

@@ -52,7 +52,7 @@ int LauncherUiTest::nfcCartridges(HWND window) {
 
     // 1. Tryb TV: Właściwości gry shows Ogólne, Grafika, Uruchamianie, Skrypty, Mody, Zapisy i Skróty (6 tabs).
     app.openLaunchEditor(first);
-    if (!app.customEditorOpen() || !editor.nfc_offered || !editor.music_offered || editor.tabCount() != 7) return 24101; // Muzyka included.
+    if (!app.customEditorOpen() || !editor.nfc_offered || !editor.music_offered || editor.tabCount() != 6 + editor.mods_offered) return 24101; // Muzyka included.
     // Step to Zapisy i Skróty tab (last tab).
     app.customEditorTab(ui::Tab::extras);
     if (!editor.nfc() || editor.focus != Item::tab_extras) return 24102;

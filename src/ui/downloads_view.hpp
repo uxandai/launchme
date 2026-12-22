@@ -17,6 +17,9 @@
 // target-drive storage breakdown (src/app/downloads.cpp, src/ui/downloads_renderer.cpp,
 // src/ui/desktop_pages_renderer.cpp).
 namespace downloads_ui {
+// What a row's button does (Launcher::downloadAct).
+enum class Act { open, stop, unqueue, first, play, details };
+struct Button { Act act = Act::open; std::wstring label; bool primary = false, danger = false; };
 struct Row {
     std::wstring store;   // "Steam", "GOG"…
     std::wstring status;  // "Pobieranie", "W kolejce", "Aktualizacja · Pobieranie"…
@@ -31,6 +34,10 @@ struct Row {
     // up front, even at 1%): the drive's free space excludes it, so the queued share must not count it again.
     bool preallocated = false;
     std::optional<uint64_t> eta_seconds;
+    int step = -1;              // Of install_card::steps; -1: the source does not say.
+    uint32_t tone = 0x3A5BA0;   // The light behind its disc.
+    bool done = false;          // Installed in this session: Graj.
+    std::vector<Button> buttons;
     bool finishing = false;     // Download just finished: brief 100% hold, then smooth fade/collapse.
     float exit_progress = 0.0f; // < 0: holding at 100%; 0..1: fading and collapsing out.
     float exitAlpha() const {
@@ -280,40 +287,76 @@ struct State {
     StorageSummary storage;
     std::vector<StorageSummary> storage_drives; // Active transfer drive(s) + every drive holding installed games.
     bool back = false;    // Back (top left) has the focus instead of a row.
+    int button = 0;       // The focused row's focused button.
+    int hover_button = -1; // The hovered row's button under the pointer.
     float scroll = 0;
+    std::string confirm; // The game whose Przerwij asks "Na pewno przerwać?".
 };
+
+// Where a row's buttons stand: from the left under the tall row's text, else at the right end.
+struct ButtonLine {
+    float height, gap, padding, character, least;
+    static constexpr ButtonLine of(bool tv, bool hero) { return tv ? ButtonLine{hero ? 52.0f : 44.0f, 10, 50, 10.0f, 104} : ButtonLine{hero ? 34.0f : 30.0f, 8, 28, 7.2f, 80}; }
+    float widthOf(const Button& button) const { return std::clamp(padding + static_cast<float>(button.label.size()) * character, least, 340.0f); }
+    float total(const Row& row) const { float w = 0; for (const auto& button : row.buttons) w += (w > 0 ? gap : 0) + widthOf(button); return w; }
+};
+// The tall row at the top: what installs now (or was just installed), its disc at the left.
+struct Hero {
+    settings_ui::Rect box;
+    bool tv = true;
+    float padding() const { return tv ? 28.0f : 20.0f; }
+    float radius() const { return (box.bottom - box.top) * 0.5f - padding(); } // The disc's ring.
+    float centre() const { return box.left + padding() + 14 + radius(); }
+    float textLeft() const { return centre() + radius() + (tv ? 48.0f : 32.0f); }
+    bool chart(bool samples) const { return samples && box.right - box.left > (tv ? 1080.0f : 800.0f); }
+    settings_ui::Rect chartBox() const {
+        const float w = tv ? 340.0f : 230.0f, r = box.right - padding() - 6;
+        return {r - w, box.top + padding() + 4, r, box.bottom - padding() - 6};
+    }
+    float textRight(bool samples) const { return chart(samples) ? chartBox().left - (tv ? 48.0f : 32.0f) : box.right - padding() - 6; }
+    float buttonsTop() const { return box.bottom - padding() - ButtonLine::of(tv, true).height; }
+};
+inline settings_ui::Rect buttonRect(const Row& row, int index, settings_ui::Rect box, bool hero, bool tv) {
+    const auto line = ButtonLine::of(tv, hero);
+    const Hero tall{box, tv};
+    float x = hero ? tall.textLeft() : box.right - (tv ? 20.0f : 14.0f) - line.total(row);
+    const float y = hero ? tall.buttonsTop() : (box.top + box.bottom - line.height) * 0.5f;
+    for (int i = 0; i < index && i < static_cast<int>(row.buttons.size()); ++i) x += line.widthOf(row.buttons[static_cast<size_t>(i)]) + line.gap;
+    return {x, y, x + (index < static_cast<int>(row.buttons.size()) ? line.widthOf(row.buttons[static_cast<size_t>(index)]) : 0), y + line.height};
+}
 
 struct Layout {
     float width, height;
-    static constexpr float dashboard_top = 122, dashboard_bottom = 368, section_top = 390;
-    static constexpr float top = 420, row_height = 152, step = 166, left = 64;
-    settings_ui::Rect back() const { return {64, 58, 108, 102}; }
+    static constexpr float hero_top = 116, hero_bottom = 464, section_top = 484;
+    static constexpr float top = 514, row_height = 94, step = 104, left = 64;
+    settings_ui::Rect back() const { return {64, 42, 108, 86}; }
     float right() const { return width - 64; }
     float bottom() const { return height - 72; } // Clear of the button hints.
-    settings_ui::Rect chartCard() const {
-        const float gap = 20.0f, total = std::max(0.0f, right() - left - gap);
-        const float chart_w = std::round(total * 0.63f);
-        return {left, dashboard_top, left + chart_w, dashboard_bottom};
-    }
-    settings_ui::Rect storageCard() const {
-        const auto chart = chartCard();
-        return {chart.right + 20.0f, dashboard_top, right(), dashboard_bottom};
-    }
+    settings_ui::Rect hero() const { return {left, hero_top, right(), hero_bottom}; }
+    // Row 0 is the tall one and stays; the others scroll under it.
     settings_ui::Rect row(int index, float scroll) const {
-        const float y = top + index * step - scroll;
+        if (!index) return hero();
+        const float y = top + static_cast<float>(index - 1) * step - scroll;
         return {left, y, right(), y + row_height};
     }
-    float maxScroll(int count) const { return std::max(0.0f, count * step - (step - row_height) - (bottom() - top)); }
+    float maxScroll(int count) const { return count < 2 ? 0 : std::max(0.0f, static_cast<float>(count - 1) * step - (step - row_height) - (bottom() - top)); }
     // The scroll that keeps row `index` in view.
     float reveal(int index, int count, float scroll) const {
+        if (!index) return 0;
         const auto r = row(index, scroll);
         if (r.top < top) scroll -= top - r.top;
         else if (r.bottom > bottom()) scroll += r.bottom - bottom();
         return std::clamp(scroll, 0.0f, maxScroll(count));
     }
     int hit(float x, float y, int count, float scroll) const {
+        if (count && hero().contains(x, y)) return 0;
         if (y < top || y >= bottom()) return -1;
-        for (int i = 0; i < count; ++i) if (row(i, scroll).contains(x, y)) return i;
+        for (int i = 1; i < count; ++i) if (row(i, scroll).contains(x, y)) return i;
+        return -1;
+    }
+    int hitButton(const Row& line, int index, float x, float y, float scroll) const {
+        const auto r = row(index, scroll);
+        for (int i = 0; i < static_cast<int>(line.buttons.size()); ++i) if (buttonRect(line, i, r, index == 0, true).contains(x, y)) return i;
         return -1;
     }
 };

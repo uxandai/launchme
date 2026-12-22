@@ -39,7 +39,7 @@ bool Launcher::desktopSheet() const {
 // As launchGame() decides: a GOG or Epic game with its account signed in installs through the launcher.
 bool Launcher::desktopOwnInstall(const Game& game) const {
     return (game.openbnet_managed && !game.installed) || (game.source == GameSource::gog && !gog_state_.account.empty()) || (game.source == GameSource::epic && !epic_state_.account.empty()) ||
-           (game.source == GameSource::amazon && amazonConnected()) || (xboxOwnInstall(game) && xboxConnected());
+           (game.source == GameSource::amazon && amazonConnected()) || (game.source == GameSource::itch && !game.account_id.empty()) || (xboxOwnInstall(game) && xboxConnected());
 }
 
 // Sklep from the keyboard: the field keeps the typing (WM_CHAR, Backspace); arrows walk the results by
@@ -128,7 +128,13 @@ void Launcher::desktopPageActivate(const SheetHit& hit, bool double_click) {
     if (screen_ == ScreenMode::plugin_page) { // A store plugin page: the catalog's frame, its rows below.
         const bool search = !plugin_page_.rows.empty() && plugin_page_.rows.front().input;
         switch (hit.kind) {
-        case K::close: case K::back: back(); return; // A card's Back and ✕ both return to its tab.
+        case K::close:
+            if (storeHubPage() && !plugin_page_.dialog) { // ✕ leaves at once: no step back through a search or a filter.
+                plugin_page_.menu_open = plugin_page_.search_open = false; plugin_page_.query.clear();
+                store_hub_.filter = {.hide_owned = store_hub_.filter.hide_owned}; recomps_.filter.query.clear();
+            }
+            back(); return;
+        case K::back: back(); return; // A card's Back and ✕ both return to its tab.
         case K::nav: switchStoreTab(hit.index - storeTabIndex()); return;
         case K::field: if (search) plugin_page_.focus = 0; return;
         case K::cog:
@@ -201,24 +207,18 @@ void Launcher::desktopPageActivate(const SheetHit& hit, bool double_click) {
             return;
         }
         if (hit.kind == K::tile_action && hit.index >= 0 && static_cast<size_t>(hit.index) < downloads_games_.size()) {
-            const auto game = downloads_games_[static_cast<size_t>(hit.index)];
-            if (desktopOwnInstall(game)) { // Its install dialog: "Przerwij" stops it.
-                if (game.source == GameSource::epic) openEpicInstall(game);
-                else if (game.source == GameSource::amazon) openAmazonInstall(game);
-                else if (game.source == GameSource::xbox) openXboxInstall(game);
-                else if (game.openbnet_managed) openBnetInstall(game);
-                else openGogInstall(game);
-                return;
-            }
+            const auto& buttons = downloads_state_.rows[static_cast<size_t>(hit.index)].buttons;
             downloads_state_.back = false;
             selected_ = static_cast<size_t>(hit.index);
-            downloadsAccept(); // The store's client (or the plugin), where it can be stopped.
+            if (hit.sub >= 0 && static_cast<size_t>(hit.sub) < buttons.size()) { downloads_state_.button = hit.sub; downloadsAccept(); }
             return;
         }
         if (hit.kind == K::row && hit.index >= 0 && static_cast<size_t>(hit.index) < downloads_games_.size()) {
             downloads_state_.back = false;
             selected_ = static_cast<size_t>(hit.index);
-            downloadsAccept(); // Its store's client, installer or plugin, as in Tryb TV.
+            downloads_state_.button = 0; downloads_state_.confirm.clear();
+            refreshDownloads();
+            InvalidateRect(hwnd_, nullptr, FALSE);
         }
         return;
     }
@@ -870,8 +870,6 @@ void Launcher::desktopSheetView(SheetView& view) const {
     if (screen_ == ScreenMode::store) view.store_loading = store_loading_;
     if (screen_ == ScreenMode::downloads) {
         for (size_t i = 0; i < downloads_state_.rows.size(); ++i) {
-            const bool own = i < downloads_games_.size() && !downloads_games_[i].openbnet_managed && desktopOwnInstall(downloads_games_[i]);
-            view.download_actions.push_back(own ? std::wstring(tr(L"Anuluj")) : std::wstring(tr(L"Otwórz")));
             bool hidden = false;
             if (i < downloads_games_.size() && !downloads_state_.rows[i].moving)
                 if (const auto found = desktop_cleared_downloads_.find(gameKey(downloads_games_[i])); found != desktop_cleared_downloads_.end())

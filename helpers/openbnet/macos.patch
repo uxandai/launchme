@@ -1,0 +1,15 @@
+--- a/crates/openbnet-tact/src/store.rs
++++ b/crates/openbnet-tact/src/store.rs
+@@ -752,7 +752,11 @@
+         // Space remains available for reuse inside the CASC archive.
+     }
+ 
+-    #[cfg(unix)]
++    // macOS has no fallocate: the space stays in the archive and is used again.
++    #[cfg(target_os = "macos")]
++    fn give_back(&self, _released: &[Extent]) {}
++
++    #[cfg(all(unix, not(target_os = "macos")))]
+     fn give_back(&self, released: &[Extent]) {
+         use rustix::fs::{FallocateFlags, fallocate};
+         let mut pieces: Vec<(u16, u64, u64)> = Vec::new();

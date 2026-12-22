@@ -19,7 +19,7 @@
 
 namespace {
 bool sameAction(const GameAction& a, const GameAction& b) {
-    return a.target == b.target && a.arguments == b.arguments && a.working_directory == b.working_directory && a.kind == b.kind;
+    return a.target == b.target && a.arguments == b.arguments && a.wrapper == b.wrapper && a.working_directory == b.working_directory && a.kind == b.kind;
 }
 bool sameStructure(const Game& a, const Game& b) {
     return gameKey(a) == gameKey(b) && a.name == b.name && a.installed == b.installed && a.openbnet_managed == b.openbnet_managed &&
@@ -36,7 +36,7 @@ PcLibraryMessage readPcLibrary(const PcLibraryRequest& request, const std::funct
     std::vector<Game> imported;
     for (const auto* snapshot : {&message.ea_import, &message.battlenet_import})
         if (*snapshot) imported.insert(imported.end(), (*snapshot)->games.begin(), (*snapshot)->games.end());
-#ifdef _WIN32
+#if defined(_WIN32) || defined(__APPLE__)
     if (request.openbnet_enabled && message.battlenet_import && !openbnet::locations().program.empty())
         openbnet::addAccountVariants(imported, message.battlenet_import->account);
 #endif
@@ -217,6 +217,8 @@ void Launcher::startPcWatcher() {
 }
 
 void Launcher::onStoreChange(std::unique_ptr<StoreChangeMessage> message) {
+    refreshItchInstalls(); // Its installations are records of ours, not a store client's.
+    buildShelves();
     if (!message->pc || !runtime_started_ || closing_) return;
     if (!message->uninstalled.empty()) {
         if (message->failed) showNotification(NotificationKind::error, tr(L"Nie udało się odinstalować gry"), message->uninstalled);
@@ -253,18 +255,23 @@ void Launcher::uninstallGame(const Game& game) {
         audio_.context();
         InvalidateRect(hwnd_, nullptr, FALSE);
     };
-    if (game.openbnet_managed || game.epic_managed || game.source == GameSource::amazon) { ask({}); return; } // Nile deletes it too.
+    if (game.openbnet_managed || game.epic_managed || game.source == GameSource::amazon || game.source == GameSource::itch) { ask({}); return; } // Nile deletes it too.
+#ifndef _WIN32
+    // Windows' uninstallers are not registered here: Launchme deletes the folder it installed the game to.
+    if (game.source == GameSource::gog && gog::ownInstall(userConfigDirectory(), game.source_id, game.install_directory)) { ask({}); return; }
+#endif
     if (game.source == GameSource::gog)
         if (auto silent = silentUninstallAction(uninstallAction(game, installed_programs_()))) { ask(std::move(silent)); return; }
     if (xbox_account::ownInstall(game)) { ask({}); return; } // Installed by the Xbox helper: Launchme deletes its folder.
     if (game.source == GameSource::xbox) { // Packaged games: Windows' own Apps list removes them.
         if (execute_(hwnd_, GameAction{L"ms-settings:appsfeatures", {}, {}, ActionKind::open_client}) > 32)
             showNotification(NotificationKind::launch, game.name, tr(L"Odinstaluj w Ustawieniach Windows → Aplikacje."));
+        else showNotification(NotificationKind::error, tr(L"Nie znaleziono deinstalatora"), game.name);
         return;
     }
     const auto action = game.source == GameSource::steam ? uninstallAction(game, {}) : uninstallAction(game, installed_programs_());
     if (!action) {
-        // No uninstaller registered in Windows: the store's client does it.
+        // No uninstaller registered in the system: the store's client does it.
         const auto client = connectPcClient(game.source, pc_clients_);
         if (client && execute_(hwnd_, client) > 32)
             showNotification(NotificationKind::launch, game.name, std::wstring(tr(L"Odinstaluj w kliencie ")) + sourceName(game.source));
@@ -280,14 +287,16 @@ void Launcher::uninstallGame(const Game& game) {
 
 void Launcher::uninstallManagedGame(const Game& game, const GameAction& silent, const std::filesystem::path& prefix) {
     const bool xbox_own = xbox_account::ownInstall(game);
-    if (!game.openbnet_managed && !game.epic_managed && game.source != GameSource::amazon && !xbox_own && !silent) return;
+    const bool gog_own = hostGameSystem() != GameSystem::windows && !silent && game.source == GameSource::gog &&
+        gog::ownInstall(userConfigDirectory(), game.source_id, game.install_directory);
+    if (!game.openbnet_managed && !game.epic_managed && game.source != GameSource::amazon && game.source != GameSource::itch && !xbox_own && !gog_own && !silent) return;
 #ifndef _WIN32
     // The prefix's processes and folder go after the game (its wineserver, then the files).
     std::shared_ptr<const CompatLaunch> launch = prefix.empty() ? nullptr : launch_options_store::compatLaunch(game);
 #else
     const std::shared_ptr<const void> launch;
 #endif
-    work_.start([window = hwnd_, alive = alive_, game, silent, xbox_own, run = silent_uninstall_, root = userConfigDirectory(), prefix, launch] {
+    work_.start([window = hwnd_, alive = alive_, game, silent, xbox_own, gog_own, run = silent_uninstall_, root = userConfigDirectory(), prefix, launch] {
         auto message = std::make_unique<StoreChangeMessage>();
         message->uninstalled = game.name;
         const auto cancel = [&] { return !alive->load(); };
@@ -306,7 +315,9 @@ void Launcher::uninstallManagedGame(const Game& game, const GameAction& silent, 
         }
         else if (game.epic_managed) message->failed = !epic::uninstallManaged(root, game, cancel);
         else if (game.source == GameSource::amazon) message->failed = !amazon::uninstall(root, game, cancel);
+        else if (game.source == GameSource::itch) message->failed = !itch::uninstall(root, std::strtoull(game.source_id.c_str(), nullptr, 10), game.install_directory);
         else if (xbox_own) message->failed = !xbox_account::uninstall(root, game);
+        else if (gog_own) message->failed = !gog::uninstallOwn(root, game.source_id, game.install_directory);
         else {
             const auto result = run(silent, window, cancel);
             if (result == UninstallResult::refused) message->uninstalled.clear(); // UAC declined: nothing to report.

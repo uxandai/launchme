@@ -71,7 +71,7 @@ void Renderer::drawPsfiveDetailsVeil() {
     const D2D1_GRADIENT_STOP stops[] = {{0, ink(0)}, {knee * 0.45f, ink(0.22f)}, {knee * 0.8f, ink(0.58f)}, {knee, ink(0.8f)}, {1, ink(0.94f)}};
     Microsoft::WRL::ComPtr<ID2D1GradientStopCollection> collection;
     Microsoft::WRL::ComPtr<ID2D1LinearGradientBrush> veil;
-    if (SUCCEEDED(target_->CreateGradientStopCollection(stops, 5, collection.GetAddressOf())) &&
+    if (SUCCEEDED(createStops(stops, 5, collection.GetAddressOf())) &&
         SUCCEEDED(target_->CreateLinearGradientBrush(D2D1::LinearGradientBrushProperties(D2D1::Point2F(0, start), D2D1::Point2F(0, height)),
                                                      collection.Get(), veil.GetAddressOf()))) {
         veil->SetOpacity(opacity);
@@ -101,12 +101,12 @@ void Renderer::drawCardIcon(int kind, float cx, float cy, float alpha) {
 
 void Renderer::drawGlassCardFocus(D2D1_RECT_F rect, float radius, D2D1_COLOR_F tint, float alpha) {
     if (alpha <= 0.003f) return;
-    const auto shape = D2D1::RoundedRect(rect, radius, radius);
+    const auto shape = corners::rect(rect, radius, radius);
     // Soft internal lift so focused glass cards read crisply even with glow set low.
     Microsoft::WRL::ComPtr<ID2D1GradientStopCollection> stops;
     Microsoft::WRL::ComPtr<ID2D1LinearGradientBrush> glow;
     const D2D1_GRADIENT_STOP lift[] = {{0.0f, gray(1, 0.12f * alpha)}, {0.55f, gray(1, 0.045f * alpha)}, {1.0f, gray(1, 0.02f * alpha)}};
-    if (SUCCEEDED(target_->CreateGradientStopCollection(lift, 3, stops.GetAddressOf())) &&
+    if (SUCCEEDED(createStops(lift, 3, stops.GetAddressOf())) &&
         SUCCEEDED(target_->CreateLinearGradientBrush(D2D1::LinearGradientBrushProperties(D2D1::Point2F(0, rect.top), D2D1::Point2F(0, rect.bottom)),
                                                      stops.Get(), glow.GetAddressOf())))
         target_->FillRoundedRectangle(shape, glow.Get());
@@ -127,7 +127,7 @@ void Renderer::drawPsfiveDetails() {
     auto* stroke = roundStroke();
     // Activity cards, as on the PS5's game hub: frosted panels of one size with matching icons, hover and heading.
     const auto card = [&](settings_ui::Rect r, const std::wstring& heading, float alpha, int icon_kind, float hover) {
-        const auto rr = D2D1::RoundedRect(box(r), 20, 20);
+        const auto rr = corners::rect(box(r), 20, 20);
         glassFill(glassPanel(rr, 18), D2D1::ColorF(0.05f + 0.03f * hover, 0.055f + 0.035f * hover, 0.07f + 0.04f * hover, 0.66f + 0.08f * hover), alpha);
         if (hover > 0.003f) {
             brush(gray(1, 0.06f * hover * alpha));
@@ -137,7 +137,7 @@ void Renderer::drawPsfiveDetails() {
         }
         drawCardIcon(icon_kind, r.left + 32, r.top + 30, alpha);
         const float x = r.left + 50;
-        textLine(upper(heading), x, r.top + 30, r.right - x - 40, friend_section_font_.Get(), gray(0.66f + 0.20f * hover, alpha));
+        textLine(heading, x, r.top + 30, r.right - x - 40, friend_section_font_.Get(), gray(0.66f + 0.20f * hover, alpha));
         const float cx = r.right - 26, cy = r.top + 30;
         brush(gray(0.72f + 0.24f * hover, alpha));
         target_->DrawLine(D2D1::Point2F(cx - 3, cy - 5.5f), D2D1::Point2F(cx + 3, cy), solid_.Get(), 1.9f, stroke);
@@ -209,7 +209,7 @@ void Renderer::drawPsfiveDetails() {
     const float shot_step = psfive_details::shot_width + psfive_details::shot_gap;
     const float similar_step = psfive_details::similar_size + psfive_details::similar_gap;
     if (details.shots || details.loading) {
-        textLine(upper(tr(L"Zrzuty ekranu")), left, top + psfive_details::shots_label, 600, friend_section_font_.Get(),
+        textLine(tr(L"Zrzuty ekranu"), left, top + psfive_details::shots_label, 600, friend_section_font_.Get(),
                  gray(0.6f, rise * psfive_details::topFade(top + psfive_details::shots_label - 10)));
         if (!details.shots) {
             const auto r = psfive_details::shot(0, 0, top, left);
@@ -221,7 +221,7 @@ void Renderer::drawPsfiveDetails() {
             const float shown = rise * psfive_details::edgeFade(r.left, shot_step, left) * psfive_details::topFade(r.top);
             if (shown <= 0.003f) continue;
             const auto rect = D2D1::RectF(r.left, r.top, r.right, r.bottom);
-            const auto shape = D2D1::RoundedRect(rect, 14, 14);
+            const auto shape = corners::rect(rect, 14, 14);
             brush(gray(1, 0.05f * shown));
             target_->FillRoundedRectangle(shape, solid_.Get());
             const auto& image = psfive_shots_[i];
@@ -246,7 +246,7 @@ void Renderer::drawPsfiveDetails() {
     }
     // Similar games: square covers sliding the same way (a name only inside a cover that has no picture yet).
     if (!details.similar_names.empty()) {
-        textLine(upper(tr(L"Podobne gry")), left, top + psfive_details::similar_label - psfive_details::similarShift(details.similar_up), 600, friend_section_font_.Get(),
+        textLine(tr(L"Podobne gry"), left, top + psfive_details::similar_label - psfive_details::similarShift(details.similar_up), 600, friend_section_font_.Get(),
                  gray(0.6f, rise * psfive_details::topFade(top + psfive_details::similar_label - psfive_details::similarShift(details.similar_up) - 10)));
         for (size_t i = 0; i < details.similar_names.size(); ++i) {
             const auto r = psfive_details::similar(i, details.similar_scroll, top, left, details.similar_up);
@@ -293,7 +293,7 @@ void Renderer::drawPsfiveDetails() {
         } else {
             const float corner = std::clamp(details.focus_radius, 0.0f, std::min(rect.right - rect.left, rect.bottom - rect.top) * 0.5f);
             Microsoft::WRL::ComPtr<ID2D1RoundedRectangleGeometry> rounded;
-            if (SUCCEEDED(factory_->CreateRoundedRectangleGeometry(D2D1::RoundedRect(rect, corner, corner), rounded.GetAddressOf())))
+            if (SUCCEEDED(factory_->CreateRoundedRectangleGeometry(corners::rect(rect, corner, corner), rounded.GetAddressOf())))
                 drawCoverOutline(rounded.Get(), tint, rise, true);
         }
     }
@@ -305,12 +305,12 @@ void Renderer::drawAchievementRing(settings_ui::Rect r, uint32_t unlocked, uint3
     const float share = ringReveal(static_cast<uint32_t>(total * 10007u + unlocked * 31u + 1u), target_share);
     const float radius = std::min(50.0f, (r.bottom - r.top - 52 - 18) * 0.5f - 6), cx = r.left + 24 + radius, cy = (r.top + 52 + r.bottom - 18) * 0.5f;
     if (radius < 12) return;
-    const auto ring_color = platinum ? D2D1::ColorF(0.96f, 0.78f, 0.32f, alpha) : uiAccent(alpha);
+    const auto ring_color = platinum ? palette::gold(alpha) : uiAccent(alpha);
     brush(gray(1, 0.14f * alpha));
     target_->DrawEllipse(D2D1::Ellipse(D2D1::Point2F(cx, cy), radius, radius), solid_.Get(), 7);
     if (platinum && share >= 0.95f) {
         // Subtle warm golden halo for 100% completion.
-        brush(D2D1::ColorF(0.96f, 0.78f, 0.32f, 0.22f * alpha));
+        brush(palette::gold(0.22f * alpha));
         target_->DrawEllipse(D2D1::Ellipse(D2D1::Point2F(cx, cy), radius, radius), solid_.Get(), 13);
     }
     if (share >= 0.999f) {
@@ -336,7 +336,7 @@ void Renderer::drawAchievementRing(settings_ui::Rect r, uint32_t unlocked, uint3
     const float text_left = cx + radius + 24;
     textLine(std::to_wstring(unlocked) + L" / " + std::to_wstring(total), text_left, cy - 14, r.right - 20 - text_left, settings_heading_font_.Get(), gray(0.97f, alpha));
     textLine(platinum ? tr(L"Ukończono 100%") : tr(L"odblokowane"), text_left, cy + 20, r.right - 20 - text_left, settings_body_font_.Get(),
-             platinum ? D2D1::ColorF(0.96f, 0.78f, 0.32f, alpha) : palette::muted(alpha));
+             platinum ? palette::gold(alpha) : palette::muted(alpha));
 }
 
 // Unified frosted-glass modal for Opis (also reused by Szczegóły).
@@ -366,7 +366,7 @@ void Renderer::drawPsfiveCardModal(const std::wstring& title, const ViewContext:
     target_->SetTransform(D2D1::Matrix3x2F::Scale(scale, scale, D2D1::Point2F(px + pw * 0.5f, py + ph * 0.5f)) *
                           D2D1::Matrix3x2F::Translation(0, 18.0f * (1.0f - ease)) * base);
     tvModalShadow(box(p), 22, ease);
-    const auto shape = D2D1::RoundedRect(box(p), 22, 22);
+    const auto shape = corners::rect(box(p), 22, 22);
     const auto glass = glassPanel(shape, 20);
     const bool fading = ease < 0.999f;
     if (fading) target_->PushLayer(D2D1::LayerParameters(D2D1::InfiniteRect(), nullptr, D2D1_ANTIALIAS_MODE_PER_PRIMITIVE, D2D1::IdentityMatrix(), ease), nullptr);
@@ -375,7 +375,7 @@ void Renderer::drawPsfiveCardModal(const std::wstring& title, const ViewContext:
 
     const wchar_t* eyebrow = kind == 2 ? tr(L"Czas gry") : kind == 3 ? tr(L"Informacje") : tr(L"Opis");
     drawCardIcon(kind == 2 ? 1 : kind == 3 ? 3 : 2, p.left + 48, p.top + 46, 1.0f);
-    textLine(upper(eyebrow), p.left + 68, p.top + 46, pw - 120, friend_section_font_.Get(), gray(0.65f));
+    textLine(eyebrow, p.left + 68, p.top + 46, pw - 120, friend_section_font_.Get(), gray(0.65f));
     textLine(title, p.left + 40, p.top + 82, pw - 80, settings_heading_font_.Get(), gray(0.97f));
     brush(gray(1, 0.08f));
     target_->FillRectangle(D2D1::RectF(p.left + 40, p.top + 114, p.right - 40, p.top + 115), solid_.Get());
@@ -392,12 +392,7 @@ void Renderer::drawPsfiveCardModal(const std::wstring& title, const ViewContext:
         target_->PushAxisAlignedClip(D2D1::RectF(content_left - 4, content_top, p.right - 36, content_bottom), D2D1_ANTIALIAS_MODE_PER_PRIMITIVE);
         paragraph(body, content_left, content_top - s, content_w - 14, details_body_font_.Get(), D2D1::ColorF(0.87f, 0.89f, 0.92f), 200);
         target_->PopAxisAlignedClip();
-        if (max_scroll > 2.0f) {
-            const float thumb = std::max(34.0f, content_h * content_h / (content_h + max_scroll));
-            const float ty = content_top + (content_h - thumb) * (s / max_scroll);
-            brush(gray(1, 0.28f));
-            target_->FillRoundedRectangle(D2D1::RoundedRect(D2D1::RectF(p.right - 22, ty, p.right - 18, ty + thumb), 2, 2), solid_.Get());
-        }
+        draw(ui::Scrollbar{.x = p.right - 22, .top = content_top, .bottom = content_top + content_h, .offset = s, .range = max_scroll});
     } else if (kind == 2) { // Czas gry (playtime + last played + HLTB breakdown bars)
         float y = content_top + 10;
         textLine(details.playtime.empty() ? std::wstring(L"-") : details.playtime, content_left, y + 18, content_w, hero_font_.Get(), gray(0.98f));
@@ -419,10 +414,10 @@ void Renderer::drawPsfiveCardModal(const std::wstring& title, const ViewContext:
                 textLine(right_val, content_left, y, content_w, menu_font_.Get(), gray(0.95f), DWRITE_TEXT_ALIGNMENT_TRAILING);
                 const float bar_y = y + 22;
                 brush(gray(1, 0.12f));
-                target_->FillRoundedRectangle(D2D1::RoundedRect(D2D1::RectF(content_left, bar_y, content_left + content_w, bar_y + 8), 4, 4), solid_.Get());
+                target_->FillRoundedRectangle(corners::rect(D2D1::RectF(content_left, bar_y, content_left + content_w, bar_y + 8), 4, 4), solid_.Get());
                 if (shown_pct > 0.002f) {
-                    brush(pct >= 0.999f ? D2D1::ColorF(0.96f, 0.78f, 0.32f) : uiAccent());
-                    target_->FillRoundedRectangle(D2D1::RoundedRect(D2D1::RectF(content_left, bar_y, content_left + std::max(8.0f, content_w * shown_pct), bar_y + 8), 4, 4), solid_.Get());
+                    brush(pct >= 0.999f ? palette::gold() : uiAccent());
+                    target_->FillRoundedRectangle(corners::rect(D2D1::RectF(content_left, bar_y, content_left + std::max(8.0f, content_w * shown_pct), bar_y + 8), 4, 4), solid_.Get());
                 }
                 y += 54;
             };
@@ -457,12 +452,7 @@ void Renderer::drawPsfiveCardModal(const std::wstring& title, const ViewContext:
             textLine(rows[i].second, content_left + label_w + 16, cy, content_w - label_w - 16, menu_font_.Get(), gray(0.95f));
         }
         target_->PopAxisAlignedClip();
-        if (max_scroll > 2.0f) {
-            const float thumb = std::max(34.0f, content_h * content_h / (content_h + max_scroll));
-            const float ty = content_top + (content_h - thumb) * (s / max_scroll);
-            brush(gray(1, 0.28f));
-            target_->FillRoundedRectangle(D2D1::RoundedRect(D2D1::RectF(p.right - 22, ty, p.right - 18, ty + thumb), 2, 2), solid_.Get());
-        }
+        draw(ui::Scrollbar{.x = p.right - 22, .top = content_top, .bottom = content_top + content_h, .offset = s, .range = max_scroll});
     }
 
     textLine(tr(L"Kliknij lub naciśnij Wstecz, aby zamknąć"), content_left, p.bottom - 26, content_w, settings_body_font_.Get(), gray(0.48f),
@@ -499,7 +489,7 @@ void Renderer::drawShotViewer(size_t shot, size_t shots) {
         const float w = size.width * scale, h = size.height * scale;
         const float x = (width - w) * 0.5f, y = (height - h) * 0.5f - 10;
         const auto rect = D2D1::RectF(x, y, x + w, y + h);
-        const auto shape = D2D1::RoundedRect(rect, 12, 12);
+        const auto shape = corners::rect(rect, 12, 12);
         Microsoft::WRL::ComPtr<ID2D1RoundedRectangleGeometry> clip;
         if (SUCCEEDED(factory_->CreateRoundedRectangleGeometry(shape, clip.GetAddressOf()))) {
             target_->PushLayer(D2D1::LayerParameters(D2D1::InfiniteRect(), clip.Get()), nullptr);
@@ -515,7 +505,7 @@ void Renderer::drawShotViewer(size_t shot, size_t shots) {
     {
         const float cx = width - 54.0f, cy = 54.0f;
         brush(gray(1, 0.12f * ease));
-        target_->FillEllipse(D2D1::Ellipse(D2D1::Point2F(cx, cy), 22, 22), solid_.Get());
+        target_->FillRoundedRectangle(corners::round(D2D1::Point2F(cx, cy), 22), solid_.Get());
         brush(gray(0.95f, ease));
         target_->DrawLine(D2D1::Point2F(cx - 7, cy - 7), D2D1::Point2F(cx + 7, cy + 7), solid_.Get(), 2.1f, stroke);
         target_->DrawLine(D2D1::Point2F(cx + 7, cy - 7), D2D1::Point2F(cx - 7, cy + 7), solid_.Get(), 2.1f, stroke);
@@ -525,7 +515,7 @@ void Renderer::drawShotViewer(size_t shot, size_t shots) {
         if (shot > 0) {
             const float cx = 54.0f;
             brush(gray(1, 0.11f * ease));
-            target_->FillEllipse(D2D1::Ellipse(D2D1::Point2F(cx, cy), 24, 24), solid_.Get());
+            target_->FillRoundedRectangle(corners::round(D2D1::Point2F(cx, cy), 24), solid_.Get());
             brush(gray(0.95f, ease));
             target_->DrawLine(D2D1::Point2F(cx + 4, cy - 8), D2D1::Point2F(cx - 5, cy), solid_.Get(), 2.2f, stroke);
             target_->DrawLine(D2D1::Point2F(cx - 5, cy), D2D1::Point2F(cx + 4, cy + 8), solid_.Get(), 2.2f, stroke);
@@ -533,7 +523,7 @@ void Renderer::drawShotViewer(size_t shot, size_t shots) {
         if (shot + 1 < shots) {
             const float cx = width - 54.0f;
             brush(gray(1, 0.11f * ease));
-            target_->FillEllipse(D2D1::Ellipse(D2D1::Point2F(cx, cy), 24, 24), solid_.Get());
+            target_->FillRoundedRectangle(corners::round(D2D1::Point2F(cx, cy), 24), solid_.Get());
             brush(gray(0.95f, ease));
             target_->DrawLine(D2D1::Point2F(cx - 4, cy - 8), D2D1::Point2F(cx + 5, cy), solid_.Get(), 2.2f, stroke);
             target_->DrawLine(D2D1::Point2F(cx + 5, cy), D2D1::Point2F(cx - 4, cy + 8), solid_.Get(), 2.2f, stroke);

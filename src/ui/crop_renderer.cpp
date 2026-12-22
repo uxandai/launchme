@@ -13,7 +13,7 @@ void Renderer::drawCropEditor() {
         const float hv = smoothHover(id, hovered);
         if (hv <= 0.003f) return;
         const float rad = (r.bottom - r.top) * 0.5f;
-        const auto shape = D2D1::RoundedRect(r, rad, rad);
+        const auto shape = corners::rect(r, rad, rad);
         brush(palette::gray(1, 0.09f * hv));
         target_->FillRoundedRectangle(shape, solid_.Get());
         brush(palette::gray(1, 0.28f * hv));
@@ -31,7 +31,7 @@ void Renderer::drawCropEditor() {
     };
     const auto drawPreviewOutline = [&](D2D1_RECT_F r, float radius) {
         Microsoft::WRL::ComPtr<ID2D1RoundedRectangleGeometry> shape;
-        if (SUCCEEDED(factory_->CreateRoundedRectangleGeometry(D2D1::RoundedRect(r, radius, radius), shape.GetAddressOf())))
+        if (SUCCEEDED(factory_->CreateRoundedRectangleGeometry(corners::rect(r, radius, radius), shape.GetAddressOf())))
             drawCoverOutline(shape.Get(), D2D1::ColorF(0.95f, 0.96f, 0.98f), 1.0f, true);
     };
     if (!desktop) {

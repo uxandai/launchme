@@ -54,6 +54,9 @@ ComPtr<ID2D1PathGeometry> squircleRect(ID2D1Factory* factory, float width, float
 
 bool Renderer::initialize(HWND hwnd, bool layered) {
     layered_ = layered;
+#ifdef LAUNCHME_UI_TEST
+    if (std::getenv("LAUNCHME_UI_SQUARE")) corners::square = true; // Every UI case with square corners.
+#endif
     BOOL composed = FALSE;
     immediate_present_ = SUCCEEDED(DwmIsCompositionEnabled(&composed)) && composed;
     wchar_t present[4]{};
@@ -217,7 +220,7 @@ void Renderer::paint(const std::vector<GameCard>& cards, size_t selected, bool s
         crtBegin(); // Tryb TV's CRT filter: the frame goes into its own bitmap first.
         const float scale = viewport_.scale;
         target_->SetTransform(D2D1::Matrix3x2F::Scale(scale, scale));
-        target_->Clear(color(0.025f, 0.030f, 0.036f));
+        target_->Clear(shown(color(0.025f, 0.030f, 0.036f)));
         theme_scene_bitmap_.Reset();
         const bool theme_scene = context.theme_scene && context.theme_studio && context.launch_animation_seconds < 0 && beginThemeScene();
         if (context.launch_animation_seconds >= 0) {
@@ -342,6 +345,7 @@ void Renderer::paint(const std::vector<GameCard>& cards, size_t selected, bool s
             if (!context.snitch && !theme_scene && !context.desktop && !context.desktop_sheet) { drawQuickPanel(); drawDevicePopup(); drawMusicPopup(); } // snitch's permanent dock belongs below overlays.
             drawCategoryMenu();
             drawFriends();
+            drawRecomp(); // Recompy's game screen and installer.
             drawGogInstall();
             drawDualSenseSetup();
             drawBulkCovers();
@@ -362,7 +366,7 @@ void Renderer::paint(const std::vector<GameCard>& cards, size_t selected, bool s
             if (!context.aurelia) { drawFileBrowser(); drawKeyboard(); } // Aurelia's field belongs above its page.
             drawCompanionPicker();
             drawThemeStudio();
-            drawGameCase(); // Półka's open case: the library's own layer, below every dialog.
+            drawGameManual(); // Instrukcja, below every dialog.
             drawProfile(); // Over any screen, from the drawer: the lowest dialog.
             drawNotificationCenter(); // Notification Center (Centrum powiadomień).
             drawTarot(); // Over the home it opens from; the walkthrough, prompts and toasts above it.
@@ -462,6 +466,7 @@ bool Renderer::captureForTest(const std::filesystem::path& file, const std::func
     const auto width = static_cast<UINT>(std::max(1L, bounds.right));
     const auto height = static_cast<UINT>(std::max(1L, bounds.bottom));
     ComPtr<IWICBitmap> bitmap;
+#ifdef _WIN32
     if (capture_gpu_) {
         // A device of its own: Direct2D draws on it through a device context, the frame comes back through memory.
         ComPtr<ID3D11Device> device;
@@ -498,7 +503,9 @@ bool Renderer::captureForTest(const std::filesystem::path& file, const std::func
         discardTarget();
         capture_device_.Reset();
         if (!bitmap) return false;
-    } else {
+    } else
+#endif
+    {
         if (FAILED(wic_->CreateBitmap(width, height, GUID_WICPixelFormat32bppPBGRA, WICBitmapCacheOnLoad, bitmap.GetAddressOf())) ||
             FAILED(factory_->CreateWicBitmapRenderTarget(bitmap.Get(), D2D1::RenderTargetProperties(D2D1_RENDER_TARGET_TYPE_SOFTWARE),
                                                          target_.GetAddressOf())) || !createTargetResources()) return false;
@@ -642,7 +649,7 @@ void Renderer::drawSkeleton(D2D1_RECT_F area, int lines, float step, float alpha
         const float top = area.top + i * step + (step - bar) * 0.5f;
         if (top + bar > area.bottom) break;
         const float share = i == lines - 1 ? 0.58f : i % 3 == 1 ? 0.9f : 0.97f; // The last line shorter, as a paragraph ends.
-        bars.push_back(D2D1::RoundedRect(D2D1::RectF(area.left, top, area.left + width * share, top + bar), bar * 0.5f, bar * 0.5f));
+        bars.push_back(corners::rect(D2D1::RectF(area.left, top, area.left + width * share, top + bar), bar * 0.5f, bar * 0.5f));
     }
     brush(palette::gray(1, 0.06f * alpha));
     for (const auto& r : bars) target_->FillRoundedRectangle(r, solid_.Get());
@@ -653,7 +660,7 @@ void Renderer::drawSkeleton(D2D1_RECT_F area, int lines, float step, float alpha
     const D2D1_GRADIENT_STOP stops[] = {{0.0f, D2D1::ColorF(1, 1, 1, 0)}, {0.5f, D2D1::ColorF(1, 1, 1, 0.07f * alpha)}, {1.0f, D2D1::ColorF(1, 1, 1, 0)}};
     Microsoft::WRL::ComPtr<ID2D1GradientStopCollection> collection;
     Microsoft::WRL::ComPtr<ID2D1LinearGradientBrush> sweep;
-    if (FAILED(target_->CreateGradientStopCollection(stops, 3, collection.GetAddressOf())) ||
+    if (FAILED(createStops(stops, 3, collection.GetAddressOf())) ||
         FAILED(target_->CreateLinearGradientBrush(D2D1::LinearGradientBrushProperties(D2D1::Point2F(center - band * 0.5f, 0), D2D1::Point2F(center + band * 0.5f, 0)),
                                                   collection.Get(), sweep.GetAddressOf()))) return;
     for (const auto& r : bars) target_->FillRoundedRectangle(r, sweep.Get());
@@ -663,7 +670,7 @@ void Renderer::drawSkeletonRect(D2D1_RECT_F rect, float radius, float alpha) {
     const float width = rect.right - rect.left;
     if (width <= 0 || rect.bottom <= rect.top || alpha <= 0.003f) return;
     skeleton_at_ = std::chrono::steady_clock::now();
-    const auto rounded = D2D1::RoundedRect(rect, radius, radius);
+    const auto rounded = corners::rect(rect, radius, radius);
     brush(palette::gray(1, 0.055f * alpha));
     target_->FillRoundedRectangle(rounded, solid_.Get());
     const float band = std::max(140.0f, width * 0.65f);
@@ -672,7 +679,7 @@ void Renderer::drawSkeletonRect(D2D1_RECT_F rect, float radius, float alpha) {
     const D2D1_GRADIENT_STOP stops[] = {{0.0f, D2D1::ColorF(1, 1, 1, 0)}, {0.5f, D2D1::ColorF(1, 1, 1, 0.075f * alpha)}, {1.0f, D2D1::ColorF(1, 1, 1, 0)}};
     Microsoft::WRL::ComPtr<ID2D1GradientStopCollection> collection;
     Microsoft::WRL::ComPtr<ID2D1LinearGradientBrush> sweep;
-    if (FAILED(target_->CreateGradientStopCollection(stops, 3, collection.GetAddressOf())) ||
+    if (FAILED(createStops(stops, 3, collection.GetAddressOf())) ||
         FAILED(target_->CreateLinearGradientBrush(D2D1::LinearGradientBrushProperties(D2D1::Point2F(center - band * 0.5f, rect.top),
                                                                                       D2D1::Point2F(center + band * 0.5f, rect.bottom)),
                                                   collection.Get(), sweep.GetAddressOf()))) return;
@@ -735,7 +742,25 @@ Viewport Renderer::desktopModalViewport() const {
 
 float Renderer::focusY() const { return carousel::bottom(viewport_.height) - 280.0f; }
 int Renderer::distance(size_t index) const { return carousel::distance(index, selected_, cards_->size()); }
-void Renderer::brush(D2D1_COLOR_F value) { solid_->SetColor(value); }
+void Renderer::brush(D2D1_COLOR_F value) { solid_->SetColor(shown(value)); }
+
+HRESULT Renderer::createStops(const D2D1_GRADIENT_STOP* stops, UINT32 count, ID2D1GradientStopCollection** out) {
+    if (!flipped()) return target_->CreateGradientStopCollection(stops, count, out);
+    std::vector<D2D1_GRADIENT_STOP> light(stops, stops + count);
+    for (auto& stop : light) stop.color = shown(stop.color);
+    return target_->CreateGradientStopCollection(light.data(), count, out);
+}
+
+void Renderer::setLight(bool light) {
+#ifdef LAUNCHME_UI_TEST
+    if (std::getenv("LAUNCHME_UI_LIGHT")) light = true; // Every UI case in the light interface.
+#endif
+    if (light == light_) return;
+    light_ = light;
+    if (!target_) return;
+    resetGradients(); // Kept from frame to frame with the other colours.
+    createGradients();
+}
 
 void Renderer::fillSquircle(ID2D1Brush* brush) {
     if (tile_shape_ == AppSettings::TileShape::square) { target_->FillRectangle(D2D1::RectF(0, 0, 1, 1), brush); return; }

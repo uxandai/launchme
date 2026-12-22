@@ -65,11 +65,11 @@ void Renderer::drawGlanceTimelineCard(size_t index,settings_ui::Rect r,float alp
     brush(gray(0.82f,alpha));
     const auto dot=D2D1::Ellipse(D2D1::Point2F(rail,center),4+weight,4+weight);
     if (date.precision==glance::ReleasePrecision::day) target_->FillEllipse(dot,solid_.Get()); else target_->DrawEllipse(dot,solid_.Get(),1.4f);
-    const auto shape=tileShape(box(r),tile_shape_);
+    const auto shape=tileShape(box(r),widgetShape());
     if (!shape) return;
     brush(gray(0.16f+0.09f*weight,(0.44f+0.12f*weight)*alpha)); target_->FillGeometry(shape.Get(),solid_.Get());
     const auto picture=D2D1::RectF(r.left+8,r.top+8,r.left+188,r.bottom-8);
-    brush(D2D1::ColorF(0.095f,0.125f,0.17f,alpha)); target_->FillRoundedRectangle(D2D1::RoundedRect(picture,12,12),solid_.Get());
+    brush(D2D1::ColorF(0.095f,0.125f,0.17f,alpha)); target_->FillRoundedRectangle(corners::rect(picture,12,12),solid_.Get());
     if (index<glance_thumbnails_.size() && glance_thumbnails_[index].bitmap) fillImage(glance_thumbnails_[index],picture,12,alpha*reveal(glance_thumbnails_[index]));
     else drawGlanceGlyph(r.left+98,center,30,gray(0.6f,alpha*0.6f));
     drawGlanceText(item.title,D2D1::RectF(r.left+212,r.top+18,r.right-44,r.top+72),menu_font_.Get(),gray(0.97f,alpha));
@@ -127,7 +127,7 @@ void Renderer::drawGlanceShortcut() {
     const auto rect = box(r);
     const float previous_corner = squircle_corner_, previous_reference = corner_reference_;
     squircle_corner_ = 0.4f; corner_reference_ = 80;
-    const auto shape = tileShape(rect, tile_shape_);
+    const auto shape = tileShape(rect, widgetShape());
     squircle_corner_ = previous_corner; corner_reference_ = previous_reference;
     if (!shape) return;
     const Glass glass{shape, glass_level_ > 0.01f && frostCapture(shape.Get(),glassBlur(24))};
@@ -207,12 +207,12 @@ void Renderer::drawGlance() {
         const float alpha = state.appearance(i);
         const float weight = state.motion_valid ? state.emphasis[i].value : state.focus == static_cast<int>(i) ? 1.0f : 0.0f;
         if (state.timeline()) { drawGlanceTimelineCard(i,r,alpha,weight); continue; }
-        const auto shape = tileShape(box(r), tile_shape_);
+        const auto shape = tileShape(box(r), widgetShape());
         if (!shape) continue;
         brush(gray(0.16f+0.09f*weight,(0.44f+0.12f*weight)*alpha)); target_->FillGeometry(shape.Get(),solid_.Get());
         const auto picture = D2D1::RectF(r.left+8,r.top+8,r.right-8,r.top+182);
         brush(D2D1::ColorF(0.095f,0.125f,0.17f,alpha));
-        target_->FillRoundedRectangle(D2D1::RoundedRect(picture,14,14),solid_.Get());
+        target_->FillRoundedRectangle(corners::rect(picture,14,14),solid_.Get());
         if (i < glance_thumbnails_.size() && glance_thumbnails_[i].bitmap)
             fillImage(glance_thumbnails_[i],picture,14,alpha*reveal(glance_thumbnails_[i]),false);
         else drawGlanceGlyph((picture.left+picture.right)*0.5f,(picture.top+picture.bottom)*0.5f,42,gray(0.6f,0.6f*alpha));
@@ -234,7 +234,7 @@ void Renderer::drawGlance() {
             const float dy = r.top-layout.card(state.focus,state.drawScroll(),&state).top;
             r = {f.left.value+dx,f.top.value-state.drawScroll()+dy,f.right.value+dx,f.bottom.value-state.drawScroll()+dy};
         }
-        if (const auto shape = tileShape(box(r),tile_shape_)) {
+        if (const auto shape = tileShape(box(r),widgetShape())) {
             brush(gray(1,0.85f*state.appearance(static_cast<size_t>(state.focus)))); target_->DrawGeometry(shape.Get(),solid_.Get(),1.6f);
         }
     }
@@ -242,10 +242,10 @@ void Renderer::drawGlance() {
         for (int i = 0; i < layout.columns(&state); ++i) {
             const auto r = layout.card(i,0,&state);
             brush(gray(1,0.04f + 0.018f*(1+std::sin(elapsed_*3+i))));
-            target_->FillRoundedRectangle(D2D1::RoundedRect(box(r),24,24),solid_.Get());
+            target_->FillRoundedRectangle(corners::rect(box(r),24,24),solid_.Get());
             const auto picture=state.timeline() ? D2D1::RectF(r.left+8,r.top+8,r.left+188,r.bottom-8) :
                 D2D1::RectF(r.left+8,r.top+8,r.right-8,r.top+182);
-            brush(gray(1,0.035f)); target_->FillRoundedRectangle(D2D1::RoundedRect(picture,14,14),solid_.Get());
+            brush(gray(1,0.035f)); target_->FillRoundedRectangle(corners::rect(picture,14,14),solid_.Get());
             drawGlanceGlyph((picture.left+picture.right)*0.5f,(picture.top+picture.bottom)*0.5f,38,gray(0.65f,0.4f));
         }
     }

@@ -1,4 +1,5 @@
 #include "game_index_service.hpp"
+#include "../platform/file_clock.hpp"
 #include "../platform/file_io.hpp"
 #include "../platform/unix_time.hpp"
 #include "steam_tags_builtin.hpp"
@@ -22,7 +23,7 @@ uint64_t modifiedSeconds(const std::filesystem::path& file) {
     std::error_code ec;
     const auto time = std::filesystem::last_write_time(file, ec);
     if (ec) return 0;
-    const auto value = std::chrono::duration_cast<std::chrono::seconds>(std::chrono::clock_cast<std::chrono::system_clock>(time).time_since_epoch()).count();
+    const auto value = std::chrono::duration_cast<std::chrono::seconds>(file_clock::toSystem(time).time_since_epoch()).count();
     return value > 0 ? static_cast<uint64_t>(value) : 0;
 }
 uint64_t systemNow() {

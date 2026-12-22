@@ -212,6 +212,7 @@ void Launcher::openGlanceBrowser(const std::wstring& url, bool embedded) {
     if (!browser_) browser_=std::make_unique<BrowserWindow>();
     browser_->setLowMemory(settings_.low_memory);
     BrowserWindow::Options options;
+    options.light = renderer_.light();
     options.closed=[this] { noteUserInput(); cancelEnterHold(); cancelTabHold(); InvalidateRect(hwnd_,nullptr,FALSE); };
     options.external=[this](const std::wstring& target) {
         if (execute_(hwnd_,GameAction{target,{}, {},ActionKind::open_client})<=32)

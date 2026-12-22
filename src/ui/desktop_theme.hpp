@@ -1,11 +1,12 @@
 #pragma once
-// The desktop window's colour theme (Ustawienia → Interfejs → Okno desktopowe → Motyw okna): its
+// The desktop window's colour theme (Ustawienia → Interfejs → Okno desktopowe → Motyw okna), dark and light: its
 // surfaces, from the window's background up to popups, plus a theme-tuned corner glow and soft
 // border tint so panels have depth instead of flat grey hairlines.
 #include <d2d1.h>
 
 #include <algorithm>
 #include <array>
+#include <cmath>
 #include <cstdint>
 
 namespace desktop_theme {
@@ -47,8 +48,47 @@ inline Surfaces make(int theme) {
     const auto& e = entries[static_cast<size_t>(std::clamp(theme, 0, count - 1))];
     return {hex(e.app), hex(e.side), hex(e.panel), hex(e.menu), hex(e.card), hex(e.popup), hex(e.glow), hex(e.border)};
 }
+// The same themes in the light interface (scheme.hpp): each one's own light palette, not its dark one turned over.
+inline Surfaces makeLight(int theme) {
+    const auto hex = [](uint32_t c) { return D2D1::ColorF(((c >> 16) & 255) / 255.0f, ((c >> 8) & 255) / 255.0f, (c & 255) / 255.0f, 1); };
+    struct Entry { uint32_t app, side, panel, menu, card, popup, glow, border; };
+    constexpr std::array<Entry, count> entries{{
+        {0xF4F4F5, 0xEAEAEC, 0xF9F9FA, 0xFFFFFF, 0xFFFFFF, 0xFFFFFF, 0x71717A, 0x27272A}, // 0: Grafit
+        {0xEFF4FC, 0xE1EAF8, 0xF6F9FE, 0xFFFFFF, 0xFFFFFF, 0xFFFFFF, 0x3B6FE0, 0x1E3A6E}, // 1: Granat
+        {0xEFF6F1, 0xDFECE4, 0xF6FAF7, 0xFFFFFF, 0xFFFFFF, 0xFFFFFF, 0x16A34A, 0x14532D}, // 2: Las
+        {0xF8F3EA, 0xEEE5D5, 0xFCF9F3, 0xFFFEFB, 0xFFFEFB, 0xFFFFFF, 0xC2853A, 0x5C4420}, // 3: Piasek
+        {0xF7F1FA, 0xEBDFF3, 0xFBF8FD, 0xFFFFFF, 0xFFFFFF, 0xFFFFFF, 0x9D4EDD, 0x4A2462}, // 4: Śliwka
+        {0xECF6F7, 0xDAECEE, 0xF5FAFB, 0xFFFFFF, 0xFFFFFF, 0xFFFFFF, 0x0E9AA0, 0x134E57}, // 5: Morze
+        {0xFBF1F3, 0xF2DFE5, 0xFDF8F9, 0xFFFFFF, 0xFFFFFF, 0xFFFFFF, 0xD0406A, 0x6B1D33}, // 6: Wino
+        {0xF2F1FC, 0xE4E1F8, 0xF8F8FE, 0xFFFFFF, 0xFFFFFF, 0xFFFFFF, 0x6455E8, 0x312A80}, // 7: Indygo
+        {0xFFFFFF, 0xF4F4F5, 0xFAFAFA, 0xFFFFFF, 0xF7F7F8, 0xFFFFFF, 0x8A8A90, 0x000000}, // 8: Czerń's white
+        {0xEFF1F5, 0xE4E7EE, 0xF6F7FA, 0xFFFFFF, 0xFFFFFF, 0xFFFFFF, 0x8839EF, 0x4C4F69}, // 9: Catppuccin Latte, mauve
+        {0xF0F1F8, 0xE5E7F2, 0xF7F8FC, 0xFFFFFF, 0xFFFFFF, 0xFFFFFF, 0x7287FD, 0x4C4F69}, // 10: Latte, lavender
+        {0xEDF1F8, 0xE0E6F0, 0xF5F8FC, 0xFFFFFF, 0xFFFFFF, 0xFFFFFF, 0x1E66F5, 0x4C4F69}, // 11: Latte, blue
+        {0xE9EAEF, 0xDCDEE6, 0xF2F3F7, 0xFBFBFD, 0xFBFBFD, 0xFFFFFF, 0x2E7DE9, 0x343B58}, // 12: Tokyo Night Day
+        {0xFAF4ED, 0xF0E6DD, 0xFDF8F2, 0xFFFCF8, 0xFFFCF8, 0xFFFEFB, 0xD7827E, 0x575279}, // 13: Rosé Pine Dawn
+        {0xECEFF4, 0xDEE4ED, 0xF4F6F9, 0xFFFFFF, 0xFFFFFF, 0xFFFFFF, 0x5E81AC, 0x2E3440}, // 14: Nord's Snow Storm
+        {0xFFFBEB, 0xF3EEDC, 0xFFFDF4, 0xFFFFFF, 0xFFFFFF, 0xFFFFFF, 0x7C4DDB, 0x36313F}, // 15: Dracula's Alucard
+        {0xFBF1C7, 0xEFE0B5, 0xFDF6DA, 0xFFFBE8, 0xFFFBE8, 0xFFFDF0, 0xB57614, 0x3C3836}, // 16: Gruvbox light
+    }};
+    const auto& e = entries[static_cast<size_t>(std::clamp(theme, 0, count - 1))];
+    return {hex(e.app), hex(e.side), hex(e.panel), hex(e.menu), hex(e.card), hex(e.popup), hex(e.glow), hex(e.border)};
+}
 // The window's dialogs dim what is behind them by this much (Kolekcje, Zidentyfikuj grę, Edytuj metadane...).
 inline constexpr float dialog_dim = 0.62f;
 // The theme in use (the renderer sets it from the settings); every desktop surface reads it.
 inline Surfaces& current() { static Surfaces value = make(0); return value; }
+// The theme in use as the light interface shows it, and the light colour of one of its surfaces (any alpha).
+inline Surfaces& currentLight() { static Surfaces value = makeLight(0); return value; }
+inline bool lightSurface(D2D1_COLOR_F& c) {
+    const auto& dark = current(); const auto& light = currentLight();
+    for (const auto member : {&Surfaces::app, &Surfaces::side, &Surfaces::panel, &Surfaces::menu, &Surfaces::card, &Surfaces::popup, &Surfaces::glow, &Surfaces::border}) {
+        const auto& from = dark.*member;
+        if (std::abs(from.r - c.r) + std::abs(from.g - c.g) + std::abs(from.b - c.b) > 0.0015f) continue;
+        const auto& to = light.*member;
+        c.r = to.r; c.g = to.g; c.b = to.b;
+        return true;
+    }
+    return false;
+}
 }

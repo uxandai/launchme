@@ -32,7 +32,7 @@ constexpr int grid_page_size = 24;
 GridPage parseGridPage(std::string_view bytes);
 GridPage browseSteamGridDB(const Game& game, ArtworkKind kind, int page, GridSource source,
                            const std::wstring& key, const ArtworkHttp& get = httpGet);
-// Zmień grafikę's gallery: the animated grids or heroes first (GridAsset::animated; Windows only, see
+// Zmień grafikę's gallery: the animated grids or heroes first (GridAsset::animated; see
 // animated_image::supported), then the static ones; a page holds the animated ones from page * 24
 // on, the static ones filling it. Automatic artwork keeps browseSteamGridDB (static only).
 GridPage browseSteamGridDBGallery(const Game& game, ArtworkKind kind, int page, GridSource source,

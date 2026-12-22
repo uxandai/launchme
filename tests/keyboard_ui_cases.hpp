@@ -32,7 +32,7 @@ int LauncherUiTest::onscreenKeyboard(HWND window) {
     press(XINPUT_GAMEPAD_Y);
     if (app.menu_open_) return 3812;
 
-    // X on Home: search with the keyboard; A types, Y a space, B erases, B on empty leaves the search.
+    // X on Home: search with the keyboard; A types, Y a space, X erases (nothing once empty), B hides it, B again leaves the search.
     press(XINPUT_GAMEPAD_X);
     if (app.screen_ != ScreenMode::search || !app.keyboardOpen() || !app.textFieldActive()) return 3813;
     osk::focus(app.keyboard_, 0, 9); press(XINPUT_GAMEPAD_A); // "p"
@@ -54,10 +54,16 @@ int LauncherUiTest::onscreenKeyboard(HWND window) {
         app.keyboard_progress_ = 1;
         if (!app.renderer_.captureForTest(captures / L"onscreen-keyboard.png", [&] { app.paint(); })) return 3817;
     }
-    for (int i = 0; i < 6; ++i) press(XINPUT_GAMEPAD_B);
+    for (int i = 0; i < 6; ++i) press(XINPUT_GAMEPAD_X);
     if (!app.search_query_.empty() || !app.keyboardOpen()) return 3818;
-    press(XINPUT_GAMEPAD_B); // Backspace on an empty search leaves it, and the keyboard with it.
-    if (app.screen_ == ScreenMode::search || app.keyboardOpen()) return 3819;
+    press(XINPUT_GAMEPAD_X); // Nothing left to erase: the search and its keyboard stay.
+    if (app.screen_ != ScreenMode::search || !app.keyboardOpen()) return 3819;
+    press(XINPUT_GAMEPAD_LEFT_THUMB);
+    if (!app.keyboard_.shift) return 3837;
+    press(XINPUT_GAMEPAD_B);
+    if (app.screen_ != ScreenMode::search || app.keyboardOpen()) return 3838;
+    press(XINPUT_GAMEPAD_B);
+    if (app.screen_ == ScreenMode::search) return 3839;
 
     // X in the library: its search field; Start ("Gotowe") applies the filter and hides the keyboard.
     app.openLibrary();
@@ -67,10 +73,10 @@ int LauncherUiTest::onscreenKeyboard(HWND window) {
     if (app.library_controls_.query != L"x") return 3821;
     press(XINPUT_GAMEPAD_START);
     if (app.keyboardOpen() || app.libraryTyping() || app.library_controls_.query != L"x") return 3822;
-    // X again with the field closed reopens it; X while shown hides only the keyboard.
-    press(XINPUT_GAMEPAD_X);
-    if (!app.keyboardOpen() || !app.libraryTyping()) return 3823;
-    press(XINPUT_GAMEPAD_X);
+    // X again with the field closed reopens it; B while shown hides only the keyboard. X still held from opening it erases nothing.
+    pad.buttons = XINPUT_GAMEPAD_X; app.controller(pad); app.controller(pad); pad.buttons = 0; app.controller(pad);
+    if (!app.keyboardOpen() || !app.libraryTyping() || app.library_controls_.query != L"x") return 3823;
+    press(XINPUT_GAMEPAD_B);
     if (app.keyboardOpen() || !app.libraryTyping()) return 3824;
     // A click on a key types it, as the pad does.
     press(XINPUT_GAMEPAD_X);
@@ -78,14 +84,14 @@ int LauncherUiTest::onscreenKeyboard(HWND window) {
     const auto key = osk::Layout{view.width, view.height}.key(app.keyboard_, 0, 0); // "q"
     app.click((key.left + 5) * view.scale, (key.top + 5) * view.scale, false);
     if (app.library_controls_.query != L"xq" || !app.keyboardOpen()) return 3825;
-    // LB/RB move the insertion point; typing and B work there.
+    // LB/RB move the insertion point; typing and X work there.
     press(XINPUT_GAMEPAD_LEFT_SHOULDER);
     if (app.library_controls_.caret() != 1 || app.keyboardPreviewCaret() != 1) return 3826;
     osk::focus(app.keyboard_, 1, 0); press(XINPUT_GAMEPAD_A); // "a" between the letters.
     if (app.library_controls_.query != L"xaq" || app.library_controls_.caret() != 2) return 3827;
-    press(XINPUT_GAMEPAD_B);
+    press(XINPUT_GAMEPAD_X);
     if (app.library_controls_.query != L"xq" || app.library_controls_.caret() != 1) return 3828;
-    press(XINPUT_GAMEPAD_LEFT_SHOULDER); press(XINPUT_GAMEPAD_B); // At the start: nothing before it.
+    press(XINPUT_GAMEPAD_LEFT_SHOULDER); press(XINPUT_GAMEPAD_X); // At the start: nothing before it.
     if (app.library_controls_.query != L"xq" || app.library_controls_.caret() != 0) return 3829;
     press(XINPUT_GAMEPAD_RIGHT_SHOULDER); press(XINPUT_GAMEPAD_RIGHT_SHOULDER); press(XINPUT_GAMEPAD_RIGHT_SHOULDER);
     if (app.library_controls_.caret() != 2) return 3830;
@@ -113,7 +119,7 @@ int LauncherUiTest::onscreenKeyboard(HWND window) {
     app.pad_input_ = true; app.openSearch(); app.autoKeyboard();
     if (!app.keyboardOpen()) return 3833;
     app.closeKeyboard(); app.autoKeyboard();
-    if (app.keyboardOpen()) return 3834; // Hidden with X: stays hidden in the same field.
+    if (app.keyboardOpen()) return 3834; // Hidden with B: stays hidden in the same field.
     app.back(); app.autoKeyboard();
     app.noteDesktopInput(); app.openSearch(); app.autoKeyboard();
     if (app.keyboardOpen()) return 3835;

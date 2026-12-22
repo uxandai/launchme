@@ -109,6 +109,19 @@ int LauncherUiTest::downloadsDashboard(HWND window) {
     app.downloads_state_.rows[0].speed_bps = telemetry.current_bps;
     app.downloads_state_.rows[0].eta_seconds = 920;
     if (!capturePng(L"downloads-tv-dashboard.png")) return 9404;
+    // The disc of the game under way turns over every few seconds: its data side, its edge, its print.
+    app.renderer_.setCover(0, shareImage(discFixture(false)), {});
+    app.renderer_.setDisc(0, shareImage(discFixture()));
+    app.paint();
+    if (app.renderer_.discSideForTest() < 0) return 9423;
+    using recomps_ui::side_rest; using recomps_ui::side_turn;
+    if (recomps_ui::sidePrinted(0) || !recomps_ui::sidePrinted(side_rest + side_turn + 0.1f) || !recomps_ui::sideResting(1) || recomps_ui::sideResting(side_rest + 0.5f * side_turn)) return 9421;
+    const std::pair<float, const wchar_t*> sides[]{{0.5f, L"downloads-disc-data.png"}, {side_rest + side_turn * 0.36f, L"downloads-disc-turning.png"}, {side_rest + side_turn + 0.5f, L"downloads-disc-print.png"}};
+    for (const auto& [at, name] : sides) {
+        app.renderer_.disc_side_for_test_ = at;
+        if (!capturePng(name)) return 9422;
+    }
+    app.renderer_.disc_side_for_test_.reset();
 
     app.openNotificationCenter();
     app.notifications_progress_ = 1.0f;

@@ -8,12 +8,17 @@
 #include "../src/platform/atomic_file.hpp"
 #include "../src/platform/command_line.hpp"
 #include "../src/platform/game_activity.hpp"
+#include "../src/library/storage.hpp"
+#ifdef __APPLE__
+#include "../src/mac/login_item_mac.hpp"
+#endif
 #include "../src/platform/launch.hpp"
 #include "../src/platform/proc_fs.hpp"
 #include "../src/platform/process_spawn.hpp"
 #include "../src/platform/text_encoding.hpp"
 #include "../src/store/gog_install.hpp"
 
+#include <algorithm>
 #include <csignal>
 #include <cstdlib>
 #include <filesystem>
@@ -70,8 +75,8 @@ void launches(const std::filesystem::path& root) {
     check(waitFor([&] { std::ifstream in(marker); std::string text; std::getline(in, text); return text == "one|two words|"; }), "arguments arrive split");
     // The script itself has exited (and was reaped); its sleep keeps the job running.
     check(waitFor([&] { return !proc_fs::stat(static_cast<uint32_t>(process)); }), "leader reaped, no zombie");
-    const auto left = members(static_cast<uint32_t>(job));
-    check(left.size() == 1 && proc_fs::name(left.front()) == "sleep", "the program the script started stays in the session");
+    auto left = members(static_cast<uint32_t>(job));
+    check(waitFor([&] { left = members(static_cast<uint32_t>(job)); return left.size() == 1 && proc_fs::name(left.front()) == "sleep"; }), "the program the script started stays in the session");
     check(readLaunchJob(job) == GameActivity::running, "job running while its program runs");
     for (const auto pid : left) ::kill(static_cast<pid_t>(pid), SIGKILL);
     check(waitFor([&] { return readLaunchJob(job) == GameActivity::stopped; }), "job stopped once the session is empty");
@@ -98,6 +103,7 @@ void launches(const std::filesystem::path& root) {
         for (const auto* name : {"PATH", "HOME", "LAUNCHME_CONFIG_DIR", "XDG_DATA_HOME"}) ::setenv(name, (root / "empty").c_str(), 1);
         ::unsetenv("STEAM_DIR");
         check(executeGameAction(nullptr, {(root / "game.exe").wstring(), {}, {}, ActionKind::play}) == launch_error::no_handler, "Windows program needs Wine");
+#ifndef __APPLE__
         // Only fake clients on PATH. The Flatpak install has its own registry and runtime.
         const auto fake = root / "empty";
         const auto sandbox = fake / ".var/app/com.valvesoftware.Steam";
@@ -123,10 +129,13 @@ void launches(const std::filesystem::path& root) {
         verify(play, "steam://rungameid/570|");
         verify(silentSteamAction(play, steamExecutable(client)), "-silent|--|steam://rungameid/570|");
         verify(steamOptionsAction(play, steamExecutable(client), 570, L"-map \"two words\"", true), "-silent|-applaunch|570|-map|two words|");
+#endif
         const auto restore = [](const char* name, const std::optional<std::string>& value) { if (value) ::setenv(name, value->c_str(), 1); else ::unsetenv(name); };
         restore("PATH", path); restore("HOME", home); restore("LAUNCHME_CONFIG_DIR", config); restore("XDG_DATA_HOME", data); restore("STEAM_DIR", steam);
     }
     check(executeGameAction(nullptr, {L"launchme-no-such-program-xyz", {}, {}, ActionKind::play}) == launch_error::file_missing, "program not in PATH");
+    check(hostLink(L"ms-windows-store://pdp/?ProductId=9NBLGGH4R315") == L"https://apps.microsoft.com/detail/9NBLGGH4R315" &&
+          hostLink(L"ms-windows-store://pdp/?ProductId=a b") == L"ms-windows-store://pdp/?ProductId=a b" && hostLink(L"steam://run/1") == L"steam://run/1", "Windows' own links");
     check(executeGameAction(nullptr, {}) == launch_error::other && takeLaunchedProcess() == 0, "empty action");
 }
 
@@ -147,8 +156,13 @@ void registry(const std::filesystem::path& root) {
 
     // Signing in to another account: registry.vdf in a fake home, loginusers.vdf in a fake root.
     const auto home = root / "home";
-    std::filesystem::create_directories(home / ".steam");
-    std::filesystem::copy_file(file, home / ".steam" / "registry.vdf");
+#ifdef __APPLE__
+    const auto kept = home / "Library" / "Application Support" / "Steam";
+#else
+    const auto kept = home / ".steam";
+#endif
+    std::filesystem::create_directories(kept);
+    std::filesystem::copy_file(file, kept / "registry.vdf");
     const auto steam_root = root / "steam";
     std::filesystem::create_directories(steam_root / "config");
     atomic_file::write(steam_root / "config" / "loginusers.vdf", "\"users\"\n{\n\t\"76561197960265729\"\n\t{\n\t\t\"AccountName\"\t\t\"first\"\n"
@@ -156,7 +170,7 @@ void registry(const std::filesystem::path& root) {
         "\t\t\"RememberPassword\"\t\t\"1\"\n\t}\n}\n");
     const std::optional<std::string> previous = std::getenv("HOME") ? std::optional<std::string>(std::getenv("HOME")) : std::nullopt;
     ::setenv("HOME", home.c_str(), 1);
-    check(steam_registry::file() == home / ".steam" / "registry.vdf", "registry.vdf in the home folder");
+    check(steam_registry::file() == kept / "registry.vdf", "registry.vdf in the home folder");
     const auto accounts = steam_accounts::loginUsers(steam_root);
     check(accounts.size() == 2 && steam_accounts::prepareSignIn(steam_root, accounts[1]), "sign-in prepared");
     check(steam_registry::value({}, "AutoLoginUser") == "other" && steam_registry::value({}, "RememberPassword") == "1", "registry.vdf names the account");
@@ -167,23 +181,104 @@ void registry(const std::filesystem::path& root) {
 }
 
 void stores(const std::filesystem::path& root) {
-    // GOG's Windows installers are not run here: nothing is downloaded or started.
+    // Only an HTTPS address is downloaded, only a file that exists is started.
     const auto operations = gog::nativeInstallOperations();
     bool called = false;
-    check(operations.download({L"setup.exe", L"https://cdn.gog.com/x", std::string(32, '0'), 1}, root / "setup.exe.part", [] { return false; },
-                              [&](uint64_t) { called = true; }) == gog::InstallError::unavailable && !called, "GOG download refused before any byte");
-    check(operations.execute(root / "setup.exe", {}, [] { return false; }) == gog::InstallError::unavailable, "GOG installer not started");
+    check(operations.download({L"setup.exe", L"http://cdn.gog.com/x", std::string(32, '0'), 1}, root / "setup.exe.part", [] { return false; },
+                              [&](uint64_t) { called = true; }) != gog::InstallError::none && !called, "GOG download refused before any byte");
+    check(operations.execute(root / "setup.exe", {}, [] { return false; }) != gog::InstallError::none, "GOG installer not started");
     check(!std::filesystem::exists(root / "setup.exe.part"), "no partial file");
+}
+
+// What removing a game's files may take with it.
+void removal() {
+    const std::filesystem::path home = "/home/deck";
+    const auto target = [&](Game game, std::vector<std::filesystem::path> others = {}) { return storage::trashTarget(game, home, others).string(); };
+    const auto program = [](const char* path) { Game game; game.executable = path; return game; };
+    check(target(program("/home/deck/Gry/Hero/hero.sh")) == "/home/deck/Gry/Hero", "its own folder");
+    check(target(program("/home/deck/hero.sh")) == "/home/deck/hero.sh", "never the home folder");
+    check(target(program("/home/deck/Documents/hero.sh")) == "/home/deck/Documents/hero.sh", "never a personal folder");
+    check(target(program("/home/deck/Gry/hero.sh")) == "/home/deck/Gry/hero.sh", "never the folder of all games");
+    check(target(program("/home/deck/Stuff/one.sh"), {"/home/deck/Stuff/two.sh"}) == "/home/deck/Stuff/one.sh", "never another game's files");
+    check(target(program("/usr/bin/supertux")).empty() && target(program("/bin/sh")).empty(), "nothing of the system's");
+    check(target(program("/Applications/Hero.app/Contents/MacOS/hero")) == "/Applications/Hero.app", "a Mac application goes whole");
+    Game folder; folder.install_directory = "/home/deck"; folder.executable = "/home/deck/x/hero";
+    check(target(folder) == "/home/deck/x/hero", "a wrong folder given by hand");
+    Game rom; rom.rom = "/roms/switch/Hero/exefs/main";
+    check(target(rom) == "/roms/switch/Hero", "an unpacked game");
+}
+
+// Which drive a game is on, from a mount table.
+void drives() {
+    const std::vector<storage::Mount> table{{"/", "/dev/a2"}, {"/home", "/dev/a2"}, {"/run/media/deck/SD", "/dev/sd1"}, {"/mnt/Games", "nas:/games"}, {"/mnt/Games 2", "/dev/c1"}};
+    const auto on = [&](const char* path) { return storage::mountOf(path, table).string(); };
+    check(on("/home/deck/Games/One") == "/" && on("/run/media/deck/SD/steamapps") == "/run/media/deck/SD", "Btrfs parts are one drive, a card is another");
+    check(on("/mnt/Games 2/x") == "/mnt/Games 2" && on("/mnt/Games") == "/mnt/Games" && on("/mnt/Gamesroom") == "/", "whole folder names only");
+    check(storage::driveLabel(L"/run/media/deck/SD") == L"SD" && !storage::driveLabel(L"/").empty(), "names of drives");
+    check(!storage::driveRoot(std::filesystem::current_path()).empty() && !storage::mounts().empty(), "this machine's table");
+}
+
+#ifdef __APPLE__
+void loginItem(const std::filesystem::path& root) {
+    const auto agents = root / "Library" / "LaunchAgents", file = agents / "app.launchme.launcher.plist";
+    check(login_item::apply(true, "/Applications/A & B.app/Contents/MacOS/launchme", agents), "login item written");
+    check(std::system(("/usr/bin/plutil -lint -s '" + file.string() + "'").c_str()) == 0, "a valid property list");
+    std::ifstream in(file);
+    check(std::string(std::istreambuf_iterator<char>(in), {}).find("<string>/Applications/A &amp; B.app/Contents/MacOS/launchme</string><string>--minimized</string>") != std::string::npos, "the program and its argument");
+    check(login_item::apply(false, {}, agents) && !std::filesystem::exists(file) && login_item::apply(false, {}, agents), "login item removed, twice is fine");
+}
+#endif
+
+// FreeDesktop's Trash. LAUNCHME_TEST_VOLUME: a folder on another file system, whose own Trash is then used.
+void trash(const std::filesystem::path& root) {
+    namespace fs = std::filesystem;
+    const auto data = root / "data", games = root / "games";
+    fs::create_directories(games);
+    const auto put = [](const fs::path& file) { std::ofstream(file) << "x"; };
+    const auto text = [](const fs::path& file) { std::ifstream in(file); return std::string(std::istreambuf_iterator<char>(in), {}); };
+    const auto game = games / "My Game ąę";
+    for (int i = 0; i < 2; ++i) {
+        fs::create_directories(game);
+        put(game / "game.bin");
+        check(storage::moveToFreedesktopTrash(game, data) && !fs::exists(game), "game folder in the Trash");
+    }
+    const auto files = data / "Trash" / "files", infos = data / "Trash" / "info";
+    check(fs::exists(files / "My Game ąę" / "game.bin") && fs::exists(files / "My Game ąę_1" / "game.bin"), "same name twice, both kept");
+    check(text(infos / "My Game ąę_1.trashinfo").find("/games/My%20Game%20%C4%85%C4%99\nDeletionDate=") != std::string::npos, "where it came from");
+    check(!storage::moveToFreedesktopTrash(games / "missing", data) && !fs::exists(infos / "missing.trashinfo"), "nothing recorded for a missing file");
+    if (const char* other = std::getenv("LAUNCHME_TEST_VOLUME")) {
+        const fs::path volume = other, own = volume / (".Trash-" + std::to_string(::getuid()));
+        fs::create_directories(volume / "Games" / "One");
+        check(storage::moveToFreedesktopTrash(volume / "Games" / "One", data) && fs::exists(own / "files" / "One"), "the drive's own Trash");
+        check(text(own / "info" / "One.trashinfo").find("\nPath=Games/One\n") != std::string::npos, "path from the drive's top folder");
+        check(!storage::moveToFreedesktopTrash(volume, data), "never a whole drive");
+#ifdef __APPLE__
+        put(volume / "rom.bin");
+        check(storage::movePathToTrash(volume / "rom.bin") && !fs::exists(volume / "rom.bin"), "macOS' Trash");
+#endif
+    }
 }
 }
 
 int main() {
-    const auto root = std::filesystem::temp_directory_path() / ("launchme-process-tests-" + std::to_string(getpid()));
+    // This process is found by its own name, among this user's.
+    {
+        const auto mine = proc_fs::named(proc_fs::name(static_cast<uint32_t>(::getpid())));
+        check(std::find(mine.begin(), mine.end(), static_cast<uint32_t>(::getpid())) != mine.end(), "named() finds this process");
+        check(proc_fs::named("no-such-program").empty(), "named() finds nothing else");
+    }
+    const auto root = std::filesystem::canonical(std::filesystem::temp_directory_path()) / ("launchme-process-tests-" + std::to_string(getpid()));
     std::filesystem::create_directories(root);
     arguments();
     launches(root);
     registry(root);
     stores(root);
+    trash(root);
+    drives();
+    removal();
+#ifdef __APPLE__
+    loginItem(root);
+#endif
     std::error_code ignored;
     std::filesystem::remove_all(root, ignored);
     if (failures) return 1;

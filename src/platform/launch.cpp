@@ -123,19 +123,42 @@ std::optional<std::vector<std::string>> actionEnvironment(const GameAction& acti
     return wine_runner::environmentBlock(variables, wine_runner::currentEnvironment());
 }
 
-// Hands a link, file or folder to the desktop (xdg-open), which picks the program. Waits briefly
+#ifndef __APPLE__
+// The desktop's own settings page for sound or Bluetooth: the running desktop's first, then the tools any may have.
+INT_PTR openDesktopSettings(bool sound);
+#endif
+
+// What opens a link, file or folder as the desktop would.
+#ifdef __APPLE__
+constexpr const char* desktop_opener = "/usr/bin/open";
+#else
+constexpr const char* desktop_opener = "xdg-open";
+#endif
+
+// Hands a link, file or folder to the desktop (xdg-open; open on macOS), which picks the program. Waits briefly
 // for its verdict, as ShellExecuteEx does with NOASYNC: a link nothing handles fails here.
-INT_PTR openWithDesktop(const std::string& target, const std::vector<std::string>* environment = nullptr) {
+// `more`: open's own options before the target and, after --args, the program's (a macOS application).
+INT_PTR openWithDesktop(const std::string& target, const std::vector<std::string>* environment = nullptr,
+                        const std::vector<std::string>& before = {}, const std::vector<std::string>& after = {}) {
     pid_t pid = 0;
     process_spawn::Options options;
     options.search = true; options.session = true; options.environment = environment;
-    const int error = process_spawn::spawn({"xdg-open", target}, options, pid);
+    const int error = process_spawn::spawn([&] {
+        std::vector<std::string> line{desktop_opener};
+        line.insert(line.end(), before.begin(), before.end());
+        line.push_back(target);
+        line.insert(line.end(), after.begin(), after.end());
+        return line;
+    }(), options, pid);
     if (error == ENOENT) return launch_error::no_handler;
     if (error) return spawnError(error);
     const auto code = process_spawn::waitExit(pid, std::chrono::milliseconds(1500));
     if (!code) { process_spawn::reapLater(pid); return 33; } // Still handing over: started.
     switch (*code) {
     case 0: return 33;
+#ifdef __APPLE__
+    case 1: return launch_error::no_handler; // open's only failure code; the file itself was checked before.
+#endif
     case 2: return launch_error::file_missing;
     case 3: case 4: return launch_error::no_handler; // No tool, or no application for it.
     default: return launch_error::other;
@@ -154,6 +177,22 @@ INT_PTR handOver(const std::vector<std::string>& arguments, const std::filesyste
     return 33;
 }
 
+#ifndef __APPLE__
+INT_PTR openDesktopSettings(bool sound) {
+    const auto desktop = system_info::environment(L"XDG_CURRENT_DESKTOP").value_or(L"");
+    std::vector<std::vector<std::string>> tools;
+    if (desktop.find(L"KDE") != std::wstring::npos) tools.push_back({"systemsettings", sound ? "kcm_pulseaudio" : "kcm_bluetooth"});
+    if (desktop.find(L"COSMIC") != std::wstring::npos) tools.push_back({"cosmic-settings", sound ? "sound" : "bluetooth"});
+    if (desktop.find(L"GNOME") != std::wstring::npos || desktop.find(L"Unity") != std::wstring::npos) tools.push_back({"gnome-control-center", sound ? "sound" : "bluetooth"});
+    if (desktop.find(L"Cinnamon") != std::wstring::npos) tools.push_back({"cinnamon-settings", sound ? "sound" : "bluetooth"});
+    if (sound) { tools.push_back({"pavucontrol"}); tools.push_back({"pavucontrol-qt"}); }
+    else tools.push_back({"blueman-manager"});
+    for (const auto& tool : tools)
+        if (const auto result = handOver(tool, {}); result > 32) return result;
+    return launch_error::no_handler;
+}
+#endif
+
 bool windowsProgram(const std::wstring& extension) {
     for (const auto* windows : {L".exe", L".bat", L".cmd", L".com", L".msi", L".lnk"})
         if (extension == windows) return true;
@@ -171,6 +210,7 @@ INT_PTR startWindowsProgram(const GameAction& action, const std::filesystem::pat
     request.working_directory = directory;
     for (const auto& [name, value] : action.environment)
         if (!name.empty() && name.find(L'=') == std::wstring::npos) request.environment.emplace_back(utf8(name), utf8(value));
+    for (const auto& part : action.wrapper) request.helper.push_back(utf8(part));
     request.launch = action.compat ? *action.compat : launch_options_store::defaultCompatLaunch();
     if (action.kind != ActionKind::play) request.purpose = wine_runner::Purpose::tool; // Installers and clients: no wrappers.
     request = wine_runner::resolveShortcut(std::move(request));
@@ -209,6 +249,22 @@ HANDLE takeLaunchedProcess() {
 #endif
     return process;
 }
+
+#ifndef _WIN32
+std::wstring hostLink(const std::wstring& target) {
+#ifdef __APPLE__
+    if (target == L"ms-settings:sound") return L"x-apple.systempreferences:com.apple.Sound-Settings.extension";
+    if (target == L"ms-settings:bluetooth") return L"x-apple.systempreferences:com.apple.BluetoothSettings";
+#endif
+    constexpr std::wstring_view store = L"ms-windows-store://pdp/?ProductId=";
+    if (target.starts_with(store)) {
+        const auto product = target.substr(store.size());
+        if (!product.empty() && std::all_of(product.begin(), product.end(), [](wchar_t ch) { return ch < 128 && std::iswalnum(ch); }))
+            return L"https://apps.microsoft.com/detail/" + product;
+    }
+    return target;
+}
+#endif
 
 INT_PTR executeGameAction(HWND window, const GameAction& action) {
 #ifdef _WIN32
@@ -281,12 +337,15 @@ INT_PTR executeGameAction(HWND window, const GameAction& action) {
     launch_problems = {};
     launched_process = 0; // An earlier process is the reaper's; nothing to close.
     if (!action) return launch_error::other;
-    const auto& target = action.target;
+    const auto target = hostLink(action.target);
     const auto& directory = action.working_directory;
     std::error_code ec;
     if (!directory.empty() && !std::filesystem::is_directory(directory, ec)) return launch_error::path_missing;
     const auto environment = actionEnvironment(action);
     const auto* variables = environment ? &*environment : nullptr;
+#ifndef __APPLE__
+    if (target == L"ms-settings:sound" || target == L"ms-settings:bluetooth") return openDesktopSettings(target == L"ms-settings:sound");
+#endif
     if (link(target)) {
         // Match the installation that supplied the library, even when both clients exist.
         if (target.starts_with(L"steam:")) {
@@ -314,10 +373,21 @@ INT_PTR executeGameAction(HWND window, const GameAction& action) {
     if (!bare && file.is_relative() && !directory.empty()) file = directory / file;
     if (!bare) {
         const auto status = std::filesystem::status(file, ec);
-        if (!std::filesystem::exists(status)) {
+        // A helper (GameAction::wrapper) checks the game's files itself and may start another program of the game.
+        if (!std::filesystem::exists(status) && action.wrapper.empty()) {
             std::error_code parent;
             return std::filesystem::is_directory(file.parent_path(), parent) ? launch_error::file_missing : launch_error::path_missing;
         }
+#ifdef __APPLE__
+        // An application: LaunchServices starts it, so its variables and arguments go through open.
+        if (std::filesystem::is_directory(status) && lowerExtension(file) == L".app") {
+            std::vector<std::string> before, after;
+            for (const auto& [name, value] : action.environment)
+                if (!name.empty() && name.find(L'=') == std::wstring::npos) { before.push_back("--env"); before.push_back(utf8(name) + "=" + utf8(value)); }
+            if (!arguments.empty()) { after.push_back("--args"); after.insert(after.end(), arguments.begin(), arguments.end()); }
+            return openWithDesktop(file.string(), variables, before, after);
+        }
+#endif
         if (std::filesystem::is_directory(status)) return openWithDesktop(file.string(), variables);
     }
     const auto extension = lowerExtension(file);

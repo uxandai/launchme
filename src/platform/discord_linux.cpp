@@ -1,6 +1,8 @@
 // Linux side of discord.hpp: /proc and the clients' IPC sockets (only connected to and closed,
 // nothing is sent). discord.cpp is the Windows one.
 #include "discord.hpp"
+#include "proc_fs.hpp"
+#include "unix_descriptors.hpp"
 #include "system.hpp"
 
 #include <sys/socket.h>
@@ -32,7 +34,7 @@ bool listening(const std::filesystem::path& socket_path) {
     if (text.size() >= sizeof(address.sun_path)) return false;
     address.sun_family = AF_UNIX;
     text.copy(address.sun_path, text.size());
-    const int handle = socket(AF_UNIX, SOCK_STREAM | SOCK_CLOEXEC, 0);
+    const int handle = unix_descriptors::socket(AF_UNIX, SOCK_STREAM, 0);
     if (handle < 0) return false;
     // A stale socket file left by a crashed client refuses the connection.
     const bool connected = connect(handle, reinterpret_cast<const sockaddr*>(&address), sizeof(address)) == 0;
@@ -44,11 +46,8 @@ bool listening(const std::filesystem::path& socket_path) {
 bool processRunning(const std::filesystem::path& program) {
     std::string wanted = program.filename().string().substr(0, 15);
     for (auto& c : wanted) c = static_cast<char>(std::tolower(static_cast<unsigned char>(c)));
-    std::error_code error;
-    for (std::filesystem::directory_iterator entry("/proc", error), end; !error && entry != end; entry.increment(error)) {
-        const auto name = entry->path().filename().string();
-        if (name.empty() || !std::isdigit(static_cast<unsigned char>(name[0]))) continue;
-        auto comm = firstLine(entry->path() / "comm");
+    for (const auto pid : proc_fs::processes()) {
+        auto comm = proc_fs::name(pid);
         if (wanted.empty()) { if (clientProcessName(comm)) return true; continue; }
         while (!comm.empty() && (comm.back() == '\n' || comm.back() == '\r')) comm.pop_back();
         for (auto& c : comm) c = static_cast<char>(std::tolower(static_cast<unsigned char>(c)));
@@ -62,6 +61,7 @@ bool executable(const std::filesystem::path& path) {
     return std::filesystem::is_regular_file(path, error) && access(path.c_str(), X_OK) == 0;
 }
 
+#ifndef __APPLE__
 // A desktop file under <data>/applications that declares the discord:// scheme.
 bool schemeHandler(const std::filesystem::path& data) {
     std::error_code error;
@@ -74,13 +74,14 @@ bool schemeHandler(const std::filesystem::path& data) {
     }
     return false;
 }
+#endif
 } // namespace
 
 bool clientProcessName(std::string_view comm) {
     while (!comm.empty() && (comm.back() == '\n' || comm.back() == '\r')) comm.remove_suffix(1);
     std::string lower(comm);
     for (auto& c : lower) c = static_cast<char>(std::tolower(static_cast<unsigned char>(c)));
-    return lower == "discord" || lower == "discordptb" || lower == "discordcanary";
+    return lower == "discord" || lower == "discordptb" || lower == "discordcanary" || lower == "discord ptb" || lower == "discord canary"; // macOS spells them apart.
 }
 
 bool ipcListening(const std::filesystem::path& runtime) {
@@ -92,11 +93,24 @@ bool ipcListening(const std::filesystem::path& runtime) {
     return false;
 }
 
-bool running(const std::filesystem::path& program) { return processRunning(program) || ipcListening(environmentPath(L"XDG_RUNTIME_DIR")); }
+#ifdef __APPLE__
+constexpr const wchar_t* ipc_folder = L"TMPDIR";
+#else
+constexpr const wchar_t* ipc_folder = L"XDG_RUNTIME_DIR";
+#endif
+bool running(const std::filesystem::path& program) { return processRunning(program) || ipcListening(environmentPath(ipc_folder)); }
 
 bool focus(const std::filesystem::path&) { return false; }
 
 std::optional<GameAction> launchAction() {
+#ifdef __APPLE__
+    for (const auto& folder : {std::filesystem::path("/Applications"), environmentPath(L"HOME") / "Applications"})
+        for (const auto* name : {"Discord.app", "Discord PTB.app", "Discord Canary.app"}) {
+            std::error_code error; // Opened again, a running application comes to the front.
+            if (std::filesystem::is_directory(folder / name, error)) return GameAction{(folder / name).wstring(), {}, {}, ActionKind::open_client};
+        }
+    return std::nullopt;
+#else
     const auto start = [](const std::filesystem::path& path) {
         return GameAction{path.wstring(), {}, path.parent_path(), ActionKind::open_client};
     };
@@ -133,5 +147,6 @@ std::optional<GameAction> launchAction() {
     for (const auto& root : data)
         if (!root.empty() && schemeHandler(root)) return GameAction{L"discord://", {}, {}, ActionKind::open_client};
     return std::nullopt;
+#endif
 }
 } // namespace discord

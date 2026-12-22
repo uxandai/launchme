@@ -2,7 +2,10 @@
 // rows, driven by the D-pad, keyboard and mouse. Geometry: src/ui/file_browser_view.hpp,
 // drawing: src/ui/file_browser_renderer.cpp. The Windows dialog stays one button away.
 #include "launcher.hpp"
+#include "../i18n/size_text.hpp"
 #include "../library/steam.hpp"
+#include "../library/storage.hpp"
+#include "../library/xdg_paths.hpp"
 #include "../platform/file_listing.hpp"
 #include "../platform/file_dialog.hpp"
 #ifndef _WIN32
@@ -16,16 +19,6 @@
 using namespace file_browser;
 
 namespace {
-std::wstring sizeText(uint64_t bytes) {
-    const wchar_t* units[] = {L"B", L"KB", L"MB", L"GB", L"TB"};
-    double value = static_cast<double>(bytes);
-    int unit = 0;
-    while (value >= 1024 && unit < 4) { value /= 1024; ++unit; }
-    wchar_t text[32]{};
-    if (unit == 0) swprintf_s(text, L"%llu %ls", static_cast<unsigned long long>(bytes), units[0]);
-    else swprintf_s(text, value < 10 ? L"%.1f %ls" : L"%.0f %ls", value, units[unit]);
-    return text;
-}
 
 bool samePath(const std::filesystem::path& left, const std::filesystem::path& right) {
     const auto& a = left.wstring(); const auto& b = right.wstring();
@@ -147,13 +140,21 @@ void Launcher::fileBrowserOpenFolder(const std::filesystem::path& folder_in, con
 #ifdef _WIN32
             const auto letter = drive.root.wstring().substr(0, 2);
 #else
-            const auto letter = drive.root.wstring(); // "/", the home folder, a mount point.
+            // By name: the system disk's, the home folder, a volume's label or its mount point.
+            const bool system = !drive.root.has_filename(), home = drive.root == xdg_paths::home();
+            const auto letter = home ? std::wstring(tr(L"Folder domowy")) : system ? storage::driveLabel(drive.root.wstring()) : drive.root.wstring();
 #endif
+#ifdef _WIN32
             entry.name = drive.label.empty() ? letter : drive.label + L" (" + letter + L")";
+#else
+            entry.name = drive.label.empty() ? letter : drive.label;
+            if (home) { entry.kind = Kind::folder; entry.detail = drive.root.wstring(); }
+            else
+#endif
             if (drive.type == file_listing::drive_removable) entry.detail = tr(L"Dysk wymienny");
             else if (drive.type == file_listing::drive_optical) entry.detail = tr(L"Napęd optyczny");
             else if (drive.type == file_listing::drive_remote) entry.detail = tr(L"Dysk sieciowy");
-            else if (drive.total) entry.detail = sizeText(drive.free) + tr(L" wolne z ") + sizeText(drive.total);
+            else if (drive.total) entry.detail = size_text::of(drive.free) + tr(L" wolne z ") + size_text::of(drive.total);
             ui.entries.push_back(std::move(entry));
         }
         if (ui.entries.empty()) ui.error = tr(L"Nie znaleziono dysków.");
@@ -172,11 +173,15 @@ void Launcher::fileBrowserOpenFolder(const std::filesystem::path& folder_in, con
             if (item.hidden && !ui.show_hidden) continue;
             Entry entry;
             entry.path = folder / item.name;
-            if (item.folder) entry.kind = Kind::folder;
+            if (item.folder && !ui.folderMode() && mac_build::application(entry.path)) { // Finder's application: picked, never opened.
+                if (!ui.accepts(entry.path)) continue;
+                entry.kind = Kind::file;
+                entry.detail = tr(L"Aplikacja");
+            } else if (item.folder) entry.kind = Kind::folder;
             else {
                 if (!ui.accepts(entry.path)) continue;
                 entry.kind = Kind::file;
-                entry.detail = sizeText(item.size);
+                entry.detail = size_text::of(item.size);
             }
             entry.name = item.name;
             entry.size = item.size; entry.modified = item.modified; entry.hidden = item.hidden;

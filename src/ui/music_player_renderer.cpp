@@ -66,7 +66,7 @@ void Renderer::drawMusicPlayer() {
         };
         Microsoft::WRL::ComPtr<ID2D1GradientStopCollection> coll;
         Microsoft::WRL::ComPtr<ID2D1LinearGradientBrush> grad;
-        if (SUCCEEDED(target_->CreateGradientStopCollection(stops, 3, &coll)) &&
+        if (SUCCEEDED(createStops(stops, 3, &coll)) &&
             SUCCEEDED(target_->CreateLinearGradientBrush(
                 D2D1::LinearGradientBrushProperties(D2D1::Point2F(0, 0), D2D1::Point2F(0, viewport_.height)),
                 coll.Get(), &grad))) {
@@ -95,11 +95,11 @@ void Renderer::drawMusicPlayer() {
     };
 
     const auto drawFocusFrame = [&](D2D1_RECT_F r, float radius) {
-        const auto outer = D2D1::RoundedRect(D2D1::RectF(r.left - 2.0f, r.top - 2.0f, r.right + 2.0f, r.bottom + 2.0f), radius + 2.0f, radius + 2.0f);
+        const auto outer = corners::rect(D2D1::RectF(r.left - 2.0f, r.top - 2.0f, r.right + 2.0f, r.bottom + 2.0f), radius + 2.0f, radius + 2.0f);
         brush(uiAccent(0.28f * alpha));
         target_->DrawRoundedRectangle(outer, solid_.Get(), 3.5f);
         brush(color(0.97f, 0.97f, 0.98f, 0.95f * alpha));
-        target_->DrawRoundedRectangle(D2D1::RoundedRect(r, radius, radius), solid_.Get(), 2.0f);
+        target_->DrawRoundedRectangle(corners::rect(r, radius, radius), solid_.Get(), 2.0f);
     };
 
     // ---- Top Header (Row 1: Native Back pill + Title + Wide global Search bar) -----------------
@@ -117,7 +117,7 @@ void Renderer::drawMusicPlayer() {
     {
         const auto sr = layout.searchRect();
         const bool active = v.search_focused || v.focus == FocusZone::search;
-        const auto srr = D2D1::RoundedRect(toD2D(sr), 22.0f, 22.0f);
+        const auto srr = corners::rect(toD2D(sr), 22.0f, 22.0f);
         drawButtonGlass(toD2D(sr), alpha, true, active);
         if (active) drawFocusFrame(toD2D(sr), 22.0f);
         else {
@@ -137,7 +137,7 @@ void Renderer::drawMusicPlayer() {
             textLine(shown, tx, cy, tw, settings_body_font_.Get(), palette::gray(0.96f, alpha), DWRITE_TEXT_ALIGNMENT_LEADING);
             const auto cr = layout.searchClearRect();
             brush(color(1, 1, 1, 0.10f * alpha));
-            target_->FillEllipse(D2D1::Ellipse(D2D1::Point2F((cr.left + cr.right) * 0.5f, cy), 12.0f, 12.0f), solid_.Get());
+            target_->FillRoundedRectangle(corners::round(D2D1::Point2F((cr.left + cr.right) * 0.5f, cy), 12.0f), solid_.Get());
             desktopGlyph(glyph_close, (cr.left + cr.right) * 0.5f, cy, 10.0f, palette::gray(0.82f, alpha));
         }
     }
@@ -158,7 +158,7 @@ void Renderer::drawMusicPlayer() {
         const auto cov = layout.albumCover();
         drawMusicCoverRounded(v.album_cover_slot, toD2D(cov), 10.0f, alpha);
         brush(color(1, 1, 1, 0.10f * alpha));
-        target_->DrawRoundedRectangle(D2D1::RoundedRect(toD2D(cov), 10.0f, 10.0f), solid_.Get(), 1.0f);
+        target_->DrawRoundedRectangle(corners::rect(toD2D(cov), 10.0f, 10.0f), solid_.Get(), 1.0f);
 
         const auto fav_r = layout.albumFavoriteBtn(can_switch_yt);
         const float action_left = v.album_has_game ? layout.albumGameBtn(can_switch_yt).left : fav_r.left;
@@ -217,7 +217,7 @@ void Renderer::drawMusicPlayer() {
                 if (primary && !focused) {
                     const float r = (br.bottom - br.top) * 0.5f;
                     brush(uiAccent(0.88f * alpha));
-                    target_->FillRoundedRectangle(D2D1::RoundedRect(toD2D(br), r, r), solid_.Get());
+                    target_->FillRoundedRectangle(corners::rect(toD2D(br), r, r), solid_.Get());
                 }
                 const auto label_ink = focused ? ink : (primary ? buttonInk(1.0f, true, alpha) : palette::gray(0.95f, alpha));
                 textLine(install_labels[i], br.left + 10, (br.top + br.bottom) * 0.5f,
@@ -249,7 +249,7 @@ void Renderer::drawMusicPlayer() {
                 const bool focused = v.focus == FocusZone::tracks && v.track_selected == static_cast<int>(i);
                 const bool hovered = v.hover_part == 2 && v.hover_index == static_cast<int>(i);
                 const auto row_rect = D2D1::RectF(r.left, r.top + 1, r.right, r.bottom - 1);
-                const auto rr = D2D1::RoundedRect(row_rect, 10.0f, 10.0f);
+                const auto rr = corners::rect(row_rect, 10.0f, 10.0f);
                 if (focused || hovered || t.playing || t.loading) {
                     brush((t.playing || t.loading) ? uiAccent((focused ? 0.24f : 0.16f) * alpha) : color(1, 1, 1, (focused ? 0.13f : 0.06f) * alpha));
                     target_->FillRoundedRectangle(rr, solid_.Get());
@@ -263,7 +263,7 @@ void Renderer::drawMusicPlayer() {
                         const float lvl = 0.25f + 0.75f * std::max(0.1f, v.now.spectrum[static_cast<size_t>(b * 4 + 2)]);
                         const float h = 4.0f + lvl * 12.0f;
                         brush(uiAccent(0.95f * alpha));
-                        target_->FillRoundedRectangle(D2D1::RoundedRect(
+                        target_->FillRoundedRectangle(corners::rect(
                             D2D1::RectF(r.left + 14 + b * 5.0f, cy + 7.0f - h, r.left + 17 + b * 5.0f, cy + 7.0f), 1.5f, 1.5f), solid_.Get());
                     }
                 } else {
@@ -290,12 +290,12 @@ void Renderer::drawMusicPlayer() {
                 const auto ink = drawButton(rr, focused ? 1.0f : 0.0f, alpha, true, selected);
                 if (selected && !focused) {
                     brush(uiAccent(0.22f * alpha));
-                    target_->FillRoundedRectangle(D2D1::RoundedRect(rr, rad, rad), solid_.Get());
+                    target_->FillRoundedRectangle(corners::rect(rr, rad, rad), solid_.Get());
                     brush(uiAccent(0.68f * alpha));
-                    target_->DrawRoundedRectangle(D2D1::RoundedRect(rr, rad, rad), solid_.Get(), 1.2f);
+                    target_->DrawRoundedRectangle(corners::rect(rr, rad, rad), solid_.Get(), 1.2f);
                 } else if (hovered && !focused) {
                     brush(color(1, 1, 1, 0.08f * alpha));
-                    target_->FillRoundedRectangle(D2D1::RoundedRect(rr, rad, rad), solid_.Get());
+                    target_->FillRoundedRectangle(corners::rect(rr, rad, rad), solid_.Get());
                 }
                 textLine(filterLabel(static_cast<Filter>(i)), r.left + 8, (r.top + r.bottom) * 0.5f, r.right - r.left - 16,
                          toast_font_.Get(), focused ? ink : (selected ? palette::gray(0.98f, alpha) : palette::gray(0.76f, alpha)),
@@ -347,7 +347,7 @@ void Renderer::drawMusicPlayer() {
                 const bool focused = v.focus == FocusZone::list && v.catalog_selected == static_cast<int>(i);
                 const bool hovered = v.hover_part == 1 && v.hover_index == static_cast<int>(i);
                 const auto row_rect = toD2D(r);
-                const auto rr = D2D1::RoundedRect(row_rect, 12.0f, 12.0f);
+                const auto rr = corners::rect(row_rect, 12.0f, 12.0f);
                 brush(color(1, 1, 1, (focused ? 0.14f : hovered ? 0.08f : 0.045f) * alpha));
                 target_->FillRoundedRectangle(rr, solid_.Get());
                 if (focused) drawFocusFrame(row_rect, 12.0f);
@@ -358,7 +358,7 @@ void Renderer::drawMusicPlayer() {
                 if (item.is_playlist) {
                     const D2D1_RECT_F badge = D2D1::RectF(r.right - 76, cy - 11, r.right - 14, cy + 11);
                     brush(uiAccent(0.22f * alpha));
-                    target_->FillRoundedRectangle(D2D1::RoundedRect(badge, 11.0f, 11.0f), solid_.Get());
+                    target_->FillRoundedRectangle(corners::rect(badge, 11.0f, 11.0f), solid_.Get());
                     textLine(L"OST", badge.left, cy, badge.right - badge.left, toast_sub_font_.Get(), palette::gray(0.96f, alpha), DWRITE_TEXT_ALIGNMENT_CENTER);
                 }
             }
@@ -389,30 +389,30 @@ void Renderer::drawMusicPlayer() {
                 drawMusicCoverRounded(item.cover_slot, cov_r, 12.0f, installable ? 0.72f * va : va);
                 if (hv > 0.004f) {
                     brush(color(1, 1, 1, 0.045f * hv * va));
-                    target_->FillRoundedRectangle(D2D1::RoundedRect(cov_r, 12.0f, 12.0f), solid_.Get());
+                    target_->FillRoundedRectangle(corners::rect(cov_r, 12.0f, 12.0f), solid_.Get());
                 }
                 if (focused) {
                     const float out = focusOutset(3.2f);
                     const auto fr = D2D1::RectF(cov_r.left - out, cov_r.top - out, cov_r.right + out, cov_r.bottom + out);
                     Microsoft::WRL::ComPtr<ID2D1RoundedRectangleGeometry> shape;
-                    if (factory_ && SUCCEEDED(factory_->CreateRoundedRectangleGeometry(D2D1::RoundedRect(fr, 12.0f + out, 12.0f + out), &shape))) {
+                    if (factory_ && SUCCEEDED(factory_->CreateRoundedRectangleGeometry(corners::rect(fr, 12.0f + out, 12.0f + out), &shape))) {
                         drawCoverOutline(shape.Get(), coverAccentOf(item.cover_slot), va, true);
                     } else {
                         drawFocusFrame(cov_r, 12.0f);
                     }
                 } else if (item.playing_now) {
                     brush(uiAccent(0.88f * va));
-                    target_->DrawRoundedRectangle(D2D1::RoundedRect(cov_r, 12.0f, 12.0f), solid_.Get(), 2.0f);
+                    target_->DrawRoundedRectangle(corners::rect(cov_r, 12.0f, 12.0f), solid_.Get(), 2.0f);
                 } else {
                     brush(color(1, 1, 1, (0.10f + 0.30f * hv) * va));
-                    target_->DrawRoundedRectangle(D2D1::RoundedRect(cov_r, 12.0f, 12.0f), solid_.Get(), 1.0f + 0.8f * hv);
+                    target_->DrawRoundedRectangle(corners::rect(cov_r, 12.0f, 12.0f), solid_.Get(), 1.0f + 0.8f * hv);
                 }
                 if (item.steam_ost) {
                     const std::wstring badge_lbl = installable ? std::wstring(tr(L"Do instalacji")) : std::wstring(L"Steam OST");
                     const float bw = std::min(side - 24.0f, std::ceil(textAdvance(badge_lbl, toast_sub_font_.Get())) + 32.0f);
                     const auto b = D2D1::RectF(cov_r.left + 8, cov_r.top + 8, cov_r.left + 8 + bw, cov_r.top + 28);
                     brush(color(0.03f, 0.04f, 0.06f, 0.86f * va));
-                    target_->FillRoundedRectangle(D2D1::RoundedRect(b, 10.0f, 10.0f), solid_.Get());
+                    target_->FillRoundedRectangle(corners::rect(b, 10.0f, 10.0f), solid_.Get());
                     desktopGlyph(installable ? glyph_download : glyph_music, b.left + 12.0f, (b.top + b.bottom) * 0.5f, 10.5f,
                                  installable ? palette::gray(0.92f, va) : uiAccent(va));
                     textLine(badge_lbl, b.left + 22.0f, (b.top + b.bottom) * 0.5f, b.right - b.left - 28.0f,
@@ -441,9 +441,9 @@ void Renderer::drawMusicPlayer() {
             const auto bn = layout.ytSearchBannerRect(v.catalog_count, v.catalog_scroll);
             if (bn.bottom >= clip_r.top && bn.top <= clip_r.bottom) {
                 brush(uiAccent(0.14f * alpha));
-                target_->FillRoundedRectangle(D2D1::RoundedRect(toD2D(bn), 12.0f, 12.0f), solid_.Get());
+                target_->FillRoundedRectangle(corners::rect(toD2D(bn), 12.0f, 12.0f), solid_.Get());
                 brush(uiAccent(0.45f * alpha));
-                target_->DrawRoundedRectangle(D2D1::RoundedRect(toD2D(bn), 12.0f, 12.0f), solid_.Get(), 1.0f);
+                target_->DrawRoundedRectangle(corners::rect(toD2D(bn), 12.0f, 12.0f), solid_.Get(), 1.0f);
                 const float cy = (bn.top + bn.bottom) * 0.5f;
                 desktopGlyph(glyph_search, bn.left + 22.0f, cy, 14.0f, uiAccent(alpha));
                 textLine(std::wstring(tr(L"Szukaj na YouTube: ")) + L"„" + v.query + L"”", bn.left + 40.0f, cy,
@@ -457,7 +457,7 @@ void Renderer::drawMusicPlayer() {
     // ---- Right Pane: Now Playing + 20-Band Visualizer + Transport + Volume + Up Next ------------
     const auto rp = layout.rightPane();
     {
-        const auto rr = D2D1::RoundedRect(toD2D(rp), 20.0f, 20.0f);
+        const auto rr = corners::rect(toD2D(rp), 20.0f, 20.0f);
         const auto glass = glassPanel(rr, 22);
         glassFill(glass, color(0.042f, 0.048f, 0.062f, glass.frosted ? 0.62f : 0.84f), alpha);
         brush(color(1, 1, 1, (panel_borders_ ? 0.16f : 0.09f) * alpha));
@@ -496,12 +496,12 @@ void Renderer::drawMusicPlayer() {
             const float bx = vr.left + static_cast<float>(i) * step + (step - bar_w) * 0.5f;
             if (np.playing && lvl > 0.16f) {
                 brush(uiAccent(0.16f * lvl * alpha));
-                target_->FillRoundedRectangle(D2D1::RoundedRect(
+                target_->FillRoundedRectangle(corners::rect(
                     D2D1::RectF(bx - 2.0f, cy - half_h - 3.0f, bx + bar_w + 2.0f, cy + half_h + 3.0f),
                     (bar_w + 4.0f) * 0.5f, (bar_w + 4.0f) * 0.5f), solid_.Get());
             }
             brush(uiAccent((np.playing ? (0.42f + 0.58f * lvl) : 0.22f) * alpha));
-            target_->FillRoundedRectangle(D2D1::RoundedRect(
+            target_->FillRoundedRectangle(corners::rect(
                 D2D1::RectF(bx, cy - half_h, bx + bar_w, cy + half_h), bar_w * 0.5f, bar_w * 0.5f), solid_.Get());
         }
     }
@@ -528,23 +528,23 @@ void Renderer::drawMusicPlayer() {
         if (seek_focused) {
             const auto pill = D2D1::RectF(pb.left - 8.0f, pb.top - 2.0f, pb.right + 8.0f, pb.bottom + 2.0f);
             brush(uiAccent(0.14f * alpha));
-            target_->FillRoundedRectangle(D2D1::RoundedRect(pill, 10.0f, 10.0f), solid_.Get());
+            target_->FillRoundedRectangle(corners::rect(pill, 10.0f, 10.0f), solid_.Get());
             brush(uiAccent(0.75f * alpha));
-            target_->DrawRoundedRectangle(D2D1::RoundedRect(pill, 10.0f, 10.0f), solid_.Get(), 1.6f);
+            target_->DrawRoundedRectangle(corners::rect(pill, 10.0f, 10.0f), solid_.Get(), 1.6f);
         }
         const float hh = seek_focused ? 3.2f : 2.5f;
         brush(color(1, 1, 1, (seek_focused ? 0.22f : 0.15f) * alpha));
-        target_->FillRoundedRectangle(D2D1::RoundedRect(D2D1::RectF(pb.left, cy - hh, pb.right, cy + hh), hh, hh), solid_.Get());
+        target_->FillRoundedRectangle(corners::rect(D2D1::RectF(pb.left, cy - hh, pb.right, cy + hh), hh, hh), solid_.Get());
         if (buf_frac > frac + 0.002f) {
             const float bx = pb.left + (pb.right - pb.left) * buf_frac;
             brush(color(1, 1, 1, 0.36f * alpha));
-            target_->FillRoundedRectangle(D2D1::RoundedRect(D2D1::RectF(pb.left, cy - hh, bx, cy + hh), hh, hh), solid_.Get());
+            target_->FillRoundedRectangle(corners::rect(D2D1::RectF(pb.left, cy - hh, bx, cy + hh), hh, hh), solid_.Get());
         }
         if (frac > 0.001f || seek_focused) {
             const float px = pb.left + (pb.right - pb.left) * frac;
             brush(seek_focused ? uiAccent(alpha) : palette::gray(0.96f, alpha));
             if (frac > 0.001f)
-                target_->FillRoundedRectangle(D2D1::RoundedRect(D2D1::RectF(pb.left, cy - hh, px, cy + hh), hh, hh), solid_.Get());
+                target_->FillRoundedRectangle(corners::rect(D2D1::RectF(pb.left, cy - hh, px, cy + hh), hh, hh), solid_.Get());
             target_->FillEllipse(D2D1::Ellipse(D2D1::Point2F(px, cy), seek_focused ? 7.5f : 5.5f, seek_focused ? 7.5f : 5.5f), solid_.Get());
         }
         textLine(formatTime(np.position), pb.left, pb.bottom + 9, 64, toast_sub_font_.Get(), palette::gray(seek_focused ? 0.94f : 0.64f, alpha), DWRITE_TEXT_ALIGNMENT_LEADING);
@@ -586,10 +586,10 @@ void Renderer::drawMusicPlayer() {
         desktopGlyph(np.volume <= 0.001f ? glyph_mute : glyph_volume, vb.left - 22, cy, 15,
                      focused ? palette::gray(0.98f, alpha) : palette::gray(0.64f, alpha));
         brush(color(1, 1, 1, (focused ? 0.22f : 0.14f) * alpha));
-        target_->FillRoundedRectangle(D2D1::RoundedRect(D2D1::RectF(vb.left, cy - 3.0f, vb.right, cy + 3.0f), 3.0f, 3.0f), solid_.Get());
+        target_->FillRoundedRectangle(corners::rect(D2D1::RectF(vb.left, cy - 3.0f, vb.right, cy + 3.0f), 3.0f, 3.0f), solid_.Get());
         const float vx = vb.left + (vb.right - vb.left) * std::clamp(np.volume, 0.0f, 1.0f);
         brush(focused ? uiAccent(alpha) : palette::gray(0.92f, alpha));
-        target_->FillRoundedRectangle(D2D1::RoundedRect(D2D1::RectF(vb.left, cy - 3.0f, std::max(vb.left + 6.0f, vx), cy + 3.0f), 3.0f, 3.0f), solid_.Get());
+        target_->FillRoundedRectangle(corners::rect(D2D1::RectF(vb.left, cy - 3.0f, std::max(vb.left + 6.0f, vx), cy + 3.0f), 3.0f, 3.0f), solid_.Get());
         target_->FillEllipse(D2D1::Ellipse(D2D1::Point2F(vx, cy), focused ? 7.5f : 5.5f, focused ? 7.5f : 5.5f), solid_.Get());
     }
 }
@@ -633,7 +633,7 @@ void Renderer::drawDesktopMusicPlayer() {
         };
         Microsoft::WRL::ComPtr<ID2D1GradientStopCollection> coll;
         Microsoft::WRL::ComPtr<ID2D1LinearGradientBrush> grad;
-        if (SUCCEEDED(target_->CreateGradientStopCollection(stops, 3, &coll)) &&
+        if (SUCCEEDED(createStops(stops, 3, &coll)) &&
             SUCCEEDED(target_->CreateLinearGradientBrush(
                 D2D1::LinearGradientBrushProperties(D2D1::Point2F(0, area.top), D2D1::Point2F(0, area.bottom)),
                 coll.Get(), &grad))) {
@@ -781,7 +781,7 @@ void Renderer::drawDesktopMusicPlayer() {
                         const float lvl = 0.25f + 0.75f * std::max(0.1f, v.now.spectrum[static_cast<size_t>(b * 4 + 2)]);
                         const float bar_h = 4.0f + lvl * 11.0f;
                         brush(uiAccent(0.95f));
-                        target_->FillRoundedRectangle(D2D1::RoundedRect(
+                        target_->FillRoundedRectangle(corners::rect(
                             D2D1::RectF(r.left + 13 + b * 4.5f, cy + 6.5f - bar_h, r.left + 15.8f + b * 4.5f, cy + 6.5f), 1.4f, 1.4f), solid_.Get());
                     }
                 } else {
@@ -982,12 +982,12 @@ void Renderer::drawDesktopMusicPlayer() {
             const float bx = vr.left + static_cast<float>(i) * step + (step - bar_w) * 0.5f;
             if (np.playing && lvl > 0.16f) {
                 brush(uiAccent(0.14f * lvl));
-                target_->FillRoundedRectangle(D2D1::RoundedRect(
+                target_->FillRoundedRectangle(corners::rect(
                     D2D1::RectF(bx - 1.5f, cy - half_h - 2.5f, bx + bar_w + 1.5f, cy + half_h + 2.5f),
                     (bar_w + 3.0f) * 0.5f, (bar_w + 3.0f) * 0.5f), solid_.Get());
             }
             brush(uiAccent(np.playing ? (0.42f + 0.58f * lvl) : 0.20f));
-            target_->FillRoundedRectangle(D2D1::RoundedRect(D2D1::RectF(bx, cy - half_h, bx + bar_w, cy + half_h), bar_w * 0.5f, bar_w * 0.5f), solid_.Get());
+            target_->FillRoundedRectangle(corners::rect(D2D1::RectF(bx, cy - half_h, bx + bar_w, cy + half_h), bar_w * 0.5f, bar_w * 0.5f), solid_.Get());
         }
     }
 
@@ -1015,17 +1015,17 @@ void Renderer::drawDesktopMusicPlayer() {
         }
         const float hh = seek_focused ? 2.6f : 2.0f;
         brush(color(1, 1, 1, seek_focused ? 0.20f : 0.13f));
-        target_->FillRoundedRectangle(D2D1::RoundedRect(D2D1::RectF(pb.left, cy - hh, pb.right, cy + hh), hh, hh), solid_.Get());
+        target_->FillRoundedRectangle(corners::rect(D2D1::RectF(pb.left, cy - hh, pb.right, cy + hh), hh, hh), solid_.Get());
         if (buf_frac > frac + 0.002f) {
             const float bx = pb.left + (pb.right - pb.left) * buf_frac;
             brush(color(1, 1, 1, 0.36f));
-            target_->FillRoundedRectangle(D2D1::RoundedRect(D2D1::RectF(pb.left, cy - hh, bx, cy + hh), hh, hh), solid_.Get());
+            target_->FillRoundedRectangle(corners::rect(D2D1::RectF(pb.left, cy - hh, bx, cy + hh), hh, hh), solid_.Get());
         }
         if (frac > 0.001f || seek_focused) {
             const float px = pb.left + (pb.right - pb.left) * frac;
             brush(seek_focused ? uiAccent(1.0f) : palette::gray(0.95f));
             if (frac > 0.001f)
-                target_->FillRoundedRectangle(D2D1::RoundedRect(D2D1::RectF(pb.left, cy - hh, px, cy + hh), hh, hh), solid_.Get());
+                target_->FillRoundedRectangle(corners::rect(D2D1::RectF(pb.left, cy - hh, px, cy + hh), hh, hh), solid_.Get());
             target_->FillEllipse(D2D1::Ellipse(D2D1::Point2F(px, cy), seek_focused ? 6.0f : 4.5f, seek_focused ? 6.0f : 4.5f), solid_.Get());
         }
         textLine(formatTime(np.position), pb.left, pb.bottom + 8, 56, desktop_small_font_.Get(), seek_focused ? palette::text() : palette::muted(), DWRITE_TEXT_ALIGNMENT_LEADING);
@@ -1059,10 +1059,10 @@ void Renderer::drawDesktopMusicPlayer() {
         const float cy = (vb.top + vb.bottom) * 0.5f;
         desktopGlyph(np.volume <= 0.001f ? glyph_mute : glyph_volume, vb.left - 20, cy, 13, palette::muted());
         brush(color(1, 1, 1, 0.13f));
-        target_->FillRoundedRectangle(D2D1::RoundedRect(D2D1::RectF(vb.left, cy - 2.0f, vb.right, cy + 2.0f), 2.0f, 2.0f), solid_.Get());
+        target_->FillRoundedRectangle(corners::rect(D2D1::RectF(vb.left, cy - 2.0f, vb.right, cy + 2.0f), 2.0f, 2.0f), solid_.Get());
         const float vx = vb.left + (vb.right - vb.left) * std::clamp(np.volume, 0.0f, 1.0f);
         brush(palette::gray(0.92f));
-        target_->FillRoundedRectangle(D2D1::RoundedRect(D2D1::RectF(vb.left, cy - 2.0f, vx, cy + 2.0f), 2.0f, 2.0f), solid_.Get());
+        target_->FillRoundedRectangle(corners::rect(D2D1::RectF(vb.left, cy - 2.0f, vx, cy + 2.0f), 2.0f, 2.0f), solid_.Get());
         target_->FillEllipse(D2D1::Ellipse(D2D1::Point2F(vx, cy), 4.2f, 4.2f), solid_.Get());
     }
 
@@ -1098,7 +1098,7 @@ void Renderer::drawDesktopMusicBar() {
             const float lvl = std::clamp(np.spectrum[static_cast<size_t>(b * 3)], 0.08f, 1.0f);
             const float h = 3.0f + lvl * 13.0f;
             brush(uiAccent(0.85f));
-            target_->FillRoundedRectangle(D2D1::RoundedRect(
+            target_->FillRoundedRectangle(corners::rect(
                 D2D1::RectF(vx0 + b * 4.5f, vy - h * 0.5f, vx0 + b * 4.5f + 2.4f, vy + h * 0.5f), 1.2f, 1.2f), solid_.Get());
         }
     }
@@ -1130,16 +1130,16 @@ void Renderer::drawDesktopMusicBar() {
         const float frac = np.duration > 0.1 ? static_cast<float>(std::clamp(np.position / np.duration, 0.0, 1.0)) : 0.0f;
         const float buf_frac = np.duration > 0.1 ? static_cast<float>(std::clamp(np.buffered / np.duration, static_cast<double>(frac), 1.0)) : 0.0f;
         brush(color(1, 1, 1, 0.15f));
-        target_->FillRoundedRectangle(D2D1::RoundedRect(D2D1::RectF(sb.left, cy - 2, sb.right, cy + 2), 2, 2), solid_.Get());
+        target_->FillRoundedRectangle(corners::rect(D2D1::RectF(sb.left, cy - 2, sb.right, cy + 2), 2, 2), solid_.Get());
         if (buf_frac > frac + 0.002f) {
             const float bx = sb.left + (sb.right - sb.left) * buf_frac;
             brush(color(1, 1, 1, 0.36f));
-            target_->FillRoundedRectangle(D2D1::RoundedRect(D2D1::RectF(sb.left, cy - 2, bx, cy + 2), 2, 2), solid_.Get());
+            target_->FillRoundedRectangle(corners::rect(D2D1::RectF(sb.left, cy - 2, bx, cy + 2), 2, 2), solid_.Get());
         }
         if (frac > 0.001f) {
             const float px = sb.left + (sb.right - sb.left) * frac;
             brush(uiAccent(0.95f));
-            target_->FillRoundedRectangle(D2D1::RoundedRect(D2D1::RectF(sb.left, cy - 2, px, cy + 2), 2, 2), solid_.Get());
+            target_->FillRoundedRectangle(corners::rect(D2D1::RectF(sb.left, cy - 2, px, cy + 2), 2, 2), solid_.Get());
             if (bar.hover_button == 6) target_->FillEllipse(D2D1::Ellipse(D2D1::Point2F(px, cy), 4.5f, 4.5f), solid_.Get());
         }
         textLine(formatTime(np.position), sb.left - 44, cy, 38, desktop_small_font_.Get(), palette::muted(), DWRITE_TEXT_ALIGNMENT_TRAILING);
@@ -1152,10 +1152,10 @@ void Renderer::drawDesktopMusicBar() {
         const float cy = (vb.top + vb.bottom) * 0.5f;
         desktopGlyph(np.volume <= 0.001f ? glyph_mute : glyph_volume, vb.left - 18, cy, 13, palette::muted());
         brush(color(1, 1, 1, 0.15f));
-        target_->FillRoundedRectangle(D2D1::RoundedRect(D2D1::RectF(vb.left, cy - 2, vb.right, cy + 2), 2, 2), solid_.Get());
+        target_->FillRoundedRectangle(corners::rect(D2D1::RectF(vb.left, cy - 2, vb.right, cy + 2), 2, 2), solid_.Get());
         const float vx = vb.left + (vb.right - vb.left) * std::clamp(np.volume, 0.0f, 1.0f);
         brush(uiAccent(0.9f));
-        target_->FillRoundedRectangle(D2D1::RoundedRect(D2D1::RectF(vb.left, cy - 2, vx, cy + 2), 2, 2), solid_.Get());
+        target_->FillRoundedRectangle(corners::rect(D2D1::RectF(vb.left, cy - 2, vx, cy + 2), 2, 2), solid_.Get());
         target_->FillEllipse(D2D1::Ellipse(D2D1::Point2F(vx, cy), 4.0f, 4.0f), solid_.Get());
 
         const auto cb = layout.closeButton();

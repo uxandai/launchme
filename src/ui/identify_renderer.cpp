@@ -29,12 +29,12 @@ void Renderer::drawIdentify() {
     target_->SetTransform(D2D1::Matrix3x2F::Scale(sc, sc, D2D1::Point2F((panel.left + panel.right) * 0.5f, (panel.top + panel.bottom) * 0.5f)) *
                           D2D1::Matrix3x2F::Translation(0, 18.0f * (1.0f - ease)) * base);
     tvModalShadow(box(panel), 22, ease);
-    const auto glass = glassPanel(D2D1::RoundedRect(box(panel), 22, 22));
+    const auto glass = glassPanel(corners::rect(box(panel), 22, 22));
     const bool fading = ease < 0.999f;
     if (fading) target_->PushLayer(D2D1::LayerParameters(D2D1::InfiniteRect(), nullptr, D2D1_ANTIALIAS_MODE_PER_PRIMITIVE, D2D1::IdentityMatrix(), ease), nullptr);
     struct Restore { Renderer* self; bool fading; D2D1_MATRIX_3X2_F base; ~Restore() { if (fading) self->target_->PopLayer(); self->target_->SetTransform(base); } } restore{this, fading, base};
     glassFill(glass, gray(0.055f, 0.94f));
-    if (panel_borders_) { brush(gray(1, 0.16f)); target_->DrawRoundedRectangle(D2D1::RoundedRect(box(panel), 22, 22), solid_.Get(), 1.0f); }
+    if (panel_borders_) { brush(gray(1, 0.16f)); target_->DrawRoundedRectangle(corners::rect(box(panel), 22, 22), solid_.Get(), 1.0f); }
     // Back: top-left glass circle with a back arrow, white while focused (Up from the search field).
     const auto back = layout.back();
     drawBackArrow(box(back), drawButton(box(back), state.back_focus ? 1.0f : 0.0f, 1, false));
@@ -79,7 +79,7 @@ void Renderer::drawIdentify() {
     for (int i = layout.first(state); i < static_cast<int>(state.games.size()) && i < layout.first(state) + identify_ui::Layout::visible; ++i) {
         const auto row = layout.row(i, state); const auto& game = state.games[i];
         const bool focused = !state.query_focus && !state.back_focus && state.selected == i;
-        brush(gray(1, focused ? 0.10f : 0.035f)); target_->FillRoundedRectangle(D2D1::RoundedRect(box(row), 16, 16), solid_.Get());
+        brush(gray(1, focused ? 0.10f : 0.035f)); target_->FillRoundedRectangle(corners::rect(box(row), 16, 16), solid_.Get());
         auto subtitle = game.released;
         if (!subtitle.empty() && !game.platforms.empty()) subtitle += L" · ";
         subtitle += game.platforms;
@@ -91,11 +91,11 @@ void Renderer::drawIdentify() {
         // The provider dropdown, over everything: the current one marked, the highlighted one filled.
         const auto list = identify_ui::providers(state.emulated);
         const auto box_rect = layout.menuPanel(static_cast<int>(list.size()));
-        brush(gray(0.1f)); target_->FillRoundedRectangle(D2D1::RoundedRect(box(box_rect), 14, 14), solid_.Get());
-        brush(gray(1, 0.18f)); target_->DrawRoundedRectangle(D2D1::RoundedRect(box(box_rect), 14, 14), solid_.Get());
+        brush(gray(0.1f)); target_->FillRoundedRectangle(corners::rect(box(box_rect), 14, 14), solid_.Get());
+        brush(gray(1, 0.18f)); target_->DrawRoundedRectangle(corners::rect(box(box_rect), 14, 14), solid_.Get());
         for (int i = 0; i < static_cast<int>(list.size()); ++i) {
             const auto row = layout.menuRow(i);
-            if (state.menu_hover == i) { brush(gray(1, 0.12f)); target_->FillRoundedRectangle(D2D1::RoundedRect(box(row), 10, 10), solid_.Get()); }
+            if (state.menu_hover == i) { brush(gray(1, 0.12f)); target_->FillRoundedRectangle(corners::rect(box(row), 10, 10), solid_.Get()); }
             const auto* name = identify_ui::sourceName(list[static_cast<size_t>(i)]);
             textLine(name ? std::wstring(name) : std::wstring(tr(L"Wszyscy dostawcy")), row.left + 16, (row.top + row.bottom) * 0.5f, row.right - row.left - 48,
                      settings_body_font_.Get(), gray(0.95f));

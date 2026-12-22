@@ -1,9 +1,9 @@
 // Gamepad and keyboard input that is not tied to one screen: the pad dispatch,
 // short/hold gestures of Guide (Home) and Start (TAB), and the power menu.
 #include "launcher.hpp"
+#include "../library/steam_accounts.hpp"
 #include "../ui/exit_prompt.hpp"
 #ifndef _WIN32
-#include "../platform/linux_hid.hpp"
 #endif
 
 #include <xinput.h>
@@ -56,10 +56,11 @@ Launcher::Modal Launcher::topDialog() const {
     if (bulkCoversOpen()) return Modal::bulk_covers;
     if (dualSenseSetupOpen()) return Modal::dualsense_setup;
     if (gogInstallOpen()) return Modal::gog_install;
+    if (recompOpen()) return Modal::recomp; // Recompy's game screen, over the Stores.
     if (tarot_.open) return Modal::tarot; // Opened only from the bare home.
     if (notification_center_.open) return Modal::notifications; // Centrum powiadomień.
     if (profile_.open) return Modal::profile; // Over any screen, from the drawer.
-    if (game_case_.open) return Modal::game_case; // Półka's open case: the library's own layer, the lowest.
+    if (manual_.open) return Modal::game_manual;
     return Modal::none;
 }
 
@@ -68,8 +69,15 @@ bool Launcher::homeKeyIsGuide() const {
     if (desktop_mode_) return false;
     // The installer and the power menu leave Home to the Guide gesture (short: menu, hold: power).
     const auto modal = topModal();
-    return (modal == Modal::none || modal == Modal::power_menu || modal == Modal::gog_install) &&
+    return (modal == Modal::none || modal == Modal::power_menu || modal == Modal::gog_install || modal == Modal::recomp) &&
            !searching() && !editingSecret() && !editingArtworkSearch() && !customEditorOpen() && !metadataOpen() && !fileBrowserOpen();
+}
+
+void Launcher::soundKey(WPARAM key, bool down) {
+    if (!key) { audio_.releaseDirections(); return; }
+    if ((key < VK_LEFT || key > VK_DOWN) && key != VK_PRIOR && key != VK_NEXT) return;
+    if (down) audio_.holdDirection(static_cast<int>(key));
+    else audio_.releaseDirection(static_cast<int>(key));
 }
 
 bool Launcher::modalKey(WPARAM key, bool repeated) {
@@ -101,12 +109,13 @@ bool Launcher::modalKey(WPARAM key, bool repeated) {
     case Modal::dualsense_setup: dualSenseSetupKey(key, repeated); break;
     case Modal::identify: identifyKey(key, repeated); break;
     case Modal::gog_install: gogInstallKey(key, repeated); break;
+    case Modal::recomp: recompKey(key, repeated); break;
     case Modal::companion_picker: companionPickerKey(key, repeated); break;
     case Modal::theme_studio: themeStudioKey(key, repeated); break;
     case Modal::tarot: tarotKey(key, repeated); break;
     case Modal::notifications: notificationsKey(key, repeated); break;
     case Modal::profile: profileKey(key, repeated); break;
-    case Modal::game_case: gameCaseKey(key, repeated); break;
+    case Modal::game_manual: manualKey(key, repeated); break;
     case Modal::aurelia: aureliaKey(key, repeated); break;
     case Modal::whats_new: if (!repeated || key == VK_UP || key == VK_DOWN) whatsNewKey(key); break;
     }
@@ -117,8 +126,8 @@ bool Launcher::modalKey(WPARAM key, bool repeated) {
 
 void Launcher::toggleFriendsDrawer() {
     if (launchAnimationActive() || emulationIntroActive()) return;
-    if (identifyOpen()) return;
-    if (exit_prompt_ || power_menu_ || gogInstallOpen() || fileBrowserOpen() || pending_launch_) return;
+    // A dialog keeps the keys: nothing opens under it. (The walkthrough opens the drawer itself to show it.)
+    if (exit_prompt_ || power_menu_ || topDialog() != Modal::none || pending_launch_) return;
     // These screens use TAB/Start for their own focus switching.
     if (cropOpen() || devicesOpen() || artworkOpen() || settingsOpen()) return;
     if (friends_open_) { closeFriends(); return; }
@@ -140,8 +149,7 @@ void Launcher::toggleFriendsDrawer() {
 
 void Launcher::openAudioShortcut() {
     if (launchAnimationActive() || emulationIntroActive()) return;
-    if (identifyOpen()) return;
-    if (exit_prompt_ || power_menu_ || gogInstallOpen() || customEditorOpen() || fileBrowserOpen() || pending_launch_) return;
+    if (topModal() != Modal::none || pending_launch_) return;
     if (devicesOpen() && device_state_.panel == devices::Panel::audio) { back(); return; }
     openDevices(devices::Panel::audio);
 }
@@ -150,7 +158,7 @@ void Launcher::openGuideMenu() {
     if (launchAnimationActive() || emulationIntroActive()) return;
     if (identifyOpen()) return;
     // Modal panels keep their input (and unsaved text) until closed.
-    if (exit_prompt_ || pending_launch_ || gogInstallOpen() || customEditorOpen() || fileBrowserOpen()) return;
+    if (exit_prompt_ || pending_launch_ || gogInstallOpen() || recompOpen() || customEditorOpen() || metadataOpen() || fileBrowserOpen()) return;
     if (power_menu_) { closePowerMenu(); return; }
     if (flixRailFocused()) { flixRailFocus(-1); return; }
     if (quick_open_) { closeQuick(); return; }
@@ -354,10 +362,11 @@ void Launcher::controller(const PadReading& reading) {
         return;
     }
 #ifndef _WIN32
-    // Steam's desktop layout turns the pad into keys only while the client runs; looked for every 2 s.
-    if (!pad_echo_checked_ || polled - pad_echo_checked_ >= 2000) {
+    // Steam's desktop layout turns the pad into keys only while the client runs; looked for every 2 s
+    // while there is a pad.
+    if (reading.connected && (!pad_echo_checked_ || polled - pad_echo_checked_ >= 2000)) {
         pad_echo_checked_ = polled;
-        pad_key_echo_.enable(linux_hid::processRunning("steam"));
+        pad_key_echo_.enable(steam_accounts::runningSteamProcess() != 0);
     }
 #endif
     pad_key_echo_.pad(reading.connected, reading.buttons, reading.x, reading.y, reading.left_trigger, polled);
@@ -373,6 +382,12 @@ void Launcher::controller(const PadReading& reading) {
         pad_layer_ = layer;
     }
     pad_direction_held_ = held_direction;
+    // For the sounds a pad's direction is a held key of its own (ids apart from the keyboard's).
+    if (const int arrow = held_direction ? padArrow(state, state.buttons) : 0; arrow != pad_sound_direction_) {
+        if (pad_sound_direction_) audio_.releaseDirection(0x10000 + pad_sound_direction_);
+        if (arrow) audio_.holdDirection(0x10000 + arrow);
+        pad_sound_direction_ = arrow;
+    }
     if (pad_direction_latched_ && !held_direction) pad_direction_latched_ = false;
     if (!pad_direction_latched_) { controllerInput(state); return; }
     PadReading still = state;
@@ -567,6 +582,10 @@ void Launcher::controllerInput(const PadReading& state) {
         else if (start == HoldGesture::Event::hold) { noteUserInput(); openAudioShortcut(); }
     }
     if (modalPad(state, buttons, now)) return;
+    if (pressed(XINPUT_GAMEPAD_RIGHT_THUMB) && !(buttons & XINPUT_GAMEPAD_LEFT_THUMB) && bigBoxReachable()) { // R3: the box's other side.
+        noteUserInput(); bigBoxTurn();
+        controller_buttons_ = buttons; controller_direction_ = 0; return;
+    }
     if (pressed(XINPUT_GAMEPAD_RIGHT_THUMB) && !(buttons & XINPUT_GAMEPAD_LEFT_THUMB) && trailerFullscreenSupported()) {
         if (trailerFullscreenReady()) { noteUserInput(); openTrailerFullscreen(); }
         controller_buttons_ = buttons; controller_direction_ = 0; return;
@@ -684,6 +703,7 @@ void Launcher::controllerInput(const PadReading& state) {
     if (shoulder && libraryTabsShown() && !menu_open_) { noteUserInput(); switchLibraryTab(shoulder); } // Kinowy / Przegląd categories.
     if (shoulder && home_shoulders) { noteUserInput(); homePage(shoulder); } // Metro pages, PSfive tabs, the other layouts' categories.
     if (friends_open_) dashboardStick(state.ry, now); // The right stick scrolls widgets that do not fit.
+    if (libraryBigBox()) bigBoxStick(state.rx, state.ry); // It turns the box.
     int direction = 0;
     if (buttons & XINPUT_GAMEPAD_DPAD_LEFT || (!shoulders_page && (buttons & XINPUT_GAMEPAD_LEFT_SHOULDER)) || state.x < -16000) direction = -1;
     if (buttons & XINPUT_GAMEPAD_DPAD_RIGHT || (!shoulders_page && (buttons & XINPUT_GAMEPAD_RIGHT_SHOULDER)) || state.x > 16000) direction = 1;
@@ -755,22 +775,23 @@ bool Launcher::modalPad(const PadReading& state, WORD buttons, ULONGLONG now) {
     int direction = padArrow(state, buttons);
     if (keyboard_.open) {
         // On-screen keyboard above its field's dialog: D-pad/stick pick a key (rows wrap), A types it,
-        // B erases, Y a space, LB/RB move the caret, Start confirms ("Gotowe"), X hides the keyboard.
+        // X erases, Y a space, LB/RB move the caret, L3 is shift, Start confirms ("Gotowe"), B hides the keyboard.
         controllerNavigate(0);
         if (direction && (direction != controller_direction_ || now >= controller_repeat_)) {
             noteUserInput();
             keyboardMove(direction == VK_LEFT ? -1 : direction == VK_RIGHT ? 1 : 0, direction == VK_UP ? -1 : direction == VK_DOWN ? 1 : 0);
             controller_repeat_ = now + (direction != controller_direction_ ? 280 : 110);
         }
-        // B repeats while held, as Backspace does.
-        const bool erase = (buttons & XINPUT_GAMEPAD_B) && (pressed(XINPUT_GAMEPAD_B) || now >= keyboard_erase_repeat_);
+        // X repeats while held, as Backspace does (not the press that opened the keyboard: openKeyboard()).
+        const bool erase = (buttons & XINPUT_GAMEPAD_X) && (pressed(XINPUT_GAMEPAD_X) || now >= keyboard_erase_repeat_);
         if (pressed(XINPUT_GAMEPAD_A)) { noteUserInput(); keyboardPress(osk::focused(keyboard_)); }
         else if (erase) {
             noteUserInput(); keyboardPress({osk::Kind::backspace});
-            keyboard_erase_repeat_ = now + (pressed(XINPUT_GAMEPAD_B) ? 420 : 70);
+            keyboard_erase_repeat_ = now + (pressed(XINPUT_GAMEPAD_X) ? 420 : 70);
         } else if (pressed(XINPUT_GAMEPAD_Y)) { noteUserInput(); keyboardPress({osk::Kind::space, L' '}); }
         else if (pressed(XINPUT_GAMEPAD_START)) { noteUserInput(); keyboardDone(); }
-        else if (pressed(XINPUT_GAMEPAD_X)) { noteUserInput(); closeKeyboard(); }
+        else if (pressed(XINPUT_GAMEPAD_B)) { noteUserInput(); closeKeyboard(); audio_.back(); }
+        else if (pressed(XINPUT_GAMEPAD_LEFT_THUMB)) { noteUserInput(); keyboardPress({osk::Kind::shift}); }
         else if (pressed(XINPUT_GAMEPAD_LEFT_SHOULDER)) { noteUserInput(); keyboardCaret(-1); }
         else if (pressed(XINPUT_GAMEPAD_RIGHT_SHOULDER)) { noteUserInput(); keyboardCaret(1); }
         controller_direction_ = direction; controller_buttons_ = buttons;
@@ -912,6 +933,15 @@ bool Launcher::modalPad(const PadReading& state, WORD buttons, ULONGLONG now) {
         if (pressed(XINPUT_GAMEPAD_A)) { noteUserInput(); tourKey(VK_RETURN, false); }
         else if (pressed(XINPUT_GAMEPAD_B)) { noteUserInput(); tourKey(VK_ESCAPE, false); }
         break;
+    case Modal::recomp:
+        controllerNavigate(0);
+        if (direction && (direction != controller_direction_ || now >= controller_repeat_)) {
+            noteUserInput(); recompKey(direction, false); controller_repeat_ = now + (direction != controller_direction_ ? 280 : 170);
+        }
+        if (pressed(XINPUT_GAMEPAD_A)) { noteUserInput(); recompKey(VK_RETURN, false); }
+        else if (pressed(XINPUT_GAMEPAD_B)) { noteUserInput(); recompKey(VK_ESCAPE, false); }
+        else if (pressed(XINPUT_GAMEPAD_X)) { noteUserInput(); recompKey(VK_DELETE, false); } // Takes a file back out.
+        break;
     case Modal::gog_install:
         controllerNavigate(0);
         if (direction && (direction != controller_direction_ || now >= controller_repeat_)) {
@@ -935,21 +965,20 @@ bool Launcher::modalPad(const PadReading& state, WORD buttons, ULONGLONG now) {
         else if (pressed(XINPUT_GAMEPAD_LEFT_SHOULDER) && custom_editor_.tabs()) { noteUserInput(); customEditorTabStep(-1); }
         else if (pressed(XINPUT_GAMEPAD_RIGHT_SHOULDER) && custom_editor_.tabs()) { noteUserInput(); customEditorTabStep(1); }
         break;
-    case Modal::game_case:
+    case Modal::game_manual:
         // The case in the hand: D-pad / left stick between its buttons, A presses, B puts it back (shuts it
         // first when open); the right stick turns it, LB / RB a quarter turn (in the manual: the pages),
         // R3 shows its inside (again: shuts it).
         controllerNavigate(0);
-        gameCaseStick(state.rx, state.ry);
-        if (pressed(XINPUT_GAMEPAD_LEFT_SHOULDER)) { noteUserInput(); gameCaseKey(VK_PRIOR, false); }
-        if (pressed(XINPUT_GAMEPAD_RIGHT_SHOULDER)) { noteUserInput(); gameCaseKey(VK_NEXT, false); }
-        if (pressed(XINPUT_GAMEPAD_RIGHT_THUMB) && !(buttons & XINPUT_GAMEPAD_LEFT_THUMB)) { noteUserInput(); gameCaseKey('O', false); } // R3: Pokaż środek (L3 + R3: the pad cursor).
+        manualStick(state.rx, state.ry);
+        if (pressed(XINPUT_GAMEPAD_LEFT_SHOULDER)) { noteUserInput(); manualKey(VK_PRIOR, false); }
+        if (pressed(XINPUT_GAMEPAD_RIGHT_SHOULDER)) { noteUserInput(); manualKey(VK_NEXT, false); }
         if (direction && (direction != controller_direction_ || now >= controller_repeat_)) {
-            noteUserInput(); gameCaseKey(direction, direction == controller_direction_);
+            noteUserInput(); manualKey(direction, direction == controller_direction_);
             controller_repeat_ = now + (direction != controller_direction_ ? 280 : 200);
         }
-        if (pressed(XINPUT_GAMEPAD_A)) { noteUserInput(); gameCaseKey(VK_RETURN, false); }
-        else if (pressed(XINPUT_GAMEPAD_B) || pressed(XINPUT_GAMEPAD_BACK)) { noteUserInput(); gameCaseKey(VK_ESCAPE, false); }
+        if (pressed(XINPUT_GAMEPAD_A)) { noteUserInput(); manualKey(VK_RETURN, false); }
+        else if (pressed(XINPUT_GAMEPAD_B) || pressed(XINPUT_GAMEPAD_BACK)) { noteUserInput(); manualKey(VK_ESCAPE, false); }
         break;
     case Modal::metadata:
         // Edytuj metadane: D-pad moves between fields and buttons, A types into a field (the on-screen

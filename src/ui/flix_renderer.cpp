@@ -38,8 +38,8 @@ void Renderer::drawFlix() {
             const auto source = logo.has_ink_bounds ? logo.ink_bounds : D2D1::RectF(0, 0, static_cast<float>(size.width), static_cast<float>(size.height));
             const float ink_w = source.right - source.left, ink_h = source.bottom - source.top;
             const float factor = std::min(520.0f / ink_w, 170.0f / ink_h);
-            target_->DrawBitmap(logo.bitmap.Get(), D2D1::RectF(flix_layout::leftEdge(), bottom - ink_h * factor, flix_layout::leftEdge() + ink_w * factor, bottom),
-                                rest_alpha * reveal(logo), D2D1_BITMAP_INTERPOLATION_MODE_LINEAR, &source);
+            drawLogo(logo, D2D1::RectF(flix_layout::leftEdge(), bottom - ink_h * factor, flix_layout::leftEdge() + ink_w * factor, bottom),
+                                rest_alpha * reveal(logo), source);
         } else if (!context_->logo_pending && !logo.decoding)
             text(cards[selected_].game.name, flix_layout::leftEdge(), bottom - 80, width - 2 * flix_layout::leftEdge(), 80, hero_font_.Get(), gray(0.95f, rest_alpha));
     }
@@ -189,7 +189,7 @@ void Renderer::drawRectangularCard(const GameCard& card, size_t index, float alp
         brush(gray(0.94f, 0.9f * transparency));
         for (int tile = 0; !custom && tile < 4; ++tile) {
             const float left = tile % 2 ? cx + gap * 0.5f : cx - gap * 0.5f - cell, top = tile / 2 ? cy + gap * 0.5f : cy - gap * 0.5f - cell;
-            target_->DrawRoundedRectangle(D2D1::RoundedRect(D2D1::RectF(left, top, left + cell, top + cell), cell * 0.25f, cell * 0.25f), solid_.Get(), 2.2f);
+            target_->DrawRoundedRectangle(corners::rect(D2D1::RectF(left, top, left + cell, top + cell), cell * 0.25f, cell * 0.25f), solid_.Get(), 2.2f);
         }
         text(game.name, x + 12, cy + cell + 18, tile_w - 24, 30, button_font_.Get(), gray(0.9f, transparency));
     } else if (game.kind == GameKind::glance || game.kind == GameKind::companion || game.kind == GameKind::tarot ||
@@ -247,6 +247,7 @@ void Renderer::drawRectangularCard(const GameCard& card, size_t index, float alp
             target_->FillGeometry(shape.Get(), solid_.Get());
         }
     }
+    if (focused && isGame(game)) drawGlassSweep(game, index, shape.Get(), rect, transparency);
     if (game.installation.active() || session != SessionState::none)
         drawCardStatusShade(x, y, tile_w, tile_h, transparency * status_fade, shape.Get());
     // The accent outline fades into the plain edge of the other tiles as `emphasis` drops; with the
@@ -281,8 +282,9 @@ void Renderer::drawRectangularCard(const GameCard& card, size_t index, float alp
     } else if (session != SessionState::none) {
         drawCardBadge(x, y, tile_w, tile_h, transparency * status_fade, frozen);
         drawCardStatus(x, y, tile_w, tile_h, transparency * status_fade, frozen ? tr(L"Wstrzymana") : tr(L"W grze"));
-    } else if (emphasis > 0.004f && isGame(game) && !game.installed && game.kind != GameKind::catalog && !cinematic) // Library tiles: the dimming says it.
-        text(localFileGame(game.source) ? missingFileBadge(game) : tr(L"DO INSTALACJI"), x + 8, y + tile_h - 36, tile_w - 16, 28,
+    } else if (game.mac_build == MacBuild::apple_silicon) drawNativeMark(game, {x, y, x + tile_w, y + tile_h}, toast_font_.Get(), 26, transparency);
+    else if (emphasis > 0.004f && isGame(game) && !game.installed && game.kind != GameKind::catalog && !cinematic) // Library tiles: the dimming says it.
+        text(localFileGame(game.source) ? missingFileBadge(game) : tr(L"Do instalacji"), x + 8, y + tile_h - 36, tile_w - 16, 28,
              button_font_.Get(), gray(0.95f, emphasis * transparency));
 }
 
@@ -323,7 +325,7 @@ void Renderer::drawFlixUnfolded(const GameCard& card, size_t index, float alpha)
     ComPtr<ID2D1GradientStopCollection> stops;
     ComPtr<ID2D1LinearGradientBrush> shade;
     const D2D1_GRADIENT_STOP shade_stops[] = {{0, D2D1::ColorF(0.075f, 0.08f, 0.09f, 0)}, {1, D2D1::ColorF(0.075f, 0.08f, 0.09f, 0.92f * transparency * open)}};
-    if (SUCCEEDED(target_->CreateGradientStopCollection(shade_stops, 2, stops.GetAddressOf())) &&
+    if (SUCCEEDED(createStops(shade_stops, 2, stops.GetAddressOf())) &&
         SUCCEEDED(target_->CreateLinearGradientBrush(D2D1::LinearGradientBrushProperties(D2D1::Point2F(0, y + image_h * 0.45f), D2D1::Point2F(0, y + image_h)),
                                                     stops.Get(), shade.GetAddressOf())))
         target_->FillRectangle(D2D1::RectF(x, y + image_h * 0.45f, x + w, y + image_h + 1), shade.Get());
@@ -338,8 +340,8 @@ void Renderer::drawFlixUnfolded(const GameCard& card, size_t index, float alpha)
             if (ink_w > 0 && ink_h > 0) {
                 const float factor = std::min((w - 2 * pad) * 0.62f / ink_w, image_h * 0.42f / ink_h);
                 const float bottom = y + image_h - 12;
-                target_->DrawBitmap(logo->bitmap.Get(), D2D1::RectF(x + pad, bottom - ink_h * factor, x + pad + ink_w * factor, bottom),
-                                    content * reveal(*logo), D2D1_BITMAP_INTERPOLATION_MODE_LINEAR, &source);
+                drawLogo(*logo, D2D1::RectF(x + pad, bottom - ink_h * factor, x + pad + ink_w * factor, bottom),
+                                    content * reveal(*logo), source);
             }
         } else textLine(card.game.name, x + pad, y + image_h - 30, w - 2 * pad, category_font_.Get(), gray(0.97f, content), DWRITE_TEXT_ALIGNMENT_LEADING);
     }
@@ -354,8 +356,8 @@ void Renderer::drawFlixUnfolded(const GameCard& card, size_t index, float alpha)
         const bool details = context_->flix_unfold_details;
         const D2D1_COLOR_F dark = D2D1::ColorF(0.05f, 0.055f, 0.06f, content);
         const D2D1_COLOR_F glyph_ink = details ? gray(0.95f, content) : dark;
-        if (details) { brush(gray(1, 0.55f * content)); target_->DrawEllipse(D2D1::Ellipse(D2D1::Point2F(cx, row1), r, r), solid_.Get(), 1.6f); }
-        else { brush(gray(0.97f, content)); target_->FillEllipse(D2D1::Ellipse(D2D1::Point2F(cx, row1), r, r), solid_.Get()); }
+        if (details) { brush(gray(1, 0.55f * content)); target_->DrawRoundedRectangle(corners::round(D2D1::Point2F(cx, row1), r), solid_.Get(), 1.6f); }
+        else { brush(gray(0.97f, content)); target_->FillRoundedRectangle(corners::round(D2D1::Point2F(cx, row1), r), solid_.Get()); }
         ComPtr<ID2D1PathGeometry> glyph;
         ComPtr<ID2D1GeometrySink> sink;
         if (SUCCEEDED(factory_->CreatePathGeometry(glyph.GetAddressOf())) && SUCCEEDED(glyph->Open(sink.GetAddressOf()))) {
@@ -377,8 +379,8 @@ void Renderer::drawFlixUnfolded(const GameCard& card, size_t index, float alpha)
         // Right: a ring with a chevron, the way to its details.
         const float dx = x + w - pad - r;
         const D2D1_COLOR_F chevron = details ? dark : gray(0.95f, content);
-        if (details) { brush(gray(0.97f, content)); target_->FillEllipse(D2D1::Ellipse(D2D1::Point2F(dx, row1), r, r), solid_.Get()); }
-        else { brush(gray(1, 0.55f * content)); target_->DrawEllipse(D2D1::Ellipse(D2D1::Point2F(dx, row1), r, r), solid_.Get(), 1.6f); }
+        if (details) { brush(gray(0.97f, content)); target_->FillRoundedRectangle(corners::round(D2D1::Point2F(dx, row1), r), solid_.Get()); }
+        else { brush(gray(1, 0.55f * content)); target_->DrawRoundedRectangle(corners::round(D2D1::Point2F(dx, row1), r), solid_.Get(), 1.6f); }
         line(dx - 6, row1 - 2.5f, dx, row1 + 3.5f, chevron, 2.0f);
         line(dx, row1 + 3.5f, dx + 6, row1 - 2.5f, chevron, 2.0f);
         // Rating (in green), then year, playtime and platform.

@@ -237,10 +237,8 @@ bool alive(const std::vector<GameProcess>& processes) {
     return std::any_of(processes.begin(), processes.end(), [](const GameProcess& process) { return open(process) != Open::gone; });
 }
 
-// Raising another program's window needs the display server (X11, Wayland activation), which
-// is the UI's: false lets the caller bring the game forward its own way.
+// focus() is in window_focus_linux.cpp and src/mac/window_focus_mac.mm.
 bool bringForward(void*) { return false; }
-bool focus(const std::vector<GameProcess>&) { return false; }
 #endif
 
 std::optional<std::vector<FrozenGame>> load(const std::filesystem::path& file) {

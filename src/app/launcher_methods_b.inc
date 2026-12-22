@@ -4,11 +4,23 @@ public:
     bool dismissLaunchAnimation(std::chrono::steady_clock::time_point now = std::chrono::steady_clock::now());
 private:
     void loadFriends(bool retry = false); // retry: the same open drawer asking again after a roster without statuses.
-    void loadFriendAvatars(std::vector<SteamFriend> people, uint32_t generation); // On a worker, one message per avatar.
+    void loadFriendAvatars(std::vector<FriendInfo> people, uint32_t generation); // On a worker, one message per avatar.
     // Aurelia's roster with everyone offline (its session announces no presence of its own, so Steam
     // sends none): the friends' public profiles say who is online and in which game, then the avatars.
-    void loadFriendPresence(std::vector<SteamFriend> people, uint32_t generation);
-    void friendPresenceFound(uint32_t generation, std::vector<SteamFriend> people);
+    void loadFriendPresence(std::vector<FriendInfo> people, uint32_t generation);
+    void friendPresenceFound(uint32_t generation, std::vector<FriendInfo> people);
+    // Friends of the other connected accounts (src/app/friend_networks.cpp).
+    std::vector<FriendNetwork> friendNetworks() const;
+    void loadNetworkFriends(uint32_t generation);
+    void composeFriends();                 // friend_sources_ into friends_, the focused friend kept.
+    void friendsEnsureVisible();
+    bool friendTabs() const { return friend_networks_.size() > 1; }
+    int friendTab() const;                 // 0 all, then friend_networks_.
+    void friendsSelectTab(int tab);
+    bool friendClientOffered() const { return friend_filter_ == FriendNetwork::battlenet; }
+    void openFriendClient();
+    void friendsListClick(float left, float x, float y, bool back);
+    bool friendsListHit(float left, float x, float y, bool back) const;
     void startDashboardPoll();
     void stopDashboardPoll();
     void dashboardMove(int horizontal, int vertical);
@@ -391,6 +403,7 @@ private:
     void compatInstall(const compat_tools::Release& release);
     void compatMeasure(const std::filesystem::path& prefix);
     void compatPrefixAction(const std::filesystem::path& prefix, const std::string& action, const std::vector<std::string>& arguments = {});
+    void compatCopyPrefix(const std::filesystem::path& prefix);
     std::wstring compatPrefixName(const launch_options_store::PrefixEntry& entry) const;
     std::wstring compatToolName(const std::string& id) const;
     bool compatSaveOptions(const std::string& key, const std::function<bool(LaunchOptions&)>& change);
@@ -485,6 +498,7 @@ private:
     bool hasShortcut(const Game& game, ShortcutPlace place) const;
     void setShortcut(const Game& game, ShortcutPlace place, bool add);
     const wchar_t* shortcutPlaceName(ShortcutPlace place) const;
+    std::wstring shortcutLabel(ShortcutPlace place) const;
     // What shortcuts start: launchme.exe; Linux: the helper script that execs the current Launchme
     // (written when `create`).
     std::filesystem::path shortcutProgram(bool create) const;
@@ -973,6 +987,7 @@ private:
     bool psfiveStrip() const; // PSfive with "Pasek kategorii": the strip instead of its own tabs.
     std::vector<LibraryTab> homeTabs() const;
     int homeTabIndex() const;
+    float homeTabsTaken() const;
     bool homeTabsClick(float x, float y);
     // The default shelves, XMB and Flix: LB/RB and Page Up/Down change the category (homePage).
     bool homeShoulderCategories() const {
@@ -1093,6 +1108,7 @@ private:
     void tourPrevious();
     void tourPress(int button);
     void tourFinish();
+    void tourSetup(int index); // A card of the last step.
     void tourLayout(int option, bool keyed);
     void tourFocusButton(int amount);
     void tourClick(float x, float y);

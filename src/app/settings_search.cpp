@@ -8,7 +8,7 @@
 #include <functional>
 #include <numbers>
 
-#include "../platform/unicode_text.hpp"
+#include "../library/game_index.hpp"
 
 using namespace settings_ui;
 
@@ -165,8 +165,8 @@ void Launcher::openSettingsSearch() {
 // Every typed word in the hit's title, description or place; 0 = no, 2 = all of them in the title, 1 = elsewhere.
 int Launcher::settingsHitMatch(const SettingsHit& hit, const std::vector<std::wstring>& words) {
     if (words.empty()) return 0;
-    const auto title = unicode_text::lower(hit.title);
-    const auto rest = title + L' ' + unicode_text::lower(hit.description) + L' ' + unicode_text::lower(hit.where);
+    const auto title = game_index::fold(hit.title);
+    const auto rest = title + L' ' + game_index::fold(hit.description) + L' ' + game_index::fold(hit.where);
     const auto all = [&](const std::wstring& text) {
         return std::all_of(words.begin(), words.end(), [&](const std::wstring& word) { return text.find(word) != std::wstring::npos; });
     };
@@ -175,12 +175,10 @@ int Launcher::settingsHitMatch(const SettingsHit& hit, const std::vector<std::ws
 
 std::vector<std::wstring> Launcher::settingsSearchWords(const std::wstring& query) {
     std::vector<std::wstring> words;
-    const auto lowered = unicode_text::lower(query);
-    size_t start = 0;
-    while (start < lowered.size()) {
-        const auto end = lowered.find_first_of(L" \t", start);
-        if (end == std::wstring::npos) { words.push_back(lowered.substr(start)); break; }
-        if (end > start) words.push_back(lowered.substr(start, end - start));
+    // Without accents, as every other search here: "glosnosc" finds "Głośność". A pad's keyboard has none.
+    for (size_t start = 0; start < query.size();) {
+        const auto end = std::min(query.find_first_of(L" \t", start), query.size());
+        if (auto word = game_index::fold(std::wstring_view(query).substr(start, end - start)); !word.empty()) words.push_back(std::move(word));
         start = end + 1;
     }
     return words;

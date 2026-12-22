@@ -3,7 +3,8 @@
 // the Desktop and Programs folders) or the applications menu (Linux: XDG .desktop entries in the
 // desktop folder and ~/.local/share/applications). Each starts Launchme with --jump=launch:<key>, so
 // the game runs with its launch options, Proton/Wine settings and account; Launchme's own shortcuts
-// are told apart from any other by that argument and are never overwritten by it.
+// are told apart from any other by that argument and are never overwritten by it. macOS: a small
+// application per game (<Title>.app) on the desktop and in ~/Applications.
 //
 // Linux: shortcuts (and Launchme's games in Steam) start a small script, <data>/bin/launchme, that
 // execs the current Launchme; it is rewritten when Launchme moves (a new AppImage), so they keep

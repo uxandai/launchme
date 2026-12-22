@@ -17,6 +17,7 @@ void Launcher::enterDown(bool repeated) {
     if (libraryDialogOpen()) { libraryDialogKey(VK_RETURN, repeated); return; }
     if (identifyOpen()) { if (!repeated) identifyAccept(); return; }
     if (gogInstallOpen()) { gogInstallKey(VK_RETURN, repeated); return; }
+    if (topDialog() == Modal::recomp) { recompKey(VK_RETURN, repeated); return; }
     if (customEditorOpen()) { customEditorKey(VK_RETURN, repeated); return; }
     if (repeated || pending_launch_) return;
     if (friends_open_) { if (!dashboardPress(1, true, GetTickCount64())) friendsAccept(); return; } // The drawer overlays every screen.
@@ -103,15 +104,11 @@ void Launcher::accept() {
     // details), the details screen and the Detailed view's buttons keep launch()'s handling.
     const bool details = settings_.accept_action == AppSettings::AcceptAction::details &&
         !launchAnimationActive() && !emulationIntroActive() && !pending_launch_ && !friends_open_ && !category_menu_open_ && !quick_open_ && !menu_open_ &&
-        screen_ != ScreenMode::plugin_page && !identifyOpen() && !gogInstallOpen() && !customEditorOpen() && !cropOpen() &&
+        screen_ != ScreenMode::plugin_page && !identifyOpen() && !gogInstallOpen() && !recompOpen() && !customEditorOpen() && !cropOpen() &&
         !devicesOpen() && !artworkOpen() && !achievementsOpen() && !(categoryRailActive() && category_rail_focus_) &&
         (screen_ == ScreenMode::shelves || screen_ == ScreenMode::platform_games || screen_ == ScreenMode::library || screen_ == ScreenMode::search) &&
         !(libraryControls() && (library_controls_.focus >= 0 || library_controls_.open() || library_controls_.action >= 0)) && !libraryBandFocused() &&
         selected_ < cards_.size() && isGame(cards_[selected_].game) && cards_[selected_].game.kind != GameKind::catalog;
-    // Półka and Cover Flow: the case is held up first (Graj, Otwórz and Szczegóły are beside it).
-    if (gameCaseLibrary() && !launchAnimationActive() && !emulationIntroActive() && !pending_launch_ && !friends_open_ && !category_menu_open_ && !quick_open_ && !menu_open_ &&
-        topDialog() == Modal::none && !(library_controls_.focus >= 0 || library_controls_.open()) &&
-        selected_ < cards_.size() && isGame(cards_[selected_].game) && cards_[selected_].game.kind != GameKind::catalog) { openGameCase(); return; }
     if (details) openDetails(cards_[selected_].game); else launch();
 }
 
@@ -126,6 +123,7 @@ void Launcher::launch() {
     if (identifyOpen()) { identifyAccept(); return; }
     if (downloadsOpen() && !friends_open_ && !gogInstallOpen()) { downloadsAccept(); return; }
     if (gogInstallOpen()) { gogInstallAccept(); return; }
+    if (topDialog() == Modal::recomp) { recompAccept(); return; }
     if (searchBackFocused() && !friends_open_ && !menu_open_) { back(); return; }
     if (recentSearchFocused() && !friends_open_ && !menu_open_) { useRecentSearch(); return; }
     if (customEditorOpen()) { customEditorAccept(); return; }
@@ -241,6 +239,7 @@ void Launcher::launchGame(const Game& original, bool via_steam) {
     if (active.openbnet_managed && !active.installed && !active.installation.playable) { openBnetInstall(active); return; }
     if (active.source == GameSource::gog && !active.installed && !gog_state_.account.empty() &&
         (!active.account_id.empty() || active.installation.active())) { openGogInstall(active); return; }
+    if (active.source == GameSource::itch && !active.installed && !active.account_id.empty()) { openItchInstall(active); return; }
     if (active.source == GameSource::epic && !active.installed && !epic_state_.account.empty() &&
         (!active.account_id.empty() || active.installation.active())) { openEpicInstall(active); return; }
     if (active.source == GameSource::epic && active.epic_managed) {
@@ -321,6 +320,16 @@ void Launcher::finishLaunch() {
 #ifndef _WIN32
     // A Windows program runs through umu/Proton/Wine with the game's options in its prefix.
     if (compatGame(pending_game_)) action.compat = launch_options_store::compatLaunch(pending_game_);
+    // The mods in its folder (game_mods.hpp): Wine is told to load their DLLs, unless the game's options say otherwise.
+    if (action.compat && action.kind == ActionKind::play)
+        if (const auto wanted = game_mods::overridesUnder(modsData(), gameFolder(pending_game_)); !wanted.empty()) {
+            auto modded = std::make_shared<CompatLaunch>(*action.compat);
+            const auto own = launch_options_catalog::dllEntries(modded->options.dll_overrides);
+            for (const auto& entry : launch_options_catalog::dllEntries(wanted))
+                if (std::none_of(own.begin(), own.end(), [&](const auto& set) { return set.dlls == entry.dlls; }))
+                    modded->options.dll_overrides = launch_options_catalog::withDllOverride(modded->options.dll_overrides, entry.dlls, std::string_view(entry.mode));
+            action.compat = std::move(modded);
+        }
     if (action.compat && action.kind == ActionKind::play && gogCometWanted(pending_game_)) {
         gogGalaxyServiceIntoPrefix(*action.compat);
         gogOverlayWrap(action); // GOG Galaxy's overlay: galaxy-helper starts the game and attaches it.
@@ -332,12 +341,34 @@ void Launcher::finishLaunch() {
         action.compat = std::move(logged);
     }
 #endif
+#ifdef __APPLE__
+    // The frame limit of a Windows game: DXMT's own (the other engines have none; they ignore it).
+    if (const int limit = gameFpsLimit(gameKey(pending_game_)); action.kind == ActionKind::play && action.compat && limit > 0) {
+        auto limited = std::make_shared<CompatLaunch>(*action.compat);
+        auto& environment = limited->options.environment;
+        auto config = std::find_if(environment.begin(), environment.end(), [](const auto& one) { return one.name == "DXMT_CONFIG"; });
+        if (config == environment.end()) { environment.push_back({}); config = environment.end() - 1; config->name = "DXMT_CONFIG"; }
+        config->value = game_hud::dxmtLimit(config->value, limit);
+        action.compat = std::move(limited);
+    }
+#endif
+#ifndef _WIN32
+    // Its frames are measured, its widget shown and its limit kept by what it is started with (game_hud.hpp).
+    if (action.kind == ActionKind::play) {
+        auto more = game_hud::variables(gameHudLook(pending_game_, action.compat.get()));
+        // A variable the game already has (its launch options) stays.
+        std::erase_if(more, [&](const auto& one) {
+            return std::any_of(action.environment.begin(), action.environment.end(), [&](const auto& own) { return own.first == one.first; });
+        });
+        action.environment.insert(action.environment.end(), more.begin(), more.end());
+    }
+#endif
     // Opcje uruchamiania's switches: the game's log begins, HDR goes on.
     const auto flags_key = gameKey(pending_game_);
     if (action.kind == ActionKind::play) launchFlagsBegin(pending_game_, &action);
 #ifndef _WIN32
     if (action.compat && !launchLog(flags_key).empty())
-        launchFlagsNote(flags_key, L"Proton / Wine logs: " + (wine_runner::logFolder(userConfigDirectory()) / wine_runner::logName(*action.compat)).wstring() + L"(.log)");
+        launchFlagsNote(flags_key, std::wstring(tr(L"Proton / Wine")) + L": " + (wine_runner::logFolder(userConfigDirectory()) / wine_runner::logName(*action.compat)).wstring() + L"(.log)");
 #endif
 #ifndef LAUNCHME_UI_TEST
     // Watch for Steam's progress window. Leave launch options and unknown dialogs visible.

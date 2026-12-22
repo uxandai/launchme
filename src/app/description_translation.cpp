@@ -69,7 +69,7 @@ bool Launcher::descriptionsByModel() const { return settings_.companion && setti
 
 std::wstring Launcher::descriptionTranslationNote() {
     auto& state = description_translation_;
-    std::wstring note = tr(L"Opisy gier (także te z Właściwości gry → Ogólne) w wybranym języku; te już w nim napisane zostają bez zmian.");
+    std::wstring note = tr(L"Opisy gier w wybranym języku.");
     note += L" ";
     const bool key = storedUserSecret(L"deepl_api_key.txt");
     if (descriptionsByModel()) note += tr(L"Tłumaczy model asystentki.");

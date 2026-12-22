@@ -179,7 +179,11 @@ int LauncherUiTest::screenshots(HWND window) {
     app.quick_selected_ = bar_idx;
     app.quickAccept();
     if (!app.screenshotsOpen()) return 8809;
-    if (!waitUntil([&] { return !app.screenshots_.ui.loading && app.screenshots_.ui.visible.size() == 2; })) return 8810;
+    if (!waitUntil([&] { return !app.screenshots_.ui.loading && app.screenshots_.ui.visible.size() == 2; })) {
+        std::cerr << "gallery: loading=" << app.screenshots_.ui.loading << " all=" << app.screenshots_.ui.all.size()
+                  << " visible=" << app.screenshots_.ui.visible.size() << '\n';
+        return 8810;
+    }
     // Newest on top: Cyberpunk 2077 first, Elden Ring second; groups alphabetical.
     if (app.screenshots_.ui.entryAt(0)->game_name != L"Cyberpunk 2077" ||
         app.screenshots_.ui.entryAt(1)->game_name != L"Elden Ring") return 8811;

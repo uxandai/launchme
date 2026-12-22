@@ -326,6 +326,7 @@ if(BUILD_TESTING)
     add_test(NAME soundtrack_player_tv_and_desktop COMMAND launcher_ui_tests --music-player)
     add_test(NAME game_music_settings_and_suppression COMMAND launcher_ui_tests --game-music)
     launchme_executable(store_hub_tests TEST store_hub_launchers_promotions_and_grid SOURCES tests/store_hub_tests.cpp)
+    launchme_executable(recomps_tests TEST recomps_catalogue_manifest_and_install SOURCES tests/recomps_tests.cpp)
     launchme_executable(updater_tests TEST updater_release_package_and_swap SOURCES tests/updater_tests.cpp)
     launchme_executable(aurelia_tests TEST aurelia_protocol_install_and_process SOURCES tests/aurelia_tests.cpp)
     launchme_executable(amazon_tests TEST amazon_nile_contracts SOURCES tests/amazon_tests.cpp)
@@ -532,6 +533,8 @@ add_test(NAME nfc_cartridges_tab_and_launch COMMAND launcher_ui_tests --nfc)
 add_test(NAME metadata_find_in_edit_metadata COMMAND launcher_ui_tests --metadata-find)
 add_test(NAME library_collection_tiles COMMAND launcher_ui_tests --collection-band)
 add_test(NAME desktop_076 COMMAND launcher_ui_tests --ux-076)
+add_test(NAME system_screens_sounds_sweep_and_reset COMMAND launcher_ui_tests --system)
+add_test(NAME friends_of_every_network COMMAND launcher_ui_tests --friends)
 add_test(NAME low_memory_mode COMMAND launcher_ui_tests --low-memory)
     add_test(NAME hltb_details_and_active_game_widget COMMAND launcher_ui_tests --hltb-details)
     add_test(NAME plugin_achievements_for_other_stores COMMAND launcher_ui_tests --plugin-achievements)
@@ -561,6 +564,7 @@ add_test(NAME low_memory_mode COMMAND launcher_ui_tests --low-memory)
     add_test(NAME animated_artwork_gallery_and_focus COMMAND launcher_ui_tests --animated-art)
     add_test(NAME wallpaper_engine_video_source COMMAND launcher_ui_tests --wallpaper-engine)
     add_test(NAME theme_studio_tabs_cards_and_saved_looks COMMAND launcher_ui_tests --theme-studio)
+    add_test(NAME light_interface_over_any_wallpaper COMMAND launcher_ui_tests --light-mode)
     add_test(NAME emulation_settings_pages_and_add_folder COMMAND launcher_ui_tests --emulation)
     set_tests_properties(tarot_reading_cards_and_results PROPERTIES TIMEOUT 60)
     add_test(NAME companion_home_chat_and_settings COMMAND launcher_ui_tests --companion)
@@ -630,6 +634,8 @@ add_test(NAME low_memory_mode COMMAND launcher_ui_tests --low-memory)
         SOURCES tests/collections_tests.cpp src/library/collections.cpp src/library/visibility.cpp src/net/json.cpp)
     launchme_executable(friends_layout_tests TEST friends_sidebar_navigation
         SOURCES tests/friends_layout_tests.cpp)
+    launchme_executable(friend_networks_tests TEST friend_networks_answers
+        SOURCES tests/friend_networks_tests.cpp)
     launchme_executable(frame_limiter_tests TEST frame_limiter_paces_presents
         SOURCES tests/frame_limiter_tests.cpp LIBS d3d11 dxgi)
     add_dependencies(frame_limiter_tests launchme_limiter)
@@ -654,8 +660,12 @@ add_test(NAME low_memory_mode COMMAND launcher_ui_tests --low-memory)
         SOURCES tests/owned_games_tests.cpp src/library/owned_games.cpp ${LAUNCHME_WEB_SOURCES}
         LIBS winhttp shell32 ole32)
     launchme_executable(steam_owned_tests TEST steam_client_owned_library SOURCES tests/steam_owned_tests.cpp)
+    launchme_executable(scheme_tests TEST light_interface_colours
+        SOURCES tests/scheme_tests.cpp)
     launchme_executable(ink_bounds_tests TEST logo_ink_bounds
         SOURCES tests/ink_bounds_tests.cpp)
+    launchme_executable(media_relief_tests TEST media_relief
+        SOURCES tests/media_relief_tests.cpp)
     launchme_executable(brand_icons_tests TEST brand_marks_and_launchme_logo
         SOURCES tests/brand_icons_tests.cpp src/ui/brand_icons.cpp LIBS d2d1)
     launchme_executable(shortcuts_tests TEST steam_nonsteam_shortcuts
@@ -691,6 +701,8 @@ add_test(NAME low_memory_mode COMMAND launcher_ui_tests --low-memory)
         SOURCES tests/screensaver_tests.cpp)
     launchme_executable(sound_packs_tests TEST custom_ui_sound_sets
         SOURCES tests/sound_packs_tests.cpp)
+    launchme_executable(navigation_sound_tests TEST navigation_sound_runs_and_edges
+        SOURCES tests/navigation_sound_tests.cpp)
     launchme_executable(input_gesture_tests TEST guide_start_hold_gestures
         SOURCES tests/input_gesture_tests.cpp)
     launchme_executable(low_memory_tests TEST low_memory_block_compression

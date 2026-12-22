@@ -11,6 +11,7 @@
 #include "file_listing.hpp"
 #include "process_spawn.hpp"
 #include "system.hpp"
+#include "../library/mac_build.hpp"
 #include "../library/xdg_paths.hpp"
 #include <sys/stat.h>
 #endif
@@ -146,15 +147,118 @@ bool remove(Place place, const std::string& key, const std::wstring& title) {
 namespace {
 std::string utf8(const std::wstring& text) { return text_encoding::utf8Lenient(text); }
 
+std::string read(const std::filesystem::path& file) {
+    std::ifstream in(file, std::ios::binary);
+    return {std::istreambuf_iterator<char>(in), std::istreambuf_iterator<char>()};
+}
+
+// Written beside, then moved over it: never a half-written file.
+bool write(const std::filesystem::path& file, const std::string& text, mode_t mode) {
+    const auto part = file.string() + ".part";
+    {
+        std::ofstream out(part, std::ios::binary | std::ios::trunc);
+        if (!out) return false;
+        out << text;
+        if (!out.flush()) return false;
+    }
+    ::chmod(part.c_str(), mode);
+    std::error_code ec;
+    std::filesystem::rename(part, file, ec);
+    if (ec) std::filesystem::remove(part, ec);
+    return !ec;
+}
+
+#ifdef __APPLE__
+// One application per game, <Title>.app: Finder, Launchpad and the Dock know nothing else. It holds a
+// script that starts Launchme; its Info.plist says whose it is.
+constexpr std::string_view key_entry = "LaunchmeGame";
+
+std::string xml(const std::string& text) {
+    std::string result;
+    for (const char c : text) {
+        if (c == '&') result += "&amp;";
+        else if (c == '<') result += "&lt;";
+        else if (c == '>') result += "&gt;";
+        else if (static_cast<unsigned char>(c) >= 32) result += c;
+    }
+    return result;
+}
+
+bool ours(const std::filesystem::path& bundle, const std::string& key) {
+    return !bundle.empty() && mac_build::property(bundle, key_entry) == utf8(hex(key));
+}
+
+// A name Finder can show: no separators, no leading dot.
+std::filesystem::path nameOf(const Shortcut& shortcut) {
+    std::wstring name;
+    for (const wchar_t c : shortcut.title.substr(0, 80)) if (c >= 32) name += c == L'/' || c == L':' || c == L'\\' ? L'-' : c;
+    while (!name.empty() && (name.back() == L' ' || name.back() == L'.')) name.pop_back();
+    while (!name.empty() && (name.front() == L' ' || name.front() == L'.')) name.erase(name.begin());
+    return std::filesystem::path(name.empty() ? L"Launchme " + text_encoding::wideLenient(slug(shortcut.key)) : name);
+}
+
+// An .icns holding the one 256x256 PNG.
+std::string icnsOf(const std::string& png) {
+    const auto big = [](size_t value) { return std::string{static_cast<char>(value >> 24), static_cast<char>(value >> 16), static_cast<char>(value >> 8), static_cast<char>(value)}; };
+    return "icns" + big(png.size() + 16) + "ic08" + big(png.size() + 8) + png;
+}
+} // namespace
+
+std::filesystem::path folder(Place place) {
+    if (place == Place::desktop) return file_listing::knownFolder(file_listing::Known::desktop);
+    const auto home = xdg_paths::home();
+    return home.empty() ? home : home / "Applications"; // The user's own; Launchpad and Spotlight read it too.
+}
+
+std::filesystem::path find(Place place, const std::string& key, const std::wstring& title) {
+    const auto base = folder(place);
+    if (base.empty()) return {};
+    if (const auto usual = base / (nameOf({title, key, {}, {}}).string() + ".app"); ours(usual, key)) return usual;
+    std::error_code ec; // Renamed, or the game was.
+    int seen = 0;
+    for (std::filesystem::directory_iterator item(base, std::filesystem::directory_options::skip_permission_denied, ec), end; !ec && item != end && ++seen <= 2000; item.increment(ec))
+        if (item->path().extension() == ".app" && ours(item->path(), key)) return item->path();
+    return {};
+}
+
+std::filesystem::path create(Place place, const Shortcut& shortcut) {
+    const auto base = folder(place);
+    if (base.empty() || shortcut.program.empty()) return {};
+    std::error_code ec;
+    auto bundle = find(place, shortcut.key, shortcut.title);
+    const auto name = nameOf(shortcut).string();
+    for (int number = 1; bundle.empty() && number < 100; ++number) // Someone else's application of that name: kept.
+        if (auto free = base / (name + (number == 1 ? "" : " " + std::to_string(number)) + ".app"); !std::filesystem::exists(std::filesystem::symlink_status(free, ec))) bundle = free;
+    if (bundle.empty()) return {};
+    const auto contents = bundle / "Contents";
+    std::filesystem::create_directories(contents / "MacOS", ec);
+    std::filesystem::create_directories(contents / "Resources", ec);
+    const auto png = shortcut.icon.empty() ? std::string{} : read(shortcut.icon);
+    const bool icon = png.starts_with("\x89PNG") && write(contents / "Resources" / "game.icns", icnsOf(png), 0644);
+    const auto entry = [](std::string_view key, const std::string& value) { return "  <key>" + std::string(key) + "</key><string>" + xml(value) + "</string>\n"; };
+    std::string plist = "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n<!DOCTYPE plist PUBLIC \"-//Apple//DTD PLIST 1.0//EN\" \"http://www.apple.com/DTDs/PropertyList-1.0.dtd\">\n<plist version=\"1.0\"><dict>\n";
+    plist += entry("CFBundleExecutable", "play") + entry("CFBundleIdentifier", "app.launchme.game." + slug(shortcut.key)) + entry("CFBundleName", utf8(shortcut.title));
+    plist += entry("CFBundlePackageType", "APPL") + entry("CFBundleVersion", "1") + entry("CFBundleShortVersionString", "1.0") + entry("LSApplicationCategoryType", "public.app-category.games");
+    if (icon) plist += entry("CFBundleIconFile", "game");
+    plist += entry(key_entry, utf8(hex(shortcut.key))) + "  <key>LSUIElement</key><true/>\n</dict></plist>\n"; // The script itself needs no place in the Dock.
+    const auto script = "#!/bin/sh\nexec " + process_spawn::shellQuote(shortcut.program.string()) + " " + utf8(arguments(shortcut.key)) + "\n";
+    if (!write(contents / "MacOS" / "play", script, 0755) || !write(contents / "Info.plist", plist, 0644)) return {};
+    std::filesystem::last_write_time(bundle, std::filesystem::file_time_type::clock::now(), ec); // Finder reads the icon again.
+    return bundle;
+}
+
+bool remove(Place place, const std::string& key, const std::wstring& title) {
+    const auto bundle = find(place, key, title);
+    if (bundle.empty()) return true;
+    std::error_code ec;
+    return std::filesystem::remove_all(bundle, ec) != static_cast<std::uintmax_t>(-1);
+}
+
+#else
 // One .desktop file per game: launchme-<slug>.desktop.
 std::filesystem::path fileOf(Place place, const std::string& key) {
     const auto base = folder(place);
     return base.empty() ? base : base / ("launchme-" + slug(key) + ".desktop");
-}
-
-std::string read(const std::filesystem::path& file) {
-    std::ifstream in(file, std::ios::binary);
-    return {std::istreambuf_iterator<char>(in), std::istreambuf_iterator<char>()};
 }
 
 bool ours(const std::filesystem::path& file, const std::string& key) {
@@ -191,27 +295,6 @@ std::string execArgument(const std::string& text) {
     return result;
 }
 
-std::string shellQuote(const std::string& text) {
-    std::string result = "'";
-    for (const char c : text) result += c == '\'' ? std::string("'\\''") : std::string(1, c);
-    return result + "'";
-}
-
-// Written beside, then moved over it: never a half-written file.
-bool write(const std::filesystem::path& file, const std::string& text, mode_t mode) {
-    const auto part = file.string() + ".part";
-    {
-        std::ofstream out(part, std::ios::binary | std::ios::trunc);
-        if (!out) return false;
-        out << text;
-        if (!out.flush()) return false;
-    }
-    ::chmod(part.c_str(), mode);
-    std::error_code ec;
-    std::filesystem::rename(part, file, ec);
-    if (ec) std::filesystem::remove(part, ec);
-    return !ec;
-}
 } // namespace
 
 std::filesystem::path folder(Place place) {
@@ -254,6 +337,8 @@ bool remove(Place place, const std::string& key, const std::wstring& title) {
     return file.empty() || std::filesystem::remove(file, ec);
 }
 
+#endif
+
 std::filesystem::path helper(const std::filesystem::path& data, const std::filesystem::path& program, bool create) {
     if (data.empty() || program.empty()) return {};
     const auto file = data / "bin" / "launchme";
@@ -263,8 +348,8 @@ std::filesystem::path helper(const std::filesystem::path& data, const std::files
         "# Launchme's shortcuts (desktop, applications menu, Steam) start it through this script;\n"
         "# Launchme rewrites it when it moves (a new AppImage), so they keep working.\n";
     if (const auto config = system_info::environment(L"LAUNCHME_CONFIG_DIR", 4095); config && !config->empty())
-        text += "export LAUNCHME_CONFIG_DIR=" + shellQuote(utf8(*config)) + "\n";
-    text += "exec " + shellQuote(program.string()) + " \"$@\"\n";
+        text += "export LAUNCHME_CONFIG_DIR=" + process_spawn::shellQuote(utf8(*config)) + "\n";
+    text += "exec " + process_spawn::shellQuote(program.string()) + " \"$@\"\n";
     if (read(file) == text) return file;
     std::filesystem::create_directories(file.parent_path(), ec);
     return write(file, text, 0755) ? file : std::filesystem::path{};

@@ -227,7 +227,7 @@ GameAction backendAction(std::string_view runner, const Install& install, const 
     std::string platform = install.platform;
     std::transform(platform.begin(), platform.end(), platform.begin(), [](unsigned char ch) { return static_cast<char>(std::tolower(ch)); });
     const bool native = platform == "linux";
-    if (!native && platform != "windows") return {}; // macOS builds.
+    if (!native && platform != "windows") return {}; // macOS builds: Heroic starts them itself (its link).
     // Environment, in Heroic's order (later wins): the game's own variables, Wine's, the backend's config.
     std::vector<std::pair<std::string, std::string>> environment = settings.environment;
     std::vector<std::string> flags;
@@ -336,11 +336,19 @@ std::vector<std::filesystem::path> configFolders() {
     std::vector<std::filesystem::path> result;
     for (const auto& base : {xdg_paths::configHome(), xdg_paths::flatpakHome(L"com.heroicgameslauncher.hgl") / "config"})
         if (!base.empty() && isFolder(base / "heroic")) result.push_back(base / "heroic");
+#ifdef __APPLE__
+    if (const auto home = xdg_paths::home(); !home.empty())
+        if (const auto folder = home / "Library" / "Application Support" / "heroic"; isFolder(folder)) result.push_back(folder);
+#endif
     return result;
 }
 
 std::filesystem::path executable() {
     if (auto found = xdg_paths::findProgram({L"heroic"}); !found.empty()) return found;
+#ifdef __APPLE__
+    for (const auto& folder : {std::filesystem::path("/Applications"), xdg_paths::home() / "Applications"})
+        if (const auto program = folder / "Heroic.app" / "Contents" / "MacOS" / "Heroic"; xdg_paths::executableFile(program)) return program;
+#endif
     if (xdg_paths::executableFile("/opt/Heroic/heroic")) return "/opt/Heroic/heroic";
     return xdg_paths::flatpakWrapper(L"com.heroicgameslauncher.hgl");
 }

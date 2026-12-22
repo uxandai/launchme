@@ -108,7 +108,7 @@ void Launcher::themeBuildOptions() {
         std::vector<theme_ui::Card> list;
         int chosen = -1;
         for (size_t i = 0; i < values.size(); ++i) {
-            list.push_back({tr(labels[i]), values[i]});
+            list.push_back({tr(id == Id::exit_color ? labels[i] : settings_ui::accentName(labels[i], renderer_.light())), values[i]});
             if (values[i] == current) chosen = static_cast<int>(i);
         }
         if (chosen < 0) { wchar_t custom[32]{}; swprintf_s(custom, L"#%06X", current); list.push_back({custom, current}); chosen = static_cast<int>(list.size()) - 1; }
@@ -119,6 +119,7 @@ void Launcher::themeBuildOptions() {
     switch (state.current()) {
     case theme_ui::Tab::layout: {
         cards(Id::home_layout, Look::layout, L"Układ trybu TV", std::min(static_cast<int>(s.home_layout), home_layout_count - 1), names(home_layouts, home_layout_count));
+        cards(Id::tv_corners, Look::corners, L"Rogi w trybie TV", s.tv_square ? 1 : 0, names(corner_shapes, corner_shapes.size()));
         toggle(Id::installed_only, L"Pokaż tylko zainstalowane", !s.show_uninstalled);
         options.back().section = tr(L"Widoczność gier");
         toggle(Id::show_private, L"Pokaż ukryte", s.show_private);
@@ -204,8 +205,10 @@ void Launcher::themeBuildOptions() {
         break;
     case theme_ui::Tab::overlay: // The Guide overlay over a game: its look first, then whether it is on and its shortcuts.
         cards(Id::overlay_style, Look::overlay, L"Styl nakładki", static_cast<int>(s.overlay_style), names(overlay_styles, overlay_styles.size()));
+#ifndef _WIN32
+        toggle(Id::guide_overlay, L"Guide wraca z gry", s.guide_overlay);
+#else
         toggle(Id::guide_overlay, L"Nakładka w grze", s.guide_overlay);
-#ifdef _WIN32
         if (s.guide_overlay) {
             cards(Id::device_menu, Look::text, L"Menu kontrolerów i dźwięku", static_cast<int>(s.device_menu), names(device_menus, device_menus.size()));
             cards(Id::overlay_key, Look::text, L"Skrót klawiaturowy nakładki", static_cast<int>(s.overlay_key), names(overlay_keys, overlay_keys.size()));
@@ -254,10 +257,12 @@ void Launcher::themeBuildOptions() {
         cards(Id::glow_motion, Look::motion, L"Animacja poświaty", s.glow_pulse ? 1 : s.glow_trace ? 2 : 0,
               {{tr(motionName(0))}, {tr(motionName(1))}, {tr(motionName(2))}});
         toggle(Id::cover_art_glow, L"Poświata z okładki", s.cover_art_glow);
+        toggle(Id::glass_sweep, L"Szklany błysk", s.glass_sweep);
         toggle(Id::focus_spring, L"Sprężysty obrys fokusu", s.focus_spring);
         toggle(Id::console_colors, L"Kolorowe kafelki konsol", s.console_colors);
         break;
     case theme_ui::Tab::colors:
+        cards(Id::tv_scheme, Look::scheme, L"Kolory trybu TV", static_cast<int>(s.tv_scheme), names(schemes, schemes.size()));
         colors(Id::ui_accent, L"Kolor akcentu interfejsu", s.ui_accent_rgb, ui_accents, ui_accent_names);
         colors(Id::button_color, L"Kolor przycisków", s.button_rgb, button_colors, button_color_names);
         cards(Id::button_idle, Look::idle, L"Pozostałe przyciski", static_cast<int>(s.button_idle), {{tr(idleName(0))}, {tr(idleName(1))}, {tr(idleName(2))}});
@@ -303,8 +308,7 @@ void Launcher::themeBuildOptions() {
             toggle(Id::desktop_gray_uninstalled, L"Niezainstalowane w czerni i bieli", s.desktop_gray_uninstalled);
             toggle(Id::desktop_poster_glow, L"Kolorowy obrys i poświata", s.desktop_poster_glow);
         }
-#ifdef _WIN32
-        if (!desktop_mode_) { // Tryb TV's CRT filter, last; its own options only while it is on. Windows only for now.
+        if (crt_filter::available && !desktop_mode_) { // Tryb TV's CRT filter, last; its own options only while it is on.
             toggle(Id::crt, L"Filtr CRT", s.crt);
             options.back().section = tr(L"Efekty obrazu");
             if (s.crt) {
@@ -317,7 +321,6 @@ void Launcher::themeBuildOptions() {
                 slider(Id::crt_phosphor, L"Fosfor (powidok)", s.crt_phosphor, percent(s.crt_phosphor));
             }
         }
-#endif
         break;
     }
     for (auto& o : options) { // What is drawn glides from where the same option stood.

@@ -15,10 +15,13 @@ int main() {
         {"name":"ludusavi-v0.31.0-legal.zip","browser_download_url":"https://github.com/mtkennerly/ludusavi/releases/download/v0.31.0/ludusavi-v0.31.0-legal.zip"},
         {"name":"ludusavi-v0.31.0-legacy-linux.tar.gz","browser_download_url":"https://github.com/mtkennerly/ludusavi/releases/download/v0.31.0/ludusavi-v0.31.0-legacy-linux.tar.gz"},
         {"name":"ludusavi-v0.31.0-linux.tar.gz","browser_download_url":"https://github.com/mtkennerly/ludusavi/releases/download/v0.31.0/ludusavi-v0.31.0-linux.tar.gz"},
+        {"name":"ludusavi-v0.31.0-mac.tar.gz","browser_download_url":"https://github.com/mtkennerly/ludusavi/releases/download/v0.31.0/ludusavi-v0.31.0-mac.tar.gz"},
         {"name":"ludusavi-v0.31.0-win64.zip","browser_download_url":"https://github.com/mtkennerly/ludusavi/releases/download/v0.31.0/ludusavi-v0.31.0-win64.zip"},
         {"name":"ludusavi-v0.31.0-win32.zip","browser_download_url":"https://evil.example/ludusavi-v0.31.0-win32.zip"}]})");
 #ifdef _WIN32
     check(release && release->asset == "ludusavi-v0.31.0-win64.zip" && release->tag == "v0.31.0", "Windows package");
+#elif defined(__APPLE__)
+    check(release && release->asset == "ludusavi-v0.31.0-mac.tar.gz", "macOS package");
 #else
     check(release && release->asset == "ludusavi-v0.31.0-linux.tar.gz", "Linux package");
 #endif

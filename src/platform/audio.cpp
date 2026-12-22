@@ -37,9 +37,17 @@ void Audio::recover() {
 }
 
 void Audio::navigate(bool preview) {
-    if (!ui_.on || (!preview && (desktop_ || !ui_.moves || ui_video_muted_))) return; // The desktop window moves silently, like other desktop applications.
-    if (!navigation_clip_.samples.empty()) playClip(navigation_clip_, navigation_volume_ * ui_.volume);
-    else play(false);
+    if (preview) { if (ui_.on) playMove(navigation_sound::main_tone); return; }
+    if (!movesHeard()) return; // The desktop window moves silently, like other desktop applications.
+    playMove(run_.step(focus_weight_ ? focus_weight_() : navigation_sound::Weight::main, GetTickCount64()));
+}
+void Audio::edge() {
+    if (!movesHeard()) return;
+    if (const auto tone = run_.edge(GetTickCount64())) playMove(*tone);
+}
+void Audio::playMove(navigation_sound::Tone tone) {
+    if (!navigation_clip_.samples.empty()) playClip(navigation_clip_, navigation_volume_ * ui_.volume * tone.volume, tone.pitch);
+    else play(false, tone);
 }
 void Audio::setDesktop(bool desktop) {
     if (desktop_ == desktop) return;
@@ -57,11 +65,13 @@ void Audio::boot() {
     boot_pending_ = false; // Missing/disabled/failed boot must not leave music waiting forever.
 }
 void Audio::launch() {
+    run_.drop();
     if (!ui_.on || !ui_.launch) return;
     if (!start_clip_.samples.empty()) playClip(start_clip_, 0.5f * ui_.volume);
     else play(true);
 }
 void Audio::context() {
+    run_.drop();
     if (desktop_ || !ui_.on || !ui_.menus || ui_video_muted_) return;
     if (!open_clip_.samples.empty()) playClip(open_clip_, 0.5f * ui_.volume);
     else navigate(true); // The move's sound, though moves themselves are switched off.
@@ -69,6 +79,7 @@ void Audio::context() {
 void Audio::drawer() { context(); }
 void Audio::quick() { context(); }
 void Audio::back() {
+    run_.drop();
     if (desktop_ || !ui_.on || !ui_.menus || ui_video_muted_ || back_clip_.samples.empty()) return;
     const auto now = GetTickCount64();
     if (now - last_back_ < 90) return;
@@ -421,11 +432,18 @@ void Audio::setMusicLevel(float volume) {
     if (!musicBlocked() && !gameBlocksTheme() && music_target_ > 0 && music_voice_ && !music_running_ && music_voice_->start()) music_running_ = true;
 }
 
-Audio::Playing* Audio::playClip(const AudioClip& clip, float volume) {
+Audio::Playing* Audio::playClip(const AudioClip& clip, float volume, float pitch) {
     if (!engine_ || clip.samples.empty() || clip.format.size() < sizeof(WAVEFORMATEX)) return nullptr;
     auto sound = std::make_unique<Playing>();
     sound->samples = clip.samples;
-    sound->voice = engine_->voice(*reinterpret_cast<const WAVEFORMATEX*>(clip.format.data()));
+    if (pitch == 1) sound->voice = engine_->voice(*reinterpret_cast<const WAVEFORMATEX*>(clip.format.data()));
+    else { // The same samples at another rate: the output resamples them.
+        auto header = clip.format;
+        auto& format = *reinterpret_cast<WAVEFORMATEX*>(header.data());
+        format.nSamplesPerSec = static_cast<uint32_t>(std::lround(format.nSamplesPerSec * pitch));
+        format.nAvgBytesPerSec = format.nSamplesPerSec * format.nBlockAlign;
+        sound->voice = engine_->voice(format);
+    }
     if (!sound->voice) return nullptr;
     sound->voice->setVolume(volume);
     if (!sound->voice->submit(sound->samples.data(), sound->samples.size(), false, true) || !sound->voice->start()) return nullptr;
@@ -433,7 +451,7 @@ Audio::Playing* Audio::playClip(const AudioClip& clip, float volume) {
     return playing_.back().get();
 }
 
-void Audio::play(bool confirm) {
+void Audio::play(bool confirm, navigation_sound::Tone tone) {
     if (!engine_) return;
     constexpr int rate = 48000;
     const int count = confirm ? 14400 : 4704;
@@ -447,12 +465,13 @@ void Audio::play(bool confirm) {
         const double envelope = fade_in * std::pow(1.0 - static_cast<double>(i) / count, confirm ? 2.1 : 3.5);
         const double overtone = confirm ? 0.25 * std::sin(2.0 * std::numbers::pi * (phase * 1.5))
                                         : 0.18 * std::sin(2.0 * std::numbers::pi * (phase * 2.0));
-        const double tone = std::sin(2.0 * std::numbers::pi * phase) + overtone;
-        pcm[i] = static_cast<int16_t>(std::clamp(tone * envelope * 6100.0, -32767.0, 32767.0));
+        const double wave = std::sin(2.0 * std::numbers::pi * phase) + overtone;
+        pcm[i] = static_cast<int16_t>(std::clamp(wave * envelope * 6100.0, -32767.0, 32767.0));
     }
-    const WAVEFORMATEX format{WAVE_FORMAT_PCM, 1, rate, rate * 2, 2, 16, 0};
+    const auto pitched = static_cast<uint32_t>(std::lround(rate * tone.pitch));
+    const WAVEFORMATEX format{WAVE_FORMAT_PCM, 1, pitched, pitched * 2, 2, 16, 0};
     sound->voice = engine_->voice(format);
-    if (sound->voice) sound->voice->setVolume(ui_.volume);
+    if (sound->voice) sound->voice->setVolume(ui_.volume * tone.volume);
     if (!sound->voice || !sound->voice->submit(sound->samples.data(), sound->samples.size(), false, true) ||
         !sound->voice->start()) return;
     playing_.push_back(std::move(sound));
@@ -461,6 +480,8 @@ void Audio::play(bool confirm) {
 void Audio::update(float seconds) {
     if ((engine_ && engine_->failed()) || (!engine_ && GetTickCount64() >= next_engine_attempt_)) recover();
     std::erase_if(playing_, [](const std::unique_ptr<Playing>& sound) { return sound->voice->queued() == 0; });
+    if (engine_) engine_->tend(GetTickCount64());
+    if (const auto tone = run_.settle(GetTickCount64()); tone && movesHeard()) playMove(*tone); // The element a run stopped on.
     if (speech_voice_) { // Her finished sentences go; the music comes back after the last.
         const uint32_t queued = speech_voice_->queued();
         while (speech_.size() > queued) speech_.pop_front();

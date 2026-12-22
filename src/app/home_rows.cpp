@@ -304,7 +304,7 @@ void Launcher::homeRowSettingsRows(const std::string& id, const std::function<vo
     }
     if (homeRowHasTab(id)) {
         Row tab{Id::library_tab, Control::toggle, tr(L"Zakładka we Wszystkich grach"),
-                tr(L"Na górnym pasku Wszystkich gier (LB / RB). Przycisk View na tym rzędzie otwiera ją od razu."), {}, homeRowTab(id)};
+                tr(L"Na górnym pasku Wszystkich gier. View na tym rzędzie otwiera ją od razu."), {}, homeRowTab(id)};
         tab.key = id;
         add(std::move(tab));
     }
@@ -332,7 +332,7 @@ void Launcher::homeRowSettingsRows(const std::string& id, const std::function<vo
         companies.section = tr(L"Rząd");
         add(std::move(companies));
         Row least{Id::studio_min_games, Control::choice, tr(L"Najmniej gier"),
-                  tr(L"Studio pokazuje się, gdy ma tyle gier w bibliotece. Kolejność: najwięcej gier najpierw.")};
+                  tr(L"Studio pojawia się, gdy masz tyle jego gier.")};
         for (const int count : settings_ui::studio_min_counts) least.choices.push_back({std::to_wstring(count)});
         for (size_t i = 0; i < settings_ui::studio_min_counts.size(); ++i)
             if (settings_ui::studio_min_counts[i] == settings_.studio_min_games) least.choice = static_cast<int>(i);

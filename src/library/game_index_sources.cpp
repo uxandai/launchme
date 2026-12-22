@@ -1,4 +1,5 @@
 #include "game_index_sources.hpp"
+#include "../platform/file_clock.hpp"
 #include "../platform/file_io.hpp"
 #include "../model/key_codec.hpp"
 #include "../net/json.hpp"
@@ -21,7 +22,7 @@ uint64_t modified(const std::filesystem::path& file) {
     std::error_code ec;
     const auto time = std::filesystem::last_write_time(file, ec);
     if (ec) return 0;
-    const auto system = std::chrono::clock_cast<std::chrono::system_clock>(time);
+    const auto system = file_clock::toSystem(time);
     const auto value = std::chrono::duration_cast<std::chrono::seconds>(system.time_since_epoch()).count();
     return value > 0 ? static_cast<uint64_t>(value) : 0;
 }

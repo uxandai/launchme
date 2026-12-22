@@ -3,6 +3,7 @@
 // data, the frame's motion and the ViewContext. Input: desktop_input.cpp (pointer), desktop_keys.cpp,
 // desktop_actions.cpp, desktop_menus.cpp; the window: desktop_window.cpp.
 #include "launcher.hpp"
+#include "../i18n/size_text.hpp"
 #include "../platform/ascii_text.hpp"
 #include "../platform/unix_time.hpp"
 #include "launcher_internal.hpp"
@@ -162,7 +163,7 @@ void Launcher::buildDesktopSidebar() {
     if (private_shelf_ && !private_category_.games.empty()) // Ctrl+H shows the hidden games; their menu: "Usuń z ukrytych".
         add(EntryKind::hidden, Group::library, "hidden", tr(L"Ukryte"), private_category_.games.size(), glyph::hide);
     {
-        const auto online = static_cast<size_t>(std::count_if(friends_.friends.begin(), friends_.friends.end(), [](const auto& person) { return person.status != 0; }));
+        const auto online = static_cast<size_t>(std::count_if(friends_.friends.begin(), friends_.friends.end(), [](const auto& person) { return person.status > 0; }));
         add(EntryKind::friends, Group::library, "friends", tr(L"Znajomi"), online, glyph::people).counted = online > 0;
         add(EntryKind::profile, Group::library, "profile", tr(L"Profil"), 0, glyph::profile).counted = false;
         // Pobierania (with how many move now), Soundtracki, Zrzuty ekranu, Ustawienia and Sklep: pages in the library's place.
@@ -439,6 +440,7 @@ void Launcher::rebuildDesktop(bool preserve_background) {
         }
         keys.push_back(std::move(key));
     }
+    stampMacBuilds();
     if (same_slots) renderer_.remapCovers(from, preserve_background);
     else { renderer_.resetCovers(cards_.size(), preserve_background); desktop_arrived_ = 0; }
     desktop_keys_ = std::move(keys);
@@ -813,7 +815,7 @@ bool Launcher::tickDesktop(float dt) {
                 if (row.moving) { ++moving; if (row.fraction) { share += *row.fraction; ++shares; } }
             }
             const auto next_badge = moving == 0 ? std::wstring{} :
-                (shares ? std::to_wstring(static_cast<int>(std::lround((share / shares) * 100.0))) + L"%" : std::to_wstring(moving));
+                (shares ? std::to_wstring(static_cast<int>(share / shares * 100.0 + 0.001)) + L"%" : std::to_wstring(moving));
             const size_t next_count = moving > 0 ? moving : desktop_download_rows_.size();
             const bool next_counted = next_count > 0;
             auto& entry = desktop_entries_[static_cast<size_t>(at)];
@@ -902,7 +904,7 @@ void Launcher::desktopChromeView(desktop_ui::View& view) {
     view.start_card = desktopStartShown();
     if (view.start_card) {
         view.start_total = desktopStartCount(); view.start_done = desktopStartDone();
-        for (int i = 0; i < view.start_total; ++i) if (!desktopStartStepDone(i)) { view.start_next = desktopStartTitle(i); break; }
+        for (int i = 0; i < view.start_total; ++i) if (!firstStepDone(i)) { view.start_next = desktopStartTitle(i); break; }
     }
     view.sidebar_narrow = desktop_narrow_anim_;
     view.pane_width = static_cast<float>(settings_.desktop_pane);
@@ -1112,7 +1114,7 @@ void Launcher::desktopView(desktop_ui::View& view) {
         }
     } else pane.status = pane.frozen ? tr(L"Wstrzymana") : pane.running ? tr(L"W grze") :
                          game.installed ? tr(L"Zainstalowana") : localFileGame(game.source) ? missingFileLabel(game) : tr(L"Niezainstalowana");
-    if (game.installed) if (const uint64_t sz = gameSizeBytes(game); sz > 0) pane.status += L" · " + storage::formatBytes(sz);
+    if (game.installed) if (const uint64_t sz = gameSizeBytes(game); sz > 0) pane.status += L" · " + size_text::of(sz);
     if (game.family_shared) pane.status += std::wstring(L" · ") + tr(L"Udostępniona rodzinnie"); // Borrowed from the account's Steam Family.
     for (const auto& badge : xboxBadges(game)) pane.status += L" · " + badge; // Game Pass, Offline do, Dostępna aktualizacja.
     pane.favorite = isFavorite(game);

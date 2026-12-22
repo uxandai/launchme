@@ -42,6 +42,20 @@ std::string_view methodOr(Mod mod, std::string_view preferred);
 // An emulator's folder takes ReShade only (the others need a game's own upscaler inputs).
 bool forEmulators(Mod mod);
 
+// Where the game's Windows program runs. A mod is offered only where its own project or a tested installer shows it
+// working (docs/recommended-mods.md): under Wine and Proton ReShade, RenoDX, OptiScaler and newer DLSS files do; DLSS 5 and
+// ANR FG need NVIDIA's Windows updater and Windows' PowerShell. macOS' D3DMetal does not take ReShade's or
+// OptiScaler's DLL (only patched builds for single games exist), so no game is offered any there.
+enum class System { windows, wine, mac };
+#if defined(_WIN32)
+inline constexpr System this_system = System::windows;
+#elif defined(__APPLE__)
+inline constexpr System this_system = System::mac;
+#else
+inline constexpr System this_system = System::wine;
+#endif
+bool offered(Mod mod, System system = this_system);
+
 enum class TargetKind { game, emulator };
 struct Target {
     std::filesystem::path folder;  // The program's folder: proxies and the mods' files.
@@ -76,6 +90,11 @@ struct Record {
 std::filesystem::path recordFile(const std::filesystem::path& data, const std::filesystem::path& folder);
 std::optional<Record> loadRecord(const std::filesystem::path& data, const std::filesystem::path& folder);
 bool saveRecord(const std::filesystem::path& data, const Record& record); // An empty record removes its file.
+// Wine takes its own copy of a system DLL before the game folder's: the WINEDLLOVERRIDES ("dxgi=n,b;winmm=n,b") that
+// make it load what a record placed. `proton`: without the ones Proton itself takes from the game's folder first.
+std::string overrides(const Record& record, bool proton = false);
+// The same for every record of a folder under `root` (a game's installation).
+std::string overridesUnder(const std::filesystem::path& data, const std::filesystem::path& root, bool proton = false);
 std::string serialize(const Record& record);
 std::optional<Record> parseRecord(std::string_view text);
 
@@ -129,6 +148,9 @@ inline constexpr std::array<std::wstring_view, 9> reshade_names{L"dxgi.dll", L"d
 inline constexpr std::array<std::wstring_view, 8> optiscaler_names{L"dxgi.dll", L"winmm.dll", L"version.dll", L"dbghelp.dll", L"d3d12.dll",
                                                                    L"wininet.dll", L"winhttp.dll", L"OptiScaler.asi"};
 inline constexpr std::wstring_view backup_suffix = L".launchme-backup";
+
+// Linux tells "DXGI.dll" from "dxgi.dll", Wine and its games do not: the file as it is written on the disk, else `file`.
+std::filesystem::path onDisk(const std::filesystem::path& file);
 
 // Puts `source` at `target`: what was there is moved to <target>.launchme-backup (an older backup of
 // the same file is kept), the folders are created. The placed file goes to `entry`.

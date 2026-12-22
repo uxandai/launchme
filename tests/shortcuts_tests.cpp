@@ -2,6 +2,10 @@
 #include "../src/library/visibility.hpp"
 #include "../src/library/emulation_platforms.hpp"
 #include "../src/library/esde_gamelist.hpp"
+#ifdef __APPLE__
+#include "../src/library/mac_build.hpp"
+#include "../src/platform/game_shortcuts.hpp"
+#endif
 
 #include <Windows.h>
 
@@ -17,6 +21,37 @@ size_t systemsFor(std::wstring_view name) {
     const auto* platform = findEmulationPlatform(name);
     return platform ? static_cast<size_t>(std::count_if(platform->esde.begin(), platform->esde.end(), [](auto s) { return !s.empty(); })) : 0;
 }
+
+#ifdef __APPLE__
+// A game's application on the desktop and in ~/Applications, in a home of its own; an application of the same name stays.
+int macShortcuts() {
+    namespace fs = std::filesystem;
+    using namespace game_shortcuts;
+    const auto home = fs::temp_directory_path() / ("launchme-shortcuts-" + std::to_string(GetCurrentProcessId()));
+    struct Cleanup { fs::path root; ~Cleanup() { std::error_code ec; fs::remove_all(root, ec); } } cleanup{home};
+    fs::create_directories(home / "Applications" / "Half-Life- Two & More.app" / "Contents");
+    fs::create_directories(home / "Desktop");
+    SetEnvironmentVariableW(L"HOME", home.wstring().c_str());
+    if (folder(Place::menu) != home / "Applications" || folder(Place::desktop) != home / "Desktop") return 20;
+    std::ofstream(home / "icon.png", std::ios::binary) << "\x89PNG picture";
+    const Shortcut shortcut{L"Half-Life: Two & More", "steam:220", home / "it's launchme", home / "icon.png"};
+    if (!find(Place::menu, shortcut.key, shortcut.title).empty()) return 21;
+    const auto made = create(Place::menu, shortcut);
+    if (made != home / "Applications" / "Half-Life- Two & More 2.app" || find(Place::menu, shortcut.key, shortcut.title) != made) return 22;
+    if (mac_build::displayName(made) != shortcut.title || mac_build::programOf(made) != made / "Contents" / "MacOS" / "play") return 23;
+    std::ifstream script(made / "Contents" / "MacOS" / "play");
+    const std::string text{std::istreambuf_iterator<char>(script), {}};
+    if (!text.starts_with("#!/bin/sh\nexec ") || text.find("--jump=launch:") == std::string::npos || text.find("'\\''") == std::string::npos) return 24;
+    if ((fs::status(made / "Contents" / "MacOS" / "play").permissions() & fs::perms::owner_exec) == fs::perms::none) return 25;
+    if (fs::file_size(made / "Contents" / "Resources" / "game.icns") != 16 + 12) return 26;
+    if (create(Place::menu, shortcut) != made) return 27; // Refreshed, never doubled.
+    fs::rename(made, home / "Applications" / "Mine.app"); // Renamed in Finder: still found.
+    if (find(Place::menu, shortcut.key, shortcut.title).filename() != "Mine.app") return 28;
+    if (!remove(Place::menu, shortcut.key, shortcut.title) || fs::exists(home / "Applications" / "Mine.app")) return 29;
+    if (!fs::exists(home / "Applications" / "Half-Life- Two & More.app")) return 30;
+    return create(Place::desktop, shortcut).parent_path() == home / "Desktop" ? 0 : 31;
+}
+#endif
 }
 
 int main(int argc, char** argv) {
@@ -197,5 +232,9 @@ int main(int argc, char** argv) {
     applyCollectionPlatforms(assigned, collections);
     if (assigned[0].game.platform != L"GameCube" || assigned[1].game.platform != L"Wii" ||
         assigned[2].game.platform != L"Wii / GameCube" || assigned[3].game.platform != L"GameCube") return 9;
+#ifdef __APPLE__
+    return macShortcuts();
+#else
     return 0;
+#endif
 }

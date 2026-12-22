@@ -1,6 +1,7 @@
 #include "aurelia.hpp"
 #include "../library/game_log.hpp"
 #include "../platform/atomic_file.hpp"
+#include "../platform/text_encoding.hpp"
 #include <fstream>
 
 namespace aurelia {
@@ -65,18 +66,28 @@ Reply launchStandalone(const Transport& invoke, Request request, const Cancel& c
     if (!targets.ok) return result(std::move(targets));
     bool standalone = false;
 #ifndef _WIN32
-    bool native = false; // Linux: the game's native build when it is installed, else the Windows one through Proton.
+    bool native = false; // The game's native build when it is installed, else the Windows one through Proton (macOS: Steam in Wine).
+#ifdef __APPLE__
+    constexpr const char* own = "macos", *windows_mode = "wine";
+#else
+    constexpr const char* own = "linux", *windows_mode = "none";
+#endif
+#else
+    constexpr const char* windows_mode = "none";
 #endif
     if (const auto* choices = targets.data.get("targets"); choices && choices->type == json::Value::Type::array)
         for (const auto& target : choices->elements) {
-            if (text(target, "platform") == "windows" && text(target, "steam_mode") == "none" && flag(target, "available")) standalone = true;
+            if (text(target, "platform") == "windows" && text(target, "steam_mode") == windows_mode && flag(target, "available")) standalone = true;
 #ifndef _WIN32
-            if (text(target, "platform") == "linux" && flag(target, "available")) native = true;
+            if (text(target, "platform") == own && flag(target, "available")) native = true;
 #endif
         }
 #ifndef _WIN32
-    request.text = native ? L"linux" : L"windows";
+    request.text = native ? text_encoding::wide(own) : std::wstring(L"windows");
     standalone = standalone || native;
+#endif
+#ifdef __APPLE__
+    if (!standalone) return refuse(tr(L"Ta wersja gry jest na Windows. Wybierz, jak ją uruchamiać: Ustawienia → Biblioteka → Steam → Zarządzaj Aurelią → Gry Windows ze Steam."));
 #endif
     if (!standalone) return refuse(tr(L"Aurelia nie udostępnia zainstalowanej wersji Windows bez Steam dla tej gry."));
     const auto sync = [&](Request::Direction direction) {

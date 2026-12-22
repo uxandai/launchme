@@ -8,6 +8,7 @@
 #include "../platform/unicode_text.hpp"
 
 #include <algorithm>
+#include <set>
 #include <cstring>
 #include <fstream>
 
@@ -142,6 +143,10 @@ std::string_view methodOr(Mod mod, std::string_view preferred) {
     return methods(mod).front().id;
 }
 
+bool offered(Mod mod, System system) {
+    if (system == System::windows) return true;
+    return system == System::wine && (mod == Mod::reshade || mod == Mod::renodx || mod == Mod::optiscaler || mod == Mod::dlss);
+}
 bool forEmulators(Mod mod) { return mod == Mod::reshade; }
 
 const RecordEntry* Record::find(Mod mod) const {
@@ -211,6 +216,67 @@ std::optional<Record> parseRecord(std::string_view text) {
             record.mods[key] = std::move(entry);
         }
     return record;
+}
+
+namespace {
+const std::vector<std::string>& loadedNames() {
+    static const auto names = [] {
+        std::vector<std::string> result{"d3dcompiler_47.dll"};
+        const auto add = [&](std::wstring_view name) {
+            if (!name.ends_with(L".dll") || name.starts_with(L"ReShade")) return;
+            auto text = text_encoding::utf8Lenient(name);
+            if (std::find(result.begin(), result.end(), text) == result.end()) result.push_back(std::move(text));
+        };
+        for (const auto name : reshade_names) add(name);
+        for (const auto name : optiscaler_names) add(name);
+        return result;
+    }();
+    return names;
+}
+// Proton: DXVK's and vkd3d's names are native already, and Wine builds these two "prefer native".
+bool nativeInProton(std::string_view name) {
+    return name == "dxgi.dll" || name == "d3d9.dll" || name == "d3d11.dll" || name == "d3d12.dll" || name == "d3dcompiler_47.dll" || name == "dinput8.dll";
+}
+}
+
+std::string overrides(const Record& record, bool proton) {
+    std::set<std::string> found;
+    for (const auto& [key, entry] : record.mods)
+        for (const auto& file : entry.files) {
+            if (file.path.parent_path() != record.folder) continue;
+            const auto name = text_encoding::utf8Lenient(lowerName(file.path));
+            const auto& names = loadedNames();
+            if (std::find(names.begin(), names.end(), name) == names.end() || (proton && nativeInProton(name))) continue;
+            found.insert(name.substr(0, name.size() - 4));
+        }
+    std::string result;
+    for (const auto& name : found) result += (result.empty() ? "" : ";") + name + "=n,b";
+    return result;
+}
+
+std::string overridesUnder(const fs::path& data, const fs::path& root, bool proton) {
+    if (root.empty()) return {};
+    std::error_code ec;
+    std::string result;
+    for (fs::directory_iterator it(data / L"installed", ec), end; !ec && it != end; it.increment(ec)) {
+        if (it->path().extension() != L".json") continue;
+        const auto record = parseRecord(file_io::readText(it->path(), 4 * 1024 * 1024));
+        if (!record || record->folder.empty()) continue;
+        const auto relative = record->folder.lexically_normal().lexically_relative(root.lexically_normal());
+        if (relative.empty() || *relative.begin() == L"..") continue;
+        // Two folders of one game: each name once.
+        std::string_view rest = result;
+        const auto more = overrides(*record, proton);
+        for (std::string_view list = more; !list.empty();) {
+            const auto cut = list.find(';');
+            const auto one = list.substr(0, cut);
+            if ((";" + std::string(rest) + ";").find(";" + std::string(one) + ";") == std::string::npos) result += (result.empty() ? "" : ";") + std::string(one);
+            rest = result;
+            if (cut == std::string_view::npos) break;
+            list.remove_prefix(cut + 1);
+        }
+    }
+    return result;
 }
 
 std::optional<Record> loadRecord(const fs::path& data, const fs::path& folder) {
@@ -423,7 +489,7 @@ State scan(const Target& target, const Record* record) {
     // ReShade: a known proxy whose version resource says ReShade.
     if (!state[Mod::reshade].present)
         for (const auto name : reshade_names) {
-            const auto file = folder / name;
+            const auto file = onDisk(folder / name);
             if (!isReShade(file)) continue;
             auto& found = state[Mod::reshade];
             found.present = true;
@@ -434,7 +500,7 @@ State scan(const Target& target, const Record* record) {
     // OptiScaler: its proxy, else its OptiScaler.ini beside the program.
     if (!state[Mod::optiscaler].present) {
         for (const auto name : optiscaler_names) {
-            const auto file = folder / name;
+            const auto file = onDisk(folder / name);
             if (!isOptiScaler(file)) continue;
             auto& found = state[Mod::optiscaler];
             found.present = true;
@@ -539,8 +605,20 @@ bool placeBytes(std::string_view bytes, const fs::path& target, RecordEntry& ent
     return true;
 }
 
-bool placeFile(const fs::path& source, const fs::path& target, RecordEntry& entry) {
+fs::path onDisk(const fs::path& file) {
+#if !defined(_WIN32) && !defined(__APPLE__)
     std::error_code ec;
+    if (fs::exists(file, ec)) return file;
+    const auto name = lowerName(file);
+    for (fs::directory_iterator it(file.parent_path(), ec), end; !ec && it != end; it.increment(ec))
+        if (lowerName(it->path()) == name) return it->path();
+#endif
+    return file;
+}
+
+bool placeFile(const fs::path& source, const fs::path& wanted, RecordEntry& entry) {
+    std::error_code ec;
+    const auto target = onDisk(wanted);
     fs::path created;
     for (auto parent = target.parent_path(); !parent.empty() && !fs::exists(parent, ec); parent = parent.parent_path()) created = parent;
     fs::create_directories(target.parent_path(), ec);

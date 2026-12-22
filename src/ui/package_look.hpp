@@ -1,6 +1,6 @@
 #pragma once
-// What each game package is made of, shared by Półka's shelf (shelf_renderer.cpp) and the open case
-// (game_case_renderer.cpp, package_renderer.cpp), so a case looks the same on the shelf and in the hand.
+// What each game package is made of, shared by Półka's shelf (shelf_renderer.cpp) and Big Box
+// (big_box_renderer.cpp, package_renderer.cpp), so a case looks the same in both.
 // The consoles' own cases (game_case::Style):
 //   keep case (PC):  black plastic, a clear sleeve over the poster;
 //   Xbox:            opaque lime green, the cover's black head band with the green logo;
@@ -46,12 +46,7 @@ struct Look {
     bool clear = false;      // Clear plastic: the insert's white back shows inside.
     float haze = 0;          // The clear sleeve's milky veil over the print.
     float sleeve_gloss = 1;  // How much the front shines (cardboard less).
-    D2D1_COLOR_F card{0.20f, 0.20f, 0.21f, 1}; // A game card's shell.
-    D2D1_COLOR_F tray{0, 0, 0, 0}; // Inside the open case (a = 0: the rim's plastic, or the insert's white behind clear plastic).
-    // The insert's inner print seen inside the open case, across both halves (Switch): through clear
-    // plastic in its colours, through Switch 2's red plastic in grey under the red.
-    bool inside_art = false, inside_gray = false;
-    D2D1_COLOR_F inside_tint{0, 0, 0, 0};
+    D2D1_COLOR_F card{0.235f, 0.245f, 0.255f, 1}; // A game card's shell.
 };
 // A case whose front is the box's own square scan (PS1: ScreenScraper's / ES-DE's box-2D, the cover
 // slot) before any poster: the scan is the whole insert, its PlayStation stripe printed on it.
@@ -92,8 +87,7 @@ inline Look of(const game_case::Kind& kind) {
         look.rim = rgb(0.80f, 0.06f, 0.09f);
         look.spine = rgb(0.72f, 0.05f, 0.08f); look.spine_ink = rgb(0.98f, 0.95f, 0.95f);
         look.edge = rgb(0.66f, 0.05f, 0.08f);
-        look.card = rgb(0.84f, 0.11f, 0.12f);
-        look.tray = rgb(0.86f, 0.13f, 0.11f);
+        look.card = rgb(0.90f, 0.13f, 0.16f);
         break;
     case Style::big_box:
         look.corner = 0; look.border = 0;
@@ -140,7 +134,6 @@ inline Look of(const game_case::Kind& kind) {
         look.spine = rgb(0.03f, 0.03f, 0.035f); look.spine_ink = rgb(0.92f, 0.92f, 0.92f);
         look.edge = rgb(0.13f, 0.135f, 0.145f);
         look.haze = 0.025f;
-        look.tray = rgb(0.035f, 0.035f, 0.04f); // The jewel case's black tray.
         break;
     case Style::ps2:
         look.corner = 0.03f; look.border = 0.02f;
@@ -227,7 +220,6 @@ inline Look of(const game_case::Kind& kind) {
     default:
         break;
     }
-    if (look.tray.a == 0) look.tray = look.clear ? rgb(0.93f, 0.93f, 0.92f) : look.rim;
     return look;
 }
 // A console's real case front (assets/cases, Twicethedad's Game Cases, MIT): a 600 x 900 picture of the

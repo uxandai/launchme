@@ -192,6 +192,7 @@ int LauncherUiTest::dualSenseBluetooth(HWND window) {
     if (!app.dualSenseSetupOpen() || app.topModal() != Launcher::Modal::dualsense_setup) return 31117;
     if (!wait([&] { return !app.dualsense_.setup.checking; })) return 31118;
     const auto& setup = app.dualsense_.setup;
+    if (hostGameSystem() != GameSystem::windows) return 0; // The fixture installs Windows' drivers.
     if (setup.progress.steps.size() != 3 || setup.progress.steps[0].kind != StepKind::usbip || setup.buttons() != 2 ||
         setup.focus != 0 || !setup.primaryEnabled()) return 31119;
     {

@@ -1,5 +1,5 @@
 #pragma once
-// A game case in real 3D (Półka and Cover Flow's held case, game_case_view.hpp): a lit, glossy keep
+// A game's box in real 3D (Big Box, big_box_view.hpp): a lit, glossy keep
 // case with rounded corners and softly bevelled edges, its front, back and spine printed, turned in
 // the hand. Drawn by Direct3D 11 on the renderer's own device (swap_chain.hpp) into a multisampled
 // texture that Direct2D then draws like any bitmap: the faces are Direct2D bitmaps on the same

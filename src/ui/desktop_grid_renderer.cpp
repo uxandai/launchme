@@ -4,6 +4,7 @@
 #include "desktop_render_internal.hpp"
 #include "brand_icons.hpp"
 
+#include <optional>
 #include <algorithm>
 #include <cmath>
 #include <numbers>
@@ -26,10 +27,7 @@ void Renderer::drawDesktopHeader(const Layout& layout, const View& view) {
     }
     if (!view.scanning) {
         const auto count = view.total ? std::to_wstring(view.count) + L"/" + std::to_wstring(view.total) : std::to_wstring(view.count);
-        const float w = textAdvance(count, desktop_small_font_.Get()) + 16;
-        const Rect pill{layout.gridLeft() + title_width + 12, ty - 11, layout.gridLeft() + title_width + 12 + w, ty + 11};
-        desktopFill(pill, 11, gray(1, 0.07f));
-        textLine(count, pill.left, ty, w, desktop_small_font_.Get(), gray(0.78f), DWRITE_TEXT_ALIGNMENT_CENTER);
+        draw(ui::Chip{.text = count, .left = layout.gridLeft() + title_width + 12, .y = ty, .height = 22});
     }
     // Sort, the installed filter and the poster size.
     const auto sort = layout.sortButton();
@@ -77,7 +75,7 @@ void Renderer::drawDesktopHeader(const Layout& layout, const View& view) {
         brush(uiAccent());
         target_->FillEllipse(D2D1::Ellipse(D2D1::Point2F(bx, cy), 9, 9), solid_.Get());
         textLine(std::to_wstring(view.filter_count), bx - 9, cy, 18, desktop_font_.Get(),
-                 darkInkOnColor(uiAccent()) ? gray(0.05f) : gray(0.98f), DWRITE_TEXT_ALIGNMENT_CENTER);
+                 inkOn(uiAccent()), DWRITE_TEXT_ALIGNMENT_CENTER);
         label_right = bx - 13;
     }
     textLine(tr(L"Filtry"), chip.left + 30, cy, label_right - chip.left - 30, desktop_font_.Get(), gray(0.9f + 0.07f * chip_hover));
@@ -197,7 +195,7 @@ void Renderer::drawDesktopGrid(const Layout& layout, const View& view) {
     target_->PopAxisAlignedClip();
     // Scrolled: a soft edge under the header.
     if (view.scroll > 2)
-        if (auto* shade = desktopGradient(desktop_shade_, gray(0, 0.32f), gray(0, 0), layout.gridTop(), layout.gridTop() + 16))
+        if (auto* shade = desktopGradient(desktop_shade_, gray(0, light_ ? 0 : 0.32f), gray(0, 0), layout.gridTop(), layout.gridTop() + 16))
             target_->FillRectangle(D2D1::RectF(m.left, layout.gridTop(), m.right, layout.gridTop() + 16), shade);
     if (cards_ && view.scrollbar > 0.01f) {
         const auto thumb = layout.scrollThumb(cards_->size(), view.scroll);
@@ -233,12 +231,13 @@ bool Renderer::drawDesktopRecentImage(int slot, D2D1_RECT_F target, float radius
 // A Kontynuuj grę tile's words over its picture: the name and where and when, over a dark fade at
 // the bottom; under the pointer Graj grows in from the corner.
 void Renderer::drawDesktopContinueText(const View& view, size_t index, Rect card, float hover, float alpha) {
+    const OwnColours own(*this);
     if (index >= view.continue_tiles.size()) return;
     const auto& tile = view.continue_tiles[index];
     const float eased = smoothFade(hover);
     if (auto* fade = desktopGradient(desktop_continue_fade_, gray(0, 0), gray(0, 0.78f * alpha), card.bottom - 74, card.bottom - 4)) {
         target_->PushAxisAlignedClip(D2D1::RectF(card.left, card.bottom - 74, card.right, card.bottom), D2D1_ANTIALIAS_MODE_PER_PRIMITIVE);
-        target_->FillRoundedRectangle(D2D1::RoundedRect(box(card), 12, 12), fade);
+        target_->FillRoundedRectangle(corners::rect(box(card), 12, 12), fade);
         target_->PopAxisAlignedClip();
     }
     const auto play = Layout::playButton(card);
@@ -250,23 +249,21 @@ void Renderer::drawDesktopContinueText(const View& view, size_t index, Rect card
     const float cx = (play.left + play.right) * 0.5f, cy = (play.top + play.bottom) * 0.5f, radius = (play.right - play.left) * 0.5f * (0.6f + 0.4f * eased);
     if (on_play) {
         brush(uiAccent(0.28f * eased * alpha));
-        target_->FillEllipse(D2D1::Ellipse(D2D1::Point2F(cx, cy), radius + 4.0f, radius + 4.0f), solid_.Get());
+        target_->FillRoundedRectangle(corners::round(D2D1::Point2F(cx, cy), radius + 4.0f), solid_.Get());
     }
     brush(on_play ? uiAccent(eased * alpha) : gray(0.05f, 0.64f * eased * alpha));
-    target_->FillEllipse(D2D1::Ellipse(D2D1::Point2F(cx, cy), radius, radius), solid_.Get());
+    target_->FillRoundedRectangle(corners::round(D2D1::Point2F(cx, cy), radius), solid_.Get());
     brush(gray(1, (on_play ? 0.34f : 0.24f) * eased * alpha));
-    target_->DrawEllipse(D2D1::Ellipse(D2D1::Point2F(cx, cy), radius - 0.5f, radius - 0.5f), solid_.Get(), 1.0f);
-    const auto accent = uiAccent();
-    const bool light = 0.2126f * accent.r + 0.7152f * accent.g + 0.0722f * accent.b > 0.6f;
+    target_->DrawRoundedRectangle(corners::round(D2D1::Point2F(cx, cy), radius - 0.5f), solid_.Get(), 1.0f);
     desktopGlyph(tile.installed ? glyph::play : glyph::download, cx + (tile.installed ? 1.0f : 0.0f), cy, 15 * (0.6f + 0.4f * eased),
-                 on_play && light ? gray(0.06f, eased * alpha) : gray(0.98f, eased * alpha));
+                 on_play ? inkOn(uiAccent(), eased * alpha) : gray(0.98f, eased * alpha));
 }
 
 // Kontynuuj grę's heading; its tiles are the first cards (drawDesktopPoster draws them wide).
 void Renderer::drawDesktopContinue(const Layout& layout, const View& view) {
     const float label_y = layout.continueLabelY(view.scroll);
     if (label_y > layout.gridTop() - 20)
-        textLine(upper(tr(L"Kontynuuj grę")), layout.gridLeft() + 2, label_y, 400, desktop_label_font_.Get(), gray(0.6f));
+        textLine(tr(L"Kontynuuj grę"), layout.gridLeft() + 2, label_y, 400, desktop_label_font_.Get(), gray(0.6f));
 }
 
 // ---- The list ----------------------------------------------------------------------------------
@@ -338,7 +335,7 @@ void Renderer::drawDesktopListRow(const Layout& layout, const View& view, size_t
                          installing ? installationText(game.installation) :
                          game.installed || game.kind == GameKind::catalog ? std::wstring(tr(L"Zainstalowana")) :
                          localFileGame(game.source) ? missingFileLabel(game) : std::wstring(tr(L"Do instalacji"));
-    const auto state_ink = session == SessionState::running ? rgb(0.36f, 0.86f, 0.52f, alpha) : installing ? uiAccent(alpha) : palette::muted(alpha);
+    const auto state_ink = session == SessionState::running ? palette::good(alpha) : installing ? uiAccent(alpha) : palette::muted(alpha);
     float state_x = name_left;
     if (session == SessionState::running) {
         drawRunningDot(state_x + 4, cy + 10, 3.0f, alpha);
@@ -349,8 +346,7 @@ void Renderer::drawDesktopListRow(const Layout& layout, const View& view, size_t
         const auto percent = game.installation.percent();
         const float bar_left = name_left + std::min(name_width, textAdvance(state, desktop_small_font_.Get()) + 12), bar_right = std::min(right, bar_left + 140);
         if (percent && bar_right > bar_left + 20) {
-            desktopFill({bar_left, cy + 9, bar_right, cy + 12}, 1.5f, gray(1, 0.15f * alpha));
-            desktopFill({bar_left, cy + 9, bar_left + (bar_right - bar_left) * std::clamp(*percent / 100.0f, 0.0f, 1.0f), cy + 12}, 1.5f, uiAccent(alpha));
+            draw(ui::Bar{.left = bar_left, .right = bar_right, .y = cy + 10.5f, .value = *percent / 100.0f, .height = 3, .alpha = alpha});
         }
     }
 }
@@ -409,6 +405,7 @@ void Renderer::drawDesktopPoster(const Layout& layout, const View& view, size_t 
         else if (shaped->shadow) target_->DrawBitmap(shaped->shadow.Get(), shaped->shadow_box, std::min(1.0f, shadow), D2D1_BITMAP_INTERPOLATION_MODE_LINEAR);
         else desktopShadow({0, 0, local.right, local.bottom}, 12, shadow);
     }
+    std::optional<OwnColours> own(std::in_place, *this); // On the picture; the ring and the caption are the page's.
     constexpr float tones[4][3] = {{0.13f, 0.21f, 0.24f}, {0.20f, 0.20f, 0.30f}, {0.28f, 0.20f, 0.17f}, {0.15f, 0.24f, 0.20f}};
     const int tone = static_cast<int>(game.app_id % 4);
     fill(rgb(tones[tone][0] * 0.7f, tones[tone][1] * 0.7f, tones[tone][2] * 0.7f, alpha));
@@ -449,7 +446,7 @@ void Renderer::drawDesktopPoster(const Layout& layout, const View& view, size_t 
             {0.0f, gray(1, 0.14f * hover * alpha)},
             {0.45f, gray(1, 0.0f)},
         };
-        if (SUCCEEDED(target_->CreateGradientStopCollection(grad, 2, stops.GetAddressOf())) &&
+        if (SUCCEEDED(createStops(grad, 2, stops.GetAddressOf())) &&
             SUCCEEDED(target_->CreateLinearGradientBrush(
                 D2D1::LinearGradientBrushProperties(D2D1::Point2F(0, 0), D2D1::Point2F(local.right * 0.4f, local.bottom * 0.55f)),
                 stops.Get(), sheen.GetAddressOf())))
@@ -467,6 +464,7 @@ void Renderer::drawDesktopPoster(const Layout& layout, const View& view, size_t 
         const bool keyboard_here = view.keyboard && view.zone == 1;
         const bool keyboard_away = view.keyboard && view.zone != 1;
         const float strength = (keyboard_here ? 1.0f : keyboard_away ? 0.55f : 0.92f) * alpha * picked;
+        const OwnColours page(*this, false);
         brush(rgb(ring_tint.r, ring_tint.g, ring_tint.b, ring_tint.a * strength));
         target_->DrawGeometry(ring_shape.Get(), solid_.Get(), view.poster_glow ? (keyboard_away ? 2.0f : 3.0f) : keyboard_here ? 3.0f : keyboard_away ? 1.5f : 2.0f);
     }
@@ -488,13 +486,7 @@ void Renderer::drawDesktopPoster(const Layout& layout, const View& view, size_t 
     if (installing) {
         const auto percent = game.installation.percent();
         const float left = rect.left + 10, right = rect.right - 10, y = rect.bottom - 12;
-        desktopFill({left, y - 2, right, y + 2}, 2, gray(1, 0.2f * alpha));
-        if (percent) desktopFill({left, y - 2, left + (right - left) * std::clamp(*percent / 100.0f, 0.0f, 1.0f), y + 2}, 2, uiAccent(alpha));
-        else {
-            const float span = (right - left) * 0.3f, phase = std::fmod(elapsed_ * 0.6f, 1.0f);
-            const float x0 = left + (right - left + span) * phase - span;
-            desktopFill({std::max(left, x0), y - 2, std::min(right, x0 + span), y + 2}, 2, uiAccent(alpha));
-        }
+        draw(ui::Bar{.left = left, .right = right, .y = y, .value = percent ? *percent / 100.0f : -1.0f, .alpha = alpha});
         textLine(installationText(game.installation), left, y - 16, right - left, desktop_label_font_.Get(), gray(0.96f, alpha));
     } else if (!view.platform_badges && !game.installed && game.kind != GameKind::catalog && hover < 0.5f) {
         const float cx = rect.right - 20, cy = rect.top + 20;
@@ -502,6 +494,9 @@ void Renderer::drawDesktopPoster(const Layout& layout, const View& view, size_t 
         target_->FillEllipse(D2D1::Ellipse(D2D1::Point2F(cx, cy), 12, 12), solid_.Get());
         desktopGlyph(fileNotChosen(game) ? glyph::folder_open : localFileGame(game.source) ? glyph::remove : glyph::download, cx, cy, 11, gray(0.92f, alpha));
     }
+    // On a wide tile the name is at the bottom: the mark goes to the top.
+    if (!installing && !(wide && session != SessionState::none))
+        drawNativeMark(game, {rect.left, rect.top, rect.right, wide ? rect.top + 36 : rect.bottom}, desktop_label_font_.Get(), 20, alpha);
     // The store's or console's mark, top right (Ustawienia → Okno desktopowe); the check box is top left.
     if (view.platform_badges && isGame(game) && rect.right - rect.left > 80) {
         const auto mark = brand_icons::gameKey(game);
@@ -512,10 +507,10 @@ void Renderer::drawDesktopPoster(const Layout& layout, const View& view, size_t 
             ComPtr<ID2D1GradientStopCollection> stops;
             ComPtr<ID2D1LinearGradientBrush> sheen;
             const D2D1_GRADIENT_STOP grad[] = {{0.0f, gray(1, 0.20f * alpha)}, {0.55f, gray(1, 0.04f * alpha)}, {1.0f, gray(1, 0.0f)}};
-            if (SUCCEEDED(target_->CreateGradientStopCollection(grad, 3, stops.GetAddressOf())) &&
+            if (SUCCEEDED(createStops(grad, 3, stops.GetAddressOf())) &&
                 SUCCEEDED(target_->CreateLinearGradientBrush(D2D1::LinearGradientBrushProperties(D2D1::Point2F(0, chip.top), D2D1::Point2F(0, chip.bottom)),
                                                              stops.Get(), sheen.GetAddressOf()))) {
-                target_->FillRoundedRectangle(D2D1::RoundedRect(box(chip), 8, 8), sheen.Get());
+                target_->FillRoundedRectangle(corners::rect(box(chip), 8, 8), sheen.Get());
             }
             desktopStroke(chip, 8, gray(1, 0.22f * alpha));
             desktopBrand(mark, (chip.left + chip.right) * 0.5f, (chip.top + chip.bottom) * 0.5f, 14, gray(0.97f, alpha));
@@ -545,9 +540,7 @@ void Renderer::drawDesktopPoster(const Layout& layout, const View& view, size_t 
             const float scale = 1.0f + 0.25f * pop;
             brush(uiAccent(alpha));
             target_->FillEllipse(D2D1::Ellipse(D2D1::Point2F(cx, cy), 11 * scale, 11 * scale), solid_.Get());
-            const auto accent = uiAccent();
-            const float luminance = 0.2126f * accent.r + 0.7152f * accent.g + 0.0722f * accent.b;
-            desktopGlyph(glyph::check, cx, cy, 11 * scale, luminance > 0.6f ? gray(0.06f, alpha) : gray(0.98f, alpha));
+            desktopGlyph(glyph::check, cx, cy, 11 * scale, inkOn(uiAccent(), alpha));
         } else {
             const float scale = (0.76f + 0.24f * smoothFade(check_alpha)) * (1.0f - 0.16f * pop);
             brush(gray(0, (over ? 0.62f : 0.45f) * check_alpha * alpha));
@@ -557,6 +550,7 @@ void Renderer::drawDesktopPoster(const Layout& layout, const View& view, size_t 
         }
     }
     if (wide) { drawDesktopContinueText(view, index, poster, hover, alpha); return; }
+    own.reset();
     // Caption: the name, then where it comes from and what state it is in.
     const float name_y = cell.bottom + 15, meta_y = cell.bottom + 33;
     const bool spinning = identifyingGame(game);

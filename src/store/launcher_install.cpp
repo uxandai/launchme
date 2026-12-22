@@ -1,4 +1,5 @@
 #include "launcher_install.hpp"
+#include "../platform/atomic_file.hpp"
 #include "../platform/helper_process.hpp"
 #include "../platform/text_encoding.hpp"
 
@@ -108,6 +109,16 @@ std::filesystem::path onPath(const char* name) {
     return {};
 }
 
+#ifdef __APPLE__
+std::filesystem::path homebrew() {
+    for (const auto* file : {"/opt/homebrew/bin/brew", "/usr/local/bin/brew"}) {
+        std::error_code ec;
+        if (std::filesystem::exists(file, ec)) return file;
+    }
+    return onPath("brew");
+}
+#endif
+
 CompatLaunch prefixLaunch(const launchers::Entry& entry, const std::filesystem::path& prefix) {
     auto launch = launch_options_store::defaultCompatLaunch();
     launch.game_key = "launcher:" + std::string(entry.id);
@@ -139,6 +150,10 @@ Backend systemBackend() {
 #else
     backend.flatpak = onPath("flatpak");
     backend.wine = runInWine;
+#ifdef __APPLE__
+    backend.brew = homebrew();
+    backend.open = [](const std::filesystem::path& file) { return runTool("/usr/bin/open", {L"-a", L"Terminal", file.wstring()}, {}) == 0ul; };
+#endif
 #endif
     return backend;
 }
@@ -150,6 +165,10 @@ launchers::Machine machine() {
     machine.winget = !wingetProgram().empty();
 #else
     machine.windows = false;
+#ifdef __APPLE__
+    machine.mac = true;
+    machine.brew = !homebrew().empty();
+#endif
     machine.flatpak = !onPath("flatpak").empty();
     machine.wine = compat_tools::automatic(compat_tools::discover()).has_value();
 #endif
@@ -162,6 +181,14 @@ std::filesystem::path installerFile(const std::filesystem::path& config, const l
 
 Result uninstall(const launchers::Entry& entry, launchers::Removal removal, const Backend& backend, const std::function<bool()>& cancel) {
     Result result;
+    if (removal == launchers::Removal::brew) {
+        if (backend.brew.empty() || !backend.run) return result;
+        result.method = launchers::Method::brew;
+        const auto code = backend.run(backend.brew, launchers::brewUninstallArguments(entry), cancel);
+        result.exit_code = code.value_or(0);
+        result.error = cancel && cancel() ? Error::cancelled : !code ? Error::start : *code == 0 ? Error::none : Error::failed;
+        return result;
+    }
     const bool winget = removal == launchers::Removal::winget;
     const auto& program = winget ? backend.winget : backend.flatpak;
     if (removal == launchers::Removal::none || program.empty() || !backend.run) return result;
@@ -198,6 +225,27 @@ Result install(const Request& request, const Backend& backend, const std::functi
             if (code && (*code == 0 || launchers::wingetAlreadyInstalled(*code))) { result.error = Error::none; return result; }
             result.error = cancelled() ? Error::cancelled : code ? Error::failed : Error::start;
             result.exit_code = code.value_or(0);
+        } else if (method == launchers::Method::brew) {
+            const auto arguments = launchers::brewArguments(entry);
+            if (backend.brew.empty() || arguments.empty() || !backend.run) continue;
+            report(Phase::installing);
+            const auto code = backend.run(backend.brew, arguments, cancel);
+            if (code && *code == 0) { result.error = Error::none; return result; }
+            result.error = cancelled() ? Error::cancelled : code ? Error::failed : Error::start;
+            result.exit_code = code.value_or(0);
+        } else if (method == launchers::Method::soju) {
+            const auto script = launchers::sojuScript(entry, backend.brew);
+            if (script.empty() || !backend.open) continue;
+            const auto file = request.config / L"store-hub" / L"installers" / (L"soju-" + text_encoding::wide(entry.id) + L".command");
+            std::error_code ec;
+            std::filesystem::create_directories(file.parent_path(), ec);
+            if (!atomic_file::write(file, script)) { result.error = Error::start; continue; }
+            std::filesystem::permissions(file, std::filesystem::perms::owner_all, std::filesystem::perm_options::replace, ec);
+            if (ec || !backend.open(file)) { result.error = Error::start; continue; }
+            result.error = Error::none;
+            report(Phase::waiting);
+            result.handed_over = true;
+            return result;
         } else if (method == launchers::Method::installer) {
             std::filesystem::path file;
             result.error = fetch(file);

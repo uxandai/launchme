@@ -118,7 +118,7 @@ void Renderer::drawCompanion() {
         const float radius = at.height / 1.8f;
         ComPtr<ID2D1GradientStopCollection> collection;
         ComPtr<ID2D1RadialGradientBrush> glow;
-        if (SUCCEEDED(target_->CreateGradientStopCollection(stops, 2, collection.GetAddressOf())) &&
+        if (SUCCEEDED(createStops(stops, 2, collection.GetAddressOf())) &&
             SUCCEEDED(target_->CreateRadialGradientBrush(D2D1::RadialGradientBrushProperties(D2D1::Point2F(at.x, at.bottom - at.height * 0.6f), {}, radius, radius * 1.19f),
                                                         collection.Get(), glow.GetAddressOf())))
             target_->FillRectangle(D2D1::RectF(at.x - radius * 1.07f, 0, at.x + radius * 1.07f, viewport_.height), glow.Get());
@@ -179,7 +179,7 @@ void Renderer::drawCompanion() {
         drawButtonFocus(box(phone), focus);
         brush(buttonInk(focus));
         const float x = (phone.left + phone.right) * 0.5f;
-        target_->DrawRoundedRectangle(D2D1::RoundedRect(D2D1::RectF(x - 10, cy - 17, x + 10, cy + 17), 5, 5), solid_.Get(), 1.8f);
+        target_->DrawRoundedRectangle(corners::rect(D2D1::RectF(x - 10, cy - 17, x + 10, cy + 17), 5, 5), solid_.Get(), 1.8f);
         target_->DrawLine(D2D1::Point2F(x - 3, cy - 12), D2D1::Point2F(x + 3, cy - 12), solid_.Get(), 2);
         target_->DrawLine(D2D1::Point2F(x - 4, cy + 12), D2D1::Point2F(x + 4, cy + 12), solid_.Get(), 1.5f);
         const float more_focus = chat.focus == companion_ui::focus_more || chat.menu ? 1.0f : 0.0f;
@@ -214,7 +214,7 @@ void Renderer::drawCompanion() {
         const float left = user ? layout.right() - w : layout.left();
         const auto rect = D2D1::RectF(left, y, left + w, y + h);
         if (rect.bottom >= top - 4 && rect.top <= bottom + 4) {
-            const auto shape = D2D1::RoundedRect(rect, 21, 21);
+            const auto shape = corners::rect(rect, 21, 21);
             // Give each speaker a hint of their colour without a separate backdrop capture per message.
             const auto accent = error ? palette::danger(1) : tint(speaker, 1);
             const auto base = user ? gray(0.94f, 0.94f) : error ? D2D1::ColorF(0.29f, 0.09f, 0.12f, 0.9f)
@@ -281,9 +281,9 @@ void Renderer::drawCompanion() {
                 if (rect.bottom > top && rect.top < bottom) {
                     const settings_ui::Rect visible{rect.left, std::max(rect.top, top), rect.right, std::min(rect.bottom, bottom)};
                     const bool hovered = view->link_pointer && visible.contains(view->link_pointer->first, view->link_pointer->second);
-                    brush(D2D1::ColorF(0.15f, 0.08f, 0.10f, 0.96f)); target_->FillRoundedRectangle(D2D1::RoundedRect(rect, 16, 16), solid_.Get());
+                    brush(D2D1::ColorF(0.15f, 0.08f, 0.10f, 0.96f)); target_->FillRoundedRectangle(corners::rect(rect, 16, 16), solid_.Get());
                     brush(D2D1::ColorF(0.95f, 0.25f, 0.3f, hovered ? 0.95f : 0.45f));
-                    target_->DrawRoundedRectangle(D2D1::RoundedRect(rect, 16, 16), solid_.Get(), hovered ? 2.0f : 1.0f);
+                    target_->DrawRoundedRectangle(corners::rect(rect, 16, 16), solid_.Get(), hovered ? 2.0f : 1.0f);
                     const float cx = left + 36, center_y = y + h * 0.5f;
                     target_->FillEllipse(D2D1::Ellipse(D2D1::Point2F(cx, center_y), 20, 20), solid_.Get());
                     textLine(L"▶", cx - 12, center_y, 24, settings_body_font_.Get(), gray(1), DWRITE_TEXT_ALIGNMENT_CENTER);
@@ -304,7 +304,7 @@ void Renderer::drawCompanion() {
             y -= h; content += h + 14;
             const auto rect = D2D1::RectF(layout.left(), y, layout.left() + w, y + h);
             if (rect.bottom >= top - 4 && rect.top <= bottom + 4) {
-                const auto shape = D2D1::RoundedRect(rect, 18, 18);
+                const auto shape = corners::rect(rect, 18, 18);
                 brush(D2D1::ColorF(0.13f, 0.14f, 0.18f, 0.82f)); target_->FillRoundedRectangle(shape, solid_.Get());
                 if (companion_photo_.bitmap) fillImage(companion_photo_, rect, 18, 1);
                 const bool hovered = view->photo && chat.hover == companion_ui::photo_hit && !chat.viewer;
@@ -343,7 +343,7 @@ void Renderer::drawCompanion() {
     } else {
     const bool typing = chat.focus == companion_ui::focus_input && !chat.ended;
     drawButtonGlass(field, chat.ended ? 0.55f : 1.0f, false, chat.hover == companion_ui::focus_input && !chat.ended);
-    if (typing) { brush(uiAccent(0.9f)); target_->DrawRoundedRectangle(desktop_style_ ? D2D1::RoundedRect(field, 8, 8) : pill(field), solid_.Get(), 1.6f); }
+    if (typing) { brush(uiAccent(0.9f)); target_->DrawRoundedRectangle(desktop_style_ ? corners::rect(field, 8, 8) : pill(field), solid_.Get(), 1.6f); }
     const float line_height = typeMetrics(font).line;
     if (chat.ended) // The conversation is over: why, and how long she rests.
         textLine(view->chat_note, field.left + 24, (field.top + field.bottom) * 0.5f, field.right - field.left - 48, font, gray(0.62f));
@@ -371,8 +371,8 @@ void Renderer::drawCompanion() {
         constexpr float row = 22, padding = 18;
         const float width = std::min(640.0f, layout.left() - 56 - 24);
         const auto panel = D2D1::RectF(56, 116, 56 + width, 116 + 2 * padding + 8 + row * static_cast<float>(view->diagnostics.size()));
-        glassFill(glassPanel(D2D1::RoundedRect(panel, 18, 18)), D2D1::ColorF(0.022f, 0.024f, 0.027f, 0.86f));
-        brush(gray(1, 0.12f)); target_->DrawRoundedRectangle(D2D1::RoundedRect(panel, 18, 18), solid_.Get(), 1);
+        glassFill(glassPanel(corners::rect(panel, 18, 18)), D2D1::ColorF(0.022f, 0.024f, 0.027f, 0.86f));
+        brush(gray(1, 0.12f)); target_->DrawRoundedRectangle(corners::rect(panel, 18, 18), solid_.Get(), 1);
         float line_y = panel.top + padding + row * 0.5f;
         for (size_t i = 0; i < view->diagnostics.size(); ++i) {
             const bool heading = i == 0, lead = i == 1 || i == 2;
@@ -386,7 +386,7 @@ void Renderer::drawCompanion() {
         using Kind = companion_ui::MenuItem::Kind;
         const auto panel = box(layout.menu(chat));
         const float radius = desktop_style_ ? 14.0f : 24.0f;
-        const auto shape = D2D1::RoundedRect(panel, radius, radius);
+        const auto shape = corners::rect(panel, radius, radius);
         tvModalShadow(panel, radius, 1);
         glassFill(glassPanel(shape, 24), D2D1::ColorF(0.065f, 0.07f, 0.085f, 0.97f));
         if (panel_borders_) { brush(gray(1, 0.16f)); target_->DrawRoundedRectangle(shape, solid_.Get(), 1); }
@@ -403,7 +403,7 @@ void Renderer::drawCompanion() {
             auto tone = item.enabled ? (danger ? palette::danger(1) : gray(0.96f)) : gray(0.55f);
             if (focused && danger && item.enabled) {
                 brush(palette::dangerStrong(1));
-                target_->FillRoundedRectangle(desktop_style_ ? D2D1::RoundedRect(row, 8, 8) : pill(row), solid_.Get());
+                target_->FillRoundedRectangle(desktop_style_ ? corners::rect(row, 8, 8) : pill(row), solid_.Get());
                 tone = gray(1);
             } else if (focused && item.enabled) tone = drawButton(row, 1, 1, false);
             else if (hovered || focused) drawButtonGlass(row, 1, false, hovered, item.enabled);
@@ -434,7 +434,7 @@ void Renderer::drawCompanion() {
                 const float w = size.width * fit, h = size.height * fit, mid_x = (area.left + area.right) * 0.5f, mid_y = (area.top + area.bottom) * 0.5f;
                 const auto rect = D2D1::RectF(mid_x - w * 0.5f, mid_y - h * 0.5f, mid_x + w * 0.5f, mid_y + h * 0.5f);
                 fillImage(image, rect, 18, shown);
-                brush(gray(1, 0.2f * shown)); target_->DrawRoundedRectangle(D2D1::RoundedRect(rect, 18, 18), solid_.Get(), 1.2f);
+                brush(gray(1, 0.2f * shown)); target_->DrawRoundedRectangle(corners::rect(rect, 18, 18), solid_.Get(), 1.2f);
             }
         }
         textLine(tr(L"Kliknij, aby zamknąć"), area.left, area.bottom + 34, area.right - area.left, friend_status_font_.Get(), gray(0.72f, shown),
@@ -463,7 +463,7 @@ void Renderer::drawCompanionQuestion(settings_ui::Rect area, const std::wstring&
     paragraph(body, dialog.left + padding, dialog.top + padding + 46, width, settings_body_font_.Get(), gray(0.68f, alpha), 2);
     // The action: a red pill (brighter, with a white rim, when focused); Anuluj: an ordinary button.
     const auto act = box(companion_ui::Layout::dialogButton(area, confirm_reset));
-    const auto act_shape = desktop_style_ ? D2D1::RoundedRect(act, 8, 8) : pill(act);
+    const auto act_shape = desktop_style_ ? corners::rect(act, 8, 8) : pill(act);
     const bool act_focus = focus == confirm_reset, act_hover = hover == confirmFocus(confirm_reset);
     brush(palette::dangerStrong((act_focus ? 1.0f : act_hover ? 0.88f : 0.72f) * alpha)); target_->FillRoundedRectangle(act_shape, solid_.Get());
     if (act_focus) { brush(gray(1, 0.95f * alpha)); target_->DrawRoundedRectangle(act_shape, solid_.Get(), 2.4f); }
@@ -477,14 +477,14 @@ float Renderer::drawCompanionRoulette(const companion_ui::Roulette& roulette, fl
     constexpr float height = 112, padding = 18, window_top = 44, window_height = 50;
     const auto rect = D2D1::RectF(left, bottom - height, left + width, bottom);
     const bool landed = roulette.landed();
-    const auto shape = D2D1::RoundedRect(rect, 18, 18);
+    const auto shape = corners::rect(rect, 18, 18);
     brush(D2D1::ColorF(0.13f, 0.14f, 0.18f, 0.82f * alpha)); target_->FillRoundedRectangle(shape, solid_.Get());
     brush(landed ? uiAccent(0.8f * alpha) : gray(1, 0.12f * alpha)); target_->DrawRoundedRectangle(shape, solid_.Get(), landed ? 1.6f : 1.0f);
     textLine(landed ? tr(L"Ruletka wybrała") : tr(L"Ruletka się kręci…"), rect.left + padding, rect.top + 24, width - 2 * padding,
              friend_status_font_.Get(), palette::muted());
     // The slot window: titles roll upwards through it, slowing down onto the pick.
     const auto window = D2D1::RectF(rect.left + padding, rect.top + window_top, rect.right - padding, rect.top + window_top + window_height);
-    brush(gray(0, 0.28f * alpha)); target_->FillRoundedRectangle(D2D1::RoundedRect(window, 12, 12), solid_.Get());
+    brush(gray(0, 0.28f * alpha)); target_->FillRoundedRectangle(corners::rect(window, 12, 12), solid_.Get());
     target_->PushAxisAlignedClip(window, D2D1_ANTIALIAS_MODE_PER_PRIMITIVE);
     const float position = roulette.position();
     const auto first = static_cast<size_t>(position);

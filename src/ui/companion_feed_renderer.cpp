@@ -19,7 +19,7 @@ void Renderer::drawCompanionFeed() {
     const auto tint = companion_ui::tint(view->look);
     const D2D1_COLOR_F accent = D2D1::ColorF(tint.r, tint.g, tint.b);
     const auto round = [&](D2D1_RECT_F r, float radius, D2D1_COLOR_F color) {
-        brush(color); target_->FillRoundedRectangle(D2D1::RoundedRect(r, radius, radius), solid_.Get());
+        brush(color); target_->FillRoundedRectangle(corners::rect(r, radius, radius), solid_.Get());
     };
     brush(D2D1::ColorF(0.018f, 0.021f, 0.028f));
     target_->FillRectangle(D2D1::RectF(0, 0, viewport_.width, viewport_.height), solid_.Get());
@@ -27,7 +27,7 @@ void Renderer::drawCompanionFeed() {
     ComPtr<ID2D1GradientStopCollection> stops;
     ComPtr<ID2D1RadialGradientBrush> glow;
     D2D1_GRADIENT_STOP colors[]{{0, D2D1::ColorF(tint.r, tint.g, tint.b, 0.12f)}, {1, gray(0, 0)}};
-    if (SUCCEEDED(target_->CreateGradientStopCollection(colors, 2, stops.GetAddressOf())) &&
+    if (SUCCEEDED(createStops(colors, 2, stops.GetAddressOf())) &&
         SUCCEEDED(target_->CreateRadialGradientBrush(D2D1::RadialGradientBrushProperties(D2D1::Point2F(viewport_.width / 2, viewport_.height / 2), {},
             viewport_.height * 0.55f, viewport_.height * 0.6f), stops.Get(), glow.GetAddressOf())))
         target_->FillRectangle(D2D1::RectF(0, 0, viewport_.width, viewport_.height), glow.Get());
@@ -51,7 +51,7 @@ void Renderer::drawCompanionFeed() {
     round(D2D1::RectF(-3, 220, 3, 276), 3, gray(0.35f));
     round(D2D1::RectF(437, 218, 443, 302), 3, gray(0.35f));
     round(D2D1::RectF(0, 0, 440, 880), 56, gray(0.39f));
-    brush(gray(0.74f)); target_->DrawRoundedRectangle(D2D1::RoundedRect(D2D1::RectF(1.5f, 1.5f, 438.5f, 878.5f), 55, 55), solid_.Get(), 1);
+    brush(gray(0.74f)); target_->DrawRoundedRectangle(corners::rect(D2D1::RectF(1.5f, 1.5f, 438.5f, 878.5f), 55, 55), solid_.Get(), 1);
     round(D2D1::RectF(4, 4, 436, 876), 52, gray(0.025f));
     round(D2D1::RectF(12, 12, 428, 868), 46, D2D1::ColorF(0.055f, 0.06f, 0.073f));
     SYSTEMTIME now{}; GetLocalTime(&now);
@@ -60,7 +60,7 @@ void Renderer::drawCompanionFeed() {
     round(D2D1::RectF(156, 24, 284, 57), 17, gray(0.005f));
     brush(D2D1::ColorF(0.08f, 0.12f, 0.18f)); target_->FillEllipse(D2D1::Ellipse(D2D1::Point2F(264, 40), 4, 4), solid_.Get());
     for (int i = 0; i < 4; ++i) round(D2D1::RectF(333.0f + i * 5, 45.0f - i * 3, 336.0f + i * 5, 48), 1, gray(0.88f));
-    brush(gray(0.7f)); target_->DrawRoundedRectangle(D2D1::RoundedRect(D2D1::RectF(367, 34, 394, 47), 3, 3), solid_.Get(), 1);
+    brush(gray(0.7f)); target_->DrawRoundedRectangle(corners::rect(D2D1::RectF(367, 34, 394, 47), 3, 3), solid_.Get(), 1);
     round(D2D1::RectF(370, 37, 390, 44), 1, gray(0.9f));
     round(D2D1::RectF(395, 38, 397, 43), 1, gray(0.65f));
     // Two seconds of app launch, independent from the network request. Once booted, loading
@@ -97,7 +97,7 @@ void Renderer::drawCompanionFeed() {
         const auto& post = feed.archive.posts[i];
         const auto card = L::card(feed.archive, i, feed.motion.value, feed.thread);
         round(box(card), 19, D2D1::ColorF(0.085f, 0.092f, 0.108f));
-        brush(gray(1, 0.065f)); target_->DrawRoundedRectangle(D2D1::RoundedRect(box(card), 19, 19), solid_.Get(), 1);
+        brush(gray(1, 0.065f)); target_->DrawRoundedRectangle(corners::rect(box(card), 19, 19), solid_.Get(), 1);
         const float y = card.top;
         round(D2D1::RectF(38, y + 12, 74, y + 48), 18, D2D1::ColorF(tint.r, tint.g, tint.b, 0.18f));
         textLine(view->name.substr(0, 1), 38, y + 30, 36, feed_body_font_.Get(), accent, DWRITE_TEXT_ALIGNMENT_CENTER);
@@ -134,7 +134,7 @@ void Renderer::drawCompanionFeed() {
             const bool hovered = feed.hover == i * 3 + action;
             const bool focused = feed.thread.empty() && action == feed.focus && i == L::visible(feed.archive, feed.motion.value + 160, feed.thread).first;
             round(box(r), 12, gray(1, hovered ? 0.1f : focused ? 0.065f : 0.025f));
-            if (focused) { brush(gray(1, 0.22f)); target_->DrawRoundedRectangle(D2D1::RoundedRect(box(r), 12, 12), solid_.Get(), 1); }
+            if (focused) { brush(gray(1, 0.22f)); target_->DrawRoundedRectangle(corners::rect(box(r), 12, 12), solid_.Get(), 1); }
             const float x = r.left + 24, cy = (r.top + r.bottom) * 0.5f;
             const D2D1_COLOR_F ink = action == 0 && post.social.liked ? D2D1::ColorF(1, 0.32f, 0.47f) : action == 2 && !feed.can_discuss ? gray(0.38f) : gray(0.78f);
             if (action == 0) {
@@ -149,7 +149,7 @@ void Renderer::drawCompanionFeed() {
                     brush(ink); if (post.social.liked) target_->FillGeometry(heart.Get(), solid_.Get()); else target_->DrawGeometry(heart.Get(), solid_.Get(), 1.7f);
                 }
             } else if (action == 1) {
-                brush(ink); target_->DrawRoundedRectangle(D2D1::RoundedRect(D2D1::RectF(x - 10, cy - 9, x + 10, cy + 6), 5, 5), solid_.Get(), 1.6f);
+                brush(ink); target_->DrawRoundedRectangle(corners::rect(D2D1::RectF(x - 10, cy - 9, x + 10, cy + 6), 5, 5), solid_.Get(), 1.6f);
                 line(x - 6, cy + 6, x - 7, cy + 11, ink, 1.6f); line(x - 7, cy + 11, x, cy + 6, ink, 1.6f);
             } else {
                 line(x - 11, cy - 7, x + 12, cy - 12, ink, 1.7f); line(x + 12, cy - 12, x + 5, cy + 12, ink, 1.7f);
@@ -200,7 +200,7 @@ void Renderer::drawCompanionFeed() {
         textLine(tr(L"‹ Wróć do postów"), 30, 731, 380, feed_small_font_.Get(), gray(0.64f));
         const auto field = L::input(), submit = L::send();
         round(box(field), 15, gray(1, 0.055f));
-        if (feed.focus == 3) { brush(D2D1::ColorF(tint.r, tint.g, tint.b, 0.4f)); target_->DrawRoundedRectangle(D2D1::RoundedRect(box(field), 15, 15), solid_.Get(), 1); }
+        if (feed.focus == 3) { brush(D2D1::ColorF(tint.r, tint.g, tint.b, 0.4f)); target_->DrawRoundedRectangle(corners::rect(box(field), 15, 15), solid_.Get(), 1); }
         const auto value = feed.input.empty() ? std::wstring(tr(L"Dodaj komentarz…")) : feed.input;
         std::wstring shown = value;
         while (shown.size() > 1 && textAdvance(shown, feed_body_font_.Get()) > 290) shown.erase(shown.begin());

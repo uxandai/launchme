@@ -41,11 +41,12 @@ private:
     std::shared_ptr<std::atomic_bool> glance_cancel_ = std::make_shared<std::atomic_bool>(false);
     // Injectable transport; the UI and parser tests never contact real providers.
     glance::Get glance_get_ = httpGet;
-    game_case_ui::State game_case_; // The case in the hand.
+    big_box::State big_box_;        // How Big Box's box is turned.
     std::string case_extras_key_;   // The game whose back and manual were asked for last.
     uint32_t case_extras_generation_ = 0;
     std::unordered_map<std::string, std::filesystem::path> case_manuals_; // Game key -> its manual (a PDF).
     manual_ui::State manual_;       // Instrukcja.
+    bool menu_manual_ = false;      // The open game menu's game has one.
     std::set<int> manual_pending_;  // Pages asked of the worker.
     // Tests: pages drawn at once, without the system's PDF engine.
     std::function<pdf_pages::Page(const std::filesystem::path&, int, uint32_t)> manual_render_;
@@ -115,6 +116,24 @@ private:
     uint64_t aurelia_catch_up_at_ = 0;
     bool aurelia_catch_up_busy_ = false;
     std::unordered_set<std::string> aurelia_caught_up_; // Pending uploads tried in this run.
+    // macOS: the Windows Steam client in Wine that runs Windows builds (the setup page).
+    aurelia::SteamWine aurelia_steam_wine_;
+    bool aurelia_steam_wine_busy_ = false;
+    // macOS: what each installed game was built for (library/mac_build.hpp), read once per installation in the
+    // background (src/app/mac_builds.cpp). macBuildFor answers `unknown` until then; the cards carry it for drawing.
+    struct KnownMacBuild { std::wstring place; MacBuild build = MacBuild::unknown; bool ready = false; };
+    std::unordered_map<std::string, KnownMacBuild> mac_builds_;
+    std::vector<Game> mac_build_queue_;
+    bool mac_build_busy_ = false;
+    MacBuild macBuildFor(const Game& game) const;
+    void stampMacBuilds();   // The cards just built: known answers at once, the rest asked for.
+    void readMacBuilds();
+    static std::wstring macBuildLabel(MacBuild build); // "Natywna · Apple Silicon"; empty: unknown.
+    bool steam_patch_busy_ = false; // A patch's package is being downloaded or opened.
+    void aureliaWindowsRows(); // The page "Gry Windows ze Steam" (src/app/steam_patch.cpp).
+    void steamPatchOpen(bool undo);
+    void aureliaSteamWineCheck();
+    void aureliaSteamWine(aurelia_ui::Action action);
     json::Value aurelia_page_data_;
     aurelia_ui::Action aurelia_library_action_ = aurelia_ui::Action::install;
     const wchar_t* aureliaLibraryTitle() const;
@@ -243,6 +262,7 @@ private:
     // Pobierania (src/app/downloads.cpp).
     downloads_ui::State downloads_state_;
     std::vector<Game> downloads_games_;
+    std::vector<Game> download_history_; // Installed in this session, the newest first.
     std::chrono::steady_clock::time_point downloads_refreshed_{};
     struct PluginComparison {
         plugins::TimeComparison value;
@@ -539,6 +559,9 @@ private:
     // Ustawienia -> FPS i limiter: the limit for the game in front, and what the limiter says about it.
     void updateLimiter();
     int gameFpsLimit(const std::string& game_key) const;
+#ifndef _WIN32
+    game_hud::Look gameHudLook(const Game& game, const CompatLaunch* compat) const;
+#endif
     std::vector<std::wstring> hudBadges() const;
     std::wstring limiterStatus() const;
     std::wstring libraryGameName(const std::string& game_key) const;
@@ -594,6 +617,8 @@ private:
     display_mode::Info overlay_display_; // The glass game bar's readouts: the mode of the game's display, read on opening.
     bool overlayGlass() const { return settings_.overlay_style == AppSettings::OverlayStyle::glass; }
     bool guide_timer_active_ = false, guide_hotkey_active_ = false;
+    unsigned guide_period_ = 16;   // The Guide timer's current period, ms (paceGuideTimer).
+    void paceGuideTimer();
     uint64_t next_overlay_poll_ = 0;
     uint64_t next_guide_hotkey_retry_ = 0;
     ScreenshotsState screenshots_;
@@ -624,6 +649,15 @@ private:
     void sunshineSyncGameShortcut(const Game& game, bool add);
     void syncItchLibrary();
     void loadCachedItchLibrary();
+    // Its installations, in the shared install dialog (src/app/itch.cpp).
+    void setItchLibrary(std::vector<Game> games);
+    void refreshItchInstalls();
+    bool itchBusy() const;
+    uint64_t itchKey(const Game& game) const;
+    void openItchInstall(const Game& game);
+    void itchInstallAccept();
+    void itchWork(std::function<void(const itch::InstallOperations&, const gog::InstallRequest&, gog::InstallSnapshot&, const gog::InstallCancel&, const gog::InstallProgress&)> work);
+    void itchInstallAnswer(const std::shared_ptr<std::atomic_bool>& job, const gog::InstallSnapshot& answer, bool last);
     int identifyDetailAction() const;
     void openIdentify();
     void openIdentifyFor(const Game& game); // Also from Settings (DRM-free game options).
@@ -804,7 +838,8 @@ private:
         ULONGLONG tick = 0, clicked_at = 0;
     } pad_cursor_;
     void controllerNavigate(int direction); // ±1 horizontal, ±2 vertical, 0 releases the edge latch.
-    void navigationBoundary() { navigation_edge_ = true; focusBoundary(); }
+    void navigationBoundary() { navigation_edge_ = true; audio_.edge(); focusBoundary(); }
+    navigation_sound::Weight focusWeight() const; // The focused element's sound: a subsection's is lower and quieter.
     // Focus motion (src/app/focus_motion.cpp): quick bar circle, Settings highlights and the
     // experimental spring outline of the focused cover (settings focus_spring).
     void animateMenuFocus(float dt, bool& needs_paint);

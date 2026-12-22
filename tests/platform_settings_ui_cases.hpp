@@ -56,7 +56,12 @@ int LauncherUiTest::pcSettings(HWND window) {
     const auto dispatched_before = dispatched.size();
     app.settingsClick((cog.left + cog.right) * 0.5f, (cog.top + cog.bottom) * 0.5f);
     if (app.settings_state_.platform() != GameSource::gog) return 2002;
-    if (app.settings_rows_.size() != 7) return 2025;
+#ifdef __APPLE__
+    constexpr size_t gog_rows = 6; // No Galaxy overlay: its helper is a Linux library.
+#else
+    constexpr size_t gog_rows = 7;
+#endif
+    if (app.settings_rows_.size() != gog_rows) return 2025;
     if (!gog->commands.empty() || dispatched.size() != dispatched_before) return 2026;
     for (const auto& row : app.settings_rows_) if (row.source != GameSource::gog || row.title.find(L"GOG") != row.title.npos) return 2003;
     // Osiągnięcia bez Galaxy (comet): on by default, a plain switch.
@@ -72,18 +77,22 @@ int LauncherUiTest::pcSettings(HWND window) {
     app.settingsActivate(); // First press arms sign-out confirmation.
     if (app.gog_state_.account.empty()) return 2008;
     app.settingsActivate(); // Second press signs out.
-    if (!app.gog_state_.account.empty() || app.settings_rows_.size() != 6 || app.settings_state_.platform() != GameSource::gog) return 2008;
+    if (!app.gog_state_.account.empty() || app.settings_rows_.size() != gog_rows - 1 || app.settings_state_.platform() != GameSource::gog) return 2008;
     app.back(); if (!overview() || app.settings_state_.row() != position(GameSource::gog)) return 2009;
     // Pad/keyboard uses Right -> cog -> Enter, and Back restores a scrolled list.
     app.settingsMove(position(GameSource::xbox) - position(GameSource::gog)); const auto parent_scroll = app.settings_state_.offset();
     if (!capture(L"pc-settings-overview-end.png")) return 2027; // The last stores with their marks (Xbox).
     app.settingsAdjust(1); app.settingsActivate();
     // Signed out: the account helper, Konto, Biblioteka, the (locked) own install, excluded games, the Xbox app.
-    if (app.settings_state_.platform() != GameSource::xbox || app.settings_rows_.size() != 6 || app.settings_rows_[0].id != Id::xbox_helper ||
-        !select(Id::pc_client)) return 2010;
+    // Elsewhere than on Windows there is no Xbox app: the helper installs, so neither the switch nor the client shows.
+    const bool xbox_app = hostGameSystem() == GameSystem::windows;
+    if (app.settings_state_.platform() != GameSource::xbox || app.settings_rows_.size() != (xbox_app ? 6 : 4) || app.settings_rows_[0].id != Id::xbox_helper ||
+        select(Id::pc_client) != xbox_app) return 2010;
     if (!capture(L"pc-settings-xbox.png")) return 2011;
-    const auto client_actions = dispatched.size(); app.settingsActivate();
-    if (dispatched.size() != client_actions + 1 || dispatched.back() != L"ms-windows-store://pdp/?ProductId=9MV0B5HZVK9Z") return 2024;
+    if (xbox_app) {
+        const auto client_actions = dispatched.size(); app.settingsActivate();
+        if (dispatched.size() != client_actions + 1 || dispatched.back() != L"ms-windows-store://pdp/?ProductId=9MV0B5HZVK9Z") return 2024;
+    }
     app.back(); if (!overview() || app.settings_state_.row() != position(GameSource::xbox) || app.settings_state_.offset() != parent_scroll) return 2012;
     // Each remaining page contains only its own actions, not all connected accounts.
     for (const auto source : {GameSource::epic, GameSource::ea, GameSource::battlenet, GameSource::ubisoft}) {

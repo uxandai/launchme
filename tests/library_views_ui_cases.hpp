@@ -3,7 +3,6 @@
 // nothing is downloaded and no description worker runs (the preview is injected).
 #include "../src/ui/flix_layout.hpp"
 #include "../src/ui/category_rail.hpp"
-#include "../src/ui/media_layout.hpp"
 #include "../src/artwork/platform_logo.hpp"
 #include "disc_fixture.hpp"
 #include <set>
@@ -570,7 +569,7 @@ int LauncherUiTest::libraryViews(HWND window) {
     app.openPcLibrary(GameSource::steam);
     if (app.libraryView() != library_view::View::detailed) return 1974;
     // Plakat (saved as 4) was removed: such a library opens in Lista+ (library_state_tests).
-    if (library_view::viewFromPersisted(4) != library_view::View::list_plus || library_view::drawerView(library_view::drawer_rows - 1) != library_view::View::bookshelf) return 1981;
+    if (library_view::viewFromPersisted(4) != library_view::View::list_plus || library_view::drawerView(library_view::drawer_rows - 1) != library_view::View::big_box) return 1981;
     const auto deliver_poster = [&](size_t index) {
         auto image = std::make_unique<CoverMessage>();
         image->generation = app.jobs_->generation.load(); image->kind = CoverMessage::Kind::poster;
@@ -627,6 +626,16 @@ int LauncherUiTest::libraryViews(HWND window) {
     app.ambient_time_ += 5;
     if (!capture(L"library-coverflow-foil-light.png")) return 2646;
     app.ambient_time_ = material_clock;
+    {   // What else games came on, beside the box where a disc would be.
+        const auto kept = app.cards_[2].game;
+        const std::pair<const wchar_t*, const wchar_t*> media[] = {{L"N64", L"library-coverflow-n64.png"}, {L"Game Boy", L"library-coverflow-gameboy.png"},
+            {L"Amiga", L"library-coverflow-amiga.png"}, {L"DOS", L"library-coverflow-dos.png"}, {L"Switch", L"library-coverflow-switch.png"}};
+        for (const auto& [platform, screenshot] : media) {
+            app.cards_[2].game.kind = GameKind::nonsteam; app.cards_[2].game.platform = platform;
+            if (!capture(screenshot)) return 2647;
+        }
+        app.cards_[2].game = kept;
+    }
     wchar_t material_captures[4096]{};
     if (GetEnvironmentVariableW(L"LAUNCHME_UI_CAPTURE_DIR", material_captures, 4096)) {
         Microsoft::WRL::ComPtr<IWICImagingFactory> wic;
@@ -712,12 +721,8 @@ int LauncherUiTest::libraryViews(HWND window) {
     const auto first_poster = coverflow_layout::poster(app.cards_[0]);
     const auto active_centre = D2D1::Point2F((first_poster.left + first_poster.right) * 0.5f, (first_poster.top + first_poster.bottom) * 0.5f);
     app.click(active_centre.x * scale, active_centre.y * scale, true);
-    // Cover Flow holds the case up first (Graj and Szczegóły beside it); Graj launches.
-    if (app.pending_launch_ || !app.gameCaseOpen() || app.game_case_.key != gameKey(app.cards_[0].game)) return 2628;
-    app.gameCaseAccept();
-    if (!app.pending_launch_ || gameKey(app.pending_game_) != gameKey(app.cards_[0].game)) return 2937;
+    if (!app.pending_launch_ || gameKey(app.pending_game_) != gameKey(app.cards_[0].game)) return 2628;
     app.pending_launch_ = false; app.launch_progress_ = 0;
-    app.closeGameCase(true);
     {
         // Appearance → "Domyślna akcja gry" = Szczegóły: every pick of a game opens its details;
         // the game menu and the details screen still launch.
@@ -725,9 +730,6 @@ int LauncherUiTest::libraryViews(HWND window) {
         const auto key = gameKey(app.cards_[0].game);
         app.mouse_transition_until_ = 0;
         app.click(active_centre.x * scale, active_centre.y * scale, true);
-        // Cover Flow: the case in the hand still comes first; its Szczegóły opens them.
-        if (app.pending_launch_ || !app.gameCaseOpen()) return 2938;
-        app.game_case_.focus = app.gameCaseLayout().buttons - 1; app.gameCaseAccept();
         if (app.pending_launch_ || app.screen_ != ScreenMode::details || gameKey(app.cards_[0].game) != key) return 2660;
         app.launch(); // Details: the primary button.
         if (!app.pending_launch_) return 2661;
@@ -735,10 +737,10 @@ int LauncherUiTest::libraryViews(HWND window) {
         app.back();
         if (app.screen_ != ScreenMode::library || !app.libraryCoverflow()) return 2662;
         app.enterDown(false); app.enterUp();
-        if (app.pending_launch_ || !app.gameCaseOpen()) return 2663;
-        app.closeGameCase(true); app.accept(); // Pad A / Space.
-        if (app.pending_launch_ || !app.gameCaseOpen()) return 2664;
-        app.closeGameCase(true); app.openContextMenu(); app.menu_selected_ = 0; app.menuAccept(); // Menu: primary action.
+        if (app.pending_launch_ || app.screen_ != ScreenMode::details) return 2663;
+        app.back(); settle(); app.accept(); // Pad A / Space.
+        if (app.pending_launch_ || app.screen_ != ScreenMode::details) return 2664;
+        app.back(); settle(); app.openContextMenu(); app.menu_selected_ = 0; app.menuAccept(); // Menu: primary action.
         if (!app.pending_launch_ || app.screen_ != ScreenMode::library) return 2665;
         app.pending_launch_ = false; app.launch_progress_ = 0;
         app.focusLibraryControls(); app.accept(); // The filter choice is handled without opening game details.
@@ -784,7 +786,7 @@ int LauncherUiTest::libraryViews(HWND window) {
         library_view::drawerRow(library_view::View::stage) != library_view::drawerRow(library_view::View::detailed) ||
         library_view::drawerRow(library_view::View::bookshelf) != library_view::drawerRow(library_view::View::coverflow) ||
         library_view::variantCount(library_view::Family::cinematic) != 4 || library_view::variantCount(library_view::Family::grid) != 1 ||
-        library_view::drawer_rows != 5 || static_cast<int>(library_view::View::overview) != 9 || static_cast<int>(library_view::View::bookshelf) != 10) return 2670;
+        library_view::drawer_rows != 6 || static_cast<int>(library_view::View::big_box) != 13 || library_ui::views::optionCount(library_view::View::big_box) != 0 || static_cast<int>(library_view::View::overview) != 9 || static_cast<int>(library_view::View::bookshelf) != 10) return 2670;
     const auto screen = app.renderer_.viewport();
     // Półka in the steam library: Cover Flow. The focused poster faces front in the middle with
     // its title, year and developer under it; the others stand turned on both sides in perspective
@@ -853,201 +855,127 @@ int LauncherUiTest::libraryViews(HWND window) {
         settle();
         if (!capture(L"library-bookshelf-last.png")) return 2721;
         app.focusCard(3); settle();
-        // The focused case is lifted off the shelf and held up, closed (double click, Enter, A): Graj,
-        // Szczegóły wait on the right; R3 / O / a click on the case show its inside (it moves to the left, its medium slides
-        // out); Graj launches, Szczegóły opens the details; Back shuts it, then puts it back.
-        app.mouse_transition_until_ = 0;
-        app.click(cx * scale, cy * scale, true);
-        if (app.pending_launch_ || !app.gameCaseOpen() || app.topModal() != Launcher::Modal::game_case || app.game_case_.key != key ||
-            app.game_case_.opened) return 2722;
-        const auto deliver_disc = [&](size_t index) {
-            wchar_t file[4096]{};
-            if (!GetEnvironmentVariableW(L"LAUNCHME_UI_DISC_IMAGE", file, 4096)) return;
-            auto image = std::make_unique<CoverMessage>();
-            image->generation = app.jobs_->generation.load(); image->kind = CoverMessage::Kind::disc;
-            image->key = gameKey(app.cards_[index].game);
-            std::ifstream input(std::filesystem::path(file), std::ios::binary);
-            image->bytes = std::vector<uint8_t>(std::istreambuf_iterator<char>(input), {});
-            app.onCover(std::move(image));
-        };
-        auto case_preview = std::make_unique<PreviewMessage>();
-        case_preview->generation = app.preview_.generation(); case_preview->app_id = app.cards_[3].game.app_id;
-        case_preview->details = {L"Krótki opis gry na półce: bohater wyrusza w podróż przez świat pełen zagadek, a każda plansza skrywa coś nowego.",
-                                 L"17 Sep 2015", L"Fixture Studio", L"Fixture Publisher", L"Action"};
-        app.onPreview(std::move(case_preview));
+        // Enter launches, as in every view: no case to open first.
+        app.accept();
+        if (!app.pending_launch_ || gameKey(app.pending_game_) != key) return 2722;
+        app.pending_launch_ = false; app.launch_progress_ = 0;
+        app.saveLibraryPreferences();
+        const auto saved = loadLibraryState(userConfigDirectory() / L"library-state.ini");
+        if (!saved || saved->options.at("1:steam").view != library_view::View::bookshelf) return 2677;
+    }
+    // Big Box: the titles alone on the left, the focused game's box in 3D beside them. It leans to the pointer; the right
+    // stick and a drag turn it, and let go it rests on its front or its back; a click, R3, F2 turn it round.
+    chooseView(library_view::View::big_box);
+    if (!app.libraryBigBox() || !app.libraryList() || !app.libraryActions() || app.libraryCarousel() || !library_view::metadata(app.libraryPresentation())) return 2900;
+    app.focusCard(3); settle();
+    {
+        const auto key = gameKey(app.cards_[3].game);
+        auto told = std::make_unique<PreviewMessage>();
+        told->generation = app.preview_.generation(); told->app_id = app.cards_[3].game.app_id;
+        told->details = {L"Krótki opis gry na półce: bohater wyrusza w podróż przez świat pełen zagadek, a każda plansza skrywa coś nowego.",
+                         L"17 Sep 2015", L"Fixture Studio", L"Fixture Publisher", L"Action"};
+        app.onPreview(std::move(told));
         const auto steps = [&](float seconds) {
             for (int i = 0; i < static_cast<int>(seconds / 0.05f); ++i) { app.last_frame_ -= std::chrono::milliseconds(50); app.tick(); }
         };
-        steps(0.25f);
-        if (app.game_case_.held <= 0.2f || app.game_case_.held >= game_case::held_end || app.game_case_.time != 0) return 2723;
-        if (!capture(L"library-case-flight.png")) return 2724;
-        steps(1.0f);
-        if (std::abs(app.game_case_.held - game_case::held_end) > 0.001f || app.game_case_.time != 0) return 2909;
-        if (!capture(L"library-case-held.png")) return 2910;
-        // Pokaż środek: no button (Graj and Szczegóły only), O (R3 on a pad) opens it.
+        app.pointer_last_x_ = app.pointer_last_y_ = -1;
+        steps(3);
+        if (app.big_box_.key != key || std::abs(app.big_box_.yaw - big_box::rest_yaw) > 0.001f || !app.big_box_.asked) return 2901;
+        app.renderer_.gpuCaptureForTest(true);
+        if (!capture(L"library-bigbox-pc.png")) return 2902;
         {
             ViewContext hinted;
             app.inputHints(hinted);
-            const auto has = [&](HintButton button, const wchar_t* label) {
-                return std::any_of(hinted.hints.begin(), hinted.hints.end(), [&](const InputHint& hint) { return hint.button == button && hint.label == tr(label); });
-            };
-            if (app.gameCaseLayout().buttons != 2 || !has(HintButton::stick_press, L"Pokaż środek") || !has(HintButton::back, L"Odłóż") ||
-                !has(HintButton::shoulders, L"Obróć")) return 2729;
+            if (std::none_of(hinted.hints.begin(), hinted.hints.end(), [&](const InputHint& hint) { return hint.button == HintButton::stick_press && hint.label == tr(L"Obróć"); })) return 2903;
         }
-        app.modalKey(VK_RIGHT, false);
-        if (app.game_case_.focus != 1) return 2729;
-        app.modalKey('O', false);
-        if (!app.game_case_.opened) return 2911;
-        steps(0.6f);
-        if (!capture(L"library-case-opening.png")) return 2725;
-        steps(1.6f);
-        deliver_disc(3);
-        if (std::abs(app.game_case_.time - game_case::end_time) > 0.001f) return 2726;
-        if (!capture(L"library-case-disc.png")) return 2727;
-        // The buttons: Left back to Graj, a click and the pointer pick them.
-        const auto scene = app.gameCaseLayout();
-        if (app.gameCaseKind().media != game_case::Media::disc || scene.hit(4, 4) >= 0 || scene.buttons != 2) return 2728;
-        app.modalKey(VK_LEFT, false);
-        if (app.game_case_.focus != 0) return 2730;
-        // Graj: launches; the case stays in the hand behind it.
-        app.modalKey(VK_RETURN, false);
-        if (!app.pending_launch_ || gameKey(app.pending_game_) != key || !app.gameCaseOpen()) return 2731;
-        app.pending_launch_ = false; app.launch_progress_ = 0;
-        // Szczegóły (a click): the details; the case is gone at once, Back returns to Półka.
-        const auto details_button = scene.button(scene.buttons - 1);
+        const big_box::Layout layout{screen.width, screen.height};
+        const auto rest = layout.box(app.bigBoxKind());
+        const float mx = (rest.left + rest.right) * 0.5f, my = (rest.top + rest.bottom) * 0.5f;
+        if (!app.bigBoxOver(mx, my) || app.bigBoxOver(layout.action(0).left + 4, layout.action(0).top + 4) || app.bigBoxOver(100, my)) return 2904;
+        // The stick turns it for as long as it is held; let go it rests on the nearer side.
+        app.bigBoxStick(32767, 0); steps(0.5f);
+        if (app.big_box_.yaw < 1.6f) return 2905;
+        app.bigBoxStick(0, 0); steps(2);
+        if (!big_box::showsBack(app.big_box_.yaw) || big_box::back(app.big_box_.yaw) > 0.001f || app.big_box_.pitch != 0) return 2906;
+        if (!capture(L"library-bigbox-back.png")) return 2907;
+        app.bigBoxTurn(); steps(3);
+        if (big_box::front(app.big_box_.yaw) > 0.001f) return 2908;
+        // A click turns it round, a drag by as much as it is dragged.
         app.mouse_transition_until_ = 0;
-        app.click((details_button.left + 4) * scale, (details_button.top + 4) * scale, false);
-        if (app.screen_ != ScreenMode::details || app.gameCaseShown()) return 2732;
-        app.back(); settle();
-        if (app.screen_ != ScreenMode::library || !app.libraryBookshelf() || app.topModal() != Launcher::Modal::none) return 2733;
-        // Back shuts the open case (it is held again), then puts it back; meanwhile the library has the keys again.
+        app.click(mx * scale, my * scale, false);
+        if (!app.big_box_.dragging) return 2909;
+        app.pointerUp(false); steps(3);
+        if (app.big_box_.dragging || !big_box::showsBack(app.big_box_.yaw)) return 2910;
+        app.mouse_transition_until_ = 0;
+        app.click(mx * scale, my * scale, false);
+        app.mouseMove((mx - (rest.right - rest.left) * 0.35f) * scale, (my - 40) * scale);
+        if (big_box::front(app.big_box_.yaw) > 2.4f || app.big_box_.pitch <= 0) return 2911;
+        app.pointerUp(false); app.bigBoxTurn(); steps(3);
+        if (app.pending_launch_ || app.screen_ != ScreenMode::library || app.selected_ != 3) return 2912;
+        // It leans to the pointer over it, and only then.
+        while (big_box::showsBack(app.big_box_.goal)) { app.bigBoxTurn(); steps(3); }
+        app.mouseMove((rest.right - 6) * scale, my * scale); steps(2);
+        if (app.big_box_.lean_x < 0.5f) return 2913;
+        app.mouseMove(100 * scale, my * scale); steps(2);
+        if (app.big_box_.lean_x != 0) return 2914;
+        // Its buttons: Right to Graj, then "…"; Enter in the list launches.
+        const auto play = layout.action(0);
+        if (!app.hoverButton((play.left + 6) * scale, (play.top + 6) * scale)) return 2915;
         app.accept();
-        if (!app.gameCaseOpen()) return 2734;
-        steps(1.2f);
-        app.modalKey('O', false);
-        steps(2.6f);
-        if (!app.game_case_.opened || app.game_case_.time < game_case::end_time) return 2912;
-        app.back();
-        if (!app.gameCaseOpen() || app.game_case_.opened) return 2913;
-        steps(1.5f);
-        if (app.game_case_.time != 0 || std::abs(app.game_case_.held - game_case::held_end) > 0.001f) return 2914;
-        app.back();
-        if (app.gameCaseOpen() || !app.gameCaseShown() || app.topModal() != Launcher::Modal::none) return 2735;
-        steps(0.15f);
-        if (!capture(L"library-case-closing.png")) return 2736;
-        steps(1.5f);
-        if (app.gameCaseShown()) return 2737;
-        // Turning the held case: the right stick turns it and, let go, it settles on the nearest quarter
-        // turn (its spine); LB / RB (Page Up / Down) a quarter turn each; a drag across it turns it too.
-        // Drawn in 3D by Direct3D: these pictures go through a GPU capture.
-        app.openGameCase(); steps(1.2f);
-        app.gameCaseStick(32767, 0); steps(0.25f);
-        app.gameCaseStick(0, 0); steps(1.0f);
-        if (std::abs(app.game_case_.yaw - game_case::half_pi) > 0.001f || app.game_case_.pitch != 0) return 2915;
-        app.renderer_.gpuCaptureForTest(true);
-        if (!capture(L"library-case-spine-3d.png")) return 2916;
-        app.modalKey(VK_NEXT, false); steps(1.0f);
-        if (std::abs(app.game_case_.yaw - game_case::pi) > 0.001f) return 2917;
-        if (!capture(L"library-case-back-3d.png")) return 2918;
-        app.modalKey(VK_PRIOR, false); app.modalKey(VK_PRIOR, false); steps(1.0f);
-        if (std::abs(app.game_case_.yaw) > 0.001f) return 2919;
-        if (!capture(L"library-case-front-3d.png")) return 2920;
-        {
-            const auto held = app.gameCaseLayout().held();
-            const float mx = (held.left + held.right) * 0.5f, my = (held.top + held.bottom) * 0.5f;
-            app.mouse_transition_until_ = 0;
-            app.click(mx * scale, my * scale, false);
-            if (!app.game_case_.dragging) return 2921;
-            app.mouseMove((mx + (held.right - held.left) * 0.35f) * scale, (my - 40) * scale);
-            if (app.game_case_.yaw < 0.2f || app.game_case_.pitch <= 0) return 2922;
-            if (!capture(L"library-case-turned-3d.png")) return 2923;
-            app.pointerUp(false); steps(1.0f);
-            if (app.game_case_.dragging || std::abs(std::remainder(app.game_case_.yaw, game_case::half_pi)) > 0.001f || app.game_case_.pitch != 0) return 2924;
-        }
-        // A click on the case that does not turn it shows its inside; again, it shuts.
-        {
-            const auto held = app.gameCaseLayout().held();
-            const float mx = (held.left + held.right) * 0.5f, my = (held.top + held.bottom) * 0.5f;
-            app.mouse_transition_until_ = 0;
-            app.click(mx * scale, my * scale, false); app.pointerUp(false);
-            if (!app.game_case_.opened || app.game_case_.dragging) return 2939;
-            steps(3.0f);
-            const auto rest = app.gameCaseLayout().rest();
-            app.mouse_transition_until_ = 0;
-            app.click((rest.left + rest.right) * 0.5f * scale, (rest.top + rest.bottom) * 0.5f * scale, false); app.pointerUp(false);
-            if (app.game_case_.opened) return 2940;
-            steps(2.0f);
-        }
-        // Pokaż środek comes round to the front before the lid opens.
-        app.modalKey(VK_NEXT, false); steps(1.0f);
-        app.gameCaseShowInside();
-        steps(0.1f);
-        if (app.game_case_.time != 0 || std::abs(app.game_case_.yaw) >= game_case::half_pi) return 2925;
-        steps(3.0f);
-        if (app.game_case_.yaw != 0 || app.game_case_.time < game_case::end_time) return 2926;
-        if (!capture(L"library-case-open-3d.png")) return 2927;
-        app.renderer_.gpuCaptureForTest(false);
-        app.closeGameCase(true);
-        // Instrukcja: the game has a manual (found by the worker); its pages are drawn by a stand-in here
-        // (no PDF engine in tests). It reads like the booklet: the cover, then two pages a spread.
+        if (!app.pending_launch_ || gameKey(app.pending_game_) != key) return 2916;
+        app.pending_launch_ = false; app.launch_progress_ = 0;
+        // Instrukcja: a row of the game's menu once a manual has been found; its pages are drawn by a stand-in here (no PDF
+        // engine in tests). It reads like the booklet: the cover, then two pages a spread. Its last page cannot be
+        // drawn: it says so instead of waiting.
+        app.openContextMenu();
+        if (context_menu::row(context_menu::Item::manual, app.menuRows()) >= 0) return 2917;
+        app.dismissMenu();
         app.case_manuals_[key] = std::filesystem::path(L"C:\\fixture\\manual.pdf");
-        // Its last page cannot be drawn: it says so instead of waiting.
         app.manual_render_ = [](const std::filesystem::path&, int index, uint32_t) {
             pdf_pages::Page page; page.count = 5; if (index != 4) page.png = discFixture(false); return page;
         };
-        app.openGameCase(); steps(1.2f);
-        if (!app.game_case_.manual || app.gameCaseLayout().buttons != 3) return 2928;
-        app.game_case_.focus = 1; app.gameCaseAccept();
-        if (!app.manual_.open || app.manual_.pages != 5 || app.manual_.spread != 0) return 2929;
+        app.openContextMenu();
+        app.menu_selected_ = context_menu::row(context_menu::Item::manual, app.menuRows());
+        if (app.menu_selected_ < 0) return 2918;
+        app.menuAccept();
+        if (app.menu_open_ || !app.manual_.open || app.topModal() != Launcher::Modal::game_manual || app.manual_.pages != 5 || app.manual_.spread != 0) return 2919;
         {
             ViewContext hinted;
             app.inputHints(hinted);
-            if (hinted.hints.size() != 3 || hinted.hints[0].button != HintButton::shoulders || hinted.hints[1].label != tr(L"Powiększ")) return 2942;
+            if (hinted.hints.size() != 3 || hinted.hints[0].button != HintButton::shoulders || hinted.hints[1].label != tr(L"Powiększ")) return 2920;
         }
         app.modalKey(VK_RIGHT, false);
-        if (app.manual_.spread != 1) return 2930;
-        app.gameCaseWheel(-120);
-        if (app.manual_.spread != 2) return 2931;
-        if (!app.manual_.isBroken(4) || app.manual_.isBroken(3)) return 2941;
+        if (app.manual_.spread != 1) return 2921;
+        app.manualTurn(1);
+        if (app.manual_.spread != 2 || !app.manual_.isBroken(4) || app.manual_.isBroken(3)) return 2922;
         app.modalKey(VK_RIGHT, false); // The last spread: no further.
-        if (app.manual_.spread != 2) return 2932;
+        if (app.manual_.spread != 2) return 2923;
         steps(0.5f);
-        if (!capture(L"library-case-manual.png")) return 2933;
+        if (!capture(L"library-manual.png")) return 2924;
         app.modalKey(VK_RETURN, false);
-        if (!app.manual_.zoomed) return 2934;
+        if (!app.manual_.zoomed) return 2925;
         app.back();
-        if (app.manual_.open || !app.gameCaseOpen() || app.topModal() != Launcher::Modal::game_case) return 2935;
-        app.closeGameCase(true);
+        if (app.manual_.open || app.topModal() != Launcher::Modal::none || app.screen_ != ScreenMode::library) return 2926;
+        steps(0.5f);
         app.case_manuals_.clear(); app.manual_render_ = nullptr;
-        // The platforms' own packages: an Amiga big box with its diskette, a Switch (2) case with its cartridge.
+        // Each platform's own package, and what lay in it.
         const std::pair<const wchar_t*, const wchar_t*> packages[] = {
-            {L"Amiga", L"library-case-amiga.png"}, {L"Switch", L"library-case-switch.png"}, {L"Switch 2", L"library-case-switch2.png"},
-            {L"Xbox 360", L"library-case-xbox360.png"}, {L"Wii", L"library-case-wii.png"}, {L"PS1", L"library-case-ps1.png"}};
+            {L"Amiga", L"amiga"}, {L"DOS", L"dos"}, {L"N64", L"n64"}, {L"SNES", L"snes"}, {L"NES", L"nes"}, {L"Game Boy", L"gameboy"}, {L"Game Boy Advance", L"gba"},
+            {L"Mega Drive", L"megadrive"}, {L"Switch", L"switch"}, {L"Switch 2", L"switch2"}, {L"DS", L"ds"}, {L"PSP", L"psp"}, {L"PS1", L"ps1"}, {L"PS2", L"ps2"},
+            {L"GameCube", L"gamecube"}, {L"Xbox 360", L"xbox360"}, {L"Wii", L"wii"}};
         const auto kept = app.cards_[3].game;
-        app.renderer_.gpuCaptureForTest(true);
-        for (const auto& [platform, screenshot] : packages) {
+        for (const auto& [platform, name] : packages) {
             app.cards_[3].game.kind = GameKind::nonsteam; app.cards_[3].game.platform = platform;
-            app.openGameCase();
             const auto expected = game_case::kindOf(platform);
-            if (!app.gameCaseOpen() || app.gameCaseKind().package != expected.package || app.gameCaseKind().media != expected.media) return 2738;
-            steps(1.2f); // Held up: in 3D, a little turned.
-            app.game_case_.yaw = app.game_case_.yaw_goal = 0.45f;
-            if (!capture((std::wstring(L"held-") + screenshot).c_str())) return 2936;
-            app.game_case_.yaw = app.game_case_.yaw_goal = 0;
-            app.gameCaseShowInside();
-            steps(0.3f); // Closed, on its way to the left.
-            if (!capture((std::wstring(L"closed-") + screenshot).c_str())) return 2741;
-            steps(0.6f);
-            if (!capture((std::wstring(L"mid-") + screenshot).c_str())) return 2739;
+            if (app.bigBoxKind().package != expected.package || app.bigBoxKind().shape != expected.shape) return 2927;
             steps(2.5f);
-            if (!capture(screenshot)) return 2740;
-            app.closeGameCase(true);
+            if (!capture((std::wstring(L"library-bigbox-") + name + L".png").c_str())) return 2928;
         }
         app.renderer_.gpuCaptureForTest(false);
         app.cards_[3].game = kept;
         app.saveLibraryPreferences();
         const auto saved = loadLibraryState(userConfigDirectory() / L"library-state.ini");
-        if (!saved || saved->options.at("1:steam").view != library_view::View::bookshelf) return 2677;
+        if (!saved || saved->options.at("1:steam").view != library_view::View::big_box) return 2929;
     }
     // Przegląd in "Wszystkie gry": the focused game's panel beside landscape tiles, the category
     // tabs above (LB/RB, PgUp/PgDn, a click on a neighbour).
@@ -1222,7 +1150,7 @@ int LauncherUiTest::libraryViews(HWND window) {
     const auto plus_saved = loadLibraryState(userConfigDirectory() / L"library-state.ini");
     if (!plus_saved || plus_saved->options.at("1:all").view != library_view::View::list_plus) return 2821;
     // A taller viewport and a small 720p window retain all three panes and all twelve drawer entries.
-    for (const auto [w, h] : {std::pair{1280, 720}, std::pair{1024, 768}}) {
+    for (const auto& [w, h] : {std::pair{1280, 720}, std::pair{1024, 768}}) {
         SetWindowPos(window, nullptr, 0, 0, w, h, SWP_NOZORDER | SWP_NOMOVE | SWP_NOACTIVATE);
         app.renderer_.resize(); settle();
         const auto v = app.renderer_.viewport();
@@ -1702,7 +1630,7 @@ int LauncherUiTest::flix(HWND window) {
         // the next one goes to its row, LB/RB as before.
         if (!app.homeTabsShown() || app.homeTabs().size() != app.flix_rows_.size() || app.homeTabIndex() != static_cast<int>(app.flix_row_)) return 2792;
         const auto row = app.flix_row_, at = app.selected_;
-        const auto next = library_tabs::home::tab(1, view.width, static_cast<float>(row));
+        const auto next = library_tabs::home::tab(1, view.width, static_cast<float>(row), app.homeTabsTaken());
         app.mouse_transition_until_ = 0;
         app.click((next.left + next.right) * 0.5f * view.scale, (next.top + next.bottom) * 0.5f * view.scale, false);
         if (app.flix_row_ != row + 1) return 2793;

@@ -17,6 +17,7 @@ std::wstring_view runtimeForSwitcher(const std::filesystem::path& program);
 std::filesystem::path savedFolder(const std::filesystem::path& records, const std::string& code);
 bool remember(const std::filesystem::path& records, const std::string& code, const std::filesystem::path& folder);
 bool ready(const std::filesystem::path& folder, const std::string& code);
+// macOS: the game's Windows program is the target, which the launcher's Wine runs, and the helper wraps that command.
 GameAction play(const std::filesystem::path& program, const std::filesystem::path& folder, const std::string& code);
 // A missing helper leaves the existing store actions untouched.
 void apply(StoreLibrary& library, const Locations& paths);

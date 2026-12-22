@@ -115,7 +115,7 @@ std::optional<std::filesystem::path> appImage() {
 #endif
 
 std::optional<Release> parseRelease(std::string_view text) {
-#ifndef _WIN32
+#if !defined(_WIN32) && !defined(__APPLE__)
     if (!appImage()) return std::nullopt; // Not an AppImage: nothing it could replace.
 #endif
     const auto root = json::parse(text, 4 * 1024 * 1024);
@@ -134,6 +134,13 @@ std::optional<Release> parseRelease(std::string_view text) {
 #ifdef _WIN32
     const auto wanted = "launchme-" + tag + "-win64.zip";
     const auto setup = "launchme-" + tag + "-win64-setup.exe";
+#elif defined(__APPLE__)
+#ifdef __aarch64__
+    const auto wanted = "launchme-" + tag + "-macos-arm64.zip";
+#else
+    const auto wanted = "launchme-" + tag + "-macos-x64.zip";
+#endif
+    const std::string setup;
 #else
     const auto wanted = "launchme-" + tag + "-x86_64.AppImage";
     const std::string setup; // No installer.

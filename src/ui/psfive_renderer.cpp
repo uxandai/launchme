@@ -33,7 +33,7 @@ void Renderer::drawPsfiveBackdrop(float opened) {
         Microsoft::WRL::ComPtr<ID2D1LinearGradientBrush> side;
         const D2D1_GRADIENT_STOP side_stops[] = {{0, D2D1::ColorF(0.01f, 0.012f, 0.016f, 0.55f)}, {0.45f, D2D1::ColorF(0.01f, 0.012f, 0.016f, 0.22f)},
                                                  {1, D2D1::ColorF(0.01f, 0.012f, 0.016f, 0)}};
-        if (SUCCEEDED(target_->CreateGradientStopCollection(side_stops, 3, stops.GetAddressOf())) &&
+        if (SUCCEEDED(createStops(side_stops, 3, stops.GetAddressOf())) &&
             SUCCEEDED(target_->CreateLinearGradientBrush(D2D1::LinearGradientBrushProperties(D2D1::Point2F(0, 0), D2D1::Point2F(width * 0.55f, 0)),
                                                          stops.Get(), side.GetAddressOf())))
             target_->FillRectangle(D2D1::RectF(0, 0, width * 0.55f, height), side.Get());
@@ -133,7 +133,7 @@ float Renderer::drawPsfiveBadge(const std::wstring& platform, float x, float cen
         if (!draw) return badge_width;
         const float half = psfive_layout::badge_height * 0.5f;
         brush(gray(0.97f, alpha));
-        target_->FillRoundedRectangle(D2D1::RoundedRect(D2D1::RectF(x, center_y - half, x + badge_width, center_y + half), 5, 5), solid_.Get());
+        target_->FillRoundedRectangle(corners::rect(D2D1::RectF(x, center_y - half, x + badge_width, center_y + half), 5, 5), solid_.Get());
         brush(D2D1::ColorF(0.02f, 0.022f, 0.026f, alpha));
         constexpr float gap = 1.8f, pane = (side - gap) * 0.5f, rad = 1.0f;
         const float left = x + pad, top = center_y - side * 0.5f;
@@ -141,7 +141,7 @@ float Renderer::drawPsfiveBadge(const std::wstring& platform, float x, float cen
             for (int c = 0; c < 2; ++c) {
                 const float px = left + static_cast<float>(c) * (pane + gap);
                 const float py = top + static_cast<float>(r) * (pane + gap);
-                target_->FillRoundedRectangle(D2D1::RoundedRect(D2D1::RectF(px, py, px + pane, py + pane), rad, rad), solid_.Get());
+                target_->FillRoundedRectangle(corners::rect(D2D1::RectF(px, py, px + pane, py + pane), rad, rad), solid_.Get());
             }
         }
         return badge_width;
@@ -164,7 +164,7 @@ float Renderer::drawPsfiveBadge(const std::wstring& platform, float x, float cen
     const float half = psfive_layout::badge_height * 0.5f, badge_width = w + 2 * pad;
     if (!draw) return badge_width;
     brush(gray(0.97f, alpha));
-    target_->FillRoundedRectangle(D2D1::RoundedRect(D2D1::RectF(x, center_y - half, x + badge_width, center_y + half), 5, 5), solid_.Get());
+    target_->FillRoundedRectangle(corners::rect(D2D1::RectF(x, center_y - half, x + badge_width, center_y + half), 5, 5), solid_.Get());
     const auto ink = D2D1::ColorF(0.02f, 0.022f, 0.026f, alpha);
     if (!logo) {
         textLine(platform, x, center_y, badge_width, button_font_.Get(), ink);
@@ -253,7 +253,7 @@ void Renderer::drawPsfiveTopBar() {
             const auto& g = *context_->psfive_tab_glide;
             pill_rect = D2D1::RectF(g.left, top_center - 22, g.right, top_center + 22);
         }
-        const auto shape = D2D1::RoundedRect(pill_rect, 22, 22);
+        const auto shape = corners::rect(pill_rect, 22, 22);
         glassFill(glassPanel(shape, 12), D2D1::ColorF(0.16f, 0.17f, 0.19f, 0.78f), opacity);
         if (bold_focused) {
             Microsoft::WRL::ComPtr<ID2D1RoundedRectangleGeometry> outline;
@@ -291,7 +291,7 @@ void Renderer::drawPsfiveTopBar() {
         const float cx = std::lerp((r0.left + r0.right) * 0.5f, (r1.left + r1.right) * 0.5f, at - static_cast<float>(lo));
         const float cy = (r0.top + r0.bottom) * 0.5f;
         brush(buttonFill(opacity));
-        target_->FillEllipse(D2D1::Ellipse(D2D1::Point2F(cx, cy), icon_radius, icon_radius), solid_.Get());
+        target_->FillRoundedRectangle(corners::round(D2D1::Point2F(cx, cy), icon_radius), solid_.Get());
     }
     for (int i = 0; i < top_count; ++i) {
         const auto r = topItem(i, width, with_clock);
@@ -316,7 +316,7 @@ void Renderer::drawPsfiveMoreMenu() {
     if (alpha < 0.004f) return;
     const auto layout = psfiveMoreMenu(context_->categories->size(), context_->psfive_visible_tabs);
     const auto r = layout.revealed(context_->category_menu_progress);
-    const auto shape = D2D1::RoundedRect(D2D1::RectF(r.left, r.top, r.right, r.bottom), 18, 18);
+    const auto shape = corners::rect(D2D1::RectF(r.left, r.top, r.right, r.bottom), 18, 18);
     const auto glass = glassPanel(shape);
     glassFill(glass, D2D1::ColorF(0.08f, 0.085f, 0.10f, 0.94f), alpha);
     const float bottom = r.bottom - layout.padding;
@@ -448,8 +448,9 @@ void Renderer::drawPsfiveButtons(bool frost) {
     for (int i = 0; i < psfive_layout::action_count; ++i) {
         // Respects ButtonIdle setting (neutral, tinted, dark) and enabled contrast.
         const bool enabled = i != 0 || context_->primary_enabled;
-        brush(buttonIdleTint(false, enabled, 1.0f));
+        brush(flipped() ? cardFill(enabled ? 1.0f : 0.6f) : buttonIdleTint(false, enabled, 1.0f));
         target_->FillRoundedRectangle(pills[i], solid_.Get());
+        if (flipped()) { brush(gray(1, 0.13f)); target_->DrawRoundedRectangle(pills[i], solid_.Get(), 1); }
     }
     if (context_->psfive_action >= 0 && pill_alpha > 0.004f) {
         auto r = psfive_layout::action(context_->psfive_action, height, scale, lift, raise);

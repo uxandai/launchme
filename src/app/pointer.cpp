@@ -1,5 +1,6 @@
 // Mouse clicks and hover hit testing across every screen and overlay.
 #include "launcher.hpp"
+#include "../ui/install_card.hpp"
 #include "../ui/category_menu.hpp"
 #include "../ui/category_rail.hpp"
 #include "../ui/context_menu.hpp"
@@ -58,7 +59,7 @@ void Launcher::click(float mouse_x, float mouse_y, bool double_click) {
     case Modal::tarot: if (!double_click) tarotClick(x, y); return;
     case Modal::notifications: if (!double_click) notificationsClick(x, y); return;
     case Modal::profile: if (!double_click) { const auto [px, py] = profilePoint(mouse_x, mouse_y); profileClick(px, py); } return;
-    case Modal::game_case: if (!double_click) gameCaseClick(x, y); return;
+    case Modal::game_manual: if (!double_click) manualClick(x, y); return;
     case Modal::aurelia: if (!double_click) aureliaClick(x, y); return;
     case Modal::whats_new: if (!double_click) whatsNewClick(x, y); return;
     case Modal::exit_prompt: if (!double_click) exitPromptClick(x, y); return;
@@ -81,8 +82,9 @@ void Launcher::click(float mouse_x, float mouse_y, bool double_click) {
         return;
     }
     case Modal::identify: if (!double_click) identifyClick(x, y); return;
+    case Modal::recomp: if (!double_click) recompClick(x, y); return;
     case Modal::gog_install: {
-        const auto row = gog_install_ui::Layout{view.width, view.height, gog_install_ui::helperInstall(gog_install_ui_.game.source) || gog_install_ui_.steam}.hit(x, y);
+        const int row = install_card::hit(gog_install_ui_, view.width, view.height, x, y);
         if (!double_click && row >= 0) { gog_install_ui_.row = row; gogInstallAccept(); }
         return;
     }
@@ -202,10 +204,7 @@ void Launcher::click(float mouse_x, float mouse_y, bool double_click) {
         const bool in_chat = frame.docked ? px >= frame.chat.left : true;
         if (friend_chat_.open && in_chat) { friendChatClick(px - frame.chat.left, py); return; } // The conversation's Back, field and Send.
         if (frame.docked && in_chat) return;
-        if (!frame.docked && friends_layout::listBack(drawer_left).contains(px, py)) { friendsBack(); return; } // The page has no Back.
-        if (py < 104) return; // Rows scrolled under the header are hidden.
-        const auto index = friends_layout::hit(friends_.friends, py + friends_scroll_);
-        if (index) { friends_cursor_ = *index; friends_back_ = false; friendsChat(); }
+        friendsListClick(drawer_left, px, py, !frame.docked); // The page has no Back.
         return;
     }
     if (gridScreen(screen_) && gridBackHit(x, y)) { back(); return; }
@@ -365,7 +364,8 @@ bool Launcher::hoverButton(float mouse_x, float mouse_y) const {
     case Modal::tour: {
         const tour::Layout layout{view.width, view.height, tourCardAtBottom(), tour::Layout::firstFor(static_cast<int>(settings_.home_layout))};
         return layout.hitButton(x, y, tour_.step > 0) >= 0 ||
-               (tour_.step == static_cast<int>(tour::Step::layout) && layout.hitTile(x, y) >= 0);
+               (tour_.step == static_cast<int>(tour::Step::layout) && layout.hitTile(x, y) >= 0) ||
+               (tour_.step == static_cast<int>(tour::Step::setup) && layout.hitStep(x, y, desktopStartCount() - 1) >= 0); // Without the step to Tryb TV.
     }
     case Modal::file_browser: {
         const auto& ui = file_browser_;
@@ -395,7 +395,8 @@ bool Launcher::hoverButton(float mouse_x, float mouse_y) const {
         if (identify_state_.menu) return layout.menuHit(x, y, static_cast<int>(identify_ui::providers(identify_state_.emulated).size())) >= 0;
         return layout.back().contains(x, y) || layout.source().contains(x, y) || layout.search().contains(x, y) || layout.hit(x, y, identify_state_) >= 0;
     }
-    case Modal::gog_install: return gog_install_ui::Layout{view.width, view.height, gog_install_ui::helperInstall(gog_install_ui_.game.source) || gog_install_ui_.steam}.hit(x, y) >= 0;
+    case Modal::recomp: return recompLayout().hit(recomps_.ui, x, y) != -2;
+    case Modal::gog_install: return install_card::hit(gog_install_ui_, view.width, view.height, x, y) >= 0;
     case Modal::companion_picker: return companion_ui::PickerLayout{view.width, view.height}.hit(companion_.picker, x, y) != companion_ui::no_hit;
     case Modal::theme_studio: return themeStudioHot(x, y);
     case Modal::tarot: return tarotPointerOver(x, y);
@@ -404,8 +405,8 @@ bool Launcher::hoverButton(float mouse_x, float mouse_y) const {
         return layout.hitButton(x, y) >= 0 || layout.hitRow(x, y, notification_center_.items.size(), notification_center_.scroll) >= 0;
     }
     case Modal::profile: { const auto [px, py] = profilePoint(mouse_x, mouse_y); return profilePointerOver(px, py); }
-    case Modal::game_case: return gameCasePointerOver(x, y);
-    case Modal::aurelia: return aurelia_ui::Layout{view.width, view.height}.hit(aurelia_ui_, x, y) != -9;
+    case Modal::game_manual: return true;
+    case Modal::aurelia: return aurelia_ui::layoutFor(aurelia_ui_, view.width, view.height).hit(aurelia_ui_, x, y) != -9;
     case Modal::whats_new: return update_ui::WhatsNewLayout{view.width, view.height}.ok().contains(x, y);
     }
     if (launchAnimationActive() || emulationIntroActive()) return false;
@@ -424,7 +425,7 @@ bool Launcher::hoverButton(float mouse_x, float mouse_y) const {
     }
     if (metroActive() && !friends_open_ && !menu_open_ && !quick_open_ && renderer_.metroTabAt(x, y) >= 0) return true;
     if (homeTabsShown() && !friends_open_ && !menu_open_ && !quick_open_ && !category_menu_open_) {
-        if (const auto offset = library_tabs::home::hit(x, y, view.width, homeTabIndex()); offset && *offset &&
+        if (const auto offset = library_tabs::home::hit(x, y, view.width, homeTabIndex(), 0, homeTabsTaken()); offset && *offset &&
             homeTabIndex() + *offset >= 0 && homeTabIndex() + *offset < static_cast<int>(homeTabs().size())) return true;
     }
     if (screen_ == ScreenMode::plugin_page && !friends_open_) {
@@ -493,8 +494,7 @@ bool Launcher::hoverButton(float mouse_x, float mouse_y) const {
         const auto frame = friendsFrame();
         const auto [px, py] = friendsPoint(mouse_x, mouse_y);
         if (friend_chat_.open && (!frame.docked || px >= frame.chat.left)) return frame.chat.hit(px, py) != 0;
-        return (!frame.docked && friends_layout::listBack(frame.list_left).contains(px, py)) ||
-               (py >= 104 && px < frame.list_left + friends_layout::drawer_width && friends_layout::hit(friends_.friends, py + friends_scroll_).has_value());
+        return friendsListHit(frame.list_left, px, py, !frame.docked);
     }
     if (category_menu_open_ && psfiveActive()) {
         return renderer_.psfiveMoreMenu(categories_.size(), psfiveVisibleTabs()).hit(x, y, psfiveMenuScroll(), category_menu_progress_) >= 0;
@@ -519,9 +519,10 @@ bool Launcher::hoverButton(float mouse_x, float mouse_y) const {
                 if ((i == library_ui::filters_button || screen_ == ScreenMode::library) && layout.button(i).contains(x, y)) return true;
         if (libraryBandHit(x, y) >= 0) return true; // Siatka's collection tiles.
         if (!menu_open_ && libraryActions() && !cards_.empty()) {
-            const int action = library_presentation::Layout{view.width, view.height, libraryView() == library_view::View::stage}.hitAction(x, y);
+            const int action = library_presentation::Layout{view.width, view.height, libraryView()}.hitAction(x, y);
             if (action >= 0) return action != 0 || actionEnabled(cards_[selected_].game);
         }
+        if (bigBoxOver(x, y)) return true;
         if (!menu_open_ && libraryOverview() && !cards_.empty()) {
             const int button = overview_layout::Panel{view.width, view.height}.hitButton(x, y);
             if (button >= 0) return button == 0 || actionEnabled(cards_[selected_].game);
@@ -581,8 +582,16 @@ bool Launcher::pointerIdle() const {
 }
 
 void Launcher::mouseMove(float mouse_x, float mouse_y) {
+    if (big_box_.dragging) {
+        const float scale = std::max(0.01f, renderer_.viewport().scale);
+        pointer_last_x_ = mouse_x; pointer_last_y_ = mouse_y;
+        bigBoxDrag(mouse_x / scale, mouse_y / scale);
+        return;
+    }
     // Windows repeats WM_MOUSEMOVE without a move (a window shown or resized): only a real move shows the pointer.
     if (mouse_x != pointer_last_x_ || mouse_y != pointer_last_y_) {
+        const auto over = [&](float x, float y) { const float scale = std::max(0.01f, renderer_.viewport().scale); return x >= 0 && (bigBoxOver(x / scale, y / scale) || renderer_.medalNear(x / scale, y / scale)); };
+        if (over(mouse_x, mouse_y) || over(pointer_last_x_, pointer_last_y_)) InvalidateRect(hwnd_, nullptr, FALSE); // The disc, the box leans to it.
         pointer_last_x_ = mouse_x; pointer_last_y_ = mouse_y;
         pointer_moved_at_ = GetTickCount64();
         if (!desktop_mode_) {
@@ -605,7 +614,7 @@ void Launcher::mouseMove(float mouse_x, float mouse_y) {
     if (topModal() == Modal::aurelia) {
         if (desktop_mode_ && desktopModalMove(mouse_x, mouse_y)) return; // Drawn as a desktop dialog.
         const auto view = renderer_.viewport();
-        const int hit = aurelia_ui::Layout{view.width, view.height}.hit(aurelia_ui_, mouse_x / view.scale, mouse_y / view.scale);
+        const int hit = aurelia_ui::layoutFor(aurelia_ui_, view.width, view.height).hit(aurelia_ui_, mouse_x / view.scale, mouse_y / view.scale);
         if (aurelia_ui_.hover != hit) { aurelia_ui_.hover = hit; InvalidateRect(hwnd_, nullptr, FALSE); }
         return;
     }
@@ -613,6 +622,17 @@ void Launcher::mouseMove(float mouse_x, float mouse_y) {
         const auto view = renderer_.viewport();
         if (theme_.dragging) themeStudioDrag(mouse_x / view.scale, mouse_y / view.scale);
         else themeStudioHover(mouse_x / view.scale, mouse_y / view.scale);
+        return;
+    }
+    if (topModal() == Modal::recomp) {
+        const auto view = renderer_.viewport();
+        recompPointer(mouse_x / view.scale, mouse_y / view.scale);
+        return;
+    }
+    if (topModal() == Modal::gog_install) {
+        const auto view = renderer_.viewport();
+        const int row = install_card::hit(gog_install_ui_, view.width, view.height, mouse_x / view.scale, mouse_y / view.scale);
+        if (gog_install_ui_.hover != row) { gog_install_ui_.hover = row; InvalidateRect(hwnd_, nullptr, FALSE); }
         return;
     }
     companionPointer(mouse_x, mouse_y);
@@ -627,11 +647,7 @@ void Launcher::mouseMove(float mouse_x, float mouse_y) {
         tarotPointer(mouse_x / view.scale, mouse_y / view.scale);
         return;
     }
-    if (topModal() == Modal::game_case) {
-        const auto view = renderer_.viewport();
-        gameCasePointer(mouse_x / view.scale, mouse_y / view.scale);
-        return;
-    }
+    if (topModal() == Modal::game_manual) return;
     if (topModal() == Modal::notifications) {
         const auto view = renderer_.viewport();
         notificationsHover(mouse_x / view.scale, mouse_y / view.scale);
@@ -782,6 +798,8 @@ void Launcher::mouseMove(float mouse_x, float mouse_y) {
             if (dl.back().contains(vx, vy)) next_dl_hover = -1;
             else next_dl_hover = dl.hit(vx, vy, static_cast<int>(downloads_state_.rows.size()), downloads_state_.scroll);
             if (next_dl_hover < -1) next_dl_hover = -2;
+            const int button = next_dl_hover >= 0 ? dl.hitButton(downloads_state_.rows[static_cast<size_t>(next_dl_hover)], next_dl_hover, vx, vy, downloads_state_.scroll) : -1;
+            if (downloads_state_.hover_button != button) { downloads_state_.hover_button = button; InvalidateRect(hwnd_, nullptr, FALSE); }
         }
         if (downloads_hover_ != next_dl_hover) { downloads_hover_ = next_dl_hover; InvalidateRect(hwnd_, nullptr, FALSE); }
 
@@ -836,6 +854,7 @@ void Launcher::mouseMove(float mouse_x, float mouse_y) {
 }
 
 void Launcher::mouseLeave() {
+    if (pointer_last_x_ >= 0) { pointer_last_x_ = pointer_last_y_ = -1; InvalidateRect(hwnd_, nullptr, FALSE); }
     if (art_pointer_card_) art_pointer_card_ = SIZE_MAX;
     if (desktop_sheet_hover_.kind == desktop_ui::SheetHit::Kind::tile) {
         desktop_sheet_hover_ = {};
@@ -894,7 +913,7 @@ void Launcher::pointerUp(bool cancelled) {
     if (crop_state_.dragging) { crop_state_.dragging = false; if (GetCapture() == hwnd_) ReleaseCapture(); }
     if (color_editor_.dragging) { color_editor_.dragging = false; if (GetCapture() == hwnd_) ReleaseCapture(); }
     if (theme_.dragging) { themeStudioRelease(); if (GetCapture() == hwnd_) ReleaseCapture(); }
-    gameCaseRelease();
+    bigBoxRelease(cancelled);
     if (!settings_dragging_) return;
     settings_dragging_ = false;
     if (GetCapture() == hwnd_) ReleaseCapture();

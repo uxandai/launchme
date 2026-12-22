@@ -2,7 +2,8 @@
 
 A map of the code for contributors: where things live, how threads hand work back to the
 interface, and the patterns new code follows. User-facing documentation is in the
-[README](../README.md); the Linux port's own rules are in [linux-port.md](linux-port.md).
+[README](../README.md); what a player can do, where its code is and what checks it is in
+[USE_CASES.md](USE_CASES.md); the Linux port's own rules are in [linux-port.md](linux-port.md).
 
 ## One process, two faces
 
@@ -31,8 +32,9 @@ workers and comes back as posted messages.
 | `src/platform/` | Operating-system services: settings (`user_config.*`), processes and launching, audio, devices, power, updates, files, Proton/Wine (`wine_runner.*`); `*_windows.cpp` / `*_linux.cpp` pairs where they differ. |
 | `src/model/` | Plain data: `Game`, launch options and their catalog, controllers, notifications. |
 | `src/plugins/` | The plugin host for the C ABI in `sdk/`. |
-| `src/friends/`, `src/i18n/` | Steam friends; the translation tables. |
+| `src/friends/`, `src/i18n/` | Friends of Steam and the other networks; the translation tables. |
 | `src/linux/` | The Linux port: the Win32/Direct2D/DirectWrite/WIC surface the shared code calls, implemented on SDL3 and Impeller, and the WebKitGTK browser helper. |
+| `src/mac/` | The macOS port on top of it: the Metal renderer, system services and the WKWebView browser helper ([macos-port.md](macos-port.md)). |
 | `plugins/` | Public plugins built with the launcher: HowLongToBeat and Achievements. |
 | `sdk/` | `launchme_plugin.h` and an example plugin. |
 | `helpers/xbox/` | The Rust helper for the Xbox account (built separately). |
@@ -75,6 +77,48 @@ through `src/linux/gfx`.
 On Linux Impeller is the only renderer (`cmake/Impeller.cmake`, kernel in `src/linux/impeller`): it
 records GPU display lists behind the same Direct2D surface, text included. The pinned standalone SDK
 is extended through a small C ABI for BC1/BC3 uploads and readback. See [IMPELLER.md](IMPELLER.md).
+
+### Shared parts
+
+`ui/components.hpp` describes the small parts every screen is put together from: `Card`, `Bar`, `Slider`, `Switch`,
+`Check`, `Chip`, `Scrollbar`. A screen says where one goes and what it shows; `Renderer::draw`
+(`ui/components_renderer.cpp`) gives it its size, colours and shape, in Tryb TV's or the desktop window's
+proportions. Take one of these, or `drawButton` / `desktopButton`, `glassPanel`, `desktopCard` and `drawKeyCap`,
+before drawing a shape of your own. A new look for all scrollbars or switches is then one edit.
+
+Corners come from `corners::rect` and `corners::round` (`ui/corners.hpp`), never from `D2D1::RoundedRect`: each mode
+can have them square. Tiles and covers use `tileShape` (a setting of their own); objects such as cases, discs and
+cards keep `D2D1::RoundedRect`. `LAUNCHME_UI_SQUARE=1` runs the UI cases with square corners.
+
+### Discs, cartridges and diskettes
+
+What a pixel shader would do is done on the processor, once per lean of the thing, so Direct2D, Impeller and Metal
+show the same picture: `ui/disc_light.hpp` splits the lamp's light on a disc's grooves, `ui/media_relief.hpp` builds
+each cartridge, game card and diskette as a height map in millimetres with a material at every point (grained
+plastic, brushed steel, paper, magnetic film) and lights it. `medium_renderer.cpp` keeps the pictures, draws the
+labels and is what Big Box, Coverflow and the installer share; `recomps_ui::Motion` leans the installer's
+towards the pointer. A new console's cartridge is one function in `media_relief::detail` and a line in
+`game_case::kindOf` and `recomps_ui::consoleShape`; `tests/media_relief_tests.cpp` checks every shape.
+
+### Light and dark
+
+Screens name their colours once, for the dark interface. `Renderer::shown` turns them into the light one's on
+their way to the screen (`brush`, `createStops`; the curve is `ui/scheme.hpp`):
+
+- surfaces go from pale grey to white, text and veils of white go dark, a colour with a hue keeps it and is
+  deepened until it reads on white;
+- each of the desktop window's 17 themes has a light palette of its own (`desktop_theme::makeLight`), used for the
+  theme's surfaces before the curve;
+- what is a picture or an object (covers and the words on them, brand tiles, discs, boxes, controllers, shadows)
+  is drawn under `Renderer::OwnColours` and looks the same in both. `OwnColours(*this, false)` inside such a stretch
+  goes back to the interface's colours, for an outline or a caption beside the picture;
+- a filled button's caption asks `inkOn(fill)`; a logo goes through `drawLogo`, which prints a white one dark;
+- a full-screen picture under words is brought up to a readable brightness by `lightVeil`;
+- shadows use `shadowAlpha`, the dim under a dialog `dimAlpha`.
+
+Never create a solid brush or gradient stops past these two functions. `LAUNCHME_UI_LIGHT=1` runs the UI cases in
+the light interface (three of them, `exit-animation`, `screen-transitions` and `ui-refresh`, measure dark pixels
+and fail there by design); the `light-mode` case checks every TV layout over a white and a black wallpaper.
 
 ## Shared helpers
 

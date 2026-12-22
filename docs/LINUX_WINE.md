@@ -19,6 +19,8 @@ Everything below is Linux-only; the Windows build is unchanged.
 | Shortcuts outside Launchme (desktop, applications menu, Steam) | `src/platform/game_shortcuts.hpp/.cpp`, `src/library/shortcuts.hpp/.cpp` |
 | Build and tests | `cmake/linux/Wine.cmake`, `tests/wine_runner_tests.cpp`, `tests/compat_tools_tests.cpp`, `tests/protondb_tests.cpp`, `tests/ludusavi_tests.cpp`, `tests/wine_smoke_test.cpp` |
 
+On macOS the same code runs Windows games in Soju's Wine, with graphics options of its own: [macos-port.md](macos-port.md#graphics-options).
+
 ## How a launch works
 
 1. The app attaches the game's context to its action: `action.compat = launch_options_store::compatLaunch(game)`.
@@ -90,6 +92,8 @@ and installers to `<game>.tools.log`. With logging on, Proton also writes `steam
   (`Wiedźmin 3: Dziki Gon` → `wiedzmin-3-dziki-gon`), else the key's; a second game with the same
   title gets `-2`. The assignment is stored (`"prefixes"` in the store), so a rename keeps the prefix.
   `<root>/default` is the shared prefix of programs without a game.
+- **Copy** on a prefix's page makes a second one to try things on (`src/app/compat_workers.cpp`). Where the file system
+  can share blocks (APFS, Btrfs, XFS) it takes no room until it changes. The copy belongs to no game until one picks it.
 - A game may name any prefix (`LaunchOptions::prefix`), e.g. one store's shared prefix (EA app,
   Ubisoft Connect, Battle.net) or a Heroic/Steam Proton prefix. Direct Proton launches accept either
   Steam's `compatdata/<id>` or its `pfx/` directory. Proton keeps its metadata in the parent and

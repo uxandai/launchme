@@ -21,23 +21,23 @@ void Renderer::drawWeeChannel(size_t index, D2D1_RECT_F rect, float alpha) {
     const float h = rect.bottom - rect.top, radius = h * 0.15f;
     // A soft shadow, the white body and its grey rim.
     brush(D2D1::ColorF(0.1f, 0.14f, 0.2f, 0.07f * alpha));
-    target_->FillRoundedRectangle(D2D1::RoundedRect(D2D1::RectF(rect.left + 1, rect.top + 4, rect.right + 1, rect.bottom + 5), radius, radius), solid_.Get());
+    target_->FillRoundedRectangle(corners::rect(D2D1::RectF(rect.left + 1, rect.top + 4, rect.right + 1, rect.bottom + 5), radius, radius), solid_.Get());
     brush(rgb(0xFDFDFD, alpha));
-    target_->FillRoundedRectangle(D2D1::RoundedRect(rect, radius, radius), solid_.Get());
+    target_->FillRoundedRectangle(corners::rect(rect, radius, radius), solid_.Get());
     brush(rgb(0xC3C9CF, alpha));
-    target_->DrawRoundedRectangle(D2D1::RoundedRect(rect, radius, radius), solid_.Get(), 2);
+    target_->DrawRoundedRectangle(corners::rect(rect, radius, radius), solid_.Get(), 2);
     if (index >= cards_->size()) return; // An empty channel.
     const auto& card = (*cards_)[index];
     const auto& game = card.game;
     const float inset = std::max(4.0f, h * 0.03f), inner_radius = radius - inset * 0.7f;
     const auto inner = D2D1::RectF(rect.left + inset, rect.top + inset, rect.right - inset, rect.bottom - inset);
-    const auto inner_shape = D2D1::RoundedRect(inner, inner_radius, inner_radius);
+    const auto inner_shape = corners::rect(inner, inner_radius, inner_radius);
     if (!isGame(game)) {
         // The launcher's own tiles ("Wszystkie", Glance…): their icon on a blue channel, the name below it.
         brush(rgb(wee_layout::accent, alpha));
         target_->FillRoundedRectangle(inner_shape, solid_.Get());
         brush(D2D1::ColorF(1, 1, 1, 0.14f * alpha));
-        target_->FillRoundedRectangle(D2D1::RoundedRect(D2D1::RectF(inner.left, inner.top, inner.right, (inner.top + inner.bottom) * 0.5f), inner_radius, inner_radius), solid_.Get());
+        target_->FillRoundedRectangle(corners::rect(D2D1::RectF(inner.left, inner.top, inner.right, (inner.top + inner.bottom) * 0.5f), inner_radius, inner_radius), solid_.Get());
         const float side = h * 0.5f;
         D2D1_MATRIX_3X2_F transform{};
         target_->GetTransform(&transform);
@@ -74,19 +74,20 @@ void Renderer::drawWeeChannel(size_t index, D2D1_RECT_F rect, float alpha) {
         const float tw = std::min(textAdvance(tag, label_font_.Get()) + 24, inner.right - inner.left - 16);
         const auto pill = D2D1::RectF(inner.left + 8, inner.top + 8, inner.left + 8 + tw, inner.top + 34);
         brush(rgb(wee_layout::accent, 0.95f * alpha));
-        target_->FillRoundedRectangle(D2D1::RoundedRect(pill, 13, 13), solid_.Get());
+        target_->FillRoundedRectangle(corners::rect(pill, 13, 13), solid_.Get());
         textLine(tag, pill.left + 12, (pill.top + pill.bottom) * 0.5f, tw - 24, label_font_.Get(), D2D1::ColorF(1, 1, 1, alpha));
     }
     if (game.installation.active()) if (const auto percent = game.installation.percent()) {
         const float y = inner.bottom - 12, left = inner.left + 14, right = inner.right - 14;
         brush(D2D1::ColorF(1, 1, 1, 0.75f * alpha));
-        target_->FillRoundedRectangle(D2D1::RoundedRect(D2D1::RectF(left, y - 4, right, y + 4), 4, 4), solid_.Get());
+        target_->FillRoundedRectangle(corners::rect(D2D1::RectF(left, y - 4, right, y + 4), 4, 4), solid_.Get());
         brush(rgb(wee_layout::accent, alpha));
-        target_->FillRoundedRectangle(D2D1::RoundedRect(D2D1::RectF(left, y - 4, left + (right - left) * *percent / 100.0f, y + 4), 4, 4), solid_.Get());
+        target_->FillRoundedRectangle(corners::rect(D2D1::RectF(left, y - 4, left + (right - left) * *percent / 100.0f, y + 4), 4, 4), solid_.Get());
     }
 }
 
 void Renderer::drawWee() {
+    const OwnColours own(*this);
     if (!context_->wee_view) return;
     const auto& v = *context_->wee_view;
     const float width = viewport_.width, height = viewport_.height;
@@ -114,7 +115,7 @@ void Renderer::drawWee() {
             if (static_cast<int>(index) == v.tile_hover && index != selected_) {
                 brush(rgb(wee_layout::accent, 0.55f));
                 const float radius = (r.bottom - r.top) * 0.15f;
-                target_->DrawRoundedRectangle(D2D1::RoundedRect(D2D1::RectF(r.left, r.top, r.right, r.bottom), radius, radius), solid_.Get(), 3);
+                target_->DrawRoundedRectangle(corners::rect(D2D1::RectF(r.left, r.top, r.right, r.bottom), radius, radius), solid_.Get(), 3);
             }
         }
     if (!empty && selected_ < count) {
@@ -129,22 +130,22 @@ void Renderer::drawWee() {
             for (int halo = 3; halo >= 1; --halo) {
                 brush(rgb(wee_layout::accent, 0.10f * focus_alpha));
                 const float out = halo * 3.0f;
-                target_->DrawRoundedRectangle(D2D1::RoundedRect(D2D1::RectF(big.left - out, big.top - out, big.right + out, big.bottom + out), radius + out, radius + out),
+                target_->DrawRoundedRectangle(corners::rect(D2D1::RectF(big.left - out, big.top - out, big.right + out, big.bottom + out), radius + out, radius + out),
                                               solid_.Get(), 4);
             }
             brush(rgb(wee_layout::accent, focus_alpha));
-            target_->DrawRoundedRectangle(D2D1::RoundedRect(big, radius, radius), solid_.Get(), 5);
+            target_->DrawRoundedRectangle(corners::rect(big, radius, radius), solid_.Get(), 5);
             // Its name in a bubble on the channel's lower edge.
             if (!v.title.empty() && focus_alpha > 0.01f) {
                 const float tw = std::min(textAdvance(v.title, menu_font_.Get()) + 44, width * 0.4f);
                 const float cx = (big.left + big.right) * 0.5f, cy = big.bottom + 8;
                 const auto bubble = D2D1::RectF(cx - tw * 0.5f, cy - 24, cx + tw * 0.5f, cy + 24);
                 brush(D2D1::ColorF(0.1f, 0.14f, 0.2f, 0.12f * focus_alpha));
-                target_->FillRoundedRectangle(D2D1::RoundedRect(D2D1::RectF(bubble.left, bubble.top + 3, bubble.right, bubble.bottom + 3), 24, 24), solid_.Get());
+                target_->FillRoundedRectangle(corners::rect(D2D1::RectF(bubble.left, bubble.top + 3, bubble.right, bubble.bottom + 3), 24, 24), solid_.Get());
                 brush(D2D1::ColorF(1, 1, 1, focus_alpha));
-                target_->FillRoundedRectangle(D2D1::RoundedRect(bubble, 24, 24), solid_.Get());
+                target_->FillRoundedRectangle(corners::rect(bubble, 24, 24), solid_.Get());
                 brush(rgb(wee_layout::accent, focus_alpha));
-                target_->DrawRoundedRectangle(D2D1::RoundedRect(bubble, 24, 24), solid_.Get(), 2.5f);
+                target_->DrawRoundedRectangle(corners::rect(bubble, 24, 24), solid_.Get(), 2.5f);
                 textLine(v.title, bubble.left + 22, cy, tw - 44, menu_font_.Get(), rgb(0x4A535C, focus_alpha), DWRITE_TEXT_ALIGNMENT_CENTER);
             }
         }
@@ -193,7 +194,7 @@ void Renderer::drawWee() {
         ComPtr<ID2D1GradientStopCollection> stops;
         ComPtr<ID2D1LinearGradientBrush> shade;
         const D2D1_GRADIENT_STOP colours[]{{0, rgb(0xE9ECEF)}, {1, rgb(0xC9CFD5)}};
-        if (SUCCEEDED(target_->CreateGradientStopCollection(colours, 2, stops.GetAddressOf())) &&
+        if (SUCCEEDED(createStops(colours, 2, stops.GetAddressOf())) &&
             SUCCEEDED(target_->CreateLinearGradientBrush(D2D1::LinearGradientBrushProperties(D2D1::Point2F(0, rise), D2D1::Point2F(0, height)),
                                                          stops.Get(), shade.GetAddressOf())))
             target_->FillGeometry(bar.Get(), shade.Get());
@@ -230,7 +231,7 @@ void Renderer::drawWee() {
             const float ew = r * 0.78f, eh = r * 0.52f;
             const auto envelope = D2D1::RectF(cx - ew * 0.5f, cy - eh * 0.5f, cx + ew * 0.5f, cy + eh * 0.5f);
             brush(ink);
-            target_->DrawRoundedRectangle(D2D1::RoundedRect(envelope, 3, 3), solid_.Get(), 3);
+            target_->DrawRoundedRectangle(corners::rect(envelope, 3, 3), solid_.Get(), 3);
             line(envelope.left + 2, envelope.top + 2, cx, cy + eh * 0.08f, ink, 3);
             line(envelope.right - 2, envelope.top + 2, cx, cy + eh * 0.08f, ink, 3);
         }

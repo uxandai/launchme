@@ -1,4 +1,5 @@
 #include "../src/platform/library_state.hpp"
+#include "fixture_path.hpp"
 #include "../src/library/recent_games.hpp"
 #include "../src/library/versions.hpp"
 #include "../src/model/library_time.hpp"
@@ -79,10 +80,10 @@ int main() {
         if (preferred.size() != 1 || preferred[0].source != GameSource::gog) return 42;
         // Other titles, one .exe (a "Moje gry" entry for a GOG installation): one game, the newer play.
         Game saya; saya.source = GameSource::gog; saya.kind = GameKind::store; saya.source_id = "1541066319"; saya.name = L"The Song of Saya";
-        saya.executable = L"K:\\GryE\\The Song of Saya\\Saya_en.exe"; saya.last_played = 10;
+        saya.executable = fixturePath(L"K:\\GryE\\The Song of Saya\\Saya_en.exe"); saya.last_played = 10;
         Game mine; mine.source = GameSource::custom; mine.kind = GameKind::store; mine.source_id = "713ab1b3e8a99aab"; mine.name = L"Saya no Uta";
-        mine.executable = L"k:/gryE/The Song of Saya/saya_EN.exe"; mine.last_played = 20;
-        Game other = mine; other.source_id = "other"; other.name = L"Other"; other.executable = L"K:\\GryE\\Other\\other.exe";
+        mine.executable = fixturePath(L"k:/gryE/The Song of Saya/saya_EN.exe"); mine.last_played = 20;
+        Game other = mine; other.source_id = "other"; other.name = L"Other"; other.executable = fixturePath(L"K:\\GryE\\Other\\other.exe");
         Game hidden = saya; hidden.source = GameSource::steam; hidden.app_id = 702050; hidden.visibility = GameVisibility::private_game;
         versions::Index linked({saya, mine, other, hidden});
         const auto merged = linked.collapse({saya, mine, other, hidden}, {});
@@ -131,7 +132,7 @@ int main() {
         library_view::Options expected; expected.view = library_view::View::list_plus; expected.grid_art = library_view::GridArt::posters;
         expected.cinematic_scroll = library_view::CinematicScroll::sideways; expected.list_year = false;
         if (!read || read->options.size() != 1 || read->options.at("1:all") != expected) return 161;
-        for (const auto* bad : {"grid-art=round", "view=13", "list-year=2", "overview-columns=6", "grid-columns=1", "order", "=1", "filters=-1"}) {
+        for (const auto* bad : {"grid-art=round", "view=99", "list-year=2", "overview-columns=6", "grid-columns=1", "order", "=1", "filters=-1"}) {
             { std::ofstream output(keyed); output << "launchme-library 1\nview-options \"" << key_codec::encode("1:all") << "\" " << bad << '\n'; }
             if (loadLibraryState(keyed)) return 162;
         }
@@ -149,10 +150,10 @@ int main() {
         auto excluded = state;
         excluded.excluded_games["steam:456"] = L"Steam game"; excluded.excluded_games["drmfree:0123456789abcdef"] = L"Folder game";
         excluded.excluded_games["shortcut:12716030611542769664"] = L"Kirby Air Riders";
-        excluded.game_emulators["shortcut:12716030611542769664"] = {{}, L"K:\\Emulators\\Switch 2\\emulator.exe"};
+        excluded.game_emulators["shortcut:12716030611542769664"] = {{}, fixturePath(L"K:\\Emulators\\Switch 2\\emulator.exe")};
         excluded.game_emulators["shortcut:17314267876185604096"] = {"ryujinx", {}};
         if (!saveLibraryState(excluded, file) || loadLibraryState(file) != excluded) return 47;
-        auto both = state; both.game_emulators["shortcut:1"] = {"ryujinx", L"C:\\x.exe"}; // One of them, never both.
+        auto both = state; both.game_emulators["shortcut:1"] = {"ryujinx", fixturePath(L"C:\\x.exe")}; // One of them, never both.
         if (saveLibraryState(both, file)) return 48;
         auto empty_scripts = state; empty_scripts.launch_scripts["epic:1"] = {};
         if (saveLibraryState(empty_scripts, file)) return 90;
@@ -287,7 +288,7 @@ int main() {
         if (text.find("\" order=2 view=0 ") == std::string::npos || text.find("order=0") != std::string::npos) return 23;
     }
     // Removed views keep their numbers out of new files: Plakat (4) reads as Lista+, the media
-    // carousels (6 Dyskietka, 7 Kartridż Switch, 8 Kartridż NES) as Półka; 12 is out of range. Rows
+    // carousels (6 Dyskietka, 7 Kartridż Switch, 8 Kartridż NES) as Półka; 99 is out of range. Rows
     // of seven options (before the steelbook) still load.
     { std::ofstream removed(file); removed << "launchme-library 1\noption \"" << key_codec::encode("1:all") << "\" 1 0 4\noption \""
                                            << key_codec::encode("2:all") << "\" 1 0 8 0 1 1 1 0 5 0\noption \""
@@ -296,7 +297,7 @@ int main() {
     if (!migrated || migrated->options.at("1:all").view != library_view::View::list_plus ||
         migrated->options.at("2:all").view != library_view::View::bookshelf || migrated->options.at("2:all").list_plus_steelbook ||
         migrated->options.at("3:all").view != library_view::View::bookshelf || migrated->options.at("4:all").view != library_view::View::bookshelf) return 28;
-    { std::ofstream beyond(file); beyond << "launchme-library 1\noption \"" << key_codec::encode("1:all") << "\" 1 0 13\n"; }
+    { std::ofstream beyond(file); beyond << "launchme-library 1\noption \"" << key_codec::encode("1:all") << "\" 1 0 99\n"; }
     if (loadLibraryState(file)) return 29;
     // 4 is the release-date order, 5 and 6 Ostatnio zainstalowane and Najdłużej grane (added later); 7 is out of range.
     { std::ofstream release(file); release << "launchme-library 1\noption \"" << key_codec::encode("1:all") << "\" 4 0\n"; }
@@ -335,21 +336,25 @@ int main() {
     }
     if (saveLibraryState(oversized, file) || loadLibraryState(file) != large) return 14;
     // An exclusively opened file is an I/O error, not a new profile.
+#ifdef _WIN32
     const auto handle = CreateFileW(file.c_str(), GENERIC_READ, 0, nullptr, OPEN_EXISTING, FILE_ATTRIBUTE_NORMAL, nullptr);
     if (handle == INVALID_HANDLE_VALUE) return 15;
     const bool unreadable = !loadLibraryState(file);
     CloseHandle(handle);
+#else
+    std::filesystem::permissions(file, std::filesystem::perms::none);
+    const bool unreadable = geteuid() == 0 || !loadLibraryState(file); // Root reads it all the same.
+    std::filesystem::permissions(file, std::filesystem::perms::owner_read | std::filesystem::perms::owner_write);
+#endif
     if (!unreadable || loadLibraryState(file) != large) return 16;
     const auto missing = loadLibraryState(root / L"missing.ini");
     if (!missing || *missing != LibraryState{}) return 17;
     { // Sparse oversized fixture, without allocating its contents in the test.
         const auto huge = root / L"oversized.ini";
-        const auto out = CreateFileW(huge.c_str(), GENERIC_WRITE, 0, nullptr, CREATE_ALWAYS, FILE_ATTRIBUTE_NORMAL, nullptr);
-        if (out == INVALID_HANDLE_VALUE) return 18;
-        LARGE_INTEGER size{}; size.QuadPart = max_library_state_bytes + 1;
-        const bool made = SetFilePointerEx(out, size, nullptr, FILE_BEGIN) && SetEndOfFile(out);
-        CloseHandle(out);
-        if (!made || loadLibraryState(huge)) return 19;
+        if (!std::ofstream(huge)) return 18;
+        std::error_code failed;
+        std::filesystem::resize_file(huge, static_cast<uintmax_t>(max_library_state_bytes) + 1, failed);
+        if (failed || loadLibraryState(huge)) return 19;
     }
     std::cout << "Library identity, account-scoped options, sorting, privacy and persistence passed\n";
 }

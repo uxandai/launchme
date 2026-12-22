@@ -1,5 +1,7 @@
 #include "gog_install.hpp"
 #include "store_updates.hpp"
+#include "../library/installed_program.hpp"
+#include "../library/mac_build.hpp"
 #include "../platform/hashing.hpp"
 #include "../net/http_download.hpp"
 #include "../net/json.hpp"
@@ -12,9 +14,16 @@
 #include <objbase.h>
 #include <bcrypt.h>
 #include <shellapi.h>
+#else
+#include "../library/launch_options_store.hpp"
+#include "../library/unpack.hpp"
+#include "../platform/process_spawn.hpp"
+#include "../platform/wine_runner.hpp"
 #endif
 #include <array>
+#include <chrono>
 #include <fstream>
+#include <memory>
 #include <vector>
 
 namespace gog {
@@ -49,12 +58,62 @@ InstallError execute(const std::filesystem::path& file, const InstallRequest& re
     return InstallError::none;
 }
 #else
-// GOG's offline installers here are Windows (Inno Setup) programs; only Wine could run them, and
-// the game they install would need it too. Not supported on Linux: `unavailable`, never a
-// started installer.
-InstallError execute(const std::filesystem::path&, const InstallRequest&, const InstallCancel&) { return InstallError::unavailable; }
+// A Windows installer (Inno Setup) runs in the prefix the game will start in, with its own Proton or Wine.
+std::shared_ptr<const CompatLaunch> gameLaunch(const InstallRequest& request) {
+    Game game;
+    game.source = GameSource::gog; game.kind = GameKind::store;
+    game.source_id = request.product; game.install_directory = request.install_directory;
+    return launch_options_store::compatLaunch(game);
+}
+InstallError prepare(const InstallRequest& request) {
+    if (request.system != GameSystem::windows) return InstallError::none;
+    const auto launch = gameLaunch(request);
+    wine_runner::Request check;
+    check.program = "wineboot"; check.launch = *launch; check.purpose = wine_runner::Purpose::tool;
+    return wine_runner::plan(check, wine_runner::context(*launch)).error.empty() ? InstallError::none : InstallError::no_wine;
+}
+// macOS and Linux builds are unpacked, not run: no administrator password, no files outside the game's folder.
+InstallError unpackNative(const std::filesystem::path& file, const InstallRequest& request, const InstallCancel& cancel) {
+    namespace fs = std::filesystem;
+    std::error_code ec;
+    const auto staging = request.install_directory.parent_path() / (".launchme-gog-" + request.product);
+    fs::remove_all(staging, ec); // Ours, left by an interrupted installation.
+    fs::create_directories(staging, ec);
+    if (ec) return InstallError::storage;
+    const auto extension = file.extension();
+    const bool unpacked = extension == ".sh" ? unpack::zip(file, "data/noarch/", staging, cancel) :
+        extension == ".pkg" ? unpack::package(file, staging, cancel) : extension == ".dmg" && unpack::archive(file, staging, cancel);
+    auto result = unpacked ? InstallError::none : InstallError::installer;
+    if (unpacked && !cancel() && !unpack::merge(staging, request.install_directory)) result = InstallError::storage;
+    fs::remove_all(staging, ec);
+    return result;
+}
+InstallError execute(const std::filesystem::path& file, const InstallRequest& request, const InstallCancel& cancel) {
+    if (cancel()) return InstallError::none;
+    if (request.system != GameSystem::windows) return unpackNative(file, request, cancel);
+    const auto launch = gameLaunch(request);
+    std::error_code ec;
+    std::filesystem::create_directories(request.install_directory, ec); // Proton shows its container only folders that exist.
+    if (ec) return InstallError::storage;
+    pid_t pid = 0;
+    if (wine_runner::runInPrefix(*launch, file, wineInstallerArguments(request.install_directory, launch->prefix), pid) != 0 || pid <= 0)
+        return InstallError::no_wine;
+    while (true) {
+        if (const auto code = process_spawn::waitExit(pid, std::chrono::milliseconds(250)))
+            return *code == 0 || *code == (3010 & 0xFF) ? InstallError::none : InstallError::installer; // 3010 (restart later) as an exit status.
+        if (cancel()) return InstallError::none; // As on Windows: the installer is left to finish.
+    }
+}
 #endif
+// The installer's version beside the marker: Aktualizuj when GOG's same installer is newer.
+bool remember(const InstallRequest& request) {
+    const auto config = userConfigDirectory();
+    store_updates::writeGogInstalled(config, request.product, {request.variant, text_encoding::utf8(request.version)});
+    return atomic_file::write(config / L"installed" / L"gog" / (text_encoding::wide(request.product) + L".path"),
+        text_encoding::utf8(request.install_directory.wstring()));
+}
 bool detect(const InstallRequest& request) {
+    if (request.system != GameSystem::windows) return !nativeGame(request.install_directory).program.empty() && remember(request);
     const auto file = request.install_directory / (L"goggame-" + text_encoding::wide(request.product) + L".info");
     std::ifstream input(file, std::ios::binary | std::ios::ate);
     if (!input || input.tellg() <= 0 || input.tellg() > 2 * 1024 * 1024) return false;
@@ -67,34 +126,69 @@ bool detect(const InstallRequest& request) {
     for (const auto& task : tasks->elements) {
         const auto type = task.get("type"), path = task.get("path"), primary = task.get("isPrimary");
         if (!type || type->stringOr() != "FileTask" || !path || !primary || !primary->flag) continue;
-        const auto relative = std::filesystem::path(text_encoding::wide(path->stringOr()));
-        if (relative.empty() || relative.is_absolute()) continue;
-        bool parent = false; for (const auto& component : relative) parent |= component == L"..";
-        std::error_code ec;
-        if (!parent && std::filesystem::is_regular_file(request.install_directory / relative, ec)) {
-            const auto config = userConfigDirectory();
-            // The installer's version beside the marker: Aktualizuj when GOG's same installer is newer.
-            store_updates::writeGogInstalled(config, request.product, {request.variant, text_encoding::utf8(request.version)});
-            return atomic_file::write(config / L"installed" / L"gog" / (text_encoding::wide(request.product) + L".path"),
-                text_encoding::utf8(request.install_directory.wstring()));
-        }
+        if (!installed_program::resolve(request.install_directory, std::filesystem::path(text_encoding::wide(path->stringOr()))).empty()) return remember(request);
     }
     return false;
 }
 }
+NativeGame nativeGame(const std::filesystem::path& directory) {
+    NativeGame game;
+    if constexpr (hostGameSystem() == GameSystem::mac) {
+        game.program = mac_build::programIn(directory);
+        // <Name>.app/Contents/MacOS/<program>
+        if (!game.program.empty()) {
+            game.directory = game.program.parent_path();
+            game.name = game.program.parent_path().parent_path().parent_path().stem().wstring();
+        }
+    } else if constexpr (hostGameSystem() == GameSystem::gnu_linux) {
+        const auto start = directory / "start.sh";
+        std::ifstream about(directory / "gameinfo"); // Its first line is the title.
+        if (!about || !file_io::isFile(start)) return game;
+        std::string title;
+        std::getline(about, title);
+        while (!title.empty() && (title.back() == '\r' || title.back() == ' ')) title.pop_back();
+        game.program = start; game.directory = directory;
+        if (title.size() <= 256) game.name = text_encoding::wideLenient(title);
+    }
+    return game;
+}
+namespace {
+std::filesystem::path markerFile(const std::filesystem::path& config, const std::string& product) {
+    return config / L"installed" / L"gog" / (text_encoding::wide(product) + L".path");
+}
+}
+bool ownInstall(const std::filesystem::path& config, const std::string& product, const std::filesystem::path& directory) {
+    return !product.empty() && product.find_first_not_of("0123456789") == product.npos && directory.is_absolute() && directory != directory.root_path() &&
+        file_io::readText(markerFile(config, product), 32768) == text_encoding::utf8(directory.wstring());
+}
+bool uninstallOwn(const std::filesystem::path& config, const std::string& product, const std::filesystem::path& directory) {
+    // Only a folder with that game in it: a marker left behind must not delete what replaced it.
+    if (!ownInstall(config, product, directory) || (nativeGame(directory).program.empty() &&
+        !file_io::isFile(directory / (L"goggame-" + text_encoding::wide(product) + L".info")))) return false;
+    std::error_code ec;
+    std::filesystem::remove_all(directory, ec);
+    if (ec || std::filesystem::exists(directory, ec)) return false;
+    std::filesystem::remove(store_updates::gogVersionFile(config, product), ec);
+    return std::filesystem::remove(markerFile(config, product), ec) && !ec;
+}
+#ifndef _WIN32
+std::vector<std::string> wineInstallerArguments(const std::filesystem::path& directory, const std::filesystem::path& prefix) {
+    return {"/VERYSILENT", "/SUPPRESSMSGBOXES", "/NORESTART", "/SP-", "/NOCLOSEAPPLICATIONS", "/NORESTARTAPPLICATIONS",
+            "/DIR=" + wine_runner::windowsPath(directory, prefix)};
+}
+#endif
 InstallOperations nativeInstallOperations() {
     return {
         [](const InstallerPart& part, const std::filesystem::path& file, const InstallCancel& cancel, const std::function<void(uint64_t)>& progress) {
-#ifndef _WIN32
-            // Nothing is downloaded for an installer this system cannot run (see execute).
-            (void)part; (void)file; (void)cancel; (void)progress;
-            return InstallError::unavailable;
-#else
             const auto result = httpDownload(part.url, file, part.bytes, cancel, progress, installerDownloadUrl);
             return result == DownloadError::none ? InstallError::none : result == DownloadError::storage ? InstallError::storage :
                 result == DownloadError::invalid_response ? InstallError::manifest : InstallError::network;
+        }, checksum, execute, detect,
+#ifdef _WIN32
+        {}
+#else
+        prepare
 #endif
-        }, checksum, execute, detect
     };
 }
 }

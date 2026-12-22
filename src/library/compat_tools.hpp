@@ -10,6 +10,8 @@
 //   archives (.tar.gz/.tar.xz/.tar.zst) are extracted with libarchive refusing anything that would
 //   land outside (absolute or .. paths, escaping links, devices) and installed atomically.
 // - The automatic default and the umu-database GAMEID lookup.
+// - macOS: Soju's Wine (github.com/BCD1210/soju: CrossOver's sources with Apple's GPTK), then a Wine of
+//   Homebrew's or in /Applications; none of the downloads below are built for it.
 // Everything is blocking: call it from a worker. Nothing here starts a tool (wine_runner.hpp does).
 #include "../model/launch_options.hpp"
 #include "../model/launch_options_catalog.hpp"
@@ -26,12 +28,12 @@
 
 namespace compat_tools {
 enum class Kind { proton, wine, component, umu };
-enum class Origin { launchme, steam_compat, steam_system, steam_official, heroic, lutris, system, umu };
+enum class Origin { launchme, steam_compat, steam_system, steam_official, heroic, lutris, system, umu, soju, crossover };
 
 struct Tool {
     // "<origin>:<folder>": "launchme:GE-Proton11-11", "steam:GE-Proton11-11", "steam-system:...",
     // "steam-common:Proton 10.0", "heroic:...", "lutris:...", "system:wine", "umu:GE-Proton",
-    // "umu:UMU-Proton". Stable across runs: LaunchOptions::compat_tool stores it.
+    // "umu:UMU-Proton", "soju:cx26-engine", "crossover:CrossOver". Stable across runs: LaunchOptions::compat_tool stores it.
     std::string id;
     std::wstring name;     // compatibilitytool.vdf's display_name, else the folder's name.
     // GE-Proton, UMU-Proton, Proton-CachyOS, Proton (Valve's), Proton (other builds), Wine,
@@ -58,6 +60,8 @@ struct Roots {
     std::vector<std::filesystem::path> steam_libraries; // Their library folders (with steamapps/).
     std::vector<std::filesystem::path> system_compat;   // /usr/share/steam/compatibilitytools.d, ...
     std::filesystem::path system_wine, system_wineserver;
+    std::filesystem::path soju;                         // macOS: Soju's folder (~/.battlenet-macos), its engine inside.
+    std::vector<std::filesystem::path> crossover;       // macOS: CodeWeavers' CrossOver.app and its Preview.
     std::filesystem::path umu_run;                      // umu-run on PATH or Launchme's own; empty: none.
 };
 Roots systemRoots();

@@ -111,6 +111,9 @@ bool saveAppSettings(const AppSettings& settings, const std::filesystem::path& f
            << "glow_pulse=" << (settings.glow_pulse && !settings.glow_trace) << '\n'
            << "glow_trace=" << settings.glow_trace << '\n'
            << "cover_art_glow=" << settings.cover_art_glow << '\n'
+           << "glass_sweep=" << settings.glass_sweep << '\n'
+           << "tv_square=" << settings.tv_square << '\n'
+           << "desktop_square=" << settings.desktop_square << '\n'
            << "background_grid=" << std::clamp(settings.background_grid, 0.0f, 1.0f) << '\n'
            << "background_grid_style=" << (settings.background_grid_style == AppSettings::GridStyle::lines ? "lines" :
                                            settings.background_grid_style == AppSettings::GridStyle::mesh ? "mesh" : "dots") << '\n'
@@ -395,7 +398,7 @@ bool saveAppSettings(const AppSettings& settings, const std::filesystem::path& f
     output << "steam_enabled=" << settings.steam_enabled << '\n';
     for (const auto& [app, steam_id] : settings.steam_launch_accounts) output << "steam_account=" << app << ':' << steam_id << '\n';
     for (const auto& [app, plugin_id] : settings.plugin_launch) output << "plugin_launch=" << app << ':' << plugin_id << '\n';
-    output << "aurelia_default=" << settings.aurelia_default << '\n' << "aurelia_cloud=" << settings.aurelia_cloud << '\n';
+    output << "aurelia_default=" << settings.aurelia_default << '\n' << "steam_windows_mode=" << settings.steam_windows_mode << '\n' << "aurelia_windows_builds=" << settings.aurelia_windows_builds << '\n' << "aurelia_cloud=" << settings.aurelia_cloud << '\n';
     for (const auto& id : settings.aurelia_steam) output << "aurelia_steam=" << id << '\n';
     output << "game_videos=" << settings.game_videos << '\n';
     output << "video_delay=" << settings.video_delay << '\n';
@@ -431,6 +434,8 @@ bool saveAppSettings(const AppSettings& settings, const std::filesystem::path& f
     output << "show_discovery_row=" << settings.show_discovery_row << '\n';
     output << "home_tab_icons=" << settings.home_tab_icons << '\n';
     output << "flix_rail=" << settings.flix_rail << '\n';
+    const auto scheme = [](AppSettings::Scheme value) { return value == AppSettings::Scheme::system ? "system" : value == AppSettings::Scheme::light ? "light" : "dark"; };
+    output << "tv_scheme=" << scheme(settings.tv_scheme) << '\n' << "desktop_scheme=" << scheme(settings.desktop_scheme) << '\n';
     output << "hint_style=" << (settings.hint_style == AppSettings::HintStyle::white ? "white" : "glass") << '\n';
     output << "game_action=" << (settings.accept_action == AppSettings::AcceptAction::details ? "details" : "launch") << '\n';
     output << "hidden_collections=";

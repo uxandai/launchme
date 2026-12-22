@@ -1,4 +1,5 @@
 #include "steam_library_sync.hpp"
+#include "unix_descriptors.hpp"
 #include "ascii_text.hpp"
 #include "steam_library_bridge.hpp"
 #include "text_encoding.hpp"
@@ -121,6 +122,10 @@ std::optional<std::string> targets(HINTERNET connection) {
     return result;
 }
 #else
+#ifdef __APPLE__
+// Steam for Mac: its web helper is not identified, so nothing is ever sent to its port.
+EndpointFamily steamEndpointFamily(const std::filesystem::path&) { return EndpointFamily::none; }
+#else
 // The socket inodes of loopback :8080 listeners (/proc/net/tcp and /proc/net/tcp6, state 0A = LISTEN).
 std::vector<std::pair<EndpointFamily, unsigned long>> listenerInodes() {
     std::vector<std::pair<EndpointFamily, unsigned long>> result;
@@ -174,13 +179,14 @@ EndpointFamily steamEndpointFamily(const std::filesystem::path& root) {
     closedir(processes);
     return admitted;
 }
+#endif
 bool steamEndpoint(const std::filesystem::path& root) { return steamEndpointFamily(root) != EndpointFamily::none; }
 // One connection to 127.0.0.1:8080 or [::1]:8080 (Steam's CEF debugging endpoint): plain HTTP and a WebSocket.
 class Loopback {
 public:
     explicit Loopback(EndpointFamily family = EndpointFamily::ipv4) : host_(family == EndpointFamily::ipv6 ? "[::1]:8080" : "127.0.0.1:8080") {
         const bool ipv6 = family == EndpointFamily::ipv6;
-        socket_ = ::socket(ipv6 ? AF_INET6 : AF_INET, SOCK_STREAM | SOCK_CLOEXEC, IPPROTO_TCP);
+        socket_ = unix_descriptors::socket(ipv6 ? AF_INET6 : AF_INET, SOCK_STREAM, IPPROTO_TCP);
         if (socket_ < 0) return;
         const timeval wait{3, 0};
         setsockopt(socket_, SOL_SOCKET, SO_SNDTIMEO, &wait, sizeof(wait));
@@ -316,7 +322,7 @@ private:
     }
     bool sendAll(std::string_view data) {
         while (!data.empty()) {
-            const auto sent = ::send(socket_, data.data(), data.size(), MSG_NOSIGNAL);
+            const auto sent = ::send(socket_, data.data(), data.size(), unix_descriptors::no_signal);
             if (sent < 0 && errno == EINTR) continue;
             if (sent <= 0) return false;
             data.remove_prefix(static_cast<size_t>(sent));

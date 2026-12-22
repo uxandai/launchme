@@ -63,7 +63,7 @@ inline std::string system(std::string_view platform, const Systems& actual = {})
         {"xbox","Microsoft Xbox"}, {"xbox360","Microsoft Xbox 360"}, {"neogeo","SNK Neo Geo"},
         {"pcengine","NEC PC Engine"}, {"tg16","NEC TurboGrafx-16"}, {"3do","3DO"}, {"arcade","Arcade"}
     };
-    for (const auto& [folder, label] : standard) if (wanted == normalized(folder) || wanted == normalized(label)) {
+    for (const auto& [folder_name, label] : standard) if (const std::string folder = folder_name; wanted == normalized(folder) || wanted == normalized(label)) {
         if (actual.empty() || std::any_of(actual.begin(), actual.end(), [&](const auto& row) { return row.first == folder; })) return folder;
     }
     std::set<std::string> matches;

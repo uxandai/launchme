@@ -99,11 +99,16 @@ int main() {
       "tag_name": "2026.11.01",
       "assets": [
         {"name": "yt-dlp.exe", "browser_download_url": "https://github.com/yt-dlp/yt-dlp/releases/download/2026.11.01/yt-dlp.exe"},
-        {"name": "yt-dlp_linux", "browser_download_url": "https://github.com/yt-dlp/yt-dlp/releases/download/2026.11.01/yt-dlp_linux"}
+        {"name": "yt-dlp_linux", "browser_download_url": "https://github.com/yt-dlp/yt-dlp/releases/download/2026.11.01/yt-dlp_linux"},
+        {"name": "yt-dlp_linux_aarch64", "browser_download_url": "https://github.com/yt-dlp/yt-dlp/releases/download/2026.11.01/yt-dlp_linux_aarch64"},
+        {"name": "yt-dlp_macos", "browser_download_url": "https://github.com/yt-dlp/yt-dlp/releases/download/2026.11.01/yt-dlp_macos"}
       ]
     })";
     const auto rel = parseYtDlpRelease(release_json);
     if (!rel || rel->tag != "2026.11.01") return fail(12, "parseYtDlpRelease");
+#ifdef __APPLE__
+    if (!rel->url.ends_with(L"/yt-dlp_macos")) return fail(121, "yt-dlp's build for this system");
+#endif
 
     // 6. resolveGameMusic: YouTube path + cache hit + miss marker retry when yt-dlp appears.
     {

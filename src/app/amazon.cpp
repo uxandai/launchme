@@ -1,6 +1,7 @@
 // Amazon Games: the account (Nile's sign-in), its library sync, installs and Nile itself, which is
 // downloaded only when asked (Biblioteka → Amazon Games, or "Połącz").
 #include "launcher.hpp"
+#include "../ui/install_card.hpp"
 #include "../platform/text_encoding.hpp"
 #include <algorithm>
 #ifdef _WIN32
@@ -110,7 +111,7 @@ void Launcher::openAmazonInstall(const Game& game) {
 #endif
         request.owner_window = reinterpret_cast<uintptr_t>(hwnd_);
         gog_install_ui_.snapshot.product = game.source_id; gog_install_ui_.snapshot.state = gog::InstallState::ready;
-        gog_install_ui_.row = 1;
+        gog_install_ui_.row = install_card::action; // Everything has its default: one press installs.
     }
     gog_install_ui_.open = true; InvalidateRect(hwnd_, nullptr, FALSE);
 }

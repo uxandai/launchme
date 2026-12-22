@@ -14,7 +14,7 @@ int main() {
     const auto root = fs::temp_directory_path() / (L"launchme-screenscraper-" + std::to_wstring(GetCurrentProcessId()));
     struct Cleanup { fs::path path; ~Cleanup() { std::error_code ec; fs::remove_all(path, ec); } } cleanup{root};
     fs::create_directories(root);
-    SetEnvironmentVariableW(L"LAUNCHME_CONFIG_DIR", root.c_str());
+    SetEnvironmentVariableW(L"LAUNCHME_CONFIG_DIR", root.wstring().c_str());
     for (const auto& field : fields) SetEnvironmentVariableW(field.environment, nullptr);
 
     // Defaults: nothing built in except the public API address, xml (as ES-DE) and our own software name.

@@ -4,7 +4,7 @@ int LauncherUiTest::aureliaIntegration(HWND window) {
     Launcher app; app.hwnd_ = window; app.execute_ = fakeExecute;
     // Aurelia's roster has no avatars: they are looked up per friend (here without the network).
     auto avatar_requests = std::make_shared<std::atomic_int>(0);
-    app.fetch_friend_avatar_ = [avatar_requests](const SteamFriend& person) {
+    app.fetch_friend_avatar_ = [avatar_requests](const FriendInfo& person) {
         if (person.avatar_url.empty()) ++*avatar_requests;
         return std::vector<uint8_t>{};
     };
@@ -72,7 +72,11 @@ int LauncherUiTest::aureliaIntegration(HWND window) {
                                                      aurelia::Reply{false, false, *json::parse(R"({"error":"Bad code","type":"auth_required"})"), L"Bad code"};
             return aurelia::Reply{false, true};
         }
+#ifdef __APPLE__ // There the Windows build runs with the Steam client of Aurelia's Wine.
+        case C::launch_targets: return ok(R"({"app_id":902,"targets":[{"platform":"windows","steam_mode":"wine","available":true}]})");
+#else
         case C::launch_targets: return ok(R"({"app_id":902,"targets":[{"platform":"windows","steam_mode":"none","available":true}]})");
+#endif
         case C::play: return ok(R"({"app_id":902,"status":"finished"})");
         case C::downgrade: return ok(R"({"app_id":902,"status":"downgraded","pinned":true})");
         case C::cloud_list: return ok(R"({"app_id":902,"files":[{"filename":"save/slot-1.dat","size":8192},{"filename":"settings.ini","size":123}]})");
@@ -108,7 +112,9 @@ int LauncherUiTest::aureliaIntegration(HWND window) {
     app.aurelia_get_ = [](const std::wstring& url, const std::wstring&, size_t) {
         // The pinned release by its tag (aurelia::compatible_versions), never "latest".
         if (url != L"https://api.github.com/repos/Drackrath/Aurelia/releases/tags/v0.5.8") return HttpResponse{};
-        const auto body = std::string(R"({"tag_name":"v0.5.8","assets":[{"name":"aurelia_windows_x86_64.exe","browser_download_url":"https://github.com/Drackrath/Aurelia/releases/download/v0.5.8/aurelia_windows_x86_64.exe","size":9410560,"digest":"sha256:)") + std::string(64, 'a') + R"("}]})";
+        const auto asset = text_encoding::utf8(aurelia::asset_name); // This system's build.
+        const auto body = R"({"tag_name":"v0.5.8","assets":[{"name":")" + asset + R"(","browser_download_url":"https://github.com/Drackrath/Aurelia/releases/download/v0.5.8/)" + asset +
+                          R"(","size":9410560,"digest":"sha256:)" + std::string(64, 'a') + R"("}]})";
         return HttpResponse{200, std::vector<uint8_t>(body.begin(), body.end())};
     };
     app.aurelia_installer_ = [fake](const aurelia::Release& r, const aurelia::Cancel&, const std::function<void(uint64_t, uint64_t)>& progress) {
@@ -593,7 +599,7 @@ int LauncherUiTest::aureliaIntegration(HWND window) {
         writeAcf(999, "FF Resonance", "FFResonance");
         wchar_t prev_steam[4096]{};
         const DWORD prev_len = GetEnvironmentVariableW(L"STEAM_DIR", prev_steam, 4096);
-        SetEnvironmentVariableW(L"STEAM_DIR", steam_dir.c_str());
+        SetEnvironmentVariableW(L"STEAM_DIR", steam_dir.wstring().c_str());
         app.aurelia_active_ = true; app.aurelia_library_source_ = true;
         fake->logged_in = true; fake->account = 76561198000000001ULL;
         app.aureliaRescan();

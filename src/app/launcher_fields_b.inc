@@ -65,7 +65,7 @@
     bool pad_enter_hold_ = false; // enter_held_ was started by A on the pad; its release ends it.
     osk::State keyboard_;
     float keyboard_progress_ = 0; // Slide-in of the on-screen keyboard.
-    uint64_t keyboard_erase_repeat_ = 0; // Next repeat of a held B (Backspace).
+    uint64_t keyboard_erase_repeat_ = 0; // Next repeat of a held X (Backspace).
     bool pad_input_ = false;        // The last button/key came from the pad.
     bool text_field_shown_ = false; // A typing field was active on the previous frame.
     bool menu_open_ = false;
@@ -107,7 +107,13 @@
     int friends_scroll_ = 0;
     size_t friends_cursor_ = 0;
     uint32_t friends_generation_ = 0;
-    FriendsResult friends_;
+    FriendsResult friends_; // What the list shows: friend_sources_ together, or the chosen network's (composeFriends).
+    std::vector<FriendNetwork> friend_networks_{FriendNetwork::steam}; // Asked when the drawer opened.
+    std::map<FriendNetwork, FriendsResult> friend_sources_;
+    std::map<FriendNetwork, std::chrono::steady_clock::time_point> friend_sources_at_; // Answered at: not asked again within a minute.
+    std::set<FriendNetwork> friend_pending_;
+    std::optional<FriendNetwork> friend_filter_;
+    std::function<FriendsResult(FriendNetwork)> fetch_network_friends_; // Tests: no helper, no network.
     int friends_retries_ = 0; // Asked again after a roster without statuses (Aurelia): twice plainly, then after a reconnect.
     std::chrono::steady_clock::time_point friends_retry_at_{};
     // Drawer dashboard: tiles by default, the Steam friends list after activating its tile.
@@ -249,6 +255,7 @@
     int controller_direction_ = 0;
     bool navigation_edge_ = false;
     int pad_edge_direction_ = 0;
+    int pad_sound_direction_ = 0; // The pad's arrow (VK_*) held for the interface sounds.
     int nav_direction_ = 0; // Last key/pad move between cards: ±1 horizontal, ±2 vertical.
     ULONGLONG nav_direction_at_ = 0; // GetTickCount64() of that move: mouse focus changes get no glow.
     struct FocusRing {
@@ -462,11 +469,11 @@
     // "Jak zacząć" (src/app/getting_started.cpp).
     static int desktopStartCount();
     int desktopStartDone() const;
-    bool desktopStartStepDone(int step) const;
+    bool firstStepDone(int step) const;
     bool desktopStartShown() const;
     std::wstring desktopStartTitle(int step) const;
     void desktopOpenStartMenu();
-    void desktopStartPick(int step);
+    void firstStepOpen(int step);
     void startReset();
     std::vector<desktop_ui::MenuItem> desktopGroupItems(const Game& game, int group);
     float desktopScale() const; // Client pixels per desktop DIP.
@@ -578,7 +585,7 @@
     std::vector<desktop_ui::MenuItem> desktopCollectionItems(const std::vector<Game>& games) const;
     std::vector<desktop_ui::MenuItem> desktopSaveItems(const Game& game) const; // Zapisy ▸ (desktop_menus.cpp).
     void desktopMenuKey(WPARAM key);
-    void desktopMenuPick(const desktop_ui::MenuItem& item, bool from_sub);
+    void desktopMenuPick(desktop_ui::MenuItem item, bool from_sub);
     void desktopCloseMenu();
     SteamCollection desktopFavorites() const;
     const SteamCollection* desktopCollection(const std::string& id) const;

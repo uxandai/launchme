@@ -94,6 +94,14 @@ int LauncherUiTest::tour(HWND window) {
     app.tourKey(VK_DOWN, false);
     if (app.tour_.tiles || app.tour_.button != tour::next) return 2430;
     app.tourKey(VK_RETURN, false);
+    // The setup shared with the desktop window: "Gotowe" first, its cards one move down.
+    if (app.tour_.step != 7 || app.tour_.tiles) return 2443;
+    app.tourKey(VK_DOWN, false); app.tourKey(VK_RIGHT, false);
+    if (!app.tour_.tiles || app.tour_.setup != 1) return 2444;
+    if (!capture(L"tour-setup.png")) return 2445;
+    app.tourKey(VK_UP, false);
+    if (app.tour_.tiles) return 2446;
+    app.tourKey(VK_RETURN, false);
     if (app.tourOpen() || !app.settings_.tour_done || !app.settings_dirty_ || app.quick_open_ || app.friends_open_) return 2431;
     app.saveSettings();
     if (!loadAppSettings().tour_done) return 2432;

@@ -1,4 +1,5 @@
 #include "promos.hpp"
+#include "url_encoding.hpp"
 #include "json.hpp"
 #include "../platform/atomic_file.hpp"
 #include "../platform/file_io.hpp"
@@ -7,6 +8,8 @@
 #include <algorithm>
 #include <cmath>
 #include <cstdlib>
+#include <future>
+#include <map>
 #include <set>
 #ifdef _WIN32
 #include <Windows.h>
@@ -15,7 +18,7 @@
 namespace promos {
 namespace {
 constexpr size_t max_body = 2 * 1024 * 1024;
-constexpr size_t max_offers = 48;
+constexpr size_t max_offers = 120; // Of one source.
 
 const json::Value& at(const json::Value& value, std::string_view key) {
     static const json::Value empty;
@@ -43,6 +46,41 @@ int64_t daysFromCivil(int64_t year, unsigned month, unsigned day) {
     const unsigned doe = yoe * 365 + yoe / 4 - yoe / 100 + doy;
     return era * 146097 + static_cast<int64_t>(doe) - 719468;
 }
+// "161.85", "$9.09" → 16185, 909; -1 when it is no amount.
+int64_t cents(std::string_view value) {
+    while (!value.empty() && (value.front() < '0' || value.front() > '9')) value.remove_prefix(1);
+    int64_t whole = 0, part = 0;
+    size_t i = 0, digits = 0;
+    for (; i < value.size() && value[i] >= '0' && value[i] <= '9'; ++i) if (++digits > 9) return -1; else whole = whole * 10 + (value[i] - '0');
+    if (!digits) return -1;
+    if (i < value.size() && value[i] == '.') {
+        const auto digit = [&](size_t at) { return at < value.size() && value[at] >= '0' && value[at] <= '9' ? value[at] - '0' : 0; };
+        part = digit(i + 1) * 10 + digit(i + 2);
+    }
+    return whole * 100 + part;
+}
+int64_t number(const json::Value& value) { // A number, or one in a string (Steam's cents).
+    if (value.type == json::Value::Type::number) return static_cast<int64_t>(std::llround(value.numeric));
+    if (value.type != json::Value::Type::string || value.text.empty() || value.text.size() > 15 || value.text.find_first_not_of("0123456789") != value.text.npos) return -1;
+    return std::stoll(value.text);
+}
+constexpr std::wstring_view steam_art = L"https://shared.akamai.steamstatic.com/store_item_assets/";
+// An asset of a Steam store item; empty when it has none.
+std::wstring steamAsset(const json::Value& item, std::string_view name) {
+    const auto& assets = at(item, "assets");
+    auto format = text(assets, "asset_url_format");
+    const auto file = text(assets, name);
+    const auto slot = format.find(L"${FILENAME}");
+    if (file.empty() || slot == format.npos) return {};
+    auto url = std::wstring(steam_art) + format.replace(slot, 11, file);
+    return https(url) ? url : std::wstring{};
+}
+// Sexual content for adults only (Valve's content descriptors 3 and 4).
+bool adultOnly(const json::Value& item) {
+    for (const auto& id : at(item, "content_descriptorids").elements) if (id.type == json::Value::Type::number && (id.numeric == 3 || id.numeric == 4)) return true;
+    return false;
+}
+int percent(const json::Value& value) { const auto n = number(value); return n >= 1 && n <= 100 ? static_cast<int>(n) : 0; }
 }
 
 int64_t parseTime(std::string_view value) {
@@ -145,7 +183,8 @@ std::vector<Offer> parseSteam(std::string_view body) {
         offer.discount = static_cast<int>(percent.numeric);
         offer.free = final_price.numeric == 0;
         const auto currency = at(item, "currency").stringOr();
-        if (!offer.free) offer.price = money(static_cast<int64_t>(std::llround(final_price.numeric)), currency);
+        offer.currency = currency; offer.amount = static_cast<int64_t>(std::llround(final_price.numeric));
+        if (!offer.free) offer.price = money(offer.amount, currency);
         if (at(item, "original_price").type == json::Value::Type::number && at(item, "original_price").numeric > 0)
             offer.regular = money(static_cast<int64_t>(std::llround(at(item, "original_price").numeric)), currency);
         if (at(item, "discount_expiration").type == json::Value::Type::number) offer.ends = static_cast<int64_t>(at(item, "discount_expiration").numeric);
@@ -177,6 +216,9 @@ std::vector<Offer> parseGog(std::string_view body) {
         offer.free = !amount.empty() && amount.find_first_not_of("0.") == amount.npos;
         if (offer.free) { offer.discount = 100; offer.price.clear(); }
         if (https(text(product, "coverHorizontal"))) offer.image = text(product, "coverHorizontal");
+        if (https(text(product, "galaxyBackgroundImage"))) offer.hero = text(product, "galaxyBackgroundImage");
+        offer.amount = cents(amount); offer.currency = at(at(price, "finalMoney"), "currency").stringOr();
+        if (const auto score = number(at(product, "reviewsRating")); score > 0 && score <= 50 && number(at(product, "reviewsCount")) >= 10) offer.rating = static_cast<int>(score * 2);
         if (offer.title.empty() || offer.discount < 1 || !offer.url.starts_with(L"https://www.gog.com/") || !https(offer.url)) continue;
         if (result.size() < max_offers) result.push_back(std::move(offer));
     }
@@ -188,8 +230,10 @@ std::vector<Offer> parseGamerPower(std::string_view body, int64_t now) {
     const auto document = json::parse(body, max_body);
     if (!document || document->type != json::Value::Type::array) return result;
     for (const auto& item : document->elements) {
-        if (at(item, "type").stringOr() != "Game" || at(item, "status").stringOr("Active") != "Active") continue;
+        const auto type = at(item, "type").stringOr();
+        if (at(item, "status").stringOr("Active") != "Active") continue;
         Offer offer;
+        offer.kind = type == "Game" || type == "Early Access" ? Kind::game : Kind::addon;
         offer.free = true; offer.discount = 100;
         offer.title = clean(text(item, "title"));
         // "Flotsam (Epic Games) Giveaway", "Dwarven Realms (Steam) Key Giveaway": the game's own name.
@@ -200,7 +244,7 @@ std::vector<Offer> parseGamerPower(std::string_view body, int64_t now) {
         if (offer.where.starts_with(L"PC, ")) offer.where.erase(0, 4);
         if (offer.where == L"PC") offer.where.clear();
         const auto lower = titleKey(offer.where);
-        offer.store = lower.find(L"epic") != lower.npos ? Store::epic : lower.find(L"steam") != lower.npos ? Store::steam : lower.find(L"gog") != lower.npos ? Store::gog : Store::other;
+        offer.store = lower.find(L"epic") != lower.npos ? Store::epic : lower.find(L"steam") != lower.npos ? Store::steam : lower.find(L"gog") != lower.npos ? Store::gog : lower.find(L"itchio") != lower.npos ? Store::itch : Store::other;
         offer.where += (offer.where.empty() ? L"" : L" · ") + std::wstring(L"GamerPower");
         offer.url = text(item, "open_giveaway_url");
         offer.image = https(text(item, "image")) ? text(item, "image") : std::wstring{};
@@ -213,7 +257,136 @@ std::vector<Offer> parseGamerPower(std::string_view body, int64_t now) {
     return result;
 }
 
-Feed combine(std::vector<Offer> epic, std::vector<Offer> steam, std::vector<Offer> gog, std::vector<Offer> giveaways, int64_t now) {
+std::vector<Offer> parseSteamQuery(std::string_view body, int64_t now) {
+    std::vector<Offer> result;
+    const auto document = json::parse(body, max_body);
+    if (!document) return result;
+    for (const auto& item : at(at(*document, "response"), "store_items").elements) {
+        const auto& option = at(item, "best_purchase_option");
+        const auto app = number(at(item, "appid")), amount = number(at(option, "final_price_in_cents"));
+        const int off = percent(at(option, "discount_pct"));
+        if (app < 1 || app > 4294967295ll || amount < 0 || !off || adultOnly(item)) continue;
+        Offer offer;
+        offer.store = Store::steam; offer.where = L"Steam";
+        offer.title = clean(text(item, "name"));
+        offer.url = L"https://store.steampowered.com/app/" + std::to_wstring(app);
+        offer.steam_app = static_cast<uint32_t>(app);
+        offer.discount = off; offer.free = amount == 0; offer.amount = amount;
+        if (!offer.free) offer.price = clean(text(option, "formatted_final_price"));
+        offer.regular = clean(text(option, "formatted_original_price"));
+        for (const auto& discount : at(option, "active_discounts").elements)
+            if (const auto end = number(at(discount, "discount_end_date")); end > now && (!offer.ends || end < offer.ends)) offer.ends = end;
+        offer.rating = percent(at(at(at(item, "reviews"), "summary_filtered"), "percent_positive"));
+        offer.image = steamAsset(item, "main_capsule");
+        if (offer.image.empty()) offer.image = steamAsset(item, "header");
+        offer.hero = steamAsset(item, "main_capsule_2x");
+        if (!offer.title.empty() && result.size() < max_offers) result.push_back(std::move(offer));
+    }
+    return result;
+}
+
+std::vector<Offer> parseCheapShark(std::string_view body) {
+    struct Shop { std::string_view id; const wchar_t* name; };
+    // Steam's and GOG's own pages are read directly, with the player's prices.
+    static constexpr Shop known[]{{"2", L"GamersGate"}, {"3", L"Green Man Gaming"}, {"11", L"Humble Store"}, {"13", L"Ubisoft Store"}, {"15", L"Fanatical"}, {"21", L"WinGameStore"},
+                                  {"23", L"GameBillet"}, {"25", L"Epic Games"}, {"27", L"Gamesplanet"}, {"30", L"IndieGala"}};
+    std::vector<Offer> result;
+    const auto document = json::parse(body, max_body);
+    if (!document || document->type != json::Value::Type::array) return result;
+    for (const auto& item : document->elements) {
+        const auto store = at(item, "storeID").stringOr(), deal = at(item, "dealID").stringOr();
+        const auto shop = std::find_if(std::begin(known), std::end(known), [&](const Shop& one) { return one.id == store; });
+        const auto amount = cents(at(item, "salePrice").stringOr()), regular = cents(at(item, "normalPrice").stringOr());
+        if (shop == std::end(known) || amount < 0 || regular <= amount || deal.empty() || deal.size() > 200 ||
+            deal.find_first_not_of("abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789%-_.~+=/") != deal.npos) continue;
+        Offer offer;
+        offer.store = store == "25" ? Store::epic : Store::other; offer.where = shop->name;
+        offer.title = clean(text(item, "title"));
+        while (offer.title.starts_with(L"- ")) offer.title.erase(0, 2);
+        offer.url = L"https://www.cheapshark.com/redirect?dealID=" + text_encoding::wideLenient(deal);
+        offer.amount = amount; offer.currency = "USD"; offer.free = amount == 0;
+        offer.discount = offer.free ? 100 : std::clamp(static_cast<int>(100 - amount * 100 / regular), 1, 99);
+        if (!offer.free) offer.price = money(amount, "USD");
+        offer.regular = money(regular, "USD");
+        offer.rating = percent(at(item, "steamRatingPercent"));
+        if (const auto app = number(at(item, "steamAppID")); app > 0 && app <= 4294967295ll) offer.steam_app = static_cast<uint32_t>(app);
+        if (https(text(item, "thumb"))) offer.image = text(item, "thumb");
+        if (!offer.title.empty() && result.size() < max_offers) result.push_back(std::move(offer));
+    }
+    return result;
+}
+
+std::vector<Offer> parseItch(std::string_view body, int64_t now) {
+    std::vector<Offer> result;
+    if (body.size() > max_body) return result;
+    const auto field = [](std::string_view item, const std::string& tag) {
+        const auto open = item.find('<' + tag + '>');
+        if (open == item.npos) return std::string{};
+        const auto from = open + tag.size() + 2, end = item.find("</" + tag + '>', from);
+        std::string value(end == item.npos ? std::string_view{} : item.substr(from, end - from)), out;
+        static constexpr std::pair<std::string_view, char> entities[]{{"&amp;", '&'}, {"&lt;", '<'}, {"&gt;", '>'}, {"&quot;", '"'}, {"&#39;", '\''}, {"&#039;", '\''}, {"&apos;", '\''}};
+        for (size_t i = 0; i < value.size();) {
+            const auto entity = std::find_if(std::begin(entities), std::end(entities), [&](const auto& one) { return value.compare(i, one.first.size(), one.first) == 0; });
+            if (entity == std::end(entities)) out += value[i++]; else { out += entity->second; i += entity->first.size(); }
+        }
+        return out;
+    };
+    for (size_t at = body.find("<item>"); at != body.npos; at = body.find("<item>", at + 6)) {
+        const auto end = body.find("</item>", at);
+        if (end == body.npos || result.size() >= max_offers) break;
+        const auto item = body.substr(at, end - at);
+        Offer offer;
+        offer.store = Store::itch; offer.where = L"itch.io";
+        offer.title = clean(text_encoding::wideLenient(field(item, "plainTitle")));
+        offer.url = text_encoding::wideLenient(field(item, "link"));
+        offer.image = text_encoding::wideLenient(field(item, "imageurl"));
+        if (!https(offer.image)) offer.image.clear();
+        const auto host = offer.url.find(L'/', 8);
+        if (offer.title.empty() || !https(offer.url) || host == offer.url.npos || !std::wstring_view(offer.url).substr(0, host).ends_with(L".itch.io")) continue;
+        offer.amount = cents(field(item, "price")); offer.currency = field(item, "currency");
+        if (offer.amount < 0) continue;
+        const auto off = cents(field(item, "discountpercent")) / 100;
+        const auto regular = cents(field(item, "fullPrice"));
+        if (offer.amount == 0 && off < 100) { // Pay what you want: its "sale" changes nothing.
+             offer.kind = Kind::online; offer.free = true; offer.discount = 0; }
+        else if (off < 1 || off > 100) continue;
+        else {
+            offer.discount = static_cast<int>(off); offer.free = offer.amount == 0;
+            if (!offer.free) offer.price = money(offer.amount, offer.currency);
+            if (regular > 0) offer.regular = money(regular, offer.currency);
+            // "Tue, 05 Jan 2027 18:00:00 GMT"
+            const auto ends = field(item, "saleends");
+            static constexpr std::string_view months = "JanFebMarAprMayJunJulAugSepOctNovDec";
+            if (ends.size() >= 25) if (const auto month = months.find(std::string_view(ends).substr(8, 3)); month != months.npos && month % 3 == 0) {
+                const auto two = std::to_string(month / 3 + 1);
+                offer.ends = parseTime(ends.substr(12, 4) + '-' + (two.size() < 2 ? "0" : "") + two + '-' + ends.substr(5, 2) + ' ' + ends.substr(17, 8));
+            }
+            if (offer.ends && offer.ends <= now) continue;
+        }
+        result.push_back(std::move(offer));
+    }
+    return result;
+}
+
+std::vector<Offer> parseFreeToGame(std::string_view body) {
+    std::vector<Offer> result;
+    const auto document = json::parse(body, max_body);
+    if (!document || document->type != json::Value::Type::array) return result;
+    for (const auto& item : document->elements) {
+        Offer offer;
+        offer.kind = Kind::online; offer.free = true; offer.amount = 0;
+        offer.title = clean(text(item, "title"));
+        offer.url = text(item, "game_url");
+        offer.where = L"FreeToGame";
+        if (const auto genre = clean(text(item, "genre")); !genre.empty()) offer.where = genre + L" · FreeToGame";
+        if (https(text(item, "thumbnail"))) offer.image = text(item, "thumbnail");
+        if (offer.title.empty() || !offer.url.starts_with(L"https://www.freetogame.com/") || !https(offer.url)) continue;
+        if (result.size() < 60) result.push_back(std::move(offer));
+    }
+    return result;
+}
+
+Feed combine(Sources sources, int64_t now) {
     Feed feed;
     std::set<std::wstring> seen;
     const auto add = [&](std::vector<Offer>& into, Offer offer) {
@@ -221,23 +394,121 @@ Feed combine(std::vector<Offer> epic, std::vector<Offer> steam, std::vector<Offe
         into.push_back(std::move(offer));
     };
     // The stores' own listings first: a giveaway the aggregator repeats is the same game.
-    for (auto& offer : epic) add(offer.starts > now ? feed.free_soon : feed.free_now, std::move(offer));
-    for (auto* list : {&steam, &gog})
-        for (auto& offer : *list) if (offer.free) add(feed.free_now, offer);
-    for (auto& offer : giveaways) add(feed.free_now, std::move(offer));
+    for (auto& offer : sources.epic) add(offer.starts > now ? feed.free_soon : feed.free_now, std::move(offer));
+    for (auto* list : {&sources.steam, &sources.gog, &sources.shops, &sources.itch}) {
+        for (auto& offer : *list) if (offer.free && offer.kind == Kind::game) add(feed.free_now, offer);
+    }
+    for (auto& offer : sources.giveaways) add(offer.kind == Kind::addon ? feed.addons : feed.free_now, std::move(offer));
     // Ending soonest first; those without an end date keep their order after them.
     std::stable_sort(feed.free_now.begin(), feed.free_now.end(), [](const Offer& a, const Offer& b) { return (a.ends ? a.ends : INT64_MAX) < (b.ends ? b.ends : INT64_MAX); });
     std::stable_sort(feed.free_soon.begin(), feed.free_soon.end(), [](const Offer& a, const Offer& b) { return a.starts < b.starts; });
-    // Discounts: the two stores in turn, each deepest first.
-    for (auto* list : {&steam, &gog}) {
-        std::erase_if(*list, [](const Offer& offer) { return offer.free; });
-        std::stable_sort(list->begin(), list->end(), [](const Offer& a, const Offer& b) { return a.discount > b.discount; });
+    // Always free: the online games and itch.io's in turn.
+    {
+        std::vector<Offer> pages;
+        for (auto& offer : sources.itch) if (offer.kind == Kind::online) pages.push_back(offer);
+        for (size_t i = 0; i < std::max(sources.online.size(), pages.size()); ++i) {
+            if (i < sources.online.size()) add(feed.online, std::move(sources.online[i]));
+            if (i < pages.size()) add(feed.online, std::move(pages[i]));
+        }
     }
-    for (size_t i = 0; i < std::max(steam.size(), gog.size()) && feed.deals.size() < max_offers; ++i) {
-        if (i < steam.size()) feed.deals.push_back(std::move(steam[i]));
-        if (i < gog.size()) feed.deals.push_back(std::move(gog[i]));
+    // Discounts: the stores in turn, each in its own order; one game once, where it is cheapest
+    // (prices of two currencies are compared by their discounts).
+    std::map<std::wstring, size_t> placed;
+    size_t longest = 0;
+    for (auto* list : {&sources.steam, &sources.gog, &sources.shops, &sources.itch}) {
+        std::erase_if(*list, [](const Offer& offer) { return offer.free; });
+        longest = std::max(longest, list->size());
+    }
+    for (size_t i = 0; i < longest; ++i) for (auto* list : {&sources.steam, &sources.gog, &sources.shops, &sources.itch}) {
+        if (i >= list->size()) continue;
+        auto& offer = (*list)[i];
+        const auto [found, fresh] = placed.emplace(titleKey(offer.title), feed.deals.size());
+        if (fresh) { feed.deals.push_back(std::move(offer)); continue; }
+        auto& shown = feed.deals[found->second];
+        if (!shown.currency.empty() && shown.currency == offer.currency ? offer.amount < shown.amount : offer.discount > shown.discount) {
+            if (!offer.rating) offer.rating = shown.rating;
+            shown = std::move(offer);
+        }
     }
     return feed;
+}
+
+std::wstring shopName(const Offer& offer) {
+    switch (offer.store) {
+    case Store::epic: return L"Epic Games";
+    case Store::steam: return L"Steam";
+    case Store::gog: return L"GOG";
+    case Store::itch: return L"itch.io";
+    case Store::other: break;
+    }
+    const auto dot = offer.where.rfind(L" · ");
+    return dot == offer.where.npos ? offer.where : offer.where.substr(dot + 3); // An aggregator's own name.
+}
+
+std::vector<std::pair<std::wstring, size_t>> shops(const Feed& feed) {
+    std::map<std::wstring, size_t> counts;
+    for (const auto* list : {&feed.free_now, &feed.free_soon, &feed.deals, &feed.addons, &feed.online}) for (const auto& offer : *list) ++counts[shopName(offer)];
+    std::vector<std::pair<std::wstring, size_t>> result(counts.begin(), counts.end());
+    std::stable_sort(result.begin(), result.end(), [](const auto& a, const auto& b) { return a.second > b.second; });
+    return result;
+}
+
+int64_t priceLimit(std::string_view currency, int level) {
+    struct Limits { std::string_view currency; int64_t low, middle, high; };
+    static constexpr Limits table[]{{"PLN", 20, 50, 100}, {"USD", 5, 12, 25}, {"EUR", 5, 12, 25}, {"GBP", 5, 12, 25}, {"CHF", 5, 12, 25}, {"CAD", 7, 17, 35}, {"AUD", 7, 17, 35},
+                                    {"BRL", 25, 60, 120}, {"CZK", 120, 300, 600}, {"SEK", 50, 125, 250}, {"NOK", 50, 125, 250}, {"DKK", 35, 90, 180}, {"MXN", 100, 240, 480}, {"JPY", 750, 1800, 3700}};
+    if (level < 1 || level > 3) return 0;
+    for (const auto& one : table) if (one.currency == currency) return 100 * (level == 1 ? one.low : level == 2 ? one.middle : one.high);
+    return 0;
+}
+
+std::vector<const Offer*> select(const Feed& feed, const Filter& filter, const std::set<std::wstring>& owned, int64_t now) {
+    std::vector<std::wstring> words;
+    for (size_t from = 0; from < filter.query.size();) {
+        const auto end = std::min(filter.query.find(L' ', from), filter.query.size());
+        if (auto word = titleKey(std::wstring_view(filter.query).substr(from, end - from)); !word.empty()) words.push_back(std::move(word));
+        from = end + 1;
+    }
+    std::vector<const Offer*> result;
+    const auto take = [&](const std::vector<Offer>& list) {
+        for (const auto& offer : list) {
+            if (!filter.shop.empty() && shopName(offer) != filter.shop) continue;
+            if (filter.level) { // A price is asked about: only what has one, and what costs nothing.
+                const auto limit = priceLimit(offer.currency, filter.level);
+                if (!offer.free && (offer.amount < 0 || !limit || offer.amount > limit)) continue;
+            }
+            if (offer.discount < filter.discount) continue;
+            const auto key = titleKey(offer.title);
+            if (filter.hide_owned && owned.contains(key)) continue;
+            if (!words.empty()) {
+                const auto text = key + titleKey(offer.where);
+                if (!std::all_of(words.begin(), words.end(), [&](const auto& word) { return text.find(word) != text.npos; })) continue;
+            }
+            result.push_back(&offer);
+        }
+    };
+    const bool all = filter.show == Show::all;
+    if (all || filter.show == Show::free) { take(feed.free_now); take(feed.free_soon); }
+    if (all || filter.show == Show::deals) take(feed.deals);
+    if (all || filter.show == Show::addons) take(feed.addons);
+    if (all || filter.show == Show::online) take(feed.online);
+    const auto order = [&](auto key) { std::stable_sort(result.begin(), result.end(), [&](const Offer* a, const Offer* b) { return key(*a) < key(*b); }); };
+    switch (filter.sort) {
+    case Sort::popular: break;
+    case Sort::discount: order([](const Offer& offer) { return -offer.discount; }); break;
+    case Sort::price: { // Of several currencies: in steps of each one's own low limit.
+        order([](const Offer& offer) {
+            if (offer.free) return 0.0;
+            const auto unit = priceLimit(offer.currency, 1);
+            return offer.amount < 0 || !unit ? 1e12 : static_cast<double>(offer.amount) / static_cast<double>(unit);
+        });
+        break;
+    }
+    case Sort::ending: order([&](const Offer& offer) { return offer.starts > now || !offer.ends ? INT64_MAX : offer.ends; }); break;
+    case Sort::rating: order([](const Offer& offer) { return -offer.rating; }); break;
+    case Sort::name: order([](const Offer& offer) { return titleKey(offer.title); }); break;
+    }
+    return result;
 }
 
 namespace {
@@ -245,22 +516,21 @@ bool code(std::string_view value, size_t length) {
     return value.size() == length && std::all_of(value.begin(), value.end(), [](char c) { return c >= 'A' && c <= 'Z'; });
 }
 // A source's body: the cached one while fresh, else the network's (kept), else the stale copy.
-std::string body(const std::filesystem::path& cache, const wchar_t* name, const std::wstring& url, bool refresh, int64_t now, const Get& get, bool& answered) {
+std::string body(const std::filesystem::path& cache, const wchar_t* name, const std::wstring& url, bool refresh, int64_t now, const Get& get, bool feed = false) {
     const auto file = cache / (std::wstring(name) + L".json"), stamp = cache / (std::wstring(name) + L".time");
     const auto cached = file_io::readText(file, max_body);
     int64_t fetched = 0;
     try { fetched = std::stoll(file_io::readText(stamp, 32)); } catch (...) {}
-    if (!refresh && !cached.empty() && fetched <= now && now - fetched < cache_seconds) { answered = true; return cached; }
-    const auto reply = get ? get(url) : httpGet(url, L"Accept: application/json\r\n", max_body);
-    if (reply.status == 200 && !reply.body.empty() && !reply.truncated && json::parse(std::string_view(reinterpret_cast<const char*>(reply.body.data()), reply.body.size()), max_body)) {
+    if (!refresh && !cached.empty() && fetched <= now && now - fetched < cache_seconds) return cached;
+    const auto reply = get ? get(url) : httpGet(url, feed ? L"Accept: application/rss+xml, application/xml\r\n" : L"Accept: application/json\r\n", max_body);
+    const std::string_view received(reinterpret_cast<const char*>(reply.body.data()), reply.body.size());
+    if (reply.status == 200 && !reply.body.empty() && !reply.truncated && (feed ? received.find("<rss") != received.npos : json::parse(received, max_body).has_value())) {
         std::error_code ec;
         std::filesystem::create_directories(cache, ec);
         const std::string fresh(reply.body.begin(), reply.body.end());
         if (atomic_file::write(file, fresh)) atomic_file::write(stamp, std::to_string(now));
-        answered = true;
         return fresh;
     }
-    if (!cached.empty()) answered = true;
     return cached;
 }
 }
@@ -288,12 +558,12 @@ Region systemRegion(bool polish) {
     return region;
 }
 
-std::wstring tilePicture(std::wstring url) {
+std::wstring tilePicture(std::wstring url, bool large) {
     if (url.find(L'?') != url.npos) return url;
-    if (url.starts_with(L"https://cdn1.epicgames.com/") || url.starts_with(L"https://cdn2.epicgames.com/")) return url + L"?h=360&resize=1&w=640";
+    if (url.starts_with(L"https://cdn1.epicgames.com/") || url.starts_with(L"https://cdn2.epicgames.com/")) return url + (large ? L"?h=720&resize=1&w=1280" : L"?h=360&resize=1&w=640");
     constexpr std::wstring_view gog = L"https://images.gog-statics.com/";
     if (url.starts_with(gog) && url.size() > gog.size() + 8 && url.find(L'_', gog.size()) == url.npos)
-        if (const auto dot = url.rfind(L'.'); dot != url.npos && dot > gog.size()) return url.substr(0, dot) + L"_product_tile_extended_432x243.jpg";
+        if (const auto dot = url.rfind(L'.'); dot != url.npos && dot > gog.size()) return url.substr(0, dot) + (large ? L"_1600.jpg" : L"_product_tile_extended_432x243.jpg");
     return url;
 }
 
@@ -301,14 +571,55 @@ Feed load(const std::filesystem::path& cache, const Region& region, bool refresh
     const auto country = text_encoding::wideLenient(code(region.country, 2) ? region.country : "US");
     const auto currency = text_encoding::wideLenient(code(region.currency, 3) ? region.currency : "USD");
     const std::wstring language = region.polish ? L"pl" : L"en-US", steam_language = region.polish ? L"polish" : L"english";
+    const std::string context = "\"context\":{\"language\":\"" + std::string(region.polish ? "polish" : "english") + "\",\"country_code\":\"" + text_encoding::utf8Lenient(country) + "\",\"steam_realm\":1}";
+    const auto ask = [&](const wchar_t* name, std::wstring url, bool feed = false) {
+        return std::async(get ? std::launch::deferred : std::launch::async, [&cache, &get, name, url = std::move(url), refresh, now, feed] { return body(cache, name, url, refresh, now, get, feed); });
+    };
+    auto epic = ask(L"epic", L"https://store-site-backend-static.ak.epicgames.com/freeGamesPromotions?locale=" + language + L"&country=" + country + L"&allowCountries=" + country);
+    auto best = ask(L"steam-query", L"https://api.steampowered.com/IStoreQueryService/Query/v1/?input_json=" + url_encoding::component(
+        "{\"query\":{\"start\":0,\"count\":100,\"sort\":10,\"filters\":{\"type_filters\":{\"include_games\":true},\"price_filters\":{\"exclude_free_items\":true,\"min_discount_percent\":20}}}," +
+        context + ",\"data_request\":{\"include_assets\":true,\"include_reviews\":true}}"));
+    auto special = ask(L"steam", L"https://store.steampowered.com/api/featuredcategories?cc=" + country + L"&l=" + steam_language);
+    auto gog = ask(L"gog", L"https://catalog.gog.com/v1/catalog?limit=48&order=desc:trending&discounted=eq:true&productType=in:game,pack&countryCode=" +
+                               country + L"&locale=" + (region.polish ? L"pl-PL" : L"en-US") + L"&currencyCode=" + currency);
+    auto giveaways = ask(L"gamerpower-all", L"https://www.gamerpower.com/api/giveaways?platform=pc&sort-by=popularity");
+    auto shops = ask(L"cheapshark", L"https://www.cheapshark.com/api/1.0/deals?pageSize=60&onSale=1&sortBy=DealRating&storeID=2,3,11,13,15,21,23,25,27,30");
+    auto sale = ask(L"itch-sale", L"https://itch.io/games/on-sale.xml", true);
+    auto open = ask(L"itch-free", L"https://itch.io/games/free/platform-windows.xml", true);
+    auto online = ask(L"freetogame", L"https://www.freetogame.com/api/games?platform=pc&sort-by=popularity");
+
     bool any = false;
-    auto epic = parseEpic(body(cache, L"epic", L"https://store-site-backend-static.ak.epicgames.com/freeGamesPromotions?locale=" + language + L"&country=" + country +
-                                                   L"&allowCountries=" + country, refresh, now, get, any), now, region);
-    auto steam = parseSteam(body(cache, L"steam", L"https://store.steampowered.com/api/featuredcategories?cc=" + country + L"&l=" + steam_language, refresh, now, get, any));
-    auto gog = parseGog(body(cache, L"gog", L"https://catalog.gog.com/v1/catalog?limit=48&order=desc:trending&discounted=eq:true&productType=in:game,pack&countryCode=" +
-                                                country + L"&locale=" + (region.polish ? L"pl-PL" : L"en-US") + L"&currencyCode=" + currency, refresh, now, get, any));
-    auto giveaways = parseGamerPower(body(cache, L"gamerpower", L"https://www.gamerpower.com/api/giveaways?platform=pc&type=game", refresh, now, get, any), now);
-    auto feed = combine(std::move(epic), std::move(steam), std::move(gog), std::move(giveaways), now);
+    const auto answer = [&](std::future<std::string>& source) { auto text = source.get(); any |= !text.empty(); return text; };
+    Sources sources;
+    sources.epic = parseEpic(answer(epic), now, region);
+    sources.steam = parseSteamQuery(answer(best), now);
+    { // Steam's own picks the best sellers do not have.
+        std::set<std::wstring> known;
+        for (auto& offer : sources.steam) { offer.currency = text_encoding::utf8Lenient(currency); known.insert(offer.url); }
+        for (auto& offer : parseSteam(answer(special))) if (known.insert(offer.url).second) sources.steam.push_back(std::move(offer));
+    }
+    sources.gog = parseGog(answer(gog));
+    sources.giveaways = parseGamerPower(answer(giveaways), now);
+    sources.shops = parseCheapShark(answer(shops));
+    sources.itch = parseItch(answer(sale), now);
+    for (auto& offer : parseItch(answer(open), now)) if (offer.kind == Kind::online) sources.itch.push_back(std::move(offer));
+    sources.online = parseFreeToGame(answer(online));
+
+    // CheapShark has thumbnails only: Steam's art for the games it names.
+    std::string ids;
+    for (const auto& offer : sources.shops) if (offer.steam_app) ids += (ids.empty() ? "" : ",") + ("{\"appid\":" + std::to_string(offer.steam_app)) + "}";
+    if (!ids.empty()) {
+        const auto art = json::parse(body(cache, L"steam-items", L"https://api.steampowered.com/IStoreBrowseService/GetItems/v1/?input_json=" +
+                                          url_encoding::component("{\"ids\":[" + ids + "]," + context + ",\"data_request\":{\"include_assets\":true}}"), refresh, now, get), max_body);
+        if (art) for (const auto& item : at(at(*art, "response"), "store_items").elements) for (auto& offer : sources.shops) {
+            if (!offer.steam_app || number(at(item, "appid")) != offer.steam_app) continue;
+            if (adultOnly(item)) { offer.title.clear(); continue; }
+            if (auto image = steamAsset(item, "main_capsule"); !image.empty()) offer.image = std::move(image);
+            offer.hero = steamAsset(item, "main_capsule_2x");
+        }
+        std::erase_if(sources.shops, [](const Offer& offer) { return offer.title.empty(); });
+    }
+    auto feed = combine(std::move(sources), now);
     feed.unavailable = !any;
     return feed;
 }

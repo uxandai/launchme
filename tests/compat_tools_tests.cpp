@@ -16,7 +16,9 @@
 #include <iterator>
 #include <string>
 #include <sys/stat.h>
+#ifndef __APPLE__
 #include <sys/sysmacros.h>
+#endif
 #include <unistd.h>
 #include <utime.h>
 #include <vector>
@@ -76,6 +78,8 @@ void discovery(const fs::path& root) {
     roots.steam_roots = {steam};
     roots.steam_libraries = {steam, root / "library2"};
     roots.system_compat = {root / "usr-share-compat"};
+    roots.crossover = {root / "Applications" / "CrossOver.app", root / "Applications" / "CrossOver Preview.app"};
+    write(roots.crossover[0] / "Contents" / "SharedSupport" / "CrossOver" / "bin" / "wine", "", true);
     roots.system_wine = "/usr/bin/wine";
     roots.system_wineserver = "/usr/bin/wineserver";
     // Launchme's: a GE-Proton, a Wine build, components and umu-launcher; Steam's: GE, UMU, Proton.
@@ -114,6 +118,8 @@ void discovery(const fs::path& root) {
     const auto* valve = byId(tools, "steam-common:Proton 10.0");
     check(valve && valve->origin == Origin::steam_official && !valve->removable && valve->family == "Proton" && byId(tools, "steam-common:Proton 9.0") &&
           byId(tools, "steam-common:Proton - Experimental") && !byId(tools, "steam-common:Proton EasyAntiCheat Runtime"), "Steam's own Protons in every library");
+    const auto* cross = byId(tools, "crossover:CrossOver");
+    check(cross && cross->kind == Kind::wine && cross->origin == Origin::crossover && !cross->removable && cross->name == L"CrossOver" && !byId(tools, "crossover:CrossOver Preview"), "CrossOver, where it is installed");
     const auto* cachy = byId(tools, "steam-system:proton-cachyos-11.0-20261015-slr-x86_64");
     check(cachy && cachy->family == "Proton-CachyOS" && !cachy->removable, "the system's compatibilitytools.d");
     check(byId(tools, "heroic:GE-Proton9-20") && !byId(tools, "heroic:GE-Proton9-20")->removable, "Heroic's Protons");
@@ -160,6 +166,8 @@ void discovery(const fs::path& root) {
     std::erase_if(rest, [](const Tool& t) { return t.kind == Kind::proton; });
     check(automatic(rest)->id == "launchme:wine-11.20-staging-tkg-amd64-wow64", "then a Wine build");
     std::erase_if(rest, [](const Tool& t) { return t.origin == Origin::launchme && t.kind == Kind::wine; });
+    check(automatic(rest)->id == "crossover:CrossOver", "then CrossOver");
+    std::erase_if(rest, [](const Tool& t) { return t.origin == Origin::crossover; });
     check(automatic(rest)->id == "lutris:wine-ge-8-26-x86_64", "then another manager's Wine");
     std::erase_if(rest, [](const Tool& t) { return t.origin == Origin::lutris; });
     check(automatic(rest)->id == "system:wine", "then system Wine");

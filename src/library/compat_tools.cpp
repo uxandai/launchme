@@ -204,6 +204,8 @@ int familyRank(const Tool& tool) {
     }
     if (tool.kind == Kind::wine) {
         if (tool.origin == Origin::system) return 9;
+        if (tool.origin == Origin::soju) return 4;
+        if (tool.origin == Origin::crossover) return 5;
         if (tool.deprecated) return 8;
         return tool.family == "Wine-Staging-TkG" ? 5 : tool.family == "Wine-Staging" ? 6 : 7;
     }
@@ -322,6 +324,20 @@ Roots systemRoots() {
     roots.system_compat = {"/usr/share/steam/compatibilitytools.d", "/usr/local/share/steam/compatibilitytools.d"};
     roots.system_wine = xdg_paths::findProgram({L"wine", L"wine64"});
     roots.system_wineserver = xdg_paths::findProgram({L"wineserver"});
+#ifdef __APPLE__
+    // An application opened from the Dock has the system's PATH only.
+    for (const auto* folder : {"/opt/homebrew/bin", "/usr/local/bin", "/Applications/Wine Stable.app/Contents/Resources/wine/bin",
+                               "/Applications/Wine Staging.app/Contents/Resources/wine/bin", "/Applications/Wine Devel.app/Contents/Resources/wine/bin"}) {
+        if (!roots.system_wine.empty()) break;
+        for (const auto* program : {"wine", "wine64"})
+            if (roots.system_wine.empty() && executable(fs::path(folder) / program)) roots.system_wine = fs::path(folder) / program;
+        if (!roots.system_wine.empty() && executable(fs::path(folder) / "wineserver")) roots.system_wineserver = fs::path(folder) / "wineserver";
+    }
+    if (const auto base = xdg_paths::variable(L"SOJU_BASE"); !base.empty()) roots.soju = base;
+    else if (!roots.home.empty()) roots.soju = roots.home / ".battlenet-macos";
+    for (const auto& folder : {fs::path("/Applications"), roots.home.empty() ? fs::path{} : roots.home / "Applications"})
+        if (!folder.empty()) for (const auto* app : {"CrossOver.app", "CrossOver Preview.app"}) roots.crossover.push_back(folder / app);
+#endif
     if (roots.system_wineserver.empty())
         for (const auto* candidate : {"/usr/lib/wine/wineserver64", "/usr/lib/wine/wineserver", "/usr/lib64/wine/wineserver", "/usr/libexec/wine/wineserver"})
             if (executable(candidate)) { roots.system_wineserver = candidate; break; }
@@ -404,6 +420,20 @@ std::vector<Tool> discover(const Roots& roots) {
             for (const auto& tool : folders(base / "wine")) add(wineTool(tool, Origin::lutris, "lutris", false));
         }
     }
+    if (!roots.soju.empty())
+        if (auto tool = wineTool(roots.soju / "cx26-engine", Origin::soju, "soju", false)) {
+            tool->name = L"Soju (Wine + Apple GPTK)";
+            tool->family = "Soju";
+            add(std::move(tool));
+        }
+    for (const auto& app : roots.crossover)
+        if (auto tool = wineTool(app / "Contents" / "SharedSupport" / "CrossOver", Origin::crossover, "crossover", false)) {
+            tool->name = app.stem().wstring();
+            tool->version = app.stem().string();
+            tool->family = "CrossOver";
+            tool->id = "crossover:" + tool->version;
+            add(std::move(tool));
+        }
     // Wine from the system's packages.
     if (!roots.system_wine.empty()) {
         Tool tool;

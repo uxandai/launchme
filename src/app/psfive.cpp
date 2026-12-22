@@ -25,7 +25,7 @@ float Launcher::psfiveScale() const { return psfive_layout::sizeScale(static_cas
 bool Launcher::psfiveTopAvailable() const {
     return psfiveActive() && !pending_launch_ && !friends_open_ && !quick_open_ && !menu_open_ && !keyboard_.open &&
         !exit_prompt_ && !power_menu_ && !tour_.open && !launchAnimationActive() && !screensaverActive() && !identifyOpen() &&
-        !gogInstallOpen() && !customEditorOpen() && !fileBrowserOpen() && !libraryDialogOpen();
+        !gogInstallOpen() && !recompOpen() && !customEditorOpen() && !fileBrowserOpen() && !libraryDialogOpen();
 }
 
 bool Launcher::psfiveTopActive() const {
@@ -135,7 +135,7 @@ void Launcher::psfiveTarget(size_t index, float& x, float& y, float& size, float
 
 bool Launcher::psfiveAccept() {
     if (!psfiveActive() || cards_.empty() || selected_ >= cards_.size() || pending_launch_ || friends_open_ ||
-        category_menu_open_ || quick_open_ || menu_open_ || launchAnimationActive() || identifyOpen() || gogInstallOpen() ||
+        category_menu_open_ || quick_open_ || menu_open_ || launchAnimationActive() || identifyOpen() || gogInstallOpen() || recompOpen() ||
         customEditorOpen() || fileBrowserOpen() || libraryDialogOpen() || achievementsOpen()) return false;
     if (psfiveTopFocused()) { psfiveTopActivate(); return true; }
     if (psfiveDetailsShown()) { psfiveDetailsAccept(); return true; }
@@ -284,7 +284,7 @@ void Launcher::psfiveHover(float x, float y) {
     }
     const auto view = renderer_.viewport();
     const int tab = renderer_.psfiveTabAt(x, y);
-    const bool strip = psfiveStrip() && library_tabs::home::hit(x, y, view.width, homeTabIndex()).has_value();
+    const bool strip = psfiveStrip() && library_tabs::home::hit(x, y, view.width, homeTabIndex(), 0, homeTabsTaken()).has_value();
     const bool top = tab >= 0 || strip || (psfive_corner_ < 0.5f && psfive_layout::hitTop(x, y, view.width, settings_.psfive_clock) >= 0) ||
         (settings_.psfive_clock && psfive_layout::clock(view.width).contains(x, y));
     if (top != psfive_top_hover_) { psfive_top_hover_ = top; InvalidateRect(hwnd_, nullptr, FALSE); }

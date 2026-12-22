@@ -41,12 +41,12 @@ void Renderer::drawDualSenseSetup() {
     target_->SetTransform(D2D1::Matrix3x2F::Scale(sc, sc, D2D1::Point2F((p.left + p.right) * 0.5f, (p.top + p.bottom) * 0.5f)) *
                           D2D1::Matrix3x2F::Translation(0, 18.0f * (1.0f - ease)) * base);
     tvModalShadow(rect(p), 22, ease);
-    const auto glass = glassPanel(D2D1::RoundedRect(rect(p), 22, 22));
+    const auto glass = glassPanel(corners::rect(rect(p), 22, 22));
     const bool fading = ease < 0.999f;
     if (fading) target_->PushLayer(D2D1::LayerParameters(D2D1::InfiniteRect(), nullptr, D2D1_ANTIALIAS_MODE_PER_PRIMITIVE, D2D1::IdentityMatrix(), ease), nullptr);
     struct Restore { Renderer* self; bool fading; D2D1_MATRIX_3X2_F base; ~Restore() { if (fading) self->target_->PopLayer(); self->target_->SetTransform(base); } } restore{this, fading, base};
     glassFill(glass, D2D1::ColorF(0.045f, 0.05f, 0.06f, 0.94f));
-    if (panel_borders_) { brush(D2D1::ColorF(1, 1, 1, 0.16f)); target_->DrawRoundedRectangle(D2D1::RoundedRect(rect(p), 22, 22), solid_.Get(), 1.0f); }
+    if (panel_borders_) { brush(D2D1::ColorF(1, 1, 1, 0.16f)); target_->DrawRoundedRectangle(corners::rect(rect(p), 22, 22), solid_.Get(), 1.0f); }
     const float x = p.left + 32, w = p.right - p.left - 64;
     textLine(dualsense_setup_ui::title(), x, p.top + 40, w, category_font_.Get(), palette::text());
     textLine(dualsense_setup_ui::subtitle(windows_steps), x, p.top + 74, w, settings_body_font_.Get(), palette::muted());
@@ -54,7 +54,7 @@ void Renderer::drawDualSenseSetup() {
         const auto& step = steps[i];
         const auto r = layout.step(static_cast<int>(i));
         const bool active = step.state == StepState::running;
-        if (active) { brush(D2D1::ColorF(1, 1, 1, 0.06f)); target_->FillRoundedRectangle(D2D1::RoundedRect(rect(r), 12, 12), solid_.Get()); }
+        if (active) { brush(D2D1::ColorF(1, 1, 1, 0.06f)); target_->FillRoundedRectangle(corners::rect(rect(r), 12, 12), solid_.Get()); }
         const auto ink = step.state == StepState::done ? uiAccent() : step.state == StepState::failed ? D2D1::ColorF(0.95f, 0.36f, 0.32f)
                        : active ? palette::text() : palette::muted();
         const float angle = active ? static_cast<float>(GetTickCount64() % 1200) * 0.3f : 0.0f;
@@ -66,8 +66,8 @@ void Renderer::drawDualSenseSetup() {
         textLine(dualsense_setup_ui::stepState(step.state), r.right - 150, (r.top + r.bottom) * 0.5f, 136, settings_body_font_.Get(), ink, DWRITE_TEXT_ALIGNMENT_TRAILING);
         if (active && step.total) {
             const float ratio = std::min(1.0f, static_cast<float>(static_cast<double>(step.done) / static_cast<double>(step.total)));
-            brush(D2D1::ColorF(1, 1, 1, 0.12f)); target_->FillRoundedRectangle(D2D1::RoundedRect(D2D1::RectF(text_x, r.bottom - 4, r.right - 14, r.bottom - 1), 2, 2), solid_.Get());
-            brush(uiAccent()); target_->FillRoundedRectangle(D2D1::RoundedRect(D2D1::RectF(text_x, r.bottom - 4, text_x + (r.right - 14 - text_x) * ratio, r.bottom - 1), 2, 2), solid_.Get());
+            brush(D2D1::ColorF(1, 1, 1, 0.12f)); target_->FillRoundedRectangle(corners::rect(D2D1::RectF(text_x, r.bottom - 4, r.right - 14, r.bottom - 1), 2, 2), solid_.Get());
+            brush(uiAccent()); target_->FillRoundedRectangle(corners::rect(D2D1::RectF(text_x, r.bottom - 4, text_x + (r.right - 14 - text_x) * ratio, r.bottom - 1), 2, 2), solid_.Get());
         }
     }
     const float status_y = layout.button(0).top - 30;
@@ -163,11 +163,11 @@ void Renderer::drawDualSenseTests() {
         brush(D2D1::ColorF(0, 0.72f));
         target_->FillRectangle(D2D1::RectF(0, 0, view.width, view.height), solid_.Get());
         tvModalShadow(rect(p), 22, 1);
-        const auto glass = glassPanel(D2D1::RoundedRect(rect(p), 22, 22));
+        const auto glass = glassPanel(corners::rect(rect(p), 22, 22));
         glassFill(glass, D2D1::ColorF(0.045f, 0.05f, 0.06f, 0.94f));
         if (panel_borders_) {
             brush(D2D1::ColorF(1, 1, 1, 0.16f));
-            target_->DrawRoundedRectangle(D2D1::RoundedRect(rect(p), 22, 22), solid_.Get(), 1.0f);
+            target_->DrawRoundedRectangle(corners::rect(rect(p), 22, 22), solid_.Get(), 1.0f);
         }
         textLine(title, x, p.top + 42, w, category_font_.Get(), palette::text());
     }
@@ -355,8 +355,7 @@ void Renderer::drawDualSenseTests() {
     const auto meter = [&](float left, float width, float level) {
         const float y = top + space * .72f;
         const float h = desk ? 3.f : 5.f;
-        desktopFill({left, y - h, left + width, y + h}, h, palette::gray(1, .14f));
-        if (level > 0) desktopFill({left, y - h, left + width * std::clamp(level, 0.f, 1.f), y + h}, h, uiAccent());
+        draw(ui::Bar{.left = left, .right = left + width, .y = y, .value = std::max(0.0f, level), .height = 2 * h});
     };
     if (!ui.effect) {
         textLine(tr(L"Testy spustów trwają 6 s. Wciśnij powoli L2 i R2."),

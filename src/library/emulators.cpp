@@ -1,4 +1,5 @@
 #include "emulators.hpp"
+#include "mac_build.hpp"
 #include "../platform/file_io.hpp"
 #include "../platform/system.hpp"
 #include "../platform/text_encoding.hpp"
@@ -340,8 +341,15 @@ public:
                     found.prefix = L"run " + std::wstring(info.flatpak);
                     return found;
                 }
-        // An AppImage in ~/Applications whose name starts with the emulator's.
         std::error_code error;
+#ifdef __APPLE__
+        // An application named after the emulator, with a version at most ("PCSX2-v2.2.0.app", "Dolphin.app").
+        if (!info.shared_exe)
+            for (const auto& bundle : applications())
+                if (named(info, lower(bundle.stem().wstring())))
+                    if (auto program = mac_build::programOf(bundle); !program.empty()) return take(Via::application, std::move(program), bundle.wstring());
+#endif
+        // An AppImage in ~/Applications whose name starts with the emulator's.
         for (std::filesystem::directory_iterator it(context_.home / L"Applications", error), end; !error && it != end; it.increment(error)) {
             const auto file = lower(it->path().filename().wstring());
             if (!file.ends_with(L".appimage")) continue;
@@ -353,6 +361,35 @@ public:
     }
 
 private:
+#ifdef __APPLE__
+    static bool named(const Info& info, const std::wstring& stem) {
+        const auto matches = [&](std::wstring_view name) {
+            const auto key = lower(name);
+            if (key.empty() || !stem.starts_with(key)) return false;
+            const auto rest = std::wstring_view(stem).substr(key.size());
+            return rest.empty() || rest == L"-qt" || rest == L"sdl" || rest.front() == L' ' || rest.front() == L'-' || rest.front() == L'_' || rest.front() == L'.';
+        };
+        if (matches(info.id) || matches(info.name)) return true;
+        return std::any_of(info.linux_names.begin(), info.linux_names.end(), matches);
+    }
+    // /Applications and ~/Applications (the context's folders), and one folder deeper.
+    const std::vector<path>& applications() {
+        if (applications_) return *applications_;
+        applications_.emplace();
+        const auto gather = [&](const path& folder, auto&& self, int depth) -> void {
+            std::error_code error;
+            for (std::filesystem::directory_iterator it(folder, std::filesystem::directory_options::skip_permission_denied, error), end;
+                 !error && it != end && applications_->size() < 2000; it.increment(error)) {
+                if (mac_build::application(it->path())) applications_->push_back(it->path());
+                else if (std::error_code kind; depth && it->is_directory(kind) && !it->is_symlink(kind)) self(it->path(), self, depth - 1);
+            }
+        };
+        for (const auto& folder : context_.program_dirs) gather(folder, gather, 1);
+        std::sort(applications_->begin(), applications_->end());
+        return *applications_;
+    }
+    std::optional<std::vector<path>> applications_;
+#endif
     std::pair<path, std::wstring> fromEsde(const Info& info) {
         for (const auto name : info.esde_names) {
             if (name.empty()) continue;

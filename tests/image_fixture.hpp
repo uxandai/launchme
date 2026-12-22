@@ -7,6 +7,10 @@
 // The fixtures through image_codec (libpng, libjpeg-turbo). COM exists only on Windows: the
 // tests' apartment calls do nothing here.
 #include "../src/artwork/image_codec.hpp"
+#if __has_include(<wincodec.h>) // With the interface (src/linux/win32): it has the types.
+#include <wincodec.h>
+#include <objbase.h>
+#else
 using INT = int;
 using HRESULT = long;
 struct WICRect { INT X, Y, Width, Height; };
@@ -15,6 +19,7 @@ inline HRESULT CoInitializeEx(void*, DWORD) { return 0; }
 inline void CoUninitialize() {}
 #define SUCCEEDED(result) (static_cast<HRESULT>(result) >= 0)
 #define FAILED(result) (static_cast<HRESULT>(result) < 0)
+#endif
 #endif
 #include <algorithm>
 #include <vector>

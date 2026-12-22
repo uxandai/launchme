@@ -4,8 +4,10 @@
 // 2-press confirmed uninstall / Trash deletion for Steam/Aurelia, Epic, GOG, Xbox, Amazon, DRM-free,
 // ROMs and custom games.
 #include "launcher.hpp"
+#include "../i18n/size_text.hpp"
 #include "../artwork/cover_cache.hpp"
 #include "../library/versions.hpp"
+#include "../platform/system.hpp"
 #include "../platform/text_encoding.hpp"
 
 #include <algorithm>
@@ -87,40 +89,13 @@ std::vector<uint8_t> readImageBytes(const std::filesystem::path& path) {
     return bytes;
 }
 
-// Guards against accidentally trashing a drive root or shared system/store root folder.
-bool safeGameFolderForTrash(const std::filesystem::path& path) {
-    if (path.empty() || !path.is_absolute()) return false;
-    const auto norm = path.lexically_normal();
-    if (!norm.has_relative_path() || norm == norm.root_path()) return false;
-    std::wstring leaf = norm.filename().wstring();
-    for (auto& ch : leaf) ch = static_cast<wchar_t>(std::towlower(ch));
-    static constexpr const wchar_t* forbidden[] = {
-        L"windows", L"program files", L"program files (x86)", L"programdata", L"users",
-        L"steam", L"steamapps", L"common", L"games", L"epic games", L"gog games", L"xboxgames", L"desktop", L"downloads"
-    };
-    for (const auto* bad : forbidden) if (leaf == bad) return false;
-    return true;
-}
-
-// Determines the safe on-disk target to move to Recycle Bin / Trash for DRM-free, ROM, custom or non-Steam shortcut games.
-std::filesystem::path trashTargetForGame(const Game& game) {
-    if (!game.rom.empty()) {
-        // Unpacked Switch/Switch2 (<game>/exefs/main) or PS3/Vita (<game>/PS3_GAME/USRDIR/EBOOT.BIN):
-        // delete the unpacked game folder rather than just the inner binary.
-        const auto name = game.rom.filename().wstring();
-        const auto parent = game.rom.parent_path();
-        if ((name == L"main" || name == L"MAIN") && parent.filename() == L"exefs" && parent.has_parent_path())
-            return parent.parent_path();
-        if ((name == L"EBOOT.BIN" || name == L"eboot.bin") && parent.filename() == L"USRDIR" &&
-            parent.parent_path().filename() == L"PS3_GAME" && parent.parent_path().has_parent_path())
-            return parent.parent_path().parent_path();
-        return game.rom;
-    }
-    if (!game.install_directory.empty() && safeGameFolderForTrash(game.install_directory)) return game.install_directory;
-    const auto inferred = storage::gamePath(game);
-    if (!inferred.empty() && safeGameFolderForTrash(inferred)) return inferred;
-    if (!game.executable.empty() && game.executable.is_absolute()) return game.executable;
-    return {};
+// "D:\\ (Gry)"; elsewhere a drive's name alone, its mount point says little.
+std::wstring driveTitle(const storage::DriveInfo& drive) {
+#ifdef _WIN32
+    return drive.label.empty() ? drive.root : drive.root + L" (" + drive.label + L")";
+#else
+    return drive.label.empty() ? drive.root : drive.label;
+#endif
 }
 
 std::wstring formatLastPlayedDate(uint64_t unix_sec) {
@@ -181,7 +156,23 @@ void removeKeyFromStorageState(launcher_state::StorageState& s, const std::strin
     recomputeStorageTotals(s);
 }
 
+std::filesystem::path userHome() {
+#ifdef _WIN32
+    return system_info::environment(L"USERPROFILE").value_or(L"");
+#else
+    return system_info::environment(L"HOME").value_or(L"");
+#endif
+}
+
 } // namespace
+
+// What "Usuń pliki" moves to the bin; empty: nothing that is this game's alone.
+std::filesystem::path Launcher::storageTrashTarget(const Game& game) const {
+    std::vector<std::filesystem::path> others;
+    for (const auto* list : {&installed_library_, &store_library_, &custom_library_, &drm_library_, &rom_library_})
+        for (const auto& other : *list) if (other.installed && gameKey(other) != gameKey(game)) if (auto path = storage::gameFile(other); !path.empty()) others.push_back(std::move(path));
+    return storage::trashTarget(game, userHome(), others);
+}
 
 void Launcher::storageEnsureCacheLoaded() {
     if (storage_.cache.loaded) return;
@@ -464,8 +455,8 @@ void Launcher::storageMeasure(bool force) {
 std::wstring Launcher::storageSummaryText() const {
     if (storage_.scanning) return tr(L"Skanowanie…");
     if (!storage_.measured) return {};
-    if (storage_.total_games_bytes > 0) return storage::formatBytes(storage_.total_games_bytes);
-    return storage::formatBytes(storage_.total_cache_bytes);
+    if (storage_.total_games_bytes > 0) return size_text::of(storage_.total_games_bytes);
+    return size_text::of(storage_.total_cache_bytes);
 }
 
 std::vector<Row> Launcher::storageSettingsRows() const {
@@ -485,17 +476,18 @@ std::vector<Row> Launcher::storageSettingsRows() const {
 
     const auto makeGameRow = [&](const storage::GameSizeEntry& g) {
         std::wstring desc = g.platform;
-        if (!g.drive.empty()) desc += L" · " + g.drive;
+        if (const auto drive = std::find_if(s.drives.begin(), s.drives.end(), [&](const auto& d) { return d.root == g.drive; }); drive != s.drives.end()) desc += L" · " + driveTitle(*drive);
         const std::wstring played = formatLastPlayedDate(g.last_played);
         if (!played.empty()) desc += L" · " + played;
         Row row{Id::storage_game, Control::action, g.name, std::move(desc),
-                g.bytes > 0 ? storage::formatBytes(g.bytes) : std::wstring(L"—")};
+                g.bytes > 0 ? size_text::of(g.bytes) : std::wstring(L"—")};
         row.key = g.key;
         if (const auto it = s.cover_slots.find(g.key); it != s.cover_slots.end()) row.cover_slot = it->second;
         if (const auto* game = findByKey(g.key)) {
             const bool direct_files = isDirectFileRemoval(*game);
-            if (canUninstall(*game) || (direct_files && !trashTargetForGame(*game).empty())) {
+            if (canUninstall(*game) || (direct_files && !storage::trashTarget(*game, userHome(), {}).empty())) {
                 const bool confirming = s.confirm_delete_key == g.key;
+                if (confirming && direct_files) row.description = tr(L"Do Kosza trafi: ") + storageTrashTarget(*game).wstring();
                 row.badge = confirming ? tr(L"Potwierdź?") : L"\uE74D";
                 row.reset = "storage-delete:" + g.key;
                 row.badge_danger = true;
@@ -512,7 +504,7 @@ std::vector<Row> Launcher::storageSettingsRows() const {
         section = tr(L"Sortowanie i filtr");
         {
             Row sort_row{Id::storage_sort, Control::choice, tr(L"Sortuj według"),
-                         tr(L"Porządkuj zainstalowane gry według rozmiaru lub daty ostatniego uruchomienia.")};
+                         L""};
             for (const auto* label : storage_sort_labels) sort_row.choices.push_back({tr(label)});
             sort_row.choice = std::clamp(s.sort_mode, 0, static_cast<int>(storage_sort_labels.size()) - 1);
             sort_row.value = sort_row.choices[static_cast<size_t>(sort_row.choice)].label;
@@ -524,8 +516,7 @@ std::vector<Row> Launcher::storageSettingsRows() const {
             drv.choices.push_back({tr(L"Wszystkie dyski")});
             int selected = 0;
             for (size_t i = 0; i < s.drives.size(); ++i) {
-                std::wstring label = s.drives[i].root;
-                if (!s.drives[i].label.empty()) label += L" (" + s.drives[i].label + L")";
+                std::wstring label = driveTitle(s.drives[i]);
                 drv.choices.push_back({std::move(label)});
                 if (s.drives[i].root == active_drive) selected = static_cast<int>(i) + 1;
             }
@@ -562,7 +553,7 @@ std::vector<Row> Launcher::storageSettingsRows() const {
         });
 
         section = (active_drive.empty() ? std::wstring(tr(L"Zainstalowane gry")) : active_drive) +
-                  L" · " + gamesCountLabel(list.size()) + L" · " + storage::formatBytes(subset_bytes);
+                  L" · " + gamesCountLabel(list.size()) + L" · " + size_text::of(subset_bytes);
         for (const auto* g : list) add(makeGameRow(*g));
         return rows;
     }
@@ -576,8 +567,8 @@ std::vector<Row> Launcher::storageSettingsRows() const {
         status.progress = s.scan_total ? static_cast<float>(s.scan_done) / static_cast<float>(s.scan_total) : 0.0f;
         add(std::move(status));
     } else {
-        std::wstring summary = tr(L"Zainstalowane gry: ") + storage::formatBytes(s.total_games_bytes) +
-                               L" · " + tr(L"Cache Launchme: ") + storage::formatBytes(s.total_cache_bytes);
+        std::wstring summary = tr(L"Zainstalowane gry: ") + size_text::of(s.total_games_bytes) +
+                               L" · " + tr(L"Cache Launchme: ") + size_text::of(s.total_cache_bytes);
         add({Id::storage_refresh, Control::action, tr(L"Odśwież pomiar dysku"),
              std::move(summary), tr(L"Odśwież")});
     }
@@ -585,17 +576,16 @@ std::vector<Row> Launcher::storageSettingsRows() const {
     if (!s.drives.empty()) {
         section = tr(L"Dyski");
         for (const auto& d : s.drives) {
-            std::wstring title = d.root;
-            if (!d.label.empty()) title += L" (" + d.label + L")";
+            std::wstring title = driveTitle(d);
             const uint64_t used = d.capacity >= d.free ? d.capacity - d.free : 0;
             const uint64_t other = used >= d.games_bytes ? used - d.games_bytes : 0;
             std::wstring desc;
             if (d.game_count > 0)
-                desc = tr(L"Gry: ") + storage::formatBytes(d.games_bytes) + L" (" + gamesCountLabel(d.game_count) + L") · " +
-                       tr(L"Inne: ") + storage::formatBytes(other) + L" · ";
-            desc += tr(L"Wolne: ") + storage::formatBytes(d.free) + L" / " + storage::formatBytes(d.capacity);
+                desc = tr(L"Gry: ") + size_text::of(d.games_bytes) + L" (" + gamesCountLabel(d.game_count) + L") · " +
+                       tr(L"Inne: ") + size_text::of(other) + L" · ";
+            desc += tr(L"Wolne: ") + size_text::of(d.free) + L" / " + size_text::of(d.capacity);
             Row row{Id::storage_drive, Control::page, std::move(title), std::move(desc),
-                    storage::formatBytes(d.free) + L" " + std::wstring(tr(L"wolne"))};
+                    size_text::of(d.free) + L" " + std::wstring(tr(L"wolne"))};
             row.page = Page::storage_games;
             row.key = text_encoding::utf8Lenient(d.root);
             row.icon_kind = 1; // Drive/SSD icon badge.
@@ -608,8 +598,8 @@ std::vector<Row> Launcher::storageSettingsRows() const {
     if (!s.games.empty()) {
         section = tr(L"Biblioteka na dysku");
         Row all_games{Id::page, Control::page, tr(L"Wszystkie zainstalowane gry"),
-                      tr(L"Przeglądaj wszystkie gry z okładkami, sortuj według rozmiaru lub ostatniego grania i odinstalowuj."),
-                      gamesCountLabel(s.games.size()) + L" · " + storage::formatBytes(s.total_games_bytes)};
+                      tr(L"Wszystkie gry według rozmiaru lub ostatniego grania; tu je odinstalujesz."),
+                      gamesCountLabel(s.games.size()) + L" · " + size_text::of(s.total_games_bytes)};
         all_games.page = Page::storage_games;
         all_games.key.clear();
         all_games.icon_kind = 2; // Library icon badge.
@@ -620,7 +610,7 @@ std::vector<Row> Launcher::storageSettingsRows() const {
         section = tr(L"Duplikaty między sklepami");
         for (const auto& dup : s.duplicates) {
             std::wstring desc = dup.platforms;
-            if (dup.total_bytes > 0) desc += L" · " + std::wstring(tr(L"Łącznie: ")) + storage::formatBytes(dup.total_bytes);
+            if (dup.total_bytes > 0) desc += L" · " + std::wstring(tr(L"Łącznie: ")) + size_text::of(dup.total_bytes);
             Row row{Id::storage_duplicate, Control::action, dup.name, std::move(desc), tr(L"Właściwości")};
             row.key = dup.primary_key;
             if (const auto it = s.cover_slots.find(dup.primary_key); it != s.cover_slots.end()) row.cover_slot = it->second;
@@ -642,9 +632,9 @@ std::vector<Row> Launcher::storageSettingsRows() const {
         for (const auto& bucket : s.caches) {
             std::wstring desc = tr(cacheDescription(bucket.kind));
             if (bucket.files > 0)
-                desc += L" · " + std::wstring(tr(L"Pliki: ")) + std::to_wstring(bucket.files) + L" (" + storage::formatBytes(bucket.bytes) + L")";
+                desc += L" · " + std::wstring(tr(L"Pliki: ")) + std::to_wstring(bucket.files) + L" (" + size_text::of(bucket.bytes) + L")";
             Row row{Id::storage_clear_cache, Control::action, tr(cacheTitle(bucket.kind)), std::move(desc),
-                    bucket.bytes > 0 ? storage::formatBytes(bucket.bytes) + L" · " + std::wstring(tr(L"Wyczyść")) : std::wstring(tr(L"Pusty"))};
+                    bucket.bytes > 0 ? size_text::of(bucket.bytes) + L" · " + std::wstring(tr(L"Wyczyść")) : std::wstring(tr(L"Pusty"))};
             row.key = cacheSlug(bucket.kind);
             row.icon_kind = 3; // Cache cleanup icon badge.
             row.locked = s.scanning || bucket.bytes == 0;
@@ -712,7 +702,7 @@ bool Launcher::storageDeleteGame(const std::string& key) {
     }
 
     // DRM-free, emulated ROMs and custom games: move files safely to Recycle Bin / FreeDesktop Trash.
-    const auto target = trashTargetForGame(game);
+    const auto target = storageTrashTarget(game);
     if (target.empty()) {
         showNotification(NotificationKind::error, game.name, tr(L"Nie znaleziono plików gry do usunięcia."));
         buildSettingsRows();

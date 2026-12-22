@@ -12,7 +12,7 @@ int LauncherUiTest::launchScripts(HWND window) {
     app.settings_.glance = app.settings_.companion = false;
     app.boundary_feedback_ = [] {};
     app.settings_.steam_silent_launch = false;
-    app.steam_executable_ = [] { return std::filesystem::path(L"C:\\Steam\\steam.exe"); };
+    app.steam_executable_ = [] { return std::filesystem::path(fixturePath(L"C:\\Steam\\steam.exe")); };
     if (!app.renderer_.initialize(window)) return 8700;
     struct Run { std::wstring command; launch_scripts::Context context; };
     std::mutex mutex;
@@ -62,22 +62,22 @@ int LauncherUiTest::launchScripts(HWND window) {
     if (scripts_panel.top != panel.top || scripts_panel.bottom != panel.bottom) return 8704; // The panel keeps its size.
     app.customEditorKey(VK_RIGHT, false);
     if (editor.focus != Item::before) return 8705;
-    app.customEditorInsert(L"C:\\Narzędzia\\Rozdzielczość.bat 1920 1080");
+    app.customEditorInsert(fixturePath(L"C:\\Narzędzia\\Rozdzielczość.bat 1920 1080"));
     app.customEditorKey(VK_RIGHT, false); // At the text's end: on to "Testuj".
     if (editor.focus != Item::test_before) return 8706;
     app.customEditorAccept();
     if (!editor.testing || !wait([&] { return !editor.testing; })) return 8707;
-    if (ran() != 1 || runs[0].command != L"C:\\Narzędzia\\Rozdzielczość.bat 1920 1080" || runs[0].context.phase != launch_scripts::Phase::before ||
+    if (ran() != 1 || runs[0].command != fixturePath(L"C:\\Narzędzia\\Rozdzielczość.bat 1920 1080") || runs[0].context.phase != launch_scripts::Phase::before ||
         runs[0].context.game_key != key || runs[0].context.game_name != L"Cyberpunk 2077" || editor.note_failed ||
         editor.note.find(L"Ustawiono rozdzielczość 1920x1080") == std::wstring::npos) return 8708;
     app.customEditorKey(VK_DOWN, false);
     if (editor.focus != Item::test_started) return 8709; // Down keeps the column.
     app.customEditorAccept(); // An empty field: nothing runs.
     if (ran() != 1 || editor.testing || editor.note.empty()) return 8710;
-    app.customEditorKey(VK_LEFT, false); app.customEditorInsert(L"Start-Process \"C:\\Trainer\\trainer.exe\"");
+    app.customEditorKey(VK_LEFT, false); app.customEditorInsert(fixturePath(L"Start-Process \"C:\\Trainer\\trainer.exe\""));
     app.customEditorKey(VK_DOWN, false);
     if (editor.focus != Item::exited) return 8711;
-    app.customEditorInsert(L"C:\\Narzędzia\\Rozdzielczość.bat 3840 2160");
+    app.customEditorInsert(fixturePath(L"C:\\Narzędzia\\Rozdzielczość.bat 3840 2160"));
     // A failing test is red.
     exit_code = 2;
     app.customEditorFocus(Item::test_exited); app.customEditorAccept();
@@ -95,8 +95,8 @@ int LauncherUiTest::launchScripts(HWND window) {
     if (!capture(L"launch-scripts-tv-launch-tab.png")) return 8715;
     app.customEditorSave();
     const auto* saved = app.launchScripts(key);
-    if (app.customEditorOpen() || !saved || saved->before != L"C:\\Narzędzia\\Rozdzielczość.bat 1920 1080" ||
-        saved->started != L"Start-Process \"C:\\Trainer\\trainer.exe\"" || saved->exited != L"C:\\Narzędzia\\Rozdzielczość.bat 3840 2160") return 8716;
+    if (app.customEditorOpen() || !saved || saved->before != fixturePath(L"C:\\Narzędzia\\Rozdzielczość.bat 1920 1080") ||
+        saved->started != fixturePath(L"Start-Process \"C:\\Trainer\\trainer.exe\"") || saved->exited != fixturePath(L"C:\\Narzędzia\\Rozdzielczość.bat 3840 2160")) return 8716;
     // Opened again: the fields hold them.
     app.openLaunchEditor(steam);
     if (editor.fields[ui::started_field] != saved->started) return 8717;
@@ -117,7 +117,7 @@ int LauncherUiTest::launchScripts(HWND window) {
     pump();
     app.launchFlagsEnd(key, L"Ended"); // As onGameActivity does when the session ends.
     if (!wait([&] { return ran() == 3; }) || runs[2].context.phase != launch_scripts::Phase::exited ||
-        runs[2].command != L"C:\\Narzędzia\\Rozdzielczość.bat 3840 2160" || app.script_sessions_.contains(key)) return 8723;
+        runs[2].command != fixturePath(L"C:\\Narzędzia\\Rozdzielczość.bat 3840 2160") || app.script_sessions_.contains(key)) return 8723;
     pump();
     // Emptied fields: nothing of the game stays in the library state.
     app.openLaunchEditor(steam);

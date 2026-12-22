@@ -6,7 +6,9 @@
 #include <algorithm>
 #include <shlobj.h>
 #include <shellapi.h>
-#ifndef _WIN32
+#ifdef __APPLE__
+#include "../platform/process_spawn.hpp"
+#elif !defined(_WIN32)
 #include <gio/gio.h>
 #endif
 
@@ -20,6 +22,13 @@ bool revealDownload(HWND window, const std::filesystem::path& path) {
     std::error_code error;
     if (!std::filesystem::exists(path, error)) return false;
     const bool folder = std::filesystem::is_directory(path, error);
+#ifdef __APPLE__
+    pid_t pid = 0; // Finder, with the file selected.
+    if (!folder && process_spawn::spawn({"/usr/bin/open", "-R", path.string()}, {}, pid) == 0) {
+        const auto code = process_spawn::waitExit(pid, std::chrono::seconds(3));
+        return code && *code == 0;
+    }
+#else
     if (!folder)
         if (GDBusConnection* bus = g_bus_get_sync(G_BUS_TYPE_SESSION, nullptr, nullptr)) {
             gchar* uri = g_filename_to_uri(path.c_str(), nullptr, nullptr);
@@ -31,6 +40,7 @@ bool revealDownload(HWND window, const std::filesystem::path& path) {
             g_object_unref(bus);
             if (reply) { g_variant_unref(reply); return true; }
         }
+#endif
     const auto shown = folder ? path : path.parent_path();
     return reinterpret_cast<INT_PTR>(ShellExecuteW(window, L"open", shown.wstring().c_str(), nullptr, nullptr, SW_SHOWNORMAL)) > 32;
 }

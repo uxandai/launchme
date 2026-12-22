@@ -1,9 +1,10 @@
 #pragma once
-// Linux only: processes as /proc shows them (the Toolhelp/OpenProcess queries of the Windows build).
+// Linux and macOS (src/mac/proc_fs_mac.cpp): processes as /proc shows them (the Toolhelp/OpenProcess queries of the Windows build).
 #include <cstdint>
 #include <filesystem>
 #include <optional>
 #include <string>
+#include <string_view>
 #include <vector>
 
 namespace proc_fs {
@@ -17,6 +18,8 @@ struct Stat {
 std::optional<Stat> stat(uint32_t pid);
 // Every process ID in /proc, threads excluded.
 std::vector<uint32_t> processes();
+// This user's processes with that name() (up to 15 characters), in one pass over the list.
+std::vector<uint32_t> named(std::string_view name);
 // The user that owns the process (its /proc entry); nullopt when it is gone.
 std::optional<uint32_t> owner(uint32_t pid);
 // The process's program: /proc/<pid>/exe, or for a Wine process the Windows program on its
@@ -25,6 +28,8 @@ std::optional<uint32_t> owner(uint32_t pid);
 std::optional<std::filesystem::path> image(uint32_t pid);
 // The arguments (/proc/<pid>/cmdline); nullopt when unreadable. Empty for kernel threads.
 std::optional<std::vector<std::string>> commandLine(uint32_t pid);
+// Its environment as it was started, "NAME=value" each; empty when unreadable.
+std::vector<std::string> environment(uint32_t pid);
 // The kernel's short name for the process (/proc/<pid>/comm, at most 15 bytes).
 std::string name(uint32_t pid);
 }

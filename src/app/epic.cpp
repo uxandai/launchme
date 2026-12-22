@@ -1,4 +1,5 @@
 #include "launcher.hpp"
+#include "../ui/install_card.hpp"
 #include "../platform/text_encoding.hpp"
 #include <algorithm>
 #include <shlobj.h>
@@ -87,6 +88,7 @@ void Launcher::pollEpic() {
         if (next->product.empty()) { gog_install_ui_.snapshot.state = gog::InstallState::none; applyGogInstallProgress(); gog_install_ui_ = {}; }
         else if (next->product == gog_install_ui_.game.source_id) {
             const auto previous_state = gog_install_ui_.snapshot.state;
+            next->choices = std::move(gog_install_ui_.snapshot.choices); // The service does not know them.
             gog_install_ui_.snapshot = std::move(*next); applyGogInstallProgress();
             const auto& status = gog_install_ui_.snapshot;
             if (status.state == gog::InstallState::completed) {
@@ -100,6 +102,10 @@ void Launcher::pollEpic() {
     if (auto result = epic_service_->takeLaunch()) {
         const bool requested = epic_launch_pending_; epic_launch_pending_ = false;
         if (!requested) return;
+#ifndef _WIN32
+        // Epic's Windows game: in its own prefix, with the options from its Proton / Wine page.
+        if (result->action && compatGame(result->game)) result->action.compat = launch_options_store::compatLaunch(result->game);
+#endif
         // Opcje uruchamiania's switches; the action's arguments hold Epic's token: not logged.
         if (result->action) launchFlagsBegin(result->game, nullptr);
         if (result->action && execute_(hwnd_, result->action) > 32) {
@@ -130,8 +136,10 @@ void Launcher::openEpicInstall(const Game& game) {
         request.install_directory = root / L"Games" / (L"Epic-" + text_encoding::wide(game.source_id));
         request.owner_window = reinterpret_cast<uintptr_t>(hwnd_);
         gog_install_ui_.snapshot.product = game.source_id; gog_install_ui_.snapshot.state = gog::InstallState::ready;
+        if constexpr (hostGameSystem() == GameSystem::mac) // The game's own macOS build first; without one Legendary takes Windows'.
+            gog_install_ui_.snapshot.choices = {{"mac", tr(L"macOS, a gdy jej nie ma: Windows"), {}, 0, GameSystem::mac}, {"windows", {}, {}, 0, GameSystem::windows}};
         if (!game.epic_partner.empty()) { gog_install_ui_.snapshot.state = gog::InstallState::error; gog_install_ui_.snapshot.error = gog::InstallError::unavailable; }
-        gog_install_ui_.row = 1;
+        gog_install_ui_.row = install_card::action; // Everything has its default: one press installs.
     }
     gog_install_ui_.open = true; InvalidateRect(hwnd_, nullptr, FALSE);
 }
@@ -141,7 +149,7 @@ void Launcher::epicInstallAccept() {
     if (ui.snapshot.state == gog::InstallState::installing) return;
     if (ui.snapshot.busy()) epic_service_->cancelOperation();
     else if (ui.snapshot.state == gog::InstallState::completed) gogInstallKey(VK_ESCAPE, false);
-    else if (ui.game.epic_partner.empty() && epic_service_->install(ui.game, ui.request)) {
+    else if (ui.request.system = gog_install_ui::system(ui); ui.game.epic_partner.empty() && epic_service_->install(ui.game, ui.request)) {
         downloadQueued(ui.game.name);
         ui.snapshot.state = gog::InstallState::loading; ui.snapshot.error = gog::InstallError::none;
     }

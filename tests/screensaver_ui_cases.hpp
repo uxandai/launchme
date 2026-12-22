@@ -26,28 +26,7 @@ std::vector<uint8_t> screensaverFixture(UINT width, UINT height, int variant, bo
             pixels[i] = static_cast<uint8_t>(b * 255); pixels[i + 1] = static_cast<uint8_t>(g * 255);
             pixels[i + 2] = static_cast<uint8_t>(r * 255); pixels[i + 3] = 255;
         }
-    ComPtr<IWICImagingFactory> factory;
-    ComPtr<IWICBitmap> bitmap;
-    ComPtr<IStream> stream;
-    ComPtr<IWICBitmapEncoder> encoder;
-    ComPtr<IWICBitmapFrameEncode> frame;
-    WICPixelFormatGUID format = GUID_WICPixelFormat32bppBGRA;
-    if (FAILED(CoCreateInstance(CLSID_WICImagingFactory, nullptr, CLSCTX_INPROC_SERVER, IID_PPV_ARGS(factory.GetAddressOf()))) ||
-        FAILED(factory->CreateBitmapFromMemory(width, height, format, width * 4, static_cast<UINT>(pixels.size()), pixels.data(), bitmap.GetAddressOf())) ||
-        FAILED(CreateStreamOnHGlobal(nullptr, TRUE, stream.GetAddressOf())) ||
-        FAILED(factory->CreateEncoder(GUID_ContainerFormatPng, nullptr, encoder.GetAddressOf())) ||
-        FAILED(encoder->Initialize(stream.Get(), WICBitmapEncoderNoCache)) ||
-        FAILED(encoder->CreateNewFrame(frame.GetAddressOf(), nullptr)) || FAILED(frame->Initialize(nullptr)) ||
-        FAILED(frame->SetSize(width, height)) || FAILED(frame->SetPixelFormat(&format)) ||
-        FAILED(frame->WriteSource(bitmap.Get(), nullptr)) || FAILED(frame->Commit()) || FAILED(encoder->Commit())) return {};
-    STATSTG stats{};
-    HGLOBAL memory = nullptr;
-    if (FAILED(stream->Stat(&stats, STATFLAG_NONAME)) || FAILED(GetHGlobalFromStream(stream.Get(), &memory))) return {};
-    const auto* data = static_cast<const uint8_t*>(GlobalLock(memory));
-    if (!data) return {};
-    std::vector<uint8_t> result(data, data + stats.cbSize.QuadPart);
-    GlobalUnlock(memory);
-    return result;
+    return image_codec::encodePng({image_codec::Format::png, width, height, std::move(pixels)});
 }
 bool writeFixture(const std::filesystem::path& file, const std::vector<uint8_t>& bytes) {
     std::error_code error;

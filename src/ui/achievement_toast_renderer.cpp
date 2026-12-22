@@ -43,7 +43,7 @@ bool Renderer::paintAchievementToast(const achievement_toast::View& toast) {
         // Frosted glass, as Tryb TV's dialogs: the game under the card blurred (the launcher copies
         // and blurs it: a layered window has nothing behind it here), a dark tint over it, a faint
         // sheen along the top and a hairline rim. Without the copy: a nearly solid dark pane.
-        const auto shape = D2D1::RoundedRect(card, 16, 16);
+        const auto shape = corners::rect(card, 16, 16);
         bool frosted = false;
         if (toast.backdrop && toast.backdrop_width && toast.backdrop_height &&
             toast.backdrop->size() >= static_cast<size_t>(toast.backdrop_width) * toast.backdrop_height * 4) {
@@ -81,25 +81,25 @@ bool Renderer::paintAchievementToast(const achievement_toast::View& toast) {
             const D2D1_GRADIENT_STOP stops[] = {{0.0f, sheen_top}, {1.0f, D2D1::ColorF(1, 1, 1, 0.0f)}};
             ComPtr<ID2D1GradientStopCollection> collection;
             ComPtr<ID2D1LinearGradientBrush> sheen;
-            if (SUCCEEDED(target_->CreateGradientStopCollection(stops, 2, collection.GetAddressOf())) &&
+            if (SUCCEEDED(createStops(stops, 2, collection.GetAddressOf())) &&
                 SUCCEEDED(target_->CreateLinearGradientBrush(D2D1::LinearGradientBrushProperties(D2D1::Point2F(0, card.top),
                                                             D2D1::Point2F(0, card.top + card_height * 0.5f)), collection.Get(), sheen.GetAddressOf())))
                 target_->FillRoundedRectangle(shape, sheen.Get());
         }
-        brush(toast.rare ? D2D1::ColorF(0.96f, 0.78f, 0.32f, 0.58f * alpha) : D2D1::ColorF(1, 1, 1, 0.1f * alpha));
-        target_->DrawRoundedRectangle(D2D1::RoundedRect(D2D1::RectF(card.left + 0.5f, card.top + 0.5f, card.right - 0.5f, card.bottom - 0.5f), 15.5f, 15.5f),
+        brush(toast.rare ? palette::gold(0.58f * alpha) : D2D1::ColorF(1, 1, 1, 0.1f * alpha));
+        target_->DrawRoundedRectangle(corners::rect(D2D1::RectF(card.left + 0.5f, card.top + 0.5f, card.right - 0.5f, card.bottom - 0.5f), 15.5f, 15.5f),
                                       solid_.Get(), (toast.rare ? 1.5f : 1.0f) / std::max(1.0f, toast.scale));
         constexpr float icon = 64, pad = 14;
         const auto picture = D2D1::RectF(card.left + pad + 4, card.top + (card_height - icon) / 2, card.left + pad + 4 + icon, card.top + (card_height + icon) / 2);
         if (toast_icon_) {
             target_->DrawBitmap(toast_icon_.Get(), picture, alpha, D2D1_BITMAP_INTERPOLATION_MODE_LINEAR);
             if (toast.rare) {
-                brush(D2D1::ColorF(0.96f, 0.78f, 0.32f, 0.9f * alpha));
-                target_->DrawRoundedRectangle(D2D1::RoundedRect(picture, 8, 8), solid_.Get(), 2.0f);
+                brush(palette::gold(0.9f * alpha));
+                target_->DrawRoundedRectangle(corners::rect(picture, 8, 8), solid_.Get(), 2.0f);
             }
         } else {
-            brush(toast.rare ? D2D1::ColorF(0.96f, 0.78f, 0.32f, 0.9f * alpha) : uiAccent(0.85f * alpha));
-            target_->FillRoundedRectangle(D2D1::RoundedRect(picture, 10, 10), solid_.Get());
+            brush(toast.rare ? palette::gold(0.9f * alpha) : uiAccent(0.85f * alpha));
+            target_->FillRoundedRectangle(corners::rect(picture, 10, 10), solid_.Get());
             textLine(L"★", picture.left, (picture.top + picture.bottom) / 2, icon, friend_name_font_.Get(),
                      toast.rare ? gray(0.08f, alpha) : gray(0.98f, alpha), DWRITE_TEXT_ALIGNMENT_CENTER);
         }

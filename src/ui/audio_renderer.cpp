@@ -20,9 +20,9 @@ float arrival(const std::optional<ViewContext::GlideBox>& glide, settings_ui::Re
 void Renderer::drawAudioIcon(float x, float y, bool input, bool muted, D2D1_COLOR_F ink) {
     brush(ink);
     if (input) {
-        target_->DrawRoundedRectangle(D2D1::RoundedRect(D2D1::RectF(x - 4, y - 10, x + 4, y + 3), 4, 4), solid_.Get(), 1.6f);
+        target_->DrawRoundedRectangle(corners::rect(D2D1::RectF(x - 4, y - 10, x + 4, y + 3), 4, 4), solid_.Get(), 1.6f);
         target_->PushAxisAlignedClip(D2D1::RectF(x - 10, y - 1, x + 10, y + 10), D2D1_ANTIALIAS_MODE_PER_PRIMITIVE);
-        target_->DrawRoundedRectangle(D2D1::RoundedRect(D2D1::RectF(x - 8, y - 8, x + 8, y + 7), 7, 7), solid_.Get(), 1.6f);
+        target_->DrawRoundedRectangle(corners::rect(D2D1::RectF(x - 8, y - 8, x + 8, y + 7), 7, 7), solid_.Get(), 1.6f);
         target_->PopAxisAlignedClip();
         line(x, y + 7, x, y + 11, ink, 1.6f); line(x - 4, y + 12, x + 4, y + 12, ink, 1.6f);
     } else {
@@ -45,10 +45,10 @@ void Renderer::drawAudioDevices() {
     const auto& state = *context_->device_panel;
     const device_ui::AudioLayout layout{viewport_.width, viewport_.height};
     const auto fill = [&](settings_ui::Rect r, D2D1_COLOR_F ink, float radius = 16) {
-        brush(ink); target_->FillRoundedRectangle(D2D1::RoundedRect(box(r), radius, radius), solid_.Get());
+        brush(ink); target_->FillRoundedRectangle(corners::rect(box(r), radius, radius), solid_.Get());
     };
     const auto outline = [&](settings_ui::Rect r, D2D1_COLOR_F ink, float thickness = 1.0f) {
-        brush(ink); target_->DrawRoundedRectangle(D2D1::RoundedRect(box(r), 16, 16), solid_.Get(), thickness);
+        brush(ink); target_->DrawRoundedRectangle(corners::rect(box(r), 16, 16), solid_.Get(), thickness);
     };
     const bool frame = context_->device_glide.has_value();
     for (int column = 0; column < 2; ++column) {
@@ -61,7 +61,7 @@ void Renderer::drawAudioDevices() {
         // look and the mute button turns white as the frame reaches it; without the frame the
         // focused item has a translucent fill (no outline).
         const bool mute_focus = selected_column && state.rows[state.selected].kind == device_ui::Kind::mute;
-        fill(card, gray(1, 0.045f)); if (panel_borders_) outline(card, gray(1, 0.08f));
+        fill(card, flipped() ? cardFill() : gray(1, 0.045f)); if (panel_borders_) outline(card, gray(1, 0.08f));
         if (slider_focus) {
             const auto slider = layout.slider(column);
             const float half = (slider.bottom - slider.top) * 0.5f; // A pill, as the frame on it.
@@ -83,13 +83,7 @@ void Renderer::drawAudioDevices() {
         drawAudioIcon((mute.left + mute.right) * 0.5f, (mute.top + mute.bottom) * 0.5f, column != 0, channel.muted,
                       channel.available && channel.muted && !mute_focus ? uiAccent() : mute_ink);
         const float y = (track.top + track.bottom) * 0.5f;
-        const float thickness = editing ? 4.0f : 2.0f;
-        fill({track.left, y - thickness, track.right, y + thickness}, gray(1, channel.available ? 0.15f : 0.06f), thickness);
-        if (channel.available) {
-            const float position = std::lerp(track.left, track.right, std::clamp(channel.volume, 0.0f, 1.0f));
-            if (position > track.left) fill({track.left, y - thickness, position, y + thickness}, channel.muted ? gray(0.47f) : uiAccent(), thickness);
-            brush(gray(0.96f)); target_->FillEllipse(D2D1::Ellipse(D2D1::Point2F(position, y), editing ? 9.0f : 6.0f, editing ? 9.0f : 6.0f), solid_.Get());
-        }
+        draw(ui::Slider{.left = track.left, .right = track.right, .y = y, .level = channel.volume, .focused = editing, .available = channel.available, .muted = channel.muted});
         text(column ? tr(L"Wejścia") : tr(L"Wyjścia"), card.left + 2, 376, layout.columnWidth() - 4, 28, settings_body_font_.Get(), gray(0.53f));
         target_->PushAxisAlignedClip(D2D1::RectF(card.left - 3, layout.list_top - 2, card.right + 3, layout.bottom() + 2), D2D1_ANTIALIAS_MODE_PER_PRIMITIVE);
         bool any = false;
@@ -111,11 +105,7 @@ void Renderer::drawAudioDevices() {
         }
         if (!any) text(tr(L"Brak dostępnych urządzeń"), card.left + 20, layout.list_top + 22, layout.columnWidth() - 40, 36, settings_body_font_.Get(), gray(0.42f));
         target_->PopAxisAlignedClip();
-        if (const float maximum = layout.maximum(state, column); maximum > 0) {
-            const float length = layout.bottom() - layout.list_top, thumb = std::max(24.0f, length * length / (length + maximum));
-            const float top = layout.list_top + (length - thumb) * state.audio_scroll[column] / maximum;
-            fill({card.right + 9, top, card.right + 12, top + thumb}, gray(1, 0.27f), 1.5f);
-        }
+        draw(ui::Scrollbar{.x = card.right + 9, .top = layout.list_top, .bottom = layout.bottom(), .offset = state.audio_scroll[column], .range = layout.maximum(state, column)});
     }
     for (int i = 0; i < static_cast<int>(state.rows.size()); ++i) if (state.audioFooter(i)) {
         const auto r = layout.row(state, i);

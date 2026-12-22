@@ -181,6 +181,10 @@ struct ProcessMatch {
 std::optional<ProcessMatch> processMatch(const Game& game) {
     ProcessMatch match;
     match.executable = game.executable.is_absolute() ? normalized(game.executable) : std::wstring{};
+#ifdef __APPLE__ // The kernel names programs without links (/private/var for /var) and in the disk's own letter case.
+    std::error_code real_error;
+    if (const auto real = std::filesystem::canonical(game.executable, real_error); !match.executable.empty() && !real_error) match.executable = normalized(real);
+#endif
     const auto addDirectory = [&](std::wstring directory) {
         if (directory.empty()) return;
         if (directory.back() != separator) directory += separator;

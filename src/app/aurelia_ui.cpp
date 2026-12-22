@@ -2,6 +2,9 @@
 // DLC, versions, Workshop and library pages. One modal for Tryb TV and the desktop window; the
 // friends list and chat live in the drawer instead (src/app/friend_chat.cpp).
 #include "launcher.hpp"
+#include "../i18n/size_text.hpp"
+#include "../library/compat_tools.hpp"
+#include "../platform/steam_patch.hpp"
 #include "../platform/text_encoding.hpp"
 #include "qrcodegen.hpp"
 #include <algorithm>
@@ -18,12 +21,6 @@ const std::vector<json::Value>& array(const json::Value& value, const char* key 
     static const std::vector<json::Value> empty;
     const auto* v = key ? value.get(key) : &value;
     return v && v->type == json::Value::Type::array ? v->elements : empty;
-}
-std::wstring sizeText(uint64_t bytes) {
-    wchar_t buffer[48]{};
-    const double gb = static_cast<double>(bytes) / (1024.0 * 1024 * 1024);
-    if (gb >= 1000) swprintf_s(buffer, L"%.1f TB", gb / 1024); else swprintf_s(buffer, L"%.0f GB", gb);
-    return buffer;
 }
 // Aurelia reports canonical paths (\\?\C:\…); shown and passed on as the plain path.
 std::wstring plainPath(std::wstring path) {
@@ -49,6 +46,10 @@ bool steamLibrary(const std::filesystem::path& root) {
 // for Steam (aurelia_steam).
 bool Launcher::aureliaManaged(const Game& game) const {
     if (!aurelia_active_ || !aurelia_authenticated_ || !aurelia::validGame(game) || game.steam_client_only) return false;
+#ifdef __APPLE__
+    // Its Windows build runs in the patched Mac client instead ("Gry Windows ze Steam").
+    if (steam_patch::mode(settings_.steam_windows_mode) != steam_patch::wine_mode && macBuildFor(game) == MacBuild::windows) return false;
+#endif
     // A borrowed game needs the Steam client to authorise its licence: with one here, it keeps it.
     if (game.family_shared && !aurelia_library_source_) return false;
     if (aurelia_library_source_ && !aurelia_steam_client_) return true; // No Steam client: every game through Aurelia.
@@ -61,7 +62,7 @@ bool Launcher::aureliaCloudFor(const Game& game) const { return aureliaCloudEnab
 int Launcher::aureliaVisibleRows() const {
     if (aurelia_ui_.visible > 0) return aurelia_ui_.visible;
     const auto v = renderer_.viewport();
-    return aurelia_ui::Layout{v.width, v.height}.visible(aurelia_ui_);
+    return aurelia_ui::layoutFor(aurelia_ui_, v.width, v.height).visible(aurelia_ui_);
 }
 
 void Launcher::openAurelia(const Game* game, bool intro) {
@@ -160,6 +161,13 @@ void Launcher::aureliaRows() {
                 replaces.locked = !settings_.aurelia;
             }
         }
+#ifdef __APPLE__
+        {
+            const auto* patch = steam_patch::project(settings_.steam_windows_mode);
+            auto& windows = add(A::windows_page, tr(L"Gry Windows ze Steam"), patch ? std::wstring(patch->name) : std::wstring(tr(L"Steam w Wine")));
+            windows.description = tr(L"Jak uruchamiać gry, które nie mają wersji na Maca");
+        }
+#endif
         {
             // The compat list (aurelia::compatible_versions): what this Launchme installs, and whether the one here fits.
             const auto support = aurelia::support(aurelia_version_);
@@ -182,6 +190,7 @@ void Launcher::aureliaRows() {
         if (s.intro) add(A::close, tr(L"Dalej"));
         break;
     }
+    case P::windows: aureliaWindowsRows(); break;
     case P::game: {
         s.title = tr(L"Zarządzaj · Aurelia");
         // The choice first; a game the Steam client manages has nothing else here.
@@ -270,7 +279,7 @@ void Launcher::aureliaRows() {
         for (const auto& l : array(data, "libraries")) {
             const auto path = wideLenient(aurelia::text(l, "path"));
             const auto free = aurelia::integer(l.get("free_bytes"));
-            add(A::choose_library, path, free ? sizeText(*free) + tr(L" wolne") : L"", 0, path);
+            add(A::choose_library, path, free ? size_text::of(*free) + tr(L" wolne") : L"", 0, path);
         }
         add(A::browse_library, tr(L"Inny folder…"));
         break;
@@ -297,10 +306,12 @@ void Launcher::aureliaPage(P page) {
     s.page = page; s.focus = s.first = 0; s.input_focus = false; s.back_focus = false; s.input.clear(); s.confirmation.reset(); s.status.clear(); s.busy = false;
     s.hover = -9; s.visible = 0;
     aurelia_page_data_ = {}; aureliaRows();
+    if (page == P::windows) { aureliaSteamWineCheck(); return; }
     if (!aurelia_transport_ || (page != P::setup && !aurelia_authenticated_)) return;
     aurelia::Request request; request.app = s.game.app_id;
     switch (page) {
     case P::setup: request.command = C::health; break;
+    case P::windows: return;
     case P::game: request.command = C::available; break;
     case P::cloud: aureliaCheckCloud(s.game, true); return; // Its state comes from the shared cloud map.
     case P::dlc: request.command = C::dlc; break;
@@ -381,6 +392,20 @@ void Launcher::aureliaActivate(Row row, bool confirmed) {
         aureliaRows(); audio_.context(); return;
     }
     if (row.action == A::helper) { installAurelia(); return; }
+    if (row.action == A::windows_page) { aureliaPage(P::windows); return; }
+    if (row.action == A::windows_mode) {
+        settings_.steam_windows_mode = text_encoding::utf8Lenient(row.payload); settings_dirty_ = true; saveSettings();
+        s.status.clear(); aureliaRows(); audio_.context(); return;
+    }
+    if (row.action == A::patch_page) { execute_(hwnd_, GameAction{row.payload, {}, {}, ActionKind::open_client}); return; }
+    if ((row.action == A::patch_install || row.action == A::patch_undo) && confirmed) {
+        s.confirmation.reset(); steamPatchOpen(row.action == A::patch_undo); return;
+    }
+    if (row.action == A::windows_builds) {
+        settings_.aurelia_windows_builds = !settings_.aurelia_windows_builds; settings_dirty_ = true; saveSettings();
+        aureliaRows(); audio_.context(); return;
+    }
+    if (row.action == A::steam_wine || (row.action == A::steam_wine_remove && confirmed)) { s.confirmation.reset(); aureliaSteamWine(row.action); return; }
     if (row.action == A::login_cancel) { aureliaCancelLogin(); audio_.context(); return; }
     if (row.action == A::login_start) { aureliaOpenSignIn(); return; }
     if (row.action == A::login_refresh) { aureliaLoginProcess({C::login_qr}); audio_.context(); return; }
@@ -417,11 +442,20 @@ void Launcher::aureliaActivate(Row row, bool confirmed) {
     case A::duplicates: aureliaReportDuplicates(); return;
     default: break;
     }
-    const bool destructive = row.action == A::uninstall || row.action == A::downgrade || row.action == A::resolve_cloud || row.action == A::resolve_local || row.action == A::logout || row.action == A::forget_files;
+    const bool destructive = row.action == A::uninstall || row.action == A::downgrade || row.action == A::resolve_cloud || row.action == A::resolve_local || row.action == A::logout || row.action == A::forget_files || row.action == A::steam_wine_remove ||
+                             row.action == A::patch_install || row.action == A::patch_undo;
     if (destructive && !confirmed) {
         auto question = row;
         if (row.action == A::uninstall) { question.title = tr(L"Odinstalować grę?"); question.description = tr(L"Zapisy w chmurze pozostają."); }
         else if (row.action == A::forget_files) { question.title = tr(L"Usunąć pobrane pliki?"); question.description = tr(L"Częściowo pobrane pliki tej gry zostaną skasowane."); }
+        else if (row.action == A::steam_wine_remove) { question.title = tr(L"Usunąć Steam dla Windows?"); question.description = tr(L"Razem z grami zainstalowanymi w nim samym. Gry pobrane przez Aurelię pozostają."); }
+        else if (row.action == A::patch_install) {
+            question.title = tr(L"Zmienić Steam na tym Macu?");
+            question.description = tr(L"Nieoficjalny dodatek: zmienia Steam.app i usuwa podpis Valve. Aktualizacja Steama może go cofnąć. Gry z anti-cheatem uruchamiasz na własne ryzyko.");
+        } else if (row.action == A::patch_undo) {
+            question.title = tr(L"Przywrócić zwykły Steam?");
+            question.description = tr(L"Launchme otworzy program, który usuwa zmiany. Oryginalny podpis Valve wraca po ponownej instalacji Steama ze steampowered.com.");
+        }
         else if (row.action == A::logout) { question.title = tr(L"Wylogować z Aurelii?"); question.description.clear(); }
         s.confirmation = question; s.input_focus = false; s.confirm_focus = false; s.hover = -9;
         closeKeyboard(); InvalidateRect(hwnd_, nullptr, FALSE); return;
@@ -437,7 +471,9 @@ void Launcher::aureliaActivate(Row row, bool confirmed) {
     case A::choose_library:
         request.command = aurelia_library_action_ == A::move ? C::move : aurelia_library_action_ == A::relink ? C::relink :
                           aurelia_library_action_ == A::import_files ? C::import_files : C::install;
-        request.folder = plainPath(row.payload); break;
+        request.folder = plainPath(row.payload);
+        if (request.command == C::install && settings_.aurelia_windows_builds) request.text = L"windows";
+        break;
     case A::update: request.command = C::update; break;
     case A::verify: request.command = C::verify; break;
     case A::cancel: request.command = C::cancel_install; break;
@@ -496,6 +532,50 @@ void Launcher::aureliaActivate(Row row, bool confirmed) {
     InvalidateRect(hwnd_, nullptr, FALSE);
 }
 
+// macOS: is the Windows Steam client there, and signed in? Asked when the setup page opens.
+void Launcher::aureliaSteamWineCheck() {
+#ifdef __APPLE__
+    if (!aurelia_transport_ || !settings_.aurelia || aurelia_steam_wine_busy_) return;
+    aureliaRequest({C::steam_wine_status}, [](Launcher& app, aurelia::Reply reply) {
+        app.aurelia_steam_wine_ = aurelia::steamWine(reply);
+        if (app.aurelia_ui_.open && app.aurelia_ui_.page == P::windows) app.aureliaRows();
+    });
+#endif
+}
+
+// Installs it (Steam's own installer opens in Wine), opens its window to sign in, or removes it.
+void Launcher::aureliaSteamWine(A action) {
+#ifdef __APPLE__
+    if (!aurelia_transport_ || aurelia_steam_wine_busy_) return;
+    const auto fail = [this](const std::wstring& reason) {
+        aurelia_steam_wine_busy_ = false;
+        if (aurelia_ui_.open && aurelia_ui_.page == P::windows) { aurelia_ui_.status = reason; aureliaRows(); }
+        else showNotification(NotificationKind::error, tr(L"Steam dla Windows"), reason);
+    };
+    const auto wine = compat_tools::resolve(compat_tools::discover(), "soju:cx26-engine"); // Else the best Wine there is.
+    if (action != A::steam_wine_remove && (!wine || wine->wine.empty() || wine->origin == compat_tools::Origin::crossover)) // A bottle is not a prefix it can use.
+        { fail(tr(L"Najpierw zainstaluj Soju: Sklep → Launchery")); return; }
+    aurelia_steam_wine_busy_ = true;
+    aurelia_ui_.status = action == A::steam_wine_remove ? tr(L"Usuwanie…") : aurelia_steam_wine_.installed ? tr(L"Zaloguj się w oknie Steam") : tr(L"Dokończ instalację w oknie Steam");
+    aureliaRows(); audio_.context();
+    const auto finish = [](Launcher& app, aurelia::Reply reply) {
+        app.aurelia_steam_wine_busy_ = false;
+        if (app.aurelia_ui_.page == P::windows) app.aurelia_ui_.status = reply.ok || reply.cancelled ? std::wstring{} : reply.error;
+        if (app.aurelia_ui_.open) app.aureliaRows();
+        app.aureliaSteamWineCheck();
+    };
+    if (action == A::steam_wine_remove) { aureliaRequest({C::steam_wine_uninstall}, finish); return; }
+    // The Wine first: Soju's engine may have been reinstalled since.
+    aurelia::Request runner{C::steam_wine_runner}; runner.folder = wine->wine;
+    aureliaRequest(std::move(runner), [finish, installed = aurelia_steam_wine_.installed](Launcher& app, aurelia::Reply reply) {
+        if (!reply.ok) { finish(app, std::move(reply)); return; }
+        app.aureliaRequest({installed ? C::steam_wine_login : C::steam_wine_install}, finish);
+    });
+#else
+    (void)action;
+#endif
+}
+
 // Games installed in several libraries (read only: Aurelia reports what to delete, it removes nothing).
 void Launcher::aureliaReportDuplicates() {
     auto& s = aurelia_ui_; if (!s.open || !aurelia_transport_ || s.busy) return;
@@ -515,7 +595,7 @@ void Launcher::aureliaReportDuplicates() {
                 if (i < 3) names += (names.empty() ? L"" : L", ") + (d.name.empty() ? std::to_wstring(d.app) : d.name);
             }
             message = std::to_wstring(list->size()) + tr(L" gier w kilku bibliotekach: ") + names + (list->size() > 3 ? L"…" : L"") +
-                      L" · " + sizeText(bytes) + tr(L" do odzyskania. Usuń zbędne kopie ręcznie po zamknięciu Steam.");
+                      L" · " + size_text::of(bytes) + tr(L" do odzyskania. Usuń zbędne kopie ręcznie po zamknięciu Steam.");
         }
         if (app.aurelia_ui_.open && app.aurelia_page_generation_ == generation) { app.aurelia_ui_.busy = false; app.aurelia_ui_.status = message; app.aureliaRows(); }
         else if (!message.empty()) app.showNotification(reply.ok ? NotificationKind::launch : NotificationKind::error, L"Aurelia", message);
@@ -710,6 +790,7 @@ void Launcher::aureliaKey(WPARAM key, bool repeated) {
         if (s.page == P::setup && s.login != aurelia_ui::State::Login::none) { aureliaCancelLogin(); return; } // Back from a sign-in: the page's choices again.
         if (s.page == P::setup || s.page == P::game) closeAurelia();
         else if (s.page == P::branches) aureliaPage(P::versions);
+        else if (s.page == P::windows) aureliaPage(P::setup);
         else aureliaPage(P::game);
         return;
     }
@@ -749,11 +830,17 @@ void Launcher::aureliaKey(WPARAM key, bool repeated) {
         }
         InvalidateRect(hwnd_, nullptr, FALSE); return;
     }
+    if (key == VK_LEFT || key == VK_RIGHT || key == VK_UP || key == VK_DOWN) {
+        if (const auto to = aurelia_ui::cardMove(s, key == VK_LEFT ? -1 : key == VK_RIGHT ? 1 : 0, key == VK_UP ? -1 : key == VK_DOWN ? 1 : 0)) {
+            if (*to == s.focus) { navigationBoundary(); return; }
+            s.focus = *to; audio_.navigate(); InvalidateRect(hwnd_, nullptr, FALSE); return;
+        }
+    }
     if (key == VK_UP || key == VK_DOWN) {
         const int last = static_cast<int>(s.rows.size()) - 1;
         if (key == VK_DOWN && s.focus >= last && !s.input_hint.empty()) { s.input_focus = true; audio_.navigate(); InvalidateRect(hwnd_, nullptr, FALSE); return; }
         const int next = std::clamp(s.focus + (key == VK_UP ? -1 : 1), 0, std::max(0, last));
-        if (key == VK_UP && next == s.focus) { s.back_focus = true; audio_.navigate(); InvalidateRect(hwnd_, nullptr, FALSE); return; }
+        if (key == VK_UP && (next == s.focus || s.focus < s.cards())) { s.back_focus = true; audio_.navigate(); InvalidateRect(hwnd_, nullptr, FALSE); return; }
         if (next == s.focus) { navigationBoundary(); return; }
         s.focus = next; audio_.navigate();
         const int visible = aureliaVisibleRows();
@@ -763,7 +850,7 @@ void Launcher::aureliaKey(WPARAM key, bool repeated) {
     InvalidateRect(hwnd_, nullptr, FALSE);
 }
 void Launcher::aureliaClick(float x, float y) {
-    auto& s = aurelia_ui_; const auto v = renderer_.viewport(); const aurelia_ui::Layout layout{v.width, v.height};
+    auto& s = aurelia_ui_; const auto v = renderer_.viewport(); const auto layout = aurelia_ui::layoutFor(s, v.width, v.height);
     const auto hit = layout.hit(s, x, y);
     if (hit == -1) { aureliaKey(VK_ESCAPE, false); return; }
     if (s.confirmation) {

@@ -1,4 +1,5 @@
 #include "companion_characters.hpp"
+#include "../platform/float_text.hpp"
 #include "../platform/ascii_text.hpp"
 #include "companion_affinity.hpp"
 #include "../platform/text_encoding.hpp"
@@ -209,7 +210,7 @@ std::vector<Character> parseCharacters(std::string_view manifest) {
                 bool ok = emotion.has_value();
                 for (float& number : numbers) {
                     rest = trimmed(rest);
-                    const auto parsed = std::from_chars(rest.data(), rest.data() + rest.size(), number);
+                    const auto parsed = float_text::fromChars(rest.data(), rest.data() + rest.size(), number);
                     if (!ok || parsed.ec != std::errc{}) { ok = false; break; }
                     rest.remove_prefix(static_cast<size_t>(parsed.ptr - rest.data()));
                 }

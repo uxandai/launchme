@@ -16,7 +16,7 @@ bool Launcher::textFieldActive() const {
 }
 
 // X: focus the screen's text field when it has one (Home and the library open their search),
-// then show the keyboard; X again hides it.
+// then show the keyboard. With it shown X erases and B hides it (input.cpp).
 void Launcher::openKeyboard() {
     if (keyboard_.open) { closeKeyboard(); return; }
     if (desktop_mode_) return; // The desktop window types with the keyboard; no on-screen one.
@@ -47,6 +47,7 @@ void Launcher::openKeyboard() {
     }
     if (customEditorOpen() && custom_editor_.fieldEditable()) custom_editor_.field_editing = true;
     osk::open(keyboard_);
+    keyboard_erase_repeat_ = UINT64_MAX; // A button still held from before erases nothing.
     audio_.drawer();
     InvalidateRect(hwnd_, nullptr, FALSE);
 }
@@ -79,7 +80,7 @@ void Launcher::keyboardPress(const osk::Key& key) {
     case osk::Kind::backspace: keyboardBackspace(); break;
     case osk::Kind::done: keyboardDone(); return;
     }
-    if (keyboard_.open && !textFieldActive()) closeKeyboard(); // Backspace on an empty search leaves it.
+    if (keyboard_.open && !textFieldActive()) closeKeyboard();
     InvalidateRect(hwnd_, nullptr, FALSE);
 }
 
@@ -92,7 +93,10 @@ void Launcher::keyboardBackspace() {
     else if (customEditorOpen()) customEditorKey(VK_BACK, false);
     else if (metadataOpen()) desktopMetaKey(VK_BACK);
     else if (editingSecret() || editingArtworkSearch()) eraseSecret();
-    else if (searching()) eraseSearchCharacter();
+    else if (searching()) {
+        if (keyboardPreview().empty()) navigationBoundary(); // Holding X to clear the text does not leave the search too.
+        else eraseSearchCharacter();
+    }
 }
 
 // "Gotowe" / Start: Enter for fields that confirm with it (settings keys, artwork and RAWG
@@ -142,7 +146,7 @@ size_t Launcher::keyboardPreviewCaret() const {
 }
 
 // A search or a key/text setting reached with the pad brings the keyboard up by itself, once
-// per entry: hidden with X it stays hidden until the field is left and entered again. Forms
+// per entry: hidden with B it stays hidden until the field is left and entered again. Forms
 // with several fields and prefilled searches (game editor, artwork, RAWG) wait for X.
 void Launcher::autoKeyboard() {
     if (desktop_mode_) { text_field_shown_ = textFieldActive(); return; } // No on-screen keyboard in the desktop window.
@@ -154,6 +158,7 @@ void Launcher::autoKeyboard() {
     if (libraryDialogOpen() && library_dialog_.page != library_manager_ui::Page::name) return;
     if (customEditorOpen() && custom_editor_.fieldEditable()) custom_editor_.field_editing = true;
     osk::open(keyboard_);
+    keyboard_erase_repeat_ = UINT64_MAX; // A button still held from before erases nothing.
     audio_.drawer();
     InvalidateRect(hwnd_, nullptr, FALSE);
 }

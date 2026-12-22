@@ -218,7 +218,7 @@ bool Renderer::drawCoverUpscaled(ID2D1Bitmap* image, const D2D1_RECT_F& dest, co
     ComPtr<ID2D1RoundedRectangleGeometry> rounded;
     ID2D1Geometry* mask = clip;
     if (!mask && radius > 0.5f && factory_) {
-        if (FAILED(factory_->CreateRoundedRectangleGeometry(D2D1::RoundedRect(box, radius, radius), rounded.GetAddressOf()))) return false;
+        if (FAILED(factory_->CreateRoundedRectangleGeometry(corners::rect(box, radius, radius), rounded.GetAddressOf()))) return false;
         mask = rounded.Get();
     }
     if (mask) target_->PushLayer(D2D1::LayerParameters(box, mask), nullptr);
@@ -237,7 +237,7 @@ bool Renderer::drawCoverUpscaled(ID2D1Bitmap* image, const D2D1_RECT_F& dest, co
     ComPtr<ID2D1RoundedRectangleGeometry> rounded;
     ID2D1Geometry* mask = clip;
     if (!mask && radius > 0.5f && factory_) {
-        if (FAILED(factory_->CreateRoundedRectangleGeometry(D2D1::RoundedRect(box, radius, radius), rounded.GetAddressOf()))) return false;
+        if (FAILED(factory_->CreateRoundedRectangleGeometry(corners::rect(box, radius, radius), rounded.GetAddressOf()))) return false;
         mask = rounded.Get();
     }
     if (mask) target_->PushLayer(D2D1::LayerParameters(box, mask), nullptr);

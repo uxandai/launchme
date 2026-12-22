@@ -44,11 +44,7 @@ void Renderer::drawDesktopDetails() {
     if (achievements) {
         drawDesktopAchievements(*achievements, left, right, top);
         target_->PopAxisAlignedClip();
-        if (const float max_scroll = desktop_sheet_height_ - (p.bottom - h.bottom); max_scroll > 1) {
-            const float track = p.bottom - h.bottom - 16, thumb = std::max(32.0f, track * track / (track + max_scroll));
-            const float ty = h.bottom + 8 + (track - thumb) * std::clamp(s / max_scroll, 0.0f, 1.0f);
-            desktopFill({p.right - 9, ty, p.right - 5, ty + thumb}, 2, gray(1, 0.22f));
-        }
+        draw(ui::Scrollbar{.x = p.right - 9, .top = h.bottom + 8, .bottom = p.bottom - 8, .offset = s, .range = desktop_sheet_height_ - (p.bottom - h.bottom)});
         if (achievements->card && achievements->selected >= 0 && achievements->selected < static_cast<int>(achievements->items.size()))
             drawDesktopAchievementCard(*achievements);
         return;
@@ -71,7 +67,7 @@ void Renderer::drawDesktopDetails() {
                 const D2D1_GRADIENT_STOP mask_stops[] = {{0, gray(1, 1)}, {0.5f, gray(1, 0.6f)}, {1, gray(1, 0)}}; // None at the edges.
                 ComPtr<ID2D1GradientStopCollection> mask_collection;
                 ComPtr<ID2D1RadialGradientBrush> mask;
-                if (SUCCEEDED(target_->CreateGradientStopCollection(mask_stops, 3, mask_collection.GetAddressOf())) &&
+                if (SUCCEEDED(createStops(mask_stops, 3, mask_collection.GetAddressOf())) &&
                     SUCCEEDED(target_->CreateRadialGradientBrush(
                         D2D1::RadialGradientBrushProperties(D2D1::Point2F(area.left + w * 0.5f, area.top + hh * 0.42f), D2D1::Point2F(0, 0), w * 0.5f, hh * 0.42f),
                         mask_collection.Get(), mask.GetAddressOf()))) {
@@ -85,7 +81,7 @@ void Renderer::drawDesktopDetails() {
             ComPtr<ID2D1LinearGradientBrush> fade;
             const auto& under = panel_bg;
             const D2D1_GRADIENT_STOP fade_stops[] = {{0, rgb(under.r, under.g, under.b, 0.25f)}, {0.6f, rgb(under.r, under.g, under.b, 0.82f)}, {1, under}};
-            if (SUCCEEDED(target_->CreateGradientStopCollection(fade_stops, 3, stops.GetAddressOf())) &&
+            if (SUCCEEDED(createStops(fade_stops, 3, stops.GetAddressOf())) &&
                 SUCCEEDED(target_->CreateLinearGradientBrush(D2D1::LinearGradientBrushProperties(D2D1::Point2F(0, area.top), D2D1::Point2F(0, area.bottom)),
                                                             stops.Get(), fade.GetAddressOf())))
                 target_->FillRectangle(area, fade.Get());
@@ -98,7 +94,7 @@ void Renderer::drawDesktopDetails() {
     const Rect banner{left, top, right, top + std::clamp((right - left) * 0.3f, 180.0f, 250.0f)};
     {
         ComPtr<ID2D1RoundedRectangleGeometry> clip;
-        factory_->CreateRoundedRectangleGeometry(D2D1::RoundedRect(box(banner), 12, 12), clip.GetAddressOf());
+        factory_->CreateRoundedRectangleGeometry(corners::rect(box(banner), 12, 12), clip.GetAddressOf());
         desktopFill(banner, 12, rgb(0.11f, 0.12f, 0.14f));
         if (clip) {
             target_->PushLayer(D2D1::LayerParameters(D2D1::InfiniteRect(), clip.Get()), nullptr);
@@ -107,7 +103,7 @@ void Renderer::drawDesktopDetails() {
             ComPtr<ID2D1GradientStopCollection> stops;
             ComPtr<ID2D1LinearGradientBrush> shade;
             const D2D1_GRADIENT_STOP shade_stops[] = {{0, gray(0, 0)}, {0.55f, gray(0, 0.15f)}, {1, gray(0, 0.7f)}};
-            if (SUCCEEDED(target_->CreateGradientStopCollection(shade_stops, 3, stops.GetAddressOf())) &&
+            if (SUCCEEDED(createStops(shade_stops, 3, stops.GetAddressOf())) &&
                 SUCCEEDED(target_->CreateLinearGradientBrush(D2D1::LinearGradientBrushProperties(D2D1::Point2F(0, banner.top), D2D1::Point2F(0, banner.bottom)),
                                                             stops.Get(), shade.GetAddressOf())))
                 target_->FillRectangle(box(banner), shade.Get());
@@ -122,7 +118,7 @@ void Renderer::drawDesktopDetails() {
             if (w > 0 && hh > 0) {
                 const float k = std::min(std::min(320.0f, (right - left) * 0.42f) / w, (banner.bottom - banner.top) * 0.42f / hh);
                 const auto r = D2D1::RectF(banner.left + 24, banner.bottom - 22 - hh * k, banner.left + 24 + w * k, banner.bottom - 22);
-                target_->DrawBitmap(logo.bitmap.Get(), r, reveal(logo), D2D1_BITMAP_INTERPOLATION_MODE_LINEAR, &source);
+                drawLogo(logo, r, reveal(logo), source);
             }
         }
     }
@@ -142,11 +138,7 @@ void Renderer::drawDesktopDetails() {
         meta_x += pw + 10;
     }
     if (show_origin && meta_x + 48 < right - 180) {
-        const float ow = std::min(textAdvance(origin_plat, desktop_small_font_.Get()) + 16, 160.0f);
-        const Rect pill{meta_x, y - 10, meta_x + ow, y + 10};
-        desktopStroke(pill, 10, gray(1, 0.14f));
-        textLine(origin_plat, pill.left + 8, y, ow - 16, desktop_small_font_.Get(), palette::muted());
-        meta_x = pill.right + 10;
+        meta_x += draw(ui::Chip{.text = origin_plat, .left = meta_x, .y = y, .outline = true, .max_width = 160}) + 10;
     }
     std::wstring meta;
     if (details) {
@@ -246,7 +238,7 @@ void Renderer::drawDesktopDetails() {
     // Two columns: the description and facts; the numbers and cards.
     const float side_w = std::clamp((right - left) * 0.33f, 260.0f, 320.0f), main_right = right - side_w - 28, side_left = main_right + 28;
     float main_y = y, side_y = y;
-    textLine(upper(tr(L"Opis")), left, main_y, main_right - left, desktop_label_font_.Get(), gray(0.52f));
+    textLine(tr(L"Opis"), left, main_y, main_right - left, desktop_label_font_.Get(), gray(0.52f));
     main_y += 14;
     if (details && !details->description.empty())
         main_y += paragraph(details->description, left, main_y, main_right - left, desktop_font_.Get(), gray(0.82f), 200) + 24;
@@ -265,7 +257,7 @@ void Renderer::drawDesktopDetails() {
         bool heading = false;
         const auto ensureHeading = [&] {
             if (!heading) {
-                textLine(upper(tr(L"Informacje")), left, main_y, main_right - left, desktop_label_font_.Get(), gray(0.52f));
+                textLine(tr(L"Informacje"), left, main_y, main_right - left, desktop_label_font_.Get(), gray(0.52f));
                 main_y += 14;
                 heading = true;
             }
@@ -306,7 +298,7 @@ void Renderer::drawDesktopDetails() {
         desktopCard(card, 10, 0.0f, 0.80f);
         const float half = (card.right - card.left) * 0.5f;
         const auto stat = [&](float x, const wchar_t* label, const std::wstring& value) {
-            textLine(upper(tr(label)), x, card.top + 24, half - 28, desktop_label_font_.Get(), palette::muted());
+            textLine(tr(label), x, card.top + 24, half - 28, desktop_label_font_.Get(), palette::muted());
             textLine(value.empty() ? L"-" : value, x, card.top + 50, half - 28, desktop_strong_font_.Get(), palette::text());
         };
         stat(card.left + 16, trKey(L"Czas gry"), view.playtime);
@@ -321,15 +313,13 @@ void Renderer::drawDesktopDetails() {
         const Rect card{side_left, side_y, right, side_y + 118};
         const float hv = smoothHover(0x6800u, hover(hit) > 0);
         desktopCard(card, 10, hv, 0.65f);
-        textLine(upper(tr(L"Osiągnięcia")), card.left + 16, card.top + 24, card.right - card.left - 32, desktop_label_font_.Get(), palette::muted());
+        textLine(tr(L"Osiągnięcia"), card.left + 16, card.top + 24, card.right - card.left - 32, desktop_label_font_.Get(), palette::muted());
         const auto total = details->achievements_total, got = details->achievements_unlocked;
         const bool platinum = total > 0 && got >= total;
         textLine(total ? std::to_wstring(got) + L" / " + std::to_wstring(total) : std::wstring(L"-"), card.left + 16, card.top + 52,
                  card.right - card.left - 32, desktop_title_font_.Get(), platinum ? rgb(0.99f, 0.88f, 0.52f) : palette::text());
         const float bar_l = card.left + 16, bar_r = card.right - 16, by = card.top + 76;
-        desktopFill({bar_l, by - 2, bar_r, by + 2}, 2, gray(1, 0.1f));
-        if (total) desktopFill({bar_l, by - 2, bar_l + (bar_r - bar_l) * std::clamp(static_cast<float>(got) / static_cast<float>(total), 0.0f, 1.0f), by + 2}, 2,
-                               platinum ? rgb(0.96f, 0.78f, 0.32f) : uiAccent());
+        draw(ui::Bar{.left = bar_l, .right = bar_r, .y = by, .value = total ? static_cast<float>(got) / static_cast<float>(total) : 0.0f, .ink = platinum ? palette::gold() : uiAccent()});
         textLine(tr(L"Pokaż wszystkie"), card.left + 16, card.top + 100, card.right - card.left - 50, desktop_small_font_.Get(), uiAccent(0.9f));
         desktopGlyph(desktop_ui::glyph::chevron_right, card.right - 22, card.top + 100, 9, uiAccent(0.9f));
         desktopHot(hit, card);
@@ -344,7 +334,7 @@ void Renderer::drawDesktopDetails() {
         const Rect card{side_left, side_y, right, side_y + 50 + rows * line_h + (rows ? 30 : 20)};
         const float hv = smoothHover(0x6801u, hover(hit) > 0);
         desktopCard(card, 10, hv, 0.65f);
-        textLine(upper(context_->detail_comparison_title), card.left + 16, card.top + 24, card.right - card.left - 32, desktop_label_font_.Get(), palette::muted());
+        textLine(context_->detail_comparison_title, card.left + 16, card.top + 24, card.right - card.left - 32, desktop_label_font_.Get(), palette::muted());
         float ry = card.top + 50;
         if (!rows) textLine(value.status, card.left + 16, ry, card.right - card.left - 32, desktop_font_.Get(), palette::muted());
         else {
@@ -416,11 +406,7 @@ void Renderer::drawDesktopDetails() {
     if (context_->details_media) end = drawDesktopDetailsMedia(left, right, end + 12, view);
     desktop_sheet_height_ = end + s - h.bottom + 12;
     target_->PopAxisAlignedClip();
-    if (const float max_scroll = desktop_sheet_height_ - (p.bottom - h.bottom); max_scroll > 1) {
-        const float track = p.bottom - h.bottom - 16, thumb = std::max(32.0f, track * track / (track + max_scroll));
-        const float ty = h.bottom + 8 + (track - thumb) * std::clamp(s / max_scroll, 0.0f, 1.0f);
-        desktopFill({p.right - 8, ty, p.right - 4, ty + thumb}, 2, gray(1, 0.22f));
-    }
+    draw(ui::Scrollbar{.x = p.right - 9, .top = h.bottom + 8, .bottom = p.bottom - 8, .offset = s, .range = desktop_sheet_height_ - (p.bottom - h.bottom)});
     // "…": the game's menu over the page, as the library's pane opens it.
     if (const auto* menu = context_->desktop_sheet_menu) {
         const auto view_port = desktopViewport();
@@ -455,9 +441,7 @@ void Renderer::drawDesktopAchievements(const achievements_ui::State& list, float
         const bool platinum = list.unlocked >= list.total;
         const auto count = std::to_wstring(list.unlocked) + L" / " + std::to_wstring(list.total);
         textLine(count, right - 190, y + 10, 190, desktop_strong_font_.Get(), platinum ? rgb(0.99f, 0.88f, 0.52f) : palette::text(), DWRITE_TEXT_ALIGNMENT_TRAILING);
-        desktopFill({left, y + 32, right, y + 36}, 2, gray(1, 0.1f));
-        desktopFill({left, y + 32, left + (right - left) * std::clamp(static_cast<float>(list.unlocked) / static_cast<float>(list.total), 0.0f, 1.0f), y + 36}, 2,
-                    platinum ? rgb(0.96f, 0.78f, 0.32f) : uiAccent());
+        draw(ui::Bar{.left = left, .right = right, .y = y + 34, .value = static_cast<float>(list.unlocked) / static_cast<float>(list.total), .ink = platinum ? palette::gold() : uiAccent()});
     }
     y += 48;
     const auto sheet = detailsSheet(viewport_.width, viewport_.height, sheetDock());
@@ -475,10 +459,10 @@ void Renderer::drawDesktopAchievements(const achievements_ui::State& list, float
             const bool rare_tab = filter == achievements_ui::Filter::rare;
             const float hv = smoothHover(0x7840u + static_cast<uint32_t>(f), !list.card && view.hover == hit);
             if (active) {
-                desktopFill(pill, 14, rare_tab ? rgb(0.96f, 0.78f, 0.32f, 0.94f) : uiAccent());
+                desktopFill(pill, 14, rare_tab ? palette::gold(0.94f) : uiAccent());
             } else {
                 desktopFill(pill, 14, gray(1, 0.05f + 0.06f * hv));
-                desktopStroke(pill, 14, rare_tab ? rgb(0.96f, 0.78f, 0.32f, 0.28f + 0.25f * hv) : gray(1, 0.09f + 0.12f * hv));
+                desktopStroke(pill, 14, rare_tab ? palette::gold(0.28f + 0.25f * hv) : gray(1, 0.09f + 0.12f * hv));
             }
             const auto ink = active ? rgb(0.06f, 0.06f, 0.08f) : rare_tab ? rgb(0.98f, 0.85f, 0.48f, 0.9f) : palette::text(0.82f + 0.18f * hv);
             textLine(label, pill.left + 4, middle(pill), pill.right - pill.left - 8, desktop_small_font_.Get(), ink, DWRITE_TEXT_ALIGNMENT_CENTER);
@@ -508,18 +492,18 @@ void Renderer::drawDesktopAchievements(const achievements_ui::State& list, float
             const SheetHit hit{Kind::row, static_cast<int>(i)}; // A click opens its card.
             const float hv = smoothHover(0x6900u + static_cast<uint32_t>(i), !list.card && view.hover == hit);
             desktopFill(r, 8, rgb(1, 1, 1, (item.achieved ? 0.045f : 0.022f) + 0.04f * hv));
-            if (rare || hv > 0.01f) desktopStroke(r, 8, rare ? rgb(0.96f, 0.78f, 0.32f, 0.34f + 0.24f * hv) : gray(1, 0.12f * hv));
+            if (rare || hv > 0.01f) desktopStroke(r, 8, rare ? palette::gold(0.34f + 0.24f * hv) : gray(1, 0.12f * hv));
             if (r.bottom > visible_top) desktopHot(hit, {r.left, std::max(r.top, visible_top), r.right, std::min(r.bottom, p.bottom)});
             const Rect icon{r.left + 8, r.top + 7, r.left + 48, r.bottom - 7};
             if (i < artwork_thumbnails_.size() && artwork_thumbnails_[i].bitmap)
                 fillImage(artwork_thumbnails_[i], box(icon), 6, (item.achieved ? 1.0f : 0.55f) * reveal(artwork_thumbnails_[i]), !item.achieved);
             else desktopFill(icon, 6, gray(1, 0.06f));
-            if (rare) desktopStroke(icon, 6, rgb(0.96f, 0.78f, 0.32f, 0.75f), 1.5f);
+            if (rare) desktopStroke(icon, 6, palette::gold(0.75f), 1.5f);
             const float text_left = icon.right + 14, detail_w = std::min(200.0f, (r.right - r.left) * 0.28f);
             textLine(item.name, text_left, r.top + 17, r.right - text_left - detail_w - 16, desktop_strong_font_.Get(), item.achieved ? palette::text() : gray(0.7f));
             textLine(item.description, text_left, r.top + 36, r.right - text_left - detail_w - 16, desktop_small_font_.Get(), palette::muted());
             textLine(item.detail, r.right - 12 - detail_w, middle(r), detail_w, desktop_small_font_.Get(),
-                     rare ? rgb(0.96f, 0.78f, 0.32f) : item.achieved ? uiAccent(0.9f) : gray(0.55f), DWRITE_TEXT_ALIGNMENT_TRAILING);
+                     rare ? palette::gold() : item.achieved ? uiAccent(0.9f) : gray(0.55f), DWRITE_TEXT_ALIGNMENT_TRAILING);
         }
         y += item_h;
     }
@@ -558,7 +542,7 @@ void Renderer::drawDesktopAchievementCard(const achievements_ui::State& state) {
     const bool rare = item.achieved && item.percent >= 0 && item.percent < 10.0f;
     desktopShadow(c, 14, 1.4f * ease);
     desktopGlassPanel(c, 14, desktop_theme::current().card, 20.0f, 0.95f);
-    if (rare) desktopStroke(c, 14, rgb(0.96f, 0.78f, 0.32f, 0.55f));
+    if (rare) desktopStroke(c, 14, palette::gold(0.55f));
     desktopHot({Kind::dialog}, c);
     // The icon, larger; the name, state and description beside it.
     const float size = 96;
@@ -566,14 +550,14 @@ void Renderer::drawDesktopAchievementCard(const achievements_ui::State& state) {
     desktopFill(icon, 12, gray(1, 0.06f));
     if (index < artwork_thumbnails_.size() && artwork_thumbnails_[index].bitmap)
         fillImage(artwork_thumbnails_[index], box(icon), 12, (item.achieved ? 1.0f : 0.55f) * reveal(artwork_thumbnails_[index]), !item.achieved);
-    if (item.achieved) desktopStroke(icon, 12, rare ? rgb(0.96f, 0.78f, 0.32f, 0.9f) : uiAccent(0.85f), 2);
+    if (item.achieved) desktopStroke(icon, 12, rare ? palette::gold(0.9f) : uiAccent(0.85f), 2);
     const float text_left = icon.right + 22, text_width = c.right - 28 - text_left;
     std::wstring where = std::to_wstring(index + 1) + L" / " + std::to_wstring(state.items.size());
     if (!state.source.empty()) where = state.source + L"  ·  " + where;
     textLine(where, text_left, icon.top + 8, text_width, desktop_small_font_.Get(), palette::muted());
     textLine(item.name, text_left, icon.top + 36, text_width, desktop_title_font_.Get(), item.achieved ? palette::text() : gray(0.8f));
     const auto status = item.achieved ? (item.earned.empty() ? std::wstring(tr(L"Zdobyte")) : tr(L"Zdobyte ") + item.earned) : std::wstring(tr(L"Niezdobyte"));
-    textLine(status, text_left, icon.top + 64, text_width, desktop_font_.Get(), rare ? rgb(0.96f, 0.78f, 0.32f) : item.achieved ? uiAccent() : gray(0.55f));
+    textLine(status, text_left, icon.top + 64, text_width, desktop_font_.Get(), rare ? palette::gold() : item.achieved ? uiAccent() : gray(0.55f));
     const auto description = item.description.empty() && !item.achieved ? std::wstring(tr(L"Opis pojawi się po zdobyciu.")) : item.description;
     const float rarity_top = c.bottom - 128;
     if (!description.empty()) {
@@ -585,14 +569,10 @@ void Renderer::drawDesktopAchievementCard(const achievements_ui::State& state) {
     if (item.percent >= 0) {
         const float left = c.left + 28, right = c.right - 28;
         desktopFill({left, rarity_top, right, rarity_top + 1}, 0, gray(1, 0.07f));
-        std::wstring heading = tr(L"Rzadkość");
-        CharUpperBuffW(heading.data(), static_cast<DWORD>(heading.size()));
-        textLine(heading, left, rarity_top + 20, right - left, desktop_label_font_.Get(), palette::muted());
+        textLine(tr(L"Rzadkość"), left, rarity_top + 20, right - left, desktop_label_font_.Get(), palette::muted());
         textLine(std::wstring(achievements_ui::rarity(item.percent)) + L"  ·  " + item.share, left, rarity_top + 42, right - left,
                  desktop_strong_font_.Get(), rare ? rgb(0.98f, 0.85f, 0.45f) : palette::text());
-        desktopFill({left, rarity_top + 60, right, rarity_top + 64}, 2, gray(1, 0.1f));
-        desktopFill({left, rarity_top + 60, left + std::max(4.0f, (right - left) * std::clamp(item.percent / 100.0f, 0.0f, 1.0f)), rarity_top + 64}, 2,
-                    rare ? rgb(0.96f, 0.78f, 0.32f) : uiAccent());
+        draw(ui::Bar{.left = left, .right = right, .y = rarity_top + 62, .value = std::max(0.0f, item.percent / 100.0f), .ink = rare ? palette::gold() : uiAccent()});
     }
     const SheetHit back{Kind::dialog_cancel, 1};
     const float bw = textAdvance(tr(L"Wstecz"), desktop_button_font_.Get()) + 40;
@@ -727,7 +707,7 @@ void Renderer::drawDesktopArtwork() {
             const bool live = state->videoWallpapers() && context_->artwork_motion_index == i && drawArtworkPreview(asset.id, box(r));
             if (!live && i < artwork_thumbnails_.size() && artwork_thumbnails_[i].bitmap) {
                 ComPtr<ID2D1RoundedRectangleGeometry> clip;
-                factory_->CreateRoundedRectangleGeometry(D2D1::RoundedRect(box(r), 8, 8), clip.GetAddressOf());
+                factory_->CreateRoundedRectangleGeometry(corners::rect(box(r), 8, 8), clip.GetAddressOf());
                 const bool contain = kind == ArtworkKind::logo || kind == ArtworkKind::disc;
                 const float inset = kind == ArtworkKind::logo ? 14.0f : 0.0f;
                 fillImage(artwork_thumbnails_[i], D2D1::RectF(r.left + inset, r.top + inset, r.right - inset, r.bottom - inset), 8,
@@ -740,11 +720,7 @@ void Renderer::drawDesktopArtwork() {
             const float hv = hover(hit);
             desktopStroke(r, 8, selected ? uiAccent() : gray(1, 0.08f + 0.14f * hv), selected ? 2.5f : 1.0f);
             if (applied) {
-                brush(uiAccent());
-                target_->FillEllipse(D2D1::Ellipse(D2D1::Point2F(r.right - 16, r.top + 16), 11, 11), solid_.Get());
-                const auto a = uiAccent();
-                desktopGlyph(desktop_ui::glyph::check, r.right - 16, r.top + 16, 10,
-                             0.2126f * a.r + 0.7152f * a.g + 0.0722f * a.b > 0.6f ? gray(0.06f) : gray(0.98f));
+                draw(ui::Check{.x = r.right - 16, .y = r.top + 16});
             }
             std::wstring caption = asset.current ? (applied ? std::wstring(tr(L"W użyciu")) : std::wstring{}) : asset.author;
             if (asset.width && asset.height) caption += (caption.empty() ? L"" : L"  ·  ") + std::to_wstring(asset.width) + L"×" + std::to_wstring(asset.height);
@@ -770,8 +746,7 @@ void Renderer::drawDesktopArtwork() {
     desktop_sheet_height_ = content;
     const float view_h = list_bottom - list_top;
     if (content > view_h + 1) {
-        const float thumb = std::max(30.0f, view_h * view_h / content), ty = list_top + (view_h - thumb) * std::clamp(s / (content - view_h), 0.0f, 1.0f);
-        desktopFill({p.right - 9, ty, p.right - 5, ty + thumb}, 2, gray(1, 0.22f));
+        draw(ui::Scrollbar{.x = p.right - 9, .top = list_top, .bottom = list_bottom, .offset = s, .range = content - view_h});
     }
     // Pages and Zastosuj.
     brush(gray(1, 0.06f));

@@ -60,7 +60,7 @@
     bool bc3_supported_ = false; // BC3 too (logos with transparency); not on Linux.
 #ifdef _WIN32
     SwapChainTarget swap_;    // The window's target (createTarget); empty: the HWND target below or none.
-    Box3D box3d_;             // The held case in 3D (box3d.hpp), on swap_'s device.
+    Box3D box3d_;             // Big Box's box in 3D (box3d.hpp), on swap_'s device.
     Microsoft::WRL::ComPtr<ID3D11Device> capture_device_; // captureForTest's GPU target (tests).
     bool capture_gpu_ = false;
     bool swap_wanted_ = true; // LAUNCHME_SWAPCHAIN=0: the HWND target, for comparisons.
@@ -126,6 +126,9 @@
     float glow_level_ = AppSettings{}.glow_level;
     bool glow_pulse_ = AppSettings{}.glow_pulse;
     bool glow_trace_ = AppSettings{}.glow_trace;
+    bool glass_sweep_ = AppSettings{}.glass_sweep;
+    size_t glass_sweep_tile_ = 0;  // The focused tile the band passes over, and when it got the focus.
+    float glass_sweep_from_ = 0;
     bool cover_art_glow_ = AppSettings{}.cover_art_glow;
     float background_grid_ = AppSettings{}.background_grid;
     // The CRT filter (crt_renderer.cpp): the frame is drawn into crt_scene_, then through the effect into
@@ -165,6 +168,8 @@
     float glowPulse() const { return glow_pulse_ ? 0.5f + 0.5f * std::sin(elapsed_ * 2.5f) : 0.5f; }
     float glowAlpha() const { return glow_level_; }
     float glowWidth(float width) const { return width * (0.6f + 0.4f * std::max(glow_level_, 1.0f)); }
+    bool light_ = false;  // The light interface (setLight): every colour through scheme::light on its way to the screen.
+    bool own_colours_ = false; // OwnColours in force.
     D2D1_COLOR_F uiAccent(float alpha = 1) const {
         return D2D1::ColorF(((ui_accent_ >> 16) & 255) / 255.0f, ((ui_accent_ >> 8) & 255) / 255.0f,
                             (ui_accent_ & 255) / 255.0f, alpha);
@@ -274,6 +279,17 @@
     std::vector<Cover> tarot_images_; // Tarot's result cards.
     std::vector<bool> tarot_posters_; // Per result: the image is its poster (else a cover standing in).
     std::vector<Cover> profile_images_; // Profil's pictures (Launcher::profile_slots_).
+    std::vector<Cover> recomp_images_;  // Recompy's open game: cover, key art, logo.
+    Cover install_art_;                 // The stores' install dialog: its game's cover.
+    recomps_ui::Motion recomp_motion_, install_motion_, download_motion_;
+    // The light on a disc (disc_light.hpp): its bare side and the lacquer's, made anew when the disc leans.
+    static constexpr int disc_light_side = 128;
+    disc_light::Sheet disc_sheet_;
+    Microsoft::WRL::ComPtr<ID2D1Bitmap> disc_bare_, disc_gloss_;
+    Microsoft::WRL::ComPtr<ID2D1BitmapBrush> disc_bare_brush_, disc_gloss_brush_;
+    int disc_light_x_ = 1000, disc_light_y_ = 1000; // The lean they were made for, in steps.
+    // Where the last frame showed a disc or cartridge (medalNear): the frame, its centre and its reach.
+    struct { uint64_t frame = 0; float x = 0, y = 0, reach = 0; } medal_spot_;
     std::vector<Cover> storage_covers_; // Pamięć masowa: square game covers for largest/library/duplicate rows.
     std::vector<Cover> music_covers_;   // Soundtrack Player & Media tile square album/game covers.
     std::vector<Cover> desktop_recent_ = std::vector<Cover>(6); // setDesktopRecent's slots.
@@ -316,6 +332,7 @@
         HeroTone tone = HeroTone::full;
         float level = 0;       // Visible share, 0..1.
         CropFocus focus;       // Its slot's focus (Cover::focus).
+        float brightness = 0.35f; // Its slot's (Cover::brightness).
     };
     HeroLayer hero_shown_, hero_leaving_;
     // The cross-fade from hero_leaving_ to hero_shown_, linear 0..1 (1: settled). It advances with
@@ -350,11 +367,13 @@
     // Tapeta: its picture, its video's latest frame, where it shows, whether this frame drew it.
     Cover wallpaper_;
     Microsoft::WRL::ComPtr<ID2D1Bitmap> wallpaper_video_, wallpaper_preview_video_;
+    float wallpaper_video_brightness_ = 0.35f; // Follows the frames; one kept on the GPU is taken as dark.
     Microsoft::WRL::ComPtr<ID2D1Bitmap> boot_video_;
     uint32_t exit_color_ = 0x57D1F0;
     struct WallpaperPlaces { bool snitch = true, menus = true, artwork = true, tiles = true; } wallpaper_places_;
     bool wallpaper_drawn_ = false;
-    bool metro_light_ = false;
+    bool metro_light_ = false; // Metro's own light page; the light interface turns every page light by itself (metroLight()).
+    bool metroLight() const { return metro_light_ && !light_; }
     bool drawWallpaperBackdrop(float opacity);
     // PSfive's details under the row (psfive_details_renderer.cpp): screenshots and similar games' covers.
     std::vector<Cover> psfive_shots_, psfive_similar_;
@@ -390,6 +409,8 @@
     float drawDesktopDetailsMedia(float left, float right, float y, const desktop_ui::SheetView& view);
     // The large game menu (menu_dialog_renderer.cpp).
     void drawContextMenuDialog();
+    context_menu::Rows dialogMenuRows() const; // As Launcher::menuRows built them.
+    context_menu::Dialog menuDialogPanel(const context_menu::Rows& rows) const;
     Microsoft::WRL::ComPtr<ID2D1Effect> video_blur_; // Fill behind 4:3 videos.
     std::chrono::steady_clock::time_point video_started_{};
     Microsoft::WRL::ComPtr<ID2D1Bitmap> cinematic_hero_, cinematic_previous_hero_;
@@ -399,14 +420,20 @@
     Microsoft::WRL::ComPtr<ID2D1RadialGradientBrush> steelbook_light_, steelbook_sheen_, steelbook_haze_;
     Microsoft::WRL::ComPtr<ID2D1BitmapBrush> steelbook_streak_; // A8 smooth anisotropic band across the brush lines.
     Microsoft::WRL::ComPtr<ID2D1Bitmap> steelbook_surface_;
-    Microsoft::WRL::ComPtr<ID2D1LinearGradientBrush> media_plastic_, media_edge_, media_gloss_, disc_metal_;
+    Microsoft::WRL::ComPtr<ID2D1LinearGradientBrush> media_edge_, disc_metal_;
     Microsoft::WRL::ComPtr<ID2D1PathGeometry> disc_wedge_; // A 6° slice of the unit circle: the disc's rainbow sweep.
-    Microsoft::WRL::ComPtr<ID2D1BitmapBrush> media_grain_;
-    // The diskette: textured plastic, brushed steel (both procedural tiles), the light along the
-    // shutter, its bevel and the paper of the label (createFloppyMaterials).
-    Microsoft::WRL::ComPtr<ID2D1BitmapBrush> floppy_plastic_, floppy_metal_, floppy_paper_;
-    Microsoft::WRL::ComPtr<ID2D1LinearGradientBrush> floppy_sheen_, floppy_bevel_, floppy_media_;
-    Microsoft::WRL::ComPtr<ID2D1RadialGradientBrush> floppy_glint_;
+    // Cartridges and diskettes (medium_renderer.cpp): the shapes used last and their pictures under the lamp.
+    struct MediumImage {
+        media_relief::Shape shape{};
+        int side = 0;
+        uint32_t tint = 0;
+        int lean_x = 0, lean_y = 0;
+        uint64_t used = 0; // The last frame that showed it.
+        Microsoft::WRL::ComPtr<ID2D1Bitmap> body, over;
+    };
+    std::vector<MediumImage> medium_images_;
+    std::vector<std::pair<std::pair<media_relief::Shape, int>, media_relief::Relief>> medium_reliefs_;
+    media_relief::Sheet medium_sheet_;
     // Półka (shelf_renderer.cpp): the floor under the reflections, the reflections' fade, a face's
     // shading and gloss, and the light behind the focused cover.
     Microsoft::WRL::ComPtr<ID2D1LinearGradientBrush> shelf_floor_, shelf_fade_, shelf_shade_, shelf_gloss_;
@@ -503,7 +530,7 @@
     Microsoft::WRL::ComPtr<ID2D1SolidColorBrush> solid_;
     Microsoft::WRL::ComPtr<ID2D1LinearGradientBrush> shade_;
     Microsoft::WRL::ComPtr<ID2D1LinearGradientBrush> install_vignette_;
-    Microsoft::WRL::ComPtr<ID2D1LinearGradientBrush> status_shade_;
+    Microsoft::WRL::ComPtr<ID2D1LinearGradientBrush> status_shade_, column_shade_;
     Microsoft::WRL::ComPtr<ID2D1RadialGradientBrush> aura_;
     Microsoft::WRL::ComPtr<ID2D1LinearGradientBrush> backdrop_fade_;
     Microsoft::WRL::ComPtr<ID2D1BitmapBrush> grid_mask_; // drawBackgroundGrid's dot tile.

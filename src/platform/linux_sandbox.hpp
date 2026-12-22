@@ -28,6 +28,7 @@ struct SandboxPlan {
     bool no_network = false;
     bool isolate_home = false;
     std::string sandbox_home;              // Dedicated folder mounted as $HOME when isolate_home is true
+    std::string umu_data;                  // The host's umu folder (Steam runtime), shown in the sandbox home; empty: none
     std::string working_dir;               // --chdir inside sandbox
     std::vector<std::string> rw_binds;     // Game install folder, Wine prefix, shader cache
     std::vector<std::string> ro_binds;     // Proton/Wine build root, runtime assets

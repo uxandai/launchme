@@ -10,6 +10,8 @@
 #include <unistd.h>
 #endif
 
+extern char** environ;
+
 namespace linux_sandbox {
 namespace {
 
@@ -88,6 +90,11 @@ std::vector<std::string> buildBwrapCommand(const HostLayout& host, const Sandbox
         if (p.empty() || !seen_ro.insert(p).second) return;
         cmd.push_back("--ro-bind"); cmd.push_back(p); cmd.push_back(p);
     };
+    // A socket that is not there (no PipeWire, no PulseAudio) must not stop the game: bwrap ends on a missing --ro-bind.
+    const auto addSocket = [&](const std::string& p) {
+        if (p.empty() || !seen_ro.insert(p).second) return;
+        cmd.push_back("--ro-bind-try"); cmd.push_back(p); cmd.push_back(p);
+    };
     const auto addRw = [&](const std::string& p) {
         if (p.empty() || !seen_rw.insert(p).second) return;
         cmd.push_back("--bind"); cmd.push_back(p); cmd.push_back(p);
@@ -103,18 +110,25 @@ std::vector<std::string> buildBwrapCommand(const HostLayout& host, const Sandbox
 
     // Display & audio sockets.
     if (!host.xdg_runtime_dir.empty()) {
-        if (!host.wayland_display.empty()) addRo(host.xdg_runtime_dir + "/" + host.wayland_display);
-        addRo(host.xdg_runtime_dir + "/pipewire-0");
-        addRo(host.xdg_runtime_dir + "/pulse");
+        // There and the user's own: gamescope and Wine's Wayland driver make sockets of their own in it.
+        cmd.push_back("--perms"); cmd.push_back("0700"); cmd.push_back("--dir"); cmd.push_back(host.xdg_runtime_dir);
+        // WAYLAND_DISPLAY may also be a whole path.
+        if (!host.wayland_display.empty())
+            addSocket(host.wayland_display.front() == '/' ? host.wayland_display : host.xdg_runtime_dir + "/" + host.wayland_display);
+        addSocket(host.xdg_runtime_dir + "/pipewire-0");
+        addSocket(host.xdg_runtime_dir + "/pulse");
     }
-    if (const auto x11 = x11SocketPath(host.display); !x11.empty()) addRo(x11);
+    if (const auto x11 = x11SocketPath(host.display); !x11.empty()) addSocket(x11);
     if (const auto it = host.host_env.find("XAUTHORITY"); it != host.host_env.end() && !it->second.empty()) {
-        addRo(it->second);
+        addSocket(it->second);
     }
 
     // Home handling.
     if (plan.isolate_home && !plan.sandbox_home.empty()) {
         addRw(plan.sandbox_home);
+        if (!plan.umu_data.empty()) { // Not downloaded again into every game's home (nor at all without a network).
+            cmd.push_back("--bind-try"); cmd.push_back(plan.umu_data); cmd.push_back(plan.sandbox_home + "/.local/share/umu");
+        }
     } else if (!host.home.empty()) {
         addRw(host.home);
     }

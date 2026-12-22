@@ -515,13 +515,14 @@ void Renderer::drawTarotSymbol(tarot::Symbol symbol, float cx, float cy, float s
 }
 
 void Renderer::drawTarotCardBack(D2D1_RECT_F r, float alpha) {
+    const OwnColours own(*this);
     const float w = r.right - r.left, cx = (r.left + r.right) * 0.5f, cy = (r.top + r.bottom) * 0.5f;
     const float radius = w * 0.07f;
     // A plain grey card, as Tryb TV's tiles: a soft gradient, one thin frame and a single mark.
     ComPtr<ID2D1GradientStopCollection> stops;
     ComPtr<ID2D1LinearGradientBrush> fill;
     const D2D1_GRADIENT_STOP colors[] = {{0, rgba(0.20f, 0.20f, 0.22f, alpha)}, {1, rgba(0.09f, 0.09f, 0.10f, alpha)}};
-    if (SUCCEEDED(target_->CreateGradientStopCollection(colors, 2, stops.GetAddressOf())) &&
+    if (SUCCEEDED(createStops(colors, 2, stops.GetAddressOf())) &&
         SUCCEEDED(target_->CreateLinearGradientBrush(D2D1::LinearGradientBrushProperties(D2D1::Point2F(cx, r.top), D2D1::Point2F(cx, r.bottom)),
                                                      stops.Get(), fill.GetAddressOf())))
         target_->FillRoundedRectangle(D2D1::RoundedRect(r, radius, radius), fill.Get());
@@ -532,6 +533,7 @@ void Renderer::drawTarotCardBack(D2D1_RECT_F r, float alpha) {
     drawTarotSymbol(tarot::Symbol::star, cx, cy, w * 0.26f, rgba(0.85f, 0.85f, 0.87f, 0.55f * alpha), 1.3f);
 }
 void Renderer::drawTarotCard(const TarotCardLook& look, const tarot::Card* face, Cover* poster, const std::wstring& numeral) {
+    const OwnColours own(*this);
     if (look.alpha <= 0.003f || look.width <= 1) return;
     D2D1_MATRIX_3X2_F saved{};
     target_->GetTransform(&saved);
@@ -578,7 +580,7 @@ void Renderer::drawTarotCard(const TarotCardLook& look, const tarot::Card* face,
         ComPtr<ID2D1GradientStopCollection> stops;
         ComPtr<ID2D1LinearGradientBrush> fill;
         const D2D1_GRADIENT_STOP colors[] = {{0, rgba(0.19f, 0.19f, 0.21f, alpha)}, {1, rgba(0.09f, 0.09f, 0.10f, alpha)}};
-        if (SUCCEEDED(target_->CreateGradientStopCollection(colors, 2, stops.GetAddressOf())) &&
+        if (SUCCEEDED(createStops(colors, 2, stops.GetAddressOf())) &&
             SUCCEEDED(target_->CreateLinearGradientBrush(D2D1::LinearGradientBrushProperties(D2D1::Point2F(0, r.top), D2D1::Point2F(0, r.bottom)),
                                                          stops.Get(), fill.GetAddressOf())))
             target_->FillRoundedRectangle(D2D1::RoundedRect(r, radius, radius), fill.Get());
@@ -612,12 +614,13 @@ void Renderer::drawTarotBackdrop(float alpha, float center_y, float radius) {
     ComPtr<ID2D1GradientStopCollection> stops;
     ComPtr<ID2D1RadialGradientBrush> light;
     const D2D1_GRADIENT_STOP colors[] = {{0, rgba(0.22f, 0.22f, 0.24f, 0.45f * alpha)}, {0.6f, rgba(0.12f, 0.12f, 0.13f, 0.18f * alpha)}, {1, rgba(0, 0, 0, 0)}};
-    if (SUCCEEDED(target_->CreateGradientStopCollection(colors, 3, stops.GetAddressOf())) &&
+    if (SUCCEEDED(createStops(colors, 3, stops.GetAddressOf())) &&
         SUCCEEDED(target_->CreateRadialGradientBrush(D2D1::RadialGradientBrushProperties(D2D1::Point2F(cx, center_y), {}, std::max(radius * 2.4f, w * 0.45f), h * 0.62f),
                                                      stops.Get(), light.GetAddressOf())))
         target_->FillRectangle(D2D1::RectF(0, 0, w, h), light.Get());
 }
 void Renderer::drawTarot() {
+    const OwnColours own(*this);
     const auto* state = context_ ? context_->tarot : nullptr;
     if (!state || state->alpha <= 0.003f || !createTarotFonts()) return;
     const auto& t = *state;

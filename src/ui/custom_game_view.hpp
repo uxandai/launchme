@@ -408,6 +408,20 @@ inline Item fieldItem(int index) {
 }
 inline bool testItem(Item item) { return item == Item::test_before || item == Item::test_started || item == Item::test_exited; }
 
+// Grafika's slots, three in a row: each is as wide as its kind of picture asks (Kwadrat 1:1, Plakat 2:3, Kafel poziomy
+// 460:215, Tło 96:31, Logo 2:1, Płyta 1:1), what is left of the row is shared. `label`: the strip under the picture.
+inline settings_ui::Rect artSlotRect(int which, float left, float top, float width, float height, float gap, float pad, float label) {
+    constexpr float ratios[6] = {1.0f, 2.0f / 3.0f, 460.0f / 215.0f, 96.0f / 31.0f, 2.0f, 1.0f};
+    const int row = which / 3;
+    const float* row_ratios = ratios + row * 3;
+    const float sum = row_ratios[0] + row_ratios[1] + row_ratios[2], room = width - 2 * gap - 6 * pad;
+    const float picture = std::min(height - pad - label, room / sum), spare = (room - picture * sum) / 3;
+    const auto wide = [&](int column) { return 2 * pad + picture * row_ratios[column] + spare; };
+    for (int column = 0; column < which % 3; ++column) left += wide(column) + gap;
+    top += static_cast<float>(row) * (height + gap);
+    return {left, top, left + wide(which % 3), top + height};
+}
+
 // Tryb TV's panel, laid out as Settings: the title with what starts the game under it, the tabs, then a
 // card per row over the width (a field with its label, an option, the folder or a mod), the buttons at
 // the bottom. A user-added game keeps its poster in a column on the right.
@@ -596,16 +610,9 @@ struct Layout {
     }
     // Grafika: 6 artwork preview slots in a 3×2 grid (Kwadrat, Plakat, Kafel poziomy / Tło, Logo, Płyta) + 3 action buttons underneath.
     settings_ui::Rect artSlot(int which) const {
-        const float left0 = bodyLeft();
-        const float total = rowsRight() - left0;
-        const float col_gap = 14.0f, row_gap_art = 14.0f;
-        const float w = (total - 2.0f * col_gap) / 3.0f;
-        const int col = which % 3, row = which / 3;
-        const float left = left0 + static_cast<float>(col) * (w + col_gap);
-        const float avail = bodyHeight() - 52.0f - 18.0f;
-        const float h = std::clamp((avail - row_gap_art) * 0.5f, 128.0f, 198.0f);
-        const float top = bodyTop() + static_cast<float>(row) * (h + row_gap_art);
-        return {left, top, left + w, top + h};
+        constexpr float gap = 14.0f;
+        const float h = std::clamp((bodyHeight() - 52.0f - 18.0f - gap) * 0.5f, 128.0f, 230.0f);
+        return artSlotRect(which, bodyLeft(), bodyTop(), rowsRight() - bodyLeft(), h, gap, 10, 42);
     }
     settings_ui::Rect artAction(int which) const {
         const float left0 = bodyLeft();

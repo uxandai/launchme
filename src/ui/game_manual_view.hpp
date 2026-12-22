@@ -1,5 +1,5 @@
 #pragma once
-// The game's manual over the case in the hand (Instrukcja, src/app/game_manual.cpp): read like the
+// The game's manual (Instrukcja in the game's menu, src/app/game_manual.cpp), over any screen: read like the
 // booklet, its cover alone, then two pages side by side. LB / RB (Left / Right, a click on either
 // half, the wheel) turn the pages, A (Enter, a double click) zooms in and the stick pans, B closes it.
 // Pages are drawn by the system's PDF engine on a worker (src/platform/pdf_pages.hpp).
@@ -26,6 +26,7 @@ struct State {
     bool open = false;
     float alpha = 0;           // Fades in and out.
     std::string key;           // The game.
+    std::wstring title;
     std::filesystem::path file;
     int pages = 0;             // 0 while unknown.
     int spread = 0;

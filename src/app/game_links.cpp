@@ -67,6 +67,11 @@ std::vector<uint8_t> icoOf(const std::vector<uint8_t>& png) {
 #endif
 } // namespace
 
+// A row's own name among other options: "Skrót na pulpicie", "Skrót: Steam".
+std::wstring Launcher::shortcutLabel(ShortcutPlace place) const {
+    return place == ShortcutPlace::desktop ? shortcutPlaceName(place) : std::wstring(tr(L"Skrót: ")) + shortcutPlaceName(place);
+}
+
 const wchar_t* Launcher::shortcutPlaceName(ShortcutPlace place) const {
     switch (place) {
     case ShortcutPlace::desktop: return tr(L"Skrót na pulpicie");

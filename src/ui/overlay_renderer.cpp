@@ -31,9 +31,14 @@ bool Renderer::paintOverlay(const ViewContext& context) {
 
 #ifdef LAUNCHME_UI_TEST
 int Renderer::overlayAlphaForTest(int x, int y) const {
+#ifndef _WIN32 // The layered window's bitmap is Windows' own.
+    (void)x; (void)y;
+    return -1;
+#else
     DIBSECTION bitmap{};
     if (!layered_surface_.dc() || GetObjectW(GetCurrentObject(layered_surface_.dc(), OBJ_BITMAP), sizeof(bitmap), &bitmap) != sizeof(bitmap) ||
         !bitmap.dsBm.bmBits || x < 0 || y < 0 || x >= bitmap.dsBm.bmWidth || y >= bitmap.dsBm.bmHeight) return -1;
     return static_cast<const uint8_t*>(bitmap.dsBm.bmBits)[y * bitmap.dsBm.bmWidthBytes + x * 4 + 3];
+#endif
 }
 #endif

@@ -1,4 +1,4 @@
-// Exercises the Impeller kernel on real GL/Vulkan: uploads, drawing, text, readback, resize and
+// Exercises the drawing kernel on real GL/Vulkan (Impeller) or Metal (macOS): uploads, drawing, text, readback, resize and
 // lifecycle. No account, application profile, network, or store actions are involved.
 #include "linux/impeller/kernel.hpp"
 #include "artwork/image_codec.hpp"
@@ -75,6 +75,13 @@ void scene(gx::Canvas& canvas, const std::shared_ptr<gx::Image>& image, const gx
 } // namespace
 
 int main(int argc, char** argv) {
+#ifdef __APPLE__
+    (void)argc; (void)argv;
+    const std::string backend = "metal";
+    if (!SDL_Init(SDL_INIT_VIDEO)) { std::cerr << SDL_GetError() << '\n'; return 77; }
+    SDL_Window* window = SDL_CreateWindow("Launchme Metal test", 320, 240, SDL_WINDOW_HIDDEN | SDL_WINDOW_RESIZABLE | SDL_WINDOW_METAL);
+    if (!window || !gx::tryHeadless()) { std::cerr << "Metal unavailable\n"; SDL_Quit(); return 77; }
+#else
     const bool vulkan = argc > 1 && std::string_view(argv[1]) == "vulkan";
     const std::string backend = vulkan ? "vulkan" : "gl";
     if (!SDL_Init(SDL_INIT_VIDEO)) { std::cerr << SDL_GetError() << '\n'; return 77; }
@@ -90,10 +97,12 @@ int main(int argc, char** argv) {
         if (gl) SDL_GL_DestroyContext(gl);
         SDL_DestroyWindow(window); SDL_Quit(); return 77;
     }
-    const auto context = gx::context();
-    check(LaunchmeImpellerGetAbiVersion() == LAUNCHME_IMPELLER_ABI, "extension ABI");
+#endif
     std::vector<uint8_t> red(4 * 4 * 4);
     for (size_t i = 0; i < red.size(); i += 4) { red[i + 2] = 255; red[i + 3] = 255; } // B G R A
+#ifndef __APPLE__
+    const auto context = gx::context();
+    check(LaunchmeImpellerGetAbiVersion() == LAUNCHME_IMPELLER_ABI, "extension ABI");
     check(!LaunchmeImpellerTextureNew(context, kLaunchmeImpellerBGRA, 4, 4, red.data(), 63), "truncated pixels refused");
     check(!LaunchmeImpellerTextureNew(context, kLaunchmeImpellerBGRA, 0, 4, red.data(), 64), "empty dimensions refused");
     check(!LaunchmeImpellerTextureNew(context, static_cast<LaunchmeImpellerFormat>(99), 4, 4, red.data(), 64), "unknown format refused");
@@ -106,6 +115,7 @@ int main(int argc, char** argv) {
         check(!texture || !LaunchmeImpellerTextureUpdate(context, texture, red.data(), 8), "update of another size refused");
         ImpellerTextureRelease(texture);
     }
+#endif
     std::shared_ptr<gx::Image> image = gx::Image::fromPixels(4, 4, red);
     check(image != nullptr, "BGRA lazy image");
     gx::ParagraphSpec spec;
@@ -185,7 +195,9 @@ int main(int argc, char** argv) {
         next->clear({0, 0, 0, 1});
         next->drawImageRect(big, gx::Rect::XYWH(0, 0, 256, 256), gx::Rect::XYWH(0, 0, 16, 16), gx::Sampling{false}, nullptr);
         const auto reduced = big->reduced(3);
-        check(reduced && reduced->width() == 32 && reduced->height() == 32 && reduced->onGpu(), "reduction made on the GPU");
+        // Metal draws an ordinary image from its own mipmaps: the image itself is the answer.
+        const bool mipmaps = backend == "metal" && reduced == big;
+        check(reduced && reduced->onGpu() && (mipmaps || (reduced->width() == 32 && reduced->height() == 32)), "reduction made on the GPU");
         const Pixels result(next->snapshot());
         const int grey = result.ok() ? result.at(8, 8).r : 0;
         check(result.ok() && grey > 100 && grey < 155, "reduced drawing averages the stripes");
@@ -213,7 +225,9 @@ int main(int argc, char** argv) {
     canvas.reset();
     gx::shutdown();
     check(!gx::active(), "context teardown");
+#ifndef __APPLE__
     if (gl) SDL_GL_DestroyContext(gl);
+#endif
     SDL_DestroyWindow(window); SDL_Quit();
     return failures ? 1 : 0;
 }

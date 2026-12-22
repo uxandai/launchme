@@ -51,13 +51,13 @@ void Renderer::drawDetails() {
         Microsoft::WRL::ComPtr<ID2D1LinearGradientBrush> across, down;
         const D2D1_GRADIENT_STOP left_stops[] = {{0.0f, D2D1::ColorF(0.006f, 0.008f, 0.012f, 0.88f)}, {0.45f, D2D1::ColorF(0.006f, 0.008f, 0.012f, 0.62f)},
                                                  {1.0f, D2D1::ColorF(0.006f, 0.008f, 0.012f, 0.22f)}};
-        if (SUCCEEDED(target_->CreateGradientStopCollection(left_stops, 3, stops.GetAddressOf())) &&
+        if (SUCCEEDED(createStops(left_stops, 3, stops.GetAddressOf())) &&
             SUCCEEDED(target_->CreateLinearGradientBrush(D2D1::LinearGradientBrushProperties(D2D1::Point2F(0, 0), D2D1::Point2F(width, 0)),
                                                          stops.Get(), across.GetAddressOf())))
             target_->FillRectangle(D2D1::RectF(0, 0, width, height), across.Get());
         stops.Reset();
         const D2D1_GRADIENT_STOP bottom_stops[] = {{0.0f, D2D1::ColorF(0.006f, 0.008f, 0.012f, 0)}, {1.0f, D2D1::ColorF(0.006f, 0.008f, 0.012f, 0.9f)}};
-        if (SUCCEEDED(target_->CreateGradientStopCollection(bottom_stops, 2, stops.GetAddressOf())) &&
+        if (SUCCEEDED(createStops(bottom_stops, 2, stops.GetAddressOf())) &&
             SUCCEEDED(target_->CreateLinearGradientBrush(D2D1::LinearGradientBrushProperties(D2D1::Point2F(0, height * 0.4f), D2D1::Point2F(0, height)),
                                                          stops.Get(), down.GetAddressOf())))
             target_->FillRectangle(D2D1::RectF(0, height * 0.4f, width, height), down.Get());
@@ -118,12 +118,7 @@ void Renderer::drawDetails() {
     if (hasDisplayPlatform(game)) {
         const auto origin = originalPlatformName(game);
         if (!origin.empty() && origin != platform) {
-            const float ow = std::min(160.0f, textAdvance(origin, settings_body_font_.Get()) + 24.0f);
-            const auto pill = D2D1::RectF(facts_x, facts_y - 13.0f, facts_x + ow, facts_y + 13.0f);
-            brush(gray(1, 0.22f));
-            target_->DrawRoundedRectangle(D2D1::RoundedRect(pill, 13.0f, 13.0f), solid_.Get(), 1.0f);
-            textLine(origin, pill.left + 12.0f, facts_y, ow - 24.0f, settings_body_font_.Get(), gray(0.74f));
-            facts_x = pill.right + 18.0f;
+            facts_x += draw(ui::Chip{.text = origin, .left = facts_x, .y = facts_y, .outline = true, .max_width = 160, .font = settings_body_font_.Get()}) + 18;
         }
     } else if (!platform.empty()) {
         facts_x += 4.0f;
@@ -153,8 +148,8 @@ void Renderer::drawDetails() {
         const float w = source.right - source.left, h = source.bottom - source.top;
         if (w > 0 && h > 0) {
             const float scale = std::min((logo_box.right - logo_box.left) / w, (logo_box.bottom - logo_box.top) / h);
-            target_->DrawBitmap(logo.bitmap.Get(), D2D1::RectF(logo_box.left, logo_box.bottom - h * scale, logo_box.left + w * scale, logo_box.bottom),
-                                reveal(logo), D2D1_BITMAP_INTERPOLATION_MODE_LINEAR, &source);
+            drawLogo(logo, D2D1::RectF(logo_box.left, logo_box.bottom - h * scale, logo_box.left + w * scale, logo_box.bottom),
+                                reveal(logo), source);
         }
     } else { // The title while there is no logo (yet): the page is never without the game's name.
         const float w = logo_box.right - logo_box.left;
@@ -186,7 +181,7 @@ void Renderer::drawDetails() {
         const float hv = smoothHover(0x6100u + static_cast<uint32_t>(action + 16), context_->detail_hover == action && focused(action) < 0.5f);
         if (hv <= 0.003f) return;
         const float rad = (r.bottom - r.top) * 0.5f;
-        const auto shape = D2D1::RoundedRect(r, rad, rad);
+        const auto shape = corners::rect(r, rad, rad);
         brush(gray(1, 0.09f * hv));
         target_->FillRoundedRectangle(shape, solid_.Get());
         brush(gray(1, 0.26f * hv));
@@ -206,7 +201,7 @@ void Renderer::drawDetails() {
             const auto r = box(layout.modTip(dismiss));
             drawButtonGlass(r);
             brush(uiAccent(.14f));
-            target_->FillRoundedRectangle(D2D1::RoundedRect(r, 23, 23), solid_.Get());
+            target_->FillRoundedRectangle(corners::rect(r, 23, 23), solid_.Get());
             btnHover(dismiss ? details_layout::dismiss_mods_action : details_layout::mods_action, r);
         }
     }
@@ -322,7 +317,7 @@ void Renderer::drawDetails() {
     // Cards: frosted panels with matching icons, smooth hover highlight and unified gliding focus outline.
     auto* stroke = roundStroke();
     const auto card = [&](settings_ui::Rect r, const std::wstring& heading, int icon_kind, float hover) {
-        const auto rr = D2D1::RoundedRect(box(r), 20, 20);
+        const auto rr = corners::rect(box(r), 20, 20);
         glassFill(glassPanel(rr, 18), D2D1::ColorF(0.05f + 0.03f * hover, 0.055f + 0.035f * hover, 0.07f + 0.04f * hover, 0.66f + 0.08f * hover));
         if (hover > 0.003f) {
             brush(gray(1, 0.06f * hover));
@@ -331,7 +326,7 @@ void Renderer::drawDetails() {
             target_->DrawRoundedRectangle(rr, solid_.Get(), 1.4f);
         }
         drawCardIcon(icon_kind, r.left + 32, r.top + 30, 1.0f);
-        textLine(upper(heading), r.left + 50, r.top + 30, r.right - r.left - 74, friend_section_font_.Get(), gray(0.66f + 0.20f * hover));
+        textLine(heading, r.left + 50, r.top + 30, r.right - r.left - 74, friend_section_font_.Get(), gray(0.66f + 0.20f * hover));
         const float cx = r.right - 26, cy = r.top + 30;
         brush(gray(0.72f + 0.24f * hover));
         target_->DrawLine(D2D1::Point2F(cx - 3, cy - 5.5f), D2D1::Point2F(cx + 3, cy), solid_.Get(), 1.9f, stroke);
@@ -424,7 +419,7 @@ void Renderer::drawDetails() {
 
 // A cup with two handles on a stem and a base: the achievements' pictogram.
 void Renderer::drawTrophy(float cx, float cy, float alpha) {
-    const auto ink = D2D1::ColorF(0.96f, 0.78f, 0.32f, alpha);
+    const auto ink = palette::gold(alpha);
     Microsoft::WRL::ComPtr<ID2D1PathGeometry> cup;
     Microsoft::WRL::ComPtr<ID2D1GeometrySink> sink;
     if (SUCCEEDED(factory_->CreatePathGeometry(cup.GetAddressOf())) && SUCCEEDED(cup->Open(sink.GetAddressOf()))) {
@@ -439,7 +434,7 @@ void Renderer::drawTrophy(float cx, float cy, float alpha) {
     target_->DrawEllipse(D2D1::Ellipse(D2D1::Point2F(cx - 7, cy - 4.5f), 2.6f, 3), solid_.Get(), 1.5f);
     target_->DrawEllipse(D2D1::Ellipse(D2D1::Point2F(cx + 7, cy - 4.5f), 2.6f, 3), solid_.Get(), 1.5f);
     target_->FillRectangle(D2D1::RectF(cx - 1.2f, cy + 2, cx + 1.2f, cy + 6), solid_.Get());
-    target_->FillRoundedRectangle(D2D1::RoundedRect(D2D1::RectF(cx - 5, cy + 5.5f, cx + 5, cy + 8.5f), 1.2f, 1.2f), solid_.Get());
+    target_->FillRoundedRectangle(corners::rect(D2D1::RectF(cx - 5, cy + 5.5f, cx + 5, cy + 8.5f), 1.2f, 1.2f), solid_.Get());
 }
 
 void Renderer::drawPlaytimeBody(settings_ui::Rect r, const std::wstring& playtime, const std::wstring& last_played,
@@ -467,10 +462,10 @@ void Renderer::drawPlaytimeBody(settings_ui::Rect r, const std::wstring& playtim
             const float shown_share = ringReveal(static_cast<uint32_t>(comparison->main_seconds & 0xFFFFu) + 300u,
                                                  static_cast<float>(std::min(*share / 100.0, 1.0)));
             brush(gray(1, 0.14f * alpha));
-            target_->FillRoundedRectangle(D2D1::RoundedRect(D2D1::RectF(r.left + 24, bar, r.right - 24, bar + 6), 3, 3), solid_.Get());
+            target_->FillRoundedRectangle(corners::rect(D2D1::RectF(r.left + 24, bar, r.right - 24, bar + 6), 3, 3), solid_.Get());
             if (shown_share > 0) {
                 brush(uiAccent(alpha));
-                target_->FillRoundedRectangle(D2D1::RoundedRect(D2D1::RectF(r.left + 24, bar,
+                target_->FillRoundedRectangle(corners::rect(D2D1::RectF(r.left + 24, bar,
                     r.left + 24 + inner * shown_share, bar + 6), 3, 3), solid_.Get());
             }
         }
@@ -519,10 +514,13 @@ float Renderer::drawModBadges(const std::vector<std::wstring>& badges, float x, 
         const float w = text_w + height + dot_extra;
         if (x + w > right) break;
         const auto box = D2D1::RectF(x, cy - radius, x + w, cy + radius);
-        const auto r = D2D1::RoundedRect(box, radius, radius);
+        const auto r = corners::rect(box, radius, radius);
         // Subtle drop shadow for depth over bright artwork and dark sheets alike.
-        brush(D2D1::ColorF(0.0f, 0.0f, 0.0f, 0.28f));
-        target_->FillRoundedRectangle(D2D1::RoundedRect(D2D1::RectF(box.left, box.top + 1.5f, box.right, box.bottom + 1.5f), radius, radius), solid_.Get());
+        {
+            const OwnColours own(*this);
+            brush(D2D1::ColorF(0.0f, 0.0f, 0.0f, shadowAlpha(0.28f)));
+        }
+        target_->FillRoundedRectangle(corners::rect(D2D1::RectF(box.left, box.top + 1.5f, box.right, box.bottom + 1.5f), radius, radius), solid_.Get());
         D2D1_COLOR_F label_color = D2D1::ColorF(0.97f, 0.98f, 1.0f, 0.96f);
         if (is_hdr) {
             // Solid filled HDR badge regardless of whether auto-HDR switching is enabled.
@@ -531,7 +529,7 @@ float Renderer::drawModBadges(const std::vector<std::wstring>& badges, float x, 
             Microsoft::WRL::ComPtr<ID2D1GradientStopCollection> hdr_stops;
             Microsoft::WRL::ComPtr<ID2D1LinearGradientBrush> hdr_fill;
             const D2D1_GRADIENT_STOP hdr_grad[] = {{0.0f, hdr_top}, {1.0f, hdr_bot}};
-            if (SUCCEEDED(target_->CreateGradientStopCollection(hdr_grad, 2, hdr_stops.GetAddressOf())) &&
+            if (SUCCEEDED(createStops(hdr_grad, 2, hdr_stops.GetAddressOf())) &&
                 SUCCEEDED(target_->CreateLinearGradientBrush(D2D1::LinearGradientBrushProperties(D2D1::Point2F(0, box.top), D2D1::Point2F(0, box.bottom)),
                                                              hdr_stops.Get(), hdr_fill.GetAddressOf()))) {
                 target_->FillRoundedRectangle(r, hdr_fill.Get());
@@ -541,33 +539,33 @@ float Renderer::drawModBadges(const std::vector<std::wstring>& badges, float x, 
             }
             brush(D2D1::ColorF(1.0f, 1.0f, 1.0f, 0.28f));
             target_->DrawRoundedRectangle(r, solid_.Get(), 1.0f);
-            const float lum = 0.2126f * accent.r + 0.7152f * accent.g + 0.0722f * accent.b;
-            label_color = lum > 0.56f ? D2D1::ColorF(0.06f, 0.07f, 0.09f, 0.98f) : D2D1::ColorF(0.98f, 0.99f, 1.0f, 0.98f);
+            label_color = inkOn(accent, 0.98f);
         } else {
+            const bool paper = flipped(); // On a light page: a white pill with a fine edge, no sheen to turn grey.
             // Frosted dark translucent base.
-            brush(ac_blocked ? D2D1::ColorF(0.28f, 0.05f, 0.06f, 0.72f) : D2D1::ColorF(0.05f, 0.06f, 0.08f, 0.56f));
+            brush(ac_blocked ? D2D1::ColorF(0.28f, 0.05f, 0.06f, 0.72f) : paper ? gray(0.16f, 0.88f) : D2D1::ColorF(0.05f, 0.06f, 0.08f, 0.56f));
             target_->FillRoundedRectangle(r, solid_.Get());
             // Vertical glass sheen gradient.
             Microsoft::WRL::ComPtr<ID2D1GradientStopCollection> stops;
             Microsoft::WRL::ComPtr<ID2D1LinearGradientBrush> sheen;
             const D2D1_GRADIENT_STOP grad[] = {{0.0f, glass_top}, {0.52f, glass_mid}, {1.0f, glass_bot}};
-            if (!ac_blocked && SUCCEEDED(target_->CreateGradientStopCollection(grad, 3, stops.GetAddressOf())) &&
+            if (!ac_blocked && !paper && SUCCEEDED(createStops(grad, 3, stops.GetAddressOf())) &&
                 SUCCEEDED(target_->CreateLinearGradientBrush(D2D1::LinearGradientBrushProperties(D2D1::Point2F(0, box.top), D2D1::Point2F(0, box.bottom)),
                                                              stops.Get(), sheen.GetAddressOf()))) {
                 target_->FillRoundedRectangle(r, sheen.Get());
             }
             // Subtle top inner glass specular highlight.
-            const auto inner = D2D1::RoundedRect(D2D1::RectF(box.left + 1.0f, box.top + 1.0f, box.right - 1.0f, box.bottom - 1.0f), std::max(1.0f, radius - 1.0f), std::max(1.0f, radius - 1.0f));
+            const auto inner = corners::rect(D2D1::RectF(box.left + 1.0f, box.top + 1.0f, box.right - 1.0f, box.bottom - 1.0f), std::max(1.0f, radius - 1.0f), std::max(1.0f, radius - 1.0f));
             Microsoft::WRL::ComPtr<ID2D1GradientStopCollection> spec_stops;
             Microsoft::WRL::ComPtr<ID2D1LinearGradientBrush> spec;
             const D2D1_GRADIENT_STOP spec_grad[] = {{0.0f, D2D1::ColorF(1.0f, 1.0f, 1.0f, 0.24f)}, {0.45f, D2D1::ColorF(1.0f, 1.0f, 1.0f, 0.03f)}, {1.0f, D2D1::ColorF(1.0f, 1.0f, 1.0f, 0.0f)}};
-            if (SUCCEEDED(target_->CreateGradientStopCollection(spec_grad, 3, spec_stops.GetAddressOf())) &&
+            if (!paper && SUCCEEDED(createStops(spec_grad, 3, spec_stops.GetAddressOf())) &&
                 SUCCEEDED(target_->CreateLinearGradientBrush(D2D1::LinearGradientBrushProperties(D2D1::Point2F(0, box.top), D2D1::Point2F(0, box.bottom)),
                                                              spec_stops.Get(), spec.GetAddressOf()))) {
                 target_->DrawRoundedRectangle(inner, spec.Get(), 1.0f);
             }
             // Crisp glass border.
-            brush(ac_blocked ? palette::danger(0.75f) : is_anticheat ? D2D1::ColorF(0.28f, 0.85f, 0.56f, 0.52f) : rim);
+            brush(ac_blocked ? palette::danger(0.75f) : is_anticheat ? D2D1::ColorF(0.28f, 0.85f, 0.56f, 0.52f) : paper ? gray(1, 0.16f) : rim);
             target_->DrawRoundedRectangle(r, solid_.Get(), 1.0f);
             if (is_aurelia) {
                 const float dot_r = std::max(2.6f, height * 0.115f);

@@ -90,7 +90,7 @@ void Launcher::focusPlayedGame(const std::string& key) {
     if (key.empty() || categories_.empty() || scanning_ || library_transition_) return;
     refreshRecentGames(); // Its session puts it at the front of Recent.
     // An open editor or prompt keeps the view behind it; Home follows on the next start.
-    if (exit_prompt_ || power_menu_ || gogInstallOpen() || customEditorOpen() || identifyOpen() || settingsOpen() ||
+    if (exit_prompt_ || power_menu_ || gogInstallOpen() || recompOpen() || customEditorOpen() || identifyOpen() || settingsOpen() ||
         artworkOpen() || cropOpen() || devicesOpen() || libraryDialogOpen() || gameOverlayOpen()) return;
     restore_pending_ = false; // The game wins over a startup bookmark still waiting for a store scan.
     cancelEnterHold(); cancelTabHold();
@@ -159,9 +159,11 @@ context_menu::Rows Launcher::menuRows() const {
                          shortcutAvailable(game, ShortcutPlace::steam);
         rows.metadata = isGame(game) && game.kind != GameKind::catalog && !gameKey(game).empty(); // Not a store's offer.
         rows.saves = rows.metadata;
+        rows.manual = menu_manual_;
         rows.merge = versions::linkable(game) && game.visibility == GameVisibility::public_game;
         // Zidentyfikuj grę… / ponownie… (an unidentified game also has Details' own button).
         rows.identify = rows.metadata && !steamArtwork(game);
+        rows.manual = menu_manual_;
         rows.identified = rows.identify && !unidentifiedGame(game);
         rows.plugins = static_cast<int>(pluginContext(game).size());
         rows.remove = canRemoveFromLibrary(game) && sessionState(game) == SessionState::none; // Usuń z biblioteki, never while it runs.
@@ -187,6 +189,7 @@ context_menu::Rows Launcher::menuRows() const {
                          shortcutAvailable(game, ShortcutPlace::steam);
         rows.metadata = !gameKey(game).empty();
         rows.saves = rows.metadata;
+        rows.manual = menu_manual_;
         rows.collections = rows.metadata;
         rows.merge = versions::linkable(game) && game.visibility == GameVisibility::public_game;
         rows.favorite = rows.metadata && favoritesShown();

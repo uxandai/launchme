@@ -43,7 +43,7 @@ const Info* find(std::wstring_view id);
 // sudachi, pcsx2-qtx64-avx2, Orchid for Switch 2, Kyty for PS5). Empty: the name says nothing.
 std::wstring_view forProgram(const std::filesystem::path& program);
 
-enum class Via { manual, emudeck_script, emudeck_exe, esde_rule, registry, known_path, path_env, flatpak, appimage, none };
+enum class Via { manual, emudeck_script, emudeck_exe, esde_rule, registry, known_path, path_env, flatpak, appimage, application, none };
 struct Found {
     std::wstring id;
     Via via = Via::none;

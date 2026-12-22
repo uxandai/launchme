@@ -12,6 +12,10 @@
 #include <pwd.h>
 #include <sys/stat.h>
 #include <sys/statvfs.h>
+#ifdef __APPLE__
+#include <sys/mount.h>
+#include <sys/param.h>
+#endif
 #include <unistd.h>
 #include <fstream>
 #endif
@@ -214,7 +218,11 @@ Listing list(const std::filesystem::path& folder, size_t limit) {
         if (fstatat(dirfd(directory), entry->d_name, &info, 0) == 0 || fstatat(dirfd(directory), entry->d_name, &info, AT_SYMLINK_NOFOLLOW) == 0) {
             item.folder = S_ISDIR(info.st_mode);
             item.size = item.folder ? 0 : static_cast<uint64_t>(info.st_size);
+            #ifdef __APPLE__
+            item.modified = ticks(info.st_mtimespec);
+#else
             item.modified = ticks(info.st_mtim);
+#endif
         } else item.folder = entry->d_type == DT_DIR;
         result.items.push_back(std::move(item));
     }
@@ -237,6 +245,21 @@ std::vector<Drive> drives() {
     if (const auto folder = home(); !folder.empty() && isFolder(folder)) add({folder, {}, drive_fixed});
     // Mounted volumes: udisks puts them in /run/media/$USER (or /media), fstab often in /mnt.
     std::vector<Drive> volumes;
+#ifdef __APPLE__
+    // Finder's volumes: /Volumes, without the system's own hidden ones.
+    struct statfs* mounted = nullptr;
+    for (int i = 0, count = ::getmntinfo(&mounted, MNT_NOWAIT); i < count; ++i) {
+        const auto& volume = mounted[i];
+        const std::string point = volume.f_mntonname, type = volume.f_fstypename;
+        if (!under(point, "/Volumes") || (volume.f_flags & MNT_DONTBROWSE)) continue;
+        Drive drive;
+        drive.root = point;
+        drive.type = !(volume.f_flags & MNT_LOCAL) ? drive_remote : type == "cd9660" || type == "udf" ? drive_optical :
+                     volume.f_flags & MNT_REMOVABLE ? drive_removable : drive_fixed;
+        drive.label = drive.root.filename().wstring();
+        volumes.push_back(std::move(drive));
+    }
+#else
     std::ifstream mounts("/proc/self/mounts");
     for (std::string line; std::getline(mounts, line);) {
         const auto first = line.find(' '), second = first == std::string::npos ? first : line.find(' ', first + 1);
@@ -254,6 +277,7 @@ std::vector<Drive> drives() {
         std::erase_if(volumes, [&](const Drive& other) { return other.root == drive.root; });
         volumes.push_back(std::move(drive));
     }
+#endif
     std::sort(volumes.begin(), volumes.end(), [](const Drive& a, const Drive& b) { return a.root < b.root; });
     for (auto& drive : volumes) add(std::move(drive));
     return result;
@@ -268,7 +292,14 @@ std::filesystem::path knownFolder(Known folder) {
     case Known::documents: key = "DOCUMENTS"; fallback = L"Documents"; break;
     case Known::pictures: key = "PICTURES"; fallback = L"Pictures"; break;
     case Known::music: key = "MUSIC"; fallback = L"Music"; break;
-    case Known::videos: key = "VIDEOS"; fallback = L"Videos"; break;
+    case Known::videos:
+        key = "VIDEOS";
+#ifdef __APPLE__
+        fallback = L"Movies";
+#else
+        fallback = L"Videos";
+#endif
+        break;
     }
     const auto user = home();
     if (user.empty()) return {};

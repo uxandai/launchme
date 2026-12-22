@@ -1,6 +1,7 @@
 #include "drm_free.hpp"
 #include "drm_free_internal.hpp"
 #include "game_ratings.hpp"
+#include "mac_build.hpp"
 #include "../artwork/cover_cache.hpp"
 #include "../artwork/identified_artwork.hpp"
 #include "../net/json.hpp"
@@ -147,8 +148,8 @@ bool directoryExists(const std::filesystem::path& path) {
 // Seconds since 1601, as on Windows.
 uint64_t lastWriteSeconds(const std::filesystem::path& path) {
     struct stat info{};
-    if (::stat(path.c_str(), &info) != 0 || info.st_mtim.tv_sec < -11644473600LL) return 0;
-    return static_cast<uint64_t>(info.st_mtim.tv_sec + 11644473600LL);
+    if (::stat(path.c_str(), &info) != 0 || info.st_mtime < -11644473600LL) return 0; // st_mtime: whole seconds on every Unix.
+    return static_cast<uint64_t>(info.st_mtime + 11644473600LL);
 }
 
 // Visits a folder's entries (no "." / ".."); the visitor returns false to stop. A link shows
@@ -232,6 +233,15 @@ ElfInfo elfInfo(const std::filesystem::path& file) {
     for (size_t i = 0; i < count && size >= 4 && table + (i + 1) * size <= read; ++i)
         if (u32(table + i * size) == 3) { info.valid = true; return info; } // PT_INTERP.
     return {};
+}
+// This system's own program: an ELF executable; on macOS a Mach-O one (a Linux build does not run there).
+ElfInfo nativeProgram(const std::filesystem::path& file) {
+#ifdef __APPLE__
+    const auto build = mac_build::ofFile(file);
+    return {build == MacBuild::apple_silicon || build == MacBuild::intel, true};
+#else
+    return elfInfo(file);
+#endif
 }
 // Names worth opening: no extension, a native build's suffix or a shell script.
 bool nativeName(std::wstring_view key) {
@@ -398,7 +408,11 @@ bool emulator(std::wstring_view stem) {
 bool genericChild(std::wstring_view name) {
     static const std::unordered_set<std::wstring> generic{L"bin", L"bin32", L"bin64", L"binaries", L"x64", L"x86", L"x86_64", L"win32", L"win64",
         L"windows", L"game", L"data", L"engine", L"system", L"program", L"app", L"base", L"common", L"launcher", L"lib", L"libs",
-        L"runtime", L"content", L"release", L"shipping", L"client", L"dist", L"build", L"retail", L"main"};
+        L"runtime", L"content", L"release", L"shipping", L"client", L"dist", L"build", L"retail", L"main",
+#ifdef __APPLE__
+        L"contents", L"macos", L"resources",
+#endif
+    };
     return generic.contains(lower(name));
 }
 
@@ -410,6 +424,10 @@ bool rootNoise(std::wstring_view name, bool hidden_system) {
     static const std::unordered_set<std::wstring> system{L"lost+found", L"bin", L"boot", L"dev", L"efi", L"etc", L"lib", L"lib32", L"lib64",
         L"proc", L"run", L"sbin", L"snap", L"srv", L"sys", L"tmp", L"usr", L"var", L"compatdata", L"shadercache"};
     if (system.contains(std::wstring(name))) return true;
+#ifdef __APPLE__
+    static const std::unordered_set<std::wstring> mac{L"System", L"Library", L"Volumes", L"Network", L"private", L"cores", L"opt"};
+    if (mac.contains(std::wstring(name))) return true;
+#endif
 #endif
     static const std::unordered_set<std::wstring> noise{L"system volume information", L"recovery", L"windows", L"windowsapps", L"xboxgames",
         L"program files", L"program files (x86)", L"programdata", L"users", L"steamapps", L"steamlibrary", L"msocache", L"config.msi",
@@ -703,6 +721,19 @@ int executableScore(const Candidate& candidate, std::wstring_view folder_name, s
 
 Detection detect(const std::filesystem::path& folder, const Cancelled& cancelled) {
     Detection result;
+    // macOS: an application is the game, whatever its folder holds.
+    const auto fromApplication = [&result](const std::filesystem::path& bundle) {
+        result.executable = mac_build::programOf(bundle);
+        if (result.executable.empty()) return;
+        result.working_directory = bundle.parent_path(); // As Finder's neighbours see it: saves and mods beside it.
+        result.product = mac_build::displayName(bundle);
+    };
+    if (mac_build::application(folder)) {
+        fromApplication(folder);
+        result.title = std::exchange(result.product, {});
+        if (result.title.size() > max_name) result.title.clear();
+        return result;
+    }
     const auto stop = [&] { return cancelled && cancelled(); };
     struct Pending { std::filesystem::path folder; int depth; };
     std::deque<Pending> queue{{folder, 0}};
@@ -714,13 +745,14 @@ Detection detect(const std::filesystem::path& folder, const Cancelled& cancelled
         const auto current = queue.front(); queue.pop_front();
         std::unordered_set<std::wstring> names;
         std::vector<std::pair<std::wstring, uint64_t>> executables;
-        std::vector<std::wstring> folders, gog_files;
+        std::vector<std::wstring> folders, gog_files, applications;
         listFolder(current.folder, [&](const Found& item) {
             ++visited;
             const std::wstring& name = item.name;
             const auto key = lower(name);
             names.insert(key);
-            if (item.folder) {
+            if (item.folder && mac_build::application(current.folder / name)) applications.push_back(name);
+            else if (item.folder) {
                 if (!item.link) folders.push_back(name);
             } else if (hasSuffix(key, L".exe")) {
                 executables.emplace_back(name, item.size);
@@ -753,6 +785,16 @@ Detection detect(const std::filesystem::path& folder, const Cancelled& cancelled
                 }
             }
         }
+        for (const auto& name : applications) {
+            const auto stem = std::filesystem::path(name).stem().wstring();
+            if (emulator(stem)) return {};
+            if (excludedExecutable(stem) || mac_build::programOf(current.folder / name).empty()) continue;
+            Candidate candidate;
+            candidate.path = current.folder / name;
+            candidate.depth = current.depth;
+            candidate.native = candidate.x64 = candidate.script = true; // Its program's size says nothing.
+            candidates.push_back(std::move(candidate));
+        }
         for (const auto& [name, size] : executables) {
             if (emulator(std::filesystem::path(name).stem().wstring())) return {}; // An emulator's folder, not a game.
             if (excludedExecutable(name)) continue;
@@ -777,9 +819,9 @@ Detection detect(const std::filesystem::path& folder, const Cancelled& cancelled
                     candidate.script = true;
                     candidate.gog_start = key == L"start.sh" && names.contains(L"gameinfo");
                 } else {
-                    const auto elf = elfInfo(candidate.path);
-                    if (!elf.valid) continue;
-                    candidate.x64 = elf.x64;
+                    const auto program = nativeProgram(candidate.path);
+                    if (!program.valid) continue;
+                    candidate.x64 = program.x64;
                 }
                 candidate.native = true;
                 candidates.push_back(std::move(candidate));
@@ -819,8 +861,11 @@ Detection detect(const std::filesystem::path& folder, const Cancelled& cancelled
             best = &candidate; best_score = score;
         }
     }
-    result.executable = best->path;
-    result.product = versionString(best->path);
+    if (mac_build::application(best->path)) fromApplication(best->path);
+    else {
+        result.executable = best->path;
+        result.product = versionString(best->path);
+    }
     if (!result.steam_app_id) result.steam_app_id = nearbySteamAppId(best->path.parent_path(), folder);
     if (result.product.empty()) {
         // "RCG\RiverCityGirls.exe": the file name is the better second query.
@@ -842,6 +887,11 @@ Lookup describeExecutable(const std::filesystem::path& executable) {
         if (genericChild(game_folder.filename().wstring())) { game_folder = parent; continue; }
         if (fileExists(parent / (game_folder.filename().wstring() + L".exe")) && directoryExists(game_folder / L"Binaries")) game_folder = parent;
         break;
+    }
+    if (mac_build::application(game_folder)) {
+        result.title.text = mac_build::displayName(game_folder);
+        result.steam_app_id = nearbySteamAppId(executable.parent_path(), game_folder);
+        return result;
     }
     std::vector<std::wstring> gog_files;
     listFolder(game_folder, [&](const Found& item) {
@@ -936,7 +986,7 @@ Catalog scan(const Catalog& previous, const ScanOptions& options, const Cancelle
         if (old && !options.full && old->folder_time == folder_time && (old->ignored || fileExists(old->executable))) {
             keep(*old); examined.insert(key); ++state.done; if (progress) progress(state); continue;
         }
-        auto detection = detect(folder, cancelled);
+        auto detection = mac_build::application(folder) && !mac_build::likelyGame(folder) ? Detection{} : detect(folder, cancelled);
         if (stop()) { interrupted = true; break; }
         examined.insert(key);
         ++state.done;

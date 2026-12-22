@@ -391,6 +391,10 @@ public:
     // there; otherwise the captured list is drawn again into a blurred layer.
     bool frostCapture();
     bool frostDraw(const Rect& bounds, float sigma, float opacity);
+#ifdef __APPLE__
+    // Everything drawn so far goes through the CRT shader (16 floats: crt_filter::Constants); drawn last.
+    bool screenFilter(const float* constants);
+#endif
 
 private:
     void applyMatrix();

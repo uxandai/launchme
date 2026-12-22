@@ -37,7 +37,7 @@ void Renderer::drawThemeCard(const theme_ui::Option& option, int index, float le
                              bool chosen, bool focused, bool hovered) {
     const auto& card = option.cards[static_cast<size_t>(index)];
     const bool swatch = option.look == Look::swatch;
-    const auto frame = D2D1::RoundedRect(D2D1::RectF(left, top, right, bottom), 16, 16);
+    const auto frame = corners::rect(D2D1::RectF(left, top, right, bottom), 16, 16);
     if (!swatch) { // The same card as the settings' tiles: a faint panel, the chosen one lighter.
         brush(gray(1, chosen ? 0.12f : hovered ? 0.085f : 0.042f));
         target_->FillRoundedRectangle(frame, solid_.Get());
@@ -105,7 +105,7 @@ void Renderer::drawThemeCard(const theme_ui::Option& option, int index, float le
             const float lift = index == 1 ? (2 - tile) * 7.0f : 0.0f;
             const float s = side * scale;
             brush(index == 2 ? ink : soft);
-            target_->FillRoundedRectangle(D2D1::RoundedRect(D2D1::RectF(x - s * 0.5f, art_cy + side * 0.5f - s - lift + 4, x + s * 0.5f, art_cy + side * 0.5f - lift + 4), 5, 5), solid_.Get());
+            target_->FillRoundedRectangle(corners::rect(D2D1::RectF(x - s * 0.5f, art_cy + side * 0.5f - s - lift + 4, x + s * 0.5f, art_cy + side * 0.5f - lift + 4), 5, 5), solid_.Get());
         }
         break;
     }
@@ -113,21 +113,21 @@ void Renderer::drawThemeCard(const theme_ui::Option& option, int index, float le
         const float side = std::min(art_w, art_h) * 0.62f;
         const float outset = index == 1 ? 5.0f : 0.0f, inset = index == 2 ? 5.0f : 0.0f;
         const auto picture = D2D1::RectF(cx - side * 0.5f + inset, art_cy - side * 0.5f + inset, cx + side * 0.5f - inset, art_cy + side * 0.5f - inset);
-        brush(soft); target_->FillRoundedRectangle(D2D1::RoundedRect(picture, 5, 5), solid_.Get());
+        brush(soft); target_->FillRoundedRectangle(corners::rect(picture, 5, 5), solid_.Get());
         brush(ink);
-        target_->DrawRoundedRectangle(D2D1::RoundedRect(D2D1::RectF(cx - side * 0.5f - outset, art_cy - side * 0.5f - outset, cx + side * 0.5f + outset, art_cy + side * 0.5f + outset), 7, 7), solid_.Get(), 2.0f);
+        target_->DrawRoundedRectangle(corners::rect(D2D1::RectF(cx - side * 0.5f - outset, art_cy - side * 0.5f - outset, cx + side * 0.5f + outset, art_cy + side * 0.5f + outset), 7, 7), solid_.Get(), 2.0f);
         break;
     }
     case Look::motion: { // Still, a pulsing halo, an outline with a travelling bright part.
         const float side = std::min(art_w, art_h) * 0.62f;
         const auto rect = D2D1::RectF(cx - side * 0.5f, art_cy - side * 0.5f, cx + side * 0.5f, art_cy + side * 0.5f);
-        brush(soft); target_->FillRoundedRectangle(D2D1::RoundedRect(rect, 6, 6), solid_.Get());
+        brush(soft); target_->FillRoundedRectangle(corners::rect(rect, 6, 6), solid_.Get());
         if (index == 1) {
             brush(uiAccent(0.1f + 0.3f * pulse));
-            target_->DrawRoundedRectangle(D2D1::RoundedRect(D2D1::RectF(rect.left - 4, rect.top - 4, rect.right + 4, rect.bottom + 4), 9, 9), solid_.Get(), 5.0f);
+            target_->DrawRoundedRectangle(corners::rect(D2D1::RectF(rect.left - 4, rect.top - 4, rect.right + 4, rect.bottom + 4), 9, 9), solid_.Get(), 5.0f);
         }
         brush(index == 0 ? ink : uiAccent(0.85f));
-        target_->DrawRoundedRectangle(D2D1::RoundedRect(rect, 6, 6), solid_.Get(), 1.8f);
+        target_->DrawRoundedRectangle(corners::rect(rect, 6, 6), solid_.Get(), 1.8f);
         if (index == 2) { // A short bright stretch running round.
             const float t = std::fmod(elapsed_ * 0.6f, 1.0f), perimeter = 4 * side;
             const float at = t * perimeter;
@@ -144,7 +144,7 @@ void Renderer::drawThemeCard(const theme_ui::Option& option, int index, float le
     }
     case Look::grid: { // Dots, horizontal lines, a mesh: the pattern laid over the video.
         const auto rect = D2D1::RectF(cx - art_w * 0.5f, art_t, cx + art_w * 0.5f, art_b);
-        brush(gray(1, 0.1f)); target_->FillRoundedRectangle(D2D1::RoundedRect(rect, 6, 6), solid_.Get());
+        brush(gray(1, 0.1f)); target_->FillRoundedRectangle(corners::rect(rect, 6, 6), solid_.Get());
         target_->PushAxisAlignedClip(rect, D2D1_ANTIALIAS_MODE_PER_PRIMITIVE);
         brush(gray(0, 0.75f));
         for (float y = rect.top + 3; y < rect.bottom; y += 6) {
@@ -163,14 +163,14 @@ void Renderer::drawThemeCard(const theme_ui::Option& option, int index, float le
         textLine(L"Aa", left, art_cy + 1, right - left, fontSample(static_cast<size_t>(index)), gray(1, chosen ? 1.0f : 0.75f), DWRITE_TEXT_ALIGNMENT_CENTER);
         break;
     case Look::hint: { // A key cap: glass, or white with dark ink.
-        const auto cap = D2D1::RoundedRect(D2D1::RectF(cx - 22, art_cy - 13, cx + 22, art_cy + 13), 8, 8);
+        const auto cap = corners::rect(D2D1::RectF(cx - 22, art_cy - 13, cx + 22, art_cy + 13), 8, 8);
         brush(index == 0 ? gray(1, 0.22f) : gray(0.96f, 1)); target_->FillRoundedRectangle(cap, solid_.Get());
         textLine(L"A", cx - 22, art_cy, 44, friend_section_font_.Get(), index == 0 ? gray(1, 0.95f) : gray(0.1f), DWRITE_TEXT_ALIGNMENT_CENTER);
         break;
     }
     case Look::art: { // The shape of the search result's picture.
         const float h = std::min(art_h, 44.0f), w = index == 0 ? h : index == 1 ? h * 2.0f / 3.0f : h * 1.78f;
-        const auto shape = D2D1::RoundedRect(D2D1::RectF(cx - w * 0.5f, art_cy - h * 0.5f, cx + w * 0.5f, art_cy + h * 0.5f), 5, 5);
+        const auto shape = corners::rect(D2D1::RectF(cx - w * 0.5f, art_cy - h * 0.5f, cx + w * 0.5f, art_cy + h * 0.5f), 5, 5);
         brush(soft); target_->FillRoundedRectangle(shape, solid_.Get());
         brush(ink); target_->DrawRoundedRectangle(shape, solid_.Get(), 1.5f);
         break;
@@ -181,7 +181,7 @@ void Renderer::drawThemeCard(const theme_ui::Option& option, int index, float le
             const bool special = index == 1 ? tile == 0 : index == 2 ? tile == 4 : false;
             const float x = cx + (tile - 2) * (side + 3) - side * 0.5f;
             brush(special ? uiAccent(0.9f) : soft);
-            target_->FillRoundedRectangle(D2D1::RoundedRect(D2D1::RectF(x, y, x + side, y + side), 3, 3), solid_.Get());
+            target_->FillRoundedRectangle(corners::rect(D2D1::RectF(x, y, x + side, y + side), 3, 3), solid_.Get());
         }
         if (index == 0) { brush(uiAccent(0.9f)); target_->FillEllipse(D2D1::Ellipse(D2D1::Point2F(art_r - 6, art_t + 6), 5, 5), solid_.Get()); }
         break;
@@ -191,9 +191,9 @@ void Renderer::drawThemeCard(const theme_ui::Option& option, int index, float le
         const auto rect = D2D1::RectF(cx - w * 0.5f, art_cy - 10, cx + w * 0.5f, art_cy + 2);
         (void)h;
         brush(index == 0 ? gray(1, 0.16f) : index == 1 ? colorOf(button_rgb_ ? button_rgb_ : ui_accent_, 0.3f) : gray(0, 0.6f));
-        target_->FillRoundedRectangle(D2D1::RoundedRect(rect, 6, 6), solid_.Get());
+        target_->FillRoundedRectangle(corners::rect(rect, 6, 6), solid_.Get());
         brush(gray(0.96f, 0.95f));
-        target_->FillRoundedRectangle(D2D1::RoundedRect(D2D1::RectF(rect.left, rect.bottom + 4, rect.right, rect.bottom + 16), 6, 6), solid_.Get());
+        target_->FillRoundedRectangle(corners::rect(D2D1::RectF(rect.left, rect.bottom + 4, rect.right, rect.bottom + 16), 6, 6), solid_.Get());
         break;
     }
     case Look::overlay: { // The Guide overlay: a row of circles, one white; or the glass bar, FPS at its left.
@@ -205,7 +205,7 @@ void Renderer::drawThemeCard(const theme_ui::Option& option, int index, float le
                 else { brush(ink); target_->DrawEllipse(D2D1::Ellipse(D2D1::Point2F(x, floor - 10), 6, 6), solid_.Get(), 1.4f); }
             }
         } else {
-            const auto bar = D2D1::RoundedRect(D2D1::RectF(art_l, floor - 26, art_r, floor + 2), 10, 10);
+            const auto bar = corners::rect(D2D1::RectF(art_l, floor - 26, art_r, floor + 2), 10, 10);
             brush(soft); target_->FillRoundedRectangle(bar, solid_.Get());
             brush(gray(1, chosen ? 0.45f : 0.25f)); target_->DrawRoundedRectangle(bar, solid_.Get(), 1);
             textLine(L"60", art_l + 6, floor - 12, 30, label_font_.Get(), ink, DWRITE_TEXT_ALIGNMENT_CENTER);
@@ -213,11 +213,41 @@ void Renderer::drawThemeCard(const theme_ui::Option& option, int index, float le
             for (int square = 0; square < 4; ++square) {
                 const float x = art_l + 54 + square * 22.0f;
                 if (x + 16 > art_r - 4) break;
-                const auto r = D2D1::RoundedRect(D2D1::RectF(x, floor - 20, x + 16, floor - 4), 4, 4);
+                const auto r = corners::rect(D2D1::RectF(x, floor - 20, x + 16, floor - 4), 4, 4);
                 brush(square == 0 ? gray(0.96f, chosen ? 1.0f : 0.7f) : ink);
                 if (square == 0) target_->FillRoundedRectangle(r, solid_.Get()); else target_->DrawRoundedRectangle(r, solid_.Get(), 1.2f);
             }
         }
+        break;
+    }
+    case Look::scheme: { // A small window: half and half as the system has it, dark, light.
+        const OwnColours own(*this);
+        const float w = std::min(art_w * 0.8f, 84.0f), h = std::min(art_h, 50.0f);
+        const auto rect = D2D1::RectF(cx - w * 0.5f, art_cy - h * 0.5f, cx + w * 0.5f, art_cy + h * 0.5f);
+        const auto window = [&](bool dark, D2D1_RECT_F clip) {
+            target_->PushAxisAlignedClip(clip, D2D1_ANTIALIAS_MODE_PER_PRIMITIVE);
+            brush(dark ? gray(0.10f) : gray(0.96f)); target_->FillRoundedRectangle(corners::rect(rect, 7, 7), solid_.Get());
+            brush(dark ? gray(0.95f) : gray(0.12f));
+            target_->FillRoundedRectangle(corners::rect(D2D1::RectF(rect.left + 8, rect.top + 9, rect.right - 26, rect.top + 13), 2, 2), solid_.Get());
+            brush(dark ? gray(0.26f) : gray(0.82f));
+            for (int tile = 0; tile < 3; ++tile) {
+                const float side = (w - 16 - 10) / 3, x = rect.left + 8 + tile * (side + 5);
+                target_->FillRoundedRectangle(corners::rect(D2D1::RectF(x, rect.top + 20, x + side, std::min(rect.bottom - 7, rect.top + 20 + side)), 4, 4), solid_.Get());
+            }
+            target_->PopAxisAlignedClip();
+        };
+        window(index != 2, index == 0 ? D2D1::RectF(rect.left, rect.top, cx, rect.bottom) : rect);
+        if (index == 0) window(false, D2D1::RectF(cx, rect.top, rect.right, rect.bottom));
+        brush(gray(0.5f, 0.55f)); target_->DrawRoundedRectangle(corners::rect(rect, 7, 7), solid_.Get(), 1);
+        break;
+    }
+    case Look::corners: { // A button and a list row, in either shape whatever is chosen now.
+        const float w = std::min(art_w * 0.8f, 96.0f), x = cx - w * 0.5f, radius = index == 0 ? 1.0f : 0.0f;
+        const auto part = [&](float y, float height, float corner) {
+            return D2D1::RoundedRect(D2D1::RectF(x, art_cy + y, x + w, art_cy + y + height), corner * radius, corner * radius);
+        };
+        brush(ink); target_->FillRoundedRectangle(part(-20, 18, 9), solid_.Get());
+        brush(soft); target_->FillRoundedRectangle(part(4, 18, 6), solid_.Get());
         break;
     }
     case Look::text: break;
@@ -236,7 +266,7 @@ void Renderer::drawThemeCard(const theme_ui::Option& option, int index, float le
 // The look as it is now, in miniature: the layout in motion, tiles in their shape with the focus outline and
 // halo, buttons, a switch and a slider in the accent, the font, the glass. All of it drawn from the applied settings.
 void Renderer::drawThemePreview(float left, float top, float right, float bottom) {
-    const auto frame = D2D1::RoundedRect(D2D1::RectF(left, top, right, bottom), 18, 18);
+    const auto frame = corners::rect(D2D1::RectF(left, top, right, bottom), 18, 18);
     target_->PushAxisAlignedClip(D2D1::RectF(left, top, right, bottom), D2D1_ANTIALIAS_MODE_PER_PRIMITIVE);
     brush(D2D1::ColorF(0.03f, 0.036f, 0.045f)); target_->FillRoundedRectangle(frame, solid_.Get());
     if (drawWallpaperBackdrop(0.95f)) { brush(gray(0, 0.35f)); target_->FillRectangle(D2D1::RectF(left, top, right, bottom), solid_.Get()); }
@@ -283,7 +313,7 @@ void Renderer::drawThemePreview(float left, float top, float right, float bottom
     // 3. A glass panel: the font, buttons, a switch and a slider.
     const float panel_top = tiles_top + side + 22;
     if (panel_top + 96 < bottom - 10) {
-        const auto panel = D2D1::RoundedRect(D2D1::RectF(left + pad, panel_top, right - pad, bottom - pad), 16, 16);
+        const auto panel = corners::rect(D2D1::RectF(left + pad, panel_top, right - pad, bottom - pad), 16, 16);
         const auto glass = glassPanel(panel, 12);
         glassFill(glass, D2D1::ColorF(0.05f, 0.055f, 0.07f, 0.55f + 0.4f * (1 - glass_level_)));
         if (panel_borders_) { brush(gray(1, 0.18f)); target_->DrawRoundedRectangle(panel, solid_.Get(), 1); }
@@ -299,11 +329,11 @@ void Renderer::drawThemePreview(float left, float top, float right, float bottom
         // A switch and a slider in the interface accent.
         const float sx = px + 276;
         if (sx + 120 < px + pw) {
-            brush(uiAccent(0.9f)); target_->FillRoundedRectangle(D2D1::RoundedRect(D2D1::RectF(sx, row_y + 6, sx + 52, row_y + 32), 13, 13), solid_.Get());
+            brush(uiAccent(0.9f)); target_->FillRoundedRectangle(corners::rect(D2D1::RectF(sx, row_y + 6, sx + 52, row_y + 32), 13, 13), solid_.Get());
             brush(gray(0.08f)); target_->FillEllipse(D2D1::Ellipse(D2D1::Point2F(sx + 39, row_y + 19), 9, 9), solid_.Get());
             const float tx = sx + 70, tw = std::max(40.0f, px + pw - tx);
-            brush(gray(1, 0.18f)); target_->FillRoundedRectangle(D2D1::RoundedRect(D2D1::RectF(tx, row_y + 15, tx + tw, row_y + 23), 4, 4), solid_.Get());
-            brush(uiAccent(0.95f)); target_->FillRoundedRectangle(D2D1::RoundedRect(D2D1::RectF(tx, row_y + 15, tx + tw * 0.62f, row_y + 23), 4, 4), solid_.Get());
+            brush(gray(1, 0.18f)); target_->FillRoundedRectangle(corners::rect(D2D1::RectF(tx, row_y + 15, tx + tw, row_y + 23), 4, 4), solid_.Get());
+            brush(uiAccent(0.95f)); target_->FillRoundedRectangle(corners::rect(D2D1::RectF(tx, row_y + 15, tx + tw * 0.62f, row_y + 23), 4, 4), solid_.Get());
             target_->FillEllipse(D2D1::Ellipse(D2D1::Point2F(tx + tw * 0.62f, row_y + 19), 8, 8), solid_.Get());
         }
     }
@@ -329,7 +359,7 @@ bool Renderer::beginThemeScene() {
     target_.As(&realizer_);
     target_->BeginDraw();
     target_->SetTransform(D2D1::Matrix3x2F::Scale(viewport_.scale, viewport_.scale));
-    target_->Clear(D2D1::ColorF(0.025f, 0.030f, 0.036f));
+    target_->Clear(shown(D2D1::ColorF(0.025f, 0.030f, 0.036f)));
     return true;
 }
 
@@ -351,17 +381,17 @@ void Renderer::drawThemeStudio() {
     const float appear = smoothFade(state.appear), fade = smoothFade(state.tab_fade);
     const bool scene = context_->theme_scene && theme_scene_bitmap_;
     // A screen of its own, like Ustawienia: the last game's background frosted behind it.
-    if (scene) { target_->Clear(D2D1::ColorF(0.022f, 0.024f, 0.030f)); drawBackground(); drawFrostedBackdrop(1); }
+    if (scene) { target_->Clear(shown(D2D1::ColorF(0.022f, 0.024f, 0.030f))); drawBackground(); drawFrostedBackdrop(1); }
     else { brush(D2D1::ColorF(0.022f, 0.024f, 0.030f)); target_->FillRectangle(D2D1::RectF(0, 0, viewport_.width, viewport_.height), solid_.Get()); }
     target_->PushLayer(D2D1::LayerParameters(D2D1::InfiniteRect(), nullptr, D2D1_ANTIALIAS_MODE_PER_PRIMITIVE, D2D1::IdentityMatrix(), appear), nullptr);
     const float lift = (1.0f - appear) * 18.0f;
     const auto place = [&](float dy) { target_->SetTransform(D2D1::Matrix3x2F::Translation(0, dy) * D2D1::Matrix3x2F::Scale(base, base)); };
     place(lift);
     const auto fill = [&](const theme_ui::Rect& r, D2D1_COLOR_F ink, float radius) {
-        brush(ink); target_->FillRoundedRectangle(D2D1::RoundedRect(box(r), radius, radius), solid_.Get());
+        brush(ink); target_->FillRoundedRectangle(corners::rect(box(r), radius, radius), solid_.Get());
     };
     const auto outline = [&](const theme_ui::Rect& r, D2D1_COLOR_F ink, float thickness, float radius) {
-        brush(ink); target_->DrawRoundedRectangle(D2D1::RoundedRect(box(r), radius, radius), solid_.Get(), thickness);
+        brush(ink); target_->DrawRoundedRectangle(corners::rect(box(r), radius, radius), solid_.Get(), thickness);
     };
     const auto middle = [](const theme_ui::Rect& r) { return (r.top + r.bottom) * 0.5f; };
 
@@ -370,8 +400,7 @@ void Renderer::drawThemeStudio() {
         const auto back = layout.backGlass();
         drawButtonGlass(box(back), 1, false);
         if (state.hover.kind == theme_ui::Hit::close) fill(back, gray(1, 0.14f), 18);
-        brush(gray(0.96f, 0.92f));
-        target_->FillEllipse(D2D1::Ellipse(D2D1::Point2F((back.left + back.right) * 0.5f, middle(back)), 4, 4), solid_.Get());
+        drawBackArrow(render_detail::box(back), gray(0.96f, 0.92f));
         const auto title = layout.title();
         textLine(tr(L"Dostosuj wygląd"), title.left, 106, title.right - title.left, settings_heading_font_.Get(), gray(0.96f));
     }
@@ -412,8 +441,7 @@ void Renderer::drawThemeStudio() {
         const bool focused = state.row == i;
         const auto name_ink = gray(1, focused ? 0.97f : 0.85f);
         const auto row_panel = [&](bool hovered) {
-            fill(r, gray(1, focused ? 0.14f : hovered ? 0.075f : 0.042f), 16);
-            outline(r, gray(1, 0.08f), 1.0f, 16);
+            draw(ui::Card{.r = r, .lit = focused ? 1.0f : hovered ? 0.4f : 0.0f});
         };
         switch (o.kind) {
         case Kind::cards:
@@ -436,11 +464,7 @@ void Renderer::drawThemeStudio() {
             textLine(o.title, r.left + 22, y, show_label ? room - label_width - 16 : room, settings_body_font_.Get(), name_ink);
             if (show_label) textLine(label, right - 52 - 16 - label_width, y, label_width, settings_body_font_.Get(),
                                      palette::stateLabel(false), DWRITE_TEXT_ALIGNMENT_TRAILING);
-            const float on = std::clamp(o.on_shown, 0.0f, 1.0f);
-            const auto off_bg = gray(0.23f), accent = uiAccent();
-            fill({right - 52, y - 14, right, y + 14}, D2D1::ColorF(std::lerp(off_bg.r, accent.r, on), std::lerp(off_bg.g, accent.g, on), std::lerp(off_bg.b, accent.b, on), 1.0f), 14);
-            brush(gray(std::lerp(0.67f, 0.08f, on)));
-            target_->FillEllipse(D2D1::Ellipse(D2D1::Point2F(std::lerp(right - 52 + 14, right - 14, on), y), 10, 10), solid_.Get());
+            draw(ui::Switch{.right = right, .y = y, .on = o.on_shown});
             break;
         }
         case Kind::slider: {
@@ -454,10 +478,7 @@ void Renderer::drawThemeStudio() {
                 line(bx - 6, by, bx + 6, by, gray(1, 0.9f), 2);
                 if (button == &p) line(bx, by - 6, bx, by + 6, gray(1, 0.9f), 2);
             }
-            const float cy = middle(t), x = t.left + (t.right - t.left) * std::clamp(o.level_shown, 0.0f, 1.0f);
-            brush(gray(1, 0.18f)); target_->FillRoundedRectangle(D2D1::RoundedRect(D2D1::RectF(t.left, cy - 4, t.right, cy + 4), 4, 4), solid_.Get());
-            brush(uiAccent(0.95f)); target_->FillRoundedRectangle(D2D1::RoundedRect(D2D1::RectF(t.left, cy - 4, x, cy + 4), 4, 4), solid_.Get());
-            brush(gray(0.96f)); target_->FillEllipse(D2D1::Ellipse(D2D1::Point2F(x, cy), 9, 9), solid_.Get());
+            draw(ui::Slider{.left = t.left, .right = t.right, .y = middle(t), .level = o.level_shown, .focused = focused});
             textLine(o.value, m.left - 78, middle(r), 70, settings_body_font_.Get(), gray(1, 0.6f), DWRITE_TEXT_ALIGNMENT_TRAILING);
             break;
         }
@@ -477,7 +498,7 @@ void Renderer::drawThemeStudio() {
                 const auto glyph = gray(1, over || bin_focus ? 0.98f : 0.8f);
                 line(tx - 8, ty - 6, tx + 8, ty - 6, glyph, 1.8f); line(tx - 3, ty - 6, tx - 3, ty - 9.5f, glyph, 1.8f);
                 line(tx + 3, ty - 6, tx + 3, ty - 9.5f, glyph, 1.8f); line(tx - 3, ty - 9.5f, tx + 3, ty - 9.5f, glyph, 1.8f);
-                brush(glyph); target_->DrawRoundedRectangle(D2D1::RoundedRect(D2D1::RectF(tx - 6, ty - 3, tx + 6, ty + 9), 2.5f, 2.5f), solid_.Get(), 1.8f);
+                brush(glyph); target_->DrawRoundedRectangle(corners::rect(D2D1::RectF(tx - 6, ty - 3, tx + 6, ty + 9), 2.5f, 2.5f), solid_.Get(), 1.8f);
                 line(tx - 2, ty - 0.5f, tx - 2, ty + 6, glyph, 1.4f); line(tx + 2, ty - 0.5f, tx + 2, ty + 6, glyph, 1.4f);
                 if (bin_focus) drawCompanionCardFocus(box(t), 4);
             }
@@ -538,15 +559,13 @@ void Renderer::drawThemeStudio() {
     place(lift);
     target_->PopAxisAlignedClip();
     if (const float total = state.current() == theme_ui::Tab::looks ? layout.looksTotal(state) : layout.total(state.options), room = list.bottom - list.top, overflow = total - room; overflow > 0) { // A scroll thumb.
-        const float thumb = std::max(30.0f, room * room / total);
-        const float y = list.top + (room - thumb) * (std::clamp(scroll / overflow, 0.0f, 1.0f));
-        brush(gray(1, 0.12f)); target_->FillRoundedRectangle(D2D1::RoundedRect(D2D1::RectF(layout.listClip().right + 8, y, layout.listClip().right + 11, y + thumb), 1.5f, 1.5f), solid_.Get());
+        draw(ui::Scrollbar{.x = layout.listClip().right + 8, .top = list.top, .bottom = list.bottom, .offset = scroll, .range = overflow});
     }
 
     // The preview: the real home screen, live, in the screen's own proportions.
     const auto pv = layout.preview();
     if (scene) {
-        const auto rect = D2D1::RoundedRect(box(pv), 18, 18);
+        const auto rect = corners::rect(box(pv), 18, 18);
         Microsoft::WRL::ComPtr<ID2D1RoundedRectangleGeometry> mask;
         if (SUCCEEDED(factory_->CreateRoundedRectangleGeometry(rect, mask.GetAddressOf()))) {
             target_->PushLayer(D2D1::LayerParameters(D2D1::InfiniteRect(), mask.Get()), nullptr);

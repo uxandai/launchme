@@ -31,11 +31,11 @@ void Renderer::drawFileGlyph(file_browser::Kind kind, float cx, float cy, D2D1_C
         line(cx + 6, cy - 3, cx, cy - 9, ink, 1.8f);
         break;
     case Kind::drive:
-        target_->DrawRoundedRectangle(D2D1::RoundedRect(D2D1::RectF(cx - 12, cy - 7, cx + 12, cy + 7), 3, 3), solid_.Get(), 1.8f);
+        target_->DrawRoundedRectangle(corners::rect(D2D1::RectF(cx - 12, cy - 7, cx + 12, cy + 7), 3, 3), solid_.Get(), 1.8f);
         target_->FillEllipse(D2D1::Ellipse(D2D1::Point2F(cx + 6, cy), 1.8f, 1.8f), solid_.Get());
         break;
     case Kind::folder:
-        target_->DrawRoundedRectangle(D2D1::RoundedRect(D2D1::RectF(cx - 12, cy - 6, cx + 12, cy + 9), 2.5f, 2.5f), solid_.Get(), 1.8f);
+        target_->DrawRoundedRectangle(corners::rect(D2D1::RectF(cx - 12, cy - 6, cx + 12, cy + 9), 2.5f, 2.5f), solid_.Get(), 1.8f);
         line(cx - 12, cy - 5, cx - 12, cy - 9, ink, 1.8f);
         line(cx - 12, cy - 9, cx - 4, cy - 9, ink, 1.8f);
         line(cx - 4, cy - 9, cx - 1, cy - 6, ink, 1.8f);
@@ -56,7 +56,7 @@ void Renderer::drawPlaceGlyph(file_browser::Icon icon, float cx, float cy, D2D1_
     using file_browser::Icon;
     brush(ink);
     const auto box = [&](float left, float top, float right, float bottom, float radius = 2.5f) {
-        target_->DrawRoundedRectangle(D2D1::RoundedRect(D2D1::RectF(cx + left, cy + top, cx + right, cy + bottom), radius, radius), solid_.Get(), 1.8f);
+        target_->DrawRoundedRectangle(corners::rect(D2D1::RectF(cx + left, cy + top, cx + right, cy + bottom), radius, radius), solid_.Get(), 1.8f);
     };
     switch (icon) {
     case Icon::computer:
@@ -118,7 +118,7 @@ void Renderer::drawFileBrowser() {
     const auto body = settings_body_font_.Get();
     const auto fill = [&](settings_ui::Rect r, D2D1_COLOR_F ink, float radius = 12) {
         brush(ink);
-        target_->FillRoundedRectangle(D2D1::RoundedRect(box(r), radius, radius), solid_.Get());
+        target_->FillRoundedRectangle(corners::rect(box(r), radius, radius), solid_.Get());
     };
     // Rail places and list rows: pills without an outline.
     const auto fillPill = [&](settings_ui::Rect r, D2D1_COLOR_F ink) {
@@ -191,17 +191,11 @@ void Renderer::drawFileBrowser() {
     }
     target_->PopAxisAlignedClip();
     const float maximum = layout.maxScroll(count);
-    if (maximum > 0) {
-        const float height = list_bottom - list_top;
-        const float thumb = std::max(30.0f, height * height / (maximum + height));
-        const float y = list_top + (height - thumb) * std::clamp(ui.scroll / maximum, 0.0f, 1.0f);
-        fill({right + 9, list_top, right + 12, list_bottom}, gray(1, 0.06f), 1.5f);
-        fill({right + 9, y, right + 12, y + thumb}, gray(1, 0.35f), 1.5f);
-    }
+    draw(ui::Scrollbar{.x = right + 9, .top = list_top, .bottom = list_bottom, .offset = ui.scroll, .range = maximum});
 
     if (ui.request.images) {
         const auto box = layout.previewBox();
-        fill(box, gray(1, 0.034f));
+        fill(box, cardLift(0.034f));
         auto& image = file_browser_preview_;
         if (image.bitmap) fillImage(image, D2D1::RectF(box.left + 16, box.top + 16, box.right - 16, box.bottom - 16), 8, 1, false, nullptr, true);
         else if (!image.loaded())

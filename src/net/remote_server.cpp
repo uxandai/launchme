@@ -1,4 +1,5 @@
 #include "remote_server.hpp"
+#include "../platform/unix_descriptors.hpp"
 #include "../platform/ascii_text.hpp"
 #ifdef _WIN32
 #include <winsock2.h>
@@ -61,7 +62,7 @@ bool sendAll(Socket socket, std::string_view data) {
 #ifdef _WIN32
     constexpr int flags = 0;
 #else
-    constexpr int flags = MSG_NOSIGNAL; // A phone that hung up is no SIGPIPE.
+    constexpr int flags = unix_descriptors::no_signal; // A phone that hung up is no SIGPIPE.
 #endif
     while (!data.empty()) {
         const int sent = static_cast<int>(send(socket, data.data(), static_cast<int>(std::min<size_t>(data.size(), 64 * 1024)), flags));
@@ -149,7 +150,7 @@ bool Server::start(uint16_t port, Handler handler, bool loopback_only) {
 #else
     // Not inherited by games started meanwhile. Linux never shares a listening port without
     // SO_REUSEPORT; SO_REUSEADDR only lets a restart bind past the old connections' TIME_WAIT.
-    const Socket listener = socket(AF_INET, SOCK_STREAM | SOCK_CLOEXEC, IPPROTO_TCP);
+    const Socket listener = unix_descriptors::socket(AF_INET, SOCK_STREAM, IPPROTO_TCP);
     if (listener == no_socket) { stop(); return false; }
     const int reuse = 1;
     setsockopt(listener, SOL_SOCKET, SO_REUSEADDR, &reuse, sizeof(reuse));
@@ -193,7 +194,7 @@ void Server::run() {
 #ifdef _WIN32
         const Socket client = accept(listener, nullptr, nullptr);
 #else
-        const Socket client = accept4(listener, nullptr, nullptr, SOCK_CLOEXEC);
+        const Socket client = unix_descriptors::accept(listener);
 #endif
         if (client == no_socket) continue;
         {

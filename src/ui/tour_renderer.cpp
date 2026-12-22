@@ -132,6 +132,7 @@ std::optional<D2D1_RECT_F> Renderer::tourSpot(const TourView& tour, float& opene
         const bool beside = context_->menu_beside;
         context_menu::Rows rows{context_->menu_suspend, static_cast<int>(context_->menu_plugins.size()), context_->menu_session};
         rows.secondary_only = context_->psfive;
+        if (context_->menu_dialog) return inflate(box(menuDialogPanel(dialogMenuRows()).panel), spot_gap); // Under the card, which says it all.
         const float x = context_menu::left(active, beside, width), y = context_menu::top(active, rows, beside, height);
         const auto menu = D2D1::RectF(x, y, x + context_menu::width(active, beside), y + context_menu::height(rows));
         const auto card = D2D1::RectF(active.x, active.y, active.x + active.width(), active.y + active.size);
@@ -159,14 +160,14 @@ void Renderer::drawTour() {
     D2D1_POINT_2F anchor{};
     int side = right_of;
     const auto spot = tourSpot(*tour, opened, anchor, side);
-    const float dim = tour->layouts ? 0.88f : 0.74f;
+    const float dim = tour->layouts || !tour->setup.empty() ? 0.88f : 0.74f;
     // The spotlight clears with the step's fade-in and with its panel sliding in.
     const float clear = smoothFade(tour->fade) * opened;
     const auto screen = D2D1::RectF(-10, -10, width + 10, height + 10);
     ComPtr<ID2D1RoundedRectangleGeometry> hole;
     ComPtr<ID2D1RectangleGeometry> whole;
     ComPtr<ID2D1GeometryGroup> outside;
-    if (spot && SUCCEEDED(factory_->CreateRoundedRectangleGeometry(D2D1::RoundedRect(*spot, spot_radius, spot_radius), hole.GetAddressOf())) &&
+    if (spot && SUCCEEDED(factory_->CreateRoundedRectangleGeometry(corners::rect(*spot, spot_radius, spot_radius), hole.GetAddressOf())) &&
         SUCCEEDED(factory_->CreateRectangleGeometry(screen, whole.GetAddressOf()))) {
         ID2D1Geometry* parts[] = {whole.Get(), hole.Get()};
         factory_->CreateGeometryGroup(D2D1_FILL_MODE_ALTERNATE, parts, 2, outside.GetAddressOf());
@@ -197,9 +198,36 @@ void Renderer::drawTour() {
         }
         target_->PopAxisAlignedClip();
     }
+    if (!tour->setup.empty()) {
+        const tour::Layout layout{width, height, tour->card_bottom};
+        const int count = static_cast<int>(tour->setup.size());
+        for (int i = 0; i < count; ++i) drawTourStep(tour->setup[static_cast<size_t>(i)], layout.stepCard(i, count), tour->focus_tile == i, tour->hover_tile == i, smoothFade(tour->fade));
+    }
     if (spot && !tour->bubble_body.empty() && clear > 0.01f) drawTourBubble(*tour, anchor, side, clear);
     drawTourCard(*tour);
     if (fading) target_->PopLayer();
+}
+
+void Renderer::drawTourStep(const TourView::Setup& step, settings_ui::Rect r, bool focused, bool hovered, float alpha) {
+    constexpr float radius = 18, padding = 22;
+    const auto shape = corners::rect(box(r), radius, radius);
+    brush(gray(0.09f, 0.98f * alpha)); target_->FillRoundedRectangle(shape, solid_.Get());
+    if (focused || hovered) { brush(gray(1, (focused ? 0.07f : 0.04f) * alpha)); target_->FillRoundedRectangle(shape, solid_.Get()); }
+    if (focused) {
+        const auto ring = corners::rect(inflate(box(r), 4), radius + 4, radius + 4);
+        brush(uiAccent(alpha)); target_->DrawRoundedRectangle(ring, solid_.Get(), 2.6f);
+    } else { brush(gray(1, 0.12f * alpha)); target_->DrawRoundedRectangle(shape, solid_.Get(), 1); }
+    const float left = r.left + padding, width = r.right - r.left - 2 * padding;
+    desktopGlyph(step.icon, left + 17, r.top + padding + 17, 34, gray(0.94f, alpha));
+    if (step.done) {
+        const float cx = r.right - padding - 11, cy = r.top + padding + 13;
+        brush(uiAccent(0.9f * alpha)); target_->FillEllipse(D2D1::Ellipse(D2D1::Point2F(cx, cy), 12, 12), solid_.Get());
+        const auto ink = inkOn(uiAccent(), alpha);
+        line(cx - 5, cy, cx - 1.5f, cy + 4, ink, 2); line(cx - 1.5f, cy + 4, cx + 5.5f, cy - 4, ink, 2);
+    }
+    float y = r.top + padding + 54;
+    y += paragraph(step.title, left, y, width, menu_font_.Get(), gray(0.96f, alpha), 2) + 6;
+    paragraph(step.line, left, y, width, settings_body_font_.Get(), gray(0.68f, alpha), 3);
 }
 
 void Renderer::drawTourBubble(const TourView& tour, D2D1_POINT_2F anchor, int side, float alpha) {
@@ -226,10 +254,10 @@ void Renderer::drawTourBubble(const TourView& tour, D2D1_POINT_2F anchor, int si
     const auto fill = D2D1::ColorF(0.075f, 0.08f, 0.09f, 0.98f * alpha);
     const auto edge = uiAccent(0.6f * alpha);
     brush(fill);
-    target_->FillRoundedRectangle(D2D1::RoundedRect(frame, bubble_radius, bubble_radius), solid_.Get());
+    target_->FillRoundedRectangle(corners::rect(frame, bubble_radius, bubble_radius), solid_.Get());
     if (panel_borders_) {
         brush(edge);
-        target_->DrawRoundedRectangle(D2D1::RoundedRect(frame, bubble_radius, bubble_radius), solid_.Get(), 1.3f);
+        target_->DrawRoundedRectangle(corners::rect(frame, bubble_radius, bubble_radius), solid_.Get(), 1.3f);
     }
     // Pointer: a triangle from the edge toward the anchor; its base covers the outline under it.
     const float reach = bubble_radius + pointer_half;
@@ -278,7 +306,7 @@ void Renderer::drawTourCard(const TourView& tour) {
     constexpr float tag_height = 26, tag_gap = 10;
     const float tag_space = tour.tag.empty() ? 0.0f : tag_height + tag_gap;
     const auto card = box(layout.card(body + tag_space));
-    const auto rounded = [](D2D1_RECT_F r, float radius) { return D2D1::RoundedRect(r, radius, radius); };
+    const auto rounded = [](D2D1_RECT_F r, float radius) { return corners::rect(r, radius, radius); };
     brush(gray(0.07f, 0.98f));
     target_->FillRoundedRectangle(rounded(card, 20), solid_.Get());
     if (panel_borders_) {
@@ -319,8 +347,7 @@ void Renderer::drawTourCard(const TourView& tour) {
         const auto ink = drawButton(button, focused ? 1.0f : 0.0f, 1, false, hovered);
         const float middle = (button.top + button.bottom) * 0.5f;
         if (i == tour::back) {
-            brush(ink);
-            target_->FillEllipse(D2D1::Ellipse(D2D1::Point2F((button.left + button.right) * 0.5f, middle), 3.5f, 3.5f), solid_.Get());
+            drawBackArrow(button, ink);
             continue;
         }
         textLine(i == tour::skip ? tr(L"Pomiń") : tour.last ? tr(L"Gotowe") : tr(L"Dalej"), button.left + 10, middle,

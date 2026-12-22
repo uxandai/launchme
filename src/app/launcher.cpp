@@ -18,6 +18,9 @@
 #include "../platform/atomic_file.hpp"
 #include "../platform/system.hpp"
 #include "../platform/updater.hpp"
+#ifdef __APPLE__
+#include "../mac/login_item_mac.hpp"
+#endif
 #include <cstdlib>
 #include <fstream>
 #endif
@@ -55,6 +58,9 @@ bool Launcher::applyAutostart(bool enabled) {
 #ifdef LAUNCHME_UI_TEST
     (void)enabled;
     return true; // Tests never change what starts with Windows.
+#elif defined(__APPLE__)
+    const char* home = std::getenv("HOME");
+    return home && *home == '/' && login_item::apply(enabled, system_info::executablePath(), std::filesystem::path(home) / "Library" / "LaunchAgents");
 #elif !defined(_WIN32)
     // The desktop's autostart entry ($XDG_CONFIG_HOME/autostart, XDG Autostart), started minimized.
     const char* config = std::getenv("XDG_CONFIG_HOME");
@@ -205,6 +211,7 @@ bool Launcher::initialize(HWND hwnd) {
     companionApplyHomes(); // Where they live, before anything reads their clocks.
     // The desktop window unless Interfejs → "Uruchamiaj w trybie TV" asks for Tryb TV.
     desktop_mode_ = !settings_.launch_tv_mode;
+    audio_.setFocusWeight([this] { return focusWeight(); });
     audio_.setDesktop(desktop_mode_);
     if (desktop_mode_) {
         desktop_section_ = settings_.desktop_section.empty() ? std::string("all") : settings_.desktop_section;
@@ -267,9 +274,11 @@ bool Launcher::initialize(HWND hwnd) {
     renderer_.setCoverAccent(settings_.cover_accent_rgb);
     applyAccentColors();
     renderer_.setDesktopTheme(settings_.desktop_theme);
+    applyScheme();
     renderer_.setDesktopGlass(settings_.desktop_glass);
     renderer_.setFocusGap(settings_.focus_gap);
     renderer_.setGlow(settings_.glow_level, settings_.glow_pulse, settings_.glow_trace, settings_.cover_art_glow);
+    renderer_.setGlassSweep(settings_.glass_sweep);
     renderer_.setBackgroundGrid(settings_.background_grid, settings_.background_grid_style);
     renderer_.setWallpaperUpscale(settings_.wallpaper_upscale);
     setBackgrounds4k(settings_.backgrounds_4k);
@@ -344,8 +353,10 @@ bool Launcher::initialize(HWND hwnd) {
     initializeUpdates(); // The previous update's old files away, its changes shown once; then a look for a newer one.
 #ifndef _WIN32
     shortcutProgram(false); // The shortcuts' helper follows Launchme when it moved (a new AppImage).
+#ifndef __APPLE__ // Proton's own; a Mac plays through Soju.
     compatRefreshDatabase();
     compatAutoUpdate();
+#endif
     steamGamePendingWatch(); // Steam games' changes still waiting for Steam to close.
 #endif
     if (desktop_mode_) { applyWindowMode(); buildDesktopSidebar(); } // The window's style and place; ShowWindow follows in main.cpp.
@@ -588,6 +599,7 @@ void Launcher::tick() {
     if (screen_ == ScreenMode::details && !details_loading_ && GetTickCount64() >= next_install_poll_) requestDetails();
     pollPluginPageRefresh();
     pollStoreHub();
+    pollRecomps();
     pollPluginDownloads();
     pollPluginLibraries();
     aureliaPoll(GetTickCount64());
@@ -694,10 +706,10 @@ void Launcher::tick() {
     const bool companion_motion = tickCompanion(dt);
     const bool tarot_motion = tickTarot(dt);
     const bool profile_motion = tickProfile(dt);
-    const bool case_motion = tickGameCase(dt);
+    const bool case_motion = tickBigBox(dt), manual_motion = tickGameManual(dt);
     tickGameIndex();
     tickUpdates();
-    bool needs_paint = scanning_ || startup_hold || detail_ < 1.0f || screen_transitioning || wallpaper_moving || glance_motion || screenshots_motion || companion_motion || tarot_motion || profile_motion || case_motion ||
+    bool needs_paint = scanning_ || startup_hold || detail_ < 1.0f || screen_transitioning || wallpaper_moving || glance_motion || screenshots_motion || companion_motion || tarot_motion || profile_motion || case_motion || manual_motion ||
                        dashboardEditing() || (friends_open_ && !friends_list_ && media_.playing) ||
                        launch_progress_ > 0.003f || pending_launch_ || launchAnimationMoving(now) ||
                         (friends_progress_ > 0.003f && friends_progress_ < 0.997f) ||
@@ -980,6 +992,7 @@ void Launcher::tick() {
         (!desktop_mode_ && settings_.home_layout == AppSettings::HomeLayout::psfive && screen_ != ScreenMode::shelves) ||
         settings_.home_layout != AppSettings::HomeLayout::psfive)) psfive_intro_ = false;
     if (!desktop) animateFocus(dt, focus_x, focus_y, focus_w, focus_h, needs_paint);
+    else if (!gameOverlayOpen()) animateMenuFocus(dt, needs_paint); // The Znajomi page's frame and scroll; over a game the overlay steps them.
     tickTour(dt, needs_paint);
     if (settingsOpen()) {
         needs_paint |= settings_preview_.tick(GetTickCount64());
@@ -997,6 +1010,7 @@ void Launcher::tick() {
     // Otherwise frames are painted only for real state changes - no GPU work while
     // a game runs or the screen idles. Static panels always repaint on change only.
     const bool visible_activity = searching() || scanning_ || (gogInstallOpen() && gog_install_ui_.snapshot.busy()) ||
+        (recompOpen() && recomps_.ui.stage == recomps_ui::Stage::running) ||
         std::any_of(cards_.begin(), cards_.end(), [](const GameCard& card) { return card.game.installation.moving(); });
     const bool watched = windowWatched();
     const bool ambient = watched && (now - last_input_ < std::chrono::seconds(60) || visible_activity);
@@ -1033,6 +1047,7 @@ void Launcher::tick() {
     pollPcInstallations();
     pollDrmFree();
     if (gogInstallOpen() && gog_install_ui_.snapshot.busy()) needs_paint = true;
+    if (recompOpen() && recomps_.job) needs_paint = true; // The disc turns in the drive.
     // Pobierania follows the sources four times a second while it is open.
     if (downloadsOpen()) {
         const auto stamp = std::chrono::steady_clock::now();
@@ -1108,10 +1123,10 @@ void Launcher::tick() {
     // screen a gliding name or a pulsing frame does not need every refresh.
     bool decorative = music_decorative;
     if (renderer_.marqueeActive() && GetForegroundWindow() == hwnd_) decorative = true; // A long focused name glides (fadingLine).
-    // Card rows (controllers, companions, the TV layouts): their focus frame glides, pulses or
-    // carries its travelling light as a focused cover's does.
+    // Card rows (controllers, companions, the TV layouts) and the on-screen keyboard: their focus frame
+    // glides, pulses or carries its travelling light as a focused cover's does.
     if (GetForegroundWindow() == hwnd_ && !IsIconic(hwnd_) &&
-        ((screen_ == ScreenMode::devices && device_state_.panel == devices::Panel::controllers && device_state_.gallery()) ||
+        (keyboard_.open || (screen_ == ScreenMode::devices && device_state_.panel == devices::Panel::controllers && device_state_.gallery()) ||
          (settingsOpen() && std::any_of(settings_rows_.begin(), settings_rows_.end(), [](const settings_ui::Row& row) {
               return row.control == settings_ui::Control::pads || row.control == settings_ui::Control::avatar || row.control == settings_ui::Control::layout;
           }))))
@@ -1129,11 +1144,12 @@ void Launcher::tick() {
         else if (!IsIconic(hwnd_)) InvalidateRect(hwnd_, nullptr, FALSE);
     }
     // Fewer wake-ups while nothing moves: after 3 s of a still screen without input 60 Hz, after 20 s
-    // 30 Hz (a pad press is still seen within a frame of that), 10 Hz behind a game. Any motion, paint
+    // 30 Hz (a pad press is still seen within a frame of that; 15 Hz with no pad, as keys and the mouse
+    // wake the loop themselves), 10 Hz behind a game. Any motion, paint
     // or input brings the full rate back with the next tick (main.cpp: FrameClock::limit).
     if (needs_paint || paint_deferred_ || gameOverlayOpen() || profiler_.overlay() || emulationIntroVisible()) still_since_ = now;
     const auto still = std::min(now - still_since_, now - last_input_);
-    frame_limit_ = (background_mode_ && !emulationIntroVisible()) ? 10 : still >= std::chrono::seconds(20) ? 30 : still >= std::chrono::seconds(3) ? 60 : 240;
+    frame_limit_ = (background_mode_ && !emulationIntroVisible()) ? 10 : still >= std::chrono::seconds(20) ? (pad_connected_ ? 30 : 15) : still >= std::chrono::seconds(3) ? 60 : 240;
     // Only the decorative motion (and no input for a moment): 60 Hz. Input within the last
     // half-second keeps the full rate, so a key press is answered within a refresh.
     if (decorative_only && !paint_deferred_ && now - last_input_ >= std::chrono::milliseconds(500)) frame_limit_ = std::min(frame_limit_, 60);

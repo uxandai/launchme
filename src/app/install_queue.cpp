@@ -7,13 +7,14 @@
 
 namespace {
 bool queuedSource(GameSource source) {
-    return source == GameSource::gog || source == GameSource::epic || source == GameSource::amazon || source == GameSource::xbox || source == GameSource::battlenet;
+    return source == GameSource::gog || source == GameSource::epic || source == GameSource::amazon || source == GameSource::xbox ||
+           source == GameSource::battlenet || source == GameSource::itch;
 }
 }
 
 bool Launcher::storeInstallBusy() const {
     return (gog_service_ && gog_service_->installBusy()) || (epic_service_ && epic_service_->busy()) ||
-           (amazon_service_ && amazon_service_->busy()) || (xbox_service_ && xbox_service_->busy()) || gog_install_ui_.snapshot.busy();
+           (amazon_service_ && amazon_service_->busy()) || (xbox_service_ && xbox_service_->busy()) || itchBusy() || gog_install_ui_.snapshot.busy();
 }
 
 int Launcher::installQueuePosition(const Game& game) const {
@@ -53,6 +54,7 @@ void Launcher::openStoreInstall(const Game& game) {
     case GameSource::epic: openEpicInstall(game); break;
     case GameSource::amazon: openAmazonInstall(game); break;
     case GameSource::xbox: openXboxInstall(game); break;
+    case GameSource::itch: openItchInstall(game); break;
     case GameSource::battlenet: openBnetInstall(game); break;
     default: break;
     }

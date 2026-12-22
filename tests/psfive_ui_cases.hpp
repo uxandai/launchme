@@ -153,7 +153,12 @@ int LauncherUiTest::psfive(HWND window) {
         app.homePage(1); app.homePage(1); app.homePage(1); settle();
         if (app.category_ != 3 || app.category_menu_open_ || app.psfive_top_ != 3 || !capture(L"psfive-category-tabs-focus.png")) return 4879;
         app.psfiveFocusTop(-1); app.showCategory(0); settle(); app.paint();
-        const auto next = library_tabs::home::tab(1, view.width, 0);
+        const auto next = library_tabs::home::tab(1, view.width, 0, app.homeTabsTaken());
+        // The strip and its RB cap end before the search icon, on a wide, a 16:10 and a small canvas.
+        for (const float width : {view.width, 1440.0f, 1280.0f}) {
+            const float taken = width - psfive_layout::topItem(0, width, app.settings_.psfive_clock).left;
+            if (library_tabs::home::tab(2, width, 0, taken).right + 10 + library_tabs::hint_room > width - taken + 0.5f || library_tabs::home::tab(0, width, 0, taken).left < 0) return 9140;
+        }
         app.mouse_transition_until_ = 0;
         app.click((next.left + next.right) * 0.5f * view.scale, (next.top + next.bottom) * 0.5f * view.scale, false);
         if (app.category_ != 1 || app.psfiveTopFocused()) return 4880;
@@ -298,7 +303,8 @@ int LauncherUiTest::psfive(HWND window) {
         context_menu::row(MenuItem::plugin, session_menu) < 6 ||
         context_menu::row(MenuItem::more, session_menu) != -1) return 5052;
     app.menu_progress_ = 1; settle();
-    const auto menu = context_menu::bounds(app.cards_[app.selected_], app.menuRows(), app.menuBeside(), view.width, view.height, app.libraryMenuAnchor());
+    auto menu_rows = app.menuRows(); menu_rows.compat = false; // One row more off Windows.
+    const auto menu = context_menu::bounds(app.cards_[app.selected_], menu_rows, app.menuBeside(), view.width, view.height, app.libraryMenuAnchor());
     if (menu.bottom > layout::action(1, view.height).top || menu.left != layout::action(1, view.height).left) return 4916;
     if (!capture(L"psfive-menu.png")) return 4917;
     { // Duże menu gry: the same menu as a large dialog; the white button glides between the rows.

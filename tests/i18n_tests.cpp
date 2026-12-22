@@ -1,4 +1,5 @@
 #include "../src/i18n/i18n.hpp"
+#include "../src/i18n/wording.hpp"
 #include "../src/platform/text_encoding.hpp"
 
 #include <algorithm>
@@ -112,8 +113,9 @@ int main() {
         }
         i18n::setLanguage(language);
         if (own.contains(L"Graj") && std::wstring(tr(L"Graj")) != own.at(L"Graj")) return 24;
-        for (const auto& [polish, english] : table)
-            if (!own.contains(polish) && std::wstring(tr(polish.c_str())) != english) return 25; // Falls back to English.
+        for (const auto& entry : table) // The rest falls back to English (a line with another system's wording: below).
+            if (!own.contains(entry.first) && std::wstring(tr(entry.first.c_str())) != entry.second &&
+                std::none_of(std::begin(i18n::wordings), std::end(i18n::wordings), [&](const auto& line) { return entry.first == line.polish; })) return 25;
         if (tr(unknown) != unknown || !i18n::matches(own.begin()->second, own.begin()->first.c_str())) return 26;
         std::cout << name << ": " << own.size() << " of " << table.size() << " entries translated\n";
     }
@@ -136,6 +138,15 @@ int main() {
     }
     size_t files = 0, keys = 0;
     std::vector<std::string> missing;
+    // Other systems' wording: each line replaces a real key and has its own English.
+    const auto product = [](std::wstring_view key) { // A name, the same in every language.
+        return key == L"Proton / Wine" || key == L"Wine" || key == L"Protontricks" || key == L"Winetricks";
+    };
+    for (const auto& wording : i18n::wordings) {
+        for (const wchar_t* key : {wording.polish, wording.on_linux, wording.on_mac})
+            if (key && std::wstring(i18n::translate(key, i18n::Language::en)) == key && !product(key))
+                missing.push_back("i18n/wording.hpp: " + utf8(key));
+    }
     for (const auto& item : std::filesystem::recursive_directory_iterator(root)) {
         const auto extension = item.path().extension();
         if (!item.is_regular_file() || (extension != L".cpp" && extension != L".hpp")) continue;

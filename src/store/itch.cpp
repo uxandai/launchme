@@ -130,32 +130,41 @@ std::vector<Upload> fetchUploads(const std::string& api_key, uint64_t game_id, u
         u.p_linux = boolField(item, "p_linux") || traitHas(item, "p_linux");
         u.p_osx = boolField(item, "p_osx") || traitHas(item, "p_osx");
         if (const auto* ch = item.get("channel_name"); ch && ch->type == json::Value::Type::string) u.channel_name = ch->text;
+        if (const auto* md5 = item.get("md5_hash"); md5 && md5->type == json::Value::Type::string && md5->text.size() == 32 &&
+            md5->text.find_first_not_of("0123456789abcdefABCDEF") == std::string::npos) u.md5 = ascii_text::lower(md5->text);
+        u.build = numField(item, "build_id");
         if (u.id) out.push_back(std::move(u));
     }
     return out;
 }
 
-std::optional<Upload> selectBestUpload(const std::vector<Upload>& uploads, bool target_windows) {
-    if (uploads.empty()) return std::nullopt;
-    auto score = [&](const Upload& u) -> int {
-        int s = 0;
-        const std::string low = ascii_text::lower(text_encoding::utf8Lenient(u.filename));
-        if (target_windows) {
-            if (u.p_windows) s += 100;
-            else if (u.p_linux || u.p_osx) s -= 100;
-        } else {
-            if (u.p_linux) s += 120;
-            else if (u.p_windows) s += 60; // Playable via Proton/Wine.
-            else if (u.p_osx) s -= 100;
+int uploadScore(const Upload& upload, GameSystem host) {
+    const bool native = host == GameSystem::mac ? upload.p_osx : host == GameSystem::gnu_linux ? upload.p_linux : upload.p_windows;
+    const bool any = upload.p_windows || upload.p_linux || upload.p_osx;
+    const std::string low = ascii_text::lower(text_encoding::utf8Lenient(upload.filename));
+    const auto has = [&](std::string_view part) { return low.find(part) != std::string::npos; };
+    int score = native ? 120 : upload.p_windows ? 60 : any ? -200 : low.ends_with(".exe") ? 40 : 5; // Not labelled: perhaps.
+    if (host == GameSystem::mac ? has("arm64") || has("silicon") || has("universal") : has("64")) score += 15;
+    if (host != GameSystem::mac && (has("arm64") || has("aarch64"))) score -= 30;
+    if (low.ends_with(".zip") || low.ends_with(".tar.gz") || low.ends_with(".tar.xz") || low.ends_with(".exe") || low.ends_with(".appimage") || low.ends_with(".dmg")) score += 10;
+    // Beside the game rather than the game: music, books, packages of the system, setup programs.
+    for (const auto* ending : {".pdf", ".mp3", ".ogg", ".flac", ".wav", ".png", ".jpg", ".txt", ".epub", ".apk", ".deb", ".rpm", ".html"}) if (low.ends_with(ending)) score -= 300;
+    for (const auto* part : {"soundtrack", "artbook", "wallpaper", "manual", "source code"}) if (has(part)) score -= 300;
+    for (const auto* word : {"ost", "music"}) // Whole words: "lost", "frost" are games.
+        for (size_t at = low.find(word); at != std::string::npos; at = low.find(word, at + 1)) {
+            const auto letter = [&](size_t i) { return i < low.size() && low[i] >= 'a' && low[i] <= 'z'; };
+            if (!(at && letter(at - 1)) && !letter(at + std::string_view(word).size())) { score -= 300; break; }
         }
-        if (low.find("64") != std::string::npos || low.find("x86_64") != std::string::npos) s += 15;
-        if (low.ends_with(".zip") || low.ends_with(".tar.gz") || low.ends_with(".exe") || low.ends_with(".appimage")) s += 10;
-        if (low.find("ost") != std::string::npos || low.find("soundtrack") != std::string::npos || low.ends_with(".pdf")) s -= 80;
-        return s;
-    };
+    if (has("setup") || has("installer")) score -= 35;
+    if (has("demo")) score -= 20;
+    return score;
+}
+
+std::optional<Upload> selectBestUpload(const std::vector<Upload>& uploads, GameSystem host) {
     const auto best = std::max_element(uploads.begin(), uploads.end(), [&](const Upload& a, const Upload& b) {
-        return score(a) < score(b);
+        return uploadScore(a, host) < uploadScore(b, host);
     });
+    if (best == uploads.end() || uploadScore(*best, host) <= 0) return std::nullopt;
     return *best;
 }
 

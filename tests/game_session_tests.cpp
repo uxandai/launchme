@@ -6,13 +6,16 @@
 #include <Windows.h>
 #ifndef _WIN32
 #include "../src/platform/proc_fs.hpp"
+#include "../src/platform/system.hpp"
 #include "../src/platform/process_spawn.hpp"
 #include "../src/platform/text_encoding.hpp"
 #include <csignal>
 #include <fcntl.h>
 #include <map>
 #include <sys/mman.h>
+#ifndef __APPLE__
 #include <sys/prctl.h>
+#endif
 #include <sys/wait.h>
 #include <unistd.h>
 #endif
@@ -442,14 +445,14 @@ int emulatorWindowGame() {
     return 0;
 }
 #else
-// Redirect ~/.steam/registry.vdf (HOME) in this test process only; never read/write the user's Steam state.
+// Redirect Steam's registry.vdf (HOME) in this test process only; never read/write the user's Steam state.
 class SteamRegistry {
 public:
     SteamRegistry() {
         if (const char* home = std::getenv("HOME")) previous_ = home;
         home_ = std::filesystem::temp_directory_path() / ("launchme-test-steam-" + std::to_string(getpid()) + '-' + std::to_string(GetTickCount64()));
         std::error_code ec;
-        std::filesystem::create_directories(home_ / ".steam", ec);
+        std::filesystem::create_directories(folder(), ec);
         ready_ = !ec && ::setenv("HOME", home_.c_str(), 1) == 0 && write();
     }
     ~SteamRegistry() {
@@ -463,11 +466,18 @@ public:
         return write();
     }
 private:
+    std::filesystem::path folder() const {
+#ifdef __APPLE__
+        return home_ / "Library" / "Application Support" / "Steam";
+#else
+        return home_ / ".steam";
+#endif
+    }
     bool write() {
         std::string apps;
         for (const auto& [app, running] : apps_)
             apps += "\t\t\t\t\t\t\"" + std::to_string(app) + "\"\n\t\t\t\t\t\t{\n\t\t\t\t\t\t\t\"Running\"\t\t\"" + std::to_string(running) + "\"\n\t\t\t\t\t\t}\n";
-        return atomic_file::write(home_ / ".steam" / "registry.vdf", "\"Registry\"\n{\n\t\"HKCU\"\n\t{\n\t\t\"Software\"\n\t\t{\n\t\t\t\"Valve\"\n\t\t\t{\n\t\t\t\t\"Steam\"\n\t\t\t\t{\n"
+        return atomic_file::write(folder() / "registry.vdf", "\"Registry\"\n{\n\t\"HKCU\"\n\t{\n\t\t\"Software\"\n\t\t{\n\t\t\t\"Valve\"\n\t\t\t{\n\t\t\t\t\"Steam\"\n\t\t\t\t{\n"
             "\t\t\t\t\t\"RunningAppID\"\t\t\"" + std::to_string(foreground_) + "\"\n\t\t\t\t\t\"Apps\"\n\t\t\t\t\t{\n" + apps + "\t\t\t\t\t}\n\t\t\t\t}\n\t\t\t}\n\t\t}\n\t}\n}\n");
     }
     std::filesystem::path home_;
@@ -480,7 +490,9 @@ private:
 // Child mode: a busy counter in a shared file mapping proves whether it runs. SIGUSR1 makes it
 // not dumpable (its /proc/<pid>/exe then denied, as a protected game's image on Windows).
 int child(const wchar_t* mapping_name) {
+#ifndef __APPLE__
     std::signal(SIGUSR1, [](int) { ::prctl(PR_SET_DUMPABLE, 0, 0, 0, 0); });
+#endif
     const int fd = ::open(text_encoding::utf8(mapping_name).c_str(), O_RDWR | O_CLOEXEC);
     auto* counter = fd >= 0 ? static_cast<volatile long*>(::mmap(nullptr, sizeof(long), PROT_READ | PROT_WRITE, MAP_SHARED, fd, 0)) : nullptr;
     if (!counter || counter == MAP_FAILED) return 1;
@@ -570,6 +582,7 @@ int runningDiscovery(const std::filesystem::path& executable, const Counter& cou
     if (!registry.report(direct.app_id, 0, 0) || watch.read(direct) != GameActivity::running || !watch.holding()) return 66;
     // A process that denies inspection (not dumpable, like a protected game) stays alive and
     // makes its executable's activity unknown, never stopped.
+#ifndef __APPLE__ // macOS always names the programs of the user's own processes.
     ::kill(cleanup.process.pid, SIGUSR1);
     std::error_code denied;
     for (int i = 0; i < 200; ++i) {
@@ -579,6 +592,7 @@ int runningDiscovery(const std::filesystem::path& executable, const Counter& cou
     }
     if (!denied) return 76;
     if (!process_freeze::alive(exact) || readGameActivity(by_exe) != GameActivity::unknown || watch.read(direct) != GameActivity::running) return 77;
+#endif
     cleanup.process.end();
     if (process_freeze::alive(exact)) return 78;
     if (!findRunningGames(candidates).empty()) return 45;
@@ -590,7 +604,7 @@ int runningDiscovery(const std::filesystem::path& executable, const Counter& cou
 
 // Suspends and resumes only a child copy of this test executable (SIGSTOP/SIGCONT).
 int realSuspension() {
-    const auto executable = std::filesystem::read_symlink("/proc/self/exe");
+    const auto executable = system_info::executablePath();
     Counter counter;
     if (!counter.value) return 20;
     Child process;
@@ -624,7 +638,7 @@ int realSuspension() {
 
 // A copy named cemu stands in for the emulator; it only sleeps (--idle) and is killed here.
 int emulatorPlaytime() {
-    const auto executable = std::filesystem::read_symlink("/proc/self/exe");
+    const auto executable = system_info::executablePath();
     const auto folder = std::filesystem::temp_directory_path() / ("launchme-emu-" + std::to_string(getpid()));
     std::error_code ec;
     std::filesystem::create_directories(folder, ec);

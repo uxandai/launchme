@@ -10,33 +10,36 @@ int LauncherUiTest::storeHub(HWND window) {
         std::mutex mutex;
     };
     const auto world = std::make_shared<World>();
+    const auto prefixes = std::filesystem::temp_directory_path() / L"launchme-prefixes"; // Names only: nothing is made there.
     const auto prepare = [&](Launcher& app, launchers::Machine machine) {
         app.hwnd_ = window; app.execute_ = fakeExecute;
         app.browse_ = [](const std::wstring& url) { dispatched.push_back(url); };
         app.settings_.launch_animation = false; app.settings_.glance = app.settings_.companion = false;
         app.launcher_windows_ = machine.windows;
         app.launcher_machine_ = [machine] { return machine; };
-        app.launcher_probe_ = [world, machine] {
+        app.launcher_probe_ = [world, machine, prefixes] {
             launchers::Probe probe;
             probe.windows = machine.windows;
             probe.variable = [](std::wstring_view name) { return L"C:\\" + std::wstring(name); };
             // Installed: the first known place of each launcher the world holds.
             probe.exists = [world](const std::filesystem::path& file) {
                 std::lock_guard lock(world->mutex);
+                const auto whole = file.wstring(); // Windows' paths, on any system.
+                const auto name = whole.substr(whole.find_last_of(L"\\/") + 1);
                 for (const auto& entry : launchers::catalog())
                     if (world->installed.contains(std::string(entry.id)) && !entry.programs[0].empty() &&
-                        file.filename().wstring() == std::wstring(entry.programs[0].substr(entry.programs[0].rfind(L'\\') + 1))) return true;
+                        name == std::wstring(entry.programs[0].substr(entry.programs[0].rfind(L'\\') + 1))) return true;
                 return false;
             };
             probe.prefix_users = {L"steamuser"};
-            probe.wine_prefix = [world](std::string_view id) {
+            probe.wine_prefix = [world, prefixes](std::string_view id) {
                 std::lock_guard lock(world->mutex);
-                return world->installed.contains(std::string(id)) ? std::filesystem::path(L"C:\\prefixes\\made") : std::filesystem::path{};
+                return world->installed.contains(std::string(id)) ? prefixes / L"made" : std::filesystem::path{};
             };
             return probe;
         };
-        app.launcher_prefixes_ = [] { return std::vector<std::filesystem::path>{L"C:\\prefixes\\default", L"C:\\prefixes\\battle-net"}; };
-        app.launcher_new_prefix_ = [](const std::wstring&) { return std::filesystem::path(L"C:\\prefixes\\made"); };
+        app.launcher_prefixes_ = [prefixes] { return std::vector<std::filesystem::path>{prefixes / L"default", prefixes / L"battle-net"}; };
+        app.launcher_new_prefix_ = [prefixes](const std::wstring&) { return prefixes / L"made"; };
         app.launcher_backend_ = [world] {
             launcher_install::Backend backend;
             backend.winget = L"winget.exe"; backend.flatpak = L"flatpak";
@@ -129,8 +132,8 @@ int LauncherUiTest::storeHub(HWND window) {
         return true;
     };
     const auto pictures = [](Launcher& app) {
-        return app.store_hub_.image_pending.empty() && std::all_of(app.plugin_page_.rows.begin(), app.plugin_page_.rows.end(), [&](const auto& row) {
-            return !row.tile || row.image.empty() || app.store_hub_.images.contains(row.image); });
+        return app.recomps_.picture_pending.empty() && std::all_of(app.plugin_page_.rows.begin(), app.plugin_page_.rows.end(), [&](const auto& row) {
+            return !row.tile || row.image.empty() || row.top > app.plugin_page_.scroll + 400 || app.recomps_.pictures.contains(row.image); }); // Those below come with the scroll.
     };
     const auto logged = [&](std::wstring_view text) {
         std::lock_guard lock(world->mutex);
@@ -147,7 +150,7 @@ int LauncherUiTest::storeHub(HWND window) {
             app.onLibrary(std::move(library)); app.showCategory(0);
         }
         // On by default; the Stores entry opens Launchery at once, with no plugin installed, under the two tabs.
-        if (!app.settings_.store_hub || !loadAppSettings().store_hub || app.storeTabCount() != 2) return 12301;
+        if (!app.settings_.store_hub || !loadAppSettings().store_hub || app.storeTabCount() != app.storeHubTabs() || app.storeHubTabs() < 3) return 12301;
         app.openStores();
         if (app.screen_ != ScreenMode::plugin_page || !app.storeTabsShown() || !app.storeHubPage() || app.storeTabIndex() != 0 || !app.plugin_page_.tiled ||
             app.plugin_page_.title != tr(L"Launchery") || app.plugin_page_.columns < 2) return 12302;
@@ -155,14 +158,24 @@ int LauncherUiTest::storeHub(HWND window) {
         if (!pumpFor(app, [&] { return app.store_hub_.machine_known && !app.store_hub_.detecting && pictures(app); })) return 12303;
         const int steam = rowOf(app, "steam"), gog = rowOf(app, "gog"), epic = rowOf(app, "epic"), esde = rowOf(app, "esde");
         if (steam < 0 || gog < 0 || epic < 0 || esde < 0 || rowOf(app, "lutris") >= 0) return 12304; // Lutris is Linux's.
-        if (app.plugin_page_.rows[steam].badge != tr(L"Zainstalowany") || !app.plugin_page_.rows[gog].badge.empty() || app.plugin_page_.focus != steam) return 12305;
+        if (app.plugin_page_.rows[steam].badge != tr(L"Zainstalowany") || !app.plugin_page_.rows[rowOf(app, "gog")].badge.empty() || app.plugin_page_.focus != steam) return 12305;
         if (!capture(app, L"stores-launchers.png")) return 12306;
-        // The grid: right along the line, down to the next one, left of the first column the back button.
-        app.pluginPageSide(1); if (app.plugin_page_.focus != steam + 1) return 12307;
-        app.changeCategory(1); if (app.plugin_page_.rows[app.plugin_page_.focus].top <= app.plugin_page_.rows[steam].top) return 12308;
-        app.changeCategory(-1); app.pluginPageSide(-1); app.pluginPageSide(-1);
+        // What is installed stands first, alone in its section. The grid: down to the next section, right
+        // along its line, left of the first column the back button; the chips are above the tiles.
+        app.changeCategory(1);
+        const int below = app.plugin_page_.focus;
+        if (below <= steam || !app.plugin_page_.rows[below].tile || app.plugin_page_.rows[below].top <= app.plugin_page_.rows[steam].top) return 12307;
+        app.pluginPageSide(1); if (app.plugin_page_.focus != below + 1) return 12308;
+        app.pluginPageSide(-1); app.pluginPageSide(-1);
         if (app.plugin_page_.focus != -1) return 12309;
-        app.pluginPageSide(1); if (app.plugin_page_.focus != steam) return 12310;
+        app.plugin_page_.focus = steam; app.changeCategory(-1);
+        if (app.plugin_page_.focus < 0 || !app.plugin_page_.rows[app.plugin_page_.focus].chip) return 12310;
+        // A chip narrows the page to its launchers and keeps the focus; "Wszystkie" brings them back.
+        app.plugin_page_.focus = command(app, "view-installed"); app.pluginPageAccept();
+        if (rowOf(app, "steam") < 0 || rowOf(app, "gog") >= 0 || app.plugin_page_.focus != command(app, "view-installed")) return 12410;
+        app.plugin_page_.focus = command(app, "view-all"); app.pluginPageAccept();
+        if (rowOf(app, "gog") != gog) return 12411;
+        app.plugin_page_.focus = steam;
         // No line of text stands under the tabs once the launchers are known.
         if (!app.plugin_page_.status.empty()) return 12341;
         // A tile never acts by itself: it opens the launcher's card. Installed: open, uninstall, its page.
@@ -177,17 +190,17 @@ int LauncherUiTest::storeHub(HWND window) {
         app.plugin_page_.focus = steam; app.pluginPageAccept(); app.back();
         if (app.plugin_page_.dialog || !app.storeHubPage() || app.plugin_page_.focus != steam) return 12345;
         // Not installed: the card offers the installation and says how; only its row starts it.
-        app.plugin_page_.focus = gog; app.pluginPageAccept();
+        app.plugin_page_.focus = rowOf(app, "gog"); app.pluginPageAccept();
         if (!app.plugin_page_.dialog || command(app, "install") < 0 || command(app, "open") >= 0 || command(app, "uninstall") >= 0 || !app.store_hub_.jobs.empty() ||
             app.plugin_page_.rows[command(app, "install")].subtitle != L"winget install GOG.Galaxy") return 12346;
         if (!capture(app, L"stores-launcher-card-install.png")) return 12347;
         if (!pick(app, "gog", "install") || app.plugin_page_.dialog) return 12348;
-        if (!app.store_hub_.jobs.contains("gog") || !app.plugin_page_.rows[gog].busy) return 12312;
+        if (!app.store_hub_.jobs.contains("gog") || !app.plugin_page_.rows[rowOf(app, "gog")].busy) return 12312;
         // Its card while it installs: nothing to pick but closing.
-        app.plugin_page_.focus = gog; app.pluginPageAccept();
+        app.plugin_page_.focus = rowOf(app, "gog"); app.pluginPageAccept();
         if (!app.plugin_page_.dialog || command(app, "install") >= 0 || command(app, "open") >= 0 || !pick(app, "gog", "cancel")) return 12349;
         if (!pumpFor(app, [&] { return app.store_hub_.jobs.empty() && !app.store_hub_.detecting && app.store_hub_.found.contains("gog"); })) return 12313;
-        if (!logged(L"winget.exe install --disable-interactivity") || app.plugin_page_.rows[gog].badge != tr(L"Zainstalowany") || app.plugin_page_.rows[gog].busy) return 12314;
+        if (!logged(L"winget.exe install --disable-interactivity") || app.plugin_page_.rows[rowOf(app, "gog")].badge != tr(L"Zainstalowany") || app.plugin_page_.rows[rowOf(app, "gog")].busy) return 12314;
         { std::lock_guard lock(world->mutex); if (world->log.size() != 1) return 12315; }
         // Uninstalling asks once more, opening on "Anuluj"; Anuluj returns to the card, the answer removes it.
         { std::lock_guard lock(world->mutex); world->log.clear(); }
@@ -197,22 +210,22 @@ int LauncherUiTest::storeHub(HWND window) {
         app.pluginPageAccept();
         if (!app.plugin_page_.dialog || command(app, "uninstall") < 0 || !app.store_hub_.jobs.empty()) return 12352;
         if (!pick(app, "gog", "uninstall") || !pick(app, "gog", "uninstall-yes") || app.plugin_page_.dialog || !app.store_hub_.jobs.contains("gog") ||
-            app.plugin_page_.rows[gog].badge != tr(L"Odinstalowywanie…")) return 12353;
+            app.plugin_page_.rows[rowOf(app, "gog")].badge != tr(L"Odinstalowywanie…")) return 12353;
         if (!pumpFor(app, [&] { return app.store_hub_.jobs.empty() && !app.store_hub_.detecting; })) return 12354;
-        if (!logged(L"winget.exe uninstall --disable-interactivity") || app.store_hub_.found.contains("gog") || !app.plugin_page_.rows[gog].badge.empty()) return 12355;
+        if (!logged(L"winget.exe uninstall --disable-interactivity") || app.store_hub_.found.contains("gog") || !app.plugin_page_.rows[rowOf(app, "gog")].badge.empty()) return 12355;
         // winget fails: the vendor's installer is opened and the tile waits for the user to finish it.
         { std::lock_guard lock(world->mutex); world->winget = 5ul; world->log.clear(); }
         if (!pick(app, "epic", "install")) return 12356;
         if (!pumpFor(app, [&] { return app.store_hub_.jobs.empty() && !app.store_hub_.detecting; })) return 12316;
-        if (!logged(L"open EpicGamesLauncherInstaller.msi") || !app.store_hub_.handed.contains("epic") || !app.plugin_page_.rows[epic].busy ||
-            app.plugin_page_.rows[epic].badge != tr(L"Instalator otwarty")) return 12317;
+        if (!logged(L"open EpicGamesLauncherInstaller.msi") || !app.store_hub_.handed.contains("epic") || !app.plugin_page_.rows[rowOf(app, "epic")].busy ||
+            app.plugin_page_.rows[rowOf(app, "epic")].badge != tr(L"Instalator otwarty")) return 12317;
         if (!pumpFor(app, [&] { return pictures(app); }) || !capture(app, L"stores-launchers-installing.png")) return 12318;
         { std::lock_guard lock(world->mutex); world->installed.insert("epic"); }
         app.store_hub_.detect_at = 0; app.pollStoreHub();
         if (!pumpFor(app, [&] { return app.store_hub_.handed.empty() && app.store_hub_.found.contains("epic"); })) return 12319;
         // A launcher nothing installs here: its card has only the download page.
         dispatched.clear();
-        app.plugin_page_.focus = esde; app.pluginPageAccept();
+        app.plugin_page_.focus = rowOf(app, "esde"); app.pluginPageAccept();
         if (!app.plugin_page_.dialog || command(app, "install") >= 0 || !pick(app, "esde", "page")) return 12357;
         if (dispatched != std::vector<std::wstring>{L"https://es-de.org/#Download"} || !app.store_hub_.jobs.empty()) return 12320;
 
@@ -224,7 +237,7 @@ int LauncherUiTest::storeHub(HWND window) {
         if (feed.free_now.size() != 3 || feed.free_soon.size() != 1 || feed.deals.size() != 4 || app.store_hub_.offers.size() != 8) return 12323;
         const auto first = app.plugin_page_.focus;
         if (first < 0 || app.plugin_page_.rows[first].title != L"Latarnia na Krańcu" || app.plugin_page_.rows[first].badge != tr(L"Za darmo") ||
-            !app.plugin_page_.rows[first].badge_strong || app.plugin_page_.rows[first].subtitle.find(L"142,00 zł") == std::wstring::npos) return 12324;
+            !app.plugin_page_.rows[first].badge_strong || app.plugin_page_.rows[first].was != L"142,00 zł" || app.plugin_page_.rows[first].span != 2) return 12324;
         if (!app.plugin_page_.status.empty()) return 12358;
         if (std::none_of(app.plugin_page_.rows.begin(), app.plugin_page_.rows.end(), [](const auto& row) { return row.subtitle.find(L"GamerPower") != std::wstring::npos; })) return 12359;
         if (!capture(app, L"stores-promos.png")) return 12325;
@@ -232,17 +245,28 @@ int LauncherUiTest::storeHub(HWND window) {
         app.pluginPageAccept();
         if (dispatched != std::vector<std::wstring>{L"https://store.epicgames.com/pl/p/latarnia"}) return 12326;
         const auto deal = std::find_if(app.plugin_page_.rows.begin(), app.plugin_page_.rows.end(), [](const auto& row) { return row.title == L"Gwiezdny Kurier"; });
-        if (deal == app.plugin_page_.rows.end() || deal->badge != L"-75%" || deal->subtitle.find(L"25,00 zł") == std::wstring::npos) return 12327;
+        if (deal == app.plugin_page_.rows.end() || deal->badge != L"-75%" || deal->price != L"25,00 zł" || deal->was != L"100,00 zł") return 12327;
         // A click on a tile is the same; LB returns to Launchery, which is as it was left.
         const auto view = app.renderer_.viewport();
         const plugin_ui::Layout layout{view.width, view.height};
-        // Down the sections to it: the page scrolls it into view.
-        for (int guard = 0; guard < 12 && app.plugin_page_.focus != static_cast<int>(deal - app.plugin_page_.rows.begin()); ++guard) app.changeCategory(1);
-        if (app.plugin_page_.focus != static_cast<int>(deal - app.plugin_page_.rows.begin()) || app.plugin_page_.scroll <= 0) return 12340;
+        // Down the sections to the discounts: the page scrolls them into view.
+        for (int guard = 0; guard < 12 && app.plugin_page_.rows[app.plugin_page_.focus].top < deal->top; ++guard) app.changeCategory(1);
+        if (app.plugin_page_.rows[app.plugin_page_.focus].top < deal->top || app.plugin_page_.scroll <= 0) return 12340;
         const auto box = layout.tile(app.plugin_page_, static_cast<size_t>(deal - app.plugin_page_.rows.begin()));
         dispatched.clear();
         app.click((box.left + 20) * view.scale, (box.top + 20) * view.scale, false);
         if (dispatched != std::vector<std::wstring>{L"https://store.steampowered.com/app/10"}) return 12328;
+        // A chip turns the front into one list; Back returns to the front, then leaves.
+        app.plugin_page_.focus = command(app, "show-free"); app.pluginPageAccept();
+        if (!app.store_hub_.filter.narrowed() || app.store_hub_.offers.size() != 4 || app.plugin_page_.scroll != 0) return 12412;
+        app.back();
+        if (app.screen_ != ScreenMode::plugin_page || app.store_hub_.filter.narrowed() || app.store_hub_.offers.size() != 8) return 12413;
+        // The search follows the typing.
+        app.plugin_page_.search_open = true; app.plugin_page_.focus = 0;
+        for (const wchar_t c : std::wstring_view(L"kurier")) app.pluginPageType(c);
+        app.store_hub_.query_at = 1; app.pollStoreHub();
+        if (app.store_hub_.offers.size() != 1 || app.store_hub_.offers[0].title != L"Gwiezdny Kurier" || app.plugin_page_.focus != 0) return 12414;
+        app.back();
         app.switchStoreTab(-1);
         if (app.storeTabIndex() != 0 || app.plugin_page_.plugin != store_hub::launchers_id || app.plugin_page_.rows[rowOf(app, "epic")].badge != tr(L"Zainstalowany")) return 12329;
         app.back();
@@ -347,11 +371,11 @@ int LauncherUiTest::storeHub(HWND window) {
         if (!app.plugin_page_.dialog || command(app, "native") >= 0 || command(app, "prefix-new") < 0) return 12369;
         if (!pick(app, "gog", "prefix-new")) return 12370;
         if (!pumpFor(app, [&] { return app.store_hub_.jobs.empty() && !app.store_hub_.detecting && app.store_hub_.found.contains("gog"); })) return 12371;
-        if (!logged(L"wine GOG Galaxy C:\\prefixes\\made") || launchers::winePrefix(userConfigDirectory(), "gog") != L"C:\\prefixes\\made" ||
-            app.store_hub_.found["gog"].prefix != L"C:\\prefixes\\made") return 12372;
+        if (!logged(L"wine GOG Galaxy " + (prefixes / L"made").wstring()) || launchers::winePrefix(userConfigDirectory(), "gog") != prefixes / L"made" ||
+            app.store_hub_.found["gog"].prefix != prefixes / L"made") return 12372;
         // An existing prefix by its row.
         if (!pick(app, "battlenet", "prefix-1")) return 12373;
-        if (!pumpFor(app, [&] { return app.store_hub_.jobs.empty() && !app.store_hub_.detecting; }) || !logged(L"wine Battle.net C:\\prefixes\\battle-net")) return 12374;
+        if (!pumpFor(app, [&] { return app.store_hub_.jobs.empty() && !app.store_hub_.detecting; }) || !logged(L"wine Battle.net " + (prefixes / L"battle-net").wstring())) return 12374;
         // A Windows build opens through its prefix; its card offers no removal (the prefix is the user's).
         dispatched.clear();
         app.plugin_page_.focus = rowOf(app, "gog"); app.pluginPageAccept();
@@ -407,8 +431,8 @@ int LauncherUiTest::storeHubLive(HWND window) {
         return false;
     };
     const auto pictures = [&] {
-        return app.store_hub_.image_pending.empty() && std::all_of(app.plugin_page_.rows.begin(), app.plugin_page_.rows.end(), [&](const auto& row) {
-            return !row.tile || row.image.empty() || app.store_hub_.images.contains(row.image) || app.store_hub_.image_failed.contains(row.image); });
+        return app.recomps_.picture_pending.empty() && std::all_of(app.plugin_page_.rows.begin(), app.plugin_page_.rows.end(), [&](const auto& row) {
+            return !row.tile || row.image.empty() || row.top > app.plugin_page_.scroll + 400 || app.recomps_.pictures.contains(row.image) || app.recomps_.picture_failed.contains(row.image); });
     };
     const auto capture = [&](const wchar_t* name) {
         wchar_t folder[4096]{};
@@ -418,13 +442,13 @@ int LauncherUiTest::storeHubLive(HWND window) {
     };
     app.openStores();
     if (!pumpFor([&] { return app.store_hub_.machine_known && !app.store_hub_.detecting && pictures(); })) return 12384;
-    std::wcout << L"launcher pictures failed: " << app.store_hub_.image_failed.size() << L'\n';
+    std::wcout << L"launcher pictures failed: " << app.recomps_.picture_failed.size() << L'\n';
     if (!capture(L"stores-launchers-live.png")) return 12385;
     app.switchStoreTab(1);
     if (!pumpFor([&] { return app.store_hub_.feed_loaded && pictures(); })) return 12386;
     const auto& feed = app.store_hub_.feed;
     std::wcout << L"free now " << feed.free_now.size() << L", free soon " << feed.free_soon.size() << L", deals " << feed.deals.size()
-               << L", pictures failed " << app.store_hub_.image_failed.size() << (feed.unavailable ? L" (unavailable)" : L"") << L'\n';
+               << L", pictures failed " << app.recomps_.picture_failed.size() << (feed.unavailable ? L" (unavailable)" : L"") << L'\n';
     for (const auto& offer : feed.free_now) std::wcout << L"  free: " << offer.title << L" [" << offer.where << L"] " << offer.url << L'\n';
     if (!capture(L"stores-promos-live.png")) return 12387;
     app.changeCategory(1); app.changeCategory(1); app.changeCategory(1);

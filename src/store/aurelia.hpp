@@ -40,6 +40,13 @@ std::wstring releaseUrl(std::wstring_view version);
 #ifdef _WIN32
 inline constexpr wchar_t asset_name[] = L"aurelia_windows_x86_64.exe";
 inline constexpr wchar_t executable_name[] = L"aurelia_windows_x86_64.exe";
+#elif defined(__APPLE__)
+#ifdef __aarch64__
+inline constexpr wchar_t asset_name[] = L"aurelia_macos_arm64";
+#else
+inline constexpr wchar_t asset_name[] = L"aurelia_macos_x86_64";
+#endif
+inline constexpr wchar_t executable_name[] = L"aurelia";
 #elif defined(__aarch64__)
 inline constexpr wchar_t asset_name[] = L"aurelia_linux_arm64";
 inline constexpr wchar_t executable_name[] = L"aurelia";
@@ -77,6 +84,9 @@ enum class Command {
     collections_pull, collections_list, collections_show,
     // `config game <id>`, read only: the game's own settings (cloud_sync_effective: whether `play` syncs its saves).
     game_config,
+    // macOS, the Windows Steam client in Aurelia's own Wine prefix, which its Windows games run through: the Wine
+    // it uses (folder: the program), and what is there (read only), its installation, sign-in and removal.
+    steam_wine_runner, steam_wine_status, steam_wine_install, steam_wine_login, steam_wine_uninstall,
     standalone // Host-side workflow; never passed directly to the CLI.
 };
 struct Request {
@@ -86,6 +96,7 @@ struct Request {
     // Free text of the command (chat message, branch, presence, cloud resolution). Linux, install
     // and play: the build, "linux" (native) or "windows" (through Aurelia's Proton/Wine); empty:
     // install a native build when the game has one, play what launchStandalone selected.
+    // macOS: "macos" (native) or "windows" (through the Windows Steam client in Wine).
     std::wstring text;
     std::filesystem::path folder;
     bool steam = true;
@@ -109,7 +120,15 @@ struct Reply {
 };
 struct InstallationInfo { std::filesystem::path executable; std::wstring version; };
 struct Release { std::wstring version, url; uint64_t size = 0; std::string sha256; };
-struct Runtime { std::filesystem::path executable, profile; uint32_t query_timeout_ms = 90000; };
+struct Runtime {
+    std::filesystem::path executable, profile;
+    uint32_t query_timeout_ms = 90000;
+    // "NAME=value" lines added for its programs (macOS: what the Wine its games run with needs).
+    std::function<std::vector<std::string>()> environment = {};
+};
+// macOS: the Windows Steam client in Wine, as `steam-wine status` tells it.
+struct SteamWine { bool known = false, runner = false, installed = false, signed_in = false; };
+SteamWine steamWine(const Reply& reply);
 std::wstring daemonEndpoint(const std::filesystem::path& profile);
 // The daemon's identity marker for an endpoint (upstream's version_marker_path): next to its socket on
 // Linux, in the temp folder named after the pipe on Windows.

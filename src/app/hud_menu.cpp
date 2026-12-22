@@ -87,8 +87,13 @@ void Launcher::buildHudMenu() {
         add(HudAction::colors, tr(L"Kolorowe etykiety"), 0xE790, false, {}, settings_.hud_label_colors);
         add(HudAction::size, tr(L"Rozmiar widgetu"), 0xE8E9, false, {}, -1, std::to_wstring(std::clamp(settings_.hud_size, 50, 100)) + L"%");
     }
+#ifndef __APPLE__
 #ifdef _WIN32
-    add(HudAction::limiter, tr(L"Limiter klatek (biblioteka ładowana do gry)"), 0xE916, true, {}, settings_.fps_limiter);
+    const auto* limiter = tr(L"Limiter klatek (biblioteka ładowana do gry)");
+#else
+    const auto* limiter = tr(L"Limiter klatek (od następnego uruchomienia)");
+#endif
+    add(HudAction::limiter, limiter, 0xE916, true, {}, settings_.fps_limiter);
     if (settings_.fps_limiter) {
         const int limit = target ? gameFpsLimit(target->key) : settings_.fps_limit;
         add(HudAction::limit, target ? tr(L"Limit FPS tej gry") : tr(L"Limit FPS"), 0xE916, false, {}, -1, limitText(limits[limitIndex(limit)]));

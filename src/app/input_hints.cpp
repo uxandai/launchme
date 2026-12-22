@@ -19,22 +19,12 @@ HintDevice Launcher::hintDevice() const {
            picture == Picture::joycon_pair ? HintDevice::nintendo : HintDevice::xbox;
 }
 
-// The case in the hand (game_case.cpp) and its manual (game_manual.cpp).
-void Launcher::gameCaseHints(ViewContext& context) const {
-    const bool pad = pad_input_ && pad_connected_;
+// Instrukcja (game_manual.cpp).
+void Launcher::manualHints(ViewContext& context) const {
     context.hint_device = hintDevice();
-    auto& hints = context.hints;
-    if (manual_.open) {
-        hints.push_back({HintButton::shoulders, tr(L"Strona"), L"← →"});
-        hints.push_back({HintButton::accept, manual_.zoomed ? tr(L"Pomniejsz") : tr(L"Powiększ")});
-        hints.push_back({HintButton::back, tr(L"Zamknij")});
-        return;
-    }
-    hints.push_back({HintButton::accept, tr(L"Wybierz")});
-    if (!game_case_.opened) hints.push_back({HintButton::shoulders, tr(L"Obróć")});
-    hints.push_back({HintButton::stick_press, game_case_.opened ? tr(L"Schowaj środek") : tr(L"Pokaż środek")});
-    hints.push_back({HintButton::back, game_case_.opened ? tr(L"Zamknij pudełko") : tr(L"Odłóż")});
-    (void)pad;
+    context.hints = {{HintButton::shoulders, tr(L"Strona"), L"← →"},
+                     {HintButton::accept, manual_.zoomed ? tr(L"Pomniejsz") : tr(L"Powiększ")},
+                     {HintButton::back, tr(L"Zamknij")}};
 }
 
 void Launcher::inputHints(ViewContext& context) const {
@@ -55,11 +45,10 @@ void Launcher::inputHints(ViewContext& context) const {
     if (keyboard_.open) {
         add(HintButton::accept, tr(L"Wpisz"));
         if (pad) {
-            add(HintButton::back, tr(L"Usuń"));
-            add(HintButton::menu, tr(L"Spacja"));
-            add(HintButton::drawer, tr(L"Gotowe"));
-            add(HintButton::search, tr(L"Zamknij"));
-        } else add(HintButton::back, tr(L"Zamknij"));
+            // Usuń, Spacja and Gotowe carry their buttons on the keys themselves (keyboard_renderer.cpp).
+            add(HintButton::shoulders, tr(L"Kursor"));
+        }
+        add(HintButton::back, tr(L"Zamknij"));
         return;
     }
     if (color_editor_.open) {
@@ -68,7 +57,7 @@ void Launcher::inputHints(ViewContext& context) const {
         return;
     }
     const auto modal = topModal();
-    if (modal == Modal::game_case) { gameCaseHints(context); return; }
+    if (modal == Modal::game_manual) { manualHints(context); return; }
     if (modal == Modal::exit_prompt || modal == Modal::power_menu) {
         add(HintButton::accept, tr(L"Wybierz"));
         add(HintButton::back, tr(L"Anuluj"));
@@ -95,7 +84,7 @@ void Launcher::inputHints(ViewContext& context) const {
         return;
     }
     if (modal == Modal::dualsense_setup && dualsense_.setup.pad_mode == dualsense_setup_ui::PadMode::monitor) return;
-    if (modal == Modal::library_dialog || modal == Modal::identify || modal == Modal::gog_install || modal == Modal::bulk_covers || modal == Modal::dualsense_setup || modal == Modal::aurelia) {
+    if (modal == Modal::library_dialog || modal == Modal::identify || modal == Modal::gog_install || modal == Modal::recomp || modal == Modal::bulk_covers || modal == Modal::dualsense_setup || modal == Modal::aurelia) {
         add(HintButton::accept, tr(L"Wybierz"));
         add(HintButton::back, tr(L"Zamknij"));
         return;
@@ -286,7 +275,7 @@ void Launcher::inputHints(ViewContext& context) const {
         add(HintButton::back, tr(L"Wstecz"));
         return;
     case ScreenMode::downloads:
-        if (!downloads_state_.back && !downloads_games_.empty()) add(HintButton::accept, tr(L"Otwórz"));
+        if (!downloads_state_.back && !downloads_games_.empty()) add(HintButton::accept, tr(L"Wybierz"));
         add(HintButton::back, tr(L"Wstecz"));
         return;
     case ScreenMode::details:
@@ -304,6 +293,7 @@ void Launcher::inputHints(ViewContext& context) const {
         if (pad && !recentSearchFocused()) add(HintButton::search, tr(L"Szukaj"));
         else if (screen_ == ScreenMode::library && !settings_.qe_categories) add(HintButton::type, tr(L"Szukaj"));
         if (libraryTabsShown()) add(HintButton::shoulders, tr(L"Kategorie"));
+        if (bigBoxReachable()) hints.push_back({HintButton::stick_press, tr(L"Obróć"), L"F2"});
         addTrailerHint();
         add(HintButton::back, tr(L"Wstecz"));
         return;

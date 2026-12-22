@@ -40,7 +40,8 @@ bool library_view::tagged(Filter filter, const std::vector<std::wstring>& tags) 
         case Filter::vr: if (t == L"vr" || t == L"vrsupported" || t == L"vronly" || t == L"vrsupport") return true; break;
         case Filter::unplayed:
         case Filter::game_pass:
-        case Filter::owned: return false;
+        case Filter::owned:
+        case Filter::mac_native: return false;
         }
     }
     return false;

@@ -16,6 +16,8 @@ set(LAUNCHME_APP_SOURCES
     src/store/aurelia_install.cpp
     src/app/aurelia.cpp
     src/app/aurelia_ui.cpp
+    src/app/steam_patch.cpp
+    src/app/mac_builds.cpp
     src/ui/aurelia_renderer.cpp
     src/app/launcher.cpp
     src/app/library_worker.cpp
@@ -25,6 +27,7 @@ set(LAUNCHME_APP_SOURCES
     src/app/game_switcher.cpp
     src/app/device_popup.cpp
     src/app/install_queue.cpp
+    src/app/itch.cpp
     src/app/steam_sync.cpp
     src/app/versions.cpp
     src/ui/library_manager_renderer.cpp
@@ -46,6 +49,7 @@ set(LAUNCHME_APP_SOURCES
     src/app/nfc.cpp
     src/app/game_launch.cpp
     src/app/pointer.cpp
+    src/app/friend_networks.cpp
     src/app/friends.cpp
     src/app/friend_chat.cpp
     src/app/dashboard.cpp
@@ -102,6 +106,9 @@ set(LAUNCHME_APP_SOURCES
     src/artwork/bulk_covers.cpp
     src/app/store.cpp
     src/app/store_hub.cpp
+    src/app/recomps.cpp
+    src/app/nxnative.cpp
+    src/ui/recomps_renderer.cpp
     src/app/plugins.cpp
     src/app/plugin_game_views.cpp
     src/app/plugin_page.cpp
@@ -116,7 +123,7 @@ set(LAUNCHME_APP_SOURCES
     src/app/transfer.cpp
     src/app/storage.cpp
     src/app/notifications.cpp
-    src/app/game_case.cpp
+    src/app/big_box.cpp
     src/app/game_manual.cpp
     src/app/profile.cpp
     src/app/studio_libraries.cpp
@@ -182,6 +189,8 @@ set(LAUNCHME_APP_SOURCES
     src/ui/tarot_renderer.cpp
     src/ui/profile_renderer.cpp
     src/ui/companion_renderer.cpp
+    src/ui/components_renderer.cpp
+    src/ui/medium_renderer.cpp
     src/ui/companion_chat_renderer.cpp
     src/ui/companion_cards_renderer.cpp
     src/ui/companion_mind_renderer.cpp
@@ -190,6 +199,8 @@ set(LAUNCHME_APP_SOURCES
     src/ui/companion_marks.cpp
     src/net/glance.cpp
     src/net/promos.cpp
+    src/net/audioloader.cpp
+    src/app/sound_themes.cpp
     src/net/protondb.cpp
     src/net/pcgamingwiki.cpp
     src/net/compat_intel.cpp
@@ -301,6 +312,7 @@ set(LAUNCHME_APP_SOURCES
     src/app/recent_searches.cpp
     src/store/game_details.cpp
     src/store/itch.cpp
+    src/store/itch_install.cpp
     src/store/nintendo_trailer.cpp
     src/store/steam_trailer.cpp
     src/store/game_music.cpp
@@ -351,8 +363,7 @@ set(LAUNCHME_APP_SOURCES
     src/ui/library_renderer.cpp
     src/ui/coverflow_renderer.cpp
     src/ui/shelf_renderer.cpp
-    src/ui/game_case_renderer.cpp
-    src/ui/game_case_held_renderer.cpp
+    src/ui/big_box_renderer.cpp
     src/ui/game_manual_renderer.cpp
     src/ui/box3d_windows.cpp
     src/ui/game_media_renderer.cpp
@@ -394,6 +405,14 @@ set(LAUNCHME_APP_SOURCES
     src/library/emulator_mods_switch.cpp
     src/library/emulator_mods_cemu.cpp
     src/library/game_mods_install.cpp
+    src/library/recomp_catalog.cpp
+    src/library/recomp_media.cpp
+    src/library/recomp_manifest.cpp
+    src/library/nxnative.cpp
+    src/library/recomp_install.cpp
+    src/library/unpack.cpp
+    src/library/nxnative_build.cpp
+    src/library/mac_build.cpp
     src/library/game_mods_sources.cpp
     src/library/pe_version.cpp
     src/library/tarot.cpp
@@ -462,6 +481,7 @@ set(LAUNCHME_APP_SOURCES
     src/net/http.cpp
     src/net/http_winhttp.cpp
     src/net/json.cpp
+    src/friends/friend_networks.cpp
     src/friends/steam_friends.cpp
     src/platform/audio.cpp
     src/platform/audio_windows.cpp
@@ -502,6 +522,7 @@ set(LAUNCHME_APP_SOURCES
     src/platform/launch.cpp
     src/platform/hdr_display.cpp
     src/platform/display_mode.cpp
+    src/platform/system_theme.cpp
     src/library/game_log.cpp
     src/library/launch_diagnosis.cpp
     src/platform/helper_process.cpp

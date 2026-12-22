@@ -11,16 +11,19 @@
 
 namespace aurelia_ui {
 inline const wchar_t* notice() {
-    return tr(L"Aurelia to opcjonalny program: loguje się na Twoje konto Steam, by instalować i aktualizować gry, synchronizować zapisy oraz obsługiwać DLC i Warsztat bez klienta Steam. Gry sieciowe i z DRM mogą go nadal wymagać.");
+    return tr(L"Aurelia instaluje i aktualizuje gry Steam oraz synchronizuje zapisy bez klienta Steam. Gry sieciowe i z DRM mogą go nadal wymagać.");
 }
-enum class Page { setup, game, cloud, dlc, versions, branches, workshop, libraries };
+enum class Page { setup, windows, game, cloud, dlc, versions, branches, workshop, libraries };
 enum class Action {
     none, toggle, cloud_toggle, default_launch, helper, repository, login, logout, reconnect, refresh, close,
     login_start, login_refresh, login_cancel, // The in-app sign-in (setup page): open it, a new QR code, leave it.
     cloud, dlc, versions, branches, workshop,
     sync, resolve_cloud, resolve_local, install, update, verify, cancel, pause, resume, forget, forget_files, relink, import_files, duplicates, uninstall, steam, auto_cloud,
     enable_dlc, disable_dlc, pin, unpin, downgrade, set_branch, move, choose_library, browse_library,
-    workshop_install, workshop_subscribe, workshop_unsubscribe
+    workshop_install, workshop_subscribe, workshop_unsubscribe,
+    // macOS, the page "Gry Windows ze Steam": the way they run (Row::payload), then that way's own rows:
+    // the Windows Steam client in Wine, or a patch of the Mac client (platform/steam_patch.hpp).
+    windows_page, windows_mode, windows_builds, steam_wine, steam_wine_remove, patch_install, patch_undo, patch_page
 };
 struct Row {
     std::wstring title, description, value;
@@ -29,9 +32,15 @@ struct Row {
     std::wstring payload;
     bool checked = false, toggle = false, danger = false, locked = false;
     bool page = false; // Opens a page of its own (a chevron).
+    // One of a few ways to choose from, compared side by side as cards above the plain rows: `title`,
+    // what it is (`description`), who it is for, then what it gives and what it costs.
+    struct Fact { bool good = true; std::wstring text; };
+    bool card = false;
+    std::wstring audience;
+    std::vector<Fact> facts;
 };
 inline bool opensPage(Action action) {
-    return action == Action::cloud || action == Action::dlc || action == Action::versions || action == Action::branches || action == Action::workshop;
+    return action == Action::cloud || action == Action::dlc || action == Action::versions || action == Action::branches || action == Action::workshop || action == Action::windows_page;
 }
 struct State {
     bool open = false, intro = false, busy = false, input_focus = false;
@@ -58,6 +67,11 @@ struct State {
     bool guard_email = false, qr_scanned = false, qr_failed = false, input_secret = false;
     std::vector<uint8_t> qr;
     int qr_size = 0;
+    int cards() const { // The cards come first.
+        int count = 0;
+        while (count < static_cast<int>(rows.size()) && rows[static_cast<size_t>(count)].card) ++count;
+        return count;
+    }
     bool back_focus = false; // Back (Tryb TV and the desktop's inner pages) or ✕ has the focus.
 };
 
@@ -66,9 +80,11 @@ struct State {
 // -3 its button, -4 Anuluj, -5 Potwierdź, a row's index, -9 nothing.
 struct Layout {
     float width = 1600, height = 900;
+    int cards = 0; // State::cards(): the panel is wider, with the cards in one line above the rows (layoutFor).
+    static constexpr float card_gap = 16, card_height = 372, cards_gap = 22;
     static constexpr float pad = 40, row_height = 66, row_step = 76, header = 124, status_space = 40;
     settings_ui::Rect panel() const {
-        const float w = std::min(960.0f, width - 64), h = std::min(780.0f, height - 48);
+        const float w = std::min(cards ? 1480.0f : 960.0f, width - 64), h = std::min(cards ? 852.0f : 780.0f, height - (cards ? 32 : 48));
         return {(width - w) / 2, (height - h) / 2, (width + w) / 2, (height + h) / 2};
     }
     settings_ui::Rect back() const { const auto p = panel(); return {p.left + pad, p.top + pad, p.left + pad + 48, p.top + pad + 48}; }
@@ -94,10 +110,16 @@ struct Layout {
     float statusY(const State& s) const { return (field(s) ? input().top - 14 : panel().bottom - pad) - status_space * 0.5f; }
     float rowsBottom(const State& s) const { return (field(s) ? input().top - 14 : panel().bottom - pad) - status_space; }
     int visible(const State& s) const {
+        if (cards) return std::max(1, static_cast<int>(s.rows.size())); // Few rows: they never scroll.
         return std::max(1, static_cast<int>((rowsBottom(s) - rowsTop(s) + row_step - row_height) / row_step));
     }
     settings_ui::Rect row(const State& s, int index) const {
-        const auto p = panel(); const float y = rowsTop(s) + (index - s.first) * row_step;
+        const auto p = panel();
+        if (index < cards) {
+            const float w = (p.right - p.left - 2 * pad - card_gap * (cards - 1)) / cards, x = p.left + pad + index * (w + card_gap);
+            return {x, rowsTop(s), x + w, rowsTop(s) + card_height};
+        }
+        const float y = rowsTop(s) + (cards ? card_height + cards_gap : 0.0f) + (index - cards - s.first) * row_step;
         return {p.left + pad, y, p.right - pad, y + row_height};
     }
     int hit(const State& s, float x, float y) const {
@@ -124,4 +146,24 @@ struct Layout {
         return std::nullopt;
     }
 };
+inline Layout layoutFor(const State& s, float width, float height) {
+    Layout layout{width, height};
+    if (!s.confirmation) layout.cards = s.cards();
+    return layout;
+}
+// The keys over cards: Left and Right along them; Down goes to the rows below, Up from there back to the chosen one.
+inline std::optional<int> cardMove(const State& s, int dx, int dy) {
+    const int cards = s.cards(), count = static_cast<int>(s.rows.size());
+    if (!cards) return std::nullopt;
+    if (s.focus < cards) {
+        if (dx) return std::clamp(s.focus + dx, 0, cards - 1);
+        if (dy > 0) return count > cards ? cards : s.focus;
+        return std::nullopt; // Up: Back, as from any first row.
+    }
+    if (dy < 0 && s.focus == cards) {
+        for (int i = 0; i < cards; ++i) if (s.rows[static_cast<size_t>(i)].checked) return i;
+        return 0;
+    }
+    return std::nullopt;
+}
 }

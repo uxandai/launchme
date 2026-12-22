@@ -101,7 +101,7 @@ void Renderer::drawScreenTransition(float progress, ID2D1Bitmap* ui_frame) {
         // Opaque panels use the original whole-screen entrance. Wallpaper screens
         // have already drawn their full backdrop and pass a transparent foreground.
         target_->SetTransform(D2D1::Matrix3x2F::Scale(viewport_.scale, viewport_.scale));
-        target_->Clear(D2D1::ColorF(0.014f, 0.017f, 0.022f));
+        target_->Clear(shown(D2D1::ColorF(0.014f, 0.017f, 0.022f)));
     }
 
     target_->SetTransform(D2D1::Matrix3x2F::Identity());
@@ -224,6 +224,7 @@ void Renderer::drawScreenTransition(float progress, ID2D1Bitmap* ui_frame) {
 }
 
 void Renderer::drawExitTransition(float progress) {
+    const OwnColours own(*this);
     const float t = std::clamp(progress, 0.0f, 1.0f);
     if (!exit_capture_attempted_) {
         exit_capture_attempted_ = true;
@@ -276,7 +277,7 @@ void Renderer::drawExitTransition(float progress) {
         const auto c = [&](float a) { return exitLight(exit_color_, a); };
         const D2D1_GRADIENT_STOP data[] = {{0, c(0)}, {0.16f, c(1)}, {0.84f, c(1)}, {1, c(0)}};
         ComPtr<ID2D1GradientStopCollection> stops;
-        if (SUCCEEDED(target_->CreateGradientStopCollection(data, 4, stops.GetAddressOf())))
+        if (SUCCEEDED(createStops(data, 4, stops.GetAddressOf())))
             target_->CreateLinearGradientBrush(D2D1::LinearGradientBrushProperties({x, top}, {x, bottom}),
                 stops.Get(), exit_line_.GetAddressOf());
     }
@@ -284,7 +285,7 @@ void Renderer::drawExitTransition(float progress) {
         const auto c = [&](float a) { return exitLight(exit_color_, a); };
         const D2D1_GRADIENT_STOP data[] = {{0, c(1)}, {0.18f, c(0.65f)}, {0.48f, c(0.19f)}, {1, c(0)}};
         ComPtr<ID2D1GradientStopCollection> stops;
-        if (SUCCEEDED(target_->CreateGradientStopCollection(data, 4, stops.GetAddressOf())))
+        if (SUCCEEDED(createStops(data, 4, stops.GetAddressOf())))
             target_->CreateRadialGradientBrush(D2D1::RadialGradientBrushProperties({x, y}, {0, 0}, 1, 1),
                 stops.Get(), exit_glow_.GetAddressOf());
     }
@@ -314,6 +315,7 @@ void Renderer::drawExitTransition(float progress) {
 }
 
 void Renderer::drawExitPreview(D2D1_RECT_F box) {
+    const OwnColours own(*this);
     const float cycle = std::fmod(elapsed_, 2.4f);
     // 0..1.05 s: the exit sweep; 1.05..1.45 s: dark pause; 1.45..2.1 s: scene comes back; 2.1..2.4 s: live home.
     if (cycle >= 2.1f) return;
@@ -334,7 +336,7 @@ void Renderer::drawExitPreview(D2D1_RECT_F box) {
         const auto c = [&](float a) { return exitLight(exit_color_, a); };
         const D2D1_GRADIENT_STOP data[] = {{0, c(0)}, {0.16f, c(1)}, {0.84f, c(1)}, {1, c(0)}};
         ComPtr<ID2D1GradientStopCollection> stops;
-        if (SUCCEEDED(target_->CreateGradientStopCollection(data, 4, stops.GetAddressOf())))
+        if (SUCCEEDED(createStops(data, 4, stops.GetAddressOf())))
             target_->CreateLinearGradientBrush(D2D1::LinearGradientBrushProperties({x, top}, {x, bottom}),
                 stops.Get(), exit_line_.GetAddressOf());
     }
@@ -342,7 +344,7 @@ void Renderer::drawExitPreview(D2D1_RECT_F box) {
         const auto c = [&](float a) { return exitLight(exit_color_, a); };
         const D2D1_GRADIENT_STOP data[] = {{0, c(1)}, {0.18f, c(0.65f)}, {0.48f, c(0.19f)}, {1, c(0)}};
         ComPtr<ID2D1GradientStopCollection> stops;
-        if (SUCCEEDED(target_->CreateGradientStopCollection(data, 4, stops.GetAddressOf())))
+        if (SUCCEEDED(createStops(data, 4, stops.GetAddressOf())))
             target_->CreateRadialGradientBrush(D2D1::RadialGradientBrushProperties({x, y}, {0, 0}, 1, 1),
                 stops.Get(), exit_glow_.GetAddressOf());
     }

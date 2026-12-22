@@ -5,7 +5,7 @@
 // with that socket.
 //
 // launchme-browser --profile <dir> [--title <text>] [--language <bcp47>] [--width <px> --height <px>]
-//                  [--maximize] [--no-activate] [--low-memory] [--parent x11:<xid>|wayland:<handle>]
+//                  [--maximize] [--no-activate] [--low-memory] [--light] [--parent x11:<xid>|wayland:<handle>]
 // launchme-browser --check     exits 0 when GTK 4 and WebKitGTK 6.0 load.
 #include "browser_protocol.hpp"
 
@@ -42,12 +42,13 @@ namespace protocol = browser_protocol;
 struct Options {
     std::string profile, title = "Glance \u2014 Launchme", language, parent;
     int width = 0, height = 0;
-    bool maximize = false, activate = true, low_memory = false;
+    bool maximize = false, activate = true, low_memory = false, light = false;
 };
 
 // Toolbar buttons by focus index, as on Windows: 0 back, 1 reload, 2 close, 3 play / pause.
 enum ToolbarButton { back_button, reload_button, close_button, play_button, button_count };
 
+std::string lightColours(std::string text); // Below, by the style sheet.
 struct App {
     Options options;
     int channel = -1;
@@ -549,8 +550,9 @@ gboolean loadFailed(WebKitWebView* view, WebKitLoadEvent event, gchar* uri, GErr
     for (const char* ch = reason.c_str(); *ch; ++ch) {
         if (*ch == '<') message += "&lt;"; else if (*ch == '>') message += "&gt;"; else if (*ch == '&') message += "&amp;"; else message += *ch;
     }
-    const auto page = "<!doctype html><meta charset=\"utf-8\"><style>:root{color-scheme:dark}body{background:#111318;color:#a6aebb;"
+    std::string page = "<!doctype html><meta charset=\"utf-8\"><style>:root{color-scheme:dark}body{background:#111318;color:#a6aebb;"
                       "font:17px sans-serif;margin:40px}</style><p>" + message + "</p>";
+    if (app.options.light) page = lightColours(page);
     webkit_web_view_load_alternate_html(view, page.c_str(), uri, nullptr);
     return TRUE;
 }
@@ -705,6 +707,19 @@ window.launchme-browser .footer { font-size: 17px; color: #a6aebb; min-height: 4
 window.launchme-browser .message { font-size: 17px; color: #f2f3f5; background: #111318; padding: 40px; }
 )css";
 
+// The launcher's light interface: the same sheet with each colour's light counterpart.
+std::string lightColours(std::string text) {
+    constexpr std::pair<std::string_view, std::string_view> colours[]{{"#111318", "#f4f4f5"}, {"#f2f3f5", "#17181b"}, {"#a6aebb", "#5b616b"},
+        {"#272a31", "#e4e5e8"}, {"#42454d", "#d3d5da"}, {"color-scheme:dark", "color-scheme:light"}};
+    std::string result;
+    for (size_t at = 0; at < text.size();) {
+        const auto* found = std::find_if(std::begin(colours), std::end(colours), [&](const auto& c) { return text.compare(at, c.first.size(), c.first) == 0; });
+        if (found == std::end(colours)) result += text[at++];
+        else { result += found->second; at += found->first.size(); }
+    }
+    return result;
+}
+
 GtkWidget* toolbarButton(ToolbarButton index, const char* label, int width) {
     GtkWidget* button = gtk_button_new_with_label(label);
     gtk_widget_set_size_request(button, width, 48);
@@ -721,9 +736,9 @@ GtkWidget* toolbarButton(ToolbarButton index, const char* label, int width) {
 }
 
 void createWindow() {
-    g_object_set(gtk_settings_get_default(), "gtk-application-prefer-dark-theme", TRUE, nullptr);
+    g_object_set(gtk_settings_get_default(), "gtk-application-prefer-dark-theme", app.options.light ? FALSE : TRUE, nullptr);
     GtkCssProvider* css = gtk_css_provider_new();
-    gtk_css_provider_load_from_string(css, style);
+    gtk_css_provider_load_from_string(css, (app.options.light ? lightColours(style) : std::string(style)).c_str());
     gtk_style_context_add_provider_for_display(gdk_display_get_default(), GTK_STYLE_PROVIDER(css), GTK_STYLE_PROVIDER_PRIORITY_APPLICATION);
     g_object_unref(css);
 
@@ -742,7 +757,7 @@ void createWindow() {
     webkit_settings_set_enable_developer_extras(settings, FALSE);
     webkit_settings_set_javascript_can_open_windows_automatically(settings, FALSE);
     webkit_settings_set_enable_back_forward_navigation_gestures(settings, TRUE);
-    const GdkRGBA background{17 / 255.0f, 19 / 255.0f, 24 / 255.0f, 1.0f};
+    const GdkRGBA background = app.options.light ? GdkRGBA{244 / 255.0f, 244 / 255.0f, 245 / 255.0f, 1.0f} : GdkRGBA{17 / 255.0f, 19 / 255.0f, 24 / 255.0f, 1.0f};
     webkit_web_view_set_background_color(app.view, &background);
     g_signal_connect(app.view, "decide-policy", G_CALLBACK(decidePolicy), nullptr);
     g_signal_connect(app.view, "load-changed", G_CALLBACK(loadChanged), nullptr);
@@ -845,6 +860,7 @@ bool parse(int argc, char** argv, Options& options, bool& check) {
         else if (argument == "--maximize") options.maximize = true;
         else if (argument == "--no-activate") options.activate = false;
         else if (argument == "--low-memory") options.low_memory = true;
+        else if (argument == "--light") options.light = true;
         else return false;
     }
     return check || (!options.profile.empty() && std::filesystem::path(options.profile).is_absolute());

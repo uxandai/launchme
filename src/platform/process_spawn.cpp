@@ -1,4 +1,5 @@
 #include "process_spawn.hpp"
+#include "unix_descriptors.hpp"
 
 #include <cerrno>
 #include <csignal>
@@ -11,6 +12,15 @@
 extern char** environ;
 
 namespace process_spawn {
+std::string shellQuote(std::string_view text) {
+    std::string result = "'";
+    for (const char ch : text) {
+        if (ch == '\'') result += "'\\''";
+        else result += ch;
+    }
+    return result + "'";
+}
+
 std::vector<std::string> splitArguments(std::string_view line) {
     std::vector<std::string> result;
     std::string argument;
@@ -61,15 +71,16 @@ int spawn(const std::vector<std::string>& arguments, const Options& options, pid
                                      posix_spawn_file_actions_addopen(&actions, 0, "/dev/null", O_RDONLY, 0);
     if (!error && options.output >= 0) error = posix_spawn_file_actions_adddup2(&actions, options.output, 1);
     if (!error && options.error >= 0) error = posix_spawn_file_actions_adddup2(&actions, options.error, 2);
-#if defined(__GLIBC__) && (__GLIBC__ > 2 || __GLIBC_MINOR__ >= 34)
+    short flags = POSIX_SPAWN_SETSIGMASK | POSIX_SPAWN_SETSIGDEF;
     // Sockets, locks and pipes of the launcher are not the game's.
-    if (!error) error = posix_spawn_file_actions_addclosefrom_np(&actions, 3);
-#endif
+    if (!error && options.output >= 0 && options.error >= 0) error = unix_descriptors::closeOthers(actions, flags);
+    else if (!error && options.output >= 0) error = unix_descriptors::closeOthers(actions, flags, {2});
+    else if (!error && options.error >= 0) error = unix_descriptors::closeOthers(actions, flags, {1});
+    else if (!error) error = unix_descriptors::closeOthers(actions, flags, {1, 2});
     if (!error && !options.directory.empty()) error = posix_spawn_file_actions_addchdir_np(&actions, options.directory.c_str());
     // Ignored signals (SIGPIPE) and the launcher threads' blocked ones are not inherited.
     sigset_t none, all;
     sigemptyset(&none); sigfillset(&all);
-    short flags = POSIX_SPAWN_SETSIGMASK | POSIX_SPAWN_SETSIGDEF;
     if (options.session) flags |= POSIX_SPAWN_SETSID;
     if (!error) error = posix_spawnattr_setsigmask(&attributes, &none);
     if (!error) error = posix_spawnattr_setsigdefault(&attributes, &all);

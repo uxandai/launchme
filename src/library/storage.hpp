@@ -57,10 +57,23 @@ struct GameSizeEntry {
 std::string pathKey(const std::filesystem::path& path);
 // Returns the best on-disk path representing a game's installation (directory or ROM file).
 std::filesystem::path gamePath(const Game& game);
+// The game's own file (its program or ROM), else its folder.
+std::filesystem::path gameFile(const Game& game);
+// Whether `folder` holds this game only: not the user's own folders or one above them, a drive, a system folder, a
+// folder of games by its name, or one that another game's file (`others`) is in.
+bool ownFolder(const std::filesystem::path& folder, const std::filesystem::path& home, const std::vector<std::filesystem::path>& others);
+// What removing a game's files moves to the bin: its folder, its Mac application, else its file alone; empty: nothing.
+std::filesystem::path trashTarget(const Game& game, const std::filesystem::path& home, const std::vector<std::filesystem::path>& others);
 // Top-level directory or file mtime stamp (0 if inaccessible).
 uint64_t pathStamp(const std::filesystem::path& path);
 // Drive root string (e.g. "C:\\" on Windows, mount root on Linux).
 std::wstring driveRoot(const std::filesystem::path& path);
+#ifndef _WIN32
+// Off Windows a drive is where it is mounted: the longest mount point the path is under (nothing is asked of the disk).
+struct Mount { std::filesystem::path point; std::string source; };
+std::vector<Mount> mounts();
+std::filesystem::path mountOf(const std::filesystem::path& path, const std::vector<Mount>& mounts);
+#endif
 // Volume label for a drive root (empty if unavailable).
 std::wstring driveLabel(const std::wstring& root);
 
@@ -90,11 +103,18 @@ std::vector<CacheBucket> measureCaches(const std::filesystem::path& config_dir, 
 // Clears one clearable cache bucket safely (never touches artwork/selections or *.manual-focus).
 bool clearCache(CacheKind kind, const std::filesystem::path& config_dir, const std::filesystem::path& video_dir);
 
-// Moves a game file or installation directory safely to the OS Recycle Bin / FreeDesktop Trash.
+// Moves a game file or installation directory safely to the OS Recycle Bin / FreeDesktop Trash / macOS' Trash.
 // Refuses root drives or shallow system paths as a safety guard.
 bool movePathToTrash(const std::filesystem::path& path);
+#ifndef _WIN32
+// FreeDesktop's Trash: <data>/Trash for what is on the same file system as `data` ($XDG_DATA_HOME), else
+// <the other one's top folder>/.Trash-<user ID>, so that nothing is copied between drives.
+bool moveToFreedesktopTrash(const std::filesystem::path& path, const std::filesystem::path& data);
+#endif
+#ifdef __APPLE__
+bool moveToMacTrash(const std::filesystem::path& path); // src/mac/trash_mac.mm
+#endif
 
 // Formats bytes cleanly ("124.5 GB", "840 MB", "12 KB", "0 B").
-std::wstring formatBytes(uint64_t bytes);
 
 } // namespace storage

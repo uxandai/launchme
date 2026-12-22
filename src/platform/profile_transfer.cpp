@@ -68,6 +68,8 @@ bool regularFile(const std::filesystem::path& path) {
 std::string systemName() {
 #ifdef _WIN32
     return "windows";
+#elif defined(__APPLE__)
+    return "macos";
 #else
     return "linux";
 #endif

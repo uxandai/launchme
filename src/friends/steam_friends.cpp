@@ -64,7 +64,7 @@ FriendsResult fetchSteamFriends(uint64_t steam_id) {
         const uint64_t id = steamId(string(&item, "steamid"));
         if (!id || positions.contains(id)) continue;
         positions[id] = result.friends.size();
-        result.friends.push_back(SteamFriend{id, tr(L"Znajomy Steam")});
+        result.friends.push_back(FriendInfo{id, tr(L"Znajomy Steam")});
     }
     for (size_t offset = 0; offset < result.friends.size(); offset += 100) {
         std::wstring ids;
@@ -91,10 +91,10 @@ FriendsResult fetchSteamFriends(uint64_t steam_id) {
     return result;
 }
 
-void sortFriends(std::vector<SteamFriend>& friends) {
-    std::stable_sort(friends.begin(), friends.end(), [](const SteamFriend& a, const SteamFriend& b) {
-        const int left = !a.game.empty() ? 2 : a.status ? 1 : 0;
-        const int right = !b.game.empty() ? 2 : b.status ? 1 : 0;
+void sortFriends(std::vector<FriendInfo>& friends) {
+    std::stable_sort(friends.begin(), friends.end(), [](const FriendInfo& a, const FriendInfo& b) {
+        const auto rank = [](const FriendInfo& person) { return !person.game.empty() ? 3 : person.status > 0 ? 2 : person.status == 0 ? 1 : 0; };
+        const int left = rank(a), right = rank(b);
         if (left != right) return left > right;
         return a.name < b.name;
     });
@@ -142,7 +142,7 @@ std::wstring profileAvatarUrl(std::string_view xml) {
     return steam_cdn && url.size() < 512 && url.find_first_of(L" \"<>\r\n") == std::wstring::npos ? url : std::wstring{};
 }
 
-std::vector<uint8_t> fetchFriendAvatar(const SteamFriend& info, const std::filesystem::path& cache, const std::filesystem::path& steam_root) {
+std::vector<uint8_t> fetchFriendAvatar(const FriendInfo& info, const std::filesystem::path& cache, const std::filesystem::path& steam_root) {
     if (!info.id) return {};
     const auto path = cache / (std::to_wstring(info.id) + L".img");
     const auto read = [](const std::filesystem::path& file) {
@@ -154,6 +154,7 @@ std::vector<uint8_t> fetchFriendAvatar(const SteamFriend& info, const std::files
     if (auto bytes = read(path); !bytes.empty()) return bytes;
     auto url = info.avatar_url;
     if (!url.starts_with(L"https://")) {
+        if (info.network != FriendNetwork::steam) return {}; // Only a SteamID leads to a Steam profile.
         // The Steam client keeps its friends' avatars; no request at all.
         if (!steam_root.empty()) if (auto bytes = read(steam_root / L"config" / L"avatarcache" / (std::to_wstring(info.id) + L".png")); !bytes.empty()) {
             atomic_file::write(path, bytes);

@@ -21,7 +21,10 @@ using namespace desktop_draw;
 
 // ---- Helpers ---------------------------------------------------------------------------------
 
-void Renderer::setDesktopTheme(int theme) { desktop_theme::current() = desktop_theme::make(theme); }
+void Renderer::setDesktopTheme(int theme) {
+    desktop_theme::current() = desktop_theme::make(theme);
+    desktop_theme::currentLight() = desktop_theme::makeLight(theme);
+}
 void Renderer::setDesktopGlass(bool enabled) { desktop_glass_ = enabled; }
 
 void Renderer::desktopGlyph(wchar_t glyph, float cx, float cy, float size, D2D1_COLOR_F ink, float angle) {
@@ -67,22 +70,24 @@ void Renderer::desktopGlyph(wchar_t glyph, float cx, float cy, float size, D2D1_
 void Renderer::desktopFill(Rect r, float radius, D2D1_COLOR_F ink) {
     if (ink.a <= 0.002f || r.right <= r.left || r.bottom <= r.top) return;
     brush(ink);
-    target_->FillRoundedRectangle(D2D1::RoundedRect(box(r), radius, radius), solid_.Get());
+    target_->FillRoundedRectangle(corners::rect(box(r), radius, radius), solid_.Get());
 }
 
 void Renderer::desktopStroke(Rect r, float radius, D2D1_COLOR_F ink, float width) {
     if (ink.a <= 0.002f || r.right <= r.left || r.bottom <= r.top) return;
     brush(ink);
     const float half = width * 0.5f;
-    target_->DrawRoundedRectangle(D2D1::RoundedRect(D2D1::RectF(r.left + half, r.top + half, r.right - half, r.bottom - half), radius, radius), solid_.Get(), width);
+    target_->DrawRoundedRectangle(corners::rect(D2D1::RectF(r.left + half, r.top + half, r.right - half, r.bottom - half), radius, radius), solid_.Get(), width);
 }
 
 void Renderer::desktopShadow(Rect r, float radius, float strength) {
+    const OwnColours own(*this);
     if (strength <= 0.003f) return;
+    if (corners::square) radius = 0;
     if (drawSoftShadow(box(r), radius, 12, 8, std::min(1.0f, 0.42f * strength), 1)) return; // Efekty wysokiej jakości.
     for (int layer = 14; layer >= 1; --layer) { // One-pixel steps: wide ones showed as bands on bright backgrounds (#23).
         const float spread = static_cast<float>(layer);
-        desktopFill({r.left - spread, r.top - spread + 6, r.right + spread, r.bottom + spread + 8}, radius + spread, gray(0, 0.02f * strength));
+        desktopFill({r.left - spread, r.top - spread + 6, r.right + spread, r.bottom + spread + 8}, radius + spread, gray(0, shadowAlpha(0.02f * strength)));
     }
 }
 
@@ -97,12 +102,12 @@ void Renderer::desktopCornerGlow(Rect r, float radius, float strength) {
         {0.48f, rgb(g.r, g.g, g.b, 0.045f * strength)},
         {1.0f, rgb(g.r, g.g, g.b, 0.0f)},
     };
-    if (FAILED(target_->CreateGradientStopCollection(grad, 3, stops.GetAddressOf())) ||
+    if (FAILED(createStops(grad, 3, stops.GetAddressOf())) ||
         FAILED(target_->CreateRadialGradientBrush(
             D2D1::RadialGradientBrushProperties(D2D1::Point2F(r.left, r.top), D2D1::Point2F(0, 0),
                                                 std::max(140.0f, w * 0.72f), std::max(120.0f, h * 0.65f)),
             stops.Get(), radial.GetAddressOf()))) return;
-    if (radius > 0.5f) target_->FillRoundedRectangle(D2D1::RoundedRect(box(r), radius, radius), radial.Get());
+    if (radius > 0.5f) target_->FillRoundedRectangle(corners::rect(box(r), radius, radius), radial.Get());
     else target_->FillRectangle(box(r), radial.Get());
 }
 
@@ -120,16 +125,17 @@ void Renderer::desktopSpecularRim(Rect r, float radius, float strength) {
     }
     const float h = r.bottom - r.top;
     const auto& border = desktop_theme::current().border;
-    // Soft top glass sheen.
+    // Soft top glass sheen (light on a light pane too).
     {
+        const OwnColours own(*this);
         ComPtr<ID2D1GradientStopCollection> stops;
         ComPtr<ID2D1LinearGradientBrush> sheen;
         const D2D1_GRADIENT_STOP grad[] = {{0.0f, rgb(1, 1, 1, 0.055f * strength)}, {1.0f, rgb(1, 1, 1, 0.0f)}};
-        if (SUCCEEDED(target_->CreateGradientStopCollection(grad, 2, stops.GetAddressOf())) &&
+        if (SUCCEEDED(createStops(grad, 2, stops.GetAddressOf())) &&
             SUCCEEDED(target_->CreateLinearGradientBrush(
                 D2D1::LinearGradientBrushProperties(D2D1::Point2F(0, r.top), D2D1::Point2F(0, r.top + std::min(56.0f, h * 0.45f))),
                 stops.Get(), sheen.GetAddressOf()))) {
-            if (radius > 0.5f) target_->FillRoundedRectangle(D2D1::RoundedRect(box(r), radius, radius), sheen.Get());
+            if (radius > 0.5f) target_->FillRoundedRectangle(corners::rect(box(r), radius, radius), sheen.Get());
             else target_->FillRectangle(box(r), sheen.Get());
         }
     }
@@ -138,7 +144,7 @@ void Renderer::desktopSpecularRim(Rect r, float radius, float strength) {
     ComPtr<ID2D1Geometry> shape;
     if (radius > 0.5f) {
         ComPtr<ID2D1RoundedRectangleGeometry> rounded;
-        if (SUCCEEDED(factory_->CreateRoundedRectangleGeometry(D2D1::RoundedRect(inset, radius, radius), rounded.GetAddressOf()))) shape = rounded;
+        if (SUCCEEDED(factory_->CreateRoundedRectangleGeometry(corners::rect(inset, radius, radius), rounded.GetAddressOf()))) shape = rounded;
     } else {
         ComPtr<ID2D1RectangleGeometry> plain;
         if (SUCCEEDED(factory_->CreateRectangleGeometry(inset, plain.GetAddressOf()))) shape = plain;
@@ -156,7 +162,7 @@ void Renderer::desktopGlassPanel(Rect r, float radius, D2D1_COLOR_F surface, flo
     bool frosted = false;
     if (glass_level_ > 0.01f && blur > 0.5f) {
         ComPtr<ID2D1RoundedRectangleGeometry> shape;
-        if (SUCCEEDED(factory_->CreateRoundedRectangleGeometry(D2D1::RoundedRect(box(r), radius, radius), shape.GetAddressOf())) &&
+        if (SUCCEEDED(factory_->CreateRoundedRectangleGeometry(corners::rect(box(r), radius, radius), shape.GetAddressOf())) &&
             frostCapture(shape.Get(), glassBlur(blur))) {
             frostDraw(shape.Get(), opacity);
             frosted = true;
@@ -189,7 +195,7 @@ ID2D1LinearGradientBrush* Renderer::desktopGradient(ComPtr<ID2D1LinearGradientBr
     if (!cached) {
         ComPtr<ID2D1GradientStopCollection> stops;
         const D2D1_GRADIENT_STOP gradient_stops[] = {{0, from}, {1, to}};
-        if (FAILED(target_->CreateGradientStopCollection(gradient_stops, 2, stops.GetAddressOf())) ||
+        if (FAILED(createStops(gradient_stops, 2, stops.GetAddressOf())) ||
             FAILED(target_->CreateLinearGradientBrush(D2D1::LinearGradientBrushProperties(D2D1::Point2F(0, y0), D2D1::Point2F(0, y1)), stops.Get(),
                                                       cached.GetAddressOf()))) return nullptr;
     }
@@ -238,7 +244,7 @@ const Renderer::PosterShape* Renderer::posterShape(float width, float height) {
         layers->SetTransform(D2D1::Matrix3x2F::Translation(-shape.shadow_box.left, -shape.shadow_box.top) * D2D1::Matrix3x2F::Scale(scale, scale));
         for (int layer = 14; layer >= 1; --layer) { // One-pixel steps (#23); drawn once, kept as a bitmap.
             const float spread = static_cast<float>(layer), radius = 12 + spread;
-            layers->FillRoundedRectangle(D2D1::RoundedRect(D2D1::RectF(-spread, -spread + 6, width + spread, height + spread + 8), radius, radius), ink.Get());
+            layers->FillRoundedRectangle(corners::rect(D2D1::RectF(-spread, -spread + 6, width + spread, height + spread + 8), radius, radius), ink.Get());
         }
         if (SUCCEEDED(layers->EndDraw())) layers->GetBitmap(shape.shadow.GetAddressOf());
     }
@@ -312,7 +318,7 @@ void Renderer::desktopButton(Rect r, int style, float hover, bool pressed, bool 
         target_->SetTransform(D2D1::Matrix3x2F::Scale(0.982f, 0.982f, D2D1::Point2F(cx, cy)) * base);
     }
     const auto accent = uiAccent(); // Primary buttons follow the desktop accent colour.
-    const float luminance = 0.2126f * accent.r + 0.7152f * accent.g + 0.0722f * accent.b;
+    const bool on_light = darkInkOnColor(accent);
     const float radius = 8;
     D2D1_COLOR_F ink = enabled ? palette::text() : gray(0.5f);
     if (style == 2 && enabled) {
@@ -327,18 +333,18 @@ void Renderer::desktopButton(Rect r, int style, float hover, bool pressed, bool 
             ComPtr<ID2D1GradientStopCollection> stops;
             ComPtr<ID2D1LinearGradientBrush> sheen;
             const D2D1_GRADIENT_STOP grad[] = {
-                {0.0f, gray(1, luminance > 0.6f ? 0.22f : 0.18f)},
+                {0.0f, gray(1, on_light ? 0.22f : 0.18f)},
                 {0.55f, gray(1, 0.0f)},
                 {1.0f, gray(0, 0.10f)},
             };
-            if (SUCCEEDED(target_->CreateGradientStopCollection(grad, 3, stops.GetAddressOf())) &&
+            if (SUCCEEDED(createStops(grad, 3, stops.GetAddressOf())) &&
                 SUCCEEDED(target_->CreateLinearGradientBrush(D2D1::LinearGradientBrushProperties(D2D1::Point2F(0, r.top), D2D1::Point2F(0, r.bottom)),
                                                              stops.Get(), sheen.GetAddressOf())))
-                target_->FillRoundedRectangle(D2D1::RoundedRect(box(r), radius, radius), sheen.Get());
+                target_->FillRoundedRectangle(corners::rect(box(r), radius, radius), sheen.Get());
         }
-        if (hover > 0.01f) desktopFill(r, radius, luminance > 0.6f ? gray(0, 0.06f * hover) : gray(1, 0.10f * hover));
+        if (hover > 0.01f) desktopFill(r, radius, on_light ? gray(0, 0.06f * hover) : gray(1, 0.10f * hover));
         desktopStroke(r, radius, gray(1, 0.20f + 0.12f * hover));
-        ink = luminance > 0.6f ? gray(0.06f) : gray(0.98f);
+        ink = inkOn(accent);
     } else if (style == 3 && enabled) { // White.
         desktopFill(r, radius, gray(pressed ? 0.84f : 0.95f - 0.05f * hover));
         ink = gray(0.06f);
@@ -437,7 +443,7 @@ void Renderer::drawDesktop() {
         const float over = smoothHover(0xD001, view.hover == Hit{Target::pane_close, 0});
         const float cx = (close.left + close.right) * 0.5f, cy = (close.top + close.bottom) * 0.5f;
         brush(gray(0, 0.45f + 0.25f * over));
-        target_->FillEllipse(D2D1::Ellipse(D2D1::Point2F(cx, cy), 15, 15), solid_.Get());
+        target_->FillRoundedRectangle(corners::round(D2D1::Point2F(cx, cy), 15), solid_.Get());
         desktopGlyph(glyph::close, cx, cy, 14, gray(0.8f + 0.2f * over));
     }
     drawDesktopSidebar(layout, view);

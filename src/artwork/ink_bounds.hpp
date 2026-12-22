@@ -49,3 +49,44 @@ inline InkBounds findInkBounds(std::span<const uint8_t> pixels, uint32_t width,
     while (bottom > top && rows[bottom - 1] < y_min) --bottom;
     return left < right && top < bottom ? InkBounds{left, top, right, bottom, true} : InkBounds{};
 }
+
+// What a logo is drawn in, for a light page (Renderer::drawLogo): one light ink (it can be printed dark there),
+// light with colours of its own (it needs a dark edge), or anything that already stands out on white.
+enum class InkTone : uint8_t { strong, light, light_coloured };
+
+// PBGRA pixels, within the ink's bounds.
+inline InkTone inkTone(std::span<const uint8_t> pixels, uint32_t stride, const InkBounds& ink) {
+    if (!ink.valid) return InkTone::strong;
+    uint64_t count = 0, light = 0, coloured = 0;
+    for (uint32_t y = ink.top; y < ink.bottom; ++y)
+        for (uint32_t x = ink.left; x < ink.right; ++x) {
+            const auto* pixel = &pixels[static_cast<size_t>(y) * stride + x * 4];
+            const int alpha = pixel[3];
+            if (alpha < 128) continue;
+            const int high = std::max({pixel[0], pixel[1], pixel[2]}) * 255 / alpha, low = std::min({pixel[0], pixel[1], pixel[2]}) * 255 / alpha;
+            ++count;
+            if ((high + low) / 2 > 150) ++light;
+            if (high - low > 46) ++coloured;
+        }
+    if (!count || light * 100 < count * 45) return InkTone::strong;
+    return light * 100 > count * 88 && coloured * 100 < count * 6 ? InkTone::light : InkTone::light_coloured;
+}
+
+// How bright a full-screen picture is where words may lie on it, 0..1: halfway between its average and its darker
+// parts (Renderer::lightVeil). `pixels` are BGRA; about four thousand of them are looked at.
+inline float pictureBrightness(std::span<const uint8_t> pixels) {
+    const size_t count = pixels.size() / 4;
+    if (!count) return 0.35f;
+    std::array<uint32_t, 256> levels{};
+    const size_t step = std::max<size_t>(1, count / 4096) | 1; // Odd: not the same column of every row.
+    uint64_t sum = 0, seen = 0;
+    for (size_t i = 0; i < count; i += step, ++seen) {
+        const auto* p = &pixels[i * 4];
+        const uint32_t level = (p[0] * 29u + p[1] * 150u + p[2] * 77u) >> 8;
+        ++levels[level]; sum += level;
+    }
+    uint64_t below = 0;
+    size_t dark = 0;
+    while (dark < 255 && (below += levels[dark]) * 4 < seen) ++dark;
+    return (static_cast<float>(sum) / static_cast<float>(seen) + static_cast<float>(dark)) / 510.0f;
+}

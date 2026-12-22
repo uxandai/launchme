@@ -23,17 +23,32 @@ void parsing() {
     for (const auto* name : {L"../setup.exe", L"C:\\setup.exe", L"setup.exe:stream", L"CON.exe", L"setup.exe.", L"setup.bat", L".exe"})
         check(!gog::installerFilename(name), "unsafe filename rejected");
     const auto catalog = R"({"id":123,"downloads":{"installers":[{"id":"windows_en","os":"windows","language":"en","language_full":"English","version":null,"total_size":6,"files":[{"downlink":"https://api.gog.com/products/123/downlink/installer/en1installer0"},{"downlink":"https://api.gog.com/products/123/downlink/installer/en1installer1"}]},{"id":"linux_en","os":"linux"}]}})";
-    const auto choices = gog::parseInstallers(catalog, "123");
+    const auto choices = gog::parseInstallers(catalog, "123", GameSystem::windows);
     check(choices && choices->size() == 1 && choices->front().downlinks.size() == 2, "Windows multipart choices");
     check(!gog::parseInstallers(catalog, "124"), "wrong product metadata rejected");
+    // This system's own installers first; another system's never.
+    const auto file = [](const char* id, const char* os) {
+        return std::string(R"({"id":")") + id + R"(","os":")" + os + R"(","language":"en","language_full":"English","version":"1.2","total_size":6,"files":[{"downlink":"https://api.gog.com/products/123/downlink/installer/)" + id + R"("}]})";
+    };
+    const auto systems = R"({"id":123,"downloads":{"installers":[)" + file("w1", "windows") + ',' + file("m1", "mac") + ',' + file("l1", "linux") + ',' + file("m2", "mac") + "]}}";
+    const auto order = [&](GameSystem host) {
+        std::string ids;
+        const auto parsed = gog::parseInstallers(systems, "123", host);
+        if (parsed) for (const auto& variant : *parsed) ids += variant.choice.id + (variant.choice.system == GameSystem::windows ? "w " : "n ");
+        return ids;
+    };
+    check(order(GameSystem::mac) == "m1n m2n w1w " && order(GameSystem::gnu_linux) == "l1n w1w " && order(GameSystem::windows) == "w1w ", "native builds first, Windows as the fallback");
+    for (const auto* name : {L"setup_game_1.0.pkg", L"gog_game_2.0.0.1.sh", L"setup_game-1.bin"}) check(gog::installerFilename(name), "native installer names");
     auto changed = std::string(catalog); changed.replace(changed.find("api.gog.com"), 11, "evil.test");
     check(!gog::parseInstallers(changed, "123"), "bearer cannot be sent to foreign downlink");
     check(validDownloadRange(L"bytes 4294967296-9999999999/10000000000", 4294967296, 10000000000), "64-bit range resume");
     check(!validDownloadRange(L"bytes 0-99/100", 50, 100), "wrong resume start rejected");
     check(!validDownloadRange(L"bytes 50-98/100", 50, 100), "incomplete range rejected");
     check(!validDownloadRange(L"bytes 0-18446744073709551616/100", 0, 100), "overflow rejected");
+#ifdef _WIN32 // Only Windows runs these installers.
     check(gog::silentInstallerArguments(L"C:\\Games\\Example\\").ends_with(L"/DIR=\"C:\\Games\\Example\""), "silent directory quoting");
     check(gog::silentInstallerArguments(L"C:\\bad\" /RUN").empty(), "argument injection rejected");
+#endif
     gog::InstallSnapshot status; status.state = gog::InstallState::downloading; status.done = 3; status.total = 6;
     check(status.progress().percent() == 50, "real download percentage");
     status.state = gog::InstallState::installing;
@@ -45,6 +60,7 @@ void lifecycle(const std::filesystem::path& root) {
     fs::create_directories(request.download_root);
     std::vector<gog::InstallerPart> parts{{L"setup_fixture.exe", L"https://cdn.gog.com/fixture", md5, 3}, {L"setup_fixture-1.bin", L"https://cdn.gog.com/fixture-bin", md5, 3}};
     auto operations = gog::nativeInstallOperations();
+    operations.prepare = {}; // This machine's Wine is not under test.
     int downloads = 0, executions = 0; bool fail_installer = true;
     std::vector<gog::InstallState> states;
     fs::path job;
@@ -100,6 +116,7 @@ void repairCachedParts(const std::filesystem::path& root) {
     gog::InstallRequest request{"789", "windows_en", root / L"repair", root / L"game", 0};
     const std::vector<gog::InstallerPart> parts{{L"setup.exe", L"https://cdn.gog.com/test", md5, 3}, {L"data.bin", L"https://cdn.gog.com/test", md5, 3}};
     auto operations = gog::nativeInstallOperations();
+    operations.prepare = {}; // This machine's Wine is not under test.
     int downloads = 0, executions = 0;
     bool installer_fails = true, cancelled = false;
     fs::path folder;
@@ -121,9 +138,16 @@ void repairCachedParts(const std::filesystem::path& root) {
     check(run() == gog::InstallError::installer && downloads == 4 && executions == 3, "redownload truncated BIN, reuse valid EXE");
 
     std::ofstream(folder / L"setup.exe", std::ios::binary) << "bad";
+#ifdef _WIN32
     const auto locked = CreateFileW((folder / L"setup.exe").c_str(), GENERIC_READ, FILE_SHARE_READ, nullptr, OPEN_EXISTING, FILE_ATTRIBUTE_NORMAL, nullptr);
     check(locked != INVALID_HANDLE_VALUE, "lock fixture");
     const auto failed_delete = run(); CloseHandle(locked);
+#else
+    // A folder with something in it cannot be deleted as a file either, not even by root.
+    fs::remove(folder / L"setup.exe"); fs::create_directories(folder / L"setup.exe" / L"kept");
+    const auto failed_delete = run();
+    fs::remove_all(folder / L"setup.exe"); std::ofstream(folder / L"setup.exe", std::ios::binary) << "bad";
+#endif
     check(failed_delete == gog::InstallError::storage && downloads == 4 && executions == 3, "failed deletion neither downloads nor executes");
     const auto checksum = operations.checksum;
     operations.checksum = [&](const auto&, const auto&, const auto&) { cancelled = true; return false; };

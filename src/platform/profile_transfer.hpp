@@ -68,7 +68,7 @@ Result exportProfile(const ExportInput& input);
 struct PartInfo { size_t files = 0; uint64_t bytes = 0; };
 struct Manifest {
     uint32_t format = 0;
-    std::string app_version, system, created; // system: "windows" or "linux"; created: ISO 8601 UTC.
+    std::string app_version, system, created; // system: "windows", "linux" or "macos"; created: ISO 8601 UTC.
     std::wstring config;                      // The data folder it came from (paths inside it are moved).
     std::vector<std::pair<Part, PartInfo>> parts;
     bool sealed = false;                      // Has the password-sealed secrets.

@@ -35,7 +35,7 @@ std::optional<settings_ui::Rect> focusedButton(const device_ui::State& state, fl
 D2D1_ROUNDED_RECT focusShape(D2D1_RECT_F r) {
     const float height = r.bottom - r.top, half = std::min(r.right - r.left, height) * 0.5f;
     const float radius = std::lerp(half, std::min(half, 16.0f), std::clamp((height - 58) / 8, 0.0f, 1.0f));
-    return D2D1::RoundedRect(r, radius, radius);
+    return corners::rect(r, radius, radius);
 }
 }
 
@@ -81,8 +81,8 @@ void Renderer::drawDevices() {
         if (r.bottom < layout.list_top || r.top > layout.bottom()) continue;
         const auto& row = state.rows[i];
         const bool focus = i == state.selected && !frame;
-        brush(gray(1, focus ? 0.12f : 0.025f)); // The focus without the frame: lighter, no outline.
-        target_->FillRoundedRectangle(D2D1::RoundedRect(box(r), 16, 16), solid_.Get());
+        brush(focus ? gray(1, 0.12f) : flipped() ? cardFill() : gray(1, 0.025f)); // The focus without the frame: lighter, no outline.
+        target_->FillRoundedRectangle(corners::rect(box(r), 16, 16), solid_.Get());
         const auto button = layout.controllerAction(i, state.scroll);
         const float text_right = row.action ? button.left - 16 : r.right - 64;
         const float y = (r.top + r.bottom) * 0.5f;

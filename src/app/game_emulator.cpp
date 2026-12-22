@@ -106,5 +106,5 @@ void Launcher::pickGameEmulator(const Game& game, const std::filesystem::path& i
     request.native = [this, initial, extensions = request.extensions, label = request.filter_label, title = request.title] {
         return pickPath(hwnd_, false, title, extensions, label, true, initial);
     };
-    openFileBrowser(std::move(request), std::move(done));
+    openFileBrowser(std::move(request), [done = std::move(done)](const std::filesystem::path& picked) { done(mac_build::launchable(picked)); });
 }

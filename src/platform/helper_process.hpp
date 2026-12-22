@@ -1,7 +1,8 @@
 #pragma once
 // A command-line helper Launchme downloaded itself (Nile for Amazon Games): started hidden with no
 // input (NUL, /dev/null), its standard output kept (up to 8 MiB) and its error stream handed over
-// line by line (progress). Cancellation ends all of it: on Windows a kill-on-close job, on Linux
+// line by line (progress); with `output_line` the standard output arrives so too, and only its last part
+// is kept. Cancellation ends all of it: on Windows a kill-on-close job, on Linux
 // the helper's own session and process group.
 #include <filesystem>
 #include <functional>
@@ -18,9 +19,11 @@ struct Result {
     std::string output;     // Standard output.
 };
 using Environment = std::vector<std::pair<std::wstring, std::wstring>>;
+// `grace` (ms): how long a cancelled helper gets to end by itself what it started (SIGTERM; not on Windows).
 // Inherits Launchme's environment; `environment` replaces or adds variables (names compared
 // case-insensitively on Windows, exactly on Linux). Worker threads only: it waits for the helper.
 Result run(const std::filesystem::path& executable, const std::filesystem::path& working_directory,
            const std::vector<std::wstring>& arguments, const Environment& environment,
-           const std::function<bool()>& cancel, const std::function<void(std::string_view)>& error_line = {});
+           const std::function<bool()>& cancel, const std::function<void(std::string_view)>& error_line = {},
+           const std::function<void(std::string_view)>& output_line = {}, unsigned grace = 0);
 }

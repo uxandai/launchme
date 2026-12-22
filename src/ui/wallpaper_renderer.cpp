@@ -22,6 +22,10 @@ void Renderer::setWallpaperFrame(const uint8_t* bgra, uint32_t width, uint32_t h
     auto& surface = videoSurface(preview ? VideoSlot::preview : VideoSlot::wallpaper);
     if (surface.bitmap) { bitmap.Reset(); surface.reset(); } // From the GPU before: copied frames now.
 #endif
+    if (!preview) { // A new video at once, then along with its scenes.
+        const float brightness = pictureBrightness({bgra, static_cast<size_t>(width) * height * 4});
+        wallpaper_video_brightness_ = bitmap ? std::lerp(wallpaper_video_brightness_, brightness, 0.04f) : brightness;
+    }
     if (bitmap) {
         const auto size = bitmap->GetPixelSize();
         if (size.width == width && size.height == height) { bitmap->CopyFromMemory(nullptr, bgra, width * 4); return; }
@@ -61,6 +65,7 @@ void Renderer::clearBootVideo() {
 }
 
 void Renderer::drawBootVideo(float alpha, bool fill, std::array<float, 3> backdrop) {
+    const OwnColours own(*this);
     const float a = std::clamp(alpha, 0.0f, 1.0f);
     if (a <= 0.001f || !target_) return;
     target_->SetTransform(D2D1::Matrix3x2F::Scale(viewport_.scale, viewport_.scale));
@@ -100,6 +105,7 @@ bool Renderer::drawWallpaperBackdrop(float opacity) {
     } else {
         drawUpscaledBitmap(bitmap, dest, std::clamp(opacity, 0.0f, 1.0f), 0);
     }
+    lightVeil(wallpaper_video_ ? wallpaper_video_brightness_ : wallpaper_.brightness, opacity, 0.80f);
     wallpaper_drawn_ = true;
     return true;
 }

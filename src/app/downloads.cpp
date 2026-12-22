@@ -1,11 +1,14 @@
 // Pobierania (the quick bar's tab after the plugins' pages): every game downloading, updating,
 // waiting or paused, from the sources that report progress: Steam (its manifests and live
 // counters), GOG and Epic (Launchme's own installer slot) and Battle.net. The list follows their
-// progress while it is open; a row opens the place that manages it (Steam's downloads, the
-// GOG/Epic install dialog, the Battle.net client). src/ui/downloads_view.hpp, downloads_renderer.cpp.
+// progress while it is open. What installs now is the tall row at the top; each row has buttons for what
+// can be done with it (stop, take out of the queue, play), and what was installed in this session stays
+// at the end with Graj. src/ui/downloads_view.hpp, downloads_renderer.cpp.
 #include "launcher.hpp"
+#include "../i18n/size_text.hpp"
 #include "../library/storage.hpp"
 #include "../platform/text_encoding.hpp"
+#include "../ui/install_card.hpp"
 
 #include <algorithm>
 #include <cmath>
@@ -24,9 +27,7 @@ std::wstring amountText(uint64_t done, uint64_t total) {
     const double unit = giga ? 1024.0 * 1024 * 1024 : 1024.0 * 1024;
     wchar_t text[64]{};
     swprintf_s(text, giga ? L"%.1f / %.1f GB" : L"%.0f / %.0f MB", done / unit, total / unit);
-    std::wstring value = text;
-    if (i18n::language() != i18n::Language::en) std::replace(value.begin(), value.end(), L'.', L',');
-    return value;
+    return size_text::decimal(text);
 }
 downloads_ui::Row rowOf(const Game& game, const Installation& install, bool epic) {
     downloads_ui::Row row;
@@ -43,6 +44,8 @@ downloads_ui::Row rowOf(const Game& game, const Installation& install, bool epic
         }
     }
     row.moving = install.moving();
+    row.step = install_card::step(install.phase);
+    row.tone = install_card::tone(game.source);
     row.destination = game.install_directory.wstring();
     row.preallocated = game.source == GameSource::steam && !install.aurelia && install.done > 0;
     return row;
@@ -65,12 +68,18 @@ void Launcher::downloadQueued(const std::wstring& title) {
 
 void Launcher::downloadFinished(const std::wstring& title, const Game* game) {
     download_announced_.erase(title); // The next download of it is news again.
+    downloads_state_.confirm.clear();
     // Reuse available artwork only. Ambiguous titles don't borrow another game's picture.
     const Game* matched = game;
     if (!matched) for (const auto& candidate : public_library_) {
         if (candidate.name != title || candidate.visibility != GameVisibility::public_game) continue;
         if (matched) { matched = nullptr; break; }
         matched = &candidate;
+    }
+    if (matched) { // Pobierania keeps it, with Graj.
+        std::erase_if(download_history_, [&](const Game& known) { return gameKey(known) == gameKey(*matched); });
+        download_history_.insert(download_history_.begin(), *matched);
+        if (download_history_.size() > 8) download_history_.pop_back();
     }
     const bool announced = showNotification(NotificationKind::download, tr(L"Pobieranie zakończone"), title, 0,
         matched && matched->visibility == GameVisibility::public_game ?
@@ -159,10 +168,28 @@ std::vector<Game> Launcher::collectDownloads(std::vector<downloads_ui::Row>& row
         if (std::any_of(found.begin(), found.end(), [&](const auto& item) { return gameKey(item.first) == gameKey(game); })) continue;
         downloads_ui::Row row;
         row.store = sourceName(game.source);
-        row.status = std::wstring(tr(L"W kolejce instalacji")) + L" · " + std::to_wstring(i + 1) + L"  ·  " + tr(L"wybierz, aby usunąć");
+        row.status = std::wstring(tr(L"W kolejce instalacji")) + L" · " + std::to_wstring(i + 1);
+        row.tone = install_card::tone(game.source);
         found.emplace_back(game, std::move(row));
     }
     for (const auto& game : store_library_) if (game.source == GameSource::battlenet) add(game, game.installation);
+    // Recompy: the port being installed, then those waiting (a row opens its screen).
+    const auto recomp = [&](const launcher_state::Recomps::Job& job, bool moving) {
+        Game game; game.source = GameSource::custom; game.kind = GameKind::store; game.installed = false;
+        game.source_id = "recomp:" + job.request.app.id; game.name = job.request.app.title();
+        downloads_ui::Row row; row.store = switchGame(job.request.app.id) ? L"nxnative" : tr(L"Recompy"); row.moving = moving;
+        row.destination = recomp::gameFolder(job.request.root, job.request.app).wstring();
+        row.tone = recomps_ui::consoleTone(job.request.app.origin);
+        row.status = !moving ? tr(L"W kolejce") : job.progress.phase == recomp::Phase::download ? tr(L"Pobieranie") : job.progress.text.empty() ? std::wstring(tr(L"Instalowanie…")) : job.progress.text;
+        if (moving && !switchGame(job.request.app.id)) row.step = job.progress.phase == recomp::Phase::download ? 1 : job.progress.phase == recomp::Phase::verify ? 2 : 3;
+        if (moving && job.progress.total) {
+            row.fraction = std::clamp(static_cast<float>(static_cast<double>(job.progress.done) / static_cast<double>(job.progress.total)), 0.0f, 1.0f);
+            if (job.progress.phase == recomp::Phase::download) { row.done_bytes = job.progress.done; row.total_bytes = job.progress.total; row.amount = amountText(row.done_bytes, row.total_bytes); }
+        }
+        found.emplace_back(std::move(game), std::move(row));
+    };
+    if (recomps_.job) recomp(*recomps_.job, true);
+    for (const auto& job : recomps_.queue) recomp(job, false);
     for (const auto& [id, downloads] : plugin_downloads_) {
         const auto* owner = plugins_.find(id);
         if (!owner || !owner->enabled || !owner->error.empty()) continue;
@@ -286,6 +313,64 @@ void Launcher::refreshDownloadStorage(uint64_t now_ms, bool force) {
     downloads_state_.storage_drives = download_storage_drives_;
 }
 
+namespace {
+bool sameButtons(const downloads_ui::Row& a, const downloads_ui::Row& b) {
+    return std::equal(a.buttons.begin(), a.buttons.end(), b.buttons.begin(), b.buttons.end(), [](const auto& x, const auto& y) { return x.act == y.act && x.label == y.label; });
+}
+}
+
+// The screen's rows: the transfers, then what this session installed; each with its buttons.
+std::vector<Game> Launcher::downloadRows(std::vector<downloads_ui::Row>& rows) const {
+    auto games = collectDownloads(rows);
+    std::unordered_set<std::string> present;
+    for (const auto& game : games) present.insert(gameKey(game));
+    for (const auto& game : download_history_) {
+        if (present.contains(gameKey(game)) || locallyHidden(game)) continue;
+        downloads_ui::Row row;
+        row.done = true; row.step = 4; row.store = sourceName(game.source); row.tone = install_card::tone(game.source);
+        row.status = tr(L"Zainstalowana i gotowa do gry.");
+        row.destination = game.install_directory.wstring();
+        rows.push_back(std::move(row)); games.push_back(game);
+    }
+    for (size_t i = 0; i < rows.size(); ++i) downloadButtons(games[i], rows[i]);
+    return games;
+}
+
+// What can be done with a row now, the likeliest first. Stopping asks once more on the same button.
+void Launcher::downloadButtons(const Game& game, downloads_ui::Row& row) const {
+    using downloads_ui::Act;
+    const auto key = gameKey(game);
+    const bool asked = downloads_state_.confirm == key;
+    const auto add = [&](Act act, const wchar_t* label, bool primary = false, bool danger = false) { row.buttons.push_back({act, tr(label), primary, danger}); };
+    if (row.done) {
+        const auto* copy = installedCopy(game);
+        if (copy && actionEnabled(*copy)) add(Act::play, trKey(L"Graj"), true);
+        if (isGame(copy ? *copy : game)) add(Act::details, trKey(L"Karta gry"));
+        return;
+    }
+    if (game.source_id.starts_with("recomp:")) {
+        add(Act::open, row.moving ? trKey(L"Pokaż") : trKey(L"Szczegóły"), row.moving);
+        if (row.moving) add(Act::stop, asked ? trKey(L"Na pewno przerwać?") : trKey(L"Przerwij"), false, asked);
+        else add(Act::unqueue, trKey(L"Usuń z kolejki"));
+        return;
+    }
+    if (const int position = installQueuePosition(game)) {
+        if (position > 1) add(Act::first, trKey(L"Na początek"), true);
+        add(Act::unqueue, trKey(L"Usuń z kolejki"));
+        return;
+    }
+    if (row.plugin.empty() && gameKey(gog_install_ui_.game) == key && gog_install_ui_.snapshot.busy()) { // Launchme's own installer.
+        if (game.source == GameSource::battlenet && game.installation.playable) add(Act::play, trKey(L"Graj"), true);
+        add(Act::open, trKey(L"Pokaż"), row.buttons.empty());
+        if (gog_install_ui_.snapshot.state != gog::InstallState::installing) {
+            const bool pause = game.source == GameSource::battlenet; // OpenBNet goes on from where it was.
+            add(Act::stop, pause ? trKey(L"Wstrzymaj") : asked ? trKey(L"Na pewno przerwać?") : trKey(L"Przerwij"), false, asked && !pause);
+        }
+        return;
+    }
+    add(Act::open, game.source == GameSource::steam ? aurelia_active_ ? trKey(L"Otwórz Aurelię") : trKey(L"Otwórz Steam") : trKey(L"Otwórz"), true);
+}
+
 int Launcher::downloadsMoving() const {
     std::vector<downloads_ui::Row> rows;
     const auto games = collectDownloads(rows);
@@ -299,7 +384,7 @@ void Launcher::openDownloads() {
     downloads_state_ = {};
     const auto now = GetTickCount64();
     sampleDownloadTelemetry(now, true);
-    downloads_games_ = collectDownloads(downloads_state_.rows);
+    downloads_games_ = downloadRows(downloads_state_.rows);
     refreshDownloadStorage(now, true);
     downloads_state_.telemetry = download_telemetry_.state();
     downloads_state_.back = downloads_games_.empty();
@@ -319,7 +404,7 @@ void Launcher::refreshDownloads() {
     const auto now = GetTickCount64();
     const bool telemetry_changed = sampleDownloadTelemetry(now, false);
     std::vector<downloads_ui::Row> rows;
-    auto games = collectDownloads(rows);
+    auto games = downloadRows(rows);
     // Keep recently finished rows briefly so they show 100% and fade/collapse out smoothly.
     std::unordered_set<std::string> present;
     present.reserve(games.size());
@@ -355,7 +440,7 @@ void Launcher::refreshDownloads() {
             if (row.status != old.status || row.amount != old.amount || row.fraction != old.fraction || row.moving != old.moving ||
                 row.destination != old.destination || row.finishing != old.finishing ||
                 std::abs(row.speed_bps - old.speed_bps) > 1024.0 ||
-                row.eta_seconds != old.eta_seconds || games[i].name != downloads_games_[i].name) changed = true;
+                row.eta_seconds != old.eta_seconds || row.step != old.step || row.done != old.done || !sameButtons(row, old) || games[i].name != downloads_games_[i].name) changed = true;
             if (i < cards_.size()) cards_[i].game.name = games[i].name;
             if (i < cards_.size()) cards_[i].game.installation = games[i].installation;
         }
@@ -363,6 +448,8 @@ void Launcher::refreshDownloads() {
         downloads_state_.rows = std::move(rows);
         refreshDownloadStorage(now, false);
         downloads_state_.telemetry = download_telemetry_.state();
+        if (selected_ < downloads_state_.rows.size())
+            downloads_state_.button = std::clamp(downloads_state_.button, 0, std::max(0, static_cast<int>(downloads_state_.rows[selected_].buttons.size()) - 1));
         if (changed) InvalidateRect(hwnd_, nullptr, FALSE);
         return;
     }
@@ -375,6 +462,7 @@ void Launcher::refreshDownloads() {
     selected_ = 0;
     for (size_t i = 0; i < downloads_games_.size(); ++i) if (gameKey(downloads_games_[i]) == focused) selected_ = i;
     if (downloads_games_.empty()) downloads_state_.back = true;
+    downloads_state_.button = 0;
     const auto view = renderer_.viewport();
     const downloads_ui::Layout layout{view.width, view.height};
     downloads_state_.scroll = downloads_games_.empty() ? 0 :
@@ -440,6 +528,10 @@ void Launcher::requestDownloadsArt() {
         requestDownloadArt(downloads_games_[i]);
         const auto key = downloadArtTarget(downloads_games_[i]).key();
         if (const auto* art = art_.find(key); art && art->cover) { renderer_.setCover(i, art->cover, art->focus); cards_[i].cover_opacity = 1; }
+        // The tall row's disc turns over to its real print, where one can be found (else the cover's).
+        if (i || !isGame(downloads_games_[i]) || downloads_games_[i].platform.empty()) continue;
+        if (const auto* art = art_.find(gameKey(downloads_games_[i])); art && art->disc) renderer_.setDisc(i, art->disc);
+        else requestArt(downloads_games_[i], CoverMessage::Kind::disc);
     }
 }
 
@@ -452,6 +544,14 @@ void Launcher::requestDownloadArt(const Game& game) {
     auto target = downloadArtTarget(game);
     const auto key = target.key();
     if (const auto* art = art_.find(key); art && art->cover) return;
+    if (game.source_id.starts_with("recomp:")) { // The catalogue's own cover (requestRecompArt), not one found by name.
+        const auto app = recompApp(game.source_id.substr(7));
+        if (app && !app->cover.empty() && !recomps_.picture_failed.contains(app->cover)) {
+            if (const auto found = recomps_.pictures.find(app->cover); found != recomps_.pictures.end()) { art_.at(key).cover = found->second.bytes; art_.resize(key); }
+            else requestRecompArt();
+            return;
+        }
+    }
     const Game* local = &game;
     if (game.source_id.starts_with("plugin-download:")) {
         local = nullptr;
@@ -545,17 +645,82 @@ void Launcher::downloadsMove(int amount) {
         else selected_ = static_cast<size_t>(next);
         audio_.navigate();
     }
+    state.button = 0; state.confirm.clear();
     if (!state.back && count) {
         const auto view = renderer_.viewport();
         state.scroll = downloads_ui::Layout{view.width, view.height}.reveal(static_cast<int>(selected_), count, state.scroll);
     }
+    refreshDownloads();
+    InvalidateRect(hwnd_, nullptr, FALSE);
+}
+
+// Along the row's buttons; left of the first one: Back.
+void Launcher::downloadsSide(int amount) {
+    if (!downloadsOpen() || !amount) return;
+    auto& state = downloads_state_;
+    if (state.back) { if (amount > 0) downloadsMove(1); else navigationBoundary(); return; }
+    const int count = selected_ < state.rows.size() ? static_cast<int>(state.rows[selected_].buttons.size()) : 0;
+    const int next = state.button + (amount > 0 ? 1 : -1);
+    if (next >= count) { navigationBoundary(); return; }
+    if (next < 0) state.back = true; else state.button = next;
+    state.confirm.clear();
+    audio_.navigate();
+    refreshDownloads();
     InvalidateRect(hwnd_, nullptr, FALSE);
 }
 
 void Launcher::downloadsAccept() {
     if (!downloadsOpen()) return;
     if (downloads_state_.back || selected_ >= downloads_games_.size()) { back(); return; }
-    openDownloadSource(downloads_games_[selected_], downloads_state_.rows[selected_]);
+    const auto& buttons = downloads_state_.rows[selected_].buttons;
+    if (buttons.empty()) return; // Finishing: nothing to do with it any more.
+    downloadAct(selected_, buttons[static_cast<size_t>(std::clamp(downloads_state_.button, 0, static_cast<int>(buttons.size()) - 1))].act);
+}
+
+void Launcher::downloadAct(size_t index, downloads_ui::Act act) {
+    using downloads_ui::Act;
+    if (index >= downloads_games_.size() || index >= downloads_state_.rows.size()) return;
+    const auto game = downloads_games_[index]; // Copies: what follows may rebuild the list.
+    const auto row = downloads_state_.rows[index];
+    const auto key = gameKey(game);
+    const bool asked = downloads_state_.confirm == key;
+    downloads_state_.confirm.clear();
+    switch (act) {
+    case Act::open: openDownloadSource(game, row); return;
+    case Act::unqueue:
+        audio_.context();
+        if (game.source_id.starts_with("recomp:")) recompCancel(game.source_id.substr(7)); else unqueueInstall(game);
+        break;
+    case Act::first: {
+        const auto found = std::find_if(install_queue_.begin(), install_queue_.end(), [&](const Game& queued) { return gameKey(queued) == key; });
+        if (found != install_queue_.end()) std::rotate(install_queue_.begin(), found, found + 1);
+        audio_.context();
+        break;
+    }
+    case Act::stop:
+        audio_.context();
+        if (!asked && game.source != GameSource::battlenet) { downloads_state_.confirm = key; break; } // The button asks; pressing it again stops.
+        if (game.source_id.starts_with("recomp:")) { recompCancel(game.source_id.substr(7)); break; }
+        if (gameKey(gog_install_ui_.game) == key && gog_install_ui_.snapshot.busy()) { // As its dialog's own button.
+            auto& ui = gog_install_ui_;
+            const bool open = std::exchange(ui.open, true);
+            ui.row = install_card::action;
+            gogInstallAccept();
+            ui.open = open;
+        }
+        break;
+    case Act::play:
+        if (const auto* copy = installedCopy(game)) { const auto ready = *copy; launchGame(ready); } else launchGame(game);
+        return;
+    case Act::details: {
+        const auto* copy = installedCopy(game);
+        const auto shown = copy ? *copy : game;
+        openDetails(shown);
+        return;
+    }
+    }
+    refreshDownloads();
+    InvalidateRect(hwnd_, nullptr, FALSE);
 }
 
 // A transfer's own place: its plugin's command, Launchme's GOG/Epic installer (with Przerwij), else the
@@ -568,6 +733,7 @@ void Launcher::openDownloadSource(const Game& game, const downloads_ui::Row& row
         return;
     }
     audio_.context();
+    if (game.source_id.starts_with("recomp:")) { openRecomp(game.source_id.substr(7)); return; }
     if (unqueueInstall(game)) return; // A queued game leaves the queue.
     switch (game.source) {
     case GameSource::steam:
@@ -578,6 +744,7 @@ void Launcher::openDownloadSource(const Game& game, const downloads_ui::Row& row
     case GameSource::gog: openGogInstall(game); break;
     case GameSource::epic: openEpicInstall(game); break;
     case GameSource::amazon: openAmazonInstall(game); break;
+    case GameSource::itch: openItchInstall(game); break;
     case GameSource::xbox:
         if (xboxOwnInstall(game) && xboxConnected()) openXboxInstall(game); else launchGame(game);
         break;
@@ -593,10 +760,16 @@ void Launcher::downloadsClick(float x, float y) {
     const auto view = renderer_.viewport();
     const downloads_ui::Layout layout{view.width, view.height};
     if (layout.back().contains(x, y)) { back(); return; }
-    const int row = layout.hit(x, y, static_cast<int>(downloads_games_.size()), downloads_state_.scroll);
-    if (row < 0) return;
-    downloads_state_.back = false; selected_ = static_cast<size_t>(row);
-    downloadsAccept();
+    auto& state = downloads_state_;
+    const int row = layout.hit(x, y, static_cast<int>(downloads_games_.size()), state.scroll);
+    if (row < 0 || static_cast<size_t>(row) >= state.rows.size()) return;
+    const int button = layout.hitButton(state.rows[static_cast<size_t>(row)], row, x, y, state.scroll);
+    state.back = false; selected_ = static_cast<size_t>(row);
+    if (button >= 0) { state.button = button; downloadsAccept(); return; }
+    // Beside its buttons: only the focus moves here.
+    state.button = 0; state.confirm.clear();
+    refreshDownloads();
+    InvalidateRect(hwnd_, nullptr, FALSE);
 }
 
 bool Launcher::downloadsHover(float x, float y) const {

@@ -23,13 +23,16 @@ if(BUILD_TESTING)
     # The Stores' built-in tabs: every outside effect of an installation is the test's own backend.
     launchme_executable(store_hub_tests TEST store_hub_launchers_promotions_and_grid
         SOURCES tests/store_hub_tests.cpp src/store/launcher_install.cpp src/platform/helper_process.cpp)
+    # Recompy: catalogue, setup manifests, disc recognition and installation, offline.
+    launchme_executable(recomps_tests TEST recomps_catalogue_manifest_and_install
+        SOURCES tests/recomps_tests.cpp src/library/recomp_install.cpp src/library/nxnative_build.cpp src/platform/helper_process.cpp)
 endif()
 
 # launchme-xbox (helpers/xbox, Rust) next to the launcher: not part of `all`, it needs cargo, protoc
 # and the WebKitGTK 6.0 development files (tools/build-xbox-helper.sh). `cmake --build <dir> --target
 # launchme_xbox_helper` puts it next to the launchme executable, where src/store/xbox_account.cpp looks.
 find_program(LAUNCHME_BASH bash)
-if(LAUNCHME_BASH)
+if(LAUNCHME_BASH AND TARGET launchme)
     add_custom_target(launchme_xbox_helper
         COMMAND "${LAUNCHME_BASH}" "${CMAKE_CURRENT_SOURCE_DIR}/tools/build-xbox-helper.sh" --out "$<TARGET_FILE_DIR:launchme>"
         WORKING_DIRECTORY "${CMAKE_CURRENT_SOURCE_DIR}"

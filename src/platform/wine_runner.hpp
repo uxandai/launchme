@@ -18,6 +18,7 @@
 
 #include <cstdint>
 #include <filesystem>
+#include <functional>
 #include <optional>
 #include <span>
 #include <string>
@@ -59,6 +60,7 @@ struct Request {
     std::vector<std::string> arguments;     // Its arguments (the action's, already split).
     std::filesystem::path working_directory; // Empty: the program's folder.
     std::vector<std::pair<std::string, std::string>> environment; // The action's own variables (Amazon's SDK).
+    std::vector<std::string> helper;        // GameAction::wrapper: started with the whole command after its own arguments.
     CompatLaunch launch;
     Purpose purpose = Purpose::game;
     std::string verb = "waitforexitandrun"; // Proton's verb (PROTON_VERB for umu).
@@ -76,7 +78,7 @@ struct Plan {
     bool proton_prefix = false;             // Proton directly: <prefix>/pfx → . is made before it runs.
     std::vector<std::string> missing;       // Enabled but not installed: "gamemoderun", "mangohud", "gamescope",
                                             // "dxvk", "vkd3d-proton", "dxvk-nvapi", "eac-runtime", "battleye-runtime",
-                                            // "game-performance", "dlss-swapper", "lsfg-vk".
+                                            // "game-performance", "dlss-swapper", "lsfg-vk", "gptk", "dxmt".
     std::string error;                      // Not runnable: "no-tool", "no-umu", "no-wine", "no-program".
 };
 Plan plan(const Request& request, const Context& context);
@@ -99,7 +101,6 @@ std::string windowsPath(const std::filesystem::path& file, const std::filesystem
 std::filesystem::path unixPath(std::string_view windows, const std::filesystem::path& prefix);
 // POSIX shell words (quotes, backslashes) as gamescope's and the custom wrapper's options use.
 std::vector<std::string> shellWords(std::string_view text);
-std::string shellQuote(std::string_view text);
 // Folder-safe name of a game's logs ("epic:Fortnite" → "epic-fortnite").
 std::string logName(const CompatLaunch& launch);
 std::filesystem::path logFolder(const std::filesystem::path& config); // <config>/logs/wine
@@ -114,6 +115,9 @@ std::optional<Shortcut> parseShortcut(std::span<const uint8_t> bytes);
 // A request for a .lnk with its target resolved inside the prefix (the target program instead of
 // the shortcut); unchanged when the shortcut cannot be resolved (it then runs through start.exe).
 Request resolveShortcut(Request request);
+
+// macOS: what Soju's Wine needs in its environment ("NAME=value"), for a helper that starts it itself (Aurelia).
+std::vector<std::string> sojuVariables(const compat_tools::Tool& tool);
 
 // Prefix tools. Each starts a process in a session of its own and reports it in `pid` (0 or an errno).
 // Wine's own programs: "winecfg", "regedit", "control", "taskmgr", "explorer", "uninstaller".
@@ -144,4 +148,14 @@ bool runnerMismatch(const std::filesystem::path& prefix, const std::optional<com
 // Deletes a prefix folder (Reset: the next launch makes a new one). Refuses anything that is not a
 // prefix (no system.reg / drive_c, the home folder, /, a folder above the prefix root). false on failure.
 bool deletePrefix(const std::filesystem::path& prefix);
+// A prefix with everything in it, to try something without risking the original. `to` must not exist or be
+// empty; its links (drive letters, Documents) stay links. On APFS the copy takes no room until it changes.
+// A copy that fails or is given up leaves nothing behind.
+bool copyPrefix(const std::filesystem::path& from, const std::filesystem::path& to, const std::function<bool()>& cancelled = {});
+#ifdef __APPLE__
+// What a Mac still needs before this engine starts a game: Rosetta for one built for Intel, and Apple's
+// Game Porting Toolkit inside Soju's.
+bool rosettaMissing(const compat_tools::Tool& tool);
+bool gptkMissing(const compat_tools::Tool& tool);
+#endif
 }

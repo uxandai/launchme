@@ -10,11 +10,10 @@
 
 // Animated artwork: SteamGridDB's animated grids and heroes are animated WebP files (their "thumb"
 // is a WebM video, not used). The container is read here (animated_image.cpp, every platform);
-// frames are decoded by WIC on Windows (animated_image_wic.cpp: its WebP decoder hands out each
-// frame already composed on the canvas). Elsewhere nothing decodes yet (animated_image_linux.cpp):
-// the still first frame stands in.
+// frames are decoded by WIC on Windows (animated_image_wic.cpp) and by libwebp elsewhere
+// (animated_image_webp.cpp); both hand out each frame already composed on the canvas.
 namespace animated_image {
-// Frames decode on this platform (Windows): animated artwork is offered at all.
+// Frames decode on this platform: animated artwork is offered at all.
 bool supported();
 // A RIFF WEBP file whose VP8X header has the animation flag.
 bool animatedWebp(std::span<const uint8_t> bytes);
@@ -37,7 +36,7 @@ struct Frames {
 };
 // Frames fit inside width x height (the aspect kept, never enlarged), each shown at least min_ms (the
 // frames between are skipped, their time added), until max_frames or `budget` bytes of pixels.
-// Nullopt for anything that is not an animated WebP or does not decode (and on Linux).
+// Nullopt for anything that is not an animated WebP or does not decode.
 std::optional<Frames> decodeLoop(std::span<const uint8_t> bytes, uint32_t width, uint32_t height,
                                  size_t budget, size_t max_frames, uint32_t min_ms);
 
@@ -57,7 +56,7 @@ public:
     bool failed() const;
     // Premultiplied BGRA, stride width * 4.
     bool frame(std::vector<uint8_t>& pixels, uint32_t& width, uint32_t& height);
-    struct Shared; // The thread's state (animated_image_wic.cpp).
+    struct Shared; // The thread's state (animated_image_wic.cpp, animated_image_webp.cpp).
 private:
     std::shared_ptr<Shared> shared_;
 };

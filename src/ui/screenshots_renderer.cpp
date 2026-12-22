@@ -57,7 +57,7 @@ void Renderer::drawScreenshotGlyph(float cx, float cy, float size, D2D1_COLOR_F 
     auto* rs = roundStroke();
     brush(ink);
     // Outer rounded photo frame.
-    target_->DrawRoundedRectangle(D2D1::RoundedRect(D2D1::RectF(l, t, r, b), rad, rad), solid_.Get(), stroke);
+    target_->DrawRoundedRectangle(corners::rect(D2D1::RectF(l, t, r, b), rad, rad), solid_.Get(), stroke);
     // Sun dot in the upper-right sky.
     const float sun_r = std::max(1.5f, size * 0.085f);
     target_->FillEllipse(D2D1::Ellipse(D2D1::Point2F(r - w * 0.26f, t + h * 0.28f), sun_r, sun_r), solid_.Get());
@@ -117,11 +117,11 @@ void Renderer::drawScreenshots() {
             fillImage(screenshot_group_covers_[group_idx], r, radius, a * reveal(screenshot_group_covers_[group_idx]));
         } else {
             brush(color(0.08f, 0.09f, 0.11f, 0.85f * a));
-            target_->FillRoundedRectangle(D2D1::RoundedRect(r, radius, radius), solid_.Get());
+            target_->FillRoundedRectangle(corners::rect(r, radius, radius), solid_.Get());
             drawScreenshotGlyph((r.left + r.right) * 0.5f, (r.top + r.bottom) * 0.5f, (r.right - r.left) * 0.52f, gray(0.65f, a));
         }
         brush(gray(1, 0.14f * a));
-        target_->DrawRoundedRectangle(D2D1::RoundedRect(r, radius, radius), solid_.Get(), 1.0f);
+        target_->DrawRoundedRectangle(corners::rect(r, radius, radius), solid_.Get(), 1.0f);
     };
 
     // Subtle dark veil for crisp readability over the backdrop.
@@ -189,7 +189,7 @@ void Renderer::drawScreenshots() {
         // The count as a badge (as the desktop window's), not "(12)".
         const auto pill = D2D1::RectF(count_right - count_w, cy - 13.0f, count_right, cy + 13.0f);
         brush(color(1, 1, 1, 0.10f * alpha));
-        target_->FillRoundedRectangle(D2D1::RoundedRect(pill, 13.0f, 13.0f), solid_.Get());
+        target_->FillRoundedRectangle(corners::rect(pill, 13.0f, 13.0f), solid_.Get());
         textLine(count_str, pill.left, cy, count_w, toast_font_.Get(), D2D1::ColorF(ink.r, ink.g, ink.b, ink.a * 0.85f), DWRITE_TEXT_ALIGNMENT_CENTER);
         drawChevron(chevron_x, (flt.top + flt.bottom) * 0.5f, 5.5f, smoothFade(state->dropdown_progress), ink);
     }
@@ -244,10 +244,10 @@ void Renderer::drawScreenshots() {
                 const float sa = std::clamp(pop, 0.0f, 1.0f) * alpha;
                 const auto sh = D2D1::RectF(card.left - 4 * sa, card.top + 8 * sa, card.right + 4 * sa, card.bottom + 14 * sa);
                 brush(color(0, 0, 0, 0.44f * sa));
-                target_->FillRoundedRectangle(D2D1::RoundedRect(sh, radius + 4, radius + 4), solid_.Get());
+                target_->FillRoundedRectangle(corners::rect(sh, radius + 4, radius + 4), solid_.Get());
             }
 
-            const auto card_rr = D2D1::RoundedRect(card, radius, radius);
+            const auto card_rr = corners::rect(card, radius, radius);
             brush(color(0.08f, 0.09f, 0.11f, (focused ? 0.94f : hovered ? 0.86f : 0.78f) * alpha));
             target_->FillRoundedRectangle(card_rr, solid_.Get());
 
@@ -257,7 +257,7 @@ void Renderer::drawScreenshots() {
                 fillImage(screenshot_thumbs_[static_cast<size_t>(i)], pic, radius, alpha * reveal(screenshot_thumbs_[static_cast<size_t>(i)]));
             } else {
                 brush(color(0.05f, 0.06f, 0.08f, alpha));
-                target_->FillRoundedRectangle(D2D1::RoundedRect(pic, radius, radius), solid_.Get());
+                target_->FillRoundedRectangle(corners::rect(pic, radius, radius), solid_.Get());
                 drawScreenshotGlyph((pic.left + pic.right) * 0.5f, (pic.top + pic.bottom) * 0.5f, 44.0f, gray(0.45f, alpha));
             }
 
@@ -265,7 +265,7 @@ void Renderer::drawScreenshots() {
             const std::wstring badge = entry->source == screenshots::Source::steam ? L"Steam" : L"Launchme";
             const float bw = textAdvance(badge, friend_status_font_.Get()) + 16;
             // Top-left, as on the desktop window's tiles (their top-right holds Usuń).
-            const auto br = D2D1::RoundedRect(D2D1::RectF(pic.left + 8, pic.top + 8, pic.left + 8 + bw, pic.top + 30), 6, 6);
+            const auto br = corners::rect(D2D1::RectF(pic.left + 8, pic.top + 8, pic.left + 8 + bw, pic.top + 30), 6, 6);
             brush(color(0.03f, 0.04f, 0.05f, 0.72f * alpha));
             target_->FillRoundedRectangle(br, solid_.Get());
             textLine(badge, pic.left + 8, pic.top + 19, bw, friend_status_font_.Get(), gray(0.88f, alpha), DWRITE_TEXT_ALIGNMENT_CENTER);
@@ -309,7 +309,7 @@ void Renderer::drawScreenshots() {
                 screenshot_focus_ring_.step(focus_target.left, focus_target.top, focus_target.right, focus_target.bottom, step_dt, spring::bounce);
                 if (!screenshot_focus_ring_.settled(focus_target.left, focus_target.top, focus_target.right, focus_target.bottom)) ui_animating_ = true;
             }
-            const auto rr = D2D1::RoundedRect(
+            const auto rr = corners::rect(
                 D2D1::RectF(screenshot_focus_ring_.left.value, screenshot_focus_ring_.top.value,
                             screenshot_focus_ring_.right.value, screenshot_focus_ring_.bottom.value),
                 focus_radius, focus_radius);
@@ -339,7 +339,7 @@ void Renderer::drawScreenshots() {
         target_->SetTransform(D2D1::Matrix3x2F::Scale(sc, sc, anchor) *
                               D2D1::Matrix3x2F::Translation(0.0f, -10.0f * (1.0f - dt)) * saved);
         tvModalShadow(box(dp), 18, da);
-        const auto glass = glassPanel(D2D1::RoundedRect(box(dp), 18, 18));
+        const auto glass = glassPanel(corners::rect(box(dp), 18, 18));
         const bool fading = da < 0.999f;
         if (fading) target_->PushLayer(D2D1::LayerParameters(D2D1::InfiniteRect(), nullptr, D2D1_ANTIALIAS_MODE_PER_PRIMITIVE, D2D1::IdentityMatrix(), da), nullptr);
         struct DropRestore { Renderer* self; bool fading; D2D1_MATRIX_3X2_F saved; ~DropRestore() { if (fading) self->target_->PopLayer(); self->target_->SetTransform(saved); } } drop_restore{this, fading, saved};
@@ -347,7 +347,7 @@ void Renderer::drawScreenshots() {
         glassFill(glass, color(0.042f, 0.046f, 0.056f, 0.95f));
         if (panel_borders_) {
             brush(gray(1, 0.16f));
-            target_->DrawRoundedRectangle(D2D1::RoundedRect(box(dp), 18, 18), solid_.Get(), 1.0f);
+            target_->DrawRoundedRectangle(corners::rect(box(dp), 18, 18), solid_.Get(), 1.0f);
         }
 
         const int active_idx = state->activeFilterIndex();
@@ -383,10 +383,10 @@ void Renderer::drawScreenshots() {
             const bool selected = active_idx == i;
             if (!focused && hovered) {
                 brush(gray(1, 0.09f));
-                target_->FillRoundedRectangle(D2D1::RoundedRect(box(rr), 12, 12), solid_.Get());
+                target_->FillRoundedRectangle(corners::rect(box(rr), 12, 12), solid_.Get());
             } else if (!focused && selected) {
                 brush(gray(1, 0.05f));
-                target_->FillRoundedRectangle(D2D1::RoundedRect(box(rr), 12, 12), solid_.Get());
+                target_->FillRoundedRectangle(corners::rect(box(rr), 12, 12), solid_.Get());
             }
 
             const auto ink = buttonInk(focused ? 1.0f : 0.0f, true, 1.0f);
@@ -399,7 +399,7 @@ void Renderer::drawScreenshots() {
             const auto cov_r = D2D1::RectF(cov_l, cov_t, cov_l + cov_s, cov_t + cov_s);
             if (i == 0) {
                 brush(D2D1::ColorF(ink.r, ink.g, ink.b, focused ? 0.14f : 0.09f));
-                target_->FillRoundedRectangle(D2D1::RoundedRect(cov_r, 9, 9), solid_.Get());
+                target_->FillRoundedRectangle(corners::rect(cov_r, 9, 9), solid_.Get());
                 drawScreenshotGlyph((cov_r.left + cov_r.right) * 0.5f, (cov_r.top + cov_r.bottom) * 0.5f, 20.0f, ink);
             } else {
                 drawSquareCover(static_cast<size_t>(i - 1), cov_r, 8.0f, 1.0f);
@@ -414,11 +414,11 @@ void Renderer::drawScreenshots() {
             const float cy = (rr.top + rr.bottom) * 0.5f;
 
             // Count badge pill on the right.
-            const auto badge_r = D2D1::RoundedRect(D2D1::RectF(cnt_left, cy - 13, cnt_right, cy + 13), 13, 13);
+            const auto badge_r = corners::rect(D2D1::RectF(cnt_left, cy - 13, cnt_right, cy + 13), 13, 13);
             brush(selected && !focused ? uiAccent(0.88f) : D2D1::ColorF(ink.r, ink.g, ink.b, focused ? 0.14f : 0.10f));
             target_->FillRoundedRectangle(badge_r, solid_.Get());
             const auto badge_ink = (selected && !focused)
-                                       ? (darkInkOnColor(uiAccent()) ? color(0.05f, 0.05f, 0.06f) : gray(0.97f))
+                                       ? inkOn(uiAccent())
                                        : (focused ? ink : muted_ink);
             textLine(cnt_text, cnt_left, cy, cnt_w, toast_font_.Get(), badge_ink, DWRITE_TEXT_ALIGNMENT_CENTER);
 
@@ -528,7 +528,7 @@ void Renderer::drawScreenshots() {
         const float ca = entrance * alpha;
         const auto panel = layout.confirmPanel();
         const auto shape = [](screenshots_ui::Rect r, float radius) {
-            return D2D1::RoundedRect(D2D1::RectF(r.left, r.top, r.right, r.bottom), radius, radius);
+            return corners::rect(D2D1::RectF(r.left, r.top, r.right, r.bottom), radius, radius);
         };
         brush(color(0, 0, 0, 0.72f * ca));
         target_->FillRectangle(D2D1::RectF(0, 0, viewport_.width, viewport_.height), solid_.Get());
@@ -753,11 +753,7 @@ void Renderer::drawDesktopScreenshots() {
         desktop_sheet_height_ = static_cast<float>(rows) * (tile_h + gap) + 72.0f;
         target_->PopAxisAlignedClip();
 
-        if (const float max_scroll = desktop_sheet_height_ - (p.bottom - grid_top); max_scroll > 1) {
-            const float track = p.bottom - grid_top - 16, thumb = std::max(32.0f, track * track / (track + max_scroll));
-            const float ty = grid_top + 8 + (track - thumb) * std::clamp(s / max_scroll, 0.0f, 1.0f);
-            desktopFill({p.right - 8, ty, p.right - 4, ty + thumb}, 2, gray(1, 0.22f));
-        }
+        draw(ui::Scrollbar{.x = p.right - 9, .top = grid_top + 8, .bottom = p.bottom - 8, .offset = s, .range = desktop_sheet_height_ - (p.bottom - grid_top)});
     }
 
     // Animated Desktop Filter Dropdown popup.
@@ -818,7 +814,7 @@ void Renderer::drawDesktopScreenshots() {
             const float cnt_w = std::max(24.0f, textAdvance(cnt_s, desktop_small_font_.Get()) + 12.0f);
             const Rect br{rr.right - cnt_w - 8, middle(rr) - 10, rr.right - 8, middle(rr) + 10};
             desktopFill(br, 10, selected ? uiAccent(0.85f) : gray(1, 0.08f));
-            const auto bink = selected ? (darkInkOnColor(uiAccent()) ? color(0.05f, 0.05f, 0.06f) : gray(0.97f)) : palette::muted();
+            const auto bink = selected ? inkOn(uiAccent()) : palette::muted();
             textLine(cnt_s, br.left, middle(br), cnt_w, desktop_small_font_.Get(), bink, DWRITE_TEXT_ALIGNMENT_CENTER);
             textLine(name, cov.right + 10, middle(rr), std::max(40.0f, br.left - 8 - (cov.right + 10)),
                      selected ? desktop_strong_font_.Get() : desktop_font_.Get(), palette::text());
@@ -897,7 +893,7 @@ void Renderer::drawDesktopScreenshots() {
     if (state->confirm_delete || state->confirm_progress > 0.004f) {
         const float ct = smoothFade(state->confirm_progress);
         if (state->confirm_delete) desktop_hotspots_.clear();
-        brush(color(0.01f, 0.012f, 0.016f, desktop_theme::dialog_dim * ct));
+        { const OwnColours own(*this); brush(color(0.01f, 0.012f, 0.016f, dimAlpha(desktop_theme::dialog_dim * ct))); }
         target_->FillRectangle(box(p), solid_.Get());
 
         // As the window's other questions (desktopDialogFrame, the prompts): its title above a hairline,

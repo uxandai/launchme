@@ -56,10 +56,13 @@ int LauncherUiTest::drmFree(HWND window) {
     const auto layout = Layout::of(view.width, view.height, app.settings_state_, app.settings_rows_);
     const auto cog = layout.pluginCog(1, 0);
     app.settingsClick((cog.left + cog.right) * 0.5f, (cog.top + cog.bottom) * 0.5f);
-    // Its page: Dodaj grę, the scan and its background switch, the folders' tile and the games added by hand.
-    if (app.settings_state_.platform() != GameSource::drmfree || app.settings_rows_.size() != 5 || app.settings_rows_[0].id != Id::custom_add ||
-        app.settings_rows_[1].id != Id::drm_scan || app.settings_rows_[2].id != Id::drm_background || !app.settings_rows_[2].checked ||
-        app.settings_rows_[3].id != Id::drm_roots || app.settings_rows_[4].id != Id::custom_games) return 2103;
+    // Its page: Dodaj grę (elsewhere than on Windows also from an installer), the scan and its background switch, the
+    // folders' tile and the games added by hand.
+    const size_t installer = hostGameSystem() == GameSystem::windows ? 0 : 1;
+    if (app.settings_state_.platform() != GameSource::drmfree || app.settings_rows_.size() != 5 + installer || app.settings_rows_[0].id != Id::custom_add ||
+        (installer && app.settings_rows_[1].id != Id::compat_install_game) ||
+        app.settings_rows_[1 + installer].id != Id::drm_scan || app.settings_rows_[2 + installer].id != Id::drm_background || !app.settings_rows_[2 + installer].checked ||
+        app.settings_rows_[3 + installer].id != Id::drm_roots || app.settings_rows_[4 + installer].id != Id::custom_games) return 2103;
     for (const auto& row : app.settings_rows_) if (row.source != GameSource::drmfree) return 2104;
 
     // "Katalogi" → "Dodaj katalog": the folder is saved, the source turns on and a full scan starts.
@@ -68,7 +71,7 @@ int LauncherUiTest::drmFree(HWND window) {
     if (!app.settings_state_.at(Page::drm_roots) || app.settings_rows_.size() != 1 || !select(Id::drm_add_root)) return 2105;
     app.settingsActivate();
     if (app.drm_catalog_.roots != std::vector<std::filesystem::path>{root} || !app.settings_.enabled_pc_sources.contains("drmfree") ||
-        !app.drm_scanning_ || app.settings_rows_.size() != 2 || app.settings_rows_[1].id != Id::drm_root || app.settings_rows_[1].title != root.native()) return 2106;
+        !app.drm_scanning_ || app.settings_rows_.size() != 2 || app.settings_rows_[1].id != Id::drm_root || app.settings_rows_[1].title != root.wstring()) return 2106;
     if (!capture(L"drm-free-folders.png")) return 2106;
     app.back();
     if (app.settings_state_.at(Page::drm_roots) || !rowOf(Id::drm_scan) || rowOf(Id::drm_scan)->value != L"Zatrzymaj" ||
@@ -103,8 +106,8 @@ int LauncherUiTest::drmFree(HWND window) {
     deliver(DrmFreeMessage::Kind::finished);
     const auto celeste_id = app.drm_catalog_.games[0].id, hollow_id = app.drm_catalog_.games[1].id;
     // The page shows one "Znalezione gry" row with the total, not the games themselves.
-    if (app.settings_rows_.size() != 6 || app.settings_rows_[5].id != Id::drm_games || app.settings_rows_[5].control != Control::count ||
-        app.settings_rows_[5].value != L"2" || app.settings_rows_[5].title != L"Znalezione gry") return 2112;
+    if (app.settings_rows_.size() != 6 + installer || app.settings_rows_.back().id != Id::drm_games || app.settings_rows_.back().control != Control::count ||
+        app.settings_rows_.back().value != L"2" || app.settings_rows_.back().title != L"Znalezione gry") return 2112;
     if (!capture(L"drm-free-page.png")) return 2113;
     const auto* shelf = pcs();
     if (!shelf || std::none_of(shelf->games.begin(), shelf->games.end(), [](const Game& tile) { return tile.source == GameSource::drmfree; }) ||
@@ -171,7 +174,7 @@ int LauncherUiTest::drmFree(HWND window) {
     app.openPcLibrary(GameSource::drmfree);
     if (app.screen_ != ScreenMode::library || app.cards_.size() != 1 || app.cards_[0].game.name != L"Celeste") return 2123;
     app.launch(); app.finishLaunch();
-    if (drm_launches.size() != 1 || drm_launches[0].target != other.native() || drm_launches[0].working_directory != other.parent_path()) return 2124;
+    if (drm_launches.size() != 1 || drm_launches[0].target != other.wstring() || drm_launches[0].working_directory != other.parent_path()) return 2124;
     // "Zidentyfikuj grę" renames it for good: later scans keep the user's choice.
     rawg::Metadata identified; identified.id = 9; identified.name = L"Celeste (2018)";
     app.drmIdentified(app.cards_[0].game, identified);
@@ -206,7 +209,7 @@ int LauncherUiTest::drmFree(HWND window) {
     {
         std::lock_guard lock(app.artwork_jobs_->mutex);
         const auto& queued = app.artwork_jobs_->jobs.front();
-        if (queued.type != ArtworkBrowserMessage::Type::local || queued.kind != ArtworkKind::cover || queued.query != image.native()) return 2147;
+        if (queued.type != ArtworkBrowserMessage::Type::local || queued.kind != ArtworkKind::cover || queued.query != image.wstring()) return 2147;
     }
     // The worker's part: the file stored as a variant of this game, then its answer.
     const uint32_t local_id = 0x80000001u;

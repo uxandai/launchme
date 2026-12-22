@@ -1,4 +1,5 @@
 #include "../src/artwork/image_compact.hpp"
+#include "fixture_path.hpp"
 #include "../src/artwork/screenscraper_art.hpp"
 #include "../src/library/screenscraper.hpp"
 #include "../src/platform/user_config.hpp"
@@ -69,16 +70,16 @@ int main() {
 
     // Systems: ES-DE's ScreenScraper IDs, from the platform and the ROM folder.
     if (ss::systemId(L"ps2") != 58 || ss::systemId(L"AMIGA") != 64 || ss::systemId(L"switch") != 225 || ss::systemId(L"pc") != 0) return 1;
-    if (ss::systemIds(L"Retro", L"K:\\Emulation\\roms\\snes\\Super Metroid.sfc") != std::vector<uint32_t>{4} ||
-        ss::systemIds(L"Wii / GameCube", L"K:\\roms\\Zelda.rvz") != std::vector<uint32_t>{16, 13} ||
-        !ss::systemIds(L"PC", L"C:\\Games\\game.dat").empty()) return 2;
+    if (ss::systemIds(L"Retro", fixturePath(L"K:\\Emulation\\roms\\snes\\Super Metroid.sfc")) != std::vector<uint32_t>{4} ||
+        ss::systemIds(L"Wii / GameCube", fixturePath(L"K:\\roms\\Zelda.rvz")) != std::vector<uint32_t>{16, 13} ||
+        !ss::systemIds(L"PC", fixturePath(L"C:\\Games\\game.dat")).empty()) return 2;
 
     // ROM file: name, size and MD5 ("abc"); above the limit the size alone; folder games by folder name.
     const auto rom_path = root / "roms" / "amiga" / "DesertStrike_v4.2_0112.lha";
     { std::ofstream rom(rom_path, std::ios::binary); rom << "abc"; }
     const auto rom = ss::describeRom(rom_path);
     const auto unhashed = ss::describeRom(rom_path, 0);
-    const auto folder = ss::describeRom(L"D:\\roms\\ps3\\God of War.ps3\\PS3_GAME\\USRDIR\\EBOOT.BIN");
+    const auto folder = ss::describeRom(fixturePath(L"D:\\roms\\ps3\\God of War.ps3\\PS3_GAME\\USRDIR\\EBOOT.BIN"));
     if (!rom || rom->name != L"DesertStrike_v4.2_0112.lha" || rom->size != 3 || rom->md5 != L"900150983cd24fb0d6963f7d28e17f72" ||
         !unhashed || !unhashed->md5.empty() || unhashed->size != 3 || !folder || folder->name != L"God of War.ps3" || !folder->md5.empty()) return 3;
 
@@ -369,10 +370,10 @@ int main() {
         if (compact.empty() || compact[0] != 0xff || compact.size() >= hero.size() ||
             compact_logo.empty() || compact_logo[0] != 0x89) return 42;
         ImageRole role{};
-        if (!imageRoleFor(L"C:\\x\\heroes\\620.v2.hd.img", role) || role != ImageRole::background ||
-            !imageRoleFor(L"C:\\x\\stores\\gog\\k\\logo.v2.img", role) || role != ImageRole::logo ||
-            !imageRoleFor(L"C:\\x\\artwork\\selections\\k\\poster\\5.img", role) || role != ImageRole::poster ||
-            imageRoleFor(L"C:\\x\\artwork\\thumbnails\\cover\\5.img", role) || imageRoleFor(L"C:\\x\\covers\\620.focus", role)) return 43;
+        if (!imageRoleFor(fixturePath(L"C:\\x\\heroes\\620.v2.hd.img"), role) || role != ImageRole::background ||
+            !imageRoleFor(fixturePath(L"C:\\x\\stores\\gog\\k\\logo.v2.img"), role) || role != ImageRole::logo ||
+            !imageRoleFor(fixturePath(L"C:\\x\\artwork\\selections\\k\\poster\\5.img"), role) || role != ImageRole::poster ||
+            imageRoleFor(fixturePath(L"C:\\x\\artwork\\thumbnails\\cover\\5.img"), role) || imageRoleFor(fixturePath(L"C:\\x\\covers\\620.focus"), role)) return 43;
     }
 
     // Optical-media artwork: exact platform/name, transparent scans, independent cache and manual picks.
@@ -382,7 +383,7 @@ int main() {
         // A square picture (a disc on a background) is cut to its circle; a scan stays as it is.
         if (discCutout(scan) != scan || !discImage(discCutout(square)) || !discCutout({1, 2, 3}).empty()) return 64;
         Game pc{620, L"Disc Fixture"};
-        auto cartridge = game; cartridge.platform = L"Switch"; cartridge.rom = L"D:\\roms\\switch\\Game.nsp";
+        auto cartridge = game; cartridge.platform = L"Switch"; cartridge.rom = fixturePath(L"D:\\roms\\switch\\Game.nsp");
         if (discSystemId(pc) != 138 || discSystemId(cartridge) != 0) return 51;
         const std::string item = R"json({"id":"42","noms":[{"region":"us","text":"Disc Fixture"}],"medias":[{"type":"support-2D","region":"eu","format":"png","url":"https://api.screenscraper.fr/api2/mediaJeu.php?systemeid=138&jeuid=42&media=support-2D(eu)"}]})json";
         int searches = 0, details = 0, images = 0;
@@ -420,7 +421,7 @@ int main() {
         const auto failed = screenscraperDiscGallery(offline, config_root, [](const auto&, const auto&, size_t) { return text(503, "unavailable"); });
         if (!failed.retryable || ss::loadCached(offline, config_root / L"metadata" / L"discs")) return 60;
         // A cached ROM identification can supply discs even while its drive is disconnected.
-        auto ps1 = game; ps1.platform = L"PS1"; ps1.rom = L"Z:\\roms\\psx\\Disc Fixture.chd"; ps1.app_id = 0xFA000002u; ps1.shortcut_id = 0;
+        auto ps1 = game; ps1.platform = L"PS1"; ps1.rom = fixturePath(L"Z:\\roms\\psx\\Disc Fixture.chd"); ps1.app_id = 0xFA000002u; ps1.shortcut_id = 0;
         ss::GameInfo identified; identified.id = 99; identified.name = L"Disc Fixture";
         identified.media.push_back({L"support-2D", L"jp", L"png", L"https://api.screenscraper.fr/api2/mediaJeu.php?systemeid=57&jeuid=99&media=support-2D(jp)"});
         ss::saveCached(ps1, {L"offline", ss::unixMs(), identified, true}, config_root / L"metadata");

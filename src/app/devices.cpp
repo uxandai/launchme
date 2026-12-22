@@ -122,7 +122,7 @@ void Launcher::onControllerCount(size_t count) {
 void Launcher::focusCouchCategory() {
     if (!couch_category_pending_ || scanning_ || library_transition_ || categories_.empty()) return;
     // Complete an in-progress edit or launch first, then handle the pending connection.
-    if (pending_launch_ || exit_prompt_ || power_menu_ || gogInstallOpen() || customEditorOpen() || identifyOpen() ||
+    if (pending_launch_ || exit_prompt_ || power_menu_ || gogInstallOpen() || recompOpen() || customEditorOpen() || identifyOpen() ||
         settingsOpen() || artworkOpen() || cropOpen() || screensaverActive() || gameOverlayOpen()) return;
     const auto matches = [](std::wstring_view name) {
         const auto first = name.find_first_not_of(L" \t\r\n");

@@ -6,14 +6,21 @@ include(FetchContent)
 # Strict ISO C++: GNU mode predefines the macro `unix`, which the companion code uses as a name.
 set(CMAKE_CXX_EXTENSIONS OFF)
 include(CTest)
+if(APPLE)
+    include(cmake/MacDeps.cmake)
+endif()
 find_package(PkgConfig REQUIRED)
 find_package(Threads REQUIRED)
 find_package(ICU REQUIRED COMPONENTS uc i18n)
 find_package(OpenSSL REQUIRED COMPONENTS Crypto)
-pkg_check_modules(LIBSECRET REQUIRED IMPORTED_TARGET libsecret-1)
+if(NOT APPLE)
+    pkg_check_modules(LIBSECRET REQUIRED IMPORTED_TARGET libsecret-1)
+endif()
 find_package(CURL REQUIRED)
-find_path(SDL3_INCLUDE_DIR SDL3/SDL.h REQUIRED)
-find_library(SDL3_LIBRARY NAMES SDL3 REQUIRED)
+if(NOT APPLE)
+    find_path(SDL3_INCLUDE_DIR SDL3/SDL.h REQUIRED)
+    find_library(SDL3_LIBRARY NAMES SDL3 REQUIRED)
+endif()
 
 set(BUILD_EXAMPLES OFF CACHE BOOL "" FORCE)
 set(BUILD_TESTS OFF CACHE BOOL "" FORCE)
@@ -51,6 +58,7 @@ set(LAUNCHME_CORE_SOURCES
     src/artwork/gog_art.cpp
     src/artwork/identified_artwork.cpp
     src/artwork/steamgriddb_search.cpp
+    src/friends/friend_networks.cpp
     src/friends/steam_friends.cpp
     src/library/achievement_history.cpp
     src/library/binary_kv.cpp
@@ -72,6 +80,13 @@ set(LAUNCHME_CORE_SOURCES
     src/library/emulator_mods_switch.cpp
     src/library/emulator_mods_cemu.cpp
     src/library/game_mods_install.cpp
+    src/library/recomp_catalog.cpp
+    src/library/recomp_media.cpp
+    src/library/recomp_manifest.cpp
+    src/library/nxnative.cpp
+    src/library/mac_build.cpp
+    src/library/unpack.cpp
+    src/platform/helper_process.cpp
     src/library/game_mods_sources.cpp
     src/library/game_index_service.cpp
     src/library/game_index_sources.cpp
@@ -150,6 +165,7 @@ set(LAUNCHME_CORE_SOURCES
     src/platform/hashing.cpp
     src/platform/library_state.cpp
     src/platform/launch_scripts.cpp
+    src/platform/game_hud.cpp
     src/platform/protected_file.cpp
     src/platform/zip_archive.cpp
     src/platform/password_crypto.cpp
@@ -175,12 +191,13 @@ set(LAUNCHME_CORE_SOURCES
     src/store/gog_service.cpp
     src/store/gog_vault.cpp
     src/store/itch.cpp
+    src/store/itch_install.cpp
     src/store/nintendo_trailer.cpp
     src/store/steam_app_match.cpp
     src/store/steam_trailer.cpp
     src/store/launchers.cpp
     src/store/web_import.cpp)
-set(LAUNCHME_CORE_LIBS miniz launchme_qrcodegen Threads::Threads ICU::uc ICU::i18n OpenSSL::Crypto PkgConfig::LIBSECRET CURL::libcurl)
+set(LAUNCHME_CORE_LIBS miniz launchme_qrcodegen Threads::Threads ICU::uc ICU::i18n OpenSSL::Crypto $<$<NOT:$<BOOL:${APPLE}>>:PkgConfig::LIBSECRET> CURL::libcurl)
 
 # Sources ported per area (docs/linux-port.md, phase 1). Each block is edited by one piece of
 # work at a time; keep additions (and its find_package/pkg_check_modules and
@@ -200,6 +217,7 @@ set(LAUNCHME_LINUX_PROCESS_SOURCES
     src/platform/launch.cpp
     src/platform/hdr_display.cpp
     src/platform/display_mode.cpp
+    src/platform/system_theme.cpp
     src/library/game_log.cpp
     src/library/launch_diagnosis.cpp
     src/platform/proc_fs.cpp
@@ -211,7 +229,7 @@ set(LAUNCHME_LINUX_PROCESS_SOURCES
 set(LAUNCHME_LINUX_IMAGE_SOURCES
     src/artwork/image_codec_linux.cpp
     src/artwork/animated_image.cpp
-    src/artwork/animated_image_linux.cpp
+    src/artwork/animated_image_webp.cpp
     src/artwork/image_compact.cpp
     src/artwork/screenscraper_art.cpp
     src/artwork/steamgriddb.cpp
@@ -223,9 +241,10 @@ set(LAUNCHME_LINUX_IMAGE_SOURCES
     src/net/companion_feed.cpp
     src/net/glance.cpp
     src/net/promos.cpp
+    src/net/audioloader.cpp
 )
 # Codecs: libpng, libjpeg-turbo, libwebp. Feeds: expat (in place of XmlLite).
-pkg_check_modules(LAUNCHME_IMAGE_LIBS REQUIRED IMPORTED_TARGET libpng libwebp expat)
+pkg_check_modules(LAUNCHME_IMAGE_LIBS REQUIRED IMPORTED_TARGET libpng libwebp libwebpdemux expat)
 list(APPEND LAUNCHME_CORE_LIBS PkgConfig::LAUNCHME_IMAGE_LIBS)
 # TurboJPEG 3 (tj3* API): the system's when it is new enough (Arch, Fedora, SteamOS), else the pinned
 # release built statically (Ubuntu 24.04 and Debian 12 ship 2.1).
@@ -303,8 +322,11 @@ set(LAUNCHME_LINUX_SERVICE_SOURCES
     src/platform/nfc_reader_linux.cpp
 )
 # GDBus for systemd-logind (power_linux.cpp); dlopen for NVML (sensors_linux.cpp).
-pkg_check_modules(GIO REQUIRED IMPORTED_TARGET gio-2.0)
-list(APPEND LAUNCHME_CORE_LIBS PkgConfig::GIO ${CMAKE_DL_LIBS})
+if(NOT APPLE)
+    pkg_check_modules(GIO REQUIRED IMPORTED_TARGET gio-2.0)
+    list(APPEND LAUNCHME_CORE_LIBS PkgConfig::GIO)
+endif()
+list(APPEND LAUNCHME_CORE_LIBS ${CMAKE_DL_LIBS})
 
 # Audio and video: playback, FLAC, system volume, trailers.
 set(LAUNCHME_LINUX_MEDIA_SOURCES
@@ -320,11 +342,14 @@ set(LAUNCHME_LINUX_MEDIA_SOURCES
     src/platform/media_publisher_linux.cpp
 )
 pkg_check_modules(FFMPEG REQUIRED IMPORTED_TARGET libavformat libavcodec libavutil libswresample libswscale)
-pkg_check_modules(LIBPULSE REQUIRED IMPORTED_TARGET libpulse)
+if(NOT APPLE)
+    pkg_check_modules(LIBPULSE REQUIRED IMPORTED_TARGET libpulse)
+    list(APPEND LAUNCHME_CORE_LIBS PkgConfig::LIBPULSE)
+endif()
 if(NOT SDL3_INCLUDE_DIR IN_LIST CMAKE_CXX_IMPLICIT_INCLUDE_DIRECTORIES) # -I/usr/include would break #include_next.
     set_property(SOURCE src/platform/audio_sdl.cpp src/platform/video_player_ffmpeg.cpp APPEND PROPERTY INCLUDE_DIRECTORIES "${SDL3_INCLUDE_DIR}")
 endif()
-list(APPEND LAUNCHME_CORE_LIBS PkgConfig::FFMPEG PkgConfig::LIBPULSE "${SDL3_LIBRARY}")
+list(APPEND LAUNCHME_CORE_LIBS PkgConfig::FFMPEG "${SDL3_LIBRARY}")
 
 # Game controllers: gamepads, Steam Controller, Bluetooth, device service.
 set(LAUNCHME_LINUX_CONTROLLER_SOURCES
@@ -343,17 +368,26 @@ set(LAUNCHME_LINUX_CONTROLLER_SOURCES
     src/platform/steam_controller.cpp
     src/platform/steam_controller_linux.cpp
 )
-pkg_check_modules(LIBSYSTEMD REQUIRED IMPORTED_TARGET libsystemd)
+if(NOT APPLE)
+    pkg_check_modules(LIBSYSTEMD REQUIRED IMPORTED_TARGET libsystemd)
+    list(APPEND LAUNCHME_CORE_LIBS PkgConfig::LIBSYSTEMD)
+endif()
 if(NOT SDL3_INCLUDE_DIR IN_LIST CMAKE_CXX_IMPLICIT_INCLUDE_DIRECTORIES) # -I/usr/include would break #include_next.
     set_property(SOURCE src/platform/game_controllers_linux.cpp src/platform/steam_controller_linux.cpp
         APPEND PROPERTY INCLUDE_DIRECTORIES "${SDL3_INCLUDE_DIR}")
 endif()
-list(APPEND LAUNCHME_CORE_LIBS "${SDL3_LIBRARY}" PkgConfig::LIBSYSTEMD)
+list(APPEND LAUNCHME_CORE_LIBS "${SDL3_LIBRARY}")
 
+if(NOT APPLE) # macOS: src/mac/window_focus_mac.mm.
+    list(APPEND LAUNCHME_LINUX_PROCESS_SOURCES src/platform/window_focus_linux.cpp)
+endif()
 list(APPEND LAUNCHME_CORE_SOURCES ${LAUNCHME_LINUX_PROCESS_SOURCES} ${LAUNCHME_LINUX_IMAGE_SOURCES}
     ${LAUNCHME_LINUX_FILES_SOURCES} ${LAUNCHME_LINUX_STORE_SOURCES} ${LAUNCHME_LINUX_COMPANION_SOURCES}
     ${LAUNCHME_LINUX_SERVICE_SOURCES} ${LAUNCHME_LINUX_MEDIA_SOURCES} ${LAUNCHME_LINUX_CONTROLLER_SOURCES})
 
+if(APPLE)
+    include(cmake/MacCore.cmake) # The macOS sources in place of the Linux-only ones.
+endif()
 add_library(launchme_core STATIC ${LAUNCHME_CORE_SOURCES})
 launchme_target_defaults(launchme_core)
 target_include_directories(launchme_core PUBLIC "${CMAKE_CURRENT_SOURCE_DIR}/src")
@@ -362,7 +396,10 @@ get_target_property(miniz_includes miniz INTERFACE_INCLUDE_DIRECTORIES)
 set_target_properties(miniz PROPERTIES INTERFACE_SYSTEM_INCLUDE_DIRECTORIES "${miniz_includes}")
 
 # The launcher itself: window, input, renderer and every screen (phase 3).
-include(cmake/LinuxApp.cmake)
+option(LAUNCHME_APP "Build the launcher itself, not only the core and its tests" ON)
+if(LAUNCHME_APP)
+    include(cmake/LinuxApp.cmake)
+endif()
 include(cmake/DualSenseBridge.cmake)
 
 # Same signature as the Windows build's helper (the WIN32 flag is ignored).
@@ -382,7 +419,11 @@ function(launchme_executable name)
 endfunction()
 
 if(BUILD_TESTING)
+    launchme_executable(user_settings_tests TEST drawer_appearance_settings SOURCES tests/user_settings_tests.cpp)
+    launchme_executable(i18n_tests TEST polish_english_translations SOURCES tests/i18n_tests.cpp
+        DEFINES LAUNCHME_SOURCE_DIR="${CMAKE_CURRENT_SOURCE_DIR}")
     launchme_executable(game_fps_tests TEST game_fps_history_and_overlay_bar SOURCES tests/game_fps_tests.cpp)
+    launchme_executable(game_hud_tests TEST game_hud_readings_off_windows SOURCES tests/game_hud_tests.cpp)
     launchme_executable(profile_transfer_tests TEST profile_export_import SOURCES tests/profile_transfer_tests.cpp)
     launchme_executable(playnite_import_tests TEST playnite_library_import SOURCES tests/playnite_import_tests.cpp
         DEFINES LAUNCHME_SOURCE_DIR="${CMAKE_CURRENT_SOURCE_DIR}")
@@ -397,6 +438,7 @@ if(BUILD_TESTING)
     launchme_executable(description_translation_tests TEST description_translation SOURCES tests/description_translation_tests.cpp)
     launchme_executable(ludusavi_tests TEST ludusavi_save_backups SOURCES tests/ludusavi_tests.cpp src/library/ludusavi.cpp src/platform/helper_process.cpp)
     launchme_executable(controller_models_tests TEST controller_picture_classification SOURCES tests/controller_models_tests.cpp)
+    if(NOT APPLE)
     # Exercise a private socketpair as the kernel end of the USB/IP session. No root, devices or system service.
     add_executable(dualsense_usbip_tests tests/dualsense_usbip_tests.cpp
         src/dualsense_bridge/usbip_device_linux.cpp src/dualsense_bridge/bridge_protocol.cpp
@@ -408,12 +450,16 @@ if(BUILD_TESTING)
     target_link_libraries(dualsense_usbip_tests PRIVATE opus Threads::Threads)
     add_test(NAME dualsense_usbip_virtual_device COMMAND dualsense_usbip_tests)
     set_tests_properties(dualsense_usbip_virtual_device PROPERTIES TIMEOUT 10)
+    endif()
     launchme_executable(dualsense_bridge_tests TEST dualsense_bridge_plan_protocol_and_offer SOURCES tests/dualsense_bridge_tests.cpp src/dualsense_bridge/bridge_protocol.cpp)
     launchme_executable(profile_data_tests TEST play_journal_achievement_history_and_playtime SOURCES tests/profile_data_tests.cpp)
     launchme_executable(local_achievements_tests TEST local_achievements SOURCES tests/local_achievements_tests.cpp)
     launchme_executable(visibility_tests TEST steam_visibility SOURCES tests/visibility_tests.cpp)
+    launchme_executable(scheme_tests TEST light_interface_colours SOURCES tests/scheme_tests.cpp)
+    target_include_directories(scheme_tests PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}/src/linux/win32")
     launchme_executable(ink_bounds_tests TEST logo_ink_bounds SOURCES tests/ink_bounds_tests.cpp)
-    launchme_executable(shortcuts_tests TEST steam_nonsteam_shortcuts SOURCES tests/shortcuts_tests.cpp)
+    launchme_executable(media_relief_tests TEST media_relief SOURCES tests/media_relief_tests.cpp)
+    launchme_executable(shortcuts_tests TEST steam_nonsteam_shortcuts SOURCES tests/shortcuts_tests.cpp src/platform/game_shortcuts.cpp)
     launchme_executable(category_menu_tests TEST long_collection_menu SOURCES tests/category_menu_tests.cpp)
     launchme_executable(search_tests TEST live_library_search SOURCES tests/search_tests.cpp)
     launchme_executable(smart_filter_tests TEST smart_collections_and_advanced_filter SOURCES tests/smart_filter_tests.cpp)
@@ -422,6 +468,7 @@ if(BUILD_TESTING)
     launchme_executable(background_work_tests TEST owned_background_workers SOURCES tests/background_work_tests.cpp)
     launchme_executable(screensaver_tests TEST screensaver_idle_playlist_and_input SOURCES tests/screensaver_tests.cpp)
     launchme_executable(sound_packs_tests TEST custom_ui_sound_sets SOURCES tests/sound_packs_tests.cpp)
+    launchme_executable(navigation_sound_tests TEST navigation_sound_runs_and_edges SOURCES tests/navigation_sound_tests.cpp)
     launchme_executable(input_gesture_tests TEST guide_start_hold_gestures SOURCES tests/input_gesture_tests.cpp)
 
     # Tests per area, as their sources are ported (same areas as above).
@@ -500,14 +547,20 @@ if(BUILD_TESTING)
 
     # System services:
     launchme_executable(sensors_tests TEST dashboard_temperature_sensors SOURCES tests/sensors_tests.cpp src/platform/sensors.cpp)
-    launchme_executable(system_services_linux_tests TEST linux_system_services SOURCES tests/system_services_linux_tests.cpp)
+    if(NOT APPLE)
+        launchme_executable(system_services_linux_tests TEST linux_system_services SOURCES tests/system_services_linux_tests.cpp)
+    endif()
     launchme_executable(steam_install_live_test SOURCES tests/steam_install_live_test.cpp)
 
     # Audio and video:
+    # The bundled sounds beside the tests; the app's build places them itself (cmake/LinuxApp.cmake).
+    file(GLOB _themes CONFIGURE_DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/res/*.mp3")
+    file(GLOB _cues CONFIGURE_DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/res/uisfx/minimal/*.mp3")
     add_custom_target(launchme_audio ALL
-        COMMAND ${CMAKE_COMMAND} -E make_directory "${CMAKE_CURRENT_BINARY_DIR}/assets"
-        COMMAND ${CMAKE_COMMAND} -E copy_if_different "${CMAKE_CURRENT_SOURCE_DIR}/res/HorizonsTheme.mp3" "${CMAKE_CURRENT_BINARY_DIR}/assets/HorizonsTheme.mp3"
-        DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/res/HorizonsTheme.mp3" VERBATIM)
+        COMMAND ${CMAKE_COMMAND} -E make_directory "${CMAKE_CURRENT_BINARY_DIR}/assets/uisfx/minimal"
+        COMMAND ${CMAKE_COMMAND} -E copy_if_different ${_themes} "${CMAKE_CURRENT_BINARY_DIR}/assets/"
+        COMMAND ${CMAKE_COMMAND} -E copy_if_different ${_cues} "${CMAKE_CURRENT_BINARY_DIR}/assets/uisfx/minimal/"
+        DEPENDS ${_themes} ${_cues} VERBATIM)
     launchme_executable(soundtrack_tests TEST native_flac_decode SOURCES tests/soundtrack_tests.cpp src/platform/flac.cpp)
     add_dependencies(soundtrack_tests launchme_audio)
     launchme_executable(volume_monitor_tests TEST off_thread_system_volume SOURCES tests/volume_monitor_tests.cpp)
@@ -519,16 +572,23 @@ if(BUILD_TESTING)
     launchme_executable(steam_soundtracks_tests TEST steam_soundtracks_scanner SOURCES tests/steam_soundtracks_tests.cpp)
 
     # Controllers:
-    launchme_executable(controller_linux_tests TEST controller_linux_sysfs_and_bluez SOURCES tests/controller_linux_tests.cpp)
+    if(NOT APPLE)
+        launchme_executable(controller_linux_tests TEST controller_linux_sysfs_and_bluez SOURCES tests/controller_linux_tests.cpp)
+    endif()
     launchme_executable(screenshots_tests TEST screenshots_gallery_and_settings SOURCES tests/screenshots_tests.cpp)
-    launchme_executable(device_live_test SOURCES tests/device_live_test_linux.cpp)
+    if(NOT APPLE)
+        launchme_executable(device_live_test SOURCES tests/device_live_test_linux.cpp)
+    endif()
 
 endif()
 
 # Linux areas built on the app (each in its own file).
 include(cmake/linux/Stores.cmake)
+include(cmake/linux/SharedTests.cmake)
 include(cmake/linux/Wine.cmake)
-include(cmake/linux/Browser.cmake)
+if(LAUNCHME_APP AND NOT APPLE)
+    include(cmake/linux/Browser.cmake)
+endif()
 include(cmake/linux/Plugins.cmake)
 
 # The AppImage includes the entire assets directory.

@@ -100,7 +100,7 @@ float Renderer::drawMaskedText(const std::wstring& value, float x, float top, fl
                 const float d = ((left + right) * 0.5f - band) / 90.0f;
                 const float lit = std::exp(-d * d);
                 brush(D2D1::ColorF(ink.r, ink.g, ink.b, alpha * (0.22f + 0.24f * lit)));
-                target_->FillRoundedRectangle(D2D1::RoundedRect(rect, bar * 0.5f, bar * 0.5f), solid_.Get());
+                target_->FillRoundedRectangle(corners::rect(rect, bar * 0.5f, bar * 0.5f), solid_.Get());
                 // Grain inside: specks that twinkle and drift a little, like a veil.
                 const int specks = std::min(60, std::max(2, static_cast<int>((right - left) / 4.5f)));
                 for (int k = 0; k < specks; ++k) {
@@ -125,21 +125,16 @@ float Renderer::drawMaskedText(const std::wstring& value, float x, float top, fl
     return lines * metrics.line;
 }
 
-void Renderer::capsLine(const std::wstring& value, float x, float center_y, float width, D2D1_COLOR_F ink, DWRITE_TEXT_ALIGNMENT alignment) {
+void Renderer::sectionLabel(const std::wstring& value, float x, float center_y, float width, D2D1_COLOR_F ink, DWRITE_TEXT_ALIGNMENT alignment) {
     auto* format = label_font_.Get();
     if (value.empty() || width <= 0 || !format) return;
-    const bool english = i18n::english();
-    std::wstring upper(value.size() * 2 + 8, L'\0');
-    const int written = LCMapStringEx(english ? L"en-US" : L"pl-PL", LCMAP_UPPERCASE | LCMAP_LINGUISTIC_CASING, value.c_str(), static_cast<int>(value.size()),
-                                      upper.data(), static_cast<int>(upper.size()), nullptr, nullptr, 0);
-    if (written > 0) upper.resize(static_cast<size_t>(written)); else upper = value;
     const auto metrics = typeMetrics(format);
     ComPtr<IDWriteTextLayout> layout;
-    if (FAILED(dwrite_->CreateTextLayout(upper.c_str(), static_cast<UINT32>(upper.size()), format, width, metrics.line, layout.GetAddressOf()))) return;
+    if (FAILED(dwrite_->CreateTextLayout(value.c_str(), static_cast<UINT32>(value.size()), format, width, metrics.line, layout.GetAddressOf()))) return;
     layout->SetParagraphAlignment(DWRITE_PARAGRAPH_ALIGNMENT_NEAR);
     layout->SetTextAlignment(alignment);
     ComPtr<IDWriteTextLayout1> spaced;
-    if (SUCCEEDED(layout.As(&spaced))) spaced->SetCharacterSpacing(0, 1.1f, 0, {0, static_cast<UINT32>(upper.size())});
+    if (SUCCEEDED(layout.As(&spaced))) spaced->SetCharacterSpacing(0, 0.2f, 0, {0, static_cast<UINT32>(value.size())});
     brush(ink);
     target_->DrawTextLayout(D2D1::Point2F(x, center_y - (metrics.baseline - metrics.cap * 0.5f)), layout.Get(), solid_.Get(), D2D1_DRAW_TEXT_OPTIONS_CLIP);
 }
@@ -226,7 +221,7 @@ void Renderer::drawCompanionMind(const companion_ui::Layout& layout, const compa
             brush(is_sel ? charColor(0.6f) : gray(1.0f, 0.35f * alpha));
             target_->DrawLine(D2D1::Point2F(item.sx, item.sy + side * 12), D2D1::Point2F(anchor, ly - side * 17), solid_.Get(), 1);
             const auto plate = D2D1::RectF(lx - inset, ly - 17.0f, lx + tw + inset, ly + 17.0f);
-            const auto shape = desktop_style_ ? D2D1::RoundedRect(plate, 7, 7) : pill(plate);
+            const auto shape = desktop_style_ ? corners::rect(plate, 7, 7) : pill(plate);
             brush(D2D1::ColorF(0.03f, 0.032f, 0.04f, 0.86f * alpha));
             target_->FillRoundedRectangle(shape, solid_.Get());
             brush(is_sel ? charColor(0.5f) : gray(1.0f, 0.22f * alpha));
@@ -251,7 +246,7 @@ void Renderer::drawCompanionMind(const companion_ui::Layout& layout, const compa
             const float saved = alpha;
             alpha *= bar_in;
             const bool hovered = chat.mind_hover == companion_ui::mind_live_hit;
-            const auto shape = desktop_style_ ? D2D1::RoundedRect(bar, 10, 10) : pill(bar);
+            const auto shape = desktop_style_ ? corners::rect(bar, 10, 10) : pill(bar);
             drawButtonGlass(bar, alpha, false, hovered);
             brush(charColor(hovered ? 0.8f : tel.live_busy ? 0.55f : 0.3f));
             target_->DrawRoundedRectangle(shape, solid_.Get(), 1.2f);
@@ -282,10 +277,10 @@ void Renderer::drawCompanionMind(const companion_ui::Layout& layout, const compa
     constexpr float pad = MindLayout::mind_padding;
     const float card_radius = desktop_style_ ? 12.0f : 18.0f;
     const auto card = [&](D2D1_RECT_F r) {
-        const auto shape = D2D1::RoundedRect(r, card_radius, card_radius);
+        const auto shape = corners::rect(r, card_radius, card_radius);
         ComPtr<ID2D1RoundedRectangleGeometry> clip;
         factory_->CreateRoundedRectangleGeometry(shape, clip.GetAddressOf());
-        brush(gray(1, 0.055f * alpha));
+        brush(cardLift(0.055f, alpha));
         target_->FillRoundedRectangle(shape, solid_.Get());
         glassHighlight(clip.Get(), 0.85f * alpha);
         if (panel_borders_) {
@@ -314,7 +309,7 @@ void Renderer::drawCompanionMind(const companion_ui::Layout& layout, const compa
         const float w = textAdvance(label, font) + 24.0f;
         if (label.empty() || x + w > right) return 0.0f;
         const auto r = D2D1::RectF(x, cy_badge - 13.0f, x + w, cy_badge + 13.0f);
-        const auto shape = desktop_style_ ? D2D1::RoundedRect(r, 7, 7) : pill(r);
+        const auto shape = desktop_style_ ? corners::rect(r, 7, 7) : pill(r);
         brush(accent ? D2D1::ColorF(tint.r, tint.g, tint.b, 0.18f * alpha) : gray(1.0f, 0.07f * alpha));
         target_->FillRoundedRectangle(shape, solid_.Get());
         brush(accent ? D2D1::ColorF(tint.r, tint.g, tint.b, 0.3f * alpha) : gray(1.0f, 0.1f * alpha));
@@ -412,7 +407,7 @@ void Renderer::drawCompanionMind(const companion_ui::Layout& layout, const compa
             textLine(cells[i].caption, x0, stats.top + 60.0f, cell_w, caption, palette::muted(alpha));
             const float bar_y = stats.bottom - 19.0f;
             brush(gray(1.0f, 0.09f * alpha));
-            target_->FillRoundedRectangle(D2D1::RoundedRect(D2D1::RectF(x0, bar_y, x0 + cell_w, bar_y + 4.0f), 2.0f, 2.0f), solid_.Get());
+            target_->FillRoundedRectangle(corners::rect(D2D1::RectF(x0, bar_y, x0 + cell_w, bar_y + 4.0f), 2.0f, 2.0f), solid_.Get());
             const float ratio = clamp01(cells[i].ratio);
             // Anything at all shows as a sliver; a full bar stays full. A soft glow under the fill.
             const float fill_w = ratio > 0 ? std::min(cell_w, std::max(5.0f, ratio * anim * cell_w)) : 0.0f;
@@ -420,9 +415,9 @@ void Renderer::drawCompanionMind(const companion_ui::Layout& layout, const compa
                 auto glow = cells[i].color;
                 glow.a *= 0.22f;
                 brush(glow);
-                target_->FillRoundedRectangle(D2D1::RoundedRect(D2D1::RectF(x0 - 1, bar_y - 2, x0 + fill_w + 1, bar_y + 6.0f), 4.0f, 4.0f), solid_.Get());
+                target_->FillRoundedRectangle(corners::rect(D2D1::RectF(x0 - 1, bar_y - 2, x0 + fill_w + 1, bar_y + 6.0f), 4.0f, 4.0f), solid_.Get());
                 brush(cells[i].color);
-                target_->FillRoundedRectangle(D2D1::RoundedRect(D2D1::RectF(x0, bar_y, x0 + fill_w, bar_y + 4.0f), 2.0f, 2.0f), solid_.Get());
+                target_->FillRoundedRectangle(corners::rect(D2D1::RectF(x0, bar_y, x0 + fill_w, bar_y + 4.0f), 2.0f, 2.0f), solid_.Get());
             }
         }
     });
@@ -492,8 +487,8 @@ void Renderer::drawCompanionMind(const companion_ui::Layout& layout, const compa
         const auto matching = std::count_if(nodes.begin(), nodes.end(), [](const auto& n) { return n.matches_filter; });
         const auto title = chat.mind_filter == companion_ui::MindFilter::all ? std::wstring(tr(L"Wszystkie wspomnienia")) :
             std::wstring(tr(L"Pasuje: ")) + std::to_wstring(matching) + L" / " + std::to_wstring(nodes.size());
-        capsLine(title, memory.left + pad, title_y, memory.right - memory.left - 2 * pad, palette::muted(alpha));
-        capsLine(std::to_wstring(selected_idx + 1) + L" / " + std::to_wstring(total), memory.left + pad, title_y, memory.right - memory.left - 2 * pad,
+        sectionLabel(title, memory.left + pad, title_y, memory.right - memory.left - 2 * pad, palette::muted(alpha));
+        sectionLabel(std::to_wstring(selected_idx + 1) + L" / " + std::to_wstring(total), memory.left + pad, title_y, memory.right - memory.left - 2 * pad,
                  palette::muted(alpha), DWRITE_TEXT_ALIGNMENT_TRAILING);
         const int first = layout.mindListFirst(selected_idx, total);
         for (int slot = 0; slot < layout.mindListRows() && first + slot < total; ++slot) {
@@ -502,14 +497,14 @@ void Renderer::drawCompanionMind(const companion_ui::Layout& layout, const compa
             const auto row = box(layout.mindListRow(slot));
             const bool is_sel = idx == selected_idx;
             const bool is_hov = idx == chat.mind_hover;
-            const auto row_shape = D2D1::RoundedRect(row, 9, 9);
+            const auto row_shape = corners::rect(row, 9, 9);
             if (is_sel || is_hov) {
                 brush(gray(1.0f, (is_sel ? 0.075f : 0.04f) * alpha));
                 target_->FillRoundedRectangle(row_shape, solid_.Get());
             }
             if (is_sel) {
                 brush(item.matches_filter ? charColor(0.95f) : gray(0.5f, 0.3f * alpha));
-                target_->FillRoundedRectangle(D2D1::RoundedRect(D2D1::RectF(row.left + 3.0f, row.top + 8.0f, row.left + 6.0f, row.bottom - 8.0f), 1.5f, 1.5f), solid_.Get());
+                target_->FillRoundedRectangle(corners::rect(D2D1::RectF(row.left + 3.0f, row.top + 8.0f, row.left + 6.0f, row.bottom - 8.0f), 1.5f, 1.5f), solid_.Get());
             }
             const float rcy = (row.top + row.bottom) * 0.5f;
             // The dot glows like its star: the core and notes about the player brightest; a hidden

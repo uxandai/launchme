@@ -1,5 +1,6 @@
 #include "launcher.hpp"
 #include "../platform/text_encoding.hpp"
+#include "../ui/install_card.hpp"
 #include <shlobj.h>
 #ifdef _WIN32
 #include <shobjidl.h>
@@ -60,12 +61,6 @@ void Launcher::gogInstallKey(WPARAM key, bool repeated) {
     if (key == VK_F11 && !repeated) { toggleFullscreen(); return; }
     if (key == VK_ESCAPE || key == VK_BACK) {
         gog_install_ui_.open = false; mouse_transition_until_ = GetTickCount64() + GetDoubleClickTime();
-    } else if (key == VK_UP) {
-        gog_install_ui_.row = std::max(0, gog_install_ui_.row - 1);
-        if ((gog_install_ui::helperInstall(gog_install_ui_.game.source) || gog_install_ui_.steam) && gog_install_ui_.row == 2) gog_install_ui_.row = 1;
-    } else if (key == VK_DOWN || key == VK_TAB) {
-        gog_install_ui_.row = std::min(4, gog_install_ui_.row + 1);
-        if ((gog_install_ui::helperInstall(gog_install_ui_.game.source) || gog_install_ui_.steam) && gog_install_ui_.row == 2) gog_install_ui_.row = 3;
     }
     else if ((key == VK_LEFT || key == VK_RIGHT) && gog_install_ui_.row == 0 && gog_install_ui_.steam) {
         // Steam: the next library folder.
@@ -75,6 +70,13 @@ void Launcher::gogInstallKey(WPARAM key, bool repeated) {
     else if ((key == VK_LEFT || key == VK_RIGHT) && gog_install_ui_.row == 0 && !gog_install_ui_.snapshot.busy() && !gog_install_ui_.snapshot.choices.empty()) {
         const int count = static_cast<int>(gog_install_ui_.snapshot.choices.size());
         gog_install_ui_.variant = (gog_install_ui_.variant + count + (key == VK_LEFT ? -1 : 1)) % count;
+    } else if (key == VK_UP || key == VK_DOWN || key == VK_LEFT || key == VK_RIGHT || key == VK_TAB) {
+        // Among the card's rows and buttons, by where they are; Tab goes on along the buttons.
+        const auto view = renderer_.viewport();
+        const auto to = [&](int dx, int dy) { return install_card::move(gog_install_ui_, view.width, view.height, dx, dy); };
+        int row = to(key == VK_LEFT ? -1 : key == VK_RIGHT ? 1 : 0, key == VK_UP ? -1 : key == VK_DOWN || key == VK_TAB ? 1 : 0);
+        if (key == VK_TAB && row == gog_install_ui_.row) row = to(1, 0);
+        if (row == gog_install_ui_.row) navigationBoundary(); else { gog_install_ui_.row = row; audio_.navigate(); }
     } else if ((key == VK_RETURN || key == VK_SPACE) && !repeated) gogInstallAccept();
     InvalidateRect(hwnd_, nullptr, FALSE);
 }
@@ -82,8 +84,12 @@ void Launcher::gogInstallAccept() {
     auto& ui = gog_install_ui_;
     if (!ui.open) return;
     if (ui.steam) { steamInstallAccept(); InvalidateRect(hwnd_, nullptr, FALSE); return; } // src/app/steam_install.cpp
+    if (ui.row == install_card::play) {
+        if (const auto* game = installedCopy(ui.game)) { const auto ready = *game; gogInstallKey(VK_ESCAPE, false); launchGame(ready); }
+        return;
+    }
     const bool amazon = ui.game.source == GameSource::amazon, xbox = ui.game.source == GameSource::xbox;
-    const bool bnet = ui.game.source == GameSource::battlenet;
+    const bool bnet = ui.game.source == GameSource::battlenet, itch = ui.game.source == GameSource::itch;
     if (bnet && ui.row == 0 && ui.snapshot.playable && !ui.snapshot.waiting_for_game) {
         auto game = ui.game;
         game.install_directory = ui.request.install_directory;
@@ -94,12 +100,13 @@ void Launcher::gogInstallAccept() {
         return;
     }
     const bool epic = gog_install_ui::helperInstall(ui.game.source); // One game folder, the helper downloads.
-    if (bnet ? false : xbox ? !xbox_service_ : amazon ? !amazon_service_ : ui.game.source == GameSource::epic ? !epic_service_ : !gog_service_) return;
+    if (bnet || itch ? false : xbox ? !xbox_service_ : amazon ? !amazon_service_ : ui.game.source == GameSource::epic ? !epic_service_ : !gog_service_) return;
     if (ui.row == 4) { gogInstallKey(VK_ESCAPE, false); return; }
     if (ui.row == 3) {
         if (bnet) { bnetInstallAccept(); InvalidateRect(hwnd_, nullptr, FALSE); return; }
         if (amazon) { amazonInstallAccept(); InvalidateRect(hwnd_, nullptr, FALSE); return; }
         if (xbox) { xboxInstallAccept(); InvalidateRect(hwnd_, nullptr, FALSE); return; }
+        if (itch) { itchInstallAccept(); InvalidateRect(hwnd_, nullptr, FALSE); return; }
         if (epic) { epicInstallAccept(); InvalidateRect(hwnd_, nullptr, FALSE); return; }
         if (ui.snapshot.state == gog::InstallState::installing) return;
         if (ui.snapshot.busy()) { gog_service_->cancelInstall(); return; }
@@ -110,10 +117,11 @@ void Launcher::gogInstallAccept() {
             ui.snapshot.state = gog::InstallState::loading; ui.snapshot.error = gog::InstallError::none;
         }
     } else if (!ui.snapshot.busy()) {
-        if ((bnet && ui.update) || (epic && (ui.row == 0 || ui.row == 2))) return;
+        if ((bnet && ui.update) || (epic && ((ui.row == 0 && ui.snapshot.choices.size() < 2) || ui.row == 2))) return;
         if (ui.row == 0) { gogInstallKey(VK_RIGHT, false); return; }
         const bool game = ui.row == 1;
         const std::wstring title = bnet ? tr(L"Wybierz folder nadrzędny gry - Launchme doda podfolder OpenBNet") : xbox ? tr(L"Wybierz folder nadrzędny gry - Launchme doda podfolder Xbox") : amazon ? tr(L"Wybierz folder nadrzędny gry - Launchme doda podfolder Amazon") :
+                                   itch ? tr(L"Wybierz folder nadrzędny gry - Launchme doda podfolder itch.io") :
                                    epic ? tr(L"Wybierz folder nadrzędny gry - Launchme doda podfolder Epic") :
                                    game ? tr(L"Wybierz folder nadrzędny gry - Launchme doda podfolder GOG") :
                                           tr(L"Wybierz folder na pobierane części instalatora");
@@ -124,7 +132,7 @@ void Launcher::gogInstallAccept() {
         request.initial = initial;
         request.native = [this, title, initial] { return pickFolder(hwnd_, title.c_str(), initial); };
         const auto product = ui.request.product;
-        const auto subfolder = bnet ? ui.request.install_directory.filename().wstring() : xbox ? L"Xbox-" + xbox_account::folderName(ui.game.name, ui.game.xbox_product) :
+        const auto subfolder = bnet || itch ? ui.request.install_directory.filename().wstring() : xbox ? L"Xbox-" + xbox_account::folderName(ui.game.name, ui.game.xbox_product) :
                                amazon ? L"Amazon-" + amazon::folderName(ui.game.name, product) :
                                (epic ? L"Epic-" : L"GOG-") + text_encoding::wide(product);
         openFileBrowser(std::move(request), [this, game, product, subfolder](const std::filesystem::path& folder) {
@@ -144,6 +152,13 @@ void Launcher::gogInstallAccept() {
     }
     InvalidateRect(hwnd_, nullptr, FALSE);
 }
+// The library's own, installed copy of a game (what its installation just became); null while there is none.
+const Game* Launcher::installedCopy(const Game& game) const {
+    const auto key = gameKey(game);
+    for (const auto* list : {&public_library_, &store_library_, &itch_library_, &custom_library_, &installed_library_, &store_private_library_})
+        for (const auto& item : *list) if (item.installed && gameKey(item) == key) return &item;
+    return nullptr;
+}
 void Launcher::applyGogInstallProgress() {
     const auto& status = gog_install_ui_.snapshot;
     if (status.product.empty()) return;
@@ -159,7 +174,7 @@ void Launcher::applyGogInstallProgress() {
             game.installation.phase = InstallPhase::allocating;
         if (game.installation.active()) game.installed = false;
     };
-    for (auto* list : {&store_library_, &store_private_library_, &public_library_, &grouped_library_, &pc_library_, &search_results_, &detail_games_, &store_results_, &private_category_.games})
+    for (auto* list : {&store_library_, &itch_library_, &store_private_library_, &public_library_, &grouped_library_, &pc_library_, &search_results_, &detail_games_, &store_results_, &private_category_.games})
         for (auto& game : *list) update(game);
     for (auto* list : {&categories_, &library_categories_}) for (auto& category : *list) for (auto& game : category.games) update(game);
     for (auto& card : cards_) update(card.game);

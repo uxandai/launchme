@@ -41,7 +41,10 @@ int main() {
 #undef LAUNCHME_MESSAGE
     if (dispatchWorkerMessage(&receiver, WM_APP + 999, 0)) return 7;
 
-    const auto window = CreateWindowExW(0, L"STATIC", L"", 0, 0, 0, 0, 0, HWND_MESSAGE, nullptr, nullptr, nullptr);
+    WNDCLASSW type{};
+    type.lpfnWndProc = DefWindowProcW; type.lpszClassName = L"LaunchmeTestMessages";
+    RegisterClassW(&type);
+    const auto window = CreateWindowExW(0, type.lpszClassName, L"", 0, 0, 0, 0, 0, HWND_MESSAGE, nullptr, nullptr, nullptr);
     if (!window) return 8;
     struct Cleanup { HWND window; ~Cleanup() { DestroyWindow(window); } } cleanup{window};
 #define LAUNCHME_MESSAGE(id, offset, type, handler) \

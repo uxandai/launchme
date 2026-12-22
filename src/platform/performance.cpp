@@ -7,6 +7,10 @@
 #include <charconv>
 #include <ctime>
 #include <unistd.h>
+#ifdef __APPLE__
+#include <sys/sysctl.h>
+#include <sys/time.h>
+#endif
 #endif
 #include <algorithm>
 #include <fstream>
@@ -63,6 +67,15 @@ void FrameProfiler::startup(Startup mark) {
     const auto ticks = [](FILETIME time) { return (static_cast<unsigned long long>(time.dwHighDateTime) << 32) | time.dwLowDateTime; };
     slot = static_cast<double>(ticks(now) - ticks(creation)) / 10000.0;
 #else
+#ifdef __APPLE__
+    kinfo_proc info{};
+    size_t size = sizeof(info);
+    int query[4]{CTL_KERN, KERN_PROC, KERN_PROC_PID, static_cast<int>(::getpid())};
+    timeval now{};
+    if (::sysctl(query, 4, &info, &size, nullptr, 0) != 0 || size < sizeof(info) || ::gettimeofday(&now, nullptr) != 0) return;
+    const auto started = info.kp_proc.p_starttime;
+    slot = std::max(0.0, static_cast<double>(now.tv_sec - started.tv_sec) * 1000.0 + static_cast<double>(now.tv_usec - started.tv_usec) / 1000.0);
+#else
     // /proc/self/stat field 22: start time in clock ticks since boot (CLOCK_BOOTTIME). The command
     // name (field 2) may hold spaces and parentheses, so count fields after its last ')'.
     std::ifstream input("/proc/self/stat");
@@ -81,6 +94,7 @@ void FrameProfiler::startup(Startup mark) {
     if (index != 22 || failed != std::errc{} || end == field.data() || hertz <= 0 || clock_gettime(CLOCK_BOOTTIME, &now) != 0) return;
     const double started_ms = static_cast<double>(ticks) * 1000.0 / static_cast<double>(hertz);
     slot = std::max(0.0, static_cast<double>(now.tv_sec) * 1000.0 + static_cast<double>(now.tv_nsec) / 1e6 - started_ms);
+#endif
 #endif
 }
 void FrameProfiler::tick(double total_ms, double input_ms, double system_ms) {

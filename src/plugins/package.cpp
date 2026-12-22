@@ -3,7 +3,11 @@
 #define MINIZ_NO_ZLIB_COMPATIBLE_NAMES
 #include <miniz.h>
 #ifndef _WIN32
+#ifdef __APPLE__
+#include <mach-o/loader.h>
+#else
 #include <elf.h>
+#endif
 #endif
 #include <algorithm>
 #include <cstring>
@@ -31,13 +35,29 @@ void validateDll(const std::filesystem::path& dll) {
     if (pe.Signature != IMAGE_NT_SIGNATURE || pe.FileHeader.Machine != IMAGE_FILE_MACHINE_AMD64 ||
         !(pe.FileHeader.Characteristics & IMAGE_FILE_DLL) || pe.OptionalHeader.Magic != IMAGE_NT_OPTIONAL_HDR64_MAGIC)
         throw std::runtime_error("Plugin must be an x64 DLL");
+#elif defined(__APPLE__)
+#ifdef __aarch64__
+    constexpr cpu_type_t processor = CPU_TYPE_ARM64;
+#else
+    constexpr cpu_type_t processor = CPU_TYPE_X86_64;
+#endif
+    mach_header_64 header{};
+    if (bytes.size() < sizeof(header)) throw std::runtime_error("Invalid shared object");
+    memcpy(&header, bytes.data(), sizeof(header));
+    if (header.magic != MH_MAGIC_64 || header.cputype != processor || (header.filetype != MH_BUNDLE && header.filetype != MH_DYLIB))
+        throw std::runtime_error("Plugin must be a Mach-O library for this processor");
 #else
     Elf64_Ehdr elf{};
     if (bytes.size() < sizeof(elf)) throw std::runtime_error("Invalid shared object");
     memcpy(&elf, bytes.data(), sizeof(elf));
     if (memcmp(elf.e_ident, ELFMAG, SELFMAG) != 0 || elf.e_ident[EI_CLASS] != ELFCLASS64 || elf.e_ident[EI_DATA] != ELFDATA2LSB)
         throw std::runtime_error("Invalid ELF header");
-    if (elf.e_machine != EM_X86_64 || elf.e_type != ET_DYN) throw std::runtime_error("Plugin must be an x86-64 shared object");
+#ifdef __aarch64__
+    constexpr auto processor = EM_AARCH64;
+#else
+    constexpr auto processor = EM_X86_64;
+#endif
+    if (elf.e_machine != processor || elf.e_type != ET_DYN) throw std::runtime_error("Plugin must be a shared object for this processor");
 #endif
 }
 Manifest inspectPackage(const std::filesystem::path& file) {

@@ -160,9 +160,14 @@ struct Service::Impl {
     std::atomic_bool stopped{false};
     uint64_t revision = 0; // Do not reconcile an empty snapshot before the caller supplies its archive.
     Progress status;
-    std::jthread worker;
+    std::thread worker; // Ends when `stopped` is set (Apple's libc++ has no std::jthread).
     Impl(std::filesystem::path cache, Factory create) : path(std::move(cache)), factory(std::move(create)) {
-        worker = std::jthread([this](std::stop_token stop) { run(stop); });
+        worker = std::thread([this] { run(); });
+    }
+    ~Impl() {
+        { std::lock_guard lock(state_mutex); stopped = true; }
+        wake.notify_all();
+        if (worker.joinable()) worker.join();
     }
     // With engine_mutex held: the model, loaded again after an idle unload; null when it cannot be.
     Embedder* loadedEngine() {
@@ -174,7 +179,7 @@ struct Service::Impl {
         engine_used = std::chrono::steady_clock::now();
         return engine.get();
     }
-    void run(std::stop_token stop) {
+    void run() {
         try {
             auto loaded_engine = factory();
             require(loaded_engine != nullptr, "Embedding model unavailable.");
@@ -188,18 +193,18 @@ struct Service::Impl {
             }
             { std::lock_guard lock(state_mutex); vectors = std::move(loaded_vectors); }
             uint64_t processed = 0;
-            while (!stop.stop_requested()) {
+            while (!stopped.load()) {
                 std::vector<Document> snapshot;
                 uint64_t generation;
                 {
                     std::unique_lock lock(state_mutex);
-                    while (!stop.stop_requested() && processed == revision)
-                        if (!wake.wait_for(lock, stop, std::chrono::seconds(30), [&] { return processed != revision; })) {
+                    while (!stopped.load() && processed == revision)
+                        if (!wake.wait_for(lock, std::chrono::seconds(30), [&] { return stopped.load() || processed != revision; })) {
                             // Nothing new to index: the model goes once nobody has used it for a while.
                             std::unique_lock idle(engine_mutex, std::try_to_lock);
                             if (idle && engine && std::chrono::steady_clock::now() - engine_used >= idle_unload) engine.reset();
                         }
-                    if (stop.stop_requested()) break;
+                    if (stopped.load()) break;
                     snapshot = current; generation = revision;
                     status = {Progress::State::indexing, 0, snapshot.size(), {}};
                 }
@@ -219,7 +224,7 @@ struct Service::Impl {
                     bool cached;
                     {
                         std::lock_guard lock(state_mutex);
-                        if (generation != revision || stop.stop_requested()) break;
+                        if (generation != revision || stopped.load()) break;
                         cached = vectors.contains(document.key);
                     }
                     if (!live.contains(document.key)) continue;
@@ -234,17 +239,17 @@ struct Service::Impl {
                         require(normalize(vector), "Embedding model returned an invalid vector.");
                         {
                             std::lock_guard lock(state_mutex);
-                            if (generation != revision || stop.stop_requested()) break;
+                            if (generation != revision || stopped.load()) break;
                             vectors[document.key] = vector;
                         }
                         database.put(document.key, vector);
                         ++pending;
                     }
                     { std::lock_guard lock(state_mutex); if (generation == revision) ++status.indexed; }
-                    if (pending >= 64 && !stop.stop_requested()) { database.save(path); pending = 0; }
+                    if (pending >= 64 && !stopped.load()) { database.save(path); pending = 0; }
                     std::this_thread::yield();
                 }
-                if (!stop.stop_requested()) {
+                if (!stopped.load()) {
                     const bool saved = database.save(path);
                     std::lock_guard lock(state_mutex);
                     processed = generation;
@@ -275,8 +280,8 @@ void Service::replace(std::vector<Document> documents) {
 Progress Service::progress() const { std::lock_guard lock(impl_->state_mutex); return impl_->status; }
 void Service::stop() {
     std::lock_guard shutdown(impl_->stop_mutex);
-    impl_->stopped = true;
-    impl_->worker.request_stop(); impl_->wake.notify_all();
+    { std::lock_guard lock(impl_->state_mutex); impl_->stopped = true; } // Under the lock: the worker cannot miss the wake.
+    impl_->wake.notify_all();
     if (impl_->worker.joinable()) impl_->worker.join();
     std::lock_guard lock(impl_->state_mutex); impl_->status.state = Progress::State::stopped;
 }

@@ -1,4 +1,5 @@
 #include "user_config.hpp"
+#include "float_text.hpp"
 #include "../dualsense_bridge/dualsense_effects.hpp"
 #include "atomic_file.hpp"
 #include "file_io.hpp"
@@ -119,7 +120,7 @@ DrawerStyle parseDrawerStyle(std::string_view text) {
         };
         trim(key); trim(value);
         float number = 0;
-        const auto parsed = std::from_chars(value.data(), value.data() + value.size(), number);
+        const auto parsed = float_text::fromChars(value.data(), value.data() + value.size(), number);
         if (parsed.ec != std::errc{} || parsed.ptr != value.data() + value.size() || !std::isfinite(number)) continue;
         if (key == "drawer_opacity") style.opacity = std::clamp(number, 0.0f, 0.98f);
         else if (key == "drawer_fade_fraction") style.fade_fraction = std::clamp(number, 0.06f, 0.75f);
@@ -237,6 +238,7 @@ constexpr FlagSetting flag_settings[] = {
     {"steam_enabled", &AppSettings::steam_enabled},
     {"openbnet_enabled", &AppSettings::openbnet_enabled},
     {"aurelia_default", &AppSettings::aurelia_default},
+    {"aurelia_windows_builds", &AppSettings::aurelia_windows_builds},
     {"aurelia_cloud", &AppSettings::aurelia_cloud},
     {"recent_uninstalled", &AppSettings::recent_uninstalled},
     {"save_backup_after_game", &AppSettings::save_backup_after_game},
@@ -319,6 +321,9 @@ constexpr FlagSetting flag_settings[] = {
     {"glow_pulse", &AppSettings::glow_pulse},
     {"glow_trace", &AppSettings::glow_trace},
     {"cover_art_glow", &AppSettings::cover_art_glow},
+    {"glass_sweep", &AppSettings::glass_sweep},
+    {"tv_square", &AppSettings::tv_square},
+    {"desktop_square", &AppSettings::desktop_square},
     {"screensaver", &AppSettings::screensaver},
     {"drmfree_background", &AppSettings::drm_background},
     {"tour_done", &AppSettings::tour_done},
@@ -439,7 +444,7 @@ bool parseEmulatorSetting(AppSettings& settings, std::string_view key, std::stri
 bool parseExtraSetting(AppSettings& settings, std::string_view key, std::string_view value) {
     if (key == "psfive_dim" || key == "glassy_dim") {
         float level = 0;
-        const auto result = std::from_chars(value.data(), value.data() + value.size(), level);
+        const auto result = float_text::fromChars(value.data(), value.data() + value.size(), level);
         if (result.ec == std::errc{} && result.ptr == value.data() + value.size() && std::isfinite(level)) {
             if (key == "glassy_dim") settings.glassy_dim = std::clamp(level, 0.0f, 1.0f);
             else settings.psfive_dim = std::clamp(level, 0.0f, 1.0f);
@@ -519,6 +524,13 @@ bool parseExtraSetting(AppSettings& settings, std::string_view key, std::string_
     }
     if (key == "studio_min_games") {
         if (value == "1" || value == "2" || value == "3" || value == "5") settings.studio_min_games = value[0] - '0';
+        return true;
+    }
+    if (key == "tv_scheme" || key == "desktop_scheme") {
+        auto& scheme = key == "tv_scheme" ? settings.tv_scheme : settings.desktop_scheme;
+        if (value == "system") scheme = AppSettings::Scheme::system;
+        else if (value == "dark") scheme = AppSettings::Scheme::dark;
+        else if (value == "light") scheme = AppSettings::Scheme::light;
         return true;
     }
     if (key == "hint_style") {
@@ -728,10 +740,10 @@ AppSettings parseAppSettings(std::string_view text) {
             continue;
         }
         if (key == "default_view_all" || key == "default_view_console" || key == "default_view_collection" || key == "default_view_studio" || key == "default_view_pc") {
-            // library_view::View's saved numbers, 0..12 (library_view::persisted_view_count).
+            // library_view::View's saved numbers, 0..13 (library_view::persisted_view_count).
             if (!value.empty() && value.size() <= 2 && std::all_of(value.begin(), value.end(), [](char c) { return c >= '0' && c <= '9'; })) {
                 const int view = value.size() == 2 ? (value[0] - '0') * 10 + (value[1] - '0') : value[0] - '0';
-                if (view < 13) (key == "default_view_all" ? settings.default_view_all : key == "default_view_console" ? settings.default_view_console :
+                if (view < 14) (key == "default_view_all" ? settings.default_view_all : key == "default_view_console" ? settings.default_view_console :
                                 key == "default_view_collection" ? settings.default_view_collection :
                                 key == "default_view_pc" ? settings.default_view_pc : settings.default_view_studio) = view;
             }
@@ -747,7 +759,7 @@ AppSettings parseAppSettings(std::string_view text) {
             if (key == "crt_mask" && value.size() == 1 && value[0] >= '0' && value[0] <= '4') settings.crt_mask = value[0] - '0';
             else if (key == "crt_warp_x" || key == "crt_warp_y" || key == "crt_mask_level" || key == "crt_scanlines" || key == "crt_glow" || key == "crt_phosphor") {
                 float level = 0;
-                const auto result = std::from_chars(value.data(), value.data() + value.size(), level);
+                const auto result = float_text::fromChars(value.data(), value.data() + value.size(), level);
                 if (result.ec == std::errc{} && result.ptr == value.data() + value.size() && std::isfinite(level)) {
                     auto& field = key == "crt_warp_x" ? settings.crt_warp_x : key == "crt_warp_y" ? settings.crt_warp_y :
                                   key == "crt_mask_level" ? settings.crt_mask_level : key == "crt_scanlines" ? settings.crt_scanlines :
@@ -802,6 +814,8 @@ AppSettings parseAppSettings(std::string_view text) {
             for (const char c : value) bits = bits * 10 + (c - '0');
             if (bits < 1024) settings.desktop_filters = static_cast<uint32_t>(bits); // Ten Filter bits (Game Pass, Kupione included).
         }
+        else if (key == "steam_windows_mode" && value.size() < 40 && !value.empty() &&
+                 value.find_first_not_of("abcdefghijklmnopqrstuvwxyz0123456789-") == std::string_view::npos) settings.steam_windows_mode = std::string(value);
         else if ((key == "desktop_section" || key == "desktop_game") && value.size() < 400 &&
                  value.find_first_of("\r\n") == std::string_view::npos) (key == "desktop_section" ? settings.desktop_section : settings.desktop_game) = std::string(value);
         else if (key == "desktop_collapsed" || key == "desktop_expanded") {
@@ -907,7 +921,7 @@ AppSettings parseAppSettings(std::string_view text) {
         }
         else if (key == "glass") {
             float level = 0;
-            const auto result = std::from_chars(value.data(), value.data() + value.size(), level);
+            const auto result = float_text::fromChars(value.data(), value.data() + value.size(), level);
             if (result.ec == std::errc{} && result.ptr == value.data() + value.size() && std::isfinite(level))
                 settings.glass = std::clamp(level, 0.0f, 1.0f);
         }
@@ -927,7 +941,7 @@ AppSettings parseAppSettings(std::string_view text) {
         else if (key == "trailer_sound") settings.trailer_sound = value == "1";
         else if (key == "trailer_volume") {
             float level = 0;
-            const auto result = std::from_chars(value.data(), value.data() + value.size(), level);
+            const auto result = float_text::fromChars(value.data(), value.data() + value.size(), level);
             if (result.ec == std::errc{} && result.ptr == value.data() + value.size() && std::isfinite(level))
                 settings.trailer_volume = std::clamp(level, 0.0f, 1.0f);
         }
@@ -941,13 +955,13 @@ AppSettings parseAppSettings(std::string_view text) {
         else if (key == "companion_translates") settings.companion_translates = value == "1";
         else if (key == "game_music_volume") {
             float level = 0;
-            const auto result = std::from_chars(value.data(), value.data() + value.size(), level);
+            const auto result = float_text::fromChars(value.data(), value.data() + value.size(), level);
             if (result.ec == std::errc{} && result.ptr == value.data() + value.size() && std::isfinite(level))
                 settings.game_music_volume = std::clamp(level, 0.0f, 1.0f);
         }
         else if (key == "music_player_volume") {
             float level = 0;
-            const auto result = std::from_chars(value.data(), value.data() + value.size(), level);
+            const auto result = float_text::fromChars(value.data(), value.data() + value.size(), level);
             if (result.ec == std::errc{} && result.ptr == value.data() + value.size() && std::isfinite(level))
                 settings.music_player_volume = std::clamp(level, 0.0f, 1.0f);
         }
@@ -960,13 +974,13 @@ AppSettings parseAppSettings(std::string_view text) {
         else if (key == "guide_menu") {} // Retired option: Guide / PS always opens the menu (the in-game overlay setting decides over games).
         else if (key == "glow_level") {
             float level = 0;
-            const auto result = std::from_chars(value.data(), value.data() + value.size(), level);
+            const auto result = float_text::fromChars(value.data(), value.data() + value.size(), level);
             if (result.ec == std::errc{} && result.ptr == value.data() + value.size() && std::isfinite(level))
                 settings.glow_level = std::clamp(level, 0.0f, 2.0f);
         }
         else if (key == "background_grid") {
             float level = 0;
-            const auto result = std::from_chars(value.data(), value.data() + value.size(), level);
+            const auto result = float_text::fromChars(value.data(), value.data() + value.size(), level);
             if (result.ec == std::errc{} && result.ptr == value.data() + value.size() && std::isfinite(level))
                 settings.background_grid = std::clamp(level, 0.0f, 1.0f);
         }
@@ -1031,7 +1045,7 @@ AppSettings parseAppSettings(std::string_view text) {
         }
         else if (key == "music_volume") {
             float volume = 0;
-            const auto result = std::from_chars(value.data(), value.data() + value.size(), volume);
+            const auto result = float_text::fromChars(value.data(), value.data() + value.size(), volume);
             if (result.ec == std::errc{} && result.ptr == value.data() + value.size() && std::isfinite(volume))
                 settings.music_volume = std::clamp(volume, 0.0f, 0.4f);
         } else if (key == "font_family") {

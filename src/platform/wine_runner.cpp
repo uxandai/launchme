@@ -1,4 +1,5 @@
 #include "wine_runner.hpp"
+#include "../library/mac_build.hpp"
 #include "linux_sandbox.hpp"
 #include "../library/xbox_runtime.hpp"
 #include "../net/compat_intel.hpp"
@@ -10,6 +11,13 @@
 #include "../library/launch_options_store.hpp"
 #include "../library/xdg_paths.hpp"
 
+#ifdef __APPLE__
+#include <sys/clonefile.h>
+#else
+#include <linux/fs.h>
+#include <sys/ioctl.h>
+#endif
+#include <sys/stat.h>
 #include <algorithm>
 #include <cctype>
 #include <cerrno>
@@ -240,8 +248,9 @@ Environment switches(const Options& o, Runner runner, const Context& context, co
     return env;
 }
 
-// Plain Wine: the prefix made (wineboot) and DXVK, VKD3D-Proton and DXVK-NVAPI copied into it once
-// per version, before the game; shell lines run by the launch script.
+// Plain Wine: the prefix made (wineboot) and DXVK, VKD3D-Proton and DXVK-NVAPI copied into it when it
+// has another version of them, before the game; shell lines run by the launch script. Each family has a
+// marker of its own with the version there now, so going back to an older one copies it again.
 std::string componentSetup(const Options& o, const Context& context, const compat_tools::Tool& tool) {
     struct Copy { const compat_tools::Tool* component; const char* x64; const char* x86; };
     std::vector<Copy> copies;
@@ -251,15 +260,75 @@ std::string componentSetup(const Options& o, const Context& context, const compa
     if (copies.empty()) return {};
     std::string script;
     const auto wineserver = tool.wineserver.empty() ? std::string("wineserver") : tool.wineserver.string();
-    script += "if [ ! -f \"$WINEPREFIX/system.reg\" ]; then " + shellQuote(tool.wine.string()) + " wineboot -u; " + shellQuote(wineserver) + " -w; fi\n";
-    script += "d=\"$WINEPREFIX/drive_c/windows\"; m=\"$WINEPREFIX/.launchme-components\"; mkdir -p \"$d/system32\" \"$d/syswow64\"\n";
+    script += "if [ ! -f \"$WINEPREFIX/system.reg\" ]; then " + process_spawn::shellQuote(tool.wine.string()) + " wineboot -u; " + process_spawn::shellQuote(wineserver) + " -w; fi\n";
+    script += "d=\"$WINEPREFIX/drive_c/windows\"; mkdir -p \"$d/system32\" \"$d/syswow64\"\n";
     for (const auto& copy : copies) {
-        const auto folder = shellQuote(copy.component->path.string());
-        const auto name = shellQuote(copy.component->path.filename().string());
-        script += "grep -qxF " + name + " \"$m\" 2>/dev/null || { cp -f " + folder + "/" + copy.x64 + "/*.dll \"$d/system32/\" && { [ ! -d " + folder + "/" +
-                  copy.x86 + " ] || cp -f " + folder + "/" + copy.x86 + "/*.dll \"$d/syswow64/\"; } && echo " + name + " >> \"$m\"; }\n";
+        const auto folder = process_spawn::shellQuote(copy.component->path.string());
+        const auto name = process_spawn::shellQuote(copy.component->path.filename().string());
+        script += "m=\"$WINEPREFIX/.launchme-" + lowerAscii(copy.component->family) + "\"; [ \"$(cat \"$m\" 2>/dev/null)\" = " + name + " ] || { cp -f " + folder + "/" + copy.x64 + "/*.dll \"$d/system32/\" && { [ ! -d " + folder + "/" +
+                  copy.x86 + " ] || cp -f " + folder + "/" + copy.x86 + "/*.dll \"$d/syswow64/\"; } && echo " + name + " > \"$m\"; }\n";
     }
     return script;
+}
+
+// The libraries of a Proton build's own Wine, run without its script. GE-Proton and UMU-Proton keep them
+// per architecture (lib/x86_64-linux-gnu), Valve's in lib64 and lib.
+std::string protonLibraries(const compat_tools::Tool& tool) {
+    const auto files = tool.wine.parent_path().parent_path(); // <tool>/files
+    return (files / "lib64").string() + ":" + (files / "lib").string() + ":" + (files / "lib" / "x86_64-linux-gnu").string() + ":" +
+           (files / "lib" / "i386-linux-gnu").string();
+}
+
+std::string optionVariable(const Options& o, std::string_view name) {
+    for (const auto& variable : o.environment) if (variable.name == name) return variable.value;
+    return {};
+}
+
+// The engine a game asked to draw with DXMT runs on: Soju keeps D3DMetal in cx26-engine and DXMT in a copy
+// of it, made for the EA, Rockstar and Ubisoft launchers (its scripts/launcher-engine.sh). The Wine build
+// itself does not switch between them by a variable: the DLLs of one or the other are in its folder.
+fs::path sojuDxmtEngine(const compat_tools::Tool& tool) { return tool.path.parent_path() / (tool.path.filename().string() + "-launchers"); }
+
+// What Section::mac's options need in the prefix before the game starts: Retina mode in the registry
+// and, for DLSS, Apple's NGX bridge (Soju's scripts/gptk-dlss.sh does the same for its own launchers).
+std::string sojuSetup(const Options& o, const compat_tools::Tool& tool, bool dxmt) {
+    const auto wine = process_spawn::shellQuote(tool.wine.string());
+    const auto server = process_spawn::shellQuote(tool.wineserver.empty() ? std::string("wineserver") : tool.wineserver.string());
+    const bool retina = optionVariable(o, "LAUNCHME_RETINA") == "1", dlss = !dxmt && optionVariable(o, "D3DM_ENABLE_METALFX") == "1";
+    std::string script;
+    if (retina || dlss) script += "if [ ! -f \"$WINEPREFIX/system.reg\" ]; then " + wine + " wineboot -u; " + server + " -w; fi\n";
+    // Off again only where Launchme turned it on.
+    const std::string key = " reg add 'HKCU\\Software\\Wine\\Mac Driver' /v RetinaMode /t REG_SZ /f /d ";
+    if (retina) script += "m=\"$WINEPREFIX/.launchme-retina\"; [ -f \"$m\" ] || { " + wine + key + "y && : > \"$m\"; }\n";
+    else script += "m=\"$WINEPREFIX/.launchme-retina\"; [ ! -f \"$m\" ] || { " + wine + key + "n && rm -f \"$m\"; }\n";
+    if (dlss) {
+        const auto lib = tool.path / "lib" / "wine";
+        const auto shim = [&](const char* name) { return process_spawn::shellQuote((lib / "x86_64-windows" / name).string()); };
+        const auto unixlib = process_spawn::shellQuote((lib / "x86_64-unix" / "nvngx.so").string());
+        script += "s=" + shim("nvngx-on-metalfx.dll") + "; e=" + shim("nvngx.dll") + "; u=" + unixlib + "\n"
+                  // Apple's shim under the name games ask for, its unixlib a link to libd3dshared.
+                  "[ ! -f \"$s\" ] || cmp -s \"$s\" \"$e\" || { cp -f \"$s\" \"$e.new\" && mv -f \"$e.new\" \"$e\"; }\n"
+                  "if grep -q D3DMetalDLLsBase \"$e\" 2>/dev/null; then\n"
+                  "[ \"$(readlink \"$u\")\" = ../../external/libd3dshared.dylib ] || { rm -f \"$u\"; ln -s ../../external/libd3dshared.dylib \"$u\"; }\n"
+                  "t=\"$WINEPREFIX/drive_c/windows/system32/nvngx.dll\"; cmp -s \"$e\" \"$t\" || cp -f \"$e\" \"$t\"\n"
+                  "grep -qi 'NVIDIA Corporation.*NGXCore' \"$WINEPREFIX/system.reg\" || " + wine +
+                  " reg add 'HKLM\\SOFTWARE\\NVIDIA Corporation\\Global\\NGXCore' /v FullPath /t REG_SZ /d 'C:\\Windows\\System32' /f\n"
+                  "fi\n";
+    }
+    return script;
+}
+
+// Soju's Wine for macOS (compat_tools: "soju:..."): Direct3D through Apple's D3DMetal, as its own scripts set it up.
+void sojuEnvironment(Environment& env, const compat_tools::Tool& tool, Plan& plan) {
+    const auto shared = tool.path / "lib" / "external" / "libd3dshared.dylib";
+    add(env, "WINEMSYNC", "1");
+    add(env, "ROSETTA_ADVERTISE_AVX", "1");
+    add(env, "WINE_SIMULATE_WRITECOPY", "1");
+    add(env, "DYLD_FALLBACK_LIBRARY_PATH", (tool.path / "lib").string() + ":/usr/lib");
+    if (!isFile(shared)) { plan.missing.push_back("gptk"); return; }
+    add(env, "CX_ACTIVE_GRAPHICS_BACKEND", "d3dmetal");
+    add(env, "CX_GRAPHICS_BACKEND", "d3dmetal");
+    add(env, "CX_APPLEGPTK_LIBD3DSHARED_PATH", shared.string());
 }
 
 // The Windows-side command: the program and its arguments as the runner passes them on.
@@ -277,6 +346,50 @@ std::vector<std::string> windowsCommand(const Request& request, const fs::path& 
     command.insert(command.end(), arguments.begin(), arguments.end());
     return command;
 }
+}
+
+namespace {
+// CrossOver keeps its Wine prefixes ("bottles") in a folder of its own and starts them by name. A prefix picked in
+// that folder is used as it is; any other gets a bottle named after it.
+struct Bottle { std::string name; fs::path folder; };
+Bottle crossoverBottle(const fs::path& prefix) {
+    const auto bottles = xdg_paths::home() / "Library" / "Application Support" / "CrossOver" / "Bottles";
+    std::error_code ec;
+    auto place = prefix.lexically_normal();
+    if (!place.has_filename()) place = place.parent_path();
+    if (fs::is_symlink(fs::symlink_status(place, ec))) if (const auto target = fs::read_symlink(place, ec); !ec && target.is_absolute()) place = target; // Made below.
+    if (place.parent_path() == bottles) return {place.filename().string(), place};
+    std::string name = "Launchme-";
+    for (const unsigned char ch : place.filename().string()) if (std::isalnum(ch) || ch == '-' || ch == '_') name += static_cast<char>(ch);
+    uint32_t hash = 2166136261u; // Two prefixes with one name are two bottles.
+    for (const unsigned char ch : place.string()) hash = (hash ^ ch) * 16777619u;
+    char text[12]{};
+    std::snprintf(text, sizeof text, "-%06x", hash & 0xffffffu);
+    return {name + text, bottles / (name + text)};
+}
+
+// Before the first start: the bottle is made with CrossOver's own program, and Launchme's prefix folder, while it is
+// empty, becomes a link to it, so that saves and tools find the game's files where they expect them.
+std::string crossoverSetup(const compat_tools::Tool& tool, const Bottle& bottle, const fs::path& prefix) {
+    const auto made = process_spawn::shellQuote((bottle.folder / "cxbottle.conf").string());
+    auto script = "[ -f " + made + " ] || " + process_spawn::shellQuote((tool.path / "bin" / "cxbottle").string()) + " --create --bottle " + process_spawn::shellQuote(bottle.name) +
+                  " --template win10_64 || exit 1\n";
+    if (prefix != bottle.folder) {
+        const auto link = process_spawn::shellQuote(prefix.string());
+        script += "if [ ! -L " + link + " ]; then mkdir -p " + process_spawn::shellQuote(prefix.parent_path().string()) + "; rmdir " + link + " 2>/dev/null; [ -e " + link + " ] || ln -s " +
+                  process_spawn::shellQuote(bottle.folder.string()) + " " + link + "; fi\n";
+    }
+    return script;
+}
+}
+
+std::vector<std::string> sojuVariables(const compat_tools::Tool& tool) {
+    Environment env;
+    Plan ignored;
+    sojuEnvironment(env, tool, ignored);
+    std::vector<std::string> lines;
+    for (const auto& [name, value] : env) lines.push_back(name + '=' + value);
+    return lines;
 }
 
 Context context(const CompatLaunch& launch) {
@@ -320,7 +433,18 @@ Plan plan(const Request& request, const Context& context) {
     const bool game = request.purpose == Purpose::game;
     if (request.program.empty()) { result.error = "no-program"; return result; }
     if (!context.tool) { result.error = "no-tool"; return result; }
-    const auto& tool = *context.tool;
+    auto tool = *context.tool;
+    // Soju with DXMT: its other engine, when it is there.
+    bool dxmt = false;
+    if (tool.origin == compat_tools::Origin::soju && optionVariable(o, "CX_GRAPHICS_BACKEND") == "dxmt") {
+        const auto engine = sojuDxmtEngine(tool);
+        dxmt = isFile(engine / "bin" / "wine");
+        if (dxmt) {
+            tool.path = engine;
+            tool.wine = engine / "bin" / "wine";
+            if (!tool.wineserver.empty()) tool.wineserver = engine / "bin" / "wineserver";
+        } else result.missing.push_back("dxmt");
+    }
     // The runner. Nexus Runtime builds (with xgameruntime.dll) always take the direct Proton route
     // (never umu) with UMU_ID=launchme-xbox and UMU_USE_STEAM=0.
     const auto xbox_rt = tool.kind == compat_tools::Kind::proton ? xbox_runtime::inspect(tool.path) : std::nullopt;
@@ -345,6 +469,9 @@ Plan plan(const Request& request, const Context& context) {
     // umu: WINEPREFIX is the prefix folder (umu links pfx to it); otherwise the real Wine prefix.
     result.prefix = result.runner == Runner::umu ? folder : winePrefix(folder);
     result.proton_prefix = result.runner == Runner::proton && result.prefix == folder;
+    const bool crossover = tool.origin == compat_tools::Origin::crossover;
+    const auto bottle = crossover ? crossoverBottle(folder) : Bottle{};
+    if (crossover) result.prefix = bottle.folder;
     const auto name = logName(launch);
     const auto logs = logFolder(context.config);
     result.log_file = logs / (name + (game ? ".log" : ".tools.log"));
@@ -438,14 +565,20 @@ Plan plan(const Request& request, const Context& context) {
         if (xbox_rt) {
             const auto prov = xbox_runtime::provisionPrefix(*xbox_rt, folder);
             if (prov.ok) {
-                for (const auto& [k, v] : xbox_runtime::launchEnv(prov)) add(env, k, v);
+                for (auto [k, v] : xbox_runtime::launchEnv(prov)) {
+                    // The user's own DLL overrides (switches) stay beside the runtime's.
+                    if (k == "WINEDLLOVERRIDES" && !o.dll_overrides.empty()) v += ";" + o.dll_overrides;
+                    add(env, k, std::move(v));
+                }
             }
         }
         if (!install_path.empty()) add(env, "STEAM_COMPAT_INSTALL_PATH", install_path.string());
         break;
     case Runner::wine:
+        if (crossover) { add(env, "CX_BOTTLE", bottle.name); break; } // Its wine sets the rest from the bottle.
         add(env, "WINEPREFIX", result.prefix.string());
         if (!tool.wineserver.empty()) add(env, "WINESERVER", tool.wineserver.string());
+        if (tool.origin == compat_tools::Origin::soju) sojuEnvironment(env, tool, result);
         break;
     default: break;
     }
@@ -455,7 +588,7 @@ Plan plan(const Request& request, const Context& context) {
     add(env, "LAUNCHME_RUNNER", result.runner == Runner::umu ? "umu" : result.runner == Runner::proton ? "proton" : "wine");
     // Heroic community known-fixes.json: apply store defaults before user overrides so user env wins.
     std::string known_fix_setup;
-    if (game && o.known_fixes && !launch.store_id.empty()) {
+    if (game && !crossover && o.known_fixes && !launch.store_id.empty()) {
         std::optional<GameSource> src;
         if (launch.store == "egs" || launch.store == "epic") src = GameSource::epic;
         else if (launch.store == "gog") src = GameSource::gog;
@@ -465,13 +598,20 @@ Plan plan(const Request& request, const Context& context) {
                 if (const auto* fix = db->find(*src, launch.store_id)) {
                     for (const auto& [k, v] : fix->env_variables) add(env, k, v);
                     if (!fix->winetricks.empty()) {
-                        if (const auto wt = xdg_paths::findProgram({L"winetricks"}); !wt.empty()) {
-                            std::string verbs;
-                            for (const auto& verb : fix->winetricks) verbs += " " + shellQuote(verb);
-                            const std::string tag = shellQuote(launch.store + ":" + launch.store_id);
+                        // With the game's own Proton or Wine: the system's would spoil a Proton prefix.
+                        const auto tricks = winetricksPlan(launch, fix->winetricks, context, xdg_paths::findProgram({L"winetricks"}));
+                        if (tricks.error.empty()) {
+                            std::string line = "env";
+                            for (const auto& [k, v] : tricks.environment)
+                                for (const auto* own : {"WINE", "WINELOADER", "WINESERVER", "WINEDLLPATH", "LD_LIBRARY_PATH", "WINETRICKS_LATEST_VERSION_CHECK"})
+                                    if (k == own) line += " " + process_spawn::shellQuote(k + "=" + v);
+                            for (const auto& word : tricks.argv) line += " " + process_spawn::shellQuote(word);
+                            if (result.runner == Runner::proton) // Proton sets its prefix up before winetricks touches it.
+                                line = "{ [ -f \"$WINEPREFIX/system.reg\" ] || " + process_spawn::shellQuote(tool.proton.string()) + " run wineboot -u; } && " + line;
+                            const std::string tag = process_spawn::shellQuote(launch.store + ":" + launch.store_id);
                             known_fix_setup = "m=\"$WINEPREFIX/.launchme-known-fixes\"; "
                                               "grep -qxF " + tag + " \"$m\" 2>/dev/null || { " +
-                                              shellQuote(wt.string()) + " -q" + verbs + " && echo " + tag + " >> \"$m\"; }\n";
+                                              line + " && echo " + tag + " >> \"$m\"; }\n";
                         }
                     }
                 }
@@ -480,6 +620,17 @@ Plan plan(const Request& request, const Context& context) {
     }
     for (const auto& variable : o.environment) {
         if (variable.name == "WINEPREFIX") continue; // Already applied before mapping paths and building the command.
+        if (crossover && variable.name == "LAUNCHME_RETINA") continue; // The bottle's own switch in CrossOver.
+        if (tool.origin == compat_tools::Origin::soju) {
+            if (variable.name == "LAUNCHME_RETINA") continue; // sojuSetup's.
+            if (variable.name == "CX_GRAPHICS_BACKEND") {
+                // The engine's folder decides; D3D12 stays on D3DMetal in both.
+                if (variable.value == "dxmt" && !dxmt) continue;
+                add(env, "CX_ACTIVE_GRAPHICS_BACKEND", variable.value);
+            }
+            if (variable.name == "DXMT_CONFIG" && variable.value.find("metalSpatialUpscaleFactor") != std::string::npos)
+                add(env, "DXMT_METALFX_SPATIAL_SWAPCHAIN", "1");
+        }
         add(env, variable.name, variable.value);
         // A variable the user sets is not removed again.
         result.unset.erase(std::remove(result.unset.begin(), result.unset.end(), variable.name), result.unset.end());
@@ -491,10 +642,14 @@ Plan plan(const Request& request, const Context& context) {
     else if (request.program.is_absolute()) result.working_directory = request.program.parent_path();
 
     // Scripts before and after, and the prefix's components: one sh -c around the command.
-    std::string setup = game && result.runner == Runner::wine ? componentSetup(o, context, tool) : std::string{};
+    std::string setup = crossover ? crossoverSetup(tool, bottle, folder) : game && result.runner == Runner::wine ? componentSetup(o, context, tool) : std::string{};
+    if (game && result.runner == Runner::wine && tool.origin == compat_tools::Origin::soju) setup += sojuSetup(o, tool, dxmt);
     if (!known_fix_setup.empty()) setup += known_fix_setup;
     const bool before = game && !o.before_script.empty(), after = game && !o.after_script.empty();
-    std::vector<std::string> inner = command;
+    // The wrappers go inside the sandbox: gamescope and MangoHud hand the game their own display and
+    // variables, which the sandbox's clean environment would take away again.
+    std::vector<std::string> argv = wrappers;
+    argv.insert(argv.end(), command.begin(), command.end());
 #ifndef _WIN32
     if (game && (o.sandbox_no_network || o.sandbox_isolate_home)) {
         linux_sandbox::SandboxPlan splan;
@@ -505,23 +660,31 @@ Plan plan(const Request& request, const Context& context) {
         if (!install_path.empty()) splan.rw_binds.push_back(install_path.string());
         if (!result.prefix.empty()) splan.rw_binds.push_back(result.prefix.string());
         if (!folder.empty()) splan.rw_binds.push_back(folder.string());
+        if (request.program.is_absolute()) splan.rw_binds.push_back(request.program.parent_path().string());
         if (!tool.path.empty()) splan.ro_binds.push_back(tool.path.string());
+        if (result.runner == Runner::umu) { // Launchme's own umu-run and the Steam runtime it already has.
+            splan.ro_binds.push_back(runner_program.parent_path().string());
+            if (const auto data = xdg_paths::dataHome(); !data.empty()) splan.umu_data = (data / "umu").string();
+        }
         for (const auto& [k, v] : env) splan.launch_env[k] = v;
-        splan.inner_argv = inner;
-        inner = linux_sandbox::buildBwrapCommand(linux_sandbox::probeHost(), splan);
+        splan.inner_argv = argv;
+        argv = linux_sandbox::buildBwrapCommand(linux_sandbox::probeHost(), splan);
     }
 #endif
-    std::vector<std::string> argv = wrappers;
-    argv.insert(argv.end(), inner.begin(), inner.end());
+    if (!request.helper.empty()) argv.insert(argv.begin(), request.helper.begin(), request.helper.end());
     if (setup.empty() && !before && !after) {
         result.argv = std::move(argv);
         return result;
     }
     const auto run = [](const fs::path& script) {
-        const auto quoted = shellQuote(script.string());
+        const auto quoted = process_spawn::shellQuote(script.string());
         return "if [ -x " + quoted + " ]; then " + quoted + "; else /bin/sh " + quoted + "; fi\n";
     };
-    std::string script = setup;
+    std::string script;
+#ifdef __APPLE__ // The system's shell is started without DYLD_ variables: Wine gets them back.
+    for (const auto& [k, v] : env) if (k.starts_with("DYLD_")) script += "export " + k + "=" + process_spawn::shellQuote(v) + "\n";
+#endif
+    script += setup;
     if (before) script += run(o.before_script);
     if (after) script += "\"$@\"\nstatus=$?\n" + run(o.after_script) + "exit $status\n";
     else script += "exec \"$@\"\n";
@@ -532,11 +695,18 @@ Plan plan(const Request& request, const Context& context) {
 
 launch_options_catalog::Text problemText(std::string_view code) {
     static constexpr std::pair<std::string_view, launch_options_catalog::Text> texts[] = {
+#ifdef __APPLE__
+        {"no-tool", {L"Brak Wine: zainstaluj silnik Soju w Sklepy → Launchery", L"No Wine: install the Soju engine in Stores → Launchers"}},
+#else
         {"no-tool", {L"Brak Protona i Wine: pobierz GE-Proton w Ustawieniach", L"No Proton or Wine: download GE-Proton in Settings"}},
+#endif
+        {"gptk", {L"Silnik Soju nie ma Apple GPTK: uruchom „soju gptk”", L"The Soju engine has no Apple GPTK: run \"soju gptk\""}},
+        {"dxmt", {L"Silnik DXMT nie jest gotowy: gra używa D3DMetal", L"The DXMT engine is not ready: the game uses D3DMetal"}},
         {"no-umu", {L"Brak umu-launcher", L"umu-launcher is missing"}},
         {"no-wine", {L"Wybrane narzędzie nie ma programu wine", L"The chosen tool has no wine program"}},
         {"no-program", {L"Brak programu do uruchomienia", L"No program to run"}},
         {"bad-prefix", {L"Prefiks Wine wymaga ścieżki bezwzględnej", L"Wine requires an absolute prefix path"}},
+        {"crossover-tricks", {L"Składniki do tej butelki dodasz w programie CrossOver", L"Add components to this bottle in the CrossOver app"}},
         {"no-winetricks", {L"Brak winetricks", L"winetricks is missing"}},
         {"bad-verb", {L"Nieprawidłowa nazwa w winetricks", L"An invalid winetricks name"}},
         {"gamemoderun", {L"GameMode nie jest zainstalowany", L"GameMode is not installed"}},
@@ -607,7 +777,7 @@ int start(const Plan& plan, pid_t& pid) {
         log = ::open(plan.log_file.c_str(), O_WRONLY | O_CREAT | O_TRUNC | O_CLOEXEC, 0644);
         if (log >= 0) {
             std::string header = "launchme:";
-            for (const auto& argument : plan.argv) header += " " + (argument.find_first_of(" \t\n'\"") == std::string::npos ? argument : shellQuote(argument));
+            for (const auto& argument : plan.argv) header += " " + (argument.find_first_of(" \t\n'\"") == std::string::npos ? argument : process_spawn::shellQuote(argument));
             header += "\n";
             [[maybe_unused]] const auto written = ::write(log, header.data(), header.size());
         }
@@ -685,15 +855,6 @@ std::vector<std::string> shellWords(std::string_view text) {
     }
     if (started) result.push_back(std::move(word));
     return result;
-}
-
-std::string shellQuote(std::string_view text) {
-    std::string result = "'";
-    for (const char ch : text) {
-        if (ch == '\'') result += "'\\''";
-        else result += ch;
-    }
-    return result + "'";
 }
 
 std::string logName(const CompatLaunch& launch) {
@@ -913,6 +1074,7 @@ Plan winetricksPlan(const CompatLaunch& launch, const std::vector<std::string>& 
     request.arguments = arguments;
     auto result = plan(request, context);
     if (!result.error.empty() || result.runner == Runner::umu) return result; // umu-run winetricks <verbs>
+    if (context.tool->origin == compat_tools::Origin::crossover) { result.error = "crossover-tricks"; return result; }
     // Proton directly or plain Wine: winetricks itself with that Wine.
     const auto& tool = *context.tool;
     auto program = winetricks;
@@ -932,8 +1094,7 @@ Plan winetricksPlan(const CompatLaunch& launch, const std::vector<std::string>& 
     if (result.runner == Runner::proton) {
         const auto files = tool.wine.parent_path().parent_path(); // <tool>/files
         add(env, "WINEDLLPATH", (files / "lib64" / "wine").string() + ":" + (files / "lib" / "wine").string());
-        add(env, "LD_LIBRARY_PATH", (files / "lib64").string() + ":" + (files / "lib").string() + ":" + (files / "lib" / "x86_64-linux-gnu").string() +
-                                        ":" + (files / "lib" / "i386-linux-gnu").string());
+        add(env, "LD_LIBRARY_PATH", protonLibraries(tool));
         result.runner = Runner::wine; // Proton's Wine, run directly.
     }
     add(env, "WINETRICKS_LATEST_VERSION_CHECK", "disabled");
@@ -980,7 +1141,10 @@ int protontricks(uint32_t app_id, const std::vector<std::string>& verbs, pid_t& 
 }
 
 bool killPrefix(const CompatLaunch& launch) {
-    const auto prefix = winePrefix(launch.prefix);
+    // The prefix the game really ran in: a WINEPREFIX among its options wins, as in plan().
+    const auto folder = selectedFolder(launch);
+    if (!folder.is_absolute() || folder.lexically_normal() == folder.root_path()) return false;
+    const auto prefix = winePrefix(folder);
     bool done = false;
     // The tool's own wineserver ends the prefix's processes cleanly.
     const auto tool_context = context(launch);
@@ -988,10 +1152,7 @@ bool killPrefix(const CompatLaunch& launch) {
         Plan kill;
         kill.argv = {tool_context.tool->wineserver.string(), "-k"};
         kill.environment = {{"WINEPREFIX", prefix.string()}};
-        if (tool_context.tool->kind == compat_tools::Kind::proton) {
-            const auto files = tool_context.tool->wine.parent_path().parent_path();
-            kill.environment.emplace_back("LD_LIBRARY_PATH", (files / "lib64").string() + ":" + (files / "lib").string());
-        }
+        if (tool_context.tool->kind == compat_tools::Kind::proton) kill.environment.emplace_back("LD_LIBRARY_PATH", protonLibraries(*tool_context.tool));
         pid_t pid = 0;
         if (start(kill, pid) == 0) {
             const auto code = process_spawn::waitExit(pid, std::chrono::seconds(5));
@@ -1003,15 +1164,21 @@ bool killPrefix(const CompatLaunch& launch) {
     // user whose environment names the prefix.
     const auto self = system_info::processId();
     const auto user = static_cast<uint32_t>(::getuid());
-    const auto wanted = {"WINEPREFIX=" + prefix.string(), "WINEPREFIX=" + launch.prefix.string(), "STEAM_COMPAT_DATA_PATH=" + launch.prefix.string()};
+    // Proton names <folder>/pfx/, umu the folder; either may end in a slash.
+    const std::set<std::string> places{prefix.string(), folder.string(), (folder / "pfx").string()};
+    const auto inside = [&](std::string_view entry) {
+        for (const std::string_view name : {"WINEPREFIX=", "STEAM_COMPAT_DATA_PATH="}) {
+            if (!entry.starts_with(name)) continue;
+            entry.remove_prefix(name.size());
+            while (entry.size() > 1 && entry.back() == '/') entry.remove_suffix(1);
+            return places.contains(std::string(entry));
+        }
+        return false;
+    };
     for (const auto pid : proc_fs::processes()) {
         if (pid == self || proc_fs::owner(pid) != user) continue;
-        std::ifstream input("/proc/" + std::to_string(pid) + "/environ", std::ios::binary);
-        std::string entry;
-        bool match = false;
-        while (!match && std::getline(input, entry, '\0'))
-            match = std::find(wanted.begin(), wanted.end(), entry) != wanted.end();
-        if (match) { ::kill(static_cast<pid_t>(pid), SIGKILL); done = true; }
+        const auto environment = proc_fs::environment(pid);
+        if (std::any_of(environment.begin(), environment.end(), inside)) { ::kill(static_cast<pid_t>(pid), SIGKILL); done = true; }
     }
     return done;
 }
@@ -1064,4 +1231,72 @@ bool deletePrefix(const fs::path& prefix) {
     fs::remove_all(doomed, ec);
     return !fs::exists(real, ec);
 }
+
+#ifdef FICLONE
+namespace {
+// A copy that shares its blocks with the original until one of them changes.
+bool shareBlocks(const fs::path& from, const fs::path& to) {
+    const int in = open(from.c_str(), O_RDONLY | O_CLOEXEC | O_NOFOLLOW);
+    if (in < 0) return false;
+    struct stat info{};
+    const int out = fstat(in, &info) == 0 ? open(to.c_str(), O_WRONLY | O_CREAT | O_TRUNC | O_CLOEXEC, info.st_mode & 07777) : -1;
+    const bool shared = out >= 0 && ioctl(out, FICLONE, in) == 0 && fchmod(out, info.st_mode & 07777) == 0;
+    if (out >= 0) close(out);
+    close(in);
+    return shared;
+}
+} // namespace
+#endif
+
+bool copyPrefix(const fs::path& from, const fs::path& to, const std::function<bool()>& cancelled) {
+    std::error_code ec;
+    const auto source = fs::canonical(from, ec);
+    if (ec || !isFolder(source) || !to.is_absolute()) return false;
+    const auto target = to.lexically_normal();
+    if (fs::exists(target, ec) && !fs::is_empty(target, ec)) return false;
+    const auto within = target.lexically_relative(source);
+    if (within.empty() || *within.begin() != "..") return false; // Into itself.
+    fs::create_directories(target, ec);
+    if (ec) return false;
+    const auto file = [](const fs::path& a, const fs::path& b) {
+#ifdef __APPLE__
+        if (clonefile(a.c_str(), b.c_str(), CLONE_NOFOLLOW) == 0) return true;
+#elif defined(FICLONE)
+        if (shareBlocks(a, b)) return true; // Btrfs, XFS.
+#endif
+        std::error_code one;
+        return fs::copy_file(a, b, fs::copy_options::overwrite_existing, one) && !one;
+    };
+    bool good = true;
+    fs::recursive_directory_iterator it(source, ec), end;
+    for (; good && !ec && it != end; it.increment(ec)) {
+        if (cancelled && cancelled()) { good = false; break; }
+        const auto place = target / it->path().lexically_relative(source);
+        std::error_code one;
+        const auto status = it->symlink_status(one);
+        if (one) { good = false; break; }
+        if (fs::is_symlink(status)) { fs::copy_symlink(it->path(), place, one); good = !one; }
+        else if (fs::is_directory(status)) { fs::create_directory(place, it->path(), one); good = !one; }
+        else if (fs::is_regular_file(status)) good = file(it->path(), place);
+        // Sockets and pipes belong to a running wineserver.
+    }
+    if (good && !ec) return true;
+    fs::remove_all(target, ec);
+    return false;
+}
+
+#ifdef __APPLE__
+bool rosettaMissing(const compat_tools::Tool& tool) {
+#ifdef __aarch64__
+    std::error_code ec;
+    return mac_build::ofFile(tool.wine) == MacBuild::intel && !fs::exists("/Library/Apple/usr/libexec/oah/libRosettaRuntime", ec);
+#else
+    (void)tool;
+    return false;
+#endif
+}
+bool gptkMissing(const compat_tools::Tool& tool) {
+    return tool.origin == compat_tools::Origin::soju && !isFile(tool.path / "lib" / "external" / "libd3dshared.dylib");
+}
+#endif
 }

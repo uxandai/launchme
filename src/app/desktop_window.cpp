@@ -5,6 +5,7 @@
 #include "launcher.hpp"
 #include "launcher_internal.hpp"
 #include "../library/custom_games.hpp"
+#include "../platform/system_theme.hpp"
 #include "../ui/custom_game_view.hpp"
 
 #include <dwmapi.h>
@@ -68,14 +69,28 @@ void Launcher::setDesktopMode(bool desktop) {
     InvalidateRect(hwnd_, nullptr, FALSE);
 }
 
+// Dark or light, rounded or square: this mode's choice (or the system's). Called when either changes and when the mode does.
+void Launcher::applyScheme() {
+    const auto choice = desktop_mode_ ? settings_.desktop_scheme : settings_.tv_scheme;
+    const bool light = choice == AppSettings::Scheme::light || (choice == AppSettings::Scheme::system && system_theme::light());
+    renderer_.setLight(light);
+    corners::square = desktop_mode_ ? settings_.desktop_square : settings_.tv_square;
+#ifdef LAUNCHME_UI_TEST
+    if (std::getenv("LAUNCHME_UI_SQUARE")) corners::square = true; // Every UI case with square corners.
+#endif
+    if (!hwnd_) return;
+    const BOOL dark = !renderer_.light();
+    DwmSetWindowAttribute(hwnd_, 20 /* DWMWA_USE_IMMERSIVE_DARK_MODE */, &dark, sizeof(dark));
+    InvalidateRect(hwnd_, nullptr, FALSE);
+}
+
 void Launcher::applyWindowMode() {
     if (!hwnd_) return;
-    const BOOL dark = TRUE;
-    DwmSetWindowAttribute(hwnd_, 20 /* DWMWA_USE_IMMERSIVE_DARK_MODE */, &dark, sizeof(dark));
+    applyScheme();
     const bool visible = IsWindowVisible(hwnd_) != FALSE;
     const UINT show = visible ? SWP_SHOWWINDOW : 0;
     if (desktop_mode_) {
-        const DWM_WINDOW_CORNER_PREFERENCE corner = DWMWCP_ROUND;
+        const DWM_WINDOW_CORNER_PREFERENCE corner = settings_.desktop_square ? DWMWCP_DONOTROUND : DWMWCP_ROUND;
         DwmSetWindowAttribute(hwnd_, DWMWA_WINDOW_CORNER_PREFERENCE, &corner, sizeof(corner));
         SetWindowLongPtrW(hwnd_, GWL_STYLE, WS_OVERLAPPEDWINDOW | (visible ? WS_VISIBLE : 0));
         const auto r = desktopWindowRect();
@@ -270,17 +285,20 @@ bool Launcher::windowStripClick(float mouse_x, float mouse_y) {
 // A program, shortcut, script or Internet shortcut dropped on the window: "Dodaj grę" with it filled in.
 void Launcher::dropFiles(HDROP drop) {
     std::filesystem::path picked;
+    std::vector<std::filesystem::path> all; // Recompy's installer takes any file: discs, updates, DLC.
     const UINT count = DragQueryFileW(drop, 0xFFFFFFFF, nullptr, 0);
-    for (UINT i = 0; i < count && picked.empty(); ++i) {
+    for (UINT i = 0; i < count && (recompOpen() ? all.size() < 64 : picked.empty()); ++i) {
         const UINT length = DragQueryFileW(drop, i, nullptr, 0);
         if (!length || length > 32767) continue;
         std::wstring path(length + 1, L'\0');
         if (!DragQueryFileW(drop, i, path.data(), length + 1)) continue;
         path.resize(length);
+        if (recompOpen()) { all.emplace_back(path); continue; }
         // A program or shortcut (PC game), a disc image or ROM (emulated game), or a game's folder.
         if (addableFile(path)) picked = path;
     }
     DragFinish(drop);
+    if (!closing_ && topModal() == Modal::recomp) { recompDrop(all); return; }
     if (closing_ || pending_launch_ || launchAnimationActive() || emulationIntroActive() || topModal() != Modal::none) return;
     if (picked.empty()) {
         if (count) showNotification(NotificationKind::error, tr(L"Nie można dodać tego pliku"),

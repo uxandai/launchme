@@ -233,7 +233,7 @@ bool Launcher::libraryButtons() const { return libraryActions() || libraryOvervi
 settings_ui::Rect Launcher::libraryButton(int index) const {
     const auto view = renderer_.viewport();
     if (libraryOverview()) return overview_layout::Panel{view.width, view.height}.button(index);
-    return library_presentation::Layout{view.width, view.height, libraryView() == library_view::View::stage}.action(index);
+    return library_presentation::Layout{view.width, view.height, libraryView()}.action(index);
 }
 int Launcher::libraryColumns() const { return library_layout::columns(libraryView(), renderer_.viewport().width, libraryPresentation()); }
 bool Launcher::menuBeside() const { return xmbActive() || flixActive() || metroActive() || psfiveActive() || snitchActive() || glassyActive() || libraryList() || libraryCarousel(); }
@@ -247,11 +247,11 @@ std::optional<settings_ui::Rect> Launcher::libraryMenuAnchor() const {
     if (psfiveActive()) return psfive_layout::action(1, view.height, psfiveScale(), 0, psfiveRaise()); // "…" under the row.
     if (glassyActive()) return glassy_layout::actionRect(glassy_layout::action_more, view.width, view.height, selected_ < cards_.size() && isGame(cards_[selected_].game));
     if (!libraryActions()) return std::nullopt;
-    return library_presentation::Layout{view.width, view.height, libraryView() == library_view::View::stage}.action(1);
+    return library_presentation::Layout{view.width, view.height, libraryView()}.action(1);
 }
 bool Launcher::libraryTypeAhead() const {
     return screen_ == ScreenMode::library && !settings_.qe_categories && !library_controls_.open() && !menu_open_ && !friends_open_ && !pending_launch_ &&
-           !quick_open_ && !category_menu_open_ && !customEditorOpen() && !gogInstallOpen() && !power_menu_ && !exit_prompt_;
+           !quick_open_ && !category_menu_open_ && !customEditorOpen() && !gogInstallOpen() && !recompOpen() && !power_menu_ && !exit_prompt_;
 }
 void Launcher::initializeLibraryPreferences() {
     const auto file = userConfigDirectory() / L"library-state.ini";
@@ -773,7 +773,7 @@ bool Launcher::libraryHorizontal(int amount, bool edge_menu) {
         auto& action = library_controls_.action;
         if (action >= 0) {
             if (amount < 0 && action == 0) action = -1;
-            else { const int next = std::clamp(action + amount, 0, library_presentation::action_count - 1); if (next == action) navigationBoundary(); action = next; }
+            else { const int next = std::clamp(action + amount, 0, library_presentation::action_count - 1); if (next == action) { navigationBoundary(); return true; } action = next; }
             audio_.navigate(); InvalidateRect(hwnd_, nullptr, FALSE); return true;
         }
         if (amount > 0) {
@@ -990,11 +990,12 @@ bool Launcher::libraryClick(float x, float y, bool double_click) {
     }
     library_controls_.focus = -1;
     if (libraryActions() && !cards_.empty()) {
-        const int action = library_presentation::Layout{view.width, view.height, libraryView() == library_view::View::stage}.hitAction(x, y);
+        const int action = library_presentation::Layout{view.width, view.height, libraryView()}.hitAction(x, y);
         if (action >= 0) {
             if (!double_click) { library_controls_.action = action; launch(); InvalidateRect(hwnd_, nullptr, FALSE); }
             return true;
         }
+        if (bigBoxOver(x, y)) { library_controls_.action = -1; if (!double_click) bigBoxPress(x, y); return true; }
     }
     library_controls_.action = -1;
     return false;
@@ -1046,6 +1047,7 @@ void Launcher::applyLibraryFilters(std::vector<Game>& games, uint32_t filters) c
                 !game.last_played && !game.store_playtime_minutes && !localPlaytime(game) && !(record && record->played()) :
                 filter == library_view::Filter::game_pass ? game.xbox_game_pass :
                 filter == library_view::Filter::owned ? !game.xbox_game_pass :
+                filter == library_view::Filter::mac_native ? macBuildFor(game) == MacBuild::apple_silicon :
                 record && library_view::tagged(filter, record->tags);
             if (!ok) return false;
         }

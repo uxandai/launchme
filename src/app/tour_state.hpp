@@ -9,7 +9,8 @@ struct TourState {
     bool open = false;
     int step = 0;            // tour::Step.
     int button = 2;          // tour::Button with keyboard/pad focus.
-    bool tiles = true;       // Last step: the layout tiles have the focus (false: the buttons).
+    bool tiles = true;       // Układ: its tiles have the focus (false: the buttons). The last step: its cards.
+    int setup = 0;           // The last step: the card with the focus.
     int icon = 0;            // Quick bar step: the icon being described.
     uint64_t step_at = 0, icon_at = 0;
     float alpha = 0;         // Overlay fade in and out.

@@ -3,6 +3,11 @@
 // would make expensive on Impeller.
 #include "d2d1.h"
 
+#ifdef __APPLE__
+// The frame drawn so far through the CRT shader (crt_filter::Constants, 16 floats); the last call of a frame.
+bool LaunchmeScreenFilter(ID2D1RenderTarget* target, const float* constants);
+#endif
+
 // Frosted glass without copying the target: on Impeller, CopyFromRenderTarget renders everything
 // drawn so far into a texture. LaunchmeFrostCapture remembers what `target` holds now (no clip or
 // layer pushed, as CopyFromRenderTarget asks); LaunchmeFrostDraw lays that over, blurred by

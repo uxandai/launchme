@@ -63,7 +63,7 @@ void Renderer::drawNotificationCenter() {
         const bool focused = state.header_focus == index;
         const bool hovered = state.hover_button == index && enabled;
         const float hv = smoothHover(0x9C10u + static_cast<uint64_t>(index), hovered);
-        const auto rr = D2D1::RoundedRect(box(r), 10.0f, 10.0f);
+        const auto rr = corners::rect(box(r), 10.0f, 10.0f);
         if (active) brush(uiAccent(enabled ? (0.24f + 0.10f * hv) : 0.12f));
         else brush(color(1, 1, 1, enabled ? (0.07f + 0.08f * hv) : 0.03f));
         target_->FillRoundedRectangle(rr, solid_.Get());
@@ -116,7 +116,7 @@ void Renderer::drawNotificationCenter() {
         const bool focused = state.header_focus < 0 && state.selected == i;
         const bool hovered = state.hover_row == i;
         const float hv = smoothHover(0x9C40u + static_cast<uint64_t>(i), hovered);
-        const auto rr = D2D1::RoundedRect(box(r), 12.0f, 12.0f);
+        const auto rr = corners::rect(box(r), 12.0f, 12.0f);
 
         brush(color(1, 1, 1, focused ? 0.11f : 0.055f + 0.055f * hv));
         target_->FillRoundedRectangle(rr, solid_.Get());
@@ -162,13 +162,5 @@ void Renderer::drawNotificationCenter() {
     }
     target_->PopAxisAlignedClip();
 
-    if (layout.max_scroll > 1.0f) {
-        const float track_h = layout.list.bottom - layout.list.top;
-        const float thumb_h = std::max(28.0f, track_h * (track_h / layout.content_height));
-        const float frac = state.scroll / layout.max_scroll;
-        const float thumb_y = layout.list.top + (track_h - thumb_h) * frac;
-        const float sx = layout.panel.right - 10.0f;
-        brush(color(1, 1, 1, 0.24f));
-        target_->FillRoundedRectangle(D2D1::RoundedRect(D2D1::RectF(sx, thumb_y, sx + 4.0f, thumb_y + thumb_h), 2.0f, 2.0f), solid_.Get());
-    }
+    draw(ui::Scrollbar{.x = layout.panel.right - 10, .top = layout.list.top, .bottom = layout.list.bottom, .offset = state.scroll, .range = layout.max_scroll});
 }

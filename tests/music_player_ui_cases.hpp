@@ -162,7 +162,13 @@ int LauncherUiTest::musicPlayer(HWND window) {
         if (quick_menu::action(i, quick_menu::store_slots, false, app.settings_.screenshots_bar, app.quickBarMask()) == quick_menu::Action::music)
             music_bar_idx = i;
     if (music_bar_idx < 0) return 8912;
-    app.quick_selected_ = music_bar_idx;
+    // The dot of a playing soundtrack, on an icon at rest and on the focused one.
+    app.soundtrack_playing_ = [] { return true; };
+    app.quick_selected_ = 0; app.paint();
+    if (!capturePng(L"music-bar-dot.png")) return 8915;
+    app.quick_selected_ = music_bar_idx; app.paint();
+    if (!capturePng(L"music-bar-dot-focused.png")) return 8915;
+    app.soundtrack_playing_ = [&app] { return app.audio_.soundtrackPlaying(); };
     app.quickAccept();
     if (!app.musicPopupOpen()) return 8913;
     app.paint();

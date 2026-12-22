@@ -33,13 +33,13 @@ struct Result {
 };
 
 struct Backend {
-    std::filesystem::path winget, flatpak; // Empty: not installed.
+    std::filesystem::path winget, flatpak, brew; // Empty: not installed.
     // Runs a tool hidden and waits; nullopt when it could not start, else its exit code.
     std::function<std::optional<unsigned long>(const std::filesystem::path& program, const std::vector<std::wstring>& arguments, const std::function<bool()>& cancel)> run;
     // Downloads to `file` (resuming a partial one); true when it is complete.
     std::function<bool(const std::wstring& url, const std::filesystem::path& file, const std::function<bool()>& cancel)> download;
     std::function<bool(const std::filesystem::path& file)> trusted;   // Windows: a valid Authenticode signature.
-    std::function<bool(const std::filesystem::path& file)> open;      // Windows: starts the installer with its window.
+    std::function<bool(const std::filesystem::path& file)> open;      // Windows: starts the installer with its window. macOS: a script in Terminal.
     // Linux: runs it in the prefix and waits; nullopt when it could not start, else its exit code.
     std::function<std::optional<unsigned long>(const launchers::Entry& entry, const std::filesystem::path& file, const std::filesystem::path& prefix, const std::function<bool()>& cancel)> wine;
 };

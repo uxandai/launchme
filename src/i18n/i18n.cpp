@@ -1,4 +1,5 @@
 #include "i18n.hpp"
+#include "wording.hpp"
 
 #ifdef _WIN32
 #ifndef NOMINMAX
@@ -13,6 +14,9 @@
 #else
 #include <cstdlib>
 #include <string_view>
+#endif
+#ifdef __APPLE__
+#include <CoreFoundation/CoreFoundation.h>
 #endif
 
 #include <atomic>
@@ -50,6 +54,36 @@ const wchar_t* lookup(std::wstring_view polish, Language language) {
     const auto found = english.find(polish);
     return found == english.end() ? nullptr : found->second;
 }
+// The key as this system says it (wording.hpp).
+const wchar_t* worded(std::wstring_view polish) {
+#ifdef _WIN32
+    (void)polish;
+    return nullptr;
+#else
+    static const auto words = [] {
+        Table result;
+        for (const auto& entry : wordings)
+#ifdef __APPLE__
+            if (entry.on_mac) result.emplace(entry.polish, entry.on_mac);
+#else
+            if (entry.on_linux) result.emplace(entry.polish, entry.on_linux);
+#endif
+        return result;
+    }();
+    const auto found = words.find(polish);
+    return found == words.end() ? nullptr : found->second;
+#endif
+}
+#ifndef _WIN32
+Language languageOf(std::string_view code) {
+    if (code.starts_with("pl")) return Language::pl;
+    if (code.starts_with("pt")) return Language::pt_br;
+    if (code.starts_with("es")) return Language::es;
+    if (code.starts_with("de")) return Language::de;
+    if (code.starts_with("fr")) return Language::fr;
+    return Language::en;
+}
+#endif
 } // namespace
 
 Language systemLanguage() {
@@ -63,17 +97,27 @@ Language systemLanguage() {
     default: return Language::en;
     }
 #else
+#ifdef __APPLE__
+    // An app opened from Finder has no LANG; the first language of System Settings answers.
+    if (const char* chosen = std::getenv("LANGUAGE"); !chosen || !*chosen) {
+        Language result = Language::en;
+        bool known = false;
+        if (CFArrayRef preferred = CFLocaleCopyPreferredLanguages()) {
+            char code[32]{};
+            if (CFArrayGetCount(preferred) > 0 &&
+                CFStringGetCString(static_cast<CFStringRef>(CFArrayGetValueAtIndex(preferred, 0)), code, sizeof(code), kCFStringEncodingUTF8)) {
+                result = languageOf(code); known = true;
+            }
+            CFRelease(preferred);
+        }
+        if (known) return result;
+    }
+#endif
     // The first of LANGUAGE (a colon list), LC_ALL, LC_MESSAGES and LANG that is set (gettext's order).
     for (const char* name : {"LANGUAGE", "LC_ALL", "LC_MESSAGES", "LANG"}) {
         const char* value = std::getenv(name);
         if (!value || !*value) continue;
-        const std::string_view code(value);
-        if (code.starts_with("pl")) return Language::pl;
-        if (code.starts_with("pt")) return Language::pt_br;
-        if (code.starts_with("es")) return Language::es;
-        if (code.starts_with("de")) return Language::de;
-        if (code.starts_with("fr")) return Language::fr;
-        return Language::en;
+        return languageOf(value);
     }
     return Language::en;
 #endif
@@ -116,10 +160,15 @@ bool matches(std::wstring_view text, const wchar_t* polish) {
 }
 } // namespace i18n
 
-const wchar_t* tr(const wchar_t* polish) { return i18n::translate(polish, i18n::language()); }
+const wchar_t* tr(const wchar_t* polish) {
+    if (!polish) return polish;
+    const auto* here = i18n::worded(polish);
+    return i18n::translate(here ? here : polish, i18n::language());
+}
 
 std::wstring tr(std::wstring_view polish) {
     const auto language = i18n::language();
+    if (const auto* here = i18n::worded(polish)) polish = here;
     if (language == i18n::Language::pl || polish.empty()) return std::wstring(polish);
     const auto* found = i18n::lookup(polish, language);
     return found ? std::wstring(found) : std::wstring(polish);

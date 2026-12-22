@@ -30,6 +30,7 @@ const wchar_t* viaLabel(emulators::Via via) {
     case emulators::Via::path_env: return L"PATH";
     case emulators::Via::flatpak: return L"Flatpak";
     case emulators::Via::appimage: return L"AppImage";
+    case emulators::Via::application: return tr(L"Aplikacja");
     case emulators::Via::none: break;
     }
     return tr(L"Nie znaleziono");
@@ -128,7 +129,7 @@ void Launcher::emulationSettingsRows() {
         // The emulator: automatically the first one found, or one chosen.
         if (!profile || !profile->manual_only) {
             Row choice{Id::emulation_emulator, Control::choice, tr(L"Emulator"),
-                       tr(L"Automatycznie: pierwszy znaleziony z listy. Inny wybór dotyczy wszystkich gier tego systemu.")};
+                       tr(L"Automatycznie: pierwszy znaleziony. Dotyczy wszystkich gier tego systemu.")};
             choice.key = key;
             choice.choices.push_back({found && chosen.empty() ? tr(L"Automatycznie") + (L" · " + emulatorName(found->id)) : std::wstring(tr(L"Automatycznie"))});
             for (const auto& id : rule->emulators) {
@@ -228,12 +229,12 @@ void Launcher::emulationSettingsRows() {
     // The page: the console row, where emulated games come from, then the systems.
     section(tr(L"Ekran główny"));
     add({Id::emulation, Control::toggle, tr(L"Rząd konsol na ekranie głównym"),
-        tr(L"Osobny rząd konsol z grami z emulatorów, zamiast kolekcji Steam ROM Manager."), {}, settings_.show_emulation});
+        tr(L"Zamiast kolekcji Steam ROM Manager."), {}, settings_.show_emulation});
     section(tr(L"Gry emulowane"));
     {
         static constexpr const wchar_t* sources[] = {L"Folder ROM-ów (własne parsery)", L"Skróty Steam (Steam ROM Manager)"};
         Row source{Id::emulation_source, Control::choice, tr(L"Gry emulowane"),
-                   tr(L"Folder ROM-ów: gry prosto z dysku (EmuDeck, ES-DE), bez skrótów i kolekcji Steam ROM Manager.")};
+                   tr(L"Gry prosto z dysku, także z folderów EmuDeck i ES-DE.")};
         for (const auto* name : sources) source.choices.push_back({tr(name)});
         source.choice = settings_.emulation_source == AppSettings::EmulationSource::steam ? 1 : 0;
         source.value = source.choices[source.choice].label;
@@ -253,17 +254,17 @@ void Launcher::emulationSettingsRows() {
             add(std::move(row));
         }
         add({Id::emulation_folder_add, Control::action, tr(L"Dodaj folder ROM-ów"),
-            tr(L"Kolejny folder z podfolderami systemów (np. na innym dysku); gry ze wszystkich trafiają do biblioteki."), tr(L"Dodaj")});
+            tr(L"Kolejny folder z podfolderami systemów, np. na innym dysku."), tr(L"Dodaj")});
     }
     add({Id::emulation_names, Control::toggle, tr(L"Nazwy gier z ES-DE / ScreenScraper"),
-        tr(L"Gry z emulatorów pod nazwą dopasowaną do pliku ROM zamiast nazwy skrótu Steam."), {}, settings_.emulation_names});
+        tr(L"Zamiast nazwy skrótu Steam."), {}, settings_.emulation_names});
     add({Id::emulation_rom_art, Control::toggle, tr(L"Grafiki emulacji dopasowane po ROM-ie"),
-        tr(L"Okładki i logo z ES-DE i ScreenScraper przed SteamGridDB (szukającym po tytule)."), {}, settings_.emulation_rom_art});
+        tr(L"Najpierw ES-DE i ScreenScraper, potem SteamGridDB."), {}, settings_.emulation_rom_art});
     add({Id::emulation_launch_intro, Control::toggle, tr(L"Intro startowe emulacji"),
-        tr(L"Przy uruchomieniu gry z emulatora odtwarza wideo startowe konsoli z dźwiękiem na wierzchu, zamiast animacji Launchme. Pominięcie: Esc, Enter, Spacja lub A/B/X/Y."),
+        tr(L"Wideo startowe konsoli przed grą z emulatora. Pominiesz je dowolnym przyciskiem."),
         {}, settings_.emulation_launch_intro});
     add({Id::emulation_intros_folder, Control::action, tr(L"Folder intr startowych emulacji"),
-        tr(L"Wrzuć własne pliki .mp4 nazwane według konsoli (np. switch.mp4, ps2.mp4, wiiu.mp4). W folderze znajdziesz instrukcję HOW_TO_ADD_INTROS.txt."),
+        tr(L"Własne pliki .mp4 nazwane jak konsola, np. switch.mp4 lub ps2.mp4."),
         tr(L"Otwórz folder")});
     {
         if (!bios_scanned_ && !bios_scanning_ && runtime_started_) refreshBiosIndex();
@@ -490,7 +491,7 @@ bool Launcher::emulationSettingsActivate(const Row& row) {
     if (row.id == Id::emulation_program) {
         const auto apply = [this, key, changed](const std::filesystem::path& picked) {
             if (!settingsOpen() || picked.empty() || !picked.is_absolute()) { InvalidateRect(hwnd_, nullptr, FALSE); return; }
-            settings_.emulator_overrides[key].program = picked;
+            settings_.emulator_overrides[key].program = mac_build::launchable(picked);
             changed();
         };
         const auto* entry = emulation_setup_->found(id);
@@ -555,6 +556,10 @@ void Launcher::refreshBiosIndex(bool notify, std::wstring notify_system) {
 #else
     if (const char* home = std::getenv("HOME"); home && *home) {
         const std::filesystem::path h(home);
+#ifdef __APPLE__
+        add_root(h / "Library" / "Application Support" / "RetroArch" / "system");
+        add_root(h / "Documents" / "RetroArch" / "system");
+#endif
         add_root(h / ".config" / "retroarch" / "system");
         add_root(h / ".var" / "app" / "org.libretro.RetroArch" / "config" / "retroarch" / "system");
         add_root(h / "Emulation" / "bios");

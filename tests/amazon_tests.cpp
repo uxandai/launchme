@@ -3,6 +3,9 @@
 #include "../src/store/amazon.hpp"
 #include "../src/platform/atomic_file.hpp"
 #include "../src/platform/text_encoding.hpp"
+#ifndef _WIN32
+#include "../src/platform/proc_fs.hpp"
+#endif
 #include "../src/net/json.hpp"
 #include <Windows.h>
 #include <algorithm>
@@ -38,7 +41,11 @@ template<class F> bool wait(F done, int ms = 5000) {
 bool script(const std::filesystem::path& file, std::string_view body) {
     return write(file, "#!/bin/sh\n" + std::string(body)) && chmod(file.c_str(), 0755) == 0;
 }
-bool running(pid_t pid) { return kill(pid, 0) == 0; }
+// Ended counts as gone even when nobody collects it: a container's first process may not (then it stays a zombie).
+bool running(pid_t pid) {
+    const auto stat = proc_fs::stat(static_cast<uint32_t>(pid));
+    return stat && !stat->ended();
+}
 #endif
 }
 

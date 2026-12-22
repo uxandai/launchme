@@ -185,9 +185,11 @@ void Launcher::settingsChanged(bool shelves) {
     renderer_.setCoverAccent(settings_.cover_accent_rgb);
     applyAccentColors();
     renderer_.setDesktopTheme(settings_.desktop_theme);
+    applyScheme();
     renderer_.setDesktopGlass(settings_.desktop_glass);
     renderer_.setFocusGap(settings_.focus_gap);
     renderer_.setGlow(settings_.glow_level, settings_.glow_pulse, settings_.glow_trace, settings_.cover_art_glow);
+    renderer_.setGlassSweep(settings_.glass_sweep);
     renderer_.setBackgroundGrid(settings_.background_grid, settings_.background_grid_style);
     renderer_.setWallpaperUpscale(settings_.wallpaper_upscale);
     setBackgrounds4k(settings_.backgrounds_4k);
@@ -587,7 +589,7 @@ void Launcher::settingsActivate() {
     if (row.id == Id::discord_program) {
         const auto apply = [this](const std::filesystem::path& picked) {
             if (!settingsOpen() || picked.empty()) return;
-            settings_.discord_program = picked;
+            settings_.discord_program = mac_build::launchable(picked);
             settingsChanged(); audio_.context();
         };
         file_browser::Request request;

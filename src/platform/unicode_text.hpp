@@ -13,6 +13,11 @@ std::wstring decomposeCompatible(std::wstring_view text);
 // Locale-independent lowercase (LOCALE_NAME_INVARIANT / ICU root); same length on Windows.
 std::wstring lower(std::wstring_view text);
 
+// Call once, before any thread starts. Outside Windows a program begins in the "C" locale, where towupper and
+// towlower leave every letter beyond ASCII as it is (OSIĄGNIĘCIA came out as OSIągNIęCIA). Numbers keep "C".
+// Nothing on Windows, whose CharUpperW knows every letter.
+void useUnicodeCase();
+
 // Character classes (C1_ALPHA, C1_DIGIT, C3_NONSPACING | C3_DIACRITIC).
 bool isLetter(wchar_t c);
 bool isDigit(wchar_t c);

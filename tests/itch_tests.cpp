@@ -48,10 +48,16 @@ int main() {
         const auto uploads = fetchUploads("key-123", 100, 10, err, mock);
         if (!err.ok() || uploads.size() != 3) return 2;
 
-        const auto win_best = selectBestUpload(uploads, true);
-        const auto lin_best = selectBestUpload(uploads, false);
+        const auto win_best = selectBestUpload(uploads, GameSystem::windows);
+        const auto lin_best = selectBestUpload(uploads, GameSystem::gnu_linux);
         if (!win_best || win_best->id != 502) return 3;
         if (!lin_best || lin_best->id != 503) return 4;
+        // No macOS build here: Windows', through Wine; never the Linux one or the soundtrack.
+        const auto mac_best = selectBestUpload(uploads, GameSystem::mac);
+        if (!mac_best || mac_best->id != 502) return 7;
+        auto more = uploads;
+        more.push_back({504, L"lost-frost-osx.zip", L"", 900, false, false, true, {}, {}});
+        if (selectBestUpload(more, GameSystem::mac)->id != 504 || uploadScore(more.back(), GameSystem::gnu_linux) > 0) return 8;
 
         const auto dl = resolveDownloadUrl("key-123", 502, 10, err, mock);
         if (!err.ok() || dl != L"https://cdn.itch.io/signed/celeste-win64.zip") return 5;

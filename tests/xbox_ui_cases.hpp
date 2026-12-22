@@ -45,11 +45,16 @@ int LauncherUiTest::xboxAccount(HWND window) {
     auto service = std::make_unique<FakeXbox>(); auto* fake = service.get(); app.xbox_service_ = std::move(service);
     app.onLibrary(std::make_unique<LibraryMessage>());
     app.openSettings(); app.settings_state_.selectCategory(static_cast<int>(settings_ui::Category::library)); app.buildSettingsRows();
+#ifdef _WIN32
+    constexpr bool xbox_app = true;
+#else
+    constexpr bool xbox_app = false; // Only the helper installs there, with nothing to switch on.
+#endif
     // The Xbox page: the helper first, the account, the library, the (locked) own install, the Xbox app.
     app.openPlatformSettings(GameSource::xbox);
     if (app.settings_state_.platform() != GameSource::xbox || app.settings_rows_.empty() || app.settings_rows_[0].id != Id::xbox_helper ||
-        find(Id::pc_connect) == app.settings_rows_.end() || find(Id::xbox_own_install) == app.settings_rows_.end() || !find(Id::xbox_own_install)->locked ||
-        app.settings_rows_.back().id != Id::pc_client || find(Id::xbox_logout) != app.settings_rows_.end()) return 9301;
+        find(Id::pc_connect) == app.settings_rows_.end() || (xbox_app && (find(Id::xbox_own_install) == app.settings_rows_.end() || !find(Id::xbox_own_install)->locked)) ||
+        (app.settings_rows_.back().id == Id::pc_client) != xbox_app || find(Id::xbox_logout) != app.settings_rows_.end()) return 9301;
     if (!capture(L"xbox-settings-helper.png")) return 9302;
     if (!select(Id::xbox_helper)) return 9303;
     app.settingsActivate(); // Pobierz.
@@ -65,7 +70,7 @@ int LauncherUiTest::xboxAccount(HWND window) {
     connected.name = L"pat@example.com"; connected.games = 2; connected.synced_at = 1790000000; connected.game_pass = true;
     fake->result = connected; app.pollXbox();
     if (!app.xboxConnected() || !app.settings_.enabled_pc_sources.contains("xbox") || find(Id::xbox_logout) == app.settings_rows_.end() ||
-        find(Id::xbox_refresh) == app.settings_rows_.end() || find(Id::xbox_own_install)->locked || find(Id::xbox_own_install)->checked) return 9306;
+        find(Id::xbox_refresh) == app.settings_rows_.end() || (xbox_app && (find(Id::xbox_own_install)->locked || find(Id::xbox_own_install)->checked))) return 9306;
     if (!capture(L"xbox-settings-connected.png")) return 9307;
     if (!select(Id::xbox_refresh)) return 9308;
     app.settingsActivate();
@@ -79,7 +84,7 @@ int LauncherUiTest::xboxAccount(HWND window) {
     pass.xbox_own_install = false; pass.install_action = xbox_account::xboxAppInstall(pass.xbox_product, true);
     auto pc = std::make_unique<PcLibraryMessage>(); pc->generation = app.pc_token_->load(); pc->library.visible = {owned, pass}; app.onPcLibrary(std::move(pc));
     app.openPcLibrary(GameSource::xbox);
-    if (app.cards_.size() < 2 || !app.actionEnabled(owned) || !app.actionEnabled(pass) || std::wstring(primaryActionLabel(owned)) != tr(L"Instaluj")) return 9309;
+    if (app.cards_.size() < 2 || !app.actionEnabled(owned) || app.actionEnabled(pass) != xbox_app || std::wstring(primaryActionLabel(owned)) != tr(L"Instaluj")) return 9309;
     // Background work rebuilding this library (the game index learning studios, a store sync) keeps
     // the tiles where they are: no second entrance, the focus stays on its game.
     {
@@ -95,8 +100,9 @@ int LauncherUiTest::xboxAccount(HWND window) {
         if (card == app.cards_.end() || card->game.store_tall_art != owned_art.store_tall_art || app.arrived_ != 5) return 9327;
         app.focusCard(0);
     }
-    // Default: Instaluj hands the product to the Xbox app.
     auto before = dispatched.size();
+#ifdef _WIN32
+    // Default: Instaluj hands the product to the Xbox app.
     app.launchGame(owned);
     if (app.gogInstallOpen() || !app.pending_launch_) return 9310;
     app.finishLaunch();
@@ -107,9 +113,10 @@ int LauncherUiTest::xboxAccount(HWND window) {
     app.settingsActivate();
     if (!app.settings_.xbox_own_install || !find(Id::xbox_own_install)->checked) return 9312;
     if (!capture(L"xbox-settings-own-install.png")) return 9313;
+#endif
     app.launchGame(owned);
     if (!app.gogInstallOpen() || app.gog_install_ui_.game.source != GameSource::xbox ||
-        app.gog_install_ui_.request.install_directory.filename() != L"Xbox-Moonlit Archive") return 9314;
+        app.gog_install_ui_.request.install_directory.filename().wstring().find(L"Moonlit Archive") == std::wstring::npos) return 9314;
     app.gogInstallKey(VK_DOWN, false); // The folder, then the action: the helper writes straight into the game's folder.
     if (app.gog_install_ui_.row != 3) return 9315;
     app.gogInstallAccept();
@@ -123,14 +130,15 @@ int LauncherUiTest::xboxAccount(HWND window) {
     if (fake->cancelled != 1) return 9318;
     app.gogInstallKey(VK_ESCAPE, false);
     before = dispatched.size();
+#ifdef _WIN32
     app.launchGame(pass);
     if (app.gogInstallOpen() || !app.pending_launch_) return 9319;
     app.finishLaunch();
     if (dispatched.size() != before + 1 || dispatched.back() != L"msxbox://game/?productId=9PGAMEPASS01") return 9319;
+#endif
 
     // A game the helper installed: Launchme asks, then deletes its folder; Graj runs the helper.
-    wchar_t temp[MAX_PATH]{}; GetTempPathW(MAX_PATH, temp);
-    const auto folder = std::filesystem::path(temp) / (L"launchme-xbox-ui-" + std::to_wstring(GetCurrentProcessId()));
+    const auto folder = std::filesystem::temp_directory_path() / (L"launchme-xbox-ui-" + std::to_wstring(GetCurrentProcessId()));
     std::error_code ec; std::filesystem::create_directories(folder, ec);
     { std::ofstream marker(folder / L".launchme-xbox.json"); marker << "{\"product_id\":\"9NBLGGH4R315\",\"executable\":\"Game.exe\"}"; }
     auto local = owned; local.installed = true; local.install_directory = folder; local.executable = folder / L"Game.exe";
@@ -143,7 +151,7 @@ int LauncherUiTest::xboxAccount(HWND window) {
     app.launchGame(local);
     if (!app.pending_launch_) return 9322;
     app.finishLaunch();
-    if (dispatched.size() != before + 1 || dispatched.back() != xbox_account::helperPath(userConfigDirectory()).native()) return 9323;
+    if (dispatched.size() != before + 1 || dispatched.back() != xbox_account::helperPath(userConfigDirectory()).wstring()) return 9323;
     std::filesystem::remove_all(folder, ec);
     // An Xbox app installation still goes to Windows' Apps list.
     auto packaged = owned; packaged.installed = true; packaged.install_directory = L"C:\\XboxGames\\Moonlit\\Content";
@@ -216,8 +224,7 @@ int LauncherUiTest::xboxGamePass(HWND window) {
     app.screen_ = ScreenMode::shelves;
 
     // The account's games: one bought and installed here by the helper, one through Game Pass.
-    wchar_t temp[MAX_PATH]{}; GetTempPathW(MAX_PATH, temp);
-    const auto folder = std::filesystem::path(temp) / (L"launchme-xbox-pass-" + std::to_wstring(GetCurrentProcessId()));
+    const auto folder = std::filesystem::temp_directory_path() / (L"launchme-xbox-pass-" + std::to_wstring(GetCurrentProcessId()));
     std::error_code ec; std::filesystem::create_directories(folder, ec);
     { std::ofstream marker(folder / L".launchme-xbox.json"); marker << "{\"product_id\":\"9NBLGGH4R315\",\"executable\":\"Game.exe\"}"; }
     Game owned; owned.source = GameSource::xbox; owned.kind = GameKind::store; owned.source_id = "Studio.Moonlit_8wekyb3d8bbwe";

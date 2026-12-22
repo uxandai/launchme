@@ -13,7 +13,7 @@ int main() {
     ComPtr<ID2D1Factory> factory;
     if (FAILED(D2D1CreateFactory(D2D1_FACTORY_TYPE_SINGLE_THREADED, factory.GetAddressOf()))) return 1;
     for (const char* key : {"steam", "gog", "epic", "battlenet", "ea", "ubisoft", "playstation", "commodore", "retroarch", "wii", "wiiu",
-                            "gamecube", "windows", "xbox", "switch"}) {
+                            "gamecube", "drmfree", "windows", "xbox", "switch"}) {
         const auto* icon = brand_icons::find(key);
         ComPtr<ID2D1Geometry> geometry;
         if (!icon || FAILED(brand_icons::build(factory.Get(), *icon, geometry.GetAddressOf())) || !geometry) {

@@ -4,12 +4,14 @@
 #include <png.h>
 #include <turbojpeg.h>
 #include <webp/decode.h>
+#include <webp/demux.h>
 
 #include <algorithm>
 #include <cmath>
 #include <csetjmp>
 #include <cstring>
 #include <fstream>
+#include <memory>
 
 // libpng (no gamma or colour-space conversion, like WIC), libjpeg-turbo's TurboJPEG API and
 // libwebp. Scaling happens after decoding, in premultiplied alpha so transparent pixels do not
@@ -194,10 +196,10 @@ std::optional<Image> decodeJpeg(std::span<const uint8_t> bytes, const Fit& fit, 
     return image;
 }
 
-// WebP: the first (only) frame; animations are refused.
+// WebP: the only frame, or an animation's first.
 std::optional<Info> probeWebp(std::span<const uint8_t> bytes) {
     WebPBitstreamFeatures features{};
-    if (WebPGetFeatures(bytes.data(), bytes.size(), &features) != VP8_STATUS_OK || features.has_animation ||
+    if (WebPGetFeatures(bytes.data(), bytes.size(), &features) != VP8_STATUS_OK ||
         features.width <= 0 || features.height <= 0) return {};
     return Info{Format::webp, static_cast<uint32_t>(features.width), static_cast<uint32_t>(features.height)};
 }
@@ -206,7 +208,16 @@ std::optional<Image> decodeWebp(std::span<const uint8_t> bytes, const Fit& fit, 
     const auto header = probeWebp(bytes);
     if (!header || !(size = fit(*header))) return {};
     Image image{Format::webp, header->width, header->height, std::vector<uint8_t>(size_t(header->width) * header->height * 4)};
-    if (!WebPDecodeBGRAInto(bytes.data(), bytes.size(), image.pixels.data(), image.pixels.size(), static_cast<int>(header->width * 4))) return {};
+    if (WebPDecodeBGRAInto(bytes.data(), bytes.size(), image.pixels.data(), image.pixels.size(), static_cast<int>(header->width * 4))) return image;
+    WebPAnimDecoderOptions options; // An animation: its first frame, on the whole canvas.
+    if (!WebPAnimDecoderOptionsInit(&options)) return {};
+    options.color_mode = MODE_BGRA;
+    const WebPData data{bytes.data(), bytes.size()};
+    const std::unique_ptr<WebPAnimDecoder, decltype(&WebPAnimDecoderDelete)> decoder(WebPAnimDecoderNew(&data, &options), WebPAnimDecoderDelete);
+    uint8_t* canvas = nullptr;
+    int time = 0;
+    if (!decoder || !WebPAnimDecoderGetNext(decoder.get(), &canvas, &time)) return {};
+    std::copy(canvas, canvas + image.pixels.size(), image.pixels.begin());
     return image;
 }
 
@@ -333,6 +344,31 @@ std::optional<Image> decode(std::span<const uint8_t> bytes, const Fit& fit, Filt
 
 std::optional<Image> decodeFile(const std::filesystem::path& file, const Fit& fit, Filter filter, bool premultiplied) {
     return decode(readFile(file), fit, filter, premultiplied);
+}
+
+void shrink(std::span<const uint8_t> pixels, Size from, Size size, std::vector<uint8_t>& result) {
+    result.resize(size_t{size.width} * size.height * 4);
+    if (from.width == size.width && from.height == size.height) {
+        std::copy(pixels.begin(), pixels.begin() + static_cast<ptrdiff_t>(result.size()), result.begin());
+        return;
+    }
+    const auto across = taps(from.width, size.width, Filter::fant), down = taps(from.height, size.height, Filter::fant);
+    std::vector<float> column(size_t{from.width} * 4); // The source rows of one output row, averaged.
+    for (uint32_t y = 0; y < size.height; ++y) {
+        std::fill(column.begin(), column.end(), 0.0f);
+        for (size_t i = 0; i < down[y].weights.size(); ++i) {
+            const uint8_t* in = pixels.data() + (size_t{down[y].first} + i) * from.width * 4;
+            const float weight = down[y].weights[i];
+            for (size_t x = 0; x < column.size(); ++x) column[x] += in[x] * weight;
+        }
+        uint8_t* out = result.data() + size_t{y} * size.width * 4;
+        for (uint32_t x = 0; x < size.width; ++x, out += 4) {
+            float sum[4]{0.5f, 0.5f, 0.5f, 0.5f};
+            const float* in = column.data() + size_t{across[x].first} * 4;
+            for (const float weight : across[x].weights) { for (int k = 0; k < 4; ++k) sum[k] += in[k] * weight; in += 4; }
+            for (int k = 0; k < 4; ++k) out[k] = static_cast<uint8_t>(std::min(sum[k], 255.0f));
+        }
+    }
 }
 
 std::vector<uint8_t> encodePng(const Image& image) {

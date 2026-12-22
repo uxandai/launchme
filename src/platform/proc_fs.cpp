@@ -1,5 +1,6 @@
 #include "proc_fs.hpp"
 
+#include <algorithm>
 #include <charconv>
 #include <dirent.h>
 #include <fcntl.h>
@@ -72,6 +73,13 @@ std::vector<uint32_t> processes() {
     return result;
 }
 
+std::vector<uint32_t> named(std::string_view name) {
+    std::vector<uint32_t> result;
+    for (const auto pid : processes())
+        if (proc_fs::name(pid) == name && owner(pid) == static_cast<uint32_t>(::getuid())) result.push_back(pid);
+    return result;
+}
+
 std::optional<uint32_t> owner(uint32_t pid) {
     struct stat info{};
     if (::stat(folder(pid).c_str(), &info) != 0) return {};
@@ -106,6 +114,17 @@ std::optional<std::vector<std::string>> commandLine(uint32_t pid) {
         const auto end = text->find('\0', at);
         result.push_back(text->substr(at, end == std::string::npos ? std::string::npos : end - at));
         if (end == std::string::npos) break;
+        at = end + 1;
+    }
+    return result;
+}
+
+std::vector<std::string> environment(uint32_t pid) {
+    const auto text = read(folder(pid) + "/environ", 4 * 1024 * 1024);
+    std::vector<std::string> result;
+    for (size_t at = 0; text && at < text->size();) {
+        const auto end = std::min(text->find('\0', at), text->size());
+        if (end > at) result.push_back(text->substr(at, end - at));
         at = end + 1;
     }
     return result;

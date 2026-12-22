@@ -7,6 +7,7 @@
 #include "category_rail.hpp"
 #include "../store/launchers.hpp"
 
+#include <optional>
 #include <d2d1effects.h>
 
 #include <algorithm>
@@ -26,6 +27,7 @@ D2D1_COLOR_F Renderer::platformTileFill(const Game& game, float alpha) const {
 }
 
 void Renderer::drawSquareShadow(float x, float y, float size, bool selected, float transparency) {
+    const OwnColours own(*this);
     // Layers one pixel apart, so the edge fades smoothly: four wide steps showed as bands on bright
     // backgrounds (issue #23). The same reach and darkness as before (16 px focused, 8 px otherwise).
     const auto base = canvasBase();
@@ -33,7 +35,7 @@ void Renderer::drawSquareShadow(float x, float y, float size, bool selected, flo
     // Efekty wysokiej jakości: a Gaussian shadow of the same reach and darkness, without steps.
     if (drawSoftShadow(D2D1::RectF(x, y, x + size, y + size), size * 0.22f, selected ? 8.0f : 4.5f, 10, (selected ? 0.42f : 0.26f) * transparency)) return;
     const int layers = selected ? 16 : 8;
-    const float alpha = (selected ? 0.012f : 0.014f) * transparency;
+    const float alpha = shadowAlpha((selected ? 0.012f : 0.014f) * transparency);
     for (int layer = layers; layer >= 1; --layer) {
         const float spread = static_cast<float>(layer);
         target_->SetTransform(D2D1::Matrix3x2F::Scale(size + spread * 2, size + spread * 2) *
@@ -134,6 +136,8 @@ void Renderer::drawCard(const GameCard& card, size_t index) {
     }
     target_->SetTransform(D2D1::Matrix3x2F::Scale(size - 2 * inner, size - 2 * inner) *
                           D2D1::Matrix3x2F::Translation(x + inner, y + inner) * base);
+    // A picture and a shop's or console's own tile keep their colours; the plain tiles (Ustawienia, a category) are the page's.
+    std::optional<OwnColours> own(std::in_place, *this, platform_tile || isGame(card.game) || covers_[index].bitmap != nullptr);
     const int palette = static_cast<int>(card.game.app_id % 4);
     constexpr float background[4][3] = {
         {0.13f, 0.21f, 0.24f}, {0.20f, 0.20f, 0.30f},
@@ -234,6 +238,13 @@ void Renderer::drawCard(const GameCard& card, size_t index) {
         drawCardStatusShade(x, y, size, size, transparency * status_fade);
         target_->SetTransform(D2D1::Matrix3x2F::Scale(size, size) * D2D1::Matrix3x2F::Translation(x, y) * base);
     }
+    if (glass_sweep_ && selected && isGame(card.game) && !context_->snitch) {
+        target_->SetTransform(base);
+        const auto box = D2D1::RectF(x + inner, y + inner, x + size - inner, y + size - inner);
+        const auto shape = tileShape(box, tile_shape_);
+        drawGlassSweep(card.game, index, shape.Get(), box, transparency);
+    }
+    own.reset();
     // The outline and the plain edge follow the tile's own edge again (not the inset picture).
     target_->SetTransform(D2D1::Matrix3x2F::Scale(size, size) * D2D1::Matrix3x2F::Translation(x, y) * base);
     const float pulse = glowPulse();
@@ -280,6 +291,7 @@ void Renderer::drawCard(const GameCard& card, size_t index) {
     target_->SetTransform(base);
     if (selected && context_->focus_ring && emphasis > 0.004f) drawFocusRing(tint, emphasis * transparency, focus_zoom, true);
     else if (selected && context_->psfive && emphasis > 0.004f) drawPsfiveFrame(x, y, size, tint, emphasis * transparency);
+    own.emplace(*this); // Its state is written on the picture.
     if (card.game.installation.active()) {
         const auto& install = card.game.installation;
         const float radius = std::clamp(size * 0.064f, 11.0f, 22.0f);
@@ -293,12 +305,14 @@ void Renderer::drawCard(const GameCard& card, size_t index) {
         drawCardBadge(x, y, size, size, transparency * status_fade, frozen);
         drawCardStatus(x, y, size, size, transparency * status_fade, frozen ? tr(L"Wstrzymana") : tr(L"W grze"));
     } else if (selected && !card.game.installed && card.game.kind != GameKind::catalog && !context_->snitch)
-        textLine(localFileGame(card.game.source) ? missingFileBadge(card.game) : tr(L"DO INSTALACJI"), x + 8, y + size - 21, size - 16,
+        textLine(localFileGame(card.game.source) ? missingFileBadge(card.game) : tr(L"Do instalacji"), x + 8, y + size - 21, size - 16,
                  toast_font_.Get(), color(0.95f, 0.95f, 0.95f, transparency), DWRITE_TEXT_ALIGNMENT_CENTER); // 17 px: readable from the sofa.
+    if (!card.game.installation.active() && session == SessionState::none && !context_->snitch) drawNativeMark(card.game, {x, y, x + size, y + size}, toast_font_.Get(), 26, transparency);
     if (rail_layer) target_->PopLayer();
 }
 
 void Renderer::drawOrbitOutline(ID2D1Geometry* shape, D2D1_COLOR_F tint, float alpha, float width) {
+    const OwnColours own(*this, false);
     if (!shape || alpha < 0.004f) return;
     brush(color(tint.r, tint.g, tint.b, 0.16f * alpha));
     target_->DrawGeometry(shape, solid_.Get(), width * 0.45f);
@@ -359,7 +373,7 @@ void Renderer::drawOrbitOutline(ID2D1Geometry* shape, D2D1_COLOR_F tint, float a
     }
     if (!orbit_ink_ && FAILED(orbit_target_->CreateSolidColorBrush(light, orbit_ink_.GetAddressOf()))) { fallback(); return; }
     if (!orbit_blur_ && FAILED(realizer_->CreateEffect(CLSID_D2D1GaussianBlur, orbit_blur_.GetAddressOf()))) { fallback(); return; }
-    orbit_ink_->SetColor(light);
+    orbit_ink_->SetColor(shown(light));
     orbit_target_->BeginDraw();
     orbit_target_->Clear(color(0, 0, 0, 0));
     orbit_target_->SetTransform(D2D1::Matrix3x2F::Translation(-origin.x, -origin.y));
@@ -424,7 +438,7 @@ void Renderer::drawFocusRing(D2D1_COLOR_F tint, float transparency, float zoom, 
                                             {1.0f, color(light.r, light.g, light.b, 0.0f)}};
         ComPtr<ID2D1GradientStopCollection> collection;
         ComPtr<ID2D1LinearGradientBrush> glow;
-        if (SUCCEEDED(target_->CreateGradientStopCollection(stops, 3, collection.GetAddressOf())) &&
+        if (SUCCEEDED(createStops(stops, 3, collection.GetAddressOf())) &&
             SUCCEEDED(target_->CreateLinearGradientBrush(D2D1::LinearGradientBrushProperties(from, to), collection.Get(), glow.GetAddressOf())))
             target_->FillGeometry(shape.Get(), glow.Get());
     }
@@ -432,18 +446,19 @@ void Renderer::drawFocusRing(D2D1_COLOR_F tint, float transparency, float zoom, 
 }
 
 void Renderer::drawCoverOutline(ID2D1Geometry* shape, D2D1_COLOR_F tint, float transparency, bool middle_glow) {
+    const OwnColours own(*this, false);
     if (!shape) return;
     if (glow_trace_) { drawOrbitOutline(shape, tint, transparency); return; }
-    const float pulse = glowPulse();
+    const float pulse = glowPulse(), halo = glowAlpha() * haloStrength(tint);
     // Efekty wysokiej jakości: the halo is the outline itself, blurred (no stacked bands).
-    if (glowAlpha() > 0.004f && drawBlurredStroke(shape, color(tint.r, tint.g, tint.b, 1), glowWidth(5.0f), glowWidth(8.0f),
-                                                  std::min(1.0f, transparency * glowAlpha() * (0.42f + pulse * 0.6f)),
-                                                  middle_glow ? 3.0f : 0.0f, std::min(1.0f, transparency * glowAlpha() * (0.38f + pulse * 0.5f)))) {}
-    else if (glowAlpha() > 0.004f) {
-        brush(color(tint.r, tint.g, tint.b, std::min(1.0f, transparency * glowAlpha() * (0.045f + pulse * 0.14f))));
+    if (halo > 0.004f && drawBlurredStroke(shape, color(tint.r, tint.g, tint.b, 1), glowWidth(5.0f), glowWidth(8.0f),
+                                                  std::min(1.0f, transparency * halo * (0.42f + pulse * 0.6f)),
+                                                  middle_glow ? 3.0f : 0.0f, std::min(1.0f, transparency * halo * (0.38f + pulse * 0.5f)))) {}
+    else if (halo > 0.004f) {
+        brush(color(tint.r, tint.g, tint.b, std::min(1.0f, transparency * halo * (0.045f + pulse * 0.14f))));
         target_->DrawGeometry(shape, solid_.Get(), glowWidth(13.0f));
         if (middle_glow) {
-            brush(color(tint.r, tint.g, tint.b, std::min(1.0f, transparency * glowAlpha() * (0.145f + pulse * 0.32f))));
+            brush(color(tint.r, tint.g, tint.b, std::min(1.0f, transparency * halo * (0.145f + pulse * 0.32f))));
             target_->DrawGeometry(shape, solid_.Get(), glowWidth(7.0f));
         }
     }
@@ -488,7 +503,50 @@ float Renderer::statusFade(const Game& game) const {
 }
 
 // A dark disc with a state glyph: pulsing emerald ring + play while running, white pause bars while suspended.
+void Renderer::drawGlassSweep(const Game& game, size_t index, ID2D1Geometry* shape, D2D1_RECT_F rect, float alpha) {
+    const OwnColours own(*this);
+    if (!glass_sweep_ || !shape || alpha < 0.02f) return;
+    // It passes shortly after the tile gets the focus, then again every few seconds.
+    constexpr float wait = 0.22f, pass = 1.05f, period = 7.0f;
+    const size_t tile = std::hash<std::wstring>{}(game.name) ^ (index * 0x9E3779B1u);
+    if (tile != glass_sweep_tile_ || elapsed_ < glass_sweep_from_) { glass_sweep_tile_ = tile; glass_sweep_from_ = elapsed_; }
+    const float time = std::fmod(elapsed_ - glass_sweep_from_, period) - wait;
+    if (time <= 0 || time >= pass) return;
+    const float share = smoothFade(time / pass), w = rect.right - rect.left, h = rect.bottom - rect.top;
+    // A slanted band, its axis 20 degrees below the horizontal; it starts and ends outside the tile.
+    constexpr float ax = 0.94f, ay = 0.34f;
+    const float half = std::max(60.0f, 0.36f * std::min(w, h)), reach = (w * ax + h * ay) * 0.5f + half;
+    const float at = std::lerp(-reach, reach, share), cx = (rect.left + rect.right) * 0.5f + ax * at, cy = (rect.top + rect.bottom) * 0.5f + ay * at;
+    const D2D1_GRADIENT_STOP light[] = {{0, color(1, 1, 1, 0)}, {0.34f, color(1, 1, 1, 0.07f)}, {0.47f, color(1, 1, 1, 0.24f)}, {0.52f, color(1, 1, 1, 0.34f)},
+                                        {0.57f, color(1, 1, 1, 0.12f)}, {0.70f, color(1, 1, 1, 0.16f)}, {0.76f, color(1, 1, 1, 0.04f)}, {1, color(1, 1, 1, 0)}};
+    Microsoft::WRL::ComPtr<ID2D1GradientStopCollection> stops;
+    Microsoft::WRL::ComPtr<ID2D1LinearGradientBrush> band;
+    if (FAILED(createStops(light, static_cast<UINT32>(std::size(light)), stops.GetAddressOf())) ||
+        FAILED(target_->CreateLinearGradientBrush(D2D1::LinearGradientBrushProperties(D2D1::Point2F(cx - ax * half, cy - ay * half), D2D1::Point2F(cx + ax * half, cy + ay * half)),
+                                                  stops.Get(), band.GetAddressOf()))) return;
+    const float strength = alpha * std::min(1.0f, std::min(time, pass - time) * 8);
+    band->SetOpacity(strength);
+    target_->FillGeometry(shape, band.Get());
+    target_->DrawGeometry(shape, band.Get(), 2.0f); // The rim catches it brighter.
+}
+
+void Renderer::drawNativeMark(const Game& game, settings_ui::Rect cover, IDWriteTextFormat* font, float height, float alpha) {
+    const OwnColours own(*this);
+    if (game.mac_build != MacBuild::apple_silicon || alpha < 0.02f) return;
+    const std::wstring label = tr(L"Natywna");
+    const float gap = height * 0.4f, dot = height * 0.22f, width = textAdvance(label, font) + height * 1.15f + dot * 2;
+    if (width + 2 * gap > cover.right - cover.left) return;
+    const D2D1_RECT_F pill{cover.left + gap, cover.bottom - gap - height, cover.left + gap + width, cover.bottom - gap};
+    const auto shape = corners::rect(pill, height * 0.5f, height * 0.5f);
+    brush(color(0.04f, 0.05f, 0.06f, 0.72f * alpha)); target_->FillRoundedRectangle(shape, solid_.Get());
+    brush(color(1, 1, 1, 0.18f * alpha)); target_->DrawRoundedRectangle(shape, solid_.Get(), 1);
+    const float middle = (pill.top + pill.bottom) * 0.5f;
+    brush(color(0.45f, 0.82f, 0.56f, alpha)); target_->FillEllipse(D2D1::Ellipse(D2D1::Point2F(pill.left + height * 0.42f + dot, middle), dot, dot), solid_.Get());
+    textLine(label, pill.left + height * 0.62f + dot * 2, middle, width, font, color(0.96f, 0.96f, 0.96f, alpha));
+}
+
 void Renderer::drawCardBadge(float x, float y, float width, float height, float transparency, bool frozen) {
+    const OwnColours own(*this);
     const float radius = std::clamp(std::min(width, height) * 0.064f, 11.0f, 22.0f);
     const float cx = x + width - radius - 17, cy = y + radius + 17;
     if (!frozen) {
@@ -511,7 +569,7 @@ void Renderer::drawCardBadge(float x, float y, float width, float height, float 
     if (frozen) {
         const float bar = radius * 0.2f, gap = radius * 0.14f, half = radius * 0.42f;
         for (const float left : {cx - gap - bar, cx + gap})
-            target_->FillRoundedRectangle(D2D1::RoundedRect(D2D1::RectF(left, cy - half, left + bar, cy + half),
+            target_->FillRoundedRectangle(corners::rect(D2D1::RectF(left, cy - half, left + bar, cy + half),
                                                             bar * 0.3f, bar * 0.3f), solid_.Get());
         return;
     }
@@ -523,6 +581,7 @@ void Renderer::drawCardBadge(float x, float y, float width, float height, float 
 }
 
 void Renderer::drawCardStatusShade(float x, float y, float width, float height, float transparency, ID2D1Geometry* shape) {
+    const OwnColours own(*this);
     if (!status_shade_ || width <= 0 || height <= 0) return;
     const auto owned_shape = shape ? ComPtr<ID2D1Geometry>{} : tileShape(D2D1::RectF(x, y, x + width, y + height), tile_shape_);
     if (!shape) shape = owned_shape.Get();
@@ -539,6 +598,7 @@ void Renderer::drawCardStatusShade(float x, float y, float width, float height, 
 // Without a fraction this is a plain caption: no progress track, text centred.
 void Renderer::drawCardStatus(float x, float y, float width, float height, float transparency, const std::wstring& label,
                               std::optional<float> fraction, D2D1_COLOR_F bar) {
+    const OwnColours own(*this);
     const float left = x + 17, right = x + width - 17, bottom = y + height - 17;
     textLine(label, left, bottom - (fraction ? 33.0f : 19.0f), right - left, toast_font_.Get(), color(0.96f, 0.96f, 0.96f, transparency),
              DWRITE_TEXT_ALIGNMENT_CENTER);
@@ -564,7 +624,7 @@ bool Renderer::drawInstallProgress(const Game& game, D2D1_RECT_F button, D2D1_CO
     const float top = button.top + h * 0.63f;
     textLine(status, left, button.top + h * 0.34f, right - left, font, ink);
     brush(track);
-    target_->FillRoundedRectangle(D2D1::RoundedRect(D2D1::RectF(left, top, right, top + bar_height), bar_height * 0.5f, bar_height * 0.5f), solid_.Get());
+    target_->FillRoundedRectangle(corners::rect(D2D1::RectF(left, top, right, top + bar_height), bar_height * 0.5f, bar_height * 0.5f), solid_.Get());
     float begin = left, end = left;
     if (percent) end += (right - left) * static_cast<float>(*percent) / 100.0f;
     else if (install.moving()) {
@@ -575,7 +635,7 @@ bool Renderer::drawInstallProgress(const Game& game, D2D1_RECT_F button, D2D1_CO
     }
     if (end > begin) {
         brush(ink);
-        target_->FillRoundedRectangle(D2D1::RoundedRect(D2D1::RectF(begin, top, end, top + bar_height), bar_height * 0.5f, bar_height * 0.5f), solid_.Get());
+        target_->FillRoundedRectangle(corners::rect(D2D1::RectF(begin, top, end, top + bar_height), bar_height * 0.5f, bar_height * 0.5f), solid_.Get());
     }
     return true;
 }
@@ -608,7 +668,7 @@ void Renderer::fillImage(Cover& image, D2D1_RECT_F box, float radius, float opac
     if (contain) target_->PushAxisAlignedClip(D2D1::RectF(left, top, left + image_w, top + image_h), D2D1_ANTIALIAS_MODE_PER_PRIMITIVE);
     if (realized && realizer_) realizer_->DrawGeometryRealization(realized, fill);
     else if (clip) target_->FillGeometry(clip, fill);
-    else target_->FillRoundedRectangle(D2D1::RoundedRect(box, radius, radius), fill);
+    else target_->FillRoundedRectangle(corners::rect(box, radius, radius), fill);
     if (contain) target_->PopAxisAlignedClip();
 }
 
@@ -621,6 +681,6 @@ void Renderer::fillPoster(Cover& image, D2D1_RECT_F box, float radius, float opa
     if (std::abs(ratio / frame - 1) < 0.25f) return;
     brush(color(0.008f, 0.011f, 0.015f, 0.62f * opacity));
     if (clip) target_->FillGeometry(clip, solid_.Get());
-    else target_->FillRoundedRectangle(D2D1::RoundedRect(box, radius, radius), solid_.Get());
+    else target_->FillRoundedRectangle(corners::rect(box, radius, radius), solid_.Get());
     fillImage(image, box, radius, opacity, gray, clip, true);
 }

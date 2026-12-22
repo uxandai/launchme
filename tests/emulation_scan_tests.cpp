@@ -2,6 +2,7 @@
 // titles, the setup found on disk and the commands. With "--live" it lists what this computer's
 // EmuDeck / ES-DE setup holds (a diagnostic run, nothing is checked).
 #include "../src/library/emulation_scan.hpp"
+#include "fixture_path.hpp"
 #include "../src/platform/text_encoding.hpp"
 
 #include <algorithm>
@@ -41,29 +42,29 @@ int main(int argc, char** argv) {
     // Systems and platforms.
     if (platformForSystem(L"ps2") != L"PS2" || platformForSystem(L"psx") != L"PS1" || platformForSystem(L"snes") != L"SNES" ||
         platformForSystem(L"fbneo") != L"Arcade" || platformForSystem(L"tic80") != L"Retro") return 20;
-    if (systemOf(L"K:\\Emulation\\roms\\ps2\\Game.iso") != L"ps2" || systemOf(L"K:\\x\\Game.iso", L"K:\\x") != L"") return 21;
+    if (systemOf(fixturePath(L"K:\\Emulation\\roms\\ps2\\Game.iso")) != L"ps2" || systemOf(fixturePath(L"K:\\x\\Game.iso"), fixturePath(L"K:\\x")) != L"") return 21;
     if (!romFile(L"a.nsp") || !romFile(L"a.chd") || romFile(L"a.exe") || romFile(L"a.txt")) return 22;
     // A typed command.
-    const auto typed = commandAction(L"\"C:\\Emu\\pcsx2.exe\" -fullscreen %ROM%", L"D:\\Games\\a b.iso");
-    if (typed.target != L"C:\\Emu\\pcsx2.exe" || typed.arguments != L"-fullscreen \"D:\\Games\\a b.iso\"") return 30;
-    if (commandAction(L"\"C:\\Emu\\x.exe\"", L"D:\\r.bin").arguments != L"\"D:\\r.bin\"") return 31;
+    const auto typed = commandAction(fixturePath(L"\"C:\\Emu\\pcsx2.exe\" -fullscreen %ROM%"), fixturePath(L"D:\\Games\\a b.iso"));
+    if (typed.target != fixturePath(L"C:\\Emu\\pcsx2.exe") || typed.arguments != L"-fullscreen \"" + fixturePath(L"D:\\Games\\a b.iso") + L"\"") return 30;
+    if (commandAction(L"\"C:\\Emu\\x.exe\"", fixturePath(L"D:\\r.bin")).arguments != L"\"" + fixturePath(L"D:\\r.bin") + L"\"") return 31;
     // A program picked for one game: the emulator its name says (its own program, a build or a fork).
     {
-        const std::pair<const wchar_t*, std::wstring_view> programs[] = {
-            {L"K:\\Emulation\\custom_emulators\\ryujinx-1.3.3-win_x64\\publish\\Ryujinx.exe", L"ryujinx"},
-            {L"C:\\Emu\\Ryujinx.Ava.exe", L"ryujinx"}, {L"C:\\Emu\\Ryubing.exe", L"ryujinx"},
+        const std::pair<std::wstring, std::wstring_view> programs[] = {
+            {fixturePath(L"K:\\Emulation\\custom_emulators\\ryujinx-1.3.3-win_x64\\publish\\Ryujinx.exe"), L"ryujinx"},
+            {fixturePath(L"C:\\Emu\\Ryujinx.Ava.exe"), L"ryujinx"}, {fixturePath(L"C:\\Emu\\Ryubing.exe"), L"ryujinx"},
             {L"/home/deck/Applications/Ryujinx-1.3.3-x64.AppImage", L"ryujinx"},
-            {L"C:\\Emu\\eden.exe", L"eden"}, {L"C:\\Emu\\citron.exe", L"citron"}, {L"C:\\Emu\\yuzu.exe", L"yuzu"},
-            {L"C:\\Emu\\suyu.exe", L"yuzu"}, {L"C:\\Emu\\sudachi.exe", L"yuzu"},
-            {L"K:\\Emulation\\custom_emulators\\switch2\\orchid-v0.7.0-windows-x86_64-pgo\\orchid.exe", L"switch2"},
-            {L"C:\\Emu\\Eglantine.exe", L"switch2"}, {L"C:\\Emu\\KytyPS5.exe", L"ps5"},
-            {L"C:\\Emu\\xenia_canary.exe", L"xenia"}, {L"C:\\Emu\\xenia.exe", L"xenia"},
-            {L"D:\\Games\\xbased-1.3.9-windows-x64\\xbased.exe", L"xbased"}, {L"/home/deck/Applications/xbased-1.3.9-x86_64.AppImage", L"xbased"},
-            {L"C:\\Emu\\pcsx2-qtx64-avx2.exe", L"pcsx2"}, {L"C:\\Emu\\rpcs3.exe", L"rpcs3"},
-            {L"C:\\Emu\\Dolphin.exe", L"dolphin"}, {L"C:\\Emu\\PrimeHack.exe", L"primehack"},
-            {L"C:\\Emu\\duckstation-qt-x64-ReleaseLTCG.exe", L"duckstation"}, {L"C:\\Emu\\shadPS4.exe", L"shadps4"},
-            {L"C:\\Emu\\Cemu.exe", L"cemu"}, {L"C:\\Emu\\citra-qt.exe", L"azahar"}, {L"/usr/bin/dolphin-emu", L"dolphin"},
-            {L"C:\\Emu\\my-emulator.exe", L""}, {L"", L""}};
+            {fixturePath(L"C:\\Emu\\eden.exe"), L"eden"}, {fixturePath(L"C:\\Emu\\citron.exe"), L"citron"}, {fixturePath(L"C:\\Emu\\yuzu.exe"), L"yuzu"},
+            {fixturePath(L"C:\\Emu\\suyu.exe"), L"yuzu"}, {fixturePath(L"C:\\Emu\\sudachi.exe"), L"yuzu"},
+            {fixturePath(L"K:\\Emulation\\custom_emulators\\switch2\\orchid-v0.7.0-windows-x86_64-pgo\\orchid.exe"), L"switch2"},
+            {fixturePath(L"C:\\Emu\\Eglantine.exe"), L"switch2"}, {fixturePath(L"C:\\Emu\\KytyPS5.exe"), L"ps5"},
+            {fixturePath(L"C:\\Emu\\xenia_canary.exe"), L"xenia"}, {fixturePath(L"C:\\Emu\\xenia.exe"), L"xenia"},
+            {fixturePath(L"D:\\Games\\xbased-1.3.9-windows-x64\\xbased.exe"), L"xbased"}, {L"/home/deck/Applications/xbased-1.3.9-x86_64.AppImage", L"xbased"},
+            {fixturePath(L"C:\\Emu\\pcsx2-qtx64-avx2.exe"), L"pcsx2"}, {fixturePath(L"C:\\Emu\\rpcs3.exe"), L"rpcs3"},
+            {fixturePath(L"C:\\Emu\\Dolphin.exe"), L"dolphin"}, {fixturePath(L"C:\\Emu\\PrimeHack.exe"), L"primehack"},
+            {fixturePath(L"C:\\Emu\\duckstation-qt-x64-ReleaseLTCG.exe"), L"duckstation"}, {fixturePath(L"C:\\Emu\\shadPS4.exe"), L"shadps4"},
+            {fixturePath(L"C:\\Emu\\Cemu.exe"), L"cemu"}, {fixturePath(L"C:\\Emu\\citra-qt.exe"), L"azahar"}, {L"/usr/bin/dolphin-emu", L"dolphin"},
+            {fixturePath(L"C:\\Emu\\my-emulator.exe"), L""}, {L"", L""}};
         for (const auto& [program, id] : programs)
             if (emulators::forProgram(program) != id) {
                 std::cout << "forProgram: " << text_encoding::utf8Lenient(program) << '\n';
@@ -90,7 +91,7 @@ int main(int argc, char** argv) {
         Environment environment;
         environment.windows = true; environment.registry = false;
         environment.home = root; environment.app_data = root / L"AppData";
-        environment.system_root = L"C:\\Windows";
+        environment.system_root = fixturePath(L"C:\\Windows");
         environment.program_dirs = {root / L"Program Files"};
         const auto roms = root / L"Emulation" / L"roms";
         auto setup = load(environment, roms);
@@ -108,12 +109,12 @@ int main(int argc, char** argv) {
         setup = load(environment, roms, choices);
         const auto* duck = setup.found(L"duckstation");
         if (!duck || duck->via != emulators::Via::manual) return 44;
-        const auto ps1 = action(*setup.forSystem(L"psx"), setup, L"D:\\r.chd");
-        if (ps1.target != manual.lexically_normal().wstring() || ps1.arguments != L"-batch \"D:\\r.chd\" -fullscreen") return 45;
+        const auto ps1 = action(*setup.forSystem(L"psx"), setup, fixturePath(L"D:\\r.chd"));
+        if (ps1.target != manual.lexically_normal().wstring() || ps1.arguments != L"-batch \"" + fixturePath(L"D:\\r.chd") + L"\" -fullscreen") return 45;
         // A system chosen for an emulator that is not found has no command.
         choices.systems["ps2"] = "retroarch";
         setup = load(environment, roms, choices);
-        if (!action(*setup.forSystem(L"ps2"), setup, L"D:\\a.iso").target.empty()) return 46;
+        if (!action(*setup.forSystem(L"ps2"), setup, fixturePath(L"D:\\a.iso")).target.empty()) return 46;
         // A ROM folder: two system folders with games.
         write(roms / L"snes" / L"Mario.sfc", "rom");
         if (!romFolder(roms) || romFolder(root / L"Programs")) return 47;

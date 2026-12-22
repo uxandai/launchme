@@ -83,7 +83,7 @@ void Renderer::drawGlassy() {
     const auto rb_r = glassy_layout::rightBottomPanel(width, height);
 
     const auto drawGlassBox = [&](const settings_ui::Rect& r) -> Glass {
-        auto panel = glassPanel(D2D1::RoundedRect(box(r), glassy_layout::radius, glassy_layout::radius), 34.0f);
+        auto panel = glassPanel(corners::rect(box(r), glassy_layout::radius, glassy_layout::radius), 34.0f);
         glassFill(panel, panel_tint, 1.0f);
         if (!panel.frosted && panel.shape) {
             brush(D2D1::ColorF(1.0f, 1.0f, 1.0f, 0.09f));
@@ -160,9 +160,9 @@ void Renderer::drawGlassy() {
             if (sel_rect.bottom >= list.top - 10.0f && sel_rect.top <= list.bottom + 10.0f) {
                 const float strength = list_focused ? 1.0f : 0.46f;
                 brush(D2D1::ColorF(1.0f, 1.0f, 1.0f, 0.115f * strength));
-                target_->FillRoundedRectangle(D2D1::RoundedRect(sel_rect, large ? 14.0f : 12.0f, large ? 14.0f : 12.0f), solid_.Get());
+                target_->FillRoundedRectangle(corners::rect(sel_rect, large ? 14.0f : 12.0f, large ? 14.0f : 12.0f), solid_.Get());
                 brush(D2D1::ColorF(1.0f, 1.0f, 1.0f, list_focused ? 0.19f : 0.09f));
-                target_->DrawRoundedRectangle(D2D1::RoundedRect(sel_rect, large ? 14.0f : 12.0f, large ? 14.0f : 12.0f), solid_.Get(), 1.0f);
+                target_->DrawRoundedRectangle(corners::rect(sel_rect, large ? 14.0f : 12.0f, large ? 14.0f : 12.0f), solid_.Get(), 1.0f);
             }
 
             const size_t first_row = g.scroll > rs ? static_cast<size_t>((g.scroll - rs) / rs) : 0;
@@ -176,7 +176,7 @@ void Renderer::drawGlassy() {
                 const bool is_hov = static_cast<int>(i) == g.row_hover && !is_sel;
                 if (is_hov) {
                     brush(D2D1::ColorF(1.0f, 1.0f, 1.0f, 0.055f));
-                    target_->FillRoundedRectangle(D2D1::RoundedRect(box(rr), large ? 14.0f : 12.0f, large ? 14.0f : 12.0f), solid_.Get());
+                    target_->FillRoundedRectangle(corners::rect(box(rr), large ? 14.0f : 12.0f, large ? 14.0f : 12.0f), solid_.Get());
                 }
 
                 const auto& game = cards[i].game;
@@ -190,10 +190,10 @@ void Renderer::drawGlassy() {
                     const float thumb_alpha = game.installed ? 1.0f : 0.70f;
                     fillImage(covers_[i], thumb_r, thumb_rad, thumb_alpha * reveal(covers_[i]));
                     brush(D2D1::ColorF(1, 1, 1, is_sel ? 0.16f : 0.07f));
-                    target_->DrawRoundedRectangle(D2D1::RoundedRect(thumb_r, thumb_rad, thumb_rad), solid_.Get(), 1.0f);
+                    target_->DrawRoundedRectangle(corners::rect(thumb_r, thumb_rad, thumb_rad), solid_.Get(), 1.0f);
                 } else {
                     brush(D2D1::ColorF(1.0f, 1.0f, 1.0f, is_sel ? 0.12f : 0.06f));
-                    target_->FillRoundedRectangle(D2D1::RoundedRect(thumb_r, thumb_rad, thumb_rad), solid_.Get());
+                    target_->FillRoundedRectangle(corners::rect(thumb_r, thumb_rad, thumb_rad), solid_.Get());
                     if (i < covers_.size() && covers_[i].bitmap) {
                         fillImage(covers_[i], thumb_r, thumb_rad, reveal(covers_[i]), false, nullptr, true);
                     } else {
@@ -258,15 +258,7 @@ void Renderer::drawGlassy() {
             target_->PopAxisAlignedClip();
 
             const float max_scroll = glassy_layout::maxListScroll(cards.size(), width, height, g.large_tiles);
-            if (max_scroll > 1.0f) {
-                const float track_h = list.bottom - list.top - 12.0f;
-                const float total_h = static_cast<float>(cards.size()) * glassy_layout::rowStep(g.large_tiles);
-                const float thumb_h = std::max(32.0f, track_h * ((list.bottom - list.top) / total_h));
-                const float ratio = std::clamp(g.scroll / max_scroll, 0.0f, 1.0f);
-                const float ty = list.top + 6.0f + ratio * (track_h - thumb_h);
-                brush(D2D1::ColorF(1.0f, 1.0f, 1.0f, 0.18f));
-                target_->FillRoundedRectangle(D2D1::RoundedRect(D2D1::RectF(list.right - 3.5f, ty, list.right - 0.5f, ty + thumb_h), 1.5f, 1.5f), solid_.Get());
-            }
+            draw(ui::Scrollbar{.x = list.right - 4, .top = list.top + 6, .bottom = list.bottom - 6, .offset = g.scroll, .range = max_scroll, .alpha = 0.8f});
         }
     }
 
@@ -313,10 +305,10 @@ void Renderer::drawGlassy() {
                 fillPoster(covers_[selected_], art_rect, 12.0f, reveal(covers_[selected_]), false, nullptr);
             } else {
                 brush(D2D1::ColorF(1.0f, 1.0f, 1.0f, 0.06f));
-                target_->FillRoundedRectangle(D2D1::RoundedRect(art_rect, 12.0f, 12.0f), solid_.Get());
+                target_->FillRoundedRectangle(corners::rect(art_rect, 12.0f, 12.0f), solid_.Get());
             }
             brush(D2D1::ColorF(1.0f, 1.0f, 1.0f, 0.11f));
-            target_->DrawRoundedRectangle(D2D1::RoundedRect(art_rect, 12.0f, 12.0f), solid_.Get(), 1.0f);
+            target_->DrawRoundedRectangle(corners::rect(art_rect, 12.0f, 12.0f), solid_.Get(), 1.0f);
 
             float lower_top = art_rect.bottom;
             // Optional title below the poster (off by default; toggle in Glassy options).
@@ -347,14 +339,14 @@ void Renderer::drawGlassy() {
                     const bool missing = val.empty() || val == L"-";
                     const float label_y = y + row_h * 0.25f;
                     const float val_y = y + row_h * 0.66f;
-                    capsLine(tr(label_key), x, label_y, half_w - 6.0f, gray(0.50f, content_alpha), DWRITE_TEXT_ALIGNMENT_CENTER);
+                    sectionLabel(tr(label_key), x, label_y, half_w - 6.0f, gray(0.50f, content_alpha), DWRITE_TEXT_ALIGNMENT_CENTER);
                     textLine(missing ? L"-" : val, x, val_y, half_w - 6.0f,
                              menu_font_.Get(), gray(missing ? 0.40f : 0.96f, content_alpha), DWRITE_TEXT_ALIGNMENT_CENTER);
                 };
-                drawStat(left_col, grid_top, L"CZAS GRY", g.stat_playtime);
-                drawStat(right_col, grid_top, L"OSTATNIO GRANE", g.stat_last_played);
-                drawStat(left_col, grid_top + row_h + 4.0f, L"OCENA", g.stat_rating);
-                drawStat(right_col, grid_top + row_h + 4.0f, L"OSIĄGNIĘCIA", g.stat_achievements);
+                drawStat(left_col, grid_top, L"Czas gry", g.stat_playtime);
+                drawStat(right_col, grid_top, L"Ostatnio grane", g.stat_last_played);
+                drawStat(left_col, grid_top + row_h + 4.0f, L"Ocena", g.stat_rating);
+                drawStat(right_col, grid_top + row_h + 4.0f, L"Osiągnięcia", g.stat_achievements);
             }
         }
 
@@ -375,9 +367,9 @@ void Renderer::drawGlassy() {
                 const auto r = glassy_layout::widgetChip(glassy_layout::chip_glance, width, height, g.glance_chip, g.companion_chip);
                 const bool hov = g.chip_hover == glassy_layout::chip_glance;
                 brush(D2D1::ColorF(1.0f, 1.0f, 1.0f, hov ? 0.16f : 0.075f));
-                target_->FillRoundedRectangle(D2D1::RoundedRect(box(r), 13.0f, 13.0f), solid_.Get());
+                target_->FillRoundedRectangle(corners::rect(box(r), 13.0f, 13.0f), solid_.Get());
                 brush(D2D1::ColorF(1.0f, 1.0f, 1.0f, hov ? 0.25f : 0.12f));
-                target_->DrawRoundedRectangle(D2D1::RoundedRect(box(r), 13.0f, 13.0f), solid_.Get(), 1.0f);
+                target_->DrawRoundedRectangle(corners::rect(box(r), 13.0f, 13.0f), solid_.Get(), 1.0f);
                 drawGlanceGlyph(r.left + 14.0f, (r.top + r.bottom) * 0.5f, 11.0f, gray(0.93f));
                 textLine(L"Glance", r.left + 25.0f, (r.top + r.bottom) * 0.5f, r.right - r.left - 30.0f,
                          desktop_small_font_.Get(), gray(0.90f), DWRITE_TEXT_ALIGNMENT_LEADING);
@@ -386,9 +378,9 @@ void Renderer::drawGlassy() {
                 const auto r = glassy_layout::widgetChip(glassy_layout::chip_companion, width, height, g.glance_chip, g.companion_chip);
                 const bool hov = g.chip_hover == glassy_layout::chip_companion;
                 brush(D2D1::ColorF(1.0f, 1.0f, 1.0f, hov ? 0.16f : 0.075f));
-                target_->FillRoundedRectangle(D2D1::RoundedRect(box(r), 13.0f, 13.0f), solid_.Get());
+                target_->FillRoundedRectangle(corners::rect(box(r), 13.0f, 13.0f), solid_.Get());
                 brush(D2D1::ColorF(1.0f, 1.0f, 1.0f, hov ? 0.25f : 0.12f));
-                target_->DrawRoundedRectangle(D2D1::RoundedRect(box(r), 13.0f, 13.0f), solid_.Get(), 1.0f);
+                target_->DrawRoundedRectangle(corners::rect(box(r), 13.0f, 13.0f), solid_.Get(), 1.0f);
                 const float cy = (r.top + r.bottom) * 0.5f;
                 if (context_->companion)
                     drawCompanionFace(context_->companion->look, context_->companion->pose, r.left + 13.0f, cy, 8.5f, 1.0f, context_->companion->costume);
@@ -417,7 +409,7 @@ void Renderer::drawGlassy() {
                         const float sc = std::min(logo_box_w / sw, logo_box_h / sh);
                         const float dw = sw * sc, dh = sh * sc;
                         const auto dst = D2D1::RectF(rt_cx - dw * 0.5f, rt_cy - dh * 0.5f, rt_cx + dw * 0.5f, rt_cy + dh * 0.5f);
-                        target_->DrawBitmap(logo.bitmap.Get(), dst, logo_alpha * reveal(logo), D2D1_BITMAP_INTERPOLATION_MODE_LINEAR, &src);
+                        drawLogo(logo, dst, logo_alpha * reveal(logo), src);
                         logo_drawn = true;
                     }
                 }
@@ -431,7 +423,7 @@ void Renderer::drawGlassy() {
                             {0.65f, D2D1::ColorF(bright_accent.r, bright_accent.g, bright_accent.b, 0.05f * logo_alpha)},
                             {1.0f, D2D1::ColorF(bright_accent.r, bright_accent.g, bright_accent.b, 0.0f)},
                         };
-                        if (SUCCEEDED(target_->CreateGradientStopCollection(stops, 3, wstops.GetAddressOf())) &&
+                        if (SUCCEEDED(createStops(stops, 3, wstops.GetAddressOf())) &&
                             SUCCEEDED(target_->CreateRadialGradientBrush(
                                 D2D1::RadialGradientBrushProperties(D2D1::Point2F(rt_cx, rt_cy), D2D1::Point2F(0, 0),
                                                                     logo_box_w * 0.55f, logo_box_h * 0.55f),
@@ -451,7 +443,7 @@ void Renderer::drawGlassy() {
                         const float rule_y = ty + th + 12.0f;
                         brush(D2D1::ColorF(bright_accent.r, bright_accent.g, bright_accent.b, 0.70f * logo_alpha));
                         target_->FillRoundedRectangle(
-                            D2D1::RoundedRect(D2D1::RectF(rt_cx - 24.0f, rule_y, rt_cx + 24.0f, rule_y + 2.5f), 1.25f, 1.25f),
+                            corners::rect(D2D1::RectF(rt_cx - 24.0f, rule_y, rt_cx + 24.0f, rule_y + 2.5f), 1.25f, 1.25f),
                             solid_.Get());
                     }
                 }
@@ -472,9 +464,9 @@ void Renderer::drawGlassy() {
                 const float sw = std::min(168.0f, std::ceil(textAdvance(g.status, friend_status_font_.Get())) + 24.0f);
                 const auto sp = D2D1::RectF(meta_right - sw, meta_cy - 13.0f, meta_right, meta_cy + 13.0f);
                 brush(D2D1::ColorF(1.0f, 1.0f, 1.0f, 0.08f));
-                target_->FillRoundedRectangle(D2D1::RoundedRect(sp, 13.0f, 13.0f), solid_.Get());
+                target_->FillRoundedRectangle(corners::rect(sp, 13.0f, 13.0f), solid_.Get());
                 brush(D2D1::ColorF(1.0f, 1.0f, 1.0f, 0.16f));
-                target_->DrawRoundedRectangle(D2D1::RoundedRect(sp, 13.0f, 13.0f), solid_.Get(), 1.0f);
+                target_->DrawRoundedRectangle(corners::rect(sp, 13.0f, 13.0f), solid_.Get(), 1.0f);
                 textLine(g.status, sp.left + 8.0f, meta_cy, sw - 16.0f, friend_status_font_.Get(), gray(0.86f, content_alpha), DWRITE_TEXT_ALIGNMENT_CENTER);
                 meta_right = sp.left - 12.0f;
             }
@@ -496,7 +488,7 @@ void Renderer::drawGlassy() {
 
             const auto desc_r = glassy_layout::descriptionRect(width, height);
             const bool has_desc = !g.description.empty();
-            capsLine(has_desc || g.description_loading ? tr(L"OPIS") : tr(L"INFORMACJE"),
+            sectionLabel(has_desc || g.description_loading ? tr(L"Opis") : tr(L"Informacje"),
                      desc_r.left, rb_r.top + 78.0f, desc_r.right - desc_r.left, gray(0.50f, content_alpha));
 
             target_->PushAxisAlignedClip(box(desc_r), D2D1_ANTIALIAS_MODE_PER_PRIMITIVE);
@@ -585,7 +577,7 @@ void Renderer::drawGlassy() {
             const float gy = g.top_glide.value_or(target_r.top);
             const auto gr = D2D1::RectF(target_r.left, gy, target_r.right, gy + glassy_layout::rail_btn_size);
             brush(g.top_focus == glassy_layout::top_power ? D2D1::ColorF(0.86f, 0.24f, 0.24f, 0.95f) : buttonFill(0.95f));
-            target_->FillRoundedRectangle(D2D1::RoundedRect(gr, btn_rad, btn_rad), solid_.Get());
+            target_->FillRoundedRectangle(corners::rect(gr, btn_rad, btn_rad), solid_.Get());
         }
 
         for (int i = 0; i < glassy_layout::top_clock; ++i) {
@@ -595,9 +587,9 @@ void Renderer::drawGlassy() {
             const bool power = i == glassy_layout::top_power;
             if (!focused && hovered) {
                 brush(power ? D2D1::ColorF(0.85f, 0.22f, 0.22f, 0.26f) : D2D1::ColorF(1.0f, 1.0f, 1.0f, 0.13f));
-                target_->FillRoundedRectangle(D2D1::RoundedRect(box(ir), btn_rad, btn_rad), solid_.Get());
+                target_->FillRoundedRectangle(corners::rect(box(ir), btn_rad, btn_rad), solid_.Get());
                 brush(power ? D2D1::ColorF(0.95f, 0.38f, 0.38f, 0.40f) : D2D1::ColorF(1.0f, 1.0f, 1.0f, 0.20f));
-                target_->DrawRoundedRectangle(D2D1::RoundedRect(box(ir), btn_rad, btn_rad), solid_.Get(), 1.0f);
+                target_->DrawRoundedRectangle(corners::rect(box(ir), btn_rad, btn_rad), solid_.Get(), 1.0f);
             }
             const float cx = (ir.left + ir.right) * 0.5f, cy = (ir.top + ir.bottom) * 0.5f;
             const D2D1_COLOR_F ink = focused ? (power ? gray(0.99f) : buttonInk(1.0f, true, 1.0f))
@@ -613,7 +605,7 @@ void Renderer::drawGlassy() {
                     for (int c = 0; c < 2; ++c) {
                         const float sx = cx - sq - sp * 0.5f + c * (sq + sp);
                         const float sy = cy - sq - sp * 0.5f + r * (sq + sp);
-                        target_->FillRoundedRectangle(D2D1::RoundedRect(D2D1::RectF(sx, sy, sx + sq, sy + sq), 1.6f, 1.6f), solid_.Get());
+                        target_->FillRoundedRectangle(corners::rect(D2D1::RectF(sx, sy, sx + sq, sy + sq), 1.6f, 1.6f), solid_.Get());
                     }
                 break;
             }
@@ -635,7 +627,7 @@ void Renderer::drawGlassy() {
                 break;
             case glassy_layout::top_notifications: { // Bell + unread dot
                 brush(ink);
-                target_->DrawRoundedRectangle(D2D1::RoundedRect(D2D1::RectF(cx - 5.2f, cy - 6.2f, cx + 5.2f, cy + 3.2f), 4.8f, 4.8f), solid_.Get(), 1.7f);
+                target_->DrawRoundedRectangle(corners::rect(D2D1::RectF(cx - 5.2f, cy - 6.2f, cx + 5.2f, cy + 3.2f), 4.8f, 4.8f), solid_.Get(), 1.7f);
                 line(cx - 7.0f, cy + 3.2f, cx + 7.0f, cy + 3.2f, ink, 1.7f);
                 target_->FillEllipse(D2D1::Ellipse(D2D1::Point2F(cx, cy + 6.2f), 1.7f, 1.7f), solid_.Get());
                 if (context_->notifications_unread > 0) {
@@ -703,17 +695,17 @@ void Renderer::drawGlassy() {
 
             if (focused) {
                 brush(buttonFill(0.95f));
-                target_->FillRoundedRectangle(D2D1::RoundedRect(pr, pill_h * 0.5f, pill_h * 0.5f), solid_.Get());
+                target_->FillRoundedRectangle(corners::rect(pr, pill_h * 0.5f, pill_h * 0.5f), solid_.Get());
             } else {
-                const auto pill_glass = glassPanel(D2D1::RoundedRect(pr, pill_h * 0.5f, pill_h * 0.5f), 20.0f);
+                const auto pill_glass = glassPanel(corners::rect(pr, pill_h * 0.5f, pill_h * 0.5f), 20.0f);
                 glassFill(pill_glass, panel_tint, 1.0f);
                 if (hovered) {
                     brush(D2D1::ColorF(1.0f, 1.0f, 1.0f, 0.10f));
-                    target_->FillRoundedRectangle(D2D1::RoundedRect(pr, pill_h * 0.5f, pill_h * 0.5f), solid_.Get());
+                    target_->FillRoundedRectangle(corners::rect(pr, pill_h * 0.5f, pill_h * 0.5f), solid_.Get());
                 }
                 if (!pill_glass.frosted || hovered) {
                     brush(D2D1::ColorF(1.0f, 1.0f, 1.0f, hovered ? 0.28f : 0.10f));
-                    target_->DrawRoundedRectangle(D2D1::RoundedRect(pr, pill_h * 0.5f, pill_h * 0.5f), solid_.Get(), 1.0f);
+                    target_->DrawRoundedRectangle(corners::rect(pr, pill_h * 0.5f, pill_h * 0.5f), solid_.Get(), 1.0f);
                 }
             }
 
@@ -752,7 +744,7 @@ void Renderer::drawGlassy() {
                     const float bx = x + static_cast<float>(b) * (bar_w + bar_gap);
                     brush(D2D1::ColorF(col.r, col.g, col.b, col.a * (active ? (0.55f + 0.45f * lvl) : 1.0f)));
                     target_->FillRoundedRectangle(
-                        D2D1::RoundedRect(D2D1::RectF(bx, cy - h * 0.5f, bx + bar_w, cy + h * 0.5f), bar_w * 0.5f, bar_w * 0.5f),
+                        corners::rect(D2D1::RectF(bx, cy - h * 0.5f, bx + bar_w, cy + h * 0.5f), bar_w * 0.5f, bar_w * 0.5f),
                         solid_.Get());
                 }
             }
@@ -776,9 +768,9 @@ void Renderer::drawGlassy() {
         const float tcy = g.tip_y;
         const auto tr_box = D2D1::RectF(tx, tcy - th * 0.5f, tx + tw, tcy + th * 0.5f);
         brush(D2D1::ColorF(0.045f, 0.052f, 0.068f, 0.94f * a));
-        target_->FillRoundedRectangle(D2D1::RoundedRect(tr_box, 12.0f, 12.0f), solid_.Get());
+        target_->FillRoundedRectangle(corners::rect(tr_box, 12.0f, 12.0f), solid_.Get());
         brush(D2D1::ColorF(1.0f, 1.0f, 1.0f, 0.18f * a));
-        target_->DrawRoundedRectangle(D2D1::RoundedRect(tr_box, 12.0f, 12.0f), solid_.Get(), 1.1f);
+        target_->DrawRoundedRectangle(corners::rect(tr_box, 12.0f, 12.0f), solid_.Get(), 1.1f);
         textLine(tip, tr_box.left, tcy, tw, menu_font_.Get(), gray(0.97f, a), DWRITE_TEXT_ALIGNMENT_CENTER);
     }
 

@@ -43,4 +43,10 @@ inline std::wstring releaseText(std::wstring_view raw) { return game_index::rele
 inline bool samePicture(const ImageBytes& a, const ImageBytes& b) {
     return a == b || (a && b && a->size() == b->size() && *a == *b);
 }
+// One line on where a game stands: running, installing, installed, its file missing.
+inline std::wstring libraryStatus(const Game& game, SessionState session) {
+    return session == SessionState::frozen ? tr(L"Wstrzymana") : session == SessionState::running ? tr(L"W grze") :
+        game.installation.active() ? installationText(game.installation) : game.installed ? tr(L"Zainstalowane") :
+        localFileGame(game.source) ? missingFileLabel(game) : tr(L"Do instalacji");
+}
 }

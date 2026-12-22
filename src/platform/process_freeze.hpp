@@ -9,7 +9,7 @@
 // processes via NtSuspendProcess, as in Resource Monitor) and resumed later.
 // Nothing is dumped: Windows may page an idle game out under memory pressure.
 // Linux: SIGSTOP/SIGCONT/SIGKILL on the processes and, when suspending, every process
-// below them; identity is the PID with its start time (/proc/<pid>/stat). focus() is false.
+// below them; identity is the PID with its start time (/proc/<pid>/stat). macOS: the same, by sysctl.
 namespace process_freeze {
 enum class Result { ok, denied, gone };
 // All or nothing. On success `processes` keeps only the ones actually suspended;
@@ -23,7 +23,7 @@ Result resume(const std::vector<GameProcess>& processes);
 Result terminate(const std::vector<GameProcess>& processes);
 // Conservative: a process that cannot be inspected counts as alive.
 bool alive(const std::vector<GameProcess>& processes);
-// Restores and activates the largest visible top-level window of the processes.
+// Restores and activates the largest visible top-level window of the processes. Linux: X11 and XWayland windows only.
 bool focus(const std::vector<GameProcess>& processes);
 // Brings a window to the foreground even when this process is not in front (Windows; false elsewhere).
 bool bringForward(void* window); // An HWND.

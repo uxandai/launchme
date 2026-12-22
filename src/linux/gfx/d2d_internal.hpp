@@ -172,6 +172,9 @@ public:
     bool frostCapture() { return canvas_ && canvas_->frostCapture(); }
     bool frostDraw(const gx::Rect& bounds, float sigma, float opacity) { return canvas_ && canvas_->frostDraw(bounds, sigma, opacity); }
     bool upscaleDraw(ID2D1Bitmap* bitmap, const D2D1_RECT_F& dest, float opacity);
+#ifdef __APPLE__
+    bool screenFilter(const float* constants) { return canvas_ && canvas_->screenFilter(constants); }
+#endif
 
     HRESULT createBitmap(D2D1_SIZE_U size, const void* data, UINT32 pitch, const D2D1_BITMAP_PROPERTIES* properties, ID2D1Bitmap** bitmap);
     HRESULT createBitmap1(D2D1_SIZE_U size, const void* data, UINT32 pitch, const D2D1_BITMAP_PROPERTIES1* properties, ID2D1Bitmap1** bitmap);

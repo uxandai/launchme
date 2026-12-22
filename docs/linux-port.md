@@ -17,6 +17,7 @@ it has been tested far less than on Windows: expect bugs and missing pieces.
 | Stores | Steam (native, Flatpak, Snap), Heroic (Epic and GOG, launched through its legendary/gogdl backends with the game's Wine/Proton settings), Lutris, Prism Launcher/PolyMC/MultiMC, Amazon Games (Nile), Xbox (the `launchme-xbox` helper), Aurelia, [OpenBNet](openbnet.md) for Battle.net games; store launchers (Battle.net, EA app, Epic, Ubisoft, Rockstar, GOG Galaxy) installed into a prefix of their own |
 | Launcher window | The full launcher (`cmake/LinuxApp.cmake`): the Win32 surface the shared code calls is implemented on SDL3 (`src/linux/window`, `src/linux/win32`) |
 | Renderer | Direct2D, DirectWrite and WIC on Impeller (`src/linux/gfx`, kernel in `src/linux/impeller`): GPU through Vulkan, else OpenGL; fonts through Fontconfig and Impeller's typography; no CPU renderer |
+| Store installs | The native Linux build first (GOG `.sh`, itch.io), unpacked into the game's folder without running its installer; without one, the Windows build in its own prefix |
 | Windows games | umu-launcher, Proton or Wine with a prefix manager and per-game options (Settings → Library → Proton i Wine, [LINUX_WINE.md](LINUX_WINE.md)) |
 | Web view | `launchme-browser` helper on GTK 4 + WebKitGTK 6.0 when present, else the user's browser |
 | Plugins | HowLongToBeat and Achievements ship as `linux-x64` packages (`.so`) in the build and AppImage |
@@ -94,14 +95,23 @@ path in their first lines; adjust it for another machine.
 
 ## Known gaps
 
-- GOG offline installers report that they are unavailable (run them with *Add a game from its installer*).
-- No FPS reading (PresentMon has no Linux equivalent); no window focus or game-window lookup (Wayland).
+- Removed files go to the Trash of the drive they are on; where a drive allows none, the files stay and the launcher says so.
+- Amazon publishes Windows builds only.
+- Suspending a game (Quick Resume) stops all its processes with SIGSTOP. Going back raises its window through the window
+  manager (`src/platform/window_focus_linux.cpp`): X11 and XWayland, so Proton's games too. A native Wayland window cannot
+  be raised by another program: switch to it yourself.
+- The frame rate comes from [MangoHud](https://github.com/flightlessmango/MangoHud) (`src/platform/game_hud.cpp`): Launchme starts
+  the game with it and reads the log it writes. Without MangoHud there is no reading, and a game started by the
+  Steam client is not measured. The frame limit is MangoHud's too, with its two methods: *early* keeps the frame
+  times even, *late* the input lag low.
+- No window focus or game-window lookup (Wayland).
+- The CRT filter: Impeller has no pass over the whole frame. Windows and macOS have it.
 - Heroic: Amazon and sideloaded games; Lutris: games without a store; Heroic's AppImage hides its
   backends (games then launch through `heroic://`).
-- Images: GIF, TIFF, ICO, RLE BMP and animated WebP are not decoded.
+- Manuals (PDF) open inside Launchme with Poppler's programs (`poppler-utils`), else in the desktop's viewer.
+- Images: GIF, TIFF, ICO and RLE BMP are not decoded.
 - Flatpak Steam: automatic client process identification and library sync across sandbox namespaces
   remain experimental. Avoid running the native and Flatpak clients at the same time.
 - Updates: only as an AppImage (`launchme-<version>-x86_64.AppImage` release asset with a SHA-256).
-- Some messages still name Windows (no new translation keys yet).
 - No in-game overlay over other applications (Wayland): the Guide opens in the launcher's window.
 - Flatpak and AppStream packaging are still open.

@@ -65,6 +65,10 @@ LM_SRC="$PWD" bash tools/linux/make-appimage.sh "$PWD/build/linux" "$PWD/build/a
 
 For development builds, lookup checks the adjacent bundle, then `$XDG_DATA_HOME/launchme/openbnet/bin` (normally under `~/.local/share`), then PATH. If none is available, the optional build action uses the same pinned source and writes a local build.log in the managed directory.
 
+## macOS
+
+Experimental. `launchme-openbnet` is the same runner as on Windows, built from the same source with `macos.patch` on top. It signs in, installs and updates; the game itself starts in the Wine engine Launchme uses on macOS ([macos-port.md](macos-port.md)). It is built with the launcher when Cargo and Rust 1.92 or newer are found, and looked for next to it.
+
 ## Updating the dependency
 
 Both builds use [revision 05324d2](https://github.com/GloriousEggroll/openbnet/tree/05324d2d66961ab93ec45d464ca2babbff5324b5) under GPL-3.0-or-later. Update the archive revision and SHA-256 in both `helpers/openbnet/prepare.cmake` and `tools/linux/install-openbnet.sh`. Rebase the Windows patch and refresh the runner lockfile. Check the product IDs and CLI against upstream, refresh notices, run the offline tests and verify both packages. The Linux bundle includes the upstream notices, umu license and revision.

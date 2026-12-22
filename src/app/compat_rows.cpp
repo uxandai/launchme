@@ -4,6 +4,8 @@
 
 #ifndef _WIN32
 #include "compat_internal.hpp"
+#include "../i18n/size_text.hpp"
+#include "../library/mac_build.hpp"
 #include "../artwork/cover_cache.hpp"
 #include "../library/shortcuts.hpp"
 #include "../library/steam_accounts.hpp"
@@ -34,16 +36,6 @@ using namespace settings_ui;
 using namespace compat_detail;
 
 namespace {
-std::wstring sizeText(uint64_t bytes) {
-    const wchar_t* units[] = {L"B", L"KB", L"MB", L"GB", L"TB"};
-    double value = static_cast<double>(bytes);
-    int unit = 0;
-    while (value >= 1024 && unit < 4) { value /= 1024; ++unit; }
-    wchar_t text[32]{};
-    if (unit == 0) swprintf_s(text, L"%llu %ls", static_cast<unsigned long long>(bytes), units[0]);
-    else swprintf_s(text, value < 10 ? L"%.1f %ls" : L"%.0f %ls", value, units[unit]);
-    return text;
-}
 
 constexpr std::pair<const char*, const wchar_t*> wine_programs[] = {
     {"winecfg", trKey(L"Konfiguracja Wine (winecfg)")},
@@ -99,6 +91,27 @@ void Launcher::compatSettingsRows() {
     };
     switch (frame->page) {
     case Page::compat: {
+#ifdef __APPLE__ // What this Mac needs before a Windows game starts.
+        if (compat_.tools_loaded) {
+            section(tr(L"Ten Mac"));
+            const auto engine = compat_tools::resolve(compat_.tools, store::defaultTool());
+            const auto needed = [&](const wchar_t* title, const wchar_t* ready, const wchar_t* missing, bool lacking, const char* command) {
+                Row row{Id::compat_command, Control::action, title, lacking ? missing : ready, lacking ? tr(L"Kopiuj polecenie") : tr(L"Gotowe")};
+                row.key = command; row.locked = !lacking;
+                add(std::move(row));
+            };
+            Row row{Id::compat_engine, Control::action, tr(L"Silnik gier Windows"), engine ? engine->name : std::wstring(tr(L"Soju: Wine z grafiką Apple. Instaluje się raz, dla wszystkich sklepów.")),
+                engine ? tr(L"Gotowe") : tr(L"Zainstaluj…")};
+            row.locked = engine.has_value();
+            add(std::move(row));
+            if (engine && mac_build::ofFile(engine->wine) == MacBuild::intel)
+                needed(L"Rosetta 2", tr(L"Tłumaczy programy dla procesorów Intel."), tr(L"Silnik jest zbudowany dla procesorów Intel. Wpisz w Terminalu: softwareupdate --install-rosetta"),
+                       wine_runner::rosettaMissing(*engine), "softwareupdate --install-rosetta");
+            if (engine && engine->origin == compat_tools::Origin::soju)
+                needed(L"Apple Game Porting Toolkit", tr(L"Direct3D 11 i 12 przez Metal."), tr(L"Bez niego gry z Direct3D 12 nie ruszą. Wpisz w Terminalu: soju gptk"),
+                       wine_runner::gptkMissing(*engine), "soju gptk");
+        }
+#endif
         section(tr(L"Gry"));
         {
             Row row{Id::compat_install_game, Control::action, tr(L"Dodaj grę z instalatora"),
@@ -109,7 +122,7 @@ void Launcher::compatSettingsRows() {
             add(std::move(row));
         }
         add({Id::compat_stores_open, Control::count, tr(L"Sklepy i launchery"),
-             tr(L"Battle.net, EA app, Epic, Ubisoft Connect, Rockstar i GOG Galaxy: każdy w swoim prefiksie, jednym kliknięciem."),
+             tr(L"Każdy w swoim prefiksie, jednym kliknięciem."),
              std::to_wstring(std::count_if(std::begin(store_installers), std::end(store_installers),
                                            [&](const StoreInstaller& store) { return installedStore(store); }))});
         section(tr(L"Domyślnie"));
@@ -133,6 +146,7 @@ void Launcher::compatSettingsRows() {
         add({Id::compat_prefixes, Control::count, tr(L"Prefiksy"), tr(L"Nazwane prefiksy i prefiksy gier: wersja, rozmiar, winecfg, winetricks."),
              compat_.tools_loaded ? std::to_wstring(compat_.prefixes.size()) : std::wstring(L"…")});
         add({Id::compat_prefix_root, Control::action, tr(L"Folder prefiksów"), store::prefixRoot().wstring(), tr(L"Zmień")});
+#ifndef __APPLE__ // Steam's Linux Runtime.
         {
             Row umu{Id::compat_umu, Control::action, L"umu-launcher",
                 compat_.umu_run.empty() ? std::wstring(tr(L"Proton w Steam Linux Runtime z poprawkami protonfixes, jak w Steamie. Zalecany.")) :
@@ -140,10 +154,13 @@ void Launcher::compatSettingsRows() {
                 compat_.umu_run.empty() ? tr(L"Pobierz") : tr(L"Wersje")};
             add(std::move(umu));
         }
+#endif
         section(tr(L"Zainstalowane"));
         if (!compat_.tools_loaded) add({Id::compat_status, Control::action, tr(L"Szukanie Protona i Wine…"), {}, {}, false}).locked = true;
+#ifndef __APPLE__ // There "Ten Mac" says it, with the way to get one.
         else if (runners.empty())
             add({Id::compat_status, Control::action, tr(L"Brak Protona i Wine"), tr(L"Pobierz GE-Proton poniżej: najlepszy wybór dla większości gier."), {}}).locked = true;
+#endif
         const auto global = store::defaultTool();
         for (const auto& tool : runners) {
             std::wstring description = wide(tool.family);
@@ -170,6 +187,7 @@ void Launcher::compatSettingsRows() {
             if (tool.removable) row.choices.push_back({compat_.confirm == "tool:" + tool.id ? tr(L"Potwierdź usunięcie") : tr(L"Usuń"), 0, false, L"remove"});
             if (!row.choices.empty()) add(std::move(row));
         }
+#ifndef __APPLE__ // None of them are built for macOS: its Wine comes with Soju (Stores, Launchers).
         section(tr(L"Pobierz"));
         for (const auto& source : compat_tools::sources()) {
             const bool runner = source.kind == compat_tools::Kind::proton || source.kind == compat_tools::Kind::wine;
@@ -186,6 +204,7 @@ void Launcher::compatSettingsRows() {
             row.key = source.id;
             add(std::move(row));
         }
+#endif
         break;
     }
     case Page::compat_source: {
@@ -195,11 +214,11 @@ void Launcher::compatSettingsRows() {
         if (found == compat_.releases.end() && !compat_.releases_loading.contains(source->id)) compatLoadReleases(source->id, false);
         if (std::string_view(source->id) == "ge-proton")
             add({Id::compat_auto_update, Control::toggle, tr(L"Aktualizuj automatycznie"),
-                 tr(L"Raz dziennie pobiera nowe wydanie, gdy używasz GE-Protona. Gry z wersją automatyczną od razu go używają, wybrane wersje zostają."),
+                 tr(L"Raz dziennie pobiera nowe wydanie. Gry z wybraną wersją zostają przy niej."),
                  {}, settings_.compat_auto_update});
         if (source->kind == compat_tools::Kind::proton)
             add({Id::compat_steam_target, Control::toggle, tr(L"Instaluj także dla Steama"),
-                 tr(L"Do compatibilitytools.d Steama: ta wersja będzie też do wyboru we właściwościach gier Steam."), {}, compat_.steam_target});
+                 tr(L"Ta wersja będzie też do wyboru we właściwościach gier Steam."), {}, compat_.steam_target});
         if (found == compat_.releases.end()) {
             add({Id::compat_status, Control::action, tr(L"Ładowanie listy wydań…"), L"github.com/" + wide(source->repository), {}}).locked = true;
             break;
@@ -214,14 +233,14 @@ void Launcher::compatSettingsRows() {
             const bool installed = compat_tools::installed(release, compat_.tools);
             const bool active = compat_.install && compat_.install->source == release.source && compat_.install->tag == release.tag;
             std::wstring description = wide(release.published);
-            if (release.size) description += L" · " + sizeText(release.size);
+            if (release.size) description += L" · " + size_text::of(release.size);
             if (release.digest == compat_tools::Digest::none) description += L" · " + std::wstring(tr(L"bez sumy kontrolnej"));
             if (active) {
                 const auto& progress = compat_.install->progress;
                 const auto phase = progress.phase == compat_tools::Progress::Phase::download ? tr(L"Pobieranie") :
                                    progress.phase == compat_tools::Progress::Phase::verify ? tr(L"Sprawdzanie") : tr(L"Rozpakowywanie");
                 description = phase + (progress.total ? L" " + std::to_wstring(progress.done * 100 / progress.total) + L"% · " +
-                                                        sizeText(progress.done) + L" / " + sizeText(progress.total) : std::wstring(L"…"));
+                                                        size_text::of(progress.done) + L" / " + size_text::of(progress.total) : std::wstring(L"…"));
             }
             Row row{Id::compat_release, Control::action, release.name, std::move(description),
                 active ? tr(L"Anuluj") : installed ? tr(L"Zainstalowana") : tr(L"Pobierz")};
@@ -250,7 +269,7 @@ void Launcher::compatSettingsRows() {
             add(std::move(row));
         }
         add({Id::compat_status, Control::action, tr(L"Jak to działa"),
-             tr(L"Oficjalny instalator działa w nowym prefiksie (najlepiej z GE-Proton lub Proton-CachyOS); po instalacji sklep trafia do biblioteki. Gry instalujesz już w nim."),
+             tr(L"Oficjalny instalator uruchomi się w nowym prefiksie, a sklep trafi do biblioteki. Gry instalujesz już w nim."),
              {}}).locked = true;
         break;
     }
@@ -270,7 +289,7 @@ void Launcher::compatSettingsRows() {
             const bool exists = std::filesystem::exists(entry.path, ec);
             if (exists && size == compat_.sizes.end()) compatMeasure(entry.path);
             Row row{Id::prefix_entry, Control::count, compatPrefixName(entry), std::move(description),
-                !exists ? std::wstring(tr(L"Pusty")) : size == compat_.sizes.end() ? std::wstring(L"…") : sizeText(size->second)};
+                !exists ? std::wstring(tr(L"Pusty")) : size == compat_.sizes.end() ? std::wstring(L"…") : size_text::of(size->second)};
             row.key = keyOf(entry.path);
             add(std::move(row));
         }
@@ -287,7 +306,7 @@ void Launcher::compatSettingsRows() {
         add(std::move(name));
         {
             Row row{Id::prefix_tool, Control::choice, tr(L"Wersja Protona / Wine"),
-                tr(L"Gry w tym prefiksie używają jej, gdy nie wybrały własnej. Zmiana głównej wersji (np. Wine 9 → 10) aktualizuje prefiks.")};
+                tr(L"Dla gier w tym prefiksie bez własnego wyboru. Zmiana głównej wersji (np. Wine 9 → 10) aktualizuje prefiks.")};
             toolChoices(row, entry.info.compat_tool, tr(L"Domyślna: ") + compatToolName(store::defaultTool()));
             if (const auto warning = runnerWarning(compat_.tools, store::effectiveTool({}, path), path); !warning.empty()) row.description = warning;
             row.key = frame->key;
@@ -301,7 +320,7 @@ void Launcher::compatSettingsRows() {
             if (std::filesystem::exists(path, ec) && size == compat_.sizes.end()) compatMeasure(path);
             Row row{Id::prefix_size, Control::action, tr(L"Rozmiar"),
                 compat_.measuring.contains(path.lexically_normal()) ? std::wstring(tr(L"Liczenie…")) :
-                size == compat_.sizes.end() ? std::wstring(tr(L"Pusty")) : sizeText(size->second),
+                size == compat_.sizes.end() ? std::wstring(tr(L"Pusty")) : size_text::of(size->second),
                 tr(L"Przelicz")};
             row.key = frame->key;
             add(std::move(row));
@@ -342,10 +361,16 @@ void Launcher::compatSettingsRows() {
             add(std::move(row));
         }
         add({Id::prefix_run, Control::action, tr(L"Uruchom program w prefiksie"), tr(L"Instalator, łatka albo menedżer modów (.exe, .msi, .bat)."), tr(L"Wybierz…")}).key = frame->key;
+        {
+            Row copy{Id::prefix_copy, Control::action, tr(L"Zrób kopię"), tr(L"Drugi prefiks z tą samą zawartością, np. do wypróbowania moda. Najpierw zamknij gry z tego prefiksu."), tr(L"Kopiuj")};
+            copy.key = frame->key;
+            copy.locked = !exists;
+            add(std::move(copy));
+        }
         add({Id::prefix_kill, Control::action, tr(L"Zakończ procesy prefiksu"), tr(L"wineserver -k: gdy gra albo instalator się zawiesi."), tr(L"Zakończ")}).key = frame->key;
         {
             Row row{Id::prefix_delete, Control::action, tr(L"Usuń prefiks"),
-                tr(L"Usuwa dysk C: prefiksu z zapisami gier, które trzymają je w nim. Gry dostaną nowy przy następnym uruchomieniu."),
+                tr(L"Usuwa dysk C: razem z zapisami gier, które się na nim znajdują."),
                 compat_.confirm == "prefix:" + frame->key ? tr(L"Potwierdź") : tr(L"Usuń")};
             row.key = frame->key;
             row.lines = 3;
@@ -382,6 +407,9 @@ void Launcher::compatSettingsRows() {
                 info(tr(L"Użyty prefiks"), report.prefix);
             }
             add(std::move(scope));
+#ifdef __APPLE__
+            add({Id::launch_protondb, Control::action, L"AppleGamingWiki", tr(L"Jak ta gra działa na Macu: opinie, grafika i znane problemy."), tr(L"Otwórz")});
+#endif
             if (const auto rating = protonDbLabel(compat_.game); !rating.empty())
                 add({Id::launch_protondb, Control::action, L"ProtonDB", rating + L"\n" + tr(L"Ocena graczy i Valve: jak gra działa przez Protona i na Steam Decku."),
                      tr(L"Otwórz")});
@@ -390,8 +418,8 @@ void Launcher::compatSettingsRows() {
             // Protontricks for any game: winetricks with this game's Proton (or Wine), prefix and umu ID.
             if (const auto launch = store::compatLaunch(compat_.game)) {
                 const bool available = wine_runner::winetricksAvailable(*launch);
-                Row tricks{Id::launch_tricks, Control::choice, L"Protontricks",
-                    available ? std::wstring(tr(L"Winetricks z Protonem i prefiksem tej gry: biblioteki Microsoft, czcionki, poprawki. Także dla gier spoza Steam.")) :
+                Row tricks{Id::launch_tricks, Control::choice, tr(L"Protontricks"),
+                    available ? std::wstring(tr(L"Biblioteki Microsoft, czcionki i poprawki dla tej gry.")) :
                                 std::wstring(tr(L"Zainstaluj winetricks (albo umu-launcher), aby tego użyć.")),
                     tr(L"Wybierz…")};
                 tricks.choice = -1;
@@ -424,7 +452,7 @@ void Launcher::compatSettingsRows() {
             Row row{Id::launch_option, Control::toggle, label(option.label), {}};
             row.key = option.id;
             row.dense = true;
-            row.detail = wide(option.sets);
+            row.detail = wide(catalog::setsHere(option));
             if (id == "compat_tool") {
                 row.control = Control::choice;
                 row.description = label(option.description);
@@ -462,7 +490,7 @@ void Launcher::compatSettingsRows() {
                 std::wstring description = label(option.description);
                 if (option.runners == catalog::proton) description += L" " + std::wstring(tr(L"Tylko Proton."));
                 else if (option.runners == catalog::wine) description += L" " + std::wstring(tr(L"Tylko zwykłe Wine."));
-                row.description = description + L"\n" + wide(option.sets);
+                row.description = description + L"\n" + wide(catalog::setsHere(option));
                 row.lines = 3;
                 switch (option.type) {
                 case catalog::Type::toggle: row.checked = value == "1"; break;
@@ -491,7 +519,7 @@ void Launcher::compatSettingsRows() {
         // Environment variables: the switches above show some; each other one as a row of its own.
         const auto shownAsSwitch = [](const LaunchOptions::Variable& variable) {
             const auto* shown = catalog::forVariable(variable.name);
-            return shown && (shown->type == catalog::Type::toggle ? variable.value == shown->variable_on :
+            return shown && catalog::offered(*shown) && (shown->type == catalog::Type::toggle ? variable.value == shown->variable_on :
                              std::any_of(shown->choices.begin(), shown->choices.end(), [&](const catalog::Choice& c) { return variable.value == c.value; }));
         };
         const auto variableRow = [&](const std::string& name, const std::string* value) {
@@ -556,7 +584,7 @@ void Launcher::compatSettingsRows() {
             const auto has = [&](std::wstring_view text) { return unicode_text::lower(text).find(wanted) != std::wstring::npos; };
             int found = 0;
             for (const auto& option : catalog::options()) {
-                if (option.depends_on && catalog::value(options, option.depends_on) != "1") continue;
+                if (!catalog::offered(option) || (option.depends_on && catalog::value(options, option.depends_on) != "1")) continue;
                 if (!has(label(option.label)) && !has(label(option.description)) && !has(wide(option.sets)) && !has(wide(option.id))) continue;
                 if (std::string_view(option.id) == "dll_overrides") { dllRows([&](Row row) { add(std::move(row)); }); ++found; continue; }
                 if (auto row = optionRow(option)) { add(std::move(*row)); ++found; }
@@ -577,7 +605,7 @@ void Launcher::compatSettingsRows() {
             if (open) {
                 const auto nested = [&](Row row) { row.indent = 1; add(std::move(row)); };
                 for (const auto& option : catalog::options()) {
-                    if (!overrides.contains(overrideId(option))) continue;
+                    if (!catalog::offered(option) || !overrides.contains(overrideId(option))) continue;
                     if (std::string_view(option.id) == "dll_overrides") {
                         Row row{Id::launch_option, Control::text, tr(L"Biblioteki DLL (WINEDLLOVERRIDES)"), label(option.description),
                             options.dll_overrides.empty() ? std::wstring(tr(L"Brak")) : wide(options.dll_overrides)};
@@ -597,6 +625,9 @@ void Launcher::compatSettingsRows() {
         const LaunchOptions plain;
         for (const auto& fold : folds) {
             if (fold.section == catalog::Section::gamescope && !options.gamescope) continue; // Its options follow its switch.
+            if (fold.section && std::none_of(catalog::options().begin(), catalog::options().end(), [&](const catalog::Option& option) {
+                    return option.section == *fold.section && catalog::offered(option);
+                })) continue; // Nothing for this system.
             const auto in = [&](const catalog::Option& option) {
                 return fold.section ? option.section == *fold.section && std::string_view(option.id) != "dll_overrides" :
                                       std::string_view(option.id) == "dll_overrides";
@@ -627,7 +658,7 @@ void Launcher::compatSettingsRows() {
             const auto nested = [&](Row row) { row.indent = 1; add(std::move(row)); };
             if (!fold.section) { dllRows(nested); continue; }
             for (const auto& option : catalog::options()) {
-                if (option.section != *fold.section) continue;
+                if (option.section != *fold.section || !catalog::offered(option)) continue;
                 const std::string_view id = option.id;
                 if (option.depends_on && catalog::value(options, option.depends_on) != "1") continue;
                 if (id == "environment") {
@@ -641,11 +672,13 @@ void Launcher::compatSettingsRows() {
                                 nested(variableRow(variable.name, nullptr));
                     nested({Id::launch_env_add, Control::text, tr(L"Dodaj zmienną"),
                             tr(L"NAZWA=wartość. Ma pierwszeństwo przed przełącznikami powyżej."), tr(L"Dodaj…")});
+#ifndef __APPLE__ // They are Proton's, Mesa's and the like.
                     Row presets{Id::launch_env_preset, Control::choice, tr(L"Popularne zmienne"), tr(L"Często polecane na ProtonDB i PCGamingWiki."), tr(L"Wybierz…")};
                     presets.choice = -1;
                     for (const auto& preset : catalog::variablePresets())
                         presets.choices.push_back({label(preset.label) + L" (" + wide(preset.name) + L"=" + wide(preset.value) + L")", 0, false, wide(preset.name)});
                     nested(std::move(presets));
+#endif
                     continue;
                 }
                 auto row = optionRow(option);
@@ -656,7 +689,7 @@ void Launcher::compatSettingsRows() {
                     Row tools{Id::prefix_entry, Control::page, tr(L"Narzędzia prefiksu"), tr(L"Rozmiar, winecfg, winetricks, instalatory i usuwanie."), {}};
                     const auto effective = options.prefix.empty() ? mine_prefix : options.prefix;
                     tools.key = keyOf(effective.lexically_normal());
-                    if (const auto size = compat_.sizes.find(effective.lexically_normal()); size != compat_.sizes.end()) tools.value = sizeText(size->second);
+                    if (const auto size = compat_.sizes.find(effective.lexically_normal()); size != compat_.sizes.end()) tools.value = size_text::of(size->second);
                     else if (std::error_code ec; std::filesystem::exists(effective, ec)) compatMeasure(effective);
                     nested(std::move(tools));
                 }
@@ -669,7 +702,7 @@ void Launcher::compatSettingsRows() {
                 const bool in_steam = hasShortcut(compat_.game, ShortcutPlace::steam);
                 add({Id::launch_steam, Control::action, L"Steam",
                      in_steam ? std::wstring(tr(L"Gra jest w bibliotece Steam: Steam uruchamia ją przez Launchme, z tymi opcjami.")) :
-                                std::wstring(tr(L"Skrót w bibliotece Steam (także w trybie gry na Steam Decku), z grafikami; gra startuje przez Launchme.")),
+                                std::wstring(tr(L"Skrót z grafikami w bibliotece Steam, także na Steam Decku.")),
                      in_steam ? tr(L"Usuń ze Steam") : tr(L"Dodaj do Steam")});
             }
             if (shortcutAvailable(compat_.game, ShortcutPlace::desktop)) {

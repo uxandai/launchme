@@ -85,7 +85,7 @@ int LauncherUiTest::padCursor(HWND window) {
     // A click on the bent picture lands where it shows: the centre stays, a corner moves outwards.
     float x = 400, y = 300; app.crtPoint(x, y);
     RECT client{}; GetClientRect(window, &client);
-    if (client.right > 0 && !(x < 400)) return 31018;
+    if (app.crtSettings().on && client.right > 0 && !(x < 400)) return 31018; // Not on Linux.
     app.settings_.crt = false; app.applyCrt();
     return 0;
 }

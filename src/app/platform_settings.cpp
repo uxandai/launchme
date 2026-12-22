@@ -134,24 +134,24 @@ void Launcher::pcSettingsRows() {
             if (!has_root) desc = tr(L"Nie znaleziono folderu instalacji Steam.");
             else if (installed && connected) desc = tr(L"Plik .cef-enable-remote-debugging aktywny. Połączono ze Steam.");
             else if (installed) desc = tr(L"Plik .cef-enable-remote-debugging istnieje — zrestartuj Steam, aby aktywować mostek.");
-            else desc = tr(L"Tworzy plik .cef-enable-remote-debugging w folderze Steam (wymaga restartu Steam). Włącza zapis na żywo kolekcji, ukrytych i prywatnych gier.");
+            else desc = tr(L"Kolekcje oraz ukryte i prywatne gry zapisują się od razu. Wymaga restartu Steama.");
             Row bridge{Id::steam_cef_bridge, Control::toggle, tr(L"Mostek Steam (CEF)"), std::move(desc), {}, installed};
             bridge.locked = !has_root;
             add(std::move(bridge));
         }
         add({Id::steam_account_switch, Control::toggle, tr(L"Przełączanie kont Steam"),
-            tr(L"Gra zainstalowana z innego konta zapamiętanego w Steam: Steam uruchamia się ponownie na tym koncie, potem gra."),
+            tr(L"Dla gry z innego konta Steam uruchomi się ponownie na tym koncie."),
             {}, settings_.steam_account_switch});
         add({Id::steam_install_dialog, Control::toggle, tr(L"Instalacja Steam w launcherze"),
-            tr(L"Biblioteka gry wybierana w launcherze, z wolnym miejscem; Steam pobiera ją po ponownym uruchomieniu w tle."),
+            tr(L"Wybór biblioteki z wolnym miejscem. Steam pobiera grę po restarcie w tle."),
             {}, settings_.steam_install_dialog});
         if (aurelia_authenticated_) {
             Row integration{Id::aurelia, Control::toggle, tr(L"Rozszerzona integracja Aurelia"),
-                tr(L"Osobny program do zarządzania grami Steam bez klienta Steam: instalacja, aktualizacje, zapisy w chmurze, DLC i Warsztat. Szczegóły na jego stronie."), {}, settings_.aurelia};
+                tr(L"Instalacja, aktualizacje, zapisy w chmurze, DLC i Warsztat bez klienta Steam."), {}, settings_.aurelia};
             integration.section = L"Aurelia"; add(std::move(integration));
             // Aurelia instead of the Steam client: the library comes from it too (after a restart, as the
             // library worker starts once), and every game installs, updates and starts through it.
-            std::wstring replaces = tr(L"Konto, posiadane i zainstalowane gry, kolekcje, ukryte i czas gry z Aurelii; instalacja, aktualizacje i uruchamianie bez klienta Steam. Wyjątki ustawisz przy grze.");
+            std::wstring replaces = tr(L"Biblioteka, instalacja i uruchamianie gier bez klienta Steam. Wyjątki ustawisz przy grze.");
             replaces += L"\n" + std::wstring(tr(L"Gry z Family Sharing na Windows wymagają klienta Steam. Biblioteka przełącza się po ponownym uruchomieniu Launchme."));
             if (settings_.aurelia && settings_.aurelia_default != aurelia_library_source_ && aurelia_steam_client_)
                 replaces += L"\n" + std::wstring(tr(L"Wymaga ponownego uruchomienia Launchme"));
@@ -195,12 +195,14 @@ void Launcher::pcSettingsRows() {
         if (is_gog) {
             // Comet: the games' Galaxy features with this account, without the Galaxy client.
             Row comet{Id::gog_comet, Control::toggle, tr(L"Osiągnięcia bez Galaxy"),
-                tr(L"Gra GOG uruchomiona z Launchme dostaje Comet (otwarty zamiennik usługi GOG Galaxy) z połączonym kontem: osiągnięcia, statystyki i rankingi trafiają na konto GOG. Pobierany raz, około 14 MB. Gdy Galaxy działa, odpowiada samo."),
+                tr(L"Osiągnięcia, statystyki i rankingi GOG bez Galaxy. Pobierany raz, około 14 MB."),
                 {}, settings_.gog_comet};
             comet.lines = 3;
             add(std::move(comet));
             std::vector<Row> service;
+#ifndef __APPLE__ // galaxy-helper, its way into Wine, is a Linux library.
             gogOverlayRow(service);
+#endif
             gogGalaxyServiceRow(service);
             for (auto& row : service) add(std::move(row));
         }
@@ -265,7 +267,7 @@ void Launcher::pcSettingsRows() {
     if (source == GameSource::itch) {
         const bool has_key = !userSecret(L"ITCH_API_KEY", L"itch_api_key.txt").empty();
         add({Id::itch_key, Control::secret, tr(L"Klucz API itch.io"),
-            tr(L"Z itch.io → Settings → API keys (lub zmienna ITCH_API_KEY). Zapisywany lokalnie w postaci zaszyfrowanej."),
+            tr(L"Z itch.io → Settings → API keys. Zapisywany w postaci zaszyfrowanej."),
             has_key ? std::wstring(tr(L"Zapisane")) : std::wstring(tr(L"Brak"))});
         add({Id::itch_refresh, Control::action, tr(L"Biblioteka"),
             itch_syncing_ ? std::wstring(tr(L"Synchronizacja z itch.io…"))
@@ -295,10 +297,12 @@ void Launcher::pcSettingsRows() {
         add({Id::pc_connect, Control::action, tr(L"Konto"), xbox_account::statusText(state), busy ? tr(L"Anuluj") : connected ? tr(L"Zmień konto") : tr(L"Połącz")});
         const auto sync = syncedAt(state.synced_at);
         add({connected ? Id::xbox_refresh : Id::pc_refresh, Control::action, tr(L"Biblioteka"), library(source) + (sync.empty() ? L"" : L" · " + sync), tr(L"Odśwież")});
+#ifdef _WIN32 // Elsewhere there is no Xbox app: the helper is the only way (xboxOwnInstall).
         Row own{Id::xbox_own_install, Control::toggle, tr(L"Instalacja przez Launchme (eksperymentalne)"),
-            tr(L"Gry GDK pobiera pomocnik Xodus do wybranego folderu, bez aplikacji Xbox. Gra może nie wystartować bez usług Gaming Services."),
+            tr(L"Gry pobiera Xodus, bez aplikacji Xbox. Niektóre mogą wymagać Gaming Services."),
             {}, settings_.xbox_own_install};
         own.locked = !connected; add(std::move(own));
+#endif
         if (connected) {
             // The account's offline PC: Microsoft keeps one per account and limits changes, so a
             // change needs a second press, with the changes left shown.
@@ -339,6 +343,8 @@ void Launcher::pcSettingsRows() {
         Row toggle{Id::openbnet_toggle, Control::toggle, tr(L"Używaj OpenBNet"),
 #ifdef _WIN32
             tr(L"Połącz konto, instaluj i uruchamiaj zgodne gry bez oficjalnego klienta."),
+#elif defined(__APPLE__)
+            tr(L"Instaluj i uruchamiaj zgodne gry przez Wine, bez oficjalnego klienta."),
 #else
             tr(L"Importuj instalacje z OpenBNet i uruchamiaj je przez umu i Proton."),
 #endif
@@ -353,7 +359,7 @@ void Launcher::pcSettingsRows() {
             login.locked = state.busy;
             add(std::move(login));
         }
-#else
+#elif !defined(__APPLE__) // macOS: Launchme's own helper, nothing to build or open.
         if (enabled) {
             const auto paths = openbnet::locations();
             Row client_row{Id::openbnet_client, Control::action, tr(L"Klient OpenBNet"),
@@ -372,7 +378,13 @@ void Launcher::pcSettingsRows() {
             games.locked = state.busy || pc_scanning_;
             add(std::move(games));
         }
-        if (!enabled && !linked) {
+#ifdef __APPLE__
+        // No sign-in window of OpenBNet's here: the account's games come from the pasted page.
+        const bool by_hand = !linked;
+#else
+        const bool by_hand = !enabled && !linked;
+#endif
+        if (by_hand) {
             add({Id::battlenet_import, Control::action, tr(L"Ręczny import gier"),
                 state.snapshot ? syncedAt(state.snapshot->synced_at) : std::wstring(tr(L"Skopiuj listę gier ze strony konta lub włącz OpenBNet.")),
                 state.busy ? tr(L"Importowanie…") : state.awaiting ? tr(L"Anuluj") : state.snapshot ? tr(L"Odśwież") : tr(L"Importuj")});
@@ -382,11 +394,11 @@ void Launcher::pcSettingsRows() {
         add({Id::openbnet_more, Control::fold, tr(L"Więcej opcji"), tr(L"Instalacje, oficjalny klient i projekt OpenBNet"), {}, openbnet_more_});
         if (!openbnet_more_) return;
         const auto first = settings_rows_.size();
-#ifdef _WIN32
+#if defined(_WIN32) || defined(__APPLE__)
         if (enabled) {
             const auto paths = openbnet::locations(settings_.openbnet_folder);
             Row folder{Id::openbnet_folder, Control::action, tr(L"Folder gier OpenBNet"),
-                paths.program.empty() ? std::wstring(tr(L"Brakuje launchme-openbnet.exe obok programu Launchme.")) :
+                paths.program.empty() ? std::wstring(tr(L"Brakuje programu launchme-openbnet obok Launchme.")) :
                 settings_.openbnet_folder.empty() ? std::wstring(tr(L"Wykrywanie automatyczne lub folder z plikiem .build.info.")) :
                 settings_.openbnet_folder.wstring(), settings_.openbnet_folder.empty() ? tr(L"Wskaż…") : tr(L"Wyczyść")};
             folder.locked = paths.program.empty();
@@ -418,6 +430,9 @@ void Launcher::pcSettingsRows() {
     } else {
         add({Id::pc_refresh, Control::action, tr(L"Biblioteka"), library(source), tr(L"Odśwież")});
     }
+#ifndef _WIN32
+    if (source == GameSource::xbox) return; // The Xbox app is Windows' own.
+#endif
     const bool client = std::any_of(pc_clients_.begin(), pc_clients_.end(), [&](const auto& entry) { return entry.source == source && !entry.executable.empty(); });
     add({Id::pc_client, Control::action, tr(L"Klient"), {}, client ? tr(L"Otwórz klienta") : tr(L"Pobierz klienta")});
 }
@@ -523,7 +538,7 @@ bool Launcher::pcSettingsActivate(const Row& row) {
         buildSettingsRows();
         audio_.context();
     }
-#ifdef _WIN32
+#if defined(_WIN32) || defined(__APPLE__)
     else if (row.id == Id::openbnet_folder) {
         const auto update = [this](const std::filesystem::path& path) {
             settings_.openbnet_folder = path;
@@ -615,9 +630,11 @@ bool Launcher::pcSettingsActivate(const Row& row) {
         file_browser::Request request;
         request.mode = file_browser::Mode::file;
         request.title = tr(L"Wskaż Prism Launcher lub MultiMC");
+#ifdef _WIN32
         request.extensions = {L".exe"};
         request.filter_label = tr(L"Programy (.exe)");
-        openFileBrowser(std::move(request), [this](const std::filesystem::path& picked) { setMultimcPath(picked); });
+#endif
+        openFileBrowser(std::move(request), [this](const std::filesystem::path& picked) { setMultimcPath(mac_build::launchable(picked)); });
     }
     else if (row.id == Id::pc_client) {
         const auto action = connectPcClient(row.source, pc_clients_);
@@ -735,94 +752,4 @@ void Launcher::cancelPlatformSignIn(GameSource source) {
     else if (source == GameSource::amazon && signing(amazon_state_.state)) amazonCommand(amazon::Command::cancel);
     else if (source == GameSource::xbox && xboxSigning(xbox_state_.state)) xboxCommand(xbox_account::Command::cancel);
     else if ((source == GameSource::ea || source == GameSource::battlenet) && webImport(source).awaiting) cancelWebImport(source);
-}
-
-namespace {
-Game makeItchGame(const itch::OwnedGame& owned) {
-    Game g;
-    g.kind = GameKind::store;
-    g.source = GameSource::itch;
-    g.source_id = std::to_string(owned.game_id);
-    g.name = owned.title;
-    g.installed = false;
-    g.store_tall_art = text_encoding::utf8Lenient(owned.cover_url);
-    if (!owned.url.empty()) g.install_action = GameAction{owned.url, {}, {}, ActionKind::open_client};
-    return g;
-}
-} // namespace
-
-void Launcher::loadCachedItchLibrary() {
-    const auto file = userConfigDirectory() / L"cache" / L"itch_library.json";
-    const auto text = file_io::readText(file, 8u << 20);
-    if (text.empty()) return;
-    const auto root = json::parse(text);
-    if (!root || root->type != json::Value::Type::array) return;
-    itch_library_.clear();
-    for (const auto& item : root->elements) {
-        if (item.type != json::Value::Type::object) continue;
-        itch::OwnedGame owned;
-        if (const auto* id = item.get("id"); id && id->type == json::Value::Type::number) owned.game_id = static_cast<uint64_t>(id->numeric);
-        if (const auto* t = item.get("title"); t && t->type == json::Value::Type::string) owned.title = text_encoding::wideLenient(t->text);
-        if (const auto* u = item.get("url"); u && u->type == json::Value::Type::string) owned.url = text_encoding::wideLenient(u->text);
-        if (const auto* c = item.get("cover"); c && c->type == json::Value::Type::string) owned.cover_url = text_encoding::wideLenient(c->text);
-        if (owned.game_id && !owned.title.empty()) itch_library_.push_back(makeItchGame(owned));
-    }
-}
-
-void Launcher::syncItchLibrary() {
-    if (itch_syncing_) return;
-    const std::string key = text_encoding::utf8Lenient(userSecret(L"ITCH_API_KEY", L"itch_api_key.txt"));
-    if (key.empty()) {
-        itch_status_ = tr(L"Wpisz klucz API itch.io przed synchronizacją.");
-        showNotification(NotificationKind::error, L"itch.io", itch_status_);
-        if (settingsOpen()) buildSettingsRows();
-        return;
-    }
-    itch_syncing_ = true;
-    itch_status_ = tr(L"Synchronizacja z itch.io…");
-    if (settingsOpen()) buildSettingsRows();
-    const auto cache_file = userConfigDirectory() / L"cache" / L"itch_library.json";
-    auto post = uiPost();
-    work_.start([post, alive = alive_, key, cache_file] {
-        if (!alive->load()) return;
-        itch::ApiError err;
-        const auto owned = itch::fetchOwnedGames(key, err);
-        if (!alive->load()) return;
-        if (!err.ok()) {
-            const std::wstring msg = err.unauthorized ? std::wstring(tr(L"Klucz API itch.io został odrzucony (401)."))
-                                   : err.rate_limited ? std::wstring(tr(L"Limit zapytań itch.io — spróbuj za chwilę."))
-                                   : text_encoding::wideLenient(err.message.empty() ? "itch.io error" : err.message);
-            post([msg](Launcher& self) {
-                self.itch_syncing_ = false;
-                self.itch_status_ = msg;
-                self.showNotification(NotificationKind::error, L"itch.io", msg);
-                if (self.settingsOpen()) self.buildSettingsRows();
-            });
-            return;
-        }
-        auto arr = json::array();
-        std::vector<Game> games;
-        games.reserve(owned.size());
-        for (const auto& g : owned) {
-            games.push_back(makeItchGame(g));
-            auto obj = json::object();
-            obj.properties.emplace("id", json::number(static_cast<double>(g.game_id)));
-            obj.properties.emplace("title", json::string(text_encoding::utf8Lenient(g.title)));
-            obj.properties.emplace("url", json::string(text_encoding::utf8Lenient(g.url)));
-            obj.properties.emplace("cover", json::string(text_encoding::utf8Lenient(g.cover_url)));
-            arr.elements.push_back(std::move(obj));
-        }
-        std::error_code ec;
-        std::filesystem::create_directories(cache_file.parent_path(), ec);
-        atomic_file::writeDurable(cache_file, json::serialize(arr));
-        post([games = std::move(games)](Launcher& self) mutable {
-            self.itch_syncing_ = false;
-            self.itch_library_ = std::move(games);
-            self.itch_status_ = tr(L"Biblioteka: ") + std::to_wstring(self.itch_library_.size());
-            if (self.settings_.enabled_pc_sources.insert(sourceSlug(GameSource::itch)).second) self.settingsChanged(true);
-            self.buildShelves();
-            self.showNotification(NotificationKind::download, L"itch.io", self.itch_status_);
-            if (self.settingsOpen()) self.buildSettingsRows();
-        });
-    });
 }

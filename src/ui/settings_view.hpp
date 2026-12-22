@@ -6,6 +6,7 @@
 #include <cstdint>
 #include <optional>
 #include <string>
+#include <string_view>
 #include <vector>
 #include "../model/game.hpp"
 #include "../model/devices.hpp"
@@ -22,15 +23,15 @@ enum class Category { appearance, library, emulation, saves, media, audio, contr
 // Linux: Zgodność (compat) after Emulacja: Proton and Wine, their prefixes and Windows games' options.
 enum class Category { appearance, library, emulation, saves, compat, media, audio, controllers, plugins, companion, storage, system };
 #endif
-enum class Id { font, home_layout, ui_accent, accent, uninstalled, emulation, music, music_theme, ui_sound, toast_sound, boot_sound, opacity, fade, pc_platform, gog_callback, gog_refresh, gog_logout, quick_resume, guide_menu, guide_overlay, overlay_key, overlay_pad, game_fps, game_fps_low, language, custom_add, custom_game,
+enum class Id { font, home_layout, ui_accent, accent, uninstalled, emulation, music, music_theme, ui_sound, toast_sound, boot_sound, opacity, fade, pc_platform, gog_callback, gog_refresh, gog_logout, quick_resume, guide_overlay, overlay_key, overlay_pad, game_fps, language, custom_add, custom_game,
                 screensaver, screensaver_style, screensaver_minutes, screensaver_start, steam_key, sgdb_key, epic_callback, epic_refresh, epic_logout, tile_shape, rawg_key, show_categories, xmb_posters, xmb_size,
                 ea_callback, ea_refresh, ea_remove, battlenet_import, battlenet_callback, battlenet_remove, openbnet_toggle, openbnet_source, openbnet_client, openbnet_folder, openbnet_more, openbnet_library, steam_controller, pad_monitor, dualsense_bt, dualsense_bt_speaker, dualsense_bt_mic, dualsense_bt_haptics, dualsense_bt_setup, dualsense_dsx_udp, focus_spring, flix_size,
                 plugin_install, plugin_enabled, plugin_setting, plugin_remove, pc_connect, pc_client, pc_refresh, pc_excluded, steam_sync, steam_cef_bridge,
                  drm_scan, drm_background, drm_add_root, drm_root, drm_game, show_private, drm_games, tour, start_reset, panel_borders,
                  flix_category_all, accept_action, console_colors, metro_3d, shelves_posters, shelves_steam, shelves_category_all, sound_folder, collection_manage, windowed,
-                 glow_level, glow_pulse, glow_trace, cover_art_glow, screenscraper, screenscraper_open, game_videos, video_folder, video_folder_reset, screenscraper_test, screenscraper_clear, video_delay, video_volume, trailer_sound, trailer_volume, steam_trailers, game_music, game_music_volume, game_music_normalize, game_music_space, game_music_ytdlp, translate_descriptions, translate_language, identify_in_background, emulation_names, emulation_rom_art, trailer_space, background_grid, background_grid_style, psfive_size, psfive_clock, custom_games,
+                 glow_level, cover_art_glow, glass_sweep, screenscraper, screenscraper_open, game_videos, video_folder, video_folder_reset, screenscraper_test, screenscraper_clear, video_delay, video_volume, trailer_sound, trailer_volume, steam_trailers, game_music, game_music_volume, game_music_normalize, game_music_space, game_music_ytdlp, translate_descriptions, translate_language, identify_in_background, emulation_names, emulation_rom_art, trailer_space, background_grid, background_grid_style, psfive_size, psfive_clock, custom_games,
                  // Settings 2.0.
-                  glass, input_hints, hint_glyphs, audio_sources, system_volume, bt_audio, bt_devices, windows_sound, controller_pads, collections_open,
+                  glass, input_hints, audio_sources, system_volume, bt_audio, bt_devices, windows_sound, controller_pads, collections_open,
                   steam_silent_launch, steam_hide_launch_window, steam_account_switch, steam_install_dialog, gog_comet, gog_galaxy_service, gog_overlay, bulk_covers, screen_transitions, glance,
                   // Towarzyszka (Asystent).
                   companion, companion_assets, companion_look, companion_model, companion_token, companion_host, companion_test,
@@ -103,12 +104,12 @@ enum class Id { font, home_layout, ui_accent, accent, uninstalled, emulation, mu
                    custom_covers,
                    // Linux: Biblioteka → Proton i Wine (src/app/compat_rows.cpp): the default tool, the
                    // installed tools and components, umu-launcher, downloads, the prefixes folder.
-                   compat_default_tool, compat_defaults, compat_prefixes, compat_prefix_root, compat_umu, compat_tool,
+                   compat_engine, compat_command, compat_default_tool, compat_defaults, compat_prefixes, compat_prefix_root, compat_umu, compat_tool,
                    compat_source, compat_release, compat_steam_target, compat_auto_update,
                    steam_game_mode, steam_game_tool, steam_game_switch, steam_game_options, compat_source_refresh, compat_status,
                    // The prefix manager and one prefix's page (Row::key: its path, UTF-8).
                    prefix_new, prefix_entry, prefix_name, prefix_tool, prefix_folder, prefix_size, prefix_games, prefix_create,
-                   prefix_program, prefix_winetricks, prefix_run, prefix_kill, prefix_delete,
+                   prefix_program, prefix_winetricks, prefix_run, prefix_copy, prefix_kill, prefix_delete,
                    // A game's (or the default) Wine/Proton options: the accordion's sections (Control::fold,
                    // Row::key the section's id), an option (Row::key its catalog id), WINEDLLOVERRIDES
                    // presets (Row::key their DLLs), environment variables (Row::key the index).
@@ -170,10 +171,12 @@ enum class Id { font, home_layout, ui_accent, accent, uninstalled, emulation, mu
                    xmb_platform_badge, xmb_landscape, xmb_recent_icon, xmb_favorites_icon, xmb_title_glow, xmb_icons_only, metro_title_corner,
                    // Okna i podpowiedzi → Wygląd podpowiedzi (AppSettings::hint_style).
                    hint_style,
+                   // Interfejs → Kolory: Tryb TV's and the window's (AppSettings::tv_scheme / desktop_scheme).
+                   tv_scheme, desktop_scheme,
+                   tv_corners, desktop_corners, // Rounded or square (AppSettings::tv_square / desktop_square).
                    // Biblioteka → Uruchamianie: FPS widget's one-time ETW permission (src/platform/etw_access.cpp).
                    fps_access, fps_graph, fps_frametime, fps_frametime_spike, fps_limiter, fps_limit, fps_limit_precise, fps_limit_mode, fps_badges, hud_enabled, hud_layout, hud_label_colors, hud_size, cpu_temp_source, hud_pin, fps_game_limit, fps_limiter_status,
                    // Sterowanie → Przycisk Guide: Guide in a game opens on the widgets.
-                   guide_open_widgets,
                    // Search in Settings (src/app/settings_search.cpp): the field, and a found setting (Row::key its place in the index).
                    settings_search, settings_hit,
                    // Opcje układu → PSfive: how much darker the background picture is.
@@ -191,6 +194,7 @@ enum class Id { font, home_layout, ui_accent, accent, uninstalled, emulation, mu
                    wallpaper_upscale, backgrounds_4k,
                    // Dźwięk → Dźwięki interfejsu: the set's volume, mute and the moments it plays at.
                    ui_volume, ui_muted, ui_sound_moves, ui_sound_menus, ui_sound_launch, ui_sound_packs,
+                   sound_themes, sound_theme, sound_themes_more, sound_themes_retry,
                    // Media i dane → Zrzuty ekranu: gallery visibility, folder, format and shortcuts.
                    screenshots_tile, screenshots_bar, screenshots_steam, screenshots_jpeg, screenshots_outside_games,
                    screenshots_folder, screenshots_folder_reset, screenshot_key, screenshot_key_custom,
@@ -230,6 +234,7 @@ enum class Page {
     plugin, platform, drm_games, screenscraper, custom_games,
     // Settings grouped behind one tile (Control::page).
     layout_options, cover_focus, backdrop, videos, service_keys, sounds, screensaver,
+    sound_themes, // Dźwięki interfejsu → Motywy AudioLoadera: deckthemes.com's sound themes (src/app/sound_themes.cpp).
     companion_model, companion_voice, companion_remote,
     // Linux: Proton i Wine; one download source's releases (key: its id); the prefix manager; one
     // prefix (key: its path); Wine/Proton options of a game (key: its game key) or the default (key empty).
@@ -255,6 +260,9 @@ enum class Page {
     transfer, transfer_import, playnite,
     // Pamięć masowa: overview and drill-down library sorted by size or last played.
     storage, storage_games,
+    // What is set once, behind one row: Media i dane → Opcje muzyki z gier, Dźwięk → Odtwarzacz soundtracków,
+    // System → Wydajność and Sunshine / Apollo.
+    game_music, soundtracks, performance, sunshine,
     // Media i dane → Zrzuty ekranu: save folder, format, shortcuts and TV visibility.
     screenshots,
     // Zapisy: every game with its backups' state; one game (key: its game key); the emulators; one
@@ -330,6 +338,12 @@ inline constexpr std::array<const wchar_t*, 2> screensaver_styles{trKey(L"Tła g
 inline constexpr std::array<uint32_t, 7> accents{0, 0xEEEEEE, 0x9A9A9A, 0x52B043, 0x0070D1, 0xE60012, 0x34BEED};
 inline constexpr std::array<const wchar_t*, 7> accent_names{
     trKey(L"Z okładki"), trKey(L"Biały"), trKey(L"Szary"), L"Xbox Green", L"PlayStation Blue", L"Switch Red", L"Wii Blue"};
+// The colourless accent is the interface's own ink: white in the dark one, black in the light one. Its name says
+// what is seen.
+inline const wchar_t* accentName(const wchar_t* name, bool light) {
+    const std::wstring_view text = name;
+    return !light ? name : text == L"Biały" ? trKey(L"Czarny") : text == L"Biały (domyślny)" ? trKey(L"Czarny (domyślny)") : name;
+}
 // Interface accent always needs a concrete colour; the first entry is the default.
 inline constexpr std::array<uint32_t, 6> ui_accents{0xEEEEEE, 0x9A9A9A, 0x52B043, 0x0070D1, 0xE60012, 0x34BEED};
 inline constexpr std::array<const wchar_t*, 6> ui_accent_names{
@@ -368,6 +382,8 @@ inline constexpr std::array<const wchar_t*, 11> desktop_button_names{
     trKey(L"Różowy"), trKey(L"Czerwony"), trKey(L"Złoty"), L"Xbox Green"};
 inline constexpr std::array<const wchar_t*, 3> button_idles{trKey(L"Szare szkło (domyślne)"), trKey(L"W kolorze przycisku"), trKey(L"Ciemne")};
 // Indexed like AppSettings::TileEntrance.
+inline constexpr std::array<const wchar_t*, 2> corner_shapes{trKey(L"Zaokrąglone"), trKey(L"Kwadratowe")}; // AppSettings::tv_square, desktop_square.
+inline constexpr std::array<const wchar_t*, 3> schemes{trKey(L"Jak w systemie"), trKey(L"Ciemne"), trKey(L"Jasne")}; // AppSettings::Scheme.
 inline constexpr std::array<const wchar_t*, 2> hint_styles{trKey(L"Szklane"), trKey(L"Białe")}; // AppSettings::HintStyle.
 inline constexpr std::array<const wchar_t*, 3> tile_entrances{trKey(L"Powiększanie po kolei"), trKey(L"Wysuwanie z dołu"), trKey(L"Bez animacji")};
 // Indexed like AppSettings::FocusGap.

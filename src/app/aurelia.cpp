@@ -8,6 +8,10 @@
 #include "../platform/atomic_file.hpp"
 #include "../platform/text_encoding.hpp"
 #include "../platform/updater.hpp"
+#ifdef __APPLE__
+#include "../library/compat_tools.hpp"
+#include "../platform/wine_runner.hpp"
+#endif
 #include <algorithm>
 #include <unordered_map>
 
@@ -16,6 +20,16 @@ using C = aurelia::Command;
 using A = aurelia_ui::Action;
 using P = aurelia_ui::Page;
 std::filesystem::path helperRoot() { return userConfigDirectory() / L"helpers" / L"aurelia"; }
+aurelia::Runtime helperRuntime(const std::filesystem::path& program) {
+    aurelia::Runtime runtime{program, userConfigDirectory() / L"aurelia"};
+#ifdef __APPLE__
+    runtime.environment = [] { // The Wine its Windows games run with; asked each time (Soju may come later).
+        const auto wine = compat_tools::resolve(compat_tools::discover(), "soju:cx26-engine");
+        return wine && wine->origin == compat_tools::Origin::soju ? wine_runner::sojuVariables(*wine) : std::vector<std::string>{};
+    };
+#endif
+    return runtime;
+}
 }
 
 void Launcher::initializeAurelia() {
@@ -27,7 +41,7 @@ void Launcher::initializeAurelia() {
     aurelia_steam_client_ = !installedSteamExecutable().empty() && activeSteamId(findSteamRoot()) != 0;
 #ifndef LAUNCHME_UI_TEST
     aurelia_library_source_ = aurelia::librarySource(aurelia_active_, settings_.aurelia_default, aurelia_steam_client_);
-    if (!aurelia_installation_.executable.empty()) aurelia_transport_ = aurelia::transport({aurelia_installation_.executable, userConfigDirectory() / L"aurelia"});
+    if (!aurelia_installation_.executable.empty()) aurelia_transport_ = aurelia::transport(helperRuntime(aurelia_installation_.executable));
     aurelia_get_ = httpGet;
     aurelia_installer_ = [](const auto& release, const auto& cancel, const auto& progress) { return aurelia::installRelease(helperRoot(), release, cancel, progress); };
 #endif
@@ -93,7 +107,7 @@ void Launcher::installAurelia() {
                 // A first installation can sign in now, before restarting into the enabled backend.
 #ifndef LAUNCHME_UI_TEST
                 if (!app.aurelia_transport_ && !app.aurelia_installation_.executable.empty())
-                    app.aurelia_transport_ = aurelia::transport({app.aurelia_installation_.executable, userConfigDirectory() / L"aurelia"});
+                    app.aurelia_transport_ = aurelia::transport(helperRuntime(app.aurelia_installation_.executable));
 #endif
             } else app.aurelia_setup_status_ = reply.error;
             if (app.aurelia_ui_.open) app.aureliaRows();

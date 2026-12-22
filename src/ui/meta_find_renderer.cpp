@@ -49,7 +49,7 @@ void Renderer::drawMetaFind(const desktop_ui::MetaView& meta, bool tv) {
     const auto fill = [&](settings_ui::Rect r, float radius, D2D1_COLOR_F color) {
         if (!tv) { desktopFill(r, radius, color); return; }
         brush(color);
-        target_->FillRoundedRectangle(D2D1::RoundedRect(box(r), radius, radius), solid_.Get());
+        target_->FillRoundedRectangle(corners::rect(box(r), radius, radius), solid_.Get());
     };
     // Tryb TV: one ring, drawn last; the window: its focus ring at once.
     std::optional<settings_ui::Rect> ring;
@@ -70,7 +70,7 @@ void Renderer::drawMetaFind(const desktop_ui::MetaView& meta, bool tv) {
         if (style == 2 && enabled) { // The primary one: the accent.
             const float radius = (b.bottom - b.top) * 0.5f;
             brush(uiAccent(0.92f + 0.08f * hv));
-            target_->FillRoundedRectangle(D2D1::RoundedRect(b, radius, radius), solid_.Get());
+            target_->FillRoundedRectangle(corners::rect(b, radius, radius), solid_.Get());
             color = gray(0.06f);
         } else color = drawButton(b, hv * 0.35f, enabled ? 1.0f : 0.45f, false, hv > 0.01f, enabled);
         textLine(label, b.left + 12, (b.top + b.bottom) * 0.5f, b.right - b.left - 24, tv ? body : toast_font_.Get(), color, DWRITE_TEXT_ALIGNMENT_CENTER);
@@ -85,7 +85,7 @@ void Renderer::drawMetaFind(const desktop_ui::MetaView& meta, bool tv) {
         const settings_ui::Rect pill{x, cy - h * 0.5f, x + w, cy + h * 0.5f};
         fill(pill, h * 0.5f, D2D1::ColorF(tint.r, tint.g, tint.b, 0.16f));
         brush(D2D1::ColorF(tint.r, tint.g, tint.b, 0.34f));
-        target_->DrawRoundedRectangle(D2D1::RoundedRect(box(pill), h * 0.5f, h * 0.5f), solid_.Get(), 1.0f);
+        target_->DrawRoundedRectangle(corners::rect(box(pill), h * 0.5f, h * 0.5f), solid_.Get(), 1.0f);
         textLine(source, pill.left + pad_x * 0.5f, cy, w - pad_x, fine, tint, DWRITE_TEXT_ALIGNMENT_CENTER);
         return w;
     };
@@ -166,7 +166,7 @@ void Renderer::drawMetaFind(const desktop_ui::MetaView& meta, bool tv) {
         } else if (result->database()) {
             // A database's game identifies this one: its details, rating and artwork (the player's own entries stay).
             const std::wstring what = result->kind == mf::Result::Kind::rawg
-                ? tr(L"Zidentyfikuj grę w RAWG: opis, twórcy, data premiery, gatunki, ocena i brakujące grafiki. Twoje własne wpisy zostaną.")
+                ? tr(L"Uzupełni opis, dane i brakujące grafiki. Twoje własne wpisy zostaną.")
                 : tr(L"Zidentyfikuj grę w ScreenScraper: opis, twórcy, data premiery, gatunki i grafiki. Twoje własne wpisy zostaną.");
             paragraph(what, d.left + 2, layout.takesTop() - (tv ? 20.0f : 16.0f), d.right - d.left - 4, body, tv ? gray(0.8f) : palette::text(), 6);
             if (!find.status.empty()) paragraph(find.status, d.left + 2, d.bottom - (tv ? 48.0f : 40.0f), d.right - d.left - 4, fine, palette::danger(), 2);

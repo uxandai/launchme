@@ -39,4 +39,8 @@ std::optional<Image> decodeFile(const std::filesystem::path& file, const Fit& fi
 // ImageQuality). Empty on failure.
 std::vector<uint8_t> encodePng(const Image& image);
 std::vector<uint8_t> encodeJpeg(const Image& image, float quality);
+#ifndef _WIN32
+// A moving picture's frame (premultiplied BGRA) averaged down to `size`, quickly; `result` keeps its memory.
+void shrink(std::span<const uint8_t> pixels, Size from, Size size, std::vector<uint8_t>& result);
+#endif
 } // namespace image_codec

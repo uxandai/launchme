@@ -50,8 +50,14 @@ uint64_t appendedStart(Source& source, uint64_t size) {
     for (size_t at = bytes.size() >= record ? bytes.size() - record + 1 : 0; at-- > 0;) {
         if (u32(at) != 0x06054b50) continue;
         const uint64_t directory_size = u32(at + 12), directory_offset = u32(at + 16);
-        if (directory_offset == 0xFFFFFFFF) return 0; // Zip64: not a setup's archive.
         const uint64_t end = size - tail + at;
+        // Zip64 (an installer above 4 GB): its own end record (56 bytes) and locator (20) stand before this one;
+        // the locator says where that record is, counted from the archive's start.
+        if (at >= 76 && u32(at - 20) == 0x07064b50 && u32(at - 76) == 0x06064b50) {
+            const uint64_t stated = u32(at - 12) | static_cast<uint64_t>(u32(at - 8)) << 32;
+            return end - 76 >= stated ? end - 76 - stated : 0;
+        }
+        if (directory_offset == 0xFFFFFFFF) return 0;
         if (end < directory_size + directory_offset) return 0;
         return end - directory_size - directory_offset;
     }
@@ -159,7 +165,9 @@ bool Reader::open(const std::filesystem::path& file) {
     for (mz_uint i = 0; i < count; ++i) {
         mz_zip_archive_file_stat stat{};
         if (!mz_zip_reader_file_stat(&state_->zip, i, &stat)) return false;
-        state_->entries.push_back({stat.m_filename, stat.m_uncomp_size, static_cast<bool>(stat.m_is_directory)});
+        const auto made_by = stat.m_version_made_by >> 8; // 3: Unix, 19: macOS.
+        state_->entries.push_back({stat.m_filename, stat.m_uncomp_size, static_cast<bool>(stat.m_is_directory),
+                                   made_by == 3 || made_by == 19 ? static_cast<uint32_t>(stat.m_external_attr >> 16) : 0});
     }
     return true;
 }

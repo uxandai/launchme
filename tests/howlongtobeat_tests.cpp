@@ -12,6 +12,7 @@ using namespace plugins::wire;
 namespace {
 HttpResponse response(uint32_t status, std::string body) { return {status, {body.begin(), body.end()}}; }
 const std::string fixture = R"({"data":[{"game_id":123,"game_name":"Fixture","comp_main":3600,"comp_plus":5400,"comp_100":0}]})";
+#ifdef _WIN32 // The built plugin itself.
 int pluginTest(const std::filesystem::path& dll) {
     const auto root = std::filesystem::temp_directory_path() / (L"launchme-hltb-" + std::to_wstring(GetCurrentProcessId()));
     struct Cleanup { std::filesystem::path path; HMODULE module = nullptr; ~Cleanup() { if (module) FreeLibrary(module); std::error_code ec; std::filesystem::remove_all(path, ec); } } cleanup{root};
@@ -52,6 +53,7 @@ int pluginTest(const std::filesystem::path& dll) {
     invoke(R"({"method":"deactivate","params":{}})");
     return 0;
 }
+#endif
 }
 int main(int argc, char** argv) {
     plugins::TimeComparison comparison{"fixture", 3600};
@@ -95,8 +97,10 @@ int main(int argc, char** argv) {
     if (!client.search("Portal 2").valid || gets != 4 || posts != 2) return 9; // Endpoint cached, fresh anonymous initialization.
     client.get = [](const auto&, const auto&, size_t) { return response(403, ""); };
     if (client.search("Portal 2").valid) return 10;
+#ifdef _WIN32
     if (argc == 3 && std::string_view(argv[1]) == "--plugin") {
         if (const int code = pluginTest(text_encoding::wide(argv[2]))) return code;
     }
+#endif
     std::cout << "HLTB parsing, dynamic search, durations, failure handling and plugin cache passed\n";
 }

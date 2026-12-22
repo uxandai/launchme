@@ -506,7 +506,7 @@ bool Launcher::drmSettingsActivate(const Row& row) {
             const auto apply = [this, id = entry->id](const std::filesystem::path& picked) {
                 const auto game = std::find_if(drm_catalog_.games.begin(), drm_catalog_.games.end(), [&](const auto& item) { return item.id == id; });
                 if (picked.empty() || !picked.is_absolute() || game == drm_catalog_.games.end()) { InvalidateRect(hwnd_, nullptr, FALSE); return; }
-                game->executable = picked; game->manual_executable = true;
+                game->executable = mac_build::launchable(picked); game->manual_executable = true;
                 game->arguments.clear(); game->working_directory.clear(); game->missing = false;
                 saveDrmFree(); applyDrmFree(); buildSettingsRows(); audio_.context();
             };
@@ -518,7 +518,8 @@ bool Launcher::drmSettingsActivate(const Row& row) {
             }
             file_browser::Request request;
             request.title = tr(L"Wybierz plik gry");
-            request.extensions = {L".exe", L".lnk", L".bat", L".cmd", L".url"};
+            request.extensions = program_files::extensions();
+            request.programs = true;
             request.filter_label = tr(L"Programy i skróty");
             request.all_files_option = true;
             request.initial = entry->executable.empty() ? entry->folder : entry->executable;

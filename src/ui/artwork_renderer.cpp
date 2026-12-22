@@ -76,7 +76,7 @@ bool Renderer::drawArtworkPreview(uint32_t id, D2D1_RECT_F r) {
 }
 
 void Renderer::drawArtworkBrowser() {
-    target_->Clear(D2D1::ColorF(0.022f, 0.024f, 0.030f));
+    target_->Clear(shown(D2D1::ColorF(0.022f, 0.024f, 0.030f)));
     if (!context_->artwork_browser) return;
     const auto& state = *context_->artwork_browser;
     // Keep the applied wallpaper behind the gallery. The focused preview is drawn in its tile.
@@ -88,11 +88,11 @@ void Renderer::drawArtworkBrowser() {
     const auto base = layout.base();
     const auto fill = [&](settings_ui::Rect r, D2D1_COLOR_F color, float radius = 12) {
         brush(color);
-        target_->FillRoundedRectangle(D2D1::RoundedRect(box(r), radius, radius), solid_.Get());
+        target_->FillRoundedRectangle(corners::rect(box(r), radius, radius), solid_.Get());
     };
     const auto outline = [&](settings_ui::Rect r, D2D1_COLOR_F color, float thickness = 1) {
         brush(color);
-        target_->DrawRoundedRectangle(D2D1::RoundedRect(box(r), 12, 12), solid_.Get(), thickness);
+        target_->DrawRoundedRectangle(corners::rect(box(r), 12, 12), solid_.Get(), thickness);
     };
     // Rail entries, list rows and the search field: pills without an outline.
     const auto fillPill = [&](settings_ui::Rect r, D2D1_COLOR_F color) {
@@ -277,12 +277,7 @@ void Renderer::drawArtworkBrowser() {
     }
     target_->PopAxisAlignedClip();
     const float maximum = layout.maxScroll(state.assets.size());
-    if (maximum > 0) {
-        const float length = layout.bottom() - layout.top;
-        const float thumb = std::max(30.0f, length * length / (length + maximum));
-        const float y = layout.top + (length - thumb) * std::clamp(scroll / maximum, 0.0f, 1.0f);
-        fill({layout.right() + 15, y, layout.right() + 18, y + thumb}, shade(1, 0.30f), 1.5f);
-    }
+    draw(ui::Scrollbar{.x = layout.right() + 15, .top = layout.top, .bottom = layout.bottom(), .offset = scroll, .range = maximum});
     // "Źródło"'s open list over the gallery: smooth dropdown entrance, focused row lit, active checked.
     if (state.provider_open && state.providerChoice()) {
         const float ease = modalEntrance(16, 0.14f);
@@ -293,7 +288,7 @@ void Renderer::drawArtworkBrowser() {
         if (pfading) target_->PushLayer(D2D1::LayerParameters(D2D1::InfiniteRect(), nullptr, D2D1_ANTIALIAS_MODE_PER_PRIMITIVE, D2D1::IdentityMatrix(), ease), nullptr);
         tvModalShadow(box(list), 16, ease);
         fill(list, shade(0.09f, 0.98f), 16);
-        if (panel_borders_) { brush(shade(1, 0.16f)); target_->DrawRoundedRectangle(D2D1::RoundedRect(box(list), 16, 16), solid_.Get(), 1.0f); }
+        if (panel_borders_) { brush(shade(1, 0.16f)); target_->DrawRoundedRectangle(corners::rect(box(list), 16, 16), solid_.Get(), 1.0f); }
         const auto offered = state.shown();
         for (int i = 0; i < static_cast<int>(offered.size()); ++i) {
             const auto r = layout.providerRow(i);
@@ -327,7 +322,7 @@ void Renderer::drawArtworkBrowser() {
     fill(panel, shade(0.07f), 18);
     if (panel_borders_) {
         brush(shade(1, 0.16f)); // Panel corners (18), not the 12 px of outline().
-        target_->DrawRoundedRectangle(D2D1::RoundedRect(box(panel), 18, 18), solid_.Get(), 1.0f);
+        target_->DrawRoundedRectangle(corners::rect(box(panel), 18, 18), solid_.Get(), 1.0f);
     }
     textGroup(tr(L"Grafika z dysku"), {}, panel.left + 28, panel.top + 28, panel.right - panel.left - 56,
               category_font_.Get(), shade(0.95f), settings_body_font_.Get(), shade(0.62f), 1, true);
@@ -335,7 +330,7 @@ void Renderer::drawArtworkBrowser() {
         const auto r = layout.localChoice(i);
         const bool focused = state.local_row == i, chosen = state.local_kind == i;
         fill(r, shade(1, focused ? 0.11f : 0.05f), 14);
-        if (chosen) { brush(uiAccent(0.9f)); target_->DrawRoundedRectangle(D2D1::RoundedRect(box(r), 14, 14), solid_.Get(), 2.0f); }
+        if (chosen) { brush(uiAccent(0.9f)); target_->DrawRoundedRectangle(corners::rect(box(r), 14, 14), solid_.Get(), 2.0f); }
         drawKindIllustration(artwork_ui::kinds[static_cast<size_t>(i)], r.left + 24, r.top + 18, r.right - 24, r.bottom - 52, focused || chosen);
         textLine(tr(artwork_ui::names[i]), r.left + 12, r.bottom - 26, r.right - r.left - 24, settings_body_font_.Get(), shade(0.91f), DWRITE_TEXT_ALIGNMENT_CENTER);
         drawSetDot(r.right - 20, r.top + 20, state.custom[static_cast<size_t>(i)], shade(0.9f)); // Set already: a filled dot.

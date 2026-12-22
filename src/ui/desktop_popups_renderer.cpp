@@ -16,7 +16,6 @@ namespace {
 using palette::gray;
 D2D1_COLOR_F rgb(float r, float g, float b, float a = 1) { return D2D1::ColorF(r, g, b, a); }
 const D2D1_COLOR_F& panel_bg = desktop_theme::current().menu;
-float luminance(D2D1_COLOR_F c) { return 0.2126f * c.r + 0.7152f * c.g + 0.0722f * c.b; }
 }
 
 // ---- Menus -----------------------------------------------------------------------------------
@@ -49,7 +48,8 @@ void Renderer::drawDesktopMenuPanel(Rect panel, const std::vector<MenuItem>& ite
             textLine(item.shortcut, right - w, cy, w + 2, desktop_small_font_.Get(), gray(item.enabled ? 0.52f : 0.36f));
             right -= w + 12;
         }
-        textLine(item.label, r.left + 36, cy, right - r.left - 36, desktop_font_.Get(), ink);
+        textLine(item.label, r.left + 36, item.line.empty() ? cy : cy - 9, right - r.left - 36, desktop_font_.Get(), ink);
+        if (!item.line.empty()) textLine(item.line, r.left + 36, cy + 10, right - r.left - 36, desktop_small_font_.Get(), palette::muted());
     }
     target_->PopAxisAlignedClip();
 }
@@ -198,7 +198,7 @@ void Renderer::drawDesktopDrag(const Layout&, const View& view) {
     const auto rect = D2D1::RectF(x, y, x + w, y + h);
     desktopFill({x, y, x + w, y + h}, 8, rgb(0.14f, 0.16f, 0.19f));
     ComPtr<ID2D1RoundedRectangleGeometry> clip;
-    factory_->CreateRoundedRectangleGeometry(D2D1::RoundedRect(rect, 8, 8), clip.GetAddressOf());
+    factory_->CreateRoundedRectangleGeometry(corners::rect(rect, 8, 8), clip.GetAddressOf());
     if (index < posters_.size() && posters_[index].bitmap) fillImage(posters_[index], rect, 8, 0.96f, false, clip.Get());
     else if (index < covers_.size() && covers_[index].bitmap) fillImage(covers_[index], rect, 8, 0.96f, false, clip.Get(), true);
     desktopStroke({x, y, x + w, y + h}, 8, view.drag_valid ? uiAccent() : gray(1, 0.2f), view.drag_valid ? 2.0f : 1.0f);
@@ -208,7 +208,7 @@ void Renderer::drawDesktopDrag(const Layout&, const View& view) {
         const Rect badge{x + w - bw * 0.5f - 2, y - 9, x + w + bw * 0.5f - 2, y + 13};
         desktopFill(badge, 11, uiAccent());
         textLine(count, badge.left, (badge.top + badge.bottom) * 0.5f, badge.right - badge.left, desktop_label_font_.Get(),
-                 luminance(uiAccent()) > 0.6f ? gray(0.06f) : gray(0.98f), DWRITE_TEXT_ALIGNMENT_CENTER);
+                 inkOn(uiAccent()), DWRITE_TEXT_ALIGNMENT_CENTER);
     }
     target_->SetTransform(base);
     // What letting go does.
@@ -277,7 +277,7 @@ void Renderer::drawWindowStrip() {
         ComPtr<ID2D1RadialGradientBrush> shade;
         const D2D1_GRADIENT_STOP shade_stops[] = {{0, gray(0, 0.38f)}, {1, gray(0, 0)}};
         const float rx = (width - first.left) * 1.25f, ry = strip_height * dpi * 2.2f;
-        if (SUCCEEDED(target_->CreateGradientStopCollection(shade_stops, 2, stops.GetAddressOf())) &&
+        if (SUCCEEDED(createStops(shade_stops, 2, stops.GetAddressOf())) &&
             SUCCEEDED(target_->CreateRadialGradientBrush(D2D1::RadialGradientBrushProperties(D2D1::Point2F(width, 0), D2D1::Point2F(0, 0), rx, ry),
                                                         stops.Get(), shade.GetAddressOf())))
             target_->FillRectangle(D2D1::RectF(width - rx, 0, width, ry), shade.Get());
@@ -414,7 +414,7 @@ void Renderer::drawDesktopMeta(const MetaView& meta) {
     {
         // The poster and, under it, what names the game.
         const auto q = layout.poster();
-        desktopFill(q, 10, gray(1, 0.045f));
+        desktopFill(q, 10, cardLift(0.045f));
         if (auto* poster = dialogImage(meta_poster_, context_->meta_poster)) fillPoster(*poster, D2D1::RectF(q.left, q.top, q.right, q.bottom), 10, 1.0f, false, nullptr);
         else textLine(tr(L"Brak okładki"), q.left + 8, (q.top + q.bottom) * 0.5f, q.right - q.left - 16, desktop_small_font_.Get(), palette::muted(), DWRITE_TEXT_ALIGNMENT_CENTER);
         desktopStroke(q, 10, gray(1, 0.08f));

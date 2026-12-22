@@ -1,4 +1,4 @@
-// The game's manual over the case in the hand (game_manual_view.hpp): the booklet's spread on a dark
+// The game's manual (game_manual_view.hpp): the booklet's spread on a dark
 // table, its page numbers, the hints; pages still being drawn wait as pale sheets.
 #include "renderer.hpp"
 #include "game_manual_view.hpp"
@@ -11,13 +11,12 @@ using palette::gray;
 
 void Renderer::drawGameManual() {
     const auto* state = context_->manual;
-    if (!state || state->alpha < 0.003f || !cards_ || selected_ >= cards_->size()) return;
+    if (!state || state->alpha < 0.003f) return;
     const float a = state->alpha, W = viewport_.width, H = viewport_.height;
     const manual_ui::Layout layout{W, H};
     brush(gray(0.02f, 0.985f * a)); target_->FillRectangle(D2D1::RectF(0, 0, W, H), solid_.Get());
-    const auto& game = (*cards_)[selected_].game;
     // The title and where we are.
-    textLine(game.name + L"  ·  " + tr(L"Instrukcja"), layout.left(), 62, W * 0.6f, settings_heading_font_.Get(), gray(0.95f, a));
+    textLine(state->title + L"  ·  " + tr(L"Instrukcja"), layout.left(), 62, W * 0.6f, settings_heading_font_.Get(), gray(0.95f, a));
     const auto [first, second] = manual_ui::pagesOf(state->spread, state->pages);
     std::wstring where;
     if (state->pages > 0) {

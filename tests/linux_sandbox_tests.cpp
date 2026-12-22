@@ -47,6 +47,12 @@ int main() {
     if (!has(argv, "/tmp/.X11-unix/X0") || !has(argv, "/run/user/1000/wayland-0")) return 9;
     if (argv.back() != "/games/sample/game.exe") return 10;
 
+    // Sockets that may not exist never stop the game; the host's Steam runtime is shown in the sandbox home.
+    const auto before = [&](const std::string& path) { return *std::prev(std::find(argv.begin(), argv.end(), path)); };
+    if (before("/run/user/1000/pipewire-0") != "--ro-bind-try" || before("/tmp/.X11-unix/X0") != "--ro-bind-try") return 11;
+    plan.umu_data = "/home/alice/.local/share/umu";
+    if (!has(buildBwrapCommand(host, plan), plan.sandbox_home + "/.local/share/umu")) return 12;
+
     std::cout << "Linux bubblewrap sandbox tests passed\n";
     return 0;
 }

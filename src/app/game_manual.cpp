@@ -1,6 +1,6 @@
-// What the case in the hand shows beyond its front (src/artwork/case_extras.hpp): the back of the box,
-// its spine and the game's manual, asked for once a game is held; and Instrukcja, the manual read like its
-// booklet (src/ui/game_manual_view.hpp), its pages drawn by the system's PDF engine on a worker.
+// What Big Box shows beyond a box's front (src/artwork/case_extras.hpp): its back and its spine, asked for with the
+// game's manual once a game is looked at there or its page opens; and Instrukcja, the manual read like its booklet
+// (src/ui/game_manual_view.hpp; a modal layer, Modal::game_manual), its pages drawn by the system's PDF engine on a worker.
 // Without one (Linux) Instrukcja opens the PDF in the desktop's viewer.
 #include "launcher.hpp"
 #include "../artwork/case_extras.hpp"
@@ -47,15 +47,7 @@ void Launcher::caseExtrasArrived(uint32_t generation, const std::string& key, st
     if (generation != case_extras_generation_) return;
     if (!back.empty()) renderer_.setCaseBack(key, shareImage(std::move(back)));
     if (!side.empty()) renderer_.setCaseSide(key, shareImage(std::move(side)));
-    if (!manual.empty()) {
-        case_manuals_[key] = manual;
-        auto& state = game_case_;
-        if (state.key == key && !state.manual) {
-            // Instrukcja comes in before Szczegóły: the focus stays on the button it was on.
-            state.manual = true;
-            if (state.focus >= 1) ++state.focus;
-        }
-    }
+    if (!manual.empty()) case_manuals_[key] = manual;
     InvalidateRect(hwnd_, nullptr, FALSE);
 }
 
@@ -76,7 +68,7 @@ void Launcher::openGameManual(const Game& game) {
         return;
     }
     auto& state = manual_;
-    state.open = true; state.key = gameKey(game); state.file = file;
+    state.open = true; state.key = gameKey(game); state.title = game.name; state.file = file;
     state.pages = 0; state.spread = 0; state.zoomed = false; state.pan_x = state.pan_y = 0; state.failed = false;
     state.stick_x = state.stick_y = 0;
     state.broken.clear();
@@ -195,4 +187,17 @@ bool Launcher::tickGameManual(float dt) {
         state.pan_y = std::clamp(state.pan_y - state.stick_y * dt * 1.4f, -1.0f, 1.0f);
     }
     return state.alpha != alpha || state.pan_x != pan_x || state.pan_y != pan_y;
+}
+
+// Reading: the right stick moves round a zoomed spread.
+void Launcher::manualStick(int16_t x, int16_t y) {
+    const auto axis = [](int16_t raw) {
+        constexpr float dead = 8689.0f / 32767.0f;
+        const float value = std::clamp(raw / 32767.0f, -1.0f, 1.0f);
+        return std::abs(value) < dead ? 0.0f : std::copysign((std::abs(value) - dead) / (1 - dead), value);
+    };
+    const float sx = axis(x), sy = axis(y);
+    if (sx == manual_.stick_x && sy == manual_.stick_y) return;
+    manual_.stick_x = sx; manual_.stick_y = sy;
+    if (sx != 0 || sy != 0) { noteUserInput(); InvalidateRect(hwnd_, nullptr, FALSE); }
 }

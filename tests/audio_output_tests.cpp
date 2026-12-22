@@ -1,6 +1,7 @@
 // Audio on its SDL3 output (src/platform/audio_sdl.cpp), on SDL's dummy driver: nothing is heard.
 // Cues, looping music with fades, and her voice clips queued back to back with their level and speaker.
 #include "../src/platform/audio.hpp"
+#include "../src/platform/audio_output.hpp"
 #include "../src/platform/wav.hpp"
 
 #include <chrono>
@@ -75,5 +76,26 @@ int main() {
     if (audio.speaking()) return 7;
     audio.recover(); // A working output is kept.
     audio.clearMusic();
+
+    // A silent output closes after quiet_after and the next sound opens it again; what waits or
+    // plays keeps it open.
+    const auto engine = audio_output::Engine::create();
+    if (!engine) return 8;
+    const auto clip = tone(48000, 0.1, 0.5);
+    const auto voice = engine->voice(*reinterpret_cast<const WAVEFORMATEX*>(clip.format.data()));
+    if (!voice || !voice->submit(clip.samples.data(), clip.samples.size(), true, false) || !voice->start()) return 9;
+    constexpr auto quiet = audio_output::Engine::quiet_after;
+    engine->tend(1000); engine->tend(1000 + 2 * quiet);
+    if (engine->asleep()) return 10; // Looping music.
+    voice->stop();
+    engine->tend(1000 + 3 * quiet - 1);
+    if (engine->asleep()) return 11; // Not yet.
+    const auto before = voice->played();
+    engine->tend(1000 + 3 * quiet);
+    if (!engine->asleep() || engine->failed()) return 12;
+    if (!voice->start() || engine->asleep() || engine->failed()) return 13;
+    const auto until = std::chrono::steady_clock::now() + 2s;
+    while (voice->played() <= before && std::chrono::steady_clock::now() < until) std::this_thread::sleep_for(10ms);
+    if (voice->played() <= before) return 14; // Goes on from its place.
     std::cout << "Cues, music fades and queued voice clips on the SDL output passed\n";
 }

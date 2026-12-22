@@ -499,7 +499,16 @@ Environment systemEnvironment() {
     const auto config = variable(L"XDG_CONFIG_HOME");
     environment.app_data = !config.empty() ? std::filesystem::path(config) : environment.home / L".config";
     environment.search_path = splitPath(system_info::environment(L"PATH").value_or(std::wstring{}), L':');
+#ifdef __APPLE__
+    environment.program_dirs = {L"/Applications"};
+    if (!environment.home.empty()) {
+        environment.program_dirs.push_back(environment.home / L"Applications");
+        environment.local_app_data = environment.home / L"Library" / L"Application Support"; // Where a Mac's programs keep their data.
+        environment.steam = environment.local_app_data / L"Steam";
+    }
+#else
     if (!environment.home.empty()) environment.steam = environment.home / L".local/share/Steam";
+#endif
 #endif
     environment.esde_root = esde::root();
     if (environment.esde_root.empty() && !environment.home.empty() && folderExists(environment.home / L"ES-DE")) environment.esde_root = environment.home / L"ES-DE";
@@ -660,8 +669,13 @@ std::filesystem::path coreFile(const Rule& rule, const Setup& setup, const emula
     if (setup.environment.windows) return (retro_folder.empty() ? std::filesystem::path(L"cores") : retro_folder / L"cores") / (rule.core + L".dll");
     std::filesystem::path folder = setup.paths.ra_cores;
     if (folder.empty() && found.via == emulators::Via::flatpak) folder = setup.environment.home / L".var/app/org.libretro.RetroArch/config/retroarch/cores";
+    if (folder.empty() && !setup.environment.local_app_data.empty()) folder = setup.environment.local_app_data / L"RetroArch" / L"cores"; // macOS.
     if (folder.empty()) folder = setup.environment.app_data / L"retroarch" / L"cores";
+#ifdef __APPLE__
+    return folder / (rule.core + L".dylib");
+#else
     return folder / (rule.core + L".so");
+#endif
 }
 } // namespace
 

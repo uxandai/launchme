@@ -18,6 +18,7 @@
 #else
 #include "heroic.hpp"
 #include "lutris.hpp"
+#include "../store/gog_install.hpp"
 #endif
 #include <algorithm>
 #include <cwctype>
@@ -344,6 +345,14 @@ StoreLibrary scanNativePcLibraries(const PcDiscovery& discovery, const std::vect
             }
         }
         configureStoreActions(game, client(discovery, game.source), install.directory.wstring());
+#ifndef _WIN32
+        if (install.source == GameSource::gog && !manifest) { // GOG's own build for this system.
+            const auto native = gog::nativeGame(install.directory);
+            if (!native.name.empty()) game.name = cleanName(native.name);
+            game.executable = native.program;
+            if (!native.program.empty()) game.play_action = {native.program.wstring(), {}, native.directory};
+        }
+#endif
         if (manifest) {
             const auto* tasks = manifest->get("playTasks");
             if (tasks && tasks->type == json::Value::Type::array) for (const auto& task : tasks->elements) {
@@ -355,7 +364,7 @@ StoreLibrary scanNativePcLibraries(const PcDiscovery& discovery, const std::vect
                     game.executable = executable;
                     if (game.play_action) break; // Galaxy keeps its launch command.
                     const std::filesystem::path specified(wide(field(task, "workingDir")));
-                    const auto working = specified.empty() ? install.directory : specified.is_absolute() ? specified : install.directory / specified;
+                    const auto working = specified.empty() ? install.directory : specified.is_absolute() ? specified : installed_program::onDisk(install.directory, specified);
                     if (directory(working)) {
                         game.play_action = {executable.wstring(), wide(field(task, "arguments")), working};
                         break;
@@ -673,7 +682,11 @@ StoreLibrary scanPcLibraries(const std::filesystem::path& catalogs, const std::v
         const auto id = utf8(it->path().stem().wstring());
         if (!validStoreGameId(GameSource::gog, id)) continue;
         const auto folder = std::filesystem::path(wide(readFile(it->path(), 8192)));
-        if (directory(folder) && file(folder / (L"goggame-" + wide(id) + L".info")))
+        bool game = directory(folder) && file(folder / (L"goggame-" + wide(id) + L".info"));
+#ifndef _WIN32
+        game = game || (directory(folder) && !gog::nativeGame(folder).program.empty());
+#endif
+        if (game)
             discovery.installs.push_back({GameSource::gog, id, {}, folder});
     }
     auto games = mergeXboxLibrary(mergeAmazonLibrary(mergeImportedLibrary(mergeEpicLibrary(mergeGogLibrary(scanNativePcLibraries(discovery, previous_battlenet), gog_owned, gog_account),

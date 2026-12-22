@@ -38,6 +38,11 @@ struct AppSettings {
     // The selected poster: an outline in the cover's colour (Kolor akcentu okładek) and its art's glow behind it.
     bool desktop_poster_glow = true;
     bool desktop_glass = true; // Frosted glass panels, corner glows and specular rims in the desktop window.
+    // The interface's colours, Tryb TV's and the desktop window's: as the system's, dark or light (scheme.hpp).
+    enum class Scheme { system, dark, light };
+    Scheme tv_scheme = Scheme::dark, desktop_scheme = Scheme::dark;
+    // Square corners on buttons, windows, lists and fields (ui/corners.hpp); tiles keep tile_shape.
+    bool tv_square = false, desktop_square = false;
     int desktop_theme = 0; // The window's colours: desktop_themes in settings_view.hpp (desktop_theme.hpp).
     // The desktop window's own accent (switches, focus, progress, links) and its primary buttons
     // (Graj, Zainstaluj); 0: the button takes the accent. Tryb TV keeps ui_accent_rgb and button_rgb.
@@ -123,6 +128,7 @@ struct AppSettings {
     float glow_level = 1.0f;
     bool glow_pulse = true;
     bool glow_trace = false;
+    bool glass_sweep = false; // TV: a band of light passes over the focused tile, as over glass (when it gets the focus, then now and then).
     bool cover_art_glow = false; // TV: blurred colour halo from the focused game's artwork behind its tile.
     // Black dot grid over the background video (hides low-resolution trailers): 0 = off.
     float background_grid = 0.5f;
@@ -350,6 +356,8 @@ struct AppSettings {
     std::unordered_set<std::string> aurelia_standalone;
     bool aurelia_default = false;
     std::unordered_set<std::string> aurelia_steam;
+    std::string steam_windows_mode = "wine"; // macOS: how Steam's Windows games run (platform/steam_patch.hpp): "wine" or a patch project's id.
+    bool aurelia_windows_builds = false; // macOS: Aurelia installs a game's Windows build also when it has a Mac one.
     bool aurelia_cloud = true; // Cloud state and sync of the games Aurelia manages.
     // Games whose saves are not synced before and after standalone play (pulled before, pushed after for the others).
     std::unordered_set<std::string> aurelia_cloud_skip;

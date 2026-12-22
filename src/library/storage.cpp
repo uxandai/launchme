@@ -1,5 +1,7 @@
 #include "storage.hpp"
+#include "../net/url_encoding.hpp"
 #include "../platform/atomic_file.hpp"
+#include "../platform/system.hpp"
 #include "../platform/text_encoding.hpp"
 #include "../platform/unix_time.hpp"
 
@@ -13,12 +15,24 @@
 #include <Windows.h>
 #include <shellapi.h>
 #else
+#include "xdg_paths.hpp"
+#include "../i18n/i18n.hpp"
+#include <chrono>
 #include <ctime>
+#include <mutex>
+#include <sys/stat.h>
+#ifdef __APPLE__
+#include <sys/mount.h>
+#else
+#include <mntent.h>
+#endif
+#include <unistd.h>
 #endif
 
 #include <algorithm>
 #include <charconv>
 #include <cstdio>
+#include <cwctype>
 #include <fstream>
 #include <map>
 #include <sstream>
@@ -140,6 +154,70 @@ std::filesystem::path gamePath(const Game& game) {
     return {};
 }
 
+std::filesystem::path gameFile(const Game& game) {
+    if (!game.rom.empty()) return game.rom;
+    if (!game.executable.empty()) return game.executable;
+    if (!game.install_directory.empty()) return game.install_directory;
+    const std::filesystem::path target(game.play_action.target);
+    std::error_code ec;
+    return target.is_absolute() && std::filesystem::exists(target, ec) ? target : std::filesystem::path{};
+}
+
+namespace {
+std::wstring folded(const std::filesystem::path& path) {
+    auto text = path.lexically_normal().generic_wstring();
+    while (text.size() > 1 && text.back() == L'/') text.pop_back();
+    for (auto& ch : text) ch = static_cast<wchar_t>(std::towlower(ch));
+    return text;
+}
+bool under(const std::wstring& path, const std::wstring& folder) { // Both folded; a folder is under itself.
+    return !folder.empty() && path.starts_with(folder) && (path.size() == folder.size() || folder.back() == L'/' || path[folder.size()] == L'/');
+}
+}
+
+bool ownFolder(const std::filesystem::path& folder, const std::filesystem::path& home, const std::vector<std::filesystem::path>& others) {
+    if (!folder.is_absolute() || !folder.lexically_normal().has_relative_path()) return false;
+    const auto path = folded(folder), user = folded(home);
+    if (!home.empty() && under(user, path)) return false; // The user's own folder, or one above it.
+#ifdef _WIN32
+    const auto system = system_info::environment(L"SystemRoot").value_or(L"C:\\Windows");
+    if (under(path, folded(system))) return false;
+#else
+    if (path == folded(driveRoot(folder)) || path.find(L'/', 1) == path.npos) return false; // A whole drive, /opt, /Applications.
+    for (const auto* system : {L"/system", L"/usr", L"/bin", L"/sbin", L"/etc", L"/library", L"/var/lib", L"/dev", L"/proc", L"/sys", L"/boot"})
+        if (under(path, system) && !under(path, L"/usr/local/games")) return false;
+#endif
+    static constexpr std::wstring_view shared[]{L"windows", L"program files", L"program files (x86)", L"programdata", L"users", L"steam", L"steamapps", L"common", L"games", L"epic games",
+        L"gog games", L"xboxgames", L"roms", L"gry", L"applications", L"desktop", L"downloads"};
+    const auto leaf = path.substr(path.rfind(L'/') + 1);
+    if (std::find(std::begin(shared), std::end(shared), leaf) != std::end(shared)) return false;
+    static constexpr std::wstring_view personal[]{L"documents", L"pictures", L"music", L"videos", L"movies", L"public", L"library", L"library/application support", L"appdata", L"appdata/local",
+        L"appdata/roaming", L"onedrive", L".config", L".local", L".local/share", L".cache", L".steam", L".var", L".var/app", L".wine"};
+    for (const auto name : personal) if (path == user + L"/" + std::wstring(name)) return false;
+    return std::none_of(others.begin(), others.end(), [&](const auto& other) { return under(folded(other), path); }); // Another game lives there too.
+}
+
+std::filesystem::path trashTarget(const Game& game, const std::filesystem::path& home, const std::vector<std::filesystem::path>& others) {
+    const auto own = [&](const std::filesystem::path& folder) { return ownFolder(folder, home, others); };
+    if (!game.rom.empty()) {
+        // Unpacked Switch/Switch2 (<game>/exefs/main) or PS3/Vita (<game>/PS3_GAME/USRDIR/EBOOT.BIN):
+        // the unpacked game folder rather than just the inner program.
+        const auto name = folded(game.rom.filename());
+        const auto parent = game.rom.parent_path();
+        if (name == L"main" && parent.filename() == L"exefs" && own(parent.parent_path())) return parent.parent_path();
+        if (name == L"eboot.bin" && parent.filename() == L"USRDIR" && parent.parent_path().filename() == L"PS3_GAME" && own(parent.parent_path().parent_path())) return parent.parent_path().parent_path();
+        return game.rom;
+    }
+    auto file = game.executable.is_absolute() ? game.executable : std::filesystem::path{};
+    // A Mac application goes whole.
+    for (auto part = file; part.has_relative_path(); part = part.parent_path()) if (folded(part.extension()) == L".app") file = part;
+    if (folded(file.extension()) == L".app") return own(file) ? file : std::filesystem::path{};
+    if (!game.install_directory.empty() && own(game.install_directory)) return game.install_directory;
+    if (const auto folder = gamePath(game); !folder.empty() && own(folder)) return folder;
+    // No folder of its own: the program alone, unless the system owns it.
+    return !file.empty() && own(file) ? file : std::filesystem::path{};
+}
+
 uint64_t pathStamp(const std::filesystem::path& path) {
     if (path.empty()) return 0;
     std::error_code ec;
@@ -169,9 +247,52 @@ std::wstring driveRoot(const std::filesystem::path& path) {
     const auto root = path.root_path().wstring();
     return root;
 #else
-    return path.root_path().wstring();
+    static std::mutex guard;
+    static std::vector<Mount> known;
+    static std::chrono::steady_clock::time_point read_at;
+    const std::lock_guard lock(guard);
+    if (const auto now = std::chrono::steady_clock::now(); known.empty() || now - read_at > std::chrono::seconds(2)) { known = mounts(); read_at = now; }
+    return mountOf(path, known).wstring();
 #endif
 }
+
+#ifndef _WIN32
+std::vector<Mount> mounts() {
+    std::vector<Mount> found;
+#ifdef __APPLE__
+    struct statfs* list = nullptr;
+    for (int i = 0, count = ::getmntinfo(&list, MNT_NOWAIT); i < count; ++i) {
+        const std::string point = list[i].f_mntonname;
+        if (point == "/" || !(list[i].f_flags & MNT_DONTBROWSE)) found.push_back({point, list[i].f_mntfromname}); // The system's hidden volumes belong to "/".
+    }
+#else
+    if (FILE* file = ::setmntent("/proc/self/mounts", "r")) {
+        mntent entry{};
+        char text[8192];
+        while (::getmntent_r(file, &entry, text, sizeof(text)))
+            if (std::string_view(entry.mnt_fsname).starts_with('/') || std::string_view(entry.mnt_fsname).find(':') != std::string_view::npos || std::string_view(entry.mnt_dir) == "/")
+                found.push_back({entry.mnt_dir, entry.mnt_fsname}); // Disks and network shares.
+        ::endmntent(file);
+    }
+#endif
+    return found;
+}
+
+std::filesystem::path mountOf(const std::filesystem::path& path, const std::vector<Mount>& mounts) {
+    const auto text = path.lexically_normal().string();
+    const Mount* best = nullptr;
+    for (const auto& mount : mounts) {
+        const auto point = mount.point.string();
+        if (point == "/" || (text.starts_with(point) && (text.size() == point.size() || text[point.size()] == '/')))
+            if (!best || point.size() >= best->point.string().size()) best = &mount;
+    }
+    if (!best) return path.root_path();
+    // Btrfs mounts one disk at several places (/ and /home): the shortest speaks for it.
+    const Mount* shown = best;
+    for (const auto& mount : mounts) if (mount.source == best->source && mount.point.string().size() < shown->point.string().size()) shown = &mount;
+    return shown->point;
+}
+#endif
 
 std::wstring driveLabel(const std::wstring& root) {
 #ifdef _WIN32
@@ -180,7 +301,16 @@ std::wstring driveLabel(const std::wstring& root) {
     if (GetVolumeInformationW(root.c_str(), name, MAX_PATH, nullptr, nullptr, nullptr, nullptr, 0))
         return name;
 #else
-    (void)root;
+    const std::filesystem::path point(root);
+    if (point.has_filename()) return point.filename().wstring(); // /Volumes/Games, /run/media/deck/SD.
+#ifdef __APPLE__
+    std::error_code ec; // The start-up disk: /Volumes has a link of its name to "/".
+    for (std::filesystem::directory_iterator it("/Volumes", ec), end; !ec && it != end; it.increment(ec)) {
+        std::error_code unread;
+        if (std::filesystem::read_symlink(it->path(), unread) == "/") return it->path().filename().wstring();
+    }
+#endif
+    if (!root.empty()) return tr(L"Dysk systemowy");
 #endif
     return {};
 }
@@ -386,62 +516,62 @@ bool movePathToTrash(const std::filesystem::path& path) {
     op.fFlags = FOF_ALLOWUNDO | FOF_NOCONFIRMATION | FOF_SILENT | FOF_NOERRORUI;
     return SHFileOperationW(&op) == 0 && !op.fAnyOperationsAborted && !std::filesystem::exists(norm, ec);
 #else
-    const char* data_env = std::getenv("XDG_DATA_HOME");
-    const char* home_env = std::getenv("HOME");
-    std::filesystem::path data = (data_env && *data_env) ? std::filesystem::path(data_env)
-                               : (home_env && *home_env) ? (std::filesystem::path(home_env) / ".local" / "share")
-                                                         : std::filesystem::path{};
-    if (data.empty()) return false;
-    const auto trash_files = data / "Trash" / "files";
-    const auto trash_info = data / "Trash" / "info";
-    std::filesystem::create_directories(trash_files, ec);
-    std::filesystem::create_directories(trash_info, ec);
-    if (ec) return false;
-    const auto base = norm.filename().wstring();
-    std::filesystem::path dest = trash_files / base;
-    std::filesystem::path info = trash_info / (base + L".trashinfo");
-    for (int n = 1; n <= 9999 && (std::filesystem::exists(dest, ec) || std::filesystem::exists(info, ec)); ++n) {
-        const auto name = base + L"_" + std::to_wstring(n);
-        dest = trash_files / name;
-        info = trash_info / (name + L".trashinfo");
-    }
-    const auto now_t = static_cast<std::time_t>(unix_time::now());
-    std::tm tm_local{};
-    localtime_r(&now_t, &tm_local);
-    char date_buf[32]{};
-    std::strftime(date_buf, sizeof(date_buf), "%Y-%m-%dT%H:%M:%S", &tm_local);
-    std::string encoded;
-    for (const unsigned char ch : text_encoding::utf8Lenient(norm.wstring())) {
-        if ((ch >= 'A' && ch <= 'Z') || (ch >= 'a' && ch <= 'z') || (ch >= '0' && ch <= '9') ||
-            ch == '/' || ch == '-' || ch == '_' || ch == '.' || ch == '~') encoded.push_back(static_cast<char>(ch));
-        else { char hex[4]{}; std::snprintf(hex, sizeof(hex), "%%%02X", ch); encoded += hex; }
-    }
-    const std::string meta = "[Trash Info]\nPath=" + encoded + "\nDeletionDate=" + date_buf + "\n";
-    if (!atomic_file::writeDurable(info, meta)) return false;
-    std::filesystem::rename(norm, dest, ec);
-    return !ec;
+#ifdef __APPLE__
+    return moveToMacTrash(norm);
+#else
+    const auto data = xdg_paths::dataHome();
+    return !data.empty() && moveToFreedesktopTrash(norm, data);
+#endif
 #endif
 }
 
-std::wstring formatBytes(uint64_t bytes) {
-    if (bytes == 0) return L"0 B";
-    wchar_t buf[32]{};
-    constexpr double mb = 1024.0 * 1024.0;
-    constexpr double gb = 1024.0 * 1024.0 * 1024.0;
-    constexpr double tb = 1024.0 * 1024.0 * 1024.0 * 1024.0;
-    if (bytes < 1024) swprintf(buf, std::size(buf), L"%llu B", static_cast<unsigned long long>(bytes));
-    else if (bytes < 1024ull * 1024) swprintf(buf, std::size(buf), L"%llu KB", static_cast<unsigned long long>((bytes + 512) / 1024));
-    else if (bytes < 1024ull * 1024 * 1024) {
-        const double v = static_cast<double>(bytes) / mb;
-        swprintf(buf, std::size(buf), v < 10.0 ? L"%.1f MB" : L"%.0f MB", v);
-    } else if (bytes < 1024ull * 1024 * 1024 * 1024) {
-        const double v = static_cast<double>(bytes) / gb;
-        swprintf(buf, std::size(buf), v < 100.0 ? L"%.1f GB" : L"%.0f GB", v);
-    } else {
-        const double v = static_cast<double>(bytes) / tb;
-        swprintf(buf, std::size(buf), L"%.2f TB", v);
+#ifndef _WIN32
+bool moveToFreedesktopTrash(const std::filesystem::path& path, const std::filesystem::path& data) {
+    std::error_code ec;
+    struct stat item{}, home{};
+    if (::lstat(path.c_str(), &item) != 0) return false;
+    std::filesystem::create_directories(data, ec);
+    auto trash = data / "Trash";
+    std::string recorded = path.string(); // In a drive's own Trash: from its top folder.
+    if (::stat(data.c_str(), &home) != 0 || home.st_dev != item.st_dev) {
+        auto top = path.parent_path();
+        for (struct stat above{}; top.has_relative_path() && ::stat(top.parent_path().c_str(), &above) == 0 && above.st_dev == item.st_dev;) top = top.parent_path();
+        if (top == path) return false; // The drive itself.
+        trash = top / (".Trash-" + std::to_string(::getuid()));
+        recorded = path.lexically_relative(top).string();
     }
-    return buf;
+    const auto files = trash / "files", infos = trash / "info";
+    std::filesystem::create_directories(files, ec);
+    if (!ec) std::filesystem::create_directories(infos, ec);
+    if (ec) return false;
+    const auto name = path.filename().string();
+    auto dest = files / name, info = infos / (name + ".trashinfo");
+    for (int n = 1; n <= 9999 && (std::filesystem::exists(std::filesystem::symlink_status(dest, ec)) || std::filesystem::exists(info, ec)); ++n) {
+        const auto other = name + "_" + std::to_string(n);
+        dest = files / other;
+        info = infos / (other + ".trashinfo");
+    }
+    const auto now = static_cast<std::time_t>(unix_time::now());
+    std::tm local{};
+    localtime_r(&now, &local);
+    char date[32]{};
+    std::strftime(date, sizeof(date), "%Y-%m-%dT%H:%M:%S", &local);
+    std::string encoded;
+    size_t at = 0;
+    while (at <= recorded.size()) { // The slashes stay.
+        const auto end = std::min(recorded.find('/', at), recorded.size());
+        encoded += text_encoding::utf8(url_encoding::component(std::string_view(recorded).substr(at, end - at)));
+        if (end < recorded.size()) encoded += '/';
+        at = end + 1;
+    }
+    if (!atomic_file::writeDurable(info, "[Trash Info]\nPath=" + encoded + "\nDeletionDate=" + date + "\n")) return false;
+    std::filesystem::rename(path, dest, ec);
+    if (!ec) return true;
+    std::error_code ignored;
+    std::filesystem::remove(info, ignored); // Nothing went there.
+    return false;
 }
+#endif
+
 
 } // namespace storage

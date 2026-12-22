@@ -6,6 +6,7 @@
 #include "renderer_internal.hpp"
 #include "metro_layout.hpp"
 
+#include <optional>
 #include <algorithm>
 #include <cmath>
 #include <numbers>
@@ -24,7 +25,7 @@ void Renderer::drawMetro() {
     drawBackground();
     // The tiles carry the page: the focused game's background stays behind a dark veil (Jasny motyw:
     // a white one, the background barely showing through).
-    brush(metro_light_ ? D2D1::ColorF(0.955f, 0.958f, 0.965f, 0.9f) : D2D1::ColorF(0.010f, 0.012f, 0.016f, 0.62f));
+    brush(metroLight() ? D2D1::ColorF(0.955f, 0.958f, 0.965f, 0.9f) : D2D1::ColorF(0.010f, 0.012f, 0.016f, 0.62f));
     target_->FillRectangle(D2D1::RectF(0, 0, viewport_.width, viewport_.height), solid_.Get());
     beginScreenForeground();
     drawMetroTabs();
@@ -44,12 +45,12 @@ void Renderer::drawMetro() {
         const auto platform = activePlatformName(game);
         const float mark_room = platform.empty() ? 0.0f : 150.0f;
         const float name_width = std::min(std::max(0.0f, right - 57 - mark_room), std::ceil(textAdvance(game.name, category_font_.Get())));
-        const auto ink = metro_light_ ? gray(0.08f) : gray(0.96f);
+        const auto ink = metroLight() ? gray(0.08f) : gray(0.96f);
         textLine(game.name, 57, cy, name_width + 2, category_font_.Get(), ink);
         const float spinner = identifyingMark(game, 57 + name_width + 12, cy, 6, ink);
         if (!platform.empty()) {
             const float x = 57 + name_width + 22 + spinner;
-            brush(metro_light_ ? gray(0, 0.35f) : gray(1, 0.28f));
+            brush(metroLight() ? gray(0, 0.35f) : gray(1, 0.28f));
             target_->FillEllipse(D2D1::Ellipse(D2D1::Point2F(x - 11, cy + 1), 2.2f, 2.2f), solid_.Get());
             drawPlatformMark(platform, x, cy, 22, std::max(0.0f, std::min(120.0f, right - x)), 1.0f, toast_font_.Get());
         }
@@ -93,13 +94,13 @@ void Renderer::drawMetroTabs() {
         // Previous tabs fade out before the screen's edge could cut them ("ny pc").
         const float alpha = (left < metro_layout::left ? smoothFade(left / std::max(1.0f, metro_layout::left)) : 1.0f) * quiet;
         if (alpha < 0.01f) continue;
-        const auto ink = metro_light_ ? gray(std::lerp(0.62f, 0.06f, active), alpha) : gray(std::lerp(0.42f, 0.97f, active), alpha);
+        const auto ink = metroLight() ? gray(std::lerp(0.62f, 0.06f, active), alpha) : gray(std::lerp(0.42f, 0.97f, active), alpha);
         if (icon(i)) desktopGlyph(icon(i), left + widths[i] * 0.5f, metro_layout::tabs_center - 2, 34.0f, ink); // Ikony zamiast nazw.
         else textLine(tabs[i], left, metro_layout::tabs_center, widths[i] + 8, metro_tab_font_.Get(), ink);
         // The strip has the focus: an accent bar under the current tab, gliding with it.
         if (context_->metro_tabs_focus && active > 0.01f) {
             brush(uiAccent(active * alpha));
-            target_->FillRoundedRectangle(D2D1::RoundedRect(D2D1::RectF(left, metro_layout::tabs_center + 24,
+            target_->FillRoundedRectangle(corners::rect(D2D1::RectF(left, metro_layout::tabs_center + 24,
                 left + widths[i] - 4, metro_layout::tabs_center + 28), 2, 2), solid_.Get());
         }
     }
@@ -180,6 +181,9 @@ void Renderer::drawMetroTile(const GameCard& card, size_t index) {
     // which page the arrows act on even without the 3D effect.
     const float away = std::clamp(std::abs(static_cast<float>(info.page) - context_->metro_tab), 0.0f, 1.0f);
     const float transparency = card.opacity * (0.9f + 0.1f * emphasis) * (1.0f - 0.55f * away);
+    // A tile is a picture with light words on it, in the light interface too; its outline is the page's.
+    std::optional<OwnColours> own(std::in_place, *this);
+    const bool light_page = metroLight() || light_;
     if (cover_art_glow_ && emphasis > 0.004f && isGame(card.game) && !metro_layout::systemTile(info.role)) {
         Cover* glow_art = index < posters_.size() && posters_[index].bitmap ? &posters_[index] :
                           index < covers_.size() && covers_[index].bitmap ? &covers_[index] : nullptr;
@@ -189,12 +193,12 @@ void Renderer::drawMetroTile(const GameCard& card, size_t index) {
     }
     for (int layer = 6; layer >= 1; --layer) { // Half steps: wide ones showed as bands on bright pictures (#23).
         const float spread = layer * 0.5f * (3.0f + 2.0f * emphasis);
-        brush(D2D1::ColorF(0, 0, 0, 0.5f * (0.045f + 0.025f * emphasis) * transparency * (metro_light_ ? 0.45f : 1.0f)));
+        brush(D2D1::ColorF(0, 0, 0, 0.5f * (0.045f + 0.025f * emphasis) * transparency * (light_page ? 0.45f : 1.0f)));
         const auto shadow = tileShape(D2D1::RectF(x - spread, y + 8 - spread, x + tile_w + spread, y + tile_h + 8 + spread), tile_shape_);
         if (shadow) target_->FillGeometry(shadow.Get(), solid_.Get());
     }
     if (inner > 0.05f) { // The empty band: almost black (white on the light page), under the content.
-        brush(metro_light_ ? D2D1::ColorF(0.97f, 0.97f, 0.975f, 0.94f * transparency) : D2D1::ColorF(0.012f, 0.014f, 0.018f, 0.94f * transparency));
+        brush(light_page ? D2D1::ColorF(0.97f, 0.97f, 0.975f, 0.94f * transparency) : D2D1::ColorF(0.012f, 0.014f, 0.018f, 0.94f * transparency));
         target_->FillGeometry(frame_shape.Get(), solid_.Get());
     }
     const auto& game = card.game;
@@ -281,6 +285,10 @@ void Renderer::drawMetroTile(const GameCard& card, size_t index) {
         }
     }
     const bool status = game.installation.active() || session != SessionState::none;
+    // The names are at the bottom: the mark is at the top.
+    if (!status && isGame(game) && !metro_layout::systemTile(role) && role != Role::all && role != Role::logo)
+        drawNativeMark(game, {x, y, x + tile_w, y + 46}, toast_font_.Get(), 26, transparency);
+    if (index == selected_ && isGame(game)) drawGlassSweep(game, index, shape.Get(), D2D1::RectF(x, y, x + tile_w, y + tile_h), transparency * emphasis);
     if (status) drawCardStatusShade(x, y, tile_w, tile_h, transparency * status_fade, shape.Get());
     if (game.installation.active()) {
         const auto& install = game.installation;
@@ -309,13 +317,14 @@ void Renderer::drawMetroTile(const GameCard& card, size_t index) {
                 textLine(info.caption, left, bottom - 32, width, title_font, gray(0.98f, transparency * shown));
             } else textLine(info.caption, left, bottom - 8, width, title_font, gray(0.98f, transparency * shown));
             if (!game.installed && isGame(game) && game.kind != GameKind::catalog && role == Role::game)
-                textLine(localFileGame(game.source) ? missingFileBadge(game) : tr(L"DO INSTALACJI"), left, y + 24, width, button_font_.Get(), gray(0.95f, transparency * shown));
+                textLine(localFileGame(game.source) ? missingFileBadge(game) : tr(L"Do instalacji"), left, y + 24, width, button_font_.Get(), gray(0.95f, transparency * shown));
         }
     }
+    own.reset();
     // The accent outline fades into the plain edge of the other tiles as `emphasis` drops; with the
     // focus gap it stands an empty ring away from the tile.
     // On the light page a white outline would vanish: it turns dark.
-    if (metro_light_ && 0.2126f * accent.r + 0.7152f * accent.g + 0.0722f * accent.b > 0.75f) accent = D2D1::ColorF(0.08f, 0.09f, 0.11f);
+    if (metroLight() && scheme::luminance(accent) > 0.5f) accent = D2D1::ColorF(0.08f, 0.09f, 0.11f);
     const float ring = context_->focus_ring ? 0.0f : emphasis;
     auto outline = frame_shape;
     if (ring > 0.004f) if (const float out = focusOutset(3.2f); out > 0)
@@ -332,7 +341,7 @@ void Renderer::drawMetroTile(const GameCard& card, size_t index) {
         target_->DrawGeometry(outline.Get(), solid_.Get(), 3.2f);
     }
     if (ring < 0.996f) {
-        brush(metro_light_ ? gray(0, (1.0f - ring) * 0.12f * transparency) : gray(1, (1.0f - ring) * 0.14f * transparency));
+        brush(metroLight() ? gray(0, (1.0f - ring) * 0.12f * transparency) : gray(1, (1.0f - ring) * 0.14f * transparency));
         target_->DrawGeometry(frame_shape.Get(), solid_.Get(), 1.0f);
     }
     if (focused && context_->focus_ring && emphasis > 0.004f) drawFocusRing(accent, emphasis * transparency, scale, false);

@@ -5,6 +5,10 @@
 #include "../../platform/text_encoding.hpp"
 #include "../../platform/unicode_text.hpp"
 
+#ifdef __APPLE__
+#include <pthread.h>
+#include <pthread/qos.h>
+#endif
 #include <unicode/locid.h>
 #include <unicode/udat.h>
 #include <unicode/ustring.h>
@@ -114,8 +118,16 @@ DWORD GetLastError() { return last_error; }
 void SetLastError(DWORD error) { last_error = error; }
 
 DWORD GetCurrentProcessId() { return static_cast<DWORD>(getpid()); }
+#ifdef __APPLE__
+DWORD GetCurrentThreadId() {
+    uint64_t id = 0;
+    pthread_threadid_np(nullptr, &id);
+    return static_cast<DWORD>(id);
+}
+#else
 DWORD GetCurrentThreadId() { return static_cast<DWORD>(syscall(SYS_gettid)); }
-HANDLE GetCurrentThread() { return static_cast<HANDLE>(syscall(SYS_gettid)); }
+#endif
+HANDLE GetCurrentThread() { return static_cast<HANDLE>(GetCurrentThreadId()); }
 
 BOOL SetThreadPriority(HANDLE thread, int priority) {
     // A thread's nice value: background work (lowest) yields to the UI and the games.
@@ -124,7 +136,11 @@ BOOL SetThreadPriority(HANDLE thread, int priority) {
     else if (priority == THREAD_PRIORITY_BELOW_NORMAL) nice = 5;
     else if (priority == THREAD_MODE_BACKGROUND_END || priority == THREAD_PRIORITY_NORMAL) nice = 0;
     else return TRUE; // Raising priority needs privileges the launcher does not ask for.
+#ifdef __APPLE__ // Only a thread itself may say what its work is for, and that is how every caller asks.
+    return thread == GetCurrentThread() && pthread_set_qos_class_self_np(nice ? QOS_CLASS_UTILITY : QOS_CLASS_DEFAULT, 0) == 0 ? TRUE : FALSE;
+#else
     return setpriority(PRIO_PROCESS, static_cast<id_t>(thread), nice) == 0 ? TRUE : FALSE;
+#endif
 }
 
 EXECUTION_STATE SetThreadExecutionState(EXECUTION_STATE flags) {

@@ -1,6 +1,7 @@
 // Protocol and filesystem contracts, using this executable as the fake child. No Steam session,
 // network or real Aurelia executable is ever used by this test.
 #include "../src/library/game_log.hpp"
+#include "../src/platform/unix_descriptors.hpp"
 #include "../src/store/aurelia.hpp"
 #include "../src/store/aurelia_stream.hpp"
 #include "../src/platform/atomic_file.hpp"
@@ -103,6 +104,20 @@ int main(int argc, char** argv) {
     request = {C::play, 902}; CHECK(aurelia::arguments(request).back() == L"--steam");
 #ifdef _WIN32
     request.steam = false; CHECK(aurelia::arguments(request)[6] == L"none" && aurelia::arguments(request)[5] == L"--steam-mode");
+#elif defined(__APPLE__)
+    // macOS: the Mac's own build plainly, a Windows one through the Windows Steam client in Wine.
+    CHECK(aurelia::arguments(request) == std::vector<std::wstring>({L"--json", L"play", L"902", L"--no-update", L"--steam"}));
+    request.steam = false; request.text = L"macos";
+    CHECK(aurelia::arguments(request) == std::vector<std::wstring>({L"--json", L"play", L"902", L"--no-update"}));
+    request.text = L"windows";
+    CHECK(aurelia::arguments(request) == std::vector<std::wstring>({L"--json", L"play", L"902", L"--no-update", L"--platform", L"windows", L"--steam-mode", L"wine"}));
+    request.text = L"linux"; CHECK(aurelia::arguments(request).empty());
+    request = {C::install, 902}; request.text = L"macos"; CHECK(aurelia::arguments(request) == std::vector<std::wstring>({L"--json", L"install", L"902"}));
+    request.text = L"windows"; request.folder = L"/games/steam";
+    CHECK(aurelia::arguments(request) == std::vector<std::wstring>({L"--json", L"install", L"902", L"--platform", L"windows", L"--library", L"/games/steam"}));
+    request = {C::steam_wine_runner}; CHECK(aurelia::arguments(request).empty()); // The program's full path only.
+    request.folder = L"/soju/bin/wine";
+    CHECK(aurelia::arguments(request) == std::vector<std::wstring>({L"--json", L"config", L"steam-wine-runner", L"/soju/bin/wine"}));
 #else
     // Linux: never `--windows` (no Proton); the native build or the Windows one through Aurelia's Proton.
     request.steam = false; CHECK(aurelia::arguments(request)[5] == L"none" && aurelia::arguments(request)[4] == L"--steam-mode");
@@ -264,6 +279,18 @@ int main(int argc, char** argv) {
     CHECK(!aurelia::loadLibraryCache(root / L"cache", 76561198000000002ULL));
     CHECK(!aurelia::saveLibraryCache(root / L"cache", 0, roster));
     std::vector<C> calls; bool shared = false, target = true, conflict = false, upload_failure = false, native = false, play_failure = false, play_cancel = false, cloud_off = false;
+#ifdef __APPLE__ // Its own names for the native build and for how a Windows one runs.
+    const std::string native_targets = R"({"targets":[{"id":"macos","platform":"macos","steam_mode":null,"available":true},{"platform":"windows","steam_mode":"wine","available":true}]})";
+    const std::string windows_targets = R"({"targets":[{"platform":"windows","steam_mode":"wine","available":true}]})";
+    {
+        const auto there = aurelia::steamWine({true, false, parsed(R"({"steam_exe_present":true,"saved_login":true,"logged_in":false,"steam_wine_runner_configured":true})")});
+        CHECK(there.known && there.installed && there.signed_in && there.runner);
+        CHECK(!aurelia::steamWine({true, false, parsed("{}")}).known && !aurelia::steamWine({}).known);
+    }
+#else
+    const std::string native_targets = R"({"targets":[{"id":"linux","platform":"linux","steam_mode":null,"available":true},{"platform":"windows","steam_mode":"none","available":true}]})";
+    const std::string windows_targets = R"({"targets":[{"platform":"windows","steam_mode":"none","available":true}]})";
+#endif
     std::wstring played; // The build `play` was asked for (Linux).
     std::filesystem::path synced_log; // The log a sync was given.
     aurelia::Transport workflow = [&](const aurelia::Request& r, const aurelia::Cancel&, const aurelia::Event&) {
@@ -271,8 +298,8 @@ int main(int argc, char** argv) {
         auto reply = [&](std::string_view value) { return aurelia::Reply{true, false, parsed(value)}; };
         if (r.command == C::library) return shared ? reply(R"([{"app_id":902,"name":"Borrowed","is_owned":false,"is_family_shared":true}])") : aurelia::Reply{true, false, roster};
         if (r.command == C::launch_targets && native)
-            return reply(R"({"targets":[{"id":"linux","platform":"linux","steam_mode":null,"available":true},{"platform":"windows","steam_mode":"none","available":true}]})");
-        if (r.command == C::launch_targets) return target ? reply(R"({"targets":[{"platform":"windows","steam_mode":"none","available":true}]})") : reply(R"({"targets":[{"platform":"windows","steam_mode":"host","available":true}]})");
+            return reply(native_targets);
+        if (r.command == C::launch_targets) return target ? reply(windows_targets) : reply(R"({"targets":[{"platform":"windows","steam_mode":"host","available":true}]})");
         if (r.command == C::play) {
             played = r.text;
             if (play_cancel) return aurelia::Reply{false, true, {}, L"Cancelled"};
@@ -352,7 +379,12 @@ int main(int argc, char** argv) {
     upload_failure = false; calls.clear();
     CHECK(aurelia::launchStandalone(workflow, request, [] { return false; }).ok && played == L"windows");
     native = true; target = false;
-    CHECK(aurelia::launchStandalone(workflow, request, [] { return false; }).ok && played == L"linux");
+    CHECK(aurelia::launchStandalone(workflow, request, [] { return false; }).ok && played ==
+#ifdef __APPLE__
+          L"macos");
+#else
+          L"linux");
+#endif
     native = false; target = true;
 #endif
 #ifdef _WIN32
@@ -360,6 +392,23 @@ int main(int argc, char** argv) {
     std::string image(4096, '\0'); IMAGE_DOS_HEADER dos{}; dos.e_magic = IMAGE_DOS_SIGNATURE; dos.e_lfanew = 128;
     memcpy(image.data(), &dos, sizeof(dos)); const DWORD sig = IMAGE_NT_SIGNATURE; memcpy(image.data() + 128, &sig, 4);
     IMAGE_FILE_HEADER header{}; header.Machine = IMAGE_FILE_MACHINE_AMD64; memcpy(image.data() + 132, &header, sizeof(header));
+#elif defined(__APPLE__)
+    // Minimal Mach-O header of an executable for this machine: validated, never executed.
+    std::string image(4096, '\0');
+    const auto word = [&](size_t at, uint32_t value) { memcpy(image.data() + at, &value, 4); };
+    word(0, 0xFEEDFACF); // MH_MAGIC_64
+#ifdef __aarch64__
+    word(4, 0x0100000C); // CPU_TYPE_ARM64
+#else
+    word(4, 0x01000007); // CPU_TYPE_X86_64
+#endif
+    word(12, 2); // MH_EXECUTE
+    {
+        auto library = image; library[12] = 6; // MH_DYLIB
+        CHECK(atomic_file::write(root / L"library.part", library));
+        aurelia::Release foreign{L"v0.9.0", {}, library.size(), updater::sha256File(root / L"library.part")};
+        CHECK(!aurelia::publish(root / L"helper", foreign, root / L"library.part"));
+    }
 #else
     // Minimal ELF64 header of an x86-64 (or AArch64) executable: validated, never executed.
     std::string image(4096, '\0');
@@ -460,7 +509,7 @@ int main(int argc, char** argv) {
 #else
     {
         const std::filesystem::path socket_path(pipe);
-        const int server = socket(AF_UNIX, SOCK_STREAM | SOCK_CLOEXEC, 0);
+        const int server = unix_descriptors::socket(AF_UNIX, SOCK_STREAM, 0);
         sockaddr_un address{}; address.sun_family = AF_UNIX;
         memcpy(address.sun_path, socket_path.c_str(), socket_path.string().size() + 1);
         CHECK(server >= 0 && bind(server, reinterpret_cast<sockaddr*>(&address), sizeof(address)) == 0 && listen(server, 4) == 0);
@@ -479,7 +528,7 @@ int main(int argc, char** argv) {
             pid_t pid = 0;
             if (posix_spawn(&pid, program.c_str(), nullptr, nullptr, arguments, environ) != 0) return pid_t{0};
             for (int wait = 0; wait < 250; ++wait) {
-                const int probe = socket(AF_UNIX, SOCK_STREAM | SOCK_CLOEXEC, 0);
+                const int probe = unix_descriptors::socket(AF_UNIX, SOCK_STREAM, 0);
                 const bool up = connect(probe, reinterpret_cast<sockaddr*>(&address), sizeof(address)) == 0;
                 close(probe);
                 if (up) break;

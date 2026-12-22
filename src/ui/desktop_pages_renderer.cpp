@@ -26,7 +26,7 @@ void Renderer::drawDesktopDownloadsPage() {
     const auto& view = *context_->desktop_sheet;
     desktop_hotspots_.clear();
     const auto sheet = detailsSheet(viewport_.width, viewport_.height, sheetDock());
-    drawDesktopSheetFrame(sheet, view, tr(L"Pobierania"), false);
+    drawDesktopSheetFrame(sheet, view, tr(L"Pobieranie i instalacja"), false);
     desktopHot({Kind::close}, sheet.close());
     const auto p = sheet.panel(), h = sheet.header();
     const auto* state = context_->downloads;
@@ -34,58 +34,27 @@ void Renderer::drawDesktopDownloadsPage() {
     const bool comma = i18n::language() != i18n::Language::en;
     const float left = p.left + 24, right = p.right - 24, s = view.scroll;
     const auto hidden = [&](size_t i) { return i < view.download_hidden.size() && view.download_hidden[i]; };
-    int visible_count = 0, moving_count = 0;
+    int visible_count = 0;
     bool clearable = false;
     for (size_t i = 0; i < state->rows.size(); ++i) {
         if (hidden(i)) continue;
         ++visible_count;
-        if (state->rows[i].moving) ++moving_count;
-        else clearable = true;
+        if (!state->rows[i].moving) clearable = true;
     }
-    const int queued_count = visible_count - moving_count;
-    // Wyczyść listę, beside ✕: puts away what is not moving.
+    // Wyczyść listę, beside ✕: puts away what is not moving. The drive's line at its left.
+    float header_right = p.right - 60;
     if (clearable) {
         const auto label = std::wstring(tr(L"Wyczyść listę"));
         const float w = textAdvance(label, desktop_button_font_.Get()) + 30;
         const Rect r{p.right - 56 - w, p.top + 12, p.right - 56, p.top + 44};
         desktopButton(r, 1, smoothHover(0xD500, view.hover == SheetHit{Kind::action, 1}), view.pressed == SheetHit{Kind::action, 1}, true, 0, label);
         desktopHot({Kind::action, 1}, r);
+        header_right = r.left - 22;
     }
+    if (header_right - p.left > 460) drawDownloadStorage(header_right, p.top + 28, *state, false);
 
     target_->PushAxisAlignedClip(D2D1::RectF(p.left + 1, h.bottom, p.right - 1, p.bottom - 1), D2D1_ANTIALIAS_MODE_PER_PRIMITIVE);
     float y = h.bottom + 14 - s;
-
-    // Top status strip (matching Irori's clean status dot + summary line).
-    {
-        const float cy = y + 8.0f;
-        brush(moving_count > 0 ? uiAccent() : gray(0.45f));
-        target_->FillEllipse(D2D1::Ellipse(D2D1::Point2F(left + 5.0f, cy), 3.5f, 3.5f), solid_.Get());
-        std::wstring status;
-        if (moving_count > 0) status = std::wstring(tr(L"Pobieranie")) + L"  ·  " + std::wstring(tr(L"Aktywne: ")) + std::to_wstring(moving_count);
-        else if (queued_count > 0) status = std::wstring(tr(L"W kolejce: ")) + std::to_wstring(queued_count);
-        else status = tr(L"Brak aktywnych pobrań");
-        textLine(status, left + 16.0f, cy, right - left - 16.0f, desktop_small_font_.Get(), moving_count > 0 ? gray(0.88f) : palette::muted());
-        y += 26.0f;
-    }
-
-    // Two-card top dashboard: Transfer rate live bar chart (left) + Storage breakdown (right).
-    {
-        const float avail = right - left;
-        const float gap = 16.0f;
-        if (avail >= 720.0f) {
-            const float card_h = 228.0f;
-            const float chart_w = std::round((avail - gap) * 0.63f);
-            drawDownloadSpeedCard(D2D1::RectF(left, y, left + chart_w, y + card_h), state->telemetry, moving_count > 0, false);
-            drawDownloadStorageCard(D2D1::RectF(left + chart_w + gap, y, right, y + card_h), *state, false);
-            y += card_h + 24.0f;
-        } else {
-            const float chart_h = 206.0f, storage_h = state->storage_drives.size() > 1 ? 216.0f : 172.0f;
-            drawDownloadSpeedCard(D2D1::RectF(left, y, right, y + chart_h), state->telemetry, moving_count > 0, false);
-            y += chart_h + 16.0f;
-            drawDownloadStorageCard(D2D1::RectF(left, y, right, y + storage_h), *state, false);
-            y += storage_h + 22.0f;
-        }
-    }
 
     if (!visible_count) {
         const float empty_top = y + 12.0f;
@@ -102,76 +71,68 @@ void Renderer::drawDesktopDownloadsPage() {
         return;
     }
 
-    // Section header above queue items.
-    {
-        textLine(tr(L"KOLEJKA POBIERANIA"), left + 2.0f, y + 6.0f, 280.0f, desktop_label_font_.Get(), palette::muted());
-        std::wstring summary = std::wstring(tr(L"Aktywne: ")) + std::to_wstring(moving_count);
-        if (queued_count > 0) summary += L"  ·  " + std::wstring(tr(L"W kolejce: ")) + std::to_wstring(queued_count);
-        const float sw = std::ceil(textAdvance(summary, desktop_small_font_.Get())) + 4.0f;
-        textLine(summary, right - sw, y + 6.0f, sw, desktop_small_font_.Get(), palette::muted(), DWRITE_TEXT_ALIGNMENT_TRAILING);
-        y += 24.0f;
-    }
-
-    const float row_height = 108.0f;
+    // The tall row, then the others: each with its buttons.
+    const bool kb = context_->desktop && context_->desktop->keyboard;
+    bool tall = true, heading = false;
     for (size_t i = 0; i < state->rows.size(); ++i) {
         if (hidden(i)) continue;
         const auto& row = state->rows[i];
         const float vis = row.exitAlpha();
         if (vis <= 0.005f) continue;
-        const Rect r{left, y, right, y + row_height - 10.0f};
+        const float height = tall ? 262.0f : 74.0f, step = height + (tall ? 22.0f : 8.0f);
+        if (!tall && !heading) {
+            heading = true;
+            textLine(downloadsHeading(*state), left + 2, y + 6, 420, desktop_label_font_.Get(), palette::muted());
+            y += 24;
+        }
+        const Rect r{left, y, right, y + height};
         const SheetHit hit{Kind::row, static_cast<int>(i)};
-        const float hover = row.finishing ? 0.0f : smoothHover(0xD510u + static_cast<uint64_t>(i), view.hover == hit);
+        const bool seen = r.bottom > h.bottom && r.top < p.bottom, focused = kb && !state->back && selected_ == i;
+        const bool over = !row.finishing && (view.hover == hit || (view.hover.kind == Kind::tile_action && view.hover.index == static_cast<int>(i)));
+        const int over_button = over && view.hover.kind == Kind::tile_action ? view.hover.sub : -1;
+        if (!row.finishing && seen) desktopHot(hit, r); // Before its buttons: they stay on top.
         const bool collapsing = row.finishing && vis < 0.999f;
-        if (collapsing) {
-            target_->PushAxisAlignedClip(D2D1::RectF(r.left, r.top, r.right, r.top + (row_height - 10.0f) * vis), D2D1_ANTIALIAS_MODE_PER_PRIMITIVE);
+        if (collapsing) target_->PushAxisAlignedClip(D2D1::RectF(r.left, r.top, r.right, r.top + height * vis), D2D1_ANTIALIAS_MODE_PER_PRIMITIVE);
+        const uint64_t key = 0xD5100u + static_cast<uint64_t>(i) * 8;
+        if (tall) {
+            drawDownloadHero(*state, i, box(r), false, focused, vis);
+            drawDownloadButtons(row, box(r), true, false, focused ? state->button : -1, over_button, key, vis);
+        } else {
+            desktopCard(r, 10, smoothHover(key + 7, over), 0.55f * vis);
+            const Rect cover{r.left + 9, r.top + 9, r.left + height - 9, r.bottom - 9};
+            desktopFill(cover, 8, rgb(0.12f, 0.13f, 0.15f, vis));
+            if (i < covers_.size() && covers_[i].bitmap) fillImage(covers_[i], box(cover), 8, reveal(covers_[i]) * vis);
+            float text_right = r.right - 18;
+            if (!row.buttons.empty()) {
+                text_right = downloads_ui::buttonRect(row, 0, r, false, false).left - 16;
+                drawDownloadButtons(row, box(r), false, false, focused ? state->button : -1, over_button, key, vis);
+            }
+            if (row.fraction && !row.done) {
+                const auto percent = std::to_wstring(static_cast<int>(std::floor(*row.fraction * 100 + 0.001f))) + L"%";
+                const float w = textAdvance(percent, desktop_strong_font_.Get());
+                textLine(percent, text_right - w, middle(r), w + 2, desktop_strong_font_.Get(), row.moving || row.finishing ? palette::text(vis) : gray(0.68f, vis));
+                text_right -= w + 14;
+            }
+            const float text_left = cover.right + 14, width = std::max(40.0f, text_right - text_left);
+            const bool bar = row.moving && !row.finishing;
+            textLine(cards_ && i < cards_->size() ? (*cards_)[i].game.name : row.store, text_left, r.top + (bar ? 20.0f : 27.0f), width, desktop_strong_font_.Get(), palette::text(vis));
+            std::wstring meta = row.store;
+            const auto add = [&](const std::wstring& part) { if (!part.empty()) meta += (meta.empty() ? L"" : L"  ·  ") + part; };
+            add(row.status); add(row.amount);
+            if (row.moving && row.speed_bps > 1024.0) add(downloads_ui::formatSpeed(row.speed_bps, comma));
+            if (row.moving && row.eta_seconds && *row.eta_seconds > 0) add(std::wstring(tr(L"pozostało ")) + downloads_ui::formatEta(*row.eta_seconds));
+            textLine(meta, text_left, r.top + (bar ? 39.0f : 48.0f), width, desktop_small_font_.Get(), palette::muted(vis));
+            if (bar) drawDownloadProgressBar(text_left, text_right, r.bottom - 13.0f, 4.0f, row.fraction ? std::optional<float>(state->bar(i, row)) : std::nullopt, true, static_cast<int>(i), vis);
         }
-        if (!row.finishing && r.bottom > h.bottom && r.top < p.bottom) desktopHot(hit, r); // Before its button: the button stays on top.
-        desktopCard(r, 10, hover, 0.55f * vis);
-        // The game's cover (the cards of this screen hold its games).
-        const Rect cover{r.left + 12, r.top + 12, r.left + 12 + (r.bottom - r.top - 24), r.bottom - 12};
-        desktopFill(cover, 8, rgb(0.12f, 0.13f, 0.15f, vis));
-        if (i < covers_.size() && covers_[i].bitmap) fillImage(covers_[i], box(cover), 8, reveal(covers_[i]) * vis);
-        const float text_left = cover.right + 16;
-        const std::wstring name = cards_ && i < cards_->size() ? (*cards_)[i].game.name : row.store;
-        float action_left = r.right - 16;
-        // Its button: Anuluj (the launcher's own install) or Otwórz (the store's client, the plugin).
-        if (!row.finishing && i < view.download_actions.size()) {
-            const SheetHit action{Kind::tile_action, static_cast<int>(i)};
-            const float w = std::max(84.0f, textAdvance(view.download_actions[i], desktop_button_font_.Get()) + 26);
-            const Rect b{r.right - 14 - w, r.top + (r.bottom - r.top - 30.0f) * 0.5f, r.right - 14, r.top + (r.bottom - r.top + 30.0f) * 0.5f};
-            desktopButton(b, 1, smoothHover(0xD550u + static_cast<uint64_t>(i), view.hover == action), view.pressed == action, true, 0, view.download_actions[i]);
-            if (r.bottom > h.bottom && r.top < p.bottom) desktopHot(action, b);
-            action_left = b.left - 16;
-        }
-        float meta_right = action_left;
-        if (row.fraction) {
-            const auto percent = std::to_wstring(static_cast<int>(std::lround(*row.fraction * 100))) + L"%";
-            const float w = textAdvance(percent, desktop_strong_font_.Get());
-            textLine(percent, meta_right - w, r.top + 26, w + 2, desktop_strong_font_.Get(), row.moving || row.finishing ? palette::text(vis) : gray(0.68f, vis));
-            meta_right -= w + 14;
-        }
-        textLine(name, text_left, r.top + 26, std::max(40.0f, meta_right - text_left), desktop_strong_font_.Get(), palette::text(vis));
-        // Progress bar directly between title and metadata: PS5-style translucent bar with sweeping accent + white glow.
-        const std::optional<float> bar_share = row.fraction ? std::optional<float>(state->bar(i, row)) : std::nullopt;
-        drawDownloadProgressBar(text_left, action_left, r.top + 52.0f, 5.0f, bar_share, row.moving, static_cast<int>(i), vis);
-        // Bottom stats line: Store · Status · 484 MB / 1,2 GB · 47,3 MB/s · pozostało 18 s.
-        std::wstring meta = row.store;
-        if (!row.status.empty()) meta += (meta.empty() ? L"" : L"  ·  ") + row.status;
-        if (!row.amount.empty()) meta += (meta.empty() ? L"" : L"  ·  ") + row.amount;
-        if (row.moving && row.speed_bps > 1024.0) meta += (meta.empty() ? L"" : L"  ·  ") + downloads_ui::formatSpeed(row.speed_bps, comma);
-        if (row.moving && row.eta_seconds && *row.eta_seconds > 0) meta += (meta.empty() ? L"" : L"  ·  ") + std::wstring(tr(L"pozostało ")) + downloads_ui::formatEta(*row.eta_seconds);
-        textLine(meta, text_left, r.top + 76, std::max(40.0f, action_left - text_left), desktop_small_font_.Get(),
-                 row.finishing ? uiAccent(vis) : palette::muted(vis));
+        if (!row.finishing && seen) for (int b = 0; b < static_cast<int>(row.buttons.size()); ++b)
+            desktopHot({Kind::tile_action, static_cast<int>(i), b}, downloads_ui::buttonRect(row, b, r, tall, false));
         if (collapsing) target_->PopAxisAlignedClip();
-        y += row_height * vis;
+        y += step * vis;
+        tall = false;
     }
     desktop_sheet_height_ = y + s - h.bottom + 8;
     target_->PopAxisAlignedClip();
-    if (const float max_scroll = desktop_sheet_height_ - (p.bottom - h.bottom); max_scroll > 1) {
-        const float track = p.bottom - h.bottom - 16, thumb = std::max(32.0f, track * track / (track + max_scroll));
-        const float ty = h.bottom + 8 + (track - thumb) * std::clamp(s / max_scroll, 0.0f, 1.0f);
-        desktopFill({p.right - 8, ty, p.right - 4, ty + thumb}, 2, gray(1, 0.22f));
-    }
+    draw(ui::Scrollbar{.x = p.right - 9, .top = h.bottom + 8, .bottom = p.bottom - 8, .offset = s, .range = desktop_sheet_height_ - (p.bottom - h.bottom)});
 }
 
 // ---- Glance -------------------------------------------------------------------------------------
@@ -266,7 +227,7 @@ void Renderer::drawDesktopGlance() {
         desktopFill(image, 10, rgb(0.11f, 0.12f, 0.14f));
         if (i < glance_thumbnails_.size() && glance_thumbnails_[i].bitmap) {
             ComPtr<ID2D1RoundedRectangleGeometry> clip;
-            factory_->CreateRoundedRectangleGeometry(D2D1::RoundedRect(box(image), 10, 10), clip.GetAddressOf());
+            factory_->CreateRoundedRectangleGeometry(corners::rect(box(image), 10, 10), clip.GetAddressOf());
             fillImage(glance_thumbnails_[i], box(image), 10, reveal(glance_thumbnails_[i]), false, clip.Get());
         } else desktopGlyph(glyph::picture, (image.left + image.right) * 0.5f, middle(image), 22, gray(0.3f));
         desktopStroke(image, 10, gray(1, 0.06f + 0.14f * hv));
@@ -285,9 +246,7 @@ void Renderer::drawDesktopGlance() {
     desktop_sheet_height_ = 16 + static_cast<float>(rows) * step;
     const float view_h = list_bottom - list_top;
     if (desktop_sheet_height_ > view_h + 1) {
-        const float thumb = std::max(30.0f, view_h * view_h / desktop_sheet_height_);
-        const float y = list_top + (view_h - thumb) * std::clamp(s / (desktop_sheet_height_ - view_h), 0.0f, 1.0f);
-        desktopFill({p.right - 9, y, p.right - 5, y + thumb}, 2, gray(1, 0.22f));
+        draw(ui::Scrollbar{.x = p.right - 9, .top = list_top, .bottom = list_bottom, .offset = s, .range = desktop_sheet_height_ - view_h});
     }
 }
 
@@ -473,12 +432,18 @@ void Renderer::drawDesktopStorePage() {
             continue;
         }
         const SheetHit hit{Kind::tile, static_cast<int>(i)};
+        if (row.chip) {
+            const Rect cell{left + row.left, y + 4, left + row.left + row.width, y + 4 + row.picture};
+            drawStoreChip(row, box(cell), view.keyboard && page.focus == static_cast<int>(i), view.hover == hit);
+            desktopHot(hit, cell);
+            continue;
+        }
         if (row.tile) { // A grid page: the Stores' built-in tabs.
-            const float x = left + static_cast<float>(row.column) * (page.tile_width + plugin_ui::Page::tile_gap);
-            const Rect cell{x, y + 4, x + page.tile_width, y + 4 + page.tile_height};
+            const float x = left + row.left;
+            const Rect cell{x, y + 4, x + row.width, y + 4 + row.picture};
             drawStoreTile(row, i, box(cell), view.keyboard && page.focus == static_cast<int>(i), row.actionable() && view.hover == hit,
                           desktop_title_font_.Get(), desktop_font_.Get(), desktop_small_font_.Get(), 52);
-            if (row.actionable()) desktopHot(hit, {cell.left, cell.top, cell.right, cell.bottom + 52});
+            if (row.actionable()) desktopHot(hit, {cell.left, cell.top, cell.right, cell.bottom + (row.span > 1 ? 0.0f : plugin_ui::Page::compact_caption)});
             continue;
         }
         const Rect r{left, y, right, y + h - 8};
@@ -508,13 +473,9 @@ void Renderer::drawDesktopStorePage() {
     }
     target_->PopAxisAlignedClip();
     desktop_sheet_height_ = page.total + 12;
-    if (const float max_scroll = desktop_sheet_height_ - (p.bottom - top); max_scroll > 1) {
-        const float track = p.bottom - top - 16, thumb = std::max(32.0f, track * track / (track + max_scroll));
-        const float ty = top + 8 + (track - thumb) * std::clamp(view.scroll / max_scroll, 0.0f, 1.0f);
-        desktopFill({p.right - 9, ty, p.right - 5, ty + thumb}, 2, gray(1, 0.22f));
-    }
+    draw(ui::Scrollbar{.x = p.right - 9, .top = top + 8, .bottom = p.bottom - 8, .offset = view.scroll, .range = desktop_sheet_height_ - (p.bottom - top)});
     if (!sub_or_dialog && page.menu_open && page.hasFilters()) {
-        const size_t cols = std::min<size_t>(page.filter_groups.size(), 2);
+        const size_t cols = std::min(page.filter_groups.size(), plugin_ui::Page::max_filter_columns);
         const float col_w = 220.0f, col_gap = 10.0f;
         size_t max_items = 0;
         for (size_t c = 0; c < cols; ++c) max_items = std::max(max_items, page.filter_groups[c].items.size());
@@ -619,9 +580,5 @@ void Renderer::drawDesktopStore() {
     }
     desktop_sheet_height_ = grid.height(count);
     target_->PopAxisAlignedClip();
-    if (const float max_scroll = desktop_sheet_height_ - (p.bottom - grid.top); max_scroll > 1) {
-        const float track = p.bottom - grid.top - 16, thumb = std::max(32.0f, track * track / (track + max_scroll));
-        const float ty = grid.top + 8 + (track - thumb) * std::clamp(view.scroll / max_scroll, 0.0f, 1.0f);
-        desktopFill({p.right - 8, ty, p.right - 4, ty + thumb}, 2, gray(1, 0.22f));
-    }
+    draw(ui::Scrollbar{.x = p.right - 9, .top = grid.top + 8, .bottom = p.bottom - 8, .offset = view.scroll, .range = desktop_sheet_height_ - (p.bottom - grid.top)});
 }

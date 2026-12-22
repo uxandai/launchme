@@ -276,6 +276,8 @@ void Launcher::openContextMenu() {
         tile_menu_ = tileOptions(key, false);
         tile_title_ = tileTitle(key);
     }
+    if (isGame(cards_[selected_].game)) requestCaseExtras(cards_[selected_].game); // Its manual, for the next time.
+    menu_manual_ = isGame(cards_[selected_].game) && gameManualAvailable(cards_[selected_].game); // Asked once: it looks for the file.
     cancelEnterHold(); menu_open_ = true; menu_selected_ = 0;
     library_menu_from_action_ = psfiveActions(); // PSfive buttons: the menu unfolds from "…".
     audio_.context(); InvalidateRect(hwnd_, nullptr, FALSE);
@@ -287,7 +289,7 @@ void Launcher::contextClick(float mouse_x, float mouse_y) {
         return;
     }
     if (libraryDialogOpen()) return;
-    if (gogInstallOpen()) return;
+    if (gogInstallOpen() || recompOpen()) return;
     if (pending_launch_ || friends_open_ || category_menu_open_ || quick_open_ || exit_prompt_ || power_menu_ || tour_.open) return;
     if (screen_ != ScreenMode::shelves && screen_ != ScreenMode::platform_games && !gridScreen(screen_)) {
         // Details, Settings, a store...: with only a mouse the right button is Back, as B on the pad.
@@ -364,6 +366,7 @@ void Launcher::menuAccept() {
     case Item::favorite: dismissMenu(); toggleFavorite(game); break;
     case Item::versions: dismissMenu(); openVersions(game, false); break;
     case Item::saves: dismissMenu(); openSaveCenter(&game); break; // Its page in Ustawienia → Zapisy.
+    case Item::manual: dismissMenu(); openGameManual(game); break;
     case Item::launch: dismissMenu(); openLaunchEditor(game); break;
     case Item::compat: dismissMenu(); openGameCompatSettings(game); break;
     case Item::shortcuts: dismissMenu(); openGameShortcuts(game); break;

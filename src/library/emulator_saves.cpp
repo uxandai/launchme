@@ -171,7 +171,7 @@ Places places(std::wstring_view id, const fs::path& program, const Environment& 
         p.base = pick((isFile(exe / L"portable.txt") || isFolder(exe / L"User")) ? exe / L"User" :
                  prime ? firstFolder({env.documents / L"PrimeHack", env.app_data / L"PrimeHack", env.local_app_data / L"primehack",
                                       flatpak(L"io.github.shiiion.primehack", L"data", L"primehack")}) :
-                         firstFolder({env.documents / L"Dolphin Emulator", env.app_data / L"Dolphin Emulator", env.local_app_data / L"dolphin-emu",
+                         firstFolder({env.documents / L"Dolphin Emulator", env.app_data / L"Dolphin Emulator", env.local_app_data / L"dolphin-emu", env.local_app_data / L"Dolphin",
                                       flatpak(L"org.DolphinEmu.dolphin-emu", L"data", L"dolphin-emu")}));
         if (!p.base.empty()) { p.saves = p.base / L"GC"; p.states = p.base / L"StateSaves"; p.extra = {p.base / L"Wii" / L"title"}; }
     } else if (id == L"pcsx2") {
@@ -360,10 +360,14 @@ Environment systemEnvironment() {
 #else
     env.windows = false;
     env.home = variable(L"HOME");
+#ifdef __APPLE__ // A Mac's programs keep their settings and their data in one place.
+    if (!env.home.empty()) env.app_data = env.local_app_data = env.home / L"Library" / L"Application Support";
+#else
     env.app_data = variable(L"XDG_CONFIG_HOME");
     if (env.app_data.empty() && !env.home.empty()) env.app_data = env.home / L".config";
     env.local_app_data = variable(L"XDG_DATA_HOME");
     if (env.local_app_data.empty() && !env.home.empty()) env.local_app_data = env.home / L".local" / L"share";
+#endif
     env.documents = env.home;
 #endif
     env.folders = readFolders();

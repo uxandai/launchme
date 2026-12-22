@@ -30,7 +30,13 @@ private:
     std::unique_ptr<State> state_;
 };
 
-struct Entry { std::string name; uint64_t size = 0; bool folder = false; };
+struct Entry {
+    std::string name;
+    uint64_t size = 0;
+    bool folder = false;
+    uint32_t mode = 0; // Its Unix file mode, when a Unix system packed it (0: unknown).
+    bool link() const { return (mode & 0170000) == 0120000; } // A symbolic link; its bytes are the target.
+};
 
 // Reads a ZIP file, also one appended to a program (a setup's self-extracting archive, its offsets counted
 // from the archive's own start or from the file's).

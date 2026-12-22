@@ -149,7 +149,7 @@ void Launcher::themeActivateBar() {
 Row Launcher::readyLookRow() {
     ready_looks_ = themeLookNames(nullptr);
     Row row{Id::ready_look, Control::choice, tr(L"Gotowy wygląd"),
-            tr(L"Steam-ish, Xbox-ish, PS5-ish, PS3-ish, Switch-ish lub zapisany wygląd: układ, akcent, kafelki i czcionka naraz.")};
+            tr(L"Gotowy lub zapisany wygląd: układ, akcent, kafelki i czcionka naraz.")};
     row.choices.push_back({tr(L"Własny")});
     for (const auto& name : ready_looks_) row.choices.push_back({name});
     const int match = themeMatchingLook(ready_looks_);

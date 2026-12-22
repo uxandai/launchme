@@ -37,7 +37,7 @@ void Renderer::drawDesktopTitlebar(const Layout& layout, const View& view) {
         const auto frame = D2D1::RectF(cx - w * 0.5f, cy - h * 0.5f, cx + w * 0.5f, cy + h * 0.5f);
         const auto ink = gray(std::lerp(0.60f, 0.96f, hover), ink_alpha);
         brush(ink);
-        target_->DrawRoundedRectangle(D2D1::RoundedRect(frame, 2.5f, 2.5f), solid_.Get(), 1.4f);
+        target_->DrawRoundedRectangle(corners::rect(frame, 2.5f, 2.5f), solid_.Get(), 1.4f);
         const float column = 6.0f - 2.5f * view.sidebar_narrow; // Narrower with the sidebar.
         target_->FillRectangle(D2D1::RectF(frame.left + 2.5f, frame.top + 2.5f, frame.left + 2.5f + column, frame.bottom - 2.5f), solid_.Get());
     }
@@ -73,7 +73,12 @@ void Renderer::drawDesktopTitlebar(const Layout& layout, const View& view) {
             const Rect key{search.right - 96, cy - 10, search.right - 10, cy + 10};
             desktopStroke(key, 5, gray(1, 0.12f));
             // Ctrl+F filters the library; Ctrl+K opens global command/quick search.
-            textLine(L"Ctrl+F / K", key.left, cy, key.right - key.left, desktop_small_font_.Get(), palette::muted(ink_alpha), DWRITE_TEXT_ALIGNMENT_CENTER);
+#ifdef __APPLE__
+            constexpr auto keys = L"⌘F / K";
+#else
+            constexpr auto keys = L"Ctrl+F / K";
+#endif
+            textLine(keys, key.left, cy, key.right - key.left, desktop_small_font_.Get(), palette::muted(ink_alpha), DWRITE_TEXT_ALIGNMENT_CENTER);
         }
     } else {
         if (view.search_focus) desktopSelection(view.query, text_left, cy, text_right - text_left, desktop_font_.Get());
@@ -103,7 +108,7 @@ void Renderer::drawDesktopTitlebar(const Layout& layout, const View& view) {
             brush(ink);
             const float s = 6.4f, g = 2.8f, l = x - s - g * 0.5f, t = y - s - g * 0.5f;
             for (const auto& [tx, ty] : {std::pair{l, t}, std::pair{l, t + s + g}, std::pair{l + s + g, t + s + g}})
-                target_->DrawRoundedRectangle(D2D1::RoundedRect(D2D1::RectF(tx, ty, tx + s, ty + s), 1.6f, 1.6f), solid_.Get(), 1.4f);
+                target_->DrawRoundedRectangle(corners::rect(D2D1::RectF(tx, ty, tx + s, ty + s), 1.6f, 1.6f), solid_.Get(), 1.4f);
             const float dx = l + s + g + s * 0.5f, dy = t + s * 0.5f, d = s * 0.62f;
             ComPtr<ID2D1PathGeometry> diamond; ComPtr<ID2D1GeometrySink> sink;
             if (SUCCEEDED(factory_->CreatePathGeometry(diamond.GetAddressOf())) && SUCCEEDED(diamond->Open(sink.GetAddressOf()))) {
@@ -122,10 +127,8 @@ void Renderer::drawDesktopTitlebar(const Layout& layout, const View& view) {
                 const Rect badge{r.right - bw, r.top + 1, r.right, r.top + 17};
                 desktopFill(inflate(badge, 1.5f), 9.5f, app_bg);
                 desktopFill(badge, 8.0f, uiAccent(ink_alpha));
-                const auto accent = uiAccent();
-                const float luminance = 0.2126f * accent.r + 0.7152f * accent.g + 0.0722f * accent.b;
                 textLine(count, badge.left, (badge.top + badge.bottom) * 0.5f, badge.right - badge.left, desktop_label_font_.Get(),
-                         luminance > 0.6f ? gray(0.06f, ink_alpha) : gray(0.98f, ink_alpha), DWRITE_TEXT_ALIGNMENT_CENTER);
+                         inkOn(uiAccent(), ink_alpha), DWRITE_TEXT_ALIGNMENT_CENTER);
             } else if (view.notifications_dnd) {
                 brush(app_bg);
                 target_->FillEllipse(D2D1::Ellipse(D2D1::Point2F(r.right - 8, r.top + 8), 5.2f, 5.2f), solid_.Get());
@@ -164,10 +167,8 @@ void Renderer::drawDesktopTitlebar(const Layout& layout, const View& view) {
                 const Rect badge{r.right - bw, r.top + 1, r.right, r.top + 17};
                 desktopFill(inflate(badge, 1.5f), 9.5f, app_bg);
                 desktopFill(badge, 8.0f, uiAccent(ink_alpha));
-                const auto accent = uiAccent();
-                const float luminance = 0.2126f * accent.r + 0.7152f * accent.g + 0.0722f * accent.b;
                 textLine(count, badge.left, (badge.top + badge.bottom) * 0.5f, badge.right - badge.left, desktop_label_font_.Get(),
-                         luminance > 0.6f ? gray(0.06f, ink_alpha) : gray(0.98f, ink_alpha), DWRITE_TEXT_ALIGNMENT_CENTER);
+                         inkOn(uiAccent(), ink_alpha), DWRITE_TEXT_ALIGNMENT_CENTER);
             }
             break;
         }
@@ -238,7 +239,7 @@ void Renderer::drawDesktopSidebar(const Layout& layout, const View& view) {
             const float collapse_t = view.collapse_progress[static_cast<size_t>(row.group)];
             const float label_left = r.left + 10;
             const float chevron_x = layout.headingChevronX(row, view.sidebar_scroll);
-            textLine(upper(tr(row.group == Group::publishers && view.companies ? trKey(L"Firmy") : groups[static_cast<int>(row.group)])), label_left, cy + 2,
+            textLine(tr(row.group == Group::publishers && view.companies ? trKey(L"Firmy") : groups[static_cast<int>(row.group)]), label_left, cy + 2,
                      std::max(1.0f, chevron_x - 10 - label_left), desktop_label_font_.Get(), gray(0.55f + 0.23f * row_hv));
             // Always shown (faint at rest), so a group visibly folds; brighter under the pointer.
             desktopGlyph(glyph::chevron_down, chevron_x, cy + 2, 9,
@@ -309,7 +310,7 @@ void Renderer::drawDesktopSidebar(const Layout& layout, const View& view) {
             const float text_left = thumb.right + 10, text_width = std::max(1.0f, r.right - 8 - text_left);
             textLine(entry.title, text_left, cy - 8, text_width, desktop_font_.Get(), hover ? palette::text() : gray(0.86f));
             textLine(entry.detail, text_left, cy + 10, text_width, desktop_small_font_.Get(),
-                     entry.running ? rgb(0.36f, 0.86f, 0.52f) : palette::muted());
+                     entry.running ? palette::good() : palette::muted());
             continue;
         }
         // Narrow: the icon moves to the row's middle and the title and count fade out.
@@ -339,10 +340,8 @@ void Renderer::drawDesktopSidebar(const Layout& layout, const View& view) {
             const Rect pill{r.right - 8.0f - bw, cy - 9.0f, r.right - 8.0f, cy + 9.0f};
             textLine(entry.title, r.left + 38, cy, std::max(1.0f, pill.left - 8.0f - (r.left + 38)), active ? desktop_strong_font_.Get() : desktop_font_.Get(), ink);
             desktopFill(pill, 9.0f, uiAccent(text_alpha));
-            const auto accent = uiAccent();
-            const float luminance = 0.2126f * accent.r + 0.7152f * accent.g + 0.0722f * accent.b;
             textLine(entry.badge, pill.left, cy, pill.right - pill.left, desktop_label_font_.Get(),
-                     luminance > 0.6f ? gray(0.06f, text_alpha) : gray(0.98f, text_alpha), DWRITE_TEXT_ALIGNMENT_CENTER);
+                     inkOn(uiAccent(), text_alpha), DWRITE_TEXT_ALIGNMENT_CENTER);
         } else {
             const auto count = !entry.counted ? std::wstring{} : entry.total ? std::to_wstring(entry.count) + L"/" + std::to_wstring(entry.total) : std::to_wstring(entry.count);
             const float count_width = count.empty() ? 0.0f : textAdvance(count, desktop_small_font_.Get());
@@ -361,14 +360,14 @@ void Renderer::drawDesktopSidebar(const Layout& layout, const View& view) {
                     const float h = 4.0f + 5.0f * (0.5f + 0.5f * std::sin(elapsed_ * 7.5f + static_cast<float>(b) * 1.9f));
                     const float bx = r.right - 22.0f + static_cast<float>(b) * 4.5f;
                     brush(uiAccent(text_alpha));
-                    target_->FillRoundedRectangle(D2D1::RoundedRect(D2D1::RectF(bx, cy + 5.0f - h, bx + 2.4f, cy + 5.0f), 1.2f, 1.2f), solid_.Get());
+                    target_->FillRoundedRectangle(corners::rect(D2D1::RectF(bx, cy + 5.0f - h, bx + 2.4f, cy + 5.0f), 1.2f, 1.2f), solid_.Get());
                 }
             }
         }
     }
     if (view.reorder_y >= 0) {
         brush(uiAccent());
-        target_->FillRoundedRectangle(D2D1::RoundedRect(D2D1::RectF(16, view.reorder_y - 1, side.right - 16, view.reorder_y + 1), 1, 1), solid_.Get());
+        target_->FillRoundedRectangle(corners::rect(D2D1::RectF(16, view.reorder_y - 1, side.right - 16, view.reorder_y + 1), 1, 1), solid_.Get());
         target_->FillEllipse(D2D1::Ellipse(D2D1::Point2F(16, view.reorder_y), 3, 3), solid_.Get());
     }
     target_->PopAxisAlignedClip();
@@ -380,11 +379,7 @@ void Renderer::drawDesktopSidebar(const Layout& layout, const View& view) {
     };
     if (view.sidebar_scroll > 1) fade(desktop_fade_top_, top, top + 18);
     if (view.sidebar_scroll < max_scroll - 1) fade(desktop_fade_bottom_, bottom, bottom - 18);
-    if (max_scroll > 1 && view.sidebar_narrow < 0.5f) {
-        const float h = bottom - top, thumb = std::max(28.0f, h * h / (h + max_scroll));
-        const float ty = top + (h - thumb) * std::clamp(view.sidebar_scroll / max_scroll, 0.0f, 1.0f);
-        desktopFill({side.right - 5, ty, side.right - 2, ty + thumb}, 1.5f, gray(1, 0.18f));
-    }
+    if (view.sidebar_narrow < 0.5f) draw(ui::Scrollbar{.x = side.right - 6, .top = top, .bottom = bottom, .offset = view.sidebar_scroll, .range = max_scroll, .alpha = 0.8f});
     drawDesktopStart(layout, view);
     drawDesktopCompanion(layout, view);
 }

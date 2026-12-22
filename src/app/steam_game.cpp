@@ -4,12 +4,12 @@
 // closes, and the first such change offers .cef-enable-remote-debugging (live from Steam's next start).
 // Steam closed: its files, each backed up first (src/library/steam_game_config.hpp).
 #include "launcher.hpp"
+#include "../library/steam_accounts.hpp"
 
 #ifndef _WIN32
 #include "compat_internal.hpp"
 #include "../library/steam.hpp"
 #include "../platform/atomic_file.hpp"
-#include "../platform/linux_hid.hpp"
 #include "../platform/steam_library_sync.hpp"
 #include "../platform/user_config.hpp"
 
@@ -32,7 +32,7 @@ using Mode = launcher_state::SteamGameSettings::Mode;
 
 namespace {
 std::filesystem::path pendingFile() { return userConfigDirectory() / L"steam_game_pending.txt"; }
-bool steamRunning() { return linux_hid::processRunning("steam"); }
+bool steamRunning() { return steam_accounts::runningSteamProcess() != 0; }
 
 // The settings a live call reads back match the change.
 bool applied(const config::Settings& now, const config::Pending& change) {
@@ -185,6 +185,32 @@ void Launcher::steamGameApply(config::Pending change) {
     })) steam_game_.saving = false;
 }
 
+void Launcher::steamGameOverrides(const Game& game, const std::string& want, const std::string& drop) {
+    if (!steamGameConfigurable(game) || want == drop) return;
+    const auto alive = alive_; const auto hwnd = hwnd_; const auto account = account_;
+    work_.start([alive, hwnd, account, game, want, drop] {
+        const auto root = findSteamRoot();
+        std::optional<config::Settings> settings;
+        if (steam_sync::endpoint(root)) {
+            const auto reply = steam_sync::evaluate(root, config::readExpression(game.app_id));
+            if (reply.error.empty()) settings = config::parseReply(reply.value);
+        }
+        if (!settings) settings = config::read(config::localConfig(root, account), config::installConfig(root), game.app_id);
+        if (!settings) return;
+        auto options = settings->launch_options;
+        for (const auto& item : config::loadPending(pendingFile())) if (item.app == game.app_id && item.launch_options) options = *item.launch_options; // Not in Steam yet.
+        const auto changed = config::withOverrides(options, want, drop);
+        if (changed == options || !alive->load()) return;
+        auto message = std::make_unique<RemoteMessage>();
+        message->run = [game, changed](Launcher& launcher) {
+            auto& state = launcher.steam_game_;
+            if (state.app != game.app_id) { state.game = game; state.app = game.app_id; state.settings = {}; state.pending.reset(); state.mode = Mode::unknown; }
+            launcher.steamGameApply({game.app_id, changed, {}});
+        };
+        if (PostMessageW(hwnd, remote_message, 0, reinterpret_cast<LPARAM>(message.get()))) message.release();
+    });
+}
+
 // The prompt's answer: 0 live saving from Steam's next start (and the change waits), 1 it only waits, 2 nothing.
 void Launcher::steamGameAnswer(int index) {
     const auto change = std::exchange(steam_game_.asked, {});
@@ -269,8 +295,8 @@ void Launcher::steamGameRows() {
     case Mode::live: mode = tr(L"Na żywo przez Steam"); about = tr(L"Steam działa z portem CEF (8080): zmiany działają od razu."); break;
     case Mode::waiting:
         mode = tr(L"Po zamknięciu Steama");
-        about = state.flag_created ? tr(L"Plik .cef-enable-remote-debugging już jest: zapis na żywo zadziała po restarcie Steama. Do tego czasu zmiany czekają na zamknięcie Steama.")
-                                   : tr(L"Steam działa bez portu CEF (8080), więc nie przyjmie zmian od razu. Przy zmianie możesz włączyć zapis na żywo (może wymagać restartu Steama) albo poczekać, aż zamkniesz Steam.");
+        about = state.flag_created ? tr(L"Zapis na żywo zadziała po restarcie Steama. Do tego czasu zmiany czekają na zamknięcie Steama.")
+                                   : tr(L"Steam nie przyjmie teraz zmian od razu. Włącz zapis na żywo albo poczekaj, aż zamkniesz Steam.");
         break;
     case Mode::files: mode = tr(L"Do plików Steama"); about = tr(L"Steam jest zamknięty: zmiany trafią do jego plików, każdy z kopią zapasową."); break;
     }
@@ -321,7 +347,7 @@ void Launcher::steamGameRows() {
         settings_rows_.push_back(std::move(row));
     }
     Row options{Id::steam_game_options, Control::text, tr(L"Opcje uruchamiania Steama"),
-        tr(L"Cała linia, jak we właściwościach gry w Steamie: zmienne i polecenia przed %command%, argumenty gry po nim."),
+        tr(L"Jak w Steamie: zmienne i polecenia przed %command%, argumenty gry po nim."),
         launch.empty() ? std::wstring(L"-") : wide(launch)};
     options.lines = 3;
     settings_rows_.push_back(std::move(options));

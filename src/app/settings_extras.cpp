@@ -355,6 +355,7 @@ bool Launcher::settingsExtraActivate(const Row& row) {
             audio_.context();
         return true;
     }
+    if (soundThemeActivate(row)) return true;
     if (row.id == Id::ui_sound_packs) { // How a set's folder looks; its button opens <config>/sounds (made with a README).
         const auto sounds = sound_packs::root(userConfigDirectory());
         sound_packs::prepare(sounds);

@@ -468,6 +468,7 @@ const Renderer::ControllerArt* Renderer::controllerArt(devices::Picture picture)
 }
 
 void Renderer::drawControllerArt(devices::Picture picture, D2D1_RECT_F box) {
+    const OwnColours own(*this);
     namespace art = controller_art;
     const float s = std::min((box.right - box.left) / art::width, (box.bottom - box.top) / art::height);
     if (s <= 0) return;
@@ -491,7 +492,7 @@ void Renderer::drawControllerArt(devices::Picture picture, D2D1_RECT_F box) {
         ComPtr<ID2D1LinearGradientBrush> result;
         ComPtr<ID2D1GradientStopCollection> stops;
         const D2D1_GRADIENT_STOP list[] = {{0, top}, {1, bottom}};
-        if (SUCCEEDED(target_->CreateGradientStopCollection(list, 2, stops.GetAddressOf())))
+        if (SUCCEEDED(createStops(list, 2, stops.GetAddressOf())))
             target_->CreateLinearGradientBrush(D2D1::LinearGradientBrushProperties({0, 0}, {0, art::height}), stops.Get(), result.GetAddressOf());
         return result;
     };

@@ -89,7 +89,7 @@ std::vector<MenuItem> Launcher::tileOptions(const std::string& key, bool desktop
     namespace glyph = desktop_ui::glyph;
     std::vector<MenuItem> items;
     const auto add = [&](Command command, std::wstring name, wchar_t icon) -> MenuItem& {
-        auto& item = items.emplace_back(desktop_ui::Action::tile_option, std::move(name), std::wstring{}, icon);
+        auto& item = items.emplace_back(MenuItem{desktop_ui::Action::tile_option, std::move(name), {}, icon});
         item.key = key; item.value = command;
         return item;
     };

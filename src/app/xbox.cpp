@@ -2,6 +2,7 @@
 // downloaded only when asked (Biblioteka → Xbox, or "Połącz"). Games the Xbox app installed keep
 // working without any of it.
 #include "launcher.hpp"
+#include "../ui/install_card.hpp"
 #include "../platform/text_encoding.hpp"
 #include "../platform/unix_time.hpp"
 #include <algorithm>
@@ -18,7 +19,12 @@ void Launcher::initializeXbox() {
 }
 
 bool Launcher::xboxOwnInstall(const Game& game) const {
-    return settings_.xbox_own_install && game.source == GameSource::xbox && game.xbox_own_install && !game.account_id.empty() &&
+#ifdef _WIN32
+    const bool wanted = settings_.xbox_own_install;
+#else
+    constexpr bool wanted = true; // There is no Xbox app here to hand the game to.
+#endif
+    return wanted && game.source == GameSource::xbox && game.xbox_own_install && !game.account_id.empty() &&
            xbox_account::validProductId(game.xbox_product);
 }
 
@@ -117,7 +123,7 @@ void Launcher::openXboxInstall(const Game& game) {
 #endif
         request.owner_window = reinterpret_cast<uintptr_t>(hwnd_);
         gog_install_ui_.snapshot.product = game.source_id; gog_install_ui_.snapshot.state = gog::InstallState::ready;
-        gog_install_ui_.row = 1;
+        gog_install_ui_.row = install_card::action; // Everything has its default: one press installs.
     }
     gog_install_ui_.open = true; InvalidateRect(hwnd_, nullptr, FALSE);
 }

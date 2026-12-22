@@ -6,6 +6,7 @@
 #include "renderer.hpp"
 #include "desktop_theme.hpp"
 #ifndef _WIN32
+#include <optional>
 #include <launchme_d2d.h>
 #endif
 
@@ -22,15 +23,17 @@ ID2D1GradientStopCollection* Renderer::gradientStops(const D2D1_GRADIENT_STOP* s
     if (!target_ || !stops || !count || count > 4) return nullptr;
     GradientEntry wanted;
     wanted.count = count;
+    std::array<D2D1_GRADIENT_STOP, 4> colours{};
     for (UINT32 i = 0; i < count; ++i) {
-        const auto& stop = stops[i];
+        const D2D1_GRADIENT_STOP stop{stops[i].position, shown(stops[i].color)};
+        colours[i] = stop;
         const float values[] = {stop.position, stop.color.r, stop.color.g, stop.color.b, stop.color.a};
         std::copy(std::begin(values), std::end(values), wanted.key.begin() + i * 5);
     }
     const uint64_t use = ++gradient_uses_;
     for (auto& entry : gradient_cache_)
         if (entry.count == count && entry.key == wanted.key) { entry.used = use; return entry.stops.Get(); }
-    if (FAILED(target_->CreateGradientStopCollection(stops, count, wanted.stops.GetAddressOf()))) return nullptr;
+    if (FAILED(target_->CreateGradientStopCollection(colours.data(), count, wanted.stops.GetAddressOf()))) return nullptr;
     wanted.used = use;
     constexpr size_t limit = 64; // A size that changes every frame (a panel growing) makes a new one each time.
     if (gradient_cache_.size() >= limit) {
@@ -167,7 +170,9 @@ void Renderer::glassFill(const Glass& glass, D2D1_COLOR_F tint, float opacity) {
     if (!glass.shape) return;
     if (glass.frosted) {
         frostDraw(glass.shape.Get(), opacity);
-        if (!desktop_style_) tint.a *= glassTint(); // The blurred scene shows through the tint (half of it at 100%).
+        // The blurred scene shows through the tint (half of it at 100%); a light pane keeps more of its white, or
+        // the dimmed scene behind a dialog would turn it grey.
+        if (!desktop_style_) tint.a = flipped() ? tint.a > 0.88f ? 0.985f : tint.a * std::lerp(1.0f, glassTint(), 0.12f) : tint.a * glassTint();
     }
     tint.a *= opacity;
     if (desktop_style_) {
@@ -198,7 +203,8 @@ void Renderer::glassFill(const Glass& glass, D2D1_COLOR_F tint, float opacity) {
                                                         std::max(140.0f, w * 0.72f), std::max(120.0f, h * 0.65f)),
                     D2D1::BrushProperties(fade), glow_stops, glow.GetAddressOf())))
                 target_->FillGeometry(glass.shape.Get(), glow.Get());
-            // Top glass sheen.
+            // Top glass sheen: light on a light pane too.
+            const OwnColours own(*this);
             ComPtr<ID2D1LinearGradientBrush> sheen;
             const float sheen_a = 0.045f + 0.04f * glass_level_;
             const D2D1_GRADIENT_STOP sstops[] = {{0.0f, D2D1::ColorF(1, 1, 1, sheen_a)}, {1.0f, D2D1::ColorF(1, 1, 1, 0)}};
@@ -207,6 +213,7 @@ void Renderer::glassFill(const Glass& glass, D2D1_COLOR_F tint, float opacity) {
                     D2D1::Point2F(0, bounds.top + std::min(72.0f, h * 0.45f))), D2D1::BrushProperties(fade), sheen_stops, sheen.GetAddressOf())))
                 target_->FillGeometry(glass.shape.Get(), sheen.Get());
             // The lit rim in the theme's border tint.
+            const OwnColours page(*this, false);
             glassRim(glass.shape.Get(), (0.85f + 0.35f * glass_level_) * opacity, theme.border);
         }
         return;
@@ -217,8 +224,9 @@ void Renderer::glassFill(const Glass& glass, D2D1_COLOR_F tint, float opacity) {
 void Renderer::glassHighlight(ID2D1Geometry* shape, float opacity) {
     if (!shape || glass_level_ <= 0.01f || opacity <= 0.003f || (desktop_style_ && !desktop_glass_)) return;
     // Frosted: a faint milky light over the blur, most of it at the top (the frost scatters the light
-    // from above), then the rim lit from above.
+    // from above), then the rim lit from above. The light stays light on a light pane; its rim is a fine dark edge.
     D2D1_RECT_F bounds{};
+    std::optional<OwnColours> own(std::in_place, *this);
     if (SUCCEEDED(shape->GetBounds(nullptr, &bounds))) {
         const float h = std::max(1.0f, bounds.bottom - bounds.top), g = glass_level_;
         const D2D1_GRADIENT_STOP stops[] = {{0.0f, D2D1::ColorF(1, 1, 1, 0.07f * g)},
@@ -230,6 +238,7 @@ void Renderer::glassHighlight(ID2D1Geometry* shape, float opacity) {
                 D2D1::Point2F(0, bounds.bottom)), D2D1::BrushProperties(std::clamp(opacity, 0.0f, 1.0f)), collection, frost.GetAddressOf())))
             target_->FillGeometry(shape, frost.Get());
     }
+    own.reset();
     glassRim(shape, (0.7f + 0.5f * glass_level_) * opacity);
 }
 
@@ -239,6 +248,11 @@ void Renderer::glassRim(ID2D1Geometry* shape, float strength, D2D1_COLOR_F light
     if (FAILED(shape->GetBounds(nullptr, &b))) return;
     const float w = b.right - b.left, h = b.bottom - b.top;
     if (w < 1 || h < 1) return;
+    if (flipped()) { // No light falls on a dark edge: an even hairline.
+        brush(D2D1::ColorF(light.r, light.g, light.b, std::min(0.16f, 0.11f * strength)));
+        target_->DrawGeometry(shape, solid_.Get(), 1.0f);
+        return;
+    }
     // Up to full strength the stops are the same every frame and the brush's opacity carries the strength
     // (a fading panel reuses them); stronger, the stops themselves are brighter.
     const float fade = std::min(strength, 1.0f), boost = strength > 1.0f ? strength : 1.0f;
@@ -290,6 +304,7 @@ void Renderer::drawFrostedBackdrop(float dim) {
     if (desktop_style_) {
         // The desktop window barely dims what is behind a dialog, as desktop apps do (a full-screen page
         // almost hides it).
+        const OwnColours own(*this, dim < 0.999f);
         brush(D2D1::ColorF(0.02f, 0.022f, 0.027f, dim >= 0.999f ? 0.86f : std::clamp(dim * 0.2f, 0.0f, 0.14f)));
         target_->FillRectangle(screen, solid_.Get());
         return;
@@ -313,20 +328,8 @@ namespace {
 D2D1_COLOR_F rgbColor(uint32_t rgb, float alpha) {
     return D2D1::ColorF(((rgb >> 16) & 255) / 255.0f, ((rgb >> 8) & 255) / 255.0f, (rgb & 255) / 255.0f, alpha);
 }
-// WCAG relative luminance of an sRGB colour.
-float luminance(D2D1_COLOR_F c) {
-    const auto linear = [](float v) { return v <= 0.04045f ? v / 12.92f : std::pow((v + 0.055f) / 1.055f, 2.4f); };
-    return 0.2126f * linear(c.r) + 0.7152f * linear(c.g) + 0.0722f * linear(c.b);
-}
-// Dark ink reads better than light ink on this (opaque) colour: the larger WCAG contrast ratio wins.
-bool darkInkOn(D2D1_COLOR_F c) {
-    constexpr float dark = 0.0040f, light = 0.9387f; // The luminance of the two inks (grey 0.05 and 0.97).
-    const float l = luminance(c);
-    return (l + 0.05f) / (dark + 0.05f) >= (light + 0.05f) / (l + 0.05f);
-}
-// The idle tint over the dark scene buttons usually sit on: what the caption is read against.
-D2D1_COLOR_F overScene(D2D1_COLOR_F c) {
-    constexpr float scene = 0.06f;
+// The idle tint over the scene buttons usually sit on (`scene`: its grey): what the caption is read against.
+D2D1_COLOR_F overScene(D2D1_COLOR_F c, float scene) {
     return D2D1::ColorF(c.r * c.a + scene * (1 - c.a), c.g * c.a + scene * (1 - c.a), c.b * c.a + scene * (1 - c.a), 1);
 }
 }
@@ -355,8 +358,9 @@ D2D1_COLOR_F Renderer::buttonIdleTint(bool hovered, bool enabled, float alpha) c
 D2D1_COLOR_F Renderer::buttonInk(float focus, bool enabled, float alpha) const {
     // Light on the idle glass unless the tint is light itself; on the focused fill, whichever ink
     // contrasts more (dark on the default white).
-    const bool idle_dark = !desktop_style_ && darkInkOn(overScene(buttonIdleTint(false, true, 1)));
-    const bool lit_dark = darkInkOn(buttonFill());
+    const auto idle_tint = shown(buttonIdleTint(false, true, 1));
+    const bool idle_dark = !desktop_style_ && scheme::darkInkOn(overScene(idle_tint, flipped() ? 0.945f : 0.06f)) != flipped();
+    const bool lit_dark = darkInkOnColor(buttonFill());
     const float idle = idle_dark ? (enabled ? 0.05f : 0.38f) : (enabled ? 0.97f : 0.5f);
     const float lit = lit_dark ? (enabled ? 0.05f : 0.42f) : (enabled ? 0.97f : 0.62f);
     return palette::gray(std::lerp(idle, lit, std::clamp(focus, 0.0f, 1.0f)), alpha);
@@ -366,11 +370,11 @@ void Renderer::drawButtonGlass(D2D1_RECT_F r, float alpha, bool frosted, bool ho
     if (alpha <= 0.004f || r.right - r.left < 1 || r.bottom - r.top < 1) return;
     if (desktop_style_) {
         // The desktop window: a quiet outlined button with corners like its own controls.
-        const auto shape = D2D1::RoundedRect(r, 8, 8);
+        const auto shape = corners::rect(r, 8, 8);
         brush(D2D1::ColorF(1, 1, 1, (enabled ? (hovered ? 0.1f : 0.055f) : 0.03f) * alpha));
         target_->FillRoundedRectangle(shape, solid_.Get());
         brush(D2D1::ColorF(1, 1, 1, (hovered && enabled ? 0.18f : 0.1f) * alpha));
-        target_->DrawRoundedRectangle(D2D1::RoundedRect(D2D1::RectF(r.left + 0.5f, r.top + 0.5f, r.right - 0.5f, r.bottom - 0.5f), 7.5f, 7.5f), solid_.Get(), 1);
+        target_->DrawRoundedRectangle(corners::rect(D2D1::RectF(r.left + 0.5f, r.top + 0.5f, r.right - 0.5f, r.bottom - 0.5f), 7.5f, 7.5f), solid_.Get(), 1);
         return;
     }
     const auto shape = pill(r);
@@ -379,14 +383,20 @@ void Renderer::drawButtonGlass(D2D1_RECT_F r, float alpha, bool frosted, bool ho
         if (SUCCEEDED(factory_->CreateRoundedRectangleGeometry(shape, geometry.GetAddressOf())) && frostCapture(geometry.Get(), 12))
             frostDraw(geometry.Get(), alpha);
     }
-    brush(buttonIdleTint(hovered, enabled, alpha));
+    // On a light panel, white or pale grey, the glass's own tint would not show: a veil of grey does on both.
+    if (flipped() && !frosted && button_idle_ != AppSettings::ButtonIdle::tinted) brush(gray(1, (enabled ? (hovered ? 0.15f : 0.095f) : 0.05f) * alpha));
+    else brush(buttonIdleTint(hovered, enabled, alpha));
     target_->FillRoundedRectangle(shape, solid_.Get());
+    if (frosted && flipped()) { // White glass over a pale picture: a fine edge keeps it a button.
+        brush(gray(1, 0.10f * alpha));
+        target_->DrawRoundedRectangle(shape, solid_.Get(), 1.0f);
+    }
 }
 
 void Renderer::drawButtonFocus(D2D1_RECT_F r, float alpha) {
     if (alpha <= 0.004f) return;
     brush(buttonFill(alpha));
-    target_->FillRoundedRectangle(desktop_style_ ? D2D1::RoundedRect(r, 8, 8) : pill(r), solid_.Get()); // Desktop: a light primary button.
+    target_->FillRoundedRectangle(desktop_style_ ? corners::rect(r, 8, 8) : pill(r), solid_.Get()); // Desktop: a light primary button.
 }
 
 D2D1_COLOR_F Renderer::drawButton(D2D1_RECT_F r, float focus, float alpha, bool frosted, bool hovered, bool enabled) {
@@ -408,9 +418,9 @@ D2D1_COLOR_F Renderer::keyCapInk(float alpha) const {
     return context_ && context_->hint_white ? gray(0.07f, alpha) : gray(0.94f, alpha);
 }
 
-bool Renderer::darkInkOnColor(D2D1_COLOR_F c) {
-    return darkInkOn(c);
-}
+bool Renderer::darkInkOnColor(D2D1_COLOR_F c) const { return scheme::darkInkOn(shown(c)) != flipped(); }
+
+D2D1_COLOR_F Renderer::inkOn(D2D1_COLOR_F fill, float alpha) const { return gray(darkInkOnColor(fill) ? 0.06f : 0.98f, alpha); }
 
 void Renderer::drawBackArrow(D2D1_RECT_F r, D2D1_COLOR_F ink, float size) {
     const float cx = (r.left + r.right) * 0.5f, cy = (r.top + r.bottom) * 0.5f;
@@ -423,14 +433,16 @@ void Renderer::drawBackArrow(D2D1_RECT_F r, D2D1_COLOR_F ink, float size) {
 }
 
 void Renderer::tvModalShadow(D2D1_RECT_F r, float radius, float alpha) {
+    const OwnColours own(*this);
     if (alpha <= 0.004f) return;
     // Efekty wysokiej jakości: one wide Gaussian shadow, a little lower than the panel, and a closer contact one.
+    if (corners::square) radius = 0;
     if (drawSoftShadow(r, radius, 22, 14, 0.55f * alpha, 2)) { drawSoftShadow(r, radius, 6, 4, 0.28f * alpha); return; }
     for (int step = 0; step < 4; ++step) {
         const float grow = 4.0f + step * 5.0f;
         const float drop = 4.0f + step * 3.5f;
-        brush(D2D1::ColorF(0, 0, 0, (0.20f - step * 0.04f) * alpha));
-        target_->FillRoundedRectangle(D2D1::RoundedRect(
+        brush(D2D1::ColorF(0, 0, 0, shadowAlpha((0.20f - step * 0.04f) * alpha)));
+        target_->FillRoundedRectangle(corners::rect(
             D2D1::RectF(r.left - grow, r.top - grow * 0.4f + drop, r.right + grow, r.bottom + grow + drop),
             radius + grow * 0.5f, radius + grow * 0.5f), solid_.Get());
     }

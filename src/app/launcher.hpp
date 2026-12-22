@@ -52,7 +52,7 @@
 #include "../net/remote_server.hpp"
 #include "../artwork/identified_artwork.hpp"
 #include "../ui/identify_view.hpp"
-#include "../ui/game_case_view.hpp"
+#include "../ui/big_box_view.hpp"
 #include "../ui/game_manual_view.hpp"
 #include "../platform/pdf_pages.hpp"
 #include "../ui/theme_studio.hpp"
@@ -75,6 +75,7 @@
 #include "../net/compat_intel.hpp"
 #include "../net/sunshine.hpp"
 #include "../store/itch.hpp"
+#include "../store/itch_install.hpp"
 #include "../store/game_music.hpp"
 #include "../model/game_details.hpp"
 #include "../model/game_session.hpp"
@@ -120,6 +121,7 @@
 #include "../ui/guide_motion.hpp"
 #include "../platform/game_overlay_monitor.hpp"
 #include "../platform/frame_limiter.hpp"
+#include "../platform/game_hud.hpp"
 #ifndef _WIN32
 #include "../library/compat_tools.hpp"
 #include "../library/launch_options_store.hpp"
@@ -127,6 +129,7 @@
 #include "steam_game_state.hpp"
 #endif
 #include "store_hub_state.hpp"
+#include "recomps_state.hpp"
 #include "tray_menu.hpp"
 
 #include <Windows.h>

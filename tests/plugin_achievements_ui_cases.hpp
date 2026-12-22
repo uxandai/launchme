@@ -8,7 +8,7 @@ int LauncherUiTest::pluginAchievements(HWND window) {
     Launcher app; app.hwnd_ = window; app.execute_ = fakeExecute; app.settings_.launch_animation = false;
     if (!app.renderer_.initialize(window)) return 4100;
     plugins::Plugin plugin;
-    plugin.manifest = plugins::parseManifest(R"({"apiVersion":1,"architecture":"windows-x64","id":"test.achievements","version":"1.0.0","entry":"fixture.dll",
+    plugin.manifest = plugins::parseManifest(R"({"apiVersion":1,"architecture":")" + std::string(plugins::host_architecture) + R"(","id":"test.achievements","version":"1.0.0","entry":"fixture)" + std::string(plugins::library_extension) + R"(",
         "name":"Achievements","iconText":"ACH","contributions":[{"id":"list","kind":"achievements","title":"Achievements","command":"list"}]})");
     plugin.enabled = true; app.plugins_.plugins.push_back(plugin); app.refreshPluginContributions();
     const auto capture = [&](const wchar_t* name) {

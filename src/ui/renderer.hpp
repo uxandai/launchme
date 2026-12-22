@@ -17,6 +17,12 @@
 #include "game_details_layout.hpp"
 #include "quick_menu.hpp"
 #include "palette.hpp"
+#include "scheme.hpp"
+#include "desktop_theme.hpp"
+#include "components.hpp"
+#include "corners.hpp"
+#include "disc_light.hpp"
+#include "media_relief.hpp"
 #include "avatar.hpp"
 #include "package_look.hpp"
 #include "../platform/user_config.hpp"
@@ -69,6 +75,8 @@ public:
     // Settings → Interfejs → Kolor przycisków: the focused button's fill (0 = the interface accent)
     // and the tint of the others; captions take dark or light ink, whichever contrasts more.
     void setButtonTheme(uint32_t focus_rgb, AppSettings::ButtonIdle idle) { button_rgb_ = focus_rgb; button_idle_ = idle; }
+    void setLight(bool light); // The light interface (scheme.hpp).
+    bool light() const { return light_; }
     void setDesktopTheme(int theme); // The desktop window's colours (desktop_theme.hpp).
     void setDesktopGlass(bool enabled); // Frosted glass, corner glow and specular rims in desktop mode.
     // Settings → Interfejs → Zaznaczona okładka: an empty band between the focus outline and the picture.
@@ -76,6 +84,11 @@ public:
     // Settings → Interfejs: halo strength (0..2), mutually exclusive outline animations, and optional TV artwork glow.
     void setGlow(float level, bool pulse, bool trace = false, bool art_glow = false) {
         glow_level_ = std::clamp(level, 0.0f, 2.0f); glow_trace_ = trace; glow_pulse_ = pulse && !trace; cover_art_glow_ = art_glow;
+    }
+    void setGlassSweep(bool on) { glass_sweep_ = on; }
+    // Whether the pointer (layout pixels) is where it makes the disc or cartridge on screen lean: worth a new frame.
+    bool medalNear(float x, float y) const {
+        return medal_spot_.frame && medal_spot_.frame + 1 >= frame_seq_ && std::hypot(x - medal_spot_.x, y - medal_spot_.y) < medal_spot_.reach;
     }
     // Settings → Interfejs → Siatka na tle: strength of the dot grid over background video (0..1).
     void setBackgroundGrid(float level, AppSettings::GridStyle style = AppSettings::GridStyle::dots) {
@@ -223,7 +236,7 @@ public:
     CropFocus desktopRecentFocus(size_t slot) const { return slot < desktop_recent_.size() ? desktop_recent_[slot].focus : CropFocus{}; }
     void releasePoster(size_t index) { if (index < posters_.size()) posters_[index] = {}; }
     void setDisc(size_t index, ImageBytes pixels);
-    // The case in the hand (game_case_held_renderer.cpp): the back of its box, by game; the manual's
+    // Big Box (big_box_renderer.cpp): the back of its box, by game; the manual's
     // pages (a few kept, the farthest from the newest let go).
     void setCaseBack(const std::string& key, ImageBytes pixels);
     void setCaseSide(const std::string& key, ImageBytes pixels); // The spine's scan (box-2D-side).
@@ -305,6 +318,10 @@ public:
     void clearDesktopRecent(size_t slot) { if (slot < desktop_recent_.size()) desktop_recent_[slot] = {}; }
     void setProfileImage(size_t index, ImageBytes pixels);
     bool profileImage(size_t index) const { return index < profile_images_.size() && profile_images_[index].loaded(); }
+    // Recompy's screen (src/ui/recomps_renderer.cpp): the open game's cover, key art and logo.
+    void resetRecompImages(size_t count) { recomp_images_.clear(); recomp_images_.resize(count); }
+    void setRecompImage(size_t index, ImageBytes pixels);
+    void setInstallArt(const ImageBytes& pixels); // Null: none (yet).
     // Storage Manager game cover thumbnails (src/app/storage.cpp).
     void resetStorageCovers(size_t count) { storage_covers_.clear(); storage_covers_.resize(count); }
     void setStorageCover(size_t index, ImageBytes pixels);
@@ -410,6 +427,11 @@ public:
 #ifdef LAUNCHME_UI_TEST
     D2D1_COLOR_F buttonInkForTest(float focus) const { return buttonInk(focus); }
     int overlayAlphaForTest(int x, int y) const;
+    std::pair<float, float> medalForTest() const { return {medal_spot_.x, medal_spot_.y}; }
+    std::optional<float> disc_side_for_test_; // Where the installer's disc is in its turning over (recomps_ui::discAngle).
+    float discSideForTest() const { return download_motion_.side; }
+    float medalRadiusForTest() const { return medal_spot_.reach / 1.7f; }
+    float medalLeanForTest() const { return std::hypot(recomp_motion_.lean_x, recomp_motion_.lean_y); }
     bool exitSnapshotForTest() const { return exit_frame_ != nullptr; }
     bool screenSnapshotForTest() const { return screen_frame_ != nullptr || screen_ui_target_ != nullptr; }
     bool screenBowTargetForTest() const { return screen_bow_target_ != nullptr; }
@@ -422,7 +444,11 @@ public:
     }
     // Captures through a Direct3D 11 device (hardware, else WARP) and a Direct2D device context, as the
     // window draws: what needs Direct3D (the held case in 3D) shows in the picture.
+#ifdef _WIN32
     void gpuCaptureForTest(bool on) { capture_gpu_ = on; }
+#else
+    void gpuCaptureForTest(bool) {} // Every capture is drawn as the window is.
+#endif
     uint32_t uiAccentForTest() const { return ui_accent_; }
     float glowLevelForTest() const { return glow_level_; }
     float backgroundGridForTest() const { return background_grid_; }

@@ -297,7 +297,7 @@ void Renderer::fadingLine(const std::wstring& value, float x, float center_y, fl
     ComPtr<ID2D1LinearGradientBrush> mask;
     const auto metrics = typeMetrics(format);
     const auto bounds = D2D1::RectF(x, center_y - metrics.line, x + width, center_y + metrics.line);
-    if (FAILED(target_->CreateGradientStopCollection(stops, 4, collection.GetAddressOf())) ||
+    if (FAILED(createStops(stops, 4, collection.GetAddressOf())) ||
         FAILED(target_->CreateLinearGradientBrush(D2D1::LinearGradientBrushProperties({x, center_y}, {x + width, center_y}), collection.Get(),
                                                   mask.GetAddressOf()))) { textLine(value, x, center_y, width, format, ink); return; }
     target_->PushLayer(D2D1::LayerParameters(bounds, nullptr, D2D1_ANTIALIAS_MODE_PER_PRIMITIVE, D2D1::IdentityMatrix(), 1, mask.Get()), nullptr);

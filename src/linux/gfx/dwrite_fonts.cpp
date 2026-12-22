@@ -3,6 +3,7 @@
 // names (Windows families the launcher asks for map to installed Linux stand-ins), the system and
 // file-built collections, and font metrics in design units.
 #include "dwrite_internal.hpp"
+#include "../../platform/system.hpp"
 
 #include <fontconfig/fontconfig.h>
 #include <ft2build.h>
@@ -39,13 +40,20 @@ std::string fold(std::string name) {
 // Windows families and their stand-ins, tried in order after the family itself. The last of
 // each list is a fontconfig generic, which always resolves to some installed font.
 constexpr const char* sans_names[] = {"Segoe UI", "Segoe UI Variable Display", "Segoe UI Variable", "Arial", "Calibri", "Tahoma", "Verdana"};
+#ifdef __APPLE__ // The system's own faces: San Francisco for the interface.
+constexpr const char* sans_fallback[] = {"System Font", "Helvetica Neue", "sans-serif"};
+constexpr const char* print_fallback[] = {"Noteworthy", "Chalkboard SE", "sans-serif"};
+constexpr const char* serif_fallback[] = {"Palatino", "Times New Roman", "serif"};
+constexpr const char* mono_fallback[] = {"Menlo", "monospace"};
+#else
 constexpr const char* sans_fallback[] = {"Inter", "Noto Sans", "Cantarell", "DejaVu Sans", "sans-serif"};
-constexpr const char* print_names[] = {"Segoe Print"};
 constexpr const char* print_fallback[] = {"Comic Neue", "Noto Sans", "sans-serif"};
-constexpr const char* serif_names[] = {"Georgia", "Cambria", "Constantia", "Palatino Linotype", "Book Antiqua", "Gabriola"};
 constexpr const char* serif_fallback[] = {"Noto Serif", "DejaVu Serif", "serif"};
-constexpr const char* mono_names[] = {"Consolas"};
 constexpr const char* mono_fallback[] = {"Noto Sans Mono", "DejaVu Sans Mono", "monospace"};
+#endif
+constexpr const char* print_names[] = {"Segoe Print"};
+constexpr const char* serif_names[] = {"Georgia", "Cambria", "Constantia", "Palatino Linotype", "Book Antiqua", "Gabriola"};
+constexpr const char* mono_names[] = {"Consolas"};
 // The icon fonts: the launcher's own (res/fonts/launchme-icons.ttf, beside the program), whose
 // icons sit at Segoe MDL2's code points.
 constexpr const char* icon_names[] = {"Segoe Fluent Icons", "Segoe MDL2 Assets"};
@@ -257,11 +265,8 @@ std::string lastResortFamily() {
 // The launcher's icon font, an application font from the program's assets (once).
 bool bundledIcons() {
     static const bool loaded = [] {
-        char program[4096];
-        const ssize_t length = readlink("/proc/self/exe", program, sizeof(program) - 1);
-        if (length <= 0) return false;
-        program[length] = 0;
-        const std::string folder = std::string(program).substr(0, std::string(program).rfind('/'));
+        const std::string folder = system_info::executablePath().parent_path().string();
+        if (folder.empty()) return false;
         for (const char* place : {"/assets/fonts/launchme-icons.ttf", "/../share/launchme/assets/fonts/launchme-icons.ttf"})
             if (access((folder + place).c_str(), R_OK) == 0 && addAppFont(folder + place, nullptr)) return true;
         return false;

@@ -37,7 +37,7 @@ void Renderer::drawSnitch() {
     const float lift = 1.0f + 0.14f * focus, r = 32 * lift;
     if (focus > 0.004f) {
         const float ring_radius = r + 4.0f;
-        const auto ring = D2D1::Ellipse({cx, cy}, ring_radius, ring_radius);
+        const auto ring = corners::round({cx, cy}, ring_radius);
         if (quick_ring_) {
             const float pi = std::numbers::pi_v<float>;
             const float angle = std::fmod(std::max(0.0f, context_->quick_ring_time) / 4.0f, 1.0f) * 2 * pi - pi * 0.5f;
@@ -45,18 +45,18 @@ void Renderer::drawSnitch() {
             quick_ring_->SetStartPoint(D2D1::Point2F(cx + dx, cy + dy));
             quick_ring_->SetEndPoint(D2D1::Point2F(cx - dx, cy - dy));
             quick_ring_->SetOpacity(focus);
-            target_->DrawEllipse(ring, quick_ring_.Get(), 2.5f);
+            target_->DrawRoundedRectangle(ring, quick_ring_.Get(), 2.5f);
         } else {
             brush(gray(0.93f, 0.85f * focus));
-            target_->DrawEllipse(ring, solid_.Get(), 2.5f);
+            target_->DrawRoundedRectangle(ring, solid_.Get(), 2.5f);
         }
     }
-    brush(gray(0.30f)); target_->FillEllipse(D2D1::Ellipse({cx, cy}, r, r), solid_.Get());
+    brush(gray(0.30f)); target_->FillRoundedRectangle(corners::round({cx, cy}, r), solid_.Get());
     if (snitch_avatar_.bitmap) {
         fillImage(snitch_avatar_, D2D1::RectF(cx - r, cy - r, cx + r, cy + r), r, reveal(snitch_avatar_));
     } else {
         brush(gray(0.96f)); target_->DrawEllipse(D2D1::Ellipse({cx, cy - 7 * lift}, 8 * lift, 8 * lift), solid_.Get(), 2);
-        target_->DrawRoundedRectangle(D2D1::RoundedRect(D2D1::RectF(cx - 15 * lift, cy + 6 * lift, cx + 15 * lift, cy + 19 * lift), 6 * lift, 6 * lift), solid_.Get(), 2);
+        target_->DrawRoundedRectangle(corners::rect(D2D1::RectF(cx - 15 * lift, cy + 6 * lift, cx + 15 * lift, cy + 19 * lift), 6 * lift, 6 * lift), solid_.Get(), 2);
     }
 
     float right = width - 80;
@@ -89,7 +89,7 @@ void Renderer::drawSnitch() {
     if (isGame(focused.game)) {
         // Like the reference's cartridge before the title: solid when installed, otherwise its outline.
         const float x = snitch_layout::left - 46;
-        const auto cartridge = D2D1::RoundedRect(D2D1::RectF(x, title_y - 16, x + 26, title_y + 16), 1.5f, 1.5f);
+        const auto cartridge = corners::rect(D2D1::RectF(x, title_y - 16, x + 26, title_y + 16), 1.5f, 1.5f);
         brush(tint);
         if (focused.game.installed) {
             target_->FillRoundedRectangle(cartridge, solid_.Get());

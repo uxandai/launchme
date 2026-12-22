@@ -4,21 +4,39 @@
 
 #include <SDL3/SDL.h>
 
+#include <algorithm>
 #include <deque>
+#include <memory>
+#include <vector>
 
 namespace audio_output {
 namespace {
+class SdlVoice;
+// The logical device and the voices on it. It is closed after a silence (Engine::tend) and opened
+// again by the next sound; the voices keep their place meanwhile.
+struct Output {
+    SDL_AudioDeviceID device = 0;
+    std::vector<SdlVoice*> voices;
+    bool open();  // Binds every started voice again.
+    void close();
+};
+
 // The stream pulls from the caller's buffers on SDL's audio thread (get callback, stream locked):
 // nothing is copied up front, and a looping buffer never ends. SDL copies what it takes.
 class SdlVoice final : public Voice {
 public:
-    SdlVoice(SDL_AudioDeviceID device, SDL_AudioStream* stream, uint32_t block) : device_(device), stream_(stream), block_(block) {
+    SdlVoice(std::shared_ptr<Output> output, SDL_AudioStream* stream, uint32_t block) : output_(std::move(output)), stream_(stream), block_(block) {
         SDL_SetAudioStreamGetCallback(stream_, &SdlVoice::feed, this);
+        output_->voices.push_back(this);
     }
-    ~SdlVoice() override { SDL_DestroyAudioStream(stream_); }
+    ~SdlVoice() override {
+        std::erase(output_->voices, this);
+        SDL_DestroyAudioStream(stream_);
+    }
     bool submit(const uint8_t* data, size_t size, bool loop, bool) override {
         size -= size % block_;
         if (!data || !size) return false;
+        if (started_ && !output_->device) output_->open(); // More for a voice that ran dry in the silence.
         Lock lock(stream_);
         // Buffers that have played out are forgotten; their memory may go.
         const uint64_t heard = playedBytes();
@@ -27,10 +45,18 @@ public:
         return true;
     }
     bool start() override {
-        if (!bound_) bound_ = SDL_BindAudioStream(device_, stream_);
-        return bound_;
+        started_ = true;
+        if (!output_->device) output_->open(); // Binds this one too.
+        if (!bound_) bind();
+        return started_ = bound_;
     }
     void stop() override { // Unbound, the stream keeps its place.
+        started_ = false;
+        unbind();
+    }
+    bool started() const { return started_; }
+    void bind() { bound_ = output_->device && SDL_BindAudioStream(output_->device, stream_); }
+    void unbind() {
         if (bound_) SDL_UnbindAudioStream(stream_);
         bound_ = false;
     }
@@ -76,15 +102,26 @@ private:
             if (++self.next_ == self.buffers_.size()) SDL_FlushAudioStream(stream);
         }
     }
-    SDL_AudioDeviceID device_;
+    std::shared_ptr<Output> output_;
     SDL_AudioStream* stream_;
     uint32_t block_;
     // Guarded by the stream's lock. next_: the buffer being fed; those before it are in the stream.
     std::deque<Buffer> buffers_;
     size_t next_ = 0, offset_ = 0;
     uint64_t fed_ = 0;
-    bool bound_ = false;
+    bool started_ = false, bound_ = false; // Asked to play; on an open device.
 };
+
+bool Output::open() {
+    if (!device) device = SDL_OpenAudioDevice(SDL_AUDIO_DEVICE_DEFAULT_PLAYBACK, nullptr);
+    if (device) for (auto* voice : voices) if (voice->started()) { voice->unbind(); voice->bind(); }
+    return device != 0;
+}
+void Output::close() {
+    for (auto* voice : voices) voice->unbind();
+    if (device) SDL_CloseAudioDevice(device);
+    device = 0;
+}
 
 class SdlEngine final : public Engine {
 public:
@@ -92,17 +129,27 @@ public:
         SDL_SetHintWithPriority(SDL_HINT_APP_NAME, "Launchme", SDL_HINT_DEFAULT); // The name in the system mixer.
         if (!SDL_InitSubSystem(SDL_INIT_AUDIO)) return false;
         initialized_ = true;
-        device_ = SDL_OpenAudioDevice(SDL_AUDIO_DEVICE_DEFAULT_PLAYBACK, nullptr);
-        return device_ != 0;
+        return output_->open();
     }
     ~SdlEngine() override {
-        if (device_) SDL_CloseAudioDevice(device_);
+        output_->close();
         if (initialized_) SDL_QuitSubSystem(SDL_INIT_AUDIO);
     }
     bool failed() const override {
         SDL_AudioSpec spec{};
-        return !SDL_GetAudioDeviceFormat(device_, &spec, nullptr); // Its device is gone and no default replaced it.
+        // Its device is gone and no default replaced it, or it did not open again for a sound.
+        return output_->device ? !SDL_GetAudioDeviceFormat(output_->device, &spec, nullptr) : !asleep_;
     }
+    void tend(uint64_t now) override {
+        const bool sounding = std::any_of(output_->voices.begin(), output_->voices.end(),
+            [](const SdlVoice* voice) { return voice->started() && voice->queued(); });
+        if (sounding || !heard_) heard_ = now;
+        if (output_->device) asleep_ = false;
+        if (!output_->device || now - heard_ < quiet_after) return;
+        output_->close();
+        asleep_ = true;
+    }
+    bool asleep() const override { return asleep_ && !output_->device; }
     std::unique_ptr<Voice> voice(const WAVEFORMATEX& format) override {
         SDL_AudioSpec spec{};
         const bool pcm = format.wFormatTag == WAVE_FORMAT_PCM || format.wFormatTag == WAVE_FORMAT_EXTENSIBLE;
@@ -116,11 +163,12 @@ public:
         if (!spec.channels || !spec.freq || !block) return nullptr;
         SDL_AudioStream* stream = SDL_CreateAudioStream(&spec, nullptr);
         if (!stream) return nullptr;
-        return std::make_unique<SdlVoice>(device_, stream, block);
+        return std::make_unique<SdlVoice>(output_, stream, block);
     }
 private:
-    bool initialized_ = false;
-    SDL_AudioDeviceID device_ = 0;
+    std::shared_ptr<Output> output_ = std::make_shared<Output>();
+    bool initialized_ = false, asleep_ = false;
+    uint64_t heard_ = 0; // When something last played.
 };
 }
 

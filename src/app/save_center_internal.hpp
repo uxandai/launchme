@@ -1,5 +1,6 @@
 #pragma once
 // Helpers shared by the Zapisy files (save_backups.cpp, save_center.cpp, save_center_rows.cpp).
+#include "../i18n/size_text.hpp"
 #include "../model/game.hpp"
 #include "../library/save_snapshots.hpp"
 #include "../platform/unix_time.hpp"
@@ -27,11 +28,6 @@ inline constexpr std::wstring_view undo_backup = L"\x1F" L"before-restore";
 // Launchme copies the emulator's save files of it itself.
 inline bool emulatorGame(const Game& game) { return game.kind == GameKind::nonsteam && !game.platform.empty() && game.platform != L"PC" && !game.rom.empty(); }
 
-inline std::wstring sizeLabel(uint64_t bytes) {
-    if (bytes >= 1024ull * 1024 * 1024) return std::to_wstring(bytes / (1024ull * 1024 * 1024)) + L"." + std::to_wstring(bytes % (1024ull * 1024 * 1024) * 10 / (1024ull * 1024 * 1024)) + L" GB";
-    if (bytes >= 1024 * 1024) return std::to_wstring((bytes + 512 * 1024) / (1024 * 1024)) + L" MB";
-    return std::to_wstring((bytes + 512) / 1024) + L" KB";
-}
 
 // "Dziś, 14:32", "Wczoraj, 09:05", "18.12.2026, 14:32"; empty for 0.
 inline std::wstring whenLabel(uint64_t seconds) {
@@ -59,7 +55,7 @@ inline std::wstring whenLabel(uint64_t seconds) {
 }
 
 inline std::wstring filesLabel(uint32_t files, uint64_t bytes) {
-    return std::to_wstring(files) + tr(L" plików · ") + sizeLabel(bytes);
+    return std::to_wstring(files) + tr(L" plików · ") + size_text::of(bytes);
 }
 
 // How many backups each game keeps: AppSettings::save_backup_keep (1, 3, 5 or 10).

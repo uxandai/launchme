@@ -14,7 +14,7 @@ namespace dashboard = friends_layout::dashboard;
 
 namespace {
 using palette::gray;
-bool online(const SteamFriend& person) { return person.status > 0 || !person.game.empty(); }
+bool online(const FriendInfo& person) { return person.status > 0 || !person.game.empty(); }
 constexpr float tile_padding = 20.0f;
 constexpr int hot_celsius = 85; // Shown in the soft warning red used for destructive actions.
 std::wstring fpsNumber(double value) { return value > 0 ? std::to_wstring(static_cast<int>(std::lround(value))) : L"-"; }
@@ -28,7 +28,11 @@ const wchar_t* fpsStatus(game_fps::Status value) {
     switch (value) {
     case game_fps::Status::denied: return tr(L"Brak uprawnień ETW");
     case game_fps::Status::failed: return tr(L"Pomiar FPS niedostępny");
+#ifdef _WIN32
     case game_fps::Status::waiting: return tr(L"Brak gry");
+#else // Not started by Launchme, or before the reading was on.
+    case game_fps::Status::waiting: return tr(L"Brak pomiaru gry");
+#endif
     default: return tr(L"Oczekiwanie na klatki gry");
     }
 }
@@ -75,7 +79,7 @@ void Renderer::drawDashboard(float x) {
         line(bx + 9, by + 19, bx + 23, by + 4, glyph, 2.4f);
     } else {
         for (const auto r : {D2D1::RectF(bx, by, bx + 9, by + 9), D2D1::RectF(bx + 14, by, bx + 23, by + 9), D2D1::RectF(bx, by + 14, bx + 23, by + 23)})
-            target_->DrawRoundedRectangle(D2D1::RoundedRect(r, 2, 2), solid_.Get(), 1.7f);
+            target_->DrawRoundedRectangle(corners::rect(r, 2, 2), solid_.Get(), 1.7f);
     }
     target_->PushAxisAlignedClip(D2D1::RectF(x + 12, dashboard::grid_top - 8, x + friends_layout::drawer_width - 10, viewport_.height - 12), D2D1_ANTIALIAS_MODE_PER_PRIMITIVE);
     // Tiles of every size share one corner (as Metro): the full squircle stretched over a
@@ -89,7 +93,7 @@ void Renderer::drawDashboard(float x) {
     if (const auto& glide = context_->drawer_glide; glide && !toolbar_focus && !dashboard::quick(board.focus) && !board.editing) {
         // Over an icon the frame takes its full squircle (drawDashboardTile).
         if (glide->bottom - glide->top < dashboard::tile_height * 0.75f) squircle_corner_ = 0.5f;
-        frame = tileShape(D2D1::RectF(x + glide->left, glide->top, x + glide->right, glide->bottom), tile_shape_);
+        frame = tileShape(D2D1::RectF(x + glide->left, glide->top, x + glide->right, glide->bottom), widgetShape());
         squircle_corner_ = 0.4f;
     }
     if (frame) { brush(gray(1, 0.1f)); target_->FillGeometry(frame.Get(), solid_.Get()); }
@@ -108,7 +112,7 @@ void Renderer::drawDashboard(float x) {
             const auto r = layout.tile(extra.source, x, board.scroll);
             if (r.bottom < dashboard::grid_top - 8 || r.top > viewport_.height - 12) continue;
             const bool focused = board.focus == extra.source;
-            const auto row = D2D1::RoundedRect(D2D1::RectF(r.left, r.top, r.right, r.bottom), 14, 14);
+            const auto row = corners::rect(D2D1::RectF(r.left, r.top, r.right, r.bottom), 14, 14);
             brush(gray(1, focused ? 0.16f : 0.065f)); target_->FillRoundedRectangle(row, solid_.Get());
             brush(gray(1, 0.12f)); target_->DrawRoundedRectangle(row, solid_.Get(), 1.0f);
             const float cy = (r.top + r.bottom) / 2;
@@ -129,13 +133,7 @@ void Renderer::drawDashboard(float x) {
     corner_reference_ = previous_reference;
     target_->PopAxisAlignedClip();
     const float maximum = board.layout.maxScroll(viewport_.height);
-    if (maximum > 0) {
-        const float track = viewport_.height - dashboard::grid_top - 20;
-        const float thumb = std::max(24.0f, track * track / (track + maximum));
-        const float y = dashboard::grid_top + (track - thumb) * std::clamp(board.scroll / maximum, 0.0f, 1.0f);
-        brush(gray(1, 0.24f));
-        target_->FillRoundedRectangle(D2D1::RoundedRect(D2D1::RectF(x + friends_layout::drawer_width - 7, y, x + friends_layout::drawer_width - 4, y + thumb), 1.5f, 1.5f), solid_.Get());
-    }
+    draw(ui::Scrollbar{.x = x + friends_layout::drawer_width - 8, .top = static_cast<float>(dashboard::grid_top), .bottom = viewport_.height - 20, .offset = board.scroll, .range = maximum});
 }
 
 void Renderer::drawDashboardTile(int index, float drawer_left, bool focus_frame) {
@@ -148,11 +146,11 @@ void Renderer::drawDashboardTile(int index, float drawer_left, bool focus_frame)
     // Icons are small squares: the full squircle, like an app icon (the larger tiles share one corner).
     const float shared_corner = squircle_corner_;
     if (icon) squircle_corner_ = 0.5f;
-    const auto shape = tileShape(D2D1::RectF(r.left, r.top, r.right, r.bottom), tile_shape_);
+    const auto shape = tileShape(D2D1::RectF(r.left, r.top, r.right, r.bottom), widgetShape());
     squircle_corner_ = shared_corner;
     if (!shape) return;
     // Without the gliding frame the focused tile shows its focus as a lighter fill (no outline).
-    brush(focused && board.grabbed ? uiAccent(0.22f) : gray(1, focused && focus_frame ? 0.15f : 0.065f));
+    brush(focused && board.grabbed ? uiAccent(0.22f) : focused && focus_frame ? gray(1, flipped() ? 0.10f : 0.15f) : flipped() ? cardFill() : gray(1, 0.065f));
     target_->FillGeometry(shape.Get(), solid_.Get());
     if (!board.editing) {
         brush(gray(1, 0.12f)); target_->DrawGeometry(shape.Get(), solid_.Get(), 1.0f);
@@ -212,15 +210,15 @@ void Renderer::drawDashboardTile(int index, float drawer_left, bool focus_frame)
         title = widget.title; value = widget.text; caption = widget.caption;
     } else switch (static_cast<dashboard::Tile>(index)) {
     case dashboard::Tile::steam:
-        title = tr(L"Znajomi Steam");
-        if (context_->friends_loading) value = tr(L"Pobieranie ze Steam…");
+        title = context_->friends_tabs.empty() ? tr(L"Znajomi Steam") : tr(L"Znajomi");
+        if (context_->friends_loading) value = tr(L"Wczytywanie…");
         else if (!context_->friends || !context_->friends->error.empty()) {
             value = !context_->friends ? std::wstring(tr(L"Brak danych Steam")) :
                     context_->friends->no_presence ? std::wstring(tr(L"Brak statusów od Aurelii")) : context_->friends->error;
         } else {
             const auto& people = context_->friends->friends;
             const auto count = std::count_if(people.begin(), people.end(), online);
-            const auto playing = std::count_if(people.begin(), people.end(), [](const SteamFriend& person) { return !person.game.empty(); });
+            const auto playing = std::count_if(people.begin(), people.end(), [](const FriendInfo& person) { return !person.game.empty(); });
             value = std::to_wstring(count) + tr(L" online");
             if (playing) caption = std::to_wstring(playing) + tr(L" w grze");
             drawTileAvatars(r.right - tile_padding + 4, r.top + tile_padding + 15);
@@ -251,10 +249,7 @@ void Renderer::drawDashboardTile(int index, float drawer_left, bool focus_frame)
         }
         if (board.download_fraction) {
             const float bar_top = r.top + tile_padding + 40, bar_left = left + 44, bar_right = r.right - tile_padding;
-            brush(gray(1, 0.14f));
-            target_->FillRoundedRectangle(D2D1::RoundedRect(D2D1::RectF(bar_left, bar_top - 12, bar_right, bar_top - 6), 3, 3), solid_.Get());
-            brush(uiAccent(0.95f));
-            target_->FillRoundedRectangle(D2D1::RoundedRect(D2D1::RectF(bar_left, bar_top - 12, bar_left + (bar_right - bar_left) * std::clamp(*board.download_fraction, 0.0f, 1.0f), bar_top - 6), 3, 3), solid_.Get());
+            draw(ui::Bar{.left = bar_left, .right = bar_right, .y = bar_top - 9, .value = std::max(0.0f, *board.download_fraction), .height = 6});
         }
         break;
     }
@@ -281,10 +276,7 @@ void Renderer::drawDashboardTile(int index, float drawer_left, bool focus_frame)
         else value = std::to_wstring(static_cast<int>(std::lround(board.volume * 100))) + L"%";
         if (board.volume >= 0) {
             const float bar_top = r.top + tile_padding + 13, bar_left = left + 44, bar_right = r.right - tile_padding;
-            brush(gray(1, 0.14f));
-            target_->FillRoundedRectangle(D2D1::RoundedRect(D2D1::RectF(bar_left, bar_top, bar_right, bar_top + 6), 3, 3), solid_.Get());
-            brush(board.muted ? gray(1, 0.35f) : uiAccent(0.95f));
-            target_->FillRoundedRectangle(D2D1::RoundedRect(D2D1::RectF(bar_left, bar_top, bar_left + (bar_right - bar_left) * std::clamp(board.volume, 0.0f, 1.0f), bar_top + 6), 3, 3), solid_.Get());
+            draw(ui::Bar{.left = bar_left, .right = bar_right, .y = bar_top + 3, .value = board.volume, .height = 6, .ink = board.muted ? gray(1, 0.35f) : uiAccent()});
         }
         break;
     }
@@ -299,7 +291,7 @@ void Renderer::drawDashboardTile(int index, float drawer_left, bool focus_frame)
                 const float x = right - (7 - static_cast<float>(i)) * (bar + gap) + gap;
                 const float h = std::max(3.0f, chart_h * board.profile_week[i]);
                 brush(i == 6 ? uiAccent(0.95f) : gray(1, board.profile_week[i] > 0 ? 0.42f : 0.16f));
-                target_->FillRoundedRectangle(D2D1::RoundedRect(D2D1::RectF(x, bottom - h, x + bar, bottom), 3, 3), solid_.Get());
+                target_->FillRoundedRectangle(corners::rect(D2D1::RectF(x, bottom - h, x + bar, bottom), 3, 3), solid_.Get());
             }
         }
         break;
@@ -377,7 +369,7 @@ void Renderer::drawMediaWave(float x, float center_y, float height, bool playing
         const auto accent = uiAccent();
         brush(D2D1::ColorF(std::lerp(1.0f, accent.r, 0.35f), std::lerp(1.0f, accent.g, 0.35f), std::lerp(1.0f, accent.b, 0.35f),
                            alpha * (playing ? 0.55f + 0.45f * level : 0.4f)));
-        target_->FillRoundedRectangle(D2D1::RoundedRect(D2D1::RectF(bx, center_y - h * 0.5f, bx + bar_w, center_y + h * 0.5f), bar_w * 0.5f, bar_w * 0.5f), solid_.Get());
+        target_->FillRoundedRectangle(corners::rect(D2D1::RectF(bx, center_y - h * 0.5f, bx + bar_w, center_y + h * 0.5f), bar_w * 0.5f, bar_w * 0.5f), solid_.Get());
     }
 }
 
@@ -425,7 +417,7 @@ void Renderer::drawFrameGraph(float x, float y, float width, float height, const
     const float median = sorted[sorted.size() / 2];
     const float top = std::clamp(std::ceil(median * 2.5f / 5.0f) * 5.0f, 20.0f, 100.0f);
     brush(gray(1, 0.06f));
-    target_->FillRoundedRectangle(D2D1::RoundedRect(D2D1::RectF(x, y, x + width, y + height), 4, 4), solid_.Get());
+    target_->FillRoundedRectangle(corners::rect(D2D1::RectF(x, y, x + width, y + height), 4, 4), solid_.Get());
     const float step = width / static_cast<float>(frame_ms.size() - 1);
     const auto point = [&](size_t i) {
         return D2D1::Point2F(x + step * static_cast<float>(i), y + height - height * std::min(frame_ms[i], top) / top);
@@ -516,7 +508,7 @@ bool Renderer::paintHud(const ViewContext& context) {
                 for (size_t i = 0; i < context.hud_badges.size(); ++i)
                     width += chipWidth(context.hud_badges[i]) + (i || !lines.empty() ? (i ? chip_gap : gap) : 0);
                 brush(D2D1::ColorF(0.04f, 0.045f, 0.05f, 0.62f));
-                target_->FillRoundedRectangle(D2D1::RoundedRect(D2D1::RectF(x, y, x + width, y + row + 14), 12, 12), solid_.Get());
+                target_->FillRoundedRectangle(corners::rect(D2D1::RectF(x, y, x + width, y + row + 14), 12, 12), solid_.Get());
                 const float center = y + (row + 14) * 0.5f;
                 float left = x + pad;
                 for (size_t i = 0; i < lines.size(); ++i) {
@@ -547,7 +539,7 @@ bool Renderer::paintHud(const ViewContext& context) {
                 for (const auto& line : lines) if (line.graph) height += graph_height + 6;
                 if (!context.hud_badges.empty()) height += chip_row - (lines.empty() ? 0.0f : 4.0f);
                 brush(D2D1::ColorF(0.04f, 0.045f, 0.05f, 0.62f));
-                target_->FillRoundedRectangle(D2D1::RoundedRect(D2D1::RectF(x, y, x + width, y + height), 12, 12), solid_.Get());
+                target_->FillRoundedRectangle(corners::rect(D2D1::RectF(x, y, x + width, y + height), 12, 12), solid_.Get());
                 float top = y + pad;
                 for (const auto& line : lines) {
                     text(line.label, x + pad + 2, top, 64, row, friend_status_font_.Get(), labelInk(line));
@@ -578,7 +570,7 @@ bool Renderer::paintHud(const ViewContext& context) {
 // Up to five online friends as overlapping circles, right-aligned; the first sits on top.
 void Renderer::drawTileAvatars(float right, float center_y) {
     if (!context_->friends) return;
-    std::vector<const SteamFriend*> shown;
+    std::vector<const FriendInfo*> shown;
     for (const auto& person : context_->friends->friends)
         if (online(person) && shown.size() < 5) shown.push_back(&person);
     if (shown.empty()) return;
@@ -768,8 +760,8 @@ void Renderer::drawDashboardGlyph(int tile, float x, float y, D2D1_COLOR_F ink) 
         break;
     }
     case dashboard::Tile::cpu:
-        target_->DrawRoundedRectangle(D2D1::RoundedRect(D2D1::RectF(x + 7, y + 7, x + 23, y + 23), 3, 3), solid_.Get(), stroke);
-        target_->FillRoundedRectangle(D2D1::RoundedRect(D2D1::RectF(x + 11.5f, y + 11.5f, x + 18.5f, y + 18.5f), 1.5f, 1.5f), solid_.Get());
+        target_->DrawRoundedRectangle(corners::rect(D2D1::RectF(x + 7, y + 7, x + 23, y + 23), 3, 3), solid_.Get(), stroke);
+        target_->FillRoundedRectangle(corners::rect(D2D1::RectF(x + 11.5f, y + 11.5f, x + 18.5f, y + 18.5f), 1.5f, 1.5f), solid_.Get());
         for (const float pin : {11.0f, 15.0f, 19.0f}) {
             line(x + pin, y + 2, x + pin, y + 7, ink, 2);
             line(x + pin, y + 23, x + pin, y + 28, ink, 2);
@@ -790,7 +782,7 @@ void Renderer::drawDashboardGlyph(int tile, float x, float y, D2D1_COLOR_F ink) 
         break;
     }
     case dashboard::Tile::gpu:
-        target_->DrawRoundedRectangle(D2D1::RoundedRect(D2D1::RectF(x + 1, y + 6, x + 29, y + 22), 3, 3), solid_.Get(), stroke);
+        target_->DrawRoundedRectangle(corners::rect(D2D1::RectF(x + 1, y + 6, x + 29, y + 22), 3, 3), solid_.Get(), stroke);
         target_->DrawEllipse(D2D1::Ellipse(D2D1::Point2F(x + 10, y + 14), 4.5f, 4.5f), solid_.Get(), 1.9f);
         target_->FillEllipse(D2D1::Ellipse(D2D1::Point2F(x + 10, y + 14), 1.4f, 1.4f), solid_.Get());
         for (const float vent : {10.5f, 14.0f, 17.5f}) line(x + 18, y + vent, x + 25, y + vent, ink, 1.9f);

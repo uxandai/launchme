@@ -2,7 +2,11 @@
 #include "protected_file.hpp"
 #include "user_config.hpp"
 
+#ifdef __APPLE__
+#include <Security/Security.h>
+#else
 #include <libsecret/secret.h>
+#endif
 #include <openssl/evp.h>
 #include <openssl/rand.h>
 #include <sys/stat.h>
@@ -18,11 +22,13 @@ constexpr std::string_view magic = "LMP1";
 constexpr size_t key_size = 32, nonce_size = 12, tag_size = 16;
 using Key = std::array<uint8_t, key_size>;
 
+#ifndef __APPLE__
 const SecretSchema* schema() {
     static const SecretSchema value{"io.github.launchme.FileKey", SECRET_SCHEMA_NONE,
         {{"purpose", SECRET_SCHEMA_ATTRIBUTE_STRING}, {nullptr, SECRET_SCHEMA_ATTRIBUTE_STRING}}, 0, nullptr, nullptr, nullptr, nullptr, nullptr, nullptr, nullptr};
     return &value;
 }
+#endif
 
 std::string hex(const Key& key) {
     static constexpr char digits[] = "0123456789abcdef";
@@ -43,6 +49,57 @@ std::optional<Key> parseHex(std::string_view text) {
     return key;
 }
 
+#ifdef __APPLE__
+// The login keychain, for a release signed with a developer's certificate only: the keychain knows a program by its
+// signature, and an unsigned or ad-hoc one is another program after every build, so macOS would ask for the
+// password each time. Those use the file key below.
+bool signedRelease() {
+    static const bool value = [] {
+        SecCodeRef self = nullptr;
+        SecStaticCodeRef code = nullptr;
+        CFDictionaryRef details = nullptr;
+        bool team = false;
+        if (SecCodeCopySelf(kSecCSDefaultFlags, &self) == errSecSuccess && SecCodeCopyStaticCode(self, kSecCSDefaultFlags, &code) == errSecSuccess &&
+            SecCodeCopySigningInformation(code, kSecCSSigningInformation, &details) == errSecSuccess)
+            team = CFDictionaryContainsKey(details, kSecCodeInfoTeamIdentifier);
+        if (details) CFRelease(details);
+        if (code) CFRelease(code);
+        if (self) CFRelease(self);
+        return team;
+    }();
+    return value;
+}
+std::optional<Key> keyringKey(bool create) {
+    if (!signedRelease()) return std::nullopt;
+    const void* names[]{kSecClass, kSecAttrService, kSecAttrAccount};
+    const void* values[]{kSecClassGenericPassword, CFSTR("io.github.launchme.FileKey"), CFSTR("protected-files")};
+    CFDictionaryRef item = CFDictionaryCreate(nullptr, names, values, 3, &kCFTypeDictionaryKeyCallBacks, &kCFTypeDictionaryValueCallBacks);
+    CFMutableDictionaryRef query = CFDictionaryCreateMutableCopy(nullptr, 0, item);
+    CFRelease(item);
+    CFDictionarySetValue(query, kSecReturnData, kCFBooleanTrue);
+    CFTypeRef found = nullptr;
+    const auto status = SecItemCopyMatching(query, &found);
+    std::optional<Key> key;
+    if (status == errSecSuccess && found) {
+        const auto data = static_cast<CFDataRef>(found);
+        key = parseHex({reinterpret_cast<const char*>(CFDataGetBytePtr(data)), static_cast<size_t>(CFDataGetLength(data))});
+    }
+    if (found) CFRelease(found);
+    if (!key && create && status == errSecItemNotFound) {
+        Key made{};
+        if (RAND_bytes(made.data(), static_cast<int>(made.size())) == 1) {
+            const auto text = hex(made);
+            CFDataRef data = CFDataCreate(nullptr, reinterpret_cast<const UInt8*>(text.data()), static_cast<CFIndex>(text.size()));
+            CFDictionaryRemoveValue(query, kSecReturnData);
+            CFDictionarySetValue(query, kSecValueData, data);
+            if (SecItemAdd(query, nullptr) == errSecSuccess) key = made;
+            CFRelease(data);
+        }
+    }
+    CFRelease(query);
+    return key;
+}
+#else
 // The desktop keyring, when one answers; nullopt otherwise (headless sessions, no daemon).
 std::optional<Key> keyringKey(bool create) {
     GError* error = nullptr;
@@ -62,6 +119,8 @@ std::optional<Key> keyringKey(bool create) {
     if (error) g_error_free(error);
     return saved ? std::optional<Key>(key) : std::nullopt;
 }
+
+#endif
 
 // No keyring: a key readable by this user only, in the data folder.
 std::optional<Key> fileKey(bool create) {

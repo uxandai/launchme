@@ -261,7 +261,12 @@ void DragAcceptFiles(HWND handle, BOOL accept) { if (Window* target = window(han
 
 HINSTANCE ShellExecuteW(HWND, const wchar_t*, const wchar_t* file, const wchar_t* parameters, const wchar_t* directory, int) {
     if (!file || !*file) return reinterpret_cast<HINSTANCE>(static_cast<uintptr_t>(2));
-    std::vector<std::string> line{"xdg-open", text_encoding::utf8Lenient(file)};
+#ifdef __APPLE__
+    constexpr const char* opener = "/usr/bin/open";
+#else
+    constexpr const char* opener = "xdg-open";
+#endif
+    std::vector<std::string> line{opener, text_encoding::utf8Lenient(file)};
     if (parameters && *parameters) line = {text_encoding::utf8Lenient(file)};
     if (parameters && *parameters) for (auto& argument : process_spawn::splitArguments(text_encoding::utf8Lenient(parameters))) line.push_back(argument);
     pid_t pid = 0;
@@ -331,6 +336,28 @@ struct TrayIcon {
 };
 TrayIcon tray_icon;
 
+// The launchme arch (res/launchme_symbol.svg) in a mid grey, readable on a light and a dark bar. SDL shows
+// nothing at all without a picture on macOS, and a placeholder on some Linux panels.
+SDL_Surface* trayPicture() {
+    constexpr int side = 44, samples = 4;
+    SDL_Surface* surface = SDL_CreateSurface(side, side, SDL_PIXELFORMAT_RGBA32);
+    if (!surface) return nullptr;
+    const auto inside = [](float x, float y) { // In the logo's own 256 units.
+        if (y > 228 || x < 28 || x > 228) return false;
+        const float dx = x - 128, dy = y - 128, from = std::sqrt(dx * dx + dy * dy);
+        if (y < 128) return from <= 100 && from >= 44;
+        return x >= 172 || x <= 84 || (x <= 128 && y >= 172);
+    };
+    for (int y = 0; y < side; ++y)
+        for (int x = 0; x < side; ++x) {
+            int hits = 0;
+            for (int i = 0; i < samples * samples; ++i)
+                hits += inside((x + (i % samples + 0.5f) / samples) * 256 / side, (y + (i / samples + 0.5f) / samples) * 256 / side);
+            SDL_WriteSurfacePixel(surface, x, y, 0x98, 0x98, 0x9D, static_cast<Uint8>(hits * 255 / (samples * samples)));
+        }
+    return surface;
+}
+
 // A chosen entry reaches the window as the icon's callback message: WM_COMMAND, wparam its id.
 void trayActivate(void* command, SDL_TrayEntry*) {
     if (!tray_icon.window) return;
@@ -370,7 +397,9 @@ BOOL Shell_NotifyIconW(DWORD message, NOTIFYICONDATAW* data) {
     switch (message) {
     case NIM_ADD: {
         if (tray_icon.tray) return FALSE;
-        tray_icon.tray = SDL_CreateTray(nullptr, text_encoding::utf8Lenient(data->szTip).c_str());
+        SDL_Surface* picture = trayPicture();
+        tray_icon.tray = SDL_CreateTray(picture, text_encoding::utf8Lenient(data->szTip).c_str());
+        SDL_DestroySurface(picture);
         if (!tray_icon.tray) return FALSE; // No StatusNotifierItem host (plain X11, gamescope): no icon.
         tray_icon.window = data->hWnd;
         tray_icon.callback = data->uCallbackMessage;

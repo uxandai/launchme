@@ -4,6 +4,7 @@ int LauncherUiTest::launchAnimation(HWND window) {
     Launcher app; app.hwnd_ = window; app.execute_ = fakeExecute;
     app.foreground_ = [](HWND) { return false; }; // Losing focus must not extend the animation.
     app.overlay_backend_.foreground = [window] { return window; };
+    app.steam_libraries_ = [] { return std::vector<steam_accounts::Folder>{}; }; // Not this computer's Steam.
     if (!app.renderer_.initialize(window)) return 2500;
     auto library = std::make_unique<LibraryMessage>(); library->account = 1;
     library->games = {Game{620, L"Portal 2"}, Game{400, L"Portal"}};

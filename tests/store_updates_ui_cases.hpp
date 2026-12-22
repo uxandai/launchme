@@ -33,8 +33,7 @@ int LauncherUiTest::storeUpdates(HWND window) {
     auto amazon = std::make_unique<FakeAmazon>(); app.amazon_service_ = std::move(amazon);
     app.epic_state_.account = "epic-fixture"; app.gog_state_.account = "gog-fixture"; app.amazon_state_.account = "amzn1.account.TEST";
 
-    wchar_t temp[MAX_PATH]{}; GetTempPathW(MAX_PATH, temp);
-    const auto root = std::filesystem::path(temp) / (L"launchme-store-updates-ui-" + std::to_wstring(GetCurrentProcessId()));
+    const auto root = std::filesystem::temp_directory_path() / (L"launchme-store-updates-ui-" + std::to_wstring(GetCurrentProcessId()));
     std::error_code ec; std::filesystem::create_directories(root, ec);
     const auto store_game = [&](GameSource source, std::string id, std::wstring name) {
         Game g; g.source = source; g.kind = GameKind::store; g.source_id = std::move(id); g.name = std::move(name);

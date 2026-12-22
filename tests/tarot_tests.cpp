@@ -8,7 +8,7 @@
 #include <filesystem>
 #include <iostream>
 #include <set>
-#include <windows.h>
+#include <Windows.h>
 
 namespace {
 using tarot::Facet;

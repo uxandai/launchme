@@ -11,20 +11,27 @@
 #include <vector>
 
 namespace friends_layout {
-// Right drawer: the dashboard (clock + tiles) and, inside it, the Steam friends list.
+// Right drawer: the dashboard (clock + tiles) and, inside it, the list of friends.
 constexpr float drawer_width = 440.0f;
 // The desktop window's Znajomi page: drawn at the window's scale times this, as the docked Profil.
 constexpr float docked_scale = 0.86f;
 constexpr float section_height = 44.0f;
 constexpr float row_height = 80.0f;
 constexpr float row_padding = 5.0f;
-inline int group(const SteamFriend& person) {
-    return !person.game.empty() ? 0 : person.status > 0 ? 1 : 2;
+// In game, available, unavailable, and those whose network gives no status.
+constexpr int groups = 4;
+inline int group(const FriendInfo& person) {
+    return !person.game.empty() ? 0 : person.status > 0 ? 1 : person.status == 0 ? 2 : 3;
 }
 
-inline float rowTop(const std::vector<SteamFriend>& people, size_t index) {
-    float y = 115;
-    for (int category = 0; category < 3; ++category) {
+// `tabs`: friends of more than one network, so a row of tabs stands above the list and pushes it down.
+constexpr float tabs_push = 28.0f;
+// Where the scrolled rows disappear under the header.
+constexpr float listTop(bool tabs) { return tabs ? 104 + tabs_push : 104; }
+
+inline float rowTop(const std::vector<FriendInfo>& people, size_t index, bool tabs = false) {
+    float y = listTop(tabs) + 11;
+    for (int category = 0; category < groups; ++category) {
         size_t count = 0;
         for (const auto& person : people) if (group(person) == category) ++count;
         if (!count) continue;
@@ -38,11 +45,11 @@ inline float rowTop(const std::vector<SteamFriend>& people, size_t index) {
     return y;
 }
 
-inline float bottom(const std::vector<SteamFriend>& people) { return rowTop(people, people.size()); }
+inline float bottom(const std::vector<FriendInfo>& people, bool tabs = false) { return rowTop(people, people.size(), tabs); }
 
-inline std::optional<size_t> hit(const std::vector<SteamFriend>& people, float y) {
+inline std::optional<size_t> hit(const std::vector<FriendInfo>& people, float y, bool tabs = false) {
     for (size_t i = 0; i < people.size(); ++i) {
-        const float top = rowTop(people, i);
+        const float top = rowTop(people, i, tabs);
         if (y >= top + row_padding && y < top + row_height - row_padding) return i;
     }
     return std::nullopt;
@@ -59,6 +66,18 @@ inline Rect listBack(float drawer_left, bool page = false) {
     // The page's: where Szczegóły has its Back (12 px in, 10 px down, 36 px at the window's size).
     return page ? Rect{drawer_left + 14, 12, drawer_left + 56, 54} : Rect{drawer_left + 24, 38, drawer_left + 60, 74};
 }
+
+// The networks' tabs under the title, equal in width.
+inline Rect tab(float drawer_left, int index, int count) {
+    const float width = (drawer_width - 48) / static_cast<float>(std::max(1, count)), left = drawer_left + 24 + width * static_cast<float>(index);
+    return {left, 84, left + width, 120};
+}
+inline int tabHit(float drawer_left, int count, float x, float y) {
+    for (int i = 0; i < count; ++i) if (tab(drawer_left, i, count).contains(x, y)) return i;
+    return -1;
+}
+// A network whose friends only its own client shows: the button that opens the client.
+inline Rect clientButton(float drawer_left) { return {drawer_left + 26, 232, drawer_left + 286, 280}; }
 
 // Dashboard: clock header, then a 2-column grid of tiles in Tile order.
 namespace dashboard {

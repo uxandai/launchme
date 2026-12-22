@@ -1,4 +1,5 @@
 #include "../src/library/steam.hpp"
+#include "fixture_path.hpp"
 #include "../src/library/steam_accounts.hpp"
 #include "../src/library/steam_stats.hpp"
 #include "../src/library/steam_achievements.hpp"
@@ -109,8 +110,8 @@ int main(int argc, char** argv) {
             std::cerr << "Install folder names were not Windows-safe\n";
             return 43;
         }
-        const auto stub = installManifest(620, L"Portal 2", L"C:\\Steam\\steam.exe", 76561198000000002ULL);
-        if (stub.find("\"StateFlags\"\t\t\"1026\"") == std::string::npos || stub.find("\"LauncherPath\"\t\t\"C:\\\\Steam\\\\steam.exe\"") == std::string::npos ||
+        const auto stub = installManifest(620, L"Portal 2", fixturePath(L"C:\\Steam\\steam.exe"), 76561198000000002ULL);
+        if (stub.find("\"StateFlags\"\t\t\"1026\"") == std::string::npos || stub.find("\"LauncherPath\"\t\t\"" + fixtureJson("C:\\\\Steam\\\\steam.exe") + "\"") == std::string::npos ||
             stub.find("\"LastOwner\"\t\t\"76561198000000002\"") == std::string::npos || stub.find("\"installdir\"\t\t\"Portal 2\"") == std::string::npos) {
             std::cerr << "The Steam install stub was not as Steam writes it\n";
             return 44;
@@ -119,8 +120,8 @@ int main(int argc, char** argv) {
         const auto root = fs::temp_directory_path() / ("launchme-steam-stub-" + std::to_string(GetCurrentProcessId()));
         fs::remove_all(root);
         fs::create_directories(root / "steamapps");
-        if (!writeInstallManifest(root, 620, L"Portal 2", L"C:\\Steam\\steam.exe", 76561198000000002ULL) ||
-            writeInstallManifest(root, 620, L"Portal 2", L"C:\\Steam\\steam.exe", 76561198000000002ULL)) {
+        if (!writeInstallManifest(root, 620, L"Portal 2", fixturePath(L"C:\\Steam\\steam.exe"), 76561198000000002ULL) ||
+            writeInstallManifest(root, 620, L"Portal 2", fixturePath(L"C:\\Steam\\steam.exe"), 76561198000000002ULL)) {
             std::cerr << "The Steam install stub was not written once\n";
             fs::remove_all(root);
             return 45;
@@ -140,13 +141,13 @@ int main(int argc, char** argv) {
     {
         // Ciche uruchamianie Steam: rungameid (games and shortcuts) goes through steam.exe -silent;
         // installs, downloads, a missing steam.exe and odd targets stay as they were.
-        const std::filesystem::path exe = L"C:\\Steam\\steam.exe";
+        const std::filesystem::path exe = fixturePath(L"C:\\Steam\\steam.exe");
         const GameAction play{L"steam://rungameid/10", {}, {}, ActionKind::play};
         const auto silent = silentSteamAction(play, exe);
         const auto shortcut_url = steamActionUrl(shortcut);
         const auto silent_shortcut = silentSteamAction(GameAction{shortcut_url, {}, {}, ActionKind::play}, exe);
         if (silent.target != exe.wstring() || silent.arguments != L"-silent -- \"steam://rungameid/10\"" ||
-            silent.working_directory != L"C:\\Steam" || !silent.keep_focus || silent.kind != ActionKind::play ||
+            silent.working_directory != fixturePath(L"C:\\Steam") || !silent.keep_focus || silent.kind != ActionKind::play ||
             silent_shortcut.arguments != L"-silent -- \"" + shortcut_url + L"\"" || !silent_shortcut.keep_focus) {
             std::cerr << "Silent Steam launch did not go through steam.exe -silent\n";
             return 30;
@@ -159,7 +160,7 @@ int main(int argc, char** argv) {
             !unchanged(GameAction{L"steam://nav/downloads", {}, {}, ActionKind::open_client}, exe) ||
             !unchanged(GameAction{L"steam://rungameid/", {}, {}, ActionKind::play}, exe) ||
             !unchanged(GameAction{L"steam://rungameid/10\" -evil", {}, {}, ActionKind::play}, exe) ||
-            !unchanged(GameAction{L"C:\\Games\\game.exe", {}, {}, ActionKind::play}, exe)) {
+            !unchanged(GameAction{fixturePath(L"C:\\Games\\game.exe"), {}, {}, ActionKind::play}, exe)) {
             std::cerr << "Silent Steam launch rewrote an action it must keep\n";
             return 31;
         }
@@ -172,7 +173,7 @@ int main(int argc, char** argv) {
             return result.target == action.target && result.arguments == action.arguments && !result.keep_focus;
         };
         if (options.target != exe.wstring() || options.arguments != L"-applaunch 10 -dx11 -skipintro" || !options.keep_focus ||
-            options.working_directory != L"C:\\Steam" || quiet.arguments != L"-silent -applaunch 10 -dx11" ||
+            options.working_directory != fixturePath(L"C:\\Steam") || quiet.arguments != L"-silent -applaunch 10 -dx11" ||
             !kept(play, 10, L"  ") || !kept(play, 11, L"-dx11") || !kept(GameAction{L"steam://install/10", {}, {}, ActionKind::install}, 10, L"-dx11") ||
             !kept(GameAction{shortcut_url, {}, {}, ActionKind::play}, 10, L"-dx11")) {
             std::cerr << "Steam launch options did not go through steam.exe -applaunch\n";
@@ -183,12 +184,24 @@ int main(int argc, char** argv) {
         std::filesystem::remove_all(folder, ec);
         std::filesystem::create_directories(folder, ec);
         const bool missing = steamExecutable(folder).empty();
-        { std::ofstream file(folder / L"steam.exe"); file << "x"; }
-        const bool found = steamExecutable(folder) == folder / L"steam.exe";
+#ifdef _WIN32
+        const auto client = folder / L"steam.exe";
+#else
+        const auto client = folder / L"steam.sh";
+#endif
+        { std::ofstream file(client); file << "x"; }
+        const bool found = steamExecutable(folder) == client.lexically_normal();
         std::filesystem::remove_all(folder, ec);
         if (!missing || !found || !steamExecutable({}).empty()) {
             std::cerr << "steam.exe lookup failed\n";
             return 32;
+        }
+        // macOS: the running client is handed links, a game's options in Steam's own form.
+        const std::filesystem::path mac = L"/Applications/Steam.app/Contents/MacOS/steam_osx";
+        const auto linked = steamOptionsAction(play, mac, 10, L"-map \"two words\"", true);
+        if (!unchanged(play, mac) || linked.target != L"steam://run/10//-map%20%22two%20words%22/" || !linked.arguments.empty()) {
+            std::cerr << "Steam on macOS was not handed a link\n";
+            return 33;
         }
     }
     if (argc == 2) {

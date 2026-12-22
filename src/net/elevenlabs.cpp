@@ -271,7 +271,7 @@ std::wstring speakable(std::wstring_view text) {
     out.reserve(text.size());
     for (size_t i = 0; i < text.size(); ++i) {
         const wchar_t ch = text[i];
-        if (ch >= 0xD800 && ch <= 0xDFFF) continue;                                   // Emoji and other astral symbols.
+        if ((ch >= 0xD800 && ch <= 0xDFFF) || static_cast<uint32_t>(ch) > 0xFFFF) continue; // Emoji and other astral symbols: a pair on Windows, one character elsewhere.
         if ((ch >= 0x2600 && ch <= 0x27BF) || (ch >= 0x2B00 && ch <= 0x2BFF) || (ch >= 0x2190 && ch <= 0x21FF)) continue; // Symbols, arrows.
         if (ch == 0xFE0F || ch == 0xFE0E || ch == 0x200D || ch == 0x200B) continue;   // Variation selectors, joiners.
         if (ch == L'*' || ch == L'~' || ch == L'_' || ch == L'#' || ch == L'[' || ch == L']' || ch == L'<' || ch == L'>' || ch == L'|' || ch == L'^') continue;

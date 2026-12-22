@@ -230,9 +230,27 @@ constexpr Choice xalia_choices[] = {
     {"0", {L"Wyłączona", L"Off"}},
 };
 
+constexpr Choice mac_engine_choices[] = {
+    {"", {L"Automatycznie", L"Automatic"}},
+    {"d3dmetal", {L"D3DMetal (Apple)", L"D3DMetal (Apple)"}},
+    {"dxmt", {L"DXMT", L"DXMT"}},
+};
+constexpr Choice mac_upscale_choices[] = {
+    {"", {L"Wyłączone", L"Off"}},
+    {"d3d11.metalSpatialUpscaleFactor=1.5", {L"1,5×", L"1.5×"}},
+    {"d3d11.metalSpatialUpscaleFactor=1.72", {L"1,72×", L"1.72×"}},
+    {"d3d11.metalSpatialUpscaleFactor=2.0", {L"2×", L"2×"}},
+    {"d3d11.metalSpatialUpscaleFactor=3.0", {L"3×", L"3×"}},
+};
+constexpr Choice on_by_default_choices[] = {
+    {"", {L"Włączone", L"On"}},
+    {"0", {L"Wyłączone", L"Off"}},
+};
+
 constexpr SectionInfo section_table[] = {
     {Section::runner, "runner", {L"Środowisko uruchamiania", L"Runner"}},
     {Section::proton, "proton", {L"Proton i Wine", L"Proton and Wine"}},
+    {Section::mac, "mac", {L"Grafika na Macu", L"Graphics on a Mac"}},
     {Section::extras, "extras", {L"Dodatki i obejścia", L"Extras and workarounds"}},
     {Section::nvidia, "nvidia", {L"NVIDIA", L"NVIDIA"}},
     {Section::mesa, "mesa", {L"AMD i Mesa", L"AMD and Mesa"}},
@@ -241,13 +259,29 @@ constexpr SectionInfo section_table[] = {
     {Section::game, "game", {L"Gra", L"Game"}},
 };
 
+// The two options every system has, in the words of the one they run on: a Mac has no Proton.
+#ifdef __APPLE__
+constexpr Text tool_title{L"Silnik Wine", L"Wine engine"};
+constexpr Text tool_help{L"Silnik Wine tej gry. „Domyślny” to wybór z ustawień globalnych (automatycznie: Soju, potem inne znalezione silniki).",
+                         L"This game's Wine engine. \"Default\" is the global choice (automatic: Soju, then the other engines found)."};
+constexpr Text log_help{L"Log Wine w folderze logów Launchme (logs/wine). Spowalnia grę: włączaj tylko do diagnozy.",
+                        L"The Wine log in Launchme's logs folder (logs/wine). Slows the game: enable it only to diagnose."};
+constexpr const char* tool_effect = "<engine>/bin/wine";
+constexpr const char* log_effect = "WINEDEBUG (off: -all)";
+#else
+constexpr Text tool_title{L"Wersja Protona / Wine", L"Proton / Wine version"};
+constexpr Text tool_help{L"Narzędzie zgodności tej gry. „Domyślna” to wybór z ustawień globalnych (automatycznie: najnowszy GE-Proton, potem UMU-Proton przez umu, Proton ze Steam, Wine).",
+                         L"The compatibility tool for this game. \"Default\" is the global choice (automatic: the newest GE-Proton, then UMU-Proton through umu, Steam's Proton, Wine)."};
+constexpr Text log_help{L"Log Protona lub Wine w folderze logów Launchme (logs/wine). Spowalnia grę: włączaj tylko do diagnozy.",
+                        L"The Proton or Wine log in Launchme's logs folder (logs/wine). Slows the game: enable it only to diagnose."};
+constexpr const char* tool_effect = "PROTONPATH=<tool> (umu-run), <tool>/proton, <tool>/bin/wine";
+constexpr const char* log_effect = "PROTON_LOG=1 PROTON_LOG_DIR=<config>/logs/wine/<game> UMU_LOG=1; Wine: WINEDEBUG (off: -all)";
+#endif
+
 constexpr Option option_table[] = {
     // Runner.
     [] {
-        Option option{"compat_tool", Section::runner, Type::tool, {L"Wersja Protona / Wine", L"Proton / Wine version"},
-            {L"Narzędzie zgodności tej gry. „Domyślna” to wybór z ustawień globalnych (automatycznie: najnowszy GE-Proton, potem UMU-Proton przez umu, Proton ze Steam, Wine).",
-             L"The compatibility tool for this game. \"Default\" is the global choice (automatic: the newest GE-Proton, then UMU-Proton through umu, Steam's Proton, Wine)."},
-            "PROTONPATH=<tool> (umu-run), <tool>/proton, <tool>/bin/wine", any};
+        Option option{"compat_tool", Section::runner, Type::tool, tool_title, tool_help, tool_effect, any};
         option.get = &getTool;
         option.set = &setTool;
         return option;
@@ -355,9 +389,44 @@ constexpr Option option_table[] = {
          L"For old OpenGL games that crash at start on a too long extension list."},
         "PROTON_OLD_GL_STRING=1; Wine: MESA_EXTENSION_MAX_YEAR=2003 __GL_ExtensionStringVersion=17700"),
     toggle<&O::log>("log", Section::proton, {L"Zapisuj szczegółowy log", L"Write a detailed log"},
-        {L"Log Protona lub Wine w folderze logów Launchme (logs/wine). Spowalnia grę: włączaj tylko do diagnozy.",
-         L"The Proton or Wine log in Launchme's logs folder (logs/wine). Slows the game: enable it only to diagnose."},
-        "PROTON_LOG=1 PROTON_LOG_DIR=<config>/logs/wine/<game> UMU_LOG=1; Wine: WINEDEBUG (off: -all)"),
+        log_help, log_effect),
+
+    // macOS: Direct3D on Metal. One variable each, as Soju, NotNotProton and Whisky set them;
+    // LAUNCHME_ ones are wine_runner's own (a setting of the prefix, not of the game's process).
+    variableChoice("mac_engine", Section::mac, "CX_GRAPHICS_BACKEND", {L"Silnik grafiki", L"Graphics engine"},
+        {L"D3DMetal (Apple): DirectX 11 i 12, DLSS przez MetalFX. DXMT: DirectX 10 i 11, własne skalowanie MetalFX, często lepszy w starszych grach.",
+         L"D3DMetal (Apple): DirectX 11 and 12, DLSS through MetalFX. DXMT: DirectX 10 and 11, its own MetalFX upscaling, often better in older games."},
+        "CX_GRAPHICS_BACKEND=d3dmetal|dxmt", mac_engine_choices, wine),
+    flag("mac_dlss", Section::mac, "D3DM_ENABLE_METALFX", "1", {L"DLSS przez MetalFX", L"DLSS through MetalFX"},
+        {L"Gra pokazuje DLSS w swoich ustawieniach, a obraz skaluje MetalFX. Działa z D3DMetal; włącz potem DLSS w samej grze.",
+         L"The game lists DLSS in its settings and MetalFX does the upscaling. Works with D3DMetal; then turn DLSS on in the game."},
+        "D3DM_ENABLE_METALFX=1", wine),
+    variableChoice("mac_upscale", Section::mac, "DXMT_CONFIG", {L"Skalowanie MetalFX", L"MetalFX upscaling"},
+        {L"Dla gier bez DLSS: powiększa obraz z rozdzielczości ustawionej w grze. Działa z DXMT, więc wybierz go wyżej i zmniejsz rozdzielczość w grze.",
+         L"For games without DLSS: enlarges the picture from the resolution set in the game. Works with DXMT, so choose it above and lower the game's resolution."},
+        "DXMT_METALFX_SPATIAL_SWAPCHAIN=1 DXMT_CONFIG=d3d11.metalSpatialUpscaleFactor=<n>", mac_upscale_choices, wine),
+    flag("mac_ray_tracing", Section::mac, "D3DM_SUPPORT_DXR", "1", {L"Ray tracing (DXR)", L"Ray tracing (DXR)"},
+        {L"Gry DirectX 12 widzą ray tracing. Tylko D3DMetal; sprzętowo od M3, na M1 i M2 bardzo wolno.",
+         L"DirectX 12 games see ray tracing. D3DMetal only; in hardware from the M3 on, very slow on M1 and M2."},
+        "D3DM_SUPPORT_DXR=1", wine),
+    flag("mac_metal4", Section::mac, "D3DM_MTL4", "1", {L"Renderer Metal 4 (macOS 27)", L"Metal 4 renderer (macOS 27)"},
+        {L"D3DMetal 4 rysuje przez Metal 4. Wymaga macOS 27 i Game Porting Toolkit 4; starsze wersje pomijają tę opcję.",
+         L"D3DMetal 4 draws through Metal 4. Needs macOS 27 and Game Porting Toolkit 4; older versions ignore it."},
+        "D3DM_MTL4=1", wine),
+    flag("mac_hud", Section::mac, "MTL_HUD_ENABLED", "1", {L"Licznik FPS (Metal HUD)", L"FPS counter (Metal HUD)"},
+        {L"Nakładka Apple: klatki, czas GPU, pamięć i to, czy działa MetalFX.", L"Apple's overlay: frames, GPU time, memory, and whether MetalFX is at work."},
+        "MTL_HUD_ENABLED=1", wine),
+    flag("mac_retina", Section::mac, "LAUNCHME_RETINA", "1", {L"Pełna rozdzielczość Retina", L"Full Retina resolution"},
+        {L"Gra widzi wszystkie piksele ekranu. Ostrzejszy obraz, ale dużo więcej pracy dla GPU.",
+         L"The game sees every pixel of the screen. A sharper picture, but far more work for the GPU."},
+        "HKCU\\Software\\Wine\\Mac Driver RetinaMode=y", wine),
+    variableChoice("mac_msync", Section::mac, "WINEMSYNC", {L"MSync", L"MSync"},
+        {L"Szybsza synchronizacja wątków. Wyłącz, gdy gra się zawiesza.", L"Faster thread synchronisation. Turn it off when a game hangs."},
+        "WINEMSYNC=0", on_by_default_choices, wine),
+    variableChoice("mac_avx", Section::mac, "ROSETTA_ADVERTISE_AVX", {L"AVX w Rosetcie", L"AVX in Rosetta"},
+        {L"Gry widzą instrukcje AVX i AVX2, których część z nich wymaga. Wymaga macOS 15; wyłącz, gdy gra nie startuje.",
+         L"Games see the AVX and AVX2 instructions some of them need. Needs macOS 15; turn it off when a game does not start."},
+        "ROSETTA_ADVERTISE_AVX=0", on_by_default_choices, wine),
 
     // Extras and workarounds: one environment variable each (Proton-CachyOS's and GE-Proton's options,
     // github.com/CachyOS/proton-cachyos#proton-cachyos-config-options).
@@ -718,6 +787,33 @@ std::vector<std::string> presetNames(std::string_view dlls) {
 
 const wchar_t* text(const Text& value) { return i18n::english() ? value.english : value.polish; }
 std::span<const SectionInfo> sections() { return section_table; }
+
+std::string setsHere(const Option& option) {
+    std::string_view text = option.sets;
+#ifdef __APPLE__
+    constexpr std::string_view wine = "; Wine: ";
+    if (const auto at = text.find(wine); at != std::string_view::npos) text.remove_prefix(at + wine.size());
+#endif
+    return std::string(text);
+}
+
+bool offered(const Option& option) {
+#ifdef __APPLE__
+    switch (option.section) {
+    case Section::extras: case Section::nvidia: case Section::mesa: case Section::gamescope: return false;
+    default: break;
+    }
+    if (option.runners == proton) return false;
+    // Linux's own: its kernel's synchronisation, Wayland, Vulkan's DXVK, PulseAudio, wrappers and bubblewrap.
+    static constexpr std::string_view linux_only[] = {
+        "sync", "wined3d", "wayland", "hdr", "fsr", "fsr_strength", "fsr_resolution", "dxvk_hud", "dxvk_frame_rate", "install_dxvk",
+        "install_vkd3d", "pulse_latency", "old_gl_string", "gamemode", "mangohud", "gamescope", "game_performance", "dlss_swapper",
+        "lsfg", "lsfg_multiplier", "lsfg_flow_scale", "lsfg_performance", "sandbox_no_network", "sandbox_isolate_home"};
+    return std::find(std::begin(linux_only), std::end(linux_only), std::string_view(option.id)) == std::end(linux_only);
+#else
+    return option.section != Section::mac;
+#endif
+}
 std::span<const Option> options() { return option_table; }
 
 const Option* find(std::string_view id) {

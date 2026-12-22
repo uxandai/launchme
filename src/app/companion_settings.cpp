@@ -1,6 +1,7 @@
 // Settings → Asystent: her rows (the switch, look, model and connection, voice
 // and memory; her photos' rows are in companion_photos.cpp) and their actions.
 #include "launcher.hpp"
+#include "../platform/clipboard_text.hpp"
 #include "../platform/unix_time.hpp"
 #include "../net/web_search.hpp"
 #include "../platform/text_encoding.hpp"
@@ -45,7 +46,7 @@ std::vector<settings_ui::Row> Launcher::companionSettingsRows() const {
     std::vector<Row> rows;
     const auto section = [&](const wchar_t* title) { rows.back().section = title; }; // On the row just added.
     rows.push_back({Id::companion, Control::toggle, tr(L"Towarzyszka AI"),
-        tr(L"Animowana postać na ekranie głównym (w Flix pasek u góry) i czat z nią: C, L2/LT albo kliknięcie. Reaguje na twoje gry; odpowiada wybrany model (Gemini, Claude, Grok albo Ollama)."), {},
+        tr(L"Animowana postać na ekranie głównym i czat z nią. Reaguje na twoje gry."), {},
         settings_.companion});
     section(tr(L"Towarzyszka AI"));
     // Her files (companion_assets.cpp): the switch stays off until they are here; the row under it fetches them.
@@ -56,20 +57,20 @@ std::vector<settings_ui::Row> Launcher::companionSettingsRows() const {
     rows.push_back(companionAssetsRow());
     if (!settings_.companion) return rows;
     // Each companion is who she is: her character (-dere) is fixed and shown on her card.
-    Row look{Id::companion_look, Control::avatar, tr(L"Postać"), tr(L"Kto z tobą rozmawia (←/→): każda ma swój stały charakter, zainteresowania, emocje i stroje.")};
+    Row look{Id::companion_look, Control::avatar, tr(L"Postać"), tr(L"Każda ma swój charakter, zainteresowania i stroje.")};
     for (const auto& character : companion::characters()) look.choices.push_back({character.name});
     look.choice = static_cast<int>(companionLook());
     look.value = companion::name(companionLook());
     rows.push_back(std::move(look));
     // Who she talks with: she calls you by your name or nickname and says "on"/"ona", never "gracz".
     rows.push_back({Id::companion_user_name, Control::text, tr(L"Twoje imię lub ksywka"),
-        tr(L"Jak ma się do ciebie zwracać. Przy pierwszym poznaniu widzi to jako twój nick w komunikatorze. Pusty: nie zna twojego imienia, dopóki go nie podasz w rozmowie."),
+        tr(L"Jak ma się do ciebie zwracać. Puste: dowie się z rozmowy."),
         settings_.companion_user_name.empty() ? std::wstring(tr(L"Nie podano")) : settings_.companion_user_name});
     section(tr(L"O tobie"));
     {
         static constexpr std::array<const wchar_t*, 3> genders{trKey(L"Automatycznie (z rozmowy)"), trKey(L"Mężczyzna"), trKey(L"Kobieta")};
         Row gender{Id::companion_user_gender, Control::choice, tr(L"Twoja płeć"),
-            tr(L"Żeby mówiła i myślała o tobie „on” albo „ona”. Automatycznie: wyczyta to z tego, jak piszesz.")};
+            tr(L"Automatycznie: wyczyta to z tego, jak piszesz.")};
         for (const auto* item : genders) gender.choices.push_back({tr(item)});
         gender.choice = std::clamp(static_cast<int>(settings_.companion_user_gender), 0, 2);
         gender.value = gender.choices[gender.choice].label;
@@ -85,7 +86,7 @@ std::vector<settings_ui::Row> Launcher::companionSettingsRows() const {
         const bool en = english();
         const auto label = [&](const companion::City& city) { return city.home(en) + L" (" + utcLabel(city.utc_offset) + L")"; };
         Row all{Id::companion_city, Control::choice, tr(L"Wspólne miasto"),
-            tr(L"Jedno miasto dla wszystkich: jego strefa czasowa ustala, kiedy śpią, a dzielnicę i mieszkanie wymyślają same. Każda u siebie: jak w jej opisie (Europa i Tokio).")};
+            tr(L"Miasto wszystkich towarzyszek; jego strefa czasowa ustala, kiedy śpią. Puste: każda mieszka u siebie.")};
         all.choices.push_back({tr(L"Każda u siebie")});
         all.choice = 0;
         for (const auto& city : companion::cities()) {
@@ -136,19 +137,19 @@ std::vector<settings_ui::Row> Launcher::companionSettingsRows() const {
         section(tr(L"Czat"));
     }
     rows.push_back({Id::companion_typing, Control::toggle, tr(L"„Pisze…” jak w komunikatorze"),
-        tr(L"Bez pojawiających się słów: kropki „pisze…”, gdy odpisuje, potem cała wiadomość naraz. Dłuższa wiadomość pisze się dłużej."), {},
+        tr(L"Zamiast pojawiających się słów: „pisze…”, potem cała wiadomość naraz."), {},
         settings_.companion_typing});
     rows.push_back({Id::companion_translates, Control::toggle, tr(L"Niech model asystentki tłumaczy opisy gier"),
-        tr(L"Zamiast DeepL: opisy gier przekłada jej model, na tym samym połączeniu co czat. Działa z włączonym „Tłumacz opisy gier” (Media i dane)."), {},
+        tr(L"Opisy gier przekłada jej model zamiast DeepL. Wymaga „Tłumacz opisy gier” (Media i dane)."), {},
         settings_.companion_translates});
     rows.push_back({Id::companion_weather, Control::toggle, tr(L"Prawdziwa pogoda u niej"),
-        tr(L"Zna pogodę tam, gdzie jest: w swoim mieście albo na wyjeździe, i nie wymyśla innej. Wysyłana jest tylko nazwa jej miasta. Dane: Open-Meteo.com (CC BY 4.0)."), {},
+        tr(L"Zna prawdziwą pogodę w swoim mieście. Wysyłana jest tylko nazwa miasta. Dane: Open-Meteo.com (CC BY 4.0)."), {},
         settings_.companion_weather});
     if (show_advanced_controls) rows.push_back({Id::companion_guests, Control::toggle, tr(L"Goście w czacie"),
-        tr(L"Druga towarzyszka może wpaść do czatu: sama raz dziennie po kilku wiadomościach albo na zawołanie z menu „…”. Wyłączone: zawsze rozmawiasz tylko z jedną."), {},
+        tr(L"Raz dziennie albo na zawołanie z menu „…” do rozmowy dołącza druga towarzyszka."), {},
         settings_.companion_guests});
     if (show_advanced_controls) rows.push_back({Id::companion_gamification, Control::toggle, tr(L"Grywalizacja"),
-        tr(L"Poziom sympatii każdej towarzyszki (do 50, każdy kolejny trochę trudniej - szczyt to ok. trzy miesiące codziennych rozmów). Rośnie za rozmowy, codzienne wizyty z rzędu i granie w gry, które poleciła, albo z kupki wstydu. Wyznacza etap waszej relacji: obcy, od 5 lekki flirt, od 10 śmielszy flirt, od 20 przyjaciele z flirtem, od 30 zauroczenie, a na 50 związek na odległość. Odblokowuje stroje i katalogi zdjęć. Poniżej poziomu 30 mocne przegięcie (nie flirt) daje żółtą kartkę, a kolejne czerwoną i małą karę, która nigdy nie zabiera poziomu. Reset: menu „…” w czacie."), {},
+        tr(L"Rośnie za rozmowy, codzienne wizyty i wspólne gry (do 50). Odblokowuje stroje i zdjęcia. Reset: menu „…” w czacie."), {},
         settings_.companion_gamification});
     // Her services, each a tile with its page: the model that answers, her voice and the phone.
     const auto tile = [&](Page page, const wchar_t* title, std::wstring description, std::wstring value) {
@@ -191,16 +192,16 @@ std::vector<settings_ui::Row> Launcher::companionSettingsRows() const {
             {}, settings_.companion_semantic_memory});
     }
     if (show_advanced_controls) rows.push_back({Id::companion_memory, Control::toggle, tr(L"Pamięć rozmów"),
-        tr(L"Pamięta, co ostatnio mówiła i jakie gry proponowała, wraca do dawnych rozmów, gdy o nie zapytasz, ma swoje humory (tęskni, bywa zazdrosna) i raz w tygodniu zagaduje o twoim graniu. Zapisane lokalnie (zaszyfrowane), ale fragmenty trafiają do modelu razem z instrukcjami."), {},
+        tr(L"Pamięta wasze rozmowy, miewa humory i sama zagaduje. Zapis jest lokalny, ale fragmenty trafiają do modelu."), {},
         settings_.companion_memory});
     if (show_advanced_controls) rows.push_back({Id::companion_notes, Control::toggle, tr(L"Notatki o tobie"),
-        tr(L"Zapamiętuje krótkie fakty o tobie (ulubione gatunki, plany) i podsumowania czatów. Też trafiają do modelu w instrukcjach."), {},
+        tr(L"Zapamiętuje fakty o tobie i podsumowania czatów. Trafiają też do modelu."), {},
         settings_.companion_notes});
     if (const auto& memory = companion_.memory; !memory || !memory->empty() || settings_.companion_memory || settings_.companion_notes)
         rows.push_back({Id::companion_forget, Control::action, tr(L"Wyczyść pamięć"),
             tr(L"Usuwa wszystko, co zapamiętała: ostatnie wypowiedzi, propozycje, notatki i podsumowania."), tr(L"Wyczyść")});
     rows.push_back({Id::companion_backup, Control::action, tr(L"Pełna kopia postaci"),
-        tr(L"Samodzielny folder: osobowość i wygląd, rozmowy, pamięć, uczucia, relacja, zdjęcia i Launchfeed. Open-copy.cmd otwiera niezależną kopię. Zawiera prywatne rozmowy w czytelnym formacie; klucze API nie są kopiowane."),
+        tr(L"Folder z postacią, rozmowami i zdjęciami, który działa samodzielnie. Rozmowy są w nim czytelne dla każdego; kluczy API nie zawiera."),
         companion_.backup_busy ? tr(L"Tworzenie kopii…") : tr(L"Wybierz folder")});
     rows[memory_rows].section = tr(L"Pamięć i kopia");
     for (auto& row : companionPhotoRows()) rows.push_back(std::move(row));
@@ -212,7 +213,7 @@ std::vector<settings_ui::Row> Launcher::companionSettingsRows() const {
 std::vector<settings_ui::Row> Launcher::companionRemoteRows() const {
     using namespace settings_ui;
     std::vector<Row> rows;
-    std::wstring about = tr(L"Czat z nią i Launchfeed w przeglądarce telefonu: ta sama rozmowa co tutaj, bez uruchamiania gier. Najlepiej przez Tailscale; adres zawiera klucz, nie udostępniaj go.");
+    std::wstring about = tr(L"Ta sama rozmowa w przeglądarce telefonu. Adres zawiera klucz, więc nie udostępniaj go.");
     const auto port = std::to_wstring(settings_.companion_remote_port);
     if (settings_.companion_remote && remote_failed_) about = tr(L"Port zajęty: ") + port;
     rows.push_back({Id::companion_remote, Control::toggle, tr(L"Dostęp z telefonu"), std::move(about), {}, settings_.companion_remote});
@@ -256,7 +257,7 @@ std::vector<settings_ui::Row> Launcher::companionModelRows() const {
         trKey(L"Gemini - klucz API Google"), trKey(L"Claude - klucz API Anthropic"), trKey(L"Ollama - własny serwer"),
         trKey(L"Grok - klucz API xAI")};
     Row provider{Id::companion_provider, Control::choice, tr(L"Dostawca modelu"),
-        tr(L"Kto za nią odpowiada: twój klucz Gemini, Claude lub xAI (Grok) albo serwer Ollama (na tym komputerze, w sieci domowej lub w chmurze).")};
+        tr(L"Model, który za nią odpowiada: przez twój klucz API albo własny serwer Ollama.")};
     for (const auto* item : providers) provider.choices.push_back({tr(item)});
     provider.choice = static_cast<int>(access.provider);
     provider.value = provider.choices[provider.choice].label;
@@ -264,7 +265,7 @@ std::vector<settings_ui::Row> Launcher::companionModelRows() const {
     // The model: Gemini's list, Claude's families, Grok's, or an Ollama model's name.
     if (access.provider == Provider::ollama) {
         rows.push_back({Id::companion_ollama_model, Control::text, tr(L"Model"),
-            tr(L"Nazwa jak w „ollama list” (np. llama3.1:8b, qwen3). Pusty: pierwszy model serwera. Narzędzia wymagają modelu z obsługą tools."),
+            tr(L"Nazwa jak w „ollama list”, np. qwen3. Puste: pierwszy model serwera."),
             access.model.empty() ? std::wstring(tr(L"Automatycznie")) : text_encoding::wideLenient(access.model)});
     } else {
         const bool claude = access.provider == Provider::claude;
@@ -301,15 +302,15 @@ std::vector<settings_ui::Row> Launcher::companionModelRows() const {
     };
     switch (access.provider) {
     default:
-        key(trKey(L"Klucz API Gemini"), trKey(L"Z Google AI Studio (aistudio.google.com). Bez niego: GEMINI_API_KEY albo GOOGLE_API_KEY. Wpisany tutaj jest szyfrowany dla twojego konta Windows."),
+        key(trKey(L"Klucz API Gemini"), trKey(L"Klucz z aistudio.google.com. Zapisywany w postaci zaszyfrowanej."),
             L"GEMINI_API_KEY", false);
         break;
     case Provider::claude:
-        key(trKey(L"Klucz API Claude"), trKey(L"Z konsoli Anthropic (console.anthropic.com). Bez niego: ANTHROPIC_API_KEY. Wpisany tutaj jest szyfrowany dla twojego konta Windows."),
+        key(trKey(L"Klucz API Claude"), trKey(L"Klucz z console.anthropic.com. Zapisywany w postaci zaszyfrowanej."),
             L"ANTHROPIC_API_KEY", false);
         break;
     case Provider::xai:
-        key(trKey(L"Klucz API xAI"), trKey(L"Z konsoli xAI (console.x.ai). Bez niego: XAI_API_KEY. Wpisany tutaj jest szyfrowany dla twojego konta Windows."),
+        key(trKey(L"Klucz API xAI"), trKey(L"Klucz z console.x.ai. Zapisywany w postaci zaszyfrowanej."),
             L"XAI_API_KEY", false);
         break;
     case Provider::ollama:
@@ -329,7 +330,7 @@ std::vector<settings_ui::Row> Launcher::companionModelRows() const {
         bool from_environment = false;
         const auto web = web_search::key(userConfigDirectory(), &from_environment);
         rows.push_back({Id::companion_web_key, Control::secret, tr(L"Klucz Tavily (wyszukiwanie w sieci)"),
-            tr(L"Opcjonalny, z tavily.com. Z nim na trudniejsze pytania albo prośbę „sprawdź w necie” szuka w internecie. Bez niego: TAVILY_API_KEY. Wpisany tutaj jest szyfrowany dla twojego konta Windows."),
+            tr(L"Opcjonalny: pozwala jej szukać w internecie. Klucz z tavily.com, zapisywany w postaci zaszyfrowanej."),
             web.empty() ? std::wstring(tr(L"Brak - bez wyszukiwania")) : from_environment ? std::wstring(web_search::environment) : std::wstring(tr(L"Klucz zapisany"))});
     }
     return rows;
@@ -344,7 +345,7 @@ std::vector<settings_ui::Row> Launcher::companionVoiceRows() const {
     const auto key = companion_.voice_key();
     std::vector<Row> rows;
     std::wstring status;
-    if (!on) status = tr(L"Mówi głosem z ElevenLabs (elevenlabs.io) w języku interfejsu, w duecie każda swoim. Potrzebny klucz API.");
+    if (!on) status = tr(L"Mówi głosem z ElevenLabs. Potrzebny klucz API.");
     else if (key.empty()) status = tr(L"Brak klucza API ElevenLabs - wpisz go poniżej albo ustaw ELEVENLABS_API_KEY.");
     else if (voice.engine == Engine::ready) status = tr(L"ElevenLabs działa: mówi w języku interfejsu, w duecie każda swoim głosem.");
     else if (voice.engine == Engine::failed) status = std::wstring(L"ElevenLabs: ") + companionVoiceProblem() + L".";
@@ -364,7 +365,7 @@ std::vector<settings_ui::Row> Launcher::companionVoiceRows() const {
         const bool stored = !elevenlabs::key(userConfigDirectory(), &from_environment).empty();
 #endif
         rows.push_back({Id::companion_voice_key, Control::secret, tr(L"Klucz API ElevenLabs"),
-            tr(L"Z elevenlabs.io (Developers → API Keys) z uprawnieniem Text to Speech, najlepiej też Voices: read. Bez niego: ELEVENLABS_API_KEY. Wpisany tutaj jest szyfrowany dla twojego konta Windows."),
+            tr(L"Z elevenlabs.io → Developers → API Keys, z uprawnieniem Text to Speech. Zapisywany w postaci zaszyfrowanej."),
             !stored ? std::wstring(tr(L"Wpisz klucz")) : from_environment ? std::wstring(elevenlabs::environment) : std::wstring(tr(L"Klucz zapisany"))});
     }
     // The model: each companion's own (character.txt, else v4 Turbo), or one for all of them.
@@ -432,20 +433,7 @@ bool Launcher::companionSetting(const Row& row) {
     if (row.id == Id::companion_backup) { companionBackup(); return true; }
     if (row.id == Id::companion_remote_address) { // The phone's address with its key, to paste anywhere.
         const auto url = text_encoding::wideLenient(row.key);
-        bool copied = false;
-        if (!url.empty() && OpenClipboard(hwnd_)) {
-            EmptyClipboard();
-            if (HGLOBAL memory = GlobalAlloc(GMEM_MOVEABLE, (url.size() + 1) * sizeof(wchar_t))) {
-                if (auto* data = static_cast<wchar_t*>(GlobalLock(memory))) {
-                    std::copy(url.c_str(), url.c_str() + url.size() + 1, data);
-                    GlobalUnlock(memory);
-                    copied = SetClipboardData(CF_UNICODETEXT, memory) != nullptr;
-                    if (!copied) GlobalFree(memory);
-                } else GlobalFree(memory);
-            }
-            CloseClipboard();
-        }
-        if (copied) showNotification(NotificationKind::launch, tr(L"Skopiowano adres"), url);
+        if (clipboard::copyText(hwnd_, url)) showNotification(NotificationKind::launch, tr(L"Skopiowano adres"), url);
         audio_.context();
         return true;
     }

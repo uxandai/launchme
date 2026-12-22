@@ -3,6 +3,8 @@
 // SHA-256, the package unpacked next to the running launcher and swapped in (the running EXE is
 // renamed, never overwritten, so Windows lets it go on running), then the old files removed on the
 // next start. No network or process here; src/app/updates.cpp drives it.
+// macOS: a release with a Mac package (launchme-<version>-macos-arm64.zip) is announced and its page
+// opened; the application is unsigned, so swapping it in place would only bring its quarantine back.
 // Linux: the package is the AppImage itself (launchme-<version>-x86_64.AppImage, beside the Windows
 // zip in the same release). Only a launcher running as an AppImage ($APPIMAGE) updates itself; `app`
 // is then the AppImage's folder and the one staged file is named as the running AppImage, which is

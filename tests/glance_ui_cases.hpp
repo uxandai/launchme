@@ -209,6 +209,7 @@ int LauncherUiTest::glanceHub(HWND window, bool live) {
     auto account = std::make_unique<LibraryMessage>(); account->account = 2; account->games = {Game{999,L"New account game"}};
     app.onLibrary(std::move(account));
     if (!wait() || !app.glance_.feed.items.empty() || app.glanceGames().size()!=1 || app.glanceGames()[0].app_id!=999) return 6113;
+#ifdef _WIN32 // Elsewhere the browser is a program of its own, which reads the pad itself.
     // Browser focus owns the pad; B closes it without moving the underlying Glance selection.
     app.openGlance(); if (!wait()) return 6135;
     app.glance_.focus=0;
@@ -223,6 +224,7 @@ int LauncherUiTest::glanceHub(HWND window, bool live) {
     MSG closed{}; while (PeekMessageW(&closed,browser_window,0,0,PM_REMOVE)) { TranslateMessage(&closed); DispatchMessageW(&closed); }
     if (app.browser_->isOpen() || !app.glanceOpen() || app.glance_.focus!=0 || !IsWindowEnabled(window)) return 6138;
     app.browser_.reset(); app.back();
+#endif
     app.settings_dirty_ = false;
     return 0;
 }

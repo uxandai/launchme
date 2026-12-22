@@ -82,7 +82,7 @@ bool Renderer::createSaverResources() {
     const auto linear = [&](ComPtr<ID2D1LinearGradientBrush>& brush, const D2D1_GRADIENT_STOP* stops, UINT count) {
         if (brush) return true;
         ComPtr<ID2D1GradientStopCollection> collection;
-        return SUCCEEDED(target_->CreateGradientStopCollection(stops, count, collection.GetAddressOf())) &&
+        return SUCCEEDED(createStops(stops, count, collection.GetAddressOf())) &&
                SUCCEEDED(target_->CreateLinearGradientBrush(D2D1::LinearGradientBrushProperties({0, 0}, {0, 1}),
                                                             collection.Get(), brush.GetAddressOf()));
     };
@@ -93,7 +93,7 @@ bool Renderer::createSaverResources() {
     if (!saver_shadow_) {
         const D2D1_GRADIENT_STOP stops[] = {{0, color(0, 0, 0, 1)}, {0.55f, color(0, 0, 0, 0.42f)}, {1, color(0, 0, 0, 0)}};
         ComPtr<ID2D1GradientStopCollection> collection;
-        if (FAILED(target_->CreateGradientStopCollection(stops, 3, collection.GetAddressOf())) ||
+        if (FAILED(createStops(stops, 3, collection.GetAddressOf())) ||
             FAILED(target_->CreateRadialGradientBrush(D2D1::RadialGradientBrushProperties({0, 0}, {0, 0}, 1, 1),
                                                       collection.Get(), saver_shadow_.GetAddressOf()))) return false;
     }
@@ -101,6 +101,7 @@ bool Renderer::createSaverResources() {
 }
 
 void Renderer::drawScreensaver(const screensaver::View& view) {
+    const OwnColours own(*this);
     saver_alpha_ = std::clamp(view.opacity, 0.0f, 1.0f);
     const float width = viewport_.width, height = viewport_.height;
     const auto base = D2D1::Matrix3x2F::Scale(viewport_.scale, viewport_.scale);
@@ -116,7 +117,7 @@ void Renderer::drawScreensaver(const screensaver::View& view) {
             const float cy = height * 0.5f;
             textLine(tr(L"Brak zapisanej muzyki z gier"), 80, cy - 16, width - 160,
                      psfive_name_font_.Get(), color(0.92f, 0.94f, 0.96f, 0.86f * saver_alpha_), DWRITE_TEXT_ALIGNMENT_CENTER);
-            textLine(tr(L"Włącz „Muzyka z gier w tle” w Ustawieniach dźwięku, aby pobrać ścieżki do pamięci podręcznej."),
+            textLine(tr(L"Włącz „Muzyka z gier w tle” w ustawieniach dźwięku."),
                      80, cy + 20, width - 160, settings_body_font_.Get(),
                      color(0.68f, 0.72f, 0.78f, 0.75f * saver_alpha_), DWRITE_TEXT_ALIGNMENT_CENTER);
         }
@@ -165,7 +166,7 @@ void Renderer::drawSaverGlow(D2D1_COLOR_F ink, float cx, float cy, float radius,
                                             {1, color(ink.r, ink.g, ink.b, 0)}};
         ComPtr<ID2D1GradientStopCollection> collection;
         ComPtr<ID2D1RadialGradientBrush> glow;
-        if (FAILED(target_->CreateGradientStopCollection(stops, 3, collection.GetAddressOf())) ||
+        if (FAILED(createStops(stops, 3, collection.GetAddressOf())) ||
             FAILED(target_->CreateRadialGradientBrush(D2D1::RadialGradientBrushProperties({0, 0}, {0, 0}, 1, 1),
                                                       collection.Get(), glow.GetAddressOf()))) return;
         found = saver_glows_.emplace(key, std::move(glow)).first;
@@ -238,7 +239,7 @@ void Renderer::drawSaverVisualizer(const Item& item, float alpha, const screensa
     drawSaverGlow(primary, cx, cover_cy, cover_size * 1.45f * (1.0f + 0.12f * bass), 0.24f * alpha);
 
     const auto cover_rect = D2D1::RectF(cx - half, cover_cy - half, cx + half, cover_cy + half);
-    const auto cover_rr = D2D1::RoundedRect(cover_rect, 18.0f, 18.0f);
+    const auto cover_rr = corners::rect(cover_rect, 18.0f, 18.0f);
     fillImage(image, cover_rect, 18.0f, a);
     brush(color(1.0f, 1.0f, 1.0f, 0.18f * a));
     target_->DrawRoundedRectangle(cover_rr, solid_.Get(), 1.2f);
@@ -290,7 +291,7 @@ void Renderer::drawSaverVisualizer(const Item& item, float alpha, const screensa
             std::lerp(primary.b, 1.0f, peak_white),
             (0.42f + 0.56f * level) * a);
         brush(bar_tint);
-        target_->FillRoundedRectangle(D2D1::RoundedRect(bar_rect, r, r), solid_.Get());
+        target_->FillRoundedRectangle(corners::rect(bar_rect, r, r), solid_.Get());
     }
 }
 

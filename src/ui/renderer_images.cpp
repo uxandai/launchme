@@ -374,7 +374,7 @@ void Renderer::drawMusicBackdrop(int slot, D2D1_RECT_F r, float alpha) {
 }
 
 void Renderer::drawMusicCoverRounded(int slot, D2D1_RECT_F r, float radius, float alpha) {
-    const auto rr = D2D1::RoundedRect(r, radius, radius);
+    const auto rr = corners::rect(r, radius, radius);
     brush(D2D1::ColorF(1, 1, 1, 0.06f * alpha));
     target_->FillRoundedRectangle(rr, solid_.Get());
     if (slot >= 0 && static_cast<size_t>(slot) < music_covers_.size()) {
@@ -396,7 +396,7 @@ void Renderer::drawMusicCoverRounded(int slot, D2D1_RECT_F r, float radius, floa
 }
 
 void Renderer::drawStorageCover(int slot, D2D1_RECT_F r, float radius) {
-    const auto rr = D2D1::RoundedRect(r, radius, radius);
+    const auto rr = corners::rect(r, radius, radius);
     brush(D2D1::ColorF(1, 1, 1, 0.06f));
     target_->FillRoundedRectangle(rr, solid_.Get());
     if (slot >= 0 && static_cast<size_t>(slot) < storage_covers_.size()) {
@@ -421,7 +421,7 @@ void Renderer::drawStorageCover(int slot, D2D1_RECT_F r, float radius) {
 }
 
 void Renderer::drawStorageIconBadge(int kind, D2D1_RECT_F r, float radius) {
-    const auto rr = D2D1::RoundedRect(r, radius, radius);
+    const auto rr = corners::rect(r, radius, radius);
     brush(D2D1::ColorF(1.0f, 1.0f, 1.0f, 0.055f));
     target_->FillRoundedRectangle(rr, solid_.Get());
     brush(D2D1::ColorF(1.0f, 1.0f, 1.0f, 0.11f));
@@ -471,7 +471,7 @@ Renderer::TextureStats Renderer::textureStats() const {
             ++stats.bitmaps; stats.bytes += static_cast<size_t>(relief.width) * relief.height * 4;
         }
     };
-    for (const auto* list : {&covers_, &logos_, &heroes_, &posters_, &discs_, &plugin_thumbnails_, &glance_thumbnails_, &screenshot_thumbs_, &screenshot_group_covers_, &tarot_images_, &profile_images_, &storage_covers_, &music_covers_,
+    for (const auto* list : {&covers_, &logos_, &heroes_, &posters_, &discs_, &plugin_thumbnails_, &glance_thumbnails_, &screenshot_thumbs_, &screenshot_group_covers_, &tarot_images_, &profile_images_, &recomp_images_, &storage_covers_, &music_covers_,
                              &psfive_shots_, &psfive_similar_, &desktop_recent_, &find_thumbs_, &band_covers_, &switcher_covers_})
         for (const auto& cover : *list) count(cover);
     count(wallpaper_);

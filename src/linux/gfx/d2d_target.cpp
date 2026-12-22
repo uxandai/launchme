@@ -290,13 +290,14 @@ void Canvas::fillOpacityMask(ID2D1Bitmap* mask, ID2D1Brush* brush, const D2D1_RE
     const gx::Rect from_pixels = gx::Rect::LTRB(from.left * bitmap->scaleX(), from.top * bitmap->scaleY(), from.right * bitmap->scaleX(),
                                                 from.bottom * bitmap->scaleY());
     if (to.empty() || from_pixels.empty()) return;
-    // The brush in a layer, kept where the mask's alpha is.
+    // The mask in a layer, then the brush where the mask is. The other way round (the mask keeping the brush)
+    // left a line of the brush along edges between two pixels, which the mask's own edge covers only in part.
+    const gx::Rect layer = gx::Rect::LTRB(to.left - 1, to.top - 1, to.right + 1, to.bottom + 1);
     const int restore_to = canvas->saveCount();
-    canvas->saveLayer(&to, 1);
-    canvas->drawRect(to, paint);
-    gx::Paint keep;
-    keep.blend = kImpellerBlendModeDestinationIn;
-    canvas->drawImageRect(alpha, from_pixels, to, gx::Sampling{false}, &keep);
+    canvas->saveLayer(&layer, 1);
+    canvas->drawImageRect(alpha, from_pixels, to, gx::Sampling{false}, nullptr);
+    paint.blend = kImpellerBlendModeSourceIn;
+    canvas->drawRect(gx::Rect::LTRB(to.left - 2, to.top - 2, to.right + 2, to.bottom + 2), paint);
     canvas->restoreToCount(restore_to);
 }
 
@@ -583,6 +584,13 @@ bool LaunchmeFrostDraw(ID2D1RenderTarget* target, const D2D1_RECT_F& bounds, flo
     auto* canvas = lm_d2d::Canvas::from(target);
     return canvas && canvas->frostDraw(lm_impeller::Rect::LTRB(bounds.left, bounds.top, bounds.right, bounds.bottom), sigma, opacity);
 }
+
+#ifdef __APPLE__
+bool LaunchmeScreenFilter(ID2D1RenderTarget* target, const float* constants) {
+    auto* canvas = lm_d2d::Canvas::from(target);
+    return canvas && canvas->screenFilter(constants);
+}
+#endif
 
 bool LaunchmeUpscaleDraw(ID2D1RenderTarget* target, ID2D1Bitmap* bitmap, const D2D1_RECT_F& dest, float opacity) {
     auto* canvas = lm_d2d::Canvas::from(target);

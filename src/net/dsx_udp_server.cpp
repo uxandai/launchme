@@ -1,4 +1,5 @@
 #include "dsx_udp_server.hpp"
+#include "../platform/unix_descriptors.hpp"
 
 #ifdef _WIN32
 #include <winsock2.h>
@@ -49,7 +50,7 @@ bool Server::start(uint16_t port, PacketHandler on_packet, StatusProvider status
     SOCKET sock = socket(AF_INET, SOCK_DGRAM, IPPROTO_UDP);
     if (sock == INVALID_SOCKET) return false;
 #else
-    int sock = socket(AF_INET, SOCK_DGRAM | SOCK_CLOEXEC, IPPROTO_UDP);
+    int sock = unix_descriptors::socket(AF_INET, SOCK_DGRAM, IPPROTO_UDP);
     if (sock < 0) return false;
 #endif
 

@@ -42,6 +42,7 @@ int LauncherUiTest::gameMusic(HWND window) {
     if (!activate(Id::game_music)) return 9105;
     if (!app.settings_.game_music || !app.settings_.game_videos || !app.settings_.steam_trailers) return 9106;
     if (!app.audio_.musicSuppressed()) return 9107;
+    app.openSettingsPage(settings_ui::Page::game_music); // Its options: a page of their own, there while it is on.
     if (rowOf(Id::game_music_volume) < 0 || rowOf(Id::game_music_space) < 0 || rowOf(Id::game_music_ytdlp) < 0) return 9108;
 
     // Audio category shows muted notice on Launchme's background music slider.

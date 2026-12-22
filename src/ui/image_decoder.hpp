@@ -99,6 +99,8 @@ struct DecodedImage {
     std::vector<uint8_t> relief;             // Steelbook only: opaque BGRA edge relief (steelbook_material::emboss); empty if none.
     float accent[3]{0.94f, 0.96f, 0.97f};   // Poster accent; the neutral fallback otherwise.
     InkBounds ink;                           // Logos only.
+    InkTone ink_tone = InkTone::strong;      // Logos only.
+    float brightness = 0.35f;                // pictureBrightness: how much a light page veils it.
     bool valid() const {
         return width && height && (pixels.size() == static_cast<size_t>(width) * height * 4 ||
                                    (pixels.empty() && !blocks.empty() && blocks.size() == block_compression::blockBytes(block_format, width, height)));

@@ -228,6 +228,12 @@ void Launcher::pluginPageMove(int direction) {
 // A command of the open page for its owner. The opening contribution stays the page's: F5 and
 // the periodic refresh repeat it, never a row's mutation. query: the search field's text.
 void Launcher::pluginPageCommand(const std::string& command, const std::wstring* query) {
+    if (storeHubPage()) {
+        if (plugin_page_.plugin == store_hub::recomps_id || plugin_page_.plugin == store_hub::switch_id) recompsCommand(command, query);
+        else if (plugin_page_.plugin == store_hub::promos_id) promosCommand(command, query);
+        else launchersCommand(command);
+        return;
+    }
     const auto* owner = plugins_.find(plugin_page_.plugin);
     if (!owner || !owner->enabled || plugins_busy_ || plugin_command_pending_) return;
     plugins::Action action; action.plugin = plugin_page_.plugin;
@@ -237,7 +243,7 @@ void Launcher::pluginPageCommand(const std::string& command, const std::wstring*
 // Left and right on a grid page (or across the top bar buttons / multi-column filter menu).
 void Launcher::pluginPageSide(int direction) {
     if (plugin_page_.menu_open && plugin_page_.hasFilters()) {
-        const int cols = static_cast<int>(std::min<size_t>(plugin_page_.filter_groups.size(), 2));
+        const int cols = static_cast<int>(std::min(plugin_page_.filter_groups.size(), plugin_ui::Page::max_filter_columns));
         if (cols > 1) {
             const int next_g = std::clamp(plugin_page_.menu_group + (direction > 0 ? 1 : -1), 0, cols - 1);
             if (next_g != plugin_page_.menu_group) {
@@ -352,6 +358,26 @@ bool Launcher::pluginPageBack() {
         InvalidateRect(hwnd_, nullptr, FALSE);
         return true;
     }
+    if (shown && storeHubPage() && (plugin_page_.plugin == store_hub::recomps_id || plugin_page_.plugin == store_hub::switch_id) && !plugin_page_.query.empty()) {
+        // Back leaves a search first, then the page.
+        plugin_page_.query.clear(); plugin_page_.search_open = false; closeKeyboard();
+        const std::wstring none;
+        recompsCommand("search", &none);
+        plugin_page_.search_open = false;
+        plugin_page_.focus = plugin_page_.next(1);
+        audio_.navigate();
+        return true;
+    }
+    if (shown && storeHubPage() && plugin_page_.plugin == store_hub::promos_id && store_hub_.filter.narrowed()) {
+        // From a list of results to the shop's front.
+        closeKeyboard();
+        plugin_page_.query.clear(); plugin_page_.search_open = false;
+        promosCommand("show-all");
+        plugin_page_.focus = plugin_page_.firstTile();
+        selected_ = static_cast<size_t>(std::max(0, plugin_page_.focus));
+        audio_.navigate();
+        return true;
+    }
     if (shown && storeHubPage() && plugin_page_.dialog) { openStoreHub(0); audio_.navigate(); return true; }
     if (!shown || plugin_page_.back_command.empty()) return false;
     if (plugin_command_pending_) { ++plugin_command_generation_; plugin_command_pending_ = false; }
@@ -363,6 +389,7 @@ bool Launcher::pluginPageBack() {
 void Launcher::pluginPageType(wchar_t character) {
     if (!pluginPageTyping() || character < L' ' || character == 127 || plugin_page_.query.size() >= plugin_ui::query_limit) return;
     plugin_page_.query += character;
+    storeHubTyped();
     InvalidateRect(hwnd_, nullptr, FALSE);
 }
 void Launcher::pluginPageErase() {
@@ -370,6 +397,7 @@ void Launcher::pluginPageErase() {
     if (plugin_page_.query.empty()) { back(); return; }
     plugin_page_.query.pop_back();
     if (!plugin_page_.query.empty() && IS_HIGH_SURROGATE(plugin_page_.query.back())) plugin_page_.query.pop_back();
+    storeHubTyped();
     InvalidateRect(hwnd_, nullptr, FALSE);
 }
 // The page's own refresh period (Page::refresh): the opening command again, in the background:

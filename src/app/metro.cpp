@@ -9,6 +9,7 @@
 // category menu. Geometry: src/ui/metro_layout.hpp.
 #include "launcher.hpp"
 #include "../ui/grid_layout.hpp"
+#include "../ui/psfive_layout.hpp"
 
 #include <algorithm>
 #include <unordered_map>
@@ -195,6 +196,7 @@ void Launcher::rebuildMetro(bool preserve_background) {
     }
     metro_pages_ = std::move(pages);
     metro_tiles_ = std::move(tiles);
+    stampMacBuilds();
     if (same_list) renderer_.remapCovers(from, preserve_background);
     else { renderer_.resetCovers(cards_.size(), preserve_background); arrived_ = 0; }
     metro_slots_ = renderer_.slotGeneration();
@@ -350,10 +352,20 @@ std::vector<Launcher::LibraryTab> Launcher::countHomeTabs() const {
     return tabs;
 }
 int Launcher::homeTabIndex() const { return static_cast<int>(metroActive() ? metro_page_ : flixActive() ? flix_row_ : category_); }
+// The icons right of the strip: PSfive's search, notifications and settings, Flix's pills (or its platform badge).
+float Launcher::homeTabsTaken() const {
+    constexpr float air = 16;
+    const float width = renderer_.viewport().width;
+    if (psfiveActive()) return width - psfive_layout::topItem(0, width, settings_.psfive_clock).left + air;
+    if (!flixActive()) return 0;
+    const auto spots = homeWidgetSpots();
+    const auto& first = spots.companion ? spots.companion : spots.glance;
+    return first && spots.placement == home_widgets::Placement::pills ? width - first->left + air : home_widgets::badge_slot;
+}
 // A click on the strip: the neighbour clicked becomes the shown category.
 bool Launcher::homeTabsClick(float x, float y) {
     if (!homeTabsShown() || menu_open_ || quick_open_ || friends_open_ || category_menu_open_) return false;
-    const auto offset = library_tabs::home::hit(x, y, renderer_.viewport().width, homeTabIndex());
+    const auto offset = library_tabs::home::hit(x, y, renderer_.viewport().width, homeTabIndex(), 0, homeTabsTaken());
     if (!offset) return false;
     if (metroActive()) metroFocusTabs(false); // As a click on Metro's own tab: the page's tile has the focus.
     if (psfiveActive()) psfiveFocusTop(-1);    // PSfive: the row has the focus, as after a click on its tab.

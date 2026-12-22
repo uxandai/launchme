@@ -53,6 +53,9 @@ endif()
 
 # Linux (cmake/Linux.cmake): ONNX Runtime under its SONAME, found through the program's $ORIGIN RPATH.
 set(runtime libonnxruntime.so.1)
+if(CMAKE_HOST_APPLE)
+    set(runtime libonnxruntime.1.23.2.dylib) # Its install name, through @executable_path.
+endif()
 set(check semantic-package-check)
 foreach(file ${runtime} assets/companion-embeddings/model.onnx assets/companion-embeddings/sentencepiece.bpe.model
         assets/companion-embeddings/onnxruntime-license.txt)

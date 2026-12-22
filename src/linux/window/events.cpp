@@ -43,8 +43,12 @@ UINT virtualKey(const SDL_KeyboardEvent& key) {
     case SDLK_LSHIFT: case SDLK_RSHIFT: return VK_SHIFT;
     case SDLK_LCTRL: case SDLK_RCTRL: return VK_CONTROL;
     case SDLK_LALT: case SDLK_RALT: return VK_MENU;
+#ifdef __APPLE__ // A Mac's shortcuts are Command's: what Ctrl does elsewhere, both do here.
+    case SDLK_LGUI: case SDLK_RGUI: return VK_CONTROL;
+#else
     case SDLK_LGUI: return VK_LWIN;
     case SDLK_RGUI: return VK_RWIN;
+#endif
     case SDLK_APPLICATION: case SDLK_MENU: return VK_APPS;
     case SDLK_CAPSLOCK: return VK_CAPITAL;
     case SDLK_NUMLOCKCLEAR: return VK_NUMLOCK;
@@ -94,6 +98,11 @@ void setKey(UINT key, bool down) {
     s.keys[key] = down;
 }
 
+#ifdef __APPLE__
+constexpr SDL_Keymod control_mods = SDL_KMOD_CTRL | SDL_KMOD_GUI;
+#else
+constexpr SDL_Keymod control_mods = SDL_KMOD_CTRL;
+#endif
 WPARAM mouseKeys() {
     const SDL_MouseButtonFlags buttons = SDL_GetMouseState(nullptr, nullptr);
     WPARAM flags = 0;
@@ -104,7 +113,7 @@ WPARAM mouseKeys() {
     if (buttons & SDL_BUTTON_X2MASK) flags |= MK_XBUTTON2;
     const SDL_Keymod mods = SDL_GetModState();
     if (mods & SDL_KMOD_SHIFT) flags |= MK_SHIFT;
-    if (mods & SDL_KMOD_CTRL) flags |= MK_CONTROL;
+    if (mods & control_mods) flags |= MK_CONTROL;
     return flags;
 }
 
@@ -205,15 +214,21 @@ void keyboard(const SDL_KeyboardEvent& key) {
     if (!target) return;
     const UINT code = virtualKey(key);
     if (!code) return;
+#ifdef __APPLE__
+    // The system's own Command shortcuts (quit, close, hide, minimize, switch windows) are not the launcher's Ctrl ones.
+    if (key.down && (SDL_GetModState() & SDL_KMOD_GUI) && (code == 'Q' || code == 'W' || code == 'H' || code == 'M' || code == VK_TAB || code == VK_SPACE || key.key == SDLK_GRAVE)) return;
+    // macOS does not always tell of a key released while Command was held.
+    if (!key.down && (key.key == SDLK_LGUI || key.key == SDLK_RGUI)) state().keys.fill(false);
+#endif
     setKey(code, key.down);
     if (code == VK_SHIFT) setKey(key.key == SDLK_LSHIFT ? VK_LSHIFT : VK_RSHIFT, key.down);
-    if (code == VK_CONTROL) setKey(key.key == SDLK_LCTRL ? VK_LCONTROL : VK_RCONTROL, key.down);
+    if (code == VK_CONTROL) setKey(key.key == SDLK_LCTRL || key.key == SDLK_LGUI ? VK_LCONTROL : VK_RCONTROL, key.down);
     if (code == VK_MENU) setKey(key.key == SDLK_LALT ? VK_LMENU : VK_RMENU, key.down);
     // lparam: repeat count 1, scan code, bit 30 = was down (a held key), bit 31 = released.
     LPARAM lparam = 1 | (static_cast<LPARAM>(key.scancode & 0xFF) << 16);
     if (key.repeat) lparam |= 1LL << 30;
     if (!key.down) lparam |= (1LL << 30) | (1LL << 31);
-    const bool alt = (SDL_GetModState() & SDL_KMOD_ALT) && code != VK_MENU && !(SDL_GetModState() & SDL_KMOD_CTRL);
+    const bool alt = (SDL_GetModState() & SDL_KMOD_ALT) && code != VK_MENU && !(SDL_GetModState() & control_mods);
     // Alt+F4 closes the window, as the system menu does on Windows.
     if (key.down && code == VK_F4 && alt) { pushInput(static_cast<HWND>(target), WM_CLOSE, 0, 0); return; }
     pushInput(static_cast<HWND>(target), key.down ? (alt ? WM_SYSKEYDOWN : WM_KEYDOWN) : (alt ? WM_SYSKEYUP : WM_KEYUP), code, lparam);
@@ -328,6 +343,11 @@ void translate(const SDL_Event& event) {
     case SDL_EVENT_DISPLAY_ADDED: case SDL_EVENT_DISPLAY_REMOVED: case SDL_EVENT_DISPLAY_CURRENT_MODE_CHANGED: {
         std::lock_guard lock(s.windows_mutex);
         for (Window* target : s.live) pushInput(static_cast<HWND>(target), WM_DISPLAYCHANGE, 32, 0);
+        break;
+    }
+    case SDL_EVENT_SYSTEM_THEME_CHANGED: {
+        std::lock_guard lock(s.windows_mutex);
+        for (Window* target : s.live) if (!target->parent) pushInput(static_cast<HWND>(target), WM_SETTINGCHANGE, 0, 0);
         break;
     }
     // A pad or an audio device came or went: WM_DEVICECHANGE's DBT_DEVNODES_CHANGED, which rescans

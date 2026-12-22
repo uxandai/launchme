@@ -111,12 +111,12 @@ inline void open(State& state) {
 // Geometry in logical pixels: a small panel centred at the bottom, a preview line on top.
 struct Layout {
     float width, height;
-    static constexpr float key_width = 58, key_height = 46, gap = 6, padding = 16, preview = 42;
+    static constexpr float key_width = 62, key_height = 50, gap = 8, padding = 18, preview = 46;
     float panelWidth() const { return columns * key_width + (columns - 1) * gap + padding * 2; }
     float panelHeight() const { return preview + rows * key_height + (rows - 1) * gap + padding * 2; }
     settings_ui::Rect panel(float progress = 1) const {
         const float left = (width - panelWidth()) * 0.5f;
-        const float bottom = height - 28 + (1 - progress) * (panelHeight() + 40);
+        const float bottom = height - 66 + (1 - progress) * (panelHeight() + 78); // Above the button hints.
         return {left, bottom - panelHeight(), left + panelWidth(), bottom};
     }
     settings_ui::Rect previewRect(float progress = 1) const {

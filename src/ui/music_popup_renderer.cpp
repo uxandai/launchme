@@ -26,7 +26,7 @@ void Renderer::drawMusicPopup() {
     const auto rect = toD2D(p);
     const bool glass = context_->overlay_glass;
     const float radius = glass ? 24.0f : 16.0f;
-    const auto panel_rr = D2D1::RoundedRect(rect, radius, radius);
+    const auto panel_rr = corners::rect(rect, radius, radius);
 
     // Exact same shadow + frosted glass stack as drawDevicePopup().
     tvModalShadow(rect, radius, alpha * 0.8f);
@@ -62,7 +62,7 @@ void Renderer::drawMusicPopup() {
             const float lvl = np.playing ? std::clamp(np.spectrum[static_cast<size_t>(b * 2)], 0.08f, 1.0f) : 0.08f;
             const float h = 3.0f + lvl * 16.0f;
             brush(uiAccent((np.playing ? 0.92f : 0.28f) * alpha));
-            target_->FillRoundedRectangle(D2D1::RoundedRect(
+            target_->FillRoundedRectangle(corners::rect(
                 D2D1::RectF(vx + b * 4.5f, cy - h * 0.5f, vx + b * 4.5f + 2.4f, cy + h * 0.5f), 1.2f, 1.2f), solid_.Get());
         }
     }
@@ -74,14 +74,14 @@ void Renderer::drawMusicPopup() {
         const float frac = (np.active && np.duration > 0.1) ? static_cast<float>(std::clamp(np.position / np.duration, 0.0, 1.0)) : 0.0f;
         const float buf_frac = (np.active && np.duration > 0.1) ? static_cast<float>(std::clamp(np.buffered / np.duration, static_cast<double>(frac), 1.0)) : 0.0f;
         brush(color(1, 1, 1, 0.16f * alpha));
-        target_->FillRoundedRectangle(D2D1::RoundedRect(D2D1::RectF(pb.left, cy - 2.0f, pb.right, cy + 2.0f), 2.0f, 2.0f), solid_.Get());
+        target_->FillRoundedRectangle(corners::rect(D2D1::RectF(pb.left, cy - 2.0f, pb.right, cy + 2.0f), 2.0f, 2.0f), solid_.Get());
         if (buf_frac > frac + 0.002f) {
             brush(color(1, 1, 1, 0.36f * alpha));
-            target_->FillRoundedRectangle(D2D1::RoundedRect(D2D1::RectF(pb.left, cy - 2.0f, pb.left + (pb.right - pb.left) * buf_frac, cy + 2.0f), 2.0f, 2.0f), solid_.Get());
+            target_->FillRoundedRectangle(corners::rect(D2D1::RectF(pb.left, cy - 2.0f, pb.left + (pb.right - pb.left) * buf_frac, cy + 2.0f), 2.0f, 2.0f), solid_.Get());
         }
         if (frac > 0.001f) {
             brush(white());
-            target_->FillRoundedRectangle(D2D1::RoundedRect(D2D1::RectF(pb.left, cy - 2.0f, pb.left + (pb.right - pb.left) * frac, cy + 2.0f), 2.0f, 2.0f), solid_.Get());
+            target_->FillRoundedRectangle(corners::rect(D2D1::RectF(pb.left, cy - 2.0f, pb.left + (pb.right - pb.left) * frac, cy + 2.0f), 2.0f, 2.0f), solid_.Get());
         }
     }
 
@@ -111,16 +111,16 @@ void Renderer::drawMusicPopup() {
         if (focused) {
             brush(color(0.86f, 0.86f, 0.86f, 0.14f * alpha));
             const float corner = glass ? 14.0f : 10.0f;
-            target_->FillRoundedRectangle(D2D1::RoundedRect(toD2D(vr), corner, corner), solid_.Get());
+            target_->FillRoundedRectangle(corners::rect(toD2D(vr), corner, corner), solid_.Get());
         }
         const float cy = (vr.top + vr.bottom) * 0.5f;
         textLine(tr(L"Głośność"), vr.left + 12, cy, 80, toast_font_.Get(), focused ? white() : muted(), DWRITE_TEXT_ALIGNMENT_LEADING);
         const auto sl = layout.volumeSlider();
         brush(color(1, 1, 1, 0.16f * alpha));
-        target_->FillRoundedRectangle(D2D1::RoundedRect(D2D1::RectF(sl.left, cy - 3.0f, sl.right, cy + 3.0f), 3.0f, 3.0f), solid_.Get());
+        target_->FillRoundedRectangle(corners::rect(D2D1::RectF(sl.left, cy - 3.0f, sl.right, cy + 3.0f), 3.0f, 3.0f), solid_.Get());
         const float vx = sl.left + (sl.right - sl.left) * std::clamp(np.volume, 0.0f, 1.0f);
         brush(white());
-        target_->FillRoundedRectangle(D2D1::RoundedRect(D2D1::RectF(sl.left, cy - 3.0f, std::max(sl.left + 6.0f, vx), cy + 3.0f), 3.0f, 3.0f), solid_.Get());
+        target_->FillRoundedRectangle(corners::rect(D2D1::RectF(sl.left, cy - 3.0f, std::max(sl.left + 6.0f, vx), cy + 3.0f), 3.0f, 3.0f), solid_.Get());
         const float knob = focused ? 8.5f : 6.5f;
         target_->FillEllipse(D2D1::Ellipse(D2D1::Point2F(vx, cy), knob, knob), solid_.Get());
         textLine(std::to_wstring(static_cast<int>(std::lround(np.volume * 100.0f))) + L"%",

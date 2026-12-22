@@ -36,7 +36,7 @@ int LauncherUiTest::profilePage(HWND window) {
     app.settings_.enabled_pc_sources.insert("multimc");
     Game minecraft; minecraft.source = GameSource::multimc; minecraft.kind = GameKind::store; minecraft.source_id = "survival";
     minecraft.name = L"Survival 1.21"; minecraft.installed = true; minecraft.store_playtime_minutes = 95;
-    minecraft.play_action = {L"C:\\Fixture\\prismlauncher.exe", L"--launch \"survival\""};
+    minecraft.play_action = {fixturePath(L"C:\\Fixture\\prismlauncher.exe"), L"--launch \"survival\""};
     app.store_library_ = {minecraft};
     auto library = std::make_unique<LibraryMessage>(); library->account = 1;
     const wchar_t* names[] = {L"Kroniki Mgły", L"Gwiezdny Kurier", L"Ogród Zegarów", L"Ostatnia Latarnia", L"Miasto Kości", L"Rzeka Snów"};
@@ -64,7 +64,7 @@ int LauncherUiTest::profilePage(HWND window) {
     std::vector<Unlock> mist, courier, garden;
     const wchar_t* titles[] = {L"Pierwsze kroki", L"Mistrz mgły", L"Bez śladu", L"Latarnik", L"Kartograf", L"Nocny marek", L"Kolekcjoner", L"Do świtu"};
     for (int i = 0; i < 8; ++i) {
-        Unlock unlock{{}, "mist_" + std::to_string(i), titles[i], L"Opis osiągnięcia", L"C:\\Fixture\\icon" + std::to_wstring(i % 3) + L".png",
+        Unlock unlock{{}, "mist_" + std::to_string(i), titles[i], L"Opis osiągnięcia", fixturePath(L"C:\\Fixture\\icon") + std::to_wstring(i % 3) + L".png",
                       now - static_cast<uint64_t>(i) * 86400 * (i < 4 ? 1 : 9) - 600, i == 1 ? 2.4f : 30.0f + i * 5};
         (i % 2 ? courier : mist).push_back(unlock);
     }
@@ -237,9 +237,9 @@ int LauncherUiTest::profilePage(HWND window) {
     if (path_row == app.settings_rows_.end()) return 9746;
     if (!capture(L"profile-settings-multimc.png")) return 9747;
     app.notifications_.clear();
-    app.setMultimcPath(L"C:\\Fixture\\notepad.exe"); // Not a MultiMC: it says so, nothing changes.
+    app.setMultimcPath(fixturePath(L"C:\\Fixture\\notepad.exe")); // Not a MultiMC: it says so, nothing changes.
     if (!app.settings_.multimc_path.empty() || app.notifications_.empty()) return 9750;
-    const std::filesystem::path prism = L"C:\\Fixture\\PrismLauncher\\prismlauncher.exe";
+    const std::filesystem::path prism = fixturePath(L"C:\\Fixture\\PrismLauncher\\prismlauncher.exe");
     app.setMultimcPath(prism); app.saveSettings();
     if (app.settings_.multimc_path != prism || loadAppSettings().multimc_path != prism) return 9748;
     app.setMultimcPath({}); app.saveSettings();

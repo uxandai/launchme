@@ -46,7 +46,7 @@ void Renderer::drawLayoutScene(int option, D2D1_RECT_F picture, float time, floa
     const float horizontal = transition(time, 0.15f, 0.85f) - transition(time, 1.6f, 2.0f);
     const float vertical = transition(time, 0.85f, 1.5f) - transition(time, 1.6f, 2.0f);
     // Metro's light theme (Jasny motyw): its miniature on a white page, the tiles darker than it.
-    const bool light_page = option == 3 && metro_light_;
+    const bool light_page = option == 3 && metroLight();
     const auto background = light_page ? D2D1::ColorF(0.93f, 0.935f, 0.94f) : D2D1::ColorF(0.035f, 0.045f, 0.055f);
     const auto white = [&](float amount) { return mix(background, light_page ? D2D1::ColorF(0, 0, 0) : D2D1::ColorF(1, 1, 1), amount); };
     const auto muted = white(0.16f), dim = white(0.08f), label = white(0.34f), light = white(0.44f);
@@ -55,7 +55,7 @@ void Renderer::drawLayoutScene(int option, D2D1_RECT_F picture, float time, floa
     const auto focus_ink = mix(muted, ink, 0.45f + 0.55f * emphasis);
     const auto ring = uiAccent(0.5f + 0.4f * emphasis);
     const auto shape = [&](float x, float y, float w, float h, float radius) {
-        return D2D1::RoundedRect(D2D1::RectF(left + x * scale, top + y * scale, left + (x + w) * scale, top + (y + h) * scale),
+        return corners::rect(D2D1::RectF(left + x * scale, top + y * scale, left + (x + w) * scale, top + (y + h) * scale),
                                  radius * scale, radius * scale);
     };
     const auto rect = [&](float x, float y, float w, float h, D2D1_COLOR_F color, float radius = 2.0f) {
@@ -402,9 +402,9 @@ void Renderer::drawLayoutTile(int option, D2D1_RECT_F box, bool active, bool foc
         }
     } else {
         brush(D2D1::ColorF(1, 1, 1, focus ? 0.065f : active ? 0.045f : 0.02f));
-        target_->FillRoundedRectangle(D2D1::RoundedRect(box, radius, radius), solid_.Get());
+        target_->FillRoundedRectangle(corners::rect(box, radius, radius), solid_.Get());
         brush(focus || active ? uiAccent(focus ? 0.9f : 0.5f) : D2D1::ColorF(1, 1, 1, 0.14f));
-        target_->DrawRoundedRectangle(D2D1::RoundedRect(box, radius, radius), solid_.Get(), focus ? 1.8f : 1.0f);
+        target_->DrawRoundedRectangle(corners::rect(box, radius, radius), solid_.Get(), focus ? 1.8f : 1.0f);
     }
     const float side = large ? 16.0f : 12.0f;
     const float caption = large ? tour::Layout::tile_caption : 38.0f;
@@ -471,7 +471,7 @@ void Renderer::drawDesktopStyleScene(bool glass, D2D1_RECT_F picture, float emph
     const auto accent = uiAccent();
     const auto rgb = [](float r, float g, float b, float a = 1.0f) { return D2D1::ColorF(r, g, b, a); };
     const auto rrect = [](float l, float t, float r, float b, float rad) {
-        return D2D1::RoundedRect(D2D1::RectF(l, t, r, b), rad, rad);
+        return corners::rect(D2D1::RectF(l, t, r, b), rad, rad);
     };
 
     target_->PushAxisAlignedClip(picture, D2D1_ANTIALIAS_MODE_PER_PRIMITIVE);
@@ -498,7 +498,7 @@ void Renderer::drawDesktopStyleScene(bool glass, D2D1_RECT_F picture, float emph
             {0.52f, rgb(g.r, g.g, g.b, 0.11f * boost)},
             {1.0f, rgb(g.r, g.g, g.b, 0.0f)}
         };
-        if (SUCCEEDED(target_->CreateGradientStopCollection(gs, 3, stops.GetAddressOf())) &&
+        if (SUCCEEDED(createStops(gs, 3, stops.GetAddressOf())) &&
             SUCCEEDED(target_->CreateRadialGradientBrush(
                 D2D1::RadialGradientBrushProperties(D2D1::Point2F(picture.left, picture.top), {}, w * 0.65f, h * 0.72f),
                 stops.Get(), radial.GetAddressOf()))) {
@@ -546,7 +546,7 @@ void Renderer::drawDesktopStyleScene(bool glass, D2D1_RECT_F picture, float emph
         const float cx0 = content_l + static_cast<float>(c) * (card_w + card_gap);
         const D2D1_RECT_F cr = D2D1::RectF(cx0, content_t, cx0 + card_w, content_t + card_h);
         brush(rgb(theme.card.r, theme.card.g, theme.card.b, glass ? 0.86f : 1.0f));
-        target_->FillRoundedRectangle(D2D1::RoundedRect(cr, 5.0f, 5.0f), solid_.Get());
+        target_->FillRoundedRectangle(corners::rect(cr, 5.0f, 5.0f), solid_.Get());
         // Tiny art accent stripe at top of card.
         const D2D1_COLOR_F tint = c == 0 ? accent : c == 1 ? theme.glow : theme.border;
         brush(rgb(tint.r, tint.g, tint.b, glass ? 0.28f : 0.20f));
@@ -554,7 +554,7 @@ void Renderer::drawDesktopStyleScene(bool glass, D2D1_RECT_F picture, float emph
         brush(rgb(1, 1, 1, 0.22f));
         target_->FillRoundedRectangle(rrect(cr.left + 4.0f, cr.bottom - 11.0f, cr.left + card_w * 0.68f, cr.bottom - 8.0f, 1.5f), solid_.Get());
         brush(glass ? rgb(theme.border.r, theme.border.g, theme.border.b, 0.26f) : rgb(1, 1, 1, 0.09f));
-        target_->DrawRoundedRectangle(D2D1::RoundedRect(cr, 5.0f, 5.0f), solid_.Get(), 1.0f);
+        target_->DrawRoundedRectangle(corners::rect(cr, 5.0f, 5.0f), solid_.Get(), 1.0f);
     }
 
     // Floating overlay panel on the right half: shows frosted glass + sheen + specular rim vs flat matte panel.
@@ -576,7 +576,7 @@ void Renderer::drawDesktopStyleScene(bool glass, D2D1_RECT_F picture, float emph
             {0.55f, rgb(theme.glow.r, theme.glow.g, theme.glow.b, 0.07f)},
             {1.0f, rgb(1, 1, 1, 0.0f)}
         };
-        if (SUCCEEDED(target_->CreateGradientStopCollection(sgrad, 3, sstops.GetAddressOf())) &&
+        if (SUCCEEDED(createStops(sgrad, 3, sstops.GetAddressOf())) &&
             SUCCEEDED(target_->CreateLinearGradientBrush(
                 D2D1::LinearGradientBrushProperties(D2D1::Point2F(pan_l, pan_t), D2D1::Point2F(pan_l, pan_b)),
                 sstops.Get(), sheen.GetAddressOf()))) {
@@ -590,7 +590,7 @@ void Renderer::drawDesktopStyleScene(bool glass, D2D1_RECT_F picture, float emph
             {0.45f, rgb(theme.border.r, theme.border.g, theme.border.b, 0.22f)},
             {1.0f, rgb(theme.border.r, theme.border.g, theme.border.b, 0.09f)}
         };
-        if (SUCCEEDED(target_->CreateGradientStopCollection(rgrad, 3, rstops.GetAddressOf())) &&
+        if (SUCCEEDED(createStops(rgrad, 3, rstops.GetAddressOf())) &&
             SUCCEEDED(target_->CreateLinearGradientBrush(
                 D2D1::LinearGradientBrushProperties(D2D1::Point2F(0, pan_t), D2D1::Point2F(0, pan_b)),
                 rstops.Get(), rim.GetAddressOf()))) {

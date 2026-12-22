@@ -89,6 +89,13 @@ int LauncherUiTest::controllerConnections(HWND window) {
         while (PeekMessageW(&message, window, controllers_message, controllers_message, PM_REMOVE))
             app.onControllers(std::unique_ptr<ControllersMessage>(reinterpret_cast<ControllersMessage*>(message.lParam)));
     };
+    const auto rescan = [&] {
+#ifdef _WIN32
+        app.controllerDeviceChanged(nullptr);
+#else
+        app.devicesChanged();
+#endif
+    };
     const auto await = [&](size_t expected) {
         const auto deadline = GetTickCount64() + 3000;
         while (GetTickCount64() < deadline) {
@@ -119,17 +126,17 @@ int LauncherUiTest::controllerConnections(HWND window) {
     for (const int level : {45, 15, 0, 100, -1, 85}) {
         const auto expected = level < 0 ? std::nullopt : std::optional<int>{level};
         const float age = app.notifications_.front().age;
-        battery->store(level); app.controllerDeviceChanged(nullptr);
+        battery->store(level); rescan();
         const auto deadline = GetTickCount64() + 3000;
         do { drain(); if (app.connected_pads_.front().battery == expected) break; Sleep(10); } while (GetTickCount64() < deadline);
         if (app.connected_pads_.front().battery != expected || app.notifications_.size() != 1 ||
             app.notifications_.front().battery != expected || app.notifications_.front().age != age) return 1815;
         if (!capture((L"controller-battery-" + std::to_wstring(level) + L".png").c_str())) return 1816;
     }
-    app.notifications_.clear(); count->store(2); app.controllerDeviceChanged(nullptr);
+    app.notifications_.clear(); count->store(2); rescan();
     if (!await(2) || !onCouch(app) || app.notifications_.size() != 1 || app.notifications_.back().subtitle != L"DualSense" ||
         app.notifications_.back().controller_picture != devices::Picture::dualsense || !capture(L"controller-connected-dualsense.png")) return 1813;
-    app.notifications_.clear(); count->store(1); app.controllerDeviceChanged(nullptr);
+    app.notifications_.clear(); count->store(1); rescan();
     if (!await(1) || app.notifications_.size() != 1 || app.notifications_.back().connected ||
         app.notifications_.back().battery || app.notifications_.back().controller_picture != devices::Picture::dualsense ||
         !capture(L"controller-disconnected-dualsense.png")) return 1814;

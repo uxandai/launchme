@@ -437,8 +437,8 @@ void Launcher::buildShelves() {
                           [](const Game* a, const Game* b) { return a->last_updated > b->last_updated; });
         std::vector<Game> updated;
         for (size_t i = 0; i < count; ++i) updated.push_back(*newest[i]);
-        if (!updated.empty() && settings_.show_updated_row) categories_.push_back(Category{tr(L"OSTATNIO ZAKTUALIZOWANE"), std::move(updated), 0, "updated"});
-        Category discovery{tr(L"JESZCZE NIEGRANE")};
+        if (!updated.empty() && settings_.show_updated_row) categories_.push_back(Category{tr(L"Ostatnio zaktualizowane"), std::move(updated), 0, "updated"});
+        Category discovery{tr(L"Jeszcze niegrane")};
         discovery.id = "discovery";
         for (const auto& game : installed_library_)
             if (!locallyHidden(game) && !game.last_played && (game.installed || game.installation.active() || settings_.show_uninstalled) && discovery.games.size() < 8) discovery.games.push_back(game);
@@ -447,7 +447,7 @@ void Launcher::buildShelves() {
     // Nowe w Game Pass: the account's Game Pass games in the catalog's own "recently added" order
     // (helper `library`), installed or not: the row is where they are found.
     if (!xbox_state_.account.empty() && !xbox_state_.gamepass_recent.empty()) {
-        Category fresh{tr(L"NOWE W GAME PASS")};
+        Category fresh{tr(L"Nowe w Game Pass")};
         fresh.id = "gamepass-new";
         for (const auto& product : xbox_state_.gamepass_recent) {
             const auto found = std::find_if(public_library_.begin(), public_library_.end(), [&](const Game& game) {
@@ -719,6 +719,7 @@ void Launcher::rebuildCards(bool preserve_background) {
             selected_ = static_cast<size_t>(kept - keys.begin());
             if (screen_ == ScreenMode::shelves) categories_[category_].selected = selected_;
         }
+    stampMacBuilds();
     if (same_list) renderer_.remapCovers(from, preserve_background);
     else renderer_.resetCovers(cards_.size(), preserve_background);
     shelf_cards_category_ = shelf_id;

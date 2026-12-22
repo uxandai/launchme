@@ -13,6 +13,8 @@ namespace process_spawn {
 // command_line::quoteArgument writes): 2n backslashes before a quote are n and the quote
 // opens or closes, 2n+1 are n and a literal quote, "" inside quotes is a quote.
 std::vector<std::string> splitArguments(std::string_view line);
+// One word for /bin/sh, whatever is in it.
+std::string shellQuote(std::string_view text);
 
 struct Options {
     std::filesystem::path directory; // Empty: the launcher's own.

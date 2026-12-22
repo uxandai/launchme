@@ -8,6 +8,7 @@
 #include <unicode/uchar.h>
 #include <unicode/unistr.h>
 
+#include <clocale>
 #include <memory>
 #endif
 
@@ -63,6 +64,8 @@ int compareNatural(std::wstring_view a, std::wstring_view b) {
     if (result) return result - CSTR_EQUAL;
     return compareIgnoreCase(a, b);
 }
+
+void useUnicodeCase() {}
 #else
 // wchar_t is UTF-32 here; ICU works in UTF-16.
 namespace {
@@ -132,6 +135,11 @@ int compareNatural(std::wstring_view a, std::wstring_view b) {
         if (U_SUCCESS(status) && result != UCOL_EQUAL) return result == UCOL_LESS ? -1 : 1;
     }
     return compareIgnoreCase(a, b);
+}
+
+void useUnicodeCase() {
+    for (const char* name : {"C.UTF-8", "en_US.UTF-8", "UTF-8"}) if (std::setlocale(LC_CTYPE, name)) return;
+    std::setlocale(LC_CTYPE, "");
 }
 #endif
 }

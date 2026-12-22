@@ -170,7 +170,10 @@ int LauncherUiTest::themeStudio(HWND window) {
         app.settings_.guide_overlay = true; app.settingsChanged();
         app.themeSetTab(static_cast<int>(theme_ui::Tab::overlay));
         const int style = find(Id::overlay_style);
-        if (style != 0 || app.theme_.options[0].cards.size() != 2 || find(Id::guide_overlay) < 0 || find(Id::overlay_pad) < 0) return 15611;
+        if (style != 0 || app.theme_.options[0].cards.size() != 2 || find(Id::guide_overlay) < 0) return 15611;
+#ifdef _WIN32 // Its shortcuts are Windows'.
+        if (find(Id::overlay_pad) < 0) return 15611;
+#endif
         app.theme_.row = style; app.theme_.card = app.theme_.options[0].current;
         key(VK_RIGHT);
         if (app.settings_.overlay_style != AppSettings::OverlayStyle::glass || app.theme_.options[0].current != 1) return 15612;
@@ -195,6 +198,12 @@ int LauncherUiTest::themeStudio(HWND window) {
     key(VK_LEFT); key(VK_LEFT); key(VK_LEFT); key(VK_LEFT); key(VK_LEFT); key(VK_LEFT); // Back to the shelves.
     if (app.settings_.home_layout != AppSettings::HomeLayout::shelves || find(Id::shelves_posters) < 0) return 8108;
     // A switch: Down to it, Enter flips it, Left and Right set it.
+    key(VK_DOWN); // The corners, square and round again.
+    if (app.theme_.options[static_cast<size_t>(app.theme_.row)].id != Id::tv_corners) return 8109;
+    key(VK_RIGHT);
+    if (!app.settings_.tv_square) return 8109;
+    key(VK_LEFT);
+    if (app.settings_.tv_square) return 8109;
     key(VK_DOWN);
     if (app.theme_.options[static_cast<size_t>(app.theme_.row)].kind != theme_ui::Kind::toggle) return 8109;
     const auto toggled = app.theme_.options[static_cast<size_t>(app.theme_.row)].id;
@@ -336,7 +345,7 @@ int LauncherUiTest::themeStudio(HWND window) {
     }
     app.settings_.glass = 0.35f; app.settingsChanged();
     key(VK_ESCAPE);
-    if (app.themeStudioOpen() || app.topModal() != Launcher::Modal::none && app.topModal() != Launcher::Modal::theme_studio) return 8134;
+    if (app.themeStudioOpen() || (app.topModal() != Launcher::Modal::none && app.topModal() != Launcher::Modal::theme_studio)) return 8134;
     if (std::abs(loadAppSettings().glass - 0.35f) > 0.001f) return 8135;
 
     // Interfejs → Gotowy wygląd: Własny, then the ready-made looks; choosing one applies it and saves it.
@@ -436,6 +445,7 @@ int LauncherUiTest::themeStudio(HWND window) {
         app.settings_.overlay_style = AppSettings::OverlayStyle::circles;
     } else return 15625;
 
+#ifdef _WIN32 // The overlay's rows in Kontrolery are Windows' (settings_rows.cpp).
     // Kontrolery → Wygląd nakładki: the studio on its Nakładka tab; closing it goes back to that row.
     app.settings_.guide_overlay = true;
     app.openSettings(); app.settings_state_.selectCategory(static_cast<int>(Category::controllers)); app.buildSettingsRows();
@@ -447,6 +457,7 @@ int LauncherUiTest::themeStudio(HWND window) {
     if (app.themeStudioOpen() || !app.settingsOpen() || app.settings_state_.category != static_cast<int>(Category::controllers) ||
         app.settings_rows_[static_cast<size_t>(app.settings_state_.row())].id != Id::overlay_studio) return 15618;
     app.settings_.guide_overlay = false;
+#endif
 
     // Search in Settings: every category is indexed (also the pages behind tiles), the typed word lists the
     // matches, a result opens its page with the row focused; a word nothing has gives one locked row.

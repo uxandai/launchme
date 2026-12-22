@@ -24,7 +24,7 @@ using settings_ui::Rect;
 
 // Icon font glyphs: Segoe Fluent Icons (Windows 11) keeps the code points of Segoe MDL2 Assets.
 namespace glyph {
-inline constexpr wchar_t library = 0xE8F1, history = 0xE81C, star = 0xE734, star_fill = 0xE735, game = 0xE7FC, profile = 0xE77B, list = 0xE8FD,
+inline constexpr wchar_t library = 0xE8F1, manual = 0xE82D, history = 0xE81C, star = 0xE734, star_fill = 0xE735, game = 0xE7FC, profile = 0xE77B, list = 0xE8FD,
     hide = 0xED1A, view = 0xE890, shop = 0xE719, folder = 0xE8B7, folder_open = 0xE838, settings = 0xE713,
     download = 0xE896, tv = 0xE7F4, people = 0xE716, search = 0xE721, close = 0xE711, sort = 0xE8CB, check = 0xE73E,
     add = 0xE710, chevron_up = 0xE70E, chevron_down = 0xE70D, chevron_right = 0xE76C, chevron_left = 0xE76B, play = 0xE768, pause = 0xE769, more = 0xE712,
@@ -33,6 +33,7 @@ inline constexpr wchar_t library = 0xE8F1, history = 0xE81C, star = 0xE734, star
     stop = 0xE71A, copy = 0xE8C8, filter = 0xE71C, cloud = 0xE753, lock = 0xE72E, unlock = 0xE785, exclude = 0xE733, back = 0xE72B,
     bell = 0xEA8F, // Centrum powiadomień.
     swap = 0xE8AB, // Zmień wersję: another copy of the game.
+    monitor = 0xE770, // Gry Windows (first steps).
     link = 0xE71B, // Połącz z inną grą….
     music = 0xE8D6; // Soundtracki.
 }
@@ -135,6 +136,7 @@ enum class Action {
     shortcut_toggle, // One of them (value: ShortcutPlace), checked when it exists.
     saves,          // Zapisy ▸: Ludusavi's backup and restore of the game's saves.
     save_backup, save_restore, save_ludusavi, save_center, // save_center: the game's page in Ustawienia → Zapisy.
+    manual,         // Instrukcja: the game's manual (Launcher::openGameManual).
     group,          // The game menu's groups (submenus; value: 0 Dane i grafika, 1 Opcje gry, 2 Więcej).
     tool,           // A title bar tool from the "…" menu (value: Tool).
     view_mode,      // The grid's cells (value: 0 posters, 1 squares, 2 landscape, 3 list).
@@ -151,6 +153,7 @@ struct MenuItem {
     bool enabled = true, checked = false, danger = false, separator = false, submenu = false;
     std::string key; // A collection, a plugin action, a sort order…
     int value = 0;
+    std::wstring line; // A second, quieter line ("Jak zacząć"): a taller row in a wider menu.
 };
 struct Menu {
     enum class Kind { game, section, sort, collections, store, companion, tools, view, start, filters } kind = Kind::game;
@@ -168,14 +171,15 @@ struct Menu {
 };
 inline constexpr int filter_clear = 1000; // MenuItem::value of Filtry's Wyczyść filtry.
 inline constexpr int filter_advanced = 1001; // Filtry's Zaawansowany filtr… (the rule editor).
-inline constexpr float menu_row = 32, menu_separator = 9, menu_padding = 7, menu_width = 256, submenu_width = 248;
+inline constexpr float menu_row = 32, menu_separator = 9, menu_padding = 7, menu_width = 256, submenu_width = 248, menu_tall_row = 48, menu_start_width = 340;
+inline float menuRow(const MenuItem& item) { return item.separator ? menu_separator : item.line.empty() ? menu_row : menu_tall_row; }
 inline float menuHeight(const std::vector<MenuItem>& items) {
     float h = 2 * menu_padding;
-    for (const auto& item : items) h += item.separator ? menu_separator : menu_row;
+    for (const auto& item : items) h += menuRow(item);
     return h;
 }
 inline Rect menuRect(const Menu& menu, float width, float height) {
-    const float w = menu_width, h = std::min(menuHeight(menu.items), height - 16);
+    const float w = menu.kind == Menu::Kind::start ? menu_start_width : menu_width, h = std::min(menuHeight(menu.items), height - 16);
     float x = menu.align_right ? menu.x - w : menu.x, y = menu.y;
     if (x + w > width - 8) x = std::max(8.0f, (menu.align_right ? width - 8 : menu.x) - w);
     x = std::clamp(x, 8.0f, std::max(8.0f, width - w - 8));
@@ -186,7 +190,7 @@ inline Rect menuRect(const Menu& menu, float width, float height) {
 inline Rect itemRect(Rect panel, const std::vector<MenuItem>& items, int index) {
     float y = panel.top + menu_padding;
     for (int i = 0; i < static_cast<int>(items.size()); ++i) {
-        const float h = items[i].separator ? menu_separator : menu_row;
+        const float h = menuRow(items[i]);
         if (i == index) return {panel.left + menu_padding, y, panel.right - menu_padding, y + h};
         y += h;
     }

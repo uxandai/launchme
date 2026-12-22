@@ -27,15 +27,15 @@ void Renderer::drawEmptyState() {
     if (!scanning_) { drawEmptyLibrary(); return; }
     const auto accent = uiAccent();
     brush(color(0.12f + accent.r * 0.05f, 0.12f + accent.g * 0.05f, 0.12f + accent.b * 0.05f, 0.54f * shown));
-    target_->FillRoundedRectangle(D2D1::RoundedRect(D2D1::RectF(middle - 140, top, middle + 140,
+    target_->FillRoundedRectangle(corners::rect(D2D1::RectF(middle - 140, top, middle + 140,
                                                                  top + 280), 32, 32), solid_.Get());
     brush(uiAccent(0.17f * shown));
-    target_->DrawRoundedRectangle(D2D1::RoundedRect(D2D1::RectF(middle - 140, top, middle + 140,
+    target_->DrawRoundedRectangle(corners::rect(D2D1::RectF(middle - 140, top, middle + 140,
                                                                  top + 280), 32, 32), solid_.Get());
     const float pulse = 0.38f + 0.16f * std::sin(elapsed_ * 3.1f);
     brush(uiAccent(pulse * shown));
     target_->FillEllipse(D2D1::Ellipse(D2D1::Point2F(middle, top + 140), 12, 12), solid_.Get());
-    text(scanning_ ? tr(L"ŁADUJĘ BIBLIOTEKĘ") : tr(L"NIE ZNALEZIONO GIER"),
+    text(scanning_ ? tr(L"Ładuję bibliotekę") : tr(L"Nie znaleziono gier"),
          middle - 280, top + 315, 560, 36,
          button_font_.Get(), color(0.91f, 0.91f, 0.91f, shown));
     if (!scanning_)
@@ -51,7 +51,7 @@ void Renderer::drawEmptyLibrary() {
     const Layout layout{viewport_.width, viewport_.height,
                         context_->category_rail ? category_rail::Layout{viewport_.width, viewport_.height}.right() : 0.0f};
     const auto p = layout.panel();
-    const auto panel = D2D1::RoundedRect(D2D1::RectF(p.left, p.top, p.right, p.bottom), 28, 28);
+    const auto panel = corners::rect(D2D1::RectF(p.left, p.top, p.right, p.bottom), 28, 28);
     const auto glass = glassPanel(panel, 18);
     glassFill(glass, color(0.035f, 0.04f, 0.05f, 0.82f));
     brush(color(1, 1, 1, panel_borders_ ? 0.16f : 0.07f));
@@ -180,7 +180,7 @@ float Renderer::drawPlatformMark(const std::wstring& platform, float x, float ce
             for (int c = 0; c < 2; ++c) {
                 const float px = x + static_cast<float>(c) * (pane + gap);
                 const float py = top + static_cast<float>(r) * (pane + gap);
-                target_->FillRoundedRectangle(D2D1::RoundedRect(D2D1::RectF(px, py, px + pane, py + pane), rad, rad), solid_.Get());
+                target_->FillRoundedRectangle(corners::rect(D2D1::RectF(px, py, px + pane, py + pane), rad, rad), solid_.Get());
             }
         }
         return side;
@@ -198,8 +198,8 @@ float Renderer::drawPlatformMark(const std::wstring& platform, float x, float ce
     if (ink_w < 1 || ink_h < 1) return 0;
     const float factor = std::min(max_width / ink_w, height / ink_h);
     const float width = ink_w * factor, tall = ink_h * factor;
-    target_->DrawBitmap(badge.bitmap.Get(), D2D1::RectF(x, center_y - tall * 0.5f, x + width, center_y + tall * 0.5f),
-                        0.9f * alpha * reveal(badge), D2D1_BITMAP_INTERPOLATION_MODE_LINEAR, &source);
+    drawLogo(badge, D2D1::RectF(x, center_y - tall * 0.5f, x + width, center_y + tall * 0.5f),
+                        0.9f * alpha * reveal(badge), source);
     return width;
 }
 
@@ -241,8 +241,8 @@ void Renderer::drawPlatformBadge() {
         D2D1::RectF(0, 0, static_cast<float>(size.width), static_cast<float>(size.height));
     const float factor = std::min(86.0f / (source.right - source.left), 34.0f / (source.bottom - source.top));
     const float width = (source.right - source.left) * factor, height = (source.bottom - source.top) * factor;
-    target_->DrawBitmap(badge.bitmap.Get(), D2D1::RectF(right - width, top + (40 - height) * 0.5f,
-        right, top + (40 + height) * 0.5f), 0.88f, D2D1_BITMAP_INTERPOLATION_MODE_LINEAR, &source);
+    drawLogo(badge, D2D1::RectF(right - width, top + (40 - height) * 0.5f,
+        right, top + (40 + height) * 0.5f), 0.88f, source);
 }
 
 void Renderer::drawCategoryRail() {
@@ -263,7 +263,7 @@ void Renderer::drawCategoryRail() {
         active_pill = D2D1::RectF(layout.right() + 20 - width, top, layout.right() + 20, bottom);
         const float r = (bottom - top) * 0.5f;
         brush(buttonFill(0.95f * alpha));
-        target_->FillRoundedRectangle(D2D1::RoundedRect(*active_pill, r, r), solid_.Get());
+        target_->FillRoundedRectangle(corners::rect(*active_pill, r, r), solid_.Get());
     }
     const auto drawLabels = [&](bool on_pill) {
         const auto pill_ink = buttonInk(1.0f, true, alpha);

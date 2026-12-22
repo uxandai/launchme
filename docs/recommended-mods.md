@@ -1,6 +1,27 @@
 # Recommended mods
 
-On Windows, open **Game properties → Mods** for an installed game. The game details shortcut is shown after the first matching scan. Following it or closing it dismisses the tip for that library key in both interfaces. This does not hide the recommendations inside Mods.
+Open **Game properties → Mods** for an installed game. The game details shortcut is shown after the first matching scan. Following it or closing it dismisses the tip for that library key in both interfaces. This does not hide the recommendations inside Mods.
+
+## Systems
+
+| Mod | Windows | Linux, a Windows game in Proton or Wine | macOS |
+| --- | --- | --- | --- |
+| ReShade, RenoDX | ✓ | ✓ DirectX games | – |
+| OptiScaler | ✓ | ✓ | – |
+| DLSS library swap | ✓ | ✓ | – |
+| The other installers below | ✓ | – | – |
+| An emulator's own mods, patches and cheats | ✓ | ✓ native emulators | ✓ |
+
+**Linux.** Wine's shader compiler cannot build ReShade's effects
+([Wine bug 61026](https://bugs.winehq.org/show_bug.cgi?id=61026)), so Launchme puts Microsoft's `d3dcompiler_47.dll`
+beside the game: a pinned file, checked by SHA-256 before anything else is written. Wine loads a game's own library
+instead of its built-in one only when told to; Launchme adds the needed `WINEDLLOVERRIDES` when it starts the game and
+writes them to the Steam launch options for games Steam starts. Your own overrides win. Games with a native Linux
+build, or drawn with Vulkan, are what [vkBasalt](https://github.com/DadSchoorse/vkBasalt) is for.
+
+**macOS.** ReShade does not run on Apple's D3DMetal, and OptiScaler has only been made to work in patched builds for
+single games ([an example](https://github.com/flixerdev/metalscaler)). Launchme does not offer what would most
+likely keep a game from starting.
 
 ## How to maintain the index
 

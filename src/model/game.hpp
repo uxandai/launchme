@@ -47,8 +47,14 @@ struct GameAction {
     std::shared_ptr<const CompatLaunch> compat;
     // A helper's console starts hidden (EmuDeck's PowerShell launcher): only the program it opens shows.
     bool hidden = false;
+    // Linux and macOS, a Windows target only: a native helper (its path, then its arguments) that is given
+    // the whole Wine/Proton command after them and runs it (the Xbox helper, OpenBNet's on macOS).
+    std::vector<std::wstring> wrapper;
     explicit operator bool() const { return !target.empty(); }
 };
+
+// macOS: what the installed game's program was built for (src/library/mac_build.hpp).
+enum class MacBuild : uint8_t { unknown, apple_silicon, intel, windows };
 
 struct Game {
     uint32_t app_id = 0; // Steam only; never put another store's numeric ID here.
@@ -122,6 +128,7 @@ struct Game {
     // "PS2", "PC") for DRM-free, custom PC games and Steam non-Steam shortcuts. Leaves platform,
     // kind, source and gameKey() untouched so launching, art cache and origin badge stay intact.
     std::wstring display_platform;
+    MacBuild mac_build = MacBuild::unknown; // Display only (Launcher::macBuildFor): never saved.
 };
 
 inline const char* sourceSlug(GameSource source) {
@@ -182,7 +189,7 @@ inline GameSource platformSource(GameSource source) { return source == GameSourc
 inline bool fileNotChosen(const Game& game) { return game.source == GameSource::custom && !game.source_id.empty() && game.play_action.target.empty(); }
 inline const wchar_t* missingFileLabel(const Game& game) { return fileNotChosen(game) ? tr(L"Wskaż plik") : tr(L"Brak pliku"); }
 // On the tile: nothing for a game without its file yet (its button and the hints say „Wskaż plik”).
-inline const wchar_t* missingFileBadge(const Game& game) { return fileNotChosen(game) ? L"" : tr(L"BRAK PLIKU"); }
+inline const wchar_t* missingFileBadge(const Game& game) { return fileNotChosen(game) ? L"" : tr(L"Brak pliku"); }
 
 // Stand-in names of Steam titles whose name is not known yet. They are stored in
 // Game::name in the active language, so checks accept either language.

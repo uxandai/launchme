@@ -23,12 +23,15 @@ struct Services {
     std::function<HttpResponse(const std::wstring& url)> fetch;
     // A large file to `file` (complete or false).
     std::function<bool(const std::wstring& url, const std::filesystem::path& file)> download;
-    // A .7z's contents into `folder` (Windows: tar.exe).
+    // A .7z's contents into `folder` (Windows: tar.exe; elsewhere unpack::archive).
     std::function<bool(const std::filesystem::path& archive, const std::filesystem::path& folder)> extract7z;
     // A PowerShell command (ANR FG's own install.ps1 / uninstall.ps1).
     std::function<launch_scripts::Result(std::wstring_view command)> shell;
     std::function<void(std::wstring_view)> progress; // "Pobieranie OptiScaler v0.9.5…"
     std::function<bool()> cancelled;
+    // The game runs under Wine or Proton: ReShade gets Microsoft's shader compiler beside it.
+    bool wine = this_system == System::wine;
+    std::string compiler_sha256; // Tests: another file than Microsoft's.
 };
 
 struct ReshadeKey {

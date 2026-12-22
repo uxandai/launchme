@@ -4,6 +4,18 @@
 #include <optional>
 
 namespace plugins {
+// Packages carry one native library for one system; others are refused when installed.
+#ifdef _WIN32
+inline constexpr std::string_view host_architecture = "windows-x64", library_extension = ".dll";
+#elif defined(__APPLE__) && defined(__aarch64__)
+inline constexpr std::string_view host_architecture = "macos-arm64", library_extension = ".so";
+#elif defined(__APPLE__)
+inline constexpr std::string_view host_architecture = "macos-x64", library_extension = ".so";
+#elif defined(__aarch64__)
+inline constexpr std::string_view host_architecture = "linux-arm64", library_extension = ".so";
+#else
+inline constexpr std::string_view host_architecture = "linux-x64", library_extension = ".so";
+#endif
 struct Text {
     std::wstring pl, en;
     std::wstring localized() const { return i18n::english() ? en : pl; }

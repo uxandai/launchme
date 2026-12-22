@@ -1,4 +1,5 @@
 #include "../src/artwork/esde_art.hpp"
+#include "fixture_path.hpp"
 #include "../src/library/esde_gamelist.hpp"
 
 #include <Windows.h>
@@ -59,22 +60,22 @@ int main() {
     if (list[1].details.release_date != L"2002" || list[1].rating != -1) return 4; // Year-only date, out-of-range score.
 
     // The ROM file decides, as in ES-DE: two regions share one display name.
-    const auto* usa = esde::match(list, L"K:\\Emulation\\roms\\ps2\\Ratchet & Clank (USA).chd", L"Ratchet & Clank");
+    const auto* usa = esde::match(list, fixturePath(L"K:\\Emulation\\roms\\ps2\\Ratchet & Clank (USA).chd"), L"Ratchet & Clank");
     const auto* europe = esde::match(list, L"K:/Emulation/ROMS/PS2/ratchet & clank (europe).CHD", L"Something else");
     if (!usa || usa != &list[1] || !europe || europe != &list[0]) return 5;
     // Subfolders and folder games (RPCS3 starts EBOOT.BIN inside Game.ps3).
-    const auto* ffx = esde::match(list, L"D:\\roms\\ps2\\discs\\Final Fantasy X (Disc 1).chd", L"");
-    const auto* gow = esde::match(list, L"D:\\roms\\ps3\\God of War.ps3\\PS3_GAME\\USRDIR\\EBOOT.BIN", L"");
+    const auto* ffx = esde::match(list, fixturePath(L"D:\\roms\\ps2\\discs\\Final Fantasy X (Disc 1).chd"), L"");
+    const auto* gow = esde::match(list, fixturePath(L"D:\\roms\\ps3\\God of War.ps3\\PS3_GAME\\USRDIR\\EBOOT.BIN"), L"");
     if (ffx != &list[3] || gow != &list[2]) return 6;
     // A file name is matched whole, never as a suffix of another name; without a ROM match the title decides.
-    if (esde::match(list, L"D:\\roms\\ps2\\Final Fantasy X (Disc 1).chd", L"") ||
-        esde::match(list, L"D:\\roms\\ps2\\Not Ratchet & Clank (USA).chd", L"") ||
-        esde::match(list, L"D:\\roms\\ps2\\Unknown.chd", L"God of War") != &list[2]) return 7;
+    if (esde::match(list, fixturePath(L"D:\\roms\\ps2\\Final Fantasy X (Disc 1).chd"), L"") ||
+        esde::match(list, fixturePath(L"D:\\roms\\ps2\\Not Ratchet & Clank (USA).chd"), L"") ||
+        esde::match(list, fixturePath(L"D:\\roms\\ps2\\Unknown.chd"), L"God of War") != &list[2]) return 7;
 
     // ES-DE systems: the platform's folders, then the ROM's folder below "roms".
-    const auto retro = esde::systems(L"Retro", L"K:\\Emulation\\roms\\SNES\\Super Metroid.sfc");
-    const auto ps2 = esde::systems(L"PS2", L"K:\\Emulation\\roms\\ps2\\Game.chd");
-    const auto unsafe = esde::systems(L"PC", L"C:\\Games\\game.dat");
+    const auto retro = esde::systems(L"Retro", fixturePath(L"K:\\Emulation\\roms\\SNES\\Super Metroid.sfc"));
+    const auto ps2 = esde::systems(L"PS2", fixturePath(L"K:\\Emulation\\roms\\ps2\\Game.chd"));
+    const auto unsafe = esde::systems(L"PC", fixturePath(L"C:\\Games\\game.dat"));
     if (retro != std::vector<std::wstring>{L"snes"} || ps2 != std::vector<std::wstring>{L"ps2"} ||
         unsafe != std::vector<std::wstring>{L"games"}) return 8;
 
@@ -84,9 +85,9 @@ int main() {
       xml << "<gameList><game><path>./Super Metroid (Japan, USA) (En,Ja).sfc</path><name>Super Metroid</name>"
              "<desc>Samus.</desc></game></gameList>"; }
     esde::Library library(root / "gamelists");
-    const auto metroid = library.find(L"Retro", L"K:\\Emulation\\roms\\snes\\Super Metroid (Japan, USA) (En,Ja).sfc", L"SM");
+    const auto metroid = library.find(L"Retro", fixturePath(L"K:\\Emulation\\roms\\snes\\Super Metroid (Japan, USA) (En,Ja).sfc"), L"SM");
     if (!metroid || metroid->system != L"snes" || metroid->entry.details.description != L"Samus.") return 9;
-    if (library.find(L"Retro", L"K:\\Emulation\\roms\\snes\\Zelda.sfc", L"Zelda")) return 10;
+    if (library.find(L"Retro", fixturePath(L"K:\\Emulation\\roms\\snes\\Zelda.sfc"), L"Zelda")) return 10;
 
     // Identified by ROM: the media named after the ROM, never another title's file; logos must be PNG.
     fs::create_directories(root / "media" / "snes" / "covers");
@@ -95,12 +96,12 @@ int main() {
     writeImage(root / "media" / "snes" / "covers" / "Super Metroid (Europe).png", true, 'e');
     writeImage(root / "media" / "snes" / "marquees" / "Super Metroid (Japan, USA) (En,Ja).png", true, 'm');
     const auto cover = esdeArtFromMedia(root / "media", root / "gamelists", L"snes", L"SM", EmuArtKind::cover,
-                                        L"K:\\roms\\snes\\Super Metroid (Japan, USA) (En,Ja).sfc");
+                                        fixturePath(L"K:\\roms\\snes\\Super Metroid (Japan, USA) (En,Ja).sfc"));
     const auto logo = esdeArtFromMedia(root / "media", root / "gamelists", L"snes", L"SM", EmuArtKind::logo,
-                                       L"K:\\roms\\snes\\Super Metroid (Japan, USA) (En,Ja).sfc");
+                                       fixturePath(L"K:\\roms\\snes\\Super Metroid (Japan, USA) (En,Ja).sfc"));
     if (cover.size() != 258 || cover[2] != 'c' || logo.size() != 258 || logo[2] != 'm') return 11;
     writeImage(root / "media" / "snes" / "marquees" / "Super Metroid (Japan, USA) (En,Ja).png", false, 'j');
     if (!esdeArtFromMedia(root / "media", root / "gamelists", L"snes", L"SM", EmuArtKind::logo,
-                          L"K:\\roms\\snes\\Super Metroid (Japan, USA) (En,Ja).sfc").empty()) return 12;
+                          fixturePath(L"K:\\roms\\snes\\Super Metroid (Japan, USA) (En,Ja).sfc")).empty()) return 12;
     return 0;
 }

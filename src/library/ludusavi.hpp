@@ -16,7 +16,7 @@ std::filesystem::path ownFolder(const std::filesystem::path& data); // <data>/to
 // The program to run: Launchme's copy, else one on PATH, else Flatpak's wrapper; empty: none.
 std::filesystem::path find(const std::filesystem::path& data);
 
-// The latest release's asset for this system ("-win64.zip", "-linux.tar.gz"), from GitHub's JSON.
+// The latest release's asset for this system ("-win64.zip", "-linux.tar.gz", "-mac.tar.gz"), from GitHub's JSON.
 struct Release {
     std::string tag;
     std::wstring url;

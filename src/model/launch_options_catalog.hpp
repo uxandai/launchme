@@ -21,10 +21,10 @@ struct Text {
 // The active language's text (English for every language but Polish).
 const wchar_t* text(const Text& value);
 
-enum class Section { runner, proton, extras, nvidia, mesa, wrappers, gamescope, game };
+enum class Section { runner, proton, mac, extras, nvidia, mesa, wrappers, gamescope, game };
 struct SectionInfo {
     Section section;
-    const char* id; // "runner", "proton", "extras", "nvidia", "mesa", "wrappers", "gamescope", "game"
+    const char* id; // "runner", "proton", "mac", "extras", "nvidia", "mesa", "wrappers", "gamescope", "game"
     Text title;
 };
 std::span<const SectionInfo> sections(); // In display order.
@@ -69,6 +69,11 @@ struct Option {
 };
 std::span<const Option> options(); // In display order, grouped by section.
 const Option* find(std::string_view id);
+// Whether this system has any use for the option: macOS has no Proton, gamescope, Mesa or NVIDIA driver,
+// and Section::mac (D3DMetal, MetalFX...) means nothing on Linux. The store keeps every option anyway.
+bool offered(const Option& option);
+// `sets` as far as this system goes: on macOS what Wine reads, never Proton's variables.
+std::string setsHere(const Option& option);
 // The variable switch or choice that stands for an environment variable, or null.
 const Option* forVariable(std::string_view name);
 

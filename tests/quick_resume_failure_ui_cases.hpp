@@ -95,6 +95,7 @@ int LauncherUiTest::quickResumeFailures(HWND window) {
     // A game launched via a .lnk shortcut or wrapper launcher may not match findGameProcesses()
     // by its shortcut path, so closeGame() and switchToGame() must also include tracked LaunchJob
     // processes instead of clearing the session and leaving the game running.
+#ifdef _WIN32 // Its game is a suspended copy of this test in a job object.
     {
         wchar_t self_exe[MAX_PATH]{};
         const DWORD self_len = GetModuleFileNameW(nullptr, self_exe, MAX_PATH);
@@ -143,6 +144,7 @@ int LauncherUiTest::quickResumeFailures(HWND window) {
         if (!switched || !found_in_focus) return 1527;
         if (!found_in_terminate || !session_cleared) return 1528;
     }
+#endif
 
     return 0;
 }

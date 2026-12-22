@@ -9,7 +9,10 @@
 #include <chrono>
 #include <iostream>
 #include <thread>
+#include <Windows.h>
+#ifdef _WIN32
 #include <shellapi.h>
+#endif
 
 #define CHECK(value) do { if (!(value)) { std::cerr << "Epic check failed at line " << __LINE__ << ": " << #value << '\n'; return 1; } } while (false)
 namespace {
@@ -167,15 +170,17 @@ int main() {
     CHECK(recent_games::historyKey(online, 0, {}, "A") != recent_games::historyKey(online, 0, {}, "B"));
     CHECK(atomic_file::write(root / L"libraries" / L"epic.json", "broken"));
     CHECK(mergePcLibraries(merged, root / L"libraries").visible.empty());
+#ifdef _WIN32
     // Windows argument quoting round trip, spaces, quotes and trailing slash.
     const std::wstring arg = L"path with spaces\\\"quoted\\";
     int argc = 0; auto argv = CommandLineToArgvW((L"program " + quoteArgument(arg)).c_str(), &argc);
     CHECK(argv && argc == 2 && argv[1] == arg); LocalFree(argv);
+#endif
     CHECK(downloadPercent("[DLManager] INFO: Progress: 12.34% (12/100)") == 1234u);
     CHECK(!downloadPercent("Progress: nan%") && !downloadPercent("Progress: 101%"));
     const auto folder = root / L"game"; CHECK(atomic_file::write(folder / L"game.exe", "fixture"));
     auto launch = json::parse(R"({"game_directory":"","game_executable":"game.exe","game_parameters":[],"user_parameters":[],"egl_parameters":["-AUTH_PASSWORD=one-use-token"],"launch_command":[],"environment":{}})");
-    launch->properties["game_directory"].text = text_encoding::utf8(folder.native());
+    launch->properties["game_directory"].text = text_encoding::utf8(folder.wstring());
     CHECK(launchAction(*launch, folder));
     launch->properties["game_executable"].text = "../game.exe"; CHECK(!launchAction(*launch, folder));
     // Real installer orchestration with a fake subprocess. Exit 0 is insufficient;
@@ -184,9 +189,14 @@ int main() {
     const auto install_root = root / L"install-pipeline";
     const auto game_dir = install_root / L"game";
     const auto profile = install_root / L"epic" / L"legendary";
+    std::vector<std::wstring> asked; // The helper's last arguments.
+    std::wstring platform_asked;
     LegendaryOperations ops;
     ops.prepare = [](const auto& root, const auto&) { return root / L"fake-helper.exe"; };
     ops.invoke = [&](const auto&, const auto& profile, const auto& args, const auto&, const auto& line) -> ProcessResult {
+        asked.assign(args.begin(), args.end());
+        if (const auto at = std::find(asked.begin(), asked.end(), L"--platform"); at != asked.end() && at + 1 != asked.end()) platform_asked = *(at + 1);
+        if (asked.front() == L"launch") return {false};
         std::ifstream file(profile / L"user.json"); const std::string auth{std::istreambuf_iterator<char>{file}, {}};
         credentials_ok = auth.find("refresh-only-test") == auth.npos && auth.find("access-only-test") != auth.npos;
         if (args.size() > 1 && args[1] == L"verify") { if (verified) line("[cli] INFO: Verification finished successfully."); return {true}; }
@@ -203,6 +213,19 @@ int main() {
     verified = true; CHECK(native->install(session().tokens, game(), request, never, progress));
     CHECK(installedGames(install_root).size() == 1 && installedGames(install_root)[0].epic_managed);
     CHECK(!std::filesystem::exists(profile / L"user.json"));
+    const auto passed = [&](const wchar_t* value) { return std::find(asked.begin(), asked.end(), value) != asked.end(); };
+    // The build asked for: Windows' by default, the Mac's own when it was chosen. A launch leaves Wine to Launchme.
+    const auto platform = [&](GameSystem system) {
+        request.system = system; platform_asked.clear();
+        return native->install(session().tokens, game(), request, never, progress) ? platform_asked : std::wstring{};
+    };
+    CHECK(platform(GameSystem::windows) == L"Windows" && platform(GameSystem::mac) == L"Mac");
+    request.system = GameSystem::windows;
+    GameAction started; auto owned_copy = installedGames(install_root)[0];
+    native->launch(session().tokens, owned_copy, started, never, false);
+    CHECK(passed(L"launch") && passed(L"--no-wine") == (hostGameSystem() != GameSystem::windows));
+    // Which installs are asked about for updates: each with its own system's builds.
+    CHECK(installedVersions(install_root, GameSystem::windows).contains("AppOne") && !installedVersions(install_root, GameSystem::mac).contains("AppOne"));
     std::filesystem::remove(game_dir / L"game.exe"); CHECK(installedGames(install_root).empty());
     // Single worker: incomplete grants cannot be injected; logout cancels an install,
     // prevents stale completion, and cannot be dropped by the next Connect.

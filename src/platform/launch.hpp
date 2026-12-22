@@ -40,3 +40,9 @@ struct LaunchProblems {
     std::wstring runner, prefix, client;
 };
 LaunchProblems takeLaunchProblems();
+
+#ifndef _WIN32
+// A link only Windows understands, as this system has it: "ms-settings:sound" is a pane of macOS' System
+// Settings; a Microsoft Store page is the shop's page on the web. Any other target comes back as it is.
+std::wstring hostLink(const std::wstring& target);
+#endif

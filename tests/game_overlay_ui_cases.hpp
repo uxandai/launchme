@@ -38,6 +38,13 @@ int LauncherUiTest::gameOverlay(HWND window) {
     pad.buttons = 0; app.controller(pad);
     if (app.gameOverlayOpen() || app.friends_open_) return 1804;
     app.settings_.guide_overlay = true;
+#ifndef _WIN32 // No window over another program's there: nothing opens, and the game is left alone.
+    pad.buttons = pad_guide; app.controller(pad);
+    pad.buttons = 0; app.controller(pad);
+    if (app.gameOverlayOpen() || app.game_overlay_ || shows || suspends) return 1834;
+    // The launcher comes back with the game in play selected.
+    return app.screen_ == ScreenMode::shelves && !app.cards_.empty() && gameKey(app.cards_[app.selected_].game) == gameKey(game) ? 0 : 1835;
+#endif
     pad.buttons = pad_guide; app.controller(pad);
     pad.buttons = 0; app.controller(pad);
     if (!app.gameOverlayOpen() || shows != 1 || app.overlay_selected_ || suspends) return 1805;
@@ -332,6 +339,7 @@ int LauncherUiTest::gameOverlay(HWND window) {
     if (app.overlay_motion_.opacity <= 0 || app.overlay_motion_.opacity >= 1) return 1856;
     animate();
     if (app.gameOverlayOpen() || focused != target.window || focuses != 1) return 1813;
+#ifdef _WIN32
     const auto overlay_windows = [] {
         int count = 0;
         EnumThreadWindows(GetCurrentThreadId(), [](HWND handle, LPARAM value) -> BOOL {
@@ -341,6 +349,9 @@ int LauncherUiTest::gameOverlay(HWND window) {
         }, reinterpret_cast<LPARAM>(&count));
         return count;
     };
+#else
+    const auto overlay_windows = [] { return 0; };
+#endif
     const int windows_before = overlay_windows();
     app.next_overlay_poll_ = 0; app.pollGameOverlay();
     if (overlay_windows() != windows_before || IsWindowVisible(app.game_overlay_->handle())) return 1835;

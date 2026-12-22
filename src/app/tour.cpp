@@ -1,11 +1,13 @@
 // First-run walkthrough. A card with a stepper at the top of the home screen; every step opens
 // the real panel it describes (the categories, the right drawer, the quick bar icon by icon,
 // the game menu) and the renderer dims everything around it (src/ui/tour_renderer.cpp). Then
-// a word on suspending games and the choice of the home layout. While open, the tour takes
+// a word on suspending games, the choice of the home layout and, last, the setup steps shared with
+// the desktop window (first_steps.hpp): a card there ends the tour and opens its place. While open, the tour takes
 // all input (main.cpp, input.cpp, pointer.cpp). Finishing or skipping stores
-// AppSettings::tour_done; Settings → Wygląd → "Przewodnik" runs it again.
+// AppSettings::tour_done; Settings → System → "Przewodnik" runs it again.
 #include "launcher.hpp"
 #include "launcher_internal.hpp"
+#include "first_steps.hpp"
 #include "../ui/quick_menu.hpp"
 #include "../ui/tour_view.hpp"
 
@@ -17,6 +19,7 @@ using tour::Step;
 namespace {
 constexpr uint64_t icon_ms = 2400;   // Quick bar step: the next icon after this long.
 constexpr float fade_seconds = 0.3f; // Step content and spotlight fade-in.
+int setupCount() { return static_cast<int>(first_steps::steps(false).size()); }
 Step stepOf(int step) { return static_cast<Step>(std::clamp(step, 0, tour::step_count - 1)); }
 
 const wchar_t* iconText(quick_menu::Action action) {
@@ -28,7 +31,7 @@ const wchar_t* iconText(quick_menu::Action action) {
     case quick_menu::Action::screenshots: return tr(L"Galeria zrzutów ekranu ze Steam i własnych zrzutów z gier.");
     case quick_menu::Action::controllers: return tr(L"Podłączone kontrolery, baterie i parowanie Bluetooth.");
     case quick_menu::Action::audio: return tr(L"Wyjście i wejście dźwięku oraz ich głośność.");
-    case quick_menu::Action::widgets: return tr(L"Zegar, znajomi Steam, Discord, temperatury i widgety pluginów. Ikona obok zegara zmienia układ kafelków.");
+    case quick_menu::Action::widgets: return tr(L"Zegar, znajomi, Discord, temperatury i widgety pluginów.");
     case quick_menu::Action::settings: return tr(L"Interfejs, biblioteka i platformy, media, dźwięk, kontrolery, pluginy i system.");
     default: return tr(L"Zamknięcie launchera, uśpienie, ponowne uruchomienie i wyłączenie komputera.");
     }
@@ -40,6 +43,7 @@ int Launcher::tourIcons() const { return quick_menu::count(quick_menu::store_slo
 // XMB keeps its top row, and the game menu beside it, at the top of the screen; so does PSfive.
 bool Launcher::tourCardAtBottom() const {
     const auto step = stepOf(tour_.step);
+    if (step == Step::menu && menuDialog()) return false; // The large menu makes room for the card itself.
     return (xmbActive() && (step == Step::categories || step == Step::menu)) || (psfiveActive() && step == Step::menu);
 }
 
@@ -76,7 +80,8 @@ void Launcher::tourEnter(int step, bool backwards) {
     const auto now = GetTickCount64();
     tour_.step = std::clamp(step, 0, tour::step_count - 1);
     tour_.button = tour::next;
-    tour_.tiles = true;
+    tour_.tiles = stepOf(tour_.step) != Step::setup; // There "Gotowe" is the way on; the cards are one move down.
+    tour_.setup = 0;
     tour_.step_at = tour_.icon_at = now;
     tour_.icon = backwards && stepOf(tour_.step) == Step::quick_bar ? tourIcons() - 1 : 0;
     tourClosePanels();
@@ -140,7 +145,7 @@ void Launcher::tourNext() {
         audio_.navigate();
         return;
     }
-    if (step == Step::layout) { tourFinish(); return; }
+    if (tour_.step == tour::step_count - 1) { tourFinish(); return; }
     tourEnter(tour_.step + 1);
 }
 
@@ -174,6 +179,13 @@ void Launcher::tourFinish() {
     InvalidateRect(hwnd_, nullptr, FALSE);
 }
 
+// A card of the last step: the tour is over and the place opens over the home screen.
+void Launcher::tourSetup(int index) {
+    if (index < 0 || index >= setupCount()) return;
+    tourFinish();
+    firstStepOpen(index);
+}
+
 // The chosen layout applies at once; the home screen behind the tour is rebuilt in it.
 void Launcher::tourLayout(int option, bool keyed) {
     const int current = static_cast<int>(settings_.home_layout);
@@ -196,18 +208,24 @@ void Launcher::tourFocusButton(int amount) {
 
 void Launcher::tourKey(WPARAM key, bool repeated) {
     if (!tour_.open) return;
-    const bool layouts = stepOf(tour_.step) == Step::layout;
+    const bool layouts = stepOf(tour_.step) == Step::layout, setup = stepOf(tour_.step) == Step::setup;
     if (key == VK_F11) { if (!repeated) toggleFullscreen(); return; }
     if (key == VK_LEFT || key == VK_RIGHT || key == 'A' || key == 'D') {
         const int amount = key == VK_LEFT || key == 'A' ? -1 : 1;
         if (layouts && tour_.tiles) tourLayout(static_cast<int>(settings_.home_layout) + amount, true);
-        else tourFocusButton(amount);
+        else if (setup && tour_.tiles) {
+            const int next = std::clamp(tour_.setup + amount, 0, setupCount() - 1);
+            if (next == tour_.setup) navigationBoundary(); else { tour_.setup = next; audio_.navigate(); }
+        } else tourFocusButton(amount);
+    } else if (setup && (key == VK_DOWN || key == VK_UP)) { // The card is at the top, its buttons with it.
+        const bool cards = key == VK_DOWN;
+        if (cards == tour_.tiles) navigationBoundary(); else { tour_.tiles = cards; tour_.button = tour::next; audio_.navigate(); }
     } else if (key == VK_DOWN && layouts && tour_.tiles) {
         tour_.tiles = false; tour_.button = tour::next; audio_.navigate();
     } else if (key == VK_UP && layouts && !tour_.tiles) {
         tour_.tiles = true; tour_.preview.focus(static_cast<int>(settings_.home_layout), GetTickCount64()); audio_.navigate();
     } else if ((key == VK_RETURN || key == VK_SPACE) && !repeated) {
-        if (layouts && tour_.tiles) tourFinish(); else tourPress(tour_.button);
+        if (setup && tour_.tiles) tourSetup(tour_.setup); else if (layouts && tour_.tiles) tourNext(); else tourPress(tour_.button);
     } else if ((key == VK_ESCAPE || key == VK_BACK) && !repeated) tourPrevious();
     else return;
     InvalidateRect(hwnd_, nullptr, FALSE);
@@ -219,6 +237,9 @@ void Launcher::tourClick(float x, float y) {
     const tour::Layout layout{view.width, view.height, tourCardAtBottom(), tour::Layout::firstFor(static_cast<int>(settings_.home_layout))};
     if (stepOf(tour_.step) == Step::layout) {
         if (const int tile = layout.hitTile(x, y); tile >= 0) { tourLayout(tile, false); InvalidateRect(hwnd_, nullptr, FALSE); return; }
+    }
+    if (stepOf(tour_.step) == Step::setup) {
+        if (const int card = layout.hitStep(x, y, setupCount()); card >= 0) { tourSetup(card); InvalidateRect(hwnd_, nullptr, FALSE); return; }
     }
     const int button = layout.hitButton(x, y, tour_.step > 0);
     if (button < 0) return;
@@ -232,9 +253,10 @@ void Launcher::tourHover(float x, float y) {
     const auto view = renderer_.viewport();
     const tour::Layout layout{view.width, view.height, tourCardAtBottom(), tour::Layout::firstFor(static_cast<int>(settings_.home_layout))};
     const int button = layout.hitButton(x, y, tour_.step > 0);
-    const int tile = stepOf(tour_.step) == Step::layout ? layout.hitTile(x, y) : -1;
+    const auto step = stepOf(tour_.step);
+    const int tile = step == Step::layout ? layout.hitTile(x, y) : step == Step::setup ? layout.hitStep(x, y, setupCount()) : -1;
     if (button == tour_.hover_button && tile == tour_.hover_tile) return;
-    if (tile != tour_.hover_tile) // Hovering previews a layout without choosing it, as in Settings.
+    if (tile != tour_.hover_tile && step == Step::layout) // Hovering previews a layout without choosing it, as in Settings.
         tour_.preview.focus(tile >= 0 ? tile : tour_.tiles ? static_cast<int>(settings_.home_layout) : -1, GetTickCount64());
     tour_.hover_button = button;
     tour_.hover_tile = tile;
@@ -269,8 +291,8 @@ void Launcher::tourView(TourView& view) const {
     view.fade = std::clamp(static_cast<float>(now - tour_.step_at) / (fade_seconds * 1000), 0.0f, 1.0f);
     view.card_bottom = tourCardAtBottom();
     view.back = tour_.step > 0;
-    view.last = step == Step::layout;
-    view.button = step == Step::layout && tour_.tiles ? -1 : tour_.button;
+    view.last = tour_.step == tour::step_count - 1;
+    view.button = (step == Step::layout || step == Step::setup) && tour_.tiles ? -1 : tour_.button;
     view.hover_button = tour_.hover_button;
     // `how` opens the panel, `what` is in it: the bubble beside the open panel shows `what`;
     // when the panel cannot open (no games yet), the card carries both.
@@ -279,13 +301,13 @@ void Launcher::tourView(TourView& view) const {
     switch (step) {
     case Step::welcome:
         view.title = tr(L"Witaj w Launchme");
-        how = tr(L"Krótki przewodnik po ekranie głównym: panele po bokach, pasek na dole, menu gry i wybór układu. Uruchomisz go ponownie w Ustawieniach → System.");
+        how = tr(L"Krótki przewodnik po ekranie głównym. Uruchomisz go ponownie w Ustawieniach → System.");
         break;
     case Step::categories:
         view.title = tr(L"Kategorie");
         if (weeActive()) {
             view.title = tr(L"Wszystkie gry");
-            how = tr(L"Strony kanałów: ostatnie gry i kafel Wszystkie otwierający pełną bibliotekę. LB/RB zmieniają stronę.");
+            how = tr(L"Strony kanałów z grami. LB/RB zmieniają stronę.");
             break;
         }
         if (snitchActive()) {
@@ -296,11 +318,11 @@ void Launcher::tourView(TourView& view) const {
         if (xmbActive()) {
             target = Target::xmb_row;
             how = tr(L"Górny rząd kafelków.");
-            what = tr(L"Ostatnio grane, wszystkie gry, kolekcje Steam, platformy PC i konsole. Gry wybranego kafelka są listą pod nim.");
+            what = tr(L"Gry, kolekcje, platformy i konsole. Gry wybranego kafelka są listą pod nim.");
             break;
         }
         what = tr(L"Ostatnio grane, platformy PC, emulacja i kolekcje Steam.");
-        if (metroActive()) { how = tr(L"Zakładki u góry: ruch w górę z górnego rzędu kafli, potem w lewo i w prawo. LB/RB zmieniają stronę od razu."); break; }
+        if (metroActive()) { how = tr(L"Zakładki u góry. LB/RB zmieniają stronę od razu."); break; }
         if (glassyActive()) { how = tr(L"Przełącz kategorie przez LB / RB albo kliknij nagłówek nad listą."); break; }
         if (retroActive()) { how = tr(L"W lewo i w prawo albo LB / RB; strzałki w nagłówku też je zmieniają."); break; }
         if (categoryRailActive()) { target = Target::category_rail; how = tr(L"Lista po lewej stronie jest zawsze widoczna."); }
@@ -312,13 +334,13 @@ void Launcher::tourView(TourView& view) const {
     case Step::drawer:
         view.title = tr(L"Pulpit");
         how = tr(L"Klawisz Tab albo przycisk Start / Options.");
-        what = tr(L"Zegar, znajomi Steam, Discord, temperatury i widgety pluginów. Ikona obok zegara zmienia układ kafelków.");
+        what = tr(L"Zegar, znajomi, Discord, temperatury i widgety pluginów.");
         if (friends_open_ || friends_progress_ > 0.01f) target = Target::drawer;
         break;
     case Step::quick_bar: {
         view.title = tr(L"Pasek na dole");
         how = metroActive() || snitchActive() ? tr(L"Ruch w dół z dolnego rzędu kafli albo przycisk Guide / PS (klawisz Home).") :
-              psfiveActive() ? tr(L"Ikona menu w prawym górnym rogu, ruch w dół z przycisków Graj / … albo przycisk Guide / PS (klawisz Home).") :
+              psfiveActive() ? tr(L"Ikona w prawym górnym rogu albo przycisk Guide / PS (klawisz Home).") :
                               tr(L"Ruch w górę z pierwszego rzędu albo przycisk Guide / PS (klawisz Home).");
         const int plugins = quick_menu::store_slots, icon = std::clamp(tour_.icon, 0, tourIcons() - 1);
         const auto action = quick_menu::action(icon, plugins);
@@ -333,17 +355,17 @@ void Launcher::tourView(TourView& view) const {
     case Step::menu:
         view.title = tr(L"Menu gry");
         how = tr(L"Przytrzymanie Enter lub A, przycisk Y / Trójkąt albo prawy przycisk myszy.");
-        what = tr(L"Graj, szczegóły i osiągnięcia, zmiana grafiki i poprawa kadru okładki. Pluginy dodają tu własne akcje.");
+        what = tr(L"Graj, szczegóły, osiągnięcia i grafika. Pluginy dodają tu własne akcje.");
         if (menu_open_ || menu_progress_ > 0.01f) target = Target::menu;
         break;
     case Step::suspend:
         view.title = tr(L"Wstrzymywanie gier");
         view.tag = tr(L"Eksperymentalne");
-        how = tr(L"Uruchomioną grę można zamrozić z menu gry i wrócić do niej później, także po uruchomieniu innej. Włączysz to w Ustawieniach → Granie i Kontrolery → Szybkie wznawianie. Gry online mogą się rozłączyć.");
+        how = tr(L"Zamroź grę z jej menu i wróć do niej później. Włączysz to w Ustawieniach → Granie i Kontrolery. Gry online mogą się rozłączyć.");
         break;
     case Step::layout:
         view.title = tr(L"Układ ekranu głównego");
-        how = tr(L"Zmienisz go w Ustawieniach → Interfejs. W Ustawieniach są też konta GOG, Epic, EA, Ubisoft, Battle.net i Xbox, katalogi DRM-free (Biblioteka), klucze API, dźwięk, kontrolery, pluginy i wygaszacz.");
+        how = tr(L"Wybierz, co widzisz po uruchomieniu. Zmienisz to w każdej chwili w Ustawieniach → Interfejs.");
         view.layouts = true;
         view.layout_choice = static_cast<int>(settings_.home_layout);
         view.focus_tile = tour_.tiles ? view.layout_choice : -1;
@@ -357,8 +379,19 @@ void Launcher::tourView(TourView& view) const {
                                     tr(L"Rząd okładek i małe białe ikony na dole."),
                                     tr(L"Trzy szklane kolumny: lista, plakat i opis gry.")};
         break;
+    case Step::setup: {
+        view.title = tr(L"Twoje gry");
+        how = tr(L"Od czego zaczniesz? Resztę ustawisz później w Ustawieniach.");
+        const auto steps = first_steps::steps(false);
+        for (size_t i = 0; i < steps.size(); ++i) view.setup.push_back({tr(steps[i].title), tr(steps[i].line), steps[i].icon, firstStepDone(static_cast<int>(i))});
+        view.focus_tile = tour_.tiles ? tour_.setup : -1;
+        view.hover_tile = tour_.hover_tile;
+        break;
+    }
     }
     view.target = target;
-    if (target != Target::none) { view.body = how; view.bubble_body = what; }
+    // The large menu fills the middle: no room beside it, so the card above it says everything.
+    const bool beside = target != Target::none && !(target == Target::menu && menuDialog());
+    if (beside) { view.body = how; view.bubble_body = what; }
     else view.body = what.empty() ? how : how + L" " + what;
 }

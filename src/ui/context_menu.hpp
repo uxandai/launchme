@@ -25,10 +25,11 @@ namespace context_menu {
 // "more": Więcej opcji, the game's menu only: Details with its "…" open (every other row lives there).
 // "collections": Kolekcje, the game's menu after Szczegóły and a running game's rows (second on PSfive, third
 // elsewhere): the game's collections (tick, untick, a new one), as Szczegóły' own Kolekcje button.
-// "update": Aktualizuj, a newer build of a game Launchme installed (Xbox, Epic, GOG, Amazon) or a Steam update held back (Launcher::gameUpdateAvailable),
+// "update": Aktualizuj, a newer build of a game Launchme installed (Xbox, Epic, GOG, Amazon, itch.io, Battle.net) or a Steam update held back (Launcher::gameUpdateAvailable),
 // right after the play rows in every menu.
+// "manual": Instrukcja, the game's own manual, once one has been found.
 enum class Item { primary, suspend, plugin, details, artwork, retry, close, folder, hide, steam_private, exclude, uninstall, launch, merge, aurelia, steam_account, remove, compat, shortcuts, identify,
-                  studio_earlier, studio_later, studio_hide, forget_recent, more, collections, update, favorite, versions, saves };
+                  studio_earlier, studio_later, studio_hide, forget_recent, more, collections, update, favorite, versions, saves, manual };
 struct Rows {
     bool suspend = false;
     int plugins = 0;
@@ -54,6 +55,7 @@ struct Rows {
     bool favorite = false;       // Dodaj / Usuń z ulubionych (when favorites are enabled).
     bool favorited = false;      // True when the game is currently in Favorites.
     bool versions = false;       // Zmień wersję (when multiple merged copies exist).
+    bool manual = false;         // Instrukcja: the game has a manual to read (Launcher::gameManualAvailable).
     bool saves = false;          // Zapisy i kopie…: the game's page in Ustawienia → Zapisy.
     int tile_actions = 0;
 };
@@ -61,20 +63,20 @@ constexpr auto order(Rows options) {
     using enum Item;
     if (options.full) return options.secondary_only ?
         std::array{studio_earlier, studio_later, studio_hide, details, primary, suspend, close, update, launch, favorite, collections, versions, forget_recent,
-                   steam_account, compat, aurelia, artwork, retry, merge, identify, folder, shortcuts, saves, plugin,
+                   steam_account, compat, aurelia, artwork, retry, merge, identify, folder, shortcuts, saves, manual, plugin,
                    hide, steam_private, exclude, uninstall, remove, more} :
         std::array{studio_earlier, studio_later, studio_hide, primary, suspend, close, update, details, launch, favorite, collections, versions, forget_recent,
-                   steam_account, compat, aurelia, artwork, retry, merge, identify, folder, shortcuts, saves, plugin,
+                   steam_account, compat, aurelia, artwork, retry, merge, identify, folder, shortcuts, saves, manual, plugin,
                    hide, steam_private, exclude, uninstall, remove, more};
     return options.detail_options ?
         std::array{studio_earlier, studio_later, studio_hide, primary, suspend, close, update, details,
-                   launch, steam_account, compat, aurelia, artwork, retry, merge, identify, folder, shortcuts, saves, plugin,
+                   launch, steam_account, compat, aurelia, artwork, retry, merge, identify, folder, shortcuts, saves, manual, plugin,
                    forget_recent, hide, steam_private, exclude, uninstall, remove, more, collections, favorite, versions} :
            options.secondary_only ?
         std::array{studio_earlier, studio_later, studio_hide, details, primary, suspend, close, update, forget_recent, more, uninstall,
-                   plugin, artwork, retry, folder, hide, steam_private, exclude, launch, merge, aurelia, steam_account, remove, compat, shortcuts, identify, collections, favorite, versions, saves} :
+                   plugin, artwork, retry, folder, hide, steam_private, exclude, launch, merge, aurelia, steam_account, remove, compat, shortcuts, identify, collections, favorite, versions, saves, manual} :
         std::array{studio_earlier, studio_later, studio_hide, primary, suspend, close, update, details, forget_recent, more, uninstall,
-                   plugin, artwork, retry, folder, hide, steam_private, exclude, launch, merge, aurelia, steam_account, remove, compat, shortcuts, identify, collections, favorite, versions, saves};
+                   plugin, artwork, retry, folder, hide, steam_private, exclude, launch, merge, aurelia, steam_account, remove, compat, shortcuts, identify, collections, favorite, versions, saves, manual};
 }
 constexpr bool visible(Item entry, Rows options) {
     const bool studio_item = entry == Item::studio_earlier || entry == Item::studio_later || entry == Item::studio_hide;
@@ -84,6 +86,7 @@ constexpr bool visible(Item entry, Rows options) {
     if (entry == Item::favorite) return options.full && options.favorite;
     if (entry == Item::versions) return options.full && options.versions;
     if (entry == Item::update) return options.update && !options.session;
+    if (entry == Item::manual) return (options.full || options.detail_options) && options.manual;
     if (options.full) switch (entry) {
         case Item::primary: return !options.secondary_only;
         case Item::suspend: return options.suspend;
@@ -93,6 +96,9 @@ constexpr bool visible(Item entry, Rows options) {
         case Item::uninstall: return options.uninstall && !options.session;
         default: break; // The rest as in Details' "…".
     }
+    // Właściwości gry (`launch`) holds the artwork again, another match and the shortcuts, so the menu
+    // stays short; a game nothing names yet keeps Zidentyfikuj grę… here too.
+    if (options.launch && (entry == Item::retry || entry == Item::shortcuts || (entry == Item::identify && options.identified))) return false;
     if (options.detail_options || options.full) return (entry == Item::aurelia && options.aurelia) || (entry == Item::identify && options.identify) ||
         (entry == Item::steam_account && options.steam_account) ||
         (entry == Item::plugin && options.plugins > 0) || entry == Item::artwork || (entry == Item::retry && options.detail_options && options.metadata) ||
@@ -147,7 +153,7 @@ constexpr int group(Item entry) {
     switch (entry) {
     case Item::steam_account: case Item::compat: case Item::aurelia: return 1;
     case Item::artwork: case Item::merge: case Item::identify: case Item::retry: return 2;
-    case Item::folder: case Item::shortcuts: case Item::saves: case Item::plugin: return 3;
+    case Item::folder: case Item::shortcuts: case Item::saves: case Item::manual: case Item::plugin: return 3;
     case Item::hide: case Item::steam_private: case Item::exclude: case Item::uninstall: case Item::remove: return 4;
     case Item::studio_earlier: case Item::studio_later: case Item::studio_hide: return 5;
     default: return 0;
@@ -218,20 +224,21 @@ struct Dialog {
     int rows = 0, visible = 0;
     Rows options{};
     bool grouped = false;
-    Dialog(float view_width, float view_height, int count, std::optional<Rows> row_options = {}) : rows(count) {
+    // `top`: a band at the top kept free (the walkthrough's card); the panel is centred in the rest.
+    Dialog(float view_width, float view_height, int count, std::optional<Rows> row_options = {}, float top = 0) : rows(count) {
         if (row_options) { options = *row_options; grouped = true; }
         const float w = std::min(max_width, view_width - 96);
         const float max_bands = grouped && count > 1 ? static_cast<float>(gapsBefore(count - 1, options)) * group_band : 0.0f;
-        const float room = std::max(row_step, view_height - 120 - header - padding);
+        const float room = std::max(row_step, view_height - top - (top > 0 ? 48 : 120) - header - padding);
         const float full_h = count * row_step + max_bands;
         if (full_h <= room) {
             visible = std::max(1, count);
             const float h = header + full_h + padding;
-            panel = {(view_width - w) * 0.5f, (view_height - h) * 0.5f, (view_width + w) * 0.5f, (view_height + h) * 0.5f};
+            panel = {(view_width - w) * 0.5f, top + (view_height - top - h) * 0.5f, (view_width + w) * 0.5f, top + (view_height - top + h) * 0.5f};
         } else {
             visible = std::clamp(static_cast<int>((room - group_band * 2) / row_step), 1, std::max(1, count));
             const float h = header + visible * row_step + group_band * 2 + padding;
-            panel = {(view_width - w) * 0.5f, (view_height - h) * 0.5f, (view_width + w) * 0.5f, (view_height + h) * 0.5f};
+            panel = {(view_width - w) * 0.5f, top + (view_height - top - h) * 0.5f, (view_width + w) * 0.5f, top + (view_height - top + h) * 0.5f};
         }
     }
     float rowOffset(int index) const {

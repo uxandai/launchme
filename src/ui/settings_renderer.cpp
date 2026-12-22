@@ -47,7 +47,7 @@ bool Renderer::drawSystemLogo(const std::wstring& file, D2D1_RECT_F box, float a
     const float scale = std::min(w / size.width, h / size.height);
     const float dw = size.width * scale, dh = size.height * scale;
     const float x = box.left + (w - dw) * 0.5f, y = box.top + (h - dh) * 0.5f;
-    target_->DrawBitmap(cover.bitmap.Get(), D2D1::RectF(x, y, x + dw, y + dh), alpha, D2D1_BITMAP_INTERPOLATION_MODE_LINEAR);
+    drawLogo(cover, D2D1::RectF(x, y, x + dw, y + dh), alpha, D2D1::RectF(0, 0, size.width, size.height));
     return true;
 }
 
@@ -58,7 +58,7 @@ bool Renderer::drawSystemLogo(const std::wstring& file, D2D1_RECT_F box, float a
 // outlines carry the structure.
 void Renderer::drawSettings() {
     using namespace settings_ui;
-    target_->Clear(D2D1::ColorF(0.022f, 0.024f, 0.030f));
+    target_->Clear(shown(D2D1::ColorF(0.022f, 0.024f, 0.030f)));
     // The last game's background, frosted and dimmed behind the whole screen (Efekt szkła).
     drawBackground();
     drawFrostedBackdrop(1);
@@ -71,11 +71,11 @@ void Renderer::drawSettings() {
     const auto accent = uiAccent();
     const auto fill = [&](Rect r, D2D1_COLOR_F ink, float radius = 12) {
         brush(ink);
-        target_->FillRoundedRectangle(D2D1::RoundedRect(box(r), radius, radius), solid_.Get());
+        target_->FillRoundedRectangle(corners::rect(box(r), radius, radius), solid_.Get());
     };
     const auto outline = [&](Rect r, D2D1_COLOR_F ink, float thickness = 1.0f, float radius = 12) {
         brush(ink);
-        target_->DrawRoundedRectangle(D2D1::RoundedRect(box(r), radius, radius), solid_.Get(), thickness);
+        target_->DrawRoundedRectangle(corners::rect(box(r), radius, radius), solid_.Get(), thickness);
     };
     // button_font_ is centre-aligned: a caption centred in its rectangle.
     const auto centered = [&](const std::wstring& value, Rect r, D2D1_COLOR_F ink) {
@@ -98,12 +98,7 @@ void Renderer::drawSettings() {
     };
     // locked: the state cannot be changed here (drawn fainter).
     const auto toggle = [&](float toggle_right, float y, float on, bool locked = false) {
-        on = std::clamp(on, 0.0f, 1.0f);
-        const auto off_bg = gray(locked ? 0.15f : 0.23f);
-        fill({toggle_right - 52, y - 14, toggle_right, y + 14},
-             D2D1::ColorF(std::lerp(off_bg.r, accent.r, on), std::lerp(off_bg.g, accent.g, on), std::lerp(off_bg.b, accent.b, on), 1.0f), 14);
-        brush(gray(std::lerp(locked ? 0.36f : 0.67f, 0.08f, on)));
-        target_->FillEllipse(D2D1::Ellipse(D2D1::Point2F(toggle_right - std::lerp(38.0f, 14.0f, on), y), 10, 10), solid_.Get());
+        draw(ui::Switch{.right = toggle_right, .y = y, .on = on, .locked = locked});
     };
     // Glyphs drawn as strokes so they sit exactly on the centre of their button.
     const auto sign = [&](Rect r, bool plus, D2D1_COLOR_F ink) {
@@ -214,7 +209,7 @@ void Renderer::drawSettings() {
                  gray(1, 0.08f), 1.5f);
             r.left += 36.0f * static_cast<float>(rows[i].indent);
         }
-        fill(r, gray(1, rows[i].control == Control::fold ? 0.07f : 0.034f), 16);
+        draw(ui::Card{.r = r, .lit = rows[i].control == Control::fold ? 0.35f : 0.0f});
         if (context_->settings_flash_row == i && context_->settings_flash_level > 0.004f) {
             fill(r, uiAccent(0.20f * context_->settings_flash_level), 16);
             outline(r, uiAccent(0.92f * context_->settings_flash_level), 2.0f, 16);
@@ -335,13 +330,10 @@ void Renderer::drawSettings() {
             const float bh = segmented ? 5.0f : 4.0f;
             const float bar_left = text_left, bar_right = controls_left - 24, bar_top = r.bottom - (segmented ? 16.0f : 15.0f);
             const float bw = std::max(0.0f, bar_right - bar_left);
-            fill({bar_left, bar_top, bar_right, bar_top + bh}, gray(1, 0.08f), bh * 0.5f);
-            if (item.progress > 0)
-                fill({bar_left, bar_top, bar_left + bw * std::clamp(item.progress, 0.0f, 1.0f), bar_top + bh},
-                     segmented ? gray(1, 0.24f) : uiAccent(0.95f), bh * 0.5f);
-            if (segmented && item.progress_secondary > 0)
-                fill({bar_left, bar_top, bar_left + bw * std::clamp(item.progress_secondary, 0.0f, 1.0f), bar_top + bh},
-                     uiAccent(0.92f), bh * 0.5f);
+            if (segmented) draw(ui::Bar{.left = bar_left, .right = bar_right, .y = bar_top + bh * 0.5f, .value = item.progress, .height = bh, .ink = gray(1, 0.24f)});
+            const float share = segmented ? item.progress_secondary : item.progress, end = bar_left + bw * std::clamp(share, 0.0f, 1.0f);
+            if (!segmented) draw(ui::Bar{.left = bar_left, .right = bar_right, .y = bar_top + bh * 0.5f, .value = share, .height = bh});
+            else if (share > 0) desktopFill({bar_left, bar_top, end, bar_top + bh}, bh * 0.5f, uiAccent());
         }
         // Each further line grows the centred group by half a line downwards: the tags follow it.
         const float tag_top = y + 24 + (item.description.empty() ? 0.0f : (description_lines - 1) * typeMetrics(body).line * 0.5f);
@@ -352,7 +344,7 @@ void Renderer::drawSettings() {
             const float ink = measured && SUCCEEDED(measured->GetMetrics(&metrics)) ? metrics.widthIncludingTrailingWhitespace : tag.size() * 10.0f;
             const float width = 22.0f + std::ceil(ink);
             if (tag_left + width > layout.controlsLeft(item.control) - 24) break;
-            fill({tag_left, tag_top, tag_left + width, tag_top + 20}, gray(1, 0.055f), 10);
+            fill({tag_left, tag_top, tag_left + width, tag_top + 20}, gray(1, 0.07f), 10);
             textLine(tag, tag_left + 10, tag_top + 10, width - 20, toast_sub_font_.Get(), gray(0.62f));
             tag_left += width + 7;
         }
@@ -404,15 +396,7 @@ void Renderer::drawSettings() {
             sign(minus, false, button(minus, control_focus, hovered, item.level > 0));
             sign(plus, true, button(plus, control_focus, hovered, item.level < 1));
             const auto track = layout.track(i, scroll);
-            const float end = std::lerp(track.left, track.right, std::clamp(item.level, 0.0f, 1.0f));
-            fill({track.left, y - 2, track.right, y + 2}, gray(1, 0.15f), 2);
-            if (end > track.left) fill({track.left, y - 2, end, y + 2}, accent, 2);
-            if (stepped_size) for (int step = 0; step < size_steps; ++step) {
-                const float tick = std::lerp(track.left, track.right, step / static_cast<float>(size_steps - 1));
-                line(tick, y - 5, tick, y + 5, gray(0.7f), 2);
-            }
-            brush(gray(0.95f));
-            target_->FillEllipse(D2D1::Ellipse(D2D1::Point2F(end, y), selected ? 7.0f : 5.0f, selected ? 7.0f : 5.0f), solid_.Get());
+            draw(ui::Slider{.left = track.left, .right = track.right, .y = y, .level = item.level, .focused = selected, .steps = stepped_size ? size_steps : 0});
         } else if (item.control == Control::platform) {
             const float toggle_on = i < static_cast<int>(context_->settings_toggles.size()) ?
                                     context_->settings_toggles[static_cast<size_t>(i)] : (item.checked ? 1.0f : 0.0f);
@@ -438,7 +422,7 @@ void Renderer::drawSettings() {
     }
     if (rows.empty()) {
         const Rect card{left, list_top, right, list_top + Layout::row_height};
-        fill(card, gray(1, 0.034f));
+        draw(ui::Card{.r = card});
         const bool collections = state.at(Page::home_rows);
         textGroup(collections ? tr(L"Brak nazwanych kolekcji") : tr(L"Brak pozycji"),
                   collections ? tr(L"Utwórz kolekcje w Steam. Pojawią się tutaj po odświeżeniu biblioteki.") : std::wstring{},
@@ -446,13 +430,7 @@ void Renderer::drawSettings() {
     }
     target_->PopAxisAlignedClip();
     const float maximum = layout.maxScroll(static_cast<int>(rows.size()));
-    if (maximum > 0) {
-        const float height = list_bottom - list_top;
-        const float thumb = std::max(30.0f, height * height / (maximum + height));
-        const float y = list_top + (height - thumb) * std::clamp(scroll / maximum, 0.0f, 1.0f);
-        fill({right + 17, list_top, right + 20, list_bottom}, gray(1, 0.06f), 1.5f);
-        fill({right + 17, y, right + 20, y + thumb}, gray(1, 0.35f), 1.5f);
-    }
+    draw(ui::Scrollbar{.x = right + 17, .top = list_top, .bottom = list_bottom, .offset = scroll, .range = maximum});
     if (context_->settings_save_failed) {
         const auto status = layout.saveStatus();
         centered(tr(L"Błąd zapisu · F5, aby ponowić"), status, palette::danger());
@@ -471,7 +449,7 @@ void Renderer::drawSettings() {
         target_->SetTransform(D2D1::Matrix3x2F::Scale(scale, scale, D2D1::Point2F((panel.left + panel.right) * 0.5f, (panel.top + panel.bottom) * 0.5f)) *
                               D2D1::Matrix3x2F::Translation(0, 14.0f * (1.0f - ease)) * base);
         tvModalShadow(box(panel), 22, ease);
-        const auto color_glass = glassPanel(D2D1::RoundedRect(box(panel), 22, 22));
+        const auto color_glass = glassPanel(corners::rect(box(panel), 22, 22));
         const bool fading = ease < 0.999f;
         if (fading) target_->PushLayer(D2D1::LayerParameters(D2D1::InfiniteRect(), nullptr, D2D1_ANTIALIAS_MODE_PER_PRIMITIVE, D2D1::IdentityMatrix(), ease), nullptr);
         glassFill(color_glass, gray(0.055f, 0.94f));
@@ -511,8 +489,8 @@ void Renderer::drawSettings() {
             }
             Microsoft::WRL::ComPtr<ID2D1GradientStopCollection> collection;
             Microsoft::WRL::ComPtr<ID2D1LinearGradientBrush> gradient;
-            const auto bar = D2D1::RoundedRect(D2D1::RectF(track.left, y - 6, track.right, y + 6), 6, 6);
-            if (SUCCEEDED(target_->CreateGradientStopCollection(stops.data(), count, collection.GetAddressOf())) &&
+            const auto bar = corners::rect(D2D1::RectF(track.left, y - 6, track.right, y + 6), 6, 6);
+            if (SUCCEEDED(createStops(stops.data(), count, collection.GetAddressOf())) &&
                 SUCCEEDED(target_->CreateLinearGradientBrush(D2D1::LinearGradientBrushProperties(D2D1::Point2F(track.left, y), D2D1::Point2F(track.right, y)),
                                                              collection.Get(), gradient.GetAddressOf())))
                 target_->FillRoundedRectangle(bar, gradient.Get());
@@ -521,9 +499,9 @@ void Renderer::drawSettings() {
             const float knob = std::lerp(track.left, track.right, editor->level(slider));
             const float radius = focused ? 11.0f : 9.0f;
             brush(gray(0.96f));
-            target_->FillEllipse(D2D1::Ellipse(D2D1::Point2F(knob, y), radius, radius), solid_.Get());
+            target_->FillRoundedRectangle(corners::round(D2D1::Point2F(knob, y), radius), solid_.Get());
             brush(slider == 0 ? rgb(settings_ui::ColorEditor::rgb(editor->hue, 1, 1)) : rgb(current));
-            target_->FillEllipse(D2D1::Ellipse(D2D1::Point2F(knob, y), radius - 3.5f, radius - 3.5f), solid_.Get());
+            target_->FillRoundedRectangle(corners::round(D2D1::Point2F(knob, y), radius - 3.5f), solid_.Get());
             wchar_t readout[16]{};
             if (slider == 0) swprintf_s(readout, L"%d°", static_cast<int>(std::lround(editor->hue)));
             else swprintf_s(readout, L"%d%%", static_cast<int>(std::lround(editor->level(slider) * 100)));
@@ -550,7 +528,7 @@ void Renderer::drawSettings() {
         target_->SetTransform(D2D1::Matrix3x2F::Scale(scale, scale, D2D1::Point2F((panel.left + panel.right) * 0.5f, (panel.top + panel.bottom) * 0.5f)) *
                               D2D1::Matrix3x2F::Translation(0, 14.0f * (1.0f - ease)) * base);
         tvModalShadow(box(panel), 22, ease);
-        const auto glass = glassPanel(D2D1::RoundedRect(D2D1::RectF(panel.left, panel.top, panel.right, panel.bottom), 22, 22));
+        const auto glass = glassPanel(corners::rect(D2D1::RectF(panel.left, panel.top, panel.right, panel.bottom), 22, 22));
         const bool fading = ease < 0.999f;
         if (fading) target_->PushLayer(D2D1::LayerParameters(D2D1::InfiniteRect(), nullptr, D2D1_ANTIALIAS_MODE_PER_PRIMITIVE, D2D1::IdentityMatrix(), ease), nullptr);
         glassFill(glass, gray(0.055f, 0.94f));
@@ -612,7 +590,7 @@ void Renderer::drawSettings() {
     brush(gray(0, 0.72f * ease));
     target_->FillRectangle(D2D1::RectF(0, 0, viewport_.width, viewport_.height), solid_.Get());
     tvModalShadow(box(panel), 22, ease);
-    const auto glass = glassPanel(D2D1::RoundedRect(D2D1::RectF(panel.left, panel.top, panel.right, panel.bottom), 22, 22));
+    const auto glass = glassPanel(corners::rect(D2D1::RectF(panel.left, panel.top, panel.right, panel.bottom), 22, 22));
     glassFill(glass, gray(0.055f, 0.94f), ease);
     if (panel_borders_) outline(panel, faded(1, 0.16f), 1.0f, 22);
     textGroup(item.pickTitle(tile), {}, panel.left + 28, panel.top + 28, panel.right - panel.left - 56,

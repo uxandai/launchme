@@ -2,6 +2,9 @@
 #include "../net/json.hpp"
 #include "../platform/atomic_file.hpp"
 #include "../platform/text_encoding.hpp"
+#ifndef _WIN32
+#include <sys/stat.h>
+#endif
 #include <algorithm>
 #include <charconv>
 #include <fstream>
@@ -31,8 +34,9 @@ bool plainDirectory(const std::filesystem::path& path) {
         const auto attrs = GetFileAttributesW(current.c_str());
         if (attrs != INVALID_FILE_ATTRIBUTES && (attrs & FILE_ATTRIBUTE_REPARSE_POINT)) return false;
 #else
-        std::error_code ec;
-        if (std::filesystem::is_symlink(current, ec)) return false;
+        // The system's own links stay: /var on macOS, /home on Fedora Atomic. Nobody but root can make them.
+        struct stat info{};
+        if (lstat(current.c_str(), &info) == 0 && S_ISLNK(info.st_mode) && info.st_uid != 0) return false;
 #endif
         current = current.parent_path();
     }
@@ -51,13 +55,20 @@ bool ordinaryFile(const std::filesystem::path& path) {
 #endif
 }
 }
+namespace {
+// The part that installs the game; the others are its data. GOG's are .exe, .pkg (macOS) and .sh (Linux).
+bool program(std::wstring_view lower_name) {
+    for (const auto* extension : {L".exe", L".pkg", L".dmg", L".sh"}) if (lower_name.ends_with(extension)) return true;
+    return false;
+}
+}
 bool installerFilename(std::wstring_view name) {
     if (name.empty() || name.size() > 180 || name.front() == L'.' || name.back() == L'.' || name.back() == L' ') return false;
     if (name.find_first_of(L"/\\:\"<>|?*\r\n") != name.npos ||
         std::any_of(name.begin(), name.end(), [](wchar_t c) { return c < 32 || c > 126; })) return false;
     auto lower = std::wstring(name);
     std::transform(lower.begin(), lower.end(), lower.begin(), towlower);
-    if (!lower.ends_with(L".exe") && !lower.ends_with(L".bin")) return false;
+    if (!lower.ends_with(L".bin") && !program(lower)) return false;
     const auto stem = lower.substr(0, lower.find('.'));
     return stem != L"con" && stem != L"prn" && stem != L"aux" && stem != L"nul" &&
         !(stem.size() == 4 && (stem.starts_with(L"com") || stem.starts_with(L"lpt")) && stem[3] >= L'0' && stem[3] <= L'9');
@@ -103,7 +114,7 @@ std::optional<InstallerPart> parseInstallerChecksum(std::string_view xml, std::w
     std::transform(part.md5.begin(), part.md5.end(), part.md5.begin(), [](unsigned char c) { return static_cast<char>(std::tolower(c)); });
     part.bytes = *size; return part;
 }
-std::optional<std::vector<InstallerVariant>> parseInstallers(std::string_view text, const std::string& product) {
+std::optional<std::vector<InstallerVariant>> parseInstallers(std::string_view text, const std::string& product, GameSystem host) {
     if (product.empty() || product.size() > 96 || product.find_first_not_of("0123456789") != product.npos) return {};
     const auto root = json::parse(text);
     const auto id = root ? root->get("id") : nullptr;
@@ -113,8 +124,11 @@ std::optional<std::vector<InstallerVariant>> parseInstallers(std::string_view te
     std::vector<InstallerVariant> result;
     std::set<std::string> seen;
     for (const auto& item : list->elements) {
-        if (field(item, "os") != "windows") continue;
+        const auto os = field(item, "os");
+        const auto system = os == "windows" ? GameSystem::windows : os == "mac" ? GameSystem::mac : GameSystem::gnu_linux;
+        if ((system == GameSystem::gnu_linux && os != "linux") || (system != GameSystem::windows && system != host)) continue;
         InstallerVariant variant;
+        variant.choice.system = system;
         variant.choice.id = field(item, "id");
         variant.choice.language = text_encoding::wide(field(item, "language_full"));
         if (variant.choice.language.empty()) variant.choice.language = text_encoding::wide(field(item, "language"));
@@ -134,6 +148,7 @@ std::optional<std::vector<InstallerVariant>> parseInstallers(std::string_view te
         }
         result.push_back(std::move(variant));
     }
+    std::stable_partition(result.begin(), result.end(), [&](const InstallerVariant& variant) { return variant.choice.system == host; });
     return result;
 }
 std::wstring silentInstallerArguments(const std::filesystem::path& directory) {
@@ -153,11 +168,12 @@ InstallError runOfflineInstaller(const InstallRequest& request, const std::vecto
         auto lower = part.name; std::transform(lower.begin(), lower.end(), lower.begin(), towlower);
         if (!installerFilename(part.name) || !names.insert(lower).second || !part.bytes || part.bytes > (1ull << 40) ||
             part.md5.size() != 32 || part.md5.find_first_not_of("0123456789abcdef") != part.md5.npos) return InstallError::manifest;
-        if (lower.ends_with(L".exe")) { if (!executable.empty()) return InstallError::manifest; executable = part.name; }
+        if (program(lower)) { if (!executable.empty()) return InstallError::manifest; executable = part.name; }
         total += part.bytes;
         manifest += text_encoding::utf8(part.name) + ' ' + part.md5 + ' ' + std::to_string(part.bytes) + '\n';
     }
     if (executable.empty()) return InstallError::manifest;
+    if (ops.prepare) if (const auto error = ops.prepare(request); error != InstallError::none) return error;
     // Content identity, not a signed URL, defines the resumable job directory.
     // Full file hashes remain in the ownership marker, including split BINs.
     const auto folder = request.download_root / (L"Launchme-GOG-" + text_encoding::wide(request.product)) / text_encoding::wide(parts.front().md5);
@@ -231,7 +247,12 @@ InstallError runOfflineInstaller(const InstallRequest& request, const std::vecto
 std::wstring installStatusText(const InstallSnapshot& value) {
     switch (value.error) {
     case InstallError::account: return tr(L"Połącz konto GOG z tą grą, a następnie ponów.");
-    case InstallError::unavailable: return tr(L"GOG nie udostępnia instalatora Windows dla tej gry.");
+    case InstallError::unavailable: return tr(L"GOG nie udostępnia instalatora tej gry dla tego systemu.");
+#ifdef __APPLE__
+    case InstallError::no_wine: return tr(L"Najpierw zainstaluj silnik Soju w Sklepy → Launchery, potem ponów.");
+#else
+    case InstallError::no_wine: return tr(L"Najpierw zainstaluj Protona lub Wine (Ustawienia → Proton / Wine), potem ponów.");
+#endif
     case InstallError::network: return tr(L"Nie udało się pobrać plików. Ponów, aby wznowić.");
     case InstallError::manifest: return tr(L"Nieprawidłowe dane instalatora GOG.");
     case InstallError::storage: return tr(L"Nie można zapisać plików. Sprawdź folder i wolne miejsce.");
@@ -243,7 +264,7 @@ std::wstring installStatusText(const InstallSnapshot& value) {
     }
     switch (value.state) {
     case InstallState::loading: return tr(L"Pobieranie listy instalatorów…");
-    case InstallState::ready: return tr(L"Wybierz język i foldery.");
+    case InstallState::ready: return tr(L"Wybierz wersję i foldery.");
     case InstallState::downloading: return installationText(value.progress());
     case InstallState::verifying: return tr(L"Sprawdzanie pobranych plików…");
     case InstallState::installing: return tr(L"Instalowanie…");

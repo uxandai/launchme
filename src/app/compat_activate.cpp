@@ -3,6 +3,7 @@
 
 #ifndef _WIN32
 #include "compat_internal.hpp"
+#include "../platform/clipboard_text.hpp"
 #include "../artwork/cover_cache.hpp"
 #include "../library/shortcuts.hpp"
 #include "../library/steam_accounts.hpp"
@@ -99,6 +100,12 @@ bool Launcher::compatSettingsActivate(const Row& row) {
         compatInstallGame();
         return true;
     case Id::launch_protondb: openProtonDb(compat_.game); return true;
+    case Id::compat_engine: openStores(); openStoreTab(0); return true; // Launchery: Soju's own installer.
+    case Id::compat_command: // A command for Terminal: what needs the owner's password or consent is never run from here.
+        if (row.locked) { navigationBoundary(); return true; }
+        if (clipboard::copyText(hwnd_, wide(row.key))) showNotification(NotificationKind::launch, tr(L"Skopiowano polecenie"), tr(L"Wklej je w Terminalu: ") + wide(row.key));
+        audio_.context();
+        return true;
     case Id::compat_stores_open: openSettingsPage(Page::compat_stores); return true;
     case Id::compat_store_install:
         if (row.locked) { navigationBoundary(); return true; }
@@ -269,6 +276,11 @@ bool Launcher::compatSettingsActivate(const Row& row) {
         });
         return true;
     }
+    case Id::prefix_copy:
+        if (row.locked) { navigationBoundary(); return true; }
+        compatCopyPrefix(pathOf(row.key));
+        audio_.context();
+        return true;
     case Id::prefix_kill: compatPrefixAction(pathOf(row.key), "kill"); return true;
     case Id::prefix_delete:
         if (confirmed("prefix:" + row.key)) compatPrefixAction(pathOf(row.key), "delete");

@@ -1,5 +1,6 @@
 #include "texture_cache.hpp"
 
+#include <cmath>
 #include <algorithm>
 #include <chrono>
 #include <cstdio>
@@ -11,7 +12,7 @@
 namespace {
 constexpr uint32_t file_magic = 0x58544D4C; // "LMTX"
 // Raised whenever the blocks for the same input would differ (block_compression.cpp's encoder).
-constexpr uint32_t file_version = 1;
+constexpr uint32_t file_version = 2;
 struct Header {
     uint32_t magic = file_magic, version = file_version;
     uint64_t key = 0;
@@ -20,7 +21,7 @@ struct Header {
     uint32_t ink_valid = 0;
     uint32_t ink[4]{};
     float accent[3]{};
-    uint32_t reserved = 0;
+    uint16_t ink_tone = 0, brightness = 0; // 0..1000.
     uint64_t bytes = 0;
 };
 static_assert(sizeof(Header) == 72, "The file header's layout is part of the format");
@@ -64,6 +65,8 @@ bool TextureCache::load(uint64_t key, DecodedImage& image) const {
         image.block_format = format;
         std::copy(std::begin(header.accent), std::end(header.accent), image.accent);
         image.ink = {header.ink[0], header.ink[1], header.ink[2], header.ink[3], header.ink_valid != 0};
+        image.ink_tone = header.ink_tone <= 2 ? static_cast<InkTone>(header.ink_tone) : InkTone::strong;
+        image.brightness = std::min<uint16_t>(header.brightness, 1000) / 1000.0f;
     }
     std::error_code touched; // Recently used: the last to go past the budget.
     std::filesystem::last_write_time(path, std::filesystem::file_time_type::clock::now(), touched);
@@ -85,6 +88,8 @@ void TextureCache::store(uint64_t key, const DecodedImage& image) {
         header.width = image.width; header.height = image.height;
         header.format = static_cast<uint32_t>(image.block_format);
         header.ink_valid = image.ink.valid ? 1 : 0;
+        header.ink_tone = static_cast<uint16_t>(image.ink_tone);
+        header.brightness = static_cast<uint16_t>(std::lround(std::clamp(image.brightness, 0.0f, 1.0f) * 1000));
         header.ink[0] = image.ink.left; header.ink[1] = image.ink.top; header.ink[2] = image.ink.right; header.ink[3] = image.ink.bottom;
         std::copy(std::begin(image.accent), std::end(image.accent), header.accent);
         header.bytes = image.blocks.size();

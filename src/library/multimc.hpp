@@ -17,6 +17,7 @@
 // Prism: %APPDATA%\PrismLauncher (portable: UserData\ or portable.txt beside the EXE),
 // prismlauncher.cfg; MultiMC: a portable folder, multimc.cfg beside MultiMC.exe. Linux: prismlauncher
 // on PATH (~/.local/share/PrismLauncher), Flatpak's wrapper (~/.var/app/<app ID>/data/PrismLauncher), AppImages.
+// macOS: the applications in /Applications and ~/Applications (~/Library/Application Support/PrismLauncher).
 // instance.cfg: name, iconKey, lastLaunchTime (epoch ms), totalTimePlayed (seconds).
 namespace multimc {
 enum class Flavor { multimc, prism, polymc };

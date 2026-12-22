@@ -9,6 +9,7 @@
 // (GetForegroundWindow() is then null). Without the helper or WebKitGTK the page opens in the
 // user's browser through Options::external and status() is missing_runtime.
 #include "browser_window.hpp"
+#include "../platform/unix_descriptors.hpp"
 #include "../i18n/i18n.hpp"
 #include "../linux/browser/browser_protocol.hpp"
 #include "../linux/window/window_system.hpp"
@@ -54,7 +55,7 @@ struct Channel {
         std::lock_guard lock(mutex);
         size_t sent = 0;
         while (fd >= 0 && sent < line.size()) {
-            const ssize_t written = ::send(fd, line.data() + sent, line.size() - sent, MSG_NOSIGNAL);
+            const ssize_t written = ::send(fd, line.data() + sent, line.size() - sent, unix_descriptors::no_signal);
             if (written < 0 && errno == EINTR) continue;
             if (written <= 0) { ::shutdown(fd, SHUT_RDWR); return false; } // Gone or hung (SO_SNDTIMEO).
             sent += static_cast<size_t>(written);
@@ -152,11 +153,12 @@ struct BrowserWindow::State : std::enable_shared_from_this<State> {
         std::filesystem::create_directories(profile, failure);
         if (failure) { error = tr(L"Nie można utworzyć profilu przeglądarki."); fallBack(Status::failed); return; }
         int pair[2]{-1, -1};
-        if (::socketpair(AF_UNIX, SOCK_STREAM | SOCK_CLOEXEC, 0, pair) != 0) { fallBack(Status::failed); return; }
+        if (!unix_descriptors::socketPair(pair)) { fallBack(Status::failed); return; }
         std::vector<std::string> arguments{helper.string(), "--profile", profile.string(), "--title", "Glance - Launchme",
                                            "--language", utf8(i18n::localeName())};
         placement(arguments);
         if (low_memory) arguments.push_back("--low-memory");
+        if (options.light) arguments.push_back("--light");
         if (!options.activate) arguments.push_back("--no-activate");
         process_spawn::Options spawn;
         spawn.output = pair[1]; // The helper's stdout is its channel; it moves it off fd 1.

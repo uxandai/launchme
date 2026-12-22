@@ -76,7 +76,7 @@ void Renderer::drawNotification() {
     const float y = context_->toast_bottom ? viewport_.height - height - 22 + 10 * (1 - notificationEase(notice.age / 0.23f))
                                            : tv_top - 10 * (1 - notificationEase(notice.age / 0.23f));
     // A slightly lighter frosted panel for every toast, still without an outer frame or shadow.
-    const auto panel = D2D1::RoundedRect(D2D1::RectF(x, y, x + width, y + height), 18, 18);
+    const auto panel = corners::rect(D2D1::RectF(x, y, x + width, y + height), 18, 18);
     const auto glass = glassPanel(panel, 18);
     glassFill(glass, D2D1::ColorF(0.14f, 0.15f, 0.17f, 0.94f), alpha);
     float text_x = x + 23;
@@ -119,7 +119,7 @@ void Renderer::drawNotification() {
                 if (band) target_->DrawGeometry(band.Get(), solid_.Get(), 3);
                 for (const float side : {-1.0f, 1.0f}) {
                     const float cx = center.x + side * 23;
-                    target_->DrawRoundedRectangle(D2D1::RoundedRect(D2D1::RectF(cx - 5, center.y - 2, cx + 5, center.y + 22), 4, 4), solid_.Get(), 3);
+                    target_->DrawRoundedRectangle(corners::rect(D2D1::RectF(cx - 5, center.y - 2, cx + 5, center.y + 22), 4, 4), solid_.Get(), 3);
                 }
             }
             target_->PopLayer();
@@ -162,13 +162,13 @@ void Renderer::drawVolumeIndicator() {
     const float alpha = notificationEase(notice.age / 0.16f) * notificationEase((1.8f - notice.age) / 0.30f);
     if (alpha < 0.003f) return;
     const float width = std::min(440.0f, viewport_.width - 230), x = (viewport_.width - width) * 0.5f, y = viewport_.height - 25;
-    const auto track = D2D1::RoundedRect(D2D1::RectF(x, y - 2, x + width, y + 2), 2, 2);
+    const auto track = corners::rect(D2D1::RectF(x, y - 2, x + width, y + 2), 2, 2);
     brush(gray(0, 0.40f * alpha));
-    target_->FillRoundedRectangle(D2D1::RoundedRect(D2D1::RectF(x - 2, y - 4, x + width + 2, y + 4), 4, 4), solid_.Get());
+    target_->FillRoundedRectangle(corners::rect(D2D1::RectF(x - 2, y - 4, x + width + 2, y + 4), 4, 4), solid_.Get());
     brush(gray(1, 0.2f * alpha)); target_->FillRoundedRectangle(track, solid_.Get());
     const float end = x + width * std::clamp(notice.level, 0.0f, 1.0f);
     if (end > x && !notice.muted) {
-        brush(gray(0.97f, alpha)); target_->FillRoundedRectangle(D2D1::RoundedRect(D2D1::RectF(x, y - 2, end, y + 2), 2, 2), solid_.Get());
+        brush(gray(0.97f, alpha)); target_->FillRoundedRectangle(corners::rect(D2D1::RectF(x, y - 2, end, y + 2), 2, 2), solid_.Get());
     }
     drawAudioIcon(x - 28, y, notice.input, notice.muted, gray(0.88f, alpha));
     textLine(notice.muted ? L"-" : std::to_wstring(static_cast<int>(notice.level * 100 + 0.5f)), x + width + 12, y, 42,

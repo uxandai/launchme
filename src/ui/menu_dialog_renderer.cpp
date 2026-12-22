@@ -5,6 +5,7 @@
 #include "renderer.hpp"
 #include "renderer_internal.hpp"
 #include "context_menu.hpp"
+#include "tour_view.hpp"
 #include "desktop_view.hpp"
 #include "../i18n/i18n.hpp"
 #include "../platform/text_encoding.hpp"
@@ -45,6 +46,7 @@ wchar_t icon(context_menu::Item item, bool hidden, bool priv) {
     case context_menu::Item::favorite: return glyph::star;
     case context_menu::Item::versions: return glyph::swap;
     case context_menu::Item::saves: return glyph::history;
+    case context_menu::Item::manual: return glyph::manual;
     case context_menu::Item::studio_earlier: return L'\uE70E'; // Chevron up.
     case context_menu::Item::studio_later: return glyph::chevron_down;
     case context_menu::Item::studio_hide: return glyph::hide;
@@ -54,9 +56,7 @@ wchar_t icon(context_menu::Item item, bool hidden, bool priv) {
 }
 }
 
-void Renderer::drawContextMenuDialog() {
-    const auto& active = (*cards_)[selected_];
-    const float alpha = smoothFade(context_->menu_progress);
+context_menu::Rows Renderer::dialogMenuRows() const {
     auto rows = context_->menu_rows; // As Launcher::menuRows built them (identify, the studio's rows...).
     rows.uninstall = context_->menu_uninstall;
     rows.remove = context_->menu_remove;
@@ -66,8 +66,19 @@ void Renderer::drawContextMenuDialog() {
     rows.metadata = context_->menu_metadata;
     rows.aurelia = context_->menu_aurelia;
     rows.steam_account = !context_->menu_steam_account.empty();
+    return rows;
+}
+// The walkthrough's card keeps the top of the screen; without it the panel is in the middle.
+context_menu::Dialog Renderer::menuDialogPanel(const context_menu::Rows& rows) const {
+    return {viewport_.width, viewport_.height, context_menu::rows(rows), rows, context_->tour ? tour::Layout::reserved : 0.0f};
+}
+
+void Renderer::drawContextMenuDialog() {
+    const auto& active = (*cards_)[selected_];
+    const float alpha = smoothFade(context_->menu_progress);
+    const auto rows = dialogMenuRows();
     const int count = context_menu::rows(rows);
-    const context_menu::Dialog dialog{viewport_.width, viewport_.height, count, rows};
+    const auto dialog = menuDialogPanel(rows);
     // The home dims under it, as under the other dialogs.
     brush(color(0, 0, 0, 0.72f * alpha));
     target_->FillRectangle(D2D1::RectF(0, 0, viewport_.width, viewport_.height), solid_.Get());
@@ -114,7 +125,7 @@ void Renderer::drawContextMenuDialog() {
                 const float iw = std::max(1.0f, source.right - source.left), ih = std::max(1.0f, source.bottom - source.top);
                 const float scale = std::min((w - 24) / iw, 34.0f / ih);
                 const auto dst = D2D1::RectF(x - iw * scale, y - 20 - ih * scale, x + iw * scale, y - 20 + ih * scale);
-                target_->DrawBitmap(logo.bitmap.Get(), dst, opacity, D2D1_BITMAP_INTERPOLATION_MODE_LINEAR, &source);
+                drawLogo(logo, dst, opacity, source);
             } else if (option.shortcut.empty() || !desktopBrand(text_encoding::utf8(option.shortcut), x, y - 20, 44, ink)) {
                 if (!drawCollectionLogo(text_encoding::wide(option.key), D2D1::RectF(x - w + 26, y - 56, x + w - 26, y + 12), opacity))
                     desktopGlyph(option.key.starts_with("collection:") ? desktop_ui::glyph::folder : desktop_ui::glyph::game, x, y - 20, 40, ink);
@@ -134,10 +145,10 @@ void Renderer::drawContextMenuDialog() {
     }
     struct RestoreTransform { ID2D1RenderTarget* t; D2D1_MATRIX_3X2_F m; ~RestoreTransform() { t->SetTransform(m); } } restore_t{target_.Get(), base};
     tvModalShadow(panel, 22, alpha);
-    glassFill(glassPanel(D2D1::RoundedRect(panel, 22, 22)), color(0.035f, 0.038f, 0.044f, 0.94f), alpha);
+    glassFill(glassPanel(corners::rect(panel, 22, 22)), color(0.035f, 0.038f, 0.044f, 0.94f), alpha);
     if (panel_borders_) {
         brush(color(1.0f, 1.0f, 1.0f, 0.16f * alpha));
-        target_->DrawRoundedRectangle(D2D1::RoundedRect(panel, 22, 22), solid_.Get(), 1.0f);
+        target_->DrawRoundedRectangle(corners::rect(panel, 22, 22), solid_.Get(), 1.0f);
     }
     // Header: the cover (when decoded) and the game's name.
     const float header_left = panel.left + context_menu::Dialog::padding;
@@ -181,7 +192,7 @@ void Renderer::drawContextMenuDialog() {
         case context_menu::Item::merge: return tr(L"Połącz z inną grą");
         case context_menu::Item::aurelia: return tr(L"Zarządzaj · Aurelia");
         case context_menu::Item::steam_account: return account_label;
-        case context_menu::Item::compat: return L"Proton / Wine";
+        case context_menu::Item::compat: return tr(L"Proton / Wine");
         case context_menu::Item::shortcuts: return tr(L"Skróty");
         case context_menu::Item::identify: return rows.identified ? tr(L"Zidentyfikuj ponownie…") : tr(L"Zidentyfikuj grę…");
         case context_menu::Item::more: return tr(L"Więcej opcji");
@@ -190,6 +201,7 @@ void Renderer::drawContextMenuDialog() {
         case context_menu::Item::favorite: return rows.favorited ? tr(L"Usuń z ulubionych") : tr(L"Dodaj do ulubionych");
         case context_menu::Item::versions: return tr(L"Zmień wersję");
         case context_menu::Item::saves: return tr(L"Zapisy i kopie…");
+        case context_menu::Item::manual: return tr(L"Instrukcja");
         case context_menu::Item::studio_earlier: return tr(L"Przesuń wcześniej");
         case context_menu::Item::studio_later: return tr(L"Przesuń dalej");
         case context_menu::Item::studio_hide: return tr(L"Ukryj");
@@ -237,10 +249,7 @@ void Renderer::drawContextMenuDialog() {
     target_->PopAxisAlignedClip();
     // A scroll bar when not every row fits.
     if (count > dialog.visible) {
-        const float track_top = panel.top + context_menu::Dialog::header, track = dialog.visible * context_menu::Dialog::row_step - 8;
-        const float thumb = std::max(36.0f, track * dialog.visible / count);
-        const float y = track_top + (track - thumb) * first / static_cast<float>(std::max(1, count - dialog.visible));
-        brush(color(1, 1, 1, 0.28f * alpha));
-        target_->FillRoundedRectangle(D2D1::RoundedRect(D2D1::RectF(panel.right - 12, y, panel.right - 8, y + thumb), 2, 2), solid_.Get());
+        const float top = panel.top + context_menu::Dialog::header;
+        draw(ui::Scrollbar{.x = panel.right - 12, .top = top, .bottom = top + dialog.visible * context_menu::Dialog::row_step - 8, .offset = static_cast<float>(first), .range = static_cast<float>(count - dialog.visible), .page = static_cast<float>(dialog.visible), .alpha = alpha});
     }
 }

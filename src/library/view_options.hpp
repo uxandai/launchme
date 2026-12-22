@@ -39,8 +39,13 @@ inline bool valueOrder(Order order) {
 // (Steam's store tags and features, RAWG's tags), and whether it was ever played. A game must match
 // every one checked; one the index knows nothing about matches none. game_pass: played through the
 // Xbox Game Pass subscription only; owned (Kupione): every other game. Both are the game's own facts.
-enum class Filter { single_player, multiplayer, coop, local, online, controller, vr, unplayed, game_pass, owned };
+enum class Filter { single_player, multiplayer, coop, local, online, controller, vr, unplayed, game_pass, owned,
+    mac_native }; // macOS: installed as an Apple silicon build. The last one: other systems do not have it.
+#ifdef __APPLE__
+constexpr int filter_count = 11;
+#else
 constexpr int filter_count = 10;
+#endif
 constexpr uint32_t filterBit(Filter filter) { return 1u << static_cast<int>(filter); }
 // Whether these tags say the game is played that way (Filter::unplayed: never; the caller knows).
 bool tagged(Filter filter, const std::vector<std::wstring>& tags);
@@ -50,27 +55,29 @@ bool tagged(Filter filter, const std::vector<std::wstring>& tags);
 // overview (Przegląd): the focused game in a panel on the left (poster, facts, description) beside a
 // grid of landscape tiles; with cinematic it has the category tab strip (LB/RB) at the top.
 // bookshelf (Półka): Cover Flow in perspective, the focused game case facing front in the middle above
-// a floor reflection, the others turned on both sides. Enter opens the case (game_case_view.hpp).
+// a floor reflection, the others turned on both sides.
 // stage (Scena): the titles alone in a narrow column on the left; the focused game over the rest of the
 // screen as on PSfive's home: its background, logo, Graj / Instaluj with "…", and badges (playtime,
 // achievements, platform).
-enum class View { grid = 0, list = 1, cinematic = 2, detailed = 3, coverflow = 5, overview = 9, bookshelf = 10, list_plus = 11, stage = 12 };
-constexpr int persisted_view_count = 13; // Saved numbers 0..12, including the removed ones.
+// big_box (Big Box): the titles in a narrow column; the focused game's box in 3D beside them, turned by hand, with
+// what the game came on, then its logo, facts, buttons and description (src/ui/big_box_view.hpp).
+enum class View { grid = 0, list = 1, cinematic = 2, detailed = 3, coverflow = 5, overview = 9, bookshelf = 10, list_plus = 11, stage = 12, big_box = 13 };
+constexpr int persisted_view_count = 14; // Saved numbers 0..13, including the removed ones.
 inline View viewFromPersisted(int value) {
     return value == 4 ? View::list_plus : value >= 6 && value <= 8 ? View::bookshelf : static_cast<View>(value);
 }
 // The view drawer has one row per family. A family of several views (and view options) shows them
 // in its Wariant option (`variants`, after Options): Lista / Lista+; Kinowy's scrolling and Przegląd;
 // Szczegółowy's Karta / Scena; Coverflow's Półka / Steelbook / Piracka płyta.
-enum class Family { grid, list, cinematic, detailed, coverflow };
-constexpr int drawer_rows = 5;
+enum class Family { grid, list, cinematic, detailed, coverflow, big_box };
+constexpr int drawer_rows = 6;
 // What each view is, in one place: the Launcher's libraryX() predicates and the layouts read it.
 struct Traits {
     Family family = Family::grid;
-    bool rows = false;       // A list of titles (list_layout): Lista, Lista+, Szczegółowy, Scena.
+    bool rows = false;       // A list of titles (list_layout): Lista, Lista+, Szczegółowy, Scena, Big Box.
     bool landscape = false;  // 920:430 capsules with the category tab strip (LB/RB): Kinowy, Przegląd.
     bool carousel = false;   // One row of cases around the focused one: Półka, Coverflow.
-    bool actions = false;    // Graj / Instaluj and "…" beside the list: Szczegółowy, Scena.
+    bool actions = false;    // Graj / Instaluj and "…" beside the list: Szczegółowy, Scena, Big Box.
     bool poster_art = false; // 2:3 posters (Siatka's and Coverflow's own options decide theirs).
     bool metadata = false;   // The focused game's year, genres and description, fetched after a pause.
 };
@@ -82,6 +89,7 @@ constexpr Traits traits(View view) {
     case View::overview: return {Family::cinematic, false, true, false, false, false, true};
     case View::detailed:
     case View::stage: return {Family::detailed, true, false, false, true, false, true};
+    case View::big_box: return {Family::big_box, true, false, false, true, true, true};
     case View::coverflow:
     case View::bookshelf: return {Family::coverflow, false, false, true, false, true, true}; // Year, developer, playtime under the cover.
     default: return {};
@@ -103,12 +111,12 @@ inline bool pinnedHeader(View view) { return view != View::grid; }
 // The drawer's rows; a family's row opens its first view (Kinowy keeps its scrolling).
 inline int drawerRow(View view) { return static_cast<int>(family(view)); }
 inline View drawerView(int row) {
-    constexpr View first[drawer_rows] = {View::grid, View::list, View::cinematic, View::detailed, View::bookshelf};
+    constexpr View first[drawer_rows] = {View::grid, View::list, View::cinematic, View::detailed, View::bookshelf, View::big_box};
     return first[std::clamp(row, 0, drawer_rows - 1)];
 }
 // The views Ustawienia offers as a library's default view, each by itself.
 inline constexpr View default_views[] = {View::grid, View::list, View::list_plus, View::cinematic, View::overview, View::detailed,
-                                         View::stage, View::bookshelf};
+                                         View::stage, View::bookshelf, View::big_box};
 constexpr int default_view_count = static_cast<int>(std::size(default_views));
 inline int defaultViewChoice(View view) {
     if (view == View::coverflow) view = View::bookshelf;
@@ -160,6 +168,7 @@ inline constexpr Variant variants[] = {
     {Family::cinematic, View::overview},
     {Family::detailed, View::detailed}, {Family::detailed, View::stage},
     {Family::coverflow, View::bookshelf}, {Family::coverflow, View::coverflow, 0}, {Family::coverflow, View::coverflow, 1},
+    {Family::big_box, View::big_box},
 };
 inline int variantCount(Family family) {
     int count = 0;
@@ -216,6 +225,7 @@ inline const wchar_t* label(Filter filter) {
     case Filter::vr: return L"VR";
     case Filter::game_pass: return L"Game Pass";
     case Filter::owned: return tr(L"Kupione");
+    case Filter::mac_native: return tr(L"Natywne na Apple Silicon");
     default: return tr(L"Nigdy nie grane");
     }
 }
@@ -242,6 +252,7 @@ inline const wchar_t* label(View view) {
     case View::stage: return tr(L"Scena");
     case View::coverflow: return tr(L"Coverflow");
     case View::overview: return tr(L"Przegląd");
+    case View::big_box: return L"Big Box";
     case View::bookshelf: return tr(L"Coverflow"); // Its Półka variant: one drawer row.
     default: return tr(L"Siatka");
     }
@@ -253,6 +264,7 @@ inline const wchar_t* label(Family family) {
     case Family::cinematic: return tr(L"Kinowy");
     case Family::detailed: return tr(L"Szczegółowy");
     case Family::coverflow: return tr(L"Coverflow");
+    case Family::big_box: return L"Big Box";
     default: return tr(L"Siatka");
     }
 }
@@ -265,6 +277,7 @@ inline const wchar_t* label(const Variant& variant) {
     case View::detailed: return tr(L"Karta");
     case View::stage: return tr(L"Scena");
     case View::bookshelf: return tr(L"Półka");
+    case View::big_box: return L"Big Box";
     case View::coverflow: return variant.detail == 1 ? tr(L"Piracka płyta") : L"Steelbook";
     default: return tr(L"Lista");
     }

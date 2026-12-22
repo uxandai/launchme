@@ -49,15 +49,25 @@ struct Fold {
     const wchar_t* description;
 };
 inline constexpr Fold folds[] = {
+#ifdef __APPLE__
+    {"runner", catalog::Section::runner, trKey(L"Wine i prefiks"), trKey(L"Wersja Wine i prefiks gry.")},
+    {"proton", catalog::Section::proton, L"Wine", trKey(L"Pamięć gier 32-bitowych, język i logi.")},
+#else
     {"runner", catalog::Section::runner, trKey(L"Proton / Wine i prefiks"), trKey(L"Wersja Protona lub Wine, prefiks gry i umu-launcher.")},
     {"proton", catalog::Section::proton, trKey(L"Proton i Wine"), trKey(L"Synchronizacja, DirectX, HDR, FSR, pady, dźwięk i logi.")},
+#endif
+    {"mac", catalog::Section::mac, trKey(L"Grafika na Macu"), trKey(L"Silnik grafiki, DLSS i skalowanie MetalFX, ray tracing, licznik FPS.")},
     {"extras", catalog::Section::extras, trKey(L"Dodatki i obejścia"),
      trKey(L"Niskie opóźnienie, OptiScaler, filmiki, stare DirectX, okna i dźwięk (Proton-CachyOS, GE-Proton).")},
     {"dll", std::nullopt, trKey(L"Biblioteki DLL"), trKey(L"Mody, ReShade i ładowarki ASI (WINEDLLOVERRIDES).")},
     {"nvidia", catalog::Section::nvidia, L"NVIDIA", trKey(L"DLSS, Reflex, laptopy z PRIME i pamięć shaderów.")},
     {"mesa", catalog::Section::mesa, trKey(L"AMD i Mesa"), trKey(L"RADV, Vulkan i OpenGL na kartach AMD i Intel.")},
+#ifdef __APPLE__
+    {"wrappers", catalog::Section::wrappers, trKey(L"Własne polecenie"), trKey(L"Polecenie uruchamiane przed grą.")},
+#else
     {"wrappers", catalog::Section::wrappers, trKey(L"Nakładki i wrappery"),
      trKey(L"GameMode, MangoHud, generowanie klatek lsfg-vk, gamescope i własne polecenie.")},
+#endif
     {"gamescope", catalog::Section::gamescope, L"Gamescope", trKey(L"Rozdzielczość, skalowanie i limit klatek gamescope.")},
     {"game", catalog::Section::game, trKey(L"Zmienne i argumenty"), trKey(L"Zmienne środowiska, argumenty, folder roboczy i skrypty.")},
 };

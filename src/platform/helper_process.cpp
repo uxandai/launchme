@@ -1,15 +1,27 @@
 #include "helper_process.hpp"
+#include "unix_descriptors.hpp"
 #ifdef _WIN32
 #include "command_line.hpp"
 
 #include <Windows.h>
 
 #include <algorithm>
+#include <chrono>
 #include <cwctype>
 #include <map>
+#include <optional>
 
 namespace helper_process {
 namespace {
+// Standard output handed over line by line as well: `seen` is where the next line starts. A talkative
+// helper keeps only its last part (the whole output is for helpers that answer with a document).
+void outputLines(std::string& output, size_t& seen, const std::function<void(std::string_view)>& line, bool last) {
+    if (!line) return;
+    for (size_t end; (end = output.find_first_of("\r\n", seen)) != std::string::npos; seen = end + 1)
+        if (end > seen) line(std::string_view(output).substr(seen, end - seen));
+    if (last && seen < output.size()) { line(std::string_view(output).substr(seen)); seen = output.size(); }
+    if (seen > 1024 * 1024) { output.erase(0, seen - 64 * 1024); seen = 64 * 1024; }
+}
 struct Handle {
     HANDLE h = nullptr;
     explicit Handle(HANDLE value = nullptr) : h(value) {}
@@ -26,7 +38,8 @@ std::wstring upper(std::wstring text) {
 
 Result run(const std::filesystem::path& executable, const std::filesystem::path& working_directory,
            const std::vector<std::wstring>& arguments, const Environment& environment,
-           const std::function<bool()>& cancel, const std::function<void(std::string_view)>& error_line) {
+           const std::function<bool()>& cancel, const std::function<void(std::string_view)>& error_line,
+           const std::function<void(std::string_view)>& output_line, unsigned) {
     Result result;
     if (cancel && cancel()) return result;
     SECURITY_ATTRIBUTES sa{sizeof(sa), nullptr, TRUE};
@@ -81,7 +94,7 @@ Result run(const std::filesystem::path& executable, const std::filesystem::path&
     result.started = true;
     CloseHandle(out_write.h); out_write.h = nullptr; CloseHandle(err_write.h); err_write.h = nullptr;
     ResumeThread(thread.h);
-    std::string pending; bool overflow = false;
+    std::string pending; bool overflow = false; size_t seen = 0;
     const auto drain = [&](HANDLE pipe, bool output) {
         for (;;) {
             DWORD available = 0, received = 0;
@@ -104,10 +117,12 @@ Result run(const std::filesystem::path& executable, const std::filesystem::path&
     const auto cancelled = [&] { return cancel && cancel(); };
     for (;;) {
         drain(out_read.h, true); drain(err_read.h, false);
+        outputLines(result.output, seen, output_line, false);
         if (cancelled() || overflow) { TerminateJobObject(job.h, 1); WaitForSingleObject(process.h, 5000); result.output.clear(); return result; }
         if (WaitForSingleObject(process.h, 40) == WAIT_OBJECT_0) break;
     }
     drain(out_read.h, true); drain(err_read.h, false);
+    outputLines(result.output, seen, output_line, true);
     if (error_line && !pending.empty()) error_line(pending);
     DWORD exit = 1; GetExitCodeProcess(process.h, &exit);
     result.exit_code = exit;
@@ -134,6 +149,15 @@ extern char** environ;
 
 namespace helper_process {
 namespace {
+// Standard output handed over line by line as well: `seen` is where the next line starts. A talkative
+// helper keeps only its last part (the whole output is for helpers that answer with a document).
+void outputLines(std::string& output, size_t& seen, const std::function<void(std::string_view)>& line, bool last) {
+    if (!line) return;
+    for (size_t end; (end = output.find_first_of("\r\n", seen)) != std::string::npos; seen = end + 1)
+        if (end > seen) line(std::string_view(output).substr(seen, end - seen));
+    if (last && seen < output.size()) { line(std::string_view(output).substr(seen)); seen = output.size(); }
+    if (seen > 1024 * 1024) { output.erase(0, seen - 64 * 1024); seen = 64 * 1024; }
+}
 struct Descriptor {
     int fd = -1;
     Descriptor() = default;
@@ -145,7 +169,7 @@ struct Descriptor {
 // Close-on-exec on both ends: no other child of Launchme may hold the helper's pipes open.
 bool pipeOf(Descriptor& read_end, Descriptor& write_end) {
     int fds[2];
-    if (::pipe2(fds, O_CLOEXEC) != 0) return false;
+    if (!unix_descriptors::pipe(fds)) return false;
     read_end.fd = fds[0]; write_end.fd = fds[1];
     return ::fcntl(read_end.fd, F_SETFL, ::fcntl(read_end.fd, F_GETFL) | O_NONBLOCK) == 0;
 }
@@ -173,7 +197,8 @@ std::vector<std::string> environmentOf(const Environment& overrides) {
 
 Result run(const std::filesystem::path& executable, const std::filesystem::path& working_directory,
            const std::vector<std::wstring>& arguments, const Environment& environment,
-           const std::function<bool()>& cancel, const std::function<void(std::string_view)>& error_line) {
+           const std::function<bool()>& cancel, const std::function<void(std::string_view)>& error_line,
+           const std::function<void(std::string_view)>& output_line, unsigned grace) {
     Result result;
     const auto cancelled = [&] { return cancel && cancel(); };
     if (cancelled() || !executable.is_absolute()) return result;
@@ -196,7 +221,7 @@ Result run(const std::filesystem::path& executable, const std::filesystem::path&
     result.started = true;
     out_write.reset(); err_write.reset();
 
-    std::string pending; bool overflow = false;
+    std::string pending; bool overflow = false; size_t seen = 0;
     const auto line = [&](std::string_view chunk) {
         if (!error_line) return;
         pending.append(chunk);
@@ -219,12 +244,18 @@ Result run(const std::filesystem::path& executable, const std::filesystem::path&
             else result.output.append(buffer, static_cast<size_t>(received));
         }
     };
+    std::optional<std::chrono::steady_clock::time_point> asked;
     for (;;) {
         pollfd fds[2]{{out_read.fd, POLLIN, 0}, {err_read.fd, POLLIN, 0}};
         if (out_read.fd >= 0 || err_read.fd >= 0) ::poll(fds, 2, 40);
         else ::usleep(40 * 1000);
         drain(out_read, true); drain(err_read, false);
-        if (cancelled() || overflow) {
+        outputLines(result.output, seen, output_line, false);
+        if (grace && !overflow && !asked && cancelled()) { // Tools it put in groups of their own end only through it.
+            ::kill(-pid, SIGTERM);
+            asked = std::chrono::steady_clock::now();
+        }
+        if (overflow || (cancelled() && (!asked || std::chrono::steady_clock::now() - *asked > std::chrono::milliseconds(grace)))) {
             process_spawn::killGroup(pid);
             result.output.clear();
             return result;
@@ -243,6 +274,7 @@ Result run(const std::filesystem::path& executable, const std::filesystem::path&
     int status = 0;
     pid_t reaped;
     while ((reaped = ::waitpid(pid, &status, 0)) < 0 && errno == EINTR) {}
+    outputLines(result.output, seen, output_line, true);
     if (error_line && !pending.empty()) error_line(pending);
     if (overflow) { result.output.clear(); return result; }
     result.exit_code = reaped != pid ? 1 : WIFEXITED(status) ? WEXITSTATUS(status) : 128 + (WIFSIGNALED(status) ? WTERMSIG(status) : 0);

@@ -92,7 +92,7 @@ int LauncherUiTest::ux076(HWND window) {
     if (!app.desktop_menu_ || app.desktop_menu_->kind != Menu::Kind::start || app.desktop_menu_->items.size() != static_cast<size_t>(Launcher::desktopStartCount()) + 2) return 12043;
     if (!capture(L"ux076-getting-started-menu.png")) return 12044;
     app.desktopMenuPick(app.desktop_menu_->items[0], false); // Platformy i konta: Ustawienia → Biblioteka.
-    if (!app.settingsOpen() || app.settings_state_.category != static_cast<int>(settings_ui::Category::library) || app.desktopStartDone() != 1 || !app.desktopStartStepDone(0)) return 12045;
+    if (!app.settingsOpen() || app.settings_state_.category != static_cast<int>(settings_ui::Category::library) || app.desktopStartDone() != 1 || !app.firstStepDone(0)) return 12045;
     app.back(); settle();
     app.desktop_mode_ = true;
     app.desktopActivate({Target::start_card, 0});
@@ -100,10 +100,10 @@ int LauncherUiTest::ux076(HWND window) {
     app.desktopMenuPick(app.desktop_menu_->items.back(), false);
     if (!app.settings_.start_hidden || app.desktopStartShown()) return 12046;
     app.startReset();
-    if (app.settings_.start_hidden || app.settings_.start_done != 0 || !app.desktopStartShown()) return 12047;
+    if (app.settings_.start_hidden || app.settings_.start_done != 0 || app.settings_.tour_done || !app.desktopStartShown()) return 12047;
     app.settings_.start_done = (1u << Launcher::desktopStartCount()) - 1; // Everything done: the card goes.
     if (app.desktopStartShown()) return 12048;
-    app.settings_.start_done = 0; app.settings_.start_hidden = true;
+    app.settings_.start_done = 0; app.settings_.start_hidden = true; app.settings_.tour_done = true;
     // The reset row is in Ustawienia → System.
     app.openSettings();
     app.settings_state_.selectCategory(static_cast<int>(settings_ui::Category::system));
@@ -122,6 +122,7 @@ int LauncherUiTest::ux076(HWND window) {
     if (!capture(L"ux076-identify-lookup.png")) return 12052;
     auto answer = std::make_unique<IdentifyMessage>(); answer->generation = app.identify_token_->load();
     answer->search.games = {{501, L"Game 0", L"2020-01-01", L"Switch"}, {502, L"Game 0 Deluxe", L"2021-01-01", L"Switch"}};
+    state.opened_ms = GetTickCount64(); // However long the capture took.
     app.onIdentify(std::move(answer));
     // The match waits until the dialog has shown for 3 s ("Dopasuj ręcznie" still possible), then is taken.
     if (state.applying || !state.accept_ms) return 12063;

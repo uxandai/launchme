@@ -2,6 +2,7 @@
 #include "steam_appinfo.hpp"
 #include "../platform/unicode_text.hpp"
 #include "visibility.hpp"
+#include "../net/url_encoding.hpp"
 #include "../platform/text_encoding.hpp"
 #include "../platform/system.hpp"
 
@@ -238,7 +239,10 @@ bool steamTool(const Game& game) {
 
 std::filesystem::path findSteamRoot() {
     if (auto value = system_info::environment(L"STEAM_DIR", 4095); value && !value->empty()) return *value;
-#ifndef _WIN32
+#ifdef __APPLE__
+    const auto home = std::filesystem::path(system_info::environment(L"HOME").value_or(L""));
+    return home.empty() ? home : home / "Library" / "Application Support" / "Steam";
+#elif !defined(_WIN32)
     // Native (~/.steam/steam links to the real one), then the Flatpak and Snap packages.
     const auto home = std::filesystem::path(system_info::environment(L"HOME").value_or(L""));
     const auto data = xdg_paths::dataHome();
@@ -399,6 +403,14 @@ std::filesystem::path steamExecutable(const std::filesystem::path& steam_root) {
     if (steam_flatpak::owns(steam_root) && !std::filesystem::is_regular_file(exe, ec))
         return xdg_paths::flatpakWrapper(L"com.valvesoftware.Steam");
 #endif
+#ifdef __APPLE__
+    // The client is an application of its own; its data folder holds no program to start.
+    if (!std::filesystem::is_regular_file(exe, ec) && steam_root == findSteamRoot()) {
+        const auto home = std::filesystem::path(system_info::environment(L"HOME").value_or(L""));
+        for (const auto& folder : {std::filesystem::path("/Applications"), home / "Applications"})
+            if (const auto client = folder / "Steam.app" / "Contents" / "MacOS" / "steam_osx"; std::filesystem::is_regular_file(client, ec)) return client;
+    }
+#endif
     return std::filesystem::is_regular_file(exe, ec) ? exe.lexically_normal() : std::filesystem::path{};
 }
 
@@ -407,6 +419,7 @@ GameAction silentSteamAction(GameAction action, const std::filesystem::path& ste
     if (action.kind != ActionKind::play || steam_exe.empty() || !action.arguments.empty() ||
         !action.target.starts_with(prefix) || action.target.size() == prefix.size() ||
         action.target.find_first_not_of(L"0123456789", prefix.size()) != std::wstring::npos) return action;
+    if (steam_exe.filename() == L"steam_osx") return action; // macOS: the link itself, handed to the running client.
     // The same form as Steam's registered steam:// handler ("steam.exe" -- "%1"), with -silent first.
     action.arguments = L"-silent -- \"" + action.target + L"\"";
     action.target = steam_exe.wstring();
@@ -424,6 +437,11 @@ GameAction steamOptionsAction(GameAction action, const std::filesystem::path& st
     const auto first = line.find_first_not_of(L' ');
     if (first == std::wstring::npos) return action;
     line = line.substr(first, line.find_last_not_of(L' ') - first + 1);
+    if (steam_exe.filename() == L"steam_osx") {
+        // steam://run/<id>//<options>/: Steam's own link with options; it asks the player to confirm them.
+        action.target = L"steam://run/" + std::to_wstring(app_id) + L"//" + url_encoding::component(line) + L"/";
+        return action;
+    }
     action.arguments = (silent ? L"-silent -applaunch " : L"-applaunch ") + std::to_wstring(app_id) + L' ' + line;
     action.target = steam_exe.wstring();
     action.working_directory = steam_exe.parent_path();

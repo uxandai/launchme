@@ -137,7 +137,9 @@ void Launcher::customEditorFlags(custom_game_ui::State& ui, const Game& game) {
         }
     }
     const unsigned bits = launchFlags(game);
-#ifdef _WIN32
+#ifdef __APPLE__
+    if (compatGame(game)) // Only DXMT can limit one here.
+#endif
     // Per-game FPS limit right in Launch properties (instead of digging into System → FPS i limiter).
     {
         static constexpr int presets[] = {-1, 0, 30, 40, 45, 60, 72, 90, 120, 144, 165, 240};
@@ -150,7 +152,6 @@ void Launcher::customEditorFlags(custom_game_ui::State& ui, const Game& game) {
         }
         ui.options.push_back({Kind::fps_limit, tr(L"Limit FPS")});
     }
-#endif
     ui.options.push_back({Kind::log, tr(L"Zapisuj logi"), {}, (bits & launch_flag::log) != 0});
     // Aurelia's own output (-vv) of its launches and saves' syncs, where Aurelia can run the game.
     if (aurelia_active_ && aurelia_authenticated_ && aurelia::validGame(game) && !game.steam_client_only && (choices.aurelia_shown || choices.aurelia))
@@ -198,11 +199,11 @@ void Launcher::launchChoicesShow(custom_game_ui::State& ui) const {
     std::wstring line;
     if (game.source == GameSource::steam && game.kind == GameKind::steam)
 #ifdef _WIN32
-        line = aurelia ? tr(L"Uruchamia Aurelia: czas gry i osiągnięcia tylko przy Steamie włączonym na tym koncie; opcje niżej działają tylko przez Steam.") :
+        line = aurelia ? tr(L"Uruchamia Aurelia. Czas gry i osiągnięcia liczą się tylko przy włączonym Steamie; opcje niżej działają tylko przez Steam.") :
 #else
         line = aurelia ? tr(L"Uruchamia Aurelia, bez Steam: bez czasu gry i osiągnięć; opcje niżej działają tylko przez Steam.") :
 #endif
-                         tr(L"Uruchamia Steam: opcje niżej dopisuje do steam.exe -applaunch.");
+                         tr(L"Uruchamia Steam. Opcje niżej dostaje gra.");
     else if (!game.rom.empty()) {
         if (ui.target == custom_game_ui::Target::custom && !custom_games::trim(ui.fields[custom_game_ui::arguments_field]).empty())
             line = tr(L"Uruchamia polecenie emulatora wpisane niżej.");
@@ -215,7 +216,7 @@ void Launcher::launchChoicesShow(custom_game_ui::State& ui) const {
     else if (game.source == GameSource::steam && game.kind == GameKind::nonsteam) line = tr(L"Uruchamia skrót Steam (bez opcji uruchamiania).");
     else if (game.source == GameSource::battlenet && (game.openbnet_managed ||
              unicode_text::equalIgnoreCase(fileName(game.play_action.target), L"launchme-openbnet.exe") ||
-             fileName(game.play_action.target) == L"openbattlenet")) line = tr(L"Uruchamia OpenBNet.");
+             fileName(game.play_action.target) == L"launchme-openbnet" || fileName(game.play_action.target) == L"openbattlenet")) line = tr(L"Uruchamia OpenBNet.");
     else if (game.installed && game.executable.is_absolute() && game.play_action.target == game.executable.wstring())
         line = tr(L"Uruchamia plik gry wskazany niżej.");
     else if (game.installed && game.source == GameSource::xbox && game.xbox_own_install)

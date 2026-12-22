@@ -6,6 +6,10 @@
 //              then started with its own window (src/store/launcher_install.cpp);
 //   flatpak    Linux: the native build from Flathub, for this user;
 //   wine       Linux: the vendor's Windows installer inside a Wine prefix the user picks;
+//   brew       macOS: the native application, a Homebrew cask;
+//   soju       macOS: the vendor's Windows client in Soju's Wine, set up by Soju itself in a Terminal window
+//              (it asks for Rosetta and Apple's licence there); never the first choice: Launchme's own
+//              Epic, GOG, Amazon, Battle.net and Xbox support needs no client;
 //   page       its download page, when nothing above can install it.
 // Everything here is pure (the machine's facts come through Probe), so it is unit-tested offline.
 #include <array>
@@ -19,7 +23,7 @@
 #include <vector>
 
 namespace launchers {
-enum class Group { stores, emulation };
+enum class Group { stores, streaming, emulation };
 
 struct Entry {
     std::string_view id;
@@ -40,13 +44,32 @@ struct Entry {
 std::span<const Entry> catalog();
 const Entry* find(std::string_view id);
 
-enum class Method { winget, installer, flatpak, wine, page };
+enum class Method { winget, installer, flatpak, wine, page, brew, soju };
+
+// What macOS has of an entry; empty parts: none.
+struct MacBuild {
+    std::string_view id;
+    std::string_view cask;    // Homebrew's name of the native application.
+    std::wstring_view app;    // Its bundle in /Applications or ~/Applications.
+    std::string_view soju;    // Soju's name of the Windows client (SOJU_PLATFORMS, `soju <name>`).
+    std::wstring_view bottle; // Its prefix in Soju's folder.
+};
+const MacBuild* macBuild(const Entry& entry);
 struct Machine {
     bool windows = true;
     bool winget = false;  // Windows: winget.exe answers.
     bool flatpak = false; // Linux: flatpak is installed.
     bool wine = false;    // Linux: umu, a Proton or Wine is there to run the installer.
+    bool mac = false;     // macOS: only brew, soju and page below apply.
+    bool brew = false;    // macOS: Homebrew is installed (Soju comes from it too).
 };
+constexpr bool systemMac() {
+#ifdef __APPLE__
+    return true;
+#else
+    return false;
+#endif
+}
 // What can install it here, best first; empty: it is not offered on this system.
 std::vector<Method> methods(const Entry& entry, const Machine& machine);
 
@@ -56,6 +79,11 @@ std::vector<std::wstring> wingetArguments(const Entry& entry);
 bool wingetAlreadyInstalled(unsigned long exit_code);
 // flatpak's argument lists, in order: the user's Flathub remote, then the install.
 std::vector<std::vector<std::wstring>> flatpakCommands(const Entry& entry);
+// Homebrew's arguments for the cask, and for removing it.
+std::vector<std::wstring> brewArguments(const Entry& entry);
+std::vector<std::wstring> brewUninstallArguments(const Entry& entry);
+// The Terminal script that installs Soju when it is missing and has it set up this client (or its engine alone).
+std::string sojuScript(const Entry& entry, const std::filesystem::path& brew);
 // Removing one: winget's and flatpak's arguments (the user's own Flatpak installation).
 std::vector<std::wstring> wingetUninstallArguments(const Entry& entry);
 std::vector<std::wstring> flatpakUninstallArguments(const Entry& entry);
@@ -72,6 +100,9 @@ struct Probe {
     std::function<std::filesystem::path(std::wstring_view command)> which;                  // Linux: on PATH.
     std::vector<std::filesystem::path> flatpak_apps;                                        // Linux: .../flatpak/app folders.
     std::vector<std::wstring> prefix_users;                                                 // Linux: user folders of a prefix ("steamuser", the login).
+    bool mac = false;
+    std::vector<std::filesystem::path> applications;                                        // macOS: folders of .app bundles.
+    std::filesystem::path soju_base, soju;                                                  // macOS: Soju's folder and its command.
     std::function<std::filesystem::path(std::string_view id)> wine_prefix;                  // Linux: the prefix it was installed into here.
 };
 Probe systemProbe(const std::filesystem::path& config);
@@ -84,7 +115,7 @@ struct Found {
 std::optional<Found> detect(const Entry& entry, const Probe& probe);
 // What can remove an installed launcher here: winget on Windows (when it knows the package), flatpak for
 // a Flatpak; nothing for a Windows build in a Wine prefix (its own uninstaller, or the prefix, is the user's).
-enum class Removal { none, winget, flatpak };
+enum class Removal { none, winget, flatpak, brew };
 Removal removal(const Entry& entry, const Machine& machine, const Found& found);
 // %NAME% parts replaced; empty when a variable is unknown.
 std::wstring expand(std::wstring_view path, const Probe& probe);

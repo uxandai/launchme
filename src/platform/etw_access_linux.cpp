@@ -1,4 +1,4 @@
-// Linux: there is no ETW; the FPS widget is Windows-only, so nothing is ever missing or grantable.
+// Linux: and macOS: there is no ETW; the frames come from the game's own start (game_hud.hpp), so nothing is ever missing or grantable.
 #include "etw_access.hpp"
 
 namespace etw_access {

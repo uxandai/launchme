@@ -2,9 +2,10 @@
 // itch.io API v2 client (https://api.itch.io):
 // - Authenticated with the user's API key (Authorization header, stored encrypted via protected_file).
 // - Paginated owned-keys library fetch (bounded to prevent runaway pagination).
-// - Upload listing and best-upload selection for Windows or Linux (with Windows fallback for Proton).
+// - Upload listing and best-upload selection for this system (Windows builds as the fallback for Wine and Proton).
 // - Distinguishes 401 unauthorized (invalid/revoked key) from 403 scope_denied (key valid, endpoint
 //   lacks scope such as game sessions) so callers degrade gracefully without signing the user out.
+#include "../model/game_system.hpp"
 #include "../net/http.hpp"
 
 #include <cstdint>
@@ -47,7 +48,8 @@ struct Upload {
     bool p_windows = false;
     bool p_linux = false;
     bool p_osx = false;
-    std::string channel_name;
+    std::string channel_name, md5; // md5: lowercase; empty when itch.io gives none.
+    uint64_t build = 0;            // Pushed with itch.io's butler: its build, a new one with every update.
 };
 
 struct HttpCall {
@@ -66,8 +68,10 @@ std::vector<OwnedGame> fetchOwnedGames(const std::string& api_key, ApiError& err
 std::vector<Upload> fetchUploads(const std::string& api_key, uint64_t game_id, uint64_t download_key_id,
                                  ApiError& error, Transport transport = nullptr);
 
-// Picks the best upload for the current OS (prefers native builds; on Linux falls back to Windows for Proton).
-std::optional<Upload> selectBestUpload(const std::vector<Upload>& uploads, bool target_windows);
+// How well an upload suits `host`: its own build first, then a Windows one (Wine, Proton). Zero or less: it
+// is for another system, or no game (a soundtrack, a manual).
+int uploadScore(const Upload& upload, GameSystem host);
+std::optional<Upload> selectBestUpload(const std::vector<Upload>& uploads, GameSystem host = hostGameSystem());
 
 // Resolves a short-lived signed download URL for an upload without following external redirects automatically.
 std::wstring resolveDownloadUrl(const std::string& api_key, uint64_t upload_id, uint64_t download_key_id,

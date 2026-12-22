@@ -6,6 +6,7 @@
 #ifndef _WIN32
 #include "compat_internal.hpp"
 #include "../artwork/cover_cache.hpp"
+#include "../library/mac_build.hpp"
 #include "../library/shortcuts.hpp"
 #include "../library/steam_accounts.hpp"
 #include "../library/xdg_paths.hpp"
@@ -252,11 +253,31 @@ void Launcher::compatRefreshDatabase() {
 }
 
 bool Launcher::compatToolReady(const Game& game) const {
+#ifdef LAUNCHME_UI_TEST // The fixtures' Windows games have their engine, whatever this computer has.
+    (void)game;
+    return true;
+#else
     const auto launch = store::compatLaunch(game);
-    return compat_tools::resolve(compat_tools::discover(), launch ? launch->options.compat_tool : std::string("default")).has_value();
+    const auto tool = compat_tools::resolve(compat_tools::discover(), launch ? launch->options.compat_tool : std::string("default"));
+#ifdef __APPLE__
+    if (tool && wine_runner::rosettaMissing(*tool)) return false; // macOS asks for it only when an app is opened from Finder.
+#endif
+    return tool.has_value();
+#endif
 }
 
 void Launcher::compatProvision(const Game& game) {
+#ifdef __APPLE__
+    const auto launch = store::compatLaunch(game);
+    if (const auto tool = compat_tools::resolve(compat_tools::discover(), launch ? launch->options.compat_tool : std::string("default")); tool && wine_runner::rosettaMissing(*tool)) {
+        showNotification(NotificationKind::error, game.name, tr(L"Silnik gier Windows potrzebuje Rosetty. Wpisz w Terminalu: softwareupdate --install-rosetta"));
+        return;
+    }
+    // The engine here is Soju's, a program of its own: the store opens where it installs.
+    showNotification(NotificationKind::error, game.name, tr(L"To gra Windows: najpierw zainstaluj Soju w Sklepie → Launchery."));
+    if (!desktop_mode_ && settings_.store_hub) { store_tab_ = 0; openStores(); }
+    return;
+#endif
     const auto key = gameKey(game);
     if (compat_.install) { // A download is on already: the game starts after it.
         compat_.launch_after = key;
@@ -403,6 +424,27 @@ void Launcher::compatPrefixAction(const std::filesystem::path& prefix, const std
     if (error) { failed(error); return; }
     process_spawn::reapLater(pid); // Nobody else waits for it.
     showNotification(NotificationKind::launch, title, tr(L"Uruchomiono w prefiksie"));
+}
+
+// The prefix once more under a name of its own, to try a patch, a mod or another Wine on.
+void Launcher::compatCopyPrefix(const std::filesystem::path& prefix) {
+    const auto info = store::prefixInfo(prefix);
+    const auto name = compatPrefixLaunch(prefix).title + L" (" + tr(L"kopia") + L")";
+    const auto copy = store::newPrefix(name, info.compat_tool);
+    const auto failed = [name](Launcher& app) { app.showNotification(NotificationKind::error, tr(L"Nie udało się skopiować prefiksu"), name); };
+    if (copy.empty()) { failed(*this); return; }
+    showNotification(NotificationKind::launch, name, tr(L"Kopiowanie prefiksu…"));
+    const auto alive = alive_; const auto post = uiPost();
+    if (!work_.start([alive, post, prefix, copy, name, failed] {
+        const bool done = wine_runner::copyPrefix(prefix, copy, [&] { return !alive->load(); });
+        if (!done) store::forgetPrefix(copy);
+        if (!alive->load()) return;
+        post([done, name, failed](Launcher& app) {
+            if (done) app.showNotification(NotificationKind::launch, name, tr(L"Kopia prefiksu gotowa"));
+            else failed(app);
+            app.compatLoadTools();
+        });
+    })) { store::forgetPrefix(copy); std::error_code ec; std::filesystem::remove(copy, ec); failed(*this); }
 }
 
 // Protontricks for any game, not only Steam's: the game's own launch (its tool, prefix, umu ID and

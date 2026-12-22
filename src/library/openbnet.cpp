@@ -101,6 +101,12 @@ Locations locations(const fs::path& games) {
     paths.games = games;
     const auto program = system_info::executablePath().parent_path() / "launchme-openbnet.exe";
     if (program.is_absolute() && file_io::isFile(program)) paths.program = program;
+#elif defined(__APPLE__)
+    // Launchme's own helper as on Windows (helpers/openbnet): the upstream client is GTK and Proton, for Linux only.
+    paths.native_windows = true;
+    paths.games = games;
+    const auto program = system_info::executablePath().parent_path() / "launchme-openbnet";
+    if (program.is_absolute() && file_io::isFile(program) && access(program.c_str(), X_OK) == 0) paths.program = program;
 #else
     (void)games;
     const auto config = xdg_paths::configHome();
@@ -146,12 +152,8 @@ std::wstring_view runtimeForSwitcher(const fs::path& program) {
     return {};
 }
 
-fs::path installedProgram(const Game& game) {
-    const auto& root = game.install_directory;
-    if (!root.is_absolute() || (!game.installed && !game.installation.playable)) return {};
-    const auto code = product(game);
-    if (code.empty()) return {};
-    if (game.openbnet_managed) {
+static fs::path programIn(const fs::path& root, const std::string& code, bool managed) {
+    if (managed) {
         if (file_io::readText(root / ".launchme-owner", 64) != code) return {};
         const auto hint = file_io::readText(root / ".launchme-executable", 32768);
         if (!hint.empty()) {
@@ -163,6 +165,13 @@ fs::path installedProgram(const Game& game) {
     for (const auto& item : products)
         if (code == item.code) return installed_program::resolve(root, item.program);
     return {};
+}
+
+fs::path installedProgram(const Game& game) {
+    const auto& root = game.install_directory;
+    if (!root.is_absolute() || (!game.installed && !game.installation.playable)) return {};
+    const auto code = product(game);
+    return code.empty() ? fs::path{} : programIn(root, code, game.openbnet_managed);
 }
 
 fs::path savedFolder(const fs::path& records, const std::string& code) {
@@ -189,8 +198,17 @@ bool ready(const fs::path& folder, const std::string& code) {
 
 GameAction play(const fs::path& program, const fs::path& folder, const std::string& code) {
     if (!known(code) || !program.is_absolute() || !folder.is_absolute()) return {};
+#ifdef __APPLE__
+    auto game = programIn(folder, code, file_io::isFile(folder / ".launchme-owner"));
+    // Not where the hint says: the helper finds the program itself, this one only names it in the command.
+    if (game.empty()) for (const auto& item : products) if (code == item.code) game = folder / item.program;
+    GameAction action{game.wstring(), {}, game.parent_path(), ActionKind::play};
+    action.wrapper = {program.wstring(), L"--play", text_encoding::wideLenient(code), L"--root", folder.wstring(), L"--"};
+    return action;
+#else
     return {program.wstring(), L"--play " + text_encoding::wideLenient(code) + L" --root " +
         command_line::quoteArgument(folder.wstring()), program.parent_path(), ActionKind::play};
+#endif
 }
 
 void apply(StoreLibrary& library, const Locations& paths) {

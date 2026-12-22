@@ -2,6 +2,7 @@
 // reactions to launcher events (queue, library watch, sessions), the roulette and the PNGtuber
 // rig, all without a network or this machine's environment. `--live` asks the real Gemini model
 // once with GEMINI_API_KEY (manual check, never in CTest).
+#include "fixture_path.hpp"
 #include "companion_fixture.hpp"
 #include "../src/net/companion_affinity.hpp"
 #include "../src/net/companion_characters.hpp"
@@ -17,6 +18,7 @@
 #include "../src/net/companion_weather.hpp"
 #include "../src/net/companion_providers.hpp"
 #include "../src/platform/atomic_file.hpp"
+#include "../src/platform/unicode_text.hpp"
 #include "../src/net/companion_tools.hpp"
 #include "../src/net/elevenlabs.hpp"
 #include "../src/platform/wav.hpp"
@@ -271,8 +273,8 @@ int units() {
             atomic_file::write(root / file, std::string_view("\x89PNG"));
         }
         const auto low = photos::pick(root, hana_look, 5, {}, 1);
-        const auto high = photos::pick(root, hana_look, 15, {L"hana\\00-09\\a.png"}, 1);
-        const auto top = photos::pick(root, hana_look, companion::affinity::max_level, {L"hana\\00-09\\a.png", L"hana\\10-19\\b.png"}, 1);
+        const auto high = photos::pick(root, hana_look, 15, {std::filesystem::path(L"hana/00-09/a.png").make_preferred().wstring()}, 1);
+        const auto top = photos::pick(root, hana_look, companion::affinity::max_level, {std::filesystem::path(L"hana/00-09/a.png").make_preferred().wstring(), std::filesystem::path(L"hana/10-19/b.png").make_preferred().wstring()}, 1);
         const auto locked = photos::pick(root, rin_look, 20, {}, 1);
         const auto opened = photos::pick(root, rin_look, 30, {}, 1);
         const auto nobody = photos::pick(root, static_cast<Look>(7), 99, {}, 1);
@@ -987,7 +989,7 @@ int photoTests() {
     // Hers only; not the recent ones while others are left; all of hers reachable.
     std::set<std::wstring> seen;
     for (uint32_t seed = 0; seed < 60; ++seed) {
-        const auto file = photos::pick(pictures, hana_look, 1, {L"hana\\a.png", L"hana\\b.jpg"}, seed);
+        const auto file = photos::pick(pictures, hana_look, 1, {fixturePath(L"hana\\a.png"), fixturePath(L"hana\\b.jpg")}, seed);
         if (!file || file->filename() == L"a.png" || file->filename() == L"b.jpg" || file->extension() == L".txt" || file->parent_path().filename() == L"pictures") return 604;
         seen.insert(file->filename().wstring());
     }
@@ -1132,9 +1134,9 @@ int hedging() {
 // Manual: one real request with this machine's Gemini key (GEMINI_API_KEY or GOOGLE_API_KEY).
 // The model of the manual runs: LAUNCHME_LIVE_MODEL (e.g. gemini-4-hydrogen), else the default.
 std::string liveModel() {
-    char value[128]{};
-    const DWORD length = GetEnvironmentVariableA("LAUNCHME_LIVE_MODEL", value, sizeof(value));
-    return length && length < sizeof(value) ? std::string(value, length) : std::string(companion::default_model);
+    wchar_t value[128]{};
+    const DWORD length = GetEnvironmentVariableW(L"LAUNCHME_LIVE_MODEL", value, 128);
+    return length && length < 128 ? text_encoding::utf8(std::wstring_view(value, length)) : std::string(companion::default_model);
 }
 
 int live() {
@@ -3001,6 +3003,7 @@ int closeness() {
 
 int main(int argc, char** argv) {
     SetConsoleOutputCP(CP_UTF8);
+    unicode_text::useUnicodeCase(); // As main() does.
     // The built-in characters first; everything after uses the test's own two (companion_fixture.hpp).
     int code = argc == 2 ? 0 : builtIn();
     const companion_fixture::Cast cast;

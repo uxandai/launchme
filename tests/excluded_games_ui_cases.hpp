@@ -6,7 +6,7 @@ int LauncherUiTest::excludedGames(HWND window) {
     if (!app.renderer_.initialize(window)) return 3100;
     app.settings_.enabled_pc_sources = {"gog", "epic", "ea"}; app.settings_.show_uninstalled = true;
     Game gog; gog.kind = GameKind::store; gog.source = GameSource::gog; gog.source_id = "exclude-fixture";
-    gog.name = L"GOG exclusion fixture"; gog.install_directory = L"C:\\Synthetic game"; gog.last_played = 100;
+    gog.name = L"GOG exclusion fixture"; gog.install_directory = fixturePath(L"C:\\Synthetic game"); gog.last_played = 100;
     Game epic = gog; epic.source = GameSource::epic; epic.name = L"Epic exclusion fixture"; epic.installed = false;
     Game private_game = gog; private_game.source_id = "private-fixture"; private_game.name = L"Private exclusion fixture";
     private_game.visibility = GameVisibility::hidden;
@@ -52,9 +52,10 @@ int LauncherUiTest::excludedGames(HWND window) {
     // (installed) uninstall last.
     {
         const auto rows = options() ? app.menuRows() : context_menu::Rows{};
-        std::vector<Item> expected{Item::launch, Item::artwork, Item::retry, Item::merge};
-        if (rows.identify) expected.push_back(Item::identify);
-        expected.insert(expected.end(), {Item::folder, Item::shortcuts});
+        std::vector<Item> expected{Item::launch, Item::artwork, Item::merge};
+        if (rows.compat) expected.insert(expected.begin() + 1, Item::compat); // Off Windows: its Wine or Proton.
+        if (rows.identify && !rows.identified) expected.push_back(Item::identify);
+        expected.push_back(Item::folder); // Another match, the artwork again and the shortcuts: Właściwości gry.
         if (rows.saves) expected.push_back(Item::saves);
         if (rows.recent) expected.push_back(Item::forget_recent);
         expected.insert(expected.end(), {Item::hide, Item::exclude, Item::uninstall});

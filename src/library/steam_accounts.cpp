@@ -83,6 +83,19 @@ bool startProcess(const std::filesystem::path& exe, const std::wstring& argument
 // steam.sh in its own session: Steam outlives the launcher, and is reaped if it does not.
 bool startProcess(const std::filesystem::path& exe, const std::wstring& arguments) {
     if (exe.empty()) return false;
+#ifdef __APPLE__
+    if (exe.filename() == "steam_osx") { // The client takes its orders as links; started, it stays behind.
+        const std::string bundle = exe.parent_path().parent_path().parent_path().string();
+        const std::vector<std::string> open = arguments == L"-shutdown" ? std::vector<std::string>{"/usr/bin/open", "-g", "steam://exit"}
+                                                                        : std::vector<std::string>{"/usr/bin/open", "-g", bundle};
+        process_spawn::Options options;
+        options.session = true;
+        pid_t pid = 0;
+        if (process_spawn::spawn(open, options, pid) != 0) return false;
+        process_spawn::reapLater(pid);
+        return true;
+    }
+#endif
     const bool flatpak = steam_flatpak::script(exe);
     auto line = flatpak ? steam_flatpak::command() : std::vector<std::string>{exe.string()};
     for (auto& argument : process_spawn::splitArguments(text_encoding::utf8Lenient(arguments))) line.push_back(std::move(argument));
@@ -96,9 +109,14 @@ bool startProcess(const std::filesystem::path& exe, const std::wstring& argument
     return true;
 }
 // Steam's client process ("steam", started by steam.sh) while it is alive.
+#ifdef __APPLE__
+constexpr std::string_view steam_client = "steam_osx";
+#else
+constexpr std::string_view steam_client = "steam";
+#endif
 bool steamClient(uint32_t pid) {
     const auto stat = proc_fs::stat(pid);
-    return stat && !stat->ended() && proc_fs::name(pid) == "steam" && proc_fs::owner(pid) == static_cast<uint32_t>(::getuid());
+    return stat && !stat->ended() && proc_fs::name(pid) == steam_client && proc_fs::owner(pid) == static_cast<uint32_t>(::getuid());
 }
 bool ended(uint32_t pid, uint64_t start) {
     const auto stat = proc_fs::stat(pid);
@@ -212,7 +230,7 @@ std::string withAutoLogin(std::string_view vdf, uint64_t steam_id) {
 uint32_t runningSteamProcess() {
     const auto recorded = steam_registry::number({"ActiveProcess"}, "pid");
     if (recorded && *recorded && *recorded <= UINT32_MAX && steamClient(static_cast<uint32_t>(*recorded))) return static_cast<uint32_t>(*recorded);
-    for (const auto pid : proc_fs::processes()) if (steamClient(pid)) return pid;
+    for (const auto pid : proc_fs::named(steam_client)) if (steamClient(pid)) return pid;
     return 0;
 }
 

@@ -1,4 +1,5 @@
 #include "amazon.hpp"
+#include "../platform/float_text.hpp"
 #include "store_updates.hpp"
 #include "../platform/file_io.hpp"
 #include "../net/http_download.hpp"
@@ -37,6 +38,12 @@ using text_encoding::wideLenient;
 #ifdef _WIN32
 constexpr auto helper_digest = "6531790c59f78cea4a8743bf0582d5afda7fb887f5c143391d7339ad0f42ab88";
 constexpr auto helper_url = L"https://github.com/imLinguin/nile/releases/download/v1.2.0/nile_windows_x86_64.exe";
+#elif defined(__APPLE__) && defined(__aarch64__)
+constexpr auto helper_digest = "6cc74eb19117c8c309b0b94657e1e267642a3b4840d7386a133dcf6f3bffeab0";
+constexpr auto helper_url = L"https://github.com/imLinguin/nile/releases/download/v1.2.0/nile_macOS_arm64";
+#elif defined(__APPLE__)
+constexpr auto helper_digest = "93ef4a5d29a378901569e3a854c289d356a0be3503700ebf7ee70586d401b0b0";
+constexpr auto helper_url = L"https://github.com/imLinguin/nile/releases/download/v1.2.0/nile_macOS_x86_64";
 #elif defined(__aarch64__)
 constexpr auto helper_digest = "197859c629c47e4e4d7ed1d2a290b7bef1e778f891ff8ca42ba65dbb020ba751";
 constexpr auto helper_url = L"https://github.com/imLinguin/nile/releases/download/v1.2.0/nile_linux_arm64";
@@ -374,7 +381,7 @@ Profile readProfile(const std::filesystem::path& config) {
                                  profile.account ? profile.account->user_id : std::string{}, profile.account ? profile.account->name : std::wstring{}, nile);
     const auto point = readText(nile / L"syncpoint.raw", 64);
     double seconds = 0;
-    if (const auto [end, error] = std::from_chars(point.data(), point.data() + point.size(), seconds); error == std::errc{} && std::isfinite(seconds) && seconds > 0)
+    if (const auto [end, error] = float_text::fromChars(point.data(), point.data() + point.size(), seconds); error == std::errc{} && std::isfinite(seconds) && seconds > 0)
         profile.synced_at = static_cast<uint64_t>(seconds);
     return profile;
 }

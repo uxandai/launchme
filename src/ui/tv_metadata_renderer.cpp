@@ -21,7 +21,8 @@ using palette::gray;
 // ---- Shared by the dialogs ----------------------------------------------------------------------
 
 void Renderer::dialogScrim(D2D1_COLOR_F color) {
-    color.a *= std::clamp(dialog_motion_, 0.0f, 1.0f);
+    const OwnColours own(*this);
+    color.a = dimAlpha(color.a * std::clamp(dialog_motion_, 0.0f, 1.0f));
     if (color.a <= 0.001f) return;
     brush(color);
     target_->FillRectangle(D2D1::RectF(0, 0, viewport_.width, viewport_.height), solid_.Get());
@@ -46,7 +47,7 @@ Renderer::DialogMotion::~DialogMotion() {
 }
 
 void Renderer::tvDialogFrame(settings_ui::Rect p, const std::wstring& heading, const std::wstring& subtitle) {
-    const auto shape = D2D1::RoundedRect(box(p), 22, 22);
+    const auto shape = corners::rect(box(p), 22, 22);
     tvModalShadow(box(p), 22);
     glassFill(glassPanel(shape), gray(0.055f, 0.94f));
     if (panel_borders_) { brush(gray(1, 0.16f)); target_->DrawRoundedRectangle(shape, solid_.Get(), 1.0f); }
@@ -57,7 +58,7 @@ void Renderer::tvDialogFrame(settings_ui::Rect p, const std::wstring& heading, c
 void Renderer::tvFocusRing(settings_ui::Rect r, float radius, const std::optional<ViewContext::GlideBox>& glide) {
     if (glide) r = {glide->left, glide->top, glide->right, glide->bottom}; // Springing towards r.
     brush(gray(0.96f));
-    target_->DrawRoundedRectangle(D2D1::RoundedRect(D2D1::RectF(r.left - 4, r.top - 4, r.right + 4, r.bottom + 4), radius + 4, radius + 4), solid_.Get(), 2.5f);
+    target_->DrawRoundedRectangle(corners::rect(D2D1::RectF(r.left - 4, r.top - 4, r.right + 4, r.bottom + 4), radius + 4, radius + 4), solid_.Get(), 2.5f);
 }
 
 void Renderer::desktopDialogSheet(settings_ui::Rect p, const std::wstring& title, bool close_hover) {
@@ -118,7 +119,7 @@ void Renderer::drawTvMeta(const desktop_ui::MetaView& meta) {
         const float hover = meta.hover == i ? 1.0f : 0.0f;
         const auto& value = meta.fields[index];
         const float radius = i == 1 ? 16.0f : (f.bottom - f.top) * 0.5f;
-        const auto shape = D2D1::RoundedRect(box(f), radius, radius);
+        const auto shape = corners::rect(box(f), radius, radius);
         brush(focused && meta.selected ? uiAccent(0.22f) : gray(0.025f + 0.02f * hover));
         target_->FillRoundedRectangle(shape, solid_.Get());
         if (focused) { ring = f; ring_radius = radius; }
@@ -150,7 +151,7 @@ void Renderer::drawTvMeta(const desktop_ui::MetaView& meta) {
         const auto q = layout.poster();
         const float radius = 14;
         brush(gray(0.03f));
-        target_->FillRoundedRectangle(D2D1::RoundedRect(box(q), radius, radius), solid_.Get());
+        target_->FillRoundedRectangle(corners::rect(box(q), radius, radius), solid_.Get());
         if (auto* poster = dialogImage(meta_poster_, context_->meta_poster)) fillPoster(*poster, box(q), radius, 1.0f, false, nullptr);
         else {
             const auto alignment = body->GetTextAlignment();
@@ -160,7 +161,7 @@ void Renderer::drawTvMeta(const desktop_ui::MetaView& meta) {
             body->SetTextAlignment(alignment);
         }
         brush(gray(1, 0.10f));
-        target_->DrawRoundedRectangle(D2D1::RoundedRect(box(q), radius, radius), solid_.Get());
+        target_->DrawRoundedRectangle(corners::rect(box(q), radius, radius), solid_.Get());
         if (!meta.identity.empty()) paragraph(meta.identity, q.left + 4, q.bottom + 12, q.right - q.left - 8, fine, gray(0.55f), 2);
     }
     {

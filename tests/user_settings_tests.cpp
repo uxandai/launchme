@@ -105,10 +105,11 @@ int main() {
         if (!saveAppSettings(feed, file)) return 151;
         const auto imported = loadAppSettings(file);
         if (imported.companion_import_folder != feed.companion_import_folder ||
-            imported.companion_photo_folder != L"C:\\Zdjęcia\\companion_import\\photos" ||
-            imported.companion_feed_folder != L"C:\\Zdjęcia\\companion_import\\feed") return 152;
+            imported.companion_photo_folder != (std::filesystem::path(feed.companion_import_folder) / L"photos").wstring() ||
+            imported.companion_feed_folder != (std::filesystem::path(feed.companion_import_folder) / L"feed").wstring()) return 152;
         const auto ordered = parseAppSettings("companion_import_folder=C:\\import\ncompanion_photo_folder=C:\\old-photos\ncompanion_feed_folder=C:\\old-feed\n");
-        if (ordered.companion_photo_folder != L"C:\\import\\photos" || ordered.companion_feed_folder != L"C:\\import\\feed") return 153;
+        if (ordered.companion_photo_folder != (std::filesystem::path(L"C:\\import") / L"photos").wstring() ||
+            ordered.companion_feed_folder != (std::filesystem::path(L"C:\\import") / L"feed").wstring()) return 153;
         feed.setCompanionImportFolder({});
         if (!saveAppSettings(feed, file) || !loadAppSettings(file).companion_photo_folder.empty() || !loadAppSettings(file).companion_feed_folder.empty()) return 154;
     }
@@ -349,6 +350,15 @@ int main() {
     // Springy focus outline: opt-in, strict 0/1, survives a round trip.
     if (AppSettings{}.focus_spring || !parseAppSettings("focus_spring=1\n").focus_spring ||
         parseAppSettings("focus_spring=true\n").focus_spring || loadAppSettings(file).focus_spring) return 29;
+    if (AppSettings{}.tv_scheme != AppSettings::Scheme::dark || AppSettings{}.desktop_scheme != AppSettings::Scheme::dark) return 31;
+    experimental = config; experimental.tv_scheme = AppSettings::Scheme::light; experimental.desktop_scheme = AppSettings::Scheme::system;
+    if (!saveAppSettings(experimental, file) || loadAppSettings(file).tv_scheme != AppSettings::Scheme::light ||
+        loadAppSettings(file).desktop_scheme != AppSettings::Scheme::system) return 31;
+    experimental = config; experimental.tv_square = true;
+    if (AppSettings{}.tv_square || AppSettings{}.desktop_square || !saveAppSettings(experimental, file) ||
+        !loadAppSettings(file).tv_square || loadAppSettings(file).desktop_square) return 31;
+    experimental = config; experimental.glass_sweep = true;
+    if (AppSettings{}.glass_sweep || !saveAppSettings(experimental, file) || !loadAppSettings(file).glass_sweep) return 30;
     experimental = config; experimental.focus_spring = true;
     if (!saveAppSettings(experimental, file) || !loadAppSettings(file).focus_spring || !saveAppSettings(config, file)) return 30;
     // Frames around dialogs, context menus and the walkthrough: off by default, strict 0/1, survives a round trip.
@@ -427,7 +437,7 @@ int main() {
     if (AppSettings{}.snitch_colour_icons || !parseAppSettings("snitch_colour_icons=1\n").snitch_colour_icons ||
         parseAppSettings("snitch_colour_icons=on\n").snitch_colour_icons) return 8347;
     // Sound folder and files picked from it (UTF-8): an absolute folder, plain file names only.
-    auto picked = config; picked.sound_folder = L"C:\\Muzyka ąę"; picked.music_file = L"Temat ł.mp3"; picked.boot_file = L"start.wav";
+    auto picked = config; picked.sound_folder = std::filesystem::temp_directory_path() / L"Muzyka ąę"; picked.music_file = L"Temat ł.mp3"; picked.boot_file = L"start.wav";
     if (!saveAppSettings(picked, file)) return 51;
     const auto picked_loaded = loadAppSettings(file);
     if (picked_loaded.sound_folder != picked.sound_folder || picked_loaded.music_file != picked.music_file || picked_loaded.boot_file != picked.boot_file ||
@@ -528,7 +538,7 @@ int main() {
         if (loaded.hide_home_game_background != home || loaded.hide_details_game_background == home) return 704;
     }
     // Aurelia and Steam: what Aurelia manages, its cloud, Steam switched off and a game's account.
-    auto steam = config; steam.steam_enabled = false; steam.aurelia_default = true; steam.aurelia_cloud = false;
+    auto steam = config; steam.steam_enabled = false; steam.aurelia_default = true; steam.aurelia_windows_builds = true; steam.steam_windows_mode = "steamplay-mac"; steam.aurelia_cloud = false;
     steam.openbnet_enabled = true;
     steam.openbnet_folder = std::filesystem::absolute(file).parent_path() / "Battle.net Games";
     steam.aurelia_steam = {"620"}; steam.steam_launch_accounts["400"] = 76561198000000002ULL;
@@ -537,9 +547,9 @@ int main() {
         const auto loaded = loadAppSettings(file);
         if (AppSettings{}.openbnet_enabled || !loaded.openbnet_enabled || loaded.openbnet_folder != steam.openbnet_folder ||
             !parseAppSettings("openbnet_folder=relative\n").openbnet_folder.empty()) return 701;
-        if (loaded.steam_enabled || !loaded.aurelia_default || loaded.aurelia_cloud || loaded.aurelia_steam != std::unordered_set<std::string>{"620"} ||
+        if (loaded.steam_enabled || !loaded.aurelia_default || !loaded.aurelia_windows_builds || loaded.steam_windows_mode != "steamplay-mac" || loaded.aurelia_cloud || loaded.aurelia_steam != std::unordered_set<std::string>{"620"} ||
             loaded.steam_launch_accounts.size() != 1 || loaded.steam_launch_accounts.at("400") != 76561198000000002ULL) return 31;
-        if (!AppSettings{}.steam_enabled || AppSettings{}.aurelia_default || !AppSettings{}.aurelia_cloud ||
+        if (!AppSettings{}.steam_enabled || AppSettings{}.aurelia_default || AppSettings{}.aurelia_windows_builds || AppSettings{}.steam_windows_mode != "wine" || !AppSettings{}.aurelia_cloud ||
             !parseAppSettings("steam_account=../x:1\nsteam_account=400:junk\n").steam_launch_accounts.empty()) return 31;
     }
     if (!saveAppSettings(config, file)) return 13;
@@ -578,7 +588,7 @@ int main() {
     {
         auto glow = config; glow.glow_level = 1.5f; glow.glow_pulse = false; glow.background_grid = 0.35f;
         glow.background_grid_style = AppSettings::GridStyle::mesh;
-        glow.file_browser_folder = L"C:\\Gry ąę";
+        glow.file_browser_folder = std::filesystem::temp_directory_path() / L"Gry ąę";
         if (!saveAppSettings(glow, file)) return 55;
         const auto restored = loadAppSettings(file);
         if (std::abs(restored.glow_level - 1.5f) > 0.001f || restored.glow_pulse || restored.file_browser_folder != glow.file_browser_folder ||
@@ -588,11 +598,11 @@ int main() {
     {
         // Emulacja: an emulator's program and arguments by hand, a system's emulator; odd IDs and relative paths are dropped.
         AppSettings emulation;
-        emulation.emulator_overrides["pcsx2"] = {L"C:\\Emu\\PCSX2 ą\\pcsx2-qt.exe", L"-batch %ROM%"};
+        emulation.emulator_overrides["pcsx2"] = {(std::filesystem::temp_directory_path() / L"PCSX2 ą" / L"pcsx2-qt.exe").wstring(), L"-batch %ROM%"};
         emulation.emulator_overrides["retroarch"] = {{}, L"-L %CORE%"};
         emulation.system_emulator["switch"] = "ryujinx";
-        emulation.system_roms["ps2"] = L"D:\\Gry ąę\\PlayStation 2";
-        emulation.system_roms["switch2"] = L"E:\\Nintendo";
+        emulation.system_roms["ps2"] = (std::filesystem::temp_directory_path() / L"Gry ąę" / L"PlayStation 2").wstring();
+        emulation.system_roms["switch2"] = (std::filesystem::temp_directory_path() / L"Nintendo").wstring();
         if (!saveAppSettings(emulation, file)) return 57;
         const auto restored = loadAppSettings(file);
         if (restored.emulator_overrides != emulation.emulator_overrides || restored.system_emulator != emulation.system_emulator ||
@@ -669,7 +679,7 @@ int main() {
         { std::ofstream output(plain, std::ios::binary); output << "\xef\xbb\xbf" "synthetic-plain-key  \r\n"; }
         if (userSecretFile(plain) != L"synthetic-plain-key" || contains(plain, "synthetic-plain-key")) return 101;
         if (userSecretFile(plain) != L"synthetic-plain-key") return 102; // Read back from its encrypted form.
-        SetEnvironmentVariableW(L"LAUNCHME_CONFIG_DIR", folder.c_str());
+        SetEnvironmentVariableW(L"LAUNCHME_CONFIG_DIR", folder.wstring().c_str());
         SetEnvironmentVariableW(L"LAUNCHME_TEST_SECRET", nullptr);
         if (!saveUserSecret(L"saved_api_key.txt", L"  synthetic-saved-key \n") || contains(folder / L"saved_api_key.txt", "synthetic-saved-key") ||
             userSecret(L"LAUNCHME_TEST_SECRET", L"saved_api_key.txt") != L"synthetic-saved-key" || !storedUserSecret(L"saved_api_key.txt")) return 103;
@@ -683,10 +693,12 @@ int main() {
         SetEnvironmentVariableW(L"LAUNCHME_CONFIG_DIR", nullptr);
         std::filesystem::remove_all(folder, ec);
     }
+#ifdef _WIN32
     // Deny replacement while the old file is open: the failed save must preserve it.
     const auto locked = CreateFileW(file.c_str(), GENERIC_READ, FILE_SHARE_READ, nullptr, OPEN_EXISTING, FILE_ATTRIBUTE_NORMAL, nullptr);
     if (locked == INVALID_HANDLE_VALUE) return 5;
     const bool replaced = saveAppSettings(AppSettings{}, file);
     CloseHandle(locked);
     if (replaced || loadAppSettings(file).font_family != config.font_family) return 6;
+#endif
 }

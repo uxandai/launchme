@@ -15,7 +15,6 @@ bool matches(DialogKind drawn, Launcher::Modal modal) {
            (drawn == DialogKind::identify && modal == Launcher::Modal::identify) ||
            (drawn == DialogKind::power_menu && modal == Launcher::Modal::power_menu) ||
            (drawn == DialogKind::exit_prompt && modal == Launcher::Modal::exit_prompt) ||
-           (drawn == DialogKind::gog_install && modal == Launcher::Modal::gog_install) ||
            (drawn == DialogKind::aurelia && modal == Launcher::Modal::aurelia) ||
            (drawn == DialogKind::bulk_covers && modal == Launcher::Modal::bulk_covers) ||
            (drawn == DialogKind::dualsense_setup && modal == Launcher::Modal::dualsense_setup) ||
@@ -49,10 +48,6 @@ bool Launcher::desktopModalClick(float mouse_x, float mouse_y, bool double_click
         else if (hit.kind != K::dialog) { exit_prompt_.reset(); prompt_kind_ = PromptKind::exit; InvalidateRect(hwnd_, nullptr, FALSE); }
         return true;
     case Modal::aurelia: aureliaDesktopClick(hit); return true;
-    case Modal::gog_install:
-        if (hit.kind == K::row && hit.index >= 0) { gog_install_ui_.row = hit.index; gogInstallAccept(); }
-        else if (hit.kind == K::close) gogInstallKey(VK_ESCAPE, false);
-        return true;
     case Modal::bulk_covers:
         if (hit.kind == K::row && hit.index >= 0) { bulk_ui_.focus = hit.index; bulkCoversKey(VK_RETURN, false); }
         else if (hit.kind == K::close) bulkCoversClose();

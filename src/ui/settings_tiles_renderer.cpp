@@ -46,10 +46,10 @@ void Renderer::drawSettingsTiles(const settings_ui::Layout& layout, const settin
     if (!count) return;
     const int focus = std::clamp(state.tile, 0, count - 1);
     const auto fill = [&](Rect r, D2D1_COLOR_F ink, float radius) {
-        brush(ink); target_->FillRoundedRectangle(D2D1::RoundedRect(box(r), radius, radius), solid_.Get());
+        brush(ink); target_->FillRoundedRectangle(corners::rect(box(r), radius, radius), solid_.Get());
     };
     const auto outline = [&](Rect r, D2D1_COLOR_F ink, float thickness, float radius) {
-        brush(ink); target_->DrawRoundedRectangle(D2D1::RoundedRect(box(r), radius, radius), solid_.Get(), thickness);
+        brush(ink); target_->DrawRoundedRectangle(corners::rect(box(r), radius, radius), solid_.Get(), thickness);
     };
     const auto chevron = [&](float x, float y, int direction, D2D1_COLOR_F ink) {
         line(x - 4 * direction, y - 6, x + 2 * direction, y, ink, 1.8f);
@@ -64,8 +64,8 @@ void Renderer::drawSettingsTiles(const settings_ui::Layout& layout, const settin
         const bool lit = focused && which == focus;
         if (row.control == Control::sources) {
             // A card: the focused one lighter (accent-tinted while editing), without a focus outline.
-            fill(t, lit ? (state.editing ? uiAccent(0.16f) : gray(1, 0.14f)) : gray(1, 0.042f), 16);
-            outline(t, gray(1, 0.08f), 1.0f, 16);
+            draw(ui::Card{.r = t, .lit = lit ? 1.0f : 0.0f});
+            if (lit && state.editing) fill(t, uiAccent(0.10f), 16);
             // Left: the direction's icon in a disc; the caption over the default device; its volume below.
             const float cx = t.left + 60, cy = t.top + 66;
             brush(gray(1, 0.07f)); target_->FillEllipse(D2D1::Ellipse(D2D1::Point2F(cx, cy), 32, 32), solid_.Get());
@@ -85,12 +85,7 @@ void Renderer::drawSettingsTiles(const settings_ui::Layout& layout, const settin
                 chevron(change.right - 18, (change.top + change.bottom) * 0.5f, 1, ink);
             }
             const float y = t.bottom - 34, bar_left = t.left + 26, bar_right = t.right - 128;
-            fill({bar_left, y - 2, bar_right, y + 2}, gray(1, tile.level >= 0 ? 0.14f : 0.06f), 2);
-            if (tile.level >= 0) {
-                const float end_x = std::lerp(bar_left, bar_right, std::clamp(tile.level, 0.0f, 1.0f));
-                if (end_x > bar_left) fill({bar_left, y - 2, end_x, y + 2}, tile.muted ? gray(0.45f) : accent, 2);
-                brush(gray(0.95f)); target_->FillEllipse(D2D1::Ellipse(D2D1::Point2F(end_x, y), 5, 5), solid_.Get());
-            }
+            draw(ui::Slider{.left = bar_left, .right = bar_right, .y = y, .level = tile.level, .available = tile.level >= 0, .muted = tile.muted});
             const std::wstring level = tile.level < 0 ? L"-" : tile.muted ? std::wstring(tr(L"Wyciszone")) :
                                        std::to_wstring(static_cast<int>(std::lround(tile.level * 100))) + L"%";
             textLine(level, bar_right + 12, y, t.right - bar_right - 32, body, gray(0.8f), DWRITE_TEXT_ALIGNMENT_TRAILING);
@@ -154,7 +149,7 @@ void Renderer::drawPadTile(const settings_ui::Tile& tile, settings_ui::Rect t, b
             } else {
                 brush(gray(1, 0.10f));
             }
-            target_->FillRoundedRectangle(D2D1::RoundedRect(pr, 8, 8), solid_.Get());
+            target_->FillRoundedRectangle(corners::rect(pr, 8, 8), solid_.Get());
             textLine(badge, pr.left, (pr.top + pr.bottom) * 0.5f, pr.right - pr.left, desktop_label_font_.Get(),
                      gray(0.95f), DWRITE_TEXT_ALIGNMENT_CENTER);
         }
@@ -164,14 +159,14 @@ void Renderer::drawPadTile(const settings_ui::Tile& tile, settings_ui::Rect t, b
             const auto led = D2D1::ColorF(((c >> 16) & 0xff) / 255.f, ((c >> 8) & 0xff) / 255.f, (c & 0xff) / 255.f, 1.0f);
             const float cx = (t.left + t.right) * 0.5f, ly = picture_bottom + 4.f;
             brush(D2D1::ColorF(led.r, led.g, led.b, 0.28f));
-            target_->FillRoundedRectangle(D2D1::RoundedRect(D2D1::RectF(cx - 24, ly - 3.5f, cx + 24, ly + 3.5f), 3.5f, 3.5f), solid_.Get());
+            target_->FillRoundedRectangle(corners::rect(D2D1::RectF(cx - 24, ly - 3.5f, cx + 24, ly + 3.5f), 3.5f, 3.5f), solid_.Get());
             brush(led);
-            target_->FillRoundedRectangle(D2D1::RoundedRect(D2D1::RectF(cx - 18, ly - 2.0f, cx + 18, ly + 2.0f), 2.0f, 2.0f), solid_.Get());
+            target_->FillRoundedRectangle(corners::rect(D2D1::RectF(cx - 18, ly - 2.0f, cx + 18, ly + 2.0f), 2.0f, 2.0f), solid_.Get());
         }
         if (tile.battery) {
             // Battery outline with its level, top-right over the picture.
             const float bx = t.right - 50, by = t.top + 16;
-            brush(gray(0.85f)); target_->DrawRoundedRectangle(D2D1::RoundedRect(D2D1::RectF(bx, by, bx + 26, by + 13), 3, 3), solid_.Get(), 1.3f);
+            brush(gray(0.85f)); target_->DrawRoundedRectangle(corners::rect(D2D1::RectF(bx, by, bx + 26, by + 13), 3, 3), solid_.Get(), 1.3f);
             target_->FillRectangle(D2D1::RectF(bx + 26.5f, by + 4, bx + 29, by + 9), solid_.Get());
             const float level = std::clamp(*tile.battery / 100.0f, 0.0f, 1.0f);
             brush(*tile.battery <= 15 ? D2D1::ColorF(0.95f, 0.42f, 0.36f) : tile.charging ? accent : gray(0.9f));
@@ -202,7 +197,7 @@ void Renderer::drawPadStatus(const settings_ui::Tile& tile, float x, float y, fl
     const float pill = tile.caption.size() <= 3 ? 41.0f : tile.caption.size() <= 4 ? 49.0f : tile.caption.size() <= 7 ? 59.0f : live ? 80.0f : 111.0f;
     const bool plus = tile.caption == L"BT+" || tile.caption == L"USB+";
     brush(plus ? uiAccent(0.23f) : gray(1, 0.11f));
-    target_->FillRoundedRectangle(D2D1::RoundedRect(D2D1::RectF(x, y - 10, x + pill, y + 10), 10, 10), solid_.Get());
+    target_->FillRoundedRectangle(corners::rect(D2D1::RectF(x, y - 10, x + pill, y + 10), 10, 10), solid_.Get());
     textLine(tile.caption, x + 3, y, pill - 6, desktop_label_font_.Get(), gray(0.95f), DWRITE_TEXT_ALIGNMENT_CENTER);
     const float right = x + width;
     x += pill + 7;
@@ -212,7 +207,7 @@ void Renderer::drawPadStatus(const settings_ui::Tile& tile, float x, float y, fl
         for (int i = 0; i < 4; ++i) {
             const float bx = right - 79 + 5 * i;
             brush(i < tile.timing.bars ? color : gray(1, 0.2f));
-            target_->FillRoundedRectangle(D2D1::RoundedRect(D2D1::RectF(bx, y + 2 - 3 * i, bx + 3, y + 6), 1, 1), solid_.Get());
+            target_->FillRoundedRectangle(corners::rect(D2D1::RectF(bx, y + 2 - 3 * i, bx + 3, y + 6), 1, 1), solid_.Get());
         }
         textLine(std::wstring(tr(L"co ")) + std::to_wstring(tile.timing.interval_ms) + L" ms",
                  right - 57, y, 57, font, gray(0.82f), DWRITE_TEXT_ALIGNMENT_TRAILING);
@@ -237,7 +232,7 @@ void Renderer::drawSettingsIcon(int category, float cx, float cy, D2D1_COLOR_F i
     }
     brush(ink);
     const auto rounded = [&](float l, float t, float r, float b, float radius, float width = 1.8f) {
-        target_->DrawRoundedRectangle(D2D1::RoundedRect(D2D1::RectF(cx + l, cy + t, cx + r, cy + b), radius, radius), solid_.Get(), width);
+        target_->DrawRoundedRectangle(corners::rect(D2D1::RectF(cx + l, cy + t, cx + r, cy + b), radius, radius), solid_.Get(), width);
     };
     switch (static_cast<Category>(category)) {
     case Category::appearance: // A screen split into a sidebar and a content area.

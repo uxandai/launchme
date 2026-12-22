@@ -4,14 +4,16 @@
 // (RegNotifyChangeKeyValue). A worker blocks in wait() and rescans only after something
 // it reads has really changed; a fired source is re-armed before wait() returns.
 // Linux: inotify for folders (a subtree watches each subfolder too) and an eventfd for wakes;
-// there is no registry.
+// there is no registry. macOS: FSEvents and a pipe (src/mac/change_watch_mac.hpp).
 #ifdef _WIN32
 #include <Windows.h>
 #else
 #include <fnmatch.h>
 #include <poll.h>
+#ifndef __APPLE__
 #include <sys/eventfd.h>
 #include <sys/inotify.h>
+#endif
 #include <sys/stat.h>
 #include <unistd.h>
 #include <algorithm>
@@ -167,6 +169,9 @@ inline uint64_t folderStamp(const std::filesystem::path& folder, const wchar_t* 
     return hash;
 }
 #else
+#ifdef __APPLE__
+#include "../mac/change_watch_mac.hpp"
+#else
 // A request a sleeping worker must see at once: the flag says it was asked, the eventfd wakes it
 // (also used to wake it for shutdown). Reading it resets it, like an auto-reset event.
 struct WakeSignal {
@@ -290,13 +295,24 @@ private:
     }
 };
 
+#endif
+
+inline uint64_t writeTime(const struct stat& info) { // Nanoseconds.
+#ifdef __APPLE__
+    const auto& time = info.st_mtimespec;
+#else
+    const auto& time = info.st_mtim;
+#endif
+    return static_cast<uint64_t>(time.tv_sec * 1'000'000'000LL + time.tv_nsec);
+}
+
 // Cheap identity of a file's contents for deciding whether a notification matters:
 // size and last write time, 0 when the file is absent.
 inline uint64_t fileStamp(const std::filesystem::path& path) {
     struct stat info{};
     if (::stat(path.c_str(), &info) != 0) return 0;
     uint64_t hash = 1469598103934665603ULL;
-    for (const uint64_t part : {static_cast<uint64_t>(info.st_size), static_cast<uint64_t>(info.st_mtim.tv_sec * 1'000'000'000LL + info.st_mtim.tv_nsec)})
+    for (const uint64_t part : {static_cast<uint64_t>(info.st_size), writeTime(info)})
         hash = (hash ^ part) * 1099511628211ULL;
     return hash ? hash : 1;
 }
@@ -316,7 +332,7 @@ inline uint64_t folderStamp(const std::filesystem::path& folder, const wchar_t* 
         const auto name = it->path().filename().string();
         struct stat info{};
         if (fnmatch(wanted.c_str(), name.c_str(), 0) != 0 || ::stat(it->path().c_str(), &info) != 0 || S_ISDIR(info.st_mode)) continue;
-        files.push_back({name, {static_cast<uint64_t>(info.st_size), static_cast<uint64_t>(info.st_mtim.tv_sec * 1'000'000'000LL + info.st_mtim.tv_nsec)}});
+        files.push_back({name, {static_cast<uint64_t>(info.st_size), writeTime(info)}});
     }
     std::sort(files.begin(), files.end());
     for (const auto& [name, stamp] : files) {

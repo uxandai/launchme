@@ -1,8 +1,9 @@
 #pragma once
-// The Stores' two built-in tabs (src/app/store_hub.cpp): Launchery and Promocje.
+// The Stores' built-in tabs: Launchery and Promocje (src/app/store_hub.cpp), Recompy (src/app/recomps.cpp)
+// and, on macOS, Switch (src/app/nxnative.cpp).
+#include "../net/audioloader.hpp"
 #include "../net/promos.hpp"
 #include "../store/launcher_install.hpp"
-#include "../ui/image_decoder.hpp"
 
 #include <atomic>
 #include <map>
@@ -15,11 +16,19 @@ namespace store_hub {
 // The tabs' owners, where a plugin page has its plugin's id.
 inline constexpr const char* launchers_id = "launchme.launchers";
 inline constexpr const char* promos_id = "launchme.promos";
-inline constexpr int tab_count = 2;
-inline bool builtin(const std::string& owner) { return owner == launchers_id || owner == promos_id; }
-// A tile's picture, for a worker: "logo:<platform mark>", "system:<assets/systems file>" or an https picture
+inline constexpr const char* recomps_id = "launchme.recomps";
+inline constexpr const char* switch_id = "launchme.switch"; // macOS only.
+#ifdef __APPLE__
+inline constexpr int tab_count = 4;
+#else
+inline constexpr int tab_count = 3;
+#endif
+inline bool builtin(const std::string& owner) { return owner == launchers_id || owner == promos_id || owner == recomps_id || owner == switch_id; }
+// A tile's picture, for a worker: "logo:<platform mark>", "system:<assets/systems file>", "file:<path>" (a
+// built game's icon) or an https picture
 // kept in <config>/store-hub/images. Empty when there is none.
 std::vector<uint8_t> tileImage(const std::string& image, const std::filesystem::path& config);
+void forgetOldPictures(const std::filesystem::path& folder); // A worker's.
 }
 
 namespace launcher_state {
@@ -27,6 +36,7 @@ struct StoreHub {
     // Launchery: what this machine can install with, what is installed, what is being installed.
     launchers::Machine machine;
     bool machine_known = false, detecting = false;
+    bool detect_again = false;                  // Something changed while a look was under way: its answer is old.
     std::map<std::string, launchers::Found> found;
     struct Job {
         launcher_install::Phase phase = launcher_install::Phase::installing;
@@ -37,6 +47,7 @@ struct StoreHub {
     std::set<std::string> handed;               // Their own installer window is open: looked for again while the tab shows.
     std::map<std::string, std::wstring> notes;  // The last result under a tile ("Nie udało się zainstalować").
     uint64_t detect_at = 0;                     // GetTickCount64 of the next look while `handed` waits.
+    enum class View { all, installed, available, emulation, streaming } view = View::all; // Launchery's chips.
     // Linux: the question before an installation (native or Wine, and the prefix).
     std::string choosing;                       // The launcher whose card (the dialog over the tab) is open.
     std::vector<std::filesystem::path> choice_prefixes; // The prefixes its rows offer, by row command "prefix-<n>".
@@ -46,8 +57,9 @@ struct StoreHub {
     bool feed_loaded = false, feed_loading = false;
     uint64_t feed_at = 0;                       // GetTickCount64 when it arrived.
     uint32_t feed_generation = 0;
-    // Tile pictures by Row::image, kept while the launcher runs (a few dozen small files).
-    std::map<std::string, ImageBytes> images;
-    std::set<std::string> image_pending, image_failed;
+    promos::Filter filter;                      // The chips, the filter menu and the search.
+    std::string currency = "USD";               // The region's: what "Do 20 zł" is counted in.
+    uint64_t query_at = 0;                      // The typed text is applied when it rests until this time.
+    // The tiles' pictures are kept with Recompy's (Recomps::pictures).
 };
 }

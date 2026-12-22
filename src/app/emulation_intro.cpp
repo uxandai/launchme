@@ -3,6 +3,7 @@
 // startup and shader compilation until the intro finishes and the emulator opens, or until the
 // player skips it with Esc, Enter, Space, or gamepad A/B/X/Y.
 #include "launcher.hpp"
+#include "../platform/system.hpp"
 #include "launcher_internal.hpp"
 #include "../library/emulation_intros.hpp"
 #include "../platform/diagnostics.hpp"
@@ -25,17 +26,7 @@ constexpr auto emulation_intro_post_video_wait = std::chrono::seconds(15);
 constexpr auto emulation_intro_running_fallback_wait = std::chrono::milliseconds(1500);
 constexpr auto emulation_intro_max_total = std::chrono::seconds(48);
 
-std::filesystem::path executableFolder() {
-#ifdef _WIN32
-    wchar_t program[MAX_PATH]{};
-    const DWORD len = GetModuleFileNameW(nullptr, program, MAX_PATH);
-    return len > 0 && len < MAX_PATH ? std::filesystem::path(program).parent_path() : std::filesystem::path{};
-#else
-    char program[4096]{};
-    const ssize_t len = ::readlink("/proc/self/exe", program, sizeof(program) - 1);
-    return len > 0 ? std::filesystem::path(std::string(program, static_cast<size_t>(len))).parent_path() : std::filesystem::path{};
-#endif
-}
+std::filesystem::path executableFolder() { return system_info::executablePath().parent_path(); }
 } // namespace
 
 std::vector<std::filesystem::path> Launcher::emulationIntroRoots() const {

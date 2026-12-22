@@ -19,6 +19,13 @@
 
 namespace game_mods::sources {
 inline constexpr std::wstring_view reshade_page = L"https://reshade.me/";
+// Microsoft's shader compiler, for ReShade under Wine (whose own cannot build ReShade's effects:
+// https://bugs.winehq.org/show_bug.cgi?id=61026), from Mozilla's repository at a fixed commit.
+struct Compiler { std::wstring_view url; std::string_view sha256; };
+inline constexpr Compiler compiler64{L"https://raw.githubusercontent.com/mozilla/fxc2/9aba9b11079303d5577e0e3eb455f4d00f3b5946/dll/d3dcompiler_47.dll",
+                                     "4432bbd1a390874f3f0a503d45cc48d346abc3a8c0213c289f4b615bf0ee84f3"};
+inline constexpr Compiler compiler32{L"https://raw.githubusercontent.com/mozilla/fxc2/9aba9b11079303d5577e0e3eb455f4d00f3b5946/dll/d3dcompiler_47_32.dll",
+                                     "2ad0d4987fc4624566b190e747c9d95038443956ed816abfd1e2d389b5ec0851"};
 inline constexpr std::wstring_view reshade_shaders = L"https://github.com/crosire/reshade-shaders/archive/refs/heads/slim.zip";
 inline constexpr std::wstring_view reshade_sweetfx = L"https://github.com/CeeJayDK/SweetFX/archive/refs/heads/master.zip";
 inline constexpr std::wstring_view reshade_prod80 = L"https://github.com/prod80/prod80-ReShade-Repository/archive/refs/heads/master.zip";

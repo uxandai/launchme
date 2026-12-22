@@ -36,7 +36,7 @@ std::wstring Launcher::bootVideoLabel(bool compact) const {
 }
 
 std::wstring Launcher::bootVideoDescription() const {
-    return tr(L"Animacja z dźwiękiem przy uruchomieniu w trybie TV, z bazy Steam Deck Repo albo z dysku (WebM, MP4). Dowolny przycisk pomija.");
+    return tr(L"Animacja z dźwiękiem przy starcie trybu TV. Pominiesz ją dowolnym przyciskiem.");
 }
 
 void Launcher::openBootVideoBrowser() {

@@ -35,7 +35,7 @@ void Renderer::drawXmb() {
     {
         Microsoft::WRL::ComPtr<ID2D1GradientStopCollection> stops;
         const D2D1_GRADIENT_STOP fade_stops[] = {{0, D2D1::ColorF(0, 0, 0, 1)}, {1, D2D1::ColorF(0, 0, 0, 0)}};
-        if (SUCCEEDED(target_->CreateGradientStopCollection(fade_stops, 2, stops.GetAddressOf())))
+        if (SUCCEEDED(createStops(fade_stops, 2, stops.GetAddressOf())))
             target_->CreateLinearGradientBrush(D2D1::LinearGradientBrushProperties(D2D1::Point2F(0, viewport_.height - 140),
                 D2D1::Point2F(0, viewport_.height - 36)), stops.Get(), bottom_fade.GetAddressOf());
     }
@@ -195,7 +195,7 @@ void Renderer::drawXmbTileIcon(const GameCard& card, size_t index, float x, floa
         if (context_->music_playing && context_->media_cover_slot >= 0) {
             drawMusicCoverRounded(context_->media_cover_slot, D2D1::RectF(x, y, x + size, y + size), 18.0f, 0.82f * transparency);
             brush(D2D1::ColorF(0.03f, 0.04f, 0.06f, 0.36f * transparency));
-            target_->FillRoundedRectangle(D2D1::RoundedRect(D2D1::RectF(x, y, x + size, y + size), 18.0f, 18.0f), solid_.Get());
+            target_->FillRoundedRectangle(corners::rect(D2D1::RectF(x, y, x + size, y + size), 18.0f, 18.0f), solid_.Get());
         }
         desktopGlyph(0xE8D6, cx, cy, size * 0.36f, context_->music_playing ? uiAccent(transparency) : ink);
         return;
@@ -254,6 +254,7 @@ void Renderer::drawXmbGlowText(const std::wstring& value, float x, float y, floa
                 if (!orbit_blur_) realizer_->CreateEffect(CLSID_D2D1GaussianBlur, orbit_blur_.GetAddressOf());
                 if (orbit_ink_ && orbit_blur_) {
                     const float pulse = 0.5f + 0.5f * std::sin(elapsed_ * 2.4f);
+                    // Light around the words in the light interface too: a dark one there would be a smudge.
                     orbit_ink_->SetColor(D2D1::ColorF(1.0f, 1.0f, 1.0f, std::min(1.0f, (0.185f + 0.315f * pulse) * glow_alpha)));
                     orbit_target_->BeginDraw();
                     orbit_target_->Clear(D2D1::ColorF(0, 0, 0, 0));
@@ -297,7 +298,7 @@ void Renderer::drawXmbCaption() {
     if (context_->xmb_platform_badge && !context_->xmb_subcaption_platform.empty()) {
         const auto& platform = context_->xmb_subcaption_platform;
         const float width = drawPsfiveBadge(platform, 0, 0, caption_alpha, false);
-        drawPsfiveBadge(platform, center - width * 0.5f, caption_y + 36, caption_alpha);
+        drawPsfiveBadge(platform, center - width * 0.5f, caption_y + 41, caption_alpha);
     } else if (!context_->xmb_subcaption.empty())
         textLine(context_->xmb_subcaption, center - 180, caption_y + 33, 360, settings_body_font_.Get(), gray(0.64f, caption_alpha), DWRITE_TEXT_ALIGNMENT_CENTER);
 }
@@ -372,6 +373,6 @@ void Renderer::drawCornerLogo(std::optional<D2D1_RECT_F> box) {
     const auto pixels = logo.bitmap->GetPixelSize();
     const auto source = logo.has_ink_bounds ? logo.ink_bounds : D2D1::RectF(0, 0, static_cast<float>(pixels.width), static_cast<float>(pixels.height));
     const float rise = (1.0f - fade) * 10.0f;
-    target_->DrawBitmap(logo.bitmap.Get(), D2D1::RectF(box->left, box->top + rise, box->right, box->bottom + rise),
-                        0.96f * alpha, D2D1_BITMAP_INTERPOLATION_MODE_LINEAR, &source);
+    drawLogo(logo, D2D1::RectF(box->left, box->top + rise, box->right, box->bottom + rise),
+                        0.96f * alpha, source);
 }

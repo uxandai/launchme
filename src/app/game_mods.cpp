@@ -1,7 +1,8 @@
 // Opcje uruchamiania → Mody, the launcher's side (src/library/game_mods*.hpp): where a game's mods go,
 // what its folder holds (scanned on a worker once per session and after every install), the badges the
 // game's page shows for them, and the preferred methods in Ustawienia → Biblioteka → Uruchamianie.
-// Windows only: elsewhere no game offers the tab and no badges show.
+// Outside Windows a Windows game under Wine or Proton takes the mods that work there (game_mods::offered) and their DLLs
+// are put in its WINEDLLOVERRIDES at its start; on macOS none do, only the emulators' own mods are offered.
 //
 // A PC game's mods go into its program's folder: the file it starts (DRM-free, added by hand, Epic…), else
 // the installation's main program (an Unreal game's *-Win64-Shipping.exe) found by the scan, or the folder
@@ -17,10 +18,6 @@
 std::filesystem::path Launcher::modsData() const { return userConfigDirectory() / L"mods"; }
 
 std::optional<GameModsState::Scanned> Launcher::modTarget(const Game& game) const {
-#ifndef _WIN32
-    (void)game;
-    return std::nullopt;
-#else
     if (!game.installed || !isGame(game) || launcherTile(game) || game.kind == GameKind::catalog || gameKey(game).empty()) return std::nullopt;
     GameModsState::Scanned result;
     const auto key = gameKey(game);
@@ -37,7 +34,11 @@ std::optional<GameModsState::Scanned> Launcher::modTarget(const Game& game) cons
         }
         if (!found && program.empty()) found = emulation_setup_->emulatorFor(*rule);
         if (found && found->found()) program = found->target.empty() ? found->program : found->target;
-        if (program.empty() || program.extension() != L".exe") return std::nullopt; // A flatpak, a script without its program.
+#ifdef _WIN32
+        if (program.empty() || program.extension() != L".exe") return std::nullopt; // A script without its program.
+#else
+        if (program.empty()) return std::nullopt; // A native program, or a Flatpak's: its own mods only (modsPanelMods).
+#endif
         std::wstring id(found ? std::wstring_view(found->id) : emulators::forProgram(program));
         if (id.empty() && rule->system == L"switch") id = L"switch"; // Unknown build. Check its portable folder on the worker.
         const auto* info = emulators::find(id);
@@ -51,6 +52,11 @@ std::optional<GameModsState::Scanned> Launcher::modTarget(const Game& game) cons
         result.target.title = result.emulator_name;
         return result;
     }
+    // Its Windows build only: a native one has no DLL to load. Steam's shows in the scan (no .exe in its folder).
+    if (std::none_of(game_mods::all_mods.begin(), game_mods::all_mods.end(), [](auto mod) { return game_mods::offered(mod); })) return std::nullopt;
+#ifndef _WIN32
+    if (!compatGame(game) && game.source != GameSource::steam) return std::nullopt;
+#endif
     const auto root = gameFolder(game);
     if (root.empty()) return std::nullopt; // Not installed.
     result.target.root = root;
@@ -68,7 +74,6 @@ std::optional<GameModsState::Scanned> Launcher::modTarget(const Game& game) cons
         result.target.exe.clear(); // The scan finds the program in the chosen folder.
     }
     return result;
-#endif
 }
 
 void Launcher::requestModScan(const Game& game) {
@@ -132,10 +137,8 @@ std::vector<std::wstring> Launcher::modBadges(const Game& game) {
     std::vector<std::wstring> badges;
     bool has_hdr = false;
     if (settings_.mod_badges) {
-#ifdef _WIN32
         if (const auto found = mods_.scanned.find(key); found != mods_.scanned.end()) badges = game_mods::badges(found->second.state);
         else requestModScan(game);
-#endif
         const unsigned flags = launchFlags(game);
         if (flags & launch_flag::hdr) has_hdr = true;
         if (flags & (launch_flag::log | launch_flag::aurelia_log)) badges.push_back(tr(L"Logi"));
@@ -153,6 +156,7 @@ std::vector<std::wstring> Launcher::modBadges(const Game& game) {
 std::vector<std::wstring> Launcher::techBadges(const Game& game) {
     if (!isGame(game)) return {};
     std::vector<std::wstring> badges;
+    if (auto build = macBuildLabel(macBuildFor(game)); !build.empty()) badges.push_back(std::move(build)); // macOS.
     // Linux: ProtonDB's tier and Steam Deck's rating first, a badge each (Media i dane → ProtonDB).
     if (const auto proton = protonDbLabel(game); !proton.empty()) {
         for (size_t start = 0; start < proton.size();) {
@@ -186,12 +190,8 @@ bool Launcher::modBadgesShown(const Game& game) const {
     }
     if (!settings_.mod_badges) return false;
     if (launchFlags(game) & (launch_flag::log | launch_flag::hdr | launch_flag::aurelia_log)) return true;
-#ifdef _WIN32
     const auto found = mods_.scanned.find(key);
     return found != mods_.scanned.end() && !game_mods::badges(found->second.state).empty();
-#else
-    return false;
-#endif
 }
 
 std::vector<settings_ui::Row> Launcher::gameModsSettingsRows() const {
@@ -199,10 +199,16 @@ std::vector<settings_ui::Row> Launcher::gameModsSettingsRows() const {
     using settings_ui::Id;
     using settings_ui::Row;
     std::vector<Row> rows;
+#ifndef __APPLE__ // Nothing of it works there (game_mods::offered).
 #ifdef _WIN32
     rows.push_back({Id::mod_badges, Control::toggle, tr(L"Plakietki modów"),
-                    tr(L"Strona gry pokazuje w osobnej linii, co jest w niej włączone: ReShade, RenoDX, OptiScaler, DLSS, DLSS 5, ANR FG, a także HDR i logi."), {}, settings_.mod_badges});
+                    tr(L"Strona gry pokazuje włączone w niej mody, HDR i logi."), {}, settings_.mod_badges});
+#else
+    rows.push_back({Id::mod_badges, Control::toggle, tr(L"Plakietki modów"),
+                    tr(L"Strona gry pokazuje włączone w niej mody i logi."), {}, settings_.mod_badges});
+#endif
     for (const auto mod : {game_mods::Mod::reshade, game_mods::Mod::optiscaler, game_mods::Mod::dlss, game_mods::Mod::anr}) {
+        if (!game_mods::offered(mod)) continue;
         Row row{Id::mod_method, Control::choice, std::wstring(game_mods::name(mod)) + L" · " + tr(L"metoda"), {}};
         row.description = mod == game_mods::Mod::reshade ? tr(L"Plik, którym gra wczyta ReShade (też RenoDX i DLSS 5). Obok OptiScalera zawsze ReShade64.dll.") :
                           mod == game_mods::Mod::optiscaler ? tr(L"Plik, którym gra wczyta OptiScalera; dxgi.dll działa w większości gier DirectX 11 i 12.") :
@@ -222,7 +228,7 @@ std::vector<settings_ui::Row> Launcher::gameModsSettingsRows() const {
         rows.push_back(std::move(row));
         if (mod == game_mods::Mod::reshade) {
             Row key{Id::reshade_key, Control::choice, tr(L"ReShade · klawisz menu"),
-                    tr(L"Klawisz otwierający menu ReShade w grze (zapisywany w ReShade.ini przy instalacji lub aktualizacji)."), {}};
+                    tr(L"Klawisz otwierający menu ReShade w grze."), {}};
             const auto current = game_mods::reshadeKey(settings_.reshade_key);
             int k = 0;
             for (const auto& item : game_mods::reshadeKeys()) {
@@ -236,7 +242,11 @@ std::vector<settings_ui::Row> Launcher::gameModsSettingsRows() const {
         }
     }
     Row cache{Id::mod_cache, Control::action, tr(L"Pobrane mody"),
+#ifdef _WIN32
               tr(L"Wydania pobrane do instalacji (model DLSS 5 ma ponad 250 MB). Mody zainstalowane w grach zostają."), tr(L"Wyczyść")};
+#else
+              tr(L"Wydania pobrane do instalacji. Mody zainstalowane w grach zostają."), tr(L"Wyczyść")};
+#endif
     cache.locked = mods_.busy;
     rows.push_back(std::move(cache));
 #endif

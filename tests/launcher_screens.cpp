@@ -1,0 +1,159 @@
+// Runs the interface tests (tests/launcher_ui_tests.cpp and tests/*_ui_cases.hpp) on Linux and macOS, by hand in a
+// session with a screen:
+//
+//   LAUNCHME_UI_CAPTURE_DIR=<folder> launcher_screens [case...]
+//
+// Without a name every case runs. With LAUNCHME_UI_CAPTURE_DIR each writes what its screens look like as PNGs.
+// The settings are a temporary folder's; Steam's own folder is never read.
+#include "launcher_ui_test.hpp"
+#include "../src/platform/unicode_text.hpp"
+
+namespace {
+struct Case { std::string_view name; int (*run)(HWND); };
+constexpr std::string_view live_stores = "live-stores";
+const Case cases[] = {
+    {"tour", LauncherUiTest::tour},
+    {"desktop", LauncherUiTest::desktop},
+    {"ux-076", LauncherUiTest::ux076},
+    {"home-options", LauncherUiTest::homeOptions},
+    {"home-widgets", LauncherUiTest::homeWidgets},
+    {"xmb", LauncherUiTest::xmb},
+    {"flix", LauncherUiTest::flix},
+    {"metro", LauncherUiTest::metro},
+    {"psfive", LauncherUiTest::psfive},
+    {"snitch", LauncherUiTest::snitch},
+    {"retro", LauncherUiTest::retro},
+    {"wee", LauncherUiTest::wee},
+    {"category-rail", LauncherUiTest::categoryRail},
+    {"library-views", LauncherUiTest::libraryViews},
+    {"library-state", LauncherUiTest::libraryStateRecovery},
+    {"organization", LauncherUiTest::organization},
+    {"collection-band", LauncherUiTest::collectionBand},
+    {"excluded-games", LauncherUiTest::excludedGames},
+    {"private-games", LauncherUiTest::privateGames},
+    {"steam-visibility", LauncherUiTest::steamVisibility},
+    {"studios", LauncherUiTest::studioLibraries},
+    {"studio-tiles", LauncherUiTest::studioTiles},
+    {"version-merge", LauncherUiTest::versionMerge},
+    {"details-media", LauncherUiTest::detailsMedia},
+    {"hltb-details", LauncherUiTest::hltbDetails},
+    {"game-lengths", LauncherUiTest::gameLengths},
+    {"description-translation", LauncherUiTest::descriptionTranslation},
+    {"metadata-find", LauncherUiTest::metadataFind},
+    {"manual-games", LauncherUiTest::manualGames},
+    {"custom-games", LauncherUiTest::customGames},
+    {"launch-scripts", LauncherUiTest::launchScripts},
+    {"game-mods", LauncherUiTest::gameMods},
+    {"nfc", LauncherUiTest::nfcCartridges},
+    {"file-browser", LauncherUiTest::fileBrowserAndColors},
+    {"bulk-covers", LauncherUiTest::bulkCovers},
+    {"animated-art", LauncherUiTest::animatedArt},
+    {"artwork-scheduling", LauncherUiTest::artworkScheduling},
+    {"rawg", LauncherUiTest::rawgFlow},
+    {"compat", LauncherUiTest::compatPages},
+    {"system-wording", LauncherUiTest::systemWording},
+    {"store-hub", LauncherUiTest::storeHub},
+    {"recomps", LauncherUiTest::recompsTab},
+    {live_stores, LauncherUiTest::liveStores},
+    {"store-updates", LauncherUiTest::storeUpdates},
+    {"downloads-dashboard", LauncherUiTest::downloadsDashboard},
+    {"uninstall", LauncherUiTest::uninstallGames},
+    {"aurelia", LauncherUiTest::aureliaIntegration},
+    {"amazon", LauncherUiTest::amazonGames},
+    {"battlenet", LauncherUiTest::battlenet},
+    {"ubisoft", LauncherUiTest::ubisoft},
+    {"epic", LauncherUiTest::epicAccount},
+    {"gog-comet", LauncherUiTest::gogComet},
+    {"xbox", LauncherUiTest::xboxAccount},
+    {"xbox-gamepass", LauncherUiTest::xboxGamePass},
+    {"drm-free", LauncherUiTest::drmFree},
+    {"emulation", LauncherUiTest::emulationSettings},
+    {"friends", LauncherUiTest::friendNetworksList},
+    {"dashboard", LauncherUiTest::dashboard},
+    {"profile", LauncherUiTest::profilePage},
+    {"music-player", LauncherUiTest::musicPlayer},
+    {"game-music", LauncherUiTest::gameMusic},
+    {"screenshots", LauncherUiTest::screenshots},
+    {"tarot", LauncherUiTest::tarotReading},
+    {"game-index", LauncherUiTest::gameKnowledge},
+    {"companion", LauncherUiTest::companionChat},
+    {"companion-social", LauncherUiTest::companionSocialDynamics},
+    {"companion-semantic", LauncherUiTest::companionSemanticMemory},
+    {"companion-appearance", LauncherUiTest::companionAppearance},
+    {"companion-reply-length", LauncherUiTest::companionReplyLength},
+    {"companion-links", LauncherUiTest::companionLinks},
+    {"companion-remote", LauncherUiTest::companionRemote},
+    {"companion-assets", LauncherUiTest::companionAssets},
+    {"settings", LauncherUiTest::settingsDesign},
+    {"settings-pc", LauncherUiTest::pcSettings},
+    {"settings-devices", LauncherUiTest::settingsDevices},
+    {"pc-refresh", LauncherUiTest::pcRefresh},
+    {"theme-studio", LauncherUiTest::themeStudio},
+    {"light-mode", LauncherUiTest::lightMode},
+    {"transfer", LauncherUiTest::transferSettings},
+    {"language", LauncherUiTest::language},
+    {"system", LauncherUiTest::systemScreens},
+    {"updates", LauncherUiTest::updates},
+    {"plugin-library", LauncherUiTest::pluginLibrarySupplements},
+    {"plugin-achievements", LauncherUiTest::pluginAchievements},
+    {"controllers", LauncherUiTest::controllerFamilies},
+    {"controller-connections", LauncherUiTest::controllerConnections},
+    {"headphones", LauncherUiTest::headphoneConnections},
+    {"startup-audio", LauncherUiTest::startupAudio},
+    {"keyboard", LauncherUiTest::onscreenKeyboard},
+    {"pad-cursor", LauncherUiTest::padCursor},
+    {"modal-layers", LauncherUiTest::modalLayers},
+    {"power", LauncherUiTest::power},
+    {"exit-animation", LauncherUiTest::exitTransition},
+    {"screen-transitions", LauncherUiTest::screenTransitions},
+    {"launch-animation", LauncherUiTest::launchAnimation},
+    {"focus-motion", LauncherUiTest::focusMotion},
+    {"boundary-shapes", LauncherUiTest::boundaryAndShapes},
+    {"ui-refresh", LauncherUiTest::uiRefresh},
+    {"tv-shots", LauncherUiTest::tvShots},
+    {"screensaver", LauncherUiTest::screensaver},
+    {"low-memory", LauncherUiTest::lowMemory},
+    {"game-overlay", LauncherUiTest::gameOverlay},
+    {"game-focus", LauncherUiTest::gameFocus},
+    {"running-candidates", LauncherUiTest::runningCandidates},
+    {"recent-sessions", LauncherUiTest::recentSessions},
+    {"quick-resume", LauncherUiTest::quickResume},
+    {"quick-resume-failures", LauncherUiTest::quickResumeFailures},
+    {"tray", LauncherUiTest::trayAndBackgroundCrop},
+    {"wallpaper-engine", LauncherUiTest::wallpaperEngine},
+    {"dualsense-bt", LauncherUiTest::dualSenseBluetooth},
+    {"main", LauncherUiTest::run},
+    {"glance", [](HWND window) { return LauncherUiTest::glanceHub(window, false); }},
+    {"web-imports", [](HWND window) { return LauncherUiTest::webImports(window, false); }},
+#ifdef __APPLE__
+    {"switch", LauncherUiTest::switchTab},
+#endif
+};
+} // namespace
+
+int main(int argc, char** argv) {
+    unicode_text::useUnicodeCase();
+    i18n::setLanguage(i18n::Language::pl); // The checks compare Polish labels.
+    const auto root = std::filesystem::temp_directory_path() / ("launchme-screens-" + std::to_string(GetCurrentProcessId()));
+    std::filesystem::create_directories(root / "steam");
+    SetEnvironmentVariableW(L"LAUNCHME_CONFIG_DIR", root.wstring().c_str());
+    SetEnvironmentVariableW(L"STEAM_DIR", (root / "steam").wstring().c_str());
+    WNDCLASSW type{};
+    type.lpfnWndProc = DefWindowProcW;
+    type.lpszClassName = L"LaunchmeUiRegression";
+    RegisterClassW(&type);
+    const auto window = CreateWindowW(type.lpszClassName, L"Test", WS_POPUP, 0, 0, 1600, 900, nullptr, nullptr, type.hInstance, nullptr);
+    if (!window) { std::cerr << "No window: launcher_screens needs a session with a screen\n"; return 99; }
+    int failures = 0;
+    for (const auto& item : cases) {
+        if (argc > 1 && std::none_of(argv + 1, argv + argc, [&](const char* name) { return item.name == name; })) continue;
+        if (argc == 1 && item.name == live_stores) continue; // Uses the network.
+        const int code = item.run(window);
+        std::cout << item.name << ": " << (code ? "failed at checkpoint " + std::to_string(code) : std::string("passed")) << std::endl;
+        failures += code != 0;
+    }
+    DestroyWindow(window);
+    std::error_code ec;
+    std::filesystem::remove_all(root, ec);
+    return failures;
+}

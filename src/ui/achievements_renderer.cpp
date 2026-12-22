@@ -40,10 +40,10 @@ void Renderer::drawAchievements() {
         const float target_share = static_cast<float>(state.unlocked) / state.total;
         const float share = ringReveal(static_cast<uint32_t>(state.total * 10007u + state.unlocked * 31u + 900u), target_share);
         brush(gray(1, 0.12f));
-        target_->FillRoundedRectangle(D2D1::RoundedRect(D2D1::RectF(left, header + 44, right, header + 50), 3, 3), solid_.Get());
+        target_->FillRoundedRectangle(corners::rect(D2D1::RectF(left, header + 44, right, header + 50), 3, 3), solid_.Get());
         if (share > 0) {
-            brush(platinum ? D2D1::ColorF(0.96f, 0.78f, 0.32f) : uiAccent());
-            target_->FillRoundedRectangle(D2D1::RoundedRect(D2D1::RectF(left, header + 44, left + (right - left) * share, header + 50), 3, 3), solid_.Get());
+            brush(platinum ? palette::gold() : uiAccent());
+            target_->FillRoundedRectangle(corners::rect(D2D1::RectF(left, header + 44, left + (right - left) * share, header + 50), 3, 3), solid_.Get());
         }
     }
     if (!state.all_items.empty()) {
@@ -53,14 +53,14 @@ void Renderer::drawAchievements() {
             const bool active = state.filter == filter;
             const bool rare_tab = filter == achievements_ui::Filter::rare;
             const float hv = smoothHover(0x7800u + static_cast<uint32_t>(f), state.hover_filter == f && !state.card);
-            const auto shape = D2D1::RoundedRect(box(pill), 17, 17);
+            const auto shape = corners::rect(box(pill), 17, 17);
             if (active) {
-                brush(rare_tab ? D2D1::ColorF(0.96f, 0.78f, 0.32f, 0.94f) : gray(0.96f));
+                brush(rare_tab ? palette::gold(0.94f) : gray(0.96f));
                 target_->FillRoundedRectangle(shape, solid_.Get());
             } else {
                 brush(gray(1, 0.06f + 0.07f * hv));
                 target_->FillRoundedRectangle(shape, solid_.Get());
-                brush(rare_tab ? D2D1::ColorF(0.96f, 0.78f, 0.32f, 0.22f + 0.28f * hv) : gray(1, 0.1f + 0.14f * hv));
+                brush(rare_tab ? palette::gold(0.22f + 0.28f * hv) : gray(1, 0.1f + 0.14f * hv));
                 target_->DrawRoundedRectangle(shape, solid_.Get(), 1.0f);
             }
             const auto ink = active ? gray(0.06f) : rare_tab ? D2D1::ColorF(0.98f, 0.85f, 0.48f, 0.88f + 0.12f * hv) : gray(0.76f + 0.2f * hv);
@@ -86,9 +86,9 @@ void Renderer::drawAchievements() {
             h = D2D1::RectF(g.left, g.top, g.right, g.bottom);
         }
         brush(gray(1, 0.12f));
-        target_->FillRoundedRectangle(D2D1::RoundedRect(h, 16, 16), solid_.Get());
+        target_->FillRoundedRectangle(corners::rect(h, 16, 16), solid_.Get());
         brush(gray(1, 0.14f));
-        target_->DrawRoundedRectangle(D2D1::RoundedRect(h, 16, 16), solid_.Get(), 1.0f);
+        target_->DrawRoundedRectangle(corners::rect(h, 16, 16), solid_.Get(), 1.0f);
     }
     for (size_t i = 0; i < state.items.size(); ++i) {
         const auto r = layout.row(i, scroll);
@@ -98,24 +98,24 @@ void Renderer::drawAchievements() {
         const float row_hv = smoothHover(0x7820u + static_cast<uint32_t>(i), state.hover_row == static_cast<int>(i) && state.selected != static_cast<int>(i) && !state.card);
         if (row_hv > 0.01f) {
             brush(gray(1, 0.06f * row_hv));
-            target_->FillRoundedRectangle(D2D1::RoundedRect(box(r), 16, 16), solid_.Get());
+            target_->FillRoundedRectangle(corners::rect(box(r), 16, 16), solid_.Get());
         }
         const float icon_top = r.top + (layout.row_height - layout.icon) * 0.5f;
         const auto icon = D2D1::RectF(r.left + 12, icon_top, r.left + 12 + layout.icon, icon_top + layout.icon);
         brush(gray(1, 0.06f));
-        target_->FillRoundedRectangle(D2D1::RoundedRect(icon, 10, 10), solid_.Get());
+        target_->FillRoundedRectangle(corners::rect(icon, 10, 10), solid_.Get());
         if (i < artwork_thumbnails_.size() && artwork_thumbnails_[i].bitmap)
             fillImage(artwork_thumbnails_[i], icon, 10, (item.achieved ? 1.0f : 0.6f) * reveal(artwork_thumbnails_[i])); // Locked: the grey icon.
         if (rare) { // Warm gold accent rim on earned rare (<10%) achievements.
-            brush(D2D1::ColorF(0.96f, 0.78f, 0.32f, 0.88f));
-            target_->DrawRoundedRectangle(D2D1::RoundedRect(icon, 10, 10), solid_.Get(), 2.0f);
+            brush(palette::gold(0.88f));
+            target_->DrawRoundedRectangle(corners::rect(icon, 10, 10), solid_.Get(), 2.0f);
         }
         const float text_left = icon.right + 20, detail_width = 230;
         textGroup(item.name, item.description, text_left, (r.top + r.bottom) * 0.5f, r.right - text_left - detail_width - 24,
                   menu_font_.Get(), gray(item.achieved ? 0.97f : 0.7f), settings_body_font_.Get(), gray(item.achieved ? 0.62f : 0.46f), 2);
         if (!item.detail.empty())
             textLine(item.detail, r.right - detail_width - 18, (r.top + r.bottom) * 0.5f, detail_width, settings_body_font_.Get(),
-                     rare ? D2D1::ColorF(0.96f, 0.78f, 0.32f) : item.achieved ? uiAccent() : gray(0.52f), DWRITE_TEXT_ALIGNMENT_TRAILING);
+                     rare ? palette::gold() : item.achieved ? uiAccent() : gray(0.52f), DWRITE_TEXT_ALIGNMENT_TRAILING);
     }
     // The client's cache holds only part of the list: say how many are not shown.
     if (state.filter == achievements_ui::Filter::all && !state.complete && state.total > state.items.size()) {
@@ -126,13 +126,7 @@ void Renderer::drawAchievements() {
     }
     target_->PopAxisAlignedClip();
     const float maximum = layout.maxScroll(state.rows());
-    if (maximum > 0) {
-        const float length = layout.bottom() - layout.top();
-        const float thumb = std::max(30.0f, length * length / (length + maximum));
-        const float y = layout.top() + (length - thumb) * std::min(1.0f, scroll / maximum);
-        brush(gray(1, 0.3f));
-        target_->FillRoundedRectangle(D2D1::RoundedRect(D2D1::RectF(right + 14, y, right + 17, y + thumb), 1.5f, 1.5f), solid_.Get());
-    }
+    draw(ui::Scrollbar{.x = right + 14, .top = layout.top(), .bottom = layout.bottom(), .offset = scroll, .range = maximum});
     if (state.card && state.selected >= 0 && state.selected < static_cast<int>(state.items.size())) drawAchievementCard(state, layout);
 }
 
@@ -152,7 +146,7 @@ void Renderer::drawAchievementCard(const achievements_ui::State& state, const ac
     target_->SetTransform(D2D1::Matrix3x2F::Scale(scale, scale, D2D1::Point2F((c.left + c.right) * 0.5f, (c.top + c.bottom) * 0.5f)) *
                           D2D1::Matrix3x2F::Translation(0, 16.0f * (1.0f - ease)) * base);
     tvModalShadow(box(c), 22, ease);
-    const auto shape = D2D1::RoundedRect(box(c), 22, 22);
+    const auto shape = corners::rect(box(c), 22, 22);
     const auto glass = glassPanel(shape, 18);
     const bool fading = ease < 0.999f;
     if (fading) target_->PushLayer(D2D1::LayerParameters(D2D1::InfiniteRect(), nullptr, D2D1_ANTIALIAS_MODE_PER_PRIMITIVE, D2D1::IdentityMatrix(), ease), nullptr);
@@ -175,23 +169,23 @@ void Renderer::drawAchievementCard(const achievements_ui::State& state, const ac
     const float size = achievements_ui::Layout::card_icon, icon_left = c.left + 40, icon_top = back.bottom + 28;
     const auto icon = D2D1::RectF(icon_left, icon_top, icon_left + size, icon_top + size);
     if (rare) {
-        brush(D2D1::ColorF(0.96f, 0.78f, 0.32f, 0.22f));
-        target_->DrawRoundedRectangle(D2D1::RoundedRect(D2D1::RectF(icon.left - 3, icon.top - 3, icon.right + 3, icon.bottom + 3), 21, 21), solid_.Get(), 6.0f);
+        brush(palette::gold(0.22f));
+        target_->DrawRoundedRectangle(corners::rect(D2D1::RectF(icon.left - 3, icon.top - 3, icon.right + 3, icon.bottom + 3), 21, 21), solid_.Get(), 6.0f);
     }
     brush(gray(1, 0.06f));
-    target_->FillRoundedRectangle(D2D1::RoundedRect(icon, 18, 18), solid_.Get());
+    target_->FillRoundedRectangle(corners::rect(icon, 18, 18), solid_.Get());
     if (index < artwork_thumbnails_.size() && artwork_thumbnails_[index].bitmap)
         fillImage(artwork_thumbnails_[index], icon, 18, (item.achieved ? 1.0f : 0.6f) * reveal(artwork_thumbnails_[index]));
     if (item.achieved) {
-        brush(rare ? D2D1::ColorF(0.96f, 0.78f, 0.32f, 0.95f) : uiAccent(0.85f));
-        target_->DrawRoundedRectangle(D2D1::RoundedRect(icon, 18, 18), solid_.Get(), 2.5f);
+        brush(rare ? palette::gold(0.95f) : uiAccent(0.85f));
+        target_->DrawRoundedRectangle(corners::rect(icon, 18, 18), solid_.Get(), 2.5f);
     }
     // The name, the state, the description.
     const float text_left = icon.right + 32, text_right = c.right - 40, text_width = text_right - text_left;
     textLine(item.name, text_left, icon_top + 18, text_width, settings_heading_font_.Get(), gray(item.achieved ? 0.98f : 0.8f));
     const auto status = item.achieved ? (item.earned.empty() ? std::wstring(tr(L"Zdobyte")) : tr(L"Zdobyte ") + item.earned) : std::wstring(tr(L"Niezdobyte"));
     textLine(status, text_left, icon_top + 54, text_width, settings_body_font_.Get(),
-             rare ? D2D1::ColorF(0.96f, 0.78f, 0.32f) : item.achieved ? uiAccent() : gray(0.55f));
+             rare ? palette::gold() : item.achieved ? uiAccent() : gray(0.55f));
     const auto description = item.description.empty() && !item.achieved ? std::wstring(tr(L"Opis pojawi się po zdobyciu.")) : item.description;
     const float rarity_top = c.bottom - 104;
     if (!description.empty()) {
@@ -205,18 +199,16 @@ void Renderer::drawAchievementCard(const achievements_ui::State& state, const ac
         const float left = c.left + 40, right = c.right - 40;
         brush(gray(1, 0.06f));
         target_->FillRectangle(D2D1::RectF(left, rarity_top - 10, right, rarity_top - 9), solid_.Get());
-        std::wstring heading = tr(L"Rzadkość");
-        CharUpperBuffW(heading.data(), static_cast<DWORD>(heading.size()));
-        textLine(heading, left, rarity_top + 14, right - left, friend_section_font_.Get(), gray(0.5f));
+        textLine(tr(L"Rzadkość"), left, rarity_top + 14, right - left, friend_section_font_.Get(), gray(0.5f));
         textLine(std::wstring(achievements_ui::rarity(item.percent)) + L"  ·  " + item.share, left, rarity_top + 42, right - left, menu_font_.Get(),
                  rare ? D2D1::ColorF(0.98f, 0.85f, 0.45f) : gray(0.95f));
         const float bar_top = rarity_top + 66;
         brush(gray(1, 0.12f));
-        target_->FillRoundedRectangle(D2D1::RoundedRect(D2D1::RectF(left, bar_top, right, bar_top + 6), 3, 3), solid_.Get());
+        target_->FillRoundedRectangle(corners::rect(D2D1::RectF(left, bar_top, right, bar_top + 6), 3, 3), solid_.Get());
         const float share = ringReveal(static_cast<uint32_t>(index + 1200u), std::clamp(item.percent / 100.0f, 0.0f, 1.0f));
         if (share > 0) {
-            brush(rare ? D2D1::ColorF(0.96f, 0.78f, 0.32f) : uiAccent());
-            target_->FillRoundedRectangle(D2D1::RoundedRect(D2D1::RectF(left, bar_top, left + std::max(6.0f, (right - left) * share), bar_top + 6), 3, 3),
+            brush(rare ? palette::gold() : uiAccent());
+            target_->FillRoundedRectangle(corners::rect(D2D1::RectF(left, bar_top, left + std::max(6.0f, (right - left) * share), bar_top + 6), 3, 3),
                                           solid_.Get());
         }
     }

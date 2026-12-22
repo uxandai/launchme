@@ -96,6 +96,7 @@ ID2D1Bitmap* Renderer::retroPoster(Cover& image, int theme_index) {
 }
 
 void Renderer::drawRetro() {
+    const OwnColours own(*this);
     if (!context_->retro_view) return;
     const auto& v = *context_->retro_view;
     const auto& t = retro_layout::theme(v.theme);

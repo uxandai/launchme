@@ -127,6 +127,18 @@ int main() try {
     require(!duplicate.errors.empty() && duplicate.visible.empty() && duplicate.private_games.empty(), "canonical duplicate cannot bypass privacy");
     require(battlenet::scan(root / "absent.db", root / "absent.json", client).games.empty(), "no catalog/F2P imports");
     const auto tools = root / "OpenBNet helper.exe";
+#ifdef __APPLE__
+    // The game's program is the target, for Launchme's Wine; the helper wraps that command.
+    const auto helper = [](const GameAction& action) { return action.wrapper.empty() ? std::wstring{} : action.wrapper.front(); };
+    const auto words = [](const GameAction& action) {
+        const auto& w = action.wrapper;
+        const bool shape = w.size() == 6 && w[1] == L"--play" && w[3] == L"--root" && w[5] == L"--" && action.target.ends_with(L".exe");
+        return shape ? L"--play " + w[2] + L" --root \"" + w[4] + L"\"" : std::wstring{};
+    };
+#else
+    const auto helper = [](const GameAction& action) { return action.target; };
+    const auto words = [](const GameAction& action) { return action.arguments; };
+#endif
     const auto library_folder = root / "Battle.net games";
     const auto diablo = library_folder / "Diablo IV";
     fs::create_directories(diablo);
@@ -138,15 +150,15 @@ int main() try {
     require(portable.visible.empty(), "missing OpenBNet keeps default client");
     openbnet::apply(portable, {tools, {}, library_folder, true});
     require(portable.visible.size() == 1 && gameKey(portable.visible[0]) == "battlenet:fen" &&
-            portable.visible[0].install_directory == diablo && primaryGameAction(portable.visible[0]).target == tools.wstring() &&
-            portable.visible[0].play_action.arguments == L"--play fenris --root \"" + diablo.wstring() + L"\"",
+            portable.visible[0].install_directory == diablo && helper(portable.visible[0].play_action) == tools.wstring() &&
+            words(portable.visible[0].play_action) == L"--play fenris --root \"" + diablo.wstring() + L"\"",
             "Windows active product ID and quoted folder, no PTR or inactive rows");
     StoreLibrary automatic;
     automatic.private_games = portable.visible;
     automatic.private_games[0].play_action = {client};
     automatic.private_games[0].visibility = GameVisibility::private_game;
     openbnet::apply(automatic, {tools, {}, {}, true});
-    require(automatic.visible.empty() && automatic.private_games[0].play_action.target == tools.wstring(), "private Agent installation stays private");
+    require(automatic.visible.empty() && helper(automatic.private_games[0].play_action) == tools.wstring(), "private Agent installation stays private");
     automatic.private_games[0].play_action = {client};
     automatic.private_games[0].installation.phase = InstallPhase::staging;
     openbnet::apply(automatic, {tools, {}, library_folder, true});
@@ -183,8 +195,8 @@ int main() try {
     write(manifest, "Active!DEC:1|Product!STRING:0\n1|wow\n1|wowf\n");
     openbnet::apply(forever, {tools, {}, library_folder, true});
     require(forever.visible.size() == 2 && forever.visible[0].installed && forever.visible[1].installed &&
-        forever.visible[0].play_action.arguments.starts_with(L"--play wowf ") &&
-        forever.visible[1].play_action.arguments.starts_with(L"--play wow "), "Retail and Forever can share one folder");
+        words(forever.visible[0].play_action).starts_with(L"--play wowf ") &&
+        words(forever.visible[1].play_action).starts_with(L"--play wow "), "Retail and Forever can share one folder");
     const auto records = root / "installed/openbnet";
     const auto wow = root / "OpenBNet-wow";
     fs::create_directories(wow);
@@ -223,7 +235,7 @@ int main() try {
     write(wow / ".launchme-executable", "_retail_/Missing.exe");
     require(openbnet::installedProgram(playable).empty(), "stale executable ignored");
     require(!playable.installed && playable.installation.playable && primaryGameAction(playable).kind == ActionKind::play &&
-            primaryGameAction(playable).target == tools.wstring(), "launch during partial install");
+            helper(primaryGameAction(playable)) == tools.wstring(), "launch during partial install");
     fs::remove(wow / ".launchme-incomplete");
     const auto finished = rescan();
     require(finished.installed && !finished.installation.active() && primaryGameAction(finished).kind == ActionKind::play, "finished after restart");

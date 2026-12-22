@@ -6,6 +6,21 @@
 #include <algorithm>
 #include <cmath>
 
+// A picture of Grafika, whole and in its own proportions, in the middle of its slot. A logo is made for a dark
+// picture: it gets a dark plate, in light mode too.
+void Renderer::drawPropsPicture(Cover& art, D2D1_RECT_F room, float radius, bool logo) {
+    const auto pixels = art.bitmap->GetPixelSize();
+    if (!pixels.width || !pixels.height) return;
+    const OwnColours own(*this);
+    if (logo) {
+        brush(palette::gray(0.09f)); target_->FillRoundedRectangle(corners::rect(room, radius, radius), solid_.Get());
+        room = D2D1::RectF(room.left + 14, room.top + 12, room.right - 14, room.bottom - 12);
+    }
+    const float zoom = std::min((room.right - room.left) / static_cast<float>(pixels.width), (room.bottom - room.top) / static_cast<float>(pixels.height));
+    const float w = pixels.width * zoom, h = pixels.height * zoom, cx = (room.left + room.right) * 0.5f, cy = (room.top + room.bottom) * 0.5f;
+    fillImage(art, D2D1::RectF(cx - w * 0.5f, cy - h * 0.5f, cx + w * 0.5f, cy + h * 0.5f), logo ? 0.0f : radius, 1.0f, false, nullptr, logo);
+}
+
 void Renderer::bindCustomPoster() {
     if (custom_poster_.pixels != context_->custom_poster) { custom_poster_ = {}; custom_poster_.pixels = context_->custom_poster; }
     if (custom_poster_.loaded() && !custom_poster_.bitmap) createBitmap(custom_poster_); // Uploaded once decoded.
@@ -32,11 +47,11 @@ void Renderer::drawCustomGameEditor() {
     const auto middle = [](Rect r) { return (r.top + r.bottom) * 0.5f; };
     const auto fill = [&](Rect r, D2D1_COLOR_F ink, float radius) {
         brush(ink);
-        target_->FillRoundedRectangle(D2D1::RoundedRect(rect(r), radius, radius), solid_.Get());
+        target_->FillRoundedRectangle(corners::rect(rect(r), radius, radius), solid_.Get());
     };
     const auto outline = [&](Rect r, D2D1_COLOR_F ink, float thickness, float radius) {
         brush(ink);
-        target_->DrawRoundedRectangle(D2D1::RoundedRect(rect(r), radius, radius), solid_.Get(), thickness);
+        target_->DrawRoundedRectangle(corners::rect(rect(r), radius, radius), solid_.Get(), thickness);
     };
     auto* const title_font = category_font_.Get();
     auto* const body = settings_body_font_.Get();
@@ -71,7 +86,7 @@ void Renderer::drawCustomGameEditor() {
         target_->FillEllipse(D2D1::Ellipse(D2D1::Point2F(on ? right - 14 : right - 38, y), 10, 10), solid_.Get());
         textLine(on ? tr(L"Włączone") : tr(L"Wyłączone"), right - 66 - 148, y, 148, body, palette::stateLabel(false), DWRITE_TEXT_ALIGNMENT_TRAILING);
     };
-    const auto card = [&](Rect r) { fill(r, gray(1, 0.04f), 16); };
+    const auto card = [&](Rect r) { fill(r, cardLift(0.04f), 16); };
 
     dialogScrim(gray(0, 0.80f));
     const auto panel = layout.panel();
@@ -130,8 +145,8 @@ void Renderer::drawCustomGameEditor() {
     }
     const std::array<const wchar_t*, field_count> labels{
         tr(L"Tytuł"), tr(L"Plik"), tr(L"Opcje uruchamiania"), tr(L"Folder roboczy"),
-        L"WINEDLLOVERRIDES", tr(L"Opcje Protona i Wine (jak w Steamie)"), tr(L"Platforma"),
-        tr(L"Przed uruchomieniem gry (Launchme czeka, aż skończy)"), tr(L"Po uruchomieniu gry"), tr(L"Po wyjściu z gry"),
+        tr(L"Własne DLL (WINEDLLOVERRIDES)"), tr(L"Opcje Protona i Wine (jak w Steamie)"), tr(L"Platforma"),
+        tr(L"Przed grą (Launchme czeka, aż skończy)"), tr(L"Po starcie gry"), tr(L"Po wyjściu z gry"),
         tr(L"Tytuł"), tr(L"Opis"), tr(L"Developer"), tr(L"Wydawca"), tr(L"Premiera"), tr(L"Gatunek"), tr(L"Czas gry"),
         tr(L"Szukaj na YouTube")};
     for (int index = 0; index < field_count; ++index) {
@@ -188,7 +203,7 @@ void Renderer::drawCustomGameEditor() {
         }
         if (editing && !ui.selected) line(left + caret - offset, input.top + 12, left + caret - offset, input.bottom - 12, accent, 2);
         if (layout.browses(index))
-            button(layout.browse(index), index == wine_field ? std::wstring(L"Proton / Wine…") :
+            button(layout.browse(index), index == wine_field ? std::wstring(tr(L"Proton / Wine")) + L"…" :
                    scriptField(index) ? std::wstring(ui.testing ? tr(L"Testowanie…") : tr(L"Testuj")) :
                    index == music_query_field ? std::wstring(ui.music_searching ? tr(L"Szukanie…") : tr(L"Szukaj")) : std::wstring(tr(L"Wybierz…")));
     }
@@ -248,7 +263,7 @@ void Renderer::drawCustomGameEditor() {
             if (mod.group != custom_game_ui::ModGroup::none || mod.recommended) {
                 const auto color = mod.recommended ? D2D1_COLOR_F{featured.r, featured.g, featured.b, .085f} : gray(1, .055f);
                 brush(color);
-                target_->FillRoundedRectangle(D2D1::RoundedRect(D2D1::RectF(r.left, r.top, r.right, r.bottom), 14, 14), solid_.Get());
+                target_->FillRoundedRectangle(corners::rect(D2D1::RectF(r.left, r.top, r.right, r.bottom), 14, 14), solid_.Get());
                 const auto icon = mod.recommended ? 0xE734 : ui.mod_group == mod.group ? 0xE70D : 0xE76C;
                 desktopGlyph(static_cast<wchar_t>(icon), name.left + 8, middle(name), 17, mod.recommended ? featured : gray(.88f));
                 name.left += 34;
@@ -262,7 +277,7 @@ void Renderer::drawCustomGameEditor() {
             if (mod.profile_index >= 0) {
                 const auto badge = D2D1::RectF(method.right - 150, middle(method) - 16, method.right - 10, middle(method) + 16);
                 brush(mod.installed ? D2D1_COLOR_F{detected.r, detected.g, detected.b, .12f} : gray(1, .05f));
-                target_->FillRoundedRectangle(D2D1::RoundedRect(badge, 16, 16), solid_.Get());
+                target_->FillRoundedRectangle(corners::rect(badge, 16, 16), solid_.Get());
                 textLine(mod.method, badge.left, middle(method), 140, body, mod.installed ? detected : gray(.65f), DWRITE_TEXT_ALIGNMENT_CENTER);
             } else if (mod.methods) picker(method, mod.method, !ui.mod_busy);
             else if (!mod.method.empty()) textLine(mod.method, method.left, middle(method), method.right - method.left - 16, body, mod.recommended ? featured : gray(0.55f), DWRITE_TEXT_ALIGNMENT_TRAILING);
@@ -296,14 +311,13 @@ void Renderer::drawCustomGameEditor() {
                 outline(r, uiAccent(0.65f * hv), 1.5f, 16);
             }
             const auto preview = D2D1::RectF(r.left + 10, r.top + 10, r.right - 10, r.bottom - 42);
-            fill({preview.left, preview.top, preview.right, preview.bottom}, gray(0.025f), 10);
             auto& art = props_art_[static_cast<size_t>(i)];
-            if (art.bitmap) {
-                fillImage(art, preview, 10, 1.0f, false, nullptr, i == 4 || i == 5);
-            } else {
+            if (art.bitmap) drawPropsPicture(art, preview, 10, i == 4);
+            else {
+                fill({preview.left, preview.top, preview.right, preview.bottom}, gray(0.025f), 10);
                 textLine(tr(L"Brak"), preview.left + 8, (preview.top + preview.bottom) * 0.5f, preview.right - preview.left - 16, body, gray(0.45f), DWRITE_TEXT_ALIGNMENT_CENTER);
+                outline({preview.left, preview.top, preview.right, preview.bottom}, gray(1, 0.08f + 0.14f * hv), 1.0f, 10);
             }
-            outline({preview.left, preview.top, preview.right, preview.bottom}, gray(1, 0.08f + 0.14f * hv), 1.0f, 10);
             textLine(slot_names[static_cast<size_t>(i)], r.left + 12, r.bottom - 21, r.right - r.left - 24, menu_font_.Get(), gray(0.94f + 0.04f * hv), DWRITE_TEXT_ALIGNMENT_CENTER);
         }
         button(layout.artAction(0), tr(L"Kadruj okładkę"));
@@ -463,13 +477,7 @@ void Renderer::drawCustomGameEditor() {
                 line(x - 2, y + 5, x + 7, y - 5, accent, 2.2f);
             }
         }
-        if (count > shown) {
-            const float track_top = box.top + 10, track_h = std::max(16.0f, (box.bottom - box.top) - 20);
-            const float thumb_h = std::max(24.0f, track_h * (static_cast<float>(shown) / static_cast<float>(count)));
-            const float ratio = static_cast<float>(first) / static_cast<float>(std::max(1, count - shown));
-            const float thumb_top = track_top + (track_h - thumb_h) * ratio;
-            fill({box.right - 6, thumb_top, box.right - 3, thumb_top + thumb_h}, gray(1, 0.22f), 2);
-        }
+        draw(ui::Scrollbar{.x = box.right - 7, .top = box.top + 10, .bottom = box.bottom - 10, .offset = static_cast<float>(first), .range = static_cast<float>(count - shown), .page = static_cast<float>(shown)});
     }
 
     // The focus: one outline that springs from item to item (no fill, so nothing behind it flickers).

@@ -1,13 +1,15 @@
 #include "../src/ui/friends_layout.hpp"
+#ifdef _WIN32
 #include "../src/ui/drawer_clock.hpp"
+#endif
 
 #include <iostream>
 
 int main() {
-    const std::vector<SteamFriend> people{
-        SteamFriend{1, L"Gra", L"W grze", {}, 1},
-        SteamFriend{2, L"Online", {}, {}, 1},
-        SteamFriend{3, L"Offline", {}, {}, 0}
+    const std::vector<FriendInfo> people{
+        FriendInfo{1, L"Gra", L"W grze", {}, 1},
+        FriendInfo{2, L"Online", {}, {}, 1},
+        FriendInfo{3, L"Offline", {}, {}, 0}
     };
     if (friends_layout::rowTop(people, 0) != 159 || friends_layout::rowTop(people, 1) != 283 ||
         friends_layout::rowTop(people, 2) != 407 || friends_layout::bottom(people) != 487 ||
@@ -15,6 +17,20 @@ int main() {
         friends_layout::hit(people, 433) != 2 || friends_layout::hit(people, 252)) {
         std::cerr << "Friend highlight / chat click offsets do not match grouped rows\n";
         return 1;
+    }
+
+    // More networks: the tabs push the rows down, and a friend without a status comes last.
+    {
+        auto more = people;
+        more.push_back(FriendInfo{4, L"Bez statusu", {}, {}, -1});
+        const float push = friends_layout::tabs_push;
+        if (friends_layout::rowTop(more, 0, true) != 159 + push || friends_layout::rowTop(more, 3, true) != 531 + push ||
+            friends_layout::hit(more, 185 + push, true) != 0 || friends_layout::group(more.back()) != 3) return 17;
+        for (int i = 0; i < 4; ++i) {
+            const auto tab = friends_layout::tab(1000, i, 4);
+            if (friends_layout::tabHit(1000, 4, (tab.left + tab.right) / 2, 100) != i || tab.bottom > friends_layout::listTop(true) || tab.right > 1000 + friends_layout::drawer_width) return 18;
+        }
+        if (friends_layout::tabHit(1000, 4, 1100, 70) != -1) return 19;
     }
 
     // Dashboard grid: 2 columns, 2D moves stop at the edges (the profile alone in the last row), hits match the drawn tiles.
@@ -39,6 +55,7 @@ int main() {
         dashboard::hit(left, left + 200, dashboard::grid_top - 2, five) != -1 ||
         !friends_layout::listBack(left).contains(left + 40, 56)) return 4;
 
+#ifdef _WIN32 // Elsewhere the calendar is in the interface's own layer.
     // Clock header in the UI language, at a fixed moment: Tuesday, 29 September 2026, 14:05.
     const SYSTEMTIME moment{2026, 9, 2, 29, 14, 5, 42, 250};
     const auto time_pl = drawer_clock::time(moment, L"pl-PL"), time_en = drawer_clock::time(moment, L"en-US");
@@ -55,6 +72,7 @@ int main() {
     next = moment;
     next.wSecond = 59;
     if (drawer_clock::minute(next) != drawer_clock::minute(moment)) return 7;
+#endif
     // Mixed sizes, stable IDs, no collisions, scroll-aware hit tests and header access.
     const std::vector<std::string> ids{"steam", "discord", "cpu", "gpu", "plugin/widget", "fps"};
     using Size = widgets::Size;

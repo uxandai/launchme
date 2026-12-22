@@ -1,11 +1,9 @@
-// The case in the hand, held up closed (game_case_view.hpp): its front, spine and back are printed
-// by Direct2D (the shelf's own package front, the spine's own scan or its name, the back of the box
-// or one made up from the game's art, logo and description) and the case is drawn in real 3D (box3d.hpp), turned
-// as the player turns it. Without Direct3D (Linux, the software capture) its faces are drawn flat
-// in perspective instead. Also the right half shared with the open case: title, facts, the buttons
-// (Graj, Instrukcja, Szczegóły), the description, the platform and the hints (R3: Pokaż środek).
+// Big Box (big_box_view.hpp): the focused game's box in 3D beside its titles. Its front, spine and back are printed
+// by Direct2D (the shelf's own package front, the spine's own scan or its name, the back of the box or one made up
+// from the game's art, logo and description), then Direct3D 11 turns them on Windows (box3d.hpp); elsewhere, and in
+// a software capture, its faces are drawn flat in perspective. Beside it what the game came on, then its details.
 #include "renderer.hpp"
-#include "game_case_view.hpp"
+#include "big_box_view.hpp"
 #include "package_look.hpp"
 #include "perspective.hpp"
 #include "renderer_internal.hpp"
@@ -22,12 +20,10 @@ using Microsoft::WRL::ComPtr;
 using palette::gray;
 
 namespace {
+using render_detail::box;
+using render_detail::libraryStatus;
+using render_detail::smoothFade;
 D2D1_COLOR_F faded(D2D1_COLOR_F c, float alpha) { c.a *= alpha; return c; }
-// The case's real thickness, of its height (the shelf draws plastic cases slimmer than life).
-float thickness(const game_case::Kind& kind) {
-    const float of_width = kind.package == game_case::Package::big_box ? game_case::depth(kind) : game_case::depth(kind) / 0.62f;
-    return of_width * game_case::aspect(kind);
-}
 }
 
 void Renderer::setCaseBack(const std::string& key, ImageBytes pixels) {
@@ -104,26 +100,27 @@ ID3D11Device* Renderer::device3d() const {
 // The three printed faces of the focused game's case, drawn again when what they show changes.
 bool Renderer::caseFaces(const GameCard& card, const game_case::Kind& kind, float aspect, float depth_of_height) {
     const auto& game = card.game;
+    const auto key = gameKey(game);
     Cover* cover = selected_ < covers_.size() && covers_[selected_].bitmap ? &covers_[selected_] : nullptr;
     const bool box_scan = package_look::scanFirst(kind) && cover; // PS1: the square box scan first.
     Cover* poster = !box_scan && selected_ < posters_.size() && posters_[selected_].bitmap ? &posters_[selected_] : nullptr;
     Cover* art = poster ? poster : cover;
     Cover* logo = selected_ < logos_.size() && logos_[selected_].bitmap ? &logos_[selected_] : nullptr;
-    Cover* back_art = case_back_key_ == context_->game_case->key && case_back_.bitmap ? &case_back_ : nullptr;
-    Cover* side_art = case_side_key_ == context_->game_case->key && case_side_.bitmap ? &case_side_ : nullptr;
+    Cover* back_art = case_back_key_ == key && case_back_.bitmap ? &case_back_ : nullptr;
+    Cover* side_art = case_side_key_ == key && case_side_.bitmap ? &case_side_ : nullptr;
     const bool frozen = sessionOf(game) == SessionState::frozen;
     const auto* info = context_->preview_waiting ? nullptr : context_->preview;
     const std::wstring description = info ? info->description : std::wstring{};
     const auto platform = activePlatformName(game);
     auto& faces = case_faces_;
-    const bool same = faces.front && faces.key == context_->game_case->key && faces.art == (art ? art->bitmap.Get() : nullptr) &&
+    const bool same = faces.front && faces.key == key && faces.art == (art ? art->bitmap.Get() : nullptr) &&
                       faces.back_art == (back_art ? back_art->bitmap.Get() : nullptr) && faces.side_art == (side_art ? side_art->bitmap.Get() : nullptr) &&
                       faces.logo == (logo ? logo->bitmap.Get() : nullptr) &&
                       faces.installed == game.installed && faces.frozen == frozen && faces.description == description &&
                       faces.platform == platform &&
                       faces.aspect == aspect && faces.depth == depth_of_height && faces.target == target_.Get();
     if (same) return true;
-    faces.key = context_->game_case->key;
+    faces.key = key;
     faces.art = art ? art->bitmap.Get() : nullptr;
     faces.back_art = back_art ? back_art->bitmap.Get() : nullptr;
     faces.side_art = side_art ? side_art->bitmap.Get() : nullptr;
@@ -223,7 +220,7 @@ bool Renderer::caseFaces(const GameCard& card, const game_case::Kind& kind, floa
             if (lw > 0 && lh > 0) {
                 const float f = std::min((pw - 2 * margin) / lw, 72 / lh);
                 const float x = (pw - lw * f) * 0.5f;
-                target_->DrawBitmap(logo->bitmap.Get(), D2D1::RectF(x, y, x + lw * f, y + lh * f), 1, D2D1_BITMAP_INTERPOLATION_MODE_LINEAR, &source);
+                drawLogo(*logo, D2D1::RectF(x, y, x + lw * f, y + lh * f), 1, source);
                 y += lh * f + 26;
                 logo_drawn = true;
             }
@@ -306,15 +303,14 @@ bool Renderer::caseFaces(const GameCard& card, const game_case::Kind& kind, floa
     return true;
 }
 
-// The held case at `front` (its front at rest there), turned by the state's yaw and pitch.
-void Renderer::drawHeldCaseBox(const game_case_ui::State& state, const game_case::Kind& kind, D2D1_RECT_F front, float alpha) {
-    if (!cards_ || selected_ >= cards_->size()) return;
-    const auto& card = (*cards_)[selected_];
+// The box round `front` (its front, were it to face the viewer), turned by yaw and pitch.
+void Renderer::drawBoxInRound(const GameCard& card, const game_case::Kind& kind, D2D1_RECT_F front, float yaw, float pitch, float alpha) {
+    const OwnColours own(*this);
     const float S = viewport_.scale;
     const float fw = front.right - front.left, fh = front.bottom - front.top;
-    if (fw < 4 || fh < 4) return;
+    if (fw < 4 || fh < 4 || alpha < 0.003f) return;
     const float aspect = game_case::aspect(kind);
-    const float depth_of_height = thickness(kind);
+    const float depth_of_height = big_box::thickness(kind);
     if (!caseFaces(card, kind, aspect, depth_of_height)) return;
     const auto look = package_look::of(kind);
     const auto& faces = case_faces_;
@@ -330,9 +326,9 @@ void Renderer::drawHeldCaseBox(const game_case_ui::State& state, const game_case
 #ifdef _WIN32
     ComPtr<ID2D1DeviceContext> context;
     if (auto* device = device3d(); device && faces.front1 && SUCCEEDED(target_.As(&context))) {
-        // Drawn at the held size's pixels (sharp at rest), scaled on its flight.
-        const game_case::Layout layout{viewport_.width, viewport_.height, kind};
-        const float rest_h = layout.heldHeight() * S, rest_w = rest_h * aspect;
+        // Drawn at the size it rests at (sharp there), scaled while it comes in.
+        const auto rest = big_box::Layout{viewport_.width, viewport_.height}.box(kind);
+        const float rest_h = (rest.bottom - rest.top) * S, rest_w = rest_h * aspect;
         const float depth = rest_h * depth_of_height;
         const float frame_w = std::ceil(std::sqrt(rest_w * rest_w + depth * depth) * 1.30f), frame_h = std::ceil(std::sqrt(rest_h * rest_h + depth * depth) * 1.22f);
         Box3D::Pose pose;
@@ -341,14 +337,14 @@ void Renderer::drawHeldCaseBox(const game_case_ui::State& state, const game_case
         pose.corner = rest_w * std::max(0.006f, look.corner);
         pose.bevel = std::min(depth * 0.10f, pose.corner * 0.45f);
         if (kind.package == game_case::Package::big_box) { pose.corner = rest_w * 0.006f; pose.bevel = depth * 0.02f; }
-        pose.yaw = state.yaw; pose.pitch = state.pitch;
+        pose.yaw = yaw; pose.pitch = pitch;
         pose.eye = rest_h * 3.4f;
         pose.gloss = std::clamp(look.sleeve_gloss, 0.15f, 1.0f);
         pose.plastic[0] = look.rim.r; pose.plastic[1] = look.rim.g; pose.plastic[2] = look.rim.b;
         pose.light = 0.12f * std::sin(elapsed_ * 0.35f);
         const Box3D::Faces printed{faces.front1.Get(), faces.back1.Get(), faces.spine1.Get()};
         if (auto* bitmap = box3d_.render(device, context.Get(), printed, pose, static_cast<uint32_t>(frame_w), static_cast<uint32_t>(frame_h), faces.version)) {
-            const float k = fh * S / rest_h; // Its flight's size against the held one.
+            const float k = fh * S / rest_h; // Its size now against that one.
             const float dw = frame_w * k / S, dh = frame_h * k / S;
             target_->DrawBitmap(bitmap, D2D1::RectF(cx - dw * 0.5f, cy - dh * 0.5f, cx + dw * 0.5f, cy + dh * 0.5f), alpha, D2D1_BITMAP_INTERPOLATION_MODE_LINEAR);
             return;
@@ -361,7 +357,7 @@ void Renderer::drawHeldCaseBox(const game_case_ui::State& state, const game_case
     target_.As(&context2d);
     const float w = fw * S, h = fh * S, d = h * depth_of_height;
     const perspective::Camera camera{cx * S, cy * S, h * 3.4f};
-    const float cyaw = std::cos(state.yaw), syaw = std::sin(state.yaw), cp = std::cos(state.pitch), sp = std::sin(state.pitch);
+    const float cyaw = std::cos(yaw), syaw = std::sin(yaw), cp = std::cos(pitch), sp = std::sin(pitch);
     const auto turn = [&](perspective::Vec3 p) {
         const perspective::Vec3 r{p.x * cyaw - p.z * syaw, p.y, p.x * syaw + p.z * cyaw};
         return perspective::Vec3{r.x, r.y * cp + r.z * sp, -r.y * sp + r.z * cp};
@@ -410,121 +406,81 @@ void Renderer::drawHeldCaseBox(const game_case_ui::State& state, const game_case
     target_->SetTransform(base);
 }
 
-void Renderer::drawHeldCase() {
-    const auto* state = context_->game_case;
-    if (!state || !cards_ || selected_ >= cards_->size() || state->held <= 0) return;
-    const auto kind = context_->game_case_kind;
-    const game_case::Layout layout{viewport_.width, viewport_.height, kind, game_case::buttonCount(state->manual)};
-    const auto phase = game_case::phases(state->held);
-    const float W = viewport_.width, H = viewport_.height;
-    if (!createShelfResources()) return;
-    // The library dims away under a soft light where the case is held.
-    brush(D2D1::ColorF(0.006f, 0.008f, 0.011f, 0.90f * phase.travel)); target_->FillRectangle(D2D1::RectF(0, 0, W, H), solid_.Get());
-    const auto held = layout.held();
-    if (shelf_glow_) {
-        const auto spot = D2D1::Point2F((held.left + held.right) * 0.5f, (held.top + held.bottom) * 0.5f);
-        const float reach = layout.heldHeight() * 0.95f;
-        shelf_glow_->SetCenter(spot); shelf_glow_->SetRadiusX(reach * 1.25f); shelf_glow_->SetRadiusY(reach);
-        shelf_glow_->SetOpacity(phase.travel);
-        target_->FillRectangle(D2D1::RectF(spot.x - reach * 1.25f, spot.y - reach, spot.x + reach * 1.25f, spot.y + reach), shelf_glow_.Get());
+// What the game came on, beside the foot of its box: a cartridge or a diskette leaning in front of it, a disc
+// showing from behind it.
+void Renderer::drawBoxMedium(const GameCard& card, const game_case::Kind& kind, D2D1_RECT_F front, float lean_x, float lean_y, float alpha) {
+    const auto& game = card.game;
+    const float h = front.bottom - front.top;
+    auto* art = selected_ < posters_.size() && posters_[selected_].bitmap ? &posters_[selected_] :
+                selected_ < covers_.size() && covers_[selected_].bitmap ? &covers_[selected_] : nullptr;
+    const bool frozen = sessionOf(game) == SessionState::frozen;
+    if (game_case::bareDisc(kind)) {
+        auto* scan = selected_ < discs_.size() && discs_[selected_].bitmap ? &discs_[selected_] : nullptr;
+        const float radius = h * (kind.style == game_case::Style::gamecube ? 0.17f : 0.255f);
+        drawGameDisc(front.right - radius * 0.06f, front.bottom - radius - h * 0.02f, radius, alpha, 14 + lean_x * 55, art, scan, frozen, game.name);
+        return;
     }
-    const settings_ui::Rect from{state->from_left, state->from_top, state->from_right, state->from_bottom};
-    const auto front = layout.heldAt(from, phase.travel);
-    drawHeldCaseBox(*state, kind, D2D1::RectF(front.left, front.top, front.right, front.bottom), (*cards_)[selected_].opacity);
-    drawGameCasePanel(layout, state->held);
+    const float aspect = media_relief::aspect(kind.shape), w = h * 0.29f * std::sqrt(aspect), mh = w / aspect;
+    const auto centre = D2D1::Point2F(front.right + w * 0.08f, front.bottom - mh * 0.44f);
+    D2D1_MATRIX_3X2_F base{}; target_->GetTransform(&base);
+    target_->SetTransform(D2D1::Matrix3x2F::Rotation(7, centre) * base);
+    drawGameCartridge(D2D1::RectF(centre.x - w * 0.5f, centre.y - mh * 0.5f, centre.x + w * 0.5f, centre.y + mh * 0.5f), alpha, kind, activePlatformName(game), art, frozen, game.name, lean_x, lean_y);
+    target_->SetTransform(base);
 }
 
-// The right half, row after row: each fades in as it rises the last few pixels to its place.
-void Renderer::drawGameCasePanel(const game_case::Layout& layout, float time) {
-    const auto* state = context_->game_case;
-    const auto& game = (*cards_)[selected_].game;
-    const auto row = [&](int index) { return game_case::panelRow(time, index); };
-    if (row(0) < 0.003f) return;
-    const auto riseOf = [](float shown) { return 22 * (1 - shown); };
-    const float left = layout.panelLeft(), right = layout.panelRight(), width = right - left, H = viewport_.height;
+void Renderer::drawLibraryBigBox() {
+    if (selected_ >= cards_->size()) return;
+    const big_box::Layout layout{viewport_.width, viewport_.height};
+    const auto& card = (*cards_)[selected_];
+    const auto& game = card.game;
     const auto platform = activePlatformName(game);
-    float panel = row(0), rise = riseOf(panel);
-    float y = layout.titleTop() + rise;
-    bool logo_drawn = false;
-    if (selected_ < logos_.size() && logos_[selected_].bitmap) {
-        const auto& logo = logos_[selected_];
-        const auto pixels = logo.bitmap->GetPixelSize();
-        const auto source = logo.has_ink_bounds ? logo.ink_bounds : D2D1::RectF(0, 0, static_cast<float>(pixels.width), static_cast<float>(pixels.height));
-        const float lw = source.right - source.left, lh = source.bottom - source.top;
-        if (lw > 0 && lh > 0) {
-            const float f = std::min(std::min(width, 520.0f) / lw, 110.0f / lh);
-            target_->DrawBitmap(logo.bitmap.Get(), D2D1::RectF(left, y + 110 - lh * f, left + lw * f, y + 110), panel * reveal(logo),
-                                D2D1_BITMAP_INTERPOLATION_MODE_LINEAR, &source);
-            logo_drawn = true;
-        }
-    }
-    if (!logo_drawn) paragraph(game.name, left, y + 20, width, settings_heading_font_.Get(), gray(0.97f, panel), 2);
-    // Year · developer · playtime, and the game's state.
-    std::wstring facts;
+    const auto kind = big_box::kindOf(platform);
+    const auto* info = context_->preview;
+    const float fade = smoothFade(detail_), left = layout.infoLeft(), width = layout.infoWidth();
+
+    drawLibraryLogo(box(layout.logo(), 8 * (1 - fade)), fade);
+    std::wstring facts = platform;
     const auto add = [&](const std::wstring& value) { if (!value.empty()) facts += (facts.empty() ? L"" : L"   ·   ") + value; };
-    const auto* info = context_->preview_waiting ? nullptr : context_->preview;
+    add(libraryStatus(game, sessionOf(game)));
     if (info) {
-        add(gameReleaseYear(info->release_date)); add(info->developer.empty() ? info->publisher : info->developer);
-        if (info->playtime_minutes && *info->playtime_minutes) add(std::wstring(tr(L"Czas gry: ")) + formatPlaytime(*info->playtime_minutes));
+        add(gameReleaseYear(info->release_date));
+        add(info->developer.empty() ? info->publisher : info->developer);
+        if (info->playtime_minutes && *info->playtime_minutes) add(formatPlaytime(*info->playtime_minutes));
     }
-    if (game.installation.active()) add(installationText(game.installation));
-    else if (!game.installed && game.kind != GameKind::catalog && sessionOf(game) == SessionState::none)
-        add(localFileGame(game.source) ? std::wstring(missingFileLabel(game)) : std::wstring(tr(L"Do instalacji")));
-    panel = row(1); rise = riseOf(panel);
-    if (!facts.empty()) textLine(facts, left, layout.titleTop() + rise + 130, width, settings_body_font_.Get(), gray(0.74f, panel));
-    // The buttons.
-    panel = row(2); rise = riseOf(panel);
-    for (int i = 0; i < layout.buttons; ++i) {
-        const auto r = layout.button(i);
-        const auto box = D2D1::RectF(r.left, r.top + rise, r.right, r.bottom + rise);
-        const auto which = game_case::buttonAt(i, state->manual);
-        const bool enabled = which != game_case::Button::action || context_->game_case_action_enabled;
-        const bool focused = state->focus == i && state->open && !(context_->manual && context_->manual->open);
-        const auto ink = drawButton(box, focused ? 1.0f : 0.0f, panel, true, state->hover == i, enabled);
-        if (which == game_case::Button::action && drawInstallProgress(game, box, ink, gray(ink.r, 0.25f * ink.a), menu_font_.Get())) continue;
-        const std::wstring label = which == game_case::Button::action ? context_->game_case_action :
-                                   which == game_case::Button::manual ? std::wstring(tr(L"Instrukcja")) : std::wstring(tr(L"Szczegóły"));
-        textLine(label, box.left, (box.top + box.bottom) * 0.5f, box.right - box.left, menu_font_.Get(), ink, DWRITE_TEXT_ALIGNMENT_CENTER);
+    fadingLine(facts, left, layout.factsCenter(), width, settings_body_font_.Get(), palette::muted(fade), false);
+    drawLibraryActions();
+    const auto about = layout.description();
+    float y = about.top + drawRating(left, about.top - 14, width, fade);
+    const float step = typeMetrics(details_body_font_.Get()).line;
+    const int lines = std::min(9, static_cast<int>((about.bottom - y) / std::max(1.0f, step)));
+    if (lines > 0) {
+        if (info && !info->description.empty()) paragraph(info->description, left, y, width, details_body_font_.Get(), gray(0.80f, fade), lines);
+        else if (!info && context_->preview_waiting) drawSkeleton(D2D1::RectF(left, y, left + width, about.bottom), std::min(lines, 5), step, fade);
+        else if (info && !info->genres.empty()) paragraph(info->genres, left, y, width, details_body_font_.Get(), palette::muted(fade), 2);
     }
-    // A short description (what Szczegóły shows; its genres while none is known).
-    const auto description = layout.description();
-    panel = row(3); rise = riseOf(panel);
-    if (panel > 0.01f) {
-        const float line_y = description.top - 18 + rise;
-        brush(gray(1, 0.10f * panel));
-        target_->FillRectangle(D2D1::RectF(left, line_y, left + width * panel, line_y + 1), solid_.Get());
+
+    // Launching: everything but the box steps back.
+    const float launch = smoothFade(context_->launch_progress);
+    if (launch > 0.001f) {
+        const OwnColours own(*this);
+        brush(D2D1::ColorF(0.008f, 0.012f, 0.016f, launch * 0.82f));
+        target_->FillRectangle(D2D1::RectF(0, 0, viewport_.width, viewport_.height), solid_.Get());
     }
-    float bottom = description.top + rise;
-    if (info && !info->description.empty()) {
-        const int lines = std::max(2, static_cast<int>((description.bottom - description.top) / 27));
-        bottom += paragraph(info->description, left, description.top + rise, width, details_body_font_.Get(), gray(0.80f, panel), lines);
-    } else if (info && !info->genres.empty()) {
-        bottom += paragraph(info->genres, left, description.top + rise, width, details_body_font_.Get(), gray(0.66f, panel), 2);
+    const auto state = context_->big_box && context_->big_box->key == gameKey(game) ? *context_->big_box : big_box::State{};
+    const auto rest = layout.box(kind);
+    const float grow = 1 + 0.03f * launch - 0.05f * (1 - fade), cx = (rest.left + rest.right) * 0.5f;
+    const float hw = (rest.right - rest.left) * 0.5f * grow, h = (rest.bottom - rest.top) * grow;
+    const auto front = D2D1::RectF(cx - hw, rest.bottom - h, cx + hw, rest.bottom);
+    if (!flipped() && createShelfResources() && shelf_glow_) { // A soft light on the wall behind it.
+        const float reach = h * 0.95f, middle = rest.bottom - h * 0.5f;
+        shelf_glow_->SetCenter({cx, middle}); shelf_glow_->SetRadiusX(reach * 1.25f); shelf_glow_->SetRadiusY(reach);
+        shelf_glow_->SetOpacity(fade * (1 - launch));
+        target_->FillRectangle(D2D1::RectF(cx - reach * 1.25f, middle - reach, cx + reach * 1.25f, middle + reach), shelf_glow_.Get());
     }
-    // The platform: its logo on a small horizontal tile of its colour.
-    panel = row(4); rise = riseOf(panel);
-    bottom += riseOf(row(4)) - riseOf(row(3));
-    if (!platform.empty() && panel > 0.003f) {
-        constexpr float mark_height = 24, mark_width = 190;
-        const float mark = hasPlatformMark(platform) ? platformMarkWidth(platform, mark_height, mark_width) : std::min(mark_width, textAdvance(platform, settings_body_font_.Get()));
-        const float tile_width = mark + 40;
-        const float top = std::max(bottom + 26, description.top + rise + 60);
-        const auto tile = D2D1::RectF(left, top, left + tile_width, top + 48);
-        const auto console = effectiveConsolePlatform(game);
-        const auto colour = console.empty() ? D2D1::ColorF(0.13f, 0.20f, 0.30f) : render_detail::platformColor(console);
-        brush(faded(colour, 0.96f * panel)); target_->FillRoundedRectangle(D2D1::RoundedRect(tile, 10, 10), solid_.Get());
-        brush(gray(1, 0.14f * panel)); target_->DrawRoundedRectangle(D2D1::RoundedRect(tile, 10, 10), solid_.Get(), 1);
-        drawPlatformMark(platform, tile.left + 20, (tile.top + tile.bottom) * 0.5f, mark_height, mark_width, panel, settings_body_font_.Get());
-        if (hasDisplayPlatform(game)) {
-            const auto origin = originalPlatformName(game);
-            if (!origin.empty() && origin != platform) {
-                const float ow = std::min(180.0f, textAdvance(origin, settings_body_font_.Get()) + 32.0f);
-                const auto origin_tile = D2D1::RectF(tile.right + 12, top, tile.right + 12 + ow, top + 48);
-                brush(gray(1, 0.20f * panel));
-                target_->DrawRoundedRectangle(D2D1::RoundedRect(origin_tile, 10, 10), solid_.Get(), 1);
-                textLine(origin, origin_tile.left + 16, (origin_tile.top + origin_tile.bottom) * 0.5f, ow - 32, settings_body_font_.Get(), gray(0.76f, panel));
-            }
-        }
-    }
-    // The hints: the system's own, in the bottom right corner (input_hints.cpp).
+    const float lean_x = std::clamp(state.lean_x * 0.7f + std::sin(state.yaw - big_box::rest_yaw) * 0.6f, -1.0f, 1.0f);
+    const float lean_y = std::clamp(-state.lean_y * 0.7f - state.pitch, -1.0f, 1.0f);
+    const bool behind = game_case::bareDisc(kind);
+    if (behind) drawBoxMedium(card, kind, front, lean_x, lean_y, fade);
+    drawBoxInRound(card, kind, front, state.shownYaw(), state.shownPitch(), fade);
+    if (!behind) drawBoxMedium(card, kind, front, lean_x, lean_y, fade);
 }

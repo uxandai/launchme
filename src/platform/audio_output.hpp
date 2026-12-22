@@ -31,6 +31,12 @@ public:
     virtual ~Engine() = default;
     virtual bool failed() const = 0; // The output is gone: rebuild.
     virtual std::unique_ptr<Voice> voice(const WAVEFORMATEX& format) = 0; // nullptr on failure.
+    // Called with every update (`now` in milliseconds): an output that has been silent for
+    // quiet_after may be closed until the next sound, so a still launcher neither runs an audio
+    // thread nor keeps the computer awake.
+    static constexpr uint64_t quiet_after = 30'000;
+    virtual void tend(uint64_t now) { (void)now; }
+    virtual bool asleep() const { return false; }
 };
 
 }

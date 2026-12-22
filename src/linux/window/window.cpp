@@ -159,7 +159,9 @@ HWND CreateWindowExW(DWORD ex_style, const wchar_t* class_name, const wchar_t* t
                      HWND parent, HMENU, HINSTANCE instance, LPVOID parameter) {
     auto& s = state();
     std::string error;
-    if (!s.started && !lm_window::start(error)) return nullptr;
+    const bool messages_only = parent == HWND_MESSAGE; // Only receives messages: nothing on any screen, none needed.
+    if (messages_only) parent = nullptr;
+    else if (!s.started && !lm_window::start(error)) return nullptr;
     const auto type = class_name ? s.classes.find(class_name) : s.classes.end();
     if (type == s.classes.end()) { SetLastError(ERROR_INVALID_PARAMETER); return nullptr; }
     auto* created = new Window;
@@ -169,6 +171,11 @@ HWND CreateWindowExW(DWORD ex_style, const wchar_t* class_name, const wchar_t* t
     created->style = style;
     created->ex_style = ex_style;
     created->parent = parent;
+    if (messages_only) {
+        std::lock_guard lock(s.windows_mutex);
+        s.live.insert(created);
+        return static_cast<HWND>(created);
+    }
     if (width == CW_USEDEFAULT || width <= 0) width = 1280;
     if (height == CW_USEDEFAULT || height <= 0) height = 720;
     if (const char* value = std::getenv("LAUNCHME_TRACE_WINDOW"); value && *value == '1')
@@ -188,10 +195,11 @@ HWND CreateWindowExW(DWORD ex_style, const wchar_t* class_name, const wchar_t* t
     SDL_SetBooleanProperty(properties, SDL_PROP_WINDOW_CREATE_BORDERLESS_BOOLEAN, (style & WS_CAPTION) == 0);
     SDL_SetBooleanProperty(properties, SDL_PROP_WINDOW_CREATE_ALWAYS_ON_TOP_BOOLEAN, (ex_style & WS_EX_TOPMOST) != 0);
     SDL_SetBooleanProperty(properties, SDL_PROP_WINDOW_CREATE_UTILITY_BOOLEAN, (ex_style & WS_EX_TOOLWINDOW) != 0);
-    // Drawn on the GPU: the window is made for Vulkan or OpenGL (gpu.cpp).
+    // Drawn on the GPU: the window is made for Vulkan or OpenGL (gpu.cpp), or Metal (src/mac/window).
     const SDL_WindowFlags gpu_flags = gpu::windowFlags();
     SDL_SetBooleanProperty(properties, SDL_PROP_WINDOW_CREATE_VULKAN_BOOLEAN, (gpu_flags & SDL_WINDOW_VULKAN) != 0);
     SDL_SetBooleanProperty(properties, SDL_PROP_WINDOW_CREATE_OPENGL_BOOLEAN, (gpu_flags & SDL_WINDOW_OPENGL) != 0);
+    SDL_SetBooleanProperty(properties, SDL_PROP_WINDOW_CREATE_METAL_BOOLEAN, (gpu_flags & SDL_WINDOW_METAL) != 0);
     created->sdl = SDL_CreateWindowWithProperties(properties);
     SDL_DestroyProperties(properties);
     if (!created->sdl) { delete created; return nullptr; }

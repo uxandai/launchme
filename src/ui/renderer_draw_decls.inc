@@ -42,6 +42,8 @@ private:
         bool logo = false;
         bool has_ink_bounds = false;
         D2D1_RECT_F ink_bounds{};
+        InkTone ink_tone = InkTone::strong;
+        float brightness = 0.35f; // DecodedImage::brightness.
         D2D1_COLOR_F accent{0.94f, 0.96f, 0.97f, 1.0f};
         Microsoft::WRL::ComPtr<ID2D1Bitmap> bitmap;
         Microsoft::WRL::ComPtr<ID2D1BitmapBrush> brush;
@@ -103,6 +105,40 @@ private:
     ID2D1BitmapBrush* grayBrush(Cover& cover);
     void updateViewport();
     void brush(D2D1_COLOR_F color);
+    // A colour as this screen shows it: the light interface's (scheme.hpp), or as written.
+    bool flipped() const { return light_ && !own_colours_; }
+    D2D1_COLOR_F shown(D2D1_COLOR_F color) const {
+        if (!flipped() || (desktop_style_ && desktop_theme::lightSurface(color))) return color; // The window's theme has a light palette of its own.
+        return scheme::light(color);
+    }
+    HRESULT createStops(const D2D1_GRADIENT_STOP* stops, UINT32 count, ID2D1GradientStopCollection** out); // For the screen: shown() colours.
+    // While it lives, colours are drawn as written in the light interface too: on pictures, on objects, shadows.
+    // Off (`false`) inside such a stretch: back to the interface's (an outline or a caption beside the picture).
+    struct OwnColours {
+        explicit OwnColours(Renderer& renderer, bool own = true) : renderer_(renderer), before_(renderer.own_colours_) { renderer_.own_colours_ = own; }
+        ~OwnColours() { renderer_.own_colours_ = before_; }
+        OwnColours(const OwnColours&) = delete;
+        OwnColours& operator=(const OwnColours&) = delete;
+    private:
+        Renderer& renderer_;
+        bool before_;
+    };
+    // Shadows and dims are black in both; on a light page a lighter one does the same.
+    float shadowAlpha(float alpha) const { return light_ ? alpha * 0.42f : alpha; }
+    float dimAlpha(float alpha) const { return light_ ? alpha * 0.26f : alpha; } // What lies under a dialog.
+    // An outline's halo: a colourless one is light around the tile in the dark interface and a dark smudge in the
+    // light one, so there it is only hinted at.
+    float haloStrength(D2D1_COLOR_F tint) const {
+        if (!light_) return 1;
+        const float chroma = std::max({tint.r, tint.g, tint.b}) - std::min({tint.r, tint.g, tint.b});
+        return std::lerp(0.3f, 1.0f, std::clamp(chroma / 0.25f, 0.0f, 1.0f));
+    }
+    // A logo (or a platform's mark) on the page: as it is in the dark interface; in the light one a white logo is
+    // printed dark and a light one with colours gets a dark edge. On pictures and tiles (OwnColours): as it is.
+    void drawLogo(const Cover& logo, D2D1_RECT_F dest, float opacity, const D2D1_RECT_F& source);
+    void createGradients(); // The brushes kept from frame to frame (createTargetResources, setLight).
+    void createPictureGradients();
+    void resetGradients();
     void line(float x1, float y1, float x2, float y2, D2D1_COLOR_F ink, float width = 1);
     void text(const std::wstring& value, float x, float y, float width, float height,
               IDWriteTextFormat* format, D2D1_COLOR_F ink);
@@ -143,6 +179,9 @@ private:
     bool drawCoverUpscaled(ID2D1Bitmap* image, const D2D1_RECT_F& dest, const D2D1_RECT_F& box, float radius,
                            ID2D1Geometry* clip, float opacity);
     void upscaleRelease();
+    // The light interface over a dark picture: as much of the page's white as brings it up to `floor`, so that the
+    // dark words on it stay readable. `brightness` is the picture's, `opacity` how much of it shows.
+    void lightVeil(float brightness, float opacity, float floor);
     // Two wallpapers mixed as one picture (a cross-fade): their opacities add up instead of the
     // upper one covering the lower, so half-way the screen never dims through to the background.
     struct Wallpaper { ID2D1Bitmap* image = nullptr; float opacity = 0; CropFocus focus{}; float zoom = 1; };
@@ -175,6 +214,8 @@ private:
     void fillSquircle(ID2D1Brush* brush);
     void strokeSquircle(ID2D1Brush* brush, float width);
     Microsoft::WRL::ComPtr<ID2D1Geometry> tileShape(D2D1_RECT_F box, AppSettings::TileShape shape) const;
+    // A widget is part of the interface: square with the buttons and windows, else like the tiles.
+    AppSettings::TileShape widgetShape() const { return corners::square ? AppSettings::TileShape::square : tile_shape_; }
     // The session a tile shows. A status ("W grze", "Wstrzymana") fades in when it begins and out when it ends, so the
     // state lingers here (with its last value) until the fade is done; statusFade() is its opacity, 1 when steady.
     SessionState sessionOf(const Game& game) const;
@@ -263,12 +304,15 @@ private:
     void drawFilterGlyph(D2D1_RECT_F box, D2D1_COLOR_F ink);
     // A grid page's tile (the Stores' built-in tabs): its 16:9 picture (or mark on its colour) in `picture`, the
     // badge in its corner and the two caption lines below, in the given fonts.
+    void drawStoreChip(const plugin_ui::Row& row, D2D1_RECT_F r, bool focused, bool hovered);
     void drawStoreTile(const plugin_ui::Row& row, size_t index, D2D1_RECT_F picture, bool focused, bool hovered, IDWriteTextFormat* word_font,
                        IDWriteTextFormat* title_font, IDWriteTextFormat* note_font, float caption, bool draw_ring = true);
     void drawDownloads(); // Pobierania (src/ui/downloads_renderer.cpp).
-    void downloadCardSurface(D2D1_RECT_F card, float radius, bool tv);
-    void drawDownloadSpeedCard(D2D1_RECT_F card, const downloads_ui::Telemetry& telemetry, bool moving, bool tv);
-    void drawDownloadStorageCard(D2D1_RECT_F card, const downloads_ui::State& state, bool tv);
+    static std::wstring downloadsHeading(const downloads_ui::State& state);
+    void drawDownloadHero(const downloads_ui::State& state, size_t index, D2D1_RECT_F box, bool tv, bool focused, float alpha);
+    void drawDownloadButtons(const downloads_ui::Row& row, D2D1_RECT_F box, bool hero, bool tv, int focused, int hovered, uint64_t key, float alpha);
+    void drawDownloadSpeed(D2D1_RECT_F area, const downloads_ui::Telemetry& telemetry, bool tv, float alpha);
+    float drawDownloadStorage(float right, float cy, const downloads_ui::State& state, bool tv); // Its left edge.
     void drawDownloadProgressBar(float left, float right, float cy, float height, std::optional<float> fraction, bool moving, int row_index, float alpha = 1.0f);
     void drawGlance();
     void drawScreenshots();
@@ -345,7 +389,7 @@ private:
     float drawMaskedText(const std::wstring& value, float x, float top, float width, IDWriteTextFormat* format, int max_lines,
                          D2D1_COLOR_F ink, float alpha, uint32_t seed);
     // A small tracked caps label (label_font_), centred on `center_y`.
-    void capsLine(const std::wstring& value, float x, float center_y, float width, D2D1_COLOR_F ink,
+    void sectionLabel(const std::wstring& value, float x, float center_y, float width, D2D1_COLOR_F ink,
                   DWRITE_TEXT_ALIGNMENT alignment = DWRITE_TEXT_ALIGNMENT_LEADING);
     void drawCompanionPreviews(const settings_ui::Layout& layout, const settings_ui::Row& row, int index, float scroll, bool focused);
     void drawCompanionCardGlow(D2D1_RECT_F rect, companion::Look look, float alpha = 1);
@@ -424,12 +468,19 @@ private:
     // First-run walkthrough (src/ui/tour_renderer.cpp): dimmed screen with a spotlight, bubble and card.
     void drawTour();
     void drawTourCard(const TourView& tour);
+    void drawTourStep(const TourView::Setup& step, settings_ui::Rect r, bool focused, bool hovered, float alpha);
     void drawTourBubble(const TourView& tour, D2D1_POINT_2F anchor, int side, float alpha);
     // The spotlight of a step (the opened panel as drawn this frame) and how far it has opened, 0..1.
     std::optional<D2D1_RECT_F> tourSpot(const TourView& tour, float& opened, D2D1_POINT_2F& anchor, int& side) const;
     // Wrapped text whose first line box starts at `top`; returns its height. draw = false only measures.
     float paragraph(const std::wstring& value, float x, float top, float width, IDWriteTextFormat* format,
                     D2D1_COLOR_F ink, int max_lines, bool draw = true);
+    // Ustawienia "Szklany błysk": the band of light over the focused tile. Call once a frame, for that tile only.
+    void drawGlassSweep(const Game& game, size_t index, ID2D1Geometry* shape, D2D1_RECT_F rect, float alpha);
+    // macOS: "Natywna" at the bottom left of a cover built for Apple silicon (Game::mac_build).
+    void drawNativeMark(const Game& game, settings_ui::Rect cover, IDWriteTextFormat* font, float height, float alpha);
+    void drawAureliaCard(const aurelia_ui::Row& row, settings_ui::Rect r, float pad, float radius, float hover, IDWriteTextFormat* title,
+                         IDWriteTextFormat* body, IDWriteTextFormat* small);
     void drawDetails();
     // A game's mods as accent badges from x on the centre line cy, until `right`; returns where they end.
     float drawModBadges(const std::vector<std::wstring>& badges, float x, float cy, float right, IDWriteTextFormat* font, float height);
@@ -457,6 +508,24 @@ private:
     void drawDeviceFocus(bool editing); // Gliding focus frame of the devices screen, if any.
     void drawCropEditor();
     void drawGogInstall();
+    // Recompy (recomps_renderer.cpp): the screen, its page or card, and the medium in the drive.
+    void drawRecomp();
+    void drawRecompPage(const recomps_ui::State& ui, const recomps_ui::Layout& layout, float alpha);
+    // The installer every installation shares: its card, and the disc in its ring (also Pobierania's).
+    void drawInstallCard(const recomps_ui::State& ui, const recomps_ui::Layout& layout, float enter, recomps_ui::Motion& motion, Cover* art);
+    void drawRecompCard(const recomps_ui::State& ui, const recomps_ui::Layout& layout, float ease, recomps_ui::Motion& motion, Cover* art);
+    void drawInstallMedal(const recomps_ui::Medal& medal, float cx, float cy, float radius, recomps_ui::Motion& motion, Cover* art, float alpha, Cover* scan = nullptr);
+    void drawTurningDisc(float cx, float cy, float radius, const recomps_ui::Motion& motion, Cover* art, Cover* scan);
+    // Both whole, however faint: what shows them faintly draws them in a layer. lean: recomps_ui::Motion's.
+    void drawRecompDisc(float cx, float cy, float radius, float turn, float printed, float lean_x, float lean_y, Cover* art);
+    void drawUmd(D2D1_RECT_F r, float alpha, float lean_x, float lean_y, Cover* art, bool frozen, const std::wstring& name);
+    void drawInstallMedium(float cx, float cy, float size, media_relief::Shape shape, uint32_t tone, float printed, float lean_x, float lean_y, Cover* art); // medium_renderer.cpp
+    void drawRecompBox(float cx, float cy, float size, uint32_t tone, Cover* art); // A game without a medium of its own (PC, arcade).
+    void bakeDiscLight(float lean_x, float lean_y); // disc_bare_ and disc_gloss_ (disc_light.hpp).
+    void drawInstallSteps(const std::vector<recomps_ui::Step>& steps, float left, float right, float y, bool tv, float alpha); // In one line.
+    void drawRecompButtons(const recomps_ui::State& ui, const recomps_ui::Layout& layout, float alpha);
+    void drawRecompRows(const recomps_ui::State& ui, const recomps_ui::Layout& layout, float alpha);
+    void drawRecompStatus(const recomps_ui::State& ui, const recomps_ui::Layout& layout, float alpha);
     void drawCustomGameEditor();
     void drawFileBrowser();
     void drawKeyboard(); // On-screen keyboard (keyboard_renderer.cpp).
@@ -479,7 +548,7 @@ private:
     bool drawCinematicFacts(float x, float center_y, float width, float alpha);
     void drawLibraryTabs();     // Kinowy / Przegląd: the category strip.
     void drawHomeTabs();        // Metro / Flix: the same strip, centred (ViewContext::home_tabs).
-    void drawCategoryStrip(const std::vector<ViewContext::LibraryTab>& tabs, float glide, bool home, float alpha, bool focused, float dy = 0, bool fit = false);
+    void drawCategoryStrip(const std::vector<ViewContext::LibraryTab>& tabs, float glide, bool home, float alpha, bool focused, float dy = 0, bool fit = false, float taken = 0);
     float drawShoulderHint(bool next, float edge, float cy, float alpha); // Beside the strip; `edge` the side facing it.
     void drawLibraryOverview(); // Przegląd: tiles, then drawOverviewPanel.
     void drawOverviewPanel();
@@ -507,8 +576,8 @@ private:
     // Półka: a spine's print (the name; with a band, the platform's colour and logo at its top), cached.
     ID2D1Bitmap* shelfSpine(const std::wstring& name, const std::wstring& platform, std::optional<D2D1_COLOR_F> band,
                             std::optional<D2D1_COLOR_F> ink = std::nullopt, std::optional<D2D1_COLOR_F> band_ink = std::nullopt);
-    // One game package's front (src/ui/package_renderer.cpp, package_look.hpp): Półka's shelf and the open
-    // case both draw it, so a case looks the same on the shelf and in the hand. Points are face fractions
+    // One game package's front (src/ui/package_renderer.cpp, package_look.hpp): Półka's shelf and Big
+    // Box both draw it, so a box looks the same in both. Points are face fractions
     // (s across, t down); the caller maps them (perspective, mirror image) and prints pictures onto parts.
     struct PackageFront {
         game_case::Kind kind;
@@ -539,18 +608,16 @@ private:
     // Emulacja's system logo (assets/systems/<file>, src/library/system_logos.hpp) fitted and centred in the box;
     // false while it loads or when the program has none.
     bool drawSystemLogo(const std::wstring& file, D2D1_RECT_F box, float alpha);
-    // Półka's open case (src/ui/game_case_renderer.cpp, ViewContext::game_case) and its media
-    // (src/ui/game_media_renderer.cpp; Coverflow's printed disc too).
-    void drawGameCase();
-    void drawHeldCase();
-    void drawHeldCaseBox(const game_case_ui::State& state, const game_case::Kind& kind, D2D1_RECT_F front, float alpha);
-    void drawGameCasePanel(const game_case::Layout& layout, float time);
+    // Big Box (src/ui/big_box_renderer.cpp): the focused game's box in 3D, what it came on beside it, its details.
+    void drawLibraryBigBox();
+    void drawBoxInRound(const GameCard& card, const game_case::Kind& kind, D2D1_RECT_F front, float yaw, float pitch, float alpha);
+    void drawBoxMedium(const GameCard& card, const game_case::Kind& kind, D2D1_RECT_F front, float lean_x, float lean_y, float alpha);
     void drawGameManual();
     bool caseFaces(const GameCard& card, const game_case::Kind& kind, float aspect, float depth_of_height);
     Cover* manualPage(int page);
     // The renderer's Direct3D device: the swap chain's, a GPU capture's (tests), else none.
     ID3D11Device* device3d() const;
-    // The held case's printed faces (caseFaces), kept while what they show is the same.
+    // Big Box's printed faces (caseFaces), kept while what they show is the same.
     struct CaseFaces {
         std::string key;
         const void* art = nullptr;
@@ -574,12 +641,16 @@ private:
     std::vector<Cover> manual_pages_;
     std::vector<int> manual_page_numbers_;
     std::vector<uint8_t> manual_page_retries_; // A page whose bitmap went (or never came) is decoded again, a few times.
-    void drawFloppyDisk(D2D1_RECT_F r, float alpha, float light, Cover* art, bool frozen, const std::wstring& name);
+    void drawFloppyDisk(D2D1_RECT_F r, float alpha, float light, Cover* art, bool frozen, const std::wstring& name,
+                        media_relief::Shape shape = media_relief::Shape::floppy35);
     void drawGameCartridge(D2D1_RECT_F r, float alpha, const game_case::Kind& kind, const std::wstring& platform, Cover* art, bool frozen,
-                           const std::wstring& name);
+                           const std::wstring& name, float lean_x = 0, float lean_y = 0); // Or its diskette.
+    struct MediumImage;
+    MediumImage* mediumImage(media_relief::Shape shape, media_relief::Tint tint, float size, float lean_x, float lean_y);
+    void drawMedium(media_relief::Shape shape, D2D1_RECT_F r, float alpha, float lean_x, float lean_y, media_relief::Tint tint, const std::function<void(D2D1_RECT_F)>& label);
+    void penLine(const std::wstring& words, D2D1_RECT_F strip, float alpha);
     void drawGameDisc(float cx, float cy, float radius, float alpha, float spin, Cover* art, Cover* scan, bool frozen, const std::wstring& name);
     void createMediaMaterials();
-    void createFloppyMaterials();
     // sweep: coverflow_layout::Layout::lightSweep, the light's slide while the case glides.
     void drawSteelbook(Cover& image, D2D1_RECT_F rect, ID2D1Geometry* clip, float opacity, float sweep);
     void uploadSteelbook(Cover& image);
@@ -638,7 +709,7 @@ private:
     // false over a panel or backdrop that is frosted already (Settings, dialogs).
     static D2D1_ROUNDED_RECT pill(D2D1_RECT_F r) {
         const float radius = std::max(0.0f, std::min(r.right - r.left, r.bottom - r.top) * 0.5f);
-        return D2D1::RoundedRect(r, radius, radius);
+        return corners::rect(r, radius, radius);
     }
     // Back ("a frame with a white dot"): a circle as tall as its hit rectangle, at its left edge.
     static D2D1_RECT_F backCircle(float left, float top, float right, float bottom) {
@@ -666,7 +737,9 @@ private:
     // At most 4 stops; null where it cannot be made. Gone with the target.
     ID2D1GradientStopCollection* gradientStops(const D2D1_GRADIENT_STOP* stops, UINT32 count);
     // True when dark text contrasts better than light text over `c` (WCAG relative luminance).
-    static bool darkInkOnColor(D2D1_COLOR_F c);
+    // Colours are named for the dark interface: in the light one the answer is about what is shown (scheme.hpp).
+    bool darkInkOnColor(D2D1_COLOR_F c) const;
+    D2D1_COLOR_F inkOn(D2D1_COLOR_F fill, float alpha = 1) const; // The text or icon on a filled shape.
     // The glass of an unfocused button. hovered: a lighter tint under the pointer.
     void drawButtonGlass(D2D1_RECT_F r, float alpha = 1, bool frosted = true, bool hovered = false, bool enabled = true);
     // The focused button's white pill (it may glide between buttons on its own rectangle).
@@ -744,13 +817,26 @@ private:
     void drawDesktopCollectionsDialog();
     void drawDesktopCustomEditor();
     void drawDesktopIdentify();
+    void drawPropsPicture(Cover& art, D2D1_RECT_F room, float radius, bool logo); // Grafika: whole, in its own proportions.
     void bindCustomPoster(); // ViewContext::custom_poster and props_art into Cover slots (decoded once per picture).
     void drawDesktopPrompts(); // Zasilanie and the question before closing.
-    void drawDesktopGogInstall();
     void drawDesktopBulkCovers();
     void drawDesktopDualSenseSetup();
     void drawDesktopWhatsNew();
     void desktopModalHot(desktop_ui::SheetHit hit, settings_ui::Rect rect) { desktop_modal_hotspots_.push_back({hit, rect}); }
+    // The shared parts of every screen (components.hpp), in Tryb TV's or the window's sizes.
+    void draw(const ui::Card& card);
+    void draw(const ui::Bar& bar);
+    void draw(const ui::Slider& slider);
+    void draw(const ui::Switch& s);
+    void draw(const ui::Check& check);
+    float draw(const ui::Chip& chip); // Its width.
+    float chipWidth(const ui::Chip& chip);
+    void draw(const ui::Scrollbar& bar);
+    D2D1_COLOR_F toneInk(ui::Tone tone, float alpha = 1) const;
+    D2D1_COLOR_F cardFill(float alpha = 1) const;
+    // A card whose dark veil is its own: `veil` there (and `lift` more under the pointer), the white card in light.
+    D2D1_COLOR_F cardLift(float veil, float alpha = 1, float hover = 0, float lift = 0) const;
     void desktopSwitch(settings_ui::Rect r, float on, bool locked, float hover);
     void desktopField(settings_ui::Rect r, const std::wstring& value, wchar_t glyph, float hover, bool open, uint32_t swatch, bool has_swatch);
     // Drawing helpers: an icon-font glyph centred on (cx, cy), filled/stroked rounded rectangles,

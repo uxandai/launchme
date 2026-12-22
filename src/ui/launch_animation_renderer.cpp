@@ -39,6 +39,7 @@ D2D1_COLOR_F harmonicAccent(D2D1_COLOR_F c) {
 // Cinematic game launch screen: Ken Burns backdrop, radial vignette, subtle volumetric aurora
 // glow in the game's colour, backlit logo, clean orbital loader, and a frosted status pill.
 void Renderer::drawLaunchAnimation() {
+    const OwnColours own(*this);
     const float age = context_->launch_animation_seconds;
     const float ending = context_->launch_animation_ending;
     const float alpha = launch_animation::opacity(age, ending);
@@ -87,7 +88,7 @@ void Renderer::drawLaunchAnimation() {
             {0.52f, D2D1::ColorF(0, 0, 0, 0.28f * alpha)},
             {1.0f, D2D1::ColorF(0.01f, 0.012f, 0.02f, 0.82f * alpha)},
         };
-        if (SUCCEEDED(target_->CreateGradientStopCollection(vstops, 3, stops.GetAddressOf())) &&
+        if (SUCCEEDED(createStops(vstops, 3, stops.GetAddressOf())) &&
             SUCCEEDED(target_->CreateRadialGradientBrush(
                 D2D1::RadialGradientBrushProperties(D2D1::Point2F(cx, cy), D2D1::Point2F(0, 0),
                                                     width * (0.58f + 0.14f * aperture), height * (0.62f + 0.14f * aperture)),
@@ -105,7 +106,7 @@ void Renderer::drawLaunchAnimation() {
             {0.45f, D2D1::ColorF(color.r, color.g, color.b, strength * 0.36f)},
             {1.0f, D2D1::ColorF(color.r, color.g, color.b, 0.0f)},
         };
-        if (SUCCEEDED(target_->CreateGradientStopCollection(gstops, 3, stops.GetAddressOf())) &&
+        if (SUCCEEDED(createStops(gstops, 3, stops.GetAddressOf())) &&
             SUCCEEDED(target_->CreateRadialGradientBrush(
                 D2D1::RadialGradientBrushProperties(D2D1::Point2F(ox, oy), D2D1::Point2F(0, 0), rx, ry),
                 stops.Get(), orb.GetAddressOf())))
@@ -180,7 +181,7 @@ void Renderer::drawLaunchAnimation() {
             {0.44f, D2D1::ColorF(accent.r, accent.g, accent.b, 0.44f * loader_alpha)},
             {1.00f, D2D1::ColorF(accent.r * 0.4f + 0.6f, accent.g * 0.4f + 0.6f, accent.b * 0.4f + 0.6f, 0.16f * loader_alpha)}
         };
-        if (SUCCEEDED(target_->CreateGradientStopCollection(stops, 4, rstops.GetAddressOf())) &&
+        if (SUCCEEDED(createStops(stops, 4, rstops.GetAddressOf())) &&
             SUCCEEDED(target_->CreateLinearGradientBrush(
                 D2D1::LinearGradientBrushProperties(D2D1::Point2F(cx + dx, ring_y + dy), D2D1::Point2F(cx - dx, ring_y - dy)),
                 rstops.Get(), ring_brush.GetAddressOf()))) {
@@ -204,7 +205,7 @@ void Renderer::drawLaunchAnimation() {
             const float pill_top = ring_y + radius + 18.0f;
             if (pill_top + pill_h < height - 16.0f) {
                 const D2D1_RECT_F pill_rect = D2D1::RectF(cx - pill_w * 0.5f, pill_top, cx + pill_w * 0.5f, pill_top + pill_h);
-                const auto pill_rr = D2D1::RoundedRect(pill_rect, pill_h * 0.5f, pill_h * 0.5f);
+                const auto pill_rr = corners::rect(pill_rect, pill_h * 0.5f, pill_h * 0.5f);
                 brush(D2D1::ColorF(0.06f, 0.07f, 0.10f, 0.44f * loader_alpha));
                 target_->FillRoundedRectangle(pill_rr, solid_.Get());
                 brush(D2D1::ColorF(1.0f, 1.0f, 1.0f, 0.14f * loader_alpha));

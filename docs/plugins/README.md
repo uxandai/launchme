@@ -1,7 +1,7 @@
 # Launchme plugins - SDK v1 (Windows x64, Linux x64)
 
-A plugin is a **ZIP containing a `plugin.json` manifest and a native library** (a DLL on Windows; on Linux,
-where the launcher is highly experimental, a `.so` built for `linux-x64`). The launcher provides installation,
+A plugin is a **ZIP containing a `plugin.json` manifest and a native library** (a DLL on Windows; on Linux and
+macOS, where the launcher is experimental, a `.so` built for `linux-x64`, `linux-arm64`, `macos-arm64` or `macos-x64`). The launcher provides installation,
 updates, enabling/disabling, settings, gamepad navigation and native UI rendering.
 Plugin code communicates through a small C ABI using UTF-8 JSON messages.
 
@@ -29,7 +29,7 @@ After a build, the packages are in `build/vs/plugin-packages/`:
 | `launchme.howlongtobeat.zip` | block below playtime/achievements in Details, percentage relative to the main story, active-game widget and match-selection drawer; [usage](HOWLONGTOBEAT.md) |
 | `launchme.achievements.zip` | achievements of games outside Steam in Details: GOG and Epic (connected accounts), RetroAchievements for emulated games, RPCS3 and shadPS4 trophies; based on SuccessStory ([notice](../../plugins/achievements/NOTICE.md)) |
 
-The Linux build does not package plugins yet; the host there loads `linux-x64` packages installed from a ZIP.
+The Linux and macOS builds carry packages of the public plugins for their own processor.
 
 **Packages in `plugin-packages/` next to the EXE are automatically installed and enabled
 on first launch** (the file name `<id>.zip` must match the manifest `id`).
@@ -83,8 +83,8 @@ the same C ABI; C++ compiler compatibility and passing STL types are not require
 ## v1 format and limits
 
 - `plugin.json` in the ZIP root, max. 64 KiB. Schema: [manifest.schema.json](manifest.schema.json).
-- `apiVersion: 1`, `architecture: "windows-x64"` (`entry`: a `.dll`) or `"linux-x64"` (`entry`: a `.so`), the
-  host's own; `entry` points to the library inside the package.
+- `apiVersion: 1`, `architecture: "windows-x64"` (`entry`: a `.dll`) or `"linux-x64"`, `"linux-arm64"`,
+  `"macos-arm64"`, `"macos-x64"` (`entry`: a `.so`), the host's own; `entry` points to the library inside the package.
 - A new package does not run any code during installation. The host checks the manifest and the library's
   header (PE x64 on Windows, ELF x86-64 on Linux);
   ABI export compatibility and `activate` are checked only when the plugin is enabled. When an

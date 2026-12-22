@@ -15,6 +15,9 @@ inline D2D1_COLOR_F text(float alpha = 1) { return D2D1::ColorF(0.95f, 0.96f, 0.
 inline D2D1_COLOR_F muted(float alpha = 1) { return D2D1::ColorF(0.68f, 0.72f, 0.76f, alpha); }
 // "Włączone"/"Wyłączone" next to a switch; dimmer while the row is locked.
 inline D2D1_COLOR_F stateLabel(bool locked = false, float alpha = 1) { return gray(locked ? 0.48f : 0.70f, alpha); }
+// Running, finished, connected; and gold: rare, complete.
+inline D2D1_COLOR_F good(float alpha = 1) { return D2D1::ColorF(0.40f, 0.86f, 0.54f, alpha); }
+inline D2D1_COLOR_F gold(float alpha = 1) { return D2D1::ColorF(0.96f, 0.78f, 0.32f, alpha); }
 // Errors, destructive actions and warnings (hot sensors).
 inline D2D1_COLOR_F danger(float alpha = 1) { return D2D1::ColorF(0.96f, 0.56f, 0.48f, alpha); }
 // Error toast badge: stronger than danger so it reads on frosted glass.

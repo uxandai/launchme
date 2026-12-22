@@ -20,7 +20,9 @@ using Microsoft::WRL::Callback;
 namespace {
 constexpr UINT browser_command = WM_APP + 81;
 constexpr wchar_t runtime_download[] = L"https://developer.microsoft.com/microsoft-edge/webview2/consumer/";
-constexpr COLORREF background = RGB(17,19,24), muted = RGB(166,174,187), white = RGB(242,243,245);
+struct Colours { COLORREF background, muted, ink, button, hover; };
+constexpr Colours dark_colours{RGB(17,19,24), RGB(166,174,187), RGB(242,243,245), RGB(39,42,49), RGB(66,69,77)};
+constexpr Colours light_colours{RGB(244,244,245), RGB(91,97,107), RGB(23,24,27), RGB(228,229,232), RGB(211,213,218)};
 struct Brush { HBRUSH value; explicit Brush(COLORREF c) : value(CreateSolidBrush(c)) {} ~Brush() { DeleteObject(value); } };
 std::wstring take(LPWSTR value) { std::wstring result = value ? value : L""; CoTaskMemFree(value); return result; }
 ComPtr<CoreWebView2EnvironmentOptions> evergreenOptions() {
@@ -164,9 +166,12 @@ struct BrowserWindow::State : std::enable_shared_from_this<State> {
         ComPtr<ICoreWebView2_8> silent; if (SUCCEEDED(web.As(&silent))) silent->put_IsMuted(TRUE); // Tests make no sound.
 #endif
         ComPtr<ICoreWebView2Controller2> color;
-        if (SUCCEEDED(controller.As(&color))) color->put_DefaultBackgroundColor(COREWEBVIEW2_COLOR{255,17,19,24});
+        if (SUCCEEDED(controller.As(&color))) {
+            const auto back=options.light ? light_colours.background : dark_colours.background;
+            color->put_DefaultBackgroundColor(COREWEBVIEW2_COLOR{255,GetRValue(back),GetGValue(back),GetBValue(back)});
+        }
         ComPtr<ICoreWebView2_13> profiles; ComPtr<ICoreWebView2Profile> browser_profile;
-        if (SUCCEEDED(web.As(&profiles)) && SUCCEEDED(profiles->get_Profile(&browser_profile))) browser_profile->put_PreferredColorScheme(COREWEBVIEW2_PREFERRED_COLOR_SCHEME_DARK);
+        if (SUCCEEDED(web.As(&profiles)) && SUCCEEDED(profiles->get_Profile(&browser_profile))) browser_profile->put_PreferredColorScheme(options.light ? COREWEBVIEW2_PREFERRED_COLOR_SCHEME_LIGHT : COREWEBVIEW2_PREFERRED_COLOR_SCHEME_DARK);
         const auto weak=weak_from_this(); const auto epoch=generation; EventRegistrationToken token{};
         if (options.openbnet && !options.sign_out) {
             web->add_WebMessageReceived(Callback<ICoreWebView2WebMessageReceivedEventHandler>(
@@ -320,27 +325,28 @@ struct BrowserWindow::State : std::enable_shared_from_this<State> {
     }
     void paint() {
         PAINTSTRUCT ps{}; HDC dc=BeginPaint(window,&ps); const auto r=client();
+        const auto& [background,muted,ink_colour,button_colour,hover_colour]=options.light ? light_colours : dark_colours;
         Brush bg(background); FillRect(dc,&ps.rcPaint,bg.value); SetBkMode(dc,TRANSPARENT);
         HFONT font=CreateFontW(-px(17),0,0,0,FW_NORMAL,FALSE,FALSE,FALSE,DEFAULT_CHARSET,OUT_DEFAULT_PRECIS,CLIP_DEFAULT_PRECIS,CLEARTYPE_QUALITY,DEFAULT_PITCH,L"Segoe UI");
         const auto previous=SelectObject(dc,font);
         const auto text=[&](const std::wstring& value,RECT rect,COLORREF ink,UINT flags=DT_LEFT|DT_SINGLELINE|DT_VCENTER|DT_END_ELLIPSIS) { SetTextColor(dc,ink); DrawTextW(dc,value.c_str(),static_cast<int>(value.size()),&rect,flags); };
         for (int i=0;i<buttons();++i) {
             const auto b=button(i); const bool chosen=focus==i;
-            Brush fill(chosen ? white : hover==i ? RGB(66,69,77) : RGB(39,42,49));
+            Brush fill(chosen ? ink_colour : hover==i ? hover_colour : button_colour);
             const auto old_brush=SelectObject(dc,fill.value); const auto old_pen=SelectObject(dc,GetStockObject(NULL_PEN));
             RoundRect(dc,b.left,b.top,b.right,b.bottom,px(46),px(46)); SelectObject(dc,old_brush); SelectObject(dc,old_pen);
             text(i==0 ? L"‹" : i==1 ? tr(L"Odśwież") : i==2 ? tr(L"Zamknij · Esc / B") : video && status==Status::ready ? tr(L"Odtwórz / Pauza") : tr(L"Pobierz WebView2"),b,
-                chosen ? background : (i==0 && !can_back ? muted : white),DT_CENTER|DT_SINGLELINE|DT_VCENTER);
+                chosen ? background : (i==0 && !can_back ? muted : ink_colour),DT_CENTER|DT_SINGLELINE|DT_VCENTER);
         }
         const int heading_left=video && status==Status::ready ? 446 : 244;
         const RECT heading{px(static_cast<float>(heading_left)),px(10),r.right-px(228),px(42)}, address{px(static_cast<float>(heading_left)),px(43),r.right-px(228),px(73)};
-        text(loading ? tr(L"Wczytywanie…") : title.empty() ? L"Glance" : title,heading,white);
+        text(loading ? tr(L"Wczytywanie…") : title.empty() ? L"Glance" : title,heading,ink_colour);
         text(options.openbnet ? url.substr(0, url.find(L'/', 8)) : url,address,muted);
         const RECT footer{px(20),r.bottom-px(40),r.right-px(20),r.bottom};
         text(error.empty() ? tr(L"↑ ↓ / gałka: przewijaj    ← →: przyciski    A: wybierz    B / Esc: zamknij") : error,footer,muted);
         if (status==Status::missing_runtime || status==Status::failed || status==Status::starting) {
             const RECT message{px(40),r.bottom/2-px(65),r.right-px(40),r.bottom/2+px(25)};
-            text(status==Status::starting ? tr(L"Uruchamianie przeglądarki…") : error,message,white,DT_CENTER|DT_WORDBREAK);
+            text(status==Status::starting ? tr(L"Uruchamianie przeglądarki…") : error,message,ink_colour,DT_CENTER|DT_WORDBREAK);
         }
         SelectObject(dc,previous); DeleteObject(font); EndPaint(window,&ps);
     }
@@ -442,7 +448,7 @@ bool BrowserWindow::open(HWND owner,const std::wstring& url,const std::filesyste
     const int height=std::min(std::max(static_cast<LONG>(600*dpi),rect.bottom-rect.top-inset),work.bottom-work.top);
     const int x=work.left+(work.right-work.left-width)/2,y=work.top+(work.bottom-work.top-height)/2;
     if (!CreateWindowExW(0,type.lpszClassName,s.options.openbnet ? L"Battle.net - OpenBNet" : L"Glance - Launchme",WS_POPUP|WS_THICKFRAME|WS_SYSMENU|WS_MAXIMIZEBOX|WS_CLIPCHILDREN,x,y,width,height,owner,nullptr,type.hInstance,&s)) return false;
-    BOOL dark=TRUE; DwmSetWindowAttribute(s.window,DWMWA_USE_IMMERSIVE_DARK_MODE,&dark,sizeof(dark));
+    BOOL dark=!s.options.light; DwmSetWindowAttribute(s.window,DWMWA_USE_IMMERSIVE_DARK_MODE,&dark,sizeof(dark));
     s.owner_enabled=IsWindowEnabled(owner)!=FALSE;
     if (s.owner_enabled) EnableWindow(owner,FALSE);
     ShowWindow(s.window,s.options.activate ? SW_SHOW : SW_SHOWNOACTIVATE);

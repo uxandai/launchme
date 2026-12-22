@@ -6,12 +6,12 @@
 
 // First-run walkthrough (src/app/tour.cpp, src/ui/tour_renderer.cpp). A card with a stepper at
 // the top of the screen; each step opens the real panel it describes and dims everything else.
-// The last step offers the home layouts as large animated tiles. Drawing and hit testing
-// share this geometry.
+// Then the home layouts as large animated tiles, and last the setup shared with the desktop window
+// (src/app/first_steps.hpp) as cards. Drawing and hit testing share this geometry.
 namespace tour {
-enum class Step { welcome, categories, drawer, quick_bar, menu, suspend, layout };
-inline constexpr int step_count = static_cast<int>(Step::layout) + 1;
-// Card buttons, left to right: Back (a frame with a dot, from the second step), Skip, Next/Done.
+enum class Step { welcome, categories, drawer, quick_bar, menu, suspend, layout, setup };
+inline constexpr int step_count = static_cast<int>(Step::setup) + 1;
+// Card buttons, left to right: Back (an arrow, from the second step), Skip, Next/Done.
 enum Button { back, skip, next };
 inline constexpr int button_count = 3;
 
@@ -29,6 +29,7 @@ struct Layout {
     static constexpr float body_top = row_top + row_height + 14;
     static constexpr int body_lines = 3, bottom_body_lines = 2;
     static constexpr float body_line = 22; // Reserved per line of a bottom card; the body font is 16 px.
+    static constexpr float reserved = edge + body_top + body_lines * body_line + bottom_padding; // What a full card at the top covers.
     static constexpr float next_width = 150, skip_width = 120, button_gap = 10;
     // Large layout tiles of the last step: picture, then the name and one or two lines under it.
     static constexpr float tile_gap = 28, tile_caption = 92, tile_aspect = 2.5f, tile_visible = 4.5f;
@@ -71,6 +72,19 @@ struct Layout {
         const float top = below + std::max(40.0f, (height - below - h) * 0.5f);
         const float left = (width - total) * 0.5f + (static_cast<float>(option) - first) * pitch;
         return {left, top, left + w, top + h};
+    }
+    // The last step: the first steps as cards in one line, a little above the middle of the space under the card.
+    static constexpr float step_width = 256, step_height = 216, step_gap = 20;
+    settings_ui::Rect stepCard(int index, int count) const {
+        const float room = std::min(1380.0f, width - 80), w = std::min(step_width, (room - step_gap * (count - 1)) / static_cast<float>(std::max(1, count)));
+        const float below = edge + body_top + body_lines * body_line + bottom_padding;
+        const float left = (width - w * count - step_gap * (count - 1)) * 0.5f + static_cast<float>(index) * (w + step_gap);
+        const float top = below + std::max(24.0f, (height - below - step_height) * 0.36f);
+        return {left, top, left + w, top + step_height};
+    }
+    int hitStep(float x, float y, int count) const {
+        for (int i = 0; i < count; ++i) if (stepCard(i, count).contains(x, y)) return i;
+        return -1;
     }
     // Where the slider shows its tiles: drawing clips to it, a pointer outside it hits none.
     settings_ui::Rect tileBand() const {

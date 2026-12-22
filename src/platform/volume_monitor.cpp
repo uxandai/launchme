@@ -30,7 +30,12 @@ bool VolumeMonitor::start(BackgroundWork& work, Reader reader) {
             std::unique_lock lock(state->mutex);
             if (state->stopped) return;
             if (state->generation == generation && value) state->pending = value;
-            state->wake.wait_for(lock, std::chrono::milliseconds(120), [&] { return state->stopped || state->refresh; });
+#ifdef _WIN32
+            constexpr auto pause = std::chrono::milliseconds(120);
+#else
+            constexpr auto pause = std::chrono::milliseconds(250); // Each reading asks the sound server.
+#endif
+            state->wake.wait_for(lock, pause, [&] { return state->stopped || state->refresh; });
             state->wake.wait(lock, [&] { return state->stopped || state->refresh || state->watched; });
         }
     });

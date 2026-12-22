@@ -1,4 +1,5 @@
 #include "steam_achievements.hpp"
+#include "../platform/float_text.hpp"
 #include "../platform/ascii_text.hpp"
 #include "../platform/file_io.hpp"
 #include "../net/json.hpp"
@@ -22,7 +23,7 @@ double number(const json::Value* value) {
     if (value->type == json::Value::Type::number) return value->numeric;
     if (value->type == json::Value::Type::string) { // Global percentages arrive as strings.
         double parsed = -1;
-        const auto [end, error] = std::from_chars(value->text.data(), value->text.data() + value->text.size(), parsed);
+        const auto [end, error] = float_text::fromChars(value->text.data(), value->text.data() + value->text.size(), parsed);
         return error == std::errc{} ? parsed : -1;
     }
     return -1;

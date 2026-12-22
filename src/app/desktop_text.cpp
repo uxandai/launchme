@@ -3,6 +3,7 @@
 // V; typing, Backspace and Delete replace a selection; a click places the caret where it falls, a
 // drag selects, a double click takes the word, Shift+click extends.
 #include "launcher.hpp"
+#include "../platform/clipboard_text.hpp"
 
 #include <algorithm>
 #include <cwctype>
@@ -111,18 +112,7 @@ bool Launcher::desktopTextKey(WPARAM key) {
         caret = to;
         if (anchor == caret) anchor = none;
     };
-    const auto copy = [&](const std::wstring& value) {
-        if (value.empty() || !OpenClipboard(hwnd_)) return;
-        EmptyClipboard();
-        if (HGLOBAL memory = GlobalAlloc(GMEM_MOVEABLE, (value.size() + 1) * sizeof(wchar_t))) {
-            if (auto* data = static_cast<wchar_t*>(GlobalLock(memory))) {
-                std::copy(value.c_str(), value.c_str() + value.size() + 1, data);
-                GlobalUnlock(memory);
-                if (!SetClipboardData(CF_UNICODETEXT, memory)) GlobalFree(memory);
-            } else GlobalFree(memory);
-        }
-        CloseClipboard();
-    };
+    const auto copy = [&](const std::wstring& value) { clipboard::copyText(hwnd_, value); };
     switch (key) {
     case VK_LEFT:
         if (target.owner == 3 && !shift && !control && !selection && caret == 0) return false;

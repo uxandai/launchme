@@ -98,6 +98,13 @@ void composing() {
     const auto& mangohud = named("mangohud");
     const auto& gamemode = named("gamemode");
     const auto& dxr = named("dxr");
+    // Mods' DLLs in Steam's launch options: added beside what is there, taken out again, the user's own kept.
+    check(withOverrides("", "winmm=n,b", "") == "WINEDLLOVERRIDES=\"winmm=n,b\" %command%", "overrides on an empty line");
+    check(withOverrides("WINEDLLOVERRIDES=\"winmm=n,b\" %command%", "", "winmm=n,b").empty(), "overrides taken out");
+    check(withOverrides("WINEDLLOVERRIDES=\"dinput8=n\" gamemoderun %command% -dx11", "winmm=n,b", "") ==
+          "WINEDLLOVERRIDES=\"dinput8=n;winmm=n,b\" gamemoderun %command% -dx11", "overrides beside the user's");
+    check(withOverrides("WINEDLLOVERRIDES=\"winmm=b\" %command%", "winmm=n,b", "") == "WINEDLLOVERRIDES=\"winmm=b\" %command%", "the user's own mode stays");
+    check(withOverrides("-novid", "", "winmm=n,b") == "-novid", "nothing to take out");
     check(toggle("", nvapi, true) == "PROTON_ENABLE_NVAPI=1 %command%", "on an empty line");
     check(toggle("-novid -high", nvapi, true) == "PROTON_ENABLE_NVAPI=1 %command% -novid -high", "the game's arguments stay after %command%");
     check(toggle("PROTON_ENABLE_NVAPI=1 %command% -novid", nvapi, false) == "-novid", "off: only the arguments left");

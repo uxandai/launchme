@@ -16,6 +16,8 @@
 namespace store_updates {
 // Epic's current Windows builds (label Live), as Legendary asks for them (`get_game_assets`).
 inline constexpr wchar_t epic_assets_url[] = L"https://launcher-public-service-prod06.ol.epicgames.com/launcher/api/public/assets/Windows?label=Live";
+// The same for the macOS builds, whose versions differ.
+inline constexpr wchar_t epic_mac_assets_url[] = L"https://launcher-public-service-prod06.ol.epicgames.com/launcher/api/public/assets/Mac?label=Live";
 // appName → buildVersion from that answer (a JSON array); empty when it cannot be read.
 std::map<std::string, std::string> epicBuilds(std::string_view json);
 // The installed apps (app → installed version) whose current build differs; an unknown side is no update.

@@ -15,6 +15,7 @@ void Launcher::navigate(int amount, bool edge_menu) {
     if (edge_menu && amount) { nav_direction_ = amount < 0 ? -1 : 1; nav_direction_at_ = GetTickCount64(); } // Grid rows: changeCategory.
     if (identifyOpen()) return;
     if (gogInstallOpen()) { gogInstallKey(amount < 0 ? VK_LEFT : VK_RIGHT, false); return; }
+    if (topDialog() == Modal::recomp) { recompKey(amount < 0 ? VK_LEFT : VK_RIGHT, false); return; }
     if (customEditorOpen()) { customEditorKey(amount < 0 ? VK_LEFT : VK_RIGHT, false); return; }
     if (friends_open_) { dashboardMove(amount, 0); return; } // The drawer overlays every screen.
     if (glanceOpen()) { glanceMove(amount, 0); return; }
@@ -32,12 +33,7 @@ void Launcher::navigate(int amount, bool edge_menu) {
     }
     if (screen_ == ScreenMode::plugin_page && (plugin_page_.tiled || plugin_page_.menu_open || plugin_page_.focus < 0)) { pluginPageSide(amount); return; }
     if (screen_ == ScreenMode::plugin_page) { if (amount < 0) { plugin_page_.focus = -1; InvalidateRect(hwnd_, nullptr, FALSE); } else if (plugin_page_.focus < 0) pluginPageMove(1); return; }
-    if (downloadsOpen()) { // Left: Back; Right from Back: the rows.
-        if (amount < 0 && !downloads_state_.back) { downloads_state_.back = true; audio_.navigate(); InvalidateRect(hwnd_, nullptr, FALSE); }
-        else if (amount > 0 && downloads_state_.back) downloadsMove(1);
-        else if (edge_menu) navigationBoundary();
-        return;
-    }
+    if (downloadsOpen()) { downloadsSide(amount); return; }
     if (libraryHorizontal(amount, edge_menu)) return;
     if (cropOpen()) { cropMove(amount, 0); return; }
     if (devicesOpen()) { deviceAdjust(amount); return; }
@@ -245,10 +241,11 @@ void Launcher::back(bool escape) {
     case Modal::metadata: desktopMetaClose(); return;
     case Modal::identify: closeIdentify(); return;
     case Modal::gog_install: gogInstallKey(VK_ESCAPE, false); return;
+    case Modal::recomp: recompBack(); return;
     case Modal::tarot: closeTarot(); return;
     case Modal::notifications: closeNotificationCenter(); return;
     case Modal::profile: closeProfile(); return;
-    case Modal::game_case: gameCaseBack(); return;
+    case Modal::game_manual: closeGameManual(); return;
     case Modal::whats_new: closeWhatsNew(); return;
     default: break;
     }
@@ -428,7 +425,7 @@ void Launcher::onCharacter(wchar_t character) {
     case Modal::metadata: desktopMetaChar(character); return;
     case Modal::identify: identifyEdit(character); return;
     case Modal::theme_studio: themeStudioChar(character); return;
-    case Modal::gog_install: case Modal::dualsense_setup: case Modal::companion_picker: case Modal::tarot: case Modal::whats_new: case Modal::notifications: case Modal::profile: case Modal::game_case: return;
+    case Modal::gog_install: case Modal::recomp: case Modal::dualsense_setup: case Modal::companion_picker: case Modal::tarot: case Modal::whats_new: case Modal::notifications: case Modal::profile: case Modal::game_manual: return;
     default: break; // No dialog, or one without a text field (Pobierz brakujące okładki).
     }
     if (friendChatOpen() && topDialog() == Modal::none) { friendChatCharacter(character); return; } // The drawer's conversation.
@@ -594,6 +591,7 @@ void Launcher::changeCategory(int amount) {
     if (screenshotsOpen() && !friends_open_) { screenshotsMove(0, amount); return; }
     if (companionOpen() && !friends_open_) { companionMove(0, amount); return; }
     if (libraryDialogOpen()) { libraryDialogKey(amount < 0 ? VK_UP : VK_DOWN, false); return; }
+    if (topDialog() == Modal::recomp) { recompKey(amount < 0 ? VK_UP : VK_DOWN, false); return; }
     if (menu_open_ && screen_ == ScreenMode::details) { menuMove(amount); return; }
     if (screen_ == ScreenMode::plugin_page && !friends_open_) { pluginPageMove(amount); return; }
     if (downloadsOpen() && !friends_open_ && !gogInstallOpen()) { downloadsMove(amount); return; }
@@ -673,7 +671,13 @@ empty_library::Reason Launcher::emptyLibraryReason() const {
     using empty_library::Reason;
     if (libraryLoading()) return Reason::loading;
     // No Steam account: either no Steam on this PC at all, or Steam with nobody signed in.
-    if (!account_) return steam_executable_ && !steam_executable_().empty() ? Reason::no_account : Reason::no_steam;
+    if (!account_) {
+        if (const auto now = GetTickCount64(); steam_seen_by_ != steam_executable_ || now - steam_seen_at_ > 3000) { // Every frame of an empty home asks: the disk now and then.
+            steam_seen_ = steam_executable_ && !steam_executable_().empty();
+            steam_seen_at_ = now; steam_seen_by_ = steam_executable_;
+        }
+        return steam_seen_ ? Reason::no_account : Reason::no_steam;
+    }
     return Reason::empty;
 }
 

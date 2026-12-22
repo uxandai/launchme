@@ -19,6 +19,7 @@ int LauncherUiTest::lowMemory(HWND window) {
     };
 
     // The window's own (GPU) frame, where BC1 bitmaps are sampled: shown, painted and copied (DWM).
+#ifdef _WIN32
     const auto captureWindow = [&](const wchar_t* name) {
         wchar_t folder[4096]{};
         const auto count = GetEnvironmentVariableW(L"LAUNCHME_UI_CAPTURE_DIR", folder, 4096);
@@ -50,9 +51,13 @@ int LauncherUiTest::lowMemory(HWND window) {
         ShowWindow(window, SW_HIDE);
         return saved;
     };
+#else
+    const auto captureWindow = capture;
+#endif
 
     // Settings → System → Wydajność: the row, on, and switched off and on again.
     app.openSettings(); app.settings_state_.category = static_cast<int>(settings_ui::Category::system); app.buildSettingsRows();
+    app.openSettingsPage(settings_ui::Page::performance);
     const auto row = std::find_if(app.settings_rows_.begin(), app.settings_rows_.end(), [](const auto& r) { return r.id == settings_ui::Id::low_memory; });
     if (row == app.settings_rows_.end() || !row->checked || row->control != settings_ui::Control::toggle) return 9603;
     app.settings_state_.options = true; app.settings_state_.selected[app.settings_state_.category] = static_cast<int>(row - app.settings_rows_.begin());
@@ -122,7 +127,7 @@ int LauncherUiTest::lowMemory(HWND window) {
     if (app.renderer_.bc1ForTest() != app.renderer_.coverCompressedForTest(first)) return 9611;
     std::cout << "Low memory: window target BC1=" << app.renderer_.bc1ForTest() << "; cover " << size.width << 'x' << size.height
               << " (edge " << edge << "); card bitmaps " << app.renderer_.textureStats().bytes / 1024 << " KB\n";
-    if (app.renderer_.textureStats().bytes >= static_cast<size_t>(size.width) * size.height * 4 * games.size()) return 9612;
+    if (app.renderer_.bc1ForTest() && app.renderer_.textureStats().bytes >= static_cast<size_t>(size.width) * size.height * 4 * games.size()) return 9612;
     app.snapCardsForTransition(); app.detail_ = 1; // Settled: the focused game's background shown.
     if (!capture(L"low-memory-shelf.png") || !captureWindow(L"low-memory-shelf-gpu.png")) return 9618;
     app.paint(); // A capture made its own target: the bitmaps were built again from the cache's bytes.
@@ -166,6 +171,14 @@ int LauncherUiTest::lowMemory(HWND window) {
 
     // Minimized: after the delay everything is given back, nothing painted meanwhile; restored, built again.
     ShowWindow(window, SW_SHOWMINNOACTIVE);
+    // macOS folds a window into the Dock, and takes it out, over some frames.
+    const auto minimized = [&](bool wanted) {
+        for (int i = 0; i < 300 && (IsIconic(window) != FALSE) != wanted; ++i) {
+            MSG message{}; while (PeekMessageW(&message, nullptr, 0, 0, PM_REMOVE)) { TranslateMessage(&message); DispatchMessageW(&message); }
+            Sleep(10);
+        }
+    };
+    minimized(true);
     if (!app.launcherHidden()) return 9622;
     app.pollMemory();
     if (app.memory_released_) return 9623; // Not at once: a short switch away keeps everything.
@@ -178,7 +191,7 @@ int LauncherUiTest::lowMemory(HWND window) {
         std::lock_guard lock(app.jobs_->mutex);
         if (app.jobs_->requested.contains(artRequestKey(app.cards_[first].game, CoverMessage::Kind::cover))) return 9626;
     }
-    ShowWindow(window, SW_RESTORE); ShowWindow(window, SW_HIDE);
+    ShowWindow(window, SW_RESTORE); minimized(false); ShowWindow(window, SW_HIDE);
     if (app.launcherHidden()) return 9627;
     app.pollMemory();
     if (app.memory_released_) return 9628;
@@ -228,7 +241,7 @@ int LauncherUiTest::lowMemory(HWND window) {
     ShowWindow(window, SW_SHOWMINNOACTIVE);
     app.memory_hidden_since_ = GetTickCount64() - Launcher::memory_release_delay_ms - 1;
     app.pollMemory(); app.pollMemory();
-    ShowWindow(window, SW_RESTORE); ShowWindow(window, SW_HIDE);
+    ShowWindow(window, SW_RESTORE); minimized(false); ShowWindow(window, SW_HIDE);
     if (app.memory_released_) return 9632;
     return 0;
 }

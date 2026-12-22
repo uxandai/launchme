@@ -68,7 +68,6 @@ struct SheetView {
     bool folder = false, hideable = false, hidden = false;
     // Pobierania: each row's button ("Anuluj" for the launcher's own installs, else "Otwórz") and
     // the rows "Wyczyść listę" put away.
-    std::vector<std::wstring> download_actions;
     std::vector<char> download_hidden;
     bool store_loading = false; // Sklep: a search is under way.
     float dock = 0; // Ustawienia in the library's place: the sidebar's right edge (Sheet::dock).
@@ -124,7 +123,7 @@ inline Rect embedBody(const Sheet& sheet) { const auto p = sheet.panel(); return
 // Extra hit indices of Szczegóły's buttons (SheetHit::Kind::tile, sub).
 enum class DetailsExtra { artwork, folder, hide, more, properties, shot, similar, viewer, viewer_previous, viewer_next, protondb, hardware, developer, publisher, achievement_filter }; // more: "… Więcej", properties: Właściwości gry; shot, similar: index = the item.
 // Tryb TV's dialogs drawn as desktop dialogs over desktop pages (desktop_dialogs_renderer.cpp).
-enum class DialogKind { none, collections, custom_editor, identify, power_menu, exit_prompt, gog_install, aurelia, bulk_covers, dualsense_setup, whats_new };
+enum class DialogKind { none, collections, custom_editor, identify, power_menu, exit_prompt, aurelia, bulk_covers, dualsense_setup, whats_new };
 
 namespace settings_sheet {
 using settings_ui::Control;

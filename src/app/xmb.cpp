@@ -190,6 +190,7 @@ void Launcher::rebuildXmb(bool keep_top, bool preserve_background) {
     selected_ = xmb_row_ < 0 ? xmb_column_ : top + static_cast<size_t>(xmb_row_);
     if (keep_top) renderer_.keepCovers(top, cards_.size());
     else {
+        stampMacBuilds();
         if (same_list) renderer_.remapCovers(from, preserve_background);
         else { renderer_.resetCovers(cards_.size(), preserve_background); arrived_ = 0; }
         for (size_t i = 0; i < top; ++i) {

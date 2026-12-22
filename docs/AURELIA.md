@@ -1,4 +1,4 @@
-# Aurelia integration (Windows and Linux)
+# Aurelia integration (Windows, Linux and macOS)
 
 An optional, out-of-process integration with [Drackrath/Aurelia](https://github.com/Drackrath/Aurelia).
 It is off by default and offered during first-run setup and in **Settings → Library → Steam** (its cog), in the
@@ -8,6 +8,8 @@ It is off by default and offered during first-run setup and in **Settings → Li
 **Primarily for single-player / offline games. Some games, especially multiplayer titles and those
 using DRM or Steamworks, may require the Steam client to be running.** Availability of a standalone
 launch depends on the game. The integration does not promise offline authentication or universal DRM compatibility.
+
+On macOS the same page also chooses how Windows games from Steam run: [macos-port.md](macos-port.md#windows-games-from-steam).
 
 ## Setup
 

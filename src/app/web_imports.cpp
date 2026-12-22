@@ -29,6 +29,7 @@ void Launcher::openBnetAccount(bool sign_out) {
     if (!browser_) browser_ = std::make_unique<BrowserWindow>();
     const auto result = std::make_shared<std::optional<std::string>>();
     BrowserWindow::Options options;
+    options.light = renderer_.light();
     options.sign_out = sign_out;
     options.openbnet = [result](std::string library) { *result = std::move(library); };
     const auto generation = ++state.generation;

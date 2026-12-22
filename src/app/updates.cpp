@@ -186,6 +186,10 @@ void Launcher::updateAction() {
     using Phase = UpdateState::Phase;
     if (update_.phase == Phase::checking || update_.phase == Phase::downloading || update_.phase == Phase::installing) return;
     if (!updateAvailable()) { checkForUpdate(true); return; }
+#ifdef __APPLE__
+    execute_(hwnd_, GameAction{update_.available->page, {}, {}, ActionKind::open_client});
+    return;
+#endif
     if (blockingGame()) { // It restarts Launchme: show the blocking list and offer to close or exclude.
         askCloseBlockingGames(BlockedAction::update);
         return;
@@ -375,6 +379,10 @@ std::tuple<std::wstring, std::wstring, std::wstring> Launcher::updateRow() const
             help = update_.system ? tr(L"Pobierze instalator z GitHuba, sprawdzi go i poprosi o zgodę administratora (instalacja dla wszystkich użytkowników).")
                                   : tr(L"Pobierze paczkę z GitHuba, sprawdzi ją i uruchomi Launchme ponownie. Zmiany zobaczysz po aktualizacji.");
             button = tr(L"Aktualizuj");
+#ifdef __APPLE__
+            help = tr(L"Pobierz ze strony wydania; na macOS podmieniasz aplikację samodzielnie.");
+            button = tr(L"Otwórz stronę");
+#endif
         } else {
             help = tr(L"Sprawdza, czy na GitHubie jest nowsza wersja.");
             button = tr(L"Sprawdź teraz");

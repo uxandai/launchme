@@ -270,12 +270,24 @@ int LauncherUiTest::emulationSettings(HWND window) {
     if (app.customEditorOpen() || app.settings_.emulation_roms != other_roms || app.settings_.emulation_source != AppSettings::EmulationSource::roms) return 9985;
     if (!scanned() || app.rom_library_.size() != 2 || app.emulation_setup_->paths.roms != other_roms) return 9986;
     // A folder of games (two programs in their own folders): the DRM-free catalogue keeps it.
+#ifdef _WIN32
     wchar_t system_directory[MAX_PATH]{};
     GetSystemDirectoryW(system_directory, MAX_PATH);
+    const auto program = std::filesystem::path(system_directory) / L"where.exe";
+#else
+    // A Windows program, as small as one can be: PE32+ for AMD64 with a window.
+    const auto program = root / "program.exe";
+    {
+        std::string bytes(300 * 1024, '\0');
+        const auto at = [&](size_t offset, std::initializer_list<int> values) { for (const int value : values) bytes[offset++] = static_cast<char>(value); };
+        at(0, {'M', 'Z'}); at(0x3C, {0x80}); at(0x80, {'P', 'E', 0, 0, 0x64, 0x86}); at(0x96, {0x22}); at(0x98, {0x0b, 0x02}); at(0x98 + 68, {2});
+        std::ofstream(program, std::ios::binary) << bytes;
+    }
+#endif
     const auto games = root / L"PC Games";
     for (const auto* name : {L"Alpha", L"Beta"}) {
         std::filesystem::create_directories(games / name);
-        std::filesystem::copy_file(std::filesystem::path(system_directory) / L"where.exe", games / name / (std::wstring(name) + L".exe"), error);
+        std::filesystem::copy_file(program, games / name / (std::wstring(name) + L".exe"), error);
     }
     app.openCustomEditor({}, ui::Item::pick_folder);
     answer = games;

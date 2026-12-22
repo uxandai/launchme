@@ -314,7 +314,7 @@ void Launcher::propsRefreshExtras() {
     ui.extra_rows.push_back({
         ExtraRow::Kind::save_center,
         tr(L"Wszystkie kopie zapisów"),
-        tr(L"Lista kopii tej gry, przywracanie wybranej, pliki zapisów i chmura (Ustawienia → Zapisy)."),
+        tr(L"Kopie zapisów tej gry, przywracanie i chmura."),
         tr(L"Otwórz"),
         false, false, true
     });
@@ -337,7 +337,7 @@ void Launcher::propsRefreshExtras() {
         const bool on = hasShortcut(game, entry.place);
         ui.extra_rows.push_back({
             entry.kind,
-            std::wstring(tr(L"Skrót: ")) + shortcutPlaceName(entry.place),
+            shortcutLabel(entry.place),
             on ? tr(L"Uruchamia tę grę przez Launchme.") : tr(L"Utwórz skrót uruchamiający grę przez Launchme."),
             {},
             true, on, true

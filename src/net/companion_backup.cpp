@@ -16,6 +16,9 @@
 #include <stdio.h>
 #include <sys/stat.h>
 #include <unistd.h>
+#ifdef __APPLE__
+#include <uuid/uuid.h>
+#endif
 #endif
 #include <array>
 #include <fstream>
@@ -59,7 +62,11 @@ bool publish(const std::filesystem::path& from, const std::filesystem::path& to)
 #ifdef _WIN32
     return MoveFileExW(from.c_str(), to.c_str(), MOVEFILE_WRITE_THROUGH);
 #else
+#ifdef __APPLE__
+    if (renamex_np(from.c_str(), to.c_str(), RENAME_EXCL) != 0) return false;
+#else
     if (renameat2(AT_FDCWD, from.c_str(), AT_FDCWD, to.c_str(), RENAME_NOREPLACE) != 0) return false;
+#endif
     if (const int folder = ::open(to.parent_path().c_str(), O_RDONLY | O_DIRECTORY | O_CLOEXEC); folder >= 0) { ::fsync(folder); ::close(folder); }
     return true;
 #endif
@@ -354,9 +361,14 @@ Result openCopy(const std::filesystem::path& bundle) {
         require(ConvertSidToStringSidW(reinterpret_cast<TOKEN_USER*>(token_data.data())->User.Sid, &sid), "Cannot identify this Windows SID.");
         const auto owner = text_encoding::utf8(std::wstring(machine) + L"/" + sid); LocalFree(sid);
 #else
-        // This machine (systemd's machine-id, else the host name) and this user's uid.
+        // This machine (systemd's machine-id or the Mac's own UUID, else the host name) and this user's uid.
         std::string machine;
+#ifdef __APPLE__
+        uuid_t id{}; const timespec wait{5, 0};
+        if (::gethostuuid(id, &wait) == 0) { uuid_string_t text{}; uuid_unparse_lower(id, text); machine = text; }
+#else
         { std::ifstream id("/etc/machine-id"); std::getline(id, machine); }
+#endif
         if (machine.empty()) { char host[256]{}; require(gethostname(host, sizeof(host) - 1) == 0 && host[0], "Cannot identify this machine."); machine = host; }
         const auto owner = machine + "/" + std::to_string(getuid());
 #endif

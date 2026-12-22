@@ -2,7 +2,7 @@ int LauncherUiTest::hltbDetails(HWND window) {
     Launcher app; app.hwnd_ = window; app.execute_ = fakeExecute; app.settings_.launch_animation = false;
     if (!app.renderer_.initialize(window)) return 3300;
     plugins::Plugin plugin;
-    plugin.manifest = plugins::parseManifest(R"({"apiVersion":1,"architecture":"windows-x64","id":"test.hltb","version":"1.0.0","entry":"fixture.dll","name":"HowLongToBeat","iconText":"HLT","contributions":[
+    plugin.manifest = plugins::parseManifest(R"({"apiVersion":1,"architecture":")" + std::string(plugins::host_architecture) + R"(","id":"test.hltb","version":"1.0.0","entry":"fixture)" + std::string(plugins::library_extension) + R"(","name":"HowLongToBeat","iconText":"HLT","contributions":[
         {"id":"times","kind":"details","title":"HowLongToBeat","command":"lookup"},
         {"id":"active","kind":"widget","title":"HowLongToBeat","command":"lookup","activeGame":true}]})");
     plugin.enabled = true; app.plugins_.plugins.push_back(plugin); app.refreshPluginContributions();
@@ -100,7 +100,7 @@ int LauncherUiTest::hltbDetails(HWND window) {
 int LauncherUiTest::gameLengths(HWND window) {
     Launcher app; app.hwnd_ = window; app.execute_ = fakeExecute; app.settings_.launch_animation = false;
     plugins::Plugin plugin;
-    plugin.manifest = plugins::parseManifest(R"({"apiVersion":1,"architecture":"windows-x64","id":"launchme.howlongtobeat","version":"1.0.0","entry":"fixture.dll","name":"HowLongToBeat","iconText":"HLT","contributions":[
+    plugin.manifest = plugins::parseManifest(R"({"apiVersion":1,"architecture":")" + std::string(plugins::host_architecture) + R"(","id":"launchme.howlongtobeat","version":"1.0.0","entry":"fixture)" + std::string(plugins::library_extension) + R"(","name":"HowLongToBeat","iconText":"HLT","contributions":[
         {"id":"times","kind":"details","title":"HowLongToBeat","command":"lookup"}]})");
     plugin.enabled = true; app.plugins_.plugins.push_back(plugin); app.refreshPluginContributions();
     auto library = std::make_unique<LibraryMessage>(); library->account = 1;
