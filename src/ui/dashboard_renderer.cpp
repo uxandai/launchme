@@ -258,8 +258,8 @@ void Renderer::drawDashboardTile(int index, float drawer_left, bool focus_frame)
         const auto& pads = board.controllers;
         if (pads.empty()) value = tr(L"Brak kontrolerów");
         else {
-            value = pads.size() == 1 ? pads.front().name : std::to_wstring(pads.size()) + tr(L" podłączone");
-            if (pads.front().battery) caption = (pads.size() == 1 ? std::wstring{} : pads.front().name + L"  \u00b7  ") + tr(L"Bateria ") + std::to_wstring(*pads.front().battery) + L"%";
+            value = pads.size() == 1 ? devices::shortName(pads.front().name) : std::to_wstring(pads.size()) + tr(L" podłączone");
+            if (pads.front().battery) caption = (pads.size() == 1 ? std::wstring{} : devices::shortName(pads.front().name) + L"  \u00b7  ") + tr(L"Bateria ") + std::to_wstring(*pads.front().battery) + L"%";
             // The pads' pictures beside the glyph: one on a tile, up to three on a long one.
             const size_t shown = std::min(pads.size(), wide ? size_t{3} : size_t{1});
             const float area_left = left + 48, area_right = r.right - tile_padding, top = r.top + 10, bottom = r.top + (wide ? 74.0f : 66.0f);

@@ -75,8 +75,9 @@ void Launcher::compatSettingsRows() {
     const auto installedStore = [&](const StoreInstaller& store) {
         return std::any_of(custom_library_.begin(), custom_library_.end(), [&](const Game& game) { return game.name == store.name; });
     };
-    // A choice of tool: "default" first (what it falls back to), then every Proton and Wine build.
-    const auto toolChoices = [&](Row& row, const std::string& current, std::wstring fallback) {
+    // A choice of tool: "default" first (what it falls back to), then every Proton and Wine build. The row
+    // itself says `brief` for the default: the whole name is on the list.
+    const auto toolChoices = [&](Row& row, const std::string& current, std::wstring fallback, const wchar_t* brief) {
         row.choices.push_back({std::move(fallback), 0, false, L"default"});
         row.choice = 0;
         for (const auto& tool : runners) {
@@ -87,7 +88,7 @@ void Launcher::compatSettingsRows() {
             row.choices.push_back({compatToolName(current), 0, false, wide(current)});
             row.choice = static_cast<int>(row.choices.size()) - 1;
         }
-        row.value = row.choices[static_cast<size_t>(row.choice)].label;
+        row.value = row.choice == 0 && compat_tools::automatic(compat_.tools) ? std::wstring(brief) : row.choices[static_cast<size_t>(row.choice)].label;
     };
     switch (frame->page) {
     case Page::compat: {
@@ -128,7 +129,7 @@ void Launcher::compatSettingsRows() {
         {
             Row row{Id::compat_default_tool, Control::choice, tr(L"Wersja Protona / Wine"),
                 tr(L"Dla gier, które nie wybrały własnej, i prefiksów bez własnej wersji.")};
-            toolChoices(row, store::defaultTool(), compatToolName("default"));
+            toolChoices(row, store::defaultTool(), compatToolName("default"), tr(L"Automatycznie"));
             add(std::move(row));
         }
         {
@@ -306,7 +307,7 @@ void Launcher::compatSettingsRows() {
         {
             Row row{Id::prefix_tool, Control::choice, tr(L"Wersja Protona / Wine"),
                 tr(L"Dla gier w tym prefiksie bez własnego wyboru. Zmiana głównej wersji (np. Wine 9 → 10) aktualizuje prefiks.")};
-            toolChoices(row, entry.info.compat_tool, tr(L"Domyślna: ") + compatToolName(store::defaultTool()));
+            toolChoices(row, entry.info.compat_tool, tr(L"Domyślna: ") + compatToolName(store::defaultTool()), tr(L"Domyślna"));
             if (const auto warning = runnerWarning(compat_.tools, store::effectiveTool({}, path), path); !warning.empty()) row.description = warning;
             row.key = frame->key;
             add(std::move(row));
@@ -456,16 +457,18 @@ void Launcher::compatSettingsRows() {
                 row.control = Control::choice;
                 row.description = label(option.description);
                 std::wstring fallback;
+                const wchar_t* brief = tr(L"Automatycznie");
                 if (game) {
                     const auto prefix = options.prefix.empty() ? store::gamePrefix(compat_.game) : options.prefix;
                     const auto prefix_tool = store::prefixInfo(prefix).compat_tool;
                     fallback = chosen(prefix_tool) ? tr(L"Jak prefiks: ") + compatToolName(prefix_tool) :
                                                      tr(L"Domyślna: ") + compatToolName(store::defaultTool());
+                    brief = chosen(prefix_tool) ? tr(L"Jak prefiks") : tr(L"Domyślna");
                     if (const auto warning = runnerWarning(compat_.tools, store::effectiveTool(gameKey(compat_.game), prefix), prefix); !warning.empty())
                         row.description = warning;
                 } else fallback = compatToolName("default");
-                toolChoices(row, options.compat_tool, std::move(fallback));
-                row.detail = row.value;
+                toolChoices(row, options.compat_tool, std::move(fallback), brief);
+                row.detail = row.choices[static_cast<size_t>(row.choice)].label;
                 row.lines = 3;
             } else if (id == "prefix") {
                 const auto mine = store::gamePrefix(compat_.game);

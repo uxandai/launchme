@@ -1012,7 +1012,7 @@ void Launcher::buildSettingsRows() {
             Tile tile;
             tile.caption = devices::connectionBadge(pad);
             tile.timing = pad.timing;
-            tile.title = pad.name;
+            tile.title = devices::shortName(pad.name);
             tile.picture = pad.picture;
             tile.connected = pad.connected;
             tile.battery = pad.connected ? pad.battery : std::nullopt;
@@ -1035,7 +1035,7 @@ void Launcher::buildSettingsRows() {
         pair.pair = true;
         pair.title = tr(L"Sparuj kontroler");
         pair.caption = L"Bluetooth";
-        pair.value = list.empty() ? std::wstring(tr(L"Brak podłączonych kontrolerów")) : std::wstring{};
+        pair.value = list.empty() ? std::wstring(tr(L"Brak kontrolerów")) : std::wstring{};
         pair.action = tr(L"Sparuj");
         pads.tiles.push_back(std::move(pair));
         add(std::move(pads));
@@ -1215,7 +1215,7 @@ void Launcher::buildSettingsRows() {
             tr(L"Dane i raporty awarii (crashes): ") + userConfigDirectory().wstring(), tr(L"Otwórz folder")});
         add({Id::logs, Control::action, tr(L"Logi"),
             tr(L"Launchme z 3 dni oraz włączone logi gier."),
-            tr(L"Otwórz folder logów")});
+            tr(L"Folder logów")});
         add({Id::discord, Control::action, L"Discord",
             tr(L"Pytania, pomysły i nowości: serwer społeczności Launchme."), tr(L"Otwórz")});
         // The first run of both faces: Tryb TV's walkthrough (tour.cpp) and the desktop window's first steps

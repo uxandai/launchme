@@ -5,6 +5,7 @@
 #include <map>
 #include <optional>
 #include <string>
+#include <string_view>
 #include <vector>
 #include <array>
 #include <deque>
@@ -51,6 +52,15 @@ struct Controller {
 };
 inline bool dualSenseFamily(Picture picture) {
     return picture == Picture::dualsense || picture == Picture::dualsense_edge;
+}
+// A pad's name without the words every pad has: "DualSense Edge", "Xbox Elite Series 2", "XBOX 360".
+inline std::wstring shortName(std::wstring name) {
+    constexpr std::wstring_view generic = L"Controller (", system = L" For Windows)";
+    if (name.starts_with(generic) && name.ends_with(L')'))
+        return name.substr(generic.size(), name.size() - generic.size() - (name.ends_with(system) ? system.size() : 1));
+    constexpr std::wstring_view words = L" Wireless Controller";
+    if (const auto at = name.find(words); at != std::wstring::npos && at > 4) name.erase(at, words.size()); // "Xbox" alone says too little.
+    return name;
 }
 inline std::wstring connectionBadge(const Controller& pad) {
     if (pad.usbip && pad.connection == L"BT+") return pad.connection;

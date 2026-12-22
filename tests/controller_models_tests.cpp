@@ -149,5 +149,9 @@ int main() {
                       R"({"\\\\?\\HID#pad-two":21})", R"({"\\\\?\\HID#pad-two":"Unknown gamepad"})", "{"})
         applyControllerOverrides(pads, text);
     if (pads[1].picture != Picture::switch_pro || pads[1].name != L"Pro Controller") return 8;
+    for (const auto& [full, brief] : {std::pair{L"DualSense Edge Wireless Controller", L"DualSense Edge"}, {L"Xbox Elite Wireless Controller Series 2", L"Xbox Elite Series 2"},
+                                      {L"Controller (XBOX 360 For Windows)", L"XBOX 360"}, {L"Xbox Wireless Controller", L"Xbox Wireless Controller"},
+                                      {L"Wireless Controller", L"Wireless Controller"}, {L"Steam Controller", L"Steam Controller"}, {L"", L""}})
+        if (devices::shortName(full) != brief) return 9;
     std::cout << std::size(devices::controller_models) << " USB IDs, name fallbacks and per-device overrides classified\n";
 }

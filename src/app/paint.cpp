@@ -730,7 +730,7 @@ void Launcher::paint(bool overlay) {
                 !tile.installed ? std::wstring(localFileGame(tile.source) ? missingFileLabel(tile) : tr(L"Do instalacji")) : activePlatformName(tile);
             if (session == SessionState::none && !tile.installation.active() && tile.installed) context.xmb_subcaption_platform = context.xmb_subcaption;
         }
-        else if (tile.kind == GameKind::glance) context.xmb_subcaption = tr(L"Nowości i premiery");
+        else if (tile.kind == GameKind::glance) context.xmb_subcaption = tr(L"Newsy i premiery");
         else if (tile.kind == GameKind::companion && context.companion) {
             context.xmb_caption = context.companion->name;
             context.xmb_subcaption = context.companion->persona;
@@ -821,7 +821,7 @@ void Launcher::paint(bool overlay) {
             else if (role == Role::library) tile.sub = gamesLabel(public_library_.size());
             else if (role == Role::install) tile.sub = game.installation.active() ? tr(L"Instalacja") : tr(L"Ostatnio dodana");
             else if (role == Role::all) tile.sub = gamesLabel(games(game.app_id));
-            else if (role == Role::glance) tile.sub = tr(L"Nowości i premiery");
+            else if (role == Role::glance) tile.sub = tr(L"Newsy i premiery");
             else if (role == Role::companion && context.companion) { tile.caption = context.companion->name; tile.sub = context.companion->persona; }
             context.metro_tiles.push_back(std::move(tile));
         }

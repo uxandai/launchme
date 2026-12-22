@@ -67,7 +67,7 @@ void Renderer::drawDevices() {
     if (state.panel == devices::Panel::controllers && state.data.controllers.empty()) {
         const auto area = layout.controllerEmpty(), button = layout.controllerEmptyButton();
         drawControllerIcon(viewport_.width * 0.5f - 42, area.top + 12, 84, D2D1::ColorF(0.66f, 0.70f, 0.73f));
-        textLine(tr(L"Brak podłączonych kontrolerów"), area.left, area.top + 135, area.right - area.left, category_font_.Get(), white,
+        textLine(tr(L"Brak kontrolerów"), area.left, area.top + 135, area.right - area.left, category_font_.Get(), white,
                  DWRITE_TEXT_ALIGNMENT_CENTER);
         const auto ink = drawButton(box(button), state.selected == 0 ? arrival(context_->device_glide, button) : 0.0f, 1, false);
         const float inset = (button.bottom - button.top) * 0.5f - 6; // Clear of the rounded ends.
@@ -151,7 +151,7 @@ void Renderer::drawControllerGallery() {
         if (row.kind == device_ui::Kind::bluetooth) {
             tile.pair = true; tile.title = row.title; tile.caption = L"Bluetooth"; tile.action = tr(L"Sparuj");
         } else {
-            tile.title = row.title;
+            tile.title = devices::shortName(row.title);
             for (const auto& pad : state.data.controllers) {
                 if (row.id != pad.id && row.id != L"controller:" + pad.bluetooth_id) continue;
                 tile.caption = devices::connectionBadge(pad); tile.picture = pad.picture; tile.connected = pad.connected;

@@ -219,7 +219,7 @@ void Launcher::emulationSettingsRows() {
         tr(L"Zamiast kolekcji Steam ROM Manager."), {}, settings_.show_emulation});
     section(tr(L"Gry emulowane"));
     {
-        static constexpr const wchar_t* sources[] = {L"Folder ROM-ów (własne parsery)", L"Skróty Steam (Steam ROM Manager)"};
+        static constexpr const wchar_t* sources[] = {L"Foldery z ROM-ami", L"Skróty Steam (Steam ROM Manager)"};
         Row source{Id::emulation_source, Control::choice, tr(L"Gry emulowane"),
                    tr(L"Gry prosto z dysku, także z folderów EmuDeck i ES-DE.")};
         for (const auto* name : sources) source.choices.push_back({tr(name)});

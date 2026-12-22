@@ -374,7 +374,7 @@ void Renderer::drawDesktopMeta(const MetaView& meta) {
     static const wchar_t* const labels[meta_fields] = {L"Tytuł", L"Opis", L"Producent", L"Wydawca", L"Data premiery", L"Gatunki", L"Czas przejścia (h)",
                                                         L"Czas gry"};
     static const wchar_t* const hints[meta_fields] = {L"Nazwa w bibliotece", L"Kilka zdań o grze", L"Studio", L"Firma wydająca",
-                                                       L"np. 2024 albo 12.05.2024", L"np. Akcja, Przygodowa", L"np. 22", L"np. 12:30"};
+                                                       L"np. 2024, 12.05.2024", L"np. Akcja, Przygodowa", L"np. 22", L"np. 12:30"};
     {
         // Beside Czas gry: the automatic value and that later play is added to the typed one.
         const auto f = layout.field(static_cast<int>(MetaItem::playtime));

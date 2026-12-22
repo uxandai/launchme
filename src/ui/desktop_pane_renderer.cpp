@@ -324,7 +324,7 @@ void Renderer::drawDesktopPane(const Layout& layout, const View& view) {
             }
             y = chip.bottom + 12;
             if (hw.open && !hw.loading) {
-                const float indent = 18, key_width = 66;
+                const float indent = 18, key_width = 14 + std::max({textAdvance(tr(L"Masz"), desktop_small_font_.Get()), textAdvance(tr(L"Minimum"), desktop_small_font_.Get()), textAdvance(tr(L"Zalecane"), desktop_small_font_.Get())});
                 for (const auto& row : hw.rows) {
                     brush(ink(row.level));
                     target_->FillEllipse(D2D1::Ellipse(D2D1::Point2F(left + 5, y + 8), 3.5f, 3.5f), solid_.Get());

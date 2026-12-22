@@ -422,7 +422,7 @@ std::vector<Tool> discover(const Roots& roots) {
     }
     if (!roots.soju.empty())
         if (auto tool = wineTool(roots.soju / "cx26-engine", Origin::soju, "soju", false)) {
-            tool->name = L"Soju (Wine + Apple GPTK)";
+            tool->name = L"Soju (Apple GPTK)";
             tool->family = "Soju";
             add(std::move(tool));
         }

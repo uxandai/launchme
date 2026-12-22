@@ -97,7 +97,7 @@ inline constexpr StoreInstaller store_installers[] = {
     {"ubisoft", L"Ubisoft Connect", trKey(L"Gry Ubisoftu, także kupione w innych sklepach."),
      L"https://static3.cdn.ubi.com/orbit/launcher_installer/UbisoftConnectInstaller.exe", L"UbisoftConnectInstaller.exe",
      {L"Program Files (x86)/Ubisoft/Ubisoft Game Launcher/UbisoftConnect.exe", L"Program Files (x86)/Ubisoft/Ubisoft Game Launcher/upc.exe", nullptr}},
-    {"rockstar", L"Rockstar Games Launcher", trKey(L"GTA, Red Dead Redemption i inne gry Rockstar."),
+    {"rockstar", L"Rockstar Games Launcher", trKey(L"GTA i Red Dead Redemption"),
      L"https://gamedownloads.rockstargames.com/public/installer/Rockstar-Games-Launcher.exe", L"Rockstar-Games-Launcher.exe",
      {L"Program Files/Rockstar Games/Launcher/Launcher.exe", nullptr, nullptr}},
     {"gog", L"GOG Galaxy", trKey(L"Klient GOG: gry z nakładkami i osiągnięciami Galaxy, zapisy w chmurze."),

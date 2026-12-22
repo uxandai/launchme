@@ -50,7 +50,7 @@ int LauncherUiTest::compatPages(HWND window) {
     if (!capture(L"compat-empty.png")) return 12603;
 
     compat_tools::Tool tool;
-    tool.id = "soju:cx26-engine"; tool.name = L"Soju (Wine + Apple GPTK)"; tool.family = "Soju"; tool.version = "11.0";
+    tool.id = "soju:cx26-engine"; tool.name = L"Soju (Apple GPTK)"; tool.family = "Soju"; tool.version = "11.0";
     tool.kind = compat_tools::Kind::wine; tool.origin = compat_tools::Origin::soju; tool.path = root / "engine"; tool.wine = root / "engine" / "bin" / "wine";
     app.compat_.tools = {tool};
     launch_options_store::PrefixEntry entry; entry.path = prefix; entry.info.name = L"Ubisoft"; entry.named = true;

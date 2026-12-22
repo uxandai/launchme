@@ -306,7 +306,7 @@ inline const wchar_t* emulatedLabel(const State& state, int index, const wchar_t
 }
 inline const wchar_t* emulatedHint(const State& state, int index) {
     if (!state.emulated()) return nullptr;
-    if (index == arguments_field) return tr(L"Puste: emulator systemu (Ustawienia → Emulacja). Np. \"C:\\Emu\\pcsx2.exe\" %ROM%");
+    if (index == arguments_field) return tr(L"Puste: emulator systemu. Np. \"C:\\Emu\\pcsx2.exe\" %ROM%");
     if (index == platform_field) return tr(L"Strzałki lub Enter: inna platforma");
     return nullptr;
 }

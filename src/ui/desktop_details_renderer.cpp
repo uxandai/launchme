@@ -383,7 +383,7 @@ void Renderer::drawDesktopDetails() {
         }
         side_y = chip.bottom + 10;
         if (hw.open && !hw.loading) {
-            const float indent = 16, key_width = 64, card_w = right - side_left - 28;
+            const float indent = 16, key_width = 14 + std::max({textAdvance(tr(L"Masz"), desktop_small_font_.Get()), textAdvance(tr(L"Minimum"), desktop_small_font_.Get()), textAdvance(tr(L"Zalecane"), desktop_small_font_.Get())}), card_w = right - side_left - 28;
             for (const auto& row : hw.rows) {
                 brush(ink(row.level));
                 target_->FillEllipse(D2D1::Ellipse(D2D1::Point2F(side_left + 10, side_y + 8), 3.5f, 3.5f), solid_.Get());
