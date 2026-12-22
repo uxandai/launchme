@@ -120,7 +120,7 @@ void Renderer::drawDesktopDownloadsPage() {
             const auto add = [&](const std::wstring& part) { if (!part.empty()) meta += (meta.empty() ? L"" : L"  ·  ") + part; };
             add(row.status); add(row.amount);
             if (row.moving && row.speed_bps > 1024.0) add(downloads_ui::formatSpeed(row.speed_bps, comma));
-            if (row.moving && row.eta_seconds && *row.eta_seconds > 0) add(std::wstring(tr(L"pozostało ")) + downloads_ui::formatEta(*row.eta_seconds));
+            if (row.moving && row.eta_seconds && *row.eta_seconds > 0) add(downloads_ui::formatLeft(*row.eta_seconds));
             textLine(meta, text_left, r.top + (bar ? 39.0f : 48.0f), width, desktop_small_font_.Get(), palette::muted(vis));
             if (bar) drawDownloadProgressBar(text_left, text_right, r.bottom - 13.0f, 4.0f, row.fraction ? std::optional<float>(state->bar(i, row)) : std::nullopt, true, static_cast<int>(i), vis);
         }

@@ -6,6 +6,7 @@
 // language and kept on disk (src/library/description_translation.hpp); one already in that language (the
 // player's own Polish, say) is never sent.
 #include "launcher.hpp"
+#include "../i18n/size_text.hpp"
 #include "../library/description_translation.hpp"
 
 namespace dt = description_translation;
@@ -43,11 +44,6 @@ dt::Result translate(const TranslationJob& job, bool& cached) {
     }
     if (result.ok) dt::save(job.folder, job.target, job.text, result.text);
     return result;
-}
-std::wstring grouped(uint64_t value) { // 123 456 (a narrow no-break space between thousands).
-    auto digits = std::to_wstring(value);
-    for (ptrdiff_t at = static_cast<ptrdiff_t>(digits.size()) - 3; at > 0; at -= 3) digits.insert(static_cast<size_t>(at), 1, L' ');
-    return digits;
 }
 constexpr size_t waiting_cap = 24;
 constexpr size_t prefetch_reach = 8; // Games on each side of the focus translated ahead.
@@ -104,9 +100,9 @@ std::wstring Launcher::descriptionTranslationNote() {
         }, [post](std::exception_ptr) { post([](Launcher& app) { app.description_translation_.stats_busy = false; }); });
         if (!started) state.stats_busy = false;
     }
-    if (state.cached) note += L" " + std::wstring(tr(L"Przetłumaczone opisy:")) + L" " + grouped(state.cached) + L".";
+    if (state.cached) note += L" " + std::wstring(tr(L"Przetłumaczone opisy:")) + L" " + size_text::grouped(state.cached) + L".";
     if (state.usage && !descriptionsByModel())
-        note += L" " + std::wstring(tr(L"DeepL w tym miesiącu:")) + L" " + grouped(state.usage->used) + L" / " + grouped(state.usage->limit) + L" " + tr(L"znaków") + L".";
+        note += L" " + std::wstring(tr(L"DeepL w tym miesiącu:")) + L" " + size_text::grouped(state.usage->used) + L" / " + size_text::grouped(state.usage->limit) + L" " + tr(L"znaków") + L".";
     return note;
 }
 

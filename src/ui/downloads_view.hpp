@@ -274,6 +274,13 @@ inline std::wstring formatEta(uint64_t seconds) {
     return std::to_wstring(hours) + L" h" + (rem_min ? L" " + std::to_wstring(rem_min) + L" min" : L"");
 }
 
+// "pozostało 15 min 20 s", "15 min 20 s left".
+inline std::wstring formatLeft(uint64_t seconds) {
+    std::wstring text = tr(L"pozostało %1");
+    if (const auto at = text.find(L"%1"); at != std::wstring::npos) text.replace(at, 2, formatEta(seconds));
+    return text;
+}
+
 struct State {
     std::vector<Row> rows;
     // The bar each row draws: its fraction eased (the stores report in steps), same order as rows;
@@ -296,7 +303,7 @@ struct State {
 // Where a row's buttons stand: from the left under the tall row's text, else at the right end.
 struct ButtonLine {
     float height, gap, padding, character, least;
-    static constexpr ButtonLine of(bool tv, bool hero) { return tv ? ButtonLine{hero ? 52.0f : 44.0f, 10, 50, 10.0f, 104} : ButtonLine{hero ? 34.0f : 30.0f, 8, 28, 7.2f, 80}; }
+    static constexpr ButtonLine of(bool tv, bool hero) { return tv ? ButtonLine{hero ? 52.0f : 44.0f, 10, 50, 10.0f, 104} : ButtonLine{hero ? 34.0f : 30.0f, 8, 40, 7.2f, 80}; }
     float widthOf(const Button& button) const { return std::clamp(padding + static_cast<float>(button.label.size()) * character, least, 340.0f); }
     float total(const Row& row) const { float w = 0; for (const auto& button : row.buttons) w += (w > 0 ? gap : 0) + widthOf(button); return w; }
 };

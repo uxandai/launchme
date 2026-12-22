@@ -31,7 +31,7 @@ std::wstring rowMetricsLine(const downloads_ui::Row& row, bool comma) {
     }
     if (row.moving && row.eta_seconds && *row.eta_seconds > 0) {
         if (!meta.empty()) meta += L"  ·  ";
-        meta += std::wstring(tr(L"pozostało ")) + downloads_ui::formatEta(*row.eta_seconds);
+        meta += downloads_ui::formatLeft(*row.eta_seconds);
     }
     return meta;
 }

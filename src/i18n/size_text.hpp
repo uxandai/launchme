@@ -22,4 +22,12 @@ inline std::wstring of(uint64_t bytes) {
     std::swprintf(text, std::size(text), L"%.*f %ls", places, value, units[unit]);
     return decimal(text);
 }
+// A whole number in threes: "1 397 379" in Polish and French, "1,397,379" in English, "1.397.379" in the others.
+inline std::wstring grouped(uint64_t value) {
+    const auto language = i18n::language();
+    const wchar_t between = language == i18n::Language::en ? L',' : language == i18n::Language::pl || language == i18n::Language::fr ? L'\u00A0' : L'.';
+    auto text = std::to_wstring(value);
+    for (size_t at = text.size(); at > 3;) text.insert(at -= 3, 1, between);
+    return text;
+}
 }

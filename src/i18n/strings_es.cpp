@@ -3962,7 +3962,7 @@ constexpr Entry entries[] = {
     {L"Szczyt", L"Pico"},
     {L"Średnia", L"Media"},
     {L"Zajęte", L"Usado"},
-    {L"pozostało ", L"restante "},
+    {L"pozostało %1", L"restante %1"},
     {L"Plik wykonywalny został przeniesiony, usunięty albo zablokowany przez antywirus.", L"El ejecutable se movió, se eliminó o el antivirus lo bloqueó."},
     {L"Brak wymaganego pliku BIOS", L"Falta un archivo BIOS necesario"},
     {L"Ten system wymaga pliku BIOS: ", L"Este sistema necesita el archivo BIOS: "},

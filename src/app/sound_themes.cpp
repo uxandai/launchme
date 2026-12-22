@@ -3,6 +3,7 @@
 // one in use Enter shows who made it, with its removal.
 #include "launcher.hpp"
 #include "launcher_internal.hpp"
+#include "../i18n/size_text.hpp"
 #include "../platform/sound_cues.hpp"
 #include "../platform/sound_packs.hpp"
 
@@ -12,11 +13,6 @@ using settings_ui::Id;
 using settings_ui::Page;
 using settings_ui::Row;
 
-std::wstring grouped(int64_t value) { // 123 262
-    auto text = std::to_wstring(value);
-    for (int at = static_cast<int>(text.size()) - 3; at > 0; at -= 3) text.insert(static_cast<size_t>(at), 1, L'\u00A0');
-    return text;
-}
 const wchar_t* explain(audioloader::Error error) {
     switch (error) {
     case audioloader::Error::network: return tr(L"Nie udało się pobrać motywu. Sprawdź połączenie.");
@@ -42,7 +38,7 @@ void Launcher::soundThemeRows() {
         const bool used = here && settings_.ui_sound != ui_sound_none && settings_.ui_sound_pack == folder;
         const bool busy = themes.installing == theme.id;
         std::wstring line = theme.author;
-        if (theme.downloads > 0) line += (line.empty() ? L"" : L" · ") + std::wstring(tr(L"Pobrania: ")) + grouped(theme.downloads);
+        if (theme.downloads > 0) line += (line.empty() ? L"" : L" · ") + std::wstring(tr(L"Pobrania: ")) + size_text::grouped(static_cast<uint64_t>(theme.downloads));
         add(Id::sound_theme, theme.name, std::move(line), busy ? tr(L"Pobieranie…") : used ? tr(L"W użyciu") : here ? tr(L"Wybierz") : tr(L"Pobierz"),
             theme.id, !themes.installing.empty());
     }

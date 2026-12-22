@@ -39,11 +39,6 @@ plugin_ui::Row heading(std::wstring title, std::wstring meta = {}) {
     row.meta = std::move(meta);
     return row;
 }
-std::wstring count(uint64_t value) { // 12 345
-    auto text = std::to_wstring(value);
-    for (size_t at = text.size(); at > 3;) text.insert(at -= 3, 1, L'\u00A0');
-    return text;
-}
 std::wstring genreName(const std::string& id) {
     static const std::pair<const char*, const wchar_t*> names[]{{"action", trKey(L"Akcja")}, {"adventure", trKey(L"Przygodowe")}, {"rpg", trKey(L"RPG")}, {"platformer", trKey(L"Platformowe")},
         {"shooter", trKey(L"Strzelanki")}, {"fighting", trKey(L"Bijatyki")}, {"racing", trKey(L"Wyścigi")}, {"sports", trKey(L"Sportowe")}, {"puzzle", trKey(L"Logiczne")}};
@@ -273,7 +268,7 @@ plugin_ui::Page Launcher::recompsPage() {
         credit.command = "recomp-credit";
         page.rows.push_back(std::move(credit));
     }
-    page.rows.push_back(heading(narrowed ? tr(L"Wyniki") : tr(L"Cały katalog"), count(entries.size())));
+    page.rows.push_back(heading(narrowed ? tr(L"Wyniki") : tr(L"Cały katalog"), size_text::grouped(entries.size())));
     for (const auto& entry : entries) page.rows.push_back(tile(catalog.apps[entry.app], entry.versions.size()));
     if (entries.empty()) {
         plugin_ui::Row none{tr(L"Nic nie pasuje. Zmień filtry albo wpisz inny tytuł."), {}, {}, {}};
@@ -565,7 +560,7 @@ void Launcher::composeRecomp() {
         fact(tr(L"Autor portu"), app.author);
         fact(tr(L"Twórcy gry"), app.developer.empty() ? app.publisher : app.developer);
         fact(tr(L"Rozmiar pobierania"), wideLenient(app.size));
-        fact(tr(L"Pobrania"), app.downloads ? count(app.downloads) : std::wstring{});
+        fact(tr(L"Pobrania"), app.downloads ? size_text::grouped(app.downloads) : std::wstring{});
         fact(tr(L"Ostatnia aktualizacja"), wideLenient(app.updated.substr(0, 10)));
         fact(tr(L"Licencja"), app.license);
 
@@ -606,7 +601,7 @@ void Launcher::composeRecomp() {
             for (const auto index : versions) {
                 const auto& other = r.catalog->apps[index];
                 if (other.id == app.id) continue;
-                Row row{Act::version, static_cast<int>(index), other.name, joined({other.author, wideLenient(other.version), count(other.downloads) + L" " + tr(L"pobrań")}), {}, Mark::none, false};
+                Row row{Act::version, static_cast<int>(index), other.name, joined({other.author, wideLenient(other.version), size_text::grouped(other.downloads) + L" " + tr(L"pobrań")}), {}, Mark::none, false};
                 if (recompState().find(other.id)) row.chips.push_back(tr(L"Zainstalowane"));
                 if (const auto its = recomp::systemFor(other, host); its && other.build(*its).easy) row.chips.push_back(tr(L"Prosta instalacja"));
                 ui.rows.push_back(std::move(row));

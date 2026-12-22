@@ -4644,7 +4644,7 @@ constexpr Entry entries[] = {
     {L"Szczyt", L"Peak"},
     {L"Średnia", L"Avg"},
     {L"Zajęte", L"Used"},
-    {L"pozostało ", L"remaining "},
+    {L"pozostało %1", L"%1 left"},
     // Diagnostyka uruchomienia i PCGamingWiki.
     {L"Plik wykonywalny został przeniesiony, usunięty albo zablokowany przez antywirus.", L"The executable was moved, deleted, or blocked by antivirus."},
     {L"Brak wymaganego pliku BIOS", L"Required BIOS file missing"},

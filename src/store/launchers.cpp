@@ -99,7 +99,7 @@ constexpr Entry entries[] = {
 };
 
 // The engine that runs Windows games on a Mac, itself an entry there.
-constexpr Entry soju_entry{"soju", L"Soju (silnik Wine)", L"", 0x2C5E3F, Group::stores, trKey(L"Uruchamia gry z Windows na Macu: Wine z Apple Game Porting Toolkit."),
+constexpr Entry soju_entry{"soju", L"Soju (Wine)", L"", 0x2C5E3F, Group::stores, trKey(L"Uruchamia gry z Windows na Macu: Wine z Apple Game Porting Toolkit."),
      "", L"", L"", "", L"https://github.com/BCD1210/soju", {L"", L"", L""}, L"", L"", L"", {L"", L""}};
 
 // Makes Mac applications of the player's own Switch games; the Stores' Switch tab does the same by itself.
