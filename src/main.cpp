@@ -275,6 +275,7 @@ LRESULT CALLBACK windowProc(HWND hwnd, UINT message, WPARAM wparam, LPARAM lpara
     case WM_TIMER:
         if (app && wparam == Launcher::guide_timer) { app->pollGuideInput(); return 0; }
         if (app && wparam == Launcher::foreground_scan_timer) { app->foregroundScanDue(); return 0; }
+        if (app && wparam == Launcher::awake_timer) { app->updateAwake(); return 0; }
         break;
     case WM_HOTKEY:
         if (app && wparam == Launcher::guide_hotkey) { app->guideKeyboardHotkey(); return 0; }

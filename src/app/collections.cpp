@@ -186,12 +186,7 @@ void Launcher::excludeGames(const std::vector<Game>& games) {
                 game_activity_jobs_->generation.fetch_add(1);
                 game_activity_jobs_->wake.notify_one();
             }
-            const bool playing = std::any_of(game_sessions_.begin(), game_sessions_.end(),
-                                             [](const auto& entry) { return entry.second.running() && !entry.second.frozen(); });
-            if (playing != sleep_inhibited_) {
-                sleep_inhibited_ = playing;
-                SetThreadExecutionState(playing ? ES_CONTINUOUS | ES_SYSTEM_REQUIRED | ES_DISPLAY_REQUIRED : ES_CONTINUOUS);
-            }
+            updateAwake();
             const bool another_play = pending_launch_ && primaryGameAction(pending_game_).kind == ActionKind::play;
             if (!anyActiveSession() && !another_play) { audio_.resumeMusic(); leaveTray(); }
         }

@@ -48,7 +48,6 @@
     }
     bool qeCategories() const { return settings_.qe_categories; }
     void swallowNextChar() { swallow_next_char_ = true; }
-    bool trailerFullscreenOpen() const { return trailer_fullscreen_; }
     bool trailerFullscreenSupported() const;
     bool trailerFullscreenReady() const;
     void openTrailerFullscreen();
@@ -536,7 +535,6 @@
     void storageLoadCovers();
     bool storageChoose(const settings_ui::Row& row);
     bool storageDeleteGame(const std::string& key);
-    std::wstring storageSummaryText() const;
     std::vector<settings_ui::Row> storageSettingsRows() const;
     bool storageSettingsActivate(const settings_ui::Row& row);
     bool transferSetting(const settings_ui::Row& row);
@@ -906,6 +904,9 @@
     void sizeMove(bool active) { size_move_ = active; }
     static constexpr UINT_PTR guide_timer = 0x4C47;
     static constexpr UINT_PTR foreground_scan_timer = 0x4C48;
+    static constexpr UINT_PTR awake_timer = 0x4C49; // Every half minute: a download that began or ended by itself.
+    // A running game keeps the computer and its screen awake, a moving download the computer.
+    void updateAwake();
     static constexpr int guide_hotkey = 0x4C47;
     static constexpr int screenshot_hotkey = 0x4C49;
     // EVENT_SYSTEM_FOREGROUND from the WinEvent hook (main.cpp): another program's `window` came to

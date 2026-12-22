@@ -345,7 +345,7 @@ void Renderer::drawGameSwitcher() {
 // One quick-bar icon centred on (x, cy), about 44 px across: the bar and the Guide overlay's bar.
 void Renderer::drawQuickGlyph(quick_menu::Action action, float x, float cy, D2D1_COLOR_F ink, int index, bool home) {
     // The bar's icons in both styles: the launcher's line set (Phosphor, as desktopGlyph draws everywhere else).
-    // A plugin's own mark (server-download) keeps its drawing below.
+    // Only a plugin's own mark (server-download) is drawn here.
     const auto phosphor = [&]() -> wchar_t {
         using A = quick_menu::Action;
         switch (action) {
@@ -357,6 +357,7 @@ void Renderer::drawQuickGlyph(quick_menu::Action action, float x, float cy, D2D1
         case A::downloads: return 0xE896;
         case A::screenshots: return 0xE91B;  // images: the gallery
         case A::music: return 0xE8D6;        // music-notes: soundtrack player
+        case A::friends: return desktop_ui::glyph::people;
         case A::widgets: return 0xE7B3;      // asymmetric dashboard
         case A::controllers: return 0xE7FC;
         case A::settings: return 0xE713;
@@ -387,129 +388,13 @@ void Renderer::drawQuickGlyph(quick_menu::Action action, float x, float cy, D2D1
         return;
     }
     brush(ink);
-    if (action == quick_menu::Action::dashboard) {
-        line(x - 20, cy - 2, x, cy - 20, ink, 2.6f);
-        line(x, cy - 20, x + 20, cy - 2, ink, 2.6f);
-        line(x - 14, cy - 4, x - 14, cy + 18, ink, 2.6f);
-        line(x + 14, cy - 4, x + 14, cy + 18, ink, 2.6f);
-        line(x - 14, cy + 18, x + 14, cy + 18, ink, 2.6f);
-        target_->DrawRectangle(D2D1::RectF(x - 5, cy + 5, x + 5, cy + 18), solid_.Get(), 2.3f);
-    } else if (action == quick_menu::Action::close_game) {
-        line(x - 13, cy - 13, x + 13, cy + 13, ink, 2.8f);
-        line(x + 13, cy - 13, x - 13, cy + 13, ink, 2.8f);
-    } else if (action == quick_menu::Action::switch_game) {
-        // Two game cases, the back one offset up and to the right: another game behind this one.
-        target_->DrawRoundedRectangle(corners::rect(D2D1::RectF(x - 6, cy - 21, x + 18, cy + 11), 3.5f, 3.5f), solid_.Get(), 2.3f);
-        target_->DrawRoundedRectangle(corners::rect(D2D1::RectF(x - 18, cy - 11, x + 6, cy + 21), 3.5f, 3.5f), solid_.Get(), 2.3f);
-        line(x - 11, cy + 5, x - 1, cy + 5, ink, 2.3f); line(x - 5, cy, x - 1, cy + 5, ink, 2.3f); line(x - 5, cy + 10, x - 1, cy + 5, ink, 2.3f);
-    } else if (action == quick_menu::Action::search) {
-        target_->DrawEllipse(D2D1::Ellipse(D2D1::Point2F(x - 4, cy - 4), 12, 12), solid_.Get(), 2.7f);
-        line(x + 5, cy + 5, x + 18, cy + 18, ink, 3);
-    } else if (action == quick_menu::Action::library) {
-        // 2x2 tile grid: the same destination as the "Wszystkie gry" shelf tile.
-        for (int tile = 0; tile < 4; ++tile) {
-            const float tx = x + (tile % 2 ? 3.0f : -17.0f), ty = cy + (tile / 2 ? 3.0f : -17.0f);
-            target_->DrawRoundedRectangle(corners::rect(D2D1::RectF(tx, ty, tx + 14, ty + 14), 3.5f, 3.5f), solid_.Get(), 2.3f);
-        }
-    } else if (action == quick_menu::Action::store) {
-        const auto plugin = static_cast<size_t>(quick_menu::pluginIndex(index, home));
-        if (plugin < context_->plugin_menu_glyphs.size() && context_->plugin_menu_glyphs[plugin] == "server-download") {
-            // Two server bays and a downward transfer arrow, distinct from the Store bag.
-            for (int bay = 0; bay < 2; ++bay) {
-                const float top = cy - 17 + bay * 18.0f;
-                target_->DrawRoundedRectangle(corners::rect(D2D1::RectF(x - 23, top, x + 1, top + 13), 3, 3), solid_.Get(), 2.4f);
-                target_->FillEllipse(D2D1::Ellipse(D2D1::Point2F(x - 16, top + 6.5f), 1.7f, 1.7f), solid_.Get());
-            }
-            line(x + 15, cy - 17, x + 15, cy + 15, ink, 2.5f);
-            line(x + 7, cy + 7, x + 15, cy + 15, ink, 2.5f);
-            line(x + 23, cy + 7, x + 15, cy + 15, ink, 2.5f);
-        } else {
-            target_->DrawRoundedRectangle(corners::rect(D2D1::RectF(x - 16, cy - 10, x + 16, cy + 17), 4, 4), solid_.Get(), 2.4f);
-            target_->DrawRoundedRectangle(corners::rect(D2D1::RectF(x - 8, cy - 20, x + 8, cy - 2), 7, 7), solid_.Get(), 2.4f);
-        }
-    } else if (action == quick_menu::Action::downloads) {
-        drawDownloadGlyph(x, cy, 1, ink);
-    } else if (action == quick_menu::Action::screenshots) {
-        drawScreenshotGlyph(x, cy, 42.0f, ink);
-    } else if (action == quick_menu::Action::music) {
-        desktopGlyph(0xE8D6, x, cy, 26.0f, ink);
-        if (context_->music_playing) {
-            brush(uiAccent(ink.a));
-            target_->FillEllipse(D2D1::Ellipse(D2D1::Point2F(x + 15.0f, cy - 13.0f), 4.0f, 4.0f), solid_.Get());
-        }
-    } else if (action == quick_menu::Action::friends) {
-        desktopGlyph(desktop_ui::glyph::people, x, cy, 38.0f, ink);
-    } else if (action == quick_menu::Action::widgets) {
-        // The same asymmetric widget layout as the PSfive drawer icon.
-        target_->DrawRoundedRectangle(corners::rect(D2D1::RectF(x - 19, cy - 17, x - 3, cy + 17), 3.5f, 3.5f), solid_.Get(), 2.4f);
-        for (int row = 0; row < 2; ++row) {
-            const float top = cy - 17 + row * 20.0f;
-            target_->DrawRoundedRectangle(corners::rect(D2D1::RectF(x + 4, top, x + 19, top + 14), 3, 3), solid_.Get(), 2.4f);
-        }
-    } else if (action == quick_menu::Action::controllers) {
-        target_->DrawRoundedRectangle(corners::rect(D2D1::RectF(x - 22, cy - 13, x + 22, cy + 15), 10, 10), solid_.Get(), 2.4f);
-        line(x - 16, cy, x - 4, cy, ink, 2.4f); line(x - 10, cy - 6, x - 10, cy + 6, ink, 2.4f);
-        target_->FillEllipse(D2D1::Ellipse(D2D1::Point2F(x + 9, cy - 4), 2.5f, 2.5f), solid_.Get());
-        target_->FillEllipse(D2D1::Ellipse(D2D1::Point2F(x + 15, cy + 3), 2.5f, 2.5f), solid_.Get());
-    } else if (action == quick_menu::Action::audio) {
-        // Speaker with the system volume: x when muted or silent, then ), )) and ))).
-        const float dx = -4;
-        target_->DrawRectangle(D2D1::RectF(x + dx - 18, cy - 6, x + dx - 9, cy + 6), solid_.Get(), 2.3f);
-        line(x + dx - 9, cy - 6, x + dx + 1, cy - 16, ink, 2.3f); line(x + dx + 1, cy - 16, x + dx + 1, cy + 16, ink, 2.3f);
-        line(x + dx + 1, cy + 16, x + dx - 9, cy + 6, ink, 2.3f);
-        const float level = context_->volume_level;
-        if (context_->volume_muted || (level >= 0 && level < 0.005f)) {
-            line(x + dx + 8, cy - 6, x + dx + 19, cy + 6, ink, 2.3f);
-            line(x + dx + 8, cy + 6, x + dx + 19, cy - 6, ink, 2.3f);
-        } else {
-            // Sound waves as round arcs around the speaker's mouth.
-            if (!tarot_stroke_)
-                factory_->CreateStrokeStyle(D2D1::StrokeStyleProperties(D2D1_CAP_STYLE_ROUND, D2D1_CAP_STYLE_ROUND, D2D1_CAP_STYLE_ROUND,
-                                                                        D2D1_LINE_JOIN_ROUND), nullptr, 0, tarot_stroke_.GetAddressOf());
-            const int waves = level < 0 ? 1 : level < 0.34f ? 1 : level < 0.67f ? 2 : 3;
-            const float centre = x + dx + 1;
-            for (int wave = 0; wave < waves; ++wave) {
-                const float radius = 9.0f + wave * 6.0f, half = 0.82f;
-                ComPtr<ID2D1PathGeometry> path;
-                ComPtr<ID2D1GeometrySink> sink;
-                if (FAILED(factory_->CreatePathGeometry(path.GetAddressOf())) || FAILED(path->Open(sink.GetAddressOf()))) break;
-                sink->BeginFigure(D2D1::Point2F(centre + std::cos(-half) * radius, cy + std::sin(-half) * radius), D2D1_FIGURE_BEGIN_HOLLOW);
-                sink->AddArc(D2D1::ArcSegment(D2D1::Point2F(centre + std::cos(half) * radius, cy + std::sin(half) * radius), D2D1::SizeF(radius, radius), 0,
-                                              D2D1_SWEEP_DIRECTION_CLOCKWISE, D2D1_ARC_SIZE_SMALL));
-                sink->EndFigure(D2D1_FIGURE_END_OPEN);
-                if (FAILED(sink->Close())) break;
-                target_->DrawGeometry(path.Get(), solid_.Get(), 2.3f, tarot_stroke_.Get());
-            }
-        }
-    } else if (action == quick_menu::Action::settings) {
-        target_->DrawEllipse(D2D1::Ellipse(D2D1::Point2F(x, cy), 12, 12), solid_.Get(), 2.3f);
-        target_->DrawEllipse(D2D1::Ellipse(D2D1::Point2F(x, cy), 4.3f, 4.3f), solid_.Get(), 2.0f);
-        for (int spoke = 0; spoke < 8; ++spoke) {
-            const float angle = spoke * std::numbers::pi_v<float> / 4;
-            line(x + std::cos(angle) * 14, cy + std::sin(angle) * 14,
-                 x + std::cos(angle) * 20, cy + std::sin(angle) * 20, ink, 2.8f);
-        }
-    } else {
-        // Power: an open ring (no cut-out painted over it, so it works on the white circle too).
-        if (!power_arc_) {
-            constexpr float r = 16, gap = 0.72f; // Half the opening at the top, radians.
-            const float half_pi = std::numbers::pi_v<float> * 0.5f;
-            ComPtr<ID2D1GeometrySink> sink;
-            if (SUCCEEDED(factory_->CreatePathGeometry(power_arc_.GetAddressOf())) && SUCCEEDED(power_arc_->Open(sink.GetAddressOf()))) {
-                sink->BeginFigure(D2D1::Point2F(r * std::cos(-half_pi + gap), r * std::sin(-half_pi + gap)), D2D1_FIGURE_BEGIN_HOLLOW);
-                sink->AddArc(D2D1::ArcSegment(D2D1::Point2F(r * std::cos(-half_pi - gap), r * std::sin(-half_pi - gap)), D2D1::SizeF(r, r), 0,
-                                              D2D1_SWEEP_DIRECTION_CLOCKWISE, D2D1_ARC_SIZE_LARGE));
-                sink->EndFigure(D2D1_FIGURE_END_OPEN);
-                if (FAILED(sink->Close())) power_arc_.Reset();
-            } else power_arc_.Reset();
-        }
-        if (power_arc_) {
-            D2D1_MATRIX_3X2_F base{};
-            target_->GetTransform(&base);
-            target_->SetTransform(D2D1::Matrix3x2F::Translation(x, cy + 2) * base);
-            target_->DrawGeometry(power_arc_.Get(), solid_.Get(), 2.5f);
-            target_->SetTransform(base);
-        }
-        line(x, cy - 21, x, cy - 1, ink, 2.9f);
+    // Two server bays and a downward transfer arrow.
+    for (int bay = 0; bay < 2; ++bay) {
+        const float top = cy - 17 + bay * 18.0f;
+        target_->DrawRoundedRectangle(corners::rect(D2D1::RectF(x - 23, top, x + 1, top + 13), 3, 3), solid_.Get(), 2.4f);
+        target_->FillEllipse(D2D1::Ellipse(D2D1::Point2F(x - 16, top + 6.5f), 1.7f, 1.7f), solid_.Get());
     }
+    line(x + 15, cy - 17, x + 15, cy + 15, ink, 2.5f);
+    line(x + 7, cy + 7, x + 15, cy + 15, ink, 2.5f);
+    line(x + 23, cy + 7, x + 15, cy + 15, ink, 2.5f);
 }

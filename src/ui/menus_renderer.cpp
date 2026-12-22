@@ -12,38 +12,6 @@
 using Microsoft::WRL::ComPtr;
 using namespace render_detail;
 
-// Power menu uses the Settings choice-picker geometry.
-void Renderer::drawPicker(const std::wstring& title, const std::vector<std::wstring>& labels, int selected) {
-    const int count = static_cast<int>(labels.size());
-    const settings_ui::Layout layout{viewport_.width, viewport_.height};
-    const auto panel = layout.picker(count);
-    const auto shape = [](settings_ui::Rect r, float radius) { return corners::rect(D2D1::RectF(r.left, r.top, r.right, r.bottom), radius, radius); };
-    brush(color(0, 0, 0, 0.78f));
-    target_->FillRectangle(D2D1::RectF(0, 0, viewport_.width, viewport_.height), solid_.Get());
-    // Capture the dimmed scene: otherwise the blur brings the bright background back inside the menu.
-    const auto glass = glassPanel(shape(panel, 18));
-    glassFill(glass, color(0.035f, 0.035f, 0.035f));
-    if (panel_borders_) {
-        brush(color(1, 1, 1, 0.16f));
-        target_->DrawRoundedRectangle(shape(panel, 18), solid_.Get(), 1.0f);
-    }
-    textGroup(title, {}, panel.left + 28, panel.top + 28, panel.right - panel.left - 56, category_font_.Get(),
-              color(0.95f, 0.95f, 0.95f), settings_body_font_.Get(), color(0.62f, 0.62f, 0.62f), 1, true);
-    if (count > 0) {
-        // The highlight glides between rows (ViewContext::picker_glide, a fractional row).
-        const float position = context_->picker_glide.value_or(static_cast<float>(selected));
-        auto r = layout.choice(0, count);
-        const float offset = (layout.choice(count > 1 ? 1 : 0, count).top - r.top) * position;
-        r.top += offset; r.bottom += offset;
-        brush(color(1, 1, 1, 0.13f)); // A pill, no outline (the choice pickers of Settings).
-        target_->FillRoundedRectangle(shape(r, (r.bottom - r.top) * 0.5f), solid_.Get());
-    }
-    for (int i = 0; i < count; ++i) {
-        const auto r = layout.choice(i, count);
-        textLine(labels[i], r.left + 18, (r.top + r.bottom) * 0.5f, r.right - r.left - 36, menu_font_.Get(), color(0.91f, 0.91f, 0.91f));
-    }
-}
-
 // Zasilanie, as the large game menu (menu_dialog_renderer.cpp): a wide glass panel, its icon and
 // title in the header, tall rows with an icon each in three groups with a band between them; the
 // white button glides between the rows; the PC's own power actions in red.

@@ -238,7 +238,7 @@
         });
     }
     std::map<std::string, GameSession> game_sessions_;
-    bool sleep_inhibited_ = false; // A game runs: SetThreadExecutionState keeps the computer and display awake.
+    Awake awake_ = Awake::none; // What keepAwake (power.hpp) was last told.
     QuickResumeBackend quick_resume_;
     bool frozen_state_readable_ = true; // Never overwrite a journal that failed recovery.
     std::optional<int> exit_prompt_; // Selected exit_prompt::Choice while asking.
@@ -598,7 +598,6 @@
     bool emulationSettingsActivate(const settings_ui::Row& row);
     // Ustawienia → Biblioteka → Emulacja (src/app/emulation_settings.cpp): its tile, its page and a
     // system's page; games per system folder of the last scan; the other systems unfolded.
-    settings_ui::Row emulationTileRow() const;
     void emulationSettingsRows();
     const emulation_scan::Rule* emulationRule(const std::string& key) const;
     std::wstring emulationSystemTitle(const std::wstring& system) const;

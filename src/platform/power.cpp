@@ -52,3 +52,8 @@ std::optional<BatteryStatus> batteryStatus() {
         return std::nullopt;
     return BatteryStatus{power.BatteryLifePercent, (power.BatteryFlag & 8) != 0};
 }
+
+void keepAwake(Awake awake) {
+    SetThreadExecutionState(awake == Awake::none ? ES_CONTINUOUS : awake == Awake::computer ? ES_CONTINUOUS | ES_SYSTEM_REQUIRED :
+                            ES_CONTINUOUS | ES_SYSTEM_REQUIRED | ES_DISPLAY_REQUIRED);
+}

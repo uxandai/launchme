@@ -68,19 +68,6 @@ std::wstring Launcher::emulationFoundText(const emulation_scan::Rule& rule, cons
     return text;
 }
 
-Row Launcher::emulationTileRow() const {
-    size_t found = 0;
-    if (emulation_setup_)
-        found = static_cast<size_t>(std::count_if(emulation_setup_->detected.begin(), emulation_setup_->detected.end(),
-                                                  [](const emulators::Found& entry) { return entry.found(); }));
-    std::wstring value = rom_scanning_ && !emulation_setup_ ? std::wstring(tr(L"Szukanie…")) :
-        tr(L"Gry: ") + std::to_wstring(romLibraryActive() ? rom_library_.size() : 0) + L" · " + tr(L"Emulatory: ") + std::to_wstring(found);
-    Row row{Id::page, Control::page, tr(L"Emulacja"), tr(L"Folder ROM-ów, emulatory dla każdego systemu i rząd konsol."), std::move(value)};
-    row.page = Page::emulation;
-    row.key = std::to_string(static_cast<int>(Page::emulation));
-    return row;
-}
-
 void Launcher::emulationSettingsRows() {
     std::wstring next_section;
     const auto section = [&](const wchar_t* title) { next_section = title; };

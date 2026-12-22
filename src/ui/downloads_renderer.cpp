@@ -44,17 +44,6 @@ std::wstring Renderer::downloadsHeading(const downloads_ui::State& state) {
     return waiting && done ? tr(L"Następne i ostatnio zainstalowane") : done ? tr(L"Ostatnio zainstalowane") : tr(L"Następne");
 }
 
-void Renderer::drawDownloadGlyph(float x, float cy, float scale, D2D1_COLOR_F ink) {
-    const float s = scale, stroke = 2.6f * std::max(0.6f, s);
-    // An arrow down into an open tray.
-    line(x, cy - 19 * s, x, cy + 5 * s, ink, stroke);
-    line(x - 9 * s, cy - 4 * s, x, cy + 5 * s, ink, stroke);
-    line(x + 9 * s, cy - 4 * s, x, cy + 5 * s, ink, stroke);
-    line(x - 17 * s, cy + 8 * s, x - 17 * s, cy + 17 * s, ink, stroke);
-    line(x - 17 * s, cy + 17 * s, x + 17 * s, cy + 17 * s, ink, stroke);
-    line(x + 17 * s, cy + 17 * s, x + 17 * s, cy + 8 * s, ink, stroke);
-}
-
 // The live rate over a bare bar chart: no card, no axes; the newest bar at the right is the brightest.
 void Renderer::drawDownloadSpeed(D2D1_RECT_F area, const downloads_ui::Telemetry& telemetry, bool tv, float alpha) {
     const bool comma = useCommaDecimal();

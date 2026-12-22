@@ -106,9 +106,17 @@ int LauncherUiTest::recompsTab(HWND window) {
     if (r.ui.stage != Stage::running || !pumpFor([&] { return r.job && r.job->progress.phase == recomp::Phase::download && r.job->progress.done; })) return 13108;
     Sleep(300); pumpFor([] { return true; });
     if (!capture(L"recomps-downloading.png")) return 13109;
+    const auto desktopCapture = [&](const wchar_t* name) { // The same moment in the desktop window.
+        app.desktop_mode_ = true; app.buildDesktopSidebar();
+        const bool saved = capture(name);
+        app.desktop_mode_ = false;
+        return saved;
+    };
+    if (!desktopCapture(L"recomps-downloading-desktop.png")) return 13125;
     app.closeRecomp(); app.back();
     app.openDownloads();
     if (!app.downloadsOpen() || !pumpFor([&] { return app.renderer_.hasCover(0); }) || !capture(L"recomps-in-downloads.png")) return 13110; // The port's own cover on the disc.
+    if (!desktopCapture(L"recomps-in-downloads-desktop.png")) return 13126;
     app.back();
     app.openStores();
     if (!tab()) return 13111;

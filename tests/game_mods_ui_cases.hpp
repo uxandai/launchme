@@ -371,7 +371,7 @@ int LauncherUiTest::gameMods(HWND window) {
         file_io::readText(binaries / "d3d12.dll", 100) != "external") return 23337;
     app.modsPanelAction(false);
     if (app.mods_.anticheat_row != 2 || editor.note.find(L"d3d12.dll") == std::wstring::npos) return 23338;
-    app.modsPanelMethod(1);
+    app.modsPanelChooseMethod(1);
     if (app.mods_.anticheat_row >= 0) return 23331;
     auto& emu = app.mods_.scanned.at(suggested_key);
     emu.emulator = app.mods_.emulator = true;

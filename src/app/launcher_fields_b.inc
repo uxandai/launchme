@@ -183,7 +183,6 @@
     void modsPanelOpen(const Game& game);     // openLaunchEditor: offers the tab when the game has a folder.
     void modsPanelRefresh(bool scan);         // The rows from the last scan (and a new scan when asked).
     std::vector<game_mods::Mod> modsPanelMods() const; // The rows' mods, in order.
-    void modsPanelMethod(int step);           // ‹ › on the focused row's method.
     std::vector<std::wstring> modsPanelMethodLabels(int* chosen) const; // The focused row's methods, for its list.
     void modsPanelChooseMethod(int index);
     void modsPanelAction(bool remove);        // Its install/update, or "Usuń" (twice).

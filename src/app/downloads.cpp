@@ -377,6 +377,18 @@ int Launcher::downloadsMoving() const {
     return static_cast<int>(std::count_if(rows.begin(), rows.end(), [](const auto& row) { return row.moving; }));
 }
 
+void Launcher::updateAwake() {
+    const bool playing = std::any_of(game_sessions_.begin(), game_sessions_.end(),
+                                     [](const auto& entry) { return entry.second.running() && !entry.second.frozen(); }); // A pad's input is not the system's idle input.
+    const auto wanted = playing ? Awake::screen : downloadsMoving() ? Awake::computer : Awake::none;
+    if (wanted == awake_) return;
+    awake_ = wanted;
+    keepAwake(wanted);
+#ifndef _WIN32
+    SetThreadExecutionState(playing ? ES_CONTINUOUS | ES_SYSTEM_REQUIRED | ES_DISPLAY_REQUIRED : ES_CONTINUOUS); // The screen saver, through SDL.
+#endif
+}
+
 void Launcher::openDownloads() {
     plugin_download_poll_at_ = 0; pollPluginDownloads();
     desktopLeaveLibrary(); rememberPlace();

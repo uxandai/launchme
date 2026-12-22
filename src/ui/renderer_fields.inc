@@ -494,7 +494,6 @@
     // card (drawCard) starts from canvasBase(), never from the bare scale.
     D2D1::Matrix3x2F canvas_offset_ = D2D1::Matrix3x2F::Identity();
     D2D1::Matrix3x2F canvasBase() const { return D2D1::Matrix3x2F::Scale(viewport_.scale, viewport_.scale) * canvas_offset_; }
-    Microsoft::WRL::ComPtr<ID2D1PathGeometry> power_arc_; // Quick bar power glyph: open circle around the origin.
     // Device-dependent: made with the target, released with it.
     Microsoft::WRL::ComPtr<ID2D1DeviceContext1> realizer_;
     Microsoft::WRL::ComPtr<ID2D1GeometryRealization> squircle_fill_;

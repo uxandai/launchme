@@ -17,6 +17,12 @@ std::vector<PowerAction> availablePowerActions();
 // apps' inhibitors; polkit may ask for a password.
 bool performPowerAction(PowerAction action);
 
+// What must not sleep by itself: nothing, the computer (downloads; its screen may go dark) or the screen too
+// (a game). The last call counts; a user's own Sleep always works. Windows: this thread's execution state, so
+// always from the same thread. macOS: power assertions. Linux: the session's power manager, asked on a worker.
+enum class Awake { none, computer, screen };
+void keepAwake(Awake awake);
+
 // The system battery's charge (percent) and whether it is charging; empty on a machine without
 // one. Peripheral batteries (mice, gamepads) are not counted. Linux: /sys/class/power_supply.
 struct BatteryStatus {

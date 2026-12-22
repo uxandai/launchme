@@ -452,13 +452,6 @@ void Launcher::storageMeasure(bool force) {
     });
 }
 
-std::wstring Launcher::storageSummaryText() const {
-    if (storage_.scanning) return tr(L"Skanowanie…");
-    if (!storage_.measured) return {};
-    if (storage_.total_games_bytes > 0) return size_text::of(storage_.total_games_bytes);
-    return size_text::of(storage_.total_cache_bytes);
-}
-
 std::vector<Row> Launcher::storageSettingsRows() const {
     const auto& s = storage_;
     std::vector<Row> rows;

@@ -293,25 +293,6 @@ void Launcher::modsPanelRefresh(bool scan) {
     InvalidateRect(hwnd_, nullptr, FALSE);
 }
 
-void Launcher::modsPanelMethod(int step) {
-    auto& ui = custom_editor_;
-    const auto mods = modsPanelMods();
-    if (!ui.mods() || ui.mod_row < 0 || ui.mod_row >= ui.modCount() || mods_.busy) return;
-    if (ui.mod_rows[ui.mod_row].install_index < 0) return;
-    const auto mod = mods[static_cast<size_t>(ui.mod_rows[ui.mod_row].install_index)];
-    const auto list = game_mods::methods(mod);
-    if (list.size() < 2) return;
-    auto& chosen = mods_.methods[modIndex(mod)];
-    int index = 0;
-    for (int i = 0; i < static_cast<int>(list.size()); ++i) if (list[static_cast<size_t>(i)].id == chosen) index = i;
-    index = (index + step + static_cast<int>(list.size())) % static_cast<int>(list.size());
-    chosen = std::string(list[static_cast<size_t>(index)].id);
-    if (mods_.anticheat_row >= 0 || mods_.remove_row >= 0) ui.note.clear();
-    mods_.anticheat_row = mods_.remove_row = -1;
-    audio_.navigate();
-    modsPanelRefresh(false);
-}
-
 std::vector<std::wstring> Launcher::modsPanelMethodLabels(int* chosen) const {
     std::vector<std::wstring> labels;
     const auto mods = modsPanelMods();

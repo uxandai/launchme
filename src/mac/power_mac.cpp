@@ -34,6 +34,19 @@ bool performPowerAction(PowerAction action) {
     return *status == 0;
 }
 
+void keepAwake(Awake awake) {
+    static IOPMAssertionID held = kIOPMNullAssertionID;
+    static Awake current = Awake::none;
+    if (awake == current) return;
+    IOPMAssertionID next = kIOPMNullAssertionID;
+    if (awake != Awake::none &&
+        IOPMAssertionCreateWithName(awake == Awake::screen ? kIOPMAssertPreventUserIdleDisplaySleep : kIOPMAssertPreventUserIdleSystemSleep, kIOPMAssertionLevelOn,
+                                    awake == Awake::screen ? CFSTR("A game is running") : CFSTR("Launchme is downloading"), &next) != kIOReturnSuccess) next = kIOPMNullAssertionID;
+    if (held != kIOPMNullAssertionID) IOPMAssertionRelease(held);
+    held = next;
+    current = awake;
+}
+
 std::optional<BatteryStatus> batteryStatus() {
     std::optional<BatteryStatus> result;
     const CFTypeRef snapshot = IOPSCopyPowerSourcesInfo();

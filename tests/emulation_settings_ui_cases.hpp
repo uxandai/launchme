@@ -80,14 +80,9 @@ int LauncherUiTest::emulationSettings(HWND window) {
     app.startRomScan();
     if (!scanned() || app.emulation_setup_->paths.roms != roms || app.rom_library_.size() != 3) return 9951;
 
-    // Emulacja, a category of its own: its summary (games and emulators found, as the home row's
-    // Opcje emulacji tile says it); opened as the old page was, it lists the systems with games.
+    // Emulacja, a category of its own: opened as the old page was, it lists the systems with games.
     const auto onEmulation = [&] { return app.settings_state_.category == static_cast<int>(Category::emulation) && !app.settings_state_.subpage(); };
-    {
-        app.pc_scanning_ = false;
-        const auto tile = app.emulationTileRow();
-        if (tile.value.find(L"Gry: 3") == std::wstring::npos || tile.value.find(L"Emulatory: 3") == std::wstring::npos) return 9952;
-    }
+    app.pc_scanning_ = false;
     app.openSettingsPage(Page::emulation);
     if (!onEmulation() || !rowOf(Id::emulation) || !rowOf(Id::emulation_source) || !rowOf(Id::emulation_folder)) return 9953;
     const auto* ps2 = rowOf(Id::emulation_system, "ps2");

@@ -246,7 +246,6 @@ private:
     void drawExitTransition(float progress); // Frozen frame, subtle bow and one descending light.
     void drawExitPreview(D2D1_RECT_F box);   // Dostosuj wygląd → Start: looping exit preview inside the monitor.
     void drawBootVideo(float alpha, bool fill, std::array<float, 3> backdrop = {0.0f, 0.0f, 0.0f});
-    void drawPicker(const std::wstring& title, const std::vector<std::wstring>& labels, int selected);
     void drawPowerMenu(); // Zasilanie in Tryb TV (power_menu::Geometry).
     void drawRowSwitch(float right, float center_y, bool on); // The widget options' switch (Tryb TV).
     void drawEmptyState();
@@ -436,7 +435,6 @@ private:
     bool createProfileFonts();
     void drawProfileImage(size_t index, D2D1_RECT_F box, float radius, float alpha, const std::wstring& fallback);
     void drawProfileCard(D2D1_RECT_F box, float alpha, float focus, float hover);
-    void drawDownloadGlyph(float x, float cy, float scale, D2D1_COLOR_F ink); // An arrow into a tray.
     void drawSettings();
     void drawSettingsLayouts(const settings_ui::Layout& layout, int row, float scroll, bool focused);
     // Settings 2.0 (src/ui/settings_tiles_renderer.cpp): the sound source tiles and the controller

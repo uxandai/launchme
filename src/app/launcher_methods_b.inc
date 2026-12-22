@@ -124,7 +124,6 @@ private:
     std::optional<steam_accounts::Account> steamSwitchTarget(const Game& game, bool& unremembered) const;
     bool beginSteamAccountSwitch(const Game& game); // false: the launch must not go on.
     void steamSwitchFinished(uint32_t generation, bool ok, const std::wstring& persona);
-    bool steamGameRunning() const;
     void gogInstallAccept();
     void pollGogInstall();
     // Kolejka instalacji (src/app/install_queue.cpp): GOG, Epic, Amazon and Xbox games waiting for the one

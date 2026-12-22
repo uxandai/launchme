@@ -160,7 +160,8 @@ Launcher::~Launcher() {
     if (remote_) remote_->stop(); // Phone access: its requests waiting on this thread give up.
     steam_rescan_->wake(); pc_watch_wake_->wake(); steam_apps_wake_->wake(); // Workers sleeping on change notifications.
     controller_rescan_->wake(); headphones_rescan_->wake();
-    if (hwnd_) KillTimer(hwnd_, foreground_scan_timer);
+    if (hwnd_) { KillTimer(hwnd_, foreground_scan_timer); KillTimer(hwnd_, awake_timer); }
+    if (awake_ != Awake::none) keepAwake(Awake::none);
     if (game_index_) game_index_->stop(); // Saves the index on its way out.
     volume_monitor_.stop();
     friends_token_->store(UINT32_MAX);
@@ -343,6 +344,7 @@ bool Launcher::initialize(HWND hwnd) {
     startRomScan();    // Gry emulowane: the ROM folder read on a worker (emulation_library.cpp).
     startLibraryWorker();
     startPcWatcher();
+    SetTimer(hwnd_, awake_timer, 30000, nullptr);
     startSteamSync();
     initializeGameSessions();
     startGameIndex();

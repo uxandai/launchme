@@ -8,7 +8,9 @@
 #include <charconv>
 #include <cmath>
 #include <fstream>
+#include <mutex>
 #include <string>
+#include <thread>
 
 namespace {
 // One login1.Manager call; the reply (to unref), or null when logind or the bus is missing or refuses.
@@ -53,6 +55,85 @@ std::optional<uint64_t> number(const std::filesystem::path& path) {
     return value;
 }
 } // namespace
+
+namespace {
+// One session at a time, on a thread of its own: a power manager may take seconds to answer. The connection is
+// kept while something is held; closing it would end what it asked for.
+class Inhibitor {
+public:
+    void want(Awake awake) {
+        {
+            std::lock_guard lock(mutex_);
+            if (wanted_ == awake) return;
+            wanted_ = awake;
+            if (running_) return; // The worker looks again before it ends.
+            running_ = true;
+        }
+        std::thread([this] { work(); }).detach();
+    }
+
+private:
+    void work() {
+        for (;;) {
+            Awake next;
+            {
+                std::lock_guard lock(mutex_);
+                if (wanted_ == held_) { running_ = false; return; }
+                next = wanted_;
+            }
+            release();
+            if (next != Awake::none) hold(next);
+            held_ = next;
+        }
+    }
+    GVariant* call(const char* name, const char* path, const char* interface_name, const char* method, GVariant* parameters, const char* reply) {
+        GError* error = nullptr;
+        GVariant* result = g_dbus_connection_call_sync(bus_, name, path, interface_name, method, parameters, reply ? G_VARIANT_TYPE(reply) : nullptr,
+                                                       G_DBUS_CALL_FLAGS_NONE, 3000, nullptr, &error);
+        g_clear_error(&error);
+        return result;
+    }
+    void hold(Awake awake) {
+        if (!bus_) bus_ = g_bus_get_sync(G_BUS_TYPE_SESSION, nullptr, nullptr);
+        if (!bus_) return;
+        const char* reason = awake == Awake::screen ? "A game is running" : "Downloading games";
+        // GNOME (4: suspending, 8: marking the session idle), then the desktops with the freedesktop interface (KDE, Xfce, MATE…).
+        if (auto* reply = call("org.gnome.SessionManager", "/org/gnome/SessionManager", "org.gnome.SessionManager", "Inhibit",
+                               g_variant_new("(susu)", "launchme", 0u, reason, awake == Awake::screen ? 12u : 4u), "(u)")) {
+            g_variant_get(reply, "(u)", &cookie_);
+            g_variant_unref(reply);
+            gnome_ = true;
+        } else if (auto* other = call("org.freedesktop.PowerManagement", "/org/freedesktop/PowerManagement/Inhibit", "org.freedesktop.PowerManagement.Inhibit",
+                                      "Inhibit", g_variant_new("(ss)", "launchme", reason), "(u)")) {
+            g_variant_get(other, "(u)", &cookie_);
+            g_variant_unref(other);
+            freedesktop_ = true;
+        }
+    }
+    void release() {
+        if (bus_ && gnome_) {
+            if (auto* reply = call("org.gnome.SessionManager", "/org/gnome/SessionManager", "org.gnome.SessionManager", "Uninhibit", g_variant_new("(u)", cookie_), nullptr)) g_variant_unref(reply);
+        } else if (bus_ && freedesktop_) {
+            if (auto* reply = call("org.freedesktop.PowerManagement", "/org/freedesktop/PowerManagement/Inhibit", "org.freedesktop.PowerManagement.Inhibit",
+                                   "UnInhibit", g_variant_new("(u)", cookie_), nullptr)) g_variant_unref(reply);
+        }
+        gnome_ = freedesktop_ = false;
+    }
+
+    std::mutex mutex_;
+    Awake wanted_ = Awake::none;
+    Awake held_ = Awake::none; // The worker's.
+    bool running_ = false;
+    GDBusConnection* bus_ = nullptr;
+    guint32 cookie_ = 0;
+    bool gnome_ = false, freedesktop_ = false;
+};
+}
+
+void keepAwake(Awake awake) {
+    static auto* inhibitor = new Inhibitor; // Never destroyed: its worker may outlive main.
+    inhibitor->want(awake);
+}
 
 bool logindAllows(std::string_view answer) { return answer == "yes" || answer == "challenge"; }
 

@@ -14,11 +14,6 @@ namespace {
 bool steamGame(const Game& game) { return game.source == GameSource::steam && game.kind == GameKind::steam && game.app_id; }
 }
 
-bool Launcher::steamGameRunning() const {
-    // Steam closes its games when it quits: a switch or a restart waits for them (only those seen running).
-    return blockingGame(true).has_value();
-}
-
 // ---- Instalacja Steam w launcherze --------------------------------------------------------------
 
 bool Launcher::steamInstallDialogWanted(const Game& game) const {
