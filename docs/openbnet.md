@@ -23,7 +23,7 @@ By default, each game has a separate `OpenBNet-<product>` folder under the user'
 
 The shared installer queue and **Downloads** screen show progress. **Pause** retains files. Reopen the title or its Downloads row to resume, including after restarting Launchme. Each managed destination is recorded under `installed/openbnet` in the user configuration folder. The sign-out action keeps local installs. The regular PC update check offers **Update** when the public build changes. **Uninstall** asks for confirmation and uses OpenBNet's product-specific file list. This requires a working connection. An unmanaged, nonempty folder is never adopted for an installation.
 
-### Early play on Windows (experimental)
+### Early play on Windows and macOS (experimental)
 
 [Upstream issue 10](https://github.com/GloriousEggroll/openbnet/issues/10) describes the desired behavior. This fork tries early play for WoW retail, Forever, Classic, Classic Era, Diablo III and Diablo IV builds with eligible lower-priority content. The Windows library lists WoW: Forever separately for linked OpenBNet accounts, including previously synced accounts. It uses product wowf and does not increase the count of games found on the account site. [Blizzard requires a WoW subscription or game time](https://news.blizzard.com/en-us/article/24315643/return-to-azeroth-in-world-of-warcraft-forever). This is a conservative two-stage download. A game may still need a working network connection and in-game login.
 
@@ -71,4 +71,4 @@ Experimental. `launchme-openbnet` is the same runner as on Windows, built from t
 
 ## Updating the dependency
 
-Both builds use [revision 05324d2](https://github.com/GloriousEggroll/openbnet/tree/05324d2d66961ab93ec45d464ca2babbff5324b5) under GPL-3.0-or-later. Update the archive revision and SHA-256 in both `helpers/openbnet/prepare.cmake` and `tools/linux/install-openbnet.sh`. Rebase the Windows patch and refresh the runner lockfile. Check the product IDs and CLI against upstream, refresh notices, run the offline tests and verify both packages. The Linux bundle includes the upstream notices, umu license and revision.
+Both builds use [revision 67596dc](https://github.com/GloriousEggroll/openbnet/tree/67596dc528fe8db40d4c9d149dd2d5a21dbc2d64) under GPL-3.0-or-later. Update the archive revision and SHA-256 in both `helpers/openbnet/prepare.cmake` and `tools/linux/install-openbnet.sh`. Rebase the Windows patch and refresh the runner lockfile. Check the product IDs and CLI against upstream, refresh notices, run the offline tests and verify both packages. The Linux bundle includes the upstream notices, umu license and revision.

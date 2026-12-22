@@ -1,7 +1,7 @@
 Launchme Windows port
 Native Windows file access, managed installs, update and removal commands,
 and experimental early play with a separate background cache.
-Based on GloriousEggroll/openbnet commit 05324d2d66961ab93ec45d464ca2babbff5324b5
+Based on GloriousEggroll/openbnet commit 67596dc528fe8db40d4c9d149dd2d5a21dbc2d64
 https://github.com/GloriousEggroll/openbnet
 Changes and sources are distributed under GPL-3.0-or-later.
 

@@ -11,10 +11,10 @@ index 12a5ed2..6c9cfe1 100644
  
  pub use error::{Error, Result};
 diff --git a/crates/openbnet-core/src/product_config.rs b/crates/openbnet-core/src/product_config.rs
-index 28e4482..77d11ab 100644
+index 74abeb7..0e775ba 100644
 --- a/crates/openbnet-core/src/product_config.rs
 +++ b/crates/openbnet-core/src/product_config.rs
-@@ -224,12 +224,12 @@ impl ProductConfig {
+@@ -242,12 +242,12 @@ impl ProductConfig {
      pub fn program_in(&self, root: &Path, binary: &Binary) -> PathBuf {
          let path = self.path_in_install(binary);
          let exact = root.join(&path);
@@ -29,6 +29,44 @@ index 28e4482..77d11ab 100644
                  return Some(exact);
              }
              let mut entries = std::fs::read_dir(folder).ok()?.flatten();
+diff --git b/crates/openbnet-core/src/windows_io.rs b/crates/openbnet-core/src/windows_io.rs
+new file mode 100644
+index 0000000..48b1cf6
+--- /dev/null
++++ b/crates/openbnet-core/src/windows_io.rs
+@@ -0,0 +1,32 @@
++// SPDX-License-Identifier: GPL-3.0-or-later
++//! Positioned I/O for the native Windows build.
++use std::fs::File;
++use std::io::{self, ErrorKind};
++use std::os::windows::fs::FileExt;
++
++pub trait Positioned {
++    fn read_exact_at(&self, buf: &mut [u8], offset: u64) -> io::Result<()>;
++    fn write_all_at(&self, buf: &[u8], offset: u64) -> io::Result<()>;
++}
++
++impl Positioned for File {
++    fn read_exact_at(&self, mut buf: &mut [u8], mut offset: u64) -> io::Result<()> {
++        while !buf.is_empty() {
++            let n = self.seek_read(buf, offset)?;
++            if n == 0 { return Err(ErrorKind::UnexpectedEof.into()); }
++            buf = &mut buf[n..];
++            offset = offset.checked_add(n as u64).ok_or(ErrorKind::InvalidInput)?;
++        }
++        Ok(())
++    }
++
++    fn write_all_at(&self, mut buf: &[u8], mut offset: u64) -> io::Result<()> {
++        while !buf.is_empty() {
++            let n = self.seek_write(buf, offset)?;
++            if n == 0 { return Err(ErrorKind::WriteZero.into()); }
++            buf = &buf[n..];
++            offset = offset.checked_add(n as u64).ok_or(ErrorKind::InvalidInput)?;
++        }
++        Ok(())
++    }
++}
 diff --git a/crates/openbnet-install/Cargo.toml b/crates/openbnet-install/Cargo.toml
 index 3a622c2..cc48836 100644
 --- a/crates/openbnet-install/Cargo.toml
@@ -49,21 +87,6 @@ index 3a622c2..cc48836 100644
  [dev-dependencies]
  openbnet-tact = { workspace = true, features = ["fixtures"] }
  tempfile.workspace = true
-diff --git a/crates/openbnet-install/src/classic.rs b/crates/openbnet-install/src/classic.rs
-index 9f12f30..ad0d8b1 100644
---- a/crates/openbnet-install/src/classic.rs
-+++ b/crates/openbnet-install/src/classic.rs
-@@ -18,7 +18,10 @@ mod key;
- mod mpq;
- 
- use std::fs::{self, File, OpenOptions};
-+#[cfg(unix)]
- use std::os::unix::fs::FileExt;
-+#[cfg(windows)]
-+use openbnet_core::windows_io::Positioned;
- use std::path::{Component, Path, PathBuf};
- use std::sync::atomic::Ordering;
- use std::thread;
 diff --git a/crates/openbnet-install/src/classic/mpq.rs b/crates/openbnet-install/src/classic/mpq.rs
 index 2afdb8a..f37cd0d 100644
 --- a/crates/openbnet-install/src/classic/mpq.rs
@@ -79,6 +102,21 @@ index 2afdb8a..f37cd0d 100644
  use std::path::Path;
  
  const MAGIC: &[u8; 4] = b"MPQ\x1a";
+diff --git a/crates/openbnet-install/src/classic.rs b/crates/openbnet-install/src/classic.rs
+index d2d0616..2024494 100644
+--- a/crates/openbnet-install/src/classic.rs
++++ b/crates/openbnet-install/src/classic.rs
+@@ -18,7 +18,10 @@ mod key;
+ mod mpq;
+ 
+ use std::fs::{self, File, OpenOptions};
++#[cfg(unix)]
+ use std::os::unix::fs::FileExt;
++#[cfg(windows)]
++use openbnet_core::windows_io::Positioned;
+ use std::path::{Component, Path, PathBuf};
+ use std::sync::atomic::Ordering;
+ use std::thread;
 diff --git a/crates/openbnet-install/src/disk.rs b/crates/openbnet-install/src/disk.rs
 index ad576f5..552efbd 100644
 --- a/crates/openbnet-install/src/disk.rs
@@ -120,11 +158,11 @@ index ad576f5..552efbd 100644
              .flatten()
              .into_iter()
 diff --git a/crates/openbnet-install/src/job.rs b/crates/openbnet-install/src/job.rs
-index 1986edf..f0c7e16 100644
+index a5ca47d..5c52f1c 100644
 --- a/crates/openbnet-install/src/job.rs
 +++ b/crates/openbnet-install/src/job.rs
 @@ -4,7 +4,10 @@
- use std::collections::{BTreeMap, HashSet, VecDeque};
+ use std::collections::{BTreeMap, HashMap, HashSet, VecDeque};
  use std::fs::{self, File};
  use std::io::{self, Read};
 +#[cfg(unix)]
@@ -144,7 +182,7 @@ index 1986edf..f0c7e16 100644
  /// The most that one request asks for, and one thread holds in memory.
  #[cfg(not(test))]
  const REQUEST: u64 = 16 << 20;
-@@ -68,6 +74,13 @@ fn lock<T>(mutex: &Mutex<T>) -> MutexGuard<'_, T> {
+@@ -71,6 +77,13 @@ fn lock<T>(mutex: &Mutex<T>) -> MutexGuard<'_, T> {
  
  pub fn run(order: &Order, transport: &dyn Transport, counters: &Counters) -> Result<(), Error> {
      let root = &order.root;
@@ -158,16 +196,16 @@ index 1986edf..f0c7e16 100644
      let ribbit = Ribbit::new(transport, order.region);
      let version = if order.ahead {
          match ribbit.background(&order.product)? {
-@@ -119,7 +132,7 @@ pub fn run(order: &Order, transport: &dyn Transport, counters: &Counters) -> Res
+@@ -129,7 +142,7 @@ pub fn run(order: &Order, transport: &dyn Transport, counters: &Counters) -> Res
      drop(encoding);
      check(counters)?;
  
--    let store = (!config.containerless).then(|| open_store(&objects_dir, counters)).transpose()?;
-+    let mut store = (!config.containerless).then(|| open_store(&objects_dir, counters)).transpose()?;
+-    let store = (!containerless).then(|| open_store(&objects_dir, counters)).transpose()?;
++    let mut store = (!containerless).then(|| open_store(&objects_dir, counters)).transpose()?;
      let missing = Missing::find(root, &contents, store.as_ref(), counters)?;
      let wanted = missing.objects.iter().map(|(key, _)| *key);
-     let wanted: HashSet<Key> = wanted.chain(missing.files.iter().map(|f| f.encoding)).collect();
-@@ -156,8 +169,13 @@ pub fn run(order: &Order, transport: &dyn Transport, counters: &Counters) -> Res
+     let mut wanted: HashSet<Key> =
+@@ -175,8 +188,13 @@ pub fn run(order: &Order, transport: &dyn Transport, counters: &Counters) -> Res
          let objects = missing.objects.iter().filter(move |object| object.1 == group);
          objects.map(|(key, _)| (*key, place(key))).collect()
      };
@@ -182,7 +220,7 @@ index 1986edf..f0c7e16 100644
          missing.files.iter().map(|file| (place(&file.encoding), file.clone())).collect(),
      )?;
      if order.ahead {
-@@ -166,7 +184,7 @@ pub fn run(order: &Order, transport: &dyn Transport, counters: &Counters) -> Res
+@@ -185,7 +203,7 @@ pub fn run(order: &Order, transport: &dyn Transport, counters: &Counters) -> Res
          return Ok(());
      }
  
@@ -191,7 +229,7 @@ index 1986edf..f0c7e16 100644
      // Until here the version before is untouched and can be played.
      for file in &missing.changed {
          let path = disk::place(root, &file.path);
-@@ -192,6 +210,30 @@ pub fn run(order: &Order, transport: &dyn Transport, counters: &Counters) -> Res
+@@ -211,6 +229,30 @@ pub fn run(order: &Order, transport: &dyn Transport, counters: &Counters) -> Res
      };
      let old_build = old.map(|old| old.build_key.clone());
      build_info::write(root, &row).map_err(|error| Error::write(root, error))?;
@@ -213,7 +251,7 @@ index 1986edf..f0c7e16 100644
 +        let Loader { archives, note, .. } = loader;
 +        drop(store.take());
 +        let buffered = Loader {
-+            root, cdn: &cdn, archives, store: None, unsaved: AtomicU64::new(0), note, counters,
++            root, cdn: &cdn, chunks: contents.chunks.as_ref(), places: &places, archives, store: None, unsaved: AtomicU64::new(0), note, counters,
 +        };
 +        store = Some(stream::rest(order, &config, &objects_dir, buffered, later, &mut guard)?);
 +    } else if managed {
@@ -222,7 +260,7 @@ index 1986edf..f0c7e16 100644
  
      // The game is complete from here on: what follows only tidies up.
      crate::record::write(root, &order.product);
-@@ -729,6 +771,10 @@ fn blte_chunk(chunk: &(ChunkInfo, u64, u64), bytes: &[u8]) -> Result<(), Error>
+@@ -886,6 +928,10 @@ fn blte_chunk(chunk: &(ChunkInfo, u64, u64), bytes: &[u8]) -> Result<(), Error>
  
  /// Programs can be started by Wine without it, but the official client sets
  /// it for some too.
@@ -234,7 +272,7 @@ index 1986edf..f0c7e16 100644
      if name.extension().is_some_and(|extension| extension.eq_ignore_ascii_case("exe")) {
          let _ = fs::set_permissions(path, fs::Permissions::from_mode(0o755));
 diff --git a/crates/openbnet-install/src/job_tests.rs b/crates/openbnet-install/src/job_tests.rs
-index 51a8571..033f014 100644
+index 13f84f8..f121f77 100644
 --- a/crates/openbnet-install/src/job_tests.rs
 +++ b/crates/openbnet-install/src/job_tests.rs
 @@ -22,6 +22,8 @@ struct Server {
@@ -327,9 +365,9 @@ index 51a8571..033f014 100644
      assert!(used(&data) < before + (64 << 10), "{} {before}", used(&data));
  }
  
-@@ -578,3 +606,51 @@ fn the_real_big_objects_are_whole() {
-     println!("{} begun, whole: {sizes:?}", note.begun.len());
-     assert!(sizes.iter().any(|size| *size > 512 << 20));
+@@ -653,3 +681,51 @@ fn the_real_frameless_files() {
+         println!("{}: {} bytes, intact", file.path.display(), file.size);
+     }
  }
 +
 +#[test]
@@ -410,7 +448,7 @@ index cdf8b3d..2825d2f 100644
          assert_eq!(openbnet_core::install::unfinished(root, "hsb"), None);
  
 diff --git a/crates/openbnet-install/src/remove.rs b/crates/openbnet-install/src/remove.rs
-index 2106653..5d9d68c 100644
+index 9286f89..3942cb4 100644
 --- a/crates/openbnet-install/src/remove.rs
 +++ b/crates/openbnet-install/src/remove.rs
 @@ -230,7 +230,10 @@ mod tests {
@@ -424,174 +462,9 @@ index 2106653..5d9d68c 100644
          delete(&root, &config(None), true).unwrap();
          let left = |path: &str| root.join(path).exists();
          for path in ["data", "Maps/a", "mods", "Demo.exe", "demo_x64.EXE", ".product.db"] {
-diff --git a/crates/openbnet-tact/Cargo.toml b/crates/openbnet-tact/Cargo.toml
-index d68efdb..ca88239 100644
---- a/crates/openbnet-tact/Cargo.toml
-+++ b/crates/openbnet-tact/Cargo.toml
-@@ -17,8 +17,10 @@ openbnet-core.workspace = true
- flate2 = "1.1"
- hex.workspace = true
- md-5.workspace = true
--rustix = { version = "1", features = ["fs"] }
- thiserror.workspace = true
- 
-+[target.'cfg(unix)'.dependencies]
-+rustix = { version = "1", features = ["fs"] }
-+
- [dev-dependencies]
- tempfile.workspace = true
-diff --git a/crates/openbnet-tact/src/store.rs b/crates/openbnet-tact/src/store.rs
-index 6481ab1..9a1fd1f 100644
---- a/crates/openbnet-tact/src/store.rs
-+++ b/crates/openbnet-tact/src/store.rs
-@@ -12,7 +12,10 @@
- use std::collections::{BTreeMap, BTreeSet};
- use std::fs::{self, File, OpenOptions, TryLockError};
- use std::io;
-+#[cfg(unix)]
- use std::os::unix::fs::{FileExt, MetadataExt};
-+#[cfg(windows)]
-+use openbnet_core::windows_io::Positioned;
- use std::path::{Path, PathBuf};
- use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
- use std::sync::{Arc, Mutex, MutexGuard, PoisonError, mpsc};
-@@ -34,6 +37,7 @@ const ENTRY: usize = 18;
- const HEADER: usize = 30;
- /// Every data file starts with one header without an object for each bucket.
- /// The smallest piece worth giving back to the disk.
-+#[cfg(unix)]
- const HOLE: u64 = 1 << 20;
- const PREFIX: u32 = (BUCKETS * HEADER) as u32;
- /// Of a data file. Positions have 30 bits for the offset in one.
-@@ -452,7 +456,15 @@ impl Store {
-     pub fn open(dir: &Path) -> Result<Store> {
-         let failed = |source| storage(dir, source);
-         fs::create_dir_all(dir).map_err(failed)?;
-+        #[cfg(unix)]
-         let lock = File::open(dir).map_err(failed)?;
-+        #[cfg(windows)]
-+        let lock = {
-+            use std::os::windows::fs::OpenOptionsExt;
-+            // Windows byte-range locks require a file. Delete the marker on final close.
-+            OpenOptions::new().read(true).write(true).create(true).truncate(false)
-+                .custom_flags(0x04000000).open(dir.join(".openbnet.lock")).map_err(failed)?
-+        };
-         match lock.try_lock() {
-             Ok(()) => {}
-             Err(TryLockError::WouldBlock) => return Err(Error::StorageBusy(dir.to_owned())),
-@@ -735,6 +747,12 @@ impl Store {
-     /// of the data files, where new objects can go. Only larger pieces: many
-     /// small holes would make the files slow. Not every disk can do this, and
-     /// nothing depends on it.
-+    #[cfg(windows)]
-+    fn give_back(&self, _released: &[Extent]) {
-+        // Space remains available for reuse inside the CASC archive.
-+    }
-+
-+    #[cfg(unix)]
-     fn give_back(&self, released: &[Extent]) {
-         use rustix::fs::{FallocateFlags, fallocate};
-         let mut pieces: Vec<(u16, u64, u64)> = Vec::new();
-@@ -761,7 +779,11 @@ impl Store {
-     fn write_work(&self, work: &Work) -> Result<()> {
-         for archive in work.unsynced.difference(&work.doomed) {
-             let path = archive_path(&self.dir, *archive);
--            let synced = File::open(&path).and_then(|file| file.sync_data());
-+            #[cfg(unix)]
-+            let file = File::open(&path);
-+            #[cfg(windows)]
-+            let file = OpenOptions::new().write(true).open(&path);
-+            let synced = file.and_then(|file| file.sync_data());
-             synced.map_err(|source| storage(&path, source))?;
-         }
-         if work.indexes.is_empty() {
-@@ -800,6 +822,11 @@ impl Store {
-         self.sync_dir()
-     }
- 
-+    // FlushFileBuffers applies to the index files themselves on Windows.
-+    #[cfg(windows)]
-+    fn sync_dir(&self) -> Result<()> { Ok(()) }
-+
-+    #[cfg(unix)]
-     fn sync_dir(&self) -> Result<()> {
-         let synced = File::open(&self.dir).and_then(|dir| dir.sync_all());
-         synced.map_err(|source| storage(&self.dir, source))
-@@ -869,6 +896,19 @@ struct Work {
- /// Whether a running program has a file of this storage open, such as the
- /// game. Sees the programs of the same user only, and cannot see one that
- /// starts right after.
-+#[cfg(windows)]
-+pub fn is_in_use(dir: &Path) -> bool {
-+    use std::os::windows::fs::OpenOptionsExt;
-+    let Ok(mut entries) = fs::read_dir(dir) else { return dir.exists() };
-+    entries.any(|item| {
-+        let Ok(item) = item else { return true };
-+        let path = item.path();
-+        path.is_file() && item.file_name() != ".openbnet.lock" &&
-+            OpenOptions::new().read(true).share_mode(0).open(path).is_err()
-+    })
-+}
-+
-+#[cfg(unix)]
- pub fn is_in_use(dir: &Path) -> bool {
-     let files = fs::read_dir(dir).into_iter().flatten().flatten();
-     let ours: BTreeSet<(u64, u64)> = files
-diff --git a/crates/openbnet-tact/src/store_tests.rs b/crates/openbnet-tact/src/store_tests.rs
-index 2a37eb6..d8856bb 100644
---- a/crates/openbnet-tact/src/store_tests.rs
-+++ b/crates/openbnet-tact/src/store_tests.rs
-@@ -62,6 +62,11 @@ fn objects_survive_a_flush_and_a_reopening() {
-     }
-     assert!(store.verify(&mut |_, _| true).is_empty());
-     let names = files(dir.path());
-+    #[cfg(windows)]
-+    let names = {
-+        assert!(names.iter().any(|name| name == ".openbnet.lock"));
-+        names.into_iter().filter(|name| name != ".openbnet.lock").collect::<Vec<_>>()
-+    };
-     assert_eq!(names.len(), 17);
-     assert_eq!((names[0].as_str(), names[16].as_str()), ("0000000001.idx", "data.000"));
-     assert!(matches!(store.read(&Key([9; 16])), Err(Error::NotStored(_))));
-diff --git a/crates/openbnet-core/src/windows_io.rs b/crates/openbnet-core/src/windows_io.rs
+diff --git b/crates/openbnet-install/src/stream.rs b/crates/openbnet-install/src/stream.rs
 new file mode 100644
---- /dev/null
-+++ b/crates/openbnet-core/src/windows_io.rs
-@@ -0,0 +1,32 @@
-+// SPDX-License-Identifier: GPL-3.0-or-later
-+//! Positioned I/O for the native Windows build.
-+use std::fs::File;
-+use std::io::{self, ErrorKind};
-+use std::os::windows::fs::FileExt;
-+
-+pub trait Positioned {
-+    fn read_exact_at(&self, buf: &mut [u8], offset: u64) -> io::Result<()>;
-+    fn write_all_at(&self, buf: &[u8], offset: u64) -> io::Result<()>;
-+}
-+
-+impl Positioned for File {
-+    fn read_exact_at(&self, mut buf: &mut [u8], mut offset: u64) -> io::Result<()> {
-+        while !buf.is_empty() {
-+            let n = self.seek_read(buf, offset)?;
-+            if n == 0 { return Err(ErrorKind::UnexpectedEof.into()); }
-+            buf = &mut buf[n..];
-+            offset = offset.checked_add(n as u64).ok_or(ErrorKind::InvalidInput)?;
-+        }
-+        Ok(())
-+    }
-+
-+    fn write_all_at(&self, mut buf: &[u8], mut offset: u64) -> io::Result<()> {
-+        while !buf.is_empty() {
-+            let n = self.seek_write(buf, offset)?;
-+            if n == 0 { return Err(ErrorKind::WriteZero.into()); }
-+            buf = &buf[n..];
-+            offset = offset.checked_add(n as u64).ok_or(ErrorKind::InvalidInput)?;
-+        }
-+        Ok(())
-+    }
-+}
-diff --git a/crates/openbnet-install/src/stream.rs b/crates/openbnet-install/src/stream.rs
-new file mode 100644
+index 0000000..dd14331
 --- /dev/null
 +++ b/crates/openbnet-install/src/stream.rs
 @@ -0,0 +1,210 @@
@@ -805,3 +678,132 @@ new file mode 100644
 +        assert!(path.join("data.000").exists());
 +    }
 +}
+diff --git a/crates/openbnet-tact/Cargo.toml b/crates/openbnet-tact/Cargo.toml
+index d68efdb..ca88239 100644
+--- a/crates/openbnet-tact/Cargo.toml
++++ b/crates/openbnet-tact/Cargo.toml
+@@ -17,8 +17,10 @@ openbnet-core.workspace = true
+ flate2 = "1.1"
+ hex.workspace = true
+ md-5.workspace = true
+-rustix = { version = "1", features = ["fs"] }
+ thiserror.workspace = true
+ 
++[target.'cfg(unix)'.dependencies]
++rustix = { version = "1", features = ["fs"] }
++
+ [dev-dependencies]
+ tempfile.workspace = true
+diff --git a/crates/openbnet-tact/src/store.rs b/crates/openbnet-tact/src/store.rs
+index 6481ab1..9a1fd1f 100644
+--- a/crates/openbnet-tact/src/store.rs
++++ b/crates/openbnet-tact/src/store.rs
+@@ -12,7 +12,10 @@
+ use std::collections::{BTreeMap, BTreeSet};
+ use std::fs::{self, File, OpenOptions, TryLockError};
+ use std::io;
++#[cfg(unix)]
+ use std::os::unix::fs::{FileExt, MetadataExt};
++#[cfg(windows)]
++use openbnet_core::windows_io::Positioned;
+ use std::path::{Path, PathBuf};
+ use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
+ use std::sync::{Arc, Mutex, MutexGuard, PoisonError, mpsc};
+@@ -34,6 +37,7 @@ const ENTRY: usize = 18;
+ const HEADER: usize = 30;
+ /// Every data file starts with one header without an object for each bucket.
+ /// The smallest piece worth giving back to the disk.
++#[cfg(unix)]
+ const HOLE: u64 = 1 << 20;
+ const PREFIX: u32 = (BUCKETS * HEADER) as u32;
+ /// Of a data file. Positions have 30 bits for the offset in one.
+@@ -452,7 +456,15 @@ impl Store {
+     pub fn open(dir: &Path) -> Result<Store> {
+         let failed = |source| storage(dir, source);
+         fs::create_dir_all(dir).map_err(failed)?;
++        #[cfg(unix)]
+         let lock = File::open(dir).map_err(failed)?;
++        #[cfg(windows)]
++        let lock = {
++            use std::os::windows::fs::OpenOptionsExt;
++            // Windows byte-range locks require a file. Delete the marker on final close.
++            OpenOptions::new().read(true).write(true).create(true).truncate(false)
++                .custom_flags(0x04000000).open(dir.join(".openbnet.lock")).map_err(failed)?
++        };
+         match lock.try_lock() {
+             Ok(()) => {}
+             Err(TryLockError::WouldBlock) => return Err(Error::StorageBusy(dir.to_owned())),
+@@ -735,6 +747,12 @@ impl Store {
+     /// of the data files, where new objects can go. Only larger pieces: many
+     /// small holes would make the files slow. Not every disk can do this, and
+     /// nothing depends on it.
++    #[cfg(windows)]
++    fn give_back(&self, _released: &[Extent]) {
++        // Space remains available for reuse inside the CASC archive.
++    }
++
++    #[cfg(unix)]
+     fn give_back(&self, released: &[Extent]) {
+         use rustix::fs::{FallocateFlags, fallocate};
+         let mut pieces: Vec<(u16, u64, u64)> = Vec::new();
+@@ -761,7 +779,11 @@ impl Store {
+     fn write_work(&self, work: &Work) -> Result<()> {
+         for archive in work.unsynced.difference(&work.doomed) {
+             let path = archive_path(&self.dir, *archive);
+-            let synced = File::open(&path).and_then(|file| file.sync_data());
++            #[cfg(unix)]
++            let file = File::open(&path);
++            #[cfg(windows)]
++            let file = OpenOptions::new().write(true).open(&path);
++            let synced = file.and_then(|file| file.sync_data());
+             synced.map_err(|source| storage(&path, source))?;
+         }
+         if work.indexes.is_empty() {
+@@ -800,6 +822,11 @@ impl Store {
+         self.sync_dir()
+     }
+ 
++    // FlushFileBuffers applies to the index files themselves on Windows.
++    #[cfg(windows)]
++    fn sync_dir(&self) -> Result<()> { Ok(()) }
++
++    #[cfg(unix)]
+     fn sync_dir(&self) -> Result<()> {
+         let synced = File::open(&self.dir).and_then(|dir| dir.sync_all());
+         synced.map_err(|source| storage(&self.dir, source))
+@@ -869,6 +896,19 @@ struct Work {
+ /// Whether a running program has a file of this storage open, such as the
+ /// game. Sees the programs of the same user only, and cannot see one that
+ /// starts right after.
++#[cfg(windows)]
++pub fn is_in_use(dir: &Path) -> bool {
++    use std::os::windows::fs::OpenOptionsExt;
++    let Ok(mut entries) = fs::read_dir(dir) else { return dir.exists() };
++    entries.any(|item| {
++        let Ok(item) = item else { return true };
++        let path = item.path();
++        path.is_file() && item.file_name() != ".openbnet.lock" &&
++            OpenOptions::new().read(true).share_mode(0).open(path).is_err()
++    })
++}
++
++#[cfg(unix)]
+ pub fn is_in_use(dir: &Path) -> bool {
+     let files = fs::read_dir(dir).into_iter().flatten().flatten();
+     let ours: BTreeSet<(u64, u64)> = files
+diff --git a/crates/openbnet-tact/src/store_tests.rs b/crates/openbnet-tact/src/store_tests.rs
+index 6c90ec2..19f3433 100644
+--- a/crates/openbnet-tact/src/store_tests.rs
++++ b/crates/openbnet-tact/src/store_tests.rs
+@@ -78,6 +78,11 @@ fn objects_survive_a_flush_and_a_reopening() {
+     }
+     assert!(store.verify(&mut |_, _| true).is_empty());
+     let names = files(dir.path());
++    #[cfg(windows)]
++    let names = {
++        assert!(names.iter().any(|name| name == ".openbnet.lock"));
++        names.into_iter().filter(|name| name != ".openbnet.lock").collect::<Vec<_>>()
++    };
+     assert_eq!(names.len(), 17);
+     assert_eq!((names[0].as_str(), names[16].as_str()), ("0000000001.idx", "data.000"));
+     assert!(matches!(store.read(&Key([9; 16])), Err(Error::NotStored(_))));

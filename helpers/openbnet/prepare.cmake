@@ -2,8 +2,8 @@
 if(NOT IS_ABSOLUTE "${STAGE}" OR NOT IS_ABSOLUTE "${SOURCE}" OR NOT "${STAGE}" MATCHES "/openbnet-src$")
     message(FATAL_ERROR "Specify the absolute OpenBNet source directory and openbnet-src staging directory")
 endif()
-set(revision 05324d2d66961ab93ec45d464ca2babbff5324b5)
-set(sha256 8296c5d3e8614afc19d709590fc64856cbbde2bd47480aa1a765488e1c898eb9)
+set(revision 67596dc528fe8db40d4c9d149dd2d5a21dbc2d64)
+set(sha256 4ef5842118a9af817e718d8d52563df2ef01bd7e73b1665b5a11673b3811fd0d)
 file(MAKE_DIRECTORY "${STAGE}")
 file(DOWNLOAD "https://codeload.github.com/GloriousEggroll/openbnet/tar.gz/${revision}"
     "${STAGE}/upstream.tar.gz" EXPECTED_HASH "SHA256=${sha256}" TLS_VERIFY ON TIMEOUT 180)

@@ -5,8 +5,8 @@ set -euo pipefail
 umask 077
 unset LD_LIBRARY_PATH LD_PRELOAD
 export PATH="$HOME/.cargo/bin:$PATH"
-rev=05324d2d66961ab93ec45d464ca2babbff5324b5
-digest=8296c5d3e8614afc19d709590fc64856cbbde2bd47480aa1a765488e1c898eb9
+rev=67596dc528fe8db40d4c9d149dd2d5a21dbc2d64
+digest=4ef5842118a9af817e718d8d52563df2ef01bd7e73b1665b5a11673b3811fd0d
 data="${XDG_DATA_HOME:-$HOME/.local/share}"
 [[ "$data" = /* ]] || data="$HOME/.local/share"
 base="$data/launchme/openbnet"
