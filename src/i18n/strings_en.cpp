@@ -1349,6 +1349,7 @@ constexpr Entry entries[] = {
     {L"Pobierania", L"Downloads"},
     {L"Pobieranie i instalacja", L"Downloads and installs"},
     {L"Następne", L"Next"},
+    {L"Nie udało się odczytać listy z Ubisoft Connect", L"Could not read the list from Ubisoft Connect"},
     {L"Zastępnik klienta Steam (eksperyment)", L"Steam client stand-in (experimental)"},
     {L"Najpierw zaktualizuj Aurelię", L"Update Aurelia first"},
     {L"Gry, które wymagają Steama, działają bez niego. Gry z anti-cheatem są pomijane.", L"Games that need Steam run without it. Games with anti-cheat are left out."},

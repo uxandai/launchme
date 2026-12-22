@@ -4,6 +4,9 @@
 #include "../store/amazon.hpp"
 #include "../store/xbox_account.hpp"
 #include "../library/ubisoft_catalog.hpp"
+#ifndef _WIN32
+#include "../library/ubisoft_prefix.hpp"
+#endif
 #include "../library/openbnet.hpp"
 #include "../platform/helper_process.hpp"
 #include "../platform/text_encoding.hpp"
@@ -164,6 +167,13 @@ void Launcher::startPcWatcher() {
                 watch.directory(folder / L"gog_store");
             }
             for (const auto& database : lutris::databases()) watch.directory(database.parent_path());
+            // Ubisoft Connect in a prefix: its account's games and the folder it installs to.
+            std::vector<std::filesystem::path> prefixes;
+            for (const auto& prefix : launch_options_store::prefixes()) prefixes.push_back(prefix.path);
+            if (const auto client = ubisoft::prefixClient(prefixes); !client.program.empty()) {
+                for (const auto& cache : client.caches) watch.directory(cache / "ownership");
+                watch.directory(client.program.parent_path() / "games");
+            }
             for (const auto* data : {L"PrismLauncher", L"PolyMC", L"multimc"}) watch.directory(xdg_paths::dataHome() / data / L"instances");
             watch.directory(xdg_paths::configHome() / L"legendary");
             watch.directory(xdg_paths::configHome() / L"openbnet");
@@ -361,6 +371,7 @@ void Launcher::onPcLibrary(std::unique_ptr<PcLibraryMessage> message) {
     }
     battlenet_available_ = message->library.battlenet_available;
     ubisoft_account_ = message->library.ubisoft_account;
+    ubisoft_unreadable_ = message->library.ubisoft_unreadable;
     if (!ea_import_.busy) ea_import_.snapshot = std::move(message->ea_import);
     if (!battlenet_import_.busy) battlenet_import_.snapshot = std::move(message->battlenet_import);
     bool structure = !pc_initial_ready_;

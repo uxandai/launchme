@@ -571,6 +571,7 @@
     bool openbnet_building_ = false;
     bool openbnet_more_ = false;
     std::shared_ptr<std::atomic_bool> openbnet_pause_;
+    bool ubisoft_unreadable_ = false; // Its account file is there but could not be read (Settings says so).
     bool ubisoft_account_ = false; // Ubisoft Connect's ownership cache was read in the last scan.
     ULONGLONG next_pc_poll_ = 0;
     std::vector<std::wstring> pc_scan_errors_;

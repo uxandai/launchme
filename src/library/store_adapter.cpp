@@ -84,6 +84,13 @@ void planActions(Game& game, const std::wstring& client, const std::wstring& ins
     case GameSource::ubisoft:
         game.play_action = {L"uplay://launch/" + id + L"/0"};
         game.install_action = {L"uplay://install/" + id, {}, {}, ActionKind::install};
+#ifndef _WIN32
+        if (clientPath(client)) { // Ubisoft Connect in a prefix: given the address itself, as Windows gives it.
+            const auto folder = std::filesystem::path(client).parent_path();
+            game.play_action = {client, game.play_action.target, folder};
+            game.install_action = {client, game.install_action.target, folder, ActionKind::install};
+        }
+#endif
         break;
     case GameSource::epic:
         game.install_action = {L"com.epicgames.launcher://store/library", {}, {}, ActionKind::open_client};

@@ -36,6 +36,7 @@ void Launcher::pcSettingsRows() {
     const auto library = [&](GameSource source) {
         if (pc_scanning_) return std::wstring(tr(L"Skanowanie…"));
         const auto local = tr(L"Zainstalowane: ") + std::to_wstring(installed(source));
+        if (source == GameSource::ubisoft && ubisoft_unreadable_) return local + L" · " + tr(L"Nie udało się odczytać listy z Ubisoft Connect");
         if ((source == GameSource::ubisoft && ubisoft_account_) || (source == GameSource::ea && ea_import_.snapshot)) {
             size_t owned = 0;
             for (const auto* list : {&store_library_, &store_private_library_})

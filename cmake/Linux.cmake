@@ -121,6 +121,8 @@ set(LAUNCHME_CORE_SOURCES
     src/library/studios.cpp
     src/library/tarot.cpp
     src/library/ubisoft.cpp
+    src/library/ubisoft_vdat.cpp
+    src/library/ubisoft_prefix.cpp
     src/library/ubisoft_catalog.cpp
     src/library/versions.cpp
     src/library/storage.cpp
