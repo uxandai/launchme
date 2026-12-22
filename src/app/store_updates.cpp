@@ -36,13 +36,13 @@ bool Launcher::gameUpdateAvailable(const Game& game) const {
     if (!game.installed || game.install_directory.empty()) return false;
     switch (game.source) {
     case GameSource::xbox: return xboxUpdateAvailable(game);
-    case GameSource::battlenet: return settings_.openbnet_enabled && game.openbnet_managed && store_updates_.contains(store_updates::key("bnet", game.source_id));
+    case GameSource::battlenet: return game.client_update_waiting || (settings_.openbnet_enabled && game.openbnet_managed && store_updates_.contains(store_updates::key("bnet", game.source_id)));
     case GameSource::epic: return game.epic_managed && !epic_state_.account.empty() && store_updates_.contains(store_updates::key("epic", game.source_id));
     case GameSource::gog: return !gog_state_.account.empty() && store_updates_.contains(store_updates::key("gog", game.source_id));
     case GameSource::itch: return store_updates_.contains(store_updates::key("itch", game.source_id));
     case GameSource::amazon:
         return !amazon_state_.account.empty() && std::find(amazon_state_.updates.begin(), amazon_state_.updates.end(), game.source_id) != amazon_state_.updates.end();
-    case GameSource::steam: return game.steam_update_waiting && !aureliaManaged(game); // Aurelia's page has its own Aktualizuj.
+    case GameSource::steam: return game.client_update_waiting && !aureliaManaged(game); // Aurelia's page has its own Aktualizuj.
     default: return false;
     }
 }
@@ -51,7 +51,11 @@ void Launcher::openGameUpdate(const Game& game) {
     if (!gameUpdateAvailable(game)) return;
     switch (game.source) {
     case GameSource::xbox: openXboxUpdate(game); return;
-    case GameSource::battlenet: openBnetInstall(game); return;
+    case GameSource::battlenet:
+        if (!game.client_update_waiting) { openBnetInstall(game); return; }
+        dismissMenu(); // Battle.net's own installation: its page of the game, where the update is.
+        if (execute_(hwnd_, primaryGameAction(game)) <= 32) showNotification(NotificationKind::error, L"Battle.net", tr(L"Nie można otworzyć Battle.net."));
+        return;
     case GameSource::steam:
         // Steam has no address that starts an update: its Downloads page, where it waits.
         dismissMenu();

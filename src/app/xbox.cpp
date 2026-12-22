@@ -218,7 +218,8 @@ void Launcher::xboxOfflineAction() {
 std::vector<std::wstring> Launcher::xboxBadges(const Game& game) const {
     std::vector<std::wstring> badges;
     if (game.source != GameSource::xbox) { // Other stores: only their update (store_updates.cpp).
-        if (gameUpdateAvailable(game)) badges.push_back(game.source == GameSource::steam ? tr(L"Aktualizacja czeka w Steamie") : tr(L"Dostępna aktualizacja"));
+        if (gameUpdateAvailable(game)) badges.push_back(game.source == GameSource::steam ? tr(L"Aktualizacja czeka w Steamie") :
+            game.client_update_waiting ? tr(L"Aktualizacja czeka w Battle.net") : tr(L"Dostępna aktualizacja"));
         return badges;
     }
     if (game.xbox_game_pass) badges.push_back(L"Game Pass"); // Played through the subscription, not bought.

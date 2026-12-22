@@ -12,6 +12,9 @@ struct ProductInstall {
     std::filesystem::path directory;
     std::optional<bool> installed, playable, update_complete;
     bool ready() const { return installed == true && playable == true && update_complete == true; }
+    // Installed before, and Battle.net has a newer version (or is fetching it): the product database tells no
+    // more, so it is an update that waits, never an installation. A first installation has no `installed` yet.
+    bool updateWaiting() const { return installed == true && update_complete == false; }
     bool stateKnown() const { return installed.has_value() && playable.has_value() && update_complete.has_value(); }
 };
 struct AggregateEntry {

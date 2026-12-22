@@ -387,6 +387,7 @@ GridPage gametdb(const Game& game, ArtworkKind kind, const Context& context, con
 GridPage titledb(const Game& game, ArtworkKind kind, const Context& context, const ArtworkHttp& get) {
     Collector out{ArtworkProvider::titledb};
     auto id = switchTitleId(game.rom.filename().wstring());
+    if (id.empty()) id = switchTitleId(game.rom.parent_path().filename().wstring());
     if (id.empty()) id = switchTitleId(context.title);
     if (id.empty()) id = switchTitleId(game.name);
     if (id.empty()) { out.page.error = tr(L"Brak ID tytułu Switch (16 znaków, np. [0100000000010000]) w nazwie pliku gry lub w polu wyszukiwania."); return out.page; }
@@ -599,7 +600,7 @@ std::vector<uint8_t> download(ArtworkProvider provider, const GridAsset& asset, 
 
 std::string switchTitleId(std::wstring_view text) {
     for (size_t i = 0; i + 16 <= text.size(); ++i) {
-        if (text[i] != L'0' || text[i + 1] != L'1') continue;
+        if (text[i] != L'0' || (text[i + 1] != L'1' && text[i + 1] != L'4')) continue; // 01… Switch, 04… Switch 2.
         if (i > 0 && std::iswxdigit(text[i - 1])) continue;
         if (i + 16 < text.size() && std::iswxdigit(text[i + 16])) continue;
         bool hex = true;

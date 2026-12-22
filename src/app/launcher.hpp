@@ -1,5 +1,6 @@
 #pragma once
 
+#include "../platform/game_shortcuts.hpp"
 #include "../platform/audio.hpp"
 #include "../platform/handheld.hpp"
 #include "../platform/video_player.hpp"

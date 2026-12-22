@@ -67,6 +67,23 @@ int main() {
     if (!chooseFolder(L"eden", {}) || !chosenFolder(L"eden").empty() || chosenFolder(L"pcsx2") != root / "pcsx2 folder") return 23;
     if (chooseFolder(L"bad\tid", root) || !knows(L"eden") || knows(L"xbased")) return 24;
 
+    // Switch 2 titles (04…) in both save layouts of the family; the ID from the file, its folder or an unpacked game's.
+    {
+        env.folders.clear();
+        const auto saves = env.app_data / "lichii" / "nand" / "user" / "save";
+        const auto older = saves / "0000000000000000" / "00000000000000010000000000000002" / "0400C3F00006E000";
+        const auto newer = saves / "account" / "00000000000000010000000000000002" / "0400486024DEC000";
+        touch(older / "save.dat"); touch(newer / "0" / "account.sav");
+        const auto located = [&](const fs::path& rom) { return locate({L"eden", root / "emu" / "Lichii" / "lichii.exe", rom, L"Game"}, env); };
+        const auto kart = located(root / "roms" / "Mario Kart World [0400C3F00006E000].nsp");
+        if (kart.id != L"0400C3F00006E000" || kart.items.size() != 1 || !same(kart.items[0], older)) return 30;
+        if (located(root / "roms" / "Kart [0400C3F00006E000]" / "game.xci").items.size() != 1) return 31;
+        const auto zelda = located(root / "roms" / "Ocarina [0400486024DEC000]" / "base" / "exefs" / "main");
+        if (zelda.items.size() != 1 || !same(zelda.items[0], newer)) return 32;
+        if (located(root / "roms" / "Ocarina [0400486024DEC800][v65536].nsp").items.size() != 1) return 33; // An update's: the base game's.
+        if (!located(root / "roms" / "Ocarina.xci").id.empty()) return 34;
+    }
+
     fs::remove_all(root, ec);
     std::cout << "emulator_saves passed\n";
     return 0;

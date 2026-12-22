@@ -2,6 +2,9 @@
 # Windows build: the shared core (library scanning, stores, network, companion, i18n), the tests
 # that cover it and the launcher itself (cmake/LinuxApp.cmake).
 
+# A program given to others does not carry the build folder's path (__FILE__, debug information).
+add_compile_options("-ffile-prefix-map=${CMAKE_SOURCE_DIR}/=")
+
 include(FetchContent)
 # Strict ISO C++: GNU mode predefines the macro `unix`, which the companion code uses as a name.
 set(CMAKE_CXX_EXTENSIONS OFF)

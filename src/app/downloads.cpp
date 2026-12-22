@@ -36,8 +36,8 @@ downloads_ui::Row rowOf(const Game& game, const Installation& install, bool epic
     if (install.playable) row.status = std::wstring(tr(L"Gotowa do gry")) + L" · " + row.status;
     if (install.total && install.done <= install.total && (install.done || install.live)) {
         row.fraction = static_cast<float>(static_cast<double>(install.done) / install.total);
-        // Epic reports hundredths of a percent, not bytes; below a megabyte the sizes say nothing.
-        if (!epic) {
+        // Epic's helper may give only hundredths of a percent, not bytes (DownloadLines); below a megabyte the sizes say nothing.
+        if (!epic || install.total > 10000) {
             row.done_bytes = install.done;
             row.total_bytes = install.total;
             if (install.total >= 1024 * 1024) row.amount = amountText(install.done, install.total);

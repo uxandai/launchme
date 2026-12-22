@@ -11,7 +11,7 @@
 //     PCSX2, DuckStation   save states by serial, DuckStation's per-game memory cards by title or serial
 //                          (PCSX2's memory cards are shared: `shared`);
 //     RPCS3, PPSSPP, Vita3K, shadPS4   save folders of its serial;
-//     Eden, Citron, yuzu   nand\user\save\0…0\<user>\<title ID> (forks found by their program's name or folder:
+//     Eden, Citron, yuzu   nand\user\save\0…0\<user>\<title ID>, account\<user>\<title ID> (forks found by their program's name or folder:
 //                          Lichii, Suyu, Sudachi, Torzu…); Ryujinx through its save index (imkvdb.arc);
 //     Azahar, Cemu         the title's save folder; ScummVM: <target>.* of its .scummvm file;
 //     xemu, Xenia          shared (an HDD image, profiles): only the emulator's whole backup.

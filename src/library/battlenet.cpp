@@ -350,21 +350,22 @@ Scan scan(const std::filesystem::path& database, const std::filesystem::path& ag
         if (code_product && std::string_view(code_product->family) != product->family) continue;
         auto game = gameFor(*product, client, record.directory);
         game.manifest_path = database;
-        game.installed = record.ready() && directory(record.directory);
+        game.client_update_waiting = record.updateWaiting() && directory(record.directory);
+        game.installed = (record.ready() && directory(record.directory)) || game.client_update_waiting;
         game.installation.phase = game.installed ? InstallPhase::none :
             record.stateKnown() && !record.ready() ? InstallPhase::staging : InstallPhase::unknown;
         enrich(game, record.code);
         const auto key = gameKey(game);
         if (const auto found = games.find(key); found != games.end()) {
             // Ambiguous aliases/variants cannot promote one another to "Play".
-            found->second.installed = false; found->second.installation.phase = InstallPhase::unknown;
+            found->second.installed = found->second.client_update_waiting = false; found->second.installation.phase = InstallPhase::unknown;
             found->second.play_action = {};
         } else games.emplace(key, std::move(game));
     }
     if (!records) {
         for (const auto& old : previous) if (old.source == GameSource::battlenet) {
             auto retained = old;
-            retained.installed = false; retained.installation = {InstallPhase::unknown};
+            retained.installed = retained.client_update_waiting = false; retained.installation = {InstallPhase::unknown};
             games.emplace(gameKey(retained), std::move(retained));
         }
         for (const auto& hint : hints) if (const auto* product = byUid(hint.uid); product && directory(hint.directory)) {

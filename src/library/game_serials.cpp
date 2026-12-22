@@ -221,6 +221,11 @@ std::wstring sonySerial(const std::filesystem::path& rom) {
 
 std::wstring switchTitleId(const std::filesystem::path& rom) {
     if (auto id = findHex16(rom.filename().wstring()); !id.empty()) return switchBase(id);
+    // Its folder carries the ID: "Mario Kart World [0400…]\game.xci", or an unpacked Switch 2 game
+    // (<game>\base\exefs\main, <game>\updates\<n>\exefs\main). 01… is a Switch title, 04… a Switch 2 one.
+    auto folder = rom.parent_path();
+    for (int up = 0; up < 4 && folder.has_filename(); ++up, folder = folder.parent_path())
+        if (const auto id = findHex16(folder.filename().wstring()); id.starts_with(L"01") || id.starts_with(L"04")) return switchBase(id);
     const auto extension = lowerExtension(rom);
     if (extension != L".nsp" && extension != L".nsz") return {};
     // PFS0: "PFS0", files, string table size, reserved; 24-byte entries; then the names. A ticket's

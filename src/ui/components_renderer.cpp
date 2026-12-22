@@ -93,7 +93,7 @@ float Renderer::draw(const ui::Chip& chip) {
     const float width = chipWidth(chip), height = chip.height > 0 ? chip.height : desktop_style_ ? 20.0f : 26.0f;
     const ui::Rect r{chip.left, chip.y - height * 0.5f, chip.left + width, chip.y + height * 0.5f};
     const float radius = height * 0.5f;
-    const std::optional<OwnColours> own = chip.tone == ui::Tone::plate ? std::optional<OwnColours>(std::in_place, *this) : std::nullopt;
+    const OwnColours own(*this, own_colours_ || chip.tone == ui::Tone::plate);
     auto ink = toneInk(chip.tone, chip.alpha);
     if (chip.tone == ui::Tone::plate) {
         desktopFill(r, radius, D2D1::ColorF(0.04f, 0.05f, 0.06f, 0.76f * chip.alpha));

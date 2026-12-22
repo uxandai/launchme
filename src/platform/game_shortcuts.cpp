@@ -16,6 +16,7 @@
 #include <sys/stat.h>
 #endif
 
+#include <algorithm>
 #include <cctype>
 #include <cstdio>
 #include <fstream>
@@ -40,6 +41,14 @@ uint32_t fnv(std::string_view text) {
 } // namespace
 
 std::wstring arguments(const std::string& key) { return L"--jump=launch:" + hex(key); }
+
+bool address(std::wstring_view target) {
+    if (target.starts_with(L"shell:")) return true;
+    const auto colon = target.find(L"://");
+    return colon != std::wstring_view::npos && colon > 1 && std::all_of(target.begin(), target.begin() + static_cast<ptrdiff_t>(colon), [](wchar_t c) {
+        return (c >= L'a' && c <= L'z') || (c >= L'A' && c <= L'Z') || (c >= L'0' && c <= L'9') || c == L'.' || c == L'-' || c == L'+';
+    });
+}
 
 std::string slug(const std::string& key) {
     std::string text;
@@ -90,7 +99,14 @@ std::vector<std::filesystem::path> candidates(Place place, const std::wstring& t
     return {base / (name + L".lnk"), base / (name + L" (launchme).lnk")};
 }
 
-bool ours(const std::filesystem::path& file, const std::wstring& wanted) {
+// The end of the description of every shortcut Launchme makes: whose it is, whatever it starts.
+std::wstring markOf(const std::string& key) {
+    wchar_t text[32]{};
+    std::swprintf(text, std::size(text), L"(launchme %08x)", fnv(key));
+    return text;
+}
+
+bool ours(const std::filesystem::path& file, const std::string& key) {
     std::error_code ec;
     if (!std::filesystem::is_regular_file(file, ec)) return false;
     ComPtr<IShellLinkW> link;
@@ -98,7 +114,8 @@ bool ours(const std::filesystem::path& file, const std::wstring& wanted) {
     if (FAILED(CoCreateInstance(CLSID_ShellLink, nullptr, CLSCTX_INPROC_SERVER, IID_PPV_ARGS(link.GetAddressOf()))) ||
         FAILED(link.As(&persist)) || FAILED(persist->Load(file.c_str(), STGM_READ))) return false;
     wchar_t buffer[INFOTIPSIZE]{};
-    return SUCCEEDED(link->GetArguments(buffer, static_cast<int>(std::size(buffer)))) && wanted == buffer;
+    if (SUCCEEDED(link->GetArguments(buffer, static_cast<int>(std::size(buffer)))) && arguments(key) == buffer) return true;
+    return SUCCEEDED(link->GetDescription(buffer, static_cast<int>(std::size(buffer)))) && std::wstring_view(buffer).ends_with(markOf(key));
 }
 } // namespace
 
@@ -106,28 +123,40 @@ std::filesystem::path folder(Place place) { return knownPath(place == Place::des
 
 std::filesystem::path find(Place place, const std::string& key, const std::wstring& title) {
     const Com com;
-    const auto wanted = arguments(key);
-    for (const auto& file : candidates(place, title)) if (ours(file, wanted)) return file;
+    for (const auto& file : candidates(place, title)) if (ours(file, key)) return file;
     return {};
 }
 
 std::filesystem::path create(Place place, const Shortcut& shortcut) {
     const Com com;
-    const auto wanted = arguments(shortcut.key);
     const auto names = candidates(place, shortcut.title);
     std::filesystem::path target;
     std::error_code ec;
-    for (const auto& file : names) if (ours(file, wanted)) { target = file; break; }
+    for (const auto& file : names) if (ours(file, shortcut.key)) { target = file; break; }
     if (target.empty()) for (const auto& file : names) if (!std::filesystem::exists(file, ec)) { target = file; break; }
     if (target.empty() || shortcut.program.empty()) return {};
     std::filesystem::create_directories(target.parent_path(), ec);
     ComPtr<IShellLinkW> link;
     ComPtr<IPersistFile> persist;
     if (FAILED(CoCreateInstance(CLSID_ShellLink, nullptr, CLSCTX_INPROC_SERVER, IID_PPV_ARGS(link.GetAddressOf()))) || FAILED(link.As(&persist))) return {};
-    link->SetPath(shortcut.program.c_str());
-    link->SetArguments(wanted.c_str());
-    link->SetWorkingDirectory(shortcut.program.parent_path().c_str());
-    link->SetDescription(shortcut.title.c_str());
+    const auto& direct = shortcut.direct;
+    if (direct.target.empty()) {
+        link->SetPath(shortcut.program.c_str());
+        link->SetArguments(arguments(shortcut.key).c_str());
+        link->SetWorkingDirectory(shortcut.program.parent_path().c_str());
+    } else if (address(direct.target)) {
+        // A link's target is a file: Explorer opens the address with the program registered for it.
+        wchar_t windows[MAX_PATH]{};
+        GetWindowsDirectoryW(windows, MAX_PATH);
+        link->SetPath((std::filesystem::path(windows) / L"explorer.exe").c_str());
+        link->SetArguments((L"\"" + direct.target + L"\"").c_str());
+    } else {
+        const std::filesystem::path program(direct.target);
+        link->SetPath(program.c_str());
+        link->SetArguments(direct.arguments.c_str());
+        link->SetWorkingDirectory((direct.directory.empty() ? program.parent_path() : direct.directory).c_str());
+    }
+    link->SetDescription((shortcut.title.substr(0, 200) + L" " + markOf(shortcut.key)).c_str());
     link->SetIconLocation((shortcut.icon.empty() ? shortcut.program : shortcut.icon).c_str(), 0);
     if (FAILED(persist->Save(target.c_str(), TRUE))) return {};
     SHChangeNotify(SHCNE_CREATE, SHCNF_PATHW | SHCNF_FLUSHNOWAIT, target.c_str(), nullptr);
@@ -166,6 +195,22 @@ bool write(const std::filesystem::path& file, const std::string& text, mode_t mo
     std::filesystem::rename(part, file, ec);
     if (ec) std::filesystem::remove(part, ec);
     return !ec;
+}
+
+// What a direct shortcut starts, as separate words: the system's opener for an address, else the program.
+std::vector<std::string> directCommand(const Shortcut::Direct& direct) {
+    const auto target = utf8(direct.target);
+    std::vector<std::string> words;
+#ifdef __APPLE__
+    if (address(direct.target)) return {"/usr/bin/open", target};
+    if (std::filesystem::path(target).extension() == ".app") words = {"/usr/bin/open", target, "--args"};
+    else words = {target};
+#else
+    if (address(direct.target)) return {"xdg-open", target};
+    words = {target};
+#endif
+    for (auto& argument : process_spawn::splitArguments(utf8(direct.arguments))) words.push_back(std::move(argument));
+    return words;
 }
 
 #ifdef __APPLE__
@@ -213,7 +258,7 @@ std::filesystem::path folder(Place place) {
 std::filesystem::path find(Place place, const std::string& key, const std::wstring& title) {
     const auto base = folder(place);
     if (base.empty()) return {};
-    if (const auto usual = base / (nameOf({title, key, {}, {}}).string() + ".app"); ours(usual, key)) return usual;
+    if (const auto usual = base / (nameOf({title, key, {}, {}, {}}).string() + ".app"); ours(usual, key)) return usual;
     std::error_code ec; // Renamed, or the game was.
     int seen = 0;
     for (std::filesystem::directory_iterator item(base, std::filesystem::directory_options::skip_permission_denied, ec), end; !ec && item != end && ++seen <= 2000; item.increment(ec))
@@ -241,7 +286,14 @@ std::filesystem::path create(Place place, const Shortcut& shortcut) {
     plist += entry("CFBundlePackageType", "APPL") + entry("CFBundleVersion", "1") + entry("CFBundleShortVersionString", "1.0") + entry("LSApplicationCategoryType", "public.app-category.games");
     if (icon) plist += entry("CFBundleIconFile", "game");
     plist += entry(key_entry, utf8(hex(shortcut.key))) + "  <key>LSUIElement</key><true/>\n</dict></plist>\n"; // The script itself needs no place in the Dock.
-    const auto script = "#!/bin/sh\nexec " + process_spawn::shellQuote(shortcut.program.string()) + " " + utf8(arguments(shortcut.key)) + "\n";
+    std::string script = "#!/bin/sh\n";
+    if (shortcut.direct.target.empty()) script += "exec " + process_spawn::shellQuote(shortcut.program.string()) + " " + utf8(arguments(shortcut.key)) + "\n";
+    else {
+        if (!shortcut.direct.directory.empty()) script += "cd " + process_spawn::shellQuote(shortcut.direct.directory.string()) + " || exit 1\n";
+        script += "exec";
+        for (const auto& word : directCommand(shortcut.direct)) script += " " + process_spawn::shellQuote(word);
+        script += "\n";
+    }
     if (!write(contents / "MacOS" / "play", script, 0755) || !write(contents / "Info.plist", plist, 0644)) return {};
     std::filesystem::last_write_time(bundle, std::filesystem::file_time_type::clock::now(), ec); // Finder reads the icon again.
     return bundle;
@@ -317,7 +369,14 @@ std::filesystem::path create(Place place, const Shortcut& shortcut) {
     std::string text = "[Desktop Entry]\nType=Application\nVersion=1.0\n";
     text += "Name=" + value(utf8(shortcut.title)) + "\n";
     text += "Comment=Launchme\n";
-    text += "Exec=" + execArgument(shortcut.program.string()) + " " + utf8(arguments(shortcut.key)) + "\n";
+    if (shortcut.direct.target.empty()) text += "Exec=" + execArgument(shortcut.program.string()) + " " + utf8(arguments(shortcut.key)) + "\n";
+    else {
+        text += "Exec=";
+        bool first = true;
+        for (const auto& word : directCommand(shortcut.direct)) { text += (first ? "" : " ") + execArgument(word); first = false; }
+        text += "\n";
+        if (!shortcut.direct.directory.empty()) text += "Path=" + value(shortcut.direct.directory.string()) + "\n";
+    }
     text += "Icon=" + (shortcut.icon.empty() ? std::string("applications-games") : value(shortcut.icon.string())) + "\n";
     text += "Terminal=false\nCategories=Game;\nStartupNotify=false\n";
     text += "X-Launchme-Game=" + utf8(hex(shortcut.key)) + "\n";

@@ -84,6 +84,10 @@ void Launcher::settingsChoose(const Row& row) {
             dualsense_haptics_gains[std::clamp<size_t>(settings_state_.choice, 0, dualsense_haptics_gains.size() - 1)];
         sendDualSenseConfigure(); // Live, like the speaker.
     }
+    else if (row.id == Id::shortcuts_direct) {
+        const bool direct = settings_state_.choice == 1;
+        if (direct != settings_.shortcuts_direct) { settings_.shortcuts_direct = direct; refreshShortcuts(); }
+    }
     else if (row.id == Id::video_delay)
         settings_.video_delay = video_delays[std::clamp<size_t>(settings_state_.choice, 0, video_delays.size() - 1)];
     else if (row.id == Id::video_volume) {

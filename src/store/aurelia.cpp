@@ -119,7 +119,7 @@ std::vector<std::wstring> arguments(const Request& r) {
     case C::play:
         if (!r.text.empty() && r.text != L"windows" && r.text != L"macos") return {};
         add({L"play"}); if (!r.log.empty()) add({L"-vv"}); add({app, L"--no-update"});
-        if (r.text == L"windows") add({L"--platform", L"windows", L"--steam-mode", L"wine"}); else if (r.steam) add({L"--steam"});
+        if (r.text == L"windows") add({L"--platform", L"windows", L"--steam-mode", L"wine"}); else if (r.steam) add({L"--steam"}); else add({L"--steam-mode", L"none"});
         break;
 #else
     // Linux: no `--windows` (it would skip Proton); a Windows build runs through Aurelia's own
@@ -127,7 +127,9 @@ std::vector<std::wstring> arguments(const Request& r) {
     case C::play:
         add({L"play"}); if (!r.log.empty()) add({L"-vv"}); add({app, L"--no-update"});
         if (r.text == L"linux") add({L"--platform", L"linux"}); else if (!r.text.empty() && r.text != L"windows") return {};
-        if (r.steam) add({L"--steam"}); else if (r.text != L"linux") add({L"--steam-mode", L"none", L"--platform", L"windows"});
+        // "none" for the native build too: since 0.6.2 `play` starts Steam by itself for a game that uses Steamworks.
+        if (r.steam) add({L"--steam"}); else add({L"--steam-mode", L"none"});
+        if (!r.steam && r.text != L"linux") add({L"--platform", L"windows"});
         break;
 #endif
     case C::launch_targets: add({L"launch-targets", app}); break;

@@ -512,6 +512,11 @@ GameSaves locate(const GameQuery& query, const Environment& environment) {
             for (const auto& user : children(p.saves / L"0000000000000000", true))
                 for (const auto& game : children(user, true))
                     if (lower(game.filename().wstring()) == lower(title)) items.push_back(game);
+            // The family's newer layout, which a fork uses once it exists (savedata_factory.cpp): account\<user>\<title>\0
+            // and, for a console-wide save, device\<title>\0.
+            for (const auto& user : children(p.saves / L"account", true))
+                if (const auto game = user / title; isFolder(game)) items.push_back(game);
+            if (const auto game = p.saves / L"device" / title; isFolder(game)) items.push_back(game);
         }
     } else if (id == L"azahar") {
         const auto title = lower(game_serials::n3dsTitleId(query.rom));

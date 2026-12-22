@@ -637,6 +637,7 @@ struct AppSettings {
     bool screenshots_steam = true;
     bool screenshots_tile = false;          // Opt-in TV home tile (like add_game_tile); bottom bar is on by default.
     bool screenshots_bar = true;
+    bool shortcuts_direct = false; // Desktop and menu shortcuts start the game itself, not Launchme (game_links.cpp).
     // Bitmask of optional items shown on Tryb TV's bottom quick bar (quick_menu::bar_item).
     uint32_t quick_bar_mask = 0x7Fu;
     // Soundtrack player (src/app/music_player.cpp): independent of AppSettings::game_music.

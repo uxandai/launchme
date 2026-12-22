@@ -34,7 +34,7 @@ int macShortcuts() {
     SetEnvironmentVariableW(L"HOME", home.wstring().c_str());
     if (folder(Place::menu) != home / "Applications" || folder(Place::desktop) != home / "Desktop") return 20;
     std::ofstream(home / "icon.png", std::ios::binary) << "\x89PNG picture";
-    const Shortcut shortcut{L"Half-Life: Two & More", "steam:220", home / "it's launchme", home / "icon.png"};
+    const Shortcut shortcut{L"Half-Life: Two & More", "steam:220", home / "it's launchme", home / "icon.png", {}};
     if (!find(Place::menu, shortcut.key, shortcut.title).empty()) return 21;
     const auto made = create(Place::menu, shortcut);
     if (made != home / "Applications" / "Half-Life- Two & More 2.app" || find(Place::menu, shortcut.key, shortcut.title) != made) return 22;
@@ -49,6 +49,19 @@ int macShortcuts() {
     if (find(Place::menu, shortcut.key, shortcut.title).filename() != "Mine.app") return 28;
     if (!remove(Place::menu, shortcut.key, shortcut.title) || fs::exists(home / "Applications" / "Mine.app")) return 29;
     if (!fs::exists(home / "Applications" / "Half-Life- Two & More.app")) return 30;
+    // The game itself: its store's address, a program in its folder with arguments; the same application either way.
+    const auto scriptOf = [](const fs::path& bundle) {
+        std::ifstream file(bundle / "Contents" / "MacOS" / "play");
+        return std::string{std::istreambuf_iterator<char>(file), {}};
+    };
+    auto direct = shortcut;
+    direct.direct.target = L"steam://rungameid/220";
+    const auto store = create(Place::menu, direct);
+    if (scriptOf(store) != "#!/bin/sh\nexec '/usr/bin/open' 'steam://rungameid/220'\n" || find(Place::menu, shortcut.key, shortcut.title) != store) return 32;
+    direct.direct = {(home / "Games" / "hl2").wstring(), L"-novid \"two words\"", home / "Games"};
+    if (create(Place::menu, direct) != store || scriptOf(store).find("hl2' '-novid' 'two words'\n") == std::string::npos || !scriptOf(store).starts_with("#!/bin/sh\ncd ")) return 33;
+    if (create(Place::menu, shortcut) != store || scriptOf(store).find("--jump=launch:") == std::string::npos) return 34; // And back.
+    if (!address(L"steam://run/1") || !address(L"com.epicgames.launcher://apps/x") || !address(L"shell:AppsFolder\\a!b") || address(L"C:\\Games\\a.exe") || address(L"/usr/bin/x")) return 35;
     return create(Place::desktop, shortcut).parent_path() == home / "Desktop" ? 0 : 31;
 }
 #endif

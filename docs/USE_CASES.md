@@ -107,7 +107,7 @@ gap that stays, with the reason. Accounts, purchases and real store downloads ar
 | UC-101 | Identify a game and edit its texts | TV, D | `src/app/identify.cpp`, `src/app/metadata_find.cpp` | `metadata-find`, `rawg` | ✓ |
 | UC-102 | Change its cover, background and logo | TV, D | `src/app/artwork_browser.cpp`, `src/app/bulk_covers.cpp` | `bulk-covers`, `artwork-scheduling` | ✓ |
 | UC-103 | Change its file, arguments, folder, DLL overrides | TV, D | `src/app/custom_editor_keys.cpp`, `src/ui/custom_game_renderer.cpp` | `custom-games` | **fixed**: labels in plain words that fit |
-| UC-104 | Make a shortcut outside Launchme | TV, D | `src/platform/game_shortcuts.cpp` | shortcuts_tests | **fixed**: macOS gets a small app with the game's icon |
+| UC-104 | Make a shortcut outside Launchme | TV, D | `src/platform/game_shortcuts.cpp` | shortcuts_tests | **fixed**: macOS gets a small app with the game's icon; the shortcut starts the game through Launchme or directly |
 | UC-105 | Mods: ReShade, OptiScaler, DLSS | TV, D | `src/app/game_mods.cpp` | `game-mods`, game_mods_tests | **added** on Linux: ReShade, RenoDX, OptiScaler and DLSS for games in Proton. *Limit*: on macOS only emulators' own mods; [why](recommended-mods.md#systems) |
 | UC-106 | Back up and restore saves | TV, D | `src/app/save_backups.cpp`, `src/app/save_center.cpp` | ludusavi_tests, emulator_saves_tests | **fixed**: macOS downloaded Ludusavi for Linux |
 | UC-107 | A game's music | TV, D | `src/app/game_music.cpp`, `src/store/game_music.cpp` | `game-music`, game_music_tests | **fixed**: macOS downloaded yt-dlp for Linux |

@@ -1,4 +1,5 @@
 #pragma once
+#include <algorithm>
 #include "epic_account.hpp"
 #include "../net/json.hpp"
 
@@ -7,6 +8,18 @@
 namespace epic {
 std::wstring quoteArgument(std::wstring_view);
 std::optional<unsigned> downloadPercent(std::string_view line); // Hundredths of an actual reported percent.
+// What the helper's lines say of a download, in bytes: "Download size: 1.00 MiB", "Downloaded: 0.50 MiB". Until the
+// size is known, and with a helper that prints none, the percent alone (hundredths of 10000).
+class DownloadLines {
+public:
+    // True when the line changed done or total.
+    bool feed(std::string_view line);
+    uint64_t done() const { return total_ ? std::min(done_, total_) : percent_; }
+    uint64_t total() const { return total_ ? total_ : percent_ ? 10000 : 0; }
+private:
+    uint64_t done_ = 0, total_ = 0;
+    unsigned percent_ = 0;
+};
 std::optional<GameAction> launchAction(const json::Value&, const std::filesystem::path& install);
 std::vector<Game> installedGames(const std::filesystem::path& root);
 // Those of them that are builds for `system`, app → installed version (installed.json): Aktualizuj when Epic's differs.

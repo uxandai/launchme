@@ -49,7 +49,7 @@ int LauncherUiTest::storeUpdates(HWND window) {
     auto tide = store_game(GameSource::amazon, product, L"Tide Runner");
     auto pc = std::make_unique<PcLibraryMessage>(); pc->generation = app.pc_token_->load(); pc->library.visible = {fern, moss, lantern, tide};
     app.onPcLibrary(std::move(pc));
-    Game held{4242, L"Harbor Lights"}; held.installed = true; held.steam_update_waiting = true; held.last_played = 200;
+    Game held{4242, L"Harbor Lights"}; held.installed = true; held.client_update_waiting = true; held.last_played = 200;
     held.install_directory = root / L"steamapps" / L"common" / L"Harbor Lights";
     Game current{4243, L"Quiet Shore"}; current.installed = true; current.last_played = 100;
     current.install_directory = root / L"steamapps" / L"common" / L"Quiet Shore";

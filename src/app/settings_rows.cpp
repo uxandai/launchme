@@ -279,13 +279,15 @@ void Launcher::buildSettingsRows() {
         if (settings_state_.at(Page::custom_games)) { customGamesSettingsRows(); break; } // Under DRM-free: the games added by hand.
         if (settings_state_.platform()) { pcSettingsRows(); break; } // A platform's page (DRM-free: its folders and games).
         if (settings_state_.at(Page::game_shortcuts)) { // One game's shortcuts (its menu → Skróty in Tryb TV).
+            const auto direct = settings_.shortcuts_direct ? directShortcut(shortcuts_game_) : GameAction{};
             for (const auto place : {ShortcutPlace::desktop, ShortcutPlace::menu, ShortcutPlace::steam}) {
                 if (!shortcutAvailable(shortcuts_game_, place)) continue;
                 const bool there = hasShortcut(shortcuts_game_, place);
                 Row row{place == ShortcutPlace::desktop ? Id::launch_shortcut_desktop : place == ShortcutPlace::menu ? Id::launch_shortcut_menu : Id::launch_steam,
                         Control::toggle, shortcutPlaceName(place),
                         place == ShortcutPlace::steam ? std::wstring(tr(L"Skrót z grafikami w bibliotece Steam, także na Steam Decku."))
-                                                      : std::wstring(tr(L"Uruchamia grę przez Launchme, z jej opcjami uruchamiania.")),
+                        : !direct ? std::wstring(tr(L"Uruchamia grę przez Launchme, z jej opcjami uruchamiania."))
+                        : std::wstring(game_shortcuts::address(direct.target) ? tr(L"Uruchamia grę w jej kliencie, bez Launchme.") : tr(L"Uruchamia plik gry, bez Launchme.")),
                         {}, there};
                 add(std::move(row));
             }
@@ -309,9 +311,15 @@ void Launcher::buildSettingsRows() {
         if (settings_state_.at(Page::home_rows)) { homeRowsSettingsRows(add); break; } // Ekran główny i kolekcje (home_rows.cpp).
         if (settings_state_.at(Page::home_row)) { homeRowSettingsRows(settings_state_.top()->key, add); break; } // One row's page.
         if (settings_state_.at(Page::outside_shortcuts)) {
+            Row target{Id::shortcuts_direct, Control::choice, tr(L"Skróty uruchamiają"),
+                       tr(L"Bezpośrednio: plik gry albo jej klienta (np. Steam), bez opcji z Launchme. Gdy gra tego nie obsługuje, startuje przez Launchme.")};
+            target.choices = {{tr(L"Grę przez Launchme")}, {tr(L"Grę bezpośrednio")}};
+            target.choice = settings_.shortcuts_direct ? 1 : 0;
+            target.value = target.choices[target.choice].label;
+            add(std::move(target));
             if (shortcutsEverywhere(false))
                 add({Id::shortcuts_all_menu, Control::action, shortcutPlaceName(ShortcutPlace::menu),
-                     tr(L"Dodaje skróty wszystkich zainstalowanych gier (startują przez Launchme)."), tr(L"Dodaj wszystkie")});
+                     tr(L"Dodaje skróty wszystkich zainstalowanych gier."), tr(L"Dodaj wszystkie")});
             if (shortcutsEverywhere(true))
                 add({Id::shortcuts_all_steam, Control::action, L"Steam",
                      tr(L"Dodaje gry spoza Steam jako skróty w bibliotece Steam (także na Steam Decku)."), tr(L"Dodaj wszystkie")});

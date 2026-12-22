@@ -87,7 +87,7 @@ struct Game {
     bool preloaded = false;
     // Steam: an update the client holds back (UpdateRequired with nothing transferring, e.g. "only
     // update when launched" or a scheduled update); Aktualizuj opens Steam's Downloads page.
-    bool steam_update_waiting = false;
+    bool client_update_waiting = false;
     // Steam Family Sharing: borrowed from another member of the account's Steam Family (Aurelia's
     // list); it installs and starts through the Steam client, which authorises the licence.
     bool family_shared = false;

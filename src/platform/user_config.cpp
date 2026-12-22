@@ -180,6 +180,7 @@ constexpr FlagSetting flag_settings[] = {
     {"screenshots_steam", &AppSettings::screenshots_steam},
     {"screenshots_tile", &AppSettings::screenshots_tile},
     {"screenshots_bar", &AppSettings::screenshots_bar},
+    {"shortcuts_direct", &AppSettings::shortcuts_direct},
     {"music_tile", &AppSettings::music_tile},
     {"music_bar", &AppSettings::music_bar},
     {"music_mute_on_game", &AppSettings::music_mute_on_game},

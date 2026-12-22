@@ -204,13 +204,26 @@ int main() {
         const auto directory = text_encoding::utf8(game_dir.generic_wstring());
         atomic_file::write(profile / L"installed.json", "{\"AppOne\":{\"app_name\":\"AppOne\",\"install_path\":\"" + directory +
             "\",\"title\":\"Installed fixture\",\"platform\":\"Windows\",\"executable\":\"game.exe\",\"version\":\"1\"}}");
-        line("[DLManager] INFO: Progress: 50.00% (1/2)"); return {true};
+        line("[cli] INFO: Install size: 4096.00 MiB");
+        line("[cli] INFO: Download size: 2048.00 MiB (Compression savings: 50.0%)");
+        line("[DLManager] INFO: = Progress: 50.00% (1/2), Running for 00:00:10, ETA: 00:00:10");
+        line("[DLManager] INFO:  - Downloaded: 1024.00 MiB, Written: 2048.00 MiB"); return {true};
     };
     auto native = makeRunner(install_root, std::move(ops)); gog::InstallRequest request; request.product = "AppOne"; request.install_directory = game_dir;
-    const auto progress = [](auto, auto, auto) {};
+    uint64_t bytes_done = 0, bytes_total = 0; // What Pobierania shows: bytes, so a rate and a size.
+    const auto progress = [&](auto, uint64_t done, uint64_t total) { if (total) { bytes_done = done; bytes_total = total; } };
     CHECK(!native->install(session().tokens, game(), request, never, progress));
     CHECK(credentials_ok && !std::filesystem::exists(profile / L"user.json") && installedGames(install_root).empty());
     verified = true; CHECK(native->install(session().tokens, game(), request, never, progress));
+    CHECK(bytes_total == 2048ull << 20 && bytes_done == 1024ull << 20);
+    {
+        DownloadLines lines; // No size printed: the percent alone. Never more than the whole.
+        CHECK(!lines.feed("[Core] INFO: Trying to re-use existing login session...") && !lines.total());
+        CHECK(lines.feed("Progress: 12.34% (12/100)") && lines.done() == 1234 && lines.total() == 10000);
+        CHECK(!lines.feed("Downloaded: 5.00 MiB") && !lines.feed("Download size: lots"));
+        CHECK(lines.feed("Download size: 4.00 MiB") && lines.total() == 4ull << 20 && !lines.done());
+        CHECK(lines.feed("Downloaded: 5.00 MiB") && lines.done() == lines.total() && !lines.feed("Progress: 50.00%"));
+    }
     CHECK(installedGames(install_root).size() == 1 && installedGames(install_root)[0].epic_managed);
     CHECK(!std::filesystem::exists(profile / L"user.json"));
     const auto passed = [&](const wchar_t* value) { return std::find(asked.begin(), asked.end(), value) != asked.end(); };

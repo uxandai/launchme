@@ -3601,7 +3601,7 @@ constexpr Entry entries[] = {
     {L"Grafiki gier podczas bezczynności: styl, czas i podgląd.", L"Artes dos jogos durante inatividade: estilo, tempo e prévia."},
     {L"Automatyczna kopia w Ludusavi po zamknięciu gry.", L"Backup automático no Ludusavi ao fechar um jogo."},
     {L"Program do kopii zapisów (baza PCGamingWiki), pobierany z GitHuba.", L"Ferramenta de backup de saves (base PCGamingWiki), baixada do GitHub."},
-    {L"Dodaje skróty wszystkich zainstalowanych gier (startują przez Launchme).", L"Adiciona atalhos para todos os jogos instalados (iniciados pelo Launchme)."},
+    {L"Dodaje skróty wszystkich zainstalowanych gier.", L"Adiciona atalhos para todos os jogos instalados."},
     {L"Dodaje gry spoza Steam jako skróty w bibliotece Steam (także na Steam Decku).", L"Adiciona jogos fora do Steam como atalhos na biblioteca do Steam (também no Steam Deck)."},
     {L"Także gry bez instalacji, według daty dodania.", L"Inclui jogos não instalados, ordenados por data de adição."},
     {L"Gry oznaczone w Steam jako ukryte lub prywatne.", L"Jogos marcados como ocultos ou privados no Steam."},

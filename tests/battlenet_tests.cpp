@@ -68,7 +68,13 @@ int main() try {
     const auto key = gameKey(game);
     write(database, record("hs_beta", "hsb", folder, state(true, true, false)));
     scan = battlenet::scan(database, aggregate, client);
-    require(scan.games.size() == 1 && !scan.games[0].installed && scan.games[0].installation.active(), "partial playable is not ready");
+    require(scan.games.size() == 1 && scan.games[0].installed && scan.games[0].client_update_waiting && !scan.games[0].installation.active() &&
+        primaryGameAction(scan.games[0]).arguments == L"--exec=\"launch WTCG\"", "an installed game with a newer version waits for its update, it does not install");
+    write(database, record("hs_beta", "hsb", folder, state(true, false, false)));
+    require(battlenet::scan(database, aggregate, client).games[0].client_update_waiting, "a required update, not an installation");
+    write(database, record("hs_beta", "hsb", folder, state(false, true, false)));
+    scan = battlenet::scan(database, aggregate, client);
+    require(scan.games.size() == 1 && !scan.games[0].installed && !scan.games[0].client_update_waiting && scan.games[0].installation.active(), "partial playable is not ready");
     require(!scan.games[0].installation.percent() && gameKey(scan.games[0]) == key, "completion is not live percent; stable key");
     require(primaryGameAction(scan.games[0]).target == client && primaryGameAction(scan.games[0]).arguments.empty() &&
         primaryGameAction(scan.games[0]).kind == ActionKind::open_client, "active installation opens Battle.net only");

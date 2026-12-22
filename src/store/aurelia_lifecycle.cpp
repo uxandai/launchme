@@ -79,7 +79,8 @@ Reply launchStandalone(const Transport& invoke, Request request, const Cancel& c
         for (const auto& target : choices->elements) {
             if (text(target, "platform") == "windows" && text(target, "steam_mode") == windows_mode && flag(target, "available")) standalone = true;
 #ifndef _WIN32
-            if (text(target, "platform") == own && flag(target, "available")) native = true;
+            // Since 0.6.0 a native build is listed twice, without Steam ("none"; null before) and with it ("host").
+            if (text(target, "platform") == own && text(target, "steam_mode") != "host" && flag(target, "available")) native = true;
 #endif
         }
 #ifndef _WIN32

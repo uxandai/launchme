@@ -154,7 +154,7 @@ std::optional<Game> manifest(const std::filesystem::path& path, bool& complete) 
     // installation has it only once it is complete (content_log: "Fully Installed,Update Running").
     game.installation.update = game.installation.active() && (state & 4);
     game.installed = (state & 4) && size && !(state & 2048) && !game.installation.active();
-    game.steam_update_waiting = game.installed && (state & 2) && !transferring;
+    game.client_update_waiting = game.installed && (state & 2) && !transferring;
     game.size_bytes = size;
     if (game.app_id == 480 || (!game.installed && !game.installation.active()) || steamTool(game)) return std::nullopt;
     return game;

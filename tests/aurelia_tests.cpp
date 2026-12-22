@@ -33,13 +33,13 @@ json::Value parsed(std::string_view text) { const auto v = json::parse(text); if
 // The compat list: the minimum and the pinned release; tags with or without "v".
 int compatList() {
     using S = aurelia::Support;
-    if (aurelia::minimum_version != L"v0.3.1" || aurelia::pinned_version != L"v0.5.8" ||
+    if (aurelia::minimum_version != L"v0.3.1" || aurelia::pinned_version != L"v0.7.0" ||
         aurelia::pinned_version != aurelia::compatible_versions[std::size(aurelia::compatible_versions) - 1]) return 1;
     if (aurelia::support(L"") != S::missing || aurelia::support(L"garbage") != S::missing) return 2;
     if (aurelia::support(L"v0.2.6") != S::outdated || aurelia::support(L"0.3.0") != S::outdated) return 3;
-    if (aurelia::support(L"v0.3.1") != S::older || aurelia::support(L"0.4.1") != S::older || aurelia::support(L"v0.5.7") != S::older) return 4;
-    if (aurelia::support(L"v0.5.8") != S::supported || aurelia::support(L"0.5.8") != S::supported) return 5;
-    if (aurelia::support(L"v0.5.9") != S::newer || aurelia::support(L"v1.0.0") != S::newer) return 6;
+    if (aurelia::support(L"v0.3.1") != S::older || aurelia::support(L"0.4.1") != S::older || aurelia::support(L"v0.5.8") != S::older) return 4;
+    if (aurelia::support(L"v0.7.0") != S::supported || aurelia::support(L"0.7.0") != S::supported) return 5;
+    if (aurelia::support(L"v0.7.1") != S::newer || aurelia::support(L"v1.0.0") != S::newer) return 6;
     if (aurelia::releaseUrl(L"v0.5.7") != L"https://api.github.com/repos/Drackrath/Aurelia/releases/tags/v0.5.7") return 7;
     // config game: read only, the game's id.
     if (aurelia::arguments({aurelia::Command::game_config, 902}) != std::vector<std::wstring>{L"--json", L"config", L"game", L"902"}) return 8;
@@ -108,7 +108,7 @@ int main(int argc, char** argv) {
     // macOS: the Mac's own build plainly, a Windows one through the Windows Steam client in Wine.
     CHECK(aurelia::arguments(request) == std::vector<std::wstring>({L"--json", L"play", L"902", L"--no-update", L"--steam"}));
     request.steam = false; request.text = L"macos";
-    CHECK(aurelia::arguments(request) == std::vector<std::wstring>({L"--json", L"play", L"902", L"--no-update"}));
+    CHECK(aurelia::arguments(request) == std::vector<std::wstring>({L"--json", L"play", L"902", L"--no-update", L"--steam-mode", L"none"}));
     request.text = L"windows";
     CHECK(aurelia::arguments(request) == std::vector<std::wstring>({L"--json", L"play", L"902", L"--no-update", L"--platform", L"windows", L"--steam-mode", L"wine"}));
     request.text = L"linux"; CHECK(aurelia::arguments(request).empty());
@@ -126,7 +126,7 @@ int main(int argc, char** argv) {
         CHECK(std::find(standalone.begin(), standalone.end(), L"--windows") == standalone.end());
     }
     request.text = L"linux";
-    CHECK(aurelia::arguments(request) == std::vector<std::wstring>({L"--json", L"play", L"902", L"--no-update", L"--platform", L"linux"}));
+    CHECK(aurelia::arguments(request) == std::vector<std::wstring>({L"--json", L"play", L"902", L"--no-update", L"--platform", L"linux", L"--steam-mode", L"none"}));
     request.text = L"macos"; CHECK(aurelia::arguments(request).empty());
     request = {C::install, 902}; CHECK(aurelia::arguments(request) == std::vector<std::wstring>({L"--json", L"install", L"902"}));
     request.text = L"linux"; request.folder = L"/games/steam";
@@ -280,8 +280,8 @@ int main(int argc, char** argv) {
     CHECK(!aurelia::saveLibraryCache(root / L"cache", 0, roster));
     std::vector<C> calls; bool shared = false, target = true, conflict = false, upload_failure = false, native = false, play_failure = false, play_cancel = false, cloud_off = false;
 #ifdef __APPLE__ // Its own names for the native build and for how a Windows one runs.
-    const std::string native_targets = R"({"targets":[{"id":"macos","platform":"macos","steam_mode":null,"available":true},{"platform":"windows","steam_mode":"wine","available":true}]})";
-    const std::string windows_targets = R"({"targets":[{"platform":"windows","steam_mode":"wine","available":true}]})";
+    const std::string native_targets = R"({"targets":[{"id":"macos","platform":"macos","steam_mode":"none","available":true},{"id":"macos-host","platform":"macos","steam_mode":"host","available":true},{"platform":"windows","steam_mode":"wine","available":true}]})";
+    const std::string windows_targets = R"({"targets":[{"id":"macos-host","platform":"macos","steam_mode":"host","available":true},{"platform":"windows","steam_mode":"wine","available":true}]})";
     {
         const auto there = aurelia::steamWine({true, false, parsed(R"({"steam_exe_present":true,"saved_login":true,"logged_in":false,"steam_wine_runner_configured":true})")});
         CHECK(there.known && there.installed && there.signed_in && there.runner);
@@ -289,7 +289,7 @@ int main(int argc, char** argv) {
     }
 #else
     const std::string native_targets = R"({"targets":[{"id":"linux","platform":"linux","steam_mode":null,"available":true},{"platform":"windows","steam_mode":"none","available":true}]})";
-    const std::string windows_targets = R"({"targets":[{"platform":"windows","steam_mode":"none","available":true}]})";
+    const std::string windows_targets = R"({"targets":[{"id":"linux-host","platform":"linux","steam_mode":"host","available":true},{"platform":"windows","steam_mode":"none","available":true}]})";
 #endif
     std::wstring played; // The build `play` was asked for (Linux).
     std::filesystem::path synced_log; // The log a sync was given.

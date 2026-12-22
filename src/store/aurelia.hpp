@@ -25,7 +25,9 @@ inline constexpr wchar_t latest_url[] = L"https://api.github.com/repos/Drackrath
 // updates to. A newer Launchme moves the list on (adds releases, raises the first).
 inline constexpr const wchar_t* compatible_versions[] = {
     L"v0.3.1", L"v0.4.0", L"v0.4.1",
-    L"v0.5.0", L"v0.5.1", L"v0.5.2", L"v0.5.3", L"v0.5.4", L"v0.5.5", L"v0.5.6", L"v0.5.7", L"v0.5.8"
+    L"v0.5.0", L"v0.5.1", L"v0.5.2", L"v0.5.3", L"v0.5.4", L"v0.5.5", L"v0.5.6", L"v0.5.7", L"v0.5.8",
+    L"v0.6.0", L"v0.6.1", L"v0.6.2",
+    L"v0.7.0"
 };
 inline constexpr std::wstring_view minimum_version = compatible_versions[0];
 inline constexpr std::wstring_view pinned_version = compatible_versions[std::size(compatible_versions) - 1];

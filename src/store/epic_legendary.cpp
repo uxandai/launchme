@@ -271,7 +271,8 @@ public:
             L"--game-folder", request.install_directory.filename().wstring(), L"--platform", request.system == GameSystem::mac ? L"Mac" : L"Windows", L"--skip-dlcs", L"--disable-sdl"};
         if (repair) args.push_back(L"--repair-and-update");
         progress(gog::InstallState::downloading, 0, 0);
-        auto proc = operations_.invoke(exe, profile_, args, cancel, [&](auto line) { if (const auto p = downloadPercent(line)) progress(gog::InstallState::downloading, *p, 10000); });
+        DownloadLines lines;
+        auto proc = operations_.invoke(exe, profile_, args, cancel, [&](auto line) { if (lines.feed(line)) progress(gog::InstallState::downloading, lines.done(), lines.total()); });
         if (!proc.ok) return {cancel() ? Failure::cancelled : Failure::helper};
         // Legendary may exit 0 after a failed child download. A full verification
         // and valid executable are required before our local installation marker.
@@ -335,6 +336,22 @@ std::optional<unsigned> downloadPercent(std::string_view line) {
     const auto value = std::string(line.substr(0, end)); char* tail = nullptr; const double percent = strtod(value.c_str(), &tail);
     if (tail != value.c_str() + value.size() || !std::isfinite(percent) || percent < 0 || percent > 100) return {};
     return static_cast<unsigned>(std::round(percent * 100));
+}
+namespace {
+// "<label>1234.56 MiB" anywhere in the line.
+std::optional<uint64_t> mebibytes(std::string_view line, std::string_view label) {
+    const auto begin = line.find(label); if (begin == line.npos) return {};
+    line.remove_prefix(begin + label.size()); const auto end = line.find(" MiB"); if (end == line.npos || !end || end > 16) return {};
+    const auto value = std::string(line.substr(0, end)); char* tail = nullptr; const double size = strtod(value.c_str(), &tail);
+    if (tail != value.c_str() + value.size() || !std::isfinite(size) || size < 0 || size > 1e9) return {};
+    return static_cast<uint64_t>(size * 1024 * 1024);
+}
+}
+bool DownloadLines::feed(std::string_view line) {
+    if (const auto size = mebibytes(line, "Download size: ")) { total_ = *size; done_ = 0; return true; }
+    if (const auto bytes = mebibytes(line, "Downloaded: ")) { done_ = *bytes; return total_ != 0; }
+    if (const auto percent = downloadPercent(line)) { percent_ = *percent; return !total_; }
+    return false;
 }
 std::optional<GameAction> launchAction(const json::Value& json, const std::filesystem::path& install) {
     if (wide(field(json, "game_directory")) != install.wstring() || !field(json, "pre_launch_command").empty()) return {};

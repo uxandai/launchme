@@ -505,6 +505,9 @@ private:
     // The game's icon for its shortcuts: its own .exe (Windows), else its cover on a square canvas
     // (.ico on Windows, PNG on Linux) in <data>/shortcut-icons; empty for none.
     std::filesystem::path shortcutIcon(const Game& game) const;
+    GameAction directShortcut(const Game& game) const; // Empty: only Launchme can start it.
+    game_shortcuts::Shortcut shortcutOf(const Game& game);
+    void refreshShortcuts();
     // Dodaj do Steam: Launchme's shortcut of the game in Steam (it starts the game through Launchme,
     // with its options, and lasts as long as the game); its appid, 0 when the game has none.
     uint32_t steamShortcut(const Game& game) const;

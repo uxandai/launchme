@@ -266,6 +266,7 @@ bool saveAppSettings(const AppSettings& settings, const std::filesystem::path& f
            << "screenshots_steam=" << settings.screenshots_steam << '\n'
            << "screenshots_tile=" << settings.screenshots_tile << '\n'
            << "screenshots_bar=" << settings.screenshots_bar << '\n'
+           << "shortcuts_direct=" << settings.shortcuts_direct << '\n'
            << "music_tile=" << settings.music_tile << '\n'
            << "music_bar=" << settings.music_bar << '\n'
            << "music_mute_on_game=" << settings.music_mute_on_game << '\n'

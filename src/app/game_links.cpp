@@ -1,6 +1,7 @@
 // Skróty: a game's shortcuts outside Launchme (src/platform/game_shortcuts.hpp) on the desktop, in the
 // Start menu (Linux: the applications menu) and in Steam (shortcuts.vdf). They start the game through
-// Launchme, with its launch options; the desktop's game menu and Tryb TV's Details "…" list them.
+// Launchme, with its launch options, or (Skróty poza Launchme → Skróty uruchamiają; not Steam's) the game
+// itself; the desktop's game menu and Tryb TV's Details "…" list them.
 #include "launcher.hpp"
 #include "../artwork/cover_cache.hpp"
 #include "../artwork/image_codec.hpp"
@@ -206,17 +207,59 @@ void Launcher::addShortcutsForAll(ShortcutPlace place) {
             if (setSteamShortcut(game, true, false)) ++added; else ++failed;
             continue;
         }
-        game_shortcuts::Shortcut shortcut;
-        shortcut.title = game.name;
-        shortcut.key = gameKey(game);
-        shortcut.program = shortcutProgram(true);
-        shortcut.icon = shortcutIcon(game);
+        const auto shortcut = shortcutOf(game);
         if (!shortcut.program.empty() && !game_shortcuts::create(placeOf(place == ShortcutPlace::desktop), shortcut).empty()) ++added; else ++failed;
     }
     std::wstring detail = tr(L"Dodano: ") + std::to_wstring(added);
     if (failed) detail += std::wstring(L" · ") + tr(L"nie udało się: ") + std::to_wstring(failed);
     if (place == ShortcutPlace::steam && added && steam_accounts::runningSteamProcess()) detail += std::wstring(L" · ") + tr(L"Uruchom ponownie Steam, aby zobaczyć zmianę.");
     showNotification(failed && !added ? NotificationKind::error : NotificationKind::download, shortcutPlaceName(place), detail);
+}
+
+// What a shortcut starts without Launchme: the game's program, or its store's client by the game's address.
+// Empty when only Launchme can start it: a sign-in or a helper goes along (Aurelia, Legendary, Nile, the Xbox
+// helper), Proton or Wine, a plugin, a script of its own.
+GameAction Launcher::directShortcut(const Game& game) const {
+    if (!isGame(game) || !game.installed || game.preloaded || launcherTile(game)) return {};
+    if (aureliaManaged(game) || game.epic_managed || game.xbox_own_install || game.openbnet_managed || launchScripts(gameKey(game)) || selectedLaunchProvider(game)) return {};
+    auto action = primaryGameAction(game);
+    std::error_code ec;
+    // GOG's games need no client: the program itself, when it is known.
+    if (game.source == GameSource::gog && game.executable.is_absolute() && std::filesystem::is_regular_file(game.executable, ec) &&
+        std::filesystem::path(action.target) != game.executable)
+        action = {game.executable.wstring(), {}, game.install_directory.empty() ? game.executable.parent_path() : game.install_directory, ActionKind::play};
+    if (!action || action.kind != ActionKind::play || !action.environment.empty() || action.compat || !action.wrapper.empty() || action.hidden) return {};
+    if (const auto options = launchArguments(game); !options.empty()) // A Steam game's own options go with its address.
+        action = steamOptionsAction(std::move(action), steam_executable_(), game.app_id, options, true);
+    if (game_shortcuts::address(action.target)) return action;
+#ifndef _WIN32
+    if (compatGame(game)) return {};
+#endif
+    return std::filesystem::path(action.target).is_absolute() && std::filesystem::exists(action.target, ec) ? action : GameAction{};
+}
+
+game_shortcuts::Shortcut Launcher::shortcutOf(const Game& game) {
+    game_shortcuts::Shortcut shortcut;
+    shortcut.title = game.name;
+    shortcut.key = gameKey(game);
+    shortcut.program = shortcutProgram(true);
+    shortcut.icon = shortcutIcon(game);
+    if (settings_.shortcuts_direct)
+        if (auto action = directShortcut(game)) shortcut.direct = {std::move(action.target), std::move(action.arguments), std::move(action.working_directory)};
+    return shortcut;
+}
+
+// Skróty uruchamiają changed: the shortcuts already made (desktop, menu) start games the new way too.
+void Launcher::refreshShortcuts() {
+    size_t changed = 0;
+    for (const auto& game : grouped_library_) {
+        if (!isGame(game) || !game.installed || gameKey(game).empty()) continue;
+        for (const auto place : {game_shortcuts::Place::desktop, game_shortcuts::Place::menu}) {
+            if (game_shortcuts::find(place, gameKey(game), game.name).empty()) continue;
+            if (!game_shortcuts::create(place, shortcutOf(game)).empty()) ++changed;
+        }
+    }
+    if (changed) showNotification(NotificationKind::launch, tr(L"Zmieniono skróty"), std::to_wstring(changed));
 }
 
 // A game that leaves the library takes Launchme's shortcuts of it along.
@@ -285,11 +328,7 @@ void Launcher::setShortcut(const Game& game, ShortcutPlace place, bool add) {
 #endif
         return;
     }
-    game_shortcuts::Shortcut shortcut;
-    shortcut.title = game.name;
-    shortcut.key = gameKey(game);
-    shortcut.program = shortcutProgram(true);
-    shortcut.icon = shortcutIcon(game);
+    const auto shortcut = shortcutOf(game);
     const auto file = shortcut.program.empty() ? std::filesystem::path{} : game_shortcuts::create(where, shortcut);
     if (file.empty()) {
         showNotification(NotificationKind::error, tr(L"Nie udało się utworzyć skrótu"), game_shortcuts::folder(where).wstring());

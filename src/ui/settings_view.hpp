@@ -134,7 +134,7 @@ enum class Id { font, home_layout, ui_accent, accent, uninstalled, emulation, mu
                    // An emulator's data folder chosen by hand (Row::key its ID), and found by itself again.
                    save_emulator_folder, save_emulator_auto,
                    // Biblioteka → Skróty gier: every installed game into the Start/applications menu or Steam.
-                   shortcuts_all_menu, shortcuts_all_steam,
+                   shortcuts_direct, shortcuts_all_menu, shortcuts_all_steam,
                    // A game's (or the default) options: their search and its clearing; WINEDLLOVERRIDES
                    // from the presets list (Row::key their DLLs) or typed in.
                    launch_search, launch_search_clear, launch_dll_preset, launch_dll_add,

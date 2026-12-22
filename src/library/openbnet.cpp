@@ -234,7 +234,7 @@ void apply(StoreLibrary& library, const Locations& paths) {
             }
         }
         for (const auto* list : {&library.visible, &library.private_games}) for (const auto& game : *list) {
-            if (game.source != GameSource::battlenet || !game.installed || game.installation.active()) continue;
+            if (game.source != GameSource::battlenet || !game.installed || game.installation.active() || game.client_update_waiting) continue;
             for (const auto& code : activeProducts(game.install_directory))
                 if (ascii_text::equalIgnoreCase(family(code), game.source_id)) installs.try_emplace(code, game.install_directory);
         }
@@ -254,7 +254,7 @@ void apply(StoreLibrary& library, const Locations& paths) {
         for (auto* list : {&library.visible, &library.private_games}) for (auto& candidate : *list)
             if (candidate.source == GameSource::battlenet && ascii_text::equalIgnoreCase(candidate.source_id, id))
                 game = &candidate;
-        if (game && game->installation.active()) continue;
+        if (game && (game->installation.active() || game->client_update_waiting)) continue; // Battle.net updates it first.
         if (game && !game->installed && !game->manifest_path.empty()) continue;
         const auto saved = paths.native_windows ? savedFolder(paths.settings, item.code) : fs::path{};
         if (!saved.empty() && (!game || !game->installed)) installs[item.code] = saved;

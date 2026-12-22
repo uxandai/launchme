@@ -259,7 +259,7 @@ std::wstring isoDate(std::string_view input) {
 bool applicable(Source source, const Query& query) {
     if (source == Source::igdb) return !query.igdb_client.empty() && !query.igdb_secret.empty() && !query.title.empty();
     if (source == Source::thegamesdb) return !query.thegamesdb_key.empty() && !query.title.empty();
-    return source != Source::titledb || (!query.switch_id.empty() && query.switch_id.starts_with("01"));
+    return source != Source::titledb || (!query.switch_id.empty() && (query.switch_id.starts_with("01") || query.switch_id.starts_with("04")));
 }
 
 // --- Nintendo eShop (Europe) ------------------------------------------------
