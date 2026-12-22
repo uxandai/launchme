@@ -347,7 +347,7 @@ if(NOT APPLE)
     list(APPEND LAUNCHME_CORE_LIBS PkgConfig::LIBPULSE)
 endif()
 if(NOT SDL3_INCLUDE_DIR IN_LIST CMAKE_CXX_IMPLICIT_INCLUDE_DIRECTORIES) # -I/usr/include would break #include_next.
-    set_property(SOURCE src/platform/audio_sdl.cpp src/platform/video_player_ffmpeg.cpp APPEND PROPERTY INCLUDE_DIRECTORIES "${SDL3_INCLUDE_DIR}")
+    set_property(SOURCE src/platform/audio_sdl.cpp src/platform/video_player_ffmpeg.cpp src/platform/system_theme.cpp APPEND PROPERTY INCLUDE_DIRECTORIES "${SDL3_INCLUDE_DIR}")
 endif()
 list(APPEND LAUNCHME_CORE_LIBS PkgConfig::FFMPEG "${SDL3_LIBRARY}")
 

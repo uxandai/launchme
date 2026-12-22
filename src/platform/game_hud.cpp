@@ -114,10 +114,10 @@ bool prepareFrames() {
 }
 
 std::string dxmtLimit(std::string config, int limit) {
-    constexpr std::string_view key = "d3d11.preferredMaxFrameRate";
-    if (limit <= 0 || config.find(key) != std::string::npos) return config;
+    constexpr std::string_view option = "d3d11.preferredMaxFrameRate";
+    if (limit <= 0 || config.find(option) != std::string::npos) return config;
     if (!config.empty() && config.back() != ';') config += ';';
-    return config + std::string(key) + "=" + std::to_string(limit);
+    return config + std::string(option) + "=" + std::to_string(limit);
 }
 Variables variables([[maybe_unused]] const Look& look) {
 #if defined(__APPLE__)
