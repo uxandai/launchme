@@ -538,7 +538,7 @@ int main() {
         if (loaded.hide_home_game_background != home || loaded.hide_details_game_background == home) return 704;
     }
     // Aurelia and Steam: what Aurelia manages, its cloud, Steam switched off and a game's account.
-    auto steam = config; steam.steam_enabled = false; steam.aurelia_default = true; steam.aurelia_windows_builds = true; steam.steam_windows_mode = "steamplay-mac"; steam.aurelia_cloud = false;
+    auto steam = config; steam.steam_enabled = false; steam.aurelia_default = true; steam.aurelia_windows_builds = true; steam.aurelia_stand_in = true; steam.friends_bar = false; steam.steam_windows_mode = "steamplay-mac"; steam.aurelia_cloud = false;
     steam.openbnet_enabled = true;
     steam.openbnet_folder = std::filesystem::absolute(file).parent_path() / "Battle.net Games";
     steam.aurelia_steam = {"620"}; steam.steam_launch_accounts["400"] = 76561198000000002ULL;
@@ -547,9 +547,9 @@ int main() {
         const auto loaded = loadAppSettings(file);
         if (AppSettings{}.openbnet_enabled || !loaded.openbnet_enabled || loaded.openbnet_folder != steam.openbnet_folder ||
             !parseAppSettings("openbnet_folder=relative\n").openbnet_folder.empty()) return 701;
-        if (loaded.steam_enabled || !loaded.aurelia_default || !loaded.aurelia_windows_builds || loaded.steam_windows_mode != "steamplay-mac" || loaded.aurelia_cloud || loaded.aurelia_steam != std::unordered_set<std::string>{"620"} ||
+        if (loaded.steam_enabled || !loaded.aurelia_default || !loaded.aurelia_windows_builds || !loaded.aurelia_stand_in || loaded.friends_bar || loaded.steam_windows_mode != "steamplay-mac" || loaded.aurelia_cloud || loaded.aurelia_steam != std::unordered_set<std::string>{"620"} ||
             loaded.steam_launch_accounts.size() != 1 || loaded.steam_launch_accounts.at("400") != 76561198000000002ULL) return 31;
-        if (!AppSettings{}.steam_enabled || AppSettings{}.aurelia_default || AppSettings{}.aurelia_windows_builds || AppSettings{}.steam_windows_mode != "wine" || !AppSettings{}.aurelia_cloud ||
+        if (!AppSettings{}.steam_enabled || AppSettings{}.aurelia_default || AppSettings{}.aurelia_windows_builds || AppSettings{}.aurelia_stand_in || !AppSettings{}.friends_bar || AppSettings{}.steam_windows_mode != "wine" || !AppSettings{}.aurelia_cloud ||
             !parseAppSettings("steam_account=../x:1\nsteam_account=400:junk\n").steam_launch_accounts.empty()) return 31;
     }
     if (!saveAppSettings(config, file)) return 13;

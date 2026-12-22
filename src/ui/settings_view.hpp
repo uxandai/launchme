@@ -217,7 +217,7 @@ enum class Id { font, home_layout, ui_accent, accent, uninstalled, emulation, mu
                    // Pasek dolny / Nakładka: Kontrolery and Dźwięk as a compact menu over the bar or full screen.
                    device_menu,
                    // Odtwarzacz soundtracków (src/app/music_player.cpp): visibility and playback rules.
-                   music_tile, music_bar, sidebar_music, music_mute_on_game, music_resume_tv, music_resume_desktop, music_player_volume };
+                   music_tile, music_bar, friends_bar, sidebar_music, music_mute_on_game, music_resume_tv, music_resume_desktop, music_player_volume };
 inline bool hasOptionsButton(Id id) { return id == Id::plugin_enabled || id == Id::pc_platform; }
 // layout: drawn preview tiles in the row (one per home layout); Row::choice is the active one.
 // count: Row::value as a large number with a chevron; activating opens a sub-list.

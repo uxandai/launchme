@@ -196,6 +196,7 @@ public:
     static int storeHub(HWND window);
     static int storeHubLive(HWND window);
     static int friendNetworksList(HWND window); // friends_ui_cases.hpp.
+    static int friendsBarPopup(HWND window);    // Run at its end.
     static int recompsTab(HWND window);
     static int liveStores(HWND window); // live_ui_cases.hpp: uses the network, only when named.
     static int switchTab(HWND window); // switch_ui_cases.hpp, macOS.

@@ -7,6 +7,7 @@
 // the renderer (device_popup_renderer.cpp) and the tests share it.
 #include "quick_menu.hpp"
 #include "../i18n/i18n.hpp"
+#include "../friends/steam_friends.hpp"
 #include "../model/devices.hpp"
 
 #include <algorithm>
@@ -14,7 +15,7 @@
 #include <vector>
 
 namespace device_popup {
-enum class Kind { volume, mute, output, pad, pair, more };
+enum class Kind { volume, mute, output, pad, pair, person, more };
 struct Row {
     Kind kind = Kind::more;
     std::wstring id, title, subtitle;
@@ -22,20 +23,34 @@ struct Row {
     devices::Picture picture = devices::Picture::none;
     std::wstring target; // pad: its Bluetooth address, for Połącz / Rozłącz (none: nothing to do).
     bool connected = false;
+    // person: Znajomi's popup (src/app/friends_popup.cpp); connected: their game can be joined.
+    uint64_t person = 0;
+    FriendNetwork network = FriendNetwork::steam;
+    bool playing = false;
 };
 inline constexpr float width = 460, padding = 10, gap = 4;
-inline constexpr int max_outputs = 5, max_pads = 4;
-inline float rowHeight(Kind kind) { return kind == Kind::pad ? 84 : kind == Kind::volume ? 60 : 52; }
+inline constexpr int max_outputs = 5, max_pads = 4, max_people = 5;
+inline float rowHeight(Kind kind) { return kind == Kind::pad ? 84 : kind == Kind::person ? 72 : kind == Kind::volume ? 60 : 52; }
 
 struct State {
     devices::Panel panel = devices::Panel::audio;
     devices::Snapshot data;
     std::vector<Row> rows;
     int selected = 0;
+    bool friends = false; // Znajomi instead of a device panel: `panel` and `data` mean nothing then.
     bool overlay = false; // Over a game (the Guide overlay's bar), else the home's bar.
     uint64_t pending = 0; // The last volume or mute sent: the panel keeps its own value until it is acknowledged.
     bool editing = false; // The volume row's slider has the focus (A on it): Left / Right change the volume.
     bool fresh = true; // Not moved yet: the first list of pads takes the focus from Sparuj kontroler to the first pad.
+    void rebuildFriends(std::vector<Row> people, bool loading) {
+        const auto old_id = selected >= 0 && selected < static_cast<int>(rows.size()) ? rows[static_cast<size_t>(selected)].id : std::wstring{};
+        const bool none = people.empty();
+        rows = std::move(people);
+        rows.push_back({Kind::more, L"more", none ? (loading ? tr(L"Wczytywanie znajomych…") : tr(L"Nikt nie jest dostępny · Wszyscy znajomi")) : tr(L"Wszyscy znajomi")});
+        const auto found = std::find_if(rows.begin(), rows.end(), [&](const Row& row) { return row.id == old_id; });
+        selected = fresh || found == rows.end() ? 0 : static_cast<int>(found - rows.begin());
+        editing = false;
+    }
     // `pads`: the pads the launcher already knows, shown until the device service's first list arrives.
     void rebuild(const std::vector<devices::Controller>& pads) {
         const auto old_id = selected >= 0 && selected < static_cast<int>(rows.size()) ? rows[static_cast<size_t>(selected)].id : std::wstring{};
@@ -101,6 +116,12 @@ struct Layout {
         const auto r = row(state, index);
         const float mid = (r.top + r.bottom) * 0.5f;
         return {r.left + 62, mid - 12, r.right - 78, mid + 12};
+    }
+    // The button at the end of a row: Połącz; Dołącz (a click there joins, elsewhere on the row opens the chat).
+    Box chip(const State& state, int index) const {
+        const auto r = row(state, index);
+        const float mid = (r.top + r.bottom) * 0.5f;
+        return {r.right - 112, mid - 18, r.right - 12, mid + 18};
     }
     // The highlight between rows of different heights at a fractional row (the spring's position).
     Box highlight(const State& state, float at) const {

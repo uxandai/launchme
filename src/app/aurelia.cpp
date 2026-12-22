@@ -622,9 +622,16 @@ void Launcher::aureliaStop(const Game& game) {
     });
 }
 
-void Launcher::aureliaLaunch(const Game& game) {
+void Launcher::aureliaLaunch(const Game& game, uint64_t join_friend, uint64_t lobby) {
     if (!aurelia_authenticated_ || !aurelia_transport_) { openAurelia(); return; }
-    if (aurelia_playing_.contains(game.app_id)) return;
+    if (aurelia_playing_.contains(game.app_id)) {
+        if (!lobby) return;
+        aurelia::Request request{C::join, game.app_id}; request.id = join_friend; request.lobby = lobby; // The running game is asked to join.
+        aureliaRequest(request, [name = game.name](Launcher& app, aurelia::Reply reply) {
+            if (!reply.ok && !reply.cancelled) app.showNotification(NotificationKind::error, tr(L"Nie można dołączyć do gry"), name + L": " + reply.error);
+        });
+        return;
+    }
     // Older than this Launchme supports: not through it; its update is one row away in the panel.
     if (aurelia::support(aurelia_version_) == aurelia::Support::outdated) {
         showNotification(NotificationKind::error, tr(L"Wymagana aktualizacja Aurelii do ") + std::wstring(aurelia::pinned_version),
@@ -637,6 +644,11 @@ void Launcher::aureliaLaunch(const Game& game) {
     if (aurelia_downloads_.contains(game.app_id)) { openAurelia(&game); return; }
     aurelia_playing_.insert(game.app_id);
     aurelia::Request request{C::standalone, game.app_id}; request.steam = false;
+    request.id = join_friend; request.lobby = lobby;
+#ifdef __APPLE__
+    if (settings_.aurelia_stand_in && !lobby) // A Windows build: in this Wine, with aureliaworks in Steam's place.
+        if (const auto wine = compat_tools::resolve(compat_tools::discover(), "soju:cx26-engine"); wine && wine->origin != compat_tools::Origin::crossover) request.folder = wine->wine;
+#endif
     // Opcje uruchamiania: its log, HDR, and Aurelia's own log (each step, play's and the syncs' -vv output).
     launchFlagsBegin(game, nullptr);
     request.log = aureliaLog(game, L"launch");

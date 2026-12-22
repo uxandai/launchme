@@ -50,11 +50,28 @@ running an older installed version's executable after an update, is ended, so th
 daemon. Anything else at the endpoint is refused, avoiding the upstream fallback that stops all Aurelia
 daemons.
 
+## Joining a friend's game
+
+A Steam friend whose game can be joined (`game_lobby_id` in `friends`, or a public server's address) has **Join** in
+the friends list and in the bottom bar's friends panel (X on a pad, J on a keyboard). A game Aurelia manages, or any
+game on a computer without the Steam client, goes through `aurelia join <friend> --app <id> --lobby <lobby>` with the
+same session, log and saves as another start; a running one is asked to join. Otherwise the Steam client does it
+(`steam://joinlobby/…`, `steam://connect/…`). Not every game reads the lobby it is given.
+
+## Steam client stand-in (aureliaworks, experimental)
+
+Off by default, Linux and macOS, from Aurelia 0.7.0. Turned on it runs
+`config aureliaworks auto --install --ticket-check on` (macOS: `on`): Aurelia downloads
+[aureliaworks](https://github.com/Aurelia-Steam/aureliaworks) and answers the game's Steam calls itself. Steam is
+still asked for the game's licence at each start, and games with anti-cheat are left out by Aurelia. On Linux it is
+used only while the Steam client is not running, and needs `bwrap`. On macOS it is for Windows games: they run in
+Soju's Wine with `--steam-mode none --proton <wine>` instead of in the Windows Steam client.
+
 ## Supported versions
 
 Each Launchme release carries a compat list (`aurelia::compatible_versions` in `src/store/aurelia.hpp`): the
-Aurelia releases it was checked with, oldest first. Launchme 0.9.20 supports **v0.3.1** through **v0.7.0** and
-pins **v0.7.0** (*Chaos Witch Quelaag*: Workshop subscriptions work again, saves deleted on another device stay
+Aurelia releases it was checked with, oldest first. Launchme 0.9.21 supports **v0.3.1** through **v0.7.1** and
+pins **v0.7.1** (0.7.0, *Chaos Witch Quelaag*: Workshop subscriptions work again, saves deleted on another device stay
 deleted, downloads from servers that need an access token). Its stand-in entries for apps without app info
 (`App <id>`, not installed) are left out of the library.
 
@@ -66,10 +83,10 @@ a game that uses Steamworks, so a native build is started with `--steam-mode non
 - **Install Aurelia** and **Update Aurelia** fetch the last release on the list by its tag, never simply the
   latest one, so a new Aurelia waits until a Launchme release has been checked with it.
 - An installed Aurelia older than the first entry is reported: a notification at start, the Aurelia page's
-  update row (*Update Aurelia to v0.7.0*) and the Settings row. Games do not start through it until it is
+  update row (*Update Aurelia to v0.7.1*) and the Settings row. Games do not start through it until it is
   updated; everything else keeps working.
 - An installed Aurelia within the list but older than the pinned release (e.g. `v0.3.1` or `v0.4.1`) keeps
-  working and offers a non-blocking update to `v0.7.0`.
+  working and offers a non-blocking update to `v0.7.1`.
 - One newer than the list is kept (never downgraded) and noted as not checked with this Launchme.
 
 New Launchme releases move the list on: they add the releases they were checked with and raise the minimum.

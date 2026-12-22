@@ -15,7 +15,7 @@ inline const wchar_t* notice() {
 }
 enum class Page { setup, windows, game, cloud, dlc, versions, branches, workshop, libraries };
 enum class Action {
-    none, toggle, cloud_toggle, default_launch, helper, repository, login, logout, reconnect, refresh, close,
+    none, toggle, cloud_toggle, default_launch, stand_in, helper, repository, login, logout, reconnect, refresh, close,
     login_start, login_refresh, login_cancel, // The in-app sign-in (setup page): open it, a new QR code, leave it.
     cloud, dlc, versions, branches, workshop,
     sync, resolve_cloud, resolve_local, install, update, verify, cancel, pause, resume, forget, forget_files, relink, import_files, duplicates, uninstall, steam, auto_cloud,

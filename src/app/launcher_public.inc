@@ -828,6 +828,7 @@
     void friendsMove(int amount); // Vertical: list rows or tile rows.
     void friendsAccept();         // A/Enter/Space: activate the tile or chat with the friend.
     void friendsChat();
+    bool friendsJoinFocused(); // X / J: into the chosen friend's game.
     bool overFriends(float mouse_x) const;
     // Where the friends list and the conversation are: the drawer at the right edge, or the desktop
     // window's Znajomi page in the library's place (origin: the page's corner; list at 0, chat beside).

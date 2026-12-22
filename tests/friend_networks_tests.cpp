@@ -74,6 +74,20 @@ int main() {
     all.push_back({5, L"Ala", L"Hades", {}, 1});
     sortFriends(all);
     check(all.size() == 6 && all[0].name == L"Ala" && all[1].name == L"Luna#4821" && all[3].status == 0 && all[5].status < 0, "sorted together");
+    // Dołącz do gry: a lobby first, else a server others can reach; nothing otherwise, nor on another network.
+    FriendInfo playing{76561198000000001ULL, L"Ala", L"Half-Life", {}, 1};
+    check(joinAddress(playing).empty(), "in a game that says nothing about joining");
+    playing.app_id = 70; playing.server = publicServer("203.0.113.5:27015");
+    check(joinAddress(playing) == L"steam://connect/203.0.113.5:27015", "the server's address");
+    playing.lobby = 109775240912345678ULL;
+    check(joinAddress(playing) == L"steam://joinlobby/70/109775240912345678/76561198000000001", "the lobby's address");
+    playing.network = FriendNetwork::xbox; check(joinAddress(playing).empty(), "only Steam's");
+    for (const auto* bad : {"", "0.0.0.0:0", "0.0.0.0:27015", "10.0.0.2:27015", "192.168.1.4:27015", "172.20.0.1:1", "169.254.7.7:27015", "127.0.0.1:27015",
+                            "203.0.113.5", "203.0.113.5:0", "203.0.113.5:70000", "203.0.113.256:1", "203.0.113.5:27015/x", "203.0.113.5:27015 +exec", "example.org:27015"})
+        check(publicServer(bad).empty(), bad);
+    const auto profile = profilePresence("<profile><onlineState>in-game</onlineState><inGameServerIP>203.0.113.5:27015</inGameServerIP><inGameInfo>"
+        "<gameName><![CDATA[Half-Life]]></gameName><gameLink><![CDATA[https://steamcommunity.com/app/70]]></gameLink></inGameInfo></profile>");
+    check(profile.app_id == 70 && profile.server == L"203.0.113.5:27015" && profile.game == L"Half-Life", "a public profile's server");
     // Another network's friend never leads to a Steam profile.
     check(fetchFriendAvatar(epic.friends.front(), {}).empty(), "no Steam picture for Epic");
     return failures;

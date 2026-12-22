@@ -28,9 +28,10 @@ void Launcher::closeQuick() {
 }
 
 uint32_t Launcher::quickBarMask() const {
-    return (settings_.quick_bar_mask & ~(quick_menu::bar_item::screenshots | quick_menu::bar_item::music)) |
+    return (settings_.quick_bar_mask & ~(quick_menu::bar_item::screenshots | quick_menu::bar_item::music | quick_menu::bar_item::friends)) |
            (settings_.screenshots_bar ? quick_menu::bar_item::screenshots : 0u) |
-           (settings_.music_bar ? quick_menu::bar_item::music : 0u);
+           (settings_.music_bar ? quick_menu::bar_item::music : 0u) |
+           (settings_.friends_bar ? quick_menu::bar_item::friends : 0u);
 }
 
 void Launcher::quickBack() {
@@ -68,6 +69,8 @@ void Launcher::quickAccept() {
         openMusicPopup();
         return;
     }
+    // Znajomi: who is playing or online, over the button (the whole list in Snitch's dock and with the full panels).
+    if (action == quick_menu::Action::friends && devicePopupWanted()) { openFriendsPopup(); return; }
     closeQuick();
     if (action == quick_menu::Action::search) openSearch();
     else if (action == quick_menu::Action::library) openLibrary();
@@ -79,6 +82,7 @@ void Launcher::quickAccept() {
     else if (action == quick_menu::Action::downloads) openDownloads();
     else if (action == quick_menu::Action::screenshots) openScreenshots();
     else if (action == quick_menu::Action::widgets) toggleFriendsDrawer();
+    else if (action == quick_menu::Action::friends) openFriendsList();
     else openPowerMenu();
 }
 

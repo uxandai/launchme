@@ -16,7 +16,7 @@ namespace dashboard = friends_layout::dashboard;
 
 void Launcher::onFriends(std::unique_ptr<FriendsMessage> message) {
     // Only for the open drawer's latest request.
-    if (!friends_open_ || message->generation != friends_generation_) return;
+    if (!friendsWanted() || message->generation != friends_generation_) return;
     const bool silent = message->result.no_presence;
     friend_sources_[FriendNetwork::steam] = std::move(message->result);
     friend_pending_.erase(FriendNetwork::steam);
@@ -29,7 +29,7 @@ void Launcher::onFriends(std::unique_ptr<FriendsMessage> message) {
 }
 
 void Launcher::onAvatar(std::unique_ptr<AvatarMessage> message) {
-    if (!friends_open_ || message->generation != friends_generation_) return;
+    if (!friendsWanted() || message->generation != friends_generation_) return;
     if (game_overlay_) game_overlay_->renderer().setFriendAvatar(message->id, message->bytes);
     renderer_.setFriendAvatar(message->id, std::move(message->bytes));
     invalidateGameOverlay();
@@ -157,14 +157,14 @@ void Launcher::loadFriendPresence(std::vector<FriendInfo> people, uint32_t gener
             if (!known[i]) continue;
             const auto& presence = *known[i];
             auto& person = people[i];
-            if (presence.known) { person.status = presence.status; person.game = presence.game; found |= presence.status > 0; }
+            if (presence.known) { person.status = presence.status; person.game = presence.game; person.app_id = presence.app_id; person.server = presence.server; found |= presence.status > 0; }
             if (person.avatar_url.empty()) person.avatar_url = presence.avatar_url; // The avatars need no second request.
         }
         if (!current()) return;
         auto message = std::make_unique<RemoteMessage>();
         message->run = [generation, people = std::move(people), found](Launcher& app) mutable {
             if (found) app.friendPresenceFound(generation, people);
-            if (generation == app.friends_generation_ && app.friends_open_) app.loadFriendAvatars(std::move(people), generation);
+            if (generation == app.friends_generation_ && app.friendsWanted()) app.loadFriendAvatars(std::move(people), generation);
         };
         if (PostMessageW(hwnd, remote_message, 0, reinterpret_cast<LPARAM>(message.get()))) message.release();
     });
@@ -172,11 +172,13 @@ void Launcher::loadFriendPresence(std::vector<FriendInfo> people, uint32_t gener
 
 // The public profiles' presence over the shown roster: the same friend keeps the focus as the order changes.
 void Launcher::friendPresenceFound(uint32_t generation, std::vector<FriendInfo> people) {
-    if (!friends_open_ || generation != friends_generation_) return;
+    if (!friendsWanted() || generation != friends_generation_) return;
     for (auto& person : friend_sources_[FriendNetwork::steam].friends) {
         const auto found = std::find_if(people.begin(), people.end(), [&](const FriendInfo& other) { return other.id == person.id; });
         if (found == people.end()) continue;
         person.status = found->status; person.game = found->game;
+        if (found->app_id) person.app_id = found->app_id;
+        person.server = found->server;
         if (person.avatar_url.empty()) person.avatar_url = found->avatar_url;
     }
     composeFriends();
@@ -340,7 +342,11 @@ void Launcher::friendsAccept() {
 void Launcher::friendsChat() {
     if (!friends_open_ || !friends_list_ || friends_cursor_ >= friends_.friends.size()) return;
     friends_back_ = false; // A click on a row moves the focus there.
-    const auto& person = friends_.friends[friends_cursor_];
+    openFriend(friends_.friends[friends_cursor_]);
+}
+
+// A press on a friend: the conversation, or the friend's page on their network.
+void Launcher::openFriend(const FriendInfo& person) {
     const auto id = person.id;
     if (!id) return;
     if (person.network != FriendNetwork::steam) { // Their chats are their own applications': the friend's page on the network's site.

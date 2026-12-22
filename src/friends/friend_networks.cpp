@@ -43,6 +43,13 @@ std::wstring statusText(const FriendInfo& person) {
     return person.status > 0 ? tr(L"Dostępny") : person.status == 0 ? tr(L"Niedostępny") : tr(L"Bez statusu");
 }
 
+std::wstring joinAddress(const FriendInfo& person) {
+    if (person.network != FriendNetwork::steam || !person.id) return {};
+    if (person.app_id && person.lobby)
+        return L"steam://joinlobby/" + std::to_wstring(person.app_id) + L"/" + std::to_wstring(person.lobby) + L"/" + std::to_wstring(person.id);
+    return person.server.empty() ? std::wstring{} : L"steam://connect/" + person.server;
+}
+
 std::wstring page(const FriendInfo& person) {
     if (person.account.empty()) return {};
     if (person.network == FriendNetwork::xbox) return L"https://www.xbox.com/play/user/" + url_encoding::component(std::string_view(person.account));

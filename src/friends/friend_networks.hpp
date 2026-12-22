@@ -20,6 +20,10 @@ std::wstring statusText(const FriendInfo& person);
 // The friend's page on the network's own site; empty when there is none (Steam: the chat instead).
 std::wstring page(const FriendInfo& person);
 
+// Dołącz do gry: the Steam client's address that takes the player into the friend's lobby or onto their server.
+// Empty: Steam does not say where they can be joined.
+std::wstring joinAddress(const FriendInfo& person);
+
 // launchme-xbox's answer to `friends`, an error's included.
 FriendsResult xboxFriends(std::string_view answer);
 

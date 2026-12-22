@@ -437,6 +437,8 @@ void Renderer::drawQuickGlyph(quick_menu::Action action, float x, float cy, D2D1
             brush(uiAccent(ink.a));
             target_->FillEllipse(D2D1::Ellipse(D2D1::Point2F(x + 15.0f, cy - 13.0f), 4.0f, 4.0f), solid_.Get());
         }
+    } else if (action == quick_menu::Action::friends) {
+        desktopGlyph(desktop_ui::glyph::people, x, cy, 27.0f, ink);
     } else if (action == quick_menu::Action::widgets) {
         // The same asymmetric widget layout as the PSfive drawer icon.
         target_->DrawRoundedRectangle(corners::rect(D2D1::RectF(x - 19, cy - 17, x - 3, cy + 17), 3.5f, 3.5f), solid_.Get(), 2.4f);

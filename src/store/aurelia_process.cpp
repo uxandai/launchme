@@ -26,7 +26,7 @@ struct Handle {
 };
 bool longCommand(Command c) {
     return c == Command::install || c == Command::install_resume || c == Command::relink || c == Command::import_files || c == Command::update || c == Command::verify || c == Command::downgrade ||
-           c == Command::move || c == Command::workshop_install || c == Command::workshop_subscribe || c == Command::play || c == Command::chat_live;
+           c == Command::move || c == Command::workshop_install || c == Command::workshop_subscribe || c == Command::play || c == Command::join || c == Command::stand_in || c == Command::chat_live;
 }
 bool pipeAbsent(const std::wstring& endpoint) {
     if (WaitNamedPipeW(endpoint.c_str(), 1)) return false;
@@ -163,8 +163,8 @@ Reply invoke(const Runtime& runtime, const Request& request, const Cancel& cance
     // stdin. The session file they write is what the daemon reads on the next command.
     const bool interactive = request.command == Command::login_qr || request.command == Command::login_password;
     // Log Aurelii: a logged play runs here too; a logged cloud sync keeps the daemon, which relays its -vv output.
-    const bool logged = (request.command == Command::play || request.command == Command::cloud_sync) && !request.log.empty();
-    if (local || interactive || (logged && request.command == Command::play)) env[L"AURELIA_NO_DAEMON"] = L"1";
+    const bool logged = (request.command == Command::play || request.command == Command::join || request.command == Command::cloud_sync) && !request.log.empty();
+    if (local || interactive || (logged && request.command != Command::cloud_sync)) env[L"AURELIA_NO_DAEMON"] = L"1";
     else if (request.command != Command::login && !daemonReady(endpoint, runtime.executable)) {
         result.error = tr(L"Nie można potwierdzić tożsamości daemona Aurelii. Spróbuj ponownie po zakończeniu jego uruchamiania."); return result;
     }
@@ -325,7 +325,7 @@ bool pipeOf(Descriptor& read_end, Descriptor& write_end) {
 }
 bool longCommand(Command c) {
     return c == Command::install || c == Command::install_resume || c == Command::relink || c == Command::import_files || c == Command::update || c == Command::verify || c == Command::downgrade ||
-           c == Command::move || c == Command::workshop_install || c == Command::workshop_subscribe || c == Command::play || c == Command::steam_wine_install || c == Command::steam_wine_login || c == Command::chat_live;
+           c == Command::move || c == Command::workshop_install || c == Command::workshop_subscribe || c == Command::play || c == Command::join || c == Command::stand_in || c == Command::steam_wine_install || c == Command::steam_wine_login || c == Command::chat_live;
 }
 std::string readSmall(const std::filesystem::path& file, std::streamoff limit) { return file_io::readText(file, static_cast<size_t>(limit)); }
 // The daemon sockets' folder: the user's runtime folder, else a private one under /tmp.
@@ -614,8 +614,8 @@ Reply invoke(const Runtime& runtime, const Request& request, const Cancel& cance
     // stdin. The session file they write is what the daemon reads on the next command.
     const bool interactive = request.command == Command::login_qr || request.command == Command::login_password;
     // Log Aurelii: a logged play runs here too; a logged cloud sync keeps the daemon, which relays its -vv output.
-    const bool logged = (request.command == Command::play || request.command == Command::cloud_sync) && !request.log.empty();
-    if (local || interactive || (logged && request.command == Command::play)) own.push_back("AURELIA_NO_DAEMON=1");
+    const bool logged = (request.command == Command::play || request.command == Command::join || request.command == Command::cloud_sync) && !request.log.empty();
+    if (local || interactive || (logged && request.command != Command::cloud_sync)) own.push_back("AURELIA_NO_DAEMON=1");
     else if (request.command != Command::login && !daemonReady(endpoint, runtime.executable)) {
         result.error = tr(L"Nie można potwierdzić tożsamości daemona Aurelii. Spróbuj ponownie po zakończeniu jego uruchamiania."); return result;
     }

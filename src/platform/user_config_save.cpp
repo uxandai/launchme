@@ -269,6 +269,7 @@ bool saveAppSettings(const AppSettings& settings, const std::filesystem::path& f
            << "shortcuts_direct=" << settings.shortcuts_direct << '\n'
            << "music_tile=" << settings.music_tile << '\n'
            << "music_bar=" << settings.music_bar << '\n'
+           << "friends_bar=" << settings.friends_bar << '\n'
            << "music_mute_on_game=" << settings.music_mute_on_game << '\n'
            << "music_resume_tv=" << settings.music_resume_tv << '\n'
            << "music_resume_desktop=" << settings.music_resume_desktop << '\n'
@@ -399,7 +400,7 @@ bool saveAppSettings(const AppSettings& settings, const std::filesystem::path& f
     output << "steam_enabled=" << settings.steam_enabled << '\n';
     for (const auto& [app, steam_id] : settings.steam_launch_accounts) output << "steam_account=" << app << ':' << steam_id << '\n';
     for (const auto& [app, plugin_id] : settings.plugin_launch) output << "plugin_launch=" << app << ':' << plugin_id << '\n';
-    output << "aurelia_default=" << settings.aurelia_default << '\n' << "steam_windows_mode=" << settings.steam_windows_mode << '\n' << "aurelia_windows_builds=" << settings.aurelia_windows_builds << '\n' << "aurelia_cloud=" << settings.aurelia_cloud << '\n';
+    output << "aurelia_stand_in=" << settings.aurelia_stand_in << '\n' << "aurelia_default=" << settings.aurelia_default << '\n' << "steam_windows_mode=" << settings.steam_windows_mode << '\n' << "aurelia_windows_builds=" << settings.aurelia_windows_builds << '\n' << "aurelia_cloud=" << settings.aurelia_cloud << '\n';
     for (const auto& id : settings.aurelia_steam) output << "aurelia_steam=" << id << '\n';
     output << "game_videos=" << settings.game_videos << '\n';
     output << "video_delay=" << settings.video_delay << '\n';

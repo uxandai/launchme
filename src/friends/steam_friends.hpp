@@ -18,6 +18,10 @@ struct FriendInfo {
     int status = 0; // 0=offline, >0=online, <0=the network does not say; game nonempty=in-game.
     FriendNetwork network = FriendNetwork::steam;
     std::string account; // Other networks: what the friend's page is found by (gamertag, Epic account id).
+    // Steam, in a game: the game, and where it can be joined when Steam says so (friend_networks::joinAddress).
+    uint32_t app_id = 0;
+    uint64_t lobby = 0;
+    std::wstring server; // "203.0.113.5:27015"
 };
 
 struct FriendsResult {
@@ -39,7 +43,12 @@ struct ProfilePresence {
     bool known = false;
     int status = 0; // As FriendInfo::status: 0 offline, 1 online.
     std::wstring game, avatar_url;
+    uint32_t app_id = 0; // From <gameLink>; a non-Steam game has none.
+    std::wstring server; // <inGameServerIP>, when it is a public address.
 };
+// "203.0.113.5:27015" as given, or empty: no address, or one no one else can reach (0.0.0.0, a private or
+// Steam's own relayed 169.254.… one).
+std::wstring publicServer(std::string_view address);
 ProfilePresence profilePresence(std::string_view xml);
 // In game first, then online, offline and those without a status; by name within each.
 void sortFriends(std::vector<FriendInfo>& friends);

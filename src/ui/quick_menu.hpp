@@ -7,10 +7,10 @@
 
 namespace quick_menu {
 // Order: Szukaj, Wszystkie gry, the plugins' pages (Sklep), Pobierania, [Zrzuty ekranu], Kontrolery, Dźwięk,
-// Widgety, Ustawienia, Zasilanie. The Guide overlay (over a game) has its own, shorter bar: Start, "Przełącz grę",
+// Muzyka, Znajomi, Widgety, Ustawienia, Zasilanie. The Guide overlay (over a game) has its own, shorter bar: Start, "Przełącz grę",
 // "Zamknij grę", Kontrolery, Dźwięk, Widgety, Ustawienia, Zasilanie (no search, library, store or downloads in
 // front of a game).
-enum class Action { search, library, store, controllers, audio, settings, power, dashboard, close_game, downloads, widgets, switch_game, screenshots, music };
+enum class Action { search, library, store, controllers, audio, settings, power, dashboard, close_game, downloads, widgets, switch_game, screenshots, music, friends };
 namespace bar_item {
 inline constexpr uint32_t store       = 1u << 0;
 inline constexpr uint32_t downloads   = 1u << 1;
@@ -19,7 +19,8 @@ inline constexpr uint32_t controllers = 1u << 3;
 inline constexpr uint32_t audio       = 1u << 4;
 inline constexpr uint32_t widgets     = 1u << 5;
 inline constexpr uint32_t music       = 1u << 6;
-inline constexpr uint32_t all         = store | downloads | screenshots | controllers | audio | widgets | music;
+inline constexpr uint32_t friends     = 1u << 7;
+inline constexpr uint32_t all         = store | downloads | screenshots | controllers | audio | widgets | music | friends;
 }
 // All store plugins (the "menu" contributions) share ONE entry, always shown when store is enabled.
 inline constexpr int store_slots = 1;
@@ -38,6 +39,7 @@ inline int count(int plugins, bool guide = false, bool screenshots = true, uint3
     if (m & bar_item::controllers) ++n;
     if (m & bar_item::audio) ++n;
     if (m & bar_item::music) ++n;
+    if (m & bar_item::friends) ++n;
     if (m & bar_item::widgets) ++n;
     return n;
 }
@@ -54,7 +56,7 @@ inline Action action(int index, int plugins, bool guide = false, bool screenshot
     const int p = effectivePlugins(plugins, m);
     if (index >= 2 && index < 2 + p) return Action::store; // Generic extension glyph; label comes from its manifest.
     const int base_index = index >= 2 + p ? index - p : index;
-    Action list[10]{};
+    Action list[11]{};
     int len = 0;
     list[len++] = Action::search;
     list[len++] = Action::library;
@@ -63,6 +65,7 @@ inline Action action(int index, int plugins, bool guide = false, bool screenshot
     if (m & bar_item::controllers) list[len++] = Action::controllers;
     if (m & bar_item::audio) list[len++] = Action::audio;
     if (m & bar_item::music) list[len++] = Action::music;
+    if (m & bar_item::friends) list[len++] = Action::friends;
     if (m & bar_item::widgets) list[len++] = Action::widgets;
     list[len++] = Action::settings;
     list[len++] = Action::power;
@@ -161,6 +164,7 @@ inline const wchar_t* caption(Action action) {
     case Action::downloads: return tr(L"Pobierania");
     case Action::screenshots: return tr(L"Zrzuty ekranu");
     case Action::music: return tr(L"Muzyka");
+    case Action::friends: return tr(L"Znajomi");
     case Action::widgets: return tr(L"Widżety");
     default: return tr(L"Zasilanie");
     }

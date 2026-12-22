@@ -85,6 +85,12 @@ bool Launcher::settingsExtraToggle(const Row& row) {
         settingsChanged(); audio_.context();
         return true;
     }
+    if (row.id == Id::friends_bar) {
+        settings_.friends_bar = !settings_.friends_bar;
+        quick_selected_ = std::clamp(quick_selected_, 0, quick_menu::count(quick_menu::store_slots, false, settings_.screenshots_bar, quickBarMask()) - 1);
+        settingsChanged(); audio_.context();
+        return true;
+    }
     if (row.id == Id::music_mute_on_game || row.id == Id::music_resume_tv || row.id == Id::music_resume_desktop) {
         auto& flag = row.id == Id::music_mute_on_game ? settings_.music_mute_on_game :
                      row.id == Id::music_resume_tv ? settings_.music_resume_tv : settings_.music_resume_desktop;

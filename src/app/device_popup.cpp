@@ -45,15 +45,20 @@ void Launcher::openDevicePopup(devices::Panel panel, bool overlay) {
 
 void Launcher::closeDevicePopup() {
     if (!device_popup_) return;
-    const bool overlay = device_popup_->overlay;
+    const bool overlay = device_popup_->overlay, friends = device_popup_->friends;
     device_popup_.reset();
+    if (friends) {
+        if (!friends_open_) { friends_token_->store(++friends_generation_); friend_pending_.clear(); } // Nobody waits for the answers.
+        InvalidateRect(hwnd_, nullptr, FALSE);
+        return;
+    }
     // The full-screen panel behind (the launcher's, under a game's overlay) gets its own list back.
     if (device_service_) { if (devicesOpen()) device_service_->open(device_state_.panel); else device_service_->close(); }
     if (overlay) invalidateGameOverlay(); else InvalidateRect(hwnd_, nullptr, FALSE);
 }
 
 void Launcher::pollDevicePopup() {
-    if (!device_popup_ || !device_service_ || GetTickCount64() < next_popup_poll_) return;
+    if (!device_popup_ || device_popup_->friends || !device_service_ || GetTickCount64() < next_popup_poll_) return;
     next_popup_poll_ = GetTickCount64() + 120;
     auto& state = *device_popup_;
     auto snapshot = device_service_->snapshot();
@@ -116,6 +121,7 @@ void Launcher::devicePopupAccept() {
     if (state.selected < 0 || state.selected >= static_cast<int>(state.rows.size())) return;
     const auto row = state.rows[static_cast<size_t>(state.selected)];
     using Kind = device_popup::Kind;
+    if (state.friends) { friendsPopupAccept(row); return; }
     if (row.kind == Kind::more) { devicePopupFull(state.panel); return; }
     if (row.kind == Kind::pair) { devicePopupFull(devices::Panel::bluetooth); return; }
     if (!device_service_ || state.data.busy) { navigationBoundary(); return; }
@@ -195,6 +201,7 @@ void Launcher::devicePopupClick(float x, float y) {
             return;
         }
     } else state.editing = false;
+    if (state.friends && state.rows[static_cast<size_t>(index)].connected && layout.chip(state, index).contains(x, y)) { friendsJoinFocused(); return; }
     devicePopupAccept();
 }
 

@@ -357,6 +357,7 @@ struct AppSettings {
     bool aurelia_default = false;
     std::unordered_set<std::string> aurelia_steam;
     std::string steam_windows_mode = "wine"; // macOS: how Steam's Windows games run (platform/steam_patch.hpp): "wine" or a patch project's id.
+    bool aurelia_stand_in = false;       // aureliaworks: Aurelia stands in for the Steam client (experimental; not on Windows).
     bool aurelia_windows_builds = false; // macOS: Aurelia installs a game's Windows build also when it has a Mac one.
     bool aurelia_cloud = true; // Cloud state and sync of the games Aurelia manages.
     // Games whose saves are not synced before and after standalone play (pulled before, pushed after for the others).
@@ -642,6 +643,7 @@ struct AppSettings {
     uint32_t quick_bar_mask = 0x7Fu;
     // Soundtrack player (src/app/music_player.cpp): independent of AppSettings::game_music.
     bool music_tile = true;                 // TV home tile "Muzyka" (configurable in Dostosuj wygląd).
+    bool friends_bar = true;                // Bottom bar "Znajomi": who is playing or online in a small panel.
     bool music_bar = true;                  // Bottom bar mini-widget "Muzyka" (synced with quick_bar_mask).
     bool music_mute_on_game = true;         // Pause/mute soundtrack playback while a game is running.
     bool music_resume_tv = false;           // Resume last played soundtrack when starting in TV mode.

@@ -31,6 +31,7 @@ const wchar_t* iconText(quick_menu::Action action) {
     case quick_menu::Action::screenshots: return tr(L"Galeria zrzutów ekranu ze Steam i własnych zrzutów z gier.");
     case quick_menu::Action::controllers: return tr(L"Podłączone kontrolery, baterie i parowanie Bluetooth.");
     case quick_menu::Action::audio: return tr(L"Wyjście i wejście dźwięku oraz ich głośność.");
+    case quick_menu::Action::friends: return tr(L"Kto gra i kto jest dostępny: rozmowa albo dołączenie do gry.");
     case quick_menu::Action::widgets: return tr(L"Zegar, znajomi, Discord, temperatury i widgety pluginów.");
     case quick_menu::Action::settings: return tr(L"Interfejs, biblioteka i platformy, media, dźwięk, kontrolery, pluginy i system.");
     default: return tr(L"Zamknięcie launchera, uśpienie, ponowne uruchomienie i wyłączenie komputera.");

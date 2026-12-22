@@ -58,7 +58,7 @@ std::vector<std::wstring> arguments(const Request& r) {
     case C::friends: case C::presence: case C::chat_history: case C::chat_send: case C::chat_live:
     case C::downloads: case C::running: case C::workshop_install: case C::workshop_subscribe: case C::workshop_unsubscribe:
     case C::collections_pull: case C::collections_list: case C::collections_show: case C::duplicates:
-    case C::steam_wine_runner: case C::steam_wine_status: case C::steam_wine_install: case C::steam_wine_login: case C::steam_wine_uninstall: break;
+    case C::steam_wine_runner: case C::steam_wine_status: case C::steam_wine_install: case C::steam_wine_login: case C::steam_wine_uninstall: case C::stand_in: break;
     default: if (!r.app) return {};
     }
     const auto app = std::to_wstring(r.app), id = std::to_wstring(r.id);
@@ -70,10 +70,15 @@ std::vector<std::wstring> arguments(const Request& r) {
     case C::login: return {L"login"}; // An owned console; no credential ever enters Launchme's command line.
     // In-app sign-ins: Steam's QR challenge (scanned with the Steam Mobile app), or the account name
     // here and the password through the environment; Steam Guard codes go to stdin.
-    case C::login_qr: add({L"login", L"--qr", L"--timeout", L"300"}); break;
+    case C::login_qr:
+        add({L"login", L"--qr", L"--timeout", L"300"});
+        if (!r.device.empty()) add({L"--device-name", r.device});
+        break;
     case C::login_password:
         if (!validAccount(r.text) || r.secret.empty() || r.secret.size() > 256) return {};
-        add({L"login", L"-u", r.text}); break;
+        add({L"login", L"-u", r.text});
+        if (!r.device.empty()) add({L"--device-name", r.device});
+        break;
     case C::logout: add({L"logout"}); break;
     case C::reconnect: add({L"login", L"--reconnect"}); break;
     case C::library: add({L"list"}); break;
@@ -86,6 +91,7 @@ std::vector<std::wstring> arguments(const Request& r) {
         add({L"config", L"presence", r.text}); break;
     case C::chat_history: if (!r.id) return {}; add({L"chat", L"history", id, L"--count", L"200"}); break;
     case C::chat_send: if (!r.id || r.text.empty() || r.text.size() > 4000) return {}; add({L"chat", L"send", id, L"--", r.text}); break;
+    case C::join: if (!r.id || !r.lobby) return {}; add({L"join"}); if (!r.log.empty()) add({L"-vv"}); add({id, L"--app", app, L"--lobby", std::to_wstring(r.lobby)}); break;
     case C::chat_live: if (!r.id) return {}; add({L"chat", L"open", id}); break;
     case C::downloads: add({L"install", L"list"}); break;
     case C::cancel_install: add({L"install", L"stop", app}); break;
@@ -115,11 +121,14 @@ std::vector<std::wstring> arguments(const Request& r) {
 #ifdef _WIN32
     case C::play: add({L"play"}); if (!r.log.empty()) add({L"-vv"}); add({app, L"--windows", L"--no-update"}); if (r.steam) add({L"--steam"}); else add({L"--steam-mode", L"none", L"--platform", L"windows"}); break;
 #elif defined(__APPLE__)
-    // A Windows build runs through the Windows Steam client in Wine, the Mac's own directly.
+    // A Windows build runs through the Windows Steam client in Wine, or in `folder` (a Wine) without it; the Mac's own directly.
     case C::play:
         if (!r.text.empty() && r.text != L"windows" && r.text != L"macos") return {};
         add({L"play"}); if (!r.log.empty()) add({L"-vv"}); add({app, L"--no-update"});
-        if (r.text == L"windows") add({L"--platform", L"windows", L"--steam-mode", L"wine"}); else if (r.steam) add({L"--steam"}); else add({L"--steam-mode", L"none"});
+        if (r.text == L"windows") {
+            add({L"--platform", L"windows", L"--steam-mode"});
+            if (r.folder.is_absolute()) add({L"none", L"--proton", r.folder.wstring()}); else add({L"wine"}); // Without Steam: in this Wine.
+        } else if (r.steam) add({L"--steam"}); else add({L"--steam-mode", L"none"});
         break;
 #else
     // Linux: no `--windows` (it would skip Proton); a Windows build runs through Aurelia's own
@@ -138,6 +147,10 @@ std::vector<std::wstring> arguments(const Request& r) {
     case C::steam_wine_install: add({L"steam-wine", L"install"}); break;
     case C::steam_wine_login: add({L"steam-wine", L"login"}); break;
     case C::steam_wine_uninstall: add({L"steam-wine", L"uninstall"}); break;
+    case C::stand_in:
+        if (r.text == L"off") { add({L"config", L"aureliaworks", L"off"}); break; }
+        if (r.text != L"on" && r.text != L"auto") return {};
+        add({L"config", L"aureliaworks", r.text, L"--install", L"--ticket-check", L"on"}); break;
     case C::game_config: add({L"config", L"game", app}); break;
     case C::running: add({L"running"}); break;
     case C::stop: add({L"stop", app}); if (r.force) add({L"--force"}); break;
@@ -246,6 +259,8 @@ FriendsResult friends(const json::Value& value) {
         if (f.name.empty()) f.name = std::to_wstring(f.id);
         f.game = wideLenient(text(item, "game_name")); f.avatar_url = wideLenient(text(item, "avatar_url"));
         f.status = static_cast<int>(std::min<uint64_t>(6, integer(item.get("persona_state")).value_or(0)));
+        if (const auto app = integer(item.get("game_app_id")).value_or(0); app <= UINT32_MAX) f.app_id = static_cast<uint32_t>(app);
+        f.lobby = integer(item.get("game_lobby_id")).value_or(0);
         result.friends.push_back(std::move(f));
     }
     sortFriends(result.friends);

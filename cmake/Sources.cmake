@@ -49,7 +49,9 @@ set(LAUNCHME_APP_SOURCES
     src/app/nfc.cpp
     src/app/game_launch.cpp
     src/app/pointer.cpp
+    src/app/friend_join.cpp
     src/app/friend_networks.cpp
+    src/app/friends_popup.cpp
     src/app/friends.cpp
     src/app/friend_chat.cpp
     src/app/dashboard.cpp

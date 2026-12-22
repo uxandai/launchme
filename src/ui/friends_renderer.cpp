@@ -2,6 +2,7 @@
 // list of friends.
 #include "renderer.hpp"
 #include "renderer_internal.hpp"
+#include "brand_icons.hpp"
 #include "friends_layout.hpp"
 #include "../friends/friend_networks.hpp"
 #include "desktop_theme.hpp"
@@ -227,6 +228,26 @@ void Renderer::drawFriendChat(float x, float width) {
 
 // The list of friends inside the drawer, opened from the dashboard's friends tile: Steam's, and those of
 // the other connected accounts under tabs of their own.
+void Renderer::friendPicture(uint64_t id, const std::wstring& name, FriendNetwork network, D2D1_RECT_F box, float alpha) {
+    const float size = box.right - box.left, mid = (box.top + box.bottom) * 0.5f;
+    const auto found = avatars_.find(id);
+    if (found != avatars_.end() && found->second.bitmap) target_->DrawBitmap(found->second.bitmap.Get(), box, alpha);
+    else {
+        brush(color(0.133f, 0.133f, 0.133f, alpha)); // #222
+        target_->FillRoundedRectangle(corners::rect(box, size * 0.17f, size * 0.17f), solid_.Get());
+        if (!name.empty()) // No picture (yet): the name's first letter.
+            textLine(std::wstring(1, static_cast<wchar_t>(towupper(name.front()))), box.left, mid, size, friend_name_font_.Get(), gray(0.62f, alpha), DWRITE_TEXT_ALIGNMENT_CENTER);
+    }
+    // The network's mark: white on a dark disc in either interface, as any mark on a picture.
+    const OwnColours own(*this);
+    const auto source = network == FriendNetwork::xbox ? GameSource::xbox : network == FriendNetwork::epic ? GameSource::epic :
+                        network == FriendNetwork::battlenet ? GameSource::battlenet : GameSource::steam;
+    const auto centre = D2D1::Point2F(box.right - 4, box.bottom - 4);
+    brush(color(0.07f, 0.075f, 0.085f, alpha));
+    target_->FillEllipse(D2D1::Ellipse(centre, 11, 11), solid_.Get());
+    desktopBrand(brand_icons::sourceKey(source), centre.x, centre.y, 13, color(0.96f, 0.96f, 0.96f, alpha));
+}
+
 void Renderer::drawFriendsList(float x) {
     const float width = friends_layout::drawer_width, height = viewport_.height;
     // Back button: same shape as the grid screens' one; B/Esc do the same.
@@ -329,22 +350,24 @@ void Renderer::drawFriendsList(float x) {
                 if (!glide && !context_->friends_back && index == context_->friends_cursor)
                     rowPlate(D2D1::RectF(x + 18, y + 5, x + width - 17, y + friends_layout::row_height - 5), 0.13f);
                 const float ax = x + 30, ay = y + 14;
-                const auto found = avatars_.find(person.id);
-                if (found != avatars_.end() && found->second.bitmap) {
-                    target_->DrawBitmap(found->second.bitmap.Get(), D2D1::RectF(ax, ay, ax + 52, ay + 52));
-                } else {
-                    brush(color(0.133f, 0.133f, 0.133f)); // #222
-                    target_->FillRoundedRectangle(corners::rect(
-                        D2D1::RectF(ax, ay, ax + 52, ay + 52), 9, 9), solid_.Get());
-                    if (!person.name.empty()) // No picture (yet): the name's first letter.
-                        textLine(std::wstring(1, static_cast<wchar_t>(towupper(person.name.front()))), ax, ay + 26, 52, friend_name_font_.Get(), gray(0.62f), DWRITE_TEXT_ALIGNMENT_CENTER);
+                friendPicture(person.id, person.name, person.network, D2D1::RectF(ax, ay, ax + 52, ay + 52));
+                // Dołącz: the way into a game Steam says can be joined.
+                const bool join = !friend_networks::joinAddress(person).empty();
+                if (join) {
+                    const auto b = friends_layout::joinButton(x, y);
+                    const auto box = D2D1::RectF(b.left, b.top, b.right, b.bottom);
+                    const bool chosen = !context_->friends_back && index == context_->friends_cursor;
+                    const auto fill = uiAccent(chosen ? 1.0f : 0.22f);
+                    brush(fill); target_->FillRoundedRectangle(pill(box), solid_.Get());
+                    textLine(tr(L"Dołącz"), box.left + 6, (box.top + box.bottom) * 0.5f, box.right - box.left - 12, friend_status_font_.Get(),
+                             chosen ? inkOn(uiAccent(), 1) : gray(0.95f), DWRITE_TEXT_ALIGNMENT_CENTER);
                 }
                 // Name and status as one group on the avatar's centre line.
                 const float shade = group == 0 ? 0.79f : 0.62f;
-                auto status = friend_networks::statusText(person);
-                if (together) status = person.status < 0 ? friend_networks::name(person.network) : friend_networks::name(person.network) + L"  ·  " + status;
+                // The mark on the picture says which network it is; one that gives no status is named instead.
+                const auto status = together && person.status < 0 ? friend_networks::name(person.network) : friend_networks::statusText(person);
                 textGroup(person.name, status,
-                          x + 101, ay + 26, width - 122, friend_name_font_.Get(), color(0.95f, 0.95f, 0.95f),
+                          x + 101, ay + 26, width - 122 - (join ? 104 : 0), friend_name_font_.Get(), color(0.95f, 0.95f, 0.95f),
                           friend_status_font_.Get(), color(shade, shade, shade), 1);
             }
             y += friends_layout::row_height;

@@ -60,6 +60,9 @@ struct Rect {
     bool contains(float x, float y) const { return x >= left && x < right && y >= top && y < bottom; }
 };
 
+// Dołącz at the end of the row at `top` of a friend whose game can be joined.
+inline Rect joinButton(float drawer_left, float top) { return {drawer_left + drawer_width - 117, top + 24, drawer_left + drawer_width - 29, top + 56}; }
+
 // Back button left of the list title (same shape as the grid screens' back button).
 // page: the desktop window's Znajomi page, whose Back is the docked Profil's (a 48 px square, the title beside it).
 inline Rect listBack(float drawer_left, bool page = false) {
