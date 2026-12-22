@@ -18,6 +18,7 @@ import shutil
 import subprocess
 import sys
 import tempfile
+import zipfile
 from pathlib import Path
 
 SOURCE = Path(__file__).resolve().parents[2]
@@ -75,6 +76,7 @@ def bundle_libraries(programs, frameworks, build):
             if not copy.exists():
                 shutil.copyfile(real, copy)
                 copy.chmod(0o755)
+                run("strip", "-S", copy)  # Its debug symbols carry the build folder's path.
                 run("install_name_tool", "-id", f"@rpath/{name}", copy)
                 waiting.append((copy, library if library.parent != real.parent and "@" not in reference else real))
             changes += ["-change", reference, f"@rpath/{name}"]
@@ -83,6 +85,32 @@ def bundle_libraries(programs, frameworks, build):
         changes += ["-add_rpath", "@executable_path/../Frameworks"]
         subprocess.run(["install_name_tool", *changes, str(target)], check=True, capture_output=True)
     return len(copied)
+
+
+def bundle_plugins(packages, frameworks):
+    """The built-in plugins load the app's libraries as well, not Homebrew's."""
+    for package in sorted(packages.glob("*.zip")):
+        with tempfile.TemporaryDirectory() as folder:
+            with zipfile.ZipFile(package) as archive:
+                names = archive.namelist()
+                archive.extractall(folder)
+            for module in Path(folder).glob("*.so"):
+                changes = []
+                for reference in references(module):
+                    if reference.startswith(("/usr/lib/", "/System/")):
+                        continue
+                    name = Path(reference).name
+                    if not (frameworks / name).exists():
+                        raise SystemExit(f"{package.name} needs {name}: not in the app")
+                    changes += ["-change", reference, f"@rpath/{name}"]  # Found by the program's own rpath.
+                run("strip", "-S", "-x", module)
+                subprocess.run(["install_name_tool", *changes, str(module)], check=True, capture_output=True)
+                run("codesign", "--force", "--sign", "-", module)
+            package.unlink()
+            with zipfile.ZipFile(package, "w", zipfile.ZIP_DEFLATED) as archive:
+                for name in names:
+                    if not name.endswith("/"):
+                        archive.write(Path(folder) / name, name)
 
 
 def icon(target):
@@ -135,6 +163,7 @@ def main():
             "NSBonjourServices": ["_http._tcp"],
         }, file)
     count = bundle_libraries([macos / name for name in PROGRAMS if (macos / name).exists()], frameworks, build)
+    bundle_plugins(resources / "plugin-packages", frameworks)
     # Inside out: every library and helper, then the app itself.
     helpers = [path for path in resources.rglob("*") if path.is_file() and not path.is_symlink() and path.read_bytes()[:4] in (b"\xcf\xfa\xed\xfe", b"\xca\xfe\xba\xbe")]
     for path in [*frameworks.iterdir(), *helpers, *(macos / name for name in PROGRAMS[1:] if (macos / name).exists()), app]:

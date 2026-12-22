@@ -1,3 +1,6 @@
+#ifndef LAUNCHME_TESTS_DIR // Given by cmake/LinuxApp.cmake, whose builds shorten __FILE__.
+#define LAUNCHME_TESTS_DIR std::filesystem::path(__FILE__).parent_path()
+#endif
 // Ustawienia → System → Kopia i przenoszenie: the export's parts with their sizes, the password a sealed
 // part asks for, a real export into the test's data folder with its result row, the bar of a running job,
 // the backup's import page and its staged import, and Playnite's library (tests/fixtures/playnite) read,
@@ -109,7 +112,7 @@ int LauncherUiTest::transferSettings(HWND window) {
     // Playnite: its library read in the background, the preview, its options, staged.
     app.openSettingsPage(Page::playnite);
     if (find(Id::playnite_source) < 0 || find(Id::playnite_source, "zip") < 0 || find(Id::playnite_option) >= 0) return 11017;
-    app.transferReadPlaynite(std::filesystem::path(__FILE__).parent_path() / L"fixtures" / L"playnite" / L"library");
+    app.transferReadPlaynite(std::filesystem::path(LAUNCHME_TESTS_DIR) / L"fixtures" / L"playnite" / L"library");
     if (!idle() || !app.transfer_.playnite || app.transfer_.playnite->games.size() != 7) return 11018;
     {
         const int summary = find(Id::transfer_status);
