@@ -2,6 +2,7 @@
 // commands (history, a live listener, a bounded send). Without Aurelia the friends list hands the
 // friend to the Steam client instead (friendsChat). Back returns to the list as it was.
 #include "launcher.hpp"
+#include "../friends/friend_networks.hpp"
 #include "../platform/text_encoding.hpp"
 
 #include <algorithm>
@@ -23,6 +24,7 @@ void Launcher::openFriendChat(uint64_t id, const std::wstring& name, const std::
     auto& s = friend_chat_;
     s = {}; s.open = true; s.id = id; s.name = name; s.presence = presence;
     s.input = friend_chat_drafts_[id];
+    friendChatPresence();
     if (!aurelia_authenticated_) { s.failed = true; s.status = tr(L"Zaloguj się w Aurelii: Ustawienia → Biblioteka → Steam"); InvalidateRect(hwnd_, nullptr, FALSE); return; }
     friendChatReconnect();
     audio_.drawer();
@@ -175,7 +177,19 @@ void Launcher::friendChatClick(float x, float y) {
     case 1: closeFriendChat(); audio_.navigate(); return;
     case 2: s.back_focus = false; if (!desktop_mode_ && pad_input_ && !gameOverlayOpen()) openKeyboard(); break;
     case 3: s.back_focus = false; friendChatSend(); break;
+    case 4:
+        for (const auto& person : friends_.friends) if (person.id == s.id) { joinFriend(FriendInfo(person)); return; }
+        break;
     default: break;
     }
     invalidateGameOverlay(); InvalidateRect(hwnd_, nullptr, FALSE);
+}
+
+// The conversation's header follows the list: what the friend is doing, and whether their game can be joined.
+void Launcher::friendChatPresence() {
+    auto& s = friend_chat_;
+    for (const auto& person : friends_.friends) {
+        if (!s.open || person.id != s.id) continue;
+        s.presence = friend_networks::statusText(person); s.joinable = friendJoinable(person);
+    }
 }

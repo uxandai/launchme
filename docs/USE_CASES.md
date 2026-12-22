@@ -53,6 +53,7 @@ gap that stays, with the reason. Accounts, purchases and real store downloads ar
 | UC-045 | Install from Xbox / Game Pass with the helper | TV, D | `src/app/xbox.cpp`, `src/store/xbox_account.cpp` | xbox_account_tests, `xbox`, `xbox-gamepass` | **fixed**: the install button led to Microsoft's store app off Windows |
 | UC-046 | Install a Battle.net game with OpenBNet | TV, D | `src/app/openbnet_install.cpp` | battlenet_tests, `battlenet` | ✓ |
 | UC-047 | Install a Steam game with Steam or Aurelia; pick the drive | TV, D | `src/app/steam_install.cpp`, `src/app/aurelia.cpp` | aurelia_tests, `aurelia` | **fixed**: on macOS the Steam sign-in had no terminal to open |
+| UC-158 | Run games that need Steam without its client (aureliaworks) | TV, D (Linux, macOS) | `src/app/aurelia_ui.cpp`, `src/store/aurelia.cpp` | aurelia_tests | **added**, experimental; not tried with a real account |
 | UC-048 | Follow, pause, order and stop every download and installation in one place | TV, D | `src/app/downloads.cpp`, `src/ui/downloads_renderer.cpp` | `downloads-dashboard`, `recomps` | **redesigned** |
 | UC-049 | Queue several installations and leave the screen | TV, D | `src/app/install_queue.cpp` | `store-updates` | ✓ |
 | UC-050 | Update one game or all of them | TV, D | `src/app/store_updates.cpp` | `store-updates`, store_updates_tests | ✓ |
@@ -119,6 +120,8 @@ gap that stays, with the reason. Accounts, purchases and real store downloads ar
 | --- | --- | --- | --- | --- | --- |
 | UC-120 | See friends of Steam, Xbox, Epic and Battle.net in one list | TV, D | `src/app/friend_networks.cpp` | `friends`, friend_networks_tests | **added**; **fixed**: in the window the focus frame stayed where TV mode had left it. *Limit*: Battle.net's tab opens its client |
 | UC-121 | Chat with a Steam friend | TV, D | `src/app/friend_chat.cpp` | `friends` | ✓ |
+| UC-156 | See who is playing from the bottom bar | TV | `src/app/friends_popup.cpp` | `friends` | **added** |
+| UC-157 | Join the game a Steam friend is playing | TV, D | `src/app/friend_join.cpp` | `friends`, `aurelia`, friend_networks_tests, aurelia_tests | **added**; not every game reads the lobby it is given |
 | UC-122 | Discord: who is there, open it | TV | `src/platform/discord_linux.cpp` | `dashboard` | **fixed**: not found on macOS |
 | UC-123 | Take, see and delete screenshots | TV, D | `src/app/screenshots.cpp`, `src/library/screenshots.cpp` | `screenshots` | **fixed**: deleted ones went to a folder macOS does not have |
 | UC-124 | Listen to soundtracks | TV, D | `src/app/music_player.cpp` | `music-player` | see UC-107; **fixed**: the "playing" dot touched its icon in the quick bar |

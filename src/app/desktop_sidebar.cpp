@@ -123,13 +123,14 @@ Launcher::FriendsFrame Launcher::friendsFrame() const {
         frame.height = (dock.bottom - dock.top) / friends_layout::docked_scale;
         frame.list_left = 0;
         frame.chat = {friends_layout::drawer_width, frame.height,
-                      std::max(360.0f, (dock.right - dock.left) / friends_layout::docked_scale - friends_layout::drawer_width), true};
+                      std::max(360.0f, (dock.right - dock.left) / friends_layout::docked_scale - friends_layout::drawer_width), true, friend_chat_.joinable};
         return frame;
     }
     const auto view = drawerViewport();
     frame.height = view.height;
     frame.list_left = view.width - friends_layout::drawer_width;
     frame.chat = {frame.list_left, view.height};
+    frame.chat.joinable = friend_chat_.joinable;
     return frame;
 }
 

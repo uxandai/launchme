@@ -380,7 +380,13 @@ int LauncherUiTest::aureliaIntegration(HWND window) {
     app.friend_chat_.input = L"--help & hello, Luna!"; app.friendChatSend();
     if (!wait([&] { return !app.friend_chat_.sending; }) || !app.friend_chat_.input.empty() || fake->last(C::chat_send).text != L"--help & hello, Luna!") return 10334;
     app.friends_progress_ = 1;
+    // Their game can be joined: Dołącz beside the name, gone with the lobby.
+    app.friends_.friends[0].app_id = 902; app.friends_.friends[0].lobby = 109775240912345678ULL; app.friendChatPresence();
+    const auto join = app.friendsFrame().chat.join();
+    if (!app.friend_chat_.joinable || app.friendsFrame().chat.hit(join.left + 5, join.top + 5) != 4) return 10456;
     if (!capture(L"friend-chat-tv.png")) return 10335;
+    app.friends_.friends[0].lobby = 0; app.friendChatPresence();
+    if (app.friend_chat_.joinable || app.friendsFrame().chat.hit(join.left + 5, join.top + 5)) return 10457;
     fake->send_failure = true; app.friend_chat_.input = L"Keep my draft"; app.friendChatSend();
     if (!wait([&] { return !app.friend_chat_.sending; }) || app.friend_chat_.input != L"Keep my draft") return 10336;
     // Typing reaches the conversation only; the pad keyboard uses the same field.

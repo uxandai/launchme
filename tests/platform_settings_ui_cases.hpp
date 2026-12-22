@@ -47,6 +47,11 @@ int LauncherUiTest::pcSettings(HWND window) {
         app.settings_motion_.valid = false;
         return app.renderer_.captureForTest(std::filesystem::path(folder) / name, [&] { app.paint(); });
     };
+    // Biblioteka → Skróty poza Launchme: what a shortcut starts, Launchme by default.
+    app.openSettingsPage(Page::outside_shortcuts);
+    if (!select(Id::shortcuts_direct) || app.settings_rows_[app.settings_state_.selected[app.settings_state_.category]].choice != 0) return 2095;
+    if (!capture(L"settings-shortcuts.png")) return 2096;
+    app.closeSettingsPage(); app.settings_state_.options = false; app.settings_state_.selected[app.settings_state_.category] = 0;
     if (!overview() || !capture(L"pc-settings-overview.png")) return 2001;
     // GOG sits below the fold once Steam leads the list: bring it into view before clicking its cog.
     app.settings_state_.selected[app.settings_state_.category] = position(GameSource::gog); app.ensureSettingVisible();

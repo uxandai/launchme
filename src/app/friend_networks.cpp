@@ -111,6 +111,7 @@ void Launcher::composeFriends() {
         friends_scroll_ = static_cast<int>(std::clamp(static_cast<float>(friends_scroll_) + friends_layout::rowTop(friends_.friends, friends_cursor_, friendTabs()) - before, 0.0f, limit));
     } else friendsEnsureVisible();
     friendsPopupRefresh();
+    friendChatPresence();
     invalidateGameOverlay();
     InvalidateRect(hwnd_, nullptr, FALSE);
 }

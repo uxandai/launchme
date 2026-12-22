@@ -597,6 +597,7 @@ private:
     void friendsPopupRefresh();
     void friendsPopupAccept(const device_popup::Row& row);
     void openFriendsList();
+    void friendChatPresence();
     void openFriend(const FriendInfo& person);
     bool friendsWanted() const; // The drawer or the popup shows friends: answers are for them.
     bool friendJoinable(const FriendInfo& person) const;

@@ -107,7 +107,9 @@ int LauncherUiTest::friendNetworksList(HWND window) {
     app.desktopOpenFriends(); app.friends_progress_ = 1;
     if (!wait([&] { return !app.friend_pending_.contains(FriendNetwork::xbox) && !app.friend_pending_.contains(FriendNetwork::epic); })) return 14022;
     steam({{{76561198000000001ULL, L"Ala", L"Hades II", L"", 1}, {76561198000000002ULL, L"Kuba", L"", L"", 1}}, {}});
-    if (!app.friendsDocked() || !capture(L"friends-networks-desktop.png")) return 14023;
+    app.friend_sources_[FriendNetwork::steam].friends[0].app_id = 1145350; app.friend_sources_[FriendNetwork::steam].friends[0].lobby = 109775240912345678ULL;
+    app.composeFriends(); app.friends_cursor_ = 0;
+    if (!app.friendsDocked() || !app.friendToJoin() || !capture(L"friends-networks-desktop.png")) return 14023;
     if (const float top = friends_layout::rowTop(app.friends_.friends, app.friends_cursor_, app.friendTabs()) - app.friends_scroll_glide_.value + friends_layout::row_padding;
         !app.drawer_glide_.valid || std::abs(app.drawer_glide_.box.top.value - top) > 1) return 14025; // The frame follows the row in the window too.
     app.closeFriends();

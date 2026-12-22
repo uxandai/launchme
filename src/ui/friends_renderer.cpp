@@ -144,7 +144,13 @@ void Renderer::drawFriendChat(float x, float width) {
     if (!layout.page) { // The page needs none: the list stays beside the conversation.
         drawBackArrow(back_rect, drawButton(back_rect, s.back_focus ? 1.0f : 0.0f, 1, false, s.hover == 1), 6.0f);
     }
-    const float title_left = layout.page ? x + 26 : back.right + 14, title_width = x + layout.width - 24 - title_left;
+    const float title_left = layout.page ? x + 26 : back.right + 14, title_width = x + layout.width - 24 - title_left - (s.joinable ? 112 : 0);
+    if (s.joinable) {
+        const auto j = layout.join();
+        const auto box = D2D1::RectF(j.left, j.top, j.right, j.bottom);
+        brush(uiAccent()); target_->FillRoundedRectangle(pill(box), solid_.Get());
+        textLine(tr(L"Dołącz"), box.left + 6, (box.top + box.bottom) * 0.5f, box.right - box.left - 12, friend_status_font_.Get(), inkOn(uiAccent(), 1), DWRITE_TEXT_ALIGNMENT_CENTER);
+    }
     textLine(s.name, title_left, (back.top + back.bottom) * 0.5f, title_width, category_font_.Get(), color(0.95f, 0.95f, 0.95f));
     // One quiet line under it: what is happening, else what the friend is doing.
     const bool problem = s.failed && !s.status.empty();
@@ -340,7 +346,7 @@ void Renderer::drawFriendsList(float x) {
         const size_t count = static_cast<size_t>(std::count_if(people.begin(), people.end(), matches));
         if (!count) continue;
         if (y >= header - 9 && y <= height)
-            text(std::wstring(tr(headings[group])) + L"  " + std::to_wstring(count), x + 30, y + 5, width - 55, 33,
+            text(std::wstring(tr(headings[group])) + L"  " + std::to_wstring(count), x + 30, y + 13, width - 55, 33,
                  friend_section_font_.Get(), color(0.78f, 0.78f, 0.78f));
         y += friends_layout::section_height;
         for (size_t index = 0; index < people.size(); ++index) {

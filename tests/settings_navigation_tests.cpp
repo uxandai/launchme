@@ -99,8 +99,9 @@ int main() {
         quick_menu::action(4, false) != quick_menu::Action::controllers ||
         quick_menu::action(5, false) != quick_menu::Action::audio ||
         quick_menu::action(6, false) != quick_menu::Action::music ||
-        quick_menu::action(7, false) != quick_menu::Action::widgets ||
-        quick_menu::action(8, false) != quick_menu::Action::settings ||
+        quick_menu::action(7, false) != quick_menu::Action::friends ||
+        quick_menu::action(8, false) != quick_menu::Action::widgets ||
+        quick_menu::action(9, false) != quick_menu::Action::settings ||
         quick_menu::action(3, false, false, false) != quick_menu::Action::controllers ||
         quick_menu::action(quick_menu::count(true) - 1, true) != quick_menu::Action::power) return 8;
     const auto [first, end] = grid_layout::visibleRange(100, 1600, 900, 2000);
