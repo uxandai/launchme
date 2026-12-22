@@ -464,6 +464,14 @@ bool Launcher::requestClose() {
     if (!closing_ && !quit && closeToTray()) return true;
     stopLaunchAnimation();
     if (closing_) return !close_ready_;
+    // A child does not leave Tryb TV for the computer behind it without a grown-up (nor by closing Launchme).
+    if (!desktop_mode_ && !profiles_.sign_in.start && !profiles_.sign_in.leaving && !std::exchange(profiles_.leave_approved, false) &&
+        profiles::allows(currentProfile(), profiles::Action::leave) == profiles::Answer::ask_pin) {
+        leaveTray();
+        if (IsIconic(hwnd_)) ShowWindow(hwnd_, SW_RESTORE);
+        askAdministrator([this] { profiles_.leave_approved = quit_requested_ = true; PostMessageW(hwnd_, WM_CLOSE, 0, 0); });
+        return true;
+    }
     if (gameOverlayOpen()) overlayDashboard();
     if (exit_prompt_) return true;
     const auto frozen = std::count_if(game_sessions_.begin(), game_sessions_.end(), [](const auto& entry) { return entry.second.frozen(); });

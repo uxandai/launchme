@@ -24,7 +24,7 @@ float Launcher::psfiveScale() const { return psfive_layout::sizeScale(static_cas
 
 bool Launcher::psfiveTopAvailable() const {
     return psfiveActive() && !pending_launch_ && !friends_open_ && !quick_open_ && !menu_open_ && !keyboard_.open &&
-        !exit_prompt_ && !power_menu_ && !tour_.open && !launchAnimationActive() && !screensaverActive() && !identifyOpen() &&
+        !exit_prompt_ && !power_menu_ && !tour_.open && !profiles_.sign_in.open && !launchAnimationActive() && !screensaverActive() && !identifyOpen() &&
         !gogInstallOpen() && !recompOpen() && !customEditorOpen() && !fileBrowserOpen() && !libraryDialogOpen();
 }
 

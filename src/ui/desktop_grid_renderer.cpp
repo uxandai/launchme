@@ -32,18 +32,12 @@ void Renderer::drawDesktopHeader(const Layout& layout, const View& view) {
     // Sort, the installed filter and the poster size.
     const auto sort = layout.sortButton();
     const float sort_hover = smoothHover(0xD101, view.hover.target == Target::sort || (view.menu && view.menu->kind == Menu::Kind::sort));
-    desktopFill(sort, 8, gray(1, 0.045f + 0.045f * sort_hover));
-    desktopSpecularRim(sort, 8, 0.58f + 0.40f * sort_hover);
-    const float sy = (sort.top + sort.bottom) * 0.5f;
-    desktopGlyph(glyph::sort, sort.left + 16, sy, 13, gray(0.72f + 0.16f * sort_hover));
-    textLine(view.sort_label, sort.left + 32, sy, sort.right - sort.left - 56, desktop_font_.Get(), gray(0.9f + 0.07f * sort_hover));
-    desktopGlyph(glyph::chevron_down, sort.right - 15, sy + 1, 9, gray(0.65f + 0.15f * sort_hover));
+    draw(ui::Select{.r = sort, .value = view.sort_label, .icon = glyph::sort, .hover = sort_hover});
     {
         // The cells' shape: posters, squares or landscape (a menu).
         const auto shape = layout.viewButton();
         const float vh = smoothHover(0xD102, view.hover.target == Target::view_mode || (view.menu && view.menu->kind == Menu::Kind::view));
-        desktopFill(shape, 8, gray(1, 0.045f + 0.045f * vh));
-        desktopSpecularRim(shape, 8, 0.58f + 0.40f * vh);
+        draw(ui::Select{.r = shape, .hover = vh});
         const float vy = (shape.top + shape.bottom) * 0.5f, vx = shape.left + 16;
         if (view.cell_view == 3) { // The list: three lines, each with its dot.
             for (int line = -1; line <= 1; ++line) {
@@ -60,15 +54,12 @@ void Renderer::drawDesktopHeader(const Layout& layout, const View& view) {
             const auto label = std::wstring(tr(L"Widok:")) + L" " + tr(names[std::clamp(view.cell_view, 0, 3)]);
             textLine(label, shape.left + 32, vy, shape.right - shape.left - 56, desktop_font_.Get(), gray(0.9f + 0.07f * vh));
         }
-        desktopGlyph(glyph::chevron_down, shape.right - 15, vy + 1, 9, gray(0.65f + 0.15f * vh));
     }
     // Filtry: accent while any is in force, with their number on a badge before its chevron.
     const auto chip = layout.installedChip();
     const float chip_hover = smoothHover(0xD103, view.hover.target == Target::filters || (view.menu && view.menu->kind == Menu::Kind::filters));
-    if (view.filter_count) { desktopFill(chip, 8, uiAccent(0.16f + 0.06f * chip_hover)); desktopStroke(chip, 8, uiAccent(0.75f + 0.18f * chip_hover)); }
-    else { desktopFill(chip, 8, gray(1, 0.045f + 0.045f * chip_hover)); desktopSpecularRim(chip, 8, 0.58f + 0.40f * chip_hover); }
+    draw(ui::Select{.r = chip, .icon = glyph::filter, .hover = chip_hover, .on = view.filter_count > 0});
     const float cy = (chip.top + chip.bottom) * 0.5f;
-    desktopGlyph(glyph::filter, chip.left + 16, cy, 12, view.filter_count ? uiAccent() : gray(0.72f + 0.16f * chip_hover));
     float label_right = chip.right - 24;
     if (view.filter_count) {
         const float bx = chip.right - 34;
@@ -79,7 +70,6 @@ void Renderer::drawDesktopHeader(const Layout& layout, const View& view) {
         label_right = bx - 13;
     }
     textLine(tr(L"Filtry"), chip.left + 30, cy, label_right - chip.left - 30, desktop_font_.Get(), gray(0.9f + 0.07f * chip_hover));
-    desktopGlyph(glyph::chevron_down, chip.right - 15, cy + 1, 9, gray(0.65f + 0.15f * chip_hover));
     if (!layout.list) {
         const auto slider = layout.sizeSlider();
         const float y = (slider.top + slider.bottom) * 0.5f, left = slider.left + 7, right = slider.right - 7;

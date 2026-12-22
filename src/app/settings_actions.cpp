@@ -14,6 +14,7 @@ using namespace settings_ui;
 
 void Launcher::settingsChoose(const Row& row) {
     if (storageChoose(row)) return;
+    if (profileSettingsChoose(row)) return; // Profile (profiles.cpp).
     if (saveCenterChoose(row)) return; // Zapisy (save_center.cpp).
     // Interfejs / Biblioteka → Widoki bibliotek, its choices in the view drawer's order.
     if (row.id == Id::default_grid_art || row.id == Id::default_grid_columns) {

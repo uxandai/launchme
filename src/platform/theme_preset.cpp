@@ -24,7 +24,7 @@ namespace {
     X(wallpaper_menus) X(wallpaper_artwork) X(wallpaper_tiles) X(wallpaper_upscale) \
     X(hide_home_game_background) X(hide_details_game_background) \
     X(boot_video_file) X(boot_video_id) X(boot_video_title) X(boot_video_random) X(boot_video_fill) \
-    X(exit_animation) X(exit_color_rgb) X(overlay_style) X(retro_theme) X(retro_pixel_art) \
+    X(exit_animation) X(exit_color_rgb) X(overlay_style) \
     X(crt) X(crt_mask) X(crt_warp_x) X(crt_warp_y) X(crt_mask_level) X(crt_scanlines) X(crt_glow) X(crt_phosphor)
 } // namespace
 
@@ -106,35 +106,8 @@ void switchish(AppSettings& s) {
     s.hint_style = AppSettings::HintStyle::white;
     s.crt = false;
 }
-// Retro-ish: the Retro home in green phosphor with pixelated posters, behind the CRT filter (a TV's mask,
-// bent glass, lines and glow); the same green elsewhere, square tiles, a monospaced font.
-[[maybe_unused]] void retroish(AppSettings& s) {
-    s.home_layout = AppSettings::HomeLayout::retro;
-    s.retro_theme = 0; s.retro_pixel_art = true;
-    s.crt = true; s.crt_mask = 1;
-    s.crt_warp_x = 0.3f; s.crt_warp_y = 0.36f; s.crt_mask_level = 0.6f; s.crt_scanlines = 0.65f; s.crt_glow = 0.45f; s.crt_phosphor = 0.3f;
-    s.ui_accent_rgb = 0x41FF7A; s.button_rgb = 0x41FF7A; s.button_idle = AppSettings::ButtonIdle::dark;
-    s.cover_accent_rgb = 0x41FF7A;
-    s.glow_pulse = false; s.glow_trace = false;
-    s.tile_shape = AppSettings::TileShape::square;
-    s.font_family = L"Consolas";
-    s.hint_style = AppSettings::HintStyle::glass;
-}
-// Wee-ish: the Wee home's channels on a light page, its light blue for the focus and accents, rounded
-// tiles, white buttons and hints, the rounded Lexend.
-[[maybe_unused]] void weeish(AppSettings& s) {
-    s.home_layout = AppSettings::HomeLayout::wee;
-    s.ui_accent_rgb = 0x34BEED; s.button_rgb = 0xF5F5F5; s.button_idle = AppSettings::ButtonIdle::gray;
-    s.cover_accent_rgb = 0x34BEED;
-    s.glow_pulse = false; s.glow_trace = false;
-    s.tile_shape = AppSettings::TileShape::rounded;
-    s.font_family = L"Lexend";
-    s.hint_style = AppSettings::HintStyle::white;
-    s.crt = false;
-}
 constexpr Builtin ready_made[] = {{L"Steam-ish", steamish}, {L"Xbox-ish", xboxish}, {L"PS5-ish", ps5ish},
                                   {L"PS3-ish", ps3ish}, {L"Switch-ish", switchish}};
-// Retro-ish ({L"Retro-ish", retroish}) and Wee-ish ({L"Wee-ish", weeish}) return with their layouts.
 } // namespace
 
 std::span<const Builtin> builtins() { return ready_made; }

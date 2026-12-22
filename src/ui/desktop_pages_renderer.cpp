@@ -156,9 +156,8 @@ void Renderer::drawDesktopGlance() {
         const Rect r{p.right - 92, p.top + 10, p.right - 56, p.top + 46};
         const SheetHit hit{Kind::action, -3};
         const float hv = hover(hit);
-        if (hv > 0.005f) desktopFill(r, 8, gray(1, 0.08f * hv));
         if (state->loading) desktopArc((r.left + r.right) * 0.5f, middle(r), 7, elapsed_ * 5.0f, 4.2f, gray(0.8f), 1.6f);
-        else desktopGlyph(glyph::refresh, (r.left + r.right) * 0.5f, middle(r), 13, gray(0.72f + 0.26f * hv));
+        else draw(ui::IconButton{.r = r, .icon = glyph::refresh, .size = 13, .hover = hv});
         if (!state->loading) desktopHot(hit, r);
     }
     // The sections as tabs; the active pill glides between them on a spring.
@@ -183,9 +182,7 @@ void Renderer::drawDesktopGlance() {
         const float t = nav - static_cast<float>(i0);
         const Rect pill{std::lerp(tab_rects[i0].left, tab_rects[i1].left, t), ty,
                         std::lerp(tab_rects[i0].right, tab_rects[i1].right, t), ty + 34};
-        desktopFill(pill, 17, uiAccent(0.14f));
-        desktopFill(pill, 17, gray(1, 0.05f));
-        desktopSpecularRim(pill, 17, 0.55f);
+        draw(ui::Tab{.r = pill, .current = true}); // It glides between them.
     }
     for (int tab = 0; tab < glance::section_count; ++tab) {
         const int section = glance_ui::sectionAt(tab);
@@ -194,9 +191,7 @@ void Renderer::drawDesktopGlance() {
         const SheetHit hit{Kind::nav, section};
         const bool active = state->section == section;
         const float hv = hover(hit);
-        if (!active && hv > 0.005f) desktopFill(r, 17, gray(1, 0.055f * hv));
-        textLine(label, r.left + 14, middle(r), r.right - r.left - 24, active ? desktop_strong_font_.Get() : desktop_font_.Get(),
-                 active ? palette::text() : gray(0.72f + 0.22f * hv));
+        draw(ui::Tab{.r = r, .text = label, .current = active, .hover = hv, .pill = false});
         if (view.keyboard && state->focus == -1 && active) desktopFocusRing(r, 17);
         desktopHot(hit, r);
     }
@@ -327,14 +322,7 @@ void Renderer::drawDesktopStoreChrome(const desktop_ui::Sheet& sheet, const desk
             const Rect r{tx, ty, tx + w, ty + 34};
             const SheetHit hit{Kind::nav, static_cast<int>(i)};
             const float hv = hovered(hit);
-            if (active) {
-                desktopFill(r, 17, uiAccent(0.14f));
-                desktopFill(r, 17, gray(1, 0.05f));
-                desktopSpecularRim(r, 17, 0.55f);
-            }
-            else if (hv > 0.005f) desktopFill(r, 17, gray(1, 0.055f * hv));
-            textLine(label, r.left + 14, middle(r), r.right - r.left - 28, active ? desktop_strong_font_.Get() : desktop_font_.Get(),
-                     active ? palette::text() : gray(0.72f + 0.22f * hv));
+            draw(ui::Tab{.r = r, .text = label, .current = active, .hover = hv});
             desktopHot(hit, r);
             tx += w + 6;
         }
@@ -343,8 +331,7 @@ void Renderer::drawDesktopStoreChrome(const desktop_ui::Sheet& sheet, const desk
     const Rect field{left, h.bottom + 14, right - 112, h.bottom + 52};
     if (field_shown) {
         const bool blink = (GetTickCount64() / 530) % 2 == 0;
-        desktopFill(field, 9, gray(1, 0.07f));
-        desktopStroke({field.left - 1, field.top - 1, field.right + 1, field.bottom + 1}, 10, uiAccent(0.9f), 1.5f);
+        draw(ui::Field{.r = field, .focused = true});
         desktopGlyph(glyph::search, field.left + 18, middle(field), 13, palette::muted());
         const auto m = typeMetrics(desktop_font_.Get());
         const float text_left = field.left + 36, text_right = field.right - (query.empty() ? 12 : 36);
@@ -356,8 +343,7 @@ void Renderer::drawDesktopStoreChrome(const desktop_ui::Sheet& sheet, const desk
                       desktop_font_.Get(), palette::text());
             const Rect clear{field.right - 32, field.top + 5, field.right - 6, field.bottom - 5};
             const float chv = hovered({Kind::action, 1});
-            if (chv > 0.005f) desktopFill(clear, 6, gray(1, 0.09f * chv));
-            desktopGlyph(glyph::close, (clear.left + clear.right) * 0.5f, middle(clear), 10, gray(0.68f + 0.30f * chv));
+            draw(ui::IconButton{.r = clear, .icon = glyph::close, .size = 10, .hover = chv});
             desktopHot({Kind::action, 1}, clear);
         }
         desktopHot({Kind::field}, {field.left, field.top, field.right - (query.empty() ? 0 : 34), field.bottom});
@@ -394,26 +380,24 @@ void Renderer::drawDesktopStorePage() {
         if (page.has_settings) {
             const Rect r{btn_right - 34.0f, btn_top, btn_right, btn_bottom};
             const bool hv = view.hover == SheetHit{Kind::action, 3};
-            desktopFill(r, 8, gray(1, hv ? 0.10f : 0.04f));
-            desktopGlyph(glyph::settings, (r.left + r.right) * 0.5f, middle(r), 15.0f, gray(hv ? 0.95f : 0.72f));
+            draw(ui::IconButton{.r = r, .icon = glyph::settings, .size = 15, .hover = hv ? 1.0f : 0.0f, .plate = true});
             desktopHot({Kind::action, 3}, r);
             btn_right = r.left - 6.0f;
         }
         if (page.hasRefresh()) {
             const Rect r{btn_right - 34.0f, btn_top, btn_right, btn_bottom};
             const bool hv = view.hover == SheetHit{Kind::action, 2};
-            desktopFill(r, 8, gray(1, hv ? 0.10f : 0.04f));
             const float spin_deg = page.loading ? std::fmod(elapsed_ * 300.0f, 360.0f) : 0.0f;
             if (page.loading) ui_animating_ = true;
-            desktopGlyph(glyph::refresh, (r.left + r.right) * 0.5f, middle(r), 14.0f, page.loading ? uiAccent() : gray(hv ? 0.95f : 0.72f), spin_deg);
+            draw(ui::IconButton{.r = r, .icon = glyph::refresh, .hover = hv ? 1.0f : 0.0f, .plate = true, .turn = spin_deg,
+                                .ink = page.loading ? std::optional<D2D1_COLOR_F>(uiAccent()) : std::nullopt});
             desktopHot({Kind::action, 2}, r);
             btn_right = r.left - 6.0f;
         }
         if (page.hasFilters()) {
             filter_btn = Rect{btn_right - 34.0f, btn_top, btn_right, btn_bottom};
             const bool opt_hv = view.hover == SheetHit{Kind::cog} || page.menu_open;
-            desktopFill(filter_btn, 8, gray(1, page.menu_open ? 0.14f : opt_hv ? 0.09f : 0.04f));
-            if (page.menu_open) desktopStroke(filter_btn, 8, uiAccent(), 1.5f);
+            draw(ui::IconButton{.r = filter_btn, .hover = opt_hv ? 1.0f : 0.0f, .plate = true, .active = page.menu_open});
             drawFilterGlyph(box(filter_btn), page.menu_open ? uiAccent() : gray(opt_hv ? 0.94f : 0.72f));
             desktopHot({Kind::cog}, filter_btn);
         }
@@ -449,8 +433,8 @@ void Renderer::drawDesktopStorePage() {
         const Rect r{left, y, right, y + h - 8};
         const bool focused = view.keyboard && page.focus == static_cast<int>(i);
         const float hv = smoothHover(0xD5E0u + static_cast<uint64_t>(i), row.actionable() && view.hover == hit);
-        desktopFill(r, 12, gray(1, focused ? 0.10f : (0.032f + 0.045f * hv)));
-        if (focused) desktopStroke(r, 12, uiAccent(), 2.0f);
+        draw(ui::Plate{.r = r, .radius = 12, .hover = focused ? 1.0f : hv});
+        if (focused) desktopFocusRing(r, 12);
         float x = left + 16;
         if (!row.game_key.empty() || !row.download_id.empty()) {
             const float size = !row.download_id.empty() ? 88.0f : 62.0f, art_top = r.top + ((r.bottom - r.top) - size) * 0.5f;
@@ -482,8 +466,7 @@ void Renderer::drawDesktopStorePage() {
         const float mw = static_cast<float>(cols) * col_w + static_cast<float>(cols - 1) * col_gap + 16.0f;
         const float mh = 16.0f + 28.0f + static_cast<float>(max_items) * 34.0f;
         const Rect dd{filter_btn.right - mw, filter_btn.bottom + 8.0f, filter_btn.right, filter_btn.bottom + 8.0f + mh};
-        desktopFill(dd, 12, rgb(0.08f, 0.09f, 0.11f));
-        desktopStroke(dd, 12, gray(1, 0.16f), 1.0f);
+        draw(ui::Popover{.r = dd, .radius = 12});
         desktopHot({Kind::dropdown}, dd);
         for (size_t g = 0; g < cols; ++g) {
             const auto& grp = page.filter_groups[g];
@@ -494,8 +477,7 @@ void Renderer::drawDesktopStorePage() {
                 const auto& item = grp.items[i];
                 const Rect r{cx, cy + 1.0f, cx + col_w, cy + 33.0f};
                 const SheetHit mhit{Kind::dropdown_item, static_cast<int>(g * 100 + i)};
-                if (view.hover == mhit) desktopFill(r, 8, gray(1, 0.10f));
-                else if (item.checked) desktopFill(r, 8, gray(1, 0.05f));
+                draw(ui::Entry{.r = r, .focused = view.hover == mhit});
                 textLine(item.title, r.left + 10.0f, middle(r), (r.right - r.left) - (item.checked ? 32.0f : 18.0f),
                          desktop_font_.Get(), item.enabled ? palette::text() : gray(0.45f));
                 if (item.checked) {

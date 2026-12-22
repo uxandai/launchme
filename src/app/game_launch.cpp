@@ -50,7 +50,6 @@ void Launcher::enterDown(bool repeated) {
     if (psfiveActions()) { psfiveActivate(); return; } // "Graj" / "…" act at once, no hold.
     if (psfiveTopFocused()) { psfiveTopActivate(); return; } // The top bar acts immediately too.
     if (glassyTopFocused() || glassyActionsFocused()) { glassyAccept(); return; } // Glassy toolbar and action buttons act immediately.
-    if (weeButtonsFocused()) { weeAccept(); return; } // Wee's round buttons too.
     // No games: nothing to hold for, so Enter presses the empty home's focused button at once (as Space does).
     if (emptyHomeActive()) { emptyHomeActivate(empty_focus_); return; }
     if (cards_.empty()) return;
@@ -99,7 +98,6 @@ void Launcher::accept() {
     if (snitchProfileFocused()) { openProfile(); return; }
     if (psfiveAccept()) return; // PSfive: a game goes down to "Graj" / "…", a button acts.
     if (glassyAccept()) return;
-    if (weeAccept()) return;
     // Only a plain pick of a game card; dialogs, panels, menus, tiles, the Store (always
     // details), the details screen and the Detailed view's buttons keep launch()'s handling.
     const bool details = settings_.accept_action == AppSettings::AcceptAction::details &&
@@ -210,6 +208,7 @@ void Launcher::launch() {
 void Launcher::launchGame(const Game& original, bool via_steam) {
     Game active = original; active.version_group.clear();
     if (pending_launch_ || launch_script_wait_ || launchAnimationActive() || emulationIntroActive() || !isGame(active)) return;
+    if (!profileMayPlay(active)) return;
     if (launcherTile(active)) { openLauncher(active.source_id.substr(9)); return; } // A client opens; it is not a played game.
     if (switchToGame(active)) { focusPlayedGame(gameKey(active)); return; }
     // A preload: downloaded, not released yet; Steam installs it on the release day by itself.

@@ -275,7 +275,6 @@ void Launcher::metroMove(int dx, int dy, bool edge_menu) {
 }
 
 void Launcher::homePage(int amount) {
-    if (weeActive()) { if (amount && !pending_launch_ && !friends_open_ && !category_menu_open_ && !quick_open_) weePage(amount); return; } // Wee: its pages.
     if (psfiveActive() && amount && !pending_launch_ && !friends_open_ && !category_menu_open_ && !quick_open_) {
         // PSfive: LB/RB, Page Up/Down change the tab (the top bar keeps its focus on it).
         const auto tabs = psfiveTabs();
@@ -288,7 +287,7 @@ void Launcher::homePage(int amount) {
         return;
     }
     if (homeShoulderCategories() && amount && !pending_launch_ && !friends_open_ && !category_menu_open_ && !quick_open_ && !menu_open_ &&
-        topModal() == Modal::none && !categories_.empty() && (!cards_.empty() || glassyActive() || retroActive())) {
+        topModal() == Modal::none && !categories_.empty() && (!cards_.empty() || glassyActive())) {
         // The default shelves, XMB and Flix: LB/RB, Page Up/Down step through the categories, as
         // Metro's pages and PSfive's tabs do; never past the first one into the quick bar.
         if (xmbActive()) { xmbHorizontal(amount); return; }

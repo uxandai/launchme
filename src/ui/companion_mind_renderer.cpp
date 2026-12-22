@@ -305,17 +305,10 @@ void Renderer::drawCompanionMind(const companion_ui::Layout& layout, const compa
     // A small pill, filled only: her colour for what is hers (her persona, the memory's kind, what
     // she likes), else neutral. Returns its width, or 0 (and draws nothing) when it would pass `right`.
     const auto badge = [&](float x, float cy_badge, const std::wstring& label, bool accent, float right) -> float {
-        auto* font = prompt_body_font_.Get();
-        const float w = textAdvance(label, font) + 24.0f;
-        if (label.empty() || x + w > right) return 0.0f;
-        const auto r = D2D1::RectF(x, cy_badge - 13.0f, x + w, cy_badge + 13.0f);
-        const auto shape = desktop_style_ ? corners::rect(r, 7, 7) : pill(r);
-        brush(accent ? D2D1::ColorF(tint.r, tint.g, tint.b, 0.18f * alpha) : gray(1.0f, 0.07f * alpha));
-        target_->FillRoundedRectangle(shape, solid_.Get());
-        brush(accent ? D2D1::ColorF(tint.r, tint.g, tint.b, 0.3f * alpha) : gray(1.0f, 0.1f * alpha));
-        target_->DrawRoundedRectangle(shape, solid_.Get(), 1.0f);
-        textLine(label, r.left, cy_badge, w, font, accent ? charColor(0.98f) : gray(0.84f, alpha), DWRITE_TEXT_ALIGNMENT_CENTER);
-        return w;
+        ui::Chip chip{.text = label, .left = x, .y = cy_badge, .alpha = alpha, .font = prompt_body_font_.Get()};
+        if (accent) chip.tint = charColor(1);
+        const float w = chipWidth(chip);
+        return label.empty() || x + w > right ? 0.0f : draw(chip);
     };
 
     // 1. Her profile: her figure standing on the card's bottom edge (cut by the card's shape) in her

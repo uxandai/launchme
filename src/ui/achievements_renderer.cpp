@@ -53,19 +53,7 @@ void Renderer::drawAchievements() {
             const bool active = state.filter == filter;
             const bool rare_tab = filter == achievements_ui::Filter::rare;
             const float hv = smoothHover(0x7800u + static_cast<uint32_t>(f), state.hover_filter == f && !state.card);
-            const auto shape = corners::rect(box(pill), 17, 17);
-            if (active) {
-                brush(rare_tab ? palette::gold(0.94f) : gray(0.96f));
-                target_->FillRoundedRectangle(shape, solid_.Get());
-            } else {
-                brush(gray(1, 0.06f + 0.07f * hv));
-                target_->FillRoundedRectangle(shape, solid_.Get());
-                brush(rare_tab ? palette::gold(0.22f + 0.28f * hv) : gray(1, 0.1f + 0.14f * hv));
-                target_->DrawRoundedRectangle(shape, solid_.Get(), 1.0f);
-            }
-            const auto ink = active ? gray(0.06f) : rare_tab ? D2D1::ColorF(0.98f, 0.85f, 0.48f, 0.88f + 0.12f * hv) : gray(0.76f + 0.2f * hv);
-            textLine(achievements_ui::filterLabel(filter), pill.left + 8, (pill.top + pill.bottom) * 0.5f, pill.right - pill.left - 16,
-                     settings_body_font_.Get(), ink, DWRITE_TEXT_ALIGNMENT_CENTER);
+            draw(ui::Pick{.r = pill, .text = achievements_ui::filterLabel(filter), .selected = active, .hover = hv, .tone = rare_tab ? ui::Tone::gold : ui::Tone::accent});
         }
     }
     if (state.items.empty()) {

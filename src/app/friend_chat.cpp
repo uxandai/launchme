@@ -19,6 +19,7 @@ void merge(std::vector<aurelia::ChatMessage>& visible, const std::vector<aurelia
 }
 
 void Launcher::openFriendChat(uint64_t id, const std::wstring& name, const std::wstring& presence) {
+    if (!profileMay(profiles::Action::chat)) return;
     if (!id || !aurelia_active_ || !friends_open_ || !friends_list_) return;
     closeFriendChat();
     auto& s = friend_chat_;

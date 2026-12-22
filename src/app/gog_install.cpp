@@ -35,6 +35,7 @@ std::filesystem::path pickFolder(HWND owner, const wchar_t* title, const std::fi
 }
 }
 void Launcher::openGogInstall(const Game& game) {
+    if (!profileMay(profiles::Action::install)) return;
     if (!gog_service_ || gog_state_.account.empty()) return;
     // Another game downloads (here or in Epic, Amazon, Xbox): this one waits its turn (install_queue.cpp).
     const bool same = gog_install_ui_.game.source == game.source && gog_install_ui_.game.source_id == game.source_id;

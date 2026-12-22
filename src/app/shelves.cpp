@@ -13,8 +13,6 @@
 #include "../ui/psfive_layout.hpp"
 #include "../ui/snitch_layout.hpp"
 #include "../ui/glassy_layout.hpp"
-#include "../ui/retro_layout.hpp"
-#include "../ui/wee_layout.hpp"
 
 #include <algorithm>
 
@@ -244,6 +242,18 @@ void Launcher::buildShelves() {
     if (roms) for (const auto& game : rom_library_)
         if (!user_hidden(game) && listed_roms.insert(emulation_scan::romKey(game.rom)).second) { public_library_.push_back(game); emulated.push_back(&game); }
     for (const auto& game : custom_library_) if (game.kind == GameKind::nonsteam && !user_hidden(game)) emulated.push_back(&game);
+    if (currentProfile().kind == profiles::Kind::child) { // Only the chosen collections; never a hidden or private game.
+        private_category_.games.clear();
+        refreshSmartMembers(); // By the whole library: a dynamic collection holds the same games as for the owner.
+        profiles_.allowed.clear();
+        const auto& chosen = currentProfile().rules.collections;
+        for (auto& collection : managedCollections(account_, collections_source_, library_state_.collections)) {
+            auto id = collectionKey(account_, collection);
+            if (std::find(chosen.begin(), chosen.end(), id) != chosen.end()) profiles_.allowed.emplace_back(std::move(id), std::move(collection));
+        }
+        std::erase_if(emulated, [&](const Game* game) { return !profileSees(*game); });
+        std::erase_if(public_library_, [&](const Game& game) { return !profileSees(game); });
+    }
     if (private_shelf_ && private_category_.games.empty()) private_shelf_ = false;
     // Ctrl+H: hidden and private games join the shelves, grids and search for this session. They
     // keep their visibility, so play history, the bookmark and the screensaver still skip them.
@@ -281,10 +291,7 @@ void Launcher::buildShelves() {
     const bool psfive = settings_.home_layout == AppSettings::HomeLayout::psfive;
     const bool snitch = settings_.home_layout == AppSettings::HomeLayout::snitch;
     const bool glassy = settings_.home_layout == AppSettings::HomeLayout::glassy;
-    const bool retro = settings_.home_layout == AppSettings::HomeLayout::retro;
-    const bool wee = settings_.home_layout == AppSettings::HomeLayout::wee; // Its channels: Recent and "Wszystkie" alone.
-    const size_t recent_limit = snitch ? snitch_layout::row_games : psfive ? psfive_layout::row_games : glassy ? glassy_layout::recent_games :
-                                retro ? retro_layout::recent_games : wee ? wee_layout::recent_games : 8;
+    const size_t recent_limit = snitch ? snitch_layout::row_games : psfive ? psfive_layout::row_games : glassy ? glassy_layout::recent_games : 8;
     std::vector<const Game*> played;
     played.reserve(public_library_.size());
     for (const auto& game : grouped_library_) played.push_back(&game);
@@ -315,8 +322,8 @@ void Launcher::buildShelves() {
     } else
         for (const auto* game : played)
             // snitch retains uninstalled recent games too; public_library_ already respects show_uninstalled.
-            if ((game->installed || game->installation.update || snitch || wee) && game->last_played && !recentHidden(*game)) pick(*game);
-    if ((psfive || snitch || glassy || retro || wee) && recent.games.size() < recent_limit) {
+            if ((game->installed || game->installation.update || snitch) && game->last_played && !recentHidden(*game)) pick(*game);
+    if ((psfive || snitch || glassy) && recent.games.size() < recent_limit) {
         // The console rows stay full: installed games never played yet follow, newest additions first.
         std::vector<std::pair<uint64_t, const Game*>> added;
         for (const auto* game : played) {
@@ -592,7 +599,7 @@ void Launcher::onMetadata(std::unique_ptr<MetadataMessage> message) {
 
 void Launcher::rebuildCards(bool preserve_background) {
     if (desktopActive()) { rebuildDesktop(preserve_background); return; }
-    if (snitchActive() || weeActive()) category_ = 0; // Restored places and couch collections cannot introduce a category row.
+    if (snitchActive()) category_ = 0; // Restored places and couch collections cannot introduce a category row.
     if (xmbActive()) { rebuildXmb(false, preserve_background); return; }
     if (flixActive()) { rebuildFlix(preserve_background); return; }
     if (metroActive()) { rebuildMetro(preserve_background); return; }
@@ -763,8 +770,6 @@ void Launcher::rebuildCards(bool preserve_background) {
         if (glassyActive()) { glassy_top_ = glassy_action_ = -1; glassy_desc_scroll_ = 0; }
     }
     if (glassyActive()) glassyEnsureVisible(!same_list);
-    if (retroActive()) { if (!same_list) retro_first_ = 0; retroEnsureVisible(); }
-    if (weeActive()) { if (!same_list) wee_button_ = -1; wee_page_ = static_cast<float>(selected_ / wee_layout::per_page); }
     requestVisibleArt();
     InvalidateRect(hwnd_, nullptr, FALSE);
 }

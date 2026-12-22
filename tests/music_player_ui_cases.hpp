@@ -194,6 +194,9 @@ int LauncherUiTest::musicPlayer(HWND window) {
     if (music_idx < 0 || shots_idx < 0 || friends_idx < 0 || music_idx <= friends_idx || music_idx >= shots_idx) return 8916;
     if (!app.musicDesktopBarShown()) return 8917;
     app.paint();
+    // Nothing of the window lies under the bar: the sidebar's card, the library and a docked page end above it.
+    if (app.desktopLayout().companionCard().bottom > app.musicDesktopBarLayout().bounds.top || app.desktopLayout().main().bottom > app.musicDesktopBarLayout().bounds.top ||
+        app.desktopDock().bottom > app.musicDesktopBarLayout().bounds.top) return 8917;
     if (!capturePng(L"music-desktop-library-bar.png")) return 8918;
 
     app.desktopPickEntry(app.desktop_entries_[static_cast<size_t>(music_idx)], false);

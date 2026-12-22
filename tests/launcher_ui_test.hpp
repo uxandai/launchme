@@ -188,8 +188,6 @@ public:
     static int detailsMedia(HWND window);
     static int psfive(HWND window);
     static int snitch(HWND window);
-    static int retro(HWND window);
-    static int wee(HWND window);
     static int glanceHub(HWND window, bool live = false);
     static int padCursor(HWND window);
     static int tarotReading(HWND window);
@@ -218,6 +216,7 @@ public:
     static int homeOptions(HWND window); // home_options_ui_cases.hpp
     static int studioTiles(HWND window); // studio_tiles_ui_cases.hpp
     static int updates(HWND window);
+    static int profiles(HWND window); // profiles_ui_cases.hpp
     static int gameLengths(HWND window);
     static int companionChat(HWND window);
     static int companionSocialDynamics(HWND window);

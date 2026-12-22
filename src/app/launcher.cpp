@@ -208,6 +208,19 @@ bool Launcher::initialize(HWND hwnd) {
     const int y = (GetSystemMetrics(SM_CYSCREEN) - windowed_height) / 2;
     previous_rect_ = RECT{x, y, x + windowed_width, y + windowed_height};
     settings_ = loadAppSettings();
+    { // Whose data this process runs on was decided before the window (main.cpp): the profile's folder names them.
+        auto loaded = profiles::load(userConfigDirectory());
+        profiles_.store = std::move(loaded.store);
+        profiles_.damaged = loaded.damaged;
+        const auto folder = profileDirectory();
+        if (folder != userConfigDirectory()) profiles_.current = text_encoding::utf8Lenient(folder.filename().wstring());
+        if (currentProfile().kind == profiles::Kind::child) {
+            settings_.companion = false; // Never there.
+            settings_.glance = false;    // News lead to the web.
+            settings_.companion_remote = settings_.companion_remote && currentProfile().rules.phone;
+        }
+        loadPlayTime();
+    }
     initializeAurelia();
     companionApplyHomes(); // Where they live, before anything reads their clocks.
     // The desktop window unless Interfejs → "Uruchamiaj w trybie TV" asks for Tryb TV.
@@ -364,6 +377,7 @@ bool Launcher::initialize(HWND hwnd) {
     if (desktop_mode_) { applyWindowMode(); buildDesktopSidebar(); } // The window's style and place; ShowWindow follows in main.cpp.
     if (!settings_.tour_done && !settings_.aurelia_intro_done) openAurelia(nullptr, true);
     else if (!desktop_mode_ && !settings_.tour_done) startTour(); // First start: the walkthrough over the loading home screen.
+    if (profiles_.sign_in.start) openSignIn(true); // Above everything opened so far; the boot video plays before it.
     if (tour_.open || aurelia_ui_.open || whats_new_.open) cancelBootVideo();
     profiler_.startup(FrameProfiler::Startup::initialized);
     return true;
@@ -417,6 +431,8 @@ void Launcher::resumedFromSleep() {
     controller_input_.deviceChanged(nullptr); // Pads are probed again.
     displayChanged();                // A TV may have come back in another mode.
     pokeRunningScan();
+    // Woken by who knows whom: the PIN again, unless a game was left running.
+    if (currentProfile().pin.set() && !anyActiveSession() && !profiles_.sign_in.open) showSignIn(true);
 }
 
 void Launcher::onAudio(std::unique_ptr<AudioMessage> message) {
@@ -507,8 +523,6 @@ void Launcher::snapCardsForTransition() {
         else if (psfive) psfiveTarget(i, target_x, target_y, target_size, aspect, delay);
         else if (snitchActive()) snitchTarget(i, target_x, target_y, target_size, aspect, delay);
         else if (glassyActive()) glassyTarget(i, target_x, target_y, target_size, aspect, delay);
-        else if (retroActive()) retroTarget(i, target_x, target_y, target_size, aspect, delay);
-        else if (weeActive()) weeTarget(i, target_x, target_y, target_size, aspect, delay);
         else if (libraryCarousel()) {
             const coverflow_layout::Layout flow{view.width, view.height, libraryView(), libraryPresentation().coverflow_cd};
             flow.target(i, selected_, target_x, target_y, target_size, aspect);
@@ -818,8 +832,6 @@ void Launcher::tick() {
         else if (psfive) psfiveTarget(i, target_x, target_y, target_size, aspect, delay);
         else if (snitchActive()) snitchTarget(i, target_x, target_y, target_size, aspect, delay);
         else if (glassyActive()) glassyTarget(i, target_x, target_y, target_size, aspect, delay);
-        else if (retroActive()) retroTarget(i, target_x, target_y, target_size, aspect, delay);
-        else if (weeActive()) weeTarget(i, target_x, target_y, target_size, aspect, delay);
         else if (libraryCarousel()) {
             const coverflow_layout::Layout flow{view.width, view.height, libraryView(), libraryPresentation().coverflow_cd};
             flow.target(i, selected_, target_x, target_y, target_size, aspect);
@@ -996,6 +1008,8 @@ void Launcher::tick() {
     if (!desktop) animateFocus(dt, focus_x, focus_y, focus_w, focus_h, needs_paint);
     else if (!gameOverlayOpen()) animateMenuFocus(dt, needs_paint); // The Znajomi page's frame and scroll; over a game the overlay steps them.
     tickTour(dt, needs_paint);
+    tickSignIn(dt, needs_paint);
+    tickPlayTime(dt);
     if (settingsOpen()) {
         needs_paint |= settings_preview_.tick(GetTickCount64());
         if (settings_flash_row_ >= 0) {
@@ -1070,13 +1084,7 @@ void Launcher::tick() {
     }
     // Drawer clock (and PSfive's in its top bar): one repaint when the displayed minute changes,
     // also while idle. The local time is read at most once a second (and right at the minute boundary).
-    // Retro: PRESS START and the cursor blink (a repaint per half-second, also while idle).
-    if (retroActive()) {
-        const bool blink = (GetTickCount64() / 530) % 2 != 0;
-        if (blink != retro_blink_) { retro_blink_ = blink; needs_paint = true; }
-    }
-    if ((friends_open_ && !friends_list_) || (psfive && settings_.psfive_clock) || snitchActive() || (glassyActive() && settings_.glassy_clock) ||
-        retroActive() || weeActive()) {
+    if ((friends_open_ && !friends_list_) || (psfive && settings_.psfive_clock) || snitchActive() || (glassyActive() && settings_.glassy_clock)) {
         const auto ms = GetTickCount64();
         if (ms >= clock_check_at_) {
             const auto local = local_time_();

@@ -84,11 +84,7 @@ void Renderer::drawAurelia() {
     if (s.focus >= s.first + s.visible) s.first = s.focus - s.visible + 1;
     s.first = std::clamp(s.first, 0, std::max(0, static_cast<int>(s.rows.size()) - s.visible));
     const auto toggle = [&](float right, float y, bool on, bool locked) {
-        const auto off = gray(locked ? 0.15f : 0.23f);
-        brush(on ? (locked ? D2D1::ColorF(accent.r, accent.g, accent.b, 0.45f) : accent) : off);
-        target_->FillRoundedRectangle(corners::rect(D2D1::RectF(right - 52, y - 14, right, y + 14), 14, 14), solid_.Get());
-        brush(gray(on ? 0.08f : locked ? 0.36f : 0.67f));
-        target_->FillRoundedRectangle(corners::round(D2D1::Point2F(on ? right - 14 : right - 38, y), 10), solid_.Get());
+        draw(ui::Switch{.right = right, .y = y, .on = on ? 1.0f : 0.0f, .locked = locked});
         textLine(on ? tr(L"Włączone") : tr(L"Wyłączone"), right - 66 - 148, y, 148, settings_body_font_.Get(), palette::stateLabel(locked), DWRITE_TEXT_ALIGNMENT_TRAILING);
     };
     const int last = std::min(static_cast<int>(s.rows.size()), s.first + s.visible);
@@ -283,7 +279,7 @@ void Renderer::drawDesktopAurelia() {
         const float top = y + cards_h + static_cast<float>(i - cards - s.first) * line_h;
         const Rect r{p.left + 12, top, p.right - 12, top + line_h - 4};
         const bool focused = !s.input_focus && !s.back_focus && s.focus == i, over = hover == SheetHit{Kind::row, i};
-        if (focused || over) desktopFill(r, 8, gray(1, focused ? 0.075f : 0.045f));
+        draw(ui::Entry{.r = r, .focused = focused, .hover = over ? 1.0f : 0.0f});
         float right = r.right - 12;
         if (row.toggle) {
             desktopSwitch({right - 40, middle(r) - 11, right, middle(r) + 11}, row.checked ? 1.0f : 0.0f, row.locked, over ? 1.0f : 0.0f);

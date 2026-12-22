@@ -116,13 +116,14 @@ struct ModRow {
 // aurelia: managed by Aurelia instead of the Steam client, with "…" (Zarządzaj · Aurelia);
 // log, hdr, aurelia_log (Aurelia's own log): its switches.
 struct Option {
-    enum class Kind { display_platform, emulator, steam_account, fps_limit, aurelia, launch, log, hdr, aurelia_log, dualsense, folder, game_file, rom_file, detected_file } kind = Kind::log;
+    enum class Kind { display_platform, emulator, steam_account, fps_limit, gpu_profile, gpu_profile_after, aurelia, launch, log, hdr, aurelia_log, dualsense, folder, game_file, rom_file, detected_file } kind = Kind::log;
     std::wstring label;
     std::wstring value; // A choice's current value or a read-only absolute path.
     bool on = false;    // A switch's state.
     bool more = false;  // "…" at the row's end.
     bool location() const { return kind == Kind::folder || kind == Kind::game_file || kind == Kind::rom_file || kind == Kind::detected_file; }
-    bool choice() const { return kind == Kind::display_platform || kind == Kind::emulator || kind == Kind::steam_account || kind == Kind::fps_limit; }
+    bool choice() const { return kind == Kind::display_platform || kind == Kind::emulator || kind == Kind::steam_account || kind == Kind::fps_limit || kind == Kind::gpu_profile ||
+                                 kind == Kind::gpu_profile_after; }
 };
 // A list opened from a choice (Item::option, its index) or a mod's method (Item::mod_method, its row):
 // its values, the chosen one ticked, the focused one lit. Non-zero entries in `dividers` draw a spacer.
@@ -454,7 +455,7 @@ struct Layout {
     Dropdown dropdown;
     static constexpr float pad = 40, gap = 10, row_gap = 10, tabs_top = 128, nav_width = 248, nav_gap = 28, nav_row_h = 56, nav_row_gap = 8,
                            poster_width = 200, poster_gap = 24, button_width = 170, label_width = 320, tabbed_label_width = 250, value_width = 360,
-                           method_width = 260, remove_width = 110, more_width = 46, bottom_space = 120, drop_row = 50;
+                           method_width = 260, remove_width = 110, more_width = 46, bottom_space = 120, hints_space = 60, drop_row = 50;
     static constexpr int drop_visible = 7;
     static int rowsOf(const State& s) {
         if (s.artwork()) return 6;
@@ -500,7 +501,7 @@ struct Layout {
                 other.tab = layout.tab_order[static_cast<size_t>(i)];
                 layout.rows = std::max(layout.rows, rowsOf(other));
             }
-        const float room = height - 40 - layout.bodyOffset() - bottom_space;
+        const float room = height - 20 - hints_space - layout.bodyOffset() - bottom_space;
         if (layout.rows > 0) layout.step = std::clamp((room + row_gap) / static_cast<float>(layout.rows), 54.0f, 76.0f);
         return layout;
     }
@@ -512,8 +513,9 @@ struct Layout {
         return std::max(std::max(own, nav_h), poster ? poster_width * 1.5f + 16 + 52 : 0.0f);
     }
     settings_ui::Rect panel() const {
-        const float w = std::min(tabs ? 1340.0f : 1240.0f, width - 100), h = std::min(height - 40, bodyOffset() + bodyHeight() + bottom_space);
-        return {(width - w) * 0.5f, (height - h) * 0.5f, (width + w) * 0.5f, (height + h) * 0.5f};
+        const float w = std::min(tabs ? 1340.0f : 1240.0f, width - 100), h = std::min(height - 20 - hints_space, bodyOffset() + bodyHeight() + bottom_space);
+        const float top = std::min((height - h) * 0.5f, height - hints_space - h); // The hints lie under it, never over its buttons.
+        return {(width - w) * 0.5f, top, (width + w) * 0.5f, top + h};
     }
     bool shown(int index) const { return !(hidden & (1u << index)); }
     bool browses(int index) const { return browseRow(index) && (index != file_field || !pills); }

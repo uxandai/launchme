@@ -588,11 +588,7 @@ void Renderer::drawDesktopScreenshots() {
     const auto p = sheet.panel(), h = sheet.header();
     // How many: a pill beside the title, as the library's count beside its own.
     const auto countPill = [&](const std::wstring& count, float left, float cy) {
-        const float w = textAdvance(count, desktop_small_font_.Get()) + 16;
-        const Rect pill{left, cy - 11, left + w, cy + 11};
-        desktopFill(pill, 11, gray(1, 0.07f));
-        textLine(count, pill.left, cy, w, desktop_small_font_.Get(), gray(0.78f), DWRITE_TEXT_ALIGNMENT_CENTER);
-        return w;
+        return draw(ui::Chip{.text = count, .left = left, .y = cy});
     };
     if (!state->all.empty())
         countPill(std::to_wstring(state->visible.size()), p.left + 24 + textAdvance(title, desktop_title_font_.Get()) + 12, middle(h));
@@ -617,9 +613,8 @@ void Renderer::drawDesktopScreenshots() {
         const Rect r{action_right - 36, p.top + 10, action_right, p.top + 46};
         const SheetHit hit{Kind::action, -3};
         const float hv = hover(hit);
-        if (hv > 0.005f) desktopFill(r, 8, gray(1, 0.08f * hv));
         if (state->loading) desktopArc((r.left + r.right) * 0.5f, middle(r), 7, elapsed_ * 5.0f, 4.2f, gray(0.8f), 1.6f);
-        else desktopGlyph(glyph::refresh, (r.left + r.right) * 0.5f, middle(r), 13, gray(0.72f + 0.26f * hv));
+        else draw(ui::IconButton{.r = r, .icon = glyph::refresh, .size = 13, .hover = hv});
         desktopHot(hit, r);
         action_right = r.left - 8;
     }

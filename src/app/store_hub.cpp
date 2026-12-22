@@ -140,6 +140,7 @@ int Launcher::storeTabOf(const std::string& owner) const {
 }
 
 void Launcher::openStoreTab(int tab) {
+    if (!profileMay(profiles::Action::stores)) return;
     tab = std::clamp(tab, 0, std::max(0, storeTabCount() - 1));
     store_tab_ = tab;
     if (tab < storeHubTabs()) { openStoreHub(tab); return; }
@@ -444,6 +445,7 @@ void Launcher::storeHubTyped() {
 // Shows a built-in tab (0 Launchery, 1 Promocje, 2 Recompy, macOS: 3 Switch). refreshed: the same tab again with new facts; its
 // focus and scroll stay.
 void Launcher::openStoreHub(int tab, bool refreshed) {
+    if (!profileMay(profiles::Action::stores)) return;
     if (!storeHubTabs()) return;
     tab = std::clamp(tab, 0, store_hub::tab_count - 1);
     if (tab == 0) {

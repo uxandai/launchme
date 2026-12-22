@@ -39,6 +39,7 @@ ULONGLONG keyRepeatInterval() {
 Launcher::Modal Launcher::topModal() const {
     if (exit_prompt_) return Modal::exit_prompt;
     if (power_menu_) return Modal::power_menu;
+    if (profiles_.sign_in.open) return Modal::sign_in;
     if (tour_.open) return Modal::tour;
     return topDialog();
 }
@@ -94,6 +95,7 @@ bool Launcher::modalKey(WPARAM key, bool repeated) {
     case Modal::none: return false;
     case Modal::exit_prompt: exitPromptKey(key, repeated); break;
     case Modal::power_menu: powerMenuKey(key, repeated); break;
+    case Modal::sign_in: signInKey(key, repeated); break;
     case Modal::tour: tourKey(key, repeated); break;
     case Modal::file_browser: fileBrowserKey(key, repeated); break;
     case Modal::library_dialog: libraryDialogKey(key, repeated); break;
@@ -235,7 +237,8 @@ void Launcher::openPowerMenu() {
     if (exit_prompt_ || pending_launch_) return;
     dismissMenu(); closeQuick(); closeCategoryMenu(); closeFriends(); cancelEnterHold();
     hud_menu_ = false;
-    power_items_ = power_menu::items(power_actions_());
+    power_items_ = power_menu::items(power_actions_(), profiles_.store.people.size() > 1);
+    if (gameOverlayOpen()) std::erase(power_items_, power_menu::Item::switch_profile);
     if (gameOverlayOpen()) std::erase(power_items_, power_menu::Item::tv_mode); // Over a game: the window stays as it is.
     if (gameOverlayOpen() || settingsOpen()) std::erase(power_items_, power_menu::Item::settings);
     if (gameOverlayOpen() || desktop_mode_ || theme_.open) std::erase(power_items_, power_menu::Item::customize);
@@ -276,6 +279,7 @@ void Launcher::powerMenuAccept() {
     closePowerMenu();
     if (item == power_menu::Item::cancel) return;
     if (item == power_menu::Item::settings) { openSettings(); return; }
+    if (item == power_menu::Item::switch_profile) { openSignIn(); return; }
     if (item == power_menu::Item::customize) { themeStudio(true); return; }
     // Same path as the window's close button: suspended games still ask first.
     if (item == power_menu::Item::exit) { quit_requested_ = true; PostMessageW(hwnd_, WM_CLOSE, 0, 0); return; }
@@ -570,7 +574,7 @@ void Launcher::controllerInput(const PadReading& state) {
         controller_buttons_ = buttons; controller_direction_ = 0; return;
     }
     // Guide/PS and Start/Options: short press vs hold, above every screen but the exit prompt.
-    if (bulkCoversOpen() || dualSenseSetupOpen() || identifyOpen() || tour_.open || libraryDialogOpen() || keyboard_.open || companion_.picker.open || tarot_.open || whats_new_.open ||
+    if (bulkCoversOpen() || dualSenseSetupOpen() || identifyOpen() || profiles_.sign_in.open || tour_.open || libraryDialogOpen() || keyboard_.open || companion_.picker.open || tarot_.open || whats_new_.open ||
         profile_.open || aurelia_ui_.open) { // The keyboard: Start = "Gotowe".
         pad_guide_.swallow(buttons & pad_guide); pad_start_.swallow(buttons & XINPUT_GAMEPAD_START);
     } else if (!exit_prompt_) {
@@ -687,7 +691,7 @@ void Launcher::controllerInput(const PadReading& state) {
     // Y: the focused game's menu on every screen (as a held A); the library bar is above the first row. In Settings: the search.
     if (pressed(XINPUT_GAMEPAD_Y)) { noteUserInput(); if (settingsOpen()) openSettingsSearch(); else openContextMenu(); }
     // The drawers, the quick bar and the category menu keep LB/RB as Left/Right on the other layouts.
-    const bool home_shoulders = ((metroActive() || psfiveActive() || weeActive()) && !menu_open_) ||
+    const bool home_shoulders = ((metroActive() || psfiveActive()) && !menu_open_) ||
         (homeShoulderCategories() && !menu_open_ && !friends_open_ && !quick_open_ && !category_menu_open_);
     const bool shoulders_page = settingsOpen() || artworkOpen() || cropOpen() || devicesOpen() || home_shoulders ||
                                 (libraryTabsShown() && !menu_open_) || (storeTabsShown() && !pluginPageTyping());
@@ -922,6 +926,18 @@ bool Launcher::modalPad(const PadReading& state, WORD buttons, ULONGLONG now) {
         if (pressed(XINPUT_GAMEPAD_A)) { noteUserInput(); libraryDialogKey(VK_RETURN, false); }
         else if (pressed(XINPUT_GAMEPAD_B)) { noteUserInput(); libraryDialogKey(VK_ESCAPE, false); }
         else if (pressed(XINPUT_GAMEPAD_X)) { noteUserInput(); openKeyboard(); } // Name or games filter.
+        break;
+    case Modal::sign_in:
+        // "Kto gra?": D-pad/stick move, A chooses a person or presses the pad's key, X erases, B goes back.
+        controllerNavigate(0);
+        if (direction && (direction != controller_direction_ || now >= controller_repeat_)) {
+            noteUserInput(); signInKey(direction, false);
+            controller_repeat_ = now + (direction != controller_direction_ ? 280 : 170);
+        }
+        if (pressed(XINPUT_GAMEPAD_A)) { noteUserInput(); if (profiles_.sign_in.pin) signInPadKey(profiles_.sign_in.key); else signInChoose(); }
+        else if (pressed(XINPUT_GAMEPAD_B)) { noteUserInput(); signInKey(VK_ESCAPE, false); }
+        else if (pressed(XINPUT_GAMEPAD_X) && profiles_.sign_in.pin) { noteUserInput(); signInKey(VK_BACK, false); }
+        else if (pressed(XINPUT_GAMEPAD_START) && profiles_.sign_in.pin) { noteUserInput(); signInTry(); }
         break;
     case Modal::tour:
         // Walkthrough: D-pad/stick move between its buttons or layout tiles, A confirms, B goes back.

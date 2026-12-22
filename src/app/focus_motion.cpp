@@ -26,7 +26,7 @@ constexpr ULONGLONG move_window_ms = 400; // Key/pad input this recent explains 
 }
 
 bool Launcher::cardFocusVisible() const {
-    if (desktopActive() || glassyActive() || retroActive() || weeActive()) return false; // The desktop grid, Glassy, Retro and Wee draw their own selection highlights.
+    if (desktopActive() || glassyActive()) return false; // The desktop grid and Glassy draw their own selection highlights.
     const bool cards_screen = screen_ == ScreenMode::shelves || screen_ == ScreenMode::platform_games || gridScreen(screen_);
     return cards_screen && !scanning_ && !cards_.empty() && selected_ < cards_.size() && !libraryList() &&
            !menu_open_ && !quick_open_ && !friends_open_ && !category_menu_open_ && !category_rail_focus_ &&
@@ -38,7 +38,7 @@ bool Launcher::cardFocusVisible() const {
 navigation_sound::Weight Launcher::focusWeight() const {
     const bool over = power_menu_ || exit_prompt_ || quick_open_ || friends_open_ || category_menu_open_ || menu_open_ || library_controls_.open();
     const bool beside = library_controls_.focus >= 0 || searchBackFocused() || flixRailFocused() || metroTabsFocused() || psfiveTopFocused() ||
-        psfiveActions() || glassyTopFocused() || glassyActionsFocused() || weeButtonsFocused() || snitchProfileFocused();
+        psfiveActions() || glassyTopFocused() || glassyActionsFocused() || snitchProfileFocused();
     // A plugin's page (Launchery, Promocje, Recompy): its top bar, filter chips and "more" rows.
     const auto& page = plugin_page_;
     const bool plugin_minor = screen_ == ScreenMode::plugin_page && !plugin_drawer_active_ &&
@@ -317,7 +317,6 @@ void Launcher::animateFocus(float dt, float target_x, float target_y, float targ
         const auto r = psfive_layout::action(psfive_action_, view.height, psfiveScale());
         glideBox(psfive_action_glide_, true, 0, r.left, r.top, r.right, r.bottom);
     } else psfive_action_glide_.valid = false;
-    weeMotion(dt, needs_paint); // Wee: the page slides, the focused channel grows.
     // Glassy: smooth list scroll, gliding row/top/action highlights, spring tooltip, and live game music spectrum.
     if (glassyActive()) {
         const bool large = settings_.glassy_large_tiles;

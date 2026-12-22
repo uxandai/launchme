@@ -90,7 +90,7 @@ void Launcher::pollCompanionFeed(bool force) {
     const auto reaction_system = companion::diaryPrompt(companionPersonaOf(look), look, en);
     companionSyncPerson(); // Her posts speak of him or her, as he or she is.
     work_.start([post, key, generation = feed.generation, cancel = feed.cancel, source = feed.source,
-                 folder = companion::feed::folderOf(userConfigDirectory(), key), system, access = companionAccess(), transport = companion_.post,
+                 folder = companion::feed::folderOf(profileDirectory(), key), system, access = companionAccess(), transport = companion_.post,
                  alive = alive_, clock = companion_.clock, day, now, seed, publish, awake, en, authors, author_name, reaction_system] {
         auto message = std::make_unique<CompanionFeedMessage>();
         message->generation = generation; message->look = key;
@@ -222,7 +222,7 @@ void Launcher::companionFeedImages() {
     for (const auto& id : wanted) {
         if (!feed.requested_images.insert(id).second) continue;
         work_.start([hwnd = hwnd_, alive = alive_, key = feed.look, generation = feed.generation, id,
-                     folder = companion::feed::folderOf(userConfigDirectory(), feed.look)] {
+                     folder = companion::feed::folderOf(profileDirectory(), feed.look)] {
             auto message = std::make_unique<CompanionFeedMessage>();
             message->kind = CompanionFeedMessage::Kind::image;
             message->look = key; message->generation = generation; message->image_id = id;
@@ -318,7 +318,7 @@ void Launcher::companionFeedAction(int hit) {
     if (!post.social.liked) { view.heart = post.id; view.heart_age = 0; }
     const auto seed = companion_.seed = companion_.seed * 1664525u + 1013904223u + static_cast<uint32_t>(GetTickCount64());
     work_.start([hwnd = hwnd_, alive = alive_, cancel = feed.cancel, key = feed.look, generation = feed.generation, id = post.id,
-                 liked = !post.social.liked, seed, folder = companion::feed::folderOf(userConfigDirectory(), feed.look)] {
+                 liked = !post.social.liked, seed, folder = companion::feed::folderOf(profileDirectory(), feed.look)] {
         auto message = std::make_unique<CompanionFeedMessage>();
         message->kind = CompanionFeedMessage::Kind::social;
         message->look = key; message->generation = generation; message->image_id = id;
@@ -340,7 +340,7 @@ void Launcher::companionFeedComment() {
     closeKeyboard();
     const auto seed = companion_.seed = companion_.seed * 1664525u + 1013904223u + static_cast<uint32_t>(GetTickCount64());
     work_.start([hwnd = hwnd_, alive = alive_, cancel = feed.cancel, key = feed.look, generation = feed.generation, id = view.thread,
-                 text = view.input, now = companionNow(), seed, folder = companion::feed::folderOf(userConfigDirectory(), feed.look)] {
+                 text = view.input, now = companionNow(), seed, folder = companion::feed::folderOf(profileDirectory(), feed.look)] {
         auto message = std::make_unique<CompanionFeedMessage>();
         message->kind = CompanionFeedMessage::Kind::social;
         message->look = key; message->generation = generation; message->image_id = id; message->submitted = text;
@@ -408,7 +408,7 @@ bool Launcher::tickCompanionFeed(float dt) {
             feed.claiming = true;
             feed.next_private = GetTickCount64() + 30'000;
             work_.start([hwnd = hwnd_, alive = alive_, cancel = feed.cancel, key = feed.look, generation = feed.generation,
-                         id = post.id, folder = companion::feed::folderOf(userConfigDirectory(), feed.look)] {
+                         id = post.id, folder = companion::feed::folderOf(profileDirectory(), feed.look)] {
                 auto message = std::make_unique<CompanionFeedMessage>();
                 message->kind = CompanionFeedMessage::Kind::private_message;
                 message->look = key; message->generation = generation; message->image_id = id;

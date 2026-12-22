@@ -305,7 +305,7 @@ void Launcher::requestCompanion(CompanionMessage::Purpose purpose, std::wstring 
                  glance_games = std::move(glance_games), collections_snapshot = std::move(collections_snapshot),
                   recent_session_note = std::move(recent_session_note), mind_candidates = std::move(mind_candidates), mind_arousal, mind_control, mind_deliberate, curiosity, pre_closing, weather_text = std::move(weather_text),
                   chat_started, stream_post = std::move(stream_post), web_key = std::move(web_key),
-                  config = userConfigDirectory()] () mutable {
+                  config = profileDirectory(), shared = userConfigDirectory()] () mutable {
         HttpCancellation cancellation(*cancel);
         auto message = std::make_unique<CompanionMessage>();
         message->generation = generation; message->purpose = purpose;
@@ -363,7 +363,7 @@ void Launcher::requestCompanion(CompanionMessage::Purpose purpose, std::wstring 
                         return true;
                     };
                     if (recalling) context.recall = [&](const std::wstring& topic) { return companionRecall(config, look, topic, chat_started, summaries, all_notes, now_seconds, en, semantic, all_notes); };
-                    if (newsy) context.news = [&] { return companionNews(config, glance_games, en, today, now_seconds); };
+                    if (newsy) context.news = [&] { return companionNews(shared, glance_games, en, today, now_seconds); };
                     if (!web_key.empty()) context.web = [&](const std::wstring& query) {
                         auto found = web_search::search(web_key, query);
                         // What she looked up for him stays in her mind too (the Mind view shows it).

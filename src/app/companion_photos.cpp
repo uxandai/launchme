@@ -39,7 +39,7 @@ void Launcher::companionPhotoTyped() {
     // Her own folder (<folder>/<her key>/<00-09|10-19|…>) opens with her level; gamification off: all of it.
     const int level = settings_.companion_gamification ? companionLevel(companionLook()) : companion::affinity::max_level;
     work_.start([post, chat = companion_.photo_chat, day = today(), seed = companion_.seed, io = companion_.photo_io,
-                 folder = photos::folderOf(userConfigDirectory()), pictures = settings_.companion_photo_folder, look = companionLook(), level] {
+                 folder = photos::folderOf(profileDirectory()), pictures = settings_.companion_photo_folder, look = companionLook(), level] {
         std::lock_guard lock(*io);
         auto state = photos::load(folder);
         if (!photos::due(state, day)) return; // One a day.

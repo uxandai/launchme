@@ -178,7 +178,7 @@ void Launcher::companionRemoteSync() {
             diagnostics::log("warning", "Phone access: its key could not be saved; a new one comes at the next start");
     }
     if (!remote_) remote_ = std::make_unique<remote::Server>();
-    Context context{hwnd_, alive_, settings_.companion_remote_key, userConfigDirectory()};
+    Context context{hwnd_, alive_, settings_.companion_remote_key, profileDirectory()};
     remote_failed_ = !remote_->start(port, [context](const remote::Request& request, const std::atomic_bool& stopping) {
         return serve(context, request, stopping);
     }, remote_loopback_);

@@ -65,29 +65,13 @@ void Renderer::drawMetaFind(const desktop_ui::MetaView& meta, bool tv) {
             if (find.focus == id) desktopFocusRing(r, 8);
             return;
         }
-        const auto b = box(r);
-        D2D1_COLOR_F color;
-        if (style == 2 && enabled) { // The primary one: the accent.
-            const float radius = (b.bottom - b.top) * 0.5f;
-            brush(uiAccent(0.92f + 0.08f * hv));
-            target_->FillRoundedRectangle(corners::rect(b, radius, radius), solid_.Get());
-            color = gray(0.06f);
-        } else color = drawButton(b, hv * 0.35f, enabled ? 1.0f : 0.45f, false, hv > 0.01f, enabled);
-        textLine(label, b.left + 12, (b.top + b.bottom) * 0.5f, b.right - b.left - 24, tv ? body : toast_font_.Get(), color, DWRITE_TEXT_ALIGNMENT_CENTER);
+        draw(ui::Pick{.r = r, .text = label, .selected = style == 2 && enabled, .available = enabled, .hover = hv, .font = body});
         if (find.focus == id) focusRing(r, (r.bottom - r.top) * 0.5f);
     };
     const auto drawSourceBadge = [&](const std::wstring& source, bool database, float x, float cy, float max_w) -> float {
         const auto tint = sourceTint(source, database, uiAccent());
-        const float pad_x = tv ? 8.0f : 6.0f;
-        const float h = tv ? 22.0f : 18.0f;
-        const float w = std::min(max_w, std::round(textAdvance(source, fine) + pad_x * 2.0f));
-        if (w < 12.0f) return 0.0f;
-        const settings_ui::Rect pill{x, cy - h * 0.5f, x + w, cy + h * 0.5f};
-        fill(pill, h * 0.5f, D2D1::ColorF(tint.r, tint.g, tint.b, 0.16f));
-        brush(D2D1::ColorF(tint.r, tint.g, tint.b, 0.34f));
-        target_->DrawRoundedRectangle(corners::rect(box(pill), h * 0.5f, h * 0.5f), solid_.Get(), 1.0f);
-        textLine(source, pill.left + pad_x * 0.5f, cy, w - pad_x, fine, tint, DWRITE_TEXT_ALIGNMENT_CENTER);
-        return w;
+        if (max_w < 12.0f) return 0.0f;
+        return draw(ui::Chip{.text = source, .left = x, .y = cy, .height = tv ? 22.0f : 18.0f, .max_width = max_w, .font = fine, .tint = tint});
     };
     // A picture in its frame (cover-filled), else the source's mark.
     const auto picture = [&](settings_ui::Rect r, Cover* image, const mf::Result& result, float radius) {

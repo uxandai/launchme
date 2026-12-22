@@ -379,7 +379,7 @@ void Renderer::desktopInstallButton(Rect r, float fraction, const std::wstring& 
 
 Layout Renderer::desktopLayoutOf(const View& view) const {
     Layout layout;
-    layout.width = viewport_.width; layout.height = viewport_.height;
+    layout.width = viewport_.width; layout.height = viewport_.height - desktop_ui::bottom_inset;
     layout.poster_width = view.poster;
     layout.pad_tip = view.pad_tip;
     layout.filter_bar = !view.filter_chips.empty();

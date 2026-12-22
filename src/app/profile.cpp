@@ -26,8 +26,8 @@ using profile_ui::Focus;
 using profile_ui::Section;
 
 namespace {
-std::filesystem::path journalFile() { return userConfigDirectory() / L"play-journal.tsv"; }
-std::filesystem::path historyFile() { return userConfigDirectory() / L"achievement-history.json"; }
+std::filesystem::path journalFile() { return profileDirectory() / L"play-journal.tsv"; }
+std::filesystem::path historyFile() { return profileDirectory() / L"achievement-history.json"; }
 std::vector<uint8_t> readPicture(const std::filesystem::path& file) {
     std::ifstream input(file, std::ios::binary | std::ios::ate);
     if (!input || input.tellg() < 64 || input.tellg() > 2 * 1024 * 1024) return {};
@@ -180,7 +180,7 @@ void Launcher::saveJournal() {
             journal_ = std::move(*stored);
         } else {
             std::error_code ec;
-            std::filesystem::copy_file(journalFile(), userConfigDirectory() / L"play-journal.unreadable.tsv", std::filesystem::copy_options::overwrite_existing, ec);
+            std::filesystem::copy_file(journalFile(), profileDirectory() / L"play-journal.unreadable.tsv", std::filesystem::copy_options::overwrite_existing, ec);
             if (ec) return; // Neither read nor kept: not replaced. Tried again at the next save.
         }
         journal_readable_ = true;
@@ -263,7 +263,7 @@ bool Launcher::tickProfile(float dt) {
 // ---- Building the page --------------------------------------------------------------------------
 
 // Who plays: the Steam account's name, else the one the companion uses, else Windows'.
-std::wstring Launcher::profileName() {
+std::wstring Launcher::profileName() const {
     if (profile_name_account_ != account_ || profile_name_.empty()) {
         profile_name_account_ = account_;
         profile_name_.clear();

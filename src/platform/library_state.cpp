@@ -241,6 +241,10 @@ bool parseRow(const std::string& line, LibraryState& result) {
             if ((!before.empty() && scripts.before.empty()) || (!started.empty() && scripts.started.empty()) ||
                 (!exited.empty() && scripts.exited.empty()) || scripts.empty()) return {};
             result.launch_scripts[std::move(key)] = std::move(scripts);
+        } else if (kind == "gpu-profile") {
+            std::string key; LibraryState::GpuProfile profile;
+            if (!field(row, key) || !field(row, profile.during) || !field(row, profile.after) || key.empty() || profile.during.empty()) return {};
+            result.gpu_profiles[std::move(key)] = std::move(profile);
         } else if (kind == "mod-folder") {
             std::string key, folder;
             if (!field(row, key) || !field(row, folder) || key.empty() || folder.empty()) return {};
@@ -406,6 +410,11 @@ bool saveLibraryState(const LibraryState& state, const std::filesystem::path& fi
             (!scripts.before.empty() && before.empty()) || (!scripts.started.empty() && started.empty()) || (!scripts.exited.empty() && exited.empty())) return false;
         output << "launch-scripts " << std::quoted(encoded(key)) << ' ' << std::quoted(encoded(before)) << ' ' << std::quoted(encoded(started)) << ' '
                << std::quoted(encoded(exited)) << '\n';
+        if (!bounded()) return false;
+    }
+    for (const auto& [key, profile] : state.gpu_profiles) {
+        if (key.empty() || !validField(key) || profile.during.empty() || !validField(profile.during) || !validField(profile.after)) return false;
+        output << "gpu-profile " << std::quoted(encoded(key)) << ' ' << std::quoted(encoded(profile.during)) << ' ' << std::quoted(encoded(profile.after)) << '\n';
         if (!bounded()) return false;
     }
     for (const auto& [key, folder] : state.mod_folders) {

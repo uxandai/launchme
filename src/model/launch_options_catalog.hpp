@@ -22,13 +22,6 @@ struct Text {
 const wchar_t* text(const Text& value);
 
 enum class Section { runner, proton, mac, extras, nvidia, mesa, wrappers, gamescope, game };
-struct SectionInfo {
-    Section section;
-    const char* id; // "runner", "proton", "mac", "extras", "nvidia", "mesa", "wrappers", "gamescope", "game"
-    Text title;
-};
-std::span<const SectionInfo> sections(); // In display order.
-
 enum class Type {
     toggle,      // "1" / "0"
     choice,      // One of `choices` (value strings)
@@ -68,6 +61,9 @@ struct Option {
     const char* variable_on = "1";
 };
 std::span<const Option> options(); // In display order, grouped by section.
+// What an option is for: the settings page's sections. (Section says whose it is: Proton's, Mesa's, a Mac's...)
+enum class Purpose { runner, picture, upscaling, frames, speed, overlay, directx, input_sound, fixes, isolation, gamescope, dll, game };
+Purpose purpose(const Option& option);
 const Option* find(std::string_view id);
 // Whether this system has any use for the option: macOS has no Proton, gamescope, Mesa or NVIDIA driver,
 // and Section::mac (D3DMetal, MetalFX...) means nothing on Linux. The store keeps every option anyway.

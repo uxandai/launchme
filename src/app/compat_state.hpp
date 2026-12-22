@@ -4,6 +4,7 @@
 #include "../library/compat_tools.hpp"
 #include "../library/launch_options_store.hpp"
 #include "../model/game.hpp"
+#include "../model/launch_machine.hpp"
 #include "../net/protondb.hpp"
 
 #include <atomic>
@@ -33,6 +34,7 @@ struct CompatSettings {
     std::map<std::filesystem::path, uint64_t> sizes; // Measured on a worker.
     std::set<std::filesystem::path> measuring;
     std::set<std::string> expanded{"runner"}; // The accordion's open sections.
+    std::optional<launch_machine::Machine> machine; // What this computer can use; read once.
     std::wstring query;                      // Szukaj: the options page shows the matching options instead.
     std::string confirm;                     // A destructive row asked to confirm (its key).
     bool steam_target = false;               // Proton downloads also into Steam's compatibilitytools.d.

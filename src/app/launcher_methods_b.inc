@@ -253,12 +253,14 @@ private:
         int account = -1;
         std::vector<int> fps_limits;  // -1 = global, 0 = unlimited, >0 = cap.
         int fps_index = 0;
+        std::array<int, 2> gpu{};     // The graphics card's profile during the game and after it: 0 = no change, else gpu_choices_[n - 1].
         bool aurelia = false, aurelia_shown = false;
         std::string launch_provider; // A plugin launch provider offered for the game (empty: none).
         bool launch_on = false;      // It is the chosen launch route.
     } launch_choices_;
     void customEditorFlags(custom_game_ui::State& ui, const Game& game);
     void launchChoicesShow(custom_game_ui::State& ui) const;
+    void launchChoicesGpu(custom_game_ui::State& ui); // Its rows, once the program that keeps the profiles is found.
     void customEditorOption(int index); // Focus on that option.
     void customEditorOptionStep(int step);
     void customEditorOptionAccept();
@@ -993,7 +995,7 @@ private:
     bool homeTabsClick(float x, float y);
     // The default shelves, XMB and Flix: LB/RB and Page Up/Down change the category (homePage).
     bool homeShoulderCategories() const {
-        return screen_ == ScreenMode::shelves && !desktopActive() && !metroActive() && !psfiveActive() && !snitchActive() && !weeActive();
+        return screen_ == ScreenMode::shelves && !desktopActive() && !metroActive() && !psfiveActive() && !snitchActive();
     }
     // PSfive home (src/app/psfive.cpp): the default shelf (Recent: psfive_layout::row_games games,
     // then "Wszystkie gry") as one row of tiles at the top, the focused tile pinned to the fixed
@@ -1034,30 +1036,6 @@ private:
     void glassyTarget(size_t index, float& x, float& y, float& size, float& aspect, float& delay) const;
     void glassyCategoryChanged();
     void fillGlassyContext(ViewContext& context);
-    // Retro home (src/app/retro.cpp, src/ui/retro_layout.hpp, src/ui/retro_renderer.cpp): a pixel-font
-    // list of the category's games, the focused one's poster beside it; Left/Right and LB/RB the categories.
-    bool retroActive() const;
-    void retroTarget(size_t index, float& x, float& y, float& size, float& aspect, float& delay) const;
-    void retroEnsureVisible();
-    void retroVertical(int amount);
-    void retroHover(float x, float y);
-    bool retroClick(float x, float y, bool double_click);
-    bool retroPointerTarget(float x, float y) const;
-    void fillRetroContext(ViewContext& context);
-    // Wee home (src/app/wee.cpp, src/ui/wee_layout.hpp, src/ui/wee_renderer.cpp): pages of twelve
-    // channels (Recent, then "Wszystkie"), two round buttons in the bar below.
-    bool weeActive() const;
-    bool weeButtonsFocused() const { return wee_button_ >= 0 && weeActive(); }
-    void weeTarget(size_t index, float& x, float& y, float& size, float& aspect, float& delay) const;
-    void weeMove(int dx, int dy);
-    void weePage(int amount);
-    bool weeAccept();
-    bool weeBack();
-    void weeHover(float x, float y);
-    bool weeClick(float x, float y, bool double_click);
-    bool weePointerTarget(float x, float y) const;
-    void weeMotion(float dt, bool& needs_paint);
-    void fillWeeContext(ViewContext& context);
     float psfiveScale() const; // psfive_layout::sizeScale of the tile size setting.
     // A game category other than Recent shown in the row: its first row_games games, then a
     // "Wszystkie" tile opening the category's library.

@@ -125,20 +125,6 @@ void Renderer::loadLocalFonts() {
         if (SUCCEEDED(lexend->CreateFontSet(lexend_set.GetAddressOf())))
             modern->CreateFontCollectionFromFontSet(lexend_set.Get(), lexend_fonts_.GetAddressOf());
     }
-    // Press Start 2P: the Retro home layout's pixel font, from the same folder.
-    ComPtr<IDWriteFontSetBuilder> pixel;
-    if (FAILED(modern->CreateFontSetBuilder(pixel.GetAddressOf()))) return;
-    for (const auto& place : {std::filesystem::path(program).parent_path() / L"assets" / L"fonts",
-                              std::filesystem::path(program).parent_path() / L".." / L"share" / L"launchme" / L"assets" / L"fonts"}) {
-        const auto path = place / L"PressStart2P-Regular.ttf";
-        if (!std::filesystem::exists(path)) continue;
-        ComPtr<IDWriteFontFaceReference> reference;
-        ComPtr<IDWriteFontSet> pixel_set;
-        if (SUCCEEDED(modern->CreateFontFaceReference(path.c_str(), nullptr, 0, DWRITE_FONT_SIMULATIONS_NONE, reference.GetAddressOf())) &&
-            SUCCEEDED(pixel->AddFontFaceReference(reference.Get())) && SUCCEEDED(pixel->CreateFontSet(pixel_set.GetAddressOf())))
-            modern->CreateFontCollectionFromFontSet(pixel_set.Get(), pixel_fonts_.GetAddressOf());
-        break;
-    }
 }
 
 void Renderer::resize() {
@@ -254,12 +240,6 @@ void Renderer::paint(const std::vector<GameCard>& cards, size_t selected, bool s
             drawSnitch();
         } else if (context.glassy) {
             drawGlassy();
-        } else if (context.retro) {
-            drawRetro();
-        } else if (context.wee) {
-            squircle_corner_ = compact_corner;
-            drawWee();
-            squircle_corner_ = full_corner;
         } else if (context.flix && !scanning_ && !cards.empty()) {
             squircle_corner_ = compact_corner;
             drawFlix();
@@ -386,6 +366,7 @@ void Renderer::paint(const std::vector<GameCard>& cards, size_t selected, bool s
             drawTrailerFullscreen();
             drawNotification();
             drawVolumeIndicator();
+            drawSignIn(); // Notifications wait beneath it too: they may be the last person's.
             drawExitPrompt();
             drawHints();
             drawWindowStrip();

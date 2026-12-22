@@ -29,7 +29,7 @@ std::wstring nameOf(std::string_view key) {
 } // namespace
 
 companion::mind::State& Launcher::companionMindState() {
-    if (!companion_.mind) companion_.mind = companion_.persist ? companion::mind::loadState(userConfigDirectory()) : companion::mind::State{};
+    if (!companion_.mind) companion_.mind = companion_.persist ? companion::mind::loadState(profileDirectory()) : companion::mind::State{};
     return *companion_.mind;
 }
 
@@ -38,7 +38,7 @@ void Launcher::saveCompanionMind() {
     if (!companion_.mind || !companion_.persist || !settings_.companion_memory) return;
     // Writes run in order of their generation: an older save never lands after a newer one or a clearing.
     const auto generation = ++companion_.mind_io->generation;
-    work_.start([state = *companion_.mind, config = userConfigDirectory(), io = companion_.mind_io, generation] {
+    work_.start([state = *companion_.mind, config = profileDirectory(), io = companion_.mind_io, generation] {
         std::lock_guard lock(io->mutex);
         if (io->generation.load() == generation) companion::mind::saveState(config, state);
     });

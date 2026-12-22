@@ -163,13 +163,6 @@ void Launcher::settingsAppearanceRows() {
                 {}, settings_.glassy_video});
             add({Id::glassy_clock, Control::toggle, tr(L"Zegar"), L"", {}, settings_.glassy_clock});
         }
-        if (settings_.home_layout == HomeLayout::retro) {
-            choiceRow(Id::retro_theme, tr(L"Motyw"),
-                      tr(L"Kolory starego ekranu, np. zielony fosfor albo bursztyn."),
-                      retro_themes, std::clamp(settings_.retro_theme, 0, static_cast<int>(retro_themes.size()) - 1));
-            add({Id::retro_pixel_art, Control::toggle, tr(L"Pikselowe okładki"),
-                tr(L"Plakat zaznaczonej gry w dużych pikselach."), {}, settings_.retro_pixel_art});
-        }
         if (settings_.home_layout == HomeLayout::psfive) {
             const int size = std::clamp(static_cast<int>(settings_.psfive_size), 0, 2);
             add({Id::psfive_size, Control::slider, tr(L"Rozmiar kafelków PSFive"),
@@ -388,8 +381,7 @@ void Launcher::settingsAppearanceRows() {
                                  settings_.home_layout == HomeLayout::metro ? trKey(L"Efekt 3D stron obok bieżącej.") :
                                  settings_.home_layout == HomeLayout::psfive ? trKey(L"Rozmiar kafelków i zegar.") :
                                  settings_.home_layout == HomeLayout::snitch ? trKey(L"Kolorowe ikony dolnego paska.") :
-                                 settings_.home_layout == HomeLayout::glassy ? trKey(L"Przyciemnienie tła, odcień szkła, duże kafle i visualizer.") :
-                                 settings_.home_layout == HomeLayout::retro ? trKey(L"Motyw kolorów starego ekranu i pikselowe okładki.") : nullptr;
+                                 settings_.home_layout == HomeLayout::glassy ? trKey(L"Przyciemnienie tła, odcień szkła, duże kafle i visualizer.") : nullptr;
         if (options) pageRow(Page::layout_options, tr(L"Opcje układu"), tr(options), layout_name);
     }
     add({Id::launch_tv_mode, Control::toggle, tr(L"Uruchamiaj w trybie TV"),

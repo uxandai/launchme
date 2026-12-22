@@ -139,9 +139,7 @@ struct AppSettings {
     // metro: Xbox 360-style pages of tiles, a start page then one page per category.
     // psfive: PS5-style row of the recent games on top of a full-screen background, then Biblioteka.
     // glassy: three floating smoked frosted-glass panels (library list, poster showcase, logo + description/actions).
-    // retro: a pixel-font list of games and the focused game's poster on the right, in retro_theme's colours.
-    // wee: pages of twelve rounded channels on a light background, a clock in the curved bar below.
-    enum class HomeLayout { shelves, xmb, flix, metro, psfive, snitch, glassy, retro, wee };
+    enum class HomeLayout { shelves, xmb, flix, metro, psfive, snitch, glassy };
     HomeLayout home_layout = HomeLayout::shelves;
     bool glance = true; // Default home's shortcut-only gaming hub (G / right trigger).
     // Tarot (src/app/tarot.cpp): a short card reading that recommends up to three games, from the
@@ -629,9 +627,6 @@ struct AppSettings {
     bool glassy_visualizer = true;
     bool glassy_video = true;
     bool glassy_clock = true;
-    // Retro: the colour theme (retro_layout::themes: Fosfor, Bursztyn, Kieszonkowa zieleń, Niebieski BASIC, 8-bit, Tęcza) and pixelated posters.
-    int retro_theme = 0;
-    bool retro_pixel_art = true;
     // Screenshot gallery & capture (src/library/screenshots.hpp, src/app/screenshots.cpp):
     // Custom save folder (empty = Pictures/Launchme), Steam gallery scan, TV tile and bottom bar visibility.
     std::filesystem::path screenshots_folder;
@@ -679,9 +674,18 @@ AppSettings parseAppSettings(std::string_view text);
 AppSettings loadAppSettings();
 AppSettings loadAppSettings(const std::filesystem::path& file);
 bool saveAppSettings(const AppSettings& settings);
+std::string settingsText(const AppSettings& settings); // As the file holds them.
 bool saveAppSettings(const AppSettings& settings, const std::filesystem::path& file);
 
 std::filesystem::path userConfigDirectory();
+// The signed-in person's own files (settings, library state, journal, the assistant's memory): the folder
+// above for the owner, <it>/profiles/<id> for anyone else (profiles.hpp). Set once at the start, before any
+// worker; changing person starts Launchme's process again.
+std::filesystem::path profileDirectory();
+void setProfileDirectory(std::filesystem::path folder); // Empty: the owner's.
+// Someone else's settings: their own lines in one file, the computer's in the owner's (settings_owner.hpp).
+AppSettings loadPersonSettings(const std::filesystem::path& computers_file, const std::filesystem::path& persons_file);
+bool savePersonSettings(const AppSettings& settings, const std::filesystem::path& computers_file, const std::filesystem::path& persons_file);
 // Environment variables take precedence over files in %LOCALAPPDATA%\Launchme.
 // The key files are encrypted for this user (protected_file.hpp); a plain one-line file (written by hand,
 // or by 0.7.12 and older) is read and then encrypted in place.

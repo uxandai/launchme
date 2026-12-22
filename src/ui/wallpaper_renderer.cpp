@@ -15,6 +15,14 @@ void Renderer::setWallpaperImage(ImageBytes pixels) {
     createBitmap(wallpaper_);
 }
 
+void Renderer::setSignInImage(ImageBytes pixels) {
+    sign_in_picture_ = {};
+    if (!pixels) return;
+    sign_in_picture_.hero = true;
+    sign_in_picture_.pixels = std::move(pixels);
+    createBitmap(sign_in_picture_);
+}
+
 void Renderer::setWallpaperFrame(const uint8_t* bgra, uint32_t width, uint32_t height, bool preview) {
     auto& bitmap = preview ? wallpaper_preview_video_ : wallpaper_video_;
     if (!target_ || !bgra || !width || !height) return;

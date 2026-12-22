@@ -210,6 +210,14 @@ add_custom_target(launchme_system_logos ALL
     DEPENDS ${LAUNCHME_SYSTEM_LOGOS} VERBATIM)
 add_dependencies(launchme launchme_system_logos)
 install(FILES ${LAUNCHME_SYSTEM_LOGOS} res/systems/README.txt DESTINATION assets/systems COMPONENT Runtime)
+# Profiles' pictures (src/app/profiles.cpp; see LICENSE.txt).
+file(GLOB LAUNCHME_AVATARS CONFIGURE_DEPENDS "${LAUNCHME_RES_DIR}/avatars/*.png")
+add_custom_target(launchme_avatars ALL
+    COMMAND ${CMAKE_COMMAND} -E make_directory "${CMAKE_CURRENT_BINARY_DIR}/$<CONFIG>/assets/avatars"
+    COMMAND ${CMAKE_COMMAND} -E copy_if_different ${LAUNCHME_AVATARS} "${LAUNCHME_RES_DIR}/avatars/LICENSE.txt" "${CMAKE_CURRENT_BINARY_DIR}/$<CONFIG>/assets/avatars/"
+    DEPENDS ${LAUNCHME_AVATARS} VERBATIM)
+add_dependencies(launchme launchme_avatars)
+install(FILES ${LAUNCHME_AVATARS} res/avatars/LICENSE.txt DESTINATION assets/avatars COMPONENT Runtime)
 # Półka's case fronts (src/ui/package_look.hpp: frameOf; Twicethedad's Game Cases, see its LICENSE.txt).
 file(GLOB LAUNCHME_CASE_FRONTS CONFIGURE_DEPENDS "${LAUNCHME_RES_DIR}/cases/*.png")
 add_custom_target(launchme_case_fronts ALL
@@ -221,14 +229,12 @@ install(FILES ${LAUNCHME_CASE_FRONTS} res/cases/LICENSE.txt DESTINATION assets/c
 
 # Lexend (Google Fonts, SIL OFL): the static weights cut from the variable font, loaded by Renderer::loadLocalFonts.
 file(GLOB LAUNCHME_LEXEND CONFIGURE_DEPENDS "${LAUNCHME_RES_DIR}/fonts/Lexend-*.ttf")
-# Press Start 2P (Google Fonts, SIL OFL): the Retro home layout's pixel font.
-list(APPEND LAUNCHME_LEXEND "${LAUNCHME_RES_DIR}/fonts/PressStart2P-Regular.ttf")
 add_custom_target(launchme_fonts ALL
     COMMAND ${CMAKE_COMMAND} -E make_directory "${CMAKE_CURRENT_BINARY_DIR}/$<CONFIG>/assets/fonts"
-    COMMAND ${CMAKE_COMMAND} -E copy_if_different ${LAUNCHME_LEXEND} "${LAUNCHME_RES_DIR}/fonts/Lexend-OFL.txt" "${LAUNCHME_RES_DIR}/fonts/PressStart2P-OFL.txt" "${CMAKE_CURRENT_BINARY_DIR}/$<CONFIG>/assets/fonts/"
+    COMMAND ${CMAKE_COMMAND} -E copy_if_different ${LAUNCHME_LEXEND} "${LAUNCHME_RES_DIR}/fonts/Lexend-OFL.txt" "${CMAKE_CURRENT_BINARY_DIR}/$<CONFIG>/assets/fonts/"
     DEPENDS ${LAUNCHME_LEXEND} VERBATIM)
 add_dependencies(launchme launchme_fonts)
-install(FILES ${LAUNCHME_LEXEND} res/fonts/Lexend-OFL.txt res/fonts/PressStart2P-OFL.txt DESTINATION assets/fonts COMPONENT Runtime)
+install(FILES ${LAUNCHME_LEXEND} res/fonts/Lexend-OFL.txt DESTINATION assets/fonts COMPONENT Runtime)
 
 # Bundled extensions are separate DLL/ZIPs, built by the normal launcher target.
 # Packaging also runs for manifest-only edits, without relying on a DLL relink.
@@ -457,6 +463,7 @@ if(BUILD_TESTING)
         SOURCES tests/system_requirements_tests.cpp src/library/system_requirements.cpp src/library/hardware_rating.cpp src/net/json.cpp)
     launchme_executable(launch_scripts_tests TEST launch_scripts_before_after_game
         SOURCES tests/launch_scripts_tests.cpp src/platform/launch_scripts.cpp)
+    launchme_executable(gpu_profiles_tests TEST graphics_card_profiles SOURCES tests/gpu_profiles_tests.cpp)
     launchme_executable(game_mods_tests TEST game_mods_install_and_detection SOURCES tests/game_mods_tests.cpp)
     launchme_executable(nfc_tests TEST nfc_uid_parsing_and_state
         SOURCES tests/nfc_tests.cpp src/platform/library_state.cpp src/library/view_options.cpp)
@@ -541,9 +548,6 @@ add_test(NAME low_memory_mode COMMAND launcher_ui_tests --low-memory)
     add_test(NAME psfive_home_layout COMMAND launcher_ui_tests --psfive)
     add_test(NAME snitch_home_layout COMMAND launcher_ui_tests --snitch)
     set_tests_properties(snitch_home_layout PROPERTIES TIMEOUT 60)
-    add_test(NAME retro_home_layout COMMAND launcher_ui_tests --retro)
-    add_test(NAME wee_home_layout COMMAND launcher_ui_tests --wee)
-    set_tests_properties(retro_home_layout wee_home_layout PROPERTIES TIMEOUT 90)
     add_test(NAME glance_shortcut_navigation_and_hints COMMAND launcher_ui_tests --glance)
     add_test(NAME pad_cursor_toggle_and_buttons COMMAND launcher_ui_tests --pad-cursor)
     set_tests_properties(glance_shortcut_navigation_and_hints PROPERTIES TIMEOUT 60)
@@ -559,6 +563,7 @@ add_test(NAME low_memory_mode COMMAND launcher_ui_tests --low-memory)
     add_dependencies(launcher_ui_tests launchme_studios) # The logos beside the test, as beside the program.
     add_dependencies(launcher_ui_tests launchme_system_logos) # Emulacja's system logos (settings captures).
     add_test(NAME launchme_updates_and_whats_new COMMAND launcher_ui_tests --updates)
+    add_test(NAME profiles_sign_in_and_child COMMAND launcher_ui_tests --profiles)
     add_test(NAME tray_while_playing_and_background_crop COMMAND launcher_ui_tests --tray)
     add_test(NAME drm_free_artwork_crop_controls COMMAND launcher_ui_tests --drm-free)
     add_test(NAME animated_artwork_gallery_and_focus COMMAND launcher_ui_tests --animated-art)
@@ -646,6 +651,7 @@ add_test(NAME low_memory_mode COMMAND launcher_ui_tests --low-memory)
     launchme_executable(sensors_tests TEST dashboard_temperature_sensors
         SOURCES tests/sensors_tests.cpp src/platform/sensors.cpp
         LIBS pdh)
+    launchme_executable(profiles_tests TEST profiles_and_child_rules SOURCES tests/profiles_tests.cpp)
     launchme_executable(user_settings_tests TEST drawer_appearance_settings
         SOURCES tests/user_settings_tests.cpp src/platform/user_config.cpp
         LIBS shell32 ole32)

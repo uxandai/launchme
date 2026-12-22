@@ -306,11 +306,6 @@ void Launcher::tourView(TourView& view) const {
         break;
     case Step::categories:
         view.title = tr(L"Kategorie");
-        if (weeActive()) {
-            view.title = tr(L"Wszystkie gry");
-            how = tr(L"Strony kanałów z grami. LB/RB zmieniają stronę.");
-            break;
-        }
         if (snitchActive()) {
             view.title = tr(L"Wszystkie gry");
             how = tr(L"Dwanaście ostatnich gier i kafel Wszystkie otwierający pełną bibliotekę.");
@@ -325,7 +320,6 @@ void Launcher::tourView(TourView& view) const {
         what = tr(L"Ostatnio grane, platformy PC, emulacja i kolekcje Steam.");
         if (metroActive()) { how = tr(L"Zakładki u góry. LB/RB zmieniają stronę od razu."); break; }
         if (glassyActive()) { how = tr(L"Przełącz kategorie przez LB / RB albo kliknij nagłówek nad listą."); break; }
-        if (retroActive()) { how = tr(L"W lewo i w prawo albo LB / RB; strzałki w nagłówku też je zmieniają."); break; }
         if (categoryRailActive()) { target = Target::category_rail; how = tr(L"Lista po lewej stronie jest zawsze widoczna."); }
         else {
             how = tr(L"Ruch w lewo z pierwszej okładki rzędu.");

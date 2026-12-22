@@ -83,7 +83,7 @@ void Launcher::stopWallpaperPreview() {
 // The applied wallpaper and the gallery preview have independent players and textures.
 // Keep the wallpaper frame in place while the smaller, focused tile plays.
 void Launcher::tickWallpaper(bool& needs_paint) {
-    if (artworkOpen() && artwork_state_.videoWallpapers()) syncArtworkPreview();
+    if (artworkOpen() && artwork_state_.videoWallpapers() && !profiles_.sign_in.open) syncArtworkPreview();
     const bool background = settings_.wallpaper == AppSettings::WallpaperKind::video && !settings_.wallpaper_file.empty();
     const bool seen = (background || !wallpaper_preview_.empty()) && windowWatched() && !IsIconic(hwnd_) &&
                       !background_mode_ && !screensaverActive();
@@ -109,7 +109,7 @@ void Launcher::tickWallpaper(bool& needs_paint) {
                            (!wallpaper_preview_.empty() || settingsOpen() || !renderer_.wallpaperVisible());
         player.setPaused(still);
         if (still) return;
-        const auto limit = preview ? 640u : wallpaper_video_width;
+        const auto limit = preview && !profiles_.sign_in.open ? 640u : wallpaper_video_width; // "Kto gra?" fills the screen with it.
         uint32_t width = 0, height = 0;
         if (player.device()) {
             const auto slot = preview ? Renderer::VideoSlot::preview : Renderer::VideoSlot::wallpaper;

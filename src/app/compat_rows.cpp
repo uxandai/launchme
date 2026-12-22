@@ -25,6 +25,7 @@
 
 #include <algorithm>
 #include <cerrno>
+#include <cstdlib>
 #include <chrono>
 #include <cstring>
 #include <ctime>
@@ -36,6 +37,28 @@ using namespace settings_ui;
 using namespace compat_detail;
 
 namespace {
+
+// This computer's cards, desktop and tools, for the options page (src/model/launch_machine.hpp).
+launch_machine::Machine compatMachine() {
+    launch_machine::Machine machine;
+#ifndef __APPLE__ // A Mac's options are chosen by catalog::offered().
+    machine.gpus = launch_machine::readGpus("/sys/class/drm");
+    const auto variable = [](const char* name) { const char* value = std::getenv(name); return std::string(value ? value : ""); };
+    machine.wayland = !variable("WAYLAND_DISPLAY").empty() || variable("XDG_SESSION_TYPE") == "wayland";
+    machine.kde = variable("XDG_CURRENT_DESKTOP").find("KDE") != std::string::npos;
+    machine.desktop_known = machine.wayland || !variable("DISPLAY").empty();
+    const auto context = wine_runner::context({});
+    machine.tools_known = true;
+    machine.gamemode = !context.gamemoderun.empty();
+    machine.mangohud = !context.mangohud.empty();
+    machine.gamescope = !context.gamescope.empty();
+    machine.game_performance = !context.game_performance.empty();
+    machine.dlss_swapper = !context.dlss_swapper.empty();
+    machine.lsfg = context.lsfg_layer;
+    machine.bubblewrap = !xdg_paths::findProgram({L"bwrap"}).empty();
+#endif
+    return machine;
+}
 
 constexpr std::pair<const char*, const wchar_t*> wine_programs[] = {
     {"winecfg", trKey(L"Konfiguracja Wine (winecfg)")},
@@ -384,6 +407,14 @@ void Launcher::compatSettingsRows() {
         const auto stored = game ? store::gameOptions(key) : std::optional<LaunchOptions>{};
         const LaunchOptions options = game ? stored.value_or(gameDefaults()) : store::defaults();
         const LaunchOptions global = game ? store::defaults() : options;
+        // Only what this computer can use (its cards, desktop and tools); what is already set stays, to be turned off.
+        if (!compat_.machine) compat_.machine = compatMachine();
+        const LaunchOptions untouched;
+        const auto unusable = [&](const catalog::Option& option) {
+            return catalog::offered(option) && catalog::value(options, option.id) == catalog::value(untouched, option.id) ? launch_machine::missing(option, *compat_.machine) : nullptr;
+        };
+        const bool show_unusable = compat_.expanded.contains("unusable");
+        const auto offered = [&](const catalog::Option& option) { return catalog::offered(option) && (show_unusable || !unusable(option)); };
         // A game's overrides: the badge "Ta gra" on each, a button back to the default.
         const auto overrides = game ? store::gameOverrides(key) : std::set<std::string>{};
         const auto own = [&](Row& row, const std::string& id) {
@@ -515,6 +546,7 @@ void Launcher::compatSettingsRows() {
                     break;
                 }
             }
+            if (const auto* reason = unusable(option)) row.description = std::wstring(label(*reason)) + L". " + row.description;
             own(row, overrideId(option));
             return row;
         };
@@ -586,7 +618,7 @@ void Launcher::compatSettingsRows() {
             const auto has = [&](std::wstring_view text) { return unicode_text::lower(text).find(wanted) != std::wstring::npos; };
             int found = 0;
             for (const auto& option : catalog::options()) {
-                if (!catalog::offered(option) || (option.depends_on && catalog::value(options, option.depends_on) != "1")) continue;
+                if (!offered(option) || (option.depends_on && catalog::value(options, option.depends_on) != "1")) continue;
                 if (!has(label(option.label)) && !has(label(option.description)) && !has(wide(option.sets)) && !has(wide(option.id))) continue;
                 if (std::string_view(option.id) == "dll_overrides") { dllRows([&](Row row) { add(std::move(row)); }); ++found; continue; }
                 if (auto row = optionRow(option)) { add(std::move(*row)); ++found; }
@@ -607,7 +639,7 @@ void Launcher::compatSettingsRows() {
             if (open) {
                 const auto nested = [&](Row row) { row.indent = 1; add(std::move(row)); };
                 for (const auto& option : catalog::options()) {
-                    if (!catalog::offered(option) || !overrides.contains(overrideId(option))) continue;
+                    if (!offered(option) || !overrides.contains(overrideId(option))) continue;
                     if (std::string_view(option.id) == "dll_overrides") {
                         Row row{Id::launch_option, Control::text, tr(L"Biblioteki DLL (WINEDLLOVERRIDES)"), label(option.description),
                             options.dll_overrides.empty() ? std::wstring(tr(L"Brak")) : wide(options.dll_overrides)};
@@ -625,15 +657,12 @@ void Launcher::compatSettingsRows() {
             }
         }
         const LaunchOptions plain;
+        const wchar_t* group = nullptr; // Said above the first section of it that is there.
         for (const auto& fold : folds) {
-            if (fold.section == catalog::Section::gamescope && !options.gamescope) continue; // Its options follow its switch.
-            if (fold.section && std::none_of(catalog::options().begin(), catalog::options().end(), [&](const catalog::Option& option) {
-                    return option.section == *fold.section && catalog::offered(option);
-                })) continue; // Nothing for this system.
-            const auto in = [&](const catalog::Option& option) {
-                return fold.section ? option.section == *fold.section && std::string_view(option.id) != "dll_overrides" :
-                                      std::string_view(option.id) == "dll_overrides";
-            };
+            if (fold.group) group = fold.group;
+            const auto in = [&](const catalog::Option& option) { return catalog::purpose(option) == fold.purpose; };
+            if (std::none_of(catalog::options().begin(), catalog::options().end(), [&](const catalog::Option& option) { return in(option) && offered(option); }))
+                continue; // Nothing for this system.
             // The default page counts what differs from Launchme's own; a game's page its overrides.
             int changed = 0;
             std::vector<std::string> mine;
@@ -642,7 +671,7 @@ void Launcher::compatSettingsRows() {
                 if (game && overrides.contains(overrideId(option))) mine.push_back(overrideId(option));
                 else if (!game && std::string_view(option.id) != "prefix" && catalog::value(options, option.id) != catalog::value(plain, option.id)) ++changed;
             }
-            if (game && fold.section == catalog::Section::game)
+            if (game && fold.purpose == catalog::Purpose::game)
                 for (const auto& id : overrides)
                     if (id.starts_with("env:") && !catalog::forVariable(std::string_view(id).substr(4))) mine.push_back(id);
             if (game) changed = static_cast<int>(mine.size());
@@ -650,6 +679,8 @@ void Launcher::compatSettingsRows() {
             Row heading{Id::launch_fold, Control::fold, tr(fold.title), tr(fold.description),
                 changed ? (game ? tr(L"Ta gra: ") : tr(L"Zmienione: ")) + std::to_wstring(changed) : std::wstring{}, open};
             heading.key = fold.id;
+            heading.icon = fold.icon;
+            if (group) heading.section = tr(std::exchange(group, nullptr));
             // A section's overrides back to the default at once.
             if (!mine.empty()) {
                 heading.badge = tr(L"Domyślne");
@@ -658,9 +689,9 @@ void Launcher::compatSettingsRows() {
             add(std::move(heading));
             if (!open) continue;
             const auto nested = [&](Row row) { row.indent = 1; add(std::move(row)); };
-            if (!fold.section) { dllRows(nested); continue; }
+            if (fold.purpose == catalog::Purpose::dll) { dllRows(nested); continue; }
             for (const auto& option : catalog::options()) {
-                if (option.section != *fold.section || !catalog::offered(option)) continue;
+                if (!in(option) || !offered(option)) continue;
                 const std::string_view id = option.id;
                 if (option.depends_on && catalog::value(options, option.depends_on) != "1") continue;
                 if (id == "environment") {
@@ -695,6 +726,16 @@ void Launcher::compatSettingsRows() {
                     else if (std::error_code ec; std::filesystem::exists(effective, ec)) compatMeasure(effective);
                     nested(std::move(tools));
                 }
+            }
+        }
+        // What was left out, on request: with the reason under each.
+        if (compat_.query.empty()) {
+            const auto left_out = std::count_if(catalog::options().begin(), catalog::options().end(), [&](const catalog::Option& option) { return unusable(option) != nullptr; });
+            if (left_out) {
+                Row row{Id::launch_fold, Control::toggle, tr(L"Pokaż niedostępne"), tr(L"Opcje dla innej karty lub pulpitu i narzędzia, których tu nie ma."),
+                        std::to_wstring(left_out), show_unusable};
+                row.key = "unusable";
+                add(std::move(row));
             }
         }
         // Skróty: the game started through Launchme, with these options, from outside it.

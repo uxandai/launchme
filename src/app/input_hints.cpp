@@ -3,7 +3,6 @@
 // symbols), after keys or the mouse the keys. Dialogs, the keyboard and text fields show none.
 #include "launcher.hpp"
 #include "../model/controller_models.hpp"
-#include "../ui/wee_layout.hpp"
 
 HintDevice Launcher::hintDevice() const {
     if (!pad_input_ || !pad_connected_) return HintDevice::keyboard;
@@ -29,7 +28,7 @@ void Launcher::manualHints(ViewContext& context) const {
 
 void Launcher::inputHints(ViewContext& context) const {
     context.hints.clear();
-    if (!settings_.input_hints || closing_ || tour_.open || screensaverActive() || launchAnimationActive() || pending_launch_) return;
+    if (!settings_.input_hints || closing_ || tour_.open || profiles_.sign_in.open || screensaverActive() || launchAnimationActive() || pending_launch_) return;
     // Keep the corner clear until the bottom bar has finished sliding away, too.
     if (quick_open_ || quick_progress_ > 0.003f) return;
     if (desktop_mode_) return;
@@ -313,7 +312,7 @@ void Launcher::inputHints(ViewContext& context) const {
         else if (psfiveActions()) {
             if (psfive_action_ == 0) { add(HintButton::accept, actionLabel(cards_[selected_].game)); if (pad) add(HintButton::menu, tr(L"Menu gry")); }
             else add(HintButton::accept, tr(L"Menu gry"));
-        } else if (glassyTopFocused() || weeButtonsFocused()) add(HintButton::accept, tr(L"Otwórz"));
+        } else if (glassyTopFocused()) add(HintButton::accept, tr(L"Otwórz"));
         else if (glassyActionsFocused()) {
             const bool real_game = selected_ < cards_.size() && isGame(cards_[selected_].game);
             if (!real_game || glassy_action_ == 0) add(HintButton::accept, actionLabel(cards_[selected_].game));
@@ -323,8 +322,8 @@ void Launcher::inputHints(ViewContext& context) const {
         add(HintButton::search, tr(L"Szukaj"));
         if (!cards_.empty()) addTrailerHint();
         // LB/RB, Page Up/Down: Metro's pages, the categories everywhere else (Snitch has none).
-        if (metroActive() || (weeActive() && cards_.size() > wee_layout::per_page)) add(HintButton::shoulders, tr(L"Strony"));
-        else if (!snitchActive() && !weeActive() && categories_.size() > 1 && !cards_.empty()) add(HintButton::shoulders, tr(L"Kategorie"));
+        if (metroActive()) add(HintButton::shoulders, tr(L"Strony"));
+        else if (!snitchActive() && categories_.size() > 1 && !cards_.empty()) add(HintButton::shoulders, tr(L"Kategorie"));
         add(HintButton::drawer, tr(L"Widżety"));
         add(HintButton::home, tr(L"Menu"));
         return;

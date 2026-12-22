@@ -26,6 +26,12 @@ enum class Tone { neutral, accent, good, gold, danger, plate };
 // A card: a list's row, a tile of facts. `lit`: with the focus or under the pointer (0..1).
 struct Card { Rect r; float radius = 16; float lit = 0; float alpha = 1; };
 
+// A row or a tile inside a dialog or a side panel: fainter than a card, with a rim of light when `rim`.
+struct Plate { Rect r; float radius = 8; float hover = 0; bool rim = false, available = true; };
+
+// What opens over everything else: a list of values, a small menu. Always opaque.
+struct Popover { Rect r; float radius = 10; };
+
 // How far something is. `value` below 0: under way, nobody knows how far (a light goes back and forth).
 struct Bar {
     float left = 0, right = 0, y = 0; // Its middle line.
@@ -57,7 +63,49 @@ struct Chip {
     float height = 0;        // The window's 20, Tryb TV's 26.
     float max_width = 10000; // Words past it end with "…".
     IDWriteTextFormat* font = nullptr;
+    std::optional<D2D1_COLOR_F> tint = {}; // A colour of its own (a source's, a character's) instead of the tone's.
 };
+
+// One of several to choose from: a filter, a tab, a switch in a row of them. The chosen one is filled with the
+// accent, the others are quiet; the focus is Tryb TV's white pill or the window's ring.
+struct Pick {
+    Rect r;
+    std::wstring_view text = {};
+    bool selected = false, focused = false, available = true;
+    float hover = 0;
+    wchar_t icon = 0;
+    Tone tone = Tone::accent; // What fills the chosen one.
+    float alpha = 1;
+    IDWriteTextFormat* font = nullptr;
+};
+
+// A line of a menu, a list or the column of sections on the left: the shape under its words. `current`: the one
+// whose page is open; `plate`: it has a faint card at rest too (a list of things). In Tryb TV the focus is the
+// white pill, on a plate only a lighter one. draw returns the ink for what is written on it.
+struct Entry {
+    Rect r;
+    bool current = false, focused = false, plate = false;
+    float hover = 0;
+    bool mark = false;  // The accent's bar at the left of the current one (the window's sections).
+    bool danger = false; // It asks whether to remove something.
+    float alpha = 1;
+};
+
+// The box of a text or search field; what is typed in it goes on top (Renderer::desktopTextField, fieldText).
+struct Field { Rect r; bool focused = false; float hover = 0; float alpha = 1; };
+
+// A choice's field: its value and a chevron, the list opens under it. `on`: something other than usual is chosen.
+// Without a value only its box is drawn (its caller writes in it). draw returns the ink of the value.
+struct Select { Rect r; std::wstring_view value = {}; wchar_t icon = 0; float hover = 0; bool open = false, on = false, available = true; };
+
+// One of the sections along the top of a page: the open one lies on a pill of glass.
+struct Tab { Rect r; std::wstring_view text = {}; bool current = false; float hover = 0; bool pill = true; };
+
+// A button that is only a picture: nothing around it until the pointer comes, unless `plate`.
+struct IconButton { Rect r; wchar_t icon = 0; float size = 14; float hover = 0; bool plate = false, active = false, pressed = false; float turn = 0; std::optional<D2D1_COLOR_F> ink = {}; float alpha = 1; };
+
+// The small tile with a picture that says what a row is about.
+struct IconTile { Rect r; wchar_t icon = 0; float radius = 10; };
 
 // How far a list has scrolled, in the list's own units (points or rows): nothing when all of it fits.
 struct Scrollbar { float x = 0, top = 0, bottom = 0; float offset = 0, range = 0, page = 0; float alpha = 1; bool hover = false; };

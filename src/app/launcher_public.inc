@@ -536,6 +536,44 @@
     bool storageChoose(const settings_ui::Row& row);
     bool storageDeleteGame(const std::string& key);
     std::vector<settings_ui::Row> storageSettingsRows() const;
+    settings_ui::Row storageSummaryRow() const;
+    // Ustawienia → Profile (profiles.cpp).
+    std::vector<settings_ui::Row> profileSettingsRows();
+    bool profileSettingsActivate(const settings_ui::Row& row);
+    bool profileSettingsChoose(const settings_ui::Row& row);
+    std::wstring profileName(const profiles::Profile& person) const;
+    const profiles::Profile& currentProfile() const;
+    bool profileAllows(profiles::Action action) const; // The one gate: asked where a thing is done.
+    bool profileMay(profiles::Action action);  // The same, telling the player when it is a no.
+    bool profileSees(const Game& game) const;
+    bool profileMayPlay(const Game& game);     // A child's games and time.
+    uint32_t profileClosedCategories() const;
+    void profileFilterSettings(std::vector<settings_ui::Row>& rows) const;
+    profiles::TimeLeft profileTimeLeft() const;
+    void loadPlayTime();
+    void savePlayTime();
+    void tickPlayTime(float dt);
+    bool saveProfiles();
+    // "Kto gra?" (profiles_sign_in.cpp): while open it takes every key, click and pad button.
+    void askWhoPlays() { profiles_.sign_in.start = true; } // Before initialize(): nothing is shown until somebody came in.
+    bool signInOpen() const { return profiles_.sign_in.open; }
+    void openSignIn(bool start = false);
+    void showSignIn(bool start);
+    void askAdministrator(std::function<void()> approved);
+    void closeSignIn();
+    void signInChoose();
+    void signInEnter(const std::string& id);
+    void signInDigit(int digit);
+    void signInTry();
+    void signInBack();
+    void signInKey(WPARAM key, bool repeated);
+    void signInPadKey(int key);
+    void signInClick(float x, float y);
+    int signInHit(float x, float y) const;
+    void signInHover(float x, float y);
+    void tickSignIn(float dt, bool& needs_paint);
+    sign_in::View signInView() const;
+    bool editProfiles(const std::function<bool(profiles::Store&)>& change, bool own = false); // own: the person's own name, picture or PIN.
     bool storageSettingsActivate(const settings_ui::Row& row);
     bool transferSetting(const settings_ui::Row& row);
     void transferMeasure();
@@ -991,7 +1029,7 @@
     // exit prompt over the power menu over the walkthrough … the GOG/Epic installer lowest. The
     // topmost open one takes keys, pad buttons, the wheel and clicks before any screen, drawer or
     // menu. The on-screen keyboard is not a layer: it types into the field of the layer beneath.
-    enum class Modal { none, exit_prompt, power_menu, tour, file_browser, library_dialog, custom_editor, bulk_covers, dualsense_setup, identify, gog_install, recomp, companion_picker, tarot,
+    enum class Modal { none, exit_prompt, power_menu, sign_in, tour, file_browser, library_dialog, custom_editor, bulk_covers, dualsense_setup, identify, gog_install, recomp, companion_picker, tarot,
                        whats_new, profile, notifications, metadata, aurelia, theme_studio, game_manual };
     Modal topModal() const;
     // The topmost of the dialogs under the walkthrough (file picker … installer): Back and typed

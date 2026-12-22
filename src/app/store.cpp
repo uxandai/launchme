@@ -62,6 +62,7 @@ void Launcher::initializeStore() {
 }
 
 void Launcher::openStore() {
+    if (!profileMay(profiles::Action::stores)) return;
     // Reached from the Stores tabs (or opened from a store plugin's page there), the catalog screen keeps them.
     if (screen_ != ScreenMode::plugin_page && screen_ != ScreenMode::store) stores_open_ = stores_opening_;
     stores_opening_ = false;
@@ -246,6 +247,7 @@ details_layout::Actions Launcher::detailsActions() const {
 void Launcher::catalogAction(const Game& original) {
     if (pending_launch_ || !actionEnabled(original)) return;
     auto game = installedCatalogGame(original);
+    if (!(game.installed ? profileMayPlay(game) : profileMay(profiles::Action::install))) return;
     if (game.kind != GameKind::catalog) {
         audio_.launch();
         if (game.installed) audio_.stopMusic();

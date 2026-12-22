@@ -73,6 +73,10 @@ struct LibraryState {
         bool operator==(const LaunchScripts&) const = default;
     };
     std::map<std::string, LaunchScripts> launch_scripts;
+    // Właściwości gry → Dodatki: the graphics card's profile for the time of a game, by gameKey, and the one after
+    // it (src/platform/gpu_profiles.hpp; `after` empty: what was on, or nothing). Row: gpu-profile "<key>" "<during>" "<after>".
+    struct GpuProfile { std::string during, after; bool operator==(const GpuProfile&) const = default; };
+    std::map<std::string, GpuProfile> gpu_profiles;
     // Opcje uruchamiania → Mody: the folder a game's mods go into when it is not its program's own, by
     // gameKey (src/library/game_mods.hpp). Row: mod-folder "<key>" "<folder>".
     std::map<std::string, std::wstring> mod_folders;

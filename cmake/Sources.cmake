@@ -125,6 +125,8 @@ set(LAUNCHME_APP_SOURCES
     src/app/tarot.cpp
     src/app/transfer.cpp
     src/app/storage.cpp
+    src/app/profiles.cpp
+    src/app/profiles_sign_in.cpp
     src/app/notifications.cpp
     src/app/big_box.cpp
     src/app/game_manual.cpp
@@ -306,8 +308,6 @@ set(LAUNCHME_APP_SOURCES
     src/app/psfive.cpp
     src/app/snitch.cpp
     src/app/glassy.cpp
-    src/app/retro.cpp
-    src/app/wee.cpp
     src/app/achievements.cpp
     src/app/game_sessions.cpp
     src/app/tray.cpp
@@ -348,6 +348,7 @@ set(LAUNCHME_APP_SOURCES
     src/ui/settings_tiles_renderer.cpp
     src/ui/hints_renderer.cpp
     src/ui/tour_renderer.cpp
+    src/ui/profiles_renderer.cpp
     src/ui/identify_renderer.cpp
     src/ui/details_renderer.cpp
     src/ui/keyboard_renderer.cpp
@@ -377,8 +378,6 @@ set(LAUNCHME_APP_SOURCES
     src/ui/psfive_renderer.cpp
     src/ui/snitch_renderer.cpp
     src/ui/glassy_renderer.cpp
-    src/ui/retro_renderer.cpp
-    src/ui/wee_renderer.cpp
     src/ui/tv_metadata_renderer.cpp
     src/ui/meta_find_renderer.cpp
     src/ui/flix_rail_renderer.cpp
@@ -509,6 +508,8 @@ set(LAUNCHME_APP_SOURCES
     src/platform/device_service_windows.cpp
     src/platform/user_config.cpp
     src/platform/user_config_save.cpp
+    src/platform/profiles.cpp
+    src/platform/settings_owner.cpp
     src/platform/theme_preset.cpp
     src/app/theme_studio.cpp
     src/app/theme_looks.cpp
@@ -518,6 +519,7 @@ set(LAUNCHME_APP_SOURCES
     src/platform/hashing.cpp
     src/platform/library_state.cpp
     src/platform/launch_scripts.cpp
+    src/platform/gpu_profiles.cpp
     src/platform/nfc_reader_windows.cpp
     src/platform/zip_archive.cpp
     src/platform/password_crypto.cpp

@@ -190,8 +190,7 @@ uint64_t Launcher::gameSizeBytes(const Game& game) const {
 }
 
 bool Launcher::storagePage() const {
-    return settings_state_.category == static_cast<int>(settings_ui::Category::storage) ||
-           settings_state_.at(Page::storage) || settings_state_.at(Page::storage_games);
+    return settings_state_.at(Page::storage) || settings_state_.at(Page::storage_games);
 }
 
 void Launcher::storageCancel() {
@@ -452,6 +451,24 @@ void Launcher::storageMeasure(bool force) {
     });
 }
 
+// System → Pamięć masowa: the free space at a glance. Measured drives when the page has been open, else the one
+// Launchme's data is on (one question to the system, no scan).
+Row Launcher::storageSummaryRow() const {
+    uint64_t free = 0, capacity = 0;
+    for (const auto& drive : storage_.drives) { free += drive.free; capacity += drive.capacity; }
+    if (!capacity) {
+        std::error_code ec;
+        if (const auto space = std::filesystem::space(userConfigDirectory(), ec); !ec) { free = space.available; capacity = space.capacity; }
+    }
+    Row row{Id::page, Control::page, tr(L"Dyski i rozmiary gier"), tr(L"Co zajmuje miejsce, duplikaty i czyszczenie cache."),
+            capacity ? size_text::of(free) + L" " + std::wstring(tr(L"wolne")) : std::wstring{}};
+    row.page = Page::storage;
+    row.key = std::to_string(static_cast<int>(Page::storage));
+    row.icon = 0xEDA2;
+    if (capacity) row.progress = static_cast<float>(static_cast<double>(capacity - std::min(free, capacity)) / static_cast<double>(capacity));
+    return row;
+}
+
 std::vector<Row> Launcher::storageSettingsRows() const {
     const auto& s = storage_;
     std::vector<Row> rows;
@@ -554,8 +571,8 @@ std::vector<Row> Launcher::storageSettingsRows() const {
     // ---- Main Storage overview page ----
     if (s.scanning) {
         Row status{Id::storage_refresh, Control::action, tr(L"Obliczanie miejsca na dysku…"),
-                   std::to_wstring(s.scan_done) + L" / " + std::to_wstring(s.scan_total) + L" · " +
-                       tr(L"Manifesty Steam i Epic są odczytywane od razu, pozostałe foldery trafiają do cache."),
+                   (s.scan_total ? std::to_wstring(s.scan_done) + L" / " + std::to_wstring(s.scan_total) + L" · " : std::wstring{}) +
+                       tr(L"Następnym razem pójdzie szybciej."),
                    tr(L"Anuluj")};
         status.progress = s.scan_total ? static_cast<float>(s.scan_done) / static_cast<float>(s.scan_total) : 0.0f;
         add(std::move(status));
@@ -581,7 +598,7 @@ std::vector<Row> Launcher::storageSettingsRows() const {
                     size_text::of(d.free) + L" " + std::wstring(tr(L"wolne"))};
             row.page = Page::storage_games;
             row.key = text_encoding::utf8Lenient(d.root);
-            row.icon_kind = 1; // Drive/SSD icon badge.
+            row.icon = 0xEDA2; // Drive/SSD icon badge.
             row.progress = d.capacity ? static_cast<float>(static_cast<double>(used) / static_cast<double>(d.capacity)) : 0.0f;
             row.progress_secondary = d.capacity ? static_cast<float>(static_cast<double>(std::min(d.games_bytes, used)) / static_cast<double>(d.capacity)) : 0.0f;
             add(std::move(row));
@@ -595,7 +612,7 @@ std::vector<Row> Launcher::storageSettingsRows() const {
                       gamesCountLabel(s.games.size()) + L" · " + size_text::of(s.total_games_bytes)};
         all_games.page = Page::storage_games;
         all_games.key.clear();
-        all_games.icon_kind = 2; // Library icon badge.
+        all_games.icon = 0xE8F1; // Library icon badge.
         add(std::move(all_games));
     }
 
@@ -629,7 +646,7 @@ std::vector<Row> Launcher::storageSettingsRows() const {
             Row row{Id::storage_clear_cache, Control::action, tr(cacheTitle(bucket.kind)), std::move(desc),
                     bucket.bytes > 0 ? size_text::of(bucket.bytes) + L" · " + std::wstring(tr(L"Wyczyść")) : std::wstring(tr(L"Pusty"))};
             row.key = cacheSlug(bucket.kind);
-            row.icon_kind = 3; // Cache cleanup icon badge.
+            row.icon = 0xE8B7; // Cache cleanup icon badge.
             row.locked = s.scanning || bucket.bytes == 0;
             add(std::move(row));
         }
@@ -662,6 +679,7 @@ bool Launcher::storageChoose(const settings_ui::Row& row) {
 }
 
 bool Launcher::storageDeleteGame(const std::string& key) {
+    if (!profileMay(profiles::Action::uninstall)) return false;
     const auto findByKey = [&](const std::string& k) -> const Game* {
         for (const auto* list : {&public_library_, &store_private_library_, &installed_library_})
             for (const auto& g : *list) if (gameKey(g) == k) return &g;

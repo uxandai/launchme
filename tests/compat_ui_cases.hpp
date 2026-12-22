@@ -69,10 +69,33 @@ int LauncherUiTest::compatPages(HWND window) {
     app.openSettingsPage(Page::prefix, compat_detail::keyOf(prefix)); look("prefix");
     if (none(Id::prefix_copy) || find(Id::prefix_copy)->locked || none(Id::prefix_delete) || !capture(L"compat-prefix.png")) return 12608;
     app.closeSettingsPage(); app.closeSettingsPage();
-    app.compat_.expanded = {"runner", "mac", "proton", "extras", "dlls", "environment"};
+    app.compat_.expanded.clear();
+    app.openSettingsPage(Page::launch_options);
+    if (!capture(L"compat-options-sections.png")) return 12609;
+    app.closeSettingsPage();
+    for (const auto& fold : compat_detail::folds) app.compat_.expanded.insert(fold.id);
     app.openSettingsPage(Page::launch_options); look("options");
     if (none(Id::launch_option) || !capture(L"compat-options.png")) return 12609;
     if (foreign) return 12610;
+    // The window's: the same sections, then System i pamięć with the disks first, in both modes.
+    app.compat_.expanded = {"runner", "upscaling"};
+    app.closeSettingsPage();
+    for (const bool desktop : {true, false}) {
+        app.setDesktopMode(desktop);
+        app.openSettings();
+        if (desktop) {
+            app.settings_state_.selectCategory(static_cast<int>(settings_ui::Category::compat)); app.buildSettingsRows();
+            app.openSettingsPage(Page::launch_options);
+            if (none(Id::launch_option) || !capture(L"compat-options-desktop.png")) return 12611;
+            app.closeSettingsPage();
+        }
+        app.settings_state_.selectCategory(static_cast<int>(settings_ui::Category::system)); app.buildSettingsRows();
+        if (app.settings_rows_.empty() || app.settings_rows_[0].page != Page::storage || app.settings_rows_[0].icon == 0) return 12612;
+        if (!capture(desktop ? L"system-storage-desktop.png" : L"system-storage-tv.png")) return 12613;
+        app.openSettingsPage(Page::storage);
+        if (!capture(desktop ? L"system-storage-page-desktop.png" : L"system-storage-page-tv.png")) return 12614;
+        app.closeSettingsPage();
+    }
     return 0;
 }
 

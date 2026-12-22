@@ -111,7 +111,7 @@ void Launcher::companionLoadChat() {
         if (companion_.chat_look) fresh(); // Another companion: hers stays saved.
         companion_.chat_look = look;
         companion_.chat_started = companion_.chat_updated = companion_.rest_until = 0;
-        auto conversation = companion_.persist ? chats::latest(userConfigDirectory(), look) : std::nullopt;
+        auto conversation = companion_.persist ? chats::latest(profileDirectory(), look) : std::nullopt;
         // Only today's: a new day, a new conversation.
         if (conversation && chats::dayOf(conversation->started) == chats::dayOf(now) && !conversation->lines.empty()) {
             const float age = chat.age, pose_age = chat.pose_age;
@@ -188,7 +188,7 @@ void Launcher::companionSaveChat() {
         std::lock_guard lock(io->mutex);
         number = io->newest[{conversation.look, conversation.started}] = ++io->counter;
     }
-    work_.start([conversation = std::move(conversation), config = userConfigDirectory(), io, number] {
+    work_.start([conversation = std::move(conversation), config = profileDirectory(), io, number] {
         std::lock_guard lock(io->mutex);
         if (io->newest[{conversation.look, conversation.started}] == number) chats::write(config, conversation);
     });
@@ -254,7 +254,7 @@ void Launcher::companionHistoryMenu() {
     auto& chat = companion_.chat;
     const bool en = english();
     const auto now = companionNow();
-    companion_.history = chats::list(userConfigDirectory(), companionLook());
+    companion_.history = chats::list(profileDirectory(), companionLook());
     std::erase(companion_.history, companion_.chat_started); // The live one is open already.
     if (companion_.history.size() > 12) companion_.history.resize(12);
     if (companion_.history.empty()) { navigationBoundary(); return; }
@@ -271,7 +271,7 @@ void Launcher::companionHistoryMenu() {
 void Launcher::companionOpenArchive(int index) {
     if (index < 0 || index >= static_cast<int>(companion_.history.size()) || companion_.live_chat) { navigationBoundary(); return; }
     const auto started = companion_.history[static_cast<size_t>(index)];
-    const auto conversation = chats::read(chats::file(userConfigDirectory(), companionLook(), started));
+    const auto conversation = chats::read(chats::file(profileDirectory(), companionLook(), started));
     if (!conversation) {
         showNotification(NotificationKind::error, tr(L"Historia czatu"), tr(L"Nie udało się odczytać tej rozmowy."), 0, {NoticeTarget::Action::temporary});
         return;

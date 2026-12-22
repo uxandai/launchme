@@ -67,6 +67,7 @@ void Launcher::buildSettingsSearchIndex() {
         }
     };
     for (int category = 0; category < static_cast<int>(categories.size()); ++category) {
+        if (!categoryOpen(category)) continue;
         settings_state_.pages.clear();
         settings_state_.category = category;
         settings_state_.options = settings_state_.editing = false;

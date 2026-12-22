@@ -17,6 +17,7 @@ json::Value Launcher::pluginLibrary() const {
 // refreshed: the answer to F5 or the page's own periodic refresh. The same page (owner, place
 // and title) then keeps its focus, scroll and the text being typed into its search field.
 void Launcher::openPluginPage(const std::string& owner, const json::Value& input, bool drawer, bool refreshed) {
+    if (!profileMay(profiles::Action::plugins)) return;
     showPluginPage(owner, plugin_ui::parse(input, owner), drawer, refreshed);
 }
 void Launcher::showPluginPage(const std::string& owner, plugin_ui::Page page, bool drawer, bool refreshed) {
@@ -106,6 +107,7 @@ void Launcher::showPluginPage(const std::string& owner, plugin_ui::Page page, bo
 // The Stores entry of the quick bar and the desktop's toolbar: the first store plugin's page (the last tab
 // used), under the tabs of all of them; without a store plugin, a page saying so.
 void Launcher::openStores() {
+    if (!profileMay(profiles::Action::stores)) return;
     if (storeHubTabs()) {
         store_tab_ = std::clamp(store_tab_, 0, storeTabCount() - 1);
         if (store_tab_ < storeHubTabs()) { // A built-in tab needs no plugin and never waits for one.

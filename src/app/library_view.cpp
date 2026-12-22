@@ -254,7 +254,7 @@ bool Launcher::libraryTypeAhead() const {
            !quick_open_ && !category_menu_open_ && !customEditorOpen() && !gogInstallOpen() && !recompOpen() && !power_menu_ && !exit_prompt_;
 }
 void Launcher::initializeLibraryPreferences() {
-    const auto file = userConfigDirectory() / L"library-state.ini";
+    const auto file = profileDirectory() / L"library-state.ini";
     atomic_file::removeStaleTemporaries(file.parent_path()); // Left by a crash or a killed process.
     auto saved = loadLibraryState(file);
     if (!saved) {
@@ -272,6 +272,15 @@ void Launcher::initializeLibraryPreferences() {
     }
     library_state_readable_ = saved.has_value();
     library_state_ = saved ? std::move(*saved) : LibraryState{};
+    if (currentProfile().kind == profiles::Kind::child) { // The collections and the hidden games are the owner's: read afresh at every start.
+        if (const auto owners = loadLibraryState(userConfigDirectory() / L"library-state.ini")) {
+            library_state_.collections = owners->collections;
+            library_state_.hidden = owners->hidden;
+            library_state_.excluded_games = owners->excluded_games;
+            library_state_.steam_hidden_pending = owners->steam_hidden_pending;
+            library_state_.steam_private_pending = owners->steam_private_pending;
+        } else profiles_.owners_unreadable = true; // Which games are hidden is not known: none is shown.
+    }
     restore_pending_ = false; // The home starts on its first tile (Ostatnio grane), not where the last session ended.
     if (library_state_readable_) library_writer_ = std::make_unique<LibraryStateWriter>(file);
     else showNotification(NotificationKind::error, tr(L"Nie można odczytać historii biblioteki"), tr(L"Plik jest zablokowany przez inny program. Zmiany nie będą zapisane do ponownego uruchomienia."));
@@ -608,7 +617,7 @@ void Launcher::saveLibraryPreferences() {
         library_writer_->save(library_state_); library_state_dirty_ = false;
         return;
     }
-    library_state_dirty_ = !saveLibraryState(library_state_, userConfigDirectory() / L"library-state.ini");
+    library_state_dirty_ = !saveLibraryState(library_state_, profileDirectory() / L"library-state.ini");
     if (library_state_dirty_ && !library_state_save_failed_) showNotification(NotificationKind::error, tr(L"Nie udało się zapisać widoku biblioteki"), L"");
     library_state_save_failed_ = library_state_dirty_;
 }

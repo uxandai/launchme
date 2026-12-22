@@ -38,7 +38,7 @@ int Launcher::companionGuestDay() {
     // companion_guest.txt: the day one last dropped in by herself (once a day, across restarts).
     if (companion_.guest_day < 0) {
         std::string line;
-        std::getline(std::ifstream(userConfigDirectory() / L"companion_guest.txt"), line);
+        std::getline(std::ifstream(profileDirectory() / L"companion_guest.txt"), line);
         companion_.guest_day = std::atoi(line.c_str());
     }
     return companion_.guest_day;
@@ -63,7 +63,7 @@ std::wstring Launcher::companionGuestTyped() {
     const auto others = companionGuestCandidates();
     if (others.empty() || companionGuestDay() == today) return {};
     companion_.guest_day = today;
-    work_.start([file = userConfigDirectory() / L"companion_guest.txt", day = std::to_string(today)] { atomic_file::write(file, day + "\n"); });
+    work_.start([file = profileDirectory() / L"companion_guest.txt", day = std::to_string(today)] { atomic_file::write(file, day + "\n"); });
     const uint32_t seed = companion_.seed = companion_.seed * 1664525u + 1013904223u;
     guest = {};
     guest.look = others[(seed >> 8) % others.size()];

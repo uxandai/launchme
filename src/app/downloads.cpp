@@ -390,6 +390,7 @@ void Launcher::updateAwake() {
 }
 
 void Launcher::openDownloads() {
+    if (!profileMay(profiles::Action::install)) return; // Its list names other people's games.
     plugin_download_poll_at_ = 0; pollPluginDownloads();
     desktopLeaveLibrary(); rememberPlace();
     closeFriends(); closeQuick(); dismissMenu(); closeCategoryMenu();

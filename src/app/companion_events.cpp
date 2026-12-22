@@ -120,7 +120,7 @@ void Launcher::companionLibraryChanged(std::vector<std::string> added_keys) {
 
 std::vector<std::wstring> Launcher::glancePremieres(bool english, int today) {
     // companion_premieres.txt: the day she last announced them (once a day, across restarts).
-    const auto announced = userConfigDirectory() / L"companion_premieres.txt";
+    const auto announced = profileDirectory() / L"companion_premieres.txt";
     const auto day = std::to_string(today);
     std::string last;
     std::getline(std::ifstream(announced), last);

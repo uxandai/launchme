@@ -153,6 +153,38 @@ int LauncherUiTest::nfcCartridges(HWND window) {
     app.onNfcEvent({nfc::Event::Kind::card_removed, "04:A2:3F:11:9B:5C:80", L"ACS ACR122 0"});
     if (suspended != 1 || app.sessionState(second) != SessionState::frozen) return 24124;
 
+    // 6. The graphics card's profile, on the Launching tab once the program that keeps them is found.
+    app.gpu_looked_ = true;
+    for (const bool desktop : {false, true}) {
+        app.setDesktopMode(desktop); settle();
+        app.gpu_tool_ = {}; app.gpu_choices_.clear();
+        app.openLaunchEditor(first);
+        app.customEditorTab(ui::Tab::launch);
+        const auto row = [&](ui::Option::Kind kind) {
+            const auto at = std::find_if(editor.options.begin(), editor.options.end(), [&](const auto& option) { return option.kind == kind; });
+            return at == editor.options.end() ? -1 : static_cast<int>(at - editor.options.begin());
+        };
+        if (row(ui::Option::Kind::gpu_profile) >= 0) return 24131;
+        app.gpu_tool_ = {gpu_profiles::Kind::afterburner, install / L"MSIAfterburner.exe"};
+        app.gpu_choices_ = gpu_profiles::fixedList(gpu_profiles::Kind::afterburner);
+        app.launchChoicesGpu(editor); app.launchChoicesGpu(editor); // Once, however often it is told.
+        const int during = row(ui::Option::Kind::gpu_profile), after = row(ui::Option::Kind::gpu_profile_after);
+        if (during < 0 || after != during + 1 || std::count_if(editor.options.begin(), editor.options.end(), [](const auto& option) { return option.kind == ui::Option::Kind::gpu_profile; }) != 1) return 24132;
+        app.customEditorDropdown(Item::option, during);
+        if (editor.dropdown.items.size() != 6) return 24133;
+        app.customEditorDropdownChoose(2);
+        app.customEditorDropdown(Item::option, after); app.customEditorDropdownChoose(1);
+        settle();
+        if (!capture(desktop ? L"gpu-profile-desktop.png" : L"gpu-profile-tv.png")) return 24134;
+        app.launchChoicesSave(key1);
+        const auto saved = app.library_state_.gpu_profiles[key1];
+        if (saved.during != "2" || saved.after != "1") return 24135;
+        app.customEditorDropdown(Item::option, during); app.customEditorDropdownChoose(0);
+        app.launchChoicesSave(key1);
+        if (app.library_state_.gpu_profiles.contains(key1)) return 24136;
+        app.closeCustomEditor();
+    }
+
     std::filesystem::remove_all(root, ec);
     return 0;
 }

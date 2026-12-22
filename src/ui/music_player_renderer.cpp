@@ -285,32 +285,15 @@ void Renderer::drawMusicPlayer() {
                 const bool selected = static_cast<int>(v.filter) == i;
                 const bool focused = v.focus == FocusZone::filters && static_cast<int>(v.filter) == i;
                 const bool hovered = v.hover_part == 3 && v.hover_index == i;
-                const auto rr = toD2D(r);
-                const float rad = (r.bottom - r.top) * 0.5f;
-                const auto ink = drawButton(rr, focused ? 1.0f : 0.0f, alpha, true, selected);
-                if (selected && !focused) {
-                    brush(uiAccent(0.22f * alpha));
-                    target_->FillRoundedRectangle(corners::rect(rr, rad, rad), solid_.Get());
-                    brush(uiAccent(0.68f * alpha));
-                    target_->DrawRoundedRectangle(corners::rect(rr, rad, rad), solid_.Get(), 1.2f);
-                } else if (hovered && !focused) {
-                    brush(color(1, 1, 1, 0.08f * alpha));
-                    target_->FillRoundedRectangle(corners::rect(rr, rad, rad), solid_.Get());
-                }
-                textLine(filterLabel(static_cast<Filter>(i)), r.left + 8, (r.top + r.bottom) * 0.5f, r.right - r.left - 16,
-                         toast_font_.Get(), focused ? ink : (selected ? palette::gray(0.98f, alpha) : palette::gray(0.76f, alpha)),
-                         DWRITE_TEXT_ALIGNMENT_CENTER);
+                draw(ui::Pick{.r = r, .text = filterLabel(static_cast<Filter>(i)), .selected = selected, .focused = focused, .hover = hovered ? 1.0f : 0.0f,
+                              .alpha = alpha, .font = toast_font_.Get()});
             }
             const bool has_sort = v.filter == Filter::all || v.filter == Filter::steam_ost;
             if (has_sort) {
                 const auto sbr = layout.sortButtonRect(true);
                 if (sbr.right > sbr.left) {
                     const bool s_focused = v.focus == FocusZone::sort;
-                    const auto s_ink = drawButton(toD2D(sbr), s_focused ? 1.0f : 0.0f, alpha, true);
-                    const float cy = (sbr.top + sbr.bottom) * 0.5f;
-                    desktopGlyph(glyph_sort, sbr.left + 18.0f, cy, 13.5f, s_focused ? s_ink : palette::gray(0.76f, alpha));
-                    textLine(sortLabel(v.sort_mode), sbr.left + 34.0f, cy, sbr.right - sbr.left - 44.0f,
-                             toast_font_.Get(), s_focused ? s_ink : palette::gray(0.90f, alpha), DWRITE_TEXT_ALIGNMENT_LEADING);
+                    draw(ui::Pick{.r = sbr, .text = sortLabel(v.sort_mode), .focused = s_focused, .icon = glyph_sort, .alpha = alpha, .font = toast_font_.Get()});
                 }
             }
         }
@@ -801,28 +784,14 @@ void Renderer::drawDesktopMusicPlayer() {
                 const auto r = layout.filterChipRect(i);
                 const bool selected = static_cast<int>(v.filter) == i;
                 const bool hovered = v.hover_part == 3 && v.hover_index == i;
-                const float rad = (r.bottom - r.top) * 0.5f;
-                if (selected) {
-                    desktopFill(r, rad, uiAccent(0.16f));
-                    desktopStroke(r, rad, uiAccent(0.62f), 1.1f);
-                } else {
-                    desktopFill(r, rad, palette::gray(1, hovered ? 0.08f : 0.042f));
-                    desktopStroke(r, rad, palette::gray(1, hovered ? 0.14f : 0.08f), 1.0f);
-                }
-                textLine(filterLabel(static_cast<Filter>(i)), r.left + 8, (r.top + r.bottom) * 0.5f, r.right - r.left - 16,
-                         desktop_small_font_.Get(), selected ? palette::text() : palette::muted(hovered ? 1.0f : 0.90f), DWRITE_TEXT_ALIGNMENT_CENTER);
+                draw(ui::Pick{.r = r, .text = filterLabel(static_cast<Filter>(i)), .selected = selected, .hover = hovered ? 1.0f : 0.0f});
             }
             const bool has_sort = v.filter == Filter::all || v.filter == Filter::steam_ost;
             if (has_sort) {
                 const auto sbr = layout.sortButtonRect(true);
                 if (sbr.right > sbr.left) {
                     const bool s_hovered = v.hover_part == 4;
-                    desktopFill(sbr, 8, palette::gray(1, s_hovered ? 0.08f : 0.042f));
-                    desktopStroke(sbr, 8, palette::gray(1, s_hovered ? 0.14f : 0.08f), 1.0f);
-                    const float cy = (sbr.top + sbr.bottom) * 0.5f;
-                    desktopGlyph(glyph_sort, sbr.left + 15.0f, cy, 12.0f, palette::muted(s_hovered ? 1.0f : 0.85f));
-                    textLine(sortLabel(v.sort_mode), sbr.left + 29.0f, cy, sbr.right - sbr.left - 37.0f,
-                             desktop_small_font_.Get(), palette::text(), DWRITE_TEXT_ALIGNMENT_LEADING);
+                    draw(ui::Pick{.r = sbr, .text = sortLabel(v.sort_mode), .hover = s_hovered ? 1.0f : 0.0f, .icon = glyph_sort});
                 }
             }
         }

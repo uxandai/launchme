@@ -40,6 +40,7 @@ bool imageFile(const std::filesystem::path& path) {
 } // namespace
 
 void Launcher::openFileBrowser(Request request, std::function<void(const std::filesystem::path&)> done) {
+    if (!profileMay(profiles::Action::browse_files)) return;
     if (desktop_mode_) {
         // The desktop window always uses Windows' own file dialog (the request's own, else the
         // generic one); Tryb TV's picker stays for the pad.

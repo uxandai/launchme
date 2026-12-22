@@ -425,7 +425,6 @@ private:
     void drawProfile();
     void drawNotificationCenter();
     void drawStorageCover(int slot, D2D1_RECT_F box, float radius);
-    void drawStorageIconBadge(int kind, D2D1_RECT_F box, float radius);
     void drawProfilePage(bool docked = false);
     void drawAurelia();        // src/ui/aurelia_renderer.cpp: Tryb TV's dialog, or the desktop one below.
     void drawDesktopAurelia();
@@ -608,6 +607,10 @@ private:
     // Emulacja's system logo (assets/systems/<file>, src/library/system_logos.hpp) fitted and centred in the box;
     // false while it loads or when the program has none.
     bool drawSystemLogo(const std::wstring& file, D2D1_RECT_F box, float alpha);
+    // A picture shipped in assets/<folder>, fitted and centred in the box; false while it loads or when there is none.
+    bool drawAsset(const wchar_t* folder, const std::wstring& file, D2D1_RECT_F box, float alpha);
+    void drawSignIn(); // "Kto gra?" (profiles_renderer.cpp).
+    void drawAvatar(const std::string& name, D2D1_RECT_F box, float alpha = 1); // A person's picture on its disc (res/avatars).
     // Big Box (src/ui/big_box_renderer.cpp): the focused game's box in 3D, what it came on beside it, its details.
     void drawLibraryBigBox();
     void drawBoxInRound(const GameCard& card, const game_case::Kind& kind, D2D1_RECT_F front, float yaw, float pitch, float alpha);
@@ -675,13 +678,6 @@ private:
     void drawPsfiveBackdrop(float opened);
     void drawSnitch();
     void drawGlassy();
-    // Retro (retro_renderer.cpp): the pixel font's formats, the poster made small (and toned), the home.
-    IDWriteTextFormat* retroFont(int which);
-    ID2D1Bitmap* retroPoster(Cover& image, int theme);
-    void drawRetro();
-    // Wee (wee_renderer.cpp): one channel (index past the cards: an empty one), the home.
-    void drawWeeChannel(size_t index, D2D1_RECT_F rect, float alpha);
-    void drawWee();
     void drawPsfiveTopBar();
     void drawPsfiveMoreMenu();
     void drawPsfiveLabel(const GameCard& card, const GameCard& placed); // placed: where the tile is drawn (the hub moves it).
@@ -831,6 +827,15 @@ private:
     void draw(const ui::Switch& s);
     void draw(const ui::Check& check);
     float draw(const ui::Chip& chip); // Its width.
+    void draw(const ui::Pick& pick);
+    D2D1_COLOR_F draw(const ui::Entry& entry); // The ink on it.
+    void draw(const ui::Field& field);
+    void draw(const ui::Plate& plate);
+    void draw(const ui::Popover& popover);
+    D2D1_COLOR_F draw(const ui::Select& select); // The ink of its value.
+    void draw(const ui::Tab& tab);
+    void draw(const ui::IconButton& button);
+    void draw(const ui::IconTile& tile);
     float chipWidth(const ui::Chip& chip);
     void draw(const ui::Scrollbar& bar);
     D2D1_COLOR_F toneInk(ui::Tone tone, float alpha = 1) const;

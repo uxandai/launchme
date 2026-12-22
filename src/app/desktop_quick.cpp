@@ -102,6 +102,7 @@ void Launcher::desktopQuickUpdate() {
         const bool all_settings = matchScore(tr(L"Ustawienia"), query) != 0;
         size_t pages = 0;
         for (size_t i = 0; i < settings_ui::categories.size() && pages < max_settings; ++i) {
+            if (!settings_ui::categoryOpen(static_cast<int>(i))) continue;
             const std::wstring title = tr(settings_ui::categories[i].title);
             if (!all_settings && !matchScore(title, query)) continue;
             items.push_back({QuickItem::Kind::setting, title, tr(L"Ustawienia"), glyph::settings, {}, std::to_string(i)});

@@ -111,6 +111,12 @@ std::wstring Launcher::settingsPageTitle(const settings_ui::PageFrame* frame) co
         return id;
     }
     case Page::storage: return tr(L"Pamięć masowa");
+    case Page::profile: {
+        const auto* person = profiles_.store.find(frame->key);
+        return person ? profileName(*person) : std::wstring(tr(L"Profil"));
+    }
+    case Page::profile_collections: return tr(L"Kolekcje dziecka");
+    case Page::profile_time: return tr(L"Czas gry");
     case Page::storage_games:
         return frame->key.empty() ? std::wstring(tr(L"Wszystkie zainstalowane gry"))
                                   : std::wstring(tr(L"Dysk: ")) + text_encoding::wideLenient(frame->key);
@@ -156,6 +162,8 @@ std::wstring Launcher::settingsPageTitle(const settings_ui::PageFrame* frame) co
 }
 
 void Launcher::buildSettingsRows() {
+    closed_categories = profileClosedCategories();
+    if (!categoryOpen(settings_state_.category)) settings_state_.selectCategory(static_cast<int>(settings_ui::Category::profiles));
     if (settings_state_.pages.empty()) settings_page_exits_ = false; // Left for a category: Back is Settings' own again.
     // Rows of one kind (DRM-free folders and games, collections) are told apart by their key.
     std::optional<RowRef> selected_row;
@@ -1110,14 +1118,18 @@ void Launcher::buildSettingsRows() {
     case settings_ui::Category::saves:
         for (auto& row : saveCenterRows()) add(std::move(row)); // They bring their own sections.
         break;
-    case settings_ui::Category::storage:
-        storageMeasure(false); // Manifest sizes + cached non-manifest folders.
-        for (auto& row : storageSettingsRows()) add(std::move(row));
+    case settings_ui::Category::profiles:
+        for (auto& row : profileSettingsRows()) add(std::move(row));
         break;
     case settings_ui::Category::system: {
         if (transferPage()) {
             transferMeasure(); // The parts' sizes, once.
             for (auto& row : transferSettingsRows()) add(std::move(row)); // They bring their own sections.
+            break;
+        }
+        if (storagePage()) {
+            storageMeasure(false); // Manifest sizes + cached non-manifest folders.
+            for (auto& row : storageSettingsRows()) add(std::move(row));
             break;
         }
         if (settings_state_.at(Page::performance)) {
@@ -1155,6 +1167,8 @@ void Launcher::buildSettingsRows() {
                 userSecret(L"SUNSHINE_PASSWORD", L"sunshine_password.txt").empty() ? std::wstring(tr(L"Brak")) : std::wstring(tr(L"Zapisane"))});
             break;
         }
+        section(tr(L"Pamięć masowa"));
+        add(storageSummaryRow());
         section(tr(L"Aktualizacje"));
         {
             const auto [title, help, button] = updateRow();
@@ -1236,6 +1250,7 @@ void Launcher::buildSettingsRows() {
         settings_state_.reopen.reset();
         settings_rows_page_ = settingsPage();
     }
+    profileFilterSettings(settings_rows_);
     if (selected_row) {
         const auto found = std::find_if(settings_rows_.begin(), settings_rows_.end(), [&](const Row& row) { return selected_row->matches(row); });
         if (found != settings_rows_.end()) settings_state_.selected[settings_state_.category] = static_cast<int>(found - settings_rows_.begin());

@@ -111,6 +111,7 @@ bool Launcher::hasShortcut(const Game& game, ShortcutPlace place) const {
 
 // Its page in Settings → Biblioteka: the way to its shortcuts from Tryb TV (Details "…" → Skróty).
 void Launcher::openGameShortcuts(const Game& game) {
+    if (!profileMay(profiles::Action::game_properties)) return;
     if (gameKey(game).empty()) return;
     dismissMenu();
     shortcuts_game_ = game;
@@ -221,7 +222,7 @@ void Launcher::addShortcutsForAll(ShortcutPlace place) {
 // helper), Proton or Wine, a plugin, a script of its own.
 GameAction Launcher::directShortcut(const Game& game) const {
     if (!isGame(game) || !game.installed || game.preloaded || launcherTile(game)) return {};
-    if (aureliaManaged(game) || game.epic_managed || game.xbox_own_install || game.openbnet_managed || launchScripts(gameKey(game)) || selectedLaunchProvider(game)) return {};
+    if (aureliaManaged(game) || game.epic_managed || game.xbox_own_install || game.openbnet_managed || launchScripts(gameKey(game)) || library_state_.gpu_profiles.contains(gameKey(game)) || selectedLaunchProvider(game)) return {};
     auto action = primaryGameAction(game);
     std::error_code ec;
     // GOG's games need no client: the program itself, when it is known.

@@ -438,10 +438,9 @@ void Renderer::tvModalShadow(D2D1_RECT_F r, float radius, float alpha) {
     // Efekty wysokiej jakości: one wide Gaussian shadow, a little lower than the panel, and a closer contact one.
     if (corners::square) radius = 0;
     if (drawSoftShadow(r, radius, 22, 14, 0.55f * alpha, 2)) { drawSoftShadow(r, radius, 6, 4, 0.28f * alpha); return; }
-    for (int step = 0; step < 4; ++step) {
-        const float grow = 4.0f + step * 5.0f;
-        const float drop = 4.0f + step * 3.5f;
-        brush(D2D1::ColorF(0, 0, 0, shadowAlpha((0.20f - step * 0.04f) * alpha)));
+    brush(D2D1::ColorF(0, 0, 0, shadowAlpha(0.032f * alpha)));
+    for (int step = 1; step <= 18; ++step) { // Small steps: four wide ones looked like stacked plates in light mode.
+        const float grow = step * 1.1f, drop = 3.0f + step * 0.6f;
         target_->FillRoundedRectangle(corners::rect(
             D2D1::RectF(r.left - grow, r.top - grow * 0.4f + drop, r.right + grow, r.bottom + grow + drop),
             radius + grow * 0.5f, radius + grow * 0.5f), solid_.Get());

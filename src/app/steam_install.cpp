@@ -134,8 +134,9 @@ std::optional<steam_accounts::Account> Launcher::steamSwitchTarget(const Game& g
     unremembered = false;
     if (!steamGame(game) || !game.installed || !account_) return {};
     // A chosen account (Szczegóły → "…" → Konto Steam) always; otherwise the installing one, when switching is on.
+    // The game's own choice first, then the player's account (Ustawienia → Profile), then the installing one.
     const auto chosen = settings_.steam_launch_accounts.find(std::to_string(game.app_id));
-    const uint64_t wanted = chosen != settings_.steam_launch_accounts.end() ? chosen->second : settings_.steam_account_switch ? game.steam_owner : 0;
+    const uint64_t wanted = chosen != settings_.steam_launch_accounts.end() ? chosen->second : currentProfile().steam_account ? currentProfile().steam_account : settings_.steam_account_switch ? game.steam_owner : 0;
     if (!wanted || wanted == account_) return {};
     for (auto& account : steam_accounts_()) {
         if (account.steam_id != wanted) continue;

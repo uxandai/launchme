@@ -9,6 +9,7 @@
 bool Launcher::friendsWanted() const { return friends_open_ || (device_popup_ && device_popup_->friends); }
 
 void Launcher::openFriendsPopup() {
+    if (!profileMay(profiles::Action::friends)) return;
     device_popup_ = device_popup::State{};
     device_popup_->friends = true;
     device_popup_->rebuildFriends({}, true);
@@ -33,6 +34,7 @@ void Launcher::friendsPopupRefresh() {
 
 // The whole list in the drawer (Tryb TV) or on its page.
 void Launcher::openFriendsList() {
+    if (!profileMay(profiles::Action::friends)) return;
     closeDevicePopup();
     if (!friends_open_) toggleFriendsDrawer();
     if (!friends_open_) return;

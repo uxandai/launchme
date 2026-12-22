@@ -681,13 +681,12 @@ LaunchOptions everything() {
 void catalog() {
     namespace c = launch_options_catalog;
     std::set<std::string> ids;
-    std::set<c::Section> sections;
-    for (const auto& section : c::sections()) sections.insert(section.section);
-    check(sections.size() == 9, "nine sections");
+    std::set<c::Purpose> purposes;
     const LaunchOptions defaults;
     for (const auto& option : c::options()) {
         check(ids.insert(option.id).second, std::string("unique option id ") + option.id);
-        check(sections.contains(option.section), std::string("known section for ") + option.id);
+        purposes.insert(c::purpose(option));
+        if (option.depends_on) check(c::purpose(*c::find(option.depends_on)) == c::purpose(option), std::string("beside the switch it follows: ") + option.id);
         check(option.label.polish && *option.label.polish && option.label.english && *option.label.english && option.description.polish &&
               *option.description.polish && option.description.english && *option.description.english && option.sets && *option.sets &&
               option.get && option.set, std::string("complete texts for ") + option.id);
@@ -711,6 +710,8 @@ void catalog() {
             if (std::string_view(rest.id) != option.id && !(option.variable && std::string_view(rest.id) == "environment"))
                 check(c::value(changed, rest.id) == c::value(defaults, rest.id), std::string(option.id) + " aliases " + rest.id);
     }
+    check(purposes.size() == 13, "every purpose has an option");
+    check(c::purpose(*c::find("wrapper")) == c::Purpose::game && c::purpose(*c::find("smooth_motion")) == c::Purpose::frames, "options by purpose");
     // Variable switches and choices: entries of the environment list, never JSON keys of their own.
     {
         LaunchOptions v;

@@ -37,6 +37,11 @@ void Launcher::desktopRestoreGroups() {
 
 void Launcher::setDesktopMode(bool desktop) {
     if (desktop == desktop_mode_ || closing_ || gameOverlayOpen()) return;
+    if (profiles_.sign_in.open) return;
+    if (desktop && profiles::allows(currentProfile(), profiles::Action::leave) == profiles::Answer::ask_pin && !std::exchange(profiles_.leave_approved, false)) {
+        askAdministrator([this] { profiles_.leave_approved = true; setDesktopMode(true); });
+        return;
+    }
     // Every screen, menu and drawer closes the usual way first (Settings save, panels close their services).
     closeQuick(); closeCategoryMenu(); dismissMenu(); closeFriends(); closePowerMenu();
     cancelEnterHold(); cancelTabHold();

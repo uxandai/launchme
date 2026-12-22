@@ -94,21 +94,12 @@ void Renderer::drawArtworkBrowser() {
         brush(color);
         target_->DrawRoundedRectangle(corners::rect(box(r), 12, 12), solid_.Get(), thickness);
     };
-    // Rail entries, list rows and the search field: pills without an outline.
-    const auto fillPill = [&](settings_ui::Rect r, D2D1_COLOR_F color) {
-        brush(color);
-        target_->FillRoundedRectangle(pill(box(r)), solid_.Get());
-    };
     // Same header, rail and spacing as Settings (settings_ui::Layout).
     const auto center = [](settings_ui::Rect r) { return (r.top + r.bottom) * 0.5f; };
     textGroup(state.game.name, {}, layout.left(), settings_ui::Layout::heading_cap_top, layout.right() - layout.left(),
               settings_heading_font_.Get(), shade(0.95f), settings_body_font_.Get(), shade(0.64f), 1, true);
     const auto search = layout.searchBox(), search_button = layout.searchButton(), clear = layout.clearButton();
-    fillPill(search, shade(1, state.search_focus ? 0.08f : 0.04f));
-    if (state.search_focus) { // The accent outline only while it takes typing.
-        brush(uiAccent(0.9f));
-        target_->DrawRoundedRectangle(pill(box(search)), solid_.Get(), 1.5f);
-    }
+    draw(ui::Field{.r = search, .focused = state.search_focus});
     const float text_left = search.left + 16, text_right = (state.query.empty() ? search.right : clear.left) - 12;
     // The typed text's extent: a caret after it, or a highlight when the next key replaces it.
     float ink = 0;
@@ -157,7 +148,7 @@ void Renderer::drawArtworkBrowser() {
         const auto back_ink = drawButton(circle, rail_focus && state.back_focus ? 1.0f : 0.0f, 1, false);
         drawBackArrow(circle, back_ink);
     }
-    if (!type_focus) fillPill(base.rail(state.category), shade(1, 0.07f)); // The type in view.
+    if (!type_focus) draw(ui::Entry{.r = base.rail(state.category), .current = true}); // The type in view.
     drawButtonGlass(box(layout.localButton()), 1, false);
     if (rail_focus && !state.back_focus && !state.page_focus) {
         const auto target = state.local_focus ? layout.localButton() : base.rail(state.category);
@@ -200,7 +191,7 @@ void Renderer::drawArtworkBrowser() {
         for (size_t i = 0; i < state.games.size(); ++i) {
             const auto r = layout.gameRow(i, scroll);
             if (r.bottom < layout.top || r.top >= layout.bottom()) continue;
-            fillPill(r, shade(1, state.gallery && state.selected == i ? 0.12f : 0.04f));
+            draw(ui::Entry{.r = r, .focused = state.gallery && state.selected == i, .plate = true});
             // Same-titled games differ by their year ("Revenant (1999)" / "Revenant (2024)").
             const auto& game = state.games[i];
             text(game.year ? game.name + L" (" + std::to_wstring(game.year) + L")" : game.name,
@@ -293,9 +284,9 @@ void Renderer::drawArtworkBrowser() {
         for (int i = 0; i < static_cast<int>(offered.size()); ++i) {
             const auto r = layout.providerRow(i);
             const bool focused = state.provider_row == i;
-            if (focused) fillPill(r, shade(0.95f));
+            const auto row_ink = draw(ui::Entry{.r = r, .focused = focused});
             const auto provider = offered[static_cast<size_t>(i)];
-            textLine(artwork_ui::providerName(provider), r.left + 18, center(r), r.right - r.left - 60, menu_font_.Get(), focused ? shade(0.08f) : shade(0.91f));
+            textLine(artwork_ui::providerName(provider), r.left + 18, center(r), r.right - r.left - 60, menu_font_.Get(), focused ? row_ink : shade(0.91f));
             if (provider == state.activeProvider()) {
                 const float y = center(r);
                 const auto mark = focused ? shade(0.08f) : uiAccent();
@@ -331,7 +322,7 @@ void Renderer::drawArtworkBrowser() {
         const bool focused = state.local_row == i, chosen = state.local_kind == i;
         fill(r, shade(1, focused ? 0.11f : 0.05f), 14);
         if (chosen) { brush(uiAccent(0.9f)); target_->DrawRoundedRectangle(corners::rect(box(r), 14, 14), solid_.Get(), 2.0f); }
-        drawKindIllustration(artwork_ui::kinds[static_cast<size_t>(i)], r.left + 24, r.top + 18, r.right - 24, r.bottom - 52, focused || chosen);
+        drawKindIllustration(artwork_ui::kinds[static_cast<size_t>(i)], r.left + 34, r.top + 18, r.right - 34, r.bottom - 52, focused || chosen);
         textLine(tr(artwork_ui::names[i]), r.left + 12, r.bottom - 26, r.right - r.left - 24, settings_body_font_.Get(), shade(0.91f), DWRITE_TEXT_ALIGNMENT_CENTER);
         drawSetDot(r.right - 20, r.top + 20, state.custom[static_cast<size_t>(i)], shade(0.9f)); // Set already: a filled dot.
     }

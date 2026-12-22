@@ -7,6 +7,7 @@
 #include "../platform/diagnostics.hpp"
 #include "../platform/text_encoding.hpp"
 
+#include <algorithm>
 #include <chrono>
 #include <cwctype>
 
@@ -95,6 +96,7 @@ bool Launcher::launchScriptBefore(const Game& game, std::function<void(Launcher&
 
 void Launcher::launchScriptsStarted(const Game& game) {
     const auto key = gameKey(game);
+    gpuProfileStarted(key, game.name);
     const auto* scripts = launchScripts(key);
     if (!scripts) return;
     if (!scripts->exited.empty()) script_sessions_[key] = game.name;
@@ -102,11 +104,101 @@ void Launcher::launchScriptsStarted(const Game& game) {
 }
 
 void Launcher::launchScriptsEnded(const std::string& key) {
+    gpuProfileEnded(key);
     const auto found = script_sessions_.find(key);
     if (found == script_sessions_.end()) return;
     const auto name = found->second;
     script_sessions_.erase(found);
     runLaunchScript(key, name, Phase::exited);
+}
+
+// ---- The graphics card's profile ---------------------------------------------------------------------
+namespace {
+constexpr auto gpu_timeout = std::chrono::seconds(10);
+}
+
+void Launcher::gpuProfilesFind() {
+    if (std::exchange(gpu_looked_, true)) return;
+    const auto alive = alive_;
+    const auto window = hwnd_;
+    auto runner = launch_script_run_;
+    work_.start([alive, window, runner, find = gpu_find_] {
+        const auto tool = find();
+        auto choices = gpu_profiles::fixedList(tool.kind);
+        if (const auto command = gpu_profiles::listCommand(tool); !command.empty()) {
+            const auto result = runner ? runner(command, {}) : launch_scripts::run(command, {}, gpu_timeout, [alive] { return !alive->load(); });
+            if (result.ok()) choices = gpu_profiles::parseList(result.output); // Without its service: none.
+        }
+        if (!alive->load() || choices.empty()) return;
+        auto message = std::make_unique<RemoteMessage>();
+        message->run = [tool, choices = std::move(choices)](Launcher& app) {
+            app.gpu_tool_ = tool; app.gpu_choices_ = choices;
+            if (app.custom_editor_.open) { app.launchChoicesGpu(app.custom_editor_); InvalidateRect(app.hwnd_, nullptr, FALSE); }
+        };
+        if (PostMessageW(window, remote_message, 0, reinterpret_cast<LPARAM>(message.get()))) message.release();
+    });
+}
+
+void Launcher::gpuProfileStarted(const std::string& key, const std::wstring& name) {
+    const auto found = library_state_.gpu_profiles.find(key);
+    if (found == library_state_.gpu_profiles.end() || gpu_sessions_.contains(key)) return;
+    // Another game's profile is on: what was there before it comes back after both.
+    std::string back = found->second.after;
+    if (back.empty() && !gpu_sessions_.empty()) back = gpu_sessions_.begin()->second.back;
+    gpu_sessions_[key] = {name, back};
+    launchFlagsNote(key, L"Graphics card profile: " + text_encoding::wide(found->second.during));
+    const auto alive = alive_;
+    const auto window = hwnd_;
+    auto runner = launch_script_run_;
+    const auto during = found->second.during;
+    work_.start([alive, window, runner, key, name, during, back, find = gpu_find_] {
+        const auto run = [&](const std::wstring& command) {
+            return runner ? runner(command, {}) : launch_scripts::run(command, {}, gpu_timeout, [alive] { return !alive->load(); });
+        };
+        const auto tool = find();
+        std::string before;
+        if (const auto command = gpu_profiles::currentCommand(tool); back.empty() && !command.empty())
+            if (const auto result = run(command); result.ok())
+                if (const auto names = gpu_profiles::parseList(result.output); !names.empty()) before = names.front();
+        const auto command = gpu_profiles::applyCommand(tool, during);
+        const bool done = !command.empty() && run(command).ok();
+        if (!alive->load()) return;
+        auto message = std::make_unique<RemoteMessage>();
+        message->run = [key, name, before, back, done](Launcher& app) {
+            if (const auto session = app.gpu_sessions_.find(key); session != app.gpu_sessions_.end()) {
+                if (!done) app.gpu_sessions_.erase(session);
+                else if (session->second.back.empty()) session->second.back = before;
+            } else if (done) app.gpuProfileBack(back.empty() ? before : back); // The game was gone before its profile was on.
+            if (!done) app.showNotification(NotificationKind::error, tr(L"Nie włączono profilu karty graficznej"), name);
+        };
+        if (PostMessageW(window, remote_message, 0, reinterpret_cast<LPARAM>(message.get()))) message.release();
+    });
+}
+
+void Launcher::gpuProfileEnded(const std::string& key) {
+    const auto found = gpu_sessions_.find(key);
+    if (found == gpu_sessions_.end()) return;
+    const auto back = found->second.back;
+    gpu_sessions_.erase(found);
+    gpuProfileBack(back);
+}
+
+void Launcher::gpuProfileBack(const std::string& back) {
+    if (back.empty() || !gpu_sessions_.empty()) return; // Another game still runs with its own.
+    const auto alive = alive_;
+    auto runner = launch_script_run_;
+    work_.start([alive, runner, back, find = gpu_find_] {
+        const auto command = gpu_profiles::applyCommand(find(), back);
+        if (command.empty()) return;
+        const auto result = runner ? runner(command, {}) : launch_scripts::run(command, {}, gpu_timeout, [alive] { return !alive->load(); });
+        if (!result.ok()) diagnostics::log("warning", "The graphics card's profile did not come back after the game");
+    });
+}
+
+std::wstring Launcher::gpuProfileLabel(int choice) const {
+    if (choice <= 0 || choice > static_cast<int>(gpu_choices_.size())) return tr(L"Bez zmian");
+    const auto name = text_encoding::wide(gpu_choices_[static_cast<size_t>(choice) - 1]);
+    return gpu_tool_.kind == gpu_profiles::Kind::afterburner ? std::wstring(tr(L"Profil")) + L" " + name : name;
 }
 
 void Launcher::customEditorTab(custom_game_ui::Tab tab) {

@@ -22,10 +22,11 @@ bool emulatorKey(std::string_view value) {
 }
 
 bool saveAppSettings(const AppSettings& settings) {
-    return saveAppSettings(settings, userConfigDirectory() / L"settings.ini");
+    const auto computers = userConfigDirectory() / L"settings.ini", persons = profileDirectory() / L"settings.ini";
+    return computers == persons ? saveAppSettings(settings, computers) : savePersonSettings(settings, computers, persons);
 }
 
-bool saveAppSettings(const AppSettings& settings, const std::filesystem::path& file) {
+std::string settingsText(const AppSettings& settings) {
     std::ostringstream output;
     output.imbue(std::locale::classic());
     output << "drawer_opacity=" << settings.drawer.opacity << '\n'
@@ -170,9 +171,7 @@ bool saveAppSettings(const AppSettings& settings, const std::filesystem::path& f
                                  settings.home_layout == AppSettings::HomeLayout::metro ? "metro" :
                                  settings.home_layout == AppSettings::HomeLayout::psfive ? "psfive" :
                                  settings.home_layout == AppSettings::HomeLayout::snitch ? "snitch" :
-                                 settings.home_layout == AppSettings::HomeLayout::glassy ? "glassy" :
-                                 settings.home_layout == AppSettings::HomeLayout::retro ? "retro" :
-                                 settings.home_layout == AppSettings::HomeLayout::wee ? "wee" : "default") << '\n';
+                                 settings.home_layout == AppSettings::HomeLayout::glassy ? "glassy" : "default") << '\n';
     output << "psfive_size=" << (settings.psfive_size == AppSettings::XmbSize::compact ? "small" :
                                 settings.psfive_size == AppSettings::XmbSize::large ? "large" : "default") << '\n';
     output << "psfive_clock=" << settings.psfive_clock << '\n';
@@ -257,11 +256,6 @@ bool saveAppSettings(const AppSettings& settings, const std::filesystem::path& f
     output << "glassy_visualizer=" << settings.glassy_visualizer << '\n';
     output << "glassy_video=" << settings.glassy_video << '\n';
     output << "glassy_clock=" << settings.glassy_clock << '\n';
-    {
-        static constexpr const char* retro_themes[]{"phosphor", "amber", "pocket", "basic", "eightbit", "rainbow"};
-        output << "retro_theme=" << retro_themes[std::clamp(settings.retro_theme, 0, static_cast<int>(std::size(retro_themes)) - 1)] << '\n';
-    }
-    output << "retro_pixel_art=" << settings.retro_pixel_art << '\n';
     output << "screenshots_folder=" << text_encoding::utf8Lenient(settings.screenshots_folder.wstring()) << '\n'
            << "screenshots_steam=" << settings.screenshots_steam << '\n'
            << "screenshots_tile=" << settings.screenshots_tile << '\n'
@@ -531,11 +525,15 @@ bool saveAppSettings(const AppSettings& settings, const std::filesystem::path& f
     }
     output << '\n';
     output << "reshade_key=" << settings.reshade_key << '\n';
+    return output.str();
+}
+
+bool saveAppSettings(const AppSettings& settings, const std::filesystem::path& file) {
     if (settings.load_failed) {
         // The unreadable file stays for the user (or a later fix) before these settings replace it.
         std::error_code ec;
         if (std::filesystem::exists(file, ec) &&
             !std::filesystem::copy_file(file, file.parent_path() / L"settings.unreadable.ini", std::filesystem::copy_options::overwrite_existing, ec)) return false;
     }
-    return atomic_file::writeDurable(file, output.str());
+    return atomic_file::writeDurable(file, settingsText(settings));
 }

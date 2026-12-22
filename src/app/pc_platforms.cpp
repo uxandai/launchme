@@ -251,6 +251,7 @@ bool Launcher::canUninstall(const Game& game) const {
 }
 
 void Launcher::uninstallGame(const Game& game) {
+    if (!profileMay(profiles::Action::uninstall)) return;
     if (!canUninstall(game) || sessionState(game) != SessionState::none) return; // Never a running or suspended game.
     // A game Aurelia manages is removed by it; every other Steam game by the Steam client below.
     if (aureliaManaged(game)) { aureliaUninstall(game); return; }

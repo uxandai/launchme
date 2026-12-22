@@ -47,6 +47,7 @@ void Launcher::installLudusavi() {
 }
 
 void Launcher::openLudusavi() {
+    if (!profileMay(profiles::Action::settings)) return;
     const auto program = ludusaviProgram();
     if (program.empty()) { installLudusavi(); return; }
     if (execute_(hwnd_, GameAction{program.wstring(), L"gui", program.parent_path(), ActionKind::open_client}) <= 32)

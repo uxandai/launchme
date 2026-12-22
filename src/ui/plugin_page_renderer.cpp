@@ -262,19 +262,8 @@ void Renderer::drawStoreTile(const plugin_ui::Row& row, size_t index, D2D1_RECT_
 
 // A category of a store page: a pill, the shown one in the accent colour.
 void Renderer::drawStoreChip(const plugin_ui::Row& row, D2D1_RECT_F r, bool focused, bool hovered) {
-    IDWriteTextFormat* font = desktop_style_ ? desktop_font_.Get() : action_font_.Get();
-    D2D1_COLOR_F ink = palette::text();
-    if (desktop_style_) {
-        const settings_ui::Rect place{r.left, r.top, r.right, r.bottom};
-        const float radius = (r.bottom - r.top) * 0.5f;
-        if (row.selected) { desktopFill(place, radius, uiAccent()); ink = inkOn(uiAccent()); }
-        else { desktopFill(place, radius, palette::gray(1, hovered ? 0.11f : 0.05f)); desktopStroke(place, radius, palette::gray(1, 0.10f)); }
-        if (focused) desktopFocusRing(place, radius);
-    } else if (row.selected && !focused) {
-        brush(uiAccent()); target_->FillRoundedRectangle(pill(r), solid_.Get());
-        ink = inkOn(uiAccent());
-    } else ink = drawButton(r, focused ? 1.0f : 0.0f, 1, false, hovered);
-    textLine(row.title, r.left + 8, (r.top + r.bottom) * 0.5f, r.right - r.left - 16, font, ink, DWRITE_TEXT_ALIGNMENT_CENTER);
+    draw(ui::Pick{.r = {r.left, r.top, r.right, r.bottom}, .text = row.title, .selected = row.selected, .focused = focused, .hover = hovered ? 1.0f : 0.0f,
+                  .font = desktop_style_ ? desktop_font_.Get() : action_font_.Get()});
 }
 
 void Renderer::drawPluginPage(float origin, bool drawer) {

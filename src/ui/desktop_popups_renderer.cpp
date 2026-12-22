@@ -145,7 +145,7 @@ void Renderer::drawDesktopDownloads(const Layout& layout, const View& view) {
         const auto r = layout.popoverRow(i, rows, anchor);
         const bool hover = view.hover == Hit{Target::popover_row, i} || view.hover == Hit{Target::popover_action, i};
         const float row_hv = smoothHover(0xD690u + static_cast<uint64_t>(i), hover);
-        if (row_hv > 0.005f) desktopFill(r, 8, gray(1, 0.06f * row_hv));
+        draw(ui::Entry{.r = r, .hover = row_hv});
         const float x = r.left + 12, w = r.right - 12 - x;
         const std::wstring name = i < static_cast<int>(view.download_names.size()) ? view.download_names[static_cast<size_t>(i)] : row.store;
         // The ring: its share, or a turning segment while none is known; paused: still.
@@ -394,9 +394,7 @@ void Renderer::drawDesktopMeta(const MetaView& meta) {
             continue;
         }
         // Opis: several lines; the caret is a bar in the text where it stands.
-        desktopFill(f, 9, gray(1, focused ? 0.07f : 0.045f + 0.02f * hover));
-        if (focused) desktopStroke({f.left - 1, f.top - 1, f.right + 1, f.bottom + 1}, 10, uiAccent(0.9f), 1.5f);
-        else desktopStroke(f, 9, gray(1, 0.1f));
+        draw(ui::Field{.r = f, .focused = focused, .hover = hover});
         auto text = value;
         size_t caret = std::min(meta.caret, text.size());
         if (focused && text.size() > 520 && caret > 420) { // Long: the part before the caret, so the caret shows.

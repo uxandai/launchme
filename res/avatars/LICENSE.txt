@@ -1,0 +1,11 @@
+Profile pictures.
+
+bear, buffalo, chick, chicken, cow, crocodile, dog, duck, elephant, frog, giraffe, goat, gorilla, hippo, horse,
+monkey, moose, narwhal, owl, panda, parrot, penguin, pig, rabbit, rhino, sloth, snake, walrus, whale, zebra:
+  "Animal Pack Redux" by Kenney Vleugels (https://kenney.nl/assets/animal-pack-redux), rendered from its vectors.
+alien-blue, alien-green, alien-pink:
+  "Platformer Art Deluxe" by Kenney Vleugels (https://opengameart.org/content/platformer-art-deluxe), rendered from its vectors.
+  Both: Creative Commons Zero (CC0 1.0), http://creativecommons.org/publicdomain/zero/1.0/
+
+dragon, ghost, knight, potion, robot, rocket, skull, slime, wizard:
+  Drawn for Launchme; under Launchme's own licence (GPL-3.0).

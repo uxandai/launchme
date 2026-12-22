@@ -336,6 +336,7 @@ void Launcher::desktopOpenToolsMenu() {
         }
         menu.items.push_back(std::move(item));
     }
+    if (profiles_.store.people.size() > 1) menu.items.push_back({Action::switch_profile, tr(L"Przełącz profil"), {}, glyph::people, true});
     desktop_menu_ = std::move(menu);
     InvalidateRect(hwnd_, nullptr, FALSE);
 }
@@ -449,6 +450,7 @@ void Launcher::desktopMenuPick(desktop_ui::MenuItem item, bool /*from_sub*/) {
     }
     const Game* game = games.empty() ? nullptr : &games.front();
     switch (item.action) {
+    case Action::switch_profile: openSignIn(); return;
     case Action::tool: desktopToolPick(static_cast<Tool>(item.value)); return;
     case Action::start_step: firstStepOpen(item.value); return;
     case Action::start_hide:

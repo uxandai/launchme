@@ -247,18 +247,6 @@ constexpr Choice on_by_default_choices[] = {
     {"0", {L"Wyłączone", L"Off"}},
 };
 
-constexpr SectionInfo section_table[] = {
-    {Section::runner, "runner", {L"Środowisko uruchamiania", L"Runner"}},
-    {Section::proton, "proton", {L"Proton i Wine", L"Proton and Wine"}},
-    {Section::mac, "mac", {L"Grafika na Macu", L"Graphics on a Mac"}},
-    {Section::extras, "extras", {L"Dodatki i obejścia", L"Extras and workarounds"}},
-    {Section::nvidia, "nvidia", {L"NVIDIA", L"NVIDIA"}},
-    {Section::mesa, "mesa", {L"AMD i Mesa", L"AMD and Mesa"}},
-    {Section::wrappers, "wrappers", {L"Wrappery", L"Wrappers"}},
-    {Section::gamescope, "gamescope", {L"Gamescope", L"Gamescope"}},
-    {Section::game, "game", {L"Gra", L"Game"}},
-};
-
 // The two options every system has, in the words of the one they run on: a Mac has no Proton.
 #ifdef __APPLE__
 constexpr Text tool_title{L"Silnik Wine", L"Wine engine"};
@@ -446,6 +434,9 @@ constexpr Option option_table[] = {
         {L"Wstrzykuje OptiScaler: zamiana DLSS, FSR i XeSS gry na inne skalowanie, z menu w grze (Insert). Proton-CachyOS.",
          L"Injects OptiScaler: swaps the game's DLSS, FSR or XeSS for another upscaler, with an in-game menu (Insert). Proton-CachyOS."},
         "PROTON_USE_OPTISCALER=1", proton),
+    flag("fsr4_rdna3", Section::extras, "PROTON_FSR4_RDNA3_UPGRADE", "1", {L"FSR 4 na kartach RDNA 3", L"FSR 4 on RDNA 3 cards"},
+        {L"Gry z FSR 3.1 dostają FSR 4 na Radeonach serii RX 7000 (GE-Proton, Proton-CachyOS).",
+         L"Games with FSR 3.1 get FSR 4 on Radeon RX 7000 cards (GE-Proton, Proton-CachyOS)."}, "PROTON_FSR4_RDNA3_UPGRADE=1", proton),
     flag("fsr4_indicator", Section::extras, "PROTON_FSR4_INDICATOR", "1", {L"Znak wodny FSR 4", L"FSR 4 watermark"},
         {L"Napis FSR 4 w rogu ekranu: widać, czy ulepszenie działa.", L"The FSR 4 text in the screen's corner: shows whether the upgrade works."},
         "PROTON_FSR4_INDICATOR=1", proton, "fsr4_upgrade"),
@@ -564,6 +555,9 @@ constexpr Option option_table[] = {
         {L"Sterownik NVIDIA przetwarza OpenGL w osobnym wątku (gry OpenGL i WineD3D).",
          L"The NVIDIA driver processes OpenGL on its own thread (OpenGL and WineD3D games)."},
         "__GL_THREADED_OPTIMIZATIONS=1"),
+    flag("smooth_motion", Section::nvidia, "NVPRESENT_ENABLE_SMOOTH_MOTION", "1", {L"Smooth Motion", L"Smooth Motion"},
+        {L"Sterownik dodaje klatkę między klatkami gry (RTX 40 i nowsze). Nie łącz z DLSS Frame Generation.",
+         L"The driver adds a frame between the game's own (RTX 40 and newer). Not together with DLSS Frame Generation."}, "NVPRESENT_ENABLE_SMOOTH_MOTION=1"),
     flag("vulkan_reflex", Section::nvidia, "DXVK_NVAPI_VKREFLEX", "1", {L"Reflex w grach Vulkan", L"Reflex in Vulkan games"},
         {L"Warstwa Reflex DXVK-NVAPI dla gier Vulkan (np. Doom: The Dark Ages, Path of Exile).",
          L"DXVK-NVAPI's Reflex layer for Vulkan games (e.g. Doom: The Dark Ages, Path of Exile)."},
@@ -786,7 +780,6 @@ std::vector<std::string> presetNames(std::string_view dlls) {
 }
 
 const wchar_t* text(const Text& value) { return i18n::english() ? value.english : value.polish; }
-std::span<const SectionInfo> sections() { return section_table; }
 
 std::string setsHere(const Option& option) {
     std::string_view text = option.sets;
@@ -815,6 +808,60 @@ bool offered(const Option& option) {
 #endif
 }
 std::span<const Option> options() { return option_table; }
+
+Purpose purpose(const Option& option) {
+    if (option.section == Section::gamescope) return Purpose::gamescope;
+    struct Entry { Purpose purpose; std::span<const std::string_view> ids; };
+    static constexpr std::string_view picture[] = {
+        "hdr", "anisotropy", "mac_engine", "mac_ray_tracing", "mac_metal4", "mac_retina", "dx12_ray_tracing",
+        "radv_emulate_rt", "wayland", "integer_scaling"};
+    static constexpr std::string_view upscaling[] = {
+        "fsr", "fsr_strength", "fsr_resolution", "fsr4_upgrade", "fsr4_rdna3", "fsr4_indicator", "mlfg", "xess_upgrade",
+        "optiscaler", "nvapi", "install_dxvk_nvapi", "dlss_upgrade", "dlss_indicator", "dlss_swapper", "mac_dlss",
+        "mac_upscale"};
+    static constexpr std::string_view frames[] = {
+        "smooth_motion", "lsfg", "lsfg_multiplier", "lsfg_flow_scale", "lsfg_performance", "dxvk_frame_rate",
+        "present_mode", "dxvk_low_latency", "vkd3d_low_latency", "low_latency_layer", "vulkan_reflex"};
+    static constexpr std::string_view speed[] = {
+        "sync", "gamemode", "game_performance", "prime_offload", "dri_prime", "radv_sam", "radv_nggc",
+        "mesa_glthread", "gl_threaded", "gl_shader_cache_gb", "gl_shader_cache_keep", "mesa_shader_cache_size",
+        "local_shader_cache", "mac_msync", "mac_avx"};
+    static constexpr std::string_view overlay[] = {
+        "mangohud", "dxvk_hud", "mac_hud", "log"};
+    static constexpr std::string_view directx[] = {
+        "wined3d", "install_dxvk", "install_vkd3d", "dxvk_d3d8", "d7vk", "dxvk_sarek", "no_d3d11", "no_d3d10",
+        "nvidia_libs"};
+    static constexpr std::string_view input_sound[] = {
+        "disable_hidraw", "prefer_sdl", "wine_sdl_input", "xalia", "steam_deck", "pulse_latency", "audio_driver"};
+    static constexpr std::string_view fixes[] = {
+        "known_fixes", "large_address_aware", "wow64", "locale", "eac_runtime", "battleye_runtime", "media_gst",
+        "no_dxgi_manager", "heap_delay_free", "old_gl_string", "hide_nvidia_gpu", "no_wm_decoration",
+        "wine_no_wm_decoration", "wayland_frame_fix", "kwin_hacks"};
+    static constexpr std::string_view isolation[] = {
+        "sandbox_no_network", "sandbox_isolate_home", "user_sandbox", "discord_bridge"};
+    static constexpr std::string_view dll[] = {
+        "dll_overrides"};
+    static constexpr std::string_view runner[] = {
+        "compat_tool", "prefix", "prefer_umu", "umu_id"};
+    static constexpr std::string_view gamescope[] = {"gamescope"};
+    static constexpr Entry entries[] = {
+        {Purpose::picture, picture},
+        {Purpose::upscaling, upscaling},
+        {Purpose::frames, frames},
+        {Purpose::speed, speed},
+        {Purpose::overlay, overlay},
+        {Purpose::directx, directx},
+        {Purpose::input_sound, input_sound},
+        {Purpose::fixes, fixes},
+        {Purpose::isolation, isolation},
+        {Purpose::dll, dll},
+        {Purpose::runner, runner},
+        {Purpose::gamescope, gamescope},
+    };
+    for (const auto& entry : entries)
+        if (std::find(entry.ids.begin(), entry.ids.end(), std::string_view(option.id)) != entry.ids.end()) return entry.purpose;
+    return Purpose::game;
+}
 
 const Option* find(std::string_view id) {
     for (const auto& option : option_table) if (id == option.id) return &option;

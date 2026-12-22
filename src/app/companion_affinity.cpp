@@ -36,7 +36,7 @@ const std::vector<companion::costumes::Costume>& builtInCostumes() {
 
 companion::affinity::State& Launcher::companionAffinity() {
     if (!companion_.affinity) {
-        std::ifstream input(userConfigDirectory() / L"companion_affinity.txt", std::ios::binary);
+        std::ifstream input(profileDirectory() / L"companion_affinity.txt", std::ios::binary);
         std::ostringstream text;
         if (input) text << input.rdbuf();
         companion_.affinity = companion::affinity::parse(text.str());
@@ -89,7 +89,7 @@ void Launcher::saveCompanionAffinity() {
     if (!companion_.affinity) return;
     // An older save never lands after a newer one.
     const auto generation = ++companion_.affinity_io->generation;
-    work_.start([text = companion::affinity::serialize(*companion_.affinity), file = userConfigDirectory() / L"companion_affinity.txt",
+    work_.start([text = companion::affinity::serialize(*companion_.affinity), file = profileDirectory() / L"companion_affinity.txt",
                  io = companion_.affinity_io, generation] {
         std::lock_guard lock(io->mutex);
         if (io->generation.load() == generation) atomic_file::write(file, text);

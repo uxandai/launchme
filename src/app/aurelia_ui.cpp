@@ -66,6 +66,7 @@ int Launcher::aureliaVisibleRows() const {
 }
 
 void Launcher::openAurelia(const Game* game, bool intro) {
+    if (!profileAllows(profiles::Action::stores)) return; // Also its introduction at the first start.
     if (game && (!aurelia_active_ || !aurelia::validGame(*game))) return;
     const auto copy = game ? *game : Game{};
     dismissMenu(); closeQuick(); closeFriends(); closeKeyboard(); closeCategoryMenu(); cancelEnterHold(); cancelTabHold();

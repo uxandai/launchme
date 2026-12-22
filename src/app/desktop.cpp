@@ -60,7 +60,8 @@ float Launcher::desktopScale() const { return renderer_.desktopViewport().scale;
 desktop_ui::Layout Launcher::desktopLayout() const {
     const auto view = renderer_.desktopViewport();
     Layout layout;
-    layout.width = view.width; layout.height = view.height;
+    desktop_ui::bottom_inset = musicDesktopBarShown() ? desktop_ui::player_bar_height : 0.0f;
+    layout.width = view.width; layout.height = view.height - desktop_ui::bottom_inset;
     layout.poster_width = static_cast<float>(settings_.desktop_poster);
     layout.tools = static_cast<int>(desktopTools().size());
     layout.companion_card = settings_.companion && !settings_.desktop_narrow; // Narrow: icons only, no card.

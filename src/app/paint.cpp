@@ -844,8 +844,6 @@ void Launcher::paint(bool overlay) {
         if (settings_.glassy_clock) clock_minute_ = drawer_clock::minute(local_time_());
         fillGlassyContext(context);
     }
-    if (retroActive()) fillRetroContext(context);
-    if (weeActive()) fillWeeContext(context);
     if (psfiveActive()) {
         context.psfive = true;
         context.psfive_action = psfiveActions() ? psfive_action_ : -1;
@@ -1139,6 +1137,12 @@ void Launcher::paint(bool overlay) {
     if (color_editor_.open && settingsOpen()) context.color_editor = &color_editor_;
     screensaver::View screensaver;
     if (screensaverActive()) { screensaver = screensaverView(); context.screensaver = &screensaver; context.hint_device = hintDevice(); }
+    std::optional<sign_in::View> sign_in_view;
+    if (profiles_.sign_in.alpha > 0.003f && !overlay) {
+        sign_in_view = signInView();
+        if (!desktop_mode_) sign_in_view->clock = drawer_clock::time(local_time_(), i18n::localeName());
+        context.sign_in = &*sign_in_view;
+    }
     TourView tour;
     if (tour_.alpha > 0.003f) { tourView(tour); context.tour = &tour; }
     context.quick_ring_time = static_cast<float>(ambient_time_);

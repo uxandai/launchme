@@ -228,9 +228,9 @@ private:
     void profileScanned(uint32_t generation, bool steam, ProfileScanResult result);
     void profileMove(int dx, int dy);
     void profileAccept();
-    std::wstring profileName();
-    std::wstring profile_name_;
-    uint64_t profile_name_account_ = 0;
+    std::wstring profileName() const;
+    mutable std::wstring profile_name_;
+    mutable uint64_t profile_name_account_ = 0;
     DrawerDashboard profile_tile_; // The drawer's tile, refreshed every few seconds (profileTile).
     uint64_t profile_tile_at_ = 0;
     void profileTile(DrawerDashboard& tile);
@@ -391,6 +391,8 @@ private:
     UpdateState update_;
     launcher_state::TransferState transfer_; // Kopia i przenoszenie (transfer.cpp).
     launcher_state::StorageState storage_; // Pamięć masowa (storage.cpp).
+    uint64_t play_time_tick_ = 0;
+    launcher_state::ProfilesState profiles_; // Who uses this Launchme (profiles.cpp).
     std::wstring app_version_;                      // diagnostics::version(); tests set their own.
     std::filesystem::path update_app_dir_;          // Where launchme.exe lives; tests use a folder of theirs.
     std::function<HttpResponse(const std::wstring&)> update_get_;  // Tests: GitHub's answers.

@@ -477,6 +477,7 @@ std::optional<recomp::App> Launcher::recompApp(const std::string& id) {
 std::shared_ptr<const recomp::Catalog> Launcher::recompCatalog(const std::string& id) const { return switchGame(id) ? recomps_.nx.catalog : recomps_.catalog; }
 
 void Launcher::openRecomp(const std::string& id) {
+    if (!profileMay(profiles::Action::stores)) return;
     auto& r = recomps_;
     const auto app = recompApp(id);
     if (!app || pending_launch_) return;

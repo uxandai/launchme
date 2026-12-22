@@ -19,8 +19,26 @@ D2D1_COLOR_F rgb(uint32_t color) {
 float middle(settings_ui::Rect r) { return (r.top + r.bottom) * 0.5f; }
 }
 
-bool Renderer::drawSystemLogo(const std::wstring& file, D2D1_RECT_F box, float alpha) {
-    const std::wstring key = L"system:" + file;
+bool Renderer::drawSystemLogo(const std::wstring& file, D2D1_RECT_F box, float alpha) { return drawAsset(L"systems", file, box, alpha); }
+
+void Renderer::drawAvatar(const std::string& name, D2D1_RECT_F r, float alpha) {
+    const float size = std::min(r.right - r.left, r.bottom - r.top);
+    const auto centre = D2D1::Point2F((r.left + r.right) * 0.5f, (r.top + r.bottom) * 0.5f);
+    // The disc's colour comes from the name, so a person keeps it everywhere.
+    static constexpr std::array<uint32_t, 8> discs{0x2F4B7C, 0x5B3F8C, 0x8A3D62, 0x9A4A2F, 0x7A6420, 0x2F6B4F, 0x23687A, 0x4A5568};
+    uint32_t hash = 2166136261u;
+    for (const char c : name) hash = (hash ^ static_cast<uint8_t>(c)) * 16777619u;
+    const OwnColours own(*this);
+    auto disc = rgb(discs[hash % discs.size()]);
+    disc.a = alpha;
+    brush(disc);
+    target_->FillEllipse(D2D1::Ellipse(centre, size * 0.5f, size * 0.5f), solid_.Get());
+    const float half = size * 0.39f;
+    drawAsset(L"avatars", std::wstring(name.begin(), name.end()) + L".png", D2D1::RectF(centre.x - half, centre.y - half, centre.x + half, centre.y + half), alpha);
+}
+
+bool Renderer::drawAsset(const wchar_t* kind, const std::wstring& file, D2D1_RECT_F box, float alpha) {
+    const std::wstring key = std::wstring(kind) + L":" + file;
     auto found = platform_badges_.find(key);
     if (found == platform_badges_.end()) {
         // Beside the program (or in ../share/launchme on Linux). An empty entry: none, not asked again.
@@ -28,7 +46,7 @@ bool Renderer::drawSystemLogo(const std::wstring& file, D2D1_RECT_F box, float a
         GetModuleFileNameW(nullptr, program, static_cast<DWORD>(std::size(program)));
         const auto folder = std::filesystem::path(program).parent_path();
         std::vector<uint8_t> bytes;
-        for (const auto& place : {folder / L"assets" / L"systems", folder / L".." / L"share" / L"launchme" / L"assets" / L"systems"}) {
+        for (const auto& place : {folder / L"assets" / kind, folder / L".." / L"share" / L"launchme" / L"assets" / kind}) {
             std::ifstream input(place / file, std::ios::binary);
             if (!input) continue;
             bytes.assign(std::istreambuf_iterator<char>(input), std::istreambuf_iterator<char>());
@@ -157,6 +175,7 @@ void Renderer::drawSettings() {
     // under the pill's edge while it slides.
     const auto labels = [&](bool on_pill) {
         for (int i = 0; i < static_cast<int>(categories.size()); ++i) {
+            if (!settings_ui::categoryOpen(i)) continue;
             const auto r = layout.categoryRail(i);
             const float y = middle(r);
             const bool active = state.category == i;
@@ -262,11 +281,14 @@ void Renderer::drawSettings() {
             if (!drawSystemLogo(item.logo, D2D1::RectF(text_left, y - 17, text_left + 124, y + 17), 0.92f))
                 desktopBrand("retroarch", text_left + 62, y, 34, gray(0.9f));
             text_left += 144;
+        } else if (!item.avatar.empty()) {
+            drawAvatar(item.avatar, D2D1::RectF(text_left, y - 26, text_left + 52, y + 26));
+            text_left += 70;
         } else if (item.cover_slot >= 0) {
             drawStorageCover(item.cover_slot, D2D1::RectF(text_left, y - 28, text_left + 56, y + 28), 10.0f);
             text_left += 72;
-        } else if (item.icon_kind > 0) {
-            drawStorageIconBadge(item.icon_kind, D2D1::RectF(text_left, y - 24, text_left + 48, y + 24), 12.0f);
+        } else if (item.icon) {
+            draw(ui::IconTile{.r = {text_left, y - 24, text_left + 48, y + 24}, .icon = item.icon, .radius = 12.0f});
             text_left += 64;
         }
         const int size_steps = sizeSteps(item.id);
@@ -294,7 +316,7 @@ void Renderer::drawSettings() {
         const bool dense = item.dense && !selected;
         const int description_lines = layout.compact || dense ? 1 : !item.tags.empty() ? (item.lines > 2 ? item.lines - 1 : 1) : std::max(2, item.lines);
         const float badge_room = (item.badge.empty() || item.badge_danger) ? 0.0f : Layout::badge_space;
-        textGroup(item.title, dense ? item.detail : item.description, text_left, y - (item.tags.empty() ? 0 : 12),
+        textGroup(item.title, dense ? item.detail : item.description, text_left, y - (!item.tags.empty() ? 12.0f : item.progress >= 0 ? 7.0f : 0.0f),
                   controls_left - (stepped_size ? 72 : 24) - badge_room - text_left, category_font_.Get(), gray(item.locked || item.faded ? 0.56f : 0.93f), body,
                   gray(dense ? 0.46f : 0.52f), description_lines);
         // The badge: the game's own value (resettable with pad X / Delete), or the trailing red trash button.
@@ -328,7 +350,7 @@ void Renderer::drawSettings() {
         if (item.progress >= 0) { // A job's bar or a 2-segment disk usage bar under the row's text.
             const bool segmented = item.progress_secondary >= 0.0f;
             const float bh = segmented ? 5.0f : 4.0f;
-            const float bar_left = text_left, bar_right = controls_left - 24, bar_top = r.bottom - (segmented ? 16.0f : 15.0f);
+            const float bar_left = text_left, bar_right = controls_left - 24, bar_top = r.bottom - 18.0f;
             const float bw = std::max(0.0f, bar_right - bar_left);
             if (segmented) draw(ui::Bar{.left = bar_left, .right = bar_right, .y = bar_top + bh * 0.5f, .value = item.progress, .height = bh, .ink = gray(1, 0.24f)});
             const float share = segmented ? item.progress_secondary : item.progress, end = bar_left + bw * std::clamp(share, 0.0f, 1.0f);

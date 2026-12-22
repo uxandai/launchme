@@ -420,19 +420,6 @@ void Renderer::drawStorageCover(int slot, D2D1_RECT_F r, float radius) {
     target_->DrawRoundedRectangle(rr, solid_.Get(), 1.0f);
 }
 
-void Renderer::drawStorageIconBadge(int kind, D2D1_RECT_F r, float radius) {
-    const auto rr = corners::rect(r, radius, radius);
-    brush(D2D1::ColorF(1.0f, 1.0f, 1.0f, 0.055f));
-    target_->FillRoundedRectangle(rr, solid_.Get());
-    brush(D2D1::ColorF(1.0f, 1.0f, 1.0f, 0.11f));
-    target_->DrawRoundedRectangle(rr, solid_.Get(), 1.0f);
-    const float cx = (r.left + r.right) * 0.5f, cy = (r.top + r.bottom) * 0.5f;
-    const float size = (r.right - r.left) * 0.46f;
-    const wchar_t glyph = kind == 1 ? L'\xEDA2' : kind == 2 ? L'\xE8F1' : L'\xE8B7';
-    desktopGlyph(glyph, cx, cy, size, D2D1::ColorF(0.86f, 0.88f, 0.92f, 0.90f));
-}
-
-
 void Renderer::setVideoFrame(const uint8_t* bgra, uint32_t width, uint32_t height) {
     if (!target_ || !bgra || !width || !height) return;
     const auto size = video_bitmap_ ? video_bitmap_->GetPixelSize() : D2D1_SIZE_U{};

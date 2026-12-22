@@ -1,0 +1,271 @@
+// "Kto gra?": choosing a person at the start or later, their PIN, and an administrator's PIN for what a child may
+// not do alone. Another person's data is read by a new process, never by this one: whatever this
+// one has loaded cannot leak to them.
+#include "launcher.hpp"
+#include "launcher_internal.hpp"
+#include "../platform/file_io.hpp"
+#include "../platform/text_encoding.hpp"
+#include "../platform/unix_time.hpp"
+#include "../ui/profiles_view.hpp"
+
+#include <algorithm>
+
+namespace {
+constexpr const char* first_avatar = "robot";
+}
+
+void Launcher::openSignIn(bool start) {
+    auto& s = profiles_.sign_in;
+    if (s.open) return;
+    if (!start) {
+        const auto answer = profiles::allows(currentProfile(), profiles::Action::leave);
+        if (answer == profiles::Answer::no) { navigationBoundary(); return; }
+        const bool guarded = std::none_of(profiles_.store.people.begin(), profiles_.store.people.end(),
+            [&](const auto& person) { return person.id != profiles_.current && person.kind != profiles::Kind::child && !person.pin.set(); });
+        if (answer == profiles::Answer::ask_pin && !guarded) { askAdministrator([this] { showSignIn(false); }); return; }
+    }
+    showSignIn(start);
+}
+
+void Launcher::showSignIn(bool start) {
+    dismissMenu(); closeQuick(); closeCategoryMenu(); closeFriends(); cancelEnterHold();
+    auto& s = profiles_.sign_in;
+    s = {};
+    s.open = true;
+    s.start = start;
+    s.alpha = start ? 1.0f : 0.0f;
+    const auto& people = profiles_.store.people;
+    const auto root = userConfigDirectory();
+    for (const auto& person : people) {
+        const bool here = person.id == profiles_.current, owner = person.id == profiles_.store.owner().id;
+        const auto theirs = here ? settings_ : owner ? loadAppSettings(root / L"settings.ini")
+                                             : loadPersonSettings(root / L"settings.ini", profiles::folder(root, person.id) / L"settings.ini");
+        const bool has = theirs.wallpaper != AppSettings::WallpaperKind::none && file_io::isFile(theirs.wallpaper_file);
+        s.backdrops.push_back({has && theirs.wallpaper == AppSettings::WallpaperKind::video, has ? theirs.wallpaper_file : std::filesystem::path{}, theirs.ui_accent_rgb});
+    }
+    for (size_t i = 0; i < people.size(); ++i) if (people[i].id == profiles_.current) s.selected = static_cast<int>(i);
+    // One person, or one who comes in by themselves: only their PIN is left to ask for.
+    if (start && (people.size() == 1 || profiles::signsInByItself(profiles_.store) == currentProfile().id) && currentProfile().pin.set()) s.pin = true;
+    InvalidateRect(hwnd_, nullptr, FALSE);
+}
+
+// What a child may do only with a grown-up beside them.
+void Launcher::askAdministrator(std::function<void()> approved) {
+    auto& s = profiles_.sign_in;
+    if (s.open) return;
+    dismissMenu(); closeQuick(); closeCategoryMenu(); cancelEnterHold();
+    s = {};
+    s.open = s.pin = true;
+    s.message = tr(L"PIN administratora");
+    s.approved = std::move(approved);
+    audio_.context();
+    InvalidateRect(hwnd_, nullptr, FALSE);
+}
+
+void Launcher::closeSignIn() {
+    auto& s = profiles_.sign_in;
+    s.open = s.start = false;
+    s.typed.clear();
+    s.approved = nullptr;
+    InvalidateRect(hwnd_, nullptr, FALSE);
+}
+
+void Launcher::signInChoose() {
+    auto& s = profiles_.sign_in;
+    const auto& people = profiles_.store.people;
+    if (s.selected < 0 || s.selected >= static_cast<int>(people.size()) || s.leaving) return;
+    const auto& person = people[static_cast<size_t>(s.selected)];
+    audio_.context();
+    // Coming back to the profile that is open asks for nothing, unless nobody has come in yet.
+    if (person.pin.set() && (s.start || person.id != profiles_.current)) {
+        s.pin = true; s.typed.clear(); s.message.clear(); s.key = 0;
+        InvalidateRect(hwnd_, nullptr, FALSE);
+        return;
+    }
+    signInEnter(person.id);
+}
+
+void Launcher::signInEnter(const std::string& id) {
+    auto& s = profiles_.sign_in;
+    if (profiles_.store.last != id && !profiles_.damaged) {
+        profiles_.store.last = id;
+        saveProfiles();
+    }
+    if (id == profiles_.current) { closeSignIn(); return; }
+    if (!profiles::writeTicket(userConfigDirectory(), id, unix_time::now()) || !restartForImport()) {
+        profiles::takeTicket(userConfigDirectory(), unix_time::now()); // Unused: gone.
+        s.pin = false;
+        s.message = tr(L"Nie można przełączyć profilu");
+        InvalidateRect(hwnd_, nullptr, FALSE);
+        return;
+    }
+    s.leaving = true;
+    s.message = tr(L"Otwieranie profilu…");
+    InvalidateRect(hwnd_, nullptr, FALSE);
+}
+
+void Launcher::signInDigit(int digit) {
+    auto& s = profiles_.sign_in;
+    if (!s.pin || s.leaving || static_cast<int>(s.typed.size()) >= sign_in::longest_pin) return;
+    s.typed += static_cast<char>('0' + digit);
+    if (!s.approved) s.message.clear();
+    audio_.navigate();
+    // Nothing says how long the PIN is: from four digits each one is a try only when Enter asks for it.
+    InvalidateRect(hwnd_, nullptr, FALSE);
+}
+
+void Launcher::signInTry() {
+    auto& s = profiles_.sign_in;
+    if (!s.pin || s.leaving) return;
+    if (s.typed.size() < 4) { navigationBoundary(); return; }
+    auto& store = profiles_.store;
+    const auto now = static_cast<int64_t>(unix_time::now());
+    const std::string id = s.approved ? std::string{} : store.people[static_cast<size_t>(s.selected)].id;
+    const auto result = s.approved ? profiles::tryAdministrator(store, s.typed, now)
+                                   : profiles::tryPin(store, store.people[static_cast<size_t>(s.selected)].pin, s.typed, now);
+    s.typed.clear();
+    if (!profiles_.damaged) saveProfiles(); // The count of wrong tries outlives a restart.
+    if (result == profiles::Try::right) {
+        if (s.approved) {
+            const auto approved = std::move(s.approved);
+            closeSignIn();
+            approved();
+        } else signInEnter(id);
+        return;
+    }
+    navigationBoundary();
+    if (result == profiles::Try::locked || store.locked_until > now) {
+        const auto seconds = std::max<int64_t>(1, store.locked_until - now);
+        s.message = std::wstring(tr(L"Za dużo prób. Spróbuj za ")) + (seconds >= 60 ? std::to_wstring((seconds + 59) / 60) + L" min" : std::to_wstring(seconds) + L" s");
+    } else s.message = tr(L"Zły PIN");
+    InvalidateRect(hwnd_, nullptr, FALSE);
+}
+
+void Launcher::signInBack() {
+    auto& s = profiles_.sign_in;
+    if (s.leaving) return;
+    if (!s.typed.empty()) { s.typed.pop_back(); audio_.navigate(); }
+    else if (s.approved) { closeSignIn(); audio_.back(); }
+    else if (s.pin && profiles_.store.people.size() > 1) { s.pin = false; s.message.clear(); audio_.back(); }
+    else if (!s.start) { closeSignIn(); audio_.back(); }
+    else navigationBoundary();
+    InvalidateRect(hwnd_, nullptr, FALSE);
+}
+
+void Launcher::signInKey(WPARAM key, bool repeated) {
+    auto& s = profiles_.sign_in;
+    if (!s.open) return;
+    if (key == VK_F11) { if (!repeated && !desktop_mode_) toggleFullscreen(); return; }
+    if (key == VK_ESCAPE || (key == VK_BACK && !s.pin)) { if (!repeated) { s.typed.clear(); signInBack(); } return; }
+    const auto view = renderer_.viewport();
+    if (!s.pin) {
+        const int count = static_cast<int>(profiles_.store.people.size());
+        const int columns = sign_in::layoutOf(view.width, view.height, signInView()).columns();
+        const int amount = key == VK_LEFT ? -1 : key == VK_RIGHT ? 1 : key == VK_UP ? -columns : key == VK_DOWN ? columns : 0;
+        if (amount) {
+            const int next = s.selected + amount;
+            if (next < 0 || next >= count) { if (!repeated) navigationBoundary(); }
+            else { s.selected = next; audio_.navigate(); }
+        } else if ((key == VK_RETURN || key == VK_SPACE) && !repeated) signInChoose();
+        InvalidateRect(hwnd_, nullptr, FALSE);
+        return;
+    }
+    if (key >= '0' && key <= '9') { signInDigit(static_cast<int>(key - '0')); return; }
+    if (key >= VK_NUMPAD0 && key <= VK_NUMPAD9) { signInDigit(static_cast<int>(key - VK_NUMPAD0)); return; }
+    if (key == VK_BACK) { signInBack(); return; }
+    if (key == VK_RETURN && !repeated) { signInTry(); return; } // The keyboard's: the PIN is typed. A pad presses keys (signInPadKey).
+    const int row = s.key / 3, column = s.key % 3;
+    int next = s.key;
+    if (key == VK_LEFT && column > 0) --next;
+    else if (key == VK_RIGHT && column < 2) ++next;
+    else if (key == VK_UP && row > 0) next -= 3;
+    else if (key == VK_DOWN && row < 3) next += 3;
+    if (next != s.key) { s.key = next; audio_.navigate(); } else if (!repeated) navigationBoundary();
+    InvalidateRect(hwnd_, nullptr, FALSE);
+}
+
+void Launcher::signInPadKey(int key) {
+    if (const int digit = sign_in::digitOf(key); digit >= 0) signInDigit(digit);
+    else if (key == sign_in::key_accept) signInTry();
+    else signInBack();
+}
+
+void Launcher::signInClick(float x, float y) {
+    auto& s = profiles_.sign_in;
+    const auto view = renderer_.viewport();
+    const auto layout = sign_in::layoutOf(view.width, view.height, signInView());
+    if (s.pin) {
+        if (const int key = layout.hitKey(x, y); key >= 0) { s.key = key; signInPadKey(key); }
+        else if (!s.start && !layout.panel().contains(x, y)) { s.typed.clear(); signInBack(); }
+        return;
+    }
+    if (const int person = layout.hitPerson(x, y); person >= 0) { s.selected = person; signInChoose(); }
+    else if (!s.start && !layout.panel().contains(x, y)) signInBack();
+}
+
+int Launcher::signInHit(float x, float y) const {
+    const auto view = renderer_.viewport();
+    const auto layout = sign_in::layoutOf(view.width, view.height, signInView());
+    return profiles_.sign_in.pin ? layout.hitKey(x, y) : layout.hitPerson(x, y);
+}
+
+void Launcher::signInHover(float x, float y) {
+    auto& s = profiles_.sign_in;
+    const int hit = signInHit(x, y);
+    int& hover = s.pin ? s.hover_key : s.hover;
+    if (hover != hit) { hover = hit; InvalidateRect(hwnd_, nullptr, FALSE); }
+}
+
+void Launcher::tickSignIn(float dt, bool& needs_paint) {
+    auto& s = profiles_.sign_in;
+    const float target = s.open ? 1.0f : 0.0f;
+    if (std::abs(target - s.alpha) > 0.003f) { s.alpha += (target - s.alpha) * ease(dt, 12.0f); needs_paint = true; }
+    else s.alpha = target;
+    if (s.open && !desktop_mode_) { s.time += dt; needs_paint = true; } // The slow light.
+    // The pointed person's wallpaper: the last one goes dark, then theirs comes up.
+    const int count = static_cast<int>(s.backdrops.size());
+    const int wanted = !s.open && s.alpha <= 0 ? -1 : (!desktop_mode_ || s.start) && !s.approved && count ? std::clamp(!s.pin && s.hover >= 0 ? s.hover : s.selected, 0, count - 1) : -1;
+    if (wanted != s.backdrop) {
+        s.backdrop_mix = std::max(0.0f, s.backdrop_mix - dt * 6.0f);
+        const auto fileOf = [&](int index) { return index < 0 ? std::filesystem::path{} : s.backdrops[static_cast<size_t>(index)].file; };
+        if (s.backdrop_mix <= 0 || fileOf(wanted) == fileOf(s.backdrop)) {
+            const auto file = fileOf(wanted);
+            const bool video = wanted >= 0 && s.backdrops[static_cast<size_t>(wanted)].video;
+            if (file != fileOf(s.backdrop)) {
+                stopWallpaperPreview();
+                if (video) showWallpaperPreview(file);
+                auto bytes = file.empty() || video ? std::vector<uint8_t>{} : file_io::readBytes(file, 40 * 1024 * 1024);
+                renderer_.setSignInImage(bytes.empty() ? ImageBytes{} : shareImage(std::move(bytes)));
+            }
+            s.backdrop = wanted;
+        }
+        needs_paint = true;
+    } else if (s.backdrop >= 0 && s.backdrop_mix < 1) {
+        if (!s.backdrops[static_cast<size_t>(s.backdrop)].file.empty() && renderer_.signInImageReady()) s.backdrop_mix = std::min(1.0f, s.backdrop_mix + dt * 3.0f);
+        needs_paint = true;
+    }
+}
+
+sign_in::View Launcher::signInView() const {
+    const auto& s = profiles_.sign_in;
+    sign_in::View view;
+    for (const auto& person : profiles_.store.people)
+        view.people.push_back({profileName(person), person.kind == profiles::Kind::child ? std::wstring(tr(L"Dziecko")) : std::wstring{},
+                               person.avatar.empty() ? first_avatar : person.avatar, person.pin.set()});
+    view.title = tr(L"Kto gra?");
+    view.message = s.message;
+    view.selected = std::clamp(s.selected, 0, static_cast<int>(view.people.size()) - 1);
+    view.hover = s.hover;
+    view.pin = s.pin;
+    view.typed = static_cast<int>(s.typed.size());
+    view.key = s.key; view.hover_key = s.hover_key;
+    view.tv = !desktop_mode_;
+    view.opaque = s.start || s.leaving;
+    view.alpha = s.alpha; view.time = s.time;
+    if (s.backdrop >= 0 && s.backdrop < static_cast<int>(s.backdrops.size())) {
+        view.backdrop = s.backdrop_mix;
+        view.video = s.backdrops[static_cast<size_t>(s.backdrop)].video;
+        view.accent = s.backdrops[static_cast<size_t>(s.backdrop)].accent;
+    }
+    return view;
+}

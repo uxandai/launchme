@@ -458,14 +458,7 @@ void Renderer::drawDesktopAchievements(const achievements_ui::State& list, float
             const bool active = list.filter == filter;
             const bool rare_tab = filter == achievements_ui::Filter::rare;
             const float hv = smoothHover(0x7840u + static_cast<uint32_t>(f), !list.card && view.hover == hit);
-            if (active) {
-                desktopFill(pill, 14, rare_tab ? palette::gold(0.94f) : uiAccent());
-            } else {
-                desktopFill(pill, 14, gray(1, 0.05f + 0.06f * hv));
-                desktopStroke(pill, 14, rare_tab ? palette::gold(0.28f + 0.25f * hv) : gray(1, 0.09f + 0.12f * hv));
-            }
-            const auto ink = active ? rgb(0.06f, 0.06f, 0.08f) : rare_tab ? rgb(0.98f, 0.85f, 0.48f, 0.9f) : palette::text(0.82f + 0.18f * hv);
-            textLine(label, pill.left + 4, middle(pill), pill.right - pill.left - 8, desktop_small_font_.Get(), ink, DWRITE_TEXT_ALIGNMENT_CENTER);
+            draw(ui::Pick{.r = pill, .text = label, .selected = active, .hover = hv, .tone = rare_tab ? ui::Tone::gold : ui::Tone::accent});
             if (pill.bottom > visible_top && pill.top < p.bottom)
                 desktopHot(hit, {pill.left, std::max(pill.top, visible_top), pill.right, std::min(pill.bottom, p.bottom)});
             px = pill.right + 8;
@@ -491,7 +484,7 @@ void Renderer::drawDesktopAchievements(const achievements_ui::State& list, float
             const bool rare = item.achieved && item.percent >= 0 && item.percent < 10.0f;
             const SheetHit hit{Kind::row, static_cast<int>(i)}; // A click opens its card.
             const float hv = smoothHover(0x6900u + static_cast<uint32_t>(i), !list.card && view.hover == hit);
-            desktopFill(r, 8, rgb(1, 1, 1, (item.achieved ? 0.045f : 0.022f) + 0.04f * hv));
+            if (item.achieved || hv > 0.01f) draw(ui::Plate{.r = r, .hover = hv});
             if (rare || hv > 0.01f) desktopStroke(r, 8, rare ? palette::gold(0.34f + 0.24f * hv) : gray(1, 0.12f * hv));
             if (r.bottom > visible_top) desktopHot(hit, {r.left, std::max(r.top, visible_top), r.right, std::min(r.bottom, p.bottom)});
             const Rect icon{r.left + 8, r.top + 7, r.left + 48, r.bottom - 7};
@@ -607,15 +600,14 @@ void Renderer::drawDesktopArtwork() {
         const float nav = view.nav_glide.value_or(static_cast<float>(state->category));
         const float ay = h.bottom + 10 + nav * 38;
         const Rect active_rect{p.left + 12, ay, nav_right - 12, ay + 36};
-        desktopFill(active_rect, 8, gray(1, 0.085f));
-        desktopFill({active_rect.left, active_rect.top + 9, active_rect.left + 3, active_rect.bottom - 9}, 1.5f, uiAccent(0.95f));
+        draw(ui::Entry{.r = active_rect, .current = true, .mark = true});
     }
     float ny = h.bottom + 10;
     for (int i = 0; i < state->railCount(); ++i) {
         const Rect r{p.left + 12, ny, nav_right - 12, ny + 36};
         const SheetHit hit{Kind::nav, i};
         const bool active = state->category == i && !state->results_mode;
-        if (!active && hover(hit) > 0) desktopFill(r, 8, gray(1, 0.045f));
+        if (!active) draw(ui::Entry{.r = r, .hover = hover(hit)});
         textLine(tr(state->railName(i)), r.left + 16, middle(r), r.right - r.left - 48, active ? desktop_strong_font_.Get() : desktop_font_.Get(),
                  active ? palette::text() : gray(0.8f));
         drawSetDot(r.right - 20, middle(r), state->custom[static_cast<size_t>(i)], active ? palette::text() : gray(0.75f)); // Set: filled.
@@ -628,7 +620,7 @@ void Renderer::drawDesktopArtwork() {
     ny += 12;
     const auto side_button = [&](SheetHit hit, wchar_t icon, const std::wstring& label) {
         const Rect r{p.left + 12, ny, nav_right - 12, ny + 36};
-        if (hover(hit) > 0) desktopFill(r, 8, gray(1, 0.06f));
+        draw(ui::Entry{.r = r, .hover = hover(hit)});
         desktopGlyph(icon, r.left + 20, middle(r), 14, gray(0.75f));
         textLine(label, r.left + 40, middle(r), r.right - r.left - 48, desktop_font_.Get(), gray(0.85f));
         if (!state->applying) desktopHot(hit, r);
@@ -642,9 +634,7 @@ void Renderer::drawDesktopArtwork() {
     const float left = nav_right + 24, right = p.right - 24;
     const Rect field{left, h.bottom + 14, right - 112, h.bottom + 52};
     const bool focus = state->search_focus;
-    desktopFill(field, 9, gray(1, focus ? 0.07f : 0.045f + 0.02f * hover({Kind::field})));
-    if (focus) desktopStroke({field.left - 1, field.top - 1, field.right + 1, field.bottom + 1}, 10, uiAccent(0.9f), 1.5f);
-    else desktopStroke(field, 9, gray(1, 0.1f));
+    draw(ui::Field{.r = field, .focused = focus, .hover = hover({Kind::field})});
     desktopGlyph(desktop_ui::glyph::search, field.left + 18, middle(field), 13, palette::muted());
     const auto m = typeMetrics(desktop_font_.Get());
     const float text_left = field.left + 36, text_right = field.right - (state->query.empty() ? 12 : 36);
@@ -656,8 +646,7 @@ void Renderer::drawDesktopArtwork() {
         fieldText(state->query, state->query.size(), focus && (GetTickCount64() / 530) % 2 == 0, text_left, middle(field) - m.line * 0.5f,
                   text_right - text_left, m.line, desktop_font_.Get(), palette::text());
         const Rect clear{field.right - 32, field.top + 5, field.right - 6, field.bottom - 5};
-        if (hover({Kind::action, 1}) > 0) desktopFill(clear, 6, gray(1, 0.08f));
-        desktopGlyph(desktop_ui::glyph::close, (clear.left + clear.right) * 0.5f, middle(clear), 10, palette::muted());
+        draw(ui::IconButton{.r = clear, .icon = desktop_ui::glyph::close, .size = 10, .hover = hover({Kind::action, 1})});
         desktopHot({Kind::action, 1}, clear);
     }
     desktopHot({Kind::field}, {field.left, field.top, field.right - (state->query.empty() ? 0 : 34), field.bottom});
@@ -677,7 +666,7 @@ void Renderer::drawDesktopArtwork() {
         for (size_t i = 0; i < state->games.size(); ++i) {
             const Rect r{left, list_top + 6 + static_cast<float>(i) * 50 - s, right, list_top + 6 + static_cast<float>(i) * 50 + 44 - s};
             const SheetHit hit{Kind::row, static_cast<int>(i)};
-            desktopFill(r, 8, gray(1, hover(hit) > 0 ? 0.07f : 0.035f));
+            draw(ui::Entry{.r = r, .plate = true, .hover = hover(hit)});
             const auto& item = state->games[i];
             textLine(item.name, r.left + 16, middle(r), r.right - r.left - 120, desktop_strong_font_.Get(), palette::text());
             if (item.year) textLine(std::to_wstring(item.year), r.right - 96, middle(r), 80, desktop_font_.Get(), palette::muted(), DWRITE_TEXT_ALIGNMENT_TRAILING);
@@ -775,9 +764,7 @@ void Renderer::drawDesktopArtwork() {
     if (state->local_open) {
         desktopFill(p, 14, gray(0, 0.45f));
         const auto d = sheet.dialog(560, 352);
-        desktopShadow(d, 12, 1.2f);
-        desktopFill(d, 12, popup_bg);
-        desktopStroke(d, 12, gray(1, 0.1f));
+        draw(ui::Popover{.r = d, .radius = 12});
         desktopHot({Kind::dialog}, d);
         textLine(tr(L"Grafika z dysku"), d.left + 24, d.top + 32, d.right - d.left - 48, desktop_title_font_.Get(), palette::text());
         // A board of the six types as small pictures in their proportions; a filled dot marks one already set.
@@ -787,9 +774,9 @@ void Renderer::drawDesktopArtwork() {
             const Rect r{tx, ty, tx + tile_w, ty + tile_h};
             const SheetHit hit{Kind::dropdown_item, i};
             const bool chosen = state->local_kind == i;
-            desktopFill(r, 10, gray(1, chosen ? 0.09f : hover(hit) > 0 ? 0.06f : 0.035f));
+            draw(ui::Plate{.r = r, .radius = 10, .hover = chosen ? 1.0f : hover(hit)});
             if (chosen) desktopStroke(r, 10, uiAccent(0.9f), 1.5f);
-            drawKindIllustration(artwork_ui::kinds[static_cast<size_t>(i)], r.left + 16, r.top + 10, r.right - 16, r.bottom - 30, chosen);
+            drawKindIllustration(artwork_ui::kinds[static_cast<size_t>(i)], r.left + 26, r.top + 12, r.right - 26, r.bottom - 32, chosen);
             textLine(tr(artwork_ui::names[static_cast<size_t>(i)]), r.left + 6, r.bottom - 15, r.right - r.left - 12, desktop_small_font_.Get(), palette::text(), DWRITE_TEXT_ALIGNMENT_CENTER);
             drawSetDot(r.right - 14, r.top + 14, state->custom[static_cast<size_t>(i)], gray(0.9f));
             desktopHot(hit, r);

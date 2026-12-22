@@ -416,7 +416,7 @@ std::vector<companion_ui::MenuItem> Launcher::companionMenuItems() const {
     items.push_back({Kind::mind, tr(L"Umysł i pamięć"), true});
     // Her older conversations, read only (never while a reply or a guest is in this one).
     if (companion_.persist) {
-        const auto all = companion::chats::list(userConfigDirectory(), companionLook());
+        const auto all = companion::chats::list(profileDirectory(), companionLook());
         const bool older = std::any_of(all.begin(), all.end(), [&](uint64_t started) { return started != companion_.chat_started; });
         items.push_back({Kind::history, tr(L"Historia czatu"), older && !chat.waiting && !chat.talking() && !companionRouletteSpinning() && !guest.look});
     }

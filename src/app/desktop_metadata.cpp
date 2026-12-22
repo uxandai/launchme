@@ -470,6 +470,7 @@ bool Launcher::desktopMetaPointer(float mouse_x, float mouse_y, bool press, bool
 // straight in), B closes it.
 
 void Launcher::openMetadata(const Game& game) {
+    if (!profileMay(profiles::Action::game_properties)) return;
     if (desktop_mode_ || metadataOpen()) return;
     dismissMenu(); closeQuick(); closeKeyboard();
     desktopMetaOpen(game);

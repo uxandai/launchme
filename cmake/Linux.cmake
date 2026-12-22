@@ -170,6 +170,7 @@ set(LAUNCHME_CORE_SOURCES
     src/platform/hashing.cpp
     src/platform/library_state.cpp
     src/platform/launch_scripts.cpp
+    src/platform/gpu_profiles.cpp
     src/platform/game_hud.cpp
     src/platform/protected_file.cpp
     src/platform/zip_archive.cpp
@@ -179,6 +180,8 @@ set(LAUNCHME_CORE_SOURCES
     src/platform/unicode_text.cpp
     src/platform/user_config.cpp
     src/platform/user_config_save.cpp
+    src/platform/profiles.cpp
+    src/platform/settings_owner.cpp
     src/platform/theme_preset.cpp
     src/plugins/achievements.cpp
     src/plugins/manager.cpp
@@ -424,6 +427,7 @@ function(launchme_executable name)
 endfunction()
 
 if(BUILD_TESTING)
+    launchme_executable(profiles_tests TEST profiles_and_child_rules SOURCES tests/profiles_tests.cpp)
     launchme_executable(user_settings_tests TEST drawer_appearance_settings SOURCES tests/user_settings_tests.cpp)
     launchme_executable(i18n_tests TEST polish_english_translations SOURCES tests/i18n_tests.cpp
         DEFINES LAUNCHME_SOURCE_DIR="${CMAKE_CURRENT_SOURCE_DIR}")
@@ -433,6 +437,7 @@ if(BUILD_TESTING)
     launchme_executable(playnite_import_tests TEST playnite_library_import SOURCES tests/playnite_import_tests.cpp
         DEFINES LAUNCHME_SOURCE_DIR="${CMAKE_CURRENT_SOURCE_DIR}")
     launchme_executable(failure_cache_tests TEST persistent_artwork_failure_cache SOURCES tests/failure_cache_tests.cpp)
+    launchme_executable(gpu_profiles_tests TEST graphics_card_profiles SOURCES tests/gpu_profiles_tests.cpp)
     launchme_executable(launch_scripts_tests TEST launch_scripts_before_after_game SOURCES tests/launch_scripts_tests.cpp)
     launchme_executable(game_mods_tests TEST game_mods_install_and_detection SOURCES tests/game_mods_tests.cpp)
     launchme_executable(nfc_tests TEST nfc_uid_parsing_and_state SOURCES tests/nfc_tests.cpp)

@@ -18,7 +18,7 @@
 
 namespace {
 constexpr ULONGLONG first_check_ms = 30 * 1000, check_interval_ms = 6ULL * 60 * 60 * 1000, game_retry_ms = 10 * 60 * 1000;
-std::filesystem::path whatsNewFile() { return userConfigDirectory() / L"whats-new.txt"; }
+std::filesystem::path whatsNewFile() { return profileDirectory() / L"whats-new.txt"; }
 #ifdef _WIN32
 std::filesystem::path moduleFolder() {
     wchar_t module[32768]{};

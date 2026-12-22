@@ -257,7 +257,7 @@ void Launcher::updateScreensaver(std::chrono::steady_clock::time_point now, floa
     saver_watched_ = watched;
     if (!saver_.active) {
         const screensaver::Conditions conditions{settings_.screensaver, watched, anyActiveSession() || pending_launch_ || launchAnimationActive(),
-                                                 textEntry() || tour_.open || libraryDialogOpen(), now - last_input_, settings_.screensaver_minutes};
+                                                 textEntry() || tour_.open || profiles_.sign_in.open || libraryDialogOpen(), now - last_input_, settings_.screensaver_minutes};
         if (screensaver::shouldStart(conditions)) startScreensaver();
         return;
     }

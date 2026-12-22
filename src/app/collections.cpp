@@ -80,6 +80,7 @@ bool Launcher::hiddenInLauncher(const Game& game) const {
     return !copies.empty() && std::all_of(copies.begin(), copies.end(), [&](const Game& copy) { return locallyHidden(copy) || hiddenInSteam(copy) || hiddenByFlag(copy); });
 }
 void Launcher::toggleHidden(const Game& original) {
+    if (!profileMay(profiles::Action::edit_collections)) return;
     const Game game = original; // Often a card: rebuilding the shelves below replaces it.
     if (!library_state_readable_) { showNotification(NotificationKind::error, tr(L"Nie można odczytać historii biblioteki"), L""); return; }
     const auto copies = hideableCopies(game);
@@ -156,6 +157,7 @@ bool Launcher::excludedGame(const Game& game) const {
     return !library_state_.excluded_games.empty() && canExclude(game) && library_state_.excluded_games.contains(gameKey(game));
 }
 void Launcher::askExcludeGame(const Game& game) {
+    if (!profileMay(profiles::Action::edit_collections)) return;
     if (!canExclude(game)) return;
     dismissMenu();
     exclude_selection_.clear();
@@ -257,6 +259,7 @@ void Launcher::askDeleteCollection(const std::string& key) {
     audio_.context(); InvalidateRect(hwnd_, nullptr, FALSE);
 }
 void Launcher::openCollectionManager(std::optional<Game> game) {
+    if (!profileMay(profiles::Action::edit_collections)) return;
     if (!library_state_readable_) { showNotification(NotificationKind::error, tr(L"Nie można odczytać historii biblioteki"), L""); return; }
     library_dialog_ = {}; library_dialog_.open = true; library_dialog_.account = account_;
     if (game) { library_dialog_.game = *game; library_dialog_.page = Page::membership; }

@@ -48,8 +48,6 @@ home_widgets::Placement Launcher::homeWidgets() const {
     case AppSettings::HomeLayout::flix: return Placement::pills;
     case AppSettings::HomeLayout::snitch: return Placement::pills;
     case AppSettings::HomeLayout::glassy: return Placement::tiles;
-    case AppSettings::HomeLayout::retro:
-    case AppSettings::HomeLayout::wee: return Placement::pills;
     default: return Placement::column;
     }
 }
@@ -92,7 +90,7 @@ avatar::Rig& Launcher::companionRig(companion::Look speaker) {
 }
 
 companion::Memory& Launcher::companionMemory() {
-    if (!companion_.memory) companion_.memory = companion::loadMemory(userConfigDirectory());
+    if (!companion_.memory) companion_.memory = companion::loadMemory(profileDirectory());
     return *companion_.memory;
 }
 
@@ -101,14 +99,14 @@ void Launcher::saveCompanionMemory() {
     companionSemantic(false);
     // Writes run in order of their generation: an older save never lands after a newer one or a clearing.
     const auto generation = ++companion_.memory_io->generation;
-    work_.start([memory = *companion_.memory, config = userConfigDirectory(), io = companion_.memory_io, generation] {
+    work_.start([memory = *companion_.memory, config = profileDirectory(), io = companion_.memory_io, generation] {
         std::lock_guard lock(io->mutex);
         if (io->generation.load() == generation) companion::saveMemory(config, memory);
     });
 }
 
 companion::cognition::State& Launcher::companionCognition() {
-    if (!companion_.cognition) companion_.cognition = companion::cognition::loadState(userConfigDirectory());
+    if (!companion_.cognition) companion_.cognition = companion::cognition::loadState(profileDirectory());
     return *companion_.cognition;
 }
 
@@ -116,7 +114,7 @@ void Launcher::saveCompanionCognition() {
     companionSemantic(false);
     if (!companion_.cognition || !companion_.persist) return;
     const auto generation = ++companion_.cognition_io->generation;
-    work_.start([state = *companion_.cognition, config = userConfigDirectory(), io = companion_.cognition_io, generation] {
+    work_.start([state = *companion_.cognition, config = profileDirectory(), io = companion_.cognition_io, generation] {
         std::lock_guard lock(io->mutex);
         if (io->generation.load() == generation) companion::cognition::saveState(config, state);
     });
@@ -124,7 +122,7 @@ void Launcher::saveCompanionCognition() {
 
 companion::mood::State& Launcher::companionMoodState() {
     if (!companion_.mood_state) {
-        std::ifstream input(userConfigDirectory() / L"companion_mood.txt", std::ios::binary);
+        std::ifstream input(profileDirectory() / L"companion_mood.txt", std::ios::binary);
         std::ostringstream text;
         if (input) text << input.rdbuf();
         companion_.mood_state = companion::mood::parse(text.str());
@@ -136,7 +134,7 @@ void Launcher::saveCompanionMood() {
     if (!companion_.mood_state || !companion_.persist) return;
     // An older save never lands after a newer one.
     const auto generation = ++companion_.mood_io->generation;
-    work_.start([text = companion::mood::serialize(*companion_.mood_state), file = userConfigDirectory() / L"companion_mood.txt",
+    work_.start([text = companion::mood::serialize(*companion_.mood_state), file = profileDirectory() / L"companion_mood.txt",
                  io = companion_.mood_io, generation] {
         std::lock_guard lock(io->mutex);
         if (io->generation.load() == generation) atomic_file::write(file, text);
@@ -182,25 +180,25 @@ void Launcher::companionForget() {
     companion_.semantic.reset();
     {
         std::error_code ec;
-        std::filesystem::remove(userConfigDirectory() / L"companion_vectors.dat", ec);
+        std::filesystem::remove(profileDirectory() / L"companion_vectors.dat", ec);
     }
     companion_.memory = companion::Memory{};
     ++companion_.memory_io->generation; // A save still waiting is dropped.
     {
         std::lock_guard lock(companion_.memory_io->mutex);
-        companion::clearMemory(userConfigDirectory());
+        companion::clearMemory(profileDirectory());
     }
     companion_.cognition = companion::cognition::State{};
     ++companion_.cognition_io->generation;
     {
         std::lock_guard lock(companion_.cognition_io->mutex);
-        companion::cognition::clearState(userConfigDirectory());
+        companion::cognition::clearState(profileDirectory());
     }
     companion_.mind = companion::mind::State{}; // Her mind too: goals, expectations, what she said about herself.
     ++companion_.mind_io->generation;
     {
         std::lock_guard lock(companion_.mind_io->mutex);
-        companion::mind::clearState(userConfigDirectory());
+        companion::mind::clearState(profileDirectory());
     }
     // Her moods and the weekly snapshot go with it.
     companion_.mood_state = companion::mood::State{};
@@ -209,8 +207,8 @@ void Launcher::companionForget() {
     {
         std::lock_guard lock(companion_.mood_io->mutex);
         std::error_code ec;
-        std::filesystem::remove(userConfigDirectory() / L"companion_mood.txt", ec);
-        std::filesystem::remove(userConfigDirectory() / L"companion_week.txt", ec);
+        std::filesystem::remove(profileDirectory() / L"companion_mood.txt", ec);
+        std::filesystem::remove(profileDirectory() / L"companion_week.txt", ec);
     }
     showNotification(NotificationKind::launch, tr(L"Towarzyszka AI"), tr(L"Pamięć wyczyszczona"));
 }

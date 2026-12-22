@@ -1,4 +1,5 @@
 #include "user_config.hpp"
+#include "settings_owner.hpp"
 #include "float_text.hpp"
 #include "../dualsense_bridge/dualsense_effects.hpp"
 #include "atomic_file.hpp"
@@ -22,6 +23,7 @@
 #include <cmath>
 #include <iterator>
 #include <locale>
+#include <mutex>
 #include <optional>
 #include <sstream>
 #include <string_view>
@@ -47,6 +49,19 @@ std::filesystem::path userConfigDirectory() {
     }
 #endif
     return std::filesystem::temp_directory_path() / L"Launchme";
+}
+
+namespace {
+std::mutex profile_mutex;
+std::filesystem::path profile_folder;
+}
+std::filesystem::path profileDirectory() {
+    const std::scoped_lock lock(profile_mutex);
+    return profile_folder.empty() ? userConfigDirectory() : profile_folder;
+}
+void setProfileDirectory(std::filesystem::path folder) {
+    const std::scoped_lock lock(profile_mutex);
+    profile_folder = std::move(folder);
 }
 
 namespace {
@@ -202,7 +217,6 @@ constexpr FlagSetting flag_settings[] = {
     {"glassy_visualizer", &AppSettings::glassy_visualizer},
     {"glassy_video", &AppSettings::glassy_video},
     {"glassy_clock", &AppSettings::glassy_clock},
-    {"retro_pixel_art", &AppSettings::retro_pixel_art},
     {"qe_categories", &AppSettings::qe_categories},
     {"metro_category_tabs", &AppSettings::metro_category_tabs},
     {"xmb_platform_badge", &AppSettings::xmb_platform_badge},
@@ -452,11 +466,6 @@ bool parseExtraSetting(AppSettings& settings, std::string_view key, std::string_
             if (key == "glassy_dim") settings.glassy_dim = std::clamp(level, 0.0f, 1.0f);
             else settings.psfive_dim = std::clamp(level, 0.0f, 1.0f);
         }
-        return true;
-    }
-    if (key == "retro_theme") {
-        static constexpr std::string_view names[]{"phosphor", "amber", "pocket", "basic", "eightbit", "rainbow"};
-        for (int i = 0; i < static_cast<int>(std::size(names)); ++i) if (value == names[i]) settings.retro_theme = i;
         return true;
     }
     if (key == "glassy_tint") {
@@ -1064,8 +1073,6 @@ AppSettings parseAppSettings(std::string_view text) {
             else if (value == "psfive") settings.home_layout = AppSettings::HomeLayout::psfive;
             else if (value == "snitch") settings.home_layout = AppSettings::HomeLayout::snitch;
             else if (value == "glassy") settings.home_layout = AppSettings::HomeLayout::glassy;
-            else if (value == "retro") settings.home_layout = AppSettings::HomeLayout::retro;
-            else if (value == "wee") settings.home_layout = AppSettings::HomeLayout::wee;
             else if (value == "default") settings.home_layout = AppSettings::HomeLayout::shelves;
         } else if (key == "xmb_size" || key == "psfive_size") {
             auto& size = key == "xmb_size" ? settings.xmb_size : settings.psfive_size;
@@ -1154,38 +1161,73 @@ AppSettings parseAppSettings(std::string_view text) {
 }
 
 AppSettings loadAppSettings() {
-    return loadAppSettings(userConfigDirectory() / L"settings.ini");
+    const auto computers = userConfigDirectory() / L"settings.ini", persons = profileDirectory() / L"settings.ini";
+    return computers == persons ? loadAppSettings(computers) : loadPersonSettings(computers, persons);
 }
 
-AppSettings loadAppSettings(const std::filesystem::path& file) {
+namespace {
+enum class SettingsText { missing, whole, damaged, unreadable };
+// A file another program holds for a moment (an antivirus scan, a sync client) is tried again.
+SettingsText readSettings(const std::filesystem::path& file, std::string& text) {
     std::error_code missing;
-    if (!std::filesystem::exists(file, missing) && !missing) {
-        AppSettings first_start; // No settings yet: the walkthrough runs once.
-        first_start.tour_done = false;
-        first_start.start_hidden = false;
-        first_start.first_start = true;
-        return first_start;
-    }
-    // A file another program holds for a moment (an antivirus scan, a sync client) is tried
-    // again; only then are these the defaults, marked so the user's file is never overwritten.
+    if (!std::filesystem::exists(file, missing) && !missing) return SettingsText::missing;
     for (int attempt = 0; attempt < 5; ++attempt) {
         if (attempt) std::this_thread::sleep_for(std::chrono::milliseconds(60));
         std::ifstream input(file, std::ios::binary | std::ios::ate);
         if (!input || input.tellg() < 0) continue;
         if (input.tellg() > 1024 * 1024) break;
-        std::string text(static_cast<size_t>(input.tellg()), '\0');
+        text.assign(static_cast<size_t>(input.tellg()), '\0');
         input.seekg(0);
         if (!input.read(text.data(), static_cast<std::streamsize>(text.size()))) continue;
         if (text.empty() || text.find_first_not_of(std::string_view("\0 \t\r\n", 5)) == std::string::npos) break; // Zeroed by a power cut.
-        auto settings = parseAppSettings(text);
         // Launchme never writes a NUL, and its file is all key=value lines: a damaged one (partly
-        // zeroed, binary, a sync client's conflict file) keeps what parsed, but is marked so the
-        // user hears of it and the damaged file is kept as settings.unreadable.ini before a save.
-        if (text.find('\0') != std::string::npos || text.find('=') == std::string::npos) settings.load_failed = true;
-        return settings;
+        // zeroed, binary, a sync client's conflict file) keeps what parses.
+        return text.find('\0') != std::string::npos || text.find('=') == std::string::npos ? SettingsText::damaged : SettingsText::whole;
     }
-    AppSettings defaults;
-    defaults.load_failed = true;
-    return defaults;
+    text.clear();
+    return SettingsText::unreadable;
+}
+AppSettings firstSettings() {
+    AppSettings first_start; // No settings yet: the walkthrough runs once.
+    first_start.tour_done = false;
+    first_start.start_hidden = false;
+    first_start.first_start = true;
+    return first_start;
+}
+}
+
+AppSettings loadAppSettings(const std::filesystem::path& file) {
+    std::string text;
+    const auto read = readSettings(file, text);
+    if (read == SettingsText::missing) return firstSettings();
+    // One that could not be read gives the defaults. It and a damaged one are marked, so the user
+    // hears of it and the file is kept as settings.unreadable.ini before a save.
+    auto settings = read == SettingsText::unreadable ? AppSettings{} : parseAppSettings(text);
+    settings.load_failed = read != SettingsText::whole;
+    return settings;
+}
+
+AppSettings loadPersonSettings(const std::filesystem::path& computers_file, const std::filesystem::path& persons_file) {
+    std::string computers, persons;
+    const auto computers_read = readSettings(computers_file, computers), persons_read = readSettings(persons_file, persons);
+    if (computers_read == SettingsText::missing && persons_read == SettingsText::missing) return firstSettings();
+    auto settings = parseAppSettings(settings_owner::join(computers, persons));
+    const auto failed = [](SettingsText read) { return read == SettingsText::damaged || read == SettingsText::unreadable; };
+    settings.load_failed = failed(computers_read) || failed(persons_read);
+    return settings;
+}
+
+bool savePersonSettings(const AppSettings& settings, const std::filesystem::path& computers_file, const std::filesystem::path& persons_file) {
+    std::string computers;
+    const auto read = readSettings(computers_file, computers);
+    const auto parts = settings_owner::split(settingsText(settings), computers);
+    std::error_code ec;
+    std::filesystem::create_directories(persons_file.parent_path(), ec);
+    if (settings.load_failed && std::filesystem::exists(persons_file, ec) &&
+        !std::filesystem::copy_file(persons_file, persons_file.parent_path() / L"settings.unreadable.ini", std::filesystem::copy_options::overwrite_existing, ec)) return false;
+    if (!atomic_file::writeDurable(persons_file, parts.persons_file)) return false;
+    // The owner's file holds their own choices too: one that cannot be read whole is never replaced from here.
+    if (read == SettingsText::damaged || read == SettingsText::unreadable) return false;
+    return parts.computers_file == computers || atomic_file::writeDurable(computers_file, parts.computers_file);
 }
 

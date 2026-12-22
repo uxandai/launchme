@@ -105,16 +105,14 @@ void Renderer::drawDesktopSheetFrame(const Sheet& sheet, const SheetView& view, 
         if (back) {
             const auto b = sheet.back();
             const float bh = smoothHover(0x7500u, view.hover.kind == SheetHit::Kind::back);
-            if (bh > 0.003f) desktopFill(b, 8, gray(1, 0.08f * bh));
-            desktopGlyph(0xE72B, (b.left + b.right) * 0.5f, middle(b), 14, gray(0.80f + 0.18f * bh));
+            draw(ui::IconButton{.r = b, .icon = 0xE72B, .size = 14, .hover = bh});
             title_left = b.right + 10;
         }
         textLine(title, title_left, middle(h), std::max(80.0f, p.right - title_left - (show_close ? 80.0f : 28.0f)), desktop_title_font_.Get(), palette::text());
         if (show_close) {
             const auto c = sheet.close();
             const float ch = smoothHover(0x7501u, view.hover.kind == SheetHit::Kind::close);
-            if (ch > 0.003f) desktopFill(c, 8, gray(1, 0.08f * ch));
-            desktopGlyph(glyph::close, (c.left + c.right) * 0.5f, middle(c), 12, gray(0.75f + 0.23f * ch));
+            draw(ui::IconButton{.r = c, .icon = glyph::close, .size = 12, .hover = ch});
         }
         return;
     }
@@ -142,16 +140,14 @@ void Renderer::drawDesktopSheetFrame(const Sheet& sheet, const SheetView& view, 
     if (back) {
         const auto b = sheet.back();
         const float bh = smoothHover(0x7502u, view.hover.kind == SheetHit::Kind::back);
-        if (bh > 0.003f) desktopFill(b, 8, gray(1, 0.08f * bh));
-        desktopGlyph(0xE72B, (b.left + b.right) * 0.5f, middle(b), 14, gray(0.80f + 0.18f * bh));
+        draw(ui::IconButton{.r = b, .icon = 0xE72B, .size = 14, .hover = bh});
         title_left = b.right + 10;
     }
     textLine(title, title_left, middle(h), std::max(80.0f, p.right - title_left - (show_close ? 80.0f : 28.0f)), desktop_title_font_.Get(), palette::text());
     if (show_close) {
         const auto c = sheet.close();
         const float ch = smoothHover(0x7503u, view.hover.kind == SheetHit::Kind::close);
-        if (ch > 0.003f) desktopFill(c, 8, gray(1, 0.08f * ch));
-        desktopGlyph(glyph::close, (c.left + c.right) * 0.5f, middle(c), 12, gray(0.75f + 0.23f * ch));
+        draw(ui::IconButton{.r = c, .icon = glyph::close, .size = 12, .hover = ch});
     }
 }
 
@@ -213,13 +209,7 @@ void Renderer::drawDesktopSettings() {
         const bool focused = view.settings_search_focus;
         const bool has_query = !view.settings_search_query.empty();
         const float sh = smoothHover(0x7504u, view.hover.kind == Kind::search || view.hover.kind == Kind::search_clear);
-        desktopFill(sbtn, 9, gray(1, focused ? 0.082f : 0.045f + 0.03f * sh));
-        if (focused) {
-            desktopStroke(inflate(sbtn, 1.5f), 10.5f, uiAccent(0.22f), 2.0f);
-            desktopStroke(sbtn, 9, uiAccent(0.88f), 1.4f);
-        } else {
-            desktopStroke(sbtn, 9, gray(1, 0.10f + 0.07f * sh));
-        }
+        draw(ui::Field{.r = sbtn, .focused = focused, .hover = sh});
         const float cy = middle(sbtn);
         desktopGlyph(glyph::search, sbtn.left + 17, cy, 13, focused || has_query ? palette::text() : palette::muted());
         const float text_left = sbtn.left + 34.0f;
@@ -242,8 +232,7 @@ void Renderer::drawDesktopSettings() {
         }
         if (has_query) {
             const float ch = smoothHover(0x7505u, view.hover.kind == Kind::search_clear);
-            if (ch > 0.005f) desktopFill(clear, 6, gray(1, 0.10f * ch));
-            desktopGlyph(glyph::close, (clear.left + clear.right) * 0.5f, cy, 10, gray(0.68f + 0.30f * ch));
+            draw(ui::IconButton{.r = clear, .icon = glyph::close, .size = 10, .hover = ch});
         } else if (!focused) {
             desktopStroke(cap, 4, gray(1, 0.14f));
 #ifdef __APPLE__
@@ -266,21 +255,19 @@ void Renderer::drawDesktopSettings() {
         const int hi = std::min(max_cat, lo + 1);
         const float ay = std::lerp(L.navTop(lo), L.navTop(hi), nav - static_cast<float>(lo));
         const Rect active_rect{p.left + 12, ay, L.navRight() - 12, ay + settings_sheet::nav_row};
-        desktopFill(active_rect, 8, uiAccent(0.11f));
-        desktopFill(active_rect, 8, gray(1, 0.045f));
-        desktopSpecularRim(active_rect, 8, 0.55f);
-        desktopFill({active_rect.left, active_rect.top + 9, active_rect.left + 3, active_rect.bottom - 9}, 1.5f, uiAccent(0.95f));
+        draw(ui::Entry{.r = active_rect, .current = true, .mark = true});
     }
     for (int i = 0; i < static_cast<int>(settings_ui::categories.size()); ++i) {
+        if (!settings_ui::categoryOpen(i)) continue;
         const auto r = L.navRow(i);
-        if (settings_sheet::navGroupStart(i)) {
+        if (settings_sheet::navDivider(i)) {
             const float div_y = r.top - (settings_sheet::nav_group_gap + settings_sheet::nav_gap) * 0.5f;
             brush(gray(1, 0.065f));
             target_->FillRectangle(D2D1::RectF(p.left + 20, div_y, L.navRight() - 20, div_y + 1), solid_.Get());
         }
         const bool active = category == i;
         const float nh = smoothHover(0x7510u + static_cast<uint32_t>(i), !active && view.hover == SheetHit{Kind::nav, i});
-        if (nh > 0.003f) desktopFill(r, 8, gray(1, 0.048f * nh));
+        if (!active) draw(ui::Entry{.r = r, .hover = nh});
         const float cy = middle(r);
         if (i == static_cast<int>(settings_ui::Category::emulation)) { // Tryb TV's cartridge, at the glyphs' size.
             D2D1_MATRIX_3X2_F base{};
@@ -388,13 +375,7 @@ void Renderer::drawDesktopSettings() {
             // Live inline search bar: results stay visible underneath while typing (no modal overlay).
             const bool active = selected && state.editing;
             const Rect f{r.left + 8, r.top + 8, r.right - 8, r.bottom - 8};
-            desktopFill(f, 9, gray(1, active ? 0.065f : 0.042f + 0.018f * row_hv));
-            if (active) {
-                desktopStroke(inflate(f, 2.0f), 11.0f, uiAccent(0.20f), 2.2f);
-                desktopStroke(inflate(f, 0.5f), 9.5f, uiAccent(0.90f), 1.5f);
-            } else {
-                desktopSpecularRim(f, 9, 0.58f + 0.35f * row_hv);
-            }
+            draw(ui::Field{.r = f, .focused = active, .hover = row_hv});
             const float fcy = middle(f);
             desktopGlyph(glyph::search, f.left + 18, fcy, 15, active ? palette::text() : palette::muted());
             const std::wstring& shown = active ? context_->settings_text : item.value;
@@ -433,11 +414,14 @@ void Renderer::drawDesktopSettings() {
             if (!drawSystemLogo(item.logo, D2D1::RectF(text_left, cy - 12, text_left + 88, cy + 12), 0.92f))
                 desktopBrand("retroarch", text_left + 44, cy, 24, gray(0.9f));
             text_left += 104;
+        } else if (!item.avatar.empty()) {
+            drawAvatar(item.avatar, D2D1::RectF(text_left, cy - 19, text_left + 38, cy + 19));
+            text_left += 52;
         } else if (item.cover_slot >= 0) {
             drawStorageCover(item.cover_slot, D2D1::RectF(text_left, cy - 22, text_left + 44, cy + 22), 8.0f);
             text_left += 58;
-        } else if (item.icon_kind > 0) {
-            drawStorageIconBadge(item.icon_kind, D2D1::RectF(text_left, cy - 19, text_left + 38, cy + 19), 10.0f);
+        } else if (item.icon) {
+            draw(ui::IconTile{.r = {text_left, cy - 19, text_left + 38, cy + 19}, .icon = item.icon, .radius = 10.0f});
             text_left += 52;
         }
         // The text ends before the row's controls (and any leading non-danger badge).
@@ -477,7 +461,7 @@ void Renderer::drawDesktopSettings() {
         if (item.progress >= 0) { // A job's bar or a 2-segment disk usage bar under the row's text.
             const bool segmented = item.progress_secondary >= 0.0f;
             const float bh = segmented ? 5.0f : 4.0f;
-            const float bar_left = text_left, bar_right = controls_left - 20, bar_top = r.bottom - (segmented ? 10.0f : 9.0f);
+            const float bar_left = text_left, bar_right = controls_left - 20, bar_top = r.bottom - 13.0f;
             const float bw = std::max(0.0f, bar_right - bar_left);
             if (segmented) draw(ui::Bar{.left = bar_left, .right = bar_right, .y = bar_top + bh * 0.5f, .value = item.progress, .height = bh, .ink = gray(1, 0.24f)});
             const float share = segmented ? item.progress_secondary : item.progress, end = bar_left + bw * std::clamp(share, 0.0f, 1.0f);
@@ -500,6 +484,7 @@ void Renderer::drawDesktopSettings() {
                 const float used = paragraph(item.description, 0, 0, text_width, desktop_small_font_.Get(), {}, lines, false);
                 title_y += std::max(0.0f, static_cast<float>(lines) * m.line - used) * 0.5f;
             }
+            if (item.progress >= 0) title_y -= 5; // Room for its bar.
             textLine(item.title, text_left, title_y, text_width, desktop_strong_font_.Get(), title_ink);
             if (!item.description.empty())
                 paragraph(item.description, text_left, title_y + 10 - (m.baseline - m.cap) + 2, text_width, desktop_small_font_.Get(), palette::muted(), lines);
@@ -517,9 +502,7 @@ void Renderer::drawDesktopSettings() {
             desktopSwitch({toggle_right - 40, cy - 11, toggle_right, cy + 11}, toggle_on, false, hovered(Kind::toggle));
             if (settings_ui::hasOptionsButton(item.id)) {
                 const auto c = L.cog(i, s);
-                if (hovered(Kind::cog) > 0) desktopFill(c, 8, gray(1, 0.08f));
-                desktopStroke(c, 8, gray(1, 0.1f));
-                desktopGlyph(glyph::settings, (c.left + c.right) * 0.5f, middle(c), 14, gray(0.85f));
+                draw(ui::IconButton{.r = c, .icon = glyph::settings, .hover = hovered(Kind::cog), .plate = true});
                 if (view.keyboard && selected && state.editing) desktopFocusRing(c, 8);
             } else {
                 const auto a = L.action(i, s);
@@ -532,9 +515,7 @@ void Renderer::drawDesktopSettings() {
             const auto f = L.field(i, s);
             const float fhv = std::max(hovered(Kind::field), hover_row ? 0.5f : 0.0f);
             if (item.id == settings_ui::Id::desktop_theme && item.choice >= 0 && item.choice < desktop_theme::count) {
-                desktopFill(f, 8, gray(1, 0.045f + 0.03f * fhv));
-                if (selected && picking) desktopStroke(inflate(f, 1), 9, uiAccent(0.9f), 1.5f);
-                else desktopSpecularRim(f, 8, 0.58f + 0.35f * fhv);
+                draw(ui::Select{.r = f, .hover = fhv, .open = selected && picking});
                 const auto preview = desktop_theme::make(item.choice);
                 const float fcy = middle(f);
                 const D2D1_COLOR_F swatches[3] = {preview.app, preview.card, preview.glow};
@@ -548,7 +529,6 @@ void Renderer::drawDesktopSettings() {
                 }
                 fx += 30;
                 textLine(item.value, fx, fcy, f.right - fx - 30, desktop_font_.Get(), gray(0.93f));
-                desktopGlyph(glyph::chevron_down, f.right - 16, fcy + 1.0f, 9.0f, gray(0.65f));
                 break;
             }
             // Colour rows show their colour ("Z okładki" has none of its own).
@@ -586,9 +566,7 @@ void Renderer::drawDesktopSettings() {
             if (settings_ui::optionsTile(item)) {
                 // Emulacja among the platforms: its summary, then the platforms' cog.
                 const auto c = L.cog(i, s);
-                if (hover_row) desktopFill(c, 8, gray(1, 0.08f));
-                desktopStroke(c, 8, gray(1, 0.1f));
-                desktopGlyph(glyph::settings, (c.left + c.right) * 0.5f, middle(c), 14, gray(0.85f));
+                draw(ui::IconButton{.r = c, .icon = glyph::settings, .hover = hover_row ? 1.0f : 0.0f, .plate = true});
                 textLine(item.value, a.left - 120, cy, c.left - 12 - (a.left - 120), desktop_font_.Get(), gray(0.78f), DWRITE_TEXT_ALIGNMENT_TRAILING);
                 break;
             }
@@ -684,8 +662,7 @@ void Renderer::drawDesktopSettings() {
                 const auto& tile = item.tiles[static_cast<size_t>(t_index)];
                 const auto t = L.tile(i, s, item.control, t_index, count, state.tile);
                 const float h = std::max(hovered(Kind::tile, t_index), hovered(Kind::tile_action, t_index));
-                desktopFill(t, 10, cardLift(0.04f, 1, h, 0.03f));
-                desktopStroke(t, 10, gray(1, 0.08f + 0.08f * h));
+                draw(ui::Plate{.r = t, .radius = 10, .hover = h, .rim = true});
                 if (view.keyboard && selected && state.tile == t_index) desktopFocusRing(t, 10);
                 if (item.control == Control::sources) {
                     textLine(tile.caption, t.left + 14, t.top + 18, t.right - t.left - 28, desktop_label_font_.Get(), gray(0.52f));
@@ -743,7 +720,7 @@ void Renderer::drawDesktopSettings() {
     }
     if (rows.empty()) {
         const Rect card{left, top, right, top + 74};
-        desktopFill(card, 10, cardFill());
+        draw(ui::Card{.r = card, .radius = 12});
         const bool collections = state.at(settings_ui::Page::home_rows);
         textLine(collections ? tr(L"Brak nazwanych kolekcji") : tr(L"Brak pozycji"), left + 16, top + 24, right - left - 32, desktop_strong_font_.Get(), gray(0.85f));
         if (collections)
@@ -772,18 +749,14 @@ void Renderer::drawDesktopSettings() {
             anchor = L.tile(state.row(), s, item.control, std::clamp(state.tile, 0, static_cast<int>(item.tiles.size()) - 1),
                             static_cast<int>(item.tiles.size()), state.tile);
         const auto d = L.dropdown(anchor, count);
-        desktopShadow(d, 10, 1);
-        // Opaque: the rows beneath (their switches, sliders and bars) never show through an open list.
-        desktopFill(d, 10, rgb(popup_bg.r, popup_bg.g, popup_bg.b, 1));
-        if (desktopSeamless()) { desktopCornerGlow(d, 10, 0.6f); desktopSpecularRim(d, 10, 0.8f); }
-        else desktopStroke(d, 10, gray(1, 0.10f));
+        draw(ui::Popover{.r = d});
         const int first = L_t::firstChoice(count, state.choice, state.choice_first);
         const bool is_theme_list = item.id == settings_ui::Id::desktop_theme;
         for (int slot = 0; slot < std::min(count - first, settings_sheet::dropdown_visible); ++slot) {
             const int index = first + slot;
             const auto& choice = list[static_cast<size_t>(index)];
             const auto r = L.dropdownItem(d, slot);
-            if (index == state.choice) desktopFill(r, 6, gray(1, 0.085f));
+            draw(ui::Entry{.r = r, .focused = index == state.choice});
             float x = r.left + 32;
             if (index == picked) desktopGlyph(glyph::check, r.left + 15, middle(r), 11, uiAccent());
             if (is_theme_list && index >= 0 && index < desktop_theme::count) {

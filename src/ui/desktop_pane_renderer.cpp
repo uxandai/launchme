@@ -162,8 +162,7 @@ void Renderer::drawDesktopPane(const Layout& layout, const View& view) {
     // Numbers.
     const auto stats = layout.paneStats(s);
     // The same material as the quick actions under it (one family of controls, one colour).
-    desktopFill(stats, 10, cardLift(0.038f));
-    desktopSpecularRim(stats, 10, 0.50f);
+    draw(ui::Plate{.r = stats, .radius = 10, .rim = true});
     const float column = (stats.right - stats.left) / 3;
     const auto stat = [&](int i, const wchar_t* label, const std::wstring& value, float share, bool link = false) {
         const float cx = stats.left + column * static_cast<float>(i) + 14;
@@ -177,8 +176,7 @@ void Renderer::drawDesktopPane(const Layout& layout, const View& view) {
         textLine(tr(label), cx, stats.top + 20, column - 20, desktop_label_font_.Get(), palette::muted());
         textLine(value.empty() ? L"-" : value, cx, stats.top + 43, column - (link ? 36 : 20), desktop_strong_font_.Get(), palette::text());
         if (share >= 0) {
-            desktopFill({cx, stats.bottom - 9, cx + column - 28, stats.bottom - 6}, 1.5f, gray(1, 0.1f));
-            desktopFill({cx, stats.bottom - 9, cx + (column - 28) * share, stats.bottom - 6}, 1.5f, share >= 0.999f ? palette::gold() : uiAccent());
+            draw(ui::Bar{.left = cx, .right = cx + column - 28, .y = stats.bottom - 7.5f, .value = share, .height = 3, .ink = share >= 0.999f ? palette::gold() : uiAccent()});
         }
         if (i) { brush(gray(1, 0.06f)); target_->FillRectangle(D2D1::RectF(cx - 14, stats.top + 12, cx - 13, stats.bottom - 12), solid_.Get()); }
     };
@@ -192,8 +190,7 @@ void Renderer::drawDesktopPane(const Layout& layout, const View& view) {
         const auto r = layout.paneQuick(i, s);
         const bool enabled = (i != 2 || pane.folder);
         const float hover = smoothHover(0xD210u + static_cast<uint64_t>(i), enabled && view.hover == Hit{Target::pane_quick, i});
-        desktopFill(r, 9, cardLift(0.038f, 1, hover, 0.048f));
-        desktopSpecularRim(r, 9, enabled ? 0.50f + 0.45f * hover : 0.25f);
+        draw(ui::Plate{.r = r, .radius = 9, .hover = hover, .rim = true, .available = enabled});
         if (hover > 0.5f && view.pressed == Hit{Target::pane_quick, i}) desktopFill(r, 9, gray(1, 0.04f));
         const auto ink = enabled ? gray(0.82f + 0.16f * hover) : gray(0.38f);
         desktopGlyph(quick_glyphs[i], (r.left + r.right) * 0.5f, r.top + 20, 15, ink);
@@ -212,7 +209,7 @@ void Renderer::drawDesktopPane(const Layout& layout, const View& view) {
     const auto fold = [&](const wchar_t* label, int index, bool folded) {
         const Rect line{left - 8, y - 13, left + width + 8, y + 13};
         const float hover = smoothHover(0xD420u + static_cast<uint64_t>(index), view.hover == Hit{Target::pane_section, index});
-        if (hover > 0.005f) desktopFill(line, 8, gray(1, (view.pressed == Hit{Target::pane_section, index} ? 0.04f : 0.06f) * hover));
+        draw(ui::Entry{.r = line, .hover = hover});
         textLine(tr(label), left, y, width - 24, desktop_label_font_.Get(), hover > 0.5f ? gray(0.86f) : palette::muted());
         const float ax = left + width - 6, ink_level = 0.55f + 0.35f * hover;
         if (folded) desktopGlyph(glyph::chevron_right, ax, y, 9, gray(ink_level));

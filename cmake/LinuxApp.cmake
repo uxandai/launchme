@@ -123,6 +123,7 @@ target_link_libraries(launchme PRIVATE launchme_companion_resources)
 file(GLOB LAUNCHME_STUDIO_LOGOS CONFIGURE_DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/res/studios/*.png")
 file(GLOB LAUNCHME_PLATFORM_LOGOS CONFIGURE_DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/res/platforms/*.png")
 file(GLOB LAUNCHME_SYSTEM_LOGOS CONFIGURE_DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/res/systems/*.png") # Emulacja's system logos (res/systems/README.txt).
+file(GLOB LAUNCHME_AVATARS CONFIGURE_DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/res/avatars/*.png") # Profiles' pictures (res/avatars/LICENSE.txt).
 file(GLOB LAUNCHME_CASE_FRONTS CONFIGURE_DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/res/cases/*.png") # Półka's case fronts (MIT, res/cases/LICENSE.txt).
 set(LAUNCHME_THEMES "${CMAKE_CURRENT_SOURCE_DIR}/res/HorizonsTheme.mp3" "${CMAKE_CURRENT_SOURCE_DIR}/res/ExploratorySilenceTheme.mp3"
     "${CMAKE_CURRENT_SOURCE_DIR}/res/QuietExplorationTheme.mp3"
@@ -132,11 +133,10 @@ file(GLOB LAUNCHME_UISFX CONFIGURE_DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/res/uisf
 file(GLOB LAUNCHME_LEXEND CONFIGURE_DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/res/fonts/Lexend-*.ttf")
 set(LAUNCHME_FONTS "${CMAKE_CURRENT_SOURCE_DIR}/res/fonts/launchme-icons.ttf" "${CMAKE_CURRENT_SOURCE_DIR}/res/fonts/launchme-icons-LICENSE.txt"
     ${LAUNCHME_LEXEND} "${CMAKE_CURRENT_SOURCE_DIR}/res/fonts/Lexend-OFL.txt" # Lexend: Google Fonts, SIL OFL.
-    "${CMAKE_CURRENT_SOURCE_DIR}/res/fonts/PressStart2P-Regular.ttf" "${CMAKE_CURRENT_SOURCE_DIR}/res/fonts/PressStart2P-OFL.txt" # Retro's pixel font, SIL OFL.
     "${CMAKE_CURRENT_SOURCE_DIR}/res/fonts/phosphor-LICENSE.txt") # The line icons compiled in (src/ui/phosphor_icons.cpp), MIT.
 add_custom_target(launchme_assets ALL
     COMMAND ${CMAKE_COMMAND} -E make_directory "${CMAKE_CURRENT_BINARY_DIR}/assets/studios" "${CMAKE_CURRENT_BINARY_DIR}/assets/platforms" "${CMAKE_CURRENT_BINARY_DIR}/assets/fonts"
-            "${CMAKE_CURRENT_BINARY_DIR}/assets/cases" "${CMAKE_CURRENT_BINARY_DIR}/assets/systems" "${CMAKE_CURRENT_BINARY_DIR}/assets/uisfx/minimal"
+            "${CMAKE_CURRENT_BINARY_DIR}/assets/cases" "${CMAKE_CURRENT_BINARY_DIR}/assets/systems" "${CMAKE_CURRENT_BINARY_DIR}/assets/avatars" "${CMAKE_CURRENT_BINARY_DIR}/assets/uisfx/minimal"
     COMMAND ${CMAKE_COMMAND} -E copy_if_different ${LAUNCHME_THEMES} "${CMAKE_CURRENT_BINARY_DIR}/assets/"
     COMMAND ${CMAKE_COMMAND} -E copy_if_different ${LAUNCHME_UISFX} "${CMAKE_CURRENT_BINARY_DIR}/assets/uisfx/minimal/"
     COMMAND ${CMAKE_COMMAND} -E copy_if_different "${CMAKE_CURRENT_SOURCE_DIR}/res/uisfx/LICENSE.txt" "${CMAKE_CURRENT_BINARY_DIR}/assets/uisfx/"
@@ -144,8 +144,9 @@ add_custom_target(launchme_assets ALL
     COMMAND ${CMAKE_COMMAND} -E copy_if_different ${LAUNCHME_PLATFORM_LOGOS} "${CMAKE_CURRENT_BINARY_DIR}/assets/platforms/"
     COMMAND ${CMAKE_COMMAND} -E copy_if_different ${LAUNCHME_CASE_FRONTS} "${CMAKE_CURRENT_SOURCE_DIR}/res/cases/LICENSE.txt" "${CMAKE_CURRENT_BINARY_DIR}/assets/cases/"
     COMMAND ${CMAKE_COMMAND} -E copy_if_different ${LAUNCHME_SYSTEM_LOGOS} "${CMAKE_CURRENT_SOURCE_DIR}/res/systems/README.txt" "${CMAKE_CURRENT_BINARY_DIR}/assets/systems/"
+    COMMAND ${CMAKE_COMMAND} -E copy_if_different ${LAUNCHME_AVATARS} "${CMAKE_CURRENT_SOURCE_DIR}/res/avatars/LICENSE.txt" "${CMAKE_CURRENT_BINARY_DIR}/assets/avatars/"
     COMMAND ${CMAKE_COMMAND} -E copy_if_different ${LAUNCHME_FONTS} "${CMAKE_CURRENT_BINARY_DIR}/assets/fonts/"
-    DEPENDS ${LAUNCHME_THEMES} ${LAUNCHME_UISFX} "${CMAKE_CURRENT_SOURCE_DIR}/res/uisfx/LICENSE.txt" ${LAUNCHME_STUDIO_LOGOS} ${LAUNCHME_PLATFORM_LOGOS} ${LAUNCHME_CASE_FRONTS} ${LAUNCHME_SYSTEM_LOGOS} ${LAUNCHME_FONTS} VERBATIM)
+    DEPENDS ${LAUNCHME_THEMES} ${LAUNCHME_UISFX} "${CMAKE_CURRENT_SOURCE_DIR}/res/uisfx/LICENSE.txt" ${LAUNCHME_STUDIO_LOGOS} ${LAUNCHME_PLATFORM_LOGOS} ${LAUNCHME_CASE_FRONTS} ${LAUNCHME_SYSTEM_LOGOS} ${LAUNCHME_AVATARS} ${LAUNCHME_FONTS} VERBATIM)
 add_dependencies(launchme launchme_assets)
 if(APPLE)
     include(cmake/OpenBNet.cmake) # Battle.net, with a Rust of 1.92 or newer.

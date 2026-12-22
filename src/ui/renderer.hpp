@@ -264,6 +264,8 @@ public:
     // Interfejs → Tapeta (wallpaper_renderer.cpp): the picture (null removes it), the video's
     // frames, where it shows, and whether the last frame drew it.
     void setWallpaperImage(ImageBytes pixels);
+    void setSignInImage(ImageBytes pixels); // "Kto gra?": the pointed person's wallpaper (a video: the preview's frames).
+    bool signInImageReady() const { return sign_in_picture_.bitmap || wallpaper_preview_video_; }
     void setWallpaperFrame(const uint8_t* bgra, uint32_t width, uint32_t height, bool preview = false);
     void clearWallpaperVideo(bool preview = false);
     void setWallpaperPlaces(bool snitch, bool menus, bool artwork, bool tiles);
@@ -503,8 +505,6 @@ public:
     ID2D1Bitmap* heroLeavingBitmapForTest() const { return hero_leaving_.bitmap.Get(); }
     D2D1_COLOR_F platformTileFillForTest(const Game& game) const { return platformTileFill(game, 1); }
     HRESULT draw_result_for_test = S_OK;
-    bool pixelFontLoaded() const { return pixel_fonts_ != nullptr; } // Retro's Press Start 2P (tests).
-    int retroPosterTheme() const { return retro_pixel_theme_; } // The theme of the pixelated poster made last (tests).
     float psfiveClockAdvanceForTest(const std::wstring& value) { return psfive_clock_font_ ? textAdvance(value, psfive_clock_font_.Get()) : 0; }
 #endif
 

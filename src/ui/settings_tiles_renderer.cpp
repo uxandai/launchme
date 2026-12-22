@@ -300,11 +300,11 @@ void Renderer::drawSettingsIcon(int category, float cx, float cy, D2D1_COLOR_F i
         rounded(-5, -10, 5, -4, 1.0f, 1.5f);
         rounded(-6, 2, 6, 10, 1.0f, 1.5f);
         break;
-    case Category::storage: // A drive/SSD: rounded chassis, slot line and activity LED.
-        rounded(-11, -8, 11, 8, 3);
-        line(cx - 11, cy + 2, cx + 11, cy + 2, ink, 1.5f);
-        target_->FillEllipse(D2D1::Ellipse(D2D1::Point2F(cx + 6.5f, cy + 5.0f), 1.4f, 1.4f), solid_.Get());
-        line(cx - 7, cy - 3, cx + 3, cy - 3, ink, 1.5f);
+    case Category::profiles: // Two people: heads and shoulders, one behind the other.
+        target_->DrawEllipse(D2D1::Ellipse(D2D1::Point2F(cx - 3.5f, cy - 5.5f), 4, 4), solid_.Get(), 1.7f);
+        rounded(-11.5f, 1.5f, 4.5f, 10, 4);
+        target_->DrawEllipse(D2D1::Ellipse(D2D1::Point2F(cx + 7, cy - 3), 2.8f, 2.8f), solid_.Get(), 1.5f);
+        line(cx + 7.5f, cy + 3, cx + 9.5f, cy + 3.8f, ink, 1.5f); line(cx + 9.5f, cy + 3.8f, cx + 11, cy + 6, ink, 1.5f); line(cx + 11, cy + 6, cx + 11, cy + 9.5f, ink, 1.5f);
         break;
     case Category::system: // A cog.
         target_->DrawEllipse(D2D1::Ellipse(D2D1::Point2F(cx, cy), 7, 7), solid_.Get(), 1.7f);

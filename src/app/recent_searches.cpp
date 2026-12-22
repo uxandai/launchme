@@ -11,7 +11,7 @@
 #include <sstream>
 
 namespace {
-std::filesystem::path recentSearchesFile() { return userConfigDirectory() / L"recent_searches.txt"; }
+std::filesystem::path recentSearchesFile() { return profileDirectory() / L"recent_searches.txt"; }
 }
 
 void Launcher::loadRecentSearches() {

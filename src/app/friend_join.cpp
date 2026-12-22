@@ -33,6 +33,8 @@ void Launcher::joinFriend(const FriendInfo& person) {
     if (address.empty()) { navigationBoundary(); return; }
     const Game* owned = nullptr;
     for (const auto& game : grouped_library_) if (steamArtwork(game) && game.app_id == person.app_id) { owned = &game; break; }
+    // Joining is playing: a child's games and time count here too, and a game not in the library is not theirs.
+    if (owned ? !profileMayPlay(*owned) : !profileMay(profiles::Action::install)) return;
     if (person.lobby && owned && owned->installed && (aureliaManaged(*owned) || (aurelia_active_ && aurelia_authenticated_ && !aurelia_steam_client_))) {
         const Game game = *owned;
         closeDevicePopup(); closeQuick(); closeFriends();

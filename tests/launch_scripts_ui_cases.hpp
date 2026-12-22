@@ -156,5 +156,27 @@ int LauncherUiTest::launchScripts(HWND window) {
     app.customEditorSave();
     const auto* fresh = app.launchScripts(new_key);
     if (app.customEditorOpen() || !fresh || fresh->exited != L"Stop-Process -Name trener") return 8732;
+
+    // The graphics card's profile: on with the game, the one before it back with its end, however short it was.
+    app.gpu_find_ = [] { return gpu_profiles::Tool{gpu_profiles::Kind::lact, L"/usr/bin/lact"}; };
+    app.launch_script_run_ = [&](std::wstring command, launch_scripts::Context context) {
+        { std::lock_guard lock(mutex); runs.push_back({command, context}); }
+        launch_scripts::Result result; result.started = result.finished = true; result.exit_code = 0; result.output = "Cisza\n";
+        return result;
+    };
+    app.library_state_.gpu_profiles[key] = {"Gry", {}};
+    const auto ordered = [&](size_t count) {
+        if (!wait([&] { return ran() == count; })) return false;
+        std::lock_guard lock(mutex);
+        return runs[0].command.ends_with(L"profile get") && runs[1].command.ends_with(L"profile set 'Gry'") && (count < 3 || runs[2].command.ends_with(L"profile set 'Cisza'"));
+    };
+    { std::lock_guard lock(mutex); runs.clear(); }
+    app.launchScriptsStarted(steam);
+    if (!ordered(2) || !wait([&] { const auto session = app.gpu_sessions_.find(key); return session != app.gpu_sessions_.end() && session->second.back == "Cisza"; })) return 8734;
+    app.launchScriptsEnded(key);
+    if (!ordered(3) || !app.gpu_sessions_.empty()) return 8735;
+    { std::lock_guard lock(mutex); runs.clear(); }
+    app.launchScriptsStarted(steam); app.launchScriptsEnded(key); // Gone before the profile was on.
+    if (!ordered(3)) return 8736;
     return 0;
 }

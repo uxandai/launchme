@@ -64,6 +64,7 @@ void Launcher::click(float mouse_x, float mouse_y, bool double_click) {
     case Modal::whats_new: if (!double_click) whatsNewClick(x, y); return;
     case Modal::exit_prompt: if (!double_click) exitPromptClick(x, y); return;
     case Modal::power_menu: if (!double_click) powerMenuClick(x, y); return;
+    case Modal::sign_in: signInClick(x, y); return; // Each press of a fast double one is a digit.
     case Modal::tour: if (!double_click) tourClick(x, y); return;
     case Modal::file_browser: fileBrowserClick(x, y, double_click); return;
     case Modal::library_dialog: if (!double_click) collectionDialogClick(x, y); return;
@@ -234,8 +235,6 @@ void Launcher::click(float mouse_x, float mouse_y, bool double_click) {
     if (achievementsOpen()) { if (!double_click) achievementsClick(x, y); return; }
     if (psfiveClick(x, y, double_click)) return; // PSfive "Graj" / "…".
     if (glassyClick(x, y, double_click)) return;
-    if (retroClick(x, y, double_click)) return;
-    if (weeClick(x, y, double_click)) return;
     if (!menu_open_ && !library_controls_.open() && screen_ != ScreenMode::details && library_view::metadata(libraryPresentation()) &&
         !ratingUrl().empty() && renderer_.ratingLink().contains(x, y)) { if (!double_click) openRatingSource(); return; }
     if (screen_ == ScreenMode::details && !menu_open_) {
@@ -361,6 +360,7 @@ bool Launcher::hoverButton(float mouse_x, float mouse_y) const {
     case Modal::none: break;
     case Modal::exit_prompt: return exit_prompt::Layout{view.width, view.height, promptHasBody()}.hit(x, y) >= 0;
     case Modal::power_menu: return powerMenuGeometryFor(view.width, view.height).hit(x, y) >= 0;
+    case Modal::sign_in: return signInHit(x, y) >= 0;
     case Modal::tour: {
         const tour::Layout layout{view.width, view.height, tourCardAtBottom(), tour::Layout::firstFor(static_cast<int>(settings_.home_layout))};
         return layout.hitButton(x, y, tour_.step > 0) >= 0 ||
@@ -555,7 +555,6 @@ bool Launcher::hoverButton(float mouse_x, float mouse_y) const {
     if (psfiveActive() && !menu_open_ && (psfive_details_hover_section_ >= 0 || (psfiveDetailsShown() && (psfive_shot_view_ || psfive_text_view_ || psfive_card_modal_)) ||
         (psfiveButtons() && psfive_layout::hitAction(x, y, view.height, psfiveScale(), psfiveRaise()) >= 0) ||
         (psfive_corner_ < 0.5f && psfive_layout::hitTop(x, y, view.width, settings_.psfive_clock) >= 0) || renderer_.psfiveTabAt(x, y) >= 0)) return true;
-    if (retroPointerTarget(x, y) || weePointerTarget(x, y)) return true;
     if (glassyActive() && !menu_open_) {
         const bool real_game = selected_ < cards_.size() && isGame(cards_[selected_].game);
         const bool glance_chip = settings_.glance && settings_.home_tiles == AppSettings::HomeTiles::layout;
@@ -757,8 +756,6 @@ void Launcher::mouseMove(float mouse_x, float mouse_y) {
     }
     psfiveHover(mouse_x / renderer_.viewport().scale, mouse_y / renderer_.viewport().scale);
     glassyHover(mouse_x / renderer_.viewport().scale, mouse_y / renderer_.viewport().scale);
-    retroHover(mouse_x / renderer_.viewport().scale, mouse_y / renderer_.viewport().scale);
-    weeHover(mouse_x / renderer_.viewport().scale, mouse_y / renderer_.viewport().scale);
     {
         const auto view = renderer_.viewport();
         const float vx = mouse_x / view.scale, vy = mouse_y / view.scale;
@@ -816,6 +813,7 @@ void Launcher::mouseMove(float mouse_x, float mouse_y) {
             achievements_.hover_back = false; achievements_.hover_filter = -1; achievements_.hover_row = -1;
         }
     }
+    if (profiles_.sign_in.open && !exit_prompt_ && !power_menu_) { const auto view = renderer_.viewport(); signInHover(mouse_x / view.scale, mouse_y / view.scale); return; }
     if (tour_.open && !exit_prompt_) { const auto view = renderer_.viewport(); tourHover(mouse_x / view.scale, mouse_y / view.scale); return; }
     if (fileBrowserOpen()) { const auto view = renderer_.viewport(); fileBrowserHover(mouse_x / view.scale, mouse_y / view.scale); return; }
     if (color_editor_.open) { if (color_editor_.dragging) colorEditorDrag(mouse_x / renderer_.viewport().scale); return; }
@@ -888,6 +886,7 @@ void Launcher::mouseLeave() {
         achievements_.hover_back = false; achievements_.hover_filter = -1; achievements_.hover_row = -1;
         InvalidateRect(hwnd_, nullptr, FALSE);
     }
+    if (profiles_.sign_in.open) signInHover(-1e6f, -1e6f);
     if (tour_.open) tourHover(-1e6f, -1e6f);
     if (settings_hover_row_ < 0 && settings_preview_.option < 0) return;
     settings_hover_row_ = settings_hover_badge_ = -1; settings_preview_.focus(-1, GetTickCount64());

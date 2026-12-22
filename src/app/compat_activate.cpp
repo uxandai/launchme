@@ -44,12 +44,11 @@ bool Launcher::compatResetOption(const Row& row) {
         if (fold == std::end(folds)) return false;
         const auto overrides = store::gameOverrides(key);
         for (const auto& option : catalog::options()) {
-            const bool in = fold->section ? option.section == *fold->section && std::string_view(option.id) != "dll_overrides" :
-                                            std::string_view(option.id) == "dll_overrides";
+            const bool in = catalog::purpose(option) == fold->purpose;
             const auto override_id = option.variable ? "env:" + std::string(option.variable) : std::string(option.id);
             if (in && overrides.contains(override_id)) store::resetGameOption(key, override_id);
         }
-        if (fold->section == catalog::Section::game)
+        if (fold->purpose == catalog::Purpose::game)
             for (const auto& override_id : overrides)
                 if (override_id.starts_with("env:") && !catalog::forVariable(std::string_view(override_id).substr(4))) store::resetGameOption(key, override_id);
     } else store::resetGameOption(key, row.reset);

@@ -1513,7 +1513,6 @@ int LauncherUiTest::run(HWND window) {
 #include "details_media_ui_cases.hpp"
 #include "psfive_ui_cases.hpp"
 #include "snitch_ui_cases.hpp"
-#include "retro_wee_ui_cases.hpp"
 #include "glance_ui_cases.hpp"
 #include "pad_cursor_ui_cases.hpp"
 #include "tarot_ui_cases.hpp"
@@ -1534,6 +1533,7 @@ int LauncherUiTest::run(HWND window) {
 #include "home_options_ui_cases.hpp"
 #include "studio_tiles_ui_cases.hpp"
 #include "update_ui_cases.hpp"
+#include "profiles_ui_cases.hpp"
 #include "companion_ui_cases.hpp"
 #include "companion_semantic_ui_cases.hpp"
 #include "companion_social_ui_cases.hpp"
@@ -2164,7 +2164,7 @@ int LauncherUiTest::language(HWND window) {
     const auto* tour_row = english_row(settings_ui::Id::tour);
     const auto* discord_row = english_row(settings_ui::Id::discord);
     if (app.settings_rows_.size() < 2 || !language_row || language_row->title != L"Language" || language_row->value != L"English" ||
-        app.settings_rows_[0].id != settings_ui::Id::update || app.settings_rows_[0].section != L"Updates" || app.settings_rows_[0].value != L"Check now" ||
+        app.settings_rows_[0].page != settings_ui::Page::storage || app.settings_rows_[1].id != settings_ui::Id::update || app.settings_rows_[1].section != L"Updates" || app.settings_rows_[1].value != L"Check now" ||
         language_row->section != L"Window and language" ||
         !tour_row || tour_row->title != L"Walkthrough" || tour_row->value != L"Show" ||
         !discord_row || discord_row->title != L"Discord" || discord_row->value != L"Open" ||
@@ -2172,7 +2172,7 @@ int LauncherUiTest::language(HWND window) {
         std::wstring(tr(settings_ui::categories[0].title)) != L"Interface" ||
         std::wstring(tr(settings_ui::categories[static_cast<int>(settings_ui::Category::media)].title)) != L"Media & data" ||
         std::wstring(tr(settings_ui::categories[static_cast<int>(settings_ui::Category::companion)].title)) != L"Assistant" ||
-        std::wstring(tr(settings_ui::categories[static_cast<int>(settings_ui::Category::system)].title)) != L"System") return 504;
+        std::wstring(tr(settings_ui::categories[static_cast<int>(settings_ui::Category::system)].title)) != L"System and storage") return 504;
     if (!capture(L"settings-english-system.png")) return 505;
     app.settingsActivate(); // Language picker: "System", "Polski", "English".
     if (!capture(L"settings-english-language.png")) return 506;
@@ -2259,7 +2259,7 @@ int LauncherUiTest::language(HWND window) {
     // Aurelia adds a section: assert the language/window rows by identity, not ordinal.
     const auto* polish_language = english_row(settings_ui::Id::language);
     if (i18n::language() != i18n::Language::pl || !polish_language ||
-        app.settings_rows_[0].section != L"Aktualizacje" || app.settings_rows_[0].value != L"Sprawdź teraz" ||
+        app.settings_rows_[1].section != L"Aktualizacje" || app.settings_rows_[1].value != L"Sprawdź teraz" ||
         polish_language->section != L"Okno i język" || polish_language->title != L"Język" ||
         app.categories_[0].title != L"Ostatnio grane" || stand_in() != L"Ładowanie nazwy…" ||
         app.actionLabel(app.installed_library_[0]) != L"Graj") return 516;
@@ -2572,6 +2572,15 @@ int main(int argc, char** argv) {
         else std::cout << "Tray while playing, background crop, artwork page cache and the empty view passed\n";
         return code;
     }
+    if (argc == 2 && std::string_view(argv[1]) == "--profiles") {
+        std::filesystem::create_directories(root);
+        const auto code = window ? LauncherUiTest::profiles(window) : 99;
+        if (window) DestroyWindow(window);
+        CoUninitialize();
+        if (code) std::cerr << "Profiles regression failed at checkpoint " << code << '\n';
+        else std::cout << "Profiles: the section, sign-in, PIN, a child's library, settings and time passed\n";
+        return code;
+    }
     if (argc == 2 && std::string_view(argv[1]) == "--updates") {
         std::filesystem::create_directories(root);
         const auto code = window ? LauncherUiTest::updates(window) : 99;
@@ -2800,16 +2809,6 @@ int main(int argc, char** argv) {
         if (window) DestroyWindow(window);
         CoUninitialize();
         if (code) std::cerr << "Plugin library supplement regression: " << code << '\n';
-        return code;
-    }
-    if (argc == 2 && (std::string_view(argv[1]) == "--retro" || std::string_view(argv[1]) == "--wee")) {
-        std::filesystem::create_directories(root);
-        const bool retro = std::string_view(argv[1]) == "--retro";
-        const auto code = window ? (retro ? LauncherUiTest::retro(window) : LauncherUiTest::wee(window)) : 99;
-        if (window) DestroyWindow(window);
-        CoUninitialize();
-        if (code) std::cerr << (retro ? "retro" : "wee") << " home layout regression: " << code << '\n';
-        else std::cout << (retro ? "retro: list, scrolling, categories, pointer, themes and library passed\n" : "wee: channels, pages, buttons, quick bar, pointer and library passed\n");
         return code;
     }
     if (argc == 2 && std::string_view(argv[1]) == "--snitch") {

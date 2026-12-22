@@ -13,7 +13,7 @@ void Launcher::companionBackup() {
         if (companion_.busy || companion_.backup_busy) { navigationBoundary(); return; }
         companionFlush();
         companion::backup::Input snapshot;
-        snapshot.destination = destination; snapshot.config = userConfigDirectory(); snapshot.look = companionLook(); snapshot.settings = settings_;
+        snapshot.destination = destination; snapshot.config = profileDirectory(); snapshot.look = companionLook(); snapshot.settings = settings_;
         snapshot.memory = companionMemory(); snapshot.mind = companionMindState(); snapshot.cognition = companionCognition();
         snapshot.affinity = companionAffinity(); snapshot.mood = companionMoodState(); snapshot.live = companionChatSnapshot();
         if (snapshot.live && snapshot.live->look != snapshot.look) snapshot.live.reset(); // Settings may select another profile before its chat opens.

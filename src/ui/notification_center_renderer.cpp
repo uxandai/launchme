@@ -63,17 +63,7 @@ void Renderer::drawNotificationCenter() {
         const bool focused = state.header_focus == index;
         const bool hovered = state.hover_button == index && enabled;
         const float hv = smoothHover(0x9C10u + static_cast<uint64_t>(index), hovered);
-        const auto rr = corners::rect(box(r), 10.0f, 10.0f);
-        if (active) brush(uiAccent(enabled ? (0.24f + 0.10f * hv) : 0.12f));
-        else brush(color(1, 1, 1, enabled ? (0.07f + 0.08f * hv) : 0.03f));
-        target_->FillRoundedRectangle(rr, solid_.Get());
-        brush(focused ? uiAccent(0.95f) : active ? uiAccent(0.55f) : color(1, 1, 1, hovered ? 0.24f : 0.12f));
-        target_->DrawRoundedRectangle(rr, solid_.Get(), focused ? 2.0f : 1.0f);
-        const auto ink = !enabled ? color(0.60f, 0.64f, 0.70f, 0.45f)
-                         : active ? uiAccent(0.98f)
-                                  : color(0.92f, 0.94f, 0.97f, 0.92f);
-        textLine(label, r.left + 8.0f, (r.top + r.bottom) * 0.5f, std::max(0.0f, (r.right - r.left) - 16.0f),
-                 sub_font, ink, DWRITE_TEXT_ALIGNMENT_CENTER);
+        draw(ui::Pick{.r = r, .text = label, .selected = active, .focused = focused, .available = enabled, .hover = hv, .font = sub_font});
     };
 
     const std::wstring dnd_label = state.dnd

@@ -32,7 +32,7 @@ void Renderer::drawDesktopTitlebar(const Layout& layout, const View& view) {
         const auto toggle = layout.sidebarToggle();
         const float hover = smoothHover(0xD300, view.hover.target == Target::sidebar_toggle);
         const bool pressed = view.pressed.target == Target::sidebar_toggle;
-        if (hover > 0.005f || pressed) desktopFill(toggle, 8, gray(1, pressed ? 0.11f : 0.075f * hover));
+        draw(ui::IconButton{.r = toggle, .hover = hover, .pressed = pressed});
         const float cx = (toggle.left + toggle.right) * 0.5f, w = 16, h = 13;
         const auto frame = D2D1::RectF(cx - w * 0.5f, cy - h * 0.5f, cx + w * 0.5f, cy + h * 0.5f);
         const auto ink = gray(std::lerp(0.60f, 0.96f, hover), ink_alpha);
@@ -47,11 +47,7 @@ void Renderer::drawDesktopTitlebar(const Layout& layout, const View& view) {
     // Search.
     const auto search = layout.search();
     const float search_hover = smoothHover(0xD320, view.hover.target == Target::search || view.hover.target == Target::search_clear);
-    desktopFill(search, 9, gray(1, view.search_focus ? 0.075f : 0.045f + 0.018f * search_hover));
-    if (view.search_focus) {
-        desktopStroke(inflate(search, 2.5f), 11.5f, uiAccent(0.22f), 2.5f);
-        desktopStroke(inflate(search, 1), 10, uiAccent(0.9f), 1.5f);
-    } else desktopSpecularRim(search, 9, 0.55f + 0.40f * search_hover);
+    draw(ui::Field{.r = search, .focused = view.search_focus, .hover = search_hover});
     desktopGlyph(glyph::search, search.left + 18, cy, 14, palette::muted(ink_alpha));
     const float text_left = layout.searchTextLeft(view.search_scope.size());
     const bool hint = view.query.empty() && search.right - text_left > 236;
@@ -86,8 +82,7 @@ void Renderer::drawDesktopTitlebar(const Layout& layout, const View& view) {
                   desktop_font_.Get(), palette::text(ink_alpha));
         const auto clear = layout.searchClear();
         const float clear_hover = smoothHover(0xD321, view.hover.target == Target::search_clear);
-        if (clear_hover > 0.005f) desktopFill(clear, 6, gray(1, 0.09f * clear_hover));
-        desktopGlyph(glyph::close, (clear.left + clear.right) * 0.5f, cy, 10, gray(0.68f + 0.30f * clear_hover, ink_alpha));
+        draw(ui::IconButton{.r = clear, .icon = glyph::close, .size = 10, .hover = clear_hover, .alpha = ink_alpha});
     }
     // Shortcuts.
     for (int i = 0; i < static_cast<int>(view.tools.size()); ++i) {
@@ -247,26 +242,22 @@ void Renderer::drawDesktopSidebar(const Layout& layout, const View& view) {
             if (settingsGroup(row.group)) { // Its place in Ustawienia.
                 const auto cog = layout.headingCog(row, view.sidebar_scroll);
                 const float cog_hv = smoothHover(0xD330u + static_cast<uint64_t>(row.group), view.hover == Hit{Target::sidebar_settings, i});
-                if (cog_hv > 0.005f) desktopFill(cog, 6, gray(1, 0.08f * cog_hv));
-                desktopGlyph(glyph::settings, (cog.left + cog.right) * 0.5f, cy + 1, 11, gray(std::lerp(0.5f + 0.25f * row_hv, 0.98f, cog_hv)));
+                draw(ui::IconButton{.r = cog, .icon = glyph::settings, .size = 11, .hover = cog_hv, .ink = gray(std::lerp(0.5f + 0.25f * row_hv, 0.98f, cog_hv))});
             }
             if (row.group == Group::library) {
                 // "+": a game from disk; the arrows: read the libraries again.
                 const auto add = layout.headingAdd(row, view.sidebar_scroll), refresh = layout.headingRefresh(row, view.sidebar_scroll);
                 const float add_hv = smoothHover(0xD325, view.hover == Hit{Target::library_add, i});
                 const float refresh_hv = smoothHover(0xD326, view.hover == Hit{Target::library_refresh, i});
-                if (add_hv > 0.005f) desktopFill(add, 6, gray(1, 0.08f * add_hv));
-                if (refresh_hv > 0.005f) desktopFill(refresh, 6, gray(1, 0.08f * refresh_hv));
-                desktopGlyph(glyph::add, (add.left + add.right) * 0.5f, cy + 1, 11, gray(0.62f + 0.36f * add_hv));
-                desktopGlyph(glyph::refresh, (refresh.left + refresh.right) * 0.5f, cy + 1, 11,
-                             view.refreshing ? uiAccent(0.95f) : gray(0.62f + 0.36f * refresh_hv),
-                             view.refreshing ? view.refresh_angle * 180.0f / std::numbers::pi_v<float> : 0.0f);
+                draw(ui::IconButton{.r = add, .icon = glyph::add, .size = 11, .hover = add_hv});
+                draw(ui::IconButton{.r = refresh, .icon = glyph::refresh, .size = 11, .hover = refresh_hv,
+                                    .turn = view.refreshing ? view.refresh_angle * 180.0f / std::numbers::pi_v<float> : 0.0f,
+                                    .ink = view.refreshing ? uiAccent(0.95f) : gray(0.70f + 0.26f * refresh_hv)});
             }
             if (row.group == Group::collections) {
                 const auto add = layout.headingAdd(row, view.sidebar_scroll);
                 const float add_hv = smoothHover(0xD327, view.hover == Hit{Target::sidebar_add, i});
-                if (add_hv > 0.005f) desktopFill(add, 6, gray(1, 0.08f * add_hv));
-                desktopGlyph(glyph::add, (add.left + add.right) * 0.5f, cy + 1, 11, gray(0.62f + 0.36f * add_hv));
+                draw(ui::IconButton{.r = add, .icon = glyph::add, .size = 11, .hover = add_hv});
             }
             if (focused) desktopFocusRing(r, 8);
             continue;
@@ -418,8 +409,7 @@ void Renderer::drawDesktopCompanion(const Layout& layout, const View& view) {
     textLine(her.name, text_left, cy - 9, more.left - text_left - 4, desktop_strong_font_.Get(), palette::text());
     textLine(her.persona, text_left, cy + 10, more.left - text_left - 4, desktop_small_font_.Get(), palette::muted());
     const float more_hv = smoothHover(0xD32A, view.hover.target == Target::companion_more);
-    if (more_hv > 0.005f) desktopFill(more, 8, gray(1, 0.09f * more_hv));
-    desktopGlyph(glyph::more, (more.left + more.right) * 0.5f, cy, 16, palette::text());
+    draw(ui::IconButton{.r = more, .icon = glyph::more, .size = 16, .hover = more_hv, .ink = palette::text()});
     // Her line: a bubble beside the card, over the grid, pointing at her face.
     if (view.companion_bubble && her.bubble_alpha > 0.003f) {
         const auto bubble = drawSpeechBubble(her.bubble, her.bubble_waiting && her.bubble.empty(), card.right + 12, cy - 26,

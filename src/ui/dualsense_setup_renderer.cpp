@@ -189,9 +189,7 @@ void Renderer::drawDualSenseTests() {
             const bool down = (pad.buttons & mask) != 0;
             const float hw = width * u * .5f, hh = 15 * u;
             const settings_ui::Rect r{cx - hw, cy - hh, cx + hw, cy + hh};
-            desktopFill(r, hh, down ? accent : palette::gray(1, .07f));
-            desktopStroke(r, hh, down ? accent : palette::gray(1, .13f));
-            textLine(name, r.left, cy, hw * 2, small_font, down ? D2D1::ColorF(0x101419) : palette::text(), DWRITE_TEXT_ALIGNMENT_CENTER);
+            draw(ui::Pick{.r = r, .text = name, .selected = down, .font = small_font});
         };
         const auto side = [&](bool right) {
             const float cx = center + (right ? 147 : -147) * u;

@@ -292,6 +292,7 @@ std::vector<screenshots::GameInfo> Launcher::screenshotGameCatalog() const {
 }
 
 void Launcher::openScreenshots(std::string game_filter) {
+    if (!profileMay(profiles::Action::screenshots)) return;
     desktopLeaveLibrary();
     rememberPlace();
     cancelEnterHold();
@@ -532,6 +533,7 @@ void Launcher::requestScreenshotFull() {
 }
 
 void Launcher::captureScreenshot(bool manual_button) {
+    if (!profileMay(profiles::Action::screenshots)) return;
     if (screenshots_.ui.capturing) return;
     const uint64_t now_tick = GetTickCount64();
     if (!manual_button && now_tick - screenshots_.last_capture_at < capture_cooldown_ms) return;

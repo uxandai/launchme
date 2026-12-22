@@ -4,6 +4,7 @@
 #include <array>
 #include <cmath>
 #include <cstdint>
+#include <cstdlib>
 #include <optional>
 #include <string>
 #include <string_view>
@@ -18,10 +19,10 @@ namespace settings_ui {
 // collections page; Emulacja the ROM folders, emulators and systems (Page::emulation opens it);
 // Media i dane the background videos, emulation data and API keys.
 #ifdef _WIN32
-enum class Category { appearance, library, emulation, saves, media, audio, controllers, plugins, companion, storage, system };
+enum class Category { appearance, library, emulation, saves, media, audio, controllers, plugins, companion, profiles, system };
 #else
 // Linux: Zgodność (compat) after Emulacja: Proton and Wine, their prefixes and Windows games' options.
-enum class Category { appearance, library, emulation, saves, compat, media, audio, controllers, plugins, companion, storage, system };
+enum class Category { appearance, library, emulation, saves, compat, media, audio, controllers, plugins, companion, profiles, system };
 #endif
 enum class Id { font, home_layout, ui_accent, accent, uninstalled, emulation, music, music_theme, ui_sound, toast_sound, boot_sound, opacity, fade, pc_platform, gog_callback, gog_refresh, gog_logout, quick_resume, guide_overlay, overlay_key, overlay_pad, game_fps, language, custom_add, custom_game,
                 screensaver, screensaver_style, screensaver_minutes, screensaver_start, steam_key, sgdb_key, epic_callback, epic_refresh, epic_logout, tile_shape, rawg_key, show_categories, xmb_posters, xmb_size,
@@ -154,7 +155,6 @@ enum class Id { font, home_layout, ui_accent, accent, uninstalled, emulation, mu
                    // Opcje układu: PSfive's details under the row; Metro's light theme. Okna: the game menu as a dialog.
                    psfive_details, psfive_summary, metro_light, snitch_colour_icons,
                    glassy_dim, glassy_tint, glassy_large_tiles, glassy_title, glassy_list_meta, glassy_visualizer, glassy_video, glassy_clock,
-                   retro_theme, retro_pixel_art,
                    qe_categories,
                    menu_dialog, emulation_source, emulation_folder, emulation_folder_reset, emulation_folder_extra, emulation_folder_add,
                    // Biblioteka → Emulacja (src/app/emulation_settings.cpp): a system's row (Row::key its folder),
@@ -186,6 +186,10 @@ enum class Id { font, home_layout, ui_accent, accent, uninstalled, emulation, mu
                    // status; Playnite: where its library is, found on its own, an option (Row::key), import.
                    transfer_part, transfer_password, transfer_export, transfer_import, transfer_mode, transfer_paths, transfer_apply,
                    transfer_status, playnite_source, playnite_find, playnite_option, playnite_apply,
+                   // Profile (src/app/profiles.cpp): the people, one person's page, a child's rules (Row::key which).
+                   profile_person, profile_add, profile_switch, profile_sign_in, profile_name, profile_avatar, profile_kind, profile_admin, profile_pin,
+                   profile_pin_missing, profile_steam, profile_rule, profile_collection, profile_collection_page, profile_time_page,
+                   profile_minutes, profile_hours, profile_delete, profile_status, profile_unlock,
                    // Interfejs → Start: startup video (SteamDeckRepo / disk), emulation console intro and exit animation.
                    boot_video_pick, boot_video_clear, boot_video_random, boot_video_fill, boot_video_preview,
                    emulation_launch_intro, emulation_intros_folder,
@@ -258,8 +262,10 @@ enum class Page {
     appearance_all, // Interfejs → Wszystkie opcje wyglądu: the classic list of every appearance setting (the studio has them as pictures).
     // System → Kopia i przenoszenie: export and its parts; a picked backup's import; Playnite's library read.
     transfer, transfer_import, playnite,
-    // Pamięć masowa: overview and drill-down library sorted by size or last played.
+    // System → Pamięć masowa: overview and drill-down library sorted by size or last played.
     storage, storage_games,
+    // Profile: one person (key: their id), a child's collections, and the hours and minutes of play (key: the id).
+    profile, profile_collections, profile_time,
     // What is set once, behind one row: Media i dane → Opcje muzyki z gier, Dźwięk → Odtwarzacz soundtracków,
     // System → Wydajność and Sunshine / Apollo.
     game_music, soundtracks, performance, sunshine,
@@ -277,14 +283,9 @@ inline std::wstring companionImportHelp() {
         tr(L"Zamiast saki użyj klucza postaci. Zdjęcia: PNG, JPEG, WebP, GIF lub BMP; opis o tej samej nazwie w TXT jest opcjonalny. Zakresy 00-09 … 50-59 odblokowują się z poziomem postaci (od pierwszej liczby; najwyższy poziom to 50). Feed wymaga pary zdjęcie + TXT. Brak plików oznacza brak zdjęć lub postów.");
 }
 // Polish keys: draw them through tr(). Indexed like AppSettings::HomeLayout.
-inline constexpr std::array<const wchar_t*, 9> home_layouts{L"Mist", L"XMB", L"Flix", L"Metro", L"PSFive", L"Snitch", L"Glassy", L"Retro", L"Wee"};
+inline constexpr std::array<const wchar_t*, 7> home_layouts{L"Mist", L"XMB", L"Flix", L"Metro", L"PSFive", L"Snitch", L"Glassy"};
 inline constexpr std::array<const wchar_t*, 3> glassy_tints{trKey(L"Ciemne szkło"), trKey(L"Neutralne"), trKey(L"Kolor okładki")};
-// Retro's colour themes, indexed like AppSettings::retro_theme (retro_layout::themes).
-inline constexpr std::array<const wchar_t*, 6> retro_themes{trKey(L"Fosfor"), trKey(L"Bursztyn"), trKey(L"Kieszonkowa zieleń"),
-                                                            trKey(L"Niebieski BASIC"), trKey(L"8-bit"), trKey(L"Tęcza")};
-// The layouts offered in the pickers: Retro and Wee are hidden while they are being finished (home_layout=retro|wee
-// in settings.ini still opens them).
-inline constexpr int home_layout_count = 7;
+inline constexpr int home_layout_count = static_cast<int>(home_layouts.size());
 // The layout tiles of Settings, the desktop window's settings and the walkthrough are a slider:
 // `visible` tiles at a time, the one cut at an edge shows there are more. Its leftmost slot
 // (fractional while it glides) keeps `focus` in the middle.
@@ -324,8 +325,8 @@ inline constexpr auto categories = std::to_array<CategoryInfo>({
     {trKey(L"Granie i kontrolery"), trKey(L"Pady, nakładka w grze, uruchamianie i FPS.")},
     {trKey(L"Pluginy"), trKey(L"Rozszerzenia launchera i ich ustawienia.")},
     {trKey(L"Asystent"), trKey(L"Postać, model AI, głos, zdjęcia i Launchfeed.")},
-    {trKey(L"Pamięć masowa"), trKey(L"Dyski, rozmiary gier, duplikaty i czyszczenie cache.")},
-    {trKey(L"System"), trKey(L"Aktualizacje, okno, język, kopia i wydajność.")}
+    {trKey(L"Profile"), trKey(L"Kto korzysta z Launchme, logowanie i zasady dziecka.")},
+    {trKey(L"System i pamięć"), trKey(L"Dyski, aktualizacje, okno, język, kopia i wydajność.")}
 });
 // Indexed like AppSettings::HintGlyphs.
 inline constexpr std::array<const wchar_t*, 4> hint_glyph_styles{trKey(L"Automatycznie"), L"Xbox", L"PlayStation", L"Nintendo"};
@@ -505,9 +506,10 @@ struct Row {
     std::string reset;
     bool badge_danger = false; // Destructive pill button (red tint + trash glyph: Odinstaluj / Usuń pliki).
     std::wstring logo; // Emulacja's systems: their logo's file in assets/systems (src/library/system_logos.hpp).
+    std::string avatar; // Profile: the person's picture (res/avatars, without ".png").
     float progress = -1; // 0..1: total fill bar under the row's text; negative: none.
     float progress_secondary = -1; // 0..1: accent overlay segment inside the bar (e.g. Launchme games share of a drive).
-    int icon_kind = 0; // Storage row visual icons: 1 = drive/SSD, 2 = installed games library, 3 = cache cleanup.
+    wchar_t icon = 0; // A picture in a small tile before the text (a drive, a section of the launch options).
     int cover_slot = -1; // Index into Renderer::storage_covers_ for square game thumbnails in Storage rows.
     // The list a picker shows for this row: its choices, or those of the focused source tile.
     const std::vector<Choice>& pickList(int tile) const {
@@ -548,6 +550,22 @@ struct PageFrame {
     float parent_scroll = 0;
     std::optional<RowRef> opener; // Found again by identity when the page closes.
 };
+
+// The categories the person playing may not open (a bit each; Launcher::profileClosedCategories): they are left out
+// of the rail in both windows, and the ones after them move up.
+inline uint32_t closed_categories = 0;
+inline bool categoryOpen(int index) { return index >= 0 && index < static_cast<int>(categories.size()) && !(closed_categories >> index & 1u); }
+// The place of a category in the rail: how many open ones are above it.
+inline int categorySlot(int index) {
+    int slot = 0;
+    for (int i = 0; i < index; ++i) slot += categoryOpen(i);
+    return slot;
+}
+// The next open category that way; the same one when there is none.
+inline int nextCategory(int index, int step) {
+    for (int i = index + step; i >= 0 && i < static_cast<int>(categories.size()); i += step) if (categoryOpen(i)) return i;
+    return index;
+}
 
 struct State {
     int category = 0;
@@ -622,6 +640,7 @@ struct State {
     void selectCategory(int index) {
         closeAll();
         category = std::clamp(index, 0, static_cast<int>(categories.size()) - 1);
+        if (!categoryOpen(category)) category = static_cast<int>(Category::profiles);
         options = editing = back_focused = page_back_focused = false;
         subcontrol = 0;
         tile = 0;
@@ -640,8 +659,10 @@ struct State {
             return;
         }
         if (back_focused) { if (amount > 0) back_focused = false; return; } // Down returns to the first category.
-        if (amount < 0 && category == 0) { back_focused = true; return; }  // Up from the first one: Back at the top.
-        selectCategory(category + amount);
+        int next = nextCategory(category, amount < 0 ? -1 : 1);
+        if (amount < 0 && next == category) { back_focused = true; return; }  // Up from the first one: Back at the top.
+        for (int left = std::abs(amount) - 1; left > 0; --left) next = nextCategory(next, amount < 0 ? -1 : 1); // PageUp, PageDown.
+        selectCategory(next);
     }
     void enter(int count) { if (count > 0) { options = true; back_focused = page_back_focused = false; subcontrol = 0; clamp(count); } }
     // False means the caller should leave Settings. Back never changes a value.
@@ -780,7 +801,7 @@ struct Layout {
     // Settings' categories down the rail: comfortably spaced across the full rail height
     // (Back sits above the rail, not below it).
     float categoryStep() const {
-        const int count = static_cast<int>(categories.size());
+        const int count = categorySlot(static_cast<int>(categories.size()));
         if (count <= 1) return 70.0f;
         const float bottom_margin = height < 800.0f ? 28.0f : 44.0f;
         const float max_pill = height < 800.0f ? 42.0f : 52.0f;
@@ -791,7 +812,8 @@ struct Layout {
         const float max_pill = height < 800.0f ? 42.0f : 52.0f;
         const float gap = height < 800.0f ? 8.0f : 12.0f;
         const float pill = std::min(max_pill, std::max(28.0f, step - gap));
-        return {56, rail_top + index * step, railRight() - 22, rail_top + pill + index * step};
+        const float top = rail_top + static_cast<float>(categorySlot(index)) * step;
+        return {56, top, railRight() - 22, top + pill};
     }
     // Back: a glass dot level with the heading (the rail's pill glides up onto it); backBar is the line at the bottom the file browser's buttons use.
     Rect backButton() const { return {56, 86, 92, 122}; }
@@ -925,7 +947,7 @@ struct Layout {
         return actionButton(index, scroll);
     }
     int hitRail(float x, float y) const {
-        for (int i = 0; i < static_cast<int>(categories.size()); ++i) if (categoryRail(i).contains(x, y)) return i;
+        for (int i = 0; i < static_cast<int>(categories.size()); ++i) if (categoryOpen(i) && categoryRail(i).contains(x, y)) return i;
         return -1;
     }
     int hitRow(float x, float y, int count, float scroll) const {

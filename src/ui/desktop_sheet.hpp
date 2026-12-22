@@ -22,7 +22,7 @@ struct Sheet {
     float max_width = 1160, max_height = 860;
     float dock = 0;
     Rect panel() const {
-        if (dock > 0) return {dock, title_h, width, height};
+        if (dock > 0) return {dock, title_h, width, height - bottom_inset};
         const float w = std::min(max_width, width - 48), h = std::min(max_height, height - title_h - 28);
         const float left = std::round((width - w) * 0.5f);
         const float top = std::round(title_h + std::max(12.0f, (height - title_h - h) * 0.5f));
@@ -139,6 +139,15 @@ inline bool navGroupStart(int category) {
     return category == static_cast<int>(settings_ui::Category::audio) ||
            category == static_cast<int>(settings_ui::Category::plugins);
 }
+// The line between groups is drawn above this category: the first open one of its group, with something above it.
+inline bool navDivider(int category) {
+    if (!settings_ui::categoryOpen(category) || settings_ui::categorySlot(category) == 0) return false;
+    for (int k = category; k >= 0; --k) {
+        if (k < category && settings_ui::categoryOpen(k)) return false;
+        if (navGroupStart(k)) return true;
+    }
+    return false;
+}
 
 // Segoe Fluent / MDL2 glyphs of the categories.
 inline wchar_t categoryGlyph(int category) {
@@ -156,7 +165,7 @@ inline wchar_t categoryGlyph(int category) {
     case Category::controllers: return 0xE7FC;
     case Category::plugins: return 0xEA86;
     case Category::companion: return 0xE8F2;
-    case Category::storage: return 0xEDA2; // HardDrive / SSD glyph.
+    case Category::profiles: return 0xE716; // People.
     default: return 0xE770;
     }
 }
@@ -234,7 +243,13 @@ struct Layout : Sheet {
     float navRight() const { return panel().left + nav_width; }
     float navTop(int i) const {
         float y = panel().top + sheet_header + 12;
-        for (int k = 0; k < i; ++k) y += nav_row + nav_gap + (navGroupStart(k + 1) ? nav_group_gap : 0.0f);
+        bool above = false, gap = false; // A group's gap stands before its first open category.
+        for (int k = 0; k <= i; ++k) {
+            gap = gap || navGroupStart(k);
+            if (!settings_ui::categoryOpen(k)) continue;
+            if (above) y += nav_row + nav_gap + (gap ? nav_group_gap : 0.0f);
+            above = true; gap = false;
+        }
         return y;
     }
     Rect navRow(int i) const {
@@ -243,7 +258,7 @@ struct Layout : Sheet {
         return {p.left + 12, y, navRight() - 12, y + nav_row};
     }
     int hitNav(float x, float y) const {
-        for (int i = 0; i < static_cast<int>(settings_ui::categories.size()); ++i) if (navRow(i).contains(x, y)) return i;
+        for (int i = 0; i < static_cast<int>(settings_ui::categories.size()); ++i) if (settings_ui::categoryOpen(i) && navRow(i).contains(x, y)) return i;
         return -1;
     }
     float contentLeft() const { return navRight() + pad; }

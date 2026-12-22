@@ -12,6 +12,7 @@
 using namespace companion_app;
 
 void Launcher::openCompanion() {
+    if (!profileMay(profiles::Action::companion)) return;
     if (!companionAvailable()) return;
     rememberPlace(); cancelEnterHold();
     companion_.hover = false; companion_.hover_motion.snap(0);
@@ -54,7 +55,7 @@ void Launcher::companionBegin() {
     companion_.chat_started = companion_.chat_updated = std::max(companionNow(), companion_.chat_started + 1);
     companion_.closing = false; companion_.chat.ended = false;
     if (companion_.persist) // Her oldest conversations go.
-        work_.start([config = userConfigDirectory(), look = companionLook(), io = companion_.chat_io] {
+        work_.start([config = profileDirectory(), look = companionLook(), io = companion_.chat_io] {
             std::lock_guard lock(io->mutex);
             companion::chats::prune(config, look, companion::chats::keep);
         });

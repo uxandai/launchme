@@ -120,11 +120,6 @@ void Renderer::drawFileBrowser() {
         brush(ink);
         target_->FillRoundedRectangle(corners::rect(box(r), radius, radius), solid_.Get());
     };
-    // Rail places and list rows: pills without an outline.
-    const auto fillPill = [&](settings_ui::Rect r, D2D1_COLOR_F ink) {
-        brush(ink);
-        target_->FillRoundedRectangle(pill(box(r)), solid_.Get());
-    };
     const auto chevron = [&](float x, float y, D2D1_COLOR_F ink) {
         line(x - 4, y - 6, x + 2, y, ink, 1.8f);
         line(x + 2, y, x - 4, y + 6, ink, 1.8f);
@@ -148,13 +143,10 @@ void Renderer::drawFileBrowser() {
     // Rail: a solid white pill on the focused place (or Back), a faint one on the open folder's place.
     const int active = ui.activePlace();
     const int shown_places = std::min(static_cast<int>(ui.places.size()), layout.placeCapacity());
-    if (active >= 0 && active < shown_places && !(ui.focus == Focus::places && ui.place == active))
-        fillPill(layout.place(active), gray(1, 0.07f));
-    if (ui.focus == Focus::places && ui.place >= 0 && ui.place < shown_places) fillPill(layout.place(ui.place), gray(0.91f));
     for (int i = 0; i < shown_places; ++i) {
         const auto r = layout.place(i);
         const bool solid = ui.focus == Focus::places && ui.place == i;
-        const auto ink = solid ? gray(0.08f) : gray(i == active ? 0.96f : 0.62f);
+        const auto ink = draw(ui::Entry{.r = r, .current = i == active, .focused = solid});
         drawPlaceGlyph(ui.places[i].icon, r.left + 34, middle(r), ink);
         textLine(ui.places[i].label, r.left + 62, middle(r), r.right - r.left - 74, category_font_.Get(), ink);
     }
@@ -174,7 +166,7 @@ void Renderer::drawFileBrowser() {
         const auto r = layout.row(i, ui.scroll);
         const float y = middle(r);
         const bool selected = i == ui.selected;
-        fillPill(r, gray(1, selected ? (ui.focus == Focus::list ? 0.12f : 0.07f) : ui.hover == i ? 0.05f : 0.034f));
+        draw(ui::Entry{.r = r, .current = selected, .focused = selected && ui.focus == Focus::list, .plate = true, .hover = ui.hover == i ? 1.0f : 0.0f});
         const float shade = entry.hidden ? 0.55f : 0.93f;
         drawFileGlyph(entry.kind, r.left + 36, y, entry.kind == Kind::up ? gray(0.75f) : entry.kind == Kind::file ? gray(shade * 0.85f) : gray(shade));
         const float detail_width = entry.detail.empty() ? 0.0f : std::min(300.0f, (r.right - r.left) * 0.34f);

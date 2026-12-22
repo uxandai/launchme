@@ -431,6 +431,7 @@ bool Launcher::homeRowActivate(const Row& row) {
 }
 
 void Launcher::openCollectionPage(const std::string& id, bool rename) {
+    if (!profileMay(profiles::Action::edit_collections)) return;
     const auto* c = homeRowCollection(id);
     if (!c) return;
     const auto name = c->name;

@@ -95,7 +95,7 @@ void Launcher::pollJumpList() {
     if (!hwnd_ || closing_) return;
     const auto now = GetTickCount64();
     // A waiting command: the tasks at once, a game once the library holds it (or give up after a minute).
-    if (!jump_pending_.empty() && !launchAnimationActive()) {
+    if (!jump_pending_.empty() && !launchAnimationActive() && !profiles_.sign_in.open) { // "Kto gra?" first: the command waits for its person.
         const auto command = jump_pending_;
         if (command == L"settings") { jump_pending_.clear(); if (!settingsOpen()) openSettings(); }
         else if (command == L"tv") { jump_pending_.clear(); if (desktop_mode_) setDesktopMode(false); }

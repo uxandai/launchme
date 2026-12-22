@@ -211,7 +211,7 @@ std::vector<Game> Launcher::trayRecentGames() const {
     // As the taskbar's Jump List: public games, last played first, without those taken off Ostatnio grane.
     std::vector<const Game*> played;
     for (const auto& game : grouped_library_)
-        if (isGame(game) && game.last_played && game.visibility == GameVisibility::public_game && !recentHidden(game)) played.push_back(&game);
+        if (isGame(game) && game.last_played && game.visibility == GameVisibility::public_game && !recentHidden(game) && profileSees(game)) played.push_back(&game);
     const size_t count = std::min<size_t>(tray_menu::recent_limit, played.size());
     std::partial_sort(played.begin(), played.begin() + static_cast<std::ptrdiff_t>(count), played.end(),
                       [](const Game* a, const Game* b) { return a->last_played > b->last_played; });

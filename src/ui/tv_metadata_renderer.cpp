@@ -69,8 +69,7 @@ void Renderer::desktopDialogSheet(settings_ui::Rect p, const std::wstring& title
     textLine(title, p.left + 22, p.top + 28, p.right - p.left - 82, desktop_title_font_.Get(), palette::text());
     line(p.left, p.top + 56, p.right, p.top + 56, gray(1, 0.06f), 1);
     const settings_ui::Rect c{p.right - 48, p.top + 10, p.right - 12, p.top + 46};
-    if (close_hover) desktopFill(c, 8, gray(1, 0.08f));
-    desktopGlyph(desktop_ui::glyph::close, (c.left + c.right) * 0.5f, (c.top + c.bottom) * 0.5f, 12, gray(close_hover ? 0.98f : 0.72f));
+    draw(ui::IconButton{.r = c, .icon = desktop_ui::glyph::close, .size = 12, .hover = close_hover ? 1.0f : 0.0f});
 }
 
 Renderer::Cover* Renderer::dialogImage(Cover& slot, const ImageBytes& bytes) {

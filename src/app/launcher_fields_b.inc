@@ -159,6 +159,18 @@
     // The game's script before its launch: true when one runs and `then` continues the launch after it.
     bool launchScriptBefore(const Game& game, std::function<void(Launcher&)> then);
     void launchScriptsStarted(const Game& game);        // beginGameSession: after the start; its exit is awaited.
+    // The graphics card's profile for the time of a game (src/platform/gpu_profiles.hpp).
+    void gpuProfilesFind();                              // Once, on a worker: the tool and its profiles.
+    void gpuProfileStarted(const std::string& key, const std::wstring& name);
+    void gpuProfileEnded(const std::string& key);
+    void gpuProfileBack(const std::string& back);        // That one on again, unless another game runs with its own.
+    std::wstring gpuProfileLabel(int choice) const;       // launch_choices_.gpu: "Bez zmian", "Profil 2", the name.
+    std::function<gpu_profiles::Tool()> gpu_find_ = gpu_profiles::find; // Tests put their own here.
+    gpu_profiles::Tool gpu_tool_;
+    std::vector<std::string> gpu_choices_;
+    bool gpu_looked_ = false;
+    struct GpuSession { std::wstring name; std::string back; };
+    std::map<std::string, GpuSession> gpu_sessions_;     // Games running with a profile of their own: what follows them.
     void launchScriptsEnded(const std::string& key);    // launchFlagsEnd: the session ended.
     void customEditorTab(custom_game_ui::Tab tab);
     void customEditorTestScript(int field);             // "Testuj" beside a script's field.
@@ -324,15 +336,6 @@
     float glassy_tip_alpha_ = 0;
     int glassy_tip_item_ = -1;
     BoxGlide glassy_action_glide_{};
-    // Retro home state (src/app/retro.cpp): the first row shown, the pointer, the blink's half, the details' game.
-    size_t retro_first_ = 0;
-    int retro_row_hover_ = -1, retro_arrow_hover_ = -1;
-    bool retro_blink_ = false;
-    std::string retro_details_key_;
-    // Wee home state (src/app/wee.cpp): the focused bottom button (-1: the channels), the sliding page, the pointer.
-    int wee_button_ = -1, wee_button_hover_ = -1, wee_tile_hover_ = -1, wee_arrow_hover_ = -1;
-    float wee_page_ = 0, wee_focus_ = 1;
-    size_t wee_focus_index_ = SIZE_MAX;
     BoxGlide category_rail_glide_; // Category rail: focused category pill.
     Spring achievements_scroll_glide_;
     bool achievements_scroll_valid_ = false;

@@ -6,6 +6,8 @@
 #include "platform/frame_clock.hpp"
 #include "platform/app_identity.hpp"
 #include "platform/profile_transfer.hpp"
+#include "platform/profiles.hpp"
+#include "platform/unix_time.hpp"
 #include "platform/text_encoding.hpp"
 
 #include <Windows.h>
@@ -41,6 +43,16 @@ HWND main_window = nullptr;
 // GUID_CONSOLE_DISPLAY_STATE (WinNT.h), defined here so no GUID library is needed.
 constexpr GUID console_display_state{0x6fe69556, 0x704a, 0x47a0, {0x8f, 0x24, 0xc2, 0x8d, 0x93, 0x6f, 0xda, 0x47}};
 #endif
+bool ask_who_plays = false; // Several people, or a PIN: "Kto gra?" before anything is shown (chooseProfile).
+bool reset_pins = false; // --reset-pins: a forgotten PIN.
+// Whose data this process reads. Decided once, before anything is read.
+void chooseProfile(const std::filesystem::path& root) {
+    if (reset_pins && !profiles::resetPins(root)) diagnostics::log("error", "PINs were not reset");
+    const auto people = profiles::load(root).store;
+    const auto start = profiles::start(people, profiles::takeTicket(root, unix_time::now()));
+    ask_who_plays = start.ask;
+    if (start.id != people.owner().id) setProfileDirectory(profiles::folder(root, start.id));
+}
 constexpr WPARAM DBT_DEVNODES_CHANGED_VALUE = 0x0007; // Dbt.h: a device was added or removed.
 #ifdef _WIN32
 
@@ -164,6 +176,7 @@ LRESULT CALLBACK windowProc(HWND hwnd, UINT message, WPARAM wparam, LPARAM lpara
     switch (message) {
     case WM_CREATE: {
         auto instance = std::make_unique<Launcher>();
+        if (ask_who_plays) instance->askWhoPlays();
         if (!instance->initialize(hwnd)) return -1;
         SetWindowLongPtrW(hwnd, GWLP_USERDATA, reinterpret_cast<LONG_PTR>(instance.release()));
         return 0;
@@ -473,7 +486,7 @@ LRESULT CALLBACK windowProc(HWND hwnd, UINT message, WPARAM wparam, LPARAM lpara
         return 0;
     case WM_CHAR:
         if (app && app->padCharEcho(static_cast<wchar_t>(wparam))) return 0;
-        if (app && !app->exitPromptOpen() && !app->powerMenuOpen() && !app->tourOpen()) app->onCharacter(static_cast<wchar_t>(wparam));
+        if (app && !app->exitPromptOpen() && !app->powerMenuOpen() && !app->tourOpen() && !app->signInOpen()) app->onCharacter(static_cast<wchar_t>(wparam));
         return 0;
     case WM_KEYUP:
         if (app) app->soundKey(wparam, false);
@@ -628,6 +641,7 @@ int WINAPI wWinMain(HINSTANCE instance, HINSTANCE, PWSTR, int show_command) {
             if (std::wstring_view(arguments[i]).starts_with(L"--jump=")) jump = arguments[i] + 7;
             else if (std::wstring_view(arguments[i]).starts_with(L"--after-update=")) updated_from = static_cast<DWORD>(_wtoi(arguments[i] + 15));
             else if (std::wstring_view(arguments[i]) == L"--minimized") start_minimized = true;
+            else if (std::wstring_view(arguments[i]) == L"--reset-pins") reset_pins = true;
             else if (std::wstring_view(arguments[i]) == L"--companion-copy" && i + 1 < argument_count) companion_copy = arguments[++i];
         }
         LocalFree(arguments);
@@ -661,6 +675,7 @@ int WINAPI wWinMain(HINSTANCE instance, HINSTANCE, PWSTR, int show_command) {
     struct MutexRelease { HANDLE handle; ~MutexRelease() { if (handle != INVALID_HANDLE_VALUE) { ReleaseMutex(handle); CloseHandle(handle); } } } release{instance_mutex};
     // An import staged by Kopia i przenoszenie (or Playnite's) goes in now: nothing has read the files yet.
     profile_transfer::applyPending(data_folder);
+    chooseProfile(data_folder);
     // A start that fails says why (and logs it) instead of ending without a word.
     const auto startupFailure = [](const wchar_t* what, HRESULT code) {
         wchar_t text[512]{};
@@ -967,6 +982,7 @@ int main(int argc, char** argv) {
         if (argument.starts_with("--jump=")) jump = text_encoding::wideLenient(argument.substr(7));
         else if (argument.starts_with("--after-update=")) updated_from = static_cast<pid_t>(std::strtol(argv[i] + 15, nullptr, 10));
         else if (argument == "--minimized") start_minimized = true;
+        else if (argument == "--reset-pins") reset_pins = true;
         else if (argument == "--companion-copy" && i + 1 < argc) companion_copy = std::filesystem::path(argv[++i]);
     }
     if (companion_copy.empty()) {
@@ -989,6 +1005,7 @@ int main(int argc, char** argv) {
     SingleInstance instance;
     if (!instance.acquire(data_folder, text_encoding::utf8Lenient(jump))) return 0; // The running launcher came to the front (or took the command).
     profile_transfer::applyPending(data_folder); // A staged import goes in before anything reads the files.
+    chooseProfile(data_folder);
     // A start that fails says why (and logs it) instead of ending without a word.
     const auto startupFailure = [](const wchar_t* what, const std::string& detail) {
         std::wstring text = what;

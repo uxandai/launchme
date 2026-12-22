@@ -22,7 +22,7 @@ const Game* Launcher::videoCandidate() const {
         screensaverActive() || gameOverlayOpen()) return nullptr;
     // Never under Ustawienia (Tryb TV and the desktop sheet) or a dialog over the library.
     if (settingsOpen() || customEditorOpen() || fileBrowserOpen() || bulkCoversOpen()) return nullptr;
-    if (snitchActive() || retroActive() || weeActive()) return nullptr; // Their pages have no background for a video.
+    if (snitchActive()) return nullptr; // Their pages have no background for a video.
     if (glassyActive() && !settings_.glassy_video) return nullptr;
     if (screen_ != ScreenMode::library && !glassyActive() && hideGameBackground()) return nullptr; // Library and Glassy previews are inside cards.
     // The library's views with a picture of the focused game: Kinowy (its focused tile) and Lista+ (its panel).
@@ -123,7 +123,7 @@ void Launcher::requestVideoLookup(const Game& game, const std::string& key, bool
 bool Launcher::trailerFullscreenSupported() const {
     if (screen_ != ScreenMode::library && !glassyActive() && hideGameBackground()) return false;
     if (desktop_mode_ || (!settings_.game_videos && !settings_.steam_trailers)) return false;
-    if (snitchActive() || retroActive() || weeActive() || (glassyActive() && !settings_.glassy_video)) return false;
+    if (snitchActive() || (glassyActive() && !settings_.glassy_video)) return false;
     if (topModal() != Modal::none || friends_open_ || quick_open_ || category_menu_open_ || menu_open_) return false;
     if (screen_ == ScreenMode::library) return libraryCinematic() || libraryListPlus();
     return screen_ == ScreenMode::shelves || screen_ == ScreenMode::platform_games ||

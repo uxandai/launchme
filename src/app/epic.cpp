@@ -144,7 +144,7 @@ void Launcher::openEpicInstall(const Game& game) {
     gog_install_ui_.open = true; InvalidateRect(hwnd_, nullptr, FALSE);
 }
 void Launcher::epicInstallAccept() {
-    if (!epic_service_) return;
+    if (!epic_service_ || !profileMay(profiles::Action::install)) return;
     auto& ui = gog_install_ui_;
     if (ui.snapshot.state == gog::InstallState::installing) return;
     if (ui.snapshot.busy()) epic_service_->cancelOperation();

@@ -49,6 +49,7 @@ bool Launcher::unqueueInstall(const Game& game) {
 }
 
 void Launcher::openStoreInstall(const Game& game) {
+    if (!profileMay(profiles::Action::install)) return;
     switch (game.source) {
     case GameSource::gog: openGogInstall(game); break;
     case GameSource::epic: openEpicInstall(game); break;

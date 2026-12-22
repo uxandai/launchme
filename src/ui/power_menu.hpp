@@ -12,7 +12,7 @@
 // The rows follow the Settings choice list's measures (Layout::picker / choice).
 namespace power_menu {
 // The first four follow PowerAction (static_cast between them).
-enum class Item { sleep, hibernate, restart, shutdown, settings, customize, exit, tv_mode, cancel };
+enum class Item { sleep, hibernate, restart, shutdown, settings, customize, exit, tv_mode, cancel, switch_profile };
 
 inline bool systemAction(Item item) {
     return item == Item::sleep || item == Item::hibernate || item == Item::restart || item == Item::shutdown;
@@ -22,8 +22,9 @@ inline int group(Item item) { return systemAction(item) ? 1 : item == Item::canc
 // Drawn in red: the actions that put the PC to sleep, restart it or turn it off.
 inline bool danger(Item item) { return systemAction(item); }
 
-inline std::vector<Item> items(const std::vector<PowerAction>& available) {
+inline std::vector<Item> items(const std::vector<PowerAction>& available, bool several_people = false) {
     std::vector<Item> result{Item::settings, Item::customize, Item::tv_mode, Item::exit};
+    if (several_people) result.insert(result.begin(), Item::switch_profile);
     for (const auto action : available) result.push_back(static_cast<Item>(action));
     result.push_back(Item::cancel);
     return result;
@@ -40,6 +41,7 @@ inline const wchar_t* label(Item item, bool desktop = false) {
     case Item::exit: return tr(L"Zamknij launcher");
     case Item::tv_mode: return desktop ? tr(L"Przejdź do trybu TV") : tr(L"Wyjdź z trybu TV");
     case Item::cancel: return tr(L"Anuluj");
+    case Item::switch_profile: return tr(L"Przełącz profil");
     }
     return L"";
 }
@@ -55,6 +57,7 @@ inline wchar_t icon(Item item) {
     case Item::exit: return 0xE8BB;      // The window's close.
     case Item::tv_mode: return 0xE7F4;   // A TV.
     case Item::cancel: return 0xE72B;    // Back.
+    case Item::switch_profile: return 0xE716; // People.
     }
     return 0xE712;
 }

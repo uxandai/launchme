@@ -39,6 +39,7 @@ void Launcher::openSettings() {
     stopVideo(); video_key_.clear(); // The focused game's video does not play on under Settings.
     audio_.pauseGameMusic(true);
     screen_ = ScreenMode::settings;
+    profiles_.settings_open = false; // An administrator's PIN opens them once.
     color_editor_ = {};
     settings_page_exits_ = false;
     platforms_all_ = false; // Biblioteka: "Więcej platform" starts closed.
@@ -575,6 +576,7 @@ void Launcher::settingsActivate() {
     if (row.id == Id::screensaver_start) { startScreensaver(); return; } // Also while it is switched off: a preview.
     if (transferSetting(row)) return; // Kopia i przenoszenie (transfer.cpp).
     if (storageSettingsActivate(row)) return; // Pamięć masowa (storage.cpp).
+    if (profileSettingsActivate(row)) return; // Profile (profiles.cpp).
     if (saveCenterActivate(row)) return; // Zapisy (save_center.cpp).
     if (row.id == Id::notifications_open) { openNotificationCenter(); return; }
     if (companionSetting(row)) return; // Towarzyszka's rows (companion_settings.cpp).
@@ -797,6 +799,7 @@ bool Launcher::settingsNeedsConfirm(const settings_ui::Row& row) const {
     case Id::screenscraper_clear:
     case Id::mod_cache:
     case Id::storage_clear_cache:
+    case Id::profile_delete:
     case Id::save_restore_entry: // Overwrites the saves there now (a copy of them is kept: Przed ostatnim przywróceniem).
         return true;
     case Id::amazon_helper: return amazon_state_.helper;
@@ -938,9 +941,7 @@ void Launcher::setHomeLayout(int option) {
     // The console rows keep twelve games: rebuild Recent when entering or leaving them.
     const bool recent_count = layout == AppSettings::HomeLayout::psfive || settings_.home_layout == AppSettings::HomeLayout::psfive ||
                               layout == AppSettings::HomeLayout::snitch || settings_.home_layout == AppSettings::HomeLayout::snitch ||
-                              layout == AppSettings::HomeLayout::glassy || settings_.home_layout == AppSettings::HomeLayout::glassy ||
-                              layout == AppSettings::HomeLayout::retro || settings_.home_layout == AppSettings::HomeLayout::retro ||
-                              layout == AppSettings::HomeLayout::wee || settings_.home_layout == AppSettings::HomeLayout::wee;
+                              layout == AppSettings::HomeLayout::glassy || settings_.home_layout == AppSettings::HomeLayout::glassy;
     settings_.home_layout = layout;
     category_rail_focus_ = false;
     closeCategoryMenu(); category_menu_progress_ = 0;
@@ -949,8 +950,6 @@ void Launcher::setHomeLayout(int option) {
     metro_page_ = 0; metro_scroll_ = metro_tab_ = 0; metro_tabs_ = false;
     psfive_action_ = psfive_top_ = psfive_details_ = -1;
     glassy_top_ = glassy_action_ = -1; glassy_scroll_ = 0; glassy_desc_scroll_ = 0;
-    retro_first_ = 0; retro_row_hover_ = retro_arrow_hover_ = -1;
-    wee_button_ = wee_button_hover_ = wee_tile_hover_ = wee_arrow_hover_ = -1; wee_page_ = 0;
     closeQuick(); quick_progress_ = 0; quick_circle_valid_ = false;
     // Metro pages keep a tile per category; positions from a row layout mean nothing there.
     if (layout == AppSettings::HomeLayout::metro) for (auto& category : categories_) category.selected = 0;

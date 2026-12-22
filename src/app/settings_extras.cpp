@@ -169,9 +169,8 @@ bool Launcher::settingsExtraToggle(const Row& row) {
     if (row.id == Id::metro_light || row.id == Id::menu_dialog || row.id == Id::snitch_colour_icons ||
         row.id == Id::glassy_large_tiles || row.id == Id::glassy_title || row.id == Id::glassy_list_meta ||
         row.id == Id::glassy_visualizer || row.id == Id::glassy_video || row.id == Id::glassy_clock ||
-        row.id == Id::qe_categories || row.id == Id::retro_pixel_art) {
+        row.id == Id::qe_categories) {
         auto& flag = row.id == Id::metro_light ? settings_.metro_light :
-                     row.id == Id::retro_pixel_art ? settings_.retro_pixel_art :
                      row.id == Id::snitch_colour_icons ? settings_.snitch_colour_icons :
                      row.id == Id::glassy_large_tiles ? settings_.glassy_large_tiles :
                      row.id == Id::glassy_title ? settings_.glassy_title :
@@ -223,12 +222,6 @@ bool Launcher::settingsExtraChoose(const Row& row) {
     if (emulationSettingsChoose(row)) return true; // Gry emulowane (emulation_library.cpp).
     if (gameModsSettingsChoose(row)) return true;  // Uruchamianie → Mody gier (game_mods.cpp).
     if (readyLookChoose(row)) return true;         // Interfejs → Gotowy wygląd (theme_looks.cpp).
-    if (row.id == Id::retro_theme) {
-        settings_.retro_theme = std::clamp(settings_state_.choice, 0, static_cast<int>(settings_ui::retro_themes.size()) - 1);
-        settings_state_.editing = false;
-        settingsChanged();
-        return true;
-    }
     if (row.id == Id::glassy_tint) {
         settings_.glassy_tint = static_cast<AppSettings::GlassyTint>(std::clamp(settings_state_.choice, 0, 2));
         settings_state_.editing = false;

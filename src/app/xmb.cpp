@@ -288,14 +288,6 @@ void Launcher::wheel(int amount, float mouse_x) {
         dismissMenu(); flixVertical(amount, false); return; // Rows, like the page scroll.
     }
     if (metroActive()) { homePage(amount); return; } // Metro: a page per notch.
-    if (retroActive() && !pending_launch_ && !friends_open_ && !category_menu_open_ && !quick_open_) {
-        if (!cards_.empty()) { // A row per notch, never into the quick bar.
-            const size_t next = static_cast<size_t>(std::clamp(static_cast<int>(selected_) + (amount > 0 ? 1 : -1), 0, static_cast<int>(cards_.size()) - 1));
-            if (next != selected_) { dismissMenu(); focusCard(next); retroEnsureVisible(); audio_.navigate(); }
-        }
-        return;
-    }
-    if (weeActive() && !pending_launch_ && !friends_open_ && !category_menu_open_ && !quick_open_) { weePage(amount > 0 ? 1 : -1); return; } // A page per notch.
     if (glassyActive() && !pending_launch_ && !friends_open_ && !category_menu_open_ && !quick_open_) {
         const auto view = renderer_.viewport();
         const float x = mouse_x >= 0 ? mouse_x / view.scale : 0.0f;

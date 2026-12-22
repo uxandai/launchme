@@ -162,6 +162,30 @@ void Launcher::customEditorFlags(custom_game_ui::State& ui, const Game& game) {
     // With DualSense over Bluetooth on: per game, on unless this game turned it off (dualsense_bt.cpp).
     if (dualSenseBridgeOffered())
         ui.options.push_back({Kind::dualsense, tr(L"Pełna obsługa DualSense po BT"), {}, (bits & launch_flag::dualsense_off) == 0});
+    launchChoicesGpu(ui);
+    launchChoicesShow(ui);
+}
+
+// The graphics card's profile for the time of the game, under the FPS limit. Afterburner does not say which one was
+// on, so there the person also picks the one that follows the game; LACT does, and it comes back by itself.
+void Launcher::launchChoicesGpu(custom_game_ui::State& ui) {
+    gpuProfilesFind();
+    auto& choices = launch_choices_;
+    if (!gpu_tool_ || !ui.flags || choices.game.kind == GameKind::catalog ||
+        std::any_of(ui.options.begin(), ui.options.end(), [](const auto& option) { return option.kind == Kind::gpu_profile; })) return;
+    const auto found = library_state_.gpu_profiles.find(ui.flags_key);
+    const auto saved = found == library_state_.gpu_profiles.end() ? LibraryState::GpuProfile{} : found->second;
+    const auto index = [&](const std::string& name) {
+        const auto at = std::find(gpu_choices_.begin(), gpu_choices_.end(), name);
+        return at == gpu_choices_.end() ? 0 : static_cast<int>(at - gpu_choices_.begin()) + 1;
+    };
+    choices.gpu = {index(saved.during), index(saved.after)};
+    std::vector<custom_game_ui::Option> rows{{Kind::gpu_profile, std::wstring(tr(L"Profil karty graficznej")) + L" · " + gpu_profiles::toolName(gpu_tool_.kind)}};
+    if (gpu_tool_.kind == gpu_profiles::Kind::afterburner) rows.push_back({Kind::gpu_profile_after, tr(L"Profil po wyjściu z gry")});
+    const auto limit = std::find_if(ui.options.begin(), ui.options.end(), [](const auto& option) { return option.kind == Kind::fps_limit || option.kind == Kind::log; });
+    const auto place = limit != ui.options.end() && limit->kind == Kind::fps_limit ? limit + 1 : limit;
+    if (ui.option >= static_cast<int>(place - ui.options.begin()) && ui.option > 0) ui.option += static_cast<int>(rows.size()); // The focus stays on its row.
+    ui.options.insert(place, std::make_move_iterator(rows.begin()), std::make_move_iterator(rows.end()));
     launchChoicesShow(ui);
 }
 
@@ -193,7 +217,8 @@ void Launcher::launchChoicesShow(custom_game_ui::State& ui) const {
             const int lim = choices.fps_limits[static_cast<size_t>(choices.fps_index)];
             option.value = lim < 0 ? (settings_.fps_limit ? std::wstring(tr(L"Jak globalny")) + L" (" + std::to_wstring(settings_.fps_limit) + L" FPS)" : std::wstring(tr(L"Jak globalny")))
                          : lim == 0 ? std::wstring(tr(L"Bez limitu")) : std::to_wstring(lim) + L" FPS";
-        }
+        } else if (option.kind == Kind::gpu_profile || option.kind == Kind::gpu_profile_after)
+            option.value = gpuProfileLabel(choices.gpu[option.kind == Kind::gpu_profile_after]);
     }
     const bool aurelia = choices.aurelia_shown ? ui.switchOn(Kind::aurelia) : choices.aurelia;
     std::wstring line;
@@ -261,6 +286,9 @@ void Launcher::customEditorOptionStep(int step) {
     } else if (option.kind == Kind::emulator) { if (!walk(choices.emulator, static_cast<int>(choices.emulators.size()))) return; }
     else if (option.kind == Kind::steam_account) { if (!walk(choices.account, static_cast<int>(choices.accounts.size()))) return; }
     else if (option.kind == Kind::fps_limit) { if (!walk(choices.fps_index, static_cast<int>(choices.fps_limits.size()))) return; }
+    else if (option.kind == Kind::gpu_profile || option.kind == Kind::gpu_profile_after) {
+        if (!walk(choices.gpu[option.kind == Kind::gpu_profile_after], static_cast<int>(gpu_choices_.size()) + 1)) return;
+    }
     else option.on = !option.on;
     launchChoicesShow(ui);
     if (ui.flags && !ui.flags_key.empty()) {
@@ -320,6 +348,9 @@ void Launcher::customEditorDropdown(Item owner, int index) {
                 list.items.push_back(lim < 0 ? (settings_.fps_limit ? std::wstring(tr(L"Jak globalny")) + L" (" + std::to_wstring(settings_.fps_limit) + L" FPS)" : std::wstring(tr(L"Jak globalny")))
                                    : lim == 0 ? std::wstring(tr(L"Bez limitu")) : std::to_wstring(lim) + L" FPS");
             list.chosen = choices.fps_index;
+        } else if (kind == Kind::gpu_profile || kind == Kind::gpu_profile_after) {
+            for (int i = 0; i <= static_cast<int>(gpu_choices_.size()); ++i) list.items.push_back(gpuProfileLabel(i));
+            list.chosen = choices.gpu[kind == Kind::gpu_profile_after];
         } else return;
     }
     if (list.items.empty()) return;
@@ -402,6 +433,7 @@ void Launcher::customEditorDropdownChoose(int item) {
         choices.display_platform = item;
     } else if (kind == Kind::steam_account) choices.account = item;
     else if (kind == Kind::fps_limit && item < static_cast<int>(choices.fps_limits.size())) choices.fps_index = item;
+    else if (kind == Kind::gpu_profile || kind == Kind::gpu_profile_after) choices.gpu[kind == Kind::gpu_profile_after] = item;
     else if (kind == Kind::emulator && item < static_cast<int>(choices.emulators.size())) {
         choices.emulator = item;
         if (choices.emulators[static_cast<size_t>(item)].pick) {
@@ -507,6 +539,18 @@ void Launcher::launchChoicesSave(const std::string& key) {
         } else if (choices.emulator != gameEmulatorIndex(game, gameEmulatorChoices(game))) {
             if (choices.emulator == 0) setGameEmulator(game, std::nullopt);
             else setGameEmulator(game, LibraryState::GameEmulator{choice.id, choice.program.wstring()});
+        }
+    }
+    if (gpu_tool_) {
+        const auto name = [&](int choice) { return choice > 0 && choice <= static_cast<int>(gpu_choices_.size()) ? gpu_choices_[static_cast<size_t>(choice) - 1] : std::string{}; };
+        const LibraryState::GpuProfile wanted{name(choices.gpu[0]), choices.gpu[0] ? name(choices.gpu[1]) : std::string{}};
+        const auto found = library_state_.gpu_profiles.find(key);
+        const auto current = found == library_state_.gpu_profiles.end() ? LibraryState::GpuProfile{} : found->second;
+        if (wanted.during != current.during || wanted.after != current.after) {
+            if (wanted.during.empty()) library_state_.gpu_profiles.erase(key);
+            else library_state_.gpu_profiles[key] = wanted;
+            library_state_dirty_ = true;
+            saveLibraryPreferences();
         }
     }
     if (choices.account >= 0 && choices.account < static_cast<int>(choices.accounts.size())) {

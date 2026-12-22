@@ -87,6 +87,7 @@ void Launcher::quickAccept() {
 }
 
 void Launcher::togglePrivateCategory() {
+    if (!profileMay(profiles::Action::private_games)) return;
     if (cropOpen() || devicesOpen() || artworkOpen() || pending_launch_) return;
     if (!private_shelf_ && private_category_.games.empty()) return;
     rememberPlace();
@@ -147,7 +148,7 @@ void Launcher::focusCategoryRail(bool focus) {
 
 void Launcher::openCategoryMenu() {
     if (categoryRailActive()) { focusCategoryRail(true); return; }
-    if (metroActive() || snitchActive() || glassyActive() || retroActive() || weeActive()) return; // Metro has tabs; snitch and Wee have no categories; Glassy and Retro use LB/RB.
+    if (metroActive() || snitchActive() || glassyActive()) return; // Metro has tabs; snitch has no categories; Glassy uses LB/RB.
     if (psfiveActive() && (categories_.size() <= psfiveVisibleTabs() || psfiveStrip())) return; // The strip has every category.
     if (categories_.size() < 2 || pending_launch_) return;
     dismissMenu();
@@ -294,7 +295,7 @@ void Launcher::contextClick(float mouse_x, float mouse_y) {
     }
     if (libraryDialogOpen()) return;
     if (gogInstallOpen() || recompOpen()) return;
-    if (pending_launch_ || friends_open_ || category_menu_open_ || quick_open_ || exit_prompt_ || power_menu_ || tour_.open) return;
+    if (pending_launch_ || friends_open_ || category_menu_open_ || quick_open_ || exit_prompt_ || power_menu_ || tour_.open || profiles_.sign_in.open) return;
     if (screen_ != ScreenMode::shelves && screen_ != ScreenMode::platform_games && !gridScreen(screen_)) {
         // Details, Settings, a store...: with only a mouse the right button is Back, as B on the pad.
         if (topModal() == Modal::none && !menu_open_ && !launchAnimationActive()) back();

@@ -366,6 +366,7 @@
     Microsoft::WRL::ComPtr<ID2D1Bitmap> video_bitmap_;
     // Tapeta: its picture, its video's latest frame, where it shows, whether this frame drew it.
     Cover wallpaper_;
+    Cover sign_in_picture_;
     Microsoft::WRL::ComPtr<ID2D1Bitmap> wallpaper_video_, wallpaper_preview_video_;
     float wallpaper_video_brightness_ = 0.35f; // Follows the frames; one kept on the GPU is taken as dark.
     Microsoft::WRL::ComPtr<ID2D1Bitmap> boot_video_;
@@ -575,11 +576,6 @@
     std::array<Microsoft::WRL::ComPtr<IDWriteTextFormat>, 4> font_samples_; // Dostosuj wygląd: each font in its own face.
     Microsoft::WRL::ComPtr<IDWriteFontCollection1> sst_fonts_;
     Microsoft::WRL::ComPtr<IDWriteFontCollection1> lexend_fonts_; // The Lexend files beside the program.
-    Microsoft::WRL::ComPtr<IDWriteFontCollection1> pixel_fonts_; // Press Start 2P beside the program (the Retro layout).
-    std::array<Microsoft::WRL::ComPtr<IDWriteTextFormat>, 4> retro_fonts_; // retroFont: made on first use.
-    // Retro's focused poster made small (retroPoster): for this source bitmap and theme.
-    Microsoft::WRL::ComPtr<ID2D1Bitmap> retro_pixel_, retro_pixel_source_;
-    int retro_pixel_theme_ = -1;
     Microsoft::WRL::ComPtr<IWICImagingFactory> wic_;
     // The achievement toast's icon (achievement_toast_renderer.cpp): for one toast, on one target.
     Microsoft::WRL::ComPtr<ID2D1Bitmap> toast_icon_;

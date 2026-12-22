@@ -236,56 +236,6 @@ void Renderer::drawLayoutScene(int option, D2D1_RECT_F picture, float time, floa
         rect(169, 91, 30, 9, mix(light, focus_ink, vertical), 4.5f);
         frame(169, 91, 30, 9, faded(ring, vertical), 4.5f);
         rect(203, 91, 21, 9, light, 4.5f);
-    } else if (option == 7) {
-        // Retro: a green phosphor screen in a thick frame; the cursor bar walks the list, the next
-        // category's list replaces it; the poster stands on the right.
-        const auto border = D2D1::ColorF(0.01f, 0.03f, 0.015f), screen = D2D1::ColorF(0.015f, 0.07f, 0.035f);
-        const auto phosphor = D2D1::ColorF(0.26f, 1.0f, 0.48f), faint = D2D1::ColorF(0.10f, 0.6f, 0.27f);
-        rect(0, 0, scene_width, scene_height, border, 0);
-        rect(8, 6, scene_width - 16, scene_height - 12, screen, 0);
-        frame(8, 6, scene_width - 16, scene_height - 12, phosphor, 0);
-        rect(12, 19, scene_width - 24, 1, faint, 0);
-        rect(12, scene_height - 19, scene_width - 24, 1, faint, 0);
-        rect(16, 11, 26, 4, phosphor, 0);
-        rect(98, 11, 44, 4, faint, 0);
-        rect(scene_width - 38, 11, 20, 4, phosphor, 0);
-        if (std::fmod(time, 1.0f) < 0.55f) rect(100, scene_height - 15, 40, 3, phosphor, 0);
-        const float cursor = std::floor(horizontal * 3.0f + 0.5f);
-        const float fade = 1 - smoothFade(vertical * 2);
-        for (int row = 0; row < 5; ++row) {
-            const float y = 25 + row * 9.5f;
-            const bool focus = row == static_cast<int>(cursor);
-            if (focus) rect(16, y - 1.5f, 116, 8, faded(phosphor, 0.35f + 0.65f * fade), 0);
-            rect(26, y + 1, (row % 2 ? 62.0f : 84.0f) - row * 3.0f, 3, focus ? D2D1_COLOR_F(screen) : faded(phosphor, 0.35f + 0.65f * fade), 0);
-            if (focus) rect(18, y + 0.5f, 3, 4, screen, 0);
-        }
-        rect(152, 25, 36, 52, faded(faint, 0.55f), 0);
-        frame(152, 25, 36, 52, phosphor, 0);
-        for (int f = 0; f < 3; ++f) rect(194, 30 + f * 8.0f, 26 - f * 4.0f, 3, faint, 0);
-    } else if (option == 8) {
-        // Wee: twelve rounded channels on a light page, the blue ring walking them; the next page
-        // slides in; the curved bar with its two round buttons below.
-        rect(0, 0, scene_width, scene_height, D2D1::ColorF(0.945f, 0.95f, 0.955f), 4);
-        const auto channel = D2D1::ColorF(1, 1, 1), rim = D2D1::ColorF(0.78f, 0.80f, 0.82f);
-        const auto blue = D2D1::ColorF(0.204f, 0.745f, 0.929f);
-        const float slide = vertical * scene_width;
-        for (int page = 0; page < 2; ++page)
-            for (int slot = 0; slot < 12; ++slot) {
-                const float x = 30 + (slot % 4) * 46.0f + page * scene_width - slide, y = 7 + (slot / 4) * 21.0f;
-                if (x > scene_width || x + 42 < 0) continue;
-                rect(x, y, 42, 18, channel, 4);
-                frame(x, y, 42, 18, rim, 4);
-                rect(x + 2.5f, y + 2.5f, 37, 13, slot % 3 ? D2D1::ColorF(0.86f, 0.89f, 0.92f) : D2D1::ColorF(0.74f, 0.85f, 0.92f), 3.0f);
-            }
-        const float focus = std::floor(horizontal * 3.0f + 0.5f);
-        frame(30 + focus * 46.0f - 1 - slide, 6, 44, 20, blue, 5);
-        rect(0, 74, scene_width, 22, D2D1::ColorF(0.86f, 0.88f, 0.9f), 0);
-        rect(0, 73.5f, scene_width, 1.2f, blue, 0);
-        rect(108, 68, 24, 4, D2D1::ColorF(0.62f, 0.65f, 0.68f), 1);
-        for (const float cx : {22.0f, scene_width - 22.0f}) {
-            rect(cx - 10, 76, 20, 20, channel, 10);
-            frame(cx - 10, 76, 20, 20, rim, 10);
-        }
     } else if (option == 5) {
         // snitch: equal covers, selected title above, compact circular shortcuts below.
         rect(0, 0, scene_width, scene_height, white(0.14f), 4);

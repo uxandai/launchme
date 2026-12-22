@@ -127,7 +127,7 @@ inline float rowsHeight(const std::vector<Row>& rows) { return rows.empty() ? 0 
 // ---- Menus -----------------------------------------------------------------------------------
 
 enum class Action {
-    none, play, suspend, close_game, details, favorite, collections, collection_toggle, collection_new, collection_manage,
+    none, switch_profile, play, suspend, close_game, details, favorite, collections, collection_toggle, collection_new, collection_manage,
     versions, artwork, retry_art, missing_art, identify, folder, hide, steam_private, exclude, plugin, sort, section_rename, section_games,
     tile_option, section_options, section_delete, section_up, section_down, section_tv, section_hide, clear_marks, select_all, store_page, downloads, merge, companion_change, companion_mind,
     companion_settings, uninstall, launch_options, aurelia, steam_account, remove_game,
@@ -523,6 +523,10 @@ inline Rect stripButton(int i, float client_width, float dpi) {
 // ---- Geometry --------------------------------------------------------------------------------
 
 inline constexpr float title_h = 48, grid_pad = 28, caption_h = 44, gap_x = 20, gap_y = 18;
+// What the player's bar takes at the bottom of the window (0: not shown): the sidebar, the library and the docked
+// pages end above it. Kept by Launcher::desktopLayout.
+inline float bottom_inset = 0;
+inline constexpr float player_bar_height = 68;
 inline constexpr float logo_height = 18; // launchme's logo in the window's top bar (Renderer::drawLaunchmeLogo).
 inline constexpr float poster_min = 112, poster_max = 240, poster_default = 156;
 inline constexpr float tool_size = 36, tool_gap = 2, window_button = 46;

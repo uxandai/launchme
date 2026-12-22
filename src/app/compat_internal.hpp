@@ -41,35 +41,49 @@ inline std::wstring runnerWarning(const std::vector<compat_tools::Tool>& tools, 
         tr(L"Uwaga: ten prefiks utworzyło Wine, a wybrana wersja to Proton. Może go uszkodzić: lepiej użyć osobnego prefiksu.");
 }
 
-// The accordion's sections: the catalog's, with the DLL overrides (from Proton i Wine) of their own.
+// The accordion's sections, by what the options are for.
 struct Fold {
     const char* id;
-    std::optional<catalog::Section> section;
+    catalog::Purpose purpose;
+    const wchar_t* group; // The heading it starts, if any.
+    wchar_t icon;
     const wchar_t* title;
     const wchar_t* description;
 };
 inline constexpr Fold folds[] = {
 #ifdef __APPLE__
-    {"runner", catalog::Section::runner, trKey(L"Wine i prefiks"), trKey(L"Wersja Wine i prefiks gry.")},
-    {"proton", catalog::Section::proton, L"Wine", trKey(L"Pamięć gier 32-bitowych, język i logi.")},
+    {"runner", catalog::Purpose::runner, nullptr, 0xE7B8, trKey(L"Wine i prefiks"), trKey(L"Wersja Wine i prefiks gry.")},
 #else
-    {"runner", catalog::Section::runner, trKey(L"Proton / Wine i prefiks"), trKey(L"Wersja Protona lub Wine, prefiks gry i umu-launcher.")},
-    {"proton", catalog::Section::proton, trKey(L"Proton i Wine"), trKey(L"Synchronizacja, DirectX, HDR, FSR, pady, dźwięk i logi.")},
+    {"runner", catalog::Purpose::runner, nullptr, 0xE7B8, trKey(L"Proton / Wine i prefiks"), trKey(L"Wersja Protona lub Wine, prefiks gry i umu-launcher.")},
 #endif
-    {"mac", catalog::Section::mac, trKey(L"Grafika na Macu"), trKey(L"Silnik grafiki, DLSS i skalowanie MetalFX, ray tracing, licznik FPS.")},
-    {"extras", catalog::Section::extras, trKey(L"Dodatki i obejścia"),
-     trKey(L"Niskie opóźnienie, OptiScaler, filmiki, stare DirectX, okna i dźwięk (Proton-CachyOS, GE-Proton).")},
-    {"dll", std::nullopt, trKey(L"Biblioteki DLL"), trKey(L"Mody, ReShade i ładowarki ASI (WINEDLLOVERRIDES).")},
-    {"nvidia", catalog::Section::nvidia, L"NVIDIA", trKey(L"DLSS, Reflex, laptopy z PRIME i pamięć shaderów.")},
-    {"mesa", catalog::Section::mesa, trKey(L"AMD i Mesa"), trKey(L"RADV, Vulkan i OpenGL na kartach AMD i Intel.")},
 #ifdef __APPLE__
-    {"wrappers", catalog::Section::wrappers, trKey(L"Własne polecenie"), trKey(L"Polecenie uruchamiane przed grą.")},
+    {"picture", catalog::Purpose::picture, trKey(L"Obraz i wydajność"), 0xE8B9, trKey(L"Obraz"), trKey(L"Silnik grafiki, ray tracing i rozdzielczość Retina.")},
 #else
-    {"wrappers", catalog::Section::wrappers, trKey(L"Nakładki i wrappery"),
-     trKey(L"GameMode, MangoHud, generowanie klatek lsfg-vk, gamescope i własne polecenie.")},
+    {"picture", catalog::Purpose::picture, trKey(L"Obraz i wydajność"), 0xE8B9, trKey(L"Obraz"), trKey(L"HDR, ray tracing i ostrość obrazu.")},
 #endif
-    {"gamescope", catalog::Section::gamescope, L"Gamescope", trKey(L"Rozdzielczość, skalowanie i limit klatek gamescope.")},
-    {"game", catalog::Section::game, trKey(L"Zmienne i argumenty"), trKey(L"Zmienne środowiska, argumenty, folder roboczy i skrypty.")},
+#ifdef __APPLE__
+    {"upscaling", catalog::Purpose::upscaling, nullptr, 0xE740, trKey(L"Skalowanie obrazu"), trKey(L"DLSS przez MetalFX i skalowanie MetalFX.")},
+#else
+    {"upscaling", catalog::Purpose::upscaling, nullptr, 0xE740, trKey(L"Skalowanie obrazu"), trKey(L"DLSS, FSR i XeSS.")},
+#endif
+    {"frames", catalog::Purpose::frames, nullptr, 0xEC4A, trKey(L"Płynność i opóźnienie"), trKey(L"Generowanie klatek, limit, synchronizacja pionowa i Reflex.")},
+#ifdef __APPLE__
+    {"speed", catalog::Purpose::speed, nullptr, 0xE945, trKey(L"Wydajność"), trKey(L"Synchronizacja Wine i AVX w Rosetcie.")},
+#else
+    {"speed", catalog::Purpose::speed, nullptr, 0xE945, trKey(L"Wydajność"), trKey(L"Wybór karty, pamięć shaderów i synchronizacja Wine.")},
+#endif
+    {"overlay", catalog::Purpose::overlay, nullptr, 0xE9D9, trKey(L"Nakładki i logi"), trKey(L"Licznik klatek w grze i zapis logu.")},
+    {"gamescope", catalog::Purpose::gamescope, nullptr, 0xE770, L"Gamescope", trKey(L"Gra w osobnym ekranie: rozdzielczość, skalowanie i limit klatek.")},
+    {"directx", catalog::Purpose::directx, trKey(L"Gdy coś nie działa"), 0xE81E, trKey(L"Wersje DirectX"), trKey(L"DXVK, VKD3D i zamienniki dla starszych gier i kart.")},
+#ifdef __APPLE__
+    {"fixes", catalog::Purpose::fixes, nullptr, 0xE90F, trKey(L"Poprawki dla gry"), trKey(L"Pamięć gier 32-bitowych, język i znane poprawki.")},
+#else
+    {"fixes", catalog::Purpose::fixes, nullptr, 0xE90F, trKey(L"Poprawki dla gry"), trKey(L"Anti-cheat, filmiki, okna i pamięć.")},
+#endif
+    {"input", catalog::Purpose::input_sound, nullptr, 0xE7FC, trKey(L"Pady i dźwięk"), trKey(L"Gdy gra nie widzi pada albo dźwięk trzeszczy.")},
+    {"isolation", catalog::Purpose::isolation, trKey(L"Zaawansowane"), 0xEA18, trKey(L"Prywatność i integracje"), trKey(L"Piaskownica, osobne foldery i status w Discordzie.")},
+    {"dll", catalog::Purpose::dll, nullptr, 0xEA86, trKey(L"Biblioteki DLL"), trKey(L"Mody, ReShade i ładowarki ASI (WINEDLLOVERRIDES).")},
+    {"game", catalog::Purpose::game, nullptr, 0xE756, trKey(L"Zmienne i argumenty"), trKey(L"Zmienne środowiska, argumenty, własne polecenie i skrypty.")},
 };
 
 // Store launchers installed with a click (Sklepy i launchery): the official installer, downloaded with curl

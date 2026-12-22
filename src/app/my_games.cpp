@@ -151,6 +151,7 @@ void Launcher::forgetCustomArtwork(const Game& game, bool selections) {
 // --- Editor -----------------------------------------------------------------
 
 void Launcher::openCustomEditor(const std::string& id, std::optional<Item> focus) {
+    if (!profileMay(profiles::Action::add_game)) return;
     if (custom_editor_.open) closeCustomEditor(); // Another game's panel (its preview and a new game's identification go).
     custom_game_ui::State ui;
     if (!id.empty()) {
