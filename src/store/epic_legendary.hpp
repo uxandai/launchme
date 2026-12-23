@@ -34,6 +34,8 @@ struct LegendaryOperations {
     std::function<std::filesystem::path(const std::filesystem::path&, const Cancel&)> prepare;
     std::function<ProcessResult(const std::filesystem::path&, const std::filesystem::path&, const std::vector<std::wstring>&,
         const Cancel&, const std::function<void(std::string_view)>&)> invoke;
+    std::function<std::string(const std::wstring& url)> fetch; // A public list; empty: not there.
 };
+bool uninstallManaged(const std::filesystem::path& root, const Game& game, const Cancel& cancel, const LegendaryOperations& operations);
 std::unique_ptr<Runner> makeRunner(const std::filesystem::path&, LegendaryOperations);
 }

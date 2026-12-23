@@ -7,7 +7,7 @@ set(LAUNCHME_PC_SCAN_SOURCES src/library/pc_platforms.cpp src/library/multimc.cp
 set(LAUNCHME_WEB_SOURCES src/net/http.cpp src/net/json.cpp src/platform/user_config.cpp src/platform/user_config_save.cpp)
 set(LAUNCHME_COVER_SOURCES src/artwork/cover_cache.cpp src/artwork/app_art.cpp src/library/app_marks.cpp src/artwork/battlenet_art.cpp src/artwork/gog_art.cpp src/artwork/steamgriddb_search.cpp src/artwork/image_compact.cpp src/artwork/download_art.cpp)
 set(LAUNCHME_GOG_INSTALL_SOURCES src/store/gog_install.cpp src/store/gog_install_native.cpp src/store/store_updates.cpp src/net/http_download.cpp)
-set(LAUNCHME_EPIC_SOURCES src/store/epic_api.cpp src/store/epic_vault.cpp src/store/epic_service.cpp src/store/epic_legendary.cpp)
+set(LAUNCHME_EPIC_SOURCES src/store/epic_api.cpp src/store/epic_vault.cpp src/store/epic_service.cpp src/store/epic_extras.cpp src/store/epic_legendary.cpp)
 
 # Everything in the launcher except its entry point; launcher_ui_tests compiles the same set.
 set(LAUNCHME_APP_SOURCES

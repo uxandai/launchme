@@ -2,6 +2,7 @@
 #include "../model/game.hpp"
 #include "../net/http.hpp"
 #include "account_request.hpp"
+#include "epic_extras.hpp"
 #include "gog_install.hpp" // Shared install progress/modal DTOs; Epic has its own backend.
 #include <chrono>
 #include <functional>
@@ -64,7 +65,9 @@ public:
     virtual void cleanup() {}
     virtual Result install(const Tokens&, const Game&, const gog::InstallRequest&, const Cancel&, const gog::InstallProgress&) = 0;
     virtual Result launch(const Tokens&, const Game&, GameAction&, const Cancel&, bool offline) = 0;
+    virtual Result extras(const Tokens&, const Game&, GameSystem, Extras&, const Cancel&) { return {Failure::unsupported}; }
 };
+struct ExtrasAnswer { std::string product; GameSystem system = GameSystem::windows; std::optional<Extras> extras; };
 std::unique_ptr<Runner> makeRunner(const std::filesystem::path& root);
 class Service {
 public:
@@ -77,6 +80,10 @@ public:
     virtual bool busy() const = 0;
     virtual std::optional<gog::InstallSnapshot> takeInstall() = 0;
     virtual std::optional<LaunchResult> takeLaunch() = 0;
+    // The optional parts of a game, for its install dialog. Not an operation: an install, a launch or a
+    // sync started meanwhile comes first and leaves the answer empty.
+    virtual void askExtras(const Game&, GameSystem) {}
+    virtual std::optional<ExtrasAnswer> takeExtras() { return {}; }
     // An account API call queued for the account worker (which owns the token); its answer is
     // nullopt without a session or on a failed refresh. Shutdown breaks the promise.
     virtual std::future<std::optional<HttpResponse>> request(AccountRequest) {

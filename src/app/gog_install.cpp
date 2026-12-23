@@ -60,7 +60,10 @@ void Launcher::gogInstallKey(WPARAM key, bool repeated) {
     if (!gogInstallOpen()) return;
     if (key == VK_F8 && !repeated) { togglePerformance(); return; }
     if (key == VK_F11 && !repeated) { toggleFullscreen(); return; }
-    if (key == VK_ESCAPE || key == VK_BACK) {
+    if ((key == VK_ESCAPE || key == VK_BACK) && gog_install_ui_.picking && !gog_install_ui_.extras_only) {
+        gog_install_ui_.picking = false; gog_install_ui_.row = install_card::extras; // Back to the dialog itself.
+    }
+    else if (key == VK_ESCAPE || key == VK_BACK) {
         gog_install_ui_.open = false; mouse_transition_until_ = GetTickCount64() + GetDoubleClickTime();
     }
     else if ((key == VK_LEFT || key == VK_RIGHT) && gog_install_ui_.row == 0 && gog_install_ui_.steam) {
@@ -71,6 +74,7 @@ void Launcher::gogInstallKey(WPARAM key, bool repeated) {
     else if ((key == VK_LEFT || key == VK_RIGHT) && gog_install_ui_.row == 0 && !gog_install_ui_.snapshot.busy() && !gog_install_ui_.snapshot.choices.empty()) {
         const int count = static_cast<int>(gog_install_ui_.snapshot.choices.size());
         gog_install_ui_.variant = (gog_install_ui_.variant + count + (key == VK_LEFT ? -1 : 1)) % count;
+        if (count > 1) askEpicExtras(); // The other system's build has its own.
     } else if (key == VK_UP || key == VK_DOWN || key == VK_LEFT || key == VK_RIGHT || key == VK_TAB) {
         // Among the card's rows and buttons, by where they are; Tab goes on along the buttons.
         const auto view = renderer_.viewport();
@@ -78,6 +82,7 @@ void Launcher::gogInstallKey(WPARAM key, bool repeated) {
         int row = to(key == VK_LEFT ? -1 : key == VK_RIGHT ? 1 : 0, key == VK_UP ? -1 : key == VK_DOWN || key == VK_TAB ? 1 : 0);
         if (key == VK_TAB && row == gog_install_ui_.row) row = to(1, 0);
         if (row == gog_install_ui_.row) navigationBoundary(); else { gog_install_ui_.row = row; audio_.navigate(); }
+        gog_install_ui_.first = install_card::first(gog_install_ui_, view.width, view.height);
     } else if ((key == VK_RETURN || key == VK_SPACE) && !repeated) gogInstallAccept();
     InvalidateRect(hwnd_, nullptr, FALSE);
 }
@@ -102,6 +107,20 @@ void Launcher::gogInstallAccept() {
     }
     const bool epic = gog_install_ui::helperInstall(ui.game.source); // One game folder, the helper downloads.
     if (bnet || itch ? false : xbox ? !xbox_service_ : amazon ? !amazon_service_ : ui.game.source == GameSource::epic ? !epic_service_ : !gog_service_) return;
+    if (ui.picking && ui.row != install_card::action && ui.row != install_card::close) {
+        auto& items = ui.extras.items;
+        if (ui.row == install_card::picked) { ui.picking = false; ui.row = install_card::action; }
+        else if (ui.row == install_card::pick_all) {
+            const bool on = !std::all_of(items.begin(), items.end(), [](const auto& item) { return item.on; });
+            for (auto& item : items) item.on = on;
+        } else if (ui.row >= install_card::extra0) epic::toggleExtra(ui.extras, static_cast<size_t>(ui.row - install_card::extra0));
+        audio_.context(); InvalidateRect(hwnd_, nullptr, FALSE);
+        return;
+    }
+    if (ui.game.source == GameSource::epic && ui.row == install_card::extras) {
+        if (!ui.snapshot.busy() && !ui.extras.items.empty()) { ui.picking = true; ui.row = install_card::extra0; ui.first = 0; audio_.context(); InvalidateRect(hwnd_, nullptr, FALSE); }
+        return;
+    }
     if (ui.row == 4) { gogInstallKey(VK_ESCAPE, false); return; }
     if (ui.row == 3) {
         if (bnet) { bnetInstallAccept(); InvalidateRect(hwnd_, nullptr, FALSE); return; }

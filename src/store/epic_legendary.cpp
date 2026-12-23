@@ -4,6 +4,8 @@
 #include "../platform/hashing.hpp"
 #include "../platform/unicode_text.hpp"
 #include "../net/http_download.hpp"
+#include "../net/url_encoding.hpp"
+#include "../i18n/i18n.hpp"
 #include "../platform/atomic_file.hpp"
 #include "../platform/command_line.hpp"
 #include "../platform/text_encoding.hpp"
@@ -241,14 +243,88 @@ public:
         for (const auto* name : {L"user.json", L"user.json.lock", L"assets.json", L"entitlements.json", L"achievements.json", L"aliases.json"}) std::filesystem::remove(profile_ / name, ec);
     }
 };
+// Legendary's settings in Launchme's own profile; with a game's chosen tags, which its `verify` reads there
+// (without them it calls every part left out a missing file).
+bool configure(const std::filesystem::path& profile, const std::string& app = {}, const std::vector<std::string>& tags = {}) {
+    std::string text = "[Legendary]\ndisable_update_check = true\ndisable_update_notice = true\ndisable_auto_aliasing = true\negl_sync = false\n";
+    if (!tags.empty()) {
+        text += "\n[" + app + "]\ninstall_tags = ";
+        for (size_t i = 0; i < tags.size(); ++i) text += (i ? "," : "") + tags[i];
+        text += '\n';
+    }
+    return atomic_file::write(profile / L"config.ini", text);
+}
+std::filesystem::path extrasMark(const std::filesystem::path& root, const std::string& app) {
+    return root / L"installed" / L"epic" / (key_codec::encode(app) + ".extras");
+}
+// The tags an installed game was installed with, sorted; none: all of its files.
+std::vector<std::string> installTags(const json::Value& item) {
+    std::vector<std::string> tags;
+    if (const auto* list = item.get("install_tags"); list && list->type == json::Value::Type::array)
+        for (const auto& tag : list->elements) if (auto text = tag.stringOr(); extraTag(text)) tags.push_back(std::move(text));
+    std::sort(tags.begin(), tags.end());
+    return tags;
+}
+// The DLC installed into a game's folder.
+std::vector<std::string> installedDlc(const json::Value& installed, const std::string& app) {
+    std::vector<std::string> found;
+    const auto* game = installed.get(app);
+    const auto folder = game ? field(*game, "install_path") : std::string{};
+    if (folder.empty()) return found;
+    for (const auto& [id, item] : installed.properties)
+        if (id != app && identifier(id) && flag(item, "is_dlc") && field(item, "install_path") == folder) found.push_back(id);
+    std::sort(found.begin(), found.end());
+    return found;
+}
+// Legendary deletes the files without a tag and those whose tags it wrote down. A game installed whole has
+// none written down, so its tagged files would stay on the disk: all of the build's tags are named first.
+void writeAllTags(const std::filesystem::path& exe, const std::filesystem::path& profile, const std::string& app, const LegendaryOperations& operations, const Cancel& cancel) {
+    const auto file = profile / L"installed.json";
+    auto installed = json::parse(readText(file));
+    const auto item = installed ? installed->properties.find(app) : decltype(installed->properties.end()){};
+    if (!installed || item == installed->properties.end() || !installTags(item->second).empty()) return;
+    const auto platform = field(item->second, "platform");
+    const auto proc = operations.invoke(exe, profile, {L"info", wide(app), L"--offline", L"--json", L"--platform", platform == "Mac" ? L"Mac" : L"Windows"}, cancel, {});
+    const auto info = proc.ok ? json::parse(proc.output) : std::nullopt;
+    const auto* manifest = info ? info->get("manifest") : nullptr;
+    const auto* tags = manifest ? manifest->get("install_tags") : nullptr;
+    if (!tags || tags->type != json::Value::Type::array || tags->elements.size() < 2) return;
+    item->second.properties["install_tags"] = *tags;
+    atomic_file::write(file, json::serialize(*installed));
+}
 class LegendaryRunner final : public Runner {
     std::filesystem::path root_, profile_;
     LegendaryOperations operations_;
     Result setup(std::filesystem::path& exe, const Cancel& cancel) {
         if (!privateDirectory(profile_)) return {Failure::storage};
         // Private Launchme profile: never read/import a Legendary, Heroic or EGL login.
-        if (!atomic_file::write(profile_ / L"config.ini", "[Legendary]\ndisable_update_check = true\ndisable_update_notice = true\ndisable_auto_aliasing = true\negl_sync = false\n")) return {Failure::storage};
+        if (!configure(profile_)) return {Failure::storage};
         exe = operations_.prepare(root_, cancel); return exe.empty() ? Result{Failure::helper} : Result{};
+    }
+    // The published names of a game's tags ("Fortnite": which of them are the game, which are textures).
+    std::string names(const std::string& app, GameSystem system, const Cancel& cancel) {
+        const auto name = app + (system == GameSystem::mac ? "_Mac" : "");
+        const auto kept = root_ / L"epic" / L"extras" / (key_codec::encode(name) + ".json");
+        auto text = operations_.fetch && !cancel() ? operations_.fetch(L"https://api.legendary.gl/v1/sdl/" + url_encoding::component(std::string_view(name)) + L".json") : std::string{};
+        const auto list = text.empty() ? std::nullopt : json::parse(text);
+        if (list && list->type == json::Value::Type::object) { atomic_file::write(kept, text); return text; }
+        return readText(kept, 2 * 1024 * 1024);
+    }
+    // What of this game is optional. The profile is locked and the login written.
+    Result ask(const std::filesystem::path& exe, const std::string& app, GameSystem system, const Cancel& cancel, Extras& out) {
+        const auto proc = operations_.invoke(exe, profile_, {L"info", wide(app), L"--json", L"--platform", system == GameSystem::mac ? L"Mac" : L"Windows"}, cancel, {});
+        if (!proc.ok) return {cancel() ? Failure::cancelled : Failure::helper};
+        const auto installed = json::parse(readText(profile_ / L"installed.json"));
+        const auto* here = installed ? &*installed : nullptr;
+        auto found = readExtras(proc.output, {}, here, app, {});
+        if (!found) return {Failure::invalid};
+        if (found->sizes.size() > 1) { // It has tags: worth asking what they are called.
+            const auto language = text_encoding::utf8(std::wstring(i18n::localeName()).substr(0, 2));
+            if (auto named = readExtras(proc.output, names(app, system, cancel), here, app, language)) found = std::move(named);
+        }
+        out = std::move(*found);
+        atomic_file::write(extrasMark(root_, app), out.items.empty() ? "0" : "1"); // Whether its menu offers Dodatki.
+        return {};
     }
 public:
     LegendaryRunner(std::filesystem::path root, LegendaryOperations operations) : root_(std::move(root)), profile_(root_ / L"epic" / L"legendary"), operations_(std::move(operations)) {}
@@ -264,16 +340,54 @@ public:
         Credentials credentials(profile_); if (!credentials.write(t)) return {Failure::storage};
         const auto app = wide(game.source_id);
         const auto marker = root_ / L"installed" / L"epic" / (key_codec::encode(game.source_id) + ".path");
-        std::error_code ec; std::filesystem::remove(marker, ec);
         const auto installed = json::parse(readText(profile_ / L"installed.json"));
-        const bool repair = installed && installed->get(game.source_id);
+        // Only its extras change: the game stays installed whatever becomes of them.
+        const bool extras_only = request.extras_only && request.extras && installed && installed->get(game.source_id) && regular(marker);
+        std::error_code ec; if (!extras_only) std::filesystem::remove(marker, ec);
+        const auto* before = installed ? installed->get(game.source_id) : nullptr;
+        const bool repair = before && !extras_only;
+        const std::wstring platform = request.system == GameSystem::mac ? L"Mac" : L"Windows";
+        // The game's optional parts: the player's choice; else an installed game keeps what it has, and a
+        // new one gets the usual ones (not Fortnite's 60 GB of extra textures).
+        const auto old_tags = before ? installTags(*before) : std::vector<std::string>{};
+        const auto old_dlc = installed ? installedDlc(*installed, game.source_id) : std::vector<std::string>{};
+        auto extras = request.extras;
+        if (!extras && before) extras = gog::ExtrasChoice{old_tags, old_dlc};
+        if (!extras) {
+            progress(gog::InstallState::loading, 0, 0);
+            if (Extras usual; ask(exe, game.source_id, request.system, cancel, usual)) extras = extrasChoice(usual);
+            if (cancel()) return {Failure::cancelled};
+        }
+        if (!extras) extras.emplace();
+        if (!std::all_of(extras->tags.begin(), extras->tags.end(), extraTag) || !std::all_of(extras->dlc.begin(), extras->dlc.end(), identifier)) return {Failure::invalid};
+        if (!configure(profile_, game.source_id, extras->tags)) return {Failure::storage}; // `verify` reads the tags there.
         std::vector<std::wstring> args{L"-y", repair ? L"repair" : L"install", app, L"--base-path", request.install_directory.parent_path().wstring(),
-            L"--game-folder", request.install_directory.filename().wstring(), L"--platform", request.system == GameSystem::mac ? L"Mac" : L"Windows", L"--skip-dlcs", L"--disable-sdl"};
+            L"--game-folder", request.install_directory.filename().wstring(), L"--platform", platform, L"--skip-dlcs"};
+        if (extras->tags.empty()) args.push_back(L"--disable-sdl");
+        else for (const auto& tag : extras->tags) args.push_back(L"--install-tag=" + wide(tag));
         if (repair) args.push_back(L"--repair-and-update");
         progress(gog::InstallState::downloading, 0, 0);
         DownloadLines lines;
         auto proc = operations_.invoke(exe, profile_, args, cancel, [&](auto line) { if (lines.feed(line)) progress(gog::InstallState::downloading, lines.done(), lines.total()); });
         if (!proc.ok) return {cancel() ? Failure::cancelled : Failure::helper};
+        // DLC of their own: the chosen ones in, the others out.
+        bool dlc_ok = true;
+        for (const auto& dlc : old_dlc) if (std::find(extras->dlc.begin(), extras->dlc.end(), dlc) == extras->dlc.end()) {
+            writeAllTags(exe, profile_, dlc, operations_, cancel);
+            operations_.invoke(exe, profile_, {L"-y", L"uninstall", wide(dlc)}, cancel, {});
+            if (cancel()) return {Failure::cancelled};
+        }
+        for (const auto& dlc : extras->dlc) {
+            DownloadLines own;
+            progress(gog::InstallState::downloading, 0, 0);
+            proc = operations_.invoke(exe, profile_, {L"-y", L"install", wide(dlc), L"--platform", platform, L"--skip-dlcs"}, cancel,
+                [&](auto line) { if (own.feed(line)) progress(gog::InstallState::downloading, own.done(), own.total()); });
+            if (cancel()) return {Failure::cancelled};
+            const auto now = json::parse(readText(profile_ / L"installed.json"));
+            dlc_ok = dlc_ok && proc.ok && now && now->get(dlc);
+        }
+        // Parts only taken away: nothing new to check.
+        if (extras_only && dlc_ok && (old_tags.empty() || std::includes(old_tags.begin(), old_tags.end(), extras->tags.begin(), extras->tags.end()))) return {};
         // Legendary may exit 0 after a failed child download. A full verification
         // and valid executable are required before our local installation marker.
         progress(gog::InstallState::verifying, 0, 0); bool verified = false;
@@ -283,7 +397,7 @@ public:
         const std::filesystem::path dir(wide(field(*item, "install_path")));
         const auto executable = childPath(dir, wide(field(*item, "executable")));
         if (!regular(executable)) return {Failure::invalid};
-        if (const auto prereq = item->get("prereq_info"); prereq && !flag(*prereq, "installed")) {
+        if (const auto prereq = item->get("prereq_info"); prereq && !extras_only && !flag(*prereq, "installed")) {
             const auto path = childPath(dir, wide(field(*prereq, "path")));
             if (!path.empty() && regular(path)) {
                 if (cancel()) return {Failure::cancelled};
@@ -304,7 +418,15 @@ public:
             } else if (!field(*prereq, "path").empty()) return {Failure::invalid};
         }
         if (cancel()) return {Failure::cancelled};
-        return atomic_file::write(marker, utf8(dir.wstring())) ? Result{} : Result{Failure::storage};
+        if (!atomic_file::write(marker, utf8(dir.wstring()))) return {Failure::storage};
+        return dlc_ok ? Result{} : Result{Failure::helper}; // The game can be played; Ponów asks for its DLC again.
+    }
+    Result extras(const Tokens& t, const Game& game, GameSystem system, Extras& out, const Cancel& cancel) override {
+        if (!game.epic_partner.empty() || !identifier(game.source_id)) return {Failure::unsupported};
+        std::filesystem::path exe; auto result = setup(exe, cancel); if (!result) return result;
+        auto lock = lockProfile(profile_); if (!lock) return {Failure::storage};
+        Credentials credentials(profile_); if (!credentials.write(t)) return {Failure::storage};
+        return ask(exe, game.source_id, system, cancel, out);
     }
     Result launch(const Tokens& t, const Game& game, GameAction& action, const Cancel& cancel, bool offline) override {
         if (!game.epic_managed || !identifier(game.source_id)) return {Failure::unsupported};
@@ -442,6 +564,7 @@ std::vector<Game> installedGames(const std::filesystem::path& root) {
         Game g; g.kind = GameKind::store; g.source = GameSource::epic; g.source_id = id; g.epic_managed = true;
         g.name = text_encoding::wideLenient(field(item, "title")); if (g.name.empty()) continue;
         g.install_directory = dir; g.executable = executable; g.manifest_path = marker;
+        g.epic_extras = readText(extrasMark(root, id), 16) != "0"; // Not asked yet: it may have some.
         if (const auto* sz = item.get("install_size"); sz && sz->type == json::Value::Type::number && sz->numeric > 0)
             g.size_bytes = static_cast<uint64_t>(sz->numeric);
         g.play_action = {executable.wstring(), {}, executable.parent_path(), ActionKind::play};
@@ -462,20 +585,43 @@ std::map<std::string, std::string> installedVersions(const std::filesystem::path
     }
     return versions;
 }
-bool uninstallManaged(const std::filesystem::path& root, const Game& game, const Cancel& cancel) {
+bool uninstallManaged(const std::filesystem::path& root, const Game& game, const Cancel& cancel) { return uninstallManaged(root, game, cancel, {prepareLegendary, run, {}}); }
+bool uninstallManaged(const std::filesystem::path& root, const Game& game, const Cancel& cancel, const LegendaryOperations& operations) {
     if (!game.epic_managed || !identifier(game.source_id)) return false;
     const auto profile = root / L"epic" / L"legendary";
-    const auto exe = prepareLegendary(root, cancel);
+    const auto exe = operations.prepare(root, cancel);
     if (exe.empty() || cancel()) return false;
     auto lock = lockProfile(profile);
     if (!lock) return false;
-    // Legendary removes the files and its installed.json entry; no login is needed for that.
-    const auto result = run(exe, profile, {L"-y", L"uninstall", wide(game.source_id)}, cancel);
-    if (!result.ok) return false;
+    const auto marker = root / L"installed" / L"epic" / (key_codec::encode(game.source_id) + ".path");
+    const auto installed = json::parse(readText(profile / L"installed.json"));
+    const auto* item = installed ? installed->get(game.source_id) : nullptr;
+    if (!item) return false;
+    const std::filesystem::path folder(wide(field(*item, "install_path")));
+    // Legendary removes the files and its installed.json entry; no login is needed for that. Without one it
+    // does not know the game's DLC either: they go first, each on its own.
+    auto apps = installedDlc(*installed, game.source_id);
+    apps.push_back(game.source_id);
+    for (const auto& app : apps) {
+        writeAllTags(exe, profile, app, operations, cancel);
+        if (cancel() || !operations.invoke(exe, profile, {L"-y", L"uninstall", wide(app)}, cancel, {}).ok) return false;
+    }
+    const auto left = json::parse(readText(profile / L"installed.json"));
+    if (left && left->get(game.source_id)) return false;
     std::error_code ec;
-    std::filesystem::remove(root / L"installed" / L"epic" / (key_codec::encode(game.source_id) + ".path"), ec);
-    return true;
+    // What the game wrote there itself (logs, shaders). Only the folder Launchme made for it: "Epic-" and its name.
+    const bool own = folder.is_absolute() && folder.filename() == std::filesystem::path(L"Epic-" + wide(game.source_id)) && folder == std::filesystem::path(wide(readText(marker, 32768)));
+    if (own && std::filesystem::exists(folder, ec)) std::filesystem::remove_all(folder, ec);
+    const bool gone = !own || !std::filesystem::exists(folder, ec);
+    std::filesystem::remove(marker, ec);
+    std::filesystem::remove(extrasMark(root, game.source_id), ec);
+    return gone; // Files something still holds open: said, so that the player can look.
 }
 std::unique_ptr<Runner> makeRunner(const std::filesystem::path& root, LegendaryOperations operations) { return std::make_unique<LegendaryRunner>(root, std::move(operations)); }
-std::unique_ptr<Runner> makeRunner(const std::filesystem::path& root) { return makeRunner(root, {prepareLegendary, run}); }
+std::unique_ptr<Runner> makeRunner(const std::filesystem::path& root) {
+    return makeRunner(root, {prepareLegendary, run, [](const std::wstring& url) {
+        const auto answer = httpGet(url, {}, 1024 * 1024);
+        return answer.status == 200 && !answer.truncated ? std::string(answer.body.begin(), answer.body.end()) : std::string{};
+    }});
+}
 }

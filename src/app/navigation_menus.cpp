@@ -421,6 +421,7 @@ void Launcher::menuAccept() {
     case Item::versions: dismissMenu(); openVersions(game, false); break;
     case Item::saves: dismissMenu(); openSaveCenter(&game); break; // Its page in Ustawienia → Zapisy.
     case Item::manual: dismissMenu(); openGameManual(game); break;
+    case Item::extras: openEpicExtras(game); break;
     case Item::launch: dismissMenu(); openLaunchEditor(game); break;
     case Item::compat: dismissMenu(); openGameCompatSettings(game); break;
     case Item::shortcuts: dismissMenu(); openGameShortcuts(game); break;

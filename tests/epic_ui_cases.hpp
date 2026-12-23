@@ -1,4 +1,5 @@
 // Native settings / installer / launch routing. No real account, helper or game.
+#include "../src/ui/install_card.hpp"
 #include "../src/ui/launch_animation.hpp"
 namespace {
 class FakeEpic final : public epic::Service {
@@ -7,17 +8,115 @@ public:
     std::optional<gog::InstallSnapshot> download;
     std::optional<epic::LaunchResult> start;
     std::vector<epic::Command> commands;
-    int installs = 0, launches = 0, cancelled = 0;
+    int installs = 0, launches = 0, cancelled = 0, asked = 0;
+    gog::InstallRequest request;
+    std::optional<epic::ExtrasAnswer> parts;
+    void askExtras(const Game&, GameSystem) override { ++asked; parts.reset(); }
+    std::optional<epic::ExtrasAnswer> takeExtras() override { auto r = std::move(parts); parts.reset(); return r; }
     bool active = false;
     void submit(epic::Command c, std::wstring = {}) override { commands.push_back(c); result.reset(); active = false; }
     std::optional<epic::Snapshot> take() override { auto r = std::move(result); result.reset(); return r; }
-    bool install(const Game&, gog::InstallRequest) override { ++installs; active = true; return true; }
+    bool install(const Game&, gog::InstallRequest wanted) override { ++installs; request = std::move(wanted); active = true; return true; }
     bool launch(const Game&) override { ++launches; active = true; return true; }
     void cancelOperation() override { ++cancelled; active = false; }
     bool busy() const override { return active; }
     std::optional<gog::InstallSnapshot> takeInstall() override { auto r = std::move(download); download.reset(); return r; }
     std::optional<epic::LaunchResult> takeLaunch() override { auto r = std::move(start); start.reset(); if (r) active = false; return r; }
 };
+}
+// Dodatki: the optional parts in the install dialog and, later, of the installed game. The names are Legendary's own
+// published ones for this game; the sizes are made up. LAUNCHME_UI_ART_LIBRARY puts a real cover on the disc.
+template<class Service, class Capture> int LauncherUiTest::epicExtras(Launcher& app, Service& fake, const Game& before, const Capture& capture) {
+    using Asked = gog_install_ui::State::Asked;
+    auto& ui = app.gog_install_ui_;
+    app.gogInstallKey(VK_ESCAPE, false); ui = {};
+    Game game = before; game.source_id = "Ginger"; game.name = L"Cyberpunk 2077";
+    wchar_t from[4096]{};
+    const bool real = GetEnvironmentVariableW(L"LAUNCHME_UI_ART_LIBRARY", from, 4096) > 0;
+    const auto cover = [&](const Game& of, const wchar_t* file) {
+        if (!real) return;
+        std::ifstream input(std::filesystem::path(from) / file, std::ios::binary);
+        app.art_.at(gameKey(of)).cover = shareImage(std::vector<uint8_t>{std::istreambuf_iterator<char>(input), {}});
+    };
+    cover(game, L"1091500_library_600x900_2x.jpg");
+    const int asked = fake.asked;
+    app.openEpicInstall(game);
+    if (fake.asked != asked + 1 || ui.asked != Asked::waiting || !app.gogInstallOpen()) return 1730;
+    const auto card = [&] { return install_card::of(ui); };
+    if (card().rows.size() != 3 || card().rows[2].actionable()) return 1731; // "Sprawdzam dodatki…": nothing to press yet.
+    // The first answer went to a sync: asked once more.
+    const auto system = gog_install_ui::system(ui);
+    fake.parts = epic::ExtrasAnswer{"Ginger", system, {}}; app.pollEpic();
+    if (fake.asked != asked + 2 || ui.asked != Asked::waiting) return 1732;
+    epic::Extras parts;
+    parts.required = {""}; parts.sizes[""] = {70ull << 30, 58ull << 30};
+    const auto part = [&](const char* id, const wchar_t* name, const wchar_t* note, std::vector<std::string> tags, uint64_t mib, bool on) {
+        epic::Extra item; item.id = id; item.name = name; item.note = note; item.tags = std::move(tags); item.on = on; item.dlc = item.tags.empty();
+        for (const auto& tag : item.tags) if (!parts.sizes.contains(tag)) parts.sizes[tag] = {mib << 20, mib * 9 / 10 << 20};
+        if (!item.dlc) item.disk = mib << 20;
+        parts.items.push_back(std::move(item));
+    };
+    part("DlcOne", L"Phantom Liberty", L"DLC", {}, 0, true);
+    struct Voice { const char* id; const wchar_t* name; uint64_t mib; };
+    for (const auto& voice : {Voice{"de", L"Deutsch", 2140}, Voice{"es", L"español (España)", 2080}, Voice{"fr", L"français", 2110}, Voice{"it", L"italiano", 2050},
+                              Voice{"pl", L"polski", 2090}, Voice{"pt", L"português brasileiro", 2070}, Voice{"ru", L"русский", 2130}, Voice{"cn", L"中文（中国）", 1980}, Voice{"ja", L"日本語", 2010}, Voice{"ko", L"한국어", 1990}})
+        part(voice.id, voice.name, tr(L"Dodatkowy język"), {std::string("voice_") + voice.id}, voice.mib, std::string_view(voice.id) == "pl");
+    fake.parts = epic::ExtrasAnswer{"Ginger", system, parts}; app.pollEpic();
+    if (ui.asked != Asked::known || !card().rows[2].actionable() || card().rows[2].note.find(L"Phantom Liberty, polski") != 0 || card().status.find(L"72") == std::wstring::npos) return 1733;
+    ui.request.install_directory = L"/Games/Epic-Ginger"; // Not this computer's own folder on a picture.
+    if (!capture(L"epic-install.png")) return 1734;
+    // Up from the button: the extras; Enter opens them as a list with switches.
+    ui.row = install_card::action; app.gogInstallKey(VK_UP, false);
+    if (ui.row != install_card::extras) return 1735;
+    app.gogInstallAccept();
+    if (!ui.picking || ui.row != install_card::extra0 || card().rows.size() != 11 || card().rows[0].mark != recomps_ui::Mark::on || card().buttons.size() != 2) return 1736;
+    if (!capture(L"epic-extras.png")) return 1737;
+    app.desktop_mode_ = true;
+    const bool window = capture(L"epic-extras-desktop.png");
+    ui.picking = false; const bool dialog = capture(L"epic-install-desktop.png"); ui.picking = true;
+    app.desktop_mode_ = false;
+    if (!window || !dialog) return 1752;
+    app.gogInstallKey(VK_DOWN, false); app.gogInstallAccept(); // Deutsch on.
+    if (!ui.extras.items[1].on || ui.extras.items[2].on) return 1738;
+    for (int i = 0; i < 9; ++i) app.gogInstallKey(VK_DOWN, false);
+    if (ui.row != install_card::extra0 + 10 || !ui.first) return 1739; // The list followed.
+    if (!capture(L"epic-extras-end.png")) return 1740;
+    // The pointer: a row of the scrolled list, on the row that is there.
+    const auto view = app.renderer_.viewport();
+    const recomps_ui::Layout layout{view.width, view.height};
+    const auto spot = layout.row(card(), 9);
+    if (install_card::hit(ui, view.width, view.height, spot.left + 40, (spot.top + spot.bottom) / 2) != install_card::extra0 + 9) return 1741;
+    app.gogInstallKey(VK_ESCAPE, false); // Back to the dialog, not out of it.
+    if (!ui.open || ui.picking || ui.row != install_card::extras) return 1742;
+    ui.row = install_card::action;
+    const int installs = fake.installs;
+    app.gogInstallAccept();
+    if (fake.installs != installs + 1 || !fake.request.extras || fake.request.extras_only || fake.request.extras->dlc != std::vector<std::string>{"DlcOne"} ||
+        fake.request.extras->tags != std::vector<std::string>{"", "voice_de", "voice_pl"}) return 1743;
+    gog::InstallSnapshot running; running.product = "Ginger"; running.state = gog::InstallState::downloading; running.done = 23ull << 30; running.total = 62ull << 30;
+    fake.download = running; app.pollEpic();
+    if (!capture(L"epic-install-running.png")) return 1744;
+    fake.active = false; app.gogInstallKey(VK_ESCAPE, false); ui = {};
+
+    // Dodatki gry… of the installed one: the list alone; Zastosuj once something differs.
+    auto local = game; local.installed = true; local.epic_managed = local.epic_extras = true; local.install_directory = std::filesystem::temp_directory_path() / L"Epic-Ginger";
+    if (app.epicExtrasAvailable(game) || !app.epicExtrasAvailable(local)) return 1745;
+    app.openEpicExtras(local);
+    if (!ui.open || !ui.extras_only || ui.asked != Asked::waiting || card().rows.size()) return 1746;
+    parts.installed = true;
+    fake.parts = epic::ExtrasAnswer{"Ginger", gog_install_ui::system(ui), parts}; app.pollEpic();
+    if (ui.asked != Asked::known || card().rows.size() != 11 || card().buttons[0].enabled) return 1747;
+    ui.row = install_card::action; app.gogInstallAccept();
+    if (fake.installs != installs + 1) return 1748; // Nothing changed: nothing to do.
+    for (int i = 0; i < 6; ++i) app.gogInstallKey(i ? VK_DOWN : VK_UP, false);
+    ui.row = install_card::extra0 + 5; app.gogInstallAccept(); // polski off.
+    if (!card().buttons[0].enabled || card().status.find(tr(L"Na dysku zwolni się ")) != 0) return 1749;
+    if (!capture(L"epic-extras-installed.png")) return 1750;
+    ui.row = install_card::action; app.gogInstallAccept();
+    if (fake.installs != installs + 2 || !fake.request.extras_only || fake.request.extras->tags != std::vector<std::string>{""}) return 1751;
+    fake.active = false; app.gogInstallKey(VK_ESCAPE, false); ui = {}; fake.installs = 0;
+    app.openEpicInstall(before);
+    return 0;
 }
 int LauncherUiTest::epicAccount(HWND window) {
     Launcher app; app.hwnd_ = window; app.execute_ = fakeExecute;
@@ -30,7 +129,7 @@ int LauncherUiTest::epicAccount(HWND window) {
     app.onLibrary(std::make_unique<LibraryMessage>());
     app.openSettings(); app.settings_state_.selectCategory(static_cast<int>(settings_ui::Category::library)); app.platforms_all_ = true; app.buildSettingsRows();
     const auto row = std::find_if(app.settings_rows_.begin(), app.settings_rows_.end(), [](auto& r) { return r.id == settings_ui::Id::pc_platform && r.source == GameSource::epic; });
-    if (row == app.settings_rows_.end() || row->value != L"Opcje") return 1701;
+    if (row == app.settings_rows_.end() || row->value != tr(L"Opcje")) return 1701;
     app.settings_state_.selected[app.settings_state_.category] = static_cast<int>(row - app.settings_rows_.begin());
     app.settings_state_.options = app.settings_state_.editing = true; app.settingsActivate();
     if (app.settings_state_.platform() != GameSource::epic || !fake->commands.empty() || app.settings_rows_[0].id != settings_ui::Id::pc_connect) return 1716;
@@ -52,6 +151,8 @@ int LauncherUiTest::epicAccount(HWND window) {
     if (!app.gogInstallOpen() || fake->installs) return 1707;
     app.gogInstallKey(VK_DOWN, false);
     if (app.gog_install_ui_.row != 3) return 1708;
+    fake->parts = epic::ExtrasAnswer{owned.source_id, gog_install_ui::system(app.gog_install_ui_), epic::Extras{}}; app.pollEpic();
+    if (const int failed = epicExtras(app, *fake, owned, capture)) return failed;
     app.gogInstallAccept(); if (fake->installs != 1) return 1709;
     gog::InstallSnapshot download; download.product = owned.source_id; download.state = gog::InstallState::downloading; download.done = 3750; download.total = 10000;
     fake->download = download; app.pollEpic();

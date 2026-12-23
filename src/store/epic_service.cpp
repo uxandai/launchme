@@ -24,12 +24,15 @@ class AccountService final : public Service {
     struct Work {
         Command command; std::wstring input; uint64_t generation; std::optional<Game> game; std::optional<gog::InstallRequest> install;
         std::optional<AccountRequest> call; std::shared_ptr<Reply> reply; // request(): an account API call.
+        std::optional<GameSystem> extras; uint64_t ticket = 0; // askExtras(): of `game`.
     };
     std::deque<Work> queue_;
     std::atomic_uint64_t generation_{0};
     std::atomic_bool stop_{false}, busy_{false};
     std::optional<Snapshot> result_;
     std::optional<LaunchResult> launch_;
+    std::optional<ExtrasAnswer> extras_;
+    uint64_t extras_asked_ = 0; // The last askExtras(): an earlier one is not worth finishing.
     gog::InstallSnapshot install_;
     bool install_dirty_ = false, login_ = false;
     uint64_t login_generation_ = 0, retry_at_ = 0;
@@ -103,6 +106,22 @@ class AccountService final : public Service {
             result.failure == Failure::storage ? gog::InstallError::storage : result.failure == Failure::invalid ? gog::InstallError::detection : gog::InstallError::network);
         else { std::lock_guard lock(mutex_); if (!cancel()) launch_ = LaunchResult{game, {}, result.failure}; }
     }
+    void list(const Work& work) {
+        ExtrasAnswer answer{work.game->source_id, *work.extras, {}};
+        const Cancel cancel = [&] {
+            if (stop_.load() || work.generation != generation_.load()) return true;
+            std::lock_guard lock(mutex_); return work.ticket != extras_asked_;
+        };
+        try {
+            const auto& game = *work.game;
+            if (!cancel() && session_ && std::any_of(session_->games.begin(), session_->games.end(), [&](const Game& g) { return g.source_id == game.source_id; }) && verify(cancel)) {
+                Extras extras;
+                if (runner_->extras(session_->tokens, game, *work.extras, extras, cancel) && !cancel()) answer.extras = std::move(extras);
+            }
+        } catch (...) { answer.extras.reset(); }
+        std::lock_guard lock(mutex_);
+        if (work.ticket == extras_asked_) extras_ = std::move(answer);
+    }
     // request(): the account's token stays here; a refresh or 401 rotation is kept in the vault.
     void serve(Work& work) {
         std::optional<HttpResponse> answer;
@@ -131,6 +150,7 @@ class AccountService final : public Service {
     }
     void process(Work& work) {
         if (work.call) { serve(work); return; }
+        if (work.extras) { list(work); return; }
         const auto generation = work.generation;
         const Cancel cancel = [&] { return stop_.load() || generation != generation_.load(); };
         // Logout stays ordered even when immediately followed by a new Connect.
@@ -194,13 +214,13 @@ class AccountService final : public Service {
             }
             try { process(work); }
             catch (...) {
-                if (work.reply) continue;
+                if (work.reply || work.extras) continue;
                 if (work.install) progress(work.generation, gog::InstallState::error, 0, 0, gog::InstallError::storage);
                 else if (work.game) { std::lock_guard lock(mutex_); if (work.generation == generation_) launch_ = LaunchResult{*work.game, {}, Failure::invalid}; }
                 else failed(work.generation, {Failure::invalid});
             }
             SecureZeroMemory(work.input.data(), work.input.size() * sizeof(wchar_t));
-            if (work.game) { std::lock_guard lock(mutex_); if (work.generation == generation_) busy_ = false; }
+            if (work.game && !work.extras) { std::lock_guard lock(mutex_); if (work.generation == generation_) busy_ = false; }
         }
     }
 public:
@@ -246,6 +266,18 @@ public:
         std::lock_guard lock(mutex_); if (!install_dirty_) return {}; install_dirty_ = false; return install_;
     }
     std::optional<LaunchResult> takeLaunch() override { std::lock_guard lock(mutex_); auto r = std::move(launch_); launch_.reset(); return r; }
+    void askExtras(const Game& game, GameSystem system) override {
+        {
+            std::lock_guard lock(mutex_);
+            if (stop_) return;
+            extras_.reset();
+            Work work{Command::sync, {}, generation_.load(), game};
+            work.extras = system; work.ticket = ++extras_asked_;
+            queue_.push_back(std::move(work));
+        }
+        wake_.notify_one();
+    }
+    std::optional<ExtrasAnswer> takeExtras() override { std::lock_guard lock(mutex_); auto r = std::move(extras_); extras_.reset(); return r; }
     std::future<std::optional<HttpResponse>> request(AccountRequest call) override {
         auto reply = std::make_shared<Reply>();
         auto answer = reply->get_future();

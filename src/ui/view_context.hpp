@@ -463,6 +463,7 @@ struct ViewContext {
     bool menu_remove = false; // "Usuń z biblioteki" (red, last).
     bool menu_uninstall = false, menu_launch = false; // "Odinstaluj" (red, last) / Details' "Opcje uruchamiania".
     bool menu_compat = false; // Details' "Proton / Wine" (Linux).
+    bool menu_extras = false;    // "Dodatki gry…" (Launcher::epicExtrasAvailable).
     bool menu_shortcuts = false; // Details' "Skróty" (the game can have shortcuts).
     bool menu_metadata = false; // Details' "Edytuj metadane".
     bool menu_aurelia = false;

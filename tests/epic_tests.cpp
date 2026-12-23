@@ -4,9 +4,12 @@
 #include "../src/library/recent_games.hpp"
 #include "../src/platform/atomic_file.hpp"
 #include "../src/platform/protected_file.hpp"
+#include "../src/net/json.hpp"
 #include "../src/platform/text_encoding.hpp"
+#include <algorithm>
 #include <atomic>
 #include <chrono>
+#include <fstream>
 #include <iostream>
 #include <thread>
 #include <Windows.h>
@@ -83,6 +86,132 @@ public:
     }
     epic::Result launch(const epic::Tokens&, const Game&, GameAction& action, const epic::Cancel&, bool) override { action = {L"fixture.exe"}; return {}; }
 };
+}
+namespace {
+// Fortnite's shape: tags of the game itself, two texture packs of which one holds the other, voices, a tag
+// newer than the list, and DLC with and without files of its own.
+constexpr std::string_view extras_info = R"({"game":{"app_name":"AppOne","version":"2","owned_dlc":[
+    {"app_name":"DlcOne","title":"Season Pass","installable":[{"appId":"DlcOne"}],"id":"x"},{"app_name":null,"title":"Skins","installable":null,"id":"y"},
+    {"app_name":"../bad","title":"Bad","installable":[{}],"id":"z"}]},
+  "install":null,"manifest":{"install_tags":["","core","high","epic","voice_pl","voice_de","fresh"],"disk_size":1000,"download_size":500,
+    "tag_disk_size":[{"tag":"","size":100},{"tag":"core","size":200},{"tag":"high","size":300},{"tag":"epic","size":50},{"tag":"voice_pl","size":20},{"tag":"voice_de","size":30},{"tag":"fresh","size":5}],
+    "tag_download_size":[{"tag":"","size":10},{"tag":"core","size":20},{"tag":"high","size":30},{"tag":"epic","size":5},{"tag":"voice_pl","size":2},{"tag":"voice_de","size":3},{"tag":"fresh","size":1}]}})";
+constexpr std::string_view extras_names = R"({"__required":{"name":"Core","tags":["core","gone",""]},"high_assets":{"name":"High","tags":["high","absent"]},
+    "epic_assets":{"name":"Epic","tags":["high","epic"]},"pl":{"name":"(Language Pack) polski","tags":["voice_pl"]},"de":{"name":"(Language Pack) Deutsch","tags":["voice_de"]},
+    "none":{"name":"Not in this build","tags":["nothing"]}})";
+int extrasContracts(const std::filesystem::path& root) {
+    using namespace epic;
+    auto fresh = readExtras(extras_info, extras_names, nullptr, "AppOne", "pl");
+    CHECK(fresh && !fresh->installed && fresh->items.size() == 6);
+    const auto item = [&](Extras& extras, std::string_view id) -> Extra* { for (auto& one : extras.items) if (one.id == id) return &one; return nullptr; };
+    const auto at = [&](Extras& extras, std::string_view id) { return static_cast<size_t>(item(extras, id) - extras.items.data()); };
+    // The usual parts: the game, its DLC, the player's language and what the list does not know yet; no textures.
+    CHECK(fresh->items[0].dlc && fresh->items[0].id == "DlcOne" && fresh->items[0].on && fresh->items.back().id == "__other");
+    CHECK(!item(*fresh, "high_assets")->on && !item(*fresh, "epic_assets")->on && item(*fresh, "pl")->on && item(*fresh, "pl")->name == L"polski" && !item(*fresh, "de")->on);
+    CHECK((extrasChoice(*fresh) == gog::ExtrasChoice{{"", "core", "fresh", "voice_pl"}, {"DlcOne"}}));
+    CHECK(chosenSizes(*fresh).disk == 325 && chosenSizes(*fresh).download == 33);
+    // The epic textures hold the high ones: they go together, and shared files count once.
+    toggleExtra(*fresh, at(*fresh, "epic_assets"));
+    CHECK(item(*fresh, "high_assets")->on && chosenSizes(*fresh).disk == 675);
+    toggleExtra(*fresh, at(*fresh, "high_assets"));
+    CHECK(!item(*fresh, "epic_assets")->on && chosenSizes(*fresh).disk == 325);
+    // An installed game: what it has. None written down: it was installed whole.
+    auto whole = json::parse(R"({"AppOne":{"version":"1","install_tags":[]}})");
+    auto kept = readExtras(extras_info, extras_names, &*whole, "AppOne", "pl");
+    CHECK(kept && kept->installed && kept->outdated && item(*kept, "epic_assets")->on && item(*kept, "de")->on && !item(*kept, "DlcOne")->on);
+    auto some = json::parse(R"({"AppOne":{"version":"2","install_tags":["","core","voice_de"]},"DlcOne":{"is_dlc":true,"install_size":7}})");
+    kept = readExtras(extras_info, extras_names, &*some, "AppOne", "pl");
+    CHECK(kept && !kept->outdated && item(*kept, "de")->on && !item(*kept, "pl")->on && !item(*kept, "__other")->on && item(*kept, "DlcOne")->on);
+    // Without a list: the build's own names, all on. When every file has a tag nothing tells the game from its extras.
+    auto unnamed = readExtras(extras_info, {}, nullptr, "AppOne", "pl");
+    CHECK(unnamed && unnamed->items.size() == 7 && std::all_of(unnamed->items.begin(), unnamed->items.end(), [](const Extra& one) { return one.on; }));
+    auto tagged = readExtras(R"({"game":{},"manifest":{"install_tags":["","a","b"],"tag_disk_size":[{"tag":"a","size":5},{"tag":"b","size":6}]}})", {}, nullptr, "AppOne", "pl");
+    CHECK(tagged && tagged->items.empty() && (extrasChoice(*tagged).tags == std::vector<std::string>{"", "a", "b"}));
+    auto plain = readExtras(R"({"game":{},"manifest":{"install_tags":[""],"disk_size":9,"download_size":4}})", {}, nullptr, "AppOne", "pl");
+    CHECK(plain && plain->items.empty() && extrasChoice(*plain).tags.empty() && chosenSizes(*plain).disk == 9 && chosenSizes(*plain).download == 4);
+    // A tag that would break out of the command line or the settings: no choice by tags at all.
+    auto odd = readExtras(R"({"game":{},"manifest":{"install_tags":["","a\n[Legendary]"],"disk_size":9}})", {}, nullptr, "AppOne", "pl");
+    CHECK(odd && odd->items.empty() && extrasChoice(*odd).tags.empty() && !extraTag("a,b") && !extraTag("a%b") && extraTag("voice_pl-pl.1"));
+    CHECK(!readExtras("[]", {}, nullptr, "AppOne", "pl") && !readExtras(R"({"game":null,"manifest":null})", {}, nullptr, "AppOne", "pl"));
+
+    // The installer: a stand-in for Legendary with its own bookkeeping.
+    const auto home = root / L"extras", folder = home / L"Games" / L"Epic-AppOne", profile = home / L"epic" / L"legendary";
+    std::vector<std::vector<std::wstring>> calls;
+    std::string config, version = "2";
+    LegendaryOperations ops;
+    ops.prepare = [](const auto& base, const auto&) { return base / L"fake-helper.exe"; };
+    ops.fetch = [](const std::wstring& url) { return url == L"https://api.legendary.gl/v1/sdl/AppOne.json" ? std::string(extras_names) : std::string{}; };
+    ops.invoke = [&](const auto&, const auto& place, const auto& args, const auto&, const auto& line) -> ProcessResult {
+        calls.push_back(args);
+        const auto text = [&](const std::filesystem::path& file) { std::ifstream in(file, std::ios::binary); return std::string{std::istreambuf_iterator<char>{in}, {}}; };
+        const auto file = place / L"installed.json";
+        auto installed = json::parse(text(file)).value_or(json::object());
+        if (args[0] == L"info") return {true, std::string(extras_info)};
+        if (args[1] == L"verify") { config = text(place / L"config.ini"); line("Verification finished successfully."); return {true}; }
+        const auto app = text_encoding::utf8(args[2]);
+        if (args[1] == L"uninstall") { installed.properties.erase(app); atomic_file::write(file, json::serialize(installed)); return {true}; }
+        auto entry = json::object();
+        const auto put = [&](const char* key, std::string value) { entry.properties[key] = json::string(std::move(value)); };
+        put("app_name", app); put("title", app); put("version", version); put("platform", "Windows"); put("executable", "game.exe"); put("install_path", text_encoding::utf8(folder.wstring()));
+        entry.properties["is_dlc"] = json::boolean(app == "DlcOne");
+        entry.properties["install_tags"] = json::array();
+        for (const auto& arg : args) if (arg.starts_with(L"--install-tag=")) entry.properties["install_tags"].elements.push_back(json::string(text_encoding::utf8(arg.substr(14))));
+        installed.properties[app] = entry;
+        atomic_file::write(folder / L"game.exe", "fixture");
+        atomic_file::write(file, json::serialize(installed));
+        return {true};
+    };
+    const auto ran = [&](std::wstring_view command, std::wstring_view app) {
+        return std::find_if(calls.begin(), calls.end(), [&](const auto& call) { return call.size() > 2 && call[1] == command && call[2] == app; });
+    };
+    const auto has = [](const std::vector<std::wstring>& call, std::wstring_view arg) { return std::find(call.begin(), call.end(), arg) != call.end(); };
+    const auto quiet = [](auto, auto, auto) {};
+    auto runner = makeRunner(home, ops);
+    gog::InstallRequest request; request.product = "AppOne"; request.install_directory = folder;
+    i18n::setLanguage(i18n::Language::pl);
+    CHECK(runner->install(session().tokens, game(), request, never, quiet));
+    auto call = ran(L"install", L"AppOne");
+    CHECK(call != calls.end() && has(*call, L"--install-tag=") && has(*call, L"--install-tag=core") && has(*call, L"--install-tag=voice_pl") && !has(*call, L"--install-tag=high") && !has(*call, L"--disable-sdl"));
+    CHECK(config.find("[AppOne]\ninstall_tags = ,core,fresh,voice_pl\n") != config.npos && ran(L"install", L"DlcOne") != calls.end());
+    CHECK(installedGames(home).size() == 1 && installedGames(home)[0].epic_extras);
+    // Only the extras of an installed game: no repair of the whole of it, and it stays installed if that fails.
+    calls.clear(); config.clear();
+    request.extras = gog::ExtrasChoice{{"", "core", "high", "voice_pl"}, {}}; request.extras_only = true;
+    CHECK(runner->install(session().tokens, game(), request, never, quiet));
+    CHECK(ran(L"repair", L"AppOne") == calls.end() && has(*ran(L"install", L"AppOne"), L"--install-tag=high") && ran(L"uninstall", L"DlcOne") != calls.end() && ran(L"verify", L"AppOne") != calls.end());
+    calls.clear(); request.extras = gog::ExtrasChoice{{"", "core"}, {}};
+    CHECK(runner->install(session().tokens, game(), request, never, quiet) && ran(L"verify", L"AppOne") == calls.end()); // Only taken away: nothing to check.
+    CHECK(installedGames(home).size() == 1);
+    // An update keeps what the player chose.
+    calls.clear(); request.extras.reset(); request.extras_only = false;
+    CHECK(runner->install(session().tokens, game(), request, never, quiet));
+    call = ran(L"repair", L"AppOne");
+    CHECK(call != calls.end() && has(*call, L"--install-tag=core") && !has(*call, L"--install-tag=high") && !has(*call, L"--disable-sdl"));
+    request.extras = gog::ExtrasChoice{{"a\nb"}, {}}; CHECK(!runner->install(session().tokens, game(), request, never, quiet));
+    request.extras.reset(); CHECK(runner->install(session().tokens, game(), request, never, quiet));
+
+    // Uninstalling: a game installed whole has no tags written down, which made Legendary leave its tagged files.
+    auto list = json::parse(R"({"AppOne":{"app_name":"AppOne","install_tags":[],"platform":"Windows"},"DlcOne":{"app_name":"DlcOne","is_dlc":true,"install_tags":[]},"Other":{"app_name":"Other"}})");
+    list->properties["AppOne"].properties["install_path"] = list->properties["DlcOne"].properties["install_path"] = json::string(text_encoding::utf8(folder.wstring()));
+    CHECK(atomic_file::write(profile / L"installed.json", json::serialize(*list)) && atomic_file::write(folder / L"Saved" / L"log.txt", "written by the game"));
+    std::string named;
+    auto watching = ops;
+    watching.invoke = [&](const auto& exe, const auto& place, const auto& args, const auto& cancel, const auto& line) {
+        if (args.size() > 2 && args[1] == L"uninstall" && args[2] == L"AppOne") { std::ifstream in(place / L"installed.json", std::ios::binary); named.assign(std::istreambuf_iterator<char>{in}, {}); }
+        return ops.invoke(exe, place, args, cancel, line);
+    };
+    calls.clear();
+    auto owned = game(); owned.epic_managed = true; owned.install_directory = folder;
+    CHECK(uninstallManaged(home, owned, never, watching));
+    CHECK(named.find("\"voice_de\"") != named.npos && ran(L"uninstall", L"DlcOne") < ran(L"uninstall", L"AppOne"));
+    CHECK(!std::filesystem::exists(folder) && std::filesystem::exists(home / L"Games") && installedGames(home).empty());
+    // A folder that is not Launchme's own for this game keeps what Legendary did not know.
+    const auto other = home / L"Games" / L"Mine";
+    list->properties["AppOne"].properties["install_path"] = json::string(text_encoding::utf8(other.wstring()));
+    CHECK(atomic_file::write(profile / L"installed.json", json::serialize(*list)) && atomic_file::write(other / L"notes.txt", "the player's"));
+    CHECK(uninstallManaged(home, owned, never, ops) && std::filesystem::exists(other / L"notes.txt"));
+    return 0;
+}
 }
 int main() {
     using namespace epic;
@@ -197,6 +326,7 @@ int main() {
         asked.assign(args.begin(), args.end());
         if (const auto at = std::find(asked.begin(), asked.end(), L"--platform"); at != asked.end() && at + 1 != asked.end()) platform_asked = *(at + 1);
         if (asked.front() == L"launch") return {false};
+        if (asked.front() == L"info") return {true, "{}"}; // Nothing known of its optional parts: installed whole.
         std::ifstream file(profile / L"user.json"); const std::string auth{std::istreambuf_iterator<char>{file}, {}};
         credentials_ok = auth.find("refresh-only-test") == auth.npos && auth.find("access-only-test") != auth.npos;
         if (args.size() > 1 && args[1] == L"verify") { if (verified) line("[cli] INFO: Verification finished successfully."); return {true}; }
@@ -290,6 +420,7 @@ int main() {
     auto busy = create(); busy->submit(Command::restore);
     CHECK(wait([&] { return worker.entered.load(); }));
     busy.reset();
+    if (const int failed = extrasContracts(root)) return failed;
     std::cout << "Epic account, privacy, cancellation, library merge and launch contracts passed.\n";
     return 0;
 }

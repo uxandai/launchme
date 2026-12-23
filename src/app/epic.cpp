@@ -84,6 +84,7 @@ void Launcher::pollEpic() {
         }
         InvalidateRect(hwnd_, nullptr, FALSE);
     }
+    takeEpicExtras();
     if (auto next = epic_service_->takeInstall(); next && gog_install_ui_.game.source == GameSource::epic) {
         if (next->product.empty()) { gog_install_ui_.snapshot.state = gog::InstallState::none; applyGogInstallProgress(); gog_install_ui_ = {}; }
         else if (next->product == gog_install_ui_.game.source_id) {
@@ -140,12 +141,69 @@ void Launcher::openEpicInstall(const Game& game) {
             gog_install_ui_.snapshot.choices = {{"mac", tr(L"macOS, a gdy jej nie ma: Windows"), {}, 0, GameSystem::mac}, {"windows", {}, {}, 0, GameSystem::windows}};
         if (!game.epic_partner.empty()) { gog_install_ui_.snapshot.state = gog::InstallState::error; gog_install_ui_.snapshot.error = gog::InstallError::unavailable; }
         gog_install_ui_.row = install_card::action; // Everything has its default: one press installs.
+        askEpicExtras();
     }
     gog_install_ui_.open = true; InvalidateRect(hwnd_, nullptr, FALSE);
+}
+// What of the game in the dialog is optional: Legendary answers in a few seconds, meanwhile everything else works.
+void Launcher::askEpicExtras() {
+    auto& ui = gog_install_ui_;
+    if (!epic_service_ || ui.game.source != GameSource::epic || !ui.game.epic_partner.empty() || ui.snapshot.busy()) return;
+    ui.extras = {}; ui.extras_before = {}; ui.asked = gog_install_ui::State::Asked::waiting;
+    epic_service_->askExtras(ui.game, gog_install_ui::system(ui));
+}
+void Launcher::takeEpicExtras() {
+    using Asked = gog_install_ui::State::Asked;
+    auto answer = epic_service_->takeExtras();
+    auto& ui = gog_install_ui_;
+    if (!answer || ui.asked != Asked::waiting || ui.game.source != GameSource::epic || answer->product != ui.game.source_id || answer->system != gog_install_ui::system(ui)) return;
+    if (answer->extras) {
+        ui.extras = std::move(*answer->extras);
+        ui.extras_before = epic::extrasChoice(ui.extras);
+        ui.asked = Asked::known;
+        if (ui.extras_only) {
+            ui.first = 0;
+            ui.row = ui.extras.items.empty() ? install_card::close : install_card::extra0;
+        }
+    } else if (!ui.extras_retried && ui.open && !ui.snapshot.busy()) { ui.extras_retried = true; askEpicExtras(); } // A sync went first.
+    else ui.asked = Asked::failed;
+    InvalidateRect(hwnd_, nullptr, FALSE);
+}
+// Dodatki gry…: the parts of an installed game, to add and to take away.
+bool Launcher::epicExtrasAvailable(const Game& game) const {
+    return game.source == GameSource::epic && game.epic_managed && game.epic_extras && game.installed && epic_service_ && !epic_state_.account.empty() &&
+           profileAllows(profiles::Action::install);
+}
+void Launcher::openEpicExtras(const Game& game) {
+    if (!epicExtrasAvailable(game)) return;
+    if (gog_install_ui_.snapshot.busy() || epic_service_->busy() || (gog_service_ && gog_service_->installBusy())) {
+        showNotification(NotificationKind::error, game.name, tr(L"Najpierw dokończ lub anuluj bieżące pobieranie.")); return;
+    }
+    dismissMenu(); closeQuick(); closeFriends(); closeCategoryMenu(); cancelEnterHold();
+    auto& ui = gog_install_ui_;
+    ui = {}; ui.game = game;
+    ui.request.product = game.source_id; ui.request.install_directory = game.install_directory;
+    ui.request.owner_window = reinterpret_cast<uintptr_t>(hwnd_);
+    ui.snapshot.product = game.source_id; ui.snapshot.state = gog::InstallState::ready;
+    if constexpr (hostGameSystem() == GameSystem::mac) // The build that is installed.
+        ui.snapshot.choices = {{"installed", {}, {}, 0, game.executable.wstring().find(L".app/") != std::wstring::npos ? GameSystem::mac : GameSystem::windows}};
+    ui.extras_only = ui.picking = true;
+    ui.row = install_card::close;
+    askEpicExtras();
+    ui.open = true; InvalidateRect(hwnd_, nullptr, FALSE);
 }
 void Launcher::epicInstallAccept() {
     if (!epic_service_ || !profileMay(profiles::Action::install)) return;
     auto& ui = gog_install_ui_;
+    if (!ui.snapshot.busy() && ui.snapshot.state != gog::InstallState::completed) {
+        // The player's own choice; without one an update keeps the game's parts as they are.
+        const bool known = ui.asked == gog_install_ui::State::Asked::known;
+        ui.request.extras.reset();
+        if (known && (!ui.extras.installed || gog_install_ui::extrasChanged(ui))) ui.request.extras = epic::extrasChoice(ui.extras);
+        ui.request.extras_only = ui.extras_only && !ui.extras.outdated;
+        if (ui.extras_only && !ui.request.extras) return;
+        ui.picking = false;
+    }
     if (ui.snapshot.state == gog::InstallState::installing) return;
     if (ui.snapshot.busy()) epic_service_->cancelOperation();
     else if (ui.snapshot.state == gog::InstallState::completed) gogInstallKey(VK_ESCAPE, false);

@@ -503,6 +503,7 @@ void Launcher::paint(bool overlay) {
     context.menu_launch = menu_rows.launch;
     context.menu_compat = menu_rows.compat;
     context.menu_shortcuts = menu_rows.shortcuts;
+    context.menu_extras = menu_rows.extras;
     context.menu_metadata = menu_rows.metadata;
     context.menu_aurelia = menu_rows.aurelia;
     if (menu_rows.steam_account && selected_ < cards_.size()) context.menu_steam_account = steamAccountLabel(cards_[selected_].game);

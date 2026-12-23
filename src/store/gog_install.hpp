@@ -26,12 +26,19 @@ struct InstallerPart {
     std::string md5;
     uint64_t bytes = 0;
 };
+// What goes on the disk besides the game itself (Epic; epic_extras.hpp).
+struct ExtrasChoice {
+    std::vector<std::string> tags, dlc; // Install tags ("": files without one; none: everything), DLC by app name.
+    bool operator==(const ExtrasChoice&) const = default;
+};
 struct InstallRequest {
     std::string product, variant; // Empty variant requests the language/version list.
     std::filesystem::path download_root, install_directory;
     uintptr_t owner_window = 0;
     std::wstring version; // The chosen variant's version (the account worker sets it): Aktualizuj compares it.
     GameSystem system = GameSystem::windows; // The chosen variant's.
+    std::optional<ExtrasChoice> extras;      // Unset: an installed game keeps its own, a new one gets the usual ones.
+    bool extras_only = false;                // An installed, current game: only its extras change.
 };
 struct InstallSnapshot {
     std::string product;

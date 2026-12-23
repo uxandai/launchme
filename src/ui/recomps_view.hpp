@@ -80,6 +80,7 @@ struct State {
     uint32_t tone = 0x3A5BA0;
     Medium medium = Medium::disc;
     media_relief::Shape shape = media_relief::Shape::n64;
+    bool brief = false;  // A card whose status is one line, without a bar: the list gets the room.
     bool notice = false; // The status only informs, whatever else is wrong on the screen.
     bool loaded = false;       // The game's file is there: the disc is printed with its cover.
     int focus = 0, hover = -2, first = 0; // first: the first row shown.
@@ -188,7 +189,7 @@ struct Layout {
 
     // Status and progress bar: beneath the page's buttons, above the card's.
     Rect status(const State& state) const {
-        if (state.panel()) { const float bottom = panel().bottom - 32 - buttonsHeight(state) - 20; return {formLeft(), bottom - 74, formRight(), bottom}; }
+        if (state.panel()) { const float bottom = panel().bottom - 32 - buttonsHeight(state) - 20; return {formLeft(), bottom - (state.brief ? 30 : 74), formRight(), bottom}; }
         const float top = buttonsTop() + buttonsHeight(state) + 18;
         return {contentLeft(), top, textRight(), top + textHeight(state.status, textRight() - contentLeft(), 7.6f, 22, 3) + (state.progress != -1 ? 24.0f : 2.0f)};
     }

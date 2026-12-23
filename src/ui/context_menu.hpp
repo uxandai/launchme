@@ -31,7 +31,7 @@ namespace context_menu {
 // "group_*": Dane i grafika, Opcje gry, Więcej: the long menu's rows behind three (Rows::submenus), as on the desktop;
 // a group of one row stands in the menu itself.
 enum class Item { primary, suspend, plugin, details, artwork, retry, close, folder, hide, steam_private, exclude, uninstall, launch, merge, aurelia, steam_account, remove, compat, shortcuts, identify,
-                  studio_earlier, studio_later, studio_hide, forget_recent, more, collections, update, favorite, versions, saves, manual,
+                  studio_earlier, studio_later, studio_hide, forget_recent, more, collections, update, favorite, versions, saves, manual, extras,
                   group_data, group_options, group_more };
 struct Rows {
     bool suspend = false;
@@ -59,6 +59,7 @@ struct Rows {
     bool favorited = false;      // True when the game is currently in Favorites.
     bool versions = false;       // Zmień wersję (when multiple merged copies exist).
     bool manual = false;         // Instrukcja: the game has a manual to read (Launcher::gameManualAvailable).
+    bool extras = false;         // Dodatki gry…: an Epic game Launchme installed, with optional parts.
     bool saves = false;          // Zapisy i kopie…: the game's page in Ustawienia → Zapisy.
     bool restricted = false;     // A child's profile: playing and looking, nothing that changes the game.
     bool app = false;            // A program beside the games (Aplikacje): no Szczegóły.
@@ -70,24 +71,24 @@ constexpr auto order(Rows options) {
     using enum Item;
     if (options.submenus) return options.secondary_only ?
         std::array{studio_earlier, studio_later, studio_hide, details, primary, suspend, close, update, launch, favorite, collections, versions,
-                   artwork, retry, merge, identify, group_data, steam_account, compat, aurelia, saves, shortcuts, folder, manual, plugin, group_options,
+                   artwork, retry, merge, identify, group_data, steam_account, compat, aurelia, extras, saves, shortcuts, folder, manual, plugin, group_options,
                    forget_recent, hide, steam_private, exclude, group_more, uninstall, remove, more} :
         std::array{studio_earlier, studio_later, studio_hide, primary, suspend, close, update, details, launch, favorite, collections, versions,
-                   artwork, retry, merge, identify, group_data, steam_account, compat, aurelia, saves, shortcuts, folder, manual, plugin, group_options,
+                   artwork, retry, merge, identify, group_data, steam_account, compat, aurelia, extras, saves, shortcuts, folder, manual, plugin, group_options,
                    forget_recent, hide, steam_private, exclude, group_more, uninstall, remove, more};
     return options.secondary_only ?
         std::array{studio_earlier, studio_later, studio_hide, details, primary, suspend, close, update, forget_recent, more, uninstall,
-                   plugin, artwork, retry, folder, hide, steam_private, exclude, launch, merge, aurelia, steam_account, remove, compat, shortcuts, identify, collections, favorite, versions, saves, manual,
+                   plugin, artwork, retry, folder, hide, steam_private, exclude, launch, merge, aurelia, steam_account, remove, compat, shortcuts, identify, collections, favorite, versions, saves, manual, extras,
                    group_data, group_options, group_more} :
         std::array{studio_earlier, studio_later, studio_hide, primary, suspend, close, update, details, forget_recent, more, uninstall,
-                   plugin, artwork, retry, folder, hide, steam_private, exclude, launch, merge, aurelia, steam_account, remove, compat, shortcuts, identify, collections, favorite, versions, saves, manual,
+                   plugin, artwork, retry, folder, hide, steam_private, exclude, launch, merge, aurelia, steam_account, remove, compat, shortcuts, identify, collections, favorite, versions, saves, manual, extras,
                    group_data, group_options, group_more};
 }
 // The group a row belongs to, or the group a group's own row opens; -1: neither.
 constexpr int submenu(Item entry) {
     switch (entry) {
     case Item::artwork: case Item::retry: case Item::merge: case Item::identify: return 0;
-    case Item::steam_account: case Item::compat: case Item::aurelia: case Item::saves: case Item::shortcuts: case Item::folder: case Item::manual: case Item::plugin: return 1;
+    case Item::steam_account: case Item::compat: case Item::aurelia: case Item::extras: case Item::saves: case Item::shortcuts: case Item::folder: case Item::manual: case Item::plugin: return 1;
     case Item::forget_recent: case Item::hide: case Item::steam_private: case Item::exclude: return 2;
     default: return -1;
     }
@@ -109,6 +110,7 @@ constexpr bool offered(Item entry, Rows options) {
     if (entry == Item::favorite) return options.full && options.favorite;
     if (entry == Item::versions) return options.full && options.versions;
     if (entry == Item::update) return options.update && !options.session;
+    if (entry == Item::extras) return (options.full || options.detail_options) && options.extras && !options.session;
     if (entry == Item::manual) return (options.full || options.detail_options) && options.manual;
     if (options.full) switch (entry) {
         case Item::primary: return !options.secondary_only;
@@ -188,7 +190,7 @@ inline constexpr float row_step = 53.0f, group_gap = 10.0f;
 constexpr int group(Item entry) {
     switch (entry) {
     case Item::group_data: case Item::group_options: case Item::group_more: return 6;
-    case Item::steam_account: case Item::compat: case Item::aurelia: return 1;
+    case Item::steam_account: case Item::compat: case Item::aurelia: case Item::extras: return 1;
     case Item::artwork: case Item::merge: case Item::identify: case Item::retry: return 2;
     case Item::folder: case Item::shortcuts: case Item::saves: case Item::manual: case Item::plugin: return 3;
     case Item::hide: case Item::steam_private: case Item::exclude: case Item::uninstall: case Item::remove: return 4;

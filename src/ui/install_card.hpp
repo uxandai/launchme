@@ -5,10 +5,12 @@
 #include "gog_install_view.hpp"
 #include "recomps_view.hpp"
 
+#include <algorithm>
 #include <string>
 
 namespace install_card {
 inline constexpr int play = 5, action = 3, close = 4; // Beyond 0…2: the version, the game's folder, the download folder.
+inline constexpr int extras = 2, picked = 6, pick_all = 7, extra0 = 100; // Epic: its optional parts (no download folder there), Gotowe, all or none, the parts themselves.
 
 // Each store's own colour: the light behind the disc.
 inline uint32_t tone(GameSource source) {
@@ -64,7 +66,7 @@ inline recomps_ui::State of(const gog_install_ui::State& ui) {
     card.open = ui.open;
     card.id = gameKey(ui.game);
     card.title = ui.game.name;
-    card.eyebrow = std::wstring(ui.update ? tr(L"Aktualizacja") : tr(L"Instalacja")) + L"  ·  " + (ui.steam ? L"Steam" : sourceName(ui.game.source));
+    card.eyebrow = std::wstring(ui.extras_only ? tr(L"Dodatki") : ui.update ? tr(L"Aktualizacja") : tr(L"Instalacja")) + L"  ·  " + (ui.steam ? L"Steam" : sourceName(ui.game.source));
     card.tone = tone(ui.steam ? GameSource::steam : ui.game.source);
     card.loaded = true;
     card.stage = finished ? Stage::done : working ? Stage::running : Stage::files;
@@ -91,8 +93,8 @@ inline recomps_ui::State of(const gog_install_ui::State& ui) {
         const bool share = state.state == gog::InstallState::downloading && state.total;
         card.progress = share ? static_cast<float>(static_cast<double>(std::min(state.done, state.total)) / static_cast<double>(state.total)) : -2;
         card.status = gog_install_ui::statusText(ui);
-        // The ring already says how much; Epic's helper counts nothing else.
-        if (share && !ui.steam && ui.game.source != GameSource::epic) card.status += L"  ·  " + gog_install_ui::progressText(ui);
+        // Epic's helper may have told only a percent, which the ring says already.
+        if (share && !ui.steam && (ui.game.source != GameSource::epic || state.total > 10000)) card.status += L"  ·  " + gog_install_ui::progressText(ui);
         if (early) button(0, tr(L"Graj"), true);
         button(close, tr(L"Ukryj, instaluj w tle"), !early);
         button(action, gog_install_ui::action(ui), false, !ui.steam && state.state != gog::InstallState::installing);
@@ -104,17 +106,38 @@ inline recomps_ui::State of(const gog_install_ui::State& ui) {
             card.rows.push_back({choice ? Act::input : Act::none, index, std::move(title), std::move(note), std::move(chips), recomps_ui::Mark::none, false});
         };
         const auto of_count = [](int at, size_t count) { return count > 1 ? std::vector<std::wstring>{std::to_wstring(at + 1) + L" / " + std::to_wstring(count) + L"  ◀ ▶"} : std::vector<std::wstring>{}; };
-        if (ui.steam) {
+        if (ui.picking) {
+            // Every part with its size and a switch; the line below counts them together.
+            if (!card.failed && !ui.extras_only) card.subtitle = tr(L"Wybierz, co pobrać razem z grą.");
+            for (size_t i = 0; i < ui.extras.items.size(); ++i) {
+                const auto& item = ui.extras.items[i];
+                std::vector<std::wstring> size;
+                if (item.disk) size.push_back(size_text::of(item.disk));
+                card.rows.push_back({Act::option, extra0 + static_cast<int>(i), item.name, item.note, std::move(size), item.on ? recomps_ui::Mark::on : recomps_ui::Mark::off, false});
+            }
+            card.first = ui.first;
+            card.brief = !card.failed;
+            if (ui.extras_only) {
+                button(action, gog_install_ui::action(ui), true, card.failed || gog_install_ui::extrasChanged(ui));
+                button(close, tr(L"Powrót"), false);
+            } else button(picked, tr(L"Gotowe"), true);
+            if (ui.extras.items.size() > 2)
+                button(pick_all, std::all_of(ui.extras.items.begin(), ui.extras.items.end(), [](const auto& item) { return item.on; }) ? tr(L"Odznacz wszystko") : tr(L"Zaznacz wszystko"), false);
+        } else if (ui.steam) {
             row(0, tr(L"Biblioteka Steam"), gog_install_ui::steamLibraryText(ui), ui.libraries.size() > 1, of_count(ui.library, ui.libraries.size()));
             row(1, tr(L"Okno instalacji Steam"), tr(L"Wybór biblioteki i instalacja w samym Steamie"), true);
         } else {
             if (early) button(0, tr(L"Graj"), true);
             row(0, gog_install_ui::sourceLabel(ui), listing ? std::wstring(tr(L"Sprawdzam dostępne wersje…")) : gog_install_ui::sourceValue(ui), state.choices.size() > 1, of_count(ui.variant, state.choices.size()));
             row(1, tr(L"Folder gry"), ui.request.install_directory.wstring(), !(ui.game.source == GameSource::battlenet && ui.update), {tr(L"Zmień")});
+            if (ui.game.source == GameSource::epic && (ui.asked == gog_install_ui::State::Asked::waiting || !ui.extras.items.empty()))
+                row(extras, tr(L"Dodatki"), gog_install_ui::extrasText(ui), !ui.extras.items.empty(), ui.extras.items.empty() ? std::vector<std::wstring>{} : std::vector<std::wstring>{tr(L"Zmień")});
             if (!gog_install_ui::helperInstall(ui.game.source)) row(2, tr(L"Folder pobierania (tymczasowo)"), ui.request.download_root.wstring(), true, {tr(L"Zmień")});
         }
-        button(action, gog_install_ui::action(ui), !early);
-        button(close, tr(L"Powrót"), false);
+        if (!ui.picking) {
+            button(action, gog_install_ui::action(ui), !early);
+            button(close, tr(L"Powrót"), false);
+        }
     }
     // The dialog's row, among this card's rows and buttons.
     const auto place = [&](int wanted) {
@@ -140,6 +163,12 @@ inline int rowAt(const recomps_ui::State& card, int place) {
 inline int hit(const gog_install_ui::State& ui, float width, float height, float x, float y) {
     const auto card = of(ui);
     return rowAt(card, recomps_ui::Layout{width, height}.hit(card, x, y));
+}
+// The list's first row once the chosen one is on the screen.
+inline int first(const gog_install_ui::State& ui, float width, float height) {
+    auto card = of(ui);
+    recomps_ui::Layout{width, height}.reveal(card);
+    return card.first;
 }
 // The dialog's row an arrow leads to.
 inline int move(const gog_install_ui::State& ui, float width, float height, int dx, int dy) {

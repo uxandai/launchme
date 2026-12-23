@@ -132,6 +132,7 @@ enum class Action {
     versions, artwork, retry_art, missing_art, identify, folder, hide, steam_private, exclude, plugin, sort, section_rename, section_games,
     tile_option, section_options, section_delete, section_up, section_down, section_tv, section_hide, clear_marks, select_all, store_page, downloads, merge, companion_change, companion_mind,
     companion_settings, uninstall, launch_options, aurelia, steam_account, remove_game,
+    epic_extras, // Dodatki gry…: an installed Epic game with optional parts (Launcher::openEpicExtras).
     compat_options, // Linux: the game's Proton / Wine options (Launcher::openGameCompatSettings).
     shortcuts,      // Skróty ▸: the game's shortcuts outside Launchme (Launcher::setGameShortcut).
     shortcut_toggle, // One of them (value: ShortcutPlace), checked when it exists.

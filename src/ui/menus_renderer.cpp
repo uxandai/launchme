@@ -169,6 +169,7 @@ void Renderer::drawContextMenu() {
     rows.launch = context_->menu_launch;
     rows.compat = context_->menu_compat;
     rows.shortcuts = context_->menu_shortcuts;
+    rows.extras = context_->menu_extras;
     rows.metadata = context_->menu_metadata;
     rows.aurelia = context_->menu_aurelia;
     rows.steam_account = !context_->menu_steam_account.empty();
@@ -222,6 +223,7 @@ void Renderer::drawContextMenu() {
         case context_menu::Item::favorite: return rows.favorited ? tr(L"Usuń z ulubionych") : tr(L"Dodaj do ulubionych");
         case context_menu::Item::versions: return tr(L"Zmień wersję");
         case context_menu::Item::saves: return tr(L"Zapisy i kopie…");
+        case context_menu::Item::extras: return tr(L"Dodatki gry…");
         case context_menu::Item::manual: return tr(L"Instrukcja");
         case context_menu::Item::studio_earlier: return tr(L"Przesuń wcześniej");
         case context_menu::Item::studio_later: return tr(L"Przesuń dalej");

@@ -222,6 +222,7 @@ set(LAUNCHME_LINUX_PROCESS_SOURCES
     src/library/steam_accounts.cpp
     src/library/steam_registry.cpp
     src/library/steam_game_config.cpp
+    src/store/epic_extras.cpp
     src/store/epic_legendary.cpp
     src/store/gog_install_native.cpp
     src/store/gog_comet.cpp

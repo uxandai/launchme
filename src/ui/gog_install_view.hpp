@@ -8,6 +8,7 @@
 #include "../library/steam_accounts.hpp"
 #include "settings_view.hpp"
 
+#include <algorithm>
 #include <cstdio>
 
 // The install dialog of the stores' and Steam's games. Its rows: 0 language/version (Steam: its library),
@@ -30,6 +31,13 @@ struct State {
     bool steam = false, steam_busy = false;
     std::vector<steam_accounts::Folder> libraries;
     int library = 0;
+    // Epic's optional parts (store/epic_extras.hpp), asked for when the dialog opens: textures, voices, DLC.
+    // `picking`: the card shows them as a list. `extras_only`: Dodatki gry… of an installed game, the list alone.
+    enum class Asked { no, waiting, known, failed } asked = Asked::no;
+    epic::Extras extras;
+    gog::ExtrasChoice extras_before; // As they came: Zastosuj has something to do once they differ.
+    bool picking = false, extras_only = false, extras_retried = false;
+    int first = 0; // The list's first row on the screen.
     // Aktualizuj (src/app/store_updates.cpp, xbox.cpp): the installed game, in its own folder.
     bool update = false;
     bool resuming = false;
@@ -99,14 +107,52 @@ inline std::wstring openBnetStatus(const State& ui) {
     if (s.state == gog::InstallState::completed) return tr(L"Zainstalowana w całości");
     return gog::installStatusText(s);
 }
+inline bool extrasChanged(const State& ui) { return ui.asked == State::Asked::known && epic::extrasChoice(ui.extras) != ui.extras_before; }
+// "Tekstury wysokiej jakości, polski": what is chosen beside the game.
+inline std::wstring extrasText(const State& ui) {
+    if (ui.asked == State::Asked::waiting) return tr(L"Sprawdzam dodatki…");
+    std::wstring text;
+    for (const auto& item : ui.extras.items) if (item.on) text += (text.empty() ? L"" : L", ") + item.name;
+    return text.empty() ? std::wstring(tr(L"Tylko sama gra")) : text;
+}
+// "Do pobrania 31,2 GB, na dysku 78 GB"; for an installed game, what its new choice changes.
+inline std::wstring sizeText(const State& ui) {
+    if (ui.asked != State::Asked::known) return {};
+    const auto now = epic::chosenSizes(ui.extras);
+    if (ui.extras.installed) {
+        auto before = ui.extras;
+        for (auto& item : before.items) item.on = item.dlc ? std::find(ui.extras_before.dlc.begin(), ui.extras_before.dlc.end(), item.id) != ui.extras_before.dlc.end() :
+            std::all_of(item.tags.begin(), item.tags.end(), [&](const auto& tag) { return std::find(ui.extras_before.tags.begin(), ui.extras_before.tags.end(), tag) != ui.extras_before.tags.end(); });
+        const auto was = epic::chosenSizes(before);
+        if (now.disk > was.disk) return std::wstring(tr(L"Na dysku przybędzie ")) + size_text::of(now.disk - was.disk);
+        if (now.disk < was.disk) return std::wstring(tr(L"Na dysku zwolni się ")) + size_text::of(was.disk - now.disk);
+        return {};
+    }
+    if (!now.disk) return {};
+    return (now.download ? std::wstring(tr(L"Do pobrania ")) + size_text::of(now.download) + L" · " : std::wstring{}) + tr(L"na dysku ") + size_text::of(now.disk);
+}
+inline std::wstring extrasStatus(const State& ui) {
+    switch (ui.asked) {
+    case State::Asked::waiting: return tr(L"Sprawdzam dodatki…");
+    case State::Asked::known: break;
+    default: return tr(L"Nie udało się sprawdzić dodatków. Sprawdź połączenie i konto Epic.");
+    }
+    if (ui.extras.items.empty()) return tr(L"Ta gra nie ma dodatków do wyboru.");
+    return sizeText(ui);
+}
 // The line under the game's name.
 inline std::wstring statusText(const State& ui) {
+    if (ui.extras_only && !ui.snapshot.busy() && ui.snapshot.state != gog::InstallState::completed && ui.snapshot.state != gog::InstallState::error &&
+        ui.snapshot.state != gog::InstallState::cancelled) return extrasStatus(ui);
     if (ui.steam) return steamInstallStatus(ui);
     if (updateReady(ui)) return updateStatus();
     switch (ui.game.source) {
     case GameSource::battlenet: return openBnetStatus(ui);
     case GameSource::xbox: return xbox_account::installStatusText(ui.snapshot);
-    case GameSource::epic: return epic::installStatusText(ui.snapshot);
+    case GameSource::epic: {
+        const auto size = ui.snapshot.state == gog::InstallState::ready || ui.snapshot.state == gog::InstallState::none ? sizeText(ui) : std::wstring{};
+        return size.empty() ? epic::installStatusText(ui.snapshot) : size;
+    }
     case GameSource::itch: return itch::installStatusText(ui.snapshot);
     default: return gog::installStatusText(ui.snapshot);
     }
@@ -121,11 +167,11 @@ inline std::wstring sourceValue(const State& ui) {
     default: return variantText(ui);
     }
 }
-// How far the download is: Legendary reports hundredths of a percent, the others bytes. Empty: nothing to say yet.
+// How far the download is, in bytes; Legendary's own percent (hundredths of 10000) until it tells the size. Empty: nothing to say yet.
 inline std::wstring progressText(const State& ui) {
     const auto& state = ui.snapshot;
-    if (ui.game.source == GameSource::epic) return state.total ? std::to_wstring(state.done / 100) + L"%" : std::wstring{};
-    return std::to_wstring(state.done / (1024 * 1024)) + L" / " + std::to_wstring(state.total / (1024 * 1024)) + L" MiB";
+    if (ui.game.source == GameSource::epic && state.total <= 10000) return state.total ? std::to_wstring(state.done / 100) + L"%" : std::wstring{};
+    return size_text::of(state.done) + L" / " + size_text::of(state.total);
 }
 inline std::wstring action(const State& ui) {
     if (ui.game.source == GameSource::battlenet) {
@@ -134,6 +180,7 @@ inline std::wstring action(const State& ui) {
     }
     if (ui.steam) return ui.steam_busy ? tr(L"Przygotowywanie…") : tr(L"Zainstaluj");
     if (updateReady(ui)) return tr(L"Aktualizuj");
+    if (ui.extras_only && !ui.snapshot.busy() && ui.snapshot.state != gog::InstallState::completed) return tr(L"Zastosuj");
     return action(ui.snapshot);
 }
 inline std::wstring action(const gog::InstallSnapshot& value) {
