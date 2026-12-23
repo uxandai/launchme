@@ -964,12 +964,7 @@ void Renderer::drawDesktopPrompts() {
             const auto label = labelOf(i);
             const bool is_danger = (context_->prompt_danger_mask & (1u << i)) != 0 || (context_->prompt_danger && i == 0);
             const float ohv = smoothHover(0xD740u + static_cast<uint64_t>(i), hover == SheetHit{Kind::row, i});
-            if (is_danger) {
-                desktopFill(r, 8, i == 0 ? palette::dangerStrong(0.86f + 0.10f * ohv) : palette::danger(0.14f + 0.09f * ohv));
-                if (i != 0) desktopStroke(r, 8, palette::danger(0.50f + 0.18f * ohv));
-                textLine(label, r.left + 10, (r.top + r.bottom) * 0.5f, r.right - r.left - 20, desktop_button_font_.Get(),
-                         i == 0 ? gray(0.98f) : palette::danger(), DWRITE_TEXT_ALIGNMENT_CENTER);
-            } else desktopButton(r, i == 0 ? 2 : 1, ohv, false, true, 0, label);
+            desktopButton(r, is_danger ? (i == 0 ? 6 : 5) : i == 0 ? 2 : 1, ohv, false, true, 0, label);
             if (kb && context_->exit_prompt == i) desktopFocusRing(r, 8);
             desktopModalHot({Kind::row, i}, r);
         }

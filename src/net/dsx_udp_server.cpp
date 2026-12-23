@@ -90,22 +90,24 @@ bool Server::start(uint16_t port, PacketHandler on_packet, StatusProvider status
     return true;
 }
 
+// The socket is closed only after the worker has left it: its number could belong to another file by then.
 void Server::stop() {
     stop_ = true;
-    const intptr_t sock = socket_;
+    if (worker_.joinable()) {
+        // An empty datagram to itself ends the worker's wait at once (100 ms at most without it).
+        sockaddr_in self{};
+        self.sin_family = AF_INET;
+        self.sin_addr.s_addr = htonl(INADDR_LOOPBACK);
+        self.sin_port = htons(bound_port_);
 #ifdef _WIN32
-    if (sock != -1 && sock != static_cast<intptr_t>(INVALID_SOCKET)) {
-        closeSocket(sock);
-        socket_ = -1;
-    }
+        sendto(static_cast<SOCKET>(socket_), "", 0, 0, reinterpret_cast<const sockaddr*>(&self), sizeof(self));
 #else
-    if (sock >= 0) {
-        shutdown(static_cast<int>(sock), SHUT_RDWR);
-        closeSocket(sock);
-        socket_ = -1;
-    }
+        sendto(static_cast<int>(socket_), "", 0, 0, reinterpret_cast<const sockaddr*>(&self), sizeof(self));
 #endif
-    if (worker_.joinable()) worker_.join();
+        worker_.join();
+    }
+    closeSocket(socket_);
+    socket_ = -1;
     running_ = false;
     bound_port_ = 0;
 }

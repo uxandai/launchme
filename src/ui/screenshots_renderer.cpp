@@ -867,19 +867,20 @@ void Renderer::drawDesktopScreenshots() {
             std::wstring meta = screenshots::formatTimestamp(entry->captured_at);
             meta += entry->source == screenshots::Source::steam ? L"  ·  Steam" : L"  ·  Launchme";
             meta += L"  ·  " + std::to_wstring(state->viewer_index + 1) + L" / " + std::to_wstring(count);
-            textLine(entry->game_name, p.left + 20, bar.top + 22, p.right - p.left - 280, desktop_strong_font_.Get(), palette::text(vt));
-            textLine(meta, p.left + 20, bar.top + 44, p.right - p.left - 280, desktop_small_font_.Get(), palette::muted(vt));
+            // As wide as their words are in this language.
+            const float del_w = std::max(90.0f, textAdvance(tr(L"Usuń"), desktop_button_font_.Get()) + 40);
+            const float fld_w = std::max(114.0f, textAdvance(tr(L"Folder"), desktop_button_font_.Get()) + 66);
+            const Rect del_b{p.right - 16 - del_w, bar.top + 16, p.right - 16, bar.top + 48};
+            const Rect fld_b{del_b.left - 10 - fld_w, bar.top + 16, del_b.left - 10, bar.top + 48};
+            const float words = fld_b.left - 20 - (p.left + 20);
+            textLine(entry->game_name, p.left + 20, bar.top + 22, words, desktop_strong_font_.Get(), palette::text(vt));
+            textLine(meta, p.left + 20, bar.top + 44, words, desktop_small_font_.Get(), palette::muted(vt));
 
-            const Rect del_b{p.right - 106, bar.top + 16, p.right - 16, bar.top + 48};
-            const Rect fld_b{p.right - 230, bar.top + 16, p.right - 116, bar.top + 48};
-            desktopButton(fld_b, state->viewer_focus == 0 ? 0 : 1, hover({Kind::action, -14}), view.pressed == SheetHit{Kind::action, -14}, true, glyph::folder, tr(L"Folder"));
+            desktopButton(fld_b, 1, hover({Kind::action, -14}), view.pressed == SheetHit{Kind::action, -14}, true, glyph::folder, tr(L"Folder"));
+            if (state->viewer_focus == 0) desktopFocusRing(fld_b, 8);
             if (state->viewer_open) desktopHot({Kind::action, -14}, fld_b);
-            const float dh = hover({Kind::action, -13});
-            const bool del_foc = state->viewer_focus == 1;
-            desktopFill(del_b, 8, del_foc ? buttonFill(vt) : gray(1, (0.06f + 0.06f * dh) * vt));
-            desktopStroke(del_b, 8, del_foc ? buttonFill(vt) : palette::danger((0.40f + 0.35f * dh) * vt));
-            textLine(tr(L"Usuń"), del_b.left, middle(del_b), del_b.right - del_b.left, desktop_button_font_.Get(),
-                     del_foc ? palette::dangerStrong(vt) : palette::danger(vt), DWRITE_TEXT_ALIGNMENT_CENTER);
+            desktopButton(del_b, 4, hover({Kind::action, -13}), view.pressed == SheetHit{Kind::action, -13}, true, 0, tr(L"Usuń"));
+            if (state->viewer_focus == 1) desktopFocusRing(del_b, 8);
             if (state->viewer_open) desktopHot({Kind::action, -13}, del_b);
         }
     }
@@ -916,9 +917,7 @@ void Renderer::drawDesktopScreenshots() {
         const float can_w = std::max(116.0f, textAdvance(tr(L"Anuluj"), desktop_button_font_.Get()) + 44);
         const Rect del_b{card.right - 20 - del_w, by, card.right - 20, by + 40};
         const Rect can_b{del_b.left - 10 - can_w, by, del_b.left - 10, by + 40};
-        const float dh = hover({Kind::action, -20});
-        desktopFill(del_b, 8, palette::dangerStrong(0.86f + 0.10f * dh));
-        textLine(tr(L"Usuń"), del_b.left + 10, middle(del_b), del_b.right - del_b.left - 20, desktop_button_font_.Get(), gray(0.98f), DWRITE_TEXT_ALIGNMENT_CENTER);
+        desktopButton(del_b, 6, hover({Kind::action, -20}), view.pressed == SheetHit{Kind::action, -20}, true, 0, tr(L"Usuń"));
         if (state->confirm_delete) desktopHot({Kind::action, -20}, del_b);
         desktopButton(can_b, 1, hover({Kind::action, -21}), view.pressed == SheetHit{Kind::action, -21}, true, 0, tr(L"Anuluj"));
         if (state->confirm_delete) desktopHot({Kind::action, -21}, can_b);

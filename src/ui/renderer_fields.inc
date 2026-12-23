@@ -23,7 +23,8 @@
     void desktopGlassPanel(settings_ui::Rect r, float radius, D2D1_COLOR_F surface, float blur = 18.0f, float glow_strength = 1.0f, float opacity = 1.0f);
     void desktopCard(settings_ui::Rect r, float radius, float hover = 0.0f, float glow_strength = 0.75f);
     void desktopFocusRing(settings_ui::Rect r, float radius);
-    // style: 0 plain, 1 outlined, 2 primary (Kolor przycisku Graj), 3 white.
+    // style: 0 plain, 1 outlined, 2 primary (Kolor przycisku Graj), 3 white, 4 removes something, 5 the same asked
+    // to confirm, 6 the red answer which does it.
     void desktopButton(settings_ui::Rect r, int style, float hover, bool pressed, bool enabled, wchar_t glyph, const std::wstring& label);
     // The primary button as an installation: its share fills it (an unknown one sweeps), its state the label.
     void desktopInstallButton(settings_ui::Rect r, float fraction, const std::wstring& label); // fraction < 0: unknown.

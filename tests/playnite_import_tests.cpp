@@ -43,7 +43,7 @@ int main() {
         std::ofstream(base / L"plain.db", std::ios::binary) << std::string(8192, 'x');
         std::wstring other;
         if (litedb_v7::load(base / L"plain.db", other) || other.empty()) return 3;
-        if (litedb_v7::bson("") || litedb_v7::bson(std::string("\x05\0\0\0\x01", 5)) || litedb_v7::bson(std::string("\x10\0\0\0\x02" "a\0\xff\xff\xff\x7f" "b\0\0", 16))) return 4;
+        if (litedb_v7::bson("") || litedb_v7::bson(std::string("\x05\0\0\0\x01", 5)) || litedb_v7::bson(std::string("\x10\0\0\0\x02" "a\0\xff\xff\xff\x7f" "b\0\0\0", 16))) return 4;
         const uint8_t guid[16] = {4, 3, 2, 1, 6, 5, 8, 7, 9, 10, 11, 12, 13, 14, 15, 16};
         if (litedb_v7::guidText(guid) != "01020304-0506-0708-090a-0b0c0d0e0f10") return 5;
     }

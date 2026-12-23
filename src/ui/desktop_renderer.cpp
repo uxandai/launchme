@@ -318,7 +318,7 @@ void Renderer::desktopButton(Rect r, int style, float hover, bool pressed, bool 
     const float radius = 8;
     D2D1_COLOR_F ink = enabled ? palette::text() : gray(0.5f);
     const bool removes = (style == 4 || style == 5) && enabled, sure = removes && style == 5; // 5: pressed once, the next press does it.
-    if (style == 4 || style == 5) style = 1;
+    if (style == 4 || style == 5 || (style == 6 && !enabled)) style = 1;
     if (style == 2 && enabled) {
         // Soft ambient glow behind the primary button on hover.
         if (hover > 0.01f) {
@@ -346,6 +346,9 @@ void Renderer::desktopButton(Rect r, int style, float hover, bool pressed, bool 
     } else if (style == 3 && enabled) { // White.
         desktopFill(r, radius, gray(pressed ? 0.84f : 0.95f - 0.05f * hover));
         ink = gray(0.06f);
+    } else if (style == 6) { // The red answer of a question: this press removes.
+        desktopFill(r, radius, palette::dangerStrong(pressed ? 0.80f : 0.86f + 0.10f * hover));
+        ink = gray(0.98f);
     } else {
         if (style == 1 || !enabled) desktopFill(r, radius, gray(1, enabled ? 0.048f : 0.025f));
         if (enabled && hover > 0.01f) desktopFill(r, radius, gray(1, (pressed ? 0.12f : 0.072f) * hover));
@@ -353,6 +356,7 @@ void Renderer::desktopButton(Rect r, int style, float hover, bool pressed, bool 
         if (removes) { desktopStroke(r, radius, palette::danger(sure ? 0.8f : 0.42f + 0.2f * hover), sure ? 1.5f : 1.0f); ink = palette::danger(); }
         else if (style == 1) desktopSpecularRim(r, radius, enabled ? 0.65f + 0.45f * hover : 0.35f);
     }
+    const OwnColours own(*this, own_colours_ || style == 6); // White on red in the light interface too.
     const float cy = (r.top + r.bottom) * 0.5f;
     const float label_width = label.empty() ? 0 : std::min(textAdvance(label, desktop_button_font_.Get()), r.right - r.left - (glyph ? 48 : 20));
     const float glyph_width = glyph ? 16.0f : 0.0f, gap = glyph && !label.empty() ? 9.0f : 0.0f;

@@ -82,6 +82,8 @@ int LauncherUiTest::screenTransitions(HWND window) {
     app.back(); app.paint();
     if (app.screen_transition_ != 1) return 5211;
     app.openSettings(); app.paint();
+    app.openSettingsPage(settings_ui::Page::appearance_all); // Settings open on their first page again.
+    if (static_cast<size_t>(index) >= app.settings_rows_.size() || app.settings_rows_[index].id != settings_ui::Id::screen_transitions) return 5212;
     app.settings_state_.options = true; app.settings_state_.selected[0] = index;
     app.settingsActivate(); app.saveSettings();
     if (!app.settings_.screen_transitions || !loadAppSettings().screen_transitions) return 5212;

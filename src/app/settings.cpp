@@ -411,7 +411,7 @@ void Launcher::settingsActivate() {
         InvalidateRect(hwnd_, nullptr, FALSE);
         return;
     }
-    if (settings_rows_.empty()) return;
+    if (settings_state_.row() < 0 || settings_state_.row() >= static_cast<int>(settings_rows_.size())) return;
     const auto row = settings_rows_[settings_state_.row()];
     if (settings_state_.editing && Layout::hasDangerBadge(row)) {
         settingsResetRow(row);

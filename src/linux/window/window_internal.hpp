@@ -35,7 +35,8 @@ struct Window {
     HWND parent = nullptr;
     SDL_Window* sdl = nullptr;
     SDL_WindowID id = 0;
-    bool invalid = true, enabled = true, accept_files = false;
+    std::atomic<bool> invalid{true}; // InvalidateRect comes from workers as well (decoded pictures).
+    bool enabled = true, accept_files = false;
     bool custom_frame = false;   // The launcher draws its caption (desktop mode): SDL hit testing.
     bool fullscreen = false;     // WS_POPUP covering a display: SDL full screen on it.
     bool track_leave = false;    // TrackMouseEvent(TME_LEAVE) armed.

@@ -21,10 +21,12 @@ int LauncherUiTest::screenshots(HWND window) {
         const auto end = GetTickCount64() + ms;
         while (GetTickCount64() < end) {
             MSG msg{};
-            while (PeekMessageW(&msg, window, remote_message, remote_message, PM_REMOVE)) {
-                app.onRemote(std::unique_ptr<RemoteMessage>(reinterpret_cast<RemoteMessage*>(msg.lParam)));
-            }
             while (PeekMessageW(&msg, nullptr, 0, 0, PM_REMOVE)) {
+                // In one loop: a second one for the rest would swallow a result which came between the two.
+                if (msg.hwnd == window && msg.message == remote_message) {
+                    app.onRemote(std::unique_ptr<RemoteMessage>(reinterpret_cast<RemoteMessage*>(msg.lParam)));
+                    continue;
+                }
                 TranslateMessage(&msg);
                 DispatchMessageW(&msg);
             }
@@ -269,6 +271,18 @@ int LauncherUiTest::screenshots(HWND window) {
     if (!waitUntil([&] { app.paint(); return app.renderer_.screenshotThumbnailSize(0).width > 0; })) return 8852;
     if (app.renderer_.screenshotThumbnailSize(0).height < 300) return 8853;
     if (!capturePng(L"screenshots-desktop-grid.png")) return 8826;
+    // The viewer over the sheet, its buttons by keyboard, and the question before a file goes.
+    app.screenshots_.ui.header_focus = -1;
+    app.screenshotsAccept();
+    if (!app.screenshots_.ui.viewer_open) return 8854;
+    app.screenshotsKey(VK_UP);
+    if (app.screenshots_.ui.viewer_focus != 0 || !capturePng(L"screenshots-desktop-viewer.png")) return 8855;
+    app.screenshotsKey(VK_RIGHT);
+    app.screenshotsAccept();
+    if (!app.screenshots_.ui.confirm_delete || !capturePng(L"screenshots-desktop-delete.png")) return 8856;
+    app.screenshotsBack();
+    app.screenshotsBack();
+    if (app.screenshots_.ui.viewer_open || app.screenshots_.ui.confirm_delete || app.screenshots_.ui.all.size() != 2) return 8857;
     app.desktopScreenshotsHit({desktop_ui::SheetHit::Kind::nav, 0});
     if (!app.screenshots_.ui.dropdown_open) return 8844;
     if (!capturePng(L"screenshots-desktop-dropdown.png")) return 8845;

@@ -729,6 +729,7 @@ LRESULT DispatchMessageW(const MSG* message) {
 // ---- Painting and presentation -------------------------------------------------------------
 
 BOOL InvalidateRect(HWND handle, const RECT*, BOOL) {
+    std::lock_guard lock(state().windows_mutex); // A worker's call: the window must not go meanwhile.
     Window* target = window(handle);
     if (!target) return FALSE;
     target->invalid = true;
