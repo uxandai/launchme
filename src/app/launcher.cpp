@@ -628,6 +628,7 @@ void Launcher::tick() {
     pollRomm();
     pollPhone();
     tickDeviceStatus();
+    tickEnergy();
     pollPluginDownloads();
     pollPluginLibraries();
     aureliaPoll(GetTickCount64());

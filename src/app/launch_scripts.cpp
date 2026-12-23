@@ -97,6 +97,7 @@ bool Launcher::launchScriptBefore(const Game& game, std::function<void(Launcher&
 void Launcher::launchScriptsStarted(const Game& game) {
     const auto key = gameKey(game);
     gpuProfileStarted(key, game.name);
+    gamePowerStarted(key);
     const auto* scripts = launchScripts(key);
     if (!scripts) return;
     if (!scripts->exited.empty()) script_sessions_[key] = game.name;
@@ -105,6 +106,7 @@ void Launcher::launchScriptsStarted(const Game& game) {
 
 void Launcher::launchScriptsEnded(const std::string& key) {
     gpuProfileEnded(key);
+    gamePowerEnded(key);
     const auto found = script_sessions_.find(key);
     if (found == script_sessions_.end()) return;
     const auto name = found->second;

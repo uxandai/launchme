@@ -126,6 +126,7 @@ const Case cases[] = {
     {"game-focus", LauncherUiTest::gameFocus},
     {"running-candidates", LauncherUiTest::runningCandidates},
     {"recent-sessions", LauncherUiTest::recentSessions},
+    {"drawer-pages", LauncherUiTest::drawerPages},
     {"quick-resume", LauncherUiTest::quickResume},
     {"quick-resume-failures", LauncherUiTest::quickResumeFailures},
     {"tray", LauncherUiTest::trayAndBackgroundCrop},

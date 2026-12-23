@@ -132,6 +132,31 @@
     bool discord_running_ = false;
     media_session::State media_; // The system's media session (Multimedia widget), read with the sensors.
     uint64_t dashboard_stick_at_ = 0;
+    // Zasilanie and Sieć (drawer_page.cpp): the open page, the last readings, how the system is asked (tests put their own).
+    drawer_page::State drawer_page_;
+    drawer_page::Id drawer_page_asked_ = drawer_page::Id::note; // The row that asks "once more?" before switching off.
+    bool drawer_page_drag_ = false;
+    std::optional<power_plan::Status> power_status_;
+    std::optional<radios::Status> radio_status_;
+#ifdef LAUNCHME_UI_TEST
+    std::function<power_plan::Status()> power_read_;
+    std::function<bool(power_plan::Mode)> power_mode_set_;
+    std::function<bool(std::optional<int>)> power_limit_set_;
+    std::function<radios::Status()> radio_read_;
+    std::function<bool(radios::Kind, bool)> radio_set_;
+#else
+    std::function<power_plan::Status()> power_read_ = power_plan::read;
+    std::function<bool(power_plan::Mode)> power_mode_set_ = power_plan::setMode;
+    std::function<bool(std::optional<int>)> power_limit_set_ = power_plan::setLimit;
+    std::function<radios::Status()> radio_read_ = radios::read;
+    std::function<bool(radios::Kind, bool)> radio_set_ = radios::set;
+#endif
+    std::shared_ptr<std::atomic<uint32_t>> energy_epoch_ = std::make_shared<std::atomic<uint32_t>>(0); // Up with every change made here.
+    std::optional<int> power_limit_own_;  // The TDP set here, set again when the charger comes or goes.
+    uint64_t power_limit_at_ = 0;         // When the slider's choice is set; 0: nothing waits.
+    uint64_t energy_first_at_ = 0, energy_watch_at_ = 0;
+    bool energy_busy_ = false;
+    std::map<std::string, LibraryState::GamePower> game_power_sessions_; // Running games whose power was changed: what was before.
     DiscordBackend discord_;
     // Opcje uruchamiania's switches (launch_flags.cpp): a launch's log and whether it switched HDR
     // on, by gameKey, until its session ends; the display Launchme switched HDR on for (empty: none).

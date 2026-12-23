@@ -3,6 +3,8 @@ list(REMOVE_ITEM LAUNCHME_CORE_SOURCES
     src/platform/proc_fs.cpp
     src/platform/memory_usage_linux.cpp
     src/platform/power_linux.cpp
+    src/platform/power_plan_linux.cpp
+    src/platform/radios_linux.cpp
     src/platform/sensors_linux.cpp
     src/platform/system_audio_pulse.cpp
     src/platform/media_session_linux.cpp
@@ -17,6 +19,8 @@ list(APPEND LAUNCHME_CORE_SOURCES
     src/mac/media_mac.cpp
     src/mac/memory_usage_mac.cpp
     src/mac/power_mac.cpp
+    src/mac/power_plan_mac.mm
+    src/mac/radios_mac.mm
     src/mac/wifi_mac.mm
     src/mac/proc_fs_mac.cpp
     src/mac/sensors_mac.cpp

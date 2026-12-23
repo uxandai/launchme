@@ -87,8 +87,9 @@ namespace dashboard {
 // profile: the player's page (src/app/profile.cpp), a wide tile under the others by default.
 // cpu: Wydajność (processor, graphics card and the game's FPS in one widget, id "perf"); gpu keeps its
 // index for older code but is never offered. media: the system's media session (SMTC / MPRIS).
-enum class Tile { steam, discord, cpu, gpu, profile, media, downloads, controllers, audio };
-constexpr int tile_count = 9;
+// battery (Zasilanie) and network (Sieć): offered when the computer has them (Launcher::powerWidgetOffered).
+enum class Tile { steam, discord, cpu, gpu, profile, media, downloads, controllers, audio, battery, network };
+constexpr int tile_count = 11;
 constexpr int columns = 2;
 constexpr float margin = 24.0f, gap = 14.0f;
 constexpr float grid_top = 172.0f;
@@ -195,7 +196,7 @@ struct Layout {
     // A widget added after the layout was saved: the long ones as tiles, the small readings as icons.
     static widgets::Size defaultSize(const std::string& id) {
         if (id == "media") return widgets::Size::wide;
-        if (id == "downloads" || id == "controllers" || id == "audio") return widgets::Size::icon;
+        if (id == "downloads" || id == "controllers" || id == "audio" || id == "battery" || id == "network") return widgets::Size::icon;
         return widgets::Size::square;
     }
     std::vector<int> toolbarOrder() const {

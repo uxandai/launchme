@@ -245,6 +245,10 @@ bool parseRow(const std::string& line, LibraryState& result) {
             std::string key; LibraryState::GpuProfile profile;
             if (!field(row, key) || !field(row, profile.during) || !field(row, profile.after) || key.empty() || profile.during.empty()) return {};
             result.gpu_profiles[std::move(key)] = std::move(profile);
+        } else if (kind == "game-power") {
+            std::string key; LibraryState::GamePower power;
+            if (!field(row, key) || !field(row, power.mode) || !(row >> power.watts) || key.empty() || power.empty() || power.watts > 500) return {};
+            result.game_power[std::move(key)] = std::move(power);
         } else if (kind == "mod-folder") {
             std::string key, folder;
             if (!field(row, key) || !field(row, folder) || key.empty() || folder.empty()) return {};
@@ -415,6 +419,11 @@ bool saveLibraryState(const LibraryState& state, const std::filesystem::path& fi
     for (const auto& [key, profile] : state.gpu_profiles) {
         if (key.empty() || !validField(key) || profile.during.empty() || !validField(profile.during) || !validField(profile.after)) return false;
         output << "gpu-profile " << std::quoted(encoded(key)) << ' ' << std::quoted(encoded(profile.during)) << ' ' << std::quoted(encoded(profile.after)) << '\n';
+        if (!bounded()) return false;
+    }
+    for (const auto& [key, power] : state.game_power) {
+        if (key.empty() || !validField(key) || !validField(power.mode) || power.empty()) return false;
+        output << "game-power " << std::quoted(encoded(key)) << ' ' << std::quoted(encoded(power.mode)) << ' ' << power.watts << '\n';
         if (!bounded()) return false;
     }
     for (const auto& [key, folder] : state.mod_folders) {

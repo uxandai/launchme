@@ -295,6 +295,9 @@ private:
     void pageTitle(const std::wstring& title, D2D1_RECT_F back, float width); // Beside pageBack: as Szczegóły's title in the desktop window. // Profil's Back, also the Znajomi page's. // The desktop window's Znajomi page in the library's place.
     // Drawer dashboard (src/ui/dashboard_renderer.cpp): clock header and tiles.
     void drawDashboard(float x);
+    void drawDrawerPage(float x); // Zasilanie, Sieć (drawer_page_renderer.cpp).
+    void drawBatteryGlyph(float x, float cy, float width, const BatteryStatus& battery, D2D1_COLOR_F ink);
+    void drawSignalGlyph(float cx, float base, float size, int percent, D2D1_COLOR_F ink); // The Wi-Fi's arcs; below 0: struck through.
     // focus_frame: draw the focused tile's own highlight (false while the gliding frame is drawn).
     void drawDashboardTile(int index, float drawer_left, bool focus_frame = true);
     void drawDashboardGlyph(int tile, float x, float y, D2D1_COLOR_F ink);

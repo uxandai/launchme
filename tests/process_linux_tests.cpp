@@ -136,6 +136,10 @@ void launches(const std::filesystem::path& root) {
     check(executeGameAction(nullptr, {L"launchme-no-such-program-xyz", {}, {}, ActionKind::play}) == launch_error::file_missing, "program not in PATH");
     check(hostLink(L"ms-windows-store://pdp/?ProductId=9NBLGGH4R315") == L"https://apps.microsoft.com/detail/9NBLGGH4R315" &&
           hostLink(L"ms-windows-store://pdp/?ProductId=a b") == L"ms-windows-store://pdp/?ProductId=a b" && hostLink(L"steam://run/1") == L"steam://run/1", "Windows' own links");
+#ifdef __APPLE__
+    for (const auto* page : {L"sound", L"bluetooth", L"network-wifi", L"powersleep"})
+        check(hostLink(std::wstring(L"ms-settings:") + page).starts_with(L"x-apple.systempreferences:com.apple."), "the system's settings pages");
+#endif
     check(executeGameAction(nullptr, {}) == launch_error::other && takeLaunchedProcess() == 0, "empty action");
 }
 

@@ -277,6 +277,7 @@ void Launcher::toggleGameOverlay([[maybe_unused]] bool widgets_first) {
 
 void Launcher::openOverlayDrawer() {
     friends_open_ = true; friends_list_ = false; plugin_drawer_active_ = false;
+    drawer_page_ = {};
     dashboard_tile_ = 0; drawer_glide_.valid = false; clock_check_at_ = 0;
     dashboard_scroll_ = 0;
     if (const auto layout = dashboardLayout(); !layout.items.empty()) dashboard_tile_ = layout.items.front().source;
@@ -494,6 +495,7 @@ void Launcher::overlayClick(float x, float y) {
         const float left = view.width - friends_layout::drawer_width;
         if (x < left) closeFriends();
         else if (plugin_drawer_active_) pluginPageClick(x - left, y);
+        else if (drawerPageOpen()) drawerPageClick(x - left, y);
         else if (!friends_list_) {
             const int tile = dashboardLayout().hit(left, x, y, dashboard_scroll_, view.height);
             if (tile != friends_layout::dashboard::no_hit) dashboardActivate(tile);
@@ -549,23 +551,35 @@ LRESULT Launcher::overlayMessage(HWND window, UINT message, WPARAM wparam, LPARA
             const float x = static_cast<float>(GET_X_LPARAM(lparam)) / view.scale, y = static_cast<float>(GET_Y_LPARAM(lparam)) / view.scale;
             const int hit = dashboardLayout().hit(view.width - friends_layout::drawer_width, x, y, dashboard_scroll_, view.height);
             if (hit >= 0) dashboardPointerDown(x, y);
+        } else if (drawerPageOpen() && !power_menu_ && !game_switcher_ && !device_popup_) { // Its slider is dragged; the rest acts on the way up.
+            const auto view = drawerViewport();
+            const float x = static_cast<float>(GET_X_LPARAM(lparam)) / view.scale - (view.width - friends_layout::drawer_width), y = static_cast<float>(GET_Y_LPARAM(lparam)) / view.scale;
+            const int hit = drawer_page::Layout{drawer_page_, 0, view.height}.hit(x, y);
+            if (hit >= 0 && drawer_page_.rows[static_cast<size_t>(hit)].kind == drawer_page::Kind::slider) { SetCapture(window); drawerPageClick(x, y); }
         }
         return 0;
     case WM_MOUSEMOVE:
+        if (drawer_page_drag_) {
+            const auto view = drawerViewport();
+            drawerPageDrag(static_cast<float>(GET_X_LPARAM(lparam)) / view.scale - (view.width - friends_layout::drawer_width));
+            return 0;
+        }
         if (dashboard_press_source_ == 3) {
             const auto view = drawerViewport();
             dashboardPointerMove(static_cast<float>(GET_X_LPARAM(lparam)) / view.scale, static_cast<float>(GET_Y_LPARAM(lparam)) / view.scale);
         }
         return 0;
     case WM_CAPTURECHANGED:
+        drawer_page_drag_ = false;
         if (dashboard_press_source_ == 3) dashboardCancelPress();
         return 0;
     case WM_LBUTTONUP:
-        if (dashboard_pointer_release_) { dashboard_pointer_release_ = false; dashboardPress(3, false, GetTickCount64()); }
+        if (drawer_page_drag_) { drawer_page_drag_ = false; ReleaseCapture(); }
+        else if (dashboard_pointer_release_) { dashboard_pointer_release_ = false; dashboardPress(3, false, GetTickCount64()); }
         else overlayClick(static_cast<float>(GET_X_LPARAM(lparam)), static_cast<float>(GET_Y_LPARAM(lparam)));
         return 0;
     case WM_SIZE:
-        if (friends_open_) { dashboardEnsureVisible(); drawer_glide_.valid = false; }
+        if (friends_open_) { dashboardEnsureVisible(); drawerPageBuild(); drawer_glide_.valid = false; }
         break;
     case WM_MOUSEWHEEL:
         if (friends_open_) { scrollFriends(GET_WHEEL_DELTA_WPARAM(wparam) < 0 ? 1 : -1); invalidateGameOverlay(); }

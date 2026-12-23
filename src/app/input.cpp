@@ -139,6 +139,7 @@ void Launcher::toggleFriendsDrawer() {
     if (desktop_mode_ && !gameOverlayOpen()) friends_progress_ = 1.0f;
     friends_list_ = false; // Opens on the dashboard tiles, Steam friends tile focused.
     plugin_drawer_active_ = false; renderer_.resetPluginThumbnails(0);
+    drawer_page_ = {};
     dashboard_tile_ = 0;
     dashboard_scroll_ = 0;
     if (const auto layout = dashboardLayout(); !layout.items.empty()) dashboard_tile_ = layout.items.front().source;

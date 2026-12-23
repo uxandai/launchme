@@ -327,6 +327,7 @@ void Launcher::paint(bool overlay) {
     context.settings_parent = settingsParentTitle();
     if (screen_ == ScreenMode::plugin_page) { arrangeStoreHub(); context.plugin_page = &plugin_page_; }
     if (plugin_drawer_active_) context.plugin_drawer = &plugin_page_;
+    if (drawerPageOpen()) context.drawer_page = &drawer_page_;
     if (downloadsOpen()) context.downloads = &downloads_state_;
     if (quick_open_ || quick_progress_ > 0.003f || snitchActive() || glassyActive()) context.downloads_moving = downloadsMoving(); // The bar's Pobierania count.
     context.settings_save_failed = settings_save_failed_;
@@ -1070,6 +1071,7 @@ void Launcher::paint(bool overlay) {
                 }
         }
         board.controllers = connected_pads_;
+        energyTile(board);
         board.volume = volume_initialized_ ? last_volume_.level : -1;
         board.muted = volume_initialized_ && last_volume_.muted;
         board.show_uninstalled = settings_.show_uninstalled;
@@ -1362,7 +1364,7 @@ void Launcher::pollVolume() {
 
 void Launcher::resize() {
     renderer_.resize();
-    if (friends_open_) { dashboardEnsureVisible(); drawer_glide_.valid = false; }
+    if (friends_open_) { dashboardEnsureVisible(); drawerPageBuild(); drawer_glide_.valid = false; }
     if (artworkOpen()) requestArtworkThumbnails();
     else if (settingsOpen()) ensureSettingVisible();
     else requestVisibleArt();

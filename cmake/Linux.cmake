@@ -337,6 +337,9 @@ set(LAUNCHME_LINUX_SERVICE_SOURCES
     src/platform/memory_usage_linux.cpp
     src/platform/performance.cpp
     src/platform/power_linux.cpp
+    src/platform/power_plan.cpp
+    src/platform/power_plan_linux.cpp
+    src/platform/radios_linux.cpp
     src/platform/wifi.cpp
     src/platform/sensors.cpp
     src/platform/sensors_linux.cpp
@@ -533,6 +536,7 @@ if(BUILD_TESTING)
 
     # Files and sockets:
     launchme_executable(wifi_tests TEST wifi_strength SOURCES tests/wifi_tests.cpp)
+    launchme_executable(power_plan_tests TEST power_plan_and_drawer_page SOURCES tests/power_plan_tests.cpp)
     launchme_executable(phone_live_tests TEST phone_live_pages SOURCES tests/phone_live_tests.cpp)
     launchme_executable(phone_access_tests TEST phone_pairing_and_keys SOURCES tests/phone_access_tests.cpp)
     launchme_executable(remote_server_tests TEST remote_server_parsing_and_loopback SOURCES tests/remote_server_tests.cpp)

@@ -10,11 +10,16 @@ board::Layout Launcher::dashboardLayout() const {
     const bool overlay = gameOverlayOpen();
     const bool profile = !overlay;
     const bool editing = dashboardEditing();
-    std::vector<std::string> ids{"steam", "discord", "perf", "", profile ? "profile" : "", "media", "downloads", "controllers", "audio"};
+    std::vector<std::string> ids{"steam", "discord", "perf", "", profile ? "profile" : "", "media", "downloads", "controllers", "audio",
+                                 powerWidgetOffered() ? "battery" : "", networkWidgetOffered() ? "network" : ""};
     for (const auto& w : plugin_widgets_) ids.push_back(w.plugin + "/" + w.item.id);
     if (settings_.game_fps) ids.push_back("");
-    const auto& saved = settings_.widget_layout;
-    if (!profile || std::any_of(saved.begin(), saved.end(), [](const auto& p) { return p.id == "profile"; })) return {ids, saved, !overlay, editing};
+    auto saved = settings_.widget_layout;
+    const auto placedAlready = [&](std::string_view id) { return std::any_of(saved.begin(), saved.end(), [&](const auto& p) { return p.id == id; }); };
+    // Zasilanie stands beside Wydajność, where a tile's room is free, until the widgets are arranged by hand.
+    if (powerWidgetOffered() && !placedAlready("battery") && !placedAlready("perf"))
+        for (const char* id : {"steam", "discord", "perf", "battery"}) if (!placedAlready(id)) saved.push_back({id, widgets::Size::square});
+    if (!profile || placedAlready("profile")) return {ids, saved, !overlay, editing};
     // Not placed yet (a new profile, or one from before it existed): the others keep their places
     // and the profile comes after them, as a wide tile.
     auto placed = saved;
@@ -53,7 +58,7 @@ bool Launcher::dashboardToggleHidden() {
 void Launcher::dashboardStick(int16_t ry, uint64_t now) {
     const uint64_t last = dashboard_stick_at_;
     dashboard_stick_at_ = now;
-    if (!friends_open_ || friends_list_ || plugin_drawer_active_ || std::abs(static_cast<int>(ry)) < 7000) return;
+    if (!dashboardShown() || std::abs(static_cast<int>(ry)) < 7000) return;
     const float dt = last && now > last ? std::min(0.1f, static_cast<float>(now - last) / 1000.0f) : 0.016f;
     const float amount = (static_cast<float>(std::abs(static_cast<int>(ry))) - 7000.0f) / (32767.0f - 7000.0f);
     const auto layout = dashboardLayout();
@@ -64,7 +69,7 @@ void Launcher::dashboardStick(int16_t ry, uint64_t now) {
 }
 
 bool Launcher::dashboardEditing() const {
-    return dashboard_editing_ && friends_open_ && !friends_list_ && !plugin_drawer_active_;
+    return dashboard_editing_ && dashboardShown();
 }
 
 void Launcher::dashboardEnsureVisible() {

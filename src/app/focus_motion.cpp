@@ -101,6 +101,11 @@ void Launcher::animateMenuFocus(float dt, bool& needs_paint) {
             if (!friends_scroll_glide_.settled(scroll)) needs_paint = true;
         } else friends_scroll_valid_ = false;
         if (plugin_drawer_active_) { drawer_glide_.valid = false; }
+        else if (drawer_page_) {
+            const drawer_page::Layout layout{drawer_page_, 0, drawerViewport().height};
+            const auto r = drawer_page_.focus < 0 ? drawer_page::Layout::back(0) : layout.row(drawer_page_.focus);
+            glideBox(drawer_glide_, true, 0, r.left, r.top, r.right, r.bottom);
+        }
         else if (!friends_list_) {
             const auto tile = dashboardLayout().tile(dashboard_tile_, 0, dashboard_scroll_);
             glideBox(drawer_glide_, true, 0, tile.left, tile.top, tile.right, tile.bottom);

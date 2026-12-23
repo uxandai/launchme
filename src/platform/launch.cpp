@@ -123,11 +123,6 @@ std::optional<std::vector<std::string>> actionEnvironment(const GameAction& acti
     return wine_runner::environmentBlock(variables, wine_runner::currentEnvironment());
 }
 
-#ifndef __APPLE__
-// The desktop's own settings page for sound or Bluetooth: the running desktop's first, then the tools any may have.
-INT_PTR openDesktopSettings(bool sound);
-#endif
-
 // What opens a link, file or folder as the desktop would.
 #ifdef __APPLE__
 constexpr const char* desktop_opener = "/usr/bin/open";
@@ -178,15 +173,29 @@ INT_PTR handOver(const std::vector<std::string>& arguments, const std::filesyste
 }
 
 #ifndef __APPLE__
-INT_PTR openDesktopSettings(bool sound) {
+// The desktop's own settings, at the page a "ms-settings:" link names: the running desktop's first, then the tools any may have.
+struct SettingsPage { std::wstring_view link; const char *kde, *cosmic, *gnome, *cinnamon; std::vector<const char*> others; };
+const std::vector<SettingsPage>& settingsPages() {
+    static const std::vector<SettingsPage> pages{
+        {L"ms-settings:sound", "kcm_pulseaudio", "sound", "sound", "sound", {"pavucontrol", "pavucontrol-qt"}},
+        {L"ms-settings:bluetooth", "kcm_bluetooth", "bluetooth", "bluetooth", "bluetooth", {"blueman-manager"}},
+        {L"ms-settings:network-wifi", "kcm_networkmanagement", "wireless", "wifi", "network", {"nm-connection-editor"}},
+        {L"ms-settings:powersleep", "kcm_powerdevilprofilesconfig", "power", "power", "power", {}}};
+    return pages;
+}
+const SettingsPage* settingsPage(std::wstring_view link) {
+    const auto& pages = settingsPages();
+    const auto found = std::find_if(pages.begin(), pages.end(), [&](const auto& page) { return page.link == link; });
+    return found == pages.end() ? nullptr : &*found;
+}
+INT_PTR openDesktopSettings(const SettingsPage& page) {
     const auto desktop = system_info::environment(L"XDG_CURRENT_DESKTOP").value_or(L"");
     std::vector<std::vector<std::string>> tools;
-    if (desktop.find(L"KDE") != std::wstring::npos) tools.push_back({"systemsettings", sound ? "kcm_pulseaudio" : "kcm_bluetooth"});
-    if (desktop.find(L"COSMIC") != std::wstring::npos) tools.push_back({"cosmic-settings", sound ? "sound" : "bluetooth"});
-    if (desktop.find(L"GNOME") != std::wstring::npos || desktop.find(L"Unity") != std::wstring::npos) tools.push_back({"gnome-control-center", sound ? "sound" : "bluetooth"});
-    if (desktop.find(L"Cinnamon") != std::wstring::npos) tools.push_back({"cinnamon-settings", sound ? "sound" : "bluetooth"});
-    if (sound) { tools.push_back({"pavucontrol"}); tools.push_back({"pavucontrol-qt"}); }
-    else tools.push_back({"blueman-manager"});
+    if (desktop.find(L"KDE") != std::wstring::npos) tools.push_back({"systemsettings", page.kde});
+    if (desktop.find(L"COSMIC") != std::wstring::npos) tools.push_back({"cosmic-settings", page.cosmic});
+    if (desktop.find(L"GNOME") != std::wstring::npos || desktop.find(L"Unity") != std::wstring::npos) tools.push_back({"gnome-control-center", page.gnome});
+    if (desktop.find(L"Cinnamon") != std::wstring::npos) tools.push_back({"cinnamon-settings", page.cinnamon});
+    for (const auto* other : page.others) tools.push_back({other});
     for (const auto& tool : tools)
         if (const auto result = handOver(tool, {}); result > 32) return result;
     return launch_error::no_handler;
@@ -255,6 +264,8 @@ std::wstring hostLink(const std::wstring& target) {
 #ifdef __APPLE__
     if (target == L"ms-settings:sound") return L"x-apple.systempreferences:com.apple.Sound-Settings.extension";
     if (target == L"ms-settings:bluetooth") return L"x-apple.systempreferences:com.apple.BluetoothSettings";
+    if (target == L"ms-settings:network-wifi") return L"x-apple.systempreferences:com.apple.wifi-settings-extension";
+    if (target == L"ms-settings:powersleep") return L"x-apple.systempreferences:com.apple.Battery-Settings.extension";
 #endif
     constexpr std::wstring_view store = L"ms-windows-store://pdp/?ProductId=";
     if (target.starts_with(store)) {
@@ -344,7 +355,7 @@ INT_PTR executeGameAction(HWND window, const GameAction& action) {
     const auto environment = actionEnvironment(action);
     const auto* variables = environment ? &*environment : nullptr;
 #ifndef __APPLE__
-    if (target == L"ms-settings:sound" || target == L"ms-settings:bluetooth") return openDesktopSettings(target == L"ms-settings:sound");
+    if (const auto* page = settingsPage(target)) return openDesktopSettings(*page);
 #endif
     if (link(target)) {
         // Match the installation that supplied the library, even when both clients exist.

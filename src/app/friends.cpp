@@ -198,12 +198,17 @@ void Launcher::startDashboardPoll() {
     const auto alive = alive_;
     const auto hwnd = hwnd_;
     afterburner_cpu_->store(settings_.cpu_temp_source == 0);
-    work_.start([queue, generation, alive, hwnd, read = read_sensors_, running = discord_.running, program = settings_.discord_program, afterburner = afterburner_cpu_] {
+    queue->drawer = friends_open_;
+    work_.start([queue, generation, alive, hwnd, power = power_read_, radio = radio_read_, epoch = energy_epoch_, read = read_sensors_, running = discord_.running, program = settings_.discord_program, afterburner = afterburner_cpu_] {
         const auto current = [&] { return alive->load() && queue->generation.load() == generation; };
         std::unique_ptr<sensors::Reader> reader;
-        while (current()) {
+        for (int turn = 0; current(); ++turn) {
             auto message = std::make_unique<DashboardMessage>();
             message->generation = generation;
+            message->energy_epoch = epoch->load();
+            const bool drawer = queue->drawer;
+            if (power && drawer) message->power = power();
+            if (radio && drawer && turn % 3 == 0) message->radio = radio(); // Slower to ask, and rarely changes.
             if (read) message->sensors = read();
             else {
                 if (!reader) reader = std::make_unique<sensors::Reader>();
@@ -236,6 +241,7 @@ void Launcher::stopDashboardPoll() {
 
 void Launcher::onDashboard(std::unique_ptr<DashboardMessage> message) {
     if ((!friends_open_ && !hud_polling_) || message->generation != dashboard_jobs_->generation.load()) return;
+    if (message->power || message->radio) energyRead(std::move(message->power), std::move(message->radio), message->energy_epoch);
     if (message->sensors == sensors_ && message->discord_running == discord_running_ && message->media == media_) return;
     sensors_ = message->sensors;
     discord_running_ = message->discord_running;
@@ -246,6 +252,7 @@ void Launcher::onDashboard(std::unique_ptr<DashboardMessage> message) {
 
 void Launcher::closeFriends() {
     closeFriendChat();
+    closeDrawerPage();
     dashboardEdit(false);
     if (plugin_command_pending_) { ++plugin_command_generation_; plugin_command_pending_ = false; }
     friends_open_ = false;
@@ -255,6 +262,7 @@ void Launcher::closeFriends() {
     friends_token_->store(++friends_generation_);
     friend_pending_.clear();
     if (friend_filter_) { friend_filter_.reset(); composeFriends(); } // The sidebar and the tile count everyone.
+    dashboard_jobs_->drawer = false;
     if (!hud_polling_) stopDashboardPoll(); // Pinned temperatures keep their reader.
     InvalidateRect(hwnd_, nullptr, FALSE);
 }
@@ -271,6 +279,7 @@ void Launcher::friendsBack() {
         plugin_drawer_active_ = false; renderer_.resetPluginThumbnails(0);
         drawer_glide_.valid = false; audio_.navigate(); InvalidateRect(hwnd_, nullptr, FALSE); return;
     }
+    if (drawer_page_) { closeDrawerPage(); audio_.navigate(); return; } // The widgets again.
     if (!friends_list_) { closeFriends(); return; }
     if (friend_chat_.open) { closeFriendChat(); audio_.navigate(); return; } // The conversation: the list again.
     if (friendsDocked()) { closeFriends(); audio_.navigate(); return; } // The Znajomi page: the library again.
@@ -284,6 +293,12 @@ void Launcher::friendsBack() {
 void Launcher::scrollFriends(int amount) {
     if (plugin_drawer_active_) { pluginPageMove(amount); return; }
     if (friendChatOpen()) { friendChatScroll(amount * 70.0f); return; }
+    if (drawerPageOpen()) {
+        const drawer_page::Layout layout{drawer_page_, 0, drawerViewport().height};
+        drawer_page_.scroll = std::clamp(drawer_page_.scroll + static_cast<float>(amount) * 70.0f, 0.0f, layout.maxScroll());
+        drawer_glide_.valid = false;
+        invalidateGameOverlay(); InvalidateRect(hwnd_, nullptr, FALSE); return;
+    }
     if (!friends_list_) {
         dashboard_scroll_ = std::clamp(dashboard_scroll_ + amount * 70.0f, 0.0f, dashboardLayout().maxScroll(drawerViewport().height));
         drawer_glide_.valid = false;
@@ -333,6 +348,7 @@ void Launcher::friendsAccept() {
         else friendChatSend();
         return;
     }
+    if (drawerPageOpen()) { drawerPageAccept(); return; }
     if (friends_list_ && !friends_back_ && friendClientOffered()) openFriendClient();
     else if (friends_list_ && (friends_back_ || friends_.friends.empty())) friendsBack(); // Enter/A on Back: the tiles again.
     else if (friends_list_) friendsChat();
@@ -373,6 +389,7 @@ void Launcher::dashboardMove(int horizontal, int vertical) {
     }
     if (friends_open_ && friends_list_ && horizontal && friendTabs() && !friend_chat_.open) { friendsSelectTab(friendTab() + horizontal); return; }
     if (!friends_open_ || friends_list_) return;
+    if (drawer_page_) { drawerPageMove(horizontal, vertical); return; }
     dashboardPollHold(GetTickCount64());
     int next = dashboardLayout().move(dashboard_tile_, horizontal, vertical);
     if (next == dashboard::power && dashboardEditing()) next = dashboard::reorganize; // Organizing: its check alone up there.
@@ -387,7 +404,7 @@ void Launcher::dashboardMove(int horizontal, int vertical) {
 }
 
 void Launcher::dashboardActivate(int tile) {
-    if (!friends_open_ || friends_list_ || plugin_drawer_active_ || tile < dashboard::lowest || tile >= dashboardTileCount()) return;
+    if (!dashboardShown() || tile < dashboard::lowest || tile >= dashboardTileCount()) return;
     dashboard_tile_ = tile;
     if (tile == dashboard::power) { // Zasilanie: the power menu over the screen (it closes the drawer).
         if (dashboard_editing_) dashboardEdit(false);
@@ -448,6 +465,8 @@ void Launcher::dashboardActivate(int tile) {
     case dashboard::Tile::downloads: if (!gameOverlayOpen()) { closeFriends(); openDownloads(); } break;
     case dashboard::Tile::controllers: if (!gameOverlayOpen()) { closeFriends(); openDevices(devices::Panel::controllers); } break;
     case dashboard::Tile::audio: if (!gameOverlayOpen()) { closeFriends(); openDevices(devices::Panel::audio); } break;
+    case dashboard::Tile::battery: openDrawerPage(drawer_page::Page::power); break; // Over a game too: that is where it matters.
+    case dashboard::Tile::network: openDrawerPage(drawer_page::Page::network); break;
     case dashboard::Tile::profile:
         if (gameOverlayOpen()) break; // Over a game the page would open behind it.
         openProfile(); // Closes the drawer and opens over the screen beneath it.
@@ -484,7 +503,7 @@ bool Launcher::overFriends(float mouse_x) const {
 }
 
 bool Launcher::dashboardSecondary() {
-    if (!friends_open_ || friends_list_ || plugin_drawer_active_) return false;
+    if (!dashboardShown()) return false;
     if (dashboardEditing()) { if (!dashboardToggleHidden()) navigationBoundary(); return true; }
     if (dashboard_tile_ == static_cast<int>(dashboard::Tile::media) &&
         ((music_.active && music_.playing_album.tracks.size() > 1) || (media_.active && media_.can_next))) {

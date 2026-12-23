@@ -50,6 +50,14 @@ bool knownModel(std::string_view vendor_text, std::string_view product_text, std
     return false;
 }
 
+std::string model() {
+#ifdef _WIN32
+    return biosValue(L"SystemProductName");
+#else
+    return dmiValue("product_name");
+#endif
+}
+
 bool detect() {
 #ifdef _WIN32
     if (knownModel(biosValue(L"SystemManufacturer"), biosValue(L"SystemProductName"), biosValue(L"SystemFamily"))) return true;

@@ -280,6 +280,20 @@ void Renderer::drawDashboardTile(int index, float drawer_left, bool focus_frame)
         }
         break;
     }
+    case dashboard::Tile::battery:
+        title = tr(L"Zasilanie");
+        value = board.power_value; caption = board.power_caption;
+        if (board.battery) {
+            const float bar_top = r.top + tile_padding + 13, bar_left = left + 44, bar_right = r.right - tile_padding;
+            const int percent = board.battery->percent;
+            draw(ui::Bar{.left = bar_left, .right = bar_right, .y = bar_top + 3, .value = static_cast<float>(percent) / 100.0f, .height = 6,
+                         .ink = percent <= 15 && !board.battery->charging ? palette::danger() : board.battery->charging ? palette::good(1) : uiAccent()});
+        }
+        break;
+    case dashboard::Tile::network:
+        title = tr(L"Sieć");
+        value = board.network_value; caption = board.network_caption;
+        break;
     case dashboard::Tile::profile: {
         title = board.profile_name.empty() ? std::wstring(tr(L"Profil")) : board.profile_name;
         value = board.profile_value;
@@ -759,6 +773,26 @@ void Renderer::drawDashboardGlyph(int tile, float x, float y, D2D1_COLOR_F ink) 
                 sink->EndFigure(D2D1_FIGURE_END_OPEN);
             });
         }
+        break;
+    }
+    case dashboard::Tile::battery: { // The battery as full as it is; without one, a plug.
+        const auto& battery = context_->dashboard.battery;
+        if (battery) { drawBatteryGlyph(x, y + 15, 28, *battery, ink); break; }
+        line(x + 11, y + 2, x + 11, y + 9, ink, stroke);
+        line(x + 19, y + 2, x + 19, y + 9, ink, stroke);
+        path([&](ID2D1GeometrySink* sink) {
+            sink->BeginFigure(D2D1::Point2F(x + 6, y + 9), D2D1_FIGURE_BEGIN_HOLLOW);
+            sink->AddLine(D2D1::Point2F(x + 24, y + 9));
+            sink->AddLine(D2D1::Point2F(x + 24, y + 13));
+            arc(sink, D2D1::Point2F(x + 6, y + 13), 9, 9);
+            sink->EndFigure(D2D1_FIGURE_END_CLOSED);
+        });
+        line(x + 15, y + 22, x + 15, y + 28, ink, stroke);
+        break;
+    }
+    case dashboard::Tile::network: {
+        const auto& board = context_->dashboard;
+        drawSignalGlyph(x + 15, y + 26, 24, board.wifi_on ? board.wifi_signal.value_or(0) : -1, ink);
         break;
     }
     case dashboard::Tile::cpu:

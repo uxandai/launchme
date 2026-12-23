@@ -77,6 +77,14 @@ struct LibraryState {
     // it (src/platform/gpu_profiles.hpp; `after` empty: what was on, or nothing). Row: gpu-profile "<key>" "<during>" "<after>".
     struct GpuProfile { std::string during, after; bool operator==(const GpuProfile&) const = default; };
     std::map<std::string, GpuProfile> gpu_profiles;
+    // The drawer's Zasilanie → Tylko dla tej gry: the power mode (power_plan::key, empty: as it is) and the TDP for the
+    // time of a game, by gameKey; watts 0: the firmware's own, -1: as it is. Row: game-power "<key>" "<mode>" <watts>.
+    struct GamePower {
+        std::string mode; int watts = -1;
+        bool empty() const { return mode.empty() && watts < 0; }
+        bool operator==(const GamePower&) const = default;
+    };
+    std::map<std::string, GamePower> game_power;
     // Opcje uruchamiania → Mody: the folder a game's mods go into when it is not its program's own, by
     // gameKey (src/library/game_mods.hpp). Row: mod-folder "<key>" "<folder>".
     std::map<std::string, std::wstring> mod_folders;

@@ -237,6 +237,9 @@ struct DashboardMessage {
     sensors::Reading sensors;
     bool discord_running = false;
     media_session::State media;
+    std::optional<power_plan::Status> power;
+    std::optional<radios::Status> radio;
+    uint32_t energy_epoch = 0; // Launcher::energyRead.
 };
 // DRM-free folder scan (src/app/drm_free.cpp): progress, then the scanned catalog, then
 // RAWG identifications as they complete. Catalogs are merged into the current one on arrival.

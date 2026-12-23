@@ -35,6 +35,8 @@
 #include "../model/game_fps.hpp"
 #include "../platform/display_mode.hpp"
 #include "device_popup.hpp"
+#include "drawer_page.hpp"
+#include "../platform/power.hpp"
 #include "friends_layout.hpp"
 #include "image_decoder.hpp"
 #include "metro_layout.hpp"
@@ -87,6 +89,10 @@ struct DrawerDashboard {
     std::vector<devices::Controller> controllers; // Kontrolery: the connected pads.
     float volume = -1;                   // Dźwięk: the system output 0..1 (-1 unknown).
     bool muted = false;
+    std::optional<BatteryStatus> battery; // Zasilanie: none on a desktop computer.
+    std::wstring power_value, power_caption, network_value, network_caption;
+    bool wifi_on = false, bluetooth_on = false; // Sieć.
+    std::optional<int> wifi_signal;
     bool show_uninstalled = false, show_private = false; // The quick switches under the tiles.
 };
 
@@ -279,6 +285,7 @@ struct ViewContext {
     game_fps::Reading game_fps;
     const plugin_ui::Page* plugin_page = nullptr;
     const plugin_ui::Page* plugin_drawer = nullptr;
+    const drawer_page::State* drawer_page = nullptr; // Zasilanie or Sieć in the drawer, over its widgets.
     std::wstring performance;
     ScreenMode screen = ScreenMode::shelves;
     float screen_transition = 1; // 1 = settled; 0..1 = screen fade-in, zoom and edge bow.

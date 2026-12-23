@@ -199,6 +199,7 @@ void Launcher::click(float mouse_x, float mouse_y, bool double_click) {
         const auto frame = friendsFrame();
         const float drawer_left = frame.list_left;
         if (plugin_drawer_active_) { pluginPageClick(x - drawer_left, y); return; }
+        if (drawerPageOpen()) { drawerPageClick(x - drawer_left, y); if (drawer_page_drag_) SetCapture(hwnd_); return; }
         if (!friends_list_) {
             dashboardPointerDown(x, y);
             return;
@@ -498,6 +499,7 @@ bool Launcher::hoverButton(float mouse_x, float mouse_y) const {
             const plugin_ui::Layout layout{friends_layout::drawer_width, view.height, true};
             return layout.back(x - drawer_left, y) || layout.hit(plugin_page_, x - drawer_left, y) >= 0;
         }
+        if (drawerPageOpen()) return drawer_page::Layout{drawer_page_, 0, view.height}.hit(x - drawer_left, y) >= -1;
         if (!friends_list_) // Every widget, the toolbar and the quick switches act on a click.
             return dashboardLayout().hit(drawer_left, x, y, dashboard_scroll_, view.height) != friends_layout::dashboard::no_hit;
         const auto frame = friendsFrame();
@@ -833,6 +835,7 @@ void Launcher::mouseMove(float mouse_x, float mouse_y) {
         const int hover = frame.chat.hit(px, py);
         if (friend_chat_.hover != hover) { friend_chat_.hover = hover; InvalidateRect(hwnd_, nullptr, FALSE); }
     }
+    if (drawer_page_drag_) { const auto view = drawerViewport(); drawerPageDrag(mouse_x / view.scale - (view.width - friends_layout::drawer_width)); return; }
     if (dashboard_press_source_ == 3) { const auto view = drawerViewport(); dashboardPointerMove(mouse_x / view.scale, mouse_y / view.scale); return; }
     if (devicesOpen()) { const auto view = renderer_.viewport(); deviceDrag(mouse_x / view.scale, mouse_y / view.scale); return; }
     if (cropOpen()) { const auto view = renderer_.viewport(); cropDrag(mouse_x / view.scale, mouse_y / view.scale); return; }
@@ -912,6 +915,7 @@ void Launcher::pointerUp(bool cancelled) {
         InvalidateRect(hwnd_, nullptr, FALSE);
     }
     if (library_view_drag_) { library_view_drag_ = false; if (GetCapture() == hwnd_) ReleaseCapture(); saveLibraryPreferences(); }
+    if (std::exchange(drawer_page_drag_, false) && GetCapture() == hwnd_) ReleaseCapture();
     if (cancelled && dashboard_press_source_ == 3) dashboardCancelPress();
     else dashboardPress(3, false, GetTickCount64());
     if (audio_drag_column_ >= 0) {

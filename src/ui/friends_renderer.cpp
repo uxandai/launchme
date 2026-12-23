@@ -53,6 +53,7 @@ void Renderer::drawFriends() {
         target_->FillRectangle(D2D1::RectF(0, 0, viewport_.width, height), friends_backdrop_.Get());
     }
     if (context_->plugin_drawer) drawPluginPage(x, true);
+    else if (context_->drawer_page) drawDrawerPage(x);
     else if (context_->dashboard.list && context_->friend_chat) drawFriendChat(x);
     else if (context_->dashboard.list) drawFriendsList(x);
     else drawDashboard(x);

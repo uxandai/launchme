@@ -84,6 +84,7 @@ void Launcher::showPluginPage(const std::string& owner, plugin_ui::Page page, bo
     if (!keep) { dashboardEdit(false); closeQuick(); dismissMenu(); }
     plugin_page_ = std::move(page); plugin_page_games_ = std::move(games);
     plugin_drawer_active_ = drawer;
+    if (drawer) drawer_page_ = {};
     arrangeStoreHub(); // A grid page: its tiles placed for the room it has.
     plugin_page_refresh_at_ = plugin_page_.refresh ? GetTickCount64() + plugin_page_.refresh * 1000ull : 0;
     {

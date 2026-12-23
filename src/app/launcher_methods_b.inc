@@ -36,6 +36,38 @@ private:
     void dashboardPointerDown(float x, float y);
     void dashboardPointerMove(float x, float y);
     bool dashboardToggleHidden();
+    // The drawer's own pages, Zasilanie and Sieć, and the widgets that open them (drawer_page.cpp).
+    bool drawerPageOpen() const { return friends_open_ && !friends_list_ && !plugin_drawer_active_ && drawer_page_; }
+    bool dashboardShown() const { return friends_open_ && !friends_list_ && !plugin_drawer_active_ && !drawer_page_; } // The widgets themselves.
+    void openDrawerPage(drawer_page::Page page);
+    void closeDrawerPage();
+    void drawerPageBuild();
+    void drawerPageRepaint();
+    void drawerPageMove(int horizontal, int vertical);
+    void drawerPageAccept();
+    void drawerPageChoose(int option);
+    void drawerPageDevices(devices::Panel panel);
+    void drawerPageClick(float x, float y); // `x` from the drawer's left edge.
+    void drawerPageDrag(float x);
+    bool powerWidgetOffered() const;
+    bool networkWidgetOffered() const;
+    void energyTile(DrawerDashboard& board) const;
+    void energyRead(std::optional<power_plan::Status> power, std::optional<radios::Status> radio, uint32_t epoch);
+    void tickEnergy();
+    template <class Change> void energyChange(Change change, const wchar_t* failed);
+    void powerMode(power_plan::Mode mode);
+    void powerLimit(std::optional<int> watts);
+    void powerLimitChoose(std::optional<int> watts); // The slider's: set once it stands still.
+    void radioSwitch(radios::Kind kind, bool on);
+    // The power for the time of a game (LibraryState::GamePower).
+    std::string gamePowerKey() const;
+    LibraryState::GamePower gamePowerNow() const;
+    void powerTouched();
+    void gamePowerKeep();
+    void gamePowerRemember(bool on);
+    void gamePowerApply(const LibraryState::GamePower& wanted);
+    void gamePowerStarted(const std::string& key);
+    void gamePowerEnded(const std::string& key);
     uint32_t themeBarItem() const;
     bool themeOverlayFocused() const;
     void dashboardStick(int16_t ry, uint64_t now);

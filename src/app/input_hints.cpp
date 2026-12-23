@@ -122,7 +122,14 @@ void Launcher::buttonHints(ViewContext& context) const {
         add(HintButton::back, tr(L"Wstecz"));
         return;
     }
-    if (friends_open_ && !friends_list_ && !plugin_drawer_active_) {
+    if (drawerPageOpen()) {
+        const auto* row = drawer_page_.focused();
+        if (row && row->kind != drawer_page::Kind::slider)
+            add(HintButton::accept, row->kind == drawer_page::Kind::toggle ? tr(L"Przełącz") : row->kind == drawer_page::Kind::choice ? tr(L"Zmień") : tr(L"Otwórz"));
+        add(HintButton::back, tr(L"Wstecz"));
+        return;
+    }
+    if (dashboardShown()) {
         namespace board = friends_layout::dashboard;
         if (dashboardEditing()) { // Organizing: A resizes (held: moves), X / Delete hides or brings back.
             const auto layout = dashboardLayout();

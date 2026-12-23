@@ -28,6 +28,7 @@ set(LAUNCHME_APP_SOURCES
     src/app/smart_collections.cpp
     src/app/game_switcher.cpp
     src/app/device_popup.cpp
+    src/app/drawer_page.cpp
     src/app/install_queue.cpp
     src/app/itch.cpp
     src/app/steam_sync.cpp
@@ -373,6 +374,7 @@ set(LAUNCHME_APP_SOURCES
     src/ui/animated_art_renderer.cpp
     src/ui/device_renderer.cpp
     src/ui/device_popup_renderer.cpp
+    src/ui/drawer_page_renderer.cpp
     src/ui/audio_renderer.cpp
     src/ui/notification_renderer.cpp
     src/ui/notification_center_renderer.cpp
@@ -577,6 +579,9 @@ set(LAUNCHME_APP_SOURCES
     src/platform/steam_downloads.cpp
     src/platform/steam_library_sync.cpp
     src/platform/power.cpp
+    src/platform/power_plan.cpp
+    src/platform/power_plan_windows.cpp
+    src/platform/radios_windows.cpp
     src/platform/wifi.cpp
     src/platform/sensors.cpp
     src/platform/discord.cpp
