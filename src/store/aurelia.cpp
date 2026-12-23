@@ -286,6 +286,7 @@ SteamAchievements achievements(const json::Value& value) {
         a.description = wideLenient(text(item, "description")); a.achieved = flag(item, "unlocked");
         a.hidden = !flag(item, "visible"); a.unlocked_at = integer(item.get("unlock_time")).value_or(0);
         a.icon = wideLenient(text(item, a.achieved ? "image_url_unlocked" : "image_url_locked"));
+        if (!a.achieved) a.earned_icon = wideLenient(text(item, "image_url_unlocked"));
         if (const auto* rarity = item.get("rarity"); rarity && rarity->type == Type::number && rarity->numeric >= 0 && rarity->numeric <= 100)
             a.global_percent = static_cast<float>(rarity->numeric);
         if (!a.id.empty()) { result.unlocked += a.achieved; result.items.push_back(std::move(a)); }

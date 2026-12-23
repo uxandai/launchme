@@ -1,4 +1,5 @@
 #include "library_preview.hpp"
+#include "../library/earned_achievements.hpp"
 #include "../library/steam.hpp"
 #include "../library/steam_stats.hpp"
 #include "../platform/user_config.hpp"
@@ -13,7 +14,7 @@ bool LibraryPreview::start(BackgroundWork& work, HWND window, Reader reader) {
             const auto steam = findSteamRoot();
             reader = [cache, steam](uint32_t app_id, uint64_t account) {
                 auto details = fetchGameDetails(app_id, cache);
-                const auto stats = readSteamStats(steam, account, app_id);
+                const auto stats = earned::steamStats(earned::book(), steam, account, app_id);
                 details.playtime_minutes = stats.playtime_minutes;
                 details.achievements_unlocked = stats.achievements_unlocked;
                 details.achievements_total = stats.achievements_total;

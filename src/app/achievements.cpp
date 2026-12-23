@@ -6,6 +6,7 @@
 // (plugin_achievements.cpp). Icons of the rows on screen are downloaded once into
 // achievements\<AppID or game cache key>\; a plugin may also point at a picture on this computer.
 #include "launcher.hpp"
+#include "../library/earned_achievements.hpp"
 #include "../library/local_achievements.hpp"
 #include "../library/steam.hpp"
 #include "../library/steam_stats.hpp"
@@ -295,6 +296,7 @@ void Launcher::onAchievements(std::unique_ptr<AchievementsMessage> message) {
         InvalidateRect(hwnd_, nullptr, FALSE);
         return;
     }
+    state.kept = keepEarned(state.key, earned::steamGame(state.app_id), account_ ? std::to_string(account_) : std::string{}, message->list);
     recordAchievements(state.key, state.title, message->list); // The profile's history learns its unlocks.
     showAchievementList(message->list, message->final);
 }
@@ -310,6 +312,7 @@ void Launcher::showAchievementList(const SteamAchievements& list, bool final) {
         state.all_items.clear();
         state.all_icons.clear();
         state.complete = list.complete;
+        state.kept = static_cast<uint32_t>(std::count_if(sorted.begin(), sorted.end(), [](const SteamAchievement& item) { return item.kept; }));
         for (const auto& item : sorted) {
             const bool secret = item.hidden && !item.achieved;
             state.all_items.push_back({secret || item.name.empty() ? std::wstring(tr(L"Ukryte osiągnięcie")) : item.name,
@@ -319,7 +322,7 @@ void Launcher::showAchievementList(const SteamAchievements& list, bool final) {
                                        item.achieved,
                                        item.achieved && item.unlocked_at ? localDate(item.unlocked_at) : std::wstring{},
                                        item.global_percent,
-                                       item.global_percent >= 0 ? percent(item.global_percent) : std::wstring{}});
+                                       item.global_percent >= 0 ? percent(item.global_percent) : std::wstring{}, item.kept});
             state.all_icons.push_back(item.icon);
         }
         applyAchievementFilter();

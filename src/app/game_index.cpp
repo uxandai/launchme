@@ -4,6 +4,7 @@
 // ES-DE/ScreenScraper, HowLongToBeat, ended sessions) tell it. Its own network lookups start
 // 20 s after the launcher and pause while a game runs.
 #include "launcher.hpp"
+#include "../library/earned_achievements.hpp"
 #include "../library/game_index_sources.hpp"
 #include "../library/steam.hpp"
 #include "../library/steam_stats.hpp"
@@ -27,7 +28,7 @@ void Launcher::startGameIndex() {
     config.rawg_key = userSecret(L"RAWG_API_KEY", L"rawg_api_key.txt");
     config.english = i18n::english();
     config.steam_stats = [root = config.steam_root](uint64_t account, uint32_t app_id) {
-        const auto stats = readSteamStats(root, account, app_id);
+        const auto stats = earned::steamStats(earned::book(), root, account, app_id);
         return std::tuple<std::optional<uint32_t>, uint32_t, uint32_t>{stats.playtime_minutes, stats.achievements_unlocked, stats.achievements_total};
     };
     // One message waits in the queue at a time; its handler reads the latest state anyway.

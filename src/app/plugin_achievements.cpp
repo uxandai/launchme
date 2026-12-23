@@ -116,7 +116,8 @@ bool Launcher::receivePluginAchievements(const plugins::Result& message) {
         if (answer.kind == Kind::message && cache.answered) {} // A passing failure keeps the last list.
         else {
             cache.answered = true;
-            cache.list = answer.kind == Kind::list ? std::move(answer.list) : SteamAchievements{};
+            if (answer.kind != Kind::message) keepEarned(job.game, answer.list);
+            cache.list = answer.kind != Kind::message ? std::move(answer.list) : SteamAchievements{};
             cache.source = answer.source;
             cache.message = answer.kind == Kind::message ? (answer.message.empty() ? std::wstring(tr(L"Osiągnięcia chwilowo niedostępne.")) : answer.message) : std::wstring{};
             if (answer.kind != Kind::message) { // The counts for the card, the previews and the desktop pane.

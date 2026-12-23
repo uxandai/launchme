@@ -603,6 +603,8 @@ add_test(NAME low_memory_mode COMMAND launcher_ui_tests --low-memory)
         SOURCES tests/drm_free_tests.cpp)
     launchme_executable(local_achievements_tests TEST local_achievements
         SOURCES tests/local_achievements_tests.cpp)
+    launchme_executable(earned_achievements_tests TEST earned_achievements_lasting_copy
+        SOURCES tests/earned_achievements_tests.cpp)
     launchme_executable(profile_data_tests TEST play_journal_achievement_history_and_playtime
         SOURCES tests/profile_data_tests.cpp)
     launchme_executable(studios_tests SOURCES tests/studios_tests.cpp)

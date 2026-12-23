@@ -128,7 +128,7 @@ std::vector<std::filesystem::path> collect(const std::filesystem::path& config, 
         file(config, L"controller_overrides.json", out);
         break;
     case Part::library:
-        for (const auto* name : {L"custom-games.json", L"drm-free.json", L"metadata_overrides.json", L"play-journal.tsv", L"achievement-history.json"})
+        for (const auto* name : {L"custom-games.json", L"drm-free.json", L"metadata_overrides.json", L"play-journal.tsv", L"achievement-history.json", L"earned-achievements.tsv"})
             file(config, name, out);
         file(config, std::filesystem::path(L"linux") / L"launch_options.json", out);
         tree(config, L"metadata", out, [](const std::filesystem::path& path) { return path.filename().wstring().ends_with(L".rawg.json"); });

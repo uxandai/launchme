@@ -26,7 +26,7 @@ inline constexpr std::array advanced_ids{
     Id::discord_program, Id::discord_program_reset, Id::steam_controller,
     // The computer.
     Id::low_memory, Id::texture_compression, Id::hq_effects, Id::background_yield, Id::sunshine_enabled, Id::sunshine_url, Id::sunshine_user,
-    Id::sunshine_password, Id::close_to_tray, Id::hide_while_playing, Id::store_hub, Id::steam_achievement_toasts, Id::logs, Id::start_reset,
+    Id::sunshine_password, Id::close_to_tray, Id::hide_while_playing, Id::store_hub, Id::steam_achievement_toasts, Id::keep_achievements, Id::logs, Id::start_reset,
     Id::phone_live_port,
     // The look, beyond Dostosuj wygląd.
     Id::desktop_poster_glow, Id::sidebar_music, Id::sidebar_store, Id::sidebar_platforms, Id::sidebar_studios, Id::qe_categories, Id::launch_centre,

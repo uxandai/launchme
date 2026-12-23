@@ -131,7 +131,7 @@ SteamAchievements readSchemaList(const std::filesystem::path& steam_root, uint64
                 if (const auto found = cached_times.find(item.id); found != cached_times.end()) item.unlocked_at = found->second;
             item.icon = schemaIcon(app_id, display ? display->child("icon") : nullptr);
             item.gray_icon = schemaIcon(app_id, display ? display->child("icon_gray") : nullptr);
-            if (!item.achieved && !item.gray_icon.empty()) item.icon = item.gray_icon;
+            if (!item.achieved && !item.gray_icon.empty()) { item.earned_icon = item.icon; item.icon = item.gray_icon; }
             if (const auto found = shares.find(item.id); found != shares.end()) item.global_percent = found->second;
             result.unlocked += item.achieved;
             result.items.push_back(std::move(item));

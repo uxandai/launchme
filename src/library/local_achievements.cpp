@@ -302,7 +302,7 @@ SteamAchievements overlay(SteamAchievements schema, const std::vector<Unlock>& u
         item.achieved = unlock && unlock->achieved;
         item.unlocked_at = item.achieved ? unlock->time : 0;
         if (unlock) used.insert(unlock);
-        if (!item.achieved && !item.gray_icon.empty()) item.icon = item.gray_icon;
+        if (!item.achieved && !item.gray_icon.empty()) { item.earned_icon = item.icon; item.icon = item.gray_icon; }
         if (item.name.empty()) item.name = readableId(item.id);
     }
     // Unlocks the schema does not know (or no schema at all): named after their ids.

@@ -1,4 +1,5 @@
 #include "launcher.hpp"
+#include "../library/earned_achievements.hpp"
 #include "../ui/mist_layout.hpp"
 #include "launcher_internal.hpp"
 #include "../artwork/image_compact.hpp"
@@ -335,18 +336,19 @@ bool Launcher::initialize(HWND hwnd) {
     initMusicPlayer();
     initializeStore();
     initializePlugins();
-    if (aurelia_active_) preview_.start(work_, hwnd_, [invoke = aurelia_transport_, alive = alive_](uint32_t app, uint64_t) {
+    if (aurelia_active_) preview_.start(work_, hwnd_, [invoke = aurelia_transport_, alive = alive_](uint32_t app, uint64_t account) {
         aurelia::Request request{aurelia::Command::info, app}; request.language = i18n::steamLanguage();
         const auto reply = invoke ? invoke(request, [alive] { return !alive->load(); }, {}) : aurelia::Reply{};
         auto details = reply.ok ? aurelia::details(reply.data) : GameDetails{}; details.error = reply.error;
         if (reply.ok && invoke && alive->load()) {
             request.command = aurelia::Command::achievements;
             const auto response = invoke(request, [alive] { return !alive->load(); }, {});
-            if (response.ok) { const auto list = aurelia::achievements(response.data); details.achievements_total = list.total; details.achievements_unlocked = list.unlocked; }
+            if (response.ok) { auto list = aurelia::achievements(response.data); earned::book().apply(earned::steamGame(app), std::to_string(account), list); details.achievements_total = list.total; details.achievements_unlocked = list.unlocked; }
         }
         return details;
     });
     else preview_.start(work_, hwnd_);
+    openEarnedAchievements();
     initializeAchievements();
     initializeArtworkBrowser();
     initializeGog();
@@ -733,6 +735,7 @@ void Launcher::tick() {
     const bool profile_motion = tickProfile(dt);
     const bool case_motion = tickBigBox(dt), manual_motion = tickGameManual(dt);
     tickGameIndex();
+    tickEarnedAchievements();
     tickGameLight(dt);
     tickUpdates();
     bool needs_paint = scanning_ || startup_hold || detail_ < 1.0f || screen_transitioning || wallpaper_moving || glance_motion || screenshots_motion || companion_motion || profile_motion || case_motion || manual_motion ||

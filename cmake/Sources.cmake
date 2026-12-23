@@ -323,6 +323,7 @@ set(LAUNCHME_APP_SOURCES
     src/app/strips.cpp
     src/app/glassy.cpp
     src/app/achievements.cpp
+    src/app/earned_achievements.cpp
     src/app/game_sessions.cpp
     src/app/tray.cpp
     src/app/quick_resume.cpp
@@ -453,6 +454,7 @@ set(LAUNCHME_APP_SOURCES
     src/library/metadata_overrides.cpp
     src/library/play_journal.cpp
     src/library/achievement_history.cpp
+    src/library/earned_achievements.cpp
     src/library/past_games.cpp
     src/library/romm.cpp
     src/library/studios.cpp

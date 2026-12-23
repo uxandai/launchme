@@ -623,6 +623,10 @@ void Launcher::buildSettingsRows() {
             language.value = language.choices[static_cast<size_t>(language.choice)].label;
             add(std::move(language));
         }
+        section(tr(L"Osiągnięcia"));
+        add({Id::keep_achievements, Control::toggle, tr(L"Pamiętaj zdobyte osiągnięcia"),
+            tr(L"Zostają zdobyte, nawet gdy sklep je zapomni, na przykład po ponownej instalacji gry. Do sklepu nic nie jest wysyłane."),
+            {}, settings_.keep_achievements});
         section(tr(L"Okładki"));
         add({Id::bulk_covers, Control::action, tr(L"Pobierz brakujące okładki"),
             tr(L"Kwadratowe, pionowe i poziome."), tr(L"Otwórz")});

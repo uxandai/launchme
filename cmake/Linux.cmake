@@ -65,6 +65,7 @@ set(LAUNCHME_CORE_SOURCES
     src/friends/friend_networks.cpp
     src/friends/steam_friends.cpp
     src/library/achievement_history.cpp
+    src/library/earned_achievements.cpp
     src/library/past_games.cpp
     src/library/romm.cpp
     src/library/binary_kv.cpp
@@ -477,6 +478,7 @@ if(BUILD_TESTING)
     launchme_executable(dualsense_bridge_tests TEST dualsense_bridge_plan_protocol_and_offer SOURCES tests/dualsense_bridge_tests.cpp src/dualsense_bridge/bridge_protocol.cpp)
     launchme_executable(profile_data_tests TEST play_journal_achievement_history_and_playtime SOURCES tests/profile_data_tests.cpp)
     launchme_executable(local_achievements_tests TEST local_achievements SOURCES tests/local_achievements_tests.cpp)
+    launchme_executable(earned_achievements_tests TEST earned_achievements_lasting_copy SOURCES tests/earned_achievements_tests.cpp)
     launchme_executable(visibility_tests TEST steam_visibility SOURCES tests/visibility_tests.cpp)
     launchme_executable(scheme_tests TEST light_interface_colours SOURCES tests/scheme_tests.cpp)
     target_include_directories(scheme_tests PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}/src/linux/win32")

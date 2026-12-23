@@ -64,11 +64,11 @@ template<class Service, class Capture> int LauncherUiTest::epicExtras(Launcher& 
     fake.parts = epic::ExtrasAnswer{"Ginger", system, parts}; app.pollEpic();
     // How much the add-ons are, before the list is opened; the DLC's size comes a moment later, and keeps the choice.
     if (card().rows[2].chips.size() != 2 || card().rows[2].chips[0].find(L" / ") == std::wstring::npos) return 1753;
-    const auto small = card().rows[2].chips[0];
+    const auto unsized = card().rows[2].chips[0];
     ui.extras.items[2].on = true;
     parts.items[0].disk = 22ull << 30; parts.items[0].download = 20ull << 30;
     fake.parts = epic::ExtrasAnswer{"Ginger", system, parts}; app.pollEpic();
-    if (!ui.extras.items[2].on || ui.extras.items[0].disk != 22ull << 30 || card().rows[2].chips[0] == small) return 1754;
+    if (!ui.extras.items[2].on || ui.extras.items[0].disk != 22ull << 30 || card().rows[2].chips[0] == unsized) return 1754;
     ui.extras.items[2].on = false;
     if (ui.asked != Asked::known || !card().rows[2].actionable() || card().rows[2].note.find(L"Phantom Liberty, polski") != 0 || card().status.find(L"94") == std::wstring::npos) return 1733;
     ui.request.install_directory = L"/Games/Epic-Ginger"; // Not this computer's own folder on a picture.

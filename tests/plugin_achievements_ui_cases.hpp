@@ -50,7 +50,7 @@ int LauncherUiTest::pluginAchievements(HWND window) {
     app.openAchievements();
     auto& state = app.achievements_;
     if (!app.achievementsOpen() || state.items.size() != 3 || state.source != L"GOG" || state.key != gameKey(witcher) || state.app_id != 0) return 4107;
-    if (state.items[0].name != L"Monster slayer" || !state.items[0].achieved || state.items[2].name != L"Ukryte osiągnięcie" || !state.items[2].description.empty()) return 4108;
+    if (state.items[0].name != L"Monster slayer" || !state.items[0].achieved || state.items[2].name != tr(L"Ukryte osiągnięcie") || !state.items[2].description.empty()) return 4108;
     {
         std::lock_guard lock(app.achievement_jobs_->mutex);
         const auto& jobs = app.achievement_jobs_->jobs;
@@ -107,6 +107,44 @@ int LauncherUiTest::pluginAchievements(HWND window) {
     updated.replace(updated.find(R"("achieved":false,"percent":8.2)"), 30, R"("achieved":true,"unlockedAt":1709700000,"percent":8.2)");
     answer(job, updated);
     if (state.unlocked != 2 || state.items[0].name != L"Gwent master" || app.details_.achievements_unlocked != 2) return 4112;
+    // The store starts over: what was earned stays, says so, and counts everywhere. Another account sees its own only.
+    const auto ask = [&] {
+        app.runtime_started_ = true; app.requestPluginAchievements(witcher, true); app.runtime_started_ = false;
+        job = app.plugin_jobs_->jobs.front(); app.plugin_jobs_->jobs.clear();
+    };
+    std::string reset = three;
+    reset.replace(reset.find(R"("achieved":true,"unlockedAt":1709634030)"), 39, R"("achieved":false)");
+    ask(); answer(job, reset);
+    if (state.unlocked != 2 || state.kept != 2 || app.details_.achievements_unlocked != 2 || state.items[0].name != L"Gwent master" || !state.items[0].kept ||
+        !state.items[0].achieved || state.items[0].earned.empty() || state.items[2].kept) return 4134;
+    for (size_t i = 0; i < 2; ++i) {
+        auto icon = std::make_unique<AchievementsMessage>(); icon->generation = app.achievement_jobs_->generation.load(); icon->icon = true;
+        icon->index = i; icon->url = state.icons[i]; icon->bytes = pngFixture(static_cast<uint8_t>(90 + i * 80), 64, 64);
+        app.onAchievements(std::move(icon));
+    }
+    if (!capture(L"achievements-kept.png")) return 4135;
+    app.openAchievementCard(0);
+    if (!capture(L"achievements-kept-card.png")) return 4136;
+    app.closeAchievementCard();
+    app.gog_state_.account = "another"; ask(); answer(job, reset);
+    if (state.unlocked || state.kept || app.details_.achievements_unlocked) return 4137;
+    app.gog_state_.account.clear(); ask(); answer(job, "");
+    if (state.total != 3 || state.unlocked != 2) return 4138; // No list at all any more: the counts stay.
+    // Switched off in the settings: what the store says.
+    app.closeAchievements();
+    app.openSettings(); app.settings_state_.selectCategory(static_cast<int>(settings_ui::Category::media)); app.buildSettingsRows();
+    {
+        const auto row = std::find_if(app.settings_rows_.begin(), app.settings_rows_.end(), [](const auto& r) { return r.id == settings_ui::Id::keep_achievements; });
+        if (row == app.settings_rows_.end() || !row->checked) return 4139;
+        app.settings_state_.selected[app.settings_state_.category] = static_cast<int>(row - app.settings_rows_.begin());
+        app.settings_state_.enter(static_cast<int>(app.settings_rows_.size())); app.ensureSettingVisible();
+        if (!capture(L"achievements-kept-setting.png")) return 4140;
+    }
+    app.showKeptAchievements(false); app.screen_ = ScreenMode::details;
+    ask(); answer(job, reset);
+    if (app.details_.achievements_unlocked || app.settings_.keep_achievements) return 4141;
+    app.showKeptAchievements(true); ask(); answer(job, updated); app.openAchievements();
+    app.plugin_jobs_->jobs.clear();
     // A passing failure keeps the last list; a game it has none for gets no card.
     app.runtime_started_ = true; app.requestPluginAchievements(witcher, true); app.runtime_started_ = false;
     job = app.plugin_jobs_->jobs.front(); app.plugin_jobs_->jobs.clear();

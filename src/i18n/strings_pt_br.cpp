@@ -5315,6 +5315,10 @@ constexpr Entry entries[] = {
     {L"Na przykład z gry, emulatora albo nagrywarki. Pliki zostają na swoim miejscu.", L"De um jogo, emulador ou gravador, por exemplo. Os arquivos ficam onde estão."},
     {L"Zrzuty z Minecrafta", L"Capturas do Minecraft"},
     {L"DLC do wersji na macOS pobierzesz ze strony GOG.", L"Baixe as DLC da versão para macOS no site da GOG."},
+    {L"Pamiętaj zdobyte osiągnięcia", L"Lembrar as conquistas obtidas"},
+    {L"Zostają zdobyte, nawet gdy sklep je zapomni, na przykład po ponownej instalacji gry. Do sklepu nic nie jest wysyłane.", L"Elas continuam obtidas mesmo se a loja as esquecer, por exemplo depois de reinstalar o jogo. Nada é enviado à loja."},
+    {L"Zachowane przez Launchme: ", L"Mantidas pelo Launchme: "},
+    {L"zachowane przez Launchme", L"mantida pelo Launchme"},
 };
 } // namespace
 

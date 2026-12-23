@@ -4,6 +4,7 @@
 // late night. game_sessions.cpp and library_view.cpp call the hooks; pumpCompanionEvents() lets
 // her say one remark at a time in her home bubble, only while the player is looking.
 #include "launcher.hpp"
+#include "../library/earned_achievements.hpp"
 #include "../library/steam.hpp"
 #include "../library/steam_stats.hpp"
 #include "../platform/atomic_file.hpp"
@@ -57,7 +58,7 @@ void Launcher::companionSessionStarted(const Game& game, bool launched_here) {
         auto message = std::make_unique<CompanionEventMessage>();
         message->kind = CompanionEventMessage::Kind::baseline;
         message->key = key;
-        message->progress = progressOf(readSteamStats(findSteamRoot(), account, app_id));
+        message->progress = progressOf(earned::steamStats(earned::book(), findSteamRoot(), account, app_id));
         post(std::move(message));
     });
 }
@@ -89,7 +90,7 @@ void Launcher::companionSessionEnded(const Game& game, uint64_t played_ms) {
         auto message = std::make_unique<CompanionEventMessage>();
         message->kind = CompanionEventMessage::Kind::session;
         message->key = key; message->title = title; message->played_ms = played_ms;
-        message->progress = progressOf(readSteamStats(findSteamRoot(), account, app_id));
+        message->progress = progressOf(earned::steamStats(earned::book(), findSteamRoot(), account, app_id));
         post(std::move(message));
     });
 }

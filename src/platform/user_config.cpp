@@ -165,6 +165,7 @@ constexpr FlagSetting flag_settings[] = {
     {"hide_while_playing", &AppSettings::hide_while_playing},
     {"notifications_dnd", &AppSettings::notifications_dnd},
     {"steam_achievement_toasts", &AppSettings::steam_achievement_toasts},
+    {"keep_achievements", &AppSettings::keep_achievements},
     {"close_to_tray", &AppSettings::close_to_tray}, {"close_to_tray_told", &AppSettings::close_to_tray_told},
     {"mod_badges", &AppSettings::mod_badges},
     {"mist_top", &AppSettings::mist_top},

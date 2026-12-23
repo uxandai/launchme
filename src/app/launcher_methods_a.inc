@@ -207,6 +207,18 @@ private:
     void journalLaunched(const std::string& key, const std::wstring& name);
     void saveJournal();
     void recordAchievements(const std::string& key, const std::wstring& name, const SteamAchievements& list);
+    // Launchme's lasting copy of earned achievements (src/app/earned_achievements.cpp).
+    std::string earnedGame(const Game& game) const;
+    std::string earnedAccount(const Game& game) const;
+    void openEarnedAchievements();
+    // A list just read: the copy learns from it and gives back what the store forgot; how many.
+    // `key`: gameKey; `game`: the copy's key for it.
+    uint32_t keepEarned(const std::string& key, const std::string& game, const std::string& account, SteamAchievements& list);
+    uint32_t keepEarned(const Game& game, SteamAchievements& list);
+    void tickEarnedAchievements();
+    void earnedSessionEnded(const Game& game);
+    void showKeptAchievements(bool on);
+    uint64_t earned_looked_ = 0; // The Steam account whose files were looked at since the start.
     void rebuildProfile();
     void bindProfileArt();
     void profileArtArrived(const std::string& key, CoverMessage::Kind kind, const ImageBytes& image);

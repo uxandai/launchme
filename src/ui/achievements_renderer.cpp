@@ -31,7 +31,9 @@ void Renderer::drawAchievements() {
     textLine(tr(L"Osiągnięcia"), back.right + 22, (back.top + back.bottom) * 0.5f, right - back.right - 22, settings_heading_font_.Get(), gray(0.96f));
     // Game, count and progress.
     const float header = layout.panel().top();
-    textLine(state.source.empty() ? state.title : state.title + L" · " + state.source, left, header + 14, right - left - 260, menu_font_.Get(), gray(0.72f));
+    std::wstring about = state.source.empty() ? state.title : state.title + L" · " + state.source;
+    if (state.kept) about += L" · " + (tr(L"Zachowane przez Launchme: ") + std::to_wstring(state.kept));
+    textLine(about, left, header + 14, right - left - 260, menu_font_.Get(), gray(0.72f));
     if (state.total) {
         const bool platinum = state.unlocked >= state.total;
         const std::wstring count = std::to_wstring(state.unlocked) + L" / " + std::to_wstring(state.total) +
@@ -171,7 +173,8 @@ void Renderer::drawAchievementCard(const achievements_ui::State& state, const ac
     // The name, the state, the description.
     const float text_left = icon.right + 32, text_right = c.right - 40, text_width = text_right - text_left;
     textLine(item.name, text_left, icon_top + 18, text_width, settings_heading_font_.Get(), gray(item.achieved ? 0.98f : 0.8f));
-    const auto status = item.achieved ? (item.earned.empty() ? std::wstring(tr(L"Zdobyte")) : tr(L"Zdobyte ") + item.earned) : std::wstring(tr(L"Niezdobyte"));
+    auto status = item.achieved ? (item.earned.empty() ? std::wstring(tr(L"Zdobyte")) : tr(L"Zdobyte ") + item.earned) : std::wstring(tr(L"Niezdobyte"));
+    if (item.kept) status += std::wstring(L" · ") + tr(L"zachowane przez Launchme");
     textLine(status, text_left, icon_top + 54, text_width, settings_body_font_.Get(),
              rare ? palette::gold() : item.achieved ? uiAccent() : gray(0.55f));
     const auto description = item.description.empty() && !item.achieved ? std::wstring(tr(L"Opis pojawi się po zdobyciu.")) : item.description;

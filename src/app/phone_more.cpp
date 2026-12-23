@@ -4,6 +4,7 @@
 #include "phone_internal.hpp"
 #include "launcher_internal.hpp"
 #include "../artwork/cover_cache.hpp"
+#include "../library/earned_achievements.hpp"
 #include "../library/steam_achievements.hpp"
 #include "../net/glance.hpp"
 #include "../friends/friend_networks.hpp"
@@ -181,6 +182,7 @@ std::optional<remote::Response> phone::more(const Context& context, const remote
                 const auto steam = findSteamRoot();
                 list = readLocalAchievements(steam, (*ask)->account, (*ask)->app_id, utf8Lenient(i18n::steamLanguage()));
                 if (list.items.empty()) list = readCachedAchievements(steam, (*ask)->account, (*ask)->app_id);
+                earned::book().apply(earned::steamGame((*ask)->app_id), std::to_string((*ask)->account), list);
             }
             auto out = json::object();
             auto items = json::array();

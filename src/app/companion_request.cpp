@@ -2,6 +2,7 @@
 // and the worker that asks (tools: recall, news, the week), the summary after a conversation, the
 // connection test and the access a worker resolves.
 #include "launcher.hpp"
+#include "../library/earned_achievements.hpp"
 #include "companion_app_internal.hpp"
 #include "../net/web_search.hpp"
 #include "../net/companion_links.hpp"
@@ -329,7 +330,7 @@ void Launcher::requestCompanion(CompanionMessage::Purpose purpose, std::wstring 
         if (account) {
             for (auto* list : {&library.recent, &library.untouched}) for (auto& game : *list) {
                 if (!game.app_id || cancel->load()) continue;
-                const auto stats = readSteamStats(steam, account, game.app_id);
+                const auto stats = earned::steamStats(earned::book(), steam, account, game.app_id);
                 if (stats.playtime_minutes) game.minutes = stats.playtime_minutes;
                 game.achievements_unlocked = stats.achievements_unlocked; game.achievements_total = stats.achievements_total;
             }
@@ -407,6 +408,7 @@ void Launcher::requestCompanion(CompanionMessage::Purpose purpose, std::wstring 
                             if (!sid || !app_id) return sum;
                             auto ach = readLocalAchievements(steam, sid, app_id, en ? "english" : "polish");
                             if (ach.items.empty()) ach = readCachedAchievements(steam, sid, app_id);
+                            earned::book().apply(earned::steamGame(app_id), std::to_string(sid), ach);
                             sum.unlocked = ach.unlocked;
                             sum.total = ach.total;
                             for (const auto& item : ach.items)

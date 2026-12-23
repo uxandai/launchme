@@ -2,6 +2,7 @@
 // downloaded only when asked (Biblioteka → Xbox, or "Połącz"). Games the Xbox app installed keep
 // working without any of it.
 #include "launcher.hpp"
+#include "../library/earned_achievements.hpp"
 #include "../ui/install_card.hpp"
 #include "../platform/text_encoding.hpp"
 #include "../platform/unix_time.hpp"
@@ -68,7 +69,9 @@ void Launcher::pollXbox() {
                 const auto found = xbox_state_.activity.find(game.xbox_title_id);
                 if (found == xbox_state_.activity.end() || !found->second.total) continue;
                 game_index::Patch counts;
-                counts.achievements_unlocked = found->second.unlocked; counts.achievements_total = found->second.total;
+                auto unlocked = found->second.unlocked, total = found->second.total;
+                earned::book().counts(gameKey(game), xbox_state_.account, unlocked, total);
+                counts.achievements_unlocked = unlocked; counts.achievements_total = total;
                 gameIndexMerge(gameKey(game), game_index::Source::achievements, std::move(counts));
             }
         }
@@ -173,6 +176,7 @@ void Launcher::receiveXboxAchievements(xbox_account::AchievementsAnswer answer) 
     if (answer.failed) {
         if (!cache.answered) cache.message = tr(L"Osiągnięcia chwilowo niedostępne."); // A passing failure keeps the last list.
     } else {
+        keepEarned(key, key, xbox_state_.account, answer.list);
         cache.answered = true; cache.list = std::move(answer.list); cache.source = L"Xbox"; cache.message.clear();
         game_index::Patch counts;
         counts.achievements_unlocked = cache.list.unlocked; counts.achievements_total = cache.list.total;

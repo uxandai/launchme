@@ -1,4 +1,5 @@
 #include "launcher.hpp"
+#include "../library/earned_achievements.hpp"
 #include "../store/game_details.hpp"
 #include "../library/steam.hpp"
 #include "../library/steam_stats.hpp"
@@ -43,11 +44,11 @@ void Launcher::initializeStore() {
                         if (reply.ok && invoke && alive->load()) {
                             request.command = aurelia::Command::achievements;
                             const auto response = invoke(request, [&] { return !alive->load() || queue->generation.load() != job.generation; }, {});
-                            if (response.ok) { const auto list = aurelia::achievements(response.data); result->info.achievements_total = list.total; result->info.achievements_unlocked = list.unlocked; }
+                            if (response.ok) { auto list = aurelia::achievements(response.data); earned::book().apply(earned::steamGame(job.app_id), std::to_string(job.account), list); result->info.achievements_total = list.total; result->info.achievements_unlocked = list.unlocked; }
                         }
                     } else {
                         result->info = fetchGameDetails(job.app_id, userConfigDirectory() / L"metadata");
-                        const auto stats = readSteamStats(steam, job.account, job.app_id);
+                        const auto stats = earned::steamStats(earned::book(), steam, job.account, job.app_id);
                         result->info.playtime_minutes = stats.playtime_minutes;
                         result->info.achievements_unlocked = stats.achievements_unlocked;
                         result->info.achievements_total = stats.achievements_total;

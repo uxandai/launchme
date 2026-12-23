@@ -10,6 +10,7 @@
 #include "launcher.hpp"
 #include "../platform/unix_time.hpp"
 #include "profile_scan.hpp"
+#include "../library/earned_achievements.hpp"
 #include "../library/steam.hpp"
 #include "../library/steam_achievements.hpp"
 #include "../library/steam_stats.hpp"
@@ -119,13 +120,17 @@ ProfileScanResult readProfile(const ProfileScanRequest& request, const std::func
             const auto ticks = static_cast<uint64_t>(stamp.time_since_epoch().count());
             const auto scan_key = "steam:" + std::to_string(app);
             if (const auto found = result.scanned.find(scan_key); found != result.scanned.end() && found->second == ticks) continue;
-            const auto list = readLocalAchievements(request.steam_root, request.steam_id, app, request.language);
+            auto list = readLocalAchievements(request.steam_root, request.steam_id, app, request.language);
             result.scanned[scan_key] = ticks;
             if (!list.total) continue;
+            // What the client forgot since stays on the page (earned_achievements.hpp).
+            earned::book().learn(earned::steamGame(app), std::to_string(request.steam_id), list);
+            earned::book().apply(earned::steamGame(app), std::to_string(request.steam_id), list);
             const auto name = request.names.find(key);
             result.games.push_back({key, name == request.names.end() ? std::wstring{} : name->second, unlocksOf(list), {list.unlocked, list.total}});
         }
     }
+    earned::book().save();
     // The latest achievements' icons: the cache first, then the network once.
     for (const auto& [url, folder] : request.icons) {
         if (cancelled()) return result;

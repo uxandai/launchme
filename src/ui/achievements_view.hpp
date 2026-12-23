@@ -21,6 +21,7 @@ struct Item {
     std::wstring earned;
     float percent = -1;
     std::wstring share; // "12,4% graczy".
+    bool kept = false;  // The store forgot it; Launchme's copy did not (earned_achievements.hpp).
 };
 // A share of players as a word: Steam's "rare" is under 10%.
 inline const wchar_t* rarity(float percent) {
@@ -53,6 +54,7 @@ inline bool matchesFilter(const Item& item, Filter filter) {
 struct State {
     bool open = false, loading = false, complete = false;
     uint32_t app_id = 0, unlocked = 0, total = 0; // app_id: Steam games only.
+    uint32_t kept = 0;     // How many only Launchme remembers.
     std::string key;       // gameKey of the game shown.
     std::wstring title;    // Game name.
     std::wstring source;   // A plugin's source ("GOG", "RetroAchievements"), after the title.

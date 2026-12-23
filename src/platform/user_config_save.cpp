@@ -396,6 +396,7 @@ std::string settingsText(const AppSettings& settings) {
     output << "hide_while_playing=" << settings.hide_while_playing << '\n';
     output << "notifications_dnd=" << settings.notifications_dnd << '\n';
     output << "steam_achievement_toasts=" << settings.steam_achievement_toasts << '\n';
+    output << "keep_achievements=" << settings.keep_achievements << '\n';
     output << "sunshine_enabled=" << settings.sunshine_enabled << '\n';
     if (!settings.sunshine_url.empty()) output << "sunshine_url=" << text_encoding::utf8Lenient(settings.sunshine_url) << '\n';
     if (!settings.sunshine_user.empty()) output << "sunshine_user=" << text_encoding::utf8Lenient(settings.sunshine_user) << '\n';

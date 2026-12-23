@@ -58,6 +58,7 @@ void Launcher::receiveLocalAchievements(std::unique_ptr<AchievementsMessage> mes
     cache.app_id = message->app_id;
     const bool shown = screen_ == ScreenMode::details && !detail_games_.empty() && gameKey(detail_games_[0]) == key;
     if (cache.found) {
+        keepEarned(key, key, {}, message->list); // A deleted save, or a game installed again, forgets nothing.
         cache.list = std::move(message->list);
         if (cache.list.total) {
             game_index::Patch counts;

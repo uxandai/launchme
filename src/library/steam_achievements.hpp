@@ -22,6 +22,8 @@ struct SteamAchievement {
     uint64_t unlocked_at = 0;       // Unix time; 0 while locked.
     float global_percent = -1;      // Share of all players who have it; -1 unknown.
     std::wstring gray_icon;         // Schemas only: the locked icon (empty: unknown, or `icon` is already it).
+    std::wstring earned_icon;       // While locked: the colour icon it gets once earned (empty: unknown).
+    bool kept = false;              // Earned as Launchme remembers it, not as the store says now (earned_achievements.hpp).
 };
 struct SteamAchievements {
     std::vector<SteamAchievement> items;
