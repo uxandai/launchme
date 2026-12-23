@@ -59,7 +59,7 @@ bool Launcher::privateInSteam(const Game& game) const {
     return excluded_ids_.contains(game.app_id) && !hiddenInSteam(game) && game.visibility == GameVisibility::private_game;
 }
 bool Launcher::canToggleSteamPrivate(const Game& game) const {
-    return game.source == GameSource::steam && isGame(game) && game.kind != GameKind::catalog && game.kind != GameKind::nonsteam &&
+    return profileAllows(profiles::Action::game_properties) && game.source == GameSource::steam && isGame(game) && game.kind != GameKind::catalog && game.kind != GameKind::nonsteam &&
         game.app_id != 0 && !steamShortcutId(game.app_id) && account_ != 0 && !(aurelia_active_ && aurelia_library_source_);
 }
 std::wstring Launcher::steamSyncStatus() const {

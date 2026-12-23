@@ -70,7 +70,7 @@ int LauncherUiTest::storeHub(HWND window) {
             if (image.starts_with("logo:") || image.starts_with("system:")) return pngFixture(255, 160, 64, true);
             return jpegFixture(320, 180, static_cast<uint32_t>(std::hash<std::string>{}(image)));
         };
-        app.promos_region_ = [] { promos::Region region; region.country = "PL"; region.currency = "PLN"; region.polish = true; return region; };
+        app.promos_region_ = [] { promos::Region region; region.country = "PL"; region.currency = "PLN"; region.steam_language = L"polish"; region.locale = L"pl-PL"; return region; };
         app.promos_get_ = [](const std::wstring& url) {
             const int64_t soon = static_cast<int64_t>(std::time(nullptr)) + 5 * 86400;
             const auto day = [](int64_t time) {

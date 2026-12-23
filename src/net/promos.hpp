@@ -57,11 +57,12 @@ struct Feed {
 struct Region {
     std::string country = "US";   // ISO 3166-1 alpha-2.
     std::string currency = "USD"; // ISO 4217.
-    bool polish = false;          // The interface language: Polish store pages, else English.
+    // The interface's language: Steam's name of it and a locale.
+    std::wstring steam_language = L"english", locale = L"en-US";
 };
 
 // This machine's region (Windows: the user's location and currency; Linux: the locale's country).
-Region systemRegion(bool polish);
+Region systemRegion(std::wstring steam_language, std::wstring locale);
 // A smaller copy of a store picture where its CDN makes one (Epic, GOG); other addresses unchanged. large: for a big tile.
 std::wstring tilePicture(std::wstring url, bool large = false);
 

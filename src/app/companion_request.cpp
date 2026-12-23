@@ -402,7 +402,7 @@ void Launcher::requestCompanion(CompanionMessage::Purpose purpose, std::wstring 
                             companion::tools::AchievementSummary sum;
                             const uint64_t sid = account ? account : activeSteamId(steam);
                             if (!sid || !app_id) return sum;
-                            auto ach = readLocalAchievements(steam, sid, app_id, en);
+                            auto ach = readLocalAchievements(steam, sid, app_id, en ? "english" : "polish");
                             if (ach.items.empty()) ach = readCachedAchievements(steam, sid, app_id);
                             sum.unlocked = ach.unlocked;
                             sum.total = ach.total;

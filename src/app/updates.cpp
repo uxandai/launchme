@@ -1,7 +1,7 @@
 // Launchme's own updates (src/platform/updater.hpp). Now and then (and from "Sprawdź teraz") a
 // worker asks GitHub for the latest release; a newer one brings a notification pointing to
-// Ustawienia → System → Aktualizacje, where its row (and the desktop top bar's icon) updates with
-// one click: the package is downloaded next to launchme.exe, its SHA-256 checked, unpacked, the
+// Ustawienia → System → Aktualizacje, where its row (and the desktop top bar's icon) shows what it
+// brings and, on Aktualizuj, does the rest: the package is downloaded next to launchme.exe, its SHA-256 checked, unpacked, the
 // files swapped in, and the new version started while this one closes. Never while a game runs.
 // The new version removes the old files and shows its changes once (Co nowego, Modal::whats_new).
 #include "launcher.hpp"
@@ -169,7 +169,7 @@ void Launcher::updateFound(uint32_t generation, std::optional<updater::Release> 
         const auto version = release->version;
         if (!update_.available || update_.available->version != version) { update_.files.clear(); if (update_.phase == Phase::ready) update_.phase = Phase::idle; }
         update_.available = std::move(release);
-        if (update_.announced != version && (manual || version != settings_.update_skipped)) {
+        if (update_.announced != version && currentProfile().kind != profiles::Kind::child && (manual || version != settings_.update_skipped)) {
             update_.announced = version;
             showNotification(NotificationKind::download, tr(L"Dostępna aktualizacja: Launchme ") + version,
                              desktop_mode_ ? tr(L"Czeka w Ustawienia → System (albo ikona na górnym pasku)") : tr(L"Czeka w Ustawienia → System → Aktualizacje"), 0, {NoticeTarget::Action::updates});
@@ -182,10 +182,17 @@ void Launcher::updateFound(uint32_t generation, std::optional<updater::Release> 
     InvalidateRect(hwnd_, nullptr, FALSE);
 }
 
-void Launcher::updateAction() {
+void Launcher::updateAction(bool agreed) {
+    // The program is everyone's: whoever may not change the computer's settings needs an administrator's PIN.
+    if (!agreed && !profiles_.settings_open && !profileAllows(profiles::Action::computer_settings)) { askAdministrator([this] { runUpdate(false); }); return; }
+    runUpdate(agreed);
+}
+
+void Launcher::runUpdate(bool agreed) {
     using Phase = UpdateState::Phase;
     if (update_.phase == Phase::checking || update_.phase == Phase::downloading || update_.phase == Phase::installing) return;
     if (!updateAvailable()) { checkForUpdate(true); return; }
+    if (!agreed && update_.phase == Phase::idle && askUpdate()) return; // What it brings first.
 #ifdef __APPLE__
     execute_(hwnd_, GameAction{update_.available->page, {}, {}, ActionKind::open_client});
     return;
@@ -196,6 +203,24 @@ void Launcher::updateAction() {
     }
     if (update_.phase == Phase::ready && !update_.files.empty()) { installUpdate(); return; }
     startUpdate();
+}
+
+// What the new version brings, with Aktualizuj and Później. False: its release says nothing.
+bool Launcher::askUpdate() {
+    auto notes = release_notes::parse(update_.available->notes);
+    if (notes.empty()) return false;
+    const auto& release = *update_.available;
+    const auto size = update_.system && release.installer_size ? release.installer_size : release.package_size;
+#ifdef __APPLE__
+    const auto button = tr(L"Otwórz stronę");
+#else
+    const auto button = tr(L"Aktualizuj");
+#endif
+    openInfoSheet(L"Launchme " + release.version + (notes.name.empty() ? L"" : L" \u00B7 " + notes.name),
+                  app_version_ + L" \u2192 " + release.version + (size >= 1024 * 1024 ? L" \u00B7 " + megabytes(size) + L" MB" : L""), {}, button, [this] { updateAction(true); });
+    whats_new_.notes = std::move(notes);
+    whats_new_.second = tr(L"Później");
+    return true;
 }
 
 void Launcher::startUpdate() {
@@ -377,7 +402,7 @@ std::tuple<std::wstring, std::wstring, std::wstring> Launcher::updateRow() const
     case Phase::idle:
         if (available) {
             help = update_.system ? tr(L"Pobierze instalator z GitHuba, sprawdzi go i poprosi o zgodę administratora (instalacja dla wszystkich użytkowników).")
-                                  : tr(L"Pobierze paczkę z GitHuba, sprawdzi ją i uruchomi Launchme ponownie. Zmiany zobaczysz po aktualizacji.");
+                                  : tr(L"Pobierze paczkę z GitHuba, sprawdzi ją i uruchomi Launchme ponownie. Najpierw zobaczysz, co się zmienia.");
             button = tr(L"Aktualizuj");
 #ifdef __APPLE__
             help = tr(L"Pobierz ze strony wydania; na macOS podmieniasz aplikację samodzielnie.");
@@ -398,6 +423,7 @@ void Launcher::openWhatsNew(std::wstring version, std::wstring text) {
     whats_new_ = {};
     whats_new_.open = true;
     whats_new_.version = std::move(version);
+    whats_new_.notes = release_notes::parse(text);
     whats_new_.text = std::move(text);
     if (hwnd_) InvalidateRect(hwnd_, nullptr, FALSE);
 }
@@ -431,25 +457,26 @@ void Launcher::closeWhatsNew() {
 
 void Launcher::whatsNewScroll(float amount) {
     if (!whats_new_.open) return;
-    const auto view = renderer_.viewport();
-    const update_ui::WhatsNewLayout layout{view.width, view.height};
-    const float next = std::clamp(whats_new_.scroll + amount, 0.0f, layout.maxScroll(whats_new_.content));
+    const float next = std::clamp(whats_new_.scroll + amount, 0.0f, whats_new_.range());
     if (next == whats_new_.scroll) return;
     whats_new_.scroll = next;
     InvalidateRect(hwnd_, nullptr, FALSE);
 }
 
 void Launcher::whatsNewKey(WPARAM key) {
-    const auto view = renderer_.viewport();
-    const auto text = update_ui::WhatsNewLayout{view.width, view.height}.text();
-    const float page = (text.bottom - text.top) * 0.85f;
+    const float page = whats_new_.shown * 0.85f;
     if (key == VK_UP || key == 'W') whatsNewScroll(-48);
     else if (key == VK_DOWN || key == 'S') whatsNewScroll(48);
     else if (key == VK_PRIOR) whatsNewScroll(-page);
     else if (key == VK_NEXT) whatsNewScroll(page);
     else if (key == VK_HOME) whatsNewScroll(-1e9f);
     else if (key == VK_END) whatsNewScroll(1e9f);
-    else if (key == VK_RETURN || key == VK_SPACE) acceptWhatsNew();
+    else if ((key == VK_LEFT || key == VK_RIGHT || key == VK_TAB) && !whats_new_.second.empty()) {
+        whats_new_.focus = key == VK_TAB ? 1 - whats_new_.focus : key == VK_LEFT; // The second stands on the left.
+        audio_.navigate();
+        InvalidateRect(hwnd_, nullptr, FALSE);
+    }
+    else if (key == VK_RETURN || key == VK_SPACE) { if (whats_new_.focus == 1) closeWhatsNew(); else acceptWhatsNew(); }
     else if (key == VK_ESCAPE || key == VK_BACK) closeWhatsNew();
 }
 
@@ -457,5 +484,6 @@ void Launcher::whatsNewClick(float x, float y) {
     const auto view = renderer_.viewport();
     const update_ui::WhatsNewLayout layout{view.width, view.height};
     if (layout.ok().contains(x, y)) acceptWhatsNew();
+    else if (!whats_new_.second.empty() && layout.second().contains(x, y)) closeWhatsNew();
     else if (!layout.panel().contains(x, y)) closeWhatsNew();
 }

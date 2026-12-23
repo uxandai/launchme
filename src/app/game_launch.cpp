@@ -208,6 +208,8 @@ void Launcher::launchGame(const Game& original, bool via_steam) {
     Game active = original; active.version_group.clear();
     if (pending_launch_ || launch_script_wait_ || launchAnimationActive() || emulationIntroActive() || !isGame(active)) return;
     if (!profileMayPlay(active)) return;
+    // Graj on a game that is not here installs it, whatever its store.
+    if (!active.installed && !active.preloaded && !active.installation.playable && !profileMay(profiles::Action::install)) return;
     if (launcherTile(active)) { openLauncher(active.source_id.substr(9)); return; } // A client opens; it is not a played game.
     if (switchToGame(active)) { focusPlayedGame(gameKey(active)); return; }
     // A preload: downloaded, not released yet; Steam installs it on the release day by itself.

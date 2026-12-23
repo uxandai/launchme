@@ -2952,8 +2952,8 @@ constexpr Entry entries[] = {
     {L"Gotowa do instalacji. Launchme uruchomi się ponownie.", L"Ready to install. Launchme will restart."},
     {L"Aktualizuj", L"Update"},
     {L"Sprawdź teraz", L"Check now"},
-    {L"Pobierze paczkę z GitHuba, sprawdzi ją i uruchomi Launchme ponownie. Zmiany zobaczysz po aktualizacji.",
-     L"Downloads the package from GitHub, checks it and restarts Launchme. You'll see the changes after the update."},
+    {L"Pobierze paczkę z GitHuba, sprawdzi ją i uruchomi Launchme ponownie. Najpierw zobaczysz, co się zmienia.",
+     L"Downloads the package from GitHub, checks it and restarts Launchme. You see what changes first."},
     {L"Sprawdza, czy na GitHubie jest nowsza wersja.", L"Checks GitHub for a newer version."},
     {L"Co nowego w Launchme ", L"What's new in Launchme "},
     {L"Zaktualizowano. Zmiany w tej wersji:", L"Updated. Changes in this version:"},
@@ -4949,6 +4949,11 @@ constexpr Entry entries[] = {
     {L"Nieobsługiwana", L"Unsupported"},
     {L"Grywalna", L"Playable"},
     {L"Zweryfikowana", L"Verified"},
+    {L"Nowe", L"New"},
+    {L"Zmienione", L"Changed"},
+    {L"Poprawione", L"Fixed"},
+    {L"Osiągnięcia Steam w stylu Launchme", L"Steam achievements in Launchme's style"},
+    {L"Własna karta osiągnięcia także w grach Steam. Kartę Steam wyłączysz w jego ustawieniach powiadomień.", L"Launchme's own achievement card in Steam games too. Turn Steam's card off in its notification settings."},
 };
 } // namespace
 

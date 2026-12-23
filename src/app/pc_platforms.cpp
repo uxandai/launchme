@@ -244,6 +244,7 @@ bool Launcher::askUninstallPrefix(const Game&, const GameAction&) { return false
 #endif
 
 bool Launcher::canUninstall(const Game& game) const {
+    if (!profileAllows(profiles::Action::uninstall)) return false;
     if (!isGame(game) || !game.installed || game.installation.active() || game.kind == GameKind::catalog || game.kind == GameKind::nonsteam) return false;
     if (game.source == GameSource::steam) return game.kind == GameKind::steam && game.app_id;
     if (localFileGame(game.source) || game.source == GameSource::multimc || game.source == GameSource::gacha) return false; // Removing an entry from the list is not uninstalling.

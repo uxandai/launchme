@@ -27,6 +27,7 @@ void Launcher::cropShowFocus() {
 }
 
 void Launcher::openCropEditor(const Game& game, bool background) {
+    if (!profileMay(profiles::Action::game_properties)) return;
     if (!isGame(game) || pending_launch_) return;
     desktopLeaveLibrary(); rememberPlace();
     crop_state_ = {}; crop_state_.game = game;

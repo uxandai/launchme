@@ -155,7 +155,7 @@ bool Launcher::storeEnabled() const {
     return p && p->enabled && p->error.empty() && !plugins_busy_;
 }
 std::vector<plugins::Action> Launcher::pluginContext(const Game& game) const {
-    if (plugins_busy_) return {};
+    if (plugins_busy_ || !profileAllows(profiles::Action::plugins)) return {};
     auto result = plugins_.contributions("context", &game);
     if (result.size() > 3) result.resize(3);
     return result;

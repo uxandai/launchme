@@ -97,7 +97,7 @@ std::vector<desktop_ui::FilterChip> Launcher::desktopFilterChips() const {
 
 std::vector<desktop_ui::Tool> Launcher::desktopTools() const {
     std::vector<Tool> tools;
-    if (updateAvailable()) tools.push_back(Tool::update); // A newer Launchme: first, in the accent colour.
+    if (updateAvailable() && currentProfile().kind != profiles::Kind::child) tools.push_back(Tool::update); // A newer Launchme: first, in the accent colour.
     tools.push_back(Tool::notifications); // Centrum powiadomień (with unread badge & DND state).
     tools.push_back(Tool::tv); // Pobierania and Sklep are the sidebar's, under Profil.
     tools.push_back(Tool::settings); // Ustawienia: in the sidebar too, and beside Tryb TV where it is looked for.
@@ -1145,7 +1145,8 @@ void Launcher::desktopView(desktop_ui::View& view) {
         if (favoriteCollection(c) || (srmCollectionsHidden() && srmCollection(c))) continue;
         if (desktopMember(game, c)) pane.collections.emplace_back(c.name, "collection:" + c.id);
     }
-    pane.folder = !gameFolder(game).empty();
+    pane.editable = profileAllows(profiles::Action::game_properties);
+    pane.folder = pane.editable && !gameFolder(game).empty();
     pane.hideable = !hideableCopies(game).empty();
     pane.hidden = pane.hideable && hiddenInLauncher(game);
 }

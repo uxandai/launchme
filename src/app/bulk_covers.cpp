@@ -2,6 +2,7 @@
 #include "../artwork/bulk_covers.hpp"
 
 void Launcher::openBulkCovers(std::vector<Game> games, bool start) {
+    if (!profileMay(profiles::Action::settings)) return;
     if (bulk_control_ && !bulk_ui_.progress.terminal()) { bulk_ui_.open = true; return; }
     bulk_ui_ = {}; bulk_ui_.open = true;
     bulk_control_ = std::make_shared<bulk_covers::Control>();

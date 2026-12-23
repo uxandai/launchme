@@ -405,7 +405,10 @@ bool Launcher::hoverButton(float mouse_x, float mouse_y) const {
     case Modal::profile: { const auto [px, py] = profilePoint(mouse_x, mouse_y); return profilePointerOver(px, py); }
     case Modal::game_manual: return true;
     case Modal::aurelia: return aurelia_ui::layoutFor(aurelia_ui_, view.width, view.height).hit(aurelia_ui_, x, y) != -9;
-    case Modal::whats_new: return update_ui::WhatsNewLayout{view.width, view.height}.ok().contains(x, y);
+    case Modal::whats_new: {
+        const update_ui::WhatsNewLayout layout{view.width, view.height};
+        return layout.ok().contains(x, y) || (!whats_new_.second.empty() && layout.second().contains(x, y));
+    }
     }
     if (launchAnimationActive() || emulationIntroActive()) return false;
     if (glanceAvailable() && home_widgets::glanceArea(homeWidgetSpots(), glance_hover_motion_.value).contains(x, y)) return true;

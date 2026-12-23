@@ -70,12 +70,12 @@ bool flag(const json::Value* value) {
     return false;
 }
 // Schemas write names either as text or per language ({"english": ..., "polish": ...}).
-std::wstring localized(const json::Value* value, bool english) {
+std::wstring localized(const json::Value* value, std::string_view language) {
     if (!value) return {};
     if (value->type == json::Value::Type::string) return text_encoding::wideLenient(value->text);
     if (value->type != json::Value::Type::object) return {};
-    for (const char* language : {english ? "english" : "polish", "english"})
-        if (const auto* found = value->get(language); found && found->type == json::Value::Type::string && !found->text.empty())
+    for (const auto name : {language, std::string_view("english")})
+        if (const auto* found = value->get(name); found && found->type == json::Value::Type::string && !found->text.empty())
             return text_encoding::wideLenient(found->text);
     for (const auto& [name, entry] : value->properties)
         if (entry.type == json::Value::Type::string && !entry.text.empty() && name != "token") return text_encoding::wideLenient(entry.text);
@@ -262,7 +262,7 @@ std::vector<Unlock> readUnlocks(const Found& found) {
     return same(found.state.extension().wstring(), L".ini") ? parseIni(text) : parseJson(text);
 }
 
-SteamAchievements parseSchema(std::string_view text, const std::filesystem::path& steam_settings, bool english) {
+SteamAchievements parseSchema(std::string_view text, const std::filesystem::path& steam_settings, std::string_view language) {
     SteamAchievements result;
     const auto root = json::parse(withoutBom(text), max_schema);
     if (!root || root->type != json::Value::Type::array) return result;
@@ -272,8 +272,8 @@ SteamAchievements parseSchema(std::string_view text, const std::filesystem::path
         SteamAchievement item;
         item.id = entry.get("name") ? entry.get("name")->stringOr() : std::string{};
         if (item.id.empty() || item.id.size() > 256 || !seen.insert(item.id).second) continue;
-        item.name = localized(entry.get("displayName"), english);
-        item.description = localized(entry.get("description"), english);
+        item.name = localized(entry.get("displayName"), language);
+        item.description = localized(entry.get("description"), language);
         item.hidden = flag(entry.get("hidden"));
         item.icon = icon(entry.get("icon"), steam_settings);
         item.gray_icon = icon(entry.get("icongray"), steam_settings);
@@ -285,9 +285,9 @@ SteamAchievements parseSchema(std::string_view text, const std::filesystem::path
     return result;
 }
 
-SteamAchievements readSchema(const Found& found, bool english) {
+SteamAchievements readSchema(const Found& found, std::string_view language) {
     if (found.steam_settings.empty()) return {};
-    return parseSchema(file_io::readText(found.steam_settings / L"achievements.json", max_schema), found.steam_settings, english);
+    return parseSchema(file_io::readText(found.steam_settings / L"achievements.json", max_schema), found.steam_settings, language);
 }
 
 SteamAchievements overlay(SteamAchievements schema, const std::vector<Unlock>& unlocks) {
@@ -347,11 +347,11 @@ std::wstring readableId(std::string_view id) {
 } // namespace local_achievements
 
 namespace local_achievements {
-Local localList(const Found& found, const std::filesystem::path& steam_root, bool english) {
+Local localList(const Found& found, const std::filesystem::path& steam_root, std::string_view language) {
     Local result;
     if (!found) return result;
-    auto schema = readSchema(found, english);
-    if (schema.items.empty() && found.app_id && !steam_root.empty()) schema = readSteamSchema(steam_root, found.app_id, english);
+    auto schema = readSchema(found, language);
+    if (schema.items.empty() && found.app_id && !steam_root.empty()) schema = readSteamSchema(steam_root, found.app_id, language);
     result.named = !schema.items.empty();
     result.list = overlay(std::move(schema), readUnlocks(found));
     return result;
@@ -405,7 +405,7 @@ std::vector<std::wstring> iconUrls(const std::wstring& url, uint32_t app_id) {
     return result;
 }
 
-bool saveSchema(const Found& found, const SteamAchievements& english, const SteamAchievements& polish,
+bool saveSchema(const Found& found, const SteamAchievements& english, const SteamAchievements& other, std::string_view language,
                 const SteamHttp& get, const std::function<bool()>& stop) {
     const auto& folder = found.steam_settings;
     const auto target = folder / L"achievements.json";
@@ -415,7 +415,7 @@ bool saveSchema(const Found& found, const SteamAchievements& english, const Stea
     fs::create_directories(images, error);
     if (error) return false;
     std::unordered_map<std::string, const SteamAchievement*> translated;
-    for (const auto& item : polish.items) translated.emplace(item.id, &item);
+    for (const auto& item : other.items) translated.emplace(item.id, &item);
     // An icon on disk (downloaded now or before): its path relative to steam_settings.
     const auto icon = [&](const std::wstring& url) -> std::string {
         const auto name = achievementIconFile(url);
@@ -433,12 +433,12 @@ bool saveSchema(const Found& found, const SteamAchievements& english, const Stea
     for (const auto& item : english.items) {
         if (stop && stop()) return false;
         const auto local = translated.find(item.id);
-        const auto* pl = local == translated.end() ? nullptr : local->second;
+        const auto* own = local == translated.end() ? nullptr : local->second;
         auto name = json::object(), description = json::object();
         name.properties["english"] = json::string(text_encoding::utf8Lenient(item.name));
         description.properties["english"] = json::string(text_encoding::utf8Lenient(item.description));
-        if (pl && !pl->name.empty()) name.properties["polish"] = json::string(text_encoding::utf8Lenient(pl->name));
-        if (pl && !pl->description.empty()) description.properties["polish"] = json::string(text_encoding::utf8Lenient(pl->description));
+        if (own && !own->name.empty()) name.properties[std::string(language)] = json::string(text_encoding::utf8Lenient(own->name));
+        if (own && !own->description.empty()) description.properties[std::string(language)] = json::string(text_encoding::utf8Lenient(own->description));
         auto entry = json::object();
         entry.properties["name"] = json::string(item.id);
         entry.properties["displayName"] = std::move(name);

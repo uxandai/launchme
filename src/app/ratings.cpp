@@ -279,6 +279,7 @@ int Launcher::ratingDetailAction() const {
     return screen_ == ScreenMode::details && !ratingUrl().empty() ? std::max(lastDetailAction(), achievementsDetailAction()) + 1 : -2;
 }
 void Launcher::openRatingSource() {
+    if (!profileMay(profiles::Action::browse_web)) return;
     const auto link = ratingUrl();
     if (!link.empty()) execute_(hwnd_, GameAction{link, {}, {}, ActionKind::open_client});
 }

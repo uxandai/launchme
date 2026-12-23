@@ -6,9 +6,14 @@ set -euo pipefail
 [ $# -gt 0 ] || { echo "no files"; exit 1; }
 for asset in "$@"; do [ -f "$asset" ] || { echo "missing $asset"; exit 1; }; done
 notes=(--generate-notes)
-[ -f "changelog/$VERSION.md" ] && notes=(--notes-file "changelog/$VERSION.md")
+title="launchme $VERSION"
+if [ -f "changelog/$VERSION.md" ]; then
+  notes=(--notes-file "changelog/$VERSION.md")
+  heading=$(head -n 1 "changelog/$VERSION.md") # "# launchme 0.9.23 · Panorama": the release's name too.
+  case "$heading" in "# launchme $VERSION"*) title="${heading#\# }" ;; esac
+fi
 if ! gh release view "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
-  gh release create "$GITHUB_REF_NAME" "$@" --repo "$GITHUB_REPOSITORY" --title "launchme $VERSION" --verify-tag "${notes[@]}" && exit 0
+  gh release create "$GITHUB_REF_NAME" "$@" --repo "$GITHUB_REPOSITORY" --title "$title" --verify-tag "${notes[@]}" && exit 0
   # Created by the other job in the meantime: upload below.
 fi
 gh release upload "$GITHUB_REF_NAME" "$@" --repo "$GITHUB_REPOSITORY" --clobber

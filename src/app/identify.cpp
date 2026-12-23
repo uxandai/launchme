@@ -8,7 +8,7 @@
 
 int Launcher::identifyDetailAction() const {
     // Only while nothing names the game yet; once identified, "…" has it (menuRows) for another match.
-    if (screen_ != ScreenMode::details || cards_.empty() || !unidentifiedGame(cards_[0].game)) return -2;
+    if (screen_ != ScreenMode::details || cards_.empty() || !unidentifiedGame(cards_[0].game) || !profileAllows(profiles::Action::game_properties)) return -2;
     return 2;
 }
 void Launcher::openIdentify() {
@@ -24,6 +24,7 @@ bool Launcher::unidentifiedGame(const Game& game) const {
     return !own || (own->description.empty() && own->developer.empty() && own->publisher.empty() && own->release_date.empty() && own->genres.empty());
 }
 void Launcher::openIdentifyFor(const Game& game) {
+    if (!profileMay(profiles::Action::game_properties)) return;
     if (!isGame(game) || steamArtwork(game) || gameKey(game).empty()) return;
     closeFriends(); dismissMenu();
     // Identyfikuj grę of Edytuj metadane: the databases' and stores' list, its best match first.
@@ -148,7 +149,7 @@ void Launcher::identifySearch() {
         };
         const auto lookupOf = [&] {
             metadata_sources::Query lookup;
-            lookup.title = query; lookup.polish = i18n::language() == i18n::Language::pl;
+            lookup.title = query; lookup.steam_language = i18n::steamLanguage(); lookup.locale = i18n::localeName();
             lookup.platform = game.platform;
             metadata_sources::addKeys(lookup); // This worker runs only outside UI tests (runtime_started_).
             const bool own_title = query == game.name; // The game's own ids only for its own title.

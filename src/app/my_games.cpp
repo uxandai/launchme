@@ -303,7 +303,7 @@ void Launcher::customEditorIdentified(const std::string& key) {
 // links, which take no options; they, and the games found in the ROM folders, get the switches,
 // the scripts and the mods.
 bool Launcher::launchEditable(const Game& game) const {
-    if (launcherTile(game)) return false;
+    if (launcherTile(game) || !profileAllows(profiles::Action::game_properties)) return false;
     if (game.source == GameSource::custom && !game.source_id.empty()) return true; // A user-added game, PC or emulated.
     if (game.source == GameSource::drmfree)
         return std::any_of(drm_catalog_.games.begin(), drm_catalog_.games.end(), [&](const auto& entry) { return entry.id == game.source_id; });
@@ -313,6 +313,7 @@ bool Launcher::launchEditable(const Game& game) const {
 }
 
 void Launcher::openLaunchEditor(const Game& game, custom_game_ui::Tab initial_tab) {
+    if (!profileMay(profiles::Action::game_properties)) return;
     if (!launchEditable(game)) return;
     // Scanned PlayStation discs also carry a source_id (the disc serial).
     if (canRemoveFromLibrary(game)) {
@@ -703,6 +704,7 @@ bool Launcher::canRemoveFromLibrary(const Game& game) const {
 }
 
 void Launcher::askRemoveFromLibrary(const Game& game) {
+    if (!profileMay(profiles::Action::uninstall)) return;
     if (!canRemoveFromLibrary(game) || sessionState(game) != SessionState::none) return;
     dismissMenu();
     remove_game_ = game;

@@ -335,6 +335,8 @@ public:
 private:
     struct AchievementWatch {
         std::filesystem::path folder, state;
+        uint32_t steam_app = 0;         // A Steam game: the client's own files.
+        uint64_t since = 0;             // When it was first seen running (Unix time).
         uint32_t app_id = 0;
         std::filesystem::file_time_type written{};
         std::set<std::string> unlocked;
@@ -386,7 +388,9 @@ private:
     void tickUpdates();             // The periodic look (never while a game runs).
     void checkForUpdate(bool manual);
     void updateFound(uint32_t generation, std::optional<updater::Release> release, bool failed);
-    void updateAction();            // The row's or the icon's one click.
+    void updateAction(bool agreed = false); // The row's or the icon's click: what it brings, then the update.
+    void runUpdate(bool agreed);
+    bool askUpdate();
     void startUpdate();
     void updateProgress(uint32_t generation, uint64_t done);
     void updateStaged(uint32_t generation, std::wstring error, std::vector<std::filesystem::path> files);

@@ -62,10 +62,10 @@ uint32_t unlockBits(const binary_kv::Node* node) {
     return error == std::errc{} && stop == end ? static_cast<uint32_t>(value) : 0;
 }
 // A localized schema string: {"english": ..., "polish": ..., "token": ...} or a plain value.
-std::wstring localized(const binary_kv::Node* node, bool english) {
+std::wstring localized(const binary_kv::Node* node, std::string_view language) {
     if (!node) return {};
     if (!node->object) return text_encoding::wideLenient(node->text);
-    if (const auto* wanted = node->child(english ? "english" : "polish"); wanted && !wanted->text.empty()) return text_encoding::wideLenient(wanted->text);
+    if (const auto* wanted = node->child(language); wanted && !wanted->text.empty()) return text_encoding::wideLenient(wanted->text);
     if (const auto* fallback = node->child("english"); fallback && !fallback->text.empty()) return text_encoding::wideLenient(fallback->text);
     for (const auto& entry : node->children)
         if (!entry.object && !entry.text.empty() && !sameKey(entry.name, "token")) return text_encoding::wideLenient(entry.text);
@@ -82,7 +82,7 @@ std::filesystem::path statsFolder(const std::filesystem::path& steam_root) { ret
 
 namespace {
 // steam_id 0: the schema alone, every achievement locked (a game run under a Steam emulator).
-SteamAchievements readSchemaList(const std::filesystem::path& steam_root, uint64_t steam_id, uint32_t app_id, bool english) {
+SteamAchievements readSchemaList(const std::filesystem::path& steam_root, uint64_t steam_id, uint32_t app_id, std::string_view language) {
     SteamAchievements result;
     if ((steam_id && steam_id <= steam_id_offset) || !app_id) return result;
     const auto folder = statsFolder(steam_root);
@@ -122,8 +122,8 @@ SteamAchievements readSchemaList(const std::filesystem::path& steam_root, uint64
             item.id = bit.child("name") ? bit.child("name")->text : std::string{};
             if (item.id.empty()) continue;
             const auto* display = bit.child("display");
-            item.name = localized(display ? display->child("name") : nullptr, english);
-            item.description = localized(display ? display->child("desc") : nullptr, english);
+            item.name = localized(display ? display->child("name") : nullptr, language);
+            item.description = localized(display ? display->child("desc") : nullptr, language);
             item.hidden = display && nodeNumber(display->child("hidden")) > 0;
             item.achieved = ((data >> index) & 1u) != 0;
             if (item.achieved && times) item.unlocked_at = static_cast<uint64_t>(std::max<int64_t>(0, nodeNumber(times->child(std::to_string(index)))));
@@ -144,16 +144,16 @@ SteamAchievements readSchemaList(const std::filesystem::path& steam_root, uint64
 }
 }
 
-SteamAchievements readLocalAchievements(const std::filesystem::path& steam_root, uint64_t steam_id, uint32_t app_id, bool english) {
-    return steam_id ? readSchemaList(steam_root, steam_id, app_id, english) : SteamAchievements{};
+SteamAchievements readLocalAchievements(const std::filesystem::path& steam_root, uint64_t steam_id, uint32_t app_id, std::string_view language) {
+    return steam_id ? readSchemaList(steam_root, steam_id, app_id, language) : SteamAchievements{};
 }
 
-SteamAchievements readSteamSchema(const std::filesystem::path& steam_root, uint32_t app_id, bool english) {
-    return readSchemaList(steam_root, 0, app_id, english);
+SteamAchievements readSteamSchema(const std::filesystem::path& steam_root, uint32_t app_id, std::string_view language) {
+    return readSchemaList(steam_root, 0, app_id, language);
 }
 
 std::pair<uint32_t, uint32_t> localAchievementCounts(const std::filesystem::path& steam_root, uint64_t steam_id, uint32_t app_id) {
-    const auto list = readLocalAchievements(steam_root, steam_id, app_id, true);
+    const auto list = readLocalAchievements(steam_root, steam_id, app_id, "english");
     return {list.unlocked, list.total};
 }
 
@@ -229,9 +229,9 @@ SteamAchievements readCachedAchievements(const std::filesystem::path& steam_root
 
 namespace {
 bool usableKey(const std::wstring& key) { return !key.empty() && key.size() <= 1024 && key.find_first_of(L"\r\n&?#") == std::wstring::npos; }
-std::optional<json::Value> schemaJson(const std::wstring& key, uint32_t app_id, bool english, const SteamHttp& get) {
+std::optional<json::Value> schemaJson(const std::wstring& key, uint32_t app_id, std::string_view language, const SteamHttp& get) {
     return fetchJson(get, L"https://api.steampowered.com/ISteamUserStats/GetSchemaForGame/v2/?key=" + key +
-                          L"&appid=" + std::to_wstring(app_id) + (english ? L"&l=english" : L"&l=polish"));
+                          L"&appid=" + std::to_wstring(app_id) + L"&l=" + text_encoding::wideLenient(language));
 }
 const json::Value* schemaAchievements(const std::optional<json::Value>& schema) {
     const auto* game = schema ? schema->get("game") : nullptr;
@@ -250,10 +250,10 @@ SteamAchievement schemaItem(const json::Value& entry) {
 }
 }
 
-SteamAchievements fetchSteamSchema(const std::wstring& key, uint32_t app_id, bool english, const SteamHttp& get) {
+SteamAchievements fetchSteamSchema(const std::wstring& key, uint32_t app_id, std::string_view language, const SteamHttp& get) {
     SteamAchievements result;
     if (!usableKey(key) || !app_id) return result;
-    const auto schema = schemaJson(key, app_id, english, get);
+    const auto schema = schemaJson(key, app_id, language, get);
     const auto* achievements = schemaAchievements(schema);
     if (!achievements) return result;
     for (const auto& entry : achievements->elements) {
@@ -267,11 +267,11 @@ SteamAchievements fetchSteamSchema(const std::wstring& key, uint32_t app_id, boo
     return result;
 }
 
-SteamAchievements fetchSteamAchievements(const std::wstring& key, uint64_t steam_id, uint32_t app_id, bool english, const SteamHttp& get) {
+SteamAchievements fetchSteamAchievements(const std::wstring& key, uint64_t steam_id, uint32_t app_id, std::string_view language, const SteamHttp& get) {
     SteamAchievements result;
     if (!usableKey(key) || !steam_id || !app_id) return result;
     const auto app = std::to_wstring(app_id);
-    const auto schema = schemaJson(key, app_id, english, get);
+    const auto schema = schemaJson(key, app_id, language, get);
     const auto* achievements = schemaAchievements(schema);
     if (!achievements) return result;
     const auto player = fetchJson(get, L"https://api.steampowered.com/ISteamUserStats/GetPlayerAchievements/v1/?key=" + key +

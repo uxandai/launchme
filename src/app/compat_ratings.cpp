@@ -59,6 +59,7 @@ std::vector<GameBadge> Launcher::protonDbBadges(const Game& game) {
 }
 
 void Launcher::openProtonDb(const Game& game) {
+    if (!profileMay(profiles::Action::browse_web)) return;
 #ifdef __APPLE__
     const auto page = L"https://www.applegamingwiki.com/w/index.php?search=" + url_encoding::component(game.name);
 #else

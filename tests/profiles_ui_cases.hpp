@@ -206,6 +206,49 @@ int LauncherUiTest::profiles(HWND window) {
     app.openDownloads();
     if (app.screen_ == ScreenMode::downloads) return 9951;
     for (const auto& game : app.trayRecentGames()) if (!app.profileSees(game)) return 9952;
+    { // Updating Launchme is a grown-up's: no icon for a child, and the PIN before anything starts.
+        const auto version = app.app_version_;
+        app.app_version_ = L"0.9.22";
+        app.update_.available = updater::Release{};
+        app.update_.available->version = L"0.9.23"; app.update_.available->notes = L"## New\n- One.";
+        const auto tools = app.desktopTools();
+        if (std::find(tools.begin(), tools.end(), desktop_ui::Tool::update) != tools.end()) return 9957;
+        app.updateAction();
+        if (!app.signInOpen() || app.whatsNewOpen()) return 9958;
+        for (const char digit : {'2', '5', '8', '0'}) app.modalKey(static_cast<WPARAM>(digit), false);
+        app.modalKey(VK_RETURN, false);
+        if (app.signInOpen() || !app.whatsNewOpen()) return 9959;
+        app.closeWhatsNew();
+        app.update_.available.reset(); app.app_version_ = version;
+    }
+    { // A game's menu: to play and to look at it. What changes the game, its files or the library opens nothing.
+        const Game game = app.public_library_.front();
+        for (const int row : {0, 1, 2, 3, 4, 5, 6, 7}) {
+            using enum context_menu::Item;
+            if (row >= context_menu::rows(app.menuRows())) break;
+            const auto item = context_menu::item(row, app.menuRows());
+            if (item == artwork || item == launch || item == merge || item == uninstall || item == hide || item == saves || item == collections || item == folder) return 9960;
+        }
+        if (app.canUninstall(game) || app.launchEditable(game) || app.canToggleSteamPrivate(game) || !app.pluginContext(game).empty()) return 9961;
+        const auto screen = app.screen_;
+        const auto hidden = app.library_state_.hidden;
+        static int opened; opened = 0;
+        app.execute_ = [](HWND, const GameAction&) -> INT_PTR { ++opened; return 33; };
+        app.openArtworkBrowser(game, {}, {}); app.openCropEditor(game, false); app.openBulkCovers({game}, false);
+        app.openLaunchEditor(game, custom_game_ui::Tab::general); app.openCustomEditor({}); app.openMergeDialog(game); app.openIdentifyFor(game);
+        app.openSaveCenter(&game); app.askRestoreSaves(game); app.gameSaves(game, false, false, {}); app.toggleHidden(game);
+        app.toggleSteamPrivate(game); app.askExcludeGame(game); app.uninstallGame(game); app.openGameUpdate(game);
+        app.desktopNewCollection({game}); app.openCollectionManager(game); app.openRatingSource(); app.openGlanceBrowser(L"https://example.com/", false);
+        if (app.screen_ != screen || app.settingsOpen() || app.custom_editor_.open || app.library_dialog_.open || app.bulk_ui_.open || app.exit_prompt_ ||
+            app.topDialog() != Launcher::Modal::none || app.library_state_.hidden != hidden || opened) {
+            std::cerr << "the child opened something: screen " << static_cast<int>(app.screen_) << ", programs " << opened << '\n';
+            return 9962;
+        }
+        Game missing = game; missing.installed = false; // Theirs, but not here: installing it is a grown-up's.
+        app.launchGame(missing);
+        if (app.pending_launch_ || opened || app.topDialog() != Launcher::Modal::none) return 9963;
+        app.execute_ = fakeExecute;
+    }
     // Awake again: the owner's PIN first.
     app.profiles_.current = "owner";
     app.resumedFromSleep();

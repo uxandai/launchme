@@ -75,7 +75,7 @@ int main() {
         const auto found = find(game, places);
         check(found && found.format == Format::json && found.app_id == 504230, "JSON: format and AppID");
         check(found.state == places.roaming_app_data / L"GSE Saves" / L"504230" / L"achievements.json", "JSON: shared save folder");
-        const auto list = localList(found, {}, false);
+        const auto list = localList(found, {}, "polish");
         check(list.named && list.list.total == 3 && list.list.unlocked == 2 && list.list.complete, "JSON: counts over the schema");
         const auto* first = item(list.list, "ACH_FIRST");
         check(first && first->name == L"Pierwsze" && first->achieved && first->unlocked_at == 1747279005, "schema: localized name, time");
@@ -95,7 +95,7 @@ int main() {
         text(places.public_documents / L"OnlineFix" / L"1551360" / L"Stats" / L"Achievements.ini", ini_state);
         const auto found = find(game, places);
         check(found && found.format == Format::ini && found.app_id == 1551360, "INI: RealAppId wins");
-        auto list = localList(found, {}, true);
+        auto list = localList(found, {}, "english");
         check(!list.named && list.list.unlocked == 2 && list.list.total == 3, "INI: unlocks without a schema");
         const auto* hats = item(list.list, "ach_collect_hats");
         check(hats && hats->name == L"Collect hats", "INI: readable id");
@@ -161,13 +161,13 @@ int main() {
             reply.body.assign(128, 0); reply.body[0] = 0xff; reply.body[1] = 0xd8;
             return reply;
         };
-        check(saveSchema(found, english, polish, get), "schema: written");
+        check(saveSchema(found, english, polish, "polish", get), "schema: written");
         check(fs::exists(game / L"steam_settings" / L"img" / L"aaaa.jpg") && fs::exists(game / L"steam_settings" / L"img" / L"bbbb.jpg"), "schema: icons saved");
-        const auto written = localList(find(game, places), {}, false);
+        const auto written = localList(find(game, places), {}, "polish");
         const auto* saved = item(written.list, "rex_sp_noharmdone");
         check(written.named && saved && saved->name == L"Bez rozlewu krwi" && saved->icon.ends_with(L"bbbb.jpg"), "schema: read back, Polish, grey while locked");
         const auto before = requests;
-        check(!saveSchema(found, english, polish, get) && requests == before, "schema: an existing one stays");
+        check(!saveSchema(found, english, polish, "polish", get) && requests == before, "schema: an existing one stays");
     }
 
     // (7) Ids as names.

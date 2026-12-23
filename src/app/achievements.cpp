@@ -83,9 +83,9 @@ void Launcher::initializeAchievements() {
             message->generation = job.generation;
             if (job.local) { // A DRM-free game's local achievements (local_achievements.cpp).
                 namespace saves = local_achievements;
-                const bool english = i18n::english();
+                const auto language = text_encoding::utf8Lenient(i18n::steamLanguage());
                 const auto found = saves::find(job.game_folder, places);
-                auto local = found ? saves::localList(found, steam, english) : saves::Local{};
+                auto local = found ? saves::localList(found, steam, language) : saves::Local{};
                 message->local = true; message->key = job.key; message->found = static_cast<bool>(found); message->app_id = found.app_id;
                 message->list = local.list;
                 // Online: names from the Web API (with the user's key) when no schema had them, and
@@ -104,14 +104,14 @@ void Launcher::initializeAchievements() {
                 const auto stop = [&] { return !alive->load() || queue->generation.load() != job.generation; };
                 if (!local.named)
                     if (const auto key = userSecret(L"STEAM_WEB_API_KEY", L"steam_web_api_key.txt"); !key.empty()) {
-                        SteamAchievements schema, other; // English, and Polish for the names in that language.
+                        SteamAchievements schema, other; // English, and the interface's language.
                         {
                             HttpBudget budget(20000);
-                            schema = fetchSteamSchema(key, found.app_id, true);
-                            if (!schema.items.empty()) other = fetchSteamSchema(key, found.app_id, false);
+                            schema = fetchSteamSchema(key, found.app_id, "english");
+                            if (!schema.items.empty() && language != "english") other = fetchSteamSchema(key, found.app_id, language);
                         }
                         if (!schema.items.empty()) {
-                            local.list = saves::overlay(english || other.items.empty() ? schema : other, saves::readUnlocks(found));
+                            local.list = saves::overlay(other.items.empty() ? schema : other, saves::readUnlocks(found));
                             send(local.list, false); // The names at once; the icons follow.
                             // A Steam emulator's steam_settings without a schema: written there with its icons,
                             // so the game can unlock them; the list then shows the pictures from the game folder.
@@ -119,7 +119,7 @@ void Launcher::initializeAchievements() {
                                 HttpBudget icon(10000);
                                 return httpGet(url, headers, limit);
                             };
-                            if (saves::saveSchema(found, schema, other, get, stop)) local = saves::localList(found, steam, english);
+                            if (saves::saveSchema(found, schema, other, language, get, stop)) local = saves::localList(found, steam, language);
                             if (stop()) continue;
                         }
                     }
@@ -137,9 +137,9 @@ void Launcher::initializeAchievements() {
                     if (reply.ok) message->list = aurelia::achievements(reply.data);
                     message->final = true; post(std::move(message)); continue;
                 }
-                const bool english = i18n::english();
+                const auto language = text_encoding::utf8Lenient(i18n::steamLanguage());
                 // The client's schema and the account's unlock bits: complete and exact.
-                message->list = readLocalAchievements(steam, job.account, job.app_id, english);
+                message->list = readLocalAchievements(steam, job.account, job.app_id, language);
                 if (message->list.items.empty()) message->list = readCachedAchievements(steam, job.account, job.app_id);
                 if (!message->list.total) { // Counts only (achievement_progress.json).
                     const auto stats = readSteamStats(steam, job.account, job.app_id);
@@ -158,7 +158,7 @@ void Launcher::initializeAchievements() {
                 HttpBudget budget(20000);
                 auto next = std::make_unique<AchievementsMessage>();
                 next->generation = job.generation;
-                if (full) next->list = fetchSteamAchievements(key, job.account, job.app_id, english); // Empty: the local list stays.
+                if (full) next->list = fetchSteamAchievements(key, job.account, job.app_id, language); // Empty: the local list stays.
                 else if (const auto global = fetchGlobalPercentages(job.app_id); !global.empty()) {
                     applyGlobalPercentages(local, global);
                     next->list = std::move(local);

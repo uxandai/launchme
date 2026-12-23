@@ -557,6 +557,7 @@
     void desktopOpenSubmenu(int index);
     // pane: from the pane's "…" beside Graj, so Szczegóły leads instead of Graj.
     void desktopOpenGameMenu(float x, float y, bool keyboard, bool pane = false);
+    bool desktopMenuAllowed(desktop_ui::Action action) const;
     std::vector<Game> pc_tiles_, console_tiles_;
     std::vector<desktop_ui::MenuItem> tile_menu_;
     std::wstring tile_title_;

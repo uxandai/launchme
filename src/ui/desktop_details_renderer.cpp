@@ -214,7 +214,7 @@ void Renderer::drawDesktopDetails() {
         };
         // Clean primary row: Właściwości opens the unified Game Properties dialog; secondary actions
         // (Grafika, Folder, Kolekcje, Zidentyfikuj, Ukryj, etc.) live cleanly under "… Więcej".
-        extra(DetailsExtra::properties, desktop_ui::glyph::settings, tr(L"Właściwości"), !gameKey(game).empty());
+        extra(DetailsExtra::properties, desktop_ui::glyph::settings, tr(L"Właściwości"), context_->desktop_sheet->editable && !gameKey(game).empty());
         extra(DetailsExtra::more, desktop_ui::glyph::more, tr(L"Więcej…"), true);
         // Cloud saves of a game Aurelia manages: its state, a click opens its page.
         outline(context_->detail_cloud_action, 0xE753, context_->aurelia_cloud.empty() ? std::wstring(tr(L"Zapisy w chmurze")) : context_->aurelia_cloud);

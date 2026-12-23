@@ -243,6 +243,7 @@ void Launcher::saveTitleSearch(const std::string& key, const std::wstring& text)
 
 // Zapisy from a game (its menu, Właściwości): its page there; Back leaves Settings.
 void Launcher::openSaveCenter(const Game* game) {
+    if (!profileMay(profiles::Action::settings)) return;
     dismissMenu();
     if (!settingsOpen()) openSettings();
     if (!settingsOpen()) return;

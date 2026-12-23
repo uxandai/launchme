@@ -290,6 +290,7 @@ void Launcher::refreshArtworkSet() {
 }
 
 void Launcher::openArtworkBrowser(const Game& game, std::optional<ArtworkKind> initial, std::string tile_key) {
+    if (!profileMay(profiles::Action::game_properties)) return;
     if (!isGame(game) || gameKey(game).empty() || pending_launch_) return;
     desktopLeaveLibrary(); rememberPlace();
     artwork_return_ = screen_;

@@ -883,7 +883,8 @@ void Launcher::desktopSheetView(SheetView& view) const {
         const auto minutes = gamePlaytime(game, details_.playtime_minutes);
         view.playtime = minutes && *minutes ? formatPlaytime(*minutes) : std::wstring(tr(L"Brak"));
         view.last_played = desktopPlayedWhen(game.last_played);
-        view.folder = !gameFolder(game).empty();
+        view.editable = profileAllows(profiles::Action::game_properties);
+        view.folder = view.editable && !gameFolder(game).empty();
         view.hideable = !hideableCopies(game).empty();
         view.hidden = view.hideable && hiddenInLauncher(game);
     }

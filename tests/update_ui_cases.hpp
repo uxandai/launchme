@@ -42,7 +42,7 @@ int LauncherUiTest::updates(HWND window) {
 #endif
     const auto release = [&](const std::string& tag) {
         return R"({"tag_name":"v)" + tag + R"(","html_url":"https://github.com/uxandai/launchme/releases/tag/v)" + tag +
-               R"(","body":"### Install\n\n1. Unpack.\n\n### New\n\n- **Achievement card**: name, date and rarity.\n\nSHA-256: `x`\n","assets":[{"name":"launchme-)" + tag +
+               R"(","body":"# launchme )" + tag + R"( \u00b7 Fixture\n\n### Install\n\n1. Unpack.\n\n### New\n\n- **Achievement card**: name, date and rarity.\n\nSHA-256: `x`\n","assets":[{"name":"launchme-)" + tag +
                asset + R"(","browser_download_url":"https://github.com/uxandai/launchme/releases/download/v)" + tag + "/launchme-" + tag +
                asset + R"(","size":)" + std::to_string(size) + R"(,"digest":"sha256:)" + answer_digest + R"("}]})";
     };
@@ -100,6 +100,20 @@ int LauncherUiTest::updates(HWND window) {
         return found == app.settings_rows_.end() ? nullptr : &*found;
     };
 
+    // A click on the row or the icon asks first.
+    const auto asked_first = [&](Launcher& shown) {
+        shown.updateAction();
+        if (!shown.whatsNewOpen() || shown.update_.phase != Phase::idle || shown.whats_new_.notes.name != L"Fixture" || shown.whats_new_.second.empty() ||
+            shown.whats_new_.title.find(L"0.1.8 \u00B7 Fixture") == std::wstring::npos || shown.whats_new_.subtitle.find(L"0.1.7 \u2192 0.1.8") == std::wstring::npos) return 9236;
+        if (!captureOf(shown, L"updates-ask.png")) return 9237;
+        shown.whatsNewKey(VK_LEFT);
+        if (shown.whats_new_.focus != 1) return 9238;
+        shown.whatsNewKey(VK_RETURN); // Później.
+        return shown.whatsNewOpen() || shown.update_.phase != Phase::idle || !shown.updateAvailable() ? 9239 : 0;
+    };
+    std::wstring long_notes = L"# launchme 0.1.8 \u00B7 Fixture\n\n## New\n- **Achievement card**: the name, the date and how rare it is, on one card.\n- **Who is playing?** A sign-in screen when Launchme starts: the whole screen in TV mode, a small panel in the window.\n\n## Changed\n- Buttons are the same on every screen.\n\n## Fixed\n";
+    for (int i = 0; i < 24; ++i) long_notes += L"- Another fix in this version, line " + std::to_wstring(i) + L".\n";
+
     // On by default; the same version is no update.
     if (!app.settings_.update_check || app.updateAvailable()) return 9203;
     latest = "0.1.7";
@@ -119,8 +133,35 @@ int LauncherUiTest::updates(HWND window) {
 #ifdef __APPLE__ // Announced; the player replaces the application from the release's page.
     if (!row() || row()->title.find(L"0.1.8") == std::wstring::npos || row()->value != tr(L"Otwórz stronę")) return 9209;
     if (!capture(L"updates-settings.png")) return 9210;
+    // What it brings, with two buttons; the second and Esc leave everything as it was.
     dispatched.clear();
-    app.updateAction();
+    if (const int code = asked_first(app)) return code;
+    { // The notes of a real release, long enough to scroll, in both modes.
+        Launcher desk;
+        desk.hwnd_ = window; desk.execute_ = fakeExecute;
+        desk.settings_.launch_animation = false; desk.settings_.tour_done = true; desk.settings_.glance = desk.settings_.companion = false;
+        desk.overlay_backend_.foreground = [window] { return window; };
+        if (!desk.renderer_.initialize(window)) return 9240;
+        desk.desktop_mode_ = true; desk.audio_.setDesktop(true);
+        auto games = std::make_unique<LibraryMessage>(); games->account = 1;
+        games->games = {Game{9201, L"Update fixture"}};
+        desk.onLibrary(std::move(games)); desk.showCategory(0);
+        desk.app_version_ = L"0.1.7"; desk.update_.available = app.update_.available;
+        desk.updateAction();
+        if (!desk.whatsNewOpen() || desk.whats_new_.notes.name != L"Fixture") return 9241;
+        if (!captureOf(desk, L"updates-ask-desktop.png")) return 9242;
+        desk.whatsNewKey(VK_ESCAPE);
+        desk.openWhatsNew(L"0.1.8", long_notes);
+        if (!captureOf(desk, L"updates-whats-new-desktop.png")) return 9243;
+        desk.whatsNewScroll(1e9f);
+        if (desk.whats_new_.scroll <= 0 || desk.whats_new_.scroll != desk.whats_new_.range()) return 9244; // To its very end.
+    }
+    app.openWhatsNew(L"0.1.8", long_notes);
+    if (!capture(L"updates-whats-new.png")) return 9245;
+    app.whatsNewKey(VK_END);
+    if (app.whats_new_.scroll <= 0 || app.whats_new_.scroll != app.whats_new_.range()) return 9246;
+    app.whatsNewKey(VK_RETURN);
+    app.updateAction(true);
     return dispatched.size() == 1 && dispatched.front() == L"https://github.com/uxandai/launchme/releases/tag/v0.1.8" ? 0 : 9211;
 #endif
     if (!row() || app.settings_rows_.front().id != settings_ui::Id::update || row()->title.find(L"0.1.8") == std::wstring::npos ||
@@ -142,6 +183,7 @@ int LauncherUiTest::updates(HWND window) {
         desk.desktop_hover_ = {desktop_ui::Target::tool, 0};
         if (!captureOf(desk, L"updates-desktop.png")) return 9235;
     }
+    if (const int code = asked_first(app)) return code;
     // A skipped version gets no notification; asking ("Sprawdź teraz") still says so.
     app.notifications_.clear(); app.update_.announced.clear(); app.update_.available.reset();
     app.settings_.update_skipped = L"0.1.8";
@@ -159,7 +201,7 @@ int LauncherUiTest::updates(HWND window) {
     app.trackSession(gameKey(game), game, {});
     app.game_sessions_.try_emplace(gameKey(idle), 0).first->second.observe(GameActivity::running, 1);
     app.trackSession(gameKey(idle), idle, {});
-    app.updateAction();
+    app.updateAction(true);
     if (app.update_.phase != Phase::idle || !app.exit_prompt_ || *app.exit_prompt_ != 2 ||
         app.prompt_kind_ != Launcher::PromptKind::blocking_games || app.blocking_games_.size() != 2) return 9213;
     if (!capture(L"update-blocking-games.png")) return 9230;
@@ -186,7 +228,7 @@ int LauncherUiTest::updates(HWND window) {
     int closed_batches = 0;
     app.quick_resume_.find = [](const Game&) { return std::vector<GameProcess>{{4242, 1}}; };
     app.quick_resume_.terminate = [&](const std::vector<GameProcess>&) { ++closed_batches; return process_freeze::Result::ok; };
-    app.updateAction();
+    app.updateAction(true);
     if (!app.exit_prompt_ || app.prompt_kind_ != Launcher::PromptKind::blocking_games) return 9232;
     damaged = true;
     app.exit_prompt_ = 0; // Zamknij wszystkie i kontynuuj.
@@ -198,13 +240,13 @@ int LauncherUiTest::updates(HWND window) {
     if (!row() || row()->value != L"Spróbuj ponownie") return 9217;
     // The new EXE does not start: the old files come back.
     damaged = false; restart_works = false; app.notifications_.clear();
-    app.updateAction();
+    app.updateAction(true);
     if (!pump(settled) || app.update_.phase != Phase::failed || restarted.size() != 1) return 9218;
     { std::ifstream in(app_dir / L"launchme.exe", std::ios::binary); std::string text((std::istreambuf_iterator<char>(in)), {}); if (text != "old exe") return 9219; }
     if (std::filesystem::exists(app_dir / L"plugin-packages" / L"launchme.howlongtobeat.zip") || std::filesystem::exists(userConfigDirectory() / L"whats-new.txt")) return 9220;
     // One click: downloaded, checked, swapped in, the new EXE started, this one closing.
     restart_works = true; restarted.clear();
-    app.updateAction();
+    app.updateAction(true);
     if (!pump(settled) || app.update_.phase != Phase::installing || restarted.size() != 1 || restarted.front() != app_dir / L"launchme.exe" || !app.closing_) return 9221;
     {
         std::ifstream in(app_dir / L"launchme.exe", std::ios::binary); std::string text((std::istreambuf_iterator<char>(in)), {});
@@ -228,9 +270,9 @@ int LauncherUiTest::updates(HWND window) {
     next.initializeUpdates();
     if (std::filesystem::exists(app_dir / (std::wstring(L"launchme.exe") + updater::old_suffix)) || std::filesystem::exists(app_dir / updater::work_folder)) return 9225;
     if (!next.whatsNewOpen() || next.topModal() != Modal::whats_new || next.whats_new_.version != L"0.1.8" ||
-        next.whats_new_.text.find(L"Achievement card") == std::wstring::npos || next.whats_new_.text.find(L"Install") != std::wstring::npos) return 9226;
+        next.whats_new_.notes.sections.size() != 1 || next.whats_new_.notes.sections[0].items.front().text.find(L"Achievement card") != 0) return 9226;
     if (std::filesystem::exists(userConfigDirectory() / L"whats-new.txt")) return 9227; // Once.
-    for (int i = 0; i < 40; ++i) next.whats_new_.text += L"\n\u2022 Another change in this version, line " + std::to_wstring(i); // Long enough to scroll.
+    for (int i = 0; i < 40; ++i) next.whats_new_.notes.sections.front().items.push_back({L"Another change in this version, line " + std::to_wstring(i)}); // Long enough to scroll.
     next.paint();
     next.whatsNewKey(VK_DOWN);
     if (next.whats_new_.content <= 0) return 9232;

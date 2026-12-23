@@ -273,6 +273,7 @@ struct Pane {
     bool achievements_link = false; // The number opens Szczegóły → Osiągnięcia.
     std::vector<std::pair<std::wstring, std::string>> collections; // Name, sidebar entry id.
     bool folder = false, hideable = false, hidden = false;
+    bool editable = true; // False in a child's profile: no Grafika, Opcje or collections to change.
     GameDetails details;
     bool details_loading = false;
     bool unhide = false;

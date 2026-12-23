@@ -40,7 +40,7 @@ int Launcher::favoriteDetailAction() const {
     return std::max(1, identifyDetailAction()) + 1;
 }
 int Launcher::collectionsDetailAction() const {
-    if (screen_ != ScreenMode::details || cards_.empty() || cards_[0].game.kind == GameKind::catalog) return -2;
+    if (screen_ != ScreenMode::details || cards_.empty() || cards_[0].game.kind == GameKind::catalog || !profileAllows(profiles::Action::edit_collections)) return -2;
     const int favorite = favoriteDetailAction(); // Without Ulubione: its place.
     return favorite >= 0 ? favorite + 1 : std::max(1, identifyDetailAction()) + 1;
 }
@@ -114,6 +114,7 @@ void Launcher::toggleHidden(const Game& original) {
     InvalidateRect(hwnd_, nullptr, FALSE);
 }
 void Launcher::toggleSteamPrivate(const Game& original) {
+    if (!profileMay(profiles::Action::game_properties)) return;
     const Game game = original;
     if (!library_state_readable_) { showNotification(NotificationKind::error, tr(L"Nie można odczytać historii biblioteki"), L""); return; }
     if (!canToggleSteamPrivate(game)) return;
@@ -210,6 +211,7 @@ void Launcher::restoreExcludedGame(const std::string& key) {
     audio_.context();
 }
 void Launcher::openExcludedGames(GameSource source) {
+    if (!profileMay(profiles::Action::game_properties)) return;
     if (source != GameSource::gog && source != GameSource::epic) return;
     if (!library_state_readable_) { showNotification(NotificationKind::error, tr(L"Nie można odczytać historii biblioteki"), L""); return; }
     library_dialog_ = {}; library_dialog_.open = true; library_dialog_.account = account_;
@@ -227,6 +229,7 @@ void Launcher::collectionChanged() {
 // An own collection (local:…) goes: its games' membership and its name, its place in the order and its
 // visibility. Steam's collections cannot be deleted here (the dialog restores their Steam assignments).
 void Launcher::deleteCollection(const SteamCollection& collection) {
+    if (!profileMay(profiles::Action::edit_collections)) return;
     if (!localCollection(collection) || !library_state_readable_) return;
     const auto scope = collectionKey(account_, collection);
     library_state_.collections.members.erase(scope);

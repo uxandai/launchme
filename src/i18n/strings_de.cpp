@@ -2143,7 +2143,7 @@ constexpr Entry entries[] = {
     {L"Gotowa do instalacji. Launchme uruchomi się ponownie.", L"Bereit zur Installation. Launchme wird neu gestartet."},
     {L"Aktualizuj", L"Aktualisieren"},
     {L"Sprawdź teraz", L"Jetzt prüfen"},
-    {L"Pobierze paczkę z GitHuba, sprawdzi ją i uruchomi Launchme ponownie. Zmiany zobaczysz po aktualizacji.", L"Lädt das Paket von GitHub herunter, prüft es und startet Launchme neu. Änderungen siehst du nach dem Update."},
+    {L"Pobierze paczkę z GitHuba, sprawdzi ją i uruchomi Launchme ponownie. Najpierw zobaczysz, co się zmienia.", L"Lädt das Paket von GitHub herunter, prüft es und startet Launchme neu. Vorher siehst du, was sich ändert."},
     {L"Sprawdza, czy na GitHubie jest nowsza wersja.", L"Prüft auf GitHub, ob eine neuere Version vorliegt."},
     {L"Co nowego w Launchme ", L"Was ist neu in Launchme "},
     {L"Zaktualizowano. Zmiany w tej wersji:", L"Aktualisiert. Änderungen in dieser Version:"},
@@ -4780,6 +4780,11 @@ constexpr Entry entries[] = {
     {L"Nieobsługiwana", L"Nicht unterstützt"},
     {L"Grywalna", L"Spielbar"},
     {L"Zweryfikowana", L"Verifiziert"},
+    {L"Nowe", L"Neu"},
+    {L"Zmienione", L"Geändert"},
+    {L"Poprawione", L"Behoben"},
+    {L"Osiągnięcia Steam w stylu Launchme", L"Steam-Errungenschaften im Launchme-Stil"},
+    {L"Własna karta osiągnięcia także w grach Steam. Kartę Steam wyłączysz w jego ustawieniach powiadomień.", L"Die eigene Errungenschaftskarte auch in Steam-Spielen. Die von Steam schaltest du in dessen Benachrichtigungseinstellungen aus."},
 };
 } // namespace
 

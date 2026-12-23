@@ -103,7 +103,7 @@ void Launcher::metaFindSearch() {
     if (title.empty()) { find.busy = false; find.waiting = 0; find.status = tr(L"Wpisz tytuł gry."); InvalidateRect(hwnd_, nullptr, FALSE); return; }
     metadata_sources::Query query;
     query.title = title;
-    query.polish = i18n::language() == i18n::Language::pl;
+    query.steam_language = i18n::steamLanguage(); query.locale = i18n::localeName();
     query.platform = desktop_meta_game_.platform;
     if (runtime_started_) metadata_sources::addKeys(query); // IGDB and TheGamesDB; never in UI tests (no network).
     query.switch_id = metadata_sources::titleId(title);

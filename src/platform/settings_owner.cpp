@@ -54,7 +54,7 @@ constexpr std::string_view personal_keys[] = {
     "screensaver", "screensaver_minutes", "screensaver_style", "screenshots_bar", "screenshots_tile", "search_art", "shelves_category_all",
     "shelves_hero_facts", "shelves_posters", "shelves_steam", "show_categories", "show_companies", "show_developers", "show_discovery_row",
     "show_emulation", "show_launchers", "show_private", "show_publishers", "show_store", "show_uninstalled", "show_updated_row", "sidebar_order",
-    "snitch_colour_icons", "stage_dim", "steam_trailers", "studio_libraries", "studio_min_games", "studio_order", "tile_backgrounds",
+    "snitch_colour_icons", "stage_dim", "steam_achievement_toasts", "steam_trailers", "studio_libraries", "studio_min_games", "studio_order", "tile_backgrounds",
     "tile_entrance", "tile_logos", "tile_shape", "toast_sound", "trailer_sound", "trailer_volume", "translate_descriptions", "translate_language",
     "tv_scheme", "tv_square", "ui_accent_color", "ui_muted", "ui_sound", "ui_sound_launch", "ui_sound_menus", "ui_sound_moves", "ui_sound_pack",
     "ui_volume", "video_delay", "video_volume", "wallpaper", "wallpaper_artwork", "wallpaper_file", "wallpaper_id", "wallpaper_menus", "wallpaper_snitch",

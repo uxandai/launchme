@@ -145,6 +145,13 @@ void Launcher::focusPlayedGame(const std::string& key) {
 }
 
 context_menu::Rows Launcher::menuRows() const {
+    auto rows = gameMenuRows();
+    rows.restricted = !profileAllows(profiles::Action::game_properties);
+    rows.update = rows.update && profileAllows(profiles::Action::install);
+    return rows;
+}
+
+context_menu::Rows Launcher::gameMenuRows() const {
     if (!tile_menu_.empty()) { context_menu::Rows rows{}; rows.tile_actions = static_cast<int>(tile_menu_.size()); return rows; }
     if (cards_.empty()) return {};
     const auto& game = cards_[selected_].game;
@@ -606,7 +613,7 @@ void Launcher::exitPromptAccept() {
         const bool can_exclude = std::all_of(list.begin(), list.end(), [&](const BlockingGame& b) { return !b.frozen && canExclude(b.game); });
         const auto proceed = [&] {
             if (blockingGame(steam_only)) return;
-            if (action == BlockedAction::update) updateAction();
+            if (action == BlockedAction::update) updateAction(true);
             else if (action == BlockedAction::steam_install) steamInstallAccept();
             else if (action == BlockedAction::steam_switch && isGame(switch_game)) launchGame(switch_game);
         };

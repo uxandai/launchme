@@ -354,7 +354,6 @@ std::optional<Offer> parseSteamDetails(std::string_view body, uint32_t app) {
 namespace {
 Found findSteam(const Query& query, const ArtworkHttp& get) {
     Found found;
-    const std::wstring language = query.polish ? L"polish" : L"english";
     std::vector<Offer> hits;
     if (query.steam_app) { Offer offer; offer.source = Source::steam; offer.id = std::to_string(query.steam_app); offer.score = 1000; hits.push_back(std::move(offer)); }
     else if (!query.title.empty())
@@ -362,7 +361,7 @@ Found findSteam(const Query& query, const ArtworkHttp& get) {
                                              L"Accept: application/json\r\n", body_limit)), query);
     for (const auto& hit : hits) {
         const auto app = static_cast<uint32_t>(std::stoul(hit.id));
-        const auto details = parseSteamDetails(bodyText(get(L"https://store.steampowered.com/api/appdetails?appids=" + wide(hit.id) + L"&l=" + language,
+        const auto details = parseSteamDetails(bodyText(get(L"https://store.steampowered.com/api/appdetails?appids=" + wide(hit.id) + L"&l=" + query.steam_language,
                                                             L"Accept: application/json\r\n", body_limit)), app);
         if (!details) continue;
         auto offer = *details;
@@ -407,7 +406,7 @@ std::wstring parseGogDescription(std::string_view body) {
 namespace {
 Found findGog(const Query& query, const ArtworkHttp& get) {
     Found found;
-    const std::wstring locale = query.polish ? L"pl-PL" : L"en-US";
+    const auto& locale = query.locale;
     // The game's own product first: the catalog's answer for its id is not searchable, so its title does it.
     if (!query.title.empty())
         found.offers = parseGogCatalog(bodyText(get(L"https://catalog.gog.com/v1/catalog?limit=12&productType=in:game,pack&locale=" + locale + L"&query=like:" +
@@ -476,7 +475,8 @@ std::vector<Offer> parseXboxProducts(std::string_view body, const Query& query) 
 namespace {
 Found findXbox(const Query& query, const ArtworkHttp& get) {
     Found found;
-    const std::wstring market = query.polish ? L"PL" : L"US", language = query.polish ? L"pl-PL" : L"en-US";
+    const auto& language = query.locale;
+    const auto market = language.substr(language.find(L'-') + 1);
     std::vector<std::pair<std::string, std::wstring>> hits;
     if (!query.xbox_product.empty()) hits.emplace_back(query.xbox_product, std::wstring{});
     if (!query.title.empty())

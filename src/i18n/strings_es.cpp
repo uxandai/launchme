@@ -2143,7 +2143,7 @@ constexpr Entry entries[] = {
     {L"Gotowa do instalacji. Launchme uruchomi się ponownie.", L"Lista para instalar. Launchme se reiniciará."},
     {L"Aktualizuj", L"Actualizar"},
     {L"Sprawdź teraz", L"Buscar ahora"},
-    {L"Pobierze paczkę z GitHuba, sprawdzi ją i uruchomi Launchme ponownie. Zmiany zobaczysz po aktualizacji.", L"Descarga el paquete de GitHub, lo comprueba y reinicia Launchme. Verás los cambios tras la actualización."},
+    {L"Pobierze paczkę z GitHuba, sprawdzi ją i uruchomi Launchme ponownie. Najpierw zobaczysz, co się zmienia.", L"Descarga el paquete de GitHub, lo comprueba y reinicia Launchme. Antes verás qué cambia."},
     {L"Sprawdza, czy na GitHubie jest nowsza wersja.", L"Comprueba si hay una versión más reciente en GitHub."},
     {L"Co nowego w Launchme ", L"Novedades de Launchme "},
     {L"Zaktualizowano. Zmiany w tej wersji:", L"Actualizado. Cambios en esta versión:"},
@@ -4780,6 +4780,11 @@ constexpr Entry entries[] = {
     {L"Nieobsługiwana", L"No compatible"},
     {L"Grywalna", L"Jugable"},
     {L"Zweryfikowana", L"Verificado"},
+    {L"Nowe", L"Nuevo"},
+    {L"Zmienione", L"Cambiado"},
+    {L"Poprawione", L"Corregido"},
+    {L"Osiągnięcia Steam w stylu Launchme", L"Logros de Steam al estilo de Launchme"},
+    {L"Własna karta osiągnięcia także w grach Steam. Kartę Steam wyłączysz w jego ustawieniach powiadomień.", L"La tarjeta de logro propia también en juegos de Steam. La de Steam se desactiva en sus ajustes de notificaciones."},
 };
 } // namespace
 

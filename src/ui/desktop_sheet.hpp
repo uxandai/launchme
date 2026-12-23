@@ -66,6 +66,7 @@ struct SheetView {
     std::wstring playtime, last_played, protondb;
     Hardware hardware;
     bool folder = false, hideable = false, hidden = false;
+    bool editable = true; // False in a child's profile: no Właściwości.
     // Pobierania: each row's button ("Anuluj" for the launcher's own installs, else "Otwórz") and
     // the rows "Wyczyść listę" put away.
     std::vector<char> download_hidden;

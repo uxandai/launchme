@@ -2143,7 +2143,7 @@ constexpr Entry entries[] = {
     {L"Gotowa do instalacji. Launchme uruchomi się ponownie.", L"Prête à installer. Launchme va redémarrer."},
     {L"Aktualizuj", L"Mettre à jour"},
     {L"Sprawdź teraz", L"Vérifier maintenant"},
-    {L"Pobierze paczkę z GitHuba, sprawdzi ją i uruchomi Launchme ponownie. Zmiany zobaczysz po aktualizacji.", L"Télécharge le paquet depuis GitHub, le vérifie et redémarre Launchme. Vous verrez les changements après la mise à jour."},
+    {L"Pobierze paczkę z GitHuba, sprawdzi ją i uruchomi Launchme ponownie. Najpierw zobaczysz, co się zmienia.", L"Télécharge le paquet depuis GitHub, le vérifie et redémarre Launchme. Vous verrez d’abord ce qui change."},
     {L"Sprawdza, czy na GitHubie jest nowsza wersja.", L"Vérifie si une version plus récente est disponible sur GitHub."},
     {L"Co nowego w Launchme ", L"Nouveautés de Launchme "},
     {L"Zaktualizowano. Zmiany w tej wersji:", L"Mis à jour. Changements dans cette version :"},
@@ -4780,6 +4780,11 @@ constexpr Entry entries[] = {
     {L"Nieobsługiwana", L"Non pris en charge"},
     {L"Grywalna", L"Jouable"},
     {L"Zweryfikowana", L"Vérifié"},
+    {L"Nowe", L"Nouveau"},
+    {L"Zmienione", L"Modifié"},
+    {L"Poprawione", L"Corrigé"},
+    {L"Osiągnięcia Steam w stylu Launchme", L"Succès Steam au style de Launchme"},
+    {L"Własna karta osiągnięcia także w grach Steam. Kartę Steam wyłączysz w jego ustawieniach powiadomień.", L"La carte de succès de Launchme aussi dans les jeux Steam. Celle de Steam se désactive dans ses paramètres de notifications."},
 };
 } // namespace
 

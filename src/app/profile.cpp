@@ -118,7 +118,7 @@ ProfileScanResult readProfile(const ProfileScanRequest& request, const std::func
             const auto ticks = static_cast<uint64_t>(stamp.time_since_epoch().count());
             const auto scan_key = "steam:" + std::to_string(app);
             if (const auto found = result.scanned.find(scan_key); found != result.scanned.end() && found->second == ticks) continue;
-            const auto list = readLocalAchievements(request.steam_root, request.steam_id, app, request.english);
+            const auto list = readLocalAchievements(request.steam_root, request.steam_id, app, request.language);
             result.scanned[scan_key] = ticks;
             if (!list.total) continue;
             const auto name = request.names.find(key);
@@ -537,7 +537,7 @@ void Launcher::profileArtArrived(const std::string& key, CoverMessage::Kind kind
 void Launcher::startProfileScan(bool steam) {
     ProfileScanRequest request;
     request.icon_cache = userConfigDirectory() / L"achievements";
-    request.english = i18n::english();
+    request.language = text_encoding::utf8Lenient(i18n::steamLanguage());
     if (steam) {
         request.steam_root = findSteamRoot();
         request.steam_id = account_;

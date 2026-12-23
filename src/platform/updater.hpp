@@ -28,7 +28,7 @@ struct Release {
     std::wstring package_url; // launchme-<version>-win64.zip (Linux: launchme-<version>-x86_64.AppImage)
     uint64_t package_size = 0;
     std::string sha256;       // Lower-case hex; from the asset's digest, else the notes' "SHA-256:" line.
-    std::wstring notes;       // The changelog as plain text (sections, bullets).
+    std::wstring notes;       // The changelog as written (Markdown): model/release_notes.hpp.
     // launchme-<version>-win64-setup.exe (installer/launchme.iss) and its asset digest, for a
     // system-wide install, which cannot swap its own files; empty when the release has none.
     std::wstring installer_url;
@@ -42,9 +42,6 @@ std::optional<Release> parseRelease(std::string_view json);
 // The running AppImage ($APPIMAGE, an absolute path to a file); nullopt: not run as one, no self-update.
 std::optional<std::filesystem::path> appImage();
 #endif
-// Release notes (Markdown) as plain text: "### New" becomes "New", "- **X**" becomes "• X", links
-// keep their text; the Install section and the SHA-256 line are left out.
-std::wstring plainNotes(std::string_view markdown);
 // "0.1.10" > "0.1.9"; anything that is not x.y.z is never newer.
 bool newer(std::wstring_view candidate, std::wstring_view current);
 

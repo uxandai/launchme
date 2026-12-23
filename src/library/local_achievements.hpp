@@ -52,8 +52,8 @@ std::vector<Unlock> readUnlocks(const Found& found);
 
 // The game's steam_settings\achievements.json: every achievement locked; icons are pictures on this
 // computer (achievement_images\, img\ or the path the schema names), the grey one in gray_icon.
-SteamAchievements parseSchema(std::string_view json, const std::filesystem::path& steam_settings, bool english);
-SteamAchievements readSchema(const Found& found, bool english);
+SteamAchievements parseSchema(std::string_view json, const std::filesystem::path& steam_settings, std::string_view language);
+SteamAchievements readSchema(const Found& found, std::string_view language);
 
 // The unlocks laid over a schema (any source). Without a schema each unlock is an item named after
 // its id; the list is complete only when the saves list locked ones too (INI saves keep earned only).
@@ -67,7 +67,7 @@ struct Local {
     SteamAchievements list;
     bool named = false;
 };
-Local localList(const Found& found, const std::filesystem::path& steam_root, bool english);
+Local localList(const Found& found, const std::filesystem::path& steam_root, std::string_view language);
 // The public shares of players: applied, and the achievements a list without a schema lacks are
 // added locked (every id Steam knows), so the total is right.
 void applyShares(SteamAchievements& list, const std::vector<std::pair<std::string, float>>& percentages);
@@ -76,9 +76,9 @@ void applyShares(SteamAchievements& list, const std::vector<std::pair<std::strin
 // (newer icons are only under community_assets). Empty for a URL that is no Steam image.
 std::vector<std::wstring> iconUrls(const std::wstring& url, uint32_t app_id);
 // A game with a steam_settings folder but no schema of its own: the Web API's schema (English and,
-// when given, Polish names) written there as achievements.json, its icons downloaded into img\ -
+// when given, `language` names) written there as achievements.json, its icons downloaded into img\ -
 // what the game itself needs to unlock them. Nothing is replaced: false when the folder already
 // has a schema, cannot be written, or `stop` asked to end (icons already saved stay for next time).
-bool saveSchema(const Found& found, const SteamAchievements& english, const SteamAchievements& polish,
+bool saveSchema(const Found& found, const SteamAchievements& english, const SteamAchievements& other, std::string_view language,
                 const SteamHttp& get, const std::function<bool()>& stop = {});
 } // namespace local_achievements

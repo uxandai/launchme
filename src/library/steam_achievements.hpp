@@ -34,10 +34,11 @@ using SteamHttp = std::function<HttpResponse(const std::wstring&, const std::wst
 // (UserGameStatsSchema_<AppID>.bin: every achievement, names in all languages, icons) and the
 // account's state (UserGameStats_<account>_<AppID>.bin: unlock bits and times). Global shares
 // come from the game page cache where it has them. Empty when the client has no schema.
-SteamAchievements readLocalAchievements(const std::filesystem::path& steam_root, uint64_t steam_id, uint32_t app_id, bool english);
+// `language`: Steam's name of it (i18n::steamLanguage: "german"); English where a text has none in it.
+SteamAchievements readLocalAchievements(const std::filesystem::path& steam_root, uint64_t steam_id, uint32_t app_id, std::string_view language);
 // The client's schema alone (every achievement locked, no shares): the names, descriptions and
 // icons of a game whose unlocks come from elsewhere (local_achievements.hpp).
-SteamAchievements readSteamSchema(const std::filesystem::path& steam_root, uint32_t app_id, bool english);
+SteamAchievements readSteamSchema(const std::filesystem::path& steam_root, uint32_t app_id, std::string_view language);
 // Only the counts of readLocalAchievements: {unlocked, total}, total 0 without a schema.
 std::pair<uint32_t, uint32_t> localAchievementCounts(const std::filesystem::path& steam_root, uint64_t steam_id, uint32_t app_id);
 
@@ -53,11 +54,11 @@ void applyGlobalPercentages(SteamAchievements& list, const std::vector<std::pair
 // language), the account's unlocks and the global percentages. Empty items on any failure
 // (no key, private game details, no network); the caller keeps the local list then.
 SteamAchievements fetchSteamAchievements(const std::wstring& key, uint64_t steam_id, uint32_t app_id,
-                                         bool english, const SteamHttp& get = httpGetPrivate);
+                                         std::string_view language, const SteamHttp& get = httpGetPrivate);
 
 // GetSchemaForGame alone with the user's key (no account state): every achievement locked, the
 // colour icon in `icon` and the grey one in `gray_icon`. Empty on any failure.
-SteamAchievements fetchSteamSchema(const std::wstring& key, uint32_t app_id, bool english, const SteamHttp& get = httpGetPrivate);
+SteamAchievements fetchSteamSchema(const std::wstring& key, uint32_t app_id, std::string_view language, const SteamHttp& get = httpGetPrivate);
 
 // Unlocked first (newest first), then locked (most common first), hidden locked ones last.
 void sortAchievements(std::vector<SteamAchievement>& items);

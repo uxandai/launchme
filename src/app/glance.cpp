@@ -233,6 +233,7 @@ void Launcher::glanceAccept() {
 }
 
 void Launcher::openGlanceBrowser(const std::wstring& url, bool embedded) {
+    if (!profileMay(profiles::Action::browse_web)) return;
     if (!BrowserWindow::supportedUrl(url)) return;
     if (browse_) { browse_(url); return; }
     cancelEnterHold(); cancelTabHold();

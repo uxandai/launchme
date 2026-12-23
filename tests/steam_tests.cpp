@@ -1,3 +1,4 @@
+#include "../src/library/achievement_watch.hpp"
 #include "../src/library/steam.hpp"
 #include "fixture_path.hpp"
 #include "../src/library/steam_accounts.hpp"
@@ -375,11 +376,11 @@ int main(int argc, char** argv) {
             else return {404, {}};
             return {200, std::vector<uint8_t>(body.begin(), body.end())};
         };
-        const auto full = fetchSteamAchievements(L"synthetic", steam_id, 1145350, false, fake);
+        const auto full = fetchSteamAchievements(L"synthetic", steam_id, 1145350, "polish", fake);
         if (asked.size() != 3 || !full.complete || full.total != 2 || full.unlocked != 1 || full.items[0].name != L"Pierwsze" ||
             full.items[0].unlocked_at != 300 || std::abs(full.items[0].global_percent - 48.5f) > 0.01f || !full.items[1].hidden) return 23;
-        if (!fetchSteamAchievements(L"", steam_id, 1145350, false, fake).items.empty() ||
-            !fetchSteamAchievements(L"bad&key", steam_id, 1145350, false, fake).items.empty()) return 24;
+        if (!fetchSteamAchievements(L"", steam_id, 1145350, "polish", fake).items.empty() ||
+            !fetchSteamAchievements(L"bad&key", steam_id, 1145350, "polish", fake).items.empty()) return 24;
         // The client's own files (appcache/stats, binary KeyValues): the whole schema and the account's unlock bits.
         struct Kv {
             std::vector<uint8_t> bytes;
@@ -391,7 +392,7 @@ int main(int argc, char** argv) {
         };
         Kv schema;
         schema.begin("1145350").begin("stats").begin("3").text("type", "ACHIEVEMENTS").begin("bits")
-            .begin("0").text("name", "AchA").begin("display").begin("name").text("english", "Witch").text("polish", "Wiedźma").text("token", "T").end()
+            .begin("0").text("name", "AchA").begin("display").begin("name").text("english", "Witch").text("polish", "Wiedźma").text("german", "Hexe").text("token", "T").end()
                 .begin("desc").text("english", "Clear").text("polish", "Ukończ").end().number("hidden", 0).text("icon", "a.jpg").text("icon_gray", "ag.jpg").end().end()
             .begin("1").text("name", "AchB").begin("display").begin("name").text("english", "Second").end().number("hidden", 1)
                 .text("icon", "b.jpg").text("icon_gray", "bg.jpg").end().end()
@@ -404,11 +405,19 @@ int main(int argc, char** argv) {
         fs::create_directories(stats_folder);
         { std::ofstream file(stats_folder / "UserGameStatsSchema_1145350.bin", std::ios::binary); file.write(reinterpret_cast<const char*>(schema.bytes.data()), static_cast<std::streamsize>(schema.bytes.size())); }
         { std::ofstream file(stats_folder / "UserGameStats_42_1145350.bin", std::ios::binary); file.write(reinterpret_cast<const char*>(user.bytes.data()), static_cast<std::streamsize>(user.bytes.size())); }
-        const auto local = readLocalAchievements(stats_root, steam_id, 1145350, false);
+        const auto local = readLocalAchievements(stats_root, steam_id, 1145350, "polish");
         if (!local.complete || local.total != 3 || local.unlocked != 2 || local.items.size() != 3 ||
             local.items[0].id != "AchC" || local.items[0].unlocked_at != 200 || local.items[1].name != L"Wiedźma" ||
             local.items[1].description != L"Ukończ" || local.items[2].achieved || !local.items[2].hidden ||
             !local.items[2].icon.ends_with(L"/1145350/bg.jpg") || !local.items[1].icon.ends_with(L"/a.jpg")) return 25;
+        // Any of Steam's languages; English where a text is not in it.
+        const auto german = readLocalAchievements(stats_root, steam_id, 1145350, "german");
+        if (german.items.size() != 3 || german.items[1].name != L"Hexe" || german.items[1].description != L"Clear") return 29;
+        // A running game's new unlocks: not the ones from before it started, nor those already seen.
+        using achievement_watch::fresh;
+        if (fresh(local, {}, 150, true).size() != 1 || fresh(local, {}, 150, true)[0]->id != "AchC" || !fresh(local, {"AchC"}, 150, true).empty() || fresh(local, {}, 50, false).size() != 2) return 30;
+        SteamAchievements timeless; timeless.items.push_back({"X", L"X", {}, {}, true});
+        if (fresh(timeless, {}, 150, true).size() != 1 || !fresh(timeless, {}, 150, false).empty()) return 31;
         // The exact counts win over the game page cache (2 / 50 there).
         const auto counted = readSteamStats(stats_root, steam_id, 1145350);
         if (counted.achievements_unlocked != 2 || counted.achievements_total != 3) return 26;
@@ -424,7 +433,7 @@ int main(int argc, char** argv) {
         high_user.begin("cache").begin("1").number("data", static_cast<int32_t>(0x80000001u)).end().end().end();
         { std::ofstream file(stats_folder / "UserGameStatsSchema_1145351.bin", std::ios::binary); file.write(reinterpret_cast<const char*>(high_schema.bytes.data()), static_cast<std::streamsize>(high_schema.bytes.size())); }
         { std::ofstream file(stats_folder / "UserGameStats_42_1145351.bin", std::ios::binary); file.write(reinterpret_cast<const char*>(high_user.bytes.data()), static_cast<std::streamsize>(high_user.bytes.size())); }
-        const auto high = readLocalAchievements(stats_root, steam_id, 1145351, true);
+        const auto high = readLocalAchievements(stats_root, steam_id, 1145351, "english");
         if (high.total != 3 || high.unlocked != 2 || std::any_of(high.items.begin(), high.items.end(), [](const SteamAchievement& item) {
                 return item.achieved != (item.id != "Locked"); })) return 28;
     }

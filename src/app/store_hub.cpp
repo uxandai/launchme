@@ -547,7 +547,7 @@ void Launcher::storeHubLoadPromos(bool refresh) {
     hub.feed_loading = true;
     const auto generation = ++hub.feed_generation;
     const auto alive = alive_; const auto hwnd = hwnd_;
-    const auto region = promos_region_ ? promos_region_() : promos::systemRegion(!i18n::english());
+    const auto region = promos_region_ ? promos_region_() : promos::systemRegion(i18n::steamLanguage(), i18n::localeName());
     hub.currency = region.currency;
     if (!work_.start([alive, hwnd, generation, refresh, region, images = userConfigDirectory() / L"store-hub" / L"images", get = promos_get_, cache = userConfigDirectory() / L"store-hub" / L"promos"] {
         auto feed = promos::load(cache, region, refresh, static_cast<int64_t>(unix_time::now()), get);

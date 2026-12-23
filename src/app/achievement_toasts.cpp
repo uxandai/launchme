@@ -1,12 +1,16 @@
-// Achievements unlocked while a DRM-free game runs: its local saves (local_achievements.hpp) are
-// looked at every few seconds on a worker; the unlocks that are new since the game started slide in,
+// Achievements unlocked while a game runs: a DRM-free one's local saves (local_achievements.hpp) or,
+// when asked for, the Steam client's own file (achievement_watch.hpp) are looked at every few seconds on a worker; the unlocks that are new since the game started slide in,
 // one after another, as a card at the bottom right of the game's screen (achievement_toast_view.hpp,
 // achievement_toast_renderer.cpp). The card's window is passive: no focus, clicks go through.
 // `launchme.exe --jump=achievement-test[:name]` shows a test card over whatever is in front.
 #include "launcher.hpp"
+#include "../library/achievement_watch.hpp"
 #include "../library/local_achievements.hpp"
+#include "../library/steam_accounts.hpp"
+#include "../platform/atomic_file.hpp"
 #include "../platform/file_io.hpp"
 #include "../platform/text_encoding.hpp"
+#include "../platform/unix_time.hpp"
 #include "../ui/achievement_toast_view.hpp"
 #include "../ui/overlay_window.hpp"
 #include <algorithm>
@@ -34,6 +38,22 @@ std::shared_ptr<const std::vector<uint8_t>> toastIcon(const std::wstring& icon, 
     else if (const auto name = achievementIconFile(icon); !name.empty() && !cache.empty()) bytes = file_io::readBytes(cache / name, icon_limit);
     if (bytes.empty()) return {};
     return std::make_shared<const std::vector<uint8_t>>(std::move(bytes));
+}
+
+// The same for a Steam game, downloaded once when the achievements screen has not yet.
+std::shared_ptr<const std::vector<uint8_t>> steamIcon(const std::wstring& icon, const std::filesystem::path& cache) {
+    if (auto kept = toastIcon(icon, cache)) return kept;
+    const auto name = achievementIconFile(icon);
+    if (name.empty()) return {};
+    HttpBudget budget(4000);
+    auto reply = httpGet(icon, L"Accept: image/jpeg, image/png\r\n", icon_limit);
+    const bool picture = reply.status == 200 && reply.body.size() >= 64 &&
+        ((reply.body[0] == 0xff && reply.body[1] == 0xd8) || (reply.body[0] == 0x89 && reply.body[1] == 'P'));
+    if (!picture) return {};
+    std::error_code error;
+    std::filesystem::create_directories(cache, error);
+    atomic_file::write(cache / name, std::span<const uint8_t>(reply.body));
+    return std::make_shared<const std::vector<uint8_t>>(std::move(reply.body));
 }
 
 // Frosted glass over a game: the layered card has nothing behind it to blur, so the screen under
@@ -155,27 +175,49 @@ void Launcher::watchLocalAchievements() {
         auto& watch = found->second;
         if (added) {
             watch.folder = localAchievementsFolder(game);
+            watch.since = unix_time::now();
             watch.generation = ++achievement_watch_generation_;
         }
-        if (watch.folder.empty() || watch.pending || now < watch.next_at) continue;
+        // The Steam client shows its own card, so these are asked for (Ustawienia → System → Powiadomienia).
+        const bool steam = game.source == GameSource::steam && game.app_id && account_ && settings_.steam_achievement_toasts;
+        watch.steam_app = steam ? game.app_id : 0;
+        if ((watch.folder.empty() && !steam) || watch.pending || now < watch.next_at) continue;
         watch.pending = true;
         watch.next_at = now + watch_ms;
         // Walked again while the saves are unknown (the game writes its first unlock later).
-        const bool search = watch.state.empty() &&
+        const bool search = !steam && watch.state.empty() &&
                             (!watch.searched_at || now - watch.searched_at >= (watch.app_id ? search_ms : search_none_ms));
-        if (watch.state.empty() && !search) { watch.pending = false; continue; }
+        if (!steam && watch.state.empty() && !search) { watch.pending = false; continue; }
         const auto alive = alive_;
         const auto window = hwnd_;
-        const bool english = i18n::english();
+        const auto language = text_encoding::utf8Lenient(i18n::steamLanguage());
         const auto cache = userConfigDirectory() / L"achievements" / text_encoding::wideLenient(gameCacheKey(game));
         work_.start([=, folder = watch.folder, state = watch.state, written = watch.written, unlocked = watch.unlocked,
-                     baseline = watch.baseline, generation = watch.generation] {
+                     baseline = watch.baseline, generation = watch.generation, app = watch.steam_app, since = watch.since, account = account_] {
             namespace saves = local_achievements;
             AchievementWatchAnswer answer;
             answer.key = key; answer.generation = generation;
             answer.state = state; answer.written = written;
             // Unchanged saves: nothing read.
-            if (!search && !state.empty() && writtenAt(state) == written) {
+            if (app) {
+                const auto root = findSteamRoot();
+                const auto file = root / L"appcache" / L"stats" /
+                    (L"UserGameStats_" + std::to_wstring(account - steam_accounts::steam_id_offset) + L"_" + std::to_wstring(app) + L".bin");
+                const auto time = writtenAt(file);
+                const bool there = !root.empty() && time != std::filesystem::file_time_type{};
+                answer.searched = true; answer.app_id = app;
+                answer.state = there ? file : std::filesystem::path{};
+                if (there && time != written) {
+                    answer.changed = true; answer.written = time;
+                    const auto list = readLocalAchievements(root, account, app, language);
+                    for (const auto& item : list.items) if (item.achieved) answer.unlocked.insert(item.id);
+                    if (baseline)
+                        for (const auto* item : achievement_watch::fresh(list, unlocked, since, !state.empty())) {
+                            const bool rare = item->global_percent >= 0 && item->global_percent < 10.0f;
+                            answer.toasts.push_back({item->name, item->description, steamIcon(item->icon, cache), rare});
+                        }
+                }
+            } else if (!search && !state.empty() && writtenAt(state) == written) {
                 // Answered below.
             } else {
                 const auto found = saves::find(folder, saves::systemPlaces());
@@ -184,7 +226,7 @@ void Launcher::watchLocalAchievements() {
                 if (found && !found.state.empty()) {
                     answer.changed = true;
                     answer.written = writtenAt(found.state);
-                    const auto local = saves::localList(found, findSteamRoot(), english);
+                    const auto local = saves::localList(found, findSteamRoot(), language);
                     for (const auto& item : local.list.items) {
                         if (!item.achieved) continue;
                         answer.unlocked.insert(item.id);

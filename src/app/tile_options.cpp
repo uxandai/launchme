@@ -210,6 +210,7 @@ void Launcher::commitTileMove() {
 }
 
 void Launcher::openTileSettings(const std::string& key, Page page) {
+    if (!profileMay(profiles::Action::settings)) return;
     const int band_index = libraryBandFocused() ? band_focus_ + 1 : 0;
     openSettings();
     if (!settingsOpen()) return;

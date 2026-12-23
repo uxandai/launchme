@@ -26,6 +26,16 @@ std::vector<desktop_ui::MenuItem> Launcher::desktopCollectionItems(const std::ve
     return items;
 }
 
+// What a game's menu may do in this profile.
+bool Launcher::desktopMenuAllowed(desktop_ui::Action action) const {
+    if (action == Action::xbox_update) return profileAllows(profiles::Action::install);
+    switch (action) {
+    case Action::none: case Action::play: case Action::details: case Action::suspend: case Action::close_game: case Action::favorite: case Action::versions:
+    case Action::forget_recent: case Action::manual: case Action::clear_marks: return true;
+    default: return profileAllows(profiles::Action::game_properties);
+    }
+}
+
 void Launcher::desktopOpenGameMenu(float x, float y, bool keyboard, bool pane) {
     const auto games = desktopTargets();
     if (games.empty()) return;
@@ -122,7 +132,13 @@ void Launcher::desktopOpenGameMenu(float x, float y, bool keyboard, bool pane) {
         separator();
         items.push_back({Action::clear_marks, tr(L"Wyczyść zaznaczenie"), tr(L"Esc"), glyph::close});
     }
+    if (!profileAllows(profiles::Action::game_properties)) { // A child plays and looks; the rest of the menu is not theirs.
+        if (games.size() == 1 && gameManualAvailable(games.front())) items.push_back({Action::manual, tr(L"Instrukcja"), {}, glyph::manual});
+        std::erase_if(items, [&](const MenuItem& item) { return !item.separator && !desktopMenuAllowed(item.action); });
+        items.erase(std::unique(items.begin(), items.end(), [](const MenuItem& a, const MenuItem& b) { return a.separator && b.separator; }), items.end());
+    }
     while (!items.empty() && items.back().separator) items.pop_back();
+    if (items.empty()) return;
     if (keyboard) menu.hover = stepItem(items, -1, 1);
     desktop_menu_ = std::move(menu);
     desktop_tooltip_ = 0;
@@ -215,6 +231,7 @@ void Launcher::desktopOpenSubmenu(int index) {
 void Launcher::desktopOpenSectionMenu(int entry_index, float x, float y) {
     if (entry_index < 0 || entry_index >= static_cast<int>(desktop_entries_.size())) return;
     const auto& entry = desktop_entries_[static_cast<size_t>(entry_index)];
+    if (entry.kind != EntryKind::studio && !profileAllows(profiles::Action::edit_collections)) return;
     Menu menu;
     menu.kind = Menu::Kind::section;
     menu.x = x; menu.y = y; menu.entry = entry.id;
@@ -369,6 +386,7 @@ void Launcher::desktopSetView(int view) {
 }
 
 void Launcher::desktopOpenCollectionsMenu(float x, float y) {
+    if (!profileMay(profiles::Action::edit_collections)) return;
     const auto games = desktopTargets();
     if (games.empty()) return;
     Menu menu;
@@ -479,7 +497,7 @@ void Launcher::desktopMenuPick(desktop_ui::MenuItem item, bool /*from_sub*/) {
         return;
     case Action::collection_toggle: {
         const auto* collection = desktopCollection(item.key);
-        if (!collection || games.empty()) return;
+        if (!collection || games.empty() || !profileMay(profiles::Action::edit_collections)) return;
         const auto c = *collection;
         desktopSetMember(games, c, !item.checked);
         showNotification(NotificationKind::launch, item.checked ? tr(L"Usunięto z kolekcji") : tr(L"Dodano do kolekcji"),
@@ -563,6 +581,7 @@ void Launcher::desktopMenuPick(desktop_ui::MenuItem item, bool /*from_sub*/) {
 // ---- Collections -----------------------------------------------------------------------------
 
 void Launcher::desktopSetMember(const std::vector<Game>& games, const SteamCollection& collection, bool member) {
+    if (!profileMay(favoriteCollection(collection) ? profiles::Action::favourite : profiles::Action::edit_collections)) return;
     if (!library_state_readable_) { showNotification(NotificationKind::error, tr(L"Nie można odczytać historii biblioteki"), L""); return; }
     for (const auto& game : games) {
         if (!game.version_group.empty()) if (const auto* copies = versions_.find(game)) {
@@ -586,7 +605,7 @@ void Launcher::desktopDrop(const desktop_ui::Entry& entry, const std::vector<std
         showNotification(NotificationKind::launch, tr(L"Dodano do ulubionych"), subtitle);
     } else if (entry.kind == EntryKind::collection) {
         const auto* collection = desktopCollection(entry.collection);
-        if (!collection) return;
+        if (!collection || !profileMay(profiles::Action::edit_collections)) return;
         const auto c = *collection;
         desktopSetMember(games, c, true);
         desktop_drop_flash_id_ = target_id;
@@ -653,6 +672,7 @@ void Launcher::desktopMoveCollection(const std::string& id, int amount) {
 }
 
 void Launcher::desktopNewCollection(std::vector<Game> games) {
+    if (!profileMay(profiles::Action::edit_collections)) return;
     if (!library_state_readable_) { showNotification(NotificationKind::error, tr(L"Nie można odczytać historii biblioteki"), L""); return; }
     auto& ui = library_dialog_;
     ui = {};
@@ -672,6 +692,7 @@ void Launcher::desktopNewCollection(std::vector<Game> games) {
 }
 
 void Launcher::desktopCollectionDialog(const std::string& id, library_manager_ui::Page page, bool confirm) {
+    if (!profileMay(profiles::Action::edit_collections)) return;
     if (!library_state_readable_) { showNotification(NotificationKind::error, tr(L"Nie można odczytać historii biblioteki"), L""); return; }
     const auto* collection = desktopCollection(id);
     if (!collection) return;

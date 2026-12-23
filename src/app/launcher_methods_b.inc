@@ -738,6 +738,7 @@ private:
     void suspendDetails();
     void catalogAction(const Game& game);
     context_menu::Rows menuRows() const;
+    context_menu::Rows gameMenuRows() const; // Whoever is playing.
     // Experimental quick resume (src/app/quick_resume.cpp).
     SessionState sessionState(const Game& game) const;
     bool anyActiveSession() const;

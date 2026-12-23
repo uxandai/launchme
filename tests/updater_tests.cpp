@@ -5,6 +5,7 @@
 #define MINIZ_NO_ZLIB_COMPATIBLE_NAMES
 #include <miniz.h>
 
+#include "../src/model/release_notes.hpp"
 #include "../src/platform/updater.hpp"
 #include "../src/platform/atomic_file.hpp"
 
@@ -61,7 +62,22 @@ int releases() {
     CHECK(parsed && parsed->version == L"0.1.8" && parsed->package_size == 128219855 && parsed->sha256 == hash);
     CHECK(parsed->package_url == L"https://github.com/uxandai/launchme/releases/download/v0.1.8/launchme-0.1.8" + std::wstring(suffix.begin(), suffix.end()));
     CHECK(parsed->page == L"https://github.com/uxandai/launchme/releases/tag/v0.1.8");
-    CHECK(parsed->notes == L"New\n\n\u2022 Achievement card (Details): a larger icon.\n  \u2022 Nested code.\n\nFixes\n\n\u2022 Something.");
+    {
+        using Kind = release_notes::Section::Kind;
+        const auto read = release_notes::parse(parsed->notes); // Without Install and the hash.
+        CHECK(read.name.empty() && read.sections.size() == 2);
+        CHECK(read.sections[0].kind == Kind::added && read.sections[0].items.size() == 2 && read.sections[1].kind == Kind::fixed && read.sections[1].items.size() == 1);
+        const auto& first = read.sections[0].items[0];
+        CHECK(first.text == L"Achievement card (Details): a larger icon." && first.text.substr(0, first.lead) == L"Achievement card");
+        CHECK(read.sections[0].items[1].text == L"Nested code." && !read.sections[0].items[1].lead);
+        const auto named = release_notes::parse(L"# launchme 0.9.23 \u00B7 Panorama\n\n## New\n- **One.** Two\n");
+        CHECK(named.name == L"Panorama" && named.sections.size() == 1 && named.sections[0].items[0].lead == 4);
+        // The plain text versions up to 0.9.22 left for the next one.
+        const auto plain = release_notes::parse(L"launchme 0.9.23 \u00B7 Panorama\n\nNew\n\u2022 One: two.\n\nFixed\n\u2022 Three.");
+        CHECK(plain.name == L"Panorama" && plain.sections.size() == 2 && plain.sections[1].kind == Kind::fixed && plain.sections[1].items[0].text == L"Three.");
+        CHECK(release_notes::parse(L"").empty() && release_notes::parse(L"SHA-256: `x`").empty());
+        CHECK(release_notes::parse(L"Only words.").sections.size() == 1);
+    }
     // No digest on the asset: the notes' own line; neither: no update to offer.
     CHECK(parseRelease(release("v0.1.8", "launchme-0.1.8" + suffix, "", notes))->sha256 == hash);
     CHECK(!parseRelease(release("v0.1.8", "launchme-0.1.8" + suffix, "", R"("No hash here")")));

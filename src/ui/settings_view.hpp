@@ -205,7 +205,7 @@ enum class Id { font, home_layout, ui_accent, accent, uninstalled, emulation, mu
                    storage_refresh, storage_drive, storage_duplicate, storage_clear_cache, storage_game,
                    storage_sort, storage_drive_filter,
                    // Powiadomienia (src/app/notifications.cpp): Do Not Disturb while playing + open Notification Center.
-                   notifications_dnd, notifications_open,
+                   notifications_dnd, notifications_open, steam_achievement_toasts,
                    // Emulacja: BIOS verifier rescan.
                    emulation_bios_rescan,
                    // System → Streaming: Sunshine / Apollo integration (src/net/sunshine.hpp).

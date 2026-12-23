@@ -492,7 +492,8 @@ private:
     void drawDualSenseSetup(); // Obsługa DualSense przez Bluetooth (dualsense_setup_renderer.cpp).
     float drawRating(float x, float y, float width, float alpha = 1);
     void drawAchievements(); // src/ui/achievements_renderer.cpp
-    void drawWhatsNew();     // src/ui/update_renderer.cpp
+    void drawWhatsNew();
+    void drawReleaseNotes(update_ui::WhatsNew& state, settings_ui::Rect area, IDWriteTextFormat* font);     // src/ui/update_renderer.cpp
     void drawAchievementCard(const achievements_ui::State& state, const achievements_ui::Layout& layout);
     // Desktop: the same card over the Osiągnięcia page of the Szczegóły sheet.
     void drawDesktopAchievementCard(const achievements_ui::State& state);

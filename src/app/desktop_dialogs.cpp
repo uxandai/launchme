@@ -57,8 +57,8 @@ bool Launcher::desktopModalClick(float mouse_x, float mouse_y, bool double_click
         else if (hit.kind == K::close) dualSenseSetupClose();
         return true;
     case Modal::whats_new:
-        if (hit.kind == K::row) acceptWhatsNew();
-        else if (hit.kind == K::close || hit.kind == K::none) closeWhatsNew();
+        if (hit.kind == K::row && hit.index == 0) acceptWhatsNew();
+        else if (hit.kind == K::row || hit.kind == K::close || hit.kind == K::none) closeWhatsNew();
         return true;
     case Modal::library_dialog: {
         auto& ui = library_dialog_;

@@ -89,7 +89,7 @@ void Launcher::inputHints(ViewContext& context) const {
         return;
     }
     if (modal == Modal::whats_new) {
-        add(HintButton::accept, whats_new_.button.empty() ? std::wstring(L"OK") : whats_new_.button);
+        add(HintButton::accept, whats_new_.focus == 1 ? whats_new_.second : whats_new_.button.empty() ? std::wstring(L"OK") : whats_new_.button);
         add(HintButton::back, tr(L"Zamknij"));
         return;
     }

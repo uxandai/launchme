@@ -104,12 +104,12 @@ int promotions(const std::filesystem::path& root) {
         tilePicture(L"https://images.gog-statics.com/abcdef0123456789.png") != L"https://images.gog-statics.com/abcdef0123456789_product_tile_extended_432x243.jpg" ||
         tilePicture(L"https://shared.akamai.steamstatic.com/a.jpg?t=1") != L"https://shared.akamai.steamstatic.com/a.jpg?t=1") return 4;
 
-    Region region; region.country = "PL"; region.currency = "PLN"; region.polish = true;
+    Region region; region.country = "PL"; region.currency = "PLN"; region.steam_language = L"polish"; region.locale = L"pl-PL";
     const auto e = parseEpic(epic, now, region);
     if (e.size() != 2 || e[0].title != L"Wolna Gra" || !e[0].free || e[0].starts != 0 || e[0].ends != 1794499200 || e[0].regular != L"142,00 zł" ||
         e[0].url != L"https://store.epicgames.com/pl/p/wolna-gra" || e[0].image != L"https://cdn1.epicgames.com/wide.jpg") return 5;
     if (e[1].title != L"Za Tydzień" || e[1].starts != 1794499200 || e[1].url != L"https://store.epicgames.com/pl/p/za-tydzien" || !e[1].image.empty()) return 6;
-    region.polish = false;
+    region.steam_language = L"english"; region.locale = L"en-US";
     if (parseEpic(epic, now, region)[0].url != L"https://store.epicgames.com/en-US/p/wolna-gra") return 7;
 
     const auto s = parseSteam(steam);
@@ -153,7 +153,7 @@ int promotions(const std::filesystem::path& root) {
         if (name == std::string("gog") && url.find(L"currencyCode=PLN") == url.npos) return HttpResponse{};
         return HttpResponse{200, {body.begin(), body.end()}};
     };
-    region.polish = true;
+    region.steam_language = L"polish"; region.locale = L"pl-PL";
     auto loaded = load(cache, region, false, now, get);
     if (loaded.unavailable || loaded.free_now.size() != 4 || asked.size() != 6 || asked["epic"] != 1 || asked["query"] != 1) return 17;
     loaded = load(cache, region, false, now + 60, get);

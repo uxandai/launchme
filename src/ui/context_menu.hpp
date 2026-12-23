@@ -57,6 +57,7 @@ struct Rows {
     bool versions = false;       // Zmień wersję (when multiple merged copies exist).
     bool manual = false;         // Instrukcja: the game has a manual to read (Launcher::gameManualAvailable).
     bool saves = false;          // Zapisy i kopie…: the game's page in Ustawienia → Zapisy.
+    bool restricted = false;     // A child's profile: playing and looking, nothing that changes the game.
     int tile_actions = 0;
 };
 constexpr auto order(Rows options) {
@@ -81,6 +82,10 @@ constexpr auto order(Rows options) {
 constexpr bool visible(Item entry, Rows options) {
     const bool studio_item = entry == Item::studio_earlier || entry == Item::studio_later || entry == Item::studio_hide;
     if (options.studio || studio_item) return options.studio && studio_item;
+    if (options.restricted) switch (entry) {
+        case Item::primary: case Item::suspend: case Item::close: case Item::details: case Item::favorite: case Item::versions: case Item::forget_recent: case Item::manual: case Item::update: case Item::more: break;
+        default: return false;
+    }
     if (entry == Item::forget_recent) return options.recent && !options.session; // A game in play keeps its place.
     if (entry == Item::collections) return options.full && options.collections; // Details has its own Kolekcje button.
     if (entry == Item::favorite) return options.full && options.favorite;

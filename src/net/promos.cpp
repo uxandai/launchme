@@ -119,6 +119,11 @@ std::wstring titleKey(std::wstring_view title) {
     return key;
 }
 
+// Epic's own locales: "pl", "de" and "fr" without a country, the rest with one.
+static std::wstring epicLocale(const Region& region) {
+    return region.locale.starts_with(L"pl") || region.locale.starts_with(L"de") || region.locale.starts_with(L"fr") ? region.locale.substr(0, 2) : region.locale;
+}
+
 std::vector<Offer> parseEpic(std::string_view body, int64_t now, const Region& region) {
     std::vector<Offer> result;
     const auto document = json::parse(body, max_body);
@@ -156,7 +161,7 @@ std::vector<Offer> parseEpic(std::string_view body, int64_t now, const Region& r
         if (slug.empty()) slug = text(element, "urlSlug");
         if (const auto home = slug.find(L"/home"); home != slug.npos) slug.erase(home);
         if (slug.empty() || slug.find_first_not_of(L"abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789-_") != slug.npos) offer.url = L"https://store.epicgames.com/free-games";
-        else offer.url = std::wstring(L"https://store.epicgames.com/") + (region.polish ? L"pl" : L"en-US") + L"/p/" + slug;
+        else offer.url = std::wstring(L"https://store.epicgames.com/") + epicLocale(region) + L"/p/" + slug;
         for (const auto* wanted : {"OfferImageWide", "DieselStoreFrontWide", "Thumbnail"}) {
             for (const auto& image : at(element, "keyImages").elements)
                 if (offer.image.empty() && at(image, "type").stringOr() == wanted && https(text(image, "url"))) offer.image = text(image, "url");
@@ -535,9 +540,10 @@ std::string body(const std::filesystem::path& cache, const wchar_t* name, const 
 }
 }
 
-Region systemRegion(bool polish) {
+Region systemRegion(std::wstring steam_language, std::wstring ui_locale) {
     Region region;
-    region.polish = polish;
+    region.steam_language = std::move(steam_language);
+    region.locale = std::move(ui_locale);
 #ifdef _WIN32
     wchar_t country[16]{}, currency[16]{};
     if (GetUserDefaultGeoName(country, static_cast<int>(std::size(country))) > 0) region.country = text_encoding::utf8Lenient(country);
@@ -570,8 +576,9 @@ std::wstring tilePicture(std::wstring url, bool large) {
 Feed load(const std::filesystem::path& cache, const Region& region, bool refresh, int64_t now, const Get& get) {
     const auto country = text_encoding::wideLenient(code(region.country, 2) ? region.country : "US");
     const auto currency = text_encoding::wideLenient(code(region.currency, 3) ? region.currency : "USD");
-    const std::wstring language = region.polish ? L"pl" : L"en-US", steam_language = region.polish ? L"polish" : L"english";
-    const std::string context = "\"context\":{\"language\":\"" + std::string(region.polish ? "polish" : "english") + "\",\"country_code\":\"" + text_encoding::utf8Lenient(country) + "\",\"steam_realm\":1}";
+    const auto language = epicLocale(region);
+    const auto& steam_language = region.steam_language;
+    const std::string context = "\"context\":{\"language\":\"" + text_encoding::utf8Lenient(steam_language) + "\",\"country_code\":\"" + text_encoding::utf8Lenient(country) + "\",\"steam_realm\":1}";
     const auto ask = [&](const wchar_t* name, std::wstring url, bool feed = false) {
         return std::async(get ? std::launch::deferred : std::launch::async, [&cache, &get, name, url = std::move(url), refresh, now, feed] { return body(cache, name, url, refresh, now, get, feed); });
     };
@@ -581,7 +588,7 @@ Feed load(const std::filesystem::path& cache, const Region& region, bool refresh
         context + ",\"data_request\":{\"include_assets\":true,\"include_reviews\":true}}"));
     auto special = ask(L"steam", L"https://store.steampowered.com/api/featuredcategories?cc=" + country + L"&l=" + steam_language);
     auto gog = ask(L"gog", L"https://catalog.gog.com/v1/catalog?limit=48&order=desc:trending&discounted=eq:true&productType=in:game,pack&countryCode=" +
-                               country + L"&locale=" + (region.polish ? L"pl-PL" : L"en-US") + L"&currencyCode=" + currency);
+                               country + L"&locale=" + region.locale + L"&currencyCode=" + currency);
     auto giveaways = ask(L"gamerpower-all", L"https://www.gamerpower.com/api/giveaways?platform=pc&sort-by=popularity");
     auto shops = ask(L"cheapshark", L"https://www.cheapshark.com/api/1.0/deals?pageSize=60&onSale=1&sortBy=DealRating&storeID=2,3,11,13,15,21,23,25,27,30");
     auto sale = ask(L"itch-sale", L"https://itch.io/games/on-sale.xml", true);

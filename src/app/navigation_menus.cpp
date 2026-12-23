@@ -283,6 +283,7 @@ void Launcher::openContextMenu() {
     }
     if (isGame(cards_[selected_].game)) requestCaseExtras(cards_[selected_].game); // Its manual, for the next time.
     menu_manual_ = isGame(cards_[selected_].game) && gameManualAvailable(cards_[selected_].game); // Asked once: it looks for the file.
+    if (!context_menu::rows(menuRows())) { navigationBoundary(); return; } // Nothing in it for this profile.
     cancelEnterHold(); menu_open_ = true; menu_selected_ = 0;
     library_menu_from_action_ = psfiveActions(); // PSfive buttons: the menu unfolds from "…".
     audio_.context(); InvalidateRect(hwnd_, nullptr, FALSE);

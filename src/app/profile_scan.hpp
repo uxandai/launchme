@@ -16,7 +16,7 @@
 struct ProfileScanRequest {
     std::filesystem::path steam_root, icon_cache;
     uint64_t steam_id = 0;
-    bool english = false;
+    std::string language = "english"; // Steam's name of the interface's language.
     std::vector<std::pair<std::string, uint32_t>> steam_games; // The library's Steam games: key, AppID.
     std::map<std::string, std::wstring> names;                  // Game key → name, for the history.
     std::map<std::string, uint64_t> scanned;                    // achievement_history::History::scanned.

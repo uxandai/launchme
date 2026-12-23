@@ -348,7 +348,7 @@ void Launcher::friendsChat() {
 // A press on a friend: the conversation, or the friend's page on their network.
 void Launcher::openFriend(const FriendInfo& person) {
     const auto id = person.id;
-    if (!id) return;
+    if (!id || !profileMay(person.network == FriendNetwork::steam ? profiles::Action::chat : profiles::Action::browse_web)) return;
     if (person.network != FriendNetwork::steam) { // Their chats are their own applications': the friend's page on the network's site.
         const auto address = friend_networks::page(person);
         if (address.empty() || execute_(hwnd_, GameAction{address}) <= 32)

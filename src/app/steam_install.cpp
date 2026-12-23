@@ -118,6 +118,7 @@ std::wstring Launcher::steamAccountLabel(const Game& game) const {
     return tr(L"domyślne");
 }
 void Launcher::cycleSteamAccount(const Game& game) {
+    if (!profileMay(profiles::Action::game_properties)) return;
     const auto choices = steamAccountChoices(game);
     if (choices.size() < 2) return;
     const auto id = std::to_string(game.app_id);

@@ -25,6 +25,7 @@ std::set<std::wstring> titleWords(const std::wstring& title) {
 }
 
 void Launcher::openMergeDialog(const Game& game) {
+    if (!profileMay(profiles::Action::game_properties)) return;
     if (!versions::linkable(game) || game.visibility != GameVisibility::public_game) return;
     auto& ui = library_dialog_;
     ui = {}; ui.open = true; ui.page = library_manager_ui::Page::merge; ui.account = account_; ui.game = game;
@@ -98,7 +99,8 @@ void Launcher::versionsChanged() {
     InvalidateRect(hwnd_, nullptr, FALSE);
 }
 int Launcher::versionsDetailAction() const {
-    return screen_ == ScreenMode::details && !cards_.empty() && versions_.find(cards_[0].game) ? collectionsDetailAction() + 1 : -2;
+    return screen_ == ScreenMode::details && !cards_.empty() && versions_.find(cards_[0].game) ?
+        std::max({1, identifyDetailAction(), favoriteDetailAction(), collectionsDetailAction()}) + 1 : -2;
 }
 void Launcher::openVersions(const Game& game, bool launch) {
     const auto* group = versions_.find(game);

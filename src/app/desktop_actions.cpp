@@ -99,7 +99,7 @@ void Launcher::desktopActivate(const desktop_ui::Hit& hit) {
         if (hit.index == 0) openDetails(game);
         else if (hit.index == 1) openArtworkBrowser(game);
         else if (hit.index == 2) {
-            if (const auto folder = gameFolder(game); !folder.empty())
+            if (const auto folder = gameFolder(game); !folder.empty() && profileMay(profiles::Action::browse_files))
                 if (execute_(hwnd_, GameAction{folder.wstring(), {}, {}, ActionKind::open_client}) <= 32)
                     showNotification(NotificationKind::error, tr(L"Nie można otworzyć folderu"), folder.wstring(), 0, {NoticeTarget::Action::temporary});
         } else if (hit.index == 3) openLaunchEditor(game);

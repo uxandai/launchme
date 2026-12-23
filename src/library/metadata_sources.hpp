@@ -45,7 +45,8 @@ struct Query {
     uint32_t steam_app = 0;        // The game's Steam AppID when known.
     std::string gog_id;            // A GOG game's product id.
     std::string xbox_product;      // A Microsoft Store product id.
-    bool polish = false;           // Steam, GOG and the Microsoft Store answer in Polish when they can.
+    // The language Steam (its own name of it) and GOG and the Microsoft Store (a locale) answer in when they can.
+    std::wstring steam_language = L"english", locale = L"en-US";
     std::wstring platform;         // Launchme's console (Game::platform): IGDB and TheGamesDB search its games only.
     // The databases' keys (addKeys); one without its key is not asked.
     std::wstring thegamesdb_key, igdb_client, igdb_secret;

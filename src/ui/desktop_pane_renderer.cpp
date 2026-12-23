@@ -188,7 +188,7 @@ void Renderer::drawDesktopPane(const Layout& layout, const View& view) {
     const std::wstring quick_labels[] = {tr(L"Szczegóły"), tr(L"Grafika"), tr(L"Folder"), tr(L"Opcje")};
     for (int i = 0; i < Layout::quick_count; ++i) {
         const auto r = layout.paneQuick(i, s);
-        const bool enabled = (i != 2 || pane.folder);
+        const bool enabled = i == 2 ? pane.folder : i == 0 || pane.editable;
         const float hover = smoothHover(0xD210u + static_cast<uint64_t>(i), enabled && view.hover == Hit{Target::pane_quick, i});
         draw(ui::Plate{.r = r, .radius = 9, .hover = hover, .rim = true, .available = enabled});
         if (hover > 0.5f && view.pressed == Hit{Target::pane_quick, i}) desktopFill(r, 9, gray(1, 0.04f));
@@ -233,7 +233,8 @@ void Renderer::drawDesktopPane(const Layout& layout, const View& view) {
         desktop_chips_.push_back(chip);
         cx = chip.right + 6;
     }
-    {
+    desktop_chip_add_ = {};
+    if (pane.editable) {
         const auto label = pane.collections.empty() ? std::wstring(tr(L"Dodaj do kolekcji")) : std::wstring(tr(L"Dodaj"));
         const float w = textAdvance(label, desktop_small_font_.Get()) + 36;
         if (cx + w > left + width && cx > left) { cx = left; y += chip_h + 6; }

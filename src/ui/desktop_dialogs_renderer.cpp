@@ -1034,34 +1034,42 @@ void Renderer::drawDesktopWhatsNew() {
     D2D1_MATRIX_3X2_F saved{};
     target_->GetTransform(&saved);
     target_->SetTransform(D2D1::Matrix3x2F::Scale(view.scale, view.scale));
-    const std::wstring title = state.title.empty() ? std::wstring(tr(L"Co nowego w Launchme ")) + state.version : state.title;
+    const std::wstring title = state.title.empty() ? std::wstring(tr(L"Co nowego w Launchme ")) + state.version + (state.notes.name.empty() ? L"" : L" \u00B7 " + state.notes.name) : state.title;
     const auto p = desktopDialogFrame(view, 680, std::min(560.0f, view.height - 80), title, false);
     const float x = p.left + 22, w = p.right - p.left - 44;
     textLine(state.title.empty() ? std::wstring(tr(L"Zaktualizowano. Zmiany w tej wersji:")) : state.subtitle, x, p.top + sheet_header + 22, w,
              desktop_small_font_.Get(), palette::muted());
     const Rect area{x, p.top + sheet_header + 44, p.right - 26, p.bottom - 76};
     const auto& body = state.text.empty() ? std::wstring(tr(L"Brak opisu zmian.")) : state.text;
+    state.shown = area.bottom - area.top;
     Microsoft::WRL::ComPtr<IDWriteTextLayout> layout;
     desktop_font_->SetWordWrapping(DWRITE_WORD_WRAPPING_WRAP);
-    if (SUCCEEDED(dwrite_->CreateTextLayout(body.c_str(), static_cast<UINT32>(body.size()), desktop_font_.Get(), area.right - area.left - 10, 100000, layout.GetAddressOf()))) {
+    if (!state.notes.empty()) drawReleaseNotes(state, {area.left, area.top, area.right - 10, area.bottom}, desktop_font_.Get());
+    else if (SUCCEEDED(dwrite_->CreateTextLayout(body.c_str(), static_cast<UINT32>(body.size()), desktop_font_.Get(), area.right - area.left - 10, 100000, layout.GetAddressOf()))) {
         DWRITE_TEXT_METRICS metrics{};
         layout->GetMetrics(&metrics);
         state.content = metrics.height;
-        const float max_scroll = std::max(0.0f, state.content - (area.bottom - area.top));
-        state.scroll = std::clamp(state.scroll, 0.0f, max_scroll);
+        state.scroll = std::clamp(state.scroll, 0.0f, state.range());
         target_->PushAxisAlignedClip(D2D1::RectF(area.left, area.top, area.right, area.bottom), D2D1_ANTIALIAS_MODE_PER_PRIMITIVE);
         brush(palette::text());
         target_->DrawTextLayout(D2D1::Point2F(area.left, area.top - state.scroll), layout.Get(), solid_.Get());
         target_->PopAxisAlignedClip();
-        draw(ui::Scrollbar{.x = area.right + 4, .top = area.top, .bottom = area.bottom, .offset = state.scroll, .range = max_scroll});
     }
+    draw(ui::Scrollbar{.x = area.right + 4, .top = area.top, .bottom = area.bottom, .offset = state.scroll, .range = state.range()});
     desktop_font_->SetWordWrapping(DWRITE_WORD_WRAPPING_NO_WRAP);
     const std::wstring button = state.button.empty() ? std::wstring(L"OK") : state.button;
     const float button_width = std::max(120.0f, std::ceil(textAdvance(button, desktop_font_.Get())) + 40);
     const Rect ok{p.right - 22 - button_width, p.bottom - 20 - 38, p.right - 22, p.bottom - 20};
     desktopButton(ok, 2, smoothHover(0xD770, hover == SheetHit{Kind::row, 0}), false, true, 0, button);
-    if (kb) desktopFocusRing(ok, 8);
+    if (kb && state.focus == 0) desktopFocusRing(ok, 8);
     desktopModalHot({Kind::row, 0}, ok);
+    if (!state.second.empty()) {
+        const float later_width = std::max(100.0f, std::ceil(textAdvance(state.second, desktop_font_.Get())) + 40);
+        const Rect later{ok.left - 10 - later_width, ok.top, ok.left - 10, ok.bottom};
+        desktopButton(later, 1, smoothHover(0xD771, hover == SheetHit{Kind::row, 1}), false, true, 0, state.second);
+        if (kb && state.focus == 1) desktopFocusRing(later, 8);
+        desktopModalHot({Kind::row, 1}, later);
+    }
     desktop_modal_ = DialogKind::whats_new;
     target_->SetTransform(saved);
 }

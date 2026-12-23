@@ -130,7 +130,7 @@ std::optional<Release> parseRelease(std::string_view text) {
     const auto page = root->get("html_url") ? root->get("html_url")->stringOr() : std::string{};
     out.page = page.starts_with("https://github.com/uxandai/launchme/") ? text_encoding::wideLenient(page) : std::wstring(releases_page);
     const auto body = root->get("body") ? root->get("body")->stringOr() : std::string{};
-    out.notes = plainNotes(body);
+    out.notes = text_encoding::wideLenient(body);
 #ifdef _WIN32
     const auto wanted = "launchme-" + tag + "-win64.zip";
     const auto setup = "launchme-" + tag + "-win64-setup.exe";
@@ -169,47 +169,6 @@ std::optional<Release> parseRelease(std::string_view text) {
     }
     if (out.sha256.empty()) out.sha256 = bodyHash(body);
     if (out.package_url.empty() || out.sha256.empty()) return std::nullopt;
-    return out;
-}
-
-std::wstring plainNotes(std::string_view markdown) {
-    std::wstring out;
-    bool skipping = false, blank = true;
-    size_t start = 0;
-    while (start <= markdown.size()) {
-        const auto end = std::min(markdown.find('\n', start), markdown.size());
-        std::string line(markdown.substr(start, end - start));
-        start = end + 1;
-        if (!line.empty() && line.back() == '\r') line.pop_back();
-        const auto first = line.find_first_not_of(' ');
-        std::string_view rest = first == std::string::npos ? std::string_view{} : std::string_view(line).substr(first);
-        if (rest.starts_with('#')) {
-            const auto title = rest.substr(std::min(rest.find_first_not_of("# "), rest.size()));
-            skipping = title == "Install";
-            if (skipping) continue;
-            line = std::string(title);
-            if (!out.empty() && !blank) out += L'\n';
-        } else if (skipping) continue;
-        else if (rest.starts_with("SHA-256")) continue;
-        else if (rest.starts_with("- ") || rest.starts_with("* ")) line = std::string(first, ' ') + "\xE2\x80\xA2 " + std::string(rest.substr(2));
-        // Emphasis and code marks go; a link keeps its text.
-        std::string clean;
-        for (size_t i = 0; i < line.size(); ++i) {
-            if (line[i] == '*' || line[i] == '`') continue; // **bold**, *italic*, `code`.
-            if (line[i] == '[') {
-                const auto close = line.find("](", i);
-                const auto paren = close == std::string::npos ? std::string::npos : line.find(')', close);
-                if (paren != std::string::npos) { clean += line.substr(i + 1, close - i - 1); i = paren; continue; }
-            }
-            clean += line[i];
-        }
-        const bool empty = clean.find_first_not_of(' ') == std::string::npos;
-        if (empty) { if (!blank) out += L'\n'; blank = true; continue; }
-        out += text_encoding::wideLenient(clean) + L'\n';
-        blank = false;
-        if (end == markdown.size()) break;
-    }
-    while (!out.empty() && (out.back() == L'\n' || out.back() == L' ')) out.pop_back();
     return out;
 }
 

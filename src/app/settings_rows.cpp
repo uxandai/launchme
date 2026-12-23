@@ -1214,6 +1214,9 @@ void Launcher::buildSettingsRows() {
         add({Id::notifications_dnd, Control::toggle, tr(L"Nie przeszkadzać podczas gry"),
             tr(L"W trakcie gry powiadomienia trafiają po cichu do Centrum powiadomień."),
             {}, settings_.notifications_dnd});
+        add({Id::steam_achievement_toasts, Control::toggle, tr(L"Osiągnięcia Steam w stylu Launchme"),
+            tr(L"Własna karta osiągnięcia także w grach Steam. Kartę Steam wyłączysz w jego ustawieniach powiadomień."),
+            {}, settings_.steam_achievement_toasts});
         section(tr(L"Komputer"));
         pageRow(Page::transfer, tr(L"Kopia i przenoszenie"),
                 tr(L"Ustawienia, biblioteka i grafiki; także import z Playnite."),

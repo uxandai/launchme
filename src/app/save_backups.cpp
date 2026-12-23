@@ -93,6 +93,7 @@ std::wstring Launcher::ludusaviPaneLabel(const Game& game) const {
 }
 
 void Launcher::gameSaves(const Game& game, bool restore, bool quiet, const std::wstring& backup) {
+    if (!quiet && !profileMay(profiles::Action::settings)) return; // The quiet ones, around a game, are Launchme's own.
     const auto key = gameKey(game);
     if (key.empty() || !isGame(game)) return;
     if (emulatorGame(game)) { emulatorGameSaves(game, restore, quiet, backup); return; }
@@ -255,6 +256,7 @@ void Launcher::emulatorGameSaves(const Game& game, bool restore, bool quiet, con
 }
 
 void Launcher::askRestoreSaves(const Game& game) {
+    if (!profileMay(profiles::Action::settings)) return;
     if (sessionState(game) != SessionState::none) { // Never under a running game.
         showNotification(NotificationKind::error, game.name, tr(L"Zamknij grę przed przywróceniem zapisów."), 0, {NoticeTarget::Action::temporary});
         return;

@@ -193,6 +193,7 @@ void Launcher::settingsToggle(const Row& row) {
         return;
     }
     if (row.id == Id::save_backups) { settings_.save_backup_after_game = !settings_.save_backup_after_game; settingsChanged(); audio_.context(); return; }
+    if (row.id == Id::steam_achievement_toasts) { settings_.steam_achievement_toasts = !settings_.steam_achievement_toasts; settingsChanged(); audio_.context(); return; }
     if (row.id == Id::notifications_dnd) { settings_.notifications_dnd = !settings_.notifications_dnd; notification_center_.dnd = settings_.notifications_dnd; settingsChanged(); audio_.context(); return; }
     if (tileSettingsActivate(row)) return;
     if (settingsExtraToggle(row)) return; // 0.4.9's switches (settings_extras.cpp).

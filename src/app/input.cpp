@@ -815,7 +815,7 @@ bool Launcher::modalPad(const PadReading& state, WORD buttons, ULONGLONG now) {
             noteUserInput(); whatsNewKey(direction);
             controller_repeat_ = now + (direction != controller_direction_ ? 280 : 90);
         }
-        if (pressed(XINPUT_GAMEPAD_A)) { noteUserInput(); acceptWhatsNew(); }
+        if (pressed(XINPUT_GAMEPAD_A)) { noteUserInput(); whatsNewKey(VK_RETURN); }
         else if (pressed(XINPUT_GAMEPAD_B)) { noteUserInput(); closeWhatsNew(); }
         break;
     case Modal::notifications:

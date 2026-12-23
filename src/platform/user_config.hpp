@@ -323,6 +323,7 @@ struct AppSettings {
     // While a game started here runs, the window is hidden (no taskbar button, no Alt+Tab) and an
     // icon in the notification area stands in for it; it comes back when the game closes.
     bool hide_while_playing = false;
+    bool steam_achievement_toasts = false; // Launchme's own card for Steam games too (Steam shows one of its own).
     bool notifications_dnd = false; // Do Not Disturb during gameplay: archive toasts/achievements quietly.
     // The window's ✕, Alt+F4 and the taskbar hide the launcher in the notification area, whose icon
     // stays while it runs (src/app/tray.cpp); close_to_tray_told: the balloon saying so was shown.

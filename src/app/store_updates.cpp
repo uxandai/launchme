@@ -48,6 +48,7 @@ bool Launcher::gameUpdateAvailable(const Game& game) const {
 }
 
 void Launcher::openGameUpdate(const Game& game) {
+    if (!profileMay(profiles::Action::install)) return;
     if (!gameUpdateAvailable(game)) return;
     switch (game.source) {
     case GameSource::xbox: openXboxUpdate(game); return;
