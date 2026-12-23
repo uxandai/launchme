@@ -207,6 +207,7 @@ set(LAUNCHME_CORE_SOURCES
     src/store/itch_install.cpp
     src/store/nintendo_trailer.cpp
     src/store/steam_app_match.cpp
+    src/store/steam_screenshots.cpp
     src/store/steam_trailer.cpp
     src/store/launchers.cpp
     src/store/web_import.cpp)

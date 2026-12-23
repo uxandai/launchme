@@ -1280,6 +1280,7 @@ void Launcher::paint(bool overlay) {
     // Store games still arriving: "loading" rather than "no games" while nothing is shown yet.
     // Start-up (startupHold): the cards wait behind the loading state until the libraries are in.
     renderer_.paint(cards_, selected_, scanning_ || (cards_.empty() && libraryLoading()) || startup_hold_, ambient_time_, detail_, context);
+    if (screenshotsOpen()) pumpScreenshotThumbnails(); // The tiles just drawn come first.
     if (closing_ && exit_progress_ >= 1) exit_black_painted_ = true;
     profiler_.frame(renderer_.timing());
     if (!scanning_ && !cards_.empty() && screen_ == ScreenMode::shelves) profiler_.startup(FrameProfiler::Startup::first_shelf);

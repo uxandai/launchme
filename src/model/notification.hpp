@@ -12,7 +12,7 @@ enum class NotificationKind { controller, volume, launch, headphones, error, dow
 
 // Behaviour and navigation are independent of the toast icon. Never keep a pointer into the library.
 struct NoticeTarget {
-    enum class Action { automatic, temporary, history, details, downloads, screenshots, emulation, launch_options, plugins, updates };
+    enum class Action { automatic, temporary, history, details, downloads, screenshots, saves, emulation, launch_options, plugins, updates };
     Action action = Action::automatic;
     std::string key;
     uint64_t account = 0;

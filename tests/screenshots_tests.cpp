@@ -1,6 +1,7 @@
 #include "../src/library/screenshots.hpp"
 #include "../src/library/steam_accounts.hpp"
 #include "../src/platform/user_config.hpp"
+#include "../src/store/steam_screenshots.hpp"
 
 #include <chrono>
 #include <cstdint>
@@ -39,7 +40,25 @@ std::vector<uint8_t> samplePng() {
 
 } // namespace
 
+// The Steam store's lists: what is an answer, and what must not be kept as one.
+bool storeLists() {
+    using namespace steam_screenshots;
+    const auto shots = parse(R"({"570":{"success":true,"data":{"screenshots":[{"id":0,"path_thumbnail":"https://a.example/1.600x338.jpg","path_full":"https://a.example/1.jpg"},
+        {"id":1,"path_thumbnail":"http://a.example/2.jpg","path_full":"https://a.example/2.jpg"},{"id":2,"path_thumbnail":"https://a.example/3.jpg","path_full":"https://a.example/3f.jpg"}]}}})", 570, 10);
+    if (!shots || shots->size() != 2 || (*shots)[0].thumbnail != L"https://a.example/1.600x338.jpg" || (*shots)[1].full != L"https://a.example/3f.jpg") return false;
+    if (const auto none = parse(R"({"570":{"success":true,"data":[]}})", 570, 10); !none || !none->empty()) return false;
+    for (const auto* refusal : {"", "null", "[]", "<html>busy</html>", R"({"570":{"success":false}})", R"({"440":{"success":true,"data":[]}})", R"({"response":{}})",
+                                R"({"response":{"store_items":[{"appid":570,"success":2}]}})"})
+        if (parse(refusal, 570, 10)) return false;
+    const auto browse = parse(R"({"response":{"store_items":[{"appid":570,"success":1,"screenshots":{"all_ages_screenshots":[
+        {"filename":"steam/apps/570/ss_ab.jpg?t=17","ordinal":1},{"filename":"../ss_x.jpg"},{"filename":"https://b.example/ss.jpg"},{"filename":"steam/apps/570/ss_cd.jpg"}]}}]}})", 570, 10);
+    if (!browse || browse->size() != 2 || (*browse)[0].thumbnail != L"https://shared.akamai.steamstatic.com/store_item_assets/steam/apps/570/ss_ab.600x338.jpg?t=17" ||
+        (*browse)[1].full != L"https://shared.akamai.steamstatic.com/store_item_assets/steam/apps/570/ss_cd.1920x1080.jpg") return false;
+    return parse(R"({"response":{"store_items":[{"appid":570,"success":1,"screenshots":{"all_ages_screenshots":[{"filename":"a.jpg"},{"filename":"b.jpg"}]}}]}})", 570, 1)->size() == 1;
+}
+
 int main() {
+    if (!storeLists()) { std::cerr << "store lists\n"; return 90; }
     const auto stamp = std::to_string(std::chrono::steady_clock::now().time_since_epoch().count());
     const auto root = std::filesystem::temp_directory_path() / ("launchme-screenshots-test-" + stamp);
     struct Cleanup {

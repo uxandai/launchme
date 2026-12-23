@@ -147,7 +147,7 @@ DecodedImage decodeImage(IWICImagingFactory* wic, std::span<const uint8_t> bytes
         FAILED(decoder->GetFrame(0, frame.GetAddressOf()))) return result;
     UINT width = 0, height = 0;
     if (FAILED(frame->GetSize(&width, &height)) || !width || !height || width > 16384 || height > 16384) return result;
-    if (static_cast<uint64_t>(width) * height > (kind.ink ? max_source_logo_pixels : max_source_image_pixels)) return result;
+    if (static_cast<uint64_t>(width) * height > (kind.ink ? max_source_logo_pixels : kind.photo ? max_source_photo_pixels : max_source_image_pixels)) return result;
     IWICBitmapSource* source = frame.Get();
     ComPtr<IWICBitmapClipper> clip;
     if (kind.ink && static_cast<uint64_t>(width) * height > max_decoded_image_bytes / 4) {

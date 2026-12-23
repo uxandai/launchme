@@ -111,6 +111,7 @@ desktop_ui::Hit Launcher::desktopHit(float x, float y) const {
         if (renderer_.desktopAchievements().contains(x, y)) return {Target::pane_achievements, 0};
         if (renderer_.desktopCloud().contains(x, y)) return {Target::pane_cloud, 0};
         if (renderer_.desktopBackup().contains(x, y)) return {Target::pane_backup, 0};
+        if (renderer_.desktopAutoBackup().contains(x, y)) return {Target::pane_auto_backup, 0};
         for (int i = 0; i < 2; ++i) if (renderer_.desktopSections()[static_cast<size_t>(i)].contains(x, y)) return {Target::pane_section, i};
         return {};
     }
@@ -405,7 +406,7 @@ void Launcher::desktopContextClick(float mouse_x, float mouse_y) {
     }
     case Target::pane_primary: case Target::pane_favorite: case Target::pane_versions: case Target::pane_more: case Target::pane_quick: case Target::pane_chip:
     case Target::pane_chip_add: case Target::pane_rating: case Target::pane_studio: case Target::pane_achievements: case Target::pane_cloud:
-    case Target::pane_backup: case Target::pane_protondb: case Target::pane_hardware:
+    case Target::pane_backup: case Target::pane_auto_backup: case Target::pane_protondb: case Target::pane_hardware:
         desktopOpenGameMenu(x, y, false);
         return;
     default: return;
@@ -653,6 +654,7 @@ desktop_ui::Rect Launcher::desktopTooltipAnchor(const desktop_ui::Hit& hit) cons
     case Target::pane_achievements: return renderer_.desktopAchievements();
     case Target::pane_cloud: return renderer_.desktopCloud();
     case Target::pane_backup: return renderer_.desktopBackup();
+    case Target::pane_auto_backup: return renderer_.desktopAutoBackup();
     case Target::pane_section: return renderer_.desktopSections()[static_cast<size_t>(std::clamp(hit.index, 0, 1))];
     default: return {};
     }

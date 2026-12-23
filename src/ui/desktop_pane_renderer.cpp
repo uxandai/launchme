@@ -281,6 +281,17 @@ void Renderer::drawDesktopPane(const Layout& layout, const View& view) {
         if (!pane.steam_cloud.empty()) saveLine(pane.steam_cloud, glyph::cloud, Target::none, 0, nullptr);
         if (aurelia_cloud) saveLine(context_->aurelia_cloud, glyph::cloud, Target::pane_cloud, 0xD400, &desktop_cloud_);
         if (!pane.ludusavi.empty()) saveLine(pane.ludusavi, glyph::copy, Target::pane_backup, 0xD401, &desktop_backup_);
+        if (pane.auto_backup >= 0) { // A backup by itself each time this game closes.
+            const Rect chip{left - 8, y - 4, left + width + 8, y + 22};
+            const float mid = (chip.top + chip.bottom) * 0.5f;
+            const float hover = smoothHover(0xD405, view.hover.target == Target::pane_auto_backup);
+            if (hover > 0.005f) desktopFill(chip, 8, gray(1, (view.pressed.target == Target::pane_auto_backup ? 0.04f : 0.07f) * hover));
+            desktopGlyph(glyph::sync, left + 8, mid, 14, gray(0.78f + 0.20f * hover));
+            textLine(tr(L"Kopia po zamknięciu gry"), left + 26, mid, width - 26 - 42, desktop_small_font_.Get(), gray(0.84f + 0.14f * hover));
+            desktopSwitch({left + width - 34, mid - 9, left + width, mid + 9}, pane.auto_backup ? 1.0f : 0.0f, false, hover);
+            desktop_auto_backup_ = chip;
+            y += 30;
+        }
         y += section_gap - 8;
     }
     // Wydajność: how it runs here (the hardware check) and, on Linux, through Proton.

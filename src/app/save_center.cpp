@@ -42,8 +42,8 @@ void Launcher::saveCenterLoad(bool force) {
         uint64_t ludusavi_bytes = 0;
         if (!program.empty()) {
             const auto never = [] { return false; };
-            ludusavi = ludusavi::parseBackups(helper_process::run(program, {}, ludusavi::backupsArguments(), {}, never).output);
             ludusavi_folder = ludusavi::backupFolder(program);
+            ludusavi = ludusavi::parseBackups(helper_process::run(program, {}, ludusavi::backupsArguments({}, ludusavi_folder), {}, never).output);
             if (ludusavi_folder.empty() && !ludusavi.empty()) ludusavi_folder = ludusavi.begin()->second.folder.parent_path();
             if (!ludusavi_folder.empty()) ludusavi_bytes = save_snapshots::measure({ludusavi_folder}).second;
             std::error_code ec;
@@ -338,6 +338,7 @@ bool Launcher::saveCenterActivate(const Row& row) {
             showNotification(NotificationKind::download, game->name,
                              row.id == Id::save_title_pick ? tr(L"Ludusavi: ") + text_encoding::wideLenient(row.key) : std::wstring(tr(L"Ludusavi znajdzie grę sam.")),
                              0, {NoticeTarget::Action::temporary});
+        saves_.check = {};
         audio_.context();
         closeSettingsPage();
         return true;
@@ -365,6 +366,29 @@ bool Launcher::saveCenterActivate(const Row& row) {
         saves_.located_key.clear();
         saveCenterLoad(true);
         audio_.context();
+        return true;
+    case Id::save_confirm:
+        if (const auto* game = saveGame(row.key); game && saves_.check.key == row.key && !saves_.check.title.empty()) {
+            ludusavi_titles_[row.key] = saves_.check.title;
+            saveLudusaviTitles();
+            saves_.check = {};
+            audio_.context();
+            gameSaves(*game, false, false);
+        }
+        return true;
+    case Id::save_folder_add: saveAddFolder(row.key); return true;
+    case Id::save_folder_remove: {
+        const auto key = settings_state_.top() ? settings_state_.top()->key : std::string{};
+        const auto* game = saveGame(key);
+        if (const auto own = save_folders_.find(key); game && own != save_folders_.end()) {
+            std::erase(own->second, std::filesystem::path(text_encoding::wideLenient(row.key)));
+            audio_.context();
+            saveFoldersChanged(*game);
+        }
+        return true;
+    }
+    case Id::save_auto_game:
+        if (const auto* game = saveGame(row.key)) saveToggleAutomatic(*game);
         return true;
     case Id::save_open_center:
         settings_state_.selectCategory(static_cast<int>(settings_ui::Category::saves));

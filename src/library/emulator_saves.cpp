@@ -109,10 +109,11 @@ struct Places {
     bool saves_by_rom = false, states_by_rom = false; // Beside the ROM (RetroArch's content folder, melonDS's default).
 };
 
-// A yuzu-family emulator's user folder: portable (user\ beside the program), else the per-user folder named after
+// A yuzu-family emulator's user folder: portable (user\ or nand\ beside the program), else the per-user folder named after
 // the program or its folder (forks: lichii.exe → %APPDATA%\lichii), the emulator, then the forks Launchme knows.
 fs::path yuzuFamilyFolder(std::wstring_view id, const fs::path& program, const Environment& env) {
     const auto exe = program.empty() ? fs::path{} : program.parent_path();
+    if (!exe.empty() && isFolder(exe / L"nand") && !isFolder(exe / L"user" / L"nand")) return exe; // Right beside the program.
     if (!exe.empty() && isFolder(exe / L"user")) return exe / L"user";
     std::vector<std::wstring> names;
     const auto add = [&](std::wstring name) {
@@ -325,6 +326,28 @@ std::vector<uint64_t> ryujinxSaves(const fs::path& base, uint64_t program) {
     return ids;
 }
 
+// A yuzu-family emulator's own list of games, cache\game_list\<title ID>.appname.txt with the game's name inside: the ID of
+// a file named without one ("Mario Kart World.xci"). Of several games with the name only one that has saves counts.
+std::wstring yuzuFamilyTitle(const fs::path& base, const Environment& env, std::initializer_list<std::wstring> titles,
+                             const std::function<bool(const std::wstring&)>& saved) {
+    if (base.empty()) return {};
+    std::vector<std::wstring> ids;
+    for (const auto& cache : {base / L"cache", env.windows || env.home.empty() ? fs::path{} : env.home / L".cache" / base.filename()}) {
+        if (cache.empty()) continue;
+        for (const auto& file : children(cache / L"game_list", false)) {
+            const auto name = file.filename().wstring();
+            if (name.size() != 28 || !lower(name).ends_with(L".appname.txt")) continue;
+            auto id = name.substr(0, 16);
+            for (auto& ch : id) ch = static_cast<wchar_t>(std::towupper(ch));
+            if (id.find_first_not_of(L"0123456789ABCDEF") != std::wstring::npos || std::find(ids.begin(), ids.end(), id) != ids.end()) continue;
+            const auto known = fold(text_encoding::wideLenient(file_io::readTextWithoutBom(file, 4096)));
+            if (!known.empty() && std::any_of(titles.begin(), titles.end(), [&](const auto& title) { return fold(title) == known; })) ids.push_back(id);
+        }
+    }
+    if (ids.size() > 1) std::erase_if(ids, [&](const auto& id) { return !saved(id); });
+    return ids.size() == 1 ? ids.front() : std::wstring{};
+}
+
 std::wstring hexLower(uint64_t value) {
     wchar_t text[17]{};
     for (int i = 15; i >= 0; --i, value >>= 4) text[i] = L"0123456789abcdef"[value & 15];
@@ -502,7 +525,20 @@ GameSaves locate(const GameQuery& query, const Environment& environment) {
         found.id = title;
         if (title.size() == 16) if (const auto folder = p.saves / title.substr(0, 8) / title.substr(8); isFolder(folder)) items.push_back(folder);
     } else if (id == L"eden" || id == L"citron" || id == L"yuzu" || id == L"ryujinx") {
-        const auto title = game_serials::switchTitleId(query.rom);
+        const auto saved = [&](const std::wstring& title) { // The yuzu family's save folders of a title.
+            std::vector<fs::path> folders;
+            for (const auto& user : children(p.saves / L"0000000000000000", true))
+                for (const auto& game : children(user, true))
+                    if (lower(game.filename().wstring()) == lower(title)) folders.push_back(game);
+            // The family's newer layout, which a fork uses once it exists (savedata_factory.cpp): account\<user>\<title>\0
+            // and, for a console-wide save, device\<title>\0.
+            for (const auto& user : children(p.saves / L"account", true))
+                if (const auto game = user / title; isFolder(game)) folders.push_back(game);
+            if (const auto game = p.saves / L"device" / title; isFolder(game)) folders.push_back(game);
+            return folders;
+        };
+        auto title = game_serials::switchTitleId(query.rom);
+        if (title.empty() && id != L"ryujinx") title = yuzuFamilyTitle(p.base, environment, {query.title, stem}, [&](const auto& one) { return !saved(one).empty(); });
         found.id = title;
         if (title.empty()) return found;
         if (id == L"ryujinx") {
@@ -513,16 +549,7 @@ GameSaves locate(const GameQuery& query, const Environment& environment) {
                 for (const auto& folder : {p.base / L"bis" / L"user" / L"save" / name, p.base / L"bis" / L"user" / L"saveMeta" / name})
                     if (isFolder(folder)) items.push_back(folder);
             }
-        } else {
-            for (const auto& user : children(p.saves / L"0000000000000000", true))
-                for (const auto& game : children(user, true))
-                    if (lower(game.filename().wstring()) == lower(title)) items.push_back(game);
-            // The family's newer layout, which a fork uses once it exists (savedata_factory.cpp): account\<user>\<title>\0
-            // and, for a console-wide save, device\<title>\0.
-            for (const auto& user : children(p.saves / L"account", true))
-                if (const auto game = user / title; isFolder(game)) items.push_back(game);
-            if (const auto game = p.saves / L"device" / title; isFolder(game)) items.push_back(game);
-        }
+        } else items = saved(title);
     } else if (id == L"azahar") {
         const auto title = lower(game_serials::n3dsTitleId(query.rom));
         found.id = title;

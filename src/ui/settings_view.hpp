@@ -133,6 +133,9 @@ enum class Id { font, home_layout, ui_accent, accent, uninstalled, emulation, mu
                    save_limit, save_ludusavi_title, save_title_query, save_title_pick, save_title_auto,
                    // An emulator's data folder chosen by hand (Row::key its ID), and found by itself again.
                    save_emulator_folder, save_emulator_auto,
+                   // One game's page: the game Ludusavi found is the right one (its first backup follows), a folder of
+                   // saves added by hand, one taken away (Row::key its path), and the game's own answer to backups after play.
+                   save_confirm, save_folder_add, save_folder_remove, save_auto_game,
                    // Biblioteka → Skróty gier: every installed game into the Start/applications menu or Steam.
                    shortcuts_direct, shortcuts_all_menu, shortcuts_all_steam,
                    // A game's (or the default) options: their search and its clearing; WINEDLLOVERRIDES

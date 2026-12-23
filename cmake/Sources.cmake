@@ -180,6 +180,7 @@ set(LAUNCHME_APP_SOURCES
     src/app/save_backups.cpp
     src/app/save_center.cpp
     src/app/save_center_rows.cpp
+    src/app/save_folders.cpp
     src/app/desktop_quick.cpp
     src/app/desktop_metadata.cpp
     src/app/getting_started.cpp
@@ -335,6 +336,7 @@ set(LAUNCHME_APP_SOURCES
     src/store/soundtrack_catalog.cpp
     src/library/steam_soundtracks.cpp
     src/store/steam_app_match.cpp
+    src/store/steam_screenshots.cpp
     src/ui/renderer.cpp
     src/ui/renderer_images.cpp
     src/ui/crt_renderer.cpp

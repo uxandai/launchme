@@ -13,12 +13,17 @@
 #include "../platform/file_io.hpp"
 #include "../platform/text_encoding.hpp"
 #include "../store/steam_app_match.hpp"
+#include "../store/steam_screenshots.hpp"
 #include "../ui/psfive_details_layout.hpp"
 #include "../ui/psfive_layout.hpp"
 
 #include <algorithm>
+#include <atomic>
+#include <chrono>
 #include <cmath>
+#include <future>
 #include <optional>
+#include <thread>
 
 namespace {
 constexpr size_t most_shots = 10, most_similar = 10;
@@ -29,6 +34,41 @@ std::vector<uint8_t> cachedOrDownloaded(const std::wstring& url, const std::file
     if (response.status != 200 || !decodableArtwork(response.body)) return {};
     atomic_file::write(file, response.body);
     return std::move(response.body);
+}
+
+// The store's list for an app: kept on the disk once it was a real answer (0.9.20 to 1.0.2 kept refusals too:
+// such a file is asked again). Appdetails first; its refusals go to the store's other service.
+std::optional<std::vector<steam_screenshots::Shot>> storeShots(uint32_t app, const std::filesystem::path& file) {
+    if (const auto kept = file_io::readText(file, 2 * 1024 * 1024); !kept.empty())
+        if (auto shots = steam_screenshots::parse(kept, app, most_shots); shots && !shots->empty()) return shots;
+    std::optional<std::vector<steam_screenshots::Shot>> answer;
+    for (const auto& url : {steam_screenshots::detailsUrl(app), steam_screenshots::browseUrl(app)}) {
+        const auto response = httpGet(url, L"Accept: application/json\r\n", 2 * 1024 * 1024);
+        if (response.status != 200) continue;
+        const std::string body(response.body.begin(), response.body.end());
+        auto shots = steam_screenshots::parse(body, app, most_shots);
+        if (!shots) continue;
+        if (!shots->empty()) { atomic_file::write(file, body); return shots; }
+        answer = std::move(shots); // None here: the other service may still know some.
+    }
+    return answer;
+}
+
+// The pictures of a list, four at a time (one slow server held up all of them), each asked a second time when it failed.
+std::vector<std::vector<uint8_t>> storePictures(const std::vector<steam_screenshots::Shot>& shots, const std::filesystem::path& folder, uint32_t app,
+                                                const std::atomic_bool& alive) {
+    std::vector<std::vector<uint8_t>> pictures(shots.size());
+    std::atomic_size_t next{0};
+    std::vector<std::future<void>> lanes;
+    for (size_t lane = 0; lane < std::min<size_t>(4, shots.size()); ++lane)
+        lanes.push_back(std::async(std::launch::async, [&] {
+            HttpBudget budget(30000);
+            for (size_t i = next++; i < shots.size() && alive.load(); i = next++)
+                for (int attempt = 0; attempt < 2 && pictures[i].empty() && alive.load(); ++attempt)
+                    pictures[i] = cachedOrDownloaded(shots[i].thumbnail, folder / (std::to_wstring(app) + L"_" + std::to_wstring(i) + L".img"));
+        }));
+    for (auto& lane : lanes) lane.get();
+    return pictures;
 }
 }
 
@@ -112,8 +152,9 @@ void Launcher::psfiveDetailsBack() {
 // The game's similar games now; its screenshots on a worker (cached in artwork\screenshots).
 void Launcher::psfiveLoadDetails(const Game& game) {
     const auto key = gameKey(game);
-    if (key == psfive_details_key_) return;
+    if (key == psfive_details_key_ && !psfive_shots_failed_) return;
     psfive_details_key_ = key;
+    psfive_shots_failed_ = false;
     const auto generation = ++psfive_details_generation_;
     psfive_shot_ = psfive_similar_ = 0;
     psfive_shots_scroll_ = psfive_similar_scroll_ = 0;
@@ -147,40 +188,30 @@ void Launcher::psfiveLoadDetails(const Game& game) {
         const auto root = userConfigDirectory();
         if (!app) if (const auto source = selectedArtworkSource(game, coverCacheDirectory()); source.steam) app = source.id;
         if (!app && by_title) app = steamAppForTitle(artworkTitle(game), root / L"metadata", gameCacheKey(game));
-        std::vector<std::wstring> thumbs, fulls;
-        if (app) {
-            HttpBudget budget(30000);
-            const auto folder = root / L"artwork" / L"screenshots";
-            const auto list = folder / (std::to_wstring(app) + L".json");
-            auto body = file_io::readText(list, 2 * 1024 * 1024);
-            if (body.empty()) {
-                const auto response = httpGet(L"https://store.steampowered.com/api/appdetails?appids=" + std::to_wstring(app) + L"&filters=screenshots",
-                                              L"Accept: application/json\r\n", 2 * 1024 * 1024);
-                if (response.status == 200) { body.assign(response.body.begin(), response.body.end()); atomic_file::write(list, body); }
-            }
-            if (const auto parsed = json::parse(body)) {
-                const auto* entry = parsed->get(std::to_string(app));
-                const auto* data = entry ? entry->get("data") : nullptr;
-                if (const auto* shots = data ? data->get("screenshots") : nullptr; shots && shots->type == json::Value::Type::array)
-                    for (const auto& shot : shots->elements) {
-                        if (thumbs.size() >= most_shots) break;
-                        const auto thumb = shot.get("path_thumbnail"), full = shot.get("path_full");
-                        if (!thumb || !full) continue;
-                        thumbs.push_back(text_encoding::wideLenient(thumb->stringOr()));
-                        fulls.push_back(text_encoding::wideLenient(full->stringOr()));
-                    }
-            }
-        }
+        std::vector<std::wstring> fulls;
         std::vector<std::vector<uint8_t>> pictures;
-        for (size_t i = 0; i < thumbs.size(); ++i) {
-            if (!alive->load()) return;
-            pictures.push_back(cachedOrDownloaded(thumbs[i], root / L"artwork" / L"screenshots" / (std::to_wstring(app) + L"_" + std::to_wstring(i) + L".img")));
+        bool failed = false;
+        if (app) {
+            const auto folder = root / L"artwork" / L"screenshots";
+            std::optional<std::vector<steam_screenshots::Shot>> shots;
+            {
+                HttpBudget budget(30000);
+                shots = storeShots(app, folder / (std::to_wstring(app) + L".json"));
+                for (int wait = 0; !shots && wait < 40; ++wait) { // Busy or offline for a moment: once more after four seconds.
+                    if (!alive->load()) return;
+                    std::this_thread::sleep_for(std::chrono::milliseconds(100));
+                    if (wait == 39) shots = storeShots(app, folder / (std::to_wstring(app) + L".json"));
+                }
+            }
+            if (shots) pictures = storePictures(*shots, folder, app, *alive);
+            failed = !shots || std::any_of(pictures.begin(), pictures.end(), [](const auto& picture) { return picture.empty(); });
+            for (size_t i = 0; i < pictures.size(); ++i) // The full picture's cache file, by the same number.
+                fulls.push_back(std::to_wstring(app) + L"_" + std::to_wstring(i) + L"_full.img|" + (*shots)[i].full);
         }
-        for (size_t i = 0; i < fulls.size(); ++i) // The full picture's cache file, by the same number.
-            fulls[i] = std::to_wstring(app) + L"_" + std::to_wstring(i) + L"_full.img|" + fulls[i];
         if (!alive->load()) return;
         auto message = std::make_unique<RemoteMessage>();
-        message->run = [generation, fulls = std::move(fulls), pictures = std::move(pictures)](Launcher& launcher) mutable {
+        message->run = [generation, failed, fulls = std::move(fulls), pictures = std::move(pictures)](Launcher& launcher) mutable {
+            if (generation == launcher.psfive_details_generation_) launcher.psfive_shots_failed_ = failed; // Asked again when the game is opened again.
             launcher.psfiveShotsArrived(generation, std::move(fulls), std::move(pictures));
         };
         if (PostMessageW(hwnd, remote_message, 0, reinterpret_cast<LPARAM>(message.get()))) message.release();

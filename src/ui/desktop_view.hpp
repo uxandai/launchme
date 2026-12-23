@@ -230,7 +230,7 @@ enum class Target {
     companion_bubble, card, card_play, card_check, popover_clear, popover_action, scrollbar, sort, filters, size_slider, pane_primary, pane_favorite, pane_versions,
     pane_more, pane_quick, pane_chip, pane_chip_add, pane_rating, pane_studio, bulk, menu_item, submenu_item, popover_row, popover_all,
     empty_primary, empty_secondary, grid, library_add, library_refresh, companion_more,
-    sidebar_toggle, pane_resize, pane_close, pad_tip, pad_dismiss, view_mode, pane_achievements, pane_cloud, pane_backup,
+    sidebar_toggle, pane_resize, pane_close, pad_tip, pad_dismiss, view_mode, pane_achievements, pane_cloud, pane_backup, pane_auto_backup,
     pane_protondb, // Linux: ProtonDB and Steam Deck ratings, opening ProtonDB's page.
     pane_hardware, // The hardware check above Opis: unfolds this PC against the game's requirements.
     pane_section,  // Opis (0) or Informacje (1): its heading folds and unfolds it.
@@ -267,6 +267,7 @@ struct Pane {
     std::wstring protondb; // Linux: "ProtonDB: Gold · Steam Deck: Verified"; empty: unknown or not asked.
     std::vector<GameBadge> mod_badges; // Its mods (Opcje uruchamiania → Mody): a chip each under the rating.
     std::wstring steam_cloud; // Zapisy: "Steam Cloud" when the account keeps this game's saves there; empty: unknown.
+    int auto_backup = -1;     // Zapisy: the switch of backups after this game: 0 off, 1 on, -1 none.
     std::wstring ludusavi;    // Zapisy: Ludusavi's backup (a click makes one) or this session's last; empty: no Ludusavi.
     bool description_folded = false, info_folded = false; // AppSettings::desktop_pane_*_folded.
     float achievements_share = -1;

@@ -145,6 +145,7 @@ public:
     const std::array<settings_ui::Rect, 2>& desktopStudios() const { return desktop_studios_; }
     settings_ui::Rect desktopAchievements() const { return desktop_achievements_; }
     settings_ui::Rect desktopBackup() const { return desktop_backup_; } // The pane's Ludusavi line, as last drawn.
+    settings_ui::Rect desktopAutoBackup() const { return desktop_auto_backup_; } // And its switch.
     settings_ui::Rect desktopCloud() const { return desktop_cloud_; } // The pane's cloud saves (Aurelia), as last drawn.
     // Desktop dialogs measured while drawn: their controls (topmost last) and content height.
     const std::vector<desktop_ui::SheetHotspot>& desktopHotspots() const { return desktop_hotspots_; }
@@ -302,7 +303,10 @@ public:
     void setPluginThumbnail(size_t index, ImageBytes pixels, CropFocus focus);
     void resetGlanceThumbnails(size_t count) { glance_thumbnails_.clear(); glance_thumbnails_.resize(count); }
     void setGlanceThumbnail(size_t index, ImageBytes pixels);
-    void resetScreenshotThumbnails(size_t count) { screenshot_thumbs_.clear(); screenshot_thumbs_.resize(count); }
+    void resetScreenshotThumbnails(size_t count) { screenshot_thumbs_.clear(); screenshot_thumbs_.resize(count); screenshots_first_ = 0; screenshots_last_ = -1; }
+    void releaseScreenshotThumbnail(size_t index) { if (index < screenshot_thumbs_.size()) screenshot_thumbs_[index] = {}; }
+    // The first and last tile the last frame drew (the last before the first: none yet).
+    std::pair<int, int> screenshotsShown() const { return {screenshots_first_, screenshots_last_}; }
     void setScreenshotThumbnail(size_t index, ImageBytes pixels);
     D2D1_SIZE_U screenshotThumbnailSize(size_t index) const { return index < screenshot_thumbs_.size() && screenshot_thumbs_[index].bitmap ? screenshot_thumbs_[index].bitmap->GetPixelSize() : D2D1_SIZE_U{0, 0}; }
     void resetScreenshotGroupCovers(size_t count) { screenshot_group_covers_.clear(); screenshot_group_covers_.resize(count); }

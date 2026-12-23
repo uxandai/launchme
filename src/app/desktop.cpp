@@ -1136,6 +1136,7 @@ void Launcher::desktopView(desktop_ui::View& view) {
     if (!saves_.loaded && !saves_.loading) saveCenterLoad(false); // The pane's "Ostatnia kopia" (Zapisy's lists, read once).
 #endif
     pane.ludusavi = ludusaviPaneLabel(game);
+    pane.auto_backup = saveSwitchShown(game) ? static_cast<int>(saveAutomatic(game, settings_.save_backup_after_game)) : -1;
     pane.description_folded = settings_.desktop_pane_description_folded;
     pane.info_folded = settings_.desktop_pane_info_folded;
     pane.protondb = protonDbLabel(game); // Linux only.

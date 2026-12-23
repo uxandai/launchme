@@ -27,6 +27,7 @@ void Renderer::setScreenshotThumbnail(size_t index, ImageBytes pixels) {
     const float tile_dip_h = std::clamp(viewport_.width * 0.145f, 180.0f, 320.0f);
     const uint32_t edge = static_cast<uint32_t>(std::ceil(tile_dip_h * 1.6f * std::max(1.0f, viewport_.scale) / 32.0f)) * 32;
     image.short_edge = std::clamp(edge, 320u, low_memory_ ? 384u : 640u);
+    image.photo = true;
     if (image.pixels) createBitmap(image);
 }
 
@@ -37,6 +38,7 @@ void Renderer::setScreenshotGroupCover(size_t index, ImageBytes pixels, CropFocu
     image.pixels = std::move(pixels);
     image.focus = focus;
     image.short_edge = 128;
+    image.photo = true;
     if (image.pixels) createBitmap(image);
 }
 
@@ -44,6 +46,7 @@ void Renderer::setScreenshotFull(ImageBytes pixels) {
     screenshot_full_ = {};
     screenshot_full_.pixels = std::move(pixels);
     screenshot_full_.short_edge = 0; // Full resolution for the fullscreen viewer.
+    screenshot_full_.photo = true;
     if (screenshot_full_.pixels) createBitmap(screenshot_full_);
 }
 
@@ -288,9 +291,12 @@ void Renderer::drawScreenshots() {
             }
         };
 
+        screenshots_first_ = 0; screenshots_last_ = -1;
         for (int i = 0; i < count; ++i) {
             const auto r = layout.tile(i, state->scroll);
             if (r.bottom < layout.grid_top - 24 || r.top > viewport_.height + 24) continue;
+            if (screenshots_last_ < 0) screenshots_first_ = i;
+            screenshots_last_ = i;
             const bool focused = !state->dropdown_open && !state->viewer_open && !state->confirm_delete &&
                                  state->header_focus < 0 && state->focus == i;
             if (focused) { deferred_focused = i; continue; }
@@ -690,12 +696,15 @@ void Renderer::drawDesktopScreenshots() {
         const float s = view.scroll;
         const int count = static_cast<int>(state->visible.size());
 
+        screenshots_first_ = 0; screenshots_last_ = -1;
         for (int i = 0; i < count; ++i) {
             const int col = i % cols, row = i / cols;
             const float x = left + static_cast<float>(col) * (tile_w + gap);
             const float y = grid_top + 4 + static_cast<float>(row) * (tile_h + gap) - s;
             const Rect r{x, y, x + tile_w, y + tile_h};
             if (r.bottom < grid_top || r.top > p.bottom) continue;
+            if (screenshots_last_ < 0) screenshots_first_ = i;
+            screenshots_last_ = i;
             const auto* entry = state->entryAt(i);
             if (!entry) continue;
 

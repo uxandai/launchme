@@ -67,4 +67,9 @@ inline uint64_t limitBytes(const AppSettings& settings) { return static_cast<uin
 inline uint32_t applyLimit(uint64_t limit) {
     return limit ? save_snapshots::limit({gamesRoot(), emulatorsRoot()}, limit).removed : 0;
 }
+// Ludusavi's title of a game (empty: none): the player's own game of that name in its settings, else its data
+// set's by the ID, else by the title. And a game's own folders put into (empty: taken out of) those settings.
+// Both run Ludusavi: worker threads only (save_folders.cpp).
+std::wstring findTitle(const std::filesystem::path& program, const ludusavi::Query& query);
+bool writeCustomGame(const std::filesystem::path& program, const std::wstring& title, const std::vector<std::filesystem::path>& folders);
 } // namespace save_center

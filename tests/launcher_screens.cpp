@@ -24,6 +24,7 @@ const Case cases[] = {
     {"snitch", LauncherUiTest::snitch},
     {"new-views", LauncherUiTest::newViews},
     {"library-perf", LauncherUiTest::libraryPerf},
+    {"saves", LauncherUiTest::saves},
     {"home-inside", LauncherUiTest::homeInside},
     {"main-tabs", LauncherUiTest::mainTabs},
     {"settings-modes", LauncherUiTest::settingsModes},

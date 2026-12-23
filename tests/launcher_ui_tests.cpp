@@ -1,4 +1,5 @@
 #include "launcher_ui_test.hpp"
+#include "../src/platform/file_io.hpp"
 #include "../src/ui/glassy_layout.hpp"
 #include "fixture_path.hpp"
 #ifdef _WIN32
@@ -1533,6 +1534,7 @@ int LauncherUiTest::run(HWND window) {
 #include "snitch_ui_cases.hpp"
 #include "new_views_ui_cases.hpp"
 #include "library_perf_ui_cases.hpp"
+#include "saves_ui_cases.hpp"
 #include "home_inside_ui_cases.hpp"
 #include "main_tabs_ui_cases.hpp"
 #include "../src/ui/settings_basic.hpp"

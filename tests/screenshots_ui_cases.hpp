@@ -289,6 +289,48 @@ int LauncherUiTest::screenshots(HWND window) {
     app.desktopScreenshotsHit({desktop_ui::SheetHit::Kind::badge, 1});
     if (app.screenshots_.ui.dropdown_open || app.screenshots_.ui.visible.size() != 1) return 8846;
 
+    // 8b. Hundreds of screenshots: wherever the list is scrolled to, the tiles on the screen get their pictures, in the
+    // window and in TV mode (its wheel leaves the focus behind), and those far away are let go.
+    std::vector<screenshots::Entry> many;
+    for (int i = 0; i < 400; ++i) {
+        auto entry = app.screenshots_.ui.all.back();
+        entry.id += "#" + std::to_string(i); entry.captured_at -= static_cast<uint64_t>(i);
+        many.push_back(std::move(entry));
+    }
+    const auto shownLoaded = [&] {
+        app.paint();
+        const auto [first, last] = app.renderer_.screenshotsShown();
+        if (last < first) return false;
+        for (int i = first; i <= last; ++i) if (!app.renderer_.screenshotThumbnailSize(static_cast<size_t>(i)).width) return false;
+        return true;
+    };
+    const auto loadedCount = [&] {
+        int loaded = 0;
+        for (size_t i = 0; i < many.size(); ++i) if (app.renderer_.screenshotThumbnailSize(i).width) ++loaded;
+        return loaded;
+    };
+    for (const bool tv : {false, true}) {
+        app.closeScreenshots();
+        app.setDesktopMode(!tv);
+        app.openScreenshots();
+        if (!waitUntil([&] { return !app.screenshots_.ui.loading; })) return 8858;
+        app.screenshots_.ui.all = many;
+        app.screenshotsSetFilter({});
+        if (app.screenshots_.ui.visible.size() != many.size() || !waitUntil(shownLoaded)) return 8859;
+        for (const float part : {0.5f, 0.98f, 0.1f}) {
+            if (tv) {
+                const auto view = app.renderer_.viewport();
+                app.screenshots_.ui.scroll = app.screenshots_.ui.scroll_target = screenshots_ui::Layout{view.width, view.height}.maxScroll(static_cast<int>(many.size())) * part;
+            } else app.desktop_sheet_scroll_ = app.desktop_sheet_scroll_target_ = app.renderer_.desktopSheetHeight() * part;
+            app.paint();
+            if (app.renderer_.screenshotsShown().first < 10) return 8860;
+            if (!waitUntil(shownLoaded)) { std::cerr << "tiles " << app.renderer_.screenshotsShown().first << " to " << app.renderer_.screenshotsShown().second << " stay empty\n"; return 8861; }
+        }
+        if (!waitUntil([&] { return app.screenshots_.thumbs_reading == 0; }) || loadedCount() > 160) { std::cerr << loadedCount() << " pictures kept\n"; return 8862; }
+    }
+    app.closeScreenshots();
+    app.setDesktopMode(true);
+
     // 9. Custom keyboard shortcut recording in Settings.
     app.openSettings();
     app.screenshots_.record_mode = ScreenshotsState::RecordMode::keyboard;

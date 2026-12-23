@@ -78,6 +78,7 @@ struct AppSettings {
     bool recent_uninstalled = false; // Ostatnio grane also lists games not installed, by the date they were added.
     bool save_backup_after_game = false; // Zapisy: a game's saves backed up when it closes (Ludusavi; emulators: Launchme).
     bool save_backup_before_game = false; // Zapisy: and when it starts (a restore point).
+    std::map<std::string, bool> save_backup_games; // Game key -> its own answer to both (its switch); absent: as set above.
     int save_backup_keep = 5; // Zapisy: backups kept per game (1, 3, 5 or 10): Ludusavi's --full-limit, Launchme's own.
     int save_backup_limit_gb = 0; // Zapisy: room for Launchme's own backups (0 none, 1, 5, 10, 25, 50, 100 GB), oldest go first.
     bool show_emulation = true;

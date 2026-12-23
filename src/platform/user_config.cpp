@@ -769,6 +769,11 @@ AppSettings parseAppSettings(std::string_view text) {
                 settings.plugin_launch[std::string(app)] = std::string(id);
             continue;
         }
+        if (key == "save_backup_game") { // <0|1>:<game key>
+            if (value.size() > 2 && value.size() <= 600 && value[1] == ':' && (value[0] == '0' || value[0] == '1'))
+                settings.save_backup_games[std::string(value.substr(2))] = value[0] == '1';
+            continue;
+        }
         if (key == "aurelia_auto_cloud") continue; // 0.4.1 and earlier: an opt-in; syncing is on by default now.
         if (key == "aurelia_standalone" || key == "aurelia_cloud_skip" || key == "aurelia_steam" || key == "aurelia_cloud_pending") {
             if (!value.empty() && value.size() <= 10 && std::all_of(value.begin(), value.end(), [](char c) { return c >= '0' && c <= '9'; }))

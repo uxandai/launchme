@@ -19,8 +19,8 @@ struct ScreenshotsState {
     bool scan_busy = false;
     bool scanned_once = false;
     std::string full_loaded_id;
-    std::unordered_set<std::string> thumbs_requested;
-    float desktop_thumb_scroll = 0.0f;
+    std::unordered_set<std::string> thumbs_requested; // Entry ids: loaded, on their way, or not readable.
+    int thumbs_reading = 0; // Files being read now, of any generation.
     // Hotkey & gamepad chord runtime tracking.
     bool hotkey_active = false;
     uint64_t next_hotkey_retry = 0;

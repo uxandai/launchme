@@ -50,7 +50,11 @@ void Launcher::pollMemory() {
         else if (now - memory_hidden_since_ >= memory_release_delay_ms) releaseMemory();
     }
     // Slots whose bytes were let go lost their bitmaps too (a new device): bound again from art_ or disk.
-    if (!memory_released_ && renderer_.takeArtLost() && !cards_.empty()) { requestVisibleArt(); InvalidateRect(hwnd_, nullptr, FALSE); }
+    if (!memory_released_ && renderer_.takeArtLost()) {
+        if (!cards_.empty()) requestVisibleArt();
+        screenshotsArtLost();
+        InvalidateRect(hwnd_, nullptr, FALSE);
+    }
 }
 
 void Launcher::releaseMemory() {

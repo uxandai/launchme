@@ -25,9 +25,10 @@ class TextureCache;
 inline constexpr size_t max_decoded_image_bytes = 16u * 1024 * 1024;
 inline constexpr size_t decoded_memory_budget = 64u * 1024 * 1024;
 inline constexpr uint64_t max_source_image_pixels = 16u * 1024 * 1024;
-// SGDB logo exports can exceed 16 Mpix (e.g. Esoteric Ebb is 5929x3859).
-// They pass through a bounded ink preview/crop and the same 16 MiB output cap.
+// SGDB logo exports can exceed 16 Mpix (e.g. Esoteric Ebb is 5929x3859), and a screenshot taken at
+// 8K has 33.2 million. They pass through a bounded ink preview/crop and the same 16 MiB output cap.
 inline constexpr uint64_t max_source_logo_pixels = 32u * 1024 * 1024;
+inline constexpr uint64_t max_source_photo_pixels = 32u * 1024 * 1024;
 
 using ImageBytes = std::shared_ptr<const std::vector<uint8_t>>;
 // Encoded image shared by the launcher's artwork cache and the renderer (one buffer,
@@ -71,6 +72,7 @@ struct DecodeKind {
     bool block_compress = false;
     bool block_alpha = false;
     uint32_t cover_width = 1920, cover_height = 1080; // cover_fit's box, in pixels.
+    bool photo = false; // The player's own screenshot: sources up to max_source_photo_pixels.
 };
 // The size a cover_fit image is decoded to: scaled down (never up) to the smallest size that still
 // covers the box. Pure, for tests.

@@ -51,6 +51,13 @@ struct SaveCenterState {
     std::wstring title_query;
     std::vector<std::wstring> title_found;
     bool title_searching = false, title_searched = false;
+    // A game's first backup: what Ludusavi took it for and what it would copy, for the player to confirm.
+    struct Check {
+        std::string key;
+        std::wstring title;        // Empty when done: a game Ludusavi does not know.
+        ludusavi::Outcome preview;
+        bool running = false, done = false;
+    } check;
 };
 
 } // namespace launcher_state

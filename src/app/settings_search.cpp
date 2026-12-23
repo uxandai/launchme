@@ -25,6 +25,7 @@ bool content(Id id) {
     case Id::save_search: case Id::save_sort: case Id::save_show_all: case Id::save_filter:
     case Id::save_ludusavi_title: case Id::save_title_query: case Id::save_title_pick: case Id::save_title_auto:
     case Id::save_emulator_folder: case Id::save_emulator_auto:
+    case Id::save_confirm: case Id::save_folder_add: case Id::save_folder_remove: case Id::save_auto_game:
         return true;
     default: return false;
     }

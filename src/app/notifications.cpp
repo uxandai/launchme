@@ -166,6 +166,7 @@ void Launcher::notificationsActivateRow() {
     }
     closeNotificationCenter();
     if (target.action == Action::screenshots) openScreenshots(target.key);
+    else if (target.action == Action::saves) { const auto* game = saveGame(target.key); openSaveCenter(game); if (game) saveCheck(*game); }
     else if (target.action == Action::downloads) openDownloads();
     else {
         const auto category = target.action == Action::emulation ? settings_ui::Category::emulation :

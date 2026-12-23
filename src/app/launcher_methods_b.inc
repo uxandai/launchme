@@ -474,6 +474,22 @@ private:
     bool ludusavi_busy_ = false;                          // Its download.
     std::map<std::string, std::wstring> save_backup_states_; // Game key → the pane's line: running, or this session's last backup.
     std::wstring ludusaviPaneLabel(const Game& game) const;
+    // Folders of saves the player gave a game (save-folders.tsv): they win over what Ludusavi's data set or the
+    // emulator says. For a PC game they are an own game in Ludusavi's settings (ludusavi::withCustomGame).
+    std::map<std::string, std::vector<std::filesystem::path>> save_folders_;
+    const std::vector<std::filesystem::path>* saveFolders(const std::string& key) const; // Null: none.
+    void saveFoldersChanged(const Game& game);
+    void saveAddFolder(const std::string& key);
+    // A backup by itself after (and before) this game: its own switch, else as Zapisy says.
+    bool saveAutomatic(const Game& game, bool globally) const;
+    void saveToggleAutomatic(const Game& game);
+    bool saveSwitchShown(const Game& game) const;
+    // The first backup of a PC game waits for the player's yes to what Ludusavi took it for.
+    bool saveConfirmed(const Game& game) const;
+    ludusavi::Query saveLudusaviQuery(const Game& game) const;
+    std::filesystem::path saveWinePrefix(const Game& game) const;
+    void saveCheck(const Game& game); // Asks Ludusavi: its title, a preview of the backup (saves_.check).
+    std::set<std::string> save_asked_; // Told once per run that a backup waits for that yes.
     Game restore_game_;
     // Zapisy (src/app/save_center.cpp, save_center_rows.cpp): Settings' category of every backup.
     struct SaveStatus {
@@ -740,6 +756,7 @@ private:
     float psfive_similar_up_ = 0; // psfive_details::similarShift: no screenshots, the similar games in their place.
     size_t psfive_shot_ = 0, psfive_similar_ = 0;
     bool psfive_shot_view_ = false, psfive_shots_loading_ = false;
+    bool psfive_shots_failed_ = false; // Some did not come: asked again with the next opening of the game.
     std::string psfive_details_key_;
     uint32_t psfive_details_generation_ = 0;
     std::vector<std::wstring> psfive_shot_full_urls_; // "<cache file>|<URL>" of each shown screenshot's full picture.

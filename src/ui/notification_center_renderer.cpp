@@ -131,7 +131,7 @@ void Renderer::drawNotificationCenter() {
         using Action = NoticeTarget::Action;
         const auto action = item.target.action;
         const auto* label = action == Action::details ? tr(L"Szczegóły") :
-            action == Action::screenshots ? tr(L"Galeria") : action == Action::downloads ? tr(L"Pobierania") :
+            action == Action::saves ? tr(L"Zapisy") : action == Action::screenshots ? tr(L"Galeria") : action == Action::downloads ? tr(L"Pobierania") :
             action == Action::launch_options ? tr(L"Opcje") : action == Action::emulation || action == Action::plugins || action == Action::updates ? tr(L"Ustawienia") : nullptr;
         const float time_w = label ? (desktop ? 112.0f : 160.0f) : (desktop ? 82.0f : 104.0f);
         const float line1 = r.top + layout.row_height * 0.34f, line2 = r.top + layout.row_height * 0.68f;

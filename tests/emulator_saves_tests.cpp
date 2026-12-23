@@ -82,6 +82,21 @@ int main() {
         if (zelda.items.size() != 1 || !same(zelda.items[0], newer)) return 32;
         if (located(root / "roms" / "Ocarina [0400486024DEC800][v65536].nsp").items.size() != 1) return 33; // An update's: the base game's.
         if (!located(root / "roms" / "Ocarina.xci").id.empty()) return 34;
+        // A file named without the ID: by the name in the emulator's own list of games.
+        const auto listed = env.app_data / "lichii" / "cache" / "game_list";
+        fs::create_directories(listed);
+        std::ofstream(listed / "0400C3F00006E000.appname.txt") << "Mario Kart World";
+        std::ofstream(listed / "0400486024DEC000.appname.txt") << "Ocarina of Time";
+        const auto named = located(root / "roms" / "Mario Kart World (World).xci");
+        if (named.id != L"0400C3F00006E000" || named.items.size() != 1 || !same(named.items[0], older)) return 37;
+        std::ofstream(listed / "0400C3F00006F000.appname.txt") << "Mario Kart World"; // Another edition, never played.
+        if (located(root / "roms" / "Mario Kart World.xci").id != L"0400C3F00006E000") return 38;
+        if (!located(root / "roms" / "Mario Kart.xci").id.empty()) return 39;
+        // The NAND right beside the program: lichii\nand\user\save.
+        const auto beside = root / "emu" / "beside" / "nand" / "user" / "save" / "0000000000000000" / "A8F316A488F705DEA7045D3DCE943AA9" / "0400C3F00006E000";
+        touch(beside / "save.dat");
+        const auto near_program = locate({L"eden", root / "emu" / "beside" / "lichii.exe", root / "roms" / "Kart [0400C3F00006E000].nsp", L"Game"}, env);
+        if (near_program.items.size() != 1 || !same(near_program.items[0], beside)) return 40;
     }
 
     // A Switch game built for the Mac (nxnative): the folder the launcher names, once something is saved in it.

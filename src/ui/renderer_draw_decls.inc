@@ -21,6 +21,7 @@ private:
         // Low memory: `pixels` let go once uploaded (droppable slots only). `source` still finds them
         // while the launcher's cache keeps them; size and hash recognise the same picture read again.
         bool droppable = false, dropped = false;
+        bool photo = false; // A screenshot from the disk: `pixels` let go in every mode, larger sources taken (DecodeKind::photo).
         std::weak_ptr<const std::vector<uint8_t>> source;
         size_t source_size = 0;
         uint64_t source_hash = 0;

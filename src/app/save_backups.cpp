@@ -16,14 +16,24 @@
 
 #include <chrono>
 #include <sstream>
-#ifndef _WIN32
-#include "../library/launch_options_store.hpp"
-#endif
 
 using save_center::emulatorGame;
 
 namespace {
 std::filesystem::path titlesFile() { return userConfigDirectory() / L"ludusavi-titles.tsv"; }
+std::filesystem::path foldersFile() { return userConfigDirectory() / L"save-folders.tsv"; }
+
+// "<key>\t<value>" lines.
+template <class Take> void readPairs(const std::filesystem::path& file, Take take) {
+    std::istringstream lines(file_io::readText(file, 4 * 1024 * 1024));
+    std::string line;
+    while (std::getline(lines, line)) {
+        if (!line.empty() && line.back() == '\r') line.pop_back();
+        const auto tab = line.find('\t');
+        if (tab != std::string::npos && tab > 0 && tab + 1 < line.size()) take(line.substr(0, tab), text_encoding::wideLenient(line.substr(tab + 1)));
+    }
+}
+bool oneLine(std::string_view text) { return text.find_first_of("\t\r\n") == std::string_view::npos; }
 }
 
 std::filesystem::path Launcher::ludusaviProgram() const { return ludusavi::find(userConfigDirectory()); }
@@ -54,24 +64,27 @@ void Launcher::openLudusavi() {
         showNotification(NotificationKind::error, tr(L"Nie można otworzyć programu"), program.wstring());
 }
 
-// Ludusavi's titles of games found before, kept between runs (ludusavi-titles.tsv: key, tab, title).
+// Ludusavi's titles of games the player confirmed (up to 1.0.2: found), and the folders of saves they gave games,
+// kept between runs: ludusavi-titles.tsv and save-folders.tsv (key, tab, the title or a folder).
 void Launcher::loadLudusaviTitles() {
     if (ludusavi_titles_loaded_) return;
     ludusavi_titles_loaded_ = true;
-    std::istringstream lines(file_io::readText(titlesFile(), 4 * 1024 * 1024));
-    std::string line;
-    while (std::getline(lines, line)) {
-        if (!line.empty() && line.back() == '\r') line.pop_back();
-        const auto tab = line.find('\t');
-        if (tab != std::string::npos && tab > 0) ludusavi_titles_.try_emplace(line.substr(0, tab), text_encoding::wideLenient(line.substr(tab + 1)));
-    }
+    readPairs(titlesFile(), [this](std::string key, std::wstring title) { ludusavi_titles_.try_emplace(std::move(key), std::move(title)); });
+    readPairs(foldersFile(), [this](const std::string& key, const std::wstring& folder) {
+        if (const std::filesystem::path path(folder); path.is_absolute()) save_folders_[key].push_back(path);
+    });
 }
 
 void Launcher::saveLudusaviTitles() const {
-    std::string text;
+    std::string titles, folders;
     for (const auto& [key, title] : ludusavi_titles_)
-        if (key.find_first_of("\t\r\n") == std::string::npos) text += key + '\t' + text_encoding::utf8Lenient(title) + '\n';
-    atomic_file::write(titlesFile(), text);
+        if (oneLine(key)) titles += key + '\t' + text_encoding::utf8Lenient(title) + '\n';
+    for (const auto& [key, paths] : save_folders_)
+        for (const auto& path : paths)
+            if (const auto text = text_encoding::utf8Lenient(path.wstring()); oneLine(key) && oneLine(text)) folders += key + '\t' + text + '\n';
+    atomic_file::write(titlesFile(), titles);
+    std::error_code ec;
+    if (!folders.empty() || std::filesystem::exists(foldersFile(), ec)) atomic_file::write(foldersFile(), folders);
 }
 
 // The Zapisy line of the desktop pane: this game's backup running or made in this session, else its last
@@ -103,18 +116,20 @@ void Launcher::gameSaves(const Game& game, bool restore, bool quiet, const std::
         return;
     }
     loadLudusaviTitles();
-    ludusavi::Query query;
-    if (game.source == GameSource::steam) query.steam_id = game.app_id;
-    else if (game.source == GameSource::gog) query.gog_id = game.source_id;
-    query.title = game.name;
-    std::filesystem::path wine_prefix;
-#ifndef _WIN32
-    // A Windows game's own prefix (Steam's, Heroic's and Lutris' Ludusavi finds itself).
-    if (compatGame(game)) if (const auto launch = launch_options_store::compatLaunch(game)) {
-        std::error_code ec;
-        wine_prefix = std::filesystem::is_directory(launch->prefix / L"pfx", ec) ? launch->prefix / L"pfx" : launch->prefix;
+    if (!restore && !saveConfirmed(game)) {
+        // Its first backup: Ludusavi's guess is shown first, on the game's page. After a game it is asked for once per run.
+        if (!quiet) {
+            const auto* page = settingsOpen() && settings_state_.at(settings_ui::Page::save_game) ? settings_state_.top() : nullptr;
+            if (!page || page->key != key) openSaveCenter(&game);
+            saveCheck(game);
+        }
+        else if (save_asked_.insert(key).second)
+            showNotification(NotificationKind::download, game.name, tr(L"Potwierdź zapisy tej gry, żeby robić ich kopie"), 0, {NoticeTarget::Action::saves, key, account_});
+        return;
     }
-#endif
+    const auto query = saveLudusaviQuery(game);
+    const auto wine_prefix = saveWinePrefix(game);
+    const auto own_folders = saveFolders(key) ? *saveFolders(key) : std::vector<std::filesystem::path>{};
     const auto known = saveLudusaviTitle(game);
     const auto name = game.name;
     const int keep = save_center::keepCount(settings_);
@@ -128,17 +143,12 @@ void Launcher::gameSaves(const Game& game, bool restore, bool quiet, const std::
     if (settingsOpen() && savesPage()) buildSettingsRows();
     InvalidateRect(hwnd_, nullptr, FALSE);
     const auto alive = alive_; const auto hwnd = hwnd_;
-    work_.start([alive, hwnd, program, query, wine_prefix, known, key, name, restore, quiet, keep, backup, from_undo, undo] {
+    work_.start([alive, hwnd, program, query, wine_prefix, known, own_folders, key, name, restore, quiet, keep, backup, from_undo, undo] {
         const auto never = [] { return false; };
-        std::wstring title = known;
-        if (title.empty()) {
-            auto found = ludusavi::parseFind(helper_process::run(program, {}, ludusavi::findArguments(query), {}, never).output);
-            if (!found && (query.steam_id || !query.gog_id.empty())) { // An ID it does not know: its title, then.
-                ludusavi::Query by_title;
-                by_title.title = query.title;
-                found = ludusavi::parseFind(helper_process::run(program, {}, ludusavi::findArguments(by_title), {}, never).output);
-            }
-            if (found) title = *found;
+        std::wstring title = known.empty() ? save_center::findTitle(program, query) : known;
+        if (!own_folders.empty()) { // Ludusavi's window may have written its settings without them since.
+            if (title.empty()) title = name;
+            save_center::writeCustomGame(program, title, own_folders);
         }
         ludusavi::Outcome outcome;
         if (!title.empty()) {
@@ -147,9 +157,9 @@ void Launcher::gameSaves(const Game& game, bool restore, bool quiet, const std::
                 std::filesystem::create_directories(undo, ec);
                 helper_process::run(program, {}, ludusavi::operationArguments(false, title, wine_prefix, 0, {}, undo), {}, never);
             }
+            const auto folder = from_undo ? undo : restore ? ludusavi::backupFolder(program) : std::filesystem::path{};
             outcome = ludusavi::parseOperation(helper_process::run(program, {}, ludusavi::operationArguments(restore, title, wine_prefix, keep,
-                                                                                                             from_undo ? std::wstring{} : backup,
-                                                                                                             from_undo ? undo : std::filesystem::path{}), {}, never).output);
+                                                                                                             from_undo ? std::wstring{} : backup, folder), {}, never).output);
         }
         UiPost{hwnd, alive}([key, name, title, outcome, restore, quiet](Launcher& app) {
             app.saves_.busy.erase(key);
@@ -160,7 +170,8 @@ void Launcher::gameSaves(const Game& game, bool restore, bool quiet, const std::
                 if (app.settingsOpen() && app.savesPage()) app.buildSettingsRows();
                 return;
             }
-            if (app.ludusavi_titles_[key] != title) { app.ludusavi_titles_[key] = title; app.saveLudusaviTitles(); }
+            // As Ludusavi files it: the name its backups are listed under.
+            if (const auto& filed = outcome.title.empty() ? title : outcome.title; app.ludusavi_titles_[key] != filed) { app.ludusavi_titles_[key] = filed; app.saveLudusaviTitles(); }
             if (!outcome.games) {
                 if (!quiet) app.showNotification(NotificationKind::error, name, restore ? tr(L"Brak kopii zapisów tej gry.") : tr(L"Nie znaleziono zapisów tej gry."));
                 if (app.settingsOpen() && app.savesPage()) app.buildSettingsRows();
@@ -178,7 +189,10 @@ void Launcher::gameSaves(const Game& game, bool restore, bool quiet, const std::
 // backup without changes is not made again); restore: the named backup, else the newest.
 void Launcher::emulatorGameSaves(const Game& game, bool restore, bool quiet, const std::wstring& backup) {
     const auto key = gameKey(game);
-    const auto query = saveQuery(game);
+    loadLudusaviTitles();
+    const auto own_folders = saveFolders(key) ? *saveFolders(key) : std::vector<std::filesystem::path>{};
+    auto query = saveQuery(game);
+    if (!query && !own_folders.empty()) query.emplace(); // The folders are enough.
     if (!query) {
         if (!quiet) showNotification(NotificationKind::error, game.name, tr(L"Nie wiadomo, który emulator uruchamia tę grę."));
         return;
@@ -196,7 +210,7 @@ void Launcher::emulatorGameSaves(const Game& game, bool restore, bool quiet, con
     const auto* info = emulators::find(query->emulator);
     const std::wstring emulator_name = info ? std::wstring(info->name) : query->emulator;
     const auto alive = alive_; const auto hwnd = hwnd_;
-    work_.start([alive, hwnd, query = *query, bucket, keep, limit, key, name, emulator_name, restore, quiet, backup] {
+    work_.start([alive, hwnd, query = *query, own_folders, bucket, keep, limit, key, name, emulator_name, restore, quiet, backup] {
         save_snapshots::Result result, whole;
         emulator_saves::GameSaves saves;
         uint32_t pruned = 0;
@@ -208,7 +222,8 @@ void Launcher::emulatorGameSaves(const Game& game, bool restore, bool quiet, con
             else result = save_snapshots::restore(bucket, chosen);
         } else {
             const auto environment = emulator_saves::systemEnvironment();
-            saves = emulator_saves::locate(query, environment);
+            if (own_folders.empty()) saves = emulator_saves::locate(query, environment);
+            else { saves.known = true; saves.items = own_folders; }
             if (!saves.items.empty()) result = save_snapshots::create(bucket, saves.items, keep, name, key, [alive] { return !alive->load(); });
             // A memory card or disk every game shares (PCSX2, xemu, Xenia): the whole emulator's saves too, as Zapisy →
             // Emulatory backs them up (an unchanged one is not made again).

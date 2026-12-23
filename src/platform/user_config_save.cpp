@@ -412,6 +412,8 @@ std::string settingsText(const AppSettings& settings) {
     output << "gog_overlay=" << settings.gog_overlay << '\n';
     output << "aurelia=" << settings.aurelia << '\n' << "aurelia_intro_done=" << settings.aurelia_intro_done << '\n';
     for (const auto& id : settings.aurelia_standalone) output << "aurelia_standalone=" << id << '\n';
+    for (const auto& [game, on] : settings.save_backup_games)
+        if (game.find_first_of("\r\n") == std::string::npos) output << "save_backup_game=" << on << ':' << game << '\n';
     for (const auto& id : settings.aurelia_cloud_skip) output << "aurelia_cloud_skip=" << id << '\n';
     for (const auto& id : settings.aurelia_cloud_pending) output << "aurelia_cloud_pending=" << id << '\n';
     output << "steam_enabled=" << settings.steam_enabled << '\n';

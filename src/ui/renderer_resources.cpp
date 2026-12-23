@@ -491,6 +491,7 @@ void Renderer::discardTarget() {
 DecodeKind Renderer::decodeKind(const Cover& cover) const {
     DecodeKind kind{!cover.hero && !cover.logo, cover.hero, cover.logo, cover.short_edge};
     kind.loose_edge = cover.loose_edge;
+    kind.photo = cover.photo;
     // Backgrounds keep what covers the screen (at least 1080p, so a window made larger later stays
     // sharp): a 3840×1240 hero is 3344×1080 on a 1080p screen, not 1920×620 enlarged 1.75×.
     if (cover.hero && target_) {
@@ -519,6 +520,10 @@ void Renderer::rebindPicture(Cover& cover, const ImageBytes& pixels) {
 }
 
 void Renderer::dropBytes(Cover& cover) {
+    if (cover.photo && cover.pixels && !cover.decoding) { // Up to 48 MB each, on the disk: the gallery reads it again (takeArtLost).
+        cover.source.reset(); cover.pixels.reset(); cover.dropped = true;
+        return;
+    }
     if (!low_memory_ || !cover.droppable || !cover.pixels || cover.decoding) return;
     cover.source = cover.pixels;
     cover.source_size = cover.pixels->size();

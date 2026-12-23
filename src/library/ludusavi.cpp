@@ -173,6 +173,13 @@ std::vector<std::wstring> operationArguments(bool restore, const std::wstring& t
     return arguments;
 }
 
+std::vector<std::wstring> previewArguments(const std::wstring& title, const std::filesystem::path& wine_prefix) {
+    std::vector<std::wstring> arguments{L"backup", L"--preview", L"--api", L"--force"};
+    if (!wine_prefix.empty()) arguments.insert(arguments.end(), {L"--wine-prefix", wine_prefix.wstring()});
+    arguments.insert(arguments.end(), {L"--", title});
+    return arguments;
+}
+
 Outcome parseOperation(std::string_view json) {
     Outcome result;
     const auto root = json::parse(json, 8 * 1024 * 1024);
@@ -186,8 +193,18 @@ Outcome parseOperation(std::string_view json) {
     result.games = static_cast<uint32_t>(std::min(number("processedGames"), 4294967295.0));
     result.bytes = static_cast<uint64_t>(std::min(number("processedBytes"), 1.8e19));
     if (const auto* games = root->get("games"); games && games->type == json::Value::Type::object)
-        for (const auto& [title, game] : games->properties)
-            if (const auto* files = game.get("files"); files && files->type == json::Value::Type::object) result.files += static_cast<uint32_t>(files->properties.size());
+        for (const auto& [title, game] : games->properties) {
+            if (result.title.empty()) result.title = text_encoding::wideLenient(title);
+            const auto* files = game.get("files");
+            if (!files || files->type != json::Value::Type::object) continue;
+            for (const auto& [path, file] : files->properties) {
+                if (const auto* change = file.get("change"); change && change->stringOr() == "Removed") continue; // In the last backup, gone since.
+                ++result.files;
+                result.paths.push_back(text_encoding::wideLenient(path));
+            }
+        }
+    std::sort(result.paths.begin(), result.paths.end());
+    if (result.paths.size() > 50) result.paths.resize(50);
     result.ok = !root->get("errors");
     return result;
 }
@@ -251,15 +268,21 @@ std::map<std::wstring, GameBackups> parseBackups(std::string_view json) {
     return result;
 }
 
-std::filesystem::path backupFolder(const std::filesystem::path& program) {
-    std::filesystem::path config;
-    if (!program.empty() && isFile(program.parent_path() / L"ludusavi.portable")) config = program.parent_path() / L"config.yaml";
+std::filesystem::path configFile(const std::filesystem::path& program) {
+    if (!program.empty() && isFile(program.parent_path() / L"ludusavi.portable")) return program.parent_path() / L"config.yaml";
 #ifdef _WIN32
-    else if (const auto app_data = system_info::environment(L"APPDATA", 4095)) config = std::filesystem::path(*app_data) / L"ludusavi" / L"config.yaml";
+    if (const auto app_data = system_info::environment(L"APPDATA", 4095)) return std::filesystem::path(*app_data) / L"ludusavi" / L"config.yaml";
+    return {};
 #else
-    else config = xdg_paths::configHome() / L"ludusavi" / L"config.yaml";
+    constexpr const wchar_t* flatpak = L"com.github.mtkennerly.ludusavi";
+    if (program.filename() == flatpak)
+        if (const auto home = system_info::environment(L"HOME", 4095)) return std::filesystem::path(*home) / L".var/app" / flatpak / L"config/ludusavi/config.yaml";
+    return xdg_paths::configHome() / L"ludusavi" / L"config.yaml";
 #endif
-    const auto text = file_io::readText(config, 4 * 1024 * 1024);
+}
+
+std::filesystem::path backupFolder(const std::filesystem::path& program) {
+    const auto text = file_io::readText(configFile(program), 4 * 1024 * 1024);
     // backup:\n  path: "C:/Users/…/ludusavi-backup"
     const auto section = text.find("\nbackup:");
     if (section == std::string::npos && !text.starts_with("backup:")) return {};
@@ -276,5 +299,133 @@ std::filesystem::path backupFolder(const std::filesystem::path& program) {
         return std::filesystem::path(text_encoding::wideLenient(std::string(line))).lexically_normal();
     }
     return {};
+}
+
+namespace {
+// The lines of the config with where each starts; YAML as Ludusavi writes it (block style, two spaces).
+struct Line { size_t begin = 0, end = 0, indent = 0; std::string_view text; }; // `text` without the indent and the line's end.
+std::vector<Line> linesOf(std::string_view config) {
+    std::vector<Line> lines;
+    for (size_t at = 0; at < config.size();) {
+        const auto end = std::min(config.find('\n', at), config.size());
+        auto text = config.substr(at, end - at);
+        if (!text.empty() && text.back() == '\r') text.remove_suffix(1);
+        Line line{at, std::min(end + 1, config.size())};
+        while (line.indent < text.size() && text[line.indent] == ' ') ++line.indent;
+        line.text = text.substr(line.indent);
+        lines.push_back(line);
+        at = end + 1;
+    }
+    return lines;
+}
+
+// A scalar as YAML's three styles write one on a line.
+std::wstring scalar(std::string_view text) {
+    while (!text.empty() && text.back() == ' ') text.remove_suffix(1);
+    while (!text.empty() && text.front() == ' ') text.remove_prefix(1);
+    if (text.size() >= 2 && text.front() == '"' && text.back() == '"') {
+        const auto value = json::parse(text); // Its escapes are JSON's, as far as Ludusavi uses them.
+        return value ? text_encoding::wideLenient(value->stringOr()) : std::wstring{};
+    }
+    std::string plain(text);
+    if (text.size() >= 2 && text.front() == '\'' && text.back() == '\'') {
+        plain.clear();
+        for (size_t i = 1; i + 1 < text.size(); ++i) { plain += text[i]; if (text[i] == '\'' && text[i + 1] == '\'') ++i; }
+    }
+    return text_encoding::wideLenient(plain);
+}
+
+std::string quote(const std::wstring& value) {
+    std::string text = "\"";
+    for (const char c : text_encoding::utf8Lenient(value)) {
+        if (c == '"' || c == '\\') text += '\\';
+        if (static_cast<unsigned char>(c) >= 0x20) text += c;
+    }
+    return text + '"';
+}
+
+// customGames: its line and the items after it (the first line of each, "- name: …"), and the first line past them.
+struct Custom { size_t header = 0, end = 0; std::vector<size_t> items; };
+std::optional<Custom> customGames(const std::vector<Line>& lines) {
+    Custom found;
+    while (found.header < lines.size() && !(lines[found.header].indent == 0 && lines[found.header].text.starts_with("customGames:"))) ++found.header;
+    if (found.header == lines.size()) return {};
+    size_t at = found.header + 1;
+    std::optional<size_t> indent;
+    for (; at < lines.size(); ++at) {
+        const auto& line = lines[at];
+        if (line.text.empty()) continue;
+        const bool item = line.text.starts_with("- ") && (!indent || line.indent == *indent);
+        if (line.indent == 0 && !item) break; // The next key ("- " may stand at the margin).
+        if (item) { indent = line.indent; found.items.push_back(at); }
+    }
+    found.end = at;
+    return found;
+}
+
+// A key's value within an item: its line, "name:" being on the item's own.
+std::optional<size_t> keyOf(const std::vector<Line>& lines, size_t item, size_t end, std::string_view key) {
+    const auto indent = lines[item].indent + 2;
+    if (lines[item].text.substr(2).starts_with(key)) return item;
+    for (size_t i = item + 1; i < end; ++i) if (lines[i].indent == indent && lines[i].text.starts_with(key)) return i;
+    return {};
+}
+std::wstring nameOf(const std::vector<Line>& lines, size_t item, size_t end) {
+    const auto at = keyOf(lines, item, end, "name:");
+    if (!at) return {};
+    const auto text = *at == item ? lines[item].text.substr(2) : lines[*at].text;
+    return scalar(text.substr(5));
+}
+}
+
+std::vector<std::wstring> customTitles(std::string_view config) {
+    std::vector<std::wstring> titles;
+    const auto lines = linesOf(config);
+    if (const auto custom = customGames(lines))
+        for (size_t i = 0; i < custom->items.size(); ++i)
+            if (auto name = nameOf(lines, custom->items[i], i + 1 < custom->items.size() ? custom->items[i + 1] : custom->end); !name.empty())
+                titles.push_back(std::move(name));
+    return titles;
+}
+
+std::optional<std::string> withCustomGame(std::string_view config, const std::wstring& title, const std::vector<std::filesystem::path>& files) {
+    if (title.empty()) return {};
+    const auto lines = linesOf(config);
+    const auto custom = customGames(lines);
+    const auto listed = [&](size_t indent) { // "files:" and its paths; forward slashes, as Ludusavi's own globs need.
+        std::string text = std::string(indent, ' ') + (files.empty() ? "files: []\n" : "files:\n");
+        for (const auto& file : files) text += std::string(indent + 2, ' ') + "- " + quote(file.generic_wstring()) + '\n';
+        return text;
+    };
+    const auto entry = [&](size_t indent) { return std::string(indent, ' ') + "- name: " + quote(title) + "\n" + std::string(indent + 2, ' ') + "integration: override\n" + listed(indent + 2); };
+    std::string result(config);
+    if (!result.empty() && result.back() != '\n') return withCustomGame(result + '\n', title, files);
+    if (!custom) return files.empty() ? result : result + "customGames:\n" + entry(2);
+    if (custom->items.empty()) {
+        const auto value = lines[custom->header].text.substr(12);
+        const auto first = value.find_first_not_of(' ');
+        if (first != std::string_view::npos && value.substr(first) != "[]" && value.substr(first) != "~" && value.substr(first) != "null") return {}; // Flow style.
+        if (files.empty()) return result;
+        return result.replace(lines[custom->header].begin, lines[custom->header].end - lines[custom->header].begin, "customGames:\n" + entry(2));
+    }
+    for (size_t i = 0; i < custom->items.size(); ++i) {
+        const size_t item = custom->items[i], end = i + 1 < custom->items.size() ? custom->items[i + 1] : custom->end;
+        if (nameOf(lines, item, end) != title) continue;
+        if (files.empty()) {
+            result.erase(lines[item].begin, lines[end - 1].end - lines[item].begin);
+            if (custom->items.size() == 1) result.replace(lines[custom->header].begin, lines[custom->header].end - lines[custom->header].begin, "customGames: []\n");
+            return result;
+        }
+        const auto key = keyOf(lines, item, end, "files:");
+        if (!key) { result.insert(lines[item].end, listed(lines[item].indent + 2)); return result; }
+        if (*key == item) return {};
+        size_t last = *key + 1; // Its paths: deeper lines, or "- " at the key's own indent.
+        while (last < end && (lines[last].text.empty() || lines[last].indent > lines[*key].indent ||
+                              (lines[last].indent == lines[*key].indent && lines[last].text.starts_with("- ")))) ++last;
+        return result.replace(lines[*key].begin, lines[last - 1].end - lines[*key].begin, listed(lines[*key].indent));
+    }
+    if (files.empty()) return result;
+    const auto indent = lines[custom->items.front()].indent;
+    return result.insert(lines[custom->items.front()].begin, entry(indent));
 }
 }

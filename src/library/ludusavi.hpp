@@ -40,15 +40,20 @@ std::vector<std::wstring> parseFindAll(std::string_view json, size_t limit = 15)
 
 // backup / restore of one game: --api --force [--wine-prefix <prefix>] [--full-limit <keep>] [--backup <id>] <title>.
 // keep: full backups Ludusavi keeps of it (0: its own setting); backup: the one to restore (empty: the newest).
-// folder: another backup folder than Ludusavi's own (--path; Launchme's copy made before a restore, one full
-// backup and no differential ones there).
+// folder: a backup goes to another folder than Ludusavi's own (--path; Launchme's copy made before a restore,
+// one full backup and no differential ones there); a restore reads from it. Without one Ludusavi restores from
+// its restore.path, which need not be the backup.path it backs up to: always name backupFolder() to it.
 std::vector<std::wstring> operationArguments(bool restore, const std::wstring& title, const std::filesystem::path& wine_prefix,
                                              int keep = 0, const std::wstring& backup = {}, const std::filesystem::path& folder = {});
+// What a backup would copy: backup --preview --api --force [--wine-prefix <prefix>] <title>.
+std::vector<std::wstring> previewArguments(const std::wstring& title, const std::filesystem::path& wine_prefix);
 struct Outcome {
     bool ok = false;
     uint32_t games = 0;  // Games processed.
     uint64_t bytes = 0;
     uint32_t files = 0;
+    std::wstring title;  // Of the (first) game.
+    std::vector<std::wstring> paths; // Its files, the first few.
 };
 Outcome parseOperation(std::string_view json);
 
@@ -64,10 +69,18 @@ struct GameBackups {
     std::filesystem::path folder; // The game's folder of backups.
     std::vector<Backup> backups;  // Newest first.
 };
+// folder: as with a restore above, or Ludusavi lists its restore.path.
 std::vector<std::wstring> backupsArguments(const std::wstring& title = {}, const std::filesystem::path& folder = {});
 std::map<std::wstring, GameBackups> parseBackups(std::string_view json);
 uint64_t parseWhen(std::string_view iso); // "2026-12-18T14:32:05.123Z" / "+01:00" -> Unix seconds.
-// Its backup folder (config.yaml's backup.path): Launchme's portable copy's, else the user's
-// (%APPDATA%\ludusavi, ~/.config/ludusavi); empty when it does not say.
+// Its config.yaml: a portable copy's, Flatpak's, else the user's (%APPDATA%\ludusavi, ~/.config/ludusavi).
+std::filesystem::path configFile(const std::filesystem::path& program);
+// Its backup folder (config.yaml's backup.path); empty when it does not say.
 std::filesystem::path backupFolder(const std::filesystem::path& program);
+
+// Ludusavi's own games (config.yaml's customGames), which win over its data set. Pure; `config` is the file's text.
+std::vector<std::wstring> customTitles(std::string_view config);
+// The text with a game of that name whose files are `files` (folders, files; empty: the game taken out): a new
+// entry, or the one there with its files replaced and the rest of it kept. Nullopt: a layout not understood.
+std::optional<std::string> withCustomGame(std::string_view config, const std::wstring& title, const std::vector<std::filesystem::path>& files);
 }

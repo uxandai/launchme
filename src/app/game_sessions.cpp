@@ -260,7 +260,10 @@ void Launcher::beginGameSession(const Game& game, uint64_t focus_ms, std::shared
     }
     ensurePluginPlaytime(game);
     // Zapisy → Kopia przy uruchomieniu gry: a restore point (none when nothing changed since the last one).
-    if (settings_.save_backup_before_game && isGame(game)) gameSaves(game, false, true);
+    if (settings_.save_backup_before_game && isGame(game) && saveAutomatic(game, true)) {
+        loadLudusaviTitles();
+        if (saveConfirmed(game)) gameSaves(game, false, true); // Else asked about after the game.
+    }
     companionSessionStarted(game, true);
     launchScriptsStarted(game); // Opcje uruchamiania → Skrypty: after the start (its exit awaited).
     requestGameFocus(game, focus_ms);
@@ -405,8 +408,7 @@ void Launcher::onGameActivity(std::unique_ptr<GameActivityMessage> message) {
     if (frozen_finished) persistFrozenGames();
     for (const auto& [game, ms] : played) companionSessionEnded(game, ms);
     // Kopie zapisów: Ludusavi backs up what the game just saved (quietly when it knows no saves).
-    if (settings_.save_backup_after_game)
-        for (const auto& [game, ms] : played) if (ms >= 60 * 1000) gameSaves(game, false, true);
+    for (const auto& [game, ms] : played) if (ms >= 60 * 1000 && saveAutomatic(game, settings_.save_backup_after_game)) gameSaves(game, false, true);
     // The index learns the new play time and achievements once Steam has written them.
     for (const auto& [game, ms] : played) game_index_later_.push_back(gameKey(game));
     game_index_later_at_ = GetTickCount64() + 8000;

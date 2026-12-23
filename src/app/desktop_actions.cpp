@@ -147,6 +147,9 @@ void Launcher::desktopActivate(const desktop_ui::Hit& hit) {
     case Target::pane_backup: // Ludusavi: a backup now (the line shows it running, then its size).
         if (!cards_.empty()) gameSaves(cards_[selected_].game, false, false);
         return;
+    case Target::pane_auto_backup:
+        if (!cards_.empty()) saveToggleAutomatic(cards_[selected_].game);
+        return;
     case Target::pane_cloud: // Zarządzaj · Aurelia on its Zapisy w chmurze page.
         if (cards_.empty() || !aureliaCloudFor(cards_[selected_].game)) return;
         { const auto game = cards_[selected_].game; openAurelia(&game); aureliaPage(aurelia_ui::Page::cloud); }

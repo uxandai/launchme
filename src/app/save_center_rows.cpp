@@ -54,6 +54,7 @@ std::vector<Row> Launcher::saveCenterRows() {
     std::wstring section;
     const auto add = [&](Row row) -> Row& {
         if (!section.empty()) { row.section = std::move(section); section.clear(); }
+        if (row.id == Id::save_info && row.value.empty()) row.locked = true; // A line to read: no button.
         rows.push_back(std::move(row));
         return rows.back();
     };
@@ -79,8 +80,29 @@ std::vector<Row> Launcher::saveCenterRows() {
                 row.key = key;
                 add(std::move(row));
             }
-            section = tr(L"Kopia");
             const bool emulated = ownSaves(*game);
+            const auto* folders = saveFolders(key);
+            const auto& check = s.check;
+            const bool asking = !emulated && check.key == key && (check.running || check.done) && !saveConfirmed(*game);
+            if (asking) {
+                // The first backup: which game Ludusavi took it for and what it would copy, before anything is copied.
+                section = tr(L"Czy to ta gra?");
+                if (check.running) add({Id::save_info, Control::action, tr(L"Ludusavi szuka zapisów tej gry…"), {}, {}});
+                else if (check.title.empty()) {
+                    Row look{Id::save_ludusavi_title, Control::page, tr(L"Ludusavi nie zna tej gry"), tr(L"Poszukaj jej pod inną nazwą albo dodaj folder zapisów."), tr(L"Szukaj")};
+                    look.page = Page::save_ludusavi_title;
+                    look.key = key;
+                    add(std::move(look));
+                } else {
+                    std::wstring found = check.preview.files ? filesLabel(check.preview.files, check.preview.bytes) : std::wstring(tr(L"Nie ma jeszcze plików zapisów na tym komputerze."));
+                    for (size_t i = 0; i < std::min<size_t>(check.preview.paths.size(), 2); ++i) found += L"\n" + check.preview.paths[i];
+                    Row yes{Id::save_confirm, Control::action, check.title, std::move(found), tr(L"Tak, zrób kopię")};
+                    yes.key = key;
+                    yes.lines = 3;
+                    add(std::move(yes));
+                }
+            }
+            section = tr(L"Kopia");
             std::wstring help;
             if (emulated) {
                 const auto query = saveQuery(*game);
@@ -94,8 +116,15 @@ std::vector<Row> Launcher::saveCenterRows() {
             Row now{Id::save_backup_now, Control::action, tr(L"Zrób kopię teraz"), std::move(help), busy ? tr(L"Kopiowanie…") : tr(L"Zrób kopię")};
             now.key = key;
             now.locked = busy;
-            add(std::move(now));
-            if (!emulated && !ludusaviProgram().empty()) {
+            if (!asking) add(std::move(now));
+            if (emulated || !ludusaviProgram().empty()) {
+                Row automatic{Id::save_auto_game, Control::toggle, tr(L"Kopia po zamknięciu tej gry"),
+                              settings_.save_backup_games.contains(key) ? tr(L"Ustawione tylko dla tej gry.") : tr(L"Tak jak dla wszystkich gier w Zapisy."), {},
+                              saveAutomatic(*game, settings_.save_backup_after_game)};
+                automatic.key = key;
+                add(std::move(automatic));
+            }
+            if (!emulated && !ludusaviProgram().empty() && !(asking && check.done && check.title.empty())) {
                 // Nazwa w Ludusavi: the game Ludusavi backs up for it, picked by hand when it found none or another.
                 Row title{Id::save_ludusavi_title, Control::page, tr(L"Nazwa w Ludusavi"),
                           tr(L"Zmień, gdy Ludusavi nie znalazł gry albo znalazł inną."),
@@ -105,7 +134,22 @@ std::vector<Row> Launcher::saveCenterRows() {
                 title.locked = busy;
                 add(std::move(title));
             }
-            if (emulated) {
+            section = tr(L"Twoje foldery zapisów");
+            if (folders)
+                for (const auto& folder : *folders) {
+                    Row row{Id::save_folder_remove, Control::action, folder.filename().wstring(), folder.wstring(), tr(L"Usuń")};
+                    row.key = text_encoding::utf8Lenient(folder.wstring());
+                    row.locked = busy;
+                    add(std::move(row));
+                }
+            if (emulated || !ludusaviProgram().empty()) {
+                Row row{Id::save_folder_add, Control::action, tr(L"Dodaj folder zapisów"),
+                        emulated ? tr(L"Kopiowany zamiast folderów znalezionych w emulatorze.") : tr(L"Kopiowany zamiast tego, co podaje baza Ludusavi."), tr(L"Wybierz")};
+                row.key = key;
+                row.locked = busy;
+                add(std::move(row));
+            }
+            if (emulated && !folders) {
                 saveGameLocate(*game);
                 section = tr(L"Pliki zapisów");
                 if (s.located_key == key && s.locating) add({Id::save_info, Control::action, tr(L"Szukanie zapisów…"), {}, {}});
@@ -117,7 +161,7 @@ std::vector<Row> Launcher::saveCenterRows() {
                     }
                     if (s.located.items.empty())
                         add({Id::save_info, Control::action, tr(L"Nie znaleziono plików zapisów"),
-                             s.located.id.empty() ? std::wstring(tr(L"Nie udało się odczytać ID gry z jej pliku."))
+                             s.located.id.empty() ? std::wstring(tr(L"Nie udało się odczytać ID gry z jej pliku.")) + L" " + tr(L"Dopisz je na końcu nazwy pliku w nawiasie kwadratowym albo pokaż grę na liście emulatora.")
                                                   : tr(L"ID gry: ") + s.located.id + L". " + tr(L"Zapisy pojawią się po pierwszej grze."), {}});
                     if (s.located.shared)
                         add({Id::save_info, Control::action, tr(L"Wspólny plik emulatora"),

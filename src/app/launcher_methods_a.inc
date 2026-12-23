@@ -635,6 +635,8 @@ private:
     ScreenshotsState screenshots_;
     std::vector<screenshots::GameInfo> screenshotGameCatalog() const;
     void syncScreenshotThumbnails(bool reset);
+    void pumpScreenshotThumbnails();
+    void screenshotsArtLost();
     void syncScreenshotGroupCovers();
     void requestScreenshotFull();
     // Empties settings_secret_input_ (a saved key or sign-in code) after wiping its characters.

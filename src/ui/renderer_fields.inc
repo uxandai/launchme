@@ -279,6 +279,7 @@
     glance_ui::Grid glance_grid_; // The desktop window's cards of Glance, as last drawn.
     std::vector<Cover> glance_thumbnails_;
     std::vector<Cover> screenshot_thumbs_;
+    int screenshots_first_ = 0, screenshots_last_ = -1; // The tiles the last frame drew.
     std::vector<Cover> screenshot_group_covers_;
     Cover screenshot_full_;
     std::vector<Cover> profile_images_; // Profil's pictures (Launcher::profile_slots_).
@@ -621,7 +622,7 @@
     float desktop_pane_height_ = 0;
     std::vector<settings_ui::Rect> desktop_chips_;
     std::vector<settings_ui::Rect> desktop_filter_chips_;
-    settings_ui::Rect desktop_chip_add_{}, desktop_rating_{}, desktop_protondb_{}, desktop_hardware_{}, desktop_achievements_{}, desktop_cloud_{}, desktop_backup_{};
+    settings_ui::Rect desktop_chip_add_{}, desktop_rating_{}, desktop_protondb_{}, desktop_hardware_{}, desktop_auto_backup_{}, desktop_achievements_{}, desktop_cloud_{}, desktop_backup_{};
     std::array<settings_ui::Rect, 2> desktop_sections_{}; // The details column's Opis and Informacje headings (they fold).
     std::chrono::steady_clock::time_point skeleton_at_{}; // The last frame that drew a skeleton.
     std::array<settings_ui::Rect, 2> desktop_studios_{};

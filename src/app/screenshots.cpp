@@ -14,12 +14,26 @@
 #endif
 
 #include <algorithm>
+#include <chrono>
 #include <cmath>
 #include <cstdio>
+#include <thread>
 
 namespace {
 
 constexpr size_t max_screenshot_read_bytes = 48 * 1024 * 1024;
+
+// A screenshot's file when it is a picture the decoder takes, else `spare` (Steam's own thumbnail); null for neither.
+ImageBytes readScreenshot(const std::filesystem::path& file, const std::filesystem::path& spare) {
+    for (const auto* path : {&file, &spare}) {
+        if (path->empty()) continue;
+        auto bytes = file_io::readBytes(*path, max_screenshot_read_bytes);
+        const auto info = bytes.empty() ? std::nullopt : image_codec::probe(bytes);
+        if (info && info->width && info->height && static_cast<uint64_t>(info->width) * info->height <= max_source_photo_pixels) return shareImage(std::move(bytes));
+    }
+    return {};
+}
+
 constexpr uint64_t capture_cooldown_ms = 900;
 
 bool isModifierVk(uint32_t vk) {
@@ -418,10 +432,8 @@ void Launcher::syncScreenshotGroupCovers() {
     auto post = uiPost();
     work_.start([post, generation, fallbacks = std::move(fallbacks)] {
         for (const auto& job : fallbacks) {
-            auto bytes = file_io::readBytes(job.file, max_screenshot_read_bytes);
-            if (bytes.empty() && !job.fallback.empty()) bytes = file_io::readBytes(job.fallback, max_screenshot_read_bytes);
-            if (bytes.empty()) continue;
-            auto shared = shareImage(std::move(bytes));
+            auto shared = readScreenshot(job.file, job.fallback);
+            if (!shared) continue;
             post([generation, slot = job.slot, shared = std::move(shared)](Launcher& app) mutable {
                 if (generation != app.screenshots_.group_cover_generation || !app.screenshotsOpen()) return;
                 // Do not overwrite if a real library cover arrived in the meantime.
@@ -452,59 +464,76 @@ void Launcher::screenshotsArtArrived(const std::string& key, CoverMessage::Kind 
 
 void Launcher::syncScreenshotThumbnails(bool reset) {
     if (!screenshotsOpen()) return;
-    const size_t count = screenshots_.ui.visible.size();
     if (reset) {
         ++screenshots_.thumb_generation;
         screenshots_.thumbs_requested.clear();
-        screenshots_.desktop_thumb_scroll = desktop_sheet_scroll_;
-        renderer_.resetScreenshotThumbnails(count);
+        renderer_.resetScreenshotThumbnails(screenshots_.ui.visible.size());
     }
-    if (!count) return;
+    pumpScreenshotThumbnails();
+}
 
-    const uint64_t generation = screenshots_.thumb_generation;
-    // Load visible neighbourhood first (bounded batch to stay responsive and low-memory).
-    // Prefer the full-resolution screenshot file over Steam's low-res 200x112 thumbnails so
-    // tiles stay crisp on Desktop HiDPI panels and 4K TVs (falling back to thumbnail if needed).
-    struct Job { size_t slot; std::string id; std::filesystem::path file; std::filesystem::path fallback; };
-    std::vector<Job> batch;
-    int center = std::clamp(screenshots_.ui.focus, 0, static_cast<int>(count) - 1);
-    if (desktopSheet()) {
-        const auto view = renderer_.viewport();
-        const float panel_w = std::max(340.0f, view.width * 0.72f);
-        const float avail = std::max(280.0f, panel_w - 48.0f);
-        const int cols = std::clamp(static_cast<int>((avail + 14.0f) / 280.0f), 2, 4);
-        const float tile_w = (avail - 14.0f * static_cast<float>(cols - 1)) / static_cast<float>(cols);
-        const float row_step = std::max(120.0f, std::round(tile_w * 9.0f / 16.0f) + 52.0f + 14.0f);
-        const int top_row = static_cast<int>(std::max(0.0f, desktop_sheet_scroll_) / row_step);
-        center = std::clamp((top_row + 2) * cols, 0, static_cast<int>(count) - 1);
+// Reads the tiles' pictures, three files at a time: those the last frame drew first, then the rows around them, and
+// lets go of the ones far away. Called after every frame of the gallery and after each file, so it follows any
+// scrolling, layout and window size.
+void Launcher::pumpScreenshotThumbnails() {
+    constexpr int lanes = 3, attempts = 3;
+    const int count = static_cast<int>(screenshots_.ui.visible.size());
+    if (!screenshotsOpen() || !count) return;
+    int first = renderer_.screenshotsShown().first, last = renderer_.screenshotsShown().second;
+    if (last < first) { first = std::max(0, screenshots_.ui.focus - 8); last = first + 16; } // Not drawn yet.
+    if (screenshots_.ui.viewer_open) { // Paging through the viewer, the grid stays behind.
+        first = std::max(0, screenshots_.ui.viewer_index - 2); last = first + 4;
     }
-    const int radius = settings_.low_memory ? 20 : 48;
-    const int begin = std::max(0, center - radius);
-    const int end = std::min(static_cast<int>(count), center + radius + 1);
-    for (int i = begin; i < end; ++i) {
-        const auto* entry = screenshots_.ui.entryAt(i);
-        if (!entry) continue;
-        if (!screenshots_.thumbs_requested.insert(entry->id).second) continue;
-        const auto primary = !entry->path.empty() ? entry->path : entry->thumbnail;
-        const auto alt = (!entry->path.empty() && !entry->thumbnail.empty() && entry->thumbnail != entry->path) ? entry->thumbnail : std::filesystem::path{};
-        batch.push_back({static_cast<size_t>(i), entry->id, primary, alt});
-    }
-    if (batch.empty()) return;
-
-    auto post = uiPost();
-    work_.start([post, generation, batch = std::move(batch)] {
-        for (const auto& job : batch) {
-            auto bytes = file_io::readBytes(job.file, max_screenshot_read_bytes);
-            if (bytes.empty() && !job.fallback.empty()) bytes = file_io::readBytes(job.fallback, max_screenshot_read_bytes);
-            if (bytes.empty()) continue;
-            auto shared = shareImage(std::move(bytes));
-            post([generation, slot = job.slot, shared = std::move(shared)](Launcher& app) mutable {
-                if (generation != app.screenshots_.thumb_generation || !app.screenshotsOpen()) return;
-                app.renderer_.setScreenshotThumbnail(slot, std::move(shared));
-                InvalidateRect(app.hwnd_, nullptr, FALSE);
-            });
+    first = std::clamp(first, 0, count - 1); last = std::clamp(last, first, count - 1);
+    const int around = settings_.low_memory ? 8 : 24;
+    const int begin = std::max(0, first - around), end = std::min(count, last + around + 1);
+    auto& asked = screenshots_.thumbs_requested;
+    if (asked.size() > static_cast<size_t>(end - begin + around * 2)) // Far ones: as good as never asked for.
+        for (int i = 0; i < count; ++i) {
+            if (i >= begin - around && i < end + around) continue;
+            const auto* entry = screenshots_.ui.entryAt(i);
+            if (entry && asked.erase(entry->id)) renderer_.releaseScreenshotThumbnail(static_cast<size_t>(i));
         }
-    });
+    const auto distance = [&](int i) { return i < first ? first - i : i > last ? i - last : 0; };
+    while (screenshots_.thumbs_reading < lanes) {
+        int next = -1;
+        for (int i = begin; i < end; ++i) {
+            const auto* entry = screenshots_.ui.entryAt(i);
+            if (entry && !asked.contains(entry->id) && (next < 0 || distance(i) < distance(next))) next = i;
+        }
+        if (next < 0) return;
+        const auto& entry = *screenshots_.ui.entryAt(next);
+        // The full file rather than Steam's 200x112 thumbnail, so tiles stay crisp on HiDPI panels and 4K TVs.
+        const auto file = entry.path.empty() ? entry.thumbnail : entry.path;
+        const auto spare = entry.thumbnail == file ? std::filesystem::path{} : entry.thumbnail;
+        asked.insert(entry.id);
+        ++screenshots_.thumbs_reading;
+        const bool started = runOnWorker([file, spare] {
+            for (int attempt = 1;; ++attempt) {
+                if (auto picture = readScreenshot(file, spare)) return picture;
+                if (attempt == attempts) return ImageBytes{};
+                std::this_thread::sleep_for(std::chrono::milliseconds(300)); // Steam may still be writing it.
+            }
+        }, [generation = screenshots_.thumb_generation, slot = static_cast<size_t>(next), id = entry.id](Launcher& app, std::optional<ImageBytes> picture) {
+            --app.screenshots_.thumbs_reading;
+            // Scrolled far away meanwhile (its id was erased), or another list: dropped.
+            if (generation == app.screenshots_.thumb_generation && app.screenshotsOpen() && app.screenshots_.thumbs_requested.contains(id) && picture && *picture) {
+                app.renderer_.setScreenshotThumbnail(slot, std::move(*picture));
+                InvalidateRect(app.hwnd_, nullptr, FALSE);
+            }
+            app.pumpScreenshotThumbnails();
+        });
+        if (!started) { --screenshots_.thumbs_reading; return; }
+    }
+}
+
+// The device was made again and the gallery's pictures went with it (their bytes are not kept): read again.
+void Launcher::screenshotsArtLost() {
+    if (!screenshotsOpen()) return;
+    syncScreenshotThumbnails(true);
+    syncScreenshotGroupCovers();
+    screenshots_.full_loaded_id.clear();
+    requestScreenshotFull();
 }
 
 void Launcher::requestScreenshotFull() {
@@ -516,13 +545,12 @@ void Launcher::requestScreenshotFull() {
     renderer_.clearScreenshotFull();
 
     const uint64_t generation = ++screenshots_.full_generation;
-    const auto path = entry->path;
+    const auto path = entry->path, spare = entry->thumbnail;
     const auto id = entry->id;
     auto post = uiPost();
-    work_.start([post, generation, path, id] {
-        auto bytes = file_io::readBytes(path, max_screenshot_read_bytes);
-        if (bytes.empty()) return;
-        auto shared = shareImage(std::move(bytes));
+    work_.start([post, generation, path, spare, id] {
+        auto shared = readScreenshot(path, spare);
+        if (!shared) return;
         post([generation, id, shared = std::move(shared)](Launcher& app) mutable {
             if (generation != app.screenshots_.full_generation || !app.screenshotsOpen() || !app.screenshots_.ui.viewer_open) return;
             if (app.screenshots_.full_loaded_id != id) return;
