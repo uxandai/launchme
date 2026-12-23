@@ -37,7 +37,7 @@ void Renderer::drawDesktopMenuPanel(Rect panel, const std::vector<MenuItem>& ite
         const bool lit = item.enabled && (i == hover || i == open);
         const uint64_t row_id = 0xD600u + (static_cast<uint64_t>(static_cast<int>(panel.left)) & 0xFFu) * 256u + static_cast<uint64_t>(i);
         const float hv = smoothHover(row_id, lit);
-        if (hv > 0.005f) desktopFill(r, 5, item.danger ? rgb(0.86f, 0.26f, 0.22f, 0.18f * hv) : gray(1, 0.078f * hv));
+        if (hv > 0.005f) desktopFill(r, 5, item.danger ? palette::dangerFill(0.18f * hv) : gray(1, 0.078f * hv));
         const auto ink = !item.enabled ? gray(0.42f) : item.danger ? palette::danger() : gray(0.90f + 0.08f * hv);
         if (item.checked) desktopGlyph(glyph::check, r.left + 16, cy, 12, item.enabled ? uiAccent() : gray(0.42f));
         else if (item.icon) desktopGlyph(item.icon, r.left + 16, cy, 14, !item.enabled ? gray(0.38f) : item.danger ? palette::danger() : gray(0.70f + 0.22f * hv));
@@ -286,9 +286,10 @@ void Renderer::drawWindowStrip() {
         const auto r = stripButton(i, width, dpi);
         const bool hover = context_->window_strip_hover == i || (i == 1 && context_->window_max_hover);
         if (hover) {
-            brush(i == 2 ? rgb(0.77f, 0.17f, 0.11f) : gray(1, 0.14f));
+            brush(i == 2 ? palette::dangerFill() : gray(1, 0.14f));
             target_->FillRectangle(D2D1::RectF(r.left, r.top, r.right, r.bottom), solid_.Get());
         }
+        const OwnColours own(*this, own_colours_ || (hover && i == 2)); // White on red in the light interface too.
         const wchar_t g = i == 0 ? glyph::minimize : i == 1 ? (context_->window_maximized ? glyph::restore : glyph::maximize) : glyph::window_close;
         desktopGlyph(g, (r.left + r.right) * 0.5f, (r.top + r.bottom) * 0.5f, 10 * dpi, gray(hover ? 1.0f : 0.88f));
     }

@@ -1,5 +1,6 @@
 // Settings row definitions and presentation; interaction and persistence live in settings.cpp.
 // Settings 2.0: every category is split into titled sections (Row::section on a section's first row).
+#include "../model/counts.hpp"
 #include "launcher.hpp"
 #include "../platform/etw_access.hpp"
 #include "../platform/flac.hpp"
@@ -781,7 +782,7 @@ void Launcher::buildSettingsRows() {
         pageRow(Page::sounds, tr(L"Dźwięki interfejsu"), tr(L"Zestaw, głośność, powiadomienia i dźwięk startu."), L"");
         add({Id::sound_folder, Control::action, tr(L"Folder dźwięków"),
             settings_.sound_folder.empty() ? std::wstring(tr(L"Pliki .mp3, .flac, .wav do motywu muzycznego i dźwięku startu.")) :
-                                             settings_.sound_folder.wstring() + L" · " + std::to_wstring(sound_files_.size()) + tr(L" plików"),
+                                             settings_.sound_folder.wstring() + L" · " + counts::files(sound_files_.size()),
             tr(L"Wybierz")});
         pageRow(Page::soundtracks, tr(L"Odtwarzacz soundtracków"), tr(L"Głośność, wznawianie i miejsce na ekranie."), percent(settings_.music_player_volume));
         // Bluetooth headphones and speakers seen by the device watcher: paired ones first.
@@ -1205,7 +1206,7 @@ void Launcher::buildSettingsRows() {
         {
             const size_t unread = notification_center_.unreadCount();
             const size_t total = notification_center_.items.size();
-            const std::wstring value = unread > 0 ? std::to_wstring(unread) + L" " + std::wstring(tr(L"nowych"))
+            const std::wstring value = unread > 0 ? counts::fresh(unread)
                                      : total > 0 ? std::to_wstring(total)
                                                  : std::wstring(tr(L"Otwórz"));
             add({Id::notifications_open, Control::action, tr(L"Centrum powiadomień"),

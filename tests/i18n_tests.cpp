@@ -1,5 +1,6 @@
 #include "../src/i18n/i18n.hpp"
 #include "../src/i18n/wording.hpp"
+#include "../src/model/counts.hpp"
 #include "../src/platform/text_encoding.hpp"
 
 #include <algorithm>
@@ -56,6 +57,10 @@ std::vector<Key> translationKeys(const std::wstring& source, std::vector<std::ws
 } // namespace
 
 int main() {
+    // The Polish form of a counted word: 1 gra, 2 gry, 5 gier, 12 gier, 22 gry, 112 gier, 0 gier.
+    static_assert(counts::form(1) == 0 && counts::form(2) == 1 && counts::form(4) == 1 && counts::form(5) == 2 && counts::form(0) == 2);
+    static_assert(counts::form(12) == 2 && counts::form(14) == 2 && counts::form(22) == 1 && counts::form(21) == 2 && counts::form(112) == 2 && counts::form(103) == 1);
+    if (counts::games(3) != L"3 gry" || counts::achievements(1) != L"1 osiągnięcie" || counts::tracks(25) != L"25 utworów") return 11;
     // (c) One translation per key; no empty English text.
     std::map<std::wstring, std::wstring> table;
     int conflicts = 0;

@@ -159,7 +159,8 @@ void Renderer::drawCustomGameEditor() {
             title.resize(open);
         }
         const auto label = layout.label(index);
-        textGroup(title, note, label.left, middle(label), label.right - label.left - 12, title_font, gray(0.93f), body, gray(0.55f), 1);
+        if (note.empty()) labelLine(title, label.left, middle(label), label.right - label.left - 12, title_font, gray(0.93f));
+        else textGroup(title, note, label.left, middle(label), label.right - label.left - 12, title_font, gray(0.93f), body, gray(0.55f), 1);
         const auto input = layout.input(index);
         const bool focused = field(ui.focus) == index;
         const bool editing = focused && ui.field_editing && index != platform_field;

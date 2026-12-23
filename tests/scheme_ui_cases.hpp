@@ -87,6 +87,11 @@ int LauncherUiTest::lightMode(HWND window) {
             const double mean = shot(std::wstring(layout_name) + L"-on-" + tone);
             // A light screen over a black wallpaper too: a veil lies between.
             if (mean < 110) { std::cerr << "Too dark: " << mean << '\n'; return 9910 + static_cast<int>(layout); }
+            if (layout == Layout::glassy) { // Its red button keeps a white mark.
+                app.glassy_top_ = glassy_layout::top_power;
+                if (shot(std::wstring(layout_name) + L"-power-on-" + tone) < 110) return 9932;
+                app.glassy_top_ = -1;
+            }
         }
     }
     // The library, the settings and a dialog over the black one.

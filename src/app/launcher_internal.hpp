@@ -1,6 +1,7 @@
 #pragma once
 // Helpers shared by the Launcher translation units (src/app/*.cpp). Not part of the
 // Launcher interface; main.cpp and the tests never include this header.
+#include "../model/counts.hpp"
 #include "launcher.hpp"
 #include "../artwork/platform_logo.hpp"
 #include "../platform/ascii_text.hpp"
@@ -36,9 +37,7 @@ inline uint64_t settingsToggleKey(const settings_ui::Row& row) {
 }
 
 // "1 gra", "3 gry", "12 gier" (English: games).
-inline std::wstring gamesLabel(size_t n) {
-    return std::to_wstring(n) + (n == 1 ? tr(L" gra") : n % 10 >= 2 && n % 10 <= 4 && (n % 100 < 12 || n % 100 > 14) ? tr(L" gry") : tr(L" gier"));
-}
+inline std::wstring gamesLabel(size_t n) { return counts::games(n); }
 // A search query without the spaces around it.
 inline std::wstring trimmedQuery(const std::wstring& text) { return std::wstring(ascii_text::trim(text, L" ")); }
 // A key held right now (Ctrl, Shift with a click or an arrow).

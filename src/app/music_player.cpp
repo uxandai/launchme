@@ -3,6 +3,7 @@
 // - Scans installed and owned Steam soundtracks (appinfo.vdf type == "music") with offline playback & steam://install
 // - Dedicated Audio streaming channel (higher priority than TV menu music and background game music)
 // - Independent of AppSettings::game_music; persists last session, favorites and recents in music_player_state.json
+#include "../model/counts.hpp"
 #include "launcher.hpp"
 #include "launcher_internal.hpp"
 #include "../artwork/cover_cache.hpp"
@@ -300,7 +301,7 @@ void Launcher::musicBuildCatalog() {
             std::wstring sub = r.channel;
             if (r.is_playlist) {
                 if (!sub.empty()) sub += L" · ";
-                sub += r.track_count > 0 ? (std::to_wstring(r.track_count) + L" " + std::wstring(tr(L"utworów")))
+                sub += r.track_count > 0 ? counts::tracks(static_cast<size_t>(r.track_count))
                                          : std::wstring(tr(L"Playlista YouTube"));
             } else if (r.duration > 0.0) {
                 if (!sub.empty()) sub += L" · ";
@@ -367,7 +368,7 @@ void Launcher::musicBuildCatalog() {
                 e.steam_installed = sa.steam_installed;
                 e.cover_file = sa.cover_file;
                 e.subtitle = sa.steam_installed
-                                 ? (sa.subtitle + L" · " + std::to_wstring(sa.tracks.size()) + L" " + std::wstring(tr(L"utworów")))
+                                 ? (sa.subtitle + L" · " + counts::tracks(sa.tracks.size()))
                                  : (std::wstring(tr(L"Steam OST")) + L" · " + tr(L"Do instalacji"));
             } else {
                 e.subtitle = g.platform.empty() ? sourceName(g.source) : g.platform;
@@ -392,7 +393,7 @@ void Launcher::musicBuildCatalog() {
             e.game_key = a.game_key;
             e.title = a.title;
             e.subtitle = a.steam_installed
-                             ? (a.subtitle + L" · " + std::to_wstring(a.tracks.size()) + L" " + std::wstring(tr(L"utworów")))
+                             ? (a.subtitle + L" · " + counts::tracks(a.tracks.size()))
                              : (std::wstring(tr(L"Steam OST")) + L" · " + tr(L"Do instalacji"));
             e.cover_file = a.cover_file;
             e.steam_idx = static_cast<int>(i);
@@ -437,7 +438,7 @@ void Launcher::musicBuildCatalog() {
             e.game_key = a.game_key;
             e.title = a.title;
             e.subtitle = a.steam_installed
-                             ? (a.subtitle + L" · " + std::to_wstring(a.tracks.size()) + L" " + std::wstring(tr(L"utworów")))
+                             ? (a.subtitle + L" · " + counts::tracks(a.tracks.size()))
                              : std::wstring(tr(L"Do instalacji"));
             e.cover_file = a.cover_file;
             e.steam_idx = static_cast<int>(i);

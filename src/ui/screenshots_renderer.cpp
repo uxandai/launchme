@@ -730,7 +730,8 @@ void Renderer::drawDesktopScreenshots() {
             if (!state->dropdown_open && !state->viewer_open && !state->confirm_delete) {
                 desktopHot(hit, r);
                 if (hv > 0.02f || del_hv > 0.02f) {
-                    desktopFill(del_r, 6, del_hv > 0.1f ? color(0.80f, 0.20f, 0.24f, 0.92f) : color(0.04f, 0.05f, 0.07f, 0.78f));
+                    const OwnColours own(*this); // On the picture: dark glass, red under the pointer, a white bin.
+                    desktopFill(del_r, 6, del_hv > 0.1f ? palette::dangerFill() : color(0.04f, 0.05f, 0.07f, 0.78f));
                     desktopGlyph(glyph::remove, (del_r.left + del_r.right) * 0.5f, middle(del_r), 12, gray(0.96f));
                     desktopHot(del_hit, del_r);
                 }

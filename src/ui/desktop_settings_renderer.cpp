@@ -75,7 +75,8 @@ void Renderer::drawDesktopWindowBar(const SheetView& view, bool background) {
         const auto r = layout.windowButton(i);
         const bool hover = view.window_hover == i || (i == 1 && view.max_hover);
         if (!background && !hover) continue; // The library's own bar shows through.
-        if (hover) desktopFill(r, 0, i == 2 ? rgb(0.77f, 0.17f, 0.11f) : gray(1, 0.08f));
+        if (hover) desktopFill(r, 0, i == 2 ? palette::dangerFill() : gray(1, 0.08f));
+        const OwnColours own(*this, own_colours_ || (hover && i == 2)); // White on red in the light interface too.
         const wchar_t g = i == 0 ? glyph::minimize : i == 1 ? (view.maximized ? glyph::restore : glyph::maximize) : glyph::window_close;
         desktopGlyph(g, (r.left + r.right) * 0.5f, cy, 10, gray(hover ? 1.0f : 0.82f, hover ? 1.0f : alpha));
     }
@@ -437,13 +438,13 @@ void Renderer::drawDesktopSettings() {
                 const bool icon_only = settings_ui::Layout::isIconBadge(item);
                 const bool active = h > 0.01f || badge_focused;
                 if (icon_only) {
-                    desktopFill(b, 8, D2D1::ColorF(0.92f, 0.24f, 0.26f, badge_focused ? 0.28f : (0.10f + 0.16f * h)));
-                    desktopStroke(b, 8, D2D1::ColorF(0.96f, 0.34f, 0.36f, active ? 0.88f : 0.26f), active ? 1.4f : 1.0f);
+                    desktopFill(b, 8, palette::dangerFill(badge_focused ? 0.28f : (0.10f + 0.16f * h)));
+                    desktopStroke(b, 8, palette::dangerStrong(active ? 0.88f : 0.26f), active ? 1.4f : 1.0f);
                     desktopGlyph(glyph::remove, (b.left + b.right) * 0.5f, cy, 14,
-                                 active ? D2D1::ColorF(1.0f, 0.70f, 0.70f, 1.0f) : D2D1::ColorF(0.96f, 0.40f, 0.42f, 0.94f));
+                                 palette::danger(active ? 1.0f : 0.86f));
                 } else {
-                    desktopFill(b, 8, D2D1::ColorF(0.84f, 0.18f, 0.22f, active ? 0.96f : 0.88f));
-                    desktopStroke(b, 8, D2D1::ColorF(1.0f, 0.56f, 0.58f, 0.92f), 1.2f);
+                    const OwnColours own(*this);
+                    desktopFill(b, 8, palette::dangerFill(active ? 1.0f : 0.9f));
                     desktopGlyph(glyph::remove, b.left + 16, cy, 12, D2D1::ColorF(1.0f, 1.0f, 1.0f, 0.98f));
                     textLine(item.badge, b.left + 28, cy, b.right - 8 - (b.left + 28), desktop_small_font_.Get(),
                              D2D1::ColorF(1.0f, 1.0f, 1.0f, 0.98f), DWRITE_TEXT_ALIGNMENT_LEADING);

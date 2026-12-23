@@ -7,6 +7,7 @@
 //                checks that it is this game, then downloads the port and sets it up.
 // The work itself is src/library/recomp_install.cpp on a worker; the screen src/ui/recomps_renderer.cpp.
 // A finished game goes to Moje gry, so it launches, counts time and shows in the library as any other.
+#include "../model/counts.hpp"
 #include "launcher.hpp"
 #include "../i18n/size_text.hpp"
 #include "../platform/ascii_text.hpp"
@@ -220,7 +221,7 @@ plugin_ui::Page Launcher::recompsPage() {
         plugin_ui::Row row;
         row.tile = true; row.id = app.id; row.command = "recomp";
         row.title = app.title();
-        row.subtitle = joined({r.catalog->originName(app.origin), versions > 1 ? std::to_wstring(versions) + L" " + tr(L"porty") : app.title() == app.name ? app.author : app.name});
+        row.subtitle = joined({r.catalog->originName(app.origin), versions > 1 ? counts::ports(versions) : app.title() == app.name ? app.author : app.name});
         row.image = app.cover;
         row.tone = consoleTone(app.origin);
         dress(row, state.find(app.id), &app);

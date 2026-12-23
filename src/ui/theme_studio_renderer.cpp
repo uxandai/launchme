@@ -494,12 +494,15 @@ void Renderer::drawThemeStudio() {
                 const auto t = layout.trashButton(r);
                 const bool over = state.hover.index == i && state.hover.kind == theme_ui::Hit::trash;
                 const float tx = (t.left + t.right) * 0.5f, ty = middle(t);
-                fill(t, over || bin_focus ? D2D1::ColorF(0.86f, 0.24f, 0.26f, 0.9f) : gray(1, 0.1f), 21);
-                const auto glyph = gray(1, over || bin_focus ? 0.98f : 0.8f);
-                line(tx - 8, ty - 6, tx + 8, ty - 6, glyph, 1.8f); line(tx - 3, ty - 6, tx - 3, ty - 9.5f, glyph, 1.8f);
-                line(tx + 3, ty - 6, tx + 3, ty - 9.5f, glyph, 1.8f); line(tx - 3, ty - 9.5f, tx + 3, ty - 9.5f, glyph, 1.8f);
-                brush(glyph); target_->DrawRoundedRectangle(corners::rect(D2D1::RectF(tx - 6, ty - 3, tx + 6, ty + 9), 2.5f, 2.5f), solid_.Get(), 1.8f);
-                line(tx - 2, ty - 0.5f, tx - 2, ty + 6, glyph, 1.4f); line(tx + 2, ty - 0.5f, tx + 2, ty + 6, glyph, 1.4f);
+                {
+                    const OwnColours own(*this, own_colours_ || over || bin_focus); // White on red in the light interface too.
+                    fill(t, over || bin_focus ? palette::dangerFill() : gray(1, 0.1f), 21);
+                    const auto glyph = gray(1, over || bin_focus ? 0.98f : 0.8f);
+                    line(tx - 8, ty - 6, tx + 8, ty - 6, glyph, 1.8f); line(tx - 3, ty - 6, tx - 3, ty - 9.5f, glyph, 1.8f);
+                    line(tx + 3, ty - 6, tx + 3, ty - 9.5f, glyph, 1.8f); line(tx - 3, ty - 9.5f, tx + 3, ty - 9.5f, glyph, 1.8f);
+                    brush(glyph); target_->DrawRoundedRectangle(corners::rect(D2D1::RectF(tx - 6, ty - 3, tx + 6, ty + 9), 2.5f, 2.5f), solid_.Get(), 1.8f);
+                    line(tx - 2, ty - 0.5f, tx - 2, ty + 6, glyph, 1.4f); line(tx + 2, ty - 0.5f, tx + 2, ty + 6, glyph, 1.4f);
+                }
                 if (bin_focus) drawCompanionCardFocus(box(t), 4, 1, (t.bottom - t.top) * 0.5f);
             }
             break;
@@ -549,7 +552,9 @@ void Renderer::drawThemeStudio() {
                 const auto d = layout.chipDelete(r);
                 const float dx = (d.left + d.right) * 0.5f, dy = middle(d);
                 const bool over = state.hover.kind == theme_ui::Hit::chip_delete && state.hover.index == i;
-                brush(over || (state.delete_armed && focused) ? D2D1::ColorF(0.9f, 0.3f, 0.3f, 0.9f) : gray(1, 0.14f)); target_->FillEllipse(D2D1::Ellipse(D2D1::Point2F(dx, dy), 13, 13), solid_.Get());
+                const bool red = over || (state.delete_armed && focused);
+                const OwnColours own(*this, own_colours_ || red);
+                brush(red ? palette::dangerFill() : gray(1, 0.14f)); target_->FillEllipse(D2D1::Ellipse(D2D1::Point2F(dx, dy), 13, 13), solid_.Get());
                 line(dx - 4, dy - 4, dx + 4, dy + 4, gray(1, 0.95f), 1.6f); line(dx + 4, dy - 4, dx - 4, dy + 4, gray(1, 0.95f), 1.6f);
             }
             if (focused) drawCompanionCardFocus(box(r), 4, 1, 16);

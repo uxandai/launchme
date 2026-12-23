@@ -20,6 +20,8 @@ inline D2D1_COLOR_F good(float alpha = 1) { return D2D1::ColorF(0.40f, 0.86f, 0.
 inline D2D1_COLOR_F gold(float alpha = 1) { return D2D1::ColorF(0.96f, 0.78f, 0.32f, alpha); }
 // Errors, destructive actions and warnings (hot sensors).
 inline D2D1_COLOR_F danger(float alpha = 1) { return D2D1::ColorF(0.96f, 0.56f, 0.48f, alpha); }
+// Red under a white mark: the bin, the window's X, the power button. Draw the mark with OwnColours, or light mode turns it dark.
+inline D2D1_COLOR_F dangerFill(float alpha = 1) { return D2D1::ColorF(0.84f, 0.22f, 0.23f, alpha); }
 // Error toast badge: stronger than danger so it reads on frosted glass.
 inline D2D1_COLOR_F dangerStrong(float alpha = 1) { return D2D1::ColorF(0.94f, 0.36f, 0.33f, alpha); }
 

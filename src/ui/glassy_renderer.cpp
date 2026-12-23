@@ -576,7 +576,8 @@ void Renderer::drawGlassy() {
             const auto target_r = glassy_layout::topItem(g.top_focus, width, height);
             const float gy = g.top_glide.value_or(target_r.top);
             const auto gr = D2D1::RectF(target_r.left, gy, target_r.right, gy + glassy_layout::rail_btn_size);
-            brush(g.top_focus == glassy_layout::top_power ? D2D1::ColorF(0.86f, 0.24f, 0.24f, 0.95f) : buttonFill(0.95f));
+            const OwnColours own(*this, own_colours_ || g.top_focus == glassy_layout::top_power);
+            brush(g.top_focus == glassy_layout::top_power ? palette::dangerFill() : buttonFill(0.95f));
             target_->FillRoundedRectangle(corners::rect(gr, btn_rad, btn_rad), solid_.Get());
         }
 
@@ -586,14 +587,14 @@ void Renderer::drawGlassy() {
             const bool hovered = g.top_hover == i && !focused;
             const bool power = i == glassy_layout::top_power;
             if (!focused && hovered) {
-                brush(power ? D2D1::ColorF(0.85f, 0.22f, 0.22f, 0.26f) : D2D1::ColorF(1.0f, 1.0f, 1.0f, 0.13f));
+                brush(power ? palette::dangerFill(0.26f) : D2D1::ColorF(1.0f, 1.0f, 1.0f, 0.13f));
                 target_->FillRoundedRectangle(corners::rect(box(ir), btn_rad, btn_rad), solid_.Get());
-                brush(power ? D2D1::ColorF(0.95f, 0.38f, 0.38f, 0.40f) : D2D1::ColorF(1.0f, 1.0f, 1.0f, 0.20f));
+                brush(power ? palette::dangerStrong(0.40f) : D2D1::ColorF(1.0f, 1.0f, 1.0f, 0.20f));
                 target_->DrawRoundedRectangle(corners::rect(box(ir), btn_rad, btn_rad), solid_.Get(), 1.0f);
             }
             const float cx = (ir.left + ir.right) * 0.5f, cy = (ir.top + ir.bottom) * 0.5f;
             const D2D1_COLOR_F ink = focused ? (power ? gray(0.99f) : buttonInk(1.0f, true, 1.0f))
-                                             : (power && hovered ? D2D1::ColorF(1.0f, 0.58f, 0.58f, 1.0f) : gray(hovered ? 0.98f : 0.78f));
+                                             : (power && hovered ? palette::danger() : gray(hovered ? 0.98f : 0.78f));
             switch (i) {
             case glassy_layout::top_search:
                 drawSearchGlyph(cx, cy, 6.2f, ink, 1.8f);
@@ -658,9 +659,10 @@ void Renderer::drawGlassy() {
                 break;
             }
             case glassy_layout::top_power: { // Power symbol (ring + top stem)
+                const OwnColours own(*this, own_colours_ || focused); // White on red in the light interface too.
                 brush(ink);
                 target_->DrawEllipse(D2D1::Ellipse(D2D1::Point2F(cx, cy + 0.8f), 6.0f, 6.0f), solid_.Get(), 1.7f);
-                brush(focused ? D2D1::ColorF(0.86f, 0.24f, 0.24f, 1.0f) : D2D1::ColorF(0.05f, 0.06f, 0.08f, 0.95f));
+                brush(focused ? palette::dangerFill() : D2D1::ColorF(0.05f, 0.06f, 0.08f, 0.95f));
                 target_->FillRectangle(D2D1::RectF(cx - 2.8f, cy - 7.2f, cx + 2.8f, cy - 2.0f), solid_.Get());
                 line(cx, cy - 7.0f, cx, cy - 0.8f, ink, 1.9f);
                 break;

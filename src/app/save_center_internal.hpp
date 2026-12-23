@@ -1,5 +1,6 @@
 #pragma once
 // Helpers shared by the Zapisy files (save_backups.cpp, save_center.cpp, save_center_rows.cpp).
+#include "../model/counts.hpp"
 #include "../i18n/size_text.hpp"
 #include "../model/game.hpp"
 #include "../library/save_snapshots.hpp"
@@ -55,7 +56,7 @@ inline std::wstring whenLabel(uint64_t seconds) {
 }
 
 inline std::wstring filesLabel(uint32_t files, uint64_t bytes) {
-    return std::to_wstring(files) + tr(L" plików · ") + size_text::of(bytes);
+    return counts::files(files) + L" · " + size_text::of(bytes);
 }
 
 // How many backups each game keeps: AppSettings::save_backup_keep (1, 3, 5 or 10).

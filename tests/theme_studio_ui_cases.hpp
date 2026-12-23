@@ -335,7 +335,9 @@ int LauncherUiTest::themeStudio(HWND window) {
     if (app.theme_.naming || app.theme_.saved.size() != static_cast<size_t>(ready + 1) || app.theme_.active != ready ||
         app.theme_.saved[static_cast<size_t>(ready)] != L"xbox-ish mój") return 8164;
     if (!capture(L"theme-studio-ready-saved.png")) return 8165;
-    app.theme_.item = theme_ui::State::first_saved + ready; key(VK_DELETE); key(VK_DELETE);
+    app.theme_.item = theme_ui::State::first_saved + ready; key(VK_DELETE);
+    if (!app.theme_.delete_armed || !capture(L"theme-studio-delete.png")) return 8175;
+    key(VK_DELETE);
     if (app.theme_.saved.size() != static_cast<size_t>(ready)) return 8166;
 
     // Cofnij zmiany restores the look the studio opened with; Back leaves it with the changes kept on disk.

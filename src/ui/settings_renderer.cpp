@@ -322,17 +322,19 @@ void Renderer::drawSettings() {
                 const bool icon_only = Layout::isIconBadge(item);
                 const bool active = badge_hover || badge_focused;
                 if (icon_only) {
-                    fill(b, D2D1::ColorF(0.92f, 0.24f, 0.26f, badge_focused ? 0.30f : badge_hover ? 0.24f : 0.11f), 11.0f);
-                    outline(b, D2D1::ColorF(0.98f, 0.38f, 0.40f, badge_focused ? 0.98f : badge_hover ? 0.80f : 0.28f),
+                    fill(b, palette::dangerFill(badge_focused ? 0.30f : badge_hover ? 0.24f : 0.11f), 11.0f);
+                    outline(b, palette::dangerStrong(badge_focused ? 0.98f : badge_hover ? 0.80f : 0.28f),
                             badge_focused ? 2.2f : 1.1f, 11.0f);
                     desktopGlyph(desktop_ui::glyph::remove, (b.left + b.right) * 0.5f, y, 18.0f,
-                                 active ? D2D1::ColorF(1.0f, 0.72f, 0.72f, 1.0f) : D2D1::ColorF(0.98f, 0.42f, 0.44f, 0.95f));
+                                 palette::danger(active ? 1.0f : 0.88f));
                 } else {
-                    fill(b, D2D1::ColorF(0.84f, 0.18f, 0.22f, active ? 0.96f : 0.88f), 11.0f);
-                    outline(b, D2D1::ColorF(1.0f, 0.62f, 0.64f, 0.98f), badge_focused ? 2.2f : 1.4f, 11.0f);
-                    desktopGlyph(desktop_ui::glyph::remove, b.left + 20.0f, y, 16.0f, D2D1::ColorF(1.0f, 1.0f, 1.0f, 0.98f));
-                    textLine(item.badge, b.left + 36.0f, y, b.right - 12.0f - (b.left + 36.0f), toast_sub_font_.Get(),
-                             D2D1::ColorF(1.0f, 1.0f, 1.0f, 0.98f), DWRITE_TEXT_ALIGNMENT_LEADING);
+                    if (badge_focused) outline(b, gray(1), 2.2f, 11.0f);
+                    const OwnColours own(*this);
+                    fill(b, palette::dangerFill(active ? 1.0f : 0.9f), 11.0f);
+                    // The bin and the word, in the middle.
+                    const float word = std::min(textAdvance(item.badge, toast_sub_font_.Get()) + 2, b.right - b.left - 40), start = (b.left + b.right - word - 24) * 0.5f;
+                    desktopGlyph(desktop_ui::glyph::remove, start + 8.0f, y, 16.0f, gray(1));
+                    labelLine(item.badge, start + 24.0f, y, word, toast_sub_font_.Get(), gray(1), DWRITE_TEXT_ALIGNMENT_LEADING);
                 }
             } else {
                 fill(b, uiAccent(badge_hover ? 0.32f : 0.16f), (b.bottom - b.top) * 0.5f);

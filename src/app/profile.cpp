@@ -6,6 +6,7 @@
 // index's counts, and the library per platform. Opening it reads in the background what Steam's
 // own files say was unlocked since the last look, the Steam account's picture and the latest
 // achievements' icons; the page fills in as they come.
+#include "../model/counts.hpp"
 #include "launcher.hpp"
 #include "../platform/unix_time.hpp"
 #include "profile_scan.hpp"
@@ -290,7 +291,7 @@ void Launcher::profileTile(DrawerDashboard& tile) {
         c.profile_initials = initialsOf(c.profile_name);
         c.profile_value = minutes ? hoursMinutes(minutes) + tr(L" w tym tygodniu") : std::wstring(tr(L"W tym tygodniu bez gry"));
         const auto unlocks = achievement_history::since(history_, now >= 7 * 86400 ? now - 7 * 86400 : 0);
-        c.profile_caption = tr(L"Ostatnio: ") + std::to_wstring(week.games) + tr(L" gier") + L"  \u00b7  " + std::to_wstring(unlocks) + tr(L" osiągnięć");
+        c.profile_caption = tr(L"Ostatnio: ") + counts::games(week.games) + L"  \u00b7  " + counts::achievements(unlocks);
         uint64_t longest = 0;
         for (const auto ms : week.day_ms) longest = std::max(longest, ms);
         for (size_t i = 0; i < 7; ++i) c.profile_week[i] = longest ? static_cast<float>(week.day_ms[i]) / static_cast<float>(longest) : 0;
@@ -351,9 +352,9 @@ void Launcher::rebuildProfile() {
     size_t perfect = 0;
     for (const auto& [key, value] : progress) { unlocked_total += value.unlocked; perfect += value.total && value.unlocked >= value.total; }
     unlocked_total = std::max<uint64_t>(unlocked_total, history_.unlocks.size());
-    p.subtitle = std::to_wstring(games.size()) + tr(L" gier");
+    p.subtitle = counts::games(games.size());
     if (library_minutes >= 60) p.subtitle += L"  \u00b7  " + std::to_wstring(library_minutes / 60) + tr(L" godz. łącznie");
-    if (unlocked_total) p.subtitle += L"  \u00b7  " + std::to_wstring(unlocked_total) + tr(L" osiągnięć");
+    if (unlocked_total) p.subtitle += L"  \u00b7  " + counts::achievements(unlocked_total);
 
     // Images: the picture, then covers and icons as they are needed.
     renderer_.resetProfileImages(0);
@@ -471,9 +472,9 @@ void Launcher::rebuildProfile() {
         const auto found = per.find(slot);
         if (found == per.end() || !found->second.games) return;
         const auto minutes = found->second.minutes;
-        profile_ui::Platform item{source, std::move(brand), std::move(name), std::move(account), std::to_wstring(found->second.games) + tr(L" gier"),
+        profile_ui::Platform item{source, std::move(brand), std::move(name), std::move(account), counts::games(found->second.games),
                                   !minutes ? std::wstring{} : minutes >= 60 ? std::to_wstring(minutes / 60) + tr(L" godz.") : hoursMinutes(minutes), connected};
-        if (found->second.unlocked) item.hours += (item.hours.empty() ? L"" : L"  \u00b7  ") + std::to_wstring(found->second.unlocked) + tr(L" osiągnięć");
+        if (found->second.unlocked) item.hours += (item.hours.empty() ? L"" : L"  \u00b7  ") + counts::achievements(found->second.unlocked);
         p.platforms.push_back(std::move(item));
     };
     const auto local_only = std::wstring(tr(L"Lokalne instalacje"));

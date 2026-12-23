@@ -1,4 +1,5 @@
 #include "launcher_ui_test.hpp"
+#include "../src/ui/glassy_layout.hpp"
 #include "fixture_path.hpp"
 #ifdef _WIN32
 #include <psapi.h>

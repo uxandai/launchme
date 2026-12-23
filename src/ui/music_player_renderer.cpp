@@ -1,6 +1,7 @@
 // Renderer: Built-in Soundtrack Player (TV full screen, Desktop docked page, and Desktop Spotify-style bottom bar).
 // Uses Launchme's native backdrop, frosted glass panels, pill buttons, vector Back arrow, desktopCard/specular rim,
 // and CropFocus-aware square cover art so both Tryb TV and Desktop feel 100% native.
+#include "../model/counts.hpp"
 #include "renderer.hpp"
 #include "renderer_internal.hpp"
 #include "desktop_render_internal.hpp"
@@ -172,7 +173,7 @@ void Renderer::drawMusicPlayer() {
             sub += tr(L"Do instalacji");
         } else if (!v.tracks.empty()) {
             if (!sub.empty()) sub += L" · ";
-            sub += std::to_wstring(v.tracks.size()) + L" " + std::wstring(tr(L"utworów"));
+            sub += counts::tracks(v.tracks.size());
         }
         textLine(sub, tx, cov.top + 50.0f, tw, settings_body_font_.Get(), palette::gray(0.66f, alpha), DWRITE_TEXT_ALIGNMENT_LEADING);
 
@@ -690,7 +691,7 @@ void Renderer::drawDesktopMusicPlayer() {
             sub += tr(L"Do instalacji");
         } else if (!v.tracks.empty()) {
             if (!sub.empty()) sub += L" · ";
-            sub += std::to_wstring(v.tracks.size()) + L" " + std::wstring(tr(L"utworów"));
+            sub += counts::tracks(v.tracks.size());
         }
         textLine(sub, tx, cov.top + 44.0f, tw, desktop_font_.Get(), palette::muted(), DWRITE_TEXT_ALIGNMENT_LEADING);
 

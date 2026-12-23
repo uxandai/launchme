@@ -173,7 +173,8 @@ void Renderer::drawDesktopTitlebar(const Layout& layout, const View& view) {
         const auto r = layout.windowButton(i);
         const Target target = i == 0 ? Target::minimize : i == 1 ? Target::maximize : Target::close;
         const bool hover = view.hover.target == target || (i == 1 && view.max_hover);
-        if (hover) desktopFill(r, 0, i == 2 ? rgb(0.77f, 0.17f, 0.11f) : gray(1, 0.08f));
+        if (hover) desktopFill(r, 0, i == 2 ? palette::dangerFill() : gray(1, 0.08f));
+        const OwnColours own(*this, own_colours_ || (hover && i == 2)); // White on red in the light interface too.
         const wchar_t g = i == 0 ? glyph::minimize : i == 1 ? (view.maximized ? glyph::restore : glyph::maximize) : glyph::window_close;
         desktopGlyph(g, (r.left + r.right) * 0.5f, cy, 10, gray(hover ? 1.0f : 0.82f, hover ? 1.0f : ink_alpha));
     }

@@ -2,6 +2,7 @@
 // Ludusavi, the cloud), the list of every game with its state of protection, one game's page (its
 // cloud, its save files, every backup with Przywróć), the emulators and one emulator's page.
 // What the rows do is in save_center.cpp.
+#include "../model/counts.hpp"
 #include "launcher.hpp"
 #include "save_center_internal.hpp"
 #include "../library/emulators.hpp"
@@ -16,9 +17,7 @@ using save_center::filesLabel;
 using save_center::whenLabel;
 
 namespace {
-std::wstring backupsCount(size_t count) {
-    return std::to_wstring(count) + L" " + (count == 1 ? tr(L"kopia") : (count % 10 >= 2 && count % 10 <= 4 && (count % 100 < 10 || count % 100 >= 20)) ? tr(L"kopie") : tr(L"kopii"));
-}
+std::wstring backupsCount(size_t count) { return counts::backups(count); }
 }
 
 // The games of the list: installed PC games, emulated games, and any game with a backup of its own.
@@ -244,8 +243,8 @@ std::vector<Row> Launcher::saveCenterRows() {
         if (s.sort == 1) std::stable_sort(entries.begin(), entries.end(), [](const Entry& a, const Entry& b) { return a.status.last > b.status.last; });
         const size_t shown = s.all || !query.empty() ? entries.size() : std::min(entries.size(), first_ones);
         section = entries.empty() ? std::wstring(tr(L"Brak gier")) :
-                  shown < entries.size() ? std::to_wstring(shown) + L" / " + std::to_wstring(entries.size()) + L" " + tr(L"gier")
-                                         : std::to_wstring(entries.size()) + L" " + tr(L"gier");
+                  shown < entries.size() ? std::to_wstring(shown) + L" / " + counts::games(entries.size())
+                                         : counts::games(entries.size());
         for (size_t i = 0; i < shown; ++i) {
             const auto& [game, status] = entries[i];
             const bool safe = status.ludusavi || status.own || status.steam_cloud || status.aurelia;
@@ -258,7 +257,7 @@ std::vector<Row> Launcher::saveCenterRows() {
         }
         if (shown < entries.size())
             add({Id::save_show_all, Control::action, tr(L"Pokaż wszystkie"), tr(L"Albo wpisz nazwę w Szukaj gry."),
-                 std::to_wstring(entries.size()) + L" " + tr(L"gier")});
+                 counts::games(entries.size())});
         return rows;
     }
 
@@ -269,7 +268,7 @@ std::vector<Row> Launcher::saveCenterRows() {
         const bool busy = s.busy.contains("emu:" + frame->key);
         if (found != s.found.end()) {
             Row now{Id::save_backup_now, Control::action, tr(L"Zrób kopię wszystkich zapisów"),
-                    filesLabel(found->files, found->bytes) + L" · " + std::to_wstring(found->folders.size()) + L" " + tr(L"folderów"),
+                    filesLabel(found->files, found->bytes) + L" · " + counts::folders(found->folders.size()),
                     busy ? tr(L"Kopiowanie…") : tr(L"Zrób kopię")};
             now.key = "emu:" + frame->key;
             now.locked = busy || found->folders.empty();
@@ -330,7 +329,7 @@ std::vector<Row> Launcher::saveCenterRows() {
                 for (const auto& snapshot : own->second) if (!snapshot.undo) last = std::max(last, snapshot.when);
             Row row{Id::save_emulator_entry, Control::page, emulator.name,
                     emulator.folders.empty() ? std::wstring(tr(L"Nie znaleziono folderów zapisów"))
-                                             : filesLabel(emulator.files, emulator.bytes) + L" · " + std::to_wstring(emulator.folders.size()) + L" " + tr(L"folderów"),
+                                             : filesLabel(emulator.files, emulator.bytes) + L" · " + counts::folders(emulator.folders.size()),
                     last ? whenLabel(last) : std::wstring(tr(L"Brak kopii"))};
             row.page = Page::save_emulator;
             row.key = key;
@@ -392,7 +391,7 @@ std::vector<Row> Launcher::saveCenterRows() {
     {
         Row row{Id::page, Control::page, tr(L"Emulatory"),
                 tr(L"Kopie całych folderów zapisów."),
-                s.loaded ? std::to_wstring(s.found.size()) + L" " + tr(L"emulatorów") : loading};
+                s.loaded ? counts::emulators(s.found.size()) : loading};
         row.page = Page::save_emulators;
         row.key = std::to_string(static_cast<int>(Page::save_emulators));
         add(std::move(row));

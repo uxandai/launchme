@@ -96,6 +96,38 @@ int LauncherUiTest::compatPages(HWND window) {
         if (!capture(desktop ? L"system-storage-page-desktop.png" : L"system-storage-page-tv.png")) return 12614;
         app.closeSettingsPage();
     }
+    // The games on a disk, each with a bin; the red one asks once more.
+    auto library = std::make_unique<LibraryMessage>(); library->account = 1;
+    const wchar_t* names[] = {L"Alan Wake", L"Celeste", L"Hades"};
+    for (uint32_t i = 0; i < 3; ++i) {
+        Game game{9700 + i, names[i]};
+        game.installed = true;
+        library->games.push_back(std::move(game));
+    }
+    app.onLibrary(std::move(library));
+    for (const bool desktop : {true, false}) {
+        app.setDesktopMode(desktop);
+        app.openSettings();
+        app.settings_state_.selectCategory(static_cast<int>(settings_ui::Category::system)); app.buildSettingsRows();
+        app.openSettingsPage(Page::storage); app.openSettingsPage(Page::storage_games);
+        app.storageCancel();
+        app.storage_.measured = true; app.storage_.games.clear();
+        for (uint32_t i = 0; i < 3; ++i) {
+            storage::GameSizeEntry entry;
+            entry.key = gameKey(app.public_library_[i]); entry.name = app.public_library_[i].name; entry.platform = L"Steam"; entry.bytes = (30ull - 9 * i) << 30;
+            app.storage_.games.push_back(std::move(entry));
+        }
+        app.storage_.confirm_delete_key = app.storage_.games[1].key;
+        app.buildSettingsRows();
+        int first = -1, bins = 0;
+        for (size_t i = 0; i < app.settings_rows_.size(); ++i)
+            if (app.settings_rows_[i].badge_danger && ++bins == 1) first = static_cast<int>(i);
+        if (bins != 3) return 12615;
+        app.desktop_strip_hover_ = 2; app.settings_hover_badge_ = first; // The window's X and the first bin under the pointer.
+        if (!capture(desktop ? L"system-storage-games-desktop.png" : L"system-storage-games-tv.png")) return 12616;
+        app.desktop_strip_hover_ = -1; app.settings_hover_badge_ = -1;
+        app.closeSettingsPage(); app.closeSettingsPage();
+    }
     return 0;
 }
 

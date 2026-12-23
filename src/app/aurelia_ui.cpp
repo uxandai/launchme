@@ -1,6 +1,7 @@
 // Aurelia's management pages (src/ui/aurelia_view.hpp): setup, a game's management and its cloud,
 // DLC, versions, Workshop and library pages. One modal for Tryb TV and the desktop window; the
 // friends list and chat live in the drawer instead (src/app/friend_chat.cpp).
+#include "../model/counts.hpp"
 #include "launcher.hpp"
 #include "../i18n/size_text.hpp"
 #include "../library/compat_tools.hpp"
@@ -639,7 +640,7 @@ void Launcher::aureliaReportDuplicates() {
                 bytes += d.reclaimable;
                 if (i < 3) names += (names.empty() ? L"" : L", ") + (d.name.empty() ? std::to_wstring(d.app) : d.name);
             }
-            message = std::to_wstring(list->size()) + tr(L" gier w kilku bibliotekach: ") + names + (list->size() > 3 ? L"…" : L"") +
+            message = counts::games(list->size()) + tr(L" w kilku bibliotekach: ") + names + (list->size() > 3 ? L"…" : L"") +
                       L" · " + size_text::of(bytes) + tr(L" do odzyskania. Usuń zbędne kopie ręcznie po zamknięciu Steam.");
         }
         if (app.aurelia_ui_.open && app.aurelia_page_generation_ == generation) { app.aurelia_ui_.busy = false; app.aurelia_ui_.status = message; app.aureliaRows(); }

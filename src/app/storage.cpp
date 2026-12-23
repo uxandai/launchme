@@ -3,6 +3,7 @@
 // or last played (asc/desc) with square game covers, cross-store duplicates, cache cleanup, and
 // 2-press confirmed uninstall / Trash deletion for Steam/Aurelia, Epic, GOG, Xbox, Amazon, DRM-free,
 // ROMs and custom games.
+#include "../model/counts.hpp"
 #include "launcher.hpp"
 #include "../i18n/size_text.hpp"
 #include "../artwork/cover_cache.hpp"
@@ -70,11 +71,6 @@ std::wstring gameStoreLabel(const Game& game) {
     if (game.kind == GameKind::nonsteam && !game.platform.empty() && game.platform != L"PC")
         return game.platform;
     return sourceName(game.source);
-}
-
-std::wstring gamesCountLabel(size_t count) {
-    if (count == 1) return L"1 " + std::wstring(tr(L"gra"));
-    return std::to_wstring(count) + L" " + std::wstring(tr(L"gier"));
 }
 
 std::vector<uint8_t> readImageBytes(const std::filesystem::path& path) {
@@ -563,7 +559,7 @@ std::vector<Row> Launcher::storageSettingsRows() const {
         });
 
         section = (active_drive.empty() ? std::wstring(tr(L"Zainstalowane gry")) : active_drive) +
-                  L" · " + gamesCountLabel(list.size()) + L" · " + size_text::of(subset_bytes);
+                  L" · " + counts::games(list.size()) + L" · " + size_text::of(subset_bytes);
         for (const auto* g : list) add(makeGameRow(*g));
         return rows;
     }
@@ -591,7 +587,7 @@ std::vector<Row> Launcher::storageSettingsRows() const {
             const uint64_t other = used >= d.games_bytes ? used - d.games_bytes : 0;
             std::wstring desc;
             if (d.game_count > 0)
-                desc = tr(L"Gry: ") + size_text::of(d.games_bytes) + L" (" + gamesCountLabel(d.game_count) + L") · " +
+                desc = tr(L"Gry: ") + size_text::of(d.games_bytes) + L" (" + counts::games(d.game_count) + L") · " +
                        tr(L"Inne: ") + size_text::of(other) + L" · ";
             desc += tr(L"Wolne: ") + size_text::of(d.free) + L" / " + size_text::of(d.capacity);
             Row row{Id::storage_drive, Control::page, std::move(title), std::move(desc),
@@ -609,7 +605,7 @@ std::vector<Row> Launcher::storageSettingsRows() const {
         section = tr(L"Biblioteka na dysku");
         Row all_games{Id::page, Control::page, tr(L"Wszystkie zainstalowane gry"),
                       tr(L"Wszystkie gry według rozmiaru lub ostatniego grania; tu je odinstalujesz."),
-                      gamesCountLabel(s.games.size()) + L" · " + size_text::of(s.total_games_bytes)};
+                      counts::games(s.games.size()) + L" · " + size_text::of(s.total_games_bytes)};
         all_games.page = Page::storage_games;
         all_games.key.clear();
         all_games.icon = 0xE8F1; // Library icon badge.
