@@ -67,7 +67,7 @@ void Renderer::drawMetro() {
 void Renderer::drawMetroTabs() {
     const auto& tabs = context_->metro_tabs;
     // "Pasek kategorii": the library's strip in the middle at the top takes the tabs' place (drawHomeTabs).
-    if (!context_->home_tabs.empty()) { metro_tab_rects_.clear(); return; }
+    if (!context_->home_tabs.empty() || context_->home_categories_off) { metro_tab_rects_.clear(); return; }
     if (tabs.empty() || !metro_tab_font_) return;
     std::vector<float> lefts(tabs.size()), widths(tabs.size());
     float at = 0;
@@ -263,6 +263,11 @@ void Renderer::drawMetroTile(const GameCard& card, size_t index) {
             target_->FillGeometry(shape.Get(), solid_.Get());
         }
         drawMetroGlyph(Role::all, x + tile_w * 0.5f, glyph_y, glyph_size * 0.8f, gray(0.95f, transparency));
+    } else if (game.kind == GameKind::back) { // A console opened in place: the way out of its page.
+        brush(gray(1, 0.08f * transparency));
+        target_->FillGeometry(shape.Get(), solid_.Get());
+        const float side = std::min(tile_w, tile_h);
+        drawXmbTileIcon(card, index, x + (tile_w - side) * 0.5f, y + (tile_h - side) * 0.42f, side, transparency);
     } else {
         constexpr float palette[4][3] = {{0.13f, 0.21f, 0.24f}, {0.20f, 0.20f, 0.30f}, {0.28f, 0.20f, 0.17f}, {0.15f, 0.24f, 0.20f}};
         const int tone = static_cast<int>(game.app_id % 4);

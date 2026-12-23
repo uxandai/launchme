@@ -9,7 +9,10 @@
 
 #include <algorithm>
 
+void Launcher::bottomBar() { if (mainTabs()) navigationBoundary(); else openQuick(); }
+
 void Launcher::openQuick() {
+    if (mainTabs()) { mainTabFocus(mainTabIndex()); if (mainTabsFocused()) audio_.navigate(); return; }
     if ((category_ != 0 && !metroActive() && !psfiveActive() && !flixActive()) || pending_launch_ || friends_open_ || category_menu_open_) return;
     dismissMenu();
     snitch_profile_focus_ = false;
@@ -57,6 +60,7 @@ void Launcher::quickFold(bool back) {
 
 void Launcher::quickMove(int amount) {
     if (!quick_open_ || !amount) return;
+    if (mainTabs()) { mainMoreMove(amount, 0); return; }
     if (music_.popup_open) { musicPopupKey(amount < 0 ? VK_LEFT : VK_RIGHT, false); return; }
     // The compact Kontrolery / Dźwięk menu over the bar takes Left / Right (the volume, or back to the bar).
     if (device_popup_ && !device_popup_->overlay) { devicePopupKey(amount < 0 ? VK_LEFT : VK_RIGHT, false); return; }
@@ -71,6 +75,7 @@ void Launcher::quickMove(int amount) {
 
 void Launcher::quickAccept() {
     if (!quick_open_) return;
+    if (mainTabs()) { mainMoreAccept(); return; }
     if (music_.popup_open) { musicPopupKey(VK_RETURN, false); return; }
     if (device_popup_ && !device_popup_->overlay) { devicePopupAccept(); return; }
     const auto action = quick_menu::action(quick_selected_, quick_menu::store_slots, false, settings_.screenshots_bar, quickBarMask());
@@ -88,6 +93,10 @@ void Launcher::quickAccept() {
     // Znajomi: who is playing or online, over the button (the whole list in Snitch's dock and with the full panels).
     if (action == quick_menu::Action::friends && devicePopupWanted()) { openFriendsPopup(); return; }
     closeQuick();
+    quickRun(action);
+}
+
+void Launcher::quickRun(quick_menu::Action action) {
     if (action == quick_menu::Action::search) openSearch();
     else if (action == quick_menu::Action::library) openLibrary();
     else if (action == quick_menu::Action::store) openStores();
@@ -164,20 +173,20 @@ void Launcher::focusCategoryRail(bool focus) {
 
 void Launcher::openCategoryMenu() {
     if (categoryRailActive()) { focusCategoryRail(true); return; }
-    if (metroActive() || snitchActive() || glassyActive()) return; // Metro has tabs; snitch has no categories; Glassy uses LB/RB.
-    if (psfiveActive() && (categories_.size() <= psfiveVisibleTabs() || psfiveStrip())) return; // The strip has every category.
+    if (!mainTabs() && (metroActive() || snitchActive() || glassyActive())) return; // Metro has tabs; snitch has no categories; Glassy uses LB/RB.
+    if (psfiveDropdown() && (categories_.size() <= psfiveVisibleTabs() || psfiveStrip())) return; // The strip has every category.
     if (categories_.size() < 2 || pending_launch_) return;
     dismissMenu();
     if (friends_open_) closeFriends();
     category_cursor_ = static_cast<int>(category_);
-    if (psfiveActive()) {
+    if (psfiveDropdown()) {
         category_cursor_ = std::max(static_cast<int>(psfiveVisibleTabs()), category_cursor_);
         psfive_action_ = -1;
         psfive_top_ = static_cast<int>(psfiveVisibleTabs());
     }
     category_menu_scroll_ = 0;
     ensureCategoryCursorVisible();
-    if (psfiveActive()) {
+    if (psfiveDropdown()) {
         psfive_menu_motion_.row.snap(static_cast<float>(category_cursor_));
         psfive_menu_motion_.scroll.snap(category_menu_scroll_);
         psfive_menu_motion_.valid = true;
@@ -198,14 +207,14 @@ void Launcher::categoryMenuHorizontal(int amount, bool repeated) {
     if (!category_menu_open_ || !amount) return;
     // PSfive's dropdown belongs to the top bar: leave it for the adjacent tab/icon,
     // without accepting the highlighted category. The side drawer keeps its keyboard shortcuts.
-    if (psfiveActive()) navigate(amount);
+    if (psfiveDropdown()) navigate(amount);
     else if (amount > 0) categoryMenuAccept();
     else if (!repeated) closeCategoryMenu();
 }
 
 void Launcher::categoryMenuMove(int amount) {
     if (!category_menu_open_ || categories_.empty()) return;
-    const int first = psfiveActive() ? static_cast<int>(psfiveVisibleTabs()) : 0;
+    const int first = psfiveDropdown() ? static_cast<int>(psfiveVisibleTabs()) : 0;
     if (first >= static_cast<int>(categories_.size())) { closeCategoryMenu(); return; }
     const int next = std::clamp(category_cursor_ + amount, first, static_cast<int>(categories_.size()) - 1);
     if (next == category_cursor_) { navigationBoundary(); return; }
@@ -216,7 +225,7 @@ void Launcher::categoryMenuMove(int amount) {
 }
 
 void Launcher::ensureCategoryCursorVisible() {
-    if (psfiveActive()) {
+    if (psfiveDropdown()) {
         const auto layout = renderer_.psfiveMoreMenu(categories_.size(), psfiveVisibleTabs());
         const float row = layout.rowTop(category_cursor_, category_menu_scroll_);
         if (row < layout.top()) category_menu_scroll_ += row - layout.top();
@@ -236,7 +245,7 @@ void Launcher::ensureCategoryCursorVisible() {
 
 void Launcher::scrollCategoryMenu(int amount) {
     if (!category_menu_open_) return;
-    if (psfiveActive()) {
+    if (psfiveDropdown()) {
         const auto layout = renderer_.psfiveMoreMenu(categories_.size(), psfiveVisibleTabs());
         category_menu_scroll_ = std::clamp(category_menu_scroll_ + amount * layout.row_height, 0.0f, layout.maxScroll());
         InvalidateRect(hwnd_, nullptr, FALSE);

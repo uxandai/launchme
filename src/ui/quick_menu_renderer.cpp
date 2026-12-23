@@ -12,7 +12,7 @@ using Microsoft::WRL::ComPtr;
 using namespace render_detail;
 
 void Renderer::drawQuickShade() {
-    if (context_->snitch) return;
+    if (context_->snitch || context_->main_top) return;
     const float alpha = smoothFade(context_->quick_progress);
     if (alpha < 0.004f) return;
     brush(color(0, 0, 0, (context_->overlay_glass ? 0.38f : 0.73f) * alpha)); // The glass bar dims the home less.
@@ -20,6 +20,7 @@ void Renderer::drawQuickShade() {
 }
 
 void Renderer::drawQuickPanel() {
+    if (context_->main_top && !context_->guide_overlay) { drawMainMore(); return; }
     if (context_->overlay_glass && !(context_->snitch && !context_->guide_overlay)) { drawGlassBar(); return; }
     const bool snitch = context_->snitch && !context_->guide_overlay;
     const float focus_alpha = smoothFade(context_->quick_progress);

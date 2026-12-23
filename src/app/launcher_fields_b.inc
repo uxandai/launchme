@@ -293,6 +293,7 @@
     IndexGlide flix_rail_glide_; // Flix → Pasek boczny: the white disc between its icons.
     IndexGlide settings_choice_glide_; // Settings picker highlight.
     IndexGlide library_tab_glide_;     // The library's category tab strip.
+    IndexGlide main_tab_glide_, main_more_column_, main_more_row_;
     IndexGlide home_tab_glide_;        // Flix's "Pasek kategorii" (Metro's glides with metro_tab_).
     IndexGlide library_flow_;          // Półka: Cover Flow's gliding centre (a fractional card index).
     // Settings picker fade (paint.cpp): open or not at the last paint, when that changed, and the

@@ -442,7 +442,11 @@ LRESULT CALLBACK windowProc(HWND hwnd, UINT message, WPARAM wparam, LPARAM lpara
                 const bool shoulder_next = wparam == VK_NEXT || (qe_shoulder && wparam == 'E');
                 const bool shoulder = shoulder_prev || shoulder_next;
                 const int shoulder_dir = shoulder_prev ? -1 : 1;
-                if (shoulder && app->glanceOpen() && !app->friendsOpen()) app->glanceStepSection(shoulder_dir);
+                if (shoulder && app->mainTabsReady()) {
+                    if (GetKeyState(VK_CONTROL) & 0x8000) app->mainCategoryStep(shoulder_dir);
+                    else if (!(lparam & (1LL << 30))) app->mainTabStep(shoulder_dir);
+                }
+                else if (shoulder && app->glanceOpen() && !app->friendsOpen()) app->glanceStepSection(shoulder_dir);
                 else if (shoulder && app->companionOpen() && !app->friendsOpen()) app->companionScroll(-shoulder_dir);
                 else if (shoulder_prev && app->artworkOpen()) app->artworkPage(-1);
                 else if (shoulder_next && app->artworkOpen()) app->artworkPage(1);

@@ -5432,6 +5432,15 @@ constexpr Entry entries[] = {
     {L"Strona z moda", L"Mod page"},
     {L"Mapa na żywo albo ekwipunek z moda: port, na którym mod pokazuje swoją stronę. Zobaczysz ją na telefonie przy grze.", L"A live map or inventory from a mod: the port on which the mod shows its page. You will see it on the phone next to the game."},
     {L"Port to liczba od 1024 do 65535.", L"The port is a number from 1024 to 65535."},
+    {L"Pasek u góry", L"Bar at the top"},
+    {L"Nic", L"Nothing"},
+    {L"Zakładki: Start, Biblioteka, Ustawienia i Więcej. Kategorie są wtedy obok nich, a dolny pasek w Więcej.", L"Tabs: Start, Library, Settings and More. The categories then stand beside them and the bottom bar moves into More."},
+    {L"Podstawowe", L"Basic"},
+    {L"Podstawowe ustawienia", L"Basic settings"},
+    {L"Bez opcji technicznych i rzadko zmienianych. Wyszukiwarka nadal znajduje wszystkie.", L"Without the technical and rarely changed options. The search still finds them all."},
+    {L"Ustawienia zaawansowane", L"Advanced settings"},
+    {L"Ukryte w trybie podstawowym: ", L"Hidden in the basic mode: "},
+    {L"Nie wysłano.", L"Not sent."},
 };
 } // namespace
 

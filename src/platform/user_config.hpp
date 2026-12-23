@@ -688,6 +688,11 @@ struct AppSettings {
     bool screenshot_custom_pad_lt = false;  // Whether analog L2/LT is part of the custom pad chord.
     // System → Streaming (Sunshine / Apollo): integration toggle, host URL, username, and opted-in games.
     bool show_battery = true, show_wifi = true; // On the home screen of a computer with a battery (src/app/device_status.cpp).
+    // What stands at the top of the home: the categories (each layout's own way), the launcher's tabs (Start, Biblioteka,
+    // Ustawienia, Więcej: src/app/main_tabs.cpp) or nothing. XMB, Snitch and Glassy have a menu of their own.
+    bool settings_basic = false; // Settings without the technical and rarely changed rows (src/ui/settings_basic.hpp).
+    enum class HomeTop { categories, tabs, hidden };
+    HomeTop home_top = HomeTop::categories;
     bool home_inside = false; // A console's or store's tile opens in its own row (src/app/home_inside.cpp).
     bool phone = false;     // launchme in the phone's browser (src/app/phone.cpp).
     int phone_live_port = 0; // A mod's page for the phone (src/net/phone_live.hpp); 0: only the known ones.

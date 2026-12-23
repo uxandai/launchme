@@ -279,7 +279,7 @@ void Renderer::drawDesktopSettings() {
         } else desktopGlyph(settings_sheet::categoryGlyph(i), r.left + 20, cy, 15, active ? palette::text() : gray(0.62f));
         labelLine(tr(settings_ui::categories[i].title), r.left + 42, cy, r.right - r.left - 50,
                  active ? desktop_strong_font_.Get() : desktop_font_.Get(), active ? palette::text() : gray(0.8f));
-        if (view.keyboard && !state.options && !state.pageBackFocused() && active) desktopFocusRing(r, 8);
+        if (view.keyboard && !state.options && !state.pageBackFocused() && !state.modeFocused() && active) desktopFocusRing(r, 8);
     }
     // The page's heading.
     const float left = L.contentLeft(), right = L.contentRight();
@@ -292,7 +292,8 @@ void Renderer::drawDesktopSettings() {
         if (view.keyboard && state.pageBackFocused()) desktopFocusRing(b, 15);
         heading_left = b.right + 10;
     }
-    textLine(inline_search ? std::wstring(tr(L"Wyniki wyszukiwania")) : page_title, heading_left, L.headingY(), right - heading_left, desktop_heading_font_.Get(), palette::text());
+    textLine(inline_search ? std::wstring(tr(L"Wyniki wyszukiwania")) : page_title, heading_left, L.headingY(), right - heading_left - (context_->settings_mode ? 248 : 0), desktop_heading_font_.Get(), palette::text());
+    if (context_->settings_mode) drawSettingsMode(L.modeSwitch(), *context_->settings_mode, view.keyboard && state.modeFocused(), desktop_small_font_.Get());
     if (inline_search)
         textLine(L"„" + view.settings_search_query + L"”", left, L.headingY() + 26, right - left, desktop_small_font_.Get(), palette::muted());
     else if (!subpage && *settings_ui::categories[category].description)

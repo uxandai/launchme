@@ -42,6 +42,7 @@ void Launcher::openSettings() {
     profiles_.settings_open = false; // An administrator's PIN opens them once.
     color_editor_ = {};
     settings_page_exits_ = false;
+    settings_reveal_ = false;
     platforms_all_ = false; // Biblioteka: "Więcej platform" starts closed.
     settings_state_.closeAll();
     settings_search_query_.clear();
@@ -163,9 +164,17 @@ void Launcher::settingsMove(int amount) {
         settings_state_.editing = false;
         const int previous = settings_state_.category;
         const int row = settings_state_.row();
-        const bool back = settings_state_.backFocused() || settings_state_.pageBackFocused();
+        const bool back = settings_state_.backFocused() || settings_state_.pageBackFocused(), mode = settings_state_.modeFocused();
+        if (settings_state_.modeFocused()) { // The switch beside the heading: Down to the rows.
+            if (amount < 0) { navigationBoundary(); return; }
+            settings_state_.enter(static_cast<int>(settings_rows_.size()));
+        } else if (amount < 0 && settings_state_.options && row == 0 && settingsModeShown()) {
+            settings_state_.options = false;
+            settings_state_.mode_focused = true;
+            audio_.navigate(); InvalidateRect(hwnd_, nullptr, FALSE); return;
+        } else
         settings_state_.move(amount, static_cast<int>(settings_rows_.size()));
-        if (previous == settings_state_.category && row == settings_state_.row() && back == (settings_state_.backFocused() || settings_state_.pageBackFocused())) {
+        if (previous == settings_state_.category && row == settings_state_.row() && !mode && back == (settings_state_.backFocused() || settings_state_.pageBackFocused())) {
             navigationBoundary(); return;
         }
         if (settings_state_.category != previous) buildSettingsRows();
@@ -334,6 +343,12 @@ void Launcher::settingsAdjust(int amount) {
         settings_secret_cancel_ = cancel; audio_.navigate(); InvalidateRect(hwnd_, nullptr, FALSE);
         return;
     }
+    if (settings_state_.modeFocused()) { // Left on Podstawowe goes on to the categories.
+        if (amount < 0 && settings_.settings_basic) { settings_state_.mode_focused = false; audio_.navigate(); InvalidateRect(hwnd_, nullptr, FALSE); return; }
+        settingsMode(amount < 0);
+        settings_state_.options = false; settings_state_.mode_focused = true;
+        return;
+    }
     if (!settings_state_.options) {
         if (settings_state_.pageBackFocused()) {
             if (amount < 0) settings_state_.page_back_focused = false; // Left goes to the category rail.
@@ -407,6 +422,7 @@ void Launcher::settingsActivate() {
     // The key/text dialog: Save, or Cancel (Left) as Esc does.
     if (editingSecret() && settings_secret_browse_) { browseCompanionImport(); return; }
     if (editingSecret() && settings_secret_cancel_) { back(); return; }
+    if (settings_state_.modeFocused()) { settingsMode(!settings_.settings_basic); settings_state_.options = false; settings_state_.mode_focused = true; return; }
     if (settings_state_.backFocused() || settings_state_.pageBackFocused()) { back(); return; }
     if (!settings_state_.options) {
         settings_state_.enter(static_cast<int>(settings_rows_.size()));
@@ -850,6 +866,7 @@ void Launcher::settingsClick(float x, float y) {
         else if (!layout.picker(count).contains(x, y)) back();
         return;
     }
+    if (settingsModeShown() && layout.modeSwitch().contains(x, y)) { settingsMode(x < (layout.modeSwitch().left + layout.modeSwitch().right) * 0.5f); return; }
     if (settings_state_.subpage() && layout.pageBack().contains(x, y)) { back(); return; }
     if (layout.backButton().contains(x, y)) {
         settings_state_.options = settings_state_.editing = false;

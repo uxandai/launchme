@@ -42,9 +42,11 @@ int main() {
         }
     }
     CHECK(pictures > characters.size());
-    const auto page = embedded_resources::find(65000);
-    CHECK(page && std::string_view(reinterpret_cast<const char*>(page->data()), page->size()).find("<html") != std::string_view::npos);
-    CHECK(!embedded_resources::find(1999) && !embedded_resources::find(65001) && !embedded_resources::find(-1));
+    for (const int id : {65000, 65001}) { // Her page and the phone's.
+        const auto page = embedded_resources::find(id);
+        CHECK(page && std::string_view(reinterpret_cast<const char*>(page->data()), page->size()).find("<html") != std::string_view::npos);
+    }
+    CHECK(!embedded_resources::find(1999) && !embedded_resources::find(65099) && !embedded_resources::find(-1));
     std::cout << "Companion resources: " << pictures << " embedded pictures and the phone page passed\n";
     return 0;
 }

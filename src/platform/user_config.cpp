@@ -317,6 +317,7 @@ constexpr FlagSetting flag_settings[] = {
     {"show_battery", &AppSettings::show_battery},
     {"show_wifi", &AppSettings::show_wifi},
     {"home_inside", &AppSettings::home_inside},
+    {"settings_basic", &AppSettings::settings_basic},
     {"companion_remote", &AppSettings::companion_remote},
     {"companion_memory", &AppSettings::companion_memory},
     {"companion_notes", &AppSettings::companion_notes},
@@ -565,6 +566,10 @@ bool parseExtraSetting(AppSettings& settings, std::string_view key, std::string_
         if (value == "system") scheme = AppSettings::Scheme::system;
         else if (value == "dark") scheme = AppSettings::Scheme::dark;
         else if (value == "light") scheme = AppSettings::Scheme::light;
+        return true;
+    }
+    if (key == "home_top") {
+        settings.home_top = value == "tabs" ? AppSettings::HomeTop::tabs : value == "hidden" ? AppSettings::HomeTop::hidden : AppSettings::HomeTop::categories;
         return true;
     }
     if (key == "phone_live_port") {

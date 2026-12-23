@@ -58,6 +58,7 @@ void Launcher::navigate(int amount, bool edge_menu) {
         InvalidateRect(hwnd_, nullptr, FALSE);
         return;
     }
+    if (mainTabsFocused()) { mainTabMove(amount); return; }
     if (flixRailFocused()) { if (amount > 0) flixRailFocus(-1); else navigationBoundary(); return; } // Right: back to the tile.
     if (snitchProfileFocused()) { if (amount > 0) snitchFocusProfile(false); else if (edge_menu) navigationBoundary(); return; } // Right: back to the row.
     if (quick_open_) { quickMove(amount); return; } // The compact device menu over it first (quickMove).
@@ -293,6 +294,7 @@ void Launcher::back(bool escape) {
         } else closeArtworkBrowser();
         return;
     }
+    if (mainTabsFocused()) { mainTabFocus(main_tabs::no_focus); return; }
     if (flixRailFocused()) { flixRailFocus(-1); return; }
     if (snitchProfileFocused()) { snitchFocusProfile(false); return; }
     if (device_popup_ && !device_popup_->overlay) { closeDevicePopup(); return; } // The compact menu, then the bar.
@@ -642,9 +644,11 @@ void Launcher::changeCategory(int amount) {
     // The quick bar closes towards the tiles: Down on the other layouts, Up on Metro (opened by Down).
     // PSfive opens it from the buttons (Down) and closes it either way; with its details under the
     // row (Opcje układu → Szczegóły pod rzędem) it opens from above the tabs, and Down closes it.
+    if (mainTabsFocused()) { if (amount > 0) { mainTabFocus(main_tabs::no_focus); audio_.navigate(); } else navigationBoundary(); return; } // Down: back to the tiles.
     if (flixRailFocused()) { flixRailMove(amount); return; }
     if (snitchProfileFocused()) { if (amount > 0) snitchFocusProfile(false); return; } // Down: back to the row.
     if (quick_open_) {
+        if (mainTabs()) { mainMoreMove(0, amount < 0 ? -1 : 1); return; }
         if (music_.popup_open) { musicPopupKey(amount < 0 ? VK_UP : VK_DOWN, false); return; }
         if (device_popup_ && !device_popup_->overlay) { devicePopupKey(amount < 0 ? VK_UP : VK_DOWN, false); return; }
         if (psfiveActive() && settings_.psfive_details) { if (amount > 0) closeQuick(); else navigationBoundary(); return; }

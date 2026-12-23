@@ -75,6 +75,13 @@ void Launcher::settingsAppearanceRows() {
         if (studiosShown())
             add({Id::sidebar_studios, Control::toggle, tr(L"Wydawcy i developerzy"), tr(L"Loga wydawców i developerów gier z Twojej biblioteki."), {}, settings_.desktop_sidebar_studios});
     };
+    // What the home shows at its top, and whether a console's tile opens in its own row (Dostosuj wygląd has both too).
+    const auto homeNavigation = [&] {
+        if (homeTopFits())
+            choiceRow(Id::home_top, tr(L"Pasek u góry"), tr(L"Zakładki: Start, Biblioteka, Ustawienia i Więcej. Kategorie są wtedy obok nich, a dolny pasek w Więcej."),
+                      home_tops, static_cast<int>(settings_.home_top));
+        add({Id::home_inside, Control::toggle, tr(L"Otwieraj kafle na ekranie głównym"), tr(L"Konsola lub sklep pokaże gry w tym samym rzędzie, z kaflem powrotu, zamiast w bibliotece."), {}, settings_.home_inside});
+    };
     using HomeLayout = AppSettings::HomeLayout;
     if (settings_state_.at(Page::layout_options)) {
         // The chosen Tryb TV layout's own options.
@@ -315,6 +322,7 @@ void Launcher::settingsAppearanceRows() {
             // The rest of Tryb TV's look (tiles, colours, fonts, wallpaper) is in Dostosuj wygląd with a live preview, not in this list.
             add({Id::theme_studio, Control::action, tr(L"Dostosuj wygląd"),
                 tr(L"Układ, tapeta, kafelki, kolory i czcionki z podglądem na żywo."), tr(L"Otwórz")});
+            homeNavigation();
         }
         choiceRow(Id::tv_scheme, tr(L"Kolory trybu TV"), tr(L"Ciemne, jasne albo takie jak w systemie."),
                   schemes, static_cast<int>(settings_.tv_scheme));
@@ -420,7 +428,6 @@ void Launcher::settingsAppearanceRows() {
     choiceRow(Id::search_art, tr(L"Grafiki w wyszukiwarce"),
               L"",
               search_arts, static_cast<int>(settings_.search_art));
-    add({Id::home_inside, Control::toggle, tr(L"Otwieraj kafle na ekranie głównym"), tr(L"Konsola lub sklep pokaże gry w tym samym rzędzie, z kaflem powrotu, zamiast w bibliotece."), {}, settings_.home_inside});
     choiceRow(Id::home_tiles, tr(L"Kafle Wszystkie, Glance i Towarzyszka"),
               tr(L"Kafle na początku albo końcu pierwszego rzędu. Jak w układzie: pływające skróty."),
               home_tile_places, static_cast<int>(settings_.home_tiles));

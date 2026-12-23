@@ -24,7 +24,7 @@ inline constexpr const wchar_t* tab_names[] = {trKey(L"Układ"), trKey(L"Tapeta"
 // cards: a strip of pictures, one chosen; toggle: a switch; slider: − track +; action: a button.
 enum class Kind { cards, toggle, slider, action };
 // How a card is drawn.
-enum class Look { text, layout, size, swatch, shape, entrance, gap, motion, grid, font, hint, art, place, idle, overlay, scheme, corners };
+enum class Look { text, layout, size, swatch, shape, entrance, gap, motion, grid, font, hint, art, place, idle, overlay, scheme, corners, top };
 
 struct Card { std::wstring label; uint32_t color = 0; };
 struct Option {

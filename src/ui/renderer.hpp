@@ -437,6 +437,7 @@ public:
     float discSideForTest() const { return download_motion_.side; }
     float medalRadiusForTest() const { return medal_spot_.reach / 1.7f; }
     float medalLeanForTest() const { return std::hypot(recomp_motion_.lean_x, recomp_motion_.lean_y); }
+    void exitAgainForTest() { exit_capture_attempted_ = false; exit_frame_.Reset(); } // Each capture has a target of its own.
     bool exitSnapshotForTest() const { return exit_frame_ != nullptr; }
     bool screenSnapshotForTest() const { return screen_frame_ != nullptr || screen_ui_target_ != nullptr; }
     bool screenBowTargetForTest() const { return screen_bow_target_ != nullptr; }

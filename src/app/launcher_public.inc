@@ -205,6 +205,40 @@
     // tiles or Flix pills (none on Metro and XMB, where they are tiles of the layout).
     home_widgets::Placement homeWidgets() const;
     home_widgets::Spots homeWidgetSpots() const;
+    // Settings: Podstawowe / Zaawansowane (src/app/settings_mode.cpp). reveal: everything for this visit.
+    bool settings_reveal_ = false, settings_indexing_ = false;
+    bool settingsModeShown() const;
+    void settingsMode(bool basic);
+    void settingsKeepBasic();
+    // "Pasek u góry" (src/app/main_tabs.cpp): the launcher's own tabs, the category beside them, the page behind Więcej.
+    int main_tab_focus_ = main_tabs::no_focus, main_more_ = 0;
+    bool homeTopFits() const;
+    bool mainTabs() const;            // Switched on, in a layout that takes them.
+    bool homeCategoriesOff() const;   // The layout's own strip or tabs give way (tabs, or nothing at the top).
+    bool mainTabsShown() const;
+    bool mainTabsReady() const;
+    bool mainTabsFocused() const;
+    std::vector<main_tabs::Tab> mainTabList() const;
+    int mainTabIndex() const;
+    float mainTabsTaken() const;
+    main_tabs::Layout mainTabsLayout() const;
+    void mainTabFocus(int index);
+    void mainTabMove(int amount);
+    void mainTabAccept();
+    void mainTabStep(int amount);
+    void mainTabGo(main_tabs::Tab to);
+    void openMainMore();
+    void mainMoreMove(int dx, int dy);
+    void mainMoreAccept();
+    bool mainCategoryShown() const;
+    void mainCategoryStep(int amount);
+    int mainTabsAt(float x, float y) const; // A tab, main_tabs::picker_focus or main_tabs::no_focus.
+    int mainMoreAt(float x, float y) const; // -1: none.
+    bool mainTabsClick(float x, float y);
+    void mainMoreClick(float x, float y);
+    void mainTabsContext(ViewContext& context);
+    void quickRun(quick_menu::Action action);
+    void bottomBar(); // Down past the last row: the quick bar, or nothing with the tabs on.
     // Flix → Pasek boczny (src/app/flix_rail.cpp): the focused and hovered icon (-1: none).
     int flix_rail_focus_ = -1, flix_rail_hover_ = -1;
     bool flixRailShown() const;

@@ -64,6 +64,7 @@ void Launcher::psfiveFocusAction(int action) {
 // With the icons on, the categories that have one (the platforms, emulation, publishers, developers, favourites)
 // are small enough to all stand in the bar; "Więcej..." keeps the rest.
 size_t Launcher::psfiveVisibleTabs() const {
+    if (homeCategoriesOff()) return 0;
     size_t shown = psfive_layout::visible_tabs;
     if (settings_.home_tab_icons && !psfiveStrip())
         for (size_t i = 0; i < categories_.size(); ++i)
@@ -79,6 +80,7 @@ std::vector<size_t> Launcher::psfiveTabs() const {
 }
 
 int Launcher::psfiveTabCount() const {
+    if (homeCategoriesOff()) return 0;
     if (psfiveStrip()) return static_cast<int>(categories_.size());
     return static_cast<int>(std::min(categories_.size(), psfiveVisibleTabs() + 1));
 }
@@ -204,10 +206,11 @@ void Launcher::psfiveVertical(int amount) {
         // The buttons: Up back to the row, Down to the details (or the quick bar under them).
         if (amount < 0) { psfiveFocusAction(-1); audio_.navigate(); }
         else if (details) psfiveOpenDetails();
-        else openQuick();
+        else bottomBar();
         return;
     }
     if (amount < 0) { // Up: the shown category, or "Więcej..." for an overflow category.
+        if (mainTabs()) { mainTabFocus(mainCategoryShown() ? main_tabs::picker_focus : 0); audio_.navigate(); return; }
         const int tab = psfiveActiveTab();
         psfiveFocusTop(tab >= 0 ? tab : 0);
         audio_.navigate();
@@ -215,7 +218,7 @@ void Launcher::psfiveVertical(int amount) {
     }
     if (psfiveButtons()) { psfiveFocusAction(0); audio_.navigate(); }
     else if (settings_.psfive_details) navigationBoundary(); // The menu is above the tabs.
-    else openQuick(); // The library and "Wszystkie" tiles have no buttons.
+    else bottomBar(); // The library and "Wszystkie" tiles have no buttons.
 }
 
 void Launcher::psfiveClickCard(size_t index, bool double_click) {
@@ -285,15 +288,15 @@ void Launcher::psfiveHover(float x, float y) {
     const auto view = renderer_.viewport();
     const int tab = renderer_.psfiveTabAt(x, y);
     const bool strip = psfiveStrip() && library_tabs::home::hit(x, y, view.width, homeTabIndex(), 0, homeTabsTaken()).has_value();
-    const bool top = tab >= 0 || strip || (psfive_corner_ < 0.5f && psfive_layout::hitTop(x, y, view.width, settings_.psfive_clock) >= 0) ||
+    const bool top = tab >= 0 || strip || (!mainTabs() && psfive_corner_ < 0.5f && psfive_layout::hitTop(x, y, view.width, settings_.psfive_clock) >= 0) ||
         (settings_.psfive_clock && psfive_layout::clock(view.width).contains(x, y));
     if (top != psfive_top_hover_) { psfive_top_hover_ = top; InvalidateRect(hwnd_, nullptr, FALSE); }
-    const bool more = categories_.size() > psfiveVisibleTabs() &&
+    const bool more = !homeCategoriesOff() && categories_.size() > psfiveVisibleTabs() &&
         tab == static_cast<int>(psfiveVisibleTabs());
     const bool entered = more && !psfive_more_hover_;
     psfive_more_hover_ = more;
     if (entered && !category_menu_open_) openCategoryMenu();
-    if (category_menu_open_) {
+    if (category_menu_open_ && psfiveDropdown()) {
         const int row = renderer_.psfiveMoreMenu(categories_.size(), psfiveVisibleTabs()).hit(x, y, psfiveMenuScroll(), category_menu_progress_);
         if (row >= 0 && row != category_cursor_) {
             category_cursor_ = row;
@@ -316,7 +319,7 @@ bool Launcher::psfiveClick(float x, float y, bool double_click) {
         }
         return true;
     }
-    if (const int item = psfive_corner_ < 0.5f ? psfive_layout::hitTop(x, y, view.width, settings_.psfive_clock) : -1; item >= 0) {
+    if (const int item = !mainTabs() && psfive_corner_ < 0.5f ? psfive_layout::hitTop(x, y, view.width, settings_.psfive_clock) : -1; item >= 0) {
         if (double_click) return true;
         if (item == psfive_layout::top_search) openSearch();
         else if (item == psfive_layout::top_notifications) toggleNotificationCenter();

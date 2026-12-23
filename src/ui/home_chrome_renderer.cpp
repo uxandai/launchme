@@ -296,7 +296,7 @@ void Renderer::drawCategoryRail() {
 
 void Renderer::drawCategoryMenu() {
     if (context_->snitch) return;
-    if (context_->psfive) { drawPsfiveMoreMenu(); return; }
+    if (context_->psfive && !context_->main_top) { drawPsfiveMoreMenu(); return; }
     if (context_->category_rail) return;
     const float progress = smoothFade(context_->category_menu_progress);
     if (progress < 0.004f || !context_->categories) return;

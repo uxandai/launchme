@@ -1030,6 +1030,7 @@ private:
     // left margin shared with the tabs. Enter/A or a click on a game moves the focus down to its buttons
     // ("Graj", "…" = the game menu); psfive_action_ is the focused button, -1 the tiles.
     bool psfiveActive() const;
+    bool psfiveDropdown() const { return psfiveActive() && !mainTabs(); } // Its categories unfold from its own tab, not from the side.
     // The launcher started on PSfive: its first row plays the start-up intro (psfive_layout::intro),
     // unless Interfejs → Pojawianie się kafli is off.
     bool psfiveIntro() const {

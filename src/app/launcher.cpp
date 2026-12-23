@@ -579,7 +579,7 @@ void Launcher::snapCardsForTransition() {
         card.size = target_size;
         card.aspect = aspect;
         card.opacity = 1.0f;
-        card.emphasis = i == selected_ && !quick_open_ && !snitchProfileFocused() && !flixRailFocused() && !(metro && metro_tabs_) && !psfive_buttons && !searchBackFocused() && !libraryBandFocused() &&
+        card.emphasis = i == selected_ && !quick_open_ && !snitchProfileFocused() && !flixRailFocused() && !mainTabsFocused() && !(metro && metro_tabs_) && !psfive_buttons && !searchBackFocused() && !libraryBandFocused() &&
             !(libraryControls() && (library_controls_.focus >= 0 || library_controls_.open() ||
                                     (libraryOverview() && library_controls_.action >= 0))) ? 1.0f : 0.0f;
         if (renderer_.hasCover(i) || renderer_.hasPoster(i)) card.cover_opacity = 1.0f;
@@ -692,7 +692,7 @@ void Launcher::tick() {
     notifications_progress_ += ((notification_center_.open ? 1.0f : 0.0f) - notifications_progress_) * ease(dt, 9.0f);
     if (!notification_center_.open && notifications_progress_ < 0.003f) notifications_progress_ = 0;
     if (notification_center_.open && notifications_progress_ > 0.997f) notifications_progress_ = 1;
-    category_menu_progress_ += ((category_menu_open_ ? 1.0f : 0.0f) - category_menu_progress_) * ease(dt, psfiveActive() ? 14.0f : 7.0f);
+    category_menu_progress_ += ((category_menu_open_ ? 1.0f : 0.0f) - category_menu_progress_) * ease(dt, psfiveDropdown() ? 14.0f : 7.0f);
     const bool library_panels = libraryControls();
     const bool filters_open = library_panels && library_controls_.panel == library_ui::Panel::filters;
     const bool views_open = library_panels && library_controls_.panel == library_ui::Panel::views;
@@ -716,7 +716,7 @@ void Launcher::tick() {
     if (screen_ != ScreenMode::library) library_search_progress_ = 0;
     if (library_query_dirty_ && screen_ == ScreenMode::library && now - library_query_edited_ >= std::chrono::milliseconds(160)) applyLibraryQuery();
     const auto view = renderer_.viewport();
-    if (category_menu_open_ && !psfiveActive()) {
+    if (category_menu_open_ && !psfiveDropdown()) {
         const float target = category_menu::top(view.height, category_titles_.size()) +
                              category_cursor_ * category_menu::row_height - category_menu_scroll_;
         category_highlight_y_ += (target - category_highlight_y_) * ease(dt, 13.0f);
@@ -741,7 +741,7 @@ void Launcher::tick() {
                         (friends_progress_ > 0.003f && friends_progress_ < 0.997f) ||
                        (notifications_progress_ > 0.003f && notifications_progress_ < 0.997f) ||
                        (category_menu_progress_ > 0.003f && category_menu_progress_ < 0.997f) ||
-                       (category_menu_open_ && !psfiveActive() && std::abs(category_highlight_y_ -
+                       (category_menu_open_ && !psfiveDropdown() && std::abs(category_highlight_y_ -
                             (category_menu::top(view.height, category_titles_.size()) +
                              category_cursor_ * category_menu::row_height - category_menu_scroll_)) > 0.18f) ||
                        (menu_progress_ > 0.003f && menu_progress_ < 0.997f) ||
@@ -907,7 +907,7 @@ void Launcher::tick() {
             needs_paint = true;
         } else card.aspect = aspect;
         if (i == selected_) { focus_x = target_x; focus_y = target_y; focus_w = target_size * aspect; focus_h = target_size; }
-        const float emphasis = i == selected_ && !quick_open_ && !snitchProfileFocused() && !flixRailFocused() && !(metro && metro_tabs_) && !psfive_buttons && !searchBackFocused() && !libraryBandFocused() &&
+        const float emphasis = i == selected_ && !quick_open_ && !snitchProfileFocused() && !flixRailFocused() && !mainTabsFocused() && !(metro && metro_tabs_) && !psfive_buttons && !searchBackFocused() && !libraryBandFocused() &&
             !(libraryControls() && (library_controls_.focus >= 0 || library_controls_.open() ||
                                     (libraryOverview() && library_controls_.action >= 0))) ? 1.0f : 0.0f; // Przegląd: its panel's buttons.
         // PSfive at start-up: the row slides in from the right, small, tile after tile, then the first

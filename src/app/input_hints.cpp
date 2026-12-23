@@ -254,6 +254,7 @@ void Launcher::buttonHints(ViewContext& context) const {
         return;
     }
     case ScreenMode::settings: {
+        if (settings_state_.modeFocused()) { add(HintButton::accept, tr(L"Zmień")); add(HintButton::back, tr(L"Wstecz")); return; }
         if (settings_state_.pageBackFocused() || settings_state_.backFocused()) { add(HintButton::accept, tr(L"Wstecz")); return; }
         if (settings_rows_.empty() && settings_state_.options) { add(HintButton::back, tr(L"Wstecz")); return; }
         const auto* row = settings_state_.options && !settings_rows_.empty() ? &settings_rows_[settings_state_.row()] : nullptr;
@@ -317,7 +318,8 @@ void Launcher::buttonHints(ViewContext& context) const {
         if (storeTabsShown() && storeTabCount() > 1) add(HintButton::shoulders, tr(L"Sklepy"));
         if (pad && !recentSearchFocused()) add(HintButton::search, tr(L"Szukaj"));
         else if (screen_ == ScreenMode::library && !settings_.qe_categories) add(HintButton::type, tr(L"Szukaj"));
-        if (libraryTabsShown()) add(HintButton::shoulders, tr(L"Kategorie"));
+        if (mainTabsShown()) add(HintButton::shoulders, tr(L"Zakładki"));
+        else if (libraryTabsShown()) add(HintButton::shoulders, tr(L"Kategorie"));
         if (bigBoxReachable()) hints.push_back({HintButton::stick_press, tr(L"Obróć"), L"F2"});
         addTrailerHint();
         add(HintButton::back, tr(L"Wstecz"));
@@ -342,10 +344,11 @@ void Launcher::buttonHints(ViewContext& context) const {
         add(HintButton::search, tr(L"Szukaj"));
         if (!cards_.empty()) addTrailerHint();
         // LB/RB, Page Up/Down: Metro's pages, the categories everywhere else (Snitch has none).
-        if (metroActive()) add(HintButton::shoulders, tr(L"Strony"));
+        if (mainTabs()) add(HintButton::shoulders, tr(L"Zakładki"));
+        else if (metroActive()) add(HintButton::shoulders, tr(L"Strony"));
         else if (!snitchActive() && categories_.size() > 1 && !cards_.empty()) add(HintButton::shoulders, tr(L"Kategorie"));
         add(HintButton::drawer, tr(L"Widżety"));
-        add(HintButton::home, tr(L"Menu"));
+        add(HintButton::home, mainTabs() ? tr(L"Więcej") : tr(L"Menu"));
         return;
     default:
         return;

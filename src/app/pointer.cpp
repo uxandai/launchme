@@ -94,6 +94,7 @@ void Launcher::click(float mouse_x, float mouse_y, bool double_click) {
     if (pending_launch_) return;
     if (desktopActive() && !friends_open_ && !quick_open_ && !menu_open_) { desktopClick(mouse_x, mouse_y, double_click); return; }
     if (desktopSheet() && !friends_open_ && !menu_open_) { desktopSettingsClick(mouse_x, mouse_y, double_click); return; } // Desktop dialogs.
+    if (!double_click && mainTabsClick(x, y)) return;
     if (glanceOpen() && !friends_open_) {
         if (!double_click) glanceClick(x, y);
         return;
@@ -165,6 +166,7 @@ void Launcher::click(float mouse_x, float mouse_y, bool double_click) {
         if (music_.popup_open) { musicPopupClick(mouse_x, mouse_y); return; }
         if (device_popup_ && !device_popup_->overlay) { devicePopupClick(x, y); return; }
         if (snitchActive()) { closeQuick(); return; }
+        if (mainTabs()) { mainMoreClick(x, y); return; }
         const int item = quick_menu::hit(view.width, view.height, x, y, quick_menu::store_slots, false, quick_progress_, settings_.screenshots_bar,
                                          quickBarMask(), overlayGlass());
         if (item >= 0) { quick_selected_ = item; quickAccept(); return; }
@@ -172,7 +174,7 @@ void Launcher::click(float mouse_x, float mouse_y, bool double_click) {
         return;
     }
     if (category_menu_open_) {
-        if (psfiveActive()) {
+        if (psfiveDropdown()) {
             if (double_click) return;
             // Hover has already opened More; clicking its label must keep the list open.
             if (renderer_.psfiveTabAt(x, y) == static_cast<int>(psfiveVisibleTabs())) return;
@@ -414,6 +416,7 @@ bool Launcher::hoverButton(float mouse_x, float mouse_y) const {
     }
     }
     if (launchAnimationActive() || emulationIntroActive()) return false;
+    if (mainTabsAt(x, y) != main_tabs::no_focus) return true;
     if (glanceAvailable() && home_widgets::glanceArea(homeWidgetSpots(), glance_hover_motion_.value).contains(x, y)) return true;
     if (glanceOpen() && !friends_open_) return glance_ui::Layout{view.width, view.height}.hit(x, y, glance_) != -100;
     if (screenshotsOpen() && !friends_open_) return true;
@@ -472,6 +475,7 @@ bool Launcher::hoverButton(float mouse_x, float mouse_y) const {
                                     (layout.import_help && layout.secretBrowse().contains(x, y));
         if (settings_state_.editing && !settings_rows_.empty() && settings_rows_[settings_state_.row()].picker())
             return layout.hitChoice(x, y, static_cast<int>(settings_rows_[settings_state_.row()].pickList(settings_state_.tile).size()), settings_state_.choice) >= 0;
+        if (settingsModeShown() && layout.modeSwitch().contains(x, y)) return true;
         return layout.hitRail(x, y) >= 0 || layout.backButton().contains(x, y) || (settings_state_.subpage() && layout.pageBack().contains(x, y)) ||
                (settings_save_failed_ && layout.saveStatus().contains(x, y)) ||
                layout.hitRow(x, y, static_cast<int>(settings_rows_.size()), settings_state_.offset()) >= 0;
@@ -484,6 +488,7 @@ bool Launcher::hoverButton(float mouse_x, float mouse_y) const {
     if (quick_open_) {
         if (device_popup_ && !device_popup_->overlay) return devicePopupHover(x, y);
         if (snitchActive()) return false;
+        if (mainTabs()) return mainMoreAt(x, y) >= 0;
         return quick_menu::hit(view.width, view.height, x, y, quick_menu::store_slots, false, quick_progress_, settings_.screenshots_bar,
                                quickBarMask(), overlayGlass()) >= 0;
     }
@@ -500,7 +505,7 @@ bool Launcher::hoverButton(float mouse_x, float mouse_y) const {
         if (friend_chat_.open && (!frame.docked || px >= frame.chat.left)) return frame.chat.hit(px, py) != 0;
         return friendsListHit(frame.list_left, px, py, !frame.docked);
     }
-    if (category_menu_open_ && psfiveActive()) {
+    if (category_menu_open_ && psfiveDropdown()) {
         return renderer_.psfiveMoreMenu(categories_.size(), psfiveVisibleTabs()).hit(x, y, psfiveMenuScroll(), category_menu_progress_) >= 0;
     }
     if (category_menu_open_ && overCategoryMenu(mouse_x)) {

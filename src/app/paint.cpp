@@ -211,7 +211,8 @@ void Launcher::paint(bool overlay) {
         context.strip_hints = settings_.input_hints;
         context.hint_device = hintDevice();
     }
-    if (libraryTabsShown()) {
+    mainTabsContext(context);
+    if (libraryTabsShown() && !mainTabs()) {
         const auto tabs = libraryTabs();
         for (const auto& tab : tabs) context.library_tabs.push_back({tab.title, tab.count, tab.mark});
         context.library_tab = libraryTabIndex(tabs);
@@ -322,6 +323,7 @@ void Launcher::paint(bool overlay) {
     context.settings_preview_option = settings_preview_.option;
     context.settings_preview_seconds = settings_preview_.seconds(GetTickCount64());
     context.settings_title = settingsPageTitle();
+    if (settingsModeShown()) context.settings_mode = settings_.settings_basic;
     context.settings_parent = settingsParentTitle();
     if (screen_ == ScreenMode::plugin_page) { arrangeStoreHub(); context.plugin_page = &plugin_page_; }
     if (plugin_drawer_active_) context.plugin_drawer = &plugin_page_;

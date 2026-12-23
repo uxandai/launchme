@@ -314,7 +314,9 @@ set(LAUNCHME_APP_SOURCES
     src/app/library_preview.cpp
     src/app/xmb.cpp
     src/app/flix.cpp
+    src/app/main_tabs.cpp
     src/app/metro.cpp
+    src/app/settings_mode.cpp
     src/app/psfive.cpp
     src/app/snitch.cpp
     src/app/strips.cpp
@@ -395,6 +397,7 @@ set(LAUNCHME_APP_SOURCES
     src/ui/tv_metadata_renderer.cpp
     src/ui/meta_find_renderer.cpp
     src/ui/flix_rail_renderer.cpp
+    src/ui/main_tabs_renderer.cpp
     src/ui/glass_renderer.cpp
     src/ui/effects_renderer.cpp
     src/ui/achievements_renderer.cpp

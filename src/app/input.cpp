@@ -161,6 +161,7 @@ void Launcher::openGuideMenu() {
     // Modal panels keep their input (and unsaved text) until closed.
     if (exit_prompt_ || pending_launch_ || gogInstallOpen() || installCardOpen() || customEditorOpen() || metadataOpen() || fileBrowserOpen()) return;
     if (power_menu_) { closePowerMenu(); return; }
+    if (mainTabsFocused()) { mainTabFocus(main_tabs::no_focus); return; }
     if (flixRailFocused()) { flixRailFocus(-1); return; }
     if (quick_open_) { closeQuick(); return; }
     // The desktop window: the pad's Guide button takes the launcher to Tryb TV (like Big Picture).
@@ -177,7 +178,7 @@ void Launcher::openGuideMenu() {
     }
     if (screen_ != ScreenMode::shelves) return; // A screen refused to close (e.g. applying artwork).
     if (!xmbActive() && category_ != 0) showCategory(0);
-    openQuick();
+    if (mainTabs()) openMainMore(); else openQuick();
 }
 
 void Launcher::tabDown(bool repeated) {
@@ -693,9 +694,15 @@ void Launcher::controllerInput(const PadReading& state) {
     // The drawers, the quick bar and the category menu keep LB/RB as Left/Right on the other layouts.
     const bool home_shoulders = ((metroActive() || psfiveActive()) && !menu_open_) ||
         (homeShoulderCategories() && !menu_open_ && !friends_open_ && !quick_open_ && !category_menu_open_);
-    const bool shoulders_page = settingsOpen() || artworkOpen() || cropOpen() || devicesOpen() || home_shoulders ||
+    const bool main_shoulders = mainTabsReady();
+    const bool shoulders_page = main_shoulders || settingsOpen() || artworkOpen() || cropOpen() || devicesOpen() || home_shoulders ||
                                 (libraryTabsShown() && !menu_open_) || (storeTabsShown() && !pluginPageTyping());
     const int shoulder = pressed(XINPUT_GAMEPAD_LEFT_SHOULDER) ? -1 : pressed(XINPUT_GAMEPAD_RIGHT_SHOULDER) ? 1 : 0;
+    if (main_shoulders) { // The launcher's tabs; the triggers step the library's category.
+        if (shoulder) { noteUserInput(); mainTabStep(shoulder); controller_buttons_ = buttons; return; }
+        const int step = left_trigger ? -1 : pressed(pad_right_trigger) ? 1 : 0;
+        if (step && screen_ == ScreenMode::library) { noteUserInput(); mainCategoryStep(step); controller_buttons_ = buttons; return; }
+    }
     if (cropOpen()) {
         if (shoulder) cropTab(shoulder);
         if (pressed(XINPUT_GAMEPAD_X)) cropReset();
@@ -737,6 +744,7 @@ void Launcher::controllerInput(const PadReading& state) {
     if (pressed(XINPUT_GAMEPAD_A) && !dashboardPress(2, true, now)) {
         noteUserInput();
         if (settingsOpen()) { if (homeRowHoldable()) beginSettingsHold(); else settingsActivate(); } // Held on a home row: lift it.
+        else if (mainTabsFocused()) mainTabAccept();
         else if (flixRailFocused()) flixRailAccept(flix_rail_focus_);
         else if (quick_open_) quickAccept();
         else if (friends_open_) friendsAccept();

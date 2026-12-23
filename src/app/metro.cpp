@@ -262,7 +262,7 @@ void Launcher::metroMove(int dx, int dy, bool edge_menu) {
     if (best == SIZE_MAX) {
         // Up from the top row: the tabs; Down from the bottom row: the quick bar. Left at the start does nothing.
         if (edge_menu && dy < 0) { metroFocusTabs(true); audio_.navigate(); return; }
-        if (edge_menu && dy > 0) { openQuick(); return; }
+        if (edge_menu && dy > 0) { bottomBar(); return; }
         navigationBoundary();
         return;
     }
@@ -271,6 +271,16 @@ void Launcher::metroMove(int dx, int dy, bool edge_menu) {
 }
 
 void Launcher::homePage(int amount) {
+    if (mainTabsShown()) { mainTabStep(amount); return; }
+    if (psfiveActive() && homeCategoriesOff()) { // Nothing at the top: the categories still change, one by one.
+        if (!amount || pending_launch_ || friends_open_ || category_menu_open_ || quick_open_ || categories_.empty()) return;
+        const int next = std::clamp(static_cast<int>(category_) + amount, 0, static_cast<int>(categories_.size()) - 1);
+        if (next == static_cast<int>(category_)) { navigationBoundary(); return; }
+        dismissMenu();
+        audio_.navigate();
+        showCategory(static_cast<size_t>(next));
+        return;
+    }
     if (psfiveActive() && amount && !pending_launch_ && !friends_open_ && !category_menu_open_ && !quick_open_) {
         // PSfive: LB/RB, Page Up/Down change the tab (the top bar keeps its focus on it).
         const auto tabs = psfiveTabs();
@@ -317,14 +327,14 @@ void Launcher::homePage(int amount) {
 // Metro and Flix with "Pasek kategorii": the library's strip at the top, in the middle (drawHomeTabs).
 // Metro's are its pages (the start page first), Flix's its rows; LB/RB (homePage) step through them.
 bool Launcher::homeTabsShown() const {
-    if (screen_ != ScreenMode::shelves || desktopActive() || cards_.empty()) return false;
+    if (screen_ != ScreenMode::shelves || desktopActive() || cards_.empty() || homeCategoriesOff()) return false;
     if (metroActive()) return settings_.metro_category_tabs && !metro_pages_.empty() && metro_tiles_.size() == cards_.size();
     if (flixActive()) return settings_.flix_category_tabs && flix_rows_.size() > 1;
     if (mistTop() || stripsActive()) return categories_.size() > 1;
     if (psfiveActive()) return psfiveStrip() && !categories_.empty();
     return false;
 }
-bool Launcher::psfiveStrip() const { return settings_.psfive_category_tabs && psfiveActive(); }
+bool Launcher::psfiveStrip() const { return settings_.psfive_category_tabs && psfiveActive() && !homeCategoriesOff(); }
 std::vector<Launcher::LibraryTab> Launcher::homeTabs() const {
     return home_tabs_memo_.get(tabsKey(true), GetTickCount64(), [this] { return countHomeTabs(); });
 }
@@ -370,6 +380,8 @@ bool Launcher::homeTabsClick(float x, float y) {
 }
 
 void Launcher::metroFocusTabs(bool focus) {
+    if (focus && mainTabs()) { mainTabFocus(mainTabIndex()); return; }
+    if (focus && homeCategoriesOff()) { navigationBoundary(); return; }
     metro_tabs_ = focus && !cards_.empty();
     InvalidateRect(hwnd_, nullptr, FALSE);
 }

@@ -10,7 +10,7 @@ of ours in between. It replaces the assistant's page (`res/remote`), whose chat 
 | **Now** | the game being played with its time, pause and close, a screenshot; otherwise *Play this* and what was played last | |
 | **Library** | search, collections, a game's page: start it, install it, see its progress | |
 | **Remote** | touchpad, arrows and buttons as on a pad, a keyboard that types into the field open on the screen, volume | TV mode or the desktop window in front |
-| **Companion for a game** | walkthroughs on YouTube, the soundtrack, achievements, notes: beside the game on the phone | a running game |
+| **Companion for a game** | walkthroughs on YouTube, the soundtrack, achievements: beside the game on the phone | a running game |
 | **Glance** | news of your games, premieres | Glance on |
 | **Friends** | who is playing what, chat where launchme has it | a signed-in account |
 | **Assistant** | the chat, larger and with her pictures | the assistant on |
@@ -25,10 +25,22 @@ What the *Companion* shows depends on the game, in this order of worth:
 1. **A second screen of the game itself**: an emulated console that had two (DS, 3DS, Wii U), or a PC game whose mod draws one.
 2. **Live data from a mod**: a map with the player on it, the inventory, a quest list. The mod runs in the game and gives the
    data on this computer; launchme passes it to the phone and never injects anything by itself.
-3. **Guides**: walkthroughs on YouTube, written guides, achievements with how to get them, the player's own notes.
+3. **Guides**: walkthroughs on YouTube, written guides, achievements with how to get them.
 4. **Cheats**: codes for emulators and single-player games, switched on from the phone where the emulator allows it. Never for
    a game played online with others.
 5. **Soundtrack**.
+
+### A mod's own page
+
+Some mods already draw their map or inventory as a web page on the computer (a server on `localhost`). launchme knows a
+few of them (`src/net/phone_live.cpp`) and looks whether one answers; Settings → System → Phone takes the port of any
+other. The phone then shows a tile that opens the page:
+
+- It is served on a port of its own (the phone's port + 1), so a mod's scripts never run beside launchme's own page and
+  cannot read its key.
+- The tile gets a ticket that works once; it turns into an `HttpOnly` session for that game's page only.
+- The phone names a page from launchme's list, never a port of its own choice, so it cannot reach other services here.
+- Requests go to `127.0.0.1` only. Pages that need a WebSocket do not work yet.
 
 ## Joining
 
@@ -65,4 +77,6 @@ Browsers give the share sheet with files, the service worker and full installati
 2. Remote: touchpad, buttons, keyboard.
 3. Assistant, Glance, friends, screenshots.
 4. Beside a game: walkthroughs, soundtrack, achievements. Second-screen tools for emulators and PC games.
+   Done: walkthroughs, guides, cheat codes, soundtrack, achievements, a mod's own page. Open: the second screen of DS, 3DS
+   and Wii U games, which the emulators draw only in a window of their own.
 5. Streaming: open; Sunshine/Moonlight is what launchme already works with.

@@ -374,6 +374,15 @@ struct ViewContext {
     // Metro and Flix home (their "Pasek kategorii" option): the same strip at the top in the middle.
     // home_tab: the shown category's (fractional while gliding) index; home_tabs_focus: Metro's Up from the tiles.
     std::vector<LibraryTab> home_tabs;
+    // "Pasek u góry" (main_tabs.hpp): the tabs shown now, the focus (main_tabs::no_focus: elsewhere), the category beside them.
+    std::optional<bool> settings_mode; // Settings' switch beside the heading: true basic, false advanced; not shown on a page.
+    bool main_top = false, home_categories_off = false;
+    std::vector<std::wstring> main_tabs;
+    float main_tab = 0, main_tabs_alpha = 1, main_tabs_taken = 0, main_tabs_top = 0;
+    int main_tabs_focus = -2, main_more = 0;
+    std::optional<float> main_more_column, main_more_row;
+    std::wstring main_category;
+    bool main_category_back = false, main_category_next = false;
     float home_tab = 0, home_tabs_alpha = 1;
     float home_tabs_taken = 0; // The width of what stands right of the strip (library_tabs::home).
     bool home_tabs_focus = false;

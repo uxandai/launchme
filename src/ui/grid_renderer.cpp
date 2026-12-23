@@ -99,7 +99,7 @@ void Renderer::drawGrid() {
         smoothFade(1.0f - context_->grid_scroll / 165.0f);
     const float lift = pinned ? 0.0f : context_->grid_scroll * 0.24f;
     // The title, unless the category tabs take its place in the top bar.
-    if (header_alpha > 0.004f && context_->library_tabs.empty() && !store)
+    if (header_alpha > 0.004f && context_->library_tabs.empty() && context_->main_tabs.empty() && !store)
         text(store ? std::wstring(tr(L"Sklep")) : searching ? std::wstring(tr(L"Szukaj gier")) : context_->library_title, 68,
              37 - lift, context_->library_controls ? library_ui::Layout{width}.filters().left - 92 : width - 136, 45,
              category_font_.Get(), color(0.78f, 0.78f, 0.78f, header_alpha));

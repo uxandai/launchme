@@ -74,6 +74,19 @@ bool Renderer::drawAsset(const wchar_t* kind, const std::wstring& file, D2D1_REC
 // Every row is a title/description group centred on the row's centre line; the
 // controls on the right share that line. No rules or dividers: fills and focus
 // outlines carry the structure.
+void Renderer::drawSettingsMode(settings_ui::Rect r, bool basic, bool focused, IDWriteTextFormat* font) {
+    const float radius = (r.bottom - r.top) * 0.5f, half = (r.right - r.left) * 0.5f, cy = (r.top + r.bottom) * 0.5f;
+    brush(gray(1, 0.09f)); target_->FillRoundedRectangle(corners::rect(box(r), radius, radius), solid_.Get());
+    const float left = basic ? r.left : r.left + half;
+    brush(focused ? buttonFill() : gray(1, 0.17f));
+    target_->FillRoundedRectangle(corners::rect(D2D1::RectF(left + 3, r.top + 3, left + half - 3, r.bottom - 3), radius - 3, radius - 3), solid_.Get());
+    for (int side = 0; side < 2; ++side) {
+        const bool on = (side == 0) == basic;
+        textLine(side == 0 ? tr(L"Podstawowe") : tr(L"Zaawansowane"), r.left + side * half + 6, cy, half - 12, font,
+                 on && focused ? buttonInk(1) : gray(on ? 0.97f : 0.62f), DWRITE_TEXT_ALIGNMENT_CENTER);
+    }
+}
+
 void Renderer::drawSettings() {
     using namespace settings_ui;
     target_->Clear(shown(D2D1::ColorF(0.022f, 0.024f, 0.030f)));
@@ -155,7 +168,7 @@ void Renderer::drawSettings() {
     const auto& motion = context_->settings_motion;
     const auto back = layout.backButton();
     const auto pill_target = state.backFocused() ? back : layout.categoryRail(state.category);
-    const float solid = motion ? motion->rail_focus : (state.options || state.pageBackFocused()) ? 0.0f : 1.0f;
+    const float solid = motion ? motion->rail_focus : (state.options || state.pageBackFocused() || state.modeFocused()) ? 0.0f : 1.0f;
     const Rect pill{pill_target.left, motion ? motion->pill_top : pill_target.top, pill_target.right, motion ? motion->pill_bottom : pill_target.bottom};
     drawButtonGlass(box(back), 1, false); // Back: a glass pill, the rail's white pill glides onto it.
     fill(pill, gray(std::lerp(1.0f, 0.91f, solid), std::lerp(0.11f, 1.0f, solid)), (pill.bottom - pill.top) * 0.5f);
@@ -193,7 +206,8 @@ void Renderer::drawSettings() {
               context_->settings_title.empty() ? std::wstring(tr(categories[state.category].description)) :
                                                  (context_->settings_parent.empty() ? std::wstring(tr(categories[state.category].title)) : context_->settings_parent),
               heading_left, Layout::heading_cap_top,
-              right - heading_left, heading, gray(0.96f), body, gray(0.55f), 1, true, heading_group_gap);
+              right - heading_left - (context_->settings_mode ? Layout::mode_width + 24 : 0), heading, gray(0.96f), body, gray(0.55f), 1, true, heading_group_gap);
+    if (context_->settings_mode) drawSettingsMode(layout.modeSwitch(), *context_->settings_mode, state.modeFocused(), friend_section_font_.Get());
     target_->PushAxisAlignedClip(D2D1::RectF(left - 3, list_top - 2, right + 3, list_bottom), D2D1_ANTIALIAS_MODE_PER_PRIMITIVE);
     // The list scrolls and the row highlight moves smoothly (settings_motion); hit tests use the targets.
     const bool row_motion = motion && motion->rows;
@@ -222,7 +236,7 @@ void Renderer::drawSettings() {
             outline(r, uiAccent(0.92f * context_->settings_flash_level), 2.0f, 16);
         }
     }
-    if (!state.pageBackFocused() && !rows.empty() && 1.0f - solid > 0.004f && !tiled(rows[state.row()].control)) {
+    if (!state.pageBackFocused() && !state.modeFocused() && !rows.empty() && 1.0f - solid > 0.004f && !tiled(rows[state.row()].control)) {
         const float row_top = list_top + (row_motion ? motion->row : layout.rowOffset(state.row())) - scroll;
         const float row_left = left + 36.0f * static_cast<float>(rows[state.row()].indent);
         const Rect highlight{row_left, row_top, right, row_top + (row_motion ? motion->height : layout.rowHeight(state.row()))};

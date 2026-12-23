@@ -156,8 +156,14 @@ int LauncherUiTest::newViews(HWND window) {
     for (const auto& [style, name] : leaving) {
         app.settings_.exit_style = style;
         for (int i = clip ? 0 : 8; i <= 30; i += clip ? 1 : 8) {
-            app.exit_progress_ = static_cast<float>(i) / 30;
-            if (!frame(name + number(i))) return 26040;
+            const auto leave = [&] { // The scene is frozen on the first frame, then it leaves.
+                app.renderer_.exitAgainForTest();
+                app.exit_progress_ = 0; app.paint();
+                app.exit_progress_ = static_cast<float>(i) / 30; app.paint();
+            };
+            if (!captures) leave();
+            else if (!app.renderer_.captureForTest(std::filesystem::path(folder) / (name + number(i) + L".png"), leave)) return 26040;
+            if (!SUCCEEDED(app.renderer_.draw_result_for_test) || !app.renderer_.exitSnapshotForTest() != captures) return 26042;
         }
     }
     app.closing_ = false; app.exit_progress_ = 0;
@@ -166,6 +172,26 @@ int LauncherUiTest::newViews(HWND window) {
         if (!frame(L"arrive-logo" + number(i))) return 26041;
     }
     app.boot_logo_seconds_ = -1;
+    // ---- The tabs at the top over the same library, and Settings in both modes ----
+    app.device_status_fixed_ = true; app.device_battery_ = BatteryStatus{}; app.device_battery_->percent = 82; app.device_wifi_ = 90;
+    app.settings_.home_top = AppSettings::HomeTop::tabs;
+    for (const auto& [layout, name] : {std::pair{AppSettings::HomeLayout::psfive, L"top-psfive.png"}, std::pair{AppSettings::HomeLayout::flix, L"top-flix.png"},
+                                       std::pair{AppSettings::HomeLayout::metro, L"top-metro.png"}, std::pair{AppSettings::HomeLayout::shelves, L"top-mist.png"}}) {
+        app.settings_.home_layout = layout;
+        app.buildShelves(); app.showCategory(0); settle();
+        pictures(); told();
+        if (!app.mainTabsShown() || !capture(name)) return 26050;
+    }
+    app.mainTabGo(main_tabs::Tab::library); choose(library_view::View::grid); pictures(); told();
+    if (app.screen_ != ScreenMode::library || !capture(L"top-library.png")) return 26051;
+    app.mainTabGo(main_tabs::Tab::more); settle(); pictures();
+    if (!app.quick_open_ || !capture(L"top-more.png")) return 26052;
+    app.closeQuick(); app.openSettings();
+    app.settings_state_.selectCategory(static_cast<int>(settings_ui::Category::controllers)); app.buildSettingsRows();
+    if (!capture(L"mode-advanced.png")) return 26053;
+    app.settingsMode(true);
+    if (!capture(L"mode-basic.png")) return 26054;
+    app.settingsMode(false); app.back(); app.settings_.home_top = AppSettings::HomeTop::categories;
     app.settings_.home_layout = AppSettings::HomeLayout::shelves;
     app.buildShelves(); app.showCategory(0);
     return app.stripsActive() ? 26029 : 0;

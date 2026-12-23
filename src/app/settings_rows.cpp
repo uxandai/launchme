@@ -1262,6 +1262,7 @@ void Launcher::buildSettingsRows() {
         // The first run of both faces: Tryb TV's walkthrough (tour.cpp) and the desktop window's first steps
         // (getting_started.cpp). The reset of both comes last on the page.
         if (!desktop_mode_)
+            add({Id::settings_basic, Control::toggle, tr(L"Podstawowe ustawienia"), tr(L"Bez opcji technicznych i rzadko zmienianych. Wyszukiwarka nadal znajduje wszystkie."), {}, settings_.settings_basic});
             add({Id::tour, Control::action, tr(L"Przewodnik"),
                 tr(L"Panele, menu gry, wybór układu i pierwsze kroki."), tr(L"Pokaż")});
         add({Id::start_reset, Control::action, tr(L"Zresetuj wprowadzenie"),
@@ -1278,6 +1279,7 @@ void Launcher::buildSettingsRows() {
         settings_rows_page_ = settingsPage();
     }
     profileFilterSettings(settings_rows_);
+    settingsKeepBasic();
     if (selected_row) {
         const auto found = std::find_if(settings_rows_.begin(), settings_rows_.end(), [&](const Row& row) { return selected_row->matches(row); });
         if (found != settings_rows_.end()) settings_state_.selected[settings_state_.category] = static_cast<int>(found - settings_rows_.begin());

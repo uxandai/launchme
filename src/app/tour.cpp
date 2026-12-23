@@ -22,22 +22,6 @@ constexpr float fade_seconds = 0.3f; // Step content and spotlight fade-in.
 int setupCount() { return static_cast<int>(first_steps::steps(false).size()); }
 Step stepOf(int step) { return static_cast<Step>(std::clamp(step, 0, tour::step_count - 1)); }
 
-const wchar_t* iconText(quick_menu::Action action) {
-    switch (action) {
-    case quick_menu::Action::search: return tr(L"Szukanie po tytule we wszystkich bibliotekach.");
-    case quick_menu::Action::library: return tr(L"Cała biblioteka w wybranym widoku, z sortowaniem i filtrami.");
-    case quick_menu::Action::store: return tr(L"Pluginy sklepów w jednym miejscu: zakładki przełączają sklepy.");
-    case quick_menu::Action::downloads: return tr(L"Pobierania i aktualizacje gier ze Steam, GOG, Epic i Battle.net.");
-    case quick_menu::Action::screenshots: return tr(L"Galeria zrzutów ekranu ze Steam i własnych zrzutów z gier.");
-    case quick_menu::Action::controllers: return tr(L"Podłączone kontrolery, baterie i parowanie Bluetooth.");
-    case quick_menu::Action::audio: return tr(L"Wyjście i wejście dźwięku oraz ich głośność.");
-    case quick_menu::Action::friends: return tr(L"Kto gra i kto jest dostępny: rozmowa albo dołączenie do gry.");
-    case quick_menu::Action::widgets: return tr(L"Zegar, znajomi, Discord, temperatury i widgety pluginów.");
-    case quick_menu::Action::more: return tr(L"Pozostałe przyciski paska.");
-    case quick_menu::Action::settings: return tr(L"Interfejs, biblioteka i platformy, media, dźwięk, kontrolery, pluginy i system.");
-    default: return tr(L"Zamknięcie launchera, uśpienie, ponowne uruchomienie i wyłączenie komputera.");
-    }
-}
 }
 
 int Launcher::tourIcons() const { return quick_menu::count(quick_menu::store_slots, false, settings_.screenshots_bar, quickBarMask()); }
@@ -345,7 +329,7 @@ void Launcher::tourView(TourView& view) const {
             target = Target::quick_bar;
             view.bubble_title = quick_menu::caption(action);
         }
-        what = iconText(action);
+        what = quick_menu::description(action);
         break;
     }
     case Step::menu:

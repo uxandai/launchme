@@ -94,6 +94,7 @@
 #include "../ui/renderer.hpp"
 #include "../ui/metro_layout.hpp"
 #include "../ui/home_widgets.hpp"
+#include "../ui/main_tabs.hpp"
 #include "../ui/screensaver.hpp"
 #include "../ui/spring.hpp"
 #include "../ui/psfive_details_layout.hpp"

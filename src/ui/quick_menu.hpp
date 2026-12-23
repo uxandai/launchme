@@ -184,4 +184,22 @@ inline const wchar_t* caption(Action action) {
     default: return tr(L"Zasilanie");
     }
 }
+// A line about each item: the tour and the page behind Więcej (main_tabs.hpp).
+inline const wchar_t* description(Action action) {
+    switch (action) {
+    case Action::search: return tr(L"Szukanie po tytule we wszystkich bibliotekach.");
+    case Action::library: return tr(L"Cała biblioteka w wybranym widoku, z sortowaniem i filtrami.");
+    case Action::store: return tr(L"Pluginy sklepów w jednym miejscu: zakładki przełączają sklepy.");
+    case Action::downloads: return tr(L"Pobierania i aktualizacje gier ze Steam, GOG, Epic i Battle.net.");
+    case Action::screenshots: return tr(L"Galeria zrzutów ekranu ze Steam i własnych zrzutów z gier.");
+    case Action::controllers: return tr(L"Podłączone kontrolery, baterie i parowanie Bluetooth.");
+    case Action::audio: return tr(L"Wyjście i wejście dźwięku oraz ich głośność.");
+    case Action::music: return tr(L"Odtwarzacz soundtracków z gier.");
+    case Action::friends: return tr(L"Kto gra i kto jest dostępny: rozmowa albo dołączenie do gry.");
+    case Action::widgets: return tr(L"Zegar, znajomi, Discord, temperatury i widgety pluginów.");
+    case Action::more: return tr(L"Pozostałe przyciski paska.");
+    case Action::settings: return tr(L"Interfejs, biblioteka i platformy, media, dźwięk, kontrolery, pluginy i system.");
+    default: return tr(L"Zamknięcie launchera, uśpienie, ponowne uruchomienie i wyłączenie komputera.");
+    }
+}
 }

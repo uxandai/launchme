@@ -4,7 +4,7 @@
 #include "launcher.hpp"
 #include "../ui/flix_layout.hpp"
 
-bool Launcher::flixRailShown() const { return settings_.flix_rail && flixActive(); }
+bool Launcher::flixRailShown() const { return settings_.flix_rail && flixActive() && !mainTabs(); }
 bool Launcher::flixRailFocused() const { return flix_rail_focus_ >= 0 && flixRailShown(); }
 
 void Launcher::flixRailInset() const { flix_layout::rail = flixRailShown() ? flix_rail::width : 0.0f; }

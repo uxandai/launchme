@@ -368,6 +368,8 @@ std::string settingsText(const AppSettings& settings) {
     output << "companion_weather=" << settings.companion_weather << '\n';
     output << "show_battery=" << settings.show_battery << '\n';
     output << "show_wifi=" << settings.show_wifi << '\n';
+    output << "home_top=" << (settings.home_top == AppSettings::HomeTop::tabs ? "tabs" : settings.home_top == AppSettings::HomeTop::hidden ? "hidden" : "categories") << '\n';
+    output << "settings_basic=" << settings.settings_basic << '\n';
     output << "home_inside=" << settings.home_inside << '\n';
     output << "phone=" << settings.phone << '\n';
     output << "phone_live_port=" << settings.phone_live_port << '\n';

@@ -119,6 +119,8 @@ void Launcher::themeBuildOptions() {
     case theme_ui::Tab::layout: {
         cards(Id::home_layout, Look::layout, L"Układ trybu TV", std::min(static_cast<int>(s.home_layout), home_layout_count - 1), names(home_layouts, home_layout_count));
         cards(Id::tv_corners, Look::corners, L"Rogi w trybie TV", s.tv_square ? 1 : 0, names(corner_shapes, corner_shapes.size()));
+        if (homeTopFits()) cards(Id::home_top, Look::top, L"Pasek u góry", static_cast<int>(s.home_top), names(home_tops, home_tops.size()));
+        toggle(Id::home_inside, L"Otwieraj kafle na ekranie głównym", s.home_inside);
         toggle(Id::installed_only, L"Pokaż tylko zainstalowane", !s.show_uninstalled);
         options.back().section = tr(L"Widoczność gier");
         toggle(Id::show_private, L"Pokaż ukryte", s.show_private);

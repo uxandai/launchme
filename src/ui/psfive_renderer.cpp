@@ -285,6 +285,7 @@ void Renderer::drawPsfiveTopBar() {
         const auto r = clock(width);
         textLine(context_->psfive_clock, r.left, top_center, r.right - r.left, psfive_clock_font_.Get(), gray(0.96f, opacity), DWRITE_TEXT_ALIGNMENT_TRAILING);
     }
+    if (context_->main_top) return; // The tabs hold what these icons open.
     // Gliding white circle across Search, Notifications & Settings icons.
     if (context_->psfive_top >= 0) {
         const float at = std::clamp(context_->psfive_top_glide.value_or(static_cast<float>(context_->psfive_top)), 0.0f, static_cast<float>(top_count - 1));

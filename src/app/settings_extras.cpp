@@ -313,6 +313,12 @@ bool Launcher::settingsExtraChoose(const Row& row) {
         settingsChanged();
         return true;
     }
+    if (row.id == Id::home_top) {
+        settings_.home_top = static_cast<AppSettings::HomeTop>(std::clamp(settings_state_.choice, 0, static_cast<int>(home_tops.size()) - 1));
+        settings_state_.editing = false;
+        settingsChanged(true);
+        return true;
+    }
     if (row.id != Id::home_tiles) return false;
     settings_.home_tiles = static_cast<AppSettings::HomeTiles>(std::clamp(settings_state_.choice, 0, static_cast<int>(home_tile_places.size()) - 1));
     settings_state_.editing = false;
@@ -322,6 +328,8 @@ bool Launcher::settingsExtraChoose(const Row& row) {
 
 // The action rows: the wallpaper picker and "Bez tapety"; false: not one of them.
 bool Launcher::settingsExtraActivate(const Row& row) {
+    if (row.id == Id::settings_basic) { settingsMode(!settings_.settings_basic); return true; }
+    if (row.id == Id::settings_hidden) { settings_reveal_ = true; buildSettingsRows(); audio_.context(); return true; }
     if (row.id == Id::show_battery || row.id == Id::show_wifi || row.id == Id::home_inside) {
         auto& flag = row.id == Id::show_battery ? settings_.show_battery : row.id == Id::show_wifi ? settings_.show_wifi : settings_.home_inside;
         flag = !flag;

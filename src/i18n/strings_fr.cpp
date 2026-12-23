@@ -5263,6 +5263,15 @@ constexpr Entry entries[] = {
     {L"Strona z moda", L"Page du mod"},
     {L"Mapa na żywo albo ekwipunek z moda: port, na którym mod pokazuje swoją stronę. Zobaczysz ją na telefonie przy grze.", L"Carte en direct ou inventaire d'un mod : le port sur lequel le mod affiche sa page. Vous la verrez sur le téléphone à côté du jeu."},
     {L"Port to liczba od 1024 do 65535.", L"Le port est un nombre entre 1024 et 65535."},
+    {L"Pasek u góry", L"Barre du haut"},
+    {L"Nic", L"Rien"},
+    {L"Zakładki: Start, Biblioteka, Ustawienia i Więcej. Kategorie są wtedy obok nich, a dolny pasek w Więcej.", L"Onglets : Accueil, Bibliothèque, Paramètres et Plus. Les catégories se placent à côté et la barre du bas passe dans Plus."},
+    {L"Podstawowe", L"Simples"},
+    {L"Podstawowe ustawienia", L"Paramètres simples"},
+    {L"Bez opcji technicznych i rzadko zmienianych. Wyszukiwarka nadal znajduje wszystkie.", L"Sans les options techniques ou rarement modifiées. La recherche les trouve toujours toutes."},
+    {L"Ustawienia zaawansowane", L"Paramètres avancés"},
+    {L"Ukryte w trybie podstawowym: ", L"Masqués en mode simple : "},
+    {L"Nie wysłano.", L"Message non envoyé."},
 };
 } // namespace
 

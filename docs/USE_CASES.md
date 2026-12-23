@@ -24,6 +24,10 @@ gap that stays, with the reason. Accounts, purchases and real store downloads ar
 | UC-008 | Update Launchme | TV, D | `src/app/updates.cpp`, `src/platform/updater.cpp` | `updates`, updater_tests | **fixed**: macOS looked for an AppImage; now it finds the `.zip` and opens its page. *Limit*: it is replaced by hand, the app is not notarised |
 | UC-009 | A second start brings the running launcher to the front, or passes it a command | D | `src/main.cpp`, `src/app/jump_list.cpp` | by hand | ✓ |
 | UC-010 | Turn off, restart or sleep the computer; close Launchme | TV, D | `src/app/hud_menu.cpp` | `power`, `exit-animation` | ✓ |
+| UC-165 | Choose what stands at the top of the home screen: categories, the launcher's own tabs, or nothing | TV | `src/app/main_tabs.cpp` | `main-tabs` | **added**. *Limit*: XMB, Snitch and Glassy keep their own menus |
+| UC-166 | Open a console or a store in its own row on the home screen and come back to its tile | TV | `src/app/home_inside.cpp` | `home-inside` | **added**, off as it comes |
+| UC-167 | See the battery and the Wi-Fi on a handheld | TV | `src/app/device_status.cpp` | `home-inside` | **added**; each can be hidden |
+| UC-168 | Keep Settings short once all is set: basic or advanced; the search finds a hidden option and leads to it | TV, D | `src/app/settings_mode.cpp`, `src/ui/settings_basic.hpp` | `settings-modes` | **added**; advanced as it comes |
 
 ## Library
 
@@ -143,6 +147,7 @@ gap that stays, with the reason. Accounts, purchases and real store downloads ar
 | UC-129 | The assistant: chat, memory, voice, backup | TV, D | `src/app/companion.cpp` | `companion`, companion_tests | ✓; on macOS a backup knows its computer by its hardware ID, as its name may change |
 | UC-130 | Plugins: install, settings, their store tabs | TV, D | `src/app/plugins.cpp` | `plugin-library`, plugin_tests | ✓ |
 | UC-131 | Move settings to another computer, import a backup | TV, D | `src/app/transfer.cpp` | `transfer` | ✓ |
+| UC-169 | Use the phone as a remote, a library and a second screen beside the game | web | `src/app/phone.cpp`, `res/phone/index.html`, [PHONE.md](PHONE.md) | `phone`, phone_access_tests, phone_live_tests | **added**. *Limit*: the computer has to be on; no streaming of the game itself |
 
 ## Everywhere
 

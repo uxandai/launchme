@@ -396,6 +396,7 @@ uint64_t Launcher::installTime(const Game& game) const {
 
 void Launcher::focusCard(size_t index, bool reveal) {
     if (cards_.empty()) return;
+    main_tab_focus_ = main_tabs::no_focus; // A card takes the focus back from the tabs at the top.
     snitch_profile_focus_ = false; // Snitch: a card takes the focus back from the profile picture.
     band_focus_ = band_hover_ = -1; // Siatka: and from the collection tiles.
     if (xmbActive()) { xmbFocusCard(std::min(index, cards_.size() - 1)); return; }

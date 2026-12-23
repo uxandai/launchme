@@ -241,6 +241,17 @@ void Renderer::drawThemeCard(const theme_ui::Option& option, int index, float le
         brush(gray(0.5f, 0.55f)); target_->DrawRoundedRectangle(corners::rect(rect, 7, 7), solid_.Get(), 1);
         break;
     }
+    case Look::top: { // The top line over a row of tiles: a name and more names, one strip of tabs, nothing.
+        const float w = std::min(art_w * 0.86f, 110.0f), x = cx - w * 0.5f;
+        if (index == 0) for (int word = 0; word < 3; ++word) { brush(word ? soft : ink); target_->FillRoundedRectangle(corners::rect(D2D1::RectF(x + word * w * 0.3f, art_cy - 20, x + word * w * 0.3f + w * 0.24f, art_cy - 14), 3, 3), solid_.Get()); }
+        if (index == 1) {
+            brush(soft); target_->FillRoundedRectangle(corners::rect(D2D1::RectF(x + w * 0.14f, art_cy - 24, x + w * 0.86f, art_cy - 11), 6, 6), solid_.Get());
+            brush(ink); target_->FillRoundedRectangle(corners::rect(D2D1::RectF(x + w * 0.16f, art_cy - 22, x + w * 0.36f, art_cy - 13), 4, 4), solid_.Get());
+        }
+        brush(soft);
+        for (int tile = 0; tile < 4; ++tile) target_->FillRoundedRectangle(corners::rect(D2D1::RectF(x + tile * w * 0.26f, art_cy, x + tile * w * 0.26f + w * 0.22f, art_cy + w * 0.22f), 4, 4), solid_.Get());
+        break;
+    }
     case Look::corners: { // A button and a list row, in either shape whatever is chosen now.
         const float w = std::min(art_w * 0.8f, 96.0f), x = cx - w * 0.5f, radius = index == 0 ? 1.0f : 0.0f;
         const auto part = [&](float y, float height, float corner) {

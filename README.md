@@ -27,6 +27,12 @@ no HTML UI. English, Polish, Brazilian Portuguese, Spanish, German and French.
 
 - **Two faces**: TV mode for a pad (Mist, XMB, Flix, Metro, PSfive, Strips, Snitch and Glassy layouts, a glass bottom bar,
   an in-game overlay) and a desktop window (sidebar, game pane, Glass or Classic style, 17 colour themes).
+- **On your phone** (Settings → System → Phone): scan a code, type the PIN and add the page to your phone's home screen.
+  Start and install games, use it as a remote, touchpad and keyboard, chat with the assistant, see friends, Glance,
+  screenshots and achievements, and beside a running game its walkthroughs, guides, soundtrack or a mod's own live page.
+  It works in your home network without an account ([how it is made](docs/PHONE.md)).
+- **The home screen your way**: categories, the tabs Home, Library, Settings and More, or nothing at the top; consoles
+  and stores that open in their own row; battery and Wi-Fi on handhelds and laptops. Settings can be basic or advanced.
 - **Light or dark**: each of the two can be dark, light or as the system is; every colour theme has both versions.
   Corners can be rounded or square, also separately for each.
 - **Looks**: ready-made Steam-ish, Xbox-ish, PS5-ish, PS3-ish and Switch-ish looks, your own saved looks, a CRT
@@ -48,8 +54,12 @@ no HTML UI. English, Polish, Brazilian Portuguese, Spanish, German and French.
   how well. [How it works and what it needs](docs/nxnative.md).
 - **Battle.net with [OpenBNet](docs/openbnet.md)** offers optional account sync, direct installs and experimental
   early play for selected Windows titles. Linux includes the upstream client.
-- **Controllers** have a live button, stick and trigger tester. The optional [DualSense Bluetooth bridge](docs/dualsense.md)
-  brings haptics and adaptive triggers to compatible games.
+- **DualSense over Bluetooth, as if on a cable**: the optional [bridge](docs/dualsense.md) brings adaptive triggers,
+  haptics, the speaker, the microphone and the light bar to games that support the controller (Windows, up to four
+  controllers; experimental on Linux). Every controller has a live button, stick and trigger tester.
+- **Frame pacing**: a frame limiter, global or per game, with an *even frames* mode for the steadiest motion and a *low
+  latency* one, plus a frame-time graph over the game. Windows: 64-bit DirectX 10 to 12 games without anti-cheat;
+  Linux: through MangoHud; macOS: Windows games.
 - **Emulation**: a setup wizard that uses your ES-DE, EmuDeck or RetroDECK folders or prepares everything itself:
   emulators from their own projects, folders per console, your own BIOS files recognised by checksum
   ([guide](docs/emulation.md)). Emulators found or picked per game (xbased for original Xbox CHD images).

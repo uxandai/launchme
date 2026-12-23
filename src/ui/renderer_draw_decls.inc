@@ -555,6 +555,9 @@ private:
     void drawLibraryCinematic();
     bool drawCinematicFacts(float x, float center_y, float width, float alpha);
     void drawLibraryTabs();     // Kinowy / Przegląd: the category strip.
+    void drawMainTabs(float shown = 1);   // Start, Biblioteka, Ustawienia, Więcej (ViewContext::main_tabs).
+    void drawMainMore();                  // The page behind Więcej, in the quick bar's place.
+    void drawSettingsMode(settings_ui::Rect r, bool basic, bool focused, IDWriteTextFormat* font); // Podstawowe | Zaawansowane.
     void drawHomeTabs();        // Metro / Flix: the same strip, centred (ViewContext::home_tabs).
     void drawCategoryStrip(const std::vector<ViewContext::LibraryTab>& tabs, float glide, bool home, float alpha, bool focused, float dy = 0, bool fit = false, float taken = 0);
     float drawShoulderHint(bool next, float edge, float cy, float alpha); // Beside the strip; `edge` the side facing it.

@@ -37,7 +37,7 @@ bool Launcher::cardFocusVisible() const {
 // Subsections and side elements: what opens over a screen, and the bars, tabs and buttons around its main list.
 navigation_sound::Weight Launcher::focusWeight() const {
     const bool over = power_menu_ || exit_prompt_ || quick_open_ || friends_open_ || category_menu_open_ || menu_open_ || library_controls_.open();
-    const bool beside = library_controls_.focus >= 0 || searchBackFocused() || flixRailFocused() || metroTabsFocused() || psfiveTopFocused() ||
+    const bool beside = library_controls_.focus >= 0 || searchBackFocused() || flixRailFocused() || mainTabsFocused() || metroTabsFocused() || psfiveTopFocused() ||
         psfiveActions() || glassyTopFocused() || glassyActionsFocused() || snitchProfileFocused();
     // A plugin's page (Launchery, Promocje, Recompy): its top bar, filter chips and "more" rows.
     const auto& page = plugin_page_;
@@ -138,7 +138,7 @@ void Launcher::animateFocus(float dt, float target_x, float target_y, float targ
         const auto& state = settings_state_;
         const auto layout = Layout::of(view.width, view.height, state, settings_rows_);
         const auto pill = state.backFocused() ? layout.backButton() : layout.categoryRail(state.category);
-        const float rail_focus = state.options || state.pageBackFocused() ? 0.0f : 1.0f;
+        const float rail_focus = state.options || state.pageBackFocused() || state.modeFocused() ? 0.0f : 1.0f;
         const float row = layout.rowOffset(state.row()), scroll = state.offset(), height = layout.rowHeight(state.row());
         if (!motion.valid) {
             motion.pill_top.snap(pill.top); motion.pill_bottom.snap(pill.bottom); motion.rail_focus.snap(rail_focus);
@@ -162,7 +162,7 @@ void Launcher::animateFocus(float dt, float target_x, float target_y, float targ
 
     // PSfive overflow: glide both the selection and the clipped list, like Settings/friends.
     // Opening snaps to the current category; closing keeps the last motion while it folds up.
-    if (psfiveActive() && (category_menu_open_ || category_menu_progress_ > 0.003f)) {
+    if (psfiveDropdown() && (category_menu_open_ || category_menu_progress_ > 0.003f)) {
         auto& motion = psfive_menu_motion_;
         const float row = static_cast<float>(category_cursor_), scroll = category_menu_scroll_;
         if (!motion.valid) { motion.row.snap(row); motion.scroll.snap(scroll); motion.valid = true; }
@@ -194,6 +194,9 @@ void Launcher::animateFocus(float dt, float target_x, float target_y, float targ
     glideIndex(settings_choice_glide_, settingsPicking(), settings_state_.choice);
     if (libraryTabsShown()) glideIndex(library_tab_glide_, true, libraryTabIndex(libraryTabs()));
     else library_tab_glide_.valid = false;
+    glideIndex(main_tab_glide_, mainTabsShown(), mainTabsFocused() && main_tab_focus_ >= 0 ? main_tab_focus_ : mainTabIndex());
+    glideIndex(main_more_column_, mainTabs() && quick_open_, main_more_ % main_tabs::More::columns);
+    glideIndex(main_more_row_, mainTabs() && quick_open_, main_more_ / main_tabs::More::columns);
     glideIndex(home_tab_glide_, homeTabsShown() && !metroActive(), homeTabIndex());
     glideIndex(library_choice_glide_, libraryControls() && (library_controls_.open() ||
         library_views_progress_ > 0.003f || library_menu_progress_ > 0.003f), library_controls_.choice);

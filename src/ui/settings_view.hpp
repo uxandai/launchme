@@ -159,7 +159,7 @@ enum class Id { font, home_layout, ui_accent, accent, uninstalled, emulation, mu
                    // Biblioteka → Emulacja (src/app/emulation_settings.cpp): a system's row (Row::key its folder),
                    // the other systems' fold; a system's page: its emulator, how it was found, the program
                    // chosen by hand and its reset, the launch arguments and the command they make.
-                   show_battery, show_wifi, home_inside,
+                   show_battery, show_wifi, home_inside, home_top, settings_basic, settings_hidden,
                    phone, phone_live_port, phone_pin, phone_paired, // System → Telefon (src/app/phone.cpp).
                    romm_address, romm_code, romm_refresh, romm_logout, // Emulacja → Serwer RomM (src/app/romm.cpp).
                    emulation_system, emulation_more, platforms_more, emulation_emulator, emulation_detected, emulation_program,
@@ -415,6 +415,7 @@ inline constexpr std::array<const wchar_t*, 6> screenshot_keys{L"Alt+F12", L"F12
 inline constexpr std::array<const wchar_t*, 5> screenshot_pads{L"Guide + RB", L"Guide + RT", L"View + RB", L"LB + RB + View", trKey(L"Wyłączony")};
 inline constexpr std::array<const wchar_t*, 2> screenshot_formats{L"PNG", L"JPEG (92%)"};
 // Indexed like AppSettings::HomeTiles.
+inline constexpr std::array<const wchar_t*, 3> home_tops{trKey(L"Kategorie"), trKey(L"Zakładki"), trKey(L"Nic")}; // AppSettings::HomeTop.
 inline constexpr std::array<const wchar_t*, 3> home_tile_places{trKey(L"Jak w układzie"), trKey(L"Na początku rzędu"), trKey(L"Na końcu rzędu")};
 struct Choice { std::wstring label; uint32_t color = 0; bool custom = false; std::wstring key; };
 
@@ -595,6 +596,7 @@ struct State {
     // Up from the first category or the first nested row reaches its column's Back button.
     bool back_focused = false;
     bool page_back_focused = false;
+    bool mode_focused = false; // Podstawowe / Zaawansowane beside the heading: Up from the first row.
     // Pages opened from the category's rows, innermost last; empty: the category's own list.
     std::vector<PageFrame> pages;
     // Set when a page closes: the row it was opened from, focused by the next rebuild of the rows.
@@ -606,6 +608,7 @@ struct State {
     int row() const { return selected[category]; }
     float offset() const { return scroll[category]; }
     bool backFocused() const { return back_focused && !options; }
+    bool modeFocused() const { return mode_focused && !options && !subpage(); }
     bool pageBackFocused() const { return page_back_focused && !options && subpage(); }
     bool pluginList() const { return category == static_cast<int>(Category::plugins) && pages.empty(); }
     // A page opened from a row of its category (its rows replace the category's list).
@@ -629,7 +632,7 @@ struct State {
     void open(Page page, std::string key = {}, int value = 0, std::optional<RowRef> opener = std::nullopt) {
         pages.push_back({page, std::move(key), value, row(), offset(), std::move(opener)});
         selected[category] = 0; scroll[category] = 0;
-        options = true; back_focused = page_back_focused = editing = false; subcontrol = 0;
+        options = true; back_focused = page_back_focused = mode_focused = editing = false; subcontrol = 0;
         reopen.reset();
     }
     // Back from the innermost page to the row it was opened from.
@@ -639,7 +642,7 @@ struct State {
         pages.pop_back();
         selected[category] = frame.parent_row; scroll[category] = frame.parent_scroll;
         reopen = std::move(frame.opener);
-        back_focused = page_back_focused = editing = false; options = true; subcontrol = 0;
+        back_focused = page_back_focused = mode_focused = editing = false; options = true; subcontrol = 0;
     }
     // Closes `page` and every page opened from it; false when it is not open.
     bool close(Page page) {
@@ -657,7 +660,7 @@ struct State {
         closeAll();
         category = std::clamp(index, 0, static_cast<int>(categories.size()) - 1);
         if (!categoryOpen(category)) category = static_cast<int>(Category::profiles);
-        options = editing = back_focused = page_back_focused = false;
+        options = editing = back_focused = page_back_focused = mode_focused = false;
         subcontrol = 0;
         tile = 0;
     }
@@ -680,10 +683,11 @@ struct State {
         for (int left = std::abs(amount) - 1; left > 0; --left) next = nextCategory(next, amount < 0 ? -1 : 1); // PageUp, PageDown.
         selectCategory(next);
     }
-    void enter(int count) { if (count > 0) { options = true; back_focused = page_back_focused = false; subcontrol = 0; clamp(count); } }
+    void enter(int count) { if (count > 0) { options = true; back_focused = page_back_focused = mode_focused = false; subcontrol = 0; clamp(count); } }
     // False means the caller should leave Settings. Back never changes a value.
     bool back() {
         if (editing) { editing = false; return true; }
+        if (mode_focused) { mode_focused = false; return true; } // To the categories.
         if (options) { options = false; subcontrol = 0; return true; }
         return false;
     }
@@ -768,6 +772,7 @@ struct Layout {
         return badge(index, scroll, item.control);
     }
     static constexpr float badge_space = 148; // What a badge takes from the row's text.
+    static constexpr float mode_width = 300;
     static constexpr float heading_cap_top = 90, described_top = 186, plain_top = 156, rail_top = plain_top;
     static constexpr float footer_logo = 36; // System's logo on the hints line.
     // Extra space above a row that starts a section; its heading is centred section_label above the row.
@@ -833,6 +838,7 @@ struct Layout {
     }
     // Back: a glass dot level with the heading (the rail's pill glides up onto it); backBar is the line at the bottom the file browser's buttons use.
     Rect backButton() const { return {56, 86, 92, 122}; }
+    Rect modeSwitch() const { return {contentRight() - mode_width, 84, contentRight(), 124}; } // Podstawowe | Zaawansowane.
     Rect pageBack() const { return {contentLeft(), 84, contentLeft() + 42, 126}; }
     Rect backBar() const { return {56, height - 110, railRight() - 22, height - 62}; }
     Rect saveStatus() const { return {contentLeft(), height - 55, contentLeft() + 340, height - 13}; }

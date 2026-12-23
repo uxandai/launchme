@@ -369,7 +369,7 @@ void Renderer::drawExitEffect(ID2D1Bitmap* frame, D2D1_RECT_F box, AppSettings::
     if (s.alpha <= 0.004f || s.white <= 0.004f) return;
     // Its light: wide and faint to narrow and white, so the line glows without a blur.
     for (const auto& [grow, strength] : {std::pair{46.0f, 0.035f}, {26.0f, 0.06f}, {13.0f, 0.11f}, {6.0f, 0.22f}, {2.4f, 0.75f}, {0.0f, 1.0f}}) {
-        const float x = hw + grow * unit, y = std::max(hh, 1.6f * unit) + grow * unit * 0.8f, r = std::min(x, y);
+        const float x = hw + grow * unit, y = std::max(hh, 1.6f * unit) + grow * unit * 0.8f, r = std::min({x, y, (8 + grow) * unit}); // Round only as a line.
         brush(D2D1::ColorF(0.90f, 0.95f, 1.0f, strength * s.white * s.alpha));
         target_->FillRoundedRectangle(D2D1::RoundedRect(D2D1::RectF(cx - x, cy - y, cx + x, cy + y), r, r), solid_.Get());
     }

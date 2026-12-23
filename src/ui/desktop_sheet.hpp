@@ -46,6 +46,7 @@ struct SheetHit {
         none, close, back, nav, row, field, toggle, track, action, cog, up, down, layout, avatar, tile, tile_action,
         dropdown, dropdown_item, dialog, dialog_field, dialog_save, dialog_cancel, dialog_browse, color_track, save_status,
         badge, // A row's badge with Row::reset: back to the default.
+        mode, // Podstawowe | Zaawansowane beside the heading; index: 0 or 1.
         search, search_clear // Settings header: inline search field and its clear button.
     } kind = Kind::none;
     int index = -1, sub = -1;
@@ -266,6 +267,7 @@ struct Layout : Sheet {
     static constexpr float content_max = 820; // A docked page in a wide window keeps its rows scannable and calm.
     float contentRight() const { return std::min(panel().right - pad, contentLeft() + content_max); }
     float headingY() const { return panel().top + sheet_header + 26; }
+    Rect modeSwitch() const { return {contentRight() - 236, headingY() - 15, contentRight(), headingY() + 15}; } // Podstawowe | Zaawansowane.
     Rect pageBack() const { return {contentLeft(), headingY() - 15, contentLeft() + 30, headingY() + 15}; }
     float listTop() const { return panel().top + sheet_header + 84; }
     float listBottom() const { return panel().bottom - 12; }
