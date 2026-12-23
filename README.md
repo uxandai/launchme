@@ -88,9 +88,10 @@ no HTML UI. English, Polish, Brazilian Portuguese, Spanish, German and French.
 - **Wide screens**: backgrounds and screenshots made for 21:9 and 32:9 too.
 - **Details**: playtime, achievements, HowLongToBeat, PCGamingWiki badges,
   ProtonDB and Steam Deck ratings (Linux).
+- **Plugins**: a [catalogue](https://github.com/uxandai/launchme-plugins) to install them from, in Settings; the first one,
+  NXTranslate, adds Polish translations to Switch games. You can write your own ([SDK](docs/plugins/README.md)).
 - **Extras**: built-in **Soundtrack Player** (YouTube OST streaming via `yt-dlp` + offline Steam OSTs, 20-band visualizer, TV mini-player & desktop bar), game updates (Epic, GOG, Amazon, Xbox), friends from Steam, Xbox and Epic in [one list](docs/FRIENDS.md), screenshots, Notification Center, widgets, Glance news, an AI companion
-  (Gemini, Claude, Grok or Ollama), Sunshine / Apollo sync, Steam account switching, plugins
-  ([SDK](docs/plugins/README.md)), Aurelia for Steam games without the Steam client ([guide](docs/AURELIA.md)).
+  (Gemini, Claude, Grok or Ollama), Sunshine / Apollo sync, Steam account switching, Aurelia for Steam games without the Steam client ([guide](docs/AURELIA.md)).
 - **Light on the PC**: almost no drawing while a game runs; updates itself.
 
 ## Controls
