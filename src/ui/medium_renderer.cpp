@@ -63,12 +63,7 @@ void Renderer::drawMedium(Shape shape, D2D1_RECT_F r, float alpha, float lean_x,
     if (!image) return;
     const float unit = std::max(w, h) / 100;
     const auto shade = D2D1::RectF(r.left + unit * (1 - 1.6f * lean_x), r.top + unit * (2 - 1.6f * lean_y), r.right + unit * (1 - 1.6f * lean_x), r.bottom + unit * (1 - 1.6f * lean_y));
-    if (!drawSoftShadow(shade, 3 * unit, 5 * unit, 3 * unit, 0.60f * alpha))
-        for (int layer = 3; layer >= 1; --layer) {
-            const float out = static_cast<float>(layer) * unit;
-            brush(gray(0, 0.10f * alpha));
-            target_->FillRoundedRectangle(D2D1::RoundedRect(D2D1::RectF(shade.left - out, shade.top - out + 2 * unit, shade.right + out, shade.bottom + out + 2 * unit), 3 * unit + out, 3 * unit + out), solid_.Get());
-        }
+    softShadow(shade, 3 * unit, 5 * unit, 3 * unit, 0.60f * alpha);
     // The label shows through its hole in the body, its edges hidden under the frame.
     const auto size = media_relief::measure(shape); const auto place = media_relief::label(shape);
     const float mm = w / size.w, under = 0.3f * mm;

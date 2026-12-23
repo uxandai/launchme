@@ -60,11 +60,7 @@ void Renderer::drawRecompDisc(float cx, float cy, float radius, float turn, floa
     };
     const auto fill = [&](float r, D2D1_COLOR_F ink) { brush(ink); target_->FillEllipse(D2D1::Ellipse(D2D1::Point2F(cx, cy), r, r), solid_.Get()); };
     const float shade_x = cx - lean_x * radius * 0.05f, shade_y = cy - lean_y * radius * 0.05f; // Away from the raised edge.
-    if (!drawSoftShadow(D2D1::RectF(shade_x - radius, shade_y - radius, shade_x + radius, shade_y + radius), radius, 26, 18, 0.55f))
-        for (int i = 3; i > 0; --i) {
-            const float r = radius + static_cast<float>(i) * 5;
-            brush(rgba(0, 0, 0, 0.10f)); target_->FillEllipse(D2D1::Ellipse(D2D1::Point2F(shade_x, shade_y + 3), r, r), solid_.Get());
-        }
+    softShadow(D2D1::RectF(shade_x - radius, shade_y - radius, shade_x + radius, shade_y + radius), radius, 26, 18, 0.55f);
     // The polycarbonate's edge, at the side that leans to the eye.
     brush(rgba(0.52f, 0.56f, 0.62f, 1));
     target_->FillEllipse(D2D1::Ellipse(D2D1::Point2F(cx - lean_x * radius * 0.018f, cy - lean_y * radius * 0.018f + radius * 0.006f), radius, radius), solid_.Get());
@@ -107,10 +103,7 @@ void Renderer::drawRecompBox(float cx, float cy, float size, uint32_t tone, Cove
     const OwnColours own(*this);
     const float w = size * 1.24f, h = w * 1.5f, radius = 10;
     const auto box_rect = D2D1::RectF(cx - w * 0.5f, cy - h * 0.5f, cx + w * 0.5f, cy + h * 0.5f);
-    if (!drawSoftShadow(box_rect, radius, 26, 18, 0.55f)) {
-        brush(rgba(0, 0, 0, 0.30f));
-        target_->FillRoundedRectangle(D2D1::RoundedRect(D2D1::RectF(box_rect.left - 5, box_rect.top + 8, box_rect.right + 5, box_rect.bottom + 14), radius + 4, radius + 4), solid_.Get());
-    }
+    softShadow(box_rect, radius, 26, 18, 0.55f);
     brush(toned(tone, 0.8f, 1)); target_->FillRoundedRectangle(D2D1::RoundedRect(box_rect, radius, radius), solid_.Get());
     if (art && art->bitmap) fillImage(*art, box_rect, radius, 1);
     brush(rgba(1, 1, 1, 0.22f)); target_->DrawRoundedRectangle(D2D1::RoundedRect(box_rect, radius, radius), solid_.Get(), 1);
@@ -358,10 +351,7 @@ void Renderer::drawRecompStatus(const State& ui, const Layout& layout, float alp
 void Renderer::drawRecompPage(const State& ui, const Layout& layout, float alpha) {
     const auto white = palette::text(alpha), muted = palette::muted(alpha);
     const auto poster = box(layout.poster());
-    if (!drawSoftShadow(poster, 16, 30, 20, 0.6f * alpha)) {
-        brush(rgba(0, 0, 0, 0.35f * alpha));
-        target_->FillRoundedRectangle(corners::rect(D2D1::RectF(poster.left - 4, poster.top + 10, poster.right + 4, poster.bottom + 16), 20, 20), solid_.Get());
-    }
+    softShadow(poster, corners::square ? 0.0f : 16.0f, 30, 20, 0.6f * alpha);
     brush(toned(ui.tone, 0.8f, alpha)); target_->FillRoundedRectangle(corners::rect(poster, 16, 16), solid_.Get());
     if (!recomp_images_.empty() && recomp_images_[0].bitmap) fillPoster(recomp_images_[0], poster, 16, reveal(recomp_images_[0]) * alpha, false, nullptr);
     else desktopCenteredText(ui.title, (poster.left + poster.right) * 0.5f, poster.top + (poster.bottom - poster.top) * 0.38f, poster.right - poster.left - 40, category_font_.Get(), white, 5);

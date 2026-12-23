@@ -174,7 +174,7 @@ int LauncherUiTest::versionMerge(HWND window) {
         if (std::none_of(app.desktop_menu_->items.begin(), app.desktop_menu_->items.end(),
                          [&](const auto& item) { return item.action == action; })) return 10964;
     app.desktopCloseMenu();
-    app.desktopActivate({desktop_ui::Target::bulk, 5});
+    app.desktopActivate({desktop_ui::Target::bulk, desktop_ui::Layout::bulk_merge});
     if (app.cards_.size() != 1 || app.cards_[0].game.version_group.empty() || !app.desktop_marked_.empty() ||
         !app.versions_.find(discs[0]) || app.versions_.find(discs[0])->size() != 3) return 10965;
     app.desktop_mode_ = false;

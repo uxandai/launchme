@@ -84,11 +84,7 @@ void Renderer::desktopShadow(Rect r, float radius, float strength) {
     const OwnColours own(*this);
     if (strength <= 0.003f) return;
     if (corners::square) radius = 0;
-    if (drawSoftShadow(box(r), radius, 12, 8, std::min(1.0f, 0.42f * strength), 1)) return; // Efekty wysokiej jakości.
-    for (int layer = 14; layer >= 1; --layer) { // One-pixel steps: wide ones showed as bands on bright backgrounds (#23).
-        const float spread = static_cast<float>(layer);
-        desktopFill({r.left - spread, r.top - spread + 6, r.right + spread, r.bottom + spread + 8}, radius + spread, gray(0, shadowAlpha(0.02f * strength)));
-    }
+    softShadow(box(r), radius, 12, 8, std::min(1.0f, 0.46f * strength), 1);
 }
 
 void Renderer::desktopCornerGlow(Rect r, float radius, float strength) {
@@ -321,6 +317,8 @@ void Renderer::desktopButton(Rect r, int style, float hover, bool pressed, bool 
     const bool on_light = darkInkOnColor(accent);
     const float radius = 8;
     D2D1_COLOR_F ink = enabled ? palette::text() : gray(0.5f);
+    const bool removes = (style == 4 || style == 5) && enabled, sure = removes && style == 5; // 5: pressed once, the next press does it.
+    if (style == 4 || style == 5) style = 1;
     if (style == 2 && enabled) {
         // Soft ambient glow behind the primary button on hover.
         if (hover > 0.01f) {
@@ -351,7 +349,9 @@ void Renderer::desktopButton(Rect r, int style, float hover, bool pressed, bool 
     } else {
         if (style == 1 || !enabled) desktopFill(r, radius, gray(1, enabled ? 0.048f : 0.025f));
         if (enabled && hover > 0.01f) desktopFill(r, radius, gray(1, (pressed ? 0.12f : 0.072f) * hover));
-        if (style == 1) desktopSpecularRim(r, radius, enabled ? 0.65f + 0.45f * hover : 0.35f);
+        if (sure) desktopFill(r, radius, palette::danger(0.14f + 0.09f * hover));
+        if (removes) { desktopStroke(r, radius, palette::danger(sure ? 0.8f : 0.42f + 0.2f * hover), sure ? 1.5f : 1.0f); ink = palette::danger(); }
+        else if (style == 1) desktopSpecularRim(r, radius, enabled ? 0.65f + 0.45f * hover : 0.35f);
     }
     const float cy = (r.top + r.bottom) * 0.5f;
     const float label_width = label.empty() ? 0 : std::min(textAdvance(label, desktop_button_font_.Get()), r.right - r.left - (glyph ? 48 : 20));

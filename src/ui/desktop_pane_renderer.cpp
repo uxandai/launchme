@@ -19,13 +19,14 @@ void Renderer::drawDesktopBulk(const Layout& layout, const View& view) {
     textLine(std::wstring(tr(L"Zaznaczone: ")) + std::to_wstring(view.pane.marked), p.left + 20, title_h + 44, p.right - p.left - 40,
              desktop_title_font_.Get(), palette::text());
     textLine(tr(L"Akcje dla wszystkich zaznaczonych gier"), p.left + 20, title_h + 72, p.right - p.left - 40, desktop_font_.Get(), palette::muted());
-    const wchar_t glyphs[] = {glyph::folder, glyph::star, glyph::refresh, glyph::hide, glyph::close, glyph::link, glyph::exclude};
+    // In the order of Layout::Bulk: the harmless first, the one that takes games out red, and the way out apart.
+    const wchar_t glyphs[] = {glyph::folder, glyph::star, glyph::refresh, view.pane.unhide ? glyph::view : glyph::hide, glyph::link, glyph::exclude, glyph::close};
     const wchar_t* labels[] = {trKey(L"Dodaj do kolekcji…"), trKey(L"Dodaj do ulubionych"), trKey(L"Pobierz grafiki ponownie"), view.pane.unhide ? trKey(L"Usuń z ukrytych") : trKey(L"Ukryj zaznaczone"),
-                               trKey(L"Wyczyść zaznaczenie"), trKey(L"Połącz zaznaczone gry"), trKey(L"Wyklucz zaznaczone…")};
+                               trKey(L"Połącz zaznaczone gry"), trKey(L"Wyklucz zaznaczone…"), trKey(L"Wyczyść zaznaczenie")};
     for (int i = 0; i < Layout::bulk_count; ++i) {
         const auto r = layout.paneBulk(i);
         const float hover = view.hover == Hit{Target::bulk, i} ? 1.0f : 0.0f;
-        desktopButton(r, i == 0 ? 2 : 1, hover, view.pressed == Hit{Target::bulk, i}, true, glyphs[i], tr(labels[i]));
+        desktopButton(r, i == Layout::bulk_collection ? 2 : i == Layout::bulk_exclude ? 4 : i == Layout::bulk_clear ? 0 : 1, hover, view.pressed == Hit{Target::bulk, i}, true, glyphs[i], tr(labels[i]));
         if (view.keyboard && view.zone == 2 && view.pane_focus == i) desktopFocusRing(r, 8);
     }
 }

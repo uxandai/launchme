@@ -418,8 +418,7 @@ void Renderer::drawDesktopCustomEditor() {
             if (ui.meta_overridden) {
                 const auto lbl = ui.meta_confirm_restore ? std::wstring(tr(L"Potwierdź przywrócenie")) : std::wstring(tr(L"Przywróć automatyczne"));
                 const Rect r{bx, y + 8, bx + std::max(170.0f, textAdvance(lbl, desktop_button_font_.Get()) + 48), y + 44};
-                desktopButton(r, 1, hover == SheetHit{Kind::action, static_cast<int>(Item::meta_restore)} ? 1.0f : 0.0f, false, true, glyph::refresh, lbl);
-                if (ui.meta_confirm_restore) desktopStroke(r, 8, palette::danger(0.75f), 1.5f);
+                desktopButton(r, ui.meta_confirm_restore ? 5 : 1, hover == SheetHit{Kind::action, static_cast<int>(Item::meta_restore)} ? 1.0f : 0.0f, false, true, glyph::refresh, lbl);
                 if (ui.focus == Item::meta_restore) desktopFocusRing(r, 8);
                 desktopModalHot({Kind::action, static_cast<int>(Item::meta_restore)}, r);
                 bx = r.right + 12;
@@ -475,8 +474,7 @@ void Renderer::drawDesktopCustomEditor() {
             const float bw = std::max(120.0f, textAdvance(label, desktop_button_font_.Get()) + 36);
             const Rect b{right - bw, current.top + 7, right, current.bottom - 7};
             const SheetHit hit{Kind::action, static_cast<int>(item), sub};
-            desktopButton(b, 1, hover == hit ? 1.0f : 0.0f, false, enabled, 0, label);
-            if (danger) desktopStroke(b, 8, palette::danger(0.5f), 1.0f);
+            desktopButton(b, danger ? 4 : 1, hover == hit ? 1.0f : 0.0f, false, enabled, 0, label);
             if (ui.focus == item) desktopFocusRing(b, 8);
             if (enabled) desktopModalHot(hit, b);
             right = b.left - 10;
@@ -608,8 +606,7 @@ void Renderer::drawDesktopCustomEditor() {
                 Rect{content_left, y, fields_right, y + mod_step} : action);
             if (mod.removable) {
                 const auto label = mod.confirm_remove ? std::wstring(tr(L"Potwierdź")) : std::wstring(tr(L"Usuń"));
-                desktopButton(remove, 1, hover == SheetHit{Kind::action, static_cast<int>(Item::mod_remove), row} ? 1.0f : 0.0f, false, !ui.mod_busy, glyph::remove, label);
-                desktopStroke(remove, 8, palette::danger(mod.confirm_remove ? 0.8f : 0.45f), mod.confirm_remove ? 1.5f : 1.0f);
+                desktopButton(remove, mod.confirm_remove ? 5 : 4, hover == SheetHit{Kind::action, static_cast<int>(Item::mod_remove), row} ? 1.0f : 0.0f, false, !ui.mod_busy, glyph::remove, label);
                 if (current && ui.focus == Item::mod_remove) desktopFocusRing(remove, 8);
                 desktopModalHot({Kind::action, static_cast<int>(Item::mod_remove), row}, remove);
             }
@@ -660,8 +657,7 @@ void Renderer::drawDesktopCustomEditor() {
                      (ui.nfc_pairing || bound) ? uiAccent() : palette::muted());
             if (bound && !ui.nfc_pairing) {
                 const SheetHit unbind_hit{Kind::action, static_cast<int>(Item::nfc_unbind)};
-                desktopButton(b_unbind, 1, hover == unbind_hit ? 1.0f : 0.0f, false, true, glyph::remove, tr(L"Odepnij"));
-                desktopStroke(b_unbind, 8, palette::danger(0.55f), 1.0f);
+                desktopButton(b_unbind, 4, hover == unbind_hit ? 1.0f : 0.0f, false, true, glyph::remove, tr(L"Odepnij"));
                 if (ui.focus == Item::nfc_unbind) desktopFocusRing(b_unbind, 8);
                 desktopModalHot(unbind_hit, b_unbind);
             }
@@ -763,8 +759,7 @@ void Renderer::drawDesktopCustomEditor() {
     if (ui.editing()) { // Only the entry goes; the game's file stays.
         const auto label = ui.confirm_remove ? std::wstring(tr(L"Potwierdź usunięcie")) : std::wstring(tr(L"Usuń z biblioteki"));
         const Rect r{content_left, by, content_left + std::max(110.0f, textAdvance(label, desktop_button_font_.Get()) + 52), by + 36};
-        button(Item::remove, r, 1, glyph::remove, label);
-        desktopStroke(r, 8, palette::danger(ui.confirm_remove ? 0.8f : 0.45f), ui.confirm_remove ? 1.5f : 1.0f);
+        button(Item::remove, r, ui.confirm_remove ? 5 : 4, glyph::remove, label);
     }
     if (drop_anchor && !ui.dropdown.items.empty()) {
         // The open list under its control (above when it would not fit), scrollable for long platform lists.

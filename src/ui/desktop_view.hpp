@@ -808,8 +808,8 @@ struct Layout {
     }
     float paneContentTop(float scroll) const { return paneY(288, scroll); }
     // Several games marked: their actions in a column.
-    static constexpr int bulk_count = 7; // Collection, favorites, artwork, hide, clear, merge, exclude.
-    Rect paneBulk(int i) const { const float y = title_h + 132 + static_cast<float>(i) * 50; return {paneLeft() + 20, y, paneRight() - 20, y + 42}; }
+    enum Bulk { bulk_collection, bulk_favorite, bulk_artwork, bulk_hide, bulk_merge, bulk_exclude, bulk_clear, bulk_count };
+    Rect paneBulk(int i) const { const float y = title_h + 132 + static_cast<float>(i) * 50 + (i == bulk_clear ? 14.0f : 0.0f); return {paneLeft() + 20, y, paneRight() - 20, y + 42}; }
 
     // Pobierania under its shortcut.
     Rect popover(int rows, Rect anchor) const {

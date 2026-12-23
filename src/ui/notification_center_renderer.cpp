@@ -58,11 +58,17 @@ void Renderer::drawNotificationCenter() {
              std::max(80.0f, layout.close_button.left - layout.panel.left - pad - 14.0f),
              heading_font, color(0.96f, 0.97f, 0.99f));
 
-    // Action pills under the title + Close button on top-right.
+    // Two actions under the title and the way out at the right: the window's buttons, or Tryb TV's pills.
     const auto drawHeaderPill = [&](int index, const notifications_ui::Rect& r, const std::wstring& label, bool active, bool enabled) {
         const bool focused = state.header_focus == index;
         const bool hovered = state.hover_button == index && enabled;
         const float hv = smoothHover(0x9C10u + static_cast<uint64_t>(index), hovered);
+        if (desktop) {
+            const bool close = index == 2;
+            desktopButton(r, close ? 0 : active ? 2 : 1, hv, false, enabled, close ? desktop_ui::glyph::close : L'\0', close ? std::wstring{} : label);
+            if (focused) desktopFocusRing(r, 8);
+            return;
+        }
         draw(ui::Pick{.r = r, .text = label, .selected = active, .focused = focused, .available = enabled, .hover = hv, .font = sub_font});
     };
 
@@ -106,12 +112,10 @@ void Renderer::drawNotificationCenter() {
         const bool focused = state.header_focus < 0 && state.selected == i;
         const bool hovered = state.hover_row == i;
         const float hv = smoothHover(0x9C40u + static_cast<uint64_t>(i), hovered);
-        const auto rr = corners::rect(box(r), 12.0f, 12.0f);
-
-        brush(color(1, 1, 1, focused ? 0.11f : 0.055f + 0.055f * hv));
-        target_->FillRoundedRectangle(rr, solid_.Get());
-        brush(focused ? uiAccent(0.85f) : color(1, 1, 1, hovered ? 0.18f : 0.08f));
-        target_->DrawRoundedRectangle(rr, solid_.Get(), focused ? 1.8f : 1.0f);
+        const float round = desktop ? 9.0f : 12.0f;
+        draw(ui::Plate{.r = r, .radius = round, .hover = focused ? 1.0f : hv, .rim = true});
+        if (focused && desktop) desktopFocusRing(r, round);
+        else if (focused) desktopStroke(r, round, uiAccent(0.85f), 1.8f);
 
         D2D1_COLOR_F dot = uiAccent(0.95f);
         if (item.kind == NotificationKind::error) dot = color(0.96f, 0.34f, 0.34f, 0.95f);

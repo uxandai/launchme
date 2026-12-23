@@ -436,9 +436,7 @@ void Renderer::drawDesktopMeta(const MetaView& meta) {
         const int id = static_cast<int>(MetaItem::restore);
         const std::wstring label = meta.confirm_restore ? tr(L"Potwierdź przywrócenie") : tr(L"Przywróć automatyczne");
         if (meta.confirm_restore) {
-            desktopButton(r, 1, meta.hover == id ? 1.0f : 0.0f, false, true, 0, {});
-            desktopStroke(r, 8, palette::danger(0.75f), 1.5f);
-            textLine(label, r.left + 8, (r.top + r.bottom) * 0.5f, r.right - r.left - 16, desktop_button_font_.Get(), palette::danger(), DWRITE_TEXT_ALIGNMENT_CENTER);
+            desktopButton(r, 5, meta.hover == id ? 1.0f : 0.0f, false, true, 0, label);
             if (kb && meta.focus == id) desktopFocusRing(r, 8);
         } else button(MetaItem::restore, 0, label, meta.overridden);
     }

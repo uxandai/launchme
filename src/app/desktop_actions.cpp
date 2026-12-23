@@ -154,15 +154,15 @@ void Launcher::desktopActivate(const desktop_ui::Hit& hit) {
     case Target::bulk: {
         const auto games = desktopTargets();
         const auto r = desktopLayout().paneBulk(hit.index);
-        if (hit.index == 0) desktopOpenCollectionsMenu(r.left, r.bottom + 6);
-        else if (hit.index == 1) {
+        if (hit.index == Layout::bulk_collection) desktopOpenCollectionsMenu(r.left, r.bottom + 6);
+        else if (hit.index == Layout::bulk_favorite) {
             desktopSetMember(games, desktopFavorites(), true);
             showNotification(NotificationKind::launch, tr(L"Dodano do ulubionych"), gamesLabel(games.size()));
-        } else if (hit.index == 2) {
+        } else if (hit.index == Layout::bulk_artwork) {
             for (const auto& game : games) retryGameArtwork(game, &game == &games.front());
-        } else if (hit.index == 3) desktopBatch(Action::hide, games);
-        else if (hit.index == 5) desktopBatch(Action::merge, games);
-        else if (hit.index == 6) desktopBatch(Action::exclude, games);
+        } else if (hit.index == Layout::bulk_hide) desktopBatch(Action::hide, games);
+        else if (hit.index == Layout::bulk_merge) desktopBatch(Action::merge, games);
+        else if (hit.index == Layout::bulk_exclude) desktopBatch(Action::exclude, games);
         else { desktop_marked_.clear(); InvalidateRect(hwnd_, nullptr, FALSE); }
         return;
     }
@@ -371,6 +371,7 @@ void Launcher::desktopRefreshLibraries() {
 
 // Validate the full selection before mutating it. Rebuild the library only once per operation.
 void Launcher::desktopBatch(Action action, const std::vector<Game>& games) {
+    if (!profileMay(profiles::Action::edit_collections)) return;
     if (games.empty() || !library_state_readable_) { navigationBoundary(); return; }
     const auto unavailable = [&] {
         showNotification(NotificationKind::error, tr(L"Nie można wykonać tej akcji dla całego zaznaczenia"), {}, 0, {NoticeTarget::Action::temporary});

@@ -435,14 +435,8 @@ void Renderer::drawBackArrow(D2D1_RECT_F r, D2D1_COLOR_F ink, float size) {
 void Renderer::tvModalShadow(D2D1_RECT_F r, float radius, float alpha) {
     const OwnColours own(*this);
     if (alpha <= 0.004f) return;
-    // Efekty wysokiej jakości: one wide Gaussian shadow, a little lower than the panel, and a closer contact one.
+    // A wide shadow, a little lower than the panel, and a closer contact one.
     if (corners::square) radius = 0;
-    if (drawSoftShadow(r, radius, 22, 14, 0.55f * alpha, 2)) { drawSoftShadow(r, radius, 6, 4, 0.28f * alpha); return; }
-    brush(D2D1::ColorF(0, 0, 0, shadowAlpha(0.032f * alpha)));
-    for (int step = 1; step <= 18; ++step) { // Small steps: four wide ones looked like stacked plates in light mode.
-        const float grow = step * 1.1f, drop = 3.0f + step * 0.6f;
-        target_->FillRoundedRectangle(corners::rect(
-            D2D1::RectF(r.left - grow, r.top - grow * 0.4f + drop, r.right + grow, r.bottom + grow + drop),
-            radius + grow * 0.5f, radius + grow * 0.5f), solid_.Get());
-    }
+    softShadow(r, radius, 22, 14, 0.62f * alpha, 2);
+    softShadow(r, radius, 6, 4, 0.28f * alpha);
 }

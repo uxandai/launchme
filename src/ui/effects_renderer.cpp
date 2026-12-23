@@ -2,7 +2,7 @@
 // Gaussian blur in place of the stacked translucent layers the renderer draws otherwise. Shadows are
 // blurred once per size and kept as bitmaps; the focus glow is the outline drawn into a surface and
 // blurred onto the scene every frame. Each function returns false when the setting is off or the
-// effect cannot be made, and the caller draws its usual layers.
+// effect cannot be made, and the caller draws its usual layers. softShadow brings its own.
 #include "renderer.hpp"
 
 #include <algorithm>
@@ -71,6 +71,21 @@ bool Renderer::drawSoftShadow(D2D1_RECT_F r, float radius, float sigma, float dr
     (void)r; (void)radius; (void)sigma; (void)drop; (void)alpha; (void)spread;
     return false;
 #endif
+}
+
+void Renderer::softShadow(D2D1_RECT_F r, float radius, float sigma, float drop, float alpha, float spread) {
+    if (drawSoftShadow(r, radius, sigma, drop, alpha, spread) || alpha <= 0.003f || sigma <= 0.1f) return;
+    // Under the shape's edge a blurred shadow is half as dark, and gone two sigmas out. Each layer adds a little
+    // less than the one inside it, so the sum bends to nothing instead of stopping.
+    const float reach = sigma * 2;
+    const int layers = std::clamp(static_cast<int>(std::lround(reach * 0.8f)), 5, 24);
+    const float whole = shadowAlpha(std::min(alpha, 1.0f)) * 0.5f, weights = static_cast<float>(layers * (layers + 1)) * 0.5f;
+    for (int layer = layers; layer >= 1; --layer) {
+        const float grow = spread + reach * static_cast<float>(layer) / static_cast<float>(layers);
+        brush(D2D1::ColorF(0, 0, 0, whole * static_cast<float>(layers - layer + 1) / weights));
+        target_->FillRoundedRectangle(D2D1::RoundedRect(D2D1::RectF(r.left - grow, r.top - grow + drop, r.right + grow, r.bottom + grow + drop),
+                                                        radius + grow, radius + grow), solid_.Get());
+    }
 }
 
 bool Renderer::drawBlurredStroke(ID2D1Geometry* shape, D2D1_COLOR_F ink, float width, float sigma, float opacity, float inner_sigma, float inner_opacity) {

@@ -718,6 +718,8 @@ private:
     // without the setting (or where it cannot be made): the caller draws its own layers. drawBlurredStroke:
     // `shape`'s outline `width` wide in `ink`, blurred by `sigma`, at `opacity`; false likewise.
     bool drawSoftShadow(D2D1_RECT_F r, float radius, float sigma, float drop, float alpha, float spread = 0);
+    // The same shadow everywhere: the Gaussian one, else layers whose darkness falls off as its does (no edge to see).
+    void softShadow(D2D1_RECT_F r, float radius, float sigma, float drop, float alpha, float spread = 0);
     // inner_sigma/inner_opacity: a second, tighter glow from the same outline.
     bool drawBlurredStroke(ID2D1Geometry* shape, D2D1_COLOR_F ink, float width, float sigma, float opacity,
                            float inner_sigma = 0, float inner_opacity = 0);
