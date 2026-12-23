@@ -80,7 +80,7 @@ void Launcher::onCover(std::unique_ptr<CoverMessage> cover) {
         if (flixActive()) for (size_t i = 0; i < cards_.size(); ++i) if (gameKey(cards_[i].game) == cover->key) bindFlixArt(i, true);
         metroArtArrived(cover->key, cover->kind);
         if (cover->kind == CoverMessage::Kind::landscape) desktopRecentArtArrived(cover->key, cover->kind, asset.landscape); // Kontynuuj grę.
-        if ((shelfPosters() || stripsActive()) && cover->kind == CoverMessage::Kind::poster)
+        if ((shelfPosters() || stripsActive() || hubActive()) && cover->kind == CoverMessage::Kind::poster)
             for (size_t i = 0; i < cards_.size(); ++i) if (gameKey(cards_[i].game) == cover->key) bindLibraryPoster(i, true);
         const size_t wide = mistTop() ? selected_ : 0;
         if ((cover->kind == CoverMessage::Kind::landscape || (mistTop() && cover->kind == CoverMessage::Kind::hero)) &&
@@ -257,7 +257,7 @@ void Launcher::prefetchPosters() {
     const bool xmb = settings_.home_layout == AppSettings::HomeLayout::xmb && settings_.xmb_posters;
     const bool xmb_wide = settings_.home_layout == AppSettings::HomeLayout::xmb && settings_.xmb_landscape;
     const bool shelves = (settings_.home_layout == AppSettings::HomeLayout::shelves && (settings_.shelves_posters || settings_.mist_top)) ||
-        settings_.home_layout == AppSettings::HomeLayout::strips;
+        settings_.home_layout == AppSettings::HomeLayout::strips || settings_.home_layout == AppSettings::HomeLayout::hub || settings_.home_layout == AppSettings::HomeLayout::blades;
     const bool glassy = settings_.home_layout == AppSettings::HomeLayout::glassy;
     const bool steam = settings_.home_layout == AppSettings::HomeLayout::shelves && shelves && settings_.shelves_steam; // Wygląd Steam: a wide capsule for Ostatnio grane's first tile.
     const bool desktop = desktop_mode_; // The desktop window's grid: a poster for every game.
@@ -315,7 +315,7 @@ void Launcher::retryGameArtwork(const Game& game, bool notify) {
     }
     else if ((settings_.home_layout == AppSettings::HomeLayout::xmb && settings_.xmb_posters) ||
              (settings_.home_layout == AppSettings::HomeLayout::shelves && settings_.shelves_posters) ||
-             settings_.home_layout == AppSettings::HomeLayout::glassy || settings_.home_layout == AppSettings::HomeLayout::strips ||
+             settings_.home_layout == AppSettings::HomeLayout::glassy || settings_.home_layout == AppSettings::HomeLayout::strips || settings_.home_layout == AppSettings::HomeLayout::hub || settings_.home_layout == AppSettings::HomeLayout::blades ||
              desktop_mode_) kinds.push_back(desktop_mode_ ? desktopCellKind() : CoverMessage::Kind::poster);
     if ((settings_.home_layout == AppSettings::HomeLayout::xmb && settings_.xmb_landscape) ||
         (settings_.home_layout == AppSettings::HomeLayout::shelves && settings_.shelves_steam))
@@ -551,10 +551,10 @@ void Launcher::requestVisibleArt() {
         const size_t behind = settings_.low_memory ? 10 : 24, ahead = settings_.low_memory ? 18 : 36;
         release(selected_ > behind ? selected_ - behind : 0, selected_ + ahead);
     } else if (category_ == 0) {
-        const bool posters = shelfPosters() || stripsActive();
+        const bool posters = shelfPosters() || stripsActive() || hubActive();
         for (size_t i = 0; i < cards_.size(); ++i) { cover(i); if (posters) bindLibraryPoster(i); }
     } else {
-        const bool posters = shelfPosters() || stripsActive();
+        const bool posters = shelfPosters() || stripsActive() || hubActive();
         const size_t first = selected_ > 0 ? selected_ - 1 : 0;
         // Every card the row shows (as many as the screen is wide: 11 or more on a 16:9 screen,
         // posters as wide as square covers), then two more so the next ones scrolled in are ready.

@@ -1,0 +1,110 @@
+// Ustawienia with the categories along the top (Interfejs → Ikony ustawień na górze): a row of tiles that slides
+// sideways, the open category in the middle. And the pictured choice of the side panel (Control::pictures).
+#include "renderer.hpp"
+#include "renderer_internal.hpp"
+#include "side_panel.hpp"
+
+#include <algorithm>
+#include <cmath>
+
+using namespace render_detail;
+using palette::gray;
+
+void Renderer::drawSettingsTopRail(const settings_ui::Layout& layout, float solid) {
+    using namespace settings_ui;
+    const auto& state = context_->settings_state;
+    const auto fill = [&](Rect r, D2D1_COLOR_F ink, float radius) { brush(ink); target_->FillRoundedRectangle(corners::rect(box(r), radius, radius), solid_.Get()); };
+    const auto back = layout.backButton();
+    const auto ink = drawButton(box(back), state.backFocused() ? solid : 0.0f, 1, false);
+    drawBackArrow(box(back), ink, 6.0f);
+    textLine(tr(L"Ustawienia"), back.right + 16, (back.top + back.bottom) * 0.5f, 420, category_active_font_.Get(), gray(0.96f));
+    target_->PushAxisAlignedClip(D2D1::RectF(0, layout.categoryRail(0).top - 14, viewport_.width, layout.categoryRail(0).bottom + 16), D2D1_ANTIALIAS_MODE_PER_PRIMITIVE);
+    for (int i = 0; i < static_cast<int>(categories.size()); ++i) {
+        if (!categoryOpen(i)) continue;
+        const auto r = layout.categoryRail(i);
+        if (r.right < 0 || r.left > viewport_.width) continue;
+        const bool open = state.category == i, focused = open && !state.backFocused();
+        constexpr float radius = 18;
+        if (!open) draw(ui::Card{.r = r, .radius = radius});
+        else fill(r, gray(std::lerp(1.0f, 0.93f, focused ? solid : 0.0f), std::lerp(0.17f, 1.0f, focused ? solid : 0.0f)), radius);
+        const auto label = open ? gray(std::lerp(0.98f, 0.08f, focused ? solid : 0.0f)) : gray(0.66f);
+        const float cx = (r.left + r.right) * 0.5f, cy = r.top + 37;
+        D2D1_MATRIX_3X2_F upright{};
+        target_->GetTransform(&upright);
+        target_->SetTransform(D2D1::Matrix3x2F::Scale(1.3f, 1.3f, D2D1::Point2F(cx, cy)) * upright);
+        drawSettingsIcon(i, cx, cy, label);
+        target_->SetTransform(upright);
+        labelLine(tr(categories[i].title), r.left + 7, r.bottom - 21, r.right - r.left - 14, toast_sub_font_.Get(), label, DWRITE_TEXT_ALIGNMENT_CENTER);
+    }
+    target_->PopAxisAlignedClip();
+}
+
+// Pasek i widżety: what the home looks like with the bottom bar and the drawer (0), and with everything in the side
+// panel (1). Scene space is 240 x 135.
+void Renderer::drawPanelScene(int option, D2D1_RECT_F picture, float time, float emphasis) {
+    const OwnColours own(*this);
+    const float scale = (picture.right - picture.left) / 240.0f;
+    const auto at = [&](float x, float y, float w, float h) { return D2D1::RectF(picture.left + x * scale, picture.top + y * scale, picture.left + (x + w) * scale, picture.top + (y + h) * scale); };
+    const auto rect = [&](float x, float y, float w, float h, D2D1_COLOR_F ink, float radius = 2.5f) { brush(ink); target_->FillRoundedRectangle(corners::rect(at(x, y, w, h), radius * scale, radius * scale), solid_.Get()); };
+    const auto ease = [](float t) { t = std::clamp(t, 0.0f, 1.0f); return t * t * (3 - 2 * t); };
+    // At rest everything stands open; with the focus it slides in again, the bar first.
+    const float loop = std::fmod(time, 5.0f), bar_in = emphasis > 0.5f && time > 0 ? ease(loop / 0.5f) : 1.0f, panel_in = emphasis > 0.5f && time > 0 ? ease((loop - (option ? 0.0f : 0.7f)) / 0.5f) : 1.0f;
+    Microsoft::WRL::ComPtr<ID2D1RoundedRectangleGeometry> rounded;
+    if (FAILED(factory_->CreateRoundedRectangleGeometry(corners::rect(picture, 14, 14), rounded.GetAddressOf()))) return;
+    target_->PushLayer(D2D1::LayerParameters(D2D1::InfiniteRect(), rounded.Get()), nullptr);
+    rect(0, 0, 240, 135, D2D1::ColorF(0.045f, 0.055f, 0.07f), 0);
+    // The home behind: a wide card and posters, tiles under them.
+    const auto quiet = [](float v) { return D2D1::ColorF(v * 0.95f, v, v * 1.08f); };
+    rect(10, 16, 66, 42, quiet(0.25f), 4);
+    for (int i = 0; i < 5; ++i) rect(80 + static_cast<float>(i) * 32, 16, 28, 42, quiet(0.17f), 4);
+    for (int row = 0; row < 2; ++row) for (int i = 0; i < 5; ++i) rect(10 + static_cast<float>(i) * 45, 64 + static_cast<float>(row) * 25, 41, 21, quiet(0.13f), 3.5f);
+    rect(0, 0, 240, 135, D2D1::ColorF(0, 0, 0, 0.32f * panel_in), 0);
+    const auto accent = uiAccent();
+    const float w = option ? 82.0f : 68.0f, x = 240 - w * panel_in;
+    rect(x, -2, w + 6, 139, D2D1::ColorF(0.10f, 0.112f, 0.135f), 0);
+    rect(x + 7, 10, 24, 8, gray(0.9f), 1.5f); // The clock.
+    if (option) for (int i = 0; i < 4; ++i) rect(x + 7 + static_cast<float>(i) * 13.6f, 23, 11.6f, 10, i ? gray(0.27f) : gray(0.52f), 2.5f);
+    const float top = option ? 38.0f : 25.0f;
+    for (int row = 0; row < 4; ++row) for (int column = 0; column < 2; ++column) {
+        if (row == 2 && column) continue;
+        const float tile_w = row == 2 ? 53.0f : 25.5f;
+        rect(x + 7 + static_cast<float>(column) * 27.5f, top + static_cast<float>(row) * 26, tile_w, 23, gray(0.24f), 3.5f);
+    }
+    if (option) { // Its rail: the lit section steps down.
+        rect(x + 67, -2, 1, 139, gray(1, 0.14f), 0);
+        const int lit = emphasis > 0.5f && time > 0 ? static_cast<int>(loop / 0.9f) % 5 : 0;
+        for (int i = 0; i < 6; ++i) rect(x + 70.5f, 11 + static_cast<float>(i) * 13, 8, 8, i == lit ? accent : gray(0.42f), 2.2f);
+        rect(x + 70.5f, 105, 8, 8, gray(0.42f), 2.2f); rect(x + 70.5f, 118, 8, 8, gray(0.42f), 2.2f);
+    } else { // The bottom bar: round buttons in a pill.
+        const float y = 135 - 22 * bar_in;
+        rect(28, y, 116, 17, D2D1::ColorF(0.14f, 0.155f, 0.185f), 8.5f);
+        for (int i = 0; i < 7; ++i) { brush(i == 3 ? accent : gray(0.45f)); target_->FillEllipse(D2D1::Ellipse(D2D1::Point2F(picture.left + (39 + static_cast<float>(i) * 15.7f) * scale, picture.top + (y + 8.5f) * scale), 4.6f * scale, 4.6f * scale), solid_.Get()); }
+    }
+    target_->PopLayer();
+}
+
+// A row of pictures to choose from (Control::pictures): its words at the top, a picture with a title and a line for
+// each value under them.
+void Renderer::drawSettingsPictures(const settings_ui::Layout& layout, int row, float scroll, bool focused) {
+    const auto& item = (*context_->settings_rows)[static_cast<size_t>(row)];
+    const int count = static_cast<int>(item.choices.size());
+    for (int i = 0; i < count; ++i) {
+        const auto r = layout.picture(row, scroll, i, count);
+        const bool chosen = item.choice == i;
+        const float picture_h = (r.right - r.left) * 9.0f / 16.0f;
+        const auto picture = D2D1::RectF(r.left, r.top, r.right, r.top + picture_h);
+        if (item.id == settings_ui::Id::panel_mode) drawPanelScene(i, picture, chosen && focused ? elapsed_ : 0.0f, chosen ? 1.0f : 0.0f);
+        const auto shape = corners::rect(picture, 14, 14);
+        brush(gray(1, 0.14f)); target_->DrawRoundedRectangle(shape, solid_.Get(), 1);
+        if (chosen) {
+            const float out = focusOutset(3.0f);
+            Microsoft::WRL::ComPtr<ID2D1RoundedRectangleGeometry> ring;
+            if (SUCCEEDED(factory_->CreateRoundedRectangleGeometry(corners::rect(D2D1::RectF(picture.left - out, picture.top - out, picture.right + out, picture.bottom + out), 14 + out, 14 + out), ring.GetAddressOf())))
+                drawCoverOutline(ring.Get(), uiAccent(), focused ? 1.0f : 0.6f, false);
+        }
+        const float text_y = r.top + picture_h + 14;
+        textGroup(item.choices[static_cast<size_t>(i)].label, item.choices[static_cast<size_t>(i)].detail, r.left + (chosen ? 34.0f : 4.0f), text_y, r.right - r.left - 38, menu_font_.Get(), gray(chosen ? 0.98f : 0.8f),
+                  toast_sub_font_.Get(), gray(0.6f), 1, true);
+        if (chosen) draw(ui::Check{.x = r.left + 13, .y = text_y + 12});
+    }
+}

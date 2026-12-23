@@ -380,6 +380,7 @@ bool Renderer::createTargetResources() {
     for (auto& image : find_thumbs_) createBitmap(image);
     for (auto& image : band_covers_) createBitmap(image);
     for (auto& image : switcher_covers_) createBitmap(image);
+    for (auto& image : place_images_) createBitmap(image);
     createBitmap(snitch_avatar_);
     createBitmap(companion_photo_);
     createBitmap(companion_photo_large_);
@@ -434,6 +435,7 @@ void Renderer::discardTarget() {
     for (auto& image : find_thumbs_) { image.bitmap.Reset(); image.brush.Reset(); }
     for (auto& image : band_covers_) { image.bitmap.Reset(); image.brush.Reset(); }
     for (auto& image : switcher_covers_) { image.bitmap.Reset(); image.brush.Reset(); }
+    for (auto& image : place_images_) { image.bitmap.Reset(); image.brush.Reset(); }
     snitch_avatar_.bitmap.Reset(); snitch_avatar_.brush.Reset();
     companion_photo_.bitmap.Reset(); companion_photo_.brush.Reset();
     companion_photo_large_.bitmap.Reset(); companion_photo_large_.brush.Reset();
@@ -644,6 +646,7 @@ void Renderer::uploadDecoded() {
     for (auto& image : find_thumbs_) collect(image);
     for (auto& image : band_covers_) collect(image);
     for (auto& image : switcher_covers_) collect(image);
+    for (auto& image : place_images_) collect(image);
     collect(snitch_avatar_);
     collect(companion_photo_);
     collect(companion_photo_large_);

@@ -173,7 +173,9 @@ std::string settingsText(const AppSettings& settings) {
                                  settings.home_layout == AppSettings::HomeLayout::psfive ? "psfive" :
                                  settings.home_layout == AppSettings::HomeLayout::snitch ? "snitch" :
                                  settings.home_layout == AppSettings::HomeLayout::glassy ? "glassy" :
-                                 settings.home_layout == AppSettings::HomeLayout::strips ? "strips" : "default") << '\n';
+                                 settings.home_layout == AppSettings::HomeLayout::strips ? "strips" :
+                                 settings.home_layout == AppSettings::HomeLayout::hub ? "hub" :
+                                 settings.home_layout == AppSettings::HomeLayout::blades ? "blades" : "default") << '\n';
     output << "psfive_size=" << settings.psfive_size << '\n';
     output << "psfive_clock=" << settings.psfive_clock << '\n';
     output << "psfive_dim=" << std::clamp(settings.psfive_dim, 0.0f, 1.0f) << '\n';

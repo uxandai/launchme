@@ -314,6 +314,16 @@ private:
     void drawQuickPanel();
     void drawGlassBar(); // The bar (the home's or the Guide overlay's) as the glass game bar (AppSettings::OverlayStyle::glass).
     void drawThemeOverlayPreview(); // Dostosuj wygląd → Nakładka: the overlay over the preview's home.
+    // The places' tiles and the homes built on them (hub_renderer.cpp).
+    Cover* placeImage(size_t slot, const ImageBytes& bytes);
+    void drawPlace(const places::Tile& tile, D2D1_RECT_F r, float focus, size_t slot);
+    void drawPlaceShortcut(const places::Tile& tile, D2D1_RECT_F r, float focus);
+    void drawHub();
+    void drawHubPage(const hub_layout::Layout& layout, int columns);
+    void drawBlades();
+    // The side panel's rail, and over a game the running games beside it (side_panel_renderer.cpp).
+    void drawPanelRail(float x, float alpha);
+    void drawRecentApps(float room, float alpha);
     void drawGameSwitcher(); // Guide's Przełącz grę: the list rising from its button (quick_menu_renderer.cpp).
     void drawDevicePopup(); // Kontrolery / Dźwięk as the compact menu over the bar (device_popup_renderer.cpp).
     void drawMusicPopup();  // Compact mini-player popup anchored over Tryb TV's bottom bar Muzyka button.
@@ -447,6 +457,12 @@ private:
     void drawProfileImage(size_t index, D2D1_RECT_F box, float radius, float alpha, const std::wstring& fallback);
     void drawProfileCard(D2D1_RECT_F box, float alpha, float focus, float hover);
     void drawSettings();
+    void drawFinder();       // Szukaj (finder_renderer.cpp).
+    void drawDetailsModal(); // details_modal_renderer.cpp.
+    // settings_top_renderer.cpp: the categories along the top, and a row of pictures to choose from.
+    void drawSettingsTopRail(const settings_ui::Layout& layout, float solid);
+    void drawSettingsPictures(const settings_ui::Layout& layout, int row, float scroll, bool focused);
+    void drawPanelScene(int option, D2D1_RECT_F picture, float time, float emphasis);
     void drawSettingsLayouts(const settings_ui::Layout& layout, int row, float scroll, bool focused);
     // Settings 2.0 (src/ui/settings_tiles_renderer.cpp): the sound source tiles and the controller
     // gallery of a tiled row, and the category icons of the rail.
@@ -569,7 +585,7 @@ private:
     void drawSettingsMode(settings_ui::Rect r, bool basic, bool focused, IDWriteTextFormat* font); // Podstawowe | Zaawansowane.
     void drawHomeTabs();        // Metro / Flix: the same strip, centred (ViewContext::home_tabs).
     void drawCategoryStrip(const std::vector<ViewContext::LibraryTab>& tabs, float glide, bool home, float alpha, bool focused, float dy = 0, bool fit = false, float taken = 0);
-    float drawShoulderHint(bool next, float edge, float cy, float alpha); // Beside the strip; `edge` the side facing it.
+    float drawShoulderHint(bool to_right, float edge, float cy, float alpha, std::optional<bool> forward = std::nullopt); // Beside the strip; `edge` the side facing it.
     void drawLibraryOverview(); // Przegląd: tiles, then drawOverviewPanel.
     void drawOverviewPanel();
     void drawLibraryDetailed();

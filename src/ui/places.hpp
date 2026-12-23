@@ -1,0 +1,67 @@
+#pragma once
+// Places: the tiles that lead to a part of launchme (Wszystkie gry, Sklepy, Zrzuty ekranu, Glance…), each with a word
+// on what is there now. They stand under the recent games of the Kafle and Blades homes and at the top of the side
+// panel. Pure geometry and state: the launcher (src/app/places.cpp), the renderer and the tests share it.
+#include "settings_view.hpp"
+
+#include <algorithm>
+#include <cstdint>
+#include <memory>
+#include <string>
+#include <vector>
+
+namespace places {
+using settings_ui::Rect;
+enum class Id { search, library, stores, downloads, screenshots, glance, friends, emulation, collections, music, profile, achievements, assistant, phone, settings, power };
+struct Tile {
+    Id id = Id::library;
+    std::wstring title, text; // text: right under the title, smaller.
+    wchar_t icon = 0;
+    int columns = 1;
+    float progress = -1; // 0..1: a bar at the foot.
+    int badge = 0;       // How many new things wait there.
+    std::vector<std::shared_ptr<const std::vector<uint8_t>>> pictures; // One fills the tile; more stand side by side at its right.
+};
+
+// Tiles side by side, as many rows as they need; a tile that does not fit starts the next row.
+struct Grid {
+    Rect area;
+    int columns = 6, rows = 2;
+    float gap = 14;
+    float cellWidth() const { return (area.right - area.left - gap * static_cast<float>(columns - 1)) / static_cast<float>(columns); }
+    float cellHeight() const { return (area.bottom - area.top - gap * static_cast<float>(rows - 1)) / static_cast<float>(rows); }
+    std::vector<Rect> cells(const std::vector<Tile>& tiles) const {
+        std::vector<Rect> result;
+        int column = 0, row = 0;
+        for (const auto& tile : tiles) {
+            const int span = std::clamp(tile.columns, 1, columns);
+            if (column + span > columns) { column = 0; ++row; }
+            const float left = area.left + static_cast<float>(column) * (cellWidth() + gap), top = area.top + static_cast<float>(row) * (cellHeight() + gap);
+            result.push_back({left, top, left + cellWidth() * static_cast<float>(span) + gap * static_cast<float>(span - 1), top + cellHeight()});
+            column += span;
+        }
+        return result;
+    }
+};
+inline int hit(const std::vector<Rect>& cells, float x, float y) {
+    for (size_t i = 0; i < cells.size(); ++i) if (cells[i].contains(x, y)) return static_cast<int>(i);
+    return -1;
+}
+// The tile the focus goes to from `index`; -1: up out of the grid, `index` itself: nothing that way.
+inline int move(const std::vector<Rect>& cells, int index, int dx, int dy) {
+    if (index < 0 || index >= static_cast<int>(cells.size())) return index;
+    const auto& from = cells[static_cast<size_t>(index)];
+    const float cx = (from.left + from.right) * 0.5f, cy = (from.top + from.bottom) * 0.5f;
+    int best = index;
+    float nearest = 1e9f;
+    for (int i = 0; i < static_cast<int>(cells.size()); ++i) {
+        const auto& to = cells[static_cast<size_t>(i)];
+        const float x = (to.left + to.right) * 0.5f - cx, y = (to.top + to.bottom) * 0.5f - cy;
+        const bool same_row = std::abs(y) < 4;
+        if (dx ? !same_row || x * static_cast<float>(dx) <= 0 : same_row || y * static_cast<float>(dy) <= 0) continue;
+        const float distance = std::abs(x) + 4 * std::abs(y);
+        if (distance < nearest) { nearest = distance; best = i; }
+    }
+    return best == index && dy < 0 ? -1 : best;
+}
+}

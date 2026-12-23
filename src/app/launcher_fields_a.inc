@@ -53,6 +53,7 @@
     std::chrono::steady_clock::time_point still_since_ = std::chrono::steady_clock::now();
     std::function<HWND()> foreground_window_; // Tests: the window in front; GetForegroundWindow otherwise.
 #ifdef LAUNCHME_UI_TEST
+    std::function<void(ViewContext&)> context_for_test_; // What a frame shows, changed just before it is drawn.
     // UI tests feed pads through controller(PadReading): the machine's own pads (a stick something
     // rests on) reach tick() only in a run that asks for them, the performance profile.
     bool real_pads_ = false;

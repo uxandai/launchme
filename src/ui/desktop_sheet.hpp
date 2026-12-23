@@ -177,6 +177,7 @@ inline float rowHeight(const Row& row, bool compact, bool focused = true) {
     switch (row.control) {
     case Control::layout: return 200;
     case Control::avatar: return 292;
+    case Control::pictures: return 260;
     case Control::sources: return 182;
     case Control::pads: return 216;
     default:
@@ -186,7 +187,7 @@ inline float rowHeight(const Row& row, bool compact, bool focused = true) {
         return row.description.empty() ? 56 : 72;
     }
 }
-inline bool tall(Control control) { return control == Control::layout || control == Control::avatar || settings_ui::tiled(control); }
+inline bool tall(Control control) { return control == Control::layout || control == Control::avatar || control == Control::pictures || settings_ui::tiled(control); }
 // Rows that sit together inside one shared section card with hairline separators between them.
 inline bool groupable(const Row& row) { return !tall(row.control) && row.control != Control::fold && row.indent == 0 && !row.lifted; }
 

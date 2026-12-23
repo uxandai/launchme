@@ -199,7 +199,7 @@ void Renderer::drawHints() {
     const float total = hintsWidth(&glyphs, &labels);
     const float drawn_width = smoothHintsWidth(total);
     const float cy = viewport_.height - center_from_bottom;
-    const float right = viewport_.width - margin, pill_left = right - drawn_width;
+    const float right = viewport_.width - margin - context_->hints_inset, pill_left = right - drawn_width;
     const auto pill_rect = D2D1::RectF(pill_left - 14, cy - pill_height * 0.5f, right + 14, cy + pill_height * 0.5f);
     const auto shape = corners::rect(pill_rect, pill_height * 0.5f, pill_height * 0.5f);
     const auto glass = glassPanel(shape, 14);

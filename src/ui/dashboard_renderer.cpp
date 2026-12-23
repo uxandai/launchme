@@ -45,7 +45,8 @@ void Renderer::drawDashboard(float x) {
     });
     const float left = x + dashboard::margin, inner = friends_layout::drawer_width - 2 * dashboard::margin;
     const auto& layout = board.layout;
-    const float buttons_width = layout.full ? 216.0f : 106.0f;
+    const bool panel = context_->side_panel.has_value();
+    const float buttons_width = layout.full && !panel ? 216.0f : 106.0f;
     text(board.time, left - 3, 30, inner - buttons_width, 84, clock_font_.Get(), gray(0.97f));
     text(board.date, left, 111, inner, 30, clock_date_font_.Get(), gray(0.66f));
     const auto organize = dashboard::organizeButton(x);
@@ -53,6 +54,7 @@ void Renderer::drawDashboard(float x) {
     // Zasilanie, Ustawienia, Powiadomienia: the same round glass buttons (dimmed while organizing: only the
     // check is reachable then).
     for (const int source : {dashboard::power, dashboard::settings, dashboard::notifications}) {
+        if (panel && source != dashboard::notifications) continue; // On its rail.
         const auto r = layout.button(source, x);
         if (r.right <= r.left) continue;
         const auto ink = drawButton(D2D1::RectF(r.left, r.top, r.right, r.bottom), board.focus == source ? 1.0f : 0.0f, board.editing ? 0.35f : 1.0f, false);
@@ -80,6 +82,18 @@ void Renderer::drawDashboard(float x) {
     } else {
         for (const auto r : {D2D1::RectF(bx, by, bx + 9, by + 9), D2D1::RectF(bx + 14, by, bx + 23, by + 9), D2D1::RectF(bx, by + 14, bx + 23, by + 23)})
             target_->DrawRoundedRectangle(corners::rect(r, 2, 2), solid_.Get(), 1.7f);
+    }
+    // The side panel's shortcuts stand between the date and the widgets, which move down for them.
+    D2D1_MATRIX_3X2_F unmoved{};
+    target_->GetTransform(&unmoved);
+    if (panel && !context_->side_panel->shortcuts.empty()) {
+        const auto& shortcuts = context_->side_panel->shortcuts;
+        const float n = static_cast<float>(shortcuts.size()), w = (inner - 10 * (n - 1)) / n;
+        for (size_t i = 0; i < shortcuts.size(); ++i) {
+            const float sx = left + static_cast<float>(i) * (w + 10);
+            drawPlaceShortcut(shortcuts[i], D2D1::RectF(sx, dashboard::grid_top - 8, sx + w, dashboard::grid_top + 66), context_->side_panel->shortcut_focus == static_cast<int>(i) ? 1.0f : 0.0f);
+        }
+        target_->SetTransform(D2D1::Matrix3x2F::Translation(0, 82) * unmoved);
     }
     target_->PushAxisAlignedClip(D2D1::RectF(x + 12, dashboard::grid_top - 8, x + friends_layout::drawer_width - 10, viewport_.height - 12), D2D1_ANTIALIAS_MODE_PER_PRIMITIVE);
     // Tiles of every size share one corner (as Metro): the full squircle stretched over a
@@ -132,6 +146,7 @@ void Renderer::drawDashboard(float x) {
     squircle_corner_ = previous_corner;
     corner_reference_ = previous_reference;
     target_->PopAxisAlignedClip();
+    target_->SetTransform(unmoved);
     const float maximum = board.layout.maxScroll(viewport_.height);
     draw(ui::Scrollbar{.x = x + friends_layout::drawer_width - 8, .top = static_cast<float>(dashboard::grid_top), .bottom = viewport_.height - 20, .offset = board.scroll, .range = maximum});
 }

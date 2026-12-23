@@ -893,13 +893,15 @@ void Renderer::drawHomeTabs() {
 }
 
 // The small LB / RB (L1 / R1, L / R, PgUp / PgDn) key caps beside the strip.
-float Renderer::drawShoulderHint(bool next, float edge, float cy, float alpha) {
+// `forward`: whose words it carries, when not those of the side it grows to.
+float Renderer::drawShoulderHint(bool to_right, float edge, float cy, float alpha, std::optional<bool> forward) {
+    const bool next = forward.value_or(to_right);
     const auto device = context_->hint_device;
     const wchar_t* caption = device == HintDevice::keyboard ? (context_->qe_categories ? (next ? L"E" : L"Q") : (next ? L"PgDn" : L"PgUp")) :
                              device == HintDevice::playstation ? (next ? L"R1" : L"L1") :
                              device == HintDevice::nintendo ? (next ? L"R" : L"L") : (next ? L"RB" : L"LB");
     const float w = std::max(30.0f, std::ceil(textAdvance(caption, friend_section_font_.Get())) + 18);
-    const float x = next ? edge : edge - w;
+    const float x = to_right ? edge : edge - w;
     drawKeyCap(D2D1::RectF(x, cy - 11.5f, x + w, cy + 11.5f), alpha);
     textLine(caption, x, cy, w, friend_section_font_.Get(), keyCapInk(alpha), DWRITE_TEXT_ALIGNMENT_CENTER);
     return w;

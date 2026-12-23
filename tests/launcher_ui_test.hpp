@@ -204,6 +204,7 @@ public:
     static int psfive(HWND window);
     static int snitch(HWND window);
     static int newViews(HWND window); // new_views_ui_cases.hpp
+    static int interfaceDrafts(HWND window); // interface_drafts_ui_cases.hpp
     static int libraryPerf(HWND window); // library_perf_ui_cases.hpp
     static int saves(HWND window); // saves_ui_cases.hpp
     static int homeInside(HWND window); // home_inside_ui_cases.hpp

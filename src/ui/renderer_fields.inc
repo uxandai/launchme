@@ -230,6 +230,7 @@
     Cover meta_poster_;   // Edytuj metadane: the game's poster beside the fields (ViewContext::meta_poster).
     std::vector<Cover> find_thumbs_ = std::vector<Cover>(meta_find::visible); // Identyfikuj grę: each row's picture.
     std::vector<Cover> band_covers_; // Siatka's collection tiles: three covers each (ViewContext::band_tiles).
+    std::vector<Cover> place_images_; // The places' tiles, the side panel's rows and the running games' cards (placeImage).
     std::vector<Cover> switcher_covers_; // Guide's Przełącz grę: each running game's cover (ViewContext::game_switcher).
     Cover companion_photo_; // The picture she sent in the chat.
     // The gliding focus frame of card rows: TV settings' companions, desktop settings', the picker,

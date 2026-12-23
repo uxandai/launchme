@@ -1533,6 +1533,7 @@ int LauncherUiTest::run(HWND window) {
 #include "psfive_ui_cases.hpp"
 #include "snitch_ui_cases.hpp"
 #include "new_views_ui_cases.hpp"
+#include "interface_drafts_ui_cases.hpp"
 #include "library_perf_ui_cases.hpp"
 #include "saves_ui_cases.hpp"
 #include "home_inside_ui_cases.hpp"

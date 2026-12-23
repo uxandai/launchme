@@ -12,11 +12,13 @@
 
 namespace drawer_page {
 using friends_layout::Rect;
-enum class Page { none, power, network };
+enum class Page { none, power, network, game, screenshots, audio, controllers };
 // battery: the charge, large; choice: several beside each other, one chosen; slider: a number; toggle; action: opens
 // something; note: a sentence under the rows.
-enum class Kind { battery, choice, slider, toggle, action, note };
-enum class Id { battery, mode, limit, watts, remember, system, wifi, bluetooth, pair, note };
+// game: a game's cover, name and how long it has been played; readouts: numbers side by side; pictures: two
+// screenshots; pick: one of several things below each other, a check at the chosen one.
+enum class Kind { battery, choice, slider, toggle, action, note, game, readouts, pictures, pick };
+enum class Id { battery, mode, limit, watts, remember, system, wifi, bluetooth, pair, note, game, resume, close, readouts, fps, fps_limit, volume, mute, output, input, controller, shots, more };
 struct Row {
     Id id = Id::note;
     Kind kind = Kind::note;
@@ -26,9 +28,13 @@ struct Row {
     int value = 0, minimum = 0, maximum = 0; // slider; battery: percent in value.
     bool on = false, enabled = true;
     int lines = 1;  // toggle: how many the text takes.
+    std::wstring unit = L" W"; // slider: after its numbers.
+    std::vector<std::shared_ptr<const std::vector<uint8_t>>> images; // game: the cover; pictures: both.
+    wchar_t icon = 0;
+    bool danger = false;
     int level = -1; // Sieć: the signal's strength in percent, drawn as arcs; -1: a plain picture of the row's thing.
 };
-inline bool focusable(const Row& row) { return row.enabled && row.kind != Kind::battery && row.kind != Kind::note; }
+inline bool focusable(const Row& row) { return row.enabled && row.kind != Kind::battery && row.kind != Kind::note && row.kind != Kind::game && row.kind != Kind::readouts; }
 
 inline constexpr float margin = 24, top = 104, gap = 10, padding = 18, foot = 96; // foot: the hints' bar stands there.
 inline float height(const Row& row) {
@@ -38,6 +44,10 @@ inline float height(const Row& row) {
     case Kind::slider: return 96;
     case Kind::toggle: return row.text.empty() ? 64.0f : 58.0f + 20.0f * static_cast<float>(row.lines);
     case Kind::action: return 60;
+    case Kind::game: return 104;
+    case Kind::readouts: return 76;
+    case Kind::pictures: return 118;
+    case Kind::pick: return row.text.empty() ? 58.0f : 70.0f;
     default: return 66;
     }
 }

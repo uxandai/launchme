@@ -25,7 +25,7 @@ enum class Category { appearance, library, emulation, saves, media, audio, contr
 // Linux: Zgodność (compat) after Emulacja: Proton and Wine, their prefixes and Windows games' options.
 enum class Category { appearance, library, emulation, saves, compat, media, audio, controllers, plugins, companion, profiles, system };
 #endif
-enum class Id { font, home_layout, ui_accent, accent, uninstalled, emulation, music, music_theme, ui_sound, toast_sound, boot_sound, opacity, fade, pc_platform, gog_callback, gog_refresh, gog_logout, quick_resume, guide_overlay, overlay_key, overlay_pad, game_fps, language, custom_add, custom_game,
+enum class Id { font, panel_mode, home_layout, ui_accent, accent, uninstalled, emulation, music, music_theme, ui_sound, toast_sound, boot_sound, opacity, fade, pc_platform, gog_callback, gog_refresh, gog_logout, quick_resume, guide_overlay, overlay_key, overlay_pad, game_fps, language, custom_add, custom_game,
                 screensaver, screensaver_style, screensaver_minutes, screensaver_start, steam_key, sgdb_key, epic_callback, epic_refresh, epic_logout, tile_shape, rawg_key, show_categories, xmb_posters, xmb_size,
                 ea_callback, ea_refresh, ea_remove, battlenet_import, battlenet_callback, battlenet_remove, openbnet_toggle, openbnet_source, openbnet_client, openbnet_folder, openbnet_more, openbnet_library, steam_controller, pad_monitor, dualsense_bt, dualsense_bt_speaker, dualsense_bt_mic, dualsense_bt_haptics, dualsense_bt_setup, dualsense_dsx_udp, dualsense_game_light, focus_spring, flix_size,
                 plugin_install, plugin_enabled, plugin_setting, plugin_remove, plugin_shop, plugin_notices, plugin_offer_install, plugin_open_page, pc_connect, pc_client, pc_refresh, pc_excluded, steam_sync, steam_cef_bridge,
@@ -239,7 +239,7 @@ inline bool hasOptionsButton(Id id) { return id == Id::plugin_enabled || id == I
 // page: a tile opening its page of settings (Row::page): Row::value as a short summary and a chevron.
 // fold: an accordion section's heading: Row::checked open (the rows after it, Row::indent 1, are its
 // contents), Row::value a short summary; activating opens or closes it.
-enum class Control { choice, toggle, slider, secret, platform, action, layout, text, count, sources, pads, avatar, page, fold };
+enum class Control { choice, toggle, slider, secret, platform, action, layout, text, count, sources, pads, avatar, page, fold, pictures };
 // Drill-down pages: a row opens a page whose rows replace its category's list; Back returns to the
 // row it was opened from. Pages nest (a DRM-free catalogue → its found games).
 enum class Page {
@@ -430,7 +430,7 @@ inline constexpr std::array<const wchar_t*, 2> screenshot_formats{L"PNG", L"JPEG
 // Indexed like AppSettings::HomeTiles.
 inline constexpr std::array<const wchar_t*, 3> home_tops{trKey(L"Kategorie"), trKey(L"Zakładki"), trKey(L"Nic")}; // AppSettings::HomeTop.
 inline constexpr std::array<const wchar_t*, 3> home_tile_places{trKey(L"Jak w układzie"), trKey(L"Na początku rzędu"), trKey(L"Na końcu rzędu")};
-struct Choice { std::wstring label; uint32_t color = 0; bool custom = false; std::wstring key; };
+struct Choice { std::wstring label; uint32_t color = 0; bool custom = false; std::wstring key; std::wstring detail = {}; }; // detail: a line under it (Control::pictures).
 
 // "Inny…" colour: hue (0..360), saturation and value (0..1) edited with three sliders.
 // focus: 0..2 the sliders, 3 the Save button.
@@ -609,6 +609,7 @@ struct State {
     // Up from the first category or the first nested row reaches its column's Back button.
     bool back_focused = false;
     bool page_back_focused = false;
+    bool icons_top = false; // Ikony na górze: the categories are a row of tiles over the list.
     bool mode_focused = false; // Podstawowe / Zaawansowane beside the heading: Up from the first row.
     // Pages opened from the category's rows, innermost last; empty: the category's own list.
     std::vector<PageFrame> pages;
@@ -750,13 +751,24 @@ struct Layout {
     static constexpr float row_height = 102, row_step = 120, row_center = row_height * 0.5f;
     static constexpr float compact_height = 70, compact_step = 82;
     static constexpr float button_height = 44, button_radius = 8, layout_height = 272;
-    static constexpr float sources_height = 178, pads_height = 252, tile_gap = 16, pad_tile_width = 216, avatar_height = 330;
+    static constexpr float sources_height = 178, pads_height = 252, tile_gap = 16, pad_tile_width = 216, avatar_height = 330, pictures_height = 382;
     float tall_height = layout_height;
     bool import_help = false;
-    static float tallHeight(Control control) {
-        return control == Control::sources ? sources_height : control == Control::pads ? pads_height : control == Control::avatar ? avatar_height : layout_height;
+    // The categories along the top: the row slides so that the open one (`category`) stays in the middle.
+    bool icons_top = false, subpage = false;
+    int category = 0;
+    static constexpr float top_offset = 128, top_tile = 128, top_step = 138, top_tile_top = 98, top_tile_height = 92;
+    float side() const { return std::max(57.0f, (width - 1240) * 0.5f); }
+    float topScroll() const {
+        const float total = static_cast<float>(categorySlot(static_cast<int>(categories.size()))) * top_step - (top_step - top_tile), room = width - 2 * 57;
+        if (total <= room) return (total - room) * 0.5f; // All of them, centred.
+        return std::clamp(static_cast<float>(categorySlot(category)) * top_step - (room - top_tile) * 0.5f, 0.0f, total - room);
     }
-    static bool tall(Control control) { return control == Control::layout || control == Control::avatar || tiled(control); }
+    float headingCap() const { return heading_cap_top + (icons_top ? top_offset : 0); }
+    static float tallHeight(Control control) {
+        return control == Control::sources ? sources_height : control == Control::pads ? pads_height : control == Control::avatar ? avatar_height : control == Control::pictures ? pictures_height : layout_height;
+    }
+    static bool tall(Control control) { return control == Control::layout || control == Control::avatar || control == Control::pictures || tiled(control); }
     // One more line of a description (Row::lines) beyond the two every row has room for.
     static constexpr float description_line = 22;
     // focused: a dense row (Row::dense) shows its description only then.
@@ -797,6 +809,7 @@ struct Layout {
     // The page currently shown by `state` (plugin list, compact DRM-free game list).
     static Layout of(float width, float height, const State& state) {
         auto result = of(width, height, state.category);
+        result.icons_top = state.icons_top; result.category = state.category; result.subpage = state.subpage();
         result.compact = state.at(Page::drm_games);
         if (state.subpage()) { result.layout_index = -1; result.talls.clear(); }
         return result;
@@ -823,10 +836,13 @@ struct Layout {
     }
     float rowStep() const { return compact ? compact_step : row_step; }
     static float middle(const Rect& r) { return (r.top + r.bottom) * 0.5f; }
-    float listTop() const { return described ? described_top : plain_top; }
+    float listTop() const {
+        if (icons_top && !subpage) return top_tile_top + top_tile_height + 62; // The lit tile is the heading: only its line of description stands between.
+        return (described ? described_top : plain_top) + (icons_top ? top_offset : 0);
+    }
     float railRight() const { return std::clamp(width * 0.255f, 326.0f, 374.0f); }
-    float contentLeft() const { return railRight() + 56; }
-    float contentRight() const { return width - 64; }
+    float contentLeft() const { return icons_top ? side() : railRight() + 56; }
+    float contentRight() const { return width - (icons_top ? side() : 64); }
     // The hints start 53 units above the bottom. Keep a small gap below the last visible row.
     float listBottom() const { return height - 72; }
     Rect rail(int index) const { return {56, rail_top + index * 74, railRight() - 22, rail_top + 64 + index * 74}; }
@@ -840,6 +856,7 @@ struct Layout {
         return std::min(70.0f, (height - bottom_margin - rail_top - max_pill) / static_cast<float>(count - 1));
     }
     Rect categoryRail(int index) const {
+        if (icons_top) { const float x = 57 + static_cast<float>(categorySlot(index)) * top_step - topScroll(); return {x, top_tile_top, x + top_tile, top_tile_top + top_tile_height}; }
         const float step = categoryStep();
         const float max_pill = height < 800.0f ? 42.0f : 52.0f;
         const float gap = height < 800.0f ? 8.0f : 12.0f;
@@ -848,9 +865,9 @@ struct Layout {
         return {56, top, railRight() - 22, top + pill};
     }
     // Back: a glass dot level with the heading (the rail's pill glides up onto it); backBar is the line at the bottom the file browser's buttons use.
-    Rect backButton() const { return {56, 86, 92, 122}; }
-    Rect modeSwitch() const { return {contentRight() - mode_width, 84, contentRight(), 124}; } // Podstawowe | Zaawansowane.
-    Rect pageBack() const { return {contentLeft(), 84, contentLeft() + 42, 126}; }
+    Rect backButton() const { return icons_top ? Rect{57, 34, 97, 74} : Rect{56, 86, 92, 122}; }
+    Rect modeSwitch() const { return icons_top ? Rect{width - 57 - mode_width, 34, width - 57, 74} : Rect{contentRight() - mode_width, 84, contentRight(), 124}; } // Podstawowe | Zaawansowane.
+    Rect pageBack() const { const float y = 84 + (icons_top ? top_offset : 0); return {contentLeft(), y, contentLeft() + 42, y + 42}; }
     Rect backBar() const { return {56, height - 110, railRight() - 22, height - 62}; }
     Rect saveStatus() const { return {contentLeft(), height - 55, contentLeft() + 340, height - 13}; }
     Rect row(int index, float scroll) const {
@@ -920,7 +937,7 @@ struct Layout {
         case Control::slider: return right - 400;     // Value readout, then − track +.
         case Control::toggle: return right - 206;     // State label, then the switch.
         case Control::platform: return right - 440;   // State label, switch, then the connect button.
-        case Control::layout: case Control::avatar: return contentLeft() + 24;
+        case Control::layout: case Control::avatar: case Control::pictures: return contentLeft() + 24;
         case Control::count: return right - 220;      // The number, then a chevron.
         case Control::page: case Control::fold: return right - 300; // A short summary, then a chevron.
         default: return right - 324;
@@ -961,6 +978,13 @@ struct Layout {
     Rect layoutBand(int index, float scroll) const {
         const auto r = row(index, scroll);
         return index == layout_index ? Rect{r.left + 18, r.top + 70, r.right - 18, r.bottom - 8} : r;
+    }
+    // One of `count` pictures of a Control::pictures row: 16:9 with its words under it.
+    Rect picture(int index, float scroll, int which, int count) const {
+        const auto r = row(index, scroll);
+        constexpr float gap = 24;
+        const float w = std::min((r.right - r.left - 48 - gap * static_cast<float>(count - 1)) / static_cast<float>(std::max(1, count)), 392.0f), left = r.left + 24 + static_cast<float>(which) * (w + gap);
+        return {left, r.top + 88, left + w, r.bottom - 14};
     }
     float layoutFirstOf(int index, int choice) const { return index == layout_index ? layoutFirst(choice, layout_visible) : 0.0f; }
     // A Control::avatar row: a slider of the companions' cards under its title, up to three at a

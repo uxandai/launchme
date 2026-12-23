@@ -156,19 +156,21 @@ void Renderer::drawSettings() {
                  DWRITE_TEXT_ALIGNMENT_TRAILING);
     };
     // Keep a little light in the rail over dark artwork while still shading a bright backdrop.
-    const float edge = layout.railRight() + 8;
+    const float edge = layout.icons_top ? 0.0f : layout.railRight() + 8;
     const bool frosted = glass_level_ > 0.001f;
     brush(frosted ? D2D1::ColorF(0.073f, 0.078f, 0.088f, 0.4f) : D2D1::ColorF(0.065f, 0.07f, 0.08f, 1));
     target_->FillRectangle(D2D1::RectF(0, 0, edge, viewport_.height), solid_.Get());
+    const auto& motion = context_->settings_motion;
+    const float solid = motion ? motion->rail_focus : (state.options || state.pageBackFocused() || state.modeFocused()) ? 0.0f : 1.0f;
+    if (layout.icons_top) drawSettingsTopRail(layout, solid);
+    else {
     // The heading beside Back (a dot at the top, as on the other screens).
     textGroup(tr(L"Ustawienia"), {}, 108, Layout::heading_cap_top, layout.railRight() - 114, heading, gray(0.96f), body, gray(0.55f), 1, true);
     // Rail pill: solid white while the rail has focus, a faint fill while the rows do. It glides
     // between categories and down to Back (context_->settings_motion, src/app/focus_motion.cpp);
     // labels under it turn dark as it passes.
-    const auto& motion = context_->settings_motion;
     const auto back = layout.backButton();
     const auto pill_target = state.backFocused() ? back : layout.categoryRail(state.category);
-    const float solid = motion ? motion->rail_focus : (state.options || state.pageBackFocused() || state.modeFocused()) ? 0.0f : 1.0f;
     const Rect pill{pill_target.left, motion ? motion->pill_top : pill_target.top, pill_target.right, motion ? motion->pill_bottom : pill_target.bottom};
     drawButtonGlass(box(back), 1, false); // Back: a glass pill, the rail's white pill glides onto it.
     fill(pill, gray(std::lerp(1.0f, 0.91f, solid), std::lerp(0.11f, 1.0f, solid)), (pill.bottom - pill.top) * 0.5f);
@@ -193,6 +195,7 @@ void Renderer::drawSettings() {
         labels(true);
         target_->PopAxisAlignedClip();
     }
+    }
 
     // Heading with its description directly beneath (one line); Layout::listTop() leaves the same gap below either.
     float heading_left = left;
@@ -202,11 +205,13 @@ void Renderer::drawSettings() {
         drawBackArrow(box(back_button), ink, 6.0f);
         heading_left = back_button.right + 16;
     }
-    textGroup(context_->settings_title.empty() ? tr(categories[state.category].title) : context_->settings_title,
+    if (layout.icons_top && !state.subpage())
+        textLine(tr(categories[state.category].description), left, layout.categoryRail(state.category).bottom + 30, right - left, body, gray(0.6f));
+    else textGroup(context_->settings_title.empty() ? tr(categories[state.category].title) : context_->settings_title,
               context_->settings_title.empty() ? std::wstring(tr(categories[state.category].description)) :
                                                  (context_->settings_parent.empty() ? std::wstring(tr(categories[state.category].title)) : context_->settings_parent),
-              heading_left, Layout::heading_cap_top,
-              right - heading_left - (context_->settings_mode ? Layout::mode_width + 24 : 0), heading, gray(0.96f), body, gray(0.55f), 1, true, heading_group_gap);
+              heading_left, layout.headingCap(),
+              right - heading_left - (context_->settings_mode && !layout.icons_top ? Layout::mode_width + 24 : 0), heading, gray(0.96f), body, gray(0.55f), 1, true, heading_group_gap);
     if (context_->settings_mode) drawSettingsMode(layout.modeSwitch(), *context_->settings_mode, state.modeFocused(), friend_section_font_.Get());
     target_->PushAxisAlignedClip(D2D1::RectF(left - 3, list_top - 2, right + 3, list_bottom), D2D1_ANTIALIAS_MODE_PER_PRIMITIVE);
     // The list scrolls and the row highlight moves smoothly (settings_motion); hit tests use the targets.
@@ -307,6 +312,11 @@ void Renderer::drawSettings() {
             textGroup(item.title, item.description, text_left, r.top + 22, r.right - text_left - 24,
                       category_font_.Get(), gray(0.93f), body, gray(0.52f), 1, true);
             drawSettingsLayouts(layout, i, scroll, selected);
+            continue;
+        }
+        if (item.control == Control::pictures) {
+            textGroup(item.title, item.description, text_left, r.top + 22, r.right - text_left - 24, category_font_.Get(), gray(0.93f), body, gray(0.52f), 1, true);
+            drawSettingsPictures(layout, i, scroll, selected && 1.0f - solid > 0.004f);
             continue;
         }
         if (tiled(item.control)) {

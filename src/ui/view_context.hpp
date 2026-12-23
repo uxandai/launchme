@@ -36,6 +36,10 @@
 #include "../platform/display_mode.hpp"
 #include "device_popup.hpp"
 #include "drawer_page.hpp"
+#include "places.hpp"
+#include "hub_layout.hpp"
+#include "side_panel.hpp"
+#include "finder_view.hpp"
 #include "../platform/power.hpp"
 #include "friends_layout.hpp"
 #include "image_decoder.hpp"
@@ -673,6 +677,17 @@ struct ViewContext {
     bool album_slanted = true;    // Album's seam and poster: slanted or straight.
     bool strips = false, strips_slanted = true; // The Strips home (strips_renderer.cpp), and the focused tile's line of facts.
     std::wstring strips_facts;
+    const finder::State* finder = nullptr; // Szukaj (finder_renderer.cpp); borrowed for the frame.
+    float details_modal_progress = 0;      // Szczegóły w oknie: the card over the home, 0..1 of the way in.
+    // The Kafle and Blades homes (hub_renderer.cpp): the places' tiles under the row of games; the blades' names.
+    bool hub = false;
+    std::vector<places::Tile> places;
+    int place_focus = -1; // -1: the focus is in the row.
+    struct Blade { std::wstring title; wchar_t icon = 0; };
+    std::vector<Blade> blades;
+    int blade = 0;
+    std::wstring home_clock;
+    float hints_inset = 0; // Blades: the button hints stand before the blades at the right.
     int stage_dim = 0;            // Scena's Przyciemnij tło (percent, one setting for every Scena).
     std::wstring psfive_clock;   // The time in the top bar (drawer_clock::time).
     std::wstring psfive_caption; // Beside a focused "Wszystkie gry" / "Wszystkie" tile: games (and category).
@@ -732,6 +747,23 @@ struct ViewContext {
     int friends_tab = 0;
     std::wstring friends_client;            // The chosen network shows its friends in its client only: that client's name.
     float friends_progress = 0;
+    // The drawer as the side panel (side_panel.hpp): its rail of sections, the shortcuts over the widgets, and over
+    // a game the running games as cards beside it.
+    struct SidePanel {
+        std::vector<side_panel::Item> items;
+        int current = 0;
+        bool rail_focus = false;
+        std::vector<places::Tile> shortcuts;
+        int shortcut_focus = -1;
+    };
+    std::optional<SidePanel> side_panel;
+    struct RecentApp { std::wstring name, status; ImageBytes frame, cover; bool current = false, frozen = false; };
+    std::vector<RecentApp> recent_apps;
+    float recent_app = 0;       // The chosen card, fractional while it glides.
+    int recent_app_action = -1; // -1: the focus is in the panel; 0 Wróć do gry, 1 Zamknij grę.
+#ifdef LAUNCHME_UI_TEST
+    ImageBytes scene_for_test; // Stands in for the game under the panel.
+#endif
     // The desktop window's Znajomi page: the list and the conversation in the library's place
     // (desktop-viewport units), instead of the drawer.
     bool friends_docked = false;

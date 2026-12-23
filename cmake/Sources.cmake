@@ -330,6 +330,7 @@ set(LAUNCHME_APP_SOURCES
     src/app/psfive.cpp
     src/app/snitch.cpp
     src/app/strips.cpp
+    src/app/hub.cpp
     src/app/glassy.cpp
     src/app/achievements.cpp
     src/app/earned_achievements.cpp
@@ -394,6 +395,11 @@ set(LAUNCHME_APP_SOURCES
     src/ui/library_renderer.cpp
     src/ui/wall_renderer.cpp
     src/ui/strips_renderer.cpp
+    src/ui/hub_renderer.cpp
+    src/ui/side_panel_renderer.cpp
+    src/ui/finder_renderer.cpp
+    src/ui/details_modal_renderer.cpp
+    src/ui/settings_top_renderer.cpp
     src/ui/coverflow_renderer.cpp
     src/ui/shelf_renderer.cpp
     src/ui/big_box_renderer.cpp

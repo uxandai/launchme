@@ -1094,6 +1094,10 @@ private:
     }
     bool snitchActive() const;
     bool stripsActive() const; // src/app/strips.cpp
+    bool hubActive() const;    // Kafle or Blades (src/app/hub.cpp).
+    bool bladesActive() const;
+    hub_layout::Layout hubLayout() const;
+    void hubTarget(size_t index, float& x, float& y, float& size, float& aspect, float& delay) const;
     void stripsTarget(size_t index, float& x, float& y, float& size, float& aspect, float& delay) const;
     void snitchTarget(size_t index, float& x, float& y, float& size, float& aspect, float& delay) const;
     bool snitchClick(float x, float y, bool double_click);

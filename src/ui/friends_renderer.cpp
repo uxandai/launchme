@@ -22,8 +22,12 @@ void Renderer::drawFriends() {
     const float progress = smoothFade(context_->friends_progress);
     if (progress < 0.004f) return;
     if (context_->friends_docked) { drawFriendsPage(progress); return; }
-    const float width = friends_layout::drawer_width, height = viewport_.height;
-    const float x = viewport_.width - width * progress;
+    const bool rail = context_->side_panel.has_value() && !desktop_style_;
+    const float width = side_panel::width(rail), height = viewport_.height;
+    const float x = side_panel::left(viewport_.width, rail, progress);
+#ifdef LAUNCHME_UI_TEST
+    if (context_->scene_for_test) if (auto* scene = placeImage(240, context_->scene_for_test)) fillImage(*scene, D2D1::RectF(0, 0, viewport_.width, height), 0, 1);
+#endif
     // The drawer has 90% black beneath it; a smooth fade reaches the clear
     // scene one-third of a viewport away from its edge. With glass the scene under the drawer
     // is frosted and the black lets more of it through.
@@ -52,6 +56,7 @@ void Renderer::drawFriends() {
         friends_backdrop_->SetOpacity(progress * drawer_style_.opacity * (frosted ? 1.0f - 0.3f * glass_level_ : 1.0f));
         target_->FillRectangle(D2D1::RectF(0, 0, viewport_.width, height), friends_backdrop_.Get());
     }
+    if (rail) { drawRecentApps(x, progress); drawPanelRail(x + friends_layout::drawer_width, progress); }
     if (context_->plugin_drawer) drawPluginPage(x, true);
     else if (context_->drawer_page) drawDrawerPage(x);
     else if (context_->dashboard.list && context_->friend_chat) drawFriendChat(x);

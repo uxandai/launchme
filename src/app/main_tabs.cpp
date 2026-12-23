@@ -138,7 +138,7 @@ void Launcher::mainMoreAccept() {
 bool Launcher::mainCategoryShown() const {
     if (!mainTabsShown() || quick_open_) return false;
     if (screen_ == ScreenMode::library) return libraryTabsShown() && libraryTabs().size() > 1;
-    return screen_ == ScreenMode::shelves && categories_.size() > 1 && (metroActive() || psfiveActive() || stripsActive() || mistTop());
+    return screen_ == ScreenMode::shelves && categories_.size() > 1 && (metroActive() || psfiveActive() || stripsActive() || (hubActive() && !bladesActive()) || mistTop());
 }
 void Launcher::mainCategoryStep(int amount) {
     if (screen_ == ScreenMode::library && libraryTabsShown()) switchLibraryTab(amount); else navigationBoundary();

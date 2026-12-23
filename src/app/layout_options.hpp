@@ -91,6 +91,7 @@ inline void reset(AppSettings& s) {
         s.metro_light = defaults.metro_light;
         s.metro_title_corner = defaults.metro_title_corner;
         break;
+    case Home::hub: case Home::blades: break;
     case Home::strips: break; // Its switch is above.
     case Home::snitch:
         s.snitch_colour_icons = defaults.snitch_colour_icons;

@@ -224,6 +224,7 @@ void Renderer::paint(const std::vector<GameCard>& cards, size_t selected, bool s
         else if (context.desktop_sheet && context.screen == ScreenMode::store) drawDesktopStore();
         else if (context.desktop_sheet && context.screen == ScreenMode::plugin_page) drawDesktopStorePage();
         else if (context.desktop_embed) drawDesktopEmbedded();
+        else if (context.finder) drawFinder();
         else if (context.screen == ScreenMode::settings) drawSettings();
         else if (context.screen == ScreenMode::plugin_page) drawPluginPage();
         else if (context.screen == ScreenMode::downloads) drawDownloads();
@@ -232,7 +233,7 @@ void Renderer::paint(const std::vector<GameCard>& cards, size_t selected, bool s
         else if (context.screen == ScreenMode::music) drawMusicPlayer();
         else if (context.screen == ScreenMode::companion) drawCompanion();
         else if (context.screen == ScreenMode::artwork) drawArtworkBrowser();
-        else if (context.screen == ScreenMode::details) { drawDetails(); if (context.achievements) drawAchievements(); }
+        else if (context.screen == ScreenMode::details) { if (context.details_modal_progress > 0) drawDetailsModal(); else drawDetails(); if (context.achievements) drawAchievements(); }
         else if (context.screen == ScreenMode::devices) drawDevices();
         else if (context.screen == ScreenMode::crop) drawCropEditor();
         else if (gridScreen(context.screen)) {
@@ -241,6 +242,8 @@ void Renderer::paint(const std::vector<GameCard>& cards, size_t selected, bool s
             drawSnitch();
         } else if (context.glassy) {
             drawGlassy();
+        } else if (context.hub && !scanning_ && !cards.empty()) {
+            if (context.blades.empty()) drawHub(); else drawBlades();
         } else if (context.strips && !scanning_ && !cards.empty()) {
             drawStrips();
         } else if (context.flix && !scanning_ && !cards.empty()) {
@@ -312,7 +315,7 @@ void Renderer::paint(const std::vector<GameCard>& cards, size_t selected, bool s
                 drawPlatformBadge();
                 drawLibraryControls();
                 if (!context.flix_rail.empty() && context.screen == ScreenMode::shelves) drawFlixRail();
-                if (!context.home_tabs.empty() && context.screen == ScreenMode::shelves && (context.flix || context.metro || context.psfive || context.mist_top || context.strips)) drawHomeTabs();
+                if (!context.home_tabs.empty() && context.screen == ScreenMode::shelves && (context.flix || context.metro || context.psfive || context.mist_top || context.strips || (context.hub && context.blades.empty()))) drawHomeTabs();
                 drawMainTabs(1 - std::clamp(context.quick_progress * 1.6f, 0.0f, 1.0f));
                 if (context.glance_shortcut) drawGlanceShortcut();
                 if (context.companion && (context.companion->tile || context.companion->pill)) drawCompanionTile();

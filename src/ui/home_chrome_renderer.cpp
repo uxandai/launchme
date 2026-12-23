@@ -75,7 +75,7 @@ void Renderer::drawEmptyLibrary() {
 }
 
 void Renderer::drawFooter() {
-    if (context_->screen != ScreenMode::shelves || context_->xmb || context_->flix || context_->metro || context_->psfive || context_->snitch || context_->glassy || context_->strips) return;
+    if (context_->screen != ScreenMode::shelves || context_->xmb || context_->flix || context_->metro || context_->psfive || context_->snitch || context_->glassy || context_->strips || context_->hub) return;
     if (context_->mist_top && cards_ && selected_ < cards_->size() && isGame((*cards_)[selected_].game)) return;
     const float y = viewport_.height - 65;
     if (context_->category_rail) {
@@ -203,7 +203,7 @@ float Renderer::drawPlatformMark(const std::wstring& platform, float x, float ce
 }
 
 bool Renderer::footerShowsPlatform() const {
-    if (context_->screen != ScreenMode::shelves || context_->xmb || context_->flix || context_->metro || context_->psfive || context_->snitch || context_->strips ||
+    if (context_->screen != ScreenMode::shelves || context_->xmb || context_->flix || context_->metro || context_->psfive || context_->snitch || context_->strips || context_->hub ||
         context_->category_rail || !context_->main_row || !context_->hero_facts.empty() || !cards_ || selected_ >= cards_->size()) return false;
     return !render_detail::studioPlatform(activePlatformName((*cards_)[selected_].game));
 }
@@ -212,7 +212,7 @@ void Renderer::drawPlatformBadge() {
     if (footerShowsPlatform()) return; // Beside the game's name in the footer.
     if (context_->metro && context_->metro_title_corner) return; // Metro: beside the name bottom left.
     if (context_->screen == ScreenMode::glance || context_->screen == ScreenMode::companion || context_->screen == ScreenMode::screenshots || context_->screen == ScreenMode::music || context_->snitch) return;
-    if (context_->screen == ScreenMode::plugin_page || context_->screen == ScreenMode::downloads || context_->psfive || context_->glassy || context_->strips) return; // PSfive, Glassy and Strips show the platform inline.
+    if (context_->screen == ScreenMode::plugin_page || context_->screen == ScreenMode::downloads || context_->psfive || context_->glassy || context_->strips || context_->hub) return; // PSfive, Glassy and Strips show the platform inline.
     // The libraries, Search and the Store: their top bar holds the tabs and controls, no badge.
     if (gridScreen(context_->screen)) return;
     if (!context_->hero_facts.empty()) return; // The default home's facts under the logo show the platform.

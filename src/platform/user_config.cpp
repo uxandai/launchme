@@ -1176,6 +1176,8 @@ AppSettings parseAppSettings(std::string_view text) {
             else if (value == "snitch") settings.home_layout = AppSettings::HomeLayout::snitch;
             else if (value == "glassy") settings.home_layout = AppSettings::HomeLayout::glassy;
             else if (value == "strips") settings.home_layout = AppSettings::HomeLayout::strips;
+            else if (value == "hub") settings.home_layout = AppSettings::HomeLayout::hub;
+            else if (value == "blades") settings.home_layout = AppSettings::HomeLayout::blades;
             else if (value == "default") settings.home_layout = AppSettings::HomeLayout::shelves;
         } else if (key == "xmb_size" || key == "psfive_size" || key == "flix_size" || key == "shelves_size") {
             using TileSize = AppSettings::TileSize;

@@ -855,6 +855,10 @@ void Launcher::paint(bool overlay) {
             context.metro_tiles.push_back(std::move(tile));
         }
     }
+    if (hubActive()) {
+        context.hub = true;
+        context.home_clock = drawer_clock::time(local_time_(), i18n::localeName());
+    }
     if (stripsActive()) {
         context.strips = true;
         context.strips_slanted = settings_.strips_slanted;
@@ -1280,6 +1284,9 @@ void Launcher::paint(bool overlay) {
         context.window_strip_hover = desktop_strip_hover_;
         context.window_dpi = windowDpi();
     }
+#ifdef LAUNCHME_UI_TEST
+    if (context_for_test_) context_for_test_(context);
+#endif
     // Store games still arriving: "loading" rather than "no games" while nothing is shown yet.
     // Start-up (startupHold): the cards wait behind the loading state until the libraries are in.
     renderer_.paint(cards_, selected_, scanning_ || (cards_.empty() && libraryLoading()) || startup_hold_, ambient_time_, detail_, context);

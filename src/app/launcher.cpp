@@ -530,6 +530,7 @@ void Launcher::snapCardsForTransition() {
         else if (snitchActive()) snitchTarget(i, target_x, target_y, target_size, aspect, delay);
         else if (glassyActive()) glassyTarget(i, target_x, target_y, target_size, aspect, delay);
         else if (stripsActive()) stripsTarget(i, target_x, target_y, target_size, aspect, delay);
+        else if (hubActive()) hubTarget(i, target_x, target_y, target_size, aspect, delay);
         else if (libraryCarousel()) {
             const coverflow_layout::Layout flow{view.width, view.height, libraryView(), libraryPresentation().coverflow_cd};
             flow.target(i, selected_, target_x, target_y, target_size, aspect);
@@ -847,6 +848,7 @@ void Launcher::tick() {
         else if (snitchActive()) snitchTarget(i, target_x, target_y, target_size, aspect, delay);
         else if (glassyActive()) glassyTarget(i, target_x, target_y, target_size, aspect, delay);
         else if (stripsActive()) stripsTarget(i, target_x, target_y, target_size, aspect, delay);
+        else if (hubActive()) hubTarget(i, target_x, target_y, target_size, aspect, delay);
         else if (libraryCarousel()) {
             const coverflow_layout::Layout flow{view.width, view.height, libraryView(), libraryPresentation().coverflow_cd};
             flow.target(i, selected_, target_x, target_y, target_size, aspect);
@@ -906,7 +908,7 @@ void Launcher::tick() {
             const size_t wave_first = fixed_row || !selected_ ? 0 : selected_ - 1;
             delay = grid ? std::min<size_t>(i, 10) * 0.035f : static_cast<float>(i > wave_first ? i - wave_first : 0) * 0.09f;
         }
-        if ((mist || libraryWall() || stripsActive()) && card.size > 0 && std::abs(card.aspect - aspect) > 0.001f) {
+        if ((mist || libraryWall() || stripsActive() || hubActive()) && card.size > 0 && std::abs(card.aspect - aspect) > 0.001f) {
             card.aspect += (aspect - card.aspect) * ease_x;
             needs_paint = true;
         } else card.aspect = aspect;

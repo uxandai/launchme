@@ -26,7 +26,7 @@ constexpr ULONGLONG move_window_ms = 400; // Key/pad input this recent explains 
 }
 
 bool Launcher::cardFocusVisible() const {
-    if (desktopActive() || glassyActive() || stripsActive()) return false; // The desktop grid, Glassy and Strips draw their own selection highlights.
+    if (desktopActive() || glassyActive() || stripsActive() || hubActive()) return false; // The desktop grid, Glassy and Strips draw their own selection highlights.
     const bool cards_screen = screen_ == ScreenMode::shelves || screen_ == ScreenMode::platform_games || gridScreen(screen_);
     return cards_screen && !scanning_ && !cards_.empty() && selected_ < cards_.size() && !libraryList() &&
            !menu_open_ && !quick_open_ && !friends_open_ && !category_menu_open_ && !category_rail_focus_ &&

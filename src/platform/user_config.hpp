@@ -146,7 +146,7 @@ struct AppSettings {
     // psfive: PS5-style row of the recent games on top of a full-screen background, then Biblioteka.
     // glassy: three floating smoked frosted-glass panels (library list, poster showcase, logo + description/actions).
     // strips: every tile a strip from the top of the screen to its foot, slanted or straight; the focused one wide.
-    enum class HomeLayout { shelves, xmb, flix, metro, psfive, snitch, glassy, strips };
+    enum class HomeLayout { shelves, xmb, flix, metro, psfive, snitch, glassy, strips, hub, blades };
     HomeLayout home_layout = HomeLayout::shelves;
     bool glance = true; // Default home's shortcut-only gaming hub (G / right trigger).
     // The Stores' built-in tabs (src/app/store_hub.cpp): Launchery (install a store client or a front
