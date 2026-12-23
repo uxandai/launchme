@@ -7,8 +7,14 @@ Plugin code communicates through a small C ABI using UTF-8 JSON messages.
 
 ## Usage
 
-**Settings → Plugins**: an “Install plugin from ZIP” button, some spacing, and below it the
-“Available plugins” section. Each plugin has a single row: name, description, toggle and **⚙**.
+**Settings → Plugins → Plugin catalogue**: plugins to download from
+[launchme-plugins](https://github.com/uxandai/launchme-plugins), each with its author, licence and the projects it uses. A
+package is opened only when its SHA-256 agrees with the catalogue. One installed there is switched on at once; when the
+catalogue has a newer version, the plugin's settings offer it. Plugins are native code with your own rights: the
+catalogue holds only those built from public source by its own workflow.
+
+**Settings → Plugins** also has an “Install plugin from ZIP” button, and below it the
+“Installed” section. Each plugin has a single row: name, description, toggle and **⚙**.
 The icon opens a separate page with that plugin's settings and the uninstall option; no keys
 or commands are interleaved with the plugin list. Esc/B returns to the list. A plugin without
 settings has only the uninstall option on that page.

@@ -97,7 +97,7 @@ void Launcher::dashboardEdit(bool editing) {
     dashboard_editing_ = editing;
     dashboard_edit_at_ = GetTickCount64();
     if (editing) {
-        if (plugin_command_pending_) { ++plugin_command_generation_; plugin_command_pending_ = false; }
+        dropPluginCommand();
         // Preserve unavailable plugins; their positions/sizes survive disable/re-enable.
         const auto layout = dashboardLayout();
         // Bound stale preferences from repeatedly installing different plugins.

@@ -513,6 +513,7 @@ private:
     void drawWhatsNew();
     void drawReleaseNotes(update_ui::WhatsNew& state, settings_ui::Rect area, IDWriteTextFormat* font);     // src/ui/update_renderer.cpp
     void drawAchievementCard(const achievements_ui::State& state, const achievements_ui::Layout& layout);
+    void drawAchievementBlank(const D2D1_RECT_F& icon, bool earned); // Without a picture: a cup once earned, else a padlock.
     // Desktop: the same card over the Osiągnięcia page of the Szczegóły sheet.
     void drawDesktopAchievementCard(const achievements_ui::State& state);
     void drawArtworkBrowser();

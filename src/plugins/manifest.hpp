@@ -16,6 +16,7 @@ inline constexpr std::string_view host_architecture = "linux-arm64", library_ext
 #else
 inline constexpr std::string_view host_architecture = "linux-x64", library_extension = ".so";
 #endif
+inline constexpr int host_sdk = 2; // What this Launchme gives plugins (docs/plugins/API.md).
 struct Text {
     std::wstring pl, en;
     std::wstring localized() const { return i18n::english() ? en : pl; }
@@ -28,7 +29,8 @@ struct Setting {
     bool accepts(const json::Value& value) const;
 };
 struct Contribution {
-    std::string id, command, source, kind; // kind: menu, context, widget, catalog, details, library, downloads, achievements
+    std::string id, command, source, kind; // kind: menu, context, widget, catalog, details, library, downloads, achievements, launch, page
+    std::string platform; // context, details: only this system's games ("Switch"; Game::platform).
     Text title, text;
     bool active_game = false; // Widget requests/activation get the current running game.
     std::string glyph; // Optional native quick-bar symbol: store (default), server-download.
@@ -39,6 +41,9 @@ struct Manifest {
     std::vector<Setting> settings;
     std::vector<Contribution> contributions;
     std::vector<std::string> tags;
+    int sdk = 1; // docs/plugins/API.md, "SDK 2".
+    std::vector<std::string> network; // Sites Launchme may fetch from for it (host_requests.hpp).
+    bool game_files = false; // Told an emulated Switch game's title ID and its own mods there (game_mods.hpp).
     bool library = false; // Public game identity/title snapshots in command/widget requests.
     std::string icon; // Optional package-local PNG, rendered as a circle.
     std::wstring icon_text; // Optional 1-3 character monogram / image fallback.

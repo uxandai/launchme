@@ -236,7 +236,7 @@ void Launcher::back(bool escape) {
     if (dialog == Modal::bulk_covers) { bulkCoversClose(); return; }
     if (dialog == Modal::dualsense_setup) { dualSenseSetupClose(); return; }
     if (dialog == Modal::library_dialog) { collectionDialogBack(); return; }
-    if (plugin_command_pending_) { ++plugin_command_generation_; plugin_command_pending_ = false; }
+    dropPluginCommand();
     switch (dialog) {
     case Modal::aurelia: aureliaKey(VK_ESCAPE, false); return;
     case Modal::companion_picker: companionPicker(false); return;

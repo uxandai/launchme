@@ -2327,6 +2327,7 @@ int LauncherUiTest::language(HWND window) {
 }
 
 #include "plugins_ui_cases.hpp"
+#include "plugin_catalogue_ui_cases.hpp"
 #if __has_include("local_ui_cases.hpp")
 #include "local_ui_cases.hpp"
 #endif

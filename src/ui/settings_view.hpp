@@ -28,7 +28,7 @@ enum class Category { appearance, library, emulation, saves, compat, media, audi
 enum class Id { font, home_layout, ui_accent, accent, uninstalled, emulation, music, music_theme, ui_sound, toast_sound, boot_sound, opacity, fade, pc_platform, gog_callback, gog_refresh, gog_logout, quick_resume, guide_overlay, overlay_key, overlay_pad, game_fps, language, custom_add, custom_game,
                 screensaver, screensaver_style, screensaver_minutes, screensaver_start, steam_key, sgdb_key, epic_callback, epic_refresh, epic_logout, tile_shape, rawg_key, show_categories, xmb_posters, xmb_size,
                 ea_callback, ea_refresh, ea_remove, battlenet_import, battlenet_callback, battlenet_remove, openbnet_toggle, openbnet_source, openbnet_client, openbnet_folder, openbnet_more, openbnet_library, steam_controller, pad_monitor, dualsense_bt, dualsense_bt_speaker, dualsense_bt_mic, dualsense_bt_haptics, dualsense_bt_setup, dualsense_dsx_udp, dualsense_game_light, focus_spring, flix_size,
-                plugin_install, plugin_enabled, plugin_setting, plugin_remove, pc_connect, pc_client, pc_refresh, pc_excluded, steam_sync, steam_cef_bridge,
+                plugin_install, plugin_enabled, plugin_setting, plugin_remove, plugin_catalogue_retry, plugin_offer, plugin_offer_install, plugin_link, plugin_open_page, pc_connect, pc_client, pc_refresh, pc_excluded, steam_sync, steam_cef_bridge,
                  app_add, app_found, app_added, app_scan, drm_scan, drm_background, drm_add_root, drm_root, drm_game, show_private, drm_games, tour, start_reset, panel_borders,
                  flix_category_all, accept_action, console_colors, metro_3d, shelves_posters, shelves_steam, shelves_category_all, sound_folder, collection_manage, windowed,
                  glow_level, cover_art_glow, glass_sweep, screenscraper, screenscraper_open, game_videos, video_folder, video_folder_reset, screenscraper_test, screenscraper_clear, video_delay, video_volume, trailer_sound, trailer_volume, steam_trailers, game_music, game_music_volume, game_music_normalize, game_music_space, game_music_ytdlp, translate_descriptions, translate_language, identify_in_background, emulation_names, emulation_rom_art, trailer_space, background_grid, background_grid_style, psfive_size, psfive_clock, custom_games,
@@ -244,6 +244,8 @@ enum class Control { choice, toggle, slider, secret, platform, action, layout, t
 // row it was opened from. Pages nest (a DRM-free catalogue → its found games).
 enum class Page {
     plugin, platform, drm_games, screenscraper, custom_games,
+    plugin_catalogue, // Pluginy → Katalog: what can be downloaded (src/app/plugin_catalogue.cpp).
+    plugin_offer,     // One of them (key: its id): who made it, what it uses, its source and the installation.
     // Settings grouped behind one tile (Control::page).
     layout_options, cover_focus, backdrop, videos, service_keys, sounds, screensaver,
     sound_themes, // Dźwięki interfejsu → Motywy AudioLoadera: deckthemes.com's sound themes (src/app/sound_themes.cpp).
@@ -623,7 +625,6 @@ struct State {
     bool backFocused() const { return back_focused && !options; }
     bool modeFocused() const { return mode_focused && !options && !subpage(); }
     bool pageBackFocused() const { return page_back_focused && !options && subpage(); }
-    bool pluginList() const { return category == static_cast<int>(Category::plugins) && pages.empty(); }
     // A page opened from a row of its category (its rows replace the category's list).
     bool subpage() const { return !pages.empty(); }
     const PageFrame* top() const { return pages.empty() ? nullptr : &pages.back(); }
@@ -740,7 +741,6 @@ inline bool described(int category) {
 struct Layout {
     float width, height;
     bool described = true; // Use of(): the category shows a description under its heading.
-    bool plugin_list = false;
     // The page's first row of previews or tiles (home layouts, the companions, sound sources or the
     // controller gallery), -1 none.
     int layout_index = -1;
@@ -791,14 +791,14 @@ struct Layout {
     // Extra space above a row that starts a section; its heading is centred section_label above the row.
     static constexpr float section_gap = 78, section_label = 34;
     // Without the rows: the Interfejs layout preview is its second row, under Gotowy wygląd (settings_rows_appearance.cpp).
-    static Layout of(float width, float height, int category, bool plugin_list = false) {
-        Layout result{width, height, settings_ui::described(category), plugin_list};
+    static Layout of(float width, float height, int category) {
+        Layout result{width, height, settings_ui::described(category)};
         if (category == static_cast<int>(Category::appearance)) { result.layout_index = 1; result.talls = {{1, layout_height}}; }
         return result;
     }
     // The page currently shown by `state` (plugin list, compact DRM-free game list).
     static Layout of(float width, float height, const State& state) {
-        auto result = of(width, height, state.category, state.pluginList());
+        auto result = of(width, height, state.category);
         result.compact = state.at(Page::drm_games);
         if (state.subpage()) { result.layout_index = -1; result.talls.clear(); }
         return result;
@@ -867,7 +867,7 @@ struct Layout {
     float rowOffset(int index) const {
         float extra = 0;
         for (const auto& [row, tall] : talls) if (row < index) extra += tall - row_height;
-        return index * rowStep() + (plugin_list && index > 0 ? 80.0f : 0.0f) + extra + sectionOffset(index);
+        return index * rowStep() + extra + sectionOffset(index);
     }
     // Tiles of a Control::sources row (two halves) or Control::pads row (a sliding gallery whose
     // `focus` tile stays in view). Shared by drawing, clicks and the focus frame.
@@ -996,7 +996,6 @@ struct Layout {
             return -1;
         }
         float local = y - listTop() + scroll;
-        if (plugin_list && local >= row_step) { if (local < row_step + 80) return -1; local -= 80; }
         if (layout_index >= 0 && local >= layout_index * row_step) {
             if (local < layout_index * row_step + tall_height)
                 return layout_index < count && row(layout_index, scroll).contains(x, y) ? layout_index : -1;

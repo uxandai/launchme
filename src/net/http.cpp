@@ -220,8 +220,8 @@ HttpResponse downloadFile(const std::wstring& url, const std::wstring& headers, 
 }
 }
 HttpResponse httpDownloadFile(const std::wstring& url, const std::wstring& headers, const std::filesystem::path& file,
-                              size_t max_bytes, uint32_t timeout_ms, bool private_request) {
-    return downloadFile(url, headers, file, max_bytes, timeout_ms, private_request, 8000, 0, {});
+                              size_t max_bytes, uint32_t timeout_ms, bool private_request, const std::function<bool(uint64_t)>& arrived) {
+    return downloadFile(url, headers, file, max_bytes, timeout_ms, private_request, 8000, 0, arrived);
 }
 HttpResponse httpServiceFile(const std::wstring& url, const std::wstring& headers, const std::filesystem::path& file,
                              uint64_t max_bytes, uint32_t timeout_ms, const std::function<bool(uint64_t)>& arrived) {

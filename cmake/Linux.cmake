@@ -190,6 +190,9 @@ set(LAUNCHME_CORE_SOURCES
     src/platform/settings_owner.cpp
     src/platform/theme_preset.cpp
     src/plugins/achievements.cpp
+    src/plugins/catalogue.cpp
+    src/plugins/game_mods.cpp
+    src/plugins/host_requests.cpp
     src/plugins/manager.cpp
     src/plugins/manifest.cpp
     src/plugins/package.cpp
@@ -463,6 +466,7 @@ if(BUILD_TESTING)
     launchme_executable(system_requirements_tests TEST system_requirements_and_hardware_ratings SOURCES tests/system_requirements_tests.cpp)
     launchme_executable(metadata_sources_tests TEST metadata_sources SOURCES tests/metadata_sources_tests.cpp)
     launchme_executable(emulator_saves_tests TEST emulator_save_folders SOURCES tests/emulator_saves_tests.cpp)
+    launchme_executable(plugin_catalogue_tests TEST plugin_catalogue_requests_and_mods SOURCES tests/plugin_catalogue_tests.cpp)
     launchme_executable(description_translation_tests TEST description_translation SOURCES tests/description_translation_tests.cpp)
     launchme_executable(ludusavi_tests TEST ludusavi_save_backups SOURCES tests/ludusavi_tests.cpp src/library/ludusavi.cpp src/platform/helper_process.cpp)
     launchme_executable(controller_models_tests TEST controller_picture_classification SOURCES tests/controller_models_tests.cpp)

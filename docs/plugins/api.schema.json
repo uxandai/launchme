@@ -9,19 +9,28 @@
       "properties": {
         "key": {"type": "string"}, "name": {"type": "string"}, "source": {"type": "string"},
         "appId": {"type": "integer", "minimum": 0, "maximum": 4294967295},
-        "installed": {"type": "boolean"}, "available": {"type": "boolean"}, "shortcut": {"type": "boolean"}
+        "installed": {"type": "boolean"}, "available": {"type": "boolean"}, "shortcut": {"type": "boolean"}, "platform": {"type": "string"},
+        "titleId": {"type": "string", "pattern": "^([0-9A-F]{16})?$"}, "modsReady": {"type": "boolean"},
+        "mods": {"type": "array", "items": {"type": "object", "required": ["name", "version", "enabled"], "properties": {
+          "name": {"type": "string"}, "version": {"type": "string"}, "enabled": {"type": "boolean"}
+        }}}
       }
     },
     "request": {
       "type": "object", "required": ["method", "locale", "settings", "params"],
       "properties": {
         "method": {"enum": ["activate", "deactivate", "command", "search", "widget", "details", "library", "downloads", "achievements"]},
-        "locale": {"enum": ["pl", "en"]}, "settings": {"type": "object"},
+        "locale": {"enum": ["pl", "en"]}, "language": {"enum": ["pl", "en", "de", "es", "fr", "pt-BR"]}, "settings": {"type": "object"},
         "params": {"type": "object", "properties": {
           "dataDirectory": {"type": "string"}, "query": {"type": "string"}, "command": {"type": "string"},
           "refresh": {"type": "boolean"}, "game": {"$ref": "#/$defs/game"},
           "playtimeSeconds": {"type": ["integer", "null"], "minimum": 0},
-          "library": {"type": "array", "items": {"$ref": "#/$defs/game"}}
+          "library": {"type": "array", "items": {"$ref": "#/$defs/game"}},
+          "host": {"type": "object", "properties": {"version": {"type": "string"}, "sdk": {"type": "integer"}, "system": {"type": "string"}}},
+          "responses": {"type": "array", "items": {"type": "object", "required": ["id", "ok"], "properties": {
+            "id": {"$ref": "#/$defs/token"}, "ok": {"type": "boolean"}, "status": {"type": "integer"}, "body": {"type": "string"}, "file": {"type": "string"}
+          }}},
+          "state": {}
         }}
       }
     },
@@ -54,9 +63,21 @@
           }
         }},
         "drawer": {"$ref": "#/$defs/page"},
+        "requests": {"type": "array", "minItems": 1, "maxItems": 8, "items": {"type": "object", "required": ["id", "url"], "properties": {
+          "id": {"$ref": "#/$defs/token"}, "url": {"type": "string", "maxLength": 2048, "pattern": "^https://"},
+          "method": {"enum": ["GET", "POST"], "default": "GET"}, "body": {"type": "string", "maxLength": 65536},
+          "file": {"type": "string", "maxLength": 200, "pattern": "^[A-Za-z0-9_.-]+$"},
+          "size": {"type": "integer", "minimum": 1, "maximum": 8589934592}, "sha256": {"type": "string", "pattern": "^[0-9a-f]{64}$"}
+        }}},
+        "state": {"description": "Given back with the responses; up to 64 KiB."}, "status": {"type": "string", "maxLength": 256},
+        "mod": {"type": "object", "required": ["action", "name"], "properties": {
+          "action": {"enum": ["install", "remove"]}, "name": {"type": "string", "minLength": 1, "maxLength": 80, "pattern": "^[A-Za-z0-9 _.-]+$"},
+          "version": {"type": "string", "maxLength": 200}, "folder": {"type": "string", "maxLength": 200}
+        }},
         "comparison": {"$ref": "#/$defs/comparison"}
       }
     },
+    "token": {"type": "string", "pattern": "^[a-z][a-z0-9_.-]{0,79}$"},
     "comparison": {
       "type": "object", "required": ["gameKey"],
       "properties": {

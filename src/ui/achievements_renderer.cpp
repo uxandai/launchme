@@ -96,6 +96,7 @@ void Renderer::drawAchievements() {
         target_->FillRoundedRectangle(corners::rect(icon, 10, 10), solid_.Get());
         if (i < artwork_thumbnails_.size() && artwork_thumbnails_[i].bitmap)
             fillImage(artwork_thumbnails_[i], icon, 10, (item.achieved ? 1.0f : 0.6f) * reveal(artwork_thumbnails_[i])); // Locked: the grey icon.
+        else drawAchievementBlank(icon, item.achieved);
         if (rare) { // Warm gold accent rim on earned rare (<10%) achievements.
             brush(palette::gold(0.88f));
             target_->DrawRoundedRectangle(corners::rect(icon, 10, 10), solid_.Get(), 2.0f);
@@ -118,6 +119,21 @@ void Renderer::drawAchievements() {
     const float maximum = layout.maxScroll(state.rows());
     draw(ui::Scrollbar{.x = right + 14, .top = layout.top(), .bottom = layout.bottom(), .offset = scroll, .range = maximum});
     if (state.card && state.selected >= 0 && state.selected < static_cast<int>(state.items.size())) drawAchievementCard(state, layout);
+}
+
+void Renderer::drawAchievementBlank(const D2D1_RECT_F& icon, bool earned) {
+    const float cx = (icon.left + icon.right) * 0.5f, cy = (icon.top + icon.bottom) * 0.5f, scale = (icon.right - icon.left) / 40.0f;
+    D2D1_MATRIX_3X2_F base{}; target_->GetTransform(&base);
+    target_->SetTransform(D2D1::Matrix3x2F::Scale(scale, scale, D2D1::Point2F(cx, cy)) * base);
+    if (earned) drawTrophy(cx, cy, 0.9f);
+    else {
+        brush(gray(1, 0.32f));
+        target_->PushAxisAlignedClip(D2D1::RectF(cx - 8, cy - 10, cx + 8, cy - 2), D2D1_ANTIALIAS_MODE_PER_PRIMITIVE); // The shackle ends where the body starts.
+        target_->DrawRoundedRectangle(D2D1::RoundedRect(D2D1::RectF(cx - 4, cy - 8, cx + 4, cy + 3), 4, 4), solid_.Get(), 1.8f);
+        target_->PopAxisAlignedClip();
+        target_->FillRoundedRectangle(corners::rect(D2D1::RectF(cx - 6.5f, cy - 2, cx + 6.5f, cy + 7.5f), 2, 2), solid_.Get());
+    }
+    target_->SetTransform(base);
 }
 
 // The selected achievement's card over the dimmed list: frosted glass, smooth scale/fade entrance,
@@ -166,25 +182,23 @@ void Renderer::drawAchievementCard(const achievements_ui::State& state, const ac
     target_->FillRoundedRectangle(corners::rect(icon, 18, 18), solid_.Get());
     if (index < artwork_thumbnails_.size() && artwork_thumbnails_[index].bitmap)
         fillImage(artwork_thumbnails_[index], icon, 18, (item.achieved ? 1.0f : 0.6f) * reveal(artwork_thumbnails_[index]));
+    else drawAchievementBlank(icon, item.achieved);
     if (item.achieved) {
         brush(rare ? palette::gold(0.95f) : uiAccent(0.85f));
         target_->DrawRoundedRectangle(corners::rect(icon, 18, 18), solid_.Get(), 2.5f);
     }
-    // The name, the state, the description.
+    // The name with its description right under it, then the state.
     const float text_left = icon.right + 32, text_right = c.right - 40, text_width = text_right - text_left;
-    textLine(item.name, text_left, icon_top + 18, text_width, settings_heading_font_.Get(), gray(item.achieved ? 0.98f : 0.8f));
-    auto status = item.achieved ? (item.earned.empty() ? std::wstring(tr(L"Zdobyte")) : tr(L"Zdobyte ") + item.earned) : std::wstring(tr(L"Niezdobyte"));
-    if (item.kept) status += std::wstring(L" · ") + tr(L"zachowane przez Launchme");
-    textLine(status, text_left, icon_top + 54, text_width, settings_body_font_.Get(),
-             rare ? palette::gold() : item.achieved ? uiAccent() : gray(0.55f));
     const auto description = item.description.empty() && !item.achieved ? std::wstring(tr(L"Opis pojawi się po zdobyciu.")) : item.description;
     const float rarity_top = c.bottom - 104;
-    if (!description.empty()) {
-        details_body_font_->SetWordWrapping(DWRITE_WORD_WRAPPING_WRAP);
-        text(description, text_left, icon_top + 80, text_width, rarity_top - 16 - (icon_top + 80), details_body_font_.Get(),
-             gray(item.description.empty() ? 0.5f : 0.82f));
-        details_body_font_->SetWordWrapping(DWRITE_WORD_WRAPPING_NO_WRAP);
-    }
+    const float line = typeMetrics(details_body_font_.Get()).line;
+    const float name_top = icon_top + 8, room = rarity_top - 16 - name_top - typeMetrics(settings_heading_font_.Get()).line - 40; // 40: the state.
+    const float described = textGroup(item.name, description, text_left, name_top, text_width, settings_heading_font_.Get(), gray(item.achieved ? 0.98f : 0.8f),
+                                      details_body_font_.Get(), gray(item.description.empty() ? 0.5f : 0.82f), std::max(1, static_cast<int>(room / line)), true, heading_group_gap);
+    auto status = item.achieved ? (item.earned.empty() ? std::wstring(tr(L"Zdobyte")) : tr(L"Zdobyte ") + item.earned) : std::wstring(tr(L"Niezdobyte"));
+    if (item.kept) status += std::wstring(L" · ") + tr(L"zachowane przez Launchme");
+    textLine(status, text_left, described + 22, text_width, settings_body_font_.Get(),
+             rare ? palette::gold() : item.achieved ? uiAccent() : gray(0.55f));
     // Rarity: its word and the share of players, over an animated bar of that share.
     if (item.percent >= 0) {
         const float left = c.left + 40, right = c.right - 40;

@@ -70,6 +70,8 @@
 #include "../ui/bulk_covers_view.hpp"
 #include "../ui/achievements_view.hpp"
 #include "../platform/file_dialog.hpp"
+#include "../plugins/catalogue.hpp"
+#include "../plugins/host_requests.hpp"
 #include "../plugins/jobs.hpp"
 #include "../plugins/time_comparison.hpp"
 #include "../store/add_requests.hpp"

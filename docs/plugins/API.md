@@ -379,6 +379,66 @@ confirming an empty field clears the value. The UI settings snapshot never conta
 browser (gamepad, keyboard, mouse, Windows dialog); the value is an absolute path
 or empty text. The plugin validates it itself before use.
 
+## SDK 2
+
+Added in launchme 1.1.1. The ABI and `apiVersion` stay 1, and plugins made before work as they did. A plugin that uses
+anything below says `"sdk": 2` in its manifest; an older launchme then refuses the package instead of running it half blind.
+
+| Manifest | Meaning |
+| --- | --- |
+| `"sdk": 2` | the features below are used |
+| `"network": ["github.com"]` | up to 16 sites (and what is below them) launchme may fetch from for the plugin; https only |
+| `"gameFiles": true` | the game in `command` says more about an emulated Switch game, and the plugin may give it mods |
+| `"platform": "Switch"` in a `context` or `details` contribution | only games of that system (the name launchme shows) |
+| `"kind": "page"` | a page of the plugin, opened from its settings; any number |
+
+`activate` also gets `params.host`: `{"version":"1.1.1","sdk":2,"system":"windows-x64"}`. Every request also has `language`, the
+interface language (`pl`, `en`, `de`, `es`, `fr`, `pt-BR`), beside `locale`.
+
+### Requests
+
+A `command` may ask launchme to fetch something first. It answers with `requests` instead of a result:
+
+```json
+{"requests":[{"id":"list","url":"https://github.com/me/feed/releases/download/feed/list.bin","file":"list.part"},
+             {"id":"info","url":"https://api.github.com/repos/me/feed"}],
+ "state":{"step":1},"status":"Downloading the list…"}
+```
+
+launchme fetches them on a worker of its own, shows `status` (with the progress when `size` is known), and calls **the same
+command with the same game** again, with `params.responses` and the same `params.state`:
+
+```json
+{"responses":[{"id":"list","ok":true,"file":"list.part"},{"id":"info","ok":true,"status":200,"body":"{…}"}],"state":{"step":1}}
+```
+
+- At most 8 requests in an answer and 8 rounds. `GET`, or `POST` with a `body` up to 64 KiB.
+- With `file` (a plain name) the answer goes to that file in the plugin's data folder, up to 8 GB; without it the text comes
+  in `body`, up to 1 MB. `ok` is false for a failure, another `size` or another `sha256`, and the file is then gone.
+- The plugin's worker is free meanwhile: other plugins and this one's widget go on. Leaving the page drops the answer.
+- An address outside `network` is a protocol error and switches the plugin off. Redirects are followed.
+- No account of the player is ever used here. For a store's API see *Store requests* under Achievements.
+
+### Mods for emulated games
+
+With `"gameFiles": true` and a Switch game, `params.game` of a `command` also has:
+
+```json
+{"platform":"Switch","titleId":"0100000000010000","modsReady":true,
+ "mods":[{"name":"My mod","version":"3","enabled":true}]}
+```
+
+`titleId` is empty when the game's file does not say it. `modsReady` is false when the emulator's folders were not found. `mods` lists
+only those this plugin put there. To add one, prepare its folder (with `romfs`, `exefs`) in the data folder and answer:
+
+```json
+{"mod":{"action":"install","name":"My mod","version":"3","folder":"ready"},"message":"Installed"}
+```
+
+launchme copies it into the emulator's folder for that game, replaces the plugin's earlier version once the new one is whole, and
+shows it among the game's mods, where the player can switch it off. `{"action":"remove","name":"My mod"}` takes it away. A mod of the same name which
+the plugin did not put there is never touched. The emulator must be closed. After either, launchme repeats the page's first command.
+
 ## Compatibility
 
 The plugin's semantic version (`version`) is package metadata; installing the same

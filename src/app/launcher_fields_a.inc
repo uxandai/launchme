@@ -691,6 +691,30 @@
     void loadSoundThemes();
     bool soundThemeActivate(const settings_ui::Row& row);
     void useSoundPack(const std::wstring& name); // Chosen and heard at once.
+    // Pluginy → Katalog (src/app/plugin_catalogue.cpp) and what plugins ask to have fetched (src/app/plugin_requests.cpp).
+    struct PluginCatalogue {
+        std::vector<plugins::catalogue::Entry> list;
+        bool loading = false, failed = false, read = false;
+        std::string installing;  // Being downloaded or installed.
+        std::string switch_on;   // Installed from here for the first time: on at once.
+    } plugin_catalogue_;
+    // UI tests never ask the network: empty, the list is "not available".
+    std::function<HttpResponse(const std::wstring&, size_t)> plugin_catalogue_get_;
+    plugins::catalogue::Fetch plugin_catalogue_fetch_;
+    plugins::host_requests::Transport plugin_transport_ = pluginTransport();
+    static plugins::host_requests::Transport pluginTransport();
+    std::shared_ptr<std::atomic_bool> plugin_requests_cancel_;
+    const plugins::catalogue::Entry* pluginOffer(const std::string& id) const;
+    void loadPluginCatalogue();
+    bool pluginCatalogueRows(); // True on its pages: the rows are made. Else its own row was put on the category's page.
+    bool pluginCatalogueActivate(const settings_ui::Row& row);
+    void installPluginOffer(const std::string& id);
+    void dropPluginCommand(); // Its answer is not wanted any more: the page was left.
+    void performPluginRequests(plugins::Result& message);
+    void pluginWaiting(std::optional<std::wstring> status); // On the plugin's page while its requests are fetched; nothing: over.
+    std::optional<std::wstring> plugin_page_status_;        // The page's own, meanwhile.
+    void pluginOfferInstalled(const plugins::Result& message);
+    void pluginModDone(const plugins::Result& message);
     std::function<std::filesystem::path(HWND)> pick_image_; // Tests only ("Zmień grafikę → Z dysku…").
     std::vector<Game> shortcut_library_, nested_games_;
     std::unordered_map<std::wstring, std::vector<Game>> platform_games_;

@@ -15,6 +15,16 @@
 using namespace plugins::wire;
 namespace {
 uint64_t pluginTime() { return unix_time::now(); }
+const char* languageCode() { // What a plugin is told (docs/plugins/API.md): `locale` stays "pl" or "en", `language` is this.
+    switch (i18n::language()) {
+    case i18n::Language::pl: return "pl";
+    case i18n::Language::pt_br: return "pt-BR";
+    case i18n::Language::es: return "es";
+    case i18n::Language::de: return "de";
+    case i18n::Language::fr: return "fr";
+    default: return "en";
+    }
+}
 #ifndef _WIN32
 // The file manager shows the file selected (org.freedesktop.FileManager1.ShowItems, as Explorer's
 // SHOpenFolderAndSelectItems); without one, the desktop opens its folder.
@@ -61,6 +71,7 @@ std::filesystem::path bundledPlugins() {
 }
 }
 // plugin_achievements.cpp: the achievements method with its store-request rounds.
+json::Value pluginCommand(plugins::Manager& manager, const plugins::Job& job, const std::filesystem::path& root, plugins::Result& result); // plugin_requests.cpp
 json::Value pluginAchievementRounds(plugins::Manager& manager, const plugins::Job& job, launcher_queues::StoreGateway& gateway);
 void Launcher::initializePlugins() {
     plugins_busy_ = true;
@@ -103,8 +114,9 @@ void Launcher::initializePlugins() {
                     if (stats.playtime_minutes) result->job.playtime_seconds = static_cast<uint64_t>(*stats.playtime_minutes) * 60;
                     break;
                 }
-                case Kind::search: case Kind::command: case Kind::widget: case Kind::details:
-                    result->response = manager.invoke(job.plugin, job.kind == Kind::search ? "search" : job.kind == Kind::widget ? "widget" : job.kind == Kind::details ? "details" : "command", job.value, job.locale); break;
+                case Kind::command: result->response = pluginCommand(manager, job, userConfigDirectory() / L"plugins", *result); break;
+                case Kind::search: case Kind::widget: case Kind::details:
+                    result->response = manager.invoke(job.plugin, job.kind == Kind::search ? "search" : job.kind == Kind::widget ? "widget" : "details", job.value, job.locale); break;
                 case Kind::launch:
                     result->response = manager.invoke(job.plugin, "launch", job.value, job.locale); break;
                 case Kind::library:
@@ -124,10 +136,16 @@ void Launcher::initializePlugins() {
     });
 }
 void Launcher::submitPlugin(plugins::Job job) {
-    job.locale = i18n::language() == i18n::Language::pl ? "pl" : "en";
-    if (const auto* p = plugins_.find(job.plugin); p && p->manifest.library &&
-        (job.kind == plugins::Job::Kind::command || job.kind == plugins::Job::Kind::widget))
-        job.value.properties["library"] = pluginLibrary();
+    job.locale = languageCode();
+    if (const auto* p = plugins_.find(job.plugin); p && (job.kind == plugins::Job::Kind::command || job.kind == plugins::Job::Kind::widget)) {
+        if (p->manifest.library) job.value.properties["library"] = pluginLibrary();
+        if (p->manifest.game_files && job.kind == plugins::Job::Kind::command && !job.game.rom.empty())
+            if (const auto target = modTarget(job.game); target && target->emulator) {
+                job.emulated = target->query;
+                const auto* session = tileSession(job.game);
+                job.playing = session && (session->running() || session->frozen());
+            }
+    }
     if (job.management()) {
         if (plugins_busy_) return;
         plugins_busy_ = true; ++plugin_epoch_;
@@ -339,7 +357,10 @@ void Launcher::onPlugins(std::unique_ptr<PluginsMessage> message) {
         if (job.game.kind == GameKind::catalog) add_requests_.clear(job.game.app_id);
         return;
     }
-    if (job.kind == plugins::Job::Kind::command) plugin_command_pending_ = false;
+    if (job.kind == plugins::Job::Kind::command) {
+        if (!job.background) plugin_command_pending_ = false;
+        if (!message->response.get("requests")) pluginWaiting(std::nullopt);
+    }
     if (job.epoch != plugin_epoch_) {
         if (job.game.kind == GameKind::catalog) add_requests_.clear(job.game.app_id);
         return;
@@ -347,7 +368,13 @@ void Launcher::onPlugins(std::unique_ptr<PluginsMessage> message) {
     if (job.kind == plugins::Job::Kind::playtime) {
         receivePluginGameView(*message); invalidateGameOverlay(); InvalidateRect(hwnd_, nullptr, FALSE); return;
     }
+    if (job.kind == plugins::Job::Kind::install) pluginOfferInstalled(*message);
     if (job.management()) apply_snapshot();
+    if (job.kind == plugins::Job::Kind::install && message->error.empty() && std::exchange(plugin_catalogue_.switch_on, {}) == job.plugin && !job.plugin.empty()) {
+        plugins::Job on; on.kind = plugins::Job::Kind::enable; on.plugin = job.plugin; on.value = plugins::wire::boolean(true);
+        submitPlugin(std::move(on)); // Chosen in the catalogue: at work without another switch.
+        if (settingsOpen()) buildSettingsRows();
+    }
     // Achievements answer quietly: a failure shows on their screen, not as a notification.
     if (job.kind == plugins::Job::Kind::achievements) { if (receivePluginAchievements(*message)) InvalidateRect(hwnd_, nullptr, FALSE); return; }
     if (message->error.empty() && receivePluginGameView(*message)) { invalidateGameOverlay(); InvalidateRect(hwnd_, nullptr, FALSE); return; }
@@ -394,6 +421,8 @@ void Launcher::onPlugins(std::unique_ptr<PluginsMessage> message) {
     } else if (job.kind == plugins::Job::Kind::command) {
         const auto* plugin = plugins_.find(job.plugin);
         if (!plugin || !plugin->enabled || plugins_busy_) { if (job.game.kind == GameKind::catalog) add_requests_.clear(job.game.app_id); return; }
+        if (message->response.get("requests")) { performPluginRequests(*message); invalidateGameOverlay(); InvalidateRect(hwnd_, nullptr, FALSE); return; }
+        if (message->mod != plugins::Result::ModOutcome::none) { pluginModDone(*message); InvalidateRect(hwnd_, nullptr, FALSE); return; }
         if (message->response.get("text")) {
             for (size_t i = 0; i < plugin_widgets_.size(); ++i)
                 if (plugin_widgets_[i].plugin == job.plugin && plugin_widgets_[i].item.id == job.key)
@@ -536,15 +565,28 @@ void Launcher::pluginSettingsRows() {
     using namespace settings_ui;
     if (settings_state_.in(Page::plugin) && !plugins_.find(settings_state_.plugin())) settings_state_.close(Page::plugin);
     if (!settings_state_.in(Page::plugin)) {
+        if (pluginCatalogueRows()) return; // Its page, or one plugin's.
         settings_rows_.push_back({Id::plugin_install, Control::action, tr(L"Zainstaluj plugin z ZIP"), {}, plugins_busy_ ? tr(L"Przetwarzanie…") : tr(L"Zainstaluj")});
+        const auto first = settings_rows_.size();
         for (const auto& p : plugins_.plugins) {
             Row enabled{Id::plugin_enabled, Control::platform, p.manifest.name.localized(), p.error.empty() ?
                 p.manifest.description.localized() : text_encoding::wideLenient(p.error), {}, p.enabled};
             enabled.key = p.manifest.id; settings_rows_.push_back(std::move(enabled));
         }
+        if (settings_rows_.size() > first) settings_rows_[first].section = tr(L"Zainstalowane");
         return;
     }
     const auto& p = *plugins_.find(settings_state_.plugin());
+    if (const auto* offer = pluginOffer(p.manifest.id); offer && offer->usable() && plugins::catalogue::newer(offer->version, p.manifest.version)) {
+        Row update{Id::plugin_offer_install, Control::action, tr(L"Aktualizacja"), text_encoding::wide(p.manifest.version) + L" → " + text_encoding::wideLenient(offer->version),
+                   plugin_catalogue_.installing == offer->id ? tr(L"Pobieranie…") : tr(L"Zaktualizuj")};
+        update.key = offer->id; settings_rows_.push_back(std::move(update));
+    }
+    if (p.enabled && p.error.empty())
+        for (const auto& c : p.manifest.contributions) if (c.kind == "page") {
+            Row open{Id::plugin_open_page, Control::action, c.title.localized(), c.text.localized(), tr(L"Otwórz")};
+            open.key = p.manifest.id; open.plugin_setting = c.id; settings_rows_.push_back(std::move(open));
+        }
     for (const auto& s : p.manifest.settings) {
         if (s.type == "folder") { // The path beneath its title; the button opens the folder browser.
             const auto path = text_encoding::wide(text(p.settings, s.id));
@@ -568,6 +610,7 @@ void Launcher::pluginSettingsRows() {
 }
 bool Launcher::pluginSettingsActivate(const settings_ui::Row& row) {
     using namespace settings_ui;
+    if (pluginCatalogueActivate(row)) return true;
     if (row.id != Id::plugin_install && row.id != Id::plugin_enabled && row.id != Id::plugin_setting && row.id != Id::plugin_remove) return false;
     if (plugins_busy_) return true;
     if (row.id == Id::plugin_enabled && settings_state_.editing) {

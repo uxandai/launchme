@@ -65,6 +65,20 @@ Manifest parseManifest(std::string_view bytes) {
     require(text(*root, "architecture") == host_architecture, "Plugin must target this system");
 #endif
     Manifest out;
+    if (const auto* sdk = root->get("sdk")) {
+        require(sdk->type == json::Value::Type::number && sdk->numeric >= 1 && std::floor(sdk->numeric) == sdk->numeric, "Invalid sdk version");
+        require(sdk->numeric <= host_sdk, "Made for a newer Launchme");
+        out.sdk = static_cast<int>(sdk->numeric);
+    }
+    for (const auto& site : array(field(*root, "network"), 16)) {
+        const auto host = site.stringOr();
+        require(host.size() >= 4 && host.size() <= 200 && host.find('.') != host.npos && host.front() != '.' && host.back() != '.' && host.find("..") == host.npos &&
+                std::all_of(host.begin(), host.end(), [](char c) { return (c >= 'a' && c <= 'z') || (c >= '0' && c <= '9') || c == '.' || c == '-'; }) &&
+                std::any_of(host.begin(), host.end(), [](char c) { return c >= 'a' && c <= 'z'; }), "Invalid network host");
+        out.network.push_back(host);
+    }
+    out.game_files = field(*root, "gameFiles").type == json::Value::Type::boolean && field(*root, "gameFiles").flag;
+    require(out.sdk >= 2 || (out.network.empty() && !out.game_files), "network and gameFiles need sdk 2");
     out.library = field(*root, "library").type == json::Value::Type::boolean && field(*root, "library").flag;
     out.id = text(*root, "id"); out.version = text(*root, "version"); out.entry = text(*root, "entry");
     require(identifier(out.id), "Invalid plugin ID");
@@ -112,7 +126,9 @@ Manifest parseManifest(std::string_view bytes) {
             require(!c.active_game || c.kind == "widget", "activeGame requires a widget");
         }
         require(identifier(c.id) && ids.insert(c.id).second && identifier(c.command), "Invalid contribution ID or command");
-        require(c.kind == "menu" || c.kind == "context" || c.kind == "catalog" || c.kind == "widget" || c.kind == "details" || c.kind == "library" || c.kind == "downloads" || c.kind == "achievements" || c.kind == "launch", "Unknown contribution kind");
+        require(c.kind == "menu" || c.kind == "context" || c.kind == "catalog" || c.kind == "widget" || c.kind == "details" || c.kind == "library" || c.kind == "downloads" || c.kind == "achievements" || c.kind == "launch" || (out.sdk >= 2 && c.kind == "page"), "Unknown contribution kind");
+        c.platform = text(v, "platform");
+        require(c.platform.empty() || (out.sdk >= 2 && c.platform.size() <= 60 && (c.kind == "context" || c.kind == "details")), "Invalid platform filter");
         require(c.kind != "library" || c.source == "steam", "Library supplements require a Steam source");
         require(c.kind != "launch" || !c.source.empty(), "Launch providers require a game source");
         require(c.source.empty() || c.source == "steam" || c.source == "gog" || c.source == "epic" || c.source == "ea" ||
@@ -128,12 +144,14 @@ Manifest parseManifest(std::string_view bytes) {
     return out;
 }
 bool matches(const Contribution& c, const Game& game) {
+    if (!c.platform.empty() && text_encoding::wide(c.platform) != game.platform) return false;
     return isGame(game) && game.kind != GameKind::catalog && (c.source.empty() ||
         (c.source == sourceSlug(game.source) && (c.source != "steam" || (game.kind == GameKind::steam && game.app_id))));
 }
 std::string gameJson(const Game& game) {
     return "{\"key\":" + quote(gameKey(game)) + ",\"name\":" + quote(text_encoding::utf8(game.name)) +
         ",\"source\":" + quote(sourceSlug(game.source)) + ",\"appId\":" + std::to_string(steamArtwork(game) ? game.app_id : 0) +
+        ",\"platform\":" + quote(text_encoding::utf8Lenient(game.platform)) +
         ",\"shortcut\":" + (game.kind == GameKind::nonsteam ? "true" : "false") +
         ",\"installed\":" + (game.installed ? "true" : "false") + ",\"available\":" + (game.catalog_available ? "true" : "false") + '}';
 }
@@ -142,7 +160,7 @@ std::string achievementGameJson(const Game& game) {
     // emulator runs (RetroAchievements hashes it) and the install folder (emulator trophy files).
     auto out = gameJson(game);
     out.pop_back();
-    out += ",\"sourceId\":" + quote(game.source_id) + ",\"epicNamespace\":" + quote(game.epic_namespace) + ",\"platform\":" + quote(text_encoding::utf8Lenient(game.platform)) +
+    out += ",\"sourceId\":" + quote(game.source_id) + ",\"epicNamespace\":" + quote(game.epic_namespace) +
         ",\"rom\":" + quote(text_encoding::utf8Lenient(game.rom.wstring())) +
         ",\"installDirectory\":" + quote(text_encoding::utf8Lenient(game.install_directory.wstring())) +
         ",\"executable\":" + quote(text_encoding::utf8Lenient(game.executable.wstring())) + '}';

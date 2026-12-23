@@ -490,7 +490,7 @@ void Renderer::drawDesktopAchievements(const achievements_ui::State& list, float
             const Rect icon{r.left + 8, r.top + 7, r.left + 48, r.bottom - 7};
             if (i < artwork_thumbnails_.size() && artwork_thumbnails_[i].bitmap)
                 fillImage(artwork_thumbnails_[i], box(icon), 6, (item.achieved ? 1.0f : 0.55f) * reveal(artwork_thumbnails_[i]), !item.achieved);
-            else desktopFill(icon, 6, gray(1, 0.06f));
+            else { desktopFill(icon, 6, gray(1, 0.06f)); drawAchievementBlank(box(icon), item.achieved); }
             if (rare) desktopStroke(icon, 6, palette::gold(0.75f), 1.5f);
             const float text_left = icon.right + 14, detail_w = std::min(200.0f, (r.right - r.left) * 0.28f);
             textLine(item.name, text_left, r.top + 17, r.right - text_left - detail_w - 16, desktop_strong_font_.Get(), item.achieved ? palette::text() : gray(0.7f));
@@ -523,7 +523,7 @@ void Renderer::drawDesktopAchievementCard(const achievements_ui::State& state) {
     target_->FillRectangle(box(area), solid_.Get());
     target_->PopAxisAlignedClip();
     desktopHot({Kind::dialog_cancel}, area);
-    const float w = std::min(600.0f, area.right - area.left - 64), h = std::min(400.0f, area.bottom - area.top - 48);
+    const float w = std::min(600.0f, area.right - area.left - 64), h = std::min(340.0f, area.bottom - area.top - 48);
     const float cx = (area.left + area.right) * 0.5f, cy = (area.top + area.bottom) * 0.5f;
     const Rect c{std::round(cx - w * 0.5f), std::round(cy - h * 0.5f), std::round(cx + w * 0.5f), std::round(cy + h * 0.5f)};
     D2D1_MATRIX_3X2_F card_base{}; target_->GetTransform(&card_base);
@@ -543,22 +543,20 @@ void Renderer::drawDesktopAchievementCard(const achievements_ui::State& state) {
     desktopFill(icon, 12, gray(1, 0.06f));
     if (index < artwork_thumbnails_.size() && artwork_thumbnails_[index].bitmap)
         fillImage(artwork_thumbnails_[index], box(icon), 12, (item.achieved ? 1.0f : 0.55f) * reveal(artwork_thumbnails_[index]), !item.achieved);
+    else drawAchievementBlank(box(icon), item.achieved);
     if (item.achieved) desktopStroke(icon, 12, rare ? palette::gold(0.9f) : uiAccent(0.85f), 2);
     const float text_left = icon.right + 22, text_width = c.right - 28 - text_left;
     std::wstring where = std::to_wstring(index + 1) + L" / " + std::to_wstring(state.items.size());
     if (!state.source.empty()) where = state.source + L"  ·  " + where;
     textLine(where, text_left, icon.top + 8, text_width, desktop_small_font_.Get(), palette::muted());
-    textLine(item.name, text_left, icon.top + 36, text_width, desktop_title_font_.Get(), item.achieved ? palette::text() : gray(0.8f));
-    const auto status = item.achieved ? (item.earned.empty() ? std::wstring(tr(L"Zdobyte")) : tr(L"Zdobyte ") + item.earned) : std::wstring(tr(L"Niezdobyte"));
-    textLine(status, text_left, icon.top + 64, text_width, desktop_font_.Get(), rare ? palette::gold() : item.achieved ? uiAccent() : gray(0.55f));
     const auto description = item.description.empty() && !item.achieved ? std::wstring(tr(L"Opis pojawi się po zdobyciu.")) : item.description;
-    const float rarity_top = c.bottom - 128;
-    if (!description.empty()) {
-        desktop_font_->SetWordWrapping(DWRITE_WORD_WRAPPING_WRAP);
-        text(description, c.left + 28, icon.bottom + 18, c.right - c.left - 56, rarity_top - 12 - (icon.bottom + 18), desktop_font_.Get(),
-             item.description.empty() ? palette::muted() : gray(0.86f));
-        desktop_font_->SetWordWrapping(DWRITE_WORD_WRAPPING_NO_WRAP);
-    }
+    const float rarity_top = c.bottom - 128, name_top = icon.top + 26;
+    const float room = rarity_top - 12 - name_top - typeMetrics(desktop_title_font_.Get()).line - 32; // 32: the state.
+    const float described = textGroup(item.name, description, text_left, name_top, text_width, desktop_title_font_.Get(), item.achieved ? palette::text() : gray(0.8f),
+                                      desktop_font_.Get(), item.description.empty() ? palette::muted() : gray(0.86f),
+                                      std::max(1, static_cast<int>(room / typeMetrics(desktop_font_.Get()).line)), true);
+    const auto status = item.achieved ? (item.earned.empty() ? std::wstring(tr(L"Zdobyte")) : tr(L"Zdobyte ") + item.earned) : std::wstring(tr(L"Niezdobyte"));
+    textLine(status, text_left, described + 18, text_width, desktop_font_.Get(), rare ? palette::gold() : item.achieved ? uiAccent() : gray(0.55f));
     if (item.percent >= 0) {
         const float left = c.left + 28, right = c.right - 28;
         desktopFill({left, rarity_top, right, rarity_top + 1}, 0, gray(1, 0.07f));

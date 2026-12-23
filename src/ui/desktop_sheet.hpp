@@ -208,7 +208,6 @@ struct Layout : Sheet {
         layout.labels.reserve(rows.size());
         for (size_t i = 0; i < rows.size(); ++i) {
             std::wstring label = rows[i].section;
-            if (label.empty() && state.pluginList() && i == 1) label = tr(L"Dostępne pluginy");
             layout.labels.push_back(std::move(label));
         }
         layout.join_prev.assign(rows.size(), 0);

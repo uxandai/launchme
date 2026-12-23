@@ -212,9 +212,6 @@ void Renderer::drawSettings() {
     // The list scrolls and the row highlight moves smoothly (settings_motion); hit tests use the targets.
     const bool row_motion = motion && motion->rows;
     const float scroll = row_motion ? motion->scroll : state.offset();
-    if (state.pluginList())
-        textLine(tr(L"Dostępne pluginy"), left + 4, list_top + Layout::row_step + 46 - scroll,
-                 right - left, friend_section_font_.Get(), gray(0.58f));
     for (const int i : layout.sections) {
         const float y = layout.row(i, scroll).top - Layout::section_label;
         if (y > list_top - 20 && y < list_bottom + 20)

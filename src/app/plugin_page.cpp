@@ -166,7 +166,7 @@ void Launcher::switchStoreTab(int amount) {
     const int current = storeTabIndex(), next = std::clamp(current + amount, 0, storeTabCount() - 1);
     if (next == current) { navigationBoundary(); return; }
     if (next >= storeHubTabs() && (plugins_busy_ || plugin_command_pending_)) return;
-    if (plugin_command_pending_) { ++plugin_command_generation_; plugin_command_pending_ = false; } // Leaving a plugin's tab drops its answer.
+    dropPluginCommand(); // Leaving a plugin's tab drops its answer.
     closeKeyboard();
     audio_.navigate();
     openStoreTab(next);
@@ -392,7 +392,7 @@ bool Launcher::pluginPageBack() {
     }
     if (shown && storeHubPage() && plugin_page_.dialog) { openStoreHub(0); audio_.navigate(); return true; }
     if (!shown || plugin_page_.back_command.empty()) return false;
-    if (plugin_command_pending_) { ++plugin_command_generation_; plugin_command_pending_ = false; }
+    dropPluginCommand();
     closeKeyboard();
     pluginPageCommand(plugin_page_.back_command);
     audio_.navigate();

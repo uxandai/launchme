@@ -1,4 +1,6 @@
 #include "manager.hpp"
+#include "host_requests.hpp"
+#include "../platform/diagnostics.hpp"
 #include "package.hpp"
 #include "downloads.hpp"
 #include "achievements.hpp"
@@ -46,7 +48,7 @@ std::optional<std::array<uint32_t, 3>> version(std::string_view text) {
     return out;
 }
 json::Value request(std::string_view method, const json::Value& params, const json::Value& settings, std::string_view locale) {
-    auto result = object(); result.properties = {{"method", string(std::string(method))}, {"params", params}, {"settings", settings}, {"locale", string(std::string(locale))}};
+    auto result = object(); result.properties = {{"method", string(std::string(method))}, {"params", params}, {"settings", settings}, {"locale", string(locale == "pl" ? "pl" : "en")}, {"language", string(std::string(locale))}};
     return result;
 }
 }
@@ -131,6 +133,9 @@ std::shared_ptr<Manager::Module> Manager::activate(const Entry& entry) {
     auto params = object();
     params.properties["dataDirectory"] = string(text_encoding::utf8(std::filesystem::absolute(root_ / L"data" / entry.plugin.manifest.id).wstring()));
     std::filesystem::create_directories(root_ / L"data" / entry.plugin.manifest.id);
+    auto host = object();
+    host.properties = {{"version", string(text_encoding::utf8Lenient(diagnostics::version()))}, {"sdk", json::number(host_sdk)}, {"system", string(std::string(host_architecture))}};
+    params.properties["host"] = std::move(host);
     module->activated = true; // A partial activation is still followed by deactivate.
     module->call(request("activate", params, entry.plugin.settings, "en"));
     return module;
@@ -250,6 +255,7 @@ json::Value Manager::invoke(const std::string& id, const std::string& method, co
         if (method == "downloads") parseDownloads(response);
         if (method == "achievements") parseAchievements(response);
         if (method == "command" && response.get("downloads")) parseDownloads(response);
+        if (method == "command") host_requests::parse(response, e.plugin.manifest); // A site it did not name: a protocol error.
         if (method == "command") validateQueued(response);
         if (method == "command") if (const auto* reveal = response.get("revealFile")) {
             const auto path = text_encoding::wide(reveal->stringOr());

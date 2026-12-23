@@ -58,7 +58,7 @@ bool lanHost(std::wstring_view host);
 // Large files (videos): streamed to <file>.part for up to timeout_ms, resumed with Range on the
 // next call, renamed to file when complete. Status 200 = file is complete; the body stays empty.
 HttpResponse httpDownloadFile(const std::wstring& url, const std::wstring& headers, const std::filesystem::path& file,
-                              size_t max_bytes, uint32_t timeout_ms, bool private_request);
+                              size_t max_bytes, uint32_t timeout_ms, bool private_request, const std::function<bool(uint64_t)>& arrived = {});
 
 // The same from a service the user configured (httpService's address rule). `arrived` hears how much of the
 // file is here and stops the transfer by returning false; the part already here is kept.

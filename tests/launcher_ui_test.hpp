@@ -276,6 +276,7 @@ public:
 #endif
     static int hltbDetails(HWND window);
     static int pluginAchievements(HWND window);
+    static int pluginCatalogue(HWND window);
     static int lowMemory(HWND window); // low_memory_ui_cases.hpp
     static int profileDesktop(HWND window, int seconds); // LAUNCHME_PERF_DESKTOP=1 (desktop_perf_case.hpp).
     static int profile(HWND window, int seconds);

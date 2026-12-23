@@ -95,6 +95,8 @@ std::wstring Launcher::settingsPageTitle(const settings_ui::PageFrame* frame) co
     case Page::romm: return tr(L"Serwer RomM");
     case Page::service_keys: return tr(L"Klucze usług");
     case Page::sounds: return tr(L"Dźwięki interfejsu");
+    case Page::plugin_catalogue: return tr(L"Katalog pluginów");
+    case Page::plugin_offer: if (const auto* offer = pluginOffer(frame->key)) return offer->name.localized(); return tr(L"Katalog pluginów");
     case Page::sound_themes: return tr(L"Motywy AudioLoadera");
     case Page::screensaver: return tr(L"Wygaszacz ekranu");
     case Page::fps_limiter: return tr(L"FPS i limiter");

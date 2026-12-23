@@ -105,6 +105,7 @@ const Case cases[] = {
     {"profiles", LauncherUiTest::profiles},
     {"plugin-library", LauncherUiTest::pluginLibrarySupplements},
     {"plugin-achievements", LauncherUiTest::pluginAchievements},
+    {"plugin-catalogue", LauncherUiTest::pluginCatalogue},
     {"controllers", LauncherUiTest::controllerFamilies},
     {"controller-connections", LauncherUiTest::controllerConnections},
     {"headphones", LauncherUiTest::headphoneConnections},

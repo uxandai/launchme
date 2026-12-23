@@ -217,6 +217,8 @@ set(LAUNCHME_APP_SOURCES
     src/net/glance.cpp
     src/net/promos.cpp
     src/net/audioloader.cpp
+    src/app/plugin_catalogue.cpp
+    src/app/plugin_requests.cpp
     src/app/sound_themes.cpp
     src/net/protondb.cpp
     src/net/pcgamingwiki.cpp
@@ -255,6 +257,9 @@ set(LAUNCHME_APP_SOURCES
     src/net/companion_characters.cpp
     src/net/elevenlabs.cpp
     src/ui/downloads_renderer.cpp
+    src/plugins/catalogue.cpp
+    src/plugins/game_mods.cpp
+    src/plugins/host_requests.cpp
     src/plugins/manifest.cpp
     src/plugins/package.cpp
     src/plugins/manager.cpp
