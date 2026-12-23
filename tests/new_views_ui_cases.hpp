@@ -192,6 +192,31 @@ int LauncherUiTest::newViews(HWND window) {
     app.settingsMode(true);
     if (!capture(L"mode-basic.png")) return 26054;
     app.settingsMode(false); app.back(); app.settings_.home_top = AppSettings::HomeTop::categories;
+    // ---- The other looks over the real pictures: only for screenshots ----
+    if (real) {
+        for (const auto& [layout, name] : {std::pair{AppSettings::HomeLayout::shelves, L"look-mist.png"}, std::pair{AppSettings::HomeLayout::xmb, L"look-xmb.png"},
+                                           std::pair{AppSettings::HomeLayout::psfive, L"look-psfive.png"}, std::pair{AppSettings::HomeLayout::glassy, L"look-glassy.png"},
+                                           std::pair{AppSettings::HomeLayout::snitch, L"look-snitch.png"}}) {
+            app.settings_.home_layout = layout;
+            app.buildShelves(); app.showCategory(0); settle();
+            pictures(); told();
+            if (!capture(name)) return 26060;
+        }
+        app.settings_.home_layout = AppSettings::HomeLayout::shelves;
+        app.buildShelves(); app.showCategory(0); app.openLibrary();
+        for (const auto& [mode, name] : {std::pair{library_view::View::coverflow, L"look-coverflow.png"}, std::pair{library_view::View::cinematic, L"look-cinematic.png"},
+                                         std::pair{library_view::View::overview, L"look-overview.png"}, std::pair{library_view::View::bookshelf, L"look-bookshelf.png"},
+                                         std::pair{library_view::View::stage, L"look-stage.png"}, std::pair{library_view::View::big_box, L"look-big-box.png"}}) {
+            choose(mode);
+            if (!focusOn(292030)) return 26061;
+            pictures();
+            if (!capture(name)) return 26062;
+        }
+        choose(library_view::View::grid); focusOn(1245620); pictures();
+        app.openDetails(app.cards_[app.selected_].game); settle(); told();
+        if (!capture(L"look-details.png")) return 26063;
+        app.back(); settle(); app.back(); settle();
+    }
     app.settings_.home_layout = AppSettings::HomeLayout::shelves;
     app.buildShelves(); app.showCategory(0);
     return app.stripsActive() ? 26029 : 0;
