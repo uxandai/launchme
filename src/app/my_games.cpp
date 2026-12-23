@@ -303,7 +303,7 @@ void Launcher::customEditorIdentified(const std::string& key) {
 // links, which take no options; they, and the games found in the ROM folders, get the switches,
 // the scripts and the mods.
 bool Launcher::launchEditable(const Game& game) const {
-    if (launcherTile(game) || !profileAllows(profiles::Action::game_properties)) return false;
+    if (launcherTile(game) || appEntry(game) || !profileAllows(profiles::Action::game_properties)) return false;
     if (game.source == GameSource::custom && !game.source_id.empty()) return true; // A user-added game, PC or emulated.
     if (game.source == GameSource::drmfree)
         return std::any_of(drm_catalog_.games.begin(), drm_catalog_.games.end(), [&](const auto& entry) { return entry.id == game.source_id; });
@@ -669,11 +669,12 @@ bool Launcher::removeCustomGame(const std::string& id) {
     auto next = custom_games_;
     next.erase(next.begin() + (existing - custom_games_.begin()));
     if (!custom_games::save(next, customGamesFile())) return false;
+    notePastGames(); // Its last play time, before it goes.
     const auto game = custom_games::makeGame(*existing, true);
     custom_games_ = std::move(next);
     custom_installed_.erase(game.source_id);
     removeShortcuts(game); // Its shortcuts outside Launchme would start nothing (game_links.cpp).
-    forgetCustomArtwork(game, true);
+    if (!past_games_.contains(gameKey(game))) forgetCustomArtwork(game, true); // Dawniej grane keeps its cover.
     // Its ID is never reused, so its history would only linger.
     if (library_state_.first_seen.erase(gameKey(game)) + library_state_.last_played.erase(recent_games::historyKey(game, account_, gog_state_.account)) +
         library_state_.hidden.erase(gameKey(game)) + library_state_.display_platform.erase(gameKey(game)))
@@ -699,6 +700,7 @@ std::string Launcher::addCustomGame(custom_games::Entry entry) {
 // "Usuń z biblioteki" in the game's menu (Tryb TV, its Details' "…" and the desktop window): only the
 // entry goes, never the game's file; while it runs or is suspended it stays.
 bool Launcher::canRemoveFromLibrary(const Game& game) const {
+    if (appEntry(game) || game.past) return true;
     return game.source == GameSource::custom && !game.source_id.empty() && !launcherTile(game) &&
            std::any_of(custom_games_.begin(), custom_games_.end(), [&](const auto& entry) { return entry.id == game.source_id; });
 }
@@ -706,6 +708,8 @@ bool Launcher::canRemoveFromLibrary(const Game& game) const {
 void Launcher::askRemoveFromLibrary(const Game& game) {
     if (!profileMay(profiles::Action::uninstall)) return;
     if (!canRemoveFromLibrary(game) || sessionState(game) != SessionState::none) return;
+    if (appEntry(game)) { const Game app = game; removeApp(app); return; } // Cofnij instead of a question.
+    if (game.past) { const Game past = game; forgetPastGame(past); return; }
     dismissMenu();
     remove_game_ = game;
     prompt_kind_ = PromptKind::remove;

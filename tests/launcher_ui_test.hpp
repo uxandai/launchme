@@ -136,6 +136,15 @@ public:
 #if __has_include("local_ui_members.hpp") // Cases for extras built only on this machine (local/).
 #include "local_ui_members.hpp"
 #endif
+    // The row of `item` in the game's menu; when it is in a submenu, that submenu is opened first. -1: not in the menu.
+    static int menuRowOf(Launcher& app, context_menu::Item item) {
+        app.menu_group_ = -1;
+        if (const int row = context_menu::row(item, app.menuRows()); row >= 0) return row;
+        app.menu_group_ = context_menu::submenu(item);
+        const int row = context_menu::row(item, app.menuRows());
+        if (row < 0) app.menu_group_ = -1;
+        return row;
+    }
     static int pluginLibrarySupplements(HWND window);
     static int settingsDesign(HWND window);
     static int settingsDevices(HWND window);
@@ -143,6 +152,7 @@ public:
     static int pcRefresh(HWND window);
     static int gogComet(HWND window);
     static int drmFree(HWND window);
+    static int appsLibrary(HWND window);
     static int themeStudio(HWND window);
     static int lightMode(HWND window);
     static int xmb(HWND window);
@@ -196,6 +206,7 @@ public:
     static int friendNetworksList(HWND window); // friends_ui_cases.hpp.
     static int friendsBarPopup(HWND window);    // Run at its end.
     static int recompsTab(HWND window);
+    static int rommTab(HWND window); // romm_ui_cases.hpp.
     static int emulatorSetup(HWND window);
     static int liveStores(HWND window); // live_ui_cases.hpp: uses the network, only when named.
     static int switchTab(HWND window); // switch_ui_cases.hpp, macOS.

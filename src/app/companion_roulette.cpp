@@ -19,7 +19,7 @@ void Launcher::companionRoulette() {
     if (chat.waiting || chat.ended || chat.archive || companionRouletteSpinning()) { navigationBoundary(); return; }
     std::vector<Candidate> pool;
     for (const auto& game : public_library_) {
-        if (!isGame(game) || !game.installed || game.kind == GameKind::catalog || game.visibility != GameVisibility::public_game ||
+        if (!isGame(game) || appEntry(game) || !game.installed || game.kind == GameKind::catalog || game.visibility != GameVisibility::public_game ||
             locallyHidden(game) || game.name.empty() || placeholderGameName(game.name)) continue;
         Candidate candidate{game.name, gameKey(game)};
         if (candidate.key.empty()) continue;

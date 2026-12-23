@@ -3,6 +3,7 @@
 // LAUNCHME_UI_ART_LIBRARY: a folder of <app ID>_library_600x900_2x.jpg, _library_hero.jpg, _logo.png and platform_Steam.png, for screenshots.
 #include "../src/ui/grid_layout.hpp"
 #include "../src/ui/strips_layout.hpp"
+#include "../src/ui/boot_logo.hpp"
 
 int LauncherUiTest::newViews(HWND window) {
     Launcher app; app.hwnd_ = window; app.execute_ = fakeExecute;
@@ -141,6 +142,30 @@ int LauncherUiTest::newViews(HWND window) {
     if (!capture(L"strips-collection.png")) return 26027;
     app.navigate(1); settle();
     if (app.selected_ != 1) return 26028;
+    // ---- Leaving and arriving: every exit effect and the logo's start over this home screen ----
+    // LAUNCHME_UI_EFFECT_FRAMES=1 writes each as frames for a clip (30 a second); otherwise three moments are drawn.
+    const bool clip = GetEnvironmentVariableW(L"LAUNCHME_UI_EFFECT_FRAMES", from, 4096) > 0 && captures;
+    const auto frame = [&](const std::wstring& name) {
+        if (!captures) { app.paint(); return SUCCEEDED(app.renderer_.draw_result_for_test); }
+        return app.renderer_.captureForTest(std::filesystem::path(folder) / (name + L".png"), [&] { app.paint(); }) && SUCCEEDED(app.renderer_.draw_result_for_test);
+    };
+    const auto number = [](int value) { return (value < 10 ? L"-00" : L"-0") + std::to_wstring(value); };
+    static constexpr std::pair<AppSettings::ExitStyle, const wchar_t*> leaving[] = {
+        {AppSettings::ExitStyle::smear, L"leave-smear"}, {AppSettings::ExitStyle::tv, L"leave-tv"}, {AppSettings::ExitStyle::tiles, L"leave-tiles"}};
+    app.closing_ = true;
+    for (const auto& [style, name] : leaving) {
+        app.settings_.exit_style = style;
+        for (int i = clip ? 0 : 8; i <= 30; i += clip ? 1 : 8) {
+            app.exit_progress_ = static_cast<float>(i) / 30;
+            if (!frame(name + number(i))) return 26040;
+        }
+    }
+    app.closing_ = false; app.exit_progress_ = 0;
+    for (int i = clip ? 0 : 20; i < static_cast<int>(boot_logo::total * 30); i += clip ? 1 : 22) {
+        app.boot_logo_seconds_ = static_cast<float>(i) / 30;
+        if (!frame(L"arrive-logo" + number(i))) return 26041;
+    }
+    app.boot_logo_seconds_ = -1;
     app.settings_.home_layout = AppSettings::HomeLayout::shelves;
     app.buildShelves(); app.showCategory(0);
     return app.stripsActive() ? 26029 : 0;

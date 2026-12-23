@@ -47,7 +47,7 @@ bool Renderer::createFonts() {
     summary_fit_ = {};
     // In handheld mode the TV canvas is 1280x720 (drawn at 1.25x viewport scale), so scale TV fonts
     // by 0.8x to keep on-screen text at 1.0x and prevent clipping in narrower logical controls.
-    const float tv = handheld_ ? 0.8f : 1.0f;
+    const float tv = handheld_ ? 0.8f + 0.1f * static_cast<float>(text_size_) : 1.0f + 0.05f * static_cast<float>(text_size_);
     cd_pen_font_.Reset();
     if (FAILED(dwrite_->CreateTextFormat(L"Segoe Print", nullptr, DWRITE_FONT_WEIGHT_NORMAL, DWRITE_FONT_STYLE_NORMAL,
         DWRITE_FONT_STRETCH_NORMAL, 23 * tv, L"pl-PL", cd_pen_font_.GetAddressOf())) && !font(cd_pen_font_, 23 * tv, DWRITE_FONT_WEIGHT_NORMAL)) return false;
@@ -137,6 +137,14 @@ void Renderer::setFontFamily(std::wstring family) {
 void Renderer::setHandheld(bool handheld) {
     if (handheld_ == handheld) return;
     handheld_ = handheld;
+    updateViewport();
+    if (dwrite_) rebuildFonts();
+}
+
+void Renderer::setTextSize(int size) {
+    size = std::clamp(size, 0, 2);
+    if (text_size_ == size) return;
+    text_size_ = size;
     updateViewport();
     if (dwrite_) rebuildFonts();
 }

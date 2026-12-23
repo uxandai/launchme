@@ -29,6 +29,7 @@ struct Row {
     std::vector<std::wstring> chips; // "Folder", "Opcjonalne".
     Mark mark = Mark::none;
     bool heading = false;
+    std::vector<std::wstring> logos; // Consoles' logos at its right (assets/systems).
     bool actionable() const { return act != Act::none && !heading; }
 };
 struct Step { std::wstring label; int state = 0; }; // 0 waits, 1 runs now, 2 is done.

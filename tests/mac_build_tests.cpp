@@ -53,6 +53,14 @@ int main() {
     check(ofInstallation({}, root / "win") == MacBuild::windows, "a Windows build");
     check(ofInstallation(root / "win" / "bin" / "Game.exe", root / "store") == MacBuild::windows, "the game's program decides");
     check(ofInstallation({}, {}) == MacBuild::unknown, "not installed");
+
+    // 32-bit only, and an iPad app: the bundle around the real one.
+    write(root / "ancient", std::string("\xCE\xFA\xED\xFE\x07\x00\x00\x00\x00\x00\x00\x00", 12));
+    check(ofFile(root / "ancient") == MacBuild::intel32, "32-bit Intel");
+    const auto pad = root / "pad" / "Tablet Game.app";
+    write(pad / "Wrapper" / "Tablet.app" / "Tablet", arm);
+    std::error_code link; fs::create_directory_symlink(fs::path("Wrapper") / "Tablet.app", pad / "WrappedBundle", link);
+    if (!link) check(mac_build::wrapped(pad) && !mac_build::wrapped(app) && ofBundle(pad) == MacBuild::apple_silicon && mac_build::programIn(root / "pad") == pad, "an iPad app");
     fs::remove_all(root);
     if (!failures) std::puts("mac_build_tests: OK");
     return failures ? 1 : 0;

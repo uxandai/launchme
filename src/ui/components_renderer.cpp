@@ -167,7 +167,6 @@ D2D1_COLOR_F Renderer::draw(const ui::Entry& entry) {
         const float level = entry.focused ? (desktop_style_ ? 0.085f : 0.12f) : entry.current ? (desktop_style_ ? 0.085f : 0.07f) : std::lerp(rest, rest + 0.045f, entry.hover);
         if (level > 0.002f) desktopFill(r, radius, gray(1, level * alpha));
     }
-    if (entry.mark && entry.current) desktopFill({r.left, r.top + 9, r.left + 3, r.bottom - 9}, 1.5f, uiAccent(0.95f * alpha));
     return gray(entry.focused || entry.current ? 0.96f : std::lerp(entry.plate ? 0.93f : desktop_style_ ? 0.80f : 0.62f, 0.96f, entry.hover), alpha);
 }
 

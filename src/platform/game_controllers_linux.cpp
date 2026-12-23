@@ -92,6 +92,16 @@ void rumble(const PadRumble::Target& target, bool running) {
 }
 }
 
+void setGamepadLight(const std::wstring& id, uint8_t r, uint8_t g, uint8_t b) {
+    SDL_LockJoysticks();
+    for (const auto pad_id : gamepadIds()) {
+        if (padId(pad_id) != id) continue;
+        if (auto* pad = SDL_GetGamepadFromID(pad_id)) SDL_SetGamepadLED(pad, r, g, b);
+        break;
+    }
+    SDL_UnlockJoysticks();
+}
+
 bool gameBarUsesGuideButton() { return false; }
 
 std::vector<devices::Controller> enumerateControllers() {

@@ -177,8 +177,9 @@ HttpResponse httpGetPrefix(const std::wstring& url, const std::wstring& headers,
     return {response.status};
 }
 
-HttpResponse httpDownloadFile(const std::wstring& url, const std::wstring& headers, const std::filesystem::path& file,
-                              size_t max_bytes, uint32_t timeout_ms, bool private_request) {
+namespace {
+HttpResponse downloadFile(const std::wstring& url, const std::wstring& headers, const std::filesystem::path& file,
+                          size_t max_bytes, uint32_t timeout_ms, bool private_request, int receive_ms, int plain, const std::function<bool(uint64_t)>& arrived) {
     // <file>.part keeps what arrived; the next call asks for the rest (Range) and appends.
     auto part = file; part += L".part";
     std::error_code ec;
@@ -207,8 +208,8 @@ HttpResponse httpDownloadFile(const std::wstring& url, const std::wstring& heade
                 }
                 output.write(reinterpret_cast<const char*>(data), static_cast<std::streamsize>(size));
                 received += size;
-                return output.good();
-            });
+                return output.good() && (!arrived || arrived((status == 206 ? have : 0) + received));
+            }, receive_ms, plain);
     }
     const bool written = opened && output.good();
     if (opened) output.close();
@@ -216,4 +217,14 @@ HttpResponse httpDownloadFile(const std::wstring& url, const std::wstring& heade
     if ((response.status == 200 || response.status == 206) && written && atomic_file::replace(part, file)) return {200};
     if (response.status == 416) std::filesystem::remove(part, ec); // A part that no longer fits: start over next time.
     return {response.status == 200 || response.status == 206 ? 0u : response.status};
+}
+}
+HttpResponse httpDownloadFile(const std::wstring& url, const std::wstring& headers, const std::filesystem::path& file,
+                              size_t max_bytes, uint32_t timeout_ms, bool private_request) {
+    return downloadFile(url, headers, file, max_bytes, timeout_ms, private_request, 8000, 0, {});
+}
+HttpResponse httpServiceFile(const std::wstring& url, const std::wstring& headers, const std::filesystem::path& file,
+                             uint64_t max_bytes, uint32_t timeout_ms, const std::function<bool(uint64_t)>& arrived) {
+    // A home server may wake a disk up or pack a game before its first byte.
+    return downloadFile(url, headers, file, static_cast<size_t>(std::min<uint64_t>(max_bytes, std::numeric_limits<size_t>::max())), timeout_ms, true, 60000, 2, arrived);
 }

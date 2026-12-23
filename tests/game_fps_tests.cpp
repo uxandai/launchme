@@ -48,6 +48,20 @@ int main() {
         using A = quick_menu::Action;
         const A expected[] = {A::dashboard, A::switch_game, A::close_game, A::controllers, A::audio, A::widgets, A::settings, A::power};
         if (quick_menu::count(plugins, true) != 8) return 10;
+        {   // Więcej: six items at most beside it, and every item in one of the two halves exactly once.
+            using namespace quick_menu;
+            const uint32_t fold = bar_item::all | bar_item::fold, rest = fold | bar_item::rest;
+            const auto first = items(1, true, fold), second = items(1, true, rest), whole = items(1, true, bar_item::all);
+            if (first.count != folded_items + 1 || first.list[4] != Action::more || first.list[5] != Action::settings || first.list[6] != Action::power ||
+                second.list[0] != Action::less || first.count - 1 + second.count - 1 != whole.count) return 27;
+            for (int i = 0; i < whole.count; ++i) {
+                int seen = 0;
+                for (int k = 0; k < first.count; ++k) seen += first.list[static_cast<size_t>(k)] == whole.list[static_cast<size_t>(i)];
+                for (int k = 0; k < second.count; ++k) seen += second.list[static_cast<size_t>(k)] == whole.list[static_cast<size_t>(i)];
+                if (seen != 1) return 28;
+            }
+            if (items(1, true, bar_item::fold | bar_item::store | bar_item::downloads).count != 6) return 29; // Six fit: nothing folds.
+        }
         for (int i = 0; i < 8; ++i)
             if (quick_menu::action(i, plugins, true) != expected[i]) return 11;
         const auto home = quick_menu::center(1600, 0, plugins, true), close = quick_menu::center(1600, 2, plugins, true), next = quick_menu::center(1600, 3, plugins, true);

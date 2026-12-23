@@ -24,9 +24,9 @@ constexpr float focus_top = 92;   // Header top of a focused row other than the 
 constexpr float rest_bottom = 80; // Gap under the first row's tiles while it has focus.
 constexpr float quick_lift = 110; // The first row rises while the quick bar is open, like the shelves.
 
-// Tile size setting (AppSettings::FlixSize): `scale` multiplies the tiles and the gap between
+// Tile size setting (AppSettings::flix_size, in percent): `scale` multiplies the tiles and the gap between
 // them; the row titles, margins and the resting/focused positions stay put.
-inline float sizeScale(int size) { return size > 0 ? 1.2f : 1.0f; }
+inline float sizeScale(int percent) { return std::clamp(percent, 70, 130) / 100.0f; }
 inline float tileHeight(bool landscape, float scale = 1) { return (landscape ? landscape_height : poster_height) * scale; }
 inline float aspect(bool landscape) { return landscape ? landscape_aspect : poster_aspect; }
 inline float tileWidth(bool landscape, float scale = 1) { return tileHeight(landscape, scale) * aspect(landscape); }

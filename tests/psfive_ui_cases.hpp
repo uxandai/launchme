@@ -300,7 +300,7 @@ int LauncherUiTest::psfive(HWND window) {
     if (context_menu::item(0, session_menu) != MenuItem::details || context_menu::item(1, session_menu) != MenuItem::suspend ||
         context_menu::item(2, session_menu) != MenuItem::close || context_menu::item(3, session_menu) != MenuItem::launch ||
         context_menu::item(4, session_menu) != MenuItem::favorite || context_menu::item(5, session_menu) != MenuItem::collections ||
-        context_menu::row(MenuItem::plugin, session_menu) < 6 ||
+        context_menu::groupRows(1, session_menu) < 2 || !context_menu::offered(MenuItem::plugin, session_menu) ||
         context_menu::row(MenuItem::more, session_menu) != -1) return 5052;
     app.menu_progress_ = 1; settle();
     auto menu_rows = app.menuRows(); menu_rows.compat = false; // One row more off Windows.
@@ -617,13 +617,15 @@ int LauncherUiTest::psfive(HWND window) {
     app.settings_state_.selected[0] = options_row;
     app.settingsActivate();
     const int size_row = rowOf(settings_ui::Id::psfive_size);
-    if (!app.settings_state_.at(settings_ui::Page::layout_options) || size_row != 0 || app.settings_rows_[size_row].value != tr(L"Domyślny")) return 4948;
+    if (!app.settings_state_.at(settings_ui::Page::layout_options) || size_row != 0 || app.settings_rows_[size_row].value != L"100%") return 4948;
     app.settings_state_.selected[0] = size_row;
     app.settings_state_.editing = true;
-    app.settingsAdjust(1);
-    if (app.settings_.psfive_size != AppSettings::XmbSize::large || app.settings_rows_[size_row].value != tr(L"Duży") ||
+    for (int i = 0; i < 4; ++i) app.settingsAdjust(1);
+    if (app.settings_.psfive_size != AppSettings::XmbSize::large || app.settings_rows_[size_row].value != L"120%" ||
         app.settings_.xmb_size != AppSettings::XmbSize::normal) return 4940;
-    app.settingsAdjust(1);
+    for (int i = 0; i < 4; ++i) app.settingsAdjust(1);
+    if (app.settings_.psfive_size != AppSettings::XmbSize::most) return 4941;
+    app.settingsAdjust(-1); app.settingsAdjust(-1);
     if (app.settings_.psfive_size != AppSettings::XmbSize::large) return 4941;
     if (!capture(L"settings-psfive.png")) return 4942;
     // "Zegar" under it: off, the icons move into the clock's place (drawing and hit tests).
@@ -639,7 +641,7 @@ int LauncherUiTest::psfive(HWND window) {
     app.settings_state_.options = app.settings_state_.editing = false; app.back(); app.showCategory(0); settle();
     // Every size is +30%: large focus 168 -> 218.4, small focus 112 -> 145.6.
     // Changing size never shifts the row/buttons from the shared left margin.
-    const float large = layout::sizeScale(2);
+    const float large = layout::sizeScale(AppSettings::XmbSize::large);
     if (!app.psfiveActive() || std::abs(app.cards_[app.selected_].size - 218.4f) > 1 ||
         std::abs(app.cards_[app.selected_].x - layout::rowAnchor(app.selected_, large)) > 1 ||
         std::abs(app.cards_[app.selected_ + 1].size - 137.28f) > 1 ||
@@ -648,7 +650,7 @@ int LauncherUiTest::psfive(HWND window) {
     app.settings_.psfive_size = AppSettings::XmbSize::compact; settle();
     if (std::abs(app.cards_[app.selected_].size - 145.6f) > 1 ||
         std::abs(app.cards_[app.selected_ + 1].size - 91.52f) > 1 ||
-        std::abs(app.cards_[app.selected_].x - layout::rowAnchor(app.selected_, layout::sizeScale(0))) > 1) return 4962;
+        std::abs(app.cards_[app.selected_].x - layout::rowAnchor(app.selected_, layout::sizeScale(AppSettings::XmbSize::compact))) > 1) return 4962;
     if (!capture(L"psfive-small.png")) return 5043;
     // Leaving PSfive: Recent is eight games again (plus Wszystkie gry and Muzyka) and the slider is gone.
     app.setHomeLayout(0); app.showCategory(0);

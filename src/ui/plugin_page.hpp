@@ -278,7 +278,7 @@ struct Layout {
     static Box backBox(float width) { const float l = columnLeft(width); return {l, 31, l + 48, 79}; }
     static Box storeSettingsBox(float width) { const float l = columnLeft(width); return {width - l - 46.0f, header_top + 1.0f, width - l, header_top + 47.0f}; }
     float panelTop() const { return std::max(32.0f, (height - 640) * 0.5f); }
-    float bottom() const { return dialog ? std::min(height - 40, panelTop() + 640) - 24 : height - (drawer ? 16 : 36); }
+    float bottom() const { return dialog ? std::min(height - 40, panelTop() + 640) - 24 : height - (drawer ? 16 : 76); } // A full page ends above the key hints.
     float backLeft() const { return dialog ? left : drawer ? 24.0f : left; }
     float backTop() const { return dialog ? panelTop() + 24 : drawer ? 38.0f : 31.0f; }
     float maxScroll(const Page& page) const { return std::max(0.0f, page.total - (bottom() - top)); }

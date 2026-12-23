@@ -154,6 +154,7 @@ Game Launcher::installedCatalogGame(const Game& game) const {
 // catalog entries can resolve to another game, so the rest are used in place, not copied.
 std::wstring Launcher::actionLabel(const Game& game) const {
     if (launcherTile(game)) return tr(L"Otwórz");
+    if (appEntry(game)) return game.installed ? tr(L"Otwórz") : missingFileLabel(game);
     if (game.source == GameSource::gacha && !game.installed) {
         if (const auto* title = gacha::find(game.source_id); title && title->coming) return tr(L"Strona gry"); // Not out yet.
         return game.install_action.target.starts_with(L"https://") ? tr(L"Pobierz klienta") : tr(L"Instaluj w kliencie");
@@ -232,10 +233,12 @@ details_layout::Actions Launcher::detailsActions() const {
     actions.rating = ratingDetailAction();
     actions.plugin = pluginDetailAction();
     if (screen_ == ScreenMode::details && !cards_.empty() && isGame(cards_[0].game)) {
-        actions.description = details_layout::description_action;
-        actions.facts = details_layout::facts_action;
         const auto& game = cards_[0].game;
+        // While they are read both stand there; then only what has something in it, and never no card at all.
+        const bool reading = !details_requested_ || (details_loading_ && details_.description.empty() && details_.error.empty());
         actions.playtime = game.last_played || game.store_playtime_minutes || (details_.playtime_minutes && *details_.playtime_minutes);
+        if (reading || hasFacts(details_)) actions.facts = details_layout::facts_action;
+        if (reading || !details_.description.empty() || (actions.facts < 0 && !actions.playtime)) actions.description = details_layout::description_action;
         actions.mod_tip = !modTip(game).empty();
         actions.badges = modBadgesShown(game); // As drawn: the facts above the line of badges.
     }
@@ -272,6 +275,7 @@ void Launcher::openDetails(const Game& game) {
         store_tab_ = 0; openStores(); openLauncherCard(id);
         return;
     }
+    if (appEntry(game)) { const Game app = game; launchGame(app); return; } // Nothing to read about it: it opens.
     // From a similar game's tile on Szczegóły: the new page keeps the old one's way back.
     if (screen_ != ScreenMode::details) {
         desktopLeaveLibrary(); rememberPlace();
@@ -308,6 +312,10 @@ void Launcher::requestDetails() {
         completeDetails(details_, game); // What the game index knows fills the gaps.
         if (const auto* known = pluginAchievements(game)) { details_.achievements_unlocked = known->list.unlocked; details_.achievements_total = known->list.total; }
         if (const auto* local = localAchievements(game)) { details_.achievements_unlocked = local->list.unlocked; details_.achievements_total = local->list.total; }
+        if (!details_.achievements_total && game.past) { // What was won stays with the player.
+            loadProfileData();
+            if (const auto won = history_.progress.find(gameKey(game)); won != history_.progress.end()) { details_.achievements_unlocked = won->second.unlocked; details_.achievements_total = won->second.total; }
+        }
         requestLocalAchievements(game); // A DRM-free game's local achievements.
         requestPluginAchievements(game); // An achievements plugin's list for games outside Steam.
         details_requested_ = true;

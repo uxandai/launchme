@@ -146,6 +146,8 @@
     int store_tab_ = 0;
     launcher_state::StoreHub store_hub_;
     launcher_state::Recomps recomps_;
+    launcher_state::Romm romm_;
+    std::function<romm::Services()> romm_services_; // Tests: a server without the network.
     launcher_state::EmulatorSetup emu_setup_;
     std::function<nxnative::Machine()> switch_machine_; // Tests: another Mac than this one, and nothing looked for on the disk.
     recomp::Download recomp_download_; // Tests: the catalogue without the network, and the installer's outside effects.
@@ -252,6 +254,8 @@
     std::vector<BlockingGame> blocking_games_;
     Game remove_game_;
     std::vector<Game> exclude_selection_;
+    std::function<void()> undo_; // The last change showUndo() offered to take back, until undo_until_.
+    std::chrono::steady_clock::time_point undo_until_{};
     Game exclude_game_; // PromptKind::exclude: Wyklucz grę, asked first (Biblioteka → Co pokazywać → Wykluczone).
     std::string delete_collection_key_;
     Game uninstall_game_; // PromptKind::uninstall: the game Launchme itself would remove (Legendary, GOG silently).
@@ -283,6 +287,9 @@
     std::filesystem::path videoFolder() const;
     bool closing_ = false, close_ready_ = false, exit_black_painted_ = false;
     std::chrono::steady_clock::time_point close_started_{};
+    float boot_logo_seconds_ = -1; // The logo's start animation (boot_video.cpp); < 0: none.
+    bool boot_logo_preview_ = false, boot_logo_running_ = false, boot_logo_opened_ = false;
+    std::chrono::steady_clock::time_point boot_logo_started_{};
     float exit_progress_ = 0; // One second, independent of the capped animation dt.
     std::wstring music_status_;
     uint32_t sound_generation_[4]{};
@@ -639,6 +646,11 @@
     // Injectable so UI tests never show a modal Windows dialog.
     std::function<std::filesystem::path(HWND, bool folder, const std::filesystem::path& initial)> pick_path_; // Tests only.
     // DRM-free folders: the catalog (drm-free.json), its library games and the one scan at a time.
+    apps::Choice app_choice_;             // Aplikacje: the player's answers and own entries (apps.json).
+    std::vector<apps::Found> apps_found_; // On this computer, from the last look.
+    std::set<std::string> apps_missing_;  // Added ones whose file is gone.
+    bool apps_known_ = false, apps_looking_ = false;
+    uint64_t apps_generation_ = 0;
     drm_free::Catalog drm_catalog_;
     std::vector<Game> drm_library_;
     std::shared_ptr<std::atomic_bool> drm_stop_;     // Interrupts the running scan (keeps its partial result).

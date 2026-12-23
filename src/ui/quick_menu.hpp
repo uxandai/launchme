@@ -10,7 +10,7 @@ namespace quick_menu {
 // Muzyka, Znajomi, Widgety, Ustawienia, Zasilanie. The Guide overlay (over a game) has its own, shorter bar: Start, "Przełącz grę",
 // "Zamknij grę", Kontrolery, Dźwięk, Widgety, Ustawienia, Zasilanie (no search, library, store or downloads in
 // front of a game).
-enum class Action { search, library, store, controllers, audio, settings, power, dashboard, close_game, downloads, widgets, switch_game, screenshots, music, friends };
+enum class Action { search, library, store, controllers, audio, settings, power, dashboard, close_game, downloads, widgets, switch_game, screenshots, music, friends, more, less };
 namespace bar_item {
 inline constexpr uint32_t store       = 1u << 0;
 inline constexpr uint32_t downloads   = 1u << 1;
@@ -20,6 +20,9 @@ inline constexpr uint32_t audio       = 1u << 4;
 inline constexpr uint32_t widgets     = 1u << 5;
 inline constexpr uint32_t music       = 1u << 6;
 inline constexpr uint32_t friends     = 1u << 7;
+// Not items: `fold` puts what does not fit in six under Więcej, `rest` shows those instead (Wstecz first).
+inline constexpr uint32_t fold        = 1u << 8;
+inline constexpr uint32_t rest        = 1u << 9;
 inline constexpr uint32_t all         = store | downloads | screenshots | controllers | audio | widgets | music | friends;
 }
 // All store plugins (the "menu" contributions) share ONE entry, always shown when store is enabled.
@@ -30,18 +33,44 @@ inline uint32_t effectiveMask(bool screenshots, uint32_t mask) {
     return screenshots ? mask : (mask & ~bar_item::screenshots);
 }
 inline int effectivePlugins(int plugins, uint32_t mask) { return (mask & bar_item::store) ? plugins : 0; }
-inline int count(int plugins, bool guide = false, bool screenshots = true, uint32_t mask = bar_item::all) {
-    if (guide) return guide_count;
+inline constexpr int folded_items = 6;
+struct Items {
+    std::array<Action, 24> list{};
+    int count = 0;
+    constexpr void add(Action action) { if (count < static_cast<int>(list.size())) list[static_cast<size_t>(count++)] = action; }
+};
+inline Items items(int plugins, bool screenshots, uint32_t mask) {
     const uint32_t m = effectiveMask(screenshots, mask);
-    int n = 4 + effectivePlugins(plugins, m); // search, library, settings, power + store plugins
-    if (m & bar_item::downloads) ++n;
-    if (m & bar_item::screenshots) ++n;
-    if (m & bar_item::controllers) ++n;
-    if (m & bar_item::audio) ++n;
-    if (m & bar_item::music) ++n;
-    if (m & bar_item::friends) ++n;
-    if (m & bar_item::widgets) ++n;
-    return n;
+    Items all;
+    all.add(Action::search);
+    all.add(Action::library);
+    for (int i = 0; i < effectivePlugins(plugins, m); ++i) all.add(Action::store); // Generic extension glyph; label comes from its manifest.
+    if (m & bar_item::downloads) all.add(Action::downloads);
+    if (m & bar_item::screenshots) all.add(Action::screenshots);
+    if (m & bar_item::controllers) all.add(Action::controllers);
+    if (m & bar_item::audio) all.add(Action::audio);
+    if (m & bar_item::music) all.add(Action::music);
+    if (m & bar_item::friends) all.add(Action::friends);
+    if (m & bar_item::widgets) all.add(Action::widgets);
+    all.add(Action::settings);
+    all.add(Action::power);
+    if (!(m & bar_item::fold) || all.count <= folded_items) return all;
+    // The first four, Więcej, then Ustawienia and Zasilanie; or, on Więcej, the ones between.
+    constexpr int head = folded_items - 2;
+    Items shown;
+    if (m & bar_item::rest) {
+        shown.add(Action::less);
+        for (int i = head; i < all.count - 2; ++i) shown.add(all.list[static_cast<size_t>(i)]);
+        return shown;
+    }
+    for (int i = 0; i < head; ++i) shown.add(all.list[static_cast<size_t>(i)]);
+    shown.add(Action::more);
+    shown.add(Action::settings);
+    shown.add(Action::power);
+    return shown;
+}
+inline int count(int plugins, bool guide = false, bool screenshots = true, uint32_t mask = bar_item::all) {
+    return guide ? guide_count : items(plugins, screenshots, mask).count;
 }
 inline int pluginIndex(int index, bool guide = false) { return guide ? -1 : index - 2; }
 inline Action action(int index, int plugins, bool guide = false, bool screenshots = true, uint32_t mask = bar_item::all) {
@@ -52,24 +81,8 @@ inline Action action(int index, int plugins, bool guide = false, bool screenshot
         constexpr std::array rest{Action::controllers, Action::audio, Action::widgets, Action::settings, Action::power};
         return rest[static_cast<size_t>(std::clamp(index - prefix(guide), 0, 4))];
     }
-    const uint32_t m = effectiveMask(screenshots, mask);
-    const int p = effectivePlugins(plugins, m);
-    if (index >= 2 && index < 2 + p) return Action::store; // Generic extension glyph; label comes from its manifest.
-    const int base_index = index >= 2 + p ? index - p : index;
-    Action list[11]{};
-    int len = 0;
-    list[len++] = Action::search;
-    list[len++] = Action::library;
-    if (m & bar_item::downloads) list[len++] = Action::downloads;
-    if (m & bar_item::screenshots) list[len++] = Action::screenshots;
-    if (m & bar_item::controllers) list[len++] = Action::controllers;
-    if (m & bar_item::audio) list[len++] = Action::audio;
-    if (m & bar_item::music) list[len++] = Action::music;
-    if (m & bar_item::friends) list[len++] = Action::friends;
-    if (m & bar_item::widgets) list[len++] = Action::widgets;
-    list[len++] = Action::settings;
-    list[len++] = Action::power;
-    return list[std::clamp(base_index, 0, len - 1)];
+    const auto shown = items(plugins, screenshots, mask);
+    return shown.list[static_cast<size_t>(std::clamp(index, 0, shown.count - 1))];
 }
 // The bar as a gaming TV's game bar (AppSettings::OverlayStyle::glass), the launcher's own and the Guide overlay's:
 // one frosted panel low on the screen, the readouts (FPS, the display's mode) as small widget cards at its left, then
@@ -166,6 +179,8 @@ inline const wchar_t* caption(Action action) {
     case Action::music: return tr(L"Muzyka");
     case Action::friends: return tr(L"Znajomi");
     case Action::widgets: return tr(L"Widżety");
+    case Action::more: return tr(L"Więcej");
+    case Action::less: return tr(L"Wstecz");
     default: return tr(L"Zasilanie");
     }
 }

@@ -255,6 +255,9 @@ private:
     HRESULT endScreenForeground();
     void drawScreenTransition(float progress, ID2D1Bitmap* ui_frame = nullptr); // Screen entrance: fade-in, zoom and subtle 4-edge lens bow.
     void drawExitTransition(float progress); // Frozen frame, subtle bow and one descending light.
+    // The other ways out (exit_effects.hpp): `frame` leaving the box, which is black behind it.
+    void drawExitEffect(ID2D1Bitmap* frame, D2D1_RECT_F box, AppSettings::ExitStyle style, float t);
+    void drawBootLogo(float seconds); // launchme's logo drawing itself, then the way through its gate (boot_logo_renderer.cpp).
     void drawExitPreview(D2D1_RECT_F box);   // Dostosuj wygląd → Start: looping exit preview inside the monitor.
     void drawBootVideo(float alpha, bool fill, std::array<float, 3> backdrop = {0.0f, 0.0f, 0.0f});
     void drawPowerMenu(); // Zasilanie in Tryb TV (power_menu::Geometry).
@@ -759,6 +762,8 @@ private:
     // The focused button's white pill (it may glide between buttons on its own rectangle).
     void drawButtonFocus(D2D1_RECT_F r, float alpha = 1);
     // Glass, then the white pill faded in by `focus` (0..1). Returns the caption's ink.
+    // A dialog's main button: at rest accent glass with an accent edge, focused as any other. White is the focus alone.
+    D2D1_COLOR_F drawPrimary(D2D1_RECT_F r, float focus, float alpha = 1, bool hovered = false, bool enabled = true);
     D2D1_COLOR_F drawButton(D2D1_RECT_F r, float focus, float alpha = 1, bool frosted = true, bool hovered = false, bool enabled = true);
     // The caption's ink: light on the idle glass, dark on a light focused fill (and the other way
     // round for dark or saturated themes), greyed when disabled.
@@ -866,6 +871,7 @@ private:
     // a soft drop shadow, the keyboard focus ring and a button (0 ghost, 1 outline, 2 primary).
     void desktopGlyph(wchar_t glyph, float cx, float cy, float size, D2D1_COLOR_F ink, float angle = 0);
     bool desktopBrand(std::string_view key, float cx, float cy, float size, D2D1_COLOR_F ink);
+    void drawAppMark(const std::string& app, D2D1_RECT_F r, float radius); // An app's mark on its own colour (app_marks.hpp).
     // launchme's full logo (symbol and wordmark, res/launchme_logo.svg) in one colour, `height` tall (the symbol's
     // height), its left edge at `left` (or centred on it), centred on `cy`; returns its width (0 if it cannot be built).
     // `mark_only`: the portal symbol alone (the narrow desktop sidebar).

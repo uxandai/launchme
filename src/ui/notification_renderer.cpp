@@ -44,13 +44,14 @@ void Renderer::drawNotification() {
         notification_cover_ = {}; notification_cover_.pixels = notice.cover;
         if (notice.cover) createBitmap(notification_cover_);
     }
-    const float alpha = notificationOpacity(notice.age, notificationLifetime(notice.kind));
+    const float alpha = notificationOpacity(notice.age, notificationLifetime(notice));
+    notification_undo_ = {};
     if (alpha < 0.003f) return;
     const bool controller = notice.kind == NotificationKind::controller;
     const bool device = controller || notice.kind == NotificationKind::headphones;
     const bool error = notice.kind == NotificationKind::error;
     const bool completed = notice.kind == NotificationKind::download;
-    const float width = completed ? 520.0f : device || error ? 480.0f : 412.0f;
+    const float width = completed ? 520.0f : device || error || notice.undo ? 480.0f : 412.0f;
     // Errors keep the whole reason or path: up to four lines, the toast grows to fit them.
     constexpr int error_lines = 4;
     std::wstring subtitle = notice.subtitle;
@@ -152,8 +153,23 @@ void Renderer::drawNotification() {
         target_->FillEllipse(D2D1::Ellipse(D2D1::Point2F(center.x, center.y + 7.5f), 1.9f, 1.9f), solid_.Get());
         text_x = x + 66;
     }
+    float text_right = x + width - 22;
+    if (notice.undo) { // Its button, with the key that presses it from anywhere.
+        const float cy = y + height * 0.5f;
+        InputHint hint{HintButton::stick_left, tr(L"Cofnij"), L"Ctrl+Z"};
+#ifdef __APPLE__
+        hint.key = L"⌘Z";
+#endif
+        const float glyph = hintGlyphWidth(hint), label = textAdvance(hint.label, settings_body_font_.Get());
+        const auto button = D2D1::RectF(x + width - 18 - glyph - label - 36, cy - 22, x + width - 18, cy + 22);
+        drawButton(button, 0, alpha, false);
+        drawHintGlyph(hint, button.left + 13, cy, alpha);
+        textLine(hint.label, button.left + 13 + glyph + 10, cy, label + 4, settings_body_font_.Get(), gray(0.94f, alpha));
+        notification_undo_ = button;
+        text_right = button.left - 14;
+    }
     // Title and subtitle as one group on the toast's centre line.
-    textGroup(notice.title, subtitle, text_x, y + height * 0.5f, x + width - text_x - 22, toast_font_.Get(), gray(0.97f, alpha),
+    textGroup(notice.title, subtitle, text_x, y + height * 0.5f, text_right - text_x, toast_font_.Get(), gray(0.97f, alpha),
               toast_sub_font_.Get(), gray(0.76f, alpha), device ? 1 : error ? error_lines : 2);
 }
 void Renderer::drawVolumeIndicator() {

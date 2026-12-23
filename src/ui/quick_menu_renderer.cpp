@@ -358,6 +358,8 @@ void Renderer::drawQuickGlyph(quick_menu::Action action, float x, float cy, D2D1
         case A::screenshots: return 0xE91B;  // images: the gallery
         case A::music: return 0xE8D6;        // music-notes: soundtrack player
         case A::friends: return desktop_ui::glyph::people;
+        case A::more: return desktop_ui::glyph::more;
+        case A::less: return desktop_ui::glyph::back;
         case A::widgets: return 0xE7B3;      // asymmetric dashboard
         case A::controllers: return 0xE7FC;
         case A::settings: return 0xE713;

@@ -604,24 +604,38 @@ std::wstring steamEventImage(std::string_view bytes, const Item& item, bool engl
 }
 
 std::vector<OwnedGame> selectOwned(std::vector<OwnedGame> games) {
-    std::erase_if(games,[](const auto& game) { return !game.app_id || game.app_id > INT32_MAX; });
+    std::erase_if(games,[](const auto& game) { return (!game.app_id && (game.key.empty() || game.title.empty())) || game.app_id > INT32_MAX; });
     std::sort(games.begin(),games.end(),[](const auto& a,const auto& b) {
         if (a.last_played != b.last_played) return a.last_played > b.last_played;
         if (a.installed != b.installed) return a.installed;
-        return a.app_id < b.app_id;
+        return a.app_id != b.app_id ? a.app_id < b.app_id : a.key < b.key;
     });
     std::unordered_set<uint32_t> ids;
-    std::erase_if(games,[&](const auto& game) { return !ids.insert(game.app_id).second; });
+    std::erase_if(games,[&](const auto& game) { return game.app_id && !ids.insert(game.app_id).second; });
     return games;
 }
 
-Feed loadOwned(std::vector<OwnedGame> games, bool english, const std::filesystem::path& cache, bool refresh, const Get& get) {
+Feed loadOwned(std::vector<OwnedGame> games, bool english, const std::filesystem::path& cache, bool refresh, const Get& get, const Match& match) {
     games = selectOwned(std::move(games));
     Feed result; result.games_total = games.size();
-    if (games.size() > owned_limit) games.resize(owned_limit);
+    HttpBudget budget(20000);
+    // The most recent ones Steam knows; a game of another store by its match there, a few lookups at most.
+    std::vector<OwnedGame> chosen;
+    std::unordered_set<uint32_t> ids;
+    size_t lookups = 0;
+    for (auto& game : games) {
+        if (chosen.size() >= owned_limit || httpCancelled()) break;
+        if (!game.app_id) {
+            if (!match || lookups >= 2 * owned_limit) continue;
+            ++lookups;
+            HttpBudget request_budget(2500);
+            game.app_id = match(game);
+        }
+        if (game.app_id && ids.insert(game.app_id).second) chosen.push_back(std::move(game));
+    }
+    games = std::move(chosen);
     result.games_selected = games.size();
     std::unordered_set<std::string> seen;
-    HttpBudget budget(20000);
     for (const auto& game : games) {
         if (httpCancelled()) break;
         const auto file = cache / L"steam-news" / ((english ? L"en-" : L"pl-") + std::to_wstring(game.app_id) + L".v2.json");

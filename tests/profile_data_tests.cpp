@@ -3,6 +3,7 @@
 // damage, unlocks without duplicates, months and completion order.
 #include "../src/library/achievement_history.hpp"
 #include "../src/library/metadata_overrides.hpp"
+#include "../src/library/past_games.hpp"
 #include "../src/library/play_journal.hpp"
 
 #include <Windows.h>
@@ -127,6 +128,20 @@ int main() {
     damaged_overrides.set("steam:1", own);
     CHECK(damaged_overrides.save(overrides_file) && fs::exists(root / L"metadata_overrides.unreadable.json"));
     CHECK(loaded.load(overrides_file) && loaded.items().size() == 1);
+
+    // ---- Dawniej grane: what was played is kept, whatever store it was from, and comes back under its own key.
+    {
+        Game kite{620, L"Portal 2"}; kite.last_played = 50;
+        Game own; own.source = GameSource::custom; own.kind = GameKind::store; own.source_id = "abc"; own.name = L"Zażółć"; own.last_played = 90;
+        Game rom; rom.kind = GameKind::nonsteam; rom.shortcut_id = 0xF000000000000001ull; rom.name = L"Latawce"; rom.platform = L"N64";
+        Game fresh{1, L"Never played"};
+        past_games::Records records;
+        for (const auto* game : {&kite, &own, &rom}) { auto record = past_games::record(*game, 75); CHECK(record.has_value()); records[gameKey(*game)] = *record; }
+        CHECK(!past_games::record(fresh, 0) && past_games::parse(past_games::format(records)) == records);
+        CHECK(past_games::parse("nope").empty() && past_games::parse(R"({"games":{"steam:1":{"name":"X","kind":"steam","source":"steam","app":"2"},"a":3}})").empty());
+        const auto gone = past_games::gone(records, {"steam:620"}, {past_games::foldName(L"LATAWCE")}); // Here; here under another key.
+        CHECK(gone.size() == 1 && gone[0].name == L"Zażółć" && !gone[0].installed && gone[0].store_playtime_minutes == 75);
+    }
     std::cout << "Play journal, achievement history and own play time passed\n";
     return 0;
 }

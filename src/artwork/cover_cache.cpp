@@ -1,4 +1,5 @@
 #include "cover_cache.hpp"
+#include "app_art.hpp"
 #include "../store/steam_app_match.hpp"
 #include "battlenet_art.hpp"
 #include "gog_art.hpp"
@@ -312,6 +313,11 @@ std::vector<uint8_t> artworkForGame(const Game& game, ArtworkKind kind,
                                   const std::filesystem::path& steam_root) {
     if (!isGame(game) || gameKey(game).empty()) return {};
     if (auto chosen = selectedArtwork(game, kind, cache); !chosen.empty()) return chosen;
+    if (game.source == GameSource::app) { // Its own tile, drawn once; nothing is looked up as for a game.
+        auto image = app_art::tile(game, kind);
+        if (isImage(image)) atomicBytes(gameArtworkPath(game, kind, cache), image.data(), image.size());
+        return image;
+    }
     if (kind == ArtworkKind::disc) return discArtwork(game, cache).bytes;
     if (steamArtwork(game)) {
         switch (kind) {

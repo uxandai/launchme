@@ -18,11 +18,11 @@ constexpr uint32_t cpu_arm64 = 0x0100000C, cpu_x86_64 = 0x01000007, cpu_x86 = 7;
 uint32_t big(const uint8_t* p) { return uint32_t{p[0]} << 24 | uint32_t{p[1]} << 16 | uint32_t{p[2]} << 8 | p[3]; }
 uint32_t little(const uint8_t* p) { return uint32_t{p[3]} << 24 | uint32_t{p[2]} << 16 | uint32_t{p[1]} << 8 | p[0]; }
 MacBuild ofCpu(uint32_t cpu) {
-    return cpu == cpu_arm64 ? MacBuild::apple_silicon : cpu == cpu_x86_64 || cpu == cpu_x86 ? MacBuild::intel : MacBuild::unknown;
+    return cpu == cpu_arm64 ? MacBuild::apple_silicon : cpu == cpu_x86_64 ? MacBuild::intel : cpu == cpu_x86 ? MacBuild::intel32 : MacBuild::unknown;
 }
 // The better of two: a native program beside a Windows one is what runs.
 MacBuild better(MacBuild a, MacBuild b) {
-    const auto rank = [](MacBuild build) { return build == MacBuild::apple_silicon ? 3 : build == MacBuild::intel ? 2 : build == MacBuild::windows ? 1 : 0; };
+    const auto rank = [](MacBuild build) { return build == MacBuild::apple_silicon ? 4 : build == MacBuild::intel ? 3 : build == MacBuild::windows ? 2 : build == MacBuild::intel32 ? 1 : 0; };
     return rank(b) > rank(a) ? b : a;
 }
 bool named(const fs::path& path, std::string_view extension) {
@@ -65,6 +65,8 @@ std::string property(const fs::path& bundle, std::string_view key) {
     for (const auto& [name, sign] : names) for (size_t i = 0; (i = value.find(name, i)) != std::string::npos; i += sign.size()) value.replace(i, name.size(), sign);
     return value;
 }
+
+bool wrapped(const fs::path& bundle) { std::error_code ec; return named(bundle, ".app") && fs::is_directory(bundle / "WrappedBundle", ec); }
 
 fs::path programOf(const fs::path& bundle) {
     std::error_code ec;
@@ -119,7 +121,7 @@ fs::path programIn(const fs::path& folder) {
     std::sort(bundles.begin(), bundles.end());
     fs::path second;
     for (const auto& bundle : bundles) {
-        const auto program = programOf(bundle);
+        const auto program = wrapped(bundle) ? bundle : programOf(bundle);
         if (program.empty()) continue;
         auto name = bundle.stem().string();
         std::transform(name.begin(), name.end(), name.begin(), [](unsigned char ch) { return static_cast<char>(ch >= 'A' && ch <= 'Z' ? ch + 32 : ch); });
@@ -131,7 +133,7 @@ fs::path programIn(const fs::path& folder) {
 
 MacBuild ofBundle(const fs::path& bundle) {
     std::error_code ec;
-    const auto programs = bundle / "Contents" / "MacOS";
+    const auto programs = wrapped(bundle) ? bundle / "WrappedBundle" : bundle / "Contents" / "MacOS"; // An iPad app keeps its program at its top.
     if (const fs::path name(property(bundle, "CFBundleExecutable")); !name.empty() && !name.has_parent_path())
         if (const auto build = ofFile(programs / name); build != MacBuild::unknown) return build;
     // A binary plist, or a launcher script beside the real program.

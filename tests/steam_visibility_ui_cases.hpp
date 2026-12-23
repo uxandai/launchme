@@ -23,7 +23,7 @@ int LauncherUiTest::steamVisibility(HWND window) {
     };
     const auto action = [&] {
         app.detail_action_ = 1; app.enterDown(false); app.enterUp();
-        const int row = context_menu::row(context_menu::Item::hide, app.menuRows());
+        const int row = menuRowOf(app, context_menu::Item::hide);
         if (!app.menu_open_ || row < 0) return false;
         app.menu_selected_ = row; app.enterDown(false); app.enterUp(); return true;
     };

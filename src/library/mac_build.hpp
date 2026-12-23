@@ -16,6 +16,8 @@ MacBuild ofBundle(const std::filesystem::path& bundle);
 // The program an application starts (Contents/MacOS/…); empty: none. And of the first application in
 // `folder` (or one folder deeper) that is not a helper of another.
 std::filesystem::path programOf(const std::filesystem::path& bundle);
+// An iPhone or iPad app on this Mac: the bundle Finder shows wraps the real one, and only the system opens it.
+bool wrapped(const std::filesystem::path& bundle);
 // A folder that Finder shows as one application (<Name>.app); always false on other systems, where it is a folder.
 bool application(const std::filesystem::path& path);
 // What a picked file starts: an application's program, anything else itself.

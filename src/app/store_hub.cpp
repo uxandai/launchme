@@ -125,7 +125,7 @@ void store_hub::forgetOldPictures(const std::filesystem::path& folder) {
     }
 }
 
-int Launcher::storeHubTabs() const { return settings_.store_hub ? store_hub::tab_count : 0; }
+int Launcher::storeHubTabs() const { return settings_.store_hub ? store_hub::tab_count + (romm_.server.connected() ? 1 : 0) : 0; }
 int Launcher::storeTabCount() const { return storeHubTabs() + static_cast<int>(plugin_menu_.size()); }
 bool Launcher::storeHubPage() const { return screen_ == ScreenMode::plugin_page && !plugin_drawer_active_ && store_hub::builtin(plugin_page_.plugin); }
 
@@ -134,7 +134,8 @@ int Launcher::storeTabOf(const std::string& owner) const {
     if (storeHubTabs() && owner == store_hub::launchers_id) return 0;
     if (storeHubTabs() && owner == store_hub::promos_id) return 1;
     if (storeHubTabs() && owner == store_hub::recomps_id) return 2;
-    if (storeHubTabs() > 3 && owner == store_hub::switch_id) return 3;
+    if (storeHubTabs() && store_hub::tab_count > 3 && owner == store_hub::switch_id) return 3;
+    if (storeHubTabs() > store_hub::tab_count && owner == store_hub::romm_id) return store_hub::tab_count;
     const auto found = std::find_if(plugin_menu_.begin(), plugin_menu_.end(), [&](const auto& entry) { return entry.plugin == owner; });
     return found == plugin_menu_.end() ? -1 : storeHubTabs() + static_cast<int>(found - plugin_menu_.begin());
 }
@@ -439,15 +440,16 @@ void Launcher::promosCommand(const std::string& command, const std::wstring* que
 void Launcher::storeHubTyped() {
     if (!storeHubPage()) return;
     if (plugin_page_.plugin == store_hub::promos_id) store_hub_.query_at = GetTickCount64() + 220;
+    else if (plugin_page_.plugin == store_hub::romm_id) romm_.query_at = GetTickCount64() + 220;
     else recompsTyped();
 }
 
-// Shows a built-in tab (0 Launchery, 1 Promocje, 2 Recompy, macOS: 3 Switch). refreshed: the same tab again with new facts; its
+// Shows a built-in tab (0 Launchery, 1 Promocje, 2 Recompy, macOS: 3 Switch; the last one RomM). refreshed: the same tab again with new facts; its
 // focus and scroll stay.
 void Launcher::openStoreHub(int tab, bool refreshed) {
     if (!profileMay(profiles::Action::stores)) return;
     if (!storeHubTabs()) return;
-    tab = std::clamp(tab, 0, store_hub::tab_count - 1);
+    tab = std::clamp(tab, 0, storeHubTabs() - 1);
     if (tab == 0) {
         if (!refreshed) storeHubDetect();
         // A launcher just installed changes its section: the focus goes with it.
@@ -458,6 +460,9 @@ void Launcher::openStoreHub(int tab, bool refreshed) {
             plugin_page_.focus = row != plugin_page_.rows.end() ? static_cast<int>(row - plugin_page_.rows.begin()) : plugin_page_.firstTile(); // Not offered here after all.
             selected_ = static_cast<size_t>(std::max(0, plugin_page_.focus));
         }
+    } else if (tab == store_hub::tab_count) {
+        if (!refreshed) rommLoad(false);
+        showPluginPage(store_hub::romm_id, rommPage(), false, refreshed);
     } else if (tab == 3) {
         if (!refreshed) switchLoad(false);
         showPluginPage(store_hub::switch_id, switchPage(), false, refreshed);
@@ -487,6 +492,7 @@ void Launcher::storeHubReload() {
     recomps_.picture_failed.clear(); // Pictures that did not come get another try.
     if (plugin_page_.plugin == store_hub::recomps_id) recompsLoad(true);
     else if (plugin_page_.plugin == store_hub::switch_id) switchLoad(true);
+    else if (plugin_page_.plugin == store_hub::romm_id) rommLoad(true);
     else if (plugin_page_.plugin == store_hub::promos_id) storeHubLoadPromos(true); else storeHubDetect();
     storeHubRefresh();
 }
@@ -572,6 +578,7 @@ void Launcher::storeHubAccept() {
     const auto row = plugin_page_.rows[static_cast<size_t>(plugin_page_.focus)]; // A copy: the page may be replaced below.
     if (!row.actionable()) return;
     if (plugin_page_.plugin == store_hub::recomps_id || plugin_page_.plugin == store_hub::switch_id) { recompsAccept(row); return; }
+    if (plugin_page_.plugin == store_hub::romm_id) { rommAccept(row); return; }
     if (plugin_page_.plugin == store_hub::promos_id && row.input) {
         closeKeyboard();
         const auto query = plugin_page_.query;

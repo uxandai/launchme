@@ -111,6 +111,7 @@ bool Launcher::desktopKey(WPARAM key, bool repeated) {
     if (control && key == VK_OEM_COMMA) { if (!repeated) openSettings(); return true; }
     if (control && key == 'J') { if (!repeated) desktopToggleDownloads(); return true; }
     if (control && key == 'H') { if (!repeated) togglePrivateCategory(); return true; }
+    if (control && key == 'Z') { if (!repeated && !undoLast()) navigationBoundary(); return true; }
     if (control && (key == VK_OEM_PLUS || key == VK_ADD)) { desktopSetPoster(static_cast<float>(settings_.desktop_poster) + 16); return true; }
     if (control && (key == VK_OEM_MINUS || key == VK_SUBTRACT)) { desktopSetPoster(static_cast<float>(settings_.desktop_poster) - 16); return true; }
     if (control && (key == '0' || key == VK_NUMPAD0)) { desktopSetPoster(poster_default); return true; }

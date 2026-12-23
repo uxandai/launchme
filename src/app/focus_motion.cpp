@@ -297,7 +297,7 @@ void Launcher::animateFocus(float dt, float target_x, float target_y, float targ
             else downloads_scroll_glide_.snap(downloads_state_.scroll);
         }
         const downloads_ui::Layout layout{view.width, view.height};
-        const auto r = downloads_state_.back || downloads_games_.empty() ? layout.back() :
+        const auto r = !downloads_state_.back && downloads_state_.store ? layout.store() : downloads_state_.back || downloads_games_.empty() ? layout.back() :
                        layout.row(static_cast<int>(selected_), downloads_scroll_glide_.value);
         glideBox(downloads_glide_, true, 0, r.left, r.top, r.right, r.bottom);
     } else {

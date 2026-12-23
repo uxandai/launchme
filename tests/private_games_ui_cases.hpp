@@ -130,11 +130,11 @@ int LauncherUiTest::privateGames(HWND window) {
         if (!in(app.public_library_) || !in(app.categories_[0].games)) return 2716;
         app.showCategory(0);
         app.openDetails(store);
-        const int hide = context_menu::row(context_menu::Item::hide, app.menuRows());
+        const int hide = menuRowOf(app, context_menu::Item::hide);
         if (hide < 0 || app.lastDetailAction() != app.collectionsDetailAction() || app.hiddenInLauncher(app.cards_[0].game)) return 2717;
         app.detail_action_ = 1; app.enterDown(false); app.enterUp();
         if (!app.menu_open_) return 2717;
-        app.menu_selected_ = hide; app.menu_progress_ = 1;
+        app.menu_selected_ = menuRowOf(app, context_menu::Item::hide); app.menu_progress_ = 1;
         if (!capture(L"details-hide.png")) return 2724;
         app.notifications_.clear();
         app.enterDown(false); app.enterUp();
@@ -143,17 +143,23 @@ int LauncherUiTest::privateGames(HWND window) {
             in(app.categories_[0].games) || hidden == app.private_category_.games.end() || hidden->visibility != GameVisibility::hidden ||
             !searchPublicGames(app.public_library_, L"Store game").empty() || app.notifications_.empty() ||
             app.notifications_.back().title != L"Gra ukryta") return 2718;
+        // Cofnij on the notice (Ctrl+Z, L3): public again; hidden once more for the rest.
+        if (!app.notifications_.back().undo || !app.undoLast() || app.library_state_.hidden.contains(key) || !in(app.public_library_) || app.undoLast()) return 2726;
+        app.setHidden({store}, true);
+        app.refreshRecentGames();
+        if (!app.library_state_.hidden.contains(key) || in(app.public_library_)) return 2726;
         // Ctrl+H shows it; its details offer "Pokaż" (here clicked), and it is public again.
         app.togglePrivateCategory();
         const auto unhidden = find(app.public_library_);
         if (!app.private_shelf_ || unhidden == app.public_library_.end() || unhidden->visibility != GameVisibility::hidden) return 2719;
         app.openDetails(*unhidden);
-        if (context_menu::row(context_menu::Item::hide, app.menuRows()) < 0 || !app.hiddenInLauncher(app.cards_[0].game)) return 2720;
+        if (menuRowOf(app, context_menu::Item::hide) < 0 || !app.hiddenInLauncher(app.cards_[0].game)) return 2720;
         app.detail_action_ = 1; app.enterDown(false); app.enterUp(); app.menu_progress_ = 1;
         if (!capture(L"details-show-hidden.png")) return 2725;
         const auto view = app.renderer_.viewport();
+        const int show = menuRowOf(app, context_menu::Item::hide);
         const auto menu = context_menu::bounds(app.cards_[0], app.menuRows(), app.menuBeside(), view.width, view.height, app.libraryMenuAnchor());
-        const float show_y = menu.top + context_menu::rowTop(context_menu::row(context_menu::Item::hide, app.menuRows()), app.menuRows()) + 24;
+        const float show_y = menu.top + context_menu::rowTop(show, app.menuRows()) + 24;
         app.mouse_transition_until_ = 0;
         app.click((menu.left + 30) * view.scale, show_y * view.scale, false);
         const auto shown = find(app.public_library_);
@@ -163,7 +169,7 @@ int LauncherUiTest::privateGames(HWND window) {
         if (app.private_shelf_ || !in(app.public_library_)) return 2722;
         // Public Steam games can now be hidden locally too.
         app.openDetails(Game{5000, L"Public game"});
-        if (context_menu::row(context_menu::Item::hide, app.menuRows()) < 0) return 2723;
+        if (menuRowOf(app, context_menu::Item::hide) < 0) return 2723;
         app.back();
     }
     // Client-owned, never installed and not assigned to a collection (AION 2).

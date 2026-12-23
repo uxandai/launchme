@@ -294,6 +294,7 @@ struct State {
     StorageSummary storage;
     std::vector<StorageSummary> storage_drives; // Active transfer drive(s) + every drive holding installed games.
     bool back = false;    // Back (top left) has the focus instead of a row.
+    bool store = false;   // Nothing under way: "Otwórz sklepy" is offered (and has the focus unless Back does).
     int button = 0;       // The focused row's focused button.
     int hover_button = -1; // The hovered row's button under the pointer.
     float scroll = 0;
@@ -340,6 +341,8 @@ struct Layout {
     float right() const { return width - 64; }
     float bottom() const { return height - 72; } // Clear of the button hints.
     settings_ui::Rect hero() const { return {left, hero_top, right(), hero_bottom}; }
+    // Nothing under way: "Otwórz sklepy" in the tall row's place.
+    settings_ui::Rect store() const { const float cx = (left + right()) * 0.5f, y = (hero_top + hero_bottom) * 0.5f + 108; return {cx - 130, y, cx + 130, y + 52}; }
     // Row 0 is the tall one and stays; the others scroll under it.
     settings_ui::Rect row(int index, float scroll) const {
         if (!index) return hero();

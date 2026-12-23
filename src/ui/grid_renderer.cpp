@@ -176,8 +176,13 @@ void Renderer::drawGrid() {
             const float middle = viewport_.height * 0.5f;
             textLine(tr(L"Brak gier w tym widoku"), 68, middle - 20, width - 136, menu_font_.Get(), palette::gray(0.82f),
                      DWRITE_TEXT_ALIGNMENT_CENTER);
-            textLine(tr(L"Zmień zakładkę lub filtry."), 68, middle + 22, width - 136, settings_body_font_.Get(), palette::muted(),
+            textLine(context_->library_filtered ? tr(L"Włączone filtry mogą je ukrywać.") : tr(L"Zmień zakładkę lub filtry."), 68, middle + 22, width - 136, settings_body_font_.Get(), palette::muted(),
                      DWRITE_TEXT_ALIGNMENT_CENTER);
+            if (context_->library_filtered) {
+                const auto r = library_ui::clearButton(viewport_.width, viewport_.height);
+                const auto ink = drawButton(box(r), library->focus < 0 && !library->open() ? 1.0f : 0.0f, 1, false);
+                textLine(tr(L"Wyczyść filtry"), r.left + 12, (r.top + r.bottom) * 0.5f, r.right - r.left - 24, action_font_.Get(), ink, DWRITE_TEXT_ALIGNMENT_CENTER);
+            }
         }
         return;
     }

@@ -560,7 +560,7 @@ void Launcher::requestVisibleArt() {
         // posters as wide as square covers), then two more so the next ones scrolled in are ready.
         const auto view = renderer_.viewport();
         const float inset = categoryRailActive() ? category_rail::Layout{view.width, view.height}.right() : 0;
-        const size_t end = std::min(cards_.size(), carousel::visibleEnd(selected_, cards_.size(), view.width - inset) + 2);
+        const size_t end = std::min(cards_.size(), carousel::visibleEnd(selected_, cards_.size(), view.width - inset, shelfScale()) + 2);
         for (size_t i = first; i < end; ++i) {
             cover(i);
             if (posters) bindLibraryPoster(i);

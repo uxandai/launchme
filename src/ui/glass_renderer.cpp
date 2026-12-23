@@ -406,6 +406,19 @@ D2D1_COLOR_F Renderer::drawButton(D2D1_RECT_F r, float focus, float alpha, bool 
     return buttonInk(focus, enabled, alpha);
 }
 
+D2D1_COLOR_F Renderer::drawPrimary(D2D1_RECT_F r, float focus, float alpha, bool hovered, bool enabled) {
+    focus = std::clamp(focus, 0.0f, 1.0f);
+    const auto ink = drawButton(r, focus, alpha, false, hovered, enabled);
+    const float rest = (1 - focus) * alpha * (enabled ? 1.0f : 0.4f);
+    if (rest <= 0.004f) return ink;
+    const auto shape = desktop_style_ ? corners::rect(r, 8, 8) : pill(r);
+    brush(uiAccent((hovered ? 0.34f : 0.24f) * rest));
+    target_->FillRoundedRectangle(shape, solid_.Get());
+    brush(uiAccent(0.75f * rest));
+    target_->DrawRoundedRectangle(shape, solid_.Get(), 1.5f);
+    return ink;
+}
+
 void Renderer::drawKeyCap(D2D1_RECT_F r, float alpha, bool enabled) {
     if (alpha <= 0.004f) return;
     // Interfejs → Wygląd podpowiedzi: light glass, or white with dark ink.

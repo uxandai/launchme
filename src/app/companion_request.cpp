@@ -16,6 +16,7 @@
 #include "../platform/atomic_file.hpp"
 #include "../platform/text_encoding.hpp"
 #include "../platform/unix_time.hpp"
+#include "../store/steam_app_match.hpp"
 
 #include <algorithm>
 #include <chrono>
@@ -76,7 +77,9 @@ json::Value companionNews(const std::filesystem::path& config, const std::vector
     const auto cache = config / L"glance";
     std::vector<companion::tools::Headline> owned, premieres, headlines;
     if (!games.empty())
-        for (const auto& item : glance::loadOwned(games, english, cache, false, offline).items) owned.push_back({item.title, item.source, 0, item.published});
+        for (const auto& item : glance::loadOwned(games, english, cache, false, offline, [&](const glance::OwnedGame& game) {
+                return steamAppForTitle(game.title, config / L"metadata", key_codec::encode(game.key), offline);
+            }).items) owned.push_back({item.title, item.source, 0, item.published});
     for (const auto& item : glance::loadUpcoming(cache, false, offline).items) {
         const auto& release = item.release;
         if (release.precision != glance::ReleasePrecision::day) continue;
@@ -111,7 +114,7 @@ std::vector<companion::GameFact> Launcher::companionGames() const {
     std::vector<companion::GameFact> games;
     games.reserve(public_library_.size());
     for (const auto& game : public_library_) {
-        if (!isGame(game) || game.kind == GameKind::catalog || game.visibility != GameVisibility::public_game || locallyHidden(game) ||
+        if (!isGame(game) || appEntry(game) || game.kind == GameKind::catalog || game.visibility != GameVisibility::public_game || locallyHidden(game) ||
             placeholderGameName(game.name) || game.name.empty()) continue;
         companion::GameFact fact;
         fact.title = game.name;

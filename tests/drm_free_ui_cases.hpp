@@ -46,11 +46,12 @@ int LauncherUiTest::drmFree(HWND window) {
         const auto row = std::find_if(app.settings_rows_.begin(), app.settings_rows_.end(), [&](const Row& r) { return r.id == id; });
         return row == app.settings_rows_.end() ? nullptr : &*row;
     };
-    if (app.settings_rows_.size() < 3 || app.settings_rows_[0].source != GameSource::steam || app.settings_rows_[1].id != Id::pc_platform ||
+    if (app.settings_rows_.size() < 4 || app.settings_rows_[0].source != GameSource::steam || app.settings_rows_[1].id != Id::pc_platform ||
         app.settings_rows_[1].source != GameSource::drmfree || app.settings_rows_[1].title != L"Katalog DRM-free" || app.settings_rows_[1].checked ||
         std::any_of(app.settings_rows_.begin(), app.settings_rows_.end(), optionsTile) ||
         // The stores that are on, then the others in "Więcej platform".
-        !(app.settings_rows_[2].id == Id::platforms_more || (app.settings_rows_[2].id == Id::pc_platform && app.settings_rows_[2].checked))) return 2101;
+        app.settings_rows_[2].source != GameSource::app || // The programs beside the games (apps_ui_cases.hpp).
+        !(app.settings_rows_[3].id == Id::platforms_more || (app.settings_rows_[3].id == Id::pc_platform && app.settings_rows_[3].checked))) return 2101;
     if (!capture(L"drm-free-overview.png")) return 2102;
     const auto view = app.renderer_.viewport();
     const auto layout = Layout::of(view.width, view.height, app.settings_state_, app.settings_rows_);

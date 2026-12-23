@@ -13,12 +13,13 @@
 // launcher's part is src/app/theme_studio*.cpp, the drawing src/ui/theme_studio_renderer.cpp.
 namespace theme_ui {
 using Rect = settings_ui::Rect;
-enum class Tab { layout, wallpaper, bar, tiles, colors, fonts, overlay, startup, other, looks };
+// Paski: the bottom bar and the overlay over a game, which share a look. Kolory: the font too.
+enum class Tab { layout, wallpaper, bar, tiles, colors, startup, other, looks };
 // The Looks tab (Wyglądy: Cofnij zmiany, Zapisz wygląd, the ready-made and saved looks), the last tab.
 inline constexpr bool looks_tab_shown = true;
-inline constexpr int tab_count = looks_tab_shown ? 10 : 9;
-inline constexpr const wchar_t* tab_names[] = {trKey(L"Układ"), trKey(L"Tapeta"), trKey(L"Pasek dolny"), trKey(L"Kafelki"), trKey(L"Kolory"),
-                                               trKey(L"Czcionki"), trKey(L"Nakładka"), trKey(L"Rozruch"), trKey(L"Inne"), trKey(L"Wyglądy")};
+inline constexpr int tab_count = looks_tab_shown ? 8 : 7;
+inline constexpr const wchar_t* tab_names[] = {trKey(L"Układ"), trKey(L"Tapeta"), trKey(L"Paski"), trKey(L"Kafelki"), trKey(L"Kolory"),
+                                               trKey(L"Rozruch"), trKey(L"Inne"), trKey(L"Wyglądy")};
 
 // cards: a strip of pictures, one chosen; toggle: a switch; slider: − track +; action: a button.
 enum class Kind { cards, toggle, slider, action };
@@ -77,8 +78,8 @@ struct State {
     float shown_scroll = 0;     // The scroll as drawn.
     int example = 0;            // What the preview shows: 0 the home, 1 another row, 2 the library, 3 the end of the first row.
     float scene_in = 1;         // The preview coming back from black after the home was built again.
-    float bar_shown = 0;        // The Pasek dolny tab: the bottom bar rises in the preview.
-    float overlay_shown = 0;    // The Nakładka tab: the Guide overlay rises over the preview's home.
+    float bar_shown = 0;        // Paski: the bottom bar rises in the preview...
+    float overlay_shown = 0;    // ...or, on one of the overlay's own options, the Guide overlay over the preview's home.
     // Opened from another place in Ustawienia (Kontrolery → Wygląd nakładki): closing goes back to that row.
     int back_category = -1;
     settings_ui::Id back_row = settings_ui::Id::theme_studio;
@@ -102,7 +103,7 @@ struct Layout {
     Rect close() const { return {50, 80, 98, 128}; }
     Rect title() const { return {108, 84, 108 + 330, 128}; }
     // The tabs sit at the right (the title has the left), with the RB cap at the right margin.
-    float tabWidth() const { return std::clamp((width - 700) / tab_count, 80.0f, 108.0f); }
+    float tabWidth() const { return std::clamp((width - 700) / tab_count, 80.0f, 124.0f); }
     float tabsLeft() const { return width - side - 52 - tabWidth() * tab_count; }
     Rect tab(int index) const { const float x = tabsLeft() + index * tabWidth(); return {x, 84, x + tabWidth(), 124}; }
     Rect capLeft() const { const auto t = tab(0); return {t.left - 52, t.top + 5, t.left - 10, t.bottom - 5}; }

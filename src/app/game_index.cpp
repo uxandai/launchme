@@ -53,7 +53,7 @@ std::vector<game_index::LibraryGame> Launcher::gameIndexGames() const {
     std::vector<game_index::LibraryGame> games;
     games.reserve(public_library_.size());
     for (const auto& game : public_library_) {
-        if (!isGame(game) || game.kind == GameKind::catalog || game.visibility != GameVisibility::public_game || locallyHidden(game) ||
+        if (!isGame(game) || appEntry(game) || game.kind == GameKind::catalog || game.visibility != GameVisibility::public_game || locallyHidden(game) ||
             placeholderGameName(game.name) || game.name.empty()) continue;
         game_index::LibraryGame item;
         item.key = gameKey(game);
@@ -90,6 +90,7 @@ void Launcher::tickGameIndex() {
     if (game_index_dirty_ && !scanning_ && now - game_index_changed_ >= settle) {
         game_index_dirty_ = false;
         game_index_->library(gameIndexGames(), account_);
+        notePastGames();
     }
     // Ended sessions: Steam writes the new play time a little later.
     if (!game_index_later_.empty() && GetTickCount64() >= game_index_later_at_) gameIndexTouch(std::exchange(game_index_later_, {}));
@@ -100,6 +101,7 @@ void Launcher::tickGameIndex() {
         game_index_->pause(!fill);
     }
     fillGameLengths();
+    tickPlayNext();
 }
 
 void Launcher::fillGameLengths() {
@@ -116,7 +118,7 @@ void Launcher::fillGameLengths() {
     std::vector<const Game*> wanted;
     game_index_->read([&](const game_index::Index& index) {
         for (const auto& game : public_library_) {
-            if (!isGame(game) || game.kind == GameKind::catalog || game.visibility != GameVisibility::public_game || locallyHidden(game) ||
+            if (!isGame(game) || appEntry(game) || game.kind == GameKind::catalog || game.visibility != GameVisibility::public_game || locallyHidden(game) ||
                 game.name.empty() || placeholderGameName(game.name)) continue;
             const auto key = gameKey(game);
             if (key.empty() || length_fill_tried_.contains(key)) continue;

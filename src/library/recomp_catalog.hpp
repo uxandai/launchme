@@ -24,6 +24,11 @@ inline constexpr size_t max_catalog = 48 * 1024 * 1024;
 inline constexpr int64_t refresh_seconds = 6 * 3600;      // The store page's own refresh.
 inline constexpr int64_t manual_refresh_seconds = 5 * 60; // F5 within this time shows the copy at hand.
 
+// A second list, for the ports the catalogue does not have: names and project pages only, nothing to install from.
+// Data: recompiled-games-list by wangxiaoxiang5599, CC BY 4.0.
+inline constexpr const wchar_t* list_url = L"https://raw.githubusercontent.com/wangxiaoxiang5599/recompiled-games-list/main/data/recompiled-games.json";
+inline constexpr const wchar_t* list_page = L"https://github.com/wangxiaoxiang5599/recompiled-games-list";
+
 using System = GameSystem;
 constexpr System hostSystem() { return hostGameSystem(); }
 
@@ -63,6 +68,8 @@ struct App {
     std::string engine;  // "nxnative": built on this Mac from the player's copy (nxnative.hpp); empty: a release of its own.
     std::vector<std::pair<std::wstring, std::wstring>> issues; // Its open problems: title, page.
     bool soon = false, ai = false, handheld = false;
+    std::vector<System> listed; // From the second list: the systems it runs on; the files are on its project's page.
+    std::string stage;          // Of those: "Working", "Beta" or "Early".
     std::wstring search; // Folded names, for typing.
 
     const Build& build(System system) const { return system == System::windows ? windows : system == System::mac ? mac : gnu; }
@@ -82,9 +89,12 @@ struct Catalog {
 };
 
 std::optional<Catalog> parseCatalog(std::string_view bytes);
+std::optional<Catalog> parseList(std::string_view bytes); // The second list.
+void merge(Catalog& into, Catalog more);                  // Only projects `into` does not have; a known game's port joins its others.
 
 // The build an app offers this machine: its own system's, else on Linux and macOS the Windows one (Proton/Wine).
 std::optional<System> systemFor(const App& app, System host);
+bool listedFor(const App& app, System host); // Only its project's page, for this machine.
 bool blocked(const Build& build); // The scan found it harmful: never installed.
 // GitHub's or GitLab's address of a release file; empty for a repository or name that cannot be one.
 std::wstring downloadUrl(const App& app, const Build& build, const std::string& file);

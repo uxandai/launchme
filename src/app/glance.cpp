@@ -1,11 +1,19 @@
 #include "launcher.hpp"
 #include "../library/steam.hpp"
+#include "../store/steam_app_match.hpp"
 #include "../platform/text_encoding.hpp"
 
 #include <climits>
 
 std::vector<glance::OwnedGame> Launcher::glanceGames() const {
     std::vector<glance::OwnedGame> games;
+    // Other stores' games: their news is Steam's too, by a verified link or the title (trailerByTitle's rules).
+    for (const auto& game : public_library_) {
+        if (game.source == GameSource::steam || appEntry(game) || !trailerByTitle(game) || excludedGame(game) || locallyHidden(game)) continue;
+        glance::OwnedGame entry{0, game.name, game.last_played, game.installed, gameKey(game), artworkTitle(game)};
+        if (const auto found = rawg_metadata_.find(entry.key); found != rawg_metadata_.end()) entry.app_id = found->second.steam_app_id;
+        games.push_back(std::move(entry));
+    }
     for (const auto* source : {&installed_library_, &uninstalled_library_}) for (const auto& game : *source) {
         if (game.source != GameSource::steam || game.kind != GameKind::steam || !game.app_id || game.app_id == 480 ||
             game.visibility != GameVisibility::public_game || excluded_ids_.contains(game.app_id) || locallyHidden(game) || steamTool(game)) continue;
@@ -86,6 +94,7 @@ void Launcher::requestGlance(bool refresh) {
     const auto language = i18n::language();
     const bool english = i18n::english(); // Steam's announcements come in Polish and English.
     const auto cache = userConfigDirectory() / L"glance";
+    const auto titles = userConfigDirectory() / L"metadata"; // Where a title's match on Steam is kept.
     // A chip of a page just read narrows down what is kept: no new question to a site that did not answer.
     const bool kept = !refresh && glance_chip_only_;
     glance_chip_only_ = false;
@@ -93,10 +102,12 @@ void Launcher::requestGlance(bool refresh) {
         message->generation = generation; message->section = section;
         if (alive->load() && PostMessageW(hwnd, glance_message, 0, reinterpret_cast<LPARAM>(message.get()))) message.release();
     };
-    work_.start([post, cancel, image_focus, section, owned, games = glance_roster_, english, language, cache, refresh, kept, chip = glance_chip_, get = glance_get_] {
+    work_.start([post, cancel, image_focus, section, owned, games = glance_roster_, english, language, cache, titles, refresh, kept, chip = glance_chip_, get = glance_get_] {
         HttpCancellation cancellation(*cancel);
         const glance::Get source = kept ? glance::Get([](const std::wstring&, const std::wstring&, size_t) { return HttpResponse{}; }) : get;
-        auto result = owned ? glance::loadOwned(games,english,cache,refresh,source) :
+        auto result = owned ? glance::loadOwned(games,english,cache,refresh,source,[&](const glance::OwnedGame& game) {
+                return steamAppForTitle(game.title, titles, key_codec::encode(game.key), source);
+            }) :
             section == static_cast<int>(glance::Section::upcoming) ? glance::loadUpcoming(cache,refresh,source,chip) :
             section == static_cast<int>(glance::Section::news) ? glance::loadNews(language,cache,refresh,source,chip) : glance::loadSteam(language,cache,refresh,source);
         auto message = std::make_unique<GlanceMessage>(); message->feed = result;

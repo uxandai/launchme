@@ -220,6 +220,7 @@
     wchar_t categoryGlyph(size_t category) const;
     // The TV home without games (src/ui/empty_library.hpp): its reason, its buttons and their focus.
     empty_library::Reason emptyLibraryReason() const;
+    bool undoLast();
     bool emptyHomeActive() const;
     empty_library::Layout emptyHomeLayout() const;
     void emptyHomeMove(int amount);
@@ -568,6 +569,10 @@
     bool storageSettingsActivate(const settings_ui::Row& row);
     bool transferSetting(const settings_ui::Row& row);
     void transferMeasure();
+    // Games of Heroic, Lutris and Bottles that no store lists: looked for on a worker, then those not here yet.
+    void foreignLook();
+    std::vector<foreign_games::Found> foreignNew() const;
+    void foreignAdd();
     void transferProgress(uint32_t generation, uint64_t done, uint64_t total);
     void transferFinished(uint32_t generation, const profile_transfer::Result& result, bool staged);
     void transferExport(const std::filesystem::path& folder);
@@ -609,6 +614,18 @@
     void startGameIndex();
     void syncGameIndex();     // The library changed: a snapshot goes out once it settles.
     void tickGameIndex();
+    // Zagraj w to (play_next.cpp): the row's games, and why the focused one is in it ("" outside the row).
+    void tickPlayNext();
+    // Dawniej grane (src/app/past_games.cpp).
+    void loadPastGames();
+    void savePastGames();
+    void notePastGames();
+    std::vector<Game> pastGames() const;
+    void forgetPastGame(const Game& game);
+    void eachKnownGame(const std::function<void(const Game&)>& visit) const;
+    std::vector<Game> playNextGames() const;
+    std::wstring playNextReason(const Game& game) const;
+    void tickGameLight(float dt);
     void gameIndexTouch(std::vector<std::string> keys); // Their cached descriptions changed.
     void gameIndexMerge(const std::string& key, game_index::Source source, game_index::Patch patch);
     void onGameIndex(std::unique_ptr<GameIndexMessage> message);
@@ -662,6 +679,7 @@
     void closeQuick();
     void quickBack(); // Esc / Backspace on the bar: its compact Kontrolery / Dźwięk menu first, then the bar.
     void quickMove(int amount);
+    void quickFold(bool back);
     void quickAccept();
     uint32_t quickBarMask() const;
     // `escape`: the Esc key; on the home screen, with nothing left to close, it opens Zasilanie.
@@ -792,6 +810,27 @@
     void requestRecompArt();
     std::optional<recomp::App> recompApp(const std::string& id);
     std::shared_ptr<const recomp::Catalog> recompCatalog(const std::string& id) const; // The list a game is on.
+    // RomM (src/app/romm.cpp): the player's own ROM server, a tab of the Stores and a page of Emulacja.
+    romm::Services rommServices() const { return romm_services_ ? romm_services_() : romm::systemServices(); }
+    void rommRead();
+    void rommConnect(const std::wstring& address, const std::string& code);
+    void rommDisconnect();
+    void rommLoad(bool refresh);
+    void rommLook();
+    std::filesystem::path rommFolder(const romm::Platform& platform) const; // Its games' folder here; empty: no place for them.
+    const Game* rommLocal(const romm::Rom& rom) const;                       // The same game in the library.
+    plugin_ui::Page rommPage();
+    void rommTile(plugin_ui::Row& row, const romm::Rom& rom) const;
+    void rommTiles();
+    void rommCommand(const std::string& command, const std::wstring* query);
+    void rommAccept(const plugin_ui::Row& row);
+    void rommDownload(int64_t id);
+    void rommCancel(int64_t id);
+    void rommPump();
+    void rommFinished(uint32_t number, romm::Error error);
+    void pollRomm();
+    void rommSettingsRows();
+    bool rommSettingsActivate(const settings_ui::Row& row);
     // Switch, macOS (src/app/nxnative.cpp): nxnative's games, in Recompy's screen.
     static bool switchGame(const std::string& id);
     void switchLoad(bool refresh);
@@ -822,6 +861,8 @@
     void recompPick(int index);
     void recompStart(bool with_files);
     void recompPump();
+    std::vector<const recomp::App*> recompUpdates() const; // Installed ports with a newer release that needs nothing from the player.
+    void recompUpdateAll();
     void recompFinished(uint32_t number, recomp::Outcome outcome);
     void recompCancel(const std::string& id);
     void recompUninstall(const std::string& id);
@@ -1008,7 +1049,9 @@
     int frameLimit() const {
         return !background_mode_ && std::chrono::steady_clock::now() - last_input_ < std::chrono::milliseconds(500) ? 240 : frame_limit_;
     }
-    bool bootVideoActive() const { return !boot_video_pending_.empty() || boot_video_playing_; }
+    bool bootVideoActive() const { return !boot_video_pending_.empty() || boot_video_playing_ || boot_logo_seconds_ >= 0; }
+    void startBootLogo(bool preview = false);
+    void tickBootLogo();
     bool bootVideoVisible() const { return bootVideoActive() || boot_video_alpha_ > 0.001f; }
     void dismissBootVideo();
     bool emulationIntroActive() const { return emulation_intro_active_; }

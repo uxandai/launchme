@@ -87,7 +87,6 @@ struct Entry {
     Rect r;
     bool current = false, focused = false, plate = false;
     float hover = 0;
-    bool mark = false;  // The accent's bar at the left of the current one (the window's sections).
     bool danger = false; // It asks whether to remove something.
     float alpha = 1;
 };

@@ -227,6 +227,9 @@ void Renderer::drawContextMenu() {
         case context_menu::Item::studio_later: return tr(L"Przesuń dalej");
         case context_menu::Item::studio_hide: return tr(L"Ukryj");
         case context_menu::Item::more: return tr(L"Więcej opcji");
+        case context_menu::Item::group_data: return tr(L"Dane i grafika");
+        case context_menu::Item::group_options: return tr(L"Opcje gry");
+        case context_menu::Item::group_more: return tr(L"Więcej");
         }
         return L"";
     };
@@ -243,6 +246,7 @@ void Renderer::drawContextMenu() {
              menu_font_.Get(), destructive ? palette::danger(alpha) :
              (entry != context_menu::Item::primary || context_->primary_enabled) ? color(0.96f, 0.96f, 0.96f, alpha) :
              color(0.53f, 0.53f, 0.53f, 0.75f * alpha));
+        if (context_menu::opens(entry) >= 0) desktopGlyph(desktop_ui::glyph::chevron_right, x + width - 36, row_y + 24, 18, color(0.96f, 0.96f, 0.96f, 0.7f * alpha));
     }
     if (context_->menu_anchor) target_->SetTransform(menu_base);
 }

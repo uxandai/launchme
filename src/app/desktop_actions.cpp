@@ -414,15 +414,8 @@ void Launcher::desktopBatch(Action action, const std::vector<Game>& games) {
     }
     if (action != Action::hide) return;
     const bool hide = !std::all_of(copies.begin(), copies.end(), [&](const Game& g) { return hiddenInLauncher(g); });
-    for (const auto& copy : copies) {
-        const auto key = hiddenKey(copy);
-        if (copy.source == GameSource::steam && copy.kind == GameKind::steam) library_state_.steam_hidden_pending[key] = hide;
-        if (hide) library_state_.hidden.insert(key);
-        else library_state_.hidden.erase(key);
-    }
+    setHidden(copies, hide);
     desktop_marked_.clear();
-    library_state_dirty_ = true;
-    requestSteamSync();
     refreshRecentGames();
-    showNotification(NotificationKind::launch, hide ? tr(L"Ukryto zaznaczone gry") : tr(L"Usunięto z ukrytych"), gamesLabel(copies.size()));
+    showUndo(hide ? tr(L"Ukryto zaznaczone gry") : tr(L"Usunięto z ukrytych"), gamesLabel(copies.size()), [this, copies, hide] { setHidden(copies, !hide); refreshRecentGames(); });
 }

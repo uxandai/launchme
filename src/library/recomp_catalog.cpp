@@ -194,10 +194,71 @@ std::optional<Catalog> parseCatalog(std::string_view bytes) {
     return result;
 }
 
+std::optional<Catalog> parseList(std::string_view bytes) {
+    static constexpr std::pair<std::string_view, const char*> consoles[]{{"Xbox 360", "x360"}, {"Xbox", "xbox"}, {"PS1", "ps1"}, {"PS2", "ps2"}, {"PS3", "ps3"}, {"PS4", "ps4"}, {"PSP", "psp"},
+        {"N64", "n64"}, {"GameCube", "gc"}, {"Wii", "wii"}, {"Wii U", "wiiu"}, {"Switch", "switch"}};
+    const auto root = json::parse(bytes, max_catalog);
+    if (!root || root->type != json::Value::Type::array) return {};
+    Catalog result;
+    for (const auto& entry : root->elements) {
+        App app;
+        app.stage = str(entry, "stage", 40);
+        if (app.stage != "Working" && app.stage != "Beta" && app.stage != "Early") continue; // Offline, taken down.
+        const auto url = str(entry, "url", 300);
+        for (const auto& [start, host] : {std::pair<std::string_view, const char*>{"https://github.com/", ""}, {"https://gitlab.com/", "gitlab"}})
+            if (url.starts_with(start)) { app.repo = url.substr(start.size()); app.host = host; }
+        while (app.repo.ends_with('/')) app.repo.pop_back();
+        if (app.repo.ends_with(".git")) app.repo.resize(app.repo.size() - 4);
+        app.id = "list-" + str(entry, "id", 110);
+        app.name = wstr(entry, "project", 300); app.game = wstr(entry, "game", 300);
+        if (app.name.empty()) app.name = app.game;
+        if (!validId(app.id) || app.id == "list-" || app.name.empty() || !repository(app.repo) || std::count(app.repo.begin(), app.repo.end(), '/') != 1 || result.index.contains(app.id)) continue;
+        if (const auto* systems = entry.get("platforms")) for (const auto& system : systems->elements) {
+            const auto add = [&](System value) { if (std::find(app.listed.begin(), app.listed.end(), value) == app.listed.end()) app.listed.push_back(value); };
+            if (system.text == "Windows") add(System::windows);
+            else if (system.text == "Linux" || system.text == "SteamOS" || system.text == "Steam Deck") add(System::gnu_linux);
+            else if (system.text == "macOS") add(System::mac);
+        }
+        if (app.listed.empty()) continue; // Phones, browsers and consoles.
+        app.origin = "other";
+        const auto console = str(entry, "console", 40);
+        for (const auto& [name, id] : consoles) if (console == name) app.origin = id;
+        app.author = wideLenient(app.repo.substr(0, app.repo.find('/')));
+        app.description = prose(entry, "note");
+        app.added = str(entry, "added", 40);
+        app.search = game_index::fold(app.name + L' ' + app.game + L' ' + app.author);
+        result.index.emplace(app.id, result.apps.size());
+        result.apps.push_back(std::move(app));
+    }
+    if (result.apps.empty()) return {};
+    return result;
+}
+
+void merge(Catalog& into, Catalog more) {
+    std::set<std::string> projects;
+    std::map<std::wstring, size_t> games; // Console and name → a port of that game.
+    const auto key = [](const App& app) { return wideLenient(app.origin) + L'|' + game_index::fold(app.title()); };
+    for (size_t i = 0; i < into.apps.size(); ++i) { projects.insert(ascii_text::lower(into.apps[i].repo)); games.emplace(key(into.apps[i]), i); }
+    for (auto& app : more.apps) {
+        if (into.index.contains(app.id) || !projects.insert(ascii_text::lower(app.repo)).second) continue;
+        if (const auto known = games.find(key(app)); known != games.end()) {
+            auto& other = into.apps[known->second];
+            if (other.group.empty()) other.group = "game-" + other.id;
+            app.group = other.group; app.genre = other.genre;
+            app.cover = other.cover; app.hero = other.hero; app.logo = other.logo;
+        } else games.emplace(key(app), into.apps.size());
+        into.index.emplace(app.id, into.apps.size());
+        into.apps.push_back(std::move(app));
+    }
+}
+
 std::optional<System> systemFor(const App& app, System host) {
     if (app.build(host).present()) return host;
     if (host != System::windows && app.windows.present()) return System::windows;
     return {};
+}
+bool listedFor(const App& app, System host) {
+    return std::any_of(app.listed.begin(), app.listed.end(), [&](System system) { return system == host || system == System::windows; });
 }
 bool blocked(const Build& build) { return build.scan == "red"; }
 
@@ -247,7 +308,7 @@ std::vector<size_t> versionsOf(const Catalog& catalog, const App& app, System ho
     const auto own = catalog.index.find(app.id);
     if (app.group.empty()) { if (own != catalog.index.end()) found.push_back(own->second); return found; }
     for (size_t i = 0; i < catalog.apps.size(); ++i)
-        if (catalog.apps[i].group == app.group && (systemFor(catalog.apps[i], host) || catalog.apps[i].id == app.id)) found.push_back(i);
+        if (catalog.apps[i].group == app.group && (systemFor(catalog.apps[i], host) || listedFor(catalog.apps[i], host) || catalog.apps[i].id == app.id)) found.push_back(i);
     const auto pick = catalog.picks.find(app.group);
     std::stable_sort(found.begin(), found.end(), [&](size_t a, size_t b) {
         const auto &left = catalog.apps[a], &right = catalog.apps[b];
@@ -268,12 +329,12 @@ std::vector<Entry> select(const Catalog& catalog, const Filter& filter, System h
     }
     const auto fits = [&](const App& app) {
         const auto system = systemFor(app, host);
-        if (!system) return false;
+        if (!system && !listedFor(app, host)) return false;
         if (!filter.origin.empty() && app.origin != filter.origin) return false;
         if (!filter.genre.empty() && app.genre != filter.genre) return false;
-        if (filter.easy && !app.build(*system).easy) return false;
+        if (filter.easy && (!system || !app.build(*system).easy)) return false;
         if (filter.no_ai && app.ai) return false;
-        if (filter.native && *system != host) return false;
+        if (filter.native && system != host && std::find(app.listed.begin(), app.listed.end(), host) == app.listed.end()) return false;
         if (filter.installed && !installed.contains(app.id)) return false;
         return std::all_of(words.begin(), words.end(), [&](const auto& word) { return app.search.find(word) != app.search.npos; });
     };
@@ -292,7 +353,7 @@ std::vector<Entry> select(const Catalog& catalog, const Filter& filter, System h
         const auto pick = catalog.picks.find(catalog.apps[entry.app].group);
         const auto rank = [&](size_t i) {
             const auto& app = catalog.apps[i];
-            return std::tuple(installed.contains(app.id), host == System::mac && systemFor(app, host) == host, pick != catalog.picks.end() && app.id == pick->second, app.downloads);
+            return std::tuple(installed.contains(app.id), app.listed.empty(), host == System::mac && systemFor(app, host) == host, pick != catalog.picks.end() && app.id == pick->second, app.downloads);
         };
         std::stable_sort(entry.versions.begin(), entry.versions.end(), [&](size_t a, size_t b) { return rank(a) > rank(b); });
         entry.app = entry.versions.front();

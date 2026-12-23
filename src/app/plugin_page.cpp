@@ -232,6 +232,7 @@ void Launcher::pluginPageMove(int direction) {
 void Launcher::pluginPageCommand(const std::string& command, const std::wstring* query) {
     if (storeHubPage()) {
         if (plugin_page_.plugin == store_hub::recomps_id || plugin_page_.plugin == store_hub::switch_id) recompsCommand(command, query);
+        else if (plugin_page_.plugin == store_hub::romm_id) rommCommand(command, query);
         else if (plugin_page_.plugin == store_hub::promos_id) promosCommand(command, query);
         else launchersCommand(command);
         return;
@@ -358,6 +359,14 @@ bool Launcher::pluginPageBack() {
         closeKeyboard();
         audio_.navigate();
         InvalidateRect(hwnd_, nullptr, FALSE);
+        return true;
+    }
+    if (shown && storeHubPage() && plugin_page_.plugin == store_hub::romm_id && (!plugin_page_.query.empty() || romm_.filter.platform)) {
+        // Back leaves a search, then a console, then the page.
+        closeKeyboard();
+        if (!plugin_page_.query.empty()) { const std::wstring none; plugin_page_.query.clear(); rommCommand("search", &none); }
+        else rommCommand("console-0", nullptr);
+        audio_.navigate();
         return true;
     }
     if (shown && storeHubPage() && (plugin_page_.plugin == store_hub::recomps_id || plugin_page_.plugin == store_hub::switch_id) && !plugin_page_.query.empty()) {

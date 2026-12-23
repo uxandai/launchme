@@ -600,7 +600,7 @@ void Renderer::drawDesktopArtwork() {
         const float nav = view.nav_glide.value_or(static_cast<float>(state->category));
         const float ay = h.bottom + 10 + nav * 38;
         const Rect active_rect{p.left + 12, ay, nav_right - 12, ay + 36};
-        draw(ui::Entry{.r = active_rect, .current = true, .mark = true});
+        draw(ui::Entry{.r = active_rect, .current = true});
     }
     float ny = h.bottom + 10;
     for (int i = 0; i < state->railCount(); ++i) {

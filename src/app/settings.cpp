@@ -183,6 +183,7 @@ void Launcher::settingsChanged(bool shelves) {
     renderer_.setDrawerStyle(settings_.drawer);
     renderer_.setFontFamily(settings_.font_family);
     renderer_.setHandheld(settings_.handheld_mode);
+    renderer_.setTextSize(settings_.tv_text);
     renderer_.setCoverAccent(settings_.cover_accent_rgb);
     applyAccentColors();
     renderer_.setDesktopTheme(settings_.desktop_theme);
@@ -264,9 +265,11 @@ void Launcher::settingsSetLevel(float level) {
     }
     case Id::opacity: settings_.drawer.opacity = std::round(level * 98) / 100.0f; break;
     case Id::fade: settings_.drawer.fade_fraction = (6 + std::round(level * 69)) / 100.0f; break;
-    case Id::xmb_size: settings_.xmb_size = static_cast<AppSettings::XmbSize>(static_cast<int>(std::round(level * 2))); break;
-    case Id::flix_size: settings_.flix_size = level >= 0.5f ? AppSettings::FlixSize::large : AppSettings::FlixSize::normal; break;
-    case Id::psfive_size: settings_.psfive_size = static_cast<AppSettings::XmbSize>(static_cast<int>(std::round(level * 2))); break;
+    case Id::xmb_size: settings_.xmb_size = tileSizeAt(level); break;
+    case Id::flix_size: settings_.flix_size = tileSizeAt(level); break;
+    case Id::psfive_size: settings_.psfive_size = tileSizeAt(level); break;
+    case Id::shelves_size: settings_.shelves_size = tileSizeAt(level); break;
+    case Id::shelves_lift: settings_.shelves_lift = liftAt(level); break;
     case Id::companion_reply_length: settings_.companion_reply_length = static_cast<companion::ReplyLength>(static_cast<int>(std::round(level * 2))); break;
     case Id::hud_size: settings_.hud_size = 50 + 10 * static_cast<int>(std::round(level * 5)); break; // 50..100 %, in tens.
     case Id::glow_level: settings_.glow_level = std::round(level * 20) / 10.0f; settingsChanged(); return; // Visual only.

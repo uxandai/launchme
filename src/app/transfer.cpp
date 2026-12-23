@@ -2,12 +2,15 @@
 // the export's parts and password, a backup picked to import, Playnite's library, and the one job running in
 // the background (a worker posting its progress; Anuluj stops it). An import is staged; the next start applies
 // it, so its status row offers Uruchom ponownie.
+#include "../model/counts.hpp"
 #include "launcher.hpp"
 #include "../platform/diagnostics.hpp"
 #include "../platform/file_dialog.hpp"
 #include "../platform/text_encoding.hpp"
 
+#include <algorithm>
 #include <chrono>
+#include <utility>
 
 using namespace settings_ui;
 using profile_transfer::Part;
@@ -187,10 +190,74 @@ std::vector<Row> Launcher::transferSettingsRows() const {
     playnite.page = Page::playnite;
     playnite.key = std::to_string(static_cast<int>(Page::playnite));
     add(std::move(playnite));
+    if (t.foreign && !t.foreign->empty()) {
+        // Only when one of those launchers is here with games of its own; its store games are in the library anyway.
+        const auto fresh = foreignNew();
+        std::wstring launchers, names;
+        std::string last;
+        for (const auto& game : *t.foreign) if (std::exchange(last, game.launcher) != game.launcher) launchers += (launchers.empty() ? L"" : L", ") + text_encoding::wideLenient(game.launcher);
+        for (size_t i = 0; i < fresh.size() && i < 4; ++i) names += (i ? L", " : L"") + fresh[i].name;
+        if (fresh.size() > 4) names += L" +" + std::to_wstring(fresh.size() - 4);
+        Row foreign{Id::foreign_add, Control::action, tr(L"Gry dodane ręcznie w: ") + launchers,
+                    fresh.empty() ? std::wstring(tr(L"Wszystkie są już w bibliotece.")) : names, fresh.empty() ? std::wstring{} : tr(L"Dodaj: ") + std::to_wstring(fresh.size())};
+        foreign.locked = fresh.empty();
+        add(std::move(foreign));
+    }
     return rows;
 }
 
+void Launcher::foreignLook() {
+    if (!settings_state_.at(Page::transfer) || transfer_.foreign_looking || transfer_.foreign) return;
+    transfer_.foreign_looking = true;
+    runOnWorker(transfer_.foreign_scan, [](Launcher& app, std::optional<std::vector<foreign_games::Found>> found) {
+        app.transfer_.foreign_looking = false;
+        app.transfer_.foreign = found ? std::move(*found) : std::vector<foreign_games::Found>{};
+        if (app.settingsOpen() && app.transferPage()) app.buildSettingsRows();
+        InvalidateRect(app.hwnd_, nullptr, FALSE);
+    });
+}
+
+std::vector<foreign_games::Found> Launcher::foreignNew() const {
+    std::vector<foreign_games::Found> result;
+    if (!transfer_.foreign) return result;
+    for (const auto& game : *transfer_.foreign)
+        if (std::none_of(custom_games_.begin(), custom_games_.end(), [&](const auto& entry) { return entry.path == game.program && entry.arguments == game.arguments; })) result.push_back(game);
+    return result;
+}
+
+void Launcher::foreignAdd() {
+    auto next = custom_games_;
+    std::vector<std::string> added;
+    for (const auto& game : foreignNew()) {
+        custom_games::Entry entry;
+        entry.id = custom_games::newId(next);
+        entry.name = game.name; entry.path = game.program; entry.arguments = game.arguments; entry.directory = game.directory;
+        if (entry.id.empty() || custom_games::validate(entry) != custom_games::Problem::none || next.size() >= custom_games::max_games) continue;
+        added.push_back(entry.id);
+        next.push_back(std::move(entry));
+    }
+    const auto file = userConfigDirectory() / L"custom-games.json";
+    if (added.empty() || !custom_games::save(next, file)) {
+        showNotification(NotificationKind::error, tr(L"Nie udało się dodać gier"), {});
+        return;
+    }
+    custom_games_ = std::move(next);
+    applyCustomGames(); refreshCustomGames();
+    if (settingsOpen()) buildSettingsRows();
+    audio_.context();
+    const auto count = counts::games(added.size());
+    showUndo(tr(L"Dodano do biblioteki"), count, [this, added = std::move(added), file] {
+        auto left = custom_games_;
+        std::erase_if(left, [&](const auto& entry) { return std::find(added.begin(), added.end(), entry.id) != added.end(); });
+        if (!custom_games::save(left, file)) return;
+        custom_games_ = std::move(left);
+        applyCustomGames(); refreshCustomGames();
+        if (settingsOpen()) buildSettingsRows();
+    });
+}
+
 void Launcher::transferMeasure() {
+    foreignLook();
     if (!settings_state_.at(Page::transfer) || !transfer_.sizes.empty() || transfer_.job != TJob::none) return;
     transfer_.job = TJob::measuring;
     const auto generation = ++transfer_.generation;
@@ -426,6 +493,10 @@ bool Launcher::transferSetting(const Row& row) {
         else if (busy && t.cancel) t.cancel->store(true);
         else if (t.restart_ready) restartForImport();
         else navigationBoundary();
+        return true;
+    case Id::foreign_add:
+        if (row.locked || busy) navigationBoundary();
+        else foreignAdd();
         return true;
     case Id::playnite_find:
         transferReadPlaynite(playnite::findLibrary());

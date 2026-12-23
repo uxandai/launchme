@@ -174,6 +174,9 @@ void Launcher::recompsLoad(bool refresh) {
     r.loading = true; r.manual = refresh;
     if (!runOnWorker([folder = recompsFolder(), refresh, fetch = recomp_download_] {
             auto loaded = recomp::loadCatalog(folder, static_cast<int64_t>(unix_time::now()), refresh ? recomp::manual_refresh_seconds : recomp::refresh_seconds, fetch);
+            // The second list is a bonus: without it the catalogue is whole.
+            if (loaded.catalog) if (auto more = recomp::loadCatalog(folder, static_cast<int64_t>(unix_time::now()), refresh ? recomp::manual_refresh_seconds : recomp::refresh_seconds, fetch, {recomp::list_url, L"more-list", recomp::parseList}); more.catalog)
+                recomp::merge(*loaded.catalog, std::move(*more.catalog));
             return std::pair(loaded.catalog ? std::make_shared<const recomp::Catalog>(std::move(*loaded.catalog)) : nullptr, loaded.failed);
         }, [](Launcher& app, auto result) {
             auto& r = app.recomps_;
@@ -256,6 +259,13 @@ plugin_ui::Page Launcher::recompsPage() {
                 dress(row, &game, nullptr);
                 page.rows.push_back(std::move(row));
             }
+            if (const auto updates = recompUpdates(); !updates.empty()) {
+                std::wstring names;
+                for (const auto* app : updates) names += (names.empty() ? L"" : L", ") + app->title();
+                plugin_ui::Row all{std::wstring(tr(L"Aktualizuj wszystko")) + L"  ·  " + std::to_wstring(updates.size()), names, {}, {}};
+                all.command = "recomp-update-all";
+                page.rows.push_back(std::move(all));
+            }
         }
         std::vector<const recomp::App*> featured;
         for (const auto& id : catalog.featured)
@@ -268,6 +278,11 @@ plugin_ui::Page Launcher::recompsPage() {
                               tr(L"Lista: RecompLauncher. Potrzebna jest Twoja własna kopia gry."), {}, {}};
         credit.command = "recomp-credit";
         page.rows.push_back(std::move(credit));
+        if (std::any_of(catalog.apps.begin(), catalog.apps.end(), [](const auto& app) { return !app.listed.empty(); })) {
+            plugin_ui::Row more{std::wstring(tr(L"Więcej portów: ")) + L"recompiled-games-list  ·  " + tr(L"autor") + L" wangxiaoxiang5599", tr(L"Licencja CC BY 4.0. Te porty pobiera się ze stron ich autorów."), {}, {}};
+            more.command = "recomp-credit-more";
+            page.rows.push_back(std::move(more));
+        }
     }
     page.rows.push_back(heading(narrowed ? tr(L"Wyniki") : tr(L"Cały katalog"), size_text::grouped(entries.size())));
     for (const auto& entry : entries) page.rows.push_back(tile(catalog.apps[entry.app], entry.versions.size()));
@@ -280,7 +295,7 @@ plugin_ui::Page Launcher::recompsPage() {
     // Filters: the consoles with the most ports, the order with its switches, the genres.
     const auto item = [](std::wstring title, std::string command, bool checked) { plugin_ui::FilterItem one; one.title = std::move(title); one.command = std::move(command); one.checked = checked; return one; };
     std::map<std::string, size_t> ports;
-    for (const auto& app : catalog.apps) if (recomp::systemFor(app, system)) ++ports[app.origin];
+    for (const auto& app : catalog.apps) if (recomp::systemFor(app, system) || recomp::listedFor(app, system)) ++ports[app.origin];
     std::vector<std::pair<size_t, std::string>> consoles;
     for (const auto& [id, total] : ports) if (!id.empty() && id != "other") consoles.emplace_back(total, id);
     std::sort(consoles.rbegin(), consoles.rend());
@@ -325,6 +340,7 @@ void Launcher::recompTile(plugin_ui::Row& row, const recomp::Installed* installe
         else if (app && recomp::updateAvailable(*installed, *app)) { row.badge = tr(L"Aktualizacja"); row.badge_strong = true; }
         else row.badge = tr(L"Zainstalowane");
     } else if (app && app->soon) row.badge = tr(L"Wkrótce");
+    else if (app && !app->listed.empty()) row.badge = tr(L"Na stronie autora");
     else if (const auto system = app ? recomp::systemFor(*app, recomp::hostSystem()) : std::nullopt; system && app->build(*system).easy && !switchGame(row.id)) row.badge = *system == recomp::System::mac ? tr(L"Natywna") : tr(L"Prosta instalacja");
     else if (system && *system == recomp::System::mac && !switchGame(row.id)) row.badge = tr(L"Natywna");
 }
@@ -383,6 +399,8 @@ void Launcher::recompsAccept(const plugin_ui::Row& row) {
     if (row.command == "switch-folder") { switchFolder(); return; }
     if (row.command == "switch-credit") { openGlanceBrowser(nxnative::list_page); return; }
     if (row.command == "recomp-credit") { openGlanceBrowser(recomp::catalog_page); return; }
+    if (row.command == "recomp-credit-more") { openGlanceBrowser(recomp::list_page); return; }
+    if (row.command == "recomp-update-all") { recompUpdateAll(); return; }
     if (row.tile) openRecomp(row.id);
 }
 
@@ -436,6 +454,8 @@ void Launcher::requestRecompArt() {
     const auto waiting = [&](const auto& job) { want(job.request.app.cover, 10); }; // Their rows in Pobieranie i instalacja.
     if (r.job) waiting(*r.job);
     for (const auto& job : r.queue) waiting(job);
+    if (romm_.job) want(romm_.job->rom.cover, 10);
+    for (const auto& job : romm_.queue) want(job.rom.cover, 10);
     while (r.pictures.size() > picture_limit) {
         const auto oldest = std::min_element(r.pictures.begin(), r.pictures.end(), [](const auto& a, const auto& b) { return a.second.seen < b.second.seen; });
         if (oldest->second.seen == now) break;
@@ -445,7 +465,9 @@ void Launcher::requestRecompArt() {
     for (const auto& [distance, image] : wanted) {
         if (r.picture_pending.size() >= parallel_pictures) break;
         if (!r.picture_pending.insert(image).second) continue;
-        if (!runOnWorker([image, fetch = store_hub_image_, config = userConfigDirectory()] { return fetch ? fetch(image) : store_hub::tileImage(image, config); },
+        if (!runOnWorker([image, fetch = store_hub_image_, config = userConfigDirectory(), server = romm_.server, services = rommServices()] {
+                return fetch ? fetch(image) : image.starts_with("romm:") ? romm::picture(server, image, services) : store_hub::tileImage(image, config);
+            },
                          [image](Launcher& app, std::optional<std::vector<uint8_t>> bytes) {
                 auto& r = app.recomps_;
                 r.picture_pending.erase(image);
@@ -539,7 +561,7 @@ void Launcher::composeRecomp() {
     ui.tone = consoleTone(app.origin); ui.medium = consoleMedium(app.origin); ui.shape = consoleShape(app.origin);
     ui.badges.clear(); ui.facts.clear(); ui.buttons.clear(); ui.rows.clear(); ui.steps.clear();
     ui.status.clear(); ui.failed = ui.notice = false; ui.progress = -1;
-    ui.credit = nx ? std::wstring(tr(L"Lista zgodności: heyflorin i społeczność")) + L"  ·  nxnative (seedds), MIT" : app.origin.empty() ? std::wstring{} : std::wstring(tr(L"Katalog: RecompLauncher")) + L", " + tr(L"autor") + L" " + recomp::catalog_author;
+    ui.credit = nx ? std::wstring(tr(L"Lista zgodności: heyflorin i społeczność")) + L"  ·  nxnative (seedds), MIT" : app.origin.empty() ? std::wstring{} : !app.listed.empty() ? std::wstring(L"recompiled-games-list, wangxiaoxiang5599, CC BY 4.0") : std::wstring(tr(L"Katalog: RecompLauncher")) + L", " + tr(L"autor") + L" " + recomp::catalog_author;
     const auto button = [&](Act act, std::wstring label, bool primary = false, bool danger = false, bool enabled = true) { ui.buttons.push_back({act, std::move(label), primary, danger, enabled}); };
 
     if (ui.stage == Stage::game && nx) switchGamePage(app, installed, working, waiting);
@@ -565,6 +587,7 @@ void Launcher::composeRecomp() {
         fact(tr(L"Pobrania"), app.downloads ? size_text::grouped(app.downloads) : std::wstring{});
         fact(tr(L"Ostatnia aktualizacja"), wideLenient(app.updated.substr(0, 10)));
         fact(tr(L"Licencja"), app.license);
+        fact(tr(L"Stan portu"), app.stage == "Working" ? tr(L"Działa") : app.stage == "Beta" ? L"Beta" : app.stage == "Early" ? tr(L"Wczesna wersja") : L"");
 
         const bool installer = installed && !installed->ready && last != r.last.end() && last->second.installer;
         if (r.confirm && installed) {
@@ -593,7 +616,8 @@ void Launcher::composeRecomp() {
             const bool can = offered && !app.soon && !recomp::blocked(build);
             if (can) button(Act::install, tr(L"Zainstaluj"), true);
             if (!app.repo.empty()) button(Act::page, tr(L"Strona projektu"), !can);
-            if (app.soon) ui.status = tr(L"Autor nie wydał jeszcze tego portu.");
+            if (!app.listed.empty()) ui.status = tr(L"Pobierz ten port ze strony autora, a potem dodaj grę przez Dodaj grę.");
+            else if (app.soon) ui.status = tr(L"Autor nie wydał jeszcze tego portu.");
             else if (!offered) ui.status = tr(L"Ten port nie ma wersji dla Twojego systemu.");
             else if (!can) ui.status = tr(L"Skan uznał ten plik za szkodliwy. Launcher go nie zainstaluje.");
         }
@@ -882,6 +906,43 @@ void Launcher::recompStart(bool with_files) {
     recompPump();
     if (queued) { showNotification(NotificationKind::launch, tr(L"Dodano do kolejki pobierania"), app->title()); recompStage(Stage::game); }
     else recompStage(r.job ? Stage::running : Stage::game);
+    storeHubRefresh();
+}
+
+std::vector<const recomp::App*> Launcher::recompUpdates() const {
+    std::vector<const recomp::App*> result;
+    const auto& r = recomps_;
+    if (!r.catalog) return result;
+    for (const auto& game : r.installed.games) {
+        const auto* app = r.catalog->find(game.id);
+        if (!app || !game.ready || !recomp::updateAvailable(game, *app) || recomp::blocked(app->build(game.system)) || recompRunning(game)) continue;
+        if ((r.job && r.job->request.app.id == game.id) || std::any_of(r.queue.begin(), r.queue.end(), [&](const auto& job) { return job.request.app.id == game.id; })) continue;
+        // A release that asks for more files is updated on its own page.
+        const auto manifest = recomp::parseManifest(app->build(game.system).manifest, game.system);
+        if (!manifest || recomp::complete(*manifest, game.inputs)) result.push_back(app);
+    }
+    return result;
+}
+
+void Launcher::recompUpdateAll() {
+    auto& r = recomps_;
+    const auto updates = recompUpdates();
+    for (const auto* app : updates) {
+        const auto* installed = recompState().find(app->id);
+        launcher_state::Recomps::Job job;
+        job.request.app = *app;
+        job.request.system = installed->system;
+        job.request.root = recompRoot(); job.request.config = recompsFolder();
+        job.request.inputs = installed->inputs; job.request.options = installed->options;
+        job.request.previous = *installed;
+        job.number = ++r.next_number;
+        r.last.erase(app->id);
+        r.queue.push_back(std::move(job));
+    }
+    if (updates.empty()) { navigationBoundary(); return; }
+    audio_.context();
+    recompPump();
+    showNotification(NotificationKind::launch, tr(L"Dodano do kolejki pobierania"), counts::games(updates.size()));
     storeHubRefresh();
 }
 

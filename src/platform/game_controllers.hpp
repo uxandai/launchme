@@ -35,6 +35,10 @@ PadReading parseDualShock4(std::span<const uint8_t> report);
 // Rumble-only output: USB 0x02 / Bluetooth 0x31 with HIDP CRC; no LEDs or triggers.
 std::vector<uint8_t> dualSenseRumbleReport(bool bluetooth, bool running, uint8_t sequence = 0);
 std::vector<devices::Controller> enumerateControllers();
+#ifndef _WIN32
+// The light of a pad SDL holds open, by its id (macOS, where a DualSense has no device file to write to).
+void setGamepadLight(const std::wstring& id, uint8_t r, uint8_t g, uint8_t b);
+#endif
 // Windows setting "Open Xbox Game Bar using this button on a controller" (on by default).
 // Always false elsewhere.
 bool gameBarUsesGuideButton();

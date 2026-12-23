@@ -178,7 +178,7 @@ void Renderer::drawTvMeta(const desktop_ui::MetaView& meta) {
     const auto button = [&](MetaItem item, const std::wstring& label, bool enabled, bool primary = false) {
         const auto r = layout.button(item);
         const int id = static_cast<int>(item);
-        const auto ink = drawButton(box(r), primary ? 1.0f : 0.0f, 1, false, meta.hover == id && enabled, enabled);
+        const auto ink = primary ? drawPrimary(box(r), 0, 1, meta.hover == id && enabled, enabled) : drawButton(box(r), 0, 1, false, meta.hover == id && enabled, enabled);
         labelLine(label, r.left + 12, middle(r), r.right - r.left - 24, body, ink, DWRITE_TEXT_ALIGNMENT_CENTER);
         if (meta.focus == id) { ring = r; ring_radius = (r.bottom - r.top) * 0.5f; }
     };

@@ -22,6 +22,8 @@ inline constexpr Switch switches[]{
         trKey(L"Zawsze pokazuj tytuł gry jako tekst.")},
     {Home::shelves, Id::mist_compact, &AppSettings::mist_compact, trKey(L"Mniejsze odstępy"),
         trKey(L"Zbliż kafle w górnym rzędzie.")},
+    {Home::shelves, Id::shelves_logo_center, &AppSettings::shelves_logo_center, trKey(L"Logo na środku"),
+        trKey(L"Logo i informacje o grze na środku ekranu zamiast po lewej.")},
     {Home::xmb, Id::xmb_text, &AppSettings::xmb_text, trKey(L"Tekst zamiast logo"),
         trKey(L"Pokaż nazwę gry bez dodatkowego logo w rogu.")},
     {Home::xmb, Id::xmb_lower, &AppSettings::xmb_lower, trKey(L"Obniż rząd"),
@@ -43,7 +45,7 @@ inline constexpr Switch switches[]{
 };
 
 inline bool visible(const Switch& item, const AppSettings& s) {
-    return item.home == s.home_layout && (s.mist_top || (item.id != Id::mist_expand && item.id != Id::mist_compact));
+    return item.home == s.home_layout && (s.mist_top ? item.id != Id::shelves_logo_center : item.id != Id::mist_expand && item.id != Id::mist_compact);
 }
 
 inline void reset(AppSettings& s) {
@@ -56,6 +58,8 @@ inline void reset(AppSettings& s) {
         s.shelves_steam = defaults.shelves_steam;
         s.shelves_category_all = defaults.shelves_category_all;
         s.shelves_hero_facts = defaults.shelves_hero_facts;
+        s.shelves_size = defaults.shelves_size;
+        s.shelves_lift = defaults.shelves_lift;
         break;
     case Home::xmb:
         s.xmb_size = defaults.xmb_size;

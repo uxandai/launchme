@@ -208,10 +208,17 @@ void Launcher::launchGame(const Game& original, bool via_steam) {
     Game active = original; active.version_group.clear();
     if (pending_launch_ || launch_script_wait_ || launchAnimationActive() || emulationIntroActive() || !isGame(active)) return;
     if (!profileMayPlay(active)) return;
+    if (goneGame(active)) { showNotification(NotificationKind::error, tr(L"Tej gry nie ma już w bibliotece"), active.name); navigationBoundary(); return; }
     // Graj on a game that is not here installs it, whatever its store.
     if (!active.installed && !active.preloaded && !active.installation.playable && !profileMay(profiles::Action::install)) return;
     if (launcherTile(active)) { openLauncher(active.source_id.substr(9)); return; } // A client opens; it is not a played game.
+    if (appEntry(active)) { openApp(active); return; }
     if (switchToGame(active)) { focusPlayedGame(gameKey(active)); return; }
+    if (macBuildFor(active) == MacBuild::intel32) {
+        showNotification(NotificationKind::error, active.name, tr(L"To gra 32-bitowa, a ten system uruchamia tylko programy 64-bitowe. Poszukaj jej wersji dla Windows."));
+        navigationBoundary();
+        return;
+    }
     // A preload: downloaded, not released yet; Steam installs it on the release day by itself.
     if (active.preloaded) {
         showNotification(NotificationKind::launch, active.name, tr(L"Pobrana wstępnie - gotowa do gry w dniu premiery."));

@@ -33,6 +33,7 @@ const wchar_t* iconText(quick_menu::Action action) {
     case quick_menu::Action::audio: return tr(L"Wyjście i wejście dźwięku oraz ich głośność.");
     case quick_menu::Action::friends: return tr(L"Kto gra i kto jest dostępny: rozmowa albo dołączenie do gry.");
     case quick_menu::Action::widgets: return tr(L"Zegar, znajomi, Discord, temperatury i widgety pluginów.");
+    case quick_menu::Action::more: return tr(L"Pozostałe przyciski paska.");
     case quick_menu::Action::settings: return tr(L"Interfejs, biblioteka i platformy, media, dźwięk, kontrolery, pluginy i system.");
     default: return tr(L"Zamknięcie launchera, uśpienie, ponowne uruchomienie i wyłączenie komputera.");
     }
@@ -338,7 +339,7 @@ void Launcher::tourView(TourView& view) const {
               psfiveActive() ? tr(L"Ikona w prawym górnym rogu albo przycisk Guide / PS (klawisz Home).") :
                               tr(L"Ruch w górę z pierwszego rzędu albo przycisk Guide / PS (klawisz Home).");
         const int plugins = quick_menu::store_slots, icon = std::clamp(tour_.icon, 0, tourIcons() - 1);
-        const auto action = quick_menu::action(icon, plugins);
+        const auto action = quick_menu::action(icon, plugins, false, settings_.screenshots_bar, quickBarMask());
         view.progress = static_cast<float>(icon + 1) / static_cast<float>(tourIcons());
         if (quick_open_ || quick_progress_ > 0.01f) {
             target = Target::quick_bar;

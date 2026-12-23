@@ -46,7 +46,7 @@ constexpr int top_count = 3;
 // The clock's box fits a 12-hour "12:00 PM" (#3), right-aligned, so a 24-hour "14:05" sits at its end.
 constexpr float bar_margin = 72, clock_width = 150, clock_gap = 40, icon_radius = 26, icon_step = 70;
 
-inline float sizeScale(int size) { return 0.8f + std::clamp(size, 0, 2) * 0.2f; }
+inline float sizeScale(int percent) { return std::clamp(percent, 70, 130) / 100.0f; }
 
 // The launcher starting on PSfive (as a PS5 boots to its home): an empty screen, then the row slides
 // in from the right, small, one tile after another; once it is in place the first tile grows to its

@@ -150,6 +150,15 @@ void Launcher::settingsChoose(const Row& row) {
             static_cast<AppSettings::Scheme>(std::clamp(settings_state_.choice, 0, static_cast<int>(schemes.size()) - 1));
     else if (row.id == Id::tv_corners) settings_.tv_square = settings_state_.choice == 1;
     else if (row.id == Id::desktop_corners) settings_.desktop_square = settings_state_.choice == 1;
+    else if (row.id == Id::exit_animation) {
+        const int picked = std::clamp(settings_state_.choice, 0, static_cast<int>(exit_styles.size()) - 1);
+        settings_.exit_animation = picked > 0;
+        if (picked > 0) settings_.exit_style = static_cast<AppSettings::ExitStyle>(picked - 1);
+    }
+    else if (row.id == Id::tv_text) {
+        settings_.tv_text = std::clamp(settings_state_.choice, 0, 2);
+        renderer_.setTextSize(settings_.tv_text);
+    }
     else if (row.id == Id::launch_centre)
         settings_.launch_centre = static_cast<AppSettings::LaunchCentre>(std::clamp(settings_state_.choice, 0, static_cast<int>(launch_centres.size()) - 1));
     else if (row.id == Id::hint_style)
@@ -295,6 +304,15 @@ void Launcher::settingsToggle(const Row& row) {
         return;
     }
     else if (row.id == Id::dualsense_bt_speaker) { toggleDualSenseSpeaker(); audio_.context(); return; }
+    else if (row.id == Id::dualsense_game_light) {
+        settings_.dualsense_game_light = !settings_.dualsense_game_light;
+        dualsense_.game_light.reset();
+        settingsChanged();
+        syncDualSenseColors();
+        buildSettingsRows();
+        audio_.context();
+        return;
+    }
     else if (row.id == Id::dualsense_dsx_udp) {
         settings_.dualsense_dsx_udp = !settings_.dualsense_dsx_udp;
         settingsChanged();
@@ -333,13 +351,16 @@ void Launcher::settingsToggle(const Row& row) {
         requestSound(SoundCue::toast, settings_.toast_sound, true);
         settingsChanged(); return;
     }
-    else if (row.id == Id::ui_muted || row.id == Id::ui_sound_moves || row.id == Id::ui_sound_menus || row.id == Id::ui_sound_launch) {
+    else if (row.id == Id::ui_muted || row.id == Id::ui_sound_moves || row.id == Id::ui_sound_menus || row.id == Id::ui_sound_launch || row.id == Id::ui_sound_keys || row.id == Id::ui_sound_jingles) {
         auto& flag = row.id == Id::ui_muted ? settings_.ui_muted : row.id == Id::ui_sound_moves ? settings_.ui_sound_moves :
-                     row.id == Id::ui_sound_menus ? settings_.ui_sound_menus : settings_.ui_sound_launch;
+                     row.id == Id::ui_sound_menus ? settings_.ui_sound_menus : row.id == Id::ui_sound_keys ? settings_.ui_sound_keys :
+                     row.id == Id::ui_sound_jingles ? settings_.ui_sound_jingles : settings_.ui_sound_launch;
         flag = !flag;
         settingsChanged(); // applyUiSounds: switched on, its sound is heard at once.
         if (row.id == Id::ui_sound_moves) audio_.navigate();
         else if (row.id == Id::ui_sound_launch) audio_.launch();
+        else if (row.id == Id::ui_sound_keys) audio_.key(key_sound::Key::done);
+        else if (row.id == Id::ui_sound_jingles) audio_.jingle(jingles::Tune::start);
         else audio_.context();
         return;
     }
@@ -383,6 +404,7 @@ void Launcher::settingsToggle(const Row& row) {
         buildSettingsRows(); InvalidateRect(hwnd_, nullptr, FALSE); // The whole of Tryb TV redraws at the new size.
         return;
     }
+    else if (row.id == Id::less_motion) { setLessMotion(!settings_.less_motion); settingsChanged(); audio_.context(); return; }
     else if (row.id == Id::screen_transitions) {
         settings_.screen_transitions = !settings_.screen_transitions;
         if (!settings_.screen_transitions) screen_transition_ = 1.0f;
@@ -644,3 +666,24 @@ void Launcher::sunshineSyncGameShortcut(const Game& game, bool add) {
     });
 }
 
+// Mniej ruchu: one switch over everything that only moves for its looks. What it turned off is kept in the setting itself
+// (bit 0: on), so turning it off brings the player's own choice back.
+void Launcher::setLessMotion(bool on) {
+    using Entrance = AppSettings::TileEntrance;
+    auto& s = settings_;
+    if (on) {
+        s.less_motion = 1 | (s.screen_transitions ? 2 : 0) | (s.glow_pulse ? 4 : 0) | (s.glow_trace ? 8 : 0) | (s.glass_sweep ? 16 : 0) |
+            (s.tile_entrance == Entrance::grow ? 32 : 0) | (s.tile_entrance == Entrance::rise ? 64 : 0) | (s.focus_spring ? 128 : 0);
+        s.screen_transitions = s.glow_pulse = s.glow_trace = s.glass_sweep = s.focus_spring = false;
+        s.tile_entrance = Entrance::none;
+        screen_transition_ = 1.0f;
+        return;
+    }
+    const int kept = std::exchange(s.less_motion, 0);
+    if (kept & 2) s.screen_transitions = true;
+    if (kept & 4) s.glow_pulse = !s.glow_trace;
+    if (kept & 8) s.glow_trace = !s.glow_pulse;
+    if (kept & 16) s.glass_sweep = true;
+    if (kept & 128) s.focus_spring = true;
+    if (s.tile_entrance == Entrance::none && (kept & 96)) s.tile_entrance = kept & 32 ? Entrance::grow : Entrance::rise;
+}

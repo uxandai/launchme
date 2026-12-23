@@ -2,8 +2,10 @@
 // DualSense LED colours, player indicators, adaptive trigger encoding and DSX UDP (port 6969) protocol parsing.
 // Self-contained (no Win32 or launchme app headers) so launchme_core, launchme_dualsense_bridge and unit tests
 // all share the exact same byte encodings and colour rules.
+#include <algorithm>
 #include <array>
 #include <cstdint>
+#include <optional>
 #include <span>
 #include <string>
 #include <string_view>
@@ -57,10 +59,22 @@ inline uint8_t playerLedMask(int player_index) {
 }
 
 // Resolves a configured colour for a pad at `player_index` (1-based) to 0x00RRGGBB.
-inline uint32_t resolveColor(uint32_t configured, int player_index) {
+// `game`: the focused game's colour (gameLight), which the automatic colour follows when it is given.
+inline uint32_t resolveColor(uint32_t configured, int player_index, std::optional<uint32_t> game = {}) {
     if (configured == color_off) return 0;
-    if (configured == color_auto) return defaultPlayerColor(player_index);
+    if (configured == color_auto) return game ? *game : defaultPlayerColor(player_index);
     return configured & 0xFFFFFFu;
+}
+
+// A cover's dominant colour (0x00RRGGBB) as light: full brightness and more saturated, because an LED shows
+// a muted colour as white. A grey cover gives a soft white.
+inline uint32_t gameLight(uint32_t cover) {
+    const int r = (cover >> 16) & 0xff, g = (cover >> 8) & 0xff, b = cover & 0xff;
+    const int high = std::max({r, g, b}), low = std::min({r, g, b});
+    if (high - low < 20 || high < 24) return 0xB4B8C4u;
+    const float floor = low * 0.85f, scale = 255.0f / (high - floor);
+    const auto lift = [&](int c) { return static_cast<uint32_t>(std::clamp((c - floor) * scale, 0.0f, 255.0f)); };
+    return (lift(r) << 16) | (lift(g) << 8) | lift(b);
 }
 
 inline bool colorVisible(uint32_t configured) { return configured != color_off; }

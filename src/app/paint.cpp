@@ -1,6 +1,8 @@
 // Frame output and window state: ViewContext assembly for the renderer, notifications,
 // system volume polling, resize/fullscreen/focus handling and the performance overlay.
 #include "launcher.hpp"
+#include "../ui/carousel.hpp"
+#include "../ui/category_rail.hpp"
 #include "../ui/mist_layout.hpp"
 #include "launcher_internal.hpp"
 #include "../ui/drawer_clock.hpp"
@@ -52,6 +54,8 @@ void Launcher::paint(bool overlay) {
     std::tie(context.desktop_text_begin, context.desktop_text_end) = desktopTextSelection();
     GameDetails local_details;
     if (closing_) context.exit_progress = exit_progress_;
+    context.exit_style = settings_.exit_style;
+    context.boot_logo_seconds = boot_logo_seconds_;
     if (emulationIntroVisible()) {
         context.boot_video_alpha = emulation_intro_alpha_;
         context.boot_video_fill = false;
@@ -215,7 +219,7 @@ void Launcher::paint(bool overlay) {
     }
     if (storeTabsShown()) {
         static constexpr const wchar_t* hub[]{trKey(L"Launchery"), trKey(L"Promocje"), trKey(L"Recompy")};
-        for (int i = 0; i < storeHubTabs(); ++i) context.store_tabs.push_back({i < static_cast<int>(std::size(hub)) ? std::wstring(tr(hub[i])) : std::wstring(L"Switch"), 0, {}, true}); // Switch: macOS only.
+        for (int i = 0; i < storeHubTabs(); ++i) context.store_tabs.push_back({i < static_cast<int>(std::size(hub)) ? std::wstring(tr(hub[i])) : std::wstring(i < store_hub::tab_count ? L"Switch" : L"RomM"), 0, {}, true}); // Switch: macOS only.
         for (const auto& entry : plugin_menu_) context.store_tabs.push_back({entry.item.title.localized(), 0, {}, true});
         context.store_tab = storeTabIndex();
         context.strip_hints = settings_.input_hints; context.hint_device = hintDevice(); // The LB/RB caps beside the strip, as in the library.
@@ -454,6 +458,10 @@ void Launcher::paint(bool overlay) {
     context.crop_hover = cropOpen() ? crop_hover_ : -2;
     context.downloads_hover = downloadsOpen() ? downloads_hover_ : -2;
     context.custom_editor_hover = customEditorOpen() ? custom_editor_hover_ : std::nullopt;
+    if (screen_ == ScreenMode::details) {
+        const auto shown = detailsActions();
+        context.detail_description_card = shown.description >= 0; context.detail_facts_card = shown.facts >= 0;
+    }
     context.details_loading = details_loading_ && context.game_details && context.game_details->description.empty() && context.game_details->error.empty();
     context.detail_action = detail_action_;
     context.detail_hover = screen_ == ScreenMode::details ? detail_hover_ : -3;
@@ -670,6 +678,17 @@ void Launcher::paint(bool overlay) {
         context.empty_focus = empty_focus_;
         context.empty_hover = context.empty_actions ? empty_hover_ : -1;
     }
+    if (screen_ == ScreenMode::shelves && settings_.home_layout == AppSettings::HomeLayout::shelves && !desktop_mode_ && !mistTop() && !cards_.empty()) {
+        // The logo's place over the row: raised or large tiles push it up (drawHero).
+        const auto view = renderer_.viewport();
+        const float inset = categoryRailActive() ? category_rail::Layout{view.width, view.height}.right() : 0;
+        const bool fixed_row = !categoryRailActive() && category_ == 0 && carousel::fitsFixedRow(cards_.size(), view.width - inset, shelfScale());
+        const float tile = shelfSteamRow() ? carousel::steam_row::height * shelfScale() :
+            2 * carousel::smallSize(cards_.size(), view.width - inset, fixed_row, shelfScale()) / (shelfPosters() ? 2.0f / 3.0f : 1.0f);
+        context.shelf_top = carousel::bottom(view.height, settings_.shelves_lift, tile) - tile;
+        context.logo_center = settings_.shelves_logo_center;
+    }
+    if (screen_ == ScreenMode::shelves && selected_ < cards_.size() && isGame(cards_[selected_].game)) context.pick_reason = playNextReason(cards_[selected_].game);
     if (heroFactsShown()) {
         // Under the default home's logo: what the details page would say first, never blank.
         const auto& game = cards_[selected_].game;
@@ -688,7 +707,8 @@ void Launcher::paint(bool overlay) {
         }
         const auto minutes = gamePlaytime(game, steam);
         if (minutes && *minutes) context.hero_facts.push_back({tr(L"Czas gry"), formatPlaytime(*minutes)});
-        context.hero_facts.push_back({tr(L"Ostatnio grane"), desktopPlayedWhen(game.last_played)});
+        if (const auto reason = playNextReason(game); !reason.empty()) context.hero_facts.push_back({tr(L"Dlaczego ta gra"), reason});
+        else context.hero_facts.push_back({tr(L"Ostatnio grane"), desktopPlayedWhen(game.last_played)});
         std::wstring released = info ? info->release_date : std::wstring{};
         if (const auto* own = metadataOverride(game); own && !own->release_date.empty()) released = own->release_date;
         if (!released.empty()) context.hero_facts.push_back({tr(L"Data wydania"), game_index::releaseLabel(released, i18n::english())});
@@ -730,6 +750,10 @@ void Launcher::paint(bool overlay) {
                 tile.installation.active() ? installationText(tile.installation) :
                 !tile.installed ? std::wstring(localFileGame(tile.source) ? missingFileLabel(tile) : tr(L"Do instalacji")) : activePlatformName(tile);
             if (session == SessionState::none && !tile.installation.active() && tile.installed) context.xmb_subcaption_platform = context.xmb_subcaption;
+            if (auto reason = playNextReason(tile); session == SessionState::none && !reason.empty()) {
+                context.xmb_subcaption = std::move(reason);
+                context.xmb_subcaption_platform.clear();
+            }
         }
         else if (tile.kind == GameKind::glance) context.xmb_subcaption = tr(L"Newsy i premiery");
         else if (tile.kind == GameKind::companion && context.companion) {
@@ -840,6 +864,7 @@ void Launcher::paint(bool overlay) {
                 if (info) add(gameReleaseYear(info->release_date));
                 if (const auto minutes = gamePlaytime(game, info ? info->playtime_minutes : std::nullopt); minutes && *minutes) add(formatPlaytime(*minutes));
             }
+            if (isGame(game)) add(playNextReason(game));
         }
     }
     if (snitchActive()) {
@@ -914,7 +939,7 @@ void Launcher::paint(bool overlay) {
                 context.psfive_caption = game.name == category.title ? count : category.title + L" · " + count;
             } else if (game.kind == GameKind::platform) { // A console tile (Emulacja from the category menu): its games.
                 if (const auto* games = consoleGames(game.platform)) context.psfive_caption = gamesLabel(games->size());
-            }
+            } else if (isGame(game)) context.psfive_caption = playNextReason(game);
         }
         // Szczegóły pod rzędem (psfive_details.cpp): the sheet while it peeks under the buttons, shows or slides away.
         if ((psfiveDetailsShown() || psfive_details_progress_ > 0.001f || (psfive_hub_ > 0.001f && settings_.psfive_details)) && selected_ < cards_.size() && isGame(cards_[selected_].game)) {
@@ -1083,6 +1108,7 @@ void Launcher::paint(bool overlay) {
         context.quick_selected = 1; // Biblioteka when the item is off.
         for (int i = 0; i < count; ++i)
             if (quick_menu::action(i, store, false, context.screenshots_bar, context.quick_bar_mask) == wanted) { context.quick_selected = i; break; }
+            else if (quick_menu::action(i, store, false, context.screenshots_bar, context.quick_bar_mask) == quick_menu::Action::more) context.quick_selected = i; // Under it.
     }
     focusContext(context);
     if (theme_.open && !desktop_mode_ && theme_.bar_shown > 0.003f && !context.snitch) context.quick_circle_x.reset(); // On the item at once.
@@ -1102,6 +1128,7 @@ void Launcher::paint(bool overlay) {
         }
         context.notification = &notice;
     }
+    context.library_filtered = libraryFilteredEmpty();
     if (volume_notice_) context.volume_notice = &*volume_notice_;
     context.volume_level = volume_initialized_ ? last_volume_.level : -1;
     context.volume_muted = volume_initialized_ && last_volume_.muted;

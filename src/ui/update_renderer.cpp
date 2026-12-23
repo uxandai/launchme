@@ -63,7 +63,7 @@ void Renderer::drawWhatsNew() {
     draw(ui::Scrollbar{.x = area.right + 18, .top = area.top, .bottom = area.bottom, .offset = state.scroll, .range = state.range()});
     const auto ok = layout.ok();
     textLine(state.button.empty() ? std::wstring(L"OK") : state.button, ok.left, (ok.top + ok.bottom) * 0.5f, ok.right - ok.left, action_font_.Get(),
-             drawButton(box(ok), state.focus == 0 ? 1.0f : 0.0f, 1, false), DWRITE_TEXT_ALIGNMENT_CENTER);
+             drawPrimary(box(ok), state.focus == 0 ? 1.0f : 0.0f), DWRITE_TEXT_ALIGNMENT_CENTER);
     if (state.second.empty()) return;
     const auto later = layout.second();
     textLine(state.second, later.left, (later.top + later.bottom) * 0.5f, later.right - later.left, action_font_.Get(),

@@ -69,9 +69,11 @@
     bool pad_input_ = false;        // The last button/key came from the pad.
     bool text_field_shown_ = false; // A typing field was active on the previous frame.
     bool menu_open_ = false;
+    int menu_group_ = -1; // The game menu's open submenu.
     bool quick_open_ = false;
     float quick_progress_ = 0;
     int quick_selected_ = 0;
+    bool quick_rest_ = false; // The bar shows what is under Więcej.
     bool category_menu_open_ = false;
     bool category_rail_focus_ = false;
     float category_menu_progress_ = 0;

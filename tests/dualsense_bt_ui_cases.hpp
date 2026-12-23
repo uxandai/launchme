@@ -98,7 +98,7 @@ int LauncherUiTest::dualSenseBluetooth(HWND window) {
     const int toggle = rowIndex(Id::dualsense_bt);
     if (toggle < 0 || app.settings_rows_[toggle].control != Control::toggle || app.settings_rows_[toggle].checked ||
         rowIndex(Id::dualsense_bt_speaker) >= 0 || rowIndex(Id::dualsense_bt_setup) != toggle + 1 ||
-        rowIndex(Id::dualsense_dsx_udp) != toggle + 2 ||
+        rowIndex(Id::dualsense_game_light) != toggle + 2 || rowIndex(Id::dualsense_dsx_udp) != toggle + 3 ||
         app.settings_rows_[toggle].description.find(tr(L"Wymaga instalacji sterowników")) == std::wstring::npos) return 31102;
     app.settings_state_.selected[app.settings_state_.category] = toggle + 1; // The drivers' row, the switch above it.
     app.ensureSettingVisible();

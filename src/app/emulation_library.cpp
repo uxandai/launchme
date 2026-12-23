@@ -23,6 +23,7 @@ bool Launcher::srmCollectionsHidden() const { return settings_.show_emulation ||
 
 void Launcher::startRomScan() {
     if (!runtime_started_ && !hwnd_) return;
+    rommRead(); // The Stores' tab of the RomM server is there from the start.
     const auto generation = ++rom_scan_generation_;
     if (settings_.emulation_source != AppSettings::EmulationSource::roms) {
         // Steam's shortcuts again: the folder's games leave (the setup stays for games added by hand).
@@ -66,6 +67,7 @@ void Launcher::onRomScan(uint64_t generation, std::shared_ptr<const emulation_sc
     rom_scanning_ = false;
     const bool was_active = romLibraryActive();
     emulation_setup_ = std::move(setup);
+    rommLook();
     if (rom_folder_notice_) { // A ROM folder picked in Dodaj grę: what it holds.
         rom_folder_notice_ = false;
         if (romLibraryActive())

@@ -53,6 +53,10 @@ no HTML UI. English, Polish, Brazilian Portuguese, Spanish, German and French.
 - **Emulation**: a setup wizard that uses your ES-DE, EmuDeck or RetroDECK folders or prepares everything itself:
   emulators from their own projects, folders per console, your own BIOS files recognised by checksum
   ([guide](docs/emulation.md)). Emulators found or picked per game (xbased for original Xbox CHD images).
+- **Your RomM server**: browse the ROM library you keep on another computer and download games from it straight into
+  your ROM folder ([guide](docs/emulation.md#your-romm-server)).
+- **Apps** beside the games: Discord, Spotify, Stremio, VLC, store launchers and your own programs, in a collection of
+  their own.
 - **Library** offers Grid, List, Wall, Album, Cinematic, Detailed, Coverflow and Big Box views with variants, filters, smart collections
   and Steam collections. Choose where platforms and collections appear, arrange their tiles, set backgrounds
   and pick collection logos. Restore hidden items in **Settings → Library → Platform and collection visibility**.
@@ -169,7 +173,8 @@ Copyright © 2026 uxandai. [GNU GPL v3 or later](LICENSE) (releases up to 0.3.2:
 `plugin-packages/licenses/` and `assets/companion-embeddings/`; studio logos from HVR88's
 [Monochrome Gaming Logos](https://github.com/HVR88/Monochrome-Gaming-Logos), case fronts from Twicethedad's
 [Game Cases](https://github.com/Twicethedad/Game-Cases) (MIT). The recomp catalogue is
-[RecompLauncher](https://recomplauncher.com)'s, by Ripalda ([elripalda](https://github.com/elripalda/RecompLauncher), GPL-3.0). Switch games are built with
+[RecompLauncher](https://recomplauncher.com)'s, by Ripalda ([elripalda](https://github.com/elripalda/RecompLauncher), GPL-3.0), with more ports from [recompiled-games-list](https://github.com/wangxiaoxiang5599/recompiled-games-list) by
+wangxiaoxiang5599 (CC BY 4.0). Switch games are built with
 [nxnative](https://github.com/seedds/nxnative) (MIT), listed by [nx-game-list](https://github.com/heyflorin/nx-game-list), with
 pictures from [titledb](https://github.com/blawar/titledb). Deals come from the stores
 themselves and from [CheapShark](https://www.cheapshark.com), [GamerPower](https://www.gamerpower.com) and

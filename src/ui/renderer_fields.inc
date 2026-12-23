@@ -223,6 +223,7 @@
     }
     Cover file_browser_preview_;
     Cover notification_cover_;
+    D2D1_RECT_F notification_undo_{}; // The toast's "Cofnij" as last drawn; empty without one.
     Cover snitch_avatar_; // Snitch: the profile shortcut's picture (ViewContext::snitch_avatar).
     Cover custom_poster_; // Dodaj / Edytuj grę: the poster beside the fields (ViewContext::custom_poster).
     std::array<Cover, 6> props_art_; // Właściwości gry → Grafika: cover, poster, landscape, hero, logo, disc previews.
@@ -615,6 +616,7 @@
     bool createDesktopFonts();
     bool desktop_viewport_ = false;
     bool handheld_ = false;
+    int text_size_ = 0; // AppSettings::tv_text.
     float desktop_pane_height_ = 0;
     std::vector<settings_ui::Rect> desktop_chips_;
     std::vector<settings_ui::Rect> desktop_filter_chips_;

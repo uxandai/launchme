@@ -190,6 +190,22 @@ std::vector<Game> Launcher::collectDownloads(std::vector<downloads_ui::Row>& row
     };
     if (recomps_.job) recomp(*recomps_.job, true);
     for (const auto& job : recomps_.queue) recomp(job, false);
+    // Games coming from the RomM server.
+    const auto rom = [&](const launcher_state::Romm::Job& job, bool moving) {
+        Game game; game.source = GameSource::custom; game.kind = GameKind::store; game.installed = false;
+        game.source_id = "romm:" + std::to_string(job.rom.id); game.name = job.rom.name; game.platform = job.platform;
+        downloads_ui::Row row; row.store = L"RomM"; row.moving = moving;
+        row.destination = job.folder.wstring();
+        row.tone = romm_ui::tone(job.platform);
+        row.status = !moving ? tr(L"W kolejce") : job.progress.unpacking ? tr(L"Rozpakowywanie") : tr(L"Pobieranie");
+        if (moving && job.progress.total) {
+            row.fraction = std::clamp(static_cast<float>(static_cast<double>(job.progress.done) / static_cast<double>(job.progress.total)), 0.0f, 1.0f);
+            row.done_bytes = job.progress.done; row.total_bytes = job.progress.total; row.amount = amountText(row.done_bytes, row.total_bytes);
+        }
+        found.emplace_back(std::move(game), std::move(row));
+    };
+    if (romm_.job) rom(*romm_.job, true);
+    for (const auto& job : romm_.queue) rom(job, false);
     for (const auto& [id, downloads] : plugin_downloads_) {
         const auto* owner = plugins_.find(id);
         if (!owner || !owner->enabled || !owner->error.empty()) continue;
@@ -354,6 +370,11 @@ void Launcher::downloadButtons(const Game& game, downloads_ui::Row& row) const {
         else add(Act::unqueue, trKey(L"Usuń z kolejki"));
         return;
     }
+    if (game.source_id.starts_with("romm:")) {
+        if (row.moving) add(Act::stop, asked ? trKey(L"Na pewno przerwać?") : trKey(L"Przerwij"), false, asked);
+        else add(Act::unqueue, trKey(L"Usuń z kolejki"));
+        return;
+    }
     if (const int position = installQueuePosition(game)) {
         if (position > 1) add(Act::first, trKey(L"Na początek"), true);
         add(Act::unqueue, trKey(L"Usuń z kolejki"));
@@ -400,7 +421,8 @@ void Launcher::openDownloads() {
     downloads_games_ = downloadRows(downloads_state_.rows);
     refreshDownloadStorage(now, true);
     downloads_state_.telemetry = download_telemetry_.state();
-    downloads_state_.back = downloads_games_.empty();
+    downloads_state_.store = downloads_games_.empty() && storeTabCount() > 0 && profileAllows(profiles::Action::stores);
+    downloads_state_.back = downloads_games_.empty() && !downloads_state_.store;
     downloads_glide_.valid = false;
     screen_ = ScreenMode::downloads;
     rebuildCards(true);
@@ -474,7 +496,8 @@ void Launcher::refreshDownloads() {
     rebuildCards(false);
     selected_ = 0;
     for (size_t i = 0; i < downloads_games_.size(); ++i) if (gameKey(downloads_games_[i]) == focused) selected_ = i;
-    if (downloads_games_.empty()) downloads_state_.back = true;
+    downloads_state_.store = downloads_games_.empty() && storeTabCount() > 0 && profileAllows(profiles::Action::stores);
+    if (downloads_games_.empty() && !downloads_state_.store) downloads_state_.back = true;
     downloads_state_.button = 0;
     const auto view = renderer_.viewport();
     const downloads_ui::Layout layout{view.width, view.height};
@@ -565,6 +588,14 @@ void Launcher::requestDownloadArt(const Game& game) {
             return;
         }
     }
+    if (const auto id = romm_ui::idOf(game.source_id)) { // The server's cover, through the same loader.
+        const auto* rom = romm_.library ? romm_.library->rom(id) : nullptr;
+        if (rom && !rom->cover.empty() && !recomps_.picture_failed.contains(rom->cover)) {
+            if (const auto found = recomps_.pictures.find(rom->cover); found != recomps_.pictures.end()) { art_.at(key).cover = found->second.bytes; art_.resize(key); }
+            else requestRecompArt();
+            return;
+        }
+    }
     const Game* local = &game;
     if (game.source_id.starts_with("plugin-download:")) {
         local = nullptr;
@@ -649,7 +680,7 @@ void Launcher::downloadsMove(int amount) {
     auto& state = downloads_state_;
     const int count = static_cast<int>(downloads_games_.size());
     if (state.back) {
-        if (amount > 0 && count) { state.back = false; selected_ = 0; audio_.navigate(); }
+        if (amount > 0 && (count || state.store)) { state.back = false; selected_ = 0; audio_.navigate(); }
         else { navigationBoundary(); return; }
     } else {
         const int next = static_cast<int>(selected_) + (amount > 0 ? 1 : -1);
@@ -684,6 +715,7 @@ void Launcher::downloadsSide(int amount) {
 
 void Launcher::downloadsAccept() {
     if (!downloadsOpen()) return;
+    if (!downloads_state_.back && downloads_state_.store) { openStores(); return; }
     if (downloads_state_.back || selected_ >= downloads_games_.size()) { back(); return; }
     const auto& buttons = downloads_state_.rows[selected_].buttons;
     if (buttons.empty()) return; // Finishing: nothing to do with it any more.
@@ -702,7 +734,8 @@ void Launcher::downloadAct(size_t index, downloads_ui::Act act) {
     case Act::open: openDownloadSource(game, row); return;
     case Act::unqueue:
         audio_.context();
-        if (game.source_id.starts_with("recomp:")) recompCancel(game.source_id.substr(7)); else unqueueInstall(game);
+        if (game.source_id.starts_with("recomp:")) recompCancel(game.source_id.substr(7));
+        else if (const auto id = romm_ui::idOf(game.source_id)) rommCancel(id); else unqueueInstall(game);
         break;
     case Act::first: {
         const auto found = std::find_if(install_queue_.begin(), install_queue_.end(), [&](const Game& queued) { return gameKey(queued) == key; });
@@ -714,6 +747,7 @@ void Launcher::downloadAct(size_t index, downloads_ui::Act act) {
         audio_.context();
         if (!asked && game.source != GameSource::battlenet) { downloads_state_.confirm = key; break; } // The button asks; pressing it again stops.
         if (game.source_id.starts_with("recomp:")) { recompCancel(game.source_id.substr(7)); break; }
+        if (const auto id = romm_ui::idOf(game.source_id)) { rommCancel(id); break; }
         if (gameKey(gog_install_ui_.game) == key && gog_install_ui_.snapshot.busy()) { // As its dialog's own button.
             auto& ui = gog_install_ui_;
             const bool open = std::exchange(ui.open, true);
@@ -747,6 +781,7 @@ void Launcher::openDownloadSource(const Game& game, const downloads_ui::Row& row
     }
     audio_.context();
     if (game.source_id.starts_with("recomp:")) { openRecomp(game.source_id.substr(7)); return; }
+    if (romm_ui::idOf(game.source_id)) { openStores(); openStoreTab(store_hub::tab_count); return; }
     if (unqueueInstall(game)) return; // A queued game leaves the queue.
     switch (game.source) {
     case GameSource::steam:
@@ -774,6 +809,7 @@ void Launcher::downloadsClick(float x, float y) {
     const downloads_ui::Layout layout{view.width, view.height};
     if (layout.back().contains(x, y)) { back(); return; }
     auto& state = downloads_state_;
+    if (state.store && layout.store().contains(x, y)) { state.back = false; downloadsAccept(); return; }
     const int row = layout.hit(x, y, static_cast<int>(downloads_games_.size()), state.scroll);
     if (row < 0 || static_cast<size_t>(row) >= state.rows.size()) return;
     const int button = layout.hitButton(state.rows[static_cast<size_t>(row)], row, x, y, state.scroll);
@@ -788,5 +824,5 @@ void Launcher::downloadsClick(float x, float y) {
 bool Launcher::downloadsHover(float x, float y) const {
     const auto view = renderer_.viewport();
     const downloads_ui::Layout layout{view.width, view.height};
-    return layout.back().contains(x, y) || layout.hit(x, y, static_cast<int>(downloads_games_.size()), downloads_state_.scroll) >= 0;
+    return layout.back().contains(x, y) || (downloads_state_.store && layout.store().contains(x, y)) || layout.hit(x, y, static_cast<int>(downloads_games_.size()), downloads_state_.scroll) >= 0;
 }

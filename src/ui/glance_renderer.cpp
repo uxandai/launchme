@@ -263,16 +263,16 @@ void Renderer::drawGlance() {
         textLine(notice,back.right+280,cy,refresh.left-20-(back.right+280),friend_status_font_.Get(),palette::muted(),DWRITE_TEXT_ALIGNMENT_TRAILING);
     for (int i = 0; i < glance::section_count; ++i) drawButtonGlass(box(layout.tab(i)),1,false,state.hover == -10-i);
     const auto selected_tab = layout.tabPosition(state.motion_valid ? state.tab_motion.value : static_cast<float>(glance_ui::tabIndex(state.section)));
+    if (tab_focus < 0.999f) { // The open tab while the news have the focus: a lighter glass.
+        brush(gray(1,0.16f*(1-tab_focus)));
+        target_->FillRoundedRectangle(pill(box(selected_tab)),solid_.Get());
+    }
     drawButtonFocus(box(selected_tab),tab_focus);
     for (int i = 0; i < glance::section_count; ++i) {
         const auto tab = layout.tab(i);
         const float ink_focus = tab_focus*std::clamp(1-std::abs(selected_tab.left-tab.left)/(tab.right-tab.left),0.0f,1.0f);
         textLine(glance_ui::title(i),tab.left+8,(tab.top+tab.bottom)*0.5f,tab.right-tab.left-16,
             settings_body_font_.Get(),buttonInk(ink_focus),DWRITE_TEXT_ALIGNMENT_CENTER);
-    }
-    if (tab_focus < 0.999f) {
-        const float cx = (selected_tab.left+selected_tab.right)*0.5f;
-        line(cx-14,selected_tab.bottom+7,cx+14,selected_tab.bottom+7,gray(0.85f,1-tab_focus),2);
     }
     if (!state.chip_widths.empty() && state.chip_widths.size() == state.feed.chips.size()) {
         target_->PushAxisAlignedClip(D2D1::RectF(layout.left-4,170,viewport_.width-layout.left+4,224),D2D1_ANTIALIAS_MODE_PER_PRIMITIVE);

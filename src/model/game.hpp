@@ -18,7 +18,8 @@
 // multimc: Minecraft instances of MultiMC / Prism Launcher / PolyMC, src/library/multimc.hpp.
 // amazon: Amazon Games through the optional Nile helper, src/store/amazon.hpp.
 // itch: itch.io owned games via API v2, src/store/itch.hpp.
-enum class GameSource { steam, gog, battlenet, ea, ubisoft, epic, custom, xbox, drmfree, multimc, amazon, itch, gacha };
+// app: programs that are no games (Aplikacje: Discord, Spotify, the store clients), src/library/apps.hpp.
+enum class GameSource { steam, gog, battlenet, ea, ubisoft, epic, custom, xbox, drmfree, multimc, amazon, itch, gacha, app };
 inline constexpr std::array<GameSource, 10> pc_sources{GameSource::gog, GameSource::battlenet, GameSource::ea, GameSource::ubisoft, GameSource::epic,
                                                       GameSource::xbox, GameSource::multimc, GameSource::amazon, GameSource::itch, GameSource::gacha};
 // category/settings are XMB home tiles: a Steam collection (app_id = category index) and the Settings shortcut.
@@ -54,7 +55,7 @@ struct GameAction {
 };
 
 // macOS: what the installed game's program was built for (src/library/mac_build.hpp).
-enum class MacBuild : uint8_t { unknown, apple_silicon, intel, windows };
+enum class MacBuild : uint8_t { unknown, apple_silicon, intel, windows, intel32 }; // intel32: no macOS since 10.15 starts it.
 
 struct Game {
     uint32_t app_id = 0; // Steam only; never put another store's numeric ID here.
@@ -128,6 +129,7 @@ struct Game {
     // "PS2", "PC") for DRM-free, custom PC games and Steam non-Steam shortcuts. Leaves platform,
     // kind, source and gameKey() untouched so launching, art cache and origin badge stay intact.
     std::wstring display_platform;
+    bool past = false; // Profil → Dawniej grane: a page of a game that left the library (src/library/past_games.hpp).
     MacBuild mac_build = MacBuild::unknown; // Display only (Launcher::macBuildFor): never saved.
 };
 
@@ -145,6 +147,7 @@ inline const char* sourceSlug(GameSource source) {
     case GameSource::amazon: return "amazon";
     case GameSource::gacha: return "gacha";
     case GameSource::itch: return "itch";
+    case GameSource::app: return "app";
     default: return "steam";
     }
 }
@@ -163,6 +166,7 @@ inline const wchar_t* sourceName(GameSource source) {
     case GameSource::amazon: return L"Amazon Games";
     case GameSource::gacha: return L"Gacha";
     case GameSource::itch: return L"itch.io";
+    case GameSource::app: return tr(L"Aplikacje");
     default: return L"Steam";
     }
 }
@@ -175,7 +179,9 @@ inline std::wstring artworkTitle(const Game& game) {
 
 // Games launched straight from a file on disk (user-added or found in DRM-free folders):
 // not installed means the file is missing, never "install".
-inline bool localFileGame(GameSource source) { return source == GameSource::custom || source == GameSource::drmfree; }
+inline bool localFileGame(GameSource source) { return source == GameSource::custom || source == GameSource::drmfree || source == GameSource::app; }
+// A program beside the games (Aplikacje): it opens; no details page, play time, achievements or place among recent games.
+inline bool appEntry(const Game& game) { return game.source == GameSource::app; }
 // A tile of the home screen's Launchery row (src/app/store_hub.cpp): an installed store client or front end,
 // not a game of the library. It opens its program; it has no editor, no removal and no play history.
 inline bool launcherTile(const Game& game) { return game.source == GameSource::custom && game.source_id.starts_with("launcher:"); }
@@ -187,6 +193,8 @@ inline GameSource platformSource(GameSource source) { return source == GameSourc
 // A game added by hand without its file yet (one to play next, or one played elsewhere): its action
 // asks for the file ("Wskaż plik") instead of reporting it missing.
 inline bool fileNotChosen(const Game& game) { return game.source == GameSource::custom && !game.source_id.empty() && game.play_action.target.empty(); }
+// Left the library and nothing here can bring it back; Steam still installs its own.
+inline bool goneGame(const Game& game) { return game.past && !(game.source == GameSource::steam && game.kind == GameKind::steam); }
 inline const wchar_t* missingFileLabel(const Game& game) { return fileNotChosen(game) ? tr(L"Wskaż plik") : tr(L"Brak pliku"); }
 // On the tile: nothing for a game without its file yet (its button and the hints say „Wskaż plik”).
 inline const wchar_t* missingFileBadge(const Game& game) { return fileNotChosen(game) ? L"" : tr(L"Brak pliku"); }
@@ -240,6 +248,7 @@ inline std::string gameCacheKey(const Game& game) {
 }
 
 inline const wchar_t* primaryActionLabel(const Game& game) {
+    if (goneGame(game)) return tr(L"Brak w bibliotece");
     if (game.openbnet_managed && !game.installed) {
         if (game.installation.playable) return tr(L"Graj");
         if (game.installation.phase == InstallPhase::paused) return tr(L"Wznów");

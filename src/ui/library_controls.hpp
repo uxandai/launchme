@@ -64,6 +64,8 @@ struct State {
     bool open() const { return panel != Panel::none; }
     bool typing() const { return search && focus == search_button && !open(); }
 };
+// An empty view's "Wyczyść filtry", in the middle of the screen.
+inline settings_ui::Rect clearButton(float width, float height) { return {width * 0.5f - 130, height * 0.5f + 50, width * 0.5f + 130, height * 0.5f + 102}; }
 // The top bar, left to right: Back (grid_layout::hitBack), the category tabs in place of the
 // title (library_tabs, grid_layout.hpp), the filters, the magnifier, the view icon.
 struct Layout {
@@ -105,7 +107,7 @@ struct Layout {
 namespace views {
 constexpr float width = 400, padding = 28;
 // The options under the selector, by view. Wariant comes first in a family of several views (Lista,
-// Kinowy, Szczegółowy, Coverflow: library_view::variants), then the shown view's own options.
+// Kinowy, Coverflow: library_view::variants), then the shown view's own options.
 enum class Option {
     variant, grid_art, grid_columns, grid_collections, list_year, list_playtime, list_rating, cinematic_platform, cinematic_played,
     cinematic_playtime, overview_columns, list_plus_steelbook, bookshelf_gray, bookshelf_platform, stage_summary, stage_dim, album_slant
@@ -120,12 +122,12 @@ inline OptionList options(library_view::View view) {
     // Platform, last played and playtime beside the year (the sideways and column synopses).
     case View::cinematic: return {{Option::variant, Option::cinematic_platform, Option::cinematic_played, Option::cinematic_playtime}, 4};
     case View::overview: return {{Option::variant, Option::overview_columns}, 2};
-    case View::stage: return {{Option::variant, Option::stage_summary, Option::stage_dim}, 3}; // Przyciemnij tło: every Scena's.
-    case View::album: return {{Option::variant, Option::stage_summary, Option::album_slant}, 3}; // Ukośnie: every Album's.
+    case View::stage: return {{Option::stage_summary, Option::stage_dim}, 2}; // Przyciemnij tło: every Scena's.
+    case View::album: return {{Option::stage_summary, Option::album_slant}, 2}; // Ukośnie: every Album's.
     case View::wall: return {{Option::stage_summary}, 1};
-    case View::big_box: return {}; // Nothing to choose.
+    case View::detailed: case View::big_box: return {}; // Nothing to choose.
     case View::bookshelf: return {{Option::variant, Option::bookshelf_gray, Option::bookshelf_platform}, 3};
-    default: return {{Option::variant}, 1}; // Szczegółowy's Karta, Coverflow's flat carousels.
+    default: return {{Option::variant}, 1}; // Coverflow's flat carousels.
     }
 }
 inline int optionCount(library_view::View view) { return options(view).count; }

@@ -16,7 +16,7 @@ constexpr float above_bottom = row_center - focus_tile * 0.5f - 26;
 constexpr float label_left = anchor_x + focus_tile * 0.5f + focus_item * 0.5f + 24;
 constexpr float poster_aspect = 2.0f / 3.0f, landscape_aspect = 920.0f / 430.0f;
 enum class Art { square, poster, landscape };
-inline float sizeScale(int size) { return 0.8f + std::clamp(size, 0, 2) * 0.2f; }
+inline float sizeScale(int percent) { return std::clamp(percent, 70, 130) / 100.0f; }
 inline float artHeight(float width, bool posters) { return posters ? width / poster_aspect : width; }
 inline float rowOffset(bool posters, float scale = 1) { return (artHeight(focus_tile, posters) * scale - focus_tile) * 0.5f; }
 inline float columnItemHeight(bool focused, Art art, float scale = 1) {

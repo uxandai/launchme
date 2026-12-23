@@ -24,6 +24,7 @@ void Launcher::closeQuick() {
     if (device_popup_ && !device_popup_->overlay) closeDevicePopup();
     if (music_.popup_open) closeMusicPopup();
     quick_open_ = false;
+    quick_rest_ = false;
     InvalidateRect(hwnd_, nullptr, FALSE);
 }
 
@@ -31,13 +32,27 @@ uint32_t Launcher::quickBarMask() const {
     return (settings_.quick_bar_mask & ~(quick_menu::bar_item::screenshots | quick_menu::bar_item::music | quick_menu::bar_item::friends)) |
            (settings_.screenshots_bar ? quick_menu::bar_item::screenshots : 0u) |
            (settings_.music_bar ? quick_menu::bar_item::music : 0u) |
-           (settings_.friends_bar ? quick_menu::bar_item::friends : 0u);
+           (settings_.friends_bar ? quick_menu::bar_item::friends : 0u) |
+           (settings_.quick_bar_fold ? quick_menu::bar_item::fold : 0u) |
+           (quick_rest_ ? quick_menu::bar_item::rest : 0u);
 }
 
 void Launcher::quickBack() {
     if (music_.popup_open) closeMusicPopup();
     else if (device_popup_ && !device_popup_->overlay) devicePopupKey(VK_ESCAPE, false);
+    else if (quick_rest_) quickFold(true);
     else closeQuick();
+}
+
+// Więcej on the bar: the other items take its place; Wstecz (or B) brings the first ones back, on Więcej.
+void Launcher::quickFold(bool back) {
+    quick_rest_ = !back;
+    const int count = quick_menu::count(quick_menu::store_slots, false, settings_.screenshots_bar, quickBarMask());
+    quick_selected_ = std::min(1, count - 1);
+    if (back) for (int i = 0; i < count; ++i)
+        if (quick_menu::action(i, quick_menu::store_slots, false, settings_.screenshots_bar, quickBarMask()) == quick_menu::Action::more) quick_selected_ = i;
+    if (back) audio_.back(); else audio_.context();
+    InvalidateRect(hwnd_, nullptr, FALSE);
 }
 
 void Launcher::quickMove(int amount) {
@@ -59,6 +74,7 @@ void Launcher::quickAccept() {
     if (music_.popup_open) { musicPopupKey(VK_RETURN, false); return; }
     if (device_popup_ && !device_popup_->overlay) { devicePopupAccept(); return; }
     const auto action = quick_menu::action(quick_selected_, quick_menu::store_slots, false, settings_.screenshots_bar, quickBarMask());
+    if (action == quick_menu::Action::more || action == quick_menu::Action::less) { quickFold(action == quick_menu::Action::less); return; }
     // Kontrolery and Dźwięk as the compact menu over the button: the bar stays.
     if ((action == quick_menu::Action::controllers || action == quick_menu::Action::audio) && devicePopupWanted()) {
         openDevicePopup(action == quick_menu::Action::audio ? devices::Panel::audio : devices::Panel::controllers, false);
@@ -283,6 +299,7 @@ void Launcher::openContextMenu() {
     }
     if (isGame(cards_[selected_].game)) requestCaseExtras(cards_[selected_].game); // Its manual, for the next time.
     menu_manual_ = isGame(cards_[selected_].game) && gameManualAvailable(cards_[selected_].game); // Asked once: it looks for the file.
+    menu_group_ = -1;
     if (!context_menu::rows(menuRows())) { navigationBoundary(); return; } // Nothing in it for this profile.
     cancelEnterHold(); menu_open_ = true; menu_selected_ = 0;
     library_menu_from_action_ = psfiveActions(); // PSfive buttons: the menu unfolds from "…".
@@ -325,6 +342,27 @@ void Launcher::menuMove(int amount) {
     InvalidateRect(hwnd_, nullptr, FALSE);
 }
 
+void Launcher::openMenuGroup(int group) {
+    menu_group_ = group;
+    menu_selected_ = 0;
+    menu_glide_ = {};
+    audio_.context();
+    InvalidateRect(hwnd_, nullptr, FALSE);
+}
+
+bool Launcher::closeMenuGroup() {
+    if (!menu_open_ || menu_group_ < 0) return false;
+    const int group = std::exchange(menu_group_, -1);
+    const auto rows = menuRows();
+    menu_selected_ = 0;
+    for (int row = 0; row < context_menu::rows(rows); ++row)
+        if (context_menu::opens(context_menu::item(row, rows)) == group) menu_selected_ = row;
+    menu_glide_ = {};
+    audio_.back();
+    InvalidateRect(hwnd_, nullptr, FALSE);
+    return true;
+}
+
 void Launcher::menuAccept() {
     if (!menu_open_) return;
     if (moving_tile_) { commitTileMove(); return; }
@@ -343,6 +381,7 @@ void Launcher::menuAccept() {
         return;
     }
     if (cards_.empty()) return;
+    if (const int group = context_menu::opens(item); group >= 0) { openMenuGroup(group); return; }
     const auto game = cards_[selected_].game;
     switch (item) {
     case Item::suspend: dismissMenu(); freezeGame(gameKey(game), true); break;

@@ -212,7 +212,7 @@ void Launcher::openProfile() {
     if (friends_open_) closeFriends();
     if (!profileAvailable() || profile_.open) return;
     cancelEnterHold(); cancelTabHold(); closeKeyboard(); dismissMenu(); closeQuick();
-    loadProfileData();
+    loadProfileData(); notePastGames();
     const float alpha = desktop_mode_ ? 1.0f : profile_.alpha; // Desktop switches instantly; TV fades in.
     profile_ = {};
     profile_.alpha = alpha;
@@ -367,7 +367,7 @@ void Launcher::rebuildProfile() {
     const auto coverSlot = [&](const std::string& key) -> size_t {
         for (size_t i = 0; i < profile_slots_.size(); ++i)
             if (profile_slots_[i].kind == ProfileSlot::Kind::cover && profile_slots_[i].key == key) return i;
-        if (!games.contains(key)) return profile_ui::no_image;
+        if (!games.contains(key) && !past_games_.contains(key)) return profile_ui::no_image;
         profile_slots_.push_back({ProfileSlot::Kind::cover, key, {}});
         return profile_slots_.size() - 1;
     };
@@ -501,6 +501,19 @@ void Launcher::rebuildProfile() {
     add(static_cast<int>(GameSource::drmfree), GameSource::drmfree, L"DRM-free", "drmfree", tr(L"Katalogi na dysku"), false);
     add(static_cast<int>(GameSource::custom), GameSource::custom, tr(L"Moje gry"), {}, tr(L"Dodane ręcznie"), false);
 
+    // Dawniej grane: played once, in the library no more.
+    profile_past_ = pastGames();
+    if (profile_past_.size() > profile_ui::max_past) profile_past_.resize(profile_ui::max_past);
+    p.past.clear();
+    for (const auto& game : profile_past_) {
+        const auto key = gameKey(game);
+        const auto minutes = gamePlaytime(game).value_or(0);
+        auto line = game.last_played ? when(game.last_played, today) : std::wstring{};
+        if (const auto won = history_.progress.find(key); won != history_.progress.end() && won->second.unlocked)
+            line += (line.empty() ? L"" : L"  \u00b7  ") + counts::achievements(won->second.unlocked);
+        p.past.push_back({key, game.name, minutes ? hoursMinutes(minutes) : std::wstring{}, std::move(line), coverSlot(key)});
+    }
+
     // Keep the focus on something that still exists.
     if (p.focus.section != Section::close && !p.count(p.focus.section)) p.focus = {Section::close, 0};
     p.focus.item = std::clamp(p.focus.item, 0, std::max(0, static_cast<int>(p.count(p.focus.section)) - 1));
@@ -522,6 +535,7 @@ void Launcher::bindProfileArt() {
         if (art && art->cover) { renderer_.setProfileImage(i, art->cover); continue; }
         const auto game = std::find_if(public_library_.begin(), public_library_.end(), [&](const Game& item) { return gameKey(item) == slot.key; });
         if (game != public_library_.end()) requestArt(*game, CoverMessage::Kind::cover);
+        else if (const auto past = past_games_.find(slot.key); past != past_games_.end()) requestArt(past_games::game(past->second), CoverMessage::Kind::cover);
     }
 }
 
@@ -634,7 +648,7 @@ void Launcher::profileMove(int dx, int dy) {
     const profile_ui::Layout layout{view.width, view.height, profileDocked()};
     const auto before = p.focus;
     const auto columns = [&](Section section) {
-        return section == Section::completion ? layout.completionColumns() : section == Section::platforms ? layout.platformColumns() : 1;
+        return section == Section::completion || section == Section::past ? layout.completionColumns() : section == Section::platforms ? layout.platformColumns() : 1;
     };
     const auto enter = [&](int direction) {
         // The next section with something in it, up or down.
@@ -690,6 +704,13 @@ void Launcher::profileAccept() {
     case Section::top: if (focus.item < static_cast<int>(p.top.size())) key = p.top[static_cast<size_t>(focus.item)].key; break;
     case Section::recent: if (focus.item < static_cast<int>(p.recent.size())) key = p.recent[static_cast<size_t>(focus.item)].key; break;
     case Section::completion: if (focus.item < static_cast<int>(p.completion.size())) key = p.completion[static_cast<size_t>(focus.item)].key; break;
+    case Section::past: {
+        if (focus.item >= static_cast<int>(profile_past_.size())) return;
+        const auto chosen = profile_past_[static_cast<size_t>(focus.item)];
+        closeProfile();
+        openDetails(chosen);
+        return;
+    }
     case Section::platforms: {
         if (focus.item >= static_cast<int>(p.platforms.size())) return;
         const auto& platform = p.platforms[static_cast<size_t>(focus.item)];

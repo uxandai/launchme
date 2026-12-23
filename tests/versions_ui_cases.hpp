@@ -103,8 +103,8 @@ int LauncherUiTest::versionMerge(HWND window) {
     if (swords().size() != 2 || app.versions_.find(sword)) return 9385;
     app.selected_ = swords()[0];
     const auto menu = app.menuRows();
-    if (!menu.merge || context_menu::row(context_menu::Item::merge, menu) < 0) return 9386;
-    app.openContextMenu(); app.menu_selected_ = context_menu::row(context_menu::Item::merge, menu); app.menuAccept();
+    if (!menu.merge || !context_menu::offered(context_menu::Item::merge, menu)) return 9386;
+    app.openContextMenu(); app.menu_selected_ = menuRowOf(app, context_menu::Item::merge); app.menuAccept();
     const auto first = app.cards_[swords()[0]].game;
     const auto& other = gameKey(first) == gameKey(sword) ? sword_hd : sword;
     if (!app.libraryDialogOpen() || ui.page != library_manager_ui::Page::merge || ui.rows.empty() || ui.rows[0].key != gameKey(other) ||

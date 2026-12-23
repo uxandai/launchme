@@ -24,6 +24,7 @@ static std::wstring keyCaption(HintButton button, bool qe) {
     case HintButton::menu: return L"Menu";
     case HintButton::search: return L"F";
     case HintButton::stick_press: return L"O";
+    case HintButton::stick_left: return L"Ctrl+Z";
     }
     return {};
 }
@@ -49,7 +50,10 @@ float Renderer::drawHintGlyph(const InputHint& hint, float x, float cy, float al
         const auto caption = shoulderCaption(device);
         return pill(textAdvance(caption, friend_section_font_.Get()) + 18, caption);
     }
-    if (hint.button == HintButton::stick_press) return pill(std::max(glyph_size + 6, textAdvance(L"R3", friend_section_font_.Get()) + 18), L"R3");
+    if (hint.button == HintButton::stick_press || hint.button == HintButton::stick_left) {
+        const auto* caption = hint.button == HintButton::stick_left ? L"L3" : L"R3";
+        return pill(std::max(glyph_size + 6, textAdvance(caption, friend_section_font_.Get()) + 18), caption);
+    }
     const float cx = x + glyph_size * 0.5f, r = glyph_size * 0.5f;
     if (hint.button == HintButton::drawer) {
         // Menu / Options / +: a small pill with three lines (a plus on Nintendo).
@@ -94,7 +98,8 @@ float Renderer::hintGlyphWidth(const InputHint& hint) {
         return std::max(glyph_size + 6, textAdvance(caption, friend_section_font_.Get()) + 18);
     }
     if (hint.button == HintButton::shoulders) return textAdvance(shoulderCaption(context_->hint_device), friend_section_font_.Get()) + 18;
-    if (hint.button == HintButton::stick_press) return std::max(glyph_size + 6, textAdvance(L"R3", friend_section_font_.Get()) + 18);
+    if (hint.button == HintButton::stick_press || hint.button == HintButton::stick_left)
+        return std::max(glyph_size + 6, textAdvance(hint.button == HintButton::stick_left ? L"L3" : L"R3", friend_section_font_.Get()) + 18);
     if (hint.button == HintButton::drawer) return 30;
     return glyph_size;
 }

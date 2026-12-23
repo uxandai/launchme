@@ -85,6 +85,12 @@ bool Launcher::settingsExtraToggle(const Row& row) {
         settingsChanged(); audio_.context();
         return true;
     }
+    if (row.id == Id::quick_bar_fold) {
+        settings_.quick_bar_fold = !settings_.quick_bar_fold;
+        quick_selected_ = std::clamp(quick_selected_, 0, quick_menu::count(quick_menu::store_slots, false, settings_.screenshots_bar, quickBarMask()) - 1);
+        settingsChanged(); audio_.context();
+        return true;
+    }
     if (row.id == Id::friends_bar) {
         settings_.friends_bar = !settings_.friends_bar;
         quick_selected_ = std::clamp(quick_selected_, 0, quick_menu::count(quick_menu::store_slots, false, settings_.screenshots_bar, quickBarMask()) - 1);
@@ -184,14 +190,15 @@ bool Launcher::settingsExtraToggle(const Row& row) {
         settingsChanged(); audio_.context(); // Visual only.
         return true;
     }
-    if (row.id == Id::boot_video_random || row.id == Id::emulation_launch_intro || row.id == Id::exit_animation || row.id == Id::launch_status || row.id == Id::wallpaper_upscale || row.id == Id::artwork_whole) {
+    if (row.id == Id::boot_video_random || row.id == Id::emulation_launch_intro || row.id == Id::boot_logo || row.id == Id::launch_status || row.id == Id::wallpaper_upscale || row.id == Id::artwork_whole) {
         auto& flag = row.id == Id::boot_video_random ? settings_.boot_video_random :
                      row.id == Id::emulation_launch_intro ? settings_.emulation_launch_intro :
                      row.id == Id::launch_status ? settings_.launch_status :
                      row.id == Id::artwork_whole ? settings_.artwork_whole :
-                     row.id == Id::wallpaper_upscale ? settings_.wallpaper_upscale : settings_.exit_animation;
+                     row.id == Id::wallpaper_upscale ? settings_.wallpaper_upscale : settings_.boot_logo;
         flag = !flag;
         settingsChanged(); audio_.context();
+        if (row.id == Id::boot_logo && flag) startBootLogo(true); // Seen and heard once switched on.
         return true;
     }
     if (row.id == Id::backgrounds_4k) {
@@ -337,12 +344,14 @@ bool Launcher::settingsExtraActivate(const Row& row) {
         } else themeStudio(true);
         return true;
     }
-    if (row.id == Id::overlay_studio) { // Kontrolery → Wygląd nakładki: the studio on its Nakładka tab, back here after.
+    if (row.id == Id::overlay_studio) { // Kontrolery → Wygląd nakładki: the studio on Paski, at the overlay; back here after.
         if (desktop_mode_) setDesktopMode(false);
         themeStudio(true);
         if (themeStudioOpen()) {
             theme_.back_category = settings_state_.category; theme_.back_row = Id::overlay_studio;
-            themeSetTab(static_cast<int>(theme_ui::Tab::overlay));
+            themeSetTab(static_cast<int>(theme_ui::Tab::bar));
+            for (size_t i = 0; i < theme_.options.size(); ++i) if (theme_.options[i].id == Id::guide_overlay) theme_.row = static_cast<int>(i);
+            themeEnsureVisible();
         }
         return true;
     }

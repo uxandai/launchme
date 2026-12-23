@@ -44,6 +44,18 @@ The checksums (`src/library/emulation_bios_known.cpp`) are those listed by
 The system software of the PlayStation 3 and PS Vita is published by Sony. The wizard opens Sony's page; once the file is
 in Downloads, the last step hands it to RPCS3 or Vita3K.
 
+## Your RomM server
+
+[RomM](https://github.com/rommapp/romm) keeps a ROM library on a server of your own. In RomM create a client API token that
+may read games and platforms, and choose to pair it: RomM shows a code for one minute. In launchme open Settings →
+Emulation → RomM server, type the server's address and the code. At home the address may be plain `http`; elsewhere it
+has to be `https`.
+
+The Stores get a RomM tab with the server's games by console. A chosen game goes to its console's folder in your ROM
+folder and joins the library; a game in several files keeps its own folder with the playlist of its discs. launchme only
+reads from the server. The token is kept encrypted, like the other keys. *Disconnect* forgets it and leaves the
+downloaded games.
+
 ## Code
 
 | What | Where |
@@ -51,4 +63,5 @@ in Downloads, the last step hands it to RPCS3 or Vita3K.
 | Sources, versions, installing one emulator, cores | `src/library/emulator_install.*` |
 | The whole run: emulators, cores, folders, BIOS files | `src/library/emulator_setup.*` |
 | Recognising and copying BIOS files | `src/library/emulation_bios.*` |
+| The RomM server: client, tab and settings | `src/library/romm.*`, `src/app/romm.cpp` |
 | The wizard | `src/app/emulator_setup.cpp`; drawn as the installer's card, `src/ui/recomps_renderer.cpp` |

@@ -97,11 +97,15 @@ void Launcher::pcSettingsRows() {
                     settings_.enabled_pc_sources.contains(sourceSlug(GameSource::drmfree))};
             drm.source = GameSource::drmfree; settings_rows_.push_back(std::move(drm));
         }
+        {
+            Row own{Id::pc_platform, Control::platform, tr(L"Aplikacje"), appsSummary(), tr(L"Opcje"), appsShown()};
+            own.source = GameSource::app; settings_rows_.push_back(std::move(own));
+        }
         // The stores that are on, then the others in a fold: most players use two or three of them. A store
         // switched on or off moves at once (pcSettingsActivate keeps the focus on it).
         std::vector<GameSource> off;
         for (const auto source : platformOrder()) {
-            if (source == GameSource::steam || source == GameSource::drmfree) continue;
+            if (source == GameSource::steam || source == GameSource::drmfree || source == GameSource::app) continue;
             if (!settings_.enabled_pc_sources.contains(sourceSlug(source))) { off.push_back(source); continue; }
             platformRow(source, 0);
         }
@@ -119,6 +123,7 @@ void Launcher::pcSettingsRows() {
 
     const auto source = *settings_state_.platform();
     if (source == GameSource::drmfree) { drmSettingsRows(); return; }
+    if (source == GameSource::app) { appsSettingsRows(); return; }
     const auto add = [&](Row row) { row.source = source; settings_rows_.push_back(std::move(row)); };
     if (source == GameSource::steam) {
         // The Steam client's library and launch options, then Aurelia: optional, and only for the
@@ -445,7 +450,7 @@ std::vector<GameSource> Launcher::platformOrder() const {
     std::sort(stores.begin(), stores.end(), [](GameSource a, GameSource b) {
         return CompareStringEx(LOCALE_NAME_USER_DEFAULT, LINGUISTIC_IGNORECASE, sourceName(a), -1, sourceName(b), -1, nullptr, nullptr, 0) == CSTR_LESS_THAN;
     });
-    stores.insert(stores.begin(), {GameSource::steam, GameSource::drmfree});
+    stores.insert(stores.begin(), {GameSource::steam, GameSource::drmfree, GameSource::app});
     return stores;
 }
 
@@ -468,7 +473,7 @@ void Launcher::openPlatformSettings(GameSource source) {
 }
 
 bool Launcher::pcSettingsActivate(const Row& row) {
-    if (drmSettingsActivate(row)) return true;
+    if (drmSettingsActivate(row) || (row.id != Id::pc_platform && appsSettingsActivate(row))) return true;
     if (row.id == Id::pc_platform) {
         if (settings_state_.editing) openPlatformSettings(row.source);
         else if (row.source == GameSource::steam) {
@@ -480,6 +485,7 @@ bool Launcher::pcSettingsActivate(const Row& row) {
             const auto key = sourceSlug(source);
             const bool enabled = !settings_.enabled_pc_sources.erase(key);
             if (enabled) settings_.enabled_pc_sources.insert(key);
+            if (enabled && source == GameSource::app) refreshApps();
             settingsChanged(true); audio_.context();
             // On, it joins the stores above "Więcej platform"; off, it goes into it: the focus goes with it
             // (onto the fold while that is closed).

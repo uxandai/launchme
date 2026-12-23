@@ -288,6 +288,16 @@ int main() {
             if (loaded.xmb_size != size || loaded.xmb_posters != posters || loaded.home_layout != chosen.home_layout) return 26;
         }
     // Flix: two tile sizes, also kept while another layout is selected.
+    // In percent since 0.9.25; the words of older files are read, nonsense is not.
+    if (parseAppSettings("xmb_size=115\n").xmb_size != 115 || parseAppSettings("shelves_size=70\n").shelves_size != 70 ||
+        parseAppSettings("shelves_size=200\nshelves_lift=90\n").shelves_size != 100 || parseAppSettings("shelves_lift=12\n").shelves_lift != 12 ||
+        parseAppSettings("shelves_lift=90\n").shelves_lift || parseAppSettings("flix_size=1x\n").flix_size != 100) return 31;
+    {
+        auto chosen = config; chosen.shelves_size = 125; chosen.shelves_lift = 14; chosen.shelves_logo_center = true;
+        if (!saveAppSettings(chosen, file)) return 32;
+        const auto loaded = loadAppSettings(file);
+        if (loaded.shelves_size != 125 || loaded.shelves_lift != 14 || !loaded.shelves_logo_center) return 32;
+    }
     using FlixSize = AppSettings::FlixSize;
     if (parseAppSettings("").flix_size != FlixSize::normal || parseAppSettings("flix_size=small\n").flix_size != FlixSize::normal ||
         parseAppSettings(" flix_size = large \r\n").flix_size != FlixSize::large ||
@@ -295,6 +305,16 @@ int main() {
     for (const auto size : {FlixSize::normal, FlixSize::large}) {
         auto chosen = config; chosen.home_layout = AppSettings::HomeLayout::xmb; chosen.flix_size = size;
         if (!saveAppSettings(chosen, file) || loadAppSettings(file).flix_size != size) return 32;
+    }
+    if (parseAppSettings("exit_style=spin\ntv_text=3\nless_motion=x\n").exit_style != AppSettings::ExitStyle::trail || parseAppSettings("tv_text=3\n").tv_text ||
+        parseAppSettings("less_motion=900\n").less_motion != 255 || parseAppSettings("").boot_logo || !parseAppSettings("").ui_sound_jingles) return 72;
+    for (const auto style : {AppSettings::ExitStyle::trail, AppSettings::ExitStyle::smear, AppSettings::ExitStyle::tv, AppSettings::ExitStyle::tiles}) {
+        auto chosen = config; chosen.exit_style = style; chosen.tv_text = 2; chosen.less_motion = 5;
+        chosen.boot_logo = chosen.quick_bar_fold = chosen.dualsense_game_light = true; chosen.ui_sound_keys = chosen.ui_sound_jingles = false;
+        if (!saveAppSettings(chosen, file)) return 73;
+        const auto loaded = loadAppSettings(file);
+        if (loaded.exit_style != style || loaded.tv_text != 2 || loaded.less_motion != 5 || !loaded.boot_logo || !loaded.quick_bar_fold ||
+            !loaded.dualsense_game_light || loaded.ui_sound_keys || loaded.ui_sound_jingles) return 73;
     }
     using Shape = AppSettings::TileShape;
     if (parseAppSettings("").tile_shape != Shape::squircle ||
@@ -359,6 +379,8 @@ int main() {
         !loadAppSettings(file).tv_square || loadAppSettings(file).desktop_square) return 31;
     experimental = config; experimental.glass_sweep = true;
     if (AppSettings{}.glass_sweep || !saveAppSettings(experimental, file) || !loadAppSettings(file).glass_sweep) return 30;
+    experimental = config; experimental.dualsense_game_light = true;
+    if (AppSettings{}.dualsense_game_light || !saveAppSettings(experimental, file) || !loadAppSettings(file).dualsense_game_light) return 30;
     experimental = config; experimental.focus_spring = true;
     if (!saveAppSettings(experimental, file) || !loadAppSettings(file).focus_spring || !saveAppSettings(config, file)) return 30;
     // Frames around dialogs, context menus and the walkthrough: off by default, strict 0/1, survives a round trip.

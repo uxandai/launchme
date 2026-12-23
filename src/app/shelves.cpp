@@ -222,6 +222,7 @@ void Launcher::buildShelves() {
     // An emulated one (a ROM with its platform) stands on its console's shelf, not under Moje gry.
     for (const auto& game : custom_library_)
         if (!user_hidden(game)) public_library_.push_back(game);
+    for (auto& game : appLibrary()) if (!user_hidden(game)) public_library_.push_back(std::move(game));
     if (steam) for (const auto& game : uninstalled_library_)
         if (!user_hidden(game) && settings_.show_uninstalled) public_library_.push_back(game);
     // Emulated games: with launchme's own parsers (Ustawienia → Biblioteka → Gry emulowane) the ROM
@@ -276,7 +277,7 @@ void Launcher::buildShelves() {
     recent_games::apply(public_library_, library_state_.last_played, account_, gog_state_.account, epic_state_.account);
     recordLibraryGames(); // Record fallbacks before sorting and grouping this snapshot.
     indexVersions();
-    grouped_library_ = versions_.collapse(public_library_, library_state_.preferred_versions, library_state_.first_seen);
+    grouped_library_ = collapsedLibrary();
     if (screen_ == ScreenMode::details && !detail_games_.empty()) {
         const auto group = versions_.by_game.find(gameKey(detail_games_[0]));
         detail_games_[0].version_group = group == versions_.by_game.end() ? std::string{} : group->second;
@@ -395,6 +396,14 @@ void Launcher::buildShelves() {
         }
         categories_.push_back(std::move(emulation));
     }
+    // Aplikacje: the programs beside the games, by name.
+    if (appsShown()) {
+        Category row{tr(L"Aplikacje")};
+        row.id = "apps";
+        for (const auto& game : public_library_) if (appEntry(game)) row.games.push_back(game);
+        std::stable_sort(row.games.begin(), row.games.end(), [](const Game& a, const Game& b) { return _wcsicmp(a.name.c_str(), b.name.c_str()) < 0; });
+        if (!row.games.empty()) categories_.push_back(std::move(row));
+    }
     // Launchery: the installed store clients and front ends (src/app/store_hub.cpp), off by default.
     if (settings_.show_launchers && storeHubTabs()) {
         if (!store_hub_.machine_known) storeHubDetect(); // Its answer builds the rows again.
@@ -446,12 +455,9 @@ void Launcher::buildShelves() {
         std::vector<Game> updated;
         for (size_t i = 0; i < count; ++i) updated.push_back(*newest[i]);
         if (!updated.empty() && settings_.show_updated_row) categories_.push_back(Category{tr(L"Ostatnio zaktualizowane"), std::move(updated), 0, "updated"});
-        Category discovery{tr(L"Jeszcze niegrane")};
-        discovery.id = "discovery";
-        for (const auto& game : installed_library_)
-            if (!locallyHidden(game) && !game.last_played && (game.installed || game.installation.active() || settings_.show_uninstalled) && discovery.games.size() < 8) discovery.games.push_back(game);
-        if (!discovery.games.empty() && settings_.show_discovery_row) categories_.push_back(std::move(discovery));
     }
+    if (settings_.show_discovery_row)
+        if (auto games = playNextGames(); !games.empty()) categories_.push_back(Category{tr(L"Zagraj w to"), std::move(games), 0, "discovery"});
     // Nowe w Game Pass: the account's Game Pass games in the catalog's own "recently added" order
     // (helper `library`), installed or not: the row is where they are found.
     if (!xbox_state_.account.empty() && !xbox_state_.gamepass_recent.empty()) {
@@ -780,6 +786,10 @@ bool Launcher::mistTop() const {
            screen_ == ScreenMode::shelves;
 }
 
+float Launcher::shelfScale() const {
+    return settings_.mist_top ? 1.0f : std::clamp(settings_.shelves_size, AppSettings::TileSize::least, AppSettings::TileSize::most) / 100.0f;
+}
+
 bool Launcher::shelfPosters() const {
     if (desktop_mode_ || (!settings_.shelves_posters && !settings_.mist_top) || settings_.home_layout != AppSettings::HomeLayout::shelves ||
         screen_ != ScreenMode::shelves || category_ >= categories_.size()) return false;
@@ -799,10 +809,10 @@ bool Launcher::shelfWideCard(size_t index) const {
 // Wygląd Steam: one height for the whole row, the focused tile included; see carousel::steam_row.
 void Launcher::steamTarget(size_t index, const Viewport& view, float inset, float& x, float& y, float& size, float& aspect) const {
     const bool wide = shelfWideCard(0);
-    size = carousel::steam_row::height;
+    size = carousel::steam_row::height * shelfScale();
     aspect = carousel::steam_row::aspect(index, wide);
-    x = inset + carousel::steam_row::left(index, selected_, wide, view.width - inset);
-    y = carousel::bottom(view.height) - size - (quick_open_ ? 100.0f : 0.0f);
+    x = inset + carousel::steam_row::left(index, selected_, wide, view.width - inset, shelfScale());
+    y = carousel::bottom(view.height, settings_.shelves_lift, size) - size - (quick_open_ ? 100.0f : 0.0f);
 }
 
 // The tiles that open the launcher's own screens, for the first row: Wszystkie gry (with a

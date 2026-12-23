@@ -90,8 +90,8 @@ void Renderer::drawDetails() {
     actions.plugin = context_->detail_comparison ? context_->detail_comparison_action : -2;
     actions.close = context_->detail_close_action;
     actions.cloud = context_->detail_cloud_action;
-    actions.description = details_layout::description_action;
-    actions.facts = details_layout::facts_action;
+    if (context_->detail_description_card) actions.description = details_layout::description_action;
+    if (context_->detail_facts_card) actions.facts = details_layout::facts_action;
     actions.playtime = !context_->detail_last_played.empty() || game.store_playtime_minutes || (info && info->playtime_minutes && *info->playtime_minutes);
     if (media) {
         actions.shots = media->shots; actions.similar = media->similar_names.size(); actions.shots_loading = media->loading;
@@ -346,7 +346,7 @@ void Renderer::drawDetails() {
     // Scrolled to the strips, the cards have left the screen (only their bottom edge would stay).
     const bool cards_shown = layout.cardsBottom() > 70;
     // Description.
-    if (cards_shown) {
+    if (cards_shown && actions.description >= 0) {
         const auto r = layout.description(actions);
         card(r, tr(L"Opis"), 2, cardHover(0x6202u, actions.description));
         const auto description = context_->details_loading ? std::wstring(tr(L"Pobieranie opisu gry…")) :
@@ -358,7 +358,7 @@ void Renderer::drawDetails() {
         else paragraph(description, r.left + 24, r.top + 52, r.right - r.left - 48, details_body_font_.Get(), D2D1::ColorF(0.80f, 0.82f, 0.85f), lines);
     }
     // Facts table: optional PCGamingWiki / Anti-Cheat chips at the top, then label/value rows; opens metadata modal.
-    if (cards_shown) {
+    if (cards_shown && actions.facts >= 0) {
         const auto r = layout.facts(actions);
         card(r, tr(L"Informacje"), 3, cardHover(0x6203u, actions.facts));
         float top = r.top + 66;
@@ -373,12 +373,14 @@ void Renderer::drawDetails() {
             if (!info->players.empty()) rows.push_back({tr(L"Gracze"), info->players});
             if (!info->score.empty()) rows.push_back({tr(L"Ocena"), info->score});
         }
+        std::erase_if(rows, [](const auto& row) { return row.second.empty(); });
+        if (rows.empty() && context_->details_loading) drawSkeleton(D2D1::RectF(r.left + 24, top - 6, r.right - 24, r.bottom - 20), 4, 32);
         const float step = rows.empty() ? 0 : std::min(34.0f, (r.bottom - 18 - top) / rows.size());
         const float label_width = std::min(130.0f, (r.right - r.left - 48) * 0.36f);
         for (size_t i = 0; i < rows.size(); ++i) {
             const float y = top + step * (static_cast<float>(i) + 0.5f) - 4;
             labelLine(rows[i].first, r.left + 24, y, label_width, settings_body_font_.Get(), palette::muted());
-            textLine(rows[i].second.empty() ? L"-" : rows[i].second, r.left + 24 + label_width + 12, y, r.right - r.left - 60 - label_width,
+            textLine(rows[i].second, r.left + 24 + label_width + 12, y, r.right - r.left - 60 - label_width,
                      settings_body_font_.Get(), gray(0.95f));
         }
     }

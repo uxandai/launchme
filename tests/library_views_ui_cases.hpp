@@ -498,9 +498,9 @@ int LauncherUiTest::libraryViews(HWND window) {
         app.navigate(1); settle();
         capture(L"library-stage-actions.png");
         app.navigate(-1);
-        // Przyciemnij tło (Opcje widoku, under Wariant and Krótki opis): one setting for every Scena, in steps of 10%.
+        // Przyciemnij tło (Opcje widoku, under Krótki opis): one setting for every Scena, in steps of 10%.
         const int dim = app.settings_.stage_dim;
-        app.openLibraryPanel(library_ui::Panel::views); app.library_controls_.view_row = 3;
+        app.openLibraryPanel(library_ui::Panel::views); app.library_controls_.view_row = 2;
         app.adjustLibraryView(1); app.adjustLibraryView(1); app.adjustLibraryView(1);
         if (app.settings_.stage_dim != std::min(80, dim + 30)) return 2759;
         settle(); capture(L"library-stage-dim-options.png");
@@ -780,14 +780,15 @@ int LauncherUiTest::libraryViews(HWND window) {
         app.library_controls_.options.coverflow_cd = false; app.applyLibraryOptions();
         app.closeLibraryPanel(); app.library_views_progress_ = 0; app.library_controls_.focus = -1; settle();
     }
-    // One drawer row per family: Lista+ under Lista, Przegląd under Kinowy, Scena under Szczegółowy, Półka
+    // One drawer row per family: Lista+ under Lista, Przegląd under Kinowy, Półka
     // under Coverflow (each a Wariant there); the saved numbers stay.
     if (library_view::drawerRow(library_view::View::list_plus) != library_view::drawerRow(library_view::View::list) ||
         library_view::drawerRow(library_view::View::overview) != library_view::drawerRow(library_view::View::cinematic) ||
-        library_view::drawerRow(library_view::View::stage) != library_view::drawerRow(library_view::View::detailed) ||
+        library_view::drawerRow(library_view::View::stage) == library_view::drawerRow(library_view::View::detailed) || // Scena and Album: rows of their own.
+        library_view::drawerView(library_view::drawerRow(library_view::View::album)) != library_view::View::album ||
         library_view::drawerRow(library_view::View::bookshelf) != library_view::drawerRow(library_view::View::coverflow) ||
         library_view::variantCount(library_view::Family::cinematic) != 4 || library_view::variantCount(library_view::Family::grid) != 1 ||
-        library_view::drawer_rows != 7 || static_cast<int>(library_view::View::big_box) != 13 || library_ui::views::optionCount(library_view::View::big_box) != 0 || static_cast<int>(library_view::View::overview) != 9 || static_cast<int>(library_view::View::bookshelf) != 10) return 2670;
+        library_view::drawer_rows != 9 || static_cast<int>(library_view::View::big_box) != 13 || library_ui::views::optionCount(library_view::View::big_box) != 0 || static_cast<int>(library_view::View::overview) != 9 || static_cast<int>(library_view::View::bookshelf) != 10) return 2670;
     const auto screen = app.renderer_.viewport();
     // Półka in the steam library: Cover Flow. The focused poster faces front in the middle with
     // its title, year and developer under it; the others stand turned on both sides in perspective
@@ -929,14 +930,14 @@ int LauncherUiTest::libraryViews(HWND window) {
         // engine in tests). It reads like the booklet: the cover, then two pages a spread. Its last page cannot be
         // drawn: it says so instead of waiting.
         app.openContextMenu();
-        if (context_menu::row(context_menu::Item::manual, app.menuRows()) >= 0) return 2917;
+        if (menuRowOf(app, context_menu::Item::manual) >= 0) return 2917;
         app.dismissMenu();
         app.case_manuals_[key] = std::filesystem::path(L"C:\\fixture\\manual.pdf");
         app.manual_render_ = [](const std::filesystem::path&, int index, uint32_t) {
             pdf_pages::Page page; page.count = 5; if (index != 4) page.png = discFixture(false); return page;
         };
         app.openContextMenu();
-        app.menu_selected_ = context_menu::row(context_menu::Item::manual, app.menuRows());
+        app.menu_selected_ = menuRowOf(app, context_menu::Item::manual);
         if (app.menu_selected_ < 0) return 2918;
         app.menuAccept();
         if (app.menu_open_ || !app.manual_.open || app.topModal() != Launcher::Modal::game_manual || app.manual_.pages != 5 || app.manual_.spread != 0) return 2919;
@@ -1793,7 +1794,7 @@ int LauncherUiTest::flix(HWND window) {
     // The large tile size: bigger capsules and posters, fewer in a row; the rows keep their places.
     app.settings_.flix_size = AppSettings::FlixSize::large;
     {
-        const float large = flix_layout::sizeScale(1);
+        const float large = flix_layout::sizeScale(AppSettings::FlixSize::large);
         app.flixFocus(0, 0);
         settle();
         if (std::abs(app.cards_[0].size - flix_layout::landscape_height * large) > 1 ||

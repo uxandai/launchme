@@ -285,6 +285,7 @@ bool Launcher::initialize(HWND hwnd) {
     renderer_.setDrawerStyle(settings_.drawer);
     renderer_.setFontFamily(settings_.font_family);
     renderer_.setHandheld(settings_.handheld_mode);
+    renderer_.setTextSize(settings_.tv_text);
     renderer_.setCoverAccent(settings_.cover_accent_rgb);
     applyAccentColors();
     renderer_.setDesktopTheme(settings_.desktop_theme);
@@ -355,6 +356,7 @@ bool Launcher::initialize(HWND hwnd) {
     loadCustomGames(); // Before the first shelves; file checks run on a worker.
     loadCachedItchLibrary();
     loadDrmFree();     // Likewise; folder scans start after the first library scans.
+    loadApps();
     startRomScan();    // Gry emulowane: the ROM folder read on a worker (emulation_library.cpp).
     startLibraryWorker();
     startPcWatcher();
@@ -501,7 +503,7 @@ void Launcher::snapCardsForTransition() {
     const float shelf_inset = rail ? category_rail::Layout{view.width, view.height}.right() : 0;
     // Ostatnio grane fits on one line while its tiles keep their size (8 games and Wszystkie); with more
     // (Glance, Towarzyszka, Dodaj grę as tiles) it scrolls sideways like the other rows instead of shrinking.
-    const bool fixed_row = !rail && category_ == 0 && !grid && carousel::fitsFixedRow(cards_.size(), view.width - shelf_inset);
+    const bool fixed_row = !rail && category_ == 0 && !grid && carousel::fitsFixedRow(cards_.size(), view.width - shelf_inset, shelfScale());
     const bool xmb = xmbActive(), flix = flixActive(), metro = metroActive(), psfive = psfiveActive(), list = libraryList();
     const bool psfive_buttons = psfive && (psfiveActions() || psfiveTopFocused() || psfiveDetailsShown());
     const float shelf_aspect = shelfPosters() ? 2.0f / 3.0f : 1.0f;
@@ -514,7 +516,7 @@ void Launcher::snapCardsForTransition() {
     const float grid_head = (screen_ == ScreenMode::store && !desktopActive()) ? 106.0f :
         library_layout::gridHead(libraryView(), view.width, libraryPresentation()) + search_pad; // Siatka's collection tiles above the rows.
     const float compact_size = grid ? grid_layout::cell(view.width, grid_columns) :
-                               carousel::smallSize(cards_.size(), view.width - shelf_inset, fixed_row);
+                               carousel::smallSize(cards_.size(), view.width - shelf_inset, fixed_row, shelfScale());
     for (size_t i = 0; i < cards_.size(); ++i) {
         auto& card = cards_[i];
         float target_size = 0, target_x = 0, target_y = 0, delay = 0, aspect = 1;
@@ -556,10 +558,10 @@ void Launcher::snapCardsForTransition() {
         } else {
             target_size = grid ? compact_size : (i == selected_ ? 2 * compact_size : compact_size) / shelf_aspect;
             target_x = grid ? grid_layout::left(view.width, i, grid_columns) :
-                       shelf_inset + carousel::left(i, selected_, cards_.size(), view.width - shelf_inset, fixed_row);
+                       shelf_inset + carousel::left(i, selected_, cards_.size(), view.width - shelf_inset, fixed_row, shelfScale());
             if (!grid) aspect = shelf_aspect;
             target_y = grid ? grid_layout::top(i, view.width, grid_scroll_, false, grid_columns, grid_head) :
-                       carousel::bottom(view.height) - target_size - (quick_open_ ? 100.0f : 0.0f);
+                       carousel::bottom(view.height, settings_.shelves_lift, 2 * compact_size / shelf_aspect) - target_size - (quick_open_ ? 100.0f : 0.0f);
             if (mist && !grid) {
                 target_size = mist_row.size();
                 aspect = mist_row.aspect(i == selected_);
@@ -620,6 +622,7 @@ void Launcher::tick() {
     pollPluginPageRefresh();
     pollStoreHub();
     pollRecomps();
+    pollRomm();
     pollPluginDownloads();
     pollPluginLibraries();
     aureliaPoll(GetTickCount64());
@@ -720,13 +723,14 @@ void Launcher::tick() {
     const float shelf_inset = rail ? category_rail::Layout{view.width, view.height}.right() : 0;
     // Ostatnio grane fits on one line while its tiles keep their size (8 games and Wszystkie); with more
     // (Glance, Towarzyszka, Dodaj grę as tiles) it scrolls sideways like the other rows instead of shrinking.
-    const bool fixed_row = !rail && category_ == 0 && !grid && carousel::fitsFixedRow(cards_.size(), view.width - shelf_inset);
+    const bool fixed_row = !rail && category_ == 0 && !grid && carousel::fitsFixedRow(cards_.size(), view.width - shelf_inset, shelfScale());
     const bool glance_motion = tickGlance(dt);
     const bool screenshots_motion = tickScreenshots(dt);
     const bool companion_motion = tickCompanion(dt);
     const bool profile_motion = tickProfile(dt);
     const bool case_motion = tickBigBox(dt), manual_motion = tickGameManual(dt);
     tickGameIndex();
+    tickGameLight(dt);
     tickUpdates();
     bool needs_paint = scanning_ || startup_hold || detail_ < 1.0f || screen_transitioning || wallpaper_moving || glance_motion || screenshots_motion || companion_motion || profile_motion || case_motion || manual_motion ||
                        dashboardEditing() || (friends_open_ && !friends_list_ && media_.playing) ||
@@ -767,7 +771,7 @@ void Launcher::tick() {
     const float grid_head = (screen_ == ScreenMode::store && !desktopActive()) ? 106.0f :
         library_layout::gridHead(libraryView(), view.width, libraryPresentation()) + search_pad; // Siatka's collection tiles above the rows.
     const float compact_size = grid ? grid_layout::cell(view.width, grid_columns) :
-                               carousel::smallSize(cards_.size(), view.width - shelf_inset, fixed_row);
+                               carousel::smallSize(cards_.size(), view.width - shelf_inset, fixed_row, shelfScale());
     const float ease_x = ease(dt, 12.0f), ease_size = ease(dt, 10.5f), ease_opacity = ease(dt, 8.0f), ease_cover = ease(dt, 7.0f);
     const auto entrance = settings_.tile_entrance;
     // A move while the tiles still grow in (the grow entrance places them at their targets, which a
@@ -874,10 +878,10 @@ void Launcher::tick() {
         } else {
             target_size = grid ? compact_size : (i == selected_ ? 2 * compact_size : compact_size) / shelf_aspect;
             target_x = grid ? grid_layout::left(view.width, i, grid_columns) :
-                       shelf_inset + carousel::left(i, selected_, cards_.size(), view.width - shelf_inset, fixed_row);
+                       shelf_inset + carousel::left(i, selected_, cards_.size(), view.width - shelf_inset, fixed_row, shelfScale());
             if (!grid) aspect = shelf_aspect;
             target_y = grid ? grid_layout::top(i, view.width, grid_scroll_, false, grid_columns, grid_head) :
-                       carousel::bottom(view.height) - target_size - (quick_open_ ? 100.0f : 0.0f);
+                       carousel::bottom(view.height, settings_.shelves_lift, 2 * compact_size / shelf_aspect) - target_size - (quick_open_ ? 100.0f : 0.0f);
             if (mist && !grid) {
                 target_size = mist_row.size();
                 aspect = mist_row.aspect(i == selected_);
@@ -1107,7 +1111,7 @@ void Launcher::tick() {
         // An error raised while a game (or another app) is in front waits until the launcher is
         // seen again instead of expiring unseen behind it; other toasts keep their time.
         if (notifications_.front().kind != NotificationKind::error || watched) notifications_.front().age += dt;
-        if (notifications_.front().age >= notificationLifetime(notifications_.front().kind)) notifications_.pop_front();
+        if (notifications_.front().age >= notificationLifetime(notifications_.front())) notifications_.pop_front();
         if (watched) needs_paint = true;
     }
     if (volume_notice_) {

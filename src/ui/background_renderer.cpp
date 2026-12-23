@@ -450,28 +450,43 @@ void Renderer::drawHero() {
     const auto& logo = logos_[selected_];
     // With the facts under it (Opcje układu → Informacje pod logo) the logo stands on a raised line.
     const bool facts = !context_->hero_facts.empty();
-    const float facts_base = context_->mist_top ? context_->mist_bottom + 159.0f : 296.0f;
-    const float left = context_->mist_top ? 72.0f : inset + 112.0f;
-    float center = left + 255; // The logo's horizontal centre: the facts centre under it.
+    const bool reason = !facts && !context_->pick_reason.empty() && !context_->mist_top;
+    // A raised or larger row of tiles pushes the logo and what is under it up, then the logo gets smaller.
+    constexpr float highest = 96.0f;
+    const float under = facts ? 376.0f : reason ? 388.0f : 350.0f;
+    const float pushed = context_->shelf_top > 0 && !context_->mist_top ? std::max(0.0f, under - (context_->shelf_top - 22.0f)) : 0.0f;
+    const float facts_base = context_->mist_top ? context_->mist_bottom + 159.0f : 296.0f - pushed;
+    const float box_bottom = 348.0f - pushed, box_height = std::clamp(box_bottom - highest, 50.0f, 165.0f);
+    const float most_height = context_->mist_top ? 126.0f : facts ? std::clamp(facts_base - highest, 50.0f, 150.0f) : box_height - 5.0f;
+    const float middle = inset + (viewport_.width - inset) * 0.5f;
+    const bool centered = context_->logo_center && !context_->mist_top;
+    float left = context_->mist_top ? 72.0f : inset + 112.0f;
+    float center = centered ? middle : left + 255; // The logo's horizontal centre: the facts centre under it.
     if (!context_->title_text && logo.bitmap) {
         const auto size = logo.bitmap->GetPixelSize();
         const auto source = logo.has_ink_bounds ? logo.ink_bounds :
                             D2D1::RectF(0, 0, static_cast<float>(size.width), static_cast<float>(size.height));
         const float ink_width = source.right - source.left, ink_height = source.bottom - source.top;
-        const float factor = std::min(510.0f / ink_width, (context_->mist_top ? 126.0f : facts ? 150.0f : 160.0f) / ink_height);
+        const float factor = std::min(510.0f / ink_width, most_height / ink_height);
         const float width = ink_width * factor, height = ink_height * factor;
-        const float top = (context_->mist_top ? context_->mist_bottom + 32 : facts ? facts_base - height : 183 + (165 - height) / 2) + (1.0f - fade) * 8.0f;
+        if (centered) left = middle - width * 0.5f;
+        const float top = (context_->mist_top ? context_->mist_bottom + 32 : facts ? facts_base - height : box_bottom - box_height + (box_height - height) / 2) + (1.0f - fade) * 8.0f;
         drawLogo(logo, D2D1::RectF(left, top, left + width, top + height), fade * reveal(logo), source);
         center = left + width * 0.5f;
     } else if (context_->mist_top || context_->title_text || (!context_->logo_pending && !logo.decoding)) { // Wait for the lookup/download as well as decoding.
         const auto& name = (*cards_)[selected_].game.name;
         const float box = viewport_.width - inset - 185;
-        text(name, left - 2, (context_->mist_top ? context_->mist_bottom + 28 : facts ? 165.0f : 205.0f) + (1 - fade) * 12, box, 92, hero_font_.Get(), color(0.93f, 0.96f, 0.95f, fade));
+        if (centered) left = middle - std::min(box, textAdvance(name, hero_font_.Get())) * 0.5f;
+        text(name, left - 2, (context_->mist_top ? context_->mist_bottom + 28 : (facts ? 165.0f : 205.0f) - pushed) + (1 - fade) * 12, box, 92, hero_font_.Get(), color(0.93f, 0.96f, 0.95f, fade));
         center = left - 2 + std::min(box, textAdvance(name, hero_font_.Get())) * 0.5f;
     }
     if (facts) {
         const float y = context_->mist_top && (context_->title_text || !logo.bitmap) ? context_->mist_bottom + 142 : facts_base + 30;
         drawHeroFacts(context_->mist_top ? left : center, y, context_->mist_top ? left : inset + 56, fade);
+    } else if (reason) {
+        const float width = std::min(viewport_.width - inset - 185, textAdvance(context_->pick_reason, menu_font_.Get()) + 4), x = std::max(inset + 56, center - width * 0.5f);
+        textLine(context_->pick_reason, x + 1, 375.5f - pushed, width, menu_font_.Get(), D2D1::ColorF(0, 0, 0, 0.55f * fade), DWRITE_TEXT_ALIGNMENT_CENTER);
+        textLine(context_->pick_reason, x, 374 - pushed, width, menu_font_.Get(), palette::text(fade), DWRITE_TEXT_ALIGNMENT_CENTER);
     }
 }
 

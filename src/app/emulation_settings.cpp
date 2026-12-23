@@ -76,6 +76,7 @@ void Launcher::emulationSettingsRows() {
         if (!next_section.empty()) { row.section = std::move(next_section); next_section.clear(); }
         settings_rows_.push_back(std::move(row));
     };
+    if (settings_state_.at(Page::romm)) { rommSettingsRows(); return; }
     if (settings_state_.at(Page::emulation_system)) {
         const auto key = settings_state_.top()->key;
         const auto* rule = emulationRule(key);
@@ -246,6 +247,14 @@ void Launcher::emulationSettingsRows() {
         add({Id::emulation_folder_add, Control::action, tr(L"Dodaj folder ROM-ów"),
             tr(L"Kolejny folder z podfolderami systemów, np. na innym dysku."), tr(L"Dodaj")});
     }
+    {
+        rommRead();
+        Row server{Id::page, Control::page, tr(L"Serwer RomM"), tr(L"Twoja biblioteka ROM-ów z innego komputera: przeglądaj ją i pobieraj gry."),
+                   romm_.server.connected() ? std::wstring(tr(L"Połączony")) : std::wstring(tr(L"Brak"))};
+        server.page = Page::romm;
+        server.key = std::to_string(static_cast<int>(Page::romm));
+        add(std::move(server));
+    }
     add({Id::emulation_names, Control::toggle, tr(L"Nazwy gier z ES-DE / ScreenScraper"),
         tr(L"Zamiast nazwy skrótu Steam."), {}, settings_.emulation_names});
     add({Id::emulation_rom_art, Control::toggle, tr(L"Grafiki emulacji dopasowane po ROM-ie"),
@@ -343,6 +352,7 @@ bool Launcher::emulationSettingsChoose(const Row& row) {
 // The action rows of the Emulacja page and its systems; false: not one of them.
 bool Launcher::emulationSettingsActivate(const Row& row) {
     if (row.id == Id::emulation_setup) { openEmulatorSetup(); return true; }
+    if (rommSettingsActivate(row)) return true;
     if (row.id == Id::emulation_system_rescan) {
         const auto* rule = emulationRule(row.key);
         if (!rule) { navigationBoundary(); return true; }

@@ -114,7 +114,7 @@ void Renderer::drawDownloadButtons(const downloads_ui::Row& row, D2D1_RECT_F box
             continue;
         }
         const D2D1_RECT_F shape = D2D1::RectF(r.left, r.top, r.right, r.bottom);
-        auto ink = drawButton(shape, focused == i ? 1.0f : 0.0f, alpha, false, hovered == i);
+        auto ink = button.primary ? drawPrimary(shape, focused == i ? 1.0f : 0.0f, alpha, hovered == i) : drawButton(shape, focused == i ? 1.0f : 0.0f, alpha, false, hovered == i);
         if (button.danger && focused != i) ink = palette::danger(alpha);
         labelLine(button.label, r.left + 14, cy, r.right - r.left - 28, hero ? action_font_.Get() : settings_body_font_.Get(), ink, DWRITE_TEXT_ALIGNMENT_CENTER);
     }
@@ -219,7 +219,8 @@ void Renderer::drawDownloads() {
     const bool comma = useCommaDecimal();
     const downloads_ui::Layout layout{viewport_.width, viewport_.height};
     const int count = static_cast<int>(std::min(state.rows.size(), cards_ ? cards_->size() : 0));
-    const bool on_back = state.back || !count;
+    const bool on_store = !count && state.store && !state.back;
+    const bool on_back = !on_store && (state.back || !count);
     const auto glide = [&](settings_ui::Rect target) {
         if (!context_->downloads_glide) return box(target);
         const auto& g = *context_->downloads_glide;
@@ -248,6 +249,11 @@ void Renderer::drawDownloads() {
         desktopGlyph(desktop_ui::glyph::download, cx, cy, 32, gray(0.62f));
         textLine(tr(L"Nic się teraz nie pobiera"), area.left + 40, cy + 72, area.right - area.left - 80, category_font_.Get(), gray(0.80f), DWRITE_TEXT_ALIGNMENT_CENTER);
         textLine(tr(L"Instalacje ze sklepów pojawią się tutaj."), area.left + 40, cy + 106, area.right - area.left - 80, settings_body_font_.Get(), palette::muted(), DWRITE_TEXT_ALIGNMENT_CENTER);
+        if (state.store) {
+            const auto r = layout.store();
+            const auto ink = drawButton(box(r), on_store ? 1.0f : 0.0f, 1, false, context_->downloads_hover == -3);
+            textLine(tr(L"Otwórz sklepy"), r.left + 12, (r.top + r.bottom) * 0.5f, r.right - r.left - 24, action_font_.Get(), ink, DWRITE_TEXT_ALIGNMENT_CENTER);
+        }
         return;
     }
     {

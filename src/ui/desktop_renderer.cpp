@@ -4,6 +4,8 @@
 // desktop_popups_renderer.cpp. Dark neutral surfaces with hairline borders and the interface
 // accent, the same artwork, tile shapes and typeface as Tryb TV.
 #include "renderer.hpp"
+#include "../platform/text_encoding.hpp"
+#include "../library/app_marks.hpp"
 #include "brand_icons.hpp"
 #include "phosphor_icons.hpp"
 #include "desktop_render_internal.hpp"
@@ -466,12 +468,30 @@ void Renderer::drawDesktop() {
 
 // A store's or console's mark, white like the icons, centred at (cx, cy) in a size × size box; false
 // when there is none (or it cannot be built), so the caller draws its icon.
+namespace {
+const app_marks::Mark* appMark(std::string_view app) {
+    const auto* mark = app_marks::find(app);
+    return mark ? mark : app_marks::named(text_encoding::wideLenient(app));
+}
+}
+
+void Renderer::drawAppMark(const std::string& app, D2D1_RECT_F r, float radius) {
+    const auto* mark = appMark(app);
+    const auto shade = [](uint32_t value) { return D2D1::ColorF(value); };
+    desktopFill({r.left, r.top, r.right, r.bottom}, radius, shade(mark ? mark->tone : 0x2c3138));
+    desktopBrand("app:" + app, (r.left + r.right) * 0.5f, (r.top + r.bottom) * 0.5f, (r.right - r.left) * 0.56f, shade(mark ? mark->ink : 0xd7dce4));
+}
+
 bool Renderer::desktopBrand(std::string_view key, float cx, float cy, float size, D2D1_COLOR_F ink) {
     if (key.empty()) return false;
     auto found = brand_icons_.find(std::string(key));
     if (found == brand_icons_.end()) {
         ComPtr<ID2D1Geometry> geometry;
-        if (const auto* icon = brand_icons::find(key)) brand_icons::build(factory_.Get(), *icon, geometry.GetAddressOf());
+        if (key.starts_with("app:")) { // An app's mark, or the four squares of one without any.
+            const auto* mark = appMark(key.substr(4));
+            const brand_icons::Icon icon{key, mark && mark->path ? mark->path : app_marks::generic};
+            brand_icons::build(factory_.Get(), icon, geometry.GetAddressOf());
+        } else if (const auto* icon = brand_icons::find(key)) brand_icons::build(factory_.Get(), *icon, geometry.GetAddressOf());
         found = brand_icons_.emplace(std::string(key), geometry).first; // A failed build stays empty: the icon shows.
     }
     if (!found->second) return false;

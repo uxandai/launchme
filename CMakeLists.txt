@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 3.24)
-project(launchme VERSION 0.9.24 LANGUAGES C CXX)
+project(launchme VERSION 0.9.25 LANGUAGES C CXX)
 
 if(NOT WIN32)
     # Linux (highly experimental, docs/linux-port.md): the shared core, its tests and the launcher on SDL3 + Skia.
@@ -372,6 +372,8 @@ if(BUILD_TESTING)
     launchme_executable(companion_feelings_tests TEST companion_named_feelings SOURCES tests/companion_feelings_tests.cpp)
     launchme_executable(companion_reply_style_tests TEST companion_reply_length_and_history SOURCES tests/companion_reply_style_tests.cpp)
     launchme_executable(game_index_tests TEST game_index_sources_queries_and_tools SOURCES tests/game_index_tests.cpp)
+    launchme_executable(foreign_games_tests TEST games_of_other_launchers SOURCES tests/foreign_games_tests.cpp)
+    launchme_executable(romm_tests TEST romm_server_library SOURCES tests/romm_tests.cpp)
     launchme_executable(bulk_covers_tests TEST bulk_covers_missing_only_and_limits SOURCES tests/bulk_covers_tests.cpp)
     launchme_executable(steam_library_sync_tests TEST steam_library_sync_outbox SOURCES tests/steam_library_sync_tests.cpp)
     find_program(LAUNCHME_NODE_EXECUTABLE node)
@@ -602,6 +604,10 @@ add_test(NAME low_memory_mode COMMAND launcher_ui_tests --low-memory)
         SOURCES tests/profile_data_tests.cpp)
     launchme_executable(studios_tests SOURCES tests/studios_tests.cpp)
     add_test(NAME publisher_developer_logos_and_matching COMMAND studios_tests "${CMAKE_CURRENT_SOURCE_DIR}")
+    launchme_executable(apps_tests TEST apps_beside_the_games
+        SOURCES tests/apps_tests.cpp src/library/apps.cpp src/library/custom_games.cpp src/library/store_adapter.cpp src/store/launchers.cpp
+            src/library/steam.cpp src/library/visibility.cpp ${LAUNCHME_COVER_SOURCES} ${LAUNCHME_WEB_SOURCES}
+        LIBS windowscodecs winhttp shell32 ole32 bcrypt advapi32)
     launchme_executable(custom_games_tests TEST user_added_games
         SOURCES tests/custom_games_tests.cpp src/library/custom_games.cpp src/library/store_adapter.cpp
             src/library/steam.cpp src/library/visibility.cpp src/net/json.cpp

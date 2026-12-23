@@ -72,6 +72,23 @@ void catalogTests() {
     filter = {}; filter.origin = "x360"; CHECK(select(*catalog, filter, System::gnu_linux, {}).size() == 2);
     CHECK(versionsOf(*catalog, best, System::windows).size() == 2);
     CHECK(!parseCatalog("{}") && !parseCatalog("nope"));
+
+    // The second list: only projects the catalogue does not have, for computers, by their pages.
+    const auto known = best.repo;
+    auto more = parseList(R"([{"id":"a","game":"New Game","console":"PS2","project":"NewRecomp","url":"https://github.com/who/new-game/","stage":"Working","platforms":["Linux","Android"],"note":"Runs."},
+        {"id":"b","game":"X","console":"N64","project":"Known","url":"https://github.com/)" + known + R"(","stage":"Beta","platforms":["Windows"]},
+        {"id":"c","game":"Phone","console":"Other","url":"https://github.com/who/phone","stage":"Working","platforms":["iOS"]},
+        {"id":"d","game":"Gone","console":"PS1","url":"https://github.com/who/gone","stage":"Taken down","platforms":["Windows"]},
+        {"id":"e","game":"Deep","console":"PS1","url":"https://github.com/who/gone/tree/main","stage":"Beta","platforms":["Windows"]},
+        {"id":"f","game":"Site","console":"PS1","url":"https://example.com/","stage":"Beta","platforms":["Windows"]}, 3])");
+    CHECK(more && more->apps.size() == 2 && more->apps[0].origin == "ps2" && projectUrl(more->apps[0]) == L"https://github.com/who/new-game");
+    CHECK(!parseList("{}") && !parseList("[]"));
+    auto whole = *catalog;
+    merge(whole, std::move(*more));
+    CHECK(whole.apps.size() == catalog->apps.size() + 1 && whole.find("list-a") && !whole.find("list-b"));
+    filter = {}; filter.origin = "ps2";
+    CHECK(select(whole, filter, System::gnu_linux, {}).size() == 1 && select(whole, filter, System::windows, {}).empty() && !systemFor(*whole.find("list-a"), System::gnu_linux));
+    filter.easy = true; CHECK(select(whole, filter, System::gnu_linux, {}).empty());
 }
 
 void loadTests(const fs::path& root) {

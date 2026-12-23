@@ -87,6 +87,12 @@ void Launcher::settingsAppearanceRows() {
                 add({Id::shelves_steam, Control::toggle, tr(L"Wygląd Steam"),
                     tr(L"Plakaty tej samej wysokości; pierwszy w „Ostatnio grane” jest szeroki."), {}, settings_.shelves_steam});
             }
+            if (!settings_.mist_top) {
+                add({Id::shelves_size, Control::slider, tr(L"Rozmiar kafli"), L"",
+                    std::to_wstring(settings_.shelves_size) + L"%", false, tileSizeLevel(settings_.shelves_size)});
+                add({Id::shelves_lift, Control::slider, tr(L"Wysokość rzędu"), tr(L"O ile wyżej na ekranie stoi rząd kafli."),
+                    L"+" + std::to_wstring(settings_.shelves_lift) + L"%", false, liftLevel(settings_.shelves_lift)});
+            }
             add({Id::shelves_category_all, Control::toggle, tr(L"Kafelek „Wszystkie” w rzędach"),
                 tr(L"Pierwszy w rzędzie; otwiera bibliotekę kategorii."), {}, settings_.shelves_category_all});
             add({Id::shelves_hero_facts, Control::toggle, tr(L"Informacje pod logo"),
@@ -107,14 +113,12 @@ void Launcher::settingsAppearanceRows() {
                 tr(L"Niezaznaczone kafle górnego rzędu są półprzezroczyste."), {}, settings_.xmb_icons_only});
             add({Id::xmb_platform_badge, Control::toggle, tr(L"Platforma jako logo"),
                 tr(L"Logo zamiast nazwy platformy pod tytułem gry."), {}, settings_.xmb_platform_badge});
-            const int size = std::clamp(static_cast<int>(settings_.xmb_size), 0, 2);
-            add({Id::xmb_size, Control::slider, tr(L"Rozmiar kafelków XMB"),
-                L"", tr(xmb_sizes[size]), false, size / 2.0f});
+            add({Id::xmb_size, Control::slider, tr(L"Rozmiar kafelków XMB"), L"",
+                std::to_wstring(settings_.xmb_size) + L"%", false, tileSizeLevel(settings_.xmb_size)});
         }
         if (settings_.home_layout == HomeLayout::flix) {
-            const int size = std::clamp(static_cast<int>(settings_.flix_size), 0, 1);
-            add({Id::flix_size, Control::slider, tr(L"Rozmiar kafelków Flix"),
-                L"", tr(flix_sizes[size]), false, static_cast<float>(size)});
+            add({Id::flix_size, Control::slider, tr(L"Rozmiar kafelków Flix"), L"",
+                std::to_wstring(settings_.flix_size) + L"%", false, tileSizeLevel(settings_.flix_size)});
             add({Id::flix_category_all, Control::toggle, tr(L"Kafelek „Wszystkie” w rzędach"),
                 tr(L"Pierwszy w rzędzie; otwiera bibliotekę kategorii."), {}, settings_.flix_category_all});
             add({Id::flix_category_tabs, Control::toggle, tr(L"Pasek kategorii"),
@@ -164,9 +168,8 @@ void Launcher::settingsAppearanceRows() {
             add({Id::glassy_clock, Control::toggle, tr(L"Zegar"), L"", {}, settings_.glassy_clock});
         }
         if (settings_.home_layout == HomeLayout::psfive) {
-            const int size = std::clamp(static_cast<int>(settings_.psfive_size), 0, 2);
-            add({Id::psfive_size, Control::slider, tr(L"Rozmiar kafelków PSFive"),
-                L"", tr(xmb_sizes[size]), false, size / 2.0f});
+            add({Id::psfive_size, Control::slider, tr(L"Rozmiar kafelków PSFive"), L"",
+                std::to_wstring(settings_.psfive_size) + L"%", false, tileSizeLevel(settings_.psfive_size)});
             add({Id::psfive_clock, Control::toggle, tr(L"Zegar"), L"", {}, settings_.psfive_clock});
             add({Id::psfive_dim, Control::slider, tr(L"Przyciemnienie tła"),
                 tr(L"Ciemniejszy obraz tła zaznaczonej gry. 0%: tak jak dotąd."), percent(settings_.psfive_dim), false,
@@ -327,6 +330,9 @@ void Launcher::settingsAppearanceRows() {
         add({Id::handheld_mode, Control::toggle, tr(L"Tryb handhelda"),
             tr(L"Okładki i przyciski większe o 25%."),
             {}, settings_.handheld_mode});
+        choiceRow(Id::tv_text, tr(L"Wielkość tekstu"), tr(L"Większe napisy i przyciski, wygodne z kanapy."), tv_text_sizes, std::clamp(settings_.tv_text, 0, 2));
+        add({Id::less_motion, Control::toggle, tr(L"Mniej ruchu"),
+            tr(L"Bez przejść ekranów, pulsowania i wyskakujących kafli."), {}, settings_.less_motion != 0});
         add({Id::qe_categories, Control::toggle, tr(L"Q / E zamiast PgUp / PgDn"),
             tr(L"Q i E zamiast PgUp/PgDn. Wyłącza szybkie wyszukiwanie z klawiatury w bibliotece."),
             {}, settings_.qe_categories});
@@ -402,6 +408,9 @@ void Launcher::settingsAppearanceRows() {
     add({Id::handheld_mode, Control::toggle, tr(L"Tryb handhelda"),
         tr(L"Okładki i przyciski większe o 25%."),
         {}, settings_.handheld_mode});
+    choiceRow(Id::tv_text, tr(L"Wielkość tekstu"), tr(L"Większe napisy i przyciski, wygodne z kanapy."), tv_text_sizes, std::clamp(settings_.tv_text, 0, 2));
+    add({Id::less_motion, Control::toggle, tr(L"Mniej ruchu"),
+        tr(L"Bez przejść ekranów, pulsowania i wyskakujących kafli."), {}, settings_.less_motion != 0});
     add({Id::qe_categories, Control::toggle, tr(L"Q / E zamiast PgUp / PgDn"),
         tr(L"Q i E zamiast PgUp/PgDn. Wyłącza szybkie wyszukiwanie z klawiatury w bibliotece."),
         {}, settings_.qe_categories});
@@ -426,6 +435,8 @@ void Launcher::settingsAppearanceRows() {
         L"", {}, settings_.music_bar});
     add({Id::friends_bar, Control::toggle, tr(L"Znajomi na dolnym pasku"),
         tr(L"Kto gra i kto jest dostępny, w małym panelu nad paskiem."), {}, settings_.friends_bar});
+    add({Id::quick_bar_fold, Control::toggle, tr(L"Zwijaj dolny pasek"),
+        tr(L"Powyżej sześciu ikon pozostałe są pod „Więcej”."), {}, settings_.quick_bar_fold});
     section(tr(L"Wygląd"));
     if (!desktop_mode_) add({Id::wallpaper_pick, Control::action, tr(L"Tapeta"), wallpaperDescription(), wallpaperLabel()});
     accentRow(Id::ui_accent, tr(L"Kolor akcentu interfejsu"), tr(L"Przełączniki, suwaki, zaznaczenia i powiadomienia."),
@@ -485,6 +496,7 @@ void Launcher::settingsAppearanceRows() {
               hint_styles, static_cast<int>(settings_.hint_style));
     section(tr(L"Start i wyjście"));
     if (!desktop_mode_) {
+        add({Id::boot_logo, Control::toggle, tr(L"Animowane logo na start"), tr(L"Logo launchme z dźwiękiem zamiast wideo. Pominiesz je dowolnym przyciskiem."), {}, settings_.boot_logo});
         const bool any_stored = hasStoredBootVideos();
         const bool active_video = (!settings_.boot_video_file.empty() && any_stored) || (settings_.boot_video_random && any_stored);
         add({Id::boot_video_pick, Control::action, tr(L"Wideo startowe"), bootVideoDescription(), bootVideoLabel(false)});
@@ -513,9 +525,9 @@ void Launcher::settingsAppearanceRows() {
         add({Id::emulation_intros_folder, Control::action, tr(L"Folder intr startowych emulacji"),
              tr(L"Własne pliki .mp4 nazwane jak konsola, np. switch.mp4 lub ps2.mp4."),
              tr(L"Otwórz folder")});
-    add({Id::exit_animation, Control::toggle, tr(L"Animacja wyłączenia"),
-         tr(L"Smuga światła przy zamykaniu programu."), {}, settings_.exit_animation});
-    if (settings_.exit_animation)
+    choiceRow(Id::exit_animation, tr(L"Animacja wyłączenia"), tr(L"Jak znika obraz przy zamykaniu programu."),
+              exit_styles, settings_.exit_animation ? 1 + static_cast<int>(settings_.exit_style) : 0);
+    if (settings_.exit_animation && settings_.exit_style == AppSettings::ExitStyle::trail)
         accentRow(Id::exit_color, tr(L"Kolor animacji wyłączenia"),
                   tr(L"Kolor pionowej smugi światła przy zamykaniu programu."),
                   settings_.exit_color_rgb, exit_colors, exit_color_names);

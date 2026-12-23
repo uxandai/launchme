@@ -11,7 +11,7 @@ bool emulatedCopy(const Game& game) {
     return !effectiveConsolePlatform(game).empty();
 }
 std::string identity(const Game& game, bool emulated) {
-    if (!isGame(game) || game.kind == GameKind::catalog || placeholderGameName(game.name)) return {};
+    if (!isGame(game) || appEntry(game) || game.kind == GameKind::catalog || placeholderGameName(game.name)) return {};
     if (game.kind == GameKind::nonsteam && !(emulated && emulatedCopy(game))) return {};
     std::wstring name;
     bool space = false;
@@ -37,7 +37,7 @@ std::wstring executableIdentity(const Game& game) {
 }
 
 bool linkable(const Game& game) {
-    return isGame(game) && game.kind != GameKind::catalog && !placeholderGameName(game.name) && !gameKey(game).empty();
+    return isGame(game) && !appEntry(game) && game.kind != GameKind::catalog && !placeholderGameName(game.name) && !gameKey(game).empty();
 }
 Links unlinked(Links links, const std::string& key) {
     const auto own = links.find(key);

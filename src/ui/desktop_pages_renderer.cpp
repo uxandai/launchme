@@ -66,6 +66,13 @@ void Renderer::drawDesktopDownloadsPage() {
         textLine(tr(L"Nic się teraz nie pobiera"), left, cy + 48, right - left, desktop_title_font_.Get(), palette::text(), DWRITE_TEXT_ALIGNMENT_CENTER);
         textLine(tr(L"Instalacje ze sklepów pojawią się tutaj."), left, cy + 74, right - left, desktop_font_.Get(), palette::muted(),
                  DWRITE_TEXT_ALIGNMENT_CENTER);
+        if (state->store) {
+            const auto label = std::wstring(tr(L"Otwórz sklepy"));
+            const float w = textAdvance(label, desktop_button_font_.Get()) + 44;
+            const Rect r{cx - w * 0.5f, cy + 98, cx + w * 0.5f, cy + 134};
+            desktopButton(r, 2, smoothHover(0xD501, view.hover == SheetHit{Kind::action, 2}), view.pressed == SheetHit{Kind::action, 2}, true, 0, label);
+            desktopHot({Kind::action, 2}, r);
+        }
         desktop_sheet_height_ = y + s - h.bottom + empty_h + 16.0f;
         target_->PopAxisAlignedClip();
         return;

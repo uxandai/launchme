@@ -684,3 +684,11 @@ void Renderer::fillPoster(Cover& image, D2D1_RECT_F box, float radius, float opa
     else target_->FillRoundedRectangle(corners::rect(box, radius, radius), solid_.Get());
     fillImage(image, box, radius, opacity, gray, clip, true);
 }
+
+std::optional<uint32_t> Renderer::focusAccent() const {
+    const Cover* image = selected_ < covers_.size() && covers_[selected_].loaded() ? &covers_[selected_] :
+        selected_ < posters_.size() && posters_[selected_].loaded() ? &posters_[selected_] : nullptr;
+    if (!image) return std::nullopt;
+    const auto channel = [](float value) { return static_cast<uint32_t>(std::clamp(value, 0.0f, 1.0f) * 255.0f); };
+    return (channel(image->accent.r) << 16) | (channel(image->accent.g) << 8) | channel(image->accent.b);
+}

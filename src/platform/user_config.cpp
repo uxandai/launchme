@@ -182,6 +182,7 @@ constexpr FlagSetting flag_settings[] = {
     {"psfive_compact", &AppSettings::psfive_compact},
     {"psfive_hide_meta", &AppSettings::psfive_hide_meta},
     {"shelves_hero_facts", &AppSettings::shelves_hero_facts},
+    {"shelves_logo_center", &AppSettings::shelves_logo_center},
     {"wallpaper_snitch", &AppSettings::wallpaper_snitch},
     {"wallpaper_menus", &AppSettings::wallpaper_menus},
     {"wallpaper_artwork", &AppSettings::wallpaper_artwork},
@@ -203,6 +204,7 @@ constexpr FlagSetting flag_settings[] = {
     {"music_tile", &AppSettings::music_tile},
     {"music_bar", &AppSettings::music_bar},
     {"friends_bar", &AppSettings::friends_bar},
+    {"quick_bar_fold", &AppSettings::quick_bar_fold},
     {"music_mute_on_game", &AppSettings::music_mute_on_game},
     {"music_resume_tv", &AppSettings::music_resume_tv},
     {"music_resume_desktop", &AppSettings::music_resume_desktop},
@@ -296,6 +298,9 @@ constexpr FlagSetting flag_settings[] = {
     {"panel_borders", &AppSettings::panel_borders},
     {"ui_sound_moves", &AppSettings::ui_sound_moves},
     {"ui_sound_menus", &AppSettings::ui_sound_menus},
+    {"ui_sound_keys", &AppSettings::ui_sound_keys},
+    {"ui_sound_jingles", &AppSettings::ui_sound_jingles},
+    {"boot_logo", &AppSettings::boot_logo},
     {"ui_sound_launch", &AppSettings::ui_sound_launch},
     {"ui_muted", &AppSettings::ui_muted},
     {"screen_transitions", &AppSettings::screen_transitions},
@@ -338,6 +343,7 @@ constexpr FlagSetting flag_settings[] = {
     {"dualsense_bt_prompt_dismissed", &AppSettings::dualsense_bt_prompt_dismissed},
     {"steam_controller_prompt_dismissed", &AppSettings::steam_controller_prompt_dismissed},
     {"dualsense_dsx_udp", &AppSettings::dualsense_dsx_udp},
+    {"dualsense_game_light", &AppSettings::dualsense_game_light},
     {"focus_spring", &AppSettings::focus_spring},
     {"glow_pulse", &AppSettings::glow_pulse},
     {"glow_trace", &AppSettings::glow_trace},
@@ -555,6 +561,20 @@ bool parseExtraSetting(AppSettings& settings, std::string_view key, std::string_
         if (value == "system") scheme = AppSettings::Scheme::system;
         else if (value == "dark") scheme = AppSettings::Scheme::dark;
         else if (value == "light") scheme = AppSettings::Scheme::light;
+        return true;
+    }
+    if (key == "exit_style") {
+        for (size_t i = 0; i < exit_style_names.size(); ++i)
+            if (value == exit_style_names[i]) settings.exit_style = static_cast<AppSettings::ExitStyle>(i);
+        return true;
+    }
+    if (key == "less_motion") {
+        int kept = 0;
+        if (std::from_chars(value.data(), value.data() + value.size(), kept).ec == std::errc{}) settings.less_motion = std::clamp(kept, 0, 255);
+        return true;
+    }
+    if (key == "tv_text") {
+        if (value.size() == 1 && value[0] >= '0' && value[0] <= '2') settings.tv_text = value[0] - '0';
         return true;
     }
     if (key == "launch_centre") {
@@ -1098,14 +1118,20 @@ AppSettings parseAppSettings(std::string_view text) {
             else if (value == "glassy") settings.home_layout = AppSettings::HomeLayout::glassy;
             else if (value == "strips") settings.home_layout = AppSettings::HomeLayout::strips;
             else if (value == "default") settings.home_layout = AppSettings::HomeLayout::shelves;
-        } else if (key == "xmb_size" || key == "psfive_size") {
-            auto& size = key == "xmb_size" ? settings.xmb_size : settings.psfive_size;
-            if (value == "small") size = AppSettings::XmbSize::compact;
-            else if (value == "default") size = AppSettings::XmbSize::normal;
-            else if (value == "large") size = AppSettings::XmbSize::large;
-        } else if (key == "flix_size") {
-            if (value == "default") settings.flix_size = AppSettings::FlixSize::normal;
-            else if (value == "large") settings.flix_size = AppSettings::FlixSize::large;
+        } else if (key == "xmb_size" || key == "psfive_size" || key == "flix_size" || key == "shelves_size") {
+            using TileSize = AppSettings::TileSize;
+            auto& size = key == "xmb_size" ? settings.xmb_size : key == "psfive_size" ? settings.psfive_size : key == "flix_size" ? settings.flix_size : settings.shelves_size;
+            int percent = 0;
+            // Until 0.9.24 a word: small, default, large (Flix had no small one).
+            if (value == "small" && key != "flix_size") size = TileSize::compact;
+            else if (value == "default") size = TileSize::normal;
+            else if (value == "large") size = TileSize::large;
+            else if (const auto read = std::from_chars(value.data(), value.data() + value.size(), percent);
+                     read.ec == std::errc{} && read.ptr == value.data() + value.size() && percent >= TileSize::least && percent <= TileSize::most) size = percent;
+        } else if (key == "shelves_lift") {
+            int percent = 0;
+            if (const auto read = std::from_chars(value.data(), value.data() + value.size(), percent);
+                read.ec == std::errc{} && read.ptr == value.data() + value.size() && percent >= 0 && percent <= AppSettings::most_lift) settings.shelves_lift = percent;
         } else if (key == "background_grid_style") {
             if (value == "dots") settings.background_grid_style = AppSettings::GridStyle::dots;
             else if (value == "lines") settings.background_grid_style = AppSettings::GridStyle::lines;
@@ -1158,7 +1184,7 @@ AppSettings parseAppSettings(std::string_view text) {
                 if (!id.empty() && id.size() < 120) {
                     if (key == "pc_platforms") {
                         if (id == "gog" || id == "battlenet" || id == "ea" || id == "ubisoft" || id == "epic" || id == "xbox" || id == "drmfree" ||
-                            id == "multimc" || id == "amazon" || id == "itch" || id == "gacha")
+                            id == "multimc" || id == "amazon" || id == "itch" || id == "gacha" || id == "app")
                             settings.enabled_pc_sources.emplace(id);
                     } else if (auto* set = key == "hidden_collections" ? &settings.hidden_collections : key == "hidden_studios" ? &settings.hidden_studios :
                                            key == "hidden_home_sections" ? &settings.hidden_home_sections :

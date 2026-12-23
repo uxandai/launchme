@@ -167,6 +167,29 @@ int LauncherUiTest::profilePage(HWND window) {
     if (p.alpha != 0) return 9729;
     app.back();
 
+    // Dawniej grane: a removed game keeps its page with its hours and achievements; it starts nothing and can be forgotten.
+    {
+        Game gone; gone.source = GameSource::custom; gone.kind = GameKind::store; gone.source_id = "gone"; gone.name = L"Zapomniana Wyspa"; gone.last_played = now - 40 * 86400;
+        app.past_games_["custom:gone"] = *past_games::record(gone, 754);
+        achievement_history::merge(app.history_, "custom:gone", gone.name, {}, {9, 20});
+        app.openProfile(); settle(1.0f);
+        if (p.past.size() != 1 || p.past[0].name != gone.name || p.past[0].time.empty()) return 9760;
+        p.focus = {Section::platforms, 0}; app.modalKey(VK_DOWN, false); settle(1.0f);
+        if (p.focus.section != Section::past || !capture(L"profile-past.png")) return 9761;
+        app.modalKey(VK_RETURN, false);
+        if (p.open || app.screen_ != ScreenMode::details || app.detail_games_.empty() || app.detail_games_[0].name != gone.name || app.details_.achievements_total != 20) return 9762;
+        settle(1.0f);
+        if (!capture(L"details-past.png")) return 9763;
+        const auto launched = app.pending_launch_;
+        app.launchGame(app.detail_games_[0]);
+        if (app.pending_launch_ != launched || !app.canRemoveFromLibrary(app.detail_games_[0])) return 9764;
+        app.askRemoveFromLibrary(app.detail_games_[0]);
+        if (!app.past_games_.empty() && app.past_games_.contains("custom:gone")) return 9765;
+        if (app.screen_ == ScreenMode::details || !app.undoLast() || !app.past_games_.contains("custom:gone")) return 9766;
+        app.past_games_.clear();
+        app.history_.progress.erase("custom:gone");
+    }
+
     // The pad: B closes it; it opens again from the drawer with the pad and A on a platform opens its library.
     app.openProfile(); settle(1.0f);
     PadReading pad{true, L"profile-pad"}; app.controller(pad);

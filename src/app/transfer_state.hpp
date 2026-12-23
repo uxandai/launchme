@@ -1,6 +1,7 @@
 #pragma once
 // Ustawienia → System → Kopia i przenoszenie in Launcher (src/app/transfer.cpp): export, a backup's import,
 // Playnite's import, and the one job running in the background with its progress.
+#include "../library/foreign_games.hpp"
 #include "../library/playnite_import.hpp"
 #include "../platform/profile_transfer.hpp"
 
@@ -8,6 +9,7 @@
 #include <cstdint>
 #include <filesystem>
 #include <map>
+#include <functional>
 #include <memory>
 #include <optional>
 #include <set>
@@ -41,5 +43,10 @@ struct TransferState {
     std::filesystem::path playnite_source;
     std::shared_ptr<const playnite::Library> playnite;
     playnite::Options playnite_options;
+
+    // Games added by hand to Heroic, Lutris or Bottles; nullopt: not looked for yet.
+    std::optional<std::vector<foreign_games::Found>> foreign;
+    bool foreign_looking = false;
+    std::function<std::vector<foreign_games::Found>()> foreign_scan = foreign_games::scan; // Replaced by the UI tests.
 };
 } // namespace launcher_state

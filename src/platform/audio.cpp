@@ -54,6 +54,24 @@ void Audio::setDesktop(bool desktop) {
     desktop_ = desktop;
     retargetMusic(); // Fades out (or back in) as a game's start would.
 }
+void Audio::key(key_sound::Key key) {
+    if (!engine_ || desktop_ || !ui_.on || !ui_.keys || ui_video_muted_) return;
+    const auto pcm = key_sound::samples(key, key_turn_++);
+    AudioClip clip;
+    const WAVEFORMATEX format{WAVE_FORMAT_PCM, 1, key_sound::rate, key_sound::rate * 2, 2, 16, 0};
+    clip.format.assign(reinterpret_cast<const uint8_t*>(&format), reinterpret_cast<const uint8_t*>(&format) + sizeof(format));
+    clip.samples.assign(reinterpret_cast<const uint8_t*>(pcm.data()), reinterpret_cast<const uint8_t*>(pcm.data() + pcm.size()));
+    playClip(clip, ui_.volume);
+}
+void Audio::jingle(jingles::Tune tune) {
+    if (!engine_ || desktop_ || !ui_.on || (!ui_.jingles && tune != jingles::Tune::logo)) return;
+    const auto pcm = jingles::samples(tune);
+    AudioClip clip;
+    const WAVEFORMATEX format{WAVE_FORMAT_PCM, 1, jingles::rate, jingles::rate * 2, 2, 16, 0};
+    clip.format.assign(reinterpret_cast<const uint8_t*>(&format), reinterpret_cast<const uint8_t*>(&format) + sizeof(format));
+    clip.samples.assign(reinterpret_cast<const uint8_t*>(pcm.data()), reinterpret_cast<const uint8_t*>(pcm.data() + pcm.size()));
+    playClip(clip, 0.85f * ui_.volume);
+}
 void Audio::toast() {
     if (ui_.on && !ui_video_muted_ && !toast_clip_.samples.empty()) playClip(toast_clip_, toast_volume_ * ui_.volume);
 }

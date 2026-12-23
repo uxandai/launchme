@@ -17,7 +17,7 @@ namespace {
 bool content(Id id) {
     switch (id) {
     case Id::home_section: case Id::library_tab: case Id::home_row: case Id::home_row_games: case Id::home_row_rename:
-    case Id::home_row_move: case Id::home_row_default_order: case Id::home_row_steam: case Id::home_row_delete: case Id::home_row_reset: case Id::custom_game: case Id::drm_game: case Id::drm_root: case Id::excluded_game:
+    case Id::home_row_move: case Id::home_row_default_order: case Id::home_row_steam: case Id::home_row_delete: case Id::home_row_reset: case Id::custom_game: case Id::drm_game: case Id::drm_root: case Id::app_found: case Id::app_added: case Id::excluded_game:
     case Id::studio_hidden_entry: case Id::prefix_entry: case Id::launch_env: case Id::launch_dll: case Id::launch_option:
     case Id::launch_fold: case Id::artwork_source: case Id::settings_search: case Id::settings_hit:
     case Id::save_game_entry: case Id::save_restore_entry: case Id::save_open_folder: case Id::save_emulator_entry: case Id::save_info:
@@ -46,6 +46,7 @@ void Launcher::buildSettingsSearchIndex() {
             const bool fixed_row = row.id == Id::home_row && !homeRowCollection(row.key);
             if (row.title.empty() || (content(row.id) && !fixed_row)) continue;
             const bool tile = row.control == Control::page && row.id == Id::page && row.key == std::to_string(static_cast<int>(row.page));
+            const size_t tile_at = settings_hits_.size();
             if (row.control != Control::fold) {
                 SettingsHit hit;
                 hit.category = category; hit.path = path; hit.id = row.id; hit.key = row.key; hit.plugin_setting = row.plugin_setting;
@@ -61,6 +62,10 @@ void Launcher::buildSettingsSearchIndex() {
                 auto next = path;
                 next.push_back(row.page);
                 walk(category, depth + 1, std::move(next), where + L" › " + row.title);
+                // A page named after its own switch (Wygaszacz ekranu): the switch alone, which opens the page.
+                if (std::any_of(settings_hits_.begin() + static_cast<std::ptrdiff_t>(tile_at) + 1, settings_hits_.end(), [&](const SettingsHit& hit) {
+                        return hit.title == row.title && hit.category == category && hit.path.size() == path.size() + 1 && hit.path.back() == row.page; }))
+                    settings_hits_.erase(settings_hits_.begin() + static_cast<std::ptrdiff_t>(tile_at));
                 settings_state_.close();
                 buildSettingsRows();
             }

@@ -165,7 +165,7 @@ void Launcher::selectDualSenseColor(uint32_t color) {
     if (color == dualsense_effects::color_auto) settings_.dualsense_colors.erase(ui.pad_color_key);
     else settings_.dualsense_colors[ui.pad_color_key] = color;
     settingsChanged();
-    devices::assignDualSenseVisuals(connected_pads_, settings_.dualsense_colors);
+    devices::assignDualSenseVisuals(connected_pads_, settings_.dualsense_colors, dualsense_.game_light);
     devices::assignDualSenseVisuals(settings_devices_.controllers, settings_.dualsense_colors);
     devices::assignDualSenseVisuals(device_state_.data.controllers, settings_.dualsense_colors);
     // Clear any temporary DSX lightbar override so the player sees the picked colour right away.
@@ -576,7 +576,7 @@ void Launcher::onDualSenseBridgeLine(uint64_t generation, const std::string& lin
         state.attached.insert(event.mac);
         // Raw Input arrival may have delivered the census before the pipe event.
         devices::mergeBridgedControllers(connected_pads_, state.attached);
-        devices::assignDualSenseVisuals(connected_pads_, settings_.dualsense_colors);
+        devices::assignDualSenseVisuals(connected_pads_, settings_.dualsense_colors, dualsense_.game_light);
         onControllerCount(connected_pads_.size());
         state.bridge_error.clear();
         state.quiet_until = GetTickCount64() + 8000; // The Bluetooth pad goes, its USB twin comes.
@@ -650,7 +650,7 @@ bool Launcher::dualSenseToastQuiet(const devices::Controller& pad) const {
 }
 
 void Launcher::syncDualSenseColors(bool reset_game) {
-    devices::assignDualSenseVisuals(connected_pads_, settings_.dualsense_colors);
+    devices::assignDualSenseVisuals(connected_pads_, settings_.dualsense_colors, dualsense_.game_light);
     std::set<std::string> present_keys;
     int ds_count = 0, first_battery = 100;
     for (const auto& pad : connected_pads_) {
@@ -662,7 +662,7 @@ void Launcher::syncDualSenseColors(bool reset_game) {
         present_keys.insert(key);
         const auto it = settings_.dualsense_colors.find(key);
         const uint32_t configured = it != settings_.dualsense_colors.end() ? it->second : dualsense_effects::color_auto;
-        const uint32_t rgb = dualsense_effects::resolveColor(configured, pad.player_index);
+        const uint32_t rgb = dualsense_effects::resolveColor(configured, pad.player_index, dualsense_.game_light);
         const uint8_t r = static_cast<uint8_t>((rgb >> 16) & 0xffu);
         const uint8_t g = static_cast<uint8_t>((rgb >> 8) & 0xffu);
         const uint8_t b = static_cast<uint8_t>(rgb & 0xffu);
@@ -683,6 +683,9 @@ void Launcher::syncDualSenseColors(bool reset_game) {
             dualsense_.client->send(dualsense_bridge::ledCommand(bridge_mac, r, g, b, player_leds, reset_game));
         } else if (!pad.usbip && !pad.id.empty()) {
             ensureDirectOutput(dualsense_).send(pad.id, pad.bluetooth, overlay.composeOutput(false));
+#ifdef __APPLE__
+            setGamepadLight(pad.id, r, g, b); // No device file to write to: SDL holds the pad.
+#endif
         }
     }
     // Also push colours for attached BT+ pads whose Raw Input census hasn't arrived yet.
@@ -695,7 +698,7 @@ void Launcher::syncDualSenseColors(bool reset_game) {
         ++ds_count;
         const auto it = settings_.dualsense_colors.find(key);
         const uint32_t configured = it != settings_.dualsense_colors.end() ? it->second : dualsense_effects::color_auto;
-        const uint32_t rgb = dualsense_effects::resolveColor(configured, attached_slot);
+        const uint32_t rgb = dualsense_effects::resolveColor(configured, attached_slot, dualsense_.game_light);
         const uint8_t r = static_cast<uint8_t>((rgb >> 16) & 0xffu);
         const uint8_t g = static_cast<uint8_t>((rgb >> 8) & 0xffu);
         const uint8_t b = static_cast<uint8_t>(rgb & 0xffu);
@@ -718,6 +721,22 @@ void Launcher::syncDualSenseColors(bool reset_game) {
     }
     dualsense_.dsx_pad_count.store(ds_count);
     dualsense_.dsx_battery.store(first_battery);
+}
+
+// Światło w kolorach gry: the colour of the focused game's cover, once the focus has rested on it.
+void Launcher::tickGameLight(float dt) {
+    if (!settings_.dualsense_game_light || theme_.open || anyActiveSession()) return; // A running game lights the pad itself.
+    const bool pad = std::any_of(connected_pads_.begin(), connected_pads_.end(), [](const auto& p) { return p.connected && devices::dualSenseFamily(p.picture); });
+    if (!pad && dualsense_.attached.empty()) return;
+    const auto accent = selected_ < cards_.size() && isGame(cards_[selected_].game) ? renderer_.focusAccent() : std::nullopt;
+    if (!accent) return; // No cover yet, or a tile that is no game: the last colour stays.
+    const auto light = dualsense_effects::gameLight(*accent);
+    if (dualsense_.game_light == light) { dualsense_.game_light_next.reset(); return; }
+    if (dualsense_.game_light_next != light) { dualsense_.game_light_next = light; dualsense_.game_light_wait = 0; }
+    if ((dualsense_.game_light_wait += dt) < 0.25f) return;
+    dualsense_.game_light = light;
+    dualsense_.game_light_next.reset();
+    syncDualSenseColors();
 }
 
 void Launcher::syncDualSenseDsxServer() {
@@ -858,7 +877,7 @@ void Launcher::resetDualSenseGameOverrides() {
             const auto key = devices::padColorKey(pad);
             const auto it = settings_.dualsense_colors.find(key);
             const uint32_t configured = it != settings_.dualsense_colors.end() ? it->second : dualsense_effects::color_auto;
-            const uint32_t rgb = dualsense_effects::resolveColor(configured, pad.player_index);
+            const uint32_t rgb = dualsense_effects::resolveColor(configured, pad.player_index, dualsense_.game_light);
             dualsense_.client->send(dualsense_bridge::ledCommand(
                 bridge_mac, static_cast<uint8_t>((rgb >> 16) & 0xffu), static_cast<uint8_t>((rgb >> 8) & 0xffu),
                 static_cast<uint8_t>(rgb & 0xffu), dualsense_effects::playerLedMask(pad.player_index), true));

@@ -256,7 +256,7 @@ void Renderer::drawDesktopSettings() {
         const int hi = std::min(max_cat, lo + 1);
         const float ay = std::lerp(L.navTop(lo), L.navTop(hi), nav - static_cast<float>(lo));
         const Rect active_rect{p.left + 12, ay, L.navRight() - 12, ay + settings_sheet::nav_row};
-        draw(ui::Entry{.r = active_rect, .current = true, .mark = true});
+        draw(ui::Entry{.r = active_rect, .current = true});
     }
     for (int i = 0; i < static_cast<int>(settings_ui::categories.size()); ++i) {
         if (!settings_ui::categoryOpen(i)) continue;
@@ -415,6 +415,9 @@ void Renderer::drawDesktopSettings() {
             if (!drawSystemLogo(item.logo, D2D1::RectF(text_left, cy - 12, text_left + 88, cy + 12), 0.92f))
                 desktopBrand("retroarch", text_left + 44, cy, 24, gray(0.9f));
             text_left += 104;
+        } else if (!item.app.empty()) {
+            drawAppMark(item.app, D2D1::RectF(text_left, cy - 18, text_left + 36, cy + 18), 9);
+            text_left += 50;
         } else if (!item.avatar.empty()) {
             drawAvatar(item.avatar, D2D1::RectF(text_left, cy - 19, text_left + 38, cy + 19));
             text_left += 52;

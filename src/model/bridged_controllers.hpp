@@ -34,7 +34,8 @@ inline std::string padColorKey(const Controller& pad) {
 }
 
 // Assigns player slots (1..N) and resolved lightbar colours to connected DualSense pads.
-inline void assignDualSenseVisuals(std::vector<Controller>& pads, const std::map<std::string, uint32_t>& colors) {
+inline void assignDualSenseVisuals(std::vector<Controller>& pads, const std::map<std::string, uint32_t>& colors,
+                                   std::optional<uint32_t> game_light = {}) {
     int slot = 0;
     for (auto& pad : pads) {
         pad.player_index = 0;
@@ -45,7 +46,7 @@ inline void assignDualSenseVisuals(std::vector<Controller>& pads, const std::map
         const auto it = colors.find(key);
         const uint32_t configured = it != colors.end() ? it->second : dualsense_effects::color_auto;
         if (dualsense_effects::colorVisible(configured))
-            pad.led_color = dualsense_effects::resolveColor(configured, pad.player_index);
+            pad.led_color = dualsense_effects::resolveColor(configured, pad.player_index, game_light);
     }
 }
 

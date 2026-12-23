@@ -413,6 +413,25 @@ void Renderer::drawProfilePage(bool docked) {
                      gray(0.7f), DWRITE_TEXT_ALIGNMENT_TRAILING);
         }
     }
+
+    // ---- Played once, in the library no more.
+    if (!p.past.empty()) {
+        label(tr(L"Dawniej grane"), layout.pastTop(p) + dy);
+        for (size_t i = 0; i < p.past.size(); ++i) {
+            const auto& game = p.past[i];
+            const auto r = shifted(layout.past(p, static_cast<int>(i)), dy);
+            if (r.bottom < bar_bottom - 6 || r.top > h) continue;
+            const auto [focus, hover] = focusOf(Section::past, static_cast<int>(i));
+            drawProfileCard(r, 1, focus, hover);
+            const float size = r.bottom - r.top - 20;
+            const auto cover = D2D1::RectF(r.left + 10, r.top + 10, r.left + 10 + size, r.bottom - 10);
+            drawProfileImage(game.image, cover, 10, 1, game.name.substr(0, 1));
+            const float x = cover.right + 16, cy = (r.top + r.bottom) * 0.5f;
+            textLine(game.name, x, cy - (game.line.empty() ? 0 : 11), r.right - x - 150, profile_title_font_.Get(), palette::text());
+            textLine(game.line, x, cy + 13, r.right - x - 150, profile_small_font_.Get(), palette::muted());
+            textLine(game.time, r.right - 146, cy, 130, profile_body_font_.Get(), gray(0.78f), DWRITE_TEXT_ALIGNMENT_TRAILING);
+        }
+    }
     target_->PopAxisAlignedClip();
 
     // ---- The bar: Back and the title, over the page as it scrolls under them.

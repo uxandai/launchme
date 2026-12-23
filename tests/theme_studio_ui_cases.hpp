@@ -145,14 +145,14 @@ int LauncherUiTest::themeStudio(HWND window) {
         if (app.settings_.mist_top || app.settings_.mist_expand || app.settings_.mist_text || !app.settings_.psfive_lower) return 10956;
         app.settings_.psfive_lower = false;
     }
-    // The Pasek dolny tab (before Kafelki) holds the bottom bar's switches: the bar rises in the live preview, its
+    // Paski (before Kafelki) holds the bottom bar's switches: the bar rises in the live preview, its
     // circle on the focused item; it goes away with the tab.
     {
         if (find(Id::quick_bar_audio) >= 0 || find(Id::screenshots_bar) >= 0) return 15609; // No longer under Układ.
         app.themeSetTab(static_cast<int>(theme_ui::Tab::bar));
         if (app.theme_.tab != 2 || app.theme_.tab + 1 != static_cast<int>(theme_ui::Tab::tiles)) return 15610;
         const int bar_row = find(Id::quick_bar_audio);
-        if (bar_row < 0 || find(Id::overlay_style) != 0 || find(Id::quick_bar_store) != 1 || find(Id::quick_bar_widgets) < 0) return 15605;
+        if (bar_row < 0 || find(Id::overlay_style) != 0 || find(Id::quick_bar_fold) != 1 || find(Id::quick_bar_store) != 2 || find(Id::quick_bar_widgets) < 0) return 15605;
         app.theme_.row = bar_row;
         for (int i = 0; i < 60; ++i) app.themeAnimate(0.05f);
         if (app.themeBarItem() != quick_menu::bar_item::audio || app.theme_.bar_shown < 0.99f) return 15606;
@@ -165,10 +165,10 @@ int LauncherUiTest::themeStudio(HWND window) {
         for (int i = 0; i < 60; ++i) app.themeAnimate(0.05f);
         if (app.themeBarItem() || app.theme_.bar_shown > 0.01f) return 15608;
     }
-    // The Nakładka tab: the overlay's style as two pictures, applied at once; the overlay over the preview's home.
+    // Paski holds the overlay's options too: its style as two pictures, applied at once; on its own switch the overlay is over the preview's home.
     {
         app.settings_.guide_overlay = true; app.settingsChanged();
-        app.themeSetTab(static_cast<int>(theme_ui::Tab::overlay));
+        app.themeSetTab(static_cast<int>(theme_ui::Tab::bar));
         const int style = find(Id::overlay_style);
         if (style != 0 || app.theme_.options[0].cards.size() != 2 || find(Id::guide_overlay) < 0) return 15611;
 #ifdef _WIN32 // Its shortcuts are Windows'.
@@ -177,6 +177,7 @@ int LauncherUiTest::themeStudio(HWND window) {
         app.theme_.row = style; app.theme_.card = app.theme_.options[0].current;
         key(VK_RIGHT);
         if (app.settings_.overlay_style != AppSettings::OverlayStyle::glass || app.theme_.options[0].current != 1) return 15612;
+        app.theme_.row = find(Id::guide_overlay);
         for (int i = 0; i < 60; ++i) app.themeAnimate(0.05f);
         if (app.theme_.overlay_shown < 0.99f) return 15613;
         if (!capture(L"theme-studio-overlay.png")) return 15614;
@@ -234,8 +235,9 @@ int LauncherUiTest::themeStudio(HWND window) {
     key(VK_RIGHT);
     if (app.settings_.ui_accent_rgb != ui_accents[1]) return 8117;
     if (!capture(L"theme-studio-colors.png")) return 8118;
-    app.themeSetTab(static_cast<int>(theme_ui::Tab::fonts));
-    app.theme_.row = 0; app.theme_.card = app.theme_.options[0].current;
+    app.theme_.row = find(Id::font); // Under the colours, with the library in the preview.
+    if (app.theme_.row < 0 || app.themeWantedExample() != 2) return 8119;
+    app.theme_.card = app.theme_.options[static_cast<size_t>(app.theme_.row)].current;
     key(VK_RIGHT); key(VK_RIGHT);
     if (app.settings_.font_family != fonts[2]) return 8119;
     if (!capture(L"theme-studio-fonts.png")) return 8120;
@@ -454,7 +456,7 @@ int LauncherUiTest::themeStudio(HWND window) {
     if (!has(Id::overlay_style) || !has(Id::overlay_studio)) return 15616;
     app.revealSetting(Id::overlay_studio);
     app.settingsActivate();
-    if (!app.themeStudioOpen() || app.theme_.current() != theme_ui::Tab::overlay) return 15617;
+    if (!app.themeStudioOpen() || app.theme_.current() != theme_ui::Tab::bar || app.theme_.options[static_cast<size_t>(app.theme_.row)].id != Id::guide_overlay) return 15617;
     key(VK_ESCAPE);
     if (app.themeStudioOpen() || !app.settingsOpen() || app.settings_state_.category != static_cast<int>(Category::controllers) ||
         app.settings_rows_[static_cast<size_t>(app.settings_state_.row())].id != Id::overlay_studio) return 15618;

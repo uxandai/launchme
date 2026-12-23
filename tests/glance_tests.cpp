@@ -197,6 +197,19 @@ int main(int argc, char** argv) {
     std::atomic_bool cancelled{true};
     { HttpCancellation scope(cancelled); owned = glance::loadOwned(many,false,root,true,news_get); }
     if (!requested.empty() || !owned.items.empty()) return 28;
+    // Another store's game: by the app it is known to be, or asked once by its title; an unknown one leaves its
+    // place to the next, and the same game owned twice is read once.
+    requested.clear();
+    std::vector<std::wstring> asked;
+    const std::vector<glance::OwnedGame> mixed{{0,L"Alan Wake 2",900,true,"epic:heron",L"Alan Wake 2"},{0,L"Hades",800,true,"epic:min",L"Hades"},
+        {1145360,L"Hades",700,true},{1091500,L"Cyberpunk 2077",600,true,"gog:1423049311",L"Cyberpunk 2077"},{0,L"No key",950,true}};
+    const glance::Match match = [&](const glance::OwnedGame& game) { asked.push_back(game.title); return game.title == L"Hades" ? 1145360u : 0u; };
+    owned = glance::loadOwned(mixed,false,root/L"mixed",false,news_get,match);
+    if (requested != std::vector<uint32_t>{1145360,1091500} || asked != std::vector<std::wstring>{L"Alan Wake 2",L"Hades"} ||
+        owned.games_total!=4 || owned.games_selected!=2 || owned.items.size()!=2) return 29;
+    requested.clear();
+    owned = glance::loadOwned(mixed,false,root/L"mixed-2",false,news_get); // Nobody to ask: only the known ones.
+    if (requested != std::vector<uint32_t>{1145360,1091500}) return 29;
     // Both Steam image syntaxes, including the localized clan placeholder.
     auto with_image = announcement(570,1791332561);
     const auto add_contents = [&](std::string value) {

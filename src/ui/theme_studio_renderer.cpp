@@ -524,7 +524,7 @@ void Renderer::drawThemeStudio() {
             for (const auto& [rect, caption, hit, primary] : {std::tuple{layout.nameOk(sc), tr(L"Zapisz"), theme_ui::Hit::name_ok, true},
                                                              std::tuple{layout.nameCancel(sc), tr(L"Anuluj"), theme_ui::Hit::name_cancel, false}}) {
                 const auto b = box(rect);
-                const auto ink = drawButton(b, primary ? 1.0f : 0.0f, 1, false, state.hover.kind == hit);
+                const auto ink = primary ? drawPrimary(b, 0, 1, state.hover.kind == hit) : drawButton(b, 0, 1, false, state.hover.kind == hit);
                 textLine(caption, b.left, (b.top + b.bottom) * 0.5f, b.right - b.left, settings_body_font_.Get(), ink, DWRITE_TEXT_ALIGNMENT_CENTER);
             }
         } else {
@@ -578,7 +578,7 @@ void Renderer::drawThemeStudio() {
             if (state.scene_in < 1.0f) { brush(D2D1::ColorF(0.01f, 0.012f, 0.016f, 1.0f - smoothFade(std::clamp((state.scene_in - 0.2f) / 0.8f, 0.0f, 1.0f)))); target_->FillRectangle(rect.rect, solid_.Get()); }
             if (state.current() == theme_ui::Tab::startup && !state.bar && state.row >= 0 && state.row < static_cast<int>(state.options.size())) {
                 const auto& focused_opt = state.options[static_cast<size_t>(state.row)];
-                if (focused_opt.id == Id::exit_color || (focused_opt.id == Id::exit_animation && focused_opt.on))
+                if (focused_opt.id == Id::exit_color || (focused_opt.id == Id::exit_animation && focused_opt.current > 0))
                     drawExitPreview(rect.rect);
             }
             target_->PopLayer();

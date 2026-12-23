@@ -96,5 +96,17 @@ inline constexpr Wording wordings[] = {
      nullptr, L"Gry w tym prefiksie używają go, gdy nie wybrały własnego. Zmiana głównej wersji (np. Wine 9 → 10) aktualizuje prefiks."},
     {L"Wklej tutaj cały adres z przeglądarki (Ctrl+V).",
      nullptr, L"Wklej tutaj cały adres z przeglądarki (⌘V)."},
+    {L"Ukrywa launcher z paska zadań i Alt+Tab, gdy działa gra.",
+     nullptr, L"Ukrywa launcher z Docka i przełącznika ⌘Tab, gdy działa gra."},
+    {L"↑↓ wybór   Enter otwórz   Ctrl+Enter graj   Esc zamknij",
+     nullptr, L"↑↓ wybór   Enter otwórz   ⌘Enter graj   Esc zamknij"},
+    {L"Puste pole: wartość automatyczna. Ctrl+Enter zapisuje, Esc anuluje.",
+     nullptr, L"Puste pole: wartość automatyczna. ⌘Enter zapisuje, Esc anuluje."},
+    {L"Zaznacz (Ctrl+klik)",
+     nullptr, L"Zaznacz (⌘+klik)"},
+    {L"Rozmiar plakatów (Ctrl+kółko)",
+     nullptr, L"Rozmiar plakatów (⌘+kółko)"},
+    {L"Aktywuj, a potem wciśnij własną kombinację klawiszy (np. Ctrl+Alt+S).",
+     nullptr, L"Aktywuj, a potem wciśnij własną kombinację klawiszy (np. ⌃⌥S)."},
 };
 } // namespace i18n

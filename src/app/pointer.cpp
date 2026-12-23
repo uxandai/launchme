@@ -41,6 +41,7 @@ void Launcher::click(float mouse_x, float mouse_y, bool double_click) {
     const auto view = renderer_.viewport();
     const float x = mouse_x / view.scale, y = mouse_y / view.scale; // Logical coordinates.
     const auto modal = topModal();
+    if (modal == Modal::none && renderer_.undoHit(x, y) && !notifications_.empty() && notifications_.front().undo) { if (!double_click) undoLast(); return; }
     // On-screen keyboard keys; a click elsewhere goes to the layer beneath (and may close its field).
     if (keyboard_.open && modal != Modal::exit_prompt && modal != Modal::power_menu && keyboardClick(x, y)) return;
     // Desktop bottom Now Playing bar sits above the sidebar, library grid and docked pages.
@@ -798,6 +799,7 @@ void Launcher::mouseMove(float mouse_x, float mouse_y) {
             if (dl.back().contains(vx, vy)) next_dl_hover = -1;
             else next_dl_hover = dl.hit(vx, vy, static_cast<int>(downloads_state_.rows.size()), downloads_state_.scroll);
             if (next_dl_hover < -1) next_dl_hover = -2;
+            if (downloads_state_.store && dl.store().contains(vx, vy)) next_dl_hover = -3;
             const int button = next_dl_hover >= 0 ? dl.hitButton(downloads_state_.rows[static_cast<size_t>(next_dl_hover)], next_dl_hover, vx, vy, downloads_state_.scroll) : -1;
             if (downloads_state_.hover_button != button) { downloads_state_.hover_button = button; InvalidateRect(hwnd_, nullptr, FALSE); }
         }

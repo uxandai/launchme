@@ -492,12 +492,8 @@ void Renderer::drawCompanionMind(const companion_ui::Layout& layout, const compa
             const bool is_hov = idx == chat.mind_hover;
             const auto row_shape = corners::rect(row, 9, 9);
             if (is_sel || is_hov) {
-                brush(gray(1.0f, (is_sel ? 0.075f : 0.04f) * alpha));
+                brush(gray(1.0f, (is_sel ? 0.11f : 0.04f) * alpha));
                 target_->FillRoundedRectangle(row_shape, solid_.Get());
-            }
-            if (is_sel) {
-                brush(item.matches_filter ? charColor(0.95f) : gray(0.5f, 0.3f * alpha));
-                target_->FillRoundedRectangle(corners::rect(D2D1::RectF(row.left + 3.0f, row.top + 8.0f, row.left + 6.0f, row.bottom - 8.0f), 1.5f, 1.5f), solid_.Get());
             }
             const float rcy = (row.top + row.bottom) * 0.5f;
             // The dot glows like its star: the core and notes about the player brightest; a hidden

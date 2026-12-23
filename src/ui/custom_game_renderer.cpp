@@ -64,9 +64,10 @@ void Renderer::drawCustomGameEditor() {
             FAILED(text_layout->GetMetrics(&metrics))) return 0.0f;
         return metrics.widthIncludingTrailingWhitespace;
     };
-    // A glass pill with its caption (no white fill: the focus is the outline); danger: the caption in the warning colour.
-    const auto button = [&](Rect r, const std::wstring& label, bool enabled = true, bool danger = false) {
-        const auto ink = drawButton(rect(r), 0, 1, false, false, enabled);
+    // A glass pill with its caption (no white fill: the focus is the outline); danger: the caption in the warning colour;
+    // primary: the dialog's own action.
+    const auto button = [&](Rect r, const std::wstring& label, bool enabled = true, bool danger = false, bool primary = false) {
+        const auto ink = primary ? drawPrimary(rect(r), 0, 1, false, enabled) : drawButton(rect(r), 0, 1, false, false, enabled);
         labelLine(label, r.left + 10, middle(r), r.right - r.left - 20, body, danger && enabled ? palette::danger() : ink, DWRITE_TEXT_ALIGNMENT_CENTER);
     };
     const auto chevronDown = [&](float x, float y, D2D1_COLOR_F ink) {
@@ -450,7 +451,7 @@ void Renderer::drawCustomGameEditor() {
     if (ui.editing()) // Only the entry goes; the game's file stays (red: it cannot be undone).
         button(layout.button(Item::remove), ui.confirm_remove ? tr(L"Potwierdź usunięcie") : tr(L"Usuń z biblioteki"), true, true);
     if (!ui.instantTab()) button(layout.button(Item::cancel), tr(L"Anuluj"));
-    button(layout.button(Item::save), ui.instantTab() ? tr(L"Gotowe") : tr(L"Zapisz"));
+    button(layout.button(Item::save), ui.instantTab() ? tr(L"Gotowe") : tr(L"Zapisz"), true, false, true);
 
     if (ui.dropdown.open && !ui.dropdown.items.empty()) {
         // The list a choice or a method opened, over everything: the chosen value ticked.

@@ -585,6 +585,10 @@ void Launcher::controllerInput(const PadReading& state) {
         else if (start == HoldGesture::Event::hold) { noteUserInput(); openAudioShortcut(); }
     }
     if (modalPad(state, buttons, now)) return;
+    if (pressed(XINPUT_GAMEPAD_LEFT_THUMB) && !(buttons & XINPUT_GAMEPAD_RIGHT_THUMB) && !notifications_.empty() && notifications_.front().undo) { // L3: the toast's "Cofnij".
+        noteUserInput(); undoLast();
+        controller_buttons_ = buttons; controller_direction_ = 0; return;
+    }
     if (pressed(XINPUT_GAMEPAD_RIGHT_THUMB) && !(buttons & XINPUT_GAMEPAD_LEFT_THUMB) && bigBoxReachable()) { // R3: the box's other side.
         noteUserInput(); bigBoxTurn();
         controller_buttons_ = buttons; controller_direction_ = 0; return;

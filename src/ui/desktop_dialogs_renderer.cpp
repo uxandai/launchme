@@ -327,7 +327,7 @@ void Renderer::drawDesktopCustomEditor() {
             const bool shown = tab == ui.tab;
             const Rect r{p.left + 10, ny, p.left + nav_w - 10, ny + 38};
             const SheetHit hit{Kind::action, static_cast<int>(item)};
-            draw(ui::Entry{.r = r, .current = shown, .hover = hover == hit ? 1.0f : 0.0f, .mark = true});
+            draw(ui::Entry{.r = r, .current = shown, .hover = hover == hit ? 1.0f : 0.0f});
             const std::wstring label = tab == custom_game_ui::Tab::general ? std::wstring(tr(L"Ogólne")) :
                                        tab == custom_game_ui::Tab::artwork ? std::wstring(tr(L"Grafika")) :
                                        tab == custom_game_ui::Tab::extras ? std::wstring(tr(L"Zapisy i skróty")) :

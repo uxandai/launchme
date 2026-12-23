@@ -45,7 +45,7 @@ void Launcher::requestMusic() {
 
 void Launcher::applyUiSounds() {
     audio_.setUiSounds({settings_.ui_sound != ui_sound_none && !settings_.ui_muted && settings_.ui_volume > 0,
-                        settings_.ui_sound_moves, settings_.ui_sound_menus, settings_.ui_sound_launch,
+                        settings_.ui_sound_moves, settings_.ui_sound_menus, settings_.ui_sound_launch, settings_.ui_sound_keys, settings_.ui_sound_jingles,
                         std::clamp(settings_.ui_volume, 0, 100) / 100.0f});
 }
 
@@ -67,7 +67,11 @@ void Launcher::requestSound(SoundCue cue, int index, bool preview) {
         for (const auto extra : {SoundCue::open, SoundCue::back, SoundCue::start}) audio_.setCue(extra, {});
     if (file.empty() && (!option || !option->file)) {
         audio_.setCue(cue, {});
-        if (cue == SoundCue::boot) { audio_.boot(); boot_played_ = true; }
+        if (cue == SoundCue::boot) {
+            audio_.boot();
+            if (!boot_played_ && !desktop_mode_ && !bootVideoActive()) audio_.jingle(jingles::Tune::start);
+            boot_played_ = true;
+        }
         if (cue == SoundCue::navigation && preview) audio_.navigate(true); // Syntetyczny: its tone at once.
         return;
     }

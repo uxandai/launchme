@@ -381,6 +381,7 @@ LRESULT CALLBACK windowProc(HWND hwnd, UINT message, WPARAM wparam, LPARAM lpara
                      !(GetKeyState(VK_MENU) & 0x8000) && !app->desktopMode() && app->topModal() == Launcher::Modal::none &&
                      !app->searching() && !app->editingSecret() && !app->editingArtworkSearch() && !app->companionOpen())
                 app->toggleNotificationCenter();
+            else if (wparam == 'Z' && !(lparam & (1LL << 30)) && (GetKeyState(VK_CONTROL) & 0x8000)) app->undoLast();
             else if ((app->editingSecret() || app->editingArtworkSearch()) && wparam == 'V' && (GetKeyState(VK_CONTROL) & 0x8000)) app->pasteSecret();
             else if ((app->editingSecret() || app->editingArtworkSearch()) && wparam == 'A' && (GetKeyState(VK_CONTROL) & 0x8000)) app->selectSecret();
             else if (app->editingArtworkSearch() && wparam == VK_DELETE) app->clearArtworkQuery(); // Delete = "Wyczyść".

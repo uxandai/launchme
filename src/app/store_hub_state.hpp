@@ -1,6 +1,6 @@
 #pragma once
 // The Stores' built-in tabs: Launchery and Promocje (src/app/store_hub.cpp), Recompy (src/app/recomps.cpp)
-// and, on macOS, Switch (src/app/nxnative.cpp).
+// on macOS Switch (src/app/nxnative.cpp) and, with a server connected, RomM (src/app/romm.cpp).
 #include "../net/audioloader.hpp"
 #include "../net/promos.hpp"
 #include "../store/launcher_install.hpp"
@@ -18,12 +18,13 @@ inline constexpr const char* launchers_id = "launchme.launchers";
 inline constexpr const char* promos_id = "launchme.promos";
 inline constexpr const char* recomps_id = "launchme.recomps";
 inline constexpr const char* switch_id = "launchme.switch"; // macOS only.
+inline constexpr const char* romm_id = "launchme.romm"; // With a RomM server connected; after the others.
 #ifdef __APPLE__
 inline constexpr int tab_count = 4;
 #else
 inline constexpr int tab_count = 3;
 #endif
-inline bool builtin(const std::string& owner) { return owner == launchers_id || owner == promos_id || owner == recomps_id || owner == switch_id; }
+inline bool builtin(const std::string& owner) { return owner == launchers_id || owner == promos_id || owner == recomps_id || owner == switch_id || owner == romm_id; }
 // A tile's picture, for a worker: "logo:<platform mark>", "system:<assets/systems file>", "file:<path>" (a
 // built game's icon) or an https picture
 // kept in <config>/store-hub/images. Empty when there is none.

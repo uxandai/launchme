@@ -37,7 +37,8 @@ void Renderer::drawBulkCovers() {
     for (int i=0;i<ui.buttons();++i) {
         const auto b=layout.button(i);
         const bool enabled = i == 1 || (!ui.cancelling && state.phase != bulk_covers::Phase::scanning);
-        const auto ink=drawButton(rect(b),ui.focus==i&&enabled?1.0f:0.0f,1,false,false,enabled);
+        const float focus = ui.focus == i && enabled ? 1.0f : 0.0f;
+        const auto ink = i == 0 ? drawPrimary(rect(b), focus, 1, false, enabled) : drawButton(rect(b), focus, 1, false, false, enabled);
         textLine(i ? tr(L"Anuluj") : bulk_covers_ui::primary(ui),b.left,(b.top+b.bottom)/2,b.right-b.left,menu_font_.Get(),ink,DWRITE_TEXT_ALIGNMENT_CENTER);
     }
 }

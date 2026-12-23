@@ -388,13 +388,8 @@ void Renderer::drawLibraryList() {
         }
         // A lighter card, no outline (as the rows of every menu); bright enough to find from the
         // sofa over the game's background.
-        brush(gray(1, (row_focus ? (plus ? 0.92f : 0.22f) : 0.07f) * card.opacity));
+        brush(gray(1, (row_focus ? (plus ? 0.92f : 0.22f) : 0.11f) * card.opacity));
         target_->FillRoundedRectangle(row.bottom - row.top <= 64 ? pill(row) : corners::rect(row, 16, 16), solid_.Get());
-        if (!plus && !stage) {
-            // Keep the selected game identifiable while its actions or the top bar have focus.
-            brush(uiAccent((row_focus ? 0.95f : 0.4f) * card.opacity));
-            target_->FillRoundedRectangle(corners::rect(D2D1::RectF(left - 8, row.top + 16, left - 3, row.bottom - 16), 2.5f, 2.5f), solid_.Get());
-        }
     }
     for (size_t i = 0; i < cards.size(); ++i) {
         const auto& card = cards[i];

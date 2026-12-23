@@ -157,7 +157,7 @@ std::vector<Launcher::LibraryTab> Launcher::countLibraryTabs() const {
         return tabs;
     }
     const auto all = grouped_library_.empty() ? static_cast<size_t>(std::count_if(public_library_.begin(), public_library_.end(),
-        [](const Game& game) { return isGame(game); })) : grouped_library_.size();
+        [](const Game& game) { return isGame(game) && !appEntry(game); })) : grouped_library_.size();
     tabs.push_back({{}, tr(L"Wszystkie gry"), all});
     // The home rows, those kept off the home screen among them; Ekran główny i kolekcje leaves some out.
     for (const auto& id : category_order_) {
@@ -189,7 +189,7 @@ void Launcher::switchLibraryTab(int amount) {
         // Another store or console: its own library, in the same view.
         if (pc_source_) {
             for (const auto source : {GameSource::steam, GameSource::gog, GameSource::epic, GameSource::ea, GameSource::ubisoft, GameSource::battlenet,
-                                      GameSource::amazon, GameSource::itch, GameSource::xbox, GameSource::multimc, GameSource::gacha, GameSource::drmfree, GameSource::custom})
+                                      GameSource::amazon, GameSource::itch, GameSource::xbox, GameSource::multimc, GameSource::gacha, GameSource::drmfree, GameSource::app, GameSource::custom})
                 if (sourceSlug(source) == tab.id) { openPcLibrary(source); break; }
         } else openPlatform(text_encoding::wide(tab.id));
         auto options = libraryOptions();
@@ -208,7 +208,7 @@ void Launcher::switchLibraryTab(int amount) {
 bool Launcher::showLibraryCategory(const std::string& id, library_view::View view) {
     if (id.empty()) {
         indexVersions();
-        grouped_library_ = versions_.collapse(public_library_, library_state_.preferred_versions, library_state_.first_seen);
+        grouped_library_ = collapsedLibrary();
         library_category_.clear(); category_library_.clear();
     } else {
         const auto* category = findCategory(id);
@@ -541,7 +541,7 @@ void Launcher::recordLibraryGames() {
     // Showing them later is not a new addition. Disabled sources and hidden games stay unrecorded.
     for (const auto* list : {&installed_library_, &store_library_, &custom_library_, &drm_library_, &shortcut_library_, &uninstalled_library_, &public_library_})
         for (const auto& game : *list) {
-            if (!isGame(game) || game.visibility != GameVisibility::public_game || locallyHidden(game) || excludedGame(game)) continue;
+            if (!isGame(game) || appEntry(game) || game.visibility != GameVisibility::public_game || locallyHidden(game) || excludedGame(game)) continue;
             if (game.source != GameSource::steam && game.source != GameSource::custom && !settings_.enabled_pc_sources.contains(sourceSlug(game.source))) continue;
             auto key = gameKey(game);
             if (key.empty() || !library_state_.first_seen.try_emplace(key, now).second) continue;
@@ -667,7 +667,7 @@ void Launcher::restorePlace() {
     const bool category_library = saved.source == "category"; // A shelf category's own library.
     if (!saved.source.empty() && !category_library) {
         for (const auto candidate : {GameSource::steam, GameSource::gog, GameSource::battlenet, GameSource::ea, GameSource::ubisoft, GameSource::epic, GameSource::amazon, GameSource::itch,
-                                     GameSource::xbox, GameSource::multimc, GameSource::gacha, GameSource::drmfree, GameSource::custom})
+                                     GameSource::xbox, GameSource::multimc, GameSource::gacha, GameSource::drmfree, GameSource::app, GameSource::custom})
             if (saved.source == sourceSlug(candidate)) source = candidate;
         // User-added and DRM-free games are loaded before the first shelves; stores wait for their scan.
         // Gry dodane ręcznie (an older bookmark) is DRM-free's library now.
@@ -856,7 +856,9 @@ bool Launcher::libraryVertical(int amount) {
     } else if (library_controls_.focus >= 0) {
         if (amount > 0 && libraryBandShown() && !libraryBandTiles().empty()) libraryBandFocus(band_last_);
         else if (amount > 0 && !cards_.empty()) { library_controls_.focus = -1; focusCard(selected_); }
+        else if (amount > 0 && libraryFilteredEmpty()) { library_controls_.focus = -1; audio_.navigate(); }
     }
+    else if (amount > 0 && libraryFilteredEmpty()) { navigationBoundary(); return true; }
     else if (amount < 0 && libraryBandShown() && selected_ < static_cast<size_t>(libraryColumns()) && !libraryBandTiles().empty()) libraryBandFocus(band_last_);
     else if (amount < 0 && studioBoard() && selected_ < static_cast<size_t>(libraryColumns())) { navigationBoundary(); return true; } // The board has no order or filter.
     else if (amount < 0 && (screen_ == ScreenMode::platform_games || libraryCarousel() || libraryHorizontalCinematic() || selected_ < static_cast<size_t>(libraryColumns()))) {
@@ -868,10 +870,21 @@ bool Launcher::libraryVertical(int amount) {
     else if (!libraryCarousel() && !libraryHorizontalCinematic()) return false;
     InvalidateRect(hwnd_, nullptr, FALSE); return true;
 }
+// No games in the library because of its filters: the middle of the screen has "Wyczyść filtry".
+bool Launcher::libraryFilteredEmpty() const {
+    return screen_ == ScreenMode::library && !desktop_mode_ && cards_.empty() && !scanning_ && library_controls_.query.empty() &&
+           (library_view::activeFilters(library_controls_.options) || !library_rules_.empty());
+}
+void Launcher::clearLibraryFilters() {
+    library_controls_.options.installed_only = false; library_controls_.options.filters = 0;
+    library_rules_.clear(); library_controls_.advanced_rules = 0; // The advanced one too.
+    audio_.context(); applyLibraryOptions();
+}
 bool Launcher::libraryAccept() {
     if (!libraryControls() || menu_open_ || pending_launch_ || friends_open_ || quick_open_) return false;
     using library_ui::Panel;
     if (libraryBandFocused()) { libraryBandOpen(band_focus_); return true; }
+    if (libraryFilteredEmpty() && !library_controls_.open() && library_controls_.focus < 0) { clearLibraryFilters(); return true; }
     auto& options = library_controls_.options;
     if (library_controls_.panel == Panel::views) {
         if (library_controls_.view_row == library_ui::views::closeRow(options.view)) {
@@ -905,8 +918,8 @@ bool Launcher::libraryAccept() {
         if (choice == library_ui::installed_row) options.installed_only = !options.installed_only;
         else if (choice == library_ui::clear_row) {
             if (!library_view::activeFilters(options) && library_rules_.empty()) { navigationBoundary(); return true; }
-            options.installed_only = false; options.filters = 0;
-            library_rules_.clear(); library_controls_.advanced_rules = 0; // Wyczyść filtry: the advanced one too.
+            clearLibraryFilters();
+            return true;
         } else options.filters ^= library_view::filterBit(static_cast<library_view::Filter>(choice - library_ui::first_filter_row));
         audio_.context(); applyLibraryOptions();
     } else if (libraryOverview() && library_controls_.action >= 0 && !cards_.empty()) {
@@ -941,6 +954,7 @@ bool Launcher::libraryClick(float x, float y, bool double_click) {
     if (!libraryControls()) return false;
     using library_ui::Panel;
     const auto view = renderer_.viewport();
+    if (libraryFilteredEmpty() && !library_controls_.open() && library_ui::clearButton(view.width, view.height).contains(x, y)) { if (!double_click) clearLibraryFilters(); return true; }
     const library_ui::Layout layout{view.width};
     if (library_controls_.panel == Panel::filters) {
         if (const int row = layout.hitChoice(x, y); row >= 0) { library_controls_.choice = row; return libraryAccept(); }

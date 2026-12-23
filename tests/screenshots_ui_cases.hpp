@@ -120,7 +120,7 @@ int LauncherUiTest::screenshots(HWND window) {
     // The bar's switches have a tab of their own (Pasek dolny, before Kafelki): its style first, Zrzuty ekranu after Sklepy and Pobierania.
     app.themeSetTab(static_cast<int>(theme_ui::Tab::bar));
     const int bar_opt_idx = findThemeOpt(settings_ui::Id::screenshots_bar);
-    if (findThemeOpt(settings_ui::Id::quick_bar_store) != 1 || bar_opt_idx != 3 || !app.theme_.options[static_cast<size_t>(bar_opt_idx)].on) return 8830;
+    if (const int store = findThemeOpt(settings_ui::Id::quick_bar_store); store < 1 || bar_opt_idx != store + 2 || !app.theme_.options[static_cast<size_t>(bar_opt_idx)].on) return 8830;
     app.themeSetTab(static_cast<int>(theme_ui::Tab::layout));
     const int add_idx = findThemeOpt(settings_ui::Id::add_game_tile);
     const int tile_idx = findThemeOpt(settings_ui::Id::screenshots_tile);

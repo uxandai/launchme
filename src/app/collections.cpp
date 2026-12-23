@@ -79,6 +79,33 @@ bool Launcher::hiddenInLauncher(const Game& game) const {
     const auto copies = hideableCopies(game);
     return !copies.empty() && std::all_of(copies.begin(), copies.end(), [&](const Game& copy) { return locallyHidden(copy) || hiddenInSteam(copy) || hiddenByFlag(copy); });
 }
+void Launcher::setHidden(const std::vector<Game>& copies, bool hide) {
+    for (const auto& copy : copies) {
+        const auto key = hiddenKey(copy);
+        if (copy.source == GameSource::steam && copy.kind == GameKind::steam) library_state_.steam_hidden_pending[key] = hide;
+        if (hide) library_state_.hidden.insert(key);
+        else library_state_.hidden.erase(key);
+    }
+    library_state_dirty_ = true;
+    requestSteamSync();
+}
+void Launcher::showUndo(std::wstring title, std::wstring subtitle, std::function<void()> undo) {
+    undo_ = std::move(undo);
+    undo_until_ = std::chrono::steady_clock::now() + std::chrono::seconds(30);
+    if (!showNotification(NotificationKind::launch, std::move(title), std::move(subtitle))) return;
+    for (auto& notice : notifications_) notice.undo = false; // Only the last change can be taken back.
+    notifications_.back().undo = true;
+}
+bool Launcher::undoLast() {
+    if (!undo_ || std::chrono::steady_clock::now() > undo_until_) return false;
+    const auto undo = std::exchange(undo_, {});
+    std::erase_if(notifications_, [](const Notification& notice) { return notice.undo; });
+    undo();
+    audio_.context();
+    showNotification(NotificationKind::launch, tr(L"Cofnięto"), {});
+    InvalidateRect(hwnd_, nullptr, FALSE);
+    return true;
+}
 void Launcher::toggleHidden(const Game& original) {
     if (!profileMay(profiles::Action::edit_collections)) return;
     const Game game = original; // Often a card: rebuilding the shelves below replaces it.
@@ -86,16 +113,9 @@ void Launcher::toggleHidden(const Game& original) {
     const auto copies = hideableCopies(game);
     if (copies.empty()) return;
     const bool hide = !hiddenInLauncher(game);
-    for (const auto& copy : copies) {
-        if (copy.source == GameSource::steam && copy.kind == GameKind::steam) library_state_.steam_hidden_pending[hiddenKey(copy)] = hide;
-        if (hide) library_state_.hidden.insert(hiddenKey(copy));
-        else library_state_.hidden.erase(hiddenKey(copy));
-    }
-    library_state_dirty_ = true;
-    requestSteamSync();
+    setHidden(copies, hide);
     audio_.context();
-    // How to get it back, also without a keyboard.
-    if (hide) showNotification(NotificationKind::launch, tr(L"Gra ukryta"), tr(L"Wróci: Ustawienia → Biblioteka → Pokaż ukryte/prywatne gry, albo Ctrl+H."));
+    if (hide) showUndo(tr(L"Gra ukryta"), game.name, [this, copies] { setHidden(copies, false); refreshRecentGames(); });
     if (screen_ == ScreenMode::details && hide && !private_shelf_) {
         // Hidden games are not shown now: back to where the details were opened, without it.
         back();
@@ -148,7 +168,7 @@ void Launcher::toggleSteamPrivate(const Game& original) {
     InvalidateRect(hwnd_, nullptr, FALSE);
 }
 bool Launcher::canExclude(const Game& game) const {
-    if (!isGame(game) || game.kind == GameKind::catalog || gameKey(game).empty()) return false;
+    if (!isGame(game) || appEntry(game) || game.kind == GameKind::catalog || gameKey(game).empty()) return false;
     // A PlayStation disc serial is not a custom entry id. Only hand-added games use Remove.
     if (game.source == GameSource::custom && !game.source_id.empty())
         return game.kind == GameKind::nonsteam && !canRemoveFromLibrary(game);
@@ -174,6 +194,8 @@ void Launcher::excludeGame(const Game& original) {
 void Launcher::excludeGames(const std::vector<Game>& games) {
     if (games.empty() || !std::all_of(games.begin(), games.end(), [&](const Game& g) { return canExclude(g); })) return;
     if (!library_state_readable_) { showNotification(NotificationKind::error, tr(L"Nie można odczytać historii biblioteki"), L""); return; }
+    std::vector<std::string> was_hidden; // Hidden before: hidden again when this is taken back.
+    for (const auto& game : games) if (library_state_.hidden.contains(hiddenKey(game))) was_hidden.push_back(hiddenKey(game));
     for (const auto& game : games) {
         const auto key = gameKey(game);
         library_state_.excluded_games[key] = game.name.substr(0, 200);
@@ -201,7 +223,16 @@ void Launcher::excludeGames(const std::vector<Game>& games) {
     refreshRecentGames();
     updateRunningCandidates();
     audio_.context();
-    showNotification(NotificationKind::launch, games.size() > 1 ? tr(L"Wykluczono gry") : tr(L"Gra wykluczona"), tr(L"Przywrócisz ją w Biblioteka → Co pokazywać → Wykluczone gry."));
+    std::vector<std::string> keys;
+    for (const auto& game : games) keys.push_back(gameKey(game));
+    showUndo(games.size() > 1 ? tr(L"Wykluczono gry") : tr(L"Gra wykluczona"), tr(L"Przywrócisz ją w Biblioteka → Co pokazywać → Wykluczone gry."), [this, keys, was_hidden] {
+        for (const auto& key : keys) library_state_.excluded_games.erase(key);
+        library_state_.hidden.insert(was_hidden.begin(), was_hidden.end());
+        library_state_dirty_ = true;
+        saveLibraryPreferences();
+        refreshRecentGames();
+        updateRunningCandidates();
+    });
 }
 void Launcher::restoreExcludedGame(const std::string& key) {
     if (!library_state_.excluded_games.erase(key)) return;

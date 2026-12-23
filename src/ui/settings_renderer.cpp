@@ -158,13 +158,7 @@ void Renderer::drawSettings() {
     const float solid = motion ? motion->rail_focus : (state.options || state.pageBackFocused()) ? 0.0f : 1.0f;
     const Rect pill{pill_target.left, motion ? motion->pill_top : pill_target.top, pill_target.right, motion ? motion->pill_bottom : pill_target.bottom};
     drawButtonGlass(box(back), 1, false); // Back: a glass pill, the rail's white pill glides onto it.
-    fill(pill, gray(std::lerp(1.0f, 0.91f, solid), std::lerp(0.07f, 1.0f, solid)), (pill.bottom - pill.top) * 0.5f);
-    for (int i = 0; i < static_cast<int>(categories.size()); ++i) {
-        const auto r = layout.categoryRail(i);
-        const float y = middle(r);
-        if (state.category == i && solid < 0.999f)
-            fill({r.left + 10, y - 10, r.left + 13, y + 10}, D2D1::ColorF(accent.r, accent.g, accent.b, 1.0f - solid), 1.5f);
-    }
+    fill(pill, gray(std::lerp(1.0f, 0.91f, solid), std::lerp(0.11f, 1.0f, solid)), (pill.bottom - pill.top) * 0.5f);
     // Labels light everywhere, then dark again clipped to the solid pill: the colour flips exactly
     // under the pill's edge while it slides.
     const auto labels = [&](bool on_pill) {
@@ -275,6 +269,9 @@ void Renderer::drawSettings() {
             if (!drawSystemLogo(item.logo, D2D1::RectF(text_left, y - 17, text_left + 124, y + 17), 0.92f))
                 desktopBrand("retroarch", text_left + 62, y, 34, gray(0.9f));
             text_left += 144;
+        } else if (!item.app.empty()) {
+            drawAppMark(item.app, D2D1::RectF(text_left, y - 24, text_left + 48, y + 24), 12);
+            text_left += 66;
         } else if (!item.avatar.empty()) {
             drawAvatar(item.avatar, D2D1::RectF(text_left, y - 26, text_left + 52, y + 26));
             text_left += 70;

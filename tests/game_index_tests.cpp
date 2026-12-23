@@ -2,6 +2,7 @@
 // adapters over cached files, merging by field priority, queries, statistics, similar games and
 // the saved file, all on fixtures. `--appinfo` reads this machine's Steam appinfo cache (manual).
 #include "../src/library/game_index.hpp"
+#include "../src/library/play_next.hpp"
 #include "../src/library/game_index_service.hpp"
 #include "../src/library/game_index_sources.hpp"
 #include "../src/library/steam_appinfo.hpp"
@@ -351,6 +352,45 @@ int index() {
     return 0;
 }
 
+// Zagraj w to: unplayed games with a reason each, the reasons mixed, the choice steady within a day.
+int suggestions() {
+    using play_next::Reason;
+    const uint64_t now = 1'790'000'000;
+    const auto game = [&](const wchar_t* title, uint64_t played, uint64_t seen) {
+        Patch patch; patch.title = title; patch.store = L"Steam"; patch.installed = true; patch.first_seen = seen;
+        if (played) patch.last_played = played;
+        return patch;
+    };
+    Index index;
+    index.syncLibrary({{"steam:1", game(L"Hades", now - 3600, now - 100)}, {"epic:2", game(L"Dead Cells", 0, now - 100)}, {"gog:3", game(L"Celeste", 0, now - 100)},
+                       {"steam:4", game(L"Old Friend", 0, 1'500'000'000)}, {"steam:5", game(L"Nobody Knows", 0, now - 100)}, {"steam:6", game(L"Played", now - 60, now - 100)}}, now);
+    Patch rogue; rogue.genres = std::vector<std::wstring>{L"Action", L"Indie"}; rogue.tags = std::vector<std::wstring>{L"Roguelike", L"Hack and Slash"};
+    index.merge("steam:1", Source::rawg, rogue);
+    index.merge("epic:2", Source::rawg, rogue);
+    Patch loved; loved.review_percent = 97; loved.review_count = 80000; loved.hltb_main = 8 * 60;
+    index.merge("gog:3", Source::reviews, loved);
+    const std::vector<play_next::Candidate> candidates{{"epic:2", true}, {"gog:3", true}, {"steam:4", true}, {"steam:5", true}, {"steam:6", true}, {"steam:7", false}};
+    const auto picks = play_next::choose(index, candidates, {"steam:1", "steam:404"}, 20261223, now);
+    const auto of = [&](std::string_view key) { const auto found = std::find_if(picks.begin(), picks.end(), [&](const auto& pick) { return pick.key == key; });
+        return found == picks.end() ? nullptr : &*found; };
+    if (picks.size() != 5 || of("steam:6")) return 91; // Played: not here, whatever the caller thought.
+    if (!of("epic:2") || of("epic:2")->reason != Reason::like || of("epic:2")->like != L"Hades" || picks.front().key != "epic:2") return 92;
+    if (of("gog:3")->reason != Reason::loved || of("gog:3")->value != 97) return 93;
+    if (of("steam:4")->reason != Reason::waiting || of("steam:4")->value != 2017) return 94;
+    if (of("steam:5")->reason != Reason::unplayed || !play_next::text(*of("steam:5")).empty() || of("steam:7")->reason != Reason::unplayed) return 95;
+    if (picks != play_next::choose(index, candidates, {"steam:1", "steam:404"}, 20261223, now) ||
+        play_next::choose(index, candidates, {}, 20261223, now, 2).size() != 2 || !play_next::choose(index, {}, {}, 20261223, now).empty()) return 96;
+    // One game compared to does not fill the row.
+    std::vector<std::pair<std::string, Patch>> many{{"steam:1", game(L"Hades", now - 3600, now - 100)}};
+    std::vector<play_next::Candidate> alike;
+    for (int i = 10; i < 18; ++i) { many.push_back({"steam:" + std::to_string(i), game(L"Twin", 0, now - 100)}); alike.push_back({many.back().first, true}); }
+    index.syncLibrary(many, now);
+    for (const auto& one : alike) index.merge(one.key, Source::rawg, rogue);
+    const auto twins = play_next::choose(index, alike, {"steam:1"}, 20261223, now);
+    if (twins.size() != 8 || std::count_if(twins.begin(), twins.end(), [](const auto& pick) { return pick.reason == Reason::like; }) != 2) return 97;
+    return 0;
+}
+
 // The worker: offline caches and appinfo on a library snapshot, then the background fill through
 // a fake network (tag names, the Steam store page, GOG's product page, RAWG), saved and reloaded.
 int service() {
@@ -579,6 +619,7 @@ int main(int argc, char** argv) {
     if (!code) code = appinfo();
     if (!code) code = sources();
     if (!code) code = index();
+    if (!code) code = suggestions();
     if (!code) code = service();
     if (code) std::cerr << "Game index test failed at checkpoint " << code << '\n';
     else std::cout << "Game index: done\n";

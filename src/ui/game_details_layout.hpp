@@ -170,9 +170,12 @@ struct Layout {
     }
     // The Czas gry card stands after Informacje (it holds the plugin's comparison too).
     bool timeCard(const Actions& a) const { return a.plugin >= 0 || a.playtime; }
+    // Opis and Informacje with nothing to say are left out; the others move up beside what is there.
     settings_ui::Rect description(const Actions&) const { return slot(0); }
-    settings_ui::Rect facts(const Actions&) const { return slot(1); }
-    settings_ui::Rect progressCard(const Actions& a, bool plugin) const { return slot(plugin ? 2 : (timeCard(a) ? 3 : 2)); }
+    settings_ui::Rect facts(const Actions& a) const { return slot(a.description >= 0 ? 1 : 0); }
+    settings_ui::Rect progressCard(const Actions& a, bool plugin) const {
+        return slot((a.description >= 0 ? 1 : 0) + (a.facts >= 0 ? 1 : 0) + (!plugin && timeCard(a) ? 1 : 0));
+    }
     // Every focus target: Back, the rating, the buttons, the cards (left-to-right).
     std::vector<Item> items(const Actions& a) const {
         std::vector<Item> all{{-1, Kind::back, back()}};

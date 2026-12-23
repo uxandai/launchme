@@ -37,6 +37,7 @@ private:
     void dashboardPointerMove(float x, float y);
     bool dashboardToggleHidden();
     uint32_t themeBarItem() const;
+    bool themeOverlayFocused() const;
     void dashboardStick(int16_t ry, uint64_t now);
     void mediaCommand(media_session::Command command);
     void openDiscord();
@@ -312,6 +313,21 @@ private:
     void customEditorSave();
     void customEditorRemove();
     void customEditorClick(float x, float y);
+    // Aplikacje (src/app/apps_library.cpp): programs beside the games.
+    bool appsShown() const;
+    void loadApps();
+    void refreshApps();
+    std::vector<Game> appLibrary() const;
+    std::vector<Game> collapsedLibrary() const; // Wszystkie gry: every public game, one tile a title, no apps.
+    void applyApps();
+    bool saveApps(apps::Choice next);
+    void openApp(const Game& game);
+    void removeApp(const Game& game);
+    void addApp();
+    void addApp(const std::filesystem::path& picked);
+    std::wstring appsSummary() const;
+    void appsSettingsRows();
+    bool appsSettingsActivate(const settings_ui::Row& row);
     // DRM-free folders (src/app/drm_free.cpp): catalog, scans (manual, after startup, while
     // idle) and the Settings → Platformy PC → DRM-free page.
     void loadDrmFree();
@@ -741,6 +757,9 @@ private:
     void suspendDetails();
     void catalogAction(const Game& game);
     context_menu::Rows menuRows() const;
+    void setLessMotion(bool on);
+    void openMenuGroup(int group); // The menu's submenu (context_menu::opens).
+    bool closeMenuGroup();         // Back to the menu, on the submenu's row; false: none open.
     context_menu::Rows gameMenuRows() const; // Whoever is playing.
     // Experimental quick resume (src/app/quick_resume.cpp).
     SessionState sessionState(const Game& game) const;
@@ -905,7 +924,11 @@ private:
     void tickSettingsHold(std::chrono::steady_clock::time_point now);
     void stopHomeRowMove();
     void liftHomeRow(std::string key);
-    bool steam_rows_available_ = false; // buildShelves: Ostatnio zaktualizowane and Jeszcze niegrane can be rows.
+    bool steam_rows_available_ = false; // buildShelves: Ostatnio zaktualizowane can be a row.
+    std::vector<play_next::Pick> play_next_; // Zagraj w to: chosen on a worker for play_next_day_ (yyyymmdd).
+    int play_next_day_ = 0;
+    bool play_next_busy_ = false;
+    uint64_t play_next_at_ = 0; // The next look (tick count).
     void settingsSearchEdited(); // The typed words changed: the list follows.
     void settingsSearchJump(size_t hit);
     void settingsJumpTo(SettingsHit hit);
@@ -928,6 +951,7 @@ private:
     // their square logo tiles), drawn as 2:3 posters.
     bool mistTop() const;
     bool shelfPosters() const; // Posters bind through bindLibraryPoster.
+    float shelfScale() const; // The default home's tile size setting, 0.7..1.3.
     bool shelfSteamRow() const;             // Wygląd Steam on Ostatnio grane: carousel::steam_row.
     bool shelfWideCard(size_t index) const; // Its first tile, when a game: the wide capsule.
     void steamTarget(size_t index, const Viewport& view, float inset, float& x, float& y, float& size, float& aspect) const;

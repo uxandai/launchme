@@ -19,6 +19,11 @@ struct GameDetails {
     bool operator==(const GameDetails&) const = default;
 };
 
+// Anything for the Informacje card's table.
+inline bool hasFacts(const GameDetails& info) {
+    return !info.developer.empty() || !info.publisher.empty() || !info.release_date.empty() || !info.genres.empty() || !info.players.empty() || !info.score.empty();
+}
+
 // Only an explicit four-digit year; an unavailable/announced date stays unknown.
 inline std::wstring gameReleaseYear(std::wstring_view date) {
     const auto digit = [](wchar_t c) { return c >= L'0' && c <= L'9'; };

@@ -147,6 +147,8 @@ void Launcher::focusPlayedGame(const std::string& key) {
 context_menu::Rows Launcher::menuRows() const {
     auto rows = gameMenuRows();
     rows.restricted = !profileAllows(profiles::Action::game_properties);
+    rows.submenus = rows.full || rows.detail_options;
+    rows.open = rows.submenus ? menu_group_ : -1;
     rows.update = rows.update && profileAllows(profiles::Action::install);
     return rows;
 }
@@ -178,6 +180,14 @@ context_menu::Rows Launcher::gameMenuRows() const {
         return rows;
     }
     const auto state = sessionState(game);
+    if (appEntry(game)) { // Open it, its place in the library and its picture; nothing about playing.
+        context_menu::Rows rows;
+        rows.full = rows.app = rows.metadata = rows.collections = rows.remove = true;
+        rows.hide = !hideableCopies(game).empty();
+        rows.favorite = favoritesShown();
+        rows.favorited = rows.favorite && isFavorite(game);
+        return rows;
+    }
     context_menu::Rows rows{settings_.quick_resume && state == SessionState::running, static_cast<int>(pluginContext(game).size()), state != SessionState::none};
     rows.secondary_only = psfiveActive();
     rows.uninstall = canUninstall(game);
@@ -516,6 +526,7 @@ void Launcher::beginClose() {
         close_ready_ = PostMessageW(hwnd_, WM_CLOSE, 0, 0) != FALSE;
         return;
     }
+    if (!desktop_mode_ && !tray_closed_) audio_.jingle(jingles::Tune::exit); // As long as the animation.
     InvalidateRect(hwnd_, nullptr, FALSE);
 }
 

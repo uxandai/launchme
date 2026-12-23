@@ -30,6 +30,9 @@ struct OwnedGame {
     std::wstring name;
     uint64_t last_played = 0;
     bool installed = false;
+    // Another store's game: its launcher key and the title to look for on Steam while app_id is 0.
+    std::string key;
+    std::wstring title;
     bool operator==(const OwnedGame&) const = default;
 };
 struct Item {
@@ -83,9 +86,11 @@ std::optional<std::vector<Item>> parseRss(std::string_view bytes, const Outlet& 
 std::optional<std::vector<Item>> parseNews(std::string_view bytes, const OwnedGame& game);
 std::vector<OwnedGame> selectOwned(std::vector<OwnedGame> games);
 // Dedicated network path: only the public roster supplied by the UI is sent, never
-// credentials, account IDs or an owned-games request.
+// credentials, account IDs or an owned-games request. `match`: the Steam app of a game from another
+// store (0: none); without it those games are left out.
+using Match = std::function<uint32_t(const OwnedGame&)>;
 Feed loadOwned(std::vector<OwnedGame> games, bool english, const std::filesystem::path& cache, bool refresh,
-               const Get& get = httpGet);
+               const Get& get = httpGet, const Match& match = {});
 // One public Steam endpoint, with a 30-minute last-good cache. Call off UI.
 Feed loadSteam(i18n::Language language, const std::filesystem::path& cache, bool refresh, const Get& get = httpGet);
 // The language's outlets together, newest first, or one of them (`chip`). An outlet each its own cache.

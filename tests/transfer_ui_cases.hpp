@@ -45,6 +45,10 @@ int LauncherUiTest::transferSettings(HWND window) {
     app.settings_state_.selectCategory(static_cast<int>(Category::system)); app.buildSettingsRows();
     const auto entry = std::find_if(app.settings_rows_.begin(), app.settings_rows_.end(), [](const Row& r) { return r.control == Control::page && r.page == Page::transfer; });
     if (entry == app.settings_rows_.end()) return 11001;
+    // Games another launcher's player added by hand (never this computer's own ones).
+    app.transfer_.foreign_scan = [] {
+        return std::vector<foreign_games::Found>{{"Bottles", L"Worms", "/usr/bin/bottles-cli", L"run -b \"Gry\" -p \"Worms\"", {}}, {"Heroic", L"Ship of Harkinian", "/games/soh.appimage", {}, {}}};
+    };
     app.openSettingsPage(Page::transfer);
     if (app.transfer_.job != TJob::measuring || !idle() || app.transfer_.sizes.size() != profile_transfer::parts.size() ||
         app.transfer_.sizes.at(profile_transfer::Part::settings).files == 0) return 11002;
@@ -55,6 +59,17 @@ int LauncherUiTest::transferSettings(HWND window) {
     app.desktop_mode_ = true;
     if (!capture(L"desktop-settings-transfer.png")) return 11004;
     app.desktop_mode_ = false;
+
+    // Heroic, Lutris and Bottles: one row that adds what is not here yet, and Cofnij takes it back.
+    for (const auto until = GetTickCount64() + 5000; !app.transfer_.foreign && GetTickCount64() < until;) { pump(); Sleep(5); }
+    const auto before = app.custom_games_.size();
+    if (find(Id::foreign_add) < 0 || app.settings_rows_[find(Id::foreign_add)].locked || app.foreignNew().size() != 2) return 11005;
+    activate(find(Id::foreign_add));
+    if (app.custom_games_.size() != before + 2 || !app.settings_rows_[find(Id::foreign_add)].locked || custom_games::load(config / L"custom-games.json").games.size() != before + 2) return 11005;
+    if (!app.undoLast() || app.custom_games_.size() != before || app.settings_rows_[find(Id::foreign_add)].locked) return 11005;
+    app.settings_state_.selected[app.settings_state_.category] = find(Id::foreign_add); app.ensureSettingVisible();
+    if (!capture(L"settings-transfer-launchers.png")) return 11004;
+    app.settings_state_.selected[app.settings_state_.category] = 0; app.ensureSettingVisible();
 
     // A sealed part: the password row, and no export without it.
     activate(find(Id::transfer_part, "keys"));

@@ -70,6 +70,7 @@ public:
     void setDrawerStyle(DrawerStyle style) { drawer_style_ = style; }
     void setFontFamily(std::wstring family);
     void setCoverAccent(uint32_t rgb) { cover_accent_ = rgb; }
+    std::optional<uint32_t> focusAccent() const; // The focused tile's dominant colour (0x00RRGGBB) once its cover is there.
     void setUiAccent(uint32_t rgb) { ui_accent_ = rgb ? rgb : AppSettings{}.ui_accent_rgb; }
     void setExitColor(uint32_t rgb);
     // Settings → Interfejs → Kolor przycisków: the focused button's fill (0 = the interface accent)
@@ -126,6 +127,8 @@ public:
     // Tryb TV on a handheld's small screen (Steam Deck 1280x800): the layout on a 1280x720 canvas
     // instead of 1600x900, scaling covers and controls 25% larger while keeping TV text at 1.0x.
     void setHandheld(bool handheld);
+    // Tryb TV's larger text: a smaller canvas (everything grows) and letters a little larger still.
+    void setTextSize(int size);
     bool handheld() const { return handheld_; }
     Viewport desktopViewport() const;
     // As drawn last: the pane's content height and its collection chips, "+" chip, rating link and
@@ -374,6 +377,7 @@ public:
     void paint(const std::vector<GameCard>& cards, size_t selected, bool scanning,
                float elapsed, float detail, const ViewContext& context);
     Viewport viewport() const { return viewport_; }
+    bool undoHit(float x, float y) const { return x >= notification_undo_.left && x < notification_undo_.right && y >= notification_undo_.top && y < notification_undo_.bottom; } // The toast's "Cofnij".
     // The achievements row of the last painted details screen (empty without one), for hit tests.
     settings_ui::Rect detailsAchievements() const { return details_achievements_; }
     settings_ui::Rect detailsComparison() const { return details_comparison_; }

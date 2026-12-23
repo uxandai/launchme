@@ -28,7 +28,7 @@ void Launcher::manualHints(ViewContext& context) const {
 
 void Launcher::inputHints(ViewContext& context) const {
     context.hints.clear();
-    if (!settings_.input_hints || closing_ || tour_.open || profiles_.sign_in.open || screensaverActive() || launchAnimationActive() || pending_launch_) return;
+    if (!settings_.input_hints || closing_ || tour_.open || screensaverActive() || launchAnimationActive() || pending_launch_) return;
     // Keep the corner clear until the bottom bar has finished sliding away, too.
     if (quick_open_ || quick_progress_ > 0.003f) return;
     if (desktop_mode_) return;
@@ -37,6 +37,17 @@ void Launcher::inputHints(ViewContext& context) const {
     auto& hints = context.hints;
     const auto add = [&](HintButton button, std::wstring label) { hints.push_back({button, std::move(label)}); };
     const auto selectAndClose = [&] { add(HintButton::accept, tr(L"Wybierz")); add(HintButton::back, tr(L"Zamknij")); };
+    if (const auto& sign = profiles_.sign_in; sign.open) {
+        if (sign.leaving) return;
+        add(HintButton::accept, tr(L"Wybierz"));
+        if (sign.pin) {
+            add(HintButton::search, tr(L"Usuń"));
+            if (pad) add(HintButton::drawer, tr(L"Zaloguj")); // Start / Options.
+            else { hints.back().key = L"⌫"; hints.front().label = tr(L"Zaloguj"); }
+        }
+        if (sign.pin || !sign.start) add(HintButton::back, tr(L"Wstecz"));
+        return;
+    }
     if (trailer_fullscreen_) {
         add(HintButton::back, tr(L"Zamknij"));
         return;
@@ -129,6 +140,7 @@ void Launcher::inputHints(ViewContext& context) const {
         add(HintButton::back, friends_open_ ? tr(L"Wstecz") : tr(L"Zamknij"));
         return;
     }
+    if (menu_open_ && menu_group_ >= 0) { add(HintButton::accept, tr(L"Wybierz")); add(HintButton::back, tr(L"Wstecz")); return; } // Back to the menu itself.
     if (friends_open_ || menu_open_ || category_menu_open_) { selectAndClose(); return; }
     if (libraryControls() && library_controls_.open()) {
         const bool views = library_controls_.panel == library_ui::Panel::views;
@@ -148,7 +160,7 @@ void Launcher::inputHints(ViewContext& context) const {
             return;
         }
         if (libraryBandFocused()) { add(HintButton::accept, tr(L"Otwórz")); add(HintButton::menu, tr(L"Opcje")); return; } // Siatka's collection tiles.
-        if (!game) return;
+        if (!game) { if (libraryFilteredEmpty() && library_controls_.focus < 0) add(HintButton::accept, tr(L"Wyczyść filtry")); return; }
         if (!isGame(*game)) {
             add(HintButton::accept, tr(L"Otwórz"));
             if (!focusedTileKey().empty()) add(HintButton::menu, tr(L"Opcje"));
@@ -282,7 +294,7 @@ void Launcher::inputHints(ViewContext& context) const {
         add(HintButton::back, tr(L"Wstecz"));
         return;
     case ScreenMode::downloads:
-        if (!downloads_state_.back && !downloads_games_.empty()) add(HintButton::accept, tr(L"Wybierz"));
+        if (!downloads_state_.back && (!downloads_games_.empty() || downloads_state_.store)) add(HintButton::accept, tr(L"Wybierz"));
         add(HintButton::back, tr(L"Wstecz"));
         return;
     case ScreenMode::details:

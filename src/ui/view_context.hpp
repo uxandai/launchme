@@ -115,7 +115,7 @@ struct TourView {
 
 // Bottom-right button hints (src/app/input_hints.cpp, src/ui/hints_renderer.cpp). The device decides
 // the glyphs: keycaps, or the pad family's buttons by position (A = the bottom face button).
-enum class HintButton { accept, back, menu, search, drawer, home, shoulders, type, stick_press }; // stick_press: R3.
+enum class HintButton { accept, back, menu, search, drawer, home, shoulders, type, stick_press, stick_left }; // stick_press: R3, stick_left: L3.
 enum class HintDevice { keyboard, xbox, playstation, nintendo };
 struct InputHint { HintButton button; std::wstring label; std::wstring key; bool disabled = false; }; // key: a keycap caption other than the default.
 
@@ -418,6 +418,7 @@ struct ViewContext {
     int detail_versions_action = -2;
     int detail_versions_count = 0; // The game's copies (Zmień wersję): the count in its circle.
     bool details_loading = false;
+    bool detail_description_card = true, detail_facts_card = true; // Szczegóły: the cards that have something to say (detailsActions).
     const identify_ui::State* identify = nullptr;
     const bulk_covers_ui::State* bulk_covers = nullptr;
     const dualsense_setup_ui::State* dualsense_setup = nullptr; // Obsługa DualSense przez Bluetooth.
@@ -498,6 +499,8 @@ struct ViewContext {
     uint8_t prompt_danger_mask = 0; // Optional per-button danger bitmask (bit i = answer i is destructive).
     std::wstring prompt_body;   // What the answer changes, under the question (the desktop window's dialog).
     float exit_progress = -1; // -1 inactive, 0..1 one-shot fade to black.
+    AppSettings::ExitStyle exit_style = AppSettings::ExitStyle::trail;
+    float boot_logo_seconds = -1; // The logo's start animation; < 0: none.
     size_t frozen_games = 0;
     int power_menu = -1; // Selected row of power_labels; -1 = closed.
     float power_entrance = 1; // 0..1 since it opened: it rises from below as it fades in.
@@ -521,6 +524,7 @@ struct ViewContext {
     std::wstring cinematic_platform, cinematic_played, cinematic_playtime;
     // The TV home without games (empty_library.hpp): why, and the focused / hovered button (-1 none).
     empty_library::Reason empty_reason = empty_library::Reason::empty;
+    bool library_filtered = false; // An empty library because of its filters: the button that clears them.
     int empty_focus = 0, empty_hover = -1;
     bool empty_actions = false; // The buttons take input (no menu, bar or drawer over them).
     size_t psfive_visible_tabs = 3; // PSfive: the tabs in the bar before "Więcej..." (more with the icons on).
@@ -535,6 +539,9 @@ struct ViewContext {
     size_t xmb_top = 0;
     size_t xmb_column = 0;
     int xmb_row = -1;
+    float shelf_top = 0;      // The default home: the top of the focused tile at rest; 0 elsewhere.
+    bool logo_center = false; // ...and its logo in the middle (AppSettings::shelves_logo_center).
+    std::wstring pick_reason; // Zagraj w to: why the focused game is in the row.
     std::wstring xmb_caption, xmb_subcaption;
     // Personalizacja → XMB → Platforma jako logo: the platform as PSfive's white badge instead of its name.
     bool xmb_platform_badge = false;

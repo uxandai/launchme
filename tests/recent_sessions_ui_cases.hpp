@@ -24,9 +24,9 @@ int LauncherUiTest::recentSessions(HWND window) {
     // Usuń z ostatnio granych (the game's menu): out of Recent until it is played again.
     {
         app.focusCard(0);
-        if (!app.inRecent(newest) || context_menu::row(context_menu::Item::forget_recent, app.menuRows()) < 0) return 3740;
+        if (!app.inRecent(newest) || menuRowOf(app, context_menu::Item::forget_recent) < 0) return 3740;
         app.openContextMenu();
-        app.menu_selected_ = context_menu::row(context_menu::Item::forget_recent, app.menuRows());
+        app.menu_selected_ = menuRowOf(app, context_menu::Item::forget_recent);
         app.menuAccept();
         if (app.menu_open_ || order() != std::vector<uint32_t>{3702, 3703, 3704} || app.inRecent(newest)) return 3741;
         auto replayed = newest; replayed.last_played = app.library_state_.recent_hidden[gameKey(newest)] + 1;
@@ -187,6 +187,7 @@ int LauncherUiTest::recentSessions(HWND window) {
     // the button it was left from.
     app.openDetails(newest);
     app.details_.achievements_unlocked = 1; app.details_.achievements_total = 5; app.details_loading_ = false;
+    app.details_.description = L"Opis"; app.details_.developer = L"Studio"; // Cards with nothing to say are left out.
     const int favorite = app.favoriteDetailAction(), collections = app.collectionsDetailAction(), achievements = app.achievementsDetailAction();
     if (favorite < 0 || collections < 0 || achievements < 0 || app.detail_action_ != 0 || app.ratingDetailAction() >= 0) return 3725;
     const auto step = [&](int dx, int dy) { if (dx) app.navigate(dx); else app.changeCategory(dy); return app.detail_action_; };

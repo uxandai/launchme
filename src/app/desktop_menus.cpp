@@ -51,13 +51,13 @@ void Launcher::desktopOpenGameMenu(float x, float y, bool keyboard, bool pane) {
         // "Enter" beside what Enter does on the card: launch, or its details (the default game action).
         const bool enter_details = settings_.accept_action == AppSettings::AcceptAction::details;
         if (pane) { // Graj is the button beside it: Szczegóły, then Właściwości gry….
-            if (screen_ != ScreenMode::details)
+            if (screen_ != ScreenMode::details && !appEntry(game))
                 items.push_back({Action::details, tr(L"Szczegóły"), enter_details ? std::wstring(tr(L"Enter")) : std::wstring{}, glyph::info});
         } else {
             MenuItem play{Action::play, actionLabel(game), enter_details ? std::wstring{} : std::wstring(tr(L"Enter")), glyph::play};
             play.enabled = actionEnabled(game) && !pending_launch_;
             items.push_back(std::move(play));
-            items.push_back({Action::details, tr(L"Szczegóły"), enter_details ? std::wstring(tr(L"Enter")) : std::wstring{}, glyph::info}); // Second, under Graj.
+            if (!appEntry(game)) items.push_back({Action::details, tr(L"Szczegóły"), enter_details ? std::wstring(tr(L"Enter")) : std::wstring{}, glyph::info}); // Second, under Graj.
         }
         if (launchEditable(game)) items.push_back({Action::launch_options, tr(L"Właściwości gry…"), {}, glyph::settings});
         if (versions::linkable(game) && game.visibility == GameVisibility::public_game) items.push_back({Action::merge, tr(L"Połącz z inną grą…"), {}, glyph::link});
@@ -78,6 +78,7 @@ void Launcher::desktopOpenGameMenu(float x, float y, bool keyboard, bool pane) {
         const wchar_t group_icons[] = {glyph::picture, glyph::settings, glyph::more};
         for (int group = 0; group < 3; ++group) {
             auto inside = desktopGroupItems(game, group);
+            if (appEntry(game)) std::erase_if(inside, [](const MenuItem& item) { return item.action != Action::artwork; }); // A program: its picture only.
             if (inside.empty()) continue;
             if (inside.size() == 1) { items.push_back(std::move(inside.front())); continue; } // One entry: no submenu for it.
             MenuItem item{Action::group, tr(submenu_names[group]), {}, group_icons[group]};

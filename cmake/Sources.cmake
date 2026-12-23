@@ -5,7 +5,7 @@ set(LAUNCHME_PC_SCAN_SOURCES src/library/pc_platforms.cpp src/library/multimc.cp
     src/library/ubisoft_vdat.cpp src/platform/password_crypto.cpp
     src/library/store_adapter.cpp src/library/steam.cpp src/library/visibility.cpp src/net/json.cpp)
 set(LAUNCHME_WEB_SOURCES src/net/http.cpp src/net/json.cpp src/platform/user_config.cpp src/platform/user_config_save.cpp)
-set(LAUNCHME_COVER_SOURCES src/artwork/cover_cache.cpp src/artwork/battlenet_art.cpp src/artwork/gog_art.cpp src/artwork/steamgriddb_search.cpp src/artwork/image_compact.cpp src/artwork/download_art.cpp)
+set(LAUNCHME_COVER_SOURCES src/artwork/cover_cache.cpp src/artwork/app_art.cpp src/library/app_marks.cpp src/artwork/battlenet_art.cpp src/artwork/gog_art.cpp src/artwork/steamgriddb_search.cpp src/artwork/image_compact.cpp src/artwork/download_art.cpp)
 set(LAUNCHME_GOG_INSTALL_SOURCES src/store/gog_install.cpp src/store/gog_install_native.cpp src/store/store_updates.cpp src/net/http_download.cpp)
 set(LAUNCHME_EPIC_SOURCES src/store/epic_api.cpp src/store/epic_vault.cpp src/store/epic_service.cpp src/store/epic_legendary.cpp)
 
@@ -24,6 +24,7 @@ set(LAUNCHME_APP_SOURCES
     src/app/library_worker.cpp
     src/app/shelves.cpp
     src/app/collections.cpp
+    src/app/apps_library.cpp
     src/app/smart_collections.cpp
     src/app/game_switcher.cpp
     src/app/device_popup.cpp
@@ -148,6 +149,9 @@ set(LAUNCHME_APP_SOURCES
     src/app/companion_guest.cpp
     src/app/companion_voice.cpp
     src/app/game_index.cpp
+    src/app/play_next.cpp
+    src/app/past_games.cpp
+    src/app/romm.cpp
     src/app/companion_photos.cpp
     src/app/companion_feed.cpp
     src/app/companion_backup.cpp
@@ -338,6 +342,7 @@ set(LAUNCHME_APP_SOURCES
     src/ui/quick_menu_renderer.cpp
     src/ui/grid_renderer.cpp
     src/ui/collection_band_renderer.cpp
+    src/ui/boot_logo_renderer.cpp
     src/ui/exit_renderer.cpp
     src/ui/launch_animation_renderer.cpp
     src/ui/overlay_renderer.cpp
@@ -403,6 +408,7 @@ set(LAUNCHME_APP_SOURCES
     src/library/steam_achievements.cpp
     src/library/steam_appinfo.cpp
     src/library/game_index.cpp
+    src/library/play_next.cpp
     src/library/game_mods.cpp
     src/library/recommended_mods.cpp
     src/library/emulator_mods.cpp
@@ -427,12 +433,16 @@ set(LAUNCHME_APP_SOURCES
     src/library/smart_filter.cpp
     src/library/store_adapter.cpp
     src/library/custom_games.cpp
+    src/library/apps.cpp
     src/library/description_translation.cpp
     src/library/litedb_v7.cpp
     src/library/playnite_import.cpp
+    src/library/foreign_games.cpp
     src/library/metadata_overrides.cpp
     src/library/play_journal.cpp
     src/library/achievement_history.cpp
+    src/library/past_games.cpp
+    src/library/romm.cpp
     src/library/studios.cpp
     src/library/drm_free.cpp
     src/library/local_achievements.cpp

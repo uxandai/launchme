@@ -55,6 +55,7 @@ set(LAUNCHME_CORE_SOURCES
     src/artwork/block_compression.cpp
     src/artwork/bulk_covers.cpp
     src/artwork/cover_cache.cpp
+    src/artwork/app_art.cpp
     src/artwork/download_art.cpp
     src/artwork/esde_art.cpp
     src/artwork/failure_cache.cpp
@@ -64,6 +65,8 @@ set(LAUNCHME_CORE_SOURCES
     src/friends/friend_networks.cpp
     src/friends/steam_friends.cpp
     src/library/achievement_history.cpp
+    src/library/past_games.cpp
+    src/library/romm.cpp
     src/library/binary_kv.cpp
     src/library/collections.cpp
     src/library/drm_free_titles.cpp
@@ -78,6 +81,7 @@ set(LAUNCHME_CORE_SOURCES
     src/library/emulators.cpp
     src/library/esde_gamelist.cpp
     src/library/game_index.cpp
+    src/library/play_next.cpp
     src/library/game_mods.cpp
     src/library/recommended_mods.cpp
     src/library/emulator_mods.cpp
@@ -244,9 +248,12 @@ set(LAUNCHME_LINUX_IMAGE_SOURCES
     src/artwork/steamgriddb.cpp
     src/artwork/text_crop.cpp
     src/library/custom_games.cpp
+    src/library/apps.cpp
+    src/library/app_marks.cpp
     src/library/description_translation.cpp
     src/library/litedb_v7.cpp
     src/library/playnite_import.cpp
+    src/library/foreign_games.cpp
     src/net/companion_feed.cpp
     src/net/glance.cpp
     src/net/promos.cpp

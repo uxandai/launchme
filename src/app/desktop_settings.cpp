@@ -206,6 +206,7 @@ void Launcher::desktopPageActivate(const SheetHit& hit, bool double_click) {
             InvalidateRect(hwnd_, nullptr, FALSE);
             return;
         }
+        if (hit.kind == K::action && hit.index == 2) { openStores(); return; } // Nothing under way: "Otwórz sklepy".
         if (hit.kind == K::tile_action && hit.index >= 0 && static_cast<size_t>(hit.index) < downloads_games_.size()) {
             const auto& buttons = downloads_state_.rows[static_cast<size_t>(hit.index)].buttons;
             downloads_state_.back = false;

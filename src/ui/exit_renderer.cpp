@@ -1,6 +1,7 @@
-// One-shot exit: one GPU-local snapshot, a slight curved retreat, then a vertical
-// light trail in the All games backdrop's cyan. No shader, blur or CPU readback.
+// One-shot exit: one GPU-local snapshot, then a slight curved retreat with a vertical light trail,
+// or one of exit_effects.hpp. No shader, blur or CPU readback.
 #include "renderer.hpp"
+#include "exit_effects.hpp"
 
 #include <algorithm>
 #include <cmath>
@@ -8,10 +9,7 @@
 using Microsoft::WRL::ComPtr;
 
 namespace {
-float ease(float value) {
-    const float t = std::clamp(value, 0.0f, 1.0f);
-    return t * t * (3 - 2 * t);
-}
+using exit_effects::ease;
 D2D1_COLOR_F exitLight(uint32_t rgb, float alpha) {
     return D2D1::ColorF(((rgb >> 16) & 255) / 255.0f, ((rgb >> 8) & 255) / 255.0f, (rgb & 255) / 255.0f, alpha);
 }
@@ -237,6 +235,12 @@ void Renderer::drawExitTransition(float progress) {
     const float opacity = 1 - ease(t / 0.90f);
     target_->SetTransform(D2D1::Matrix3x2F::Identity());
     const auto size = target_->GetSize();
+    if (exit_frame_ && context_->exit_style != AppSettings::ExitStyle::trail) {
+        target_->Clear(D2D1::ColorF(0, 0, 0));
+        drawExitEffect(exit_frame_.Get(), D2D1::RectF(0, 0, size.width, size.height), context_->exit_style, t);
+        target_->SetTransform(D2D1::Matrix3x2F::Scale(viewport_.scale, viewport_.scale));
+        return;
+    }
     if (exit_frame_) {
         target_->Clear(D2D1::ColorF(0, 0, 0));
         if (opacity > 0) {
@@ -314,6 +318,63 @@ void Renderer::drawExitTransition(float progress) {
     target_->FillEllipse(D2D1::Ellipse({x, y}, 3.4f * scale, 3.4f * scale), solid_.Get());
 }
 
+void Renderer::drawExitEffect(ID2D1Bitmap* frame, D2D1_RECT_F box, AppSettings::ExitStyle style, float t) {
+    using namespace exit_effects;
+    const auto source = frame->GetSize();
+    const float width = box.right - box.left, height = box.bottom - box.top;
+    if (width < 4 || height < 4 || source.width < 4 || source.height < 4) return;
+    const auto piece = [&](D2D1_RECT_F to, D2D1_RECT_F from, float alpha) { // Both in shares of the picture.
+        if (alpha <= 0.004f || to.right <= to.left || to.bottom <= to.top) return;
+        target_->DrawBitmap(frame, D2D1::RectF(box.left + to.left * width, box.top + to.top * height, box.left + to.right * width, box.top + to.bottom * height),
+                            std::min(1.0f, alpha), D2D1_BITMAP_INTERPOLATION_MODE_LINEAR,
+                            D2D1::RectF(from.left * source.width, from.top * source.height, from.right * source.width, from.bottom * source.height));
+    };
+    if (style == AppSettings::ExitStyle::smear) {
+        constexpr int columns = 160;
+        for (int i = 0; i < columns; ++i) {
+            const float a = std::round(static_cast<float>(i) / columns * width) / width, b = std::round(static_cast<float>(i + 1) / columns * width) / width;
+            const auto s = smear((a + b) * 0.5f, t);
+            const float front = std::clamp(s.front, 0.0f, 1.0f);
+            // Below the wipe the picture, slipping; above it the row it has reached, drawn out and thinning.
+            if (front < 1) {
+                const float from = std::max(0.0f, front - s.pull);
+                piece({a, front, b, 1}, {a, from, b, std::min(1.0f, from + 1 - front)}, s.fade);
+            }
+            const float row = std::clamp(front - s.pull, 0.0f, 0.992f), tail = std::min(front, 0.62f);
+            constexpr int parts = 5;
+            for (int k = 0; k < parts; ++k) {
+                const float low = static_cast<float>(k) / parts, high = static_cast<float>(k + 1) / parts;
+                const float strength = (1 - (low + high) * 0.5f);
+                piece({a, front - tail * high, b, front - tail * low}, {a, row, b, row + 0.008f}, s.fade * strength * strength * 0.85f);
+            }
+        }
+        return;
+    }
+    if (style == AppSettings::ExitStyle::tiles) {
+        for (int row = 0; row < tile_rows; ++row)
+            for (int column = 0; column < tile_columns; ++column) {
+                const float left = tileLeft(column, row, t);
+                const float x0 = static_cast<float>(column) / tile_columns, x1 = static_cast<float>(column + 1) / tile_columns;
+                const float y0 = static_cast<float>(row) / tile_rows, y1 = static_cast<float>(row + 1) / tile_rows;
+                const float cx = (x0 + x1) * 0.5f, cy = (y0 + y1) * 0.5f + 0.05f * (1 - left) * (1 - left), hw = (x1 - x0) * 0.5f * left, hh = (y1 - y0) * 0.5f * left;
+                piece({cx - hw, cy - hh, cx + hw, cy + hh}, {x0, y0, x1, y1}, std::min(1.0f, left * 1.6f));
+            }
+        return;
+    }
+    // The television.
+    const auto s = tube(t);
+    const float cx = (box.left + box.right) * 0.5f, cy = (box.top + box.bottom) * 0.5f, hw = width * 0.5f * s.width, hh = height * 0.5f * s.height;
+    const float unit = height / 900;
+    if (s.height > 0.006f) piece({0.5f - s.width * 0.5f, 0.5f - s.height * 0.5f, 0.5f + s.width * 0.5f, 0.5f + s.height * 0.5f}, {0, 0, 1, 1}, 1);
+    if (s.alpha <= 0.004f || s.white <= 0.004f) return;
+    // Its light: wide and faint to narrow and white, so the line glows without a blur.
+    for (const auto& [grow, strength] : {std::pair{46.0f, 0.035f}, {26.0f, 0.06f}, {13.0f, 0.11f}, {6.0f, 0.22f}, {2.4f, 0.75f}, {0.0f, 1.0f}}) {
+        const float x = hw + grow * unit, y = std::max(hh, 1.6f * unit) + grow * unit * 0.8f, r = std::min(x, y);
+        brush(D2D1::ColorF(0.90f, 0.95f, 1.0f, strength * s.white * s.alpha));
+        target_->FillRoundedRectangle(D2D1::RoundedRect(D2D1::RectF(cx - x, cy - y, cx + x, cy + y), r, r), solid_.Get());
+    }
+}
+
 void Renderer::drawExitPreview(D2D1_RECT_F box) {
     const OwnColours own(*this);
     const float cycle = std::fmod(elapsed_, 2.4f);
@@ -321,6 +382,14 @@ void Renderer::drawExitPreview(D2D1_RECT_F box) {
     if (cycle >= 2.1f) return;
     const float t = std::clamp(cycle / 1.05f, 0.0f, 1.0f);
     const float back = cycle <= 1.45f ? 0.0f : ease((cycle - 1.45f) / 0.65f);
+    if (context_->exit_style != AppSettings::ExitStyle::trail && theme_scene_bitmap_) {
+        if (back < 1) {
+            brush(D2D1::ColorF(0, 0, 0, 1 - back));
+            target_->FillRectangle(box, solid_.Get());
+        }
+        if (t < 1) drawExitEffect(theme_scene_bitmap_.Get(), box, context_->exit_style, t);
+        return;
+    }
     const float dim = ease(t / 0.90f) * (1.0f - back);
     if (dim > 0.001f) {
         brush(D2D1::ColorF(0, 0, 0, dim));

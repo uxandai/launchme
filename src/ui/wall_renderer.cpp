@@ -306,7 +306,7 @@ void Renderer::drawLibraryAlbum() {
         brush(D2D1::ColorF(0.008f, 0.012f, 0.016f, launch * 0.82f));
         target_->FillRectangle(D2D1::RectF(0, 0, viewport_.width, viewport_.height), solid_.Get());
     }
-    // The poster last, leaning on the seam: a launch dims everything but it.
+    // The poster last, upright over the seam: a launch dims everything but it.
     Cover* image = selected_ < posters_.size() && posters_[selected_].bitmap ? &posters_[selected_] :
                    selected_ < covers_.size() && covers_[selected_].bitmap ? &covers_[selected_] : nullptr;
     if (!image) return;
@@ -315,14 +315,9 @@ void Renderer::drawLibraryAlbum() {
     const float grown = (0.96f + 0.04f * fade) * (1 + 0.06f * smoothFade(context_->launch_progress));
     D2D1_MATRIX_3X2_F base{};
     target_->GetTransform(&base);
-    target_->SetTransform(D2D1::Matrix3x2F::Scale(grown, grown, D2D1::Point2F(cx, cy)) * D2D1::Matrix3x2F::Rotation(layout.slanted ? -2.6f : 0.0f, D2D1::Point2F(cx, cy)) * base);
+    target_->SetTransform(D2D1::Matrix3x2F::Scale(grown, grown, D2D1::Point2F(cx, cy)) * base);
     const auto rect = box(place);
     const OwnColours own(*this);
-    for (int layer = 8; layer >= 1; --layer) {
-        const float spread = layer * 3.0f;
-        brush(D2D1::ColorF(0, 0, 0, 0.05f * fade));
-        target_->FillRoundedRectangle(corners::rect(D2D1::RectF(rect.left - spread, rect.top + 14 - spread, rect.right + spread, rect.bottom + 14 + spread), 14 + spread, 14 + spread), solid_.Get());
-    }
     fillImage(*image, rect, 14, fade * reveal(*image));
     brush(gray(1, 0.2f * fade));
     target_->DrawRoundedRectangle(corners::rect(rect, 14, 14), solid_.Get(), 1.0f);

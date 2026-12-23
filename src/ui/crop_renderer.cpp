@@ -85,7 +85,7 @@ void Renderer::drawCropEditor() {
         const auto r = layout.button(i);
         const auto br = D2D1::RectF(r.left, r.top, r.right, r.bottom);
         const bool focused = state.control == i;
-        const auto ink = drawButton(br, focused ? 1.0f : 0.0f, 1, false, false, enabled);
+        const auto ink = i == 1 ? drawPrimary(br, focused ? 1.0f : 0.0f, 1, false, enabled) : drawButton(br, focused ? 1.0f : 0.0f, 1, false, false, enabled);
         btnHover(0x7201u + static_cast<uint32_t>(i), br, enabled && context_->crop_hover == i && !focused);
         const float inset = (r.bottom - r.top) * 0.5f; // Content keeps clear of the rounded ends.
         text(i == 0 ? (state.background ? tr(L"Wyśrodkuj") : tr(L"Automatyczny")) : tr(L"Zapisz kadr"), r.left + inset, r.top, r.right - r.left - 2 * inset,

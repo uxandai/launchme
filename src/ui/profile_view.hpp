@@ -18,16 +18,18 @@
 namespace profile_ui {
 using settings_ui::Rect;
 inline constexpr size_t no_image = static_cast<size_t>(-1);
-inline constexpr size_t max_top = 4, max_recent = 12, max_completion = 10;
+inline constexpr size_t max_top = 4, max_recent = 12, max_completion = 10, max_past = 24;
 
 // Focusable parts, top to bottom (the week's tiles and the history chart are read, not chosen).
-enum class Section { close, top, recent, completion, platforms };
-inline constexpr int section_count = 5;
+enum class Section { close, top, recent, completion, platforms, past };
+inline constexpr int section_count = 6;
 struct Focus {
     Section section = Section::close;
     int item = 0;
     bool operator==(const Focus&) const = default;
 };
+
+struct Past { std::string key; std::wstring name, time, line; size_t image = no_image; }; // Dawniej grane: "2 dni temu · 12 osiągnięć".
 
 struct Stat { std::wstring label, value, note; bool good = false, bad = false; };
 struct TopGame { std::string key; std::wstring name, time; float share = 0; size_t image = no_image; };
@@ -66,6 +68,7 @@ struct State {
     std::array<Stat, 3> history;      // Łącznie, W tym roku, Gry na 100 %.
     std::vector<Completion> completion;
     std::vector<Platform> platforms;
+    std::vector<Past> past;           // Games no longer in the library.
     Focus focus;
     std::optional<Focus> hover;
     int recent_first = 0;             // The first achievement card shown (the row slides).
@@ -79,6 +82,7 @@ struct State {
         case Section::recent: return recent.size();
         case Section::completion: return completion.size();
         case Section::platforms: return platforms.size();
+        case Section::past: return past.size();
         }
         return 0;
     }
@@ -152,11 +156,21 @@ struct Layout {
         const float x = left() + (index % columns) * (w + gap), y = platformsTop(recent, completion) + (index / columns) * (platform_h + gap);
         return {x, y, x + w, y + platform_h};
     }
-    float bottom(const State& state) const {
+    float platformsBottom(const State& state) const {
         const auto count = state.platforms.size();
         const int columns = platformColumns();
         const int rows = static_cast<int>((count + columns - 1) / columns);
-        return platformsTop(state.recent.size(), state.completion.size()) + std::max(1, rows) * (platform_h + gap) - gap + bottom_pad;
+        return platformsTop(state.recent.size(), state.completion.size()) + std::max(1, rows) * (platform_h + gap) - gap;
+    }
+    float pastTop(const State& state) const { return platformsBottom(state) + section_gap + label_h; }
+    Rect past(const State& state, int index) const { // The completion list's cards.
+        auto r = completion(0, index);
+        const float dy = pastTop(state) - completionTop(0);
+        r.top += dy; r.bottom += dy;
+        return r;
+    }
+    float bottom(const State& state) const {
+        return (state.past.empty() ? platformsBottom(state) : pastTop(state) + completionHeight(state.past.size())) + bottom_pad;
     }
     float maxScroll(const State& state) const { return std::max(0.0f, bottom(state) - height); }
 
@@ -168,6 +182,7 @@ struct Layout {
         case Section::recent: return unlock(focus.item, state.recent_offset);
         case Section::completion: return completion(state.recent.size(), focus.item);
         case Section::platforms: return platform(state.recent.size(), state.completion.size(), focus.item);
+        case Section::past: return past(state, focus.item);
         }
         return {};
     }
@@ -176,7 +191,7 @@ struct Layout {
         if (!desktop && close().contains(x, y)) return Focus{Section::close, 0}; // The desktop page has no Back: its sidebar leaves it.
         if (y < 82) return std::nullopt; // The bar: the page scrolls under it.
         const float py = y + state.scroll;
-        for (const auto section : {Section::top, Section::recent, Section::completion, Section::platforms})
+        for (const auto section : {Section::top, Section::recent, Section::completion, Section::platforms, Section::past})
             for (int i = 0; i < static_cast<int>(state.count(section)); ++i) {
                 const auto r = item(state, {section, i});
                 if (section == Section::recent && (r.left < left() - 1 || r.right > right() + 1)) continue; // Slid out of the row.

@@ -103,6 +103,7 @@ std::string settingsText(const AppSettings& settings) {
            << "steam_controller_prompt_dismissed=" << settings.steam_controller_prompt_dismissed << '\n'
            << "dualsense_bt_haptics=" << settings.dualsense_bt_haptics << '\n'
            << "dualsense_dsx_udp=" << settings.dualsense_dsx_udp << '\n'
+           << "dualsense_game_light=" << settings.dualsense_game_light << '\n'
            << "focus_spring=" << settings.focus_spring << '\n'
            << "focus_gap=" << (settings.focus_gap == AppSettings::FocusGap::outside ? "outside" :
                                settings.focus_gap == AppSettings::FocusGap::inside ? "inside" : "none") << '\n'
@@ -173,8 +174,7 @@ std::string settingsText(const AppSettings& settings) {
                                  settings.home_layout == AppSettings::HomeLayout::snitch ? "snitch" :
                                  settings.home_layout == AppSettings::HomeLayout::glassy ? "glassy" :
                                  settings.home_layout == AppSettings::HomeLayout::strips ? "strips" : "default") << '\n';
-    output << "psfive_size=" << (settings.psfive_size == AppSettings::XmbSize::compact ? "small" :
-                                settings.psfive_size == AppSettings::XmbSize::large ? "large" : "default") << '\n';
+    output << "psfive_size=" << settings.psfive_size << '\n';
     output << "psfive_clock=" << settings.psfive_clock << '\n';
     output << "psfive_dim=" << std::clamp(settings.psfive_dim, 0.0f, 1.0f) << '\n';
     output << "show_categories=" << settings.show_categories << '\n';
@@ -187,9 +187,8 @@ std::string settingsText(const AppSettings& settings) {
     output << "shelves_posters=" << settings.shelves_posters << '\n';
     output << "shelves_steam=" << settings.shelves_steam << '\n';
     output << "shelves_category_all=" << settings.shelves_category_all << '\n';
-    output << "xmb_size=" << (settings.xmb_size == AppSettings::XmbSize::compact ? "small" :
-                             settings.xmb_size == AppSettings::XmbSize::large ? "large" : "default") << '\n';
-    output << "flix_size=" << (settings.flix_size == AppSettings::FlixSize::large ? "large" : "default") << '\n';
+    output << "xmb_size=" << settings.xmb_size << '\n';
+    output << "flix_size=" << settings.flix_size << '\n';
     output << "flix_category_all=" << settings.flix_category_all << '\n';
     for (const auto& path : settings.gacha_pins)
         output << "gacha_pin=" << text_encoding::utf8Lenient(path.wstring()) << '\n';
@@ -208,6 +207,9 @@ std::string settingsText(const AppSettings& settings) {
     output << "psfive_compact=" << settings.psfive_compact << '\n';
     output << "psfive_hide_meta=" << settings.psfive_hide_meta << '\n';
     output << "shelves_hero_facts=" << settings.shelves_hero_facts << '\n';
+    output << "shelves_logo_center=" << settings.shelves_logo_center << '\n';
+    output << "shelves_size=" << settings.shelves_size << '\n';
+    output << "shelves_lift=" << settings.shelves_lift << '\n';
     output << "search_art=" << (settings.search_art == AppSettings::SearchArt::poster ? "poster" :
                                 settings.search_art == AppSettings::SearchArt::landscape ? "landscape" : "square") << '\n';
     {
@@ -239,6 +241,10 @@ std::string settingsText(const AppSettings& settings) {
     output << "boot_video_fill=" << settings.boot_video_fill << '\n';
     output << "emulation_launch_intro=" << settings.emulation_launch_intro << '\n';
     output << "exit_animation=" << settings.exit_animation << '\n';
+    output << "exit_style=" << exit_style_names[static_cast<size_t>(settings.exit_style)] << '\n';
+    output << "boot_logo=" << settings.boot_logo << '\n';
+    output << "less_motion=" << settings.less_motion << "\nquick_bar_fold=" << settings.quick_bar_fold << '\n';
+    output << "tv_text=" << std::clamp(settings.tv_text, 0, 2) << '\n';
     output << "launch_centre=" << launch_centre_names[static_cast<size_t>(settings.launch_centre)] << '\n';
     output << "launch_status=" << settings.launch_status << '\n';
     output << "exit_color=";
@@ -313,6 +319,8 @@ std::string settingsText(const AppSettings& settings) {
     output << "panel_borders=" << settings.panel_borders << '\n';
     output << "ui_sound_moves=" << settings.ui_sound_moves << '\n';
     output << "ui_sound_menus=" << settings.ui_sound_menus << '\n';
+    output << "ui_sound_keys=" << settings.ui_sound_keys << '\n';
+    output << "ui_sound_jingles=" << settings.ui_sound_jingles << '\n';
     output << "ui_sound_launch=" << settings.ui_sound_launch << '\n';
     output << "ui_muted=" << settings.ui_muted << '\n';
     output << "ui_volume=" << std::clamp(settings.ui_volume, 0, 100) << '\n';
@@ -501,7 +509,7 @@ std::string settingsText(const AppSettings& settings) {
     output << '\n';
     output << "pc_platforms=";
     bool first_platform = true;
-    for (const auto* source : {"drmfree", "gog", "battlenet", "ea", "ubisoft", "epic", "xbox", "multimc", "amazon", "itch", "gacha"}) if (settings.enabled_pc_sources.contains(source)) {
+    for (const auto* source : {"drmfree", "gog", "battlenet", "ea", "ubisoft", "epic", "xbox", "multimc", "amazon", "itch", "gacha", "app"}) if (settings.enabled_pc_sources.contains(source)) {
         if (!first_platform) output << ',';
         output << source;
         first_platform = false;

@@ -19,6 +19,7 @@ struct DrawerStyle {
 
 DrawerStyle parseDrawerStyle(std::string_view text);
 
+inline constexpr std::array<std::string_view, 4> exit_style_names{"trail", "smear", "tv", "tiles"}; // AppSettings::ExitStyle.
 inline constexpr std::array<std::string_view, 6> launch_centre_names{"logo", "poster", "square", "medium", "name", "none"}; // AppSettings::LaunchCentre.
 
 struct AppSettings {
@@ -115,7 +116,7 @@ struct AppSettings {
     int boot_sound = 0;
     // Dźwięki interfejsu: which moments of the set play (moves, menus and Back, a game's start), its
     // volume in percent and a mute that keeps that volume.
-    bool ui_sound_moves = true, ui_sound_menus = true, ui_sound_launch = true, ui_muted = false;
+    bool ui_sound_moves = true, ui_sound_menus = true, ui_sound_launch = true, ui_sound_keys = true, ui_sound_jingles = true, ui_muted = false;
     int ui_volume = 100;
     std::wstring font_family = L"SST";
     uint32_t cover_accent_rgb = 0;     // Selected cover border/glow; 0 = dominant poster color.
@@ -237,6 +238,10 @@ struct AppSettings {
     bool shelves_category_all = false; // Default home: a "Wszystkie" tile first on game shelves (as flix_category_all).
     // Default home: the focused game's playtime, last played, release date and platform centred under
     // its logo (raised a little), each under a small capitalised heading; the corner badge moves there.
+    int shelves_size = TileSize::normal; // The default home's tiles.
+    static constexpr int most_lift = 24;
+    int shelves_lift = 0;                // ...and how much higher their row stands, in percent of the screen.
+    bool shelves_logo_center = false;    // The game's logo in the middle instead of on the left.
     bool shelves_hero_facts = false;
     bool mist_top = false;
     bool mist_expand = false;
@@ -257,13 +262,15 @@ struct AppSettings {
     bool xmb_favorites_icon = false; // XMB: Ulubione as a star-icon tile instead of a 2x2 cover preview.
     bool xmb_title_glow = false;     // XMB: subtle PS3-style pulsing glow behind the focused game's title.
     bool xmb_icons_only = false;     // XMB: unfocused top-row tiles translucent, so the focused one stands out (PS3).
-    enum class XmbSize { compact, normal, large };
-    XmbSize xmb_size = XmbSize::normal;
-    XmbSize psfive_size = XmbSize::normal; // PSfive tiles: the same three sizes (80 / 100 / 120%).
+    // The tiles' size in a home layout, in percent (steps of five).
+    struct TileSize { static constexpr int least = 70, compact = 80, normal = 100, large = 120, most = 130; };
+    using XmbSize = TileSize;
+    int xmb_size = TileSize::normal;
+    int psfive_size = TileSize::normal;
     bool psfive_clock = true;              // PSfive: the time in the top bar's right corner.
     float psfive_dim = 0;                  // PSfive: extra darkening of the background picture, 0..1 (0 = as it was).
-    enum class FlixSize { normal, large }; // Flix posters and capsules.
-    FlixSize flix_size = FlixSize::normal;
+    using FlixSize = TileSize; // Flix posters and capsules.
+    int flix_size = TileSize::normal;
     // Flix: a "Wszystkie" tile first in every game row (not Recent, PC platforms or Emulation),
     // with a random background of that category; it opens the library of the category.
     bool flix_category_all = false;
@@ -434,7 +441,7 @@ struct AppSettings {
     // The desktop sidebar's Platformy and Emulacja in the player's order (dragged): their ids ("source:gog",
     // "console:PS2"); the rest keep the built-in order after them.
     std::vector<std::string> sidebar_order;
-    // The Steam rows of an account with no collections: Ostatnio zaktualizowane, Jeszcze niegrane.
+    // Ostatnio zaktualizowane (a Steam account with no collections) and Zagraj w to (every library).
     bool show_updated_row = true;
     bool show_discovery_row = true;
     // Native PSfive and Metro tabs: icons for Platformy PC, Emulacja, Wydawcy, Developerzy and Ulubione.
@@ -490,6 +497,7 @@ struct AppSettings {
     int dualsense_bt_haptics = 100; // Haptics and rumble strength, percent: 50, 75, 100, 150, 200 or 300.
     // Loopback DSX UDP mod receiver (127.0.0.1:6969): adaptive triggers & LEDs for DSX game mods (USB+, BT+, BT).
     bool dualsense_dsx_udp = true;
+    bool dualsense_game_light = false; // Pads left on the automatic colour glow in the focused game's.
     // Per-controller DualSense lightbar colour (normalized MAC/id -> 0x00RRGGBB or dualsense_effects::color_off).
     std::map<std::string, uint32_t> dualsense_colors;
     // Experimental: the focus outline springs on its own, apart from the cover (PS5-like),
@@ -595,6 +603,13 @@ struct AppSettings {
     bool emulation_launch_intro = true;
     // Interfejs → Start: the CRT bow + vertical light trail when closing (src/ui/exit_renderer.cpp).
     bool exit_animation = true;
+    enum class ExitStyle { trail, smear, tv, tiles };
+    ExitStyle exit_style = ExitStyle::trail;
+    bool boot_logo = false; // Tryb TV starts with launchme's logo and its tune, instead of a video.
+    // Mniej ruchu: 0 off; otherwise what it switched off, to bring back (settings_actions.cpp, setLessMotion).
+    int less_motion = 0;
+    bool quick_bar_fold = false; // Tryb TV's bottom bar: beyond six items the rest under Więcej.
+    int tv_text = 0; // Tryb TV's text and buttons: 0 as designed, 1 larger, 2 the largest.
     uint32_t exit_color_rgb = 0x57D1F0; // 0 = interface accent (ui_accent_rgb / desktop_accent_rgb).
     // Tryb TV: Wszystkie, Glance and Towarzyszka (with Dodaj grę) as tiles of the first row in
     // every layout, leading or closing it; layout: each layout's own way (floating widgets).

@@ -26,9 +26,9 @@ enum class Category { appearance, library, emulation, saves, compat, media, audi
 #endif
 enum class Id { font, home_layout, ui_accent, accent, uninstalled, emulation, music, music_theme, ui_sound, toast_sound, boot_sound, opacity, fade, pc_platform, gog_callback, gog_refresh, gog_logout, quick_resume, guide_overlay, overlay_key, overlay_pad, game_fps, language, custom_add, custom_game,
                 screensaver, screensaver_style, screensaver_minutes, screensaver_start, steam_key, sgdb_key, epic_callback, epic_refresh, epic_logout, tile_shape, rawg_key, show_categories, xmb_posters, xmb_size,
-                ea_callback, ea_refresh, ea_remove, battlenet_import, battlenet_callback, battlenet_remove, openbnet_toggle, openbnet_source, openbnet_client, openbnet_folder, openbnet_more, openbnet_library, steam_controller, pad_monitor, dualsense_bt, dualsense_bt_speaker, dualsense_bt_mic, dualsense_bt_haptics, dualsense_bt_setup, dualsense_dsx_udp, focus_spring, flix_size,
+                ea_callback, ea_refresh, ea_remove, battlenet_import, battlenet_callback, battlenet_remove, openbnet_toggle, openbnet_source, openbnet_client, openbnet_folder, openbnet_more, openbnet_library, steam_controller, pad_monitor, dualsense_bt, dualsense_bt_speaker, dualsense_bt_mic, dualsense_bt_haptics, dualsense_bt_setup, dualsense_dsx_udp, dualsense_game_light, focus_spring, flix_size,
                 plugin_install, plugin_enabled, plugin_setting, plugin_remove, pc_connect, pc_client, pc_refresh, pc_excluded, steam_sync, steam_cef_bridge,
-                 drm_scan, drm_background, drm_add_root, drm_root, drm_game, show_private, drm_games, tour, start_reset, panel_borders,
+                 app_add, app_found, app_added, app_scan, drm_scan, drm_background, drm_add_root, drm_root, drm_game, show_private, drm_games, tour, start_reset, panel_borders,
                  flix_category_all, accept_action, console_colors, metro_3d, shelves_posters, shelves_steam, shelves_category_all, sound_folder, collection_manage, windowed,
                  glow_level, cover_art_glow, glass_sweep, screenscraper, screenscraper_open, game_videos, video_folder, video_folder_reset, screenscraper_test, screenscraper_clear, video_delay, video_volume, trailer_sound, trailer_volume, steam_trailers, game_music, game_music_volume, game_music_normalize, game_music_space, game_music_ytdlp, translate_descriptions, translate_language, identify_in_background, emulation_names, emulation_rom_art, trailer_space, background_grid, background_grid_style, psfive_size, psfive_clock, custom_games,
                  // Settings 2.0.
@@ -75,7 +75,7 @@ enum class Id { font, home_layout, ui_accent, accent, uninstalled, emulation, mu
                    // Interfejs: opens the theme studio (Dostosuj wygląd).
                    theme_studio, ready_look,
                    // Opcje układu: the default home's facts under the logo.
-                   shelves_hero_facts, mist_top, mist_expand, mist_text, mist_compact, xmb_text, xmb_lower, xmb_compact, xmb_hide_meta, psfive_text, psfive_lower, psfive_compact, psfive_hide_meta, strips_slanted, layout_reset, gacha_folder, gacha_hoyo, gacha_kuro, gacha_pin, gacha_unpin,
+                   shelves_hero_facts, shelves_size, shelves_lift, shelves_logo_center, mist_top, mist_expand, mist_text, mist_compact, xmb_text, xmb_lower, xmb_compact, xmb_hide_meta, psfive_text, psfive_lower, psfive_compact, psfive_hide_meta, strips_slanted, layout_reset, gacha_folder, gacha_hoyo, gacha_kuro, gacha_pin, gacha_unpin,
                    // System → Funkcje: the Stores' built-in tabs, Launchery and Promocje (src/app/store_hub.cpp).
                    store_hub,
                    // Towarzyszka → Gdzie mieszkają: one city for all of them, and the chosen one's own.
@@ -158,6 +158,7 @@ enum class Id { font, home_layout, ui_accent, accent, uninstalled, emulation, mu
                    // Biblioteka → Emulacja (src/app/emulation_settings.cpp): a system's row (Row::key its folder),
                    // the other systems' fold; a system's page: its emulator, how it was found, the program
                    // chosen by hand and its reset, the launch arguments and the command they make.
+                   romm_address, romm_code, romm_refresh, romm_logout, // Emulacja → Serwer RomM (src/app/romm.cpp).
                    emulation_system, emulation_more, platforms_more, emulation_emulator, emulation_detected, emulation_program,
                     emulation_program_reset, emulation_arguments, emulation_preview,
                     emulation_system_folder, emulation_system_folder_reset, emulation_system_rescan,
@@ -183,7 +184,7 @@ enum class Id { font, home_layout, ui_accent, accent, uninstalled, emulation, mu
                    // slug), the password, export, open a backup, merge or replace, path rules, import, the job's
                    // status; Playnite: where its library is, found on its own, an option (Row::key), import.
                    transfer_part, transfer_password, transfer_export, transfer_import, transfer_mode, transfer_paths, transfer_apply,
-                   transfer_status, playnite_source, playnite_find, playnite_option, playnite_apply,
+                   transfer_status, playnite_source, playnite_find, playnite_option, playnite_apply, foreign_add,
                    // Profile (src/app/profiles.cpp): the people, one person's page, a child's rules (Row::key which).
                    profile_person, profile_add, profile_switch, profile_sign_in, profile_name, profile_avatar, profile_kind, profile_admin, profile_pin,
                    profile_pin_missing, profile_steam, profile_rule, profile_collection, profile_collection_page, profile_time_page,
@@ -191,11 +192,11 @@ enum class Id { font, home_layout, ui_accent, accent, uninstalled, emulation, mu
                    // Interfejs → Start: startup video (SteamDeckRepo / disk), emulation console intro and exit animation.
                    boot_video_pick, boot_video_clear, boot_video_random, boot_video_fill, boot_video_preview,
                    emulation_launch_intro, emulation_intros_folder,
-                   exit_animation, exit_color, launch_centre, launch_status,
+                   exit_animation, exit_color, boot_logo, tv_text, less_motion, quick_bar_fold, launch_centre, launch_status,
                    // Interfejs → Tło i szkło / Media i dane → Okładki: non-4K background upscaler and 4K background downloads.
                    wallpaper_upscale, backgrounds_4k, artwork_whole, artwork_clarity,
                    // Dźwięk → Dźwięki interfejsu: the set's volume, mute and the moments it plays at.
-                   ui_volume, ui_muted, ui_sound_moves, ui_sound_menus, ui_sound_launch, ui_sound_packs,
+                   ui_volume, ui_muted, ui_sound_moves, ui_sound_menus, ui_sound_launch, ui_sound_keys, ui_sound_jingles, ui_sound_packs,
                    sound_themes, sound_theme, sound_themes_more, sound_themes_retry,
                    // Media i dane → Zrzuty ekranu: gallery visibility, folder, format and shortcuts.
                    screenshots_tile, screenshots_bar, screenshots_steam, screenshots_jpeg, screenshots_outside_games,
@@ -247,6 +248,7 @@ enum class Page {
     artwork_sources, // Media i dane → Źródła grafik: the galleries of "Zmień grafikę", each on or off.
     // Biblioteka → Emulacja: the ROM folder, the emulators and the console row; one system (key: its folder).
     emulation, emulation_system,
+    romm, // Emulacja → Serwer RomM: the player's own ROM server.
     fps_limiter, // Funkcje -> FPS i limiter: the widget, its graph, the frame limiter and the limits of single games.
     dualsense, // Granie i kontrolery -> DualSense: Bluetooth BT+ bridge, speaker/haptics/mic, drivers and DSX UDP 6969.
     hidden_studios, // Biblioteka → Ukryci wydawcy i developerzy: each one with a switch to show it again.
@@ -291,10 +293,14 @@ inline float layoutFirst(int focus, float visible) {
     const float last = std::max(0.0f, static_cast<float>(home_layout_count) - visible);
     return std::clamp(static_cast<float>(focus) - (visible - 1.0f) * 0.5f, 0.0f, last);
 }
-inline constexpr std::array<const wchar_t*, 3> xmb_sizes{trKey(L"Mały"), trKey(L"Domyślny"), trKey(L"Duży")};
-inline constexpr std::array<const wchar_t*, 2> flix_sizes{trKey(L"Domyślny"), trKey(L"Duży")}; // AppSettings::FlixSize.
+// Tile sizes (70..130 %) and the row's height (0..24 %): thirteen stops each.
+inline bool tileSize(Id id) { return id == Id::xmb_size || id == Id::psfive_size || id == Id::flix_size || id == Id::shelves_size; }
+inline float tileSizeLevel(int percent) { return std::clamp((percent - 70) / 60.0f, 0.0f, 1.0f); }
+inline int tileSizeAt(float level) { return 70 + 5 * static_cast<int>(std::round(std::clamp(level, 0.0f, 1.0f) * 12)); }
+inline float liftLevel(int percent) { return std::clamp(percent / 24.0f, 0.0f, 1.0f); }
+inline int liftAt(float level) { return 2 * static_cast<int>(std::round(std::clamp(level, 0.0f, 1.0f) * 12)); }
 // Stepped sliders: the number of positions (0 = a continuous slider).
-inline int sizeSteps(Id id) { return id == Id::xmb_size || id == Id::psfive_size || id == Id::companion_reply_length ? 3 : id == Id::flix_size ? 2 : id == Id::hud_size ? 6 : 0; }
+inline int sizeSteps(Id id) { return tileSize(id) || id == Id::shelves_lift ? 13 : id == Id::companion_reply_length ? 3 : id == Id::hud_size ? 6 : 0; }
 // Indexed like AppSettings::AcceptAction.
 inline constexpr std::array<const wchar_t*, 2> accept_actions{trKey(L"Uruchom / instaluj"), trKey(L"Szczegóły")};
 inline constexpr std::array<int, 4> video_delays{1, 3, 5, 10};
@@ -383,6 +389,9 @@ inline constexpr std::array<const wchar_t*, 3> button_idles{trKey(L"Szare szkło
 // Indexed like AppSettings::TileEntrance.
 inline constexpr std::array<const wchar_t*, 2> corner_shapes{trKey(L"Zaokrąglone"), trKey(L"Kwadratowe")}; // AppSettings::tv_square, desktop_square.
 inline constexpr std::array<const wchar_t*, 3> schemes{trKey(L"Jak w systemie"), trKey(L"Ciemne"), trKey(L"Jasne")}; // AppSettings::Scheme.
+// Animacja wyłączenia: none, then AppSettings::ExitStyle.
+inline constexpr std::array<const wchar_t*, 5> exit_styles{trKey(L"Brak"), trKey(L"Smuga światła"), trKey(L"Rozmazanie"), trKey(L"Gasnący telewizor"), trKey(L"Kafelki")};
+inline constexpr std::array<const wchar_t*, 3> tv_text_sizes{trKey(L"Zwykły"), trKey(L"Duży"), trKey(L"Bardzo duży")}; // AppSettings::tv_text.
 inline constexpr std::array<const wchar_t*, 6> launch_centres{trKey(L"Logo"), trKey(L"Plakat"), trKey(L"Kwadratowa okładka"),
     trKey(L"Płyta lub kartridż"), trKey(L"Nazwa"), trKey(L"Samo tło")}; // AppSettings::LaunchCentre.
 inline constexpr std::array<const wchar_t*, 2> hint_styles{trKey(L"Szklane"), trKey(L"Białe")}; // AppSettings::HintStyle.
@@ -506,6 +515,7 @@ struct Row {
     std::string reset;
     bool badge_danger = false; // Destructive pill button (red tint + trash glyph: Odinstaluj / Usuń pliki).
     std::wstring logo; // Emulacja's systems: their logo's file in assets/systems (src/library/system_logos.hpp).
+    std::string app;    // Aplikacje: the app whose mark stands before its name (src/library/app_marks.hpp; its id or its name).
     std::string avatar; // Profile: the person's picture (res/avatars, without ".png").
     float progress = -1; // 0..1: total fill bar under the row's text; negative: none.
     float progress_secondary = -1; // 0..1: accent overlay segment inside the bar (e.g. Launchme games share of a drive).

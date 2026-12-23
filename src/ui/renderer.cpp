@@ -169,6 +169,7 @@ void Renderer::paint(const std::vector<GameCard>& cards, size_t selected, bool s
             target_->Clear(color(0, 0, 0));
             if (!exit_snapshot) drawScreensaver(*context.screensaver);
             if (context.boot_video_alpha > 0.001f) drawBootVideo(context.boot_video_alpha, context.boot_video_fill, context.boot_video_color);
+        if (context.boot_logo_seconds >= 0) drawBootLogo(context.boot_logo_seconds);
         if (context.exit_progress >= 0) drawExitTransition(context.exit_progress);
             const auto submitted = std::chrono::steady_clock::now();
             const auto result = finishFrame(target_->EndDraw());
@@ -385,6 +386,7 @@ void Renderer::paint(const std::vector<GameCard>& cards, size_t selected, bool s
         }
         viewport_ = screen_viewport;
         if (context.boot_video_alpha > 0.001f) drawBootVideo(context.boot_video_alpha, context.boot_video_fill, context.boot_video_color);
+        if (context.boot_logo_seconds >= 0) drawBootLogo(context.boot_logo_seconds);
         if (context.exit_progress >= 0) drawExitTransition(context.exit_progress);
         crtFinish();
         const auto submitted = std::chrono::steady_clock::now();
@@ -689,7 +691,7 @@ void Renderer::updateViewport() {
     GetClientRect(hwnd_, &rect);
     const float width = static_cast<float>(std::max(1L, rect.right));
     const float height = static_cast<float>(std::max(1L, rect.bottom));
-    const float base_width = handheld_ ? 1280.0f : 1600.0f, base_height = handheld_ ? 720.0f : 900.0f;
+    const float base_width = handheld_ ? 1280.0f : 1600.0f - 160.0f * static_cast<float>(text_size_), base_height = base_width * 0.5625f;
     viewport_.scale = std::max(0.42f, std::min(width / base_width, height / base_height));
     viewport_.width = width / viewport_.scale;
     viewport_.height = height / viewport_.scale;

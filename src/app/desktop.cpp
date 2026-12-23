@@ -200,7 +200,7 @@ void Launcher::buildDesktopSidebar() {
     }
     // DRM-free: the scanned games and those added by hand, one section.
     for (const auto source : {GameSource::steam, GameSource::gog, GameSource::battlenet, GameSource::ea, GameSource::ubisoft, GameSource::epic,
-                              GameSource::amazon, GameSource::itch, GameSource::xbox, GameSource::multimc, GameSource::gacha, GameSource::drmfree}) {
+                              GameSource::amazon, GameSource::itch, GameSource::xbox, GameSource::multimc, GameSource::gacha, GameSource::drmfree, GameSource::app}) {
         if (source == GameSource::gacha && settings_.enabled_pc_sources.contains("gacha"))
             for (const auto& game : gacha_catalog_) if (gachaCatalogShown(game)) ++per_source[source];
         const auto found = per_source.find(source);

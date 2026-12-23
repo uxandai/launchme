@@ -25,7 +25,7 @@ const Game* Launcher::metroInstallGame() const {
     const Game* newest = nullptr;
     uint64_t newest_seen = 0;
     for (const auto& game : public_library_) {
-        if (!isGame(game) || game.visibility != GameVisibility::public_game) continue;
+        if (!isGame(game) || appEntry(game) || game.visibility != GameVisibility::public_game) continue;
         if (game.installation.active()) return &game;
         if (!game.installed) continue;
         const auto added = library_view::addedTime(game, library_state_.first_seen);

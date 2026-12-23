@@ -199,7 +199,7 @@ void Renderer::drawDesktopSidebar(const Layout& layout, const View& view) {
     const auto* entries = view.entries;
     constexpr const wchar_t* groups[] = {trKey(L"Biblioteka"), trKey(L"Ostatnio grane"), trKey(L"Platformy"), trKey(L"Emulacja"), trKey(L"Kolekcje"),
                                          trKey(L"Wydawcy"), trKey(L"Developerzy")};
-    // The active section's pill and left bar glide between entries on a spring.
+    // The active section's pill glides between entries on a spring.
     if (view.active_y) {
         bool drop_on_active = false;
         for (int i = 0; i < static_cast<int>(view.rows.size()); ++i)
@@ -209,10 +209,9 @@ void Renderer::drawDesktopSidebar(const Layout& layout, const View& view) {
             const float ay = layout.sidebarTop() + *view.active_y - view.sidebar_scroll;
             const Rect active_rect{10, ay, layout.sidebarRight() - 10, ay + row_h};
             if (active_rect.bottom >= top && active_rect.top <= bottom) {
-                desktopFill(active_rect, 8, uiAccent(0.11f));
+                desktopFill(active_rect, 8, uiAccent(0.14f));
                 desktopFill(active_rect, 8, gray(1, 0.045f));
                 desktopSpecularRim(active_rect, 8, 0.55f);
-                desktopFill({active_rect.left, active_rect.top + 8, active_rect.left + 3, active_rect.bottom - 8}, 1.5f, uiAccent(0.95f));
             }
         }
     }
@@ -275,7 +274,6 @@ void Renderer::drawDesktopSidebar(const Layout& layout, const View& view) {
             desktopFill(r, 8, uiAccent(0.22f * flash));
             desktopStroke(r, 8, uiAccent(0.85f * flash), 1.5f);
         }
-        if (active && !drop && !view.active_y) desktopFill({r.left, r.top + 8, r.left + 3, r.bottom - 8}, 1.5f, uiAccent(0.95f));
         const float alpha = lifted ? 0.45f : 1.0f;
         if (entry.kind == EntryKind::game) {
             // A recent game: its square cover, its name and when it was played. The selected one: a soft

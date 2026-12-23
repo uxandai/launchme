@@ -4,6 +4,7 @@
 #include "launcher.hpp"
 #include "../artwork/boot_video_sources.hpp"
 #include "../platform/file_io.hpp"
+#include "../ui/boot_logo.hpp"
 
 #include <algorithm>
 #include <random>
@@ -122,6 +123,7 @@ void Launcher::prepareBootVideo() {
     return;
 #else
     if (desktop_mode_) return;
+    if (settings_.boot_logo) { startBootLogo(); return; }
     const auto chosen = chooseBootVideoFile();
     if (chosen.empty()) return;
     boot_video_pending_ = chosen;
@@ -150,6 +152,7 @@ void Launcher::previewBootVideo() {
 }
 
 void Launcher::cancelBootVideo() {
+    if (boot_logo_seconds_ >= 0) { boot_logo_seconds_ = -1; if (!boot_logo_preview_) audio_.skipBoot(); }
     if (!bootVideoActive() && boot_video_alpha_ <= 0.0f) return;
     const bool preview = boot_video_from_preview_;
     boot_video_pending_.clear();
@@ -162,8 +165,48 @@ void Launcher::cancelBootVideo() {
     else audio_.skipBoot();
 }
 
+// The logo instead of a video: its clock starts with the first frame that is seen.
+void Launcher::startBootLogo(bool preview) {
+    if (desktop_mode_ || closing_) return;
+    cancelBootVideo();
+    boot_logo_seconds_ = 0;
+    boot_logo_preview_ = preview;
+    boot_logo_running_ = boot_logo_opened_ = false;
+    InvalidateRect(hwnd_, nullptr, FALSE);
+}
+
+void Launcher::tickBootLogo() {
+    if (boot_logo_seconds_ < 0) return;
+    if (closing_ || desktop_mode_ || IsIconic(hwnd_)) { cancelBootVideo(); return; }
+    const auto now = std::chrono::steady_clock::now();
+    if (!boot_logo_running_) {
+        if (!IsWindowVisible(hwnd_)) return;
+        boot_logo_running_ = true;
+        boot_logo_started_ = now;
+        audio_.jingle(jingles::Tune::logo);
+    }
+    last_input_ = now;
+    boot_logo_seconds_ = std::max(0.0f, std::chrono::duration<float>(now - boot_logo_started_).count());
+    if (boot_logo_seconds_ >= boot_logo::leaves && !boot_logo_opened_) { // The home screen is seen through the gate: its own entrance starts.
+        boot_logo_opened_ = true;
+        if (!boot_logo_preview_) {
+            audio_.skipBoot();
+            arrived_ = 0.0f;
+            entrance_lead_ = true;
+            if (settings_.home_layout == AppSettings::HomeLayout::psfive) psfive_intro_ = true;
+        }
+    }
+    if (boot_logo_seconds_ >= boot_logo::total) boot_logo_seconds_ = -1;
+}
+
 void Launcher::dismissBootVideo() {
     if (!bootVideoActive()) return;
+    if (boot_logo_seconds_ >= 0) { // Straight to the gate.
+        const auto now = std::chrono::steady_clock::now();
+        if (boot_logo_running_ && boot_logo_seconds_ > 0.12f && boot_logo_seconds_ < boot_logo::leaves)
+            boot_logo_started_ = now - std::chrono::milliseconds(static_cast<int>(boot_logo::leaves * 1000));
+        return;
+    }
     if (boot_video_playing_ && std::chrono::steady_clock::now() - boot_video_started_ < std::chrono::milliseconds(120)) return;
     finishBootVideo();
 }
@@ -189,6 +232,7 @@ void Launcher::finishBootVideo() {
 }
 
 void Launcher::tickBootVideo(float dt, bool& needs_paint) {
+    if (boot_logo_seconds_ >= 0) { tickBootLogo(); needs_paint = true; return; }
     if (!boot_video_pending_.empty()) {
         if (closing_ || desktop_mode_ || IsIconic(hwnd_)) {
             cancelBootVideo();

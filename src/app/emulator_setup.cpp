@@ -5,6 +5,7 @@
 #include "launcher.hpp"
 #include "first_steps.hpp"
 #include "../library/emulators.hpp"
+#include "../library/system_logos.hpp"
 #include "../platform/file_dialog.hpp"
 #include "../platform/file_listing.hpp"
 #include "../platform/text_encoding.hpp"
@@ -47,6 +48,16 @@ std::wstring shownPath(const std::filesystem::path& folder, const EmulatorSetup&
     if (setup.found && !setup.found->environment.windows && !home.empty())
         if (const auto inside = folder.lexically_relative(home); !inside.empty() && *inside.begin() != "..") return L"~/" + inside.generic_wstring();
     return folder.wstring();
+}
+// The consoles an emulator of the list is for; RetroArch's many by a few of the best known.
+std::vector<std::wstring> consoleLogos(std::wstring_view emulator) {
+    static constexpr std::pair<std::wstring_view, std::wstring_view> known[] = {
+        {L"retroarch", L"nes"}, {L"retroarch", L"snes"}, {L"retroarch", L"megadrive"}, {L"duckstation", L"psx"}, {L"pcsx2", L"ps2"}, {L"rpcs3", L"ps3"},
+        {L"ppsspp", L"psp"}, {L"vita3k", L"psvita"}, {L"shadps4", L"ps4"}, {L"dolphin", L"gc"}, {L"dolphin", L"wii"}, {L"cemu", L"wiiu"}, {L"melonds", L"nds"},
+        {L"azahar", L"n3ds"}, {L"xemu", L"xbox"}, {L"xenia", L"xbox360"}, {L"xenia_canary", L"xbox360"}};
+    std::vector<std::wstring> logos;
+    for (const auto& [id, folder] : known) if (id == emulator) logos.push_back(system_logos::file(folder, emulation_scan::platformForSystem(folder)));
+    return logos;
 }
 const wchar_t* firmwarePage(bool vita) {
     return vita ? L"https://www.playstation.com/en-us/support/hardware/psvita/system-software/" : L"https://www.playstation.com/en-us/support/hardware/ps3/system-software/";
@@ -164,7 +175,8 @@ void Launcher::composeEmulatorSetup() {
             const bool ours = found && found->via == emulators::Via::launchme;
             Row row{Act::option, static_cast<int>(i), tr(offers[i].systems), nameOf(id), {}, w.chosen.contains(id) ? Mark::on : Mark::off, false};
             if (found && !ours) { row.act = Act::none; row.mark = Mark::good; row.chips.push_back(tr(L"Masz go")); }
-            else if (ours) row.note += L"  ·  " + std::wstring(tr(L"zainstalowany, włącz, aby sprawdzić aktualizację"));
+            row.logos = consoleLogos(id);
+            if (ours) row.note += L"  ·  " + std::wstring(tr(L"zainstalowany, włącz, aby sprawdzić aktualizację"));
             ui.rows.push_back(std::move(row));
             if (id == L"retroarch" && found && w.found && std::any_of(w.found->rules.begin(), w.found->rules.end(), [&](const auto& rule) { return emulation_scan::coreMissing(rule, *w.found); }))
                 ui.rows.push_back({Act::option, cores_row, tr(L"Brakujące rdzenie RetroArch"), tr(L"Bez nich część starszych konsol się nie uruchomi"), {}, w.cores ? Mark::on : Mark::off, false});
@@ -192,6 +204,7 @@ void Launcher::composeEmulatorSetup() {
             std::wstring missing;
             for (const auto& label : status.missing_required.empty() ? status.missing_optional : status.missing_required) missing += (missing.empty() ? L"" : L", ") + label;
             Row row{Act::none, 0, name == "segacd" ? std::wstring(L"Sega CD") : emulationSystemTitle(folder), missing.empty() ? std::wstring(tr(L"Komplet")) : missing, {}, missing.empty() ? Mark::good : Mark::waiting, false};
+            row.logos.push_back(system_logos::file(folder, emulation_scan::platformForSystem(folder)));
             if (optional) row.chips.push_back(tr(L"Opcjonalne"));
             ready += missing.empty() ? 1 : 0;
             ui.rows.push_back(std::move(row));

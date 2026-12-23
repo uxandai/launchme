@@ -269,13 +269,11 @@ void Renderer::drawDesktopListRow(const Layout& layout, const View& view, size_t
     const bool selected = index == selected_;
     const bool marked = index < view.marked.size() && view.marked[index];
     const float alpha = card.opacity;
-    if (selected) desktopFill(row, 8, gray(1, 0.075f * alpha));
+    if (selected) desktopFill(row, 8, gray(1, 0.11f * alpha));
     else if (marked) desktopFill(row, 8, uiAccent(0.12f * alpha));
     else if (hover > 0.01f) desktopFill(row, 8, gray(1, 0.045f * hover * alpha));
     if (selected) {
-        const bool keyboard_here = view.keyboard && view.zone == 1;
-        if (keyboard_here) desktopStroke(row, 8, uiAccent(alpha), 2);
-        else desktopFill({row.left, row.top + 12, row.left + 3, row.bottom - 12}, 1.5f, uiAccent(0.95f * alpha));
+        if (view.keyboard && view.zone == 1) desktopStroke(row, 8, uiAccent(alpha), 2);
     }
     // The cover.
     const auto thumb = Layout::listThumb(row);

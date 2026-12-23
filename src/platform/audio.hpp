@@ -13,6 +13,8 @@
 #include <memory>
 #include <vector>
 #include "flac.hpp"
+#include "jingles.hpp"
+#include "key_sound.hpp"
 #include "navigation_sound.hpp"
 
 // The platform half (audio_output.hpp): XAudio2 on Windows, SDL3 audio streams elsewhere.
@@ -37,7 +39,7 @@ public:
     Audio();
     ~Audio();
     // Dźwięki interfejsu: a set chosen (not Brak), not muted and above 0%; which of its moments play; its volume.
-    struct UiSounds { bool on = true, moves = true, menus = true, launch = true; float volume = 1; };
+    struct UiSounds { bool on = true, moves = true, menus = true, launch = true, keys = true, jingles = true; float volume = 1; };
     void setUiSounds(UiSounds sounds) { ui_ = sounds; }
     // preview: a choice in Ustawienia, heard in the desktop window too and with moves switched off.
     // Its pitch and volume follow navigation_sound.hpp: the focused element's weight, held directions, runs.
@@ -48,6 +50,8 @@ public:
     void holdDirection(int id) { run_.hold(id); }
     void releaseDirection(int id) { run_.release(id); }
     void releaseDirections() { run_.releaseAll(); }
+    void key(key_sound::Key key); // A key of the on-screen keyboard.
+    void jingle(jingles::Tune tune); // The start, the exit; the logo's with the logo itself.
     void toast();
     void achievement(); // An achievement unlocked over a game (assets/achievement.mp3), at half volume.
     void prepareBoot() { boot_pending_ = true; }
@@ -137,6 +141,7 @@ private:
     bool movesHeard() const { return ui_.on && !desktop_ && ui_.moves && !ui_video_muted_; }
     void playMove(navigation_sound::Tone tone);
     navigation_sound::Run run_;
+    unsigned key_turn_ = 0;
     std::function<navigation_sound::Weight()> focus_weight_; // Of the element the focus is on now.
     bool musicBlocked() const;
     void startMusic(AudioClip clip);

@@ -1158,6 +1158,23 @@ int LauncherUiTest::run(HWND window) {
         app.back();
         if (app.libraryDialogOpen()) return 2944;
         app.openContextMenu();
+        {   // Dane i grafika: Right (or A) opens it, B goes back to its row and only then closes the menu.
+            using context_menu::Item;
+            const int data = context_menu::row(Item::group_data, app.menuRows());
+            if (data < 0 || context_menu::row(Item::artwork, app.menuRows()) >= 0) return 2945;
+            app.menu_selected_ = data; app.navigate(1);
+            if (!app.menu_open_ || app.menu_group_ != 0 || app.menu_selected_ != 0 || context_menu::item(0, app.menuRows()) != Item::artwork) return 2945;
+            app.menu_progress_ = 1;
+            if (!capture(L"game-menu-submenu.png")) return 2946;
+            app.back();
+            if (!app.menu_open_ || app.menu_group_ != -1 || app.menu_selected_ != data) return 2945;
+            app.menuAccept(); app.navigate(-1);
+            if (!app.menu_open_ || app.menu_group_ != -1 || app.menu_selected_ != data) return 2945;
+            if (!capture(L"game-menu.png")) return 2946;
+            app.menuAccept(); app.back(); app.back();
+            if (app.menu_open_) return 2945;
+            app.openContextMenu();
+        }
         app.menuMove(30);
         // Every option at once (no Więcej opcji), Odinstaluj among them for an installed Steam game.
         const auto own_rows = app.menuRows();
@@ -1519,6 +1536,7 @@ int LauncherUiTest::run(HWND window) {
 #include "pad_cursor_ui_cases.hpp"
 #include "store_hub_ui_cases.hpp"
 #include "recomps_ui_cases.hpp"
+#include "romm_ui_cases.hpp"
 #include "emulator_setup_ui_cases.hpp"
 #include "live_ui_cases.hpp"
 #include "compat_ui_cases.hpp"
@@ -1684,21 +1702,23 @@ int LauncherUiTest::xmb(HWND window) {
     if (!app.settings_.xmb_posters || app.settings_.xmb_landscape) return 219;
     app.settings_state_.selected[0] = size_row; app.ensureSettingVisible(); app.settingsActivate();
     app.settingsAdjust(-1);
-    if (app.settings_.xmb_size != AppSettings::XmbSize::compact) return 220;
-    app.settingsAdjust(1); app.settingsAdjust(1); app.settingsAdjust(1);
-    if (app.settings_.xmb_size != AppSettings::XmbSize::large || app.settings_rows_[size_row].level != 1) return 221;
-    // Mouse dragging snaps to the same three stops as keyboard/pad and +/- buttons.
+    if (app.settings_.xmb_size != 95 || app.settings_rows_[size_row].value != L"95%") return 220;
+    for (int i = 0; i < 9; ++i) app.settingsAdjust(1);
+    if (app.settings_.xmb_size != AppSettings::XmbSize::most || app.settings_rows_[size_row].level != 1) return 221;
+    // Mouse dragging snaps to the same stops as keyboard/pad and +/- buttons.
     const auto view = app.renderer_.viewport();
     const auto settings_layout = settings_ui::Layout::of(view.width, view.height, app.settings_state_, app.settings_rows_);
     const auto track = settings_layout.track(size_row, app.settings_state_.offset());
     for (int size = 0; size < 3; ++size) {
-        app.settingsClick(std::lerp(track.left, track.right, 0.04f + size * 0.46f), (track.top + track.bottom) * 0.5f);
+        app.settingsClick(std::lerp(track.left, track.right, 0.01f + size * 0.49f), (track.top + track.bottom) * 0.5f);
         app.pointerUp();
-        if (static_cast<int>(app.settings_.xmb_size) != size || app.settings_rows_[size_row].level != size / 2.0f) return 222;
+        if (app.settings_.xmb_size != 70 + 30 * size || app.settings_rows_[size_row].level != size / 2.0f) return 222;
     }
-    app.saveSettings();
-    if (!loadAppSettings().xmb_posters || loadAppSettings().xmb_size != AppSettings::XmbSize::large ||
-        !capture(L"settings-xmb-posters-size.png")) return 223;
+    app.settings_.xmb_size = AppSettings::XmbSize::large; app.buildSettingsRows();
+    app.settings_dirty_ = true; app.saveSettings(); // Its timer may have saved the size before.
+    if (!loadAppSettings().xmb_posters) return 2231;
+    if (loadAppSettings().xmb_size != AppSettings::XmbSize::large) return 2232;
+    if (!capture(L"settings-xmb-posters-size.png")) return 223;
     app.settings_state_.closeAll(); app.settings_state_.options = app.settings_state_.editing = false; app.back(); app.xmbFocus(0, -1); settle();
     const auto focused_key = gameKey(app.cards_[app.selected_].game);
     if (std::none_of(app.jobs_->secondary.begin(), app.jobs_->secondary.end(), [&](const auto& job) {
@@ -1715,7 +1735,7 @@ int LauncherUiTest::xmb(HWND window) {
     }
     if (!app.renderer_.hasPoster(app.selected_)) return 225;
     for (const bool posters : {false, true}) for (int size = 0; size < 3; ++size) {
-        app.settings_.xmb_posters = posters; app.settings_.xmb_size = static_cast<AppSettings::XmbSize>(size);
+        app.settings_.xmb_posters = posters; app.settings_.xmb_size = 80 + 20 * size;
         app.rebuildXmb(false); app.xmbFocus(0, -1); settle();
         const auto& recent = app.cards_[0];
         const float expected_width = 150.0f * (0.8f + size * 0.2f);
@@ -1781,17 +1801,17 @@ int LauncherUiTest::xmb(HWND window) {
         if (!app.settings_state_.at(settings_ui::Page::layout_options) || !app.revealSetting(settings_ui::Id::flix_size)) return 235;
         const int flix_row = rowIndex(settings_ui::Id::flix_size);
         if (flix_row != 0 || app.settings_.flix_size != AppSettings::FlixSize::normal ||
-            app.settings_rows_[flix_row].level != 0) return 235;
+            app.settings_rows_[flix_row].level != 0.5f) return 235;
         app.settings_state_.enter(static_cast<int>(app.settings_rows_.size()));
         app.settings_state_.selected[0] = flix_row; app.settingsActivate();
         app.settingsAdjust(1);
-        if (app.settings_.flix_size != AppSettings::FlixSize::large || app.settings_rows_[flix_row].level != 1) return 236;
-        app.settingsAdjust(1);
-        if (app.settings_.flix_size != AppSettings::FlixSize::large) return 237;
-        app.settingsAdjust(-1);
-        if (app.settings_.flix_size != AppSettings::FlixSize::normal || app.settings_rows_[flix_row].level != 0) return 238;
+        if (app.settings_.flix_size != 105) return 236;
+        for (int i = 0; i < 8; ++i) app.settingsAdjust(1);
+        if (app.settings_.flix_size != AppSettings::FlixSize::most || app.settings_rows_[flix_row].level != 1) return 237;
+        for (int i = 0; i < 6; ++i) app.settingsAdjust(-1);
+        if (app.settings_.flix_size != AppSettings::FlixSize::normal || app.settings_rows_[flix_row].level != 0.5f) return 238;
         const auto flix_track = settings_layout.track(flix_row, app.settings_state_.offset());
-        app.settingsClick(std::lerp(flix_track.left, flix_track.right, 0.9f), (flix_track.top + flix_track.bottom) * 0.5f);
+        app.settingsClick(std::lerp(flix_track.left, flix_track.right, 0.84f), (flix_track.top + flix_track.bottom) * 0.5f);
         app.pointerUp();
         if (app.settings_.flix_size != AppSettings::FlixSize::large || !capture(L"settings-flix-size.png")) return 239;
         app.settings_state_.options = app.settings_state_.editing = false;
@@ -1858,16 +1878,16 @@ int LauncherUiTest::quickResume(HWND window) {
     app.openDetails(located);
     if (app.lastDetailAction() != 3 || app.favoriteDetailAction() != 2) return 323;
     app.detail_action_ = 1; app.enterDown(false); app.enterUp();
-    // "…" is grouped: the folder comes after how the game starts and looks (Zmień grafikę always before it).
-    const int folder_row = app.menu_open_ ? context_menu::row(context_menu::Item::folder, app.menuRows()) : -1;
-    if (folder_row <= context_menu::row(context_menu::Item::artwork, app.menuRows())) return 323;
+    // "…" is grouped: the folder is in Opcje gry.
+    const int folder_row = app.menu_open_ ? menuRowOf(app, context_menu::Item::folder) : -1;
+    if (folder_row < 0) return 323;
     app.menu_selected_ = folder_row - 1; app.menuMove(1);
     if (!capture(L"details-open-folder.png")) return 324;
     dispatched.clear(); app.launch();
     if (app.menu_open_ || app.detail_action_ != 1 || dispatched != std::vector<std::wstring>{located.install_directory.wstring()}) return 325;
     app.back();
     app.openDetails(first); // No directory known: the slot stays hidden.
-    if (app.lastDetailAction() != 3 || app.favoriteDetailAction() != 2 || context_menu::row(context_menu::Item::folder, app.menuRows()) != -1) return 326;
+    if (app.lastDetailAction() != 3 || app.favoriteDetailAction() != 2 || menuRowOf(app, context_menu::Item::folder) != -1) return 326;
     app.back(); app.showCategory(0);
     if (!focus(3000)) return 327;
 
@@ -1884,7 +1904,7 @@ int LauncherUiTest::quickResume(HWND window) {
     if (!live.suspend || context_menu::item(1, live) != context_menu::Item::suspend || context_menu::item(2, live) != context_menu::Item::close ||
         context_menu::item(3, live) != context_menu::Item::details || context_menu::item(4, live) != context_menu::Item::launch ||
         context_menu::item(5, live) != context_menu::Item::favorite || context_menu::item(6, live) != context_menu::Item::collections ||
-        context_menu::row(context_menu::Item::uninstall, live) != -1 || context_menu::row(context_menu::Item::forget_recent, live) != -1 ||
+        context_menu::row(context_menu::Item::uninstall, live) != -1 || context_menu::offered(context_menu::Item::forget_recent, live) ||
         context_menu::row(context_menu::Item::more, live) != -1) return 304;
     if (!capture(L"quick-resume-running.png")) return 305;
     app.menu_selected_ = 1; app.menuAccept();
@@ -2042,6 +2062,31 @@ int LauncherUiTest::power(HWND window) {
     app.showCategory(0);
     // Quick bar "Zasilanie" opens the menu instead of closing the launcher at once.
     app.openQuick();
+    {   // Zwijaj dolny pasek: Więcej shows the other items, B brings the first ones back.
+        app.settings_.quick_bar_fold = true;
+        const auto at = [&](quick_menu::Action wanted) {
+            for (int i = 0; i < quick_menu::count(quick_menu::store_slots, false, app.settings_.screenshots_bar, app.quickBarMask()); ++i)
+                if (quick_menu::action(i, quick_menu::store_slots, false, app.settings_.screenshots_bar, app.quickBarMask()) == wanted) return i;
+            return -1;
+        };
+        const bool open = std::exchange(app.quick_open_, true);
+        const int more = at(quick_menu::Action::more);
+        if (more != 4 || at(quick_menu::Action::audio) != -1) return 2947;
+        app.quick_selected_ = more; app.quickAccept();
+        if (!app.quick_open_ || at(quick_menu::Action::audio) < 0 || at(quick_menu::Action::less) != 0 || at(quick_menu::Action::settings) != -1) return 2947;
+        app.quickBack();
+        if (!app.quick_open_ || app.quick_selected_ != more) return 2947;
+        app.quick_open_ = open; app.settings_.quick_bar_fold = false;
+        // Mniej ruchu: everything still, and the player's own choice back afterwards.
+        const auto before = app.settings_;
+        app.settings_.glow_pulse = false; app.settings_.glow_trace = true; app.settings_.tile_entrance = AppSettings::TileEntrance::rise; app.settings_.screen_transitions = true;
+        app.setLessMotion(true);
+        if (!app.settings_.less_motion || app.settings_.screen_transitions || app.settings_.glow_trace || app.settings_.tile_entrance != AppSettings::TileEntrance::none) return 2948;
+        app.setLessMotion(false);
+        if (app.settings_.less_motion || !app.settings_.screen_transitions || !app.settings_.glow_trace || app.settings_.glow_pulse ||
+            app.settings_.tile_entrance != AppSettings::TileEntrance::rise) return 2948;
+        app.settings_ = before;
+    }
     app.quick_selected_ = quick_menu::count(quick_menu::store_slots) - 1;
     app.quickAccept();
     MSG close{};
@@ -2283,6 +2328,7 @@ int LauncherUiTest::language(HWND window) {
 #include "pc_refresh_ui_cases.hpp"
 #include "gog_comet_ui_cases.hpp"
 #include "drm_free_ui_cases.hpp"
+#include "apps_ui_cases.hpp"
 #include "theme_studio_ui_cases.hpp"
 #include "scheme_ui_cases.hpp"
 #include "emulation_settings_ui_cases.hpp"

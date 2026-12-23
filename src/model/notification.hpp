@@ -31,6 +31,7 @@ struct Notification {
     std::wstring device_id; // Keep late battery readings tied to the right controller.
     std::shared_ptr<const std::vector<uint8_t>> cover; // Cached cover, cropped square in the toast.
     std::string art_key;
+    bool undo = false; // "Cofnij" beside the text (Launcher::undoLast); it stays longer.
 };
 struct VolumeNotice { float level = 0; bool muted = false, input = false; float age = 0; };
 
@@ -43,6 +44,8 @@ inline float notificationEase(float value) {
 inline float notificationLifetime(NotificationKind kind) {
     return kind == NotificationKind::error ? 6.0f : kind == NotificationKind::download ? 4.5f : 2.7f;
 }
+
+inline float notificationLifetime(const Notification& notice) { return notice.undo ? 7.0f : notificationLifetime(notice.kind); }
 
 inline float notificationOpacity(float age, float lifetime = 2.7f) {
     return notificationEase(age / 0.23f) * notificationEase((lifetime - age) / 0.42f);

@@ -34,6 +34,11 @@ void Launcher::navigate(int amount, bool edge_menu) {
     if (screen_ == ScreenMode::plugin_page && (plugin_page_.tiled || plugin_page_.menu_open || plugin_page_.focus < 0)) { pluginPageSide(amount); return; }
     if (screen_ == ScreenMode::plugin_page) { if (amount < 0) { plugin_page_.focus = -1; InvalidateRect(hwnd_, nullptr, FALSE); } else if (plugin_page_.focus < 0) pluginPageMove(1); return; }
     if (downloadsOpen()) { downloadsSide(amount); return; }
+    if (menu_open_ && edge_menu && !moving_tile_ && !cards_.empty()) { // A submenu's row: Right opens it, Left leaves it.
+        const auto rows = menuRows();
+        if (const int group = amount > 0 ? context_menu::opens(context_menu::item(menu_selected_, rows)) : -1; group >= 0) { openMenuGroup(group); return; }
+        if (amount < 0 && closeMenuGroup()) return;
+    }
     if (libraryHorizontal(amount, edge_menu)) return;
     if (cropOpen()) { cropMove(amount, 0); return; }
     if (devicesOpen()) { deviceAdjust(amount); return; }
@@ -121,7 +126,7 @@ void Launcher::navigate(int amount, bool edge_menu) {
 void Launcher::openLibrary() {
     rememberPlace(); library_controls_ = {};
     indexVersions();
-    grouped_library_ = versions_.collapse(public_library_, library_state_.preferred_versions, library_state_.first_seen);
+    grouped_library_ = collapsedLibrary();
     pc_source_.reset(); library_console_.clear();
     library_category_.clear(); category_library_.clear();
     if (public_library_.empty()) {
@@ -290,8 +295,9 @@ void Launcher::back(bool escape) {
     if (flixRailFocused()) { flixRailFocus(-1); return; }
     if (snitchProfileFocused()) { snitchFocusProfile(false); return; }
     if (device_popup_ && !device_popup_->overlay) { closeDevicePopup(); return; } // The compact menu, then the bar.
-    if (quick_open_) { closeQuick(); return; }
+    if (quick_open_) { if (quick_rest_) quickFold(true); else closeQuick(); return; }
     if (category_menu_open_) { closeCategoryMenu(); return; }
+    if (closeMenuGroup()) return;
     if (menu_open_) { dismissMenu(); return; }
     if (recentSearchesShown() && clear_history_confirm_) {
         clear_history_confirm_ = false;
@@ -538,8 +544,12 @@ void Launcher::eraseSearchCharacter(bool repeated) {
 void Launcher::updateSearch() {
     search_dirty_ = false;
     indexVersions();
-    grouped_library_ = versions_.collapse(public_library_, library_state_.preferred_versions, library_state_.first_seen);
-    search_results_ = searchPublicGames(grouped_library_, search_query_, private_shelf_);
+    grouped_library_ = collapsedLibrary();
+    if (appsShown()) { // The apps are found too, though Wszystkie gry leaves them out.
+        auto searched = grouped_library_;
+        for (const auto& game : public_library_) if (appEntry(game)) searched.push_back(game);
+        search_results_ = searchPublicGames(searched, search_query_, private_shelf_);
+    } else search_results_ = searchPublicGames(grouped_library_, search_query_, private_shelf_);
     // A typed change starts from the top; a rebuild in the background (scans, resolved names, art)
     // keeps the cards, the scroll and the focus on its game (rebuildCards keys them by the query).
     if (search_query_ != search_shown_query_) grid_scroll_ = 0;

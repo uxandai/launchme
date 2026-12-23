@@ -89,6 +89,7 @@ std::wstring Launcher::settingsPageTitle(const settings_ui::PageFrame* frame) co
     case Page::soundtracks: return tr(L"Odtwarzacz soundtracków");
     case Page::performance: return tr(L"Wydajność");
     case Page::sunshine: return L"Sunshine / Apollo";
+    case Page::romm: return tr(L"Serwer RomM");
     case Page::service_keys: return tr(L"Klucze usług");
     case Page::sounds: return tr(L"Dźwięki interfejsu");
     case Page::sound_themes: return tr(L"Motywy AudioLoadera");
@@ -729,6 +730,8 @@ void Launcher::buildSettingsRows() {
                 add({Id::ui_sound_moves, Control::toggle, tr(L"Przejście między elementami"), tr(L"Ruch po listach, półkach i menu."), {}, settings_.ui_sound_moves});
                 add({Id::ui_sound_menus, Control::toggle, tr(L"Otwieranie menu i powrót"), tr(L"Menu kontekstowe, szybkie menu i Wstecz."), {}, settings_.ui_sound_menus});
                 add({Id::ui_sound_launch, Control::toggle, tr(L"Uruchomienie gry"), L"", {}, settings_.ui_sound_launch});
+                add({Id::ui_sound_jingles, Control::toggle, tr(L"Start i wyłączenie"), tr(L"Krótkie melodie launchme w trybie TV. Własny dźwięk startu ma pierwszeństwo."), {}, settings_.ui_sound_jingles});
+                add({Id::ui_sound_keys, Control::toggle, tr(L"Klawiatura ekranowa"), tr(L"Litery, spacja, kasowanie i Gotowe."), {}, settings_.ui_sound_keys});
                 add({Id::toast_sound, Control::toggle, tr(L"Powiadomienia"), L"", {}, settings_.toast_sound != 0});
             }
             section(tr(L"Start launchera"));
@@ -1008,6 +1011,9 @@ void Launcher::buildSettingsRows() {
                     add({Id::dualsense_bt_setup, Control::action, tr(L"Sterowniki DualSense przez Bluetooth"),
                          tr(L"Wymaga restartu komputera."), tr(L"Uruchom ponownie")});
             }
+            section(tr(L"Światło pada"));
+            add({Id::dualsense_game_light, Control::toggle, tr(L"Światło w kolorach gry"),
+                 tr(L"Pad z kolorem „Auto” świeci barwą okładki wybranej gry."), {}, settings_.dualsense_game_light});
             section(tr(L"Mody DSX"));
             add({Id::dualsense_dsx_udp, Control::toggle, tr(L"Odbiornik modów DSX (UDP 6969)"),
                  dualSenseDsxDescription(), {}, settings_.dualsense_dsx_udp});

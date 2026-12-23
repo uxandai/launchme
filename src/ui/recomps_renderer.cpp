@@ -274,7 +274,7 @@ void Renderer::drawRecompButtons(const State& ui, const Layout& layout, float al
             if (focused) desktopFocusRing(place, 8);
             continue;
         }
-        auto ink = drawButton(r, focused ? 1.0f : 0.0f, alpha, false, ui.hover == i, item.enabled);
+        auto ink = item.primary ? drawPrimary(r, focused ? 1.0f : 0.0f, alpha, ui.hover == i, item.enabled) : drawButton(r, focused ? 1.0f : 0.0f, alpha, false, ui.hover == i, item.enabled);
         if (item.danger && !focused) ink = palette::danger(alpha);
         labelLine(item.label, r.left + 16, (r.top + r.bottom) * 0.5f, r.right - r.left - 32, action_font_.Get(), ink, DWRITE_TEXT_ALIGNMENT_CENTER);
     }
@@ -328,6 +328,8 @@ void Renderer::drawRecompRows(const State& ui, const Layout& layout, float alpha
             draw(part);
             right -= w + 6;
         }
+        for (auto logo = row.logos.rbegin(); logo != row.logos.rend() && right - 84 > x + 260; ++logo, right -= 84 + 14)
+            drawSystemLogo(*logo, D2D1::RectF(right - 84, cy - 14, right, cy + 14), 0.85f * alpha);
         const float width = std::max(60.0f, right - x - 10);
         if (row.note.empty()) fadingLine(row.title, x, cy, width, menu_font_.Get(), palette::text(alpha), focused);
         else {

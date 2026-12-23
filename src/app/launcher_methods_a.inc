@@ -194,6 +194,9 @@ private:
     void hardwareArrived(const std::string& key, HardwareData data);
     ProfileReader profile_reader_; // UI tests answer it; empty: readProfile on a worker (the running launcher only).
     play_journal::Journal journal_;
+    past_games::Records past_games_;
+    bool past_games_loaded_ = false;
+    std::vector<Game> profile_past_; // Those the open profile shows, in its order.
     bool journal_loaded_ = false, journal_dirty_ = false;
     bool journal_readable_ = true; // false: play-journal.tsv was there but unreadable at load (profile.cpp).
     uint64_t next_journal_save_ = 0;
@@ -477,6 +480,9 @@ private:
     bool hiddenByFlag(const Game& game) const;
     bool hiddenInLauncher(const Game& game) const;
     void toggleHidden(const Game& game);
+    void setHidden(const std::vector<Game>& copies, bool hide);
+    // A toast with "Cofnij" (its button, Ctrl+Z, L3): `undo` takes the change back.
+    void showUndo(std::wstring title, std::wstring subtitle, std::function<void()> undo);
     bool privateInSteam(const Game& game) const;
     bool canToggleSteamPrivate(const Game& game) const;
     void toggleSteamPrivate(const Game& game);
@@ -704,6 +710,8 @@ private:
     bool libraryVertical(int amount);
     bool libraryAccept();
     bool libraryClick(float x, float y, bool double_click = false);
+    bool libraryFilteredEmpty() const;
+    void clearLibraryFilters();
     // Current library presentation (other screens use grid geometry).
     bool libraryList() const;
     library_view::View libraryView() const;

@@ -21,6 +21,7 @@ std::wstring Launcher::macBuildLabel(MacBuild build) {
     case MacBuild::apple_silicon: return tr(L"Natywna · Apple Silicon");
     case MacBuild::intel: return tr(L"Intel · przez Rosettę");
     case MacBuild::windows: return tr(L"Windows · przez Wine");
+    case MacBuild::intel32: return tr(L"32 bity · nie działa w tym systemie");
     default: return {};
     }
 }

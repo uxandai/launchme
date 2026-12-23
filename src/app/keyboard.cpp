@@ -66,6 +66,9 @@ void Launcher::keyboardMove(int dx, int dy) {
 }
 
 void Launcher::keyboardPress(const osk::Key& key) {
+    using key_sound::Key;
+    if (key.kind != osk::Kind::backspace && key.kind != osk::Kind::done)
+        audio_.key(key.kind == osk::Kind::space ? Key::space : key.kind == osk::Kind::character ? Key::letter : Key::shift);
     switch (key.kind) {
     case osk::Kind::character:
         onCharacter(osk::typed(keyboard_, key.character));
@@ -86,6 +89,7 @@ void Launcher::keyboardPress(const osk::Key& key) {
 
 // Backspace as on a physical keyboard, per field.
 void Launcher::keyboardBackspace() {
+    if (!keyboardPreview().empty()) audio_.key(key_sound::Key::erase);
     if (aureliaTyping()) { aureliaKey(VK_BACK, false); return; }
     if (friendChatTyping()) { if (!friend_chat_.input.empty()) friendChatKey(VK_BACK, false); return; }
     if (libraryDialogOpen()) libraryDialogKey(VK_BACK, false);
@@ -103,6 +107,7 @@ void Launcher::keyboardBackspace() {
 // searches, collection names, the library filter). Home and store searches are live: their
 // Enter would start the first result, so they only hide the keyboard.
 void Launcher::keyboardDone() {
+    audio_.key(key_sound::Key::done);
     closeKeyboard();
     if (aureliaTyping()) { aureliaSubmit(); return; }
     if (friendChatTyping()) { friendChatSend(); return; }

@@ -61,6 +61,9 @@ struct DualSenseBtState {
     dsx_udp::Server dsx_server;
     bool dsx_port_busy = false;
     uint64_t dsx_last_packet = 0;
+    // Światło w kolorach gry: the focused game's colour as sent, and the next one while the focus still moves.
+    std::optional<uint32_t> game_light, game_light_next;
+    float game_light_wait = 0;
     std::atomic_int dsx_pad_count{0};
     std::atomic_int dsx_battery{100};
     std::map<std::string, dualsense_effects::PadOverlay> overlays;
