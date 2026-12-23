@@ -510,6 +510,7 @@ public:
     ID2D1Bitmap* heroLeavingBitmapForTest() const { return hero_leaving_.bitmap.Get(); }
     D2D1_COLOR_F platformTileFillForTest(const Game& game) const { return platformTileFill(game, 1); }
     HRESULT draw_result_for_test = S_OK;
+    unsigned sharpened_for_test = 0; // Backgrounds sent through the sharpening shader, added up.
     float psfiveClockAdvanceForTest(const std::wstring& value) { return psfive_clock_font_ ? textAdvance(value, psfive_clock_font_.Get()) : 0; }
 #endif
 

@@ -319,7 +319,7 @@ void Renderer::createPictureGradients() {
 }
 
 void Renderer::resetGradients() {
-    shade_.Reset(); install_vignette_.Reset(); status_shade_.Reset(); column_shade_.Reset(); backdrop_fade_.Reset();
+    shade_.Reset(); install_vignette_.Reset(); status_shade_.Reset(); column_shade_.Reset(); artwork_fade_.Reset(); backdrop_fade_.Reset();
     friends_backdrop_.Reset(); category_backdrop_.Reset(); category_rail_mask_.Reset(); quick_fade_.Reset(); quick_ring_.Reset(); psfive_shade_.Reset();
     desktop_shade_.Reset(); desktop_fade_top_.Reset(); desktop_fade_bottom_.Reset(); desktop_hero_fade_.Reset(); desktop_continue_fade_.Reset();
     aura_.Reset();

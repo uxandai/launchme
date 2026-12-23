@@ -534,6 +534,7 @@
     Microsoft::WRL::ComPtr<ID2D1LinearGradientBrush> shade_;
     Microsoft::WRL::ComPtr<ID2D1LinearGradientBrush> install_vignette_;
     Microsoft::WRL::ComPtr<ID2D1LinearGradientBrush> status_shade_, column_shade_;
+    Microsoft::WRL::ComPtr<ID2D1LinearGradientBrush> artwork_fade_; // The free edge of a whole background (pushArtworkFade).
     Microsoft::WRL::ComPtr<ID2D1RadialGradientBrush> aura_;
     Microsoft::WRL::ComPtr<ID2D1LinearGradientBrush> backdrop_fade_;
     Microsoft::WRL::ComPtr<ID2D1BitmapBrush> grid_mask_; // drawBackgroundGrid's dot tile.

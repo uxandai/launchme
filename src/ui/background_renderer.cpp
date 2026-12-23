@@ -33,73 +33,78 @@ void Renderer::drawWallpaper(ID2D1Bitmap* image, float opacity, float offset, Cr
     else target_->DrawBitmap(image, dest, opacity, D2D1_BITMAP_INTERPOLATION_MODE_LINEAR);
 }
 
-bool Renderer::drawWholeArtwork(ID2D1Bitmap* image, float opacity, float zoom, int upscale_slot, bool added) {
-    if (!image) return false;
+std::optional<Renderer::ArtworkPlace> Renderer::wholeArtwork(ID2D1Bitmap* image, float zoom) const {
+    if (!image || !artwork_whole_) return std::nullopt;
     const auto pixels = image->GetSize();
-    if (pixels.width <= 0 || pixels.height <= 0 || pixels.width < pixels.height * 1.3f) return false; // A poster or a square cover stands in.
+    if (pixels.width <= 0 || pixels.height <= 0 || pixels.width < pixels.height * 1.3f) return std::nullopt; // A poster or a square cover stands in.
     const float scale = std::min(viewport_.width / pixels.width, viewport_.height / pixels.height);
-    const bool below = viewport_.height - pixels.height * scale > viewport_.height * 0.03f; // The free place is under it…
-    const bool beside = viewport_.width - pixels.width * scale > viewport_.width * 0.03f;   // …or at its left.
-    if (!below && !beside) return false;
-    if (opacity <= 0.001f) return true;
-    const float closer = std::clamp(context_->wallpaper_zoom, 1.0f, 1.01f) * zoom * depth_zoom_;
-    const float width = pixels.width * scale * closer, height = pixels.height * scale * closer;
-    const float x = below ? (viewport_.width - width) * 0.5f : viewport_.width - width, y = below ? 0.0f : (viewport_.height - height) * 0.5f;
-    const auto dest = D2D1::RectF(x, y, x + width, y + height);
-    const auto paint = [&](float alpha) {
-        if (upscale_slot >= 0) drawUpscaledBitmap(image, dest, alpha, upscale_slot);
-        else target_->DrawBitmap(image, dest, alpha, D2D1_BITMAP_INTERPOLATION_MODE_LINEAR);
+    ArtworkPlace place;
+    place.below = viewport_.height - pixels.height * scale > viewport_.height * 0.03f; // The free place is under it…
+    if (!place.below && viewport_.width - pixels.width * scale <= viewport_.width * 0.03f) return std::nullopt; // …or at its left.
+    const float closer = std::clamp(context_->wallpaper_zoom, 1.0f, 1.01f) * depth_zoom_;
+    const auto corner = [&](float width, float height) {
+        return D2D1::Point2F(place.below ? (viewport_.width - width) * 0.5f : viewport_.width - width, place.below ? 0.0f : (viewport_.height - height) * 0.5f);
     };
-    const float reach = (below ? height : width) * 0.42f; // How far the edge fades.
-    const auto fall = [](float t) { return 1.0f - t * t * (3.0f - 2.0f * t); };
-    if (!added) {
+    // The edge is the picture's own without `zoom`: two pictures of one shape keep one edge while either grows into place.
+    const float width = pixels.width * scale * closer, height = pixels.height * scale * closer, reach = (place.below ? height : width) * 0.42f;
+    place.edge = place.below ? height : corner(width, height).x;
+    place.solid = place.below ? height - reach : place.edge + reach;
+    const auto at = corner(width * zoom, height * zoom);
+    place.dest = D2D1::RectF(at.x, at.y, at.x + width * zoom, at.y + height * zoom);
+    return place;
+}
+
+bool Renderer::pushArtworkFade(const ArtworkPlace& place) {
+    if (!artwork_fade_) {
         std::array<D2D1_GRADIENT_STOP, 13> stops{};
         for (size_t i = 0; i < stops.size(); ++i) {
             const float t = static_cast<float>(i) / static_cast<float>(stops.size() - 1);
-            stops[i] = {t, D2D1::ColorF(0, 0, 0, fall(t))};
+            stops[i] = {t, D2D1::ColorF(0, 0, 0, artworkFall(t))};
         }
         ComPtr<ID2D1GradientStopCollection> collection;
-        ComPtr<ID2D1LinearGradientBrush> mask;
-        const auto from = below ? D2D1::Point2F(0, height - reach) : D2D1::Point2F(x + reach, 0);
-        const auto to = below ? D2D1::Point2F(0, height) : D2D1::Point2F(x, 0);
-        if (SUCCEEDED(target_->CreateGradientStopCollection(stops.data(), static_cast<UINT32>(stops.size()), collection.GetAddressOf())) &&
-            SUCCEEDED(target_->CreateLinearGradientBrush(D2D1::LinearGradientBrushProperties(from, to), collection.Get(), mask.GetAddressOf()))) {
-            target_->PushLayer(D2D1::LayerParameters(D2D1::RectF(0, 0, viewport_.width, viewport_.height), nullptr, D2D1_ANTIALIAS_MODE_PER_PRIMITIVE,
-                                                     D2D1::IdentityMatrix(), 1.0f, mask.Get()), nullptr);
-            paint(opacity);
-            target_->PopLayer();
-            return true;
-        }
+        if (FAILED(target_->CreateGradientStopCollection(stops.data(), static_cast<UINT32>(stops.size()), collection.GetAddressOf())) ||
+            FAILED(target_->CreateLinearGradientBrush(D2D1::LinearGradientBrushProperties(D2D1::Point2F(0, 0), D2D1::Point2F(0, 1)), collection.Get(), artwork_fade_.GetAddressOf()))) return false;
     }
-    const auto band = [&](float from, float to, float alpha) {
-        const auto clip = below ? D2D1::RectF(0, from, viewport_.width, to) : D2D1::RectF(from, 0, to, viewport_.height);
+    artwork_fade_->SetStartPoint(place.below ? D2D1::Point2F(0, place.solid) : D2D1::Point2F(place.solid, 0));
+    artwork_fade_->SetEndPoint(place.below ? D2D1::Point2F(0, place.edge) : D2D1::Point2F(place.edge, 0));
+    target_->PushLayer(D2D1::LayerParameters(D2D1::RectF(0, 0, viewport_.width, viewport_.height), nullptr, D2D1_ANTIALIAS_MODE_PER_PRIMITIVE,
+                                             D2D1::IdentityMatrix(), 1.0f, artwork_fade_.Get()), nullptr);
+    return true;
+}
+
+// Two pictures of different shapes cross-fading are added together, which a layer with a mask would not do: for that
+// moment the edge fades in thin bands, ending on the screen's own pixels so that no seams show. The sharpening shader
+// draws the solid part only, once: run for every band, it brought a large library down to a few frames a second.
+void Renderer::drawArtworkBands(ID2D1Bitmap* image, const ArtworkPlace& place, float opacity, int upscale_slot) {
+    const auto band = [&](float from, float to, const auto& paint) {
+        const auto clip = place.below ? D2D1::RectF(0, from, viewport_.width, to) : D2D1::RectF(from, 0, to, viewport_.height);
         target_->PushAxisAlignedClip(clip, D2D1_ANTIALIAS_MODE_ALIASED);
-        paint(alpha);
+        paint();
         target_->PopAxisAlignedClip();
     };
-    // Two pictures cross-fading are added together, which a layer with a mask would not do: for that
-    // moment the edge fades in thin bands. They end on the screen's own pixels, so no seams show.
     D2D1_MATRIX_3X2_F world{};
     target_->GetTransform(&world);
-    const float dots = std::max(0.25f, below ? world._22 : world._11), origin = below ? world._32 : world._31;
+    const float dots = std::max(0.25f, place.below ? world._22 : world._11), origin = place.below ? world._32 : world._31;
     const auto snapped = [&](float at) { return (std::round(at * dots + origin) - origin) / dots; };
     constexpr int bands = 40;
-    const float edge = snapped(below ? height : x), solid = snapped(below ? height - reach : x + reach);
-    if (below) band(0, solid, opacity);
-    else band(solid, viewport_.width, opacity);
+    const float edge = snapped(place.edge), solid = snapped(place.solid);
+    band(place.below ? 0 : solid, place.below ? solid : viewport_.width, [&] { drawUpscaledBitmap(image, place.dest, opacity, upscale_slot); });
     float from = solid;
     for (int i = 0; i < bands; ++i) {
         const float to = snapped(std::lerp(solid, edge, static_cast<float>(i + 1) / bands));
         if (to == from) continue;
-        const float t = (static_cast<float>(i) + 0.5f) / bands;
-        band(std::min(from, to), std::max(from, to), opacity * fall(t));
+        const float alpha = opacity * artworkFall((static_cast<float>(i) + 0.5f) / bands);
+        band(std::min(from, to), std::max(from, to), [&] { target_->DrawBitmap(image, place.dest, alpha, D2D1_BITMAP_INTERPOLATION_MODE_LINEAR); });
         from = to;
     }
-    return true;
 }
 
-void Renderer::drawArtwork(ID2D1Bitmap* image, float opacity, CropFocus focus, float zoom, int upscale_slot, bool added) {
-    if (!artwork_whole_ || !drawWholeArtwork(image, opacity, zoom, upscale_slot, added)) drawWallpaper(image, opacity, 0, focus, zoom, upscale_slot);
+void Renderer::drawArtwork(ID2D1Bitmap* image, float opacity, CropFocus focus, float zoom, int upscale_slot) {
+    const auto place = opacity > 0.001f ? wholeArtwork(image, zoom) : std::nullopt;
+    if (!place) { drawWallpaper(image, opacity, 0, focus, zoom, upscale_slot); return; }
+    if (!pushArtworkFade(*place)) { drawArtworkBands(image, *place, opacity, std::max(0, upscale_slot)); return; }
+    drawUpscaledBitmap(image, place->dest, opacity, std::max(0, upscale_slot));
+    target_->PopLayer();
 }
 
 float Renderer::artworkOpacity(float usual) const {
@@ -120,21 +125,26 @@ void Renderer::lightVeil(float brightness, float opacity, float floor) {
 
 void Renderer::drawWallpapers(const Wallpaper& under, const Wallpaper& over) {
     const bool lower = under.image && under.opacity > 0.001f, upper = over.image && over.opacity > 0.001f;
-    const auto draw = [&](const Wallpaper& one, int slot) {
-        drawArtwork(one.image, one.opacity, one.focus, one.zoom, slot, lower && upper);
-    };
     ComPtr<ID2D1DeviceContext> context;
     if (lower && upper) target_.As(&context);
     if (!context) {
-        if (lower) draw(under, 1);
-        if (upper) draw(over, 0);
+        if (lower) drawArtwork(under.image, under.opacity, under.focus, under.zoom, 1);
+        if (upper) drawArtwork(over.image, over.opacity, over.focus, over.zoom, 0);
         return;
     }
-    // In a layer of their own, added together: (1 - f)·A + f·B, then laid over the screen once.
-    target_->PushLayer(D2D1::LayerParameters(), nullptr);
+    // In a layer of their own, added together: (1 - f)·A + f·B, then laid over the screen once. Pictures of one
+    // shape (a store's are) share the edge: that layer fades it for both.
+    const auto from = wholeArtwork(under.image, under.zoom), to = wholeArtwork(over.image, over.zoom);
+    const bool shared = from && to && from->below == to->below && std::abs(from->edge - to->edge) < 1 && pushArtworkFade(*to);
+    if (!shared) target_->PushLayer(D2D1::LayerParameters(), nullptr);
     context->SetPrimitiveBlend(D2D1_PRIMITIVE_BLEND_ADD);
-    draw(under, 1);
-    draw(over, 0);
+    const auto draw = [&](const Wallpaper& one, const std::optional<ArtworkPlace>& place, int slot) {
+        if (!place) drawWallpaper(one.image, one.opacity, 0, one.focus, one.zoom, slot);
+        else if (shared) drawUpscaledBitmap(one.image, place->dest, one.opacity, slot);
+        else drawArtworkBands(one.image, *place, one.opacity, slot);
+    };
+    draw(under, from, 1);
+    draw(over, to, 0);
     context->SetPrimitiveBlend(D2D1_PRIMITIVE_BLEND_SOURCE_OVER);
     target_->PopLayer();
 }

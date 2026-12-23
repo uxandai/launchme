@@ -179,11 +179,14 @@ private:
                     D2D1_COLOR_F body_ink, int max_lines = 2, bool top_aligned = false, float gap = text_group_gap);
     void drawBackground();
     void drawWallpaper(ID2D1Bitmap* image, float opacity, float offset = 0, CropFocus focus = {}, float zoom = 1, int upscale_slot = 0);
-    // The whole picture at the top (a wide one) or at the right (a narrow one), its free edge fading out.
-    // False: it fills the screen as it is, or it is no landscape picture; drawWallpaper then crops it.
-    // `added`: one of two pictures cross-fading, blended by adding.
-    bool drawWholeArtwork(ID2D1Bitmap* image, float opacity, float zoom, int upscale_slot, bool added);
-    void drawArtwork(ID2D1Bitmap* image, float opacity, CropFocus focus, float zoom = 1, int upscale_slot = 0, bool added = false); // A game's background, whole or filling the screen, as set.
+    // Cały obraz tła gry: the whole picture at the top (a wide one) or at the right (a narrow one), its free edge
+    // fading from `solid` to `edge`. Nothing: the picture is cropped (off, it fills the screen as it is, or no landscape picture).
+    struct ArtworkPlace { D2D1_RECT_F dest{}; bool below = true; float solid = 0, edge = 0; };
+    std::optional<ArtworkPlace> wholeArtwork(ID2D1Bitmap* image, float zoom) const;
+    static float artworkFall(float t) { return 1.0f - t * t * (3.0f - 2.0f * t); }
+    bool pushArtworkFade(const ArtworkPlace& place); // A layer that fades that edge; PopLayer ends it.
+    void drawArtworkBands(ID2D1Bitmap* image, const ArtworkPlace& place, float opacity, int upscale_slot);
+    void drawArtwork(ID2D1Bitmap* image, float opacity, CropFocus focus, float zoom = 1, int upscale_slot = 0); // A game's background, whole or filling the screen, as set.
     float artworkOpacity(float usual) const; // A game background's opacity at the chosen clarity…
     float artworkShade() const;              // …and the strength of the shades over it (1: as made).
     void drawUpscaledBitmap(ID2D1Bitmap* image, const D2D1_RECT_F& dest, float opacity, int slot_index = 0);

@@ -64,6 +64,9 @@ void Renderer::drawUpscaledBitmap(ID2D1Bitmap* image, const D2D1_RECT_F& dest, f
         drawLinear();
         return;
     }
+#ifdef LAUNCHME_UI_TEST
+    ++sharpened_for_test;
+#endif
 
 #ifdef _WIN32
     ComPtr<ID2D1DeviceContext> context;
