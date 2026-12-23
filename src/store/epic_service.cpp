@@ -116,7 +116,11 @@ class AccountService final : public Service {
             const auto& game = *work.game;
             if (!cancel() && session_ && std::any_of(session_->games.begin(), session_->games.end(), [&](const Game& g) { return g.source_id == game.source_id; }) && verify(cancel)) {
                 Extras extras;
-                if (runner_->extras(session_->tokens, game, *work.extras, extras, cancel) && !cancel()) answer.extras = std::move(extras);
+                const auto early = [&](const Extras& first) {
+                    std::lock_guard lock(mutex_);
+                    if (work.ticket == extras_asked_) extras_ = ExtrasAnswer{answer.product, answer.system, first};
+                };
+                if (runner_->extras(session_->tokens, game, *work.extras, extras, cancel, early) && !cancel()) answer.extras = std::move(extras);
             }
         } catch (...) { answer.extras.reset(); }
         std::lock_guard lock(mutex_);

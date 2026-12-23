@@ -1,6 +1,8 @@
+#include "../src/store/gog_dlc_note.hpp"
 #include "../src/store/gog_install.hpp"
 #include "../src/net/http_download.hpp"
 #include <Windows.h>
+#include <algorithm>
 #include <fstream>
 #include <iostream>
 #include <stdexcept>
@@ -39,6 +41,26 @@ void parsing() {
     };
     check(order(GameSystem::mac) == "m1n m2n w1w " && order(GameSystem::gnu_linux) == "l1n w1w " && order(GameSystem::windows) == "w1w ", "native builds first, Windows as the fallback");
     for (const auto* name : {L"setup_game_1.0.pkg", L"gog_game_2.0.0.1.sh", L"setup_game-1.bin"}) check(gog::installerFilename(name), "native installer names");
+    // The account's DLC with an installer of their own: for the same system, in the game's language when there is one.
+    const auto dlc = [](const char* id, const char* title, std::string installers) { return std::string(R"({"id":)") + id + R"(,"title":")" + title + R"(","downloads":{"installers":[)" + installers + "]}}"; };
+    const auto dlc_file = [](const char* product, const char* id, const char* os, const char* language, const char* bytes) {
+        return std::string(R"({"id":")") + id + R"(","os":")" + os + R"(","language":")" + language + R"(","version":"1","total_size":)" + bytes +
+            R"(,"files":[{"downlink":"https://api.gog.com/products/)" + product + "/downlink/installer/" + id + R"("}]})";
+    };
+    const auto expanded = systems.substr(0, systems.size() - 1) + R"(,"expanded_dlcs":[)" +
+        dlc("500", "Season Pass", dlc_file("500", "de1", "windows", "de", "7") + ',' + dlc_file("500", "en1", "windows", "en", "8") + ',' + dlc_file("500", "en2", "mac", "en", "9")) + ',' +
+        dlc("501", "Not bought", dlc_file("501", "en1", "windows", "en", "8")) + ',' + dlc("502", "Part of the game", "") + ',' +
+        dlc("503", "Elsewhere", dlc_file("999", "en1", "windows", "en", "8")) + ',' + dlc("504", "Linux too", dlc_file("504", "en1", "linux", "en", "4")) + "]}";
+    const std::vector<std::string> bought{"500", "502", "503", "504"};
+    auto with = gog::parseInstallers(expanded, "123", GameSystem::windows, bought);
+    check(with && with->size() == 1 && (*with)[0].choice.dlc.size() == 1 && (*with)[0].choice.dlc[0].product == "500" && (*with)[0].choice.dlc[0].name == L"Season Pass" &&
+          (*with)[0].choice.dlc[0].bytes == 8 && (*with)[0].dlc_downlinks.size() == 1 && (*with)[0].dlc_downlinks[0][0].ends_with(L"/500/downlink/installer/en1") && !(*with)[0].choice.dlc_on_site,
+          "bought DLC with its own address only");
+    with = gog::parseInstallers(expanded, "123", GameSystem::mac, bought);
+    check(with && with->size() == 3 && (*with)[0].choice.dlc.empty() && (*with)[0].choice.dlc_on_site && (*with)[2].choice.dlc.size() == 1, "macOS packages of DLC are GOG's own to install");
+    with = gog::parseInstallers(expanded, "123", GameSystem::gnu_linux, bought);
+    check(with && (*with)[0].choice.dlc.size() == 1 && (*with)[0].choice.dlc[0].product == "504", "each system its own DLC");
+    check(gog::parseInstallers(expanded, "123", GameSystem::windows)->front().choice.dlc.empty(), "nothing the account does not have");
     auto changed = std::string(catalog); changed.replace(changed.find("api.gog.com"), 11, "evil.test");
     check(!gog::parseInstallers(changed, "123"), "bearer cannot be sent to foreign downlink");
     check(validDownloadRange(L"bytes 4294967296-9999999999/10000000000", 4294967296, 10000000000), "64-bit range resume");
@@ -111,6 +133,28 @@ void lifecycle(const std::filesystem::path& root) {
     auto duplicate = parts; duplicate[1].name = L"SETUP_FIXTURE.EXE";
     check(gog::runOfflineInstaller(request, duplicate, operations, running, report) == gog::InstallError::manifest, "case-insensitive filename collisions");
 }
+// DLC go into the game's folder; which ones are there is read back from Launchme's list and GOG's own notes.
+void addons(const std::filesystem::path& root) {
+    namespace fs = std::filesystem;
+    const auto config = root / "config", folder = root / "with-dlc";
+    SetEnvironmentVariableW(L"LAUNCHME_CONFIG_DIR", config.wstring().c_str());
+    fs::create_directories(folder);
+    const auto note = [&](const char* id, const char* base) { std::ofstream(folder / (std::string("goggame-") + id + ".info")) << R"({"gameId":")" << id << R"(","rootGameId":")" << base << R"("})"; };
+    check(gog::installedDlc(config, "123", folder).empty() && gog::mayHaveDlc(config, "123"), "nothing known yet");
+    note("123", "123"); note("500", "123"); note("900", "899");
+    check(gog::installedDlc(config, "123", folder) == std::vector<std::string>{"500"}, "GOG's note of a DLC, not the game's own nor another game's");
+    const auto native = gog::nativeInstallOperations();
+    gog::InstallRequest request{"501", "", root / "downloads", folder, 0}; request.dlc_of = "123";
+    check(!native.detect(request), "a Windows DLC leaves a note, or it is not there");
+    note("501", "123");
+    check(native.detect(request) && fs::exists(config / "installed" / "gog" / "123.dlc") && !fs::exists(config / "installed" / "gog" / "501.path"), "a DLC is not a game of its own");
+    fs::remove(folder / "goggame-501.info");
+    auto here = gog::installedDlc(config, "123", folder);
+    std::sort(here.begin(), here.end());
+    check(here.size() == 2 && here[0] == "500" && here[1] == "501" && gog::installedDlc(config, "123", root).empty(), "the list belongs to one folder");
+    native.listed("123", false); check(!gog::mayHaveDlc(config, "123"), "a game without DLC does not offer them");
+    native.listed("123", true); check(gog::mayHaveDlc(config, "123"), "and one with them does");
+}
 void repairCachedParts(const std::filesystem::path& root) {
     namespace fs = std::filesystem;
     gog::InstallRequest request{"789", "windows_en", root / L"repair", root / L"game", 0};
@@ -160,7 +204,7 @@ void repairCachedParts(const std::filesystem::path& root) {
 int main() {
     const auto root = std::filesystem::temp_directory_path() / (L"launchme-installer-tests-" + std::to_wstring(GetCurrentProcessId()));
     struct Cleanup { std::filesystem::path path; ~Cleanup() { std::error_code ec; std::filesystem::remove_all(path, ec); } } cleanup{root};
-    try { parsing(); lifecycle(root); repairCachedParts(root); }
+    try { parsing(); lifecycle(root); addons(root); repairCachedParts(root); }
     catch (const std::exception& error) { std::cerr << error.what() << '\n'; return 1; }
     std::cout << "GOG offline installer contracts, integrity, cancellation, resume and owned-file cleanup passed\n";
 }

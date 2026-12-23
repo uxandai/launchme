@@ -154,7 +154,7 @@ std::vector<MenuItem> Launcher::desktopGroupItems(const Game& game, int group) {
         items.push_back({Action::retry_art, tr(L"Pobierz grafiki ponownie"), {}, glyph::refresh});
     } else if (group == 1) {
         // Właściwości gry… lives at the top level of the menu now; keep Proton / Wine… on Linux.
-        if (epicExtrasAvailable(game) && sessionState(game) == SessionState::none) items.push_back({Action::epic_extras, tr(L"Dodatki gry…"), {}, glyph::add});
+        if (extrasAvailable(game) && sessionState(game) == SessionState::none) items.push_back({Action::game_extras, tr(L"Dodatki gry…"), {}, glyph::add});
         if (compatMenu(game)) items.push_back({Action::compat_options, std::wstring(tr(L"Proton / Wine")) + L"…", {}, glyph::settings});
     } else {
         const auto line = [&] { if (!items.empty() && !items.back().separator) { MenuItem separator; separator.separator = true; items.push_back(separator); } };
@@ -550,7 +550,7 @@ void Launcher::desktopMenuPick(desktop_ui::MenuItem item, bool /*from_sub*/) {
     case Action::exclude: if (game) askExcludeGame(*game); return;
     case Action::forget_recent: if (game) forgetRecent(*game); return;
     case Action::uninstall: if (game) uninstallGame(*game); return;
-    case Action::epic_extras: if (game) openEpicExtras(*game); return;
+    case Action::game_extras: if (game) openExtras(*game); return;
     case Action::xbox_update: if (game) openGameUpdate(*game); return;
     case Action::remove_game: if (game) askRemoveFromLibrary(*game); return;
     case Action::sort:

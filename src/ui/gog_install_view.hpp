@@ -10,6 +10,7 @@
 
 #include <algorithm>
 #include <cstdio>
+#include <map>
 
 // The install dialog of the stores' and Steam's games. Its rows: 0 language/version (Steam: its library),
 // 1 the game's folder (Steam: Steam's own install window), 2 the download folder (GOG only), 3 the
@@ -31,10 +32,12 @@ struct State {
     bool steam = false, steam_busy = false;
     std::vector<steam_accounts::Folder> libraries;
     int library = 0;
-    // Epic's optional parts (store/epic_extras.hpp), asked for when the dialog opens: textures, voices, DLC.
+    // The optional parts (store/epic_extras.hpp): Epic's textures, voices and DLC, asked for when the dialog opens;
+    // GOG's DLC, which come with its list of installers.
     // `picking`: the card shows them as a list. `extras_only`: Dodatki gry… of an installed game, the list alone.
     enum class Asked { no, waiting, known, failed } asked = Asked::no;
     epic::Extras extras;
+    std::map<std::string, bool> dlc_switched; // GOG: kept while another system's installer, with other DLC, is looked at.
     gog::ExtrasChoice extras_before; // As they came: Zastosuj has something to do once they differ.
     bool picking = false, extras_only = false, extras_retried = false;
     int first = 0; // The list's first row on the screen.
@@ -62,7 +65,7 @@ inline std::wstring variantText(const State& ui) {
     const bool named = ui.game.source == GameSource::epic && !choice.language.empty(); // Its text names the systems itself.
     if (hostGameSystem() != GameSystem::windows && !named) add(systemText(choice.system));
     add(choice.language); add(choice.version);
-    if (choice.bytes) add(std::to_wstring(choice.bytes / (1024 * 1024)) + L" MiB");
+    if (choice.bytes) add(size_text::of(choice.bytes));
     return text;
 }
 // The heading of that row, and what it says.
@@ -107,10 +110,25 @@ inline std::wstring openBnetStatus(const State& ui) {
     if (s.state == gog::InstallState::completed) return tr(L"Zainstalowana w całości");
     return gog::installStatusText(s);
 }
+// The chosen build has DLC that only GOG's own installer adds.
+inline bool dlcOnSite(const State& ui) {
+    const auto& choices = ui.snapshot.choices;
+    return ui.game.source == GameSource::gog && ui.variant >= 0 && ui.variant < static_cast<int>(choices.size()) && choices[static_cast<size_t>(ui.variant)].dlc_on_site;
+}
+// "2,0 GB / 22,6 GB": how much of the optional parts is chosen; empty while no size is known.
+inline std::wstring extrasSize(const State& ui) {
+    if (ui.asked != State::Asked::known) return {};
+    const auto chosen = epic::partSizes(ui.extras, false), all = epic::partSizes(ui.extras, true);
+    const bool disk = all.disk != 0; // GOG tells what there is to download, Epic also what it takes.
+    const auto now = disk ? chosen.disk : chosen.download, most = disk ? all.disk : all.download;
+    if (!most) return {};
+    return now == most ? size_text::of(most) : (now ? size_text::of(now) : std::wstring(L"0")) + L" / " + size_text::of(most);
+}
 inline bool extrasChanged(const State& ui) { return ui.asked == State::Asked::known && epic::extrasChoice(ui.extras) != ui.extras_before; }
 // "Tekstury wysokiej jakości, polski": what is chosen beside the game.
 inline std::wstring extrasText(const State& ui) {
     if (ui.asked == State::Asked::waiting) return tr(L"Sprawdzam dodatki…");
+    if (dlcOnSite(ui)) return tr(L"DLC do wersji na macOS pobierzesz ze strony GOG.");
     std::wstring text;
     for (const auto& item : ui.extras.items) if (item.on) text += (text.empty() ? L"" : L", ") + item.name;
     return text.empty() ? std::wstring(tr(L"Tylko sama gra")) : text;
@@ -118,6 +136,12 @@ inline std::wstring extrasText(const State& ui) {
 // "Do pobrania 31,2 GB, na dysku 78 GB"; for an installed game, what its new choice changes.
 inline std::wstring sizeText(const State& ui) {
     if (ui.asked != State::Asked::known) return {};
+    if (ui.game.source == GameSource::gog) { // The game itself again only when it is new or updated; its DLC then too.
+        uint64_t bytes = 0;
+        if (!ui.extras_only) if (const auto found = ui.extras.sizes.find(""); found != ui.extras.sizes.end()) bytes = found->second.download;
+        for (const auto& item : ui.extras.items) if (item.on && !(ui.extras_only && item.fixed)) bytes += item.download;
+        return bytes ? std::wstring(tr(L"Do pobrania ")) + size_text::of(bytes) : std::wstring{};
+    }
     const auto now = epic::chosenSizes(ui.extras);
     if (ui.extras.installed) {
         auto before = ui.extras;
@@ -135,8 +159,9 @@ inline std::wstring extrasStatus(const State& ui) {
     switch (ui.asked) {
     case State::Asked::waiting: return tr(L"Sprawdzam dodatki…");
     case State::Asked::known: break;
-    default: return tr(L"Nie udało się sprawdzić dodatków. Sprawdź połączenie i konto Epic.");
+    default: return ui.game.source == GameSource::gog ? gog::installStatusText(ui.snapshot) : std::wstring(tr(L"Nie udało się sprawdzić dodatków. Sprawdź połączenie i konto Epic."));
     }
+    if (dlcOnSite(ui) && ui.extras.items.empty()) return extrasText(ui);
     if (ui.extras.items.empty()) return tr(L"Ta gra nie ma dodatków do wyboru.");
     return sizeText(ui);
 }
@@ -154,7 +179,10 @@ inline std::wstring statusText(const State& ui) {
         return size.empty() ? epic::installStatusText(ui.snapshot) : size;
     }
     case GameSource::itch: return itch::installStatusText(ui.snapshot);
-    default: return gog::installStatusText(ui.snapshot);
+    default: {
+        const auto size = ui.game.source == GameSource::gog && ui.snapshot.state == gog::InstallState::ready ? sizeText(ui) : std::wstring{};
+        return size.empty() ? gog::installStatusText(ui.snapshot) : size;
+    }
     }
 }
 // What the first row says under sourceLabel(): the build to choose, or the helper that installs the game.

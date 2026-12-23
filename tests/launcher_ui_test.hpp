@@ -170,6 +170,7 @@ public:
     static int ubisoft(HWND window);
     static int webImports(HWND window, bool exercise_browser = false);
     static int epicAccount(HWND window);
+    template<class Capture> static int gogExtras(Launcher& app, const Capture& capture);
     template<class Service, class Capture> static int epicExtras(Launcher& app, Service& fake, const Game& before, const Capture& capture);
     static int power(HWND window);
     static int modalLayers(HWND window);

@@ -104,7 +104,7 @@ struct Game {
     // client's catalog (library/battlenet_art.hpp).
     std::string store_tall_art, store_wide_art, store_logo_art;
     bool epic_managed = false;
-    bool epic_extras = false; // ...and it may have optional parts (Dodatki).
+    bool extras = false; // Installed by Launchme from Epic or GOG, and it may have optional parts (Dodatki).
     bool openbnet_managed = false; // Native Windows installer, including resumable games.
     // Xbox account games (store/xbox_account.hpp): the Store product ID (BigId) and whether its PC
     // package is a GDK MSIXVC one the helper can install itself (Instalacja przez Launchme).

@@ -115,6 +115,22 @@ int extrasContracts(const std::filesystem::path& root) {
     CHECK(item(*fresh, "high_assets")->on && chosenSizes(*fresh).disk == 675);
     toggleExtra(*fresh, at(*fresh, "high_assets"));
     CHECK(!item(*fresh, "epic_assets")->on && chosenSizes(*fresh).disk == 325);
+    // What the optional parts add, before the list is opened; a DLC's size is in its own build's answer.
+    CHECK(partSizes(*fresh, false).disk == 25 && partSizes(*fresh, true).disk == 405 && partSizes(*fresh, false).download == 3);
+    CHECK(readDlcSize(R"({"game":{},"manifest":{"disk_size":70,"download_size":40}})", *item(*fresh, "DlcOne")) && !readDlcSize(R"({"manifest":null})", *item(*fresh, "DlcOne")) && !readDlcSize("", *item(*fresh, "DlcOne")));
+    CHECK(partSizes(*fresh, false).disk == 95 && chosenSizes(*fresh).download == 73);
+    // GOG's DLC as the same list: everything for a new game, for an installed one what it has.
+    gog::InstallerChoice build{"windows", L"English", L"1", 1000}; build.dlc = {{"2", L"B", 20}, {"1", L"A", 10}, {"3", L"C", 30}};
+    auto gogs = gogExtras(build, L"Game", {}, {}, false);
+    CHECK(gogs.items.size() == 3 && gogs.items[0].name == L"A" && gogs.items[0].on && partSizes(gogs, true).download == 60 && chosenSizes(gogs).download == 1060);
+    gogs = gogExtras(build, L"Game", {}, {{"1", false}}, false); CHECK(!gogs.items[0].on && gogs.items[1].on);
+    build.dlc = {{"5", L"Game: Story", 1}, {"6", L"Gamer pack", 1}, {"7", L"Game", 1}, {"8", L"Game - II", 1}};
+    gogs = gogExtras(build, L"Game", {}, {}, false);
+    CHECK(gogs.items[0].name == L"Game" && gogs.items[1].name == L"Game - II" && gogs.items[2].name == L"Gamer pack" && gogs.items[3].name == L"Story");
+    build.dlc = {{"2", L"B", 20}, {"1", L"A", 10}, {"3", L"C", 30}};
+    gogs = gogExtras(build, L"Game", {"1"}, {}, true);
+    CHECK(gogs.items.back().id == "1" && gogs.items.back().fixed && gogs.items.back().on && !gogs.items[0].on);
+    toggleExtra(gogs, 2); CHECK(gogs.items.back().on && (extrasChoice(gogs).dlc == std::vector<std::string>{"1"}));
     // An installed game: what it has. None written down: it was installed whole.
     auto whole = json::parse(R"({"AppOne":{"version":"1","install_tags":[]}})");
     auto kept = readExtras(extras_info, extras_names, &*whole, "AppOne", "pl");
@@ -146,7 +162,7 @@ int extrasContracts(const std::filesystem::path& root) {
         const auto text = [&](const std::filesystem::path& file) { std::ifstream in(file, std::ios::binary); return std::string{std::istreambuf_iterator<char>{in}, {}}; };
         const auto file = place / L"installed.json";
         auto installed = json::parse(text(file)).value_or(json::object());
-        if (args[0] == L"info") return {true, std::string(extras_info)};
+        if (args[0] == L"info") return {true, args[1] == L"DlcOne" ? std::string(R"({"game":{},"manifest":{"disk_size":70,"download_size":40}})") : std::string(extras_info)};
         if (args[1] == L"verify") { config = text(place / L"config.ini"); line("Verification finished successfully."); return {true}; }
         const auto app = text_encoding::utf8(args[2]);
         if (args[1] == L"uninstall") { installed.properties.erase(app); atomic_file::write(file, json::serialize(installed)); return {true}; }
@@ -173,7 +189,14 @@ int extrasContracts(const std::filesystem::path& root) {
     auto call = ran(L"install", L"AppOne");
     CHECK(call != calls.end() && has(*call, L"--install-tag=") && has(*call, L"--install-tag=core") && has(*call, L"--install-tag=voice_pl") && !has(*call, L"--install-tag=high") && !has(*call, L"--disable-sdl"));
     CHECK(config.find("[AppOne]\ninstall_tags = ,core,fresh,voice_pl\n") != config.npos && ran(L"install", L"DlcOne") != calls.end());
-    CHECK(installedGames(home).size() == 1 && installedGames(home)[0].epic_extras);
+    CHECK(installedGames(home).size() == 1 && installedGames(home)[0].extras);
+    // Asked for the dialog: the list first, then once more with its DLC's sizes.
+    {
+        Extras answer; std::vector<uint64_t> sizes;
+        auto elsewhere = makeRunner(root / L"extras-new", ops);
+        CHECK(elsewhere->extras(session().tokens, game(), GameSystem::windows, answer, never, [&](const Extras& first) { sizes.push_back(first.items[0].disk); }));
+        CHECK(sizes == std::vector<uint64_t>{0} && answer.items[0].id == "DlcOne" && answer.items[0].disk == 70 && answer.items[0].download == 40);
+    }
     // Only the extras of an installed game: no repair of the whole of it, and it stays installed if that fails.
     calls.clear(); config.clear();
     request.extras = gog::ExtrasChoice{{"", "core", "high", "voice_pl"}, {}}; request.extras_only = true;

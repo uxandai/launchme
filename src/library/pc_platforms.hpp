@@ -72,6 +72,8 @@ GameAction uninstallAction(const Game& game, const std::vector<InstalledProgram>
 // registered command; empty for anything that is not an Inno Setup uninstaller.
 bool innoUninstaller(const GameAction& action);
 GameAction silentUninstallAction(const GameAction& interactive);
+// The same for the GOG DLC in the game's folder: each registers an uninstaller of its own, "<DLC id>_is1".
+std::vector<GameAction> gogDlcUninstallers(const Game& game, const std::vector<InstalledProgram>& programs);
 // Runs a silent Inno uninstaller (Windows asks for elevation when the game needs it) and waits
 // until it has removed itself: the end of Inno's second phase. refused: UAC was declined.
 enum class UninstallResult { done, failed, refused };

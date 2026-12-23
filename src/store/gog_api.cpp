@@ -134,13 +134,13 @@ public:
         HttpBudget budget(20000);
         return authorized(call.url, tokens, config, cancel, response);
     }
-    Result installers(const std::string& product, Tokens& tokens, const Config& config, const Cancel& cancel, std::vector<InstallerVariant>& output) override {
+    Result installers(const std::string& product, const std::vector<std::string>& owned, Tokens& tokens, const Config& config, const Cancel& cancel, std::vector<InstallerVariant>& output) override {
         if (!id(product)) return {Failure::invalid};
         HttpResponse response;
-        const auto result = authorized(L"https://api.gog.com/products/" + wide(product) + L"?expand=downloads", tokens, config, cancel, response);
+        const auto result = authorized(L"https://api.gog.com/products/" + wide(product) + L"?expand=downloads,expanded_dlcs", tokens, config, cancel, response);
         if (response.status == 404 && !cancel()) { output.clear(); return {}; }
         if (!result) return result;
-        auto choices = parseInstallers({reinterpret_cast<const char*>(response.body.data()), response.body.size()}, product);
+        auto choices = parseInstallers({reinterpret_cast<const char*>(response.body.data()), response.body.size()}, product, hostGameSystem(), owned);
         if (!choices) return {Failure::invalid};
         output = std::move(*choices); return {};
     }
@@ -209,8 +209,11 @@ public:
             if (!printable(page, 4096) || list->elements.empty()) return {Failure::invalid};
         }
         std::vector<Game> games;
+        std::vector<std::string> dlc;
+        const std::set<std::string> known(session.dlc.begin(), session.dlc.end()); // Not asked about again at every sync.
         for (const auto& product : ids) {
             if (cancel()) return {Failure::cancelled};
+            if (known.contains(product)) { dlc.push_back(product); continue; }
             if (const auto found = old.find(product); found != old.end()) { games.push_back(found->second); continue; }
             HttpResponse response;
             auto result = authorized(L"https://api.gog.com/products/" + wide(product), session.tokens, config, cancel, response);
@@ -244,7 +247,7 @@ public:
             const auto root = parsed(response);
             if (!root || decimal(root->get("id")) != product) return {Failure::invalid};
             const auto type = field(*root, "game_type");
-            if (type == "dlc" || type == "pack") continue;
+            if (type == "dlc" || type == "pack") { dlc.push_back(product); continue; }
             if (type != "game") return {Failure::invalid};
             Game game; game.source = GameSource::gog; game.kind = GameKind::store; game.source_id = product; game.installed = false;
             game.name = wide(field(*root, "title"));
@@ -257,6 +260,7 @@ public:
         if (cancel()) return {Failure::cancelled};
         // Also enrich cached metadata; a known title must not keep its old import timestamp.
         for (auto& game : games) if (const auto found = acquired.find(game.source_id); found != acquired.end()) game.added_at = found->second;
+        session.dlc = std::move(dlc);
         session.games = std::move(games); session.synced_at = nowSeconds(); return {};
     }
 };

@@ -156,6 +156,13 @@ void Launcher::takeEpicExtras() {
     using Asked = gog_install_ui::State::Asked;
     auto answer = epic_service_->takeExtras();
     auto& ui = gog_install_ui_;
+    if (answer && answer->extras && ui.asked == Asked::known && ui.game.source == GameSource::epic && answer->product == ui.game.source_id && answer->system == gog_install_ui::system(ui)) {
+        // The same list with its DLC's sizes; the player may have switched something already.
+        for (const auto& item : answer->extras->items) for (auto& shown : ui.extras.items)
+            if (shown.id == item.id && !shown.disk) { shown.disk = item.disk; shown.download = item.download; }
+        InvalidateRect(hwnd_, nullptr, FALSE);
+        return;
+    }
     if (!answer || ui.asked != Asked::waiting || ui.game.source != GameSource::epic || answer->product != ui.game.source_id || answer->system != gog_install_ui::system(ui)) return;
     if (answer->extras) {
         ui.extras = std::move(*answer->extras);
@@ -170,15 +177,17 @@ void Launcher::takeEpicExtras() {
     InvalidateRect(hwnd_, nullptr, FALSE);
 }
 // Dodatki gry…: the parts of an installed game, to add and to take away.
-bool Launcher::epicExtrasAvailable(const Game& game) const {
-    return game.source == GameSource::epic && game.epic_managed && game.epic_extras && game.installed && epic_service_ && !epic_state_.account.empty() &&
-           profileAllows(profiles::Action::install);
+bool Launcher::extrasAvailable(const Game& game) const {
+    if (!game.extras || !game.installed || !profileAllows(profiles::Action::install)) return false;
+    return game.source == GameSource::epic ? game.epic_managed && epic_service_ && !epic_state_.account.empty() :
+        game.source == GameSource::gog && gog_service_ && !gog_state_.account.empty();
 }
-void Launcher::openEpicExtras(const Game& game) {
-    if (!epicExtrasAvailable(game)) return;
-    if (gog_install_ui_.snapshot.busy() || epic_service_->busy() || (gog_service_ && gog_service_->installBusy())) {
+void Launcher::openExtras(const Game& game) {
+    if (!extrasAvailable(game)) return;
+    if (gog_install_ui_.snapshot.busy() || (epic_service_ && epic_service_->busy()) || (gog_service_ && gog_service_->installBusy())) {
         showNotification(NotificationKind::error, game.name, tr(L"Najpierw dokończ lub anuluj bieżące pobieranie.")); return;
     }
+    if (game.source == GameSource::gog) { openGogExtras(game); return; }
     dismissMenu(); closeQuick(); closeFriends(); closeCategoryMenu(); cancelEnterHold();
     auto& ui = gog_install_ui_;
     ui = {}; ui.game = game;

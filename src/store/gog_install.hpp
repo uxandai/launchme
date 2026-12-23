@@ -16,10 +16,15 @@ struct InstallerChoice {
     std::wstring language, version;
     uint64_t bytes = 0;
     GameSystem system = GameSystem::windows; // Windows' on macOS and Linux: through Wine or Proton.
+    // The account's DLC that have an installer of their own for this build.
+    struct Dlc { std::string product; std::wstring name; uint64_t bytes = 0; };
+    std::vector<Dlc> dlc;
+    bool dlc_on_site = false; // It has some, but only GOG's own installer can add them (macOS packages).
 };
 struct InstallerVariant {
     InstallerChoice choice;
     std::vector<std::wstring> downlinks; // API endpoints, not signed download URLs.
+    std::vector<std::vector<std::wstring>> dlc_downlinks; // Of each choice.dlc.
 };
 struct InstallerPart {
     std::wstring name, url; // URL is short-lived, backend-only, never persisted.
@@ -39,6 +44,7 @@ struct InstallRequest {
     GameSystem system = GameSystem::windows; // The chosen variant's.
     std::optional<ExtrasChoice> extras;      // Unset: an installed game keeps its own, a new one gets the usual ones.
     bool extras_only = false;                // An installed, current game: only its extras change.
+    std::string dlc_of;                      // `product` is a DLC of this GOG game, installed into its folder.
 };
 struct InstallSnapshot {
     std::string product;
@@ -46,6 +52,7 @@ struct InstallSnapshot {
     InstallState state = InstallState::none;
     InstallError error = InstallError::none;
     std::vector<InstallerChoice> choices;
+    std::vector<std::string> dlc; // GOG: what the game's folder has already.
     uint64_t done = 0, total = 0;
     bool playable = false, waiting_for_game = false; // OpenBNet streams remaining assets into a separate cache.
     bool busy() const { return state == InstallState::loading || state == InstallState::downloading || state == InstallState::verifying || state == InstallState::installing; }
@@ -66,12 +73,20 @@ struct InstallOperations {
     std::function<bool(const InstallRequest&)> detect;
     // Before anything is downloaded: can this build be installed here? Empty: yes.
     std::function<InstallError(const InstallRequest&)> prepare;
+    // The DLC the game in that folder has already. Empty: none are known.
+    std::function<std::vector<std::string>(const InstallRequest&)> dlc;
+    // GOG listed the product's installers: whether the account has DLC for it (its menu then offers Dodatki).
+    std::function<void(const std::string& product, bool has_dlc)> listed;
 };
 bool installerFilename(std::wstring_view name);
 bool installerDownloadUrl(std::wstring_view url);
 std::optional<InstallerPart> parseInstallerChecksum(std::string_view xml, std::wstring url);
-// The installers `host` can use: its own system's first, then Windows' ones.
-std::optional<std::vector<InstallerVariant>> parseInstallers(std::string_view json, const std::string& product, GameSystem host = hostGameSystem());
+// The installers `host` can use: its own system's first, then Windows' ones. `owned`: the account's DLC; each
+// installer gets those of them made for the same system, in its language when there is one.
+std::optional<std::vector<InstallerVariant>> parseInstallers(std::string_view json, const std::string& product, GameSystem host = hostGameSystem(),
+                                                             const std::vector<std::string>& owned = {});
+// The DLC in a game's folder: what Launchme installed there and what GOG's installers left a note of.
+std::vector<std::string> installedDlc(const std::filesystem::path& config, const std::string& product, const std::filesystem::path& directory);
 InstallOperations nativeInstallOperations();
 #ifndef _WIN32
 // The installer's arguments under Proton or Wine: the game's folder as a path of its prefix.

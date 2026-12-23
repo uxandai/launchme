@@ -72,10 +72,12 @@ private:
     void pollEpic();
     void openEpicInstall(const Game& game);
     void epicInstallAccept();
+    void syncGogExtras();
+    void openGogExtras(const Game& game);
     void askEpicExtras();  // Its optional parts, for the install dialog.
     void takeEpicExtras();
-    bool epicExtrasAvailable(const Game& game) const;
-    void openEpicExtras(const Game& game);
+    bool extrasAvailable(const Game& game) const;
+    void openExtras(const Game& game);
     void startEpicGame(const Game& game);
     // Amazon Games through the optional Nile helper (src/app/amazon.cpp, src/store/amazon.hpp).
     void initializeAmazon();

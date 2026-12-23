@@ -13,6 +13,7 @@
 #include "../store/launchers.hpp"
 #endif
 #include "../net/json.hpp"
+#include "../store/gog_dlc_note.hpp"
 #include "../platform/text_encoding.hpp"
 
 #ifdef _WIN32
@@ -696,6 +697,7 @@ StoreLibrary scanPcLibraries(const std::filesystem::path& catalogs, const std::v
     // including installers that did not create an uninstall registry entry.
     std::error_code ec;
     size_t count = 0;
+    std::set<std::string> own_gog;
     for (std::filesystem::directory_iterator it(catalogs.parent_path() / L"installed" / L"gog", ec), end; !ec && it != end && count++ < 10000; it.increment(ec)) {
         if (it->path().extension() != L".path") continue;
         const auto id = utf8(it->path().stem().wstring());
@@ -705,11 +707,15 @@ StoreLibrary scanPcLibraries(const std::filesystem::path& catalogs, const std::v
 #ifndef _WIN32
         game = game || (directory(folder) && !gog::nativeGame(folder).program.empty());
 #endif
-        if (game)
+        if (game) {
             discovery.installs.push_back({GameSource::gog, id, {}, folder});
+            if (gog::mayHaveDlc(catalogs.parent_path(), id)) own_gog.insert(id);
+        }
     }
     auto games = mergeXboxLibrary(mergeAmazonLibrary(mergeImportedLibrary(mergeEpicLibrary(mergeGogLibrary(scanNativePcLibraries(discovery, previous_battlenet), gog_owned, gog_account),
         epic_owned, epic_account, epic_installed), imported), amazon), xbox);
+    for (auto* list : {&games.visible, &games.private_games}) for (auto& game : *list)
+        if (game.source == GameSource::gog && game.installed && own_gog.contains(game.source_id)) game.extras = true;
     // Apply privacy overrides last, including to newly discovered OpenBNet games.
     if (use_openbnet) {
         auto paths = openbnet::locations(openbnet_folder);
@@ -824,6 +830,28 @@ GameAction silentUninstallAction(const GameAction& interactive) {
         action.arguments += option;
     }
     return action;
+}
+
+std::vector<GameAction> gogDlcUninstallers(const Game& game, const std::vector<InstalledProgram>& programs) {
+    std::vector<GameAction> out;
+    if (game.source != GameSource::gog || !game.install_directory.is_absolute()) return out;
+    const auto plain = [](std::wstring text) {
+        std::replace(text.begin(), text.end(), L'/', L'\\');
+        while (text.size() > 3 && text.back() == L'\\') text.pop_back();
+        return lower(std::move(text));
+    };
+    const auto folder = plain(game.install_directory.lexically_normal().wstring());
+    for (const auto& program : programs) {
+        const auto name = lower(program.key);
+        if (!name.ends_with(L"_is1") || !program.directory.is_absolute() || plain(program.directory.lexically_normal().wstring()) != folder) continue;
+        const auto id = utf8(name.substr(0, name.size() - 4));
+        if (id == game.source_id || !validStoreGameId(GameSource::gog, id)) continue;
+        auto dlc = game;
+        dlc.source_id = id;
+        if (auto action = silentUninstallAction(uninstallAction(dlc, programs)); action && std::none_of(out.begin(), out.end(), [&](const GameAction& other) { return other.target == action.target; }))
+            out.push_back(std::move(action));
+    }
+    return out;
 }
 
 UninstallResult runSilentUninstaller(const GameAction& action, void* owner, const std::function<bool()>& cancel) {

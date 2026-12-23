@@ -91,6 +91,16 @@ void apiTests() {
     });
     check(static_cast<bool>(api->library(owned, config, running)) && owned.games.size() == 2 && !owned.games[0].added_at && !owned.games[1].added_at,
           "missing or invalid ownership dates never use Galaxy record creation");
+    // DLC are remembered, for the install dialog, and not asked about again.
+    int looked = 0;
+    api = gog::makeBackend([&](const auto& address, const auto&, size_t) {
+        if (address.find(L"/releases") != address.npos) return reply(R"({"items":[{"platform_id":"gog","external_id":"123","owned":true},{"platform_id":"gog","external_id":"700","owned":true},{"platform_id":"gog","external_id":"701","owned":false}]})");
+        ++looked;
+        return reply(R"({"id":"700","title":"Season Pass","game_type":"dlc","is_secret":false})");
+    });
+    check(static_cast<bool>(api->library(owned, config, running)) && owned.games.size() == 1 && owned.dlc == std::vector<std::string>{"700"} && looked == 1, "owned DLC kept apart from the games");
+    check(static_cast<bool>(api->library(owned, config, running)) && owned.dlc.size() == 1 && looked == 1, "a known DLC is not looked up at every sync");
+    owned.dlc.clear();
     int fallbacks = 0;
     api = gog::makeBackend([&](const auto& address, const auto& headers, size_t) {
         if (address.find(L"/releases") != address.npos) return reply(R"({"items":[{"platform_id":"gog","external_id":"456","owned":true,"owned_since":1500000000,"certificate":"synthetic-cert"}]})");
@@ -145,7 +155,7 @@ public:
     }
     bool clear() override { std::lock_guard lock(stored_->mutex); stored_->value.reset(); return !stored_->refuse; }
 };
-struct Control { std::atomic_bool block{false}, entered{false}, offline{false}; std::atomic_int account{1}, refreshes{0}; };
+struct Control { std::atomic_bool block{false}, entered{false}, offline{false}, dlc{false}; std::atomic_int account{1}, refreshes{0}, resolved{0}; };
 class FakeBackend : public gog::Backend {
     std::shared_ptr<Control> control_;
     gog::Result wait(const gog::Cancel& cancel) {
@@ -167,10 +177,16 @@ public:
         if (control_->offline) return {gog::Failure::offline};
         value.games = {game(value.tokens.user + "23")}; value.synced_at = gog::nowSeconds(); return {};
     }
-    gog::Result installers(const std::string&, gog::Tokens&, const gog::Config&, const gog::Cancel&, std::vector<gog::InstallerVariant>& value) override {
-        value = {{{"windows", L"Fixture", L"1", 3}, {L"https://api.gog.com/fixture"}}}; return {};
+    gog::Result installers(const std::string&, const std::vector<std::string>&, gog::Tokens&, const gog::Config&, const gog::Cancel&, std::vector<gog::InstallerVariant>& value) override {
+        value = {{{"windows", L"Fixture", L"1", 3}, {L"https://api.gog.com/fixture"}, {}}};
+        if (control_->dlc) {
+            value[0].choice.dlc = {{"501", L"First", 3}, {"502", L"Second", 3}};
+            value[0].dlc_downlinks = {{L"https://api.gog.com/501"}, {L"https://api.gog.com/502"}};
+        }
+        return {};
     }
     gog::Result resolveInstaller(const gog::InstallerVariant&, gog::Tokens&, const gog::Config&, const gog::Cancel&, std::vector<gog::InstallerPart>& value) override {
+        ++control_->resolved;
         value = {{L"setup.exe", L"https://cdn.gog.com/fixture", "900150983cd24fb0d6963f7d28e17f72", 3}}; return {};
     }
     gog::Result call(const AccountRequest& request, gog::Tokens& tokens, const gog::Config&, const gog::Cancel&, HttpResponse& response) override {
@@ -278,6 +294,49 @@ void installServiceTests(const std::filesystem::path& root) {
     until([&] { auto next = service->takeInstall(); if (next && next->state == gog::InstallState::completed) result = std::move(next); return result.has_value(); });
     check(executed == 1 && result->product == "223", "B's verified membership can download and install once");
 }
+// The game, then the chosen DLC, as one installation; what is in already is not downloaded again.
+void dlcServiceTests(const std::filesystem::path& root) {
+    auto stored = std::make_shared<Stored>(); auto control = std::make_shared<Control>(); control->dlc = true;
+    std::mutex mutex; std::vector<std::string> ran, here; std::string failing; uint64_t most = 0;
+    auto operations = gog::nativeInstallOperations();
+    operations.prepare = {};
+    operations.download = [](const auto&, const std::filesystem::path& file, const auto&, const auto& progress) { std::ofstream(file, std::ios::binary) << "abc"; progress(3); std::this_thread::sleep_for(std::chrono::milliseconds(20)); return gog::InstallError::none; };
+    operations.execute = [&](const auto&, const gog::InstallRequest& request, const auto&) {
+        std::lock_guard lock(mutex);
+        ran.push_back(request.dlc_of.empty() ? request.product : request.dlc_of + "+" + request.product);
+        return request.product == failing ? gog::InstallError::installer : gog::InstallError::none;
+    };
+    operations.detect = [&](const gog::InstallRequest& request) { std::lock_guard lock(mutex); if (!request.dlc_of.empty()) here.push_back(request.product); return true; };
+    operations.dlc = [&](const auto&) { std::lock_guard lock(mutex); return here; };
+    bool listed = false; operations.listed = [&](const std::string& product, bool has) { listed = product == "123" && has; };
+    auto service = gog::makeService(std::make_unique<FakeBackend>(control), std::make_unique<FakeVault>(stored), [] { return config; }, std::chrono::minutes(5), operations);
+    login(*service); auto connected = await(*service, gog::State::connected);
+    if (!connected.synced_at) connected = await(*service, gog::State::connected);
+    const auto run = [&](gog::InstallRequest request) {
+        { std::lock_guard lock(mutex); ran.clear(); } most = 0;
+        check(service->install(std::move(request)), "install accepted");
+        gog::InstallSnapshot last;
+        until([&] { if (auto next = service->takeInstall()) { last = std::move(*next); check(last.done <= last.total, "one bounded count"); most = std::max(most, last.total); } return !last.busy() && last.state != gog::InstallState::none; });
+        until([&] { return !service->installBusy(); });
+        return last;
+    };
+    const auto order = [&] { std::lock_guard lock(mutex); std::string text; for (const auto& one : ran) text += one + ' '; return text; };
+    gog::InstallRequest request{"123", "", root / "dlc-downloads", root / "dlc-game", 0};
+    auto end = run(request);
+    check(end.state == gog::InstallState::ready && end.choices.size() == 1 && end.choices[0].dlc.size() == 2 && end.dlc.empty() && listed, "the list names the DLC");
+    request.variant = "windows"; request.extras = gog::ExtrasChoice{{}, {"501", "502"}};
+    failing = "502"; end = run(request);
+    check(end.state == gog::InstallState::error && end.error == gog::InstallError::installer && order() == "123 123+501 123+502 " && most == 9, "game first, its DLC after it");
+    failing.clear(); end = run(request);
+    check(end.state == gog::InstallState::completed && order() == "123+502 ", "retry goes on from the DLC that failed");
+    request.extras.reset(); end = run(request);
+    check(end.state == gog::InstallState::completed && order() == "123 123+501 123+502 ", "an update brings the DLC the game has");
+    { std::lock_guard lock(mutex); here = {"501"}; }
+    request.extras = gog::ExtrasChoice{{}, {"501", "502"}}; request.extras_only = true; control->resolved = 0; end = run(request);
+    check(end.state == gog::InstallState::completed && order() == "123+502 " && control->resolved == 1 && most == 3, "added later: only the new one");
+    request.extras = gog::ExtrasChoice{}; request.extras_only = false; end = run(request);
+    check(end.state == gog::InstallState::completed && order() == "123 ", "none chosen: the game alone");
+}
 // Comet (gog_comet.hpp): its arguments and log, and the account worker handing it the credentials.
 void cometTests() {
     check(gog::cometUnlocked("[2026-11-16T10:00:00Z INFO  comet::api::handlers::utils] Unlocking achievement first_blood, First Blood, Again") ==
@@ -375,13 +434,13 @@ void persistenceAndMerge(const std::filesystem::path& root) {
     check(!gog::callbackCode(L"https://embed.gog.com/on_login_success?origin=client&code=fixture&state=wrong", profile, "active-attempt"), "present state must always match");
     check(!gog::parsePublicClientProfile(R"({"stores":{"gog":{"client_id":"123","client_secret":"abc","redirect_uri":"https://evil.test/","auth_url":"https://auth.gog.com/auth","token_url":"https://auth.gog.com/token"}}})").valid(), "public profile cannot redirect credentials to foreign origin");
     const auto file = root / L"gog.session";
-    auto vault = gog::makeVault(file); auto original = session(); original.games[0].added_at = 1600000000;
+    auto vault = gog::makeVault(file); auto original = session(); original.games[0].added_at = 1600000000; original.dlc = {"700", "701"};
     check(vault->save(original), "DPAPI atomic save");
     std::ifstream input(file, std::ios::binary); const std::string bytes((std::istreambuf_iterator<char>(input)), {}); input.close();
     check(bytes.find("fixture-access") == std::string::npos && bytes.find("9007199254740993") == std::string::npos, "no plaintext credentials or membership");
     std::optional<gog::Session> restored;
     check(static_cast<bool>(vault->load(restored)) && restored && restored->tokens.user == original.tokens.user && restored->games.size() == 1, "DPAPI roundtrip");
-    check(restored->games[0].added_at == 1600000000, "acquisition survives restart");
+    check(restored->games[0].added_at == 1600000000 && restored->dlc == original.dlc, "acquisition and DLC survive restart");
     auto bad = original; bad.tokens.user = "../bad";
     check(!vault->save(bad) && static_cast<bool>(vault->load(restored)), "failed save retains previous session");
     check(atomic_file::write(file, "corrupt"), "corrupt fixture");
@@ -407,7 +466,7 @@ void persistenceAndMerge(const std::filesystem::path& root) {
 int main() {
     const auto root = std::filesystem::temp_directory_path() / (L"launchme-gog-test-" + std::to_wstring(GetCurrentProcessId()));
     struct Cleanup { std::filesystem::path root; ~Cleanup() { std::error_code ec; std::filesystem::remove_all(root, ec); } } cleanup{root};
-    try { apiTests(); serviceTests(); installServiceTests(root); cometTests(); shutdownTests(); persistenceAndMerge(root); }
+    try { apiTests(); serviceTests(); installServiceTests(root); dlcServiceTests(root); cometTests(); shutdownTests(); persistenceAndMerge(root); }
     catch (const std::exception& error) { std::cerr << error.what() << '\n'; return 1; }
     std::cout << "GOG OAuth, pagination, isolation, cancellation, offline, merge and DPAPI passed\n";
 }

@@ -216,6 +216,12 @@ int main() {
     for (const auto* name : {L"unins.exe", L"uninstall.exe", L"unins00a.exe", L"unins0000.exe"})
         if (innoUninstaller(GameAction{(gog / name).wstring()})) return 19;
     if (innoUninstaller(GameAction{L"unins000.exe"})) return 20; // A bare name could be anything on PATH.
+    // Its DLC have uninstallers of their own in the same folder.
+    auto with_dlc = programs;
+    with_dlc.push_back({L"124_is1", L"Its DLC", L"GOG.com", L"\"" + (gog / "unins001.exe").wstring() + L"\"", gog});
+    with_dlc.push_back({L"125_is1", L"Another game", L"GOG.com", L"\"" + (root / "else" / "unins000.exe").wstring() + L"\"", root / "else"});
+    const auto dlc = gogDlcUninstallers(*game, with_dlc);
+    if (dlc.size() != 1 || dlc[0].target != (gog / "unins001.exe").wstring() || dlc[0].arguments != silent.arguments || !gogDlcUninstallers(*game, programs).empty()) return 23;
     // A missing uninstaller is a failure, never a started process.
     if (runSilentUninstaller(silent, nullptr, [] { return false; }) != UninstallResult::failed) return 21;
     Game steam_game{620, L"Portal 2"};

@@ -47,6 +47,7 @@ class AccountService final : public Service {
     InstallOperations install_operations_;
     CometStart comet_start_;
     InstallSnapshot install_status_;
+    std::optional<InstallRequest> finished_; // The game went in, one of its DLC did not: Ponów goes on from there.
     bool install_dirty_ = false;
     std::atomic_bool install_busy_{false};
     std::thread worker_;
@@ -103,13 +104,30 @@ class AccountService final : public Service {
         auto next = *session_;
         auto result = backend_->verify(next.tokens, config_, cancel);
         std::vector<InstallerVariant> variants;
-        if (result && !cancel()) result = backend_->installers(request.product, next.tokens, config_, cancel, variants);
+        if (result && !cancel()) result = backend_->installers(request.product, next.dlc, next.tokens, config_, cancel, variants);
         std::vector<InstallerPart> parts;
         auto run = request;
+        // The DLC to put in: the player's choice, else those the game has (a newer version needs newer ones).
+        struct Addon { InstallerChoice::Dlc item; InstallerVariant links; };
+        std::vector<Addon> addons;
+        bool game_too = true;
         if (result && !cancel() && !request.variant.empty()) {
             const auto selected = std::find_if(variants.begin(), variants.end(), [&](const InstallerVariant& item) { return item.choice.id == request.variant; });
             if (selected == variants.end()) result = {Failure::invalid};
-            else { run.version = selected->choice.version; run.system = selected->choice.system; result = backend_->resolveInstaller(*selected, next.tokens, config_, cancel, parts); }
+            else {
+                run.version = selected->choice.version; run.system = selected->choice.system;
+                const auto here = install_operations_.dlc ? install_operations_.dlc(run) : std::vector<std::string>{};
+                const auto has = [](const std::vector<std::string>& list, const std::string& id) { return std::find(list.begin(), list.end(), id) != list.end(); };
+                // Only its DLC: asked for so, or the rest of an installation whose game is in already (Ponów).
+                game_too = !request.extras_only && !(finished_ && finished_->product == run.product && finished_->variant == run.variant &&
+                    finished_->version == run.version && finished_->install_directory == run.install_directory);
+                for (size_t i = 0; i < selected->choice.dlc.size(); ++i) {
+                    const auto& item = selected->choice.dlc[i];
+                    if (!has(request.extras ? request.extras->dlc : here, item.product) || (!game_too && has(here, item.product))) continue;
+                    addons.push_back({item, {{}, selected->dlc_downlinks[i], {}}});
+                }
+                if (game_too) result = backend_->resolveInstaller(*selected, next.tokens, config_, cancel, parts);
+            }
         }
         // Exactly one account worker owns refresh and durable token rotation.
         // Signed CDN links go directly to this worker's downloader, never to UI.
@@ -122,21 +140,55 @@ class AccountService final : public Service {
         }
         if (variants.empty()) { fail(InstallError::unavailable); return; }
         if (request.variant.empty()) {
+            const auto here = install_operations_.dlc ? install_operations_.dlc(request) : std::vector<std::string>{};
+            if (install_operations_.listed) install_operations_.listed(request.product, std::any_of(variants.begin(), variants.end(), [](const auto& v) { return !v.choice.dlc.empty(); }));
             std::lock_guard lock(mutex_);
             if (generation != generation_ || stopping_) return;
             install_status_.choices.clear();
             for (const auto& variant : variants) install_status_.choices.push_back(variant.choice);
+            install_status_.dlc = here;
             install_status_.state = InstallState::ready; install_dirty_ = true; return;
         }
         auto last = std::chrono::steady_clock::time_point{};
         auto phase = InstallState::none;
-        const auto error = runOfflineInstaller(run, parts, install_operations_, cancel, [&](InstallState state, uint64_t done, uint64_t total) {
+        uint64_t before = 0, all = 0; // One count for the game and its DLC.
+        for (const auto& part : parts) all += part.bytes;
+        for (const auto& addon : addons) all += addon.item.bytes;
+        const auto report = [&](InstallState state, uint64_t done, uint64_t total) {
+            if (state == InstallState::completed) return; // One installer's end; the last word is below.
             const auto now = std::chrono::steady_clock::now();
             if (state == phase && done != total && now - last < std::chrono::milliseconds(200)) return;
             phase = state; last = now;
+            if (state == InstallState::downloading) { done += before; total = std::max(all, before + total); }
             installProgress(generation, state, InstallError::none, done, total);
-        });
-        if (!cancel() && error != InstallError::none) fail(error);
+        };
+        if (game_too) {
+            finished_.reset();
+            const auto error = runOfflineInstaller(run, parts, install_operations_, cancel, report);
+            if (cancel()) return;
+            if (error != InstallError::none && (error != InstallError::cleanup || addons.empty())) { fail(error); return; }
+            finished_ = run;
+            for (const auto& part : parts) before += part.bytes;
+        }
+        for (const auto& addon : addons) {
+            // Its links only now: they are good for a short time, and the game may have taken hours.
+            auto fresh = *session_;
+            std::vector<InstallerPart> own;
+            auto got = backend_->verify(fresh.tokens, config_, cancel);
+            if (got && !cancel()) got = backend_->resolveInstaller(addon.links, fresh.tokens, config_, cancel, own);
+            if (!vault_->save(fresh)) { fail(InstallError::storage); return; }
+            session_ = std::move(fresh);
+            if (cancel()) return;
+            if (!got) { fail(got.failure == Failure::invalid ? InstallError::manifest : got.failure == Failure::expired ? InstallError::account : InstallError::network); return; }
+            auto part = run;
+            part.product = addon.item.product; part.dlc_of = run.product; part.extras.reset();
+            const auto error = runOfflineInstaller(part, own, install_operations_, cancel, report);
+            if (cancel()) return;
+            if (error != InstallError::none && error != InstallError::cleanup) { fail(error); return; }
+            before += addon.item.bytes;
+        }
+        finished_.reset();
+        installProgress(generation, InstallState::completed, InstallError::none, all, all);
     }
     // request(): the account's token stays here; a refresh or 401 rotation is kept in the vault.
     void serve(Work& work) {

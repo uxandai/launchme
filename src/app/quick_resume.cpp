@@ -164,7 +164,7 @@ context_menu::Rows Launcher::gameMenuRows() const {
         rows.update = gameUpdateAvailable(game);
         rows.launch = launchEditable(game);
         rows.compat = compatMenu(game);
-        rows.extras = epicExtrasAvailable(game);
+        rows.extras = extrasAvailable(game);
         rows.shortcuts = shortcutAvailable(game, ShortcutPlace::desktop) || shortcutAvailable(game, ShortcutPlace::menu) ||
                          shortcutAvailable(game, ShortcutPlace::steam);
         rows.metadata = isGame(game) && game.kind != GameKind::catalog && !gameKey(game).empty(); // Not a store's offer.
@@ -203,7 +203,7 @@ context_menu::Rows Launcher::gameMenuRows() const {
         rows.steam_private = canToggleSteamPrivate(game);
         rows.launch = launchEditable(game);
         rows.compat = compatMenu(game);
-        rows.extras = epicExtrasAvailable(game);
+        rows.extras = extrasAvailable(game);
         rows.shortcuts = shortcutAvailable(game, ShortcutPlace::desktop) || shortcutAvailable(game, ShortcutPlace::menu) ||
                          shortcutAvailable(game, ShortcutPlace::steam);
         rows.metadata = !gameKey(game).empty();

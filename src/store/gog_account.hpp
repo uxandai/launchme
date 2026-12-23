@@ -33,6 +33,7 @@ struct Session {
     Tokens tokens;
     std::vector<Game> games;
     uint64_t synced_at = 0;
+    std::vector<std::string> dlc; // The account's products that are not games of their own.
 };
 enum class Failure { none, cancelled, offline, expired, rate_limit, invalid, storage, configuration };
 enum class Stage { none, callback, token, profile, library };
@@ -49,7 +50,8 @@ public:
     virtual Result refresh(const Config&, Tokens&, const Cancel&) = 0;
     virtual Result verify(Tokens&, const Config&, const Cancel&) = 0;
     virtual Result library(Session&, const Config&, const Cancel&) = 0;
-    virtual Result installers(const std::string&, Tokens&, const Config&, const Cancel&, std::vector<InstallerVariant>&) { return {Failure::configuration}; }
+    // `owned`: Session::dlc.
+    virtual Result installers(const std::string&, const std::vector<std::string>& owned, Tokens&, const Config&, const Cancel&, std::vector<InstallerVariant>&) { (void)owned; return {Failure::configuration}; }
     virtual Result resolveInstaller(const InstallerVariant&, Tokens&, const Config&, const Cancel&, std::vector<InstallerPart>&) { return {Failure::configuration}; }
     // An account API call (AccountRequest, GET only): the bearer token added, refreshed when due
     // or on 401. `response` is the server's answer whatever its status.

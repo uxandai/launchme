@@ -1,5 +1,6 @@
 #include "launcher.hpp"
 #include "../platform/text_encoding.hpp"
+#include "../store/store_updates.hpp"
 #include "../ui/install_card.hpp"
 #include <shlobj.h>
 #ifdef _WIN32
@@ -47,7 +48,8 @@ void Launcher::openGogInstall(const Game& game) {
         auto& request = gog_install_ui_.request;
         request.product = game.source_id;
         request.download_root = knownFolder(FOLDERID_Downloads);
-        request.install_directory = knownFolder(FOLDERID_Profile) / L"Games" / (L"GOG-" + text_encoding::wide(game.source_id));
+        request.install_directory = game.installed && game.install_directory.is_absolute() ? game.install_directory : // Aktualizuj: where it is.
+            knownFolder(FOLDERID_Profile) / L"Games" / (L"GOG-" + text_encoding::wide(game.source_id));
         request.owner_window = reinterpret_cast<uintptr_t>(hwnd_);
         gog_install_ui_.snapshot.product = game.source_id;
         gog_install_ui_.snapshot.state = gog::InstallState::loading;
@@ -74,7 +76,7 @@ void Launcher::gogInstallKey(WPARAM key, bool repeated) {
     else if ((key == VK_LEFT || key == VK_RIGHT) && gog_install_ui_.row == 0 && !gog_install_ui_.snapshot.busy() && !gog_install_ui_.snapshot.choices.empty()) {
         const int count = static_cast<int>(gog_install_ui_.snapshot.choices.size());
         gog_install_ui_.variant = (gog_install_ui_.variant + count + (key == VK_LEFT ? -1 : 1)) % count;
-        if (count > 1) askEpicExtras(); // The other system's build has its own.
+        if (count > 1) { askEpicExtras(); syncGogExtras(); } // The other system's build has its own.
     } else if (key == VK_UP || key == VK_DOWN || key == VK_LEFT || key == VK_RIGHT || key == VK_TAB) {
         // Among the card's rows and buttons, by where they are; Tab goes on along the buttons.
         const auto view = renderer_.viewport();
@@ -112,12 +114,12 @@ void Launcher::gogInstallAccept() {
         if (ui.row == install_card::picked) { ui.picking = false; ui.row = install_card::action; }
         else if (ui.row == install_card::pick_all) {
             const bool on = !std::all_of(items.begin(), items.end(), [](const auto& item) { return item.on; });
-            for (auto& item : items) item.on = on;
+            for (auto& item : items) item.on = on || item.fixed;
         } else if (ui.row >= install_card::extra0) epic::toggleExtra(ui.extras, static_cast<size_t>(ui.row - install_card::extra0));
         audio_.context(); InvalidateRect(hwnd_, nullptr, FALSE);
         return;
     }
-    if (ui.game.source == GameSource::epic && ui.row == install_card::extras) {
+    if (ui.row == install_card::extras) {
         if (!ui.snapshot.busy() && !ui.extras.items.empty()) { ui.picking = true; ui.row = install_card::extra0; ui.first = 0; audio_.context(); InvalidateRect(hwnd_, nullptr, FALSE); }
         return;
     }
@@ -132,6 +134,14 @@ void Launcher::gogInstallAccept() {
         if (ui.snapshot.busy()) { gog_service_->cancelInstall(); return; }
         if (ui.snapshot.state == gog::InstallState::completed || ui.snapshot.error == gog::InstallError::cleanup) { gogInstallKey(VK_ESCAPE, false); return; }
         ui.request.variant = ui.snapshot.choices.empty() ? std::string{} : ui.snapshot.choices[ui.variant].id;
+        ui.request.extras.reset();
+        ui.request.extras_only = false;
+        if (ui.asked == gog_install_ui::State::Asked::known) {
+            if (ui.extras_only && !gog_install_ui::extrasChanged(ui)) return;
+            ui.request.extras = epic::extrasChoice(ui.extras);
+            ui.request.extras_only = ui.extras_only;
+            ui.picking = false;
+        }
         if (gog_service_->install(ui.request)) {
             downloadQueued(ui.game.name);
             ui.snapshot.state = gog::InstallState::loading; ui.snapshot.error = gog::InstallError::none;
@@ -171,6 +181,34 @@ void Launcher::gogInstallAccept() {
         });
     }
     InvalidateRect(hwnd_, nullptr, FALSE);
+}
+// GOG's list of installers names the DLC of each: the chosen one's become the dialog's Dodatki.
+void Launcher::syncGogExtras() {
+    auto& ui = gog_install_ui_;
+    using Asked = gog_install_ui::State::Asked;
+    if (ui.game.source != GameSource::gog || ui.steam || ui.snapshot.busy()) return;
+    const auto& choices = ui.snapshot.choices;
+    if (choices.empty()) { if (ui.extras_only && ui.snapshot.state == gog::InstallState::error) ui.asked = Asked::failed; return; }
+    for (const auto& item : ui.extras.items) if (!item.fixed) ui.dlc_switched[item.id] = item.on;
+    const auto& build = choices[static_cast<size_t>(std::clamp(ui.variant, 0, static_cast<int>(choices.size()) - 1))];
+    ui.extras = epic::gogExtras(build, ui.game.name, ui.snapshot.dlc, ui.dlc_switched, ui.game.installed);
+    ui.extras_before.dlc.clear(); // What the game has: Zastosuj waits for something more.
+    for (const auto& item : ui.extras.items) if (item.fixed) ui.extras_before.dlc.push_back(item.id);
+    ui.asked = Asked::known;
+}
+// Dodatki gry… of a GOG game: the DLC it does not have yet, added to its folder.
+void Launcher::openGogExtras(const Game& game) {
+    dismissMenu(); closeQuick(); closeFriends(); closeCategoryMenu(); cancelEnterHold();
+    auto& ui = gog_install_ui_;
+    ui = {}; ui.game = game;
+    ui.request.product = game.source_id; ui.request.install_directory = game.install_directory;
+    ui.request.download_root = knownFolder(FOLDERID_Downloads);
+    ui.request.owner_window = reinterpret_cast<uintptr_t>(hwnd_);
+    ui.snapshot.product = game.source_id; ui.snapshot.state = gog::InstallState::loading;
+    ui.extras_only = ui.picking = true; ui.asked = gog_install_ui::State::Asked::waiting;
+    ui.row = install_card::close;
+    gog_service_->install(ui.request);
+    ui.open = true; InvalidateRect(hwnd_, nullptr, FALSE);
 }
 // The library's own, installed copy of a game (what its installation just became); null while there is none.
 const Game* Launcher::installedCopy(const Game& game) const {
@@ -215,6 +253,18 @@ void Launcher::pollGogInstall() {
     gog_install_ui_.snapshot = std::move(*next);
     auto& status = gog_install_ui_.snapshot;
     gog_install_ui_.variant = std::clamp(gog_install_ui_.variant, 0, std::max(0, static_cast<int>(status.choices.size()) - 1));
+    if (previous_state == gog::InstallState::loading && status.state == gog::InstallState::ready && gog_install_ui_.game.installed) {
+        // The installed build's own row (its variant was written down), not the first one.
+        if (const auto here = store_updates::readGogInstalled(userConfigDirectory(), status.product))
+            for (size_t i = 0; i < status.choices.size(); ++i) if (status.choices[i].id == here->variant) gog_install_ui_.variant = static_cast<int>(i);
+    }
+    if (status.state == gog::InstallState::ready || (gog_install_ui_.extras_only && status.state == gog::InstallState::error)) {
+        syncGogExtras();
+        if (gog_install_ui_.picking && previous_state == gog::InstallState::loading) {
+            gog_install_ui_.first = 0;
+            gog_install_ui_.row = gog_install_ui_.extras.items.empty() ? install_card::close : install_card::extra0;
+        }
+    }
     applyGogInstallProgress();
     if (was_active != status.progress().active()) {
         const auto selected = cards_.empty() ? std::string{} : gameKey(cards_[selected_].game);

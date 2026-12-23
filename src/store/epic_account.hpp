@@ -65,7 +65,8 @@ public:
     virtual void cleanup() {}
     virtual Result install(const Tokens&, const Game&, const gog::InstallRequest&, const Cancel&, const gog::InstallProgress&) = 0;
     virtual Result launch(const Tokens&, const Game&, GameAction&, const Cancel&, bool offline) = 0;
-    virtual Result extras(const Tokens&, const Game&, GameSystem, Extras&, const Cancel&) { return {Failure::unsupported}; }
+    // `early`: the answer before its DLC's sizes are asked for, one by one.
+    virtual Result extras(const Tokens&, const Game&, GameSystem, Extras&, const Cancel&, const std::function<void(const Extras&)>& early) { (void)early; return {Failure::unsupported}; }
 };
 struct ExtrasAnswer { std::string product; GameSystem system = GameSystem::windows; std::optional<Extras> extras; };
 std::unique_ptr<Runner> makeRunner(const std::filesystem::path& root);
@@ -81,7 +82,8 @@ public:
     virtual std::optional<gog::InstallSnapshot> takeInstall() = 0;
     virtual std::optional<LaunchResult> takeLaunch() = 0;
     // The optional parts of a game, for its install dialog. Not an operation: an install, a launch or a
-    // sync started meanwhile comes first and leaves the answer empty.
+    // sync started meanwhile comes first and leaves the answer empty. A game with DLC may be answered twice:
+    // the second time with their sizes.
     virtual void askExtras(const Game&, GameSystem) {}
     virtual std::optional<ExtrasAnswer> takeExtras() { return {}; }
     // An account API call queued for the account worker (which owns the token); its answer is

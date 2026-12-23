@@ -5483,6 +5483,7 @@ constexpr Entry entries[] = {
     {L"Dodaj folder ze zrzutami", L"Add a screenshot folder"},
     {L"Na przykład z gry, emulatora albo nagrywarki. Pliki zostają na swoim miejscu.", L"From a game, an emulator or a recorder, for example. The files stay where they are."},
     {L"Zrzuty z Minecrafta", L"Minecraft screenshots"},
+    {L"DLC do wersji na macOS pobierzesz ze strony GOG.", L"Get the DLC for the macOS version from GOG's website."},
 };
 } // namespace
 

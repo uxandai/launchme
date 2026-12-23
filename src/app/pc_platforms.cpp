@@ -9,6 +9,7 @@
 #endif
 #include "../library/openbnet.hpp"
 #include "../platform/helper_process.hpp"
+#include "../platform/file_io.hpp"
 #include "../platform/text_encoding.hpp"
 #ifndef _WIN32
 #include "../library/heroic.hpp"
@@ -309,7 +310,8 @@ void Launcher::uninstallManagedGame(const Game& game, const GameAction& silent, 
 #else
     const std::shared_ptr<const void> launch;
 #endif
-    work_.start([window = hwnd_, alive = alive_, game, silent, xbox_own, gog_own, run = silent_uninstall_, root = userConfigDirectory(), prefix, launch] {
+    auto dlc = silent ? gogDlcUninstallers(game, installed_programs_()) : std::vector<GameAction>{};
+    work_.start([window = hwnd_, alive = alive_, game, silent, dlc = std::move(dlc), xbox_own, gog_own, run = silent_uninstall_, root = userConfigDirectory(), prefix, launch] {
         auto message = std::make_unique<StoreChangeMessage>();
         message->uninstalled = game.name;
         const auto cancel = [&] { return !alive->load(); };
@@ -335,10 +337,13 @@ void Launcher::uninstallManagedGame(const Game& game, const GameAction& silent, 
             const auto result = run(silent, window, cancel);
             if (result == UninstallResult::refused) message->uninstalled.clear(); // UAC declined: nothing to report.
             message->failed = result == UninstallResult::failed;
+            // Its DLC, unless the game's own uninstaller took them along. One that stays is not the game's failure.
+            if (result == UninstallResult::done) for (const auto& one : dlc) if (file_io::isFile(one.target)) run(one, window, cancel);
             if (result == UninstallResult::done && validStoreGameId(GameSource::gog, game.source_id)) {
                 // A game Launchme's GOG installer put there: its marker would list a leftover folder.
                 std::error_code ec;
-                std::filesystem::remove(root / L"installed" / L"gog" / (text_encoding::wide(game.source_id) + L".path"), ec);
+                for (const auto* kind : {L".path", L".version", L".dlc", L".extras"})
+                    std::filesystem::remove(root / L"installed" / L"gog" / (text_encoding::wide(game.source_id) + kind), ec);
             }
         }
         message->prefix_asked = !prefix.empty();

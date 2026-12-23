@@ -114,8 +114,59 @@ std::optional<InstallerPart> parseInstallerChecksum(std::string_view xml, std::w
     std::transform(part.md5.begin(), part.md5.end(), part.md5.begin(), [](unsigned char c) { return static_cast<char>(std::tolower(c)); });
     part.bytes = *size; return part;
 }
-std::optional<std::vector<InstallerVariant>> parseInstallers(std::string_view text, const std::string& product, GameSystem host) {
-    if (product.empty() || product.size() > 96 || product.find_first_not_of("0123456789") != product.npos) return {};
+namespace {
+bool productId(std::string_view text) { return !text.empty() && text.size() <= 96 && text.find_first_not_of("0123456789") == text.npos; }
+std::optional<GameSystem> systemOf(std::string_view os) {
+    return os == "windows" ? std::optional{GameSystem::windows} : os == "mac" ? std::optional{GameSystem::mac} : os == "linux" ? std::optional{GameSystem::gnu_linux} : std::nullopt;
+}
+// An installer's parts, each only from GOG's own address for this product; empty: not an installer to trust.
+std::vector<std::wstring> downlinks(const json::Value& installer, const std::string& product) {
+    const auto files = installer.get("files");
+    if (!files || files->type != json::Value::Type::array || files->elements.empty() || files->elements.size() > 256) return {};
+    std::vector<std::wstring> out;
+    const auto prefix = "https://api.gog.com/products/" + product + "/downlink/installer/";
+    for (const auto& file : files->elements) {
+        const auto link = field(file, "downlink");
+        if (!link.starts_with(prefix) || !identifier(std::string_view(link).substr(prefix.size()))) return {};
+        out.push_back(text_encoding::wide(link));
+    }
+    return out;
+}
+uint64_t installerBytes(const json::Value& installer) {
+    const auto bytes = installer.get("total_size");
+    return bytes ? number(bytes->text).value_or(0) : 0;
+}
+// The owned DLC for one installer of the game. One GOG describes oddly is left out, not the game.
+void addDlc(InstallerVariant& variant, const json::Value& root, const std::string& language, const std::vector<std::string>& owned) {
+    const auto list = root.get("expanded_dlcs");
+    if (!list || list->type != json::Value::Type::array) return;
+    for (const auto& item : list->elements) {
+        const auto id = item.get("id");
+        if (!id || !productId(id->text) || std::find(owned.begin(), owned.end(), id->text) == owned.end() || variant.choice.dlc.size() >= 256) continue;
+        const auto downloads = item.get("downloads"), installers = downloads ? downloads->get("installers") : nullptr;
+        if (!installers || installers->type != json::Value::Type::array) continue;
+        const json::Value* best = nullptr;
+        int score = -1;
+        for (const auto& installer : installers->elements) {
+            if (systemOf(field(installer, "os")) != variant.choice.system) continue;
+            const auto own = field(installer, "language");
+            const int fits = own == language ? 2 : own == "en" ? 1 : 0;
+            if (fits > score) { best = &installer; score = fits; }
+        }
+        if (!best) continue;
+        if (variant.choice.system == GameSystem::mac) { variant.choice.dlc_on_site = true; continue; }
+        auto links = downlinks(*best, id->text);
+        const auto bytes = installerBytes(*best);
+        auto name = text_encoding::wideLenient(field(item, "title")).substr(0, 200);
+        if (links.empty() || !bytes || name.empty() || name.find_first_of(L"\r\n") != name.npos ||
+            std::any_of(variant.choice.dlc.begin(), variant.choice.dlc.end(), [&](const auto& other) { return other.product == id->text; })) continue;
+        variant.choice.dlc.push_back({id->text, std::move(name), bytes});
+        variant.dlc_downlinks.push_back(std::move(links));
+    }
+}
+}
+std::optional<std::vector<InstallerVariant>> parseInstallers(std::string_view text, const std::string& product, GameSystem host, const std::vector<std::string>& owned) {
+    if (!productId(product)) return {};
     const auto root = json::parse(text);
     const auto id = root ? root->get("id") : nullptr;
     const auto downloads = root ? root->get("downloads") : nullptr;
@@ -124,28 +175,19 @@ std::optional<std::vector<InstallerVariant>> parseInstallers(std::string_view te
     std::vector<InstallerVariant> result;
     std::set<std::string> seen;
     for (const auto& item : list->elements) {
-        const auto os = field(item, "os");
-        const auto system = os == "windows" ? GameSystem::windows : os == "mac" ? GameSystem::mac : GameSystem::gnu_linux;
-        if ((system == GameSystem::gnu_linux && os != "linux") || (system != GameSystem::windows && system != host)) continue;
+        const auto system = systemOf(field(item, "os"));
+        if (!system || (*system != GameSystem::windows && *system != host)) continue;
         InstallerVariant variant;
-        variant.choice.system = system;
+        variant.choice.system = *system;
         variant.choice.id = field(item, "id");
         variant.choice.language = text_encoding::wide(field(item, "language_full"));
         if (variant.choice.language.empty()) variant.choice.language = text_encoding::wide(field(item, "language"));
         variant.choice.version = text_encoding::wide(field(item, "version"));
-        const auto bytes = item.get("total_size");
-        const auto size = bytes ? number(bytes->text) : std::nullopt;
-        const auto files = item.get("files");
+        variant.choice.bytes = installerBytes(item);
+        variant.downlinks = downlinks(item, product);
         if (!identifier(variant.choice.id) || !seen.insert(variant.choice.id).second || variant.choice.language.empty() ||
-            variant.choice.language.size() > 128 || variant.choice.version.size() > 128 || !size || !*size ||
-            !files || files->type != json::Value::Type::array || files->elements.empty() || files->elements.size() > 256) return {};
-        variant.choice.bytes = *size;
-        for (const auto& file : files->elements) {
-            const auto link = field(file, "downlink");
-            const auto prefix = "https://api.gog.com/products/" + product + "/downlink/installer/";
-            if (!link.starts_with(prefix) || !identifier(std::string_view(link).substr(prefix.size()))) return {};
-            variant.downlinks.push_back(text_encoding::wide(link));
-        }
+            variant.choice.language.size() > 128 || variant.choice.version.size() > 128 || !variant.choice.bytes || variant.downlinks.empty()) return {};
+        if (!owned.empty()) addDlc(variant, *root, field(item, "language"), owned);
         result.push_back(std::move(variant));
     }
     std::stable_partition(result.begin(), result.end(), [&](const InstallerVariant& variant) { return variant.choice.system == host; });

@@ -10,7 +10,7 @@
 
 namespace install_card {
 inline constexpr int play = 5, action = 3, close = 4; // Beyond 0…2: the version, the game's folder, the download folder.
-inline constexpr int extras = 2, picked = 6, pick_all = 7, extra0 = 100; // Epic: its optional parts (no download folder there), Gotowe, all or none, the parts themselves.
+inline constexpr int extras = 8, picked = 6, pick_all = 7, extra0 = 100; // The optional parts, Gotowe, all or none, the parts themselves.
 
 // Each store's own colour: the light behind the disc.
 inline uint32_t tone(GameSource source) {
@@ -112,7 +112,7 @@ inline recomps_ui::State of(const gog_install_ui::State& ui) {
             for (size_t i = 0; i < ui.extras.items.size(); ++i) {
                 const auto& item = ui.extras.items[i];
                 std::vector<std::wstring> size;
-                if (item.disk) size.push_back(size_text::of(item.disk));
+                if (item.disk || item.download) size.push_back(size_text::of(item.disk ? item.disk : item.download));
                 card.rows.push_back({Act::option, extra0 + static_cast<int>(i), item.name, item.note, std::move(size), item.on ? recomps_ui::Mark::on : recomps_ui::Mark::off, false});
             }
             card.first = ui.first;
@@ -130,8 +130,11 @@ inline recomps_ui::State of(const gog_install_ui::State& ui) {
             if (early) button(0, tr(L"Graj"), true);
             row(0, gog_install_ui::sourceLabel(ui), listing ? std::wstring(tr(L"Sprawdzam dostępne wersje…")) : gog_install_ui::sourceValue(ui), state.choices.size() > 1, of_count(ui.variant, state.choices.size()));
             row(1, tr(L"Folder gry"), ui.request.install_directory.wstring(), !(ui.game.source == GameSource::battlenet && ui.update), {tr(L"Zmień")});
-            if (ui.game.source == GameSource::epic && (ui.asked == gog_install_ui::State::Asked::waiting || !ui.extras.items.empty()))
-                row(extras, tr(L"Dodatki"), gog_install_ui::extrasText(ui), !ui.extras.items.empty(), ui.extras.items.empty() ? std::vector<std::wstring>{} : std::vector<std::wstring>{tr(L"Zmień")});
+            if (const bool some = !ui.extras.items.empty(); some || ui.asked == gog_install_ui::State::Asked::waiting || gog_install_ui::dlcOnSite(ui)) {
+                std::vector<std::wstring> chips; // How much they are, before the list is opened.
+                if (some) { if (auto size = gog_install_ui::extrasSize(ui); !size.empty()) chips.push_back(std::move(size)); chips.push_back(tr(L"Zmień")); }
+                row(extras, tr(L"Dodatki"), gog_install_ui::extrasText(ui), some, std::move(chips));
+            }
             if (!gog_install_ui::helperInstall(ui.game.source)) row(2, tr(L"Folder pobierania (tymczasowo)"), ui.request.download_root.wstring(), true, {tr(L"Zmień")});
         }
         if (!ui.picking) {

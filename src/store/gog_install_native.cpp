@@ -1,4 +1,5 @@
 #include "gog_install.hpp"
+#include "gog_dlc_note.hpp"
 #include "store_updates.hpp"
 #include "../library/installed_program.hpp"
 #include "../library/mac_build.hpp"
@@ -22,8 +23,10 @@
 #endif
 #include <array>
 #include <chrono>
+#include <algorithm>
 #include <fstream>
 #include <memory>
+#include <sstream>
 #include <vector>
 
 namespace gog {
@@ -62,7 +65,7 @@ InstallError execute(const std::filesystem::path& file, const InstallRequest& re
 std::shared_ptr<const CompatLaunch> gameLaunch(const InstallRequest& request) {
     Game game;
     game.source = GameSource::gog; game.kind = GameKind::store;
-    game.source_id = request.product; game.install_directory = request.install_directory;
+    game.source_id = request.dlc_of.empty() ? request.product : request.dlc_of; game.install_directory = request.install_directory;
     return launch_options_store::compatLaunch(game);
 }
 InstallError prepare(const InstallRequest& request) {
@@ -81,7 +84,9 @@ InstallError unpackNative(const std::filesystem::path& file, const InstallReques
     fs::create_directories(staging, ec);
     if (ec) return InstallError::storage;
     const auto extension = file.extension();
-    const bool unpacked = extension == ".sh" ? unpack::zip(file, "data/noarch/", staging, cancel) :
+    // A DLC adds to the game's own files; its start.sh and title are not the game's.
+    const bool dlc = !request.dlc_of.empty();
+    const bool unpacked = extension == ".sh" ? unpack::zip(file, dlc ? "data/noarch/game/" : "data/noarch/", dlc ? staging / "game" : staging, cancel) :
         extension == ".pkg" ? unpack::package(file, staging, cancel) : extension == ".dmg" && unpack::archive(file, staging, cancel);
     auto result = unpacked ? InstallError::none : InstallError::installer;
     if (unpacked && !cancel() && !unpack::merge(staging, request.install_directory)) result = InstallError::storage;
@@ -112,7 +117,24 @@ bool remember(const InstallRequest& request) {
     return atomic_file::write(config / L"installed" / L"gog" / (text_encoding::wide(request.product) + L".path"),
         text_encoding::utf8(request.install_directory.wstring()));
 }
+std::filesystem::path dlcFile(const std::filesystem::path& config, const std::string& product) {
+    return config / L"installed" / L"gog" / (text_encoding::wide(product) + L".dlc");
+}
+// GOG's installers leave goggame-<product>.info, for a DLC too.
+std::filesystem::path infoFile(const std::filesystem::path& directory, const std::string& product) {
+    return directory / (L"goggame-" + text_encoding::wide(product) + L".info");
+}
+bool rememberDlc(const InstallRequest& request) {
+    if (request.system == GameSystem::windows && !file_io::isFile(infoFile(request.install_directory, request.product))) return false;
+    const auto config = userConfigDirectory();
+    auto all = installedDlc(config, request.dlc_of, request.install_directory);
+    if (std::find(all.begin(), all.end(), request.product) == all.end()) all.push_back(request.product);
+    std::string text = text_encoding::utf8(request.install_directory.wstring()) + '\n';
+    for (const auto& id : all) text += id + '\n';
+    return atomic_file::write(dlcFile(config, request.dlc_of), text);
+}
 bool detect(const InstallRequest& request) {
+    if (!request.dlc_of.empty()) return rememberDlc(request);
     if (request.system != GameSystem::windows) return !nativeGame(request.install_directory).program.empty() && remember(request);
     const auto file = request.install_directory / (L"goggame-" + text_encoding::wide(request.product) + L".info");
     std::ifstream input(file, std::ios::binary | std::ios::ate);
@@ -130,6 +152,26 @@ bool detect(const InstallRequest& request) {
     }
     return false;
 }
+}
+std::vector<std::string> installedDlc(const std::filesystem::path& config, const std::string& product, const std::filesystem::path& directory) {
+    std::vector<std::string> out;
+    const auto digits = [](std::string_view id) { return !id.empty() && id.size() <= 96 && id.find_first_not_of("0123456789") == id.npos; };
+    if (!digits(product) || !directory.is_absolute()) return out;
+    const auto add = [&](std::string id) { if (digits(id) && id != product && out.size() < 512 && std::find(out.begin(), out.end(), id) == out.end()) out.push_back(std::move(id)); };
+    // Launchme's own list, of this very folder: the folder first, a DLC on every other line.
+    std::istringstream list(file_io::readText(dlcFile(config, product), 65536));
+    std::string line;
+    if (std::getline(list, line) && line == text_encoding::utf8(directory.wstring())) while (std::getline(list, line)) add(line);
+    std::error_code ec;
+    int seen = 0;
+    for (std::filesystem::directory_iterator it(directory, ec), end; !ec && it != end && seen++ < 20000; it.increment(ec)) {
+        const auto name = text_encoding::utf8Lenient(it->path().filename().wstring());
+        if (!name.starts_with("goggame-") || !name.ends_with(".info")) continue;
+        const auto root = json::parse(file_io::readTextWithoutBom(it->path(), 2 * 1024 * 1024));
+        const auto id = root ? root->get("gameId") : nullptr, base = root ? root->get("rootGameId") : nullptr;
+        if (id && (!base || base->text == product)) add(id->text);
+    }
+    return out;
 }
 NativeGame nativeGame(const std::filesystem::path& directory) {
     NativeGame game;
@@ -169,6 +211,8 @@ bool uninstallOwn(const std::filesystem::path& config, const std::string& produc
     std::filesystem::remove_all(directory, ec);
     if (ec || std::filesystem::exists(directory, ec)) return false;
     std::filesystem::remove(store_updates::gogVersionFile(config, product), ec);
+    std::filesystem::remove(dlcFile(config, product), ec);
+    std::filesystem::remove(extrasFile(config, product), ec);
     return std::filesystem::remove(markerFile(config, product), ec) && !ec;
 }
 #ifndef _WIN32
@@ -185,10 +229,12 @@ InstallOperations nativeInstallOperations() {
                 result == DownloadError::invalid_response ? InstallError::manifest : InstallError::network;
         }, checksum, execute, detect,
 #ifdef _WIN32
-        {}
+        {},
 #else
-        prepare
+        prepare,
 #endif
+        [](const InstallRequest& request) { return installedDlc(userConfigDirectory(), request.product, request.install_directory); },
+        [](const std::string& product, bool has) { atomic_file::write(extrasFile(userConfigDirectory(), product), has ? "1" : "0"); }
     };
 }
 }

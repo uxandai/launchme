@@ -421,12 +421,26 @@ public:
         if (!atomic_file::write(marker, utf8(dir.wstring()))) return {Failure::storage};
         return dlc_ok ? Result{} : Result{Failure::helper}; // The game can be played; Ponów asks for its DLC again.
     }
-    Result extras(const Tokens& t, const Game& game, GameSystem system, Extras& out, const Cancel& cancel) override {
+    Result extras(const Tokens& t, const Game& game, GameSystem system, Extras& out, const Cancel& cancel, const std::function<void(const Extras&)>& early) override {
         if (!game.epic_partner.empty() || !identifier(game.source_id)) return {Failure::unsupported};
         std::filesystem::path exe; auto result = setup(exe, cancel); if (!result) return result;
         auto lock = lockProfile(profile_); if (!lock) return {Failure::storage};
         Credentials credentials(profile_); if (!credentials.write(t)) return {Failure::storage};
-        return ask(exe, game.source_id, system, cancel, out);
+        result = ask(exe, game.source_id, system, cancel, out);
+        if (!result) return result;
+        // A DLC's size is only in its own build: a few seconds for each, so the list itself does not wait.
+        const auto unknown = [](const Extra& item) { return item.dlc && !item.disk; };
+        if (std::none_of(out.items.begin(), out.items.end(), unknown)) return {};
+        if (early) early(out);
+        constexpr int most = 24;
+        int asked = 0;
+        for (auto& item : out.items) {
+            if (!unknown(item) || asked++ >= most) continue;
+            if (cancel()) return {Failure::cancelled};
+            const auto proc = operations_.invoke(exe, profile_, {L"info", wide(item.id), L"--json", L"--platform", system == GameSystem::mac ? L"Mac" : L"Windows"}, cancel, {});
+            if (proc.ok) readDlcSize(proc.output, item);
+        }
+        return {};
     }
     Result launch(const Tokens& t, const Game& game, GameAction& action, const Cancel& cancel, bool offline) override {
         if (!game.epic_managed || !identifier(game.source_id)) return {Failure::unsupported};
@@ -564,7 +578,7 @@ std::vector<Game> installedGames(const std::filesystem::path& root) {
         Game g; g.kind = GameKind::store; g.source = GameSource::epic; g.source_id = id; g.epic_managed = true;
         g.name = text_encoding::wideLenient(field(item, "title")); if (g.name.empty()) continue;
         g.install_directory = dir; g.executable = executable; g.manifest_path = marker;
-        g.epic_extras = readText(extrasMark(root, id), 16) != "0"; // Not asked yet: it may have some.
+        g.extras = readText(extrasMark(root, id), 16) != "0"; // Not asked yet: it may have some.
         if (const auto* sz = item.get("install_size"); sz && sz->type == json::Value::Type::number && sz->numeric > 0)
             g.size_bytes = static_cast<uint64_t>(sz->numeric);
         g.play_action = {executable.wstring(), {}, executable.parent_path(), ActionKind::play};

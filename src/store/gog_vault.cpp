@@ -27,7 +27,7 @@ bool valid(const Session& session) {
         if (game.source != GameSource::gog || game.kind != GameKind::store || game.installed || game.app_id ||
             !decimal(game.source_id) || !seen.insert(game.source_id).second || !safe(text_encoding::utf8(game.name), 2048) ||
             static_cast<int>(game.visibility) < 0 || static_cast<int>(game.visibility) > 2) return false;
-    return true;
+    return session.dlc.size() <= 10000 && std::all_of(session.dlc.begin(), session.dlc.end(), decimal);
 }
 class DpapiVault final : public Vault {
     std::filesystem::path file_;
@@ -43,17 +43,22 @@ public:
         std::istringstream data(*text); SecureZeroMemory(text->data(), text->size());
         data.imbue(std::locale::classic());
         Session session; std::string header; size_t count = 0;
-        if (!(data >> header) || (header != "launchme-gog-v1" && header != "launchme-gog-v2") ||
+        if (!(data >> header) || (header != "launchme-gog-v1" && header != "launchme-gog-v2" && header != "launchme-gog-v3") ||
             !(data >> std::quoted(session.tokens.client) >> std::quoted(session.tokens.user) >> std::quoted(session.tokens.access) >>
                 std::quoted(session.tokens.refresh) >> session.tokens.expires >> session.synced_at >> count) || count > 10000) return {Failure::storage};
         for (size_t i = 0; i < count; ++i) {
             Game game; std::string name; int visibility = 0;
             if (!(data >> std::quoted(game.source_id) >> std::quoted(name) >> visibility) || visibility < 0 || visibility > 2) return {Failure::storage};
-            if (header == "launchme-gog-v2" && !(data >> game.added_at)) return {Failure::storage};
+            if (header != "launchme-gog-v1" && !(data >> game.added_at)) return {Failure::storage};
             game.added_at = library_time::seconds(game.added_at);
             game.source = GameSource::gog; game.kind = GameKind::store; game.installed = false;
             game.name = text_encoding::wide(name); game.visibility = static_cast<GameVisibility>(visibility);
             session.games.push_back(std::move(game));
+        }
+        if (header == "launchme-gog-v3") {
+            if (!(data >> count) || count > 10000) return {Failure::storage};
+            session.dlc.resize(count);
+            for (auto& product : session.dlc) if (!(data >> product)) return {Failure::storage};
         }
         data >> std::ws;
         if (!data.eof() || !valid(session)) return {Failure::storage};
@@ -62,10 +67,12 @@ public:
     bool save(const Session& session) override {
         if (!valid(session)) return false;
         std::ostringstream data; data.imbue(std::locale::classic());
-        data << "launchme-gog-v2\n" << std::quoted(session.tokens.client) << ' ' << std::quoted(session.tokens.user) << ' ' <<
+        data << "launchme-gog-v3\n" << std::quoted(session.tokens.client) << ' ' << std::quoted(session.tokens.user) << ' ' <<
             std::quoted(session.tokens.access) << ' ' << std::quoted(session.tokens.refresh) << ' ' << session.tokens.expires << ' ' <<
             session.synced_at << ' ' << session.games.size() << '\n';
         for (const auto& game : session.games) data << std::quoted(game.source_id) << ' ' << std::quoted(text_encoding::utf8(game.name)) << ' ' << static_cast<int>(game.visibility) << ' ' << game.added_at << '\n';
+        data << session.dlc.size() << '\n';
+        for (const auto& product : session.dlc) data << product << '\n';
         auto text = data.str();
         const bool saved = protected_file::write(file_, text, L"Launchme GOG account");
         SecureZeroMemory(text.data(), text.size());

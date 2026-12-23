@@ -151,6 +151,7 @@ std::optional<Extras> readExtras(std::string_view info, std::string_view names, 
 void toggleExtra(Extras& extras, size_t index) {
     if (index >= extras.items.size()) return;
     auto& item = extras.items[index];
+    if (item.fixed) return;
     item.on = !item.on;
     for (auto& other : extras.items) {
         if (item.on && holds(item, other)) other.on = true;
@@ -161,12 +162,51 @@ ExtraSizes chosenSizes(const Extras& extras) {
     std::set<std::string> tags(extras.required.begin(), extras.required.end());
     ExtraSizes sum;
     tags.insert("");
-    for (const auto& item : extras.items) if (item.on) { tags.insert(item.tags.begin(), item.tags.end()); if (item.dlc) sum.disk += item.disk; }
+    for (const auto& item : extras.items) if (item.on) { tags.insert(item.tags.begin(), item.tags.end()); if (item.dlc) { sum.disk += item.disk; sum.download += item.download; } }
     for (const auto& tag : tags) if (const auto found = extras.sizes.find(tag); found != extras.sizes.end()) {
         sum.disk += found->second.disk;
         sum.download += found->second.download;
     }
     return sum;
+}
+ExtraSizes partSizes(const Extras& extras, bool all) {
+    auto copy = extras;
+    if (all) for (auto& item : copy.items) item.on = true;
+    const auto with = chosenSizes(copy);
+    for (auto& item : copy.items) item.on = false;
+    const auto without = chosenSizes(copy);
+    return {with.disk - without.disk, with.download - without.download};
+}
+bool readDlcSize(std::string_view info, Extra& dlc) {
+    const auto root = json::parse(info);
+    const auto* manifest = root && root->type == Type::object ? object(&*root, "manifest") : nullptr;
+    const auto disk = bytes(manifest, "disk_size");
+    if (!disk) return false;
+    dlc.disk = disk;
+    dlc.download = bytes(manifest, "download_size");
+    return true;
+}
+Extras gogExtras(const gog::InstallerChoice& choice, std::wstring_view game, const std::vector<std::string>& here, const std::map<std::string, bool>& switched, bool installed) {
+    // "Cyberpunk 2077: Phantom Liberty", "Cyberpunk 2077 REDmod": in the game's own dialog, what comes after its name.
+    const auto short_name = [&](const std::wstring& title) {
+        if (game.empty() || title.size() <= game.size() || !title.starts_with(game)) return title;
+        const auto rest = title.find_first_not_of(L" :-\u2013\u2014", game.size());
+        return rest == game.size() || rest == title.npos || title.size() - rest < 3 ? title : title.substr(rest);
+    };
+    Extras out;
+    out.installed = installed;
+    out.sizes[""].download = choice.bytes;
+    for (const auto& dlc : choice.dlc) {
+        Extra item;
+        item.id = dlc.product; item.name = short_name(dlc.name); item.download = dlc.bytes; item.dlc = true;
+        item.fixed = std::find(here.begin(), here.end(), dlc.product) != here.end();
+        item.on = item.fixed || !installed;
+        item.note = item.fixed ? std::wstring(L"DLC · ") + tr(L"Zainstalowany") : std::wstring(L"DLC");
+        if (const auto old = switched.find(item.id); !item.fixed && old != switched.end()) item.on = old->second;
+        out.items.push_back(std::move(item));
+    }
+    std::stable_sort(out.items.begin(), out.items.end(), [](const Extra& a, const Extra& b) { return a.fixed != b.fixed ? b.fixed : a.name < b.name; });
+    return out;
 }
 gog::ExtrasChoice extrasChoice(const Extras& extras) {
     gog::ExtrasChoice out;
