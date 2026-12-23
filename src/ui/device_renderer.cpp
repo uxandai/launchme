@@ -71,7 +71,7 @@ void Renderer::drawDevices() {
                  DWRITE_TEXT_ALIGNMENT_CENTER);
         const auto ink = drawButton(box(button), state.selected == 0 ? arrival(context_->device_glide, button) : 0.0f, 1, false);
         const float inset = (button.bottom - button.top) * 0.5f - 6; // Clear of the rounded ends.
-        textLine(tr(L"Sparuj kontroler"), button.left + inset, (button.top + button.bottom) * 0.5f, button.right - button.left - 2 * inset, action_font_.Get(), ink);
+        labelLine(tr(L"Sparuj kontroler"), button.left + inset, (button.top + button.bottom) * 0.5f, button.right - button.left - 2 * inset, action_font_.Get(), ink);
         draw_status(); return;
     }
     if (state.gallery()) { drawControllerGallery(); draw_status(); return; }
@@ -91,7 +91,7 @@ void Renderer::drawDevices() {
         if (row.action) { // Lighter glass on the focused row.
             const auto ink = drawButton(box(button), 0, 1, false, i == state.selected, !state.data.busy);
             const float inset = (button.bottom - button.top) * 0.5f - 6;
-            textLine(row.actionLabel(), button.left + inset, y, button.right - button.left - 2 * inset,
+            labelLine(row.actionLabel(), button.left + inset, y, button.right - button.left - 2 * inset,
                 action_font_.Get(), ink, DWRITE_TEXT_ALIGNMENT_CENTER);
         }
         if (row.checked) {

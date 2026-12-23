@@ -253,7 +253,7 @@ void Renderer::drawThemeCard(const theme_ui::Option& option, int index, float le
     case Look::text: break;
     }
     if (!swatch) {
-        textLine(card.label, left + 14, bottom - 17, right - left - 24, settings_body_font_.Get(), gray(1, chosen ? 0.97f : 0.6f));
+        labelLine(card.label, left + 14, bottom - 17, right - left - 24, settings_body_font_.Get(), gray(1, chosen ? 0.97f : 0.6f));
         if (chosen) { // The tick the settings' choices carry, as a badge in the corner.
             const float x = right - 20, y = top + 20;
             brush(gray(0, 0.6f)); target_->FillEllipse(D2D1::Ellipse(D2D1::Point2F(x, y), 11, 11), solid_.Get());
@@ -402,7 +402,7 @@ void Renderer::drawThemeStudio() {
         if (state.hover.kind == theme_ui::Hit::close) fill(back, gray(1, 0.14f), 18);
         drawBackArrow(render_detail::box(back), gray(0.96f, 0.92f));
         const auto title = layout.title();
-        textLine(tr(L"Dostosuj wygląd"), title.left, 106, title.right - title.left, settings_heading_font_.Get(), gray(0.96f));
+        labelLine(tr(L"Dostosuj wygląd"), title.left, 106, title.right - title.left, settings_heading_font_.Get(), gray(0.96f));
     }
     {
         const float tab_w = layout.tabWidth(), x = layout.tabsLeft() + state.tab_pos * tab_w;
@@ -413,7 +413,7 @@ void Renderer::drawThemeStudio() {
             const bool hovered = state.hover.kind == theme_ui::Hit::tab && state.hover.index == i && i != state.tab;
             if (hovered) fill({r.left + 2, r.top, r.right - 2, r.bottom}, gray(1, 0.1f), 20);
             const float away = std::clamp(std::abs(static_cast<float>(i) - state.tab_pos), 0.0f, 1.0f);
-            textLine(tr(theme_ui::tab_names[i]), r.left, middle(r), r.right - r.left, settings_body_font_.Get(),
+            labelLine(tr(theme_ui::tab_names[i]), r.left + 7, middle(r), r.right - r.left - 14, settings_body_font_.Get(),
                      gray(std::lerp(0.08f, 0.72f, away)), DWRITE_TEXT_ALIGNMENT_CENTER);
         }
         const float cy = middle(first);
@@ -445,7 +445,7 @@ void Renderer::drawThemeStudio() {
         };
         switch (o.kind) {
         case Kind::cards:
-            textLine(o.title, r.left + 4, r.top + 12, r.right - r.left - 8, settings_body_font_.Get(), gray(1, 0.55f));
+            labelLine(o.title, r.left + 4, r.top + 12, r.right - r.left - 8, settings_body_font_.Get(), gray(1, 0.55f));
             for (int c = 0; c < static_cast<int>(o.cards.size()); ++c) {
                 const auto cr = layout.card(state.options, i, c, scroll);
                 if (cr.right < layout.listClip().left || cr.left > layout.listClip().right) continue;
@@ -469,7 +469,7 @@ void Renderer::drawThemeStudio() {
         }
         case Kind::slider: {
             row_panel(false);
-            textLine(o.title, r.left + 22, middle(r), r.right - r.left - 400, settings_body_font_.Get(), name_ink);
+            labelLine(o.title, r.left + 22, middle(r), r.right - r.left - 400, settings_body_font_.Get(), name_ink);
             const auto t = layout.track(r), m = layout.minus(r), p = layout.plus(r);
             for (const auto* button : {&m, &p}) {
                 const bool hovered = state.hover.index == i && state.hover.kind == (button == &m ? theme_ui::Hit::minus : theme_ui::Hit::plus);
@@ -484,12 +484,12 @@ void Renderer::drawThemeStudio() {
         }
         case Kind::action: {
             row_panel(false);
-            textLine(o.title, r.left + 22, middle(r), r.right - r.left - 260, settings_body_font_.Get(), name_ink);
+            labelLine(o.title, r.left + 22, middle(r), r.right - r.left - 260, settings_body_font_.Get(), name_ink);
             const auto b = box(layout.actionButton(r));
             const bool hovered = state.hover.index == i && state.hover.kind == theme_ui::Hit::action;
             const bool bin_focus = focused && o.trash && state.card == 1;
             const auto ink = drawButton(b, focused && !bin_focus ? 1.0f : 0.0f, 1, false, hovered);
-            textLine(o.value, b.left, (b.top + b.bottom) * 0.5f, b.right - b.left, settings_body_font_.Get(), ink, DWRITE_TEXT_ALIGNMENT_CENTER);
+            labelLine(o.value, b.left, (b.top + b.bottom) * 0.5f, b.right - b.left, settings_body_font_.Get(), ink, DWRITE_TEXT_ALIGNMENT_CENTER);
             if (o.trash) { // A bin beside it: red under the pointer.
                 const auto t = layout.trashButton(r);
                 const bool over = state.hover.index == i && state.hover.kind == theme_ui::Hit::trash;

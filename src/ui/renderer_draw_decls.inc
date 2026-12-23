@@ -159,6 +159,10 @@ private:
     // One line whose capitals are centred on `center_y` (a row's or control's centre line).
     void textLine(const std::wstring& value, float x, float center_y, float width, IDWriteTextFormat* format,
                   D2D1_COLOR_F ink, std::optional<DWRITE_TEXT_ALIGNMENT> alignment = {});
+    // textLine for the interface's own short words in a place of a fixed width (a button, a caption): in a language
+    // where they are longer they get smaller, to 80 % at most, before an ellipsis. Not for games' titles.
+    void labelLine(const std::wstring& value, float x, float center_y, float width, IDWriteTextFormat* format,
+                   D2D1_COLOR_F ink, std::optional<DWRITE_TEXT_ALIGNMENT> alignment = {});
     // textLine for a name that may not fit: instead of an ellipsis it fades out on the right and, while
     // moving (the focused row), glides to its end and back after a 2 s rest at each end (marqueeActive).
     // `alignment`: where a name that fits sits (a long one always starts at the left).

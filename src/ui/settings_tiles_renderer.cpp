@@ -78,14 +78,14 @@ void Renderer::drawSettingsTiles(const settings_ui::Layout& layout, const settin
                 const Rect change{t.right - 116, t.top + 22, t.right - 20, t.top + 62};
                 // A glass pill (Settings is frosted already), white while its tile has the focus.
                 const auto ink = drawButton(box(change), lit && !state.editing ? 1.0f : 0.0f, 1, false);
-                textLine(tile.action, change.left + 14, (change.top + change.bottom) * 0.5f, change.right - change.left - 40, body, ink);
+                labelLine(tile.action, change.left + 14, (change.top + change.bottom) * 0.5f, change.right - change.left - 40, body, ink);
                 chevron(change.right - 18, (change.top + change.bottom) * 0.5f, 1, ink);
             }
             const float y = t.bottom - 34, bar_left = t.left + 26, bar_right = t.right - 128;
             draw(ui::Slider{.left = bar_left, .right = bar_right, .y = y, .level = tile.level, .available = tile.level >= 0, .muted = tile.muted});
             const std::wstring level = tile.level < 0 ? L"-" : tile.muted ? std::wstring(tr(L"Wyciszone")) :
                                        std::to_wstring(static_cast<int>(std::lround(tile.level * 100))) + L"%";
-            textLine(level, bar_right + 12, y, t.right - bar_right - 32, body, gray(0.8f), DWRITE_TEXT_ALIGNMENT_TRAILING);
+            labelLine(level, bar_right + 12, y, t.right - bar_right - 32, body, gray(0.8f), DWRITE_TEXT_ALIGNMENT_TRAILING);
             continue;
         }
         drawPadTile(tile, t, lit);
@@ -171,14 +171,14 @@ void Renderer::drawPadTile(const settings_ui::Tile& tile, settings_ui::Rect t, b
         }
     }
     const float text_left = t.left + 18, text_width = t.right - t.left - 36;
-    textLine(tile.title, text_left, picture_bottom + 22, text_width, menu_font_.Get(), gray(0.96f));
+    labelLine(tile.title, text_left, picture_bottom + 22, text_width, menu_font_.Get(), gray(0.96f));
     drawPadStatus(tile, text_left, picture_bottom + 48, text_width, false);
     if (!tile.action.empty()) {
         const Rect action{t.left + 16, t.bottom - 58, t.right - 16, t.bottom - 16};
         // A glass pill (its panel is frosted already), white on the focused tile.
         const auto ink = drawButton(box(action), lit ? 1.0f : 0.0f, 1, false);
         const float inset = (action.bottom - action.top) * 0.5f; // Clear of the rounded ends.
-        textLine(tile.action, action.left + inset, (action.top + action.bottom) * 0.5f, action.right - action.left - 2 * inset,
+        labelLine(tile.action, action.left + inset, (action.top + action.bottom) * 0.5f, action.right - action.left - 2 * inset,
                  settings_body_font_.Get(), ink, DWRITE_TEXT_ALIGNMENT_CENTER);
     }
 }

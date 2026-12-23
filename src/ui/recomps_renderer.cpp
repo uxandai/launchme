@@ -270,13 +270,13 @@ void Renderer::drawRecompButtons(const State& ui, const Layout& layout, float al
         if (desk) {
             const float hover = smoothHover(0x5EC00000u + static_cast<uint32_t>(i), ui.hover == i);
             desktopButton(place, item.primary ? 2 : 1, hover, false, item.enabled, 0, item.danger ? std::wstring{} : item.label);
-            if (item.danger) textLine(item.label, r.left + 6, (r.top + r.bottom) * 0.5f, r.right - r.left - 12, desktop_button_font_.Get(), palette::danger(alpha), DWRITE_TEXT_ALIGNMENT_CENTER);
+            if (item.danger) labelLine(item.label, r.left + 6, (r.top + r.bottom) * 0.5f, r.right - r.left - 12, desktop_button_font_.Get(), palette::danger(alpha), DWRITE_TEXT_ALIGNMENT_CENTER);
             if (focused) desktopFocusRing(place, 8);
             continue;
         }
         auto ink = drawButton(r, focused ? 1.0f : 0.0f, alpha, false, ui.hover == i, item.enabled);
         if (item.danger && !focused) ink = palette::danger(alpha);
-        textLine(item.label, r.left + 16, (r.top + r.bottom) * 0.5f, r.right - r.left - 32, action_font_.Get(), ink, DWRITE_TEXT_ALIGNMENT_CENTER);
+        labelLine(item.label, r.left + 16, (r.top + r.bottom) * 0.5f, r.right - r.left - 32, action_font_.Get(), ink, DWRITE_TEXT_ALIGNMENT_CENTER);
     }
 }
 

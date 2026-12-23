@@ -327,7 +327,7 @@ void Renderer::drawTourCard(const TourView& tour) {
     // Title on the buttons' row.
     const float row = layout.rowMiddle();
     const float title_right = layout.button(tour.back ? tour::back : tour::skip).left - 18;
-    textLine(tour.title, text_left, row, title_right - text_left, category_font_.Get(), gray(0.96f, content));
+    labelLine(tour.title, text_left, row, title_right - text_left, category_font_.Get(), gray(0.96f, content));
     if (!tour.tag.empty()) {
         ComPtr<IDWriteTextLayout> measured;
         DWRITE_TEXT_METRICS metrics{};

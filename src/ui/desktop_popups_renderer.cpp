@@ -48,7 +48,7 @@ void Renderer::drawDesktopMenuPanel(Rect panel, const std::vector<MenuItem>& ite
             textLine(item.shortcut, right - w, cy, w + 2, desktop_small_font_.Get(), gray(item.enabled ? 0.52f : 0.36f));
             right -= w + 12;
         }
-        textLine(item.label, r.left + 36, item.line.empty() ? cy : cy - 9, right - r.left - 36, desktop_font_.Get(), ink);
+        labelLine(item.label, r.left + 36, item.line.empty() ? cy : cy - 9, right - r.left - 36, desktop_font_.Get(), ink);
         if (!item.line.empty()) textLine(item.line, r.left + 36, cy + 10, right - r.left - 36, desktop_small_font_.Get(), palette::muted());
     }
     target_->PopAxisAlignedClip();

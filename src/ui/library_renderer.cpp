@@ -159,7 +159,7 @@ void Renderer::drawFilterMenu() {
                             i == library_ui::installed_row ? state.options.installed_only : (state.options.filters & library_view::filterBit(filter)) != 0;
         const std::wstring label = order ? library_view::label(static_cast<library_view::Order>(i)) :
                                    i == library_ui::installed_row ? tr(L"Tylko zainstalowane") : library_view::label(filter);
-        textLine(label, r.left + 20, cy, r.right - r.left - 70, menu_font_.Get(), gray(0.96f, alpha));
+        labelLine(label, r.left + 20, cy, r.right - r.left - 70, menu_font_.Get(), gray(0.96f, alpha));
         if (order) {
             if (!active) continue;
             const auto ink = uiAccent(alpha);
@@ -266,7 +266,7 @@ void Renderer::drawViewDrawer() {
                 break;
             }
             if (toggle) {
-                textLine(label, r.left + x + 24, (r.top + r.bottom) * 0.5f, r.right - r.left - 98, menu_font_.Get(), palette::text(options_alpha));
+                labelLine(label, r.left + x + 24, (r.top + r.bottom) * 0.5f, r.right - r.left - 98, menu_font_.Get(), palette::text(options_alpha));
                 const float tx = r.right + x - 60, ty = (r.top + r.bottom) * 0.5f;
                 brush(checked ? uiAccent(options_alpha * 0.7f) : gray(1, 0.12f * options_alpha));
                 target_->FillRoundedRectangle(pill(D2D1::RectF(tx, ty - 11, tx + 36, ty + 11)), solid_.Get());
@@ -606,7 +606,7 @@ void Renderer::drawLibraryFacts(settings_ui::Rect rect, float alpha, bool metada
     const float label_width = std::min(96.0f, width * 0.3f);
     for (size_t i = 0; i < rows.size(); ++i) {
         const float y = start + step * (static_cast<float>(i) + 0.5f);
-        textLine(rows[i].first, left, y, label_width, settings_body_font_.Get(), palette::muted(alpha));
+        labelLine(rows[i].first, left, y, label_width, settings_body_font_.Get(), palette::muted(alpha));
         textLine(rows[i].second, left + label_width + 12, y, width - label_width - 12, settings_body_font_.Get(), palette::text(alpha));
     }
 }

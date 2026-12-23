@@ -97,7 +97,7 @@ void Renderer::drawSettings() {
     };
     // button_font_ is centre-aligned: a caption centred in its rectangle.
     const auto centered = [&](const std::wstring& value, Rect r, D2D1_COLOR_F ink) {
-        textLine(value, r.left, middle(r), r.right - r.left, settings_body_font_.Get(), ink, DWRITE_TEXT_ALIGNMENT_CENTER);
+        labelLine(value, r.left, middle(r), r.right - r.left, settings_body_font_.Get(), ink, DWRITE_TEXT_ALIGNMENT_CENTER);
     };
     // PSfive's pills: glass over the frosted backdrop, the focused one white. Returns the ink.
     const auto button = [&](Rect r, bool focused, bool hovered, bool enabled = true) {
@@ -176,7 +176,7 @@ void Renderer::drawSettings() {
             const float base = active ? 0.96f : 0.57f;
             const auto ink = gray(on_pill ? std::lerp(base, 0.08f, solid) : base);
             drawSettingsIcon(i, r.left + 34, y, ink);
-            textLine(tr(categories[i].title), r.left + 62, y, r.right - r.left - 74, category_font_.Get(), ink);
+            labelLine(tr(categories[i].title), r.left + 62, y, r.right - r.left - 74, category_font_.Get(), ink);
         }
         drawBackArrow(box(back), gray(on_pill ? std::lerp(0.96f, 0.08f, solid) : 0.96f, 0.92f), 6.0f);
     };
@@ -381,7 +381,7 @@ void Renderer::drawSettings() {
             const bool shape = item.id == Id::tile_shape;
             if (shape) shapePreview(field.left + 18, y, item.choice);
             const float value_left = field.left + (shape ? 66 : 22);
-            textLine(item.value, value_left, y, field.right - value_left - 44, body, ink);
+            labelLine(item.value, value_left, y, field.right - value_left - 44, body, ink);
             chevron(field.right - 24, y, 1, faint(ink, 0.75f));
         } else if (item.control == Control::count) {
             // A total that opens its list: the number large and bold, a chevron after it.

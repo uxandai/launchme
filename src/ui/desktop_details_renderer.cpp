@@ -273,7 +273,7 @@ void Renderer::drawDesktopDetails() {
             brush(gray(1, 0.05f));
             target_->FillRectangle(D2D1::RectF(left, main_y, main_right, main_y + 1), solid_.Get());
             const float label_w = std::min(130.0f, (main_right - left) * 0.32f);
-            textLine(tr(label), left, main_y + 18, label_w, desktop_font_.Get(), palette::muted());
+            labelLine(tr(label), left, main_y + 18, label_w, desktop_font_.Get(), palette::muted());
             const int studio = value == &details->developer ? 0 : value == &details->publisher ? 1 : -1;
             const SheetHit studio_hit{Kind::tile, -1, static_cast<int>(studio == 0 ? DetailsExtra::developer : DetailsExtra::publisher)};
             const bool over_studio = studio >= 0 && hover(studio_hit) > 0;
@@ -298,7 +298,7 @@ void Renderer::drawDesktopDetails() {
         desktopCard(card, 10, 0.0f, 0.80f);
         const float half = (card.right - card.left) * 0.5f;
         const auto stat = [&](float x, const wchar_t* label, const std::wstring& value) {
-            textLine(tr(label), x, card.top + 24, half - 28, desktop_label_font_.Get(), palette::muted());
+            labelLine(tr(label), x, card.top + 24, half - 28, desktop_label_font_.Get(), palette::muted());
             textLine(value.empty() ? L"-" : value, x, card.top + 50, half - 28, desktop_strong_font_.Get(), palette::text());
         };
         stat(card.left + 16, trKey(L"Czas gry"), view.playtime);

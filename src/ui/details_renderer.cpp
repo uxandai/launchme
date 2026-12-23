@@ -377,7 +377,7 @@ void Renderer::drawDetails() {
         const float label_width = std::min(130.0f, (r.right - r.left - 48) * 0.36f);
         for (size_t i = 0; i < rows.size(); ++i) {
             const float y = top + step * (static_cast<float>(i) + 0.5f) - 4;
-            textLine(rows[i].first, r.left + 24, y, label_width, settings_body_font_.Get(), palette::muted());
+            labelLine(rows[i].first, r.left + 24, y, label_width, settings_body_font_.Get(), palette::muted());
             textLine(rows[i].second.empty() ? L"-" : rows[i].second, r.left + 24 + label_width + 12, y, r.right - r.left - 60 - label_width,
                      settings_body_font_.Get(), gray(0.95f));
         }

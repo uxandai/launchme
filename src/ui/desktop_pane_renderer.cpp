@@ -174,7 +174,7 @@ void Renderer::drawDesktopPane(const Layout& layout, const View& view) {
             desktopGlyph(glyph::chevron_right, cell.right - 12, stats.top + 43, 9, gray(0.55f + 0.40f * hover));
             desktop_achievements_ = cell;
         }
-        textLine(tr(label), cx, stats.top + 20, column - 20, desktop_label_font_.Get(), palette::muted());
+        labelLine(tr(label), cx, stats.top + 20, column - 20, desktop_label_font_.Get(), palette::muted());
         textLine(value.empty() ? L"-" : value, cx, stats.top + 43, column - (link ? 36 : 20), desktop_strong_font_.Get(), palette::text());
         if (share >= 0) {
             draw(ui::Bar{.left = cx, .right = cx + column - 28, .y = stats.bottom - 7.5f, .value = share, .height = 3, .ink = share >= 0.999f ? palette::gold() : uiAccent()});
@@ -362,7 +362,7 @@ void Renderer::drawDesktopPane(const Layout& layout, const View& view) {
         y -= 4;
         const float label_width = std::min(96.0f, width * 0.34f);
         if (!pane.info_folded) for (const auto& [label, value] : facts) {
-            textLine(tr(label), left, y + 12, label_width, desktop_font_.Get(), palette::muted());
+            labelLine(tr(label), left, y + 12, label_width, desktop_font_.Get(), palette::muted());
             // Developer and Wydawca: links to the studio's games (its section, or the search for it).
             const int studio = value == &details.developer ? 0 : value == &details.publisher ? 1 : -1;
             const float hover = studio >= 0 ? smoothHover(0xD406u + static_cast<uint64_t>(studio), view.hover == Hit{Target::pane_studio, studio}) : 0.0f;

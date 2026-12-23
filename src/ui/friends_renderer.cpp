@@ -303,7 +303,7 @@ void Renderer::drawFriendsList(float x) {
             const auto t = friends_layout::tab(x, i, count);
             const bool active = i == context_->friends_tab;
             if (active) { brush(gray(1, 0.16f)); target_->FillRoundedRectangle(pill(D2D1::RectF(t.left + 3, t.top + 3, t.right - 3, t.bottom - 3)), solid_.Get()); }
-            textLine(context_->friends_tabs[static_cast<size_t>(i)], t.left + 4, (t.top + t.bottom) * 0.5f, t.right - t.left - 8, friend_status_font_.Get(),
+            labelLine(context_->friends_tabs[static_cast<size_t>(i)], t.left + 4, (t.top + t.bottom) * 0.5f, t.right - t.left - 8, friend_status_font_.Get(),
                      active ? gray(0.97f) : palette::muted(0.9f), DWRITE_TEXT_ALIGNMENT_CENTER);
         }
     }

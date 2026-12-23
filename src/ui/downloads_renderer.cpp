@@ -109,14 +109,14 @@ void Renderer::drawDownloadButtons(const downloads_ui::Row& row, D2D1_RECT_F box
         const float cy = (r.top + r.bottom) * 0.5f;
         if (!tv) {
             desktopButton(r, button.primary ? 2 : 1, smoothHover(key + static_cast<uint64_t>(i), hovered == i), false, true, 0, button.danger ? std::wstring{} : button.label);
-            if (button.danger) textLine(button.label, r.left + 6, cy, r.right - r.left - 12, desktop_button_font_.Get(), palette::danger(alpha), DWRITE_TEXT_ALIGNMENT_CENTER);
+            if (button.danger) labelLine(button.label, r.left + 6, cy, r.right - r.left - 12, desktop_button_font_.Get(), palette::danger(alpha), DWRITE_TEXT_ALIGNMENT_CENTER);
             if (focused == i) desktopFocusRing(r, 8);
             continue;
         }
         const D2D1_RECT_F shape = D2D1::RectF(r.left, r.top, r.right, r.bottom);
         auto ink = drawButton(shape, focused == i ? 1.0f : 0.0f, alpha, false, hovered == i);
         if (button.danger && focused != i) ink = palette::danger(alpha);
-        textLine(button.label, r.left + 14, cy, r.right - r.left - 28, hero ? action_font_.Get() : settings_body_font_.Get(), ink, DWRITE_TEXT_ALIGNMENT_CENTER);
+        labelLine(button.label, r.left + 14, cy, r.right - r.left - 28, hero ? action_font_.Get() : settings_body_font_.Get(), ink, DWRITE_TEXT_ALIGNMENT_CENTER);
     }
 }
 

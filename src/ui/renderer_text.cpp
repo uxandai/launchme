@@ -267,6 +267,21 @@ float Renderer::textGroup(const std::wstring& title, const std::wstring& descrip
     return description_top + lines * body.line;
 }
 
+void Renderer::labelLine(const std::wstring& value, float x, float center_y, float width, IDWriteTextFormat* format, D2D1_COLOR_F ink,
+                         std::optional<DWRITE_TEXT_ALIGNMENT> alignment) {
+    if (value.empty() || width <= 0 || !format) return;
+    const float advance = textAdvance(value, format);
+    if (advance <= width) { textLine(value, x, center_y, width, format, ink, alignment); return; }
+    const float scale = std::max(0.8f, width / (advance + 1));
+    const auto side = alignment.value_or(format->GetTextAlignment());
+    const float anchor = side == DWRITE_TEXT_ALIGNMENT_CENTER ? x + width * 0.5f : side == DWRITE_TEXT_ALIGNMENT_TRAILING ? x + width : x;
+    D2D1_MATRIX_3X2_F base{};
+    target_->GetTransform(&base);
+    target_->SetTransform(D2D1::Matrix3x2F::Scale(scale, scale, D2D1::Point2F(anchor, center_y)) * base);
+    textLine(value, anchor + (x - anchor) / scale, center_y, width / scale, format, ink, alignment);
+    target_->SetTransform(base);
+}
+
 void Renderer::fadingLine(const std::wstring& value, float x, float center_y, float width, IDWriteTextFormat* format, D2D1_COLOR_F ink, bool moving,
                           std::optional<DWRITE_TEXT_ALIGNMENT> alignment) {
     const float advance = format ? textAdvance(value, format) : 0;

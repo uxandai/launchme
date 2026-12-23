@@ -67,7 +67,7 @@ void Renderer::drawCustomGameEditor() {
     // A glass pill with its caption (no white fill: the focus is the outline); danger: the caption in the warning colour.
     const auto button = [&](Rect r, const std::wstring& label, bool enabled = true, bool danger = false) {
         const auto ink = drawButton(rect(r), 0, 1, false, false, enabled);
-        textLine(label, r.left + 10, middle(r), r.right - r.left - 20, body, danger && enabled ? palette::danger() : ink, DWRITE_TEXT_ALIGNMENT_CENTER);
+        labelLine(label, r.left + 10, middle(r), r.right - r.left - 20, body, danger && enabled ? palette::danger() : ink, DWRITE_TEXT_ALIGNMENT_CENTER);
     };
     const auto chevronDown = [&](float x, float y, D2D1_COLOR_F ink) {
         line(x - 6, y - 3, x, y + 3, ink, 1.8f);
@@ -130,7 +130,7 @@ void Renderer::drawCustomGameEditor() {
                                        tab == Tab::music ? std::wstring(tr(L"Muzyka")) :
                                        tab == Tab::mods ? std::wstring(tr(L"Mody")) :
                                        tab == Tab::scripts ? std::wstring(tr(L"Skrypty")) : std::wstring(tr(L"Uruchamianie"));
-            textLine(label, r.left + 20, middle(r), r.right - r.left - 32,
+            labelLine(label, r.left + 20, middle(r), r.right - r.left - 32,
                      menu_font_.Get(), shown ? gray(0.98f) : gray(0.62f));
         }
     } else {

@@ -68,7 +68,9 @@ struct State {
 // title (library_tabs, grid_layout.hpp), the filters, the magnifier, the view icon.
 struct Layout {
     float width;
-    static constexpr float row_step = 53, toggle_gap = 12, filters_width = 300, column_width = 300, column_gap = 12, heading_height = 42;
+    static constexpr float toggle_gap = 12, filters_width = 300, column_width = 300, column_gap = 12, heading_height = 42;
+    // The longer column ends above the hints at the bottom of the lowest screen (900 high).
+    static constexpr float row_step = std::min(53.0f, (900.0f - 90 - 74 - 16 - heading_height - toggle_gap) / filter_column_count);
     settings_ui::Rect views() const { return {width - 64 - 46, 32, width - 64, 78}; }
     settings_ui::Rect search() const { const auto v = views(); return {v.left - 12 - 46, 32, v.left - 12, 78}; }
     settings_ui::Rect filters() const { const auto s = search(); return {s.left - 12 - library_tabs::filtersWidth(width), 32, s.left - 12, 78}; }
@@ -92,7 +94,7 @@ struct Layout {
         const int column = filterColumn(index), at = filterPlace(index);
         const float left = m.left + 12 + column * (column_width + column_gap);
         const float top = m.top + 8 + heading_height + at * row_step + (index == clear_row || index == advanced_row ? toggle_gap : 0);
-        return {left, top, left + column_width, top + 48};
+        return {left, top, left + column_width, top + row_step - 5};
     }
     int hitChoice(float x, float y) const {
         for (int i = 0; i < menu_rows; ++i) if (choice(i).contains(x, y)) return i;

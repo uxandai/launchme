@@ -148,10 +148,10 @@ void Renderer::draw(const ui::Pick& pick) {
         const float start = (r.left + r.right - glyph - (words.empty() ? 0 : 8 + words_width)) * 0.5f;
         desktopGlyph(pick.icon, start + glyph * 0.5f, y, glyph, ink);
         left = start + glyph + 8; right = left + words_width + 2;
-        if (!words.empty()) textLine(words, left, y, right - left, font, ink);
+        if (!words.empty()) labelLine(words, left, y, right - left, font, ink); // As wide as they are, unless the pick is narrower.
         return;
     }
-    textLine(std::wstring(pick.text), left, y, right - left, font, ink, DWRITE_TEXT_ALIGNMENT_CENTER);
+    labelLine(std::wstring(pick.text), left, y, right - left, font, ink, DWRITE_TEXT_ALIGNMENT_CENTER);
 }
 
 D2D1_COLOR_F Renderer::draw(const ui::Entry& entry) {

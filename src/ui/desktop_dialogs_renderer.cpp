@@ -96,7 +96,7 @@ void Renderer::desktopTextField(Rect f, const std::wstring& value, const std::ws
     const auto m = typeMetrics(desktop_font_.Get());
     const float left = f.left + 12, width = f.right - f.left - 24;
     if (value.empty()) {
-        textLine(placeholder, left, middle(f), width, desktop_font_.Get(), palette::muted(0.8f));
+        labelLine(placeholder, left, middle(f), width, desktop_font_.Get(), palette::muted(0.8f));
         if (focused && caretOn()) text(L"│", left - 1, middle(f) - m.line * 0.5f, 8, m.line, desktop_font_.Get(), palette::text());
         return;
     }
@@ -341,7 +341,7 @@ void Renderer::drawDesktopCustomEditor() {
                                  tab == custom_game_ui::Tab::mods ? glyph::settings :
                                  tab == custom_game_ui::Tab::scripts ? glyph::edit : glyph::play;
             desktopGlyph(icon, r.left + 20, middle(r), 14, shown ? palette::text() : gray(0.62f));
-            textLine(label, r.left + 40, middle(r), r.right - r.left - 48,
+            labelLine(label, r.left + 40, middle(r), r.right - r.left - 48,
                      shown ? desktop_strong_font_.Get() : desktop_font_.Get(), shown ? palette::text() : gray(0.80f));
             if (ui.focus == item) desktopFocusRing(r, 8);
             desktopModalHot(hit, r);

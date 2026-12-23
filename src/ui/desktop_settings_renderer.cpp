@@ -180,7 +180,7 @@ void Renderer::desktopField(Rect r, const std::wstring& value, wchar_t glyph, fl
         target_->DrawEllipse(D2D1::Ellipse(D2D1::Point2F(left + 7, middle(r)), 7, 7), solid_.Get(), 1);
         left += 22;
     }
-    textLine(value, left, middle(r), r.right - left - 30, desktop_font_.Get(), gray(0.93f));
+    labelLine(value, left, middle(r), r.right - left - 30, desktop_font_.Get(), gray(0.93f));
     if (glyph) desktopGlyph(glyph, r.right - 16, middle(r) + (glyph == glyph::chevron_down ? 1.0f : 0.0f), glyph == glyph::chevron_down ? 9.0f : 12.0f, gray(0.65f));
 }
 
@@ -276,7 +276,7 @@ void Renderer::drawDesktopSettings() {
             drawSettingsIcon(i, r.left + 20, cy, active ? palette::text() : gray(0.62f));
             target_->SetTransform(base);
         } else desktopGlyph(settings_sheet::categoryGlyph(i), r.left + 20, cy, 15, active ? palette::text() : gray(0.62f));
-        textLine(tr(settings_ui::categories[i].title), r.left + 42, cy, r.right - r.left - 50,
+        labelLine(tr(settings_ui::categories[i].title), r.left + 42, cy, r.right - r.left - 50,
                  active ? desktop_strong_font_.Get() : desktop_font_.Get(), active ? palette::text() : gray(0.8f));
         if (view.keyboard && !state.options && !state.pageBackFocused() && active) desktopFocusRing(r, 8);
     }
@@ -673,7 +673,7 @@ void Renderer::drawDesktopSettings() {
                     draw(ui::Bar{.left = bar_left, .right = bar_right, .y = y, .value = std::max(0.0f, tile.level), .ink = tile.muted ? gray(0.45f) : uiAccent(), .faint = tile.level < 0});
                     const std::wstring level = tile.level < 0 ? L"-" : tile.muted ? std::wstring(tr(L"Wyciszone")) :
                                                std::to_wstring(static_cast<int>(std::lround(tile.level * 100))) + L"%";
-                    textLine(level, bar_right + 16, y, t.right - bar_right - 30, desktop_small_font_.Get(), gray(0.75f), DWRITE_TEXT_ALIGNMENT_TRAILING);
+                    labelLine(level, bar_right + 16, y, t.right - bar_right - 30, desktop_small_font_.Get(), gray(0.75f), DWRITE_TEXT_ALIGNMENT_TRAILING);
                     if (picking && selected && state.tile == t_index) desktopStroke(inflate(t, 1), 11, uiAccent(0.9f), 1.5f);
                 } else {
                     const Rect picture{t.left + 24, t.top + 10, t.right - 24, tile.connected && tile.led_color ? t.bottom - 99.f : t.bottom - 92.f};

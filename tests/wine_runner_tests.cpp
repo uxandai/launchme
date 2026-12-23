@@ -2,6 +2,7 @@
 // Proton and Wine with every option, the environment's order, wrappers and gamescope, scripts,
 // .msi/.bat/.lnk, the options catalog and its JSON, the per-game store, and executeGameAction
 // starting fake umu-run/proton/wine scripts in a temporary home (nothing real is started).
+#include "../src/i18n/i18n.hpp"
 #include "../src/library/compat_tools.hpp"
 #include "../src/library/launch_options_store.hpp"
 #include "../src/model/launch_options_catalog.hpp"
@@ -748,6 +749,18 @@ void catalog() {
         check(c::presetSet(set, preset) && !c::presetSet(c::withDllOverride(set, preset.dlls, std::nullopt), preset), std::string("preset round trip ") + preset.dlls);
     }
     check(std::all_of(c::variablePresets().begin(), c::variablePresets().end(), [](const auto& preset) { return c::variableName(preset.name); }), "variable presets");
+    // Every text of the catalog is in the other languages' tables too.
+    const auto translated = [](const c::Text& text) {
+        if (std::wstring_view(text.polish) == text.english) return; // A technology's name.
+        for (const auto language : {i18n::Language::pt_br, i18n::Language::es, i18n::Language::de, i18n::Language::fr})
+            check(i18n::translate(text.polish, language) != text.polish, "catalog translated: " + text_encoding::utf8Lenient(text.polish));
+    };
+    for (const auto& option : c::options()) {
+        translated(option.label);
+        if (option.description.polish) translated(option.description);
+        for (const auto& choice : option.choices) translated(choice.label);
+    }
+    for (const auto& verb : c::winetricksVerbs()) translated(verb.label);
     // Round trip through JSON: the catalog covers every field.
     const auto all = everything();
     const auto back = launch_options_store::fromJson(launch_options_store::toJson(all));

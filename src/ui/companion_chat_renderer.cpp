@@ -333,7 +333,7 @@ void Renderer::drawCompanion() {
         const auto chip = box(chips[i]);
         const float focus = chat.focus == static_cast<int>(i) ? 1.0f : 0.0f;
         const auto label_ink = drawButton(chip, focus, enter, false, chat.hover == static_cast<int>(i));
-        textLine(chat.chips[i].label, chip.left + 18, (chip.top + chip.bottom) * 0.5f, chip.right - chip.left - 36, prompt_body_font_.Get(), label_ink,
+        labelLine(chat.chips[i].label, chip.left + 18, (chip.top + chip.bottom) * 0.5f, chip.right - chip.left - 36, prompt_body_font_.Get(), label_ink,
                  DWRITE_TEXT_ALIGNMENT_CENTER);
     }
     const auto field = box(layout.input(chat));

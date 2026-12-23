@@ -302,7 +302,9 @@ void Renderer::drawDashboardTile(int index, float drawer_left, bool focus_frame)
     // stays at the top; the text stands on the tile's foot (square tiles are taller than its block).
     const float foot = r.bottom - 160;
     text(title, left, foot + 64, inner, 24, friend_status_font_.Get(), gray(0.70f));
-    text(value, left, foot + 89, inner, caption.empty() ? 56.0f : 32.0f, tile_value_font_.Get(), value_ink);
+    // A sentence (why there is nothing to show) is too long for the big letters.
+    const bool sentence = caption.empty() && textAdvance(value, tile_value_font_.Get()) > inner * 1.8f;
+    text(value, left, foot + 89, inner, caption.empty() ? 62.0f : 32.0f, sentence ? toast_sub_font_.Get() : tile_value_font_.Get(), value_ink);
     if (!caption.empty()) text(caption, left, foot + 126, inner, 22, toast_sub_font_.Get(), gray(0.58f));
     editBadge();
 }

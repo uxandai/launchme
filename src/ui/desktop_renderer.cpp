@@ -362,7 +362,7 @@ void Renderer::desktopButton(Rect r, int style, float hover, bool pressed, bool 
     const float glyph_width = glyph ? 16.0f : 0.0f, gap = glyph && !label.empty() ? 9.0f : 0.0f;
     const float start = (r.left + r.right - (glyph_width + gap + label_width)) * 0.5f;
     if (glyph) desktopGlyph(glyph, start + 8, cy, 15, ink);
-    if (!label.empty()) textLine(label, start + glyph_width + gap, cy, label_width + 2, desktop_button_font_.Get(), ink);
+    if (!label.empty()) labelLine(label, start + glyph_width + gap, cy, label_width + 2, desktop_button_font_.Get(), ink);
     if (squish) target_->SetTransform(base);
 }
 

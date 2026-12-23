@@ -113,7 +113,7 @@ void Renderer::drawTvMeta(const desktop_ui::MetaView& meta) {
     for (int i = 0; i < meta_fields; ++i) {
         const auto f = layout.field(i);
         const auto index = static_cast<size_t>(i);
-        textLine(tr(labels[i]), f.left + 4, f.top - 13, f.right - f.left, fine, gray(0.58f));
+        labelLine(tr(labels[i]), f.left + 4, f.top - 13, f.right - f.left, fine, gray(0.58f));
         const bool focused = meta.focus == i;
         const float hover = meta.hover == i ? 1.0f : 0.0f;
         const auto& value = meta.fields[index];
@@ -125,7 +125,7 @@ void Renderer::drawTvMeta(const desktop_ui::MetaView& meta) {
         const float inset = i == 1 ? 18.0f : (f.bottom - f.top) * 0.5f;
         target_->PushAxisAlignedClip(D2D1::RectF(f.left + 4, f.top + 1, f.right - 4, f.bottom - 1), D2D1_ANTIALIAS_MODE_PER_PRIMITIVE);
         if (value.empty() && !focused) {
-            textLine(tr(hints[i]), f.left + inset, i == 1 ? f.top + 24 : middle(f), f.right - f.left - 2 * inset, body, gray(0.40f));
+            labelLine(tr(hints[i]), f.left + inset, i == 1 ? f.top + 24 : middle(f), f.right - f.left - 2 * inset, body, gray(0.40f));
         } else if (i != 1) {
             const auto metrics = typeMetrics(body);
             fieldText(value, focused ? std::min(meta.caret, value.size()) : value.size(), focused && !meta.selected, f.left + inset,
@@ -179,7 +179,7 @@ void Renderer::drawTvMeta(const desktop_ui::MetaView& meta) {
         const auto r = layout.button(item);
         const int id = static_cast<int>(item);
         const auto ink = drawButton(box(r), primary ? 1.0f : 0.0f, 1, false, meta.hover == id && enabled, enabled);
-        textLine(label, r.left + 12, middle(r), r.right - r.left - 24, body, ink, DWRITE_TEXT_ALIGNMENT_CENTER);
+        labelLine(label, r.left + 12, middle(r), r.right - r.left - 24, body, ink, DWRITE_TEXT_ALIGNMENT_CENTER);
         if (meta.focus == id) { ring = r; ring_radius = (r.bottom - r.top) * 0.5f; }
     };
     if (!meta.error.empty()) {

@@ -132,9 +132,14 @@ const Case cases[] = {
 
 int main(int argc, char** argv) {
     unicode_text::useUnicodeCase();
-    // The checks compare Polish labels. LAUNCHME_UI_ENGLISH=1 is for pictures only: many checks then fail.
+    // The checks compare Polish labels. LAUNCHME_UI_ENGLISH=1 and LAUNCHME_UI_LANGUAGE=en|pt|es|de|fr are for
+    // pictures only: many checks then fail.
     const char* const pictures = std::getenv("LAUNCHME_UI_ENGLISH");
     i18n::setLanguage(pictures && *pictures == '1' ? i18n::Language::en : i18n::Language::pl);
+    if (const char* const named = std::getenv("LAUNCHME_UI_LANGUAGE"))
+        for (const auto& [code, language] : {std::pair{"en", i18n::Language::en}, {"pt", i18n::Language::pt_br}, {"es", i18n::Language::es},
+                                             {"de", i18n::Language::de}, {"fr", i18n::Language::fr}})
+            if (std::string_view(named) == code) i18n::setLanguage(language);
     const auto root = std::filesystem::temp_directory_path() / ("launchme-screens-" + std::to_string(GetCurrentProcessId()));
     std::filesystem::create_directories(root / "steam");
     SetEnvironmentVariableW(L"LAUNCHME_CONFIG_DIR", root.wstring().c_str());

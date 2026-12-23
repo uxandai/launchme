@@ -93,7 +93,7 @@ void Renderer::drawDesktopHeader(const Layout& layout, const View& view) {
         desktopGlyph(0xE7FC, bar.left + 23, cy, 18, uiAccent());
         const float dx = span > 420 ? 154.f : 54.f;
         textLine(title, bar.left + 44, cy, span - dx - 46, desktop_strong_font_.Get(), palette::text());
-        if (span > 420) textLine(tr(L"Ustawienia"), bar.right - 152, cy, 88, desktop_font_.Get(), uiAccent(), DWRITE_TEXT_ALIGNMENT_TRAILING);
+        if (span > 420) labelLine(tr(L"Ustawienia"), bar.right - 152, cy, 88, desktop_font_.Get(), uiAccent(), DWRITE_TEXT_ALIGNMENT_TRAILING);
         desktopGlyph(0xE76C, bar.right - 53, cy, 11, uiAccent());
         desktopGlyph(glyph::close, bar.right - 20, cy, 12, view.hover.target == Target::pad_dismiss ? palette::text() : palette::muted());
     }

@@ -312,9 +312,11 @@ void Renderer::drawMetroTile(const GameCard& card, size_t index) {
             const float left = x + 16, width = tile_w - 32, bottom = y + tile_h - 16;
             auto* title_font = role == Role::recent_large ? category_font_.Get() : menu_font_.Get();
             if (!info.sub.empty()) {
-                textLine(info.sub, left, bottom - 6, width, settings_body_font_.Get(), gray(0.82f, transparency * shown));
+                if (isGame(game)) textLine(info.sub, left, bottom - 6, width, settings_body_font_.Get(), gray(0.82f, transparency * shown));
+                else labelLine(info.sub, left, bottom - 6, width, settings_body_font_.Get(), gray(0.82f, transparency * shown));
                 textLine(info.caption, left, bottom - 32, width, title_font, gray(0.98f, transparency * shown));
-            } else textLine(info.caption, left, bottom - 8, width, title_font, gray(0.98f, transparency * shown));
+            } else if (!isGame(game)) labelLine(info.caption, left, bottom - 8, width, title_font, gray(0.98f, transparency * shown));
+            else textLine(info.caption, left, bottom - 8, width, title_font, gray(0.98f, transparency * shown));
             if (!game.installed && isGame(game) && game.kind != GameKind::catalog && role == Role::game)
                 textLine(localFileGame(game.source) ? missingFileBadge(game) : tr(L"Do instalacji"), left, y + 24, width, button_font_.Get(), gray(0.95f, transparency * shown));
         }

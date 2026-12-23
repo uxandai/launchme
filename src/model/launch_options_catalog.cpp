@@ -779,7 +779,13 @@ std::vector<std::string> presetNames(std::string_view dlls) {
 }
 }
 
-const wchar_t* text(const Text& value) { return i18n::english() ? value.english : value.polish; }
+const wchar_t* text(const Text& value) {
+    const auto language = i18n::language();
+    if (language == i18n::Language::pl) return value.polish;
+    if (language == i18n::Language::en) return value.english;
+    const auto* const translated = i18n::translate(value.polish, language);
+    return translated == value.polish ? value.english : translated; // Names of technologies have no entry of their own.
+}
 
 std::string setsHere(const Option& option) {
     std::string_view text = option.sets;

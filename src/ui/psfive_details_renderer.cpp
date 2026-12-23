@@ -189,7 +189,7 @@ void Renderer::drawPsfiveDetails() {
             const float label_width = std::min(120.0f, (r.right - r.left - 48) * 0.38f);
             for (size_t row = 0; row < rows.size() && row < fit; ++row) {
                 const float y = first + step * (static_cast<float>(row) + 0.5f);
-                textLine(rows[row].first, r.left + 24, y, label_width, settings_body_font_.Get(), palette::muted(alpha));
+                labelLine(rows[row].first, r.left + 24, y, label_width, settings_body_font_.Get(), palette::muted(alpha));
                 textLine(rows[row].second, r.left + 24 + label_width + 10, y, r.right - r.left - 58 - label_width, settings_body_font_.Get(), gray(0.95f, alpha));
             }
             break;

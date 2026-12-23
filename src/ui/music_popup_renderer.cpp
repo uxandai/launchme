@@ -114,7 +114,7 @@ void Renderer::drawMusicPopup() {
             target_->FillRoundedRectangle(corners::rect(toD2D(vr), corner, corner), solid_.Get());
         }
         const float cy = (vr.top + vr.bottom) * 0.5f;
-        textLine(tr(L"Głośność"), vr.left + 12, cy, 80, toast_font_.Get(), focused ? white() : muted(), DWRITE_TEXT_ALIGNMENT_LEADING);
+        labelLine(tr(L"Głośność"), vr.left + 12, cy, 80, toast_font_.Get(), focused ? white() : muted(), DWRITE_TEXT_ALIGNMENT_LEADING);
         const auto sl = layout.volumeSlider();
         brush(color(1, 1, 1, 0.16f * alpha));
         target_->FillRoundedRectangle(corners::rect(D2D1::RectF(sl.left, cy - 3.0f, sl.right, cy + 3.0f), 3.0f, 3.0f), solid_.Get());
